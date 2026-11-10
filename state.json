@@ -1,0 +1,122 @@
+{
+  "runner": "v8.11.16+fe7084b",
+  "script": "/Users/kyu.lee/projects/curiocity-relay/scripts/hub-runner-v8.11.mjs",
+  "repo": "/Users/kyu.lee/projects/curiocity-relay",
+  "pid": 9850,
+  "machine": "AIR-M1",
+  "last_tick": "2027-01-02T16:28:44.448Z",
+  "git": {
+    "head": "2fcf53f86d",
+    "ahead": 0,
+    "behind": 0,
+    "dirty": [],
+    "last_pull": {
+      "ok": true,
+      "at": "2027-01-02T16:28:43.483Z",
+      "err": null
+    },
+    "intruder": null
+  },
+  "hubs": {
+    "m0": {
+      "pane": "unknown",
+      "current": null,
+      "elapsed_s": null,
+      "last_decision": "skip:claim-done",
+      "last_decision_at": "2027-01-02T16:28:44.113Z",
+      "detect_latency_s": 27,
+      "stale_claim": null,
+      "stuck": null
+    },
+    "m1": {
+      "pane": "unknown",
+      "current": "M1-1219-KU",
+      "elapsed_s": 1401,
+      "last_decision": "picked",
+      "last_decision_at": "2027-01-02T16:05:23.228Z",
+      "detect_latency_s": 17,
+      "stale_claim": null,
+      "stuck": null
+    },
+    "m2": {
+      "pane": "unknown",
+      "current": null,
+      "elapsed_s": null,
+      "last_decision": "skip:claim-done",
+      "last_decision_at": "2027-01-02T16:28:44.156Z",
+      "detect_latency_s": 20,
+      "stale_claim": null,
+      "stuck": null
+    },
+    "m3": {
+      "pane": "unknown",
+      "current": null,
+      "elapsed_s": null,
+      "last_decision": "skip:claim-done",
+      "last_decision_at": "2027-01-02T16:28:44.189Z",
+      "detect_latency_s": 17,
+      "stale_claim": null,
+      "stuck": null
+    },
+    "r0": {
+      "pane": "unknown",
+      "current": null,
+      "elapsed_s": null,
+      "last_decision": "skip:claim-done",
+      "last_decision_at": "2027-01-02T16:28:44.250Z",
+      "detect_latency_s": 15,
+      "stale_claim": null,
+      "stuck": null
+    }
+  },
+  "queue_seen": [
+    "M1-0102-A",
+    "M3-1219-FW",
+    "M1-1219-KR",
+    "R0-1219-NU",
+    "M0-1219-JZ",
+    "M1-1219-KS",
+    "M3-1219-FX",
+    "M2-1219-KP",
+    "R0-1219-NV",
+    "M0-1219-KA",
+    "M1-1219-KT",
+    "M3-1219-FY",
+    "M3-1219-FZ",
+    "M2-1219-KQ",
+    "R0-1219-NW",
+    "M1-1219-KU"
+  ],
+  "log_tail": [
+    "[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T15:31:59.295Z] M2-1219-KQ → started · runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected",
+    "[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T15:32:01.616Z] R0-1219-NW → started · runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:32:29.294Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1532 · files=status/hubs.json",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:36:33.079Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1536 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:36:33.918Z] append-only 기록 2줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:r0 2027-01-02T15:45:44.139Z] [report-path] R0-1219-NW: REPORT_PATH 격리 리포트 수거·push",
+    "[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T15:45:59.051Z] R0-1219-NW → done · runner-v8.11.16+fe7084b cmux-split · 리포트 확인 r0/R0-1219-NW-report.md · model=opus",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:46:02.324Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1546 · files=status/hubs.json",
+    "[hub-runner-v8.11.16+fe7084b:m2 2027-01-02T15:47:41.740Z] [report-path] M2-1219-KQ: REPORT_PATH 격리 리포트 수거·push",
+    "[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T15:48:01.341Z] M2-1219-KQ → done · runner-v8.11.16+fe7084b cmux-split · 리포트 확인 m2/M2-1219-KQ-report.md · model=opus",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:48:17.865Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1548 · files=status/hubs.json",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:57:27.207Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1557 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:57:28.062Z] append-only 기록 11줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:m3 2027-01-02T15:59:16.214Z] [report-path] M3-1219-FZ: REPORT_PATH 격리 리포트 수거·push",
+    "[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T15:59:25.050Z] M3-1219-FZ → done · runner-v8.11.16+fe7084b cmux-split · timeout 60m 이지만 최종 리포트 수거됨 · done 보장 · mode",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:59:43.805Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1559 · files=status/hubs.json",
+    "[hub-runner-v8.11.16+fe7084b:m1 2027-01-02T16:05:23.228Z] pick · M1-1219-KU · model=opus(prompt) · max-turns=100 · display=cmux-split",
+    "[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T16:05:24.611Z] M1-1219-KU → started · runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:05:54.793Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1605 · files=status/hubs.json",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:07:37.179Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1607 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:07:37.938Z] append-only 기록 3줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:12:46.150Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1612 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:12:46.962Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:20.131Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1613 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:20.957Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:52.200Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1613 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:53.011Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:14:26.370Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1614 · files=status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:14:27.426Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl",
+    "[hub-runner-v8.11.16+fe7084b:m1 2027-01-02T16:28:40.444Z] [report-path] M1-1219-KU: REPORT_PATH 격리 리포트 수거·push"
+  ]
+}

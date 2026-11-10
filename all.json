@@ -1,0 +1,203 @@
+{
+  "at": "2027-01-02T16:28:44.307Z",
+  "pid": 9850,
+  "runner": "v8.11.16+fe7084b",
+  "draining": false,
+  "poll_ms": 30000,
+  "heartbeat_ms": 1800000,
+  "run_timeout_ms": 3600000,
+  "last_error": null,
+  "last_error_at": null,
+  "hubs": {
+    "m0": {
+      "current": null,
+      "last_activity": "2027-01-02T15:12:44.059Z"
+    },
+    "m1": {
+      "current": "M1-1219-KU",
+      "started_at": "2027-01-02T16:05:23.228Z",
+      "model": "opus",
+      "expected_min": 30,
+      "last_activity": "2027-01-02T14:57:29.263Z",
+      "awake_s": 1401,
+      "slept_s": 0,
+      "budget_s": 3600
+    },
+    "m2": {
+      "current": null,
+      "last_activity": "2027-01-02T15:47:59.899Z"
+    },
+    "m3": {
+      "current": null,
+      "last_activity": "2027-01-02T15:59:23.967Z"
+    },
+    "r0": {
+      "current": null,
+      "last_activity": "2027-01-02T15:45:57.932Z"
+    }
+  },
+  "pane_close_failures": {},
+  "last_sleep_gap": null,
+  "kyu_folder_intrusion": null,
+  "mem": {
+    "total_gb": 16,
+    "used_gb": 5.65,
+    "used_with_cache_gb": 10.02,
+    "compressed_gb": 1.02,
+    "swap_used_gb": 1.3,
+    "pressure": "normal",
+    "at": "2027-01-02T16:28:13.342Z"
+  },
+  "mem_peak_today": {
+    "date": "2027-01-02",
+    "used_gb": 12.73
+  },
+  "alert_watch": {
+    "at": "2027-01-02T16:24:08.327Z",
+    "send_fail": null
+  },
+  "ci": {
+    "data": {
+      "at": "2027-01-02T16:27:33.782Z",
+      "repos_scanned": [
+        "CuriocityDevAi/storeport",
+        "CuriocityDevAi/agilo-medusa-pos-fork"
+      ],
+      "repos_failed": [],
+      "repos_skipped": [],
+      "api_calls": 9,
+      "api_budget": 40,
+      "api_overflow": false,
+      "heavy": {
+        "queued": 1,
+        "queued_prs": [
+          1137
+        ],
+        "oldest_queued_min": 17,
+        "oldest_queued_pr": "storeport:#1137",
+        "in_progress": [
+          {
+            "repo": "CuriocityDevAi/storeport",
+            "pr": "#1137",
+            "pr_display": "storeport:#1137",
+            "job": "heavy-mac-cd",
+            "step": "Wing walks (회원 · 배달 · 회원의 취소)",
+            "running_min": 17,
+            "runner": "ci-box-storeport-heavy-imac",
+            "kind": "mac-heavy"
+          }
+        ]
+      },
+      "light": {
+        "queued": 0,
+        "oldest_queued_min": null,
+        "oldest_queued_pr": null,
+        "in_progress": []
+      },
+      "cloud_in_progress": [],
+      "runners": {
+        "heavy_online": 3,
+        "heavy_busy": 1,
+        "light_online": 1
+      },
+      "cloud_today": 4,
+      "today": {
+        "mac-heavy": {
+          "jobs": 240,
+          "skipped": 42,
+          "cancelled": 4,
+          "avg_wait_min": 12.8,
+          "avg_run_min": 5.4,
+          "success_rate": 98.5,
+          "run_min_total": 1289.3999999999994
+        },
+        "mac-light": {
+          "jobs": 231,
+          "skipped": 40,
+          "cancelled": 1,
+          "avg_wait_min": 1,
+          "avg_run_min": 0.5,
+          "success_rate": 97.9,
+          "run_min_total": 112.89999999999999
+        },
+        "cloud": {
+          "jobs": 61,
+          "skipped": 35,
+          "cancelled": 6,
+          "avg_wait_min": 0,
+          "avg_run_min": 5.1,
+          "success_rate": 100,
+          "run_min_total": 313.99999999999994
+        },
+        "cloud_cost_est_usd": 2.6,
+        "cloud_cost_note": "estimate (GitHub Linux 2-core default · 무료분/저장소 설정 미반영)",
+        "wasted_min": 29.1
+      },
+      "jsonl_added": 0,
+      "alerts": [
+        {
+          "type": "queue_wait",
+          "detail": "oldest heavy queued 17m (storeport:#1137)"
+        }
+      ]
+    },
+    "took_ms": 12410,
+    "at": "2027-01-02T16:27:44.939Z"
+  },
+  "gh_runner_alert": null,
+  "claim_push_alert": null,
+  "misplaced_reports": null,
+  "isolated_reports_collected": 16,
+  "branch_reports_recovered": null,
+  "err_tail": "[hub-runner-v8.11.16+fe7084b:git 2027-01-02T15:59:43.805Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1559 · files=status/hubs.json\n[hub-runner-v8.11.16+fe7084b:m1 2027-01-02T16:05:23.228Z] pick · M1-1219-KU · model=opus(prompt) · max-turns=100 · display=cmux-split\n[hub-runner-v8.11.16+fe7084b:claim 2027-01-02T16:05:24.611Z] M1-1219-KU → started · runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected\n[claim] wrote /Users/kyu.lee/projects/curiocity-relay/status/claims/M1-1219-KU.json · {\"id\":\"M1-1219-KU\",\"hub\":\"m1\",\"state\":\"started\",\"at\":\"2027-01-02T16:05:24.691Z\",\"note\":\"runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected_min=30 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1219-KU.log · pid=9850\"}\n[build-hubs] scanned hubs (10): k0, k1, k2, m0, m1, m2, m3, n0, r0, t0\n[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:05:54.793Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1605 · files=status/hubs.json\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:07:37.179Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1607 · files=status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:07:37.938Z] append-only 기록 3줄 보존 · status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:12:46.150Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1612 · files=status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:12:46.962Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:20.131Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1613 · files=status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:20.957Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:52.200Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1613 · files=status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:13:53.011Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:14:26.370Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2027-01-02T1614 · files=status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:git 2027-01-02T16:14:27.426Z] append-only 기록 4줄 보존 · status/ci/2027-01-02.jsonl\n[hub-runner-v8.11.16+fe7084b:m1 2027-01-02T16:28:40.444Z] [report-path] M1-1219-KU: REPORT_PATH 격리 리포트 수거·push",
+  "git_state": {
+    "ahead": 0,
+    "behind": 0,
+    "rebase_in_progress": false,
+    "merge_in_progress": false,
+    "conflicted": [],
+    "needs_human": false
+  },
+  "ci_runners": [
+    {
+      "name": "ci-box-storeport-heavy-imac",
+      "status": "online",
+      "busy": true
+    },
+    {
+      "name": "ci-box-storeport-light-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "curiocity-mac-light",
+      "status": "offline",
+      "busy": false
+    },
+    {
+      "name": "Youngkyus-MacBook-Pro-M1",
+      "status": "offline",
+      "busy": false
+    },
+    {
+      "name": "ci-box-fork-heavy-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "ci-box-fork-light-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "curiocity-mac-fork",
+      "status": "offline",
+      "busy": false
+    },
+    {
+      "name": "curiocity-mac-fork-light",
+      "status": "offline",
+      "busy": false
+    }
+  ]
+}
