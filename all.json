@@ -1,0 +1,182 @@
+{
+  "at": "2026-12-19T14:19:45.029Z",
+  "pid": 72838,
+  "runner": "v8.11.14+6cdab37",
+  "draining": false,
+  "poll_ms": 30000,
+  "heartbeat_ms": 1800000,
+  "run_timeout_ms": 3600000,
+  "last_error": null,
+  "last_error_at": null,
+  "hubs": {
+    "m0": {
+      "current": "M0-1219-C",
+      "started_at": "2026-12-19T13:59:23.322Z",
+      "model": "opus",
+      "expected_min": 45,
+      "last_activity": "2026-12-18T23:43:10.444Z",
+      "awake_s": 1222,
+      "slept_s": 0,
+      "budget_s": 3600
+    },
+    "m1": {
+      "current": "M1-1219-H",
+      "started_at": "2026-12-19T14:15:12.665Z",
+      "model": "opus",
+      "expected_min": 45,
+      "last_activity": "2026-12-19T14:08:41.685Z",
+      "awake_s": 272,
+      "slept_s": 0,
+      "budget_s": 3600
+    },
+    "m2": {
+      "current": "M2-1219-C",
+      "started_at": "2026-12-19T14:12:54.441Z",
+      "model": "opus",
+      "expected_min": 45,
+      "last_activity": "2026-12-18T23:41:03.823Z",
+      "awake_s": 411,
+      "slept_s": 0,
+      "budget_s": 3600
+    },
+    "m3": {
+      "current": "M3-1219-E",
+      "started_at": "2026-12-19T14:06:11.093Z",
+      "model": "opus",
+      "expected_min": 45,
+      "last_activity": "2026-12-18T23:21:04.483Z",
+      "awake_s": 814,
+      "slept_s": 0,
+      "budget_s": 3600
+    },
+    "r0": {
+      "current": null,
+      "last_activity": "2026-12-19T14:18:44.107Z"
+    }
+  },
+  "pane_close_failures": {},
+  "last_sleep_gap": {
+    "lastMs": 16350,
+    "totalMs": 16350,
+    "phase": "await-landing",
+    "at": "2026-12-17T15:10:21.019Z"
+  },
+  "kyu_folder_intrusion": null,
+  "mem": {
+    "total_gb": 16,
+    "used_gb": 10.58,
+    "used_with_cache_gb": 14.31,
+    "compressed_gb": 3.55,
+    "swap_used_gb": 1.99,
+    "pressure": "normal",
+    "at": "2026-12-19T14:19:13.121Z"
+  },
+  "mem_peak_today": {
+    "date": "2026-12-19",
+    "used_gb": 12.75
+  },
+  "alert_watch": {
+    "at": "2026-12-19T14:15:10.520Z",
+    "send_fail": null
+  },
+  "ci": {
+    "data": {
+      "at": "2026-12-19T14:15:46.626Z",
+      "repos_scanned": [
+        "CuriocityDevAi/storeport",
+        "CuriocityDevAi/agilo-medusa-pos-fork"
+      ],
+      "repos_failed": [],
+      "repos_skipped": [],
+      "api_calls": 8,
+      "api_budget": 40,
+      "api_overflow": false,
+      "heavy": {
+        "queued": 0,
+        "queued_prs": [],
+        "oldest_queued_min": null,
+        "oldest_queued_pr": null,
+        "in_progress": []
+      },
+      "light": {
+        "queued": 0,
+        "oldest_queued_min": null,
+        "oldest_queued_pr": null,
+        "in_progress": []
+      },
+      "cloud_in_progress": [],
+      "runners": {
+        "heavy_online": 3,
+        "heavy_busy": 0,
+        "light_online": 1
+      },
+      "cloud_today": 0,
+      "today": {
+        "mac-heavy": {
+          "jobs": 0,
+          "avg_wait_min": 0,
+          "avg_run_min": 0,
+          "success_rate": null,
+          "run_min_total": 0
+        },
+        "mac-light": {
+          "jobs": 6,
+          "avg_wait_min": 0,
+          "avg_run_min": 0.2,
+          "success_rate": 100,
+          "run_min_total": 1.4
+        },
+        "cloud": {
+          "jobs": 4,
+          "avg_wait_min": 0,
+          "avg_run_min": 0.1,
+          "success_rate": 100,
+          "run_min_total": 0.5
+        },
+        "cloud_cost_est_usd": 0.032,
+        "cloud_cost_note": "estimate (GitHub Linux 2-core default · 무료분/저장소 설정 미반영)",
+        "wasted_min": 0
+      },
+      "jsonl_added": 0,
+      "alerts": []
+    },
+    "took_ms": 8259,
+    "at": "2026-12-19T14:15:53.757Z"
+  },
+  "gh_runner_alert": null,
+  "claim_push_alert": null,
+  "misplaced_reports": null,
+  "isolated_reports_collected": 172,
+  "branch_reports_recovered": null,
+  "err_tail": "[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.11.14+6cdab37:git 2026-12-19T14:15:10.286Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2026-12-19T1415 · files=status/hubs.json\n[hub-runner-v8.11.14+6cdab37:m1 2026-12-19T14:15:12.665Z] pick · M1-1219-H · model=opus(prompt) · max-turns=100 · display=cmux-split\n[hub-runner-v8.11.14+6cdab37:claim 2026-12-19T14:15:16.743Z] M1-1219-H → started · runner-v8.11.14+6cdab37 · cmux-split · model=opus · source=queue-line · expected\n[claim] wrote /Users/kyu.lee/projects/curiocity-relay/status/claims/M1-1219-H.json · {\"id\":\"M1-1219-H\",\"hub\":\"m1\",\"state\":\"started\",\"at\":\"2026-12-19T14:15:16.812Z\",\"note\":\"runner-v8.11.14+6cdab37 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1219-H.log · pid=72838\"}\n[build-hubs] scanned hubs (10): k0, k1, k2, m0, m1, m2, m3, n0, r0, t0\n[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.11.14+6cdab37:git 2026-12-19T14:15:45.608Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2026-12-19T1415 · files=status/hubs.json\n[hub-runner-v8.11.14+6cdab37:r0 2026-12-19T14:18:25.606Z] [report-path] R0-1219-H: REPORT_PATH 격리 리포트 수거·push\n[hub-runner-v8.11.14+6cdab37:claim 2026-12-19T14:18:45.069Z] R0-1219-H → done · runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1219-H-report.md · model=opus \n[claim] wrote /Users/kyu.lee/projects/curiocity-relay/status/claims/R0-1219-H.json · {\"id\":\"R0-1219-H\",\"hub\":\"r0\",\"state\":\"done\",\"at\":\"2026-12-19T14:18:45.650Z\",\"note\":\"runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1219-H-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-H.log · report_src=isolated\"}\n[build-hubs] scanned hubs (10): k0, k1, k2, m0, m1, m2, m3, n0, r0, t0\n[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.11.14+6cdab37:git 2026-12-19T14:19:11.018Z] runner-owned 상태 1건 origin 기준 복귀 · backup=/Users/kyu.lee/.hub-runner/state-backup/2026-12-19T1419 · files=status/hubs.json",
+  "git_state": {
+    "ahead": 0,
+    "behind": 0,
+    "rebase_in_progress": false,
+    "merge_in_progress": false,
+    "conflicted": [],
+    "needs_human": false
+  },
+  "ci_runners": [
+    {
+      "name": "mac-heavy",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "mac-heavy",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "mac-heavy",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "mac-light",
+      "status": "online",
+      "busy": false
+    }
+  ]
+}
