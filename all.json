@@ -1,0 +1,182 @@
+{
+  "at": "2026-12-06T00:37:32.074Z",
+  "pid": 79536,
+  "runner": "v8.8.3",
+  "poll_ms": 30000,
+  "heartbeat_ms": 1800000,
+  "run_timeout_ms": 3600000,
+  "last_error": null,
+  "last_error_at": null,
+  "hubs": {
+    "m0": {
+      "current": null,
+      "last_activity": "2026-12-06T00:36:31.652Z"
+    },
+    "m1": {
+      "current": null,
+      "last_activity": "2026-12-05T23:45:36.034Z"
+    },
+    "m2": {
+      "current": "M2-1206-E",
+      "started_at": "2026-12-06T00:36:06.707Z",
+      "model": "sonnet",
+      "last_activity": "2026-12-06T00:26:49.838Z"
+    },
+    "m3": {
+      "current": null,
+      "last_activity": "2026-12-04T16:52:20.480Z"
+    },
+    "r0": {
+      "current": "R0-1206-G",
+      "started_at": "2026-12-06T00:36:07.791Z",
+      "model": "sonnet",
+      "last_activity": "2026-12-06T00:17:39.806Z"
+    }
+  },
+  "pane_close_failures": {},
+  "last_sleep_gap": {
+    "lastMs": 15756,
+    "totalMs": 15756,
+    "phase": "await-landing",
+    "at": "2026-12-06T00:24:29.466Z"
+  },
+  "kyu_folder_intrusion": null,
+  "mem": {
+    "total_gb": 16,
+    "used_gb": 15.62,
+    "compressed_gb": 3.06,
+    "swap_used_gb": 2.46,
+    "pressure": "normal",
+    "at": "2026-12-06T00:36:54.110Z"
+  },
+  "mem_peak_today": {
+    "date": "2026-12-06",
+    "used_gb": 15.93
+  },
+  "ci": {
+    "data": {
+      "at": "2026-12-06T00:35:29.616Z",
+      "repos_scanned": [
+        "CuriocityDevAi/storeport",
+        "CuriocityDevAi/agilo-medusa-pos-fork"
+      ],
+      "repos_failed": [],
+      "repos_skipped": [],
+      "api_calls": 8,
+      "api_budget": 40,
+      "api_overflow": false,
+      "heavy": {
+        "queued": 0,
+        "queued_prs": [],
+        "oldest_queued_min": null,
+        "oldest_queued_pr": null,
+        "in_progress": []
+      },
+      "light": {
+        "queued": 0,
+        "oldest_queued_min": null,
+        "oldest_queued_pr": null,
+        "in_progress": []
+      },
+      "cloud_in_progress": [],
+      "runners": {
+        "heavy_online": 6,
+        "heavy_busy": 0,
+        "light_online": 2
+      },
+      "cloud_today": 0,
+      "today": {
+        "mac-heavy": {
+          "jobs": 35,
+          "avg_wait_min": 0.4,
+          "avg_run_min": 1.3,
+          "success_rate": 85.7,
+          "run_min_total": 43.89999999999999
+        },
+        "mac-light": {
+          "jobs": 1,
+          "avg_wait_min": 0,
+          "avg_run_min": 0.2,
+          "success_rate": 100,
+          "run_min_total": 0.2
+        },
+        "cloud": {
+          "jobs": 0,
+          "avg_wait_min": 0,
+          "avg_run_min": 0,
+          "success_rate": null,
+          "run_min_total": 0
+        },
+        "cloud_cost_est_usd": 0,
+        "cloud_cost_note": "estimate (GitHub Linux 2-core default · 무료분/저장소 설정 미반영)",
+        "wasted_min": 0
+      },
+      "jsonl_added": 0,
+      "alerts": []
+    },
+    "took_ms": 14454,
+    "at": "2026-12-06T00:35:36.662Z"
+  },
+  "gh_runner_alert": null,
+  "claim_push_alert": {
+    "id": "R0-1130-T",
+    "hub": "r0",
+    "state": "blocked",
+    "at": "2026-11-30T05:29:59.397Z",
+    "err": "hubs.json 외 충돌: status/claims/R0-1130-T.json"
+  },
+  "misplaced_reports": null,
+  "isolated_reports_collected": 43,
+  "branch_reports_recovered": null,
+  "err_tail": "[claim] wrote /Users/kyu.lee/projects/curiocity-relay/status/claims/R0-1206-G.json · {\"id\":\"R0-1206-G\",\"hub\":\"r0\",\"state\":\"started\",\"at\":\"2026-12-06T00:36:19.331Z\",\"note\":\"runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1206-G.log\"}\n[build-hubs] scanned hubs (10): k0, k1, k2, m0, m1, m2, m3, n0, r0, t0\n[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.8.3:git 2026-12-06T00:36:31.874Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:36:31.908Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:36:32.041Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:\n[hub-runner-v8.8.3:claim 2026-12-06T00:36:33.161Z] M0-1206-D → done · runner-v8.8.3 cmux-split · 리포트 확인 m0/M0-1206-D-report.md · model=opus · 로그: /Use\n[claim] wrote /Users/kyu.lee/projects/curiocity-relay/status/claims/M0-1206-D.json · {\"id\":\"M0-1206-D\",\"hub\":\"m0\",\"state\":\"done\",\"at\":\"2026-12-06T00:36:33.836Z\",\"note\":\"runner-v8.8.3 cmux-split · 리포트 확인 m0/M0-1206-D-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1206-D.log · report_src=isolated\"}\n[build-hubs] scanned hubs (10): k0, k1, k2, m0, m1, m2, m3, n0, r0, t0\n[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.8.3:git 2026-12-06T00:36:44.321Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:36:44.358Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:36:44.493Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:\n[hub-runner-v8.8.3:git 2026-12-06T00:37:22.458Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:37:22.550Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:37:22.940Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:",
+  "git_state": {
+    "ahead": 0,
+    "behind": 0,
+    "rebase_in_progress": false,
+    "merge_in_progress": false,
+    "conflicted": [],
+    "needs_human": false
+  },
+  "ci_runners": [
+    {
+      "name": "ci-box-storeport-heavy-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "ci-box-storeport-light-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "Youngkyus-MacBook-Pro-M1",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "curiocity-mac-light",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "ci-box-fork-heavy-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "ci-box-fork-light-imac",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "curiocity-mac-fork",
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "curiocity-mac-fork-light",
+      "status": "online",
+      "busy": false
+    }
+  ]
+}
