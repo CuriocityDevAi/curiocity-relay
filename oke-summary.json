@@ -1,0 +1,347 @@
+{
+  "at": "2026-12-02T17:51:32.538Z",
+  "hubs": {
+    "m0": {
+      "id": null,
+      "state": "idle"
+    },
+    "m1": {
+      "id": null,
+      "state": "idle"
+    },
+    "m2": {
+      "id": "M2-1202-P",
+      "state": "running",
+      "wall_min": 5,
+      "awake_s": null,
+      "stuck": null
+    },
+    "m3": {
+      "id": null,
+      "state": "idle"
+    },
+    "r0": {
+      "id": "R0-1202-P",
+      "state": "running",
+      "wall_min": 23,
+      "awake_s": null,
+      "stuck": null
+    }
+  },
+  "landed": [
+    {
+      "id": "M1-1202-J",
+      "at": "2026-12-02T17:17:25.674Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-O",
+      "at": "2026-12-02T17:14:20.867Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-O",
+      "at": "2026-12-02T17:01:16.083Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M3-1202-H",
+      "at": "2026-12-02T16:49:55.334Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M0-1202-I",
+      "at": "2026-12-02T16:49:41.048Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-M",
+      "at": "2026-12-02T16:49:29.130Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-N",
+      "at": "2026-12-02T16:48:44.086Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-N",
+      "at": "2026-12-02T16:46:17.557Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M3-1202-G",
+      "at": "2026-12-02T16:39:04.307Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-I",
+      "at": "2026-12-02T16:27:12.867Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-M",
+      "at": "2026-12-02T16:24:32.146Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M0-1202-H",
+      "at": "2026-12-02T16:19:04.448Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-H",
+      "at": "2026-12-02T16:15:21.631Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-L",
+      "at": "2026-12-02T16:13:21.540Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-L",
+      "at": "2026-12-02T16:09:12.574Z",
+      "state": "done",
+      "report_first_line": "#131 APPROVE(코멘트) · verify 20/20 · 색 4/4 · 뱃지 ✓ · hex 0 ✓ · 앱 이름 추가 0 ✓ · 포트 비움 ✓",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-K",
+      "at": "2026-12-02T16:08:57.081Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-J",
+      "at": "2026-12-02T15:56:54.475Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-K",
+      "at": "2026-12-02T15:46:18.762Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-G",
+      "at": "2026-12-02T15:41:00.151Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M3-1202-F",
+      "at": "2026-12-02T15:37:33.980Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M0-1202-G",
+      "at": "2026-12-02T15:32:53.264Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-I",
+      "at": "2026-12-02T15:28:59.842Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-J",
+      "at": "2026-12-02T15:15:42.747Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M0-1202-F",
+      "at": "2026-12-02T15:10:55.424Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-F",
+      "at": "2026-12-02T15:10:14.658Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M3-1202-E",
+      "at": "2026-12-02T15:07:19.651Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-I",
+      "at": "2026-12-02T15:01:45.157Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-H",
+      "at": "2026-12-02T14:55:52.100Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-E",
+      "at": "2026-12-02T14:51:16.176Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M0-1202-E",
+      "at": "2026-12-02T14:47:55.510Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-G",
+      "at": "2026-12-02T14:47:18.323Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M3-1202-D",
+      "at": "2026-12-02T14:38:33.049Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-D",
+      "at": "2026-12-02T14:37:36.601Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-H",
+      "at": "2026-12-02T14:36:47.533Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-F",
+      "at": "2026-12-02T14:27:02.609Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M1-1202-C",
+      "at": "2026-12-02T14:19:19.815Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "R0-1202-E",
+      "at": "2026-12-02T14:17:37.098Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    },
+    {
+      "id": "M2-1202-G",
+      "at": "2026-12-02T14:14:16.902Z",
+      "state": "done",
+      "report_first_line": "",
+      "pr_url": null
+    }
+  ],
+  "prs": [],
+  "main_ci": [
+    {
+      "repo": "relay",
+      "branch": "main",
+      "conclusion": "success",
+      "workflow": "sim-charter-check",
+      "failed_job": null
+    },
+    {
+      "repo": "storeport",
+      "branch": "main",
+      "conclusion": "success",
+      "workflow": "ci-summary",
+      "failed_job": null
+    },
+    {
+      "repo": "fork",
+      "branch": "master",
+      "conclusion": "failure",
+      "workflow": "e2e-cd-pos · storeport/d9778d8fc138afe9dcc397834f9ceb8497ed0",
+      "failed_job": null
+    }
+  ],
+  "runner_log": [
+    "[claim] pull --rebase 실패 · 수동 개입 필요: error: cannot pull with rebase: You have unstaged changes.",
+    "error: Please commit or stash them.",
+    "[claim] pull --rebase 실패 · 수동 개입 필요: error: cannot pull with rebase: You have unstaged changes.",
+    "error: Please commit or stash them.",
+    "[claim] pull --rebase 실패 · 수동 개입 필요: error: cannot pull with rebase: You have unstaged changes.",
+    "error: Please commit or stash them.",
+    "[claim] pull --rebase 실패 · 수동 개입 필요: From https://github.com/CuriocityDevAi/curiocity-relay",
+    "Rebasing (1/2)\rRebasing (2/2)\rerror: could not apply db6e663... claim(r0): R0-1105-AK started · runner-v4 · model=sonnet",
+    "[claim] push 실패: fatal: unable to access 'https://github.com/CuriocityDevAi/curiocity-relay.git/': Could not resolve host: github.com",
+    "[claim] pull --rebase 실패 · 수동 개입 필요: error: cannot pull with rebase: You have unstaged changes."
+  ],
+  "ports": {
+    "8093": {
+      "listen": false
+    },
+    "8095": {
+      "listen": false
+    }
+  },
+  "queue": [
+    "M0-1202-J",
+    "R0-1202-P"
+  ]
+}
