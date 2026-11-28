@@ -1,10 +1,10 @@
 {
-  "ts": "2026-11-28T14:47:45Z",
+  "ts": "2026-11-28T14:53:19Z",
   "uptime": {
-    "uptime_secs": 249349,
-    "load_1": 1.24,
-    "load_5": 1.39,
-    "load_15": 1.4
+    "uptime_secs": 249683,
+    "load_1": 1.26,
+    "load_5": 1.31,
+    "load_15": 1.36
   },
   "memory": {
     "free_pct": 51,
@@ -32,7 +32,7 @@
     "dl_mbps": 78.8,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
