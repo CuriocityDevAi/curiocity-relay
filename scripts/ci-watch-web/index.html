@@ -317,6 +317,89 @@ button { font: inherit; cursor: pointer; border: none; background: none; }
   background: var(--bg);
   padding: 10px 14px;
 }
+/* iOS 식 뒤로 버튼: ‹ 전체 · 44pt+ · 누르면 흐려짐 (M2-1129-C) */
+.cw-ios-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 10px 8px 4px;
+  margin: 0 0 8px -4px;
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 400;
+  transition: opacity 0.1s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.cw-ios-back:active { opacity: 0.4; }
+.cw-ios-back-chev { font-size: 22px; line-height: 1; font-weight: 300; }
+.cw-ios-back-label { font-size: 17px; }
+/* 눌림 반응 · 축소 + 밝기 (M2-1129-C) */
+.cw-pressable { transition: transform 0.08s ease-out, filter 0.08s ease-out; -webkit-tap-highlight-color: transparent; }
+.cw-pressable:active { transform: scale(0.97); filter: brightness(1.25); }
+@media (prefers-reduced-motion: reduce) {
+  .cw-pressable { transition: none; }
+  .cw-pressable:active { transform: none; filter: brightness(1.15); }
+}
+/* 상세 진입/복귀 슬라이드 (오른쪽→왼쪽 · 220ms · prefers-reduced-motion 생략) */
+@keyframes cw-slide-in-right {
+  from { transform: translateX(100%); opacity: 0.1; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+@keyframes cw-slide-out-right {
+  from { transform: translateX(0);    opacity: 1; }
+  to   { transform: translateX(100%); opacity: 0.1; }
+}
+.cw-detail-entering { animation: cw-slide-in-right 220ms ease-out; }
+.cw-detail-exiting  { animation: cw-slide-out-right 220ms ease-out; animation-fill-mode: forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .cw-detail-entering, .cw-detail-exiting { animation: none !important; }
+}
+/* iOS 18+ 햅틱 스위치 — DOM 에 유지하되 시각 노출 X */
+.cw-ios-haptic-wrap {
+  position: fixed;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.cw-ios-haptic-wrap input { position: absolute; }
+/* 디자인 전환 버튼 */
+.cw-design-toggle {
+  margin-left: auto;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  padding: 2px 10px;
+  min-height: 24px;
+  font: inherit;
+}
+.cw-design-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ── 터미널 디자인 — 고정폭 글꼴 · ANSI 느낌 색 ── */
+.cw-term-pre {
+  padding: 10px 14px;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre;
+  overflow-x: auto;
+}
+.cw-term-bold   { color: var(--bold); font-weight: bold; }
+.cw-term-dim    { color: var(--dim); }
+.cw-term-cyan   { color: var(--accent); }
+.cw-term-green  { color: var(--ok); }
+.cw-term-yellow { color: var(--warn); }
+.cw-term-red    { color: var(--bad); }
+.cw-term-purple { color: #bc8cff; }
+@media (max-width: 899px) {
+  .cw-term-pre { font-size: 11px; padding: 8px 10px; line-height: 1.35; }
+}
+/* 레거시 (M2-1128-D에서 쓰지 않지만 하위 스타일 호환) */
 .cw-back-btn {
   display: flex;
   align-items: center;

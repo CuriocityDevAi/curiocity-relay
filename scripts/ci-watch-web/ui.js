@@ -1,6 +1,12 @@
-// scripts/ci-watch-web/ui.js  M2-1128-D
+// scripts/ci-watch-web/ui.js  M2-1129-C
 // Pure JS renderer — no deps — input: /api/state JSON — DOM: textContent only
 // Used by both web server (index.html) and oke pin-artifact
+//
+// M2-1129-C: 디자인 전환(새↔터미널 · localStorage 저장) + 폰 조작감
+//   - 터미널 디자인 = 터미널 ci-watch TUI 와 같은 글자 배치·색을 고정폭 글꼴로 재현
+//   - 폰: 눌림 반응(축소+하이라이트) · 햅틱(Android vibrate / iOS 18+ switch 우회)
+//   - history.pushState + popstate + 가장자리 스와이프(iframe 안도 동작) + iOS 식 뒤로 버튼
+//   - 상세 진입/복귀 슬라이드(200~250ms · prefers-reduced-motion 이면 생략)
 
 (function (root) {
   'use strict';
@@ -9,9 +15,13 @@
   const STAGES = ['큐', '작업', '리포트', 'PR', 'CI대기', 'CI실행', 'CI결과', '리뷰', '머지'];
   const COLS   = ['queue', 'hub', 'report', 'pr', 'ci_pending', 'ci_running', 'ci_result', 'review', 'merge'];
   const HUBS   = ['m0', 'm1', 'm2', 'm3', 'r0'];
-  const SLOW_MIN  = 20;  // minutes in a stage before yellow
-  const RED_MIN   = 45;  // minutes before red
+  const SLOW_MIN  = 20;
+  const RED_MIN   = 45;
   const DATA_DELAY_MS = 30_000;
+  const SWIPE_EDGE_PX  = 50;
+  const SWIPE_DIST_PX  = 60;
+  const SWIPE_VERT_MAX = 40;
+  const ANIM_MS = 220;
 
   // ── DOM helpers ──────────────────────────────────────────────────────────────
   function el(tag, props, ...kids) {
@@ -34,15 +44,71 @@
   let _detail = null; // { type: 'hub'|'board'|'timeline'|'ci'|'alerts', key: any }
   let _alertsOpen = false;
   let _lastFetchMs = 0;
+  let _designMode = loadDesignMode(); // 'new' | 'terminal'
+
+  // ── design mode (persisted) ──────────────────────────────────────────────────
+  function loadDesignMode() {
+    try {
+      const v = localStorage.getItem('cw-design');
+      return v === 'terminal' ? 'terminal' : 'new';
+    } catch { return 'new'; }
+  }
+  function saveDesignMode(v) {
+    try { localStorage.setItem('cw-design', v); } catch {}
+  }
+  function toggleDesign() {
+    _designMode = _designMode === 'new' ? 'terminal' : 'new';
+    saveDesignMode(_designMode);
+    triggerHaptic();
+    renderAll(_data);
+  }
+
+  // ── haptic feedback (Android vibrate · iOS 18+ switch 우회) ──────────────────
+  function triggerHaptic() {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        const ok = navigator.vibrate(10);
+        if (ok) return;
+      }
+    } catch {}
+    try {
+      const sw = document.getElementById('cw-ios-haptic');
+      if (sw && sw.labels && sw.labels.length > 0) {
+        sw.labels[0].click();
+      }
+    } catch {}
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch { return false; }
+  }
 
   // ── navigation ───────────────────────────────────────────────────────────────
   function showDetail(type, key) {
     _detail = { type, key };
+    triggerHaptic();
+    try { history.pushState({ cwDetail: { type, key } }, '', ''); } catch {}
     renderAll(_data);
   }
-  function hideDetail() {
-    _detail = null;
-    renderAll(_data);
+  function hideDetail(opts) {
+    const fromPopstate = !!(opts && opts.fromPopstate);
+    if (!_detail) return;
+    const panel = document.querySelector('.cw-detail-panel');
+    if (panel && !prefersReducedMotion()) {
+      panel.classList.add('cw-detail-exiting');
+      setTimeout(() => {
+        _detail = null;
+        renderAll(_data);
+      }, ANIM_MS);
+    } else {
+      _detail = null;
+      renderAll(_data);
+    }
+    if (!fromPopstate) {
+      try { history.back(); } catch {}
+    }
   }
   function toggleAlerts() {
     _alertsOpen = !_alertsOpen;
@@ -60,40 +126,37 @@
     const delayed   = _lastFetchMs > 0 && (Date.now() - _lastFetchMs) > DATA_DELAY_MS;
 
     const hdr = el('header', { cls: 'cw-head' + (delayed ? ' cw-head-delayed' : '') });
-
-    // Title + version
     hdr.append(el('span', { cls: 'cw-title', txt: 'ci-watch' }));
     hdr.append(el('span', { cls: 'cw-ver', txt: ` v${d.version || '?'}` }));
+    if (!isMobile) hdr.append(el('span', { cls: 'cw-time', txt: d.timeStr || '' }));
 
-    if (!isMobile) {
-      hdr.append(el('span', { cls: 'cw-time', txt: d.timeStr || '' }));
-    }
-
-    // Spinner
     hdr.append(el('span', { cls: 'cw-spin', id: 'cw-spin', txt: '⟳' }));
     hdr.append(el('span', { cls: 'cw-age', id: 'cw-age', txt: ' …' }));
 
-    // Data delay warning
-    if (delayed) {
-      hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '데이터 지연' }));
-    }
-    if (mismatch) {
-      hdr.append(el('span', { cls: 'cw-badge cw-badge-dim', txt: '데이터 불일치' }));
-    }
+    if (delayed) hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '데이터 지연' }));
+    if (mismatch) hdr.append(el('span', { cls: 'cw-badge cw-badge-dim', txt: '데이터 불일치' }));
 
     if (isMobile) {
-      // 3 pills for mobile
       hdr.append(pill(`진행 ${prog}`, prog > 0 ? 'prog' : 'dim', () => showDetail('board', null)));
       hdr.append(pill(`주의 ${alertCnt}`, alertCnt > 0 ? 'bad' : 'dim', () => showDetail('alerts', null)));
       hdr.append(pill(`v${runnerVer}`, 'dim', null));
     } else {
-      // 4 pills for desktop
       hdr.append(pill(`●진행 ${prog}`, prog > 0 ? 'prog' : 'dim', null));
       hdr.append(pill(`■주의 ${alertCnt}`, alertCnt > 0 ? 'bad' : 'dim', toggleAlerts));
       hdr.append(pill(`✔머지 ${mergedCnt}`, 'ok', null));
       hdr.append(pill(`v${runnerVer}`, 'dim', null));
     }
 
+    const toggleLabel = _designMode === 'new' ? '디자인: 새 ▾' : '디자인: 터미널 ▾';
+    const toggleBtn = el('button', {
+      cls: 'cw-badge cw-badge-dim cw-design-toggle cw-pressable',
+      id: 'cw-design-toggle',
+      type: 'button',
+      'aria-label': '디자인 전환',
+      txt: toggleLabel,
+    });
+    toggleBtn.addEventListener('click', toggleDesign);
+    hdr.append(toggleBtn);
     return hdr;
   }
 
@@ -101,6 +164,7 @@
     const b = el('span', { cls: `cw-badge cw-badge-${variant}`, txt });
     if (onClick) {
       b.style.cursor = 'pointer';
+      b.classList.add('cw-pressable');
       b.addEventListener('click', onClick);
     }
     return b;
@@ -132,8 +196,6 @@
       const info  = hubs[hub] || {};
       const curId = info.current || null;
       const model = info.model  || null;
-
-      // Find matching prompt card
       const card = curId ? prompts.find(p => p.id === curId) : null;
       const title = card?.title || null;
       const isActive = !!curId;
@@ -146,11 +208,8 @@
       const progress = elapsedMin !== null ? Math.min(100, (elapsedMin / limitMin) * 100) : 0;
       const isOver = elapsedMin !== null && elapsedMin > limitMin;
 
-      const hubCard = el('div', {
-        cls: `cw-hub-card${isActive ? ' cw-hub-card-active' : ''}`,
-      });
+      const hubCard = el('div', { cls: `cw-hub-card${isActive ? ' cw-hub-card-active' : ''}` });
 
-      // Hub name + spinner row
       const topRow = el('div', { cls: 'cw-hub-card-top' });
       topRow.append(el('span', { cls: 'cw-hub-name', txt: hub }));
       if (model) topRow.append(el('span', { cls: 'cw-hub-model', txt: model }));
@@ -160,8 +219,6 @@
       if (isActive && curId) {
         hubCard.append(el('div', { cls: 'cw-hub-id', txt: curId }));
         if (title) hubCard.append(el('div', { cls: 'cw-hub-title', txt: title }));
-
-        // Progress bar
         const barWrap = el('div', { cls: 'cw-hub-bar-wrap' });
         const barFill = el('div', { cls: `cw-hub-bar-fill${isOver ? ' cw-hub-bar-over' : ''}` });
         barFill.style.width = `${progress}%`;
@@ -173,13 +230,11 @@
         }));
       } else {
         hubCard.append(el('div', { cls: 'cw-hub-idle', txt: '쉼' }));
-        // Show last ID if available
         const lastAct = info.last_activity || null;
         if (lastAct) {
           hubCard.append(el('div', { cls: 'cw-hub-last', txt: `마지막 ${formatAgo(lastAct)}` }));
         }
       }
-
       grid.append(hubCard);
     }
     return grid;
@@ -197,9 +252,7 @@
       col.append(el('div', { cls: 'cw-board-col-head', txt: `${STAGES[i]}` }));
 
       const cards = prompts.filter(p => p.column === colKey);
-      if (!cards.length) {
-        col.append(el('div', { cls: 'cw-board-empty', txt: '—' }));
-      }
+      if (!cards.length) col.append(el('div', { cls: 'cw-board-empty', txt: '—' }));
       for (const p of cards) {
         const age = p.ageMin ?? 0;
         const level = age > RED_MIN ? 'red' : age > SLOW_MIN ? 'yellow' : 'green';
@@ -207,11 +260,10 @@
         cardEl.append(el('div', { cls: 'cw-board-card-id', txt: p.id || '' }));
         if (p.title) cardEl.append(el('div', { cls: 'cw-board-card-title', txt: p.title }));
         cardEl.append(el('div', { cls: 'cw-board-card-age', txt: `${age}분` }));
-
-        // Click = PR or report link (https only)
         const link = extractLink(p);
         if (link) {
           cardEl.style.cursor = 'pointer';
+          cardEl.classList.add('cw-pressable');
           cardEl.addEventListener('click', () => window.open(link, '_blank'));
         }
         col.append(cardEl);
@@ -235,7 +287,6 @@
     section.append(el('div', { cls: 'cw-section-head', txt: '오늘 타임라인' }));
 
     const nowMs = Date.now();
-    // WIB 오늘 00:00 기준
     const wibNow = new Date(nowMs + 7 * 3600_000);
     const startOfDayMs = new Date(Date.UTC(
       wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate()
@@ -244,7 +295,6 @@
     const spanMs = endOfDayMs - startOfDayMs;
 
     const grid = el('div', { cls: 'cw-tl-grid' });
-
     for (const hub of HUBS) {
       const row = el('div', { cls: 'cw-tl-row' });
       row.append(el('span', { cls: 'cw-tl-hub', txt: hub }));
@@ -266,13 +316,11 @@
       grid.append(row);
     }
 
-    // Legend
     const legend = el('div', { cls: 'cw-tl-legend' });
     for (const [t, lbl] of [['coding', '코딩'], ['review', '리뷰(R0)'], ['diag', '진단'], ['fail', '실패']]) {
       legend.append(el('span', { cls: `cw-tl-seg cw-tl-seg-${t} cw-tl-legend-chip` }));
       legend.append(el('span', { cls: 'cw-dim', txt: ` ${lbl}  ` }));
     }
-
     section.append(grid);
     section.append(legend);
     return section;
@@ -280,12 +328,10 @@
 
   function segType(seg, d, hub) {
     if (hub === 'r0') return 'review';
-    // Find prompt title
     const p = (d.pipelinePrompts || []).find(x => x.id === seg.id);
     const title = p?.title || seg.id || '';
     if (title.includes('진단')) return 'diag';
-    if (!seg.endMs) return 'coding'; // still running
-    // Check if blocked (ageMin threshold)
+    if (!seg.endMs) return 'coding';
     return 'coding';
   }
 
@@ -297,15 +343,13 @@
 
     const section = el('div', { cls: 'cw-section' });
     section.append(el('div', { cls: 'cw-section-head', txt: 'CI 기계' }));
-
     const grid = el('div', { cls: 'cw-ci-grid' });
 
     const machines = [
-      { id: 'mbp', label: 'MacBook', kinds: ['mbp'] },
-      { id: 'imac', label: 'iMac', kinds: ['imac'] },
-      { id: 'cloud', label: '클라우드', kinds: ['cloud'] },
+      { id: 'mbp', label: 'MacBook' },
+      { id: 'imac', label: 'iMac' },
+      { id: 'cloud', label: '클라우드' },
     ];
-
     const pools = [
       { repo: 'storeport', role: 'heavy', label: 'SP-H' },
       { repo: 'storeport', role: 'light', label: 'SP-L' },
@@ -333,16 +377,13 @@
       }
       col.append(slots);
 
-      // Today count
       const jobs = mac.id === 'cloud'
         ? (d.cloudData?.realCount || 0)
         : (todayStats[mac.id]?.jobs || 0);
       col.append(el('div', { cls: 'cw-ci-today', txt: `오늘 ${jobs}잡` }));
       col.append(renderTokens(d, mac.id));
-
       grid.append(col);
     }
-
     section.append(grid);
     return section;
   }
@@ -350,17 +391,13 @@
   function findRunningJob(machineId, repo, role, runState, ciRunners) {
     const pool = role === 'heavy' ? runState.heavy : runState.light;
     const inProg = pool?.inProgress || [];
-
     for (const j of inProg) {
       const rName = (j.runner || '').toLowerCase();
       const rRepo = rName.includes('fork') ? 'fork' : 'storeport';
       const rKind = rName.includes('imac') || rName.includes('ci-box') ? 'imac'
                   : rName.includes('macbook') || rName.includes('mbp') ? 'mbp' : 'cloud';
-      if (rKind === machineId && rRepo === repo) {
-        return j.prompt_id || j.pr || '⠹';
-      }
+      if (rKind === machineId && rRepo === repo) return j.prompt_id || j.pr || '⠹';
     }
-    // cloud: unassigned jobs
     if (machineId === 'cloud') {
       const cloudJ = inProg.find(j => {
         const rName = (j.runner || '').toLowerCase();
@@ -375,11 +412,8 @@
   }
 
   function renderTokens(d, machineId) {
-    // tokens 표시 자리 — status/tokens 있으면 허브별 합계, 없으면 placeholder
     const tokens = d.allJson?.status?.tokens;
-    if (!tokens) {
-      return el('div', { cls: 'cw-ci-tokens cw-dim', txt: '[계량기 설치 대기]' });
-    }
+    if (!tokens) return el('div', { cls: 'cw-ci-tokens cw-dim', txt: '[계량기 설치 대기]' });
     const total = Object.values(tokens).reduce((s, v) => s + (v || 0), 0);
     return el('div', { cls: 'cw-ci-tokens', txt: `토큰 ${formatNum(total)}` });
   }
@@ -406,7 +440,7 @@
       const progress = elapsedMin !== null ? Math.min(100, (elapsedMin / limitMin) * 100) : 0;
 
       const item = el('div', {
-        cls: `cw-hub-mini-item${isActive ? ' cw-hub-mini-active' : ''}`,
+        cls: `cw-hub-mini-item cw-pressable${isActive ? ' cw-hub-mini-active' : ''}`,
         onClick: () => showDetail('hub', hub),
       });
       item.append(el('div', { cls: 'cw-hub-mini-name', txt: hub }));
@@ -429,7 +463,7 @@
   // ── phone board mini ──────────────────────────────────────────────────────────
   function renderBoardMini(d) {
     const prompts = (d.pipelinePrompts || []).filter(p => p.column !== 'queue');
-    const row = el('div', { cls: 'cw-board-mini', onClick: () => showDetail('board', null) });
+    const row = el('div', { cls: 'cw-board-mini cw-pressable', onClick: () => showDetail('board', null) });
     for (let i = 0; i < STAGES.length; i++) {
       const cnt = prompts.filter(p => p.column === COLS[i]).length;
       const cell = el('div', { cls: `cw-board-mini-cell${cnt > 0 ? ' cw-board-mini-active' : ''}` });
@@ -450,7 +484,7 @@
     )).getTime() - 7 * 3600_000;
     const spanMs = Date.now() - startOfDayMs || 1;
 
-    const wrap = el('div', { cls: 'cw-tl-mini', onClick: () => showDetail('timeline', null) });
+    const wrap = el('div', { cls: 'cw-tl-mini cw-pressable', onClick: () => showDetail('timeline', null) });
     for (const hub of HUBS) {
       const row = el('div', { cls: 'cw-tl-mini-row' });
       row.append(el('span', { cls: 'cw-tl-mini-hub', txt: hub }));
@@ -477,7 +511,7 @@
     const ciRunners = d.allJson?.ci_runners || [];
     const todayStats = d.todayMachineStats || {};
 
-    const wrap = el('div', { cls: 'cw-ci-mini', onClick: () => showDetail('ci', null) });
+    const wrap = el('div', { cls: 'cw-ci-mini cw-pressable', onClick: () => showDetail('ci', null) });
     for (const { id, label } of [
       { id: 'mbp', label: 'MBP' },
       { id: 'imac', label: 'iMac' },
@@ -505,8 +539,17 @@
 
   // ── detail panels (phone) ────────────────────────────────────────────────────
   function renderDetailPanel(d, detail) {
-    const panel = el('div', { cls: 'cw-detail-panel' });
-    const backBtn = el('button', { cls: 'cw-back-btn', onClick: hideDetail }, el('span', { txt: '← 뒤로' }));
+    const panel = el('div', { cls: 'cw-detail-panel cw-detail-entering' });
+
+    const backBtn = el('button', {
+      cls: 'cw-ios-back cw-pressable',
+      id: 'cw-back-btn',
+      type: 'button',
+      'aria-label': '뒤로',
+    });
+    backBtn.append(el('span', { cls: 'cw-ios-back-chev', txt: '‹' }));
+    backBtn.append(el('span', { cls: 'cw-ios-back-label', txt: ' 전체' }));
+    backBtn.addEventListener('click', () => hideDetail());
     panel.append(backBtn);
 
     if (detail.type === 'hub') {
@@ -536,8 +579,6 @@
     if (curId) {
       wrap.append(el('div', { cls: 'cw-detail-id', txt: curId }));
       if (card?.title) wrap.append(el('div', { cls: 'cw-detail-title', txt: card.title }));
-
-      // Stage strip
       if (card) {
         const si = COLS.indexOf(card.column);
         const stripRow = el('div', { cls: 'cw-stage-strip' });
@@ -552,23 +593,17 @@
         });
         wrap.append(stripRow);
       }
-
-      // Elapsed / limit
       if (info.started_at) {
         const elMin = Math.round((Date.now() - new Date(info.started_at).getTime()) / 60_000);
         const lim = limits[curId] || 60;
         wrap.append(el('div', { cls: 'cw-detail-time', txt: `경과 ${elMin}분 / 상한 ${lim}분` }));
       }
-
-      // PR + report links
       const link = card ? extractLink(card) : null;
       if (link) {
         const a = el('a', { cls: 'cw-detail-link', href: link, txt: 'PR 보기' });
         a.target = '_blank';
         wrap.append(a);
       }
-
-      // Model
       if (info.model) wrap.append(el('div', { cls: 'cw-dim', txt: `모델: ${info.model}` }));
     } else {
       wrap.append(el('div', { cls: 'cw-dim', txt: '현재 작업 없음 (쉼)' }));
@@ -577,7 +612,6 @@
       }
     }
 
-    // Today's completed items for this hub
     const timeline = d.todayTimeline?.[hub] || [];
     if (timeline.length) {
       wrap.append(el('h3', { cls: 'cw-detail-subhead', txt: '오늘 한 일' }));
@@ -588,7 +622,6 @@
         wrap.append(el('div', { cls: 'cw-detail-item', txt: `${seg.id}  ${dur}` }));
       }
     }
-
     return wrap;
   }
 
@@ -596,14 +629,13 @@
     const prompts = (d.pipelinePrompts || []).filter(p => p.column !== 'queue');
     const wrap = el('div', { cls: 'cw-detail-section' });
     wrap.append(el('h2', { cls: 'cw-detail-head', txt: '진행 카드 목록' }));
-
     if (!prompts.length) {
       wrap.append(el('div', { cls: 'cw-dim', txt: '진행 중 없음' }));
       return wrap;
     }
     for (const p of prompts) {
       const item = el('div', {
-        cls: 'cw-detail-item cw-detail-item-tappable',
+        cls: 'cw-detail-item cw-detail-item-tappable cw-pressable',
         onClick: () => showDetail('hub', p.hub),
       });
       item.append(el('span', { cls: 'cw-detail-id', txt: p.id }));
@@ -618,13 +650,11 @@
     const timeline = d.todayTimeline || {};
     const wrap = el('div', { cls: 'cw-detail-section' });
     wrap.append(el('h2', { cls: 'cw-detail-head', txt: '오늘 프롬프트 시간순' }));
-
     const all = [];
     for (const [hub, segs] of Object.entries(timeline)) {
       for (const seg of segs) all.push({ hub, ...seg });
     }
     all.sort((a, b) => a.startMs - b.startMs);
-
     if (!all.length) {
       wrap.append(el('div', { cls: 'cw-dim', txt: '오늘 기록 없음' }));
       return wrap;
@@ -641,7 +671,6 @@
     const runState = d.runState || {};
     const wrap = el('div', { cls: 'cw-detail-section' });
     wrap.append(el('h2', { cls: 'cw-detail-head', txt: 'CI 기계·풀별' }));
-
     for (const { pool, label } of [
       { pool: 'heavy', label: '헤비 풀' },
       { pool: 'light', label: '라이트 풀' },
@@ -674,6 +703,190 @@
     return wrap;
   }
 
+  // ── 터미널 디자인 — 고정폭 글꼴 텍스트 레이아웃 (TUI 패리티) ────────────────
+  function renderTerminal(d, isMobile) {
+    const root = el('div', { cls: 'cw-terminal' });
+    root.append(renderHeader(d, isMobile));
+    if (isMobile && _detail) {
+      root.append(renderDetailPanel(d, _detail));
+      return root;
+    }
+    const pre = el('pre', { cls: 'cw-term-pre' });
+    pre.append(termHeaderLine(d));
+    pre.append(termHubsBlock(d));
+    pre.append(termBoardBlock(d));
+    pre.append(termTimelineBlock(d));
+    pre.append(termCIBlock(d));
+    if ((d.runnerAlerts || []).length) pre.append(termAlertsBlock(d));
+    root.append(pre);
+    return root;
+  }
+
+  function termSpan(cls, txt) {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = txt;
+    return s;
+  }
+  function termText(txt) { return document.createTextNode(txt); }
+  function termLine(...parts) {
+    const frag = document.createDocumentFragment();
+    for (const p of parts) frag.append(typeof p === 'string' ? termText(p) : p);
+    frag.append(termText('\n'));
+    return frag;
+  }
+  function pad(s, n, right = false) {
+    s = String(s);
+    if (s.length >= n) return s.slice(0, n);
+    return right ? s + ' '.repeat(n - s.length) : ' '.repeat(n - s.length) + s;
+  }
+
+  function termHeaderLine(d) {
+    const prog     = (d.pipelinePrompts || []).filter(p => p.column !== 'queue').length;
+    const alertCnt = (d.runnerAlerts || []).length;
+    const runnerVer = d.allJson?.runner || '?';
+    const mergedCnt = (d.pipelinePrompts || []).filter(p => p.column === 'merge').length;
+    return termLine(
+      termSpan('cw-term-bold', `ci-watch v${d.version || '?'}`), '   ',
+      termSpan('cw-term-cyan', `●진행 ${prog}`), '  ',
+      termSpan(alertCnt > 0 ? 'cw-term-red' : 'cw-term-dim', `■주의 ${alertCnt}`), '  ',
+      termSpan('cw-term-green', `✔머지 ${mergedCnt}`), '  ',
+      termSpan('cw-term-dim', `v${runnerVer}`),
+    );
+  }
+
+  function termHubsBlock(d) {
+    const frag = document.createDocumentFragment();
+    frag.append(termLine(termSpan('cw-term-dim', '── 허브 ──────────────────────────────────────────')));
+    const hubs = d.allJson?.hubs || {};
+    const limits = d.queueLimits || {};
+    const prompts = d.pipelinePrompts || [];
+    for (const hub of HUBS) {
+      const info = hubs[hub] || {};
+      const curId = info.current || null;
+      const card  = curId ? prompts.find(p => p.id === curId) : null;
+      const name  = termSpan('cw-term-bold', pad(hub, 3, true));
+      if (!curId) {
+        frag.append(termLine(name, ' ', termSpan('cw-term-green', '쉼')));
+        continue;
+      }
+      const stageIdx = card ? COLS.indexOf(card.column) : -1;
+      const strip = termSpan('cw-term-cyan', stageIdx >= 0 ? stageStripText(stageIdx) : '○○○○○○○○○');
+      const idStr = termSpan('cw-term-cyan', pad(curId, 18, true));
+      let elMin = null;
+      if (info.started_at) elMin = Math.round((Date.now() - new Date(info.started_at).getTime()) / 60_000);
+      const lim = curId ? (limits[curId] || 60) : 60;
+      const over = elMin !== null && elMin > lim;
+      const time = termSpan(over ? 'cw-term-yellow' : 'cw-term-dim', `${elMin ?? '?'}/${lim}분`);
+      frag.append(termLine(name, ' ', strip, ' ', idStr, ' ', time));
+    }
+    return frag;
+  }
+  function stageStripText(idx) {
+    let out = '';
+    for (let i = 0; i < 9; i++) out += (i < idx ? '●' : i === idx ? '◐' : '○');
+    return out;
+  }
+
+  function termBoardBlock(d) {
+    const frag = document.createDocumentFragment();
+    frag.append(termLine(termSpan('cw-term-dim', '── 9단계 ────────────────────────────────────────')));
+    const prompts = (d.pipelinePrompts || []).filter(p => p.column !== 'queue');
+    const headerParts = [];
+    for (let i = 0; i < STAGES.length; i++) headerParts.push(termSpan('cw-term-dim', pad(STAGES[i], 7, true)));
+    frag.append(termLine(...headerParts));
+    const countParts = [];
+    for (let i = 0; i < COLS.length; i++) {
+      const cnt = prompts.filter(p => p.column === COLS[i]).length;
+      countParts.push(termSpan(cnt > 0 ? 'cw-term-cyan' : 'cw-term-dim', pad(String(cnt), 7, true)));
+    }
+    frag.append(termLine(...countParts));
+    for (let row = 0; row < 2; row++) {
+      const rowParts = [];
+      let any = false;
+      for (let i = 0; i < COLS.length; i++) {
+        const cards = prompts.filter(p => p.column === COLS[i]);
+        const c = cards[row];
+        if (c) {
+          any = true;
+          const age = c.ageMin ?? 0;
+          const cls = age > RED_MIN ? 'cw-term-red' : age > SLOW_MIN ? 'cw-term-yellow' : 'cw-term-green';
+          rowParts.push(termSpan(cls, pad(c.id.slice(-6), 7, true)));
+        } else {
+          rowParts.push(termSpan('cw-term-dim', pad('-', 7, true)));
+        }
+      }
+      if (any) frag.append(termLine(...rowParts));
+    }
+    return frag;
+  }
+
+  function termTimelineBlock(d) {
+    const frag = document.createDocumentFragment();
+    frag.append(termLine(termSpan('cw-term-dim', '── 오늘 타임라인 ─────────────────────────────────')));
+    const timeline = d.todayTimeline || {};
+    const nowMs = Date.now();
+    const wibNow = new Date(nowMs + 7 * 3600_000);
+    const startOfDayMs = new Date(Date.UTC(
+      wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate()
+    )).getTime() - 7 * 3600_000;
+    const spanMs = 24 * 3600_000;
+    const BARS = 40;
+    for (const hub of HUBS) {
+      const bar = new Array(BARS).fill(' ');
+      for (const seg of (timeline[hub] || [])) {
+        const l = Math.max(0, Math.floor((seg.startMs - startOfDayMs) / spanMs * BARS));
+        const r = Math.min(BARS - 1, Math.floor(((seg.endMs || nowMs) - startOfDayMs) / spanMs * BARS));
+        for (let i = l; i <= r; i++) bar[i] = seg.endMs ? '━' : '▓';
+      }
+      frag.append(termLine(
+        termSpan('cw-term-bold', pad(hub, 3, true)), ' ',
+        termSpan(hub === 'r0' ? 'cw-term-purple' : 'cw-term-cyan', bar.join('')),
+      ));
+    }
+    return frag;
+  }
+
+  function termCIBlock(d) {
+    const frag = document.createDocumentFragment();
+    frag.append(termLine(termSpan('cw-term-dim', '── CI 기계 ──────────────────────────────────────')));
+    const runState = d.runState || {};
+    const ciRunners = d.allJson?.ci_runners || [];
+    const todayStats = d.todayMachineStats || {};
+    const machines = [
+      { id: 'mbp', label: 'MacBook' },
+      { id: 'imac', label: 'iMac   ' },
+      { id: 'cloud', label: 'Cloud  ' },
+    ];
+    const pools = [
+      { repo: 'storeport', role: 'heavy', label: 'SP-H' },
+      { repo: 'storeport', role: 'light', label: 'SP-L' },
+      { repo: 'fork',      role: 'heavy', label: 'FK-H' },
+      { repo: 'fork',      role: 'light', label: 'FK-L' },
+    ];
+    for (const mac of machines) {
+      const parts = [ termSpan('cw-term-bold', mac.label), termText(' ') ];
+      for (const pool of pools) {
+        const busy = !!findRunningJob(mac.id, pool.repo, pool.role, runState, ciRunners);
+        parts.push(termSpan(busy ? 'cw-term-yellow' : 'cw-term-dim', `[${pool.label}${busy ? '⠹' : '·'}]`));
+        parts.push(termText(' '));
+      }
+      const jobs = mac.id === 'cloud' ? (d.cloudData?.realCount || 0) : (todayStats[mac.id]?.jobs || 0);
+      parts.push(termSpan('cw-term-dim', `오늘 ${jobs}잡`));
+      frag.append(termLine(...parts));
+    }
+    return frag;
+  }
+
+  function termAlertsBlock(d) {
+    const frag = document.createDocumentFragment();
+    frag.append(termLine(termSpan('cw-term-dim', '── 주의 ─────────────────────────────────────────')));
+    for (const a of (d.runnerAlerts || [])) {
+      frag.append(termLine(termSpan('cw-term-red', `⚠ ${a.msg || String(a)}`)));
+    }
+    return frag;
+  }
+
   // ── utilities ────────────────────────────────────────────────────────────────
   function formatAgo(isoOrMs) {
     if (!isoOrMs) return '?';
@@ -701,7 +914,9 @@
     const isMobile = window.innerWidth < 900;
     const frag = document.createDocumentFragment();
 
-    if (isMobile && _detail) {
+    if (_designMode === 'terminal') {
+      frag.append(renderTerminal(d, isMobile));
+    } else if (isMobile && _detail) {
       frag.append(renderHeader(d, true));
       frag.append(renderDetailPanel(d, _detail));
     } else if (isMobile) {
@@ -719,13 +934,27 @@
       frag.append(renderCIMachines(d));
     }
 
+    // Hidden iOS 18+ haptic switch (label click fires system haptic on iOS 18+ Safari)
+    const haptic = el('label', { cls: 'cw-ios-haptic-wrap', for: 'cw-ios-haptic', 'aria-hidden': 'true' });
+    const inp = document.createElement('input');
+    inp.id = 'cw-ios-haptic';
+    inp.type = 'checkbox';
+    inp.setAttribute('switch', '');
+    inp.setAttribute('aria-hidden', 'true');
+    inp.tabIndex = -1;
+    haptic.append(inp);
+    frag.append(haptic);
+
     root.replaceChildren(frag);
+
+    document.body.classList.toggle('cw-design-terminal', _designMode === 'terminal');
+    document.body.classList.toggle('cw-design-new', _designMode !== 'terminal');
+    document.body.classList.toggle('cw-detail-open', !!_detail);
   }
 
   // ── fetch loop ────────────────────────────────────────────────────────────────
   async function refresh() {
-    const ageEl    = document.getElementById('cw-age');
-    const statusEl = document.getElementById('cw-spin');
+    const ageEl = document.getElementById('cw-age');
     try {
       const resp = await fetch('/api/state');
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -738,19 +967,55 @@
     setTimeout(refresh, 5000);
   }
 
-  // Update age ticker every second
   setInterval(() => {
     const ageEl = document.getElementById('cw-age');
     if (!ageEl || !_lastFetchMs) return;
     const secs = Math.round((Date.now() - _lastFetchMs) / 1000);
     ageEl.textContent = ` ${secs}초 전`;
-    if (_data) renderAll(_data); // re-render to update delay badge
-  }, 10_000); // every 10s to avoid excessive re-renders
+    if (_data) renderAll(_data);
+  }, 10_000);
+
+  // ── popstate (사파리 가장자리 스와이프 백 · 브라우저 뒤로가기) ─────────────
+  window.addEventListener('popstate', () => {
+    if (_detail) hideDetail({ fromPopstate: true });
+  });
+
+  // ── 앱 안(iframe)용 왼쪽 가장자리 → 오른쪽 스와이프 ──────────────────────────
+  let _swipeStartX = null;
+  let _swipeStartY = null;
+  document.addEventListener('touchstart', (e) => {
+    if (!_detail) return;
+    const t = e.touches[0];
+    if (!t) return;
+    if (t.clientX > SWIPE_EDGE_PX) return;
+    _swipeStartX = t.clientX;
+    _swipeStartY = t.clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (_swipeStartX === null) return;
+    const t = (e.changedTouches && e.changedTouches[0]) || null;
+    if (t) {
+      const dx = t.clientX - _swipeStartX;
+      const dy = Math.abs(t.clientY - _swipeStartY);
+      if (dx > SWIPE_DIST_PX && dy < SWIPE_VERT_MAX) hideDetail();
+    }
+    _swipeStartX = null;
+    _swipeStartY = null;
+  }, { passive: true });
 
   document.addEventListener('DOMContentLoaded', () => { refresh(); });
   window.addEventListener('resize', () => { if (_data) renderAll(_data); });
 
-  // Export for pin-artifact usage
-  root.CIWatch = { renderAll, refresh };
+  // Export for pin-artifact usage & tests
+  root.CIWatch = {
+    renderAll,
+    refresh,
+    toggleDesign,
+    getDesignMode: () => _designMode,
+    getDetail: () => _detail,
+    showDetail,
+    hideDetail,
+    triggerHaptic,
+  };
 
 }(window));
