@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-28T23:28:24Z",
+  "ts": "2026-11-28T23:39:10Z",
   "uptime": {
-    "uptime_secs": 280588,
-    "load_1": 7.43,
-    "load_5": 6.34,
-    "load_15": 5.38
+    "uptime_secs": 281235,
+    "load_1": 3.09,
+    "load_5": 3.8,
+    "load_15": 4.41
   },
   "memory": {
-    "free_pct": 46,
+    "free_pct": 53,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,31 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
         "job": "heavy-mac",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-11-28T23:21:27Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/M3-1129-A-basic-flow-regressions",
+        "head_ref": "fix/M0-1129-C-snapshot-race",
         "event_name": "pull_request",
-        "pr": "303",
-        "started_at": "2026-11-28T23:23:44Z"
+        "pr": "493",
+        "started_at": "2026-11-28T23:35:54Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 106,
+    "latency_ms": 103,
     "reachable": true
   },
   "netspeed": {
