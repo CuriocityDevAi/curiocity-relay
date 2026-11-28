@@ -1,0 +1,12 @@
+⏺ Bash(git log --oneline -5)
+  ⎿  f9c0ba5 claim(m2): started
+     4013435 queue: next task
+     a1b2401 chore: bump
+     deadbe4 docs: update
+
+✻ Cooked for 1m 2s
+
+───────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

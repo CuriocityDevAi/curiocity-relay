@@ -1,0 +1,17 @@
+  전부 금지. 러너 폴더는 러너의 상시 main        체크아웃이며 claim·heartbeat·report push
+  전용이다. 러너 폴더에 쓴 모든 변경은 다음      tick 에 자동 복구(main 강제 리셋) 되어
+  사라진다. 리포트는 마지막에 한 번만
+  저장한다. 중간에 리포트 파일을 만들거나        수정했다가 지우지 말 것. 작업·커밋·PR 다
+  끝난 뒤 최종 요약만 리포트 파일에 쓴다.
+  /Users/kyu.lee/projects/curiocity-relay/queu   e/m1/M1-1128-I.md 파일을 읽고 그대로 수행
+  ⎿  Please run /login · API Error: 401
+     {"type":"error","error":{"type":"authentic
+     ation_error","message":"OAuth access token
+      has been revoked."},"request_id":"req_011
+     ChUyXrhVEYdrqoNiwGC6F"}
+✻ Cogitated for 2s
+
+                             ───────────────────────────────────────────────
+❯
+───────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to
