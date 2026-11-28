@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-28T22:45:07Z",
+  "ts": "2026-11-28T22:50:29Z",
   "uptime": {
-    "uptime_secs": 277991,
-    "load_1": 5.83,
-    "load_5": 5.58,
-    "load_15": 5.08
+    "uptime_secs": 278313,
+    "load_1": 4.74,
+    "load_5": 4.49,
+    "load_15": 4.62
   },
   "memory": {
-    "free_pct": 51,
+    "free_pct": 47,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 104,
-    "runner_work_free_gb": 104
+    "root_free_gb": 103,
+    "runner_work_free_gb": 103
   },
   "thermal": {
     "throttled": false,
@@ -28,25 +28,25 @@
         "job": "heavy-mac",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "feat/M1-1129-B-cd-qris-skipped",
+        "head_ref": "feat/M1-1129-C-receipt-partial-refund-watermark",
         "event_name": "pull_request",
-        "pr": "490",
-        "started_at": "2026-11-28T22:29:25Z"
+        "pr": "491",
+        "started_at": "2026-11-28T22:48:26Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
         "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
-        "head_ref": "test/M2-1128-F-existing-customer-green",
+        "head_ref": "fix/M3-1129-A-basic-flow-regressions",
         "event_name": "pull_request",
-        "pr": "302",
-        "started_at": "2026-11-28T22:39:39Z"
+        "pr": "303",
+        "started_at": "2026-11-28T22:47:26Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 143,
+    "latency_ms": 125,
     "reachable": true
   },
   "netspeed": {
