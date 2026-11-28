@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-11-28T14:29:12.385Z",
+  "built_at": "2026-11-28T14:29:18.020Z",
   "hubs": {
     "k0": {
       "state": "idle",
@@ -49,9 +49,9 @@
       "last_activity": null,
       "updated_at": "2026-11-28T07:07:01.623Z",
       "current_round": "M1-1128-I",
-      "current_state": "started",
-      "current_at": "2026-11-28T08:01:43.011Z",
-      "current_note": "runner-v8.3.7 · cmux-split · model=sonnet · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1128-I.log"
+      "current_state": "blocked",
+      "current_at": "2026-11-28T14:29:17.962Z",
+      "current_note": "timeout 60m · runner-v8.3.7 cmux-split · pane 유지 (C-c + /exit 전송) · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1128-I.log"
     },
     "m2": {
       "last_round": "M2-1128-G",
