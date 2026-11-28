@@ -1,0 +1,69 @@
+{
+  "allJson": {
+    "at": "2026-11-29T00:00:00.000Z",
+    "runner": "v8.3.7",
+    "hubs": {
+      "m0": { "current": null, "last_activity": "2026-11-28T23:00:00.000Z" },
+      "m1": { "current": "M1-1128-H", "started_at": "2026-11-28T23:30:00.000Z", "model": "opus", "last_activity": "2026-11-28T23:30:00.000Z" },
+      "m2": { "current": "M2-1129-C", "started_at": "2026-11-28T23:40:00.000Z", "model": "sonnet", "last_activity": "2026-11-28T23:40:00.000Z" },
+      "m3": { "current": null, "last_activity": "2026-11-28T22:45:00.000Z" },
+      "r0": { "current": "R0-1129-E", "started_at": "2026-11-28T23:45:00.000Z", "model": "opus", "last_activity": "2026-11-28T23:45:00.000Z" }
+    },
+    "ci_runners": [],
+    "status": {}
+  },
+  "runState": {
+    "heavy": {
+      "inProgress": [
+        { "prompt_id": "M2-1129-C", "pr": null, "runner": "imac-storeport-heavy", "running_min": 12 },
+        { "prompt_id": "M3-1129-D", "pr": null, "runner": "mbp-fork-heavy", "running_min": 7 }
+      ],
+      "queued": []
+    },
+    "light": { "inProgress": [], "queued": [] }
+  },
+  "pipelinePrompts": [
+    { "id": "M0-1129-A", "hub": "m0", "column": "hub",        "ageMin": 15, "title": "ci-watch 웹 3-1 라운드 — 디자인 전환 + 폰 조작감", "extra": {} },
+    { "id": "M2-1129-C", "hub": "m2", "column": "report",     "ageMin": 8,  "title": "ci-watch 웹 라운드 3-1", "extra": {} },
+    { "id": "M3-1129-D", "hub": "m3", "column": "pr",         "ageMin": 18, "title": "fork#292 vendored 반영", "extra": { "pr": { "url": "https://github.com/example/fork/pull/292" } } },
+    { "id": "M1-1128-H", "hub": "m1", "column": "ci_running", "ageMin": 22, "title": "프린터 연결 코드", "extra": {} },
+    { "id": "M2-1128-D", "hub": "m2", "column": "review",     "ageMin": 55, "title": "ci-watch 웹 화면 (아이맥 Tailscale)", "extra": {} },
+    { "id": "M0-1127-K", "hub": "m0", "column": "merge",      "ageMin": 2,  "title": "cmux-split 머지", "extra": {} }
+  ],
+  "runnerAlerts": [
+    { "msg": "클라우드 CI 2건 대기 (오래)" }
+  ],
+  "ciAlerts": [], "ciDimAlerts": [],
+  "timeStr": "07:00 WIB",
+  "fullMode": false,
+  "todayStats": {},
+  "cloudData": { "realCount": 3 },
+  "cloudTodayCount": 3,
+  "cloudLimit": 10,
+  "lastCiByRepo": {},
+  "countdownSec": 30,
+  "hubReportStatus": {},
+  "hubPending": [],
+  "terminalWidth": 180,
+  "version": "1.28",
+  "versionNote": "M2-1129-C",
+  "fileCommitDate": "2026-11-29",
+  "busyJobMap": {},
+  "hubNotifs": [],
+  "poolWaitStats": {},
+  "hubWaitStats": {},
+  "todayMachineStats": { "mbp": { "jobs": 12 }, "imac": { "jobs": 9 }, "cloud": { "jobs": 3 } },
+  "todayPoolMachineStats": {},
+  "machineRecentStats": {},
+  "summaryPR": 0, "summaryPT": 0, "summaryJobs": 0,
+  "queueLimits": { "M0-1129-A": 50, "M2-1129-C": 50, "M3-1129-D": 60, "M1-1128-H": 60, "M2-1128-D": 50, "M0-1127-K": 30, "R0-1129-E": 30 },
+  "todayTimeline": {
+    "m0": [ { "id": "M0-1127-K", "startMs": 1795872000000, "endMs": 1795875600000, "model": "opus" } ],
+    "m1": [ { "id": "M1-1128-H", "startMs": 1795876800000, "endMs": null, "model": "opus" } ],
+    "m2": [ { "id": "M2-1128-D", "startMs": 1795873200000, "endMs": 1795880400000, "model": "sonnet" },
+            { "id": "M2-1129-C", "startMs": 1795887600000, "endMs": null, "model": "sonnet" } ],
+    "m3": [ { "id": "M3-1129-D", "startMs": 1795881600000, "endMs": null, "model": "opus" } ],
+    "r0": [ { "id": "R0-1129-E", "startMs": 1795884000000, "endMs": null, "model": "opus" } ]
+  },
+  "claimStartedCount": 6
+}
