@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T04:12:01Z",
+  "ts": "2026-11-29T04:18:08Z",
   "uptime": {
-    "uptime_secs": 297605,
-    "load_1": 2.11,
-    "load_5": 2.53,
-    "load_15": 2.18
+    "uptime_secs": 297972,
+    "load_1": 1.33,
+    "load_5": 1.86,
+    "load_15": 1.99
   },
   "memory": {
-    "free_pct": 51,
+    "free_pct": 60,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,29 +21,18 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/M3-1129-I-bottom-sheet-scrim",
-        "event_name": "pull_request",
-        "pr": "310",
-        "started_at": "2026-11-29T04:08:13Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 108,
+    "latency_ms": 132,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 73.8,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
