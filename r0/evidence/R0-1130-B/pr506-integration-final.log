@@ -1,0 +1,285 @@
+(node:96395) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  console.log
+    [file] R2 미설정 · 로컬 저장 (missing: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_ENDPOINT)
+
+      at Object.log (medusa-config.ts:78:11)
+
+  console.info
+    Note: If the index "IDX_user_email" fails to create, then delete any existing users with duplicate emails before retrying the migration.
+
+      at Migration20240703095850.up (../../node_modules/.pnpm/@medusajs+user@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43__@_xj3v73v5uehesxtpcyhk3q4ibq/node_modules/@medusajs/user/src/migrations/Migration20240703095850.ts:11:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.warn
+    [order_number] cannot resolve stock_location_id · custom_display_id skipped
+
+      122 |     if (!stockLocationId) {
+      123 |       // eslint-disable-next-line no-console
+    > 124 |       console.warn(
+          |               ^
+      125 |         "[order_number] cannot resolve stock_location_id · custom_display_id skipped",
+      126 |       );
+      127 |       return undefined;
+
+      at OrderModuleService.warn [as generateCustomDisplayId_] (src/modules/order_number/lib/reserve.ts:124:15)
+      at OrderModuleService.createOrders_ (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:801:31)
+      at transaction.manager (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:59:18)
+      at TransactionManager.executeTransactionFlow (../../node_modules/.pnpm/@mikro-orm+core@6.6.14/node_modules/@mikro-orm/core/utils/TransactionManager.js:219:21)
+      at PostgreSqlConnection.transactional (../../node_modules/.pnpm/@mikro-orm+knex@6.6.14_@mikro-orm+core@6.6.14_pg@8.20.0/node_modules/@mikro-orm/knex/AbstractSqlConnection.js:58:25)
+      at transactionWrapper (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/utils.ts:30:10)
+      at MikroOrmBaseRepository.transaction (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/mikro-orm/mikro-orm-repository.ts:71:12)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:31:14)
+      at OrderModuleService.createOrders (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:719:20)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-into-context.ts:27:14)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/emit-events.ts:26:22)
+      at createTestOrder (integration-tests/pos/helpers.ts:250:19)
+      at Object.<anonymous> (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:120:27)
+
+  console.log
+    [R0-1130-B ROOT] orderId=order_01M8M7RNHBY6VSB0F6AVWD61CM
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:143:17)
+
+  console.log
+    [R0-1130-B ROOT] retrieveOrder.payment_status = undefined
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:144:17)
+
+  console.log
+    [R0-1130-B ROOT] query.graph.payment_status = undefined
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:145:17)
+
+  console.log
+    [R0-1130-B ROOT] query.graph.pc.status = "completed"
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:146:17)
+
+  console.log
+    [R0-1130-B ROOT] query.graph.payment.captured_at = "2026-11-29T18:06:07.023Z"
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:147:17)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.warn
+    [order_number] cannot resolve stock_location_id · custom_display_id skipped
+
+      122 |     if (!stockLocationId) {
+      123 |       // eslint-disable-next-line no-console
+    > 124 |       console.warn(
+          |               ^
+      125 |         "[order_number] cannot resolve stock_location_id · custom_display_id skipped",
+      126 |       );
+      127 |       return undefined;
+
+      at OrderModuleService.warn [as generateCustomDisplayId_] (src/modules/order_number/lib/reserve.ts:124:15)
+      at OrderModuleService.createOrders_ (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:801:31)
+      at transaction.manager (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:59:18)
+      at TransactionManager.executeTransactionFlow (../../node_modules/.pnpm/@mikro-orm+core@6.6.14/node_modules/@mikro-orm/core/utils/TransactionManager.js:219:21)
+      at PostgreSqlConnection.transactional (../../node_modules/.pnpm/@mikro-orm+knex@6.6.14_@mikro-orm+core@6.6.14_pg@8.20.0/node_modules/@mikro-orm/knex/AbstractSqlConnection.js:58:25)
+      at transactionWrapper (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/utils.ts:30:10)
+      at MikroOrmBaseRepository.transaction (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/mikro-orm/mikro-orm-repository.ts:71:12)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:31:14)
+      at OrderModuleService.createOrders (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:719:20)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-into-context.ts:27:14)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/emit-events.ts:26:22)
+      at createTestOrder (integration-tests/pos/helpers.ts:250:19)
+      at Object.<anonymous> (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:167:27)
+
+  console.log
+    [R0-1130-B ①] paymentId=pay_01M8M7RPVS2TGQSCFXENNC1BYE
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:213:17)
+
+  console.log
+    [R0-1130-B ①] balanceBefore=0 balanceAfter=500 earned=500
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:214:17)
+
+  console.log
+    [R0-1130-B ①] snapshot.receipt.earned=500 new_balance=500
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:215:17)
+
+  console.log
+    [R0-1130-B ①] CD API /snapshots/active earned=500 new_balance=500
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:216:17)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.warn
+    [order_number] cannot resolve stock_location_id · custom_display_id skipped
+
+      122 |     if (!stockLocationId) {
+      123 |       // eslint-disable-next-line no-console
+    > 124 |       console.warn(
+          |               ^
+      125 |         "[order_number] cannot resolve stock_location_id · custom_display_id skipped",
+      126 |       );
+      127 |       return undefined;
+
+      at OrderModuleService.warn [as generateCustomDisplayId_] (src/modules/order_number/lib/reserve.ts:124:15)
+      at OrderModuleService.createOrders_ (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:801:31)
+      at transaction.manager (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:59:18)
+      at TransactionManager.executeTransactionFlow (../../node_modules/.pnpm/@mikro-orm+core@6.6.14/node_modules/@mikro-orm/core/utils/TransactionManager.js:219:21)
+      at PostgreSqlConnection.transactional (../../node_modules/.pnpm/@mikro-orm+knex@6.6.14_@mikro-orm+core@6.6.14_pg@8.20.0/node_modules/@mikro-orm/knex/AbstractSqlConnection.js:58:25)
+      at transactionWrapper (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/utils.ts:30:10)
+      at MikroOrmBaseRepository.transaction (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/mikro-orm/mikro-orm-repository.ts:71:12)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:31:14)
+      at OrderModuleService.createOrders (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:719:20)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-into-context.ts:27:14)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/emit-events.ts:26:22)
+      at createTestOrder (integration-tests/pos/helpers.ts:250:19)
+      at Object.<anonymous> (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:229:27)
+
+  console.log
+    [R0-1130-B ②] earned=0 (기대값: 0 · confirming 상태)
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:274:17)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.log
+    Connection Error: Connection ended unexpectedly
+
+      at Logger._log (../../node_modules/.pnpm/knex@3.2.10_pg@8.20.0/node_modules/knex/lib/logger.js:42:13)
+
+  console.warn
+    [order_number] cannot resolve stock_location_id · custom_display_id skipped
+
+      122 |     if (!stockLocationId) {
+      123 |       // eslint-disable-next-line no-console
+    > 124 |       console.warn(
+          |               ^
+      125 |         "[order_number] cannot resolve stock_location_id · custom_display_id skipped",
+      126 |       );
+      127 |       return undefined;
+
+      at OrderModuleService.warn [as generateCustomDisplayId_] (src/modules/order_number/lib/reserve.ts:124:15)
+      at OrderModuleService.createOrders_ (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:801:31)
+      at transaction.manager (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:59:18)
+      at TransactionManager.executeTransactionFlow (../../node_modules/.pnpm/@mikro-orm+core@6.6.14/node_modules/@mikro-orm/core/utils/TransactionManager.js:219:21)
+      at PostgreSqlConnection.transactional (../../node_modules/.pnpm/@mikro-orm+knex@6.6.14_@mikro-orm+core@6.6.14_pg@8.20.0/node_modules/@mikro-orm/knex/AbstractSqlConnection.js:58:25)
+      at transactionWrapper (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/utils.ts:30:10)
+      at MikroOrmBaseRepository.transaction (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/dal/mikro-orm/mikro-orm-repository.ts:71:12)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-transaction-manager.ts:31:14)
+      at OrderModuleService.createOrders (../../node_modules/.pnpm/@medusajs+order@2.17.2_@medusajs+framework@2.17.2_@medusajs+cli@2.17.2_@types+node@20.19.43___7kqlhd32j6i2c655jj2ntozjuy/node_modules/@medusajs/order/src/services/order-module-service.ts:719:20)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/inject-into-context.ts:27:14)
+      at OrderModuleService.descriptor.value (../../node_modules/.pnpm/@medusajs+utils@2.17.2_@types+node@20.19.43_express@4.22.2/node_modules/@medusajs/utils/src/modules-sdk/decorators/emit-events.ts:26:22)
+      at createTestOrder (integration-tests/pos/helpers.ts:250:19)
+      at Object.<anonymous> (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:283:27)
+
+  console.log
+    [R0-1130-B ③] earned=0 (기대값: 0 · skipped 상태)
+
+      at Object.log (integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts:327:17)
+
+PASS integration-tests/loyalty/r0-1130b-preconfirm.temp.spec.ts (16.748 s)
+    R0-1130-B · 선-확정 earn 경로 통합 재현
+      ✓ ROOT: retrieveOrder.payment_status=undefined · query.graph.pc.status='completed' · capturedAt 실증 (뿌리) (814 ms)
+      ✓ ① 선-확정(confirmed) → 결제 승인 → subscriber 직접 호출 → main=0 / PR=earned>0 (1240 ms)
+      ✓ ② 후-확정(confirming) 시 subscriber → earn 금지 (1532 ms)
+      ✓ ③ Skip 상태 → earn 금지 (1268 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        16.832 s
+Ran all test suites matching /r0-1130b-preconfirm/i.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
