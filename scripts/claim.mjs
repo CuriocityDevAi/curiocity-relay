@@ -11,22 +11,33 @@
 // 작동:
 //   1. status/claims/<ID>.json 작성/갱신 (덮어쓰기)
 //   2. hubs.json rebuild (허브별 current_round + state 반영)
-//   3. git add + commit + push (fast-path · rebase 충돌 1회 자동 재시도)
+//   3. git add + commit + push (fast-path · 거절 시 rebase 복구 최대 3회)
 //
 // hub 는 ID 접두사 (대소문자 무시) 로 유추: "M2-..." → "m2", "R0-..." → "r0".
 // 접두사 패턴 (`^([a-z])(\d+)-`) 매칭 실패 시 에러 종료.
+//
+// M2-1129-J: --hard reset 제거 · rebase 기반 복구로 교체.
+//   commit 에 hubs.json 미포함 (충돌 뿌리 차단).
+//   push 거절 시 stash → rebase origin/main → stash pop.
+//   hubs.json 충돌만 자동 해소(rebuild) · 그 외 충돌 → abort + exit 1 (아무것도 삭제 안 됨).
+//   최종 실패 시 events/runner-claim-push-failed-*.md + ~/.hub-runner/claim-push-failed.json 경보.
 
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
 const CLAIMS_DIR = join(REPO_ROOT, 'status', 'claims');
+const RUNNER_HOME = join(homedir(), '.hub-runner');
 
 // M1-1105-T · `issued` 추가 — blocked claim 을 큐에 되돌려 러너가 재픽하게.
 const VALID_STATES = new Set(['issued', 'started', 'blocked', 'done']);
+
+const CLAIM_PUSH_MAX_RETRIES = 3;
+const CLAIM_PUSH_RETRY_DELAY_MS = 2000;
 
 function usage(code = 2) {
   console.error('Usage: node scripts/claim.mjs <ID> <issued|started|blocked|done> [--blocked-by <who>] [note...]');
@@ -75,23 +86,18 @@ try {
   console.error(`[claim] build-hubs 경고: ${e.message} (계속 진행)`);
 }
 
-// git add · commit · push (실패 시 rebase 1회 재시도)
+// git add · commit · push
 function git(args) {
   return execFileSync('git', args, { cwd: REPO_ROOT, stdio: 'pipe' }).toString().trim();
 }
-// 스코프 밖 변경 경고 (건드리지 않음)
-try {
-  const st = execFileSync('git', ['status', '--porcelain'], { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
-  const scope = ['status/claims/', 'status/runners/', 'status/hubs.json'];
-  const foreign = st.split('\n').filter((l) => l.length > 2).map((l) => l.slice(3).trim()).filter((p) => p && !scope.some((pre) => p.startsWith(pre)));
-  if (foreign.length) console.error(`[claim] 경고: 스코프 밖 변경 ${foreign.length}건 (건드리지 않음): ${foreign.slice(0, 3).join(', ')}`);
-} catch { /* noop */ }
-try { git(['add', `status/claims/${id}.json`, 'status/hubs.json']); } catch { /* noop */ }
 
+// M2-1129-J: claim JSON 만 add — hubs.json 은 commit 에서 제외 (hot-file 충돌 차단).
+try { git(['add', `status/claims/${id}.json`]); } catch { /* noop */ }
+
+const commitMsg = `claim(${hub}): ${id} ${state}${note ? ` · ${note.slice(0, 60)}` : ''}`;
 let committed = false;
 try {
-  const msg = `claim(${hub}): ${id} ${state}${note ? ` · ${note.slice(0, 60)}` : ''}`;
-  git(['commit', '-m', msg]);
+  git(['commit', '-m', commitMsg]);
   committed = true;
   console.error(`[claim] committed`);
 } catch (e) {
@@ -103,31 +109,144 @@ try {
   }
 }
 
-if (committed) {
+// 경보 — events/ 파일(러너가 다음 tick 에 push) + ~/.hub-runner 로컬 상태.
+function writeClaimPushAlert(errMsg) {
+  const tsTag = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15) + 'Z';
+  // 1. ~/.hub-runner/claim-push-failed.json (ci-watch 로컬 상태 경로)
   try {
-    git(['push', 'origin', 'HEAD:main']);
-    console.error('[claim] pushed');
-  } catch (e) {
-    const err = e.stderr?.toString() || e.message;
-    if (/rejected|non-fast-forward/i.test(err)) {
-      console.error('[claim] rebase + retry');
+    mkdirSync(RUNNER_HOME, { recursive: true });
+    writeFileSync(
+      join(RUNNER_HOME, 'claim-push-failed.json'),
+      JSON.stringify({ id, hub, state, at: new Date().toISOString(), err: errMsg }, null, 2) + '\n',
+      'utf8',
+    );
+    console.error(`[claim] 경보: ~/.hub-runner/claim-push-failed.json 기록`);
+  } catch { /* noop */ }
+  // 2. events/runner-claim-push-failed-<ts>.md (러너 events/ 경로 · 다음 tick 커밋+push)
+  try {
+    mkdirSync(join(REPO_ROOT, 'events'), { recursive: true });
+    writeFileSync(
+      join(REPO_ROOT, 'events', `runner-claim-push-failed-${tsTag}.md`),
+      `# claim push 실패\n\nat: ${new Date().toISOString()}\nid: ${id}\nhub: ${hub}\nstate: ${state}\nerr: ${errMsg}\n`,
+      'utf8',
+    );
+    console.error(`[claim] 경보: events/runner-claim-push-failed-${tsTag}.md 기록`);
+  } catch { /* noop */ }
+}
+
+// M2-1129-J: rebase 기반 복구 — ahead 커밋 전부 보존.
+// 반환: { ok: true } | { ok: false, reason: string }
+// stash → rebase origin/main → stash pop.
+// hubs.json 충돌만 자동 해소(rebuild + add) · 그 외 충돌 → rebase --abort + 경보 없이 반환.
+function rebaseRecover() {
+  try { git(['rebase', '--abort']); } catch { /* noop */ }
+  try { git(['merge', '--abort']); } catch { /* noop */ }
+
+  git(['fetch', 'origin', 'main']);
+
+  // staged/unstaged tracked 변경을 stash (untracked 는 제자리 보존).
+  // git rebase 는 dirty index 에서 실행 불가 → stash 로 clean 상태 보장.
+  let stashed = false;
+  try {
+    const out = git(['stash', 'push', '-m', 'claim-recover-stash']);
+    stashed = !out.includes('No local changes to save');
+  } catch { /* noop */ }
+
+  let result;
+  try {
+    let started = false;
+    let steps = 0;
+    const MAX_STEPS = 30;
+
+    while (steps <= MAX_STEPS) {
       try {
-        git(['pull', '--rebase', '--autostash', 'origin', 'main']);
-      } catch (re) {
-        const reMsg = (re.stderr?.toString() || re.message).trim().split('\n').slice(0, 3).join(' ');
-        console.error(`[claim] pull --rebase --autostash 실패 · rebase --abort · 다음 tick 재push: ${reMsg}`);
-        try { git(['rebase', '--abort']); } catch { /* noop */ }
-        // claim.json 디스크 보존 · 러너 다음 tick 재push
-        process.exit(0);
+        if (!started) {
+          git(['rebase', 'origin/main']);
+          started = true;
+        } else {
+          execFileSync('git', ['rebase', '--continue'], {
+            cwd: REPO_ROOT,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: { ...process.env, GIT_EDITOR: 'true' },
+          });
+        }
+        result = { ok: true };
+        break;
+      } catch {
+        started = true;
+        steps++;
+        const conflicted = git(['diff', '--name-only', '--diff-filter=U'])
+          .split('\n').map((l) => l.trim()).filter(Boolean);
+        const nonHubs = conflicted.filter((f) => f !== 'status/hubs.json');
+
+        if (nonHubs.length > 0 || conflicted.length === 0) {
+          // hubs.json 외 충돌 또는 알 수 없는 오류 → abort 하고 아무것도 삭제 안 함
+          try { git(['rebase', '--abort']); } catch { /* noop */ }
+          result = {
+            ok: false,
+            reason: nonHubs.length > 0
+              ? `hubs.json 외 충돌: ${nonHubs.slice(0, 3).join(', ')}`
+              : `rebase 오류 (충돌 미확인)`,
+          };
+          break;
+        }
+
+        // hubs.json 만 충돌 → rebuild 후 stage
+        try {
+          execFileSync(process.execPath, [join(HERE, 'build-hubs.mjs')], { stdio: 'inherit', cwd: REPO_ROOT });
+        } catch { /* noop */ }
+        try { git(['add', 'status/hubs.json']); } catch { /* noop */ }
       }
-      try { git(['push', 'origin', 'HEAD:main']); console.error('[claim] pushed (after rebase)'); }
-      catch (re2) {
-        console.error(`[claim] 2nd push 실패: ${re2.stderr?.toString() || re2.message}`);
+    }
+
+    if (!result) {
+      try { git(['rebase', '--abort']); } catch { /* noop */ }
+      result = { ok: false, reason: `rebase 최대 단계(${MAX_STEPS}) 초과` };
+    }
+  } finally {
+    // rebase 성공·실패 무관하게 stash 복원 (staged ci/*.jsonl · untracked 폴더 보존)
+    if (stashed) {
+      try { git(['stash', 'pop']); } catch { /* noop */ }
+    }
+  }
+
+  return result;
+}
+
+function syncSleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+if (committed) {
+  let pushed = false;
+  for (let attempt = 1; attempt <= CLAIM_PUSH_MAX_RETRIES; attempt++) {
+    try {
+      git(['push', 'origin', 'HEAD:main']);
+      console.error(attempt === 1 ? '[claim] pushed' : `[claim] pushed (attempt ${attempt})`);
+      pushed = true;
+      break;
+    } catch (pe) {
+      const pushErr = pe.stderr?.toString() || pe.message;
+      if (!/rejected|non-fast-forward/i.test(pushErr)) {
+        console.error(`[claim] push 실패: ${pushErr.trim().split('\n').slice(0, 3).join(' ')}`);
         process.exit(1);
       }
-    } else {
-      console.error(`[claim] push 실패: ${err.trim().split('\n').slice(0, 3).join(' ')}`);
-      process.exit(1);
+      if (attempt >= CLAIM_PUSH_MAX_RETRIES) break;
+      console.error(`[claim] push 거절 (attempt ${attempt}/${CLAIM_PUSH_MAX_RETRIES}) · rebase 복구`);
+      const rec = rebaseRecover();
+      if (!rec.ok) {
+        console.error(`[claim] 복구 실패 (attempt ${attempt}): ${rec.reason}`);
+        writeClaimPushAlert(rec.reason);
+        process.exit(1);
+      }
+      console.error(`[claim] rebase 완료 (attempt ${attempt})`);
+      syncSleep(CLAIM_PUSH_RETRY_DELAY_MS);
     }
+  }
+  if (!pushed) {
+    const alertMsg = `${CLAIM_PUSH_MAX_RETRIES}회 재시도 후 push 실패`;
+    console.error(`[claim] ${alertMsg}`);
+    writeClaimPushAlert(alertMsg);
+    process.exit(1);
   }
 }
