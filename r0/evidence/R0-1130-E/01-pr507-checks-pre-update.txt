@@ -1,0 +1,19 @@
+PR #507 pre-update CI — run 46292873313
+브랜치: ci/M2-1130-A-docs-pr-fix (HEAD 0cf0f7c)
+
+heavy-mac-cd    pass    1m46s   https://github.com/CuriocityDevAi/storeport/actions/runs/46292873313/job/141440576056
+heavy-mac-pos   pass    24m7s   https://github.com/CuriocityDevAi/storeport/actions/runs/46292873313/job/141440576075
+heavy-cloud     skipping 0
+actionlint      pass    20s
+changes-filter  pass    18s     (Detect docs-only PR 스텝 포함)
+check           pass    31s
+markers-and-forbidden pass 24s
+route           pass    18s
+
+heavy-mac-pos 입력값 (run 46292873313):
+  commerce_core: true
+  customer_display: false
+  care_agent: false
+  loyalty_admin: false
+  is_draft: false
+  scope: pos

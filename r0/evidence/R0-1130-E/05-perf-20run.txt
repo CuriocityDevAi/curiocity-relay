@@ -1,0 +1,12 @@
+perf spec 20회 반복 실행 결과
+실행 환경: storeport-wts/M0-1129-B (로컬 · M0-1129-B 브랜치)
+테스트 파일: storeport#507 ci/M2-1130-A-docs-pr-fix 의 가상 클록 버전 적용
+
+결과: PASS=20 FAIL=0 / 20
+
+가상 클록 로직:
+- legacy: begin(50ms) + sleep(50ms) + add(50ms) + sleep(50ms) + confirm(50ms) = 250ms
+- oneshot: begin(50ms) + add(50ms) + confirm(50ms) = 150ms
+- saved: 100ms ≥ 70ms (= 2*50 - 30) → 결정론적으로 항상 성립
+
+원본 복원 완료 (storeport-wts/M0-1129-B 는 clean state)

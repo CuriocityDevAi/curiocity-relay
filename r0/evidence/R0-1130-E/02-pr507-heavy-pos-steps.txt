@@ -1,0 +1,16 @@
+PR #507 heavy-mac-pos 스텝 목록 — run 46292873313 / job 141440576075
+
+스텝                                   결과     비고
+Setup pnpm                             success  pnpm 9.15.0
+Setup Node                             success
+Install (frozen-lockfile)              success  29s
+commerce-core-standalone-install       success  38s (commerce_core=true)
+build-commerce-core                    success  28s
+build-commerce-core Save build cache   success
+unit-commerce-core                     success  43s (perf test 포함)
+pos-integration Wait for Postgres      success
+pos-integration Create unique DB       success  storeport_ci_<run_id>
+pos-integration Restore cache          success
+pos-integration                        success
+
+전체 conclusion: success (24m7s)

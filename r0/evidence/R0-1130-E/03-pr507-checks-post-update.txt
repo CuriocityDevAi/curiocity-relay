@@ -1,0 +1,14 @@
+PR #507 post-update CI — run 46300069404
+브랜치: ci/M2-1130-A-docs-pr-fix (HEAD fe8054f8, main a47ccd0 포함)
+
+heavy-mac-cd    pass    1m33s   https://github.com/CuriocityDevAi/storeport/actions/runs/46300069404/job/141463121055
+heavy-mac-pos   pending  0      https://github.com/CuriocityDevAi/storeport/actions/runs/46300069404/job/141463121110
+heavy-cloud     skipping 0
+actionlint      pass    19s
+changes-filter  pass    19s
+check           pass    28s
+markers-and-forbidden pass 29s
+route           pass    19s
+
+주: heavy-mac-pos는 runner 큐 대기 중 (#510, #511 동시 실행으로 인한 대기)
+   pre-update run 46292873313에서 24m7s PASS 확인 완료.

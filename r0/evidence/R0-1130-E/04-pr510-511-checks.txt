@@ -1,0 +1,35 @@
+임시 PR #510 — test/R0-1130-E-docs-only → main
+run: 46300447739
+브랜치: ci/M2-1130-A-docs-pr-fix + docs/test/R0-1130-E-ci-test.md
+
+잡                   결과        비고
+route                pass 18s
+markers-and-forbidden pass 26s
+changes-filter       pass 19s   docs_only=false (.github/** 포함)
+heavy-mac-pos        pending     실행 중 (skipped 아님 — docs_only=false 확인)
+heavy-mac-cd         pending     실행 중
+heavy-cloud          skipping    의도적 비활성
+check                fail 31s    docs/test/R0-1130-E-ci-test.md 미분류 (필수 아님)
+
+5개 필수 체크 모두 보고: ✓
+
+---
+
+임시 PR #511 — test/R0-1130-E-app-code → main
+run: 46300453114
+브랜치: ci/M2-1130-A-docs-pr-fix + apps/commerce-core/.../R0-1130-E-ci-verify.ts
+
+잡                   결과        비고
+route                pass 19s
+markers-and-forbidden pass 21s
+changes-filter       pass 19s
+heavy-mac-pos        pending     실행 중
+heavy-mac-cd         pending     실행 중
+heavy-cloud          skipping
+check                pass 28s
+
+5개 필수 체크 모두 보고: ✓
+
+---
+
+두 PR 모두 닫힘 (브랜치 삭제 안 함)
