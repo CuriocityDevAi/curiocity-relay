@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-29T17:12:30Z",
+  "ts": "2026-11-29T17:18:35Z",
   "uptime": {
-    "uptime_secs": 344434,
-    "load_1": 5.3,
-    "load_5": 4.3,
-    "load_15": 4.13
+    "uptime_secs": 344799,
+    "load_1": 3.34,
+    "load_5": 3.99,
+    "load_15": 4.14
   },
   "memory": {
-    "free_pct": 49,
+    "free_pct": 53,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 96,
-    "runner_work_free_gb": 96
+    "root_free_gb": 94,
+    "runner_work_free_gb": 94
   },
   "thermal": {
     "throttled": false,
@@ -21,42 +21,32 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
-      {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "ci/M2-1129-O-ci-mirror-fork-runner",
-        "event_name": "pull_request",
-        "pr": "504",
-        "started_at": "2026-11-29T17:11:48Z"
-      },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
         "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
-        "head_ref": "feat/M1-1129-H-cd-occupancy-pos",
-        "event_name": "pull_request",
-        "pr": "312",
-        "started_at": "2026-11-29T17:09:41Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "lint",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "Lint",
         "head_ref": "ci/M2-1129-O-e2e-mirror-bootstrap",
         "event_name": "pull_request",
         "pr": "317",
-        "started_at": "2026-11-29T17:11:56Z"
+        "started_at": "2026-11-29T17:17:31Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "flow-tests",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "fix/M1-1129-L-phone-chip-mask",
+        "event_name": "pull_request",
+        "pr": "315",
+        "started_at": "2026-11-29T17:17:55Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 135,
+    "latency_ms": 126,
     "reachable": true
   },
   "netspeed": {
