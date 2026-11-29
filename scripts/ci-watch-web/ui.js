@@ -1,9 +1,10 @@
-// scripts/ci-watch-web/ui.js  M2-1129-G
+// scripts/ci-watch-web/ui.js  M2-1129-I
 // Pure JS renderer — no deps — input: /api/state JSON + /api/tui-sse SSE — DOM: textContent only
 // M2-1129-G: TUI 디자인 추가(기본) · 3종 디자인 전환 · 버그 3건 수정 · ANSI→HTML 변환
 //   - tui(기본): SSE 로 받은 ANSI 프레임을 HTML 로 변환 (renderLayout 출력 그대로)
 //   - new(카드형): 기존 카드 디자인 그대로
 //   - summary(요약형): 기존 터미널 텍스트 레이아웃 (이름만 변경, 화면 불변)
+// M2-1129-I: terminal→tui 기본값 · 진행 수 SSE 동기화 · 아티팩트 폴링 모드 · 서버 버전 불일치 배지
 
 (function (root) {
   'use strict';
@@ -21,6 +22,7 @@
   const ANIM_MS = 220;
   const DESIGN_CYCLE  = ['tui', 'new', 'summary'];
   const DESIGN_LABELS = { tui: '터미널', new: '새', summary: '요약' };
+  const UI_COMPAT = 'M2-1129-I'; // 서버 버전 불일치 감지용
 
   // ── DOM helpers ──────────────────────────────────────────────────────────────
   function el(tag, props, ...kids) {
@@ -50,12 +52,17 @@
   let _tuiSseWidth = 0;
   let _tuiLastFrameTs = 0;
   let _tuiAgeInterval = null;
+  let _sseProgCount = null;    // last pipelineCount from SSE
+  let _sseMode = 'connected';  // 'connected' | 'polling'
+  let _tuiConnectTimer = null; // 10s timeout before entering polling mode
+  let _tuiPollSpinInterval = null;
+  let _tuiPollSpinFrame = 0;
 
   // ── design mode (persisted) ──────────────────────────────────────────────────
   function loadDesignMode() {
     try {
       const v = localStorage.getItem('cw-design');
-      if (v === 'terminal') return 'summary'; // backwards compat
+      if (v === 'terminal') return 'tui'; // M2-1129-I: 옛 'terminal' 값 → 새 터미널(tui)로
       if (DESIGN_CYCLE.includes(v)) return v;
     } catch {}
     return 'tui';
@@ -125,16 +132,19 @@
 
   // ── header ───────────────────────────────────────────────────────────────────
   function renderHeader(d, isMobile) {
-    // Bug ①: include queue-stage items in progress count (matches terminal)
-    const prog      = (d.pipelinePrompts || []).length;
+    // REQ 2: TUI 모드에서는 SSE가 보내는 pipelineCount 우선 (REST 값보다 최신)
+    const restProg  = (d.pipelinePrompts || []).length;
+    const prog      = (_designMode === 'tui' && _sseProgCount !== null) ? _sseProgCount : restProg;
     const alertCnt  = (d.runnerAlerts || []).length;
     const mergedCnt = (d.pipelinePrompts || []).filter(p => p.column === 'merge').length;
     // Bug ②: strip leading 'v' — allJson.runner already includes it ("v8.3.7")
     const runnerVer = (d.allJson?.runner || '?').replace(/^v/, '');
     const claimCnt  = d.claimStartedCount ?? null;
     // Bug ③: show mismatch only when claims exceed total pipeline — genuine impossible state
-    const mismatch  = claimCnt !== null && claimCnt > prog;
+    const mismatch  = claimCnt !== null && claimCnt > restProg;
     const delayed   = _lastFetchMs > 0 && (Date.now() - _lastFetchMs) > DATA_DELAY_MS;
+    // REQ 4: 서버/클라이언트 버전 불일치
+    const serverMismatch = typeof d.serverUiCompat === 'string' && d.serverUiCompat !== UI_COMPAT;
 
     const hdr = el('header', { cls: 'cw-head' + (delayed ? ' cw-head-delayed' : '') });
     hdr.append(el('span', { cls: 'cw-title', txt: 'ci-watch' }));
@@ -146,13 +156,14 @@
 
     if (delayed) hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '데이터 지연' }));
     if (mismatch) hdr.append(el('span', { cls: 'cw-badge cw-badge-dim', txt: '데이터 불일치' }));
+    if (serverMismatch) hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '구서버' }));
 
     if (isMobile) {
-      hdr.append(pill(`진행 ${prog}`, prog > 0 ? 'prog' : 'dim', () => showDetail('board', null)));
+      hdr.append(pill(`진행 ${prog}`, prog > 0 ? 'prog' : 'dim', () => showDetail('board', null), 'cw-prog-pill'));
       hdr.append(pill(`주의 ${alertCnt}`, alertCnt > 0 ? 'bad' : 'dim', () => showDetail('alerts', null)));
       hdr.append(pill(`v${runnerVer}`, 'dim', null));
     } else {
-      hdr.append(pill(`●진행 ${prog}`, prog > 0 ? 'prog' : 'dim', null));
+      hdr.append(pill(`●진행 ${prog}`, prog > 0 ? 'prog' : 'dim', null, 'cw-prog-pill'));
       hdr.append(pill(`■주의 ${alertCnt}`, alertCnt > 0 ? 'bad' : 'dim', toggleAlerts));
       hdr.append(pill(`✔머지 ${mergedCnt}`, 'ok', null));
       hdr.append(pill(`v${runnerVer}`, 'dim', null));
@@ -171,8 +182,10 @@
     return hdr;
   }
 
-  function pill(txt, variant, onClick) {
-    const b = el('span', { cls: `cw-badge cw-badge-${variant}`, txt });
+  function pill(txt, variant, onClick, id) {
+    const props = { cls: `cw-badge cw-badge-${variant}`, txt };
+    if (id) props.id = id;
+    const b = el('span', props);
     if (onClick) {
       b.style.cursor = 'pointer';
       b.classList.add('cw-pressable');
@@ -194,7 +207,8 @@
     '37': 'cw-term-bold',   '97': 'cw-term-bold',
     '90': 'cw-term-dim',
   };
-  const _SPINNER_SET = new Set(['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏']);
+  const _SPINNER_SET   = new Set(['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏']);
+  const _SPINNER_CHARS = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏']; // polling 스피너용 순서 배열
 
   function _escHtml(s) {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -255,16 +269,34 @@
   }
 
   function ensureTuiSse() {
+    if (_sseMode === 'polling') return;
     const w = tuiWidth();
     if (_tuiSse && _tuiSseWidth === w) return;
     disconnectTuiSse();
     _tuiSseWidth = w;
     _tuiSse = new EventSource(`/api/tui-sse?w=${w}`);
 
+    // 10s 내 프레임 미수신 → 폴링 모드로 전환 (아티팩트 환경 등 SSE 불가 시)
+    _tuiConnectTimer = setTimeout(() => {
+      if (!_tuiLastFrameTs) _enterPollingMode();
+    }, 10_000);
+
     _tuiSse.addEventListener('message', (e) => {
       try {
-        const { lines, ts } = JSON.parse(e.data);
+        const { lines, ts, pipelineCount } = JSON.parse(e.data);
         _tuiLastFrameTs = ts || Date.now();
+        // 최초 프레임 도착 → 연결 타임아웃 취소
+        if (_tuiConnectTimer) { clearTimeout(_tuiConnectTimer); _tuiConnectTimer = null; }
+        // REQ 2: SSE pipelineCount 로 진행 수 pill 즉시 업데이트
+        if (typeof pipelineCount === 'number') {
+          _sseProgCount = pipelineCount;
+          const pillEl = document.getElementById('cw-prog-pill');
+          if (pillEl) {
+            const isMob = window.innerWidth < 900;
+            pillEl.textContent = isMob ? `진행 ${_sseProgCount}` : `●진행 ${_sseProgCount}`;
+            pillEl.className = `cw-badge cw-badge-${_sseProgCount > 0 ? 'prog' : 'dim'}`;
+          }
+        }
         const pre = document.getElementById('cw-tui-pre');
         if (!pre) return;
         pre.innerHTML = lines.map(line => ansiToHtml(line)).join('\n');
@@ -278,10 +310,15 @@
         for (const s of spinEls) s.textContent = c;
       } catch {}
     });
+
+    // SSE 연결 실패(차단·오류) → 폴링 모드 전환
+    _tuiSse.onerror = () => { _enterPollingMode(); };
   }
 
   function disconnectTuiSse() {
+    if (_tuiConnectTimer) { clearTimeout(_tuiConnectTimer); _tuiConnectTimer = null; }
     if (_tuiSse) {
+      _tuiSse.onerror = null; // prevent _enterPollingMode re-call on explicit close
       _tuiSse.close();
       _tuiSse = null;
     }
@@ -293,13 +330,54 @@
     _tuiAgeInterval = setInterval(() => {
       if (_designMode !== 'tui') { stopTuiAgeInterval(); return; }
       const ageEl = document.getElementById('cw-tui-age');
-      if (!ageEl || !_tuiLastFrameTs) return;
-      ageEl.textContent = `${Math.round((Date.now() - _tuiLastFrameTs) / 1000)}초 전`;
+      if (!ageEl) return;
+      if (_sseMode === 'polling') {
+        if (!_lastFetchMs) return;
+        ageEl.textContent = `${Math.round((Date.now() - _lastFetchMs) / 1000)}초 전`;
+      } else {
+        if (!_tuiLastFrameTs) return;
+        ageEl.textContent = `${Math.round((Date.now() - _tuiLastFrameTs) / 1000)}초 전`;
+      }
     }, 1000);
   }
 
   function stopTuiAgeInterval() {
     if (_tuiAgeInterval) { clearInterval(_tuiAgeInterval); _tuiAgeInterval = null; }
+  }
+
+  // ── 폴링 모드 (SSE 불가 시 — 아티팩트 환경 등) ──────────────────────────────
+  function _enterPollingMode() {
+    if (_sseMode === 'polling') return;
+    _sseMode = 'polling';
+    disconnectTuiSse();
+    renderAll(_data); // DOM 재빌드 (ageBar 폴링 모드 표시 + tuiFrames 렌더)
+  }
+
+  function renderFromTuiFrames() {
+    const pre = document.getElementById('cw-tui-pre');
+    if (!pre) return;
+    const frames = (_data && _data.tuiFrames)
+      ? (tuiWidth() < 100 ? _data.tuiFrames.phone : _data.tuiFrames.desktop)
+      : null;
+    if (frames && frames.length > 0) {
+      pre.innerHTML = frames.map(line => ansiToHtml(line)).join('\n');
+    } else {
+      pre.textContent = '—';
+    }
+  }
+
+  function startTuiPollSpinner() {
+    stopTuiPollSpinner();
+    _tuiPollSpinInterval = setInterval(() => {
+      _tuiPollSpinFrame = (_tuiPollSpinFrame + 1) % _SPINNER_CHARS.length;
+      const c = _SPINNER_CHARS[_tuiPollSpinFrame];
+      const spinEls = document.querySelectorAll('.cw-tui-sp');
+      for (const s of spinEls) s.textContent = c;
+    }, 200);
+  }
+
+  function stopTuiPollSpinner() {
+    if (_tuiPollSpinInterval) { clearInterval(_tuiPollSpinInterval); _tuiPollSpinInterval = null; }
   }
 
   // ── TUI design — SSE frame + ANSI→HTML ───────────────────────────────────────
@@ -309,11 +387,19 @@
     wrap.append(renderHeader(d, isMobile));
 
     const ageBar = el('div', { cls: 'cw-tui-agebar' });
-    ageBar.append(el('span', { cls: 'cw-dim', txt: '마지막 갱신  ' }));
-    const ageTxt = _tuiLastFrameTs
-      ? `${Math.round((Date.now() - _tuiLastFrameTs) / 1000)}초 전`
-      : '—';
-    ageBar.append(el('span', { cls: 'cw-tui-age', id: 'cw-tui-age', txt: ageTxt }));
+    if (_sseMode === 'polling') {
+      ageBar.append(el('span', { cls: 'cw-dim', txt: '마지막 갱신 (스냅샷  ' }));
+      const snapSec = _lastFetchMs ? Math.round((Date.now() - _lastFetchMs) / 1000) : 0;
+      ageBar.append(el('span', { cls: 'cw-tui-age', id: 'cw-tui-age', txt: `${snapSec}초 전` }));
+      ageBar.append(el('span', { cls: 'cw-dim', txt: ')' }));
+      ageBar.append(el('span', { cls: 'cw-badge cw-badge-dim', txt: '폴링 모드' }));
+    } else {
+      ageBar.append(el('span', { cls: 'cw-dim', txt: '마지막 갱신  ' }));
+      const ageTxt = _tuiLastFrameTs
+        ? `${Math.round((Date.now() - _tuiLastFrameTs) / 1000)}초 전`
+        : '—';
+      ageBar.append(el('span', { cls: 'cw-tui-age', id: 'cw-tui-age', txt: ageTxt }));
+    }
     wrap.append(ageBar);
 
     const pre = el('pre', { cls: 'cw-tui-pre', id: 'cw-tui-pre' });
@@ -1102,9 +1188,10 @@
     haptic.append(inp);
     frag.append(haptic);
 
-    // Preserve TUI pre content across data-refresh re-renders
+    // SSE 모드: pre 내용 보존 (data-refresh 재렌더 시 SSE 프레임 유지)
+    // 폴링 모드: renderFromTuiFrames() 가 항상 재생성하므로 보존 불필요
     let savedPreHtml = null;
-    if (_designMode === 'tui') {
+    if (_designMode === 'tui' && _sseMode !== 'polling') {
       const existing = document.getElementById('cw-tui-pre');
       if (existing && existing.innerHTML && existing.innerHTML !== '로딩 중…') {
         savedPreHtml = existing.innerHTML;
@@ -1124,11 +1211,17 @@
     document.body.classList.toggle('cw-detail-open', !!_detail);
 
     if (_designMode === 'tui') {
-      ensureTuiSse();
+      if (_sseMode === 'polling') {
+        renderFromTuiFrames();
+        startTuiPollSpinner();
+      } else {
+        ensureTuiSse();
+      }
       ensureTuiAgeInterval();
     } else {
       disconnectTuiSse();
       stopTuiAgeInterval();
+      stopTuiPollSpinner();
     }
   }
 
@@ -1202,6 +1295,7 @@
     toggleDesign,
     ansiToHtml,
     getDesignMode: () => _designMode,
+    getSseMode: () => _sseMode,
     getDetail: () => _detail,
     showDetail,
     hideDetail,

@@ -65,5 +65,18 @@
     "m3": [ { "id": "M3-1129-D", "startMs": 1795881600000, "endMs": null, "model": "opus" } ],
     "r0": [ { "id": "R0-1129-E", "startMs": 1795884000000, "endMs": null, "model": "opus" } ]
   },
-  "claimStartedCount": 6
+  "claimStartedCount": 6,
+  "tuiFrames": {
+    "phone": [
+      "FIXTURE-TUIFRAMES-PHONE",
+      "●진행 6  ■주의 1",
+      "m2  ⠋ M2-1129-C"
+    ],
+    "desktop": [
+      "FIXTURE-TUIFRAMES-DESKTOP",
+      "●진행 6  ■주의 1  ✔머지 1",
+      "m2  ⠋ M2-1129-C"
+    ]
+  },
+  "serverUiCompat": "M2-1129-I"
 }

@@ -62,7 +62,8 @@ const server = createServer((req, res) => {
         'X-Accel-Buffering': 'no',
       });
       res.write(':ok\n\n');
-      res.write(`data: ${JSON.stringify({ lines: TUI_FRAME, ts: Date.now() })}\n\n`);
+      // pipelineCount:5 (REST fixture는 6개 — SSE 값이 우선하는지 검증용)
+      res.write(`data: ${JSON.stringify({ lines: TUI_FRAME, ts: Date.now(), pipelineCount: 5 })}\n\n`);
       let frame = 0;
       const timer = setInterval(() => {
         frame = (frame + 1) % 10;
