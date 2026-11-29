@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-29T16:43:42Z",
+  "ts": "2026-11-29T16:49:25Z",
   "uptime": {
-    "uptime_secs": 342706,
-    "load_1": 1.49,
-    "load_5": 2.68,
-    "load_15": 2.95
+    "uptime_secs": 343049,
+    "load_1": 4.32,
+    "load_5": 2.9,
+    "load_15": 2.89
   },
   "memory": {
-    "free_pct": 59,
+    "free_pct": 57,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 95,
-    "runner_work_free_gb": 95
+    "root_free_gb": 96,
+    "runner_work_free_gb": 96
   },
   "thermal": {
     "throttled": false,
@@ -21,11 +21,31 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 2,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "cancel-on-close",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "cancel-on-close",
+        "head_ref": "draft/R0-1129-AB-review-test",
+        "event_name": "pull_request",
+        "pr": "501",
+        "started_at": "2026-11-29T16:49:22Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "e2e-cd-pos",
+        "head_ref": "",
+        "event_name": "repository_dispatch",
+        "started_at": "2026-11-29T16:48:40Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 221,
+    "latency_ms": 108,
     "reachable": true
   },
   "netspeed": {
