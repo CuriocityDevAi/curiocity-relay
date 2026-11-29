@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T14:44:00Z",
+  "ts": "2026-11-29T14:49:34Z",
   "uptime": {
-    "uptime_secs": 335524,
-    "load_1": 5.62,
-    "load_5": 4.02,
-    "load_15": 2.9
+    "uptime_secs": 335859,
+    "load_1": 3.4,
+    "load_5": 3.39,
+    "load_15": 2.94
   },
   "memory": {
-    "free_pct": 55,
+    "free_pct": 58,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -32,21 +32,11 @@
         "event_name": "pull_request",
         "pr": "499",
         "started_at": "2026-11-29T14:38:05Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "unit-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/M3-1129-K-sheet-regressions",
-        "event_name": "pull_request",
-        "pr": "313",
-        "started_at": "2026-11-29T14:43:32Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 111,
+    "latency_ms": 108,
     "reachable": true
   },
   "netspeed": {
