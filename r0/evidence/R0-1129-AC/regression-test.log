@@ -1,0 +1,44 @@
+$ cd /Users/kyu.lee/projects/curiocity-relay-wts/M2-1129-N
+$ node --test scripts/test/ci-watch-w115.test.mjs scripts/test/ci-watch-w113.test.mjs scripts/test/ci-watch-w126.test.mjs
+
+TAP version 13
+ok 1 - W2-cancel: cancel-on-close 는 마커 잡
+ok 2 - W2-count: isCountableJob — cancel-on-close 카운트 제외
+ok 3 - W5-off: ci_runners 존재하지만 offline → OFF 표시 (? 아님)
+ok 4 - W5-off-render: 명시적 offline MBP → 렌더에서 OFF 등장
+ok 5 - W10-4lines(100): MBP M1 오늘 / iMAC M1 오늘 / 클라우드 오늘 / 전체 오늘 4줄 등장
+ok 6 - W10-4lines(140): 폭 140 에서도 4줄 등장
+ok 7 - W10-MBP줄: PR · PT · 잡 값 포함
+ok 8 - W10-iMAC줄: PR · PT · 잡 값 포함
+ok 9 - W10-cloud줄(M2-1126-S): PR · PT · 잡 · 넘김 폐지 표시 (cloud>0 → 위반 경고)
+ok 10 - W10-전체줄(v1.15): 세 줄 PR·PT·잡 단순 합 (summary* 는 고유 참고용)
+ok 11 - W10-넘김폐지위반(M2-1126-S): 클라우드 잡>0 → 빨강 위반 경고
+ok 12 - W10-정상(M2-1126-S): 클라우드 잡 0 → 녹색 "넘김 폐지"
+ok 13 - W10-일관성: cloudData.realCount 가 오늘 처리(잡) 클라우드 칸과 클라우드 오늘 줄에 동일 등장
+ok 14 - W10-전체PR(v1.15): 전체 PR = mbpPR + imacPR + cloudPR (단순 합 · Kyu 규칙)
+ok 15 - W10-no-duplicate: 오늘 완료 섹션 이후 단독 PR·PT·잡 줄 없음 (전체 오늘로 통합)
+ok 16 - W115-G1: 클라우드 top ≠ bottom → 불일치 메시지
+ok 17 - W115-G2: 전체 PR ≠ 세 줄 합 → 불일치 메시지
+ok 18 - W115-G3: 전체 PT ≠ 세 줄 합 → 불일치 메시지
+ok 19 - W115-G4: 전체 잡 ≠ 세 줄 합 → 불일치 메시지
+ok 20 - W115-OK: 모든 집계 일치 → msgs = []
+ok 21 - W115-sum: renderLayout — 전체 오늘 = MBP + iMAC + 클라우드 단순 합
+ok 22 - W115-cloud-unified: 오늘 처리(잡) 클라우드 셀 == 클라우드 오늘 잡 (단일 소스)
+ok 23 - W115-imac-쉼: online 러너 + partial=true 여도 idle → "쉼" (과거 "?" 버그)
+ok 24 - W115-guard-screen: 정상 집계 → 화면에 ⚠ 집계 불일치 메시지 없음
+ok 25 - W115-jsonl: 실제 status/ci/2026-11-26.jsonl 손계산 == 함수 출력
+ok 26 - W115-jsonl-print: 실제 jsonl 손계산 테이블 (리포트용 디버그 출력)
+ok 27 - F126-prog-source: pipelinePrompts 4건 → 머리 `●진행 4` · 섹션 제목 (4) · 본문 4줄
+ok 28 - F126-prog-isolation: runState CI 잡 많아도 머리 ●진행 N 은 pipelinePrompts 수
+ok 29 - F126-alert-source: runnerAlerts+ciAlerts 가 머리 주의와 섹션 제목 공통 출처
+ok 30 - F126-today-source: todayStats 세 풀 합이 머리 ✔오늘 과 섹션 제목 공통 출처
+ok 31 - F126-meta-prog: 옛 출처(runState CI 잡 수)로 되돌리면 숫자 어긋남 확인
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 349.2485

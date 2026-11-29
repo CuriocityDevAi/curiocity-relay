@@ -1,0 +1,6 @@
+$ cd /Users/kyu.lee/projects/curiocity-relay && gh pr checks 92
+
+error: no checks reported on the 'feat/M2-1129-N-ci-watch-stall-fix' branch
+
+# 주: PR 브랜치에 GitHub Actions CI가 아직 미실행 상태.
+# 단위 테스트는 로컬 직접 실행으로 검증 완료 (ci-watch-stall 10/10 · regression 31/31).

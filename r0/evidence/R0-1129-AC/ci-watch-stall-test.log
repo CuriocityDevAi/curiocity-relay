@@ -1,0 +1,73 @@
+$ cd /Users/kyu.lee/projects/curiocity-relay-wts/M2-1129-N
+$ node --test scripts/test/ci-watch-stall.test.mjs
+
+TAP version 13
+# Subtest: STALL-recent: 10분 전 완료 run 있으면 ci_stall 미발생
+ok 1 - STALL-recent: 10분 전 완료 run 있으면 ci_stall 미발생
+  ---
+  duration_ms: 9.9615
+  type: 'test'
+  ...
+# Subtest: STALL-stale: 60분 전 완료만 있으면 ci_stall 발생
+ok 2 - STALL-stale: 60분 전 완료만 있으면 ci_stall 발생
+  ---
+  duration_ms: 2.397833
+  type: 'test'
+  ...
+# Subtest: STALL-no-active: 활성 잡 없으면 ci_stall 미발생 (완료 아무리 오래됐어도)
+ok 3 - STALL-no-active: 활성 잡 없으면 ci_stall 미발생 (완료 아무리 오래됐어도)
+  ---
+  duration_ms: 2.9965
+  type: 'test'
+  ...
+# Subtest: STALL-no-completed: completed_at 없는 항목만 있으면 ci_stall 미발생
+ok 4 - STALL-no-completed: completed_at 없는 항목만 있으면 ci_stall 미발생
+  ---
+  duration_ms: 26.654666
+  type: 'test'
+  ...
+# Subtest: STALL-boundary: 30분 전 완료 → ci_stall 미발생
+ok 5 - STALL-boundary: 30분 전 완료 → ci_stall 미발생
+  ---
+  duration_ms: 17.918125
+  type: 'test'
+  ...
+# Subtest: STALL-boundary: 31분 전 완료 → ci_stall 발생
+ok 6 - STALL-boundary: 31분 전 완료 → ci_stall 발생
+  ---
+  duration_ms: 1.473834
+  type: 'test'
+  ...
+# Subtest: HEAVY-MAC-label: heavy-mac → 전체 검사 (기존 동작 유지)
+ok 7 - HEAVY-MAC-label: heavy-mac → 전체 검사 (기존 동작 유지)
+  ---
+  duration_ms: 1.004167
+  type: 'test'
+  ...
+# Subtest: HEAVY-MAC-label: heavy-mac-pos → 전체 검사 (POS)
+ok 8 - HEAVY-MAC-label: heavy-mac-pos → 전체 검사 (POS)
+  ---
+  duration_ms: 0.055667
+  type: 'test'
+  ...
+# Subtest: HEAVY-MAC-label: heavy-mac-cd → 전체 검사 (CD)
+ok 9 - HEAVY-MAC-label: heavy-mac-cd → 전체 검사 (CD)
+  ---
+  duration_ms: 0.263625
+  type: 'test'
+  ...
+# Subtest: HEAVY-MAC-label: 대소문자 무시 — HEAVY-MAC-POS
+ok 10 - HEAVY-MAC-label: 대소문자 무시 — HEAVY-MAC-POS
+  ---
+  duration_ms: 0.351917
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 780.366709
