@@ -212,7 +212,15 @@ export function readQueueTitle(filePath) {
       const inner = bracketMatch[1].trim();
       if (inner.length >= 4) return inner.slice(0, 80);
     }
-    // ② 원장 대사: (첫 10 줄)
+    // ② # 제목줄 (단일 #만 · 의미있는 제목 · 처음 20줄에서)
+    for (const l of lines.slice(0, 20)) {
+      const s = l.trim();
+      if (s.startsWith('# ') && !s.startsWith('## ')) {
+        const text = s.slice(2).trim();
+        if (text.length >= 4) return text.slice(0, 80);
+      }
+    }
+    // ③ 원장 대사: (첫 10 줄)
     for (const l of lines.slice(0, 10)) {
       const s = l.trim();
       if (s.startsWith('원장 대사:')) {
@@ -223,7 +231,7 @@ export function readQueueTitle(filePath) {
         if (seg.length >= 4) return seg.slice(0, 80);
       }
     }
-    // ② [REQ] 첫 문장
+    // ④ [REQ] 첫 문장
     let inReq = false;
     for (const l of lines) {
       const s = l.trim();
@@ -235,7 +243,7 @@ export function readQueueTitle(filePath) {
         if (sentence.length >= 4) return sentence.slice(0, 80);
       }
     }
-    // ③ 첫 비-ID 비공란 줄
+    // ⑤ 첫 비-ID 비공란 줄
     for (const l of lines.slice(0, 10)) {
       const s = l.trim();
       if (s && !_ID_RE.test(s) && s.length >= 4) return s.slice(0, 80);

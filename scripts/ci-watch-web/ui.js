@@ -46,6 +46,8 @@
   let _alertsOpen = false;
   let _lastFetchMs = 0;
   let _designMode = loadDesignMode(); // 'tui' | 'new' | 'summary'
+  let _searchOpen = false;
+  let _searchResults = null;
 
   // ── TUI SSE state ─────────────────────────────────────────────────────────────
   let _tuiSse = null;
@@ -179,6 +181,17 @@
     });
     toggleBtn.addEventListener('click', toggleDesign);
     hdr.append(toggleBtn);
+
+    // 검색 버튼 (M2-1129-K)
+    const searchBtn = el('button', {
+      cls: 'cw-badge cw-badge-dim cw-search-btn cw-pressable',
+      type: 'button',
+      'aria-label': '검색',
+      txt: '/ 검색',
+    });
+    searchBtn.addEventListener('click', openSearch);
+    hdr.append(searchBtn);
+
     return hdr;
   }
 
@@ -1143,6 +1156,66 @@
     return String(n);
   }
 
+  // ── 검색 (M2-1129-K) ─────────────────────────────────────────────────────────
+  function openSearch() {
+    _searchOpen = true;
+    _searchResults = null;
+    renderAll(_data);
+    setTimeout(() => {
+      const inp = document.getElementById('cw-search-input');
+      if (inp) inp.focus();
+    }, 0);
+  }
+  function closeSearch() {
+    _searchOpen = false;
+    _searchResults = null;
+    renderAll(_data);
+  }
+  async function runSearch(q) {
+    if (!q.trim()) { _searchResults = null; renderAll(_data); return; }
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      _searchResults = await res.json();
+      renderAll(_data);
+    } catch {}
+  }
+  function renderSearchOverlay() {
+    const container = el('div', { cls: 'cw-search-overlay' },
+      el('div', { cls: 'cw-search-box' },
+        el('div', { cls: 'cw-search-header' },
+          el('input', {
+            id: 'cw-search-input',
+            type: 'text',
+            placeholder: '검색 (ID · PR번호 · 제목)',
+            cls: 'cw-search-input',
+          }),
+          el('button', { cls: 'cw-search-close', onClick: closeSearch }, '✕')
+        ),
+        _searchResults == null
+          ? el('div', { cls: 'cw-search-hint', txt: '예: 313 · fork#313 · M3-1129-K · 투명' })
+          : (_searchResults.results?.length === 0
+              ? el('div', { cls: 'cw-search-empty', txt: `"${_searchResults.q}" 없음` })
+              : el('div', { cls: 'cw-search-results' },
+                  ...(_searchResults.results || []).map(r =>
+                    el('div', { cls: 'cw-search-result-item' },
+                      el('span', { cls: 'cw-sr-id', txt: r.id }),
+                      el('span', { cls: 'cw-sr-hub', txt: r.hub }),
+                      el('span', { cls: 'cw-sr-prs', txt: (r.prs || []).map(p =>
+                        p.abbr ? `${p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : 'sp'}#${p.number}` : `#${p.number}`
+                      ).join(' ') }),
+                      el('span', { cls: 'cw-sr-title', txt: r.title || '(제목 없음)' }),
+                    )
+                  )
+                )
+            )
+      )
+    );
+    // input 이벤트 연결 (el 헬퍼가 oninput 미지원 → addEventListener 직접)
+    const inp = container.querySelector('#cw-search-input');
+    if (inp) inp.addEventListener('input', (e) => runSearch(e.target.value));
+    return container;
+  }
+
   // ── main render ───────────────────────────────────────────────────────────────
   function renderAll(d) {
     if (d !== null && d !== undefined) _data = d;
@@ -1175,6 +1248,11 @@
         frag.append(renderTimeline(_data));
         frag.append(renderCIMachines(_data));
       }
+    }
+
+    // 검색 오버레이 (M2-1129-K)
+    if (_searchOpen) {
+      frag.append(renderSearchOverlay());
     }
 
     // Hidden iOS 18+ haptic switch (label click fires system haptic on iOS 18+ Safari)

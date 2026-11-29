@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! ci-watch 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -38,9 +38,9 @@ import {
 // v1.18(M0-1127-A): 진행 중 구역 = buildExtendedView().inProgress (프롬프트 카드 · 9단계 띠)
 import { buildExtendedView } from './watch/collect-view.mjs';
 // v1.25(M0-1127-I): 본체 readAllJson 도 sources-local 의 두 위치 폴백을 그대로 재사용.
-import { readAllJson as readAllJsonFromSources } from './watch/sources-local.mjs';
+import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _QUEUE_HUBS } from './watch/sources-local.mjs';
 
-const CI_WATCH_VERSION = '1.28';
+const CI_WATCH_VERSION = '1.29';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1839,6 +1839,228 @@ async function tick(fullMode) {
   isRendering = false;
 }
 
+// ── 검색 인덱스 ─────────────────────────────────────────────────────────────
+// 오늘+어제 프롬프트를 대상으로 ID · PR · 제목 · 본문 키워드 검색.
+// 새 네트워크 호출 금지 — relay 파일(queue · claims · reports)에서만 읽음.
+
+/**
+ * PR 번호 정규화: '313' | '#313' | 'fork#313' | 'pull/313' → 313
+ * 반환: null if not a PR number
+ */
+export function normalizePrNumber(str) {
+  if (!str) return null;
+  const s = String(str)
+    .replace(/^(fork|sp|relay|storeport|fk|rl)#?/i, '')
+    .replace(/^#/, '')
+    .replace(/.*\/pull\//, '')
+    .replace(/^pull\//, '');
+  const n = parseInt(s, 10);
+  return (!isNaN(n) && n > 0) ? n : null;
+}
+
+/**
+ * 검색어에서 repo prefix 추출
+ * 'fork#313' → 'fk' | 'sp#497' → 'sp' | 'relay#89' → 'rl' | null (prefix 없으면)
+ */
+export function extractRepoPrefix(str) {
+  if (!str) return null;
+  const s = String(str).toLowerCase();
+  if (/^(fork|fk)#/.test(s)) return 'fk';
+  if (/^(relay|rl|curiocity-relay)#/.test(s)) return 'rl';
+  if (/^(sp|storeport)#/.test(s)) return 'sp';
+  return null;
+}
+
+/** 오늘+어제 MMDD 집합 */
+function _getTodayYesterdayMmdd() {
+  const codes = new Set();
+  for (const d of [0, 1]) {
+    const t = new Date(Date.now() + 7 * 3600_000);
+    t.setUTCDate(t.getUTCDate() - d);
+    codes.add(String(t.getUTCMonth() + 1).padStart(2, '0') + String(t.getUTCDate()).padStart(2, '0'));
+  }
+  return codes;
+}
+
+/**
+ * 프롬프트 파일 본문에서 PR URL/번호 추출 (최대 5개).
+ */
+function _extractPrsFromFile(body) {
+  const prs = [];
+  const seen = new Set();
+  // GitHub URL
+  for (const m of body.matchAll(/https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)/g)) {
+    const number = Number(m[3]);
+    const owner = m[1]; const repo = m[2];
+    const abbr = repo === 'curiocity-relay' ? 'rl'
+      : (owner === 'narisolutions' || repo.includes('fork') || repo.includes('agilo')) ? 'fk' : 'sp';
+    const key = `${abbr}:${number}`;
+    if (!seen.has(key)) { seen.add(key); prs.push({ abbr, number }); }
+  }
+  // "fork#313" / "sp#497" / "relay#89" / "storeport#497" 패턴
+  for (const m of body.matchAll(/\b(fork|sp|relay|storeport|rl|fk)#(\d+)\b/gi)) {
+    const rawPfx = m[1].toLowerCase();
+    const abbr = (rawPfx === 'fork' || rawPfx === 'fk') ? 'fk'
+      : (rawPfx === 'relay' || rawPfx === 'rl') ? 'rl' : 'sp';
+    const number = Number(m[2]);
+    const key = `${abbr}:${number}`;
+    if (!seen.has(key)) { seen.add(key); prs.push({ abbr, number }); }
+  }
+  // "#N" 단독 (PR 번호만, repo 모름 → null)
+  for (const m of body.matchAll(/(?<![a-zA-Z0-9])#(\d{2,5})\b/g)) {
+    const number = Number(m[1]);
+    const key = `null:${number}`;
+    if (!seen.has(key)) { seen.add(key); prs.push({ abbr: null, number }); }
+  }
+  return prs.slice(0, 5);
+}
+
+/** 역할 판정: hub · 첫줄 내용 기반 */
+function _inferRole(hub, body) {
+  if (!hub) return '만듦';
+  if (hub === 'r0') return '리뷰';
+  const low = body.slice(0, 300).toLowerCase();
+  if (low.includes('재작업') || low.includes('수정') || low.includes('changes')) return '재작업';
+  return '만듦';
+}
+
+/**
+ * 검색 인덱스 구축 (오늘+어제 프롬프트).
+ * 반환: SearchEntry[]
+ */
+export function buildSearchIndex(repoRoot) {
+  const queueRoot = join(repoRoot, 'queue');
+  const claimsDir = join(repoRoot, 'status', 'claims');
+  const reportsHome = join(homedir(), '.hub-runner', 'reports');
+  const mmddSet = _getTodayYesterdayMmdd();
+  const entries = [];
+
+  for (const hub of _QUEUE_HUBS) {
+    const hubDir = join(queueRoot, hub);
+    if (!existsSync(hubDir)) continue;
+    let files;
+    try { files = readdirSync(hubDir); } catch { continue; }
+    for (const f of files) {
+      if (!f.endsWith('.md') || f.endsWith('-report.md') || f.endsWith('-selftest.md')) continue;
+      const id = f.replace(/\.md$/, '');
+      if (!/^[MRTNK]\d-\d{4}-[A-Z]+$/.test(id)) continue;
+      // 날짜 필터 (오늘+어제)
+      const mmdd = id.match(/-(\d{4})-/)?.[1];
+      if (mmdd && !mmddSet.has(mmdd)) continue;
+
+      let body = '';
+      try { body = readFileSync(join(hubDir, f), 'utf8'); } catch { continue; }
+
+      // 제목
+      const title = readQueueTitle(join(hubDir, f)) || '';
+      // PR 추출 (큐 파일 본문)
+      const prs = _extractPrsFromFile(body);
+      // claim 상태
+      let claimState = null;
+      try {
+        const cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8'));
+        claimState = cl.state || null;
+      } catch {}
+      // 리포트 첫줄
+      let reportFirstLine = null;
+      try {
+        const rptPaths = [
+          join(reportsHome, hub, id, 'report.md'),
+          join(repoRoot, hub, `${id}-report.md`),
+        ];
+        for (const rp of rptPaths) {
+          if (existsSync(rp)) {
+            const rptBody = readFileSync(rp, 'utf8');
+            reportFirstLine = rptBody.split('\n')[0]?.trim() || null;
+            // 리포트에서도 PR 번호 보강
+            for (const p of _extractPrsFromFile(rptBody)) {
+              const key = `${p.abbr}:${p.number}`;
+              if (!prs.some(x => `${x.abbr}:${x.number}` === key)) prs.push(p);
+            }
+            break;
+          }
+        }
+      } catch {}
+
+      entries.push({
+        id, hub,
+        role: _inferRole(hub, body),
+        prs: prs.slice(0, 3),
+        title,
+        reportFirstLine,
+        claimState,
+        body: body.slice(0, 500),  // 검색용 본문 (처음 500자)
+      });
+    }
+  }
+  // 최신순 (ID 역순)
+  entries.sort((a, b) => b.id.localeCompare(a.id));
+  return entries;
+}
+
+/**
+ * 검색 실행.
+ * @param {string} query  검색어
+ * @param {Array}  index  buildSearchIndex() 반환값
+ * @returns {Array} 최대 10개 결과 { entry, matchType: 'exact'|'pr'|'keyword' }
+ */
+export function searchIndex(query, index) {
+  if (!query || !query.trim()) return [];
+  const q = query.trim();
+  const ql = q.toLowerCase();
+  const prNum = normalizePrNumber(q);
+  const repoPrefix = extractRepoPrefix(q);
+
+  const results = [];
+
+  for (const entry of index) {
+    // 1. 정확 ID 매칭
+    if (entry.id.toLowerCase().includes(ql)) {
+      results.push({ entry, matchType: 'exact' }); continue;
+    }
+    // 2. PR 번호 매칭
+    if (prNum) {
+      const prMatch = entry.prs.some(p => {
+        if (p.number !== prNum) return false;
+        if (repoPrefix && p.abbr && p.abbr !== repoPrefix) return false;
+        return true;
+      });
+      if (prMatch) { results.push({ entry, matchType: 'pr' }); continue; }
+    }
+    // 3. 키워드 매칭 (제목·본문)
+    const searchable = `${entry.title} ${entry.body} ${entry.reportFirstLine || ''} ${entry.prs.map(p => p.abbr ? `${p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : 'sp'}#${p.number}` : `#${p.number}`).join(' ')}`.toLowerCase();
+    if (searchable.includes(ql)) {
+      results.push({ entry, matchType: 'keyword' }); continue;
+    }
+  }
+
+  return results.slice(0, 10);
+}
+
+/**
+ * 검색 결과 한 줄 렌더 (터미널 텍스트).
+ */
+export function renderSearchResult(result, W = 120) {
+  const { entry, matchType } = result;
+  const statusStr = entry.reportFirstLine
+    ? (entry.reportFirstLine === 'PASS' || entry.reportFirstLine === 'APPROVE' ? '✔' : entry.reportFirstLine.slice(0, 8))
+    : (entry.claimState === 'done' ? '완료' : entry.claimState === 'started' ? '진행' : '대기');
+  const prStr = entry.prs.slice(0, 2).map(p => {
+    const prefix = p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : p.abbr === 'sp' ? 'sp' : '?';
+    return p.abbr ? `${prefix}#${p.number}` : `#${p.number}`;
+  }).join(' ');
+  const matchMark = matchType === 'exact' ? '\x1b[36m◉\x1b[0m'
+    : matchType === 'pr' ? '\x1b[33m◈\x1b[0m'
+    : '\x1b[2m◇\x1b[0m';
+  const idStr = entry.id.padEnd(13);
+  const hubStr = (entry.hub || '').padEnd(2);
+  const roleStr = (entry.role || '').padEnd(4);
+  const stStr = statusStr.padEnd(5);
+  const prPad = (prStr || '—').padEnd(10);
+  const titlePart = entry.title ? entry.title.slice(0, Math.max(4, W - 60)) : '(제목 없음)';
+  return `  ${matchMark} ${idStr} ${hubStr}  ${roleStr}  ${stStr}  ${prPad}  \x1b[2m${titlePart}\x1b[0m`;
+}
+
 // M1-1124-L F2: --once / CI_WATCH_ONCE=1 — import 연결 스모크 테스트용.
 // 최상위에서 처리해 심링크/직접 실행 양쪽에서 동작하도록 유지.
 // ERR_MODULE_NOT_FOUND 가 있으면 여기 오기 전에 프로세스가 비정상 종료한다.
@@ -1891,12 +2113,86 @@ if (_argv1 && (
     tick(fullMode).catch(() => {}).finally(scheduleNext);
   }
 
-  // stdin raw mode — r: GitHub 캐시무시+즉시갱신 · q/Ctrl+C: 종료 (M2-1124-H REQ 1)
+  // --- 검색 모드 상태 ---
+  let _searchMode = false;
+  let _searchQuery = '';
+  let _searchResults = [];
+  let _searchIndex = [];
+
+  function enterSearchMode() {
+    _searchMode = true;
+    _searchQuery = '';
+    _searchResults = [];
+    // 검색 인덱스 (즉시 빌드 · 오늘+어제)
+    try { _searchIndex = buildSearchIndex(REPO_ROOT); } catch { _searchIndex = []; }
+    _renderSearchScreen();
+  }
+
+  function exitSearchMode() {
+    _searchMode = false;
+    _searchQuery = '';
+    _searchResults = [];
+    _prevLines = [];  // force full redraw
+    if (!isRendering && _lastRenderData) {
+      const lines = renderLayout(_lastRenderData);
+      renderDiff(lines);
+    }
+  }
+
+  function _renderSearchScreen() {
+    const tw = detectTerminalWidth();
+    const lines = [];
+    lines.push(`\x1b[1mci-watch 검색\x1b[0m  / 검색어 입력 · Esc/q 닫기`);
+    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+    lines.push(`  > ${_searchQuery}\x1b[33m_\x1b[0m`);
+    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+
+    if (!_searchQuery.trim()) {
+      lines.push(`  \x1b[2m검색 대상: 오늘+어제 프롬프트 ID · PR번호 · 제목 · 본문\x1b[0m`);
+      lines.push(`  \x1b[2m예: 313  fork#313  M3-1129-K  투명  리뷰\x1b[0m`);
+    } else if (_searchResults.length === 0) {
+      lines.push(`  \x1b[31m없음\x1b[0m  ("${_searchQuery}" 에 해당하는 프롬프트 없음)`);
+    } else {
+      lines.push(`  \x1b[2m${_searchResults.length}건 · ◉정확 ◈PR ◇키워드\x1b[0m`);
+      for (const r of _searchResults) {
+        lines.push(renderSearchResult(r, tw));
+      }
+    }
+
+    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+    lines.push(`  \x1b[2m/ 검색 | Esc·q 닫기\x1b[0m`);
+
+    // 화면 전체 지우고 출력
+    process.stdout.write('\x1b[2J\x1b[H');
+    for (const line of lines) {
+      process.stdout.write(line + '\n');
+    }
+    process.stdout.write('\x1b[J');
+  }
+
+  // stdin raw mode — r: GitHub 캐시무시+즉시갱신 · q/Ctrl+C: 종료 · /: 검색 모드 (M2-1124-H REQ 1 + M2-1129-K)
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(true);
     process.stdin.resume();
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', key => {
+      if (_searchMode) {
+        // 검색 모드: Esc, q, Ctrl+C → 닫기
+        if (key === '\x1b' || key === 'q' || key === 'Q' || key === '') {
+          exitSearchMode(); return;
+        }
+        // Backspace
+        if (key === '\x7f' || key === '\b') {
+          _searchQuery = _searchQuery.slice(0, -1);
+        } else if (key.length === 1 && key >= ' ') {
+          _searchQuery += key;
+        } else { return; }
+        // 검색 실행
+        _searchResults = searchIndex(_searchQuery, _searchIndex);
+        _renderSearchScreen();
+        return;
+      }
+      // 일반 모드
       if (key === '') { cleanupTerminal(); process.exit(0); }
       else if (key === 'q' || key === 'Q') { cleanupTerminal(); process.exit(0); }
       else if (key === 'r' || key === 'R') {
@@ -1905,6 +2201,8 @@ if (_argv1 && (
           lastForceRefreshMs = now;
           forceRefresh();
         }
+      } else if (key === '/') {
+        enterSearchMode();
       }
     });
   }
