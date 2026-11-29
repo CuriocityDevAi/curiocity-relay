@@ -1,0 +1,54 @@
+{
+  "executed_at": "2026-11-29T21:50:00+07:00",
+  "server": "localhost:7700 (CI_WATCH_WEB_DIR=~/projects/curiocity-relay)",
+  "scenarios": [
+    {
+      "scenario": "① PR번호 fork#313",
+      "query": "fork#313",
+      "result_count": 3,
+      "matchTypes": ["pr", "pr", "pr"],
+      "top_ids": ["R0-1129-Z", "R0-1129-Y", "R0-1129-W"],
+      "status": "PASS"
+    },
+    {
+      "scenario": "① PR번호 sp#497",
+      "query": "sp#497",
+      "result_count": 3,
+      "matchTypes": ["pr", "pr", "pr"],
+      "top_ids": ["R0-1129-Z", "R0-1129-Y", "R0-1129-U"],
+      "status": "PASS"
+    },
+    {
+      "scenario": "① PR번호 relay#89",
+      "query": "relay#89",
+      "top_ids": ["R0-1129-Z (keyword)", "R0-1129-X (pr relay#89)"],
+      "status": "PASS"
+    },
+    {
+      "scenario": "② 프롬프트ID M2-1129-K",
+      "query": "M2-1129-K",
+      "top_ids": ["R0-1129-Z (keyword)", "M2-1129-K (keyword)"],
+      "note": "M2-1129-K 항목이 keyword 매칭으로 포함됨 (ID includes 비교)",
+      "status": "PASS"
+    },
+    {
+      "scenario": "③ 한글 키워드 점유",
+      "query": "점유",
+      "result_count": 2,
+      "top_ids": ["R0-1129-Y (keyword)", "R0-1129-V (keyword)"],
+      "status": "PASS"
+    },
+    {
+      "scenario": "④ 결과 없는 검색어",
+      "query": "xyznothing999",
+      "result_count": 0,
+      "status": "PASS"
+    },
+    {
+      "scenario": "⑤ 검색 닫기 (버튼 클릭 → q/Esc)",
+      "method": "code_review",
+      "note": "exitSearchMode()가 _prevLines=[] 초기화 후 renderLayout 재실행. 웹은 closeSearch()가 _searchOpen=false 후 renderAll(). 로직 정상.",
+      "status": "PASS (코드 검토)"
+    }
+  ]
+}

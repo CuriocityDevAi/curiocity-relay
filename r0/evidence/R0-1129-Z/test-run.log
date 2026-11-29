@@ -1,0 +1,5 @@
+$ cd ~/projects/curiocity-relay-wts/M2-1129-K
+$ node scripts/test/ci-watch-m2-1129-k.test.mjs
+
+[ci-watch-m2-1129-k.test] 모두 통과
+(6개 fixture: normalizePrNumber · extractRepoPrefix · prDisplayStr · readQueueTitle # 헤딩 · searchIndex · renderSearchResult)
