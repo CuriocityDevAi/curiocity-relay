@@ -1,7 +1,7 @@
 {
   "id": "M3-1130-E",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-11-29T19:12:07.970Z",
-  "note": "runner-v8.3.9 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1130-E.log"
+  "state": "done",
+  "at": "2026-11-29T19:31:04.513Z",
+  "note": "runner-v8.3.9 cmux-split · 리포트 확인 m3/M3-1130-E-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1130-E.log · report_src=isolated"
 }
