@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T21:30:50Z",
+  "ts": "2026-11-29T21:36:51Z",
   "uptime": {
-    "uptime_secs": 359934,
-    "load_1": 7.99,
-    "load_5": 3.86,
-    "load_15": 2.97
+    "uptime_secs": 360295,
+    "load_1": 3.29,
+    "load_5": 3.59,
+    "load_15": 3.14
   },
   "memory": {
-    "free_pct": 47,
+    "free_pct": 49,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -28,25 +28,24 @@
         "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "e2e-cd-pos",
-        "head_ref": "fix/M1-1129-L-phone-chip-mask",
-        "event_name": "pull_request",
-        "pr": "315",
-        "started_at": "2026-11-29T21:29:21Z"
+        "head_ref": "",
+        "event_name": "workflow_dispatch",
+        "started_at": "2026-11-29T21:33:36Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "flow-tests",
+        "job": "assertions",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
-        "head_ref": "fix/M1-1129-L-phone-chip-mask",
+        "head_ref": "feat/M1-1129-K-clean-slate-cd-tests",
         "event_name": "pull_request",
-        "pr": "315",
-        "started_at": "2026-11-29T21:30:47Z"
+        "pr": "314",
+        "started_at": "2026-11-29T21:36:15Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 138,
+    "latency_ms": 103,
     "reachable": true
   },
   "netspeed": {
