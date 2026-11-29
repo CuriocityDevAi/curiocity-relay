@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T22:31:49Z",
+  "ts": "2026-11-29T22:37:52Z",
   "uptime": {
-    "uptime_secs": 363593,
-    "load_1": 2.89,
-    "load_5": 3.36,
-    "load_15": 3.17
+    "uptime_secs": 363956,
+    "load_1": 5.93,
+    "load_5": 4.43,
+    "load_15": 3.65
   },
   "memory": {
-    "free_pct": 51,
+    "free_pct": 48,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,22 +21,32 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 2,
     "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac-pos",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "fix/M0-1130-H-pos-order-num-tenders-fallback",
+        "event_name": "pull_request",
+        "pr": "512",
+        "started_at": "2026-11-29T22:34:24Z"
+      },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
         "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
-        "head_ref": "feat/M1-1129-H-cd-occupancy-pos",
+        "head_ref": "test/M3-1130-D-rehearsal",
         "event_name": "pull_request",
-        "pr": "312",
-        "started_at": "2026-11-29T22:27:09Z"
+        "pr": "321",
+        "started_at": "2026-11-29T22:34:29Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 160,
+    "latency_ms": 109,
     "reachable": true
   },
   "netspeed": {
