@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T07:15:47Z",
+  "ts": "2026-11-29T07:21:47Z",
   "uptime": {
-    "uptime_secs": 308631,
-    "load_1": 2.89,
-    "load_5": 2.97,
-    "load_15": 2.71
+    "uptime_secs": 308991,
+    "load_1": 1.66,
+    "load_5": 1.91,
+    "load_15": 2.27
   },
   "memory": {
-    "free_pct": 57,
+    "free_pct": 58,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,29 +21,18 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "feat/M0-1129-F-cd-occupancy-server",
-        "event_name": "pull_request",
-        "pr": "495",
-        "started_at": "2026-11-29T07:02:14Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 133,
+    "latency_ms": 124,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 77.4,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
