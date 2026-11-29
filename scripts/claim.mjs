@@ -34,7 +34,8 @@ const CLAIMS_DIR = join(REPO_ROOT, 'status', 'claims');
 const RUNNER_HOME = join(homedir(), '.hub-runner');
 
 // M1-1105-T · `issued` 추가 — blocked claim 을 큐에 되돌려 러너가 재픽하게.
-const VALID_STATES = new Set(['issued', 'started', 'blocked', 'done']);
+// M1-1130-G · `ci-wait`/`ci-wait-expired` 추가 — 허브가 끝낸 뒤 러너가 CI 를 지켜봄.
+const VALID_STATES = new Set(['issued', 'started', 'blocked', 'done', 'ci-wait', 'ci-wait-expired']);
 
 const CLAIM_PUSH_MAX_RETRIES = 3;
 const CLAIM_PUSH_RETRY_DELAY_MS = 2000;
@@ -53,11 +54,18 @@ if (!VALID_STATES.has(state)) {
   process.exit(2);
 }
 // M1-1105-S · 선택적 --blocked-by <who> (blocked state 에서만 payload 에 포함).
+// M1-1130-G · 선택적 --ci-wait-json <json> (ci-wait state 에서만 payload.ci_wait 로 머지).
 let blockedBy = null;
+let ciWaitJson = null;
 const noteParts = [];
 for (let i = 0; i < rest.length; i++) {
   if (rest[i] === '--blocked-by' && i + 1 < rest.length) {
     blockedBy = rest[i + 1];
+    i++;
+    continue;
+  }
+  if (rest[i] === '--ci-wait-json' && i + 1 < rest.length) {
+    ciWaitJson = rest[i + 1];
     i++;
     continue;
   }
@@ -76,6 +84,15 @@ mkdirSync(CLAIMS_DIR, { recursive: true });
 const file = join(CLAIMS_DIR, `${id}.json`);
 const payload = { id, hub, state, at, note };
 if (state === 'blocked' && blockedBy) payload.blocked_by = blockedBy;
+// M1-1130-G: ci-wait claim 에 targets·since·then 등 보조 상태를 머지.
+if ((state === 'ci-wait' || state === 'ci-wait-expired') && ciWaitJson) {
+  try {
+    payload.ci_wait = JSON.parse(ciWaitJson);
+  } catch (e) {
+    console.error(`[claim] invalid --ci-wait-json: ${e.message}`);
+    process.exit(2);
+  }
+}
 writeFileSync(file, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 console.error(`[claim] wrote ${file} · ${JSON.stringify(payload)}`);
 

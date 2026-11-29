@@ -91,6 +91,25 @@ tail -f ~/.hub-runner/launchd.err.log      # 작동 확인
 - **발부자 = 오케** (git commit)
 - **취소**: 파일 삭제 or `status/claims/<ID>.json` 에 `state: "cancelled"`
 
+### CI 대기 넘겨받기 (M1-1130-G · v8.3.10)
+
+허브는 PR 을 만들고 CI 가 끝날 때까지 세션을 잡고 있지 말 것. 리포트 끝에 다음 형식을 넣으면 러너가 CI 완료까지 지켜보고 결과를 담아 자동으로 후속 프롬프트를 투입한다.
+
+```
+CI-WAIT:
+- CuriocityDevAi/agilo-medusa-pos-fork#321
+- CuriocityDevAi/storeport:run:46307923448
+then: 전부 초록이면 PR 머지 + 리허설 재실행
+```
+
+규칙:
+- `- <owner>/<repo>#<PR번호>` — PR 의 head SHA 로 연결된 모든 workflow run 을 지켜봄.
+- `- <owner>/<repo>:run:<run_id>` — 단일 run 직접 참조.
+- `then:` — CI 가 끝난 뒤 수행할 작업 한 줄 (후속 프롬프트 본문에 그대로 복사됨).
+- CI-WAIT 블록이 있으면 러너는 claim 을 `done` 대신 `ci-wait` 로 올리고 허브 세션을 즉시 해제한다. 러너가 60s 이상 간격으로 GitHub API 를 조회하다가 전부 completed 가 되면 `queue/<hub>/<ID>-ci.md` 를 만들고 claim 을 `done` 으로 올린다 (허브가 다음 tick 에 집는다).
+- 90m 넘게 안 끝나면 `ci-wait-expired` claim (오케/Kyu 가 판단).
+- `gh run watch` 를 쓰지 말 것. 러너의 60s 폴링이 GitHub API 한도를 아낀다.
+
 ---
 
 ## 러너 동작 사이클
