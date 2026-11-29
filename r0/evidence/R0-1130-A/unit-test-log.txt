@@ -1,0 +1,33 @@
+## 단위 테스트 — TEST_TYPE=unit (apps/commerce-core)
+## 실행: storeport-wts/M0-1129-K (branch dae7eb14, 최신 main e749aac8 머지 후)
+
+PASS src/modules/register_session/__tests__/m0-1129-k-payment-locked.unit.spec.ts
+  M0-1129-K · deriveCdOccupancy — 요청 시점 기준 (타이머 없이)
+    ✓ confirmed + earned_at 이 6초 전 → finished (요청 시점 계산) (1 ms)
+    ✓ confirmed + earned_at 이 4초 전 → in_progress (1 ms)
+    ✓ skipped + 6초 전 → finished (규칙 9 재입력 창 닫힘)
+    ✓ skipped + 4초 전 → in_progress (규칙 9 재입력 창 열림)
+    ✓ 번호 입력 중(entering) · earned 없음 → 시간 무관 영원히 in_progress (규칙 7) (1 ms)
+    ✓ 타이머 삭제 뒤에도 — 요청 안 들어오면 저장된 상태는 그대로이지만 derive 는 now 기준
+  M0-1129-K · payment_locked — 규칙 4 (finished 는 잠금 해제)
+    ✓ occupant 없음 → payment_locked = false (기본)
+    ✓ occupant = in_progress + 신 카트 주문번호 다름 → payment_locked = true
+    ✓ occupant = in_progress + 신 카트 없음 → payment_locked = true (POS 가 Sell 에서 새 카트 시작하지 못하도록)
+    ✓ [핵심 flip] occupant = finished + 신 카트 다름 → payment_locked = false (규칙 4 · 자동 해제)
+    ✓ occupant = finished + 신 카트 없음 → payment_locked = false (규칙 4)
+    ✓ occupant = in_progress + 같은 order 조회 (자기 자신) → payment_locked = false (자기 주문엔 잠금 없음)
+  M0-1129-K · findCdOccupant + payment_locked 통합 — fork#312 재현
+    ✓ findCdOccupant([A finished, B empty]) → A (empty 카트는 자동 넘김 트리거 아님)
+    ✓ [핵심 flip] 같은 배치에서 payment_locked → false (규칙 4 — finished 는 잠금 해제)
+    ✓ case1 이 아직 in_progress (4s 창 안) 이면 payment_locked = true
+
+Test Suites: 1 passed, 1 total
+Tests:       15 passed, 15 total
+Time: 0.217s
+
+---
+전체 단위 suite:
+Test Suites: 78 passed, 78 total
+Tests:       942 passed, 942 total
+Snapshots:   18 passed, 18 total
+Time: 7.669s

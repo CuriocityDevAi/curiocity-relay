@@ -1,0 +1,63 @@
+## 통합 테스트 — bash scripts/it.sh cd-occupancy-server
+## 실행: storeport-wts/M0-1129-K (branch dae7eb14)
+
+PASS integration-tests/pos/cd-occupancy-server.spec.ts (44.878 s)
+  M0-1129-F · 손님 화면 점유 규칙 서버 상태 모델 (P1)
+    ✓ A1 · in_progress 중 request-cd-release → state='in_progress' + cd_release_requested_at 세팅 (9921 ms)
+    ✓ A2 · finished (confirmed + 5s 경과) 상태에서 request-cd-release → 즉시 'released' (7034 ms)
+    ✓ B1 · release-cd · 점유 중 (in_progress) 에서도 상태 무관 즉시 해제 (규칙 6) (527 ms)
+    ✓ B2 · release-cd · occupant 없음 → { ok:true, released_order_id: null } (silent) (447 ms)
+    ✓ C · 결제 가드 env=on 시 in_progress occupant 있으면 다른 카트 /tenders 409 거절 (527 ms)
+    ✓ C2 · 결제 가드 env=off (기본) → 다른 카트 결제 통과 (옛 POS 하위 호환) (648 ms)
+    ✓ D · released 된 snapshot 에 start_entry → 'cd_released' 거절 (K2) (459 ms)
+    ✓ E · E7 두 대기 카트 공존 · occupant in_progress 중엔 occupant · released 된 뒤 신 active 승격 (503 ms)
+    ✓ G1 · finished occupant (A) + phone_entry_open paid (B) → cd_occupant.state='finished' + payment_locked=false (Rule 4) (472 ms)
+    ✓ G2 · in_progress occupant (A confirmed 4s 창 안) + phone_entry_open paid (B) → payment_locked=true (Rule 3) (477 ms)
+    ✓ G3 · entering (earned 없음) + 60분 경과 → 영원히 in_progress (Rule 7 자동 시간 초과 없음) (554 ms)
+    ✓ F · request-cd-release (in_progress) → 5초 경계 넘으면 폴링이 released 로 자동 승격 (533 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       12 passed, 12 total
+
+---
+## 통합 테스트 — bash scripts/it.sh cd- (12 spec 전체)
+
+▶ 실행할 spec (12개):
+
+PASS integration-tests/pos/cd-full-flow.spec.ts (26.786 s)
+Test Suites: 1 passed, 1 total  |  Tests: 8 passed, 8 total
+
+PASS integration-tests/pos/cd-occupancy-server.spec.ts (16.213 s)
+Test Suites: 1 passed, 1 total  |  Tests: 12 passed, 12 total
+
+PASS integration-tests/pos/cd-parallel-pay.spec.ts (32.093 s)
+Test Suites: 1 passed, 1 total  |  Tests: 15 passed, 15 total
+
+PASS integration-tests/pos/cd-pos-screen-sync.spec.ts (13.831 s)
+Test Suites: 1 passed, 1 total  |  Tests: 7 passed, 7 total
+
+PASS integration-tests/pos/cd-pos-sync-m0-1129-c-race.spec.ts (33.166 s)
+Test Suites: 1 passed, 1 total  |  Tests: 2 passed, 2 total
+
+PASS integration-tests/pos/cd-pos-sync-v3.spec.ts (12.003 s)
+Test Suites: 1 passed, 1 total  |  Tests: 3 passed, 3 total
+
+PASS integration-tests/pos/cd-pos-sync-v4-next-customer.spec.ts (13.772 s)
+Test Suites: 1 passed, 1 total  |  Tests: 4 passed, 4 total
+
+PASS integration-tests/pos/cd-pos-sync-v4-pos-chip-skipped.spec.ts (10.838 s)
+Test Suites: 1 passed, 1 total  |  Tests: 3 passed, 3 total
+
+PASS integration-tests/pos/cd-pos-sync-v4.spec.ts (38.316 s)
+Test Suites: 1 passed, 1 total  |  Tests: 20 passed, 20 total
+
+PASS integration-tests/loyalty/cd-done-new-balance.spec.ts (15.983 s)
+Test Suites: 1 passed, 1 total  |  Tests: 3 passed, 3 total
+
+PASS integration-tests/loyalty/cd-phone-partial.spec.ts (11.68 s)
+Test Suites: 1 passed, 1 total  |  Tests: 2 passed, 2 total
+
+PASS integration-tests/loyalty/cd-snapshot-skip.spec.ts (14.117 s)
+Test Suites: 1 passed, 1 total  |  Tests: 7 passed, 7 total
+
+총계: 12 suite · 86 테스트 · 전부 PASS · 기존 CD 회귀 없음
