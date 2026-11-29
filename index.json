@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-11-29T07:43:29.412Z",
+  "built_at": "2026-11-29T08:20:47.845Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-11-29T07:43:29.124Z"
+      "fetched_at": "2026-11-29T08:20:47.339Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-11-29T07:43:29.227Z"
+      "fetched_at": "2026-11-29T08:20:47.513Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6254,12 +6254,15 @@
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261124000001.ts",
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261126000001.ts",
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261127000001.ts",
+                "apps/commerce-core/src/modules/register_session/migrations/Migration20261129000001.ts",
                 "apps/commerce-core/src/modules/register_session/lifecycle.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/order-snapshot.unit.spec.ts",
                 "apps/commerce-core/src/api/admin/pos/loyalty/sessions/snapshots/**",
                 "apps/commerce-core/src/api/admin/pos/registers/[id]/next-customer/route.ts",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/ask-phone-on-display/**",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/phone-entry/**",
+                "apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/**",
+                "apps/commerce-core/src/api/admin/pos/registers/[id]/release-cd/**",
                 "apps/commerce-core/src/api/admin/pos/customer-display/snapshots/[id]/route.ts",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/checkout-snapshot/route.ts",
                 "apps/commerce-core/src/subscribers/order-snapshot-paid.ts",
@@ -6273,10 +6276,12 @@
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-v4-pos-chip-skipped.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-parallel-pay.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-m0-1129-c-race.spec.ts",
+                "apps/commerce-core/integration-tests/pos/cd-occupancy-server.spec.ts",
                 "apps/commerce-core/integration-tests/pos/short-order-num.spec.ts",
                 "apps/commerce-core/integration-tests/loyalty/cd-snapshot-skip.spec.ts",
                 "apps/commerce-core/integration-tests/loyalty/cd-phone-partial.spec.ts",
-                "docs/contracts/cd-sync-contract-v1.4.md"
+                "docs/contracts/cd-sync-contract-v1.4.md",
+                "docs/contracts/cd-sync-contract-v1.5.md"
               ],
               "status": "live"
             },
@@ -6968,7 +6973,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-11-29T07:43:29.411Z"
+      "fetched_at": "2026-11-29T08:20:47.844Z"
     }
   ],
   "rollup": {
