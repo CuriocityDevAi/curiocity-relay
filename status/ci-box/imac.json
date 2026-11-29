@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T18:05:17Z",
+  "ts": "2026-11-29T18:11:18Z",
   "uptime": {
-    "uptime_secs": 347601,
-    "load_1": 3.49,
-    "load_5": 3.42,
-    "load_15": 3.8
+    "uptime_secs": 347962,
+    "load_1": 14.71,
+    "load_5": 7.59,
+    "load_15": 5.4
   },
   "memory": {
-    "free_pct": 56,
+    "free_pct": 43,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 4,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -35,28 +35,37 @@
       },
       {
         "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "check",
+        "job": "post",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "feature-map-check",
-        "head_ref": "feat/M0-1130-B-cd-phone-reentry",
-        "event_name": "pull_request",
-        "pr": "508",
-        "started_at": "2026-11-29T18:05:02Z"
+        "workflow": "ci-summary",
+        "head_ref": "",
+        "event_name": "workflow_run",
+        "started_at": "2026-11-29T18:11:09Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
+        "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "e2e-cd-pos",
-        "head_ref": "fix/M1-1130-A-pr2-qris-cd-signal",
+        "workflow": "CI",
+        "head_ref": "fix/M3-1129-N-text-node-success",
         "event_name": "pull_request",
-        "pr": "318",
-        "started_at": "2026-11-29T18:05:09Z"
+        "pr": "316",
+        "started_at": "2026-11-29T18:09:36Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "flow-tests",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "fix/M1-1130-A-pr3-qris-poll-1s",
+        "event_name": "pull_request",
+        "pr": "319",
+        "started_at": "2026-11-29T18:10:51Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 142,
+    "latency_ms": 159,
     "reachable": true
   },
   "netspeed": {
