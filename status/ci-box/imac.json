@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T20:23:53Z",
+  "ts": "2026-11-29T20:29:58Z",
   "uptime": {
-    "uptime_secs": 355918,
-    "load_1": 3.22,
-    "load_5": 3.5,
-    "load_15": 3.63
+    "uptime_secs": 356282,
+    "load_1": 2.14,
+    "load_5": 2.62,
+    "load_15": 3.17
   },
   "memory": {
-    "free_pct": 47,
+    "free_pct": 54,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,32 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "e2e-cd-pos",
-        "head_ref": "feat/M1-1129-H-cd-occupancy-pos",
-        "event_name": "pull_request",
-        "pr": "312",
-        "started_at": "2026-11-29T20:19:24Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "unit-tests",
+        "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
-        "head_ref": "test/M3-1130-D-rehearsal",
+        "head_ref": "fix/M1-1130-A-pr1-receipt-order-num",
         "event_name": "pull_request",
-        "pr": "321",
-        "started_at": "2026-11-29T20:23:48Z"
+        "pr": "320",
+        "started_at": "2026-11-29T20:26:46Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 386,
+    "latency_ms": 193,
     "reachable": true
   },
   "netspeed": {
