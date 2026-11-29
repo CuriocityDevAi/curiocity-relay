@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T16:49:25Z",
+  "ts": "2026-11-29T16:55:08Z",
   "uptime": {
-    "uptime_secs": 343049,
-    "load_1": 4.32,
-    "load_5": 2.9,
-    "load_15": 2.89
+    "uptime_secs": 343392,
+    "load_1": 7.17,
+    "load_5": 4.88,
+    "load_15": 3.79
   },
   "memory": {
-    "free_pct": 57,
+    "free_pct": 54,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -24,14 +24,14 @@
     "worker_count": 2,
     "current": [
       {
-        "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "cancel-on-close",
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "cancel-on-close",
-        "head_ref": "draft/R0-1129-AB-review-test",
+        "workflow": "ci",
+        "head_ref": "feat/M0-1129-K-cd-occupancy-finished",
         "event_name": "pull_request",
-        "pr": "501",
-        "started_at": "2026-11-29T16:49:22Z"
+        "pr": "503",
+        "started_at": "2026-11-29T16:51:55Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
@@ -40,12 +40,12 @@
         "workflow": "e2e-cd-pos",
         "head_ref": "",
         "event_name": "repository_dispatch",
-        "started_at": "2026-11-29T16:48:40Z"
+        "started_at": "2026-11-29T16:54:21Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 108,
+    "latency_ms": 123,
     "reachable": true
   },
   "netspeed": {
