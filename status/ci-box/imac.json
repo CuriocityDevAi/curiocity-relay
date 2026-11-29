@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T13:23:55Z",
+  "ts": "2026-11-29T13:29:33Z",
   "uptime": {
-    "uptime_secs": 330720,
-    "load_1": 1.35,
-    "load_5": 1.35,
-    "load_15": 1.52
+    "uptime_secs": 331057,
+    "load_1": 1.93,
+    "load_5": 1.53,
+    "load_15": 1.53
   },
   "memory": {
-    "free_pct": 50,
+    "free_pct": 49,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -25,14 +25,14 @@
     "current": []
   },
   "github": {
-    "latency_ms": 126,
+    "latency_ms": 137,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 74.1,
+    "dl_mbps": 74.4,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true
@@ -45,7 +45,7 @@
   "reasons": [],
   "tmp": {
     "current_gb": 0.0,
-    "freed_gb": 0,
-    "cleanup_at": "2026-11-28T13:28:43Z"
+    "freed_gb": 0.0,
+    "cleanup_at": "2026-11-29T13:30:01Z"
   }
 }
