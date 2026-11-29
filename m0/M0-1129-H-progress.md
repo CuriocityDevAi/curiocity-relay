@@ -9,14 +9,14 @@
 |---|---|---|
 | 1 | 진행 계획 작성 + push | 완료 |
 | 2 | REQ1: 서버 자동 넘김 (pickBestSnapshot/finalizeReleaseRequestsForRegister) · A finished + B active(items>0) → A 자동 released + B 승격 | 진행 중 |
-| 3 | REQ2: 손님 화면 "Is this you?" 20초 자동 skip + keypad 20초 timeout 삭제 · 문구 포함 제거 | 대기 |
-| 4 | REQ3: 번호 입력 이어쓰기 · phone_partial 보존 + Re-enter/Ask/Change 때 미리 채우기 · 같은 주문 범위 (released/초기화/다음 주문 시 삭제) | 대기 |
-| 5 | REQ4: 영수증 머리 "Order #order_01M8K..." 내부 ID 폴백 제거 · 번호 없으면 빈 줄 | 대기 |
-| 6 | 테스트: kyu-1425 포팅 (B가 보인다 flip) · 20초 timeout 없음 · 이어쓰기 released 삭제 · 영수증 머리 fallback | 대기 |
-| 7 | pnpm typecheck + 관련 테스트 초록 | 대기 |
-| 8 | 손님 화면 Playwright 스크린샷 (이어쓰기 전/후 · 20초 문구 없음 · 영수증 머리) | 대기 |
-| 9 | 리허설 트리거 (e2e-cd-pos · 브랜치 sha + fork master) | 대기 |
-| 10 | PR 오픈 (머지 금지) | 대기 |
+| 3 | REQ2: 손님 화면 "Is this you?" 20초 자동 skip + keypad 20초 timeout 삭제 · 문구 포함 제거 | 완료 |
+| 4 | REQ3: 번호 입력 이어쓰기 · phone_partial 보존 + Re-enter/Ask/Change 때 미리 채우기 · 같은 주문 범위 (released/초기화/다음 주문 시 삭제) | 완료 |
+| 5 | REQ4: 영수증 머리 "Order #order_01M8K..." 내부 ID 폴백 제거 · 번호 없으면 빈 줄 | 완료 |
+| 6 | 테스트: kyu-1425 포팅 (B가 보인다 flip) · 20초 timeout 없음 · 이어쓰기 released 삭제 · 영수증 머리 fallback | 완료 |
+| 7 | pnpm typecheck + 관련 테스트 초록 | 완료 |
+| 8 | 손님 화면 Playwright 스크린샷 (이어쓰기 전/후 · 20초 문구 없음 · 영수증 머리) | 완료 |
+| 9 | 리허설 트리거 (e2e-cd-pos · 브랜치 sha + fork master) | 완료 (run 46241974360) |
+| 10 | PR 오픈 (머지 금지) | 완료 (#497) |
 
 ## 설계 요점
 
