@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.3.mjs · M1-1125-G · v8.3.7 · M2-1126-T: all.json·mem-log status-wt 분리 (Kyu 폴더 git pull 보호). · M2-1127-L: events/ 스코프 추가 · main-guard events 즉시 커밋+push · M2-1127-O: 자기 파일 판정(status/runners/ 복구) · ci-health push 재시도 · M1-1128-E: 사용량 한도 화면 즉시 감지 → blocked + runner-pause.json · M1-1128-F: resets_at ISO 변환 · AND 감지
+// scripts/hub-runner-v8.3.mjs · M1-1125-G · v8.3.8 · M2-1126-T: all.json·mem-log status-wt 분리 (Kyu 폴더 git pull 보호). · M2-1127-L: events/ 스코프 추가 · main-guard events 즉시 커밋+push · M2-1127-O: 자기 파일 판정(status/runners/ 복구) · ci-health push 재시도 · M1-1128-E: 사용량 한도 화면 즉시 감지 → blocked + runner-pause.json · M1-1128-F: resets_at ISO 변환 · AND 감지 · M2-1129-D: 로그인 풀림 즉시 감지(reason=login-required, 전 허브 pause) + 조기 종료 오판 수정(busy detection 확장 · 중간 보고 리포트 제외 · needs-proxy-land pane busy 가드)
 //
 // v8.2 과의 차이 (M1-1125-B·C · 5건):
 //   ① **landing 오탐 수정**: land-detect-v2.mjs 에 isPaneIdle / headTouchesReport 콜백 주입.
@@ -138,6 +138,10 @@ import {
 } from './lib/main-guard.mjs';
 import { safeRunnerPush, createGit as safePushCreateGit } from './lib/safe-push.mjs';
 import { detectUsageLimitInScreen } from './lib/usage-limit.mjs';
+// M2-1129-D (v8.3.8): 로그인 풀림 즉시 감지 · 중간 보고 리포트 필터 · pane busy 판정 확장.
+import { detectLoginExpiryInScreen } from './lib/login-expiry.mjs';
+import { isReportFinalAtPath } from './lib/report-final.mjs';
+import { isClaudePaneIdleFromScreen as isClaudePaneIdleFromScreenLib } from './lib/pane-busy.mjs';
 import {
   buildHubPreamble,
   DEFAULT_REPORT_PATH_PREFIX as PREAMBLE_REPORT_PREFIX,
@@ -183,7 +187,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.3.7';
+const RUNNER_VERSION = 'v8.3.8';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.2.mjs';
@@ -204,6 +208,11 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-safe-push-detached',
   // M1-1125-G: fork 러너 + sleep-wake + partial-but-safe.
   '--selftest-watchdog-fork-wake',
+  // M2-1129-D (v8.3.8): 로그인 풀림 즉시 감지 · busy 확장 · 중간 리포트 필터 · proxy-land busy 가드.
+  '--selftest-login-expiry',
+  '--selftest-pane-busy-ext',
+  '--selftest-report-intermediate',
+  '--selftest-proxy-land-busy',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -420,6 +429,11 @@ const SELFTEST_EVENTS_NOT_BLOCKED = argv.includes('--selftest-events-not-blocked
 const SELFTEST_SCRIPTS_BLOCKED = argv.includes('--selftest-scripts-blocked');
 // M2-1127-O REQ4: ci-health 커밋 2개 + origin 진행 → 자동 해소 (실 사고 재현)
 const SELFTEST_CI_HEALTH_RECOVER = argv.includes('--selftest-ci-health-recover');
+// M2-1129-D (v8.3.8) 신규 셀프테스트 — 로그인 풀림 + busy 확장 + 중간 리포트 필터 + proxy-land busy 가드.
+const SELFTEST_LOGIN_EXPIRY = argv.includes('--selftest-login-expiry');
+const SELFTEST_PANE_BUSY_EXT = argv.includes('--selftest-pane-busy-ext');
+const SELFTEST_REPORT_INTERMEDIATE = argv.includes('--selftest-report-intermediate');
+const SELFTEST_PROXY_LAND_BUSY = argv.includes('--selftest-proxy-land-busy');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -482,7 +496,11 @@ if (
   !SELFTEST_WATCHDOG_FORK_WAKE &&
   !SELFTEST_EVENTS_NOT_BLOCKED &&
   !SELFTEST_SCRIPTS_BLOCKED &&
-  !SELFTEST_CI_HEALTH_RECOVER
+  !SELFTEST_CI_HEALTH_RECOVER &&
+  !SELFTEST_LOGIN_EXPIRY &&
+  !SELFTEST_PANE_BUSY_EXT &&
+  !SELFTEST_REPORT_INTERMEDIATE &&
+  !SELFTEST_PROXY_LAND_BUSY
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.3.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -1422,6 +1440,13 @@ function collectIsolatedReport(hub, id, logFile) {
     // 이미 수거됐거나 허브가 직접 썼을 수 있음 — 중복 수거 금지.
     return { collected: false, source: 'already-present' };
   }
+  // M2-1129-D (v8.3.8): 격리 리포트가 중간 보고(진행 중) 이면 수거하지 않는다.
+  //   세션이 "리포트는 맨 끝에 한 번만" 규약을 어기고 미리 쓴 경우, 러너가 그 걸
+  //   pushing 하면 claim 이 done 으로 잘못 떠서 세션이 조기 종료된다 (M2-1129-A 사고).
+  if (!isReportFinalAtPath(isoPath)) {
+    if (logFile) appendLine(logFile, `[report-path] 격리 리포트 발견했으나 중간 보고/진행 중 마커 · 수거 보류 · ${isoPath}`);
+    return { collected: false, source: 'intermediate-skip' };
+  }
   try {
     mkdirSync(join(REPO_ROOT, hub), { recursive: true });
     copyFileSync(isoPath, targetAbs);
@@ -1556,6 +1581,30 @@ function relocateMisplacedReports(hub, id) {
     }
   }
   return moved;
+}
+
+// M2-1129-D (v8.3.8): 수거된 리포트가 "최종" 인지 확인.
+//   hasReportAnyPath 가 true 라도 본문이 중간 보고/진행 중 마커면 waitForLanding 은
+//   착지로 보지 않도록 reportExists 콜백에서 추가 게이트로 사용.
+//   어느 경로든(상대/격리/queue/status) 발견된 모든 후보 파일을 검사해 하나라도
+//   최종이면 true. 전부 중간이면 false.
+function isCollectedReportFinal(hub, id) {
+  const candidates = [reportPath(hub, id), isolatedReportPath(hub, id)];
+  const name = `${id}-report.md`;
+  for (const relDir of ['queue', 'status']) {
+    const absDir = join(REPO_ROOT, relDir);
+    if (!existsSync(absDir)) continue;
+    try {
+      for (const entry of readdirSync(absDir, { withFileTypes: true })) {
+        if (entry.isDirectory()) candidates.push(join(absDir, entry.name, name));
+        else if (entry.name === name) candidates.push(join(absDir, name));
+      }
+    } catch { /* noop */ }
+  }
+  for (const abs of candidates) {
+    if (existsSync(abs) && isReportFinalAtPath(abs)) return true;
+  }
+  return false;
 }
 
 // M1-1121-A REQ3: 오경로 포함해 리포트 존재 여부 확인 (waitForLanding done 판정용).
@@ -2456,11 +2505,23 @@ const sleepTracker = createSleepTracker({
 });
 function waitForLanding({ hub, id, timeoutMs, logFile, onTimeout, onPoll, reportPathEnabled, isPaneIdle, headTouchesReport }) {
   const relReport = `${hub}/${id}-report.md`;
+  let intermediateLoggedAt = 0;
   return waitForLandingAwake({
     reportExists: () => {
       // M1-1124-G: 격리 경로에 리포트 있으면 수거 (copy→commit→push). 그 후 통상 판정.
       if (reportPathEnabled) collectIsolatedReport(hub, id, logFile);
-      return hasReportAnyPath(hub, id);
+      if (!hasReportAnyPath(hub, id)) return false;
+      // M2-1129-D (v8.3.8): 리포트 첫 줄/제목에 중간 보고·진행 중·in progress 가 있으면
+      //   최종 리포트로 보지 않는다. 사고(M2-1129-A): 중간 보고 파일을 착지로 오인 → done.
+      if (!isCollectedReportFinal(hub, id)) {
+        const nowTs = Date.now();
+        if (nowTs - intermediateLoggedAt > 60_000) {
+          appendLine(logFile, `[landing] 리포트 파일 감지했으나 중간 보고/진행 중 마커 발견 · 최종 아님 · 폴 계속`);
+          intermediateLoggedAt = nowTs;
+        }
+        return false;
+      }
+      return true;
     },
     readClaim: () => readClaim(id),
     getHead: () => git(['rev-parse', 'HEAD']),
@@ -2497,14 +2558,12 @@ function waitForLanding({ hub, id, timeoutMs, logFile, onTimeout, onPoll, report
   });
 }
 
-// M1-1125-C: Claude REPL busy 판정 — pane 마지막 화면에 busy 토큰이 보이면 busy, 아니면 idle.
-//   Claude REPL 은 응답 중 "esc to interrupt" (한/영 인터페이스 공통 "esc to interrupt" 포함) 를 표시.
+// M2-1129-D (v8.3.8): pane busy 판정은 scripts/lib/pane-busy.mjs 로 이관.
+//   기존 "to interrupt" 단독 판정 외에 백그라운드 작업 지표(`N shells, N monitor`,
+//   `thinking`, `◼`/`◻`) 도 busy 로 간주하여 Monitor 대기 중 세션을 /exit 로
+//   강제 종료하는 사고(M3-1129-C)를 재발 방지. 여기서는 lib 호출만.
 export function isClaudePaneIdleFromScreen(screen) {
-  if (!screen || typeof screen !== 'string') return true;
-  const tail = screen.slice(-4000).toLowerCase();
-  // 보수적으로 "to interrupt" 를 busy 토큰으로 사용.
-  if (tail.includes('to interrupt')) return false;
-  return true;
+  return isClaudePaneIdleFromScreenLib(screen);
 }
 
 // M1-1105-BT REQ2: 'needs-proxy-land' 수신 시 러너가 대신 리포트 commit·push.
@@ -2649,6 +2708,26 @@ function writeRunnerPauseFile({ resetsText, resetsAt }) {
   try {
     git(['add', 'status/runner-pause.json']);
     git(['commit', '-m', `chore(runner-${RUNNER_VERSION}): usage-limit pause · resets=${resetsAt || resetsText}`]);
+    safeRunnerPush({ git: safePushCreateGit(REPO_ROOT), timeoutMs: 15_000 });
+  } catch { /* noop */ }
+}
+
+// M2-1129-D (v8.3.8): 로그인 풀림 감지 → 전체 허브 큐 투입 중지.
+//   resets_at 없음 — Kyu/오케가 pause 파일 삭제하기 전에는 자동 해제 안 됨.
+//   checkRunnerPauseExpiry 는 resets_at 없으면 계속 paused 반환하므로 안전.
+function writeLoginRequiredPauseFile({ reason, matched, hub, id }) {
+  const obj = {
+    reason: 'login-required',
+    detected_as: reason,
+    matched,
+    detected_in: hub && id ? `${hub}/${id}` : null,
+    since: new Date().toISOString(),
+    note: '로그인 풀림 감지 — Kyu 수동 재로그인 후 status/runner-pause.json 삭제로 해제.',
+  };
+  try { writeFileSync(RUNNER_PAUSE_PATH, JSON.stringify(obj, null, 2) + '\n', 'utf8'); } catch { /* noop */ }
+  try {
+    git(['add', 'status/runner-pause.json']);
+    git(['commit', '-m', `chore(runner-${RUNNER_VERSION}): login-required pause · detected=${reason} · hub=${hub || '?'}`]);
     safeRunnerPush({ git: safePushCreateGit(REPO_ROOT), timeoutMs: 15_000 });
   } catch { /* noop */ }
 }
@@ -2993,6 +3072,23 @@ async function spawnClaudeForItem(item, cwd, config) {
           onPoll: (now) => {
             // M1-1128-E: 사용량 한도 화면 즉시 감지 → blocked + runner-pause.json.
             const paneScreenPoll = readPaneScreen(config.cmux_bin, layout, item.hub);
+            // M2-1129-D (v8.3.8): 로그인 풀림 즉시 감지 → 60분 대기 없이 claim blocked +
+            //   status/runner-pause.json 에 reason=login-required 기록 → 전 허브 큐 투입 중지.
+            const loginExp = detectLoginExpiryInScreen(paneScreenPoll || '');
+            if (loginExp && !existsSync(RUNNER_PAUSE_PATH)) {
+              appendLine(logFile, `[login-expiry] hub=${item.hub} · 화면 감지 · reason=${loginExp.reason} · matched="${loginExp.matched}"`);
+              writeLoginRequiredPauseFile({ reason: loginExp.reason, matched: loginExp.matched, hub: item.hub, id: item.id });
+              try {
+                execFileSync(process.execPath, [
+                  join(HERE, 'claim.mjs'), item.id, 'blocked',
+                  '--blocked-by', 'kyu',
+                  `login-required · ${loginExp.reason} · 전 허브 pause · runner-${RUNNER_VERSION} · 로그: ${logFile}`,
+                ], { cwd: REPO_ROOT, stdio: 'inherit' });
+              } catch (e) {
+                appendLine(logFile, `[login-expiry] claim.mjs 실패: ${(e.message || '').slice(0, 80)}`);
+              }
+              return;
+            }
             const usageLimit = detectUsageLimitInScreen(paneScreenPoll || '');
             if (usageLimit && !existsSync(RUNNER_PAUSE_PATH)) {
               appendLine(logFile, `[usage-limit] hub=${item.hub} · 화면 감지 · resets=${usageLimit.resetsAt || usageLimit.resetsText}`);
@@ -3034,6 +3130,12 @@ async function spawnClaudeForItem(item, cwd, config) {
         if (screen) {
           const tail = screen.split('\n').slice(-50).join('\n');
           appendLine(logFile, `[screen-capture] (pane ${item.hub} 마지막 ~50줄)\n${tail}\n[/screen-capture]`);
+          // M2-1129-D (v8.3.8): 최종 캡처에서도 로그인 풀림 감지 (timeout 직후 발생 케이스 보완).
+          const lePost = detectLoginExpiryInScreen(screen);
+          if (lePost && !existsSync(RUNNER_PAUSE_PATH)) {
+            appendLine(logFile, `[login-expiry] hub=${item.hub} · post-landing 화면 감지 · reason=${lePost.reason}`);
+            writeLoginRequiredPauseFile({ reason: lePost.reason, matched: lePost.matched, hub: item.hub, id: item.id });
+          }
           // M1-1128-E: 최종 캡처에서도 usage-limit 감지 (timeout 직후 발생 케이스 보완).
           const ulPost = detectUsageLimitInScreen(screen);
           if (ulPost && !existsSync(RUNNER_PAUSE_PATH)) {
@@ -3122,6 +3224,12 @@ async function spawnClaudeForItem(item, cwd, config) {
       if (screen) {
         const tail = screen.split('\n').slice(-50).join('\n');
         appendLine(logFile, `[screen-capture] (last ~50 lines of cmux tab)\n${tail}\n[/screen-capture]`);
+        // M2-1129-D (v8.3.8): 최종 캡처에서도 로그인 풀림 감지.
+        const lePost = detectLoginExpiryInScreen(screen);
+        if (lePost && !existsSync(RUNNER_PAUSE_PATH)) {
+          appendLine(logFile, `[login-expiry] hub=${item.hub} · post-landing cmux-tab 화면 감지 · reason=${lePost.reason}`);
+          writeLoginRequiredPauseFile({ reason: lePost.reason, matched: lePost.matched, hub: item.hub, id: item.id });
+        }
         // M1-1128-E: 최종 캡처에서도 usage-limit 감지.
         const ulPost = detectUsageLimitInScreen(screen);
         if (ulPost && !existsSync(RUNNER_PAUSE_PATH)) {
@@ -6228,6 +6336,34 @@ process.stdin.resume();
     process.exit(ok ? 0 : 1);
   })().catch((e) => {
     console.error(`[selftest-main-guard] FAIL · ${e.message}`);
+    process.exit(1);
+  });
+
+} else if (SELFTEST_LOGIN_EXPIRY || SELFTEST_PANE_BUSY_EXT || SELFTEST_REPORT_INTERMEDIATE || SELFTEST_PROXY_LAND_BUSY) {
+  // M2-1129-D (v8.3.8): 사고 재현 픽스처 3종 + proxy-land busy 가드 테스트 하네스.
+  //   scripts/test/hub-runner-login-expiry.test.mjs 와 hub-runner-landing-v2.test.mjs 를 재사용.
+  (async () => {
+    const { spawnSync } = await import('node:child_process');
+    const path = (await import('node:path')).default || (await import('node:path'));
+    const here = dirname(fileURLToPath(import.meta.url));
+    const which = SELFTEST_LOGIN_EXPIRY ? 'login-expiry'
+      : SELFTEST_PANE_BUSY_EXT ? 'pane-busy-ext'
+      : SELFTEST_REPORT_INTERMEDIATE ? 'report-intermediate'
+      : 'proxy-land-busy';
+    const testFile = which === 'proxy-land-busy'
+      ? join(here, 'test', 'hub-runner-landing-v2.test.mjs')
+      : join(here, 'test', 'hub-runner-login-expiry.test.mjs');
+    const r = spawnSync(process.execPath, ['--test', testFile], {
+      stdio: 'inherit', cwd: REPO_ROOT,
+    });
+    if (r.status !== 0) {
+      console.error(`[selftest-${which}] FAIL · node --test exit=${r.status}`);
+      process.exit(1);
+    }
+    console.log(`[selftest-${which}] OK`);
+    process.exit(0);
+  })().catch((e) => {
+    console.error(`[selftest-M2-1129-D] FAIL · ${e.message}`);
     process.exit(1);
   });
 

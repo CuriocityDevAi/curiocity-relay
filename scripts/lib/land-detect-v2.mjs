@@ -223,13 +223,22 @@ export function waitForLandingAwake({
       }
 
       // await-remote 상한 — effective 시간 기준.
+      // M2-1129-D (v8.3.8): 세션이 여전히 busy 라면 needs-proxy-land 를 발동시키지 않는다.
+      //   사고(M3-1129-C): 백그라운드 Monitor 로 대기 중 러너가 proxy-fail 로 종료.
+      //   요건 2(d): 리포트 없고 pane busy 면 60분 상한까지 계속 대기.
       if (phase === 'await-remote' && remotePhaseStartedAt !== null) {
         const remoteGapsSinceStart = sleepGapTotal - remotePhaseSleepGapAtStart;
         const remoteEffective = (t - remotePhaseStartedAt) - remoteGapsSinceStart;
         if (remoteEffective > remoteWaitMs) {
-          logLine(`[landing] report-local 후 ${Math.round(remoteWaitMs / 60000)}m (잠자기 제외) 안 origin/main 미착지 · 러너 대리 착지 요청`);
-          resolveLanding('needs-proxy-land');
-          return;
+          if (paneIdleNow) {
+            logLine(`[landing] report-local 후 ${Math.round(remoteWaitMs / 60000)}m (잠자기 제외) 안 origin/main 미착지 · 러너 대리 착지 요청`);
+            resolveLanding('needs-proxy-land');
+            return;
+          }
+          if (!busyLogged) {
+            logLine(`[landing] report-local 후 ${Math.round(remoteWaitMs / 60000)}m (잠자기 제외) 경과했으나 세션 busy · 전체 예산 소진 전까지 대리 착지 보류`);
+            busyLogged = true;
+          }
         }
       }
 

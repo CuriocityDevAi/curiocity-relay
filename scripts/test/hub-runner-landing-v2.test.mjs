@@ -251,6 +251,76 @@ test('REQ2 — report-local 후 5m 안 원격 X → needs-proxy-land', { timeout
 });
 
 // ──────────────────────────────────────────────────────────────────────────
+// M2-1129-D (v8.3.8): needs-proxy-land pane-busy 가드
+// ──────────────────────────────────────────────────────────────────────────
+
+test('M2-1129-D — report-local 후 5m 넘기도 pane busy 면 needs-proxy-land 보류 (전체 timeout 까지 대기)', { timeout: 10000 }, async () => {
+  const clock = makeFakeClock();
+  let reportExists = false;
+  let paneIdle = false;                  // 세션이 백그라운드 Monitor 로 대기 중 (M3-1129-C 상황)
+
+  const p = waitForLandingAwake({
+    reportExists: () => reportExists,
+    readClaim: () => null,
+    getHead: () => { throw new Error('no git'); },
+    fetchOriginReport: () => false,
+    isPaneIdle: () => paneIdle,
+    timeoutMs: 10 * 60_000,             // 테스트 단축 (10m 예산)
+    pollMs: 5_000,
+    originPollInterval: 999,
+    sigkillGraceMs: 10,
+    remoteWaitMs: 2 * 60_000,
+    now: clock.now,
+    setIntervalFn: clock.setIntervalFn,
+    clearIntervalFn: clock.clearIntervalFn,
+    setTimeoutFn: clock.setTimeoutFn,
+  });
+
+  await clock.advance(10_000);
+  reportExists = true;                  // 로컬 report (await-remote 로)
+  // 원격 대기 2m 상한을 넘어가도록 전진 — pane busy 이므로 needs-proxy-land 안 터져야 함.
+  await clock.advance(3 * 60_000);
+  // 10m 예산까지 소진 → timeout 로 떨어져야 함 (proxy 아님).
+  await clock.advance(8 * 60_000);
+
+  const result = await p;
+  assert.equal(result.reason, 'timeout',
+    `pane busy 인데 needs-proxy-land 를 쏘면 /exit 조기 종료 재발 — got ${result.reason}`);
+  assert.equal(result.timedOut, true);
+});
+
+test('M2-1129-D — report-local 후 pane idle 되면 종전처럼 needs-proxy-land 발동 (regression guard)', { timeout: 10000 }, async () => {
+  const clock = makeFakeClock();
+  let reportExists = false;
+  let paneIdle = true;                   // 처음부터 idle — 기존 동작 보존 확인
+
+  const p = waitForLandingAwake({
+    reportExists: () => reportExists,
+    readClaim: () => null,
+    getHead: () => { throw new Error('no git'); },
+    fetchOriginReport: () => false,
+    isPaneIdle: () => paneIdle,
+    timeoutMs: 60 * 60_000,
+    pollMs: 5_000,
+    originPollInterval: 999,
+    sigkillGraceMs: 10,
+    remoteWaitMs: 2 * 60_000,
+    now: clock.now,
+    setIntervalFn: clock.setIntervalFn,
+    clearIntervalFn: clock.clearIntervalFn,
+    setTimeoutFn: clock.setTimeoutFn,
+  });
+
+  await clock.advance(10_000);
+  reportExists = true;
+  await clock.advance(3 * 60_000);       // 2m 상한 넘김 + pane idle → proxy 요청
+
+  const result = await p;
+  assert.equal(result.reason, 'needs-proxy-land',
+    `idle 인데 proxy 안 쏘면 러너가 대리 착지 못 함 — got ${result.reason}`);
+});
+
+// ──────────────────────────────────────────────────────────────────────────
 // REQ1 ∧ REQ2: 수면으로 원격 대기 상한도 보정되는지
 // ──────────────────────────────────────────────────────────────────────────
 
