@@ -43,6 +43,48 @@ ci-watch 값 = `ci-watch-state` 브랜치 `state.json` (snapshot 커밋 cb39ea4 
 - hub-runner pipeline `started` 이벤트 hub 필드 `"?"` → 실제 허브명 (어제부터 이월).
 - fork#300(M3-1128-J) 방치 PR 정리 여부 결정.
 
-## 오후
+## 오후 · 기준 시각 2026-11-29T09:42Z (16:42 WIB)
 
-(오후 검증 때 추가)
+ci-watch 값 = `ci-watch-state` 브랜치 `state.json` (_fetchedAt 09:42:02Z · v1.28 · 내부 allJson.at 09:33:22Z · ci.data.at 09:23:08Z).
+1차 출처 = relay main 커밋 로그(04:40Z 이후) · `status/claims/M0-1129-F.json` 등 · `status/pipeline/M0-1129-H.jsonl` · `status/ci-box/imac.json`(ts 09:37:26Z) + heartbeat 커밋 · `runner-status/all.json`(at 09:33:22Z) · GitHub PR 검색(열린 PR · 04:40Z 이후 머지) + ci-summary 코멘트.
+
+오전 고칠 것 대비: relay PR 이 카드에 잡히기 시작(relay#89·#90) → **부분 개선** · ci_runners busy↔heavy_busy 모순 → **지금은 해소**(전부 busy=false) · 머지된 PR 카드 잔류 → **여전함** · blocked 표시 → **여전함 + 악화**(M0-1129-F 는 아예 누락) · ci-health push 막힘 → **재발**(원인 파일 바뀜) · pipeline `started` hub `"?"` → **여전함**(M0-1129-H 07:55:37Z).
+
+### 대조표
+
+| 항목 | 1차 출처 값 | ci-watch 값 | 판정 | 불일치 원인 추정 |
+|---|---|---|---|---|
+| 진행 중 프롬프트 수·목록 | 0 — 마지막 started R0-1129-U(08:25:52Z) → done 08:39:11Z · 마지막 done M3-1129-K 08:41:50Z · 그 뒤 started 커밋 없음 | claimStartedCount 0 · hubPending 전부 빈 배열 | ✅ 일치 | — |
+| 허브별 상태 | all.json m0~m3·r0 current null(쉼) · last_activity 08:25~08:41Z | 전부 쉼 | ✅ 일치 | — |
+| 오늘 완료/막힘 | 오늘 ID 58개(타임라인 57 + M0-1129-F) = done 55 · blocked 3 (M3-1129-C · M3-1129-D · **M0-1129-F oke timeout 07:03:32Z**) | todayTimeline 57막대: 끝난 막대 55 · M3-C·M3-D endMs null · **M0-1129-F 막대 없음** | ❌ 불일치 | blocked 처리 규칙 불일관 — 아침 blocked 2건은 "끝 없음" 막대, 오후 timeout blocked 는 아예 제외. M0-1129-F 작업(storeport#495)은 M0-1129-G 가 이어받아 07:47Z 머지됐는데 F 자체 기록은 사라짐 |
+| 아이맥 heartbeat 나이 | imac.json ts 09:37:26Z · 마지막 heartbeat 커밋 09:38:01Z(약 5.5분 간격 정상) · health ok · listener 4 · worker 0 | 경고 없음 | ✅ 일치 | — |
+| 러너 응답 나이·버전 | all.json at 09:33:22Z(검증 시점 기준 약 9분 · heartbeat_ms 30분 안) · v8.3.8 · err_tail 에 sleep gap 196~534초 반복(맥북 잠자기) | allJson.at 09:33:22Z · v8.3.8 | ✅ 일치 | — |
+| 러너 오류 | all.json last_error 08:27:17Z "blocked: 러너 폴더에 정리 안 된 파일 m1/M1-1129-H-progress.md" · claim 경고 "스코프 밖 변경 4건: m1/M1-1129-H-progress.md, status/pipeline/M3-1129-K.jsonl, r0/evidence/" · err_tail 09:23:12Z ci-health push 실패 · relay 마지막 ci-health 커밋 **08:44:09Z(약 58분 전)** · 09:23Z fork runners API 실패(gh_status unknown) | runnerAlerts [] · ciAlerts [] · ciDimAlerts [] | ❌ 불일치 | 오전과 같은 구조. 경보 규칙에 last_error·push 실패·ci-health 커밋 나이가 없음. 이번엔 M1 허브의 progress.md 와 r0/evidence/ 가 러너 폴더에 남아 막음 |
+| 러너 온라인 수 | ci_runners: heavy 계열 online = ci-box-storeport-heavy-imac · ci-box-fork-heavy-imac **2대** · 맥북 러너 4개(Youngkyus-MacBook-Pro-M1 · curiocity-mac-light · curiocity-mac-fork · curiocity-mac-fork-light) 전부 offline | ci.data.runners heavy_online **3** · light_online **1** (light online 실제 2: storeport-light-imac · fork-light-imac) | ❌ 불일치 | ci.data(09:23Z)와 ci_runners 가 다른 시각·다른 소스. 09:23Z 에 fork runners API 가 실패해 fork 쪽이 반쯤 빠진 값으로 계산된 것으로 추정. 맥북이 잠자기라 맥북 러너 offline 은 정상이나 ci-watch 는 이를 경보하지 않음(오늘 맥북이 196잡 처리한 주력) |
+| CI 진행/대기 | ci_runners busy 전부 false · imac worker 0 · storeport#497(08:36Z)·fork#312(08:41Z) ci-summary 완료 | heavy/light inProgress·queued 0 · heavy_busy 0 | ✅ 일치 | — |
+| 리뷰·머지 파이프라인 | 04:40Z 이후 머지: storeport#495(M0-1129-F/G, 07:47Z) · fork#311(M3-1129-J, 08:24Z) · relay#90(M2-1129-I, 08:24Z) · relay#88(06:00Z) · relay#87(05:05Z). 열린 PR: storeport#497(M0-1129-H · R0-U APPROVE · CI ❌1) · relay#89(M2-1129-H→J 반영 · 재리뷰 대기) · **fork#312(M1-1129-H · 리뷰 없음 · CI ❌3)** · **fork#313(M3-1129-K · mergeable_state dirty=충돌 · CI 미실행)** · fork#307 · relay#85 · fork#300 | pipelinePrompts 5장 전부 "리뷰 · 예측·머지 여부 모름": M0-1129-F(#495) · M2-1129-H(relay#89) · M3-1129-J(fork#311) · M2-1129-I(relay#90) · M0-1129-H(storeport#497) | ❌ 불일치 | ① 머지된 3건(#495·fork#311·relay#90)이 여전히 리뷰 칸 — PR 상태를 GitHub 에서 안 읽음 ② 착지했지만 리뷰 전인 fork#312·#313 카드 없음 — 리뷰 리포트가 있어야만 카드가 생기는 구조로 추정 ③ storeport#497 은 R0 APPROVE 지만 CI ❌ 인데 초록(green ●) 표시 |
+| 레포별 마지막 CI | storeport 마지막 = #497 ci-summary 08:36Z **❌ 1 failed (heavy-mac · customer-display e2e)** · fork 마지막 = #312 ci-summary 08:41Z **❌ 3 failed (e2e-cd-pos 2 · playwright)** | storeport 08:36:15Z ci-summary **success** · fork 08:41:43Z ci-summary **success** | ❌ 불일치 | ci-watch 가 "ci-summary 워크플로의 post 잡이 성공했는지"(=요약 코멘트를 잘 썼는지)를 CI 결과로 보여줌. 실제 CI 결과는 빨강. 오전엔 둘 다 초록이라 우연히 일치했던 것 |
+| 오늘 CI 통계 | (1차 집계 불가 — 참고) | today mac-heavy 492 + mac-light 144 + cloud 10 · summaryJobs 396 · cloud jobs 10 인데 cloud_today 0 · cloudTodayCount 0 · todayMachineStats mbp 196 + imac 200 = 396 | ❌ 불일치(내부 모순 · 오전과 동일) | 오전 추정 그대로 — 집계 창 차이 + 건너뛴(⏭) 클라우드 잡을 cloud jobs 로 셈 |
+
+### 말이 안 되는 조합
+
+1. 마지막 CI 가 "success" 인데 같은 시각 해당 PR ci-summary 본문은 ❌ — 대시보드만 보면 CI 가 초록으로 오해됨.
+2. 머지된 PR 3건이 "리뷰 · 머지 여부 모름" — 11-19 Kyu 결정("머지됨 칸 삭제")상 사라져야 함(오전부터 이월).
+3. 실제로 Kyu/오케가 봐야 할 열린 PR(fork#312 CI 빨강 · fork#313 충돌로 CI 미실행)은 카드가 없음 — 반대로 끝난 것만 보이는 상태.
+4. 러너 ci-health 커밋이 약 58분 끊겼는데 경보 0. claim 커밋은 08:41Z 까지 push 성공 — 경로마다 막힘 규칙이 다름(오전과 같은 패턴, 원인 파일만 바뀜).
+5. heavy_online 3 인데 같은 파일 ci_runners 의 heavy 계열 online 은 2. light_online 1 인데 실제 2.
+6. 아침 blocked(M3-C·D)는 끝 없는 막대, 오후 blocked(M0-F)는 막대 자체 없음 — 같은 상태를 두 가지로 처리.
+7. pipeline `started` 이벤트 hub `"?"` 계속(11-28부터 이월).
+
+### 고칠 것 (발부는 메인 오케 창에서)
+
+- `ci-watch-web` 마지막 CI(lastCiByRepo): ci-summary post 잡 결론이 아니라 ci-summary 본문의 "CI: ✅/❌" 또는 실제 체크 결론을 표시.
+- `ci-watch-web` 파이프라인 카드: PR 상태 GitHub 조회로 머지 카드 제거(오전 이월) · pipeline jsonl `artifact` 이벤트(pr_number)만 있어도 "착지/CI" 카드 생성 → fork#312·#313 같은 리뷰 전 PR 표시 · CI 빨강·충돌(dirty)이면 초록 대신 경고색.
+- `ci-watch-web` todayTimeline: blocked 는 전부 같은 규칙(endMs = blocked 시각 · 막힘 색) — timeout blocked 누락(M0-1129-F) 원인 확인.
+- `ci-watch-web` 경보 규칙: last_error(blocked)·push 실패·ci-health 커밋 나이 > 15분 · 맥북 러너 offline(주력 머신) 경보(오전 이월 + 추가).
+- `hub-runner` heavy_online/light_online 계산: ci_runners 와 같은 소스·시각으로 계산하거나 API 실패(repos 부분 실패) 시 값에 "부분" 표시 — 지금은 runners API 실패가 repos_failed 에 안 잡힘.
+- 러너 폴더 침범 재발: M1 허브 `m1/M1-1129-H-progress.md`, R0 `r0/evidence/`, `status/pipeline/M3-1129-K.jsonl` 미커밋 → 허브 산출물 경로 격리(오전 이월) + 지금 남은 파일 정리(오케/Kyu 확인 후).
+- fork#313(M3-1129-K) 충돌로 CI 미실행 — master 재기반 필요(오케가 다음 M3 발부 때 판단).
+- fork#312(M1-1129-H) CI ❌3 · 리뷰 미발부 — 오케 판단 필요.
+- hub-runner pipeline `started` hub `"?"` → 실제 허브명(이월).
+- 오늘 통계 집계 창·cloud ⏭ 집계(오전 이월).
