@@ -101,7 +101,7 @@ async function gitRefresh() {
 gitRefresh();
 setInterval(gitRefresh, GIT_REFRESH_MS);
 
-const { collectData } = await import(join(HERE, '..', 'ci-watch.mjs'));
+const { collectData, buildSearchIndex, searchIndex: searchPrompts } = await import(join(HERE, '..', 'ci-watch.mjs'));
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
 
@@ -424,6 +424,34 @@ const server = createServer(async (req, res) => {
       res.end(js);
     } catch (e) {
       res.writeHead(500); res.end('ui.js 로드 실패');
+    }
+    return;
+  }
+
+  // /api/search — 프롬프트 검색 (M2-1129-K)
+  if (req.url.startsWith('/api/search')) {
+    const parsedUrl = new URL(req.url, 'http://localhost');
+    const q = parsedUrl.searchParams?.get('q') || '';
+    try {
+      const idx = buildSearchIndex(RELAY_DIR || join(homedir(), 'projects', 'curiocity-relay'));
+      const results = searchPrompts(q, idx);
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
+      res.end(JSON.stringify({ q, results: results.map(r => ({
+        id: r.entry.id,
+        hub: r.entry.hub,
+        role: r.entry.role,
+        prs: r.entry.prs,
+        title: r.entry.title,
+        reportFirstLine: r.entry.reportFirstLine,
+        claimState: r.entry.claimState,
+        matchType: r.matchType,
+      })) }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
     }
     return;
   }

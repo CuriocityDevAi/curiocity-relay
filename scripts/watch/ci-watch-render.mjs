@@ -10,7 +10,7 @@
 //                    주의 섹션을 countdown 위로 (카운트다운 setInterval 이 마지막 줄 덮어쓰는 문제)
 
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
-import { stageStrip, stageLabel } from './collect-view.mjs';
+import { stageStrip, stageLabel, prDisplayStr } from './collect-view.mjs';
 
 const C = {
   reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m',
@@ -998,13 +998,12 @@ export function renderLayout(data) {
     const stage = padEndWidth(stageLabel(c.column), 6);
     const ageStr = typeof c.ageMin === 'number' ? `${c.ageMin}분` : '';
     const agePad = padEndWidth(ageStr, 5);
-    const prNum = c.extra?.pr?.number;
-    const prPart = prNum ? `#${prNum}` : '';
-    const prPad = padEndWidth(prPart, 6);
+    const prPart = prDisplayStr(c.extra?.pr);  // 'fork#313' | 'sp#497' | 'relay#89' | ''
+    const prPad = padEndWidth(prPart, 10);     // 10칸으로 확장
     const idPad = padEndWidth(c.id || '', 12);
     const hubPad = padEndWidth(c.hub || '', 2);
-    // 고정 영역: mark(1) + ' ' + id(12) + ' ' + hub(2) + '  ' + strip(9) + '  ' + stage(6) + '  ' + age(5) + '  ' + pr(6) + '  '
-    const FIXED = 1 + 1 + 12 + 1 + 2 + 2 + 9 + 2 + 6 + 2 + 5 + 2 + 6 + 2;
+    // 고정 영역: mark(1) + ' ' + id(12) + ' ' + hub(2) + '  ' + strip(9) + '  ' + stage(6) + '  ' + age(5) + '  ' + pr(10) + '  '
+    const FIXED = 1 + 1 + 12 + 1 + 2 + 2 + 9 + 2 + 6 + 2 + 5 + 2 + 10 + 2;
     const title = truncateWidth(c.title || '', Math.max(4, W - FIXED - 2));
     lines.push(
       `  ${colCode}${mark}${C.reset} ${idPad} ${hubPad}  ${strip}  ${stage}  ${agePad}  ${prPad}  ${colCode}${title}${C.reset}`

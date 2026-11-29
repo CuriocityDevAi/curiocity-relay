@@ -28,13 +28,21 @@ import {
 const NO_CI_REPOS = new Set(['curiocity-relay']);
 
 /** PR 정보 → 레포 약칭 (sp · fk · rl) */
-function getRepoAbbr(prInfo) {
+export function getRepoAbbr(prInfo) {
   if (!prInfo) return 'sp';
   const owner = prInfo.owner || '';
   const repo = prInfo.repo || (prInfo.url ? (prInfo.url.split('/').slice(-2)[0] || '') : '');
   if (repo === 'curiocity-relay') return 'rl';
   if (owner === 'narisolutions' || repo.includes('fork') || repo.includes('agilo')) return 'fk';
   return 'sp';
+}
+
+/** PR 정보 → 'fork#313' | 'sp#497' | 'relay#89' | '' */
+export function prDisplayStr(prInfo) {
+  if (!prInfo?.number) return '';
+  const abbr = getRepoAbbr(prInfo);
+  const prefix = abbr === 'fk' ? 'fork' : abbr === 'rl' ? 'relay' : 'sp';
+  return `${prefix}#${prInfo.number}`;
 }
 
 /** PR 번호 → 큐 아이템 객체 { number, repoAbbr, promptId } */
@@ -1528,4 +1536,4 @@ export function shouldSkipCi(repo, noCiRepos, searchRepos) {
   return !searchRepos.some(r => r.endsWith(`/${repo}`));
 }
 
-export { POOL_ORDER as _POOL_ORDER, IN_PROGRESS_STAGES, QUEUE_HUBS, getRepoAbbr, NO_CI_REPOS };
+export { POOL_ORDER as _POOL_ORDER, IN_PROGRESS_STAGES, QUEUE_HUBS, NO_CI_REPOS };
