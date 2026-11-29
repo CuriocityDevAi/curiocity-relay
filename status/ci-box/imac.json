@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T19:41:12Z",
+  "ts": "2026-11-29T19:47:08Z",
   "uptime": {
-    "uptime_secs": 353356,
-    "load_1": 3.24,
-    "load_5": 3.54,
-    "load_15": 3.98
+    "uptime_secs": 353713,
+    "load_1": 7.38,
+    "load_5": 4.6,
+    "load_15": 4.18
   },
   "memory": {
-    "free_pct": 55,
+    "free_pct": 47,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 3,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -32,18 +32,48 @@
         "event_name": "pull_request",
         "pr": "506",
         "started_at": "2026-11-29T19:36:10Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "changes-filter",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "ops/ruleset-negative-test-20261130",
+        "event_name": "pull_request",
+        "pr": "505",
+        "started_at": "2026-11-29T19:47:25Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "e2e-cd-pos",
+        "head_ref": "fix/M1-1129-L-phone-chip-mask",
+        "event_name": "pull_request",
+        "pr": "315",
+        "started_at": "2026-11-29T19:45:53Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "assertions",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "fix/M1-1129-L-phone-chip-mask",
+        "event_name": "pull_request",
+        "pr": "315",
+        "started_at": "2026-11-29T19:47:16Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 215,
+    "latency_ms": 228,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 63.6,
+    "dl_mbps": 64.4,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true
