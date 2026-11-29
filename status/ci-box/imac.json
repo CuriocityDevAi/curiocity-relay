@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T19:11:34Z",
+  "ts": "2026-11-29T19:17:29Z",
   "uptime": {
-    "uptime_secs": 351578,
-    "load_1": 3.88,
-    "load_5": 4.44,
-    "load_15": 4.62
+    "uptime_secs": 351933,
+    "load_1": 3.21,
+    "load_5": 3.66,
+    "load_15": 4.21
   },
   "memory": {
-    "free_pct": 65,
+    "free_pct": 43,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,11 +21,32 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 2,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "e2e-cd-pos",
+        "head_ref": "fix/M1-1130-A-pr2-qris-cd-signal",
+        "event_name": "pull_request",
+        "pr": "318",
+        "started_at": "2026-11-29T19:16:13Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "flow-tests",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "fix/M1-1130-A-pr2-qris-cd-signal",
+        "event_name": "pull_request",
+        "pr": "318",
+        "started_at": "2026-11-29T19:17:12Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 129,
+    "latency_ms": 359,
     "reachable": true
   },
   "netspeed": {
