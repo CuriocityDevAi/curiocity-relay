@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-29T17:18:35Z",
+  "ts": "2026-11-29T17:24:29Z",
   "uptime": {
-    "uptime_secs": 344799,
-    "load_1": 3.34,
-    "load_5": 3.99,
-    "load_15": 4.14
+    "uptime_secs": 345153,
+    "load_1": 1.84,
+    "load_5": 3.41,
+    "load_15": 3.92
   },
   "memory": {
-    "free_pct": 53,
+    "free_pct": 61,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,32 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "ci/M2-1129-O-e2e-mirror-bootstrap",
-        "event_name": "pull_request",
-        "pr": "317",
-        "started_at": "2026-11-29T17:17:31Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "flow-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/M1-1129-L-phone-chip-mask",
-        "event_name": "pull_request",
-        "pr": "315",
-        "started_at": "2026-11-29T17:17:55Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 126,
+    "latency_ms": 135,
     "reachable": true
   },
   "netspeed": {
