@@ -230,11 +230,15 @@ function classifyRunnerPool(name) {
 }
 
 // 잡 이름 → 사람이 읽는 말 (REQ-4: mac-light → 가벼운 검사)
+// heavy-mac-pos · heavy-mac-cd: storeport#500 에서 heavy-mac 이 두 이름으로 분리될 예정.
+// 세 이름 모두 인식해 #500 머지 전후 양쪽 동작.
 const JOB_LABEL = {
-  'mac-light':  '가벼운 검사',
-  'light-mac':  '가벼운 검사',
-  'mac-heavy':  '전체 검사',
-  'heavy-mac':  '전체 검사',
+  'mac-light':      '가벼운 검사',
+  'light-mac':      '가벼운 검사',
+  'mac-heavy':      '전체 검사',
+  'heavy-mac':      '전체 검사',
+  'heavy-mac-pos':  '전체 검사 (POS)',
+  'heavy-mac-cd':   '전체 검사 (CD)',
 };
 
 export function humanJobLabel(job) {
