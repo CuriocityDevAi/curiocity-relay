@@ -1,0 +1,32 @@
+R0-1129-X REQ 1 — R0-1129-R 재현 스크립트 재실행
+실행 시각: 2026-11-29
+조건: ahead=3 (M0-9999-X · M1-9999-Y · R0-9999-Z, 각 커밋에 hubs.json 포함) · behind=8 · hubs.json 충돌
+
+=== claim.mjs 실행 결과 ===
+[claim] wrote .../cloneB/status/claims/M2-9999-W.json
+[claim] committed
+[claim] push 거절 (attempt 1/3) · rebase 복구
+[claim] rebase 완료 (attempt 1)
+[claim] pushed (attempt 2)
+=== EXIT CODE: 0 ===
+
+=== origin HEAD 커밋 로그 (최근 6개) ===
+de496f4 claim(m2): M2-9999-W started
+3dab253 claim(m0): R0-9999-Z started
+162b3f8 claim(m0): M1-9999-Y started
+9e2aa3e claim(m0): M0-9999-X started
+5d3d5b9 claim: BEHIND-8 done
+de28f46 claim: BEHIND-7 done
+
+=== origin 에서 각 ID JSON 확인 ===
+ORIGIN OK: M0-9999-X
+ORIGIN OK: M1-9999-Y
+ORIGIN OK: R0-9999-Z
+ORIGIN OK: M2-9999-W
+
+=== working tree 보존 확인 ===
+WT OK: M0-9999-X
+WT OK: M1-9999-Y
+WT OK: R0-9999-Z
+
+판정: PASS — 세 커밋 모두 origin 도달 · exit=0 · working tree 보존

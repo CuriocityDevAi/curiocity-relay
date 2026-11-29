@@ -1,0 +1,39 @@
+R0-1129-X — rebaseRecover 위험 지점 4개 검증 (risk-tests.mjs)
+실행 시각: 2026-11-29 (임시 저장소 /tmp/r0-1129-x-review/)
+
+ok - ① stash/pop — exit 0
+ok - ① stash/pop — ci/*.jsonl 파일 존재
+ok - ① stash/pop — ci/*.jsonl 내용 보존
+ok - ② non-hubs 충돌 — exit non-zero
+ok - ② non-hubs 충돌 — SHARED.json 삭제 안 됨
+ok - ② non-hubs 충돌 — untracked evidence 삭제 안 됨
+ok - ② non-hubs 충돌 — claim-push-failed.json 생성
+ok - ② non-hubs 충돌 — .git/rebase-merge 없음
+ok - ③ .git/rebase-merge 잔존 — 시뮬레이션 준비
+ok - ③ .git/rebase-merge 잔존 — 다음 실행 exit 0 (복구)
+not ok - ③ .git/rebase-merge — abort 후 없어짐  [설계 오류 — 아래 주석 참조]
+ok - ④ 동시 두 claim — 최소 1개 origin 도달
+ok - ④ 동시 두 claim — 두 ID 모두 origin 도달 (이상적)
+ok - ④ 동시 두 claim — repo 손상 없음 (git status OK)
+ok - REQ4 — rebase 에 origin/main 명시
+ok - REQ4 — 인자 없는 git pull 없음
+ok - REQ3 — claim commit 에 hubs.json 미포함
+ok - REQ3 — build-hubs.mjs 로컬 갱신은 유지
+ok - REQ3 — rebase 충돌 시 hubs.json rebuild + add
+ok - REQ5 — merge=ours 권고 (PR 본문 확인)
+
+=== 위험 지점 검증 완료: pass=19 fail=1 ===
+
+[③ 테스트 설계 오류 보충 주석]
+"not ok - ③ .git/rebase-merge — abort 후 없어짐" 은 테스트 설계 오류:
+  시나리오에서 cloneB가 성공적인 rebase를 완료한 뒤 수동으로 rebase-merge 를 생성했으나,
+  이후 runClaim은 origin=ahead 상태이므로 direct push 성공 → rebaseRecover() 미호출 →
+  수동 생성된 rebase-merge 가 그대로 남음. 실제 복구 흐름이 트리거되지 않은 케이스.
+
+추가 검증 (별도 셸 스크립트):
+  - 실제 충돌로 생성된 rebase-merge + git rebase --abort → "ABORT OK", rebase-merge GONE ✓
+  - minimal stale rebase-merge (kill 중간 극단 케이스):
+      git rebase --abort → "warning: could not read .git/rebase-merge/head" exit 1
+      git rebase origin/main → "already a rebase-merge directory" fatal
+      → rebaseRecover() : conflicts=[] → ok:false → exit 1 + 경보 (safe fail)
+      → 삭제·silent success 없음. 사람 개입(rm -rf .git/rebase-merge)으로 복구 가능.

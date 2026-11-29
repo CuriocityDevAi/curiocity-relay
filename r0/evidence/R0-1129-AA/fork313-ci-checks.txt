@@ -1,0 +1,26 @@
+gh pr checks 313 --repo CuriocityDevAi/agilo-medusa-pos-fork
+run: 46276763926 (ci) + 46276763964 (e2e) + 46276764003 (lint)
+
+e2e case 1 (실서버)  FAIL  4m13s   https://github.com/CuriocityDevAi/agilo-medusa-pos-fork/actions/runs/46276763964/job/141389652847
+assertions           pass  1m27s
+flow-tests           pass  47s
+lint                 pass  58s
+playwright           pass  6m59s   (m3-1129-k 포함 전체 초록)
+unit-tests           pass  41s
+heavy-cloud          skip  0
+route                pass  29s / 28s
+
+실패 잡 상세:
+  case1c-existing-customer.spec.ts:49:3
+  "기존 번호 · OK → Confirm → Correct → earned-panel 유지 (paid_age>30s)"
+  Error: expect(locator).toBeVisible() failed
+  Locator: getByTestId('earned-panel')
+  line: case1c-existing-customer.spec.ts:150
+
+분류: (b) master 선행 실패
+master 대조 run: 46275522465 (2026-11-29T14:55:51Z, PR 커밋 이전)
+  — 동일 테스트·동일 오류·동일 라인 확인.
+  master runner: /tmp/storeport-sha-wt
+  PR runner:     /Users/KyuLee/actions-runner-ci-box-fork-heavy/...
+
+head SHA: 263c61d7e2e9f38b9e7b5f9b7d5b981d76c0c42b
