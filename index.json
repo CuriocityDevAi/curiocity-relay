@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-11-29T17:45:39.147Z",
+  "built_at": "2026-11-29T17:51:46.451Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-11-29T17:45:38.735Z"
+      "fetched_at": "2026-11-29T17:51:46.133Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-11-29T17:45:38.885Z"
+      "fetched_at": "2026-11-29T17:51:46.237Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6257,6 +6257,7 @@
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261129000001.ts",
                 "apps/commerce-core/src/modules/register_session/lifecycle.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/order-snapshot.unit.spec.ts",
+                "apps/commerce-core/src/modules/register_session/__tests__/m0-1129-k-payment-locked.unit.spec.ts",
                 "apps/commerce-core/src/api/admin/pos/loyalty/sessions/snapshots/**",
                 "apps/commerce-core/src/api/admin/pos/registers/[id]/next-customer/route.ts",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/ask-phone-on-display/**",
@@ -6973,7 +6974,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-11-29T17:45:39.147Z"
+      "fetched_at": "2026-11-29T17:51:46.450Z"
     }
   ],
   "rollup": {
