@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-29T00:17:48Z",
+  "ts": "2026-11-29T00:23:32Z",
   "uptime": {
-    "uptime_secs": 283552,
-    "load_1": 5.22,
-    "load_5": 4.03,
-    "load_15": 3.97
+    "uptime_secs": 283896,
+    "load_1": 3.8,
+    "load_5": 4.37,
+    "load_15": 4.25
   },
   "memory": {
-    "free_pct": 42,
+    "free_pct": 62,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 102,
-    "runner_work_free_gb": 102
+    "root_free_gb": 101,
+    "runner_work_free_gb": 101
   },
   "thermal": {
     "throttled": false,
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
@@ -32,21 +32,11 @@
         "event_name": "pull_request",
         "pr": "307",
         "started_at": "2026-11-29T00:15:38Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "flow-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "feat/M1-1129-E-success-buttons",
-        "event_name": "pull_request",
-        "pr": "307",
-        "started_at": "2026-11-29T00:17:32Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 130,
+    "latency_ms": 150,
     "reachable": true
   },
   "netspeed": {
