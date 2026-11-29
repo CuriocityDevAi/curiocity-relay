@@ -1,0 +1,7 @@
+{
+  "id": "M3-1130-I",
+  "hub": "m3",
+  "state": "started",
+  "at": "2026-11-29T22:22:17.681Z",
+  "note": "runner-v8.3.9 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1130-I.log"
+}
