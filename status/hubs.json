@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-11-29T00:35:59.755Z",
+  "built_at": "2026-11-29T00:36:20.936Z",
   "hubs": {
     "k0": {
       "state": "idle",
@@ -66,15 +66,15 @@
       "current_note": "runner-v8.3.7 cmux-split · 리포트 확인 m2/M2-1129-F-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1129-F.log · report_src=isolated"
     },
     "m3": {
-      "last_round": "M3-1129-F",
-      "last_report": "m3/M3-1129-F-report.md",
+      "last_round": "M3-1129-G",
+      "last_report": "m3/M3-1129-G-report.md",
       "state": "idle",
       "last_activity": null,
       "updated_at": "2026-11-29T00:25:45.095Z",
       "current_round": "M3-1129-G",
-      "current_state": "started",
-      "current_at": "2026-11-29T00:13:17.535Z",
-      "current_note": "runner-v8.3.7 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1129-G.log"
+      "current_state": "done",
+      "current_at": "2026-11-29T00:36:20.874Z",
+      "current_note": "runner-v8.3.7 cmux-split · 리포트 확인 m3/M3-1129-G-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1129-G.log · report_src=isolated"
     },
     "n0": {
       "state": "idle",
