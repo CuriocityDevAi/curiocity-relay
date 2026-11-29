@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.3.mjs · M1-1125-G · v8.3.8 · M2-1126-T: all.json·mem-log status-wt 분리 (Kyu 폴더 git pull 보호). · M2-1127-L: events/ 스코프 추가 · main-guard events 즉시 커밋+push · M2-1127-O: 자기 파일 판정(status/runners/ 복구) · ci-health push 재시도 · M1-1128-E: 사용량 한도 화면 즉시 감지 → blocked + runner-pause.json · M1-1128-F: resets_at ISO 변환 · AND 감지 · M2-1129-D: 로그인 풀림 즉시 감지(reason=login-required, 전 허브 pause) + 조기 종료 오판 수정(busy detection 확장 · 중간 보고 리포트 제외 · needs-proxy-land pane busy 가드)
+// scripts/hub-runner-v8.3.mjs · M1-1125-G · v8.3.9 · M2-1126-T: all.json·mem-log status-wt 분리 (Kyu 폴더 git pull 보호). · M2-1127-L: events/ 스코프 추가 · main-guard events 즉시 커밋+push · M2-1127-O: 자기 파일 판정(status/runners/ 복구) · ci-health push 재시도 · M1-1128-E: 사용량 한도 화면 즉시 감지 → blocked + runner-pause.json · M1-1128-F: resets_at ISO 변환 · AND 감지 · M2-1129-D: 로그인 풀림 즉시 감지(reason=login-required, 전 허브 pause) + 조기 종료 오판 수정(busy detection 확장 · 중간 보고 리포트 제외 · needs-proxy-land pane busy 가드) · M2-1129-H: ci-health push 전 fetch · claim-push-failed 경보 all.json 노출
 //
 // v8.2 과의 차이 (M1-1125-B·C · 5건):
 //   ① **landing 오탐 수정**: land-detect-v2.mjs 에 isPaneIdle / headTouchesReport 콜백 주입.
@@ -138,6 +138,7 @@ import {
 } from './lib/main-guard.mjs';
 import { safeRunnerPush, createGit as safePushCreateGit } from './lib/safe-push.mjs';
 import { detectUsageLimitInScreen } from './lib/usage-limit.mjs';
+// M2-1129-H (v8.3.9): ci-health push 전 fetch · claim push 거절 시 복구(fetch+reset+reapply 최대 3회) · claim-push-failed 경보.
 // M2-1129-D (v8.3.8): 로그인 풀림 즉시 감지 · 중간 보고 리포트 필터 · pane busy 판정 확장.
 import { detectLoginExpiryInScreen } from './lib/login-expiry.mjs';
 import { isReportFinalAtPath } from './lib/report-final.mjs';
@@ -187,7 +188,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.3.8';
+const RUNNER_VERSION = 'v8.3.9';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.2.mjs';
@@ -3401,6 +3402,17 @@ function appendMemLog(entry) {
   }
 }
 
+// M2-1129-H: ~/.hub-runner/claim-push-failed.json 읽기. 없으면 null.
+function readClaimPushAlert() {
+  try {
+    const f = join(RUNNER_HOME, 'claim-push-failed.json');
+    if (!existsSync(f)) return null;
+    const data = JSON.parse(readFileSync(f, 'utf8'));
+    if (!data || !data.id) return null;
+    return data;
+  } catch { return null; }
+}
+
 function writeHeartbeat(config) {
   const heartbeatMs = config?.heartbeat_ms || DEFAULT_HEARTBEAT_MIN * 60 * 1000;
   // M0-1119-I: suspect_done 기록만 (창 입력/busy/blocked 전부 X).
@@ -3445,6 +3457,8 @@ function writeHeartbeat(config) {
     ci: getLatestCi() || null,
     // M0-1119-T: gh-runner-watchdog 이 2회 연속 실패 뒤에만 세팅. 조치 중이면 null.
     gh_runner_alert: getGhWatchdogAlert() || null,
+    // M2-1129-H: claim push 최종 실패 경보 (~/.hub-runner/claim-push-failed.json).
+    claim_push_alert: readClaimPushAlert() || null,
     // M1-1121-A REQ3: 오경로 리포트 이동 누계.
     misplaced_reports: misplacedReportsCount || null,
     // M1-1124-G: REPORT_PATH 격리 수거·wrong-branch 회수 누계 (null = 0).
@@ -3511,6 +3525,8 @@ function pushHeartbeatIfDue() {
   try {
     // M2-1127-O REQ2-①: 이전 버전이 남긴 staged status/runners/ 정리 — ci-health 커밋 혼입 차단.
     try { git(['restore', '--staged', '--', 'status/runners/']); } catch { /* noop · staged 없어도 OK */ }
+    // M2-1129-H: ahead 판단 전 origin/main 최신화 — 경과 시간 동안 타 머신이 push 한 커밋을 반영.
+    try { git(['fetch', 'origin', 'main']); } catch { /* noop */ }
     // M2-1127-O REQ2-②: runner-scope-only ahead 커밋이 쌓여 있으면 squash → 최신 staged 와 합쳐 push.
     try {
       const ahead = parseInt(execFileSync('git', ['rev-list', '--count', 'HEAD', '^origin/main'],
