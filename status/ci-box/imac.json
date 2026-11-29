@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-29T07:49:38Z",
+  "ts": "2026-11-29T08:00:50Z",
   "uptime": {
-    "uptime_secs": 310663,
-    "load_1": 3.08,
-    "load_5": 2.26,
-    "load_15": 1.99
+    "uptime_secs": 311334,
+    "load_1": 2.64,
+    "load_5": 2.68,
+    "load_15": 2.43
   },
   "memory": {
-    "free_pct": 56,
+    "free_pct": 54,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 99,
-    "runner_work_free_gb": 99
+    "root_free_gb": 97,
+    "runner_work_free_gb": 97
   },
   "thermal": {
     "throttled": false,
@@ -35,7 +35,7 @@
     ]
   },
   "github": {
-    "latency_ms": 402,
+    "latency_ms": 125,
     "reachable": true
   },
   "netspeed": {
