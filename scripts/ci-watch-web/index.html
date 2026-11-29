@@ -427,6 +427,47 @@ button { font: inherit; cursor: pointer; border: none; background: none; }
 .cw-stage-dot.cur  { color: var(--accent); }
 .cw-stage-dot.todo { color: var(--dim); }
 
+/* ── TUI 디자인 (M2-1129-G) ── */
+.cw-tui-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.cw-tui-agebar {
+  padding: 3px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--dim);
+}
+.cw-tui-age { color: var(--accent); }
+.cw-tui-pre {
+  flex: 1;
+  padding: 10px 14px;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre;
+  overflow-x: auto;
+}
+/* spinner char — DOM 직접 갱신 대상 */
+.cw-tui-sp { display: inline; }
+/* 폰에서 글자 크기 자동 맞춤 */
+@media (max-width: 599px) {
+  .cw-tui-pre { font-size: 10px; padding: 6px 8px; line-height: 1.35; }
+}
+/* TUI 모드에서 desktop 전용 요소 숨김 (body.cw-design-tui에서 불필요) */
+body.cw-design-tui .cw-hub-cards,
+body.cw-design-tui .cw-board-wrap,
+body.cw-design-tui .cw-section,
+body.cw-design-tui .cw-hub-mini,
+body.cw-design-tui .cw-board-mini,
+body.cw-design-tui .cw-tl-mini,
+body.cw-design-tui .cw-ci-mini { display: none !important; }
+
 /* ── utilities ── */
 .cw-dim { color: var(--dim); }
 
