@@ -1,0 +1,38 @@
+# storeport PR #500 — heavy-mac-cd (scope=display) 스텝 결과
+# job_id: 141407532230 / run: 46282388714
+# inputs: commerce_core=false, customer_display=false, care_agent=false, loyalty_admin=false
+# is_draft=false, scope=display, CI_VITE_PORT=5888 (5174 + 714 % 1000)
+# runner: ci-box-storeport-heavy-imac (IMAC-M1)
+# 소요: 1m38s
+
+[success] Setup pnpm (12.2s)
+[success] Setup Node (0.25s)
+[success] Install (frozen-lockfile) (47.6s)
+[skipped] commerce-core-standalone-install  # scope=display
+[skipped] build-commerce-core               # scope=display
+[skipped] build-commerce-core · Save build cache  # scope=display
+[skipped] unit-commerce-core               # scope=display
+[skipped] pos-integration · Wait for local Postgres  # scope=display
+[skipped] pos-integration · Create unique test database  # scope=display
+[skipped] pos-integration · Restore build from cache  # scope=display
+[skipped] pos-integration  # scope=display
+[skipped] pos-integration · Drop test database  # scope=display
+[skipped] pos-integration · Cleanup runner build cache  # scope=display (pos_db_create skipped)
+[skipped] spec-guard-cd · 손님 화면 명세↔구현 대조  # customer_display=false
+[skipped] customer-display · Typecheck  # customer_display=false
+[skipped] customer-display · Unit tests  # customer_display=false
+[skipped] customer-display · Build web  # customer_display=false
+[skipped] customer-display · Install Playwright browsers  # customer_display=false
+[skipped] customer-display · E2E  # customer_display=false
+[skipped] customer-display · Upload screenshots on failure  # cd_e2e not failure
+[skipped] e2e-admin-loyalty · Install Playwright browsers  # loyalty_admin=false
+[skipped] e2e-admin-loyalty  # loyalty_admin=false
+[skipped] e2e-admin-loyalty · Upload screenshots on failure  # e2e_loyalty not failure
+[skipped] e2e-admin-loyalty · Upload Playwright HTML report on failure  # e2e_loyalty not failure
+[skipped] wrangler-check-care-agent · Install care-agent deps  # care_agent=false
+[skipped] wrangler-check-care-agent  # care_agent=false
+[success] Check step results (0.06s)
+
+건너뜀 이유 요약:
+- scope=display (inputs.scope != 'display' = false): pos 스텝 전체
+- customer_display=false: .github/** 만 변경 → CD 스텝 전체

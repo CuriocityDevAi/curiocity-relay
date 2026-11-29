@@ -1,0 +1,50 @@
+# storeport PR #502 (draft, PR #500 브랜치 기반 + 주석 2줄) — CI 결과
+# 브랜치: draft/R0-1129-AB-app-test (based on feat/M2-1129-M-ci-red-cleanup)
+# 변경: apps/customer-display/src/lib/api-base.ts +1줄, apps/commerce-core/src/api/middlewares.ts +1줄
+# changes-filter: commerce_core=true, customer_display=true, care_agent=false, loyalty_admin=false
+# is_draft=true (draft PR)
+# run_id: 46286049216
+
+## 최초 실행 결과
+heavy-mac-pos	FAIL	3m59s	# unit-commerce-core 실패 (flaky)
+heavy-mac-cd	pass	1m40s
+
+## 재실행 결과 (--failed)
+heavy-mac-pos	pass	3m24s	# unit-commerce-core 초록 → flaky 증명
+
+## 전체 체크
+fork e2e-cd-pos 트리거	pass	14s   # PR #500 rehearsal-dispatch 수정 검증
+actionlint	pass	18s
+check	pass	29s
+changes-filter	pass	20s
+markers-and-forbidden	pass	22s
+route	pass	17s
+heavy-mac-cd	pass	1m40s	https://github.com/CuriocityDevAi/storeport/actions/runs/46286049216/job/141421038393
+heavy-mac-pos	pass	3m24s	https://github.com/CuriocityDevAi/storeport/actions/runs/46286049216/job/141421036791  (재실행)
+
+## heavy-mac-pos (재실행) 스텝
+[success] Setup pnpm (1.4s)
+[success] Setup Node (0.5s)
+[success] Install (frozen-lockfile) (32.6s)
+[success] commerce-core-standalone-install (15.9s)  # commerce_core=true
+[success] build-commerce-core (27.4s)
+[success] build-commerce-core · Save build cache (0.4s)
+[success] unit-commerce-core (37.8s)                # scope!=display → 실행
+[skipped] pos-integration (전체)                     # is_draft=true
+[skipped] 모든 CD 스텝                               # scope=pos
+[success] Check step results
+
+## heavy-mac-cd 스텝 (is_draft=true → 모든 콘텐츠 스텝 스킵)
+[success] Setup pnpm (11.4s)
+[success] Setup Node
+[success] Install (frozen-lockfile) (49.0s)
+[skipped] 모든 pos 스텝 (scope=display)
+[skipped] 모든 CD 스텝 (is_draft=true, customer_display=true 이지만 is_draft 조건)
+[success] Check step results
+
+## flaky 판정 근거
+- 실패 테스트: src/api/admin/pos/draft-orders/[id]/items/__tests__/route.perf.unit.spec.ts:155
+- 실패 내용: expect(1).toBeGreaterThanOrEqual(70) — 타이밍 측정값 1ms (기대치 70ms)
+- PR #500 무관: .github/**만 변경, 앱 코드 미수정
+- 재실행 초록: job 141421036791 pass 3m24s
+- 선행 main CI 통과: run 46274057033, run 46282731509 모두 PASS src/...route.perf.unit.spec.ts

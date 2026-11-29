@@ -1,0 +1,34 @@
+# storeport main — heavy-mac (old, single job) 스텝 결과 (비교 기준)
+# run: 46282731509 (fix(cd): M0-1129-J · PR #499 머지 직후 main push)
+# inputs: commerce_core=true, customer_display=true, care_agent=false, loyalty_admin=false
+# scope=없음(기본값 ''), CI_VITE_PORT=509
+# runner: ci-box-storeport-heavy-imac (IMAC-M1)
+# 소요: 15m28s
+
+[success] Setup pnpm (14.4s)
+[success] Setup Node (0.2s)
+[success] Install (frozen-lockfile) (50.6s)
+[success] commerce-core-standalone-install (12.1s)   # commerce_core=true
+[success] build-commerce-core (21.3s)                # 조건 없음(항상)
+[success] build-commerce-core · Save build cache (0.2s)
+[success] unit-commerce-core (28.4s)                 # 조건 없음(항상)
+[success] pos-integration · Wait for local Postgres (0.06s)   # commerce_core=true, is_draft=false
+[success] pos-integration · Create unique test database (0.13s)
+[success] pos-integration · Restore build from cache (0.2s)
+[success] pos-integration (681.2s = 11m21s)          # 메인 무거운 스텝
+[success] pos-integration · Drop test database (0.1s)
+[success] pos-integration · Cleanup runner build cache (0.1s)
+[success] spec-guard-cd · 손님 화면 명세↔구현 대조 (0.9s)  # customer_display=true
+[success] customer-display · Typecheck (3.1s)
+[success] customer-display · Unit tests (1.9s)
+[success] customer-display · Build web (4.0s)
+[success] customer-display · Install Playwright browsers (1.0s)
+[success] customer-display · E2E (30.7s)
+[skipped] customer-display · Upload screenshots on failure  # cd_e2e not failure
+[skipped] e2e-admin-loyalty · Install Playwright browsers   # loyalty_admin=false
+[skipped] e2e-admin-loyalty  # loyalty_admin=false
+[skipped] e2e-admin-loyalty · Upload screenshots on failure
+[skipped] e2e-admin-loyalty · Upload Playwright HTML report on failure
+[skipped] wrangler-check-care-agent · Install care-agent deps  # care_agent=false
+[skipped] wrangler-check-care-agent
+[success] Check step results (0.02s)

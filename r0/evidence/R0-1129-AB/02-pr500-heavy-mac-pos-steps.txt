@@ -1,0 +1,38 @@
+# storeport PR #500 — heavy-mac-pos (scope=pos) 스텝 결과
+# job_id: 141407532264 / run: 46282388714
+# inputs: commerce_core=false, customer_display=false, care_agent=false, loyalty_admin=false
+# is_draft=false, scope=pos, CI_VITE_PORT=5887 (5173 + 714 % 1000)
+# runner: Youngkyus-MacBook-Pro-M1 (MBP-M1)
+# 소요: 3m8s
+
+[success] Setup pnpm (1.4s)
+[success] Setup Node (0.4s)
+[success] Install (frozen-lockfile) (29.2s)
+[skipped] commerce-core-standalone-install  # commerce_core=false
+[success] build-commerce-core (28.7s)        # scope!=display → 항상 실행
+[success] build-commerce-core · Save build cache (0.4s)
+[success] unit-commerce-core (38.3s)         # scope!=display → 항상 실행
+[skipped] pos-integration · Wait for local Postgres  # commerce_core=false
+[skipped] pos-integration · Create unique test database  # commerce_core=false
+[skipped] pos-integration · Restore build from cache  # commerce_core=false
+[skipped] pos-integration  # commerce_core=false
+[skipped] pos-integration · Drop test database  # 조건: pos_db_create!=skipped
+[success] pos-integration · Cleanup runner build cache (0.2s)  # always()
+[skipped] spec-guard-cd · 손님 화면 명세↔구현 대조  # scope=pos
+[skipped] customer-display · Typecheck  # scope=pos
+[skipped] customer-display · Unit tests  # scope=pos
+[skipped] customer-display · Build web  # scope=pos
+[skipped] customer-display · Install Playwright browsers  # scope=pos
+[skipped] customer-display · E2E  # scope=pos
+[skipped] customer-display · Upload screenshots on failure  # cd_e2e not failure
+[skipped] e2e-admin-loyalty · Install Playwright browsers  # scope=pos
+[skipped] e2e-admin-loyalty  # scope=pos
+[skipped] e2e-admin-loyalty · Upload screenshots on failure  # scope=pos
+[skipped] e2e-admin-loyalty · Upload Playwright HTML report on failure  # scope=pos
+[skipped] wrangler-check-care-agent · Install care-agent deps  # scope=pos
+[skipped] wrangler-check-care-agent  # scope=pos
+[success] Check step results (0.04s)
+
+건너뜀 이유 요약:
+- commerce_core=false: .github/** 만 변경 → cc_standalone, pos-integration 계열
+- scope=pos (inputs.scope != 'pos' = false): 모든 CD 스텝

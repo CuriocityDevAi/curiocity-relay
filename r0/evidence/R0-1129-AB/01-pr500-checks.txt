@@ -1,0 +1,12 @@
+# storeport PR #500 — gh pr checks 500 출력
+# 실행: 2026-11-29
+# run_id: 46282388714 (ci.yml), 46282388727 (workflow-lint), 46282388806 (feature-map-check)
+
+check	pass	25s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388806/job/141407285539
+heavy-mac-cd	pass	1m38s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388714/job/141407532230
+heavy-mac-pos	pass	3m8s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388714/job/141407532264
+heavy-cloud	skipping	0	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388714/job/141407533349
+actionlint	pass	19s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388727/job/141407285226
+changes-filter	pass	18s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388714/job/141407285124
+markers-and-forbidden	pass	24s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388714/job/141407285379
+route	pass	16s	https://github.com/CuriocityDevAi/storeport/actions/runs/46282388714/job/141407285396
