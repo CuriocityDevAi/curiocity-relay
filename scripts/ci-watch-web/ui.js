@@ -1,12 +1,9 @@
-// scripts/ci-watch-web/ui.js  M2-1129-C
-// Pure JS renderer — no deps — input: /api/state JSON — DOM: textContent only
-// Used by both web server (index.html) and oke pin-artifact
-//
-// M2-1129-C: 디자인 전환(새↔터미널 · localStorage 저장) + 폰 조작감
-//   - 터미널 디자인 = 터미널 ci-watch TUI 와 같은 글자 배치·색을 고정폭 글꼴로 재현
-//   - 폰: 눌림 반응(축소+하이라이트) · 햅틱(Android vibrate / iOS 18+ switch 우회)
-//   - history.pushState + popstate + 가장자리 스와이프(iframe 안도 동작) + iOS 식 뒤로 버튼
-//   - 상세 진입/복귀 슬라이드(200~250ms · prefers-reduced-motion 이면 생략)
+// scripts/ci-watch-web/ui.js  M2-1129-G
+// Pure JS renderer — no deps — input: /api/state JSON + /api/tui-sse SSE — DOM: textContent only
+// M2-1129-G: TUI 디자인 추가(기본) · 3종 디자인 전환 · 버그 3건 수정 · ANSI→HTML 변환
+//   - tui(기본): SSE 로 받은 ANSI 프레임을 HTML 로 변환 (renderLayout 출력 그대로)
+//   - new(카드형): 기존 카드 디자인 그대로
+//   - summary(요약형): 기존 터미널 텍스트 레이아웃 (이름만 변경, 화면 불변)
 
 (function (root) {
   'use strict';
@@ -17,11 +14,13 @@
   const HUBS   = ['m0', 'm1', 'm2', 'm3', 'r0'];
   const SLOW_MIN  = 20;
   const RED_MIN   = 45;
-  const DATA_DELAY_MS = 30_000;
+  const DATA_DELAY_MS  = 30_000;
   const SWIPE_EDGE_PX  = 50;
   const SWIPE_DIST_PX  = 60;
   const SWIPE_VERT_MAX = 40;
   const ANIM_MS = 220;
+  const DESIGN_CYCLE  = ['tui', 'new', 'summary'];
+  const DESIGN_LABELS = { tui: '터미널', new: '새', summary: '요약' };
 
   // ── DOM helpers ──────────────────────────────────────────────────────────────
   function el(tag, props, ...kids) {
@@ -44,20 +43,29 @@
   let _detail = null; // { type: 'hub'|'board'|'timeline'|'ci'|'alerts', key: any }
   let _alertsOpen = false;
   let _lastFetchMs = 0;
-  let _designMode = loadDesignMode(); // 'new' | 'terminal'
+  let _designMode = loadDesignMode(); // 'tui' | 'new' | 'summary'
+
+  // ── TUI SSE state ─────────────────────────────────────────────────────────────
+  let _tuiSse = null;
+  let _tuiSseWidth = 0;
+  let _tuiLastFrameTs = 0;
+  let _tuiAgeInterval = null;
 
   // ── design mode (persisted) ──────────────────────────────────────────────────
   function loadDesignMode() {
     try {
       const v = localStorage.getItem('cw-design');
-      return v === 'terminal' ? 'terminal' : 'new';
-    } catch { return 'new'; }
+      if (v === 'terminal') return 'summary'; // backwards compat
+      if (DESIGN_CYCLE.includes(v)) return v;
+    } catch {}
+    return 'tui';
   }
   function saveDesignMode(v) {
     try { localStorage.setItem('cw-design', v); } catch {}
   }
   function toggleDesign() {
-    _designMode = _designMode === 'new' ? 'terminal' : 'new';
+    const idx = DESIGN_CYCLE.indexOf(_designMode);
+    _designMode = DESIGN_CYCLE[(idx + 1) % DESIGN_CYCLE.length];
     saveDesignMode(_designMode);
     triggerHaptic();
     renderAll(_data);
@@ -117,12 +125,15 @@
 
   // ── header ───────────────────────────────────────────────────────────────────
   function renderHeader(d, isMobile) {
-    const prog      = (d.pipelinePrompts || []).filter(p => p.column !== 'queue').length;
+    // Bug ①: include queue-stage items in progress count (matches terminal)
+    const prog      = (d.pipelinePrompts || []).length;
     const alertCnt  = (d.runnerAlerts || []).length;
     const mergedCnt = (d.pipelinePrompts || []).filter(p => p.column === 'merge').length;
-    const runnerVer = d.allJson?.runner || '?';
+    // Bug ②: strip leading 'v' — allJson.runner already includes it ("v8.3.7")
+    const runnerVer = (d.allJson?.runner || '?').replace(/^v/, '');
     const claimCnt  = d.claimStartedCount ?? null;
-    const mismatch  = claimCnt !== null && claimCnt !== prog;
+    // Bug ③: show mismatch only when claims exceed total pipeline — genuine impossible state
+    const mismatch  = claimCnt !== null && claimCnt > prog;
     const delayed   = _lastFetchMs > 0 && (Date.now() - _lastFetchMs) > DATA_DELAY_MS;
 
     const hdr = el('header', { cls: 'cw-head' + (delayed ? ' cw-head-delayed' : '') });
@@ -147,7 +158,7 @@
       hdr.append(pill(`v${runnerVer}`, 'dim', null));
     }
 
-    const toggleLabel = _designMode === 'new' ? '디자인: 새 ▾' : '디자인: 터미널 ▾';
+    const toggleLabel = `디자인: ${DESIGN_LABELS[_designMode] || _designMode} ▾`;
     const toggleBtn = el('button', {
       cls: 'cw-badge cw-badge-dim cw-design-toggle cw-pressable',
       id: 'cw-design-toggle',
@@ -170,6 +181,147 @@
     return b;
   }
 
+  // ── ANSI → HTML (TUI 디자인용) ───────────────────────────────────────────────
+  const _ANSI_COLOR = {
+    '1':  'cw-term-bold',
+    '2':  'cw-term-dim',
+    '31': 'cw-term-red',    '91': 'cw-term-red',
+    '32': 'cw-term-green',  '92': 'cw-term-green',
+    '33': 'cw-term-yellow', '93': 'cw-term-yellow',
+    '34': 'cw-term-blue',   '94': 'cw-term-blue',
+    '35': 'cw-term-purple', '95': 'cw-term-purple',
+    '36': 'cw-term-cyan',   '96': 'cw-term-cyan',
+    '37': 'cw-term-bold',   '97': 'cw-term-bold',
+    '90': 'cw-term-dim',
+  };
+  const _SPINNER_SET = new Set(['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏']);
+
+  function _escHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function ansiToHtml(str) {
+    let html = '';
+    let openSpans = 0;
+
+    function appendText(s) {
+      for (const ch of s) {
+        if (_SPINNER_SET.has(ch)) {
+          html += `<span class="cw-tui-sp">${ch}</span>`;
+        } else {
+          html += _escHtml(ch);
+        }
+      }
+    }
+
+    const ESC_RE = /\x1b\[([0-9;]*)m/g;
+    let last = 0;
+    let m;
+
+    while ((m = ESC_RE.exec(str)) !== null) {
+      if (m.index > last) appendText(str.slice(last, m.index));
+
+      const codes = m[1] ? m[1].split(';') : ['0'];
+      const isReset = m[1] === '' || codes.some(c => {
+        const n = parseInt(c, 10);
+        return n === 0 || (n >= 20 && n <= 29) || n === 39 || n === 49;
+      });
+
+      if (isReset) {
+        html += '</span>'.repeat(openSpans);
+        openSpans = 0;
+      } else {
+        const classes = codes.map(c => _ANSI_COLOR[c]).filter(Boolean);
+        if (classes.length > 0) {
+          html += `<span class="${classes.join(' ')}">`;
+          openSpans++;
+        }
+      }
+
+      last = m.index + m[0].length;
+    }
+
+    if (last < str.length) appendText(str.slice(last));
+    html += '</span>'.repeat(openSpans);
+    return html;
+  }
+
+  // ── TUI SSE management ────────────────────────────────────────────────────────
+  function tuiWidth() {
+    if (window.innerWidth < 600) {
+      return Math.max(40, Math.min(65, Math.floor(window.innerWidth / 7)));
+    }
+    return 120;
+  }
+
+  function ensureTuiSse() {
+    const w = tuiWidth();
+    if (_tuiSse && _tuiSseWidth === w) return;
+    disconnectTuiSse();
+    _tuiSseWidth = w;
+    _tuiSse = new EventSource(`/api/tui-sse?w=${w}`);
+
+    _tuiSse.addEventListener('message', (e) => {
+      try {
+        const { lines, ts } = JSON.parse(e.data);
+        _tuiLastFrameTs = ts || Date.now();
+        const pre = document.getElementById('cw-tui-pre');
+        if (!pre) return;
+        pre.innerHTML = lines.map(line => ansiToHtml(line)).join('\n');
+      } catch {}
+    });
+
+    _tuiSse.addEventListener('spin', (e) => {
+      try {
+        const { c } = JSON.parse(e.data);
+        const spinEls = document.querySelectorAll('.cw-tui-sp');
+        for (const s of spinEls) s.textContent = c;
+      } catch {}
+    });
+  }
+
+  function disconnectTuiSse() {
+    if (_tuiSse) {
+      _tuiSse.close();
+      _tuiSse = null;
+    }
+    _tuiSseWidth = 0;
+  }
+
+  function ensureTuiAgeInterval() {
+    if (_tuiAgeInterval) return;
+    _tuiAgeInterval = setInterval(() => {
+      if (_designMode !== 'tui') { stopTuiAgeInterval(); return; }
+      const ageEl = document.getElementById('cw-tui-age');
+      if (!ageEl || !_tuiLastFrameTs) return;
+      ageEl.textContent = `${Math.round((Date.now() - _tuiLastFrameTs) / 1000)}초 전`;
+    }, 1000);
+  }
+
+  function stopTuiAgeInterval() {
+    if (_tuiAgeInterval) { clearInterval(_tuiAgeInterval); _tuiAgeInterval = null; }
+  }
+
+  // ── TUI design — SSE frame + ANSI→HTML ───────────────────────────────────────
+  function renderTUI(isMobile) {
+    const d = _data || {};
+    const wrap = el('div', { cls: 'cw-tui-root' });
+    wrap.append(renderHeader(d, isMobile));
+
+    const ageBar = el('div', { cls: 'cw-tui-agebar' });
+    ageBar.append(el('span', { cls: 'cw-dim', txt: '마지막 갱신  ' }));
+    const ageTxt = _tuiLastFrameTs
+      ? `${Math.round((Date.now() - _tuiLastFrameTs) / 1000)}초 전`
+      : '—';
+    ageBar.append(el('span', { cls: 'cw-tui-age', id: 'cw-tui-age', txt: ageTxt }));
+    wrap.append(ageBar);
+
+    const pre = el('pre', { cls: 'cw-tui-pre', id: 'cw-tui-pre' });
+    pre.textContent = '로딩 중…';
+    wrap.append(pre);
+    return wrap;
+  }
+
   // ── alerts panel (desktop expandable) ────────────────────────────────────────
   function renderAlertPanel(d) {
     if (!_alertsOpen) return null;
@@ -187,8 +339,8 @@
 
   // ── hub cards (desktop) ───────────────────────────────────────────────────────
   function renderHubCards(d) {
-    const hubs = d.allJson?.hubs || {};
-    const limits = d.queueLimits || {};
+    const hubs   = d.allJson?.hubs || {};
+    const limits  = d.queueLimits || {};
     const prompts = d.pipelinePrompts || [];
 
     const grid = el('div', { cls: 'cw-hub-cards' });
@@ -196,7 +348,7 @@
       const info  = hubs[hub] || {};
       const curId = info.current || null;
       const model = info.model  || null;
-      const card = curId ? prompts.find(p => p.id === curId) : null;
+      const card  = curId ? prompts.find(p => p.id === curId) : null;
       const title = card?.title || null;
       const isActive = !!curId;
 
@@ -302,7 +454,7 @@
 
       const segs = timeline[hub] || [];
       for (const seg of segs) {
-        const left = Math.max(0, (seg.startMs - startOfDayMs) / spanMs * 100);
+        const left  = Math.max(0, (seg.startMs - startOfDayMs) / spanMs * 100);
         const right = Math.min(100, ((seg.endMs || nowMs) - startOfDayMs) / spanMs * 100);
         const width = Math.max(0.3, right - left);
         const type = segType(seg, d, hub);
@@ -337,8 +489,8 @@
 
   // ── CI machines ───────────────────────────────────────────────────────────────
   function renderCIMachines(d) {
-    const runState  = d.runState || {};
-    const ciRunners = d.allJson?.ci_runners || [];
+    const runState   = d.runState || {};
+    const ciRunners  = d.allJson?.ci_runners || [];
     const todayStats = d.todayMachineStats || {};
 
     const section = el('div', { cls: 'cw-section' });
@@ -420,8 +572,8 @@
 
   // ── phone mini hub row ────────────────────────────────────────────────────────
   function renderHubMini(d) {
-    const hubs = d.allJson?.hubs || {};
-    const limits = d.queueLimits || {};
+    const hubs   = d.allJson?.hubs || {};
+    const limits  = d.queueLimits || {};
     const prompts = d.pipelinePrompts || [];
 
     const row = el('div', { cls: 'cw-hub-mini' });
@@ -490,7 +642,7 @@
       row.append(el('span', { cls: 'cw-tl-mini-hub', txt: hub }));
       const bar = el('div', { cls: 'cw-tl-mini-bar' });
       for (const seg of (timeline[hub] || [])) {
-        const left = Math.max(0, (seg.startMs - startOfDayMs) / spanMs * 100);
+        const left  = Math.max(0, (seg.startMs - startOfDayMs) / spanMs * 100);
         const right = Math.min(100, ((seg.endMs || nowMs) - startOfDayMs) / spanMs * 100);
         const width = Math.max(1, right - left);
         const type = seg.endMs ? 'done' : 'active';
@@ -507,8 +659,8 @@
 
   // ── phone CI mini ─────────────────────────────────────────────────────────────
   function renderCIMini(d) {
-    const runState  = d.runState || {};
-    const ciRunners = d.allJson?.ci_runners || [];
+    const runState   = d.runState || {};
+    const ciRunners  = d.allJson?.ci_runners || [];
     const todayStats = d.todayMachineStats || {};
 
     const wrap = el('div', { cls: 'cw-ci-mini cw-pressable', onClick: () => showDetail('ci', null) });
@@ -567,11 +719,11 @@
   }
 
   function renderHubDetail(d, hub) {
-    const info = d.allJson?.hubs?.[hub] || {};
-    const curId = info.current || null;
+    const info    = d.allJson?.hubs?.[hub] || {};
+    const curId   = info.current || null;
     const prompts = d.pipelinePrompts || [];
-    const limits = d.queueLimits || {};
-    const card = curId ? prompts.find(p => p.id === curId) : null;
+    const limits  = d.queueLimits || {};
+    const card    = curId ? prompts.find(p => p.id === curId) : null;
 
     const wrap = el('div', { cls: 'cw-detail-section' });
     wrap.append(el('h2', { cls: 'cw-detail-head', txt: `${hub} 상세` }));
@@ -703,13 +855,13 @@
     return wrap;
   }
 
-  // ── 터미널 디자인 — 고정폭 글꼴 텍스트 레이아웃 (TUI 패리티) ────────────────
+  // ── 요약 디자인 — 고정폭 글꼴 텍스트 레이아웃 (기존 터미널 디자인 · 화면 불변) ─
   function renderTerminal(d, isMobile) {
-    const root = el('div', { cls: 'cw-terminal' });
-    root.append(renderHeader(d, isMobile));
+    const wrap = el('div', { cls: 'cw-terminal' });
+    wrap.append(renderHeader(d, isMobile));
     if (isMobile && _detail) {
-      root.append(renderDetailPanel(d, _detail));
-      return root;
+      wrap.append(renderDetailPanel(d, _detail));
+      return wrap;
     }
     const pre = el('pre', { cls: 'cw-term-pre' });
     pre.append(termHeaderLine(d));
@@ -718,8 +870,8 @@
     pre.append(termTimelineBlock(d));
     pre.append(termCIBlock(d));
     if ((d.runnerAlerts || []).length) pre.append(termAlertsBlock(d));
-    root.append(pre);
-    return root;
+    wrap.append(pre);
+    return wrap;
   }
 
   function termSpan(cls, txt) {
@@ -742,9 +894,10 @@
   }
 
   function termHeaderLine(d) {
-    const prog     = (d.pipelinePrompts || []).filter(p => p.column !== 'queue').length;
-    const alertCnt = (d.runnerAlerts || []).length;
-    const runnerVer = d.allJson?.runner || '?';
+    // Bug ①②: same fixes as renderHeader
+    const prog      = (d.pipelinePrompts || []).length;
+    const alertCnt  = (d.runnerAlerts || []).length;
+    const runnerVer = (d.allJson?.runner || '?').replace(/^v/, '');
     const mergedCnt = (d.pipelinePrompts || []).filter(p => p.column === 'merge').length;
     return termLine(
       termSpan('cw-term-bold', `ci-watch v${d.version || '?'}`), '   ',
@@ -758,11 +911,11 @@
   function termHubsBlock(d) {
     const frag = document.createDocumentFragment();
     frag.append(termLine(termSpan('cw-term-dim', '── 허브 ──────────────────────────────────────────')));
-    const hubs = d.allJson?.hubs || {};
-    const limits = d.queueLimits || {};
+    const hubs    = d.allJson?.hubs || {};
+    const limits  = d.queueLimits || {};
     const prompts = d.pipelinePrompts || [];
     for (const hub of HUBS) {
-      const info = hubs[hub] || {};
+      const info  = hubs[hub] || {};
       const curId = info.current || null;
       const card  = curId ? prompts.find(p => p.id === curId) : null;
       const name  = termSpan('cw-term-bold', pad(hub, 3, true));
@@ -771,11 +924,11 @@
         continue;
       }
       const stageIdx = card ? COLS.indexOf(card.column) : -1;
-      const strip = termSpan('cw-term-cyan', stageIdx >= 0 ? stageStripText(stageIdx) : '○○○○○○○○○');
-      const idStr = termSpan('cw-term-cyan', pad(curId, 18, true));
+      const strip    = termSpan('cw-term-cyan', stageIdx >= 0 ? stageStripText(stageIdx) : '○○○○○○○○○');
+      const idStr    = termSpan('cw-term-cyan', pad(curId, 18, true));
       let elMin = null;
       if (info.started_at) elMin = Math.round((Date.now() - new Date(info.started_at).getTime()) / 60_000);
-      const lim = curId ? (limits[curId] || 60) : 60;
+      const lim  = curId ? (limits[curId] || 60) : 60;
       const over = elMin !== null && elMin > lim;
       const time = termSpan(over ? 'cw-term-yellow' : 'cw-term-dim', `${elMin ?? '?'}/${lim}분`);
       frag.append(termLine(name, ' ', strip, ' ', idStr, ' ', time));
@@ -850,8 +1003,8 @@
   function termCIBlock(d) {
     const frag = document.createDocumentFragment();
     frag.append(termLine(termSpan('cw-term-dim', '── CI 기계 ──────────────────────────────────────')));
-    const runState = d.runState || {};
-    const ciRunners = d.allJson?.ci_runners || [];
+    const runState   = d.runState || {};
+    const ciRunners  = d.allJson?.ci_runners || [];
     const todayStats = d.todayMachineStats || {};
     const machines = [
       { id: 'mbp', label: 'MacBook' },
@@ -906,32 +1059,36 @@
 
   // ── main render ───────────────────────────────────────────────────────────────
   function renderAll(d) {
-    if (!d) return;
-    _data = d;
-    const root = document.getElementById('app');
-    if (!root) return;
+    if (d !== null && d !== undefined) _data = d;
+    const appRoot = document.getElementById('app');
+    if (!appRoot) return;
+    if (_designMode !== 'tui' && !_data) return;
 
     const isMobile = window.innerWidth < 900;
     const frag = document.createDocumentFragment();
 
-    if (_designMode === 'terminal') {
-      frag.append(renderTerminal(d, isMobile));
-    } else if (isMobile && _detail) {
-      frag.append(renderHeader(d, true));
-      frag.append(renderDetailPanel(d, _detail));
-    } else if (isMobile) {
-      frag.append(renderHeader(d, true));
-      frag.append(renderHubMini(d));
-      frag.append(renderBoardMini(d));
-      frag.append(renderTimelineMini(d));
-      frag.append(renderCIMini(d));
-    } else {
-      frag.append(renderHeader(d, false));
-      if (_alertsOpen) frag.append(renderAlertPanel(d));
-      frag.append(renderHubCards(d));
-      frag.append(renderBoard(d));
-      frag.append(renderTimeline(d));
-      frag.append(renderCIMachines(d));
+    if (_designMode === 'tui') {
+      frag.append(renderTUI(isMobile));
+    } else if (_designMode === 'summary') {
+      frag.append(renderTerminal(_data, isMobile));
+    } else { // 'new'
+      if (isMobile && _detail) {
+        frag.append(renderHeader(_data, true));
+        frag.append(renderDetailPanel(_data, _detail));
+      } else if (isMobile) {
+        frag.append(renderHeader(_data, true));
+        frag.append(renderHubMini(_data));
+        frag.append(renderBoardMini(_data));
+        frag.append(renderTimelineMini(_data));
+        frag.append(renderCIMini(_data));
+      } else {
+        frag.append(renderHeader(_data, false));
+        if (_alertsOpen) frag.append(renderAlertPanel(_data));
+        frag.append(renderHubCards(_data));
+        frag.append(renderBoard(_data));
+        frag.append(renderTimeline(_data));
+        frag.append(renderCIMachines(_data));
+      }
     }
 
     // Hidden iOS 18+ haptic switch (label click fires system haptic on iOS 18+ Safari)
@@ -945,11 +1102,34 @@
     haptic.append(inp);
     frag.append(haptic);
 
-    root.replaceChildren(frag);
+    // Preserve TUI pre content across data-refresh re-renders
+    let savedPreHtml = null;
+    if (_designMode === 'tui') {
+      const existing = document.getElementById('cw-tui-pre');
+      if (existing && existing.innerHTML && existing.innerHTML !== '로딩 중…') {
+        savedPreHtml = existing.innerHTML;
+      }
+    }
 
-    document.body.classList.toggle('cw-design-terminal', _designMode === 'terminal');
-    document.body.classList.toggle('cw-design-new', _designMode !== 'terminal');
+    appRoot.replaceChildren(frag);
+
+    if (savedPreHtml) {
+      const newPre = document.getElementById('cw-tui-pre');
+      if (newPre) newPre.innerHTML = savedPreHtml;
+    }
+
+    document.body.classList.toggle('cw-design-tui',      _designMode === 'tui');
+    document.body.classList.toggle('cw-design-new',      _designMode === 'new');
+    document.body.classList.toggle('cw-design-terminal', _designMode === 'summary');
     document.body.classList.toggle('cw-detail-open', !!_detail);
+
+    if (_designMode === 'tui') {
+      ensureTuiSse();
+      ensureTuiAgeInterval();
+    } else {
+      disconnectTuiSse();
+      stopTuiAgeInterval();
+    }
   }
 
   // ── fetch loop ────────────────────────────────────────────────────────────────
@@ -972,7 +1152,7 @@
     if (!ageEl || !_lastFetchMs) return;
     const secs = Math.round((Date.now() - _lastFetchMs) / 1000);
     ageEl.textContent = ` ${secs}초 전`;
-    if (_data) renderAll(_data);
+    if (_data && _designMode !== 'tui') renderAll(_data);
   }, 10_000);
 
   // ── popstate (사파리 가장자리 스와이프 백 · 브라우저 뒤로가기) ─────────────
@@ -1003,14 +1183,24 @@
     _swipeStartY = null;
   }, { passive: true });
 
-  document.addEventListener('DOMContentLoaded', () => { refresh(); });
-  window.addEventListener('resize', () => { if (_data) renderAll(_data); });
+  document.addEventListener('DOMContentLoaded', () => {
+    if (_designMode === 'tui') renderAll(null); // TUI 초기 뼈대 즉시 표시
+    refresh();
+  });
+  window.addEventListener('resize', () => {
+    if (_designMode === 'tui') {
+      renderAll(_data); // reconnects SSE if width changed
+    } else if (_data) {
+      renderAll(_data);
+    }
+  });
 
   // Export for pin-artifact usage & tests
   root.CIWatch = {
     renderAll,
     refresh,
     toggleDesign,
+    ansiToHtml,
     getDesignMode: () => _designMode,
     getDetail: () => _detail,
     showDetail,

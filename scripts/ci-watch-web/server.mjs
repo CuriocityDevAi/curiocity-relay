@@ -4,6 +4,7 @@
 // Bind: 100.82.115.70:7700 (Tailscale IP 전용 — 0.0.0.0 금지)
 // M1-1128-D: CI_WATCH_WEB_DIR = 읽기 전용 clone — git fetch+reset 만 · 커밋 금지
 // M2-1128-D: 스냅샷 push (ci-watch-state 브랜치 · 60초 · git plumbing) + 타임라인 · 클레임 수
+// M2-1129-G: TUI SSE 엔드포인트 (/api/tui-sse) — renderLayout ANSI 프레임 스트리밍
 
 import { createServer } from 'node:http';
 import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import { renderLayout, spinnerChar } from '../watch/ci-watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TAILSCALE_IP = '100.82.115.70';
@@ -262,6 +264,40 @@ async function pushSnapshot(state) {
   }
 }
 
+// ── TUI SSE 클라이언트 관리 ──────────────────────────────────────────────────
+const _tuiClients = new Map(); // id → { res, width }
+let _tuiClientId = 0;
+let _tuiSpinnerFrame = 0;
+
+// 120ms 스피너 이벤트 — 빈 Map 이면 즉시 반환
+setInterval(() => {
+  _tuiSpinnerFrame = (_tuiSpinnerFrame + 1) % 10;
+  if (_tuiClients.size === 0) return;
+  const ev = `event: spin\ndata: ${JSON.stringify({ f: _tuiSpinnerFrame, c: spinnerChar(_tuiSpinnerFrame) })}\n\n`;
+  for (const [, c] of _tuiClients) {
+    try { c.res.write(ev); } catch {}
+  }
+}, 120);
+
+// 3초마다 전체 프레임 갱신
+setInterval(async () => {
+  if (_tuiClients.size === 0) return;
+  const state = await getState().catch(() => null);
+  if (!state) return;
+  for (const [, c] of _tuiClients) _pushTuiFrame(c, state);
+}, 3_000);
+
+function _pushTuiFrame(client, state) {
+  try {
+    const lines = renderLayout({
+      ...state,
+      spinnerFrame: _tuiSpinnerFrame,
+      terminalWidth: client.width,
+    });
+    client.res.write(`data: ${JSON.stringify({ lines, ts: Date.now() })}\n\n`);
+  } catch {}
+}
+
 // ── state 캐시 ───────────────────────────────────────────────────────────────
 let cachedState = null;
 let cachedAt = 0;
@@ -339,6 +375,25 @@ const server = createServer(async (req, res) => {
     } catch (e) {
       res.writeHead(500); res.end('ui.js 로드 실패');
     }
+    return;
+  }
+
+  // TUI SSE — renderLayout ANSI 프레임 스트리밍 (M2-1129-G)
+  if (req.url === '/api/tui-sse' || req.url.startsWith('/api/tui-sse?')) {
+    const urlObj = new URL(req.url, 'http://localhost');
+    const w = Math.max(40, Math.min(parseInt(urlObj.searchParams.get('w') || '120', 10), 200));
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write(':ok\n\n');
+    const id = ++_tuiClientId;
+    const client = { res, width: w };
+    _tuiClients.set(id, client);
+    getState().then(state => { if (state) _pushTuiFrame(client, state); }).catch(() => {});
+    req.on('close', () => _tuiClients.delete(id));
     return;
   }
 
