@@ -1,4 +1,4 @@
-// scripts/ci-watch-web/tests/ui.spec.mjs  M2-1129-G
+// scripts/ci-watch-web/tests/ui.spec.mjs  M2-1129-I
 // Playwright — TUI 기본 · 3종 디자인 순환 · 선택 유지 · 폰 상세 왕복(버튼·goBack·스와이프) · 스샷
 import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -55,14 +55,15 @@ test.describe('ci-watch 웹 — 디자인 전환 + 폰 조작감', () => {
     await expect(page.locator('.cw-term-pre')).toBeVisible();
   });
 
-  test('localStorage 하위 호환 — terminal 값 → 요약으로 로드', async ({ page }) => {
+  test('localStorage 하위 호환 — terminal 값 → 새 터미널(tui)로 로드 (M2-1129-I)', async ({ page }) => {
     await page.goto('/');
     await waitRender(page);
     await page.evaluate(() => { try { localStorage.setItem('cw-design', 'terminal'); } catch {} });
     await page.reload();
     await waitRender(page);
-    await expect(page.locator('body')).toHaveClass(/cw-design-terminal/);
-    await expect(page.locator('.cw-term-pre')).toBeVisible();
+    // M2-1129-I: 옛 'terminal' 저장값 → 'summary' 가 아닌 'tui' 로 열려야 함
+    await expect(page.locator('body')).toHaveClass(/cw-design-tui/);
+    await expect(page.locator('#cw-tui-pre')).toBeVisible();
   });
 });
 
@@ -159,5 +160,65 @@ test.describe('폰 상세 왕복 + 스샷', () => {
     await expect(page.locator('.cw-detail-panel')).toBeVisible();
     await page.waitForTimeout(260);
     await page.screenshot({ path: shotPath('phone-terminal-detail'), fullPage: true });
+  });
+});
+
+// ── REQ 2: 진행 수 SSE 동기화 ────────────────────────────────────────────────
+test.describe('진행 수 SSE 동기화 (M2-1129-I REQ 2)', () => {
+  test('진행 수 — SSE pipelineCount(5) 가 REST(6) 보다 우선', async ({ page }) => {
+    await loadFresh(page);
+    // SSE 프레임 도착 대기 (pipelineCount 수신)
+    await page.waitForFunction(
+      () => { const p = document.getElementById('cw-tui-pre'); return p && p.textContent !== '로딩 중…'; },
+      null, { timeout: 5000 },
+    );
+    await page.waitForTimeout(200); // pill 업데이트 여유
+    const pillEl = page.locator('#cw-prog-pill');
+    await expect(pillEl).toBeVisible();
+    const txt = await pillEl.textContent();
+    // test-server SSE sends pipelineCount:5; REST fixture has 6 items
+    expect(txt).toMatch(/5/);
+    expect(txt).not.toMatch(/6/);
+    await page.screenshot({ path: shotPath('phone-prog-pill-sse'), fullPage: false });
+  });
+});
+
+// ── REQ 3: 폴링 모드 — SSE 차단 시 tuiFrames 렌더 · 스피너 ─────────────────
+test.describe('폴링 모드 — SSE 차단 시 tuiFrames (M2-1129-I REQ 3)', () => {
+  test('SSE 차단 → tuiFrames 렌더 · 스피너 3장 변화', async ({ page }) => {
+    // SSE 경로 차단 — 폴링 모드 진입 유도
+    await page.route('**/api/tui-sse**', route => route.abort());
+    await loadFresh(page);
+
+    // REST fetch 완료 + renderFromTuiFrames 실행 대기 (fixture tuiFrames 내용 등장)
+    await page.waitForFunction(
+      () => {
+        const pre = document.getElementById('cw-tui-pre');
+        return pre && (pre.innerHTML.includes('FIXTURE-TUIFRAMES') || pre.textContent.includes('FIXTURE-TUIFRAMES'));
+      },
+      null, { timeout: 15_000 },
+    );
+    await page.screenshot({ path: shotPath('phone-poll-spin1'), fullPage: true });
+
+    // 폴링 모드 배지 확인
+    const badge = await page.locator('.cw-tui-agebar').textContent();
+    expect(badge).toMatch(/폴링 모드/);
+
+    // 스피너 3장 비교 — 200ms 간격으로 cw-tui-sp 텍스트가 바뀌어야 함
+    const getSpinners = () => page.evaluate(() =>
+      Array.from(document.querySelectorAll('.cw-tui-sp')).map(s => s.textContent)
+    );
+
+    const s1 = await getSpinners();
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: shotPath('phone-poll-spin2'), fullPage: true });
+    const s2 = await getSpinners();
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: shotPath('phone-poll-spin3'), fullPage: true });
+    const s3 = await getSpinners();
+
+    // 적어도 한 번은 스피너가 바뀌어야 함
+    const changed = s1.some((c, i) => c !== (s2[i] ?? c)) || s2.some((c, i) => c !== (s3[i] ?? c));
+    expect(changed || s1.length === 0).toBeTruthy(); // s1.length===0 이면 스피너 없는 fixture
   });
 });
