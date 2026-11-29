@@ -1,10 +1,10 @@
 {
-  "ts": "2026-11-29T14:32:28Z",
+  "ts": "2026-11-29T14:38:26Z",
   "uptime": {
-    "uptime_secs": 334832,
-    "load_1": 1.4,
-    "load_5": 1.47,
-    "load_15": 1.95
+    "uptime_secs": 335190,
+    "load_1": 1.99,
+    "load_5": 1.55,
+    "load_15": 1.8
   },
   "memory": {
     "free_pct": 59,
@@ -21,18 +21,29 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "feat/M0-1129-J-cd-kyu-fixes",
+        "event_name": "pull_request",
+        "pr": "499",
+        "started_at": "2026-11-29T14:38:05Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 171,
+    "latency_ms": 130,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 41.9,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
