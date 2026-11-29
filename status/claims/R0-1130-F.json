@@ -1,7 +1,8 @@
 {
   "id": "R0-1130-F",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-29T20:11:28.471Z",
-  "note": "runner-v8.3.9 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1130-F.log"
+  "state": "blocked",
+  "at": "2026-11-29T21:11:53.833Z",
+  "note": "timeout 60m · 러너 재시작 복구 · elapsed=60m · runner-v8.3.9 · pane empty",
+  "blocked_by": "oke"
 }
