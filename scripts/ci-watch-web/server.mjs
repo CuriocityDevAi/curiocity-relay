@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// scripts/ci-watch-web/server.mjs  M2-1128-D — ci-watch 웹 서버 (Tailscale 전용)
+// scripts/ci-watch-web/server.mjs  M2-1129-I — ci-watch 웹 서버 (Tailscale 전용)
 // Usage: node ~/projects/curiocity-relay-web/scripts/ci-watch-web/server.mjs
 // Bind: 100.82.115.70:7700 (Tailscale IP 전용 — 0.0.0.0 금지)
 // M1-1128-D: CI_WATCH_WEB_DIR = 읽기 전용 clone — git fetch+reset 만 · 커밋 금지
 // M2-1128-D: 스냅샷 push (ci-watch-state 브랜치 · 60초 · git plumbing) + 타임라인 · 클레임 수
 // M2-1129-G: TUI SSE 엔드포인트 (/api/tui-sse) — renderLayout ANSI 프레임 스트리밍
+// M2-1129-I: SSE pipelineCount · tuiFrames · serverUiCompat · gitRefresh 서버 자동 재시작
 
 import { createServer } from 'node:http';
 import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
@@ -24,6 +25,9 @@ const SNAPSHOT_MS = 60_000;
 
 const execFileAsync = promisify(execFile);
 const execAsync    = promisify(exec);
+
+const SERVER_UI_COMPAT = 'M2-1129-I';
+
 // M1-1128-D: 읽기 전용 clone 전용 경로 (heartbeat clone 과 완전 분리)
 const RELAY_DIR = process.env.CI_WATCH_WEB_DIR || null;
 // CI_WATCH_GIT_BRANCH: 추적할 브랜치 (기본 main · 머지 전 테스트 시 PR 브랜치명 지정)
@@ -33,8 +37,18 @@ const STATUS_WT_DIR = join(homedir(), '.hub-runner', 'status-wt');
 const ALL_JSON_WT_PATH = join(STATUS_WT_DIR, 'all.json');
 const GIT_REFRESH_MS = 30_000;
 
+const SERVER_FILES = ['scripts/ci-watch-web/', 'scripts/watch/', 'scripts/ci-watch.mjs'];
+
 async function gitRefresh() {
   if (!RELAY_DIR) return;
+
+  // HEAD SHA 기록 — reset 후 비교해 서버 파일 변경 여부 감지 (REQ 4)
+  let headBefore = null;
+  try {
+    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: RELAY_DIR, timeout: 5_000 });
+    headBefore = stdout.trim();
+  } catch {}
+
   // GIT_BRANCH 를 origin 으로 강제 동기화 (read-only clone: 커밋 절대 안 함)
   try {
     await execFileAsync('git', ['fetch', 'origin', GIT_BRANCH, '--quiet'],
@@ -44,6 +58,30 @@ async function gitRefresh() {
   } catch (e) {
     console.error(`[ci-watch-web] ${GIT_BRANCH} 갱신 실패:`, e.message);
   }
+
+  // 서버 파일 변경 감지 → launchctl kickstart 로 자동 재시작
+  if (headBefore) {
+    try {
+      const { stdout: headAfterOut } = await execFileAsync('git', ['rev-parse', 'HEAD'],
+        { cwd: RELAY_DIR, timeout: 5_000 });
+      const headAfter = headAfterOut.trim();
+      if (headAfter !== headBefore) {
+        const { stdout: changed } = await execFileAsync('git', ['diff', '--name-only', headBefore, headAfter],
+          { cwd: RELAY_DIR, timeout: 5_000 });
+        const needsRestart = changed.split('\n').some(f => SERVER_FILES.some(sf => f.startsWith(sf)));
+        if (needsRestart) {
+          const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+          if (uid !== null) {
+            console.log(`[ci-watch-web] 서버 파일 변경(${headBefore.slice(0,7)}→${headAfter.slice(0,7)}) — 재시작`);
+            exec(`launchctl kickstart -k gui/${uid}/com.curiocity.ci-watch-web`, (err) => {
+              if (err) console.error('[ci-watch-web] launchctl kickstart 실패:', err.message);
+            });
+          }
+        }
+      }
+    } catch {}
+  }
+
   // runner-status 브랜치의 all.json(MacBook 러너 데이터)을 가져와 status-wt에 씀.
   try {
     await execFileAsync('git', ['fetch', 'origin', 'runner-status', '--quiet'],
@@ -294,7 +332,8 @@ function _pushTuiFrame(client, state) {
       spinnerFrame: _tuiSpinnerFrame,
       terminalWidth: client.width,
     });
-    client.res.write(`data: ${JSON.stringify({ lines, ts: Date.now() })}\n\n`);
+    const pipelineCount = (state.pipelinePrompts || []).length;
+    client.res.write(`data: ${JSON.stringify({ lines, ts: Date.now(), pipelineCount })}\n\n`);
   } catch {}
 }
 
@@ -318,6 +357,17 @@ async function getState() {
       cachedState.claimStartedCount = countStartedClaims(RELAY_DIR);
       cachedState.queueLimits      = buildQueueLimits(RELAY_DIR, cachedState.pipelinePrompts);
     }
+
+    // tuiFrames: 아티팩트용 — ANSI 포함 · 폰(55)/데스크톱(120) 2종 미리 렌더
+    try {
+      cachedState.tuiFrames = {
+        phone:   renderLayout({ ...cachedState, spinnerFrame: 0, terminalWidth: 55 }),
+        desktop: renderLayout({ ...cachedState, spinnerFrame: 0, terminalWidth: 120 }),
+      };
+    } catch (e) {
+      console.error('[ci-watch-web] tuiFrames 생성 실패:', e.message);
+    }
+    cachedState.serverUiCompat = SERVER_UI_COMPAT;
 
     try {
       if (!existsSync(STATE_DIR)) mkdirSync(STATE_DIR, { recursive: true });
