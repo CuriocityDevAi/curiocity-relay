@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-29T17:06:46Z",
+  "ts": "2026-11-29T17:12:30Z",
   "uptime": {
-    "uptime_secs": 344090,
-    "load_1": 4.28,
-    "load_5": 4.09,
-    "load_15": 4.09
+    "uptime_secs": 344434,
+    "load_1": 5.3,
+    "load_5": 4.3,
+    "load_15": 4.13
   },
   "memory": {
-    "free_pct": 60,
+    "free_pct": 49,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 94,
-    "runner_work_free_gb": 94
+    "root_free_gb": 96,
+    "runner_work_free_gb": 96
   },
   "thermal": {
     "throttled": false,
@@ -21,32 +21,42 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 3,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
         "job": "heavy-mac",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "feat/M0-1129-K-cd-occupancy-finished",
+        "head_ref": "ci/M2-1129-O-ci-mirror-fork-runner",
         "event_name": "pull_request",
-        "pr": "503",
-        "started_at": "2026-11-29T16:51:55Z"
+        "pr": "504",
+        "started_at": "2026-11-29T17:11:48Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "playwright",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "feat/M1-1129-H-cd-occupancy-pos",
+        "event_name": "pull_request",
+        "pr": "312",
+        "started_at": "2026-11-29T17:09:41Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "unit-tests",
+        "job": "lint",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/M3-1129-N-text-node-success",
+        "workflow": "Lint",
+        "head_ref": "ci/M2-1129-O-e2e-mirror-bootstrap",
         "event_name": "pull_request",
-        "pr": "316",
-        "started_at": "2026-11-29T17:06:08Z"
+        "pr": "317",
+        "started_at": "2026-11-29T17:11:56Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 102,
+    "latency_ms": 135,
     "reachable": true
   },
   "netspeed": {
