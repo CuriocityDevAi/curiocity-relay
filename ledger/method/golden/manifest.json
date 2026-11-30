@@ -32,6 +32,36 @@
       "hidden_test": "__tests__/m2-1123-e-receipt-queue-num.test.ts",
       "created": "2026-11-30",
       "contract_verified": true
+    },
+    {
+      "id": "G-S1",
+      "repo": "https://github.com/CuriocityDevAi/storeport",
+      "pre_fix_commit": "e749aac8",
+      "answer_commit": "6706d16d",
+      "scoring_command": "cd apps/commerce-core && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules npx jest --runInBand --forceExit --testPathPattern=m0-1129-k-payment-locked",
+      "scoring_timeout_s": 60,
+      "test_type": "unit",
+      "contract_verified": true
+    },
+    {
+      "id": "G-S2",
+      "repo": "https://github.com/CuriocityDevAi/storeport",
+      "pre_fix_commit": "c0cbbd33",
+      "answer_commit": "9ad7ac17",
+      "scoring_command": "cd apps/commerce-core && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules npx jest --runInBand --forceExit --testPathPattern='m0-1130-a-loyalty'",
+      "scoring_timeout_s": 60,
+      "test_type": "unit",
+      "contract_verified": true
+    },
+    {
+      "id": "G-S3",
+      "repo": "https://github.com/CuriocityDevAi/storeport",
+      "pre_fix_commit": "9ad7ac17",
+      "answer_commit": "85968530",
+      "scoring_command": "cd apps/commerce-core && bash scripts/it.sh m0-1130-h-pos-order-num",
+      "scoring_timeout_s": 300,
+      "test_type": "integration:pos",
+      "contract_verified": true
     }
   ]
 }
