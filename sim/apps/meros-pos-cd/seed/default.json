@@ -1,0 +1,147 @@
+{
+  "_note": "M1-1130-V · 첫 범위(기본판매·번호입력·QRIS) 테스트 데이터",
+  "store": {
+    "id": "store_01",
+    "name": "Meros Demo",
+    "currency_code": "idr",
+    "logo_url": null,
+    "header": null,
+    "footer": null
+  },
+  "stock_locations": [
+    {
+      "id": "sloc_01",
+      "name": "Demo Store",
+      "sales_channel_id": "sc_01"
+    }
+  ],
+  "sales_channels": [
+    { "id": "sc_01", "name": "POS" }
+  ],
+  "registers": [
+    {
+      "id": "reg_01",
+      "stock_location_id": "sloc_01",
+      "name": "Register 1"
+    }
+  ],
+  "register_sessions": [],
+  "users": [
+    {
+      "id": "user_01",
+      "email": "demo@meros.id",
+      "first_name": "Demo",
+      "last_name": "Cashier",
+      "role": "admin"
+    }
+  ],
+  "pos_settings": {
+    "location_id": "sloc_01",
+    "store_address": "Jl. Demo No. 1, Jakarta",
+    "pb1_pct": 0,
+    "sc_pct": 0,
+    "logo_url": null,
+    "header": null,
+    "footer": null
+  },
+  "products": [
+    {
+      "id": "prod_01",
+      "handle": "croissant",
+      "title": "Croissant",
+      "variants": [{ "id": "var_01", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 32000 }] }],
+      "inventory_quantity": 20
+    },
+    {
+      "id": "prod_02",
+      "handle": "sourdough",
+      "title": "Sourdough Roti",
+      "variants": [{ "id": "var_02", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 55000 }] }],
+      "inventory_quantity": 10
+    },
+    {
+      "id": "prod_03",
+      "handle": "americano",
+      "title": "Americano",
+      "variants": [{ "id": "var_03", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 25000 }] }],
+      "inventory_quantity": 50
+    },
+    {
+      "id": "prod_04",
+      "handle": "latte",
+      "title": "Latte",
+      "variants": [{ "id": "var_04", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 35000 }] }],
+      "inventory_quantity": 50
+    },
+    {
+      "id": "prod_05",
+      "handle": "matcha-latte",
+      "title": "Matcha Latte",
+      "variants": [{ "id": "var_05", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 38000 }] }],
+      "inventory_quantity": 30
+    },
+    {
+      "id": "prod_06",
+      "handle": "pain-au-chocolat",
+      "title": "Pain au Chocolat",
+      "variants": [{ "id": "var_06", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 36000 }] }],
+      "inventory_quantity": 15
+    },
+    {
+      "id": "prod_07",
+      "handle": "mineral-water",
+      "title": "Air Mineral",
+      "variants": [{ "id": "var_07", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 8000 }] }],
+      "inventory_quantity": 100
+    },
+    {
+      "id": "prod_08",
+      "handle": "banana-bread",
+      "title": "Banana Bread",
+      "variants": [{ "id": "var_08", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 42000 }] }],
+      "inventory_quantity": 8
+    },
+    {
+      "id": "prod_09",
+      "handle": "cappuccino",
+      "title": "Cappuccino",
+      "variants": [{ "id": "var_09", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 32000 }] }],
+      "inventory_quantity": 40
+    },
+    {
+      "id": "prod_10",
+      "handle": "orange-juice",
+      "title": "Jus Jeruk",
+      "variants": [{ "id": "var_10", "title": "Default", "prices": [{ "currency_code": "idr", "amount": 22000 }] }],
+      "inventory_quantity": 25
+    }
+  ],
+  "customers": [
+    {
+      "id": "cust_01",
+      "email": "budi@email.com",
+      "first_name": "Budi",
+      "last_name": "Santoso",
+      "phone": "08123456789",
+      "phone_e164": "+628123456789",
+      "phone_display": "0812-3456-789",
+      "loyalty_consent_at": "2026-01-01T00:00:00Z",
+      "store_credit_balance": 0
+    },
+    {
+      "id": "cust_02",
+      "email": "siti@email.com",
+      "first_name": "Siti",
+      "last_name": "Rahayu",
+      "phone": "08987654321",
+      "phone_e164": "+628987654321",
+      "phone_display": "0898-7654-321",
+      "loyalty_consent_at": null,
+      "store_credit_balance": 0
+    }
+  ],
+  "draft_orders": [],
+  "orders": [],
+  "receipts": [],
+  "snapshots": {}
+}

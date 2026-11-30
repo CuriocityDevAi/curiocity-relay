@@ -1,0 +1,469 @@
+{
+  "_note": "M1-1130-V · POS 공식 명칭표 (CONTRACT §5) · 출처: agilo-fork-test testID + 화면 명세서",
+  "_testid_missing": [
+    "app/checkout/success/[orderId].tsx — Hand over 버튼 (onHandOver), 다음 손님 버튼",
+    "app/checkout/success/[orderId].tsx — 결제 완료 화면 최상위 뷰, 주문 번호 텍스트",
+    "app/checkout/tender-cash/[draftOrderId].tsx — 결제 완료 버튼(현금 최종 처리)",
+    "components/payment/SuccessReceiptAnim.tsx — 결제 성공 애니메이션 컨테이너",
+    "app/(tabs)/sell.tsx — 상품 목록 패널 (ProductListPanel), 카테고리 탭 목록",
+    "app/(tabs)/cart.tsx — 장바구니 항목 목록 (FlatList), 항목 행(CartItemRow)"
+  ],
+
+  "sell-top-bar": {
+    "ko": "Sell 상단 바",
+    "code": "SellTopBar",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "register-menu-btn": {
+    "ko": "레지스터 메뉴 버튼",
+    "code": "RegisterMenuButton",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "sell-connected-badge": {
+    "ko": "손님 화면 연결 뱃지",
+    "code": "SellConnectedBadge",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "sell-scan-qr": {
+    "ko": "QR 스캔 버튼",
+    "code": "SellScanQrButton",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "products-pickup": {
+    "ko": "픽업 필터 버튼",
+    "code": "ProductsPickupFilter",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "products-close": {
+    "ko": "상품 목록 닫기 버튼",
+    "code": "ProductsCloseButton",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "products-next-customer": {
+    "ko": "다음 손님 버튼 (상품 목록)",
+    "code": "ProductsNextCustomerButton",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "next-customer-warning": {
+    "ko": "다음 손님 경고 다이얼로그",
+    "code": "NextCustomerWarningDialog",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "next-customer-keep-waiting": {
+    "ko": "계속 대기 버튼",
+    "code": "NextCustomerKeepWaitingButton",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+  "next-customer-anyway": {
+    "ko": "그래도 넘기기 버튼",
+    "code": "NextCustomerAnywayButton",
+    "screen": "POS · Sell",
+    "spec": null
+  },
+
+  "order-chips": {
+    "ko": "주문 칩 목록",
+    "code": "OrderChips",
+    "screen": "POS · Sell · 장바구니",
+    "spec": null
+  },
+  "chip-new-order": {
+    "ko": "새 주문 칩",
+    "code": "ChipNewOrder",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
+  "cancel-order-confirm": {
+    "ko": "주문 취소 확인 버튼",
+    "code": "CancelOrderConfirmButton",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
+
+  "checkout-title": {
+    "ko": "Checkout 주문 제목",
+    "code": "CheckoutTitle",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-tax-lines": {
+    "ko": "세금 라인 블록",
+    "code": "CheckoutTaxLines",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-subtotal": {
+    "ko": "소계",
+    "code": "CheckoutSubtotal",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-sc-line": {
+    "ko": "서비스 차지 라인",
+    "code": "CheckoutScLine",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pb1-line": {
+    "ko": "PB1(세금) 라인",
+    "code": "CheckoutPb1Line",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-grand-total": {
+    "ko": "합계",
+    "code": "CheckoutGrandTotal",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-bar": {
+    "ko": "결제 버튼 바",
+    "code": "CheckoutPayBar",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-hint": {
+    "ko": "결제 안내 문구",
+    "code": "CheckoutPayHint",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-cash": {
+    "ko": "현금 결제 버튼",
+    "code": "CheckoutPayCashButton",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-card": {
+    "ko": "카드 결제 버튼",
+    "code": "CheckoutPayCardButton",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-qris": {
+    "ko": "QRIS 결제 버튼",
+    "code": "CheckoutPayQrisButton",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-tappable": {
+    "ko": "Tappable 결제 버튼",
+    "code": "CheckoutPayTappableButton",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-pay-in-parts": {
+    "ko": "분할 결제 버튼",
+    "code": "CheckoutPayInPartsButton",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+  "checkout-split-hint": {
+    "ko": "분할 결제 안내",
+    "code": "CheckoutSplitHint",
+    "screen": "POS · Checkout",
+    "spec": null
+  },
+
+  "payment-method-tabs": {
+    "ko": "결제 수단 탭 목록",
+    "code": "PaymentMethodTabs",
+    "screen": "POS · 결제 수단",
+    "spec": null
+  },
+  "tender-title": {
+    "ko": "결제 제목",
+    "code": "TenderTitle",
+    "screen": "POS · 결제 수단",
+    "spec": null
+  },
+  "tender-summary": {
+    "ko": "결제 요약",
+    "code": "TenderSummary",
+    "screen": "POS · 결제 수단",
+    "spec": null
+  },
+  "tender-order-may-exist": {
+    "ko": "주문 중복 경고 패널",
+    "code": "TenderOrderMayExistPanel",
+    "screen": "POS · 결제 수단",
+    "spec": null
+  },
+  "tender-check-orders": {
+    "ko": "주문 확인 버튼",
+    "code": "TenderCheckOrdersButton",
+    "screen": "POS · 결제 수단",
+    "spec": null
+  },
+  "tender-retry-clear": {
+    "ko": "재시도/초기화 버튼",
+    "code": "TenderRetryClearButton",
+    "screen": "POS · 결제 수단",
+    "spec": null
+  },
+
+  "cash-tender-panel": {
+    "ko": "현금 결제 패널",
+    "code": "CashTenderPanel",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-total": {
+    "ko": "결제 금액",
+    "code": "CashTotal",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-received-amount": {
+    "ko": "받은 금액",
+    "code": "CashReceivedAmount",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-change": {
+    "ko": "거스름돈",
+    "code": "CashChange",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-quick-exact": {
+    "ko": "정확한 금액 버튼",
+    "code": "CashQuickExactButton",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-quick-round": {
+    "ko": "반올림 금액 버튼",
+    "code": "CashQuickRoundButton",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-quick-100k": {
+    "ko": "100,000 빠른 버튼",
+    "code": "CashQuick100kButton",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-other-amount": {
+    "ko": "기타 금액 입력",
+    "code": "CashOtherAmountInput",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-numpad": {
+    "ko": "숫자 키패드",
+    "code": "CashNumpad",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+  "cash-process": {
+    "ko": "결제 처리 버튼",
+    "code": "CashProcessButton",
+    "screen": "POS · 결제 수단 · 현금",
+    "spec": null
+  },
+
+  "qris-generate-btn": {
+    "ko": "QR 생성 버튼",
+    "code": "QrisGenerateButton",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-screen": {
+    "ko": "QRIS 결제 화면",
+    "code": "QrisScreen",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-summary": {
+    "ko": "QRIS 결제 금액 요약",
+    "code": "QrisSummary",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-scan-here-banner": {
+    "ko": "QR 스캔 안내 배너",
+    "code": "QrisScanHereBanner",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-scan-here-title": {
+    "ko": "스캔 안내 제목",
+    "code": "QrisScanHereTitle",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-scan-here-reason": {
+    "ko": "스캔 안내 이유",
+    "code": "QrisScanHereReason",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-qr-container": {
+    "ko": "QR 코드 컨테이너",
+    "code": "QrisQrContainer",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-qr-svg": {
+    "ko": "QR 코드 이미지",
+    "code": "QrisQrSvg",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-expired-block": {
+    "ko": "QR 만료 블록",
+    "code": "QrisExpiredBlock",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-expired-label": {
+    "ko": "QR 만료 레이블",
+    "code": "QrisExpiredLabel",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-new-qr-btn": {
+    "ko": "새 QR 발행 버튼",
+    "code": "QrisNewQrButton",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-awaiting-block": {
+    "ko": "결제 대기 블록",
+    "code": "QrisAwaitingBlock",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-countdown": {
+    "ko": "QRIS 카운트다운",
+    "code": "QrisCountdown",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-check-error": {
+    "ko": "결제 확인 오류 메시지",
+    "code": "QrisCheckError",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-check-btn": {
+    "ko": "결제 확인 버튼",
+    "code": "QrisCheckButton",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-show-here-toggle": {
+    "ko": "POS 화면에서 보기 토글",
+    "code": "QrisShowHereToggle",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-simulate-btn": {
+    "ko": "결제 시뮬레이션 버튼",
+    "code": "QrisSimulateButton",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-cancel-qr-btn": {
+    "ko": "QR 취소 버튼",
+    "code": "QrisCancelQrButton",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+  "qris-cancel-btn": {
+    "ko": "결제 화면 나가기 버튼",
+    "code": "QrisCancelButton",
+    "screen": "POS · 결제 수단 · QRIS",
+    "spec": null
+  },
+
+  "splash-receipt-anim": {
+    "ko": "결제 완료 애니메이션",
+    "code": "SplashReceiptAnim",
+    "screen": "POS · 결제 완료",
+    "spec": null
+  },
+  "payment-slip-card": {
+    "ko": "결제 영수증 슬립 카드",
+    "code": "PaymentSlipCard",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "slip-store-name-block": {
+    "ko": "매장 이름 블록",
+    "code": "SlipStoreNameBlock",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "slip-store-name": {
+    "ko": "매장 이름",
+    "code": "SlipStoreName",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "slip-store-header": {
+    "ko": "영수증 헤더 문구",
+    "code": "SlipStoreHeader",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "slip-title": {
+    "ko": "영수증 제목",
+    "code": "SlipTitle",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "slip-sequence": {
+    "ko": "영수증 번호",
+    "code": "SlipSequence",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "slip-disclaimer": {
+    "ko": "면책 조항",
+    "code": "SlipDisclaimer",
+    "screen": "POS · 결제 완료 · 영수증",
+    "spec": null
+  },
+  "receipt-card": {
+    "ko": "영수증 카드",
+    "code": "ReceiptCard",
+    "screen": "POS · 영수증",
+    "spec": null
+  },
+  "receipt-logo-block": {
+    "ko": "영수증 로고 블록",
+    "code": "ReceiptLogoBlock",
+    "screen": "POS · 영수증",
+    "spec": null
+  },
+  "receipt-store-name": {
+    "ko": "영수증 매장 이름",
+    "code": "ReceiptStoreName",
+    "screen": "POS · 영수증",
+    "spec": null
+  },
+  "receipt-watermark": {
+    "ko": "취소/환불 워터마크",
+    "code": "ReceiptWatermark",
+    "screen": "POS · 영수증",
+    "spec": null
+  },
+
+  "meros-logo-wordmark": {
+    "ko": "Meros 로고 워드마크",
+    "code": "MerosLogoWordmark",
+    "screen": "POS · 공통",
+    "spec": null
+  }
+}
