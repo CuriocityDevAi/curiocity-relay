@@ -1,0 +1,12 @@
+{
+  "name": "sim-core-export",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "설계심 코어 · Playwright 대본 내보내기 (제품 무관).",
+  "main": "playwright.mjs",
+  "scripts": {
+    "test": "node --test --test-reporter=spec __tests__",
+    "gen": "node cli.mjs"
+  }
+}
