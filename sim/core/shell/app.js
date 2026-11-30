@@ -16,26 +16,60 @@ const APP_IDS = ['pos', 'cd']; // config 의 app id 에 맞춤
 const SHELL_BUBBLE_STORAGE = '__shell_bubbles__';
 const SHELL_STEPS_STORAGE = '__shell_steps__';
 
+// M0-1130-AG: 설계심 셸 버전 표식. Kyu 처럼 같은 브라우저 프로필로 여러 번 연 상태에서
+// 예전 CD app state (cd_device_token / cd_snap_mock) 가 남아 손님 화면이 pair/스플래시에서
+// 멈추는 문제. 셸과 CD iframe 은 같은 origin (127.0.0.1:8095) 이므로
+// window.localStorage 를 공유 → 셸 부팅 때 버전 표식이 바뀌면 알려진 CD 키를 비워 Welcome 복귀.
+const SHELL_BOOT_VER = 'M0-1130-AG';
+const CD_RESET_KEYS = ['cd_device_token', 'cd_snap_mock'];
+function resetCdStartState() {
+  const out = { ver: SHELL_BOOT_VER, prevVer: null, reset: false, cleared: [], error: null };
+  try {
+    const prev = window.localStorage.getItem('__shell_boot_ver__');
+    out.prevVer = prev;
+    if (prev !== SHELL_BOOT_VER) {
+      for (const k of CD_RESET_KEYS) {
+        if (window.localStorage.getItem(k) != null) {
+          out.cleared.push(k);
+          window.localStorage.removeItem(k);
+        }
+      }
+      window.localStorage.setItem('__shell_boot_ver__', SHELL_BOOT_VER);
+      out.reset = true;
+    }
+  } catch (e) {
+    out.error = e.message || String(e);
+  }
+  return out;
+}
+const shellBoot = resetCdStartState();
+if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
+
 // ─────────────────────────── 상태 ─────────────────────────────────────────
 const state = {
   config: null,
   names: { pos: {}, cd: {} },
-  steps: [],           // trace steps v2
-  currentStep: 0,      // 1-based; 0 = none
-  sel: [],             // [{app, testid, name, rect, kind?}]
+  steps: [],
+  currentStep: 0,
+  sel: [],
   draft: '',
-  bubbles: [],         // {id, step, targets:[sel], text, sent, summarized}
+  bubbles: [],
   pathOpen: false,
   propOpen: false,
-  paths: [],           // 25 featured
+  paths: [],
   pathId: null,
-  pathStatuses: {},    // pathId -> '미확인'|'걸어 봄'|'확인됨'|'추가 확인 필요'
-  proposals: [],       // {name, note, data}
-  propVer: 0,          // 0 = code, 1.. = proposal index (1-based)
+  pathStatuses: {},
+  proposals: [],
+  propVer: 0,
   approved: false,
-  armed: null,         // 'send' | 'approve' | null
-  viewport: { pos: { w: 820, h: 500 }, cd: { w: 520, h: 500 } },
+  armed: null,
+  // M0-1130-AG: device = 기기 원본 크기 (sim.config apps[].size) · frame = 보이는 프레임 크기.
+  // 앱은 device 크기로 렌더 · transform:scale 로 frame 에 맞춰 축소/확대 (비율 유지 · 잘림 없음).
+  device: { pos: { w: 1194, h: 834 }, cd: { w: 820, h: 1180 } },
+  frame:  { pos: { w: 820,  h: 500 }, cd: { w: 520, h: 500  } },
+  viewport: { pos: { w: 820, h: 500 }, cd: { w: 520, h: 500 } }, // 하위호환 — trace 기록용
   serverState: null,
+  cdStatus: null,
 };
 
 const root = document.getElementById('root');
@@ -75,14 +109,6 @@ function badgeClass(stt) {
   return 'row-badge b-none';
 }
 
-function selKey(app, testid) {
-  return app + '::' + testid;
-}
-
-function selHas(app, testid) {
-  return state.sel.some((x) => x.app === app && x.testid === testid);
-}
-
 function nameOf(app, testid) {
   const table = state.names[app] || {};
   const row = table[testid];
@@ -90,8 +116,15 @@ function nameOf(app, testid) {
   return { ko: row.ko ?? testid, code: row.code ?? '', where: row.screen ?? app };
 }
 
-// 저장 어댑터 — 아티팩트(브라우저만)판에서는 window.__sim_api__ 가 세팅됨.
-// 서버판(serve.mjs)에서는 미설정 → HTTP fallback.
+// M0-1130-AG: frame 크기에 맞춰 stage scale 계산. 비율 유지 · 잘림 없음 (letterbox 허용).
+function computeScale(appId) {
+  const d = state.device[appId] || { w: 1194, h: 834 };
+  const f = state.frame[appId]  || { w: 820,  h: 500 };
+  const bodyW = Math.max(100, f.w);
+  const bodyH = Math.max(100, f.h - 34); // frame-head 약 34px
+  return Math.min(bodyW / d.w, bodyH / d.h);
+}
+
 const simApi = typeof window !== 'undefined' ? window.__sim_api__ : null;
 
 async function postJson(path, body) {
@@ -151,16 +184,25 @@ async function loadConfig() {
   state.pathId = state.paths[0]?.id ?? null;
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
-  // iframe 크기 기본값은 config 의 각 앱 size 로
+  // M0-1130-AG: device = 각 앱의 원본 크기 (config apps[].size) · frame = 초기 보이는 크기.
+  // frame 기본값은 device 를 shell 가로폭 (약 820/520) 안에 들어가도록 축소.
   for (const app of state.config.apps || []) {
-    const vw = state.viewport[app.id];
-    if (vw && app.size) { vw.w = app.size.w ? Math.min(app.size.w, 820) : vw.w; vw.h = app.size.h ? Math.min(app.size.h, 520) : vw.h; }
+    if (!app.size) continue;
+    state.device[app.id] = { w: app.size.w, h: app.size.h };
+    const maxFrameW = app.id === 'pos' ? 820 : 520;
+    const maxFrameH = 620;
+    const k = Math.min(maxFrameW / app.size.w, maxFrameH / app.size.h, 1);
+    state.frame[app.id] = {
+      w: Math.round(app.size.w * k) + 2,
+      h: Math.round(app.size.h * k) + 34 + 2, // +34: frame-head
+    };
+    state.viewport[app.id] = { ...state.frame[app.id] };
   }
   render();
+  armCdStatusWatcher();
 }
 
 function defaultPaths() {
-  // 코어/모델 출력(paths.json)이 로드 전이면 임시 25개.
   return [
     { id: 'P-01', title: '기본 판매 · 현금' },
     { id: 'P-02', title: '기본 판매 · QRIS' },
@@ -177,8 +219,12 @@ window.addEventListener('message', (ev) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'sim:ui') onUi(msg);
   else if (msg.type === 'sim:select') onSelect(msg);
-  else if (msg.type === 'sim:done') { /* ignore for now */ }
+  else if (msg.type === 'sim:done') { /* ignore */ }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
+  else if (msg.type === 'sim:ready' && msg.app === 'cd' && state.cdStatus) {
+    // M0-1130-AG: bridge 가 iframe 안에서 초기화 완료 → CD 가 보인다 → status 해제.
+    state.cdStatus = null; render();
+  }
 });
 
 function onUi(msg) {
@@ -186,7 +232,6 @@ function onUi(msg) {
     pos: { ...state.viewport.pos },
     cd: { ...state.viewport.cd },
   };
-  // CONTRACT v2 §7 trace step
   const step = {
     n: state.steps.length + 1,
     app: msg.app,
@@ -311,12 +356,6 @@ async function approvePath() {
   if (r.ok !== false) { state.approved = true; state.armed = null; render(); }
 }
 
-async function setPathStatus(pathId, status) {
-  state.pathStatuses[pathId] = status;
-  await postJson('/sim/path-status', { at: new Date().toISOString(), pathId, status, trace: state.steps });
-  render();
-}
-
 function saveBubble() {
   if (!state.draft.trim()) return;
   const id = state.bubbles.reduce((m, b) => Math.max(m, b.id), 0) + 1;
@@ -359,14 +398,10 @@ root.addEventListener('keydown', (e) => {
 });
 
 // ─────────────────────────── 렌더 ─────────────────────────────────────────
-// M0-1130-AF: 이전 구조는 매 render() 마다 root.replaceChildren(...) 로 iframe
-// 섹션까지 다시 만들었다. HTML 스펙상 iframe 은 DOM 에 재-어태치 되면 다시 로드된다
-// → POS 는 클릭마다 초기화(문제2), CD 는 스플래시에서 Welcome 으로 못 감(문제1).
-// 해법: 영속 슬롯 7개를 한 번만 root 에 꽂고, 각 슬롯 안에서만 재렌더.
-// 프레임 슬롯은 iframe DOM 을 떼지 않고 scrBtn 상태만 업데이트 (renderFramesInto).
+// M0-1130-AF: iframe 재어태치 금지 — 영속 슬롯 7개 안에서만 재렌더.
 let shellSlots = null;
 let framesBuilt = false;
-const frameRefs = {}; // app.id -> { section, scrBtn, iframe }
+const frameRefs = {}; // app.id -> { section, scrBtn, iframe, stage, handle, presetSel, sizeLabel }
 
 function ensureShell() {
   if (shellSlots) return shellSlots;
@@ -455,7 +490,7 @@ function render() {
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택(여러 개 가능) · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · 화면 모서리 끌기 = 기기 크기 바꾸기'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   renderFramesInto(slots.frames);
 
@@ -508,12 +543,25 @@ function renderPropPopover() {
     ])));
 }
 
-// M0-1130-AF: iframe 은 한 번만 생성, 이후 render() 에서는 상태만 갱신.
+// M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.
+function applyFrameSize(appId) {
+  const ref = frameRefs[appId];
+  if (!ref) return;
+  const f = state.frame[appId];
+  const d = state.device[appId];
+  ref.section.style.width = f.w + 'px';
+  ref.section.style.height = f.h + 'px';
+  ref.stage.style.width = d.w + 'px';
+  ref.stage.style.height = d.h + 'px';
+  const k = computeScale(appId);
+  ref.stage.style.transform = 'scale(' + k + ')';
+  if (ref.sizeLabel) ref.sizeLabel.textContent = (f.w + '×' + f.h + ' · ' + d.w + '×' + d.h + ' · ×' + k.toFixed(2));
+}
+
 function renderFramesInto(slot) {
   if (!framesBuilt) {
     const wrap = h('div', { class: 'frames' });
     for (const app of (state.config?.apps ?? [])) {
-      const vw = state.viewport[app.id] ?? { w: 800, h: 500 };
       const iframeBase = (typeof window !== 'undefined' && window.__sim_iframe_base__) || '/';
       const src = iframeBase + app.id + '/index.html';
       const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
@@ -522,6 +570,28 @@ function renderFramesInto(slot) {
         id: 'btn-screen-' + app.id,
         onClick: () => toggleScreen(app.id),
       }, '화면 전체');
+      const presets = Array.isArray(app.presets) ? app.presets : [];
+      const presetSel = h('select', {
+        class: 'frame-preset-sel', id: 'preset-' + app.id, title: '기기 해상도 프리셋',
+        onChange: (e) => {
+          const idx = Number(e.target.value);
+          if (!Number.isFinite(idx) || !presets[idx]) return;
+          const p = presets[idx];
+          state.device[app.id] = { w: p.w, h: p.h };
+          const maxFrameW = app.id === 'pos' ? 820 : 520;
+          const maxFrameH = 620;
+          const k = Math.min(maxFrameW / p.w, maxFrameH / p.h, 1);
+          state.frame[app.id] = {
+            w: Math.round(p.w * k) + 2,
+            h: Math.round(p.h * k) + 34 + 2,
+          };
+          state.viewport[app.id] = { ...state.frame[app.id] };
+          applyFrameSize(app.id);
+        },
+      }, presets.map((p, i) => h('option', { value: String(i) }, (p.name || (p.w + '×' + p.h)))));
+
+      const sizeLabel = h('span', { style: 'color:#BDBDB8' }, '—');
+
       const iframe = h('iframe', {
         id: 'frame-' + app.id,
         'data-app': app.id,
@@ -529,41 +599,44 @@ function renderFramesInto(slot) {
         src,
         sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups',
       });
+      const stage = h('div', { class: 'frame-stage', 'data-stage': app.id }, [iframe]);
+      const handle = h('div', {
+        class: 'resize-handle', 'data-handle': app.id,
+        title: '끌어서 프레임 크기 조절',
+        'aria-label': '프레임 크기 조절 손잡이',
+      });
       const section = h('section', {
         class: 'frame',
+        'data-app': app.id,
         'aria-label': app.label || app.id,
-        style: { width: Math.max(300, vw.w) + 'px', height: Math.max(300, vw.h) + 'px', maxWidth: '100%' },
       }, [
         h('div', { class: 'frame-head' }, [
-          h('span', { style: 'display:flex;gap:8px;align-items:center' }, [
-            h('span', { style: 'font-weight:600' }, (app.label || app.id) + ' · ' + (app.size?.w ?? '?') + '×' + (app.size?.h ?? '?')),
+          h('span', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
+            h('span', { style: 'font-weight:600' }, (app.label || app.id)),
+            presetSel,
             scrBtn,
           ]),
-          h('span', { style: 'color:#BDBDB8' }, '오른쪽 아래 모서리를 끌어 크기 조절'),
+          sizeLabel,
         ]),
-        h('div', { class: 'frame-body' }, [iframe]),
+        h('div', { class: 'frame-body' }, [stage]),
+        handle,
       ]);
       wrap.appendChild(section);
-      frameRefs[app.id] = { section, scrBtn, iframe };
+      frameRefs[app.id] = { section, scrBtn, iframe, stage, handle, presetSel, sizeLabel };
+
+      installResizeHandle(app.id, handle, section);
+
       try {
-        const obs = new ResizeObserver((entries) => {
-          for (const e of entries) {
-            state.viewport[app.id] = { w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) };
-          }
+        iframe.addEventListener('load', () => {
+          window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || { pos: 0, cd: 0 };
+          window.__sim_iframe_loads__[app.id] = (window.__sim_iframe_loads__[app.id] || 0) + 1;
         });
-        obs.observe(section);
       } catch (_) {}
     }
     slot.replaceChildren(wrap);
     framesBuilt = true;
-    window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || { pos: 0, cd: 0 };
-    for (const app of (state.config?.apps ?? [])) {
-      const ref = frameRefs[app.id];
-      if (!ref) continue;
-      ref.iframe.addEventListener('load', () => {
-        window.__sim_iframe_loads__[app.id] = (window.__sim_iframe_loads__[app.id] || 0) + 1;
-      });
-    }
+
+    for (const app of (state.config?.apps ?? [])) applyFrameSize(app.id);
     return;
   }
   for (const app of (state.config?.apps ?? [])) {
@@ -572,6 +645,87 @@ function renderFramesInto(slot) {
     const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
     ref.scrBtn.classList.toggle('on', screenSelected);
   }
+  const cdRef = frameRefs.cd;
+  if (cdRef) {
+    const body = cdRef.section.querySelector('.frame-body');
+    const existing = body?.querySelector('.frame-status-overlay');
+    if (state.cdStatus) {
+      if (existing) existing.textContent = state.cdStatus;
+      else {
+        const ov = h('div', { class: 'frame-status-overlay', 'data-overlay': 'cd' }, state.cdStatus);
+        body?.appendChild(ov);
+      }
+    } else if (existing) existing.remove();
+  }
+}
+
+// M0-1130-AG: 손잡이 드래그. iframe 이 포인터를 가로채지 않도록 드래그 중엔 .dragging.
+function installResizeHandle(appId, handle, section) {
+  let start = null;
+  const onMove = (ev) => {
+    if (!start) return;
+    const dx = ev.clientX - start.cx;
+    const dy = ev.clientY - start.cy;
+    const w = Math.max(240, start.w + dx);
+    const h = Math.max(240, start.h + dy);
+    state.frame[appId] = { w, h };
+    state.viewport[appId] = { w, h };
+    applyFrameSize(appId);
+  };
+  const onUp = () => {
+    if (!start) return;
+    start = null;
+    section.classList.remove('dragging');
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    document.body.style.userSelect = '';
+  };
+  handle.addEventListener('mousedown', (ev) => {
+    ev.preventDefault();
+    const rect = section.getBoundingClientRect();
+    start = { cx: ev.clientX, cy: ev.clientY, w: rect.width, h: rect.height };
+    section.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+  handle.setAttribute('tabindex', '0');
+  handle.addEventListener('keydown', (ev) => {
+    if (ev.key !== ' ' && ev.key !== 'Enter') return;
+    ev.preventDefault();
+    const rect = section.getBoundingClientRect();
+    state.frame[appId] = { w: rect.width + 20, h: rect.height + 15 };
+    state.viewport[appId] = { ...state.frame[appId] };
+    applyFrameSize(appId);
+  });
+}
+
+// M0-1130-AG: CD 가 Welcome 이전에 멈추면 사유를 셸이 화면에 표시.
+let cdStatusTimer = null;
+function armCdStatusWatcher() {
+  if (cdStatusTimer) clearTimeout(cdStatusTimer);
+  cdStatusTimer = setTimeout(() => {
+    try {
+      const ref = frameRefs.cd;
+      if (!ref) return;
+      const doc = ref.iframe.contentDocument;
+      const bodyEl = doc && doc.body;
+      const count = bodyEl ? bodyEl.querySelectorAll('*').length : 0;
+      if (count < 5) {
+        const hasToken = (() => { try { return window.localStorage.getItem('cd_device_token') != null; } catch { return false; } })();
+        const reason = !doc
+          ? '손님 화면 연결 대기 — iframe 로드 안 됨'
+          : !hasToken
+            ? '손님 화면 연결 대기 — 토큰 없음 (셸 부팅 시 초기화됨)'
+            : '손님 화면 연결 대기 — 렌더 안 됨 (요소 ' + count + '개)';
+        state.cdStatus = reason;
+        render();
+      }
+    } catch (e) {
+      state.cdStatus = '손님 화면 연결 대기 — ' + (e.message || String(e));
+      render();
+    }
+  }, 6000);
 }
 
 function renderSelBar() {
