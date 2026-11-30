@@ -1,0 +1,34 @@
+{
+  "tasks": [
+    {
+      "id": "G-F001",
+      "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+      "pre_commit": "af24779",
+      "answer_commit": "87665d2",
+      "score_command": "npx vitest run __tests__/m1-1129-m-phone-chip-mask.test.ts",
+      "score_expected_seconds": 10,
+      "hidden_test": "__tests__/m1-1129-m-phone-chip-mask.test.ts",
+      "created": "2026-11-30"
+    },
+    {
+      "id": "G-F002",
+      "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+      "pre_commit": "b10ce29",
+      "answer_commit": "8cb317d",
+      "score_command": "npx vitest run __tests__/m3-1125-m-qris-cd-flow.test.ts",
+      "score_expected_seconds": 10,
+      "hidden_test": "__tests__/m3-1125-m-qris-cd-flow.test.ts",
+      "created": "2026-11-30"
+    },
+    {
+      "id": "G-F003",
+      "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+      "pre_commit": "8cb317d",
+      "answer_commit": "af24779",
+      "score_command": "npx vitest run __tests__/m2-1123-e-receipt-queue-num.test.ts",
+      "score_expected_seconds": 15,
+      "hidden_test": "__tests__/m2-1123-e-receipt-queue-num.test.ts",
+      "created": "2026-11-30"
+    }
+  ]
+}
