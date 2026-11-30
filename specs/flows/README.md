@@ -7,6 +7,7 @@
 | `pos-cd-sync.yaml` | 정답표 — 칸(id)별 given/when/expect/status (M2 관리) |
 | `pos-cd-sync.coverage.json` | 자동 생성 — 칸별 테스트 통과/실패/없음 (커밋 금지 아님) |
 | `pos-cd-sync.md` | 사람용 설명 문서 |
+| 시제품 (아티팩트) | https://claude.ai/artifact/5d7Ubqftu5wXsrqSCioYvA — 정답표 v1.1 35칸으로 그린 동작 모델 · Kyu 칸별 판정(맞아/다르게+메모)이 아티팩트 db `decisions/<칸id>` 에 저장 · 오케가 읽어 yaml `kyu_decision` 에 반영 · 링크 고정, 정답표가 바뀌면 새 판으로 갱신(R7) |
 
 ---
 
