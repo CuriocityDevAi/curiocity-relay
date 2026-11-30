@@ -804,7 +804,7 @@ function checkFolderGuardWithConfig(config) {
 // M1-1125-E: status/pipeline/ 추가 — pipeline-log jsonl 이 out-of-scope 오인 차단.
 // M2-1126-T: status/runners/ 삭제 — all.json·mem-log が STATUS_WT_PATH に移動したため REPO_ROOT では書かない.
 // M2-1127-L: events/ 추가 — main-guard 가 쓴 events 파일이 out-of-scope 오인 차단.
-const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/pipeline/', 'events/'];
+const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'events/'];
 // M1-1123-E REQ2: 충돌 자동 해소 대상 — 자동 생성 파일만 여기 해당.
 const AUTO_RESOLVE_PREFIXES = ['status/', 'hubs.json', 'index'];
 // M1-1123-L REQ1: 허브가 쓰는 파일 — ahead 커밋에 있어도 'manual' 로 중단하지 않는다.
@@ -3158,6 +3158,13 @@ async function ciWaitTick(config) {
         last_result: concl,
         queue_file: file.replace(REPO_ROOT + '/', ''),
       };
+      // ci_wait 보조 상태 파일을 claim.mjs done 전에 staged 상태로 만들어 같은 커밋에 번들링.
+      try {
+        const sidePath = join(REPO_ROOT, 'status', 'ci-wait', `${claim.id}.json`);
+        mkdirSync(dirname(sidePath), { recursive: true });
+        writeFileSync(sidePath, JSON.stringify(updated, null, 2) + '\n', 'utf8');
+        git(['add', '--', `status/ci-wait/${claim.id}.json`]);
+      } catch { /* noop */ }
       const doneArgs = [
         join(HERE, 'claim.mjs'), claim.id, 'done',
         `runner-${RUNNER_VERSION} · CI-WAIT 완료 · ${concl} · queue=${file.replace(REPO_ROOT + '/', '')} · targets=${targets.length}`,
@@ -3167,13 +3174,6 @@ async function ciWaitTick(config) {
       } catch (e) {
         log(claim.hub, `CI-WAIT done claim 실패 (${claim.id}): ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
       }
-      // ci_wait 보조 상태를 별도 로그 파일로 남김 (status/claims 가 종결되었으므로).
-      try {
-        const sidePath = join(REPO_ROOT, 'status', 'ci-wait', `${claim.id}.json`);
-        mkdirSync(dirname(sidePath), { recursive: true });
-        writeFileSync(sidePath, JSON.stringify(updated, null, 2) + '\n', 'utf8');
-        git(['add', '--', `status/ci-wait/${claim.id}.json`]);
-      } catch { /* noop */ }
     } finally {
       ciWaitInFlight.delete(claim.id);
     }

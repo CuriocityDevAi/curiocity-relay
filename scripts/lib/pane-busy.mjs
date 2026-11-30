@@ -23,7 +23,8 @@
 //   (1)~(4) 어느 것도 매치 안 돼 idle 로 판정 → head-moved 로 pane 종료.
 //   PR 생성·리뷰 완료 전에 세션 kill. v8.3.10 은 다음도 busy 로 본다:
 //   (5) `✻ Proofing…` · `✻ Reading…` · `✻ Searching…` 등 활동 스피너 (claude 가
-//        한 글자 verbs 로 현재 작업을 보여줄 때 반드시 ✻·✶ 로 시작하고 `…` 로 끝난다)
+//        한 글자 verbs 로 현재 작업을 보여줄 때 반드시 ✻·✶ 로 시작하고 `…` 로 끝난다).
+//        `*` 를 클래스에 포함하면 `* Testing...` 같은 markdown 불릿이 오탐됨 (R0-1130-M).
 //   (6) `(11m 27s · ↓ 30.0k tokens)` — 스트리밍 중 상태 라인 (답변 생성 중)
 //
 // 오탐 방지:
@@ -43,7 +44,7 @@ export const BUSY_PATTERNS = [
   /◼/u,                                       // (4) 진행 중 todo ◼
   /◻/u,                                       // (4) 대기 todo ◻
   // M1-1130-G:
-  /[✻✶*][ \t]+[A-Z][a-z]+(?:ing|ming|ting|zing|fing|aing)(?:…|\.\.\.)/u, // (5) ✻ Proofing…
+  /[✻✶][ \t]+[A-Z][a-z]+(?:ing|ming|ting|zing|fing|aing)(?:…|\.\.\.)/u,  // (5) ✻ Proofing…
   /\(\s*\d+\s*m?\s*\d*\s*s?\s*·\s*[↓↑]/u,                                // (6) "(11m 27s · ↓"
 ];
 

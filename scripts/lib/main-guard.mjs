@@ -41,6 +41,7 @@ export const RUNNER_SCOPE_PREFIXES = [
   'status/runners/',
   'status/hubs.json',
   'status/ci/',
+  'status/ci-wait/',
   'events/',
   'ledger/',
 ];

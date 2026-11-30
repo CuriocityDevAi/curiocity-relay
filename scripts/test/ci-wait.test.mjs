@@ -26,6 +26,7 @@ import {
   CI_WAIT_EXPIRY_MS,
 } from '../lib/ci-wait.mjs';
 import { isClaudePaneIdleFromScreen } from '../lib/pane-busy.mjs';
+import { RUNNER_SCOPE_PREFIXES } from '../lib/main-guard.mjs';
 
 test('parseCiWait: 기본 PR·run 혼합 블록', () => {
   const text = [
@@ -246,4 +247,38 @@ test('pane-busy: 리포트 본문 중 ✻ 유사자 없음 — idle', () => {
   // 리포트 전형적 문구.
   const screen = '# 리포트\n\n수정 결과: ...\n';
   assert.equal(isClaudePaneIdleFromScreen(screen), true);
+});
+
+// ───────── 수정 요청 1: status/ci-wait/ RUNNER_SCOPE_PREFIXES 미포함 (빨강 → 초록) ─────────
+
+test('수정 요청 1 (빨강): status/ci-wait/ 가 RUNNER_SCOPE_PREFIXES 에 없어 outOfScope 오탐', () => {
+  const path = 'status/ci-wait/M1-1130-G.json';
+  const inScope = RUNNER_SCOPE_PREFIXES.some((pre) => path.startsWith(pre));
+  assert.equal(inScope, true, 'status/ci-wait/ 가 scope 에 있어야 staged 파일이 foreign 으로 오탐되지 않음');
+});
+
+// ───────── 수정 요청 2: * 불릿 false-positive (빨강 → 초록) + 스피너 정상 사례 ─────────
+
+test('수정 요청 2 (빨강): * Testing... 이 busy 로 오탐됨', () => {
+  assert.equal(isClaudePaneIdleFromScreen('* Testing...'), true, '* 불릿은 idle 이어야 함');
+});
+
+test('수정 요청 2 (빨강): * Starting... 이 busy 로 오탐됨', () => {
+  assert.equal(isClaudePaneIdleFromScreen('* Starting...'), true, '* 불릿은 idle 이어야 함');
+});
+
+test('수정 요청 2 (빨강): * Building... 이 busy 로 오탐됨', () => {
+  assert.equal(isClaudePaneIdleFromScreen('* Building...'), true, '* 불릿은 idle 이어야 함');
+});
+
+test('수정 요청 2: - Testing... 불릿 — idle (수정 전후 모두 통과)', () => {
+  assert.equal(isClaudePaneIdleFromScreen('- Testing...'), true);
+});
+
+test('수정 요청 2: ✻ Proofing… 스피너 — busy', () => {
+  assert.equal(isClaudePaneIdleFromScreen('✻ Proofing…'), false);
+});
+
+test('수정 요청 2: ✶ Testing… 스피너 — busy', () => {
+  assert.equal(isClaudePaneIdleFromScreen('✶ Testing…'), false);
 });
