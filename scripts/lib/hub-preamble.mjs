@@ -1,13 +1,14 @@
-// scripts/lib/hub-preamble.mjs · M1-1125-C (v8.3)
+// scripts/lib/hub-preamble.mjs · M3-1130-T (v8.4)
 //
 // 허브 세션에 주입되는 상시 고정 preamble 조립.
 //
-// 세 조항을 합친다:
+// 네 조항을 합친다:
 //   ① REPORT_PATH (M1-1124-G): 리포트는 isolated 경로에만 쓴다 · git commit/push 금지.
 //   ② relay WORKTREE 전용 (M1-1124-N): relay(curiocity-relay) 작업은 반드시
 //      ~/projects/curiocity-relay-wts/<ID> worktree 에서. 러너 폴더
 //      (~/projects/curiocity-relay) 에서는 브랜치 생성 · 커밋 · rebase 금지.
 //   ③ "리포트는 마지막에 한 번" (M1-1125-C): 중간 리포트 제출로 세션 kill 유발 방지.
+//   ④ 세션 위생 (M3-1130-T): 테스트·빌드 출력 요약, 큰 파일 범위 지정 읽기 유도.
 //
 // 오늘 사고 A 재현:
 //   허브 M1-1124-J 가 러너 폴더(~/projects/curiocity-relay) 에서
@@ -33,6 +34,11 @@ export const DEFAULT_WORKTREE_RULE =
 // M1-1125-C: 중간 리포트 제출(세션 중 파일 저장 + git touch) → head-moved 오탐 kill 재발 방지 유도.
 export const DEFAULT_REPORT_ONCE_RULE =
   '리포트는 마지막에 한 번만 저장한다. 중간에 리포트 파일을 만들거나 수정했다가 지우지 말 것. 작업·커밋·PR 다 끝난 뒤 최종 요약만 리포트 파일에 쓴다.';
+
+// M3-1130-T: 세션 위생 — 테스트·빌드·로그 출력 요약, 큰 파일 범위 지정 읽기 유도.
+// cmux 화면 타이핑 시 개행 0 제약 준수 — 한 줄로 작성.
+export const DEFAULT_SESSION_HYGIENE_RULE =
+  '테스트·빌드·로그 출력은 전체를 대화에 들이지 말고 요약(| tail -40, 실패 목록, 숫자 줄)만 읽는다. 큰 파일은 필요한 부분만 범위를 지정해 읽는다.';
 
 // M1-1130-G: 허브 발부문에 복사해 넣을 "CI 대기 넘겨받기" 안내 (한 단락).
 //   오케가 발부문 끝에 그대로 붙여 넣는 용도. preamble 은 아님 — preamble 은
@@ -63,8 +69,10 @@ export function buildHubPreamble({
   reportPrefix = DEFAULT_REPORT_PATH_PREFIX,
   worktreeRule = DEFAULT_WORKTREE_RULE,
   reportOnceRule = DEFAULT_REPORT_ONCE_RULE,
+  sessionHygieneRule = DEFAULT_SESSION_HYGIENE_RULE,
   includeWorktreeRule = true,
   includeReportOnce = true,
+  includeSessionHygiene = false,  // M3-1130-T: 세션 위생 조항 포함 여부 (기본 off, v8.4 에서 true 로 호출)
 } = {}) {
   // M1-1125-C: `reportPath` alias (selftest 호환) — absReportPath 미지정 시 fallback.
   const abs = absReportPath || reportPath || null;
@@ -75,6 +83,8 @@ export function buildHubPreamble({
   }
   if (includeWorktreeRule && worktreeRule) parts.push(worktreeRule);
   if (includeReportOnce && reportOnceRule) parts.push(reportOnceRule);
+  // M3-1130-T: 세션 위생 조항
+  if (includeSessionHygiene && sessionHygieneRule) parts.push(sessionHygieneRule);
   const joined = parts.join(' ').replace(/[\r\n]+/g, ' ');
   // M1-1125-C: 개행 0 어설션 (837c6c1 재발 방지). cmux 타이핑 시 zsh quote> 에 갇히는 것 원천 차단.
   if (joined.includes('\n') || joined.includes('\r')) {

@@ -28,6 +28,14 @@
     ],
     "no_ci_repos": ["curiocity-relay", "curiocity-devai-method"]
   },
+  "resume": {
+    "note": "M3-1130-T: 세션 이어가기 설정. max_context_tokens 초과 시 새 세션으로 시작.",
+    "max_context_tokens": 120000
+  },
+  "knowledge": {
+    "note": "M3-1130-T: 발견메모 설정. 세션 종료 후 리포트에서 '## 다음 허브가 알아야 할 것' 절을 추출해 knowledge/<repo>.md 에 덧붙임.",
+    "max_lines_prepend": 150
+  },
   "hubs": {
     "m0": {
       "cwd": "/Users/kyu.lee/projects/storeport",
