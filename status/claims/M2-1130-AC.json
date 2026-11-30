@@ -1,7 +1,8 @@
 {
   "id": "M2-1130-AC",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-11-30T16:08:41.944Z",
-  "note": "runner-v8.7.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1130-AC.log"
+  "state": "blocked",
+  "at": "2026-11-30T17:09:13.674Z",
+  "note": "timeout 60m · runner-v8.7.0 cmux-split · pane 유지 (C-c + /exit 전송) · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1130-AC.log",
+  "blocked_by": "oke"
 }
