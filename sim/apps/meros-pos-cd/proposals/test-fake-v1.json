@@ -1,0 +1,11 @@
+{
+  "id": "test-fake-v1",
+  "name": "테스트 가짜 제안 v1",
+  "note": "지금 코드 빌드 복사본 · 상단 띠 1개 (G4 전환 E2E 용)",
+  "builds": {
+    "pos": "/proposals/test-fake-v1/pos/index.html",
+    "cd": "/proposals/test-fake-v1/cd/index.html"
+  },
+  "serverPatch": null,
+  "_createdAt": "2026-11-30T17:28:36.068Z"
+}

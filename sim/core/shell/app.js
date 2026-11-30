@@ -20,7 +20,7 @@ const SHELL_STEPS_STORAGE = '__shell_steps__';
 // 예전 CD app state (cd_device_token / cd_snap_mock) 가 남아 손님 화면이 pair/스플래시에서
 // 멈추는 문제. 셸과 CD iframe 은 같은 origin (127.0.0.1:8095) 이므로
 // window.localStorage 를 공유 → 셸 부팅 때 버전 표식이 바뀌면 알려진 CD 키를 비워 Welcome 복귀.
-const SHELL_BOOT_VER = 'M0-1130-AG';
+const SHELL_BOOT_VER = 'M0-1130-AH';
 const CD_RESET_KEYS = ['cd_device_token', 'cd_snap_mock'];
 function resetCdStartState() {
   const out = { ver: SHELL_BOOT_VER, prevVer: null, reset: false, cleared: [], error: null };
@@ -70,6 +70,12 @@ const state = {
   viewport: { pos: { w: 820, h: 500 }, cd: { w: 520, h: 500 } }, // 하위호환 — trace 기록용
   serverState: null,
   cdStatus: null,
+  // M0-1130-AH G3: names 테이블 미등록 testid 추적 — 이름표에 "이름 미등록" 표시 + 리포트.
+  missingNames: {},
+  // M0-1130-AH G1: 좁은 창에서 두 프레임을 같은 배율로 함께 축소 (1.0 = 원본).
+  shellFit: 1.0,
+  // M0-1130-AH G4: iframe 에 로드된 propVer. state.propVer 와 다르면 iframe 재로드 필요.
+  propIframeVer: 0,
 };
 
 const root = document.getElementById('root');
@@ -112,8 +118,13 @@ function badgeClass(stt) {
 function nameOf(app, testid) {
   const table = state.names[app] || {};
   const row = table[testid];
-  if (!row) return { ko: testid, code: '', where: app };
-  return { ko: row.ko ?? testid, code: row.code ?? '', where: row.screen ?? app };
+  if (!row) {
+    // M0-1130-AH G3: 미등록 testid 기록 · "이름 미등록" 표기.
+    const key = app + ':' + testid;
+    if (!state.missingNames[key]) state.missingNames[key] = { app, testid, firstSeen: Date.now() };
+    return { ko: '이름 미등록', code: testid, where: app, missing: true };
+  }
+  return { ko: row.ko ?? testid, code: row.code ?? '', where: row.screen ?? app, missing: false };
 }
 
 // M0-1130-AG: frame 크기에 맞춰 stage scale 계산. 비율 유지 · 잘림 없음 (letterbox 허용).
@@ -184,22 +195,48 @@ async function loadConfig() {
   state.pathId = state.paths[0]?.id ?? null;
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
-  // M0-1130-AG: device = 각 앱의 원본 크기 (config apps[].size) · frame = 초기 보이는 크기.
-  // frame 기본값은 device 를 shell 가로폭 (약 820/520) 안에 들어가도록 축소.
+  // M0-1130-AG: device = 각 앱의 원본 크기 (config apps[].size).
+  // M0-1130-AH G1: frame 초기값은 config 의 frameDefault 우선, 없으면 1440 기준 자동 축소.
   for (const app of state.config.apps || []) {
     if (!app.size) continue;
     state.device[app.id] = { w: app.size.w, h: app.size.h };
-    const maxFrameW = app.id === 'pos' ? 820 : 520;
-    const maxFrameH = 620;
-    const k = Math.min(maxFrameW / app.size.w, maxFrameH / app.size.h, 1);
-    state.frame[app.id] = {
-      w: Math.round(app.size.w * k) + 2,
-      h: Math.round(app.size.h * k) + 34 + 2, // +34: frame-head
-    };
+    if (app.frameDefault?.w && app.frameDefault?.h) {
+      state.frame[app.id] = { w: app.frameDefault.w, h: app.frameDefault.h };
+    } else {
+      const maxFrameW = app.id === 'pos' ? 820 : 520;
+      const maxFrameH = 500;
+      const k = Math.min(maxFrameW / app.size.w, maxFrameH / app.size.h, 1);
+      state.frame[app.id] = {
+        w: Math.round(app.size.w * k) + 2,
+        h: Math.round(app.size.h * k) + 34 + 2,
+      };
+    }
     state.viewport[app.id] = { ...state.frame[app.id] };
   }
   render();
   armCdStatusWatcher();
+  // M0-1130-AH G1: 창 리사이즈 → 좁으면 두 프레임을 비율 유지로 함께 축소.
+  installShellFitWatcher();
+}
+
+// M0-1130-AH G1: 창 폭이 좁으면 .frames 안에서 두 프레임을 같은 배율로 축소.
+// 정책: 두 frame.w + gap 이 사용 가능한 폭을 넘으면 shellFit 를 그에 맞춰 조정.
+function installShellFitWatcher() {
+  const apply = () => {
+    const container = document.querySelector('.frames');
+    if (!container) return;
+    const avail = Math.max(300, container.getBoundingClientRect().width);
+    const want = (state.frame.pos?.w ?? 820) + 12 + (state.frame.cd?.w ?? 520);
+    const fit = want > avail ? Math.max(0.3, avail / want) : 1.0;
+    if (Math.abs(state.shellFit - fit) > 0.01) {
+      state.shellFit = fit;
+      for (const app of (state.config?.apps ?? [])) applyFrameSize(app.id);
+    }
+  };
+  window.addEventListener('resize', apply);
+  apply();
+  // 셸 폭이 실제로 결정된 뒤 한 번 더 (iframe · 폰트 로드 후).
+  setTimeout(apply, 300);
 }
 
 function defaultPaths() {
@@ -414,6 +451,7 @@ function ensureShell() {
   shellSlots = {
     armed: mk('armed'),
     header: mk('header'),
+    propBanner: mk('prop-banner'),
     hint: mk('hint'),
     frames: mk('frames'),
     selBar: mk('sel-bar'),
@@ -423,6 +461,7 @@ function ensureShell() {
   root.replaceChildren(
     shellSlots.armed,
     shellSlots.header,
+    shellSlots.propBanner,
     shellSlots.hint,
     shellSlots.frames,
     shellSlots.selBar,
@@ -492,6 +531,23 @@ function render() {
   slots.hint.replaceChildren(h('div', { class: 'hint' },
     '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
+  // M0-1130-AH G4: 제안 전환 띠 — propVer > 0 일 때만.
+  if (state.propVer > 0 && state.proposals[state.propVer - 1]) {
+    const p = state.proposals[state.propVer - 1];
+    const hasBuilds = !!(p.builds?.pos && p.builds?.cd);
+    const diffN = state.currentStep || 0;
+    slots.propBanner.replaceChildren(h('div', { class: 'prop-banner', 'data-testid-banner': 'prop-banner' }, [
+      h('span', {}, [
+        h('b', {}, '제안 ' + state.propVer + ' 보는 중'),
+        ' · ' + (p.name || '') + (hasBuilds ? '' : ' (빌드 없음 — 지금 코드 유지)'),
+        h('span', { class: 'prop-note' }, '  · 지금 코드와 다른 단계 ' + diffN + '개 재생'),
+      ]),
+      h('button', { class: 'clear-btn', onClick: () => { state.propVer = 0; render(); } }, '지금 코드 (0)'),
+    ]));
+  } else {
+    slots.propBanner.replaceChildren();
+  }
+
   renderFramesInto(slots.frames);
 
   if (state.sel.length > 0) slots.selBar.replaceChildren(renderSelBar());
@@ -544,18 +600,27 @@ function renderPropPopover() {
 }
 
 // M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.
+// M0-1130-AH G1: shellFit 가 1 미만이면 frame 외곽 크기도 함께 축소해 두 프레임이 나란히 들어가게.
 function applyFrameSize(appId) {
   const ref = frameRefs[appId];
   if (!ref) return;
   const f = state.frame[appId];
   const d = state.device[appId];
-  ref.section.style.width = f.w + 'px';
-  ref.section.style.height = f.h + 'px';
+  const sf = state.shellFit || 1.0;
+  const visW = Math.round(f.w * sf);
+  const visH = Math.round(f.h * sf);
+  ref.section.style.width = visW + 'px';
+  ref.section.style.height = visH + 'px';
   ref.stage.style.width = d.w + 'px';
   ref.stage.style.height = d.h + 'px';
-  const k = computeScale(appId);
+  // M0-1130-AH: frame-head 실측 (select/button 자식 때문에 font-size 12px 만으로는 부족 — 보통 40px).
+  const headEl = ref.section.querySelector('.frame-head');
+  const headH = headEl ? headEl.offsetHeight : 40;
+  const bodyW = Math.max(100, visW);
+  const bodyH = Math.max(100, visH - headH);
+  const k = Math.min(bodyW / d.w, bodyH / d.h);
   ref.stage.style.transform = 'scale(' + k + ')';
-  if (ref.sizeLabel) ref.sizeLabel.textContent = (f.w + '×' + f.h + ' · ' + d.w + '×' + d.h + ' · ×' + k.toFixed(2));
+  if (ref.sizeLabel) ref.sizeLabel.textContent = (visW + '×' + visH + ' · ' + d.w + '×' + d.h + ' · ×' + k.toFixed(2) + (sf < 0.99 ? ' · fit ' + sf.toFixed(2) : ''));
 }
 
 function renderFramesInto(slot) {
@@ -656,6 +721,79 @@ function renderFramesInto(slot) {
         body?.appendChild(ov);
       }
     } else if (existing) existing.remove();
+  }
+  // M0-1130-AH G4: propVer 바뀌면 iframe src 교체 (제안 빌드로 전환).
+  if (state.propVer !== state.propIframeVer) switchPropIframes();
+  // M0-1130-AH G3: 선택 상태 → 프레임 안 이름표 오버레이 다시 그리기.
+  renderNameLabelsInFrames();
+}
+
+// M0-1130-AH G4: propVer 에 따라 iframe src 교체 + 현재 단계까지 replay.
+function switchPropIframes() {
+  const target = state.propVer;
+  const baseByApp = { pos: '/pos/index.html', cd: '/cd/index.html' };
+  if (target > 0) {
+    const p = state.proposals[target - 1];
+    if (p?.builds?.pos && p?.builds?.cd) {
+      baseByApp.pos = p.builds.pos;
+      baseByApp.cd  = p.builds.cd;
+    } else {
+      // 빌드 없는 제안 — 전환 불가 · 지금 코드 유지 · 사용자에게 알림
+      state.cdStatus = '제안 "' + (p?.name ?? target) + '" 에 빌드가 없어서 전환 생략';
+      state.propVer = state.propIframeVer;
+      render();
+      return;
+    }
+  }
+  const upToN = state.currentStep || 0;
+  for (const appId of APP_IDS) {
+    const ref = frameRefs[appId];
+    if (!ref) continue;
+    ref.iframe.setAttribute('data-src', baseByApp[appId]);
+    ref.iframe.src = baseByApp[appId] + '?_t=' + Date.now();
+  }
+  state.propIframeVer = target;
+  setTimeout(() => replayTo(upToN), 1500);
+}
+
+// M0-1130-AH G3: 선택된 부품 바로 옆에 이름표 오버레이.
+// iframe 내부에 그릴 수 없으므로 frame-body 안 (프레임 좌표계) 에 그린다.
+// 선택된 아이템의 rect (iframe 내부 좌표) 에 stage transform scale 을 반영해 변환.
+function renderNameLabelsInFrames() {
+  for (const appId of APP_IDS) {
+    const ref = frameRefs[appId];
+    if (!ref) continue;
+    const body = ref.section.querySelector('.frame-body');
+    if (!body) continue;
+    // 기존 라벨 정리
+    body.querySelectorAll('.name-label').forEach((n) => n.remove());
+    const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert');
+    if (myItems.length === 0) continue;
+    const d = state.device[appId];
+    const sf = state.shellFit || 1.0;
+    const visW = Math.round(state.frame[appId].w * sf);
+    const visH = Math.round(state.frame[appId].h * sf);
+    const bodyW = Math.max(100, visW);
+    const bodyH = Math.max(100, visH - 34);
+    const k = Math.min(bodyW / d.w, bodyH / d.h);
+    myItems.forEach((it, i) => {
+      const info = nameOf(it.app, it.testid);
+      const r = it.rect || { x: 0, y: 0, w: 0, h: 0 };
+      // frame-body 안 좌표 = rect * k.
+      const left = Math.round((r.x + r.w) * k + 4);
+      const top  = Math.max(2, Math.round(r.y * k - 2));
+      const label = h('div', {
+        class: 'name-label' + (info.missing ? ' missing' : ''),
+        'data-testid-label': it.testid,
+        style: { left: left + 'px', top: top + 'px' },
+      }, [
+        myItems.length > 1 ? h('span', { class: 'num' }, String(i + 1)) : null,
+        h('span', { class: 'ko' }, info.ko),
+        h('span', { class: 'code' }, info.code || it.testid),
+        h('span', { class: 'where' }, info.where),
+      ]);
+      body.appendChild(label);
+    });
   }
 }
 

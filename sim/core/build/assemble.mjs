@@ -35,6 +35,22 @@ const outArg = outArgFull
   ? outArgFull.slice(6)
   : (outIdx >= 0 ? args[outIdx + 1] : null);
 
+// M0-1130-AH G4: --proposal <id> 모드 — 제안용 추가 빌드를 OUT_DIR/proposals/<id>/ 로 넣는다.
+// 메인 OUT_DIR 는 지우지 않고, 어댑터 proposals/<id>.json 메타파일을 생성/갱신한다.
+function argVal(flag) {
+  const full = args.find(a => a.startsWith(flag + '='));
+  if (full) return full.slice(flag.length + 1);
+  const i = args.indexOf(flag);
+  if (i >= 0 && args[i + 1] && !args[i + 1].startsWith('--')) return args[i + 1];
+  return null;
+}
+const proposalId = argVal('--proposal');
+const proposalName = argVal('--name');
+const proposalNote = argVal('--note');
+const proposalPosDist = argVal('--pos-dist');
+const proposalCdDist  = argVal('--cd-dist');
+const proposalServerPatch = argVal('--server-patch');
+
 // 어댑터 경로 해석 — 다음 순서로 시도:
 //   1) REPO_ROOT/<arg>            (e.g. "sim/apps/meros-pos-cd")
 //   2) REPO_ROOT/sim/<arg>        (e.g. "apps/meros-pos-cd")  ← 설계서 안내용
@@ -71,6 +87,55 @@ if (outDir === adapterDir || outDir.startsWith(adapterDir + path.sep)) {
   console.error(`[assemble] 오류: 출력 경로(${outDir})가 어댑터 소스와 겹침 — 중단`);
   process.exit(1);
 }
+
+// M0-1130-AH G4: --proposal 모드는 OUT_DIR 를 지우지 않고 proposals/<id>/ 서브디렉토리만 다룬다.
+if (proposalId) {
+  if (!fs.existsSync(outDir)) {
+    console.error(`[assemble][proposal] OUT_DIR 가 없음: ${outDir} — 메인 빌드를 먼저 실행하세요`);
+    process.exit(1);
+  }
+  if (!proposalPosDist || !proposalCdDist) {
+    console.error('[assemble][proposal] --pos-dist 와 --cd-dist 가 필수입니다');
+    process.exit(1);
+  }
+  const propRoot = path.join(outDir, 'proposals', proposalId);
+  fs.rmSync(propRoot, { recursive: true, force: true });
+  fs.mkdirSync(propRoot, { recursive: true });
+  console.log(`[assemble][proposal] id=${proposalId} → ${propRoot}`);
+
+  const specs = [
+    { id: 'pos', src: path.resolve(proposalPosDist), dst: path.join(propRoot, 'pos'), base: `proposals/${proposalId}/pos` },
+    { id: 'cd',  src: path.resolve(proposalCdDist),  dst: path.join(propRoot, 'cd'),  base: `proposals/${proposalId}/cd`,  rewriteCdLegacy: true },
+  ];
+  for (const s of specs) {
+    if (!fs.existsSync(s.src)) {
+      console.error(`[assemble][proposal][${s.id}] dist 없음: ${s.src}`);
+      process.exit(1);
+    }
+    copyDir(s.src, s.dst);
+    rewriteHtmlBase(path.join(s.dst, 'index.html'), s.base, { rewriteCdLegacy: !!s.rewriteCdLegacy });
+    console.log(`[assemble][proposal][${s.id}] 복사+재작성 완료`);
+  }
+
+  const metaPath = path.join(adapterDir, 'proposals', `${proposalId}.json`);
+  const meta = {
+    id: proposalId,
+    name: proposalName ?? proposalId,
+    note: proposalNote ?? '',
+    builds: {
+      pos: `/proposals/${proposalId}/pos/index.html`,
+      cd:  `/proposals/${proposalId}/cd/index.html`,
+    },
+    serverPatch: proposalServerPatch ? path.basename(proposalServerPatch) : null,
+    _createdAt: new Date().toISOString(),
+  };
+  fs.mkdirSync(path.dirname(metaPath), { recursive: true });
+  fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+  console.log(`[assemble][proposal] 메타 기록: ${metaPath}`);
+  console.log('[assemble][proposal] 완료 — serve.mjs 재시작 없이도 반영됨 (sim-config 재읽음)');
+  process.exit(0);
+}
+
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 console.log(`[assemble] 출력: ${outDir}`);
@@ -91,12 +156,16 @@ function copyDir(src, dest) {
   return true;
 }
 
-function rewriteHtmlBase(htmlPath, base) {
+function rewriteHtmlBase(htmlPath, base, options = {}) {
   // <link href="/_expo/ → <link href="/base/_expo/
   // <script src="/_expo/ → <script src="/base/_expo/
   // 절대 경로(/assets/, /_expo/) → 상대 경로 (./assets/, ./_expo/)
   if (!fs.existsSync(htmlPath)) return;
   let html = fs.readFileSync(htmlPath, 'utf8');
+  // M0-1130-AH G4: 제안 빌드는 CD 원본의 절대 경로 `/customer-display-web/cd/` 를 먼저 교체.
+  if (options.rewriteCdLegacy) {
+    html = html.replace(/\/customer-display-web\/cd\//g, `/${base}/`);
+  }
   // /_expo/ → /base/_expo/
   html = html.replace(/\/_expo\//g, `/${base}/_expo/`);
   // /assets/ → /base/assets/ (favicon 등)

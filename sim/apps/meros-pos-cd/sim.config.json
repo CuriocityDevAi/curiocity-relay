@@ -8,6 +8,7 @@
       "dist": "pos",
       "build": "build/pos.sh",
       "size": { "w": 1194, "h": 834 },
+      "frameDefault": { "w": 820, "h": 500 },
       "presets": [
         {
           "name": "iPad Pro 11 가로",
@@ -29,6 +30,7 @@
       "dist": "cd",
       "build": "build/cd.sh",
       "size": { "w": 820, "h": 1180 },
+      "frameDefault": { "w": 520, "h": 500 },
       "presets": [
         {
           "name": "iPad 세로 (normal bp)",
