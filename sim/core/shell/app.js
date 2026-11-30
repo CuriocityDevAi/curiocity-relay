@@ -90,7 +90,22 @@ function nameOf(app, testid) {
   return { ko: row.ko ?? testid, code: row.code ?? '', where: row.screen ?? app };
 }
 
+// 저장 어댑터 — 아티팩트(브라우저만)판에서는 window.__sim_api__ 가 세팅됨.
+// 서버판(serve.mjs)에서는 미설정 → HTTP fallback.
+const simApi = typeof window !== 'undefined' ? window.__sim_api__ : null;
+
 async function postJson(path, body) {
+  if (simApi) {
+    try {
+      if (path === '/sim/inbox') return await simApi.saveInbox(body);
+      if (path === '/sim/approvals') return await simApi.saveApproval(body);
+      if (path === '/sim/path-status') return await simApi.savePathStatus(body);
+      if (path === '/sim/server-state') return await simApi.setServerState(body?.state);
+    } catch (e) {
+      console.warn('[shell] adapter POST', path, 'failed:', e.message);
+      return { ok: false, error: e.message };
+    }
+  }
   try {
     const res = await fetch(path, {
       method: 'POST',
@@ -106,6 +121,15 @@ async function postJson(path, body) {
 }
 
 async function getJson(path) {
+  if (simApi) {
+    try {
+      if (path === '/sim-config.json' || path === '/sim/config') return await simApi.getConfig();
+      if (path === '/sim/server-state') return await simApi.getServerState();
+    } catch (e) {
+      console.warn('[shell] adapter GET', path, 'failed:', e.message);
+      return null;
+    }
+  }
   try {
     const res = await fetch(path);
     if (!res.ok) throw new Error('status ' + res.status);
@@ -471,7 +495,8 @@ function renderFrames() {
   const wrap = h('div', { class: 'frames' });
   for (const app of (state.config?.apps ?? [])) {
     const vw = state.viewport[app.id] ?? { w: 800, h: 500 };
-    const src = app.id === 'pos' ? '/pos/index.html' : (app.id === 'cd' ? '/cd/index.html' : '/' + app.id + '/index.html');
+    const iframeBase = (typeof window !== 'undefined' && window.__sim_iframe_base__) || '/';
+    const src = iframeBase + app.id + '/index.html';
     const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
     wrap.appendChild(h('section', {
       class: 'frame',
