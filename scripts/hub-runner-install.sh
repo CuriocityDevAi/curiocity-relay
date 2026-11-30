@@ -20,8 +20,8 @@
 
 set -euo pipefail
 
-TARGET_RUNNER="${TARGET:-hub-runner-v8.7.mjs}"
-FALLBACK_RUNNER="${FALLBACK:-hub-runner-v8.6.mjs}"
+TARGET_RUNNER="${TARGET:-hub-runner-v8.8.mjs}"
+FALLBACK_RUNNER="${FALLBACK:-hub-runner-v8.7.mjs}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
