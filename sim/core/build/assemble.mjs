@@ -273,6 +273,41 @@ for (const app of config.apps) {
   console.log(`[assemble][${appId}] base path 재작성 완료`);
 }
 
+// ── 등록된 제안 빌드 복사 (M0-1201-B) ──────────────────────────────────────────
+// proposals/*.json 중 sourceDist.pos / sourceDist.cd 를 가진 항목을 OUT_DIR/proposals/<id>/
+// 로 복사한다. 이 단계가 없으면 OUT_DIR 재생성 때 proposals/ 가 함께 지워져 키 1 이
+// "빌드 없음" 으로 떨어진다 (M0-1201-B 모티브 — switchPropIframes app.js:916-920).
+//
+// `--proposal` 하위 명령은 외부 빌드 대본에서 사용. 여기서는 등록된 메타만 보고 복사만 함.
+{
+  const propsAdapterDir = path.join(adapterDir, 'proposals');
+  if (fs.existsSync(propsAdapterDir)) {
+    for (const f of fs.readdirSync(propsAdapterDir).filter(x => x.endsWith('.json')).sort()) {
+      const metaPath = path.join(propsAdapterDir, f);
+      let meta;
+      try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch { continue; }
+      const src = meta.sourceDist;
+      if (!src?.pos || !src?.cd) continue;
+      const pid = meta.id ?? f.replace(/\.json$/, '');
+      const expandHome = (p) => p.startsWith('~') ? path.join(HOME, p.slice(1)) : p;
+      const posSrc = path.resolve(expandHome(src.pos));
+      const cdSrc = path.resolve(expandHome(src.cd));
+      if (!fs.existsSync(posSrc) || !fs.existsSync(cdSrc)) {
+        console.warn(`[assemble][proposal:${pid}] sourceDist 누락 — 건너뜀 (pos=${posSrc} cd=${cdSrc})`);
+        continue;
+      }
+      const propRoot = path.join(outDir, 'proposals', pid);
+      fs.rmSync(propRoot, { recursive: true, force: true });
+      fs.mkdirSync(propRoot, { recursive: true });
+      copyDir(posSrc, path.join(propRoot, 'pos'));
+      rewriteHtmlBase(path.join(propRoot, 'pos', 'index.html'), `proposals/${pid}/pos`);
+      copyDir(cdSrc, path.join(propRoot, 'cd'));
+      rewriteHtmlBase(path.join(propRoot, 'cd', 'index.html'), `proposals/${pid}/cd`, { rewriteCdLegacy: true });
+      console.log(`[assemble][proposal:${pid}] 복사·재작성 완료 (sourceDist)`);
+    }
+  }
+}
+
 // ── bridge.js 복사 ────────────────────────────────────────────────────────────
 const bridgeSrc = path.resolve(HOME, 'curiocity-live/M1-1130-X/bridge.js');
 const bridgeDest = path.join(outDir, 'bridge.js');

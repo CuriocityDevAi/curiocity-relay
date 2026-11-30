@@ -224,11 +224,13 @@ async function loadConfig() {
   for (const app of state.config.apps || []) {
     if (!app.size) continue;
     state.device[app.id] = { w: app.size.w, h: app.size.h };
+    // M0-1201-B: 1440×900 스크롤 없음을 위해 기본 프레임 높이를 420 안으로.
+    //   (frameDefault.h 가 더 크면 그 값을 우선하되 420 으로 캡).
     if (app.frameDefault?.w && app.frameDefault?.h) {
-      state.frame[app.id] = { w: app.frameDefault.w, h: app.frameDefault.h };
+      state.frame[app.id] = { w: app.frameDefault.w, h: Math.min(app.frameDefault.h, 420) };
     } else {
       const maxFrameW = app.id === 'pos' ? 820 : 520;
-      const maxFrameH = 500;
+      const maxFrameH = 400;
       const k = Math.min(maxFrameW / app.size.w, maxFrameH / app.size.h, 1);
       state.frame[app.id] = {
         w: Math.round(app.size.w * k) + 2,
@@ -667,20 +669,21 @@ function render() {
   slots.hint.replaceChildren(h('div', { class: 'hint' },
     '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
-  // M0-1130-AH G4 · M0-1130-AI: 제안 전환 띠 — propVer > 0 일 때만.
-  //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중").
-  //   서버 overlay 가 로딩되면 "서버 overlay" 배지 + 시계 빨리 감기 버튼 (+10s, +30s).
+  // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
+  //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
+  //   서버 overlay 가 로딩되면 시계 빨리 감기 버튼 (+10s, +30s) 을 띠 안에 노출.
+  //   빌드 없는 제안은 조용히 되돌리지 않고 "빌드 없음 — 지금 코드 유지" 를 띠에 적어 둔다.
   if (state.propVer > 0 && state.proposals[state.propVer - 1]) {
     const p = state.proposals[state.propVer - 1];
     const hasBuilds = !!(p.builds?.pos && p.builds?.cd);
     const hasOverlay = !!(p.data?.serverOverlay);
     const diffN = state.currentStep || 0;
     slots.propBanner.replaceChildren(h('div', { class: 'prop-banner', 'data-testid-banner': 'prop-banner' }, [
-      h('span', {}, [
+      h('span', { class: 'prop-banner-main' }, [
         h('b', {}, '제안 ' + p.id + ' 보는 중'),
-        ' · ' + (p.name || '') + (hasBuilds ? '' : ' (빌드 없음 — 지금 코드 유지)'),
-        hasOverlay ? h('span', { class: 'prop-note', 'data-testid-overlay': 'server-overlay-on' }, '  · 서버 overlay 로딩됨') : null,
-        h('span', { class: 'prop-note' }, '  · 지금 코드와 다른 단계 ' + diffN + '개 재생'),
+        h('span', { class: 'prop-note' }, ' · 지금 코드와 다른 단계 ' + diffN + '개'),
+        hasBuilds ? null : h('span', { class: 'prop-note prop-no-build', 'data-testid-prop-nobuild': '1' }, ' · 빌드 없음 — 지금 코드 유지'),
+        hasOverlay ? h('span', { class: 'prop-note', 'data-testid-overlay': 'server-overlay-on' }, ' · 서버 overlay 로딩됨') : null,
       ]),
       hasOverlay ? h('span', { class: 'prop-clock', 'data-testid-clock': 'clock-ff' }, [
         h('span', { class: 'prop-clock-label' }, '시계 빨리 감기'),
@@ -758,15 +761,28 @@ function renderPropPopover() {
   if (state.proposals.length === 0) {
     return h('div', { class: 'popover props' }, [h('div', { style: 'padding:8px;font-size:12px;color:#5E5E59' }, '제안 없음 — model proposal.mjs 출력 대기')]);
   }
+  // M0-1201-B: 빌드 없는 제안은 "빌드 없음" 뱃지로 표시 · 테스트 제안은 "테스트" 로.
   return h('div', { class: 'popover props' },
-    state.proposals.map((p, i) => h('button', {
-      class: 'path-row' + (state.propVer === i + 1 ? ' cur' : ''),
-      onClick: () => { state.propVer = i + 1; state.propOpen = false; render(); },
-      style: 'display:flex;flex-direction:column;gap:2px;padding:8px;border:0;border-radius:8px;font-size:13px;background:' + (state.propVer === i + 1 ? '#F0F0EC' : '#fff'),
-    }, [
-      h('span', { style: 'font-weight:600' }, p.name || ('제안 ' + (i + 1))),
-      h('span', { style: 'font-size:12px;color:#5E5E59;text-align:left' }, p.note || ''),
-    ])));
+    state.proposals.map((p, i) => {
+      const hasBuilds = !!(p.builds?.pos && p.builds?.cd);
+      const isTest = !!(p.data?.test);
+      return h('button', {
+        class: 'path-row prop-row' + (state.propVer === i + 1 ? ' cur' : '') + (hasBuilds ? '' : ' no-build'),
+        'data-testid-prop-row': 'prop-' + (p.id || i + 1),
+        'data-has-builds': hasBuilds ? '1' : '0',
+        onClick: () => { state.propVer = i + 1; state.propOpen = false; render(); },
+      }, [
+        h('span', { class: 'prop-row-head' }, [
+          h('span', { class: 'prop-row-key' }, String(i + 1)),
+          h('span', { class: 'prop-row-name' }, p.name || ('제안 ' + (i + 1))),
+          !hasBuilds
+            ? h('span', { class: 'prop-row-badge no-build', 'data-testid-prop-row-nobuild': '1' }, '빌드 없음')
+            : null,
+          isTest ? h('span', { class: 'prop-row-badge test' }, '테스트') : null,
+        ]),
+        p.note ? h('span', { class: 'prop-row-note' }, p.note) : null,
+      ]);
+    }));
 }
 
 // M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.
@@ -899,6 +915,9 @@ function renderFramesInto(slot) {
 }
 
 // M0-1130-AH G4 · M0-1130-AI: propVer 에 따라 iframe src 교체 + 가짜 서버 라우트 swap + replay.
+// M0-1201-B: 빌드 없는 제안을 선택하면 더 이상 조용히 propVer 를 0 으로 되돌리지 않는다.
+//   대신 propVer 를 유지해 띠(banner)·드롭다운이 "빌드 없음 — 지금 코드 유지" 상태를
+//   그대로 보여 주고, iframe 은 지금 코드(base) 로만 로드한다.
 function switchPropIframes() {
   const target = state.propVer;
   // M0-1130-AJ: 지금 코드 복귀는 각 앱 iframeUrlFor 로 (CD 는 /customer-display-web/).
@@ -907,15 +926,17 @@ function switchPropIframes() {
     baseByApp[app.id] = iframeUrlFor(app);
   }
   let targetProp = null;
+  let hasBuilds = false;
   if (target > 0) {
     targetProp = state.proposals[target - 1];
-    if (targetProp?.builds?.pos && targetProp?.builds?.cd) {
+    hasBuilds = !!(targetProp?.builds?.pos && targetProp?.builds?.cd);
+    if (hasBuilds) {
       baseByApp.pos = targetProp.builds.pos;
       baseByApp.cd  = targetProp.builds.cd;
     } else {
-      // 빌드 없는 제안 — 전환 불가 · 지금 코드 유지 · 사용자에게 알림
-      state.cdStatus = '제안 "' + (targetProp?.name ?? target) + '" 에 빌드가 없어서 전환 생략';
-      state.propVer = state.propIframeVer;
+      // 빌드 없는 제안: propVer 유지 → 띠·드롭다운이 "빌드 없음" 설명 그대로 유지.
+      // iframe 은 지금 코드로 그대로 둔다. propIframeVer 를 목표값에 맞춰 더 이상 재진입 안 하게.
+      state.propIframeVer = target;
       render();
       return;
     }

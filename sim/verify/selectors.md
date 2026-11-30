@@ -1,6 +1,6 @@
 # sim/verify/selectors.md — v3 셸 셀렉터 표
 
-> 기준: sim/core/shell/app.js · d9aaf0f (M0-1201-A v3)
+> 기준: sim/core/shell/app.js · M0-1201-A v3 + M0-1201-B 패치
 > 형식: 항목 → 셀렉터 → 셸 파일:줄
 
 ## 헤더 / 전역
@@ -19,9 +19,22 @@
 |------|--------|---------|
 | 제안 띠 | `[data-testid-banner="prop-banner"]` / `.prop-banner` | app.js:678 |
 | 서버 overlay 배지 | `[data-testid-overlay="server-overlay-on"]` | app.js:682 |
+| 빌드 없음 뱃지 (띠) | `[data-testid-prop-nobuild="1"]` | app.js:682 |
 | 시계 빨리 감기 10s | `[data-testid-clock-ff="10"]` | app.js:687 |
 | 시계 빨리 감기 30s | `[data-testid-clock-ff="30"]` | app.js:688 |
-| ⚠️ 조건 | 위 버튼은 `proposal.data.serverOverlay` 있을 때만 렌더 | app.js:685 |
+| 지금 코드 복귀 (띠) | `.prop-banner .clear-btn` | app.js:691 |
+| ⚠️ 조건 | 위 clock-ff 버튼은 `proposal.data.serverOverlay` 있을 때만 렌더 | app.js:685 |
+| ⚠️ M0-1201-B | 빌드 없는 제안을 선택해도 propVer 유지 · 띠에 "빌드 없음 — 지금 코드 유지" 표시 | app.js:905-923 |
+
+## 제안 드롭다운 (propOpen=true 일 때)
+
+| 항목 | 셀렉터 | 파일:줄 |
+|------|--------|---------|
+| 드롭다운 | `.popover.props` | app.js:766 |
+| 제안 행 | `[data-testid-prop-row^="prop-"]` / `.prop-row` | app.js:770 |
+| 행 — 빌드 없음 | `.prop-row.no-build` / `[data-has-builds="0"]` | app.js:770 |
+| 행 — 빌드 없음 뱃지 | `[data-testid-prop-row-nobuild="1"]` | app.js:780 |
+| 행 — 테스트 뱃지 | `.prop-row-badge.test` | app.js:782 |
 
 ## 경로 지도 (map-wrap)
 

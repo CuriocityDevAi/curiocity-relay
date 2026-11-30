@@ -89,7 +89,7 @@ function safeReadJson(fp) {
  * - /favicon.ico                → 'favicon.ico'
  * 또 토큰 선주입 + 가짜 서버로 URL 재작성 + bridge.js 주입.
  */
-function rewriteAppHtml(htmlPath, base) {
+function rewriteAppHtml(htmlPath, base, { bridgeHref = '../bridge.js' } = {}) {
   if (!fs.existsSync(htmlPath)) return;
   let html = fs.readFileSync(htmlPath, 'utf8');
 
@@ -162,7 +162,7 @@ function rewriteAppHtml(htmlPath, base) {
     };
   })();
   </script>
-  <script src="../bridge.js" data-app="${base}" data-intercept="/admin/,/customer-display/,/store/,/auth/"></script>
+  <script src="${bridgeHref}" data-app="${base}" data-intercept="/admin/,/customer-display/,/store/,/auth/"></script>
 `;
   html = html.replace(/<\/head>/i, preload + '</head>');
   fs.writeFileSync(htmlPath, html, 'utf8');
@@ -239,6 +239,43 @@ function rewriteChunkAbsolutes(expoDir) {
     }
   }
   if (touched) console.log(`[assemble-artifact]   chunk 재작성: 경로 ${touched} 파일 · buildUrlForBundle 패치 ${patched}`);
+}
+
+// ── 등록된 제안 빌드 복사 (M0-1201-B) ──────────────────────────────────────────
+// proposals/*.json 중 sourceDist.pos/cd 를 가진 항목을 outDir/proposals/<id>/ 로 복사.
+// 아티팩트 번들에서도 키 1 → P-1130-1718 등이 "빌드 없음" 으로 떨어지지 않게.
+{
+  const propsAdapterDir = path.join(adapterDir, 'proposals');
+  if (fs.existsSync(propsAdapterDir)) {
+    for (const f of fs.readdirSync(propsAdapterDir).filter(x => x.endsWith('.json')).sort()) {
+      let meta;
+      try { meta = JSON.parse(fs.readFileSync(path.join(propsAdapterDir, f), 'utf8')); } catch { continue; }
+      const src = meta.sourceDist;
+      if (!src?.pos || !src?.cd) continue;
+      const pid = meta.id ?? f.replace(/\.json$/, '');
+      const expandHome = (p) => p.startsWith('~') ? path.join(HOME, p.slice(1)) : p;
+      const posSrc = path.resolve(expandHome(src.pos));
+      const cdSrc = path.resolve(expandHome(src.cd));
+      if (!fs.existsSync(posSrc) || !fs.existsSync(cdSrc)) {
+        console.warn(`[assemble-artifact][proposal:${pid}] sourceDist 누락 — 건너뜀`);
+        continue;
+      }
+      const propRoot = path.join(outDir, 'proposals', pid);
+      fs.rmSync(propRoot, { recursive: true, force: true });
+      fs.mkdirSync(propRoot, { recursive: true });
+      copyDir(posSrc, path.join(propRoot, 'pos'), {
+        skip: (full, entry) => entry.isFile() && (entry.name.endsWith('.map') || entry.name === '.DS_Store'),
+      });
+      copyDir(cdSrc, path.join(propRoot, 'cd'), {
+        skip: (full, entry) => entry.isFile() && (entry.name.endsWith('.map') || entry.name === '.DS_Store'),
+      });
+      rewriteAppHtml(path.join(propRoot, 'pos', 'index.html'), `proposals/${pid}/pos`, { bridgeHref: '../../../bridge.js' });
+      rewriteAppHtml(path.join(propRoot, 'cd', 'index.html'), `proposals/${pid}/cd`, { bridgeHref: '../../../bridge.js' });
+      rewriteChunkAbsolutes(path.join(propRoot, 'pos', '_expo'));
+      rewriteChunkAbsolutes(path.join(propRoot, 'cd', '_expo'));
+      console.log(`[assemble-artifact][proposal:${pid}] 복사·재작성 완료`);
+    }
+  }
 }
 
 // ── bridge.js 복사 ────────────────────────────────────────────────────────────
