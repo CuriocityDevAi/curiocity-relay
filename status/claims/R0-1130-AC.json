@@ -1,7 +1,7 @@
 {
   "id": "R0-1130-AC",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-30T13:57:36.139Z",
-  "note": "runner-v8.7.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1130-AC.log"
+  "state": "done",
+  "at": "2026-11-30T14:10:49.624Z",
+  "note": "runner-v8.7.0 cmux-split · 리포트 확인 r0/R0-1130-AC-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1130-AC.log · report_src=isolated"
 }
