@@ -1,2 +1,5 @@
 {"ts":"2026-11-30T21:25:16.331Z","id":"M1-1201-D","hub":"m1","event":"queued","model":"sonnet"}
 {"ts":"2026-11-30T21:25:19.260Z","id":"M1-1201-D","hub":"?","event":"started"}
+{"ts":"2026-11-30T22:12:44.184Z","id":"M1-1201-D","hub":"m1","event":"report"}
+{"ts":"2026-11-30T22:12:44.798Z","id":"M1-1201-D","hub":"m1","event":"artifact","repo":"CuriocityDevAi/agilo-medusa-pos-fork","pr_number":327,"head_sha":"dc58d9fda65a9c13be6813bcf103a4b388584bdb"}
+{"ts":"2026-11-30T22:12:44.799Z","id":"M1-1201-D","hub":"m1","event":"done"}
