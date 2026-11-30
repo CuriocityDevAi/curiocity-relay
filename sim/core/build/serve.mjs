@@ -160,7 +160,16 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(proposalsDir)) {
       for (const f of fs.readdirSync(proposalsDir).filter(x => x.endsWith('.json')).sort()) {
         const data = safeReadJson(path.join(proposalsDir, f));
-        if (data) proposals.push({ name: data.name ?? f, note: data.note ?? '', data });
+        if (!data) continue;
+        // M0-1130-AH G4: builds 가 있고 실제 빌드가 존재할 때만 전환 가능.
+        const id = data.id ?? f.replace(/\.json$/, '');
+        let builds = data.builds ?? null;
+        if (builds) {
+          const posOk = fs.existsSync(path.join(OUT_DIR, 'proposals', id, 'pos', 'index.html'));
+          const cdOk  = fs.existsSync(path.join(OUT_DIR, 'proposals', id, 'cd',  'index.html'));
+          if (!posOk || !cdOk) builds = null;
+        }
+        proposals.push({ id, name: data.name ?? f, note: data.note ?? '', builds, data });
       }
     }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -255,10 +264,18 @@ const server = http.createServer(async (req, res) => {
     if (serveFile(res, path.join(OUT_DIR, 'pos', 'index.html'))) return;
   }
   if (urlPath.startsWith('/customer-display-web/') || urlPath === '/customer-display-web') {
-    const sub = urlPath.replace(/^\/customer-display-web/, '') || '/index.html';
+    // M0-1130-AH G2: CD index.html 자산은 `/customer-display-web/cd/...` 로 참조한다.
+    // `/^\/customer-display-web/` 만 지우면 `/cd/_expo/...` 가 남아 OUT_DIR/cd/cd/_expo/... (없음)
+    // → fallback 으로 cd/index.html 을 JS 요청에도 반환 → "Unexpected token '<'".
+    // `(/\/cd)?` 까지 지워서 OUT_DIR/cd/_expo/... 로 정확히 매칭한다.
+    const sub = urlPath.replace(/^\/customer-display-web(\/cd)?/, '') || '/index.html';
     const f = safeJoin(path.join(OUT_DIR, 'cd'), sub);
     if (f && serveFile(res, f)) return;
-    if (serveFile(res, path.join(OUT_DIR, 'cd', 'index.html'))) return;
+    // SPA fallback: 확장자 없는 (HTML) 요청만 index.html 로. JS/CSS 요청은 404.
+    const hasExt = /\.[a-zA-Z0-9]+$/.test(sub);
+    if (!hasExt) {
+      if (serveFile(res, path.join(OUT_DIR, 'cd', 'index.html'))) return;
+    }
   }
   if (urlPath.startsWith('/_expo/') || urlPath.startsWith('/assets/') || urlPath === '/favicon.ico') {
     const f = safeJoin(path.join(OUT_DIR, 'pos'), urlPath);
@@ -277,6 +294,15 @@ const server = http.createServer(async (req, res) => {
   if (urlPath.startsWith('/cd/')) {
     const idx = path.join(OUT_DIR, 'cd', 'index.html');
     if (serveFile(res, idx)) return;
+  }
+  // M0-1130-AH G4: 제안 빌드 SPA fallback — /proposals/<id>/{pos,cd}/<spa route>
+  const propMatch = urlPath.match(/^\/proposals\/([^/]+)\/(pos|cd)(?:\/|$)/);
+  if (propMatch) {
+    const hasExt = /\.[a-zA-Z0-9]+$/.test(urlPath);
+    if (!hasExt) {
+      const idx = path.join(OUT_DIR, 'proposals', propMatch[1], propMatch[2], 'index.html');
+      if (serveFile(res, idx)) return;
+    }
   }
 
   res.writeHead(404, { 'Content-Type': 'text/plain' });
