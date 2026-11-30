@@ -1,14 +1,15 @@
 {
   "_note": "M1-1130-V · POS 공식 명칭표 (CONTRACT §5) · 출처: agilo-fork-test testID + 화면 명세서",
   "_testid_missing": [
-    "app/checkout/success/[orderId].tsx — Hand over 버튼 (onHandOver), 다음 손님 버튼",
-    "app/checkout/success/[orderId].tsx — 결제 완료 화면 최상위 뷰, 주문 번호 텍스트",
-    "app/checkout/tender-cash/[draftOrderId].tsx — 결제 완료 버튼(현금 최종 처리)",
-    "components/payment/SuccessReceiptAnim.tsx — 결제 성공 애니메이션 컨테이너",
-    "app/(tabs)/sell.tsx — 상품 목록 패널 (ProductListPanel), 카테고리 탭 목록",
-    "app/(tabs)/cart.tsx — 장바구니 항목 목록 (FlatList), 항목 행(CartItemRow)"
+    "app/checkout/tender-cash/[draftOrderId].tsx — 결제 완료 버튼(현금 최종 처리)"
   ],
 
+  "product-list": {
+    "ko": "상품 목록 패널",
+    "code": "ProductList",
+    "screen": "POS · Sell",
+    "spec": null
+  },
   "sell-top-bar": {
     "ko": "Sell 상단 바",
     "code": "SellTopBar",
@@ -70,6 +71,18 @@
     "spec": null
   },
 
+  "cart-items": {
+    "ko": "장바구니 항목 목록",
+    "code": "CartItems",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
+  "cart-item": {
+    "ko": "장바구니 항목 행 (반복: cart-item-{id})",
+    "code": "CartItem",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
   "order-chips": {
     "ko": "주문 칩 목록",
     "code": "OrderChips",
@@ -387,6 +400,24 @@
     "spec": null
   },
 
+  "checkout-success-screen": {
+    "ko": "결제 완료 화면 최상위 뷰",
+    "code": "CheckoutSuccessScreen",
+    "screen": "POS · 결제 완료",
+    "spec": null
+  },
+  "payment-success": {
+    "ko": "결제 성공 애니메이션 컨테이너",
+    "code": "PaymentSuccess",
+    "screen": "POS · 결제 완료",
+    "spec": null
+  },
+  "hand-over": {
+    "ko": "Hand over 버튼",
+    "code": "HandOverButton",
+    "screen": "POS · 결제 완료",
+    "spec": null
+  },
   "splash-receipt-anim": {
     "ko": "결제 완료 애니메이션",
     "code": "SplashReceiptAnim",
