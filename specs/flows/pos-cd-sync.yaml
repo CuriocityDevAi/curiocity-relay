@@ -1,6 +1,6 @@
 version: "1.1"
 generated: "2026-11-30"
-updated: "2026-11-30 R0-1130-X"
+updated: "2026-11-30 M1-1130-AB"
 scope: >
   결제 화면 진입 → 결제수단(현금·카드·QRIS) → 번호 입력(손님 화면 키패드·POS 칩) →
   확인/Ask Phone/Skip → 결제 완료 → 영수증 → Hand over → 다음 손님.
@@ -35,13 +35,14 @@ legend:
     released: "cd_released_at 세팅됨"
 
 counts:
-  결정됨: 40
+  결정됨: 41
   코드 불일치: 0
   결정 충돌: 0
-  미정: 2
+  미정: 1
   total: 42
   changed_by_M2-1130-Q: 17
   changed_by_R0-1130-X: 15
+  changed_by_M1-1130-AB: 2
 
 entries:
 
@@ -464,7 +465,7 @@ entries:
       pos_chip: "③ Typing (이전 번호 + '…') 복귀"
       locked: "없음"
       server_saved: "customer_flow.state=entering · phone_partial=이전 partial 복원 (customer_phone 보존)"
-    note: "Re-enter 표기 완전 삭제. 버튼명 Ask Phone 으로 통일. ②③ 상태에서는 이미 입력 화면이므로 Ask Phone 버튼 별도 없음. ⑤ Skipped 의 Ask again → Ask Phone 통일 여부 미정(PAY-PHONE-ASKAGAIN-RENAME-01)."
+    note: "Re-enter 표기 완전 삭제. 버튼명 Ask Phone 으로 통일. ②③ 상태에서는 이미 입력 화면이므로 Ask Phone 버튼 별도 없음. ⑤ Skipped 의 Ask again → Ask Phone 으로 통일 결정됨(PAY-PHONE-ASKAGAIN-RENAME-01)."
     source: >
       decision-kyu-cd-handover-phone-20261130-1718.md R-C2 "Re-enter 표기 삭제 → Ask Phone · 이미 몇 자리 입력해 둔 경우 지우지 않고 그대로 보여줌";
       decision-kyu-cd-handover-phone-20261130-1718.md H1 "Re-enter라고 하지말고 Ask Phone 이라고 앞으로는 바꾸자"
@@ -519,18 +520,21 @@ entries:
     given:
       pos_phase: "tendering 또는 paid"
       cd_flow: "skipped 또는 unconfirmed"
-    when: "⑤ Skipped 칩의 Ask again 버튼 명칭을 R-C2(Re-enter → Ask Phone 통일)에 맞춰 Ask Phone 으로 변경할지 결정 필요"
+    when: "캐셔가 POS 칩 ⑤ Ask Phone 버튼 클릭 (구 Ask again · Kyu 17:40 R-C2 통일)"
     expect:
-      pos_chip: "미정 — ⑤ 상태 버튼 명칭: 'Ask again' 유지 vs 'Ask Phone' 으로 R-C2 통일"
-      cd_shows: "미정 — 동작은 R-C2 Ask Phone 과 같음(입력 내용 유지 · start_entry)"
+      pos_chip: "⑤ Skipped 칩 버튼 'Ask Phone' (구 Ask again · R-C2 통일)"
+      cd_shows: "keypad 패널 (입력 내용 유지 · start_entry) · 동작은 R-C2 Ask Phone 과 동일"
       locked: "없음"
-      server_saved: "미정"
+      server_saved: "customer_flow.state=entering · phone_partial 복원"
     source: >
-      decision-kyu-cd-handover-phone-20261130-1718.md "아직 열린 것: Skipped 상태 칩 버튼 'Ask again' 도 'Ask Phone' 으로 통일할지(Re-enter 와 같은 동작) — Kyu 확인"
-    code: "미확인"
-    status: 미정
-    verify: "Kyu 결정 필요 — Ask again → Ask Phone 통일 여부"
-    kyu_decision: null
+      decision-kyu-cd-handover-phone-20261130-1718.md Kyu 2026-11-30 17:40 "그렇게 Ask Phone 으로 통일하자" (Skipped Ask again 포함);
+      decision-kyu-cd-handover-phone-20261130-1718.md R-C2 "Re-enter 표기 삭제 → Ask Phone"
+    code: "미구현 (설계심 확인 후 코딩 — ⑤ Ask again 버튼 명칭 Ask Phone 으로 변경)"
+    status: 결정됨
+    verify: "실기 필요 — Skipped 칩 버튼 명칭 Ask Phone 변경 확인"
+    changed_by: M1-1130-AB
+    prev_status: 미정
+    kyu_decision: "decision-kyu-cd-handover-phone-20261130-1718.md Kyu 17:40"
 
   # ───────────────────────────────────────────────
   # D. Paid phase
@@ -679,19 +683,19 @@ entries:
       cd_shows: >
         earned 패널 계속 (유지 · CD 초기화 없음) · cd_occupancy_state → 'finished'.
         비워지는 조건 = 다음 손님 카트 도착 또는 초기화 아이콘(R-E). Welcome 전환 없음.
-        30초 뒤(매장 설정) 이름·포인트만 가림 · '감사합니다' 유지 → PAY-OCC-EARNED-HIDE-01.
+        5초 뒤 이름·포인트만 가림 · '감사합니다' 유지 → PAY-OCC-EARNED-HIDE-01.
       pos_chip: "④ Done 유지"
       locked: "없음 → finished 가 되면 Hand over 차단 해제"
       server_saved: "cd_occupancy_state=finished"
     source: >
       decision-cd-occupancy-20261129.md 용어 정의 "끝남 = Points earned 5초 경과";
-      decision-kyu-cd-handover-phone-20261130-1718.md R-E "비워지는 건 다음 손님 카트 또는 초기화 아이콘뿐 · 끝난 뒤 30초가 지나면 이름·포인트만 가림";
+      decision-kyu-cd-handover-phone-20261130-1718.md R-E "비워지는 건 다음 손님 카트 또는 초기화 아이콘뿐 · 끝난 뒤 5초가 지나면 이름·포인트만 가림" (Kyu 17:40 보정: 30초→5초);
       specs/screens/customer-display.md CD-EARNED "5초 노출 뒤 cd_occupancy_state='finished'"
     code: >
       storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:186-190 (deriveCdOccupancy: confirmed_at+5s → finished · 서버 폴링으로 갱신);
       storeport/apps/commerce-core/src/modules/register_session/service.ts:1763-1776 (finalizeReleaseRequestsForRegister: finished+other_cart → cd_released_at 자동 세팅)
     status: 결정됨
-    verify: "설계심 확인 필요 — R-E: finished 후 CD Welcome 전환 금지 · 30초 가림 구현 필요 (PAY-OCC-EARNED-HIDE-01)"
+    verify: "설계심 확인 필요 — R-E: finished 후 CD Welcome 전환 금지 · 5초 가림 구현 필요 (PAY-OCC-EARNED-HIDE-01)"
     changed_by: R0-1130-X
     prev_status: 결정됨
     kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-E"
@@ -701,20 +705,22 @@ entries:
       pos_phase: paid
       cd_flow: confirmed
       cd_occupancy: finished
-    when: "cd_occupancy_state=finished 후 30초(매장 설정 · 기본 30초) 경과"
+    when: "cd_occupancy_state=finished 후 5초 경과 (Kyu 2026-11-30 17:40 보정: 기존 30초→5초)"
     expect:
       cd_shows: "earned 패널에서 이름·포인트만 가림 · '감사합니다(Thank you)' 메시지 유지 · CD 완전 초기화 아님 (다음 카트 또는 초기화 아이콘 전까지 유지)"
       pos_chip: "④ Done 유지"
       locked: "없음"
-      server_saved: "별도 플래그 또는 클라이언트 타이머(설계심 결정)"
+      server_saved: "클라이언트 타이머 5초 (Kyu 17:40 · 매장 설정 없음)"
     source: >
-      decision-kyu-cd-handover-phone-20261130-1718.md R-E "끝난 뒤 30초가 지나면 이름·포인트만 가림(H5)";
-      decision-kyu-cd-handover-phone-20261130-1718.md H5 "earned 끝난 뒤 30초 지나면 이름·포인트만 가리고 감사합니다 남김";
-      decision-kyu-cd-handover-phone-20261130-1718.md H6 "시간 값 = 매장 설정 기본 30초"
+      decision-kyu-cd-handover-phone-20261130-1718.md Kyu 2026-11-30 17:40 "포인트 적립 화면은 5초만 하자" (H5 30초→5초 보정);
+      decision-kyu-cd-handover-phone-20261130-1718.md R-E "이름·포인트만 가림(H5)";
+      decision-kyu-cd-handover-phone-20261130-1718.md H5 "earned 끝난 뒤 이름·포인트만 가리고 감사합니다 남김"
     code: "미구현 (설계심 확인 후 코딩)"
     status: 결정됨
     verify: "설계심 확인 필요"
-    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-E"
+    changed_by: M1-1130-AB
+    prev_status: 결정됨
+    kyu_decision: "decision-kyu-cd-handover-phone-20261130-1718.md Kyu 17:40"
 
   - id: PAY-OCC-SKIP-5S-01
     given:

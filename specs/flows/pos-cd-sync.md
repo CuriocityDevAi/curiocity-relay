@@ -33,7 +33,7 @@ stateDiagram-v2
         entering_partial --> skipped : Skip (버튼) 또는 30초 무입력(R-B/C1)
         entering_empty --> skipped : Hand over 후 30초 무입력 초기화(R-A/C1)
         none --> skipped : (자동 타이머 삭제됨 · storeport#509)
-        skipped --> entering_empty : Ask again (캐셔) 또는 재입력 버튼
+        skipped --> entering_empty : Ask Phone (캐셔) 또는 재입력 버튼
         confirmed --> [*] : Points earned → 5초 → finished
         skipped --> [*] : 5초 → finished
     }
@@ -53,10 +53,10 @@ stateDiagram-v2
 | 상태 | 개수 | 비고 |
 |---|---|---|
 | **전체 칸** | **42** | |
-| 결정됨 | 40 | R0-1130-X +6 (R-A~R-E·R-C2) · M2-1130-Q 재검증으로 17칸 추가 |
+| 결정됨 | 41 | R0-1130-X +6 (R-A~R-E·R-C2) · M2-1130-Q 재검증으로 17칸 추가 · M1-1130-AB +1 (PAY-PHONE-ASKAGAIN-RENAME-01) |
 | 코드 불일치 | 0 | M2-1130-Q 에서 17칸 전부 결정됨으로 갱신 |
 | 결정 충돌 | 0 | |
-| 미정 | 2 | PAY-BUILD-02 (building phase) · PAY-PHONE-ASKAGAIN-RENAME-01 (Ask again→Ask Phone 통일) |
+| 미정 | 1 | PAY-BUILD-02 (building phase) |
 
 **M2-1130-Q 재검증**: storeport#503·#506·#508·#509·#512 + fork#312·#315·#318·#323 overnight 머지로 17칸 전부 구현됨 확인.
 
@@ -101,7 +101,7 @@ stateDiagram-v2
 | `PAY-PAID-SKIP-01` | SKIP 트리거에 R-B 30초 무입력 추가 |
 | `PAY-OCC-SKIP-5S-01` | R-B 자동 SKIP 포함 흐름으로 보완 |
 | `PAY-PHONE-REENTER-01` | ④ Re-enter → **Ask Phone** (R-C2) · 입력 내용 유지 명시 |
-| `PAY-OCC-EARN-5S-01` | finished 후 CD 비움 조건 = 다음 카트/초기화 아이콘만(R-E) · 30초 가림 참조 추가 |
+| `PAY-OCC-EARN-5S-01` | finished 후 CD 비움 조건 = 다음 카트/초기화 아이콘만(R-E) · 5초 가림 참조 추가 |
 | `PAY-OCC-HANDOVER-PROG-01` | entering_empty 30초 무입력 → 초기화(R-A) · entering_partial 30초 → SKIP(R-B) 추가 |
 | `PAY-OCC-HANDOVER-FIN-01` | finished+Hand over → CD 즉시 초기화 삭제 → earned 패널 유지 · 다음 카트/초기화만 비움(R-E) |
 
@@ -114,8 +114,8 @@ stateDiagram-v2
 | `PAY-OCC-RESET-COND-01` | R-C: CD 비초기 상태에서 POS [초기화] 버튼 표시 조건 |
 | `PAY-PHONE-ASK-PHONE-01` | R-C2: Ask Phone 버튼(구 Re-enter) 개념 항목 |
 | `PAY-ORDER-MANUAL-CONF-01` | R-D: Order 상세 수기 입력 → CD "이 번호 맞으세요?" 확인 |
-| `PAY-OCC-EARNED-HIDE-01` | R-E: finished 후 30초 → 이름·포인트 가림 · "감사합니다" 유지 |
-| `PAY-PHONE-ASKAGAIN-RENAME-01` | 미정: ⑤ Ask again → Ask Phone 통일 여부 Kyu 미결정 |
+| `PAY-OCC-EARNED-HIDE-01` | R-E: finished 후 5초 → 이름·포인트 가림 · "감사합니다" 유지 (Kyu 17:40 보정) |
+| `PAY-PHONE-ASKAGAIN-RENAME-01` | 결정됨: ⑤ Ask again → Ask Phone 통일 (Kyu 2026-11-30 17:40) |
 
 ---
 
@@ -142,12 +142,12 @@ stateDiagram-v2
 | ② | Waiting | entering · 숫자 없음 | 회색 + '…' | 없음 | **있음** |
 | ③ | Typing | entering · 숫자 있음 | 파랑 + '…' | 없음 | **있음** |
 | ④ | Done | confirmed | 초록 + 체크 | **Ask Phone** (구 Re-enter · R-C2) | **있음** |
-| ⑤ | Skipped | skipped/unconfirmed | 회색 | Ask again (통일 여부 미정) | **있음** |
+| ⑤ | Skipped | skipped/unconfirmed | 회색 | **Ask Phone** (구 Ask again · 결정됨 · PAY-PHONE-ASKAGAIN-RENAME-01) | **있음** |
 | ⑥ | Busy | locked=true (다른 주문 점유) | 노랑 + 자물쇠 | 없음 (tap 비활성) | **있음** |
 
 > R-C: CD 가 최초 화면이 아닌 모든 상태(②~⑥)에서 POS 칩에 [초기화] 버튼 표시. 누르면 PAY-OCC-RESET-ICON-01 동작(CD 즉시 초기화).
 > R-C2: ④ Re-enter 버튼명 → Ask Phone. 클릭 시 CD 키패드 열림 · 기존 입력 내용 유지.
-> 미정: ⑤ Ask again 버튼명도 Ask Phone 으로 통일할지 Kyu 미결정(PAY-PHONE-ASKAGAIN-RENAME-01).
+> 결정됨: ⑤ Ask again 버튼명 → Ask Phone 통일 (Kyu 2026-11-30 17:40 · PAY-PHONE-ASKAGAIN-RENAME-01).
 
 정본 → `specs/screens/pos-payment-flow.md POS-HDR-PHONE`
 
