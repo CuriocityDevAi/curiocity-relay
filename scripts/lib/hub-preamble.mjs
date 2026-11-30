@@ -1,16 +1,25 @@
-// scripts/lib/hub-preamble.mjs · M3-1130-T (v8.4)
+// scripts/lib/hub-preamble.mjs · M3-1130-Z (v8.6)
 //
 // 허브 세션에 주입되는 상시 고정 preamble 조립.
 //
 // 네 조항을 합친다:
 //   ① REPORT_PATH (M1-1124-G): 리포트는 isolated 경로에만 쓴다 · git commit/push 금지.
-//   ② relay WORKTREE 전용 (M1-1124-N): relay(curiocity-relay) 작업은 반드시
+//   ② relay WORKTREE 전용 (M1-1124-N · M3-1130-Z): relay(curiocity-relay) 작업은 반드시
 //      ~/projects/curiocity-relay-wts/<ID> worktree 에서. 러너 폴더
 //      (~/projects/curiocity-relay) 에서는 브랜치 생성 · 커밋 · rebase 금지.
+//      ★ M3-1130-Z 추가: worktree 생성 --detach 명시 + push 는 HEAD:main 한정.
 //   ③ "리포트는 마지막에 한 번" (M1-1125-C): 중간 리포트 제출로 세션 kill 유발 방지.
 //   ④ 세션 위생 (M3-1130-T): 테스트·빌드 출력 요약, 큰 파일 범위 지정 읽기 유도.
 //
-// 오늘 사고 A 재현:
+// 사고 B 재현 (M3-1130-Z 원인):
+//   허브가 `git worktree add <wts-path> -b <ID>` 로 작업 브랜치를 만들어 커밋 →
+//   `git push origin <ID>` 로 올림 → 러너는 main 에서 못 읽고 오케가 PR 로 수거.
+//   오늘(2026-11-30) 4건: M1-1130-X · M2-1130-V · R0-1130-X · M1-1130-AB.
+//   원인: DEFAULT_WORKTREE_RULE 에 "어떻게 worktree 를 만들지" · "어떻게 push 하지"
+//   미명시 → 허브가 자연스러운 git 명령(브랜치 생성 + 브랜치 push)을 선택.
+//   수정: --detach 로 worktree 생성 강제 · push origin HEAD:main 으로 push 강제.
+//
+// 사고 A 재현 (M1-1124-N 원인):
 //   허브 M1-1124-J 가 러너 폴더(~/projects/curiocity-relay) 에서
 //   `git switch -c fix/M1-1124-J-ci-watch-deploy` 후 커밋 → 러너 claim push 가 그 위에 쌓임 →
 //   `pull --rebase` 충돌 → push 전면 정지.
@@ -27,6 +36,8 @@ export const DEFAULT_REPORT_PATH_PREFIX =
 
 export const DEFAULT_WORKTREE_RULE =
   'relay(curiocity-relay) 작업은 반드시 ~/projects/curiocity-relay-wts/<ID> worktree 에서만. ' +
+  'worktree 생성: git -C ~/projects/curiocity-relay worktree add --detach ~/projects/curiocity-relay-wts/<ID>. ' +
+  'push 는 반드시 git push origin HEAD:main 으로만(자기 이름 브랜치 절대 금지). ' +
   '러너 폴더(~/projects/curiocity-relay)에서는 브랜치 생성 · 커밋 · rebase · stash · reset 전부 금지. ' +
   '러너 폴더는 러너의 상시 main 체크아웃이며 claim·heartbeat·report push 전용이다. ' +
   '러너 폴더에 쓴 모든 변경은 다음 tick 에 자동 복구(main 강제 리셋) 되어 사라진다.';
