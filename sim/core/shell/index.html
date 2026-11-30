@@ -13,7 +13,30 @@
   button { cursor:pointer; }
   a { color:#3A3A37; } a:hover { color:#111; }
   .shell-root { max-width:1440px; margin:0 auto; padding:16px 20px 28px; box-sizing:border-box; display:flex; flex-direction:column; gap:12px; outline:none; }
-  .hdr { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; justify-content:space-between; position:relative; }
+  /* M0-1130-AF: 헤더 좌/우 분리. 긴 경로 제목이 오른쪽 버튼을 침범하지 않도록 max-width 를 둠. */
+  .hdr { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px 16px; justify-content:space-between; position:relative; }
+  .hdr-left { display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap; flex: 1 1 auto; min-width:0; max-width:100%; }
+  .hdr-right { display:flex; flex-wrap:wrap; gap:8px; align-items:center; position:relative; }
+  .hdr-left .brand { font-size:13px; font-weight:700; letter-spacing:.04em; padding-top:8px; flex:0 0 auto; }
+  .hdr-left .brand-sub { font-size:12px; color:#5E5E59; padding-top:12px; flex:0 0 auto; }
+  .hdr-left .path-wrap { position:relative; flex:1 1 320px; min-width:0; max-width:min(720px, 82vw); }
+  /* M0-1130-AF: 경로 상자 — ID | 제목(줄바꿈) | 상태 | ▾ 4칸 그리드. 제목만 자동 줄바꿈, 다른 칸은 겹침 방지. */
+  .path-toggle {
+    display:grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items:center; gap:8px;
+    min-height:38px; padding:6px 12px; width:100%;
+    border-radius:8px; border:1px solid #C9C9C4; background:#fff; font-size:14px;
+    line-height:1.3; text-align:left;
+  }
+  .path-toggle.open { border-color:#1F4FB8; }
+  .path-toggle .path-id { font-weight:600; white-space:nowrap; }
+  .path-toggle .path-title {
+    overflow-wrap:anywhere; word-break:break-word; white-space:normal;
+    min-width:0; text-align:left;
+  }
+  .path-toggle .path-status { white-space:nowrap; flex:0 0 auto; }
+  .path-toggle .path-caret { white-space:nowrap; flex:0 0 auto; color:#5E5E59; }
   .armed { align-self:flex-end; font-size:12px; background:#1C1C1A; color:#fff; border-radius:6px; padding:4px 10px; }
   .hint { font-size:12px; color:#5E5E59; }
   .btn-base { height:38px; padding:0 12px; border-radius:8px; font-size:14px; border:1px solid #C9C9C4; background:#fff; }
@@ -52,7 +75,31 @@
   .sel-list { flex:1 1 280px; min-width:0; display:flex; flex-direction:column; gap:6px; }
   .sel-draft { flex:2 1 420px; min-width:0; display:flex; gap:8px; align-items:stretch; }
   .popover { position:absolute; z-index:5; background:#fff; border:1px solid #C9C9C4; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:8px; display:flex; flex-direction:column; gap:4px; }
-  .popover.paths { top:44px; left:0; width:360px; }
+  /* M0-1130-AF: 경로 드롭다운 — 화면 폭에 맞춰 넓게. 각 행은 ID|제목|상태 3칸 그리드로 겹침 없이. */
+  .popover.paths {
+    top:44px; left:0;
+    width: min(960px, 92vw);
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .popover.paths .filter-chips { display:flex; gap:6px; flex-wrap:wrap; padding:4px 4px 8px; font-size:12px; }
+  .popover.paths .filter-chip { white-space: nowrap; }
+  .popover.paths .path-rows { display:flex; flex-direction:column; gap:2px; }
+  .popover.paths .path-row {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 12px; align-items: center;
+    padding: 8px 10px; border-radius: 8px;
+    border: 0; background: #fff; font-size: 13px; text-align: left; width: 100%;
+  }
+  .popover.paths .path-row.cur { background: #F0F0EC; }
+  .popover.paths .path-row-id { font-weight: 600; white-space: nowrap; }
+  .popover.paths .path-row-title {
+    overflow-wrap: anywhere; word-break: break-word; white-space: normal;
+    text-align: left; min-width: 0;
+  }
+  .popover.paths .path-row-status { white-space: nowrap; justify-self: end; }
+  .popover.paths .path-foot { font-size:11px; color:#5E5E59; padding:6px 4px 2px; }
   .popover.props { top:44px; right:150px; width:300px; padding:6px; }
   .row-badge { font-size:11px; padding:1px 7px; border-radius:999px; }
   .b-verified { background:#1F4FB8; color:#fff; }

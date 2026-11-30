@@ -197,12 +197,11 @@ function onUi(msg) {
     value: msg.value,
     screen: msg.screen,
     viewport: vw,
-    serverState: null, // 서버 상태 스냅샷은 비동기 로 뒤에 붙임
+    serverState: null,
     t: msg.t || Date.now(),
   };
   state.steps.push(step);
   state.currentStep = step.n;
-  // 서버 상태 스냅샷 — 가짜 서버가 /sim/server-state 로 노출(없으면 null)
   fetchServerState().then((s) => { step.serverState = s; render(); });
   render();
 }
@@ -213,12 +212,10 @@ async function fetchServerState() {
 }
 
 function onSelect(msg) {
-  // bridge 가 보낸 items: [{testid, name, rect, text, kind?}]
   const app = msg.app;
   const items = (msg.items || []).map((it) => ({
     app, testid: it.testid, name: it.name, rect: it.rect, text: it.text, kind: it.kind || 'el',
   }));
-  // 기존 선택과 토글: 같은 (app,testid)면 제거, 아니면 추가
   const next = state.sel.slice();
   for (const it of items) {
     const idx = next.findIndex((x) => x.app === it.app && x.testid === it.testid);
@@ -229,16 +226,13 @@ function onSelect(msg) {
   render();
 }
 
-// 화면 전체 대상
 function toggleScreen(app) {
-  const key = selKey(app, '(screen)');
   const idx = state.sel.findIndex((x) => x.app === app && x.testid === '(screen)');
   if (idx >= 0) state.sel.splice(idx, 1);
   else state.sel.push({ app, testid: '(screen)', name: app + ' 화면 전체', kind: 'screen' });
   render();
 }
 
-// 스텝 사이 ＋ 삽입 슬롯
 function toggleInsert(afterN) {
   const tid = 'insert:' + afterN;
   const idx = state.sel.findIndex((x) => x.testid === tid);
@@ -253,10 +247,8 @@ async function jumpToStep(n) {
   render();
   const target = state.steps[n - 1];
   if (target && target.serverState) {
-    // 서버 상태 복원
     await postJson('/sim/server-state', { state: target.serverState });
   }
-  // iframe 재로드 → 그 단계까지 재생
   reloadFrames(() => replayTo(n));
 }
 
@@ -271,7 +263,6 @@ function reloadFrames(onReady) {
     f.addEventListener('load', listen);
     f.src = src + '?_t=' + Date.now();
   }
-  // 10초 timeout
   setTimeout(() => { if (onReady) onReady(); }, 10_000);
 }
 
@@ -301,7 +292,6 @@ async function sendToOke() {
   };
   const r = await postJson('/sim/inbox', payload);
   if (r.ok !== false) {
-    // 안 보낸 말풍선 모두 sent 로
     state.bubbles = state.bubbles.map((b) => b.sent ? b : { ...b, sent: true });
     state.armed = null;
     state.draft = '';
@@ -369,54 +359,87 @@ root.addEventListener('keydown', (e) => {
 });
 
 // ─────────────────────────── 렌더 ─────────────────────────────────────────
+// M0-1130-AF: 이전 구조는 매 render() 마다 root.replaceChildren(...) 로 iframe
+// 섹션까지 다시 만들었다. HTML 스펙상 iframe 은 DOM 에 재-어태치 되면 다시 로드된다
+// → POS 는 클릭마다 초기화(문제2), CD 는 스플래시에서 Welcome 으로 못 감(문제1).
+// 해법: 영속 슬롯 7개를 한 번만 root 에 꽂고, 각 슬롯 안에서만 재렌더.
+// 프레임 슬롯은 iframe DOM 을 떼지 않고 scrBtn 상태만 업데이트 (renderFramesInto).
+let shellSlots = null;
+let framesBuilt = false;
+const frameRefs = {}; // app.id -> { section, scrBtn, iframe }
+
+function ensureShell() {
+  if (shellSlots) return shellSlots;
+  const mk = (slotName) => {
+    const el = document.createElement('div');
+    el.setAttribute('data-slot', slotName);
+    el.style.cssText = 'display:contents';
+    return el;
+  };
+  shellSlots = {
+    armed: mk('armed'),
+    header: mk('header'),
+    hint: mk('hint'),
+    frames: mk('frames'),
+    selBar: mk('sel-bar'),
+    steps: mk('steps'),
+    summary: mk('summary'),
+  };
+  root.replaceChildren(
+    shellSlots.armed,
+    shellSlots.header,
+    shellSlots.hint,
+    shellSlots.frames,
+    shellSlots.selBar,
+    shellSlots.steps,
+    shellSlots.summary,
+  );
+  return shellSlots;
+}
+
 function render() {
-  const curStep = state.steps[(state.currentStep || 1) - 1];
+  const slots = ensureShell();
   const stepBubs = state.bubbles.filter((b) => b.step === (state.currentStep || 0));
   const unsent = state.bubbles.filter((b) => !b.sent).length;
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음' };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
 
-  const kids = [];
-
-  // armed 표시
   if (state.armed) {
-    kids.push(h('div', { class: 'armed', role: 'status' },
+    slots.armed.replaceChildren(h('div', { class: 'armed', role: 'status' },
       state.armed === 'send' ? 'Enter = 오케에게 보내기 · Esc = 취소' : 'Enter = 이 경로 승인 · Esc = 취소'));
+  } else {
+    slots.armed.replaceChildren();
   }
 
-  // 헤더
-  // 라벨 규칙 (M0-1130-AD): propVer>0 → "제안 N"; propVer==0 && proposals>0 → "제안 N개 ▸" (존재 노출); 없음 → "제안 없음"
   const propCount = state.proposals.length;
   const propLabel = state.propVer > 0
     ? '제안 ' + state.propVer
     : (propCount > 0 ? '제안 ' + propCount + '개 ▸' : '제안 없음');
   const sendOn = unsent > 0;
-  kids.push(h('header', { class: 'hdr' }, [
-    h('div', { style: 'display:flex;align-items:center;gap:12px;flex-wrap:wrap' }, [
-      h('div', { style: 'font-size:13px;font-weight:700;letter-spacing:.04em' }, '설계심'),
-      h('div', { style: 'font-size:12px;color:#5E5E59' }, (state.config?.title ?? '')),
-      // 경로 버튼 + 드롭다운
-      h('div', { style: 'position:relative' }, [
+  slots.header.replaceChildren(h('header', { class: 'hdr' }, [
+    h('div', { class: 'hdr-left' }, [
+      h('div', { class: 'brand' }, '설계심'),
+      h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
+      h('div', { class: 'path-wrap' }, [
         h('button', {
-          class: 'btn-base', id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
-          style: 'display:flex;align-items:center;gap:8px;',
+          class: 'path-toggle' + (state.pathOpen ? ' open' : ''),
+          id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
           onClick: () => { state.pathOpen = !state.pathOpen; render(); },
         }, [
-          h('span', { style: 'font-weight:600' }, curPath.id),
-          h('span', {}, ' ' + (curPath.title || '')),
-          h('span', { class: badgeClass(curPathStatus) }, curPathStatus),
-          h('span', {}, ' ▾'),
+          h('span', { class: 'path-id' }, curPath.id),
+          h('span', { class: 'path-title' }, curPath.title || ''),
+          h('span', { class: badgeClass(curPathStatus) + ' path-status' }, curPathStatus),
+          h('span', { class: 'path-caret' }, '▾'),
         ]),
         state.pathOpen ? renderPathPopover() : null,
       ]),
     ]),
-    h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:relative' }, [
+    h('div', { class: 'hdr-right' }, [
       h('button', {
         class: 'send-btn' + (sendOn ? ' on' : '') + (state.armed === 'send' ? ' ring-send' : ''),
         id: 'btn-send',
         onClick: () => sendToOke(),
       }, '오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'),
-      // 제안 ▾ + 지금 코드
       h('div', { class: 'seg', role: 'group', 'aria-label': '보기' }, [
         h('button', { id: 'btn-code', class: state.propVer === 0 ? 'on' : '', onClick: () => { state.propVer = 0; render(); } }, '지금 코드 0'),
         h('button', { id: 'btn-prop', class: state.propVer > 0 ? 'on' : '', disabled: state.proposals.length === 0, onClick: () => { if (state.proposals.length) { state.propVer = state.propVer || 1; render(); } } }, propLabel),
@@ -431,48 +454,42 @@ function render() {
     ]),
   ]));
 
-  // 도움말
-  kids.push(h('div', { class: 'hint' },
+  slots.hint.replaceChildren(h('div', { class: 'hint' },
     '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택(여러 개 가능) · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · 화면 모서리 끌기 = 기기 크기 바꾸기'));
 
-  // 양 프레임
-  kids.push(renderFrames());
+  renderFramesInto(slots.frames);
 
-  // 선택 바
-  if (state.sel.length > 0) kids.push(renderSelBar());
+  if (state.sel.length > 0) slots.selBar.replaceChildren(renderSelBar());
+  else slots.selBar.replaceChildren();
 
-  // 스텝 기록
-  kids.push(renderSteps(stepBubs));
-
-  // 요약 카드
-  kids.push(renderSummary(stepBubs));
-
-  root.replaceChildren(...kids.filter(Boolean));
+  slots.steps.replaceChildren(renderSteps(stepBubs));
+  slots.summary.replaceChildren(renderSummary(stepBubs));
 }
 
 function renderPathPopover() {
   const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0 };
   for (const p of state.paths) counts[state.pathStatuses[p.id] ?? '미확인']++;
-  const chip = (lbl, n, cls) => h('span', { class: 'row-badge ' + cls }, lbl + ' ' + n);
+  const chip = (lbl, n, cls) => h('span', { class: 'filter-chip row-badge ' + cls }, lbl + ' ' + n);
   return h('div', { class: 'popover paths' }, [
-    h('div', { style: 'display:flex;gap:6px;font-size:12px;padding:4px 4px 8px' }, [
+    h('div', { class: 'filter-chips' }, [
       chip('확인됨', counts['확인됨'], 'b-verified'),
       chip('추가 확인 필요', counts['추가 확인 필요'], 'b-recheck'),
       chip('걸어 봄', counts['걸어 봄'], 'b-walked'),
       chip('미확인', counts['미확인'], 'b-none'),
     ]),
-    ...state.paths.slice(0, 25).map((p) => {
-      const stt = state.pathStatuses[p.id] ?? '미확인';
-      return h('button', {
-        class: 'path-row' + (p.id === state.pathId ? ' cur' : ''),
-        onClick: () => { state.pathId = p.id; state.pathOpen = false; render(); },
-      }, [
-        h('span', { style: 'font-weight:600;width:44px' }, p.id),
-        h('span', { style: 'flex:1;text-align:left' }, p.title),
-        h('span', { class: badgeClass(stt) }, stt),
-      ]);
-    }),
-    h('div', { style: 'font-size:11px;color:#5E5E59;padding:4px' }, '상태 기계에서 뽑은 25개 (featured) · 상태 토글: 각 행 오른쪽 배지 → 저장은 path-status.json'),
+    h('div', { class: 'path-rows' },
+      state.paths.slice(0, 25).map((p) => {
+        const stt = state.pathStatuses[p.id] ?? '미확인';
+        return h('button', {
+          class: 'path-row' + (p.id === state.pathId ? ' cur' : ''),
+          onClick: () => { state.pathId = p.id; state.pathOpen = false; render(); },
+        }, [
+          h('span', { class: 'path-row-id' }, p.id),
+          h('span', { class: 'path-row-title' }, p.title),
+          h('span', { class: badgeClass(stt) + ' path-row-status' }, stt),
+        ]);
+      })),
+    h('div', { class: 'path-foot' }, '상태 기계에서 뽑은 25개 (featured) · 상태 토글: 각 행 오른쪽 배지 → 저장은 path-status.json'),
   ]);
 }
 
@@ -491,54 +508,70 @@ function renderPropPopover() {
     ])));
 }
 
-function renderFrames() {
-  const wrap = h('div', { class: 'frames' });
-  for (const app of (state.config?.apps ?? [])) {
-    const vw = state.viewport[app.id] ?? { w: 800, h: 500 };
-    const iframeBase = (typeof window !== 'undefined' && window.__sim_iframe_base__) || '/';
-    const src = iframeBase + app.id + '/index.html';
-    const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
-    wrap.appendChild(h('section', {
-      class: 'frame',
-      'aria-label': app.label || app.id,
-      style: { width: Math.max(300, vw.w) + 'px', height: Math.max(300, vw.h) + 'px', maxWidth: '100%' },
-    }, [
-      h('div', { class: 'frame-head' }, [
-        h('span', { style: 'display:flex;gap:8px;align-items:center' }, [
-          h('span', { style: 'font-weight:600' }, (app.label || app.id) + ' · ' + (app.size?.w ?? '?') + '×' + (app.size?.h ?? '?')),
-          h('button', {
-            class: 'frame-scr-btn' + (screenSelected ? ' on' : ''),
-            id: 'btn-screen-' + app.id,
-            onClick: () => toggleScreen(app.id),
-          }, '화면 전체'),
-        ]),
-        h('span', { style: 'color:#BDBDB8' }, '오른쪽 아래 모서리를 끌어 크기 조절'),
-      ]),
-      h('div', { class: 'frame-body' }, [
-        h('iframe', {
-          id: 'frame-' + app.id,
-          'data-app': app.id,
-          'data-src': src,
-          src,
-          sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups',
-        }),
-      ]),
-    ]));
-  }
-  // 크기 변경 추적
-  requestAnimationFrame(() => {
+// M0-1130-AF: iframe 은 한 번만 생성, 이후 render() 에서는 상태만 갱신.
+function renderFramesInto(slot) {
+  if (!framesBuilt) {
+    const wrap = h('div', { class: 'frames' });
     for (const app of (state.config?.apps ?? [])) {
-      const sec = root.querySelector('section[aria-label="' + (app.label || app.id) + '"]');
-      if (!sec) continue;
-      const obs = new ResizeObserver((entries) => {
-        for (const e of entries) {
-          state.viewport[app.id] = { w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) };
-        }
+      const vw = state.viewport[app.id] ?? { w: 800, h: 500 };
+      const iframeBase = (typeof window !== 'undefined' && window.__sim_iframe_base__) || '/';
+      const src = iframeBase + app.id + '/index.html';
+      const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
+      const scrBtn = h('button', {
+        class: 'frame-scr-btn' + (screenSelected ? ' on' : ''),
+        id: 'btn-screen-' + app.id,
+        onClick: () => toggleScreen(app.id),
+      }, '화면 전체');
+      const iframe = h('iframe', {
+        id: 'frame-' + app.id,
+        'data-app': app.id,
+        'data-src': src,
+        src,
+        sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups',
       });
-      obs.observe(sec);
+      const section = h('section', {
+        class: 'frame',
+        'aria-label': app.label || app.id,
+        style: { width: Math.max(300, vw.w) + 'px', height: Math.max(300, vw.h) + 'px', maxWidth: '100%' },
+      }, [
+        h('div', { class: 'frame-head' }, [
+          h('span', { style: 'display:flex;gap:8px;align-items:center' }, [
+            h('span', { style: 'font-weight:600' }, (app.label || app.id) + ' · ' + (app.size?.w ?? '?') + '×' + (app.size?.h ?? '?')),
+            scrBtn,
+          ]),
+          h('span', { style: 'color:#BDBDB8' }, '오른쪽 아래 모서리를 끌어 크기 조절'),
+        ]),
+        h('div', { class: 'frame-body' }, [iframe]),
+      ]);
+      wrap.appendChild(section);
+      frameRefs[app.id] = { section, scrBtn, iframe };
+      try {
+        const obs = new ResizeObserver((entries) => {
+          for (const e of entries) {
+            state.viewport[app.id] = { w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) };
+          }
+        });
+        obs.observe(section);
+      } catch (_) {}
     }
-  });
-  return wrap;
+    slot.replaceChildren(wrap);
+    framesBuilt = true;
+    window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || { pos: 0, cd: 0 };
+    for (const app of (state.config?.apps ?? [])) {
+      const ref = frameRefs[app.id];
+      if (!ref) continue;
+      ref.iframe.addEventListener('load', () => {
+        window.__sim_iframe_loads__[app.id] = (window.__sim_iframe_loads__[app.id] || 0) + 1;
+      });
+    }
+    return;
+  }
+  for (const app of (state.config?.apps ?? [])) {
+    const ref = frameRefs[app.id];
+    if (!ref) continue;
+    const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
+    ref.scrBtn.classList.toggle('on', screenSelected);
+  }
 }
 
 function renderSelBar() {
@@ -561,7 +594,7 @@ function renderSelBar() {
       h('textarea', {
         id: 'draft', class: 'textarea', value: state.draft,
         placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘',
-        onInput: (e) => { state.draft = e.target.value; /* no re-render on each keystroke */ },
+        onInput: (e) => { state.draft = e.target.value; },
       }),
       h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [
         h('button', { class: 'save-btn', id: 'btn-save-bubble', onClick: () => saveBubble() }, '말풍선 달기'),
@@ -633,4 +666,4 @@ function renderSummary(stepBubs) {
 // ─────────────────────────── 시작 ─────────────────────────────────────────
 loadConfig();
 root.focus();
-window.__shell_state__ = state; // E2E 디버깅용
+window.__shell_state__ = state;
