@@ -16,11 +16,25 @@ const APP_IDS = ['pos', 'cd']; // config 의 app id 에 맞춤
 const SHELL_BUBBLE_STORAGE = '__shell_bubbles__';
 const SHELL_STEPS_STORAGE = '__shell_steps__';
 
+// M0-1130-AJ: CD 는 expo-router baseUrl 과 맞는 URL 로 열어야 한다.
+// 실측: /customer-display-web/ 로 열면 Welcome, /customer-display-web/cd/index.html
+// 이나 /cd/index.html 로 열면 "Unmatched Route" (app.config.ts experiments.baseUrl=/customer-display-web).
+// sim.config.json 의 apps[].mountPath 가 있으면 그 자체를 iframe URL 로 쓴다 (index.html 안 붙임).
+// 없으면 기본 /<app.id>/index.html 유지 (POS 는 /pos/index.html 로 열면 됨).
+function iframeUrlFor(app) {
+  if (app && typeof app.mountPath === 'string' && app.mountPath.length > 0) {
+    return app.mountPath.endsWith('/') ? app.mountPath : app.mountPath + '/';
+  }
+  const iframeBase = (typeof window !== 'undefined' && window.__sim_iframe_base__) || '/';
+  return iframeBase + app.id + '/index.html';
+}
+
 // M0-1130-AG: 설계심 셸 버전 표식. Kyu 처럼 같은 브라우저 프로필로 여러 번 연 상태에서
 // 예전 CD app state (cd_device_token / cd_snap_mock) 가 남아 손님 화면이 pair/스플래시에서
 // 멈추는 문제. 셸과 CD iframe 은 같은 origin (127.0.0.1:8095) 이므로
 // window.localStorage 를 공유 → 셸 부팅 때 버전 표식이 바뀌면 알려진 CD 키를 비워 Welcome 복귀.
-const SHELL_BOOT_VER = 'M0-1130-AH';
+// M0-1130-AJ: AH → AJ 로 올려 Kyu 세션의 묵은 토큰도 리셋 되게.
+const SHELL_BOOT_VER = 'M0-1130-AJ';
 const CD_RESET_KEYS = ['cd_device_token', 'cd_snap_mock'];
 function resetCdStartState() {
   const out = { ver: SHELL_BOOT_VER, prevVer: null, reset: false, cleared: [], error: null };
@@ -363,18 +377,44 @@ function replayTo(upToN) {
 }
 
 // ─────────────────────────── 보내기 / 승인 ─────────────────────────────────
+// M0-1130-AJ REQ 6: 지금까지 쌓인 말풍선 전부 (dirty 플래그 포함) + 지금 작성 중인 draft 도
+// 모두 inbox 에 들어가게. 이전 버그 = 말풍선 저장 뒤 draft 가 비어 bubble:null, sel:[] 로만
+// 저장되던 것.
 async function sendToOke() {
+  const now = new Date().toISOString();
+  const draftBubble = state.draft.trim();
+  const draftSel = state.sel.slice();
   const payload = {
-    at: new Date().toISOString(),
+    at: now,
     trace: state.steps,
-    selection: state.sel,
-    bubble: state.draft.trim() || null,
+    selection: draftSel,
+    bubble: draftBubble || null,
+    bubbles: state.bubbles.map((b) => ({
+      id: b.id,
+      step: b.step,
+      text: b.text,
+      targets: b.targets,
+      sent: !!b.sent,
+      dirty: !!b.dirty,
+    })),
     step: state.currentStep,
     pathId: state.pathId,
   };
   const r = await postJson('/sim/inbox', payload);
   if (r.ok !== false) {
-    state.bubbles = state.bubbles.map((b) => b.sent ? b : { ...b, sent: true });
+    // draft 가 있었으면 그것도 bubbles 에 저장해 다음 전송 때도 포함되게.
+    if (draftBubble) {
+      const id = state.bubbles.reduce((m, b) => Math.max(m, b.id), 0) + 1;
+      state.bubbles.push({
+        id,
+        step: state.currentStep || 1,
+        targets: draftSel,
+        text: draftBubble,
+        sent: true,
+        dirty: false,
+      });
+    }
+    state.bubbles = state.bubbles.map((b) => ({ ...b, sent: true, dirty: false }));
     state.armed = null;
     state.draft = '';
     state.sel = [];
@@ -411,15 +451,52 @@ function saveBubble() {
 
 function clearSel() { state.sel = []; state.draft = ''; render(); }
 
+// M0-1130-AJ REQ 5: 말풍선 수정·삭제. 보낸 뒤에도 수정 가능 → dirty=true 로 "다시 보내기" 표시.
+function deleteBubble(id) {
+  state.bubbles = state.bubbles.filter((b) => b.id !== id);
+  render();
+}
+function editBubble(id) {
+  const b = state.bubbles.find((x) => x.id === id);
+  if (!b) return;
+  const nextText = window.prompt('말풍선 수정:', b.text);
+  if (nextText == null) return;
+  const trimmed = String(nextText).trim();
+  if (!trimmed) { deleteBubble(id); return; }
+  if (trimmed === b.text) return;
+  b.text = trimmed;
+  if (b.sent) b.dirty = true; // 보낸 뒤 수정 → 다시 보내기 필요.
+  render();
+}
+
 // ─────────────────────────── 키보드 단축키 ─────────────────────────────────
 root.addEventListener('keydown', (e) => {
   const tag = e.target.tagName || '';
   const typing = tag === 'TEXTAREA' || tag === 'INPUT';
   const mod = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape') { state.armed = null; state.sel = []; state.pathOpen = false; state.propOpen = false; render(); return; }
+  // M0-1130-AJ REQ 5: 입력칸에서 ⌘Enter = 말풍선 달기.
+  if (typing && mod && e.key === 'Enter') {
+    e.preventDefault();
+    if (e.target.id === 'draft') {
+      state.draft = e.target.value;
+      saveBubble();
+    }
+    return;
+  }
   if (typing) return;
   if (mod && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); state.armed = 'send'; render(); return; }
   if (mod && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); state.armed = 'approve'; render(); return; }
+  // M0-1130-AJ REQ 5: 입력칸 밖에서 C = 선택한 대상의 말풍선 입력칸 열기 (Figma 관례).
+  if (!mod && (e.key === 'c' || e.key === 'C') && state.sel.length > 0) {
+    e.preventDefault();
+    render();
+    setTimeout(() => {
+      const ta = document.getElementById('draft');
+      if (ta) ta.focus();
+    }, 0);
+    return;
+  }
   if (e.key === 'Enter' && state.armed) {
     e.preventDefault();
     if (state.armed === 'send') sendToOke();
@@ -495,6 +572,10 @@ function render() {
       h('div', { class: 'brand' }, '설계심'),
       h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
       h('div', { class: 'path-wrap' }, [
+        // M0-1130-AJ REQ 4: "고른 목표 경로" 라벨 — 아래 "실제로 한 것" 과 명확히 구분.
+        h('div', {
+          style: 'font-size:11px;color:#5E5E59;margin-bottom:2px;letter-spacing:.02em',
+        }, '고른 목표 경로'),
         h('button', {
           class: 'path-toggle' + (state.pathOpen ? ' open' : ''),
           id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
@@ -529,7 +610,7 @@ function render() {
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   // M0-1130-AH G4 · M0-1130-AI: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중").
@@ -570,6 +651,27 @@ function renderPathPopover() {
   const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0 };
   for (const p of state.paths) counts[state.pathStatuses[p.id] ?? '미확인']++;
   const chip = (lbl, n, cls) => h('span', { class: 'filter-chip row-badge ' + cls }, lbl + ' ' + n);
+  // M0-1130-AJ REQ 4: 선택된 경로의 cells 미리보기 + 걸은 칸 (현재 step 만큼) 굵게.
+  const curPath = state.paths.find((p) => p.id === state.pathId);
+  const curCells = Array.isArray(curPath?.cells) ? curPath.cells : [];
+  const walkedN = Math.min(state.currentStep || 0, curCells.length);
+  const cellsPreview = curCells.length > 0
+    ? h('div', {
+        'data-testid-path-cells': 'path-cells',
+        style: 'font-size:11px;color:#3A3A37;padding:8px 10px;background:#FAFAF6;border-top:1px solid #DADAD5;line-height:1.5',
+      }, [
+        h('b', { style: 'color:#1C1C1A' }, '선택된 경로 칸 ('+walkedN+'/'+curCells.length+' 걸음) '),
+        ...curCells.flatMap((c, idx) => [
+          idx > 0 ? h('span', { style: 'color:#BDBDB8' }, ' → ') : null,
+          h('span', {
+            style: idx < walkedN
+              ? 'font-weight:700;color:#1F4FB8'
+              : 'color:#8A8A85',
+            'data-cell-index': String(idx),
+          }, c),
+        ]),
+      ])
+    : null;
   return h('div', { class: 'popover paths' }, [
     h('div', { class: 'filter-chips' }, [
       chip('확인됨', counts['확인됨'], 'b-verified'),
@@ -589,6 +691,7 @@ function renderPathPopover() {
           h('span', { class: badgeClass(stt) + ' path-row-status' }, stt),
         ]);
       })),
+    cellsPreview,
     h('div', { class: 'path-foot' }, '상태 기계에서 뽑은 25개 (featured) · 상태 토글: 각 행 오른쪽 배지 → 저장은 path-status.json'),
   ]);
 }
@@ -636,8 +739,8 @@ function renderFramesInto(slot) {
   if (!framesBuilt) {
     const wrap = h('div', { class: 'frames' });
     for (const app of (state.config?.apps ?? [])) {
-      const iframeBase = (typeof window !== 'undefined' && window.__sim_iframe_base__) || '/';
-      const src = iframeBase + app.id + '/index.html';
+      // M0-1130-AJ: CD 는 mountPath 로 열어야 expo-router baseUrl 과 맞는다.
+      const src = iframeUrlFor(app);
       const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
       const scrBtn = h('button', {
         class: 'frame-scr-btn' + (screenSelected ? ' on' : ''),
@@ -740,7 +843,11 @@ function renderFramesInto(slot) {
 // M0-1130-AH G4 · M0-1130-AI: propVer 에 따라 iframe src 교체 + 가짜 서버 라우트 swap + replay.
 function switchPropIframes() {
   const target = state.propVer;
-  const baseByApp = { pos: '/pos/index.html', cd: '/cd/index.html' };
+  // M0-1130-AJ: 지금 코드 복귀는 각 앱 iframeUrlFor 로 (CD 는 /customer-display-web/).
+  const baseByApp = {};
+  for (const app of (state.config?.apps ?? [])) {
+    baseByApp[app.id] = iframeUrlFor(app);
+  }
   let targetProp = null;
   if (target > 0) {
     targetProp = state.proposals[target - 1];
@@ -907,11 +1014,26 @@ function renderSelBar() {
         onInput: (e) => { state.draft = e.target.value; },
       }),
       h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [
-        h('button', { class: 'save-btn', id: 'btn-save-bubble', onClick: () => saveBubble() }, '말풍선 달기'),
+        h('button', { class: 'save-btn', id: 'btn-save-bubble', onClick: () => saveBubble() }, '말풍선 달기  ⌘Enter'),
         h('button', { class: 'clear-btn', id: 'btn-clear-sel', onClick: () => clearSel() }, '선택 해제'),
       ]),
     ]),
   ]);
+}
+
+// M0-1130-AJ REQ 4: 상단 경로 ↔ 하단 단계 기록 매핑.
+// 당장은 cells 시퀀스가 (step kind,testid) 와 결정론적으로 안 엮여 있으므로 placeholder 로:
+//   - 실제 단계 n 이 경로 cells 범위 안이면 "— 매핑 보류" (경로 밖 아님 · 확정 못 함)
+//   - 범위를 넘으면 "— 경로 밖"
+//   - 경로 미선택이면 "— 경로 미선택"
+// Kyu 디자인 확정 뒤 cell 매핑 테이블이 들어오면 ✓/✕ 로 확장한다.
+function stepPathMatch(n) {
+  const path = state.paths.find((p) => p.id === state.pathId);
+  const cells = Array.isArray(path?.cells) ? path.cells : null;
+  if (!path) return { mark: '—', text: '경로 미선택', kind: 'none' };
+  if (!cells || cells.length === 0) return { mark: '—', text: '경로에 cell 정보 없음', kind: 'none' };
+  if (n > cells.length) return { mark: '✕', text: n + '단계 > 경로 ' + cells.length + '칸 (경로 밖)', kind: 'off' };
+  return { mark: '—', text: '경로 ' + n + '번째 칸 (매핑 보류)', kind: 'pending' };
 }
 
 function renderSteps(stepBubs) {
@@ -930,9 +1052,12 @@ function renderSteps(stepBubs) {
       }, '＋'));
     }
     const count = state.bubbles.filter((b) => b.step === n).length;
+    const match = stepPathMatch(n);
+    const markColor = match.kind === 'off' ? '#8A4300' : match.kind === 'match' ? '#2F6B3A' : '#5E5E59';
     inner.appendChild(h('button', {
       class: 'step-card' + (n === state.currentStep ? ' cur' : ''),
       'data-step': String(n), 'data-testid-step': 'step-' + n,
+      'data-match-kind': match.kind,
       onClick: () => jumpToStep(n),
     }, [
       h('span', { style: 'display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#5E5E59' }, [
@@ -941,14 +1066,22 @@ function renderSteps(stepBubs) {
       ]),
       h('span', { style: 'font-size:13px;font-weight:600;text-align:left' }, (s.kind || '') + (s.name ? ' · ' + s.name : '')),
       h('span', { style: 'font-size:12px;color:#4A4A46;text-align:left' }, s.value ?? s.testid ?? s.selector ?? ''),
+      h('span', {
+        'data-testid-match': 'step-match-' + n,
+        style: 'font-size:11px;color:' + markColor + ';border-top:1px dashed #E2E2DE;padding-top:4px;margin-top:2px',
+      }, match.mark + ' ' + match.text),
     ]));
   }
   if (state.steps.length === 0) {
     inner.appendChild(h('div', { style: 'font-size:12px;color:#5E5E59;padding:12px' }, '아직 기록된 단계가 없어 — 아래 앱을 눌러 봐.'));
   }
+  // M0-1130-AJ REQ 4: 상단/하단 구분을 명시. "실제로 한 것" 라벨.
   return h('section', { class: 'steps-wrap', 'aria-label': '단계 기록' }, [
     h('div', { style: 'display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;color:#5E5E59' }, [
-      h('span', {}, [h('b', { style: 'color:#1C1C1A' }, '단계 기록'), ' · 누르면 그 단계로 이동(입력값 그대로)']),
+      h('span', {}, [
+        h('b', { style: 'color:#1C1C1A' }, '실제로 한 것 · 단계 기록'),
+        ' · 누르면 그 단계로 이동(입력값 그대로) · 위 "고른 목표 경로" 와 비교',
+      ]),
       h('span', {}, '스텝 수: ' + state.steps.length),
     ]),
     h('div', { class: 'steps-row' }, inner),
@@ -956,10 +1089,32 @@ function renderSteps(stepBubs) {
 }
 
 function renderSummary(stepBubs) {
-  const bubbles = stepBubs.map((b) => h('div', { class: 'bubble-item' }, [
-    h('span', { style: 'font-size:11px;color:#5E5E59' }, '#' + b.id + ' · ' + (b.targets || []).map((t) => (t.name || t.testid)).join(', ') + ' · ' + (b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄')),
-    h('span', { style: 'font-size:14px' }, b.text),
-  ]));
+  // M0-1130-AJ REQ 5: 각 말풍선에 수정/삭제 · 보낸 뒤 수정 → "다시 보내기" 표기.
+  const bubbles = stepBubs.map((b) => {
+    const statusText = b.dirty
+      ? '수정됨 — 다시 보내기 필요'
+      : b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄';
+    const statusColor = b.dirty ? '#8A4300' : '#5E5E59';
+    return h('div', { class: 'bubble-item', 'data-testid-bubble': 'bubble-' + b.id }, [
+      h('div', { style: 'display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap' }, [
+        h('span', { style: 'font-size:11px;color:' + statusColor },
+          '#' + b.id + ' · ' + (b.targets || []).map((t) => (t.name || t.testid)).join(', ') + ' · ' + statusText),
+        h('span', { style: 'display:flex;gap:4px' }, [
+          h('button', {
+            'data-testid-bubble-edit': 'edit-' + b.id,
+            style: 'height:22px;padding:0 8px;border:1px solid #C9C9C4;border-radius:6px;background:#fff;font-size:11px;cursor:pointer',
+            onClick: () => editBubble(b.id),
+          }, '수정'),
+          h('button', {
+            'data-testid-bubble-del': 'del-' + b.id,
+            style: 'height:22px;padding:0 8px;border:1px solid #C9A0A0;border-radius:6px;background:#fff;color:#8A2E2E;font-size:11px;cursor:pointer',
+            onClick: () => deleteBubble(b.id),
+          }, '삭제'),
+        ]),
+      ]),
+      h('span', { style: 'font-size:14px' }, b.text),
+    ]);
+  });
   if (!bubbles.length) bubbles.push(h('div', { style: 'font-size:13px;color:#5E5E59' }, '이 단계엔 말풍선이 없어. Shift + 클릭으로 대상을 고르고 적으면 돼.'));
   return h('section', { class: 'summary', 'aria-label': '이 단계 정리' }, [
     h('div', { class: 'bubble-pane' }, [

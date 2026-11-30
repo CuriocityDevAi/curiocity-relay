@@ -29,6 +29,7 @@
       "label": "손님 화면",
       "dist": "cd",
       "build": "build/cd.sh",
+      "mountPath": "/customer-display-web/",
       "size": { "w": 820, "h": 1180 },
       "frameDefault": { "w": 520, "h": 500 },
       "presets": [

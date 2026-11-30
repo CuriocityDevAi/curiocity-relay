@@ -190,6 +190,9 @@ const server = http.createServer(async (req, res) => {
           id: p.id ?? ('P-' + String(i + 1).padStart(2, '0')),
           title: p.title ?? p.name ?? ('경로 ' + (i + 1)),
           status: p.status ?? '미확인',
+          // M0-1130-AJ REQ 4: 상단 경로 popover 가 "걸은 칸" 을 굵게 표시하기 위해 cells 도 내려 보냄.
+          cells: Array.isArray(p.cells) ? p.cells : [],
+          events: Array.isArray(p.events) ? p.events : [],
         }))
       : null;
     const proposalsDir = path.join(ADAPTER_DIR, 'proposals');
