@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { enumeratePaths } from "../paths.mjs";
 import { matchTrace } from "../match.js";
-import { posCdMachine } from "../pos-cd.machine.js";
+import { posCdMachine } from "../machine.js";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,7 +96,7 @@ describe("matchTrace", () => {
 function loadDeterminedCellIds() {
   // specs/flows/pos-cd-sync.yaml 는 상대 경로. 테스트 실행 위치가 model/ 이므로
   // repo root 를 찾아 올라간다.
-  const yamlPath = resolve(__dirname, "..", "..", "..", "..", "specs", "flows", "pos-cd-sync.yaml");
+  const yamlPath = resolve(__dirname, "..", "..", "..", "..", "..", "specs", "flows", "pos-cd-sync.yaml");
   const raw = readFileSync(yamlPath, "utf8");
   const ids = [];
   const idRe = /^\s*-\s*id:\s*(PAY-[A-Z0-9-]+)/gm;

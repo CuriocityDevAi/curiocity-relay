@@ -1,0 +1,14 @@
+{
+  "name": "meros-pos-cd-model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MEROS POS ↔ 손님 화면 어댑터 모델 (상태 기계 + 경로 제목·분류). 코어는 sim/core/model/.",
+  "scripts": {
+    "generate": "node ../../../core/model/cli.mjs paths ."
+  },
+  "dependencies": {
+    "xstate": "^5.19.0",
+    "@xstate/graph": "^3.0.3"
+  }
+}

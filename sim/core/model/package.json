@@ -1,0 +1,18 @@
+{
+  "name": "sim-core-model",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "설계심 코어 · 상태 기계 공용 도구 (경로 생성 · matchTrace · 정답표 · CLI). 제품 무관.",
+  "scripts": {
+    "generate": "node cli.mjs paths apps/meros-pos-cd",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "xstate": "^5.19.0",
+    "@xstate/graph": "^3.0.3"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  }
+}

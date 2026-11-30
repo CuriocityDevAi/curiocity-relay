@@ -1,4 +1,4 @@
-// POS ↔ CD 싱크 상태 기계 (XState v5 · M0-1130-S)
+// POS ↔ CD 싱크 상태 기계 (XState v5 · M0-1130-S · M0-1130-T 에서 adapter 분리)
 //
 // 설계서 (specs/flows/pos-cd-sync.yaml · 35칸) 의 "결정됨" 34 칸을 상태 트리에
 // 옮긴다. PAY-BUILD-02 는 meta.undecided=true 로 자리만 둔다.
@@ -12,6 +12,8 @@
 // 이벤트는 EVENTS.md 확정본 사용. 자세한 매핑은 그 문서.
 
 import { setup, createMachine } from "xstate";
+// 설계심(코어)이 경로 지도를 만들 때 쓰는 제품 특화 라벨·분류는 여기서 한꺼번에 재노출.
+export { EVENT_KO, titleOf, stepTitleOf, kindOf, terminalStates } from "./titles.js";
 
 // 설계서 expect 를 짧게 쓰기 위한 상수.
 const CD = {
@@ -723,5 +725,8 @@ export const posCdMachine = setup({
     },
   },
 });
+
+// 코어 CLI 는 `mod.machine` 으로만 불러 쓰므로 공용 이름으로도 재노출.
+export const machine = posCdMachine;
 
 export default posCdMachine;

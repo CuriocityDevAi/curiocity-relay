@@ -1,0 +1,8 @@
+{
+  "id": "toy-app",
+  "title": "Toy · 상태 4개 · 코어가 제품 이름을 하드코딩하지 않음을 검증하는 fixture",
+  "apps": [{ "id": "toy", "label": "Toy" }],
+  "intercept": [],
+  "seed": "seed/default.json",
+  "model": "model/machine.js"
+}
