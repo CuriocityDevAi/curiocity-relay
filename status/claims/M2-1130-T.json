@@ -1,0 +1,8 @@
+{
+  "id": "M2-1130-T",
+  "hub": "m2",
+  "state": "blocked",
+  "at": "2026-11-30T08:22:47.787Z",
+  "note": "pane busy (2nd · 재시도 소진) · runner-v8.4.0 cmux-split · dispatch=pane-busy · initial=unknown · last=unknown · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1130-T.log",
+  "blocked_by": "kyu"
+}

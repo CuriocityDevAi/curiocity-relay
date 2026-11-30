@@ -1,0 +1,4 @@
+{"ts":"2026-11-30T08:18:03.384Z","id":"M2-1130-T","hub":"m2","event":"queued","model":"sonnet"}
+{"ts":"2026-11-30T08:21:53.571Z","id":"M2-1130-T","hub":"m2","event":"queued","model":"sonnet"}
+{"ts":"2026-11-30T08:22:32.623Z","id":"M2-1130-T","hub":"m2","event":"queued","model":"sonnet"}
+{"ts":"2026-11-30T08:22:47.700Z","id":"M2-1130-T","hub":"?","event":"blocked","reason":"kyu"}
