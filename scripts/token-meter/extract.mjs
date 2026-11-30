@@ -174,6 +174,26 @@ function aggregateUsageFromSession(fpath) {
   return totals;
 }
 
+function countTurnsAndTools(fpath) {
+  let turns = 0;
+  let tool_calls = 0;
+  try {
+    const content = fs.readFileSync(fpath, 'utf8');
+    for (const line of content.split('\n')) {
+      if (!line.trim()) continue;
+      let d;
+      try { d = JSON.parse(line); } catch { continue; }
+      if (d.type !== 'assistant') continue;
+      turns++;
+      const content_arr = (d.message || {}).content || [];
+      for (const item of content_arr) {
+        if (item && item.type === 'tool_use') tool_calls++;
+      }
+    }
+  } catch { /* silent */ }
+  return { turns, tool_calls };
+}
+
 function parseDateArg(s) {
   const m = s.match(/^(\d{4}-\d{2}-\d{2})$/);
   return m ? m[1] : null;
@@ -208,9 +228,11 @@ async function processDate(dateStr, ccusageSessions) {
     if (!['done', 'blocked', 'cancelled'].includes(claim.state)) continue;
     // Skip claims without log reference (cloud/oke sessions = unmeasurable)
     const logPath = extractLogPath(claim.note || '');
+    const claimOutcome = claim.state === 'blocked' ? 'blocked' : 'done';
     if (!logPath) {
       records.push({
         id, hub, model: null, started: null, done: claim.at,
+        outcome: claimOutcome,
         input: null, output: null, cache_read: null, cache_write: null,
         cost_usd_est: null, note: 'oke-cloud: 측정 불가'
       });
@@ -220,6 +242,7 @@ async function processDate(dateStr, ccusageSessions) {
     const header = parseRunnerLogHeader(logPath);
     if (!header || !header.started_at) {
       records.push({ id, hub, model: null, started: null, done: claim.at,
+        outcome: claimOutcome,
         input: null, output: null, cache_read: null, cache_write: null,
         cost_usd_est: null, note: 'log-not-found' });
       continue;
@@ -232,12 +255,14 @@ async function processDate(dateStr, ccusageSessions) {
     const promptPath = header.prompt || null;
     const promptType = classifyPromptType(promptPath, hub);
     const encodedCwd = encodeCwd(cwd);
+    const outcome = claim.state === 'blocked' ? 'blocked' : 'done';
 
     const sessionMatch = findMatchingSessionFile(encodedCwd, startedAtMs, doneAtMs);
 
     if (!sessionMatch) {
       records.push({
         id, hub, model, started: header.started_at, done: claim.at,
+        outcome,
         input: null, output: null, cache_read: null, cache_write: null,
         cost_usd_est: null, prompt_type: promptType, note: 'session-not-found'
       });
@@ -269,17 +294,22 @@ async function processDate(dateStr, ccusageSessions) {
       costUsd = computeCost(modelUsage);
     }
 
+    const { turns, tool_calls } = countTurnsAndTools(fpath);
+
     records.push({
       id, hub,
       model: ccSession?.modelsUsed?.join('+') || model,
       started: header.started_at,
       done: claim.at,
+      outcome,
       input: totalInput || null,
       output: totalOutput || null,
       cache_read: totalCacheRead || null,
       cache_write: totalCacheWrite || null,
       cost_usd_est: costUsd !== null ? Math.round(costUsd * 1e6) / 1e6 : null,
       prompt_type: promptType,
+      turns: turns || null,
+      tool_calls: tool_calls || null,
     });
   }
 
