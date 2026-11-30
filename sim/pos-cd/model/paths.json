@@ -1,0 +1,6688 @@
+{
+  "generatedAt": "2026-11-30T08:29:29.260Z",
+  "machineId": "pos-cd",
+  "limit": 200,
+  "truncated": true,
+  "totalBeforeLimit": 58696,
+  "count": 200,
+  "paths": [
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "PHONE_ASKAGAIN",
+        "PHONE_OK_FIRSTVISIT",
+        "PHONE_YES",
+        "QRIS_PAID",
+        "TICK_5S",
+        "PHONE_REENTER",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "PHONE_ASKAGAIN",
+        "PHONE_OK",
+        "PHONE_CHANGE",
+        "PHONE_OK_FIRSTVISIT",
+        "PHONE_YES",
+        "HAND_OVER",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_entering_partial_tender",
+        "phone_first_visit_tender",
+        "phone_confirmed_pending",
+        "phone_earned_pre_bug",
+        "earned_finished",
+        "paid_entering_reenter",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "paid_entering_askagain",
+        "paid_confirming_case2",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "phone_confirmed_paid_earned_inprog",
+        "handover_inprog",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "53ca02d292",
+      "title": "시작 → QRIS → QR생성 → 번호묻기 → Skip → Ask again → OK(신규) → Yes → QRIS결제완료 → 5초 → Re-enter → Skip → 5초 → Ask again → OK → 번호수정 → OK(신규) → Yes → Hand over → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PHONE-OK-01",
+        "PAY-PHONE-CONF-BEFORE-01",
+        "PAY-PHONE-EARN-PRE-BUG-01",
+        "PAY-OCC-EARN-5S-01",
+        "PAY-PHONE-REENTER-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PHONE-ASKAGAIN-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-CONF-PAID-01",
+        "PAY-PAID-CONF-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "69e2ce59ab",
+      "title": "시작 → 카드 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PAYMENT_FAILED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_failed_none",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "4567cd3e09",
+      "title": "시작 → 현금 → 결제실패 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "af299a9de7",
+      "title": "시작 → 나눠결제 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "next_customer_wait"
+      ],
+      "id": "cbe403491a",
+      "title": "시작 → 카드 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PAYMENT_FAILED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_failed_none",
+        "next_customer_wait"
+      ],
+      "id": "5cf139a86d",
+      "title": "시작 → 카드 → 결제실패 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "next_customer_wait"
+      ],
+      "id": "68835319fb",
+      "title": "시작 → 현금 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PAYMENT_FAILED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_failed_none",
+        "next_customer_wait"
+      ],
+      "id": "1ea0b796bf",
+      "title": "시작 → 현금 → 결제실패 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QRIS_CANCELLED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "paid_failed_none",
+        "next_customer_wait"
+      ],
+      "id": "bd4f758bcc",
+      "title": "시작 → QRIS → QRIS취소 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "next_customer_wait"
+      ],
+      "id": "cb2e6f4ff9",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "ce6fcb5056",
+      "title": "시작 → 카드 → 현금결제완료 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "04a5eee968",
+      "title": "시작 → 카드 → 현금결제완료 → #2결제시도 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "d6942c508b",
+      "title": "시작 → 카드 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PAYMENT_FAILED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "1390acb0e8",
+      "title": "시작 → 카드 → 결제실패 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PAYMENT_FAILED",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "9e2ef1349b",
+      "title": "시작 → 카드 → 결제실패 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PAYMENT_FAILED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_failed_none",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "e3193c194a",
+      "title": "시작 → 카드 → 결제실패 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "ef7611313b",
+      "title": "시작 → 현금 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "858a61c8a4",
+      "title": "시작 → 현금 → 현금결제완료 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "e45535ee55",
+      "title": "시작 → 현금 → 현금결제완료 → #2결제시도 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "6328556d8a",
+      "title": "시작 → 현금 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PAYMENT_FAILED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "3d03760664",
+      "title": "시작 → 현금 → 결제실패 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PAYMENT_FAILED",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "51d5146995",
+      "title": "시작 → 현금 → 결제실패 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_CANCELLED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_failed_none",
+        "next_customer_wait"
+      ],
+      "id": "9d3a13aaff",
+      "title": "시작 → QRIS → QR생성 → QRIS취소 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_case1_receipt_full",
+        "next_customer_wait"
+      ],
+      "id": "b8f6001acf",
+      "title": "시작 → QRIS → QR생성 → QRIS결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QRIS_CANCELLED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "a771c99060",
+      "title": "시작 → QRIS → QRIS취소 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QRIS_CANCELLED",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "976c360b3c",
+      "title": "시작 → QRIS → QRIS취소 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QRIS_CANCELLED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "paid_failed_none",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "f783cd9282",
+      "title": "시작 → QRIS → QRIS취소 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "05f9556e1f",
+      "title": "시작 → 나눠결제 → 현금결제완료 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "b7a3aad0a8",
+      "title": "시작 → 나눠결제 → 현금결제완료 → #2결제시도 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "0838703fef",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "62920fac5a",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "58ba311c8a",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "b3e1e5eaf5",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "810f5e2b99",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "b89a519648",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "280f3f1e1d",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "aa6415ce8f",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "527322e133",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "8597dadff1",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "3dec6c1197",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "afe6d7f87b",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "273198ec19",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "a13de9ee90",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "ab41d36edc",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_CANCELLED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "697520e37c",
+      "title": "시작 → QRIS → QR생성 → QRIS취소 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_CANCELLED",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_failed_none",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "f7f0ce15bc",
+      "title": "시작 → QRIS → QR생성 → QRIS취소 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_CANCELLED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_failed_none",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "ea7b0c863a",
+      "title": "시작 → QRIS → QR생성 → QRIS취소 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-FAIL-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "04acc7b64e",
+      "title": "시작 → QRIS → QR생성 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_case1_receipt_full",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "8d0bd1b1bd",
+      "title": "시작 → QRIS → QR생성 → QRIS결제완료 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_case1_receipt_full",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "97a977f9c5",
+      "title": "시작 → QRIS → QR생성 → QRIS결제완료 → #2결제시도 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_case1_receipt_full",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "68fa19bc19",
+      "title": "시작 → QRIS → QR생성 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "a20ae846eb",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "85d48a0115",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "5cf5139282",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "b9d350ddfa",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "353679f558",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "a4a9fc155f",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "66b017ad98",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "d31610c7e6",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "57d128d708",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "cfdd654b29",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "db48534737",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "7e1190ddf7",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "e188858018",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "81860a70bf",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "384af7f1c6",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "d4f57f6a75",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "e3a049a8a3",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "d4d1416bd7",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "0a3ff12f92",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "a95ce5559c",
+      "title": "시작 → 카드 → 번호묻기 → Skip → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "8a0b5ca883",
+      "title": "시작 → 카드 → 번호묻기 → Skip → 현금결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "b6c7f9aac7",
+      "title": "시작 → 카드 → 번호묻기 → Skip → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "946f5c3d96",
+      "title": "시작 → 카드 → 번호묻기 → Skip → QRIS결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "b4b0c1c4cc",
+      "title": "시작 → 카드 → 번호묻기 → Skip → 5초 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "QRIS_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "df73e9edfc",
+      "title": "시작 → 카드 → 번호묻기 → Skip → 5초 → QRIS결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "c0e6bacdae",
+      "title": "시작 → 카드 → 번호묻기 → 번호입력 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "33ce973d3a",
+      "title": "시작 → 카드 → 번호묻기 → 번호입력 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "ea7523b6d0",
+      "title": "시작 → 카드 → 번호묻기 → 번호입력 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "9bedc18be3",
+      "title": "시작 → 카드 → 번호묻기 → 번호입력 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "5d6407cbea",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "98aa61a8ae",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "b97588bbbf",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "80e8703b9b",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "56782edd22",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "0162039659",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "588fcf4ec1",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "d5b8dd610a",
+      "title": "시작 → 카드 → 번호묻기 → QRIS결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "55546cd38d",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "4a06442370",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "b97730156b",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "406991f6eb",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "3cc5aee2a8",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → 번호입력 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "774355267d",
+      "title": "시작 → 현금 → 현금결제완료 → 번호묻기 → 번호입력 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "d1288abfb3",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "11009c3a01",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "f8a6d3663e",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "4b822ec0d2",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "067aeeea28",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "fc5991d46c",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "bcefa5da56",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "33beb205fa",
+      "title": "시작 → 현금 → 번호묻기 → 현금결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "5d3aceb480",
+      "title": "시작 → 현금 → 번호묻기 → Skip → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "401802e742",
+      "title": "시작 → 현금 → 번호묻기 → Skip → 현금결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "97fac1dd4f",
+      "title": "시작 → 현금 → 번호묻기 → Skip → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "f9351ab23f",
+      "title": "시작 → 현금 → 번호묻기 → Skip → QRIS결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "9a53a120b3",
+      "title": "시작 → 현금 → 번호묻기 → Skip → 5초 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "QRIS_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "304cc42bf7",
+      "title": "시작 → 현금 → 번호묻기 → Skip → 5초 → QRIS결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "4b65747904",
+      "title": "시작 → 현금 → 번호묻기 → 번호입력 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "eb0f0aa7d8",
+      "title": "시작 → 현금 → 번호묻기 → 번호입력 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "450426b8cc",
+      "title": "시작 → 현금 → 번호묻기 → 번호입력 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "1ca3981dea",
+      "title": "시작 → 현금 → 번호묻기 → 번호입력 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "5e6272db94",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "c386b8f76e",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "189d25b91e",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "372277d1ab",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "84a2b5548c",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "e91f1f6de2",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "4160d6fa69",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CASH",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_cash_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "042c22f12b",
+      "title": "시작 → 현금 → 번호묻기 → QRIS결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CASH-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "65c80f864d",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "981e179bf8",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "0cb2c2e95a",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "2e34643bd5",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "7cd17e9847",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "2b1f45af9c",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "95e59b3857",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "1e9bc20f8a",
+      "title": "시작 → QRIS → 번호묻기 → 현금결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "c1f906f8f5",
+      "title": "시작 → QRIS → 번호묻기 → Skip → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "8924abfc60",
+      "title": "시작 → QRIS → 번호묻기 → Skip → 현금결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "b05e33ecb8",
+      "title": "시작 → QRIS → 번호묻기 → Skip → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "ce78bd0c47",
+      "title": "시작 → QRIS → 번호묻기 → Skip → QRIS결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "14e0f53d15",
+      "title": "시작 → QRIS → 번호묻기 → Skip → 5초 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "QRIS_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "0d43652123",
+      "title": "시작 → QRIS → 번호묻기 → Skip → 5초 → QRIS결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "681a6a9939",
+      "title": "시작 → QRIS → 번호묻기 → 번호입력 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "8bbb7e8d15",
+      "title": "시작 → QRIS → 번호묻기 → 번호입력 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "2b19603ae0",
+      "title": "시작 → QRIS → 번호묻기 → 번호입력 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "44a7fce441",
+      "title": "시작 → QRIS → 번호묻기 → 번호입력 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "2dfc010008",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "95ff080b54",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "128bd68c04",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "9fcb33974d",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "f734758109",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "6172f7bd07",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "377ff473d2",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "0d1f1cf1d9",
+      "title": "시작 → QRIS → 번호묻기 → QRIS결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "c2a727f806",
+      "title": "시작 → QRIS → QR생성 → 번호묻기 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "22576be188",
+      "title": "시작 → QRIS → QR생성 → 번호묻기 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "226abf0dff",
+      "title": "시작 → QRIS → QR생성 → 번호묻기 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "96369ef2b2",
+      "title": "시작 → QRIS → QR생성 → 번호묻기 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_QRIS",
+        "QR_GENERATED",
+        "QRIS_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_qris_pre",
+        "tendering_qris_qr",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "2090fcade1",
+      "title": "시작 → QRIS → QR생성 → QRIS결제완료 → 번호묻기 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-QRIS-PRE-01",
+        "PAY-TEND-QRIS-QR-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "26ec57bfd6",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "db92697aeb",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "5e1f4f3e59",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "2c59b89694",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "d0395f422a",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → 번호입력 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "1110183326",
+      "title": "시작 → 나눠결제 → 현금결제완료 → 번호묻기 → 번호입력 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "f5818ebac8",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "8c83cbfa6b",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "5588cd31b4",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "52c5e28086",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "ba33d76958",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "1d640e9ee0",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "e4e8854d9a",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "68b4e8f3e5",
+      "title": "시작 → 나눠결제 → 번호묻기 → 현금결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "867c205f12",
+      "title": "시작 → 나눠결제 → 번호묻기 → Skip → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "CASH_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "419893b898",
+      "title": "시작 → 나눠결제 → 번호묻기 → Skip → 현금결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "80603966ec",
+      "title": "시작 → 나눠결제 → 번호묻기 → Skip → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "QRIS_PAID",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "2d32d48466",
+      "title": "시작 → 나눠결제 → 번호묻기 → Skip → QRIS결제완료 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "CASH_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "dcf7200e8d",
+      "title": "시작 → 나눠결제 → 번호묻기 → Skip → 5초 → 현금결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "QRIS_PAID",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_skipped_inprog_tender",
+        "phone_skipped_finished_tender",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "2244b5109c",
+      "title": "시작 → 나눠결제 → 번호묻기 → Skip → 5초 → QRIS결제완료 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "e1aa97d42f",
+      "title": "시작 → 나눠결제 → 번호묻기 → 번호입력 → 현금결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "CASH_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "c41bb3dea4",
+      "title": "시작 → 나눠결제 → 번호묻기 → 번호입력 → 현금결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "35d7eea080",
+      "title": "시작 → 나눠결제 → 번호묻기 → 번호입력 → QRIS결제완료 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "QRIS_PAID",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "phone_entering_partial_tender",
+        "paid_entering_case2",
+        "reset_released",
+        "next_customer_wait"
+      ],
+      "id": "2c820e7a29",
+      "title": "시작 → 나눠결제 → 번호묻기 → 번호입력 → QRIS결제완료 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-RESET-ICON-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "989c01282c",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "3930cfafcb",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "db07039359",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "551af1378f",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "bd6e0167eb",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "52cfc8f70b",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "1baebe0799",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_SPLIT",
+        "PHONE_ASKED",
+        "QRIS_PAID",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_split_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "1183ef781b",
+      "title": "시작 → 나눠결제 → 번호묻기 → QRIS결제완료 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-SPLIT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "a1c91b14ba",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Hand over → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "HAND_OVER",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "handover_inprog",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "8d94dfc6fa",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Hand over → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "957e8bbd72",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "cd913bbd03",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "de51ca8893",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → 5초 → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "HAND_OVER",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "788c342160",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → 5초 → Hand over → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CART_PAY_ATTEMPT",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "a67fb29974",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → Skip → 5초 → #2결제시도 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "HAND_OVER",
+        "TICK_5S",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "8a38c106ed",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → Hand over → 5초 → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "HAND_OVER",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "handover_inprog",
+        "handover_finished",
+        "next_customer_wait"
+      ],
+      "id": "1a4dbf9095",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → Hand over → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-FIN-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "2a7371e5cb",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "577522b8d9",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "PHONE_OK_FIRSTVISIT",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "paid_firstvisit_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "218efafc99",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → OK(신규) → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "PHONE_OK",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "paid_confirming_case2",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "c69ca6a088",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → OK → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-OK-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "PHONE_SKIP",
+        "HAND_OVER",
+        "CD_RELEASED"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "handover_inprog",
+        "next_customer_wait"
+      ],
+      "id": "55069b792b",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → Skip → Hand over → CD해제",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "CASH_PAID",
+        "PHONE_ASKED",
+        "PHONE_TYPED",
+        "PHONE_SKIP",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "paid_case1_receipt_full",
+        "paid_entering",
+        "paid_entering_case2",
+        "paid_skipped_inprog",
+        "paid_skipped_finished",
+        "next_customer_wait"
+      ],
+      "id": "1f0a603e6d",
+      "title": "시작 → 카드 → 현금결제완료 → 번호묻기 → 번호입력 → Skip → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-PHONE-SKIP-01",
+        "PAY-PAID-SKIP-01",
+        "PAY-OCC-SKIP-5S-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "NEXT_CART_PAY_ATTEMPT",
+        "RESET_ICON_CLICKED",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "7daecb4fbd",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Hand over → #2결제시도 → 리셋아이콘 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    },
+    {
+      "events": [
+        "SESSION_OPENED",
+        "TENDER_CARD",
+        "PHONE_ASKED",
+        "CASH_PAID",
+        "HAND_OVER",
+        "NEXT_CART_PAY_ATTEMPT",
+        "TICK_5S",
+        "NEXT_CUSTOMER"
+      ],
+      "states": [
+        "idle",
+        "building_none",
+        "tendering_card_none",
+        "phone_entering_empty_tender",
+        "paid_entering_case2",
+        "handover_inprog",
+        "next_cart_locked",
+        "next_cart_unlocked",
+        "next_customer_wait"
+      ],
+      "id": "a57fe7c846",
+      "title": "시작 → 카드 → 번호묻기 → 현금결제완료 → Hand over → #2결제시도 → 5초 → 다음손님",
+      "cells": [
+        "PAY-BUILD-01",
+        "PAY-TEND-CARD-01",
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PAID-CASE2-01",
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-NEXT-CART-LOCK-01",
+        "PAY-OCC-CHIP-OTHER-01",
+        "PAY-OCC-NEXT-CART-UNLOCK-01",
+        "PAY-MISC-NEXT-CUST-DEL-01"
+      ]
+    }
+  ]
+}
