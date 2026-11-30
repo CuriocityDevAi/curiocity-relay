@@ -1,0 +1,18 @@
+{
+  "id": "P-1130-1718",
+  "name": "P-1130-1718",
+  "note": "M1-1130-AI · 설계심 가짜 서버 제안판 (R-A·R-B 서버 전이 overlay). routes-overlay.js 가 기본 cdRoutes 위에 phone-timeouts finalizer 를 얹는다. 승인 전 draft — assemble --server-patch 형식 제안 (실제 번들러 통합은 승인 뒤).",
+  "builds": {
+    "pos": "/proposals/P-1130-1718/pos/index.html",
+    "cd": "/proposals/P-1130-1718/cd/index.html"
+  },
+  "serverPatch": "routes-overlay.js",
+  "serverPatchPath": "proposals/P-1130-1718/server/routes-overlay.js",
+  "references": {
+    "ledger": "ledger/decision-kyu-cd-handover-phone-20261130-1718.md (R-A·R-B · 17:18·17:30·17:40)",
+    "sibling": "proposals/P-1130-1718-v1.json (모델 패치 · AH)",
+    "modelPatch": "proposals/_patches/P-1130-1718-v1.patch.json"
+  },
+  "_createdBy": "M1-1130-AI",
+  "_createdNote": "assemble --proposal P-1130-1718 --server-patch proposals/P-1130-1718/server/routes-overlay.js 형식 (M0-1130-AH assemble.mjs 가 meta 에 serverPatch basename 만 기록 · 런타임 번들링은 승인 뒤 M0 몫)."
+}
