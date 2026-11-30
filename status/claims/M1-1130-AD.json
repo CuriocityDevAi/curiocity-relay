@@ -1,7 +1,7 @@
 {
   "id": "M1-1130-AD",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-11-30T12:30:50.410Z",
-  "note": "runner-v8.6.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1130-AD.log"
+  "state": "done",
+  "at": "2026-11-30T13:00:24.858Z",
+  "note": "오케 수동 done · 리포트 relay 존재 · R0-1130-AA 진단(v8.5→v8.6 자기 업데이트로 추적 소실)"
 }
