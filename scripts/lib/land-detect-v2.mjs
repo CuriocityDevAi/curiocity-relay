@@ -42,6 +42,7 @@
  * @param {()=>boolean}         opts.fetchOriginReport     origin 에 report 존재 여부 (네트워크)
  * @param {(headRev:string)=>boolean} [opts.headTouchesReport] M1-1125-B: HEAD 커밋이 report 파일을 터치했는지 (허브 커밋 식별). 미지정 시 v8.2 호환 — 무조건 true.
  * @param {()=>boolean}         [opts.isPaneIdle]          M1-1125-B: 세션이 입력 대기(프롬프트 빈칸) 상태인지. 미지정 시 true(호환).
+ * @param {()=>boolean}         [opts.isReportStable]      M3-1130-W: REPORT_PATH 가 세션 시작 후 쓰여졌고 N분째 불변이면 true. 반환 true 시 pane busy 를 무시하고 idle 로 간주. 미지정 시 false.
  * @param {(msg:string)=>void}  [opts.logLine]
  * @param {()=>number|null}     [opts.detectLatency]       done 시 지연 계산
  * @param {()=>void}            [opts.onTimeout]           최종 타임아웃 콜백 (C-c 등)
@@ -73,6 +74,7 @@ export function waitForLandingAwake({
   fetchOriginReport,
   headTouchesReport = () => true,
   isPaneIdle = () => true,
+  isReportStable = () => false,
   logLine = () => {},
   detectLatency = () => null,
   onTimeout = () => {},
@@ -146,8 +148,18 @@ export function waitForLandingAwake({
       try { localReport = reportExists(); } catch { /* noop */ }
 
       // M1-1125-B v8.3: pane idle 연속 카운터 갱신. busy 가 보이면 streak reset.
+      // M3-1130-W: isReportStable() 이 true 이면 pane busy 를 무시하고 idle 로 간주.
+      //   REPORT_PATH 가 세션 시작 후 쓰여졌고 N분째 불변 → 백그라운드 프로세스 남아있어도 착지.
       let paneIdleNow = true;
       try { paneIdleNow = !!isPaneIdle(); } catch { paneIdleNow = true; }
+      if (!paneIdleNow) {
+        let stableOverride = false;
+        try { stableOverride = !!isReportStable(); } catch { /* noop */ }
+        if (stableOverride) {
+          logLine(`[landing] 리포트 안정(N분 불변) · pane busy 무시 → idle 처리`);
+          paneIdleNow = true;
+        }
+      }
       if (paneIdleNow) {
         paneIdleStreak++;
       } else {
