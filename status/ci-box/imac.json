@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-30T11:37:02Z",
+  "ts": "2026-11-30T11:43:08Z",
   "uptime": {
-    "uptime_secs": 410707,
-    "load_1": 1.77,
-    "load_5": 1.58,
-    "load_15": 1.67
+    "uptime_secs": 411073,
+    "load_1": 6.75,
+    "load_5": 4.49,
+    "load_15": 2.87
   },
   "memory": {
-    "free_pct": 64,
+    "free_pct": 49,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,11 +21,41 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 3,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "fork e2e-cd-pos \ud2b8\ub9ac\uac70",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "rehearsal-dispatch",
+        "head_ref": "feat/M1-1130-AA-cd-testids",
+        "event_name": "pull_request",
+        "pr": "515",
+        "started_at": "2026-11-30T11:43:06Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "route",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "feat/M1-1130-AA-cd-testids",
+        "event_name": "pull_request",
+        "pr": "515",
+        "started_at": "2026-11-30T11:43:01Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "e2e-cd-pos",
+        "head_ref": "",
+        "event_name": "repository_dispatch",
+        "started_at": "2026-11-30T11:39:47Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 143,
+    "latency_ms": 105,
     "reachable": true
   },
   "netspeed": {
