@@ -31,7 +31,7 @@ Order 상세는 [pos-order-detail.md](./pos-order-detail.md), 손님 화면은 [
 | ② | `waiting` | `state = 'entering'` · `phone` 없음 | 회색 테두리 · 점 3개 | `#N · Waiting` + dots | **[초기화]** (R-C) | — |
 | ③ | `typing` | `state = 'entering'` · `phone.length > 0` | **파랑**(info) · 점 3개 | `#N · <phone>` + dots (실시간) | **[초기화]** (R-C) | — |
 | ④ | `done` | `state = 'confirmed'` · customer_phone 세팅 · `actions ⊇ ['reenter']` | **초록**(success) · 체크 | `#N · <phone>` (또는 마스크) · 선택적 `· +Rp <earned>` 또는 `· IDR <balance>` | **Ask Phone** (칩 안 · 구 Re-enter · R-C2) + **[초기화]** (R-C) | `start_entry` (customer_phone 보존 · phone_partial만 리셋 · 기존 입력 내용 유지) |
-| ⑤ | `skipped` | `state = 'skipped' \| 'unconfirmed'` · `actions ⊇ ['ask_again']` | 회색 테두리 | `#N · Skipped` | **Ask again** (통일 여부 미정 · PAY-PHONE-ASKAGAIN-RENAME-01) + **[초기화]** (R-C) | `start_entry` (skipped → entering) |
+| ⑤ | `skipped` | `state = 'skipped' \| 'unconfirmed'` · `actions ⊇ ['ask_again']` | 회색 테두리 | `#N · Skipped` | **Ask Phone** (구 Ask again · PAY-PHONE-ASKAGAIN-RENAME-01 결정됨 · Kyu 17:40) + **[초기화]** (R-C) | `start_entry` (skipped → entering) |
 | ⑥ | `busy` | `locked = true` (= 같은 레지스터 타 snapshot `phone_entry_open`) | **노랑**(warning) · 자물쇠 | `Display · #M entering` (M = `entering_order_id` 의 pos_order_num) | **[초기화]** (R-C) | — |
 
 ### 추가 사실
