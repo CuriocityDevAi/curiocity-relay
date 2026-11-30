@@ -1,4 +1,4 @@
-// scripts/lib/pane-busy.mjs — M2-1129-D (v8.3.8)
+// scripts/lib/pane-busy.mjs — M2-1129-D (v8.3.8) · M1-1130-G (v8.3.10)
 //
 // Claude REPL pane 이 "일하는 중"(busy) 인지 "입력 대기"(idle) 인지 판정.
 //
@@ -18,21 +18,34 @@
 //   (3) 상태 표시줄의 `\d+ shells?,? \d+ monitors?` — 백그라운드 shell/monitor 작동 중
 //   (4) 진행 중 할 일 목록 마커 `◼` / `◻` — claude 가 todo 리스트 display 중
 //
+// 사고 ③ (2026-11-29 · M0-1130-G):
+//   세션이 `✻ Proofing… (11m 27s · ↓ 30.0k tokens)` 상태로 코드 수정 중이었는데,
+//   (1)~(4) 어느 것도 매치 안 돼 idle 로 판정 → head-moved 로 pane 종료.
+//   PR 생성·리뷰 완료 전에 세션 kill. v8.3.10 은 다음도 busy 로 본다:
+//   (5) `✻ Proofing…` · `✻ Reading…` · `✻ Searching…` 등 활동 스피너 (claude 가
+//        한 글자 verbs 로 현재 작업을 보여줄 때 반드시 ✻·✶ 로 시작하고 `…` 로 끝난다).
+//        `*` 를 클래스에 포함하면 `* Testing...` 같은 markdown 불릿이 오탐됨 (R0-1130-M).
+//   (6) `(11m 27s · ↓ 30.0k tokens)` — 스트리밍 중 상태 라인 (답변 생성 중)
+//
 // 오탐 방지:
 //   (1~2) 는 claude REPL 의 현재 상태 토큰이므로 거짓 양성 가능성 매우 낮다.
-//   (3) `2 shells, 1 monitor` 는 bg 작업 없으면 표시되지 않는다 (일반 idle 화면은
-//       `⏵⏵ bypass permissions on (shift+tab to cycle)`).
+//   (3) `2 shells, 1 monitor` 는 bg 작업 없으면 표시되지 않는다.
 //   (4) `◼` / `◻` 는 리포트 본문에도 등장할 수 있지만, 여기서 보는 tail(~4000자) 은
 //       pane 의 마지막 화면이므로 현재 claude 가 todo 를 렌더링 중일 때만 등장.
+//   (5) `✻`·`✶` 는 Claude TUI 전용 Unicode 로 리포트 본문에 들어가지 않는다.
+//   (6) 토큰·시간 수치 포맷은 answer streaming 중에만 출력된다.
 
 /** busy 신호 토큰 목록 — 하나라도 매치되면 busy 로 판정. */
 export const BUSY_PATTERNS = [
-  /\bto interrupt\b/i,               // (1)
-  /\bthinking\b/i,                   // (2) — "almost done thinking", "thinking…" 등
-  /\b\d+\s+shells?,\s*\d+\s+monitors?\b/i, // (3) status-bar "N shells, N monitor"
-  /\b\d+\s+shells?\b.*?\b\d+\s+monitors?\b/i, // (3) 느슨한 변형
-  /◼/u,                               // (4) 진행 중 todo
-  /◻/u,                               // (4) 대기 todo
+  /\bto interrupt\b/i,                             // (1)
+  /\bthinking\b/i,                                 // (2) — "almost done thinking", "thinking…" 등
+  /\b\d+\s+shells?,\s*\d+\s+monitors?\b/i,         // (3) status-bar "N shells, N monitor"
+  /\b\d+\s+shells?\b.*?\b\d+\s+monitors?\b/i,      // (3) 느슨한 변형
+  /◼/u,                                       // (4) 진행 중 todo ◼
+  /◻/u,                                       // (4) 대기 todo ◻
+  // M1-1130-G:
+  /[✻✶][ \t]+[A-Z][a-z]+(?:ing|ming|ting|zing|fing|aing)(?:…|\.\.\.)/u,  // (5) ✻ Proofing…
+  /\(\s*\d+\s*m?\s*\d*\s*s?\s*·\s*[↓↑]/u,                                // (6) "(11m 27s · ↓"
 ];
 
 /**

@@ -34,6 +34,29 @@ export const DEFAULT_WORKTREE_RULE =
 export const DEFAULT_REPORT_ONCE_RULE =
   '리포트는 마지막에 한 번만 저장한다. 중간에 리포트 파일을 만들거나 수정했다가 지우지 말 것. 작업·커밋·PR 다 끝난 뒤 최종 요약만 리포트 파일에 쓴다.';
 
+// M1-1130-G: 허브 발부문에 복사해 넣을 "CI 대기 넘겨받기" 안내 (한 단락).
+//   오케가 발부문 끝에 그대로 붙여 넣는 용도. preamble 은 아님 — preamble 은
+//   한 줄 제약이 있어서 여기엔 블록 예시를 넣을 수 없음.
+export const HUB_CI_WAIT_GUIDE_SNIPPET = `
+## CI 대기 넘겨받기
+
+CI 를 \`gh run watch\` 같은 걸로 기다리지 마라. PR 올리고 리포트 끝에 CI-WAIT 블록을 쓰고 종료해라. 러너가 60s 이상 간격으로 CI 를 조회하다가 끝나면 결과(잡별 표 · 실패 로그 끝 80줄)를 담아 후속 프롬프트 \`queue/<hub>/<ID>-ci.md\` 를 자동 투입한다. 허브 세션은 그 사이 비어 있어 다음 일을 받을 수 있다.
+
+예시:
+
+\`\`\`
+CI-WAIT:
+- CuriocityDevAi/agilo-medusa-pos-fork#321
+- CuriocityDevAi/storeport:run:46307923448
+then: 전부 초록이면 PR 머지 + 리허설 재실행
+\`\`\`
+
+규칙:
+- \`- <owner>/<repo>#<PR>\` 또는 \`- <owner>/<repo>:run:<run_id>\` 1줄에 1개씩.
+- \`then:\` 는 완료 뒤 다음 세션이 할 일(한 줄). 비워도 됨.
+- 90m 넘게 안 끝나면 \`ci-wait-expired\` 로 올라감(오케 판단).
+`;
+
 export function buildHubPreamble({
   absReportPath = null,
   reportPath = null,

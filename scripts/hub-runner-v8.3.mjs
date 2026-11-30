@@ -149,6 +149,20 @@ import {
   DEFAULT_WORKTREE_RULE,
 } from './lib/hub-preamble.mjs';
 import { createSleepTracker } from './lib/sleep-tracker.mjs';
+// M1-1130-G: CI 대기 넘겨받기 — 허브가 끝낸 뒤 러너가 CI runs 를 지켜봄.
+import {
+  parseCiWait,
+  checkCiWaitTargets,
+  fetchFailedJobLogs,
+  formatCiWaitQueueFile,
+  listCiWaitClaims,
+  writeCiWaitQueueFile,
+  shouldCheckNow as shouldCheckCiWaitNow,
+  isExpired as isCiWaitExpired,
+  buildCiWaitClaimNote,
+  CI_WAIT_MIN_INTERVAL_MS,
+  CI_WAIT_EXPIRY_MS,
+} from './lib/ci-wait.mjs';
 // M1-1125-E: 프롬프트 일생 기록 — status/pipeline/<ID>.jsonl.
 import {
   appendPipelineEvent,
@@ -188,7 +202,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.3.9';
+const RUNNER_VERSION = 'v8.3.10';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.2.mjs';
@@ -690,11 +704,29 @@ function writeState(stateObj, force = false) {
     } else {
       execFileSync('git', ['-C', STATUS_WT_PATH, 'commit', '-m', 'state: runner-status'], { stdio: 'pipe' });
     }
-    execFileSync('git', ['-C', STATUS_WT_PATH, 'push', '--force', 'origin', `${STATUS_BRANCH}:${STATUS_BRANCH}`], { stdio: 'pipe' });
+    // M1-1130-G Fix (c): stderr 를 함께 캡처해 실제 사유를 로그에 남기고, 네트워크/competition
+    //   실패에만 fetch 후 1회 재시도 (force push 자체는 거의 모든 분기에서 성공해야 함).
+    const pushOnce = () => execFileSync(
+      'git', ['-C', STATUS_WT_PATH, 'push', '--force', 'origin', `${STATUS_BRANCH}:${STATUS_BRANCH}`],
+      { stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 },
+    );
+    try {
+      pushOnce();
+    } catch (e1) {
+      const msg1 = (e1.stderr?.toString() || e1.stdout?.toString() || e1.message || '').trim();
+      // 재시도 전 로그 — 사유를 남긴다.
+      log('state', `state.json push 1차 실패: ${msg1.split('\n').slice(0, 2).join(' · ').slice(0, 300)}`);
+      try {
+        execFileSync('git', ['-C', STATUS_WT_PATH, 'fetch', 'origin', STATUS_BRANCH],
+          { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
+      } catch { /* fetch 자체 실패는 push 결과 사유에 묻혀 들어감 */ }
+      pushOnce();
+    }
     lastStateWriteAt = now;
     lastStateContent = content;
   } catch (e) {
-    log('state', `state.json push 실패: ${e.message.split('\n')[0]}`);
+    const msg = (e.stderr?.toString() || e.stdout?.toString() || e.message || '').trim();
+    log('state', `state.json push 실패: ${msg.split('\n').slice(0, 2).join(' · ').slice(0, 300)}`);
   }
 }
 
@@ -772,7 +804,7 @@ function checkFolderGuardWithConfig(config) {
 // M1-1125-E: status/pipeline/ 추가 — pipeline-log jsonl 이 out-of-scope 오인 차단.
 // M2-1126-T: status/runners/ 삭제 — all.json·mem-log が STATUS_WT_PATH に移動したため REPO_ROOT では書かない.
 // M2-1127-L: events/ 추가 — main-guard 가 쓴 events 파일이 out-of-scope 오인 차단.
-const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/pipeline/', 'events/'];
+const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'events/'];
 // M1-1123-E REQ2: 충돌 자동 해소 대상 — 자동 생성 파일만 여기 해당.
 const AUTO_RESOLVE_PREFIXES = ['status/', 'hubs.json', 'index'];
 // M1-1123-L REQ1: 허브가 쓰는 파일 — ahead 커밋에 있어도 'manual' 로 중단하지 않는다.
@@ -2142,6 +2174,7 @@ function paneTitle(hub, state, id = null) {
   if (state === 'running') return `${H} · ⠐ ${id}`;
   if (state === 'done') return `${H} · ✓ ${id}`;
   if (state === 'blocked') return `${H} · ✗ ${id}`;
+  if (state === 'ci-wait') return `${H} · ⏳ ${id}`;
   return `${H} · ${state}`;
 }
 
@@ -2918,6 +2951,33 @@ async function recoverStuckStartedClaims(hubs, config) {
       markRecovered(stuck.id);
       continue;
     }
+    // M1-1130-G Fix (b): 로컬 파일이 started 여도 origin/main 에 이미 done/blocked/cancelled 이면
+    //   덮지 않음 (R0-1130-F 재발 방지 — done commit 이 push 됐는데도 로컬이 되돌려져서
+    //   복구가 blocked 로 다시 찍은 사고).
+    try {
+      git(['fetch', 'origin', 'main']);
+      const remoteJson = execFileSync(
+        'git', ['show', `origin/main:status/claims/${stuck.id}.json`],
+        { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 },
+      ).toString();
+      const remote = JSON.parse(remoteJson);
+      if (remote && (remote.state === 'done' || remote.state === 'cancelled' || remote.state === 'blocked')) {
+        log(hub, `복구 보류 · ${stuck.id} origin/main=${remote.state} · 로컬 started 오래됨(복구 리셋 흔적) · 덮지 않음`);
+        // 로컬 복원 시도 — origin 상태로 되돌려 둠.
+        try {
+          execFileSync('git', ['checkout', 'origin/main', '--', `status/claims/${stuck.id}.json`],
+            { cwd: REPO_ROOT, stdio: 'pipe', timeout: 10_000 });
+          log(hub, `로컬 claim 복원 · ${stuck.id} → ${remote.state}`);
+        } catch { /* noop */ }
+        markRecovered(stuck.id);
+        continue;
+      }
+      if (remote && remote.state === 'ci-wait') {
+        log(hub, `복구 보류 · ${stuck.id} origin/main=ci-wait · CI 대기 중 · 덮지 않음`);
+        markRecovered(stuck.id);
+        continue;
+      }
+    } catch { /* origin/main 에 파일 없음 · fetch 실패 · 파싱 실패 → 아래 경로 계속 */ }
 
     if (recoveryMarked(stuck.id)) continue;
     const atMs = Date.parse(stuck.at);
@@ -2964,6 +3024,159 @@ async function recoverStuckStartedClaims(hubs, config) {
       blockedBy: 'oke',
     });
     markRecovered(stuck.id);
+  }
+}
+
+// ---------- CI-WAIT (M1-1130-G) ----------
+//
+// 허브가 리포트 끝에 CI-WAIT 블록을 쓰면 러너가 done 대신 ci-wait 로 claim 을 올리고
+// 매 tick 마다 target CI runs 상태를 조회. 끝나면 queue/<hub>/<ID>-ci.md 를 만들어
+// 허브에 재투입 + claim 을 done 으로 치환. 90m 초과 시 ci-wait-expired.
+const ciWaitInFlight = new Set(); // id — 현재 tick 에서 처리 중 (중복 회피)
+
+function tryCiWaitFromReport({ hub, id, logFile }) {
+  const rp = reportPath(hub, id);
+  if (!existsSync(rp)) return null;
+  let text;
+  try { text = readFileSync(rp, 'utf8'); } catch { return null; }
+  const parsed = parseCiWait(text);
+  if (!parsed) return null;
+  appendLine(logFile, `[ci-wait] CI-WAIT 블록 감지 · targets=${parsed.targets.length} · then=${(parsed.then || '').slice(0, 80)}`);
+  return parsed;
+}
+
+function enqueueCiWaitClaim({ id, hub, parsed, logFile }) {
+  const payload = {
+    since: new Date().toISOString(),
+    last_checked: null,
+    targets: parsed.targets,
+    then: parsed.then || null,
+    original_prompt_path: `queue/${hub}/${id}.md`,
+    original_log: logFile || null,
+  };
+  const args = [join(HERE, 'claim.mjs'), id, 'ci-wait', '--ci-wait-json', JSON.stringify(payload)];
+  const note = buildCiWaitClaimNote({
+    runnerVersion: RUNNER_VERSION,
+    targets: parsed.targets,
+    then: parsed.then,
+    originalLog: logFile || null,
+  });
+  if (note) args.push(note);
+  try {
+    execFileSync(process.execPath, args, { cwd: REPO_ROOT, stdio: 'inherit' });
+    log(hub, `CI-WAIT 등록 · ${id} · targets=${parsed.targets.length}`);
+    return true;
+  } catch (e) {
+    const msg = (e.stderr?.toString() || e.message).trim().split('\n')[0];
+    log(hub, `CI-WAIT claim 실패 (${id}): ${msg}`);
+    return false;
+  }
+}
+
+// 매 tick 호출. 모든 ci-wait claim 을 처리 (min-interval · expiry 가드).
+async function ciWaitTick(config) {
+  const claims = listCiWaitClaims(CLAIMS_DIR);
+  if (claims.length === 0) return;
+  const now = Date.now();
+  for (const claim of claims) {
+    if (ciWaitInFlight.has(claim.id)) continue;
+    const ciw = claim.ci_wait || {};
+    const lastMs = ciw.last_checked ? Date.parse(ciw.last_checked) : null;
+    if (!shouldCheckCiWaitNow({ lastCheckedAtMs: lastMs, nowMs: now, minIntervalMs: CI_WAIT_MIN_INTERVAL_MS })) continue;
+    const sinceMs = ciw.since ? Date.parse(ciw.since) : Date.parse(claim.at);
+    const expired = isCiWaitExpired({ sinceMs, nowMs: now, expiryMs: CI_WAIT_EXPIRY_MS });
+
+    ciWaitInFlight.add(claim.id);
+    try {
+      log(claim.hub, `CI-WAIT 조회 · ${claim.id} · targets=${ciw.targets?.length ?? 0}${expired ? ' · 상한 초과' : ''}`);
+      const targets = ciw.targets || [];
+      const check = checkCiWaitTargets({ targets });
+      const newLastChecked = new Date().toISOString();
+      if (expired && !check.allDone) {
+        // 90m 초과 → ci-wait-expired
+        const updated = { ...ciw, last_checked: newLastChecked, last_result: 'expired' };
+        const args = [
+          join(HERE, 'claim.mjs'), claim.id, 'ci-wait-expired',
+          '--ci-wait-json', JSON.stringify(updated),
+          `runner-${RUNNER_VERSION} · CI-WAIT 90m 초과 · targets=${targets.length}`,
+        ];
+        try {
+          execFileSync(process.execPath, args, { cwd: REPO_ROOT, stdio: 'inherit' });
+          log(claim.hub, `CI-WAIT 상한 초과 → ci-wait-expired · ${claim.id}`);
+        } catch (e) {
+          log(claim.hub, `CI-WAIT 상한 claim 실패 (${claim.id}): ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
+        }
+        continue;
+      }
+      if (!check.allDone) {
+        // 아직 돌고 있음 — last_checked 만 갱신.
+        const updated = { ...ciw, last_checked: newLastChecked };
+        const args = [
+          join(HERE, 'claim.mjs'), claim.id, 'ci-wait',
+          '--ci-wait-json', JSON.stringify(updated),
+          `runner-${RUNNER_VERSION} · CI-WAIT 폴 (진행 중 · targets=${targets.length})`,
+        ];
+        try {
+          execFileSync(process.execPath, args, { cwd: REPO_ROOT, stdio: 'inherit' });
+        } catch (e) {
+          log(claim.hub, `CI-WAIT 폴 commit 실패 (${claim.id}): ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
+        }
+        continue;
+      }
+      // 전부 완료 — 결과 수집 + queue 파일 생성.
+      let failureLogs = [];
+      if (check.failures.length > 0) {
+        try { failureLogs = fetchFailedJobLogs({ failures: check.failures }); } catch { /* noop */ }
+      }
+      const body = formatCiWaitQueueFile({
+        originalId: claim.id,
+        hub: claim.hub,
+        targets,
+        results: check.results,
+        failures: check.failures,
+        failureLogs,
+        then: ciw.then || null,
+        originalPromptPath: ciw.original_prompt_path,
+      });
+      const { file, created } = writeCiWaitQueueFile({
+        queueDir: QUEUE_DIR,
+        hub: claim.hub,
+        originalId: claim.id,
+        body,
+      });
+      if (created) {
+        log(claim.hub, `CI-WAIT 완료 · ${claim.id} · queue 파일 ${file.replace(REPO_ROOT + '/', '')} 생성`);
+        try { git(['add', '--', file.replace(REPO_ROOT + '/', '')]); } catch { /* noop */ }
+      } else {
+        log(claim.hub, `CI-WAIT 완료 · ${claim.id} · 이미 queue 파일 있음 (덮어쓰기 안 함)`);
+      }
+      // claim 을 done 으로 치환 (후속 큐는 queue 파일이 담당).
+      const concl = check.failures.length === 0 ? 'success' : (check.cancelled ? 'cancelled' : 'failure');
+      const updated = {
+        ...ciw,
+        last_checked: newLastChecked,
+        last_result: concl,
+        queue_file: file.replace(REPO_ROOT + '/', ''),
+      };
+      // ci_wait 보조 상태 파일을 claim.mjs done 전에 staged 상태로 만들어 같은 커밋에 번들링.
+      try {
+        const sidePath = join(REPO_ROOT, 'status', 'ci-wait', `${claim.id}.json`);
+        mkdirSync(dirname(sidePath), { recursive: true });
+        writeFileSync(sidePath, JSON.stringify(updated, null, 2) + '\n', 'utf8');
+        git(['add', '--', `status/ci-wait/${claim.id}.json`]);
+      } catch { /* noop */ }
+      const doneArgs = [
+        join(HERE, 'claim.mjs'), claim.id, 'done',
+        `runner-${RUNNER_VERSION} · CI-WAIT 완료 · ${concl} · queue=${file.replace(REPO_ROOT + '/', '')} · targets=${targets.length}`,
+      ];
+      try {
+        execFileSync(process.execPath, doneArgs, { cwd: REPO_ROOT, stdio: 'inherit' });
+      } catch (e) {
+        log(claim.hub, `CI-WAIT done claim 실패 (${claim.id}): ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
+      }
+    } finally {
+      ciWaitInFlight.delete(claim.id);
+    }
   }
 }
 
@@ -3676,6 +3889,11 @@ async function tick(hubs) {
     // v6.1: 러너 재시작 복구 — 60m 초과 "started" claim 을 blocked 처리.
     await recoverStuckStartedClaims(hubs, config);
 
+    // M1-1130-G: CI-WAIT 폴 — 허브가 끝낸 뒤 CI runs 를 러너가 지켜봄.
+    try { await ciWaitTick(config); } catch (e) {
+      log('ci-wait', `tick 실패: ${(e?.message || e).toString().split('\n')[0]}`);
+    }
+
     // v6.6 REQ1: 허브 멈춤 감지 (1분 주기는 state.json 쓰기 간격으로 자연 조절).
     checkAllHubStuck(hubs, config);
 
@@ -3849,13 +4067,20 @@ async function tick(hubs) {
             clearPaneBusyRetry(item.id);
             clearPaneBusyExhausted(item.id);
             clearClaudeFgRetry(item.id);
-            enqueueClaim({
-              id: item.id,
-              hub, // M1-1121-A REQ3
-              state: 'done',
-              note: `runner-${RUNNER_VERSION} cmux-split · 리포트 확인 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
-            });
-            markSplit('done');
+            // M1-1130-G: 리포트에 CI-WAIT 블록이 있으면 done 대신 ci-wait 로.
+            const ciw = tryCiWaitFromReport({ hub, id: item.id, logFile });
+            if (ciw) {
+              enqueueCiWaitClaim({ id: item.id, hub, parsed: ciw, logFile });
+              markSplit('ci-wait');
+            } else {
+              enqueueClaim({
+                id: item.id,
+                hub, // M1-1121-A REQ3
+                state: 'done',
+                note: `runner-${RUNNER_VERSION} cmux-split · 리포트 확인 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
+              });
+              markSplit('done');
+            }
           } else {
             clearPaneBusyRetry(item.id);
             clearPaneBusyExhausted(item.id);
@@ -3878,13 +4103,20 @@ async function tick(hubs) {
             });
             markTab('✗');
           } else if (isReportLanding(result.landingReason)) {
-            enqueueClaim({
-              id: item.id,
-              hub, // M1-1121-A REQ3
-              state: 'done',
-              note: `runner-${RUNNER_VERSION} cmux-tab · 리포트 확인 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
-            });
-            markTab('✓');
+            // M1-1130-G: CI-WAIT 블록 감지 분기.
+            const ciw = tryCiWaitFromReport({ hub, id: item.id, logFile });
+            if (ciw) {
+              enqueueCiWaitClaim({ id: item.id, hub, parsed: ciw, logFile });
+              markTab('⏳');
+            } else {
+              enqueueClaim({
+                id: item.id,
+                hub, // M1-1121-A REQ3
+                state: 'done',
+                note: `runner-${RUNNER_VERSION} cmux-tab · 리포트 확인 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
+              });
+              markTab('✓');
+            }
           } else {
             enqueueClaim({
               id: item.id,
