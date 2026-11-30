@@ -1,5 +1,6 @@
-version: "1.0"
+version: "1.1"
 generated: "2026-11-30"
+updated: "2026-11-30 M2-1130-Q"
 scope: >
   결제 화면 진입 → 결제수단(현금·카드·QRIS) → 번호 입력(손님 화면 키패드·POS 칩) →
   확인/Re-enter/Skip → 결제 완료 → 영수증 → Hand over → 다음 손님.
@@ -30,6 +31,14 @@ legend:
     finished: "earned≥5s OR skipped≥5s"
     released: "cd_released_at 세팅됨"
 
+counts:
+  결정됨: 34
+  코드 불일치: 0
+  결정 충돌: 0
+  미정: 1
+  total: 35
+  changed_by_M2-1130-Q: 17
+
 entries:
 
   # ───────────────────────────────────────────────
@@ -56,6 +65,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/OrderList.tsx;
       agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:72
     status: 결정됨
+    verify: "실기 필요 — CD order-list 패널 Enter phone 버튼 비활성 UI 확인"
     kyu_decision: null
 
   - id: PAY-BUILD-02
@@ -74,6 +84,7 @@ entries:
       specs/screens/pos-payment-flow.md POS-HDR-PHONE (Cart·Checkout 7화면 중 2개)
     code: "미확인"
     status: 미정
+    verify: "실기 필요 — building phase phone entry 허용 여부 미정 · 결정 필요"
     kyu_decision: null
 
   # ───────────────────────────────────────────────
@@ -99,6 +110,7 @@ entries:
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts (tendering+none+cash→order-list);
       agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:402-415
     status: 결정됨
+    verify: "auto — cd-screen-selector.ts unit test (tendering+none+cash→order-list+enterPhoneEnabled=true)"
     kyu_decision: null
 
   - id: PAY-TEND-CARD-01
@@ -119,6 +131,7 @@ entries:
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts (tendering+none+card→order-list);
       agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:402-415 (Card 는 Cash 화면 재사용)
     status: 결정됨
+    verify: "auto — cd-screen-selector.ts unit test (tendering+none+card→order-list+enterPhoneEnabled=true)"
     kyu_decision: null
 
   - id: PAY-TEND-SPLIT-01
@@ -140,6 +153,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:179-199 (left-remaining);
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts:74 (split 분기)
     status: 결정됨
+    verify: "auto — cd-screen-selector.ts unit test (tendering+none+split+is_split=true→phone-flow+leftPanel=remaining)"
     kyu_decision: null
 
   - id: PAY-TEND-QRIS-PRE-01
@@ -158,9 +172,13 @@ entries:
       decision-qris-phone-ab-20261129.md A "QRIS 를 고르는 순간부터(Generate QR 전) 활성 — Cash·Card 와 동일";
       specs/screens/customer-display.md CD-ENTER-PHONE-BTN (11-29 05:01 AB 확정)
     code: >
-      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:66-78 (qris-full 분기);
-      decision-kyu-cd-test-20261130-0016.md B1: 2026-11-30 00:16 실기에서 Enter phone 비활성 확인 (버그 재현)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:155-157 (QRIS 탭 선택 → payment_qris 시그널 전송 · fork#318);
+      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:572 (payment_qris → method='qris' 세팅);
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:107-117 (method=qris+!failed+!cancelled → qris-full+enterPhoneEnabled=true)
+    status: 결정됨
+    verify: "실기 필요 — QRIS 탭 선택 직후(Generate QR 전) CD Enter phone 버튼 활성 확인 (fork#318)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-TEND-QRIS-QR-01
@@ -183,6 +201,7 @@ entries:
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts:66-78 (qris-full);
       storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:129-178 (left-qris)
     status: 결정됨
+    verify: "auto — cd-screen-selector.ts unit test (tendering+none+qris+qr_string=X → qris-full+hasQrString=true)"
     kyu_decision: null
 
   # ───────────────────────────────────────────────
@@ -210,6 +229,7 @@ entries:
       agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:72 (start_entry);
       agilo-medusa-pos-fork (fork#276 머지 6eb28bd)
     status: 결정됨
+    verify: "실기 필요 — Ask phone/Enter phone 버튼 클릭 후 CD 키패드 열림 · POS 칩 Waiting 전환 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-WAIT-01
@@ -229,6 +249,7 @@ entries:
       agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:72 (CustomerFlowChip 분기);
       storeport/apps/customer-display/src/components/cd-sync/KeypadPanel.tsx
     status: 결정됨
+    verify: "실기 필요 — CD 키패드 열린 후 무입력 상태 POS 칩 Waiting(…) 유지 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-TYPE-01
@@ -246,9 +267,12 @@ entries:
       specs/screens/pos-payment-flow.md POS-HDR-PHONE ③;
       decision-kyu-cd-realtime-20261130-0000.md "0.3초 이내 전달 목표"
     code: >
-      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:227-243 (실시간 숫자 복구 11-26);
-      decision-kyu-cd-test-20261129-2116.md B7: 2026-11-29 실기에서 "081380442480" 번호 전체 노출 · 점(…) 없음 확인 (버그)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:341-358 (entering → maskPhonePartial(partial) + isTypingNow ? Dots 애니메이션 · fork#315);
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:42 (TYPING_TIMEOUT_MS=3000)
+    status: 결정됨
+    verify: "실기 필요 — 번호 입력 중 POS 칩 가운데 4자리 * 마스킹 + 점(…) 3s 애니메이션 확인 (fork#315)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-PHONE-OK-01
@@ -268,6 +292,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx:47,63,82,91,102;
       storeport/apps/customer-display/src/components/cd-sync/FirstVisitPanel.tsx:23,54,63,74
     status: 결정됨
+    verify: "실기 필요 — OK 누른 후 first_visit 또는 confirming 패널 전환 + 포인트 잔액 표시 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-CHANGE-01
@@ -288,6 +313,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx:102 (change-number-button);
       storeport/apps/customer-display/src/components/cd-sync/KeypadPanel.tsx
     status: 결정됨
+    verify: "실기 필요 — Change number 클릭 후 키패드 열리며 이전 번호 채워짐 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-CONF-PAID-01
@@ -310,6 +336,7 @@ entries:
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts:60 (confirmed+paid→earned);
       agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276)
     status: 결정됨
+    verify: "실기 필요 — paid 상태 Yes 누른 후 earned 패널 + mini 영수증 · POS 칩 Done + 적립액 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-CONF-BEFORE-01
@@ -329,6 +356,7 @@ entries:
       storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts (deriveCdOccupancy);
       storeport/apps/commerce-core/src/lib/customer-flow/orchestrator.ts
     status: 결정됨
+    verify: "실기 필요 — tendering 중 Yes 누른 후 paid 되면 earned 패널 전환 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-EARN-PRE-BUG-01
@@ -346,9 +374,11 @@ entries:
       decision-kyu-cd-test-20261129-2116.md B2 ✅(확인 후) vs B3 🔴(확인 전) 비교;
       specs/screens/customer-display.md CD-EARNED "결제가 성공이면서 전화번호를 확인한 경우에만"
     code: >
-      decision-kyu-cd-test-20261129-2116.md B3: "confirmed before payment → +Rp 0 · New balance Rp 0" 버그 확인;
-      storeport/apps/commerce-core/src/modules/register_session/service.ts (loyalty 계산 타이밍 미확인)
-    status: 코드 불일치
+      storeport/apps/commerce-core/src/modules/register_session/service.ts (pre-confirm loyalty 계산 fix · storeport#506)
+    status: 결정됨
+    verify: "실기 필요 — QRIS 결제 전 Yes 누른 후 결제 완료 시 올바른 적립액(≠0) 확인 (storeport#506)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-PHONE-SKIP-01
@@ -367,9 +397,13 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 9;
       specs/screens/customer-display.md CD-SKIPPED
     code: >
-      storeport/apps/customer-display/src/components/cd-sync/SkippedPanel.tsx;
-      storeport/apps/customer-display/app/index.tsx:434-453 (현재 3000ms · 5000ms 로 변경 필요 M0-1129-G)
-    status: 코드 불일치
+      storeport/apps/customer-display/src/lib/keypad-countdown.ts (timeoutSec<=0 → visible=false·fired=false · 20초 자동 Skip 비활성);
+      storeport/apps/customer-display/app/index.tsx:169 (DEFAULT_LIVE_STORE.keypadTimeoutSec=0 · storeport#509);
+      storeport/apps/customer-display/app/index.tsx:439 (SKIPPED_DISMISS_MS=5000 · storeport#509)
+    status: 결정됨
+    verify: "auto — keypad-countdown.ts unit test (timeoutSec=0→visible=false·fired=false) + app/index.tsx SKIPPED_DISMISS_MS=5000 상수 확인"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-PHONE-REENTER-01
@@ -390,6 +424,7 @@ entries:
       agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276 Re-enter 버튼);
       storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/phone-entry/route.ts
     status: 결정됨
+    verify: "실기 필요 — Re-enter 버튼 클릭 후 키패드 열리며 이전 확인 번호 채워짐 확인"
     kyu_decision: null
 
   - id: PAY-PHONE-ASKAGAIN-01
@@ -407,9 +442,12 @@ entries:
       decision-kyu-basic-flow-20261129-1441.md "번호 입력 이어쓰기 · 같은 주문 안에서만";
       decision-cd-occupancy-20261129.md 규칙 9 "재입력 누르면 'in_progress' 재진입"
     code: >
-      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276 Ask again 버튼);
-      partial 이어쓰기 구현 여부 미확인 (M0-1129-E P2 대상)
-    status: 코드 불일치
+      storeport/apps/customer-display/src/components/cd-sync/KeypadPanel.tsx:45-83 (initialDigits 파라미터 · normalizeInitialDigits · storeport#508);
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (Ask again 버튼)
+    status: 결정됨
+    verify: "실기 필요 — Ask again 클릭 후 이전 partial 번호 복원된 키패드 확인 (storeport#508)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   # ───────────────────────────────────────────────
@@ -437,6 +475,7 @@ entries:
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts:82 (paid+none→receipt-full);
       storeport/apps/customer-display/src/components/cd-sync/PaymentCompletePanel.tsx:43,47,67
     status: 결정됨
+    verify: "실기 필요 — receipt-full → payment-complete 패널 → 3초 후 키패드 슬라이드-인 순서 확인"
     kyu_decision: null
 
   - id: PAY-PAID-CASE2-01
@@ -456,6 +495,7 @@ entries:
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts (paid+entering/confirming 분기);
       storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:214 (mini-receipt)
     status: 결정됨
+    verify: "실기 필요 — 번호 입력 중 결제 완료 시 mini 영수증 슬라이드-인 · 우 패널 유지 확인"
     kyu_decision: null
 
   - id: PAY-PAID-CONF-01
@@ -475,6 +515,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/EarnedPanel.tsx;
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts:60
     status: 결정됨
+    verify: "실기 필요 — paid+confirmed → earned 패널 + mini 영수증 + POS 칩 Done 확인"
     kyu_decision: null
 
   - id: PAY-PAID-SKIP-01
@@ -492,8 +533,12 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 9 "Skipped = '끝남' · 영수증+재입력 버튼 유지";
       specs/screens/customer-display.md CD-SKIPPED
     code: >
-      storeport/apps/customer-display/app/index.tsx:434-453 (3000ms · paid 분기 없음 · 5000ms + paid 분기 갱신 필요 M0-1129-G)
-    status: 코드 불일치
+      storeport/apps/customer-display/app/index.tsx:383-388 (skippedDismissed + flow=skipped → flow=none; paid+none → receipt-full 분기 · Welcome 없음);
+      storeport/apps/customer-display/app/index.tsx:439 (SKIPPED_DISMISS_MS=5000 · storeport#509)
+    status: 결정됨
+    verify: "실기 필요 — paid+skipped 5초 후 mini-receipt + 재입력 버튼 표시 · Welcome 없음 확인 (storeport#509)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-PAID-FAIL-01
@@ -513,6 +558,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/FailedPanel.tsx:13;
       storeport/apps/customer-display/src/lib/cd-screen-selector.ts:61 (confirmed+failed→failed-panel)
     status: 결정됨
+    verify: "auto — cd-screen-selector.ts unit test (confirmed+failed/cancelled → failed-panel)"
     kyu_decision: null
 
   - id: PAY-PAID-RECEIPT-01
@@ -533,6 +579,7 @@ entries:
       storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:311-413;
       storeport/apps/commerce-core/src/api/admin/pos/_shared/receipt-snapshot.ts (신설 #457·#458 머지)
     status: 결정됨
+    verify: "실기 필요 — CD 영수증과 POS 영수증 데이터 항목 일치 확인 (로고·품목·세금·결제수단 등)"
     kyu_decision: null
 
   # ───────────────────────────────────────────────
@@ -554,9 +601,12 @@ entries:
       decision-cd-occupancy-20261129.md 용어 정의 "끝남 = Points earned 5초 경과";
       specs/screens/customer-display.md CD-EARNED "5초 노출 뒤 cd_occupancy_state='finished'"
     code: >
-      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:203 (deriveCdOccupancy 구현됨);
-      storeport/apps/customer-display/src/components/cd-sync/EarnedPanel.tsx (5초 → finished 트리거 갱신 필요 M0-1129-F)
-    status: 코드 불일치
+      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:186-190 (deriveCdOccupancy: confirmed_at+5s → finished · 서버 폴링으로 갱신);
+      storeport/apps/commerce-core/src/modules/register_session/service.ts:1763-1776 (finalizeReleaseRequestsForRegister: finished+other_cart → cd_released_at 자동 세팅)
+    status: 결정됨
+    verify: "auto — deriveCdOccupancy unit test (confirmed_at=now-6s → finished) · finalizeReleaseRequestsForRegister unit test"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-SKIP-5S-01
@@ -574,8 +624,13 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 9 "Skipped 5초 → 영수증 + 다시 입력 버튼 화면 · '끝남'";
       decision-qris-phone-ab-20261129.md B
     code: >
-      storeport/apps/customer-display/app/index.tsx:434-453 (skipped 패널 타이머 3000ms · paid 분기 없음 · 갱신 필요 M0-1129-G)
-    status: 코드 불일치
+      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:186-190 (deriveCdOccupancy: skipped_at+5s → finished · 서버 계산);
+      storeport/apps/customer-display/app/index.tsx:383-388 (skippedDismissed + paid+none → receipt-full · Welcome 없음);
+      storeport/apps/customer-display/app/index.tsx:439 (SKIPPED_DISMISS_MS=5000 · storeport#509)
+    status: 결정됨
+    verify: "auto — deriveCdOccupancy unit test (skipped_at=now-6s → finished) · app/index.tsx SKIPPED_DISMISS_MS=5000 상수 확인"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-HANDOVER-PROG-01
@@ -592,9 +647,12 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 1 "Hand over: POS Sell 로. 손님 화면은 진행 중이면 그대로 두고 끝나는 순간 초기화";
       specs/screens/pos-payment-flow.md SUCC-HAND-OVER (갱신 필요 M1-1129-G)
     code: >
-      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:169-179 (onHandOver · request-cd-release 호출 아직 없음 M1-1129-G);
-      agilo-medusa-pos-fork (fork#307 가 Hand over → 무조건 즉시 CD 초기화 — 규칙 위반 · M1-1129-G 재작업)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:198-204 (onHandOver: requestCdRelease.mutate(orderId) fire-and-forget + router.replace('/products') · fork#312);
+      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (in_progress → cd_release_requested_at=now · fulfilled=true · cd_released_at=null)
+    status: 결정됨
+    verify: "실기 필요 — in_progress 중 Hand over → CD 그대로 유지 · cd_release_requested_at 세팅 · Sell 이동 확인 (fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-HANDOVER-FIN-01
@@ -611,9 +669,12 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 1 "이미 끝났으면 즉시 초기화";
       specs/screens/pos-payment-flow.md SUCC-AUTO-RELEASE
     code: >
-      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:169-179 (request-cd-release 호출 미구현 M1-1129-G);
-      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (신설 완료)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:198-204 (onHandOver: requestCdRelease.mutate(orderId) fire-and-forget · fork#312);
+      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (finished → cd_released_at=now 즉시)
+    status: 결정됨
+    verify: "실기 필요 — finished 상태 Hand over → CD 즉시 초기화 · cd_released_at 세팅 확인 (fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-RESET-ICON-01
@@ -631,9 +692,12 @@ entries:
       decision-cd-pos-sync-flow-20261125.md 결정 3 "경고 후 강행 = CD 즉시 초기화";
       specs/screens/pos-payment-flow.md POS-RESET-CD (새로 필요 · M1-1129-G)
     code: >
-      storeport/apps/commerce-core/src/api/admin/pos/registers/[id]/release-cd/route.ts (신설 완료);
-      agilo-medusa-pos-fork (ResetCdIcon 컴포넌트 미구현 · M1-1129-G)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:255-275 (WithResetIcon · RotateCcw 아이콘 · fork#312);
+      storeport/apps/commerce-core/src/api/admin/pos/registers/[id]/release-cd/route.ts (신설 완료)
+    status: 결정됨
+    verify: "실기 필요 — RotateCcw 아이콘 클릭 → CD 즉시 초기화 · cd_released_at 세팅 확인 (fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-NEXT-CART-LOCK-01
@@ -650,9 +714,13 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 3·5 "Payment 버튼만 비활성화 … '손님 화면: #N 번호 입력 중' + 초기화 아이콘";
       specs/screens/pos-payment-flow.md POS-PAYMENT-LOCK (새로 필요 · M1-1129-G)
     code: >
-      storeport/apps/commerce-core/src/modules/register_session/service.ts (payment_locked 필드 존재 확인 필요);
-      agilo-medusa-pos-fork (Payment 잠금 UI 미구현 · M1-1129-G)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:107-115 (paymentLocked useMemo · fork#312);
+      agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:462-498 (Payment 버튼 disabled + 캡션 · fork#312);
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:305-318 (locked=true → 노랑 칩 · #N entering… · Lock 아이콘)
+    status: 결정됨
+    verify: "실기 필요 — in_progress 중 #2 결제 버튼 비활성 · 노랑 칩 '#1 · 입력 중…' · 캡션 확인 (fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-NEXT-CART-UNLOCK-01
@@ -669,9 +737,12 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 4 "Payment 해제: 앞 손님 끝남(적립 5초 경과·Skip) 또는 캐셔가 초기화 아이콘";
       specs/screens/pos-payment-flow.md POS-PAYMENT-LOCK
     code: >
-      storeport/apps/commerce-core/src/modules/register_session/service.ts:1751 (autoHandover 로직 존재);
-      agilo-medusa-pos-fork (Payment 해제 UI 미구현 · M1-1129-G)
-    status: 코드 불일치
+      storeport/apps/commerce-core/src/modules/register_session/service.ts:1763-1776 (finalizeReleaseRequestsForRegister: finished+other_cart → cd_released_at · storeport#503);
+      agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:107-115 (paymentLocked: payment_locked=false → Payment 버튼 활성)
+    status: 결정됨
+    verify: "실기 필요 — finished 직후 #2 Payment 버튼 활성화 · CD #1→#2 전환 확인 (storeport#503 + fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-CHIP-OTHER-01
@@ -688,8 +759,11 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 8 "번호 칩에서 보여주는 번호입력과 포인트 상태는 카트 칩 번호도 같이 보여줘야할것같아";
       specs/screens/pos-payment-flow.md POS-CART-CHIP-OCCUPANT (갱신 필요 · M1-1129-G)
     code: >
-      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:220-232 (locked 분기 "#M entering…" 존재 · occupant.pos_order_num 으로 소스 교체 필요 M1-1129-G)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:305-318 (locked=true → 노랑 칩 '#N entering…' · Lock 아이콘 · occupant order num 표시 · fork#312)
+    status: 결정됨
+    verify: "실기 필요 — POS #2 화면에서 칩에 '#1 · 입력 중…' 표시 확인 (fork#312) · 세부 sub-state 레이블은 Kyu 실기 판정"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-CHIP-HANDOVER-01
@@ -705,8 +779,11 @@ entries:
     source: >
       decision-cd-occupancy-20261129-addendum.md 규칙 11 "카트 칩 줄에 그 주문 칩을 남김 — 회색 '#1 · Hand over' · 누르면 그 주문의 Payment successful 화면"
     code: >
-      agilo-medusa-pos-fork (카트 칩 줄 Hand over 칩 미구현 · M1-1129-G)
-    status: 코드 불일치
+      agilo-medusa-pos-fork/components/order-chips/OrderChips.tsx:299-309 (hand_over_pending → 회색 '#N · Hand over' 칩 · fork#312)
+    status: 결정됨
+    verify: "실기 필요 — Hand over 완료 후 카트 칩 줄 '#N · Hand over' 회색 칩 표시 확인 (fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   - id: PAY-OCC-TIMEOUT-DEL-01
@@ -723,9 +800,13 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 7 "자동 시간 초과 없음: 입력 중이면 계속 기다림";
       decision-cd-occupancy-20261129-addendum.md 규칙 12 "자동 타이머 삭제 … 20초 무입력 닫힘 · 2분 서버 자동 해제 둘 다 삭제"
     code: >
-      storeport/apps/customer-display/src/lib/keypad-countdown.ts (20초 타이머 존재 · 삭제 필요 M0-1129-G);
-      storeport/apps/commerce-core (PHONE_ENTRY_ABANDON_MS 서버 타이머 삭제 필요 M0-1129-G)
-    status: 코드 불일치
+      storeport/apps/customer-display/src/lib/keypad-countdown.ts (timeoutSec<=0 → visible=false·fired=false · 20초 타이머 완전 비활성);
+      storeport/apps/customer-display/app/index.tsx:169 (DEFAULT_LIVE_STORE.keypadTimeoutSec=0 · storeport#509);
+      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:97-99 (PHONE_ENTRY_ABANDON_MS 2분 서버 타이머 삭제 확인)
+    status: 결정됨
+    verify: "auto — keypad-countdown.ts unit test (timeoutSec=0 → computeCountdown → visible=false·fired=false) · lifecycle.ts 타이머 삭제 grep 확인"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null
 
   # ───────────────────────────────────────────────
@@ -747,7 +828,10 @@ entries:
       decision-cd-occupancy-20261129.md 규칙 10 "Next customer 삭제";
       specs/screens/pos-payment-flow.md SUCC-NEXT-CUSTOMER-DEL
     code: >
-      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:295 (onNextCustomer 아직 존재 · 삭제 필요 M1-1129-G);
-      decision-kyu-cd-test-20261130-0016.md B9 "Next customer 버튼 있음" 2026-11-30 실기 확인
-    status: 코드 불일치
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:5 (comment "Hand over = fulfill + requestCdRelease (fire-and-forget) · Next customer 제거" · fork#312);
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx (onNextCustomer 핸들러 완전 제거 · fork#312)
+    status: 결정됨
+    verify: "실기 필요 — Payment successful 화면 Next customer 버튼 없음 확인 (fork#312)"
+    changed_by: M2-1130-Q
+    prev_status: 코드 불일치
     kyu_decision: null

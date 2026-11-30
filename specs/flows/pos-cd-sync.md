@@ -2,6 +2,7 @@
 
 **정본 기계 판독 파일**: [`pos-cd-sync.yaml`](./pos-cd-sync.yaml)
 **생성**: 2026-11-30 · 작성 근거: `ledger/decision-cd-*.md` · `ledger/decision-kyu-*.md` · `specs/screens/customer-display.md` · `specs/screens/pos-payment-flow.md` + storeport 현재 main 코드 직접 확인
+**갱신**: 2026-11-30 M2-1130-Q — storeport main (85968530) + fork master (dee2713) 기준 재검증 · 17칸 코드 불일치 → 결정됨
 **업데이트 절차**: Kyu 가 `kyu_decision` 칸을 채우거나 코드가 변경될 때마다 YAML 과 이 파일을 동시 갱신. 일회용 아님.
 
 ---
@@ -29,7 +30,7 @@ stateDiagram-v2
         confirming --> entering_partial : 번호 수정
         confirmed --> entering_partial : Re-enter (캐셔)
         entering_partial --> skipped : Skip
-        none --> skipped : (자동 — 현재 20s 타이머 · 삭제 예정)
+        none --> skipped : (자동 타이머 삭제됨 · storeport#509)
         skipped --> entering_empty : Ask again (캐셔) 또는 재입력 버튼
         confirmed --> [*] : Points earned → 5초 → finished
         skipped --> [*] : 5초 → finished
@@ -47,37 +48,31 @@ stateDiagram-v2
 
 ## 칸 수 요약
 
-| 상태 | 개수 |
-|---|---|
-| **전체 칸** | **35** |
-| 결정됨 | 17 |
-| 코드 불일치 | 17 |
-| 결정 충돌 | 0 |
-| 미정 | 1 |
+| 상태 | 개수 | 비고 |
+|---|---|---|
+| **전체 칸** | **35** | |
+| 결정됨 | 34 | M2-1130-Q 재검증으로 17칸 추가 |
+| 코드 불일치 | 0 | M2-1130-Q 에서 17칸 전부 결정됨으로 갱신 |
+| 결정 충돌 | 0 | |
+| 미정 | 1 | PAY-BUILD-02 (building phase phone entry 허용 여부) |
+
+**M2-1130-Q 재검증**: storeport#503·#506·#508·#509·#512 + fork#312·#315·#318·#323 overnight 머지로 17칸 전부 구현됨 확인.
 
 ---
 
-## `코드 불일치` 칸 목록 (우선 수정 대상)
+## `코드 불일치` 칸 목록
 
-| ID | 무엇과 무엇이 다른가 | 소유 |
-|---|---|---|
-| `PAY-TEND-QRIS-PRE-01` | QRIS 선택 직후(QR 생성 전) CD 의 Enter phone 버튼이 비활성 (결정: 항상 활성) | M0 · M1 |
-| `PAY-PHONE-TYPE-01` | POS 칩이 번호 전체를 점 없이 노출 (결정: 번호 + '…' 점 3개 애니메이션) | M1 |
-| `PAY-PHONE-EARN-PRE-BUG-01` | QRIS 결제 webhook 전에 Yes → 결제 완료 후 earned +Rp 0 표시 (결정: 올바른 적립액) | M0 |
-| `PAY-PHONE-SKIP-01` | skipped 타이머 3000ms · paid 분기 없음 (결정: 5000ms · paid 후 mini-receipt+재입력 유지) | M0 (M0-1129-G) |
-| `PAY-PHONE-ASKAGAIN-01` | Ask again 클릭 시 partial 번호 이어쓰기 미구현 (결정: 이전 입력 번호 미리 채움) | M0 |
-| `PAY-PAID-SKIP-01` | paid+skipped 후 5초 지나면 Welcome 으로 가버림 (결정: mini-receipt+재입력 버튼 유지) | M0 (M0-1129-G) |
-| `PAY-OCC-EARN-5S-01` | EarnedPanel 의 5초 → finished 서버 트리거 갱신 필요 (deriveCdOccupancy 는 구현됨) | M0 (M0-1129-F) |
-| `PAY-OCC-SKIP-5S-01` | skipped 5초 타이머 · paid 분기 갱신 필요 | M0 (M0-1129-G) |
-| `PAY-OCC-HANDOVER-PROG-01` | fork#307 Hand over → 즉시 CD 초기화 (결정: in_progress 면 대기) | M1 (M1-1129-G) |
-| `PAY-OCC-HANDOVER-FIN-01` | Hand over 버튼이 request-cd-release 호출 안 함 (서버 엔드포인트는 완성) | M1 (M1-1129-G) |
-| `PAY-OCC-RESET-ICON-01` | Reset 아이콘 (RotateCcw) 미구현 (서버 release-cd 는 완성) | M1 (M1-1129-G) |
-| `PAY-OCC-NEXT-CART-LOCK-01` | Payment 잠금 UI 미구현 | M1 (M1-1129-G) |
-| `PAY-OCC-NEXT-CART-UNLOCK-01` | Payment 잠금 해제 UI 미구현 | M1 (M1-1129-G) |
-| `PAY-OCC-CHIP-OTHER-01` | POS 가 #2 볼 때 칩에 "#1 · <상태>" 표시 미구현 | M1 (M1-1129-G) |
-| `PAY-OCC-CHIP-HANDOVER-01` | Hand over 된 주문 카트 칩 "#1 · Hand over" 미구현 | M1 (M1-1129-G) |
-| `PAY-OCC-TIMEOUT-DEL-01` | 20초 자동 Skip 타이머 · 2분 서버 타이머 미삭제 (결정: 타이머 전부 삭제) | M0 (M0-1129-G) |
-| `PAY-MISC-NEXT-CUST-DEL-01` | Payment successful 에 "Next customer" 버튼 여전히 존재 (결정: 삭제) | M1 (M1-1129-G) |
+없음 — M2-1130-Q 재검증으로 전부 결정됨 처리됨 (2026-11-30).
+
+**이전 17칸 → 결정됨 전환 근거**:
+- storeport#509: 20초 자동 Skip 타이머 · 2분 서버 타이머 삭제 (PAY-OCC-TIMEOUT-DEL-01, PAY-PHONE-SKIP-01, PAY-PAID-SKIP-01, PAY-OCC-SKIP-5S-01)
+- storeport#508: initialDigits Ask again 이어쓰기 (PAY-PHONE-ASKAGAIN-01)
+- storeport#506: pre-confirm loyalty 계산 fix (PAY-PHONE-EARN-PRE-BUG-01)
+- storeport#503: payment_locked 자동 해제 (PAY-OCC-NEXT-CART-UNLOCK-01)
+- fork#318: QRIS 탭 → payment_qris 시그널 → CD Enter phone 활성 (PAY-TEND-QRIS-PRE-01)
+- fork#315: maskPhonePartial + Typing dots 3s (PAY-PHONE-TYPE-01)
+- fork#312: Hand over + requestCdRelease + RotateCcw + paymentLocked + hand_over_pending 칩 (PAY-OCC-HANDOVER-PROG/FIN-01, PAY-OCC-RESET-ICON-01, PAY-OCC-NEXT-CART-LOCK-01, PAY-OCC-CHIP-OTHER-01, PAY-OCC-CHIP-HANDOVER-01, PAY-MISC-NEXT-CUST-DEL-01)
+- server deriveCdOccupancy + finalizeReleaseRequestsForRegister: PAY-OCC-EARN-5S-01
 
 ---
 
