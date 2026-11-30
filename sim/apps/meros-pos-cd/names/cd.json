@@ -1,31 +1,10 @@
 {
   "_meta": {
-    "version": "1.0",
+    "version": "1.1",
     "generated": "2026-11-30",
     "app": "customer-display",
     "source": "apps/customer-display/src/**/*.tsx testID 속성 직접 추출",
     "no_testid_list": [
-      {
-        "file": "apps/customer-display/src/screens/OrderListScreen.tsx",
-        "line": 176,
-        "element": "<Text> Earn points on every purchase",
-        "ko": "포인트 힌트 텍스트",
-        "note": "testID 없음 — 추후 별도 PR 에서 추가 필요"
-      },
-      {
-        "file": "apps/customer-display/src/screens/MainScreen.tsx",
-        "line": 137,
-        "element": "<Text> 매장 이름(store_name)",
-        "ko": "메인 화면 매장 이름",
-        "note": "testID 없음"
-      },
-      {
-        "file": "apps/customer-display/src/screens/MainScreen.tsx",
-        "line": 151,
-        "element": "<Text> 매장 주소(store_address)",
-        "ko": "메인 화면 매장 주소",
-        "note": "testID 없음"
-      },
       {
         "file": "apps/customer-display/src/screens/KeypadScreen.tsx",
         "line": 345,
@@ -54,6 +33,12 @@
     "screen": "CD · 주문 목록 화면",
     "file": "apps/customer-display/src/screens/OrderListScreen.tsx:153",
     "spec": "PAY-BUILD-01, PAY-TEND-CASH-01, PAY-TEND-CARD-01"
+  },
+  "earn-hint": {
+    "ko": "포인트 힌트 텍스트 (Earn points on every purchase)",
+    "code": "EarnHint",
+    "screen": "CD · 주문 목록 화면",
+    "file": "apps/customer-display/src/screens/OrderListScreen.tsx"
   },
   "order-list-total": {
     "ko": "주문 합계 금액",
@@ -360,6 +345,12 @@
     "ko": "메인 화면 (스플래시 / 대기)",
     "code": "MainScreen",
     "screen": "CD · 초기 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx"
+  },
+  "main-store-name": {
+    "ko": "메인 화면 매장 이름",
+    "code": "MainStoreName",
+    "screen": "CD · 메인 화면 (VariantA · VariantB 공용)",
     "file": "apps/customer-display/src/screens/MainScreen.tsx"
   },
   "brand-mark": {
