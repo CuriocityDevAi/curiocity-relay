@@ -1,0 +1,58 @@
+{
+  "id": "meros-pos-cd",
+  "title": "MEROS · POS ↔ 손님 화면",
+  "apps": [
+    {
+      "id": "pos",
+      "label": "POS",
+      "dist": "pos",
+      "build": "build/pos.sh",
+      "size": { "w": 1194, "h": 834 },
+      "presets": [
+        {
+          "name": "iPad Pro 11 가로",
+          "w": 1194,
+          "h": 834,
+          "note": "근거: agilo-fork 기준 가로 POS 주 사용 기기 (추정 — 코드 내 명시 없음)"
+        },
+        {
+          "name": "iPad 10.2 가로",
+          "w": 1080,
+          "h": 810,
+          "note": "추정"
+        }
+      ]
+    },
+    {
+      "id": "cd",
+      "label": "손님 화면",
+      "dist": "cd",
+      "build": "build/cd.sh",
+      "size": { "w": 820, "h": 1180 },
+      "presets": [
+        {
+          "name": "iPad 세로 (normal bp)",
+          "w": 820,
+          "h": 1180,
+          "note": "근거: apps/customer-display/src/hooks/useLayout.ts:17 normal 600-1032px portrait iPad full"
+        },
+        {
+          "name": "iPad 가로 (wide bp)",
+          "w": 1194,
+          "h": 834,
+          "note": "근거: useLayout.ts:16 wide >=1033 landscape iPad full"
+        },
+        {
+          "name": "태블릿 세로 1280",
+          "w": 800,
+          "h": 1280,
+          "note": "CONTRACT v2 §1 기본값 (추정)"
+        }
+      ]
+    }
+  ],
+  "intercept": ["/admin/", "/customer-display/", "/store/", "/auth/"],
+  "seed": "seed/default.json",
+  "model": "model/machine.js",
+  "spec": "specs/flows/pos-cd-sync.yaml"
+}

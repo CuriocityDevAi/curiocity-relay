@@ -1,0 +1,407 @@
+{
+  "_meta": {
+    "version": "1.0",
+    "generated": "2026-11-30",
+    "app": "customer-display",
+    "source": "apps/customer-display/src/**/*.tsx testID 속성 직접 추출",
+    "no_testid_list": [
+      {
+        "file": "apps/customer-display/src/screens/OrderListScreen.tsx",
+        "line": 176,
+        "element": "<Text> Earn points on every purchase",
+        "ko": "포인트 힌트 텍스트",
+        "note": "testID 없음 — 추후 별도 PR 에서 추가 필요"
+      },
+      {
+        "file": "apps/customer-display/src/screens/MainScreen.tsx",
+        "line": 137,
+        "element": "<Text> 매장 이름(store_name)",
+        "ko": "메인 화면 매장 이름",
+        "note": "testID 없음"
+      },
+      {
+        "file": "apps/customer-display/src/screens/MainScreen.tsx",
+        "line": 151,
+        "element": "<Text> 매장 주소(store_address)",
+        "ko": "메인 화면 매장 주소",
+        "note": "testID 없음"
+      },
+      {
+        "file": "apps/customer-display/src/screens/KeypadScreen.tsx",
+        "line": 345,
+        "element": "Portrait mode root View (narrow bp)",
+        "ko": "키패드 화면 세로 루트 (narrow bp 전용)",
+        "note": "rootTestID prop 기본값 'keypad-screen' 로 커버됨 · wide/narrow 두 렌더 경로에서 같은 testID 공유"
+      },
+      {
+        "file": "apps/customer-display/src/components/cd-sync/KeypadPanel.tsx",
+        "line": 153,
+        "element": "숫자 키 (동적 key-{n})",
+        "ko": "숫자 키 버튼",
+        "note": "key-0~key-9 는 동적 testID — 목록에서 제외 (각각 key-0, key-1 … key-9)"
+      }
+    ]
+  },
+  "order-list-screen": {
+    "ko": "주문 목록 화면 (손님 대기 화면)",
+    "code": "OrderListScreen",
+    "screen": "CD · 기본 대기 / 결제 전 / tendering",
+    "file": "apps/customer-display/src/screens/OrderListScreen.tsx"
+  },
+  "enter-phone-button": {
+    "ko": "번호 입력 버튼",
+    "code": "EnterPhoneButton",
+    "screen": "CD · 주문 목록 화면",
+    "file": "apps/customer-display/src/screens/OrderListScreen.tsx:153",
+    "spec": "PAY-BUILD-01, PAY-TEND-CASH-01, PAY-TEND-CARD-01"
+  },
+  "order-list-total": {
+    "ko": "주문 합계 금액",
+    "code": "OrderListTotal",
+    "screen": "CD · 주문 목록 화면",
+    "file": "apps/customer-display/src/screens/OrderListScreen.tsx"
+  },
+  "cart-screen": {
+    "ko": "장바구니 화면",
+    "code": "CartScreen",
+    "screen": "CD · 장바구니",
+    "file": "apps/customer-display/src/screens/CartScreen.tsx"
+  },
+  "cart-grand-value": {
+    "ko": "장바구니 합계 금액",
+    "code": "CartGrandValue",
+    "screen": "CD · 장바구니",
+    "file": "apps/customer-display/src/screens/CartScreen.tsx"
+  },
+  "cta-phone": {
+    "ko": "번호 입력 CTA 버튼 (장바구니 화면)",
+    "code": "CtaPhone",
+    "screen": "CD · 장바구니",
+    "file": "apps/customer-display/src/screens/CartScreen.tsx:246"
+  },
+  "earn-preview-amount": {
+    "ko": "적립 예상 금액",
+    "code": "EarnPreviewAmount",
+    "screen": "CD · 장바구니",
+    "file": "apps/customer-display/src/screens/CartScreen.tsx"
+  },
+  "keypad-panel": {
+    "ko": "번호 입력 패널",
+    "code": "KeypadPanel",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/components/cd-sync/KeypadPanel.tsx",
+    "spec": "PAY-PHONE-ASK-01, PAY-PHONE-TYPE-01"
+  },
+  "keypad-screen": {
+    "ko": "번호 입력 화면 (루트)",
+    "code": "KeypadScreen",
+    "screen": "CD · 번호 입력 화면",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx:158"
+  },
+  "del-button": {
+    "ko": "지우기 버튼 (Backspace)",
+    "code": "DelButton",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/components/cd-sync/KeypadPanel.tsx"
+  },
+  "skip-button": {
+    "ko": "건너뛰기 버튼 (No thanks)",
+    "code": "SkipButton",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/components/cd-sync/KeypadPanel.tsx",
+    "spec": "PAY-PHONE-SKIP-01"
+  },
+  "phone-display": {
+    "ko": "입력 번호 표시",
+    "code": "PhoneDisplay",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-countdown": {
+    "ko": "키패드 타임아웃 카운트다운",
+    "code": "KeypadCountdown",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-countdown-number": {
+    "ko": "카운트다운 숫자 표시",
+    "code": "KeypadCountdownNumber",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-summary": {
+    "ko": "번호 입력 화면 주문 요약",
+    "code": "KeypadSummary",
+    "screen": "CD · 번호 입력 (wide)",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx:169"
+  },
+  "first-visit-panel": {
+    "ko": "첫 방문 확인 패널",
+    "code": "FirstVisitPanel",
+    "screen": "CD · 번호 입력 · 첫 방문 확인",
+    "file": "apps/customer-display/src/components/cd-sync/FirstVisitPanel.tsx",
+    "spec": "PAY-PHONE-OK-01"
+  },
+  "first-visit-phone": {
+    "ko": "첫 방문 입력 번호 표시",
+    "code": "FirstVisitPhone",
+    "screen": "CD · 첫 방문 확인",
+    "file": "apps/customer-display/src/components/cd-sync/FirstVisitPanel.tsx"
+  },
+  "continue-button": {
+    "ko": "계속 버튼 (첫 방문 확인)",
+    "code": "ContinueButton",
+    "screen": "CD · 첫 방문 확인",
+    "file": "apps/customer-display/src/components/cd-sync/FirstVisitPanel.tsx"
+  },
+  "confirm-panel": {
+    "ko": "번호 확인 패널 (기존 고객)",
+    "code": "ConfirmPanel",
+    "screen": "CD · 번호 확인",
+    "file": "apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx",
+    "spec": "PAY-PHONE-CONF-BEFORE-01"
+  },
+  "confirm-phone": {
+    "ko": "확인 화면 마스킹 번호",
+    "code": "ConfirmPhone",
+    "screen": "CD · 번호 확인",
+    "file": "apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx"
+  },
+  "confirm-yes-button": {
+    "ko": "확인 버튼 (맞아요)",
+    "code": "ConfirmYesButton",
+    "screen": "CD · 번호 확인",
+    "file": "apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx",
+    "spec": "PAY-PHONE-CONF-BEFORE-01"
+  },
+  "change-number-button": {
+    "ko": "번호 수정 버튼",
+    "code": "ChangeNumberButton",
+    "screen": "CD · 번호 확인",
+    "file": "apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx",
+    "spec": "PAY-PHONE-CHANGE-01"
+  },
+  "earned-panel": {
+    "ko": "포인트 적립 패널",
+    "code": "EarnedPanel",
+    "screen": "CD · 포인트 적립 완료",
+    "file": "apps/customer-display/src/components/cd-sync",
+    "spec": "PAY-OCC-EARN-5S-01"
+  },
+  "earned-amount": {
+    "ko": "적립 금액",
+    "code": "EarnedAmount",
+    "screen": "CD · 포인트 적립 완료",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "earn-amount": {
+    "ko": "적립 금액 (대형 표시)",
+    "code": "EarnAmount",
+    "screen": "CD · 포인트 적립 완료",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "skipped-panel": {
+    "ko": "Skip 완료 패널",
+    "code": "SkippedPanel",
+    "screen": "CD · Skip 후 화면",
+    "file": "apps/customer-display/src/components/cd-sync/SkippedPanel.tsx",
+    "spec": "PAY-PHONE-SKIP-01, PAY-OCC-SKIP-5S-01"
+  },
+  "skipped-enter-phone-button": {
+    "ko": "Skip 후 번호 입력 버튼",
+    "code": "SkippedEnterPhoneButton",
+    "screen": "CD · Skip 완료",
+    "file": "apps/customer-display/src/components/cd-sync/SkippedPanel.tsx"
+  },
+  "waiting-panel": {
+    "ko": "대기 패널 (결제 처리 중)",
+    "code": "WaitingPanel",
+    "screen": "CD · 결제 처리 중",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "failed-panel": {
+    "ko": "결제 실패 패널",
+    "code": "FailedPanel",
+    "screen": "CD · 결제 실패",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "payment-complete-panel": {
+    "ko": "결제 완료 패널",
+    "code": "PaymentCompletePanel",
+    "screen": "CD · 결제 완료 (3초 후 keypad)",
+    "file": "apps/customer-display/src/components/cd-sync",
+    "spec": "PAY-PAID-01"
+  },
+  "payment-complete-check": {
+    "ko": "결제 완료 체크 아이콘",
+    "code": "PaymentCompleteCheck",
+    "screen": "CD · 결제 완료",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "payment-complete-headline": {
+    "ko": "결제 완료 헤드라인 텍스트",
+    "code": "PaymentCompleteHeadline",
+    "screen": "CD · 결제 완료",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "payment-complete-method": {
+    "ko": "결제 수단 표시 (완료 화면)",
+    "code": "PaymentCompleteMethod",
+    "screen": "CD · 결제 완료",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "qris-screen": {
+    "ko": "QRIS 결제 화면",
+    "code": "QrisScreen",
+    "screen": "CD · QRIS 결제",
+    "file": "apps/customer-display/src/screens/QrisScreen.tsx",
+    "spec": "PAY-TEND-QRIS-PRE-01, PAY-TEND-QRIS-QR-01"
+  },
+  "qris-qr-svg": {
+    "ko": "QRIS QR 코드 이미지",
+    "code": "QrisQrSvg",
+    "screen": "CD · QRIS 결제",
+    "file": "apps/customer-display/src/screens/QrisScreen.tsx"
+  },
+  "qris-qr-placeholder": {
+    "ko": "QRIS QR 준비 중 플레이스홀더",
+    "code": "QrisQrPlaceholder",
+    "screen": "CD · QRIS 결제 (QR 대기)",
+    "file": "apps/customer-display/src/screens/QrisScreen.tsx"
+  },
+  "qris-amount": {
+    "ko": "QRIS 결제 금액",
+    "code": "QrisAmount",
+    "screen": "CD · QRIS 결제",
+    "file": "apps/customer-display/src/screens/QrisScreen.tsx"
+  },
+  "qris-enter-phone-button": {
+    "ko": "QRIS 화면 번호 입력 버튼",
+    "code": "QrisEnterPhoneButton",
+    "screen": "CD · QRIS 결제",
+    "file": "apps/customer-display/src/screens/QrisScreen.tsx:270",
+    "spec": "PAY-TEND-QRIS-PRE-01"
+  },
+  "left-screen-name": {
+    "ko": "왼쪽 패널 화면 이름",
+    "code": "LeftScreenName",
+    "screen": "CD · phone-flow 왼쪽",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
+  },
+  "left-qris": {
+    "ko": "왼쪽 패널 QRIS QR",
+    "code": "LeftQris",
+    "screen": "CD · phone-flow 왼쪽 (QRIS)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
+  },
+  "left-remaining": {
+    "ko": "왼쪽 패널 나눠결제 남은 금액",
+    "code": "LeftRemaining",
+    "screen": "CD · phone-flow 왼쪽 (나눠결제)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx",
+    "spec": "PAY-TEND-SPLIT-01"
+  },
+  "left-remaining-amount": {
+    "ko": "왼쪽 패널 남은 금액 숫자",
+    "code": "LeftRemainingAmount",
+    "screen": "CD · phone-flow 왼쪽 (나눠결제)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
+  },
+  "left-receipt-mini": {
+    "ko": "왼쪽 패널 미니 영수증",
+    "code": "LeftReceiptMini",
+    "screen": "CD · phone-flow 왼쪽 (결제 완료)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
+  },
+  "left-empty": {
+    "ko": "왼쪽 패널 빈 화면",
+    "code": "LeftEmpty",
+    "screen": "CD · phone-flow 왼쪽 (기본)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
+  },
+  "receipt-screen": {
+    "ko": "영수증 화면",
+    "code": "ReceiptScreen",
+    "screen": "CD · 결제 완료 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx",
+    "spec": "PAY-PAID-01"
+  },
+  "receipt-items": {
+    "ko": "영수증 상품 목록",
+    "code": "ReceiptItems",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "receipt-tenders": {
+    "ko": "영수증 결제 수단 목록",
+    "code": "ReceiptTenders",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "receipt-total": {
+    "ko": "영수증 합계",
+    "code": "ReceiptTotal",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "get-points-cta": {
+    "ko": "포인트 적립 CTA 버튼 (영수증 화면)",
+    "code": "GetPointsCta",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx:265"
+  },
+  "receipt-bottom-order-no": {
+    "ko": "영수증 하단 주문 번호",
+    "code": "ReceiptBottomOrderNo",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "main-screen": {
+    "ko": "메인 화면 (스플래시 / 대기)",
+    "code": "MainScreen",
+    "screen": "CD · 초기 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx"
+  },
+  "brand-mark": {
+    "ko": "브랜드 마크 / 로고",
+    "code": "BrandMark",
+    "screen": "CD · 메인 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx"
+  },
+  "disconnect-corner": {
+    "ko": "숨겨진 연결 해제 버튼 (오른쪽 상단)",
+    "code": "DisconnectCorner",
+    "screen": "CD · 메인 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx:86"
+  },
+  "repair-btn": {
+    "ko": "Re-pair 버튼",
+    "code": "RepairBtn",
+    "screen": "CD · 메인 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx:96"
+  },
+  "phone-flow-screen": {
+    "ko": "번호 입력 플로우 화면 컨테이너",
+    "code": "PhoneFlowScreen",
+    "screen": "CD · 번호 입력 플로우",
+    "file": "apps/customer-display/src/screens"
+  },
+  "masked-phone": {
+    "ko": "마스킹된 전화번호",
+    "code": "MaskedPhone",
+    "screen": "CD · 번호 확인",
+    "file": "apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx"
+  },
+  "paid-badge": {
+    "ko": "결제 완료 배지",
+    "code": "PaidBadge",
+    "screen": "CD · 결제 완료",
+    "file": "apps/customer-display/src/components/cd-sync"
+  },
+  "method-badge": {
+    "ko": "결제 수단 배지",
+    "code": "MethodBadge",
+    "screen": "CD · 결제 수단 화면",
+    "file": "apps/customer-display/src/components/cd-sync"
+  }
+}
