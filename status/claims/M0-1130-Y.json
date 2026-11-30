@@ -1,7 +1,7 @@
 {
   "id": "M0-1130-Y",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-11-30T11:34:32.044Z",
-  "note": "runner-v8.4.0 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1130-Y.log"
+  "state": "done",
+  "at": "2026-11-30T14:28:08.446Z",
+  "note": "오케 수동 done · storeport#514 머지 12:16Z · v8.5 전 수거 실패로 started 잔류"
 }
