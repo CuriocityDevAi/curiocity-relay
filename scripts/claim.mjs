@@ -35,7 +35,8 @@ const RUNNER_HOME = join(homedir(), '.hub-runner');
 
 // M1-1105-T · `issued` 추가 — blocked claim 을 큐에 되돌려 러너가 재픽하게.
 // M1-1130-G · `ci-wait`/`ci-wait-expired` 추가 — 허브가 끝낸 뒤 러너가 CI 를 지켜봄.
-const VALID_STATES = new Set(['issued', 'started', 'blocked', 'done', 'ci-wait', 'ci-wait-expired']);
+// M3-1130-T · `question` 추가 — 리포트 첫 줄 QUESTION: 감지 시 허브가 질문 상태로 올림.
+const VALID_STATES = new Set(['issued', 'started', 'blocked', 'done', 'ci-wait', 'ci-wait-expired', 'question']);
 
 const CLAIM_PUSH_MAX_RETRIES = 3;
 const CLAIM_PUSH_RETRY_DELAY_MS = 2000;

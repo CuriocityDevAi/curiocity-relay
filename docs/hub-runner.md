@@ -1,5 +1,43 @@
 # Hub Runner · 큐 자동 투입 (M1-1105-S / Y · 단일 프로세스)
 
+> **v8.4.0 (M3-1130-T)**: v8.3 기반 + 이어가기·발견메모·질문칸·세션위생 (4건).
+>
+> **이어가기 (세션 재개)**
+> 큐 파일에 `이어가기: <이전 프롬프트 ID>` 줄을 추가하면 러너가 이전 세션을 이어받는다.
+> `~/.hub-runner/<hub>/<prevId>.log.jsonl` 에서 `{"type":"system","subtype":"init","session_id":"..."}` 를 찾아
+> 컨텍스트 토큰 < 120000 이면 `claude --resume <session_id>` 플래그 추가.
+> 토큰 초과 또는 세션 ID 없으면 새 세션 시작, 이전 리포트의 `## 다음 허브가 알아야 할 것` 절을 프롬프트 앞에 붙임.
+> 허브 간 이어가기 금지 (M3가 M1 세션을 이어가는 것 금지). started claim note에 `resume=yes(<prefix>)|no(<이유>)` 포함.
+>
+> **발견 메모 (`## 다음 허브가 알아야 할 것`)**
+> 리포트 마지막에 아래 형식으로 절을 쓰면 러너가 세션 종료 후 `knowledge/<저장소>.md` 에 자동으로 덧붙인다.
+> ```
+> ## 다음 허브가 알아야 할 것
+> - 항목 1
+> - 항목 2
+> ```
+> 중복 ID는 건너뜀. 150줄 상한(파일은 보존, 프롬프트 앞에 붙일 때만 최근 150줄). 저장소 판정: cwd/큐 경로에서 `agilo-medusa-pos-fork` / `storeport` / `curiocity-relay` 감지.
+>
+> **질문칸 (`QUESTION:` claim state)**
+> 리포트 첫 줄을 `QUESTION: <질문 본문>` 으로 시작하면 러너가 claim state를 `done` 대신 `question` 으로 올린다.
+> 오케가 답변 후 큐에 후속 프롬프트를 발부하여 이어간다.
+> ```
+> QUESTION: PR #321 에서 충돌 해소 방향을 어떻게 할까요? A: … vs B: …
+> ```
+>
+> **세션 위생**
+> 허브 preamble 에 위생 조항 한 줄이 추가된다:
+> `테스트·빌드·로그 출력은 전체를 대화에 들이지 말고 요약(| tail -40, 실패 목록, 숫자 줄)만 읽는다. 큰 파일은 필요한 부분만 범위를 지정해 읽는다.`
+>
+> **v8.4.1 (M3-1130-U)**: prependText 미주입 버그 수정 · readKnowledgeMemo wire-up.
+> - `dispatchInPane` · `spawnClaudeCmuxInteractive` · background 세 경로 모두 `prependText`(이전 리포트 요약) 주입.
+> - `spawnClaudeCmuxInteractive` 에 누락됐던 `--resume` 플래그 추가.
+> - `readKnowledgeMemo` 연결: 세션 시작 시 `knowledge/<저장소>.md` 최근 150줄을 프롬프트 앞에 붙임.
+> - 붙는 순서: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문.
+> - `resume=yes|no` note를 cmux-tab · background claim에도 적용.
+>
+> Selftests: `--selftest-resume-yes` · `--selftest-resume-no-exceeded` · `--selftest-resume-no-missing` · `--selftest-knowledge-append` · `--selftest-knowledge-maxlines` · `--selftest-question-claim` · `--selftest-preamble-hygiene` · `--selftest-prepend-split` · `--selftest-prepend-tab` · `--selftest-prepend-bg` (10종).
+>
 > **v8.3.1 (M1-1125-E)**: v8.3 기반 + pipeline-log 이벤트 기록.
 >
 > `status/pipeline/<ID>.jsonl` 에 프롬프트 1개의 일생을 이벤트로 쌓는다(화면 변화 없음).
