@@ -29,7 +29,14 @@
 > 허브 preamble 에 위생 조항 한 줄이 추가된다:
 > `테스트·빌드·로그 출력은 전체를 대화에 들이지 말고 요약(| tail -40, 실패 목록, 숫자 줄)만 읽는다. 큰 파일은 필요한 부분만 범위를 지정해 읽는다.`
 >
-> Selftests: `--selftest-resume-yes` · `--selftest-resume-no-exceeded` · `--selftest-resume-no-missing` · `--selftest-knowledge-append` · `--selftest-knowledge-maxlines` · `--selftest-question-claim` · `--selftest-preamble-hygiene` (7종).
+> **v8.4.1 (M3-1130-U)**: prependText 미주입 버그 수정 · readKnowledgeMemo wire-up.
+> - `dispatchInPane` · `spawnClaudeCmuxInteractive` · background 세 경로 모두 `prependText`(이전 리포트 요약) 주입.
+> - `spawnClaudeCmuxInteractive` 에 누락됐던 `--resume` 플래그 추가.
+> - `readKnowledgeMemo` 연결: 세션 시작 시 `knowledge/<저장소>.md` 최근 150줄을 프롬프트 앞에 붙임.
+> - 붙는 순서: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문.
+> - `resume=yes|no` note를 cmux-tab · background claim에도 적용.
+>
+> Selftests: `--selftest-resume-yes` · `--selftest-resume-no-exceeded` · `--selftest-resume-no-missing` · `--selftest-knowledge-append` · `--selftest-knowledge-maxlines` · `--selftest-question-claim` · `--selftest-preamble-hygiene` · `--selftest-prepend-split` · `--selftest-prepend-tab` · `--selftest-prepend-bg` (10종).
 >
 > **v8.3.1 (M1-1125-E)**: v8.3 기반 + pipeline-log 이벤트 기록.
 >
