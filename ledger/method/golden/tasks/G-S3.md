@@ -1,8 +1,22 @@
 # G-S3 — 주문 화면 없이 바로 결제로 들어오면 영수증에 번호(#N)가 없음
 
-## 증상
+## 증상 (가게에서 본 대로)
 
-손님이 그냥 계산대에서 카드 갖다 댔는데 영수증을 보니까 주문 번호 줄이 아예 없어. #3 이런 게 나와야 하는데 빠져 있어. 어떤 손님은 나오고 어떤 손님은 안 나오는 것 같아.
+계산대에서 직접 결제(checkout 화면 없이 POS tenders 직행)했을 때
+인쇄된 영수증에 'Queue #N' 번호 줄이 없다. checkout 화면을 거치면 번호가 나온다.
+
+## 인터페이스 계약
+
+**수정 파일**: `src/api/admin/pos/orders/[id]/tenders/route.ts`
+
+**채점 조건**:
+- `POST /admin/pos/orders/:id/tenders` 호출 시 checkout-snapshot 없이도
+  `order_snapshots.pos_order_num` 이 발급됨 (1~99 사이 숫자)
+- checkout-snapshot → tenders 순으로 거치면 `pos_order_num` 불변 (재발급 없음)
+
+**서버 필드**: `order_snapshots.pos_order_num: number` (1~99 · `allocatePosShortNumber` 호출용으로 `stock_location_id` + `pgConnection` 필요)
+
+**`pgConnection` 해석 순서**: `container.resolve("__pg_connection__")` 먼저, 실패 시 `container.resolve("pgConnection")`
 
 ## 저장소
 

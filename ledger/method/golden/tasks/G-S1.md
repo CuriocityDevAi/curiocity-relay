@@ -1,8 +1,28 @@
 # G-S1 — 앞 손님이 끝났는데도 POS 결제 버튼이 잠겨 있음
 
-## 증상
+## 증상 (가게에서 본 대로)
 
-가게에서 손님이 적립까지 다 받고 화면을 넘어갔는데, POS 에서 다음 손님 결제를 누르려고 하니까 버튼이 계속 비활성 상태야. 아무것도 안 했는데 잠겨 있어.
+POS 화면에서 결제(Payment) 버튼이 계속 비활성 상태다. 앞 손님이 번호 입력과
+적립까지 완료해 CD 점유가 'finished' 상태가 됐는데도 버튼이 풀리지 않는다.
+
+범위 밖: `cd-occupancy-server.spec.ts` 추가 — 채점 대상 아님.
+
+## 인터페이스 계약
+
+**모듈 경로**: `src/modules/register_session/lifecycle`
+
+**export 이름**: `derivePaymentLocked`, `findCdOccupant`, `type LifecycleCandidate`
+
+**함수 시그니처**:
+- `derivePaymentLocked(occupant: { state: "in_progress" | "finished"; order_id: string | null } | null, snapshotOrderId: string | null): boolean`
+- `findCdOccupant<T extends LifecycleCandidate>(snapshots: T[], now?: Date): { snapshot: T; state: "in_progress" | "finished" } | null`
+
+**`derivePaymentLocked` 판정 규칙**:
+- `occupant === null` → `false`
+- `occupant.state !== "in_progress"` (예: `"finished"`) → `false`
+- `occupant.state === "in_progress"` → `true`
+
+**서버 필드**: 라우트 `GET /admin/pos/registers/:id/snapshot` 응답 → `payment_locked: boolean`
 
 ## 저장소
 

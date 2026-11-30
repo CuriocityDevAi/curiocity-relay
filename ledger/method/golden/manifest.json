@@ -41,7 +41,7 @@
       "scoring_command": "cd apps/commerce-core && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules npx jest --runInBand --forceExit --testPathPattern=m0-1129-k-payment-locked",
       "scoring_timeout_s": 60,
       "test_type": "unit",
-      "contract_verified": false
+      "contract_verified": true
     },
     {
       "id": "G-S2",
@@ -51,7 +51,7 @@
       "scoring_command": "cd apps/commerce-core && TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules npx jest --runInBand --forceExit --testPathPattern='m0-1130-a-loyalty'",
       "scoring_timeout_s": 60,
       "test_type": "unit",
-      "contract_verified": false
+      "contract_verified": true
     },
     {
       "id": "G-S3",
@@ -61,7 +61,7 @@
       "scoring_command": "cd apps/commerce-core && bash scripts/it.sh m0-1130-h-pos-order-num",
       "scoring_timeout_s": 300,
       "test_type": "integration:pos",
-      "contract_verified": false
+      "contract_verified": true
     }
   ]
 }
