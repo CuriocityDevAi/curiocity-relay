@@ -72,7 +72,9 @@ function parseRunnerLogHeader(logPath) {
 }
 
 function extractLogPath(note) {
-  const m = note && note.match(/로그:\s*([^\s·]+\.log)/);
+  // done claim note: "... 로그: /path ..."  (colon)
+  // started claim note: "... 로그 /path ..."  (space only)
+  const m = note && note.match(/로그:?\s*([^\s·]+\.log)/);
   return m ? m[1] : null;
 }
 
@@ -224,14 +226,27 @@ async function processDate(dateStr, ccusageSessions) {
     const id = claim.id;
     const hub = claim.hub;
 
-    // Skip non-done states and OKE-only claims
-    if (!['done', 'blocked', 'cancelled'].includes(claim.state)) continue;
+    const isTerminal = ['done', 'blocked', 'cancelled'].includes(claim.state);
+    let claimOutcome = claim.state === 'blocked' ? 'blocked' : 'done';
+    let effectiveDoneAt = claim.at;
+
+    if (!isTerminal) {
+      // For "started" claims: process only if log shows session actually completed.
+      // This handles the case where the runner's claim-done step failed (e.g. no report
+      // written), leaving the claim stuck in "started" despite the session finishing.
+      const tentativeLogPath = extractLogPath(claim.note || '');
+      if (!tentativeLogPath || !fs.existsSync(tentativeLogPath)) continue;
+      const logContent = fs.readFileSync(tentativeLogPath, 'utf8');
+      if (!logContent.includes('[pane-exit-final]')) continue;
+      claimOutcome = 'done';
+      effectiveDoneAt = new Date(fs.statSync(tentativeLogPath).mtimeMs).toISOString();
+    }
+
     // Skip claims without log reference (cloud/oke sessions = unmeasurable)
     const logPath = extractLogPath(claim.note || '');
-    const claimOutcome = claim.state === 'blocked' ? 'blocked' : 'done';
     if (!logPath) {
       records.push({
-        id, hub, model: null, started: null, done: claim.at,
+        id, hub, model: null, started: null, done: effectiveDoneAt,
         outcome: claimOutcome,
         input: null, output: null, cache_read: null, cache_write: null,
         cost_usd_est: null, note: 'oke-cloud: 측정 불가'
@@ -241,7 +256,7 @@ async function processDate(dateStr, ccusageSessions) {
 
     const header = parseRunnerLogHeader(logPath);
     if (!header || !header.started_at) {
-      records.push({ id, hub, model: null, started: null, done: claim.at,
+      records.push({ id, hub, model: null, started: null, done: effectiveDoneAt,
         outcome: claimOutcome,
         input: null, output: null, cache_read: null, cache_write: null,
         cost_usd_est: null, note: 'log-not-found' });
@@ -249,19 +264,19 @@ async function processDate(dateStr, ccusageSessions) {
     }
 
     const startedAtMs = new Date(header.started_at).getTime();
-    const doneAtMs = new Date(claim.at).getTime();
+    const doneAtMs = new Date(effectiveDoneAt).getTime();
     const cwd = header.cwd;
     const model = header.model || 'sonnet';
     const promptPath = header.prompt || null;
     const promptType = classifyPromptType(promptPath, hub);
     const encodedCwd = encodeCwd(cwd);
-    const outcome = claim.state === 'blocked' ? 'blocked' : 'done';
+    const outcome = claimOutcome;
 
     const sessionMatch = findMatchingSessionFile(encodedCwd, startedAtMs, doneAtMs);
 
     if (!sessionMatch) {
       records.push({
-        id, hub, model, started: header.started_at, done: claim.at,
+        id, hub, model, started: header.started_at, done: effectiveDoneAt,
         outcome,
         input: null, output: null, cache_read: null, cache_write: null,
         cost_usd_est: null, prompt_type: promptType, note: 'session-not-found'
@@ -300,7 +315,7 @@ async function processDate(dateStr, ccusageSessions) {
       id, hub,
       model: ccSession?.modelsUsed?.join('+') || model,
       started: header.started_at,
-      done: claim.at,
+      done: effectiveDoneAt,
       outcome,
       input: totalInput || null,
       output: totalOutput || null,
