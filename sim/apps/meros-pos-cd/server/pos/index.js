@@ -59,6 +59,85 @@ function calcTotal(draftOrder) {
 
 export const routes = {
 
+  // ━━ Auth — 로그인·토큰 검증 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 근거: contexts/auth.tsx:108 sdk.auth.login → POST /auth/user/emailpass
+  // preload 로 건너뛰지만 혹시 호출될 경우 가짜 JWT 반환
+  'POST /auth/user/emailpass': () => ok('sim_fake_jwt_ok_v1'),
+  'POST /auth/token': () => ok({ token: 'sim_fake_jwt_ok_v1' }),
+
+  // 근거: contexts/auth.tsx:220 sdk.admin.user.me() → GET /admin/users/me
+  'GET /admin/users/me': (ctx) => {
+    const user = (ctx.store.users ?? [])[0] ?? {
+      id: 'user_01', email: 'demo@meros.id', first_name: 'Demo', last_name: 'Cashier', role: 'admin',
+    };
+    return ok({ user });
+  },
+
+  // ━━ 판매 채널 — settings.tsx:48-53 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // sdk.admin.salesChannel.retrieve(id) → GET /admin/sales-channels/:id
+  'GET /admin/sales-channels': (ctx) => {
+    const list = ctx.store.sales_channels ?? [];
+    return ok({ sales_channels: list, count: list.length });
+  },
+  'GET /admin/sales-channels/:id': (ctx) => {
+    const sc = (ctx.store.sales_channels ?? []).find((s) => s.id === ctx.params.id);
+    if (!sc) return notFound('Sales channel not found');
+    return ok({ sales_channel: sc });
+  },
+
+  // ━━ 재고 위치 — settings.tsx:54-59 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // sdk.admin.stockLocation.retrieve(id) → GET /admin/stock-locations/:id
+  'GET /admin/stock-locations': (ctx) => {
+    const list = ctx.store.stock_locations ?? [];
+    return ok({ stock_locations: list, count: list.length });
+  },
+  'GET /admin/stock-locations/:id': (ctx) => {
+    const sl = (ctx.store.stock_locations ?? []).find((s) => s.id === ctx.params.id);
+    if (!sl) return notFound('Stock location not found');
+    return ok({ stock_location: sl });
+  },
+
+  // ━━ 지역 — settings.tsx:60-65 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // sdk.admin.region.retrieve(id) → GET /admin/regions/:id
+  'GET /admin/regions': (ctx) => {
+    const list = ctx.store.regions ?? [];
+    return ok({ regions: list, count: list.length });
+  },
+  'GET /admin/regions/:id': (ctx) => {
+    const r = (ctx.store.regions ?? []).find((x) => x.id === ctx.params.id);
+    if (!r) return notFound('Region not found');
+    return ok({ region: r });
+  },
+
+  // ━━ 상품 목록 — api/hooks/products.ts:77 sdk.admin.product.list ━━━━━━━━━
+  'GET /admin/products': (ctx) => {
+    const products = ctx.store.products ?? [];
+    const { limit = 50, offset = 0 } = ctx.query;
+    const sliced = products.slice(Number(offset), Number(offset) + Number(limit));
+    return ok({ products: sliced, count: products.length, limit: Number(limit), offset: Number(offset) });
+  },
+  'GET /admin/products/:id': (ctx) => {
+    const p = (ctx.store.products ?? []).find((x) => x.id === ctx.params.id);
+    if (!p) return notFound('Product not found');
+    return ok({ product: p });
+  },
+
+  // ━━ 상품 변형 — api/hooks/products.ts:33 sdk.admin.productVariant.list ━━
+  'GET /admin/product-variants': (ctx) => {
+    const { id } = ctx.query;
+    const ids = Array.isArray(id) ? id : (id ? [id] : []);
+    const products = ctx.store.products ?? [];
+    const variants = [];
+    for (const p of products) {
+      for (const v of p.variants ?? []) {
+        if (!ids.length || ids.includes(v.id)) {
+          variants.push({ ...v, inventory_quantity: p.inventory_quantity ?? 0, product_id: p.id });
+        }
+      }
+    }
+    return ok({ variants, count: variants.length });
+  },
+
   // ━━ 세션 조회/생성 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // 근거: api/hooks/register-session.ts:80,102 · storeport register-sessions/route.ts
 

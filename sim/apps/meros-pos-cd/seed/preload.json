@@ -1,0 +1,19 @@
+{
+  "_note": "M1-1130-Y — 로그인 없이 Sell 화면 부팅용 localStorage preload",
+  "_refs": [
+    "lib/secure-storage.ts:23 — KEY_PREFIX = 'meros.secureStorage.v1.'",
+    "contexts/auth.tsx:123-125 — setItemAsync('medusaUrl'|'userEmail'|'apiKey')",
+    "contexts/auth.tsx:177-192 — medusaUrl != MEROS_API_URL 이면 토큰 초기화",
+    "contexts/auth.tsx:194-195 — getItemAsync('userEmail'|'apiKey')",
+    "contexts/settings.tsx:40-42 — getItemAsync('sales_channel_id'|'stock_location_id'|'region_id')",
+    "app/index.tsx:14-19 — isSetupComplete = sales_channel && region && stock_location 모두 있어야 /products 진입"
+  ],
+  "localStorage": {
+    "meros.secureStorage.v1.medusaUrl": "https://api.meros.id",
+    "meros.secureStorage.v1.apiKey": "sim_fake_jwt_ok_v1",
+    "meros.secureStorage.v1.userEmail": "demo@meros.id",
+    "meros.secureStorage.v1.sales_channel_id": "sc_01",
+    "meros.secureStorage.v1.stock_location_id": "sloc_01",
+    "meros.secureStorage.v1.region_id": "reg_01"
+  }
+}
