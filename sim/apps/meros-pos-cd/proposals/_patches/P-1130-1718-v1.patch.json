@@ -1,0 +1,332 @@
+{
+  "_meta": {
+    "proposalId": "P-1130-1718-v1",
+    "source": "ledger/decision-kyu-cd-handover-phone-20261130-1718.md (R-A~R-E · 17:18·17:30·17:40)",
+    "note": "Kyu 17:18·17:30·17:40 확정 요구 R-A~R-E 를 모델 패치로 표현. machine.js 는 승인 전 미수정. 승인 후 R0-1130-X 등으로 machine.js · spec.yaml 반영 예정."
+  },
+  "patch": [
+    {
+      "op": "setExpect",
+      "state": "handover_inprog",
+      "expect": {
+        "cd_shows": "CD 상태 유지 (즉시 초기화 없음) · entering_empty → 30초(매장 설정) 대기 후 CD 초기화 (R-A) · entering_partial → 마지막 키 30초 후 SKIP (R-B/C1) · earned/skipped → 패널 유지 (R-E · 비워지는 건 다음 손님 카트 또는 초기화 아이콘뿐)",
+        "pos_chip": "회색 '#N · Hand over' (카트 칩 줄 · fork#312 OrderChips.tsx:299-309 · PAY-OCC-CHIP-HANDOVER-01)",
+        "locked": "다음 카트 Payment 잠금 유지 (CD 점유 중)",
+        "server_saved": "cd_release_requested_at=now · cd_released_at=null · fulfilled=true · 서버는 CD 입력창이 닫힐 때까지 대기 (R-A)"
+      }
+    },
+    {
+      "op": "setMeta",
+      "state": "handover_inprog",
+      "key": "cells",
+      "value": [
+        "PAY-OCC-HANDOVER-PROG-01",
+        "PAY-OCC-CHIP-HANDOVER-01",
+        "PAY-OCC-HANDOVER-WAIT-01"
+      ]
+    },
+    {
+      "op": "setExpect",
+      "state": "handover_finished",
+      "expect": {
+        "cd_shows": "CD 는 다음 손님 카트 또는 초기화 아이콘으로만 비워짐 (R-E · Welcome 자동 전환 금지)",
+        "pos_chip": "무관",
+        "locked": "없음",
+        "server_saved": "cd_released_at=now (다음 카트 도착 시)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "earned_finished",
+      "expect": {
+        "cd_shows": "earned 패널 (이름·포인트 가림) · '감사합니다' 만 표시 (R-E · Kyu 17:40 보정 30초→5초) · 비워지는 건 다음 손님 카트 또는 초기화 아이콘뿐 (Welcome 자동 전환 금지)",
+        "pos_chip": "④ Done (초록 · 체크 · '번호 · +Rp N' · Ask Phone · R-C2 'Re-enter' 표기 삭제)",
+        "locked": "없음 (Hand over 차단 해제)",
+        "server_saved": "cd_occupancy_state=finished · earned_hidden_at=now (이름·포인트 가림)"
+      }
+    },
+    {
+      "op": "setMeta",
+      "state": "earned_finished",
+      "key": "cells",
+      "value": ["PAY-OCC-EARN-5S-01", "PAY-OCC-EARNED-HIDE-01"]
+    },
+    {
+      "op": "setExpect",
+      "state": "phone_confirmed_paid_earned_inprog",
+      "expect": {
+        "pos_chip": "④ Done (초록 · 체크 · '번호 · +Rp N' · Ask Phone 버튼 · R-C2)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "phone_earned_pre_bug",
+      "expect": {
+        "pos_chip": "④ Done (초록 · 체크 · '번호 · +Rp N' · Ask Phone 버튼 · R-C2)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "phone_skipped_inprog_tender",
+      "expect": {
+        "pos_chip": "⑤ Skipped + Ask Phone 버튼 (구 'Ask again' · R-C2 Kyu 17:40 통일)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "phone_skipped_finished_tender",
+      "expect": {
+        "pos_chip": "⑤ Skipped + Ask Phone 버튼 (구 'Ask again' · R-C2)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "paid_skipped_inprog",
+      "expect": {
+        "pos_chip": "⑤ Skipped + Ask Phone 버튼 (구 'Ask again' · R-C2)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "paid_skipped_finished",
+      "expect": {
+        "pos_chip": "⑤ Skipped + Ask Phone 버튼 (구 'Ask again' · R-C2)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "paid_entering_reenter",
+      "expect": {
+        "pos_chip": "③ Typing (이전 번호 + '…' · 'Ask Phone' 으로 재입력 호출 · R-C2 Re-enter 표기 삭제)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "paid_entering_askagain",
+      "expect": {
+        "pos_chip": "② Waiting 또는 ③ Typing · 캐셔는 'Ask Phone' 버튼으로 호출 (R-C2 Ask again → Ask Phone)"
+      }
+    },
+    {
+      "op": "setExpect",
+      "state": "phone_entering_empty_tender",
+      "expect": {
+        "server_saved": "phone_entry_open: true · customer_flow.state=entering · R-B/C1: 마지막 키 입력 기준 30초(매장 설정 · 기본 30초) 무입력 → SKIP (기존 TICK_20S_IDLE self-loop 폐기 · 20초 자동 타이머 폐기 11-29 → 30초 재도입)"
+      }
+    },
+    {
+      "op": "setMeta",
+      "state": "phone_entering_empty_tender",
+      "key": "cells",
+      "value": [
+        "PAY-PHONE-ASK-01",
+        "PAY-PHONE-WAIT-01",
+        "PAY-OCC-TIMEOUT-DEL-01",
+        "PAY-PHONE-IDLE-SKIP-01"
+      ]
+    },
+    {
+      "op": "setExpect",
+      "state": "phone_entering_partial_tender",
+      "expect": {
+        "server_saved": "phone_partial=현재 입력 번호 (실시간 0.3s 이내) · R-B/C1: 마지막 키 입력 기준 30초(매장 설정 · 기본 30초) 무입력 → SKIP"
+      }
+    },
+    {
+      "op": "setMeta",
+      "state": "phone_entering_partial_tender",
+      "key": "cells",
+      "value": [
+        "PAY-PHONE-TYPE-01",
+        "PAY-PHONE-CHANGE-01",
+        "PAY-PHONE-IDLE-SKIP-01",
+        "PAY-PHONE-ASK-PHONE-01"
+      ]
+    },
+    {
+      "op": "removeTransition",
+      "from": "phone_entering_empty_tender",
+      "event": "TICK_20S_IDLE"
+    },
+    {
+      "op": "removeTransition",
+      "from": "phone_entering_partial_tender",
+      "event": "TICK_20S_IDLE"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_entering_empty_tender",
+      "event": "TICK_20S_IDLE",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_entering_partial_tender",
+      "event": "TICK_20S_IDLE",
+      "to": "phone_skipped_inprog_tender"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_entering",
+      "event": "TICK_20S_IDLE",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_entering_case2",
+      "event": "TICK_20S_IDLE",
+      "to": "paid_skipped_inprog"
+    },
+    {
+      "op": "setExpect",
+      "state": "paid_case1_receipt_full",
+      "expect": {
+        "server_saved": "payment_phase=paid · R-D: Order 상세에서 캐셔 수기 번호 입력 가능 → CD 는 '이 번호 맞으세요?' 확인 패널 (PAY-ORDER-MANUAL-CONF-01)"
+      }
+    },
+    {
+      "op": "setMeta",
+      "state": "paid_case1_receipt_full",
+      "key": "cells",
+      "value": [
+        "PAY-PAID-CASE1-01",
+        "PAY-PAID-RECEIPT-01",
+        "PAY-ORDER-MANUAL-CONF-01"
+      ]
+    },
+    {
+      "op": "setExpect",
+      "state": "paid_entering_case2",
+      "expect": {
+        "server_saved": "payment_phase=paid · customer_flow.state 유지 · R-D: Order 상세 수기 입력 시 CD 확인 패널 + 캐셔 Ask Phone 버튼"
+      }
+    },
+    {
+      "op": "addTransition",
+      "from": "building_none",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "tendering_cash_none",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "tendering_card_none",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "tendering_split_none",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "tendering_qris_pre",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "tendering_qris_qr",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_entering_empty_tender",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_entering_partial_tender",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_confirming_tender",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_first_visit_tender",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_confirmed_pending",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_skipped_inprog_tender",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "phone_skipped_finished_tender",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_entering",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_entering_reenter",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_confirming_case2",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_firstvisit_case2",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_skipped_inprog",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_skipped_finished",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "paid_entering_askagain",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    },
+    {
+      "op": "addTransition",
+      "from": "handover_inprog",
+      "event": "RESET_ICON_CLICKED",
+      "to": "reset_released"
+    }
+  ],
+  "pathStatus": {}
+}
