@@ -18,7 +18,9 @@ import { spawn } from 'child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HEADED = process.argv.includes('--headed');
-const PORT = 8094;
+// SIM_EXTERNAL_PORT 가 있으면 외부 서버(serve.mjs 등) 사용 — 내부 dev-server 기동 안 함.
+const EXTERNAL_PORT = process.env.SIM_EXTERNAL_PORT ? parseInt(process.env.SIM_EXTERNAL_PORT) : null;
+const PORT = EXTERNAL_PORT ?? 8094;
 const BASE = `http://localhost:${PORT}`;
 const SHOTS_DIR = path.resolve(process.env.HOME, '.hub-runner/reports/m2/M2-1130-V/shots');
 fs.mkdirSync(SHOTS_DIR, { recursive: true });
@@ -96,8 +98,12 @@ async function run() {
   const browser = await chromium.launch({ headless: !HEADED });
 
   try {
-    serverProc = await startDevServer();
-    console.log('[e2e] dev-server 시작 완료');
+    if (EXTERNAL_PORT) {
+      console.log(`[e2e] 외부 서버 사용 중: ${BASE}`);
+    } else {
+      serverProc = await startDevServer();
+      console.log('[e2e] dev-server 시작 완료');
+    }
 
     const context = await browser.newContext({
       viewport: { width: 1600, height: 900 },

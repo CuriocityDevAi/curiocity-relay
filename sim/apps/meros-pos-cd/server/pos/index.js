@@ -12,6 +12,7 @@ import {
   getActiveSnapshot,
   setCustomerFlow,
   releaseCd,
+  deriveCdOccupancyState,
 } from '../cd/snapshots.js';
 
 // ── 내부 헬퍼 ─────────────────────────────────────────────────────────────
@@ -942,10 +943,40 @@ export const routes = {
   // 근거: api/hooks/customer-flow.ts:101
 
   'POST /admin/pos/orders/:id/request-cd-release': (ctx) => {
-    // 즉시 해제: cd_released_at 설정 (phone-entry 없는 기본 흐름)
-    const releaseResult = releaseCd(ctx.store, { released_at: ctx.now() });
-    ctx.emit('HAND_OVER', { order_id: ctx.params.id, requested_at: ctx.now() });
-    return ok({ ok: true, state: 'released', snapshot: null, ...releaseResult });
+    // 실제 서버 순서(storeport service.ts:1680-1694 · requestCdReleaseForOrder):
+    //   1) target paid snapshot 찾기 → cd_release_requested_at 기록
+    //   2) deriveCdOccupancy 결과가 'finished' 면 즉시 cd_released_at 세팅
+    //      → 응답 state = 'released'
+    //   3) 'in_progress' (loyalty 5s 창 등) 면 요청만 남기고 응답 state = 'in_progress'
+    //      → 다음 폴링에서 finalizeReleaseRequestsForRegister 가 승격
+    const orderId = ctx.params.id;
+    const now = ctx.now() instanceof Date ? ctx.now() : new Date(ctx.now());
+    const snaps = Array.isArray(ctx.store.snapshots) ? ctx.store.snapshots : [];
+    const target = snaps.find(s => s.order_id === orderId && s.snapshot_state === 'paid')
+      ?? snaps.find(s => s.order_id === orderId);
+
+    if (!target) return ok({ ok: false, reason: 'no_snapshot', snapshot: null });
+    // 실제 서버는 target.paid_at 를 '결제 완료' 신호로 쓴다. 가짜 서버는 snapshot_state='paid'
+    // 전이를 직접 세팅하므로 동치 — paid_at 가 없으면 지금 세팅 (멱등).
+    if (target.snapshot_state !== 'paid') return ok({ ok: false, reason: 'not_paid', snapshot: null });
+    if (!target.paid_at) target.paid_at = now.toISOString();
+    if (target.cd_released_at) {
+      return ok({ ok: true, state: 'released', snapshot: target });
+    }
+
+    target.cd_release_requested_at = target.cd_release_requested_at ?? now.toISOString();
+    const occState = deriveCdOccupancyState(target, now);
+    if (occState === 'finished') {
+      target.cd_released_at = now.toISOString();
+      target.updated_at = now.toISOString();
+    }
+    if (typeof ctx.store.patch === 'function') ctx.store.patch({ snapshots: snaps });
+    ctx.emit('HAND_OVER', { order_id: orderId, requested_at: now.toISOString() });
+    return ok({
+      ok: true,
+      state: occState === 'finished' ? 'released' : 'in_progress',
+      snapshot: target,
+    });
   },
 
   // 근거: api/hooks/customer-flow.ts:119

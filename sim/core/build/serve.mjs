@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+/**
+ * sim/core/build/serve.mjs — assemble.mjs 출력 디렉토리를 정적으로 서빙한다.
+ *
+ * 포트 8095 고정. 의존성 없음 (node http).
+ * - / → dev-host.html 로 리다이렉트
+ * - /dev-host.html → outDir/dev-host.html
+ * - /pos/** → outDir/pos/** (SPA fallback: outDir/pos/index.html)
+ * - /cd/**  → outDir/cd/**  (SPA fallback: outDir/cd/index.html)
+ * - /bridge.js, /server.mjs → outDir/<file>
+ * - /admin/**, /customer-display/**, /store/**, /auth/** → 가짜 서버
+ *
+ * 환경변수:
+ *   SIM_OUT   outDir 기본: ~/curiocity-live/sim-out/meros-pos-cd
+ *   SIM_PORT  기본: 8095
+ */
+
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createServer as createFakeServer } from '../server/core.js';
+import { createClock } from '../server/clock.js';
+import { routes as posRoutes } from '../../apps/meros-pos-cd/server/pos/index.js';
+import { cdRoutes } from '../../apps/meros-pos-cd/server/cd/routes.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../../..');
+const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
+
+const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
+const OUT_DIR = process.env.SIM_OUT
+  ? path.resolve(process.env.SIM_OUT)
+  : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
+
+if (!fs.existsSync(OUT_DIR)) {
+  console.error(`[serve] 출력 디렉토리 없음: ${OUT_DIR}`);
+  console.error('[serve] 먼저 실행: node sim/core/build/assemble.mjs apps/meros-pos-cd');
+  process.exit(1);
+}
+
+// ── 가짜 서버 ────────────────────────────────────────────────────────────────
+const seedPath = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd/seed/default.json');
+const seedData = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
+const clock = createClock();
+const fakeServer = createFakeServer({ seed: seedData, clock, routes: { ...posRoutes, ...cdRoutes } });
+
+await fakeServer.handle('POST', '/admin/register-sessions', {
+  body: { stock_location_id: 'sloc_01', opening_float: 0 },
+});
+console.log('[serve] 가짜 서버 초기화 완료');
+
+// ── MIME ─────────────────────────────────────────────────────────────────────
+const MIME = {
+  '.html': 'text/html;charset=utf-8',
+  '.js': 'application/javascript',
+  '.mjs': 'application/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.svg': 'image/svg+xml',
+  '.map': 'application/json',
+};
+
+function serveFile(res, filePath) {
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return false;
+  const ext = path.extname(filePath).toLowerCase();
+  const ct = MIME[ext] ?? 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': ct, 'Access-Control-Allow-Origin': '*' });
+  fs.createReadStream(filePath).pipe(res);
+  return true;
+}
+
+async function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const str = Buffer.concat(chunks).toString('utf8');
+      if (!str) return resolve(null);
+      try { resolve(JSON.parse(str)); } catch { resolve(str); }
+    });
+  });
+}
+
+// outDir 밖으로 벗어나지 않는 경로인지 확인
+function safeJoin(baseDir, relPath) {
+  const full = path.resolve(baseDir, '.' + relPath);
+  if (!full.startsWith(baseDir + path.sep) && full !== baseDir) return null;
+  return full;
+}
+
+// ── HTTP ─────────────────────────────────────────────────────────────────────
+const server = http.createServer(async (req, res) => {
+  const rawUrl = req.url ?? '/';
+  const [urlPath, qs] = rawUrl.split('?');
+  const query = {};
+  if (qs) for (const p of qs.split('&')) {
+    const eq = p.indexOf('=');
+    if (eq >= 0) query[decodeURIComponent(p.slice(0, eq))] = decodeURIComponent(p.slice(eq + 1));
+  }
+  const method = req.method?.toUpperCase() ?? 'GET';
+
+  if (method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': '*',
+    });
+    res.end();
+    return;
+  }
+
+  // 가짜 인증
+  if (urlPath === '/auth/user/emailpass' || urlPath === '/admin/auth' || urlPath.startsWith('/auth/')) {
+    const fakeToken = 'sim_bearer_token_placeholder';
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ token: fakeToken, access_token: fakeToken }));
+    return;
+  }
+  if (urlPath === '/admin/users/me') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ user: { id: 'user_01', email: 'demo@meros.id', first_name: 'Demo', last_name: 'Cashier' } }));
+    return;
+  }
+
+  // 가짜 API 라우팅 — prefix + 경계(/ or ? or end) 로 매칭해 /customer-display-web 등 정적 경로 오탐 방지
+  const isFakeApi = ['/admin', '/customer-display', '/store'].some(p =>
+    urlPath === p || urlPath.startsWith(p + '/') || urlPath.startsWith(p + '?')
+  );
+  if (isFakeApi) {
+    const body = await readBody(req);
+    const result = await fakeServer.handle(method, urlPath + (qs ? '?' + qs : ''), {
+      body,
+      headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])),
+      query,
+    });
+    res.writeHead(result.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(result.body ?? null));
+    return;
+  }
+
+  // 루트 → dev-host
+  if (urlPath === '/' || urlPath === '') {
+    res.writeHead(302, { Location: '/dev-host.html' });
+    res.end();
+    return;
+  }
+
+  // 호환 alias: dev-server.mjs 경로 → sim-out 경로
+  //   /pos-app.html             → pos/index.html
+  //   /customer-display-web/**  → cd/**
+  //   /_expo/**, /assets/**, /favicon.ico → pos/<same>
+  if (urlPath === '/pos-app.html') {
+    if (serveFile(res, path.join(OUT_DIR, 'pos', 'index.html'))) return;
+  }
+  if (urlPath.startsWith('/customer-display-web/') || urlPath === '/customer-display-web') {
+    const sub = urlPath.replace(/^\/customer-display-web/, '') || '/index.html';
+    const f = safeJoin(path.join(OUT_DIR, 'cd'), sub);
+    if (f && serveFile(res, f)) return;
+    if (serveFile(res, path.join(OUT_DIR, 'cd', 'index.html'))) return;
+  }
+  if (urlPath.startsWith('/_expo/') || urlPath.startsWith('/assets/') || urlPath === '/favicon.ico') {
+    const f = safeJoin(path.join(OUT_DIR, 'pos'), urlPath);
+    if (f && serveFile(res, f)) return;
+  }
+
+  // 정적: outDir 안 그대로
+  const direct = safeJoin(OUT_DIR, urlPath);
+  if (direct && serveFile(res, direct)) return;
+
+  // SPA fallback (앱별)
+  if (urlPath.startsWith('/pos/')) {
+    const idx = path.join(OUT_DIR, 'pos', 'index.html');
+    if (serveFile(res, idx)) return;
+  }
+  if (urlPath.startsWith('/cd/')) {
+    const idx = path.join(OUT_DIR, 'cd', 'index.html');
+    if (serveFile(res, idx)) return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('Not found: ' + urlPath);
+});
+
+server.listen(PORT, () => {
+  console.log(`[serve] http://localhost:${PORT}/`);
+  console.log(`[serve] dev-host: http://localhost:${PORT}/dev-host.html`);
+  console.log(`[serve] outDir: ${OUT_DIR}`);
+});
+
+process.on('SIGTERM', () => server.close(() => process.exit(0)));
+process.on('SIGINT',  () => server.close(() => process.exit(0)));

@@ -15,7 +15,7 @@
  * 환경변수:
  *   SIM_POS_DIST   POS dist 경로 (기본: config.apps[pos].dist 경로 → 없으면 ~/curiocity-live/M1-1130-S/dist)
  *   SIM_CD_DIST    CD  dist 경로 (기본: config.apps[cd].dist 경로  → 없으면 빌드 필요)
- *   SIM_OUT        출력 경로     (기본: dist/sim)
+ *   SIM_OUT        출력 경로     (기본: ~/curiocity-live/sim-out/<adapter_id>)
  */
 
 import fs from 'fs';
@@ -35,9 +35,16 @@ const outArg = outArgFull
   ? outArgFull.slice(6)
   : (outIdx >= 0 ? args[outIdx + 1] : null);
 
-const adapterDir = path.resolve(REPO_ROOT, adapterArg);
-if (!fs.existsSync(adapterDir)) {
-  console.error(`[assemble] 어댑터 디렉토리 없음: ${adapterDir}`);
+// 어댑터 경로 해석 — 다음 순서로 시도:
+//   1) REPO_ROOT/<arg>            (e.g. "sim/apps/meros-pos-cd")
+//   2) REPO_ROOT/sim/<arg>        (e.g. "apps/meros-pos-cd")  ← 설계서 안내용
+const adapterCandidates = [
+  path.resolve(REPO_ROOT, adapterArg),
+  path.resolve(REPO_ROOT, 'sim', adapterArg),
+];
+const adapterDir = adapterCandidates.find(p => fs.existsSync(p));
+if (!adapterDir) {
+  console.error(`[assemble] 어댑터 디렉토리 없음: ${adapterCandidates.join(' | ')}`);
   process.exit(1);
 }
 
@@ -51,9 +58,13 @@ const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 console.log(`[assemble] 어댑터: ${config.id} — ${config.title}`);
 
 // ── 출력 경로 ──────────────────────────────────────────────────────────────────
+const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
+const defaultOut = path.resolve(HOME, 'curiocity-live/sim-out', config.id);
 const outDir = outArg
   ? path.resolve(outArg)
-  : path.resolve(REPO_ROOT, 'dist/sim');
+  : (process.env.SIM_OUT
+    ? path.resolve(process.env.SIM_OUT)
+    : defaultOut);
 
 // 소스 디렉토리 보호: adapterDir 하위를 절대 덮어쓰지 않는다
 if (outDir === adapterDir || outDir.startsWith(adapterDir + path.sep)) {
@@ -96,8 +107,6 @@ function rewriteHtmlBase(htmlPath, base) {
 }
 
 // ── 각 앱 dist 복사 ──────────────────────────────────────────────────────────
-const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
-
 for (const app of config.apps) {
   const appId = app.id; // 'pos' | 'cd'
   let srcDist;
@@ -194,14 +203,16 @@ if (fs.existsSync(devHostSrc)) {
   console.warn('[assemble] dev-host.html 없음 — 나중에 추가');
 }
 
-// ── sim.zip 생성 ─────────────────────────────────────────────────────────────
-const zipPath = path.resolve(REPO_ROOT, 'dist/sim.zip');
+// ── sim.zip 생성 (outDir 바깥에 둬서 리포 안 들어가게) ────────────────────────
+// 기본: <outDir>/../<outDir_name>.zip (예: ~/curiocity-live/sim-out/meros-pos-cd.zip)
+const zipPath = path.join(path.dirname(outDir), `${path.basename(outDir)}.zip`);
 try {
+  fs.rmSync(zipPath, { force: true });
   execSync(`cd "${path.dirname(outDir)}" && zip -r "${zipPath}" "${path.basename(outDir)}" -x "*.DS_Store"`, {
     stdio: 'pipe',
   });
   const zipSizeMB = (fs.statSync(zipPath).size / 1024 / 1024).toFixed(1);
-  console.log(`[assemble] sim.zip 완료: ${zipSizeMB} MB`);
+  console.log(`[assemble] sim.zip 완료: ${zipPath} (${zipSizeMB} MB)`);
 } catch (e) {
   console.warn('[assemble] zip 실패:', e.message);
 }

@@ -141,6 +141,76 @@ export function upsertActiveSnapshot(store, nowOrPatch, input) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// deriveCdOccupancyState (storeport lifecycle.ts:203 와 동형)
+//   paid snapshot 한 건 → 'none' | 'in_progress' | 'finished' | 'released'
+//   finalizer(request-cd-release) 가 'finished' 승격 시점 판정에 사용.
+// ─────────────────────────────────────────────────────────────
+const CD_POINTS_EARNED_WINDOW_MS = 5000;
+const CD_SKIPPED_WINDOW_MS = 5000;
+
+function isPhoneEntryOpenInline(snap, now) {
+  if (snap.snapshot_state !== 'paid') return false;
+  if (!snap.link_open_until) return false;
+  if (new Date(snap.link_open_until).getTime() <= now.getTime()) return false;
+  const inPhoneFlow =
+    snap.customer_flow_state === 'entering' ||
+    snap.customer_flow_state === 'first_visit' ||
+    snap.customer_flow_state === 'confirming';
+  if (!inPhoneFlow) {
+    if (snap.customer_phone) return false;
+    if (snap.skipped_at) return false;
+    if (snap.phone_deferred) return false;
+  }
+  if (snap.cd_released_at) return false;
+  return true;
+}
+
+export function deriveCdOccupancyState(snap, now) {
+  if (!snap) return 'none';
+  if (snap.snapshot_state !== 'paid') return 'none';
+  if (snap.cd_released_at) return 'released';
+  const flow = snap.customer_flow_state ?? 'none';
+  if (flow === 'entering' || flow === 'first_visit' || flow === 'confirming') return 'in_progress';
+  if (flow === 'confirmed') {
+    const t = snap.customer_flow_confirmed_at ? new Date(snap.customer_flow_confirmed_at).getTime() : 0;
+    if (!t) return 'finished';
+    return (now.getTime() - t) < CD_POINTS_EARNED_WINDOW_MS ? 'in_progress' : 'finished';
+  }
+  if (flow === 'skipped') {
+    const t = snap.skipped_at ? new Date(snap.skipped_at).getTime() : 0;
+    if (!t) return 'finished';
+    return (now.getTime() - t) < CD_SKIPPED_WINDOW_MS ? 'in_progress' : 'finished';
+  }
+  if (isPhoneEntryOpenInline(snap, now)) return 'in_progress';
+  return 'finished';
+}
+
+// ─────────────────────────────────────────────────────────────
+// finalizeReleaseRequests
+//   polling 마다 호출. cd_release_requested_at 가 세팅된 paid snapshot 중
+//   derive 결과가 'finished' 인 것을 cd_released_at = now 로 승격.
+//   storeport service.ts:1707 finalizeReleaseRequestsForRegister 와 동형.
+// ─────────────────────────────────────────────────────────────
+export function finalizeReleaseRequests(store, now) {
+  const snaps = getSnapsArray(store);
+  const resolvedNow = now instanceof Date ? now : new Date(now);
+  let mutated = false;
+  for (const s of snaps) {
+    if (s.snapshot_state !== 'paid') continue;
+    if (!s.cd_release_requested_at) continue;
+    if (s.cd_released_at) continue;
+    const state = deriveCdOccupancyState(s, resolvedNow);
+    if (state === 'finished') {
+      s.cd_released_at = resolvedNow.toISOString();
+      s.updated_at = resolvedNow.toISOString();
+      mutated = true;
+    }
+  }
+  if (mutated && typeof store.patch === 'function') store.patch({ snapshots: snaps });
+  return mutated;
+}
+
+// ─────────────────────────────────────────────────────────────
 // getActiveSnapshot
 //
 // 1-arg POS 호출: getActiveSnapshot(store)
@@ -168,7 +238,8 @@ export function getActiveSnapshot(store, now) {
     return active ?? null;
   }
 
-  // 2-arg CD 호출: lifecycle 평가 + serialized 복사본
+  // 2-arg CD 호출: polling 마다 release 요청 finalize → lifecycle 평가 → serialized 복사본
+  finalizeReleaseRequests(store, resolvedNow);
   const alive = [];
   for (const s of snaps) {
     const decision = evaluateLifecycle(s, resolvedNow);
