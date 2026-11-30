@@ -1,0 +1,638 @@
+// sim/verify/kyu-walkthrough.spec.mjs
+// "Kyu처럼" 검증 대본 — M3-1201-A
+// Kyu 가 하는 그대로 설계심을 처음부터 끝까지 돌리는 재사용 가능한 대본.
+// 사전: node sim/core/build/serve.mjs 가 8095 에 떠 있어야 한다 (run.sh 가 자동 처리).
+
+import { test, expect } from '@playwright/test';
+import fs from 'fs';
+import path from 'path';
+
+const HOME = process.env.HOME ?? '';
+const INBOX_DIR = process.env.SIM_INBOX ?? path.resolve(HOME, 'curiocity-live/sim-inbox');
+const TS = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const VERIFY_DIR = process.env.VERIFY_DIR ?? path.resolve(HOME, `curiocity-live/verify/${TS}`);
+const SUMMARY_PATH = path.join(VERIFY_DIR, 'summary.md');
+
+// 각 체크리스트 항목 결과
+const results = {};
+
+test.beforeAll(() => {
+  fs.mkdirSync(VERIFY_DIR, { recursive: true });
+  fs.mkdirSync(INBOX_DIR, { recursive: true });
+});
+
+test.afterAll(() => {
+  const rows = Object.entries(results).map(([k, v]) =>
+    `| ${k} | ${v.ok ? '✓' : '✕'} | ${v.note ?? ''} |`
+  );
+  const md = [
+    '# Kyu 대본 기준선',
+    `> 실행: ${new Date().toISOString()}`,
+    '',
+    '| 항목 | 결과 | 비고 |',
+    '|------|------|------|',
+    ...rows,
+    '',
+    `스크린샷: ${VERIFY_DIR}`,
+  ].join('\n');
+  fs.writeFileSync(SUMMARY_PATH, md, 'utf8');
+});
+
+let seq = 0;
+async function shot(page, name) {
+  seq++;
+  const n = String(seq).padStart(2, '0');
+  await page.screenshot({ path: path.join(VERIFY_DIR, `${n}-${name}.png`), fullPage: true });
+}
+
+async function waitShellReady(page) {
+  await expect(page.locator('#root header.hdr')).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => window.__shell_state__?.config != null, null, { timeout: 15_000 });
+  await page.waitForFunction(() => Object.keys(window.__shell_state__?.device ?? {}).length > 0, null, { timeout: 15_000 });
+}
+
+// A: 첫 화면
+test('A 첫 화면 — POS Sell · CD Welcome · 나란히 · 1440×900 스크롤 없음', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const posFrame = page.frameLocator('iframe#frame-pos');
+    const cdFrame  = page.frameLocator('iframe#frame-cd');
+
+    // POS: 로그인 화면 아님 (상품 타일 보임)
+    let posOk = false;
+    try {
+      await expect(async () => {
+        const body = await posFrame.locator('body').textContent({ timeout: 2_000 }).catch(() => '');
+        if (/sign\s*in|log\s*in|이메일.*비밀번호/i.test(body)) throw new Error('POS login screen');
+        posOk = true;
+      }).toPass({ timeout: 20_000 });
+    } catch (e) {
+      results['A-pos'] = { ok: false, note: 'POS 로그인 화면' };
+    }
+    if (posOk) results['A-pos'] = { ok: true, note: 'POS Sell 타일' };
+
+    // CD: "Unmatched Route" 아님 · 요소 ≥ 5
+    let cdOk = false;
+    try {
+      await expect(async () => {
+        const n = await cdFrame.locator('*').count();
+        if (n < 5) throw new Error('CD 요소 수 ' + n);
+        cdOk = true;
+      }).toPass({ timeout: 30_000 });
+    } catch (e) {
+      results['A-cd'] = { ok: false, note: 'CD 스플래시 또는 Unmatched Route' };
+    }
+    if (cdOk) {
+      const bodyText = await cdFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
+      if (/unmatched route/i.test(bodyText)) {
+        results['A-cd'] = { ok: false, note: 'CD Unmatched Route' };
+        cdOk = false;
+      } else {
+        results['A-cd'] = { ok: true, note: 'CD Welcome' };
+      }
+    }
+
+    // 나란히: POS 가 CD 보다 왼쪽
+    let sideOk = false;
+    try {
+      const pos = page.locator('section.frame[data-app="pos"]');
+      const cd  = page.locator('section.frame[data-app="cd"]');
+      const bPos = await pos.boundingBox();
+      const bCd  = await cd.boundingBox();
+      if (bPos && bCd && bPos.x < bCd.x && Math.abs(bPos.y - bCd.y) < 80) sideOk = true;
+      results['A-sidebyside'] = { ok: sideOk, note: sideOk ? '' : `POS.x=${bPos?.x} CD.x=${bCd?.x}` };
+    } catch (e) {
+      results['A-sidebyside'] = { ok: false, note: String(e) };
+    }
+
+    // 1440×900 스크롤 없음: steps 보임
+    let scrollOk = false;
+    try {
+      const scrollY = await page.evaluate(() => document.documentElement.scrollHeight);
+      scrollOk = scrollY <= 920;
+      const stepsVisible = await page.locator('section.steps-wrap').isVisible().catch(() => false);
+      results['A-noscroll'] = { ok: scrollOk && stepsVisible, note: `scrollHeight=${scrollY}` };
+    } catch (e) {
+      results['A-noscroll'] = { ok: false, note: String(e) };
+    }
+
+    await shot(page, 'A-first-screen');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// B: Kyu 순서 — CD 클릭 5회 → POS 판매 → 결제 → CD 따라옴 + QRIS
+test('B Kyu 순서 — CD 클릭·POS 판매·현금·결제후CD·QRIS', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const cdFrame  = page.frameLocator('iframe#frame-cd');
+    const posFrame = page.frameLocator('iframe#frame-pos');
+
+    // CD 프레임 클릭 5회 (스텝 생성)
+    for (let i = 0; i < 5; i++) {
+      try {
+        const els = await cdFrame.locator('[data-testid]').all();
+        if (els.length > 0) await els[i % els.length].click({ timeout: 2_000 });
+        else await cdFrame.locator('body').click({ timeout: 2_000 });
+      } catch (_) {}
+      await page.waitForTimeout(300);
+    }
+    await shot(page, 'B-01-cd-clicks');
+
+    // POS: 첫 번째 상품 타일 클릭
+    let posAddOk = false;
+    try {
+      const tile = posFrame.locator('[data-testid^="product-"]').first();
+      await tile.click({ timeout: 10_000 });
+      posAddOk = true;
+    } catch (e) {
+      // 상품 타일 없을 수 있음 — sim:ui fallback
+      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'product-americano', name: 'Americano', screen: '/sell', t: Date.now() }, '*'));
+    }
+    await page.waitForTimeout(500);
+    await shot(page, 'B-02-pos-add-product');
+
+    // 상세 Add to cart
+    try {
+      const addBtn = posFrame.locator('[data-testid="add-to-cart"], button:has-text("Add to cart"), button:has-text("장바구니")').first();
+      await addBtn.click({ timeout: 5_000 });
+    } catch (_) {
+      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'add-to-cart', name: 'Add to cart', screen: '/product', t: Date.now() }, '*'));
+    }
+    await page.waitForTimeout(400);
+
+    // Checkout
+    try {
+      const checkoutBtn = posFrame.locator('[data-testid="checkout-button"], button:has-text("Checkout"), button:has-text("결제")').first();
+      await checkoutBtn.click({ timeout: 5_000 });
+    } catch (_) {
+      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'checkout-button', name: 'Checkout', screen: '/cart', t: Date.now() }, '*'));
+    }
+    await page.waitForTimeout(400);
+    await shot(page, 'B-03-checkout');
+
+    // 현금 결제
+    try {
+      const cashBtn = posFrame.locator('[data-testid*="cash"], button:has-text("Cash"), button:has-text("현금")').first();
+      await cashBtn.click({ timeout: 5_000 });
+    } catch (_) {
+      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'payment-cash', name: 'Cash', screen: '/checkout', t: Date.now() }, '*'));
+    }
+    await page.waitForTimeout(500);
+    await shot(page, 'B-04-cash-payment');
+
+    // POS "Payment successful" 확인
+    let payOk = false;
+    try {
+      await expect(async () => {
+        const body = await posFrame.locator('body').textContent({ timeout: 2_000 }).catch(() => '');
+        if (!/(payment successful|결제 완료|ask phone)/i.test(body)) throw new Error('no payment success');
+        payOk = true;
+      }).toPass({ timeout: 15_000 });
+    } catch (_) {}
+    results['B-payment-successful'] = { ok: payOk, note: payOk ? '' : 'POS Payment successful 미노출' };
+    await shot(page, 'B-05-payment-successful');
+
+    // CD 가 따라왔는지 (번호 입력/영수증 화면)
+    let cdFollowOk = false;
+    try {
+      await page.waitForTimeout(2_000);
+      const cdBody = await cdFrame.locator('body').textContent({ timeout: 5_000 }).catch(() => '');
+      cdFollowOk = /(phone|번호|receipt|영수증|thank|감사)/i.test(cdBody);
+      results['B-cd-follows'] = { ok: cdFollowOk, note: cdFollowOk ? '' : 'CD 미연동' };
+    } catch (_) {
+      results['B-cd-follows'] = { ok: false, note: 'CD body 읽기 실패' };
+    }
+    await shot(page, 'B-06-cd-follows');
+
+    // QRIS 판매 1회
+    let qrisOk = false;
+    try {
+      const qrisBtn = posFrame.locator('[data-testid*="qris"], button:has-text("QRIS"), button:has-text("QR")').first();
+      await qrisBtn.click({ timeout: 5_000 });
+      await page.waitForTimeout(1_000);
+      const afterBody = await posFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
+      qrisOk = /qr|qris/i.test(afterBody);
+    } catch (_) {}
+    results['B-qris'] = { ok: qrisOk, note: qrisOk ? 'QR 표시' : 'QRIS 버튼 없음 또는 QR 미표시' };
+    await shot(page, 'B-07-qris');
+
+  } finally {
+    await ctx.close();
+  }
+});
+
+// C: 단계 점프
+test('C 단계 점프 — 3번째 단계 클릭 → CD 정상 라우트', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // 스텝 3개 이상 생성
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate((idx) => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: `product-${idx}`, name: `상품${idx}`, screen: '/sell', t: Date.now() }, '*'), i);
+      await page.waitForTimeout(300);
+    }
+    await page.waitForFunction(() => (window.__shell_state__?.steps?.length ?? 0) >= 3, null, { timeout: 10_000 }).catch(() => {});
+
+    const stepCount = await page.evaluate(() => window.__shell_state__?.steps?.length ?? 0);
+    if (stepCount < 3) {
+      results['C-jump'] = { ok: false, note: `스텝 ${stepCount}개 — 3개 미달` };
+      await shot(page, 'C-step-jump');
+      await ctx.close();
+      return;
+    }
+
+    // 3번째 스텝 클릭
+    const step3 = page.locator('[data-step="3"]');
+    await expect(step3).toBeVisible({ timeout: 5_000 });
+    await step3.click();
+    await page.waitForFunction(() => window.__shell_state__?.currentStep === 3, null, { timeout: 8_000 }).catch(() => {});
+
+    const cur = await page.evaluate(() => window.__shell_state__?.currentStep);
+    const jumpOk = cur === 3;
+    results['C-jump'] = { ok: jumpOk, note: jumpOk ? '' : `currentStep=${cur}` };
+
+    // CD 정상 라우트 (Unmatched Route 아님)
+    const cdFrame = page.frameLocator('iframe#frame-cd');
+    let cdRouteOk = false;
+    try {
+      const n = await cdFrame.locator('*').count();
+      if (n >= 5) {
+        const body = await cdFrame.locator('body').textContent({ timeout: 2_000 }).catch(() => '');
+        cdRouteOk = !/unmatched route/i.test(body);
+      }
+    } catch (_) {}
+    results['C-cd-route'] = { ok: cdRouteOk, note: cdRouteOk ? '' : 'CD 라우트 오류' };
+
+    await shot(page, 'C-step-jump');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// D: 이름표
+test('D 이름표 — Shift+클릭 → 프레임 안 한국어 명칭 · 하단 칸에도', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // sim:select 로 등록된 testid 선택
+    await page.evaluate(() => {
+      window.postMessage({
+        type: 'sim:select', app: 'pos',
+        items: [{ testid: 'product-list', name: null, rect: { x: 20, y: 20, w: 100, h: 60 } }],
+      }, '*');
+    });
+    await page.waitForFunction(() => (window.__shell_state__?.sel?.length ?? 0) >= 1, null, { timeout: 5_000 }).catch(() => {});
+
+    // 프레임 안 이름표
+    let labelOk = false;
+    try {
+      const label = page.locator('section.frame[data-app="pos"] .name-label').first();
+      await expect(label).toBeVisible({ timeout: 5_000 });
+      const text = await label.textContent().catch(() => '');
+      labelOk = /상품 목록|ProductList/i.test(text);
+      results['D-frame-label'] = { ok: labelOk, note: labelOk ? '' : `label="${text}"` };
+    } catch (e) {
+      results['D-frame-label'] = { ok: false, note: '.name-label 미노출' };
+    }
+
+    // sel-bar(하단 칸) 에도 명칭 표시
+    let selBarOk = false;
+    try {
+      const selBar = page.locator('.sel-bar');
+      await expect(selBar).toBeVisible({ timeout: 5_000 });
+      const selText = await selBar.textContent().catch(() => '');
+      selBarOk = /상품 목록|ProductList/i.test(selText);
+      results['D-selbar'] = { ok: selBarOk, note: selBarOk ? '' : `sel-bar="${selText?.slice(0, 80)}"` };
+    } catch (e) {
+      results['D-selbar'] = { ok: false, note: '.sel-bar 미노출' };
+    }
+
+    await shot(page, 'D-name-label');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// E: 말풍선
+test('E 말풍선 — 입력·⌘Enter달기·수정·삭제·보내기→inbox 파일', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // 스텝 1개 생성 + sim:select (sel.length > 0 이어야 #draft 가 DOM 에 나타남)
+    await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'product-croissant', name: 'Croissant', screen: '/sell', t: Date.now() }, '*'));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.postMessage({
+      type: 'sim:select', app: 'pos',
+      items: [{ testid: 'product-list', name: null, rect: { x: 20, y: 20, w: 100, h: 60 } }],
+    }, '*'));
+    await page.waitForFunction(() => (window.__shell_state__?.sel?.length ?? 0) > 0, null, { timeout: 5_000 }).catch(() => {});
+
+    const isMac = process.platform === 'darwin';
+    const bubbleText = 'Kyu 대본: 이 상품 목록에 품절 표시';
+
+    // #draft 노출 확인
+    const draft = page.locator('#draft');
+    const draftVisible = await draft.isVisible({ timeout: 5_000 }).catch(() => false);
+    if (!draftVisible) {
+      results['E-attach'] = { ok: false, note: '#draft 미노출 (sel-bar 조건 미충족)' };
+      results['E-edit']   = { ok: false, note: '#draft 미노출' };
+      results['E-delete'] = { ok: false, note: '#draft 미노출' };
+      results['E-inbox']  = { ok: false, note: '#draft 미노출' };
+      await shot(page, 'E-01-no-draft');
+      return;
+    }
+
+    // 입력 후 ⌘Enter 달기
+    await draft.fill(bubbleText);
+    await draft.press(isMac ? 'Meta+Enter' : 'Control+Enter');
+    await page.waitForTimeout(500);
+
+    let attachOk = false;
+    try {
+      const sendBtn = page.locator('#btn-send');
+      const text = await sendBtn.textContent({ timeout: 3_000 }).catch(() => '');
+      attachOk = /\(1\)|\(2\)|\(3\)/.test(text);
+      if (!attachOk) {
+        const cnt = await page.locator('.bubble-item').count().catch(() => 0);
+        attachOk = cnt > 0;
+      }
+    } catch (_) {}
+    results['E-attach'] = { ok: attachOk, note: attachOk ? '' : '말풍선 달기 실패' };
+    await shot(page, 'E-01-bubble-attach');
+
+    // 수정
+    let editOk = false;
+    try {
+      const editBtn = page.locator('.bubble-item button[data-action="edit"], .step-bubble button:has-text("수정"), [data-bubble-edit]').first();
+      if (await editBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
+        await editBtn.click();
+        const editInput = page.locator('.bubble-edit-input, #draft').first();
+        await editInput.fill(bubbleText + ' (수정됨)');
+        const saveBtn = page.locator('.bubble-item button[data-action="save"], button:has-text("저장"), #btn-save-bubble').first();
+        await saveBtn.click({ timeout: 3_000 });
+        editOk = true;
+      }
+    } catch (_) {}
+    results['E-edit'] = { ok: editOk, note: editOk ? '' : '수정 버튼 미노출 또는 미동작' };
+    await shot(page, 'E-02-bubble-edit');
+
+    // 삭제
+    let deleteOk = false;
+    try {
+      const deleteBtn = page.locator('.bubble-item button[data-action="delete"], .step-bubble button:has-text("삭제"), [data-bubble-delete]').first();
+      if (await deleteBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
+        await deleteBtn.click();
+        await page.waitForTimeout(300);
+        deleteOk = true;
+      }
+    } catch (_) {}
+    results['E-delete'] = { ok: deleteOk, note: deleteOk ? '' : '삭제 버튼 미노출 또는 미동작' };
+    await shot(page, 'E-03-bubble-delete');
+
+    // 다시 말풍선 달고 오케에게 보내기
+    const draft2 = page.locator('#draft');
+    if (await draft2.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      await draft2.fill('오케에게 보내는 Kyu 대본 메모');
+      await draft2.press(isMac ? 'Meta+Enter' : 'Control+Enter');
+      await page.waitForTimeout(400);
+    }
+
+    const before = fs.existsSync(INBOX_DIR) ? fs.readdirSync(INBOX_DIR).filter(f => f.endsWith('.json')) : [];
+
+    await page.locator('#root').focus();
+    await page.keyboard.down(isMac ? 'Meta' : 'Control');
+    await page.keyboard.press('KeyO');
+    await page.keyboard.up(isMac ? 'Meta' : 'Control');
+    await page.waitForFunction(() => window.__shell_state__?.armed === 'send', null, { timeout: 3_000 }).catch(() => {});
+    await page.keyboard.press('Enter');
+
+    let inboxOk = false;
+    try {
+      await expect.poll(() => {
+        if (!fs.existsSync(INBOX_DIR)) return 0;
+        const files = fs.readdirSync(INBOX_DIR).filter(f => f.endsWith('.json'));
+        const newFiles = files.filter(f => !before.includes(f));
+        if (newFiles.length === 0) return 0;
+        const content = fs.readFileSync(path.join(INBOX_DIR, newFiles[0]), 'utf8');
+        return /오케에게|Kyu 대본|bubble/.test(content) ? 1 : 0.5;
+      }, { timeout: 5_000 }).toBeGreaterThan(0);
+      inboxOk = true;
+    } catch (_) {}
+    results['E-inbox'] = { ok: inboxOk, note: inboxOk ? '~/curiocity-live/sim-inbox/ 에 파일 생성됨' : 'inbox 파일 미생성 또는 텍스트 없음' };
+    await shot(page, 'E-04-inbox-send');
+
+  } finally {
+    await ctx.close();
+  }
+});
+
+// F: 경로 목록
+test('F 경로 목록 드롭다운 — 각 줄 bounding box 겹침 0', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const pathToggle = page.locator('#btn-path-toggle');
+    let dropdownOk = false;
+    let overlapOk = false;
+    let overlapNote = '';
+
+    try {
+      await expect(pathToggle).toBeVisible({ timeout: 5_000 });
+      await pathToggle.click();
+      const popover = page.locator('.popover.paths, .path-dropdown, [data-testid="path-popover"]');
+      await expect(popover).toBeVisible({ timeout: 5_000 });
+      dropdownOk = true;
+
+      const rows = popover.locator('.path-row');
+      const cnt = await rows.count();
+      if (cnt === 0) {
+        overlapNote = '경로 행 0개';
+      } else {
+        // bounding box 겹침 검사
+        const boxes = [];
+        for (let i = 0; i < Math.min(cnt, 30); i++) {
+          const bb = await rows.nth(i).boundingBox();
+          if (bb) boxes.push({ i, ...bb });
+        }
+        let hasOverlap = false;
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const yOverlap = a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+            if (yOverlap) {
+              hasOverlap = true;
+              overlapNote = `row[${a.i}] y=${a.y}~${a.y + a.height} · row[${b.i}] y=${b.y}~${b.y + b.height}`;
+              break;
+            }
+          }
+          if (hasOverlap) break;
+        }
+        overlapOk = !hasOverlap;
+        if (overlapOk) overlapNote = `${boxes.length}행 겹침 없음`;
+      }
+    } catch (e) {
+      overlapNote = String(e).slice(0, 80);
+    }
+
+    results['F-dropdown'] = { ok: dropdownOk, note: dropdownOk ? '' : '드롭다운 미노출' };
+    results['F-overlap'] = { ok: overlapOk, note: overlapNote };
+    await shot(page, 'F-path-dropdown');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// G: 제안 (키 1 → 띠 · 키 0 복귀)
+test('G 제안 — 키 1 띠 · POS 문구 · 시계+30s SKIP · 키 0 복귀', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+    await page.waitForFunction(() => Array.isArray(window.__shell_state__?.proposals), null, { timeout: 10_000 }).catch(() => {});
+
+    const propCount = await page.evaluate(() => window.__shell_state__?.proposals?.length ?? 0);
+    if (propCount === 0) {
+      results['G-banner'] = { ok: false, note: '제안 없음' };
+      results['G-key0'] = { ok: false, note: '제안 없음' };
+      await shot(page, 'G-no-proposals');
+      await ctx.close();
+      return;
+    }
+
+    // 키 1
+    await page.locator('#root').click({ position: { x: 10, y: 10 } });
+    await page.keyboard.press('1');
+    await page.waitForFunction(() => window.__shell_state__?.propVer === 1, null, { timeout: 5_000 }).catch(() => {});
+
+    const propVer = await page.evaluate(() => window.__shell_state__?.propVer);
+    const bannerSel = page.locator('[data-testid-banner="prop-banner"], .prop-banner');
+    let bannerOk = false;
+    try {
+      await expect(bannerSel).toBeVisible({ timeout: 5_000 });
+      const bannerText = await bannerSel.textContent().catch(() => '');
+      bannerOk = /제안/.test(bannerText) && /보는 중/.test(bannerText);
+      results['G-banner'] = { ok: bannerOk, note: bannerOk ? '' : `propVer=${propVer} banner="${bannerText?.slice(0, 60)}"` };
+    } catch (e) {
+      results['G-banner'] = { ok: false, note: '띠 미노출' };
+    }
+    await shot(page, 'G-01-prop-banner');
+
+    // POS "Ask Phone" 문구
+    let askPhoneOk = false;
+    try {
+      const posFrame = page.frameLocator('iframe#frame-pos');
+      const posBody = await posFrame.locator('body').textContent({ timeout: 5_000 }).catch(() => '');
+      askPhoneOk = /ask phone/i.test(posBody);
+    } catch (_) {}
+    results['G-ask-phone'] = { ok: askPhoneOk, note: askPhoneOk ? '' : 'POS Ask Phone 미노출' };
+
+    // 시계 빨리 감기 버튼 (+30s) → SKIP
+    let clockOk = false;
+    try {
+      const ff30 = page.locator('[data-testid-clock-ff="30"]');
+      const ff30Visible = await ff30.isVisible({ timeout: 3_000 }).catch(() => false);
+      if (ff30Visible) {
+        await ff30.click();
+        await page.waitForTimeout(1_000);
+        // SKIP 상태 확인 (CD 프레임 body)
+        const cdFrame = page.frameLocator('iframe#frame-cd');
+        const cdBody = await cdFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
+        clockOk = /skip/i.test(cdBody);
+        results['G-clock-skip'] = { ok: clockOk, note: clockOk ? '' : '+30s 후 CD SKIP 미확인' };
+      } else {
+        results['G-clock-skip'] = { ok: false, note: '시계 빨리 감기 버튼 없음' };
+      }
+    } catch (_) {
+      results['G-clock-skip'] = { ok: false, note: '시계 빨리 감기 오류' };
+    }
+    await shot(page, 'G-02-clock-skip');
+
+    // 키 0 복귀
+    await page.keyboard.press('0');
+    await page.waitForFunction(() => window.__shell_state__?.propVer === 0, null, { timeout: 5_000 }).catch(() => {});
+    const after = await page.evaluate(() => window.__shell_state__?.propVer);
+    const noBanner = await page.locator('[data-testid-banner="prop-banner"], .prop-banner').count().catch(() => -1);
+    const key0Ok = after === 0 && noBanner === 0;
+    results['G-key0'] = { ok: key0Ok, note: key0Ok ? '' : `propVer=${after} banner count=${noBanner}` };
+    await shot(page, 'G-03-key0-revert');
+
+  } finally {
+    await ctx.close();
+  }
+});
+
+// H: 프레임 손잡이 끌기 → 크기 변화 · 화면 잘림 없음
+test('H 프레임 손잡이 끌기 — 크기 변화 · 잘림 없음', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const posSection = page.locator('section.frame[data-app="pos"]');
+    let resizeOk = false;
+    let clipOk = false;
+
+    try {
+      const before = await posSection.boundingBox();
+      if (!before) throw new Error('POS section not found');
+
+      // resize:both 모서리 (우하단) 드래그 시도
+      const handleX = before.x + before.width - 4;
+      const handleY = before.y + before.height - 4;
+      await page.mouse.move(handleX, handleY);
+      await page.mouse.down();
+      await page.mouse.move(handleX + 60, handleY + 40, { steps: 10 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+
+      const after = await posSection.boundingBox();
+      resizeOk = after.width > before.width + 10 || after.height > before.height + 10;
+      results['H-resize'] = { ok: resizeOk, note: resizeOk ? `${Math.round(before.width)}→${Math.round(after.width)}px` : '크기 변화 없음' };
+
+      // iframe 잘림 없음: iframe overflow hidden 아님
+      const iframe = posSection.locator('iframe#frame-pos');
+      const iframeDim = await iframe.evaluate((el) => ({
+        sw: el.scrollWidth, cw: el.clientWidth,
+        sh: el.scrollHeight, ch: el.clientHeight,
+      })).catch(() => null);
+      if (iframeDim) {
+        clipOk = iframeDim.cw > 0 && iframeDim.ch > 0;
+        results['H-clip'] = { ok: clipOk, note: clipOk ? '' : `iframe clientSize=${iframeDim.cw}×${iframeDim.ch}` };
+      } else {
+        results['H-clip'] = { ok: false, note: 'iframe dim 읽기 실패' };
+      }
+    } catch (e) {
+      results['H-resize'] = { ok: false, note: String(e).slice(0, 80) };
+      results['H-clip'] = { ok: false, note: '손잡이 끌기 실패' };
+    }
+
+    await shot(page, 'H-frame-resize');
+  } finally {
+    await ctx.close();
+  }
+});
