@@ -1,10 +1,13 @@
 version: "1.1"
 generated: "2026-11-30"
-updated: "2026-11-30 M2-1130-Q"
+updated: "2026-11-30 R0-1130-X"
 scope: >
   결제 화면 진입 → 결제수단(현금·카드·QRIS) → 번호 입력(손님 화면 키패드·POS 칩) →
-  확인/Re-enter/Skip → 결제 완료 → 영수증 → Hand over → 다음 손님.
+  확인/Ask Phone/Skip → 결제 완료 → 영수증 → Hand over → 다음 손님.
   계산대 1대 + 손님 화면 1대 · 다중 손님 점유(occupancy) 포함.
+  R0-1130-X: Hand over 무입력 30초 초기화(R-A) · 마지막 입력 후 30초 SKIP(R-B/C1) ·
+  CD 비초기상태 [초기화] 버튼(R-C) · Re-enter → Ask Phone(R-C2) ·
+  Order 상세 수기→CD 확인(R-D) · earned 패널 비움 조건·30초 가림(R-E) 포함.
 
 legend:
   status:
@@ -32,12 +35,13 @@ legend:
     released: "cd_released_at 세팅됨"
 
 counts:
-  결정됨: 34
+  결정됨: 40
   코드 불일치: 0
   결정 충돌: 0
-  미정: 1
-  total: 35
+  미정: 2
+  total: 42
   changed_by_M2-1130-Q: 17
+  changed_by_R0-1130-X: 15
 
 entries:
 
@@ -385,7 +389,7 @@ entries:
     given:
       pos_phase: "tendering 또는 paid"
       cd_flow: entering_partial
-    when: "손님이 CD 키패드에서 Skip 버튼 누름"
+    when: "손님이 CD 키패드에서 Skip 버튼 누름 — 또는 entering_partial 30초 무입력(R-B/C1 자동 SKIP)"
     expect:
       cd_shows: "skipped 패널 (5초 표시) · 하단 'Enter phone number' 재입력 버튼 · 5초 후: paid이면 mini-receipt+재입력 유지 / 아직 tendering이면 order-list 복귀"
       pos_chip: "⑤ Skipped (회색 · Ask again 버튼)"
@@ -395,37 +399,98 @@ entries:
       decision-cd-pos-sync-flow-20261125.md:32 결정 1 "[건너뛰기]";
       decision-qris-phone-ab-20261129.md B 확정 "Skipped 화면 약 5초 + 재입력 버튼";
       decision-cd-occupancy-20261129.md 규칙 9;
+      decision-kyu-cd-handover-phone-20261130-1718.md R-B "마지막 키 후 30초 무입력 → SKIP";
       specs/screens/customer-display.md CD-SKIPPED
     code: >
       storeport/apps/customer-display/src/lib/keypad-countdown.ts (timeoutSec<=0 → visible=false·fired=false · 20초 자동 Skip 비활성);
       storeport/apps/customer-display/app/index.tsx:169 (DEFAULT_LIVE_STORE.keypadTimeoutSec=0 · storeport#509);
       storeport/apps/customer-display/app/index.tsx:439 (SKIPPED_DISMISS_MS=5000 · storeport#509)
     status: 결정됨
-    verify: "auto — keypad-countdown.ts unit test (timeoutSec=0→visible=false·fired=false) + app/index.tsx SKIPPED_DISMISS_MS=5000 상수 확인"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — 30초 idle SKIP 트리거 추가 구현 필요 (PAY-PHONE-IDLE-SKIP-01)"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-B"
+
+  - id: PAY-PHONE-IDLE-SKIP-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: entering_partial
+    when: "손님이 CD 키패드에서 마지막 키를 누른 후 30초(매장 설정 · 기본 30초) 무입력 경과"
+    expect:
+      cd_shows: "자동 SKIP 처리 → skipped 패널 (PAY-PHONE-SKIP-01 과 동일 흐름)"
+      pos_chip: "⑤ Skipped (회색 · Ask again 버튼)"
+      locked: "없음"
+      server_saved: "customer_flow.state=skipped · 타이머 기준 = 마지막 키 입력 시각 + store_config.cd_idle_timeout_sec(기본 30)"
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md R-B "마지막 키 입력 후 30초 무입력 → SKIP";
+      decision-kyu-cd-handover-phone-20261130-1718.md H6 "시간 값 = 매장 설정 기본 30초"
+    code: "미구현 (설계심 확인 후 코딩)"
+    status: 결정됨
+    verify: "설계심 확인 필요"
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-B"
 
   - id: PAY-PHONE-REENTER-01
     given:
       pos_phase: "paid 또는 tendering"
       cd_flow: confirmed
-    when: "캐셔가 POS 칩 ④ Re-enter 버튼 클릭"
+    when: "캐셔가 POS 칩 ④ Ask Phone 버튼 클릭 (구 Re-enter · R-C2 로 명칭 변경)"
     expect:
-      cd_shows: "keypad 패널 (입력창에 이전 확인된 번호 미리 채움 · OK 만 누르면 바로 confirm)"
-      pos_chip: "③ Typing (이전 번호 + '…')"
+      cd_shows: "keypad 패널 (입력창에 이전 확인된 번호 미리 채움 · OK 만 누르면 바로 confirm · 이미 몇 자리 입력해 둔 경우 지우지 않고 그대로 유지)"
+      pos_chip: "③ Typing (이전 번호 + '…') — 버튼명 Re-enter → Ask Phone"
       locked: "없음"
       server_saved: "customer_flow.state=entering · phone_partial=이전 번호 (customer_phone 보존)"
     source: >
       decision-cd-pos-sync-v4-20261126.md V4-8 "OK 누르고나서도 잘못 입력했다고 할 수 있으니, 캐시어가 번호 입력 화면을 보여줄 수 있는 버튼";
       decision-kyu-basic-flow-20261129-1441.md "번호를 입력하다 만 경우 … 자기가 넣었던 숫자까지 들어간 상태";
+      decision-kyu-cd-handover-phone-20261130-1718.md R-C2 "Re-enter 표기 삭제 → Ask Phone · 이미 몇 자리 입력해 둔 경우 지우지 않고 그대로 보여줌";
+      decision-kyu-cd-handover-phone-20261130-1718.md H1 "Re-enter라고 하지말고 Ask Phone 이라고 앞으로는 바꾸자";
       specs/screens/pos-payment-flow.md POS-HDR-PHONE ④ (customer_phone 보존 v1.4 §2.1)
     code: >
       agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276 Re-enter 버튼);
       storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/phone-entry/route.ts
     status: 결정됨
-    verify: "실기 필요 — Re-enter 버튼 클릭 후 키패드 열리며 이전 확인 번호 채워짐 확인"
-    kyu_decision: null
+    verify: "설계심 확인 필요 — Ask Phone 버튼명 반영 · 클릭 후 키패드 열리며 이전 확인 번호 채워짐 확인"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-C2"
+
+  - id: PAY-PHONE-ASK-PHONE-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: confirmed
+    when: "캐셔가 POS 칩 ④ Ask Phone 버튼 클릭 (R-C2 — Re-enter 표기 삭제 · 버튼명 Ask Phone 으로 통일)"
+    expect:
+      cd_shows: "keypad 패널 · 이미 입력 중이던 번호(phone_partial)가 있으면 그대로 채워진 상태 · OK 만 누르면 바로 confirm"
+      pos_chip: "③ Typing (이전 번호 + '…') 복귀"
+      locked: "없음"
+      server_saved: "customer_flow.state=entering · phone_partial=이전 partial 복원 (customer_phone 보존)"
+    note: "Re-enter 표기 완전 삭제. 버튼명 Ask Phone 으로 통일. ②③ 상태에서는 이미 입력 화면이므로 Ask Phone 버튼 별도 없음. ⑤ Skipped 의 Ask again → Ask Phone 통일 여부 미정(PAY-PHONE-ASKAGAIN-RENAME-01)."
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md R-C2 "Re-enter 표기 삭제 → Ask Phone · 이미 몇 자리 입력해 둔 경우 지우지 않고 그대로 보여줌";
+      decision-kyu-cd-handover-phone-20261130-1718.md H1 "Re-enter라고 하지말고 Ask Phone 이라고 앞으로는 바꾸자"
+    code: "미구현 (설계심 확인 후 코딩 — PAY-PHONE-REENTER-01 의 Re-enter 버튼 명칭 변경)"
+    status: 결정됨
+    verify: "설계심 확인 필요"
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-C2"
+
+  - id: PAY-ORDER-MANUAL-CONF-01
+    given:
+      pos_phase: "paid 또는 tendering"
+      trigger: "캐셔가 Order 상세 화면에서 수기로 고객 번호 입력"
+    when: "캐셔가 Order 상세에서 고객 전화번호를 직접 입력 완료 (R-D · H3 현행 Order 상세 경로 유지)"
+    expect:
+      cd_shows: "'이 번호 맞으세요?' 확인 화면 (confirming 패널 · 손님 Yes/No 응답 대기)"
+      pos_chip: "③ Typing 또는 'Awaiting confirm' 상태"
+      locked: "없음"
+      server_saved: "phone_partial=수기 입력 번호 · customer_flow.state=confirming"
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md R-D "캐셔 수기 입력 = Order 상세에서. 수기 입력 뒤 손님 화면 = '이 번호 맞으세요?' 확인(H4)";
+      decision-kyu-cd-handover-phone-20261130-1718.md H3 "Order 상세에서 가능하므로 그렇게 하면됨";
+      decision-kyu-cd-handover-phone-20261130-1718.md H4 "캐셔 수기 입력 뒤 손님 화면에 '이 번호 맞으세요?' 확인"
+    code: "미구현 (설계심 확인 후 코딩)"
+    status: 결정됨
+    verify: "설계심 확인 필요"
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-D"
 
   - id: PAY-PHONE-ASKAGAIN-01
     given:
@@ -448,6 +513,23 @@ entries:
     verify: "실기 필요 — Ask again 클릭 후 이전 partial 번호 복원된 키패드 확인 (storeport#508)"
     changed_by: M2-1130-Q
     prev_status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-PHONE-ASKAGAIN-RENAME-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: "skipped 또는 unconfirmed"
+    when: "⑤ Skipped 칩의 Ask again 버튼 명칭을 R-C2(Re-enter → Ask Phone 통일)에 맞춰 Ask Phone 으로 변경할지 결정 필요"
+    expect:
+      pos_chip: "미정 — ⑤ 상태 버튼 명칭: 'Ask again' 유지 vs 'Ask Phone' 으로 R-C2 통일"
+      cd_shows: "미정 — 동작은 R-C2 Ask Phone 과 같음(입력 내용 유지 · start_entry)"
+      locked: "없음"
+      server_saved: "미정"
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md "아직 열린 것: Skipped 상태 칩 버튼 'Ask again' 도 'Ask Phone' 으로 통일할지(Re-enter 와 같은 동작) — Kyu 확인"
+    code: "미확인"
+    status: 미정
+    verify: "Kyu 결정 필요 — Ask again → Ask Phone 통일 여부"
     kyu_decision: null
 
   # ───────────────────────────────────────────────
@@ -522,7 +604,7 @@ entries:
     given:
       pos_phase: paid
       cd_flow: skipped
-    when: "paid 상태에서 손님이 Skip 했음 (또는 Skipped 상태로 결제 완료)"
+    when: "paid 상태에서 손님이 Skip 했음 (또는 Skipped 상태로 결제 완료 · 또는 entering_partial 30초 무입력 R-B 자동 SKIP)"
     expect:
       cd_shows: "skipped 패널 5초 → 5초 뒤 mini-receipt + 'Enter phone number' 재입력 버튼 (Welcome 화면 금지)"
       pos_chip: "⑤ Skipped + Ask again"
@@ -531,15 +613,16 @@ entries:
     source: >
       decision-qris-phone-ab-20261129.md B "결제 완료 뒤 5초가 지나도 Welcome 이 아니라 영수증 + Enter phone number 버튼 화면";
       decision-cd-occupancy-20261129.md 규칙 9 "Skipped = '끝남' · 영수증+재입력 버튼 유지";
+      decision-kyu-cd-handover-phone-20261130-1718.md R-B "마지막 키 후 30초 무입력 → SKIP 처리";
       specs/screens/customer-display.md CD-SKIPPED
     code: >
       storeport/apps/customer-display/app/index.tsx:383-388 (skippedDismissed + flow=skipped → flow=none; paid+none → receipt-full 분기 · Welcome 없음);
       storeport/apps/customer-display/app/index.tsx:439 (SKIPPED_DISMISS_MS=5000 · storeport#509)
     status: 결정됨
-    verify: "실기 필요 — paid+skipped 5초 후 mini-receipt + 재입력 버튼 표시 · Welcome 없음 확인 (storeport#509)"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — 30초 idle SKIP 트리거 추가 구현 필요"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-B"
 
   - id: PAY-PAID-FAIL-01
     given:
@@ -593,28 +676,52 @@ entries:
       cd_occupancy: in_progress
     when: "Points earned 패널 표시 후 5초 경과"
     expect:
-      cd_shows: "earned 패널 계속 (유지) · cd_occupancy_state → 'finished'"
+      cd_shows: >
+        earned 패널 계속 (유지 · CD 초기화 없음) · cd_occupancy_state → 'finished'.
+        비워지는 조건 = 다음 손님 카트 도착 또는 초기화 아이콘(R-E). Welcome 전환 없음.
+        30초 뒤(매장 설정) 이름·포인트만 가림 · '감사합니다' 유지 → PAY-OCC-EARNED-HIDE-01.
       pos_chip: "④ Done 유지"
       locked: "없음 → finished 가 되면 Hand over 차단 해제"
       server_saved: "cd_occupancy_state=finished"
     source: >
       decision-cd-occupancy-20261129.md 용어 정의 "끝남 = Points earned 5초 경과";
+      decision-kyu-cd-handover-phone-20261130-1718.md R-E "비워지는 건 다음 손님 카트 또는 초기화 아이콘뿐 · 끝난 뒤 30초가 지나면 이름·포인트만 가림";
       specs/screens/customer-display.md CD-EARNED "5초 노출 뒤 cd_occupancy_state='finished'"
     code: >
       storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:186-190 (deriveCdOccupancy: confirmed_at+5s → finished · 서버 폴링으로 갱신);
       storeport/apps/commerce-core/src/modules/register_session/service.ts:1763-1776 (finalizeReleaseRequestsForRegister: finished+other_cart → cd_released_at 자동 세팅)
     status: 결정됨
-    verify: "auto — deriveCdOccupancy unit test (confirmed_at=now-6s → finished) · finalizeReleaseRequestsForRegister unit test"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — R-E: finished 후 CD Welcome 전환 금지 · 30초 가림 구현 필요 (PAY-OCC-EARNED-HIDE-01)"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-E"
+
+  - id: PAY-OCC-EARNED-HIDE-01
+    given:
+      pos_phase: paid
+      cd_flow: confirmed
+      cd_occupancy: finished
+    when: "cd_occupancy_state=finished 후 30초(매장 설정 · 기본 30초) 경과"
+    expect:
+      cd_shows: "earned 패널에서 이름·포인트만 가림 · '감사합니다(Thank you)' 메시지 유지 · CD 완전 초기화 아님 (다음 카트 또는 초기화 아이콘 전까지 유지)"
+      pos_chip: "④ Done 유지"
+      locked: "없음"
+      server_saved: "별도 플래그 또는 클라이언트 타이머(설계심 결정)"
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md R-E "끝난 뒤 30초가 지나면 이름·포인트만 가림(H5)";
+      decision-kyu-cd-handover-phone-20261130-1718.md H5 "earned 끝난 뒤 30초 지나면 이름·포인트만 가리고 감사합니다 남김";
+      decision-kyu-cd-handover-phone-20261130-1718.md H6 "시간 값 = 매장 설정 기본 30초"
+    code: "미구현 (설계심 확인 후 코딩)"
+    status: 결정됨
+    verify: "설계심 확인 필요"
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-E"
 
   - id: PAY-OCC-SKIP-5S-01
     given:
       pos_phase: paid
       cd_flow: skipped
       cd_occupancy: in_progress
-    when: "skipped 패널 표시 후 5초 경과"
+    when: "skipped 패널 표시 후 5초 경과 (Skip 버튼 누름 또는 R-B/C1 30초 무입력 자동 SKIP 포함)"
     expect:
       cd_shows: "mini-receipt + 'Enter phone number' 재입력 버튼 화면으로 전환 (Welcome 금지)"
       pos_chip: "⑤ Skipped + Ask again"
@@ -622,60 +729,92 @@ entries:
       server_saved: "cd_occupancy_state=finished"
     source: >
       decision-cd-occupancy-20261129.md 규칙 9 "Skipped 5초 → 영수증 + 다시 입력 버튼 화면 · '끝남'";
-      decision-qris-phone-ab-20261129.md B
+      decision-qris-phone-ab-20261129.md B;
+      decision-kyu-cd-handover-phone-20261130-1718.md R-B "30초 무입력 SKIP도 동일 흐름"
     code: >
       storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:186-190 (deriveCdOccupancy: skipped_at+5s → finished · 서버 계산);
       storeport/apps/customer-display/app/index.tsx:383-388 (skippedDismissed + paid+none → receipt-full · Welcome 없음);
       storeport/apps/customer-display/app/index.tsx:439 (SKIPPED_DISMISS_MS=5000 · storeport#509)
     status: 결정됨
-    verify: "auto — deriveCdOccupancy unit test (skipped_at=now-6s → finished) · app/index.tsx SKIPPED_DISMISS_MS=5000 상수 확인"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — R-B 자동 SKIP 포함 흐름 검증"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-B"
 
   - id: PAY-OCC-HANDOVER-PROG-01
     given:
       pos_phase: paid
       cd_occupancy: in_progress
-    when: "캐셔가 Payment successful 화면에서 Hand over 버튼 클릭"
+    when: "캐셔가 Payment successful 화면에서 Hand over 버튼 클릭 (CD 입력창 열린 상태)"
     expect:
-      cd_shows: "CD 는 현재 상태 그대로 (entering / confirming / earned 등) 유지 · CD 를 강제 초기화하지 않음"
+      cd_shows: >
+        CD 는 현재 상태 그대로 (entering / confirming / earned 등) 유지 · CD 를 강제 초기화하지 않음.
+        entering_empty 상태이면 Hand over 완료 후 무입력 30초(매장 설정) → CD 초기화(R-A/PAY-OCC-HANDOVER-WAIT-01).
+        entering_partial 상태이면 마지막 키 후 30초 무입력 → SKIP(R-B).
+        손님이 입력 중이면 입력 화면 계속 유지.
       pos_chip: "무관 (POS 는 Sell 탭으로 이동)"
       locked: "없음"
       server_saved: "cd_release_requested_at=now · cd_released_at=null (pending) · fulfilled=true"
     source: >
       decision-cd-occupancy-20261129.md 규칙 1 "Hand over: POS Sell 로. 손님 화면은 진행 중이면 그대로 두고 끝나는 순간 초기화";
-      specs/screens/pos-payment-flow.md SUCC-HAND-OVER (갱신 필요 M1-1129-G)
+      decision-kyu-cd-handover-phone-20261130-1718.md R-A "Hand over 시 번호 입력창이 열려 있으면 서버는 닫힐 때까지 기다린다. 무입력 30초 → 초기화";
+      specs/screens/pos-payment-flow.md SUCC-HAND-OVER
     code: >
       agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:198-204 (onHandOver: requestCdRelease.mutate(orderId) fire-and-forget + router.replace('/products') · fork#312);
       storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (in_progress → cd_release_requested_at=now · fulfilled=true · cd_released_at=null)
     status: 결정됨
-    verify: "실기 필요 — in_progress 중 Hand over → CD 그대로 유지 · cd_release_requested_at 세팅 · Sell 이동 확인 (fork#312)"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — fork e2e sequential 3-5 기대값: R-A 기준(entering_empty 30초 → 초기화)"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-A"
 
   - id: PAY-OCC-HANDOVER-FIN-01
     given:
       pos_phase: paid
       cd_occupancy: finished
-    when: "캐셔가 Payment successful 화면에서 Hand over 버튼 클릭"
+    when: "캐셔가 Payment successful 화면에서 Hand over 버튼 클릭 (CD 가 finished 상태)"
     expect:
-      cd_shows: "CD 즉시 초기화 (다음 카트가 있으면 그 카트 화면 · 없으면 Welcome)"
+      cd_shows: >
+        CD 는 earned 패널 유지 (즉시 초기화 없음 · R-E).
+        비워지는 조건 = 다음 손님 카트 도착 또는 초기화 아이콘뿐.
+        다음 카트 없으면 CD 는 그대로(earned 패널 · 30초 뒤 이름·포인트 가림 → PAY-OCC-EARNED-HIDE-01).
+        fork e2e case1c 기대값 = R-E 기준.
       pos_chip: "무관 (POS Sell 이동)"
       locked: "없음"
-      server_saved: "cd_released_at=now"
+      server_saved: "cd_released_at=now (다음 카트 대기 state · 도착 시 CD 전환)"
     source: >
-      decision-cd-occupancy-20261129.md 규칙 1 "이미 끝났으면 즉시 초기화";
+      decision-cd-occupancy-20261129.md 규칙 1 "이미 끝났으면 즉시 초기화" (R-E 로 갱신됨);
+      decision-kyu-cd-handover-phone-20261130-1718.md R-E "비워지는 건 다음 손님 카트 또는 초기화 아이콘뿐";
       specs/screens/pos-payment-flow.md SUCC-AUTO-RELEASE
     code: >
       agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:198-204 (onHandOver: requestCdRelease.mutate(orderId) fire-and-forget · fork#312);
-      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (finished → cd_released_at=now 즉시)
+      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (finished → cd_released_at=now)
     status: 결정됨
-    verify: "실기 필요 — finished 상태 Hand over → CD 즉시 초기화 · cd_released_at 세팅 확인 (fork#312)"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — fork e2e case1c 기대값: R-E 기준(finished+Hand over → earned 패널 유지 · 다음 카트만 CD 초기화)"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-E"
+
+  - id: PAY-OCC-HANDOVER-WAIT-01
+    given:
+      pos_phase: paid
+      cd_flow: "entering_empty 또는 entering_partial (입력창 열린 상태)"
+      trigger: "캐셔가 Hand over 버튼 클릭 (fulfilled=true · cd_release_requested_at 세팅됨)"
+    when: "Hand over 완료 후 CD 입력창이 열린 상태 → 무입력 경과 (R-A)"
+    expect:
+      cd_shows: >
+        entering_empty: 무입력 30초(매장 설정 · 기본 30초) → CD 초기화 (손님이 떠난 것으로 판정 · R-A).
+        entering_partial: 마지막 키 후 30초 무입력 → SKIP 처리(R-B). 손님이 입력 중이면 입력 화면 계속 유지.
+      pos_chip: "무관 (POS 는 Sell 탭으로 이동)"
+      locked: "없음"
+      server_saved: "타이머 카운트다운 서버 or CD 클라이언트 · 초기화 or SKIP 후 cd_released_at=now"
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md R-A "Hand over 시 번호 입력창이 열려 있으면 서버는 닫힐 때까지 기다린다. 손님 무입력 30초(매장 설정) → 초기화";
+      decision-kyu-cd-handover-phone-20261130-1718.md H6 "시간 값 = 매장 설정 기본 30초"
+    code: "미구현 (설계심 확인 후 코딩)"
+    status: 결정됨
+    verify: "설계심 확인 필요 — fork e2e sequential 3-5 기대값 기준"
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-A"
 
   - id: PAY-OCC-RESET-ICON-01
     given:
@@ -699,6 +838,23 @@ entries:
     changed_by: M2-1130-Q
     prev_status: 코드 불일치
     kyu_decision: null
+
+  - id: PAY-OCC-RESET-COND-01
+    given:
+      cd_state: "CD 가 최초 화면(Welcome · 초기화 완료 상태)이 아닌 모든 상태 — entering_empty(②) · entering_partial(③) · confirmed(④) · skipped(⑤) · 타 주문 점유(⑥) · earned 패널 등"
+    when: "캐셔가 POS 에서 번호 칩이 있는 7화면(Cart·Checkout·Cash/Card/QRIS payment·Split·Success) 중 하나를 보고 있음"
+    expect:
+      cd_shows: "무관"
+      pos_chip: "[초기화] 버튼이 번호 칩에 표시됨 — CD 가 최초 화면인 경우에만 미표시. 누르면 PAY-OCC-RESET-ICON-01 동작(CD 즉시 초기화)"
+      locked: "없음"
+      server_saved: "없음"
+    source: >
+      decision-kyu-cd-handover-phone-20261130-1718.md R-C "손님 화면이 최초(초기) 화면이 아닌 모든 상태에서 POS 에 [초기화] 버튼 — 대기·입력 중·다른 주문 점유 상태 포함";
+      decision-kyu-cd-handover-phone-20261130-1718.md H2 "고객화면이 초기화 화면이 아니면 초기화 버튼을 POS 에서 누를수 있어야함"
+    code: "미구현 (설계심 확인 후 코딩)"
+    status: 결정됨
+    verify: "설계심 확인 필요"
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-C"
 
   - id: PAY-OCC-NEXT-CART-LOCK-01
     given:
@@ -790,24 +946,28 @@ entries:
     given:
       pos_phase: "tendering 또는 paid"
       cd_flow: "entering_empty 또는 entering_partial"
-    when: "CD 키패드가 열린 채로 20초 경과"
+    when: "CD 키패드 열린 채로 시간 경과 (20초 시작점 고정 타이머는 삭제 · C1: entering_partial 마지막 키 후 30초 무입력 → SKIP · entering_empty 30초 무입력 → 초기화)"
     expect:
-      cd_shows: "CD 는 그대로 · 자동 Skip 호출 없음 (손님이 직접 Skip 누를 때만)"
-      pos_chip: "변화 없음"
+      cd_shows: >
+        entering_partial: 마지막 키 입력 후 30초(매장 설정 · 기본 30초) 무입력 → SKIP 처리(R-B/C1).
+        entering_empty: 30초 무입력 → CD 초기화(R-A/C1).
+        20초 시작점 기준 고정 타이머는 여전히 없음(11-29 삭제 유지).
+      pos_chip: "변화 없음 (타이머 카운트다운 중)"
       locked: "없음"
-      server_saved: "변화 없음"
+      server_saved: "타이머 기준 = 마지막 키 입력 시각 또는 entering_empty 진입 시각 + store_config.cd_idle_timeout_sec(기본 30)"
     source: >
       decision-cd-occupancy-20261129.md 규칙 7 "자동 시간 초과 없음: 입력 중이면 계속 기다림";
-      decision-cd-occupancy-20261129-addendum.md 규칙 12 "자동 타이머 삭제 … 20초 무입력 닫힘 · 2분 서버 자동 해제 둘 다 삭제"
+      decision-cd-occupancy-20261129-addendum.md 규칙 12 "자동 타이머 삭제 … 20초 무입력 닫힘 · 2분 서버 자동 해제 둘 다 삭제";
+      decision-kyu-cd-handover-phone-20261130-1718.md C1 "11-29 자동 타이머 삭제를 마지막 입력부터 30초 무입력 타이머로 교체"
     code: >
       storeport/apps/customer-display/src/lib/keypad-countdown.ts (timeoutSec<=0 → visible=false·fired=false · 20초 타이머 완전 비활성);
       storeport/apps/customer-display/app/index.tsx:169 (DEFAULT_LIVE_STORE.keypadTimeoutSec=0 · storeport#509);
       storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:97-99 (PHONE_ENTRY_ABANDON_MS 2분 서버 타이머 삭제 확인)
     status: 결정됨
-    verify: "auto — keypad-countdown.ts unit test (timeoutSec=0 → computeCountdown → visible=false·fired=false) · lifecycle.ts 타이머 삭제 grep 확인"
-    changed_by: M2-1130-Q
-    prev_status: 코드 불일치
-    kyu_decision: null
+    verify: "설계심 확인 필요 — 30초 idle 타이머 구현 전략(CD 클라이언트 vs 서버) 결정"
+    changed_by: R0-1130-X
+    prev_status: 결정됨
+    kyu_decision: "ledger/decision-kyu-cd-handover-phone-20261130-1718.md C1"
 
   # ───────────────────────────────────────────────
   # F. 기타 / Misc

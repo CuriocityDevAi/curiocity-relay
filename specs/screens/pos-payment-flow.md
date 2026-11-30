@@ -28,15 +28,17 @@ Order 상세는 [pos-order-detail.md](./pos-order-detail.md), 손님 화면은 [
 | # | 상태 | 조건(v1.4 기준) | 색/배지 | 문구 | 추가 버튼 | 버튼 동작 |
 |---|---|---|---|---|---|---|
 | ① | `ask` | `customer_flow.state = 'none'` · `actions ⊇ ['ask']` · 레지스터 lock 없음 | 회색 테두리 · pill | `#N · Ask phone` | 칩 전체가 버튼 | `start_entry` (POS → CD 번호 입력 열기 · PIN 없음) |
-| ② | `waiting` | `state = 'entering'` · `phone` 없음 | 회색 테두리 · 점 3개 | `#N · Waiting` + dots | 없음 | — |
-| ③ | `typing` | `state = 'entering'` · `phone.length > 0` | **파랑**(info) · 점 3개 | `#N · <phone>` + dots (실시간) | 없음 | — |
-| ④ | `done` | `state = 'confirmed'` · customer_phone 세팅 · `actions ⊇ ['reenter']` | **초록**(success) · 체크 | `#N · <phone>` (또는 마스크) · 선택적 `· +Rp <earned>` 또는 `· IDR <balance>` | **Re-enter** (칩 안) | `start_entry` (customer_phone 보존 · phone_partial만 리셋) |
-| ⑤ | `skipped` | `state = 'skipped' \| 'unconfirmed'` · `actions ⊇ ['ask_again']` | 회색 테두리 | `#N · Skipped` | **Ask again** (칩 안) | `start_entry` (skipped → entering) |
-| ⑥ | `busy` | `locked = true` (= 같은 레지스터 타 snapshot `phone_entry_open`) | **노랑**(warning) · 자물쇠 | `Display · #M entering` (M = `entering_order_id` 의 pos_order_num) | 없음 (tap 비활성) | — |
+| ② | `waiting` | `state = 'entering'` · `phone` 없음 | 회색 테두리 · 점 3개 | `#N · Waiting` + dots | **[초기화]** (R-C) | — |
+| ③ | `typing` | `state = 'entering'` · `phone.length > 0` | **파랑**(info) · 점 3개 | `#N · <phone>` + dots (실시간) | **[초기화]** (R-C) | — |
+| ④ | `done` | `state = 'confirmed'` · customer_phone 세팅 · `actions ⊇ ['reenter']` | **초록**(success) · 체크 | `#N · <phone>` (또는 마스크) · 선택적 `· +Rp <earned>` 또는 `· IDR <balance>` | **Ask Phone** (칩 안 · 구 Re-enter · R-C2) + **[초기화]** (R-C) | `start_entry` (customer_phone 보존 · phone_partial만 리셋 · 기존 입력 내용 유지) |
+| ⑤ | `skipped` | `state = 'skipped' \| 'unconfirmed'` · `actions ⊇ ['ask_again']` | 회색 테두리 | `#N · Skipped` | **Ask again** (통일 여부 미정 · PAY-PHONE-ASKAGAIN-RENAME-01) + **[초기화]** (R-C) | `start_entry` (skipped → entering) |
+| ⑥ | `busy` | `locked = true` (= 같은 레지스터 타 snapshot `phone_entry_open`) | **노랑**(warning) · 자물쇠 | `Display · #M entering` (M = `entering_order_id` 의 pos_order_num) | **[초기화]** (R-C) | — |
 
 ### 추가 사실
 - **영수증 아래 `[Ask phone on display]` 는 삭제됨**(별도 ID `POS-SUCC-ASK-PHONE-DEL` 참고). ① 과 ⑤ 가 그 역할을 대신.
-- `customer_phone` 은 **Re-enter 중 보존**(v1.4 §2.1) · `cancel_entry` 로 돌려놓으면 복원.
+- `customer_phone` 은 **Ask Phone(구 Re-enter) 중 보존**(v1.4 §2.1 · R-C2) · `cancel_entry` 로 돌려놓으면 복원.
+- **R-C (R0-1130-X)**: ②③④⑤⑥ 상태(CD 가 최초 화면이 아닌 모든 상태)에서 [초기화] 버튼 표시. ① 에서는 미표시. 근거: `ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-C`.
+- **R-C2 (R0-1130-X)**: ④ Re-enter → **Ask Phone** 명칭 변경. 기존 입력 내용 지우지 않고 유지. 근거: `ledger/decision-kyu-cd-handover-phone-20261130-1718.md R-C2 · H1`.
 
 ### 보존 테스트 매핑
 - 존재: `fork/e2e/flows/M1-1124-B-phone-status.spec.ts` (6상태 assert · `phone_entry_state`+`phone_partial` 입력 · **옛 분기**)
