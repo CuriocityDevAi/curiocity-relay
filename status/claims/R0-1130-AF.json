@@ -1,7 +1,7 @@
 {
   "id": "R0-1130-AF",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-30T15:54:02.175Z",
-  "note": "runner-v8.7.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1130-AF.log"
+  "state": "done",
+  "at": "2026-11-30T16:02:00.000Z",
+  "note": "APPROVE(동계정 COMMENT) · fork#329 close 권장 · 미러 SHA = main HEAD 확인 · 건1·2·3 빨간(CD 키패드 사전 존재 실패)"
 }
