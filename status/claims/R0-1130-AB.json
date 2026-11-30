@@ -1,7 +1,8 @@
 {
   "id": "R0-1130-AB",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-30T13:39:06.086Z",
-  "note": "runner-v8.7.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1130-AB.log"
+  "state": "blocked",
+  "at": "2026-11-30T13:39:21.123Z",
+  "note": "login-required · please-run-login · 전 허브 pause · runner-v8.7.0 · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1130-AB.log",
+  "blocked_by": "kyu"
 }
