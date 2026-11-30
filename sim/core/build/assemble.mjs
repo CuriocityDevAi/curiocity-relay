@@ -117,6 +117,12 @@ if (proposalId) {
     console.log(`[assemble][proposal][${s.id}] 복사+재작성 완료`);
   }
 
+  // M0-1130-AI: server-patch 는 proposals/<id>/server/routes-overlay.js 를 기본 위치로 찾는다.
+  //   `--server-patch` 는 명시 경로이지만 serve.mjs 는 기본 위치를 쓰므로 meta 에는
+  //   basename 과 serverOverlay 플래그만 둔다. hasDefaultOverlay=true 면 shell 이
+  //   "서버 overlay 로딩됨" 을 띠에 표시.
+  const defaultOverlay = path.join(adapterDir, 'proposals', proposalId, 'server', 'routes-overlay.js');
+  const hasDefaultOverlay = fs.existsSync(defaultOverlay);
   const metaPath = path.join(adapterDir, 'proposals', `${proposalId}.json`);
   const meta = {
     id: proposalId,
@@ -126,7 +132,8 @@ if (proposalId) {
       pos: `/proposals/${proposalId}/pos/index.html`,
       cd:  `/proposals/${proposalId}/cd/index.html`,
     },
-    serverPatch: proposalServerPatch ? path.basename(proposalServerPatch) : null,
+    serverPatch: proposalServerPatch ? path.basename(proposalServerPatch) : (hasDefaultOverlay ? 'routes-overlay.js' : null),
+    serverOverlay: hasDefaultOverlay || !!proposalServerPatch,
     _createdAt: new Date().toISOString(),
   };
   fs.mkdirSync(path.dirname(metaPath), { recursive: true });

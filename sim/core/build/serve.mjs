@@ -18,7 +18,7 @@
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { createServer as createFakeServer } from '../server/core.js';
 import { createClock } from '../server/clock.js';
 import { routes as posRoutes } from '../../apps/meros-pos-cd/server/pos/index.js';
@@ -50,7 +50,44 @@ fs.mkdirSync(path.join(INBOX_DIR, 'approvals'), { recursive: true });
 const seedPath = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd/seed/default.json');
 const seedData = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
 const clock = createClock();
-const fakeServer = createFakeServer({ seed: seedData, clock, routes: { ...posRoutes, ...cdRoutes } });
+const BASE_ROUTES = { ...posRoutes, ...cdRoutes };
+
+// M0-1130-AI: 설계심 propVer 전환 시 overlay 를 얹은 서버로 교체.
+//   store 는 다시 생성하지 않고 state 를 보존 (key 1 ↔ 0 토글이 거래 흐름을 깨지 않도록).
+let fakeServer = createFakeServer({ seed: seedData, clock, routes: BASE_ROUTES });
+let activePropId = null;
+
+async function loadProposalOverlay(propId) {
+  if (!propId) return null;
+  const overlayPath = path.join(
+    ADAPTER_DIR,
+    'proposals',
+    propId,
+    'server',
+    'routes-overlay.js',
+  );
+  if (!fs.existsSync(overlayPath)) {
+    console.warn(`[serve][overlay] not found: ${overlayPath}`);
+    return null;
+  }
+  // Cache-busting so repeat switches pick up edits during dev.
+  const url = pathToFileURL(overlayPath).href + '?t=' + Date.now();
+  const mod = await import(url);
+  if (typeof mod.assembleRoutes === 'function') {
+    return mod.assembleRoutes({ basePosRoutes: posRoutes, baseCdRoutes: cdRoutes });
+  }
+  return { ...BASE_ROUTES, ...(mod.posRoutesProposal ?? {}), ...(mod.cdRoutesProposal ?? {}) };
+}
+
+async function switchServer(nextPropId) {
+  const nextRoutes = nextPropId
+    ? (await loadProposalOverlay(nextPropId)) ?? BASE_ROUTES
+    : BASE_ROUTES;
+  const prevState = fakeServer.getState();
+  fakeServer = createFakeServer({ seed: prevState, clock, routes: nextRoutes });
+  activePropId = nextPropId ?? null;
+  console.log(`[serve] routes switched → propId=${activePropId ?? '(base)'}`);
+}
 
 await fakeServer.handle('POST', '/admin/register-sessions', {
   body: { stock_location_id: 'sloc_01', opening_float: 0 },
@@ -156,7 +193,7 @@ const server = http.createServer(async (req, res) => {
         }))
       : null;
     const proposalsDir = path.join(ADAPTER_DIR, 'proposals');
-    const proposals = [];
+    const rawProposals = [];
     if (fs.existsSync(proposalsDir)) {
       for (const f of fs.readdirSync(proposalsDir).filter(x => x.endsWith('.json')).sort()) {
         const data = safeReadJson(path.join(proposalsDir, f));
@@ -169,9 +206,15 @@ const server = http.createServer(async (req, res) => {
           const cdOk  = fs.existsSync(path.join(OUT_DIR, 'proposals', id, 'cd',  'index.html'));
           if (!posOk || !cdOk) builds = null;
         }
-        proposals.push({ id, name: data.name ?? f, note: data.note ?? '', builds, data });
+        rawProposals.push({ id, name: data.name ?? f, note: data.note ?? '', builds, data });
       }
     }
+    // M0-1130-AI: 키 1·2·3 이 항상 "탑재된(=builds 가 실존하는) 제안" 을 가리키도록 정렬.
+    //   builds 가 있는 제안을 앞으로 (파일명 사전순 유지), 없는 제안은 뒤로.
+    const proposals = [
+      ...rawProposals.filter(p => !!p.builds),
+      ...rawProposals.filter(p => !p.builds),
+    ];
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({ config: cfg, names: { pos: namesPos, cd: namesCd }, paths, proposals }));
     return;
@@ -221,6 +264,37 @@ const server = http.createServer(async (req, res) => {
       if (fakeServer.setState && body && body.state) fakeServer.setState(body.state);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+  }
+  // M0-1130-AI: 설계심 propVer 전환 → 가짜 서버 라우트 swap.
+  //   POST /sim/prop-version  { propId: string | null }  — null|"" 이면 base 로 복귀.
+  if (method === 'POST' && urlPath === '/sim/prop-version') {
+    const body = await readBody(req);
+    const nextId = body && typeof body.propId === 'string' && body.propId.length > 0 ? body.propId : null;
+    try {
+      await switchServer(nextId);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: true, propId: activePropId }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: e?.message ?? String(e) }));
+    }
+    return;
+  }
+  // M0-1130-AI: 시계 빨리 감기 — 설계심 버튼 전용. body: { ms: number }
+  if (urlPath === '/sim/clock') {
+    if (method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ now: clock.now().toISOString(), propId: activePropId }));
+      return;
+    }
+    if (method === 'POST') {
+      const body = await readBody(req);
+      const ms = Number(body?.ms ?? 0);
+      if (Number.isFinite(ms) && ms >= 0) clock.advance(ms);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: true, now: clock.now().toISOString(), advancedMs: ms }));
       return;
     }
   }

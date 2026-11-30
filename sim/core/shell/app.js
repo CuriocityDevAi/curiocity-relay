@@ -531,17 +531,26 @@ function render() {
   slots.hint.replaceChildren(h('div', { class: 'hint' },
     '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
-  // M0-1130-AH G4: 제안 전환 띠 — propVer > 0 일 때만.
+  // M0-1130-AH G4 · M0-1130-AI: 제안 전환 띠 — propVer > 0 일 때만.
+  //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중").
+  //   서버 overlay 가 로딩되면 "서버 overlay" 배지 + 시계 빨리 감기 버튼 (+10s, +30s).
   if (state.propVer > 0 && state.proposals[state.propVer - 1]) {
     const p = state.proposals[state.propVer - 1];
     const hasBuilds = !!(p.builds?.pos && p.builds?.cd);
+    const hasOverlay = !!(p.data?.serverOverlay);
     const diffN = state.currentStep || 0;
     slots.propBanner.replaceChildren(h('div', { class: 'prop-banner', 'data-testid-banner': 'prop-banner' }, [
       h('span', {}, [
-        h('b', {}, '제안 ' + state.propVer + ' 보는 중'),
+        h('b', {}, '제안 ' + p.id + ' 보는 중'),
         ' · ' + (p.name || '') + (hasBuilds ? '' : ' (빌드 없음 — 지금 코드 유지)'),
+        hasOverlay ? h('span', { class: 'prop-note', 'data-testid-overlay': 'server-overlay-on' }, '  · 서버 overlay 로딩됨') : null,
         h('span', { class: 'prop-note' }, '  · 지금 코드와 다른 단계 ' + diffN + '개 재생'),
       ]),
+      hasOverlay ? h('span', { class: 'prop-clock', 'data-testid-clock': 'clock-ff' }, [
+        h('span', { class: 'prop-clock-label' }, '시계 빨리 감기'),
+        h('button', { class: 'clock-btn', 'data-testid-clock-ff': '10', onClick: () => advanceSimClock(10_000) }, '+10초'),
+        h('button', { class: 'clock-btn', 'data-testid-clock-ff': '30', onClick: () => advanceSimClock(30_000) }, '+30초'),
+      ]) : null,
       h('button', { class: 'clear-btn', onClick: () => { state.propVer = 0; render(); } }, '지금 코드 (0)'),
     ]));
   } else {
@@ -728,23 +737,26 @@ function renderFramesInto(slot) {
   renderNameLabelsInFrames();
 }
 
-// M0-1130-AH G4: propVer 에 따라 iframe src 교체 + 현재 단계까지 replay.
+// M0-1130-AH G4 · M0-1130-AI: propVer 에 따라 iframe src 교체 + 가짜 서버 라우트 swap + replay.
 function switchPropIframes() {
   const target = state.propVer;
   const baseByApp = { pos: '/pos/index.html', cd: '/cd/index.html' };
+  let targetProp = null;
   if (target > 0) {
-    const p = state.proposals[target - 1];
-    if (p?.builds?.pos && p?.builds?.cd) {
-      baseByApp.pos = p.builds.pos;
-      baseByApp.cd  = p.builds.cd;
+    targetProp = state.proposals[target - 1];
+    if (targetProp?.builds?.pos && targetProp?.builds?.cd) {
+      baseByApp.pos = targetProp.builds.pos;
+      baseByApp.cd  = targetProp.builds.cd;
     } else {
       // 빌드 없는 제안 — 전환 불가 · 지금 코드 유지 · 사용자에게 알림
-      state.cdStatus = '제안 "' + (p?.name ?? target) + '" 에 빌드가 없어서 전환 생략';
+      state.cdStatus = '제안 "' + (targetProp?.name ?? target) + '" 에 빌드가 없어서 전환 생략';
       state.propVer = state.propIframeVer;
       render();
       return;
     }
   }
+  // M0-1130-AI: 가짜 서버 라우트 swap — base ↔ overlay. propId=null 이면 base 복귀.
+  postJson('/sim/prop-version', { propId: targetProp?.id ?? null });
   const upToN = state.currentStep || 0;
   for (const appId of APP_IDS) {
     const ref = frameRefs[appId];
@@ -754,6 +766,12 @@ function switchPropIframes() {
   }
   state.propIframeVer = target;
   setTimeout(() => replayTo(upToN), 1500);
+}
+
+// M0-1130-AI: 시계 빨리 감기 — 제안판 가짜 서버의 createClock 을 advance.
+async function advanceSimClock(ms) {
+  const r = await postJson('/sim/clock', { ms });
+  if (r?.ok === false) console.warn('[shell] clock advance failed', r);
 }
 
 // M0-1130-AH G3: 선택된 부품 바로 옆에 이름표 오버레이.

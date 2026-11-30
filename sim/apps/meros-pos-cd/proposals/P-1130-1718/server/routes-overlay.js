@@ -1,32 +1,39 @@
 // sim/apps/meros-pos-cd/proposals/P-1130-1718/server/routes-overlay.js
 //
-// M1-1130-AI · 제안 P-1130-1718 가짜 서버 제안판.
-//   기본 가짜 서버(server/cd/routes.js)를 그대로 쓰되, GET /customer-display/snapshots/active
-//   앞에 phone-timeouts finalizer 를 끼워 R-A·R-B 서버 전이를 가짜 서버에도 반영한다.
-//   같은 입력 → 같은 응답 모양(JSON 스키마 유지). 다른 경로는 통과.
+// M0-1130-AI · 제안 P-1130-1718 가짜 서버 제안판 — 설계심 로딩용.
+//   기본 가짜 서버(server/pos/index.js · server/cd/routes.js) 위에, POS/CD 가 매 폴링에서
+//   부르는 경로 앞에 applyPhoneTimeouts 를 끼워 R-A·R-B 서버 전이를 가짜 서버에도 반영한다.
+//   같은 입력 → 같은 응답 모양(JSON 스키마 유지). 다른 경로는 base 통과.
 //
-//   호출: 설계심 assemble --proposal P-1130-1718 --server-patch proposals/P-1130-1718/server/routes-overlay.js
-//   (M0-1130-AH assemble.mjs 가 --server-patch 를 meta 에 기록. 실제 번들러 통합은
-//    승인 후 M0 몫 — 이 파일은 승인 전 "형식 제안" 으로 올려둔다.)
+//   경로는 시제품 POS/CD 빌드가 실제로 부르는 경로에 맞춤:
+//     POS poll            : GET  /admin/pos/registers/:id/snapshot            (overlay · R-A·R-B 판정 → base 위임)
+//     CD  poll            : GET  /customer-display/snapshots/active           (overlay · R-A·R-B 판정 → base 위임)
+//     CD  번호 입력 중     : PATCH /customer-display/snapshots/:id              (overlay · last_digit_at 세팅 — R-B 기준 시각)
+//     POS 수기 번호 입력   : POST /admin/pos/orders/:id/customer                (overlay · R-D — customer_flow='confirming')
+//     POS Hand over 요청  : POST /admin/pos/orders/:id/request-cd-release     (기본 라우트 · cd_release_requested_at 세팅 — base 재사용)
 //
-//   PATCH /customer-display/snapshots/:id · POST /customer-display/customer-flow 는
-//   스냅샷의 last_digit_at 을 R-B 판정 기준 시각으로 채우도록 확장.
+//   호출: serve.mjs 가 current proposal id 를 받으면 proposals/<id>/server/routes-overlay.js
+//        를 dynamic import 해 base posRoutes/cdRoutes 위에 spread 한다.
 
+import { routes as basePosRoutes } from '../../../server/pos/index.js';
 import { cdRoutes as baseCdRoutes } from '../../../server/cd/routes.js';
-import { applyPhoneTimeouts } from './phone-timeouts.js';
+import { applyPhoneTimeouts, isHandoverResetDue, isKeypadIdleSkipDue } from './phone-timeouts.js';
 
-// settings 는 store.display_config 에 들어있는 값에서 꺼낸다. 미설정이면 30초 기본.
+const DEFAULT_HANDOVER_WAIT_SEC = 30;
+const DEFAULT_KEYPAD_TIMEOUT_SEC = 30;
+
 function getPhoneTimeoutSettings(store) {
   const cfg = store.display_config ?? {};
   return {
-    handover_wait_sec: Number(cfg.handover_wait_sec ?? 30),
-    keypad_timeout_sec: Number(cfg.keypad_timeout_sec ?? 30),
+    handover_wait_sec: Number(cfg.handover_wait_sec ?? DEFAULT_HANDOVER_WAIT_SEC),
+    keypad_timeout_sec: Number(cfg.keypad_timeout_sec ?? DEFAULT_KEYPAD_TIMEOUT_SEC),
   };
 }
 
 export const cdRoutesProposal = {
   ...baseCdRoutes,
 
+  // CD 1초 폴링 — applyPhoneTimeouts 를 먼저 돌려 R-A·R-B 가 떨어졌으면 snapshot 에 반영.
   'GET /customer-display/snapshots/active': (ctx) => {
     const now = ctx.now();
     applyPhoneTimeouts(ctx.store, now, getPhoneTimeoutSettings(ctx.store));
@@ -40,69 +47,54 @@ export const cdRoutesProposal = {
     const body = ctx.body ?? {};
     const r = baseCdRoutes['PATCH /customer-display/snapshots/:id'](ctx);
     if (body.phone_partial !== undefined && r.status === 200) {
-      const state = ctx.store.get();
-      const snaps = (state.snapshots ?? []).slice();
+      const snaps = Array.isArray(ctx.store.snapshots) ? ctx.store.snapshots : [];
       const idx = snaps.findIndex((s) => s.id === ctx.params.id);
       if (idx !== -1) {
-        snaps[idx] = {
-          ...snaps[idx],
-          last_digit_at: now.toISOString(),
-        };
-        ctx.store.patch({ snapshots: snaps });
+        snaps[idx].last_digit_at = now.toISOString();
+        if (typeof ctx.store.patch === 'function') ctx.store.patch({ snapshots: snaps });
       }
     }
     return r;
   },
+};
 
-  // R-A 판정 기준 시각(cd_release_requested_at) 은 기본 가짜 서버에 Hand over
-  //   엔드포인트가 없어서 노출하지 않는다. 제안판 용 Hand over 신호 라우트를 추가:
-  //   POST /customer-display/snapshots/:id/request-release — storeport
-  //   cd_release_requested_at = now 와 동형.
-  'POST /customer-display/snapshots/:id/request-release': (ctx) => {
-    const { id } = ctx.params;
+export const posRoutesProposal = {
+  ...basePosRoutes,
+
+  // POS 1초 폴링 — applyPhoneTimeouts 를 먼저 돌려 R-A·R-B 가 떨어졌으면 snapshot 에 반영.
+  //   POS 가 보는 snapshot 응답은 base 와 같은 모양 유지.
+  'GET /admin/pos/registers/:id/snapshot': (ctx) => {
     const now = ctx.now();
-    const state = ctx.store.get();
-    const idx = (state.snapshots ?? []).findIndex((s) => s.id === id);
-    if (idx === -1) return { status: 404, body: { error: 'Snapshot not found' } };
-    const snaps = state.snapshots.slice();
-    snaps[idx] = {
-      ...snaps[idx],
-      cd_release_requested_at: now.toISOString(),
-      updated_at: now.toISOString(),
-    };
-    ctx.store.patch({ snapshots: snaps });
-    ctx.emit('CD_RELEASE_REQUESTED', { snapshot_id: id });
-    return { status: 200, body: { ok: true, snapshot_id: id } };
+    applyPhoneTimeouts(ctx.store, now, getPhoneTimeoutSettings(ctx.store));
+    return basePosRoutes['GET /admin/pos/registers/:id/snapshot'](ctx);
   },
 
-  // R-D — 캐셔 수기 입력 → '이 번호 맞으세요?' 확인 패널. 손님 번호를 연결하지만
-  //   customer_flow_state='confirming' 으로 들어가 CD 가 ConfirmPanel 을 띄운다.
-  //   기본 가짜 서버 POST /customer-display/customer-flow 는 action='phone_ok' 가
-  //   is_first_visit 판정을 거쳐 confirming 또는 first_visit 로 가는 "손님" 경로.
-  //   POS 수기 입력은 "캐셔" 경로이므로 확인 패널만 띄우고 first_visit 건너뛴다.
-  'POST /admin/pos/snapshots/:id/manual-phone': (ctx) => {
-    const { id } = ctx.params;
+  // R-D — 캐셔 수기 번호 입력 (LateLinkCustomerSheet · POST …/customer) 이 성공하면
+  //   활성 스냅샷에 customer_flow_state='confirming' 을 세팅해 CD 가 ConfirmPanel 을 띄우게 한다.
+  //   base 라우트는 order.customer 만 세팅하고 응답한다. overlay 는 응답 모양을 바꾸지 않고
+  //   snapshot 쪽에만 추가로 손을 댄다.
+  'POST /admin/pos/orders/:id/customer': (ctx) => {
+    const r = basePosRoutes['POST /admin/pos/orders/:id/customer'](ctx);
     const now = ctx.now();
     const { phone } = ctx.body ?? {};
-    if (!phone || typeof phone !== 'string') {
-      return { status: 400, body: { error: 'phone required' } };
+    if (r.status === 200 && typeof phone === 'string' && phone.length > 0) {
+      const snaps = Array.isArray(ctx.store.snapshots) ? ctx.store.snapshots : [];
+      const idx = snaps.findIndex((s) => s.order_id === ctx.params.id);
+      if (idx !== -1) {
+        snaps[idx].customer_phone = phone;
+        snaps[idx].customer_flow_state = 'confirming';
+        snaps[idx].phone_entry_state = 'done';
+        snaps[idx].updated_at = now.toISOString();
+        if (typeof ctx.store.patch === 'function') ctx.store.patch({ snapshots: snaps });
+      }
     }
-    const state = ctx.store.get();
-    const idx = (state.snapshots ?? []).findIndex((s) => s.id === id);
-    if (idx === -1) return { status: 404, body: { error: 'Snapshot not found' } };
-    const snaps = state.snapshots.slice();
-    snaps[idx] = {
-      ...snaps[idx],
-      customer_phone: phone,
-      customer_flow_state: 'confirming',
-      customer_flow_source: 'pos',
-      phone_entry_state: 'done',
-      updated_at: now.toISOString(),
-    };
-    ctx.store.patch({ snapshots: snaps });
-    ctx.emit('MANUAL_PHONE', { snapshot_id: id });
-    return { status: 200, body: { ok: true, customer_flow: 'confirming' } };
+    return r;
   },
 };
 
-export { applyPhoneTimeouts };
+// serve.mjs 가 import 해서 쓰는 조립 함수 — base 전체 routes map 위에 overlay 를 올린다.
+export function assembleRoutes({ basePosRoutes: bp, baseCdRoutes: bc }) {
+  return { ...bp, ...bc, ...posRoutesProposal, ...cdRoutesProposal };
+}
+
+export { applyPhoneTimeouts, isHandoverResetDue, isKeypadIdleSkipDue };

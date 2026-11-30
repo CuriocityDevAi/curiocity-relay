@@ -67,6 +67,14 @@
     display:flex; justify-content:space-between; align-items:center; gap:12px;
   }
   .prop-banner .prop-note { font-weight:400; color:#5E5E59; font-size:12px; }
+  /* M0-1130-AI: 띠 내 시계 빨리 감기 버튼 — overlay 로딩된 제안만. */
+  .prop-banner .prop-clock { display:inline-flex; gap:6px; align-items:center; margin-left:auto; }
+  .prop-banner .prop-clock-label { font-size:11px; color:#7A5A00; font-weight:600; }
+  .prop-banner .clock-btn {
+    height:28px; padding:0 10px; border-radius:6px; font-size:12px; font-weight:600;
+    border:1px solid #E2A100; background:#FFFCF2; color:#7A5A00;
+  }
+  .prop-banner .clock-btn:hover { background:#FFE8A3; }
   /* M0-1130-AG: 커스텀 손잡이 드래그 · iframe 은 transform:scale 로 비율 유지 축소
      (resize:both 는 iframe 이 마우스를 먹어 안됨). stage 는 기기 원본 크기, frame 은 보이는 크기. */
   .frame {
