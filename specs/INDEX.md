@@ -19,6 +19,13 @@
 | 로그인 화면 로고 · 톱니 · Email 입력 | [screens/pos-payment-flow.md LG-1·LG-2·LG-3](./screens/pos-payment-flow.md) | 11-26 Kyu · 복구 완료 (`fork` #271) |
 | ci-watch · 감시 화면 · 진행 중 · 9단계 띠 · 9칸 · 파이프라인 | [screens/ci-watch.md](./screens/ci-watch.md) | 기본 화면 하나 · 진행 중 = 프롬프트별 9단계 띠(11-24·11-25 승인 · 11-26 소실 · 복구 M0-1127-A) |
 
+## 흐름 정답표 (상태 × 동작 · 기계 판독 + 사람용)
+
+| 파일 | 범위 |
+|---|---|
+| [flows/pos-cd-sync.yaml](./flows/pos-cd-sync.yaml) | POS ↔ 손님 화면 동기화 — 상태×동작 35칸 · 결정됨17 · 코드불일치17 · 미정1 · `kyu_decision` 칸 (기계 판독) |
+| [flows/pos-cd-sync.md](./flows/pos-cd-sync.md) | 위 YAML 의 사람용 요약 — stateDiagram · 불일치 목록 · 2부 범위 · 결정 파일 색인 |
+
 ## 화면 명세서 (정본)
 
 | 파일 | 범위 |
