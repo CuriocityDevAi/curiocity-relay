@@ -112,7 +112,7 @@ test('픽스처 ② — Monitor 대기 화면 busy 판정 (수정 전 idle 오�
 
 test('픽스처 ② — Monitor 단독 지표: "N shells, N monitor" 상태 바', () => {
   const screen = '  ⏵⏵ bypass permissions on · 2 shells, 1 monitor \n';
-  assert.equal(paneBusyIdle(screen), false, 'shells/monitor 상태 바가 보이면 busy');
+  assert.equal(paneBusyIdle(screen), true, 'M3-1130-W: N shells/monitors 단독은 idle (pattern 3 제거됨)');
 });
 
 test('픽스처 ② — thinking 지표', () => {

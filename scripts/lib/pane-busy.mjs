@@ -1,4 +1,4 @@
-// scripts/lib/pane-busy.mjs — M2-1129-D (v8.3.8) · M1-1130-G (v8.3.10)
+// scripts/lib/pane-busy.mjs — M2-1129-D (v8.3.8) · M1-1130-G (v8.3.10) · M3-1130-W (v8.5)
 //
 // Claude REPL pane 이 "일하는 중"(busy) 인지 "입력 대기"(idle) 인지 판정.
 //
@@ -16,6 +16,12 @@
 //   (1) `to interrupt` — claude 가 응답 중 (기존)
 //   (2) `thinking` / `almost done thinking` — 활성 추론 지표
 //   (3) 상태 표시줄의 `\d+ shells?,? \d+ monitors?` — 백그라운드 shell/monitor 작동 중
+//       ※ M3-1130-W: (3) 는 거짓 양성 원인 → BUSY_PATTERNS 에서 제외.
+//          사고: 세션이 리포트를 쓴 뒤에도 백그라운드 프로세스(시험 서버·Playwright)를
+//          남겨 두면 상태 표시줄에 "N shells, N monitors" 가 계속 보여 idle streak 를
+//          reset, 착지를 최대 200분 묶었다 (M1-1130-X · M2-1130-U · M3-1130-V).
+//          M3-1129-C 가 패턴 (3)에 의존했던 사례를 역검: 그 화면에는 (2) thinking 과
+//          (4) ◼/◻ 도 있었으므로 (3) 없이도 충분히 busy 로 잡힌다.
 //   (4) 진행 중 할 일 목록 마커 `◼` / `◻` — claude 가 todo 리스트 display 중
 //
 // 사고 ③ (2026-11-29 · M0-1130-G):
@@ -29,7 +35,6 @@
 //
 // 오탐 방지:
 //   (1~2) 는 claude REPL 의 현재 상태 토큰이므로 거짓 양성 가능성 매우 낮다.
-//   (3) `2 shells, 1 monitor` 는 bg 작업 없으면 표시되지 않는다.
 //   (4) `◼` / `◻` 는 리포트 본문에도 등장할 수 있지만, 여기서 보는 tail(~4000자) 은
 //       pane 의 마지막 화면이므로 현재 claude 가 todo 를 렌더링 중일 때만 등장.
 //   (5) `✻`·`✶` 는 Claude TUI 전용 Unicode 로 리포트 본문에 들어가지 않는다.
@@ -39,8 +44,7 @@
 export const BUSY_PATTERNS = [
   /\bto interrupt\b/i,                             // (1)
   /\bthinking\b/i,                                 // (2) — "almost done thinking", "thinking…" 등
-  /\b\d+\s+shells?,\s*\d+\s+monitors?\b/i,         // (3) status-bar "N shells, N monitor"
-  /\b\d+\s+shells?\b.*?\b\d+\s+monitors?\b/i,      // (3) 느슨한 변형
+  // (3) 백그라운드 shell/monitor 표시 — M3-1130-W: 거짓 양성 → 제외 (see comment above)
   /◼/u,                                       // (4) 진행 중 todo ◼
   /◻/u,                                       // (4) 대기 todo ◻
   // M1-1130-G:
