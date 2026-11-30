@@ -1,13 +1,13 @@
 {
-  "ts": "2026-11-30T15:50:48Z",
+  "ts": "2026-11-30T15:56:29Z",
   "uptime": {
-    "uptime_secs": 425933,
-    "load_1": 2.73,
-    "load_5": 3.29,
-    "load_15": 2.68
+    "uptime_secs": 426274,
+    "load_1": 6.82,
+    "load_5": 5.11,
+    "load_15": 3.61
   },
   "memory": {
-    "free_pct": 55,
+    "free_pct": 48,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -28,15 +28,14 @@
         "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "e2e-cd-pos",
-        "head_ref": "ci/M2-1130-AB-mirror-self-sync",
-        "event_name": "pull_request",
-        "pr": "331",
-        "started_at": "2026-11-30T15:46:24Z"
+        "head_ref": "",
+        "event_name": "workflow_dispatch",
+        "started_at": "2026-11-30T15:53:53Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 132,
+    "latency_ms": 147,
     "reachable": true
   },
   "netspeed": {
