@@ -94,6 +94,7 @@ const state = {
   viewport: { pos: { w: 820, h: 500 }, cd: { w: 520, h: 500 } }, // 하위호환 — trace 기록용
   serverState: null,
   cdStatus: null,
+  posLoading: false,
   // M0-1130-AH G3: names 테이블 미등록 testid 추적 — 이름표에 "이름 미등록" 표시 + 리포트.
   missingNames: {},
   // M0-1130-AH G1: 좁은 창에서 두 프레임을 같은 배율로 함께 축소 (1.0 = 원본).
@@ -881,6 +882,10 @@ function renderFramesInto(slot) {
         iframe.addEventListener('load', () => {
           window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || { pos: 0, cd: 0 };
           window.__sim_iframe_loads__[app.id] = (window.__sim_iframe_loads__[app.id] || 0) + 1;
+          if (app.id === 'pos' && state.posLoading) {
+            state.posLoading = false;
+            render();
+          }
         });
       } catch (_) {}
     }
@@ -896,10 +901,21 @@ function renderFramesInto(slot) {
     const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
     ref.scrBtn.classList.toggle('on', screenSelected);
   }
+  const posRef = frameRefs.pos;
+  if (posRef) {
+    const body = posRef.section.querySelector('.frame-body');
+    const existing = body?.querySelector('.frame-status-overlay[data-overlay="pos"]');
+    if (state.posLoading) {
+      if (!existing) {
+        const ov = h('div', { class: 'frame-status-overlay', 'data-overlay': 'pos', style: 'background:rgba(240,240,236,0.95);color:#5E5E59' }, '제안 화면 불러오는 중…');
+        body?.appendChild(ov);
+      }
+    } else if (existing) existing.remove();
+  }
   const cdRef = frameRefs.cd;
   if (cdRef) {
     const body = cdRef.section.querySelector('.frame-body');
-    const existing = body?.querySelector('.frame-status-overlay');
+    const existing = body?.querySelector('.frame-status-overlay[data-overlay="cd"]');
     if (state.cdStatus) {
       if (existing) existing.textContent = state.cdStatus;
       else {
@@ -944,6 +960,7 @@ function switchPropIframes() {
   // M0-1130-AI: 가짜 서버 라우트 swap — base ↔ overlay. propId=null 이면 base 복귀.
   postJson('/sim/prop-version', { propId: targetProp?.id ?? null });
   const upToN = state.currentStep || 0;
+  state.posLoading = true;
   for (const appId of APP_IDS) {
     const ref = frameRefs[appId];
     if (!ref) continue;
@@ -1093,7 +1110,8 @@ function installResizeHandle(appId, handle, section) {
     if (!start) return;
     const dx = ev.clientX - start.cx;
     const dy = ev.clientY - start.cy;
-    const w = Math.max(240, start.w + dx);
+    const maxW = Math.max(240, Math.floor(window.innerWidth - start.left - 4));
+    const w = Math.max(240, Math.min(maxW, start.w + dx));
     const h = Math.max(240, start.h + dy);
     state.frame[appId] = { w, h };
     state.viewport[appId] = { w, h };
@@ -1110,7 +1128,7 @@ function installResizeHandle(appId, handle, section) {
   handle.addEventListener('mousedown', (ev) => {
     ev.preventDefault();
     const rect = section.getBoundingClientRect();
-    start = { cx: ev.clientX, cy: ev.clientY, w: rect.width, h: rect.height };
+    start = { cx: ev.clientX, cy: ev.clientY, w: rect.width, h: rect.height, left: rect.left };
     section.classList.add('dragging');
     document.body.style.userSelect = 'none';
     window.addEventListener('mousemove', onMove);

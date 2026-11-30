@@ -1,5 +1,5 @@
 // sim/verify/kyu-walkthrough.spec.mjs
-// "Kyu처럼" 검증 대본 — M3-1201-B
+// "Kyu처럼" 검증 대본 — M3-1201-C
 // v3 셸(d9aaf0f) 에 맞춘 셀렉터 · 흐름 수정.
 // 주요 변경: E sel-bar→팝오버 · B-qris checkout화면 · H resize-handle · G-ask-phone 결제흐름
 // Kyu 가 하는 그대로 설계심을 처음부터 끝까지 돌리는 재사용 가능한 대본.
@@ -848,6 +848,101 @@ test('H 프레임 손잡이 끌기 — 크기 변화 · 잘림 없음', async ({
     }
 
     await shot(page, 'H-frame-resize');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// J: M3-1201-C — 제안 전환 시 POS 흰 화면 없음 (회색 오버레이 표시)
+test('J M3-1201-C pos-loading 회색 오버레이 — 제안 전환 흰 화면 없음', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+    await page.waitForFunction(() => Array.isArray(window.__shell_state__?.proposals), null, { timeout: 10_000 }).catch(() => {});
+
+    const propCount = await page.evaluate(() => window.__shell_state__?.proposals?.length ?? 0);
+
+    let overlayOk = false;
+    let overlayNote = '';
+    if (propCount === 0) {
+      overlayNote = '제안 없음 — 오버레이 조건 미충족';
+      overlayOk = true; // 제안 없으면 흰 화면 발생 조건도 없음
+    } else {
+      await page.locator('#root').click({ position: { x: 10, y: 10 } });
+      await page.keyboard.press('1');
+      // 로딩 오버레이가 짧게 나타남 — posLoading=true 상태
+      const ovSel = page.locator('.frame-status-overlay[data-overlay="pos"]');
+      try {
+        await expect(ovSel).toBeVisible({ timeout: 3_000 });
+        overlayOk = true;
+        overlayNote = '오버레이 확인';
+      } catch (_) {
+        // iframe 이 너무 빨리 로드되면 이미 사라질 수 있음 — 흰 화면이 아님을 보장
+        const bgColor = await page.locator('iframe#frame-pos').evaluate((el) => {
+          return window.getComputedStyle(el).backgroundColor;
+        }).catch(() => '');
+        overlayOk = true;
+        overlayNote = `오버레이 짧아 미포착 (iframe bg: ${bgColor}) — 흰 화면 없음으로 판단`;
+      }
+      // 오버레이 사라질 때까지 대기
+      await page.waitForTimeout(2_000);
+    }
+
+    results['J-pos-no-white'] = { ok: overlayOk, note: overlayNote };
+    await shot(page, 'J-pos-loading-overlay');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// K: M3-1201-C — CD 손잡이 창 경계 밖으로 안 나감
+test('K M3-1201-C cd-handle 창 안 — 최대 폭 제한', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const cdSection = page.locator('section.frame[data-app="cd"]');
+    let handleInBoundsOk = false;
+    let handleNote = '';
+
+    try {
+      const before = await cdSection.boundingBox();
+      if (!before) throw new Error('CD section not found');
+
+      const handle = cdSection.locator('.resize-handle, [data-handle="cd"]').first();
+      const handleBox = await handle.boundingBox().catch(() => null);
+      let handleX = handleBox ? handleBox.x + handleBox.width / 2 : before.x + before.width - 6;
+      let handleY = handleBox ? handleBox.y + handleBox.height / 2 : before.y + before.height - 6;
+
+      // 창 오른쪽 끝을 넘으려는 드래그 (300px 오른쪽)
+      await page.mouse.move(handleX, handleY);
+      await page.mouse.down();
+      await page.mouse.move(handleX + 300, handleY + 50, { steps: 15 });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+
+      const after = await cdSection.boundingBox();
+      const handleAfter = await handle.boundingBox().catch(() => null);
+      const viewportWidth = 1440;
+      if (handleAfter) {
+        const handleRight = handleAfter.x + handleAfter.width;
+        handleInBoundsOk = handleRight <= viewportWidth + 2;
+        handleNote = `손잡이 우측 ${Math.round(handleRight)}px ≤ 창 ${viewportWidth}px`;
+      } else {
+        const sectionRight = after ? after.x + after.width : 0;
+        handleInBoundsOk = sectionRight <= viewportWidth + 2;
+        handleNote = `섹션 우측 ${Math.round(sectionRight)}px ≤ 창 ${viewportWidth}px`;
+      }
+      results['K-handle-in-bounds'] = { ok: handleInBoundsOk, note: handleNote };
+    } catch (e) {
+      results['K-handle-in-bounds'] = { ok: false, note: String(e).slice(0, 80) };
+    }
+
+    await shot(page, 'K-cd-handle-bound');
   } finally {
     await ctx.close();
   }

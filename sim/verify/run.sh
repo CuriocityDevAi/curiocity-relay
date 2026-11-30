@@ -10,6 +10,14 @@ VERIFY_DIR="$RELAY_ROOT/sim/verify"
 
 cd "$RELAY_ROOT"
 
+# ⓪ 셸 소스(sim/core/shell/) → 아웃 디렉토리 동기화 (변경 즉시 반영)
+SIM_OUT="${SIM_OUT:-$HOME/curiocity-live/sim-out/meros-pos-cd}"
+if [ -d "$SIM_OUT/shell" ]; then
+  cp -f "$RELAY_ROOT/sim/core/shell/app.js" "$SIM_OUT/shell/app.js"
+  cp -f "$RELAY_ROOT/sim/core/shell/index.html" "$SIM_OUT/shell/index.html"
+  echo "[run.sh] 셸 소스 → sim-out 동기화"
+fi
+
 # ① serve.mjs 가 8095 에 떠 있지 않으면 띄운다
 if ! curl -sf http://127.0.0.1:8095/ >/dev/null 2>&1; then
   echo "[run.sh] serve.mjs 시작 (포트 8095)..."
