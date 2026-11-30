@@ -1,0 +1,344 @@
+{
+  "generated": "2026-11-30T05:45:07.329Z",
+  "spec": "specs/flows/pos-cd-sync.yaml",
+  "commit": null,
+  "run": null,
+  "cells": {
+    "PAY-BUILD-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-BUILD-02": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-TEND-CASH-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-TEND-CARD-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-TEND-SPLIT-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-TEND-QRIS-PRE-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-TEND-QRIS-QR-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-ASK-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-WAIT-01": {
+      "result": "pass",
+      "tests": [
+        {
+          "name": "classifyPhoneStatus (M1-1124-B) [PAY-PHONE-WAIT-01] phone_entry_state=waiting → waiting",
+          "passed": true,
+          "source": "/Users/kyu.lee/projects/pos-m1/__tests__/m1-1124-b-phone-status.test.ts"
+        }
+      ],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-TYPE-01": {
+      "result": "pass",
+      "tests": [
+        {
+          "name": "classifyPhoneStatus (M1-1124-B) [PAY-PHONE-TYPE-01] phone_entry_state=typing + partial → typing",
+          "passed": true,
+          "source": "/Users/kyu.lee/projects/pos-m1/__tests__/m1-1124-b-phone-status.test.ts"
+        }
+      ],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-OK-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-CHANGE-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-CONF-PAID-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-CONF-BEFORE-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-EARN-PRE-BUG-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-SKIP-01": {
+      "result": "pass",
+      "tests": [
+        {
+          "name": "classifyPhoneStatus (M1-1124-B) [PAY-PHONE-SKIP-01] phone_entry_state=skipped → skipped",
+          "passed": true,
+          "source": "/Users/kyu.lee/projects/pos-m1/__tests__/m1-1124-b-phone-status.test.ts"
+        }
+      ],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-REENTER-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PHONE-ASKAGAIN-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PAID-CASE1-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PAID-CASE2-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PAID-CONF-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PAID-SKIP-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PAID-FAIL-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-PAID-RECEIPT-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-EARN-5S-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-SKIP-5S-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-HANDOVER-PROG-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-HANDOVER-FIN-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-RESET-ICON-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-NEXT-CART-LOCK-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-NEXT-CART-UNLOCK-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-CHIP-OTHER-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-CHIP-HANDOVER-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-OCC-TIMEOUT-DEL-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    },
+    "PAY-MISC-NEXT-CUST-DEL-01": {
+      "result": "none",
+      "tests": [],
+      "source": {
+        "repo": "agilo-medusa-pos-fork",
+        "commit": null,
+        "run": null
+      }
+    }
+  },
+  "warnings": {
+    "unknownTags": []
+  }
+}
