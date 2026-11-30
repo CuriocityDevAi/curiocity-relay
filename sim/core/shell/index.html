@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>설계심 · POS ↔ 손님 화면</title>
+<meta name="viewport" content="width=1440">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: light; }
+  body { margin:0; background:#F4F4F2; font-family:Inter,'Apple SD Gothic Neo','Noto Sans KR',system-ui,sans-serif; color:#1C1C1A; }
+  button, textarea, input { font-family:inherit; }
+  button { cursor:pointer; }
+  a { color:#3A3A37; } a:hover { color:#111; }
+  .shell-root { max-width:1440px; margin:0 auto; padding:16px 20px 28px; box-sizing:border-box; display:flex; flex-direction:column; gap:12px; outline:none; }
+  .hdr { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; justify-content:space-between; position:relative; }
+  .armed { align-self:flex-end; font-size:12px; background:#1C1C1A; color:#fff; border-radius:6px; padding:4px 10px; }
+  .hint { font-size:12px; color:#5E5E59; }
+  .btn-base { height:38px; padding:0 12px; border-radius:8px; font-size:14px; border:1px solid #C9C9C4; background:#fff; }
+  .ring-send { outline:3px solid #1F4FB8; outline-offset:2px; }
+  .frames { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; }
+  .frame {
+    flex:none; background:#fff; border:1px solid #DADAD5; border-radius:12px;
+    overflow:hidden; display:flex; flex-direction:column; resize:both; min-width:300px; min-height:300px;
+  }
+  .frame-head {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 12px; background:#2B2B29; color:#F4F4F2; font-size:12px;
+  }
+  .frame-body { flex:1; position:relative; overflow:hidden; background:#fff; }
+  .frame-body iframe { width:100%; height:100%; border:0; display:block; background:#fff; }
+  .frame-scr-btn { height:24px; padding:0 8px; border-radius:6px; font-size:11px; border:1px solid #6B6B66; background:transparent; color:#F4F4F2; }
+  .frame-scr-btn.on { border-color:#E2A100; background:#FFF4D1; color:#1C1C1A; }
+  .steps-wrap { background:#fff; border:1px solid #DADAD5; border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .steps-row { overflow-x:auto; }
+  .steps-inner { display:flex; gap:6px; min-width:600px; align-items:stretch; }
+  .step-slot {
+    flex:none; width:22px; border-radius:6px; font-size:13px; color:#7A5A00;
+    border:1px dashed #D8C68E; background:#FFFCF2;
+  }
+  .step-slot.on { background:#FFF4D1; outline:3px solid #E2A100; border-color:#E2A100; }
+  .step-card {
+    flex:1 1 0; min-width:140px; display:flex; flex-direction:column; gap:3px;
+    padding:8px; border-radius:8px; background:#fff; border:1px solid #E2E2DE; text-align:left;
+  }
+  .step-card.cur { background:#F0F0EC; border:2px solid #1C1C1A; }
+  .summary { display:flex; flex-wrap:wrap; gap:12px; }
+  .bubble-pane { flex:1 1 420px; min-width:0; background:#FFF8E6; border:1px solid #E2C36B; border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .bubble-item { background:#fff; border:1px solid #EEDBA4; border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:3px; }
+  .summary-pane { flex:1 1 420px; min-width:0; background:#fff; border:1px solid #DADAD5; border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .sel-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; background:#fff; border:2px solid #E2A100; border-radius:12px; padding:12px; }
+  .sel-list { flex:1 1 280px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .sel-draft { flex:2 1 420px; min-width:0; display:flex; gap:8px; align-items:stretch; }
+  .popover { position:absolute; z-index:5; background:#fff; border:1px solid #C9C9C4; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:8px; display:flex; flex-direction:column; gap:4px; }
+  .popover.paths { top:44px; left:0; width:360px; }
+  .popover.props { top:44px; right:150px; width:300px; padding:6px; }
+  .row-badge { font-size:11px; padding:1px 7px; border-radius:999px; }
+  .b-verified { background:#1F4FB8; color:#fff; }
+  .b-recheck { background:#FDE3C8; color:#8A4300; }
+  .b-walked { border:1px solid #1F4FB8; color:#1F4FB8; padding:0 7px; }
+  .b-none { background:#ECECE8; color:#3A3A37; }
+  .path-row { display:flex; gap:8px; align-items:center; padding:8px; border-radius:8px; font-size:13px; border:0; background:#fff; text-align:left; }
+  .path-row.cur { background:#F0F0EC; }
+  .send-btn { height:38px; padding:0 12px; border-radius:8px; font-size:14px; border:1px solid #C9C9C4; background:#fff; color:#8A8A85; }
+  .send-btn.on { border-color:#E2A100; background:#FFF4D1; color:#1C1C1A; font-weight:600; }
+  .approve-btn { height:38px; padding:0 16px; border:0; border-radius:8px; color:#fff; font-size:14px; font-weight:600; background:#1F4FB8; }
+  .approve-btn.done { background:#2F6B3A; }
+  .seg { display:flex; border:1px solid #C9C9C4; border-radius:8px; overflow:hidden; background:#fff; }
+  .seg button { height:38px; padding:0 12px; border:0; font-size:14px; background:#fff; color:#3A3A37; }
+  .seg button.on { background:#1C1C1A; color:#fff; font-weight:600; }
+  .seg button.sep { border-left:1px solid #C9C9C4; padding:0 8px; font-size:13px; }
+  .textarea { flex:1; min-height:64px; border:1px solid #C9C9C4; border-radius:8px; padding:8px; font-size:14px; resize:vertical; }
+  .save-btn { height:38px; padding:0 14px; border:0; border-radius:8px; background:#1C1C1A; color:#fff; font-size:14px; font-weight:600; }
+  .clear-btn { height:38px; padding:0 14px; border:1px solid #C9C9C4; border-radius:8px; background:#fff; font-size:14px; }
+  .sel-dot { position:absolute; inset:0; pointer-events:none; outline:3px solid #E2A100; outline-offset:-3px; border-radius:4px; }
+  .pin {
+    position:absolute; top:-8px; right:-8px; background:#E2A100; color:#1C1C1A;
+    font-size:11px; font-weight:700; border-radius:999px; padding:2px 7px; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+<div id="root" class="shell-root" tabindex="0"></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

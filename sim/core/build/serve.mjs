@@ -32,12 +32,18 @@ const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
   : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
+const INBOX_DIR = process.env.SIM_INBOX
+  ? path.resolve(process.env.SIM_INBOX)
+  : path.resolve(HOME, 'curiocity-live/sim-inbox');
+const ADAPTER_DIR = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd');
 
 if (!fs.existsSync(OUT_DIR)) {
   console.error(`[serve] 출력 디렉토리 없음: ${OUT_DIR}`);
   console.error('[serve] 먼저 실행: node sim/core/build/assemble.mjs apps/meros-pos-cd');
   process.exit(1);
 }
+fs.mkdirSync(INBOX_DIR, { recursive: true });
+fs.mkdirSync(path.join(INBOX_DIR, 'approvals'), { recursive: true });
 
 // ── 가짜 서버 ────────────────────────────────────────────────────────────────
 const seedPath = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd/seed/default.json');
@@ -88,6 +94,11 @@ async function readBody(req) {
   });
 }
 
+function safeReadJson(fp) {
+  if (!fs.existsSync(fp)) return null;
+  try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch { return null; }
+}
+
 // outDir 밖으로 벗어나지 않는 경로인지 확인
 function safeJoin(baseDir, relPath) {
   const full = path.resolve(baseDir, '.' + relPath);
@@ -129,6 +140,81 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // ── 셸 전용 API ──────────────────────────────────────────────────────────
+  // GET /sim-config.json → adapter config + names + proposals + paths(26 featured)
+  if (method === 'GET' && (urlPath === '/sim-config.json' || urlPath === '/sim/config')) {
+    const cfg = safeReadJson(path.join(ADAPTER_DIR, 'sim.config.json'));
+    const namesPos = safeReadJson(path.join(ADAPTER_DIR, 'names/pos.json')) ?? {};
+    const namesCd = safeReadJson(path.join(ADAPTER_DIR, 'names/cd.json')) ?? {};
+    const pathsRaw = safeReadJson(path.join(ADAPTER_DIR, 'model/paths.json')) ?? null;
+    const paths = Array.isArray(pathsRaw?.paths)
+      ? pathsRaw.paths.slice(0, 25).map((p, i) => ({
+          id: p.id ?? ('P-' + String(i + 1).padStart(2, '0')),
+          title: p.title ?? p.name ?? ('경로 ' + (i + 1)),
+          status: p.status ?? '미확인',
+        }))
+      : null;
+    const proposalsDir = path.join(ADAPTER_DIR, 'proposals');
+    const proposals = [];
+    if (fs.existsSync(proposalsDir)) {
+      for (const f of fs.readdirSync(proposalsDir).filter(x => x.endsWith('.json')).sort()) {
+        const data = safeReadJson(path.join(proposalsDir, f));
+        if (data) proposals.push({ name: data.name ?? f, note: data.note ?? '', data });
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ config: cfg, names: { pos: namesPos, cd: namesCd }, paths, proposals }));
+    return;
+  }
+  // POST /sim/inbox → 말풍선+선택+trace 저장
+  if (method === 'POST' && urlPath === '/sim/inbox') {
+    const body = await readBody(req);
+    const iso = new Date().toISOString().replace(/[:.]/g, '-');
+    const fp = path.join(INBOX_DIR, iso + '.json');
+    fs.writeFileSync(fp, JSON.stringify(body ?? {}, null, 2));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, file: fp }));
+    return;
+  }
+  // POST /sim/approvals → 어떤 버전·경로·trace 를 승인했는지
+  if (method === 'POST' && urlPath === '/sim/approvals') {
+    const body = await readBody(req);
+    const iso = new Date().toISOString().replace(/[:.]/g, '-');
+    const fp = path.join(INBOX_DIR, 'approvals', iso + '.json');
+    fs.writeFileSync(fp, JSON.stringify(body ?? {}, null, 2));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, file: fp }));
+    return;
+  }
+  // POST /sim/path-status → path-status.json (누적 overwrite)
+  if (method === 'POST' && urlPath === '/sim/path-status') {
+    const body = await readBody(req);
+    const fp = path.join(INBOX_DIR, 'path-status.json');
+    let prev = {};
+    if (fs.existsSync(fp)) { try { prev = JSON.parse(fs.readFileSync(fp, 'utf8')); } catch { prev = {}; } }
+    if (body && body.pathId) prev[body.pathId] = { status: body.status, at: body.at, trace: body.trace };
+    fs.writeFileSync(fp, JSON.stringify(prev, null, 2));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, file: fp }));
+    return;
+  }
+  // GET /sim/server-state → 현재 가짜 서버 state 스냅샷
+  if (urlPath === '/sim/server-state') {
+    if (method === 'GET') {
+      const s = fakeServer.getState ? fakeServer.getState() : null;
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify(s));
+      return;
+    }
+    if (method === 'POST') {
+      const body = await readBody(req);
+      if (fakeServer.setState && body && body.state) fakeServer.setState(body.state);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+  }
+
   // 가짜 API 라우팅 — prefix + 경계(/ or ? or end) 로 매칭해 /customer-display-web 등 정적 경로 오탐 방지
   const isFakeApi = ['/admin', '/customer-display', '/store'].some(p =>
     urlPath === p || urlPath.startsWith(p + '/') || urlPath.startsWith(p + '?')
@@ -145,11 +231,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 루트 → dev-host
+  // 루트 → 셸(설계심)
   if (urlPath === '/' || urlPath === '') {
-    res.writeHead(302, { Location: '/dev-host.html' });
-    res.end();
-    return;
+    if (serveFile(res, path.join(OUT_DIR, 'shell', 'index.html'))) return;
+  }
+  // 셸 자산
+  if (urlPath.startsWith('/shell/') || urlPath === '/shell') {
+    const sub = urlPath.replace(/^\/shell/, '') || '/index.html';
+    const f = safeJoin(path.join(OUT_DIR, 'shell'), sub);
+    if (f && serveFile(res, f)) return;
+  }
+  // app.js 가 import 될 때(루트 상대) — / app.js 직접 조회
+  if (urlPath === '/app.js') {
+    if (serveFile(res, path.join(OUT_DIR, 'shell', 'app.js'))) return;
   }
 
   // 호환 alias: dev-server.mjs 경로 → sim-out 경로
@@ -189,8 +283,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`[serve] http://localhost:${PORT}/`);
+  console.log(`[serve] shell: http://localhost:${PORT}/`);
   console.log(`[serve] dev-host: http://localhost:${PORT}/dev-host.html`);
+  console.log(`[serve] inbox: ${INBOX_DIR}`);
   console.log(`[serve] outDir: ${OUT_DIR}`);
 });
 

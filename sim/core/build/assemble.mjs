@@ -203,6 +203,18 @@ if (fs.existsSync(devHostSrc)) {
   console.warn('[assemble] dev-host.html 없음 — 나중에 추가');
 }
 
+// ── 셸(설계심) 복사 ──────────────────────────────────────────────────────────
+const shellSrc = path.resolve(REPO_ROOT, 'sim/core/shell');
+const shellDest = path.join(outDir, 'shell');
+if (fs.existsSync(shellSrc)) {
+  copyDir(shellSrc, shellDest);
+  const testsDir = path.join(shellDest, '__tests__');
+  if (fs.existsSync(testsDir)) fs.rmSync(testsDir, { recursive: true, force: true });
+  console.log('[assemble] 셸 복사 완료');
+} else {
+  console.warn('[assemble] 셸 소스 없음:', shellSrc);
+}
+
 // ── sim.zip 생성 (outDir 바깥에 둬서 리포 안 들어가게) ────────────────────────
 // 기본: <outDir>/../<outDir_name>.zip (예: ~/curiocity-live/sim-out/meros-pos-cd.zip)
 const zipPath = path.join(path.dirname(outDir), `${path.basename(outDir)}.zip`);
