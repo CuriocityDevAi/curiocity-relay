@@ -472,6 +472,10 @@ const SELFTEST_KNOWLEDGE_APPEND = argv.includes('--selftest-knowledge-append');
 const SELFTEST_KNOWLEDGE_MAXLINES = argv.includes('--selftest-knowledge-maxlines');
 const SELFTEST_QUESTION_CLAIM = argv.includes('--selftest-question-claim');
 const SELFTEST_PREAMBLE_HYGIENE = argv.includes('--selftest-preamble-hygiene');
+// M3-1130-U: prependText·knowledge 주입 셀프테스트 — 세 경로 각각
+const SELFTEST_PREPEND_SPLIT = argv.includes('--selftest-prepend-split');
+const SELFTEST_PREPEND_TAB = argv.includes('--selftest-prepend-tab');
+const SELFTEST_PREPEND_BG = argv.includes('--selftest-prepend-bg');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -545,7 +549,10 @@ if (
   !SELFTEST_KNOWLEDGE_APPEND &&
   !SELFTEST_KNOWLEDGE_MAXLINES &&
   !SELFTEST_QUESTION_CLAIM &&
-  !SELFTEST_PREAMBLE_HYGIENE
+  !SELFTEST_PREAMBLE_HYGIENE &&
+  !SELFTEST_PREPEND_SPLIT &&
+  !SELFTEST_PREPEND_TAB &&
+  !SELFTEST_PREPEND_BG
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -1774,25 +1781,34 @@ function spawnClaudeBackground({ claudeBin, model, cwd, prompt, logFile, exitFil
   });
 }
 
+// M3-1130-U: 세 경로 공통 프롬프트 조립 — 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문
+function buildDispatchPrompt({ knowledgeMemo = '', prependText = null, reportPathEnv = null, reportPathPrefix = null, basePrompt }) {
+  const parts = [];
+  if (knowledgeMemo) parts.push(knowledgeMemo);
+  if (prependText) parts.push(prependText);
+  if (reportPathEnv) parts.push(buildReportPathPreamble(reportPathPrefix, reportPathEnv));
+  parts.push(basePrompt);
+  return parts.join('\n\n');
+}
+
 function shellEscape(s) {
   return `'${String(s).replace(/'/g, `'\\''`)}'`;
 }
 
-async function spawnClaudeCmuxInteractive({ cmuxBin, claudeBin, model, cwd, item, label, logFile, timeoutMs, reportPathEnv, reportPathPrefix }) {
+async function spawnClaudeCmuxInteractive({ cmuxBin, claudeBin, model, cwd, item, label, logFile, timeoutMs, reportPathEnv, reportPathPrefix, resumeArg = null, prependText = null, knowledgeMemo = '' }) {
   const qfile = queueFileAbs(item.hub, item.id);
   const basePrompt = `${qfile} 파일을 읽고 그대로 수행`;
-  // M1-1124-G: REPORT_PATH 격리 — 프롬프트 맨 앞에 고정 문구 삽입 + shell 에서 export.
-  const promptMsg = reportPathEnv
-    ? `${buildReportPathPreamble(reportPathPrefix, reportPathEnv)}\n\n${basePrompt}`
-    : basePrompt;
+  // M3-1130-U: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문
+  const promptMsg = buildDispatchPrompt({ knowledgeMemo, prependText, reportPathEnv, reportPathPrefix, basePrompt });
   const headerLine = `▶ ${item.id} 시작 · model=${model} · cwd=${cwd} · $(date "+%H:%M:%S")`;
   const footerLine = `▶ claude 세션 종료 · exit=$? · $(date "+%H:%M:%S") · (러너가 리포트 착지 폴링 중 · 탭 유지)`;
+  const resumePart = resumeArg ? ` ${resumeArg}` : '';
   const cmdParts = [`cd ${shellEscape(cwd)}`];
   if (reportPathEnv) cmdParts.push(`export REPORT_PATH=${shellEscape(reportPathEnv)}`);
   cmdParts.push(
     `echo ${shellEscape(headerLine)}`,
     `echo ${shellEscape(`읽고 수행: ${qfile}`)}`,
-    `${shellEscape(claudeBin)} ${shellEscape(promptMsg)} --model ${shellEscape(model)} --dangerously-skip-permissions`,
+    `${shellEscape(claudeBin)} ${shellEscape(promptMsg)} --model ${shellEscape(model)} --dangerously-skip-permissions${resumePart}`,
     `echo ""`,
     `echo ${shellEscape(footerLine)}`,
     `exec bash -i`,
@@ -2485,12 +2501,11 @@ function clearPaneCloseFailure(hub) {
   paneCloseFailures.delete(hub);
 }
 
-async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, model, logFile, reportPathEnv, reportPathPrefix, resumeArg }) {
+async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, model, logFile, reportPathEnv, reportPathPrefix, resumeArg, prependText = null, knowledgeMemo = '' }) {
   const qfile = queueFileAbs(item.hub, item.id);
   const basePrompt = `${qfile} 파일을 읽고 그대로 수행`;
-  const promptMsg = reportPathEnv
-    ? `${buildReportPathPreamble(reportPathPrefix, reportPathEnv)}\n\n${basePrompt}`
-    : basePrompt;
+  // M3-1130-U: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문
+  const promptMsg = buildDispatchPrompt({ knowledgeMemo, prependText, reportPathEnv, reportPathPrefix, basePrompt });
   const nowHMS = new Date().toTimeString().slice(0, 8);
   const headerLine = `▶ ${item.id} 시작 · model=${model} · cwd=${cwd} · ${nowHMS}`;
   const cmdParts = [`clear`, `cd ${shellEscape(cwd)}`];
@@ -3307,6 +3322,17 @@ async function spawnClaudeForItem(item, cwd, config) {
   ];
   writeFileSync(logFile, header.join('\n') + '\n', 'utf8');
 
+  // M3-1130-U: 발견 메모 읽기 — 저장소 판정 후 knowledge/<repo>.md 최근 150줄
+  const _knowledgeRepo = detectRepo(cwd, queueFileAbs(item.hub, item.id));
+  let knowledgeMemo = '';
+  if (_knowledgeRepo !== 'unknown') {
+    knowledgeMemo = readKnowledgeMemo(REPO_ROOT, _knowledgeRepo);
+  } else {
+    appendLine(logFile, `[knowledge-memo] 저장소 판정 실패(unknown) · 메모 생략`);
+  }
+  // resumeNote: cmux-split·cmux-tab·bg 세 경로 공통
+  const resumeNote = prevResumeId ? ` · resume=${resolvedResume.resumeArg ? `yes(${resolvedResume.reason})` : `no(${resolvedResume.reason})`}` : '';
+
   if (DRY_RUN) {
     appendLine(logFile, `[dry-run] skipping claude spawn · item=${item.id} model=${model} · source=${modelSource} · display=${display}`);
     writeFileSync(exitFile, '0\n', 'utf8');
@@ -3330,10 +3356,11 @@ async function spawnClaudeForItem(item, cwd, config) {
         reportPathEnv,
         reportPathPrefix,
         resumeArg: resolvedResume.resumeArg,  // M3-1130-T
+        prependText: resolvedResume.prependText,  // M3-1130-U
+        knowledgeMemo,  // M3-1130-U
       });
       if (dispatch.ok) {
         // ③ claim started 는 pane foreground 가 claude 로 전환된 뒤에만 발행 (M2-1105-V 스펙).
-        const resumeNote = prevResumeId ? ` · resume=${resolvedResume.resumeArg ? `yes(${resolvedResume.reason})` : `no(${resolvedResume.reason})`}` : '';
         enqueueClaim({
           id: item.id,
           state: 'started',
@@ -3478,6 +3505,9 @@ async function spawnClaudeForItem(item, cwd, config) {
       timeoutMs: config.run_timeout_ms,
       reportPathEnv,
       reportPathPrefix,
+      resumeArg: resolvedResume.resumeArg,  // M3-1130-U
+      prependText: resolvedResume.prependText,  // M3-1130-U
+      knowledgeMemo,  // M3-1130-U
     });
     if (ok) {
       savePrevSession(item.hub, { id: item.id, workspaceRef, startedAt: ts(), label });
@@ -3485,7 +3515,7 @@ async function spawnClaudeForItem(item, cwd, config) {
       enqueueClaim({
         id: item.id,
         state: 'started',
-        note: `runner-${RUNNER_VERSION} · cmux-tab · model=${model} · source=${modelSource} · workspace=${workspaceRef || '?'} · 로그 ${logFile}`,
+        note: `runner-${RUNNER_VERSION} · cmux-tab · model=${model} · source=${modelSource} · workspace=${workspaceRef || '?'}${resumeNote} · 로그 ${logFile}`,
       });
       await drainClaimQueue();
       const landing = await waitForLanding({
@@ -3538,13 +3568,12 @@ async function spawnClaudeForItem(item, cwd, config) {
   enqueueClaim({
     id: item.id,
     state: 'started',
-    note: `runner-${RUNNER_VERSION} · bg · model=${model} · source=${modelSource} · 로그 ${logFile}`,
+    note: `runner-${RUNNER_VERSION} · bg · model=${model} · source=${modelSource}${resumeNote} · 로그 ${logFile}`,
   });
   await drainClaimQueue();
   const bgBasePrompt = readFileSync(promptFile, 'utf8');
-  const bgPrompt = reportPathEnv
-    ? `${buildReportPathPreamble(reportPathPrefix, reportPathEnv)}\n\n${bgBasePrompt}`
-    : bgBasePrompt;
+  // M3-1130-U: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문
+  const bgPrompt = buildDispatchPrompt({ knowledgeMemo, prependText: resolvedResume.prependText, reportPathEnv, reportPathPrefix, basePrompt: bgBasePrompt });
   const bg = await spawnClaudeBackground({
     claudeBin: config.claude_bin,
     model,
@@ -6953,6 +6982,46 @@ process.stdin.resume();
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-question-claim] FAIL · ${e.message}`);
+      process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_PREPEND_SPLIT || SELFTEST_PREPEND_TAB || SELFTEST_PREPEND_BG) {
+  // M3-1130-U: prependText·knowledge 주입 셀프테스트 — 세 경로 가짜 dispatcher 로 문자열만 검사.
+  (async () => {
+    try {
+      const knowledgeMemo = '# curiocity-relay knowledge memo\n\n- 2026-11-30 M3-1130-T: v8.4 release note';
+      const prependText = '[이전 세션 M3-1130-T 요약] PR #97 REQUEST_CHANGES\n\n## 다음 허브가 알아야 할 것\n- prependText 버그 수정 필요';
+      const basePrompt = '/tmp/M3-PREPEND-TEST.md 파일을 읽고 그대로 수행';
+      const reportPathEnv = '/tmp/test-prepend-report.md';
+      const reportPathPrefix = DEFAULT_REPORT_PATH_PREFIX;
+
+      const result = buildDispatchPrompt({ knowledgeMemo, prependText, reportPathEnv, reportPathPrefix, basePrompt });
+
+      const kmIdx = result.indexOf('curiocity-relay knowledge memo');
+      const ptIdx = result.indexOf('이전 세션 M3-1130-T 요약');
+      const bpIdx = result.indexOf(basePrompt);
+
+      if (kmIdx < 0 || ptIdx < 0 || bpIdx < 0) {
+        console.error(`[selftest-prepend] FAIL · 문자열 미포함 · km=${kmIdx} pt=${ptIdx} bp=${bpIdx}`);
+        process.exit(1);
+      }
+      if (!(kmIdx < ptIdx && ptIdx < bpIdx)) {
+        console.error(`[selftest-prepend] FAIL · 순서 오류 · km=${kmIdx} pt=${ptIdx} bp=${bpIdx}`);
+        process.exit(1);
+      }
+      // preamble 개행 0 확인
+      const preamble = buildReportPathPreamble(reportPathPrefix, reportPathEnv);
+      if (preamble.includes('\n') || preamble.includes('\r')) {
+        console.error(`[selftest-prepend] FAIL · preamble 개행 포함`);
+        process.exit(1);
+      }
+
+      const pathName = SELFTEST_PREPEND_SPLIT ? 'split' : SELFTEST_PREPEND_TAB ? 'tab' : 'bg';
+      console.log(`[selftest-prepend-${pathName}] OK · km·prependText·preamble·base 순서 확인 · preamble 개행 0`);
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-prepend] FAIL · ${e.message}`);
       process.exit(1);
     }
   })();
