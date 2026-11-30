@@ -1,0 +1,8 @@
+{
+  "id": "M3-1130-X",
+  "hub": "m3",
+  "state": "blocked",
+  "at": "2026-11-30T10:32:01.931Z",
+  "note": "claude-foreground-timeout (2nd · workspace 재생성 후 재시도 소진) · runner-v8.4.0 cmux-split · dispatch=claude-foreground-timeout · initial=- · last=- · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1130-X.log",
+  "blocked_by": "kyu"
+}
