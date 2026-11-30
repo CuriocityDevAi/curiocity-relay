@@ -77,6 +77,16 @@ const state = {
   propVer: 0,
   approved: false,
   armed: null,
+  // M0-1201-A v3: 경로 지도.
+  //   mapOpen = 펼침/접힘 · mapMode = 'step' (단계 묶음) | 'screen' (실제 trace 화면별)
+  //   editingBubbleId = 같은 자리 수정 중인 말풍선 id
+  //   undoBubble = { bubble, timer } 삭제 직후 되돌리기 5초 토스트
+  //   popoverAnchor = { app, rect, viaScreen } — 팝오버 위치 계산용
+  mapOpen: true,
+  mapMode: 'step',
+  editingBubbleId: null,
+  editDraft: '',
+  undoBubble: null,
   // M0-1130-AG: device = 기기 원본 크기 (sim.config apps[].size) · frame = 보이는 프레임 크기.
   // 앱은 device 크기로 렌더 · transform:scale 로 frame 에 맞춰 축소/확대 (비율 유지 · 잘림 없음).
   device: { pos: { w: 1194, h: 834 }, cd: { w: 820, h: 1180 } },
@@ -451,22 +461,70 @@ function saveBubble() {
 
 function clearSel() { state.sel = []; state.draft = ''; render(); }
 
-// M0-1130-AJ REQ 5: 말풍선 수정·삭제. 보낸 뒤에도 수정 가능 → dirty=true 로 "다시 보내기" 표시.
+// M0-1130-AJ / M0-1201-A v3 REQ 5: 말풍선 수정·삭제.
+//   - 수정 = 같은 자리 인라인 textarea 편집 · ⌘Enter 저장 · Esc 취소.
+//   - 삭제 = 5초 되돌리기 토스트 (실제 제거 후에도 복원 가능).
+//   - 보낸 뒤 수정 = dirty=true (목록 "다시 보냄" 표시) · 다음 송신 때 재포함.
+let __undoTimer = null;
 function deleteBubble(id) {
-  state.bubbles = state.bubbles.filter((b) => b.id !== id);
+  const idx = state.bubbles.findIndex((b) => b.id === id);
+  if (idx < 0) return;
+  const bubble = state.bubbles[idx];
+  state.bubbles.splice(idx, 1);
+  if (__undoTimer) clearTimeout(__undoTimer);
+  state.undoBubble = { bubble, indexHint: idx, at: Date.now() };
+  __undoTimer = setTimeout(() => {
+    state.undoBubble = null;
+    __undoTimer = null;
+    render();
+  }, 5000);
+  if (state.editingBubbleId === id) { state.editingBubbleId = null; state.editDraft = ''; }
   render();
 }
-function editBubble(id) {
+function undoDelete() {
+  if (!state.undoBubble) return;
+  if (__undoTimer) { clearTimeout(__undoTimer); __undoTimer = null; }
+  const { bubble, indexHint } = state.undoBubble;
+  const idx = Math.max(0, Math.min(indexHint ?? state.bubbles.length, state.bubbles.length));
+  state.bubbles.splice(idx, 0, bubble);
+  state.undoBubble = null;
+  render();
+}
+function beginEditBubble(id) {
   const b = state.bubbles.find((x) => x.id === id);
   if (!b) return;
-  const nextText = window.prompt('말풍선 수정:', b.text);
-  if (nextText == null) return;
-  const trimmed = String(nextText).trim();
-  if (!trimmed) { deleteBubble(id); return; }
-  if (trimmed === b.text) return;
-  b.text = trimmed;
-  if (b.sent) b.dirty = true; // 보낸 뒤 수정 → 다시 보내기 필요.
+  state.editingBubbleId = id;
+  state.editDraft = b.text;
   render();
+  setTimeout(() => {
+    const el = document.getElementById('bubble-edit-ta-' + id);
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }, 0);
+}
+function cancelEditBubble() {
+  state.editingBubbleId = null;
+  state.editDraft = '';
+  render();
+}
+function commitEditBubble() {
+  const id = state.editingBubbleId;
+  if (id == null) return;
+  const b = state.bubbles.find((x) => x.id === id);
+  if (!b) { cancelEditBubble(); return; }
+  const trimmed = String(state.editDraft || '').trim();
+  if (!trimmed) { deleteBubble(id); return; }
+  if (trimmed !== b.text) {
+    b.text = trimmed;
+    if (b.sent) b.dirty = true;
+  }
+  state.editingBubbleId = null;
+  state.editDraft = '';
+  render();
+}
+function pinFocusBubbleStep(b) {
+  // 말풍선 줄 클릭 = 그 단계로 점프 (화면 핀 강조).
+  if (!b || !b.step) return;
+  jumpToStep(b.step);
 }
 
 // ─────────────────────────── 키보드 단축키 ─────────────────────────────────
@@ -474,13 +532,22 @@ root.addEventListener('keydown', (e) => {
   const tag = e.target.tagName || '';
   const typing = tag === 'TEXTAREA' || tag === 'INPUT';
   const mod = e.metaKey || e.ctrlKey;
-  if (e.key === 'Escape') { state.armed = null; state.sel = []; state.pathOpen = false; state.propOpen = false; render(); return; }
-  // M0-1130-AJ REQ 5: 입력칸에서 ⌘Enter = 말풍선 달기.
+  if (e.key === 'Escape') {
+    // M0-1201-A v3: 인라인 편집 중이면 먼저 편집만 취소.
+    if (state.editingBubbleId != null) { cancelEditBubble(); return; }
+    // 팝오버 input 포커스 중이면 팝오버만 닫기.
+    if (e.target && e.target.id === 'draft-popover') { state.sel = []; state.draft = ''; render(); return; }
+    state.armed = null; state.sel = []; state.pathOpen = false; state.propOpen = false; render(); return;
+  }
+  // M0-1130-AJ / M0-1201-A v3 REQ 5: 입력칸에서 ⌘Enter = 말풍선 달기 (draft · 팝오버 · 인라인 수정).
   if (typing && mod && e.key === 'Enter') {
     e.preventDefault();
-    if (e.target.id === 'draft') {
+    if (e.target.id === 'draft' || e.target.id === 'draft-popover') {
       state.draft = e.target.value;
       saveBubble();
+    } else if (e.target.id && e.target.id.startsWith('bubble-edit-ta-')) {
+      state.editDraft = e.target.value;
+      commitEditBubble();
     }
     return;
   }
@@ -525,25 +592,29 @@ function ensureShell() {
     el.style.cssText = 'display:contents';
     return el;
   };
+  // M0-1201-A v3: 지도(map) 를 프레임 위로 · 하단 고정 sel-bar 제거(팝오버로 대체).
+  //   trace 는 접은 상태에서도 요약 줄로 map 안에 들어가므로 별도 steps 슬롯 유지(세부 jump 용).
   shellSlots = {
     armed: mk('armed'),
     header: mk('header'),
     propBanner: mk('prop-banner'),
     hint: mk('hint'),
+    map: mk('map'),
     frames: mk('frames'),
-    selBar: mk('sel-bar'),
     steps: mk('steps'),
     summary: mk('summary'),
+    undo: mk('undo'),
   };
   root.replaceChildren(
     shellSlots.armed,
     shellSlots.header,
     shellSlots.propBanner,
     shellSlots.hint,
+    shellSlots.map,
     shellSlots.frames,
-    shellSlots.selBar,
     shellSlots.steps,
     shellSlots.summary,
+    shellSlots.undo,
   );
   return shellSlots;
 }
@@ -567,27 +638,11 @@ function render() {
     ? '제안 ' + state.propVer
     : (propCount > 0 ? '제안 ' + propCount + '개 ▸' : '제안 없음');
   const sendOn = unsent > 0;
+  // M0-1201-A v3: 상단 경로 상자 제거 — 지도 머리 줄로 이동.
   slots.header.replaceChildren(h('header', { class: 'hdr' }, [
     h('div', { class: 'hdr-left' }, [
-      h('div', { class: 'brand' }, '설계심'),
+      h('div', { class: 'brand' }, '설계심 · MEROS · POS ↔ 손님 화면'),
       h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
-      h('div', { class: 'path-wrap' }, [
-        // M0-1130-AJ REQ 4: "고른 목표 경로" 라벨 — 아래 "실제로 한 것" 과 명확히 구분.
-        h('div', {
-          style: 'font-size:11px;color:#5E5E59;margin-bottom:2px;letter-spacing:.02em',
-        }, '고른 목표 경로'),
-        h('button', {
-          class: 'path-toggle' + (state.pathOpen ? ' open' : ''),
-          id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
-          onClick: () => { state.pathOpen = !state.pathOpen; render(); },
-        }, [
-          h('span', { class: 'path-id' }, curPath.id),
-          h('span', { class: 'path-title' }, curPath.title || ''),
-          h('span', { class: badgeClass(curPathStatus) + ' path-status' }, curPathStatus),
-          h('span', { class: 'path-caret' }, '▾'),
-        ]),
-        state.pathOpen ? renderPathPopover() : null,
-      ]),
     ]),
     h('div', { class: 'hdr-right' }, [
       h('button', {
@@ -638,13 +693,16 @@ function render() {
     slots.propBanner.replaceChildren();
   }
 
-  renderFramesInto(slots.frames);
+  // M0-1201-A v3: 지도 먼저 → 프레임 → 트레이스(선택) → 요약 → 되돌리기 토스트.
+  slots.map.replaceChildren(renderMap());
 
-  if (state.sel.length > 0) slots.selBar.replaceChildren(renderSelBar());
-  else slots.selBar.replaceChildren();
+  renderFramesInto(slots.frames);
 
   slots.steps.replaceChildren(renderSteps(stepBubs));
   slots.summary.replaceChildren(renderSummary(stepBubs));
+
+  slots.undo.replaceChildren();
+  if (state.undoBubble) slots.undo.appendChild(renderUndoToast());
 }
 
 function renderPathPopover() {
@@ -890,8 +948,9 @@ function renderNameLabelsInFrames() {
     if (!ref) continue;
     const body = ref.section.querySelector('.frame-body');
     if (!body) continue;
-    // 기존 라벨 정리
+    // 기존 라벨/팝오버 정리
     body.querySelectorAll('.name-label').forEach((n) => n.remove());
+    body.querySelectorAll('.bubble-popover').forEach((n) => n.remove());
     const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert');
     if (myItems.length === 0) continue;
     const d = state.device[appId];
@@ -920,6 +979,90 @@ function renderNameLabelsInFrames() {
       body.appendChild(label);
     });
   }
+  // M0-1201-A v3 REQ 4: 말풍선 팝오버 — 마지막 선택 아이템 옆 · 프레임 밖으로 안 넘치게.
+  //   [화면 전체] 가 포함되면 그 프레임 머리 바로 아래에 띄움.
+  renderBubblePopover();
+}
+
+// M0-1201-A v3: 부품 옆 팝오버.
+function renderBubblePopover() {
+  // 어느 프레임을 anchor 로 할지 결정.
+  // 우선순위: 마지막 선택 아이템이 el/role (rect 있음) 이면 그 프레임, 아니면 화면 전체 대상 프레임.
+  if (state.sel.length === 0) return;
+  const last = state.sel[state.sel.length - 1];
+  const anchorApp = last.app;
+  const ref = frameRefs[anchorApp];
+  if (!ref) return;
+  const body = ref.section.querySelector('.frame-body');
+  if (!body) return;
+  const bodyRect = body.getBoundingClientRect();
+  const POPW = 260;
+  const POPMARGIN = 6;
+  // 좌/상 기본값.
+  let left = 10, top = 34;
+  if (last.kind === 'screen') {
+    // 프레임 머리 아래.
+    left = Math.max(POPMARGIN, Math.round((bodyRect.width - POPW) / 2));
+    top = 8;
+  } else if (last.rect) {
+    const d = state.device[anchorApp];
+    const sf = state.shellFit || 1.0;
+    const visW = Math.round(state.frame[anchorApp].w * sf);
+    const visH = Math.round(state.frame[anchorApp].h * sf);
+    const bodyW = Math.max(100, visW);
+    const bodyH = Math.max(100, visH - 34);
+    const k = Math.min(bodyW / d.w, bodyH / d.h);
+    left = Math.round((last.rect.x + last.rect.w) * k + 10);
+    top  = Math.max(2, Math.round(last.rect.y * k + last.rect.h * k + 6));
+    // 프레임 밖으로 안 넘치게.
+    if (left + POPW > bodyRect.width - POPMARGIN) left = Math.max(POPMARGIN, bodyRect.width - POPW - POPMARGIN);
+    if (top > bodyRect.height - 100) top = Math.max(2, bodyRect.height - 100);
+  }
+  const n = state.currentStep || '-';
+  const info = last.kind === 'screen'
+    ? { ko: (last.app === 'pos' ? 'POS' : '손님') + ' 화면 전체' }
+    : nameOf(last.app, last.testid);
+  const pop = h('div', {
+    class: 'bubble-popover',
+    'data-testid-bubble-popover': 'bubble-popover',
+    style: { left: left + 'px', top: top + 'px' },
+  }, [
+    h('div', { class: 'bp-title' }, '말풍선 · ' + (info.ko || last.testid) + ' · ' + n + '단계'),
+    h('textarea', {
+      id: 'draft-popover',
+      'data-testid-bubble-popover-input': 'bubble-popover-input',
+      placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘',
+      value: state.draft,
+      onInput: (e) => { state.draft = e.target.value; },
+    }),
+    h('div', { class: 'bp-row' }, [
+      h('span', { class: 'bp-hint' }, '⌘Enter 달기 · Esc 닫기'),
+      h('span', { style: 'display:flex;gap:4px' }, [
+        h('button', {
+          class: 'bp-cancel',
+          'data-testid-bubble-popover-cancel': 'bubble-popover-cancel',
+          onClick: () => { state.sel = []; state.draft = ''; render(); },
+        }, '닫기'),
+        h('button', {
+          class: 'bp-save',
+          'data-testid-bubble-popover-save': 'bubble-popover-save',
+          onClick: () => saveBubble(),
+        }, '달기'),
+      ]),
+    ]),
+  ]);
+  // body 에 붙임. 포커스는 선택 전환 때마다 넣어 "바로 쓸 수 있게".
+  const bodyEl = ref.section.querySelector('.frame-body');
+  bodyEl.appendChild(pop);
+  // 포커스는 처음 열릴 때 1회만 (매 render 마다 steal 하면 UX 깨짐).
+  if (state.sel.length > 0 && !document.activeElement?.id?.startsWith?.('draft')) {
+    const ta = document.getElementById('draft-popover');
+    if (ta && !window.__popover_focused__) {
+      ta.focus();
+      window.__popover_focused__ = true;
+    }
+  }
+  if (state.sel.length === 0) window.__popover_focused__ = false;
 }
 
 // M0-1130-AG: 손잡이 드래그. iframe 이 포인터를 가로채지 않도록 드래그 중엔 .dragging.
@@ -989,6 +1132,199 @@ function armCdStatusWatcher() {
       render();
     }
   }, 6000);
+}
+
+// M0-1201-A v3: 경로 지도 — 박스/칩/화살표 + [단계|화면] 토글 + 접기.
+//   - 단계 모드: 선택된 경로의 cells 를 그대로 박스로 (상태 머신이 실현하는 칸).
+//   - 화면 모드: 지금까지 실제로 걸은 trace 의 screen 을 묶어 박스로.
+//   - 걸은 길: 현재 step 까지 walked (초록 + 배지). 같은 cell 재방문은 배지 번호가 여러 개.
+//   - 칩 클릭: walked 면 그 step 으로 jumpToStep. 회색이면 안내만 (아직 못 걷는 경로).
+//   - 접기: 한 줄 요약 (앞 n 칸).
+function renderMap() {
+  const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음', cells: [] };
+  const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
+  const cells = Array.isArray(curPath.cells) ? curPath.cells : [];
+  const events = Array.isArray(curPath.events) ? curPath.events : [];
+  // walked 매핑: step index(1..n) → cell index. 기본은 index 그대로 (step n → cell n-1).
+  const walkedCellByStep = state.steps.map((_, i) => i);
+  // trace 의 입력값 요약 (칩 아래 작은 데이터).
+  const inputByStep = state.steps.map((s) => {
+    if (s.value != null && String(s.value).length > 0) return String(s.value);
+    if (s.name) return s.name;
+    if (s.testid) return s.testid;
+    return '';
+  });
+  // 박스 개수 결정.
+  //   - 단계 모드: cells 길이 (경로 셀 수). cells 가 비면 EVENT_KO 기반 events 로 대체.
+  //   - 화면 모드: trace 의 screen 유니크 리스트 (출현 순서 유지).
+  let boxes = [];
+  if (state.mapMode === 'screen') {
+    const seen = new Map();
+    for (const s of state.steps) {
+      const key = s.screen || s.app || '(unknown)';
+      if (!seen.has(key)) seen.set(key, { head: key, steps: [] });
+      seen.get(key).steps.push(s);
+    }
+    boxes = Array.from(seen.values()).map((v, i) => ({
+      index: i, head: v.head, kind: 'screen', steps: v.steps,
+    }));
+  } else {
+    const list = cells.length > 0 ? cells : events;
+    boxes = list.map((label, i) => {
+      // 이 cell 에 매핑된 step(들): walkedCellByStep 이 i 와 같은 것들.
+      const stepsForCell = [];
+      for (let n = 0; n < walkedCellByStep.length; n++) {
+        if (walkedCellByStep[n] === i) stepsForCell.push(n + 1); // step n 번호 (1-based)
+      }
+      return { index: i, head: label, kind: 'stage', stepsForCell };
+    });
+  }
+
+  // 접힌 한 줄 요약.
+  const summaryLine = (() => {
+    if (state.mapMode === 'screen') {
+      return boxes.map((b, i) => (i + 1) + ' ' + b.head).join(' · ');
+    }
+    const parts = [];
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      const walked = (b.stepsForCell || []).length > 0;
+      parts.push((i + 1) + ' ' + b.head + (walked ? ' ✓' : ''));
+    }
+    return parts.join(' · ');
+  })();
+
+  const seg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '지도 모드' }, [
+    h('button', {
+      'data-testid-map-mode': 'mode-step',
+      class: state.mapMode === 'step' ? 'on' : '',
+      onClick: () => { state.mapMode = 'step'; render(); },
+    }, '단계'),
+    h('button', {
+      'data-testid-map-mode': 'mode-screen',
+      class: state.mapMode === 'screen' ? 'on' : '',
+      onClick: () => { state.mapMode = 'screen'; render(); },
+    }, '화면'),
+  ]);
+
+  const pathPicker = h('div', { style: 'position:relative' }, [
+    h('button', {
+      class: 'path-toggle' + (state.pathOpen ? ' open' : ''),
+      id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
+      'data-testid-path-toggle': 'map-path-toggle',
+      style: 'min-height:30px;padding:3px 10px',
+      onClick: () => { state.pathOpen = !state.pathOpen; render(); },
+    }, [
+      h('span', { class: 'path-id' }, curPath.id),
+      h('span', { class: 'path-title' }, curPath.title || ''),
+      h('span', { class: badgeClass(curPathStatus) + ' path-status' }, curPathStatus),
+      h('span', { class: 'path-caret' }, '▾'),
+    ]),
+    state.pathOpen ? renderPathPopover() : null,
+  ]);
+
+  // 접기 토글 버튼.
+  const collapseBtn = h('button', {
+    class: 'map-collapse',
+    'data-testid-map-collapse': state.mapOpen ? 'collapse' : 'expand',
+    'aria-expanded': String(state.mapOpen),
+    onClick: () => { state.mapOpen = !state.mapOpen; render(); },
+  }, state.mapOpen ? '⌃ 접기' : '⌄ 펼치기');
+
+  const head = h('div', { class: 'map-head' }, [
+    h('div', { class: 'map-head-left' }, [
+      h('span', { class: 'map-title' }, '경로 지도'),
+      pathPicker,
+      seg,
+    ]),
+    h('div', { class: 'map-head-right' }, [collapseBtn]),
+  ]);
+
+  if (!state.mapOpen) {
+    return h('section', { class: 'map-wrap', 'aria-label': '경로 지도 · 접힘' }, [
+      head,
+      h('div', { class: 'map-collapsed-line', 'data-testid-map-summary': 'summary' }, summaryLine || '경로 정보 없음'),
+    ]);
+  }
+
+  // 박스 열.
+  const row = h('div', { class: 'map-boxes-row', 'data-testid-map-row': 'row' });
+  // 화살표: 걸은 길에서 이전 box → 다음 box 로 초록 (앞으로). 같은 box 재방문은 revisit mark.
+  // 걸은 길 단순화: step 순으로 box index 를 따라감.
+  const walkedBoxSeq = (state.mapMode === 'screen')
+    ? state.steps.map((s) => {
+        const key = s.screen || s.app || '(unknown)';
+        return boxes.findIndex((b) => b.head === key);
+      })
+    : walkedCellByStep;
+  const visitCount = new Array(boxes.length).fill(0);
+  for (const bi of walkedBoxSeq) if (bi >= 0 && bi < visitCount.length) visitCount[bi]++;
+  // 되돌아간 자리: walkedBoxSeq 에서 이전보다 작은 index 가 나오면 "뒤로" 화살표.
+  const backwardsAt = new Set();
+  const revisitAt = new Set();
+  for (let i = 1; i < walkedBoxSeq.length; i++) {
+    const prev = walkedBoxSeq[i - 1], cur = walkedBoxSeq[i];
+    if (prev >= 0 && cur >= 0) {
+      if (cur < prev) backwardsAt.add(cur);        // 앞 박스로 되돌아감
+      if (cur === prev) revisitAt.add(cur);        // 같은 박스 안 재방문
+    }
+  }
+
+  boxes.forEach((b, i) => {
+    const walkedSteps = state.mapMode === 'screen'
+      ? b.steps.map((s) => s.n)
+      : (b.stepsForCell || []);
+    const walked = walkedSteps.length > 0;
+    const isCur = walkedSteps.includes(state.currentStep);
+    // 칩 하나 (박스당 1칩 = 선택지 1). 상태 머신 전체 선택지는 범위 밖(모델 내 분지가
+    // cells 와 1:1 이 아니기 때문). 단, 걸은 길 vs 안 걸은 길을 색/배지로 구분.
+    const chip = h('span', {
+      class: 'map-chip' + (walked ? ' walked' : '') + (isCur ? ' cur' : ''),
+      'data-testid-map-chip': 'chip-' + i,
+      onClick: () => {
+        if (walked) {
+          const first = walkedSteps[0];
+          jumpToStep(first);
+        } else {
+          // 안내만. 추후 "경로 외" 안내 패널.
+          state.cdStatus = '이 경로에서 안 고른 경우의 수 — ' + b.head;
+          render();
+          setTimeout(() => { if (state.cdStatus && state.cdStatus.startsWith('이 경로에서 안 고른')) { state.cdStatus = null; render(); } }, 2000);
+        }
+      },
+    }, [
+      walked ? h('span', { class: 'map-chip-num' }, walkedSteps.join(',')) : null,
+      h('span', {}, b.head),
+    ]);
+    // 입력값 요약 (첫 걸음만).
+    let dataLabel = '';
+    if (walked) {
+      const n = walkedSteps[0];
+      const v = inputByStep[n - 1];
+      if (v) dataLabel = v;
+    }
+    const box = h('div', { class: 'map-box' + (isCur ? ' cur' : ''), 'data-testid-map-box': 'box-' + i }, [
+      h('span', { class: 'map-box-head' }, (i + 1) + '.'),
+      chip,
+      dataLabel ? h('span', { class: 'map-chip-data' }, dataLabel) : null,
+      revisitAt.has(i) ? h('span', { class: 'map-revisit-mark', 'data-testid-map-revisit': 'revisit-' + i }, '↻') : null,
+      backwardsAt.has(i) ? h('span', { class: 'map-back-arc', 'data-testid-map-back': 'back-' + i }, '↶') : null,
+    ]);
+    row.appendChild(box);
+    // 박스 간 화살표: 걸은 경로가 i→i+1 로 이어졌는가.
+    if (i < boxes.length - 1) {
+      const nextWalked = state.mapMode === 'screen'
+        ? boxes[i + 1].steps.length > 0
+        : (boxes[i + 1].stepsForCell || []).length > 0;
+      const arrow = h('span', { class: 'map-arrow-forward' }, walked && nextWalked ? '→' : '·');
+      row.appendChild(arrow);
+    }
+  });
+
+  return h('section', { class: 'map-wrap', 'aria-label': '경로 지도 · 펼침' }, [
+    head,
+    row,
+  ]);
 }
 
 function renderSelBar() {
@@ -1089,33 +1425,68 @@ function renderSteps(stepBubs) {
 }
 
 function renderSummary(stepBubs) {
-  // M0-1130-AJ REQ 5: 각 말풍선에 수정/삭제 · 보낸 뒤 수정 → "다시 보내기" 표기.
+  // M0-1130-AJ / M0-1201-A v3 REQ 5: 각 말풍선에 수정(인라인) / 삭제(5초 되돌리기).
+  //   줄 클릭 = 그 단계로 점프(화면 핀 강조). 수정 버튼 클릭은 jump 막기.
   const bubbles = stepBubs.map((b) => {
     const statusText = b.dirty
       ? '수정됨 — 다시 보내기 필요'
       : b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄';
     const statusColor = b.dirty ? '#8A4300' : '#5E5E59';
-    return h('div', { class: 'bubble-item', 'data-testid-bubble': 'bubble-' + b.id }, [
+    const isEditing = state.editingBubbleId === b.id;
+    return h('div', {
+      class: 'bubble-item' + (isEditing ? ' focused' : ''),
+      'data-testid-bubble': 'bubble-' + b.id,
+      'data-testid-bubble-dirty': b.dirty ? '1' : '0',
+      onClick: (e) => {
+        if (isEditing) return;
+        // 수정/삭제 버튼 눌렀을 땐 jump 하지 않음.
+        const tgt = e.target;
+        if (tgt && tgt.closest && tgt.closest('[data-no-jump]')) return;
+        pinFocusBubbleStep(b);
+      },
+    }, [
       h('div', { style: 'display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap' }, [
         h('span', { style: 'font-size:11px;color:' + statusColor },
           '#' + b.id + ' · ' + (b.targets || []).map((t) => (t.name || t.testid)).join(', ') + ' · ' + statusText),
-        h('span', { style: 'display:flex;gap:4px' }, [
+        h('span', { 'data-no-jump': '1', style: 'display:flex;gap:4px' }, [
           h('button', {
             'data-testid-bubble-edit': 'edit-' + b.id,
             style: 'height:22px;padding:0 8px;border:1px solid #C9C9C4;border-radius:6px;background:#fff;font-size:11px;cursor:pointer',
-            onClick: () => editBubble(b.id),
-          }, '수정'),
+            onClick: (e) => { e.stopPropagation(); beginEditBubble(b.id); },
+          }, isEditing ? '편집중' : '수정'),
           h('button', {
             'data-testid-bubble-del': 'del-' + b.id,
             style: 'height:22px;padding:0 8px;border:1px solid #C9A0A0;border-radius:6px;background:#fff;color:#8A2E2E;font-size:11px;cursor:pointer',
-            onClick: () => deleteBubble(b.id),
+            onClick: (e) => { e.stopPropagation(); deleteBubble(b.id); },
           }, '삭제'),
         ]),
       ]),
-      h('span', { style: 'font-size:14px' }, b.text),
+      isEditing
+        ? h('div', { class: 'bubble-edit-inline', 'data-no-jump': '1' }, [
+            h('textarea', {
+              id: 'bubble-edit-ta-' + b.id,
+              'data-testid-bubble-edit-input': 'edit-input-' + b.id,
+              value: state.editDraft,
+              onInput: (e) => { state.editDraft = e.target.value; },
+            }),
+            h('div', { class: 'bei-row' }, [
+              h('button', {
+                class: 'bei-save',
+                'data-testid-bubble-edit-save': 'edit-save-' + b.id,
+                onClick: (e) => { e.stopPropagation(); commitEditBubble(); },
+              }, '저장 ⌘Enter'),
+              h('button', {
+                class: 'bei-cancel',
+                'data-testid-bubble-edit-cancel': 'edit-cancel-' + b.id,
+                onClick: (e) => { e.stopPropagation(); cancelEditBubble(); },
+              }, '취소 Esc'),
+            ]),
+          ])
+        : h('span', { style: 'font-size:14px' }, b.text),
     ]);
   });
-  if (!bubbles.length) bubbles.push(h('div', { style: 'font-size:13px;color:#5E5E59' }, '이 단계엔 말풍선이 없어. Shift + 클릭으로 대상을 고르고 적으면 돼.'));
+  if (!bubbles.length) bubbles.push(h('div', { style: 'font-size:13px;color:#5E5E59' }, '이 단계엔 말풍선이 없어. Shift + 클릭으로 대상을 고르고 부품 옆 팝오버에서 적으면 돼.'));
+  const oke = state.bubbles.filter((b) => b.dirty || !b.sent);
   return h('section', { class: 'summary', 'aria-label': '이 단계 정리' }, [
     h('div', { class: 'bubble-pane' }, [
       h('div', { style: 'font-size:12px;font-weight:700;color:#7A5A00' }, (state.currentStep || '-') + '단계 말풍선 원문 · ' + stepBubs.length + '개'),
@@ -1123,8 +1494,25 @@ function renderSummary(stepBubs) {
     ]),
     h('div', { class: 'summary-pane' }, [
       h('div', { style: 'font-size:12px;font-weight:700' }, '오케 정리 · 바뀐 점'),
+      h('div', {
+        'data-testid-oke-again': 'oke-again',
+        style: 'font-size:12px;color:#5E5E59',
+      }, oke.length
+        ? '[오케에게 보내기 (' + oke.length + ')] 에 다시 포함될 말풍선 ' + oke.length + '개 (수정·미송신).'
+        : '모두 보낸 상태 — 새 수정 없음.'),
       h('div', { style: 'font-size:13px;color:#5E5E59' }, state.proposals.length ? '제안 ▾에서 버전을 고르면 비교가 여기에 올라와.' : '아직 제안 없음 — 오케가 정리하면 여기와 [제안 ▾]에 올라와.'),
     ]),
+  ]);
+}
+
+// M0-1201-A v3: 되돌리기 5초 토스트.
+function renderUndoToast() {
+  const u = state.undoBubble;
+  if (!u) return h('div', {});
+  const remain = Math.max(0, 5 - Math.round((Date.now() - u.at) / 1000));
+  return h('div', { class: 'undo-toast', 'data-testid-undo-toast': 'undo-toast' }, [
+    h('span', {}, '말풍선 삭제됨 · ' + remain + '초 안에 되돌리기 가능'),
+    h('button', { 'data-testid-undo': 'undo-btn', onClick: () => undoDelete() }, '되돌리기'),
   ]);
 }
 

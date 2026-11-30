@@ -585,6 +585,172 @@ test('G 제안 — 키 1 띠 · POS 문구 · 시계+30s SKIP · 키 0 복귀', 
   }
 });
 
+// I: M0-1201-A v3 — 경로 지도 · 부품 옆 팝오버 · 인라인 수정 · 되돌리기 토스트
+test('I v3 — 지도 머리·칩·접기·모드 토글', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // 지도 머리 보임: "경로 지도" + 경로 toggle + [단계|화면] seg + 접기 버튼
+    let headOk = false;
+    try {
+      await expect(page.locator('section.map-wrap')).toBeVisible({ timeout: 5_000 });
+      await expect(page.locator('.map-title', { hasText: '경로 지도' })).toBeVisible({ timeout: 3_000 });
+      await expect(page.locator('[data-testid-map-mode="mode-step"]')).toBeVisible({ timeout: 3_000 });
+      await expect(page.locator('[data-testid-map-mode="mode-screen"]')).toBeVisible({ timeout: 3_000 });
+      await expect(page.locator('#btn-path-toggle')).toBeVisible({ timeout: 3_000 });
+      headOk = true;
+    } catch (_) {}
+    results['I-map-head'] = { ok: headOk, note: headOk ? '' : '지도 머리 요소 누락' };
+    await shot(page, 'I-01-map-head');
+
+    // 칩 보임 (기본 경로의 cells)
+    const chipCount = await page.locator('[data-testid-map-chip^="chip-"]').count().catch(() => 0);
+    results['I-map-chips'] = { ok: chipCount > 0, note: `chip ${chipCount}개` };
+
+    // 접기 토글
+    let collapseOk = false;
+    try {
+      await page.locator('[data-testid-map-collapse]').click();
+      await expect(page.locator('[data-testid-map-summary="summary"]')).toBeVisible({ timeout: 3_000 });
+      collapseOk = true;
+      await shot(page, 'I-02-map-collapsed');
+      // 다시 펼치기
+      await page.locator('[data-testid-map-collapse]').click();
+      await expect(page.locator('.map-boxes-row')).toBeVisible({ timeout: 3_000 });
+    } catch (_) {}
+    results['I-map-collapse'] = { ok: collapseOk, note: collapseOk ? '' : '접기/펼치기 실패' };
+
+    // 화면 모드 토글
+    let screenModeOk = false;
+    try {
+      await page.locator('[data-testid-map-mode="mode-screen"]').click();
+      await page.waitForFunction(() => window.__shell_state__?.mapMode === 'screen', null, { timeout: 2_000 });
+      screenModeOk = true;
+      await shot(page, 'I-03-map-screen-mode');
+      // 단계 모드 복귀
+      await page.locator('[data-testid-map-mode="mode-step"]').click();
+    } catch (_) {}
+    results['I-map-screen-mode'] = { ok: screenModeOk, note: screenModeOk ? '' : '화면 모드 전환 실패' };
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('I v3 — 부품 옆 팝오버 · ⌘Enter 달기 · Esc 닫기', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const isMac = process.platform === 'darwin';
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // 스텝 1개 + sim:select
+    await page.evaluate(() => {
+      window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'product-croissant', name: 'Croissant', screen: '/sell', t: Date.now() }, '*');
+      window.postMessage({
+        type: 'sim:select', app: 'pos',
+        items: [{ testid: 'product-list', name: null, rect: { x: 20, y: 20, w: 100, h: 60 } }],
+      }, '*');
+    });
+    await page.waitForFunction(() => (window.__shell_state__?.sel?.length ?? 0) > 0, null, { timeout: 5_000 }).catch(() => {});
+
+    // 팝오버 노출
+    let popOk = false;
+    try {
+      await expect(page.locator('[data-testid-bubble-popover="bubble-popover"]')).toBeVisible({ timeout: 5_000 });
+      popOk = true;
+    } catch (_) {}
+    results['I-popover-visible'] = { ok: popOk, note: popOk ? '' : '팝오버 미노출' };
+    await shot(page, 'I-04-popover');
+
+    // 하단 고정 sel-bar 가 더 이상 없음
+    const legacySelBar = await page.locator('.sel-bar').count().catch(() => -1);
+    results['I-no-legacy-selbar'] = { ok: legacySelBar === 0, note: `sel-bar ${legacySelBar}개 — v3 는 0` };
+
+    // 팝오버 input 에 ⌘Enter → 말풍선 생성 · sel 비워짐 · 팝오버 닫힘
+    let attachOk = false;
+    try {
+      const ta = page.locator('#draft-popover');
+      await ta.fill('v3 팝오버 메모');
+      await ta.press(isMac ? 'Meta+Enter' : 'Control+Enter');
+      await page.waitForFunction(() => (window.__shell_state__?.bubbles?.length ?? 0) >= 1, null, { timeout: 3_000 });
+      attachOk = true;
+    } catch (_) {}
+    results['I-popover-attach'] = { ok: attachOk, note: attachOk ? '' : '⌘Enter 저장 실패' };
+    await shot(page, 'I-05-popover-attach');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('I v3 — 인라인 수정(같은 자리) · 삭제 되돌리기 5초', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const isMac = process.platform === 'darwin';
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // 말풍선 1개 만들기
+    await page.evaluate(() => {
+      window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'x', name: 'X', screen: '/sell', t: Date.now() }, '*');
+      window.postMessage({ type: 'sim:select', app: 'pos', items: [{ testid: 'x', name: 'X', rect: { x: 10, y: 10, w: 40, h: 40 } }] }, '*');
+    });
+    await page.waitForFunction(() => (window.__shell_state__?.sel?.length ?? 0) > 0, null, { timeout: 3_000 });
+    const ta = page.locator('#draft-popover');
+    await ta.fill('수정 전 텍스트');
+    await ta.press(isMac ? 'Meta+Enter' : 'Control+Enter');
+    await page.waitForFunction(() => (window.__shell_state__?.bubbles?.length ?? 0) >= 1, null, { timeout: 3_000 });
+
+    // 수정 버튼 → 인라인 textarea 등장
+    const bubble = page.locator('[data-testid-bubble^="bubble-"]').first();
+    await bubble.locator('[data-testid-bubble-edit^="edit-"]').click();
+    const editTa = page.locator('[data-testid-bubble-edit-input^="edit-input-"]').first();
+    let inlineOk = false;
+    try {
+      await expect(editTa).toBeVisible({ timeout: 3_000 });
+      inlineOk = true;
+    } catch (_) {}
+    results['I-inline-edit'] = { ok: inlineOk, note: inlineOk ? '' : '인라인 textarea 미노출' };
+
+    // ⌘Enter 로 저장
+    let saveOk = false;
+    try {
+      await editTa.fill('수정 후 텍스트');
+      await editTa.press(isMac ? 'Meta+Enter' : 'Control+Enter');
+      await page.waitForTimeout(400);
+      const txt = await bubble.textContent().catch(() => '');
+      saveOk = txt.includes('수정 후 텍스트');
+    } catch (_) {}
+    results['I-inline-save'] = { ok: saveOk, note: saveOk ? '' : '⌘Enter 저장 실패' };
+    await shot(page, 'I-06-inline-edit-saved');
+
+    // 삭제 → 되돌리기 토스트
+    await bubble.locator('[data-testid-bubble-del^="del-"]').click();
+    let toastOk = false;
+    try {
+      await expect(page.locator('[data-testid-undo-toast="undo-toast"]')).toBeVisible({ timeout: 2_000 });
+      toastOk = true;
+    } catch (_) {}
+    results['I-undo-toast'] = { ok: toastOk, note: toastOk ? '' : '되돌리기 토스트 미노출' };
+    await shot(page, 'I-07-undo-toast');
+
+    // 되돌리기 → 말풍선 복원
+    let undoOk = false;
+    try {
+      await page.locator('[data-testid-undo="undo-btn"]').click();
+      await page.waitForFunction(() => (window.__shell_state__?.bubbles?.length ?? 0) >= 1, null, { timeout: 2_000 });
+      undoOk = true;
+    } catch (_) {}
+    results['I-undo-restore'] = { ok: undoOk, note: undoOk ? '' : '되돌리기 실패' };
+  } finally {
+    await ctx.close();
+  }
+});
+
 // H: 프레임 손잡이 끌기 → 크기 변화 · 화면 잘림 없음
 test('H 프레임 손잡이 끌기 — 크기 변화 · 잘림 없음', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
