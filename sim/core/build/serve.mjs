@@ -29,6 +29,7 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
 
 const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
+const HOST = process.env.SIM_HOST ?? '127.0.0.1';
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
   : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
@@ -282,9 +283,9 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found: ' + urlPath);
 });
 
-server.listen(PORT, () => {
-  console.log(`[serve] shell: http://localhost:${PORT}/`);
-  console.log(`[serve] dev-host: http://localhost:${PORT}/dev-host.html`);
+server.listen(PORT, HOST, () => {
+  console.log(`[serve] shell: http://${HOST}:${PORT}/`);
+  console.log(`[serve] dev-host: http://${HOST}:${PORT}/dev-host.html`);
   console.log(`[serve] inbox: ${INBOX_DIR}`);
   console.log(`[serve] outDir: ${OUT_DIR}`);
 });
