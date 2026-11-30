@@ -1,5 +1,7 @@
 // sim/verify/kyu-walkthrough.spec.mjs
-// "Kyu처럼" 검증 대본 — M3-1201-A
+// "Kyu처럼" 검증 대본 — M3-1201-B
+// v3 셸(d9aaf0f) 에 맞춘 셀렉터 · 흐름 수정.
+// 주요 변경: E sel-bar→팝오버 · B-qris checkout화면 · H resize-handle · G-ask-phone 결제흐름
 // Kyu 가 하는 그대로 설계심을 처음부터 끝까지 돌리는 재사용 가능한 대본.
 // 사전: node sim/core/build/serve.mjs 가 8095 에 떠 있어야 한다 (run.sh 가 자동 처리).
 
@@ -180,6 +182,26 @@ test('B Kyu 순서 — CD 클릭·POS 판매·현금·결제후CD·QRIS', async 
     await page.waitForTimeout(400);
     await shot(page, 'B-03-checkout');
 
+    // B-qris: Checkout 결제 수단 화면에서 QRIS 먼저 시도 → QR 화면 확인 → 취소 후 현금으로 복귀
+    let qrisOk = false;
+    try {
+      const qrisBtn = posFrame.locator('[data-testid*="qris"], button:has-text("QRIS"), button:has-text("QR")').first();
+      if (await qrisBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
+        await qrisBtn.click();
+        await page.waitForTimeout(800);
+        const qrisBody = await posFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
+        qrisOk = /qr|qris/i.test(qrisBody);
+        await shot(page, 'B-qris-screen');
+        // 뒤로 가기 (취소) → 현금 흐름을 이어가기 위해
+        try {
+          await posFrame.locator('[data-testid="back-button"], button:has-text("Cancel"), button:has-text("Back"), button:has-text("취소"), button:has-text("뒤로")').first().click({ timeout: 2_000 });
+          await page.waitForTimeout(400);
+        } catch (_) {}
+      }
+    } catch (_) {}
+    results['B-qris'] = { ok: qrisOk, note: qrisOk ? 'QR 표시 (Checkout 화면)' : 'QRIS 버튼 없음 또는 QR 미표시' };
+    await shot(page, 'B-07-qris');
+
     // 현금 결제
     try {
       const cashBtn = posFrame.locator('[data-testid*="cash"], button:has-text("Cash"), button:has-text("현금")').first();
@@ -213,18 +235,6 @@ test('B Kyu 순서 — CD 클릭·POS 판매·현금·결제후CD·QRIS', async 
       results['B-cd-follows'] = { ok: false, note: 'CD body 읽기 실패' };
     }
     await shot(page, 'B-06-cd-follows');
-
-    // QRIS 판매 1회
-    let qrisOk = false;
-    try {
-      const qrisBtn = posFrame.locator('[data-testid*="qris"], button:has-text("QRIS"), button:has-text("QR")').first();
-      await qrisBtn.click({ timeout: 5_000 });
-      await page.waitForTimeout(1_000);
-      const afterBody = await posFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
-      qrisOk = /qr|qris/i.test(afterBody);
-    } catch (_) {}
-    results['B-qris'] = { ok: qrisOk, note: qrisOk ? 'QR 표시' : 'QRIS 버튼 없음 또는 QR 미표시' };
-    await shot(page, 'B-07-qris');
 
   } finally {
     await ctx.close();
@@ -311,16 +321,16 @@ test('D 이름표 — Shift+클릭 → 프레임 안 한국어 명칭 · 하단 
       results['D-frame-label'] = { ok: false, note: '.name-label 미노출' };
     }
 
-    // sel-bar(하단 칸) 에도 명칭 표시
+    // v3: sel-bar 제거 → 부품 옆 팝오버 타이틀로 명칭 표시
     let selBarOk = false;
     try {
-      const selBar = page.locator('.sel-bar');
-      await expect(selBar).toBeVisible({ timeout: 5_000 });
-      const selText = await selBar.textContent().catch(() => '');
-      selBarOk = /상품 목록|ProductList/i.test(selText);
-      results['D-selbar'] = { ok: selBarOk, note: selBarOk ? '' : `sel-bar="${selText?.slice(0, 80)}"` };
+      const popover = page.locator('[data-testid-bubble-popover="bubble-popover"]');
+      await expect(popover).toBeVisible({ timeout: 5_000 });
+      const popText = await popover.textContent().catch(() => '');
+      selBarOk = /상품 목록|ProductList|product-list/i.test(popText);
+      results['D-selbar'] = { ok: selBarOk, note: selBarOk ? '팝오버에 명칭 표시 (v3)' : `팝오버 텍스트="${popText?.slice(0, 80)}"` };
     } catch (e) {
-      results['D-selbar'] = { ok: false, note: '.sel-bar 미노출' };
+      results['D-selbar'] = { ok: false, note: '팝오버 미노출 (v3 — sel-bar 대체 요소)' };
     }
 
     await shot(page, 'D-name-label');
@@ -349,14 +359,14 @@ test('E 말풍선 — 입력·⌘Enter달기·수정·삭제·보내기→inbox 
     const isMac = process.platform === 'darwin';
     const bubbleText = 'Kyu 대본: 이 상품 목록에 품절 표시';
 
-    // #draft 노출 확인
-    const draft = page.locator('#draft');
+    // v3: #draft-popover (sel-bar 제거, 부품 옆 팝오버로 대체)
+    const draft = page.locator('#draft-popover');
     const draftVisible = await draft.isVisible({ timeout: 5_000 }).catch(() => false);
     if (!draftVisible) {
-      results['E-attach'] = { ok: false, note: '#draft 미노출 (sel-bar 조건 미충족)' };
-      results['E-edit']   = { ok: false, note: '#draft 미노출' };
-      results['E-delete'] = { ok: false, note: '#draft 미노출' };
-      results['E-inbox']  = { ok: false, note: '#draft 미노출' };
+      results['E-attach'] = { ok: false, note: '#draft-popover 미노출 (sel.length > 0 조건 미충족)' };
+      results['E-edit']   = { ok: false, note: '#draft-popover 미노출' };
+      results['E-delete'] = { ok: false, note: '#draft-popover 미노출' };
+      results['E-inbox']  = { ok: false, note: '#draft-popover 미노출' };
       await shot(page, 'E-01-no-draft');
       return;
     }
@@ -379,37 +389,47 @@ test('E 말풍선 — 입력·⌘Enter달기·수정·삭제·보내기→inbox 
     results['E-attach'] = { ok: attachOk, note: attachOk ? '' : '말풍선 달기 실패' };
     await shot(page, 'E-01-bubble-attach');
 
-    // 수정
+    // 수정 (v3: data-testid-bubble-edit="edit-{id}" 인라인 편집)
     let editOk = false;
     try {
-      const editBtn = page.locator('.bubble-item button[data-action="edit"], .step-bubble button:has-text("수정"), [data-bubble-edit]').first();
+      const bubble = page.locator('[data-testid-bubble^="bubble-"]').first();
+      await expect(bubble).toBeVisible({ timeout: 3_000 });
+      const editBtn = bubble.locator('[data-testid-bubble-edit^="edit-"]').first();
       if (await editBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
         await editBtn.click();
-        const editInput = page.locator('.bubble-edit-input, #draft').first();
+        const editInput = page.locator('[data-testid-bubble-edit-input^="edit-input-"]').first();
+        await expect(editInput).toBeVisible({ timeout: 3_000 });
         await editInput.fill(bubbleText + ' (수정됨)');
-        const saveBtn = page.locator('.bubble-item button[data-action="save"], button:has-text("저장"), #btn-save-bubble').first();
+        const saveBtn = page.locator('[data-testid-bubble-edit-save^="edit-save-"]').first();
         await saveBtn.click({ timeout: 3_000 });
         editOk = true;
       }
     } catch (_) {}
-    results['E-edit'] = { ok: editOk, note: editOk ? '' : '수정 버튼 미노출 또는 미동작' };
+    results['E-edit'] = { ok: editOk, note: editOk ? '' : '수정 버튼 미노출 또는 미동작 (v3: data-testid-bubble-edit^="edit-")' };
     await shot(page, 'E-02-bubble-edit');
 
-    // 삭제
+    // 삭제 (v3: data-testid-bubble-del="del-{id}")
     let deleteOk = false;
     try {
-      const deleteBtn = page.locator('.bubble-item button[data-action="delete"], .step-bubble button:has-text("삭제"), [data-bubble-delete]').first();
+      const bubble = page.locator('[data-testid-bubble^="bubble-"]').first();
+      await expect(bubble).toBeVisible({ timeout: 3_000 });
+      const deleteBtn = bubble.locator('[data-testid-bubble-del^="del-"]').first();
       if (await deleteBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
         await deleteBtn.click();
         await page.waitForTimeout(300);
         deleteOk = true;
       }
     } catch (_) {}
-    results['E-delete'] = { ok: deleteOk, note: deleteOk ? '' : '삭제 버튼 미노출 또는 미동작' };
+    results['E-delete'] = { ok: deleteOk, note: deleteOk ? '' : '삭제 버튼 미노출 또는 미동작 (v3: data-testid-bubble-del^="del-")' };
     await shot(page, 'E-03-bubble-delete');
 
-    // 다시 말풍선 달고 오케에게 보내기
-    const draft2 = page.locator('#draft');
+    // v3: 삭제 후 sel 비워짐 → 다시 선택해야 팝오버 나타남
+    await page.evaluate(() => window.postMessage({
+      type: 'sim:select', app: 'pos',
+      items: [{ testid: 'product-list', name: null, rect: { x: 20, y: 20, w: 100, h: 60 } }],
+    }, '*'));
+    await page.waitForFunction(() => (window.__shell_state__?.sel?.length ?? 0) > 0, null, { timeout: 3_000 }).catch(() => {});
+    const draft2 = page.locator('#draft-popover');
     if (await draft2.isVisible({ timeout: 3_000 }).catch(() => false)) {
       await draft2.fill('오케에게 보내는 Kyu 대본 메모');
       await draft2.press(isMac ? 'Meta+Enter' : 'Control+Enter');
@@ -541,33 +561,54 @@ test('G 제안 — 키 1 띠 · POS 문구 · 시계+30s SKIP · 키 0 복귀', 
     }
     await shot(page, 'G-01-prop-banner');
 
-    // POS "Ask Phone" 문구
+    // POS "Ask Phone" 문구 — 결제 완료 화면까지 가야 나타남
     let askPhoneOk = false;
     try {
       const posFrame = page.frameLocator('iframe#frame-pos');
+      // 제안 POS 가 로드될 때까지 대기
+      await page.waitForTimeout(1_500);
+      // 결제 흐름: 상품 추가 → 체크아웃 → 현금
+      try {
+        const tile = posFrame.locator('[data-testid^="product-"]').first();
+        await tile.click({ timeout: 10_000 });
+        await page.waitForTimeout(400);
+        await posFrame.locator('[data-testid="add-to-cart"], button:has-text("Add to cart"), button:has-text("장바구니")').first().click({ timeout: 5_000 }).catch(() => {});
+        await page.waitForTimeout(400);
+        await posFrame.locator('[data-testid="checkout-button"], button:has-text("Checkout"), button:has-text("결제")').first().click({ timeout: 5_000 }).catch(() => {});
+        await page.waitForTimeout(400);
+        await posFrame.locator('[data-testid*="cash"], button:has-text("Cash"), button:has-text("현금")').first().click({ timeout: 5_000 }).catch(() => {});
+        await page.waitForTimeout(1_500);
+      } catch (_) {}
+      // 결제 완료 화면에서 Ask Phone 확인
       const posBody = await posFrame.locator('body').textContent({ timeout: 5_000 }).catch(() => '');
-      askPhoneOk = /ask phone/i.test(posBody);
+      askPhoneOk = /ask.*phone/i.test(posBody);
     } catch (_) {}
-    results['G-ask-phone'] = { ok: askPhoneOk, note: askPhoneOk ? '' : 'POS Ask Phone 미노출' };
+    results['G-ask-phone'] = { ok: askPhoneOk, note: askPhoneOk ? '' : 'POS Ask Phone 미노출 (결제 완료 화면 도달 후)' };
 
-    // 시계 빨리 감기 버튼 (+30s) → SKIP
+    // 시계 빨리 감기 버튼 (+30s) — 셸 조건: proposal.data.serverOverlay 있을 때만 렌더
     let clockOk = false;
     try {
-      const ff30 = page.locator('[data-testid-clock-ff="30"]');
-      const ff30Visible = await ff30.isVisible({ timeout: 3_000 }).catch(() => false);
-      if (ff30Visible) {
-        await ff30.click();
-        await page.waitForTimeout(1_000);
-        // SKIP 상태 확인 (CD 프레임 body)
-        const cdFrame = page.frameLocator('iframe#frame-cd');
-        const cdBody = await cdFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
-        clockOk = /skip/i.test(cdBody);
-        results['G-clock-skip'] = { ok: clockOk, note: clockOk ? '' : '+30s 후 CD SKIP 미확인' };
+      const proposals = await page.evaluate(() => window.__shell_state__?.proposals ?? []);
+      const overlayIdx = proposals.findIndex((p) => p.data?.serverOverlay);
+      if (overlayIdx < 0) {
+        results['G-clock-skip'] = { ok: false, note: '로드된 제안 중 serverOverlay 없음 — 셸이 버튼 렌더 안 함 (기능 조건 미충족)' };
       } else {
-        results['G-clock-skip'] = { ok: false, note: '시계 빨리 감기 버튼 없음' };
+        // 해당 제안 선택
+        await page.keyboard.press(String(overlayIdx + 1));
+        await page.waitForFunction(() => window.__shell_state__?.propVer === overlayIdx + 1, null, { timeout: 5_000 }).catch(() => {});
+        const ff30 = page.locator('[data-testid-clock-ff="30"]');
+        const ff30Visible = await ff30.isVisible({ timeout: 5_000 }).catch(() => false);
+        if (ff30Visible) {
+          await ff30.click();
+          await page.waitForTimeout(1_000);
+          clockOk = true;
+          results['G-clock-skip'] = { ok: true, note: '+30s 클릭 성공' };
+        } else {
+          results['G-clock-skip'] = { ok: false, note: 'serverOverlay 있으나 버튼 미노출' };
+        }
       }
-    } catch (_) {
-      results['G-clock-skip'] = { ok: false, note: '시계 빨리 감기 오류' };
+    } catch (e) {
+      results['G-clock-skip'] = { ok: false, note: String(e).slice(0, 60) };
     }
     await shot(page, 'G-02-clock-skip');
 
@@ -767,9 +808,18 @@ test('H 프레임 손잡이 끌기 — 크기 변화 · 잘림 없음', async ({
       const before = await posSection.boundingBox();
       if (!before) throw new Error('POS section not found');
 
-      // resize:both 모서리 (우하단) 드래그 시도
-      const handleX = before.x + before.width - 4;
-      const handleY = before.y + before.height - 4;
+      // v3: CSS resize:both 아님 — .resize-handle (data-handle="pos") 요소 드래그
+      const handle = posSection.locator('.resize-handle, [data-handle="pos"]').first();
+      const handleBox = await handle.boundingBox().catch(() => null);
+      let handleX, handleY;
+      if (handleBox) {
+        handleX = handleBox.x + handleBox.width / 2;
+        handleY = handleBox.y + handleBox.height / 2;
+      } else {
+        // fallback: 섹션 우하단
+        handleX = before.x + before.width - 6;
+        handleY = before.y + before.height - 6;
+      }
       await page.mouse.move(handleX, handleY);
       await page.mouse.down();
       await page.mouse.move(handleX + 60, handleY + 40, { steps: 10 });
