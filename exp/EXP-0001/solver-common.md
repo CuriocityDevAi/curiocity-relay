@@ -23,3 +23,9 @@
 
 ## 공통 금지
 러너 재시작 · Kyu 폴더 `~/projects/agilo-fork-test` · `~/projects/storeport` · `~/projects/kyu-display` · 8081·8082 포트 · iMac 리허설 dispatch · 워크트리 삭제 · master 로의 PR·머지.
+
+## storeport 과제(G-S*) 추가 규칙 (2026-11-30 오케)
+- 워크트리: tasks 준비 명령처럼 `~/projects/storeport` 에서 `git worktree add` 하되 위치는 `~/curiocity-live/<자기 프롬프트 ID>` (tasks 의 `G-S?-풀이` 폴더 이름 대신). node_modules 는 심링크로 읽기만.
+- `~/projects/storeport` 자체의 체크아웃·브랜치·파일은 바꾸지 않는다(worktree 추가와 심링크 대상 읽기만 허용 · 위 "공통 금지" 의 Kyu 폴더 조항은 이 두 동작만 예외).
+- 테스트: 위 작업 3 의 `npx vitest run` 대신 tasks 파일의 "기존 테스트 실행" 명령.
+- 로컬 PostgreSQL 을 쓰는 통합 테스트(G-S3)는 동시에 한 허브만 돌린다(오케가 발부로 조정).
