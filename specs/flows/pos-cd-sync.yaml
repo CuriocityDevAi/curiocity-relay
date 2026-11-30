@@ -1,0 +1,753 @@
+version: "1.0"
+generated: "2026-11-30"
+scope: >
+  결제 화면 진입 → 결제수단(현금·카드·QRIS) → 번호 입력(손님 화면 키패드·POS 칩) →
+  확인/Re-enter/Skip → 결제 완료 → 영수증 → Hand over → 다음 손님.
+  계산대 1대 + 손님 화면 1대 · 다중 손님 점유(occupancy) 포함.
+
+legend:
+  status:
+    결정됨: "결정 문서 존재 + 현재 코드가 결정과 일치"
+    코드 불일치: "결정 문서 존재 + 현재 코드가 결정과 다름 (버그 또는 미구현)"
+    결정 충돌: "결정 문서 2개 이상이 서로 다른 답을 제시"
+    미정: "결정 문서에서 이 케이스에 대한 정답을 찾지 못함"
+  cd_flow_states:
+    none: "번호 입력 없음"
+    entering_empty: "입력 화면 열렸으나 숫자 없음"
+    entering_partial: "숫자 1자 이상 입력 · OK 전"
+    first_visit: "입력 완료 · 첫 방문 판정"
+    confirming: "OK 눌렀음 · Yes 전"
+    confirmed: "Yes 눌렀음"
+    skipped: "Skip 눌렀음"
+  pos_phase_states:
+    building: "Sell/Cart/Checkout (결제수단 선택 전)"
+    tendering: "결제수단 화면 (Cash/Card/QRIS/Split)"
+    paid: "Payment successful"
+    failed: "결제 실패 또는 취소"
+  cd_occupancy:
+    none: "paid 주문 없음"
+    in_progress: "entering/first_visit/confirming OR confirmed+earned<5s OR skipped<5s"
+    finished: "earned≥5s OR skipped≥5s"
+    released: "cd_released_at 세팅됨"
+
+entries:
+
+  # ───────────────────────────────────────────────
+  # A. Building phase (Sell / Cart / Checkout)
+  # ───────────────────────────────────────────────
+
+  - id: PAY-BUILD-01
+    given:
+      pos_phase: building
+      cd_flow: none
+      pos_screen: "Sell 탭 / Cart 시트 / Checkout 화면"
+    when: "POS 에서 상품을 담거나 Checkout 화면을 보고 있음"
+    expect:
+      cd_shows: "order-list 패널 (Enter phone number 버튼 비활성)"
+      pos_chip: "Cart·Checkout 화면에서 ① Ask phone 상태 칩 표시 · Sell 탭에서는 칩 없음"
+      locked: "없음"
+      server_saved: "없음"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:19 (매핑 테이블 1행 building+none);
+      specs/screens/customer-display.md CD-ORDER-LIST;
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:88 (building+none→order-list);
+      storeport/apps/customer-display/src/components/cd-sync/OrderList.tsx;
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:72
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-BUILD-02
+    given:
+      pos_phase: building
+      cd_flow: none
+      pos_screen: "Cart 시트 또는 Checkout 화면"
+    when: "캐셔가 POS 칩의 ① Ask phone 버튼을 누름 (building phase)"
+    expect:
+      cd_shows: "미정 — 결제수단 화면(tendering)이 아닌 상태에서 start_entry 호출 시 CD 화면 명세 없음"
+      pos_chip: "미정"
+      locked: "없음"
+      server_saved: "미정"
+    source: >
+      specs/screens/customer-display.md 레이아웃 테이블에 building+flow≠none 행 없음;
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE (Cart·Checkout 7화면 중 2개)
+    code: "미확인"
+    status: 미정
+    kyu_decision: null
+
+  # ───────────────────────────────────────────────
+  # B. Tendering phase
+  # ───────────────────────────────────────────────
+
+  - id: PAY-TEND-CASH-01
+    given:
+      pos_phase: tendering
+      cd_flow: none
+      tender: cash
+    when: "POS 에서 Cash payment 화면 진입"
+    expect:
+      cd_shows: "order-list 패널 · 우측 1/3 에 Enter phone number 버튼 활성"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "없음"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:19 (매핑 테이블 2행 tendering+none+cash/card);
+      specs/screens/customer-display.md 레이아웃 테이블;
+      specs/screens/pos-payment-flow.md TENDER-CASH-HDR-PHONE
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts (tendering+none+cash→order-list);
+      agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:402-415
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-TEND-CARD-01
+    given:
+      pos_phase: tendering
+      cd_flow: none
+      tender: card
+    when: "POS 에서 Card payment 화면 진입"
+    expect:
+      cd_shows: "order-list 패널 · Enter phone number 버튼 활성 (cash 와 동일)"
+      pos_chip: "① Ask phone"
+      locked: "없음"
+      server_saved: "없음"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:19 (tendering+none+cash/card 동일 행);
+      specs/screens/customer-display.md 레이아웃 테이블
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts (tendering+none+card→order-list);
+      agilo-medusa-pos-fork/app/checkout/tender-cash/[draftOrderId].tsx:402-415 (Card 는 Cash 화면 재사용)
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-TEND-SPLIT-01
+    given:
+      pos_phase: tendering
+      cd_flow: none
+      tender: split
+    when: "POS 에서 나눠결제(Split tender) 화면 진입"
+    expect:
+      cd_shows: "CD 좌 1/3 = 남은 금액(left-remaining); 우 2/3 = 주문내역 + Enter phone 활성"
+      pos_chip: "① Ask phone"
+      locked: "없음"
+      server_saved: "없음"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:36 결정 6 "나눠 결제 중엔 좌 1/3 에 남은 금액";
+      specs/screens/customer-display.md CD-LEFT-REMAINING;
+      specs/screens/pos-payment-flow.md SPLIT-HDR-PHONE
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:179-199 (left-remaining);
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:74 (split 분기)
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-TEND-QRIS-PRE-01
+    given:
+      pos_phase: tendering
+      cd_flow: none
+      tender: qris
+      qr_string: "없음 (Generate QR 누르기 전)"
+    when: "POS 에서 QRIS payment 화면 진입 (QR 생성 전)"
+    expect:
+      cd_shows: "qris-full 패널 (placeholder 'Preparing…') · Enter phone number 버튼 활성"
+      pos_chip: "① Ask phone"
+      locked: "없음"
+      server_saved: "없음"
+    source: >
+      decision-qris-phone-ab-20261129.md A "QRIS 를 고르는 순간부터(Generate QR 전) 활성 — Cash·Card 와 동일";
+      specs/screens/customer-display.md CD-ENTER-PHONE-BTN (11-29 05:01 AB 확정)
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:66-78 (qris-full 분기);
+      decision-kyu-cd-test-20261130-0016.md B1: 2026-11-30 00:16 실기에서 Enter phone 비활성 확인 (버그 재현)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-TEND-QRIS-QR-01
+    given:
+      pos_phase: tendering
+      cd_flow: none
+      tender: qris
+      qr_string: "있음 (Generate QR 완료 후)"
+    when: "POS QRIS 화면에서 Generate QR 완료"
+    expect:
+      cd_shows: "qris-full 패널 (큰 QR + 금액 + 작은 장바구니 + Enter phone 활성)"
+      pos_chip: "① Ask phone"
+      locked: "없음"
+      server_saved: "qr_string, payment_reference"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md 결정 4 "QRIS: QR 큰 레이아웃";
+      decision-cd-pos-sync-v4-20261126.md V4-4;
+      specs/screens/customer-display.md CD-QRIS-QR
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:66-78 (qris-full);
+      storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:129-178 (left-qris)
+    status: 결정됨
+    kyu_decision: null
+
+  # ───────────────────────────────────────────────
+  # C. Phone entry flow
+  # ───────────────────────────────────────────────
+
+  - id: PAY-PHONE-ASK-01
+    given:
+      pos_phase: tendering
+      cd_flow: none
+      tender: "cash 또는 card 또는 qris"
+    when: "캐셔가 POS 칩 ① Ask phone 버튼 클릭 (또는 CD의 Enter phone 버튼)"
+    expect:
+      cd_shows: "keypad 패널 (entering_empty) · 입력창 '08' 미리 채움 · 좌 패널 = screen-name(cash/card) 또는 큰 QR(qris)"
+      pos_chip: "② Waiting (회색 · 점 3개 · '…')"
+      locked: "없음"
+      server_saved: "phone_entry_open: true · customer_flow.state=entering"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:10 핵심 화면 2번;
+      decision-cd-pos-sync-v4-20261126.md V4-8 (캐셔가 언제든 열 수 있음);
+      specs/screens/customer-display.md CD-KEYPAD (08 미리 채움 = Kyu 11-27 13:01 승인);
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE ①②
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/KeypadPanel.tsx:92;
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:72 (start_entry);
+      agilo-medusa-pos-fork (fork#276 머지 6eb28bd)
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-WAIT-01
+    given:
+      pos_phase: tendering
+      cd_flow: entering_empty
+    when: "CD 키패드가 열렸으나 손님이 아직 아무 숫자도 누르지 않음"
+    expect:
+      cd_shows: "keypad 패널 · 입력창 '08' · 나머지 비어 있음"
+      pos_chip: "② Waiting (회색 · '…') — '08' 외 추가 입력 없는 한 ③ Typing 으로 가지 않음"
+      locked: "없음"
+      server_saved: "phone_partial='' 또는 null"
+    source: >
+      decision-cd-pos-sync-v2-20261126.md POS-1 "손님 키패드가 떴지만 아직 아무것도 안 누름 → Waiting for customer";
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE ②
+    code: >
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:72 (CustomerFlowChip 분기);
+      storeport/apps/customer-display/src/components/cd-sync/KeypadPanel.tsx
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-TYPE-01
+    given:
+      pos_phase: tendering
+      cd_flow: entering_partial
+    when: "손님이 CD 키패드에서 숫자를 누르는 중"
+    expect:
+      cd_shows: "keypad 패널 · 입력창 현재까지 입력된 번호"
+      pos_chip: "③ Typing (파랑 · '입력 중인 번호' + '…' 점 3개 애니메이션)"
+      locked: "없음"
+      server_saved: "phone_partial=현재 입력 번호 (실시간 · 0.3s 이내 반영 목표)"
+    source: >
+      decision-cd-pos-sync-v2-20261126.md POS-2 🔴 "입력 중 칩에 손님이 누른 숫자를 실시간 표시 + '…'";
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE ③;
+      decision-kyu-cd-realtime-20261130-0000.md "0.3초 이내 전달 목표"
+    code: >
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:227-243 (실시간 숫자 복구 11-26);
+      decision-kyu-cd-test-20261129-2116.md B7: 2026-11-29 실기에서 "081380442480" 번호 전체 노출 · 점(…) 없음 확인 (버그)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-PHONE-OK-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: "entering_partial 또는 entering_empty"
+    when: "손님이 CD 키패드에서 OK 버튼 누름"
+    expect:
+      cd_shows: "first_visit 패널(신규 고객) 또는 confirm 패널(기존 고객) · 번호 전체 + 현재 포인트 잔액 표시"
+      pos_chip: "입력 중이던 상태 → '…' 점 계속 (또는 Awaiting confirm)"
+      locked: "없음"
+      server_saved: "phone_partial=번호 전체 · customer_flow.state=first_visit 또는 confirming"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:8 "입력된 전화번호를 보여주면서 기존 포인트 점수도 보여주고";
+      specs/screens/customer-display.md CD-FIRST-VISIT · CD-CONFIRM
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx:47,63,82,91,102;
+      storeport/apps/customer-display/src/components/cd-sync/FirstVisitPanel.tsx:23,54,63,74
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-CHANGE-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: "confirming 또는 first_visit"
+    when: "손님이 CD 확인 화면에서 '번호 수정' (Change number) 버튼 누름"
+    expect:
+      cd_shows: "keypad 패널 (입력창에 이전 번호 미리 채움)"
+      pos_chip: "③ Typing 복귀"
+      locked: "없음"
+      server_saved: "customer_flow.state=entering · phone_partial=이전 번호"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:28 "확인 화면: [번호 수정]";
+      decision-kyu-basic-flow-20261129-1441.md "번호 입력 이어쓰기";
+      specs/screens/customer-display.md CD-CONFIRM · CD-KEYPAD
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/ConfirmPanel.tsx:102 (change-number-button);
+      storeport/apps/customer-display/src/components/cd-sync/KeypadPanel.tsx
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-CONF-PAID-01
+    given:
+      pos_phase: paid
+      cd_flow: confirming
+    when: "손님이 CD 확인 화면에서 '맞아요' (Yes) 버튼 누름 · 결제는 이미 완료됨"
+    expect:
+      cd_shows: "earned 패널 (Points earned! · 적립액 · 새 잔액) · 좌 1/3 mini 영수증"
+      pos_chip: "④ Done (초록 · 체크 · '0813-****-2480 · +Rp N' · Re-enter 버튼)"
+      locked: "없음"
+      server_saved: "customer_flow.state=confirmed · loyalty_points_earned=N"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:12 "Point earned 의 전제조건은, 결제가 성공이면서, 전화번호를 고객이 확인한 경우에만";
+      decision-cd-pos-sync-v2-20261126.md POS-3 "적립 완료 칩: ✓ + 번호 + +Rp N";
+      specs/screens/customer-display.md CD-EARNED;
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE ④
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/EarnedPanel.tsx:23,32;
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:60 (confirmed+paid→earned);
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276)
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-CONF-BEFORE-01
+    given:
+      pos_phase: tendering
+      cd_flow: confirming
+    when: "손님이 CD 에서 Yes 누름 · 결제가 아직 진행 중 (pending)"
+    expect:
+      cd_shows: "confirmed 상태 유지 · 결제 완료 시 earned 패널로 전환"
+      pos_chip: "④ Done (초록 · 체크) · 결제 완료 후에 earned 금액 표시"
+      locked: "없음"
+      server_saved: "customer_flow.state=confirmed"
+    source: >
+      decision-cd-pos-sync-case2-20261126.md 2-B ✅ "번호 입력 도중 결제 완료 → 키패드 유지 + 좌 영수증 → 확인 → Point earned";
+      decision-cd-pos-sync-flow-20261125.md:12 "전화번호 확인까지 했는데 결제가 POS쪽에서 실패하면 결제 실패 메세지"
+    code: >
+      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts (deriveCdOccupancy);
+      storeport/apps/commerce-core/src/lib/customer-flow/orchestrator.ts
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-EARN-PRE-BUG-01
+    given:
+      pos_phase: tendering
+      cd_flow: "confirmed (YES 눌렀음 · 결제 webhook 전)"
+      tender: qris
+    when: "손님이 CD 에서 Yes 누름 → confirmed 상태 → 그 뒤 QRIS 결제 webhook 도착"
+    expect:
+      cd_shows: "earned 패널 · 올바른 적립액 (예: +Rp 180)"
+      pos_chip: "④ Done + +Rp 180"
+      locked: "없음"
+      server_saved: "loyalty_points_earned=N (결제 완료 금액 기준 계산)"
+    source: >
+      decision-kyu-cd-test-20261129-2116.md B2 ✅(확인 후) vs B3 🔴(확인 전) 비교;
+      specs/screens/customer-display.md CD-EARNED "결제가 성공이면서 전화번호를 확인한 경우에만"
+    code: >
+      decision-kyu-cd-test-20261129-2116.md B3: "confirmed before payment → +Rp 0 · New balance Rp 0" 버그 확인;
+      storeport/apps/commerce-core/src/modules/register_session/service.ts (loyalty 계산 타이밍 미확인)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-PHONE-SKIP-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: entering_partial
+    when: "손님이 CD 키패드에서 Skip 버튼 누름"
+    expect:
+      cd_shows: "skipped 패널 (5초 표시) · 하단 'Enter phone number' 재입력 버튼 · 5초 후: paid이면 mini-receipt+재입력 유지 / 아직 tendering이면 order-list 복귀"
+      pos_chip: "⑤ Skipped (회색 · Ask again 버튼)"
+      locked: "없음"
+      server_saved: "customer_flow.state=skipped · cd_occupancy_state=in_progress (5초 이내) → finished"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:32 결정 1 "[건너뛰기]";
+      decision-qris-phone-ab-20261129.md B 확정 "Skipped 화면 약 5초 + 재입력 버튼";
+      decision-cd-occupancy-20261129.md 규칙 9;
+      specs/screens/customer-display.md CD-SKIPPED
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/SkippedPanel.tsx;
+      storeport/apps/customer-display/app/index.tsx:434-453 (현재 3000ms · 5000ms 로 변경 필요 M0-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-PHONE-REENTER-01
+    given:
+      pos_phase: "paid 또는 tendering"
+      cd_flow: confirmed
+    when: "캐셔가 POS 칩 ④ Re-enter 버튼 클릭"
+    expect:
+      cd_shows: "keypad 패널 (입력창에 이전 확인된 번호 미리 채움 · OK 만 누르면 바로 confirm)"
+      pos_chip: "③ Typing (이전 번호 + '…')"
+      locked: "없음"
+      server_saved: "customer_flow.state=entering · phone_partial=이전 번호 (customer_phone 보존)"
+    source: >
+      decision-cd-pos-sync-v4-20261126.md V4-8 "OK 누르고나서도 잘못 입력했다고 할 수 있으니, 캐시어가 번호 입력 화면을 보여줄 수 있는 버튼";
+      decision-kyu-basic-flow-20261129-1441.md "번호를 입력하다 만 경우 … 자기가 넣었던 숫자까지 들어간 상태";
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE ④ (customer_phone 보존 v1.4 §2.1)
+    code: >
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276 Re-enter 버튼);
+      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/phone-entry/route.ts
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PHONE-ASKAGAIN-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: "skipped 또는 unconfirmed"
+    when: "캐셔가 POS 칩 ⑤ Ask again 버튼 클릭"
+    expect:
+      cd_shows: "keypad 패널 (이전에 입력하다 만 번호가 있으면 미리 채워진 상태 · 없으면 '08')"
+      pos_chip: "② Waiting 복귀 (entering_empty) 또는 ③ Typing (entering_partial)"
+      locked: "없음"
+      server_saved: "customer_flow.state=entering · phone_partial=이전 partial 복원"
+    source: >
+      specs/screens/pos-payment-flow.md POS-HDR-PHONE ⑤ (Ask again → start_entry);
+      decision-kyu-basic-flow-20261129-1441.md "번호 입력 이어쓰기 · 같은 주문 안에서만";
+      decision-cd-occupancy-20261129.md 규칙 9 "재입력 누르면 'in_progress' 재진입"
+    code: >
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx (fork#276 Ask again 버튼);
+      partial 이어쓰기 구현 여부 미확인 (M0-1129-E P2 대상)
+    status: 코드 불일치
+    kyu_decision: null
+
+  # ───────────────────────────────────────────────
+  # D. Paid phase
+  # ───────────────────────────────────────────────
+
+  - id: PAY-PAID-CASE1-01
+    given:
+      pos_phase: paid
+      cd_flow: none
+    when: "결제 완료 (경우 1 · 번호 입력 없었음)"
+    expect:
+      cd_shows: >
+        1단계: receipt-full (영수증 전체 화면);
+        2단계(~즉시): 영수증이 좌 1/3 로 밀림 + 우 2/3 'Payment complete' 패널;
+        3단계(3초 뒤): 키패드가 우 2/3 로 슬라이드-인 (sheet 느낌)
+      pos_chip: "① Ask phone"
+      locked: "없음"
+      server_saved: "payment_phase=paid"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:11 경우 1 "영수증 출력을 다 보여주고나서 3초 후에 … 1/3 … 2/3";
+      decision-cd-pos-sync-v2-20261126.md CD-2·CD-4;
+      specs/screens/customer-display.md CD-RECEIPT-FULL · CD-PAYMENT-COMPLETE
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:82 (paid+none→receipt-full);
+      storeport/apps/customer-display/src/components/cd-sync/PaymentCompletePanel.tsx:43,47,67
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PAID-CASE2-01
+    given:
+      pos_phase: paid
+      cd_flow: "entering_partial 또는 confirming (경우 2 · 번호 입력 중에 결제 완료)"
+    when: "결제 완료 (경우 2 · 번호 입력 흐름 진행 중)"
+    expect:
+      cd_shows: "좌 1/3 에 mini 영수증이 슬라이드-인 · 우 2/3 는 keypad / confirm 패널 유지"
+      pos_chip: "③ Typing 또는 'Awaiting confirm' (기존 상태 유지)"
+      locked: "없음"
+      server_saved: "payment_phase=paid · customer_flow.state 유지"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:11 경우 2 "좌 1/3 에 영수증 출력 · 우는 진행 유지";
+      decision-cd-pos-sync-case2-20261126.md 2-A ✅ · 2-B ✅
+    code: >
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts (paid+entering/confirming 분기);
+      storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:214 (mini-receipt)
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PAID-CONF-01
+    given:
+      pos_phase: paid
+      cd_flow: confirmed
+    when: "paid 상태에서 손님이 이미 번호 확인됨 (또는 확인과 동시에 paid)"
+    expect:
+      cd_shows: "좌 1/3 mini 영수증 · 우 2/3 earned 패널 (Points earned! · +Rp N)"
+      pos_chip: "④ Done (초록 · Re-enter)"
+      locked: "없음"
+      server_saved: "loyalty_points_earned=N · cd_occupancy_state=in_progress"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:19 (매핑 테이블 paid+confirmed → ④ 포인트 적립);
+      specs/screens/customer-display.md CD-EARNED
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/EarnedPanel.tsx;
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:60
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PAID-SKIP-01
+    given:
+      pos_phase: paid
+      cd_flow: skipped
+    when: "paid 상태에서 손님이 Skip 했음 (또는 Skipped 상태로 결제 완료)"
+    expect:
+      cd_shows: "skipped 패널 5초 → 5초 뒤 mini-receipt + 'Enter phone number' 재입력 버튼 (Welcome 화면 금지)"
+      pos_chip: "⑤ Skipped + Ask again"
+      locked: "없음"
+      server_saved: "cd_occupancy_state=in_progress (5초 이내) → finished 후에도 mini-receipt 유지"
+    source: >
+      decision-qris-phone-ab-20261129.md B "결제 완료 뒤 5초가 지나도 Welcome 이 아니라 영수증 + Enter phone number 버튼 화면";
+      decision-cd-occupancy-20261129.md 규칙 9 "Skipped = '끝남' · 영수증+재입력 버튼 유지";
+      specs/screens/customer-display.md CD-SKIPPED
+    code: >
+      storeport/apps/customer-display/app/index.tsx:434-453 (3000ms · paid 분기 없음 · 5000ms + paid 분기 갱신 필요 M0-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-PAID-FAIL-01
+    given:
+      pos_phase: "failed 또는 cancelled"
+      cd_flow: confirmed
+    when: "결제 실패 또는 취소 · 손님은 이미 번호 확인함"
+    expect:
+      cd_shows: "failed 패널 (결제 실패 메시지) — earned 패널 대신"
+      pos_chip: "⑤ Skipped 또는 별도 fail 상태"
+      locked: "없음"
+      server_saved: "payment_phase=failed"
+    source: >
+      decision-cd-pos-sync-flow-20261125.md:12 "전화번호 확인까지 했는데, 결제가 POS쪽에서 실패하면 Point earned 화면에서는 결제 실패입니다 라는 메세지";
+      specs/screens/customer-display.md CD-FAILED
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/FailedPanel.tsx:13;
+      storeport/apps/customer-display/src/lib/cd-screen-selector.ts:61 (confirmed+failed→failed-panel)
+    status: 결정됨
+    kyu_decision: null
+
+  - id: PAY-PAID-RECEIPT-01
+    given:
+      pos_phase: paid
+      cd_flow: "none 또는 entering 등 (영수증 표시 중 어느 상태든)"
+    when: "CD 에 mini 영수증 또는 full 영수증 표시"
+    expect:
+      cd_shows: "POS 영수증과 완전히 같은 데이터 (로고·매장명·주소·영수증번호·일시·Order#·캐셔·품목·세금·결제수단·Received·QR·Thank you)"
+      pos_chip: "무관"
+      locked: "없음"
+      server_saved: "receipt_snapshot (공용 snapshot 소스)"
+    source: >
+      decision-cd-pos-sync-design-20261125.md "POS 영수증과 같은 내용·서식";
+      decision-cd-pos-sync-v2-20261126.md CD-3 🔴 "POS 영수증과 같은 모습(로고·매장 정보·영수증 번호·일시·주문번호·캐셔·품목·세금·결제수단·QR·Thank you)";
+      specs/screens/customer-display.md CD-RECEIPT-FORMAT "일치 (storeport #457·#458 머지 완료 · b22c2ed)"
+    code: >
+      storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:311-413;
+      storeport/apps/commerce-core/src/api/admin/pos/_shared/receipt-snapshot.ts (신설 #457·#458 머지)
+    status: 결정됨
+    kyu_decision: null
+
+  # ───────────────────────────────────────────────
+  # E. Occupancy (다중 손님 점유)
+  # ───────────────────────────────────────────────
+
+  - id: PAY-OCC-EARN-5S-01
+    given:
+      pos_phase: paid
+      cd_flow: confirmed
+      cd_occupancy: in_progress
+    when: "Points earned 패널 표시 후 5초 경과"
+    expect:
+      cd_shows: "earned 패널 계속 (유지) · cd_occupancy_state → 'finished'"
+      pos_chip: "④ Done 유지"
+      locked: "없음 → finished 가 되면 Hand over 차단 해제"
+      server_saved: "cd_occupancy_state=finished"
+    source: >
+      decision-cd-occupancy-20261129.md 용어 정의 "끝남 = Points earned 5초 경과";
+      specs/screens/customer-display.md CD-EARNED "5초 노출 뒤 cd_occupancy_state='finished'"
+    code: >
+      storeport/apps/commerce-core/src/modules/register_session/lifecycle.ts:203 (deriveCdOccupancy 구현됨);
+      storeport/apps/customer-display/src/components/cd-sync/EarnedPanel.tsx (5초 → finished 트리거 갱신 필요 M0-1129-F)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-SKIP-5S-01
+    given:
+      pos_phase: paid
+      cd_flow: skipped
+      cd_occupancy: in_progress
+    when: "skipped 패널 표시 후 5초 경과"
+    expect:
+      cd_shows: "mini-receipt + 'Enter phone number' 재입력 버튼 화면으로 전환 (Welcome 금지)"
+      pos_chip: "⑤ Skipped + Ask again"
+      locked: "없음"
+      server_saved: "cd_occupancy_state=finished"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 9 "Skipped 5초 → 영수증 + 다시 입력 버튼 화면 · '끝남'";
+      decision-qris-phone-ab-20261129.md B
+    code: >
+      storeport/apps/customer-display/app/index.tsx:434-453 (skipped 패널 타이머 3000ms · paid 분기 없음 · 갱신 필요 M0-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-HANDOVER-PROG-01
+    given:
+      pos_phase: paid
+      cd_occupancy: in_progress
+    when: "캐셔가 Payment successful 화면에서 Hand over 버튼 클릭"
+    expect:
+      cd_shows: "CD 는 현재 상태 그대로 (entering / confirming / earned 등) 유지 · CD 를 강제 초기화하지 않음"
+      pos_chip: "무관 (POS 는 Sell 탭으로 이동)"
+      locked: "없음"
+      server_saved: "cd_release_requested_at=now · cd_released_at=null (pending) · fulfilled=true"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 1 "Hand over: POS Sell 로. 손님 화면은 진행 중이면 그대로 두고 끝나는 순간 초기화";
+      specs/screens/pos-payment-flow.md SUCC-HAND-OVER (갱신 필요 M1-1129-G)
+    code: >
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:169-179 (onHandOver · request-cd-release 호출 아직 없음 M1-1129-G);
+      agilo-medusa-pos-fork (fork#307 가 Hand over → 무조건 즉시 CD 초기화 — 규칙 위반 · M1-1129-G 재작업)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-HANDOVER-FIN-01
+    given:
+      pos_phase: paid
+      cd_occupancy: finished
+    when: "캐셔가 Payment successful 화면에서 Hand over 버튼 클릭"
+    expect:
+      cd_shows: "CD 즉시 초기화 (다음 카트가 있으면 그 카트 화면 · 없으면 Welcome)"
+      pos_chip: "무관 (POS Sell 이동)"
+      locked: "없음"
+      server_saved: "cd_released_at=now"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 1 "이미 끝났으면 즉시 초기화";
+      specs/screens/pos-payment-flow.md SUCC-AUTO-RELEASE
+    code: >
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:169-179 (request-cd-release 호출 미구현 M1-1129-G);
+      storeport/apps/commerce-core/src/api/admin/pos/orders/[id]/request-cd-release/route.ts (신설 완료)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-RESET-ICON-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_occupancy: "in_progress 또는 finished 또는 none"
+    when: "캐셔가 번호 칩 왼쪽 초기화 아이콘 (RotateCcw) 클릭"
+    expect:
+      cd_shows: "CD 즉시 초기화 (상태 무관 · 강제 수단)"
+      pos_chip: "초기화 아이콘 사라짐 (또는 Ask phone ① 복귀)"
+      locked: "없음"
+      server_saved: "cd_released_at=now · 주문 자체 (fulfillment 등) 는 건드리지 않음"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 6 "초기화 아이콘: 상태 무관 즉시 초기화(캐셔 강제 수단)";
+      decision-cd-pos-sync-flow-20261125.md 결정 3 "경고 후 강행 = CD 즉시 초기화";
+      specs/screens/pos-payment-flow.md POS-RESET-CD (새로 필요 · M1-1129-G)
+    code: >
+      storeport/apps/commerce-core/src/api/admin/pos/registers/[id]/release-cd/route.ts (신설 완료);
+      agilo-medusa-pos-fork (ResetCdIcon 컴포넌트 미구현 · M1-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-NEXT-CART-LOCK-01
+    given:
+      pos_phase: "tendering (신규 카트 #2 의 결제 버튼 직전)"
+      cd_occupancy: in_progress
+    when: "앞 손님(#1)이 아직 번호 입력 중인 상태에서 캐셔가 다음 손님(#2) 결제 진행 시도"
+    expect:
+      cd_shows: "CD 는 #1 화면 유지"
+      pos_chip: "⑥ Busy (노랑 · 자물쇠 · '#1 · 입력 중…') — 현재 POS 화면은 #2"
+      locked: "Payment 버튼 비활성 · 버튼 하단 '손님 화면: #1 번호 입력 중' 캡션 + 초기화 아이콘"
+      server_saved: "payment_locked=true · cd_occupant.pos_order_num=1"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 3·5 "Payment 버튼만 비활성화 … '손님 화면: #N 번호 입력 중' + 초기화 아이콘";
+      specs/screens/pos-payment-flow.md POS-PAYMENT-LOCK (새로 필요 · M1-1129-G)
+    code: >
+      storeport/apps/commerce-core/src/modules/register_session/service.ts (payment_locked 필드 존재 확인 필요);
+      agilo-medusa-pos-fork (Payment 잠금 UI 미구현 · M1-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-NEXT-CART-UNLOCK-01
+    given:
+      pos_phase: "tendering (신규 카트 #2 · Payment 잠금 중)"
+      cd_occupancy: finished
+    when: "앞 손님(#1)의 cd_occupancy_state 가 'finished' 가 됨 (earned 5초 경과 또는 Skip)"
+    expect:
+      cd_shows: "CD 가 #1 → (해제) → #2 화면으로 전환"
+      pos_chip: "#2 의 번호 칩 (① Ask phone)"
+      locked: "Payment 버튼 활성화"
+      server_saved: "cd_released_at=now · payment_locked=false"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 4 "Payment 해제: 앞 손님 끝남(적립 5초 경과·Skip) 또는 캐셔가 초기화 아이콘";
+      specs/screens/pos-payment-flow.md POS-PAYMENT-LOCK
+    code: >
+      storeport/apps/commerce-core/src/modules/register_session/service.ts:1751 (autoHandover 로직 존재);
+      agilo-medusa-pos-fork (Payment 해제 UI 미구현 · M1-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-CHIP-OTHER-01
+    given:
+      pos_phase: "tendering (POS 화면은 카트 #2)"
+      cd_occupancy: "in_progress (CD 는 카트 #1 의 번호 입력 중)"
+    when: "캐셔가 POS 에서 카트 #2 를 보고 있는 동안 CD 는 여전히 #1 화면"
+    expect:
+      cd_shows: "#1 번호 입력 화면"
+      pos_chip: "'#1 · <#1 의 번호 상태>' (입력 중…·Awaiting confirm 등) — POS 가 #2 화면이어도 CD 점유 카트 번호 표시"
+      locked: "Payment 잠금 (PAY-OCC-NEXT-CART-LOCK-01)"
+      server_saved: "무관"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 8 "번호 칩에서 보여주는 번호입력과 포인트 상태는 카트 칩 번호도 같이 보여줘야할것같아";
+      specs/screens/pos-payment-flow.md POS-CART-CHIP-OCCUPANT (갱신 필요 · M1-1129-G)
+    code: >
+      agilo-medusa-pos-fork/components/customer-display/CustomerPhoneStatus.tsx:220-232 (locked 분기 "#M entering…" 존재 · occupant.pos_order_num 으로 소스 교체 필요 M1-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-CHIP-HANDOVER-01
+    given:
+      pos_phase: paid
+      cd_occupancy: "in_progress 또는 finished (Hand over 완료 · fulfilled=true · cd_released 아직 아님)"
+    when: "Hand over 완료 후 CD 가 아직 점유 중 (다음 카트 카트 칩 줄 표시)"
+    expect:
+      cd_shows: "CD 는 #1 화면 유지 (또는 이미 초기화)"
+      pos_chip: "무관 (POS 는 Sell 이동)"
+      locked: "다음 카트의 Payment 잠금은 계속 (CD 아직 점유 중이면)"
+      server_saved: "fulfilled=true"
+    source: >
+      decision-cd-occupancy-20261129-addendum.md 규칙 11 "카트 칩 줄에 그 주문 칩을 남김 — 회색 '#1 · Hand over' · 누르면 그 주문의 Payment successful 화면"
+    code: >
+      agilo-medusa-pos-fork (카트 칩 줄 Hand over 칩 미구현 · M1-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  - id: PAY-OCC-TIMEOUT-DEL-01
+    given:
+      pos_phase: "tendering 또는 paid"
+      cd_flow: "entering_empty 또는 entering_partial"
+    when: "CD 키패드가 열린 채로 20초 경과"
+    expect:
+      cd_shows: "CD 는 그대로 · 자동 Skip 호출 없음 (손님이 직접 Skip 누를 때만)"
+      pos_chip: "변화 없음"
+      locked: "없음"
+      server_saved: "변화 없음"
+    source: >
+      decision-cd-occupancy-20261129.md 규칙 7 "자동 시간 초과 없음: 입력 중이면 계속 기다림";
+      decision-cd-occupancy-20261129-addendum.md 규칙 12 "자동 타이머 삭제 … 20초 무입력 닫힘 · 2분 서버 자동 해제 둘 다 삭제"
+    code: >
+      storeport/apps/customer-display/src/lib/keypad-countdown.ts (20초 타이머 존재 · 삭제 필요 M0-1129-G);
+      storeport/apps/commerce-core (PHONE_ENTRY_ABANDON_MS 서버 타이머 삭제 필요 M0-1129-G)
+    status: 코드 불일치
+    kyu_decision: null
+
+  # ───────────────────────────────────────────────
+  # F. 기타 / Misc
+  # ───────────────────────────────────────────────
+
+  - id: PAY-MISC-NEXT-CUST-DEL-01
+    given:
+      pos_phase: paid
+    when: "Payment successful 화면을 보고 있음"
+    expect:
+      cd_shows: "무관"
+      pos_chip: "무관"
+      locked: "없음"
+      server_saved: "없음"
+      pos_shows: "'Next customer' 버튼 없음 (삭제됨 · Hand over + Done + Reset 아이콘으로 대체)"
+    source: >
+      decision-success-buttons-20261129.md "Next customer 버튼 = 화면 아래에서 삭제";
+      decision-cd-occupancy-20261129.md 규칙 10 "Next customer 삭제";
+      specs/screens/pos-payment-flow.md SUCC-NEXT-CUSTOMER-DEL
+    code: >
+      agilo-medusa-pos-fork/app/checkout/success/[orderId].tsx:295 (onNextCustomer 아직 존재 · 삭제 필요 M1-1129-G);
+      decision-kyu-cd-test-20261130-0016.md B9 "Next customer 버튼 있음" 2026-11-30 실기 확인
+    status: 코드 불일치
+    kyu_decision: null
