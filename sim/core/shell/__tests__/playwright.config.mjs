@@ -12,7 +12,8 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:8095',
+    // M0-1130-AD: Kyu 실사용 경로와 동일한 127.0.0.1 고정 (localhost 금지)
+    baseURL: 'http://127.0.0.1:8095',
     viewport: { width: 1440, height: 900 },
     screenshot: 'only-on-failure',
     video: 'off',

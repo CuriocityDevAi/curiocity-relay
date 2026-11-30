@@ -361,7 +361,11 @@ function render() {
   }
 
   // 헤더
-  const propLabel = state.propVer === 0 ? '제안 없음' : '제안 ' + state.propVer;
+  // 라벨 규칙 (M0-1130-AD): propVer>0 → "제안 N"; propVer==0 && proposals>0 → "제안 N개 ▸" (존재 노출); 없음 → "제안 없음"
+  const propCount = state.proposals.length;
+  const propLabel = state.propVer > 0
+    ? '제안 ' + state.propVer
+    : (propCount > 0 ? '제안 ' + propCount + '개 ▸' : '제안 없음');
   const sendOn = unsent > 0;
   kids.push(h('header', { class: 'hdr' }, [
     h('div', { style: 'display:flex;align-items:center;gap:12px;flex-wrap:wrap' }, [

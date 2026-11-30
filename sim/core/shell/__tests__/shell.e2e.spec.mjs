@@ -31,6 +31,62 @@ async function postSimSelect(page, { app, items }) {
   });
 }
 
+// M0-1130-AD: Kyu 실사용 경로 — 특수 env/주입 금지 · 127.0.0.1 · 기본 serve · 조립본 그대로.
+// 단언: POS 가 로그인 화면이 아님 (preload 토큰 주입) · CD 가 노란 스플래시가 아님 (device token 주입) ·
+//       제안 ≥ 1 (sim.config.proposals) · POS iframe 안에서 사용자 조작 → bridge sim:ui → 스텝 ≥ 3.
+test.describe('Kyu 실사용 경로 (M0-1130-AD)', () => {
+  test('POS 로그인 없이 · CD main · 제안 1+ · POS 클릭 → 스텝 ≥ 3', async ({ page }, testInfo) => {
+    await page.goto('/');
+    await expect(page.locator('#root header.hdr')).toBeVisible();
+    await page.waitForFunction(() => window.__shell_state__?.config != null);
+
+    // 제안 ≥ 1 (sim.config.proposals)
+    await page.waitForFunction(() => (window.__shell_state__?.proposals?.length ?? 0) >= 1);
+
+    // 셸 헤더에 "제안 N개 ▸" 노출 (M0-1130-AD 라벨 수정 지점)
+    await expect(page.locator('#btn-prop')).toContainText(/제안\s*\d+개/);
+
+    const posFrame = page.frameLocator('iframe#frame-pos');
+    const cdFrame = page.frameLocator('iframe#frame-cd');
+
+    // POS: 로그인 텍스트 (Sign In 등) 가 30 초 이내에 사라져야 한다.
+    await expect(async () => {
+      const bodyText = await posFrame.locator('body').textContent({ timeout: 2_000 });
+      if (bodyText && /sign\s*in|log\s*in|이메일.*비밀번호/i.test(bodyText)) {
+        throw new Error('POS 로그인 화면: ' + (bodyText || '').slice(0, 160));
+      }
+    }).toPass({ timeout: 30_000 });
+
+    // CD: 노란 스플래시 상태 아님 — body 안에 의미있는 요소 수 > 5
+    await expect(async () => {
+      const n = await cdFrame.locator('*').count();
+      if (n < 5) throw new Error('CD 스플래시 상태 (요소 수 ' + n + ')');
+    }).toPass({ timeout: 30_000 });
+
+    // POS iframe 안의 요소를 클릭 — bridge.js 가 document capture 리스너로 받아 parent 에 sim:ui 포스트.
+    // SPA 라우팅으로 frame 교체되는 걸 피하려 매 클릭 전 contentFrame 다시 조회.
+    // UI 요소마다 중복 바인딩·overlay 가 있어 1 click = 1 step 이 보장되지 않으므로 넉넉히 반복.
+    for (let i = 0; i < 6 && (await page.evaluate(() => window.__shell_state__?.steps?.length ?? 0)) < 3; i++) {
+      const el = await page.waitForSelector('iframe#frame-pos');
+      const frame = await el.contentFrame();
+      try {
+        await frame.evaluate((idx) => {
+          const list = Array.from(document.querySelectorAll('[data-testid]'))
+            .filter(e => !e.closest('iframe'));
+          const t = list[idx % list.length];
+          if (t) t.click();
+        }, i);
+      } catch (_) {}
+      await page.waitForTimeout(400);
+    }
+
+    // 스텝 ≥ 3
+    await page.waitForFunction(() => (window.__shell_state__?.steps?.length ?? 0) >= 3, null, { timeout: 15_000 });
+
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'kyu-path.png'), fullPage: true });
+  });
+});
+
 test.describe('설계심 셸 자체 E2E', () => {
   test('(a) 3+ 스텝 기록 → 2번 스텝 클릭 → 현재 단계 복원', async ({ page }) => {
     await page.goto('/');

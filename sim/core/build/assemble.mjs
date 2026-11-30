@@ -101,8 +101,65 @@ function rewriteHtmlBase(htmlPath, base) {
   html = html.replace(/\/_expo\//g, `/${base}/_expo/`);
   // /assets/ → /base/assets/ (favicon 등)
   html = html.replace(/\/favicon\.ico/g, `/${base}/favicon.ico`);
-  // window.__BASE_PATH__ 주입 (런타임 경로 보정용)
-  html = html.replace('</head>', `  <script>window.__SIM_BASE__ = "/${base}/";</script>\n</head>`);
+
+  // M0-1130-AD: 토큰 선주입 + 절대 MEROS URL 재작성 + bridge.js 주입
+  // Kyu 실사용(새 Chrome 프로필) localStorage 빔 → POS 로그인·CD 스플래시 멈춤 →
+  //   선주입 토큰으로 "이미 로그인됨/페어됨" 처리. 절대 URL (https://api.meros.id/…) 를
+  //   동일 오리진(/…) 로 재작성해 serve.mjs 가짜 서버로 라우트. bridge.js 는 사용자
+  //   조작을 셸로 sim:ui 포스트해 스텝 기록(≥3)을 만든다.
+  const preload = `  <script>
+  (function(){
+    try {
+      // 공식 Medusa SDK 기본 키 (호환)
+      localStorage.setItem('medusa_auth_token', 'sim_bearer_token_placeholder');
+      // POS AuthCtx 커스텀 SecureStore (meros.secureStorage.v1.<key>) — 로그인 생략의 실제 관문
+      localStorage.setItem('meros.secureStorage.v1.apiKey', 'sim_bearer_token_placeholder');
+      localStorage.setItem('meros.secureStorage.v1.userEmail', 'demo@meros.id');
+      localStorage.setItem('meros.secureStorage.v1.medusaUrl', 'https://api.meros.id');
+      // POS 설정 마법사 생략 — seed/default.json 값과 동기화
+      localStorage.setItem('meros.secureStorage.v1.sales_channel_id', 'sc_01');
+      localStorage.setItem('meros.secureStorage.v1.stock_location_id', 'sloc_01');
+      localStorage.setItem('meros.secureStorage.v1.region_id', 'reg_01');
+      // CD device token
+      localStorage.setItem('cd_device_token', 'sim-device-token-fixed');
+    } catch(_) {}
+    var REWRITE = ['api.meros.id','admin.meros.id','admin.meros.co.id','api.meros.co.id'];
+    function rewrite(url){
+      try {
+        if (typeof url !== 'string' || !/^https?:\\/\\//i.test(url)) return url;
+        var u = new URL(url);
+        if (REWRITE.indexOf(u.hostname) !== -1) return u.pathname + u.search + u.hash;
+      } catch(_){}
+      return url;
+    }
+    var _fetch = window.fetch.bind(window);
+    window.fetch = function(input, init){
+      try {
+        // Medusa SDK 는 URL 객체를 전달 — string · URL · Request 세 가지 모두 대응
+        if (typeof input === 'string') return _fetch(rewrite(input), init);
+        if (input instanceof URL) {
+          if (REWRITE.indexOf(input.hostname) !== -1) {
+            return _fetch(input.pathname + input.search + input.hash, init);
+          }
+        } else if (input && typeof input.url === 'string') {
+          var r = rewrite(input.url);
+          if (r !== input.url) return _fetch(r, init);
+        }
+      } catch(_){}
+      return _fetch(input, init);
+    };
+    var _open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url){
+      var args = Array.prototype.slice.call(arguments);
+      args[1] = rewrite(url);
+      return _open.apply(this, args);
+    };
+    window.__SIM_BASE__ = ${JSON.stringify('/' + base + '/')};
+  })();
+  </script>
+  <script src="/bridge.js" data-app="${base}"></script>
+`;
+  html = html.replace('</head>', preload + '</head>');
   fs.writeFileSync(htmlPath, html, 'utf8');
 }
 
