@@ -2,12 +2,17 @@
 //
 // 테스트 A: busy 판정 — 백그라운드 표시(pattern 3) 제거 후 idle 판정 확인
 // 테스트 B: report-stable 착지 override — pane busy 중에도 isReportStable=true 면 착지
+// 테스트 C: isIsolatedReportStable 중간 보고 필터 — isCollectedReportFinal 거침 (M3-1130-Y)
 //
 // 테스트는 injected clock + fake interval 로 실제 시간을 안 씀.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { isClaudePaneIdleFromScreen, BUSY_PATTERNS } from '../lib/pane-busy.mjs';
 import { waitForLandingAwake } from '../lib/land-detect-v2.mjs';
+import { isReportFinalAtPath } from '../lib/report-final.mjs';
 
 // ─────────────────────────────────────────────────────────────
 // 테스트 A: pane-busy 판정 (pattern 3 제거 확인)
@@ -181,4 +186,26 @@ test('B3: pane busy 상태에서 isReportStable 로그 확인', { timeout: 5000 
   const result = await p;
   assert.ok(result.reason !== 'timeout', `timeout 이면 안 됨 (got: ${result.reason})`);
   assert.ok(stableCallCount >= 2, `isReportStable 가 최소 2번 호출돼야 함 (got: ${stableCallCount})`);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 테스트 C: isIsolatedReportStable 중간 보고 필터 (M3-1130-Y)
+// isCollectedReportFinal(hub, id) 가 거치게 하는 패치 검증.
+// isCollectedReportFinal 은 isReportFinalAtPath 를 호출하므로 lib 함수를 직접 테스트.
+// ─────────────────────────────────────────────────────────────
+
+test('C1: isCollectedReportFinal 체인 — 중간 보고는 false, 최종은 true', () => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'report-stable-'));
+  const reportPath = join(tmpDir, 'report.md');
+  try {
+    writeFileSync(reportPath, '# 진행 중\n\n작업 중입니다.', 'utf8');
+    assert.equal(isReportFinalAtPath(reportPath), false,
+      '중간 보고(진행 중) 마커 → isReportFinalAtPath false');
+
+    writeFileSync(reportPath, '# M3-1130-Y 완료\n\n수정 완료.', 'utf8');
+    assert.equal(isReportFinalAtPath(reportPath), true,
+      '최종 리포트 → isReportFinalAtPath true');
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

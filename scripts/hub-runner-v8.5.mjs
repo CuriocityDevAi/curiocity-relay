@@ -2524,16 +2524,30 @@ async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, mode
   const headerLine = `▶ ${item.id} 시작 · model=${model} · cwd=${cwd} · ${nowHMS}`;
   const cmdParts = [`clear`, `cd ${shellEscape(cwd)}`];
   if (reportPathEnv) cmdParts.push(`export REPORT_PATH=${shellEscape(reportPathEnv)}`);
-  // M3-1130-T: --resume 플래그 (이어가기 세션)
-  const resumePart = resumeArg ? ` ${resumeArg}` : '';
   cmdParts.push(
     `echo ${shellEscape(headerLine)}`,
     `echo ${shellEscape(`읽고 수행: ${qfile}`)}`,
-    `${shellEscape(claudeBin)} ${shellEscape(promptMsg)} --model ${shellEscape(model)} --dangerously-skip-permissions${resumePart}`,
-    `_rc=$?`,
-    `echo ""`,
-    `echo "▶ claude 세션 종료 · exit=$_rc · $(date '+%H:%M:%S') · (러너가 리포트 착지 폴링 중 · pane 유지)"`,
   );
+  // M3-1130-Y: Resume 경로에서 쉘 오입력 방지.
+  // promptMsg 에 개행이 있을 때 shellEscape(promptMsg) 를 셸 명령에 포함하면
+  // cmux send 가 개행을 Enter 로 전달 → zsh quote> 에 갇힘 (M3-1130-X 사고).
+  // resumeArg 있을 때는 claude --resume <id> 만 셸에 보내고,
+  // claude 가 대화형으로 뜬 뒤 promptMsg 를 별도 sendPaneText 로 전송한다.
+  if (resumeArg) {
+    cmdParts.push(
+      `${shellEscape(claudeBin)} --model ${shellEscape(model)} --dangerously-skip-permissions ${resumeArg}`,
+      `_rc=$?`,
+      `echo ""`,
+      `echo "▶ claude 세션 종료 · exit=$_rc · $(date '+%H:%M:%S') · (러너가 리포트 착지 폴링 중 · pane 유지)"`,
+    );
+  } else {
+    cmdParts.push(
+      `${shellEscape(claudeBin)} ${shellEscape(promptMsg)} --model ${shellEscape(model)} --dangerously-skip-permissions`,
+      `_rc=$?`,
+      `echo ""`,
+      `echo "▶ claude 세션 종료 · exit=$_rc · $(date '+%H:%M:%S') · (러너가 리포트 착지 폴링 중 · pane 유지)"`,
+    );
+  }
   const shellCmd = cmdParts.join('; ');
 
   appendLine(logFile, `[spawn] cmux-split · hub=${hub} · surface=${layout.panes[hub].surfaceRef} · claude=${claudeBin} · version=${getClaudeVersion(claudeBin)}${reportPathEnv ? ` · REPORT_PATH=${reportPathEnv}` : ''}`);
@@ -2553,6 +2567,14 @@ async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, mode
   const startResult = await waitSessionStartedWithRetry(cmuxBin, layout, hub, logFile);
   if (!startResult.ok) {
     return { ok: false, reason: 'claude-foreground-timeout', enterRetries: startResult.enterRetries };
+  }
+  // ④ 이어가기: claude 대화형 뜬 뒤 프롬프트 전송 (셸 오입력 방지).
+  if (resumeArg) {
+    const pSent = sendPaneText(cmuxBin, layout, hub, promptMsg + '\n');
+    appendLine(logFile, `[cmux-send-prompt] hub=${hub} · resume prompt sent=${pSent}`);
+    if (!pSent) {
+      return { ok: false, reason: 'cmux-send-failed' };
+    }
   }
   return { ok: true };
 }
@@ -2608,6 +2630,7 @@ function isIsolatedReportStable(hub, id, sessionStartedAtMs, stableMs = REPORT_S
     const st = statSync(rp);
     if (st.size === 0) return false;
     if (st.mtimeMs <= sessionStartedAtMs) return false;  // 세션 시작 전 파일 (잔재)
+    if (!isCollectedReportFinal(hub, id)) return false;  // M3-1130-Y: 중간 보고 필터
     return (Date.now() - st.mtimeMs) >= stableMs;
   } catch { return false; }
 }
