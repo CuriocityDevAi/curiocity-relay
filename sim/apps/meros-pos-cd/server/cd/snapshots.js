@@ -1,15 +1,10 @@
 // 손님 화면 스냅샷 도우미 4개
-// 판단은 vendor/sync-logic.js 의 실제 순수 함수를 사용.
-// 저장 부분만 메모리(store)로.
+// 이중 호출 규약 지원:
+//   POS 경로 (pos/index.js): 2-arg 형식 — (store, patchObject)
+//   CD  경로 (cd/routes.js): 3-arg 형식 — (store, now, input)
 //
-// 의존: sim/apps/meros-pos-cd/vendor/sync-logic.js (vendor.sh 로 생성)
-//   없으면 경고만 출력하고 fallback 로직으로 작동 (테스트 용이)
-//
-// service.ts 대응:
-//   upsertActiveSnapshot ← createOrUpdateActiveSnapshot (service.ts:350)
-//   getActiveSnapshot    ← getActiveSnapshotForRegister (service.ts:605)
-//   setCustomerFlow      ← setCustomerFlow (service.ts:1334)
-//   releaseCd            ← releaseCdForRegister (service.ts:1700)
+// POS store = liveStore (plain object + get/patch/set method) → store.snapshots 직접 변경
+// CD  store = same liveStore, but uses store.get()/store.patch() for clean JSON round-trip
 
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
@@ -20,28 +15,25 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let _vendor = null;
 try {
   const vendorPath = path.resolve(__dirname, '../../vendor/sync-logic.js');
-  const { createRequire: cr } = await import('module');
-  // ESM dynamic import
   _vendor = await import(vendorPath);
 } catch {
   // vendor 없음 — fallback 사용
 }
 
-function vendor(name, fallback) {
+function getVendorFn(name, fallback) {
   return _vendor?.[name] ?? fallback;
 }
 
 // fallback 순수 함수들 (vendor 없을 때)
 const fallbackEvaluateLifecycle = (s, now) => {
   if (s.snapshot_state === 'expired') return 'drop';
-  const age = now.getTime() - new Date(s.updated_at).getTime();
+  const age = now.getTime() - new Date(s.updated_at || now).getTime();
   if (s.snapshot_state === 'active') return age > 24 * 60 * 60 * 1000 ? 'expire' : 'keep';
   return 'keep';
 };
 
 const fallbackPickBestSnapshot = (snapshots) => {
-  if (!snapshots.length) return null;
-  // phone_entry_open > active > paid
+  if (!Array.isArray(snapshots) || !snapshots.length) return null;
   const withPhone = snapshots.filter(s => s.phone_entry_open);
   if (withPhone.length) return withPhone[0];
   const active = snapshots.filter(s => s.snapshot_state === 'active');
@@ -81,53 +73,81 @@ const fallbackDeriveCustomerFlow = (s) => {
 
 const fallbackSerializeSnapshot = (s, now) => ({ ...s, server_now: now.toISOString() });
 
-function getVendorFn(name, fallback) {
-  return _vendor?.[name] ?? fallback;
+// ─────────────────────────────────────────────────────────────
+// 내부 헬퍼: snapshots 배열 직접 접근 (liveStore 는 rawState 그 자체)
+// ─────────────────────────────────────────────────────────────
+function getSnapsArray(store) {
+  if (!Array.isArray(store.snapshots)) store.snapshots = [];
+  return store.snapshots;
+}
+
+function nanoid() {
+  return Math.random().toString(36).slice(2, 11);
 }
 
 // ─────────────────────────────────────────────────────────────
 // upsertActiveSnapshot
-// service.ts:350 createOrUpdateActiveSnapshot 의 저장 부분 메모리 버전
+//
+// 2-arg POS 호출: upsertActiveSnapshot(store, patchObject)
+//   → store.snapshots 를 직접 수정, 반환 객체 = live reference
+//
+// 3-arg CD 호출: upsertActiveSnapshot(store, now, input)
+//   → store.get()/store.patch() 사용
 // ─────────────────────────────────────────────────────────────
-export function upsertActiveSnapshot(store, now, input) {
-  const state = store.get();
-  const snapshots = state.snapshots ?? [];
-  const existing = snapshots.find(
-    s => s.register_session_id === input.register_session_id &&
-         (s.snapshot_state === 'active' || (input.order_id && s.order_id === input.order_id))
+export function upsertActiveSnapshot(store, nowOrPatch, input) {
+  let now, patch;
+  if (input === undefined) {
+    // 2-arg: pos/index.js 경로
+    patch = nowOrPatch;
+    const rawNow = patch?.server_now;
+    now = rawNow instanceof Date ? rawNow : rawNow ? new Date(rawNow) : new Date();
+  } else {
+    // 3-arg: cd/routes.js 경로
+    now = nowOrPatch;
+    patch = input;
+  }
+
+  const snaps = getSnapsArray(store);
+  const existing = snaps.find(
+    s => (patch.register_session_id && s.register_session_id === patch.register_session_id &&
+          (s.snapshot_state === 'active' || s.snapshot_state === 'paid')) ||
+         (patch.order_id && s.order_id === patch.order_id)
   );
 
   if (existing) {
-    const idx = snapshots.indexOf(existing);
-    const updated = {
-      ...existing,
-      ...input,
+    Object.assign(existing, {
+      ...patch,
       id: existing.id,
       updated_at: now.toISOString(),
-    };
-    // paid → snapshot_state 는 그대로
-    if (existing.snapshot_state === 'paid' && input.snapshot_state) {
-      updated.snapshot_state = existing.snapshot_state;
+    });
+    if (existing.snapshot_state === 'paid' && patch.snapshot_state && patch.snapshot_state !== 'expired') {
+      existing.snapshot_state = 'paid';
     }
-    snapshots[idx] = updated;
-    store.patch({ snapshots });
-    return updated;
+    // CD store round-trip 동기화
+    if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
+    return existing;
   }
 
   const created = {
-    id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: `snap_${nanoid()}`,
     snapshot_state: 'active',
     updated_at: now.toISOString(),
     items: [],
-    ...input,
+    ...patch,
   };
-  store.patch({ snapshots: [...snapshots, created] });
+  snaps.push(created);
+  if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
   return created;
 }
 
 // ─────────────────────────────────────────────────────────────
 // getActiveSnapshot
-// service.ts:605 getActiveSnapshotForRegister 의 메모리 버전
+//
+// 1-arg POS 호출: getActiveSnapshot(store)
+//   → live reference (direct mutation 가능)
+//
+// 2-arg CD 호출: getActiveSnapshot(store, now)
+//   → lifecycle 평가 + serialization 된 복사본
 // ─────────────────────────────────────────────────────────────
 export function getActiveSnapshot(store, now) {
   const evaluateLifecycle = getVendorFn('evaluateLifecycle', fallbackEvaluateLifecycle);
@@ -138,53 +158,73 @@ export function getActiveSnapshot(store, now) {
   const deriveCustomerFlow = getVendorFn('deriveCustomerFlow', fallbackDeriveCustomerFlow);
   const serializeSnapshot = getVendorFn('serializeSnapshot', fallbackSerializeSnapshot);
 
-  const state = store.get();
-  const rows = state.snapshots ?? [];
-  const alive = [];
+  const resolvedNow = now instanceof Date ? now : new Date();
 
-  for (const s of rows) {
-    const decision = evaluateLifecycle(s, now);
+  const snaps = getSnapsArray(store);
+
+  if (now === undefined) {
+    // 1-arg POS 호출: live reference 반환
+    const active = snaps.find(s => s.snapshot_state === 'active' || s.snapshot_state === 'paid');
+    return active ?? null;
+  }
+
+  // 2-arg CD 호출: lifecycle 평가 + serialized 복사본
+  const alive = [];
+  for (const s of snaps) {
+    const decision = evaluateLifecycle(s, resolvedNow);
     if (decision === 'drop') continue;
     if (decision === 'expire') {
-      // 메모리 만료
-      const snapshots = store.get().snapshots.map(x =>
-        x.id === s.id ? { ...x, snapshot_state: 'expired' } : x
-      );
-      store.patch({ snapshots });
+      s.snapshot_state = 'expired';
+      if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
       continue;
     }
-    if (isPostSettlementStale(s, now)) continue;
+    if (isPostSettlementStale(s, resolvedNow)) continue;
     alive.push(s);
   }
 
-  const picked = pickBestSnapshot(alive, now);
+  const picked = pickBestSnapshot(alive, resolvedNow);
   if (!picked) return null;
 
-  // polled_at 갱신
-  const snapshots = store.get().snapshots.map(x =>
-    x.id === picked.id ? { ...x, polled_at: now.toISOString() } : x
-  );
-  store.patch({ snapshots });
+  // polled_at 갱신 (live)
+  picked.polled_at = resolvedNow.toISOString();
+  if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
 
   const withDerived = {
     ...picked,
-    polled_at: now.toISOString(),
+    polled_at: resolvedNow.toISOString(),
     payment_phase: derivePaymentPhase(picked),
-    customer_flow: deriveCustomerFlow(picked, now),
+    customer_flow: deriveCustomerFlow(picked, resolvedNow),
     tender: deriveTender(picked),
   };
 
-  return serializeSnapshot(withDerived, now);
+  return serializeSnapshot(withDerived, resolvedNow);
 }
 
 // ─────────────────────────────────────────────────────────────
 // setCustomerFlow
-// service.ts:1334 setCustomerFlow 의 메모리 버전
+//
+// 2-arg POS 호출: setCustomerFlow(store, flow)
+//   → active snapshot 의 customer_flow 직접 갱신
+//
+// 4-arg CD 호출: setCustomerFlow(store, now, id, patch)
 // ─────────────────────────────────────────────────────────────
-export function setCustomerFlow(store, now, id, patch) {
-  const state = store.get();
-  const snapshots = state.snapshots ?? [];
-  const idx = snapshots.findIndex(s => s.id === id);
+export function setCustomerFlow(store, nowOrFlow, id, patch) {
+  const snaps = getSnapsArray(store);
+
+  if (id === undefined) {
+    // 2-arg POS: setCustomerFlow(store, flow)
+    const flow = nowOrFlow;
+    const active = snaps.find(s => s.snapshot_state === 'active' || s.snapshot_state === 'paid');
+    if (active) {
+      active.customer_flow = flow;
+      if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
+    }
+    return active ?? null;
+  }
+
+  // 4-arg CD: setCustomerFlow(store, now, id, patch)
+  const now = nowOrFlow;
+  const idx = snaps.findIndex(s => s.id === id);
   if (idx === -1) return null;
 
   const updates = {
@@ -198,37 +238,64 @@ export function setCustomerFlow(store, now, id, patch) {
   if (patch.skipped_at !== undefined) updates.skipped_at = patch.skipped_at?.toISOString?.() ?? patch.skipped_at;
   if (patch.customer_phone !== undefined) updates.customer_phone = patch.customer_phone;
 
-  snapshots[idx] = { ...snapshots[idx], ...updates };
-  store.patch({ snapshots });
-  return snapshots[idx];
+  Object.assign(snaps[idx], updates);
+  if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
+  return snaps[idx];
 }
 
 // ─────────────────────────────────────────────────────────────
 // releaseCd
-// service.ts:1700 releaseCdForRegister 의 메모리 버전
+//
+// 2-arg POS 호출: releaseCd(store, optsObject)
+//   optsObject = { register_id?, released_at? }
+//
+// 3-arg CD 호출: releaseCd(store, now, register_session_id)
 // ─────────────────────────────────────────────────────────────
-export function releaseCd(store, now, register_session_id) {
-  const state = store.get();
-  const snapshots = state.snapshots ?? [];
+export function releaseCd(store, nowOrOpts, register_session_id) {
+  const snaps = getSnapsArray(store);
+
+  let resolvedNow, sessionId;
+  if (register_session_id === undefined) {
+    // 2-arg POS: releaseCd(store, opts)
+    const opts = nowOrOpts ?? {};
+    resolvedNow = opts.released_at instanceof Date ? opts.released_at : opts.released_at ? new Date(opts.released_at) : new Date();
+    sessionId = opts.register_session_id ?? opts.register_id ?? null;
+  } else {
+    // 3-arg CD: releaseCd(store, now, register_session_id)
+    resolvedNow = nowOrOpts instanceof Date ? nowOrOpts : new Date(nowOrOpts);
+    sessionId = register_session_id;
+  }
 
   // paid + cd_released_at 없는 occupant 중 첫 번째 해제
-  const idx = snapshots.findIndex(
+  const idx = snaps.findIndex(
     s => s.snapshot_state === 'paid' &&
-         s.register_session_id === register_session_id &&
+         (!sessionId || s.register_session_id === sessionId) &&
          !s.cd_released_at
   );
+
   if (idx === -1) {
+    // paid 가 없으면 active snapshot 도 해제 처리 (hand-over 직후 경우)
+    const activeIdx = snaps.findIndex(
+      s => s.snapshot_state === 'active' &&
+           (!sessionId || s.register_session_id === sessionId)
+    );
+    if (activeIdx !== -1) {
+      snaps[activeIdx].cd_released_at = resolvedNow.toISOString();
+      snaps[activeIdx].updated_at = resolvedNow.toISOString();
+      if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
+      return { ok: true, released_order_id: snaps[activeIdx].order_id ?? null, released_snapshot_id: snaps[activeIdx].id };
+    }
     return { ok: true, released_order_id: null, released_snapshot_id: null };
   }
 
-  const target = snapshots[idx];
-  snapshots[idx] = {
+  const target = snaps[idx];
+  snaps[idx] = {
     ...target,
-    cd_released_at: now.toISOString(),
+    cd_released_at: resolvedNow.toISOString(),
     phone_partial: null,
-    updated_at: now.toISOString(),
+    updated_at: resolvedNow.toISOString(),
   };
-  store.patch({ snapshots });
+  if (typeof store.patch === 'function') store.patch({ snapshots: snaps });
 
   return {
     ok: true,

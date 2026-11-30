@@ -178,14 +178,93 @@ export const routes = {
     return created({ register_session: session });
   },
 
+  // ━━ 고객 (Medusa admin.customer) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 근거: draft-orders.tsx:207 — sdk.admin.customer.list / .create
+
+  'GET /admin/customers': (ctx) => {
+    const { email, limit = 20, offset = 0 } = ctx.query;
+    const list = ctx.store.customers ?? [];
+    const filtered = email ? list.filter((c) => c.email === email) : list;
+    const sliced = filtered.slice(Number(offset), Number(offset) + Number(limit));
+    return ok({ customers: sliced, count: filtered.length, limit: Number(limit), offset: Number(offset) });
+  },
+
+  'POST /admin/customers': (ctx) => {
+    const { email, first_name, last_name, phone } = ctx.body ?? {};
+    const existing = (ctx.store.customers ?? []).find((c) => c.email === email);
+    if (existing) return created({ customer: existing });
+    const newCustomer = {
+      id: `cust_${nanoid()}`,
+      email: email ?? null,
+      first_name: first_name ?? null,
+      last_name: last_name ?? null,
+      phone: phone ?? null,
+      phone_e164: null,
+      phone_display: null,
+      loyalty_consent_at: null,
+      store_credit_balance: 0,
+      addresses: [],
+    };
+    ensureList(ctx.store, 'customers').push(newCustomer);
+    return created({ customer: newCustomer });
+  },
+
   // ━━ Draft Orders ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // 근거: api/hooks/draft-orders.tsx:341,361
 
   'GET /admin/draft-orders': (ctx) => {
     const list = ensureList(ctx.store, 'draft_orders');
-    const { limit = 20, offset = 0, fields } = ctx.query;
+    const { limit = 20, offset = 0 } = ctx.query;
     const sliced = list.slice(Number(offset), Number(offset) + Number(limit));
     return ok({ draft_orders: sliced, count: list.length, limit: Number(limit), offset: Number(offset) });
+  },
+
+  'GET /admin/draft-orders/:id': (ctx) => {
+    const draft = findOrder(ctx.store, ctx.params.id);
+    if (!draft) return notFound('Draft order not found');
+    const customer = draft.customer_id ? (ctx.store.customers ?? []).find((c) => c.id === draft.customer_id) ?? null : null;
+    return ok({ draft_order: { ...draft, customer: customer ?? draft.customer ?? null } });
+  },
+
+  'POST /admin/draft-orders': (ctx) => {
+    const { region_id, sales_channel_id, customer_id, metadata } = ctx.body ?? {};
+    const draftOrders = ensureList(ctx.store, 'draft_orders');
+    const customer = customer_id ? (ctx.store.customers ?? []).find((c) => c.id === customer_id) ?? null : null;
+    const draftOrder = {
+      id: `draft_${nanoid()}`,
+      is_draft_order: true,
+      status: 'draft',
+      items: [],
+      total: 0,
+      display_id: draftOrders.length + 1,
+      region_id: region_id ?? 'reg_01',
+      sales_channel_id: sales_channel_id ?? 'sc_01',
+      customer_id: customer_id ?? null,
+      customer: customer,
+      metadata: metadata ?? {},
+      created_at: ctx.now(),
+      updated_at: ctx.now(),
+    };
+    draftOrders.push(draftOrder);
+    return created({ draft_order: draftOrder });
+  },
+
+  'PATCH /admin/draft-orders/:id': (ctx) => {
+    const draft = findOrder(ctx.store, ctx.params.id);
+    if (!draft) return notFound('Draft order not found');
+    const { metadata, billing_address, shipping_address } = ctx.body ?? {};
+    if (metadata !== undefined) draft.metadata = { ...(draft.metadata ?? {}), ...metadata };
+    if (billing_address !== undefined) draft.billing_address = billing_address;
+    if (shipping_address !== undefined) draft.shipping_address = shipping_address;
+    draft.updated_at = ctx.now();
+    return ok({ draft_order: draft });
+  },
+
+  'DELETE /admin/draft-orders/:id': (ctx) => {
+    const list = ensureList(ctx.store, 'draft_orders');
+    const idx = list.findIndex((o) => o.id === ctx.params.id);
+    if (idx !== -1) list.splice(idx, 1);
+    return ok({ id: ctx.params.id, object: 'draft-order', deleted: true });
   },
 
   // pos 커스텀 draft-orders (split-pending-orders.ts:40)
@@ -194,39 +273,209 @@ export const routes = {
     return ok({ draft_orders: list, count: list.length });
   },
 
-  // 상품 담기 · 근거: draft-orders.tsx:732,750,1011
+  // 상품 담기 (oneshot) · 근거: draft-orders.tsx:732 — body: {add:[{variant_id,quantity}], update:[...]}
   'POST /admin/pos/draft-orders/:id/items': (ctx) => {
     const draftOrders = ensureList(ctx.store, 'draft_orders');
     let order = draftOrders.find((o) => o.id === ctx.params.id);
     if (!order) {
-      // draft order 없으면 생성 (최초 담기)
       order = {
         id: ctx.params.id,
-        status: 'open',
+        is_draft_order: true,
+        status: 'draft',
         items: [],
         total: 0,
         display_id: draftOrders.length + 1,
         created_at: ctx.now(),
+        updated_at: ctx.now(),
         metadata: {},
       };
       draftOrders.push(order);
     }
-    const { variant_id, quantity = 1, unit_price } = ctx.body ?? {};
-    const existing = order.items.find((it) => it.variant_id === variant_id);
-    if (existing) {
-      existing.quantity += Number(quantity);
-    } else {
-      order.items.push({
-        id: `item_${nanoid()}`,
-        variant_id,
-        quantity: Number(quantity),
-        unit_price: unit_price ?? 0,
-        title: variant_id,
-      });
+
+    const body = ctx.body ?? {};
+    // oneshot: { add: [...], update: [...] }  or legacy: { variant_id, quantity, unit_price }
+    const toAdd = body.add ?? (body.variant_id ? [{ variant_id: body.variant_id, quantity: body.quantity ?? 1, unit_price: body.unit_price }] : []);
+    const toUpdate = body.update ?? [];
+
+    const products = ctx.store.products ?? [];
+    for (const item of toAdd) {
+      const { variant_id, quantity } = item;
+      const variant = products.flatMap((p) => p.variants ?? []).find((v) => v.id === variant_id);
+      const unit_price = item.unit_price ?? variant?.prices?.[0]?.amount ?? 0;
+      const existing = order.items.find((it) => it.variant_id === variant_id);
+      if (existing) {
+        existing.quantity += Number(quantity);
+      } else {
+        order.items.push({
+          id: `item_${nanoid()}`,
+          variant_id,
+          quantity: Number(quantity),
+          unit_price,
+          title: variant?.title ?? variant_id,
+        });
+      }
+    }
+    for (const { item_id, quantity } of toUpdate) {
+      const item = order.items.find((it) => it.id === item_id);
+      if (item && quantity !== undefined) item.quantity = Number(quantity);
     }
     order.total = calcTotal(order);
-    ctx.emit('ITEM_ADDED', { order_id: order.id, variant_id, quantity });
-    return ok({ draft_order: order });
+    ctx.emit('ITEM_ADDED', { order_id: order.id, count: toAdd.length });
+    return ok({ draft_order: order, elapsed_ms: 1 });
+  },
+
+  // edit 사이클 (beginEdit/addItems/updateItem/confirmEdit/cancelEdit) ← 폴백 경로
+  'POST /admin/draft-orders/:id/edit': (ctx) => {
+    const draft = findOrder(ctx.store, ctx.params.id);
+    if (!draft) return notFound('Draft order not found');
+    return ok({ draft_order: draft });
+  },
+
+  'POST /admin/draft-orders/:id/edit/items': (ctx) => {
+    const draft = findOrder(ctx.store, ctx.params.id);
+    if (!draft) return notFound('Draft order not found');
+    const { items = [] } = ctx.body ?? {};
+    const products = ctx.store.products ?? [];
+    for (const { variant_id, quantity } of items) {
+      const variant = products.flatMap((p) => p.variants ?? []).find((v) => v.id === variant_id);
+      const unit_price = variant?.prices?.[0]?.amount ?? 0;
+      const existing = draft.items.find((it) => it.variant_id === variant_id);
+      if (existing) {
+        existing.quantity += Number(quantity);
+      } else {
+        draft.items.push({
+          id: `item_${nanoid()}`,
+          variant_id,
+          quantity: Number(quantity),
+          unit_price,
+          title: variant?.title ?? variant_id,
+        });
+      }
+    }
+    draft.total = calcTotal(draft);
+    return ok({ draft_order: draft });
+  },
+
+  'POST /admin/draft-orders/:id/edit/items/item/:itemId': (ctx) => {
+    const draft = findOrder(ctx.store, ctx.params.id);
+    if (!draft) return notFound('Draft order not found');
+    const { quantity } = ctx.body ?? {};
+    const item = draft.items.find((it) => it.id === ctx.params.itemId);
+    if (item && quantity !== undefined) {
+      item.quantity = Number(quantity);
+      draft.total = calcTotal(draft);
+    }
+    return ok({ draft_order: draft });
+  },
+
+  'POST /admin/draft-orders/:id/edit/confirm': (ctx) => {
+    const draft = findOrder(ctx.store, ctx.params.id);
+    if (!draft) return notFound('Draft order not found');
+    return ok({ draft_order: draft });
+  },
+
+  'DELETE /admin/draft-orders/:id/edit': (ctx) => {
+    return ok({ ok: true });
+  },
+
+  // draft → order 전환 · 근거: draft-orders.tsx:1366
+  'POST /admin/draft-orders/:id/convert-to-order': (ctx) => {
+    const draftOrders = ensureList(ctx.store, 'draft_orders');
+    const idx = draftOrders.findIndex((o) => o.id === ctx.params.id);
+    if (idx === -1) {
+      const existing = ensureList(ctx.store, 'orders').find((o) => o.id === ctx.params.id);
+      if (existing) return ok({ order: existing });
+      return notFound('Draft order not found');
+    }
+    const draft = draftOrders.splice(idx, 1)[0];
+    const order = {
+      ...draft,
+      is_draft_order: false,
+      status: 'pending',
+      payment_status: 'not_paid',
+      fulfillment_status: 'not_fulfilled',
+      converted_at: ctx.now(),
+      updated_at: ctx.now(),
+    };
+    ensureList(ctx.store, 'orders').push(order);
+    ctx.emit('ORDER_CREATED', { order_id: order.id });
+    return ok({ order });
+  },
+
+  // ━━ 상품 목록 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 근거: api/hooks/products.ts:77 — sdk.admin.product.list()
+
+  'GET /admin/products': (ctx) => {
+    const products = ctx.store.products ?? [];
+    const { limit = 20, offset = 0 } = ctx.query;
+    const sliced = products.slice(Number(offset), Number(offset) + Number(limit));
+    // variants 에 manage_inventory/prices 보정
+    const enriched = sliced.map((p) => ({
+      ...p,
+      variants: (p.variants ?? []).map((v) => ({
+        ...v,
+        manage_inventory: false,
+        prices: v.prices ?? [],
+      })),
+      status: 'published',
+    }));
+    return ok({ products: enriched, count: products.length, limit: Number(limit), offset: Number(offset) });
+  },
+
+  'GET /admin/products/:id': (ctx) => {
+    const products = ctx.store.products ?? [];
+    const p = products.find((x) => x.id === ctx.params.id || x.handle === ctx.params.id);
+    if (!p) return notFound('Product not found');
+    return ok({ product: p });
+  },
+
+  'GET /admin/product-variants': (ctx) => {
+    const products = ctx.store.products ?? [];
+    const idFilter = ctx.query['id[]'] ? (Array.isArray(ctx.query['id[]']) ? ctx.query['id[]'] : [ctx.query['id[]']]) : null;
+    const variants = products.flatMap((p) =>
+      (p.variants ?? []).map((v) => ({ ...v, inventory_quantity: p.inventory_quantity ?? 0, manage_inventory: false }))
+    );
+    const filtered = idFilter ? variants.filter((v) => idFilter.includes(v.id)) : variants;
+    return ok({ variants: filtered, count: filtered.length });
+  },
+
+  // ━━ 세팅 조회 (settings context) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 근거: contexts/settings.tsx:49-67 — sdk.admin.{salesChannel,stockLocation,region}.retrieve()
+
+  'GET /admin/stock-locations': (ctx) => {
+    const list = ctx.store.stock_locations ?? [];
+    return ok({ stock_locations: list, count: list.length });
+  },
+
+  'GET /admin/stock-locations/:id': (ctx) => {
+    const list = ctx.store.stock_locations ?? [];
+    const loc = list.find((x) => x.id === ctx.params.id) ?? list[0];
+    if (!loc) return notFound('Stock location not found');
+    return ok({ stock_location: loc });
+  },
+
+  'GET /admin/sales-channels': (ctx) => {
+    const list = ctx.store.sales_channels ?? [];
+    return ok({ sales_channels: list, count: list.length });
+  },
+
+  'GET /admin/sales-channels/:id': (ctx) => {
+    const list = ctx.store.sales_channels ?? [];
+    const sc = list.find((x) => x.id === ctx.params.id) ?? list[0];
+    if (!sc) return notFound('Sales channel not found');
+    return ok({ sales_channel: sc });
+  },
+
+  'GET /admin/regions': (ctx) => {
+    const list = ctx.store.regions ?? [];
+    return ok({ regions: list, count: list.length });
+  },
+
+  'GET /admin/regions/:id': (ctx) => {
+    const list = ctx.store.regions ?? [];
+    const r = list.find((x) => x.id === ctx.params.id) ?? list[0];
+    if (!r) return notFound('Region not found');
+    return ok({ region: r });
   },
 
   // ━━ 재고 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -290,13 +539,26 @@ export const routes = {
   // 근거: api/hooks/pos-loyalty.ts:140,152 · CONTRACT §7 upsertActiveSnapshot
 
   'POST /admin/pos/orders/:id/checkout-snapshot': (ctx) => {
-    const { register_session_id, stage } = ctx.body ?? {};
-    const snap = upsertActiveSnapshot(ctx.store, {
+    const body = ctx.body ?? {};
+    const { register_session_id, stage, pos_screen, snapshot_state } = body;
+    // pos_screen 우선순위: 명시적 필드 > stage 기반 추론
+    const resolvedScreen = pos_screen ?? (stage === 'cart' ? 'cart' : 'checkout');
+    // snapshot_state: 'paid' pos_screen 에서 자동 전이
+    const resolvedState = snapshot_state ?? (resolvedScreen === 'paid' ? 'paid' : undefined);
+    const patch = {
       order_id: ctx.params.id,
       register_session_id,
-      pos_screen: stage === 'cart' ? 'cart' : 'checkout',
+      pos_screen: resolvedScreen,
       server_now: ctx.now(),
-    });
+    };
+    if (resolvedState) patch.snapshot_state = resolvedState;
+    // 추가 필드 직접 전달 (qr_string, amount, seq 등)
+    for (const [k, v] of Object.entries(body)) {
+      if (!['register_session_id', 'stage', 'pos_screen', 'snapshot_state'].includes(k)) {
+        patch[k] = v;
+      }
+    }
+    const snap = upsertActiveSnapshot(ctx.store, patch);
     return ok({ snapshot: snap });
   },
 
@@ -411,16 +673,61 @@ export const routes = {
       receipt_id: receiptId,
     });
 
-    // receipt 저장
+    // receipt 저장 — snapshot 은 SuccessReceiptAnim 이 직접 접근 (snapshot.tenders 필수)
+    const tenderMethod = provider_id?.includes('cash') ? 'cash' : provider_id?.includes('xendit') ? 'qris' : 'card';
+    const snapshotTender = {
+      method: tenderMethod,
+      amount: paidAmount,
+      received_amount: input.received_amount ?? paidAmount,
+      change: Math.max(0, (input.received_amount ?? paidAmount) - paidAmount),
+      at: ctx.now(),
+    };
+    const storeInfo = ctx.store.store ?? {};
+    const posSettings = ctx.store.pos_settings ?? {};
+    const receiptItems = (order.items ?? []).map((it) => ({
+      title: it.product_title ?? it.title ?? 'Item',
+      variant_title: it.variant_title ?? null,
+      quantity: it.quantity ?? 1,
+      unit_price: it.unit_price ?? 0,
+      total: it.unit_price * (it.quantity ?? 1),
+      discount: 0,
+    }));
+    const subtotal = receiptItems.reduce((s, it) => s + it.unit_price * it.quantity, 0);
+    const snapshot = {
+      store: { name: storeInfo.name ?? 'Demo Store', address: posSettings.store_address ?? '', phone: null, npwp: null, logo_url: storeInfo.logo_url ?? null },
+      header: storeInfo.header ?? '',
+      footer: storeInfo.footer ?? '',
+      logo_mode: 'wordmark',
+      cashier: null,
+      register_session_id: register_session_id ?? null,
+      order_display_id: order.display_id ?? null,
+      items: receiptItems,
+      subtotal,
+      discount_total: 0,
+      tax: { show: false },
+      grand_total: grandTotal,
+      tenders: [snapshotTender],
+      order_type: order_type ?? 'takeaway',
+      preorder: null,
+      labels: {
+        subtotal: 'Subtotal', discount: 'Discount', total: 'Total',
+        received: 'Received', change: 'Change', approval: 'Approval',
+        copy_watermark: 'COPY', refund_watermark: 'REFUND',
+      },
+    };
     ensureList(ctx.store, 'receipts').push({
       id: receiptId,
       receipt_no: receiptNo,
+      kind: 'sale',
       order_id: ctx.params.id,
-      items: order.items ?? [],
-      total: grandTotal,
-      tenders: order.tenders,
-      created_at: ctx.now(),
-      store: ctx.store.store ?? {},
+      snapshot,
+      delivered_via: null,
+      reprint_count: 0,
+      parent_receipt_id: null,
+      issued_at: ctx.now(),
+      cashier_user_id: ctx.body?.cashier_user_id ?? null,
+      register_session_id: register_session_id ?? null,
+      public_token: `pt_${nanoid()}`,
     });
 
     return ok({
@@ -635,10 +942,10 @@ export const routes = {
   // 근거: api/hooks/customer-flow.ts:101
 
   'POST /admin/pos/orders/:id/request-cd-release': (ctx) => {
-    const snap = getActiveSnapshot(ctx.store);
-    if (snap) { snap.pos_screen = 'hand_over'; snap.server_now = ctx.now(); }
+    // 즉시 해제: cd_released_at 설정 (phone-entry 없는 기본 흐름)
+    const releaseResult = releaseCd(ctx.store, { released_at: ctx.now() });
     ctx.emit('HAND_OVER', { order_id: ctx.params.id, requested_at: ctx.now() });
-    return ok({ ok: true });
+    return ok({ ok: true, state: 'released', snapshot: null, ...releaseResult });
   },
 
   // 근거: api/hooks/customer-flow.ts:119

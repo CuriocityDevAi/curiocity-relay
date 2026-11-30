@@ -18,6 +18,9 @@
   "sales_channels": [
     { "id": "sc_01", "name": "POS" }
   ],
+  "regions": [
+    { "id": "reg_01", "name": "Indonesia", "currency_code": "idr", "countries": [] }
+  ],
   "registers": [
     {
       "id": "reg_01",
@@ -156,7 +159,7 @@
   "draft_orders": [],
   "orders": [],
   "receipts": [],
-  "snapshots": {},
+  "snapshots": [],
   "regions": [
     {
       "id": "reg_01",
