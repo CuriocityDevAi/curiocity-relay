@@ -11,11 +11,18 @@
 //       ...(그 state 의 meta.expect 전부 그대로 복사),
 //       values: { ...approvedRecord values if present... }
 //     },
-//     cells: [...]
+//     cells: [...],
+//     pending?: true   // status === '추가 확인 필요' 또는 n >= changeAtStep 일 때
 //   }, ...]
 // 어떤 필드가 들어 있는지는 어댑터의 모델이 정한다.
 //
 // n 은 1-based. app 은 기록에 있으면 그 값, 없으면 'unknown'.
+//
+// 경로 상태(M0-1130-U · CONTRACT-v2.1 §C):
+//   - '확인됨'       → 모든 step 확정 (pending 미부착)
+//   - '추가 확인 필요' → 모든 step 에 pending:true (CI 가 실패로 세지 않음)
+//   - changeAtStep 가 주어지면 그 n 이후만 pending:true
+//   - '미확인' · '걸어 봄' · '폐기' → 보류(기본 미부착).
 
 import { createActor } from "xstate";
 
@@ -24,9 +31,14 @@ import { createActor } from "xstate";
  * @param {{ id:string, events:string[], states:string[], cells?:string[] }} args.path
  * @param {import('xstate').AnyStateMachine} args.machine
  * @param {{ version:number, id:string, steps: Array<{ app?, selector?, testid?, name?, value?, screen?, viewport?, modelEvents?, modelState?, values?, serverState? }> }} [args.approved]
+ * @param {'미확인'|'걸어 봄'|'확인됨'|'추가 확인 필요'|'폐기'} [args.status]
+ *   경로 상태 (CONTRACT-v2.1 §C). '추가 확인 필요' 면 모든 step 에 pending:true.
+ * @param {number|null} [args.changeAtStep]
+ *   변경 지점 state 인덱스. status==='추가 확인 필요' 이면서 값이 있으면 그
+ *   n(1-based) 이후 step 만 pending:true. 음수·0 은 전부 pending.
  * @returns {Array<object>}
  */
-export function buildExpectTable({ path, machine, approved } = {}) {
+export function buildExpectTable({ path, machine, approved, status, changeAtStep } = {}) {
   if (!path || !Array.isArray(path.events) || !Array.isArray(path.states))
     throw new Error("path(events·states) 필요");
   if (!machine) throw new Error("machine 필요");
@@ -55,7 +67,7 @@ export function buildExpectTable({ path, machine, approved } = {}) {
 
     const values = buildValuesFromRecord(recordedStep);
 
-    steps.push({
+    const step = {
       n: i + 1,
       app: recordedStep?.app ?? "unknown",
       action: buildAction(recordedStep),
@@ -66,11 +78,22 @@ export function buildExpectTable({ path, machine, approved } = {}) {
       cells: meta.cells ?? [],
       event: evType,
       state: stateName,
-    });
+    };
+    if (isPendingAt(status, changeAtStep, i + 1)) step.pending = true;
+    steps.push(step);
   }
 
   actor.stop();
   return steps;
+}
+
+function isPendingAt(status, changeAtStep, n) {
+  if (status !== "추가 확인 필요") return false;
+  if (changeAtStep == null) return true; // 전부 보류
+  // changeAtStep 는 state 인덱스 (0 = 초기 상태 변경 · 1 = 첫 이벤트 뒤 상태 변경).
+  // state n 에 도달한 step 번호 = n (1-based). 초기 상태 변경이면 전부 pending.
+  if (changeAtStep <= 0) return true;
+  return n >= changeAtStep;
 }
 
 function stateValueToString(v) {

@@ -82,6 +82,62 @@ describe("buildExpectTable (코어)", () => {
     expect(table[2].action.value).toBe("10000");
   });
 
+  it("status='추가 확인 필요' + changeAtStep 가 주어지면 그 이후만 pending", () => {
+    const { paths } = enumeratePaths({
+      machine: toyMachine,
+      EVENT_NAMES: TOY_EVENTS,
+      terminalStates: TOY_TERMINALS,
+    });
+    const happy = paths.find((p) =>
+      ["OPEN", "CHOOSE", "PAY", "DONE"].every((e) => p.events.includes(e)),
+    );
+    const table = buildExpectTable({
+      path: happy,
+      machine: toyMachine,
+      status: "추가 확인 필요",
+      changeAtStep: 3,
+    });
+    // n: 1,2 는 pending 없음 · n>=3 은 pending:true
+    expect(table[0].pending).toBeUndefined();
+    expect(table[1].pending).toBeUndefined();
+    expect(table[2].pending).toBe(true);
+    expect(table[3].pending).toBe(true);
+  });
+
+  it("status='추가 확인 필요' + changeAtStep 미지정이면 전부 pending", () => {
+    const { paths } = enumeratePaths({
+      machine: toyMachine,
+      EVENT_NAMES: TOY_EVENTS,
+      terminalStates: TOY_TERMINALS,
+    });
+    const happy = paths.find((p) =>
+      ["OPEN", "CHOOSE", "PAY", "DONE"].every((e) => p.events.includes(e)),
+    );
+    const table = buildExpectTable({
+      path: happy,
+      machine: toyMachine,
+      status: "추가 확인 필요",
+    });
+    expect(table.every((s) => s.pending === true)).toBe(true);
+  });
+
+  it("status='확인됨' 은 pending 미부착", () => {
+    const { paths } = enumeratePaths({
+      machine: toyMachine,
+      EVENT_NAMES: TOY_EVENTS,
+      terminalStates: TOY_TERMINALS,
+    });
+    const happy = paths.find((p) =>
+      ["OPEN", "CHOOSE", "PAY", "DONE"].every((e) => p.events.includes(e)),
+    );
+    const table = buildExpectTable({
+      path: happy,
+      machine: toyMachine,
+      status: "확인됨",
+    });
+    expect(table.every((s) => s.pending === undefined)).toBe(true);
+  });
+
   it("MEROS 경로로도 돌아간다 (cd_shows · pos_chip · locked · server_saved 가 채워진다)", async () => {
     const { posCdMachine, EVENT_NAMES, terminalStates, titleOf, stepTitleOf, kindOf } =
       await import("../../../apps/meros-pos-cd/model/machine.js");
