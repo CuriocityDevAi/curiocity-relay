@@ -191,6 +191,72 @@ describe('기본 판매 흐름', () => {
   });
 });
 
+// ── describe: tenders QRIS 흐름 ────────────────────────────────────────────
+
+describe('tenders QRIS (pp_xendit_qris_default)', () => {
+  let store;
+  const orderId = 'do_qris_tender_01';
+
+  beforeEach(() => {
+    store = seedStore();
+    store.draft_orders.push({ id: orderId, items: [{ variant_id: 'var_01', quantity: 1, unit_price: 35000 }], total: 35000 });
+  });
+
+  test('POST tenders(qris) — qr_string · expires_at · payment_request_id · pending:true 반환', () => {
+    const ctx = makeCtx(store, { id: orderId }, {
+      provider_id: 'pp_xendit_qris_default',
+      input: {},
+      amount: 35000,
+    });
+    const res = routes['POST /admin/pos/orders/:id/tenders'](ctx);
+    assert.equal(res.status, 200);
+    assert.ok(res.body.ok);
+    assert.ok(res.body.qr_string, 'qr_string 없음 — QR data not returned from server 오류 재현');
+    assert.ok(res.body.expires_at, 'expires_at 없음');
+    assert.ok(res.body.payment_request_id, 'payment_request_id 없음');
+    assert.equal(res.body.pending, true, 'pending 필드 필요');
+    assert.equal(res.body.method, 'qris');
+    assert.equal(res.body.test_mode, true, 'test_mode 필요 (Simulate 버튼 활성화)');
+    assert.equal(res.body.receipt_id, null, 'QRIS 는 pending — receipt_id 없어야 함');
+    assert.equal(ctx._events[0]?.name, 'QR_GENERATED');
+  });
+
+  test('POST tenders(qris) → GET qris-status — pending → 폴링 가능', () => {
+    routes['POST /admin/pos/orders/:id/tenders'](makeCtx(store, { id: orderId }, {
+      provider_id: 'pp_xendit_qris_default', input: {}, amount: 35000,
+    }));
+    const ctx = makeCtx(store, { id: orderId });
+    const res = routes['GET /admin/pos/orders/:id/qris-status'](ctx);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, 'pending');
+    assert.ok(res.body.qr_string);
+    assert.ok(res.body.test_mode);
+  });
+
+  test('POST tenders(qris) → simulate → status:paid', () => {
+    routes['POST /admin/pos/orders/:id/tenders'](makeCtx(store, { id: orderId }, {
+      provider_id: 'pp_xendit_qris_default', input: {}, amount: 35000,
+    }));
+    const sim = routes['POST /admin/pos/orders/:id/qris-simulate'](makeCtx(store, { id: orderId }));
+    assert.equal(sim.status, 200);
+    assert.ok(sim.body.ok);
+    assert.equal(sim.body.status, 'PENDING'); // simulate 응답 자체는 PENDING
+    const stat = routes['GET /admin/pos/orders/:id/qris-status'](makeCtx(store, { id: orderId }));
+    assert.equal(stat.body.status, 'paid');
+    assert.ok(stat.body.receipt_id);
+  });
+
+  test('POST tenders(cash) — receipt_id 여전히 반환', () => {
+    const ctx = makeCtx(store, { id: orderId }, {
+      provider_id: 'pp_cash_default', input: { received_amount: 50000 }, amount: 35000,
+    });
+    const res = routes['POST /admin/pos/orders/:id/tenders'](ctx);
+    assert.equal(res.status, 200);
+    assert.ok(res.body.receipt_id, '현금 결제는 receipt_id 필수');
+    assert.ok(!res.body.qr_string, '현금에는 qr_string 없어야 함');
+  });
+});
+
 // ── describe: QRIS 흐름 ─────────────────────────────────────────────────────
 
 describe('QRIS 결제 흐름', () => {

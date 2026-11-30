@@ -227,6 +227,13 @@ export const routes = {
     return ok({ draft_order: { ...draft, customer: customer ?? draft.customer ?? null } });
   },
 
+  'GET /admin/orders/:id': (ctx) => {
+    const order = findOrder(ctx.store, ctx.params.id);
+    if (!order) return notFound('Order not found');
+    const customer = order.customer_id ? (ctx.store.customers ?? []).find((c) => c.id === order.customer_id) ?? null : null;
+    return ok({ order: { ...order, customer: customer ?? order.customer ?? null, custom_display_id: order.display_id } });
+  },
+
   'POST /admin/draft-orders': (ctx) => {
     const { region_id, sales_channel_id, customer_id, metadata } = ctx.body ?? {};
     const draftOrders = ensureList(ctx.store, 'draft_orders');
@@ -662,12 +669,41 @@ export const routes = {
 
     const grandTotal = order.total ?? 0;
     const paidAmount = amount ?? grandTotal;
+    const pcId = `pcol_${nanoid()}`;
+    const psId = `psess_${nanoid()}`;
+
+    // QRIS short-circuit: 결제 대기 상태로 반환 (qr_string · expires_at 필수)
+    // 근거: storeport tenders/route.ts:1080-1114 · apps/pos/tender-cash:279 "QR data not returned"
+    const isQris = typeof provider_id === 'string' && provider_id.startsWith('pp_xendit_qris_');
+    if (isQris) {
+      const prid = `prid_${nanoid()}`;
+      const qrString = `00020101021226590016A00000066720110113${nanoid()}5204000053033605${String(paidAmount).padStart(6,'0')}5802ID5920MEROS DEMO JAKARTA6013JAKARTA PUSAT62070503***6304`;
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      if (!ctx.store.qris_sessions) ctx.store.qris_sessions = {};
+      ctx.store.qris_sessions[ctx.params.id] = {
+        ok: true, order_id: ctx.params.id, status: 'pending',
+        qr_string: qrString, payment_collection_id: pcId, payment_session_id: psId,
+        payment_request_id: prid, expires_at: expiresAt, amount: paidAmount, test_mode: true,
+      };
+      ctx.emit('QR_GENERATED', { order_id: ctx.params.id, payment_request_id: prid });
+      return ok({
+        ok: true, order_id: ctx.params.id, provider_id, amount: paidAmount,
+        order_type, pending: true, method: 'qris',
+        payment_collection_id: pcId, payment_session_id: psId,
+        payment_request_id: prid, qr_string: qrString, expires_at: expiresAt,
+        test_mode: true, tender_sequence: 1, paid_so_far: paidAmount, remaining: 0,
+        is_complete: false, grand_total: grandTotal, converted: false,
+        is_draft_order: Boolean(order.is_draft_order),
+        receipt_id: null, receipt_no: null, receipt_kind: null,
+      });
+    }
+
     const receiptId = `rcpt_${nanoid()}`;
     const receiptNo = `R-${Date.now().toString().slice(-6)}`;
 
     if (!order.tenders) order.tenders = [];
     order.tenders.push({
-      method: provider_id?.includes('cash') ? 'cash' : provider_id?.includes('xendit') ? 'qris' : 'card',
+      method: provider_id?.includes('cash') ? 'cash' : 'card',
       amount: paidAmount,
       received_amount: input.received_amount ?? paidAmount,
       at: ctx.now(),
@@ -675,7 +711,7 @@ export const routes = {
     });
 
     // receipt 저장 — snapshot 은 SuccessReceiptAnim 이 직접 접근 (snapshot.tenders 필수)
-    const tenderMethod = provider_id?.includes('cash') ? 'cash' : provider_id?.includes('xendit') ? 'qris' : 'card';
+    const tenderMethod = provider_id?.includes('cash') ? 'cash' : 'card';
     const snapshotTender = {
       method: tenderMethod,
       amount: paidAmount,
@@ -737,12 +773,12 @@ export const routes = {
       provider_id,
       amount: paidAmount,
       order_type,
-      payment_collection_id: `pcol_${nanoid()}`,
-      payment_session_id: `psess_${nanoid()}`,
+      payment_collection_id: pcId,
+      payment_session_id: psId,
       payment_id: `pay_${nanoid()}`,
       receipt_id: receiptId,
       receipt_no: receiptNo,
-      method: provider_id?.includes('cash') ? 'cash' : provider_id?.includes('xendit') ? 'qris' : 'card',
+      method: tenderMethod,
     });
   },
 
@@ -839,15 +875,44 @@ export const routes = {
     session.receipt_no = receiptNo;
     const order = findOrder(ctx.store, ctx.params.id);
     if (order) {
+      const storeInfo = ctx.store.store ?? {};
       ensureList(ctx.store, 'receipts').push({
         id: receiptId,
-        receipt_no: receiptNo,
         order_id: ctx.params.id,
-        items: order.items ?? [],
-        total: order.total ?? 0,
-        tenders: [{ method: 'qris', amount: order.total ?? 0, at: ctx.now() }],
-        created_at: ctx.now(),
-        store: ctx.store.store ?? {},
+        receipt_no: receiptNo,
+        kind: 'sale',
+        snapshot: {
+          store: { name: storeInfo.name ?? 'Meros Demo', address: storeInfo.address ?? null, phone: storeInfo.phone ?? null, npwp: null, logo_url: null },
+          header: '',
+          footer: '',
+          logo_mode: 'wordmark',
+          cashier: null,
+          register_session_id: null,
+          order_display_id: order.display_id ?? null,
+          items: (order.items ?? []).map(it => ({
+            title: it.title ?? it.variant?.product?.title ?? 'Item',
+            variant_title: it.variant?.title ?? null,
+            quantity: it.quantity ?? 1,
+            unit_price: it.unit_price ?? 0,
+            line_total: it.total ?? 0,
+            discount: 0,
+          })),
+          subtotal: order.total ?? 0,
+          discount_total: 0,
+          tax: { show: false },
+          grand_total: order.total ?? 0,
+          tenders: [{ method: 'qris', amount: order.total ?? 0, at: ctx.now() }],
+          order_type: 'takeaway',
+          preorder: null,
+          labels: { subtotal: 'Subtotal', discount: 'Discount', total: 'Total', received: 'Received', change: 'Change', approval: 'Approval' },
+        },
+        delivered_via: null,
+        reprint_count: 0,
+        parent_receipt_id: null,
+        issued_at: ctx.now(),
+        cashier_user_id: null,
+        register_session_id: null,
+        public_token: `pt_${nanoid()}`,
       });
     }
     ctx.emit('QRIS_PAID', { order_id: ctx.params.id, receipt_id: receiptId });
