@@ -1,19 +1,19 @@
 {
-  "ts": "2026-11-30T14:52:26Z",
+  "ts": "2026-11-30T14:58:12Z",
   "uptime": {
-    "uptime_secs": 422431,
-    "load_1": 1.5,
-    "load_5": 1.57,
-    "load_15": 1.88
+    "uptime_secs": 422777,
+    "load_1": 2.71,
+    "load_5": 1.77,
+    "load_15": 1.83
   },
   "memory": {
-    "free_pct": 61,
+    "free_pct": 51,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 92,
-    "runner_work_free_gb": 92
+    "root_free_gb": 93,
+    "runner_work_free_gb": 93
   },
   "thermal": {
     "throttled": false,
@@ -21,11 +21,30 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 2,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac-pos",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-11-30T14:57:57Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "flow-tests",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-11-30T14:58:00Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 133,
+    "latency_ms": 123,
     "reachable": true
   },
   "netspeed": {
