@@ -1,7 +1,7 @@
 {
   "id": "M3-1201-N",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-01T14:50:59.016Z",
-  "note": "runner-v8.8.0 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1201-N.log"
+  "state": "done",
+  "at": "2026-12-01T15:21:43.547Z",
+  "note": "runner-v8.8.0 bg exit 0 · 리포트 확인 m3/M3-1201-N-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1201-N.log"
 }
