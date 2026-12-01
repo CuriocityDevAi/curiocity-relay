@@ -1,0 +1,74 @@
+id: sample-toy
+title: "전구 켜기/끄기 (견본 앱)"
+version: "1"
+
+lanes:
+  - id: ctrl
+    kind: web
+    label: "전구 조작"
+    mount:
+      url: "http://localhost:8099/bulb-ctrl.html"
+      presets:
+        - name: "기본"
+          w: 480
+          h: 400
+  - id: log
+    kind: web
+    label: "전구 상태 표시"
+    mount:
+      url: "http://localhost:8099/bulb-log.html"
+      presets:
+        - name: "기본"
+          w: 480
+          h: 400
+
+boot:
+  cmd: "SIM_CLOCK_MODE=tick node examples/sim-sample-bulb/server.mjs"
+  ready_signal: "READY 8099"
+  cold_time_sec: 5
+
+teardown:
+  on: ["SIGINT", "SIGTERM", "EXIT"]
+
+seed:
+  cmd: "curl -s -X POST http://localhost:8099/__sim/clock -H 'Content-Type: application/json' -d '{\"action\":\"reset\"}'"
+
+clock:
+  adapter: http
+  api:
+    advance: "POST /__sim/clock {\"action\":\"advance\",\"ms\":number}"
+    reset:   "POST /__sim/clock {\"action\":\"reset\"}"
+    now:     "GET /__sim/clock"
+  requires_env: "SIM_CLOCK_MODE=tick"
+
+observe:
+  - kind: dom_testid
+    lane: ctrl
+    testids:
+      - id: "bulb-state"
+        step_hint: "전구 상태 텍스트 (off/on/dim)"
+      - id: "toggle-btn"
+        step_hint: "켜기/끄기 버튼"
+  - kind: dom_testid
+    lane: log
+    testids:
+      - id: "bulb-state-display"
+        step_hint: "상태 표시 텍스트"
+      - id: "bulb-indicator"
+        step_hint: "상태 표시 원형 인디케이터"
+  - kind: http_proxy
+    on: 8198
+    forward_to: "http://localhost:8099"
+    match:
+      - { method: "POST", path: "/bulb/toggle" }
+      - { method: "GET",  path: "/bulb/state" }
+
+flows:
+  - path: "flow/bulb.yaml"
+    scope: "전구 켜기/끄기 흐름"
+
+names:
+  - "names/ko.json"
+
+ui:
+  display_sha: true

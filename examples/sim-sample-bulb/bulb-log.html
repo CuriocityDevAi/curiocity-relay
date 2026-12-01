@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>전구 상태 표시</title>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 2rem; }
+    #indicator { width: 120px; height: 120px; border-radius: 50%; margin: 1.5rem 0; border: 3px solid #ccc; transition: background 0.4s, box-shadow 0.4s; }
+    #indicator[data-state="off"]  { background: #888; }
+    #indicator[data-state="on"]   { background: #ffe000; box-shadow: 0 0 32px 8px #ffe00088; }
+    #indicator[data-state="dim"]  { background: #cc9900; box-shadow: 0 0 10px 2px #cc990066; }
+    #label { font-size: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>전구 상태 표시</h1>
+  <div id="indicator" data-testid="bulb-indicator" data-state="off"></div>
+  <p data-testid="bulb-state-display" id="label">off</p>
+  <script>
+    async function refresh() {
+      const r = await fetch('/bulb/state')
+      const d = await r.json()
+      document.getElementById('indicator').dataset.state = d.state
+      document.getElementById('label').textContent = d.state
+    }
+    refresh()
+    setInterval(refresh, 1000)
+  </script>
+</body>
+</html>

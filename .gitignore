@@ -6,3 +6,4 @@ scripts/*.bak
 /claims/
 # 러너·허브 런타임 캐시 (process-local state) — 11-20 오케: 하위 파일이 untracked 로 남아 러너가 "runner-folder change pending" 으로 막히던 것 차단
 .cache/
+examples/sim-sample-bulb/node_modules
