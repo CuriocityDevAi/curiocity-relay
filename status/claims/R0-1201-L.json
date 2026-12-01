@@ -1,0 +1,7 @@
+{
+  "id": "R0-1201-L",
+  "hub": "r0",
+  "state": "started",
+  "at": "2026-12-01T13:53:21.568Z",
+  "note": "runner-v8.8.0 · bg · model=opus · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1201-L.log"
+}
