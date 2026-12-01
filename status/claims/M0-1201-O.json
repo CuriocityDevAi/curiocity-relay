@@ -1,0 +1,7 @@
+{
+  "id": "M0-1201-O",
+  "hub": "m0",
+  "state": "started",
+  "at": "2026-12-01T20:34:20.538Z",
+  "note": "runner-v8.8.0 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1201-O.log"
+}
