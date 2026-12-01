@@ -1,0 +1,13 @@
+# relay sim 포트 맵 — M0-1201-F 등재
+#
+# 설계심(sim) 전용 포트 범위 (8093~8099). storeport 포트-트리(3000대 · storeport/scripts/port-map.txt)
+# 와는 별도 slot. 설계심은 Mac 로컬 전제.
+#
+# 컬럼: port  role                     owner        비고
+8093  sim-storeport            M0           진짜 storeport (commerce-core) · medusa develop · sim-boot-storeport.sh 기본값
+8094  sim-storeport-proposal-a (예약)      제안 브랜치 #1 (R-STRP-5)
+8095  sim-shell                M0           설계심 셸 (serve.mjs · R-STRP-2 이후)
+8096  sim-storeport-proposal-b (예약)      제안 브랜치 #2 (R-STRP-5)
+8097  sim-storeport-proposal-c (예약)      제안 브랜치 #3 (R-STRP-5)
+#
+# 상한: sim-boot-storeport.sh 가 동시 3개 보트 강제. 4번째 보트는 거절.

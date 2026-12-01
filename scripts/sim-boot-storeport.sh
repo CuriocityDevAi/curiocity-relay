@@ -1,0 +1,275 @@
+#!/usr/bin/env bash
+# M0-1201-F · R-STRP-1 · 설계심용 진짜 storeport 기동 스크립트.
+#
+# 가짜 sim 서버를 대체하기 위한 "진짜 storeport (commerce-core) 테스트 기동" 통로.
+# 설계심 셸(8095) 이 이 스크립트가 띄운 서버를 proxy 로 바라보도록 R-STRP-2 가
+# 뒤에 붙는다. 이 스크립트는 storeport 를 전혀 수정하지 않고, 별도 worktree +
+# 일회성 test DB + medusa develop 만 담당한다.
+#
+# 사용법:
+#   sim-boot-storeport.sh --port 8093 --db-tag sim [--ref origin/main]
+#
+# 옵션:
+#   --port  <n>                  BE 포트 (허용: 8093 8094 8096 8097 · 8095 는 설계심 셸)
+#   --db-tag <tag>               test DB prefix (기본 sim)  → storeport_<tag>_<port>_<ts>
+#   --ref   <sha|branch>         체크아웃할 storeport ref (기본 origin/main)
+#   --storeport-main <dir>       storeport main 체크아웃 경로 (기본 ~/projects/storeport)
+#   --worktree-root <dir>        sim 전용 worktree 모아둘 root (기본 ~/projects/storeport-sim-wts)
+#   --keep-worktree              종료 시 worktree 제거 안 함 (디버그용 · 기본은 삭제)
+#
+# 출력 (stdout 1줄 · R-STRP-5 셸이 파싱):
+#   READY <port> <sha7>
+#
+# 종료 (SIGINT/SIGTERM/EXIT) 시 trap:
+#   1) medusa develop 자식 프로세스 종료
+#   2) test DB drop
+#   3) worktree 제거 (--keep-worktree 없으면)
+#
+# 가드:
+#   - 동시 기동 상한 3개: ps 로 "sim-boot-storeport.sh --port" 프로세스 세고 >=3 이면 거절.
+#   - 허용 포트 외에는 거절.
+#   - pg_isready 실패 시 중단.
+
+set -uo pipefail
+
+# ─── args ────────────────────────────────────────────────────────────────────
+PORT=""
+DB_TAG="sim"
+REF="origin/main"
+STOREPORT_MAIN="${HOME}/projects/storeport"
+WT_ROOT="${HOME}/projects/storeport-sim-wts"
+KEEP_WT=0
+
+usage() {
+  sed -n '3,30p' "$0"
+  exit 1
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --port) PORT="${2:-}"; shift 2 ;;
+    --db-tag) DB_TAG="${2:-}"; shift 2 ;;
+    --ref) REF="${2:-}"; shift 2 ;;
+    --storeport-main) STOREPORT_MAIN="${2:-}"; shift 2 ;;
+    --worktree-root) WT_ROOT="${2:-}"; shift 2 ;;
+    --keep-worktree) KEEP_WT=1; shift ;;
+    -h|--help) usage ;;
+    *) echo "unknown arg: $1" >&2; usage ;;
+  esac
+done
+
+[[ -z "$PORT" ]] && { echo "✗ --port required" >&2; usage; }
+
+# 허용 포트
+case "$PORT" in
+  8093|8094|8096|8097) ;;
+  8095) echo "✗ 8095 는 설계심 셸 전용 · storeport 백엔드로 쓸 수 없음" >&2; exit 2 ;;
+  *) echo "✗ port $PORT 는 sim 범위(8093 8094 8096 8097) 가 아님" >&2; exit 2 ;;
+esac
+
+# 동시 상한 3개 — lock 파일 방식 (프로세스 명 ps grep 는 argv 에 스크립트명이
+# 들어간 다른 프로세스(예: 이 스크립트를 인자로 가진 claude 세션) 를 오인 집계).
+LOCK_DIR="${TMPDIR:-/tmp}/sim-boot-storeport.locks"
+mkdir -p "$LOCK_DIR"
+# stale lock(프로세스 사망) 청소
+for f in "$LOCK_DIR"/*.pid; do
+  [[ -f "$f" ]] || continue
+  pid=$(cat "$f" 2>/dev/null || echo "")
+  if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+    rm -f "$f"
+  fi
+done
+active_boots=$(ls "$LOCK_DIR"/*.pid 2>/dev/null | wc -l | tr -d ' ')
+if (( active_boots >= 3 )); then
+  echo "✗ sim-boot-storeport 동시 상한(3) 초과 — 현재 ${active_boots}개 가동 중 · 먼저 하나 종료" >&2
+  ls "$LOCK_DIR"/*.pid 2>/dev/null >&2 || true
+  exit 3
+fi
+# 포트 충돌 (같은 포트로 이미 떠있나)
+if [[ -f "$LOCK_DIR/p${PORT}.pid" ]]; then
+  echo "✗ port ${PORT} 는 이미 보트 중 (lock: $LOCK_DIR/p${PORT}.pid)" >&2
+  exit 3
+fi
+LOCK_FILE="$LOCK_DIR/p${PORT}.pid"
+echo $$ > "$LOCK_FILE"
+
+# pg
+: "${DB_HOST:=localhost}"
+: "${DB_PORT:=5432}"
+: "${DB_USERNAME:=postgres}"
+: "${DB_PASSWORD:=postgres}"
+if ! pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -q 2>/dev/null; then
+  echo "✗ Postgres not ready at ${DB_HOST}:${DB_PORT}" >&2
+  echo "   로컬: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16-alpine" >&2
+  exit 4
+fi
+
+[[ -d "$STOREPORT_MAIN/.git" ]] || { echo "✗ storeport main 체크아웃 없음: $STOREPORT_MAIN" >&2; exit 5; }
+
+# ─── worktree 준비 ───────────────────────────────────────────────────────────
+mkdir -p "$WT_ROOT"
+RUN_TS=$(date +%s)
+WT_DIR="${WT_ROOT}/p${PORT}-${RUN_TS}"
+
+echo "▶ storeport worktree: $WT_DIR (ref=$REF)"
+# worktree add 는 --detach 로 자식 분기 생성. ref 가 remote-tracking 이면 fetch 선행.
+git -C "$STOREPORT_MAIN" fetch --quiet origin || true
+if ! git -C "$STOREPORT_MAIN" worktree add --detach "$WT_DIR" "$REF" 2>&1; then
+  echo "✗ worktree add 실패 (ref=$REF)" >&2
+  exit 6
+fi
+
+SHA7=$(git -C "$WT_DIR" rev-parse --short=7 HEAD)
+echo "  HEAD = $SHA7"
+
+# 미디어/큰 asset 심볼릭 (storeport-main 에서 캐싱된 것 재사용) — CLAUDE.md §4-A 패턴
+for d in apps/commerce-core/node_modules apps/commerce-core/.medusa node_modules; do
+  if [[ -d "$STOREPORT_MAIN/$d" && ! -e "$WT_DIR/$d" ]]; then
+    mkdir -p "$(dirname "$WT_DIR/$d")"
+    ln -s "$STOREPORT_MAIN/$d" "$WT_DIR/$d" 2>/dev/null || true
+  fi
+done
+
+# ─── test DB ─────────────────────────────────────────────────────────────────
+DB_NAME="storeport_${DB_TAG}_${PORT}_${RUN_TS}"
+DATABASE_URL="postgres://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
+echo "▶ test DB: $DB_NAME"
+PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
+  -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true
+PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
+  -c "CREATE DATABASE ${DB_NAME};" >/dev/null 2>&1 || {
+  echo "✗ DB 생성 실패" >&2
+  exit 7
+}
+
+# ─── env ─────────────────────────────────────────────────────────────────────
+export DATABASE_URL
+export DB_HOST DB_PORT DB_USERNAME DB_PASSWORD
+export DB_DATABASE="$DB_NAME"
+export JWT_SECRET="${JWT_SECRET:-sim_jwt_secret_local}"
+export COOKIE_SECRET="${COOKIE_SECRET:-sim_cookie_secret_local}"
+export STORE_CORS="${STORE_CORS:-http://localhost:${PORT}}"
+export ADMIN_CORS="${ADMIN_CORS:-http://localhost:${PORT},http://localhost:8095}"
+export AUTH_CORS="${AUTH_CORS:-http://localhost:${PORT},http://localhost:8095}"
+export NODE_ENV=development
+export PORT
+
+# ─── cleanup trap ────────────────────────────────────────────────────────────
+MEDUSA_PID=""
+_cleanup() {
+  local exit_code=$?
+  echo ""
+  echo "▶ cleanup (exit=$exit_code) · port=$PORT db=$DB_NAME"
+  if [[ -n "$MEDUSA_PID" ]] && kill -0 "$MEDUSA_PID" 2>/dev/null; then
+    # npm → cli → node 체인 전체 종료 (손자까지 재귀로 pkill -P 반복)
+    _kill_tree() {
+      local root="$1"
+      local kids
+      kids=$(pgrep -P "$root" 2>/dev/null || true)
+      for k in $kids; do _kill_tree "$k"; done
+      kill -TERM "$root" 2>/dev/null || true
+    }
+    _kill_tree "$MEDUSA_PID"
+    sleep 1
+    # 여전히 살아있는 descendant 가 있으면 KILL
+    _kill_tree() {
+      local root="$1"
+      local kids
+      kids=$(pgrep -P "$root" 2>/dev/null || true)
+      for k in $kids; do _kill_tree "$k"; done
+      kill -KILL "$root" 2>/dev/null || true
+    }
+    _kill_tree "$MEDUSA_PID"
+  fi
+  # worktree 디렉토리 경로를 포함한 잔존 node 프로세스 정리 (안전망)
+  pkill -KILL -f "${WT_DIR}" 2>/dev/null || true
+  # 포트 점유 process 가 남아있으면 강제 종료
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  fi
+  PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
+    -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true
+  if (( KEEP_WT == 0 )); then
+    git -C "$STOREPORT_MAIN" worktree remove --force "$WT_DIR" 2>/dev/null || true
+    rm -rf "$WT_DIR" 2>/dev/null || true
+  fi
+  rm -f "$LOCK_FILE" 2>/dev/null || true
+  exit "$exit_code"
+}
+trap _cleanup EXIT INT TERM
+
+# ─── migrate ─────────────────────────────────────────────────────────────────
+cd "$WT_DIR/apps/commerce-core"
+
+# node_modules 가 심볼릭이면 pnpm install 생략 (이미 캐시). 없으면 install.
+if [[ ! -e node_modules/.pnpm ]] && [[ ! -L node_modules ]]; then
+  echo "▶ pnpm install (worktree first-run)"
+  pnpm install --frozen-lockfile 2>&1 | tail -5
+fi
+
+echo "▶ medusa db:migrate"
+if ! npx --no-install medusa db:migrate 2>&1 | tail -3; then
+  echo "✗ migrate 실패" >&2
+  exit 8
+fi
+
+# ─── seed ────────────────────────────────────────────────────────────────────
+# sim-seed.ts 를 worktree 안으로 복사해서 medusa exec 로 실행.
+# 복사 이유: medusa exec 는 프로젝트 상대 경로 스크립트를 로드. relay 의
+# scripts/sim-seed.ts 를 절대 경로로 주면 ts-node 가 tsconfig paths 해석 못 함.
+SEED_SRC="$(cd "$(dirname "$0")" && pwd)/sim-seed.ts"
+SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
+[[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
+cp "$SEED_SRC" "$SEED_DST"
+
+echo "▶ seed (region + sales_channel + stock_location + 상품 3 + register 1)"
+if ! npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
+  rm -f "$SEED_DST"
+  echo "✗ seed 실패" >&2
+  exit 10
+fi
+rm -f "$SEED_DST"
+
+# ─── medusa develop ──────────────────────────────────────────────────────────
+echo "▶ medusa develop -p $PORT"
+LOG_DIR="${HOME}/.hub-runner/logs/sim-boot"
+mkdir -p "$LOG_DIR"
+LOG_FILE="${LOG_DIR}/p${PORT}-${RUN_TS}.log"
+
+( npx --no-install medusa develop -p "$PORT" >>"$LOG_FILE" 2>&1 ) &
+MEDUSA_PID=$!
+
+# ─── health poll ─────────────────────────────────────────────────────────────
+# /admin/users 는 비인증 시 401 반환 → listen 중이면 응답
+echo "▶ health poll http://127.0.0.1:${PORT}/admin/users (401 대기)"
+HEALTH_OK=0
+for i in $(seq 1 180); do
+  # medusa 가 죽었으면 바로 실패
+  if ! kill -0 "$MEDUSA_PID" 2>/dev/null; then
+    echo "✗ medusa develop 프로세스 사망 (log: $LOG_FILE)" >&2
+    tail -30 "$LOG_FILE" >&2 || true
+    exit 11
+  fi
+  code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${PORT}/admin/users" 2>/dev/null || echo 000)
+  if [[ "$code" == "401" || "$code" == "200" ]]; then
+    HEALTH_OK=1
+    break
+  fi
+  sleep 1
+done
+
+if (( HEALTH_OK == 0 )); then
+  echo "✗ health timeout 180s (log: $LOG_FILE)" >&2
+  tail -40 "$LOG_FILE" >&2 || true
+  exit 12
+fi
+
+# 최종 신호
+echo "READY $PORT $SHA7"
+echo "  log: $LOG_FILE"
+echo "  db:  $DB_NAME"
+echo "  wt:  $WT_DIR"
+
+# ─── wait ────────────────────────────────────────────────────────────────────
+# 포그라운드 유지 (sim 셸이 SIGTERM 보낼 때까지).
+wait "$MEDUSA_PID"
