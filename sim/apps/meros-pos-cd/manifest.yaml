@@ -19,9 +19,8 @@ lanes:
     mount:
       url: 'http://127.0.0.1:${port}/customer-display-web/'
 boot:
-  # M3-1201-I: storeport PR #521 전에는 fix/sim-clock-route 를 직접 가리킨다.
-  #   PR #521 머지 뒤에는 ref 기본값을 origin/main 으로 되돌린다.
-  cmd: 'bash scripts/sim-boot-storeport.sh --port ${port} --db-tag sim --ref ${ref:-fix/sim-clock-route}'
+  # M3-1201-K: storeport PR #521 머지 완료 (/admin/sim-clock on origin/main) — 기본 ref = origin/main.
+  cmd: 'bash scripts/sim-boot-storeport.sh --port ${port} --db-tag sim --ref ${ref:-origin/main}'
   ready_signal: 'READY ${port} ${sha7}'
   cold_time_sec: 180
   concurrency_limit: 3
