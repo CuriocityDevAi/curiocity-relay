@@ -36,6 +36,51 @@ function iframeUrlFor(app) {
 // M0-1130-AJ: AH → AJ 로 올려 Kyu 세션의 묵은 토큰도 리셋 되게.
 const SHELL_BOOT_VER = 'M0-1130-AJ';
 const CD_RESET_KEYS = ['cd_device_token', 'cd_snap_mock'];
+
+// M3-1201-F: 설계 칸(cell) 식별자 → 한국어 라벨.
+// 출처 순서: 공식 명칭표(names/*.json spec 역인덱스) → CELL_KO_EXTRA → 원문 식별자(last resort).
+const CELL_KO_EXTRA = {
+  'PAY-BUILD-02':            '결제 준비 (미정)',
+  'PAY-PHONE-WAIT-01':       '번호 입력 대기',
+  'PAY-PHONE-CONF-PAID-01':  '번호 확인 (결제 후)',
+  'PAY-PHONE-EARN-PRE-BUG-01': '적립 준비',
+  'PAY-OCC-TIMEOUT-DEL-01':  '무입력 20초',
+  'PAY-OCC-RESET-ICON-01':   '리셋 아이콘',
+  'PAY-OCC-HANDOVER-PROG-01':'Hand over 진행',
+  'PAY-OCC-HANDOVER-FIN-01': 'Hand over 완료',
+  'PAY-OCC-CHIP-HANDOVER-01':'칩 Hand over',
+  'PAY-OCC-CHIP-OTHER-01':   '다른 고객 칩',
+  'PAY-OCC-NEXT-CART-LOCK-01':  '다음 주문 잠금',
+  'PAY-OCC-NEXT-CART-UNLOCK-01':'다음 주문 해제',
+  'PAY-PAID-CASE1-01':       '결제 완료 1',
+  'PAY-PAID-CASE2-01':       '결제 완료 2',
+  'PAY-PAID-CONF-01':        '결제 후 번호 확인',
+  'PAY-PAID-SKIP-01':        '결제 후 건너뛰기',
+  'PAY-PAID-FAIL-01':        '결제 실패',
+  'PAY-PAID-RECEIPT-01':     '영수증',
+  'PAY-MISC-NEXT-CUST-DEL-01':'다음 손님',
+  'PAY-PHONE-REENTER-01':    '번호 재입력',
+  'PAY-PHONE-ASKAGAIN-01':   '번호 재묻기',
+};
+
+function buildCellIndex(names) {
+  const idx = {};
+  for (const table of [names.pos, names.cd]) {
+    if (!table) continue;
+    for (const row of Object.values(table)) {
+      if (!row.spec || !row.ko) continue;
+      for (const cell of row.spec.split(',').map((s) => s.trim()).filter(Boolean)) {
+        if (!idx[cell]) idx[cell] = row.ko;
+      }
+    }
+  }
+  return idx;
+}
+
+function cellLabel(cellId) {
+  const idx = buildCellIndex(state.names);
+  return idx[cellId] || CELL_KO_EXTRA[cellId] || cellId;
+}
 function resetCdStartState() {
   const out = { ver: SHELL_BOOT_VER, prevVer: null, reset: false, cleared: [], error: null };
   try {
@@ -730,7 +775,9 @@ function renderPathPopover() {
               ? 'font-weight:700;color:#1F4FB8'
               : 'color:#8A8A85',
             'data-cell-index': String(idx),
-          }, c),
+            'data-cell': c,
+            title: c,
+          }, cellLabel(c)),
         ]),
       ])
     : null;
@@ -1215,7 +1262,11 @@ function renderMap() {
       for (let n = 0; n < walkedCellByStep.length; n++) {
         if (walkedCellByStep[n] === i) stepsForCell.push(n + 1); // step n 번호 (1-based)
       }
-      return { index: i, head: label, kind: 'stage', stepsForCell };
+      // M3-1201-F: 화면에 보이는 이름은 한국어(공식 명칭표 → CELL_KO_EXTRA). 원문 식별자는 data-cell/title 에만.
+      const displayHead = cells.length > 0
+        ? cellLabel(label)
+        : (curPath.stepTitles?.[i] ?? label);
+      return { index: i, head: displayHead, cellId: label, kind: 'stage', stepsForCell };
     });
   }
 
@@ -1272,7 +1323,7 @@ function renderMap() {
 
   const head = h('div', { class: 'map-head' }, [
     h('div', { class: 'map-head-left' }, [
-      h('span', { class: 'map-title' }, '경로 지도'),
+      h('span', { class: 'map-title' }, '시나리오'),
       pathPicker,
       seg,
     ]),
@@ -1280,7 +1331,7 @@ function renderMap() {
   ]);
 
   if (!state.mapOpen) {
-    return h('section', { class: 'map-wrap', 'aria-label': '경로 지도 · 접힘' }, [
+    return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 접힘' }, [
       head,
       h('div', { class: 'map-collapsed-line', 'data-testid-map-summary': 'summary' }, summaryLine || '경로 정보 없음'),
     ]);
@@ -1320,6 +1371,8 @@ function renderMap() {
     const chip = h('span', {
       class: 'map-chip' + (walked ? ' walked' : '') + (isCur ? ' cur' : ''),
       'data-testid-map-chip': 'chip-' + i,
+      'data-cell': b.cellId || '',
+      title: b.cellId || '',
       onClick: () => {
         if (walked) {
           const first = walkedSteps[0];
@@ -1360,7 +1413,7 @@ function renderMap() {
     }
   });
 
-  return h('section', { class: 'map-wrap', 'aria-label': '경로 지도 · 펼침' }, [
+  return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
     row,
   ]);

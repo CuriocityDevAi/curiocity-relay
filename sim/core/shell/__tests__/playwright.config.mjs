@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /shell(\.m0-1130-(?:ag|ah|ai|aj)|\.m1-1201-f)?\.e2e\.spec\.mjs/,
+  testMatch: /shell(\.m0-1130-(?:ag|ah|ai|aj)|\.m[13]-1201-f)?\.e2e\.spec\.mjs/,
   timeout: 60_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,

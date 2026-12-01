@@ -634,11 +634,11 @@ test('I v3 — 지도 머리·칩·접기·모드 토글', async ({ browser }) =
     await page.goto('/');
     await waitShellReady(page);
 
-    // 지도 머리 보임: "경로 지도" + 경로 toggle + [단계|화면] seg + 접기 버튼
+    // 지도 머리 보임: "시나리오" + 경로 toggle + [단계|화면] seg + 접기 버튼
     let headOk = false;
     try {
       await expect(page.locator('section.map-wrap')).toBeVisible({ timeout: 5_000 });
-      await expect(page.locator('.map-title', { hasText: '경로 지도' })).toBeVisible({ timeout: 3_000 });
+      await expect(page.locator('.map-title', { hasText: '시나리오' })).toBeVisible({ timeout: 3_000 });
       await expect(page.locator('[data-testid-map-mode="mode-step"]')).toBeVisible({ timeout: 3_000 });
       await expect(page.locator('[data-testid-map-mode="mode-screen"]')).toBeVisible({ timeout: 3_000 });
       await expect(page.locator('#btn-path-toggle')).toBeVisible({ timeout: 3_000 });
