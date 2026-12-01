@@ -1,0 +1,26 @@
+{
+  "app": "전구 켜기/끄기 (견본 앱)",
+  "lanes": {
+    "ctrl": "전구 조작",
+    "log":  "전구 상태 표시"
+  },
+  "states": {
+    "OFF":       "꺼짐",
+    "ON":        "켜짐",
+    "DIM-WAIT":  "흐려짐 대기 (5초)",
+    "DIM":       "흐려짐",
+    "OFF-WAIT":  "꺼짐 대기 (5초)",
+    "OFF-FINAL": "꺼짐 (타이머)",
+    "ON-AGAIN":  "다시 켜짐",
+    "DIM-WAIT-2":"흐려짐 대기 2 (5초)"
+  },
+  "events": {
+    "TOGGLE": "켜기/끄기 버튼 누름"
+  },
+  "testids": {
+    "bulb-state":         "전구 상태 텍스트",
+    "toggle-btn":         "켜기/끄기 버튼",
+    "bulb-state-display": "상태 표시 텍스트",
+    "bulb-indicator":     "상태 표시 인디케이터"
+  }
+}

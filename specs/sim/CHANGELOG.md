@@ -1,0 +1,59 @@
+# specs/sim — CHANGELOG
+
+설계심 매니페스트 · 흐름 명세 스키마의 변경 이력. 어댑터는 이 CHANGELOG 와 두 스키마만 보면 되게 유지.
+
+---
+
+## v0.2 — 2026-12-01 · M0-1201-I
+
+두 어댑터(견본 앱 `sample-toy` · POS/손님 화면 `meros-pos-cd`)를 실제로 붙여 보고 나온 빈칸 메우기.
+앱마다 비표준 필드를 쌓기 전에 스키마에 정식 편입하거나 이름을 정리.
+
+근거: PR #104(견본 앱 · 머지됨) · PR #105(meros-pos-cd 명세→기계 자동 생성 · 열림) 본문 "스키마로 못 담은 것" 6필드 · 헌장 **B2 · A5 · A9 · C2 · D2**.
+
+### 이름 변경 (1)
+
+| 전 | 후 | 자리 | 왜 |
+|---|---|---|---|
+| `cells` | `spec_refs` | step(state) 직속 | "cells" 는 POS 명세 원장의 "칸" 이라는 앱-특정 용어 · A4(코어는 앱을 모름) 위반 소지. 앱 무관한 이름 `spec_refs` 로 바꿈 — "상위 설계 명세의 행/칸 참조" 라는 일반 개념만 남김. 원장 대사 명시: "cells 가 POS 명세 칸 ID 라면 일반 이름 spec_refs 등". |
+
+### 신규 필드 — 정식 편입 (5)
+
+| 필드 | 자리 | 쓰임 | 왜 정식 편입 |
+|---|---|---|---|
+| `machine_id` | flow 최상위 (문자열) | 상태 기계 코드 생성 시의 기계 식별자. 미지정 시 `flow_id` 와 동일로 간주. | 하나의 흐름 문서 id 와 생성 기계 id 를 분리해야 하는 경우가 실제로 생김 (예: flow_id=pos-cd-sync · machine_id=pos-cd). B1(정본 YAML) · A4(앱 무관). |
+| `extra_events` | flow 최상위 (UPPER_SNAKE 문자열 배열) | 전이에 쓰이지 않지만 기계 EVENT_NAMES 에 포함돼야 할 이벤트 이름 목록 (예: 영수증 표시 완료). | 관찰(C2)·기록은 되지만 상태 전이 유발은 안 하는 사용자 신호를 명세 한 곳에서 선언해야 코드 생성이 완결됨. 앱 무관 개념. |
+| `undecided` | step(state) 직속 (불리언) | 설계 미정 상태 표식. true 면 expect·전이가 임시값일 수 있음. | 설계가 진행 중인 상태를 흐름 안에서 투명하게 표시. 명세 리뷰 대상을 기계적으로 걸러낼 수 있음. |
+| `is_initial` | step(state) 직속 (불리언) | 기계 초기 상태 지정. 흐름 내 정확히 하나의 state 만 true. | 현재 스키마에는 초기 상태 지정 수단이 없음. "첫 번째 step" 묵시 규약은 흐름 편집 시 깨지기 쉬움 → 명시 플래그로 정식화. |
+| `is_terminal` | step(state) 직속 (불리언) | XState final 상태의 명시적 표식. | 현재는 `next: []` 가 암묵적 terminal. 생성기가 `final: true` 플래그를 달려면 명시 신호가 필요. `next` 비어 있음과 등가로 동작하되 가독성/생성기 안정성 확보. |
+
+### 거부 (0)
+
+이번 bump 에선 거부 없음. 6 필드 모두 다른 앱에서도 재현될 범용성 확인.
+
+### 어댑터 수정 필요 (1 파일 · M2 소관)
+
+다음은 **이번 커밋에서 건드리지 않는다** (어댑터 주인 = M2). 리포트에만 남김.
+
+- `sim/apps/meros-pos-cd/flow/pos-cd-sync.yaml` — step 직속 `cells:` 를 `spec_refs:` 로 치환 (35 줄 · PR #105 브랜치 `feat/sim-flow-generate`).
+- `sim/core/model/build-machine.mjs` — flow yaml 을 읽어 XState machine 으로 변환하는 생성기. `cells` 식별자 참조부가 있으면 `spec_refs` 로 치환 (PR #105 브랜치).
+- `sim/apps/meros-pos-cd/model/machine.js` — AUTO-GENERATED. 생성기 수정 후 재생성 (`npm run generate`).
+
+> 견본 앱 `sim/apps/sample-toy/` 는 `cells/undecided/is_initial/is_terminal/machine_id/extra_events` 전부 미사용 — 수정 필요 없음.
+
+### 검증 (ajv 8 · draft-2020-12)
+
+- `sim/apps/sample-toy/manifest.yaml` · `flow/bulb.yaml` → **PASS** (v0.2 · as-is).
+- `sim/apps/meros-pos-cd/flow/pos-cd-sync.yaml` (PR #105 `feat/sim-flow-generate`) →
+  - as-is(v0.2) **FAIL** — 유일한 잔여 위반 = `cells`(어댑터 수정 필요 목록 참조).
+  - `cells → spec_refs` 치환본 → **PASS** (v0.2 신규 필드 5종 전부 통과).
+- manifest 스키마 자체는 필드 변경 없음 — 두 어댑터 manifest 모두 전·후 PASS.
+
+---
+
+## v0.1(초안) — 2026-12-01 · M0-1201-H
+
+최초 매니페스트 · 흐름 명세 스키마 도입. 헌장 v0.2(A1~H1) 반영.
+
+- `manifest.schema.json`: `id/title/version/lanes/boot/teardown/seed/clock/observe/flows/names/ui/allow_inline_code/allow_handwritten_machine`.
+- `flow.schema.json`: `flow_id/title/apps/version/scope/steps/lanes/names_ref` + step 종류 5 (state/branch/timer/sync/insert).

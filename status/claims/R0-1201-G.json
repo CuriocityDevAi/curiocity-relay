@@ -1,0 +1,10 @@
+{
+  "id": "R0-1201-G",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-01T11:11:10.901Z",
+  "done_at": "2026-12-01T11:30:00.000Z",
+  "note": "runner-v8.8.0 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1201-G.log",
+  "report": "/Users/kyu.lee/.hub-runner/reports/r0/R0-1201-G/report.md",
+  "result": "APPROVE · 헌장 A5/A1/D2/C3/B2 ✓ · 스모크 13/13 · 스키마 ✓"
+}
