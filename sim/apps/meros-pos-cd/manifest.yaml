@@ -1,0 +1,55 @@
+# sim/apps/meros-pos-cd/manifest.yaml — R-α2 · M3-1201-G
+# specs/sim/manifest.schema.json 준수 · A4(코어는 앱을 모름) · A5(앱 어댑터 = 선언 파일)
+#
+# 변경: 가짜 서버(sim/apps/meros-pos-cd/server/**) 가 사라지고, 진짜 storeport
+# (scripts/sim-boot-storeport.sh 로 띄운 commerce-core) 가 유일한 백엔드.
+#
+id: meros-pos-cd
+title: Meros POS · CD (설계심 어댑터)
+version: '1'
+lanes:
+  - id: pos
+    kind: web
+    label: POS (계산대)
+    mount:
+      url: 'http://127.0.0.1:${port}/pos/'
+  - id: cd
+    kind: web
+    label: 손님 화면 (CD)
+    mount:
+      url: 'http://127.0.0.1:${port}/customer-display-web/'
+boot:
+  cmd: 'bash scripts/sim-boot-storeport.sh --port ${port} --db-tag sim --ref ${ref}'
+  ready_signal: 'READY ${port} ${sha7}'
+  cold_time_sec: 150
+  concurrency_limit: 3
+teardown:
+  on: [SIGINT, SIGTERM, EXIT]
+seed:
+  # storeport boot 에 포함(sim-boot-storeport.sh 가 medusa exec ./src/scripts/__sim-seed-tmp.ts 실행).
+  # 별도 seed 명령은 두지 않음.
+  cmd: 'true'
+clock:
+  adapter: http
+  api:
+    advance: 'POST /admin/__sim/clock/advance {ms:number}'
+    reset:   'POST /admin/__sim/clock/reset'
+    now:     'GET /admin/__sim/clock'
+  requires_env: 'SIM_CLOCK_MODE=tick'
+observe:
+  - kind: http_proxy
+    on: 8095
+    forward_to: 'http://127.0.0.1:${port}'
+    match:
+      - { prefix: '/admin' }
+      - { prefix: '/customer-display' }
+      - { prefix: '/store' }
+      - { prefix: '/auth' }
+flows:
+  - path: flow/pos-cd-sync.yaml
+    scope: POS·CD 2 레인 거래 흐름 (판매·QRIS·현금·번호 입력 · 시계 advance 포함)
+names:
+  - names/pos.json
+  - names/cd.json
+ui:
+  display_sha: true

@@ -330,9 +330,8 @@ if (fs.existsSync(bridgeSrc)) {
 // core 모듈 + 어댑터 routes 를 하나의 self-contained ESM 파일로 번들
 // Node.js 환경에서 실행 (dev-host.html 의 ServiceWorker-like inline server)
 const coreServerDir = path.resolve(REPO_ROOT, 'sim/core/server');
-const posRoutesPath = path.resolve(adapterDir, 'server/pos/index.js');
-const cdRoutesPath = path.resolve(adapterDir, 'server/cd/routes.js');
-const snapshotsPath = path.resolve(adapterDir, 'server/cd/snapshots.js');
+// R-α2 (M3-1201-G): 가짜 adapter 라우트는 번들 템플릿에 interpolate 되지 않던
+// dead ref — 가짜 서버(sim/apps/meros-pos-cd/server/**) 삭제와 함께 제거.
 const seedPath = path.resolve(adapterDir, config.seed ?? 'seed/default.json');
 const seedData = fs.existsSync(seedPath) ? fs.readFileSync(seedPath, 'utf8') : '{}';
 
