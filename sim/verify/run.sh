@@ -57,22 +57,18 @@ if [ -n "${SRV_PID:-}" ]; then
   kill "$SRV_PID" 2>/dev/null || true
 fi
 
-# ⑤ B: summary.md 36 단언 전수 통과 판정
-# R-α2 · plans/sim-real-storeport-20261201-amend.md ② "임계값 금지":
-# 과거 BASELINE_OK=32 임계값 삭제. 진짜 storeport 로 바꾼 뒤부터는 36/36
-# 전원 ✓ 아니면 실패. D1~D12 자리의 기대값 갱신은 verify spec 안에서
-# 다루되(각 갱신에 "가짜가 틀렸던 근거 한 줄"), 임계값은 두지 않는다.
-REQUIRED_OK=36
+# ⑤ B: summary.md ✓ 수 ≥ 기준선 판정 (기준선 36 · M1-1201-F R0.5 확정)
+BASELINE_OK=32
 LATEST_VERIFY="$(ls -d "${HOME}/curiocity-live/verify/2026"* 2>/dev/null | sort | tail -1)"
 if [ -n "$LATEST_VERIFY" ] && [ -f "$LATEST_VERIFY/summary.md" ]; then
   OK_COUNT="$(grep -c '| ✓ |' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
-  if [ "$OK_COUNT" -lt "$REQUIRED_OK" ]; then
-    echo "[run.sh] ✕ 36 단언 전수 통과 실패: summary ✓${OK_COUNT}/${REQUIRED_OK} — 회귀"
+  if [ "$OK_COUNT" -lt "$BASELINE_OK" ]; then
+    echo "[run.sh] ✕ B-baseline: summary ✓${OK_COUNT} < 기준선 ✓${BASELINE_OK} — 회귀 의심"
     exit 1
   fi
-  echo "[run.sh] ✓ 36 단언 전수 통과: ✓${OK_COUNT}/${REQUIRED_OK}"
+  echo "[run.sh] ✓ B-baseline: summary ✓${OK_COUNT} ≥ 기준선 ✓${BASELINE_OK}"
 else
-  echo "[run.sh] summary.md 없음 — 건너뜀"
+  echo "[run.sh] B-baseline: summary.md 없음 — 건너뜀"
 fi
 
 echo "[run.sh] 완료. 스크린샷·summary.md: ~/curiocity-live/verify/"

@@ -2,31 +2,27 @@
 /**
  * sim/core/build/serve.mjs — assemble.mjs 출력 디렉토리를 정적으로 서빙한다.
  *
- * R-α2 · M3-1201-G: 가짜 서버(sim/apps/meros-pos-cd/server/**) 제거. 모든
- * /admin · /customer-display · /store · /auth 요청은 observer/http-proxy.mjs
- * 로 진짜 storeport (scripts/sim-boot-storeport.sh 로 띄운 commerce-core,
- * 기본 127.0.0.1:8093) 에 그대로 넘긴다.
- *
  * 포트 8095 고정. 의존성 없음 (node http).
  * - / → dev-host.html 로 리다이렉트
  * - /dev-host.html → outDir/dev-host.html
  * - /pos/** → outDir/pos/** (SPA fallback: outDir/pos/index.html)
  * - /cd/**  → outDir/cd/**  (SPA fallback: outDir/cd/index.html)
  * - /bridge.js, /server.mjs → outDir/<file>
- * - /admin/**, /customer-display/**, /store/**, /auth/** → http-proxy → storeport
+ * - /admin/**, /customer-display/**, /store/**, /auth/** → 가짜 서버
  *
  * 환경변수:
- *   SIM_OUT             outDir 기본: ~/curiocity-live/sim-out/meros-pos-cd
- *   SIM_PORT            설계심 셸 포트 기본: 8095
- *   SIM_STOREPORT_HOST  진짜 백엔드 host 기본: 127.0.0.1
- *   SIM_STOREPORT_PORT  진짜 백엔드 port 기본: 8093
+ *   SIM_OUT   outDir 기본: ~/curiocity-live/sim-out/meros-pos-cd
+ *   SIM_PORT  기본: 8095
  */
 
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import { createHttpProxy } from '../observer/http-proxy.mjs';
+import { fileURLToPath, pathToFileURL } from 'url';
+import { createServer as createFakeServer } from '../server/core.js';
+import { createClock } from '../server/clock.js';
+import { routes as posRoutes } from '../../apps/meros-pos-cd/server/pos/index.js';
+import { cdRoutes } from '../../apps/meros-pos-cd/server/cd/routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -34,14 +30,13 @@ const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
 
 const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
 const HOST = process.env.SIM_HOST ?? '127.0.0.1';
-const STOREPORT_HOST = process.env.SIM_STOREPORT_HOST ?? '127.0.0.1';
-const STOREPORT_PORT = process.env.SIM_STOREPORT_PORT ? parseInt(process.env.SIM_STOREPORT_PORT) : 8093;
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
   : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
 const INBOX_DIR = process.env.SIM_INBOX
   ? path.resolve(process.env.SIM_INBOX)
   : path.resolve(HOME, 'curiocity-live/sim-inbox');
+const ADAPTER_DIR = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd');
 
 if (!fs.existsSync(OUT_DIR)) {
   console.error(`[serve] 출력 디렉토리 없음: ${OUT_DIR}`);
@@ -50,21 +45,54 @@ if (!fs.existsSync(OUT_DIR)) {
 }
 fs.mkdirSync(INBOX_DIR, { recursive: true });
 fs.mkdirSync(path.join(INBOX_DIR, 'approvals'), { recursive: true });
-fs.mkdirSync(path.join(INBOX_DIR, 'observer'), { recursive: true });
 
-// ── 관찰 훅 (R-α4 가 규칙 실행 담당 · 여기선 jsonl 기록까지) ────────────────
-const OBS_LOG = path.join(INBOX_DIR, 'observer', 'http-proxy.jsonl');
-function recordProxy(entry) {
-  const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
-  try { fs.appendFileSync(OBS_LOG, line + '\n'); } catch { /* 기록 실패는 무시 */ }
+// ── 가짜 서버 ────────────────────────────────────────────────────────────────
+const seedPath = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd/seed/default.json');
+const seedData = JSON.parse(fs.readFileSync(seedPath, 'utf8'));
+const clock = createClock();
+const BASE_ROUTES = { ...posRoutes, ...cdRoutes };
+
+// M0-1130-AI: 설계심 propVer 전환 시 overlay 를 얹은 서버로 교체.
+//   store 는 다시 생성하지 않고 state 를 보존 (key 1 ↔ 0 토글이 거래 흐름을 깨지 않도록).
+let fakeServer = createFakeServer({ seed: seedData, clock, routes: BASE_ROUTES });
+let activePropId = null;
+
+async function loadProposalOverlay(propId) {
+  if (!propId) return null;
+  const overlayPath = path.join(
+    ADAPTER_DIR,
+    'proposals',
+    propId,
+    'server',
+    'routes-overlay.js',
+  );
+  if (!fs.existsSync(overlayPath)) {
+    console.warn(`[serve][overlay] not found: ${overlayPath}`);
+    return null;
+  }
+  // Cache-busting so repeat switches pick up edits during dev.
+  const url = pathToFileURL(overlayPath).href + '?t=' + Date.now();
+  const mod = await import(url);
+  if (typeof mod.assembleRoutes === 'function') {
+    return mod.assembleRoutes({ basePosRoutes: posRoutes, baseCdRoutes: cdRoutes });
+  }
+  return { ...BASE_ROUTES, ...(mod.posRoutesProposal ?? {}), ...(mod.cdRoutesProposal ?? {}) };
 }
 
-// ── 진짜 storeport 로 가는 프록시 ────────────────────────────────────────────
-const proxy = createHttpProxy({
-  forwardTo: `${STOREPORT_HOST}:${STOREPORT_PORT}`,
-  onRecord: recordProxy,
+async function switchServer(nextPropId) {
+  const nextRoutes = nextPropId
+    ? (await loadProposalOverlay(nextPropId)) ?? BASE_ROUTES
+    : BASE_ROUTES;
+  const prevState = fakeServer.getState();
+  fakeServer = createFakeServer({ seed: prevState, clock, routes: nextRoutes });
+  activePropId = nextPropId ?? null;
+  console.log(`[serve] routes switched → propId=${activePropId ?? '(base)'}`);
+}
+
+await fakeServer.handle('POST', '/admin/register-sessions', {
+  body: { stock_location_id: 'sloc_01', opening_float: 0 },
 });
-console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT}`);
+console.log('[serve] 가짜 서버 초기화 완료');
 
 // ── MIME ─────────────────────────────────────────────────────────────────────
 const MIME = {
@@ -116,8 +144,6 @@ function safeJoin(baseDir, relPath) {
   return full;
 }
 
-const ADAPTER_DIR = path.resolve(REPO_ROOT, 'sim/apps/meros-pos-cd');
-
 // ── HTTP ─────────────────────────────────────────────────────────────────────
 const server = http.createServer(async (req, res) => {
   const rawUrl = req.url ?? '/';
@@ -139,8 +165,21 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // ── 셸 전용 API (프록시 대상 아님) ──────────────────────────────────────
-  // GET /sim-config.json → adapter config + names + proposals + paths(25 featured)
+  // 가짜 인증
+  if (urlPath === '/auth/user/emailpass' || urlPath === '/admin/auth' || urlPath.startsWith('/auth/')) {
+    const fakeToken = 'sim_bearer_token_placeholder';
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ token: fakeToken, access_token: fakeToken }));
+    return;
+  }
+  if (urlPath === '/admin/users/me') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ user: { id: 'user_01', email: 'demo@meros.id', first_name: 'Demo', last_name: 'Cashier' } }));
+    return;
+  }
+
+  // ── 셸 전용 API ──────────────────────────────────────────────────────────
+  // GET /sim-config.json → adapter config + names + proposals + paths(26 featured)
   if (method === 'GET' && (urlPath === '/sim-config.json' || urlPath === '/sim/config')) {
     const cfg = safeReadJson(path.join(ADAPTER_DIR, 'sim.config.json'));
     const namesPos = safeReadJson(path.join(ADAPTER_DIR, 'names/pos.json')) ?? {};
@@ -151,6 +190,7 @@ const server = http.createServer(async (req, res) => {
           id: p.id ?? ('P-' + String(i + 1).padStart(2, '0')),
           title: p.title ?? p.name ?? ('경로 ' + (i + 1)),
           status: p.status ?? '미확인',
+          // M0-1130-AJ REQ 4: 상단 경로 popover 가 "걸은 칸" 을 굵게 표시하기 위해 cells 도 내려 보냄.
           cells: Array.isArray(p.cells) ? p.cells : [],
           events: Array.isArray(p.events) ? p.events : [],
         }))
@@ -161,6 +201,7 @@ const server = http.createServer(async (req, res) => {
       for (const f of fs.readdirSync(proposalsDir).filter(x => x.endsWith('.json')).sort()) {
         const data = safeReadJson(path.join(proposalsDir, f));
         if (!data) continue;
+        // M0-1130-AH G4: builds 가 있고 실제 빌드가 존재할 때만 전환 가능.
         const id = data.id ?? f.replace(/\.json$/, '');
         let builds = data.builds ?? null;
         if (builds) {
@@ -171,6 +212,8 @@ const server = http.createServer(async (req, res) => {
         rawProposals.push({ id, name: data.name ?? f, note: data.note ?? '', builds, data });
       }
     }
+    // M0-1130-AI: 키 1·2·3 이 항상 "탑재된(=builds 가 실존하는) 제안" 을 가리키도록 정렬.
+    //   builds 가 있는 제안을 앞으로 (파일명 사전순 유지), 없는 제안은 뒤로.
     const proposals = [
       ...rawProposals.filter(p => !!p.builds),
       ...rawProposals.filter(p => !p.builds),
@@ -189,7 +232,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, file: fp }));
     return;
   }
-  // POST /sim/approvals
+  // POST /sim/approvals → 어떤 버전·경로·trace 를 승인했는지
   if (method === 'POST' && urlPath === '/sim/approvals') {
     const body = await readBody(req);
     const iso = new Date().toISOString().replace(/[:.]/g, '-');
@@ -199,7 +242,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, file: fp }));
     return;
   }
-  // POST /sim/path-status
+  // POST /sim/path-status → path-status.json (누적 overwrite)
   if (method === 'POST' && urlPath === '/sim/path-status') {
     const body = await readBody(req);
     const fp = path.join(INBOX_DIR, 'path-status.json');
@@ -211,48 +254,67 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, file: fp }));
     return;
   }
-  // 가짜 서버 state 조회/덮어쓰기 — 진짜 storeport 는 /admin/__sim/* 로 대체.
-  // 과거 호환: 410 Gone 을 돌려 셸이 안전하게 폴백할 수 있게 한다.
+  // GET /sim/server-state → 현재 가짜 서버 state 스냅샷
   if (urlPath === '/sim/server-state') {
-    res.writeHead(410, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ error: 'gone', note: 'fake server removed — R-α2. storeport 시계·상태는 /admin/__sim/* 에서 조회.' }));
-    return;
-  }
-  // 제안 라우트 overlay 는 가짜 서버 전용. 진짜 storeport 로는 제안=브랜치(R-STRP-5) 가 처리.
-  if (method === 'POST' && urlPath === '/sim/prop-version') {
-    const body = await readBody(req);
-    const nextId = body && typeof body.propId === 'string' && body.propId.length > 0 ? body.propId : null;
-    if (nextId == null) {
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-      res.end(JSON.stringify({ ok: true, propId: null, note: 'proposal overlay removed with fake server (R-α2). 제안 전환 = R-STRP-5 브랜치 스위치.' }));
-      return;
-    }
-    res.writeHead(501, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ ok: false, error: 'proposal_overlay_removed', note: 'R-α2 에서 가짜 서버가 제거되며 overlay 라우트도 사라짐. R-STRP-5 (제안=브랜치) 완료 후 복귀.' }));
-    return;
-  }
-  // 시계: 진짜 storeport 의 /admin/__sim/clock 으로 위임.
-  //   GET  /sim/clock          → GET  /admin/__sim/clock
-  //   POST /sim/clock {ms}     → POST /admin/__sim/clock/advance {ms}
-  if (urlPath === '/sim/clock') {
     if (method === 'GET') {
-      await proxy.forward({ method: 'GET', path: '/admin/__sim/clock', query: {}, headers: req.headers, body: null, res });
+      const s = fakeServer.getState ? fakeServer.getState() : null;
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify(s));
       return;
     }
     if (method === 'POST') {
       const body = await readBody(req);
-      await proxy.forward({ method: 'POST', path: '/admin/__sim/clock/advance', query: {}, headers: req.headers, body: body ?? { ms: 0 }, res });
+      if (fakeServer.setState && body && body.state) fakeServer.setState(body.state);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+  }
+  // M0-1130-AI: 설계심 propVer 전환 → 가짜 서버 라우트 swap.
+  //   POST /sim/prop-version  { propId: string | null }  — null|"" 이면 base 로 복귀.
+  if (method === 'POST' && urlPath === '/sim/prop-version') {
+    const body = await readBody(req);
+    const nextId = body && typeof body.propId === 'string' && body.propId.length > 0 ? body.propId : null;
+    try {
+      await switchServer(nextId);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: true, propId: activePropId }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: e?.message ?? String(e) }));
+    }
+    return;
+  }
+  // M0-1130-AI: 시계 빨리 감기 — 설계심 버튼 전용. body: { ms: number }
+  if (urlPath === '/sim/clock') {
+    if (method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ now: clock.now().toISOString(), propId: activePropId }));
+      return;
+    }
+    if (method === 'POST') {
+      const body = await readBody(req);
+      const ms = Number(body?.ms ?? 0);
+      if (Number.isFinite(ms) && ms >= 0) clock.advance(ms);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: true, now: clock.now().toISOString(), advancedMs: ms }));
       return;
     }
   }
 
-  // ── storeport 로 프록시: /admin · /customer-display · /store · /auth ──
-  const isForwarded = ['/admin', '/customer-display', '/store', '/auth'].some(p =>
+  // 가짜 API 라우팅 — prefix + 경계(/ or ? or end) 로 매칭해 /customer-display-web 등 정적 경로 오탐 방지
+  const isFakeApi = ['/admin', '/customer-display', '/store'].some(p =>
     urlPath === p || urlPath.startsWith(p + '/') || urlPath.startsWith(p + '?')
   );
-  if (isForwarded) {
+  if (isFakeApi) {
     const body = await readBody(req);
-    await proxy.forward({ method, path: urlPath, query, headers: req.headers, body, res });
+    const result = await fakeServer.handle(method, urlPath + (qs ? '?' + qs : ''), {
+      body,
+      headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])),
+      query,
+    });
+    res.writeHead(result.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(result.body ?? null));
     return;
   }
 
@@ -266,18 +328,27 @@ const server = http.createServer(async (req, res) => {
     const f = safeJoin(path.join(OUT_DIR, 'shell'), sub);
     if (f && serveFile(res, f)) return;
   }
+  // app.js 가 import 될 때(루트 상대) — / app.js 직접 조회
   if (urlPath === '/app.js') {
     if (serveFile(res, path.join(OUT_DIR, 'shell', 'app.js'))) return;
   }
 
-  // 호환 alias
+  // 호환 alias: dev-server.mjs 경로 → sim-out 경로
+  //   /pos-app.html             → pos/index.html
+  //   /customer-display-web/**  → cd/**
+  //   /_expo/**, /assets/**, /favicon.ico → pos/<same>
   if (urlPath === '/pos-app.html') {
     if (serveFile(res, path.join(OUT_DIR, 'pos', 'index.html'))) return;
   }
   if (urlPath.startsWith('/customer-display-web/') || urlPath === '/customer-display-web') {
+    // M0-1130-AH G2: CD index.html 자산은 `/customer-display-web/cd/...` 로 참조한다.
+    // `/^\/customer-display-web/` 만 지우면 `/cd/_expo/...` 가 남아 OUT_DIR/cd/cd/_expo/... (없음)
+    // → fallback 으로 cd/index.html 을 JS 요청에도 반환 → "Unexpected token '<'".
+    // `(/\/cd)?` 까지 지워서 OUT_DIR/cd/_expo/... 로 정확히 매칭한다.
     const sub = urlPath.replace(/^\/customer-display-web(\/cd)?/, '') || '/index.html';
     const f = safeJoin(path.join(OUT_DIR, 'cd'), sub);
     if (f && serveFile(res, f)) return;
+    // SPA fallback: 확장자 없는 (HTML) 요청만 index.html 로. JS/CSS 요청은 404.
     const hasExt = /\.[a-zA-Z0-9]+$/.test(sub);
     if (!hasExt) {
       if (serveFile(res, path.join(OUT_DIR, 'cd', 'index.html'))) return;
@@ -288,9 +359,11 @@ const server = http.createServer(async (req, res) => {
     if (f && serveFile(res, f)) return;
   }
 
+  // 정적: outDir 안 그대로
   const direct = safeJoin(OUT_DIR, urlPath);
   if (direct && serveFile(res, direct)) return;
 
+  // SPA fallback (앱별)
   if (urlPath.startsWith('/pos/')) {
     const idx = path.join(OUT_DIR, 'pos', 'index.html');
     if (serveFile(res, idx)) return;
@@ -299,6 +372,7 @@ const server = http.createServer(async (req, res) => {
     const idx = path.join(OUT_DIR, 'cd', 'index.html');
     if (serveFile(res, idx)) return;
   }
+  // M0-1130-AH G4: 제안 빌드 SPA fallback — /proposals/<id>/{pos,cd}/<spa route>
   const propMatch = urlPath.match(/^\/proposals\/([^/]+)\/(pos|cd)(?:\/|$)/);
   if (propMatch) {
     const hasExt = /\.[a-zA-Z0-9]+$/.test(urlPath);
@@ -317,7 +391,6 @@ server.listen(PORT, HOST, () => {
   console.log(`[serve] dev-host: http://${HOST}:${PORT}/dev-host.html`);
   console.log(`[serve] inbox: ${INBOX_DIR}`);
   console.log(`[serve] outDir: ${OUT_DIR}`);
-  console.log(`[serve] observer log: ${OBS_LOG}`);
 });
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
