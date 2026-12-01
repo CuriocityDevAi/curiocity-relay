@@ -95,6 +95,25 @@
       "type": "boolean",
       "default": false,
       "description": "B1 예외 플래그 — R-α3 완료 뒤 금지. 본 플래그가 true 면 model/machine.js 가 수기여도 통과 (전환 기간용)."
+    },
+    "cell_labels": {
+      "type": "object",
+      "description": "A4(코어는 앱을 모른다) — 설계 칸(cell) 식별자 → 사용자 노출 라벨 사전. 코어는 공식 명칭표(names/*.json) 와 이 사전만 참조. v0.4 — M0-1201-N 에서 core/shell/app.js 의 CELL_KO_EXTRA 상수를 매니페스트로 이관.",
+      "additionalProperties": { "type": "string" }
+    },
+    "paths": {
+      "type": "array",
+      "description": "A4 — 기본 경로 리스트. 셸이 /sim-config.json 에서 paths 를 못 받으면 이 선언을 쓴다. 코어는 하드코딩된 경로 사본을 가지지 않는다. v0.4 — M0-1201-N 에서 core/shell/app.js 의 defaultPaths() 를 매니페스트로 이관.",
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "string", "description": "초기 상태 (기본 '미확인')." }
+        }
+      }
     }
   },
   "$defs": {

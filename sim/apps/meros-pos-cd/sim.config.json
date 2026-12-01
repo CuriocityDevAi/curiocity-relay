@@ -108,5 +108,36 @@
   },
   "lane_url_rewrites": {
     "cd": "legacy_customer_display"
-  }
+  },
+  "cell_labels": {
+    "PAY-BUILD-02":                 "결제 준비 (미정)",
+    "PAY-PHONE-WAIT-01":            "번호 입력 대기",
+    "PAY-PHONE-CONF-PAID-01":       "번호 확인 (결제 후)",
+    "PAY-PHONE-EARN-PRE-BUG-01":    "적립 준비",
+    "PAY-OCC-TIMEOUT-DEL-01":       "무입력 20초",
+    "PAY-OCC-RESET-ICON-01":        "리셋 아이콘",
+    "PAY-OCC-HANDOVER-PROG-01":     "Hand over 진행",
+    "PAY-OCC-HANDOVER-FIN-01":      "Hand over 완료",
+    "PAY-OCC-CHIP-HANDOVER-01":     "칩 Hand over",
+    "PAY-OCC-CHIP-OTHER-01":        "다른 고객 칩",
+    "PAY-OCC-NEXT-CART-LOCK-01":    "다음 주문 잠금",
+    "PAY-OCC-NEXT-CART-UNLOCK-01":  "다음 주문 해제",
+    "PAY-PAID-CASE1-01":            "결제 완료 1",
+    "PAY-PAID-CASE2-01":            "결제 완료 2",
+    "PAY-PAID-CONF-01":             "결제 후 번호 확인",
+    "PAY-PAID-SKIP-01":             "결제 후 건너뛰기",
+    "PAY-PAID-FAIL-01":             "결제 실패",
+    "PAY-PAID-RECEIPT-01":          "영수증",
+    "PAY-MISC-NEXT-CUST-DEL-01":    "다음 손님",
+    "PAY-PHONE-REENTER-01":         "번호 재입력",
+    "PAY-PHONE-ASKAGAIN-01":        "번호 재묻기"
+  },
+  "paths": [
+    { "id": "P-01", "title": "기본 판매 · 현금" },
+    { "id": "P-02", "title": "기본 판매 · QRIS" },
+    { "id": "P-03", "title": "기본 판매 + 번호 입력(확인)" },
+    { "id": "P-04", "title": "번호 입력 → No thanks" },
+    { "id": "P-05", "title": "번호 입력 → 시간 초과" },
+    { "id": "P-06", "title": "QRIS 대기 → 취소 → 현금" }
+  ]
 }

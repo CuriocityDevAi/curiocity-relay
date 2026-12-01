@@ -1,8 +1,8 @@
 // expect.mjs (정답표 내보내기) 테스트.
 
 import { describe, it, expect } from "vitest";
-import { buildExpectTable } from "../expect.mjs";
-import { enumeratePaths } from "../paths.mjs";
+import { buildExpectTable } from "../../../../core/model/expect.mjs";
+import { enumeratePaths } from "../../../../core/model/paths.mjs";
 import {
   machine as toyMachine,
   EVENT_NAMES as TOY_EVENTS,

@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from "vitest";
 import { setup } from "xstate";
-import { applyPatch, SUPPORTED_OPS } from "../patch.mjs";
+import { applyPatch, SUPPORTED_OPS } from "../../../../core/model/patch.mjs";
 import {
   machine as toyMachine,
 } from "../../../../core/model/__tests__/fixtures/toy-app/model/machine.js";

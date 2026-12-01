@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import { setup } from "xstate";
-import { diffModels } from "../diff.mjs";
+import { diffModels } from "../../../../core/model/diff.mjs";
 import {
   machine as toyMachine,
   EVENT_NAMES as TOY_EVENTS,

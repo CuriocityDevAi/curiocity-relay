@@ -58,6 +58,20 @@ if (d.title) {
     a.mountPath.split('/').filter(s => s.length >= 4).forEach(s => out.push(s.toLowerCase()));
   }
 });
+// M0-1201-N — 코드형 토큰(PAY-* 처럼 대문자+대시) 및 사용자 라벨도 TERMS 로.
+// 매니페스트가 선언한 cell_labels/paths 의 키·값이 코어에 유출되면 A4 위반.
+const labels = (d.cell_labels && typeof d.cell_labels === 'object') ? d.cell_labels : {};
+for (const k of Object.keys(labels)) {
+  // 키: PAY-* 같은 코드형 식별자 (A-Z, 0-9, dash, 길이 3+).
+  if (/^[A-Z][A-Z0-9-]{2,}$/.test(k)) out.push(k);
+  const v = labels[k];
+  // 값: 사용자 라벨 (한국어 등) — 길이 2+.
+  if (typeof v === 'string' && v.trim().length >= 2) out.push(v.trim());
+}
+(d.paths || []).forEach(p => {
+  if (p && typeof p.title === 'string' && p.title.trim().length >= 2) out.push(p.title.trim());
+  if (p && typeof p.id === 'string' && /^[A-Z][A-Z0-9-]{1,}$/.test(p.id)) out.push(p.id);
+});
 out.forEach(t => console.log(t));
 NODE_EOF
   fi
@@ -70,21 +84,55 @@ const fs = require('fs');
 const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const v = d.app || (d._meta && d._meta.app) || '';
 if (v && /^[a-z]/.test(v) && v.length >= 4) console.log(v);
+// M0-1201-N — row.ko(사용자 라벨) · row.spec(PAY-* 코드형 토큰) 도 TERMS.
+for (const table of Object.values(d)) {
+  if (!table || typeof table !== 'object') continue;
+  for (const row of Object.values(table)) {
+    if (!row || typeof row !== 'object') continue;
+    if (typeof row.ko === 'string' && row.ko.trim().length >= 2) console.log(row.ko.trim());
+    if (typeof row.spec === 'string') {
+      for (const cell of row.spec.split(',').map(s => s.trim()).filter(Boolean)) {
+        if (/^[A-Z][A-Z0-9-]{2,}$/.test(cell)) console.log(cell);
+      }
+    }
+  }
+}
 NODE_EOF
   done
 done
 
 # --- 2. 용어 목록 정제 (중복 제거 · 2자 이하 제거) ---
-TERMS=$(sort -u "$TERMS_FILE" | awk 'length($0)>=3' | tr '\n' '|' | sed 's/|$//')
+# ASCII · 비-ASCII(CJK 라벨) 두 갈래. ASCII 는 \b 경계 패턴, 비-ASCII 는 fixed-string.
+ASCII_TERMS_FILE="$(mktemp)"
+UNICODE_TERMS_FILE="$(mktemp)"
+trap 'rm -f "$TERMS_FILE" "$HITS_FILE" "$ASCII_TERMS_FILE" "$UNICODE_TERMS_FILE"' EXIT
 
-if [ -z "$TERMS" ]; then
+sort -u "$TERMS_FILE" | awk 'length($0)>=3' | while IFS= read -r line; do
+  # 비-ASCII 문자가 하나라도 있으면 UNICODE, 아니면 ASCII.
+  if LC_ALL=C grep -q '[^[:print:][:space:]]' <<< "$line"; then
+    echo "$line" >> "$UNICODE_TERMS_FILE"
+  else
+    echo "$line" >> "$ASCII_TERMS_FILE"
+  fi
+done
+
+ASCII_TERMS=$(tr '\n' '|' < "$ASCII_TERMS_FILE" | sed 's/|$//')
+
+if [ -z "$ASCII_TERMS" ] && [ ! -s "$UNICODE_TERMS_FILE" ]; then
   echo "[sim-naming-check] 어댑터 없음 또는 용어 추출 실패"
   exit 0
 fi
 
 # --- 3. sim/core/** 검색 (node_modules 제외) ---
 while IFS= read -r file; do
-  grep -nE "\b($TERMS)\b" "$file" 2>/dev/null | sed "s|^|  ${file##"$REPO_ROOT"/}:|" >> "$HITS_FILE" || true
+  # 3a. ASCII 용어: \b(..|..)\b
+  if [ -n "$ASCII_TERMS" ]; then
+    grep -nE "\b($ASCII_TERMS)\b" "$file" 2>/dev/null | sed "s|^|  ${file##"$REPO_ROOT"/}:|" >> "$HITS_FILE" || true
+  fi
+  # 3b. 비-ASCII 용어: 고정 문자열 매칭 (grep -F). 한 줄에 하나.
+  if [ -s "$UNICODE_TERMS_FILE" ]; then
+    grep -nF -f "$UNICODE_TERMS_FILE" "$file" 2>/dev/null | sed "s|^|  ${file##"$REPO_ROOT"/}:|" >> "$HITS_FILE" || true
+  fi
 done < <(find "$REPO_ROOT/sim/core" \
   \( -name "*.js" -o -name "*.mjs" -o -name "*.html" -o -name "*.ts" \) \
   ! -path "*/node_modules/*" 2>/dev/null)
@@ -93,7 +141,11 @@ VIOLATIONS=$(wc -l < "$HITS_FILE" | tr -d ' ')
 
 # --- 4. 결과 출력 ---
 echo "[sim-naming-check] ① A4 위반: $VIOLATIONS 건"
-echo "  용어 패턴: $(echo "$TERMS" | tr '|' ' ')"
+UNICODE_COUNT=$(wc -l < "$UNICODE_TERMS_FILE" 2>/dev/null | tr -d ' ' || echo 0)
+echo "  ASCII 용어: $(echo "$ASCII_TERMS" | tr '|' ' ')"
+if [ "$UNICODE_COUNT" -gt 0 ]; then
+  echo "  비-ASCII 용어 수: $UNICODE_COUNT (라벨·CJK — 고정 문자열 매칭)"
+fi
 if [ "$VIOLATIONS" -gt 0 ]; then
   cat "$HITS_FILE"
 fi

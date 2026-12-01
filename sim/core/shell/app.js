@@ -44,31 +44,8 @@ function laneLabel(appId) {
 const SHELL_BOOT_VER = 'M0-1201-M';
 
 // M3-1201-F: 설계 칸(cell) 식별자 → 한국어 라벨.
-// 출처 순서: 공식 명칭표(names/*.json spec 역인덱스) → CELL_KO_EXTRA → 원문 식별자(last resort).
-const CELL_KO_EXTRA = {
-  'PAY-BUILD-02':            '결제 준비 (미정)',
-  'PAY-PHONE-WAIT-01':       '번호 입력 대기',
-  'PAY-PHONE-CONF-PAID-01':  '번호 확인 (결제 후)',
-  'PAY-PHONE-EARN-PRE-BUG-01': '적립 준비',
-  'PAY-OCC-TIMEOUT-DEL-01':  '무입력 20초',
-  'PAY-OCC-RESET-ICON-01':   '리셋 아이콘',
-  'PAY-OCC-HANDOVER-PROG-01':'Hand over 진행',
-  'PAY-OCC-HANDOVER-FIN-01': 'Hand over 완료',
-  'PAY-OCC-CHIP-HANDOVER-01':'칩 Hand over',
-  'PAY-OCC-CHIP-OTHER-01':   '다른 고객 칩',
-  'PAY-OCC-NEXT-CART-LOCK-01':  '다음 주문 잠금',
-  'PAY-OCC-NEXT-CART-UNLOCK-01':'다음 주문 해제',
-  'PAY-PAID-CASE1-01':       '결제 완료 1',
-  'PAY-PAID-CASE2-01':       '결제 완료 2',
-  'PAY-PAID-CONF-01':        '결제 후 번호 확인',
-  'PAY-PAID-SKIP-01':        '결제 후 건너뛰기',
-  'PAY-PAID-FAIL-01':        '결제 실패',
-  'PAY-PAID-RECEIPT-01':     '영수증',
-  'PAY-MISC-NEXT-CUST-DEL-01':'다음 손님',
-  'PAY-PHONE-REENTER-01':    '번호 재입력',
-  'PAY-PHONE-ASKAGAIN-01':   '번호 재묻기',
-};
-
+// 출처 순서: 공식 명칭표(names/*.json spec 역인덱스) → 매니페스트 cell_labels → 원문 식별자(last resort).
+// A4 — 코어는 앱을 모른다. 라벨 사전은 sim.config.json 의 cell_labels 블록에만.
 function buildCellIndex(names) {
   const idx = {};
   for (const table of Object.values(names || {})) {
@@ -85,7 +62,8 @@ function buildCellIndex(names) {
 
 function cellLabel(cellId) {
   const idx = buildCellIndex(state.names);
-  return idx[cellId] || CELL_KO_EXTRA[cellId] || cellId;
+  const appLabels = (state.config && state.config.cell_labels) || {};
+  return idx[cellId] || appLabels[cellId] || cellId;
 }
 function resetBootStorage(resetKeys) {
   const out = { ver: SHELL_BOOT_VER, prevVer: null, reset: false, cleared: [], error: null };
@@ -270,7 +248,11 @@ async function loadConfig() {
   for (const a of apps) {
     state.names[a.id] = cfg.names?.[a.id] ?? {};
   }
-  state.paths = cfg.paths ?? defaultPaths();
+  // A4 — 코어는 앱 경로 리스트를 모른다. 매니페스트가 선언한 것만 사용.
+  // 출처 순서: 서버가 /sim-config.json 으로 내려준 cfg.paths → 매니페스트 선언 cfg.config.paths → 빈 배열.
+  const manifestPaths = Array.isArray(state.config?.paths) ? state.config.paths : null;
+  const basePaths = Array.isArray(cfg.paths) ? cfg.paths : (manifestPaths ?? []);
+  state.paths = basePaths.map((p) => ({ ...p, status: p.status ?? '미확인' }));
   state.pathId = state.paths[0]?.id ?? null;
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
@@ -324,17 +306,6 @@ function installShellFitWatcher() {
   window.addEventListener('resize', apply);
   apply();
   setTimeout(apply, 300);
-}
-
-function defaultPaths() {
-  return [
-    { id: 'P-01', title: '기본 판매 · 현금' },
-    { id: 'P-02', title: '기본 판매 · QRIS' },
-    { id: 'P-03', title: '기본 판매 + 번호 입력(확인)' },
-    { id: 'P-04', title: '번호 입력 → No thanks' },
-    { id: 'P-05', title: '번호 입력 → 시간 초과' },
-    { id: 'P-06', title: 'QRIS 대기 → 취소 → 현금' },
-  ].map((p) => ({ ...p, status: '미확인' }));
 }
 
 // ─────────────────────────── bridge 이벤트 ─────────────────────────────────
@@ -1275,7 +1246,7 @@ function renderMap() {
       for (let n = 0; n < walkedCellByStep.length; n++) {
         if (walkedCellByStep[n] === i) stepsForCell.push(n + 1); // step n 번호 (1-based)
       }
-      // M3-1201-F: 화면에 보이는 이름은 한국어(공식 명칭표 → CELL_KO_EXTRA). 원문 식별자는 data-cell/title 에만.
+      // M3-1201-F: 화면에 보이는 이름은 한국어(공식 명칭표 → 매니페스트 cell_labels). 원문 식별자는 data-cell/title 에만.
       const displayHead = cells.length > 0
         ? cellLabel(label)
         : (curPath.stepTitles?.[i] ?? label);
