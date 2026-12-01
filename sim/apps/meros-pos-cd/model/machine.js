@@ -1,5 +1,5 @@
 // AUTO-GENERATED from flow/pos-cd-sync.yaml — 손으로 고치지 말 것
-// 생성: node sim/core/model/build-machine.mjs ..
+// 생성: node sim/core/model/build-machine.mjs sim/apps/meros-pos-cd
 
 import { setup } from "xstate";
 export { EVENT_KO, titleOf, stepTitleOf, kindOf, terminalStates } from "./titles.js";
@@ -37,7 +37,7 @@ export const EVENT_NAMES = [
   "RECEIPT_SHOWN",
 ];
 
-export const posCdMachine = setup({
+export const machine = setup({
   types: {
     events: {},
     context: {},
@@ -54,7 +54,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "없음",
         },
-        cells: [],
+        spec_refs: [],
       },
       on: {
         SESSION_OPENED: "building_none",
@@ -69,7 +69,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "없음",
         },
-        cells: ["PAY-BUILD-01"],
+        spec_refs: ["PAY-BUILD-01"],
       },
       on: {
         ITEM_ADDED: "building_none",
@@ -91,7 +91,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "미정",
         },
-        cells: ["PAY-BUILD-02"],
+        spec_refs: ["PAY-BUILD-02"],
         undecided: true,
       },
       on: {},
@@ -105,7 +105,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "없음",
         },
-        cells: ["PAY-TEND-CASH-01"],
+        spec_refs: ["PAY-TEND-CASH-01"],
       },
       on: {
         PHONE_ASKED: "phone_entering_empty_tender",
@@ -122,7 +122,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "없음",
         },
-        cells: ["PAY-TEND-CARD-01"],
+        spec_refs: ["PAY-TEND-CARD-01"],
       },
       on: {
         PHONE_ASKED: "phone_entering_empty_tender",
@@ -139,7 +139,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "없음",
         },
-        cells: ["PAY-TEND-SPLIT-01"],
+        spec_refs: ["PAY-TEND-SPLIT-01"],
       },
       on: {
         PHONE_ASKED: "phone_entering_empty_tender",
@@ -155,7 +155,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "없음",
         },
-        cells: ["PAY-TEND-QRIS-PRE-01"],
+        spec_refs: ["PAY-TEND-QRIS-PRE-01"],
       },
       on: {
         PHONE_ASKED: "phone_entering_empty_tender",
@@ -172,7 +172,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "qr_string, payment_reference",
         },
-        cells: ["PAY-TEND-QRIS-QR-01"],
+        spec_refs: ["PAY-TEND-QRIS-QR-01"],
       },
       on: {
         PHONE_ASKED: "phone_entering_empty_tender",
@@ -189,7 +189,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "phone_entry_open: true · customer_flow.state=entering",
         },
-        cells: ["PAY-PHONE-ASK-01", "PAY-PHONE-WAIT-01", "PAY-OCC-TIMEOUT-DEL-01"],
+        spec_refs: ["PAY-PHONE-ASK-01", "PAY-PHONE-WAIT-01", "PAY-OCC-TIMEOUT-DEL-01"],
       },
       on: {
         PHONE_TYPED: "phone_entering_partial_tender",
@@ -208,7 +208,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "phone_partial=현재 입력 번호 (실시간 0.3s 이내)",
         },
-        cells: ["PAY-PHONE-TYPE-01", "PAY-PHONE-CHANGE-01"],
+        spec_refs: ["PAY-PHONE-TYPE-01", "PAY-PHONE-CHANGE-01"],
       },
       on: {
         PHONE_TYPED: "phone_entering_partial_tender",
@@ -229,7 +229,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "phone_partial=번호 전체 · customer_flow.state=confirming",
         },
-        cells: ["PAY-PHONE-OK-01"],
+        spec_refs: ["PAY-PHONE-OK-01"],
       },
       on: {
         PHONE_YES: "phone_confirmed_pending",
@@ -247,7 +247,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "phone_partial=번호 전체 · customer_flow.state=first_visit",
         },
-        cells: ["PAY-PHONE-OK-01"],
+        spec_refs: ["PAY-PHONE-OK-01"],
       },
       on: {
         PHONE_YES: "phone_confirmed_pending",
@@ -265,7 +265,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "customer_flow.state=confirmed",
         },
-        cells: ["PAY-PHONE-CONF-BEFORE-01"],
+        spec_refs: ["PAY-PHONE-CONF-BEFORE-01"],
       },
       on: {
         CASH_PAID: "phone_confirmed_paid_earned_inprog",
@@ -283,7 +283,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "customer_flow.state=confirmed · loyalty_points_earned=N · cd_occupancy=in_progress",
         },
-        cells: ["PAY-PHONE-CONF-PAID-01", "PAY-PAID-CONF-01", "PAY-PAID-RECEIPT-01"],
+        spec_refs: ["PAY-PHONE-CONF-PAID-01", "PAY-PAID-CONF-01", "PAY-PAID-RECEIPT-01"],
       },
       on: {
         TICK_5S: "earned_finished",
@@ -302,7 +302,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "loyalty_points_earned=N (결제 완료 금액 기준)",
         },
-        cells: ["PAY-PHONE-EARN-PRE-BUG-01"],
+        spec_refs: ["PAY-PHONE-EARN-PRE-BUG-01"],
       },
       on: {
         TICK_5S: "earned_finished",
@@ -321,7 +321,7 @@ export const posCdMachine = setup({
           locked: "없음 (Hand over 차단 해제)",
           server_saved: "cd_occupancy_state=finished",
         },
-        cells: ["PAY-OCC-EARN-5S-01"],
+        spec_refs: ["PAY-OCC-EARN-5S-01"],
       },
       on: {
         HAND_OVER: "handover_finished",
@@ -339,7 +339,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "customer_flow.state=skipped · cd_occupancy=in_progress (5초 이내)",
         },
-        cells: ["PAY-PHONE-SKIP-01"],
+        spec_refs: ["PAY-PHONE-SKIP-01"],
       },
       on: {
         PHONE_ASKAGAIN: "phone_entering_partial_tender",
@@ -357,7 +357,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "cd_occupancy_state=finished",
         },
-        cells: ["PAY-OCC-SKIP-5S-01"],
+        spec_refs: ["PAY-OCC-SKIP-5S-01"],
       },
       on: {
         PHONE_ASKAGAIN: "phone_entering_partial_tender",
@@ -374,7 +374,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "payment_phase=paid",
         },
-        cells: ["PAY-PAID-CASE1-01", "PAY-PAID-RECEIPT-01"],
+        spec_refs: ["PAY-PAID-CASE1-01", "PAY-PAID-RECEIPT-01"],
       },
       on: {
         PHONE_ASKED: "paid_entering",
@@ -393,7 +393,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "payment_phase=paid · customer_flow.state 유지",
         },
-        cells: ["PAY-PAID-CASE2-01"],
+        spec_refs: ["PAY-PAID-CASE2-01"],
       },
       on: {
         PHONE_TYPED: "paid_entering_case2",
@@ -414,7 +414,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "payment_phase=paid · customer_flow.state=confirming",
         },
-        cells: ["PAY-PAID-CASE2-01", "PAY-PHONE-OK-01"],
+        spec_refs: ["PAY-PAID-CASE2-01", "PAY-PHONE-OK-01"],
       },
       on: {
         PHONE_YES: "phone_confirmed_paid_earned_inprog",
@@ -431,7 +431,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "payment_phase=paid · customer_flow.state=first_visit",
         },
-        cells: ["PAY-PAID-CASE2-01", "PAY-PHONE-OK-01"],
+        spec_refs: ["PAY-PAID-CASE2-01", "PAY-PHONE-OK-01"],
       },
       on: {
         PHONE_YES: "phone_confirmed_paid_earned_inprog",
@@ -448,7 +448,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "phone_entry_open=true · customer_flow.state=entering",
         },
-        cells: ["PAY-PAID-CASE1-01", "PAY-PHONE-ASK-01"],
+        spec_refs: ["PAY-PAID-CASE1-01", "PAY-PHONE-ASK-01"],
       },
       on: {
         PHONE_TYPED: "paid_entering_case2",
@@ -465,7 +465,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "customer_flow.state=entering · phone_partial=이전 번호 (customer_phone 보존)",
         },
-        cells: ["PAY-PHONE-REENTER-01"],
+        spec_refs: ["PAY-PHONE-REENTER-01"],
       },
       on: {
         PHONE_OK: "paid_confirming_case2",
@@ -482,7 +482,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "cd_occupancy_state=in_progress (5초 이내)",
         },
-        cells: ["PAY-PHONE-SKIP-01"],
+        spec_refs: ["PAY-PHONE-SKIP-01"],
       },
       on: {
         TICK_5S: "paid_skipped_finished",
@@ -499,7 +499,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "cd_occupancy_state=finished (mini-receipt 유지)",
         },
-        cells: ["PAY-PAID-SKIP-01", "PAY-OCC-SKIP-5S-01"],
+        spec_refs: ["PAY-PAID-SKIP-01", "PAY-OCC-SKIP-5S-01"],
       },
       on: {
         HAND_OVER: "handover_finished",
@@ -517,7 +517,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "customer_flow.state=entering · phone_partial=이전 partial 복원",
         },
-        cells: ["PAY-PHONE-ASKAGAIN-01"],
+        spec_refs: ["PAY-PHONE-ASKAGAIN-01"],
       },
       on: {
         PHONE_TYPED: "paid_entering_case2",
@@ -534,7 +534,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "payment_phase=failed",
         },
-        cells: ["PAY-PAID-FAIL-01"],
+        spec_refs: ["PAY-PAID-FAIL-01"],
       },
       on: {
         HAND_OVER: "handover_finished",
@@ -551,7 +551,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "payment_phase=failed",
         },
-        cells: ["PAY-PAID-FAIL-01"],
+        spec_refs: ["PAY-PAID-FAIL-01"],
       },
       on: {
         HAND_OVER: "handover_finished",
@@ -568,7 +568,7 @@ export const posCdMachine = setup({
           locked: "다음 카트 Payment 잠금 유지 (CD 점유 중)",
           server_saved: "cd_release_requested_at=now · cd_released_at=null · fulfilled=true",
         },
-        cells: ["PAY-OCC-HANDOVER-PROG-01", "PAY-OCC-CHIP-HANDOVER-01"],
+        spec_refs: ["PAY-OCC-HANDOVER-PROG-01", "PAY-OCC-CHIP-HANDOVER-01"],
       },
       on: {
         TICK_5S: "handover_finished",
@@ -585,7 +585,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "cd_released_at=now",
         },
-        cells: ["PAY-OCC-HANDOVER-FIN-01"],
+        spec_refs: ["PAY-OCC-HANDOVER-FIN-01"],
       },
       on: {
         NEXT_CUSTOMER: "next_customer_wait",
@@ -601,7 +601,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "cd_released_at=now · 주문(fulfillment) 자체는 건드리지 않음",
         },
-        cells: ["PAY-OCC-RESET-ICON-01"],
+        spec_refs: ["PAY-OCC-RESET-ICON-01"],
       },
       on: {
         NEXT_CUSTOMER: "next_customer_wait",
@@ -616,7 +616,7 @@ export const posCdMachine = setup({
           locked: "Payment 버튼 비활성 · 캡션 '손님 화면: #1 번호 입력 중' + 초기화 아이콘",
           server_saved: "payment_locked=true · cd_occupant.pos_order_num=1",
         },
-        cells: ["PAY-OCC-NEXT-CART-LOCK-01", "PAY-OCC-CHIP-OTHER-01"],
+        spec_refs: ["PAY-OCC-NEXT-CART-LOCK-01", "PAY-OCC-CHIP-OTHER-01"],
       },
       on: {
         TICK_5S: "next_cart_unlocked",
@@ -632,7 +632,7 @@ export const posCdMachine = setup({
           locked: "Payment 버튼 활성화",
           server_saved: "cd_released_at=now · payment_locked=false",
         },
-        cells: ["PAY-OCC-NEXT-CART-UNLOCK-01"],
+        spec_refs: ["PAY-OCC-NEXT-CART-UNLOCK-01"],
       },
       on: {
         NEXT_CUSTOMER: "next_customer_wait",
@@ -647,7 +647,7 @@ export const posCdMachine = setup({
           locked: "없음",
           server_saved: "'Next customer' 버튼 삭제됨 (Hand over + Done + Reset 아이콘으로 대체)",
         },
-        cells: ["PAY-MISC-NEXT-CUST-DEL-01"],
+        spec_refs: ["PAY-MISC-NEXT-CUST-DEL-01"],
         terminal: true,
       },
       type: "final",
@@ -655,5 +655,5 @@ export const posCdMachine = setup({
   },
 });
 
-export const machine = posCdMachine;
-export default posCdMachine;
+export const posCdMachine = machine;
+export default machine;

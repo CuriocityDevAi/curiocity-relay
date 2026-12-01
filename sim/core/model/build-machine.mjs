@@ -31,6 +31,11 @@ function idToSnake(id) {
   return id.toLowerCase().replace(/-/g, "_");
 }
 
+// kebab-case → camelCase (기계 별칭 생성용)
+function kebabToCamel(str) {
+  return str.replace(/-([a-z0-9])/gi, (_, c) => c.toUpperCase());
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // JS 리터럴 직렬화 (JSON.stringify 대체 · 한국어 escaping 없이)
 // ──────────────────────────────────────────────────────────────────────────────
@@ -108,7 +113,7 @@ async function main() {
   const stateEntries = stateSteps.map(step => {
     const name = idToSnake(step.id);
     const expect = step.expect || {};
-    const cells = Array.isArray(step.cells) ? step.cells : [];
+    const specRefs = Array.isArray(step.spec_refs) ? step.spec_refs : [];
     const isTerminal = step.is_terminal === true;
     const isUndecided = step.undecided === true;
     const transitions = step.next || [];
@@ -122,7 +127,7 @@ async function main() {
       `        expect: {`,
       ...expectLines,
       `        },`,
-      `        cells: ${jsVal(cells)},`,
+      `        spec_refs: ${jsVal(specRefs)},`,
     ];
     if (isUndecided) metaLines.push(`        undecided: true,`);
     if (isTerminal) metaLines.push(`        terminal: true,`);
@@ -172,6 +177,9 @@ async function main() {
   const machineId = flow.machine_id || flowId;
   const yamlRel = `flow/${basename(yamlPath)}`;
 
+  // 어댑터 하위 호환 별칭: machine_id(kebab) → camelCase + "Machine"
+  const machineAlias = kebabToCamel(machineId) + "Machine";
+
   const lines = [
     `// AUTO-GENERATED from ${yamlRel} — 손으로 고치지 말 것`,
     `// 생성: node sim/core/model/build-machine.mjs ${appDirArg}`,
@@ -183,7 +191,7 @@ async function main() {
     ...eventNames.map(e => `  ${jsStr(e)},`),
     `];`,
     ``,
-    `export const posCdMachine = setup({`,
+    `export const machine = setup({`,
     `  types: {`,
     `    events: {},`,
     `    context: {},`,
@@ -196,8 +204,8 @@ async function main() {
     `  },`,
     `});`,
     ``,
-    `export const machine = posCdMachine;`,
-    `export default posCdMachine;`,
+    `export const ${machineAlias} = machine;`,
+    `export default machine;`,
   ];
 
   const machineCode = lines.join("\n") + "\n";
