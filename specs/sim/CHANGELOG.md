@@ -4,6 +4,52 @@
 
 ---
 
+## v0.3 — 2026-12-01 · M0-1201-L
+
+앱을 로그인·페어링된 상태로 시작하기 위한 `bootstrap` 블록 표준화.
+PR #108(`feat/sim-real-bootstrap`)의 meros-pos-cd 매니페스트 `bootstrap` 블록과 `serve.mjs` 의 `BOOTSTRAP_LANES` 상수를 분석해 앱 무관 스키마로 정식 편입.
+
+근거: PR #108 본문 "스키마 v0.2 에 없는 `bootstrap` 블록 — 스키마 추가 필요" · 헌장 **B2 · A5 · A4 · D1**.
+
+### 신규 필드 — 정식 편입 (1 최상위 + 2 $defs 신설 + 2 기존 $defs 확장)
+
+| 필드 | 자리 | 쓰임 | 왜 정식 편입 |
+|---|---|---|---|
+| `bootstrap` | 매니페스트 최상위 (선택) | 앱이 로그인·페어링된 상태로 시작되도록 웹 스토리지를 사전 주입. `sidecar` 경로 + `lanes` 선언으로 구성. | PR #108 에서 meros-pos-cd 에 먼저 도입됐지만 모든 앱(로그인 필요 웹 앱 포함)에서 재현될 범용 패턴. 스키마 없이 각 어댑터가 임의 필드로 쓰면 코어가 상수 사본을 가질 수밖에 없음(A4 위반). |
+| `$defs/bootstrap` | $defs | `sidecar`(경로 템플릿) + `lanes`(레인 ID → 주입 선언) 복합 객체. | bootstrap 최상위 필드의 타입 정의. |
+| `$defs/bootstrap_lane` | $defs | `storage`(localStorage) + `prefix`(키 접두사) + `keys`(키↔값 출처 매핑). | 레인별 주입 선언 단위. 값은 `${sidecar.<dotted-path>}` 참조 또는 리터럴 문자열. 값의 최종 출처는 반드시 진짜 API — A1·A3. |
+
+### 기존 $defs 확장 (2 — 실제로 쓰이는 필드 편입)
+
+| $def | 추가 필드 | 왜 |
+|---|---|---|
+| `boot` | `env_exported` · `sidecars` | PR #108 meros-pos-cd 에서 쓰이는 필드. 사이드카 선언(`$defs/sidecar_decl`)과 env 목록을 boot 블록에 정식 편입. |
+| `observer` | `admin_token_file` | http_proxy 가 `/admin/*` 에 Bearer 토큰을 심을 때 쓰는 파일 경로. meros-pos-cd 에서 이미 사용 중. |
+
+### $defs 신설 (1)
+
+| $def | 쓰임 |
+|---|---|
+| `sidecar_decl` | boot 단계에서 발급되는 런타임 사이드카 파일 선언 (`name` · `path` · `mode` · `lifetime`). |
+
+### admin 최상위 필드 신설 (1)
+
+PR #108 meros-pos-cd 에서 쓰이는 `admin` 블록(관리자 계정 선언) 정식 편입.
+`$defs/admin`: `provider` · `email_template` · `token_file`.
+
+> **중요 메모 (R-α4 소관)**: 코어(`serve.mjs` 등)는 `bootstrap` 블록을 매니페스트에서 직접 읽어야 하며 상수 사본(예: `BOOTSTRAP_LANES`)으로 베끼지 말 것. 현재 PR #108 의 `serve.mjs` 는 과도기 사본을 유지하고 있음 — R-α4 에서 처리.
+
+### 거부 (0)
+
+이번 bump 에서 거부 없음.
+
+### 검증 (ajv 8 · draft-2020-12)
+
+- `sim/apps/sample-toy/manifest.yaml` → **PASS** (bootstrap 미사용 · 선택 필드이므로 정상).
+- `sim/apps/meros-pos-cd/manifest.yaml` (PR #108 `feat/sim-real-bootstrap`) → **PASS** (bootstrap.lanes.pos · cd 전부 통과).
+
+---
+
 ## v0.2 — 2026-12-01 · M0-1201-I
 
 두 어댑터(견본 앱 `sample-toy` · POS/손님 화면 `meros-pos-cd`)를 실제로 붙여 보고 나온 빈칸 메우기.
