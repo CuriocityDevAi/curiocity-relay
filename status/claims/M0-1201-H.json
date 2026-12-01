@@ -1,7 +1,7 @@
 {
   "id": "M0-1201-H",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-01T10:15:51.245Z",
-  "note": "runner-v8.8.0 · bg · model=opus · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1201-H.log"
+  "state": "done",
+  "at": "2026-12-01T10:33:20.021Z",
+  "note": "runner-v8.8.0 bg exit 0 · 리포트 확인 m0/M0-1201-H-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1201-H.log"
 }
