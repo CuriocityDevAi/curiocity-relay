@@ -52,9 +52,10 @@ jobs:
       - name: Build comment body
         id: build_comment
         if: github.event_name == 'pull_request'
+        env:
+          HEAD_TOTAL: ${{ steps.check_head.outputs.total }}
+          MAIN_TOTAL: ${{ steps.check_main.outputs.total }}
         run: |
-          HEAD_TOTAL="${{ steps.check_head.outputs.total }}"
-          MAIN_TOTAL="${{ steps.check_main.outputs.total }}"
 
           if [ "$HEAD_TOTAL" -gt "$MAIN_TOTAL" ]; then
             STATUS=":red_circle: REGRESSION (+$((HEAD_TOTAL - MAIN_TOTAL)))"
@@ -89,9 +90,11 @@ jobs:
           github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
+        env:
+          BODY: ${{ steps.build_comment.outputs.body }}
         with:
           script: |
-            const body = `${{ steps.build_comment.outputs.body }}`;
+            const body = process.env.BODY;
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -120,12 +123,13 @@ jobs:
       # 회귀 방지: main 보다 위반 수 늘면 실패
       - name: Regression gate
         if: github.event_name == 'pull_request'
+        env:
+          HEAD_TOTAL: ${{ steps.check_head.outputs.total }}
+          MAIN_TOTAL: ${{ steps.check_main.outputs.total }}
         run: |
-          HEAD="${{ steps.check_head.outputs.total }}"
-          MAIN="${{ steps.check_main.outputs.total }}"
-          echo "head=$HEAD  main=$MAIN"
-          if [ "$HEAD" -gt "$MAIN" ]; then
-            echo "FAIL: 위반 수 증가 (main=$MAIN → PR=$HEAD)"
+          echo "head=$HEAD_TOTAL  main=$MAIN_TOTAL"
+          if [ "$HEAD_TOTAL" -gt "$MAIN_TOTAL" ]; then
+            echo "FAIL: 위반 수 증가 (main=$MAIN_TOTAL → PR=$HEAD_TOTAL)"
             exit 1
           fi
           echo "OK: 위반 수 증가 없음"
