@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// sim/core/build/make-test-proposal.mjs
-// M0-1130-AH G4 E2E 전환 테스트용 — 지금 코드 빌드를 복사해 index.html 상단에 눈에 띄는 띠 하나만 추가한 "test-fake-v1" 제안을 만든다.
-//
-// 사용:
-//   node sim/core/build/make-test-proposal.mjs
-//
-// 전제: node sim/core/build/assemble.mjs apps/meros-pos-cd 이 먼저 실행되어 OUT_DIR/{pos,cd} 가 있어야 한다.
+/**
+ * sim/core/build/make-test-proposal.mjs
+ * E2E 전환 테스트용 — 지금 코드 빌드를 복사해 index.html 상단에 띠 하나만 추가한
+ * "test-fake-v1" 제안을 만든다. 레인 구성은 매니페스트에서 읽는다 (A4 유지).
+ *
+ * 사용:
+ *   node sim/core/build/make-test-proposal.mjs <adapter-dir>
+ *
+ * 전제: node sim/core/build/assemble.mjs <adapter-dir> 가 먼저 돌아서 OUT_DIR/<laneId>/
+ * 가 있어야 한다.
+ */
 
 import fs from 'fs';
 import path from 'path';
@@ -15,12 +19,51 @@ import { execFileSync } from 'child_process';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
+
+function firstAdapter() {
+  const appsRoot = path.resolve(REPO_ROOT, 'sim/apps');
+  if (!fs.existsSync(appsRoot)) return null;
+  for (const name of fs.readdirSync(appsRoot).sort()) {
+    const dir = path.join(appsRoot, name);
+    if (fs.statSync(dir).isDirectory() && fs.existsSync(path.join(dir, 'sim.config.json'))) return dir;
+  }
+  return null;
+}
+
+const args = process.argv.slice(2);
+const adapterArg = args.find((a) => !a.startsWith('--'));
+let adapterDir = null;
+if (adapterArg) {
+  const candidates = [path.resolve(REPO_ROOT, adapterArg), path.resolve(REPO_ROOT, 'sim', adapterArg)];
+  adapterDir = candidates.find((p) => fs.existsSync(p));
+} else {
+  adapterDir = firstAdapter();
+}
+if (!adapterDir) {
+  console.error('[make-test-proposal] 어댑터 디렉토리 없음');
+  process.exit(1);
+}
+const config = JSON.parse(fs.readFileSync(path.join(adapterDir, 'sim.config.json'), 'utf8'));
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
-  : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
+  : path.resolve(HOME, 'curiocity-live/sim-out', config.id);
 
-const posSrc = process.env.SIM_POS_DIST ?? path.resolve(HOME, 'curiocity-live/M1-1130-S/dist');
-const cdSrc  = process.env.SIM_CD_DIST  ?? path.resolve(HOME, 'curiocity-live/G-S1-1130N/apps/customer-display/dist');
+function expandHome(p) {
+  if (!p) return p;
+  if (p.startsWith('~')) return path.join(HOME, p.slice(1));
+  return p;
+}
+
+function resolveLaneDist(app) {
+  if (app.dist_env && process.env[app.dist_env]) return path.resolve(process.env[app.dist_env]);
+  if (config.dist_env?.[app.id] && process.env[config.dist_env[app.id]]) {
+    return path.resolve(process.env[config.dist_env[app.id]]);
+  }
+  if (config.dist_default?.[app.id]) return path.resolve(expandHome(config.dist_default[app.id]));
+  if (app.dist) return path.join(adapterDir, app.dist);
+  return null;
+}
+
 const tmp = fs.mkdtempSync('/tmp/sim-fake-proposal-');
 
 function copyDir(src, dst) {
@@ -40,23 +83,28 @@ function injectBanner(htmlPath, text) {
   fs.writeFileSync(htmlPath, next);
 }
 
-const posDst = path.join(tmp, 'pos');
-const cdDst  = path.join(tmp, 'cd');
-copyDir(posSrc, posDst);
-copyDir(cdSrc,  cdDst);
-injectBanner(path.join(posDst, 'index.html'), 'POS 가짜 제안');
-injectBanner(path.join(cdDst,  'index.html'), 'CD 가짜 제안');
+const laneArgs = [];
+for (const app of (config.apps ?? [])) {
+  const src = resolveLaneDist(app);
+  if (!src || !fs.existsSync(src)) {
+    console.error(`[make-test-proposal] 레인 ${app.id} dist 없음: ${src}`);
+    process.exit(1);
+  }
+  const dst = path.join(tmp, app.id);
+  copyDir(src, dst);
+  injectBanner(path.join(dst, 'index.html'), (app.label || app.id) + ' 가짜 제안');
+  laneArgs.push(`--lane-dist-${app.id}`, dst);
+}
 
 console.log('[make-test-proposal] tmp=' + tmp);
 
 execFileSync(process.execPath, [
   path.join(REPO_ROOT, 'sim/core/build/assemble.mjs'),
-  'apps/meros-pos-cd',
+  path.relative(REPO_ROOT, adapterDir),
   '--proposal', 'test-fake-v1',
   '--name', '테스트 가짜 제안 v1',
-  '--note', '지금 코드 빌드 복사본 · 상단 띠 1개 (G4 전환 E2E 용)',
-  '--pos-dist', posDst,
-  '--cd-dist',  cdDst,
+  '--note', '지금 코드 빌드 복사본 · 상단 띠 1개',
+  ...laneArgs,
 ], { stdio: 'inherit' });
 
 fs.rmSync(tmp, { recursive: true, force: true });

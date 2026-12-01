@@ -1,10 +1,10 @@
-// 설계심 · 코어 · Playwright 대본 내보내기 (제품 무관).
+// 설계심 · 코어 · Playwright 대본 내보내기 (앱 무관).
 //
-// 입력 = Kyu 승인 기록(CONTRACT §7) + 경로 정답표(buildExpectTable 결과) + 어댑터 설정.
-// 출력 = `.spec.ts` 텍스트 (두 iframe 를 열고 단계마다 동작 → 기대값 단언).
+// 입력 = 승인된 기록(CONTRACT §7) + 경로 정답표(buildExpectTable 결과) + 어댑터 설정.
+// 출력 = `.spec.ts` 텍스트 (각 레인 iframe 를 열고 단계마다 동작 → 기대값 단언).
 //
 // 설계 원칙:
-//   - 제품(MEROS·CareAgent·Wing·Todoboss 등) 무관. 어댑터가 앱 URL/시작 방법을 준다.
+//   - 앱(어떤 제품이든) 무관. 어댑터가 각 레인의 URL/시작 방법을 준다.
 //   - 환경 2종 지원: (a) 설계심 가짜 서버 dev-host (CI 기본) (b) 실제 서버 (env 변수).
 //     생성된 대본이 `process.env.SIM_ENV` 로 분기한다.
 //   - `pending:true` 단계가 섞이면 테스트 전체를 `test.fixme` 로. 끝까지 자동 실행
@@ -34,9 +34,8 @@ export function exportPlaywrightSpec({ record, expectTable, adapter } = {}) {
   const anyPending = expectTable.some((s) => s.pending === true);
   const testFn = anyPending ? "test.fixme" : "test";
 
-  // 머리글.
   lines.push(
-    "// 설계심 생성 대본 — Kyu 승인 기록을 Playwright 로. 자동 생성 · 손으로 고치지 말 것.",
+    "// 설계심 생성 대본 — 승인된 기록을 Playwright 로. 자동 생성 · 손으로 고치지 말 것.",
   );
   lines.push(
     `// record.id=${jsonSafe(record.id ?? "")} · app=${jsonSafe(record.app ?? "")} · steps=${expectTable.length}` +
@@ -46,18 +45,16 @@ export function exportPlaywrightSpec({ record, expectTable, adapter } = {}) {
   lines.push(`import { test, expect } from '@playwright/test';`);
   lines.push("");
   lines.push(`const SIM_ENV = process.env.SIM_ENV ?? 'fake';`);
-  lines.push(
-    `const POS_URL = SIM_ENV === 'real'`,
-  );
-  lines.push(
-    `  ? (process.env.${cfg.realPosEnv} ?? ${jsonString(cfg.realPosFallback)})`,
-  );
-  lines.push(`  : ${jsonString(cfg.fakePosUrl)};`);
-  lines.push(`const CD_URL = SIM_ENV === 'real'`);
-  lines.push(
-    `  ? (process.env.${cfg.realCdEnv} ?? ${jsonString(cfg.realCdFallback)})`,
-  );
-  lines.push(`  : ${jsonString(cfg.fakeCdUrl)};`);
+  // 레인 선언 — adapter.lanes 또는 기본값(단일 레인 'app').
+  for (const lane of cfg.lanes) {
+    const varName = lane.pageVar;
+    const envName = lane.realEnv;
+    const realFallback = lane.realFallback ?? '';
+    const fakeUrl = lane.fakeUrl;
+    lines.push(`const ${varName.toUpperCase()}_URL = SIM_ENV === 'real'`);
+    lines.push(`  ? (process.env.${envName} ?? ${jsonString(realFallback)})`);
+    lines.push(`  : ${jsonString(fakeUrl)};`);
+  }
   lines.push("");
   const describe = jsonString(
     `sim · ${record.app ?? "unknown"} · ${record.id ?? "path"}`,
@@ -65,16 +62,14 @@ export function exportPlaywrightSpec({ record, expectTable, adapter } = {}) {
   lines.push(`test.describe(${describe}, () => {`);
   const testTitle = jsonString(cfg.testTitle ?? record.id ?? "sim-path");
   lines.push(`  ${testFn}(${testTitle}, async ({ browser }) => {`);
-  lines.push(`    const posCtx = await browser.newContext({`);
-  lines.push(`      viewport: { width: ${cfg.posViewport.w}, height: ${cfg.posViewport.h} },`);
-  lines.push(`    });`);
-  lines.push(`    const cdCtx = await browser.newContext({`);
-  lines.push(`      viewport: { width: ${cfg.cdViewport.w}, height: ${cfg.cdViewport.h} },`);
-  lines.push(`    });`);
-  lines.push(`    const pos = await posCtx.newPage();`);
-  lines.push(`    const cd = await cdCtx.newPage();`);
-  lines.push(`    await pos.goto(POS_URL);`);
-  lines.push(`    await cd.goto(CD_URL);`);
+  for (const lane of cfg.lanes) {
+    const ctxName = lane.pageVar + 'Ctx';
+    lines.push(`    const ${ctxName} = await browser.newContext({`);
+    lines.push(`      viewport: { width: ${lane.viewport.w}, height: ${lane.viewport.h} },`);
+    lines.push(`    });`);
+    lines.push(`    const ${lane.pageVar} = await ${ctxName}.newPage();`);
+    lines.push(`    await ${lane.pageVar}.goto(${lane.pageVar.toUpperCase()}_URL);`);
+  }
   lines.push("");
 
   for (const step of expectTable) {
@@ -82,8 +77,9 @@ export function exportPlaywrightSpec({ record, expectTable, adapter } = {}) {
     writeStep(lines, step, rec, cfg);
   }
 
-  lines.push(`    await posCtx.close();`);
-  lines.push(`    await cdCtx.close();`);
+  for (const lane of cfg.lanes) {
+    lines.push(`    await ${lane.pageVar}Ctx.close();`);
+  }
   lines.push(`  });`);
   lines.push(`});`);
   lines.push("");
@@ -112,12 +108,12 @@ function writeStep(lines, step, rec, cfg) {
 
   // 단언: 기대값(화면 이름 · 핵심 값 · 칩 글자) 을 주석 + 가능한 soft assert.
   if (step.expect) {
-    const screen = step.expect.cd_shows ?? step.expect.screen;
+    const screen = step.expect.lane_shows ?? step.expect.screen;
     if (screen) {
-      lines.push(`      // 기대 화면(cd): ${safeComment(screen)}`);
+      lines.push(`      // 기대 화면: ${safeComment(screen)}`);
     }
-    if (step.expect.pos_chip) {
-      lines.push(`      // 기대 POS 칩: ${safeComment(step.expect.pos_chip)}`);
+    if (step.expect.lane_chip) {
+      lines.push(`      // 기대 칩: ${safeComment(step.expect.lane_chip)}`);
     }
     if (step.expect.locked) {
       lines.push(`      // 잠금: ${safeComment(step.expect.locked)}`);
@@ -216,25 +212,33 @@ function inferRole(rec) {
 
 function pageVarFor(step, rec, cfg) {
   const app = (rec?.app ?? step.app ?? "").toLowerCase();
-  if (app === cfg.pageIds.cd) return "cd";
-  if (app === cfg.pageIds.pos) return "pos";
-  // 이름을 모르면 POS 기본.
-  return "pos";
+  const found = cfg.lanes.find((l) => l.id === app);
+  return found ? found.pageVar : (cfg.lanes[0]?.pageVar ?? "app");
 }
 
 function normalizeAdapter(a) {
   const d = a ?? {};
+  // R-α4: 레인 선언은 adapter 에서 넘긴다. 기본값은 단일 레인 'app'.
+  //   adapter.lanes = [{ id, pageVar, fakeUrl, realEnv, realFallback, viewport }]
+  const rawLanes = Array.isArray(d.lanes) && d.lanes.length > 0 ? d.lanes : [
+    {
+      id: 'app', pageVar: 'app',
+      fakeUrl: 'http://localhost:8093/app/',
+      realEnv: 'SIM_REAL_APP_URL', realFallback: '',
+      viewport: { w: 1024, h: 768 },
+    },
+  ];
+  const lanes = rawLanes.map((l) => ({
+    id: l.id,
+    pageVar: l.pageVar ?? l.id,
+    fakeUrl: l.fakeUrl ?? ('http://localhost:8093/' + l.id + '/'),
+    realEnv: l.realEnv ?? ('SIM_REAL_' + String(l.id).toUpperCase() + '_URL'),
+    realFallback: l.realFallback ?? '',
+    viewport: l.viewport ?? { w: 1024, h: 768 },
+  }));
   return {
-    fakePosUrl: d.fake?.posUrl ?? "http://localhost:8093/pos/",
-    fakeCdUrl: d.fake?.cdUrl ?? "http://localhost:8093/cd/",
-    realPosEnv: d.real?.posEnv ?? "SIM_REAL_POS_URL",
-    realCdEnv: d.real?.cdEnv ?? "SIM_REAL_CD_URL",
-    realPosFallback: d.real?.posUrl ?? "",
-    realCdFallback: d.real?.cdUrl ?? "",
-    pageIds: { pos: d.pageIds?.pos ?? "pos", cd: d.pageIds?.cd ?? "cd" },
+    lanes,
     testTitle: d.testTitle ?? null,
-    posViewport: d.viewport?.pos ?? { w: 1194, h: 834 },
-    cdViewport: d.viewport?.cd ?? { w: 800, h: 1280 },
     assertTimeoutMs: d.assertTimeoutMs ?? 5000,
   };
 }

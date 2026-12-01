@@ -1,6 +1,7 @@
 {
   "id": "meros-pos-cd",
   "title": "MEROS · POS ↔ 손님 화면",
+  "brand_title": "설계심 · MEROS · POS ↔ 손님 화면",
   "apps": [
     {
       "id": "pos",
@@ -57,5 +58,55 @@
   "intercept": ["/admin/", "/customer-display/", "/store/", "/auth/"],
   "seed": "seed/default.json",
   "model": "model/machine.js",
-  "spec": "specs/flows/pos-cd-sync.yaml"
+  "spec": "specs/flows/pos-cd-sync.yaml",
+  "forwards": {
+    "host_env": "SIM_STOREPORT_HOST",
+    "host_default": "127.0.0.1",
+    "port_env": "SIM_STOREPORT_PORT",
+    "port_default": 8093,
+    "admin_token_file_env": "SIM_ADMIN_TOKEN_FILE",
+    "admin_token_file_template": "${HOME}/.hub-runner/sim-boot/p${port}-admin.json"
+  },
+  "bootstrap": {
+    "sidecar_env": "SIM_BOOTSTRAP_FILE",
+    "sidecar_template": "${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json",
+    "lanes": {
+      "pos": {
+        "prefix": "meros.secureStorage.v1.",
+        "keys": {
+          "apiKey":              { "from": "sidecar", "path": "admin.token" },
+          "userEmail":           { "from": "sidecar", "path": "admin.email" },
+          "medusaUrl":           { "from": "literal", "value": "https://api.meros.id" },
+          "sales_channel_id":    { "from": "sidecar", "path": "seed.sales_channel_id" },
+          "stock_location_id":   { "from": "sidecar", "path": "seed.stock_location_id" },
+          "region_id":           { "from": "sidecar", "path": "seed.region_id" },
+          "register_session_id": { "from": "sidecar", "path": "seed.register_session_id" }
+        }
+      },
+      "cd": {
+        "prefix": "",
+        "keys": {
+          "cd_device_token": { "from": "sidecar", "path": "cd.device_token" }
+        }
+      }
+    }
+  },
+  "dist_env": {
+    "pos": "SIM_POS_DIST",
+    "cd":  "SIM_CD_DIST"
+  },
+  "dist_default": {
+    "pos": "~/curiocity-live/M1-1130-S/dist",
+    "cd":  "~/curiocity-live/G-S1-1130N/apps/customer-display/dist"
+  },
+  "preload_rewrite": {
+    "hostnames_to_rewrite": ["api.meros.id", "admin.meros.id", "admin.meros.co.id", "api.meros.co.id"],
+    "localStorage_set": [
+      { "key": "meros.secureStorage.v1.medusaUrl", "value": "https://api.meros.id" },
+      { "key": "meros.secureStorage.v1.userEmail", "value": "demo@meros.id" }
+    ]
+  },
+  "lane_url_rewrites": {
+    "cd": "legacy_customer_display"
+  }
 }

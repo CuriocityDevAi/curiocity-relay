@@ -7,7 +7,7 @@ import {
   machine as toyMachine,
   EVENT_NAMES as TOY_EVENTS,
   terminalStates as TOY_TERMINALS,
-} from "./fixtures/toy-app/model/machine.js";
+} from "../../../../core/model/__tests__/fixtures/toy-app/model/machine.js";
 
 describe("buildExpectTable (코어)", () => {
   it("승인 기록 없을 때는 모델 meta.expect 만 담긴다", () => {
@@ -140,7 +140,7 @@ describe("buildExpectTable (코어)", () => {
 
   it("MEROS 경로로도 돌아간다 (cd_shows · pos_chip · locked · server_saved 가 채워진다)", async () => {
     const { posCdMachine, EVENT_NAMES, terminalStates, titleOf, stepTitleOf, kindOf } =
-      await import("../../../apps/meros-pos-cd/model/machine.js");
+      await import("../../model/machine.js");
     const { paths } = enumeratePaths({
       machine: posCdMachine,
       EVENT_NAMES,

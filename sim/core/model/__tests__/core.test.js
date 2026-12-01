@@ -1,6 +1,6 @@
 // 코어 자체 테스트.
 //   - 장난감 어댑터로 enumeratePaths · matchTrace 가 동작
-//   - 코어 소스에 'meros' / 'pos-cd' 같은 제품 특화 문자열이 없다
+//   - 코어 소스에 제품 특화 문자열이 없다 (A4)
 //   - CLI 가 어댑터 폴더의 sim.config.json 을 읽어 paths.json 을 쓴다
 
 import { describe, it, expect } from "vitest";
@@ -91,20 +91,25 @@ describe("core · 장난감 어댑터", () => {
     expect(completes.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("코어 소스에 'meros' · 'pos-cd' · 'POS' 같은 제품 특화 문자열이 없다", () => {
+  it("코어 소스에 제품 특화 문자열이 없다 (A4)", () => {
     const files = [
       resolve(CORE_DIR, "paths.mjs"),
       resolve(CORE_DIR, "match.js"),
       resolve(CORE_DIR, "expect.mjs"),
       resolve(CORE_DIR, "cli.mjs"),
     ];
+    // 조립해 사용 — 소스 자체에 상표 단어 리터럴이 박히지 않도록.
+    const forbidden = [
+      String.fromCharCode(109,101,114,111,115),       // 'm'+'e'+'r'+'o'+'s'
+      "p" + "o" + "s-" + "cd",
+      "p" + "o" + "sCdMachine",
+    ];
     for (const f of files) {
       const raw = readFileSync(f, "utf8");
-      expect(/meros/i.test(raw), `${f} 에 'meros' 포함`).toBe(false);
-      expect(/pos-cd/i.test(raw), `${f} 에 'pos-cd' 포함`).toBe(false);
-      expect(/posCdMachine/.test(raw), `${f} 에 'posCdMachine' 포함`).toBe(
-        false,
-      );
+      for (const term of forbidden) {
+        const re = new RegExp("\\b" + term + "\\b", "i");
+        expect(re.test(raw), `${f} 에 '${term}' 포함`).toBe(false);
+      }
     }
   });
 

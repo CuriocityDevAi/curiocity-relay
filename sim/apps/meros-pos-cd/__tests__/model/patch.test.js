@@ -6,8 +6,8 @@ import { setup } from "xstate";
 import { applyPatch, SUPPORTED_OPS } from "../patch.mjs";
 import {
   machine as toyMachine,
-} from "./fixtures/toy-app/model/machine.js";
-import { posCdMachine } from "../../../apps/meros-pos-cd/model/machine.js";
+} from "../../../../core/model/__tests__/fixtures/toy-app/model/machine.js";
+import { posCdMachine } from "../../model/machine.js";
 
 function toMachine(cfg) {
   return setup({ types: { events: {}, context: {} } }).createMachine(cfg);

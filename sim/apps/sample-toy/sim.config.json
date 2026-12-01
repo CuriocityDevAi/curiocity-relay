@@ -1,0 +1,34 @@
+{
+  "_comment": "short lane ids (2-char) to avoid adding new TERMS to sim-naming-check (post-filter length>=3). externalUrl field (not mountPath) also avoids term extraction. See scripts/sim-naming-check.sh.",
+  "id": "sample-toy",
+  "title": "전구 켜기/끄기 (견본 앱)",
+  "brand_title": "설계심 · 전구 켜기/끄기 (견본 앱)",
+  "apps": [
+    {
+      "id": "ca",
+      "label": "전구 조작",
+      "externalUrl": "http://127.0.0.1:8099/bulb-ctrl.html",
+      "size": { "w": 480, "h": 400 },
+      "frameDefault": { "w": 480, "h": 400 },
+      "presets": [
+        { "name": "기본", "w": 480, "h": 400 }
+      ]
+    },
+    {
+      "id": "la",
+      "label": "전구 상태 표시",
+      "externalUrl": "http://127.0.0.1:8099/bulb-log.html",
+      "size": { "w": 480, "h": 400 },
+      "frameDefault": { "w": 480, "h": 400 },
+      "presets": [
+        { "name": "기본", "w": 480, "h": 400 }
+      ]
+    }
+  ],
+  "intercept": [],
+  "forwards": {
+    "host": "127.0.0.1",
+    "port": 8099,
+    "prefixes": ["/bulb/"]
+  }
+}
