@@ -213,6 +213,7 @@ _cleanup() {
   rm -f "$LOCK_FILE" 2>/dev/null || true
   # admin 토큰 사이드카도 정리 (test DB 와 수명 동일).
   rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-admin.json" 2>/dev/null || true
+  rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-bootstrap.json" 2>/dev/null || true
   exit "$exit_code"
 }
 trap _cleanup EXIT INT TERM
@@ -315,6 +316,97 @@ printf '{"port":%s,"email":"%s","token":"%s","issued_at":"%s"}\n' \
   "$PORT" "${SIM_ADMIN_EMAIL}" "$ADMIN_TOKEN" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   > "$SIDECAR_FILE"
 chmod 600 "$SIDECAR_FILE"
+
+# ─── 부트스트랩 사이드카 (M3-1201-I) ─────────────────────────────────────────
+# 설계심 셸이 POS·CD iframe 을 띄우기 전, 앱이 "진짜 로그인·진짜 페어링" 상태로
+# 시작하도록 실제 storeport API 로 받은 값들을 모아 기록한다. 매장 직원이 아침에
+# 로그인·페어링해 두는 것과 동일.
+#   - admin.token : 위 /auth/user/emailpass 가 발급한 JWT → POS 번들의 apiKey
+#   - sales_channel_id · stock_location_id · region_id : /admin/* 조회(seed 적재 결과)
+#   - register_session_id : /admin/register-sessions 조회 (sim-seed 가 open 세션 1개 생성)
+#   - device_token : /admin/pos/loyalty/sessions 로 pair_code 발급 후
+#                    /customer-display/pair 로 교환(실 앱 CD 와 동일 경로).
+#   - 모두 진짜 API 만 — DB 직접 쓰기 없음.
+AUTH_H=(-H "authorization: Bearer ${ADMIN_TOKEN}")
+BOOT_FILE="${SIDECAR_DIR}/p${PORT}-bootstrap.json"
+
+echo "▶ bootstrap 수집 (sales_channel · stock_location · region · register_session · device_token)"
+
+SC_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/sales-channels?limit=1" 2>&1 || true)
+SL_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/stock-locations?limit=1" 2>&1 || true)
+RG_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/regions?limit=1" 2>&1 || true)
+
+# node -e 로 안전하게 JSON 파싱 (sed 는 {"id":"..."} 안의 특수문자 취약).
+pick_id() {
+  local body="$1" field="$2"
+  node -e "try{const j=JSON.parse(process.argv[1]);const arr=j['$field']||[];process.stdout.write(arr[0]?.id||'')}catch{process.stdout.write('')}" "$body" 2>/dev/null
+}
+SALES_CHANNEL_ID=$(pick_id "$SC_JSON" sales_channels)
+STOCK_LOCATION_ID=$(pick_id "$SL_JSON" stock_locations)
+REGION_ID=$(pick_id "$RG_JSON" regions)
+
+if [[ -z "$SALES_CHANNEL_ID" || -z "$STOCK_LOCATION_ID" || -z "$REGION_ID" ]]; then
+  echo "✗ seed ID 조회 실패 — sales_channel=${SALES_CHANNEL_ID} stock_location=${STOCK_LOCATION_ID} region=${REGION_ID}" >&2
+  echo "  sales_channels resp: ${SC_JSON:0:200}" >&2
+  echo "  stock_locations resp: ${SL_JSON:0:200}" >&2
+  echo "  regions resp: ${RG_JSON:0:200}" >&2
+  exit 15
+fi
+
+# register_session : sim-seed 가 open 세션 1개 생성해 뒀음 (seed register_session_id=...)
+RS_JSON=$(curl -sS "${AUTH_H[@]}" \
+  "http://127.0.0.1:${PORT}/admin/register-sessions?stock_location_id=$(printf '%s' "$STOCK_LOCATION_ID" | sed 's/ /%20/g')&status=open" 2>&1 || true)
+REGISTER_SESSION_ID=$(pick_id "$RS_JSON" register_sessions)
+if [[ -z "$REGISTER_SESSION_ID" ]]; then
+  echo "✗ register_session (open) 조회 실패" >&2
+  echo "  resp: ${RS_JSON:0:200}" >&2
+  exit 16
+fi
+
+# pair_code 발급 (admin 토큰 필요)
+PAIR_BODY=$(printf '{"register_session_id":"%s"}' "$REGISTER_SESSION_ID")
+PAIR_RESP=$(curl -sS -X POST "${AUTH_H[@]}" -H 'content-type: application/json' \
+  -d "$PAIR_BODY" "http://127.0.0.1:${PORT}/admin/pos/loyalty/sessions" 2>&1 || true)
+PAIR_CODE=$(node -e "try{process.stdout.write(JSON.parse(process.argv[1]).pair_code||'')}catch{process.stdout.write('')}" "$PAIR_RESP" 2>/dev/null)
+if [[ -z "$PAIR_CODE" ]]; then
+  echo "✗ pair_code 발급 실패 (admin/pos/loyalty/sessions)" >&2
+  echo "  resp: ${PAIR_RESP:0:200}" >&2
+  exit 17
+fi
+
+# pair_code → device_token (CD 앱과 동일 엔드포인트, 비인증)
+CD_BODY=$(printf '{"code":"%s"}' "$PAIR_CODE")
+CD_RESP=$(curl -sS -X POST -H 'content-type: application/json' \
+  -d "$CD_BODY" "http://127.0.0.1:${PORT}/customer-display/pair" 2>&1 || true)
+DEVICE_TOKEN=$(node -e "try{process.stdout.write(JSON.parse(process.argv[1]).device_token||'')}catch{process.stdout.write('')}" "$CD_RESP" 2>/dev/null)
+if [[ -z "$DEVICE_TOKEN" ]]; then
+  echo "✗ device_token 교환 실패 (customer-display/pair)" >&2
+  echo "  resp: ${CD_RESP:0:200}" >&2
+  exit 18
+fi
+
+SIM_ADMIN_EMAIL="$SIM_ADMIN_EMAIL" ADMIN_TOKEN="$ADMIN_TOKEN" \
+  SALES_CHANNEL_ID="$SALES_CHANNEL_ID" STOCK_LOCATION_ID="$STOCK_LOCATION_ID" \
+  REGION_ID="$REGION_ID" REGISTER_SESSION_ID="$REGISTER_SESSION_ID" \
+  DEVICE_TOKEN="$DEVICE_TOKEN" BOOT_FILE="$BOOT_FILE" PORT="$PORT" \
+  node -e '
+const fs = require("fs");
+const data = {
+  port: Number(process.env.PORT),
+  issued_at: new Date().toISOString(),
+  admin: { email: process.env.SIM_ADMIN_EMAIL, token: process.env.ADMIN_TOKEN },
+  seed: {
+    sales_channel_id: process.env.SALES_CHANNEL_ID,
+    stock_location_id: process.env.STOCK_LOCATION_ID,
+    region_id: process.env.REGION_ID,
+    register_session_id: process.env.REGISTER_SESSION_ID,
+  },
+  cd: { device_token: process.env.DEVICE_TOKEN },
+};
+fs.writeFileSync(process.env.BOOT_FILE, JSON.stringify(data, null, 2) + "\n");
+fs.chmodSync(process.env.BOOT_FILE, 0o600);
+' 2>&1
+echo "  bootstrap 사이드카: $BOOT_FILE"
 
 # 최종 신호
 echo "READY $PORT $SHA7"
