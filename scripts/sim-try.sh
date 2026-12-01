@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# scripts/sim-try.sh — M3-1201-N · 헌장 D4
+# Kyu 가 설계심(진짜 storeport 버전)을 한 명령으로 띄우는 스크립트.
+#
+# 사용법:
+#   bash scripts/sim-try.sh [relay-브랜치]
+#   relay-브랜치 기본값: main
+#
+# 하는 일:
+#   1. ~/projects/curiocity-relay 는 fetch 만 — ~/projects/sim-try 워크트리 생성/갱신
+#   2. 설계심 조립 (node sim/core/build/assemble.mjs apps/meros-pos-cd)
+#   3. storeport 기동 (scripts/sim-boot-storeport.sh --port 8093 --ref origin/main)
+#      READY 까지 대기
+#   4. 설계심 서버 기동 (node sim/core/build/serve.mjs, 포트 8095)
+#   5. 브라우저 안내 출력
+#   Ctrl-C 한 번으로 storeport · DB · 서버 전부 정리
+#
+# 선행 조건:
+#   - ~/projects/curiocity-relay  : relay 저장소 (러너 폴더)
+#   - ~/projects/storeport        : storeport main 체크아웃
+#   - Postgres 로컬 가동 (5432)
+#   - node v18+ · pnpm
+#
+# 금지: 8081 · 8082 포트 · 운영 DB · ~/projects/curiocity-relay 브랜치 전환
+
+set -uo pipefail
+
+BRANCH="${1:-main}"
+RELAY_MAIN="${HOME}/projects/curiocity-relay"
+SIM_TRY="${HOME}/projects/sim-try"
+STOREPORT_PORT=8093
+SIM_PORT=8095
+
+echo "▶ sim-try.sh 시작 (브랜치: ${BRANCH})"
+echo "  storeport-port=${STOREPORT_PORT} · sim-port=${SIM_PORT}"
+
+# ─── 선행 조건 확인 ────────────────────────────────────────────────────────────
+if [[ ! -d "${RELAY_MAIN}/.git" ]]; then
+  echo "✗ relay 저장소 없음: ${RELAY_MAIN}" >&2
+  exit 1
+fi
+if [[ ! -d "${HOME}/projects/storeport/.git" ]]; then
+  echo "✗ storeport 저장소 없음: ${HOME}/projects/storeport" >&2
+  echo "  git clone <storeport-repo> ~/projects/storeport" >&2
+  exit 1
+fi
+if ! pg_isready -h localhost -p 5432 -U postgres -q 2>/dev/null; then
+  echo "✗ Postgres 가동 안 됨 (localhost:5432)" >&2
+  echo "  docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16-alpine" >&2
+  exit 1
+fi
+
+# ─── 포트 충돌 확인 ────────────────────────────────────────────────────────────
+if lsof -ti ":${SIM_PORT}" >/dev/null 2>&1; then
+  echo ""
+  echo "✗ 포트 ${SIM_PORT} 가 이미 사용 중 — 아래 프로세스를 종료한 뒤 다시 시도하세요:"
+  lsof -i ":${SIM_PORT}" 2>/dev/null | head -5
+  exit 1
+fi
+
+# ─── 워크트리 생성 or 갱신 ─────────────────────────────────────────────────────
+echo ""
+echo "▶ relay fetch origin/${BRANCH}"
+git -C "${RELAY_MAIN}" fetch --quiet origin "${BRANCH}" 2>&1 || true
+
+if [[ -f "${SIM_TRY}/.git" ]]; then
+  echo "▶ 워크트리 갱신: ${SIM_TRY} → origin/${BRANCH}"
+  git -C "${SIM_TRY}" fetch --quiet origin "${BRANCH}" 2>&1 || true
+  git -C "${SIM_TRY}" checkout --detach "origin/${BRANCH}" 2>&1
+else
+  echo "▶ 워크트리 신규 생성: ${SIM_TRY}"
+  git -C "${RELAY_MAIN}" worktree add --detach "${SIM_TRY}" "origin/${BRANCH}" 2>&1
+fi
+
+echo "  HEAD = $(git -C "${SIM_TRY}" rev-parse --short=7 HEAD 2>/dev/null)"
+
+# ─── 설계심 조립 ───────────────────────────────────────────────────────────────
+echo ""
+echo "▶ 설계심 조립 (assemble.mjs)"
+node "${SIM_TRY}/sim/core/build/assemble.mjs" apps/meros-pos-cd
+echo "▶ 조립 완료"
+
+# ─── PID·로그 초기화 ───────────────────────────────────────────────────────────
+BOOT_PID=""
+SERVE_PID=""
+TAIL_PID=""
+BOOT_LOG=$(mktemp /tmp/sim-try-boot-XXXXXX)
+
+# ─── cleanup trap ──────────────────────────────────────────────────────────────
+_CLEANED=0
+_cleanup() {
+  [[ "${_CLEANED}" == "1" ]] && return
+  _CLEANED=1
+
+  echo ""
+  echo "▶ 정리 중…"
+
+  # 로그 tail 종료
+  if [[ -n "${TAIL_PID}" ]] && kill -0 "${TAIL_PID}" 2>/dev/null; then
+    kill "${TAIL_PID}" 2>/dev/null || true
+    wait "${TAIL_PID}" 2>/dev/null || true
+  fi
+
+  # 설계심 서버 종료
+  if [[ -n "${SERVE_PID}" ]] && kill -0 "${SERVE_PID}" 2>/dev/null; then
+    kill "${SERVE_PID}" 2>/dev/null || true
+    wait "${SERVE_PID}" 2>/dev/null || true
+  fi
+
+  # storeport 종료: SIGINT 로 sim-boot-storeport.sh 의 자체 cleanup trap 을 발동.
+  # cleanup trap 이 medusa kill · DB drop · worktree 제거 · lock 파일 삭제를 순서대로 함.
+  # DB drop 까지 최대 45초 허용. 그 후에도 살아있으면 SIGKILL.
+  if [[ -n "${BOOT_PID}" ]] && kill -0 "${BOOT_PID}" 2>/dev/null; then
+    kill -INT "${BOOT_PID}" 2>/dev/null || true
+    echo "▶ storeport 정리 대기 (최대 45초)…"
+    local_i=0
+    while kill -0 "${BOOT_PID}" 2>/dev/null && (( local_i < 45 )); do
+      sleep 1
+      (( local_i++ )) || true
+    done
+    if kill -0 "${BOOT_PID}" 2>/dev/null; then
+      kill -KILL "${BOOT_PID}" 2>/dev/null || true
+      wait "${BOOT_PID}" 2>/dev/null || true
+    fi
+  fi
+
+  # 잔여 lock 파일 강제 정리 (storeport cleanup 이 완료 못한 경우 대비 안전망)
+  LOCK_DIR="${TMPDIR:-/tmp}/sim-boot-storeport.locks"
+  rm -f "${LOCK_DIR}/p${STOREPORT_PORT}.pid" 2>/dev/null || true
+
+  rm -f "${BOOT_LOG}" 2>/dev/null || true
+  echo "▶ 정리 완료"
+}
+trap _cleanup EXIT INT TERM
+
+# ─── storeport 기동 ────────────────────────────────────────────────────────────
+echo ""
+echo "▶ storeport 기동 (포트 ${STOREPORT_PORT} · ref=origin/main)"
+echo "  (최초 실행 시 migrate+seed+develop 완료까지 2~5분 소요)"
+"${SIM_TRY}/scripts/sim-boot-storeport.sh" \
+  --port "${STOREPORT_PORT}" \
+  --ref "origin/main" \
+  > "${BOOT_LOG}" 2>&1 &
+BOOT_PID=$!
+
+# 로그를 실시간으로 화면에 표시
+tail -f -n 0 "${BOOT_LOG}" &
+TAIL_PID=$!
+
+# READY 대기 (최대 180초)
+READY_OK=0
+for i in $(seq 1 180); do
+  if ! kill -0 "${BOOT_PID}" 2>/dev/null; then
+    echo "" >&2
+    echo "✗ storeport 비정상 종료" >&2
+    kill "${TAIL_PID}" 2>/dev/null || true
+    wait "${TAIL_PID}" 2>/dev/null || true
+    TAIL_PID=""
+    echo "--- 마지막 20줄 ---" >&2
+    tail -20 "${BOOT_LOG}" >&2 || true
+    exit 1
+  fi
+  if grep -q "^READY ${STOREPORT_PORT} " "${BOOT_LOG}" 2>/dev/null; then
+    READY_OK=1
+    break
+  fi
+  sleep 1
+done
+
+# tail 종료 (READY 감지 or 타임아웃 후)
+kill "${TAIL_PID}" 2>/dev/null || true
+wait "${TAIL_PID}" 2>/dev/null || true
+TAIL_PID=""
+
+if (( READY_OK == 0 )); then
+  echo "✗ storeport READY 대기 시간 초과 (180초)" >&2
+  tail -20 "${BOOT_LOG}" >&2 || true
+  exit 1
+fi
+
+echo ""
+echo "▶ storeport READY (포트 ${STOREPORT_PORT})"
+
+# ─── 설계심 서버 기동 ──────────────────────────────────────────────────────────
+echo "▶ 설계심 서버 기동 (포트 ${SIM_PORT})"
+SIM_STOREPORT_PORT="${STOREPORT_PORT}" SIM_PORT="${SIM_PORT}" \
+  node "${SIM_TRY}/sim/core/build/serve.mjs" &
+SERVE_PID=$!
+
+# 서버 응답 대기 (최대 10초)
+SIM_OK=0
+for i in $(seq 1 10); do
+  code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${SIM_PORT}/" 2>/dev/null || echo 000)
+  if [[ "$code" != "000" ]]; then
+    SIM_OK=1
+    break
+  fi
+  sleep 1
+done
+
+if (( SIM_OK == 0 )); then
+  echo "✗ 설계심 서버가 응답하지 않음 (10초 타임아웃)" >&2
+  exit 1
+fi
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "  브라우저에서 http://127.0.0.1:${SIM_PORT}/ 여세요"
+echo ""
+echo "  POS (판매 화면) : http://127.0.0.1:${SIM_PORT}/pos/"
+echo "  CD  (손님 화면) : http://127.0.0.1:${SIM_PORT}/cd/"
+echo ""
+echo "  종료 : Ctrl-C"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+# ─── 대기 ──────────────────────────────────────────────────────────────────────
+wait "${SERVE_PID}" 2>/dev/null || true
