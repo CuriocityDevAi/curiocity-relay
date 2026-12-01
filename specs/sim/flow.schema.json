@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curiocity.dev/sim/flow.schema.json",
   "title": "sim app flow spec",
-  "description": "흐름 명세 1장 = 시나리오 트리 하나. B1(정본 = YAML 하나) · B2(모든 앱 같은 스키마). v0.2 — M0-1201-I · 견본 앱(sample-toy) · POS/손님 화면(meros-pos-cd) 두 어댑터에서 나온 빈칸 메우기 (CHANGELOG 참조).",
+  "description": "흐름 명세 1장 = 시나리오 트리 하나. B1(정본 = YAML 하나) · B2(모든 앱 같은 스키마). 초안 — M0-1201-H · 헌장 v0.2 반영.",
   "type": "object",
   "required": ["flow_id", "title", "apps", "version", "steps"],
   "additionalProperties": false,
@@ -10,11 +10,6 @@
     "flow_id": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$"
-    },
-    "machine_id": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*$",
-      "description": "v0.2 추가: 상태 기계 코드 생성 시의 기계 식별자. 미지정 시 flow_id 와 동일로 간주. 하나의 흐름 문서 id 와 생성 기계 id 를 분리하기 위함 (앱 무관 · 예: flow_id=pos-cd-sync · machine_id=pos-cd)."
     },
     "title": { "type": "string" },
     "apps": {
@@ -25,11 +20,6 @@
     },
     "version": { "type": "string" },
     "scope": { "type": "string", "description": "사람용 메모." },
-    "extra_events": {
-      "type": "array",
-      "description": "v0.2 추가: 전이에 쓰이지 않지만 기계의 이벤트 사전(EVENT_NAMES)에 포함되어야 할 이벤트 이름 목록. 관찰·기록은 되지만 상태 전이 유발은 안 하는 사용자 신호(예: 영수증 표시 완료 신호)를 선언 (앱 무관).",
-      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
-    },
     "steps": {
       "type": "array",
       "minItems": 1,
@@ -95,26 +85,6 @@
           "$ref": "#/$defs/driveVia",
           "description": "A9: 이 레인이 꺼진 구성에서 상대 수단으로 발화할 방법."
         },
-        "spec_refs": {
-          "type": "array",
-          "description": "v0.2 추가 (전신: cells): 이 state 가 실현하는 상위 설계 명세의 칸/행 식별자 목록. 명세 원장 (예: specs/flows/<flow>.yaml) 과의 역추적용. 앱 무관 · 비어 있을 수 있음.",
-          "items": { "type": "string" }
-        },
-        "undecided": {
-          "type": "boolean",
-          "default": false,
-          "description": "v0.2 추가: 설계 미정 상태임을 표시. true 면 expect·전이가 임시값일 수 있고, 명세 리뷰 대상이 됨 (앱 무관)."
-        },
-        "is_initial": {
-          "type": "boolean",
-          "default": false,
-          "description": "v0.2 추가: 기계의 초기 상태 지정. 흐름 내 정확히 하나의 stepState 만 true (앱 무관 · 코드 생성기가 이 표식을 읽어 초기 상태를 결정)."
-        },
-        "is_terminal": {
-          "type": "boolean",
-          "default": false,
-          "description": "v0.2 추가: XState final 상태. 명시적 표식 — `next: []` 와 등가지만 생성기가 final 플래그를 달도록 하는 명시적 신호 (앱 무관)."
-        },
         "next": {
           "type": "array",
           "description": "다음 step 후보. 비어 있으면 terminal.",
@@ -131,6 +101,7 @@
           }
         }
       },
+      "required": ["id", "kind"],
       "additionalProperties": false
     },
     "stepBranch": {

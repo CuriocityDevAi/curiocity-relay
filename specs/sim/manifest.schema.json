@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curiocity.dev/sim/manifest.schema.json",
   "title": "sim app manifest",
-  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). v0.3 — M0-1201-L · bootstrap 블록 정식 편입. 앱을 로그인·페어링된 상태로 시작하기 위한 사전 주입 선언 표준화 (헌장 B2·A5·A4·D1). v0.2 — M0-1201-I · 두 어댑터(sample-toy · meros-pos-cd) 실증 반영.",
+  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). 초안 — M0-1201-H · 헌장 v0.2 반영.",
   "type": "object",
   "required": ["id", "title", "version", "lanes", "boot", "flows"],
   "additionalProperties": false,
@@ -37,10 +37,6 @@
     "seed": {
       "$ref": "#/$defs/seed",
       "description": "D1: 매 실행 깨끗한 시작을 위한 초기 상태 적재."
-    },
-    "bootstrap": {
-      "$ref": "#/$defs/bootstrap",
-      "description": "D1 세션 클린 스타트의 일환 — boot 직후 앱이 로그인·페어링된 상태로 시작되도록 웹 스토리지를 사전 주입. 미지정 시 앱 자체의 로그인·페어링 화면으로 진입."
     },
     "clock": {
       "$ref": "#/$defs/clock",
@@ -81,10 +77,6 @@
           "description": "E1: 셸 상단 앱 SHA 배지."
         }
       }
-    },
-    "admin": {
-      "$ref": "#/$defs/admin",
-      "description": "관리자 계정 선언. seed 단계에서 발급하는 테스트 전용 관리자 토큰 출처 명세."
     },
     "allow_inline_code": {
       "type": "boolean",
@@ -160,44 +152,7 @@
           "description": "stdout 에서 매칭할 패턴 (예: 'READY ${port} ${sha7}')."
         },
         "cold_time_sec": { "type": "integer", "minimum": 1, "default": 60 },
-        "concurrency_limit": { "type": "integer", "minimum": 1, "default": 3 },
-        "env_exported": {
-          "type": "array",
-          "description": "boot 이 앱 프로세스에 주입하는 환경변수 목록 (KEY=VALUE 형식). 코어가 observe/clock 등 다른 선언과 연계할 때 참조.",
-          "items": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*=.+$" }
-        },
-        "sidecars": {
-          "type": "array",
-          "description": "boot 단계에서 작성되는 사이드카 파일 목록. 각 사이드카는 런타임 데이터(토큰·seed ID 등)를 담으며 teardown 시 삭제.",
-          "items": { "$ref": "#/$defs/sidecar_decl" }
-        }
-      }
-    },
-    "sidecar_decl": {
-      "type": "object",
-      "required": ["name", "path"],
-      "additionalProperties": false,
-      "description": "boot 단계에서 발급되는 런타임 사이드카 파일 선언.",
-      "properties": {
-        "name": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$",
-          "description": "사이드카 식별자 (bootstrap.sidecar 등에서 참조)."
-        },
-        "path": {
-          "type": "string",
-          "description": "파일 경로 템플릿 (placeholder: ${HOME}, ${port}, ${sha7})."
-        },
-        "mode": {
-          "type": "string",
-          "pattern": "^0[0-7]{3}$",
-          "description": "파일 권한 (octal 문자열, 예: '0600')."
-        },
-        "lifetime": {
-          "type": "string",
-          "enum": ["teardown-with-boot", "persistent"],
-          "description": "teardown-with-boot: boot 종료 시 삭제. persistent: 명시적 삭제 전까지 유지."
-        }
+        "concurrency_limit": { "type": "integer", "minimum": 1, "default": 3 }
       }
     },
     "teardown": {
@@ -218,72 +173,6 @@
       "additionalProperties": false,
       "properties": {
         "cmd": { "type": "string", "description": "D1: 초기 상태 적재 명령." }
-      }
-    },
-    "admin": {
-      "type": "object",
-      "required": ["provider", "email_template", "token_file"],
-      "additionalProperties": false,
-      "description": "테스트 전용 관리자 계정 선언. seed 단계에서 발급하며 운영 계정·DB 와 무관.",
-      "properties": {
-        "provider": {
-          "type": "string",
-          "description": "인증 프로바이더 식별자 (예: 'emailpass')."
-        },
-        "email_template": {
-          "type": "string",
-          "description": "관리자 이메일 템플릿 (placeholder: ${port}). 포트별 격리된 테스트 계정."
-        },
-        "token_file": {
-          "type": "string",
-          "description": "발급된 JWT 를 저장할 파일 경로 템플릿 (placeholder: ${HOME}, ${port})."
-        }
-      }
-    },
-    "bootstrap": {
-      "type": "object",
-      "required": ["sidecar", "lanes"],
-      "additionalProperties": false,
-      "description": "런타임 사이드카 JSON(A1·A3: boot 단계에서 진짜 API 로 취득한 값만 허용)을 각 레인의 웹 스토리지에 사전 주입해 앱이 로그인·페어링된 상태로 시작되게 한다. A4: 어떤 키·어떤 값인지는 전부 이 선언에 있어야 하며 코어는 이 선언을 읽어야 하고 상수로 베끼지 말 것 — R-α4 에서 처리.",
-      "properties": {
-        "sidecar": {
-          "type": "string",
-          "description": "런타임 사이드카 JSON 파일 경로 템플릿 (placeholder: ${HOME}, ${port}, ${sha7}). boot 단계에서 작성·teardown 시 삭제. 파일 안의 값은 반드시 진짜 API 호출로 취득 — A1·A3."
-        },
-        "lanes": {
-          "type": "object",
-          "description": "레인 ID → 주입 선언 (레인 ID 는 manifest lanes[].id 와 대응). 선언된 레인만 사전 주입됨.",
-          "minProperties": 1,
-          "additionalProperties": false,
-          "patternProperties": {
-            "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/bootstrap_lane" }
-          }
-        }
-      }
-    },
-    "bootstrap_lane": {
-      "type": "object",
-      "required": ["storage", "prefix", "keys"],
-      "additionalProperties": false,
-      "description": "한 레인에 주입할 스토리지 종류·키 선언. 모든 값은 사이드카(진짜 API 취득)에서 오거나 고정 설정 리터럴이어야 한다 — A1·A3.",
-      "properties": {
-        "storage": {
-          "type": "string",
-          "enum": ["localStorage"],
-          "description": "주입할 웹 스토리지 종류. 현재 web 레인 전용 (향후 sessionStorage 등 확장 가능)."
-        },
-        "prefix": {
-          "type": "string",
-          "description": "모든 키 앞에 붙일 접두사 (빈 문자열 허용). 앱 스토리지 네임스페이스."
-        },
-        "keys": {
-          "type": "object",
-          "description": "스토리지 키 이름 → 값 출처. 값이 '${sidecar.<dotted-path>}' 형식이면 사이드카 JSON 의 해당 경로 값을 사용, 그 외는 리터럴 문자열 (고정 설정). 값의 최종 출처는 반드시 진짜 API — A1·A3.",
-          "minProperties": 1,
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
       }
     },
     "clock": {
@@ -310,10 +199,6 @@
         "requires_env": {
           "type": "string",
           "description": "A3: 앱 코드 측 주입점 활성화 env (예: 'SIM_CLOCK_MODE=tick')."
-        },
-        "auth": {
-          "type": "string",
-          "description": "clock API 인증 방식 (예: 'admin' — admin.token_file 토큰 사용)."
         }
       }
     },
@@ -328,7 +213,6 @@
         },
         "on": { "type": "integer", "description": "http_proxy 가 리슨할 포트." },
         "forward_to": { "type": "string", "description": "http_proxy 가 넘길 백엔드 URL." },
-        "admin_token_file": { "type": "string", "description": "http_proxy 가 /admin/* 에 Bearer 토큰을 심을 때 읽을 파일 경로." },
         "lane": { "type": "string", "description": "dom_testid: 어느 레인." },
         "match": {
           "type": "array",

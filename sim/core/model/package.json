@@ -10,8 +10,7 @@
   },
   "dependencies": {
     "xstate": "^5.19.0",
-    "@xstate/graph": "^3.0.3",
-    "js-yaml": "^4.1.0"
+    "@xstate/graph": "^3.0.3"
   },
   "devDependencies": {
     "vitest": "^2.1.9"
