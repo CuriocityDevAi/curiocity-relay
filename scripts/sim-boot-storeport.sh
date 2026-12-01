@@ -94,6 +94,17 @@ if [[ -f "$LOCK_DIR/p${PORT}.pid" ]]; then
   echo "✗ port ${PORT} 는 이미 보트 중 (lock: $LOCK_DIR/p${PORT}.pid)" >&2
   exit 3
 fi
+# M3-1201-P: 이전 실행의 좀비 medusa 가 포트 $PORT 를 잡고 있으면 신규 run 의 medusa
+# develop 은 EADDRINUSE 로 즉시 그레이스풀 셧다운을 시작하지만, 그 사이 health
+# poll 은 좀비 medusa 로부터 401 을 받아 성공 처리된다. 이후 admin login 은
+# 좀비 medusa (이미 drop 된 이전 run DB 참조) 에 가서 "Knex: Timeout acquiring
+# a connection" → exit 14. Kyu 23:20 실패의 뿌리. 여기서 선제 차단.
+if lsof -ti ":${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "✗ port ${PORT} 를 이미 LISTEN 중인 프로세스가 있음 — 이전 run 의 좀비 가능성" >&2
+  lsof -i ":${PORT}" -sTCP:LISTEN 2>/dev/null | head -5 >&2
+  echo "   정리: lsof -ti :${PORT} -sTCP:LISTEN | xargs -r kill -9" >&2
+  exit 3
+fi
 LOCK_FILE="$LOCK_DIR/p${PORT}.pid"
 echo $$ > "$LOCK_FILE"
 
@@ -203,6 +214,14 @@ _cleanup() {
   # 포트 점유 process 가 남아있으면 강제 종료
   if command -v lsof >/dev/null 2>&1; then
     lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+    # M3-1201-P: 포트가 실제로 release 될 때까지 최대 10초 폴링.
+    # 즉시 재실행 시 EADDRINUSE 재발 방지 (다음 run 의 medusa develop 이 좀비
+    # 와 충돌해 health 는 좀비에 가고 login 은 끊긴 DB pool 로 실패하는 회귀).
+    for _i in 1 2 3 4 5 6 7 8 9 10; do
+      lsof -ti ":$PORT" -sTCP:LISTEN >/dev/null 2>&1 || break
+      sleep 1
+      lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+    done
   fi
   PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
     -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true

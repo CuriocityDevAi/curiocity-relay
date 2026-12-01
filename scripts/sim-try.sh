@@ -53,12 +53,20 @@ fi
 # ─── 포트 충돌 확인 ────────────────────────────────────────────────────────────
 # -sTCP:LISTEN 으로 실제로 듣고 있는 프로세스만 검사한다.
 # CLOSED/TIME_WAIT/CLOSE_WAIT 등 끊긴 연결은 무시해도 안전.
-if lsof -ti ":${SIM_PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo ""
-  echo "✗ 포트 ${SIM_PORT} 를 이미 점유 중인 프로세스(LISTEN) — 종료 후 다시 시도하세요:"
-  lsof -i ":${SIM_PORT}" -sTCP:LISTEN 2>/dev/null | head -5
-  exit 1
-fi
+# M3-1201-P: storeport 포트(8093) 도 같이 검사. 이전 run 의 medusa 좀비가
+# 8093 을 잡고 있으면 신규 run 의 medusa 가 EADDRINUSE 로 즉시 그레이스풀
+# 셧다운에 들어가지만, health poll 은 좀비에 가서 401 을 받고 통과하는 바람에
+# admin login 이 끊긴 DB pool 로 가서 실패한다 (Kyu 23:20 재현 원인).
+for p in "${STOREPORT_PORT}" "${SIM_PORT}"; do
+  if lsof -ti ":${p}" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo ""
+    echo "✗ 포트 ${p} 를 이미 점유 중인 프로세스(LISTEN) — 종료 후 다시 시도하세요:"
+    lsof -i ":${p}" -sTCP:LISTEN 2>/dev/null | head -5
+    echo ""
+    echo "   정리: lsof -ti :${p} -sTCP:LISTEN | xargs -r kill -9"
+    exit 1
+  fi
+done
 
 # ─── 워크트리 생성 or 갱신 ─────────────────────────────────────────────────────
 echo ""
