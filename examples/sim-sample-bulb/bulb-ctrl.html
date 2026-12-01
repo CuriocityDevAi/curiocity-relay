@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>전구 조작</title>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 2rem; }
+    .bulb { font-size: 5rem; margin: 1rem 0; transition: opacity 0.3s; }
+    .bulb[data-state="off"]  { opacity: 0.2; }
+    .bulb[data-state="on"]   { opacity: 1.0; }
+    .bulb[data-state="dim"]  { opacity: 0.5; }
+    button { font-size: 1.2rem; padding: 0.6rem 1.6rem; cursor: pointer; border-radius: 6px; border: 2px solid #555; }
+    #status { font-size: 1rem; color: #555; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>전구 조작</h1>
+  <div class="bulb" id="bulb-icon" data-state="off">💡</div>
+  <p><span data-testid="bulb-state" id="bulb-state-text">off</span></p>
+  <button data-testid="toggle-btn" id="toggle-btn" onclick="doToggle()">켜기/끄기</button>
+  <p id="status"></p>
+  <script>
+    async function refresh() {
+      const r = await fetch('/bulb/state')
+      const d = await r.json()
+      document.getElementById('bulb-state-text').textContent = d.state
+      document.getElementById('bulb-icon').dataset.state = d.state
+      document.getElementById('status').textContent =
+        d.state === 'on'  ? `${Math.round((d.dimAt - d.virtualNow)/1000)}초 후 흐려짐` :
+        d.state === 'dim' ? `${Math.round((d.offAt - d.virtualNow)/1000)}초 후 꺼짐` : ''
+    }
+    async function doToggle() {
+      await fetch('/bulb/toggle', { method: 'POST' })
+      await refresh()
+    }
+    refresh()
+  </script>
+</body>
+</html>
