@@ -51,10 +51,12 @@ if ! pg_isready -h localhost -p 5432 -U postgres -q 2>/dev/null; then
 fi
 
 # ─── 포트 충돌 확인 ────────────────────────────────────────────────────────────
-if lsof -ti ":${SIM_PORT}" >/dev/null 2>&1; then
+# -sTCP:LISTEN 으로 실제로 듣고 있는 프로세스만 검사한다.
+# CLOSED/TIME_WAIT/CLOSE_WAIT 등 끊긴 연결은 무시해도 안전.
+if lsof -ti ":${SIM_PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
   echo ""
-  echo "✗ 포트 ${SIM_PORT} 가 이미 사용 중 — 아래 프로세스를 종료한 뒤 다시 시도하세요:"
-  lsof -i ":${SIM_PORT}" 2>/dev/null | head -5
+  echo "✗ 포트 ${SIM_PORT} 를 이미 점유 중인 프로세스(LISTEN) — 종료 후 다시 시도하세요:"
+  lsof -i ":${SIM_PORT}" -sTCP:LISTEN 2>/dev/null | head -5
   exit 1
 fi
 
