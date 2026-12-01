@@ -581,3 +581,218 @@ approval_id = A-<pathId>-<proposal_id.v<n>>    # A-pay-qris-happy-P-...-9f2e.v1
   "merged_commit_sha": null
 }
 ```
+
+---
+
+## 5. 견본 앱 (G3) — `sim/apps/sample-toy`
+
+### 5.1 목적
+
+**코어가 두 번째 앱에서도 돈다** 를 매 라운드 증명. G2(코어 변경 → 모든 앱 시험)의 "다른 앱" 1장. 실 업무와 완전 무관(판매·결제·고객 ✕).
+
+### 5.2 크기
+
+- **화면 2개** (lane kind=web 1 + kind=events 1).
+- **작은 서버 1개** (Node http · 포트 8099 · ~80줄).
+- **시계 주입점 1개** (매니페스트 clock 블록).
+- **상태 기계 4 state · 2 이벤트** (전구 ON/OFF + 흐려짐 타이머).
+- **총 코드 ~250줄** (서버 80 + web 레인 HTML 50 + flow.yaml 60 + manifest 30 + names 30).
+
+### 5.3 저장소 위치
+
+**권장 = 설계심 리포 안 (`sim/apps/sample-toy/`)**. 사유:
+- 코어 라운드와 **같이 커밋**해야 "코어 변경이 견본에서 돌아감" 이 자동 CI 로 잡힘(G3 · H1 ⑥).
+- 별도 저장소면 cross-repo CI dispatch 가 필요 — 집 iMac 러너 설정이 2배로 늘어남.
+- 업무 코드와 디렉토리가 분리(`sim/apps/sample-toy` vs `sim/apps/meros-pos-cd`) 되어 섞일 위험 없음.
+
+**대안 (채택 X)**: 별도 저장소 `CuriocityDevAi/sim-sample-toy`. 코어 변경 때마다 양쪽 PR 를 손으로 동기화해야 함 → H1 자동 검사가 못 잡음. 기각.
+
+### 5.4 디렉토리
+
+```
+sim/apps/sample-toy/
+├── manifest.yaml              # 30줄 (§4·§2.3 포맷)
+├── flow/
+│   └── bulb.yaml              # 60줄 (§4·§2.4 포맷)
+├── names/
+│   ├── bulb-ctrl.json         # bulb-ctrl 레인 한국어 라벨
+│   └── bulb-log.json          # bulb-log 레인 한국어 라벨
+├── server/
+│   └── bulb-server.mjs        # 80줄 · Node http · POST /bulb/toggle · GET /bulb/state · GET/POST /__sim/clock/*
+├── web/
+│   ├── bulb-ctrl.html         # 25줄 · 버튼 2개 · data-testid="bulb-toggle"
+│   └── bulb-log.html          # 25줄 · 상태 로그 · data-testid="bulb-state"
+└── seed/
+    └── default.json           # 초기 상태 (off)
+```
+
+### 5.5 흐름 명세 (요약)
+
+```yaml
+flow_id: bulb
+title: 전구 ON/OFF + 흐려짐 타이머
+apps: [sample-toy]
+version: "1"
+
+steps:
+  - id: BULB-OFF
+    kind: state
+    lane: bulb-log
+    expect: { state: "off" }
+  - id: BULB-TOGGLE-ON
+    kind: state
+    lane: bulb-ctrl
+    emit: BULB_TOGGLE
+    drive_via: { http: ["POST /bulb/toggle"] }
+  - id: BULB-ON
+    kind: state
+    lane: bulb-log
+    expect: { state: "on", since: ">= 0" }
+  - id: TIMER-5S-DIM
+    kind: timer
+    seconds: 5
+    advance_via: "POST /__sim/clock/advance {ms:5000}"
+    emit: TICK_5S
+  - id: BULB-DIM
+    kind: state
+    lane: bulb-log
+    expect: { state: "dim" }
+  - id: BRANCH-TOGGLE-AGAIN
+    kind: branch
+    cases:
+      - label: 다시 켜기 → on
+        when: "state==dim and event==BULB_TOGGLE"
+        next: BULB-ON
+      - label: 두고 기다림 → off
+        when: "state==dim and timer>=10s"
+        next: BULB-OFF
+
+lanes:
+  bulb-ctrl: { label_ko: "전구 조작", states: {} }
+  bulb-log:  { label_ko: "전구 상태", states: { off: "꺼짐", on: "켜짐", dim: "흐려짐" } }
+```
+
+### 5.6 견본으로 증명할 것 (라운드마다 돌림)
+
+| 증명 항목 | 어떻게 돌리나 |
+|---|---|
+| **단독 구성** — bulb-ctrl 만 | `sim-boot.sh sample-toy/manifest.yaml --lanes bulb-ctrl` · emit 은 drive_via.http 로 발화 · bulb-log 관찰은 skip. 통과 = 모든 state 판정 ✓. |
+| **단독 구성** — bulb-log 만 | 반대. Ctrl 쪽은 drive_via 로 토글. |
+| **조합 구성** — 둘 다 | `--lanes bulb-ctrl,bulb-log`. 시간 건너뛰기 ⏱ 5초 → DIM 확인. |
+| **시간 건너뛰기** | `POST /__sim/clock/advance {ms:5000}` → BULB-DIM 발화 즉시 발현. |
+| **관찰** | http_proxy on 8098 → `GET /bulb/state` 응답으로 lane 상태 판정 (C1). |
+| **제품 고리 I1~I5 미니** | 말풍선 "전구 색이 안 바뀜" → 오케 제안 = sample-toy 서버 PR → 셸이 브랜치 띄움 → 승인 → 머지. |
+
+### 5.7 CI (H1 ⑥)
+
+`.github/workflows/sim-sample-toy.yml` (집 iMac 러너) — 매 PR + nightly:
+- `sim-boot.sh sample-toy/manifest.yaml --lanes bulb-ctrl` → 통과?
+- `--lanes bulb-log` → 통과?
+- `--lanes bulb-ctrl,bulb-log` → 통과?
+- 셋 다 ✓ 아니면 머지 블록.
+
+---
+
+## 6. 강제 장치 H1~H3 — 구현
+
+**코어 원칙**: 집 iMac self-hosted 러너 · GitHub 클라우드 러너 사용 0 (Kyu 11-26 확정 · R-STRP amend ③).
+
+### 6.1 H1 자동 검사 7개
+
+| # | 검사 | 구현 | 위치 |
+|---|---|---|---|
+| ① | `sim/core/**` 에 앱 이름·API 경로·업무 용어 금지 (A4) | `scripts/sim-naming-check.sh` — `grep -rE "\b(meros|pos-cd|customer-display|anchor|wing|care-agent|qris|xendit|midtrans|/admin/pos/|/customer-display/|customer_flow|markSnapshotPaid)\b" sim/core/**/*.{js,mjs,html,ts}` 결과 = 0 | relay 리포 · pre-commit + CI |
+| ② | `sim/apps/*/` 에 매니페스트·명세 외 실행 코드 금지 (A5) | `scripts/sim-adapter-check.sh` — `find sim/apps -type f ! -name "*.yaml" ! -name "*.yml" ! -name "*.json" ! -name "*.md"` 결과 = 0 (예외: `sim/apps/sample-toy/server/**` · `web/**` 는 견본 앱으로 허용 · 매니페스트의 `allow_inline_code: true` 가 있는 앱만) | relay 리포 · pre-commit + CI |
+| ③ | 가짜 서버 디렉토리 금지 (A1) | ②의 변형 — `sim/apps/*/server/**` 가 있으면 매니페스트에 `boot.cmd` 가 **외부 저장소** (not `sim/apps/**`) 를 가리켜야 통과. 즉 "가짜 서버 디렉토리" = `sim/apps/*/server/**` 안에서 `require/import` 가 `sim/apps` 로만 끝남. 견본 앱은 예외 등록. | relay · pre-commit |
+| ④ | 매니페스트·명세 스키마 검증 (B2) | `scripts/sim-schema-check.sh` — `ajv-cli validate -s specs/sim/manifest.schema.json -d "sim/apps/*/manifest.yaml" && ajv validate -s specs/sim/flow.schema.json -d "sim/apps/*/flow/*.yaml"` | relay · CI |
+| ⑤ | 손으로 쓴 지도·상태 기계 파일 금지 (B1) | `scripts/sim-model-check.sh` — `sim/apps/*/model/machine.{js,mjs,ts}` 존재하면 **자동 생성 표지** (파일 머리 `// AUTO-GENERATED from flow/*.yaml by sim/core/model/build-machine.mjs`) 가 있어야 통과. 사람 수정 = diff 로 감지. 수기 `model/machine.js` 삭제까지는 `allow_handwritten_machine: true` 플래그 허용 (R-α3 완료 뒤 플래그 금지). | relay · pre-commit |
+| ⑥ | 참조 앱 시나리오 통과 (G3) | §5.7 워크플로 재사용. relay main push · PR trigger. | storeport 리포 또는 relay? → **relay 리포** (사유: 견본 앱 자체가 relay 안에 있음) |
+| ⑦ | 단독·조합 구성 각각 통과 (A8) | `.github/workflows/sim-parity.yml` 매트릭스 `lanes: ['pos', 'cd', 'pos,cd']` · 각 조합 verify 36 중 보존 36/36 · 하나라도 실패 = 머지 블록. **storeport PR 에도 트리거** (브랜치 switch 로 돌아야 하므로). | storeport 리포 (R-STRP amend ③) |
+
+### 6.2 H2 R0 리뷰 체크리스트 (헌장 조항)
+
+`sim/design/R0-sim-checklist.md` 신설 (본 라운드에 초안):
+```markdown
+# R0 설계심 리뷰 체크리스트 (헌장 v0.2 조항)
+
+- [ ] A1: 가짜 서버 신설·확장 없음
+- [ ] A2: 가짜는 바깥 세계(시계·결제·EDC·외부 API)만
+- [ ] A3: 앱 코드 변경 없거나 (a)주입점/(b)표준 표지에 한정 · 운영 동일 테스트 포함
+- [ ] A4: `sim/core/**` 에 앱 이름·업무 용어 추가 없음 (sim-naming-check 통과)
+- [ ] A5: `sim/apps/*/` 에 실행 코드 추가 없음 (sim-adapter-check 통과)
+- [ ] A6: 코어에 앱 수·화면 수 가정 없음
+- [ ] A7: 화면 없는 레인(wa/events/bg) 호환
+- [ ] A8: 단독·조합 구성 모두 통과 (sim-parity 매트릭스)
+- [ ] A9: 안 띄운 쪽 → 진짜 API drive_via 명세
+- [ ] B1: 흐름 정본 = `flow/*.yaml` 하나 · machine.js 는 자동 생성
+- [ ] B2: 매니페스트·명세 스키마 통과 (sim-schema-check)
+- [ ] B3: 미등록 요청·화면 "명세에 없음" 로 빨강
+- [ ] C1: 발자취는 관찰기(http_proxy·dom_testid)로만
+- [ ] D1: 매 실행 깨끗 DB + 매니페스트 seed
+- [ ] D2: clock 블록 매니페스트에 선언
+- [ ] D4: 띄우기·끄기·정리 = `sim-boot.sh` 한 명령
+- [ ] E1~E3: 최신 추종 · 제안=브랜치 · 어긋남 CI 로 감지
+- [ ] F2: 말풍선 → `curiocity-sim-channel` 만 (relay 금지)
+- [ ] G1: 보존 36 전부 ✓
+- [ ] G3: 견본 앱 모든 구성 ✓
+- [ ] H3: 프롬프트 원장 대사에 헌장 조항 번호 있음
+```
+
+### 6.3 H3 프롬프트 게이트
+
+- **오케 발부 템플릿** `ledger/prompt-template-sim.md` 신설 (본 라운드에 초안):
+  - 설계심 관련 프롬프트는 `원장 대사:` 줄에 `specs/sim-platform-charter.md 조항 X.Y` 형식 필수.
+  - 오케가 발부 전 `scripts/check-prompt-charter-ref.sh <prompt.md>` 실행 → 조항 번호 패턴 매칭 ✗ 면 발부 거절.
+
+### 6.4 집 iMac 러너
+
+기존 heavy 러너 재사용 (M0-1123-C 이후 가동). 추가 라벨 `sim-parity` 로 워크플로 분리. GitHub 클라우드 러너 0건 (Kyu 11-26 "그만두자").
+
+---
+
+## 7. 이전 계획 정리 — 흡수·폐기·유지 (한 표)
+
+### 7.1 통합 매핑
+
+| 기존 라운드 (계획서) | 상태 | 본 계획 흡수 위치 | 변경 사유 |
+|---|---|---|---|
+| **R-STRP-1** 진짜 storeport 띄우기 (`sim-boot-storeport.sh` + seed) | **√ 완료** (M0-1201-F) | **보존** · `scripts/sim-boot.sh` 가 이를 서브호출 (§2.5) | 현재 스크립트가 storeport 전용 · 앱 무관 기동기(D4) 에 래핑만. |
+| **R-STRP-3** 가짜로 남길 3개 (시계·결제·EDC) 주입 | **√ 완료** (M0-1201-? · 시계 PR #520 R0 리뷰 중) | **보존** · 매니페스트 clock 블록으로 선언(D2) | A2 범위 안. |
+| **R-STRP-2** 가짜 서버 삭제 · 진짜로 교체 | 대기 | **R-α2** 라운드로 이관 | A1 해소. parity 36/36 재확인 포함. |
+| **R-STRP-4** 비공개 통로 저장소 생성·쓰기 | 대기 | **R-α6** 라운드로 이관 | F2. |
+| **R-STRP-5** 제안 = 브랜치 · 셸 switch-ref | 대기 | **R-β3** (M-α 이후) | E2·I2. 그 전엔 수동. |
+| **R-STRP-6** 영향 재테스트 · 누적 영향 | 대기 | **R-β4** | I6. |
+| **R-STRP-7** 아카이브·사후 | 대기 | **R-β6** | 매듭. |
+| **v2 R1** 문제1 (CD 미연동) · R2 한국어 라벨 | **대부분 √** (기준선 36/36) | 흡수 — M1-1201-F·M3-1201-E 결과 + **R-α2** 가 재검증 | 가짜 서버 삭제 라운드에서 자연히 재확인. |
+| **v2 R3** 프로세스 맵 2레인 | 대기 | **R-β1** | 명세 자동생성(§2.4) 선행 필요. |
+| **v2 R4** 판정 띠 ✓/✕ | 대기 | **R-β2** | 관찰기(R-α4) 뒤. |
+| **v2 R5** 시간·두 레인·분기◇ | 대기 | **R-β1/B2 묶음** | 명세 스키마 `kind: timer/sync/branch` 로 선언. |
+| **v2 R6** 제안 버전 · 영향 재테스트 | 대기 | **R-β3·β4** | R-STRP-5·6 과 묶음. |
+| **v2 R7** 종 · 안 가본 길 · 자동 저장 | 대기 | **R-β5** | 코어 완성 후. |
+| **v2 보존 목록 23** | 유지 | 라운드마다 재확인 (G1) | 변경 없음. |
+| **v2 verify 36** | 기준선 | **R-α2** 에서 진짜 서버 기준 재기록 (R-STRP amend ②) | 가짜 서버 삭제 후 전체 재검증. |
+| **parity 진단 🔴 9곳 D1~D12** | 진단 전용 | **R-α2** 에서 전부 ✓ 로 전환 | 가짜 서버 삭제로 자연 소멸. |
+
+### 7.2 폐기
+
+| 폐기 항목 | 사유 |
+|---|---|
+| `sim/apps/meros-pos-cd/server/**` (1683줄) | A1 위반 · R-STRP-2(=R-α2) 에서 삭제 |
+| `sim/apps/meros-pos-cd/model/machine.js` 수기 (732줄) | B1 위반 · `flow/*.yaml` 에서 자동 생성 (R-α3) |
+| `sim/apps/meros-pos-cd/model/match.js` · `titles.js` | 코어로 이동 (제품 무관) · A5 (R-α3) |
+| `sim/apps/meros-pos-cd/build/*.mjs` · `m1-1130-y-bridge-test.mjs` | 개별 e2e 는 매니페스트·시나리오로 통일 (R-α3) |
+| `sim/apps/meros-pos-cd/proposals/P-*/server/**` 전용 패치 코드 | E2 위반 · 이중 코딩 (R-β3) |
+| claude.ai 아티팩트 설계심 | Kyu 16:48 "결과 아티팩트는 아주 나중" · 폐기 (R-STRP amend 4) |
+| relay 큐 drop (제안 알림) | Kyu 16:27 "전부 오케 경유" (R-STRP amend 1) |
+| 가짜 PAT (비공개 통로용) | 로컬 git 로그인 재사용 (R-STRP amend 5) |
+
+### 7.3 유지 (변경 없음)
+
+- 포트-트리 규약 (8093~8099 · 8095 설계심 셸) · `scripts/port-map.txt`.
+- 보존 목록 23 (CONTRACT v2 §9 · v2 §5 자동 스펙 D 전부).
+- verify 대본 36 단언 (기준선 ✓36/36 · 임계값 금지).
+- R0 승인 + CI 초록 머지 조건 (I4).
+- T0 착지 절차 (§11 CLAUDE.md).
+
+---
+
