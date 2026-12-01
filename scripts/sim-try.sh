@@ -117,11 +117,13 @@ _cleanup() {
     wait "${SERVE_PID}" 2>/dev/null || true
   fi
 
-  # storeport 종료: SIGINT 로 sim-boot-storeport.sh 의 자체 cleanup trap 을 발동.
+  # storeport 종료: SIGTERM 으로 sim-boot-storeport.sh 의 자체 cleanup trap 을 발동.
+  # 백그라운드(&) 기동 시 비대화형 셸은 자식의 SIGINT 를 SIG_IGN 으로 고정하므로
+  # kill -INT 는 자식 trap 을 발동하지 못한다. SIGTERM 은 무시되지 않으므로 안전.
   # cleanup trap 이 medusa kill · DB drop · worktree 제거 · lock 파일 삭제를 순서대로 함.
   # DB drop 까지 최대 45초 허용. 그 후에도 살아있으면 SIGKILL.
   if [[ -n "${BOOT_PID}" ]] && kill -0 "${BOOT_PID}" 2>/dev/null; then
-    kill -INT "${BOOT_PID}" 2>/dev/null || true
+    kill -TERM "${BOOT_PID}" 2>/dev/null || true
     echo "▶ storeport 정리 대기 (최대 45초)…"
     local_i=0
     while kill -0 "${BOOT_PID}" 2>/dev/null && (( local_i < 45 )); do

@@ -206,7 +206,10 @@ SIM_ADMIN_PASSWORD="${SIM_ADMIN_PASSWORD:-SimAdminPass_${RUN_TS}}"
 
 # ─── cleanup trap ────────────────────────────────────────────────────────────
 MEDUSA_PID=""
+_CLEANED=0
 _cleanup() {
+  [[ "${_CLEANED}" == "1" ]] && return
+  _CLEANED=1
   local exit_code=$?
   echo ""
   echo "▶ cleanup (exit=$exit_code) · port=$PORT db=$DB_NAME"
@@ -250,7 +253,7 @@ _cleanup() {
     done
   fi
   PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
-    -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true
+    -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE);" >/dev/null 2>&1 || true
   if (( KEEP_WT == 0 )); then
     git -C "$STOREPORT_MAIN" worktree remove --force "$WT_DIR" 2>/dev/null || true
     rm -rf "$WT_DIR" 2>/dev/null || true
