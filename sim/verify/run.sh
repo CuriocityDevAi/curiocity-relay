@@ -57,5 +57,19 @@ if [ -n "${SRV_PID:-}" ]; then
   kill "$SRV_PID" 2>/dev/null || true
 fi
 
+# ⑤ B: summary.md ✓ 수 ≥ 기준선 판정 (기준선 36 · M1-1201-F R0.5 확정)
+BASELINE_OK=32
+LATEST_VERIFY="$(ls -d "${HOME}/curiocity-live/verify/2026"* 2>/dev/null | sort | tail -1)"
+if [ -n "$LATEST_VERIFY" ] && [ -f "$LATEST_VERIFY/summary.md" ]; then
+  OK_COUNT="$(grep -c '| ✓ |' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
+  if [ "$OK_COUNT" -lt "$BASELINE_OK" ]; then
+    echo "[run.sh] ✕ B-baseline: summary ✓${OK_COUNT} < 기준선 ✓${BASELINE_OK} — 회귀 의심"
+    exit 1
+  fi
+  echo "[run.sh] ✓ B-baseline: summary ✓${OK_COUNT} ≥ 기준선 ✓${BASELINE_OK}"
+else
+  echo "[run.sh] B-baseline: summary.md 없음 — 건너뜀"
+fi
+
 echo "[run.sh] 완료. 스크린샷·summary.md: ~/curiocity-live/verify/"
 exit $EXIT_CODE

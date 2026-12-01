@@ -2,10 +2,11 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /kyu-walkthrough\.spec\.mjs/,
+  testMatch: /kyu-walkthrough\.spec\.mjs|serve-double-start\.spec\.mjs/,
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
+  workers: 1,
   retries: 0,
   reporter: [['list']],
   use: {
