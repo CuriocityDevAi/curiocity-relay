@@ -32,6 +32,10 @@
 
 set -uo pipefail
 
+# $0 는 상대/절대 혼재. cd 로 CWD 가 바뀌어도 seed 원본 파일을 찾을 수 있도록
+# 스크립트 디렉토리를 미리 절대 경로로 캐시.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 # ─── args ────────────────────────────────────────────────────────────────────
 PORT=""
 DB_TAG="sim"
@@ -122,8 +126,12 @@ fi
 SHA7=$(git -C "$WT_DIR" rev-parse --short=7 HEAD)
 echo "  HEAD = $SHA7"
 
-# 미디어/큰 asset 심볼릭 (storeport-main 에서 캐싱된 것 재사용) — CLAUDE.md §4-A 패턴
-for d in apps/commerce-core/node_modules apps/commerce-core/.medusa node_modules; do
+# 미디어/큰 asset 심볼릭 (storeport-main 에서 캐싱된 것 재사용) — CLAUDE.md §4-A 패턴.
+# M3-1201-H: apps/commerce-core/.medusa 는 건너뛴다. 이 캐시는
+# STOREPORT_MAIN 체크아웃 시점의 컴파일 결과물이라, origin/main (REF 기본) 이
+# 더 최신이면 새 route (예: admin/__sim/clock) 가 누락된다. develop 이 fresh
+# 하게 빌드하도록 .medusa 는 심볼릭 안 건다.
+for d in apps/commerce-core/node_modules node_modules; do
   if [[ -d "$STOREPORT_MAIN/$d" && ! -e "$WT_DIR/$d" ]]; then
     mkdir -p "$(dirname "$WT_DIR/$d")"
     ln -s "$STOREPORT_MAIN/$d" "$WT_DIR/$d" 2>/dev/null || true
@@ -153,6 +161,15 @@ export ADMIN_CORS="${ADMIN_CORS:-http://localhost:${PORT},http://localhost:8095}
 export AUTH_CORS="${AUTH_CORS:-http://localhost:${PORT},http://localhost:8095}"
 export NODE_ENV=development
 export PORT
+# R-STRP-3 설계심 시계: SIM_CLOCK_MODE=tick 이면 storeport 의 getNow() 가
+# 테스트-제어 가능한 오프셋 시계를 쓰고 /admin/__sim/clock 라우트가 활성화된다.
+# 운영 기본값은 비활성 — sim 은 항상 켜고 들어간다.
+export SIM_CLOCK_MODE="${SIM_CLOCK_MODE:-tick}"
+
+# 설계심 admin 계정 (proxy 가 /admin/__sim/* 호출 시 토큰 발급용).
+# 운영 DB 아님: 포트별 1회성 test DB 안에서만 유효.
+SIM_ADMIN_EMAIL="${SIM_ADMIN_EMAIL:-sim-admin+${PORT}@sim.local}"
+SIM_ADMIN_PASSWORD="${SIM_ADMIN_PASSWORD:-SimAdminPass_${RUN_TS}}"
 
 # ─── cleanup trap ────────────────────────────────────────────────────────────
 MEDUSA_PID=""
@@ -194,6 +211,8 @@ _cleanup() {
     rm -rf "$WT_DIR" 2>/dev/null || true
   fi
   rm -f "$LOCK_FILE" 2>/dev/null || true
+  # admin 토큰 사이드카도 정리 (test DB 와 수명 동일).
+  rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-admin.json" 2>/dev/null || true
   exit "$exit_code"
 }
 trap _cleanup EXIT INT TERM
@@ -217,7 +236,7 @@ fi
 # sim-seed.ts 를 worktree 안으로 복사해서 medusa exec 로 실행.
 # 복사 이유: medusa exec 는 프로젝트 상대 경로 스크립트를 로드. relay 의
 # scripts/sim-seed.ts 를 절대 경로로 주면 ts-node 가 tsconfig paths 해석 못 함.
-SEED_SRC="$(cd "$(dirname "$0")" && pwd)/sim-seed.ts"
+SEED_SRC="${SCRIPT_DIR}/sim-seed.ts"
 SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
 [[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
 cp "$SEED_SRC" "$SEED_DST"
@@ -229,6 +248,15 @@ if ! npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5
   exit 10
 fi
 rm -f "$SEED_DST"
+
+# ─── admin user (설계심 proxy 가 /admin/__sim/* 호출 시 토큰 발급용) ─────────
+# `medusa user` CLI 는 user 레코드 + auth identity 생성 + app_metadata.user_id
+# 링크까지 한 번에 처리 (node_modules/@medusajs/medusa/dist/commands/user.js).
+echo "▶ admin user: ${SIM_ADMIN_EMAIL}"
+if ! npx --no-install medusa user --email "${SIM_ADMIN_EMAIL}" --password "${SIM_ADMIN_PASSWORD}" 2>&1 | tail -5; then
+  echo "✗ admin user 생성 실패" >&2
+  exit 13
+fi
 
 # ─── medusa develop ──────────────────────────────────────────────────────────
 echo "▶ medusa develop -p $PORT"
@@ -264,11 +292,36 @@ if (( HEALTH_OK == 0 )); then
   exit 12
 fi
 
+# ─── admin login → 토큰 사이드카 파일 ────────────────────────────────────────
+# proxy 가 /admin/__sim/* 호출 시 Authorization: Bearer <token> 주입용.
+# 사이드카 경로 규약: $HOME/.hub-runner/sim-boot/p${PORT}-admin.json
+#   { "port": 8093, "email": "...", "token": "...", "issued_at": "ISO" }
+# proxy 측은 port 로 이 파일을 찾아 token 을 읽는다.
+SIDECAR_DIR="${HOME}/.hub-runner/sim-boot"
+mkdir -p "$SIDECAR_DIR"
+SIDECAR_FILE="${SIDECAR_DIR}/p${PORT}-admin.json"
+
+echo "▶ admin login → sidecar ${SIDECAR_FILE}"
+LOGIN_BODY=$(printf '{"email":"%s","password":"%s"}' "${SIM_ADMIN_EMAIL}" "${SIM_ADMIN_PASSWORD}")
+LOGIN_RESP=$(curl -sS -X POST -H 'Content-Type: application/json' \
+  -d "$LOGIN_BODY" "http://127.0.0.1:${PORT}/auth/user/emailpass" 2>&1 || true)
+ADMIN_TOKEN=$(printf '%s' "$LOGIN_RESP" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' | head -1)
+if [[ -z "$ADMIN_TOKEN" ]]; then
+  echo "✗ admin login 실패 — proxy 가 /admin/__sim/* 호출 불가" >&2
+  echo "  resp: $LOGIN_RESP" >&2
+  exit 14
+fi
+printf '{"port":%s,"email":"%s","token":"%s","issued_at":"%s"}\n' \
+  "$PORT" "${SIM_ADMIN_EMAIL}" "$ADMIN_TOKEN" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  > "$SIDECAR_FILE"
+chmod 600 "$SIDECAR_FILE"
+
 # 최종 신호
 echo "READY $PORT $SHA7"
 echo "  log: $LOG_FILE"
 echo "  db:  $DB_NAME"
 echo "  wt:  $WT_DIR"
+echo "  admin-sidecar: $SIDECAR_FILE"
 
 # ─── wait ────────────────────────────────────────────────────────────────────
 # 포그라운드 유지 (sim 셸이 SIGTERM 보낼 때까지).

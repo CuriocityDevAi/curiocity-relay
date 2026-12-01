@@ -1,4 +1,4 @@
-// sim/core/observer/http-proxy.mjs — R-α2 · M3-1201-G
+// sim/core/observer/http-proxy.mjs — R-α2 · M3-1201-G · M3-1201-H
 //
 // 설계심 셸이 받던 API 요청을 진짜 백엔드(scripts/sim-boot-storeport.sh 로
 // 띄운 storeport, 기본 127.0.0.1:8093)로 그대로 넘기는 통로.
@@ -9,11 +9,19 @@
 // 관찰 훅: onRecord({method,path,status,requestMs,body,respBody}) · 관찰
 // 규칙 실행은 후속 라운드(R-α4). 여기선 요청/응답 기록 훅까지.
 //
+// M3-1201-H · admin 토큰 주입:
+//   storeport 는 /admin/* 에 admin 세션 미들웨어가 붙어 비인증 호출은 401.
+//   sim-boot-storeport.sh 가 seed 직후 `medusa user` 로 테스트 관리자 계정을
+//   만들고 `/auth/user/emailpass` 로 JWT 를 받아 사이드카 파일에 적어 둔다.
+//   proxy 는 그 토큰을 읽어 `/admin/*` 경로에 Authorization: Bearer 를 심는다.
+//   storeport 코드는 수정하지 않는다 (파일 주인 범위 밖).
+//
 // 사용:
-//   const proxy = createHttpProxy({ forwardTo: '127.0.0.1:8093', onRecord });
+//   const proxy = createHttpProxy({ forwardTo: '127.0.0.1:8093', adminTokenFile, onRecord });
 //   await proxy.forward({ method, path, query, headers, body, res });
 
 import http from 'http';
+import fs from 'fs';
 import { URL } from 'url';
 
 const HOP_BY_HOP = new Set([
@@ -31,7 +39,18 @@ function pickForwardHeaders(reqHeaders) {
   return out;
 }
 
-export function createHttpProxy({ forwardTo, onRecord } = {}) {
+function readAdminToken(file) {
+  if (!file) return null;
+  try {
+    const raw = fs.readFileSync(file, 'utf8');
+    const j = JSON.parse(raw);
+    return typeof j?.token === 'string' && j.token.length > 0 ? j.token : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createHttpProxy({ forwardTo, onRecord, adminTokenFile } = {}) {
   if (!forwardTo || typeof forwardTo !== 'string') {
     throw new Error('[http-proxy] forwardTo (host:port) 필수');
   }
@@ -57,6 +76,13 @@ export function createHttpProxy({ forwardTo, onRecord } = {}) {
       if (!fwdHeaders['content-type'] && typeof body === 'object' && !Buffer.isBuffer(body)) {
         fwdHeaders['content-type'] = 'application/json';
       }
+    }
+    // admin 토큰 주입: 요청 경로가 /admin 밑이고 호출자가 Authorization 을
+    // 넘기지 않았으면 사이드카 파일에서 읽어 Bearer 를 심는다.
+    if (adminTokenFile && typeof path === 'string' && path.startsWith('/admin')
+        && !fwdHeaders['authorization'] && !fwdHeaders['Authorization']) {
+      const t = readAdminToken(adminTokenFile);
+      if (t) fwdHeaders['authorization'] = `Bearer ${t}`;
     }
 
     return await new Promise((resolve) => {

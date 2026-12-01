@@ -16,10 +16,13 @@
  * - /admin/**, /customer-display/**, /store/**, /auth/** → http-proxy → storeport
  *
  * 환경변수:
- *   SIM_OUT             outDir 기본: ~/curiocity-live/sim-out/meros-pos-cd
- *   SIM_PORT            설계심 셸 포트 기본: 8095
- *   SIM_STOREPORT_HOST  진짜 백엔드 host 기본: 127.0.0.1
- *   SIM_STOREPORT_PORT  진짜 백엔드 port 기본: 8093
+ *   SIM_OUT                 outDir 기본: ~/curiocity-live/sim-out/meros-pos-cd
+ *   SIM_PORT                설계심 셸 포트 기본: 8095
+ *   SIM_STOREPORT_HOST      진짜 백엔드 host 기본: 127.0.0.1
+ *   SIM_STOREPORT_PORT      진짜 백엔드 port 기본: 8093
+ *   SIM_ADMIN_TOKEN_FILE    admin JWT 사이드카 경로 (M3-1201-H).
+ *                           기본: ~/.hub-runner/sim-boot/p<storeport_port>-admin.json
+ *                           없으면 /admin/__sim/* 는 401 로 뜬다.
  */
 
 import http from 'http';
@@ -36,6 +39,8 @@ const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
 const HOST = process.env.SIM_HOST ?? '127.0.0.1';
 const STOREPORT_HOST = process.env.SIM_STOREPORT_HOST ?? '127.0.0.1';
 const STOREPORT_PORT = process.env.SIM_STOREPORT_PORT ? parseInt(process.env.SIM_STOREPORT_PORT) : 8093;
+const ADMIN_TOKEN_FILE = process.env.SIM_ADMIN_TOKEN_FILE
+  ?? path.resolve(process.env.HOME ?? '', `.hub-runner/sim-boot/p${STOREPORT_PORT}-admin.json`);
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
   : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
@@ -62,9 +67,11 @@ function recordProxy(entry) {
 // ── 진짜 storeport 로 가는 프록시 ────────────────────────────────────────────
 const proxy = createHttpProxy({
   forwardTo: `${STOREPORT_HOST}:${STOREPORT_PORT}`,
+  adminTokenFile: ADMIN_TOKEN_FILE,
   onRecord: recordProxy,
 });
 console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT}`);
+console.log(`[serve] admin-token-file: ${ADMIN_TOKEN_FILE}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/__sim/* 는 401)'}`);
 
 // ── MIME ─────────────────────────────────────────────────────────────────────
 const MIME = {
@@ -233,7 +240,9 @@ const server = http.createServer(async (req, res) => {
   }
   // 시계: 진짜 storeport 의 /admin/__sim/clock 으로 위임.
   //   GET  /sim/clock          → GET  /admin/__sim/clock
-  //   POST /sim/clock {ms}     → POST /admin/__sim/clock/advance {ms}
+  //   POST /sim/clock {ms}     → POST /admin/__sim/clock {action:"advance", ms}
+  //   POST /sim/clock {reset}  → POST /admin/__sim/clock {action:"reset"}
+  //   storeport route (R-STRP-3): action 은 body 안에서 분기. 하위 경로 없음.
   if (urlPath === '/sim/clock') {
     if (method === 'GET') {
       await proxy.forward({ method: 'GET', path: '/admin/__sim/clock', query: {}, headers: req.headers, body: null, res });
@@ -241,7 +250,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (method === 'POST') {
       const body = await readBody(req);
-      await proxy.forward({ method: 'POST', path: '/admin/__sim/clock/advance', query: {}, headers: req.headers, body: body ?? { ms: 0 }, res });
+      const payload = body && typeof body === 'object' && body.reset === true
+        ? { action: 'reset' }
+        : { action: 'advance', ms: Number((body && body.ms) ?? 0) };
+      await proxy.forward({ method: 'POST', path: '/admin/__sim/clock', query: {}, headers: req.headers, body: payload, res });
       return;
     }
   }
