@@ -109,7 +109,10 @@ function loadDeterminedCellIds() {
     // status 블록 추출. "status: 결정됨" 이어야 포함.
     const statusMatch = /status:\s*([^\n]+)/.exec(b);
     if (!statusMatch) continue;
-    if (statusMatch[1].trim() === "결정됨") ids.push(id);
+    if (statusMatch[1].trim() !== "결정됨") continue;
+    // code: "미구현..." 이면 flow 모델 미반영 칸(다) → 커버리지 대상 제외.
+    if (/^\s+code:\s*"미구현/m.test(b)) continue;
+    ids.push(id);
   }
   return ids;
 }
