@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-01T13:30:02Z",
+  "ts": "2026-12-01T13:35:49Z",
   "uptime": {
-    "uptime_secs": 503887,
-    "load_1": 2.92,
-    "load_5": 3.05,
-    "load_15": 2.68
+    "uptime_secs": 504234,
+    "load_1": 1.65,
+    "load_5": 2.19,
+    "load_15": 2.4
   },
   "memory": {
-    "free_pct": 48,
+    "free_pct": 50,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -24,19 +24,18 @@
     "worker_count": 1,
     "current": [
       {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "changes-filter",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "fix/sim-clock-route",
-        "event_name": "pull_request",
-        "pr": "521",
-        "started_at": "2026-12-01T13:17:09Z"
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-01T13:35:42Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 176,
+    "latency_ms": 234,
     "reachable": true
   },
   "netspeed": {
@@ -56,7 +55,7 @@
   "reasons": [],
   "tmp": {
     "current_gb": 0.0,
-    "freed_gb": 0,
-    "cleanup_at": "2026-11-30T13:33:56Z"
+    "freed_gb": 0.0,
+    "cleanup_at": "2026-12-01T13:35:50Z"
   }
 }
