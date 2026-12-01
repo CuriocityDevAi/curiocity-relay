@@ -227,8 +227,27 @@ if [[ ! -e node_modules/.pnpm ]] && [[ ! -L node_modules ]]; then
   pnpm install --frozen-lockfile 2>&1 | tail -5
 fi
 
+# M3-1201-P: 모든 medusa CLI 호출에 sim test DB 를 명시적 env 로 주입.
+# `.env` 파일 (Kyu 로컬 개발용 DATABASE_URL 담김) 이 cwd 에 없어도 안전하지만,
+# 혹시 CLI 가 process.cwd() 외 다른 경로에서 .env 를 읽어 들여도 explicit env 가
+# 이깁니다 (dotenv.config 는 기존 env 를 override 하지 않지만, 어떤 경로의 .env 를
+# 읽었는지 추적이 어려워 항상 명시적으로 주입). relay-worktree 환경에서는 특히
+# worktree 생성 직전 Kyu shell 의 export 가 남아있을 수 있어 defense-in-depth.
+MEDUSA_ENV=(
+  env
+  "DATABASE_URL=$DATABASE_URL"
+  "DB_HOST=$DB_HOST" "DB_PORT=$DB_PORT" "DB_USERNAME=$DB_USERNAME" "DB_PASSWORD=$DB_PASSWORD"
+  "DB_DATABASE=$DB_DATABASE"
+  "JWT_SECRET=$JWT_SECRET" "COOKIE_SECRET=$COOKIE_SECRET"
+  "STORE_CORS=$STORE_CORS" "ADMIN_CORS=$ADMIN_CORS" "AUTH_CORS=$AUTH_CORS"
+  "NODE_ENV=$NODE_ENV" "PORT=$PORT"
+  "SIM_CLOCK_MODE=$SIM_CLOCK_MODE"
+)
+
+echo "▶ 명시 env · DB_DATABASE=$DB_DATABASE"
+
 echo "▶ medusa db:migrate"
-if ! npx --no-install medusa db:migrate 2>&1 | tail -3; then
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate 2>&1 | tail -3; then
   echo "✗ migrate 실패" >&2
   exit 8
 fi
@@ -243,7 +262,7 @@ SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
 cp "$SEED_SRC" "$SEED_DST"
 
 echo "▶ seed (region + sales_channel + stock_location + 상품 3 + register 1)"
-if ! npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
   rm -f "$SEED_DST"
   echo "✗ seed 실패" >&2
   exit 10
@@ -254,10 +273,22 @@ rm -f "$SEED_DST"
 # `medusa user` CLI 는 user 레코드 + auth identity 생성 + app_metadata.user_id
 # 링크까지 한 번에 처리 (node_modules/@medusajs/medusa/dist/commands/user.js).
 echo "▶ admin user: ${SIM_ADMIN_EMAIL}"
-if ! npx --no-install medusa user --email "${SIM_ADMIN_EMAIL}" --password "${SIM_ADMIN_PASSWORD}" 2>&1 | tail -5; then
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa user --email "${SIM_ADMIN_EMAIL}" --password "${SIM_ADMIN_PASSWORD}" 2>&1 | tail -5; then
   echo "✗ admin user 생성 실패" >&2
   exit 13
 fi
+
+# M3-1201-P: user 가 실제로 sim test DB 에 들어갔는지 psql 로 검증.
+# "User created successfully." 가 찍혀도 다른 DB (예: Kyu 로컬 개발 DB) 로 갔다면
+# 아래 COUNT 는 0 이고, admin login 전에 명확히 실패를 보고합니다.
+USER_COUNT=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tAc \
+  "SELECT COUNT(*) FROM public.\"user\" WHERE email='${SIM_ADMIN_EMAIL}';" 2>/dev/null || echo 0)
+if [[ "$USER_COUNT" != "1" ]]; then
+  echo "✗ sim test DB (${DB_NAME}) 에 admin user 미삽입 — DB 혼선 의심" >&2
+  echo "  USER_COUNT=${USER_COUNT} (기대: 1)" >&2
+  exit 19
+fi
+echo "  DB 검증 ✓ user 1 row in ${DB_NAME}"
 
 # ─── medusa develop ──────────────────────────────────────────────────────────
 echo "▶ medusa develop -p $PORT"
@@ -265,7 +296,7 @@ LOG_DIR="${HOME}/.hub-runner/logs/sim-boot"
 mkdir -p "$LOG_DIR"
 LOG_FILE="${LOG_DIR}/p${PORT}-${RUN_TS}.log"
 
-( npx --no-install medusa develop -p "$PORT" >>"$LOG_FILE" 2>&1 ) &
+( "${MEDUSA_ENV[@]}" npx --no-install medusa develop -p "$PORT" >>"$LOG_FILE" 2>&1 ) &
 MEDUSA_PID=$!
 
 # ─── health poll ─────────────────────────────────────────────────────────────
