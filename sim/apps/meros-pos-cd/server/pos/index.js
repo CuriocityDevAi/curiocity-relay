@@ -767,6 +767,20 @@ export const routes = {
       public_token: `pt_${nanoid()}`,
     });
 
+    upsertActiveSnapshot(ctx.store, {
+      order_id: ctx.params.id,
+      register_session_id: register_session_id ?? null,
+      pos_screen: 'paid',
+      snapshot_state: 'paid',
+      paid_at: ctx.now(),
+      server_now: ctx.now(),
+    });
+    ctx.emit(provider_id?.includes('cash') ? 'CASH_PAID' : 'CARD_PAID', {
+      order_id: ctx.params.id,
+      receipt_id: receiptId,
+      amount: paidAmount,
+    });
+
     return ok({
       ok: true,
       order_id: ctx.params.id,
@@ -916,6 +930,13 @@ export const routes = {
       });
     }
     ctx.emit('QRIS_PAID', { order_id: ctx.params.id, receipt_id: receiptId });
+    upsertActiveSnapshot(ctx.store, {
+      order_id: ctx.params.id,
+      pos_screen: 'paid',
+      snapshot_state: 'paid',
+      paid_at: ctx.now(),
+      server_now: ctx.now(),
+    });
     return ok({ ok: true, status: 'PENDING', payment_request_id: session.payment_request_id, amount: session.amount });
   },
 

@@ -163,6 +163,32 @@ describe('기본 판매 흐름', () => {
     assert.ok(rcpt, '영수증 store 에 없음');
   });
 
+  test('tenders(현금) 후 snapshot_state === paid (B-cd-follows 회귀)', () => {
+    store.draft_orders.push({ id: orderId, items: [], total: 32000 });
+    const ctx = makeCtx(store, { id: orderId }, {
+      provider_id: 'pp_cash_default',
+      input: { received_amount: 50000 },
+      amount: 32000,
+    });
+    routes['POST /admin/pos/orders/:id/tenders'](ctx);
+    const snap = (store.snapshots ?? []).find((s) => s.order_id === orderId);
+    assert.ok(snap, 'snapshot 없음 — CD 가 paid 를 볼 수 없음');
+    assert.equal(snap.snapshot_state, 'paid', 'snapshot_state 가 paid 가 아님');
+  });
+
+  test('tenders(현금) 후 CASH_PAID emit 1회 (B-cd-follows 회귀)', () => {
+    store.draft_orders.push({ id: orderId, items: [], total: 32000 });
+    const ctx = makeCtx(store, { id: orderId }, {
+      provider_id: 'pp_cash_default',
+      input: { received_amount: 50000 },
+      amount: 32000,
+    });
+    routes['POST /admin/pos/orders/:id/tenders'](ctx);
+    const cashPaid = ctx._events.filter((e) => e.name === 'CASH_PAID');
+    assert.equal(cashPaid.length, 1, 'CASH_PAID 이벤트가 1회 emit 되지 않음');
+    assert.equal(cashPaid[0].data.order_id, orderId);
+  });
+
   test('receipts/:id GET — receipt 필드', () => {
     const rcptId = 'rcpt_seed_01';
     store.receipts.push({ id: rcptId, receipt_no: 'R-001', order_id: orderId, items: [], total: 32000, tenders: [] });
