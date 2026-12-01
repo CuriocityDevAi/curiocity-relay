@@ -1,7 +1,8 @@
 {
   "id": "M3-1201-J",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-01T13:09:57.504Z",
-  "note": "runner-v8.8.0 · bg · model=opus · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1201-J.log"
+  "state": "blocked",
+  "at": "2026-12-01T13:20:11.330Z",
+  "note": "runner-v8.8.0 bg exit -1 · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1201-J.log",
+  "blocked_by": "kyu"
 }
