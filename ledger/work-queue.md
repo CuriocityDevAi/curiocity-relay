@@ -235,3 +235,13 @@ Anchor 테스트 모드 결제 완성 → QRIS live(Xendit KYC · xenPlatform) �
 | A0 웹 빌드 서빙 + CI | M2 | 진행 중(M2-1105-BQ) |
 | G3 · A1 · A2 · POS 라운드 | — | 대기(설계서 §8 순서) |
 | Kyu: QRIS 실기 · 러너 폴더 정리 · Mac 잠듦 방지 · GitHub 앱 Checks 권한 | Kyu | 대기 |
+
+## 12-01 (09:17 WIB 인수인계 시점)
+| 의뢰 | 허브 | 상태 | 비고 |
+|---|---|---|---|
+| 설계심 v1 실전 검증 | Kyu | 실기 | R0-1201-E 리허설 ✓36/✕0 · 8095 |
+| P-1130-1718 시제품 승인 | Kyu | 대기 | 승인 시 fork#332 · storeport#519 코드·테스트 라운드 |
+| sequential 3-5 fixme | — | 대기 | R-A 승인 후 해제 |
+| 러너 v8.8 report 파일 미생성(M1-1201-E · R0-1201-E) | 오케 | 대기 | report_src 경로 원인 확인 |
+| 설계심 도메인 결정 | Kyu | 대기 | sim.curiocity.dev / sim.meros.id / sim.storeport.app · 로그인 벽 필수 |
+| 이연(v1 동결): 아티팩트 업로드 · artifact db · 다상품 | — | 이연 | v1 안정 후 |
