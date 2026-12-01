@@ -6,6 +6,11 @@
 **세션 교체 규약(11-09)**: 오케 세션·클로드코드 허브 세션은 **매일 새로**. 마감 시 `ledger/handoff-<날짜>.md`(당일 스냅샷) 작성. 새 세션 첫 줄: `CurioCity 오케. relay ledger/open-requirements.md · work-queue.md · 최신 handoff 읽고 현황판부터.` **최신 handoff: `ledger/handoff-20261114.md`** (11-13 05:40 WIB 정본 · 세부 = handoff-20261112.md · handoff-20261113-night.md)
 **상태판**: https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE · 자동 투입: `queue/<hub>/<ID>.md` → Kyu Mac hub-runner(v6.5 가동 · v6.6 = M2-1105-AC).
 
+## 🔴 12-01 설계심 v2 (원문·결정 = [decision-sim-v2-20261201](decision-sim-v2-20261201.md) · 시안 = sim/design/v2-mockup-20261201.html)
+| 항목 | 소유 | 문서화 | 구현 | 실기 |
+|---|---|---|---|---|
+| 문제1 손님 화면 연동 · ①~⑧ · 🔴 회귀 금지 | M3(계획) → 라운드별 | M3-1201-D 계획서 | — | Kyu |
+
 ## 🔴 11-27 15:38 Kyu 손님 화면 실기 (원문 = [decision-kyu-cd-test-20261127-1538](decision-kyu-cd-test-20261127-1538.md))
 | 항목 | Kyu 원문 요지 | 소유 | 상태 |
 |---|---|---|---|
