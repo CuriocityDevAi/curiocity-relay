@@ -1,27 +1,26 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-01T17:48:44.567Z",
+  "built_at": "2026-12-01T18:20:45.519Z",
   "hubs": {
     "n0": {
       "state": "idle",
       "last_activity": null,
-      "updated_at": "2026-12-01T17:48:36.765Z"
+      "updated_at": "2026-12-01T18:20:38.821Z"
     },
     "t0": {
       "state": "idle",
       "last_activity": "2026-10-06T09:39:56.722Z",
-      "updated_at": "2026-12-01T17:48:36.765Z"
+      "updated_at": "2026-12-01T18:20:38.821Z"
     },
     "m0": {
-      "state": "running",
-      "last_activity": "2026-12-01T17:48:23.355Z",
-      "session": "7f90a5fe-146c-4926-bc7a-f8c092cd658f",
-      "updated_at": "2026-12-01T17:48:36.765Z"
+      "state": "idle",
+      "last_activity": "2026-12-01T18:15:35.292Z",
+      "updated_at": "2026-12-01T18:20:38.821Z"
     },
     "k0": {
       "state": "idle",
       "last_activity": "2026-10-06T09:36:43.561Z",
-      "updated_at": "2026-12-01T17:48:36.765Z",
+      "updated_at": "2026-12-01T18:20:38.821Z",
       "inquiry_files": [
         "K0-0807-U-inquiry.md",
         "K0-0807-W-inquiry.md",
@@ -34,12 +33,12 @@
     "k1": {
       "state": "idle",
       "last_activity": null,
-      "updated_at": "2026-12-01T17:48:36.765Z"
+      "updated_at": "2026-12-01T18:20:38.821Z"
     },
     "k2": {
       "state": "idle",
       "last_activity": null,
-      "updated_at": "2026-12-01T17:48:36.765Z"
+      "updated_at": "2026-12-01T18:20:38.821Z"
     }
   }
 }
