@@ -98,9 +98,31 @@ fi
 # develop 은 EADDRINUSE 로 즉시 그레이스풀 셧다운을 시작하지만, 그 사이 health
 # poll 은 좀비 medusa 로부터 401 을 받아 성공 처리된다. 이후 admin login 은
 # 좀비 medusa (이미 drop 된 이전 run DB 참조) 에 가서 "Knex: Timeout acquiring
-# a connection" → exit 14. Kyu 23:20 실패의 뿌리. 여기서 선제 차단.
+# a connection" → exit 14. Kyu 23:20 실패의 뿌리.
+#
+# medusa develop 은 내부에서 `medusa start -p <PORT> --types` 를 자식으로 띄운다.
+# 자식은 parent pid group 에 없을 수 있어 parent 종료 시 reparent to init 되는
+# 케이스가 있다 (Kyu Mac 에서 pgrep -P 기반 kill_tree 로 못 잡는 궤적). 그래서
+# 이름 패턴으로 선제 정리한다: 포트 $PORT 를 target 으로 하는 medusa start 는
+# 전역 유일해야 한다.
+STALE_STARTS=$(pgrep -f "cli.js start -p ${PORT}" 2>/dev/null || true)
+if [[ -n "$STALE_STARTS" ]]; then
+  echo "▶ 이전 run 의 medusa start -p ${PORT} 좀비 감지 · 선제 정리"
+  for p in $STALE_STARTS; do
+    kill -KILL "$p" 2>/dev/null || true
+  done
+  sleep 1
+fi
+# 포트가 아직 잡혀 있으면 LISTEN 중인 PID 전부 SIGKILL (좀비 hint 메시지).
 if lsof -ti ":${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "✗ port ${PORT} 를 이미 LISTEN 중인 프로세스가 있음 — 이전 run 의 좀비 가능성" >&2
+  echo "▶ 포트 ${PORT} LISTEN 좀비 잔류 · SIGKILL"
+  lsof -i ":${PORT}" -sTCP:LISTEN 2>/dev/null | head -5
+  lsof -ti ":${PORT}" -sTCP:LISTEN 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  sleep 1
+fi
+# 여전히 못 지웠으면 fail-fast — 수동 개입 필요.
+if lsof -ti ":${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "✗ port ${PORT} 를 아직도 LISTEN 중인 프로세스가 있음 — 수동 정리 필요" >&2
   lsof -i ":${PORT}" -sTCP:LISTEN 2>/dev/null | head -5 >&2
   echo "   정리: lsof -ti :${PORT} -sTCP:LISTEN | xargs -r kill -9" >&2
   exit 3
@@ -211,6 +233,10 @@ _cleanup() {
   fi
   # worktree 디렉토리 경로를 포함한 잔존 node 프로세스 정리 (안전망)
   pkill -KILL -f "${WT_DIR}" 2>/dev/null || true
+  # M3-1201-P: medusa develop 이 내부에서 spawn 한 `medusa start -p PORT --types`
+  # 자식은 argv 에 worktree 경로가 없어 위 pkill 로 못 잡히는 케이스가 있다.
+  # 포트 기반 패턴으로 추가 정리 (전역 유일해야 하는 이름).
+  pkill -KILL -f "cli.js start -p ${PORT}" 2>/dev/null || true
   # 포트 점유 process 가 남아있으면 강제 종료
   if command -v lsof >/dev/null 2>&1; then
     lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
