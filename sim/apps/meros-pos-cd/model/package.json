@@ -5,7 +5,7 @@
   "type": "module",
   "description": "MEROS POS ↔ 손님 화면 어댑터 모델 (상태 기계 + 경로 제목·분류). 코어는 sim/core/model/.",
   "scripts": {
-    "generate": "node ../../../core/model/build-machine.mjs .. && node ../../../core/model/cli.mjs paths .."
+    "generate": "node ../../../core/model/cli.mjs paths ."
   },
   "dependencies": {
     "xstate": "^5.19.0",

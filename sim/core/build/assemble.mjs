@@ -169,35 +169,32 @@ function rewriteHtmlBase(htmlPath, base, options = {}) {
   // 절대 경로(/assets/, /_expo/) → 상대 경로 (./assets/, ./_expo/)
   if (!fs.existsSync(htmlPath)) return;
   let html = fs.readFileSync(htmlPath, 'utf8');
-  // M0-1130-AH G4: 제안 빌드는 CD 원본의 절대 경로 `/customer-display-web/cd/` 를 먼저 교체.
+  // M0-1130-AH G4 + M0-1201-K: CD 소스 dist 는 mountPath `/customer-display-web/`
+  //   가 박혀 있다. 제안 빌드는 `/customer-display-web/cd/` (중첩). 메인 CD 빌드는
+  //   `/customer-display-web/` 이다. rewriteCdLegacy 가 true 면 둘 다 /${base}/ 로
+  //   정규화한다. 이후의 `/_expo/`·`/favicon.ico` 치환은 **건너뛴다** — 이미 /base/
+  //   prefix 가 붙었기에 다시 돌리면 `/${base}/${base}/_expo/` 로 이중 프리픽스가
+  //   생긴다(기존 버그, 메인 CD 가 serve.mjs line 289 fallback 으로 가려지고 있었음).
   if (options.rewriteCdLegacy) {
     html = html.replace(/\/customer-display-web\/cd\//g, `/${base}/`);
+    html = html.replace(/\/customer-display-web\//g, `/${base}/`);
+  } else {
+    // POS 경로: 소스 dist 가 /_expo/...·/favicon.ico 로 시작하므로 prefix 추가.
+    html = html.replace(/\/_expo\//g, `/${base}/_expo/`);
+    html = html.replace(/\/favicon\.ico/g, `/${base}/favicon.ico`);
   }
-  // /_expo/ → /base/_expo/
-  html = html.replace(/\/_expo\//g, `/${base}/_expo/`);
-  // /assets/ → /base/assets/ (favicon 등)
-  html = html.replace(/\/favicon\.ico/g, `/${base}/favicon.ico`);
 
-  // M0-1130-AD: 토큰 선주입 + 절대 MEROS URL 재작성 + bridge.js 주입
-  // Kyu 실사용(새 Chrome 프로필) localStorage 빔 → POS 로그인·CD 스플래시 멈춤 →
-  //   선주입 토큰으로 "이미 로그인됨/페어됨" 처리. 절대 URL (https://api.meros.id/…) 를
-  //   동일 오리진(/…) 로 재작성해 serve.mjs 가짜 서버로 라우트. bridge.js 는 사용자
-  //   조작을 셸로 sim:ui 포스트해 스텝 기록(≥3)을 만든다.
+  // M0-1201-K: A2(바깥 세계) 허용 범위 사전 설정만 남긴다. apiKey · device_token ·
+  //   가짜 seed ID 주입은 A3 위반(앱 동작 위조) 이므로 제거 — 번들은 포크 그대로,
+  //   인증은 proxy 가 /admin/* 에 admin JWT 를 주입해 처리(http-proxy.mjs 기존 로직).
+  //   남는 것: 서버 주소(설정) · 로그인 화면 프리필 이메일 · fetch/XHR 재작성(네트워크 목적지).
   const preload = `  <script>
   (function(){
     try {
-      // 공식 Medusa SDK 기본 키 (호환)
-      localStorage.setItem('medusa_auth_token', 'sim_bearer_token_placeholder');
-      // POS AuthCtx 커스텀 SecureStore (meros.secureStorage.v1.<key>) — 로그인 생략의 실제 관문
-      localStorage.setItem('meros.secureStorage.v1.apiKey', 'sim_bearer_token_placeholder');
-      localStorage.setItem('meros.secureStorage.v1.userEmail', 'demo@meros.id');
+      // 설정: POS 가 "어느 서버인지" 알게 함. apiKey 는 심지 않는다(A3).
       localStorage.setItem('meros.secureStorage.v1.medusaUrl', 'https://api.meros.id');
-      // POS 설정 마법사 생략 — seed/default.json 값과 동기화
-      localStorage.setItem('meros.secureStorage.v1.sales_channel_id', 'sc_01');
-      localStorage.setItem('meros.secureStorage.v1.stock_location_id', 'sloc_01');
-      localStorage.setItem('meros.secureStorage.v1.region_id', 'reg_01');
-      // CD device token
-      localStorage.setItem('cd_device_token', 'sim-device-token-fixed');
+      // 로그인 화면 프리필(사용성) — 비밀/토큰 아님.
+      localStorage.setItem('meros.secureStorage.v1.userEmail', 'demo@meros.id');
     } catch(_) {}
     var REWRITE = ['api.meros.id','admin.meros.id','admin.meros.co.id','api.meros.co.id'];
     function rewrite(url){
@@ -268,8 +265,12 @@ for (const app of config.apps) {
   console.log(`[assemble][${appId}] 복사 완료`);
 
   // index.html base path 재작성
+  // M0-1201-K: CD 는 원본 dist 에 /customer-display-web/cd/_expo/... 절대 경로가
+  //   박혀 있어 rewriteCdLegacy 가 필요하다. 지금은 serve.mjs line 289 가
+  //   prefix strip 으로 가려주지만, 번들 자체가 /cd/_expo/... 로 나오게 해야
+  //   serve.mjs 가 CD 경로를 "아는" 비대칭(경계 침범) 이 제거된다.
   const indexHtml = path.join(destDir, 'index.html');
-  rewriteHtmlBase(indexHtml, appId);
+  rewriteHtmlBase(indexHtml, appId, { rewriteCdLegacy: appId === 'cd' });
   console.log(`[assemble][${appId}] base path 재작성 완료`);
 }
 
@@ -330,9 +331,8 @@ if (fs.existsSync(bridgeSrc)) {
 // core 모듈 + 어댑터 routes 를 하나의 self-contained ESM 파일로 번들
 // Node.js 환경에서 실행 (dev-host.html 의 ServiceWorker-like inline server)
 const coreServerDir = path.resolve(REPO_ROOT, 'sim/core/server');
-const posRoutesPath = path.resolve(adapterDir, 'server/pos/index.js');
-const cdRoutesPath = path.resolve(adapterDir, 'server/cd/routes.js');
-const snapshotsPath = path.resolve(adapterDir, 'server/cd/snapshots.js');
+// R-α2 (M3-1201-G): 가짜 adapter 라우트는 번들 템플릿에 interpolate 되지 않던
+// dead ref — 가짜 서버(sim/apps/meros-pos-cd/server/**) 삭제와 함께 제거.
 const seedPath = path.resolve(adapterDir, config.seed ?? 'seed/default.json');
 const seedData = fs.existsSync(seedPath) ? fs.readFileSync(seedPath, 'utf8') : '{}';
 

@@ -1,8 +1,0 @@
-{
-  "name": "@sim/meros-pos-cd-server",
-  "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "test": "node --test server/cd/__tests__/routes.test.js"
-  }
-}

@@ -190,8 +190,7 @@ function collectCells(machine, states) {
   const out = new Set();
   for (const s of states) {
     const meta = machine.config.states?.[s]?.meta;
-    const refs = meta?.spec_refs ?? meta?.cells;
-    if (refs) for (const c of refs) out.add(c);
+    if (meta?.cells) for (const c of meta.cells) out.add(c);
   }
   return Array.from(out);
 }
