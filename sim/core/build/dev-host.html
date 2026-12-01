@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>설계심 — POS ↔ 손님 화면 (dev-host)</title>
+<title>설계심 (dev-host)</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
 html,body{height:100%;background:#0d0d0d;color:#eee;overflow:hidden}
@@ -40,9 +40,7 @@ iframe{width:100%;height:100%;border:none;background:#fff}
 <body>
 
 <div id="toolbar">
-  <button id="btn-reload-pos" onclick="reloadApp('pos')">↺ POS</button>
-  <button id="btn-reload-cd"  onclick="reloadApp('cd')">↺ CD</button>
-  <button id="btn-inject-token" onclick="injectToken()">🔑 토큰 주입</button>
+  <button id="btn-reload-all" onclick="reloadAll()">↺ 모든 레인</button>
   <button id="btn-save" onclick="saveState()">💾 저장</button>
   <button id="btn-restore" onclick="restoreState()">🔄 복원</button>
   <button id="btn-log" onclick="toggleLog()">로그</button>
@@ -50,25 +48,7 @@ iframe{width:100%;height:100%;border:none;background:#fff}
   <button id="store-state-btn" onclick="showStoreState()">서버 상태</button>
 </div>
 
-<div id="layout">
-  <div class="app-col" id="pos-col" style="width:50%">
-    <div class="app-label"><strong>POS</strong><span class="dims" id="pos-dims">1194×834</span></div>
-    <div class="frame-wrap">
-      <iframe id="pos-frame" data-app="pos"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
-        src="about:blank"></iframe>
-    </div>
-  </div>
-  <div id="splitter"></div>
-  <div class="app-col" id="cd-col" style="flex:1">
-    <div class="app-label"><strong>손님 화면 (CD)</strong><span class="dims" id="cd-dims">820×1180</span></div>
-    <div class="frame-wrap">
-      <iframe id="cd-frame" data-app="cd"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
-        src="about:blank"></iframe>
-    </div>
-  </div>
-</div>
+<div id="layout" role="region" aria-label="설계심 dev-host"></div>
 
 <div id="log-panel"></div>
 
@@ -83,53 +63,55 @@ iframe{width:100%;height:100%;border:none;background:#fff}
 
 <script type="module">
 // ── 경로 감지 ──────────────────────────────────────────────────────────────────
-// dev-host.html 은 /pos/, /cd/ 하위 경로 옆에 위치한다고 가정.
-// 직접 열 때는 같은 디렉토리에 있는 pos/, cd/ 폴더를 가리킨다.
+// dev-host.html 은 각 레인 폴더 옆에 위치. 각 레인은 /<laneId>/index.html 로 접근.
 const BASE = window.location.pathname.replace(/\/[^/]*$/, '');
-const POS_URL = BASE + '/pos/index.html';
-const CD_URL  = BASE + '/cd/index.html';
 const BRIDGE_URL = BASE + '/bridge.js';
 
-// ── 가짜 서버 (인라인) ─────────────────────────────────────────────────────────
-// createServer 를 직접 여기서 운영. 별도 worker 없이 postMessage 로 연결.
-// server.mjs 가 같은 위치에 있으면 import, 아니면 inline fallback 사용.
+// 매니페스트(sim-config.json) 에서 레인 선언을 읽어 UI 를 구성한다.
+// 어떤 레인이 있는지·어떤 라벨인지·어떤 URL 인지는 전부 어댑터만 안다.
+async function loadLanes() {
+  try {
+    const r = await fetch(BASE + '/sim-config.json');
+    const j = await r.json();
+    return (j?.config?.apps ?? []);
+  } catch {
+    return [];
+  }
+}
 
+function urlForLane(app) {
+  if (app && typeof app.externalUrl === 'string' && app.externalUrl.length > 0) return app.externalUrl;
+  if (app && typeof app.mountPath === 'string' && app.mountPath.length > 0) {
+    return BASE + (app.mountPath.endsWith('/') ? app.mountPath : app.mountPath + '/');
+  }
+  return BASE + '/' + app.id + '/index.html';
+}
+
+// ── 가짜 서버 (인라인) · server.mjs 가 있으면 로드, 없으면 stub ──────────────
 let _server = null;
 const _events = [];
 
 async function initServer() {
   try {
-    // server.mjs 로드 시도
-    const mod = await import('./server.mjs');
+    const mod = await import(BASE + '/server.mjs').catch(() => null);
+    if (!mod) { _server = stubServer(); setStatus('server stub'); return; }
     const seed = mod.seed ?? {};
-    const { createStore, createClock, createRouter } = mod;
-
-    // routes: pos + cd
-    const posRoutes = await loadRoutes('pos');
-    const cdRoutes  = await loadRoutes('cd');
-    const allRoutes = { ...posRoutes, ...cdRoutes };
-
-    const store = createStore(seed);
-    const clock = createClock();
-    const router = createRouter(allRoutes);
+    const store = mod.createStore?.(seed) ?? { get: () => ({}), set: () => {}, getJson: () => JSON.stringify(seed) };
+    const clock = mod.createClock?.() ?? { now: () => new Date(), advance: () => {}, reset: () => {} };
+    const router = mod.createRouter?.(mod.allRoutes ?? {}) ?? { match: () => null };
     const listeners = [];
-
-    function emit(ev, data) { listeners.forEach(fn => fn(ev, data)); }
-
-    function getRaw() { return JSON.parse(store.getJson()); }
-
-    async function handle(method, path, { body, headers, query } = {}) {
-      const matched = router.match(method, path);
-      if (!matched) return { status: 404, body: { error: 'Not found', path } };
-
+    function emit(ev, data) { listeners.forEach((fn) => fn(ev, data)); }
+    function getRaw() { try { return JSON.parse(store.getJson ? store.getJson() : '{}'); } catch { return {}; } }
+    async function handle(method, pStr, { body, headers, query } = {}) {
+      const matched = router.match(method, pStr);
+      if (!matched) return { status: 404, body: { error: 'Not found', path: pStr } };
       const rawState = getRaw();
       const liveStore = Object.assign(rawState, {
         get: () => JSON.parse(JSON.stringify(rawState)),
         patch: (p) => { Object.assign(rawState, p); },
-        set: (n) => { Object.keys(rawState).forEach(k => delete rawState[k]); Object.assign(rawState, n); },
+        set: (n) => { Object.keys(rawState).forEach((k) => delete rawState[k]); Object.assign(rawState, n); },
       });
       Object.defineProperty(liveStore, '__snapRef', { value: null, writable: true, configurable: true, enumerable: false });
-
       const ctx = {
         params: matched.params,
         query: { ...(matched.query ?? {}), ...(query ?? {}) },
@@ -139,58 +121,31 @@ async function initServer() {
         now: () => clock.now(),
         emit,
       };
-
       try {
         const result = await matched.handler(ctx);
         const { get: _g, patch: _p, set: _s, ...clean } = rawState;
-        store.set(clean);
+        if (store.set) store.set(clean);
         return result ?? { status: 200, body: null };
       } catch (err) {
         return { status: 500, body: { error: err?.message ?? 'Internal error' } };
       }
     }
-
-    _server = {
-      handle,
-      getState: () => store.get(),
-      setState: (s) => store.set(s),
-      clock,
-    };
-
-    // 세션 자동 시작 (seed 에 없으면)
-    const state = store.get();
-    if (!(state.register_sessions ?? []).length) {
-      await handle('POST', '/admin/register-sessions', {
-        body: { stock_location_id: 'sloc_01', opening_float: 0 },
-      });
-    }
-
+    _server = { handle, getState: () => (store.get ? store.get() : {}), setState: (s) => store.set?.(s), clock };
     setStatus('서버 준비');
     log('info', '가짜 서버 초기화 완료');
   } catch (e) {
     setStatus('서버 오류: ' + e.message);
     log('err', '서버 초기화 실패: ' + e.message);
-    // fallback: 빈 서버
-    _server = {
-      handle: async () => ({ status: 503, body: { error: 'server not ready' } }),
-      getState: () => ({}),
-      setState: () => {},
-    };
+    _server = stubServer();
   }
 }
 
-async function loadRoutes(appId) {
-  try {
-    if (appId === 'pos') {
-      const m = await import('../../../apps/meros-pos-cd/server/pos/index.js');
-      return m.routes ?? {};
-    } else {
-      const m = await import('../../../apps/meros-pos-cd/server/cd/routes.js');
-      return m.cdRoutes ?? {};
-    }
-  } catch {
-    return {};
-  }
+function stubServer() {
+  return {
+    handle: async () => ({ status: 503, body: { error: 'server not ready' } }),
+    getState: () => ({}),
+    setState: () => {},
+  };
 }
 
 // ── postMessage 디스패처 ──────────────────────────────────────────────────────
@@ -223,82 +178,78 @@ function reply(target, msg) {
   try { target.postMessage(msg, '*'); } catch (_) {}
 }
 
-// ── iframe 로드 ───────────────────────────────────────────────────────────────
-function loadApp(appId, url) {
-  const frame = document.getElementById(`${appId}-frame`);
-  frame.src = url;
-}
-
-async function reloadApp(appId) {
-  const url = appId === 'pos' ? POS_URL : CD_URL;
-  const frame = document.getElementById(`${appId}-frame`);
-  frame.src = 'about:blank';
-  await new Promise(r => setTimeout(r, 50));
-  frame.src = url;
-  log('info', `${appId} 재로드`);
-}
-
-// ── 토큰 주입 ─────────────────────────────────────────────────────────────────
-// POS 로그인 화면을 건너뛰기 위해 localStorage 에 세션 토큰을 주입한다.
-// M1-1130-Y 가 bridge/처리기에서 처리 중 — 그 전까지 임시 방편.
-function injectToken() {
-  const posFrame = document.getElementById('pos-frame');
-  try {
-    const doc = posFrame.contentDocument ?? posFrame.contentWindow?.document;
-    const win = posFrame.contentWindow;
-    if (!win) { alert('POS iframe 접근 불가 (다른 출처?)'); return; }
-    // Expo 웹 앱이 사용하는 auth 토큰 키 (추정)
-    win.localStorage.setItem('medusa_session', JSON.stringify({
-      access_token: 'sim_token_placeholder',
-      user: { id: 'user_01', email: 'demo@meros.id', first_name: 'Demo' },
-    }));
-    // AsyncStorage (expo-secure-store polyfill)
-    win.localStorage.setItem('@ExpoSecureStore:pos_token', 'sim_token_placeholder');
-    win.localStorage.setItem('@medusa_auth', JSON.stringify({ token: 'sim_token_placeholder' }));
-    posFrame.src = POS_URL;
-    log('info', 'POS 토큰 주입 후 재로드');
-    setStatus('토큰 주입 완료');
-  } catch (e) {
-    log('err', '토큰 주입 실패: ' + e.message);
+// ── 레인 UI 구성 ──────────────────────────────────────────────────────────────
+async function buildLayout() {
+  const apps = await loadLanes();
+  const layout = document.getElementById('layout');
+  layout.innerHTML = '';
+  if (apps.length === 0) {
+    layout.innerHTML = '<div style="padding:16px;color:#888">sim-config.json 에 레인 선언이 없습니다.</div>';
+    return apps;
   }
+  let first = true;
+  for (const app of apps) {
+    if (!first) {
+      const sp = document.createElement('div');
+      sp.id = 'splitter-' + app.id;
+      sp.setAttribute('aria-hidden', 'true');
+      sp.className = 'splitter';
+      sp.style.cssText = 'width:4px;background:#333;cursor:col-resize;flex-shrink:0';
+      layout.appendChild(sp);
+    }
+    const col = document.createElement('div');
+    col.className = 'app-col';
+    col.id = app.id + '-col';
+    col.style.cssText = first ? 'width:50%' : 'flex:1';
+    col.innerHTML = `
+      <div class="app-label"><strong>${app.label || app.id}</strong><span class="dims" id="${app.id}-dims">${app.size?.w ?? '-'}×${app.size?.h ?? '-'}</span></div>
+      <div class="frame-wrap">
+        <iframe id="${app.id}-frame" data-app="${app.id}"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
+          src="about:blank"></iframe>
+      </div>
+    `;
+    layout.appendChild(col);
+    first = false;
+  }
+  return apps;
+}
+
+// ── 레인 로드 ─────────────────────────────────────────────────────────────────
+async function loadApps(apps) {
+  for (const app of apps) {
+    const frame = document.getElementById(app.id + '-frame');
+    if (!frame) continue;
+    frame.src = urlForLane(app);
+  }
+}
+
+async function reloadAll() {
+  const apps = await loadLanes();
+  for (const app of apps) {
+    const frame = document.getElementById(app.id + '-frame');
+    if (!frame) continue;
+    frame.src = 'about:blank';
+  }
+  await new Promise((r) => setTimeout(r, 50));
+  await loadApps(apps);
+  log('info', '모든 레인 재로드');
 }
 
 // ── 상태 저장/복원 ────────────────────────────────────────────────────────────
 let _savedState = null;
-
 function saveState() {
   if (!_server) return;
   _savedState = JSON.parse(JSON.stringify(_server.getState()));
   log('info', '상태 저장 완료');
   setStatus('저장됨');
 }
-
 async function restoreState() {
   if (!_savedState || !_server) return;
   _server.setState(JSON.parse(JSON.stringify(_savedState)));
-  await reloadApp('pos');
-  await reloadApp('cd');
-  log('info', '상태 복원 완료 — iframe 재로드');
+  await reloadAll();
   setStatus('복원됨');
 }
-
-// ── splitter 드래그 ───────────────────────────────────────────────────────────
-const splitter = document.getElementById('splitter');
-const layout = document.getElementById('layout');
-let _drag = null;
-splitter.addEventListener('mousedown', (e) => {
-  _drag = { startX: e.clientX, startW: document.getElementById('pos-col').offsetWidth };
-  splitter.classList.add('dragging');
-  e.preventDefault();
-});
-window.addEventListener('mousemove', (e) => {
-  if (!_drag) return;
-  const delta = e.clientX - _drag.startX;
-  const totalW = layout.offsetWidth - 4;
-  const newW = Math.max(200, Math.min(totalW - 200, _drag.startW + delta));
-  document.getElementById('pos-col').style.width = newW + 'px';
-});
-window.addEventListener('mouseup', () => { _drag = null; splitter.classList.remove('dragging'); });
 
 // ── 로그 ──────────────────────────────────────────────────────────────────────
 let _logOpen = false;
@@ -307,7 +258,6 @@ function toggleLog() {
   document.getElementById('log-panel').classList.toggle('open', _logOpen);
   document.getElementById('btn-log').classList.toggle('active', _logOpen);
 }
-
 function log(cls, msg) {
   const panel = document.getElementById('log-panel');
   const el = document.createElement('div');
@@ -316,7 +266,6 @@ function log(cls, msg) {
   panel.appendChild(el);
   panel.scrollTop = panel.scrollHeight;
 }
-
 function setStatus(msg) { document.getElementById('status').textContent = msg; }
 
 // ── 서버 상태 오버레이 ────────────────────────────────────────────────────────
@@ -331,9 +280,7 @@ function copyState() {
   navigator.clipboard.writeText(JSON.stringify(_server.getState(), null, 2)).catch(() => {});
 }
 
-// ── 초기화 ───────────────────────────────────────────────────────────────────
-window.reloadApp = reloadApp;
-window.injectToken = injectToken;
+window.reloadAll = reloadAll;
 window.saveState = saveState;
 window.restoreState = restoreState;
 window.toggleLog = toggleLog;
@@ -341,9 +288,9 @@ window.showStoreState = showStoreState;
 window.closeStateOverlay = closeStateOverlay;
 window.copyState = copyState;
 
+const apps = await buildLayout();
 await initServer();
-loadApp('pos', POS_URL);
-loadApp('cd', CD_URL);
+await loadApps(apps);
 </script>
 </body>
 </html>

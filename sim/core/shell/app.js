@@ -12,16 +12,18 @@
 // 테스트 계약(스텝 트레이스 v2): CONTRACT v2 §7 참조.
 //   steps: [{ n, app, kind, selector, testid, name, value, screen, viewport, serverState }]
 
-const APP_IDS = ['pos', 'cd']; // config 의 app id 에 맞춤
+// R-α4 · M0-1201-M: 레인 ID 는 매니페스트(apps[]) 에서 받는다. 코어는 하드코딩 없음.
 const SHELL_BUBBLE_STORAGE = '__shell_bubbles__';
 const SHELL_STEPS_STORAGE = '__shell_steps__';
 
-// M0-1130-AJ: CD 는 expo-router baseUrl 과 맞는 URL 로 열어야 한다.
-// 실측: /customer-display-web/ 로 열면 Welcome, /customer-display-web/cd/index.html
-// 이나 /cd/index.html 로 열면 "Unmatched Route" (app.config.ts experiments.baseUrl=/customer-display-web).
-// sim.config.json 의 apps[].mountPath 가 있으면 그 자체를 iframe URL 로 쓴다 (index.html 안 붙임).
-// 없으면 기본 /<app.id>/index.html 유지 (POS 는 /pos/index.html 로 열면 됨).
+// iframe URL 결정: externalUrl > mountPath > 기본 /<id>/index.html.
+//   externalUrl: 완전한 외부 URL (견본 앱이나 폰 미리보기용)
+//   mountPath: 같은 origin 내 특수 경로 (expo-router baseUrl 등 앱 요구)
+//   기본: iframeBase + id + '/index.html' (`iframeBase` 아티팩트 모드용)
 function iframeUrlFor(app) {
+  if (app && typeof app.externalUrl === 'string' && app.externalUrl.length > 0) {
+    return app.externalUrl.endsWith('/') ? app.externalUrl : app.externalUrl;
+  }
   if (app && typeof app.mountPath === 'string' && app.mountPath.length > 0) {
     return app.mountPath.endsWith('/') ? app.mountPath : app.mountPath + '/';
   }
@@ -29,43 +31,24 @@ function iframeUrlFor(app) {
   return iframeBase + app.id + '/index.html';
 }
 
-// M0-1130-AG: 설계심 셸 버전 표식. Kyu 처럼 같은 브라우저 프로필로 여러 번 연 상태에서
-// 예전 CD app state (cd_device_token / cd_snap_mock) 가 남아 손님 화면이 pair/스플래시에서
-// 멈추는 문제. 셸과 CD iframe 은 같은 origin (127.0.0.1:8095) 이므로
-// window.localStorage 를 공유 → 셸 부팅 때 버전 표식이 바뀌면 알려진 CD 키를 비워 Welcome 복귀.
-// M0-1130-AJ: AH → AJ 로 올려 Kyu 세션의 묵은 토큰도 리셋 되게.
-const SHELL_BOOT_VER = 'M0-1130-AJ';
-const CD_RESET_KEYS = ['cd_device_token', 'cd_snap_mock'];
+// 레인 라벨 표시 — "<레인 label> 화면 전체" 같은 문구를 쓸 때 사용.
+function laneLabel(appId) {
+  const app = (state.config?.apps ?? []).find((a) => a.id === appId);
+  return app?.label ?? appId;
+}
+
+// 설계심 셸 버전 표식. 같은 브라우저 프로필로 여러 번 연 상태에서 앱이 묵은 토큰·세션
+// localStorage 값에 걸려 초기화에서 멈추는 문제. 셸 부팅 때 버전이 바뀌면 매니페스트에
+// 선언된 reset_keys 를 비워 앱이 처음 상태로 복귀한다. 어떤 키를 비울지는 매니페스트
+// (config.reset_keys) 에만 있다. A4 — 코어는 앱을 모른다.
+const SHELL_BOOT_VER = 'M0-1201-M';
 
 // M3-1201-F: 설계 칸(cell) 식별자 → 한국어 라벨.
-// 출처 순서: 공식 명칭표(names/*.json spec 역인덱스) → CELL_KO_EXTRA → 원문 식별자(last resort).
-const CELL_KO_EXTRA = {
-  'PAY-BUILD-02':            '결제 준비 (미정)',
-  'PAY-PHONE-WAIT-01':       '번호 입력 대기',
-  'PAY-PHONE-CONF-PAID-01':  '번호 확인 (결제 후)',
-  'PAY-PHONE-EARN-PRE-BUG-01': '적립 준비',
-  'PAY-OCC-TIMEOUT-DEL-01':  '무입력 20초',
-  'PAY-OCC-RESET-ICON-01':   '리셋 아이콘',
-  'PAY-OCC-HANDOVER-PROG-01':'Hand over 진행',
-  'PAY-OCC-HANDOVER-FIN-01': 'Hand over 완료',
-  'PAY-OCC-CHIP-HANDOVER-01':'칩 Hand over',
-  'PAY-OCC-CHIP-OTHER-01':   '다른 고객 칩',
-  'PAY-OCC-NEXT-CART-LOCK-01':  '다음 주문 잠금',
-  'PAY-OCC-NEXT-CART-UNLOCK-01':'다음 주문 해제',
-  'PAY-PAID-CASE1-01':       '결제 완료 1',
-  'PAY-PAID-CASE2-01':       '결제 완료 2',
-  'PAY-PAID-CONF-01':        '결제 후 번호 확인',
-  'PAY-PAID-SKIP-01':        '결제 후 건너뛰기',
-  'PAY-PAID-FAIL-01':        '결제 실패',
-  'PAY-PAID-RECEIPT-01':     '영수증',
-  'PAY-MISC-NEXT-CUST-DEL-01':'다음 손님',
-  'PAY-PHONE-REENTER-01':    '번호 재입력',
-  'PAY-PHONE-ASKAGAIN-01':   '번호 재묻기',
-};
-
+// 출처 순서: 공식 명칭표(names/*.json spec 역인덱스) → 매니페스트 cell_labels → 원문 식별자(last resort).
+// A4 — 코어는 앱을 모른다. 라벨 사전은 sim.config.json 의 cell_labels 블록에만.
 function buildCellIndex(names) {
   const idx = {};
-  for (const table of [names.pos, names.cd]) {
+  for (const table of Object.values(names || {})) {
     if (!table) continue;
     for (const row of Object.values(table)) {
       if (!row.spec || !row.ko) continue;
@@ -79,15 +62,16 @@ function buildCellIndex(names) {
 
 function cellLabel(cellId) {
   const idx = buildCellIndex(state.names);
-  return idx[cellId] || CELL_KO_EXTRA[cellId] || cellId;
+  const appLabels = (state.config && state.config.cell_labels) || {};
+  return idx[cellId] || appLabels[cellId] || cellId;
 }
-function resetCdStartState() {
+function resetBootStorage(resetKeys) {
   const out = { ver: SHELL_BOOT_VER, prevVer: null, reset: false, cleared: [], error: null };
   try {
     const prev = window.localStorage.getItem('__shell_boot_ver__');
     out.prevVer = prev;
     if (prev !== SHELL_BOOT_VER) {
-      for (const k of CD_RESET_KEYS) {
+      for (const k of (resetKeys || [])) {
         if (window.localStorage.getItem(k) != null) {
           out.cleared.push(k);
           window.localStorage.removeItem(k);
@@ -101,13 +85,14 @@ function resetCdStartState() {
   }
   return out;
 }
-const shellBoot = resetCdStartState();
-if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
 
 // ─────────────────────────── 상태 ─────────────────────────────────────────
+// R-α4: 레인 ID 가 매니페스트에서 올 때까지 state 는 최소 뼈대만. loadConfig 가 레인별
+// device/frame/viewport/names 테이블을 채운다.
 const state = {
   config: null,
-  names: { pos: {}, cd: {} },
+  appIds: [],
+  names: {},      // appId → { testid → { ko, code, screen } }
   steps: [],
   currentStep: 0,
   sel: [],
@@ -122,31 +107,25 @@ const state = {
   propVer: 0,
   approved: false,
   armed: null,
-  // M0-1201-A v3: 경로 지도.
-  //   mapOpen = 펼침/접힘 · mapMode = 'step' (단계 묶음) | 'screen' (실제 trace 화면별)
-  //   editingBubbleId = 같은 자리 수정 중인 말풍선 id
-  //   undoBubble = { bubble, timer } 삭제 직후 되돌리기 5초 토스트
-  //   popoverAnchor = { app, rect, viaScreen } — 팝오버 위치 계산용
   mapOpen: true,
   mapMode: 'step',
   editingBubbleId: null,
   editDraft: '',
   undoBubble: null,
-  // M0-1130-AG: device = 기기 원본 크기 (sim.config apps[].size) · frame = 보이는 프레임 크기.
+  // device = 기기 원본 크기 (config apps[].size) · frame = 보이는 프레임 크기.
   // 앱은 device 크기로 렌더 · transform:scale 로 frame 에 맞춰 축소/확대 (비율 유지 · 잘림 없음).
-  device: { pos: { w: 1194, h: 834 }, cd: { w: 820, h: 1180 } },
-  frame:  { pos: { w: 820,  h: 500 }, cd: { w: 520, h: 500  } },
-  viewport: { pos: { w: 820, h: 500 }, cd: { w: 520, h: 500 } }, // 하위호환 — trace 기록용
+  device: {},
+  frame:  {},
+  viewport: {},
   serverState: null,
-  cdStatus: null,
-  posLoading: false,
-  // M0-1130-AH G3: names 테이블 미등록 testid 추적 — 이름표에 "이름 미등록" 표시 + 리포트.
+  laneStatus: {},       // appId → 사용자 안내 문구 (옵션)
+  laneLoading: {},      // appId → true/false
   missingNames: {},
-  // M0-1130-AH G1: 좁은 창에서 두 프레임을 같은 배율로 함께 축소 (1.0 = 원본).
   shellFit: 1.0,
-  // M0-1130-AH G4: iframe 에 로드된 propVer. state.propVer 와 다르면 iframe 재로드 필요.
   propIframeVer: 0,
 };
+const shellBoot = resetBootStorage([]);
+if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
 
 const root = document.getElementById('root');
 
@@ -259,23 +238,39 @@ async function loadConfig() {
   const cfg = await getJson('/sim-config.json');
   if (!cfg) { root.textContent = 'sim-config.json 없음 — serve.mjs 가 마운트 안 됨'; return; }
   state.config = cfg.config;
-  state.names.pos = cfg.names?.pos ?? {};
-  state.names.cd = cfg.names?.cd ?? {};
-  state.paths = cfg.paths ?? defaultPaths();
+  try {
+    const brand = state.config?.brand_title ?? ('설계심 · ' + (state.config?.title ?? ''));
+    if (typeof document !== 'undefined') document.title = brand;
+  } catch (_) {}
+  const apps = Array.isArray(state.config?.apps) ? state.config.apps : [];
+  state.appIds = apps.map((a) => a.id);
+  state.names = {};
+  for (const a of apps) {
+    state.names[a.id] = cfg.names?.[a.id] ?? {};
+  }
+  // A4 — 코어는 앱 경로 리스트를 모른다. 매니페스트가 선언한 것만 사용.
+  // 출처 순서: 서버가 /sim-config.json 으로 내려준 cfg.paths → 매니페스트 선언 cfg.config.paths → 빈 배열.
+  const manifestPaths = Array.isArray(state.config?.paths) ? state.config.paths : null;
+  const basePaths = Array.isArray(cfg.paths) ? cfg.paths : (manifestPaths ?? []);
+  state.paths = basePaths.map((p) => ({ ...p, status: p.status ?? '미확인' }));
   state.pathId = state.paths[0]?.id ?? null;
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
-  // M0-1130-AG: device = 각 앱의 원본 크기 (config apps[].size).
-  // M0-1130-AH G1: frame 초기값은 config 의 frameDefault 우선, 없으면 1440 기준 자동 축소.
-  for (const app of state.config.apps || []) {
+  // 묵은 토큰·세션 reset — 매니페스트가 선언한 reset_keys 만.
+  const resetKeys = Array.isArray(state.config?.reset_keys) ? state.config.reset_keys : [];
+  if (resetKeys.length > 0) {
+    const r = resetBootStorage(resetKeys);
+    if (typeof window !== 'undefined') window.__shell_boot__ = r;
+  }
+  // device = 각 앱의 원본 크기 (config apps[].size).
+  // frame 초기값은 config 의 frameDefault 우선, 없으면 세로 420 캡으로 자동 축소.
+  for (const app of apps) {
     if (!app.size) continue;
     state.device[app.id] = { w: app.size.w, h: app.size.h };
-    // M0-1201-B: 1440×900 스크롤 없음을 위해 기본 프레임 높이를 420 안으로.
-    //   (frameDefault.h 가 더 크면 그 값을 우선하되 420 으로 캡).
     if (app.frameDefault?.w && app.frameDefault?.h) {
       state.frame[app.id] = { w: app.frameDefault.w, h: Math.min(app.frameDefault.h, 420) };
     } else {
-      const maxFrameW = app.id === 'pos' ? 820 : 520;
+      const maxFrameW = 820;
       const maxFrameH = 400;
       const k = Math.min(maxFrameW / app.size.w, maxFrameH / app.size.h, 1);
       state.frame[app.id] = {
@@ -284,21 +279,24 @@ async function loadConfig() {
       };
     }
     state.viewport[app.id] = { ...state.frame[app.id] };
+    state.laneLoading[app.id] = false;
   }
   render();
-  armCdStatusWatcher();
-  // M0-1130-AH G1: 창 리사이즈 → 좁으면 두 프레임을 비율 유지로 함께 축소.
+  armLaneStatusWatcher();
   installShellFitWatcher();
 }
 
-// M0-1130-AH G1: 창 폭이 좁으면 .frames 안에서 두 프레임을 같은 배율로 축소.
-// 정책: 두 frame.w + gap 이 사용 가능한 폭을 넘으면 shellFit 를 그에 맞춰 조정.
+// 창 폭이 좁으면 .frames 안에서 모든 프레임을 같은 배율로 축소.
+// 정책: 프레임 w 합 + gap 이 사용 가능한 폭을 넘으면 shellFit 를 그에 맞춰 조정.
 function installShellFitWatcher() {
   const apply = () => {
     const container = document.querySelector('.frames');
     if (!container) return;
     const avail = Math.max(300, container.getBoundingClientRect().width);
-    const want = (state.frame.pos?.w ?? 820) + 12 + (state.frame.cd?.w ?? 520);
+    let want = 0;
+    const ids = state.appIds.length > 0 ? state.appIds : Object.keys(state.frame);
+    for (const id of ids) want += (state.frame[id]?.w ?? 640);
+    want += Math.max(0, ids.length - 1) * 12;
     const fit = want > avail ? Math.max(0.3, avail / want) : 1.0;
     if (Math.abs(state.shellFit - fit) > 0.01) {
       state.shellFit = fit;
@@ -307,19 +305,7 @@ function installShellFitWatcher() {
   };
   window.addEventListener('resize', apply);
   apply();
-  // 셸 폭이 실제로 결정된 뒤 한 번 더 (iframe · 폰트 로드 후).
   setTimeout(apply, 300);
-}
-
-function defaultPaths() {
-  return [
-    { id: 'P-01', title: '기본 판매 · 현금' },
-    { id: 'P-02', title: '기본 판매 · QRIS' },
-    { id: 'P-03', title: '기본 판매 + 번호 입력(확인)' },
-    { id: 'P-04', title: '번호 입력 → No thanks' },
-    { id: 'P-05', title: '번호 입력 → 시간 초과' },
-    { id: 'P-06', title: 'QRIS 대기 → 취소 → 현금' },
-  ].map((p) => ({ ...p, status: '미확인' }));
 }
 
 // ─────────────────────────── bridge 이벤트 ─────────────────────────────────
@@ -330,17 +316,15 @@ window.addEventListener('message', (ev) => {
   else if (msg.type === 'sim:select') onSelect(msg);
   else if (msg.type === 'sim:done') { /* ignore */ }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
-  else if (msg.type === 'sim:ready' && msg.app === 'cd' && state.cdStatus) {
-    // M0-1130-AG: bridge 가 iframe 안에서 초기화 완료 → CD 가 보인다 → status 해제.
-    state.cdStatus = null; render();
+  else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
+    // bridge 가 iframe 안에서 초기화 완료 → status 해제.
+    state.laneStatus[msg.app] = null; render();
   }
 });
 
 function onUi(msg) {
-  const vw = {
-    pos: { ...state.viewport.pos },
-    cd: { ...state.viewport.cd },
-  };
+  const vw = {};
+  for (const id of state.appIds) vw[id] = { ...state.viewport[id] };
   const step = {
     n: state.steps.length + 1,
     app: msg.app,
@@ -383,7 +367,7 @@ function onSelect(msg) {
 function toggleScreen(app) {
   const idx = state.sel.findIndex((x) => x.app === app && x.testid === '(screen)');
   if (idx >= 0) state.sel.splice(idx, 1);
-  else state.sel.push({ app, testid: '(screen)', name: app + ' 화면 전체', kind: 'screen' });
+  else state.sel.push({ app, testid: '(screen)', name: laneLabel(app) + ' 화면 전체', kind: 'screen' });
   render();
 }
 
@@ -407,13 +391,18 @@ async function jumpToStep(n) {
 }
 
 function reloadFrames(onReady) {
-  const left = { pos: false, cd: false };
-  for (const appId of APP_IDS) {
+  const ids = state.appIds;
+  const left = Object.fromEntries(ids.map((id) => [id, false]));
+  for (const appId of ids) {
     const f = document.getElementById('frame-' + appId);
     if (!f) continue;
     const src = f.getAttribute('data-src');
     if (!src) continue;
-    const listen = () => { left[appId] = true; f.removeEventListener('load', listen); if (left.pos && left.cd && onReady) onReady(); };
+    const listen = () => {
+      left[appId] = true;
+      f.removeEventListener('load', listen);
+      if (ids.every((id) => left[id]) && onReady) onReady();
+    };
     f.addEventListener('load', listen);
     f.src = src + '?_t=' + Date.now();
   }
@@ -689,7 +678,7 @@ function render() {
   // M0-1201-A v3: 상단 경로 상자 제거 — 지도 머리 줄로 이동.
   slots.header.replaceChildren(h('header', { class: 'hdr' }, [
     h('div', { class: 'hdr-left' }, [
-      h('div', { class: 'brand' }, '설계심 · MEROS · POS ↔ 손님 화면'),
+      h('div', { class: 'brand' }, state.config?.brand_title ?? ('설계심 · ' + (state.config?.title ?? ''))),
       h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
     ]),
     h('div', { class: 'hdr-right' }, [
@@ -721,7 +710,7 @@ function render() {
   //   빌드 없는 제안은 조용히 되돌리지 않고 "빌드 없음 — 지금 코드 유지" 를 띠에 적어 둔다.
   if (state.propVer > 0 && state.proposals[state.propVer - 1]) {
     const p = state.proposals[state.propVer - 1];
-    const hasBuilds = !!(p.builds?.pos && p.builds?.cd);
+    const hasBuilds = !!p.builds && state.appIds.every((id) => p.builds[id]);
     const hasOverlay = !!(p.data?.serverOverlay);
     const diffN = state.currentStep || 0;
     slots.propBanner.replaceChildren(h('div', { class: 'prop-banner', 'data-testid-banner': 'prop-banner' }, [
@@ -812,7 +801,7 @@ function renderPropPopover() {
   // M0-1201-B: 빌드 없는 제안은 "빌드 없음" 뱃지로 표시 · 테스트 제안은 "테스트" 로.
   return h('div', { class: 'popover props' },
     state.proposals.map((p, i) => {
-      const hasBuilds = !!(p.builds?.pos && p.builds?.cd);
+      const hasBuilds = !!p.builds && state.appIds.every((id) => p.builds[id]);
       const isTest = !!(p.data?.test);
       return h('button', {
         class: 'path-row prop-row' + (state.propVer === i + 1 ? ' cur' : '') + (hasBuilds ? '' : ' no-build'),
@@ -877,7 +866,7 @@ function renderFramesInto(slot) {
           if (!Number.isFinite(idx) || !presets[idx]) return;
           const p = presets[idx];
           state.device[app.id] = { w: p.w, h: p.h };
-          const maxFrameW = app.id === 'pos' ? 820 : 520;
+          const maxFrameW = (app.frameDefault?.w ?? 820);
           const maxFrameH = 620;
           const k = Math.min(maxFrameW / p.w, maxFrameH / p.h, 1);
           state.frame[app.id] = {
@@ -927,10 +916,10 @@ function renderFramesInto(slot) {
 
       try {
         iframe.addEventListener('load', () => {
-          window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || { pos: 0, cd: 0 };
+          window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || {};
           window.__sim_iframe_loads__[app.id] = (window.__sim_iframe_loads__[app.id] || 0) + 1;
-          if (app.id === 'pos' && state.posLoading) {
-            state.posLoading = false;
+          if (state.laneLoading[app.id]) {
+            state.laneLoading[app.id] = false;
             render();
           }
         });
@@ -948,42 +937,38 @@ function renderFramesInto(slot) {
     const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
     ref.scrBtn.classList.toggle('on', screenSelected);
   }
-  const posRef = frameRefs.pos;
-  if (posRef) {
-    const body = posRef.section.querySelector('.frame-body');
-    const existing = body?.querySelector('.frame-status-overlay[data-overlay="pos"]');
-    if (state.posLoading) {
+  for (const appId of state.appIds) {
+    const ref = frameRefs[appId];
+    if (!ref) continue;
+    const body = ref.section.querySelector('.frame-body');
+    if (!body) continue;
+    const overlaySel = '.frame-status-overlay[data-overlay="' + appId + '"]';
+    const existing = body.querySelector(overlaySel);
+    if (state.laneLoading[appId]) {
       if (!existing) {
-        const ov = h('div', { class: 'frame-status-overlay', 'data-overlay': 'pos', style: 'background:rgba(240,240,236,0.95);color:#5E5E59' }, '제안 화면 불러오는 중…');
-        body?.appendChild(ov);
+        const ov = h('div', { class: 'frame-status-overlay', 'data-overlay': appId, style: 'background:rgba(240,240,236,0.95);color:#5E5E59' }, '제안 화면 불러오는 중…');
+        body.appendChild(ov);
       }
-    } else if (existing) existing.remove();
-  }
-  const cdRef = frameRefs.cd;
-  if (cdRef) {
-    const body = cdRef.section.querySelector('.frame-body');
-    const existing = body?.querySelector('.frame-status-overlay[data-overlay="cd"]');
-    if (state.cdStatus) {
-      if (existing) existing.textContent = state.cdStatus;
+    } else if (state.laneStatus[appId]) {
+      if (existing) existing.textContent = state.laneStatus[appId];
       else {
-        const ov = h('div', { class: 'frame-status-overlay', 'data-overlay': 'cd' }, state.cdStatus);
-        body?.appendChild(ov);
+        const ov = h('div', { class: 'frame-status-overlay', 'data-overlay': appId }, state.laneStatus[appId]);
+        body.appendChild(ov);
       }
     } else if (existing) existing.remove();
   }
-  // M0-1130-AH G4: propVer 바뀌면 iframe src 교체 (제안 빌드로 전환).
+  // propVer 바뀌면 iframe src 교체 (제안 빌드로 전환).
   if (state.propVer !== state.propIframeVer) switchPropIframes();
   // M0-1130-AH G3: 선택 상태 → 프레임 안 이름표 오버레이 다시 그리기.
   renderNameLabelsInFrames();
 }
 
-// M0-1130-AH G4 · M0-1130-AI: propVer 에 따라 iframe src 교체 + 가짜 서버 라우트 swap + replay.
-// M0-1201-B: 빌드 없는 제안을 선택하면 더 이상 조용히 propVer 를 0 으로 되돌리지 않는다.
-//   대신 propVer 를 유지해 띠(banner)·드롭다운이 "빌드 없음 — 지금 코드 유지" 상태를
-//   그대로 보여 주고, iframe 은 지금 코드(base) 로만 로드한다.
+// propVer 에 따라 iframe src 교체 + 가짜 서버 라우트 swap + replay.
+// 빌드 없는 제안을 선택하면 조용히 propVer 를 0 으로 되돌리지 않고, 띠·드롭다운이
+// "빌드 없음 — 지금 코드 유지" 상태를 유지하며 iframe 은 지금 코드(base) 로만 로드한다.
 function switchPropIframes() {
   const target = state.propVer;
-  // M0-1130-AJ: 지금 코드 복귀는 각 앱 iframeUrlFor 로 (CD 는 /customer-display-web/).
+  // 지금 코드 복귀는 각 레인 iframeUrlFor 로.
   const baseByApp = {};
   for (const app of (state.config?.apps ?? [])) {
     baseByApp[app.id] = iframeUrlFor(app);
@@ -992,23 +977,21 @@ function switchPropIframes() {
   let hasBuilds = false;
   if (target > 0) {
     targetProp = state.proposals[target - 1];
-    hasBuilds = !!(targetProp?.builds?.pos && targetProp?.builds?.cd);
+    const builds = targetProp?.builds ?? null;
+    hasBuilds = !!builds && state.appIds.every((id) => builds[id]);
     if (hasBuilds) {
-      baseByApp.pos = targetProp.builds.pos;
-      baseByApp.cd  = targetProp.builds.cd;
+      for (const id of state.appIds) baseByApp[id] = builds[id];
     } else {
-      // 빌드 없는 제안: propVer 유지 → 띠·드롭다운이 "빌드 없음" 설명 그대로 유지.
-      // iframe 은 지금 코드로 그대로 둔다. propIframeVer 를 목표값에 맞춰 더 이상 재진입 안 하게.
       state.propIframeVer = target;
       render();
       return;
     }
   }
-  // M0-1130-AI: 가짜 서버 라우트 swap — base ↔ overlay. propId=null 이면 base 복귀.
+  // 가짜 서버 라우트 swap — base ↔ overlay. propId=null 이면 base 복귀.
   postJson('/sim/prop-version', { propId: targetProp?.id ?? null });
   const upToN = state.currentStep || 0;
-  state.posLoading = true;
-  for (const appId of APP_IDS) {
+  for (const id of state.appIds) state.laneLoading[id] = true;
+  for (const appId of state.appIds) {
     const ref = frameRefs[appId];
     if (!ref) continue;
     ref.iframe.setAttribute('data-src', baseByApp[appId]);
@@ -1028,7 +1011,7 @@ async function advanceSimClock(ms) {
 // iframe 내부에 그릴 수 없으므로 frame-body 안 (프레임 좌표계) 에 그린다.
 // 선택된 아이템의 rect (iframe 내부 좌표) 에 stage transform scale 을 반영해 변환.
 function renderNameLabelsInFrames() {
-  for (const appId of APP_IDS) {
+  for (const appId of state.appIds) {
     const ref = frameRefs[appId];
     if (!ref) continue;
     const body = ref.section.querySelector('.frame-body');
@@ -1105,7 +1088,7 @@ function renderBubblePopover() {
   }
   const n = state.currentStep || '-';
   const info = last.kind === 'screen'
-    ? { ko: (last.app === 'pos' ? 'POS' : '손님') + ' 화면 전체' }
+    ? { ko: laneLabel(last.app) + ' 화면 전체' }
     : nameOf(last.app, last.testid);
   const pop = h('div', {
     class: 'bubble-popover',
@@ -1192,30 +1175,31 @@ function installResizeHandle(appId, handle, section) {
   });
 }
 
-// M0-1130-AG: CD 가 Welcome 이전에 멈추면 사유를 셸이 화면에 표시.
-let cdStatusTimer = null;
-function armCdStatusWatcher() {
-  if (cdStatusTimer) clearTimeout(cdStatusTimer);
-  cdStatusTimer = setTimeout(() => {
-    try {
-      const ref = frameRefs.cd;
-      if (!ref) return;
-      const doc = ref.iframe.contentDocument;
-      const bodyEl = doc && doc.body;
-      const count = bodyEl ? bodyEl.querySelectorAll('*').length : 0;
-      if (count < 5) {
-        const hasToken = (() => { try { return window.localStorage.getItem('cd_device_token') != null; } catch { return false; } })();
-        const reason = !doc
-          ? '손님 화면 연결 대기 — iframe 로드 안 됨'
-          : !hasToken
-            ? '손님 화면 연결 대기 — 토큰 없음 (셸 부팅 시 초기화됨)'
-            : '손님 화면 연결 대기 — 렌더 안 됨 (요소 ' + count + '개)';
-        state.cdStatus = reason;
+// 각 레인이 bridge 초기화 전에 비어 있으면 안내 문구를 띄운다. 어떤 키·어떤 사유인지는
+// 매니페스트 선언 (lane_watch 가 있으면 그것 참조) 이지만, 지금은 "렌더 안 됨" 수준으로만.
+let laneStatusTimer = null;
+function armLaneStatusWatcher() {
+  if (laneStatusTimer) clearTimeout(laneStatusTimer);
+  laneStatusTimer = setTimeout(() => {
+    for (const appId of state.appIds) {
+      try {
+        const ref = frameRefs[appId];
+        if (!ref) continue;
+        const doc = ref.iframe.contentDocument;
+        const bodyEl = doc && doc.body;
+        const count = bodyEl ? bodyEl.querySelectorAll('*').length : 0;
+        if (count < 5) {
+          const label = laneLabel(appId);
+          const reason = !doc
+            ? label + ' 연결 대기 — iframe 로드 안 됨'
+            : label + ' 연결 대기 — 렌더 안 됨 (요소 ' + count + '개)';
+          state.laneStatus[appId] = reason;
+          render();
+        }
+      } catch (e) {
+        state.laneStatus[appId] = laneLabel(appId) + ' 연결 대기 — ' + (e.message || String(e));
         render();
       }
-    } catch (e) {
-      state.cdStatus = '손님 화면 연결 대기 — ' + (e.message || String(e));
-      render();
     }
   }, 6000);
 }
@@ -1262,7 +1246,7 @@ function renderMap() {
       for (let n = 0; n < walkedCellByStep.length; n++) {
         if (walkedCellByStep[n] === i) stepsForCell.push(n + 1); // step n 번호 (1-based)
       }
-      // M3-1201-F: 화면에 보이는 이름은 한국어(공식 명칭표 → CELL_KO_EXTRA). 원문 식별자는 data-cell/title 에만.
+      // M3-1201-F: 화면에 보이는 이름은 한국어(공식 명칭표 → 매니페스트 cell_labels). 원문 식별자는 data-cell/title 에만.
       const displayHead = cells.length > 0
         ? cellLabel(label)
         : (curPath.stepTitles?.[i] ?? label);
@@ -1379,9 +1363,16 @@ function renderMap() {
           jumpToStep(first);
         } else {
           // 안내만. 추후 "경로 외" 안내 패널.
-          state.cdStatus = '이 경로에서 안 고른 경우의 수 — ' + b.head;
-          render();
-          setTimeout(() => { if (state.cdStatus && state.cdStatus.startsWith('이 경로에서 안 고른')) { state.cdStatus = null; render(); } }, 2000);
+          const firstLane = state.appIds[0];
+          if (firstLane) {
+            state.laneStatus[firstLane] = '이 경로에서 안 고른 경우의 수 — ' + b.head;
+            render();
+            setTimeout(() => {
+              if (state.laneStatus[firstLane] && state.laneStatus[firstLane].startsWith('이 경로에서 안 고른')) {
+                state.laneStatus[firstLane] = null; render();
+              }
+            }, 2000);
+          }
         }
       },
     }, [
@@ -1425,7 +1416,7 @@ function renderSelBar() {
     h('div', { class: 'sel-list' }, [
       h('div', { style: 'font-size:12px;font-weight:700;color:#7A5A00' }, `말풍선 대상 · ${n}단계 · ${state.sel.length}개 선택`),
       ...state.sel.map((x) => {
-        const info = x.kind === 'screen' ? { ko: (x.app === 'pos' ? 'POS' : '손님') + ' 화면 전체', code: '(screen)', where: x.app }
+        const info = x.kind === 'screen' ? { ko: laneLabel(x.app) + ' 화면 전체', code: '(screen)', where: x.app }
                      : x.kind === 'insert' ? { ko: x.name, code: '(insert)', where: '스텝 기록' }
                      : nameOf(x.app, x.testid);
         return h('div', { style: 'font-size:13px' }, [

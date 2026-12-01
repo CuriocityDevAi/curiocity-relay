@@ -1,7 +1,7 @@
 /**
  * sim/core/bridge/bridge.js
  * 빌드 도구 없이 직접 실행되는 단일 ES 모듈.
- * 주입: <script type="module" src="bridge.js" data-app="pos" data-intercept="/admin/,/store/">
+ * 주입: <script type="module" src="bridge.js" data-app="LANE_ID" data-intercept="/admin/,/store/">
  *
  * 메시지 계약: sim/CONTRACT.md §4·§5
  */

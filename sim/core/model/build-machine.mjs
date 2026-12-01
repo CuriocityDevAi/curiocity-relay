@@ -5,7 +5,7 @@
 //
 // 사용:
 //   node sim/core/model/build-machine.mjs <appDir>
-//   appDir = apps/<appId> (예: sim/apps/meros-pos-cd) 또는 절대 경로
+//   appDir = apps/<appId> 또는 절대 경로
 //
 // 입력:
 //   <appDir>/sim.config.json   — flow 경로·model 출력 경로 취득

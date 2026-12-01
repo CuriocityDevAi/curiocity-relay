@@ -4,12 +4,12 @@
 
 import { describe, it, expect } from "vitest";
 import { setup } from "xstate";
-import { diffModels } from "../diff.mjs";
+import { diffModels } from "../../../../core/model/diff.mjs";
 import {
   machine as toyMachine,
   EVENT_NAMES as TOY_EVENTS,
-} from "./fixtures/toy-app/model/machine.js";
-import { posCdMachine } from "../../../apps/meros-pos-cd/model/machine.js";
+} from "../../../../core/model/__tests__/fixtures/toy-app/model/machine.js";
+import { posCdMachine } from "../../model/machine.js";
 import { mutateMachine } from "./helpers/mutate.js";
 
 describe("diffModels (코어)", () => {

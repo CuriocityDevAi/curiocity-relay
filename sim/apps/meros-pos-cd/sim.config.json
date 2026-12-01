@@ -1,6 +1,7 @@
 {
   "id": "meros-pos-cd",
   "title": "MEROS · POS ↔ 손님 화면",
+  "brand_title": "설계심 · MEROS · POS ↔ 손님 화면",
   "apps": [
     {
       "id": "pos",
@@ -57,5 +58,86 @@
   "intercept": ["/admin/", "/customer-display/", "/store/", "/auth/"],
   "seed": "seed/default.json",
   "model": "model/machine.js",
-  "spec": "specs/flows/pos-cd-sync.yaml"
+  "spec": "specs/flows/pos-cd-sync.yaml",
+  "forwards": {
+    "host_env": "SIM_STOREPORT_HOST",
+    "host_default": "127.0.0.1",
+    "port_env": "SIM_STOREPORT_PORT",
+    "port_default": 8093,
+    "admin_token_file_env": "SIM_ADMIN_TOKEN_FILE",
+    "admin_token_file_template": "${HOME}/.hub-runner/sim-boot/p${port}-admin.json"
+  },
+  "bootstrap": {
+    "sidecar_env": "SIM_BOOTSTRAP_FILE",
+    "sidecar_template": "${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json",
+    "lanes": {
+      "pos": {
+        "prefix": "meros.secureStorage.v1.",
+        "keys": {
+          "apiKey":              { "from": "sidecar", "path": "admin.token" },
+          "userEmail":           { "from": "sidecar", "path": "admin.email" },
+          "medusaUrl":           { "from": "literal", "value": "https://api.meros.id" },
+          "sales_channel_id":    { "from": "sidecar", "path": "seed.sales_channel_id" },
+          "stock_location_id":   { "from": "sidecar", "path": "seed.stock_location_id" },
+          "region_id":           { "from": "sidecar", "path": "seed.region_id" },
+          "register_session_id": { "from": "sidecar", "path": "seed.register_session_id" }
+        }
+      },
+      "cd": {
+        "prefix": "",
+        "keys": {
+          "cd_device_token": { "from": "sidecar", "path": "cd.device_token" }
+        }
+      }
+    }
+  },
+  "dist_env": {
+    "pos": "SIM_POS_DIST",
+    "cd":  "SIM_CD_DIST"
+  },
+  "dist_default": {
+    "pos": "~/curiocity-live/M1-1130-S/dist",
+    "cd":  "~/curiocity-live/G-S1-1130N/apps/customer-display/dist"
+  },
+  "preload_rewrite": {
+    "hostnames_to_rewrite": ["api.meros.id", "admin.meros.id", "admin.meros.co.id", "api.meros.co.id"],
+    "localStorage_set": [
+      { "key": "meros.secureStorage.v1.medusaUrl", "value": "https://api.meros.id" },
+      { "key": "meros.secureStorage.v1.userEmail", "value": "demo@meros.id" }
+    ]
+  },
+  "lane_url_rewrites": {
+    "cd": "legacy_customer_display"
+  },
+  "cell_labels": {
+    "PAY-BUILD-02":                 "결제 준비 (미정)",
+    "PAY-PHONE-WAIT-01":            "번호 입력 대기",
+    "PAY-PHONE-CONF-PAID-01":       "번호 확인 (결제 후)",
+    "PAY-PHONE-EARN-PRE-BUG-01":    "적립 준비",
+    "PAY-OCC-TIMEOUT-DEL-01":       "무입력 20초",
+    "PAY-OCC-RESET-ICON-01":        "리셋 아이콘",
+    "PAY-OCC-HANDOVER-PROG-01":     "Hand over 진행",
+    "PAY-OCC-HANDOVER-FIN-01":      "Hand over 완료",
+    "PAY-OCC-CHIP-HANDOVER-01":     "칩 Hand over",
+    "PAY-OCC-CHIP-OTHER-01":        "다른 고객 칩",
+    "PAY-OCC-NEXT-CART-LOCK-01":    "다음 주문 잠금",
+    "PAY-OCC-NEXT-CART-UNLOCK-01":  "다음 주문 해제",
+    "PAY-PAID-CASE1-01":            "결제 완료 1",
+    "PAY-PAID-CASE2-01":            "결제 완료 2",
+    "PAY-PAID-CONF-01":             "결제 후 번호 확인",
+    "PAY-PAID-SKIP-01":             "결제 후 건너뛰기",
+    "PAY-PAID-FAIL-01":             "결제 실패",
+    "PAY-PAID-RECEIPT-01":          "영수증",
+    "PAY-MISC-NEXT-CUST-DEL-01":    "다음 손님",
+    "PAY-PHONE-REENTER-01":         "번호 재입력",
+    "PAY-PHONE-ASKAGAIN-01":        "번호 재묻기"
+  },
+  "paths": [
+    { "id": "P-01", "title": "기본 판매 · 현금" },
+    { "id": "P-02", "title": "기본 판매 · QRIS" },
+    { "id": "P-03", "title": "기본 판매 + 번호 입력(확인)" },
+    { "id": "P-04", "title": "번호 입력 → No thanks" },
+    { "id": "P-05", "title": "번호 입력 → 시간 초과" },
+    { "id": "P-06", "title": "QRIS 대기 → 취소 → 현금" }
+  ]
 }

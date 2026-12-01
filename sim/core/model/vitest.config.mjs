@@ -11,6 +11,7 @@ export default defineConfig({
   test: {
     include: [
       resolve(__dirname, "__tests__/**/*.test.js"),
+      resolve(simRoot, "apps/*/__tests__/**/*.test.js"),
       resolve(simRoot, "apps/*/model/__tests__/**/*.test.js"),
     ],
     // MEROS 경로 열거(@xstate/graph getSimplePaths)가 state 수가 많아 수십 초

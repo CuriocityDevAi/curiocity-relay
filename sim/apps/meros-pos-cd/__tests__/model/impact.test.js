@@ -2,9 +2,9 @@
 // 가상 변경 3건에 대해 영향 경로 수 · changeAtStep · derivedFrom 를 확인한다.
 
 import { describe, it, expect } from "vitest";
-import { enumeratePaths } from "../paths.mjs";
-import { diffModels } from "../diff.mjs";
-import { impact } from "../impact.mjs";
+import { enumeratePaths } from "../../../../core/model/paths.mjs";
+import { diffModels } from "../../../../core/model/diff.mjs";
+import { impact } from "../../../../core/model/impact.mjs";
 import {
   posCdMachine,
   EVENT_NAMES,
@@ -12,12 +12,12 @@ import {
   titleOf,
   stepTitleOf,
   kindOf,
-} from "../../../apps/meros-pos-cd/model/machine.js";
+} from "../../model/machine.js";
 import {
   machine as toyMachine,
   EVENT_NAMES as TOY_EVENTS,
   terminalStates as TOY_TERMINALS,
-} from "./fixtures/toy-app/model/machine.js";
+} from "../../../../core/model/__tests__/fixtures/toy-app/model/machine.js";
 import { mutateMachine } from "./helpers/mutate.js";
 
 function genPaths(machine, events, terms) {

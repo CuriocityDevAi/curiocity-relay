@@ -7,8 +7,8 @@
 // MEROS 경로 열거가 느리므로 BASE_PATHS 를 모듈 수준에서 한 번만 계산.
 
 import { describe, it, expect } from "vitest";
-import { enumeratePaths } from "../paths.mjs";
-import { buildProposal } from "../proposal.mjs";
+import { enumeratePaths } from "../../../../core/model/paths.mjs";
+import { buildProposal } from "../../../../core/model/proposal.mjs";
 import {
   posCdMachine,
   EVENT_NAMES,
@@ -16,12 +16,12 @@ import {
   titleOf,
   stepTitleOf,
   kindOf,
-} from "../../../apps/meros-pos-cd/model/machine.js";
+} from "../../model/machine.js";
 import {
   machine as toyMachine,
   EVENT_NAMES as TOY_EVENTS,
   terminalStates as TOY_TERMINALS,
-} from "./fixtures/toy-app/model/machine.js";
+} from "../../../../core/model/__tests__/fixtures/toy-app/model/machine.js";
 
 function genToy(machine) {
   return enumeratePaths({
