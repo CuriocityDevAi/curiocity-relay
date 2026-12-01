@@ -13,6 +13,7 @@
 //   steps: [{ n, app, kind, selector, testid, name, value, screen, viewport, serverState }]
 
 // R-α4 · M0-1201-M: 레인 ID 는 매니페스트(apps[]) 에서 받는다. 코어는 하드코딩 없음.
+// R-α5a · M0-1201-P: /sim-config.json 의 selected_lanes · off_lanes 를 읽어 선택된 레인만 그린다.
 const SHELL_BUBBLE_STORAGE = '__shell_bubbles__';
 const SHELL_STEPS_STORAGE = '__shell_steps__';
 
@@ -35,6 +36,22 @@ function iframeUrlFor(app) {
 function laneLabel(appId) {
   const app = (state.config?.apps ?? []).find((a) => a.id === appId);
   return app?.label ?? appId;
+}
+
+// R-α5a · M0-1201-P: 선택된 레인에 해당하는 app 객체만 반환.
+//   state.appIds 가 비어 있으면 (초기화 전) 전체를 반환해 과거 흐름과 호환.
+function selectedApps() {
+  const all = state.config?.apps ?? [];
+  if (!Array.isArray(state.appIds) || state.appIds.length === 0) return all;
+  return all.filter((a) => state.appIds.includes(a.id));
+}
+
+// R-α5a · M0-1201-P: 꺼진 레인의 app 객체 (OFF placeholder 렌더용).
+function offApps() {
+  const all = state.config?.apps ?? [];
+  const off = state.offLaneIds ?? [];
+  if (off.length === 0) return [];
+  return all.filter((a) => off.includes(a.id));
 }
 
 // 설계심 셸 버전 표식. 같은 브라우저 프로필로 여러 번 연 상태에서 앱이 묵은 토큰·세션
@@ -91,7 +108,9 @@ function resetBootStorage(resetKeys) {
 // device/frame/viewport/names 테이블을 채운다.
 const state = {
   config: null,
-  appIds: [],
+  appIds: [],       // R-α5a: 선택된 레인만 (꺼진 레인 제외)
+  allLaneIds: [],   // R-α5a: 매니페스트의 전체 레인 (badge · off placeholder 용)
+  offLaneIds: [],   // R-α5a: 꺼진 레인 (셸이 "진짜 API 로 대신 움직임" 안내 1칸)
   names: {},      // appId → { testid → { ko, code, screen } }
   steps: [],
   currentStep: 0,
@@ -243,7 +262,17 @@ async function loadConfig() {
     if (typeof document !== 'undefined') document.title = brand;
   } catch (_) {}
   const apps = Array.isArray(state.config?.apps) ? state.config.apps : [];
-  state.appIds = apps.map((a) => a.id);
+  // R-α5a · M0-1201-P: 선택된 레인만 그린다. serve.mjs 가 /sim-config.json 응답에
+  //   selected_lanes · off_lanes 를 실어주면 그걸 믿고 필터. 없으면(과거 서버 호환) 전체.
+  const serverSelected = Array.isArray(cfg.selected_lanes) ? cfg.selected_lanes : null;
+  const serverOff = Array.isArray(cfg.off_lanes) ? cfg.off_lanes : null;
+  state.allLaneIds = apps.map((a) => a.id);
+  if (serverSelected && serverSelected.length > 0) {
+    state.appIds = state.allLaneIds.filter((id) => serverSelected.includes(id));
+  } else {
+    state.appIds = state.allLaneIds.slice();
+  }
+  state.offLaneIds = serverOff ?? state.allLaneIds.filter((id) => !state.appIds.includes(id));
   state.names = {};
   for (const a of apps) {
     state.names[a.id] = cfg.names?.[a.id] ?? {};
@@ -300,7 +329,7 @@ function installShellFitWatcher() {
     const fit = want > avail ? Math.max(0.3, avail / want) : 1.0;
     if (Math.abs(state.shellFit - fit) > 0.01) {
       state.shellFit = fit;
-      for (const app of (state.config?.apps ?? [])) applyFrameSize(app.id);
+      for (const app of selectedApps()) applyFrameSize(app.id);
     }
   };
   window.addEventListener('resize', apply);
@@ -676,10 +705,17 @@ function render() {
     : (propCount > 0 ? '제안 ' + propCount + '개 ▸' : '제안 없음');
   const sendOn = unsent > 0;
   // M0-1201-A v3: 상단 경로 상자 제거 — 지도 머리 줄로 이동.
+  // R-α5a · M0-1201-P: 상단 "구성" 배지 — 현재 켜진 레인 label 목록.
+  const laneLabels = state.appIds.map((id) => laneLabel(id));
+  const offLabels = (state.offLaneIds ?? []).map((id) => laneLabel(id));
+  const configBadgeText = laneLabels.length > 0
+    ? ('구성: ' + laneLabels.join(' + ') + (offLabels.length > 0 ? '  ·  꺼짐: ' + offLabels.join(', ') : ''))
+    : '구성: 선택된 레인 없음';
   slots.header.replaceChildren(h('header', { class: 'hdr' }, [
     h('div', { class: 'hdr-left' }, [
       h('div', { class: 'brand' }, state.config?.brand_title ?? ('설계심 · ' + (state.config?.title ?? ''))),
       h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
+      h('div', { class: 'config-badge', 'data-testid': 'shell-config-badge' }, configBadgeText),
     ]),
     h('div', { class: 'hdr-right' }, [
       h('button', {
@@ -849,7 +885,7 @@ function applyFrameSize(appId) {
 function renderFramesInto(slot) {
   if (!framesBuilt) {
     const wrap = h('div', { class: 'frames' });
-    for (const app of (state.config?.apps ?? [])) {
+    for (const app of selectedApps()) {
       // M0-1130-AJ: CD 는 mountPath 로 열어야 expo-router baseUrl 과 맞는다.
       const src = iframeUrlFor(app);
       const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
@@ -925,13 +961,32 @@ function renderFramesInto(slot) {
         });
       } catch (_) {}
     }
+    // R-α5a · M0-1201-P: 꺼진 레인은 iframe 없이 안내 1칸만. 구동기가 진짜 API 호출로 대신 움직인다.
+    for (const app of offApps()) {
+      const section = h('section', {
+        class: 'frame frame-off',
+        'data-app': app.id,
+        'data-testid': 'off-lane-' + app.id,
+        'aria-label': (app.label || app.id) + ' (꺼짐 · 진짜 API 로 대신 움직임)',
+      }, [
+        h('div', { class: 'frame-head' }, [
+          h('span', { style: 'font-weight:600' }, (app.label || app.id) + ' · 꺼짐'),
+          h('span', { style: 'font-size:11px; color:#BDBDB8' }, 'A9'),
+        ]),
+        h('div', { class: 'frame-body frame-off-body' }, [
+          h('div', { class: 'off-placeholder', 'data-testid': 'off-placeholder-' + app.id },
+            (app.label || app.id) + ' 꺼짐 — 진짜 API 로 대신 움직임'),
+        ]),
+      ]);
+      wrap.appendChild(section);
+    }
     slot.replaceChildren(wrap);
     framesBuilt = true;
 
-    for (const app of (state.config?.apps ?? [])) applyFrameSize(app.id);
+    for (const app of selectedApps()) applyFrameSize(app.id);
     return;
   }
-  for (const app of (state.config?.apps ?? [])) {
+  for (const app of selectedApps()) {
     const ref = frameRefs[app.id];
     if (!ref) continue;
     const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
@@ -970,7 +1025,7 @@ function switchPropIframes() {
   const target = state.propVer;
   // 지금 코드 복귀는 각 레인 iframeUrlFor 로.
   const baseByApp = {};
-  for (const app of (state.config?.apps ?? [])) {
+  for (const app of selectedApps()) {
     baseByApp[app.id] = iframeUrlFor(app);
   }
   let targetProp = null;

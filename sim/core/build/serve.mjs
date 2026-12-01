@@ -70,6 +70,16 @@ const LANE_IDS = Array.isArray(CONFIG.apps) ? CONFIG.apps.map((a) => a.id) : [];
 const LANE_BY_ID = Object.fromEntries((CONFIG.apps ?? []).map((a) => [a.id, a]));
 const INTERCEPT_PREFIXES = Array.isArray(CONFIG.intercept) ? CONFIG.intercept.map((s) => s.replace(/\/$/, '')) : [];
 
+// R-α5a · M0-1201-P: SIM_LANES env 로 선택된 레인만 셸이 그리도록 알려준다.
+// 미지정 = 전체 레인(현상 유지 — MEROS 는 이번 라운드에서 sim-boot.sh 를 안 쓰므로 영향 0).
+const SELECTED_LANES = (() => {
+  const raw = (process.env.SIM_LANES ?? '').trim();
+  if (!raw) return LANE_IDS.slice();
+  const picked = raw.split(',').map((s) => s.trim()).filter(Boolean).filter((id) => LANE_IDS.includes(id));
+  return picked.length > 0 ? picked : LANE_IDS.slice();
+})();
+const OFF_LANES = LANE_IDS.filter((id) => !SELECTED_LANES.includes(id));
+
 function expandTemplate(tpl, vars) {
   if (typeof tpl !== 'string') return tpl;
   return tpl.replace(/\$\{([^}]+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
@@ -120,7 +130,7 @@ const proxy = createHttpProxy({
   adminTokenFile: ADMIN_TOKEN_FILE,
   onRecord: recordProxy,
 });
-console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'}`);
+console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'} · 선택=${SELECTED_LANES.join(',') || '(없음)'} · 꺼짐=${OFF_LANES.join(',') || '(없음)'}`);
 console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT} · intercept=${JSON.stringify(INTERCEPT_PREFIXES)}`);
 if (ADMIN_TOKEN_FILE) {
   console.log(`[serve] admin-token-file: ${ADMIN_TOKEN_FILE}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/* 은 401 로 떨어질 수 있음)'}`);
@@ -303,7 +313,14 @@ const server = http.createServer(async (req, res) => {
       ...rawProposals.filter(p => !p.builds),
     ];
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ config: CONFIG, names, paths, proposals }));
+    res.end(JSON.stringify({
+      config: CONFIG,
+      names,
+      paths,
+      proposals,
+      selected_lanes: SELECTED_LANES,
+      off_lanes: OFF_LANES,
+    }));
     return;
   }
 

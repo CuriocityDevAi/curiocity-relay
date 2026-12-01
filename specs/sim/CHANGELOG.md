@@ -4,6 +4,28 @@
 
 ---
 
+## v0.5 — 2026-12-02 · M0-1201-P
+
+구성 자유(A8) + A9 대신 움직이기를 실제 기동기·구동기로 연결 — R-α5a. 스키마 자체는 변경 없음(v0.3 에서 신설된 `lanes[].optional` · `lanes[].drive_required` · `$defs/driveVia` 가 전부 이번 라운드에서 처음으로 **런타임 동작**과 연결됨). 바뀐 것은 어댑터 쪽 선언 관례와 코어 동작.
+
+### 선언 관례 (어댑터)
+- 레인별 `optional: true` = `--lanes` 없이 띄울 때 꺼질 수 있는 레인.
+- 레인별 `drive_required: true` = 이 레인이 꺼진 구성에서 상대 레인의 흐름이 이어지려면 flow 의 `drive_via` 가 반드시 선언돼 있어야 함(구동기가 그걸 발화).
+- flow 의 `stepState.drive_via.http` = `METHOD /path [body]` 선언. 구동기는 이 선언만 읽어 꺼진 레인의 사용자 조작을 **진짜 백엔드 HTTP 호출**로 대신 발화. 가짜 응답 생성 금지(A1).
+
+### 코어 동작
+- `scripts/sim-boot.sh <app-id> [--lanes a,b] [--port N]` = 앱 무관 기동기(D4): 매니페스트의 `boot.cmd` 실행 → `ready_signal` 대기 → 선택된 레인만 셸에 노출 → SIGINT/SIGTERM/EXIT 에 teardown.
+- `sim/core/loop/driver.mjs` = 구동기: 꺼진 레인의 단계 발화. CLI (`--step <id>`) 로 특정 단계만 발화, 또는 모듈로 import 해 test 에서 호출.
+- 셸(`sim/core/shell/app.js`)이 꺼진 레인 자리에 "<레인 label> 꺼짐 — 진짜 API 로 대신 움직임" 안내 1칸 + 상단 "구성: <레인 label 목록>" 배지.
+- `sim/core/build/serve.mjs` = `SIM_LANES` env 를 읽어 `/sim-config.json` 응답에 `selected_lanes` · `off_lanes` 를 포함.
+
+### 견본 앱 lane id 정규화
+- `sim/apps/sample-toy/manifest.yaml` · `flow/bulb.yaml` · `names/ko.json` 의 lane id = `sim.config.json` 의 `apps[].id` 와 일치: `ca`(전구 조작) · `la`(전구 상태 표시). 2-char id 는 naming-check 의 사전 크기 ≥3 필터로 코어 유출 위험 없음.
+
+근거: `plans/sim-platform-20261201.md` §2.5·§3·§5 · 헌장 **A8·A9·D4·G3·G4**.
+
+---
+
 ## v0.4 — 2026-12-02 · M0-1201-N
 
 A4(코어는 앱을 모른다) 보강 — PR #113 R0 지적 ③ 처리. `sim/core/shell/app.js` 의 `CELL_KO_EXTRA`(PAY-* 한국어 라벨 21건)와 `defaultPaths()`(P-01 "기본 판매 · 현금" 등 6건)가 코어에 남아 있었다. 코어 폴백을 앱 중립(원문 식별자 또는 빈 배열)으로 바꾸고 사전은 매니페스트의 `cell_labels`·`paths` 로 이관.

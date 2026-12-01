@@ -9,28 +9,29 @@ names_ref:
   - file: "../names/ko.json"
 
 lanes:
-  ctrl:
+  ca:
     label_ko: "전구 조작"
     states:
       OFF:       "꺼짐 (초기)"
       ON:        "켜짐"
       DIM:       "흐려짐"
       OFF-FINAL: "꺼짐 (타이머)"
-  log:
+  la:
     label_ko: "전구 상태 표시"
 
 steps:
   - id: OFF
     kind: state
-    lane: [ctrl, log]
+    lane: [ca, la]
+    is_initial: true
     when: "초기 상태 — 전구 꺼짐"
     observe:
       - via: dom_testid
-        lane: ctrl
+        lane: ca
         testid: "bulb-state"
         state: "off"
       - via: dom_testid
-        lane: log
+        lane: la
         testid: "bulb-state-display"
         state: "off"
     next:
@@ -39,16 +40,16 @@ steps:
 
   - id: ON
     kind: state
-    lane: [ctrl, log]
+    lane: [ca, la]
     when: "전구 켜짐 — 5초 타이머 시작"
     emit: TOGGLE
     observe:
       - via: dom_testid
-        lane: ctrl
+        lane: ca
         testid: "bulb-state"
         state: "on"
       - via: dom_testid
-        lane: log
+        lane: la
         testid: "bulb-state-display"
         state: "on"
     drive_via:
@@ -59,7 +60,7 @@ steps:
 
   - id: DIM-WAIT
     kind: timer
-    lane: ctrl
+    lane: ca
     seconds: 5
     advance_via: "POST /__sim/clock {\"action\":\"advance\",\"ms\":5000}"
     next:
@@ -67,15 +68,15 @@ steps:
 
   - id: DIM
     kind: state
-    lane: [ctrl, log]
+    lane: [ca, la]
     when: "전구 흐려짐 — 추가 5초 또는 토글로 다시 켜짐"
     observe:
       - via: dom_testid
-        lane: ctrl
+        lane: ca
         testid: "bulb-state"
         state: "dim"
       - via: dom_testid
-        lane: log
+        lane: la
         testid: "bulb-state-display"
         state: "dim"
     next:
@@ -85,7 +86,7 @@ steps:
 
   - id: OFF-WAIT
     kind: timer
-    lane: ctrl
+    lane: ca
     seconds: 5
     advance_via: "POST /__sim/clock {\"action\":\"advance\",\"ms\":5000}"
     next:
@@ -93,30 +94,31 @@ steps:
 
   - id: OFF-FINAL
     kind: state
-    lane: [ctrl, log]
+    lane: [ca, la]
+    is_terminal: true
     when: "전구 꺼짐 — 타이머로 자동 꺼짐"
     observe:
       - via: dom_testid
-        lane: ctrl
+        lane: ca
         testid: "bulb-state"
         state: "off"
       - via: dom_testid
-        lane: log
+        lane: la
         testid: "bulb-state-display"
         state: "off"
 
   - id: ON-AGAIN
     kind: state
-    lane: [ctrl, log]
+    lane: [ca, la]
     when: "흐려진 상태에서 토글 — 다시 켜짐 (5초 타이머 재시작)"
     emit: TOGGLE
     observe:
       - via: dom_testid
-        lane: ctrl
+        lane: ca
         testid: "bulb-state"
         state: "on"
       - via: dom_testid
-        lane: log
+        lane: la
         testid: "bulb-state-display"
         state: "on"
     drive_via:
@@ -127,7 +129,7 @@ steps:
 
   - id: DIM-WAIT-2
     kind: timer
-    lane: ctrl
+    lane: ca
     seconds: 5
     advance_via: "POST /__sim/clock {\"action\":\"advance\",\"ms\":5000}"
     next:
