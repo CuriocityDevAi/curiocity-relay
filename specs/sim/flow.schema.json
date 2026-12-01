@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curiocity.dev/sim/flow.schema.json",
+  "title": "sim app flow spec",
+  "description": "흐름 명세 1장 = 시나리오 트리 하나. B1(정본 = YAML 하나) · B2(모든 앱 같은 스키마). 초안 — M0-1201-H · 헌장 v0.2 반영.",
+  "type": "object",
+  "required": ["flow_id", "title", "apps", "version", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "flow_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "title": { "type": "string" },
+    "apps": {
+      "type": "array",
+      "minItems": 1,
+      "description": "A6: 한 흐름이 여러 앱을 거침 가능.",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+    },
+    "version": { "type": "string" },
+    "scope": { "type": "string", "description": "사람용 메모." },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "lanes": {
+      "type": "object",
+      "description": "맵 render 용 레인 요약 (옵션). key = lane id. 매니페스트 lanes 와 교차 확인.",
+      "additionalProperties": { "$ref": "#/$defs/laneSummary" }
+    },
+    "names_ref": {
+      "type": "array",
+      "description": "공식 명칭표 (영어 cells 금지 · 문제2).",
+      "items": {
+        "type": "object",
+        "required": ["file"],
+        "properties": { "file": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "step": {
+      "oneOf": [
+        { "$ref": "#/$defs/stepState" },
+        { "$ref": "#/$defs/stepBranch" },
+        { "$ref": "#/$defs/stepTimer" },
+        { "$ref": "#/$defs/stepSync" },
+        { "$ref": "#/$defs/stepInsert" }
+      ]
+    },
+    "stepBase": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$", "description": "식별자. 영문 대문자+hyphen. tooltip 표기용 (문제2: UI 라벨은 names_ref 가 담당)." },
+        "kind": { "type": "string", "enum": ["state", "branch", "timer", "sync", "insert"] },
+        "note": { "type": "string", "description": "사람용 메모." }
+      }
+    },
+    "stepState": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+        "kind": { "const": "state" },
+        "lane": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ],
+          "description": "A6: 복수 레인 가능. 둘 다 적용되는 state 는 배열."
+        },
+        "given": { "type": "object", "description": "선행 조건." },
+        "when": { "type": "string", "description": "사람용 묘사." },
+        "emit": { "type": "string", "description": "이 state 가 발화하는 사용자 조작 이벤트명 (UPPER_SNAKE)." },
+        "expect": { "type": "object", "description": "기대 결과. 관찰과 짝을 이룸 (C2)." },
+        "observe": {
+          "type": "array",
+          "description": "C2: 이 state 를 판정할 관찰 규칙 목록.",
+          "items": { "$ref": "#/$defs/observeRule" }
+        },
+        "drive_via": {
+          "$ref": "#/$defs/driveVia",
+          "description": "A9: 이 레인이 꺼진 구성에서 상대 수단으로 발화할 방법."
+        },
+        "next": {
+          "type": "array",
+          "description": "다음 step 후보. 비어 있으면 terminal.",
+          "items": {
+            "type": "object",
+            "required": ["to"],
+            "additionalProperties": false,
+            "properties": {
+              "to": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+              "on_event": { "type": "string" },
+              "on_timer": { "type": "number", "description": "초." },
+              "on_observe": { "type": "string" }
+            }
+          }
+        }
+      },
+      "required": ["id", "kind"],
+      "additionalProperties": false
+    },
+    "stepBranch": {
+      "type": "object",
+      "required": ["id", "kind", "cases"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+        "kind": { "const": "branch" },
+        "lane": { "type": "string" },
+        "note": { "type": "string" },
+        "cases": {
+          "type": "array",
+          "minItems": 2,
+          "description": "마름모◇ 분기. Kyu 13:18 '마름모꼴로 분기도 표현하자'.",
+          "items": {
+            "type": "object",
+            "required": ["label", "next"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string", "description": "분기 라벨 (한국어 · 예: '기존 고객')." },
+              "when": { "type": "string", "description": "조건식." },
+              "next": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" }
+            }
+          }
+        }
+      }
+    },
+    "stepTimer": {
+      "type": "object",
+      "required": ["id", "kind", "seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+        "kind": { "const": "timer" },
+        "lane": { "type": "string" },
+        "seconds": { "type": "number", "minimum": 0 },
+        "advance_via": {
+          "type": "string",
+          "description": "D2: 시간 건너뛰기 호출 (매니페스트 clock.api.advance 의 구체 instance)."
+        },
+        "emit": { "type": "string" },
+        "next": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["to"],
+            "properties": { "to": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" } }
+          }
+        }
+      }
+    },
+    "stepSync": {
+      "type": "object",
+      "required": ["id", "kind", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+        "kind": { "const": "sync" },
+        "from": {
+          "type": "object",
+          "required": ["lane"],
+          "additionalProperties": false,
+          "properties": {
+            "lane": { "type": "string" },
+            "event": { "type": "string" },
+            "state": { "type": "string" }
+          }
+        },
+        "to": {
+          "type": "object",
+          "required": ["lane"],
+          "additionalProperties": false,
+          "properties": {
+            "lane": { "type": "string" },
+            "state": { "type": "string" }
+          }
+        },
+        "observe": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/observeRule" }
+        }
+      }
+    },
+    "stepInsert": {
+      "type": "object",
+      "required": ["id", "kind", "after"],
+      "additionalProperties": false,
+      "description": "CONTRACT v2.1 §A: 아직 없는 화면/단계 끼워 넣기.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$" },
+        "kind": { "const": "insert" },
+        "after": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*$", "description": "이 단계 뒤에 삽입." },
+        "placeholder": { "type": "string", "description": "'제안 화면 · 아직 코드 없음' 등." }
+      }
+    },
+    "observeRule": {
+      "type": "object",
+      "required": ["via"],
+      "additionalProperties": false,
+      "properties": {
+        "via": { "type": "string", "enum": ["http_proxy", "dom_testid", "wa_channel", "event_bus"] },
+        "when": { "type": "string", "description": "http_proxy: 'METHOD /path' 패턴." },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "lane": { "type": "string" },
+        "testid": { "type": "string" },
+        "state": { "type": "string", "description": "dom_testid: 'visible'|'hidden'|'disabled' 등." },
+        "expect_response": { "type": "object", "description": "http_proxy: 응답 바디 모양 검증." },
+        "expect_request": { "type": "object" }
+      }
+    },
+    "driveVia": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A9: 다른 레인이 꺼진 구성에서도 흐름이 이어지도록 하는 대신 움직이기 수단.",
+      "properties": {
+        "http": {
+          "type": "array",
+          "items": { "type": "string", "description": "'METHOD /path [{json body}]'" }
+        },
+        "wa": { "type": "array", "items": { "type": "object" } },
+        "edc": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "laneSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label_ko": { "type": "string" },
+        "states": { "type": "object", "description": "state id → 한국어 설명." }
+      }
+    }
+  }
+}

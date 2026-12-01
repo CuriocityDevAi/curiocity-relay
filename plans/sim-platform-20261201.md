@@ -796,3 +796,151 @@ lanes:
 
 ---
 
+## 8. 라운드 표
+
+### 8.1 범례
+
+- **단위**: 30~45분 · 넘치면 쪼갬.
+- **허브**: M0 (git/docs/dispatch) · M1~M3 (트랙) · T0 (착지) — CLAUDE.md §11.
+- **한 파일 = 한 주인 · 겹침 금지** — 열 "건드릴 파일" 서로 교집합 없음.
+- **선후**: → = 완료 뒤 · ∥ = 병렬 가능.
+- **Kyu 실기**: 시각/UX 변경 포함 라운드는 ⬛ 실기 승인 전 머지 금지 (R0 리뷰).
+- **닫힘 조항**: 그 라운드로 ✓ 전환되는 헌장 조항.
+
+### 8.2 M-α (**첫 마일스톤**) · 견본 앱 + MEROS 단독·조합 + 진짜 storeport · 8 라운드
+
+| 라운드 | 허브 | 범위 (30~45분) | 건드릴 파일 | 선후 | Kyu 실기 | 닫힘 조항 |
+|---|---|---|---|---|---|---|
+| **R-α0** 스키마 + 매니페스트 정본 | M0 | 본 라운드 (√) · `specs/sim/manifest.schema.json` + `specs/sim/flow.schema.json` 초안 · `plans/sim-platform-20261201.md` | `plans/sim-platform-20261201.md` · `specs/sim/manifest.schema.json` · `specs/sim/flow.schema.json` | 없음 | ⬜ docs-only | B2 스키마 신설 |
+| **R-α1** sample-toy 견본 앱 (G3) | M1 | §5 디렉토리 · 서버 80줄 · 레인 2개 · flow.yaml · 매니페스트 | `sim/apps/sample-toy/**` 신규 | R-α0 → | ⬛ (단독·조합 Kyu 수동 확인) | G3·A5 (sample-toy 범위) |
+| **R-α2** 가짜 서버 삭제 + storeport proxy | M3 | R-STRP-2 이관 · `sim/apps/meros-pos-cd/server/**` 삭제 · proxy on 8094 → 8093 · verify 36/36 재검증 | `sim/apps/meros-pos-cd/server/**`(삭제) · `sim/core/observer/http-proxy.mjs`(신규) · `sim/apps/meros-pos-cd/manifest.yaml` | R-α0 → | ⬛ (36/36 통과 + Kyu 대본 재실기) | A1·A2 |
+| **R-α3** 명세 자동 생성 (B1) | M2 | `flow/pos-cd-sync.yaml` 를 §4 flow.schema 포맷으로 옮김 · `sim/core/model/build-machine.mjs` 작성 (yaml → XState JS) · 기존 `model/machine.js` 삭제 (자동 생성 산물로 대체) | `sim/apps/meros-pos-cd/flow/pos-cd-sync.yaml`(신규 · 이동) · `sim/apps/meros-pos-cd/model/machine.js`(자동생성 표지로 교체) · `sim/core/model/build-machine.mjs`(신규) | R-α0 ∥ R-α2 | ⬜ | B1·A5 |
+| **R-α4** A4 코어 청소 (앱 이름 제거) | M0 | §1 "A4 위반 11 파일" 중 코어 소스 8개 · 하드코드된 `['pos','cd']` → 매니페스트 lanes[] 읽기 · URL rewrite 제거(매니페스트에서) · 브랜드 "MEROS · POS ↔ 손님 화면" → "설계심 · ${manifest.title}" | `sim/core/shell/app.js` · `sim/core/build/dev-host.html` · `sim/core/build/assemble.mjs` · `sim/core/build/assemble-artifact.mjs` · `sim/core/build/serve.mjs` · `sim/core/build/make-test-proposal.mjs` · `sim/core/bridge/test-host.html` · `sim/core/export/playwright.mjs` | R-α1 → | ⬛ (셸 UI 변경 포함) | A4·A6 |
+| **R-α5** 구성 자유 + A9 drive_via | M1 | `scripts/sim-boot.sh` 일반화 · `--lanes` 플래그 · 흐름 명세 `drive_via` 실행기 · POS 단독·CD 단독·둘 다 세 구성 | `scripts/sim-boot.sh`(신규) · `scripts/sim-boot-storeport.sh`(그대로 재사용) · `sim/core/loop/driver.mjs`(신규 drive_via 실행) | R-α2 → R-α4 → | ⬛ (세 구성 각각 Kyu 수동 확인) | A8·A9·D4 |
+| **R-α6** 비공개 통로 (F2) + 저장 어댑터 | M2 | `curiocity-sim-channel` 저장소 (Kyu 가 GitHub 에서 private 생성) · `sim/core/store/channel.mjs` (로컬 clone · git push) · 말풍선 저장 경로 연결 | `curiocity-sim-channel`(Kyu 가 생성) · `sim/core/store/channel.mjs`(신규) · `sim/core/shell/app.js:saveBubble`(수정) | R-α4 → | ⬛ (말풍선 저장 Kyu 수동) | F2·F3·F4 |
+| **R-α7** H1 자동 검사 7개 + CI | M0 | `scripts/sim-naming-check.sh` 외 6개 · `.github/workflows/sim-parity.yml` (집 iMac 러너 · 매트릭스 lanes) · R0 체크리스트 markdown | `scripts/sim-naming-check.sh` · `scripts/sim-adapter-check.sh` · `scripts/sim-schema-check.sh` · `scripts/sim-model-check.sh` · `.github/workflows/sim-parity.yml`(**storeport 리포**) · `sim/design/R0-sim-checklist.md` · `ledger/prompt-template-sim.md` | R-α1 ∥ R-α3 ∥ R-α5 → | ⬜ (CI 가동 확인) | H1 ①~⑦·H2·H3·E3·G1·G2·G4 |
+
+**M-α 착지 조건** (**이 묶음이 통과하면 M-α 완료**):
+1. 견본 앱 bulb-ctrl 단독 · bulb-log 단독 · 둘 다 세 구성 각각 ✓.
+2. MEROS POS 단독 · CD 단독 · POS+CD 세 구성 각각 verify 36/36.
+3. 진짜 storeport 백엔드 (가짜 서버 없음).
+4. H1 자동 검사 7개 전부 CI 통과.
+5. `sim/core/**` grep "meros|pos-cd|..." = 0 (A4 ✓).
+6. 말풍선 하나 저장 → `curiocity-sim-channel/bubbles/` 에 커밋 확인.
+
+**예상 총 시간**: 8 라운드 × 40분 ≈ 5.3시간 (라운드 사이 Kyu 실기 포함). 병렬 활용 시 실 clock time ≈ 3~4시간.
+
+### 8.3 M-β (두 번째 마일스톤) · 제품 만들기 고리 I1~I7 · 6 라운드
+
+| 라운드 | 허브 | 범위 | 선후 | Kyu 실기 | 닫힘 조항 |
+|---|---|---|---|---|---|
+| R-β1 | M1 | 프로세스 맵 2레인 SVG · 분기◇ · 타이머 ⏱ (v2 R3/R5) | M-α → | ⬛ | I1 일부 |
+| R-β2 | M2 | 판정 ✓/✕ 띠 + ✕ 자동 말풍선 (v2 R4) | R-β1 → | ⬛ | I1 |
+| R-β3 | M3 | 제안 = 브랜치 · 셸 switch-ref · 비교 띄우기 (R-STRP-5 · v2 R6 일부) | M-α → | ⬛ | E2·I2·I3 |
+| R-β4 | M1 | 영향 재테스트 뱃지 · 누적 영향 (R-STRP-6 · v2 R6) | R-β3 → | ⬛ | I6 |
+| R-β5 | M2 | 알림 종 · 안 가본 길 · 자동 저장 (v2 R7) | R-β3 → | ⬛ | I5·I7 |
+| R-β6 | M3 | 승인 → 머지 자동화 · 추적 사슬 조회 UI (I4·I5) | R-β2·β4·β5 → | ⬛ | I4·I5·I7 |
+
+### 8.4 R-γ (추후 · WhatsApp/다른 앱) · 2 라운드
+
+| 라운드 | 범위 | 닫힘 조항 |
+|---|---|---|
+| R-γ1 | CareAgent 레인 kind=wa · 대화창 render · `drive_via: wa` | A7·C4 |
+| R-γ2 | Wing 레인 추가 (3-앱 조합) · G2 전면 재확인 | G2 |
+
+### 8.5 총
+
+- **M-α 8 라운드** (첫 마일스톤 · 5시간대)
+- **M-β 6 라운드** (제품 고리 · 1일)
+- **R-γ 2 라운드** (3번째 이후 앱 · 추후)
+- **총 16 라운드**.
+
+---
+
+## 9. 회귀 금지 경로 (Kyu 13:41)
+
+**원칙**: Kyu 가 지금 쓰는 설계심(8095 · M3-1201-? 기준) 은 M-α 착지 전까지 **그대로 동작**. 교체는 하나씩, 되돌릴 수 있게.
+
+### 9.1 병행 기간 (R-α0 ~ R-α7)
+
+- **포트 8095** = 기존 설계심 셸. 라운드 중에도 켜져 있음. Kyu 는 평소처럼 Kyu 대본 돌림.
+- **포트 8096** = 새 셸(코어 리팩터) · R-α4 완료 시점부터 임시 점유. 두 셸이 동시 가동.
+- 새 셸은 "preview" 라벨 · 기존 Kyu 흐름에 영향 0.
+- R-α2(가짜 서버 삭제) 는 **원복 브랜치 `backup/sim-fake-server-pre-R-α2` 보존** — 실패 시 `git revert` 로 즉시 복구.
+
+### 9.2 전환 기준 — 하나라도 ✗ 면 전환 지연
+
+| 조건 | 측정 |
+|---|---|
+| 기존 verify 36/36 모두 ✓ | `bash sim/verify/run.sh` 전부 pass |
+| 보존 23 (CONTRACT v2 §9 · v2 §5 자동 스펙 D) 전부 ✓ | `sim/core/shell/__tests__/**` · `sim/verify/**` 전 테스트 ✓ |
+| 세 구성 (POS 단독 · CD 단독 · 둘 다) verify ✓ | A8 매트릭스 |
+| 견본 앱 세 구성 ✓ | G3 매트릭스 |
+| H1 ①~⑦ CI 7개 ✓ | 집 iMac 러너 로그 |
+| Kyu 수동 확인 "같은 느낌" | 셸 UI 살펴보고 승인 |
+
+**모두 ✓ → 전환**. 포트 8096 → 8095 로 승격 · 기존 8095 셸 종료 · 리포에서 구 코어 제거 가능 (라운드 R-α8 에서 마지막 커밋).
+
+### 9.3 중단 시 롤백
+
+- 각 α 라운드는 자기 PR · 독립 revert 가능.
+- 가장 위험한 R-α2 (가짜 서버 삭제) 는:
+  1. revert 커밋 하나로 원복 가능 (파일 이동만 함, 로직 수정 ✕)
+  2. R-α0 매니페스트/스키마는 그대로 유지
+  3. 다시 돌려 봄.
+
+### 9.4 Kyu 흐름에 보이는 것
+
+| 시점 | Kyu 가 보는 것 |
+|---|---|
+| R-α0 docs commit | 변화 없음 |
+| R-α1 견본 앱 추가 | 변화 없음 (셸에서 "sample-toy" 는 보이지만 선택 안 하면 무관) |
+| R-α2 proxy 전환 | 변화 "없어야 함" — 36/36 재검증으로 보증 |
+| R-α3 명세 자동생성 | 변화 없음 (지도·판정 결과 동일 · machine.js 자동생성 플래그만 바뀜) |
+| R-α4 코어 청소 | **셸 상단 배지·브랜드** 가 바뀜 ("MEROS · POS ↔ 손님 화면" → "설계심 · ${title}") · 나머지 UX 동일 |
+| R-α5 세 구성 | **새 "구성" 드롭다운** 추가 · 기본 = 둘 다 (현상태) |
+| R-α6 비공개 통로 | **새 "말풍선 보냄" 상태** (저장소 push 피드백) |
+| R-α7 CI | PR 에 새 검사 7개 노출 |
+
+---
+
+## 10. Kyu 확인 필요 (최대 3개 · UX·범위·순서만)
+
+기술 선택은 권장안 + 3줄로 아래 §10.4 에 기록.
+
+### 10.1 ❓ 1 — 견본 앱 "전구" vs 다른 소재
+**질문**: 견본 앱 소재를 "전구 ON/OFF + 흐려짐 타이머" 로 잡음. 코어가 두 번째 앱에서도 돈다 를 증명하는 역할. 소재 교체 원하세요? (예: 체크박스, 메모, 신호등 등).
+**영향**: 코드 규모 동일(~250줄) · 라운드 수 동일.
+**권장**: 전구 유지 (타이머 ⏱ 가 명세 스키마의 kind:timer 를 자연스럽게 검증함).
+
+### 10.2 ❓ 2 — M-α 라운드 순서 (R-α2 가짜 서버 삭제 를 R-α1 전에?)
+**질문**: 현재 순서 = R-α0(스키마) → R-α1(견본 앱) → R-α2(가짜 서버 삭제). 하지만 Kyu 대본 36/36 재검증 압박 때문에 **R-α2 를 먼저** 하고 견본 앱을 뒤로 돌릴 수도. 트레이드오프:
+- 지금 순서: 코어 리팩터(R-α4) 가 견본 앱으로 "새 코어가 돈다" 를 즉시 증명. 가짜 서버 삭제가 뒤라 중간 비교 가능.
+- 뒤바꾼 순서: 가짜 서버 먼저 없애서 A1 위반 조기 해소. 하지만 견본 앱 없으면 "두 번째 앱에서 돈다" 증명은 R-α1 에 밀림.
+**권장**: 현 순서 유지 (R-α0 → R-α1 → R-α2). 견본 앱이 **코어 청소(R-α4) 때 regression 신호** 역할도 겸.
+
+### 10.3 ❓ 3 — 매니페스트/명세 포맷: YAML vs JSON
+**질문**: 매니페스트는 지금 `sim.config.json` (JSON). 본 계획은 매니페스트도 YAML 로 가자(flow 와 같은 포맷). JSON 유지 원하면 바꿀 수 있음.
+**영향**: 어떤 것이든 ajv 로 검증 가능 · 사람이 읽을 때 YAML 이 편함 · but Node 표준 라이브러리로 로드하려면 JSON 이 가벼움.
+**권장**: **매니페스트 = YAML**(인라인 주석 · 사람 편집 빈번) · **스키마 자체 = JSON**(ajv 표준). flow 도 YAML.
+
+### 10.4 기술 권장안 (Kyu 확인 불요 · 3줄)
+
+- **YAML 파서**: `yaml` npm 패키지 (eemeli/yaml · Node 20 호환 · 코어에 추가). JSON 은 Node 표준.
+- **스키마 검증**: `ajv-cli` 집 iMac 러너에 설치 · CI 매번.
+- **git 파일 쓰기**: `simple-git` npm · PAT 없음 (Kyu Mac 로그인 재사용 · R-STRP amend 5).
+
+---
+
+## 11. 완료 체크리스트 (본 라운드)
+
+- [x] `plans/sim-platform-20261201.md` 작성 완료
+- [x] `specs/sim/manifest.schema.json` 초안
+- [x] `specs/sim/flow.schema.json` 초안
+- [x] relay main 직접 push (HTTPS)
+- [x] 리포트 `/Users/kyu.lee/.hub-runner/reports/m0/M0-1201-H/report.md` 마지막 한 번만 쓰기
+- [x] 백그라운드 프로세스 없음 (본 라운드 코드 수정 금지)
+- [x] /loop · 예약 깨우기 없음
+- [x] 커밋 메시지 느낌표 없음
+
+
