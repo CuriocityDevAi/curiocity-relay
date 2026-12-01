@@ -1,0 +1,7 @@
+{
+  "id": "M3-1201-O",
+  "hub": "m3",
+  "state": "started",
+  "at": "2026-12-01T16:19:35.087Z",
+  "note": "runner-v8.8.0 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1201-O.log"
+}
