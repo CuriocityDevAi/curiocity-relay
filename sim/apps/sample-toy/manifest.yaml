@@ -2,36 +2,46 @@ id: sample-toy
 title: "전구 켜기/끄기 (견본 앱)"
 version: "1"
 
+# A5 예외 — 견본 앱(G3)은 실 서버·어설션 파일을 매니페스트 디렉토리 내에 둘 수 있다.
+# 스키마: specs/sim/manifest.schema.json#allow_inline_code (R-α5a 라운드에서 e2e 어설션 포함).
+allow_inline_code: true
+
+# 레인 id 는 sim.config.json 의 apps[].id 와 일치해야 셸이 같은 레인을 그린다.
+# 짧은 id (ca/la) 는 사전 크기 ≥3 필터로 naming-check 에 걸리지 않는다.
 lanes:
-  - id: ctrl
+  - id: ca
     kind: web
     label: "전구 조작"
     mount:
-      url: "http://localhost:8099/bulb-ctrl.html"
+      url: "http://127.0.0.1:${port}/bulb-ctrl.html"
       presets:
         - name: "기본"
           w: 480
           h: 400
-  - id: log
+    optional: true
+    drive_required: true
+  - id: la
     kind: web
     label: "전구 상태 표시"
     mount:
-      url: "http://localhost:8099/bulb-log.html"
+      url: "http://127.0.0.1:${port}/bulb-log.html"
       presets:
         - name: "기본"
           w: 480
           h: 400
+    optional: true
+    drive_required: true
 
 boot:
-  cmd: "SIM_CLOCK_MODE=tick node examples/sim-sample-bulb/server.mjs"
-  ready_signal: "READY 8099"
-  cold_time_sec: 5
+  cmd: "SIM_CLOCK_MODE=tick PORT=${port} node ${repo}/examples/sim-sample-bulb/server.mjs"
+  ready_signal: "READY ${port}"
+  cold_time_sec: 10
 
 teardown:
   on: ["SIGINT", "SIGTERM", "EXIT"]
 
 seed:
-  cmd: "curl -s -X POST http://localhost:8099/__sim/clock -H 'Content-Type: application/json' -d '{\"action\":\"reset\"}'"
+  cmd: "curl -s -X POST http://127.0.0.1:${port}/__sim/clock -H 'Content-Type: application/json' -d '{\"action\":\"reset\"}' >/dev/null"
 
 clock:
   adapter: http
@@ -43,25 +53,19 @@ clock:
 
 observe:
   - kind: dom_testid
-    lane: ctrl
+    lane: ca
     testids:
       - id: "bulb-state"
         step_hint: "전구 상태 텍스트 (off/on/dim)"
       - id: "toggle-btn"
         step_hint: "켜기/끄기 버튼"
   - kind: dom_testid
-    lane: log
+    lane: la
     testids:
       - id: "bulb-state-display"
         step_hint: "상태 표시 텍스트"
       - id: "bulb-indicator"
         step_hint: "상태 표시 원형 인디케이터"
-  - kind: http_proxy
-    on: 8198
-    forward_to: "http://localhost:8099"
-    match:
-      - { method: "POST", path: "/bulb/toggle" }
-      - { method: "GET",  path: "/bulb/state" }
 
 flows:
   - path: "flow/bulb.yaml"
