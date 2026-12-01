@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설계심 v2 시안 — 프로세스 맵 · 시나리오 · 판정 · 알림</title>
+<style>
+:root{
+  --ground:#F6F5F2; --surface:#FFFFFF; --surface-2:#F3F2EE; --ink:#1A1A18; --muted:#6B6A65; --border:#E2E0DA; --border-strong:#CFCDC6;
+  --accent:#2F5FD0; --on-accent:#FFFFFF; --dark:#1F1F1D;
+  --scen-bg:#FFF3C4; --scen-bd:#C9A227; --scen-fg:#5C4600; --scen-line:#D4A514;
+  --pass-bg:#E3F1D8; --pass-bd:#4C8A2B; --pass-fg:#244A10; --pass-line:#3B7A1F; --walk-bg:#F1F8EB;
+  --fail-bg:#FBE4DC; --fail-bd:#B4441C; --fail-fg:#7A2A0C;
+  --sync:#6A5ACD; --edge:#B9B7B0; --edge-untested:#D9D7D0; --notice:#C2410C;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif;font-size:13px}
+button{font-family:inherit;font-size:13px;cursor:pointer}
+.wrap{max-width:1400px;margin:0 auto;padding:14px 16px 40px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.btn{height:34px;padding:0 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.warn{background:var(--scen-bg);border-color:var(--scen-bd);color:var(--scen-fg)}
+.btn.dark{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden}
+.seg button{border:0;height:32px;padding:0 12px;background:var(--surface);color:var(--ink)}
+.seg button.on{background:var(--ink);color:var(--surface)}
+select{height:34px;border:1px solid var(--border-strong);border-radius:8px;padding:0 8px;font-family:inherit;font-size:13px;background:var(--surface)}
+.pill{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-scen{background:var(--scen-bg);color:var(--scen-fg)} .p-pass{background:var(--pass-bg);color:var(--pass-fg)} .p-fail{background:var(--fail-bg);color:var(--fail-fg)} .p-gray{background:var(--surface-2);color:var(--muted)}
+.mono{font-family:ui-monospace,Menlo,monospace}
+.bell{position:relative;width:40px;height:34px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);display:flex;align-items:center;justify-content:center}
+.badge{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;border-radius:9px;background:var(--notice);color:#FFF;font-size:11px;font-weight:700;line-height:18px;text-align:center;padding:0 4px}
+.mapbox{overflow-x:auto;padding:4px 0}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:14px;height:12px;border-radius:3px;border:1px solid}
+.dev{overflow:hidden}
+.devhead{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--dark);color:#FFF}
+.devbody{min-height:190px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.act{height:44px;padding:0 16px;border-radius:8px;border:0;background:var(--ink);color:var(--surface);font-size:14px}
+.act.data{background:var(--sync);}
+.cm{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--surface-2)}
+.pin{flex:none;width:22px;height:22px;border-radius:11px 11px 11px 3px;background:var(--scen-line);color:#2B2000;font-size:11px;font-weight:700;line-height:22px;text-align:center}
+.overlay{position:fixed;inset:0;background:rgba(20,20,19,.38);display:flex;align-items:flex-start;justify-content:center;padding-top:90px;z-index:20}
+.modal{width:min(560px,92vw);background:var(--surface);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;max-height:80vh;overflow:auto}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--ink);color:#FFF;padding:10px 14px;border-radius:10px;display:flex;gap:10px;align-items:center;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.2);max-width:92vw}
+.toast button{height:28px;border-radius:6px;border:1px solid #555;background:transparent;color:#FFF;padding:0 10px}
+.toast button.go{background:var(--scen-line);border-color:var(--scen-line);color:#2B2000;font-weight:700}
+.judge{display:flex;gap:10px;align-items:center;padding:10px 14px;flex-wrap:wrap}
+input.txt{flex:1;min-width:200px;height:36px;padding:0 10px;border:1px solid var(--border-strong);border-radius:7px;font-family:inherit;font-size:13px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.prop{display:flex;gap:10px;text-align:left;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);width:100%}
+.prop.unread{background:#FFFBEB}
+ul.tight{margin:4px 0 0;padding-left:18px} ul.tight li{margin:2px 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="layer"></div>
+<script>
+// ---------- 명세서에서 생성된다고 가정한 그래프 (시안용 예시) ----------
+const LANES = { P: { name: 'POS', y: 34 }, C: { name: '손님 화면', y: 214 } };
+const NODES = {
+  sell:{l:'P',c:0,r:0,t:'Sell 열기'}, cart:{l:'P',c:1,r:0,t:'상품 담기'}, pay:{l:'P',c:2,r:0,t:'Checkout'},
+  cash:{l:'P',c:3,r:0,t:'현금'}, card:{l:'P',c:3,r:1,t:'카드'}, qris:{l:'P',c:3,r:2,t:'QRIS'},
+  qr:{l:'C',c:4,r:2,t:'QR 표시'}, numask:{l:'C',c:5,r:0,t:'번호 받기'},
+  type:{l:'C',c:6,r:0,t:'번호 입력'}, skip:{l:'C',c:6,r:1,t:'건너뛰기 (Skip)'},
+  askp:{l:'P',c:6,r:1,t:'Ask phone 칩'}, nowait:{l:'C',c:7,r:1,t:'번호 없이 대기'},
+  known:{l:'C',c:7,r:0,t:'기존 손님?',d:1}, earnK:{l:'C',c:8,r:0,t:'바로 적립'}, earnN:{l:'C',c:8,r:1,t:'가입 + 적립'},
+  done:{l:'C',c:9,r:0,t:'적립 완료 화면'}, thanks:{l:'C',c:10,r:0,t:'감사합니다'},
+  hand:{l:'P',c:10,r:0,t:'건네기 (Hand over)'}, reset:{l:'P',c:10,r:1,t:'초기화 아이콘'}, next:{l:'P',c:10,r:2,t:'다음 손님'}
+};
+// k: act=사람이 누름 · auto=두 화면 자동 연결 · timer=시간 경과 · data=분기(테스트 데이터로 결정)
+const EDGES = [
+  ['sell','cart','act'],['cart','pay','act'],['pay','cash','act'],['pay','card','act'],['pay','qris','act'],
+  ['qris','qr','auto'],['qr','numask','act','QR 결제됨 (시뮬)'],['cash','numask','auto'],['card','numask','auto'],
+  ['numask','type','act'],['numask','skip','act'],['numask','nowait','timer','⏱ 30초'],
+  ['skip','nowait','auto'],['nowait','askp','act','Ask phone 칩 누르기'],['askp','numask','auto'],['nowait','hand','act'],
+  ['type','known','auto'],['known','earnK','data','기존'],['known','earnN','data','신규'],
+  ['earnK','done','auto'],['earnN','done','auto'],['done','thanks','timer','⏱ 5초'],['done','hand','act'],
+  ['thanks','hand','act'],['thanks','reset','act'],['thanks','next','act']
+];
+const EXPECT = {
+  sell:'POS Sell 화면 · 오른쪽 위 주문 칩 #1', cart:'카트에 상품 · 합계 표시', pay:'Checkout · 결제 수단 3개',
+  cash:'받은 금액 입력 → 결제 완료', card:'EDC 승인 → 결제 완료', qris:'POS 에 QR 대기 표시',
+  qr:'손님 화면에 QR 과 금액이 크게', numask:'손님 화면: 포인트 받을 번호 키패드', type:'숫자패드 입력 · 번호 가림 표시',
+  skip:'번호 없이 진행 안내', askp:'손님 화면이 다시 번호 받기로', nowait:'손님 화면 대기 · POS 칩 Ask phone 켜짐',
+  known:'(자동 분기) 번호로 손님 조회', earnK:'바로 적립 · 포인트 표시', earnN:'가입 문구 + 적립',
+  done:'적립 완료 화면 · 받은 포인트', thanks:'감사합니다 화면', hand:'POS 다음 카트 · 손님 화면 Welcome',
+  reset:'두 화면 모두 처음 화면', next:'새 카트 #2'
+};
+const SCENARIOS = {
+  '53ca02d292': { name:'QRIS · 번호 재요청 · 신규 손님', seq:['sell','cart','pay','qris','qr','numask','skip','nowait','askp','numask','type','known','earnN','done','thanks','hand'], status:'판정 필요' },
+  '7be41c08aa': { name:'현금 · 기존 손님', seq:['sell','cart','pay','cash','numask','type','known','earnK','done','hand'], status:'통과' },
+  'c19d55e702': { name:'카드 · 번호 없이 건네기', seq:['sell','cart','pay','card','numask','nowait','hand'], status:'미실행' }
+};
+const SEED_COVER = [['sell','cart','pay','cash','numask','type','known','earnK','done','hand'],['sell','cart','pay','card','numask','type','known','earnK','done','thanks','reset']];
+
+// ---------- 상태 ----------
+const S = {
+  mode:'free', scen:null, walked:[], judged:{}, comments:[], nextN:1, draft:'', view:'code',
+  runs:[], showUntested:true, toast:null, modal:null, working:false,
+  props:[{ id:1, scen:'53ca02d292', base:'지금 코드', when:'11-30 17:40', read:false,
+    changes:['Re-enter·Ask again 을 Ask Phone 하나로 합침','적립 완료 5초 뒤 감사합니다','30초 무응답이면 번호 없이 대기'],
+    affects:['53ca02d292','c19d55e702'], approved:false }]
+};
+let toastTimer = null;
+
+// ---------- 그래프 계산 ----------
+const pos = (id) => { const n = NODES[id]; return { x: 96 + n.c * 112 + 50, y: LANES[n.l].y + 20 + n.r * 44 }; };
+const edgeOf = (a, b) => EDGES.find((e) => e[0] === a && e[1] === b);
+const outs = (id) => EDGES.filter((e) => e[0] === id);
+function geom(a, b) {
+  const A = pos(a), B = pos(b);
+  if (B.x - A.x > 60) {
+    const sx = A.x + 50, ex = B.x - 52, m = (sx + ex) / 2;
+    return { d: `M${sx} ${A.y} C${m} ${A.y} ${m} ${B.y} ${ex} ${B.y}`, mx: m, my: (A.y + B.y) / 2, lx: sx + 16, ly: A.y + (B.y - A.y) * 0.35 };
+  }
+  const dir = B.y < A.y ? -1 : 1, sy = A.y + dir * 17, ey = B.y - dir * 19;
+  return { d: `M${A.x} ${sy} C${A.x} ${sy + dir * 40} ${B.x} ${ey - dir * 40} ${B.x} ${ey}`, mx: (A.x + B.x) / 2, my: (sy + ey) / 2 };
+}
+const key = (a, b) => a + '>' + b;
+function covered() {
+  const set = new Set();
+  const add = (seq) => { for (let i = 1; i < seq.length; i++) set.add(key(seq[i-1], seq[i])); };
+  SEED_COVER.forEach(add); S.runs.forEach((r) => add(r.walked)); add(S.walked);
+  return set;
+}
+function matchLen() {
+  if (!S.scen) return 0; const q = SCENARIOS[S.scen].seq; let m = 0;
+  while (m < S.walked.length && m < q.length && S.walked[m] === q[m]) m++; return m;
+}
+
+// ---------- 걷기 ----------
+function step(id) {
+  S.walked.push(id);
+  let guard = 0;
+  while (guard++ < 10) { // 자동 연결(두 화면 동기화)은 바로 이어서 진행
+    const last = S.walked[S.walked.length - 1];
+    const auto = outs(last).filter((e) => e[2] === 'auto');
+    if (auto.length === 1 && outs(last).length === 1) S.walked.push(auto[0][1]); else break;
+  }
+  if (S.mode === 'free') {
+    const hit = Object.keys(SCENARIOS).find((k) => SCENARIOS[k].seq.join() === S.walked.join());
+    if (hit) toast(`테스트한 경로와 같은 시나리오를 찾았어 · ${hit} (${SCENARIOS[hit].name})`, [['적용', () => { S.mode = 'scenario'; S.scen = hit; say(`${hit} 로 세팅했어 · 아래에서 단계별로 판정해 줘`); }], ['무시', () => {}]]);
+  }
+  render();
+}
+function rewind(i) { S.walked = S.walked.slice(0, i + 1); Object.keys(S.judged).forEach((k) => { if (+k > i) delete S.judged[k]; }); say(`${i + 1}단계로 돌아갔어 (입력값 그대로)`); }
+function saveRun(reason) {
+  if (!S.walked.length) return '';
+  S.runs.push({ n: S.runs.length + 1, walked: S.walked.slice(), mode: S.mode, scen: S.scen });
+  const msg = `지금 하던 경로를 기록 ${S.runs.length}로 저장했어`;
+  S.walked = []; S.judged = {}; return msg;
+}
+
+// ---------- 알림·토스트 ----------
+function toast(text, actions) {
+  clearTimeout(toastTimer); S.toast = { text, actions: actions || [] };
+  if (!actions) toastTimer = setTimeout(() => { S.toast = null; render(); }, 4000);
+  render();
+}
+const say = (t) => toast(t);
+
+// ---------- 말풍선·보내기·승인 ----------
+function addComment(text) {
+  const t = (text || '').trim(); if (!t) return;
+  const last = S.walked[S.walked.length - 1];
+  const ti = S.target != null ? S.target : S.walked.length - 1;
+  S.comments.push({ n: S.nextN++, text: t, step: ti + 1, part: ti >= 0 ? NODES[S.walked[ti]].t : '시작 전', ver: verLabel(), sent: false, state: null });
+  S.draft = ''; S.target = null; render();
+}
+function verLabel() { return S.view === 'code' ? '지금 코드' : '제안 ' + S.view; }
+function send() {
+  const pend = S.comments.filter((c) => !c.sent); S.modal = null;
+  if (!pend.length) { say('보낼 말풍선이 없어'); return; }
+  pend.forEach((c) => { c.sent = true; });
+  S.working = true;
+  say(`말풍선 ${pend.length}개 + 단계 기록(부품 ID ${S.walked.length}줄)을 오케에게 보냈어 · 기다리지 말고 다른 테스트를 계속해`);
+  const scen = S.scen || '자유 테스트 경로';
+  setTimeout(() => {
+    const id = S.props.length + 1;
+    pend.forEach((c, i) => { c.state = (pend.length > 1 && i === pend.length - 1) ? '미반영 · 오케 질문 있음' : '반영됨 · 제안 ' + id; });
+    S.props.unshift({ id, scen, base: verLabel(), when: '방금', read: false, approved: false,
+      changes: pend.map((c) => `${c.part}: ${c.text}`),
+      affects: Object.keys(SCENARIOS).filter((k) => SCENARIOS[k].seq.some((n) => pend.some((c) => NODES[n] && NODES[n].t === c.part))) });
+    S.working = false;
+    toast(`오케 제안 ${id} 이 도착했어 · 종 아이콘에서 확인`);
+  }, 4500);
+  render();
+}
+function approveClick() {
+  if (S.comments.some((c) => !c.sent)) { S.modal = 'send'; render(); return; }
+  S.modal = 'impact'; render();
+}
+function impact() {
+  const k = S.view === 'code' ? 0 : +S.view;
+  const included = S.props.filter((p) => p.id <= k && !p.approved).sort((a, b) => a.id - b.id);
+  const changes = included.flatMap((p) => p.changes.map((c) => `제안 ${p.id} · ${c}`));
+  const aff = new Set(included.flatMap((p) => p.affects));
+  return { k, included, changes, aff: [...aff] };
+}
+function confirmApprove() {
+  const im = impact(); const msgs = [];
+  im.included.forEach((p) => { p.approved = true; });
+  im.aff.forEach((s) => { if (SCENARIOS[s] && s !== S.scen) SCENARIOS[s].status = '재테스트 필요'; });
+  if (S.mode === 'scenario' && S.scen) {
+    const allOk = SCENARIOS[S.scen].seq.every((_, i) => S.judged[i] === 'ok');
+    SCENARIOS[S.scen].status = allOk ? '통과' : '판정 미완';
+  }
+  if (S.mode === 'free' && S.walked.length && !Object.values(SCENARIOS).some((s) => s.seq.join() === S.walked.join())) {
+    const id = 'a8f2' + (Date.now() % 1000000).toString(16).padStart(6, '0');
+    SCENARIOS[id] = { name: '자유 테스트에서 저장 · ' + NODES[S.walked[S.walked.length - 1]].t + ' 까지', seq: S.walked.slice(), status: '통과' };
+    msgs.push(`지나간 길을 새 시나리오 ${id} 로 저장했어`);
+  }
+  S.modal = null;
+  say([`${verLabel()} 승인`, im.aff.length ? `재테스트 필요 ${im.aff.filter((s) => s !== S.scen).length}개 표시` : '', ...msgs].filter(Boolean).join(' · '));
+}
+
+// ---------- 화면 그리기 ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+function mapSVG() {
+  const cover = covered(), scenSeq = S.mode === 'scenario' && S.scen ? SCENARIOS[S.scen].seq : [];
+  const scenEdges = new Set(); for (let i = 1; i < scenSeq.length; i++) scenEdges.add(key(scenSeq[i-1], scenSeq[i]));
+  const W = 96 + 10 * 112 + 120, H = 360;
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="프로세스 맵"><defs>`;
+  [['g','var(--edge)'],['u','var(--edge-untested)'],['y','var(--scen-line)'],['w','var(--pass-line)'],['f','var(--fail-bd)'],['s','var(--sync)']].forEach(([n,c]) => {
+    s += `<marker id="m${n}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="${c}"/></marker>`; });
+  s += `</defs>`;
+  Object.entries(LANES).forEach(([k, L]) => {
+    s += `<rect x="6" y="${L.y - 18}" width="${W - 12}" height="150" rx="10" fill="var(--surface-2)" opacity=".55"/>`;
+    s += `<text x="16" y="${L.y + 4}" font-size="12" font-weight="700" fill="var(--muted)">${L.name}</text>`;
+  });
+  EDGES.forEach(([a, b, k, lab]) => {
+    const g = geom(a, b), tested = cover.has(key(a, b));
+    const col = k === 'auto' ? 'var(--sync)' : tested ? 'var(--edge)' : 'var(--edge-untested)';
+    const mk = k === 'auto' ? 's' : tested ? 'g' : 'u';
+    const dash = k === 'auto' ? '4 3' : (!tested && S.showUntested) ? '2 4' : '';
+    s += `<path d="${g.d}" fill="none" stroke="${col}" stroke-width="1.4" ${dash ? `stroke-dasharray="${dash}"` : ''} marker-end="url(#m${mk})"/>`;
+    if (lab && k !== 'act') s += `<text x="${k === 'data' ? (g.lx || g.mx) : g.mx}" y="${(k === 'data' ? (g.ly || g.my) : g.my) - 4}" font-size="11" text-anchor="middle" fill="${k === 'data' ? 'var(--sync)' : 'var(--muted)'}" font-weight="600">${esc(lab)}</text>`;
+  });
+  scenSeq.forEach((n, i) => { if (i) s += `<path d="${geom(scenSeq[i-1], n).d}" fill="none" stroke="var(--scen-line)" stroke-width="3" stroke-dasharray="7 5" opacity=".9" marker-end="url(#my)"/>`; });
+  S.walked.forEach((n, i) => { if (i) { const bad = S.judged[i] === 'bad'; s += `<path d="${geom(S.walked[i-1], n).d}" fill="none" stroke="${bad ? 'var(--fail-bd)' : 'var(--pass-line)'}" stroke-width="2.6" marker-end="url(#m${bad ? 'f' : 'w'})"/>`; } });
+  const nextScen = scenSeq[matchLen()] && matchLen() === S.walked.length ? scenSeq[matchLen()] : null;
+  Object.entries(NODES).forEach(([id, n]) => {
+    const p = pos(id), idx = []; S.walked.forEach((w, i) => { if (w === id) idx.push(i); });
+    const walked = idx.length > 0, inScen = scenSeq.includes(id);
+    const verdicts = idx.map((i) => S.judged[i]);
+    let bg = 'var(--surface)', bd = 'var(--border-strong)', fg = 'var(--ink)', sw = 1;
+    if (inScen) { bg = 'var(--scen-bg)'; bd = 'var(--scen-bd)'; fg = 'var(--scen-fg)'; }
+    if (walked) { bg = 'var(--walk-bg)'; bd = 'var(--pass-bd)'; fg = 'var(--pass-fg)'; sw = 1.6; }
+    if (verdicts.includes('ok')) { bg = 'var(--pass-bg)'; }
+    if (verdicts.includes('bad')) { bg = 'var(--fail-bg)'; bd = 'var(--fail-bd)'; fg = 'var(--fail-fg)'; }
+    if (id === nextScen) { sw = 2.6; }
+    const click = walked ? `onclick="rewind(${idx[idx.length - 1]});render()" style="cursor:pointer"` : '';
+    s += `<g ${click}><title>${esc(n.t)}${walked ? ' · 눌러서 이 단계로 돌아가기' : ''}</title>`;
+    if (n.d) s += `<polygon points="${p.x - 50},${p.y} ${p.x},${p.y - 20} ${p.x + 50},${p.y} ${p.x},${p.y + 20}" fill="${bg}" stroke="${bd}" stroke-width="${sw}"/>`;
+    else s += `<rect x="${p.x - 50}" y="${p.y - 16}" width="100" height="32" rx="8" fill="${bg}" stroke="${bd}" stroke-width="${sw}"/>`;
+    s += `<text x="${p.x}" y="${p.y + 4}" font-size="${n.t.length > 9 ? 10.5 : 12}" text-anchor="middle" fill="${fg}" font-weight="${walked ? 700 : 500}">${esc(n.t)}</text>`;
+    if (walked) {
+      const lab = idx.map((i) => i + 1).join('·'), w = Math.max(18, lab.length * 6.5 + 8);
+      const mark = verdicts.includes('bad') ? '✕' : verdicts.every((v) => v === 'ok') && S.mode === 'scenario' ? '✓' : '';
+      s += `<rect x="${p.x - 56}" y="${p.y - 25}" width="${w}" height="16" rx="8" fill="${verdicts.includes('bad') ? 'var(--fail-bd)' : 'var(--pass-line)'}"/>`;
+      s += `<text x="${p.x - 56 + w / 2}" y="${p.y - 13}" font-size="10" text-anchor="middle" fill="#FFF" font-weight="700">${lab}</text>`;
+      if (mark) s += `<text x="${p.x + 42}" y="${p.y - 10}" font-size="12" text-anchor="middle" fill="${mark === '✕' ? 'var(--fail-bd)' : 'var(--pass-line)'}" font-weight="700">${mark}</text>`;
+    }
+    s += `</g>`;
+  });
+  return s + `</svg>`;
+}
+function available() {
+  const last = S.walked[S.walked.length - 1];
+  if (!last) return [{ to: 'sell', label: NODES.sell.t, lane: 'P', k: 'act' }];
+  return outs(last).map(([a, b, k, lab]) => ({ to: b, k, lane: k === 'data' ? 'C' : NODES[b].l, label: k === 'data' ? `테스트 데이터: ${lab} 손님 번호` : (lab && k === 'act' ? lab : NODES[b].t) }));
+}
+function device(lane) {
+  const av = available().filter((a) => a.lane === lane && (a.k === 'act' || a.k === 'data'));
+  const lastHere = [...S.walked].reverse().find((n) => NODES[n].l === lane);
+  const done = S.walked.length && !outs(S.walked[S.walked.length - 1]).length;
+  const title = lastHere ? NODES[lastHere].t : (lane === 'P' ? 'Sell 화면' : 'Welcome');
+  let html = `<div class="card dev" style="border-color:${av.length ? 'var(--pass-bd)' : 'var(--border)'}"><div class="devhead"><b>${LANES[lane].name}</b><span class="small" style="opacity:.75">${lane === 'P' ? 'iPad Pro 11 가로' : 'iPad 세로'}</span><span style="flex:1"></span><span class="small" style="opacity:.75">${av.length ? '지금 조작 가능' : '대기'}</span></div><div class="devbody">`;
+  html += `<div style="font-size:18px;font-weight:700">${esc(title)}</div>`;
+  html += `<div class="small muted">${av.length ? '실제 앱에서는 화면 속 버튼을 누름 · 시안에서는 갈 수 있는 길만 버튼으로 표시' : (lane === 'C' ? 'POS 결제가 진행되면 이 화면이 자동으로 같이 움직여야 해 (보라 점선 = 두 화면 연결)' : '손님 화면 진행 중')}</div>`;
+  html += `<div class="row">` + av.map((a) => `<button class="act ${a.k === 'data' ? 'data' : ''}" onclick="pick('${a.to}','${a.k}')">${esc(a.label)}</button>`).join('') + `</div>`;
+  if (done && lane === 'P') html += `<div class="row"><span class="muted">경로 끝 · 승인하거나 말풍선을 달아 줘</span><button class="btn" onclick="S.walked=[];S.judged={};render()">처음부터</button></div>`;
+  return html + `</div></div>`;
+}
+function pick(to) { step(to); }
+function timerEdge() { const last = S.walked[S.walked.length - 1]; return last ? outs(last).find((e) => e[2] === 'timer') : null; }
+
+function render() {
+  const unsent = S.comments.filter((c) => !c.sent).length, unread = S.props.filter((p) => !p.read).length;
+  const te = timerEdge(), scenOn = S.mode === 'scenario' && S.scen, m = matchLen();
+  const cover = covered(), untested = EDGES.filter((e) => !cover.has(key(e[0], e[1]))).length;
+  let h = '';
+  // 상단 바
+  h += `<div class="row"><b style="font-size:16px">설계심</b><span class="muted">MEROS · POS ↔ 손님 화면</span>
+    <span class="seg" style="margin-left:8px"><button class="${S.mode === 'free' ? 'on' : ''}" onclick="setMode('free')">자유 테스트</button><button class="${S.mode === 'scenario' ? 'on' : ''}" onclick="setMode('scenario')">시나리오</button></span>
+    <button class="btn" ${te ? '' : 'disabled'} onclick="skipTime()" title="시간이 지나야 넘어가는 단계를 바로 넘김">⏱ 시간 건너뛰기${te ? ' (' + esc(te[3].replace('⏱ ', '')) + ')' : ''}</button>
+    <span style="flex:1"></span>
+    ${S.working ? '<span class="pill p-gray">오케 작업 중</span>' : ''}
+    <button class="bell" aria-label="오케 제안 알림" onclick="S.modal='bell';render()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>${unread ? `<span class="badge">${unread}</span>` : ''}</button>
+    <button class="btn warn" onclick="send()">오케에게 보내기 (${unsent})</button>
+    <select aria-label="화면 버전" onchange="S.view=this.value;render()"><option value="code" ${S.view === 'code' ? 'selected' : ''}>지금 코드</option>${S.props.slice().sort((a,b)=>a.id-b.id).map((p) => `<option value="${p.id}" ${S.view == p.id ? 'selected' : ''}>제안 ${p.id}${p.approved ? ' · 승인됨' : ''}</option>`).join('')}</select>
+    <button class="btn primary" onclick="approveClick()">이 버전 승인</button></div>`;
+  // 시나리오 바
+  h += `<div class="card row" style="padding:10px 14px"><b>시나리오</b>`;
+  if (scenOn) {
+    const sc = SCENARIOS[S.scen], off = S.walked.length > m;
+    const ok = Object.values(S.judged).filter((v) => v === 'ok').length, bad = Object.values(S.judged).filter((v) => v === 'bad').length;
+    h += `<select aria-label="시나리오 선택" onchange="chooseScen(this.value)">${Object.entries(SCENARIOS).map(([k, v]) => `<option value="${k}" ${k === S.scen ? 'selected' : ''}>${k} · ${esc(v.name)} — ${v.status}</option>`).join('')}</select>
+      <span class="pill ${off ? 'p-fail' : m === sc.seq.length ? 'p-pass' : 'p-scen'}">${off ? '시나리오에서 벗어남' : `길 ${m}/${sc.seq.length}`}</span>
+      <span class="pill p-pass">✓ ${ok}</span><span class="pill p-fail">✕ ${bad}</span>
+      <span class="small muted" style="flex-basis:100%">${sc.seq.map((n) => esc(NODES[n].t)).join(' → ')}</span>`;
+  } else {
+    h += `<span class="muted">없음 — 자유 테스트 중이야. 지나간 길이 저장된 시나리오와 같아지면 알려 줄게.</span><span style="flex:1"></span>
+      <select aria-label="시나리오 고르기" onchange="if(this.value)chooseScen(this.value)"><option value="">시나리오 고르기…</option>${Object.entries(SCENARIOS).map(([k, v]) => `<option value="${k}">${k} · ${esc(v.name)} — ${v.status}</option>`).join('')}</select>`;
+  }
+  if (S.runs.length) h += `<span class="small muted">기록 ${S.runs.length}개 저장됨</span>`;
+  h += `</div>`;
+  // 프로세스 맵
+  h += `<div class="card" style="padding:10px 14px"><div class="row" style="margin-bottom:4px"><b>프로세스 맵</b><span class="small muted">명세서 specs/screens/cd-flow.md 에서 자동 생성 (시안은 예시 데이터) · 지나간 칸을 누르면 그 단계로 돌아가</span><span style="flex:1"></span>
+    <label class="small"><input type="checkbox" ${S.showUntested ? 'checked' : ''} onchange="S.showUntested=this.checked;render()"> 안 가본 길 표시</label><span class="pill p-gray">안 가본 길 ${untested}개</span></div>
+    <div class="legend"><span><i class="sw" style="background:var(--surface);border-color:var(--border-strong)"></i>아직 안 감</span><span><i class="sw" style="background:var(--scen-bg);border-color:var(--scen-bd)"></i>시나리오가 원하는 길</span><span><i class="sw" style="background:var(--walk-bg);border-color:var(--pass-bd)"></i>지나감 · 판정 전</span><span><i class="sw" style="background:var(--pass-bg);border-color:var(--pass-bd)"></i>✓ 화면 맞음</span><span><i class="sw" style="background:var(--fail-bg);border-color:var(--fail-bd)"></i>✕ 화면 틀림</span><span>◇ 데이터로 갈리는 분기</span><span style="color:var(--sync)">┅ 두 화면 자동 연결</span><span>┈ 한 번도 테스트 안 된 길</span></div>
+    <div class="mapbox">${mapSVG()}</div></div>`;
+  // 판정 띠
+  if (scenOn) {
+    const sc = SCENARIOS[S.scen]; let j = -1;
+    for (let i = 0; i < S.walked.length; i++) if (!S.judged[i]) { j = i; break; }
+    h += `<div class="card judge" style="border-color:var(--scen-bd)"><b>기대 결과 판정</b>`;
+    if (j < 0) h += `<span class="muted">${S.walked.length ? '지나간 단계 모두 판정했어.' : '시나리오 첫 단계부터 눌러 봐.'} ${m < sc.seq.length && S.walked.length === m ? '다음 칸: ' + esc(NODES[sc.seq[m]].t) : ''}</span>`;
+    else h += `<span class="pill p-scen">${j + 1}단계 · ${esc(NODES[S.walked[j]].t)}</span><span>이때 화면에 <b>${esc(EXPECT[S.walked[j]])}</b> 이(가) 나와야 해</span><span style="flex:1"></span>
+      <button class="btn" style="border-color:var(--pass-bd);color:var(--pass-fg)" onclick="judge(${j},'ok')">✓ 맞아</button><button class="btn" style="border-color:var(--fail-bd);color:var(--fail-fg)" onclick="judge(${j},'bad')">✕ 달라 → 말풍선</button>`;
+    h += `</div>`;
+  }
+  // 기기
+  h += `<div class="grid2">${device('P')}${device('C')}</div>`;
+  // 말풍선 + 오케 제안
+  const sel = S.view === 'code' ? null : S.props.find((p) => p.id == S.view);
+  h += `<div class="grid2"><div class="card" style="padding:10px 14px"><div class="row"><b>말풍선</b><span class="small muted">${S.comments.length}개 · 안 보낸 것 ${unsent} · 보낼 때 단계 기록(부품 ID)이 자동으로 같이 감</span></div>
+    <div class="row" style="margin:8px 0"><input class="txt" id="draft" placeholder="${esc((S.walked.length ? NODES[S.walked[S.walked.length - 1]].t : '시작 전') + ' · ' + verLabel())} 에 대해 바뀌어야 할 점" value="${esc(S.draft)}" oninput="S.draft=this.value" onkeydown="if(event.key==='Enter')addComment(this.value)"><button class="btn warn" onclick="addComment(document.getElementById('draft').value)">말풍선 달기</button></div>`;
+  h += S.comments.length ? S.comments.map((c) => `<div class="cm"><span class="pin">${c.n}</span><div style="flex:1"><div>${esc(c.text)}</div><div class="small muted">${c.step}단계 · ${esc(c.part)} · ${esc(c.ver)} · ${c.sent ? '보냄' : '안 보냄'}${c.state ? ` · <span class="pill ${c.state.startsWith('반영') ? 'p-pass' : 'p-fail'}">${esc(c.state)}</span>` : ''}</div></div><button class="btn" style="height:28px" onclick="S.comments=S.comments.filter(x=>x.n!==${c.n});render()">삭제</button></div>`).join('') : `<div class="small muted">아직 없어.</div>`;
+  h += `</div><div class="card" style="padding:10px 14px"><b>오케 제안</b>`;
+  if (sel) h += `<div style="margin-top:6px"><span class="pill p-scen">제안 ${sel.id}</span> <span class="small muted">시나리오 ${esc(sel.scen)} · 기준 ${esc(sel.base)} · ${esc(sel.when)}${sel.approved ? ' · 승인됨' : ''}</span></div><div class="small" style="margin-top:8px;font-weight:600">바뀐 점</div><ul class="tight">${sel.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul><div class="small" style="margin-top:6px;font-weight:600">영향 받는 시나리오</div><div class="row" style="margin-top:4px">${sel.affects.length ? sel.affects.map((a) => `<span class="pill p-gray">${esc(a)}</span>`).join('') : '<span class="small muted">없음</span>'}</div>`;
+  else h += `<div class="small muted" style="margin-top:6px;line-height:1.6">지금 코드를 보는 중. 말풍선을 보내면 오케가 작업하는 동안 다른 테스트를 계속해. 끝나면 종 아이콘에 숫자가 떠.</div>`;
+  h += `</div></div>`;
+  document.getElementById('app').innerHTML = h;
+  // 레이어: 토스트·모달
+  let L = '';
+  if (S.toast) L += `<div class="toast" role="status"><span>${esc(S.toast.text)}</span>${S.toast.actions.map((a, i) => `<button class="${i === 0 ? 'go' : ''}" onclick="toastAct(${i})">${esc(a[0])}</button>`).join('')}</div>`;
+  if (S.modal === 'send') L += `<div class="overlay"><div class="modal" role="dialog" aria-label="보낼 말풍선"><b style="font-size:15px">오케에게 보낼 말풍선이 ${unsent}개 있어</b><div>지금 보낼까? 보내면 오케가 제안을 만드는 동안 다른 테스트를 계속해도 돼.</div><div class="row" style="justify-content:flex-end"><button class="btn" onclick="S.modal='impact';render()">나중에 · 승인으로 계속</button><button class="btn primary" onclick="send()">지금 보내기</button></div></div></div>`;
+  if (S.modal === 'impact') {
+    const im = impact();
+    L += `<div class="overlay"><div class="modal" role="dialog" aria-label="승인 영향"><b style="font-size:15px">${esc(verLabel())} 승인</b>`;
+    L += im.k ? `<div class="small" style="font-weight:600">제안 1~${im.k} 누적 변경 (아직 승인 안 된 것 ${im.included.length}개)</div><ul class="tight">${im.changes.map((c) => `<li>${esc(c)}</li>`).join('') || '<li>새 변경 없음</li>'}</ul>
+      <div class="small" style="font-weight:600">이 변경으로 다시 테스트해야 하는 시나리오</div><div style="display:flex;flex-direction:column;gap:4px">${im.aff.map((a) => `<div class="row"><span class="mono">${esc(a)}</span><span>${esc(SCENARIOS[a] ? SCENARIOS[a].name : '')}</span><span class="pill ${a === S.scen ? 'p-pass' : 'p-fail'}">${a === S.scen ? '지금 시나리오 · 판정 결과 반영' : '재테스트 필요'}</span></div>`).join('') || '<span class="small muted">없음</span>'}</div>`
+      : `<div class="small muted">지금 코드 승인 = 바뀐 것 없음. 이 시나리오가 지금 동작대로 맞다는 기록만 남겨.</div>`;
+    if (S.mode === 'free' && S.walked.length) L += `<div class="small" style="background:var(--surface-2);padding:8px 10px;border-radius:8px">자유 테스트 경로(${S.walked.length}단계)를 새 시나리오로 저장하면서 승인해.</div>`;
+    L += `<div class="row" style="justify-content:flex-end"><button class="btn" onclick="S.modal=null;render()">취소</button><button class="btn primary" onclick="confirmApprove()">승인</button></div></div></div>`;
+  }
+  if (S.modal === 'bell') {
+    L += `<div class="overlay" style="justify-content:flex-end;padding-right:20px;padding-top:60px" onclick="if(event.target===this){S.modal=null;render()}"><div class="modal" role="dialog" aria-label="오케 제안 목록"><div class="row"><b style="font-size:15px;flex:1">오케 제안</b><button class="btn" aria-label="닫기" onclick="S.modal=null;render()">닫기</button></div>`;
+    L += S.props.map((p) => `<button class="prop ${p.read ? '' : 'unread'}" onclick="openProp(${p.id})"><span style="flex:none;width:8px;height:8px;margin-top:6px;border-radius:4px;background:${p.read ? 'var(--border-strong)' : 'var(--notice)'}"></span><span style="flex:1"><b>제안 ${p.id}</b> · 시나리오 ${esc(p.scen)}${p.approved ? ' · 승인됨' : ''}<br><span class="small muted">${esc(p.when)} · 기준 ${esc(p.base)} · 영향 시나리오 ${p.affects.length}개</span><br><span class="small">${esc(p.changes[0])}${p.changes.length > 1 ? ` 외 ${p.changes.length - 1}건` : ''}</span></span></button>`).join('');
+    L += `</div></div>`;
+  }
+  document.getElementById('layer').innerHTML = L;
+}
+// ---------- 핸들러 ----------
+function setMode(m) {
+  if (m === S.mode) return;
+  if (m === 'scenario' && !S.scen) { S.scen = '53ca02d292'; }
+  const msg = saveRun();
+  S.mode = m; if (msg) say(msg); else render();
+}
+function chooseScen(k) { const msg = saveRun(); S.mode = 'scenario'; S.scen = k; say((msg ? msg + ' · ' : '') + `${k} 시나리오를 골랐어`); }
+function skipTime() { const e = timerEdge(); if (e) { step(e[1]); } }
+function judge(i, v) {
+  S.judged[i] = v;
+  if (v === 'bad') { S.target = i; S.draft = `✕ ${NODES[S.walked[i]].t}: `; render(); const d = document.getElementById('draft'); d.focus(); d.setSelectionRange(d.value.length, d.value.length); }
+  else render();
+}
+function toastAct(i) { const a = S.toast.actions[i]; S.toast = null; a[1](); render(); }
+function openProp(id) {
+  const p = S.props.find((x) => x.id === id); p.read = true;
+  const msg = saveRun(); S.view = String(id); S.modal = null;
+  if (SCENARIOS[p.scen]) { S.mode = 'scenario'; S.scen = p.scen; }
+  say((msg ? msg + ' · ' : '') + `제안 ${id} 을 열었어 · 시나리오 ${p.scen}`);
+}
+render();
+</script>
+</body>
+</html>
