@@ -1,7 +1,8 @@
 {
   "id": "R0-1201-I",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-01T12:38:58.051Z",
-  "note": "runner-v8.8.0 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1201-I.log"
+  "state": "blocked",
+  "at": "2026-12-01T12:39:41.017Z",
+  "note": "runner-v8.8.0 bg exit 143 · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1201-I.log",
+  "blocked_by": "kyu"
 }
