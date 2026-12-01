@@ -1,0 +1,135 @@
+# M1-1201-M · R-α7 헌장 검사 CI
+# 모드: 보고 전용 (위반 0 되면 enforce 전환 예정)
+# 회귀 방지: PR 의 위반 합계가 main 기준보다 늘면 실패
+# fork PR 에서는 write 권한 없어 코멘트 스텝 건너뜀
+
+name: sim-charter-check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sim-charter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  charter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run charter check (PR HEAD / push HEAD)
+        id: check_head
+        run: |
+          bash scripts/sim-charter-check.sh --mode report | tee /tmp/charter-head.txt
+          TOTAL=$(grep '^CHARTER_VIOLATIONS:' /tmp/charter-head.txt | grep -oE 'TOTAL:[0-9]+' | grep -oE '[0-9]+$')
+          echo "total=${TOTAL:-0}" >> "$GITHUB_OUTPUT"
+
+      # main 기준 위반 수 (PR 이벤트 전용)
+      - name: Run charter check (main baseline)
+        id: check_main
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin main --depth=1
+          git worktree add /tmp/main-charter FETCH_HEAD
+          bash /tmp/main-charter/scripts/sim-charter-check.sh --mode report \
+            | tee /tmp/charter-main.txt
+          git worktree remove /tmp/main-charter
+          TOTAL=$(grep '^CHARTER_VIOLATIONS:' /tmp/charter-main.txt | grep -oE 'TOTAL:[0-9]+' | grep -oE '[0-9]+$')
+          echo "total=${TOTAL:-0}" >> "$GITHUB_OUTPUT"
+
+      - name: Build comment body
+        id: build_comment
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_TOTAL: ${{ steps.check_head.outputs.total }}
+          MAIN_TOTAL: ${{ steps.check_main.outputs.total }}
+        run: |
+
+          if [ "$HEAD_TOTAL" -gt "$MAIN_TOTAL" ]; then
+            STATUS=":red_circle: REGRESSION (+$((HEAD_TOTAL - MAIN_TOTAL)))"
+          elif [ "$HEAD_TOTAL" -eq 0 ]; then
+            STATUS=":white_check_mark: PASS (0 위반)"
+          else
+            STATUS=":yellow_circle: REPORT ($HEAD_TOTAL 위반 · 증가 없음)"
+          fi
+
+          TABLE=$(grep -A 10 '^#.*검사' /tmp/charter-head.txt | head -15 || true)
+          [ -z "$TABLE" ] && TABLE=$(tail -20 /tmp/charter-head.txt)
+
+          {
+            echo "body<<COMMENT_EOF"
+            echo "### 헌장 검사 결과 · $STATUS"
+            echo "(모드: report-only · main 기준: ${MAIN_TOTAL} → PR: ${HEAD_TOTAL})"
+            echo ""
+            echo "<details><summary>세부 출력</summary>"
+            echo ""
+            echo '```'
+            echo "$TABLE"
+            echo '```'
+            echo "</details>"
+            echo ""
+            echo "> 보고 전용 모드 (R-α7) · 위반 0 되면 enforce 전환 예정"
+            echo "COMMENT_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # 같은 봇 코멘트 갱신 · fork PR 제외
+      - name: Upsert PR comment
+        if: >
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        env:
+          BODY: ${{ steps.build_comment.outputs.body }}
+        with:
+          script: |
+            const body = process.env.BODY;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+            });
+            const existing = comments.find(c =>
+              c.user.login === 'github-actions[bot]' &&
+              c.body.includes('헌장 검사 결과')
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.payload.pull_request.number,
+                body,
+              });
+            }
+
+      # 회귀 방지: main 보다 위반 수 늘면 실패
+      - name: Regression gate
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_TOTAL: ${{ steps.check_head.outputs.total }}
+          MAIN_TOTAL: ${{ steps.check_main.outputs.total }}
+        run: |
+          echo "head=$HEAD_TOTAL  main=$MAIN_TOTAL"
+          if [ "$HEAD_TOTAL" -gt "$MAIN_TOTAL" ]; then
+            echo "FAIL: 위반 수 증가 (main=$MAIN_TOTAL → PR=$HEAD_TOTAL)"
+            exit 1
+          fi
+          echo "OK: 위반 수 증가 없음"
