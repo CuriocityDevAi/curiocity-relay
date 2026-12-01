@@ -150,52 +150,60 @@ test('B Kyu 순서 — CD 클릭·POS 판매·현금·결제후CD·QRIS', async 
     }
     await shot(page, 'B-01-cd-clicks');
 
-    // POS: 첫 번째 상품 타일 클릭
+    // POS: 첫 번째 상품 타일 클릭 (진짜 fork · app/(tabs)/sell.tsx:191 `product-handle_<h>_card`)
     let posAddOk = false;
     try {
-      const tile = posFrame.locator('[data-testid^="product-"]').first();
+      const tile = posFrame.locator('[data-testid^="product-handle_"][data-testid$="_card"]').first();
       await tile.click({ timeout: 10_000 });
       posAddOk = true;
     } catch (e) {
       // 상품 타일 없을 수 있음 — sim:ui fallback
       await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'product-americano', name: 'Americano', screen: '/sell', t: Date.now() }, '*'));
     }
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
     await shot(page, 'B-02-pos-add-product');
 
-    // 상세 Add to cart
+    // 상세 Add to cart (진짜 fork · app/product-details.tsx:303 `product-detail-add-to-cart`)
     try {
-      const addBtn = posFrame.locator('[data-testid="add-to-cart"], button:has-text("Add to cart"), button:has-text("장바구니")').first();
+      const addBtn = posFrame.locator('[data-testid="product-detail-add-to-cart"]').first();
       await addBtn.click({ timeout: 5_000 });
     } catch (_) {
-      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'add-to-cart', name: 'Add to cart', screen: '/product', t: Date.now() }, '*'));
+      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'product-detail-add-to-cart', name: 'Add to cart', screen: '/product', t: Date.now() }, '*'));
     }
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(600);
 
-    // Checkout
+    // Cart 시트 열기 (진짜 fork · app/(tabs)/sell.tsx:443 CartBottomBar · components/cart/CartBottomBar.tsx:33 `cart-bottom-bar`)
     try {
-      const checkoutBtn = posFrame.locator('[data-testid="checkout-button"], button:has-text("Checkout"), button:has-text("결제")').first();
+      const bar = posFrame.locator('[data-testid="cart-bottom-bar"]').first();
+      await bar.click({ timeout: 5_000 });
+      await page.waitForTimeout(500);
+    } catch (_) {}
+
+    // Checkout (진짜 fork · components/cart/CartPanel.tsx:743 `cart-pay` — Cart 시트 하단 "Checkout" 버튼)
+    try {
+      const checkoutBtn = posFrame.locator('[data-testid="cart-pay"]').first();
       await checkoutBtn.click({ timeout: 5_000 });
     } catch (_) {
-      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'checkout-button', name: 'Checkout', screen: '/cart', t: Date.now() }, '*'));
+      await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'cart-pay', name: 'Checkout', screen: '/cart', t: Date.now() }, '*'));
     }
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(800);
     await shot(page, 'B-03-checkout');
 
-    // B-qris: Checkout 결제 수단 화면에서 QRIS 먼저 시도 → QR 화면 확인 → 취소 후 현금으로 복귀
+    // B-qris: Checkout 화면 B안 `[Cash] [Card] [QRIS]` 중 QRIS 선탭 → QR 화면 확인 → 뒤로 돌아가 현금 흐름
+    // 진짜 fork · app/checkout/[draftOrderId].tsx:450 `checkout-pay-qris` → tender-qris/[draftOrderId].tsx
     let qrisOk = false;
     try {
-      const qrisBtn = posFrame.locator('[data-testid*="qris"], button:has-text("QRIS"), button:has-text("QR")').first();
-      if (await qrisBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      const qrisBtn = posFrame.locator('[data-testid="checkout-pay-qris"]').first();
+      if (await qrisBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
         await qrisBtn.click();
-        await page.waitForTimeout(800);
+        await page.waitForTimeout(1_000);
         const qrisBody = await posFrame.locator('body').textContent({ timeout: 3_000 }).catch(() => '');
         qrisOk = /qr|qris/i.test(qrisBody);
         await shot(page, 'B-qris-screen');
-        // 뒤로 가기 (취소) → 현금 흐름을 이어가기 위해
+        // 뒤로 가기 → 현금 흐름을 이어가기 위해
         try {
-          await posFrame.locator('[data-testid="back-button"], button:has-text("Cancel"), button:has-text("Back"), button:has-text("취소"), button:has-text("뒤로")').first().click({ timeout: 2_000 });
-          await page.waitForTimeout(400);
+          await posFrame.locator('[data-testid="back-button"], [aria-label="Back"], [aria-label="back"], button:has-text("Cancel"), button:has-text("Back")').first().click({ timeout: 2_000 });
+          await page.waitForTimeout(500);
         } catch (_) {}
       }
     } catch (_) {}
