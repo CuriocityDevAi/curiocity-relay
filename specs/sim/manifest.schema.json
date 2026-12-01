@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curiocity.dev/sim/manifest.schema.json",
   "title": "sim app manifest",
-  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). 초안 — M0-1201-H · 헌장 v0.2 반영.",
+  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). v0.2 — M0-1201-I · 두 어댑터(sample-toy · meros-pos-cd) 실증 반영 (flow 스키마 함께 bump · CHANGELOG 참조). manifest 스키마 자체는 필드 변경 없음 — 이번 bump 는 flow 쪽에서 cells→spec_refs 이름 변경 및 machine_id/extra_events/undecided/is_initial/is_terminal 정식 편입.",
   "type": "object",
   "required": ["id", "title", "version", "lanes", "boot", "flows"],
   "additionalProperties": false,
