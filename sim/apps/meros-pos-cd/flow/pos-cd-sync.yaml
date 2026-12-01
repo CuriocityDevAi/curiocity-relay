@@ -346,12 +346,27 @@ steps:
   # ── D. Paid phase
   - id: PAID-CASE1-RECEIPT-FULL
     kind: state
+    lane: [pos, cd]
     expect:
       cd_shows: "receipt-full (영수증 전체) → payment-complete → 3초 뒤 keypad sheet"
       pos_chip: "① Ask phone (회색 · pill)"
       locked: "없음"
       server_saved: "payment_phase=paid"
     spec_refs: [PAY-PAID-CASE1-01, PAY-PAID-RECEIPT-01]
+    # R-α5b · M0-1201-Q · A9: POS 레인이 꺼진 구성(--lanes cd)에서 driver 가
+    # 진짜 storeport admin API 로 현금 결제를 발화. 가짜 응답 금지(A1).
+    # 근거(storeport):
+    #   apps/commerce-core/src/api/admin/pos/orders/[id]/tenders/route.ts:46
+    #     "provider_id: 'pp_cash_default' | 'pp_edc_manual_default'"
+    #   apps/commerce-core/src/api/admin/pos/orders/[id]/tenders/route.ts:87-91
+    #     ALLOWED_PROVIDERS = pp_cash_default · pp_edc_manual_default · pp_xendit_qris_default
+    #   apps/commerce-core/src/api/admin/pos/orders/[id]/tenders/route.ts:54
+    #     register_session_id?: string (body)
+    # ${order_id} · ${register_session_id} · ${total} 는 driver CLI 의 --var 로 전달.
+    # 토큰 주입은 sim/core/observer/http-proxy.mjs:83-85 (shell_port 경유).
+    drive_via:
+      http:
+        - 'POST /admin/pos/orders/${order_id}/tenders {"provider_id":"pp_cash_default","amount":${total},"input":{"received_amount":${total}},"register_session_id":"${register_session_id}","order_type":"takeaway"}'
     next:
       - to: PAID-ENTERING
         on_event: PHONE_ASKED

@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { URL } from 'node:url';
-import { loadManifest, loadFlowsForApp, resolveLanes } from './manifest.mjs';
+import { loadManifest, loadFlowsForApp, resolveLanes, expandPlaceholders } from './manifest.mjs';
 
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
 const METRIC_DIR = path.join(HOME, 'curiocity-live', 'metrics');
@@ -83,7 +83,7 @@ async function doFetch(baseUrl, spec) {
   return { url, status: res.status, ms, bodyText };
 }
 
-export async function driveStep({ manifest, flows, stepId, baseUrl, offLanes = null, log = true }) {
+export async function driveStep({ manifest, flows, stepId, baseUrl, offLanes = null, vars = {}, log = true }) {
   const flow = flows.find((f) => (f.spec?.steps ?? []).some((s) => s.id === stepId));
   if (!flow) throw new Error(`[driver] 단계 없음: ${stepId}`);
   const step = flow.spec.steps.find((s) => s.id === stepId);
@@ -95,12 +95,24 @@ export async function driveStep({ manifest, flows, stepId, baseUrl, offLanes = n
     const sl = stepLanes(step);
     const hit = sl.some((l) => offLanes.includes(l));
     if (!hit) {
-      // 이 단계가 꺼진 레인 소속 아님 → 구동하지 않음 (A9 범위 밖).
       return { stepId, skipped: 'lane-on', results: [] };
     }
   }
   const results = [];
-  for (const decl of decls) {
+  for (const rawDecl of decls) {
+    // R-α5b · M0-1201-Q: ${order_id} 같은 동적 파라미터를 CLI --var 로 받아 치환.
+    // 미제공 변수는 가짜 호출을 유발할 수 있으므로 명시적 실패(A1).
+    if (typeof rawDecl === 'string') {
+      const missing = [];
+      for (const m of rawDecl.matchAll(/\$\{([^}]+)\}/g)) {
+        const key = m[1];
+        if (vars[key] == null) missing.push(key);
+      }
+      if (missing.length > 0) {
+        throw new Error(`[driver] 미해결 placeholder: ${rawDecl} · 누락 변수: ${missing.join(',')} — --var key=value 로 전달 필요`);
+      }
+    }
+    const decl = expandPlaceholders(rawDecl, vars);
     const spec = parseHttpSpec(decl);
     if (!spec) throw new Error(`[driver] drive_via.http 선언 파싱 실패: ${decl}`);
     const res = await doFetch(baseUrl, spec);
@@ -110,7 +122,7 @@ export async function driveStep({ manifest, flows, stepId, baseUrl, offLanes = n
   return { stepId, results };
 }
 
-export async function driveOffLanes({ manifest, flows, offLanes, baseUrl, log = true }) {
+export async function driveOffLanes({ manifest, flows, offLanes, baseUrl, vars = {}, log = true }) {
   if (!Array.isArray(offLanes) || offLanes.length === 0) return [];
   const drives = [];
   for (const flow of flows) {
@@ -120,7 +132,7 @@ export async function driveOffLanes({ manifest, flows, offLanes, baseUrl, log = 
       const sl = stepLanes(step);
       if (!sl.some((l) => offLanes.includes(l))) continue;
       try {
-        const r = await driveStep({ manifest, flows: [flow], stepId: step.id, baseUrl, offLanes, log });
+        const r = await driveStep({ manifest, flows: [flow], stepId: step.id, baseUrl, offLanes, vars, log });
         drives.push(r);
       } catch (e) {
         drives.push({ stepId: step.id, error: e.message });
@@ -143,7 +155,8 @@ async function cli() {
   let selected = null;
   let base = null;
   let auto = false;
-  const vars = {};
+  const vars = {};         // placeholder 치환용 값 (manifest + drive_via)
+  const driveVars = {};    // drive_via 선언에만 쓰이는 동적 값 (order_id 등)
   for (let i = 1; i < args.length; i++) {
     const a = args[i];
     if (a === '--step') stepId = args[++i];
@@ -151,6 +164,12 @@ async function cli() {
     else if (a === '--base') base = args[++i];
     else if (a === '--port') vars.port = args[++i];
     else if (a === '--auto') auto = true;
+    else if (a === '--var') {
+      // --var key=value 형식. 반복 가능.
+      const kv = args[++i] ?? '';
+      const idx = kv.indexOf('=');
+      if (idx > 0) driveVars[kv.slice(0, idx)] = kv.slice(idx + 1);
+    }
   }
   const manifest = loadManifest(appId, vars);
   const flows = loadFlowsForApp(appId, vars);
@@ -158,12 +177,12 @@ async function cli() {
   const baseUrl = base ?? baseUrlFromManifest(manifest);
   if (!baseUrl) { console.error('[driver] base URL 결정 실패 — --base 지정 필요'); process.exit(1); }
   if (auto) {
-    const results = await driveOffLanes({ manifest, flows, offLanes: off, baseUrl });
+    const results = await driveOffLanes({ manifest, flows, offLanes: off, baseUrl, vars: driveVars });
     process.stdout.write(JSON.stringify({ baseUrl, offLanes: off, results }, null, 2) + '\n');
     return;
   }
   if (!stepId) { console.error('[driver] --step 지정 필요 (또는 --auto)'); process.exit(1); }
-  const r = await driveStep({ manifest, flows, stepId, baseUrl, offLanes: off });
+  const r = await driveStep({ manifest, flows, stepId, baseUrl, offLanes: off, vars: driveVars });
   process.stdout.write(JSON.stringify({ baseUrl, offLanes: off, ...r }, null, 2) + '\n');
 }
 

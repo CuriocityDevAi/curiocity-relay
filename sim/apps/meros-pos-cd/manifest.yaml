@@ -8,14 +8,22 @@ id: meros-pos-cd
 title: Meros POS · CD (설계심 어댑터)
 version: '1'
 lanes:
+  # R-α5b · M0-1201-Q: 두 레인 모두 optional:false — sim-boot.sh --lanes 미지정 시 기본 = 둘 다.
+  # (계획 §3.4 의 "기본 POS 단독" 은 Kyu 17:03 "지금 쓰는 모습 유지" 지시로 채택 안 함 —
+  # 세 구성 모두 명시적 --lanes 로만 선택.)
+  # drive_required=true: 해당 레인이 꺼진 구성에서 driver 가 A9 대신 움직임을 수행함을 선언.
   - id: pos
     kind: web
     label: POS (계산대)
+    optional: false
+    drive_required: true
     mount:
       url: 'http://127.0.0.1:${port}/pos/'
   - id: cd
     kind: web
     label: 손님 화면 (CD)
+    optional: false
+    drive_required: true
     mount:
       url: 'http://127.0.0.1:${port}/customer-display-web/'
 boot:
