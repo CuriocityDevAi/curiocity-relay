@@ -41,6 +41,11 @@ const STOREPORT_HOST = process.env.SIM_STOREPORT_HOST ?? '127.0.0.1';
 const STOREPORT_PORT = process.env.SIM_STOREPORT_PORT ? parseInt(process.env.SIM_STOREPORT_PORT) : 8093;
 const ADMIN_TOKEN_FILE = process.env.SIM_ADMIN_TOKEN_FILE
   ?? path.resolve(process.env.HOME ?? '', `.hub-runner/sim-boot/p${STOREPORT_PORT}-admin.json`);
+// M3-1201-I: 부트스트랩 사이드카 (sim-boot-storeport.sh 가 발급).
+//   매니페스트 bootstrap 블록(sim/apps/meros-pos-cd/manifest.yaml) 의 선언을
+//   이 파일로 채워 POS·CD iframe HTML 에 사전 주입한다.
+const BOOTSTRAP_FILE = process.env.SIM_BOOTSTRAP_FILE
+  ?? path.resolve(process.env.HOME ?? '', `.hub-runner/sim-boot/p${STOREPORT_PORT}-bootstrap.json`);
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
   : path.resolve(HOME, 'curiocity-live/sim-out/meros-pos-cd');
@@ -71,7 +76,8 @@ const proxy = createHttpProxy({
   onRecord: recordProxy,
 });
 console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT}`);
-console.log(`[serve] admin-token-file: ${ADMIN_TOKEN_FILE}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/__sim/* 는 401)'}`);
+console.log(`[serve] admin-token-file: ${ADMIN_TOKEN_FILE}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/* 는 401)'}`);
+console.log(`[serve] bootstrap-file:   ${BOOTSTRAP_FILE}${fs.existsSync(BOOTSTRAP_FILE) ? '' : ' (missing — POS 로그인 화면·CD 페어링 화면으로 뜸)'}`);
 
 // ── MIME ─────────────────────────────────────────────────────────────────────
 const MIME = {
@@ -96,6 +102,73 @@ function serveFile(res, filePath) {
   const ct = MIME[ext] ?? 'application/octet-stream';
   res.writeHead(200, { 'Content-Type': ct, 'Access-Control-Allow-Origin': '*' });
   fs.createReadStream(filePath).pipe(res);
+  return true;
+}
+
+// M3-1201-I: iframe index.html 을 응답할 때 부트스트랩 사이드카를 읽어
+// localStorage 사전 주입 스크립트를 <head> 앞쪽에 삽입한다. 매니페스트의
+// bootstrap 블록(sim/apps/meros-pos-cd/manifest.yaml) 선언이 원장이지만,
+// 스키마 v0.2 에 해당 필드가 아직 없어 파서를 따로 두지 않는다. 키 매핑은
+// 아래 BOOTSTRAP_LANES 가 그 블록의 사본 — 매니페스트가 바뀌면 이 상수도 바꿔야 한다.
+// 사이드카가 없으면 삽입을 생략한다(M0-1201-K 처럼 번들에 가짜 토큰이 남지 않음).
+const BOOTSTRAP_LANES = {
+  pos: {
+    prefix: 'meros.secureStorage.v1.',
+    keys: {
+      apiKey: 'admin.token',
+      userEmail: 'admin.email',
+      medusaUrl: '__literal:https://api.meros.id',
+      sales_channel_id: 'seed.sales_channel_id',
+      stock_location_id: 'seed.stock_location_id',
+      region_id: 'seed.region_id',
+      register_session_id: 'seed.register_session_id',
+    },
+  },
+  cd: {
+    prefix: '',
+    keys: {
+      cd_device_token: 'cd.device_token',
+    },
+  },
+};
+
+function pickPath(obj, dotted) {
+  return dotted.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+}
+
+function buildBootstrapScript(laneId) {
+  const spec = BOOTSTRAP_LANES[laneId];
+  if (!spec) return null;
+  const data = safeReadJson(BOOTSTRAP_FILE);
+  if (!data) return null; // 사이드카 없음 → 주입 생략(앱이 평소대로 로그인·페어링 화면으로 간다)
+  const entries = [];
+  for (const [key, ref] of Object.entries(spec.keys)) {
+    const value = ref.startsWith('__literal:') ? ref.slice(10) : pickPath(data, ref);
+    if (value == null || value === '') continue;
+    entries.push([spec.prefix + key, String(value)]);
+  }
+  if (entries.length === 0) return null;
+  const payload = JSON.stringify(entries);
+  return `<script>
+(function(){ try {
+  var E = ${payload};
+  for (var i=0;i<E.length;i++) try { localStorage.setItem(E[i][0], E[i][1]); } catch(_) {}
+} catch(_) {} })();
+</script>`;
+}
+
+function serveLaneIndex(res, filePath, laneId) {
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return false;
+  const inject = buildBootstrapScript(laneId);
+  if (!inject) return serveFile(res, filePath);
+  let html = fs.readFileSync(filePath, 'utf8');
+  if (html.includes('</head>')) {
+    html = html.replace('</head>', inject + '</head>');
+  } else {
+    html = inject + html;
+  }
+  res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+  res.end(html);
   return true;
 }
 
@@ -238,14 +311,16 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: false, error: 'proposal_overlay_removed', note: 'R-α2 에서 가짜 서버가 제거되며 overlay 라우트도 사라짐. R-STRP-5 (제안=브랜치) 완료 후 복귀.' }));
     return;
   }
-  // 시계: 진짜 storeport 의 /admin/__sim/clock 으로 위임.
-  //   GET  /sim/clock          → GET  /admin/__sim/clock
-  //   POST /sim/clock {ms}     → POST /admin/__sim/clock {action:"advance", ms}
-  //   POST /sim/clock {reset}  → POST /admin/__sim/clock {action:"reset"}
-  //   storeport route (R-STRP-3): action 은 body 안에서 분기. 하위 경로 없음.
+  // 시계: 진짜 storeport 의 /admin/sim-clock 으로 위임.
+  //   GET  /sim/clock          → GET  /admin/sim-clock
+  //   POST /sim/clock {ms}     → POST /admin/sim-clock {action:"advance", ms}
+  //   POST /sim/clock {reset}  → POST /admin/sim-clock {action:"reset"}
+  //   M3-1201-I · PR #521: Medusa 라우트 자동 발견이 `__` 접두 폴더를 제외한다.
+  //   기존 `/admin/__sim/clock` 은 등록 자체가 안 돼 proxy 가 404 를 받았음.
+  //   폴더를 `sim-clock` 으로 바꿔 라우트가 실제로 뜨게 됨.
   if (urlPath === '/sim/clock') {
     if (method === 'GET') {
-      await proxy.forward({ method: 'GET', path: '/admin/__sim/clock', query: {}, headers: req.headers, body: null, res });
+      await proxy.forward({ method: 'GET', path: '/admin/sim-clock', query: {}, headers: req.headers, body: null, res });
       return;
     }
     if (method === 'POST') {
@@ -253,7 +328,7 @@ const server = http.createServer(async (req, res) => {
       const payload = body && typeof body === 'object' && body.reset === true
         ? { action: 'reset' }
         : { action: 'advance', ms: Number((body && body.ms) ?? 0) };
-      await proxy.forward({ method: 'POST', path: '/admin/__sim/clock', query: {}, headers: req.headers, body: payload, res });
+      await proxy.forward({ method: 'POST', path: '/admin/sim-clock', query: {}, headers: req.headers, body: payload, res });
       return;
     }
   }
@@ -284,15 +359,20 @@ const server = http.createServer(async (req, res) => {
 
   // 호환 alias
   if (urlPath === '/pos-app.html') {
-    if (serveFile(res, path.join(OUT_DIR, 'pos', 'index.html'))) return;
+    if (serveLaneIndex(res, path.join(OUT_DIR, 'pos', 'index.html'), 'pos')) return;
   }
   if (urlPath.startsWith('/customer-display-web/') || urlPath === '/customer-display-web') {
     const sub = urlPath.replace(/^\/customer-display-web(\/cd)?/, '') || '/index.html';
     const f = safeJoin(path.join(OUT_DIR, 'cd'), sub);
-    if (f && serveFile(res, f)) return;
+    if (f) {
+      // index.html 은 부트스트랩 삽입, 자산은 그대로.
+      if (f.endsWith('/index.html')) {
+        if (serveLaneIndex(res, f, 'cd')) return;
+      } else if (serveFile(res, f)) return;
+    }
     const hasExt = /\.[a-zA-Z0-9]+$/.test(sub);
     if (!hasExt) {
-      if (serveFile(res, path.join(OUT_DIR, 'cd', 'index.html'))) return;
+      if (serveLaneIndex(res, path.join(OUT_DIR, 'cd', 'index.html'), 'cd')) return;
     }
   }
   if (urlPath.startsWith('/_expo/') || urlPath.startsWith('/assets/') || urlPath === '/favicon.ico') {
@@ -301,15 +381,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   const direct = safeJoin(OUT_DIR, urlPath);
-  if (direct && serveFile(res, direct)) return;
+  if (direct) {
+    // lane 의 index.html 로 직접 경로가 떨어진 경우 부트스트랩 삽입.
+    if (direct === path.join(OUT_DIR, 'pos', 'index.html')) {
+      if (serveLaneIndex(res, direct, 'pos')) return;
+    } else if (direct === path.join(OUT_DIR, 'cd', 'index.html')) {
+      if (serveLaneIndex(res, direct, 'cd')) return;
+    } else if (serveFile(res, direct)) return;
+  }
 
   if (urlPath.startsWith('/pos/')) {
     const idx = path.join(OUT_DIR, 'pos', 'index.html');
-    if (serveFile(res, idx)) return;
+    if (serveLaneIndex(res, idx, 'pos')) return;
   }
   if (urlPath.startsWith('/cd/')) {
     const idx = path.join(OUT_DIR, 'cd', 'index.html');
-    if (serveFile(res, idx)) return;
+    if (serveLaneIndex(res, idx, 'cd')) return;
   }
   const propMatch = urlPath.match(/^\/proposals\/([^/]+)\/(pos|cd)(?:\/|$)/);
   if (propMatch) {
