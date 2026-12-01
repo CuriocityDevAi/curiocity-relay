@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-01T16:42:10Z",
+  "ts": "2026-12-01T16:47:34Z",
   "uptime": {
-    "uptime_secs": 515415,
-    "load_1": 2.92,
-    "load_5": 2.63,
-    "load_15": 2.15
+    "uptime_secs": 515739,
+    "load_1": 5.34,
+    "load_5": 3.88,
+    "load_15": 2.85
   },
   "memory": {
-    "free_pct": 47,
+    "free_pct": 43,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 99,
-    "runner_work_free_gb": 99
+    "root_free_gb": 98,
+    "runner_work_free_gb": 98
   },
   "thermal": {
     "throttled": false,
@@ -31,12 +31,12 @@
         "head_ref": "test/pos-cd-sync-from-sim",
         "event_name": "pull_request",
         "pr": "522",
-        "started_at": "2026-12-01T16:41:41Z"
+        "started_at": "2026-12-01T16:45:34Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 109,
+    "latency_ms": 163,
     "reachable": true
   },
   "netspeed": {
