@@ -32,6 +32,10 @@
 
 set -uo pipefail
 
+# $0 는 상대/절대 혼재. cd 로 CWD 가 바뀌어도 seed 원본 파일을 찾을 수 있도록
+# 스크립트 디렉토리를 미리 절대 경로로 캐시.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 # ─── args ────────────────────────────────────────────────────────────────────
 PORT=""
 DB_TAG="sim"
@@ -90,6 +94,39 @@ if [[ -f "$LOCK_DIR/p${PORT}.pid" ]]; then
   echo "✗ port ${PORT} 는 이미 보트 중 (lock: $LOCK_DIR/p${PORT}.pid)" >&2
   exit 3
 fi
+# M3-1201-P: 이전 실행의 좀비 medusa 가 포트 $PORT 를 잡고 있으면 신규 run 의 medusa
+# develop 은 EADDRINUSE 로 즉시 그레이스풀 셧다운을 시작하지만, 그 사이 health
+# poll 은 좀비 medusa 로부터 401 을 받아 성공 처리된다. 이후 admin login 은
+# 좀비 medusa (이미 drop 된 이전 run DB 참조) 에 가서 "Knex: Timeout acquiring
+# a connection" → exit 14. Kyu 23:20 실패의 뿌리.
+#
+# medusa develop 은 내부에서 `medusa start -p <PORT> --types` 를 자식으로 띄운다.
+# 자식은 parent pid group 에 없을 수 있어 parent 종료 시 reparent to init 되는
+# 케이스가 있다 (Kyu Mac 에서 pgrep -P 기반 kill_tree 로 못 잡는 궤적). 그래서
+# 이름 패턴으로 선제 정리한다: 포트 $PORT 를 target 으로 하는 medusa start 는
+# 전역 유일해야 한다.
+STALE_STARTS=$(pgrep -f "cli.js start -p ${PORT}" 2>/dev/null || true)
+if [[ -n "$STALE_STARTS" ]]; then
+  echo "▶ 이전 run 의 medusa start -p ${PORT} 좀비 감지 · 선제 정리"
+  for p in $STALE_STARTS; do
+    kill -KILL "$p" 2>/dev/null || true
+  done
+  sleep 1
+fi
+# 포트가 아직 잡혀 있으면 LISTEN 중인 PID 전부 SIGKILL (좀비 hint 메시지).
+if lsof -ti ":${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "▶ 포트 ${PORT} LISTEN 좀비 잔류 · SIGKILL"
+  lsof -i ":${PORT}" -sTCP:LISTEN 2>/dev/null | head -5
+  lsof -ti ":${PORT}" -sTCP:LISTEN 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  sleep 1
+fi
+# 여전히 못 지웠으면 fail-fast — 수동 개입 필요.
+if lsof -ti ":${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "✗ port ${PORT} 를 아직도 LISTEN 중인 프로세스가 있음 — 수동 정리 필요" >&2
+  lsof -i ":${PORT}" -sTCP:LISTEN 2>/dev/null | head -5 >&2
+  echo "   정리: lsof -ti :${PORT} -sTCP:LISTEN | xargs -r kill -9" >&2
+  exit 3
+fi
 LOCK_FILE="$LOCK_DIR/p${PORT}.pid"
 echo $$ > "$LOCK_FILE"
 
@@ -122,8 +159,12 @@ fi
 SHA7=$(git -C "$WT_DIR" rev-parse --short=7 HEAD)
 echo "  HEAD = $SHA7"
 
-# 미디어/큰 asset 심볼릭 (storeport-main 에서 캐싱된 것 재사용) — CLAUDE.md §4-A 패턴
-for d in apps/commerce-core/node_modules apps/commerce-core/.medusa node_modules; do
+# 미디어/큰 asset 심볼릭 (storeport-main 에서 캐싱된 것 재사용) — CLAUDE.md §4-A 패턴.
+# M3-1201-H: apps/commerce-core/.medusa 는 건너뛴다. 이 캐시는
+# STOREPORT_MAIN 체크아웃 시점의 컴파일 결과물이라, origin/main (REF 기본) 이
+# 더 최신이면 새 route (예: admin/__sim/clock) 가 누락된다. develop 이 fresh
+# 하게 빌드하도록 .medusa 는 심볼릭 안 건다.
+for d in apps/commerce-core/node_modules node_modules; do
   if [[ -d "$STOREPORT_MAIN/$d" && ! -e "$WT_DIR/$d" ]]; then
     mkdir -p "$(dirname "$WT_DIR/$d")"
     ln -s "$STOREPORT_MAIN/$d" "$WT_DIR/$d" 2>/dev/null || true
@@ -153,10 +194,22 @@ export ADMIN_CORS="${ADMIN_CORS:-http://localhost:${PORT},http://localhost:8095}
 export AUTH_CORS="${AUTH_CORS:-http://localhost:${PORT},http://localhost:8095}"
 export NODE_ENV=development
 export PORT
+# R-STRP-3 설계심 시계: SIM_CLOCK_MODE=tick 이면 storeport 의 getNow() 가
+# 테스트-제어 가능한 오프셋 시계를 쓰고 /admin/__sim/clock 라우트가 활성화된다.
+# 운영 기본값은 비활성 — sim 은 항상 켜고 들어간다.
+export SIM_CLOCK_MODE="${SIM_CLOCK_MODE:-tick}"
+
+# 설계심 admin 계정 (proxy 가 /admin/__sim/* 호출 시 토큰 발급용).
+# 운영 DB 아님: 포트별 1회성 test DB 안에서만 유효.
+SIM_ADMIN_EMAIL="${SIM_ADMIN_EMAIL:-sim-admin+${PORT}@sim.local}"
+SIM_ADMIN_PASSWORD="${SIM_ADMIN_PASSWORD:-SimAdminPass_${RUN_TS}}"
 
 # ─── cleanup trap ────────────────────────────────────────────────────────────
 MEDUSA_PID=""
+_CLEANED=0
 _cleanup() {
+  [[ "${_CLEANED}" == "1" ]] && return
+  _CLEANED=1
   local exit_code=$?
   echo ""
   echo "▶ cleanup (exit=$exit_code) · port=$PORT db=$DB_NAME"
@@ -183,17 +236,32 @@ _cleanup() {
   fi
   # worktree 디렉토리 경로를 포함한 잔존 node 프로세스 정리 (안전망)
   pkill -KILL -f "${WT_DIR}" 2>/dev/null || true
+  # M3-1201-P: medusa develop 이 내부에서 spawn 한 `medusa start -p PORT --types`
+  # 자식은 argv 에 worktree 경로가 없어 위 pkill 로 못 잡히는 케이스가 있다.
+  # 포트 기반 패턴으로 추가 정리 (전역 유일해야 하는 이름).
+  pkill -KILL -f "cli.js start -p ${PORT}" 2>/dev/null || true
   # 포트 점유 process 가 남아있으면 강제 종료
   if command -v lsof >/dev/null 2>&1; then
     lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+    # M3-1201-P: 포트가 실제로 release 될 때까지 최대 10초 폴링.
+    # 즉시 재실행 시 EADDRINUSE 재발 방지 (다음 run 의 medusa develop 이 좀비
+    # 와 충돌해 health 는 좀비에 가고 login 은 끊긴 DB pool 로 실패하는 회귀).
+    for _i in 1 2 3 4 5 6 7 8 9 10; do
+      lsof -ti ":$PORT" -sTCP:LISTEN >/dev/null 2>&1 || break
+      sleep 1
+      lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+    done
   fi
   PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres \
-    -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true
+    -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE);" >/dev/null 2>&1 || true
   if (( KEEP_WT == 0 )); then
     git -C "$STOREPORT_MAIN" worktree remove --force "$WT_DIR" 2>/dev/null || true
     rm -rf "$WT_DIR" 2>/dev/null || true
   fi
   rm -f "$LOCK_FILE" 2>/dev/null || true
+  # admin 토큰 사이드카도 정리 (test DB 와 수명 동일).
+  rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-admin.json" 2>/dev/null || true
+  rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-bootstrap.json" 2>/dev/null || true
   exit "$exit_code"
 }
 trap _cleanup EXIT INT TERM
@@ -207,8 +275,27 @@ if [[ ! -e node_modules/.pnpm ]] && [[ ! -L node_modules ]]; then
   pnpm install --frozen-lockfile 2>&1 | tail -5
 fi
 
+# M3-1201-P: 모든 medusa CLI 호출에 sim test DB 를 명시적 env 로 주입.
+# `.env` 파일 (Kyu 로컬 개발용 DATABASE_URL 담김) 이 cwd 에 없어도 안전하지만,
+# 혹시 CLI 가 process.cwd() 외 다른 경로에서 .env 를 읽어 들여도 explicit env 가
+# 이깁니다 (dotenv.config 는 기존 env 를 override 하지 않지만, 어떤 경로의 .env 를
+# 읽었는지 추적이 어려워 항상 명시적으로 주입). relay-worktree 환경에서는 특히
+# worktree 생성 직전 Kyu shell 의 export 가 남아있을 수 있어 defense-in-depth.
+MEDUSA_ENV=(
+  env
+  "DATABASE_URL=$DATABASE_URL"
+  "DB_HOST=$DB_HOST" "DB_PORT=$DB_PORT" "DB_USERNAME=$DB_USERNAME" "DB_PASSWORD=$DB_PASSWORD"
+  "DB_DATABASE=$DB_DATABASE"
+  "JWT_SECRET=$JWT_SECRET" "COOKIE_SECRET=$COOKIE_SECRET"
+  "STORE_CORS=$STORE_CORS" "ADMIN_CORS=$ADMIN_CORS" "AUTH_CORS=$AUTH_CORS"
+  "NODE_ENV=$NODE_ENV" "PORT=$PORT"
+  "SIM_CLOCK_MODE=$SIM_CLOCK_MODE"
+)
+
+echo "▶ 명시 env · DB_DATABASE=$DB_DATABASE"
+
 echo "▶ medusa db:migrate"
-if ! npx --no-install medusa db:migrate 2>&1 | tail -3; then
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate 2>&1 | tail -3; then
   echo "✗ migrate 실패" >&2
   exit 8
 fi
@@ -217,18 +304,39 @@ fi
 # sim-seed.ts 를 worktree 안으로 복사해서 medusa exec 로 실행.
 # 복사 이유: medusa exec 는 프로젝트 상대 경로 스크립트를 로드. relay 의
 # scripts/sim-seed.ts 를 절대 경로로 주면 ts-node 가 tsconfig paths 해석 못 함.
-SEED_SRC="$(cd "$(dirname "$0")" && pwd)/sim-seed.ts"
+SEED_SRC="${SCRIPT_DIR}/sim-seed.ts"
 SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
 [[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
 cp "$SEED_SRC" "$SEED_DST"
 
 echo "▶ seed (region + sales_channel + stock_location + 상품 3 + register 1)"
-if ! npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
   rm -f "$SEED_DST"
   echo "✗ seed 실패" >&2
   exit 10
 fi
 rm -f "$SEED_DST"
+
+# ─── admin user (설계심 proxy 가 /admin/__sim/* 호출 시 토큰 발급용) ─────────
+# `medusa user` CLI 는 user 레코드 + auth identity 생성 + app_metadata.user_id
+# 링크까지 한 번에 처리 (node_modules/@medusajs/medusa/dist/commands/user.js).
+echo "▶ admin user: ${SIM_ADMIN_EMAIL}"
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa user --email "${SIM_ADMIN_EMAIL}" --password "${SIM_ADMIN_PASSWORD}" 2>&1 | tail -5; then
+  echo "✗ admin user 생성 실패" >&2
+  exit 13
+fi
+
+# M3-1201-P: user 가 실제로 sim test DB 에 들어갔는지 psql 로 검증.
+# "User created successfully." 가 찍혀도 다른 DB (예: Kyu 로컬 개발 DB) 로 갔다면
+# 아래 COUNT 는 0 이고, admin login 전에 명확히 실패를 보고합니다.
+USER_COUNT=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tAc \
+  "SELECT COUNT(*) FROM public.\"user\" WHERE email='${SIM_ADMIN_EMAIL}';" 2>/dev/null || echo 0)
+if [[ "$USER_COUNT" != "1" ]]; then
+  echo "✗ sim test DB (${DB_NAME}) 에 admin user 미삽입 — DB 혼선 의심" >&2
+  echo "  USER_COUNT=${USER_COUNT} (기대: 1)" >&2
+  exit 19
+fi
+echo "  DB 검증 ✓ user 1 row in ${DB_NAME}"
 
 # ─── medusa develop ──────────────────────────────────────────────────────────
 echo "▶ medusa develop -p $PORT"
@@ -236,7 +344,7 @@ LOG_DIR="${HOME}/.hub-runner/logs/sim-boot"
 mkdir -p "$LOG_DIR"
 LOG_FILE="${LOG_DIR}/p${PORT}-${RUN_TS}.log"
 
-( npx --no-install medusa develop -p "$PORT" >>"$LOG_FILE" 2>&1 ) &
+( "${MEDUSA_ENV[@]}" npx --no-install medusa develop -p "$PORT" >>"$LOG_FILE" 2>&1 ) &
 MEDUSA_PID=$!
 
 # ─── health poll ─────────────────────────────────────────────────────────────
@@ -264,11 +372,127 @@ if (( HEALTH_OK == 0 )); then
   exit 12
 fi
 
+# ─── admin login → 토큰 사이드카 파일 ────────────────────────────────────────
+# proxy 가 /admin/__sim/* 호출 시 Authorization: Bearer <token> 주입용.
+# 사이드카 경로 규약: $HOME/.hub-runner/sim-boot/p${PORT}-admin.json
+#   { "port": 8093, "email": "...", "token": "...", "issued_at": "ISO" }
+# proxy 측은 port 로 이 파일을 찾아 token 을 읽는다.
+SIDECAR_DIR="${HOME}/.hub-runner/sim-boot"
+mkdir -p "$SIDECAR_DIR"
+SIDECAR_FILE="${SIDECAR_DIR}/p${PORT}-admin.json"
+
+echo "▶ admin login → sidecar ${SIDECAR_FILE}"
+LOGIN_BODY=$(printf '{"email":"%s","password":"%s"}' "${SIM_ADMIN_EMAIL}" "${SIM_ADMIN_PASSWORD}")
+LOGIN_RESP=$(curl -sS -X POST -H 'Content-Type: application/json' \
+  -d "$LOGIN_BODY" "http://127.0.0.1:${PORT}/auth/user/emailpass" 2>&1 || true)
+ADMIN_TOKEN=$(printf '%s' "$LOGIN_RESP" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' | head -1)
+if [[ -z "$ADMIN_TOKEN" ]]; then
+  echo "✗ admin login 실패 — proxy 가 /admin/__sim/* 호출 불가" >&2
+  echo "  resp: $LOGIN_RESP" >&2
+  exit 14
+fi
+printf '{"port":%s,"email":"%s","token":"%s","issued_at":"%s"}\n' \
+  "$PORT" "${SIM_ADMIN_EMAIL}" "$ADMIN_TOKEN" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  > "$SIDECAR_FILE"
+chmod 600 "$SIDECAR_FILE"
+
+# ─── 부트스트랩 사이드카 (M3-1201-I) ─────────────────────────────────────────
+# 설계심 셸이 POS·CD iframe 을 띄우기 전, 앱이 "진짜 로그인·진짜 페어링" 상태로
+# 시작하도록 실제 storeport API 로 받은 값들을 모아 기록한다. 매장 직원이 아침에
+# 로그인·페어링해 두는 것과 동일.
+#   - admin.token : 위 /auth/user/emailpass 가 발급한 JWT → POS 번들의 apiKey
+#   - sales_channel_id · stock_location_id · region_id : /admin/* 조회(seed 적재 결과)
+#   - register_session_id : /admin/register-sessions 조회 (sim-seed 가 open 세션 1개 생성)
+#   - device_token : /admin/pos/loyalty/sessions 로 pair_code 발급 후
+#                    /customer-display/pair 로 교환(실 앱 CD 와 동일 경로).
+#   - 모두 진짜 API 만 — DB 직접 쓰기 없음.
+AUTH_H=(-H "authorization: Bearer ${ADMIN_TOKEN}")
+BOOT_FILE="${SIDECAR_DIR}/p${PORT}-bootstrap.json"
+
+echo "▶ bootstrap 수집 (sales_channel · stock_location · region · register_session · device_token)"
+
+SC_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/sales-channels?limit=1" 2>&1 || true)
+SL_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/stock-locations?limit=1" 2>&1 || true)
+RG_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/regions?limit=1" 2>&1 || true)
+
+# node -e 로 안전하게 JSON 파싱 (sed 는 {"id":"..."} 안의 특수문자 취약).
+pick_id() {
+  local body="$1" field="$2"
+  node -e "try{const j=JSON.parse(process.argv[1]);const arr=j['$field']||[];process.stdout.write(arr[0]?.id||'')}catch{process.stdout.write('')}" "$body" 2>/dev/null
+}
+SALES_CHANNEL_ID=$(pick_id "$SC_JSON" sales_channels)
+STOCK_LOCATION_ID=$(pick_id "$SL_JSON" stock_locations)
+REGION_ID=$(pick_id "$RG_JSON" regions)
+
+if [[ -z "$SALES_CHANNEL_ID" || -z "$STOCK_LOCATION_ID" || -z "$REGION_ID" ]]; then
+  echo "✗ seed ID 조회 실패 — sales_channel=${SALES_CHANNEL_ID} stock_location=${STOCK_LOCATION_ID} region=${REGION_ID}" >&2
+  echo "  sales_channels resp: ${SC_JSON:0:200}" >&2
+  echo "  stock_locations resp: ${SL_JSON:0:200}" >&2
+  echo "  regions resp: ${RG_JSON:0:200}" >&2
+  exit 15
+fi
+
+# register_session : sim-seed 가 open 세션 1개 생성해 뒀음 (seed register_session_id=...)
+RS_JSON=$(curl -sS "${AUTH_H[@]}" \
+  "http://127.0.0.1:${PORT}/admin/register-sessions?stock_location_id=$(printf '%s' "$STOCK_LOCATION_ID" | sed 's/ /%20/g')&status=open" 2>&1 || true)
+REGISTER_SESSION_ID=$(pick_id "$RS_JSON" register_sessions)
+if [[ -z "$REGISTER_SESSION_ID" ]]; then
+  echo "✗ register_session (open) 조회 실패" >&2
+  echo "  resp: ${RS_JSON:0:200}" >&2
+  exit 16
+fi
+
+# pair_code 발급 (admin 토큰 필요)
+PAIR_BODY=$(printf '{"register_session_id":"%s"}' "$REGISTER_SESSION_ID")
+PAIR_RESP=$(curl -sS -X POST "${AUTH_H[@]}" -H 'content-type: application/json' \
+  -d "$PAIR_BODY" "http://127.0.0.1:${PORT}/admin/pos/loyalty/sessions" 2>&1 || true)
+PAIR_CODE=$(node -e "try{process.stdout.write(JSON.parse(process.argv[1]).pair_code||'')}catch{process.stdout.write('')}" "$PAIR_RESP" 2>/dev/null)
+if [[ -z "$PAIR_CODE" ]]; then
+  echo "✗ pair_code 발급 실패 (admin/pos/loyalty/sessions)" >&2
+  echo "  resp: ${PAIR_RESP:0:200}" >&2
+  exit 17
+fi
+
+# pair_code → device_token (CD 앱과 동일 엔드포인트, 비인증)
+CD_BODY=$(printf '{"code":"%s"}' "$PAIR_CODE")
+CD_RESP=$(curl -sS -X POST -H 'content-type: application/json' \
+  -d "$CD_BODY" "http://127.0.0.1:${PORT}/customer-display/pair" 2>&1 || true)
+DEVICE_TOKEN=$(node -e "try{process.stdout.write(JSON.parse(process.argv[1]).device_token||'')}catch{process.stdout.write('')}" "$CD_RESP" 2>/dev/null)
+if [[ -z "$DEVICE_TOKEN" ]]; then
+  echo "✗ device_token 교환 실패 (customer-display/pair)" >&2
+  echo "  resp: ${CD_RESP:0:200}" >&2
+  exit 18
+fi
+
+SIM_ADMIN_EMAIL="$SIM_ADMIN_EMAIL" ADMIN_TOKEN="$ADMIN_TOKEN" \
+  SALES_CHANNEL_ID="$SALES_CHANNEL_ID" STOCK_LOCATION_ID="$STOCK_LOCATION_ID" \
+  REGION_ID="$REGION_ID" REGISTER_SESSION_ID="$REGISTER_SESSION_ID" \
+  DEVICE_TOKEN="$DEVICE_TOKEN" BOOT_FILE="$BOOT_FILE" PORT="$PORT" \
+  node -e '
+const fs = require("fs");
+const data = {
+  port: Number(process.env.PORT),
+  issued_at: new Date().toISOString(),
+  admin: { email: process.env.SIM_ADMIN_EMAIL, token: process.env.ADMIN_TOKEN },
+  seed: {
+    sales_channel_id: process.env.SALES_CHANNEL_ID,
+    stock_location_id: process.env.STOCK_LOCATION_ID,
+    region_id: process.env.REGION_ID,
+    register_session_id: process.env.REGISTER_SESSION_ID,
+  },
+  cd: { device_token: process.env.DEVICE_TOKEN },
+};
+fs.writeFileSync(process.env.BOOT_FILE, JSON.stringify(data, null, 2) + "\n");
+fs.chmodSync(process.env.BOOT_FILE, 0o600);
+' 2>&1
+echo "  bootstrap 사이드카: $BOOT_FILE"
+
 # 최종 신호
 echo "READY $PORT $SHA7"
 echo "  log: $LOG_FILE"
 echo "  db:  $DB_NAME"
 echo "  wt:  $WT_DIR"
+echo "  admin-sidecar: $SIDECAR_FILE"
 
 # ─── wait ────────────────────────────────────────────────────────────────────
 # 포그라운드 유지 (sim 셸이 SIGTERM 보낼 때까지).
