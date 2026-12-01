@@ -1,0 +1,616 @@
+flow_id: pos-cd-sync
+machine_id: pos-cd
+title: "POS ↔ 손님 화면 싱크 흐름"
+apps: [meros-pos-cd]
+version: "1.0"
+extra_events: [RECEIPT_SHOWN]
+scope: >
+  결제 화면 진입 → 결제수단(현금·카드·QRIS·Split) → 번호 입력(손님 화면 키패드·POS 칩) →
+  확인/Ask Phone/Skip → 결제 완료 → 영수증 → Hand over → 다음 손님.
+  계산대 1대 + 손님 화면 1대 · 다중 손님 점유(occupancy) 포함.
+  근거: sim/apps/meros-pos-cd/model/machine.js (M0-1130-S · M0-1130-T).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# v0.2 정식 필드: spec_refs, undecided, is_terminal, is_initial, machine_id, extra_events
+# ─────────────────────────────────────────────────────────────────────────────
+
+steps:
+
+  # ── 세션 전
+  - id: IDLE
+    kind: state
+    is_initial: true
+    expect:
+      cd_shows: "Welcome (대기)"
+      pos_chip: "칩 없음 (Sell 탭)"
+      locked: "없음"
+      server_saved: "없음"
+    spec_refs: []
+    next:
+      - to: BUILDING-NONE
+        on_event: SESSION_OPENED
+
+  # ── A. Building
+  - id: BUILDING-NONE
+    kind: state
+    expect:
+      cd_shows: "order-list 패널 (Enter phone number 비활성)"
+      pos_chip: "Cart·Checkout 화면에서 ① Ask phone · Sell 탭에서는 칩 없음"
+      locked: "없음"
+      server_saved: "없음"
+    spec_refs: [PAY-BUILD-01]
+    next:
+      - to: BUILDING-NONE
+        on_event: ITEM_ADDED
+      - to: BUILDING-NONE
+        on_event: ITEM_REMOVED
+      - to: BUILDING-NONE
+        on_event: CHECKOUT_OPENED
+      - to: BUILDING-ENTERING-UNDECIDED
+        on_event: PHONE_ASKED
+      - to: TENDERING-CASH-NONE
+        on_event: TENDER_CASH
+      - to: TENDERING-CARD-NONE
+        on_event: TENDER_CARD
+      - to: TENDERING-SPLIT-NONE
+        on_event: TENDER_SPLIT
+      - to: TENDERING-QRIS-PRE
+        on_event: TENDER_QRIS
+
+  - id: BUILDING-ENTERING-UNDECIDED
+    kind: state
+    undecided: true
+    expect:
+      cd_shows: "미정"
+      pos_chip: "미정"
+      locked: "없음"
+      server_saved: "미정"
+    spec_refs: [PAY-BUILD-02]
+    next: []
+
+  # ── B. Tendering (flow=none)
+  - id: TENDERING-CASH-NONE
+    kind: state
+    expect:
+      cd_shows: "order-list 패널 · Enter phone 활성 (cash/card)"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "없음"
+    spec_refs: [PAY-TEND-CASH-01]
+    next:
+      - to: PHONE-ENTERING-EMPTY-TENDER
+        on_event: PHONE_ASKED
+      - to: PAID-CASE1-RECEIPT-FULL
+        on_event: CASH_PAID
+      - to: PAID-FAILED-NONE
+        on_event: PAYMENT_FAILED
+
+  - id: TENDERING-CARD-NONE
+    kind: state
+    expect:
+      cd_shows: "order-list 패널 · Enter phone 활성 (card)"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "없음"
+    spec_refs: [PAY-TEND-CARD-01]
+    next:
+      - to: PHONE-ENTERING-EMPTY-TENDER
+        on_event: PHONE_ASKED
+      - to: PAID-CASE1-RECEIPT-FULL
+        on_event: CASH_PAID
+      - to: PAID-FAILED-NONE
+        on_event: PAYMENT_FAILED
+
+  - id: TENDERING-SPLIT-NONE
+    kind: state
+    expect:
+      cd_shows: "좌 1/3 remaining · 우 2/3 order-list + Enter phone 활성"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "없음"
+    spec_refs: [PAY-TEND-SPLIT-01]
+    next:
+      - to: PHONE-ENTERING-EMPTY-TENDER
+        on_event: PHONE_ASKED
+      - to: PAID-CASE1-RECEIPT-FULL
+        on_event: CASH_PAID
+
+  - id: TENDERING-QRIS-PRE
+    kind: state
+    expect:
+      cd_shows: "qris-full placeholder (Preparing…) · Enter phone 활성"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "없음"
+    spec_refs: [PAY-TEND-QRIS-PRE-01]
+    next:
+      - to: PHONE-ENTERING-EMPTY-TENDER
+        on_event: PHONE_ASKED
+      - to: TENDERING-QRIS-QR
+        on_event: QR_GENERATED
+      - to: PAID-FAILED-NONE
+        on_event: QRIS_CANCELLED
+
+  - id: TENDERING-QRIS-QR
+    kind: state
+    expect:
+      cd_shows: "qris-full (큰 QR + 금액 + mini 카트 + Enter phone 활성)"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "qr_string, payment_reference"
+    spec_refs: [PAY-TEND-QRIS-QR-01]
+    next:
+      - to: PHONE-ENTERING-EMPTY-TENDER
+        on_event: PHONE_ASKED
+      - to: PAID-CASE1-RECEIPT-FULL
+        on_event: QRIS_PAID
+      - to: PAID-FAILED-NONE
+        on_event: QRIS_CANCELLED
+
+  # ── C. Phone entry (tendering phase)
+  - id: PHONE-ENTERING-EMPTY-TENDER
+    kind: state
+    expect:
+      cd_shows: "keypad 패널 (entering_empty · 입력창 '08')"
+      pos_chip: "② Waiting (회색 · '…')"
+      locked: "없음"
+      server_saved: "phone_entry_open: true · customer_flow.state=entering"
+    spec_refs: [PAY-PHONE-ASK-01, PAY-PHONE-WAIT-01, PAY-OCC-TIMEOUT-DEL-01]
+    next:
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: PHONE_TYPED
+      - to: PHONE-SKIPPED-INPROG-TENDER
+        on_event: PHONE_SKIP
+      - to: PHONE-ENTERING-EMPTY-TENDER
+        on_event: TICK_20S_IDLE
+      - to: PAID-ENTERING-CASE2
+        on_event: CASH_PAID
+      - to: PAID-ENTERING-CASE2
+        on_event: QRIS_PAID
+
+  - id: PHONE-ENTERING-PARTIAL-TENDER
+    kind: state
+    expect:
+      cd_shows: "keypad 패널 (entering_partial · 입력 중 번호)"
+      pos_chip: "③ Typing (파랑 · 번호 + '…' 점 3개)"
+      locked: "없음"
+      server_saved: "phone_partial=현재 입력 번호 (실시간 0.3s 이내)"
+    spec_refs: [PAY-PHONE-TYPE-01, PAY-PHONE-CHANGE-01]
+    next:
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: PHONE_TYPED
+      - to: PHONE-CONFIRMING-TENDER
+        on_event: PHONE_OK
+      - to: PHONE-FIRST-VISIT-TENDER
+        on_event: PHONE_OK_FIRSTVISIT
+      - to: PHONE-SKIPPED-INPROG-TENDER
+        on_event: PHONE_SKIP
+      - to: PAID-ENTERING-CASE2
+        on_event: CASH_PAID
+      - to: PAID-ENTERING-CASE2
+        on_event: QRIS_PAID
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: TICK_20S_IDLE
+
+  - id: PHONE-CONFIRMING-TENDER
+    kind: state
+    expect:
+      cd_shows: "confirm 패널 (기존 · 번호 + 포인트 잔액)"
+      pos_chip: "'…' 점 계속 또는 Awaiting confirm"
+      locked: "없음"
+      server_saved: "phone_partial=번호 전체 · customer_flow.state=confirming"
+    spec_refs: [PAY-PHONE-OK-01]
+    next:
+      - to: PHONE-CONFIRMED-PENDING
+        on_event: PHONE_YES
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: PHONE_CHANGE
+      - to: PAID-CONFIRMING-CASE2
+        on_event: CASH_PAID
+      - to: PAID-CONFIRMING-CASE2
+        on_event: QRIS_PAID
+
+  - id: PHONE-FIRST-VISIT-TENDER
+    kind: state
+    expect:
+      cd_shows: "first_visit 패널 (신규 · 번호 + 포인트 잔액)"
+      pos_chip: "'…' 점 계속 또는 Awaiting confirm"
+      locked: "없음"
+      server_saved: "phone_partial=번호 전체 · customer_flow.state=first_visit"
+    spec_refs: [PAY-PHONE-OK-01]
+    next:
+      - to: PHONE-CONFIRMED-PENDING
+        on_event: PHONE_YES
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: PHONE_CHANGE
+      - to: PAID-FIRSTVISIT-CASE2
+        on_event: CASH_PAID
+      - to: PAID-FIRSTVISIT-CASE2
+        on_event: QRIS_PAID
+
+  # 번호 확정 (Yes) · 결제 아직
+  - id: PHONE-CONFIRMED-PENDING
+    kind: state
+    expect:
+      cd_shows: "confirmed 유지 · 결제 완료 시 earned 로 전환"
+      pos_chip: "④ Done (초록 · 체크) · 결제 완료 후 금액 표시"
+      locked: "없음"
+      server_saved: "customer_flow.state=confirmed"
+    spec_refs: [PAY-PHONE-CONF-BEFORE-01]
+    next:
+      - to: PHONE-CONFIRMED-PAID-EARNED-INPROG
+        on_event: CASH_PAID
+      - to: PHONE-EARNED-PRE-BUG
+        on_event: QRIS_PAID
+      - to: PAID-FAILED-CONFIRMED
+        on_event: PAYMENT_FAILED
+      - to: PAID-FAILED-CONFIRMED
+        on_event: QRIS_CANCELLED
+
+  # 번호 확정 + 결제 완료 (earned · 5초 전 in_progress)
+  - id: PHONE-CONFIRMED-PAID-EARNED-INPROG
+    kind: state
+    expect:
+      cd_shows: "earned 패널 (Points earned · 적립액 · 새 잔액) + 좌 1/3 mini 영수증"
+      pos_chip: "④ Done (초록 · 체크 · '번호 · +Rp N' · Re-enter)"
+      locked: "없음"
+      server_saved: "customer_flow.state=confirmed · loyalty_points_earned=N · cd_occupancy=in_progress"
+    spec_refs: [PAY-PHONE-CONF-PAID-01, PAY-PAID-CONF-01, PAY-PAID-RECEIPT-01]
+    next:
+      - to: EARNED-FINISHED
+        on_event: TICK_5S
+      - to: PAID-ENTERING-REENTER
+        on_event: PHONE_REENTER
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: NEXT-CART-LOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+
+  # QRIS pre-confirm 버그 분기
+  - id: PHONE-EARNED-PRE-BUG
+    kind: state
+    expect:
+      cd_shows: "earned 패널 (Points earned · 적립액 · 새 잔액) + 좌 1/3 mini 영수증 (올바른 적립액 · storeport#506)"
+      pos_chip: "④ Done (초록 · 체크 · '번호 · +Rp N' · Re-enter)"
+      locked: "없음"
+      server_saved: "loyalty_points_earned=N (결제 완료 금액 기준)"
+    spec_refs: [PAY-PHONE-EARN-PRE-BUG-01]
+    next:
+      - to: EARNED-FINISHED
+        on_event: TICK_5S
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+      - to: PAID-ENTERING-REENTER
+        on_event: PHONE_REENTER
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: NEXT-CART-LOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+
+  # earned 5초 경과
+  - id: EARNED-FINISHED
+    kind: state
+    expect:
+      cd_shows: "earned 패널 (Points earned · 적립액 · 새 잔액) + 좌 1/3 mini 영수증 (유지)"
+      pos_chip: "④ Done (초록 · 체크 · '번호 · +Rp N' · Re-enter)"
+      locked: "없음 (Hand over 차단 해제)"
+      server_saved: "cd_occupancy_state=finished"
+    spec_refs: [PAY-OCC-EARN-5S-01]
+    next:
+      - to: HANDOVER-FINISHED
+        on_event: HAND_OVER
+      - to: NEXT-CART-UNLOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: PAID-ENTERING-REENTER
+        on_event: PHONE_REENTER
+
+  # Skip · tendering 중 (5초 전)
+  - id: PHONE-SKIPPED-INPROG-TENDER
+    kind: state
+    expect:
+      cd_shows: "skipped 패널 (5초 · 재입력 버튼)"
+      pos_chip: "⑤ Skipped + Ask again"
+      locked: "없음"
+      server_saved: "customer_flow.state=skipped · cd_occupancy=in_progress (5초 이내)"
+    spec_refs: [PAY-PHONE-SKIP-01]
+    next:
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: PHONE_ASKAGAIN
+      - to: PAID-SKIPPED-INPROG
+        on_event: CASH_PAID
+      - to: PAID-SKIPPED-INPROG
+        on_event: QRIS_PAID
+      - to: PHONE-SKIPPED-FINISHED-TENDER
+        on_event: TICK_5S
+
+  - id: PHONE-SKIPPED-FINISHED-TENDER
+    kind: state
+    expect:
+      cd_shows: "order-list 복귀 (아직 tendering)"
+      pos_chip: "⑤ Skipped + Ask again"
+      locked: "없음"
+      server_saved: "cd_occupancy_state=finished"
+    spec_refs: [PAY-OCC-SKIP-5S-01]
+    next:
+      - to: PHONE-ENTERING-PARTIAL-TENDER
+        on_event: PHONE_ASKAGAIN
+      - to: PAID-SKIPPED-FINISHED
+        on_event: CASH_PAID
+      - to: PAID-SKIPPED-FINISHED
+        on_event: QRIS_PAID
+
+  # ── D. Paid phase
+  - id: PAID-CASE1-RECEIPT-FULL
+    kind: state
+    expect:
+      cd_shows: "receipt-full (영수증 전체) → payment-complete → 3초 뒤 keypad sheet"
+      pos_chip: "① Ask phone (회색 · pill)"
+      locked: "없음"
+      server_saved: "payment_phase=paid"
+    spec_refs: [PAY-PAID-CASE1-01, PAY-PAID-RECEIPT-01]
+    next:
+      - to: PAID-ENTERING
+        on_event: PHONE_ASKED
+      - to: HANDOVER-FINISHED
+        on_event: HAND_OVER
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: NEXT-CART-UNLOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+
+  - id: PAID-ENTERING-CASE2
+    kind: state
+    expect:
+      cd_shows: "좌 1/3 mini 영수증 · 우 2/3 entering keypad 유지"
+      pos_chip: "③ Typing (파랑 · 번호 + '…' 점 3개)"
+      locked: "없음"
+      server_saved: "payment_phase=paid · customer_flow.state 유지"
+    spec_refs: [PAY-PAID-CASE2-01]
+    next:
+      - to: PAID-ENTERING-CASE2
+        on_event: PHONE_TYPED
+      - to: PAID-CONFIRMING-CASE2
+        on_event: PHONE_OK
+      - to: PAID-FIRSTVISIT-CASE2
+        on_event: PHONE_OK_FIRSTVISIT
+      - to: PAID-SKIPPED-INPROG
+        on_event: PHONE_SKIP
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: NEXT-CART-LOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+
+  - id: PAID-CONFIRMING-CASE2
+    kind: state
+    expect:
+      cd_shows: "좌 1/3 mini 영수증 · 우 2/3 confirm 패널 유지"
+      pos_chip: "Awaiting confirm"
+      locked: "없음"
+      server_saved: "payment_phase=paid · customer_flow.state=confirming"
+    spec_refs: [PAY-PAID-CASE2-01, PAY-PHONE-OK-01]
+    next:
+      - to: PHONE-CONFIRMED-PAID-EARNED-INPROG
+        on_event: PHONE_YES
+      - to: PAID-ENTERING-CASE2
+        on_event: PHONE_CHANGE
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+
+  - id: PAID-FIRSTVISIT-CASE2
+    kind: state
+    expect:
+      cd_shows: "좌 1/3 mini 영수증 · 우 2/3 first_visit 유지"
+      pos_chip: "Awaiting confirm"
+      locked: "없음"
+      server_saved: "payment_phase=paid · customer_flow.state=first_visit"
+    spec_refs: [PAY-PAID-CASE2-01, PAY-PHONE-OK-01]
+    next:
+      - to: PHONE-CONFIRMED-PAID-EARNED-INPROG
+        on_event: PHONE_YES
+      - to: PAID-ENTERING-CASE2
+        on_event: PHONE_CHANGE
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+
+  - id: PAID-ENTERING
+    kind: state
+    expect:
+      cd_shows: "좌 1/3 mini 영수증 · 우 2/3 keypad entering_empty"
+      pos_chip: "② Waiting (회색 · '…')"
+      locked: "없음"
+      server_saved: "phone_entry_open=true · customer_flow.state=entering"
+    spec_refs: [PAY-PAID-CASE1-01, PAY-PHONE-ASK-01]
+    next:
+      - to: PAID-ENTERING-CASE2
+        on_event: PHONE_TYPED
+      - to: PAID-SKIPPED-INPROG
+        on_event: PHONE_SKIP
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+
+  - id: PAID-ENTERING-REENTER
+    kind: state
+    expect:
+      cd_shows: "좌 1/3 mini 영수증 · 우 2/3 entering keypad 유지 (이전 번호 미리 채움)"
+      pos_chip: "③ Typing (파랑 · 번호 + '…' 점 3개)"
+      locked: "없음"
+      server_saved: "customer_flow.state=entering · phone_partial=이전 번호 (customer_phone 보존)"
+    spec_refs: [PAY-PHONE-REENTER-01]
+    next:
+      - to: PAID-CONFIRMING-CASE2
+        on_event: PHONE_OK
+      - to: PAID-SKIPPED-INPROG
+        on_event: PHONE_SKIP
+      - to: PAID-ENTERING-CASE2
+        on_event: PHONE_TYPED
+
+  - id: PAID-SKIPPED-INPROG
+    kind: state
+    expect:
+      cd_shows: "skipped 패널 (5초 · 재입력 버튼)"
+      pos_chip: "⑤ Skipped + Ask again"
+      locked: "없음"
+      server_saved: "cd_occupancy_state=in_progress (5초 이내)"
+    spec_refs: [PAY-PHONE-SKIP-01]
+    next:
+      - to: PAID-SKIPPED-FINISHED
+        on_event: TICK_5S
+      - to: HANDOVER-INPROG
+        on_event: HAND_OVER
+      - to: PAID-ENTERING-ASKAGAIN
+        on_event: PHONE_ASKAGAIN
+
+  - id: PAID-SKIPPED-FINISHED
+    kind: state
+    expect:
+      cd_shows: "mini-receipt + Enter phone number 재입력 버튼 (Welcome 금지)"
+      pos_chip: "⑤ Skipped + Ask again"
+      locked: "없음"
+      server_saved: "cd_occupancy_state=finished (mini-receipt 유지)"
+    spec_refs: [PAY-PAID-SKIP-01, PAY-OCC-SKIP-5S-01]
+    next:
+      - to: HANDOVER-FINISHED
+        on_event: HAND_OVER
+      - to: PAID-ENTERING-ASKAGAIN
+        on_event: PHONE_ASKAGAIN
+      - to: NEXT-CART-UNLOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+
+  - id: PAID-ENTERING-ASKAGAIN
+    kind: state
+    expect:
+      cd_shows: "keypad (이전 partial 복원 · 없으면 '08')"
+      pos_chip: "② Waiting (회색 · '…') 또는 ③ Typing (파랑 · 번호 + '…' 점 3개)"
+      locked: "없음"
+      server_saved: "customer_flow.state=entering · phone_partial=이전 partial 복원"
+    spec_refs: [PAY-PHONE-ASKAGAIN-01]
+    next:
+      - to: PAID-ENTERING-CASE2
+        on_event: PHONE_TYPED
+      - to: PAID-CONFIRMING-CASE2
+        on_event: PHONE_OK
+      - to: PAID-SKIPPED-INPROG
+        on_event: PHONE_SKIP
+
+  - id: PAID-FAILED-CONFIRMED
+    kind: state
+    expect:
+      cd_shows: "failed 패널 (결제 실패 메시지) (earned 대신)"
+      pos_chip: "⑤ Skipped + Ask again 또는 별도 fail 상태"
+      locked: "없음"
+      server_saved: "payment_phase=failed"
+    spec_refs: [PAY-PAID-FAIL-01]
+    next:
+      - to: HANDOVER-FINISHED
+        on_event: HAND_OVER
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+
+  - id: PAID-FAILED-NONE
+    kind: state
+    expect:
+      cd_shows: "failed 패널 (결제 실패 메시지)"
+      pos_chip: "별도 fail 상태"
+      locked: "없음"
+      server_saved: "payment_phase=failed"
+    spec_refs: [PAY-PAID-FAIL-01]
+    next:
+      - to: HANDOVER-FINISHED
+        on_event: HAND_OVER
+      - to: RESET-RELEASED
+        on_event: RESET_ICON_CLICKED
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+
+  # ── E. Occupancy · Hand over · Lock
+  - id: HANDOVER-INPROG
+    kind: state
+    expect:
+      cd_shows: "earned 패널 (Points earned · 적립액 · 새 잔액) + 좌 1/3 mini 영수증 또는 현재 상태 유지 (강제 초기화 없음)"
+      pos_chip: "회색 '#N · Hand over' (카트 칩 줄)"
+      locked: "다음 카트 Payment 잠금 유지 (CD 점유 중)"
+      server_saved: "cd_release_requested_at=now · cd_released_at=null · fulfilled=true"
+    spec_refs: [PAY-OCC-HANDOVER-PROG-01, PAY-OCC-CHIP-HANDOVER-01]
+    next:
+      - to: HANDOVER-FINISHED
+        on_event: TICK_5S
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: CD_RELEASED
+      - to: NEXT-CART-LOCKED
+        on_event: NEXT_CART_PAY_ATTEMPT
+
+  - id: HANDOVER-FINISHED
+    kind: state
+    expect:
+      cd_shows: "CD 즉시 초기화 (Welcome 또는 다음 카트 화면)"
+      pos_chip: "무관"
+      locked: "없음"
+      server_saved: "cd_released_at=now"
+    spec_refs: [PAY-OCC-HANDOVER-FIN-01]
+    next:
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: CD_RELEASED
+
+  - id: RESET-RELEASED
+    kind: state
+    expect:
+      cd_shows: "CD 즉시 초기화"
+      pos_chip: "초기화 아이콘 사라짐 또는 ① 복귀"
+      locked: "없음"
+      server_saved: "cd_released_at=now · 주문(fulfillment) 자체는 건드리지 않음"
+    spec_refs: [PAY-OCC-RESET-ICON-01]
+    next:
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+
+  - id: NEXT-CART-LOCKED
+    kind: state
+    expect:
+      cd_shows: "CD 는 이전 손님(#1) 화면 유지"
+      pos_chip: "⑥ Busy (노랑 · 자물쇠 · '#1 · 입력 중…')"
+      locked: "Payment 버튼 비활성 · 캡션 '손님 화면: #1 번호 입력 중' + 초기화 아이콘"
+      server_saved: "payment_locked=true · cd_occupant.pos_order_num=1"
+    spec_refs: [PAY-OCC-NEXT-CART-LOCK-01, PAY-OCC-CHIP-OTHER-01]
+    next:
+      - to: NEXT-CART-UNLOCKED
+        on_event: TICK_5S
+      - to: NEXT-CART-UNLOCKED
+        on_event: RESET_ICON_CLICKED
+
+  - id: NEXT-CART-UNLOCKED
+    kind: state
+    expect:
+      cd_shows: "CD #1 → 해제 → #2 화면 전환"
+      pos_chip: "#2 ① Ask phone"
+      locked: "Payment 버튼 활성화"
+      server_saved: "cd_released_at=now · payment_locked=false"
+    spec_refs: [PAY-OCC-NEXT-CART-UNLOCK-01]
+    next:
+      - to: NEXT-CUSTOMER-WAIT
+        on_event: NEXT_CUSTOMER
+
+  # ── F. Terminal — 다음 손님 대기 (경로 종료 노드)
+  - id: NEXT-CUSTOMER-WAIT
+    kind: state
+    is_terminal: true
+    expect:
+      cd_shows: "CD 는 이전 손님(#1) 화면 유지 또는 Welcome"
+      pos_chip: "Sell 탭 (칩 없음)"
+      locked: "없음"
+      server_saved: "'Next customer' 버튼 삭제됨 (Hand over + Done + Reset 아이콘으로 대체)"
+    spec_refs: [PAY-MISC-NEXT-CUST-DEL-01]
+    next: []
