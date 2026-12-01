@@ -1,7 +1,7 @@
 {
   "id": "R0-1201-M",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-01T14:21:47.516Z",
-  "note": "runner-v8.8.0 · bg · model=opus · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1201-M.log"
+  "state": "done",
+  "at": "2026-12-01T14:31:27.000Z",
+  "note": "오케 수동 마감 · 러너 로그 exit 0 (14:31) · done claim push 누락으로 r0 dispatch 가 43분 보류됨 · PR #109 REQUEST_CHANGES 코멘트 #7314385028"
 }
