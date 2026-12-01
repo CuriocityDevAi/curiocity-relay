@@ -65,11 +65,17 @@ for (const k of Object.keys(labels)) {
   // 키: PAY-* 같은 코드형 식별자 (A-Z, 0-9, dash, 길이 3+).
   if (/^[A-Z][A-Z0-9-]{2,}$/.test(k)) out.push(k);
   const v = labels[k];
-  // 값: 사용자 라벨 (한국어 등) — 길이 2+.
-  if (typeof v === 'string' && v.trim().length >= 2) out.push(v.trim());
+  // 값: 사용자 라벨 (한국어 등) — 길이 2+. 복합 문자열은 토큰도 추가.
+  if (typeof v === 'string' && v.trim().length >= 2) {
+    out.push(v.trim());
+    v.trim().split(/[\s·→()\[\]]+/).map(s=>s.trim()).filter(s=>s.length>=2).forEach(t=>out.push(t));
+  }
 }
 (d.paths || []).forEach(p => {
-  if (p && typeof p.title === 'string' && p.title.trim().length >= 2) out.push(p.title.trim());
+  if (p && typeof p.title === 'string' && p.title.trim().length >= 2) {
+    out.push(p.title.trim());
+    p.title.trim().split(/[\s·→()\[\]]+/).map(s=>s.trim()).filter(s=>s.length>=2).forEach(t=>out.push(t));
+  }
   if (p && typeof p.id === 'string' && /^[A-Z][A-Z0-9-]{1,}$/.test(p.id)) out.push(p.id);
 });
 out.forEach(t => console.log(t));
@@ -85,11 +91,27 @@ const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const v = d.app || (d._meta && d._meta.app) || '';
 if (v && /^[a-z]/.test(v) && v.length >= 4) console.log(v);
 // M0-1201-N — row.ko(사용자 라벨) · row.spec(PAY-* 코드형 토큰) 도 TERMS.
+// M0-1201-O — flat 구조 대응 · · → 구분자로만 토큰 분리.
+// names.ko 는 UI 컴포넌트 명칭 — 공백으로 쪼개면 범용어 오탐 발생. · → 만 사용.
+function emitKo(str) {
+  const s = str.trim();
+  if (s.length < 2) return;
+  console.log(s);
+  s.split(/[·→]+/).map(t=>t.trim()).filter(t=>t.length>=2).forEach(t=>console.log(t));
+}
 for (const table of Object.values(d)) {
   if (!table || typeof table !== 'object') continue;
+  // flat 구조: table 자체가 {ko, spec, ...} 인 경우
+  if (typeof table.ko === 'string') emitKo(table.ko);
+  if (typeof table.spec === 'string') {
+    for (const cell of table.spec.split(',').map(s => s.trim()).filter(Boolean)) {
+      if (/^[A-Z][A-Z0-9-]{2,}$/.test(cell)) console.log(cell);
+    }
+  }
+  // nested 구조 (기존 2단 테이블)
   for (const row of Object.values(table)) {
     if (!row || typeof row !== 'object') continue;
-    if (typeof row.ko === 'string' && row.ko.trim().length >= 2) console.log(row.ko.trim());
+    if (typeof row.ko === 'string') emitKo(row.ko);
     if (typeof row.spec === 'string') {
       for (const cell of row.spec.split(',').map(s => s.trim()).filter(Boolean)) {
         if (/^[A-Z][A-Z0-9-]{2,}$/.test(cell)) console.log(cell);
@@ -105,12 +127,24 @@ done
 # ASCII · 비-ASCII(CJK 라벨) 두 갈래. ASCII 는 \b 경계 패턴, 비-ASCII 는 fixed-string.
 ASCII_TERMS_FILE="$(mktemp)"
 UNICODE_TERMS_FILE="$(mktemp)"
-trap 'rm -f "$TERMS_FILE" "$HITS_FILE" "$ASCII_TERMS_FILE" "$UNICODE_TERMS_FILE"' EXIT
+UNICODE_ALLOW_FILE="$(mktemp)"
+trap 'rm -f "$TERMS_FILE" "$HITS_FILE" "$ASCII_TERMS_FILE" "$UNICODE_TERMS_FILE" "$UNICODE_ALLOW_FILE"' EXIT
+
+# 비-ASCII 허용 목록: 토큰 쪼개기로 생기는 범용 한국어 단어 (코어 주석·로그에 정당 등장).
+# 추가 근거: 기본(기본값 등), 취소(편집 취소), 완료(복사 완료), 대기(연결 대기),
+#   버튼(토글 버튼), 패널(안내 패널), 연결(연결 대기), 입력(입력칸), 번호(배지 번호),
+#   진행(진행 중), 확인(확인 필요), 다른(다른 단계), 다음(다음 전송), 시간(경과 시간),
+#   실패(실패 무시), 잠금(playwright.mjs 주석), 초과(경로 상한 초과), 해제(선택 해제),
+#   리셋(프리셋 부분 문자열 충돌), 결제(코어 테스트 픽스처 범용 단계명), 준비(서버 준비 등)
+printf '%s\n' 기본 취소 완료 대기 버튼 패널 연결 입력 번호 진행 확인 다른 다음 시간 실패 잠금 초과 해제 리셋 결제 준비 > "$UNICODE_ALLOW_FILE"
 
 sort -u "$TERMS_FILE" | awk 'length($0)>=3' | while IFS= read -r line; do
   # 비-ASCII 문자가 하나라도 있으면 UNICODE, 아니면 ASCII.
   if LC_ALL=C grep -q '[^[:print:][:space:]]' <<< "$line"; then
-    echo "$line" >> "$UNICODE_TERMS_FILE"
+    # 허용 목록 단어는 오탐 방지를 위해 제외 (복합 문자열 토큰 쪼개기에서 생성될 수 있음).
+    if ! grep -Fxq "$line" "$UNICODE_ALLOW_FILE"; then
+      echo "$line" >> "$UNICODE_TERMS_FILE"
+    fi
   else
     echo "$line" >> "$ASCII_TERMS_FILE"
   fi

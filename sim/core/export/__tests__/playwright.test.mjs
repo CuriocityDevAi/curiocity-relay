@@ -165,7 +165,7 @@ test("testid 없으면 role+name 폴백 · 그것도 없으면 raw CSS", () => {
         kind: "click",
         selector: "div.header > button.primary",
         testid: null,
-        name: "현금",
+        name: "Submit",
         role: "button",
         modelEvents: ["CASH"],
       },
@@ -186,7 +186,7 @@ test("testid 없으면 role+name 폴백 · 그것도 없으면 raw CSS", () => {
   ]);
   const text = exportPlaywrightSpec({ record, expectTable: table, adapter: TOY_ADAPTER });
   // role+name 폴백
-  assert.match(text, /la\.getByRole\("button",\s*\{\s*name:\s*"현금"/);
+  assert.match(text, /la\.getByRole\("button",\s*\{\s*name:\s*"Submit"/);
   // raw CSS 폴백
   assert.match(text, /la\.locator\("div\.header > button\.primary"\)/);
 });
