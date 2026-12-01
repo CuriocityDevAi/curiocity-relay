@@ -6,6 +6,9 @@
  * (SIM_APP_DIR/sim.config.json) 에서 읽는다. 하드코딩된 lane id 상수·URL rewrite
  * 규칙·BOOTSTRAP_LANES 사본이 전부 사라졌다.
  *
+ * R-α6 · M1-1201-O: 말풍선을 비공개 채널 저장소에도 자동 커밋·push.
+ * SIM_CHANNEL=off 면 채널 저장 생략 (기본: on).
+ *
  * 포트 8095 고정. 의존성 없음 (node http).
  * - / → shell/index.html
  * - /dev-host.html → outDir/dev-host.html
@@ -22,6 +25,7 @@
  *   SIM_STOREPORT_PORT     백엔드 port 기본: config.forwards.port_default
  *   SIM_ADMIN_TOKEN_FILE   admin JWT 사이드카 경로. 기본: config.forwards.admin_token_file_template
  *   SIM_BOOTSTRAP_FILE     부트스트랩 사이드카. 기본: config.bootstrap.sidecar_template
+ *   SIM_CHANNEL            "off" → 채널 저장 비활성 (기본: on)
  */
 
 import http from 'http';
@@ -29,6 +33,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
+import { saveBubble as channelSaveBubble } from '../store/channel.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -107,6 +112,7 @@ const OUT_DIR = process.env.SIM_OUT
 const INBOX_DIR = process.env.SIM_INBOX
   ? path.resolve(process.env.SIM_INBOX)
   : path.resolve(HOME, 'curiocity-live/sim-inbox');
+const SIM_CHANNEL_ON = (process.env.SIM_CHANNEL ?? '').trim().toLowerCase() !== 'off';
 
 if (!fs.existsSync(OUT_DIR)) {
   console.error(`[serve] 출력 디렉토리 없음: ${OUT_DIR}`);
@@ -329,9 +335,51 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     const iso = new Date().toISOString().replace(/[:.]/g, '-');
     const fp = path.join(INBOX_DIR, iso + '.json');
+    // 기존 sim-inbox 쓰기 유지 (회귀 방지)
     fs.writeFileSync(fp, JSON.stringify(body ?? {}, null, 2));
+
+    // R-α6: 채널 저장 (SIM_CHANNEL=off 면 생략)
+    let pushed = null;
+    if (SIM_CHANNEL_ON && body && typeof body === 'object') {
+      const newBubbles = Array.isArray(body.bubbles)
+        ? body.bubbles.filter(b => !b.sent)
+        : [];
+      if (body.bubble && typeof body.bubble === 'string' && body.bubble.trim()) {
+        newBubbles.push({ text: body.bubble.trim(), step: body.step, targets: [] });
+      }
+      if (newBubbles.length > 0) {
+        const laneIds = LANE_IDS;
+        let allPushed = true;
+        for (const b of newBubbles) {
+          const record = {
+            at: body.at ?? new Date().toISOString(),
+            app: APP_ID,
+            screen: null,
+            testid: Array.isArray(b.targets) ? b.targets : [],
+            step_id: b.step != null ? String(b.step) : null,
+            path_id: body.pathId ?? null,
+            version: {},
+            config: { lanes: laneIds },
+            trace_id: null,
+            text: b.text ?? '',
+            screenshot: null,
+            chain_from_bubble_id: null,
+          };
+          const r = await channelSaveBubble(record).catch(e => {
+            console.error('[serve] channel.saveBubble 오류:', e);
+            return { pushed: false };
+          });
+          if (!r.pushed) allPushed = false;
+        }
+        pushed = allPushed;
+        if (!pushed) console.warn('[serve] channel push:false — 로컬 커밋 보존');
+      }
+    }
+
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ ok: true, file: fp }));
+    const resp = { ok: true, file: fp };
+    if (pushed !== null) resp.pushed = pushed;
+    res.end(JSON.stringify(resp));
     return;
   }
   if (method === 'POST' && urlPath === '/sim/approvals') {
