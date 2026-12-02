@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-02T16:56:08Z",
+  "ts": "2026-12-02T17:01:32Z",
   "uptime": {
-    "uptime_secs": 602654,
-    "load_1": 1.33,
-    "load_5": 1.53,
-    "load_15": 1.55
+    "uptime_secs": 602978,
+    "load_1": 1.29,
+    "load_5": 1.44,
+    "load_15": 1.5
   },
   "memory": {
-    "free_pct": 62,
+    "free_pct": 60,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,11 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "markers-and-forbidden",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "fix/m2-1202-m-qris-cancel-once",
+        "event_name": "pull_request",
+        "pr": "531",
+        "started_at": "2026-12-02T17:01:27Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 119,
+    "latency_ms": 124,
     "reachable": true
   },
   "netspeed": {
