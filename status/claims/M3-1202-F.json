@@ -1,7 +1,7 @@
 {
   "id": "M3-1202-F",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-02T15:20:56.593Z",
-  "note": "runner-v8.8.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1202-F.log"
+  "state": "done",
+  "at": "2026-12-02T15:37:33.980Z",
+  "note": "runner-v8.8.0 cmux-split · 리포트 확인 m3/M3-1202-F-report.md · model=sonnet · (오케 16:18Z 재기록: 러너 로컬은 done 이었으나 relay push 실패로 started 잔류 → dispatch 보류 해소)"
 }
