@@ -223,13 +223,43 @@ PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d 
 #   - --no-owner --no-privileges : 복사본 안의 소유자/권한 문제 회피.
 #   - stderr 는 URL 마스킹 필터를 거친다 (pg_dump 가 에러 메시지에 host 등 흘릴 때 대비).
 #   - DEV_DATABASE_URL 은 자식 프로세스로만 흘림. echo/log 에 안 나온다.
+# M1-1202-G · 서버 메이저 버전에 맞는 pg_dump 선택 (버전 불일치 거부 대응).
+#   brew 의 postgresql@N keg 경로를 탐색 → 없으면 fail-loud + 설치 안내.
+#   덤프 완료 후 SRV_MAJOR > LOCAL_MAJOR 이면 호환 필터(transaction_timeout 등) 적용.
 if [[ "$DATA_SOURCE_MODE" == "devdb_copy" ]]; then
   DUMP_FILE="${TMPDIR:-/tmp}/sim-devdb-dump-${PORT}-${RUN_TS}.sql"
   echo "▶ pg_dump 개발 DB → ${DUMP_FILE} (읽기 전용 · 평문 URL 로그 금지)"
-  DUMP_START=$(date +%s)
-  # stderr 는 host/user 가 포함된 경로를 마스킹해 상위로 넘긴다.
   _mask='s|://[^@[:space:]]*@|://***:***@|g'
-  if ! pg_dump --no-owner --no-privileges --no-acl --format=plain --dbname="$DEV_DATABASE_URL" > "$DUMP_FILE" 2> >(sed -E "$_mask" >&2); then
+
+  # 서버 메이저 버전 감지
+  SRV_VER_NUM=$(psql --dbname="$DEV_DATABASE_URL" -t -c 'SHOW server_version_num;' 2>/dev/null | tr -d ' \n' || echo "")
+  if [[ -z "$SRV_VER_NUM" ]] || ! [[ "$SRV_VER_NUM" =~ ^[0-9]+$ ]]; then
+    echo "✗ 개발 DB 서버 버전 감지 실패 — 접속 확인" >&2
+    exit 21
+  fi
+  SRV_MAJOR=$(( SRV_VER_NUM / 10000 ))
+
+  # 서버 버전에 맞는 pg_dump 탐색 (brew keg-only)
+  BREW_PFX=$(brew --prefix 2>/dev/null || echo "/opt/homebrew")
+  VERSIONED_PG_DUMP="${BREW_PFX}/opt/postgresql@${SRV_MAJOR}/bin/pg_dump"
+  if [[ ! -x "$VERSIONED_PG_DUMP" ]]; then
+    echo "✗ pg_dump v${SRV_MAJOR} 없음 — brew install postgresql@${SRV_MAJOR}" >&2
+    exit 21
+  fi
+  echo "  서버 v${SRV_MAJOR} 감지 · pg_dump = ${VERSIONED_PG_DUMP}"
+
+  # 로컬 PG 메이저 (복원 대상 — 하위이면 호환 필터 적용)
+  LOCAL_VER_NUM=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" \
+    -d postgres -t -c 'SHOW server_version_num;' 2>/dev/null | tr -d ' \n' || echo "0")
+  LOCAL_MAJOR=$(( LOCAL_VER_NUM / 10000 ))
+
+  # 원본 행 수 (복원 후 비교용)
+  ORIG_PROD=$(psql --dbname="$DEV_DATABASE_URL" -t -c 'SELECT COUNT(*) FROM product;' 2>/dev/null | tr -d ' \n' || echo "?")
+  ORIG_REG=$(psql --dbname="$DEV_DATABASE_URL" -t -c 'SELECT COUNT(*) FROM region;' 2>/dev/null | tr -d ' \n' || echo "?")
+
+  DUMP_START=$(date +%s)
+  if ! "$VERSIONED_PG_DUMP" --no-owner --no-privileges --no-acl --format=plain \
+       --dbname="$DEV_DATABASE_URL" > "$DUMP_FILE" 2> >(sed -E "$_mask" >&2); then
     rm -f "$DUMP_FILE"
     echo "✗ pg_dump 실패 — 개발 DB 접근/권한 확인 (url 마스킹됨, 평문 노출 없음)" >&2
     exit 21
@@ -239,12 +269,33 @@ if [[ "$DATA_SOURCE_MODE" == "devdb_copy" ]]; then
   DUMP_BYTES=$(stat -f '%z' "$DUMP_FILE" 2>/dev/null || stat -c '%s' "$DUMP_FILE" 2>/dev/null || echo 0)
   DUMP_MB=$(( DUMP_BYTES / 1024 / 1024 ))
   echo "  dump 완료 · ${DUMP_SECONDS}초 · ${DUMP_MB} MB"
+
+  # PG 버전 호환 필터 (상위 덤프 → 하위 복원 시 미지원 구문 제거)
+  if (( SRV_MAJOR > LOCAL_MAJOR && LOCAL_MAJOR > 0 )); then
+    _filt="${DUMP_FILE}.filt"
+    sed -E '/^SET transaction_timeout/d' "$DUMP_FILE" > "$_filt" && mv "$_filt" "$DUMP_FILE"
+    echo "  호환 필터 (v${SRV_MAJOR}→v${LOCAL_MAJOR}): transaction_timeout 제거"
+  fi
+
   echo "▶ 복사본 복원 → ${DB_NAME}"
   if ! PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" \
        -v ON_ERROR_STOP=0 -q -f "$DUMP_FILE" >/dev/null 2> >(sed -E "$_mask" >&2); then
     # 복원은 extension 등의 비치명 경고가 있어도 통과 가능 — ON_ERROR_STOP=0.
     echo "⚠ psql 복원 중 경고 (extension 등 non-fatal 가능 · 계속 진행)" >&2
   fi
+
+  # 복원 후 행 수 비교 단언
+  COPY_PROD=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" \
+    -d "$DB_NAME" -t -c 'SELECT COUNT(*) FROM product;' 2>/dev/null | tr -d ' \n' || echo "0")
+  COPY_REG=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" \
+    -d "$DB_NAME" -t -c 'SELECT COUNT(*) FROM region;' 2>/dev/null | tr -d ' \n' || echo "0")
+  echo "  복원 단언: 상품 ${COPY_PROD}/${ORIG_PROD} · 지역 ${COPY_REG}/${ORIG_REG}"
+  if [[ "$COPY_PROD" != "$ORIG_PROD" ]] || [[ "$COPY_REG" != "$ORIG_REG" ]]; then
+    echo "✗ 행 수 불일치 — product ${ORIG_PROD}→${COPY_PROD} · region ${ORIG_REG}→${COPY_REG}" >&2
+    rm -f "$DUMP_FILE"
+    exit 22
+  fi
+
   rm -f "$DUMP_FILE"
 fi
 
