@@ -128,6 +128,7 @@ const state = {
   armed: null,
   mapOpen: true,
   mapMode: 'step',
+  testMode: 'free',  // V-2 (M3-1202-F): 'free' | 'scenario'
   editingBubbleId: null,
   editDraft: '',
   undoBubble: null,
@@ -1344,6 +1345,19 @@ function renderMap() {
       onClick: () => { state.mapMode = 'screen'; render(); },
     }, '화면'),
   ]);
+  // V-2 (M3-1202-F): 자유/시나리오 테스트 모드 토글.
+  const testModeSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '테스트 모드' }, [
+    h('button', {
+      'data-testid-test-mode': 'free',
+      class: state.testMode === 'free' ? 'on' : '',
+      onClick: () => { state.testMode = 'free'; render(); },
+    }, '자유'),
+    h('button', {
+      'data-testid-test-mode': 'scenario',
+      class: state.testMode === 'scenario' ? 'on' : '',
+      onClick: () => { state.testMode = 'scenario'; render(); },
+    }, '시나리오'),
+  ]);
 
   const pathPicker = h('div', { style: 'position:relative' }, [
     h('button', {
@@ -1374,6 +1388,7 @@ function renderMap() {
       h('span', { class: 'map-title' }, '시나리오'),
       pathPicker,
       seg,
+      testModeSeg,
     ]),
     h('div', { class: 'map-head-right' }, [collapseBtn]),
   ]);
@@ -1429,8 +1444,10 @@ function renderMap() {
       : [];
     // 칩 하나 (박스당 1칩 = 선택지 1). 상태 머신 전체 선택지는 범위 밖(모델 내 분지가
     // cells 와 1:1 이 아니기 때문). 단, 걸은 길 vs 안 걸은 길을 색/배지로 구분.
+    // V-2: 색 4단계 — 자유 모드: 초록(밟음)/무채(미방문). 시나리오 모드: 초록(밟음)/노랑(기대·미방문).
+    const colorClass = walked ? ' walked' : (state.testMode === 'scenario' ? ' expected' : '');
     const chip = h('span', {
-      class: 'map-chip' + (walked ? ' walked' : '') + (isCur ? ' cur' : ''),
+      class: 'map-chip' + colorClass + (isCur ? ' cur' : ''),
       'data-testid-map-chip': 'chip-' + i,
       'data-testid-map-node': nodeTestId,
       'data-cell': b.cellId || '',
@@ -1484,6 +1501,8 @@ function renderMap() {
       dataLabel ? h('span', { class: 'map-chip-data' }, dataLabel) : null,
       revisitAt.has(i) ? h('span', { class: 'map-revisit-mark', 'data-testid-map-revisit': 'revisit-' + i }, '↻') : null,
       backwardsAt.has(i) ? h('span', { class: 'map-back-arc', 'data-testid-map-back': 'back-' + i }, '↶') : null,
+      // V-2: 안 가본 길 뱃지 — 미방문 노드에 작은 ○ 표시.
+      !walked ? h('span', { class: 'map-unvisited-badge', 'data-testid-map-unvisited': 'unvisited-' + i }, '○') : null,
     ]);
     row.appendChild(box);
     // 박스 간 ＋ 버튼 + 화살표.
@@ -1510,6 +1529,24 @@ function renderMap() {
       row.appendChild(arrow);
     }
   });
+
+  // V-2: 기대 밖 overflow — step 모드 + 시나리오 모드 + 스텝이 셀보다 많으면 빨강 박스 추가.
+  if (state.mapMode === 'step' && state.testMode === 'scenario' && state.steps.length > boxes.length) {
+    const overflowN = state.steps.length - boxes.length;
+    const overflowChip = h('span', {
+      class: 'map-chip failed',
+      'data-testid-map-chip': 'chip-overflow',
+      'data-testid-map-node': 'overflow',
+    }, [
+      h('span', { class: 'map-chip-num' }, String(overflowN)),
+      h('span', {}, '경로 외'),
+    ]);
+    row.appendChild(h('span', { class: 'map-arrow-forward' }, '→'));
+    row.appendChild(h('div', { class: 'map-box', 'data-testid-map-box': 'box-overflow' }, [
+      h('span', { class: 'map-box-head' }, (boxes.length + 1) + '.'),
+      overflowChip,
+    ]));
+  }
 
   return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,

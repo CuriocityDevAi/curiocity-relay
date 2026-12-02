@@ -1259,3 +1259,58 @@ test('V1 지도 통합 — steps-wrap 0 · 💬 노드 ≥1 · ＋ EVENT ≥1', 
     await ctx.close();
   }
 });
+
+// V2-* : M3-1202-F (설계심 V-2) — 자유/시나리오 두 모드 · 색 4단계 · 안 가본 길.
+// 1) 자유 모드에서 스텝 밟음 → 초록 .walked 칩 ≥ 1.
+// 2) 시나리오 모드 전환 → 노랑 .expected 칩 ≥ 1 (미방문 셀).
+// 3) 기대 밖(steps > cells) → 빨강 .failed 칩 ≥ 1.
+// 4) 초기 상태에서 안 가봄 뱃지 ≥ 1.
+test('V2 두 모드·색 4단계·안 가본 길 — 자유초록·시나리오노랑·기대밖빨강·미방문뱃지', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // V2-unvisited-badge: 초기 상태 미방문 뱃지 ≥ 1 (cells 있으면 모두 미방문).
+    const initialUnvisited = await page.locator('[data-testid-map-unvisited^="unvisited-"]').count().catch(() => 0);
+    results['V2-unvisited-badge'] = { ok: initialUnvisited >= 1, note: `미방문 뱃지 ${initialUnvisited} 개` };
+    await shot(page, 'V2-01-unvisited-badge');
+
+    // V2-free-green: 자유 모드에서 스텝 주입 → .walked 칩 ≥ 1.
+    await page.evaluate(() => {
+      window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'v2-step1', name: 'V2 스텝1', screen: '/sell', t: Date.now() }, '*');
+    });
+    await page.waitForFunction(() => (window.__shell_state__?.steps?.length ?? 0) >= 1, null, { timeout: 5_000 }).catch(() => {});
+    const walkedCount = await page.locator('.map-chip.walked').count().catch(() => 0);
+    results['V2-free-green'] = { ok: walkedCount >= 1, note: `초록 .walked 칩 ${walkedCount} 개` };
+    await shot(page, 'V2-02-free-green');
+
+    // V2-scenario-yellow: 시나리오 모드로 전환 → .expected 칩 ≥ 1 (미방문 셀).
+    const scenarioBtn = page.locator('[data-testid-test-mode="scenario"]');
+    await scenarioBtn.click({ timeout: 5_000 });
+    await page.waitForFunction(() => window.__shell_state__?.testMode === 'scenario', null, { timeout: 3_000 }).catch(() => {});
+    const expectedCount = await page.locator('.map-chip.expected').count().catch(() => 0);
+    results['V2-scenario-yellow'] = { ok: expectedCount >= 1, note: `노랑 .expected 칩 ${expectedCount} 개` };
+    await shot(page, 'V2-03-scenario-yellow');
+
+    // V2-off-path-red: steps > cells → overflow .failed 칩 ≥ 1.
+    await page.evaluate(() => {
+      const st = window.__shell_state__;
+      const curPath = st.paths.find((p) => p.id === st.pathId) ?? st.paths[0] ?? { cells: [] };
+      const cells = Array.isArray(curPath.cells) ? curPath.cells : [];
+      const overflow = Math.max(1, (cells.length || 0) + 2);
+      for (let i = st.steps.length; i < overflow; i++) {
+        st.steps.push({ n: i + 1, app: 'pos', kind: 'click', testid: `v2-overflow-${i}`, name: `overflow ${i}`, screen: '/extra', t: Date.now() });
+      }
+    });
+    // re-render via postMessage to trigger render cycle
+    await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'v2-overflow-trigger', name: 'overflow trigger', screen: '/extra', t: Date.now() }, '*'));
+    await page.waitForFunction(() => (window.__shell_state__?.steps?.length ?? 0) > (window.__shell_state__?.paths?.find((p) => p.id === window.__shell_state__?.pathId)?.cells?.length ?? 0), null, { timeout: 5_000 }).catch(() => {});
+    const failedCount = await page.locator('.map-chip.failed').count().catch(() => 0);
+    results['V2-off-path-red'] = { ok: failedCount >= 1, note: `빨강 .failed 칩 ${failedCount} 개` };
+    await shot(page, 'V2-04-off-path-red');
+  } finally {
+    await ctx.close();
+  }
+});
