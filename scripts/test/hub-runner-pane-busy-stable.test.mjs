@@ -198,9 +198,10 @@ test('C1: isCollectedReportFinal 체인 — 중간 보고는 false, 최종은 tr
   const tmpDir = mkdtempSync(join(tmpdir(), 'report-stable-'));
   const reportPath = join(tmpDir, 'report.md');
   try {
-    writeFileSync(reportPath, '# 진행 중\n\n작업 중입니다.', 'utf8');
+    // v8.9 규칙: 첫 줄이 [중간 보고] 또는 [진행 중] 으로 시작할 때만 중간 보고
+    writeFileSync(reportPath, '[진행 중] 작업 중입니다.', 'utf8');
     assert.equal(isReportFinalAtPath(reportPath), false,
-      '중간 보고(진행 중) 마커 → isReportFinalAtPath false');
+      '[진행 중] 접두어 → isReportFinalAtPath false');
 
     writeFileSync(reportPath, '# M3-1130-Y 완료\n\n수정 완료.', 'utf8');
     assert.equal(isReportFinalAtPath(reportPath), true,

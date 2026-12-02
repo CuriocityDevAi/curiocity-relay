@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.9.mjs · M1-1201-L · v8.9.0
+// scripts/hub-runner-v8.9.mjs · M1-1201-L · v8.9.0 · M1-1202-B · v8.9.1
 // v8.8 기반 + claim push 재시도 + exit 파일 우선 dispatch 보류 해제
+// v8.9.1 (M1-1202-B): 중간 보고 판정 협소화 — 첫 줄 [중간 보고]/[진행 중] 접두어만.
 //
 // v8.9 신규 (M1-1201-L):
 //   ① **claim push 재시도 (REQ1)**: runClaim 에서 claim.mjs 실패 시 지수 백오프 재시도.
