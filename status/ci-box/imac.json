@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-02T14:02:36Z",
+  "ts": "2026-12-02T14:08:03Z",
   "uptime": {
-    "uptime_secs": 592242,
-    "load_1": 3.02,
-    "load_5": 2.06,
-    "load_15": 1.8
+    "uptime_secs": 592569,
+    "load_1": 1.41,
+    "load_5": 1.92,
+    "load_15": 1.88
   },
   "memory": {
-    "free_pct": 47,
+    "free_pct": 49,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,22 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "assertions",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/M2-1202-E-revert-product-image",
-        "event_name": "pull_request",
-        "pr": "333",
-        "started_at": "2026-12-02T14:01:56Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 111,
+    "latency_ms": 118,
     "reachable": true
   },
   "netspeed": {
