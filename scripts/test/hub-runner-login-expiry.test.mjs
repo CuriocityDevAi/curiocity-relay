@@ -148,14 +148,17 @@ test('픽스처 ③ — 중간 보고 리포트 non-final 판정 (수정 전 최
   assert.equal(oldIsReportFinalStub(content), true,
     '수정 전: 파일 존재만으로 최종 간주 → 조기 done (빨강 재현)');
 
-  // 초록 (수정 후): 첫 줄 "중간 보고 (진행 중)" 감지 → non-final.
-  assert.equal(isReportFinal(content), false,
-    '수정 후: "중간 보고 (진행 중)" 헤더는 non-final');
+  // v8.9 규칙 변경 (M1-1202-B): "# M2-1129-A 중간 보고 (진행 중)" 헤더는
+  // 더 이상 중간 보고로 판정하지 않음. [중간 보고]/[진행 중] 접두어만 중간 보고.
+  // m2-1129-a 사고 재현용 픽스처는 역사적 보존; 새 규칙으로는 최종으로 판정.
+  assert.equal(isReportFinal(content), true,
+    'v8.9: # 헤더 마커는 더 이상 중간 보고 아님 — [중간 보고]/[진행 중] 접두어만 적용');
 });
 
 test('픽스처 ③ — 중간 보고 리포트: 파일 경로 API', () => {
   const abs = join(RX, 'm2-1129-a-intermediate.md');
-  assert.equal(isReportFinalAtPath(abs), false, '파일 경로 API 도 non-final');
+  // v8.9 규칙: "# M2-1129-A 중간 보고" 형식은 최종으로 판정
+  assert.equal(isReportFinalAtPath(abs), true, 'v8.9: # 헤더 마커 → 최종 (파일 경로 API)');
 });
 
 test('픽스처 ③ — 최종 리포트는 final 판정 유지', () => {
@@ -164,10 +167,14 @@ test('픽스처 ③ — 최종 리포트는 final 판정 유지', () => {
 });
 
 test('픽스처 ③ — "in progress" / "in-progress" 영어 변형 감지', () => {
-  assert.equal(isReportFinal('# M0 in progress report\n\nbody'), false);
-  assert.equal(isReportFinal('# M0 In-Progress Update\n'), false);
+  // v8.9 규칙: 헤더/본문의 "in progress" 단어는 더 이상 중간 보고로 판정하지 않음.
+  // [중간 보고]/[진행 중] 접두어만 중간 보고.
+  assert.equal(isReportFinal('# M0 in progress report\n\nbody'), true,
+    'v8.9: 헤더에 "in progress" 있어도 [중간 보고] 접두어 없으면 최종');
+  assert.equal(isReportFinal('# M0 In-Progress Update\n'), true,
+    'v8.9: 헤더에 "In-Progress" 있어도 최종');
   assert.equal(isReportFinal('# M0 Report\n\nbody mentions work in progress'),
-    true, '본문 중간의 "in progress" 서술은 최종 유지 (헤더만 검사)');
+    true, '본문 중간의 "in progress" 서술은 최종 (기존 동작 유지)');
 });
 
 test('픽스처 ③ — 빈/공백 리포트는 non-final', () => {
