@@ -233,6 +233,107 @@ export function headColorForAge(sec) {
   return '';
 }
 
+// ─── R4: 모순 감지 ──────────────────────────────────────────────────────────
+
+// ctx: { issuedIds, claimStates, linkedPrIds, mergedPrIds, nowMs }
+// 반환: Map<id, string[]> — 요구별 anomaly code 배열.
+export function computeReqAnomalies(reqs, events, ctx) {
+  const {
+    issuedIds = new Map(),
+    claimStates = new Map(),
+    linkedPrIds = new Set(),
+    mergedPrIds = new Set(),
+    nowMs = Date.now(),
+  } = ctx || {};
+
+  const MS_7D = 7 * 24 * 3600_000;
+  const MS_48H = 48 * 3600_000;
+
+  const evByReq = new Map();
+  for (const ev of (events || [])) {
+    if (!ev.id) continue;
+    if (!evByReq.has(ev.id)) evByReq.set(ev.id, []);
+    evByReq.get(ev.id).push(ev);
+  }
+
+  const result = new Map();
+  for (const req of reqs) {
+    const codes = [];
+    const st = req.state_manual;
+    const revs = evByReq.get(req.id) || [];
+
+    // ⚠ISSUED-NOQUE
+    if (st === '실기' && !issuedIds.has(req.id)) codes.push('issued·no-queue');
+
+    // ⚠DONE-NOPR
+    if (st === '완료' && !linkedPrIds.has(req.id)) codes.push('done·no-pr');
+
+    // ⚠HOLD-RUN
+    if (st === '보류' && claimStates.get(req.id) === 'started') codes.push('hold·running');
+
+    // ⚠HOLD-STALE: 마지막 hold 이벤트 7일 초과
+    if (st === '보류') {
+      const holdEvs = revs.filter(e => e.type === 'hold');
+      if (holdEvs.length > 0) {
+        const lastHold = holdEvs.reduce((a, b) =>
+          new Date(a.at).getTime() > new Date(b.at).getTime() ? a : b
+        );
+        if (nowMs - new Date(lastHold.at).getTime() > MS_7D) codes.push('hold·stale');
+      }
+    }
+
+    // ⚠PR-MERGED-OPEN
+    if (mergedPrIds.has(req.id) && st !== '완료') codes.push('merged·open');
+
+    // ⚠REMENTION-NOMOVE: 48h 내 remention 있고 그 이후 상태 변화 없음
+    const rementions = revs.filter(e => e.type === 'remention');
+    if (rementions.length > 0) {
+      const lastMention = rementions.reduce((a, b) =>
+        new Date(a.at).getTime() > new Date(b.at).getTime() ? a : b
+      );
+      const mentionMs = new Date(lastMention.at).getTime();
+      if (nowMs - mentionMs <= MS_48H) {
+        const stateChange = revs.some(e =>
+          (e.type === 'hold' || e.type === 'resume' || e.type === 'priority') &&
+          new Date(e.at).getTime() > mentionMs
+        );
+        if (!stateChange) codes.push('nudged·still');
+      }
+    }
+
+    // ⚠PRIORITY-NOREASON: 검사기가 차단하지만 런타임도 감지
+    const badPriority = revs.some(e => e.type === 'priority' && (!e.reason || e.reason.length < 10));
+    if (badPriority) codes.push('no-reason');
+
+    if (codes.length > 0) result.set(req.id, codes);
+  }
+  return result;
+}
+
+// ─── R4: 신선도 머리줄 ──────────────────────────────────────────────────────
+
+// 순수 함수. R4: lSec > 300 → ⚠ 원장 지연 텍스트 추가 + 노랑.
+export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W }) {
+  const { 미완, 미발부, 보류, redot } = headCounts;
+  const headParts = [
+    `${totalCount}건`,
+    `미완 ${미완}`,
+    `미발부 ${미발부}`,
+    `보류 ${보류}`,
+    `🔴 ${redot}`,
+  ];
+  let headTxt = `─ 요구 (${headParts.join(' · ')})`;
+  if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
+  const lSec = ageSec(nowMs, ledgerAtMs);
+  if (lSec !== null) headTxt += ` · ${fmtAgeShort(lSec)}`;
+  if (lSec !== null && lSec > 300) headTxt += ' ⚠ 원장 지연';
+  headTxt += ' ';
+  const ageColor = headColorForAge(lSec);
+  return ageColor
+    ? col(padHead(headTxt, W), C.bold, ageColor)
+    : col(padHead(headTxt, W), C.bold);
+}
+
 // ─── rendering ─────────────────────────────────────────────────────────────
 
 function padHead(prefix, W) {
@@ -252,27 +353,18 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
     return lines;
   }
 
-  const { reqs, issuedIds, ledgerSha, ledgerAtMs, lastIssueAtMs, preTransferMissing } = data;
+  const { reqs, events, issuedIds, ledgerSha, ledgerAtMs, lastIssueAtMs, preTransferMissing } = data;
   const head = computeHeadCounts(reqs, issuedIds);
 
-  // ── 머리: N건 · 미완 · 미발부 · 보류 · 🔴 · 원장 <sha> · <n초 전> ──
-  const headParts = [
-    `${reqs.length}건`,
-    `미완 ${head.미완}`,
-    `미발부 ${head.미발부}`,
-    `보류 ${head.보류}`,
-    `🔴 ${head.redot}`,
-  ];
-  let headTxt = `─ 요구 (${headParts.join(' · ')})`;
-  if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
-  const lSec = ageSec(nowMs, ledgerAtMs);
-  if (lSec !== null) headTxt += ` · ${fmtAgeShort(lSec)}`;
-  headTxt += ' ';
-  const ageColor = headColorForAge(lSec);
-  const headLine = ageColor
-    ? col(padHead(headTxt, W), C.bold, ageColor)
-    : col(padHead(headTxt, W), C.bold);
-  lines.push(headLine);
+  // ── 머리줄 (R4: renderHeader 호출 · 신선도 띠 포함) ──
+  lines.push(renderHeader({
+    totalCount: reqs.length,
+    headCounts: head,
+    ledgerSha,
+    ledgerAtMs,
+    nowMs,
+    W,
+  }));
 
   // ── 오케 줄: 마지막 발부 · 미발부 이유 그룹 · ⚠이유없음 ──
   const orchChunks = [];
@@ -300,11 +392,14 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
     lines.push('  ' + col(warn, C.red, C.bold));
   }
 
-  // ── 8줄 기본 ──
+  // ── 8줄 기본 (R4: anomaly 코드 전달) ──
+  const anomalyMap = computeReqAnomalies(reqs, events || [], {
+    issuedIds, claimStates: new Map(), linkedPrIds: new Set(), mergedPrIds: new Set(), nowMs,
+  });
   const sorted = sortReqs(reqs, issuedIds);
   const shown = sorted.slice(0, REQS_DEFAULT_ROWS);
   for (const r of shown) {
-    lines.push(renderRow(r, { nowMs, issuedIds }));
+    lines.push(renderRow(r, { nowMs, issuedIds, anomalies: anomalyMap.get(r.id) || [] }));
   }
 
   // ── 하단: 이관 범위 ──
@@ -329,7 +424,7 @@ const COL_STATUS = 6;
 const COL_PEND = 7;
 const COL_WAIT = 8;
 
-export function renderRow(req, { nowMs, issuedIds }) {
+export function renderRow(req, { nowMs, issuedIds, anomalies = [] }) {
   const status = classifyReq(req, issuedIds);
   const originCell = req.origin === '설계심' ? '🧪' : '  ';
 
@@ -376,6 +471,9 @@ export function renderRow(req, { nowMs, issuedIds }) {
   const editCount = req.edit_count || 0;
   const editCell = editCount > 0 ? col(`✎${editCount}`, C.dim) : '';
 
+  // R4: anomaly 코드 — 오른쪽 끝에 ⚠코드 (첫 번째 1개)
+  const anomStr = anomalies.length > 0 ? '  ' + col(`⚠${anomalies[0]}`, C.red) : '';
+
   const originPadded = padEndWidth(originCell, COL_ORIGIN);
-  return '  ' + [originPadded, idCell, priCell, dotCell, catCell, titleCell, askedCell, statusCell, pendCell, waitCell, editCell].join(' ');
+  return '  ' + [originPadded, idCell, priCell, dotCell, catCell, titleCell, askedCell, statusCell, pendCell, waitCell, editCell].join(' ') + anomStr;
 }
