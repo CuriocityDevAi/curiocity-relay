@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-02T10:22:10Z",
+  "ts": "2026-12-02T10:27:34Z",
   "uptime": {
-    "uptime_secs": 579015,
-    "load_1": 5.24,
-    "load_5": 3.64,
-    "load_15": 2.64
+    "uptime_secs": 579339,
+    "load_1": 1.27,
+    "load_5": 2.39,
+    "load_15": 2.38
   },
   "memory": {
-    "free_pct": 46,
+    "free_pct": 51,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,22 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "fix/m2-1202-b-qris-cancel-metadata",
-        "event_name": "pull_request",
-        "pr": "526",
-        "started_at": "2026-12-02T10:09:03Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 149,
+    "latency_ms": 126,
     "reachable": true
   },
   "netspeed": {
