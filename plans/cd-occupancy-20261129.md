@@ -88,6 +88,8 @@
 | Skipped 5초 타이머 | `apps/customer-display/app/index.tsx:434-453` | **3초** · `setTimeout(() => setSkippedDismissed(true), 3000)`. 3s 뒤 paid 면 `cdSnapshot=null` → MainScreen(Welcome), 결제 전이면 `customer_flow=none` 오버라이드. | **바꿔야 함** — 11-29 결정 B 는 **5초** + "paid 상태면 Welcome 금지 · 영수증 + 재입력 버튼 유지". 2 곳 수정: 타이머 3000 → 5000, paid 분기에서 Welcome 전환 → 영수증 + 재입력 버튼 화면 유지. |
 | "다시 입력" 버튼 | `apps/customer-display/src/components/cd-sync/SkippedPanel.tsx` (`skipped-enter-phone-button` testID) | 존재. | **이미 맞음** |
 
+> **[대체됨 · 12-02 Kyu 결정 · `decision-cd-thankyou-20261202.md`]** 11-29 결정 B "영수증+재입력 유지" 는 Skipped 5초 → **감사합니다 5초 → Welcome** 으로 대체. 타이머 "바꿔야 함" 판정은 storeport #527 (R2 · `CD_SKIPPED_WINDOW_MS`=10000) · #528 (R3 · `SkippedPanel` thanks-only 분기) 로 완료. `plans/cd-thankyou-flow-20261202.md` §4.2 참조.
+
 ### 규칙 10 — View order · Next customer 삭제 · Pre-order/Delivery Done
 
 | 포인트 | 파일 : 줄 | 지금 동작 | 판정 |
