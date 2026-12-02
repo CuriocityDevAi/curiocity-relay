@@ -1,8 +1,23 @@
 # 작업 큐 (Kyu 의뢰 → 허브 할당 · 우선순위 · 상태 · 이유)
 
-갱신 2026-11-27 05:00 WIB (handoff-20261127 이관 · 오케) · 그 전 2026-11-17 WIB (전화번호 발부 · 오케 작업자) · 그 전 2026-11-13 06:40 WIB (Kyu 06:35 회신 반영 · 오케 작업자) · 그 전 2026-11-13 WIB (handoff-20261113 병합) · **최신 handoff = `ledger/handoff-20261130.md`** · 그 전 `ledger/handoff-20261127b.md` · 직전 = `ledger/handoff-20261112.md` · 직전 갱신 2026-11-11 16:20 WIB · 규칙(Kyu 11-05): 오케는 매 응답 현황판 아래에 이 표를 붙이고(바뀐 줄 굵게), 우선순위 변경 시 "↑/↓ 이유". 정본 = 이 파일 · **오케가 갱신** · 최소 하루 1회. 프롬프트별 실시간 상태 = 상태판 https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE
+갱신 2026-12-02 14:00 WIB (handoff-20261202 이관 · 오케 대행 M1) · 갱신 2026-11-27 05:00 WIB (handoff-20261127 이관 · 오케) · 그 전 2026-11-17 WIB (전화번호 발부 · 오케 작업자) · 그 전 2026-11-13 06:40 WIB (Kyu 06:35 회신 반영 · 오케 작업자) · 그 전 2026-11-13 WIB (handoff-20261113 병합) · **최신 handoff = `ledger/handoff-20261202.md`** · 그 전 `ledger/handoff-20261130.md` · 그 전 `ledger/handoff-20261127b.md` · 직전 = `ledger/handoff-20261112.md` · 직전 갱신 2026-11-11 16:20 WIB · 규칙(Kyu 11-05): 오케는 매 응답 현황판 아래에 이 표를 붙이고(바뀐 줄 굵게), 우선순위 변경 시 "↑/↓ 이유". 정본 = 이 파일 · **오케가 갱신** · 최소 하루 1회. 프롬프트별 실시간 상태 = 상태판 https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE
 
 결정 정본 파일(원문 보존 · 유지): [decision-next-big-20261113](decision-next-big-20261113.md) · [decision-payment-icons-qris-sim-20261113](decision-payment-icons-qris-sim-20261113.md) · [decision-qris-20261112](decision-qris-20261112.md) · [decision-refund-nav-20261112](decision-refund-nav-20261112.md) · [decision-split-delivery-test-20261112](decision-split-delivery-test-20261112.md) · [decision-delivery-ui-20261110](decision-delivery-ui-20261110.md) · [decision-p6-20261110](decision-p6-20261110.md) · [decision-p6-split-20261111](decision-p6-split-20261111.md) · [decision-checkout-ui-20261111](decision-checkout-ui-20261111.md) · [decision-p6-test-20261111](decision-p6-test-20261111.md) · 장치 사건 [device-incidents](device-incidents.md) · 지표 [metrics](metrics.md)
+
+## 12-02 14:00 WIB 설계심 M-α (handoff-20261202 · 이 절이 최신)
+
+| 순서 | 일 | 허브 | 상태 | 이유 / 막힌 것 |
+|---|---|---|---|---|
+| 1 | α6 말풍선 비공개 저장 PR #116 재리뷰 (R0-1201-T timeout) | R0 | **R0-1202-A 발부** | verify 쓰는 라운드는 직렬(8095 경합) |
+| 2 | α5b MEROS 세 구성 — 브랜치 feat/sim-alpha5b-meros-lanes(8ea317e) PR 열기 + 세 구성×현금 실측 + verify 36/36 | M0 | 대기(R0-1202-A 뒤 발부) | M0-1201-Q main 직접 push → revert c780a29 · 8095 경합 회피 |
+| 3 | α5c QRIS 시험 경로 · α7 enforce · M-β | — | 대기 | — |
+| K1 | 실기 ① 설계심(main) POS 현금 결제 1건 + 손님 화면 따라옴 + 말풍선 1개 | Kyu | 실기 | — |
+| K2 | 실기 ② 스테이징 QRIS: paid 건 cancel/void 거절 · QRIS 결제 후 POS completed | Kyu | 실기 | storeport #520~#524 |
+| K3 | 승인 ③ relay PR #111 러너 claim push 재시도(러너 교체 동반) | Kyu | 승인 대기 | — |
+| K4 | 결정 ④ 시험 DB·워크트리 잔여 정리 | Kyu | 결정 대기 | R0-1202-A 가 본인 잔여는 정리 |
+| K5 | 결정 ⑤ "실측 로그 없으면 PR 열지 말 것" 강제 조항 | Kyu | 결정 대기 | 오케 제안 |
+| K6 | v2 변경점 아티팩트 검토 · P-1130-1718 승인(M-α 뒤) | Kyu | 대기 | — |
+| ✅ | relay #112~#115 머지 · storeport #520~#524 머지 | — | ✅ | — |
 
 ## 11-30 19:50 WIB 설계심 전환 (handoff-20261130 · 이 절이 최신)
 
