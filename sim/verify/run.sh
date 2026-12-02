@@ -62,7 +62,8 @@ fi
 # 과거 BASELINE_OK=32 임계값 삭제. 진짜 storeport 로 바꾼 뒤부터는 전원 ✓ 아니면 실패.
 # V-0(M3-1202-C): 36 → 42 (신규 단언 6개: L-approval-file · L-channel-push · M-order-match
 #   · N-screen-select · N-insert-step · P-propver-back)
-REQUIRED_OK=42
+# V-1(M3-1202-D): 42 → 45 (신규 3 개: V1-no-step-record · V1-bubble-icon · V1-event-picker)
+REQUIRED_OK=45
 LATEST_VERIFY="$(ls -d "${HOME}/curiocity-live/verify/2026"* 2>/dev/null | sort | tail -1)"
 if [ -n "$LATEST_VERIFY" ] && [ -f "$LATEST_VERIFY/summary.md" ]; then
   OK_COUNT="$(grep -c '| ✓ |' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
