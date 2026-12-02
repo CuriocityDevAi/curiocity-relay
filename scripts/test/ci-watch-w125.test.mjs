@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readAllJson } from '../ci-watch.mjs';
+import { readAllJson } from '../tower.mjs';
 import { renderLayout } from '../watch/ci-watch-render.mjs';
 
 const nowMs = Date.now();

@@ -1,0 +1,2375 @@
+#!/usr/bin/env node
+// scripts/tower.mjs  터미널 감시 대시보드 (M1-1123-K · 구 ci-watch.mjs)
+// Usage: node ~/projects/curiocity-relay/scripts/tower.mjs [--full]
+//
+// 화면 전용 · 읽기 전용 — relay git 쓰기 없음.
+// 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
+//
+// !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지)
+
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { getWibDateStr, readJsonlFile } from './lib/ci-history.mjs';
+import { readAllLocalRunnerStates } from './lib/local-ci.mjs';
+import { computeRunnerAlerts } from './watch/runner-alerts.mjs';
+import { truncateAnsiWidth } from './watch/text-width.mjs';
+import {
+  isMarkerJob,
+  isCountableJob,
+  filterFreshUnclaimed,
+  buildRunnerRows,
+  classifyMachine,
+  classifyRunner,
+  renderCompact,
+  renderLayout,
+} from './watch/ci-watch-render.mjs';
+// v1.18(M0-1127-A): 진행 중 구역 = buildExtendedView().inProgress (프롬프트 카드 · 9단계 띠)
+import { buildExtendedView } from './watch/collect-view.mjs';
+// v1.25(M0-1127-I): 본체 readAllJson 도 sources-local 의 두 위치 폴백을 그대로 재사용.
+import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _QUEUE_HUBS } from './watch/sources-local.mjs';
+// v1.32 (M0-1202-C): 「요구」 구역 — plans/ci-watch-reqs-20261202.md §7 + 승인 시안.
+// v1.35 (M0-1202-G): R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기.
+import { collectReqsData, renderReqsSection, CAT_LIST } from './watch/reqs-view.mjs';
+// v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
+import { resetFetchGuard } from './watch/sources-git.mjs';
+
+const CI_WATCH_VERSION = '1.36';
+
+const execFileAsync = promisify(execFile);
+const HERE = dirname(fileURLToPath(import.meta.url));
+// M1-1124-H: ci-watch 는 `~/.hub-runner/bin/ci-watch.mjs` 로 배포돼 실행될 수 있다.
+// 그 경우 REPO_ROOT 는 ~/.hub-runner 가 아니라 실제 clone (~/projects/curiocity-relay) 이어야 한다.
+// 배포 경로 식별 규칙: HERE 가 `.hub-runner/bin` 와 같으면 배포본으로 간주.
+const CI_WATCH_DEPLOY_HOME_BIN = join(homedir(), '.hub-runner', 'bin');
+// M1-1124-L F1: import.meta.url 은 심링크를 resolve → HERE 는 항상 scripts/.
+// 배포 판정은 process.argv[1](심링크 경로 그대로) 의 dirname 으로 한다.
+const CI_WATCH_IS_DEPLOYED = process.argv[1]
+  ? dirname(resolve(process.argv[1])) === CI_WATCH_DEPLOY_HOME_BIN
+  : false;
+// M2-1128-C: CI_WATCH_RELAY_DIR 환경변수가 설정되면 그것을 REPO_ROOT로 사용.
+// 아이맥 웹 서버가 heartbeat clone(~/projects/curiocity-relay-heartbeat)을 가리키도록.
+const REPO_ROOT = process.env.CI_WATCH_RELAY_DIR
+  ? resolve(process.env.CI_WATCH_RELAY_DIR)
+  : CI_WATCH_IS_DEPLOYED
+    ? join(homedir(), 'projects', 'curiocity-relay')
+    : resolve(HERE, '..');
+const THIS_FILE = fileURLToPath(import.meta.url);
+// M1-1126-A: 해시 기준을 realpath 로 통일 — 심링크 경로/실제 경로 혼재 시 불일치 방지.
+const THIS_FILE_REAL = (() => { try { return realpathSync(THIS_FILE); } catch { return THIS_FILE; } })();
+
+const LOCAL_REFRESH_MS = 3_000;              // 화면 갱신 · 로컬 전용 · GitHub 호출 없음
+const GH_QUEUE_REFRESH_MS = 30_000;          // GitHub 대기열+클라우드 조회 간격
+const GH_IDLE_REFRESH_MS = 5 * 60_000;       // 러너 전부 idle 시 GitHub 간격 (5분)
+const RATE_LIMIT_SLOW_THRESHOLD = 500;        // rate_limit 잔여 < 500 → GH_IDLE_REFRESH_MS
+const CLOUD_DAILY_LIMIT = 5;
+const CI_LAST_CACHE_MS = 120_000;             // gh run list 2분 캐시
+// heartbeat 주기 ~5분의 2배 + git pull 지연 여유 → 12분
+export const HB_STALE_MIN = 12;
+
+// 리포별 main 최신 push 뒤 CI 미실행 경보 문턱 (분)
+// 뿌리: storeport#468 이 ci.yml 0초 실패 중에 머지됨 — 아무 화면에도 안 보였음.
+export const MAIN_CI_NO_RUN_MIN = 15;
+
+// 주 워크플로 매핑 — path(`.github/workflows/<file>`) 또는 name 으로 매칭.
+// - storeport: ci.yml (단일) · 기본 브랜치 main · paths-ignore=(md·docs/)
+// - fork(agilo-medusa-pos-fork): CI · Lint (둘 다 통과해야 머지 가능) · 기본 브랜치 master
+// M0-1127-H 수정 (R0-1127-J 필수-1/2):
+//   - owner `narisolutions` → `CuriocityDevAi` (실제 fork 소유자)
+//   - branch 필드 추가 (fork 기본 브랜치는 master · main 이 아님)
+//   - paths_ignore 필드 추가 (storeport ci.yml paths-ignore 와 동일 — docs-only 커밋 no_run 거짓 경보 억제)
+//   - runner-config.json `ci_watch.main_ci_workflows` 로 오버라이드 가능 (loadMainCiWorkflows 참조)
+export const MAIN_CI_WORKFLOWS = {
+  'CuriocityDevAi/storeport': {
+    branch: 'main',
+    paths: ['.github/workflows/ci.yml'],
+    names: [],
+    paths_ignore: ['**/*.md', 'docs/**'],
+  },
+  'CuriocityDevAi/agilo-medusa-pos-fork': {
+    branch: 'master',
+    paths: ['.github/workflows/ci.yml', '.github/workflows/lint.yml'],
+    names: ['CI', 'Lint'],
+    paths_ignore: [],
+  },
+};
+
+// runner-config.json → ci_watch.main_ci_workflows 오버라이드 1회 로드 (캐시)
+let _mainCiWorkflowsCached = null;
+export function loadMainCiWorkflows({ force = false } = {}) {
+  if (_mainCiWorkflowsCached && !force) return _mainCiWorkflowsCached;
+  const base = { ...MAIN_CI_WORKFLOWS };
+  try {
+    const cfgPath = join(REPO_ROOT, 'status', 'runner-config.json');
+    if (existsSync(cfgPath)) {
+      const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+      const override = cfg?.ci_watch?.main_ci_workflows;
+      if (override && typeof override === 'object') {
+        // 리포별 merge — override 가 특정 리포만 지정하면 그 리포만 바뀌고 나머지는 기본값 유지.
+        for (const [repo, entry] of Object.entries(override)) {
+          base[repo] = { ...(base[repo] || {}), ...(entry || {}) };
+        }
+      }
+    }
+  } catch {
+    // config 읽기 실패 → 기본값 그대로
+  }
+  _mainCiWorkflowsCached = base;
+  return base;
+}
+
+/**
+ * 커밋의 변경 파일 전부가 paths_ignore 패턴에 해당하는지 판정 (pure 함수).
+ *   - 지원 패턴: `**​/*.md` · `docs/**` · 평문 접미사·접두사
+ *   - files 비어있거나 undefined 면 false (판정 보류)
+ *   - paths_ignore 비어있으면 false
+ * @param {string[]}  files        변경 파일 경로 배열
+ * @param {string[]}  pathsIgnore  paths_ignore 패턴
+ * @returns {boolean} 전부 무시 대상이면 true
+ */
+export function isCommitFullyPathsIgnored(files, pathsIgnore) {
+  if (!Array.isArray(files) || files.length === 0) return false;
+  if (!Array.isArray(pathsIgnore) || pathsIgnore.length === 0) return false;
+  const matchers = pathsIgnore.map(pat => {
+    // `**/*.ext` → endsWith `.ext`
+    const m1 = String(pat).match(/^\*\*\/\*(\.[A-Za-z0-9]+)$/);
+    if (m1) return (f) => f.toLowerCase().endsWith(m1[1].toLowerCase());
+    // `dir/**` → startsWith `dir/`
+    const m2 = String(pat).match(/^([^*?]+)\/\*\*$/);
+    if (m2) return (f) => f.toLowerCase().startsWith(m2[1].toLowerCase() + '/');
+    // 평문 (정확 일치)
+    return (f) => f === pat;
+  });
+  return files.every(f => matchers.some(m => m(f)));
+}
+
+// --- err_tail 오류 허용 목록 판정 (M2-1124-A) ---
+// 이 목록에 매칭되는 줄만 ⚠. 나머지는 정상 정보 줄.
+const ERR_PATTERNS = [
+  /실패/,
+  /\bfatal\b/i,
+  /\bError\b/,
+  /\berror:/i,
+  /\bblocked\b/i,
+  /침범/,
+  /\btimeout\b/i,
+  /\bconflict\b/i,
+  /\bneeds_human\b/,
+  /Could not resolve host/i,
+];
+
+function isErrLine(line) {
+  return ERR_PATTERNS.some(p => p.test(line));
+}
+
+/**
+ * err_tail 에서 허용 목록 패턴에 해당하는 줄만 집계.
+ * resolved=true 이면 경보 카운트 제외 · err_tail 표시 영역에 "[해소됨]" 으로 표기.
+ */
+function computeErrTailAlerts(allJson) {
+  if (!allJson?.err_tail) return [];
+  const lines = allJson.err_tail.split('\n').filter(Boolean);
+  const errLines = lines.filter(isErrLine);
+  if (!errLines.length) return [];
+
+  const counts = new Map();
+  for (const l of errLines) counts.set(l, (counts.get(l) || 0) + 1);
+
+  const gs = allJson.git_state;
+  const gitClean = gs && !gs.needs_human && !(gs.conflicted?.length) && (gs.ahead || 0) === 0;
+  const lastLine = lines[lines.length - 1];
+  const recoveredByLog = !!(lastLine && !isErrLine(lastLine));
+  const resolved = gitClean && recoveredByLog;
+
+  const alerts = [];
+  for (const [line, count] of counts) {
+    if (count >= 3) {
+      const summary = line.length > 80 ? line.slice(0, 80) + '…' : line;
+      alerts.push({ type: resolved ? 'err_repeat_resolved' : 'err_repeat', msg: `오류 ${count}회 반복: ${summary}`, resolved });
+    }
+  }
+  return alerts;
+}
+
+const PROMPT_ID_RE = /([MRTNK]\d-\d{4}-[A-Z]+)/;
+
+const PATHS = {
+  cloudQuota: join(REPO_ROOT, 'ci', 'cloud-quota'),
+  ciJsonl: join(REPO_ROOT, 'status', 'ci'),
+  // v1.25(M0-1127-I): all.json 두 위치 폴백 — 러너 버전 혼재 (v8.2 legacy · v8.3 status-wt) 대응.
+  runnersAll:       join(homedir(), '.hub-runner', 'status-wt', 'all.json'), // M2-1126-T: status-wt
+  runnersAllLegacy: join(REPO_ROOT, 'status', 'runners', 'all.json'),         // M3-1127-F: 구버전 러너 폴백
+  ciBoxImac: join(REPO_ROOT, 'status', 'ci-box', 'imac.json'),
+  queueRoot: join(REPO_ROOT, 'queue'),
+  claims: join(REPO_ROOT, 'status', 'claims'),
+};
+
+const REPOS = [
+  'CuriocityDevAi/storeport',
+  'CuriocityDevAi/agilo-medusa-pos-fork',
+];
+
+export function extractPromptId(str) {
+  if (!str) return null;
+  const m = String(str).match(PROMPT_ID_RE);
+  return m ? m[1] : null;
+}
+
+function repoShort(repo) {
+  if (!repo) return '';
+  const last = String(repo).split('/').pop();
+  return last.endsWith('-fork') ? 'fork' : last;
+}
+
+// REQ 2 (M2-1124-F): 프롬프트 ID에서 허브 코드 추출 ("M2-1124-F" → "m2")
+function extractHubFromId(id) {
+  const m = String(id || '').match(/^([A-Za-z])(\d)/);
+  if (!m) return null;
+  return m[1].toLowerCase() + m[2];
+}
+
+function minSince(iso) {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Math.round(ms / 60_000);
+}
+
+function isLightWorkflow(name) {
+  if (!name) return false;
+  const n = String(name).toLowerCase();
+  return n.includes('feature-map') || n.includes('light') || n.includes('check');
+}
+
+async function ghApi(endpoint) {
+  const { stdout } = await execFileAsync(
+    'gh', ['api', endpoint, '-H', 'Accept: application/vnd.github+json'],
+    { timeout: 10_000, maxBuffer: 4 * 1024 * 1024 },
+  );
+  return JSON.parse(stdout);
+}
+
+function getCloudQuota(dateStr) {
+  const p = join(PATHS.cloudQuota, `${dateStr}.json`);
+  if (!existsSync(p)) return CLOUD_DAILY_LIMIT;
+  try { return CLOUD_DAILY_LIMIT + (JSON.parse(readFileSync(p, 'utf8')).extra || 0); }
+  catch { return CLOUD_DAILY_LIMIT; }
+}
+
+const prPromptCache = new Map();
+
+function cachePrPrompt(repo, prNum, headBranch) {
+  if (!prNum) return;
+  const key = `${repo}:${prNum}`;
+  if (!prPromptCache.has(key)) {
+    const pid = extractPromptId(headBranch);
+    prPromptCache.set(key, pid);
+  }
+}
+
+function lookupPrPrompt(repo, prNum) {
+  if (!prNum) return null;
+  return prPromptCache.get(`${repo}:${prNum}`) || null;
+}
+
+// --- REQ 1 (M2-1124-F): BUSY 러너 실행 중 잡 표시 ---
+
+const busyPrPromptCache = new Map(); // "repo:prNum" → { promptId, fetchedAt }
+const BUSY_CACHE_MS = 120_000;
+
+async function fetchBusyPromptId(repo, prNum) {
+  if (!repo || !prNum) return null;
+  const key = `${repo}:${prNum}`;
+  const cached = busyPrPromptCache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < BUSY_CACHE_MS) return cached.promptId;
+
+  // prPromptCache 에 이미 있으면 기본값으로 사용
+  let promptId = lookupPrPrompt(repo, String(prNum)) || null;
+
+  try {
+    // 마지막 커밋 메시지 ID 우선 (stacked PR 대응)
+    const commits = await ghApi(`repos/${repo}/pulls/${prNum}/commits?per_page=100`);
+    if (Array.isArray(commits) && commits.length > 0) {
+      const lastMsg = commits[commits.length - 1].commit?.message || '';
+      const commitId = extractPromptId(lastMsg);
+      if (commitId) promptId = commitId;
+    }
+  } catch {}
+
+  busyPrPromptCache.set(key, { promptId, fetchedAt: Date.now() });
+  return promptId;
+}
+
+async function buildBusyJobMap(allJson, localStates) {
+  const result = new Map(); // runnerName → { pr, promptId, jobName, runningMin }
+  const fromAllJson = [
+    ...(allJson?.ci?.data?.heavy?.in_progress || []),
+    ...(allJson?.ci?.data?.light?.in_progress || []),
+  ];
+  // 로컬 상태로 보완: allJson 미반영 러너가 local 에서 running 이면 추가
+  const coveredRunners = new Set(fromAllJson.filter(j => j.runner).map(j => j.runner));
+  const localExtra = (localStates || [])
+    .filter(s => s.running && !coveredRunners.has(s.name))
+    .map(s => ({ runner: s.name, repo: s.repo, pr: '-', job: s.jobName || '', running_min: s.runningMin ?? null }));
+  const inProgressAll = [...fromAllJson, ...localExtra];
+
+  await Promise.all(inProgressAll.filter(j => j.runner).map(async j => {
+    const prNum = (j.pr || '').replace('#', '');
+    const promptId = await fetchBusyPromptId(j.repo, prNum || null);
+    result.set(j.runner, {
+      pr: j.pr || '-',
+      promptId,
+      jobName: j.job || '',
+      runningMin: j.running_min ?? null,
+    });
+  }));
+  return result;
+}
+
+const BUSY_MARKER = '\x1b[33m●BUSY\x1b[0m';
+
+function enhanceBusyLines(lines, busyJobMap) {
+  if (!busyJobMap || !busyJobMap.size) return lines;
+  return lines.map(line => {
+    const busyIdx = line.indexOf(BUSY_MARKER);
+    if (busyIdx === -1) return line;
+
+    // prefix 에서 러너 이름 추출 (ANSI 제거 후 두 번째 토큰)
+    const prefix = line.slice(0, busyIdx);
+    const plainPrefix = prefix.replace(/\x1b\[[0-9;]*m/g, '');
+    const tokens = plainPrefix.trim().split(/\s+/);
+    // tokens[0] = "fork-heavy", tokens[1] = "curiocity-mac-fork"
+    const runnerName = tokens[1];
+    if (!runnerName) return line;
+
+    const details = busyJobMap.get(runnerName);
+    if (!details) return line;
+
+    const { pr, promptId, jobName, runningMin } = details;
+    const parts = [pr || '-'];
+    if (promptId) parts.push(promptId);
+    if (jobName) parts.push(jobName);
+    if (runningMin != null) parts.push(`${runningMin}분째`);
+
+    const jobStr = parts.join(' · ');
+    const colorCode = typeof runningMin === 'number' && runningMin >= 25 ? '\x1b[31m'
+      : typeof runningMin === 'number' && runningMin >= 15 ? '\x1b[33m' : '';
+    return prefix + BUSY_MARKER + '  ' + colorCode + jobStr + '\x1b[0m';
+  });
+}
+
+// GitHub 에서 대기열(queued) + 클라우드 실행중(in_progress) 만 조회.
+// 로컬 self-hosted 실행 중인 잡은 local-ci.mjs 에서 직접 읽음 → GitHub 호출 불필요.
+async function fetchQueuedForRepo(repo) {
+  const [qData, ipData] = await Promise.all([
+    ghApi(`repos/${repo}/actions/runs?status=queued&per_page=20`).catch(() => null),
+    ghApi(`repos/${repo}/actions/runs?status=in_progress&per_page=20`).catch(() => null),
+  ]);
+
+  const queued = [];
+  for (const run of ((qData && qData.workflow_runs) || [])) {
+    if (isMarkerJob(run.name)) continue;
+    const prNum = run.pull_requests?.[0]?.number || null;
+    const prStr = prNum ? `#${prNum}` : (run.head_branch || '-');
+    const promptId = extractPromptId(run.head_branch) || extractPromptId(run.name) || null;
+    if (prNum) cachePrPrompt(repo, String(prNum), run.head_branch);
+    queued.push({
+      repo, prNum, pr: prStr,
+      display: `${repoShort(repo)}${prStr}`,
+      prompt_id: promptId,
+      check: run.name || '',
+      queued_min: minSince(run.created_at),
+      head_branch: run.head_branch,
+      run_id: run.id,
+      created_at: run.created_at,
+      light: isLightWorkflow(run.name),
+    });
+  }
+
+  // W5: in_progress 중 실제 cloud(GitHub-hosted) runner 잡만 cloudInProgress 에 포함.
+  // runner null(미배정) · self-hosted runner → 대기/로컬 처리 · cloud 칸 불표시.
+  const cloudInProgress = [];
+  for (const run of ((ipData && ipData.workflow_runs) || [])) {
+    const runnerName = run.runner?.name || null;
+    // W5: runner 미배정이거나 self-hosted runner 면 cloudInProgress 에서 제외
+    if (!runnerName || classifyMachine(runnerName) !== 'cloud') continue;
+    const prNum = run.pull_requests?.[0]?.number || null;
+    const prStr = prNum ? `#${prNum}` : (run.head_branch || '-');
+    const promptId = extractPromptId(run.head_branch) || extractPromptId(run.name) || null;
+    if (prNum) cachePrPrompt(repo, String(prNum), run.head_branch);
+    cloudInProgress.push({
+      repo, prNum, pr: prStr,
+      display: `${repoShort(repo)}${prStr}`,
+      prompt_id: promptId,
+      check: run.name || '',
+      running_min: minSince(run.run_started_at || run.created_at),
+      head_branch: run.head_branch,
+      run_id: run.id,
+      light: isLightWorkflow(run.name),
+      runner: runnerName,
+    });
+  }
+
+  return { queued, cloudInProgress };
+}
+
+async function fetchGhQueueAndCloud() {
+  const results = await Promise.all(REPOS.map(r => fetchQueuedForRepo(r).catch(() => ({ queued: [], cloudInProgress: [] }))));
+  const heavy = { queued: [] };
+  const light = { queued: [] };
+  const cloudInProgress = [];
+
+  for (const { queued, cloudInProgress: cip } of results) {
+    for (const q of queued) (q.light ? light : heavy).queued.push(q);
+    cloudInProgress.push(...cip);
+  }
+
+  heavy.queued.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  light.queued.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+  // M0-1127-F: 리포별 main 최신 CI 상태 (실패·시작실패·미실행 경보용) — 같은 주기에 얹음
+  const mainCiStatus = await fetchMainCiStatusAll().catch(() => ({}));
+  return { heavy, light, cloudInProgress, mainCiStatus };
+}
+
+/**
+ * MAIN_CI_WORKFLOWS 에 정의된 각 리포에 대해 main 최신 커밋 + 그 커밋의 주 워크플로 run 을 반환.
+ * 반환: { [fullRepo]: { commit, commitAtMs, latestRun | null } | null }
+ *
+ * API 호출: 리포당 2회 (branches/main + actions/runs?branch=main)
+ *   - storeport + fork = 2 리포 × 2 호출 = 4 회 / 30초 주기 (M0-1127-F REQ-3)
+ */
+async function fetchMainCiStatusAll() {
+  const workflows = loadMainCiWorkflows();
+  const repos = Object.keys(workflows);
+  const pairs = await Promise.all(
+    repos.map(r => fetchMainCiStatusForRepo(r).catch(() => null).then(v => [r, v])),
+  );
+  return Object.fromEntries(pairs);
+}
+
+async function fetchMainCiStatusForRepo(fullRepo) {
+  const workflows = loadMainCiWorkflows();
+  const cfg = workflows[fullRepo];
+  if (!cfg) return null;
+
+  const branchName = cfg.branch || 'main';
+  const branch = await ghApi(`repos/${fullRepo}/branches/${branchName}`).catch(() => null);
+  if (!branch?.commit?.sha) return null;
+  const commit = branch.commit.sha;
+  const commitDateIso = branch.commit.commit?.committer?.date
+    || branch.commit.commit?.author?.date
+    || null;
+  const commitAtMs = commitDateIso ? Date.parse(commitDateIso) : null;
+
+  // branch 의 최근 run 20건 중 ① head_sha === commit · ② cfg.paths/names 매칭
+  const runsData = await ghApi(`repos/${fullRepo}/actions/runs?branch=${encodeURIComponent(branchName)}&per_page=20`)
+    .catch(() => null);
+  const runs = runsData?.workflow_runs || [];
+
+  // 주 워크플로 run 필터
+  const wfPathSet = new Set((cfg.paths || []).map(p => p.toLowerCase()));
+  const wfNameSet = new Set((cfg.names || []).map(n => n.toLowerCase()));
+  const matches = runs.filter(r => {
+    const p = String(r.path || '').toLowerCase();
+    const n = String(r.name || '').toLowerCase();
+    return (p && wfPathSet.has(p)) || (n && wfNameSet.has(n));
+  });
+
+  // commit 매칭 run 선택 — 없으면 null (= 미실행 · N분 문턱으로 경보 판정)
+  // fork 처럼 복수 워크플로가 있을 때는 그중 "가장 나쁜" run 하나로 대표.
+  const commitRuns = matches.filter(r => r.head_sha === commit);
+  const chosen = chooseWorstRun(commitRuns);
+
+  // M0-1127-H 권고-1: run 없음 + paths_ignore 있을 때 "docs-only 커밋 여부" 확인.
+  // 커밋의 변경 파일 전부가 paths_ignore 에 해당하면 commitIsPathsIgnored=true →
+  // computeMainCiAlerts 가 no_run 경보를 억제한다 ("실행 없음" 거짓 경보 억제).
+  let commitIsPathsIgnored = false;
+  if (!chosen && Array.isArray(cfg.paths_ignore) && cfg.paths_ignore.length > 0) {
+    const commitData = await ghApi(`repos/${fullRepo}/commits/${commit}`).catch(() => null);
+    const files = Array.isArray(commitData?.files)
+      ? commitData.files.map(f => String(f.filename || ''))
+      : null;
+    if (files && files.length > 0) {
+      commitIsPathsIgnored = isCommitFullyPathsIgnored(files, cfg.paths_ignore);
+    }
+  }
+
+  let latestRun = chosen ? normalizeRun(chosen) : null;
+
+  // M0-1202-E REQ2: 실패 run 이면 jobs API 로 "env 실패(체크아웃 취소·러너 오프라인)" vs "code 실패" 구분.
+  if (latestRun && _isFailingConclusion(latestRun.conclusion)) {
+    try {
+      const jobsData = await ghApi(`repos/${fullRepo}/actions/runs/${latestRun.runId}/jobs?per_page=100`);
+      const jobs = Array.isArray(jobsData?.jobs) ? jobsData.jobs : [];
+      latestRun = { ...latestRun, failureKind: classifyMainCiFailure({ jobs }), jobsCount: jobs.length };
+    } catch {
+      // jobs API 실패 시 failureKind 미설정 → 기존처럼 코드 실패로 처리.
+    }
+  }
+
+  return {
+    commit,
+    commitAtMs,
+    latestRun,
+    commitIsPathsIgnored,
+  };
+}
+
+function _isFailingConclusion(c) {
+  const s = String(c || '').toLowerCase();
+  return s === 'failure' || s === 'cancelled' || s === 'timed_out';
+}
+
+/**
+ * main CI run 의 실패 원인 분류 (M0-1202-E REQ2).
+ * - 'env'  = 전부 체크아웃 취소 / 러너 오프라인류 → 재실행으로 복구 가능
+ * - 'code' = 실제 테스트·빌드 실패 → 다음 PR 머지 금지
+ *
+ * 입력: { jobs: Array<{ conclusion, name, steps: [{name, conclusion}]}> }
+ * jobs 없음/비었음 → 보수적으로 'code'.
+ */
+export function classifyMainCiFailure({ jobs }) {
+  if (!Array.isArray(jobs) || jobs.length === 0) return 'code';
+  const failing = jobs.filter(j => _isFailingConclusion(j.conclusion));
+  if (failing.length === 0) return 'code';
+  return failing.every(j => _jobLooksLikeEnv(j)) ? 'env' : 'code';
+}
+
+function _jobLooksLikeEnv(job) {
+  const c = String(job.conclusion || '').toLowerCase();
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  const badStep = steps.find(s => {
+    const sc = String(s.conclusion || '').toLowerCase();
+    const n  = String(s.name || '').toLowerCase();
+    if (!(sc === 'cancelled' || sc === 'failure')) return false;
+    return n.includes('checkout')
+      || n.includes('set up job')
+      || n.includes('set up runner')
+      || n.includes('complete job');
+  });
+  if (c === 'cancelled') {
+    // cancelled 는 대체로 setup/checkout 에서 끊김 → env.
+    // steps 정보가 아예 없으면 cancelled 를 env 로 보수적 분류.
+    if (steps.length === 0) return true;
+    return !!badStep;
+  }
+  if (c === 'failure') {
+    // failure 는 테스트 실패 가능성이 큼 → Checkout/Set up runner 단계가 실패/취소일 때만 env.
+    return !!badStep;
+  }
+  // timed_out 등은 env 로 보기 애매 → code 로 분류.
+  return false;
+}
+
+function chooseWorstRun(runs) {
+  if (!runs?.length) return null;
+  // 우선순위: startup_failure > failure > timed_out > cancelled > in_progress/queued > success > neutral/skipped
+  const rank = {
+    startup_failure: 100,
+    action_required: 95,
+    failure: 90,
+    timed_out: 85,
+    cancelled: 80,
+    '': 50,
+    success: 10,
+    neutral: 5,
+    skipped: 1,
+    stale: 1,
+  };
+  let best = runs[0];
+  for (const r of runs) {
+    const rc = (r.conclusion || '').toLowerCase();
+    const bc = (best.conclusion || '').toLowerCase();
+    if ((rank[rc] ?? 50) > (rank[bc] ?? 50)) best = r;
+  }
+  return best;
+}
+
+function normalizeRun(run) {
+  const createdAtMs = run.created_at ? Date.parse(run.created_at) : null;
+  const startedAtMs = run.run_started_at ? Date.parse(run.run_started_at) : createdAtMs;
+  const updatedAtMs = run.updated_at ? Date.parse(run.updated_at) : null;
+  const durationMs = (updatedAtMs && startedAtMs) ? Math.max(0, updatedAtMs - startedAtMs) : null;
+  return {
+    name: run.name || '',
+    path: run.path || '',
+    status: run.status || '',
+    conclusion: run.conclusion || '',
+    createdAtMs,
+    startedAtMs,
+    updatedAtMs,
+    durationMs,
+    // jobs_count 는 /actions/runs 응답에 없음 — 사이즈가 0초/0잡 판단은 duration 으로 대체.
+    jobsCount: null,
+    runId: run.id || null,
+  };
+}
+
+// rate_limit 잔여량 확인 (1분 캐시)
+async function checkRateLimit() {
+  if (Date.now() - rateLimitCheckedAt < 60_000) return;
+  try {
+    const data = await ghApi('rate_limit');
+    rateLimitRemaining = data?.resources?.core?.remaining ?? Infinity;
+    rateLimitCheckedAt = Date.now();
+  } catch {}
+}
+
+// v1.25(M0-1127-I): sources-local.readAllJson 를 그대로 재사용 — 두 위치 중 at 최신 선택.
+// PATHS 를 테스트에서 override 하기 위해 getter 함수로 포장.
+export function readAllJson(pathsOverride) {
+  const p = pathsOverride || PATHS;
+  return readAllJsonFromSources({ runnersAll: p.runnersAll, runnersAllLegacy: p.runnersAllLegacy });
+}
+
+// W9: imac.json 읽기
+function readImacJson() {
+  if (!existsSync(PATHS.ciBoxImac)) return null;
+  try { return JSON.parse(readFileSync(PATHS.ciBoxImac, 'utf8')); }
+  catch { return null; }
+}
+
+// origin/main 의 imac.json ts (5분 캐시) — 로컬 pull 지연 보정용
+const imacOriginTsCache = { ts: null, checkedAt: 0 };
+const HB_ORIGIN_CACHE_MS = 5 * 60_000;
+async function readImacOriginTs() {
+  if (Date.now() - imacOriginTsCache.checkedAt < HB_ORIGIN_CACHE_MS) return imacOriginTsCache.ts;
+  try {
+    const { stdout } = await execFileAsync(
+      'git', ['show', 'origin/main:status/ci-box/imac.json'],
+      { cwd: REPO_ROOT, timeout: 5_000, maxBuffer: 64 * 1024 },
+    );
+    imacOriginTsCache.ts = JSON.parse(stdout)?.ts || null;
+  } catch {
+    // 네트워크/git 실패 → 이전 캐시 유지, 갱신 시각만 갱신
+  }
+  imacOriginTsCache.checkedAt = Date.now();
+  return imacOriginTsCache.ts;
+}
+
+/**
+ * iMac heartbeat 경보 판정 — pure 함수 (단위 테스트 가능).
+ * @param {object|null} imacJson   status/ci-box/imac.json (파일 없으면 null)
+ * @param {number}      nowMs      판정 기준 시각 (Date.now())
+ * @param {object}      opts
+ * @param {number}      [opts.thresholdMin]  경보 발동 문턱(분) — 기본 HB_STALE_MIN
+ * @param {string|null} [opts.bestTsIso]     로컬+origin 중 최신 ts (null 이면 imacJson.ts 사용)
+ */
+export function computeImacHbAlerts(imacJson, nowMs, { thresholdMin = HB_STALE_MIN, bestTsIso = null } = {}) {
+  const tsIso = bestTsIso || imacJson?.ts || null;
+  if (!tsIso) {
+    return [{
+      type: 'imac_heartbeat_missing',
+      msg: 'iMac CI 러너 heartbeat 파일 없음 (status/ci-box/imac.json) · 모든 CI 가 iMac 전용',
+    }];
+  }
+  const hbAgeMin = Math.round((nowMs - new Date(tsIso).getTime()) / 60_000);
+  // WIB(UTC+7) HH:MM — Kyu 가 진짜 끊김 여부를 즉시 판단할 수 있도록
+  const lastHbWib = new Date(new Date(tsIso).getTime() + 7 * 3600_000).toISOString().slice(11, 16);
+  if (hbAgeMin >= thresholdMin) {
+    return [{
+      type: 'imac_heartbeat_stale',
+      msg: `iMac CI 러너 heartbeat 끊김 · ${hbAgeMin}분 · 마지막 ${lastHbWib} WIB (모든 CI 가 iMac 전용 — 즉시 복구 필요)`,
+    }];
+  }
+  return [];
+}
+
+/**
+ * 리포별 main 최신 push 커밋의 주 워크플로 상태 → 경보 판정 (pure 함수).
+ *
+ * 입력 statusMap: { [fullRepo]: { commit, commitAtMs, latestRun | null } }
+ *   latestRun: { conclusion, status, createdAtMs, startedAtMs, updatedAtMs, durationMs, jobsCount }
+ *
+ * 경보 조건 (M0-1127-F · ledger/decision-storeport-ci-dead-20261127.md):
+ *   1) 실패              — conclusion ∈ {failure, cancelled, timed_out}
+ *   2) 시작 실패          — conclusion === 'startup_failure' OR
+ *                          (conclusion === 'failure' AND (jobs_count === 0 OR duration < 5s))
+ *                          → "워크플로 파일 오류 의심"
+ *   3) 미실행             — latestRun === null AND push 뒤 noRunThresholdMin 경과
+ *
+ * 성공(success · neutral · skipped) · 현재 실행 중(status === 'in_progress'/'queued') → 경보 없음.
+ *
+ * @param {Object}  statusMap            리포별 상태
+ * @param {number}  nowMs                판정 기준 시각 (Date.now())
+ * @param {Object}  opts
+ * @param {number}  [opts.noRunThresholdMin]  push 뒤 CI 미실행 경보 문턱 (기본 15분)
+ * @param {boolean} [opts.detectStartFailure] 시작 실패 감지 on/off (기본 true · 테스트 검증의 검증용)
+ * @returns {Array<{type:string, msg:string}>}
+ */
+export function computeMainCiAlerts(statusMap, nowMs, {
+  noRunThresholdMin = MAIN_CI_NO_RUN_MIN,
+  detectStartFailure = true,
+} = {}) {
+  const alerts = [];
+  const entries = Object.entries(statusMap || {});
+  for (const [fullRepo, info] of entries) {
+    if (!info) continue;
+    const { commit, commitAtMs, latestRun } = info;
+    if (!commit) continue;
+    const commit7 = String(commit).slice(0, 7);
+    const repoShortName = String(fullRepo).split('/').pop();
+    const commitAgeMin = commitAtMs != null
+      ? Math.max(0, Math.round((nowMs - commitAtMs) / 60_000))
+      : null;
+    const ageText = commitAgeMin != null ? `${commitAgeMin}분 전` : '시각 모름';
+
+    if (!latestRun) {
+      // M0-1127-H 권고-1: 커밋의 변경 파일 전부가 paths_ignore 에 해당하면
+      // 애초에 run 이 생성되지 않는 것이 정상 — "실행 없음" 거짓 경보 억제.
+      if (info.commitIsPathsIgnored === true) continue;
+      if (commitAgeMin != null && commitAgeMin >= noRunThresholdMin) {
+        alerts.push({
+          type: 'main_ci_no_run',
+          msg: `${repoShortName} main CI 실행 없음 · ${commit7} · ${ageText} — 다음 PR 머지 금지`,
+        });
+      }
+      continue;
+    }
+
+    const status = String(latestRun.status || '').toLowerCase();
+    if (status === 'in_progress' || status === 'queued' || status === 'waiting' || status === 'pending') {
+      // 아직 실행 중 → 판정 보류
+      continue;
+    }
+
+    const conclusion = String(latestRun.conclusion || '').toLowerCase();
+    const durationMs = latestRun.durationMs != null ? Number(latestRun.durationMs) : null;
+    const jobsCount = latestRun.jobsCount != null ? Number(latestRun.jobsCount) : null;
+
+    const isStartFailure = detectStartFailure && (
+      conclusion === 'startup_failure'
+      || conclusion === 'action_required'
+      || (conclusion === 'failure' && (
+        jobsCount === 0
+        || (durationMs != null && durationMs >= 0 && durationMs < 5000)
+      ))
+    );
+
+    if (isStartFailure) {
+      alerts.push({
+        type: 'main_ci_start_failure',
+        msg: `${repoShortName} main CI 실패 · ${commit7} · ${ageText} · 워크플로 파일 오류 의심 — 다음 PR 머지 금지`,
+      });
+      continue;
+    }
+
+    if (conclusion === 'failure' || conclusion === 'cancelled' || conclusion === 'timed_out') {
+      // M0-1202-E REQ2: env 실패(체크아웃 취소·러너 오프라인) 와 code 실패 구분.
+      if (latestRun.failureKind === 'env') {
+        alerts.push({
+          type: 'main_ci_env_failure',
+          severity: 'yellow',
+          msg: `${repoShortName} main CI 환경 실패(체크아웃 취소 · MBP) · ${commit7} · ${ageText} · 재실행 필요`,
+        });
+      } else {
+        alerts.push({
+          type: 'main_ci_failure',
+          severity: 'red',
+          msg: `${repoShortName} main CI 실패 · ${commit7} · ${ageText} — 다음 PR 머지 금지`,
+        });
+      }
+      continue;
+    }
+    // success · neutral · skipped · stale · '' → 경보 없음
+  }
+  return alerts;
+}
+
+// W9: actions-runner dir basename → { repo, role }
+function classifyRunnerDir(dirName) {
+  const n = String(dirName || '').toLowerCase();
+  return {
+    repo: n.includes('fork') ? 'fork' : 'storeport',
+    role: n.includes('light') ? 'light' : 'heavy',
+  };
+}
+
+// W7: 오늘 CI PR 수 (storeport+fork · marker 제외)
+function computeTodayPRCount(dateStr) {
+  const p = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(p)) return 0;
+  try {
+    const records = readJsonlFile(p);
+    const prSet = new Set();
+    for (const r of records) {
+      if (isMarkerJob(r.job, r.repo)) continue;
+      const pr = String(r.pr || '');
+      if (!pr || pr === '-' || pr === '0') continue;
+      prSet.add(`${r.repo}:${pr}`);
+    }
+    return prSet.size;
+  } catch { return 0; }
+}
+
+// W7: 오늘 claim started/done 프롬프트 수 (WIB 날짜 기준)
+function computeTodayPTCount(dateStr) {
+  if (!existsSync(PATHS.claims)) return 0;
+  try {
+    const files = readdirSync(PATHS.claims);
+    let count = 0;
+    for (const f of files) {
+      if (!f.endsWith('.json')) continue;
+      try {
+        const d = JSON.parse(readFileSync(join(PATHS.claims, f), 'utf8'));
+        if (d.state !== 'started' && d.state !== 'done') continue;
+        if (!d.at) continue;
+        // WIB = UTC+7
+        const wibDate = new Date(new Date(d.at).getTime() + 7 * 3600_000)
+          .toISOString().slice(0, 10);
+        if (wibDate === dateStr) count++;
+      } catch {}
+    }
+    return count;
+  } catch { return 0; }
+}
+
+// W7: 오늘 잡 수 (marker·skipped·cancelled 제외 · W2 기준)
+function computeTodayJobCount(dateStr) {
+  const p = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(p)) return 0;
+  try {
+    return readJsonlFile(p).filter(r =>
+      !isMarkerJob(r.job, r.repo) &&
+      r.conclusion !== 'skipped' &&
+      r.conclusion !== 'cancelled',
+    ).length;
+  } catch { return 0; }
+}
+
+// W8: pool×machine 최근 완료 시각 (분 ago) · 10분 내만 의미있음
+function buildMachineRecentStats(dateStr) {
+  const p = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(p)) return {};
+  try {
+    const records = readJsonlFile(p);
+    const latest = {};
+    for (const r of records) {
+      if (isMarkerJob(r.job, r.repo)) continue;
+      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      if (!r.completed_at) continue;
+      const kind = classifyMachine(r.runner_name);
+      if (kind !== 'mbp' && kind !== 'imac') continue;
+      const { repo, role } = classifyRunner(r.runner_name);
+      const key = `${repo}-${role}-${kind}`;
+      if (!latest[key] || r.completed_at > latest[key]) latest[key] = r.completed_at;
+    }
+    const now = Date.now();
+    const result = {};
+    for (const [k, ts] of Object.entries(latest)) {
+      result[k] = Math.round((now - new Date(ts).getTime()) / 60_000);
+    }
+    return result;
+  } catch { return {}; }
+}
+
+// W10: 오늘 클라우드 PR 고유 Set + 카운트 (isCountableJob 기준)
+export function computeCloudTodayPRStats(dateStr) {
+  const p = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(p)) return { count: 0, prSet: new Set() };
+  try {
+    const records = readJsonlFile(p);
+    const prSet = new Set();
+    for (const r of records) {
+      if (r.runner_kind !== 'cloud') continue;
+      if (isMarkerJob(r.job, r.repo)) continue;
+      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      const pr = r.pr;
+      if (!pr || pr === '-' || pr === 0 || pr === '0') continue;
+      prSet.add(`${r.repo}:${pr}`);
+    }
+    return { count: prSet.size, prSet };
+  } catch { return { count: 0, prSet: new Set() }; }
+}
+
+// W10: 오늘 클라우드 연결 PT 수 (pipeline artifact.pr_number × cloudPrSet 교집합)
+export function computeCloudTodayPT(dateStr, cloudPrSet) {
+  if (!cloudPrSet || cloudPrSet.size === 0) return 0;
+  const pipelineDir = join(REPO_ROOT, 'status', 'pipeline');
+  if (!existsSync(pipelineDir)) return 0;
+  try {
+    const monthDay = dateStr.slice(5, 7) + dateStr.slice(8, 10);
+    let files;
+    try { files = readdirSync(pipelineDir); } catch { return 0; }
+    const todayFiles = files.filter(f => f.includes(`-${monthDay}-`) && f.endsWith('.jsonl'));
+    let count = 0;
+    for (const f of todayFiles) {
+      try {
+        const events = readFileSync(join(pipelineDir, f), 'utf8').trim().split('\n').filter(Boolean)
+          .map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+        const artifact = events.find(e => e.event === 'artifact' && e.pr_number != null);
+        if (!artifact) continue;
+        const prKey = `${artifact.repo}:${artifact.pr_number}`;
+        if (cloudPrSet.has(prKey)) count++;
+      } catch {}
+    }
+    return count;
+  } catch { return 0; }
+}
+
+// W10(기계별): pipeline artifact 에서 prSet 교집합으로 PT 카운트 (범용 · cloud/mbp/imac 공유)
+export function computePTForPRSet(dateStr, prSet) {
+  if (!prSet || prSet.size === 0) return 0;
+  const pipelineDir = join(REPO_ROOT, 'status', 'pipeline');
+  if (!existsSync(pipelineDir)) return 0;
+  try {
+    const monthDay = dateStr.slice(5, 7) + dateStr.slice(8, 10);
+    let files;
+    try { files = readdirSync(pipelineDir); } catch { return 0; }
+    const todayFiles = files.filter(f => f.includes(`-${monthDay}-`) && f.endsWith('.jsonl'));
+    let count = 0;
+    for (const f of todayFiles) {
+      try {
+        const events = readFileSync(join(pipelineDir, f), 'utf8').trim().split('\n').filter(Boolean)
+          .map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+        const artifact = events.find(e => e.event === 'artifact' && e.pr_number != null);
+        if (!artifact) continue;
+        const prKey = `${artifact.repo}:${artifact.pr_number}`;
+        if (prSet.has(prKey)) count++;
+      } catch {}
+    }
+    return count;
+  } catch { return 0; }
+}
+
+// W10(기계별): JSONL 에서 machineKind(mbp/imac) 기준 오늘 고유 PR 집계
+// isCountableJob 과 같은 필터 기준 사용 (단일 집계 함수 원칙)
+export function computeMachineTodayPRStats(dateStr, machineKind) {
+  const p = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(p)) return { count: 0, prSet: new Set() };
+  try {
+    const records = readJsonlFile(p);
+    const prSet = new Set();
+    for (const r of records) {
+      if (!isCountableJob(r)) continue;
+      if (classifyMachine(r.runner_name) !== machineKind) continue;
+      const pr = String(r.pr || '');
+      if (!pr || pr === '-' || pr === '0') continue;
+      prSet.add(`${r.repo}:${pr}`);
+    }
+    return { count: prSet.size, prSet };
+  } catch { return { count: 0, prSet: new Set() }; }
+}
+
+// --- 마지막 완료 CI (JSONL + gh run list 폴백) ---
+
+const lastCiGhCache = new Map(); // repo → { data, fetchedAt }
+
+function readLastCiFromJsonl(dateStr) {
+  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(jsonlPath)) return {};
+  try {
+    const records = readJsonlFile(jsonlPath);
+    const byRepo = {};
+    for (const r of records) {
+      if (!r.completed_at || !r.repo || isMarkerJob(r.job, r.repo)) continue;
+      if (!byRepo[r.repo] || r.completed_at > byRepo[r.repo].completed_at) {
+        byRepo[r.repo] = r;
+      }
+    }
+    return byRepo;
+  } catch { return {}; }
+}
+
+async function fetchLastCiGh(repo) {
+  const cached = lastCiGhCache.get(repo);
+  if (cached && Date.now() - cached.fetchedAt < CI_LAST_CACHE_MS) return cached.data;
+  try {
+    const { stdout } = await execFileAsync(
+      'gh', ['run', 'list', '--repo', repo, '--status', 'completed', '--limit', '1',
+             '--json', 'databaseId,name,conclusion,updatedAt,headBranch,event,workflowName,number'],
+      { timeout: 10_000, maxBuffer: 512 * 1024 },
+    );
+    const runs = JSON.parse(stdout);
+    const data = runs[0] || null;
+    lastCiGhCache.set(repo, { data, fetchedAt: Date.now() });
+    return data;
+  } catch {
+    if (cached) return cached.data;
+    lastCiGhCache.set(repo, { data: null, fetchedAt: Date.now() });
+    return null;
+  }
+}
+
+async function getLastCiByRepo(dateStr) {
+  const jsonlData = readLastCiFromJsonl(dateStr);
+  // v1.30(M2-1129-N): JSONL 에 레코드가 있어도 항상 GH API 를 조회해 더 최신을 선택.
+  // 뿌리: 허브 러너가 JSONL 에 쓰기를 멈춰도 GH 가 실제 최신 run 을 반환하므로
+  //       stale JSONL 단독 의존 → 오경보(ci_stall) 발생이 차단됨.
+  return Promise.all(REPOS.map(async repo => {
+    const r = jsonlData[repo];
+    const run = await fetchLastCiGh(repo).catch(() => null);
+    const jsonlTime = r?.completed_at || null;
+    const ghTime = run?.updatedAt || null;
+    // 둘 다 없으면 완료 없음
+    if (!jsonlTime && !ghTime) {
+      return { repo, completed_at: null, conclusion: null, workflow: null, job: null, pr: null };
+    }
+    // GH 가 더 최신이면 GH 사용
+    if (ghTime && (!jsonlTime || ghTime > jsonlTime)) {
+      return { repo, completed_at: ghTime, conclusion: run.conclusion, workflow: run.workflowName || run.name, job: null, pr: null };
+    }
+    // JSONL 이 더 최신이거나 동일
+    return { repo, completed_at: jsonlTime, conclusion: r.conclusion, workflow: r.workflow, job: r.job, pr: r.pr };
+  }));
+}
+
+// --- CI 요약 경보: 멈춤 의심 · playwright 건너뜀 ---
+
+export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr) {
+  const alerts = [];
+  const heavyQueued = allJson?.ci?.data?.heavy?.queued || 0;
+  const lightQueued = allJson?.ci?.data?.light?.queued || 0;
+  const heavyOldestMin = allJson?.ci?.data?.heavy?.oldest_queued_min || 0;
+  const lightOldestMin = allJson?.ci?.data?.light?.oldest_queued_min || 0;
+  const worstQueueMin = Math.max(heavyOldestMin, lightOldestMin);
+  const anyActive = heavyQueued > 0 || lightQueued > 0 ||
+    (allJson?.ci?.data?.heavy?.in_progress?.length || 0) > 0 ||
+    (allJson?.ci?.data?.cloud_in_progress?.length || 0) > 0;
+
+  // CI 멈춤: 활성 잡이 있는데 마지막 완료가 30분+ 이상 전
+  if (anyActive && lastCiByRepo.length > 0) {
+    const completedMins = lastCiByRepo
+      .filter(x => x.completed_at)
+      .map(x => Math.round((Date.now() - new Date(x.completed_at).getTime()) / 60_000));
+    const minSinceCompleted = completedMins.length ? Math.min(...completedMins) : null;
+    if (minSinceCompleted !== null && minSinceCompleted > 30) {
+      alerts.push({ type: 'ci_stall', msg: `CI 멈춤 의심 (마지막 완료 ${minSinceCompleted}분 전)`, detail: `CI 멈춤 의심 (마지막 완료 ${minSinceCompleted}분 전)` });
+    }
+  }
+  // CI 멈춤: 큐 대기 30분+
+  if (worstQueueMin >= 30) {
+    alerts.push({ type: 'ci_stall_queue', msg: `CI 멈춤 의심 (대기 ${worstQueueMin}분)`, detail: `CI 멈춤 의심 (대기 ${worstQueueMin}분)` });
+  }
+
+  // playwright 건너뜀 → dim 안내
+  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (existsSync(jsonlPath)) {
+    try {
+      const records = readJsonlFile(jsonlPath);
+      const playwrightJobs = records.filter(r => r.job === 'playwright');
+      const lastPlaywright = playwrightJobs[playwrightJobs.length - 1];
+      if (lastPlaywright?.conclusion === 'skipped') {
+        alerts.push({ type: 'playwright_skip', msg: 'heavy 미실행(선행 실패)', dim: true });
+      }
+    } catch {}
+  }
+
+  return alerts;
+}
+
+/**
+ * status/ci/<date>.jsonl 에서 실제 검사 잡(마커 제외)만 집계
+ */
+export function readRealCloudData(dateStr, limit) {
+  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(jsonlPath)) return { realCount: 0, limit, totalMin: 0, last3: [] };
+
+  // isCountableJob: 마커·skipped·cancelled 모두 제외 (W2 단일 집계 함수)
+  const records = readJsonlFile(jsonlPath).filter(r =>
+    r.runner_kind === 'cloud' && isCountableJob(r),
+  );
+
+  const totalMin = records.reduce((s, r) => s + (r.run_min || 0), 0);
+  const last3 = records.slice(-3).reverse().map(r => ({
+    job: r.job,
+    conclusion: r.conclusion,
+    run_min: r.run_min || 0,
+  }));
+
+  return { realCount: records.length, limit, totalMin, last3 };
+}
+
+/** CI 풀별 오늘 평균대기 (JSONL wait_min 집계) */
+function buildPoolWaitStats(dateStr) {
+  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(jsonlPath)) return {};
+  try {
+    const records = readJsonlFile(jsonlPath);
+    const pools = {};
+    for (const r of records) {
+      const repo = (r.repo || '').includes('fork') ? 'fork' : 'storeport';
+      const wf = (r.workflow || '').toLowerCase();
+      const role = (wf.includes('light') || wf.includes('feature-map') || wf.includes('check')) ? 'light' : 'heavy';
+      const poolKey = `${repo}-${role}`;
+      if (!pools[poolKey]) pools[poolKey] = { sum: 0, count: 0 };
+      if (r.wait_min != null) { pools[poolKey].sum += r.wait_min; pools[poolKey].count++; }
+    }
+    const result = {};
+    for (const [k, v] of Object.entries(pools)) {
+      result[k] = { avgWait: v.count > 0 ? v.sum / v.count : null };
+    }
+    return result;
+  } catch { return {}; }
+}
+
+/** 허브별 오늘 평균대기 (pipeline events queued→started) */
+function buildHubWaitStats(dateStr) {
+  const pipelineDir = join(REPO_ROOT, 'status', 'pipeline');
+  if (!existsSync(pipelineDir)) return {};
+  try {
+    const monthDay = dateStr.slice(5, 7) + dateStr.slice(8, 10); // "1126" from "2026-11-26"
+    let files;
+    try { files = readdirSync(pipelineDir); } catch { return {}; }
+    const todayFiles = files.filter(f => f.includes(`-${monthDay}-`) && f.endsWith('.jsonl'));
+    const hubStats = {};
+    for (const f of todayFiles) {
+      try {
+        const lines = readFileSync(join(pipelineDir, f), 'utf8').trim().split('\n').filter(Boolean);
+        const events = lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+        const queued = events.find(e => e.event === 'queued');
+        const started = events.find(e => e.event === 'started');
+        if (!queued || !started) continue;
+        const waitMin = (new Date(started.ts) - new Date(queued.ts)) / 60000;
+        const hub = queued.hub;
+        if (!hub) continue;
+        if (!hubStats[hub]) hubStats[hub] = { sum: 0, count: 0 };
+        hubStats[hub].sum += waitMin;
+        hubStats[hub].count++;
+      } catch {}
+    }
+    const result = {};
+    for (const [h, v] of Object.entries(hubStats)) {
+      result[h] = { avgMin: v.count > 0 ? v.sum / v.count : null, count: v.count };
+    }
+    return result;
+  } catch { return {}; }
+}
+
+/** MBP/iMAC별 오늘 처리 통계 (JSONL runner_name 분류 · W2: 마커+skipped/cancelled 제외) */
+function buildTodayMachineStats(dateStr) {
+  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(jsonlPath)) return null;
+  try {
+    const records = readJsonlFile(jsonlPath);
+    const stats = { mbp: { count: 0, totalRun: 0 }, imac: { count: 0, totalRun: 0 } };
+    for (const r of records) {
+      if (isMarkerJob(r.job, r.repo)) continue;
+      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      const kind = classifyMachine(r.runner_name);
+      if (kind === 'mbp' || kind === 'imac') {
+        stats[kind].count++;
+        stats[kind].totalRun += (r.run_min || 0);
+      }
+    }
+    return {
+      mbp: { jobs: stats.mbp.count, avgRun: stats.mbp.count > 0 ? stats.mbp.totalRun / stats.mbp.count : null },
+      imac: { jobs: stats.imac.count, avgRun: stats.imac.count > 0 ? stats.imac.totalRun / stats.imac.count : null },
+    };
+  } catch { return null; }
+}
+
+/** 풀×기계별 오늘 처리 잡 수 (W4 · W2: 마커+skipped/cancelled 제외) */
+function buildTodayPoolMachineStats(dateStr) {
+  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
+  if (!existsSync(jsonlPath)) return {};
+  try {
+    const records = readJsonlFile(jsonlPath);
+    const stats = {
+      'storeport-heavy': { mbp: 0, imac: 0, cloud: 0 },
+      'storeport-light': { mbp: 0, imac: 0, cloud: 0 },
+      'fork-heavy':      { mbp: 0, imac: 0, cloud: 0 },
+      'fork-light':      { mbp: 0, imac: 0, cloud: 0 },
+    };
+    for (const r of records) {
+      if (isMarkerJob(r.job, r.repo)) continue;
+      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      const machineKind = classifyMachine(r.runner_name);
+      if (machineKind === 'mbp' || machineKind === 'imac') {
+        const { repo, role } = classifyRunner(r.runner_name);
+        const poolKey = `${repo}-${role}`;
+        if (stats[poolKey]) stats[poolKey][machineKind]++;
+      } else if (machineKind === 'cloud') {
+        const repo = (r.repo || '').includes('fork') ? 'fork' : 'storeport';
+        const role = isLightWorkflow(r.workflow || '') ? 'light' : 'heavy';
+        const poolKey = `${repo}-${role}`;
+        if (stats[poolKey]) stats[poolKey].cloud++;
+      }
+    }
+    return stats;
+  } catch { return {}; }
+}
+
+const QUEUE_HUBS = ['m0', 'm1', 'm2', 'm3', 'r0'];
+
+function scanUnclaimedIds() {
+  const result = [];
+  const nowMs = Date.now();
+  for (const hub of QUEUE_HUBS) {
+    const hubDir = join(PATHS.queueRoot, hub);
+    if (!existsSync(hubDir)) continue;
+    let files;
+    try { files = readdirSync(hubDir); } catch { continue; }
+    for (const f of files) {
+      if (!f.endsWith('.md')) continue;
+      const id = f.replace(/\.md$/, '');
+      const claimPath = join(PATHS.claims, `${id}.json`);
+      let claimed = false;
+      if (existsSync(claimPath)) {
+        try {
+          const c = JSON.parse(readFileSync(claimPath, 'utf8'));
+          if (c.state && c.state !== 'issued') claimed = true;
+        } catch {}
+      }
+      if (!claimed) {
+        try {
+          const st = statSync(join(hubDir, f));
+          const ageMin = Math.round((nowMs - st.mtimeMs) / 60000);
+          result.push({ id, ageMin });
+        } catch {}
+      }
+    }
+  }
+  return result;
+}
+
+// --- 허브 대기 큐 판정 (M2-1124-D) ---
+// hub-runner-v7.8 의 listQueue + pickNext 규칙을 읽기 전용으로 복제.
+// 러너 규칙과 다르면 표시가 틀릴 수 있음.
+
+function fileContentHash(filePath) {
+  try {
+    return createHash('md5').update(readFileSync(filePath)).digest('hex').slice(0, 8);
+  } catch { return ''; }
+}
+
+function readClaimState(id) {
+  const p = join(PATHS.claims, `${id}.json`);
+  if (!existsSync(p)) return null;
+  try { return JSON.parse(readFileSync(p, 'utf8')).state || null; }
+  catch { return null; }
+}
+
+// Returns { ids: string[], hashes: Map<id, string> } for a hub's pending queue.
+function listHubPendingState(hub) {
+  const hubDir = join(PATHS.queueRoot, hub);
+  if (!existsSync(hubDir)) return { ids: [], hashes: new Map() };
+  let files;
+  try { files = readdirSync(hubDir); } catch { return { ids: [], hashes: new Map() }; }
+
+  const sorted = files
+    .filter(f => f.endsWith('.md') && !f.endsWith('-report.md') && !f.endsWith('-selftest.md'))
+    .map(f => f.replace(/\.md$/, ''))
+    .sort((a, b) => a.localeCompare(b));
+
+  const ids = [];
+  const hashes = new Map();
+  for (const id of sorted) {
+    const state = readClaimState(id);
+    if (state !== null && state !== 'issued') continue;
+    ids.push(id);
+    hashes.set(id, fileContentHash(join(hubDir, `${id}.md`)));
+  }
+  return { ids, hashes };
+}
+
+function listHubPendingIds(hub) {
+  return listHubPendingState(hub).ids;
+}
+
+// --- 대기 큐 변경 알림 (M2-1124-E) ---
+// 직전 갱신 대비 추가·삭제·수정·순서 변경을 30초간 표시.
+
+const prevHubQueue = new Map(); // hub → { ids: string[], hashes: Map }
+const activeQueueNotifs = [];   // { hub, label, detectedAt }
+
+function diffHubQueue(hub, prev, curr) {
+  const labels = [];
+  const prevSet = new Set(prev.ids);
+  const currSet = new Set(curr.ids);
+
+  for (const id of curr.ids) {
+    if (!prevSet.has(id)) labels.push(`\x1b[32m+\x1b[0m ${id} 추가`);
+  }
+
+  for (const id of prev.ids) {
+    if (!currSet.has(id)) {
+      const st = readClaimState(id);
+      if (st === 'started' || st === 'done') {
+        labels.push(`\x1b[36m▶\x1b[0m ${id} 시작`);
+      } else {
+        labels.push(`\x1b[31m✕\x1b[0m ${id} 삭제`);
+      }
+    }
+  }
+
+  for (const id of curr.ids) {
+    if (prevSet.has(id) && prev.hashes.get(id) !== curr.hashes.get(id)) {
+      labels.push(`\x1b[33m✎\x1b[0m ${id} 내용 수정`);
+    }
+  }
+
+  // 순서 변경: 공통 항목의 상대 순서 비교
+  const commonPrev = prev.ids.filter(id => currSet.has(id));
+  const commonCurr = curr.ids.filter(id => prevSet.has(id));
+  if (commonPrev.length > 1 && commonPrev.join(',') !== commonCurr.join(',')) {
+    labels.push(`\x1b[35m↕\x1b[0m 순서 변경: ${commonPrev.join(',')} → ${commonCurr.join(',')}`);
+  }
+
+  return labels;
+}
+
+function tickQueueDiff() {
+  const now = Date.now();
+  const NOTIF_TTL = 30_000;
+
+  // 만료 제거
+  let i = activeQueueNotifs.length;
+  while (i--) {
+    if (now - activeQueueNotifs[i].detectedAt >= NOTIF_TTL) activeQueueNotifs.splice(i, 1);
+  }
+
+  for (const hub of QUEUE_HUBS) {
+    const curr = listHubPendingState(hub);
+    const prev = prevHubQueue.get(hub);
+    if (prev !== undefined) {
+      for (const label of diffHubQueue(hub, prev, curr)) {
+        activeQueueNotifs.push({ hub, label, detectedAt: now });
+      }
+    }
+    prevHubQueue.set(hub, curr);
+  }
+
+  // hub별 현재 알림 목록 반환
+  const byHub = {};
+  for (const n of activeQueueNotifs) {
+    if (!byHub[n.hub]) byHub[n.hub] = [];
+    byHub[n.hub].push(n.label);
+  }
+  return byHub;
+}
+
+const ANSI_RE = /\x1b\[[0-9;]*m/g;
+const HUB_LINE_RE = /^  ([a-z][0-9])  /;
+const HUB_LINE_SET = new Set(['m0', 'm1', 'm2', 'm3', 'r0']);
+
+function appendHubPending(lines, hubPending, hubNotifs) {
+  const result = [];
+  for (const line of lines) {
+    const stripped = line.replace(ANSI_RE, '');
+    const m = stripped.match(HUB_LINE_RE);
+    if (!m || !HUB_LINE_SET.has(m[1])) { result.push(line); continue; }
+    const hub = m[1];
+    const pending = hubPending[hub];
+    result.push(pending && pending.length
+      ? line + `  \x1b[2m[${pending.join(', ')}]\x1b[0m`
+      : line);
+    for (const label of (hubNotifs[hub] || [])) {
+      result.push(`       \x1b[2m${label}\x1b[0m`);
+    }
+  }
+  return result;
+}
+
+function macNotify(title, body) {
+  if (process.platform !== 'darwin') return;
+  const safe = body.replace(/"/g, "'");
+  execFile('osascript', ['-e', `display notification "${safe}" with title "${title}"`], { timeout: 3000 }, () => {});
+}
+
+const notifiedAlertKeys = new Set();
+
+function updateRunnerAlertNotifications(currentAlerts) {
+  const currentKeys = new Set(currentAlerts.map(a => `${a.type}:${a.msg}`));
+  for (const a of currentAlerts) {
+    const key = `${a.type}:${a.msg}`;
+    if (!notifiedAlertKeys.has(key)) {
+      macNotify('러너 경보', a.msg);
+      notifiedAlertKeys.add(key);
+    }
+  }
+  for (const key of [...notifiedAlertKeys]) {
+    if (!currentKeys.has(key)) notifiedAlertKeys.delete(key);
+  }
+}
+
+function computeCiAlerts(runState) {
+  const alerts = [];
+  const HEAVY_WARN_MIN = 25;
+
+  for (const j of runState.heavy.inProgress) {
+    if ((j.running_min || 0) >= HEAVY_WARN_MIN) {
+      alerts.push({ type: 'long_running', detail: `잡 ${j.running_min}분 경과 (${j.display})` });
+    }
+  }
+
+  for (const side of ['heavy', 'light']) {
+    const q = runState[side].queued;
+    if (q.length > 0) {
+      const oldest = q[0];
+      if ((oldest.queued_min || 0) >= 10) {
+        alerts.push({ type: 'queue_wait', detail: `${side} 대기 ${oldest.queued_min}분 (${oldest.display})` });
+      }
+    }
+  }
+
+  // light 잡이 heavy 뒤 5분+ 대기
+  const lightOldest = runState.light.queued[0];
+  if (lightOldest && (lightOldest.queued_min || 0) >= 5 && runState.heavy.inProgress.length > 0) {
+    alerts.push({ type: 'light_blocked', detail: `light 대기 ${lightOldest.queued_min}분 (heavy 뒤)` });
+  }
+
+  return alerts;
+}
+
+// GitHub 에서 가져온 대기열+클라우드 캐시 (30s or 5min 간격 갱신)
+let cachedGhData = { heavy: { queued: [] }, light: { queued: [] }, cloudInProgress: [], fetchedAt: 0 };
+let ghDataFetchedAt = 0;
+let ghIgnoreCache = false;      // r 키로 GitHub 캐시 무시
+let rateLimitRemaining = Infinity;
+let rateLimitCheckedAt = 0;
+let aheadSinceMs = null;
+
+// --- M2-1124-I: 버전 표시 · 최신 아님 경고 · 파일 갱신 경고 ---
+
+function isNewerVersion(v1, v2) {
+  const p1 = v1.split('.').map(Number);
+  const p2 = v2.split('.').map(Number);
+  for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
+    const a = p1[i] ?? 0;
+    const b = p2[i] ?? 0;
+    if (a > b) return true;
+    if (a < b) return false;
+  }
+  return false;
+}
+
+// 기동 시 1회 · git commit date (WIB) · 없으면 mtime
+let fileCommitDate = '';
+async function initFileCommitDate() {
+  try {
+    const { stdout } = await execFileAsync(
+      'git', ['log', '-1', '--format=%cd', '--date=format-local:%Y%m%d', '--', 'scripts/ci-watch.mjs'],
+      { cwd: REPO_ROOT, timeout: 5000, env: { ...process.env, TZ: 'Asia/Jakarta' } },
+    );
+    const d = stdout.trim();
+    if (/^\d{8}$/.test(d)) { fileCommitDate = d; return; }
+  } catch {}
+  try {
+    const st = statSync(THIS_FILE);
+    const wibMs = st.mtimeMs + 7 * 3600 * 1000;
+    const wd = new Date(wibMs);
+    fileCommitDate = `${wd.getUTCFullYear()}${String(wd.getUTCMonth() + 1).padStart(2, '0')}${String(wd.getUTCDate()).padStart(2, '0')}`;
+  } catch {}
+}
+
+// origin/main 버전 확인 · 5분 캐시 · fetch 금지
+let originVersionCache = { version: null, different: false, checkedAt: 0 };
+const ORIGIN_VERSION_CACHE_MS = 5 * 60 * 1000;
+
+async function checkOriginVersion() {
+  if (Date.now() - originVersionCache.checkedAt < ORIGIN_VERSION_CACHE_MS) {
+    return originVersionCache;
+  }
+  try {
+    const { stdout } = await execFileAsync(
+      'git', ['show', 'origin/main:scripts/tower.mjs'],
+      { cwd: REPO_ROOT, timeout: 5000, maxBuffer: 1024 * 1024 },
+    );
+    const m = stdout.match(/\bCI_WATCH_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    const originVersion = m ? m[1] : null;
+    let thisContent = '';
+    try { thisContent = readFileSync(THIS_FILE, 'utf8'); } catch {}
+    originVersionCache = { version: originVersion, different: stdout !== thisContent, checkedAt: Date.now() };
+  } catch {
+    originVersionCache = { ...originVersionCache, checkedAt: Date.now() };
+  }
+  return originVersionCache;
+}
+
+// 기동 시 실행 중 코드 해시 1회 고정 — 이후 디스크 변경 감지용.
+// M1-1126-A: realpath 기준으로 통일해 심링크 경로 오탐 방지.
+let runningCodeHash = '';
+try { runningCodeHash = createHash('md5').update(readFileSync(THIS_FILE_REAL)).digest('hex'); } catch {}
+
+function getDiskFileHash() {
+  try { return createHash('md5').update(readFileSync(THIS_FILE_REAL)).digest('hex'); } catch { return ''; }
+}
+
+// M1-1124-H: 자기 파일 변화 감지 시 exit(0) → ci-watch.sh 래퍼가 재기동.
+// 배포본일 때만 자동 재기동(원본 실행은 Kyu 가 Ctrl+C 로 결정하도록 v1.4 경고 유지).
+function exitIfSelfChanged(tag = 'tick') {
+  if (!runningCodeHash) return;
+  const now = getDiskFileHash();
+  if (!now || now === runningCodeHash) return;
+  if (!CI_WATCH_IS_DEPLOYED) return;
+  process.stdout.write('\x1b[?25h\n');
+  process.stderr.write(`[ci-watch:self-update] 파일 변화 감지(${tag}) · exit(0) · 래퍼가 재기동\n`);
+  process.exit(0);
+}
+
+// --- M2-1126-A: 터미널 폭 · 차분 렌더 · 스피너 타이머 ---
+
+function detectTerminalWidth() {
+  return process.stdout.columns || 120;
+}
+
+// §6: 차분 렌더 — 모든 줄 EAW 절단 · 마지막 줄 뒤 \x1b[J · 바뀐 줄만 덮어쓰기
+let _prevLines = [];
+
+// SIGWINCH 등에서 prevLines 초기화 — 테스트에서 직접 호출 가능
+export function resetRenderPrevLines() { _prevLines = []; }
+
+// write: 출력 대상 함수(기본값 process.stdout.write) · termWidth: 폭 주입(기본값 detectTerminalWidth())
+export function renderDiff(lines, { write, termWidth } = {}) {
+  const tw = termWidth ?? detectTerminalWidth();
+  const writeFn = write ?? (s => process.stdout.write(s));
+  // EAW 기준으로 각 줄을 터미널 폭에 절단 (줄바꿈→잔상 방지)
+  const truncated = lines.map(l => truncateAnsiWidth(l, tw));
+
+  if (_prevLines.length === 0) {
+    // 첫 렌더: 전체 지우고 출력
+    writeFn('\x1b[2J\x1b[H');
+    for (const line of truncated) {
+      writeFn(line + '\n');
+    }
+  } else {
+    const maxLen = Math.max(truncated.length, _prevLines.length);
+    for (let i = 0; i < maxLen; i++) {
+      const nl = truncated[i] || '';
+      const ol = _prevLines[i] || '';
+      if (nl !== ol) {
+        writeFn(`\x1b[${i + 1};1H\x1b[2K${nl}`);
+      }
+    }
+    writeFn(`\x1b[${truncated.length + 1};1H`);
+  }
+  // 마지막 줄 뒤 화면 끝까지 지움 → 러너 로그 잔상 제거 (§6)
+  writeFn('\x1b[J');
+  _prevLines = truncated.slice();
+}
+
+// REQ 6: 스피너 — 120ms 간격으로 별도 업데이트
+let spinnerFrame = 0;
+let spinnerTimer = null;
+let _lastRenderData = null; // last data for spinner-only re-render
+
+function spinnerTickRender() {
+  if (!_lastRenderData || isRendering) return;
+  spinnerFrame = (spinnerFrame + 1) % 10;
+  try {
+    renderDiff(buildFinalLines({ ..._lastRenderData, spinnerFrame }));
+  } catch {}
+}
+
+function startSpinnerTimer() {
+  if (spinnerTimer) return;
+  spinnerTimer = setInterval(spinnerTickRender, 120);
+}
+
+function stopSpinnerTimer() {
+  if (spinnerTimer) { clearInterval(spinnerTimer); spinnerTimer = null; }
+}
+
+// --- M2-1124-H: 카운트다운 + 키 입력 ---
+
+let nextGhRefreshMs = 0;        // GH 큐 다음 갱신 시각 (카운트다운 표시용)
+let countdownTimer = null;
+let refreshTimer = null;
+let isRendering = false;
+let lastForceRefreshMs = 0;
+const KEY_REFRESH_COOLDOWN_MS = 10_000;
+
+function fmtCountdownLine(remainSec, fullMode, ghAgeStr, rateLimitWarn) {
+  const extra = fullMode ? '' : '  --full: 전체 목록';
+  const ghPart = ghAgeStr ? `  \x1b[2m${ghAgeStr}\x1b[0m` : '';
+  const rlPart = rateLimitWarn ? `  \x1b[33m${rateLimitWarn}\x1b[0m` : '';
+  return `\x1b[2m  로컬 3초 | GH큐 갱신 ${remainSec}초 | r GH캐시무시+즉시 · q 종료${extra}\x1b[0m${ghPart}${rlPart}`;
+}
+
+function startCountdownTimer(fullMode, ghAgeStr, rateLimitWarn) {
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    if (isRendering) return;
+    const remain = Math.max(0, Math.round((nextGhRefreshMs - Date.now()) / 1000));
+    process.stdout.write('\x1b[1A\r\x1b[2K' + fmtCountdownLine(remain, fullMode, ghAgeStr, rateLimitWarn) + '\n');
+  }, 1000);
+}
+
+function cleanupTerminal() {
+  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+  if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+  stopSpinnerTimer();
+  try {
+    if (process.stdin.isTTY && process.stdin.isRaw) process.stdin.setRawMode(false);
+  } catch {}
+  process.stdout.write('\x1b[?25h\n');
+}
+
+// ended_at 이 all.json 에 기록된 경우에만 작업시간·착지대기 분리 (M2-1124-H REQ 3)
+function computeHubReportStatus(allJson) {
+  const result = {};
+  for (const hub of QUEUE_HUBS) {
+    const h = allJson?.hubs?.[hub];
+    if (!h?.current || !h?.ended_at) continue;
+    const startMs = new Date(h.started_at).getTime();
+    const endMs = new Date(h.ended_at).getTime();
+    const workMin = Math.round((endMs - startMs) / 60000);
+    const waitMin = Math.round((Date.now() - endMs) / 60000);
+    const reportExists = existsSync(join(REPO_ROOT, hub, `${h.current}-report.md`));
+    result[hub] = { workMin, waitMin, reportExists };
+  }
+  return result;
+}
+
+// v1.27(M2-1128-B): 데이터 수집 → collectData() 추출 — 웹 서버와 터미널 양쪽에서 같은 함수 호출.
+// skipNotify=true 시 macOS 알림(updateRunnerAlertNotifications) 를 건너뜀 — 웹 서버 전용.
+export async function collectData({ fullMode = false, skipNotify = false } = {}) {
+  const dateStr = getWibDateStr();
+  const cloudLimit = getCloudQuota(dateStr);
+
+  // === 1. 로컬 러너 상태 (3초마다 · GitHub 호출 없음) ===
+  const localStates = readAllLocalRunnerStates();
+  const allRunnersIdle = localStates.every(s => !s.running);
+
+  // === 2. GitHub 대기열+클라우드 (30초 or idle 시 5분) ===
+  const ghInterval = rateLimitRemaining < RATE_LIMIT_SLOW_THRESHOLD
+    ? GH_IDLE_REFRESH_MS
+    : (allRunnersIdle ? GH_IDLE_REFRESH_MS : GH_QUEUE_REFRESH_MS);
+
+  if (ghIgnoreCache || Date.now() - ghDataFetchedAt > ghInterval) {
+    ghIgnoreCache = false;
+    try {
+      const freshData = await fetchGhQueueAndCloud();
+      cachedGhData = { ...freshData, fetchedAt: Date.now() };
+      ghDataFetchedAt = Date.now();
+    } catch {}
+    checkRateLimit().catch(() => {});
+  }
+
+  // GH 캐시 나이 문자열 (회색 표시용)
+  const ghAgeSec = ghDataFetchedAt > 0 ? Math.round((Date.now() - ghDataFetchedAt) / 1000) : null;
+  const ghAgeStr = ghAgeSec !== null
+    ? (ghAgeSec > 600 ? `\x1b[33mGH ${ghAgeSec}초 전\x1b[0m\x1b[2m` : `GH ${ghAgeSec}초 전`)
+    : 'GH 미조회';
+  const rateLimitWarn = rateLimitRemaining < RATE_LIMIT_SLOW_THRESHOLD
+    ? `rate_limit ${rateLimitRemaining} → 5분 간격` : null;
+
+  const allJson = readAllJson();
+  const cloudData = readRealCloudData(dateStr, cloudLimit);
+  const rawUnclaimed = scanUnclaimedIds();
+  const freshUnclaimed = filterFreshUnclaimed(rawUnclaimed);
+
+  // REQ 2 (M2-1124-F): 허브 BUSY 중이면 대기 큐 항목은 정상 대기 — idle 허브만 미투입 판정
+  const idleUnclaimed = freshUnclaimed.filter(({ id }) => {
+    const hub = extractHubFromId(id);
+    return hub ? !allJson?.hubs?.[hub]?.current : true;
+  });
+
+  // err_tail 은 허용 목록 방식으로 직접 판정 → computeRunnerAlerts 에는 넘기지 않음
+  const allJsonNoErr = allJson ? { ...allJson, err_tail: '' } : allJson;
+  const { alerts: rawRunnerAlerts, aheadSinceMs: newAheadSinceMs } = computeRunnerAlerts(allJsonNoErr, {
+    aheadSinceMs,
+    unclaimedIds: idleUnclaimed,
+  });
+  aheadSinceMs = newAheadSinceMs;
+
+  const errAlerts = computeErrTailAlerts(allJson);
+
+  // M2-1126-S + M2-1127-F: iMac heartbeat 끊김 시 큐 적체 → 상단 빨간 경보로.
+  const imacJsonForHb = readImacJson();
+  const imacOriginTs = await readImacOriginTs().catch(() => null);
+  const localHbTs = imacJsonForHb?.ts || null;
+  // 로컬 파일 ts 와 origin/main ts 중 최신 사용 — pull 지연 보정
+  const bestHbTs = localHbTs && imacOriginTs
+    ? (new Date(localHbTs) >= new Date(imacOriginTs) ? localHbTs : imacOriginTs)
+    : (localHbTs || imacOriginTs || null);
+  const imacHbAlerts = computeImacHbAlerts(imacJsonForHb, Date.now(), { bestTsIso: bestHbTs });
+
+  // M0-1127-F: 리포별 main 최신 CI 실패·시작실패·미실행 경보
+  const mainCiAlerts = computeMainCiAlerts(cachedGhData.mainCiStatus || {}, Date.now());
+
+  const runnerAlerts = [...mainCiAlerts, ...imacHbAlerts, ...rawRunnerAlerts, ...errAlerts.filter(a => !a.resolved)];
+  if (!skipNotify) updateRunnerAlertNotifications(runnerAlerts);
+
+  // === 3. 로컬 inProgress → runState (로컬 우선) ===
+  const localInProgress = localStates
+    .filter(s => s.running)
+    .map(s => ({
+      repo: s.repo,
+      pr: '-',
+      display: `${repoShort(s.repo)}(로컬)`,
+      prompt_id: null,
+      check: s.jobName || '',
+      running_min: s.runningMin ?? 0,
+      head_branch: null,
+      run_id: null,
+      light: s.name.includes('light'),
+      runner: s.name,
+      job: s.jobName || '',
+      source: 'local',
+    }));
+
+  // 로컬 running 러너는 GitHub cloudInProgress 에서 제외 (충돌 → 로컬 우선)
+  const localRunningRunners = new Set(localStates.filter(s => s.running).map(s => s.name));
+  const cloudInProgress = (cachedGhData.cloudInProgress || []).filter(j => !localRunningRunners.has(j.runner));
+
+  const runState = {
+    heavy: {
+      inProgress: [...localInProgress.filter(j => !j.light), ...cloudInProgress.filter(j => !j.light)],
+      queued: cachedGhData.heavy?.queued || [],
+    },
+    light: {
+      inProgress: [...localInProgress.filter(j => j.light), ...cloudInProgress.filter(j => j.light)],
+      queued: cachedGhData.light?.queued || [],
+    },
+  };
+
+  // === W9: imac.json runners.current[] → runState 에 주입 (우선순위 1) ===
+  const imacJson = readImacJson();
+  const imacCurrentJobs = (imacJson?.runners?.current || []);
+  if (imacCurrentJobs.length > 0) {
+    const imacInProgress = imacCurrentJobs.map(j => {
+      const { repo: jRepo, role: jRole } = classifyRunnerDir(j.runner_name || '');
+      const prStr = j.pr ? `#${j.pr}` : (j.head_ref || '-');
+      const promptId = extractPromptId(j.head_ref || j.branch || '') || null;
+      // iMac runner name: ci-box-{repo}-{role}-imac
+      const runnerName = (allJson?.ci_runners || []).find(r => {
+        if (classifyMachine(r.name) !== 'imac') return false;
+        const c = classifyRunner(r.name);
+        return c.repo === jRepo && c.role === jRole;
+      })?.name || `ci-box-${jRepo}-${jRole}-imac`;
+      const startedAt = j.started_at ? new Date(j.started_at).getTime() : null;
+      const runningMin = startedAt ? Math.round((Date.now() - startedAt) / 60_000) : null;
+      return {
+        repo: j.repo || '',
+        pr: prStr,
+        display: prStr,
+        prompt_id: promptId,
+        job: j.job || '',
+        check: j.workflow || '',
+        running_min: runningMin,
+        head_branch: j.head_ref || j.branch || null,
+        runner: runnerName,
+        light: jRole === 'light',
+        source: 'imac',
+      };
+    });
+    // imac 잡을 runState 에 추가 (로컬/클라우드 중복 방지)
+    const existingRunners = new Set([
+      ...runState.heavy.inProgress.map(j => j.runner),
+      ...runState.light.inProgress.map(j => j.runner),
+    ]);
+    for (const j of imacInProgress) {
+      if (j.runner && existingRunners.has(j.runner)) continue;
+      if (j.light) runState.light.inProgress.push(j);
+      else runState.heavy.inProgress.push(j);
+    }
+  }
+
+  // === 4. ci_runners 충돌 해소: 로컬 running → busy=true 강제 ===
+  const localStateByRunner = new Map(localStates.map(s => [s.name, s]));
+  const mergedCiRunners = (allJson?.ci_runners || []).map(r => {
+    const ls = localStateByRunner.get(r.name);
+    if (ls?.running && !r.busy) return { ...r, busy: true, status: 'online' };
+    return r;
+  });
+
+  const ciAlerts = computeCiAlerts(runState);
+
+  const lastCiByRepo = await getLastCiByRepo(dateStr).catch(() => []);
+  const ciSummaryAlerts = computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr);
+  const todayStats = allJson?.ci?.data?.today || null;
+  const cloudTodayCount = allJson?.ci?.data?.cloud_today ?? null;
+  const poolWaitStats = buildPoolWaitStats(dateStr);
+  const hubWaitStats = buildHubWaitStats(dateStr);
+  const todayMachineStats = buildTodayMachineStats(dateStr);
+  const todayPoolMachineStats = buildTodayPoolMachineStats(dateStr);
+  // W7: 합계 통계
+  const summaryPR = computeTodayPRCount(dateStr);
+  const summaryPT = computeTodayPTCount(dateStr);
+  const summaryJobs = computeTodayJobCount(dateStr);
+  // W8: 풀×기계 최근 완료 통계
+  const machineRecentStats = buildMachineRecentStats(dateStr);
+  // W10: 클라우드 오늘 PR/PT 통계
+  const { count: cloudPRCount, prSet: cloudPrSet } = computeCloudTodayPRStats(dateStr);
+  const cloudPTCount = computePTForPRSet(dateStr, cloudPrSet);
+  // W10(기계별): MBP/iMAC 오늘 PR/PT 통계
+  const { count: mbpPRCount, prSet: mbpPrSet } = computeMachineTodayPRStats(dateStr, 'mbp');
+  const mbpPTCount = computePTForPRSet(dateStr, mbpPrSet);
+  const { count: imacPRCount, prSet: imacPrSet } = computeMachineTodayPRStats(dateStr, 'imac');
+  const imacPTCount = computePTForPRSet(dateStr, imacPrSet);
+
+  // 해소됨 오류 → err_tail 표시 영역(회색 줄)에 추가 · 경보 카운트 제외
+  const resolvedErrAlerts = errAlerts.filter(a => a.resolved);
+  let renderAllJson = allJson;
+  if (resolvedErrAlerts.length > 0) {
+    const tail = allJson?.err_tail?.split('\n').filter(Boolean).slice(-1).join('\n') || '';
+    const resolvedNote = resolvedErrAlerts.map(a => `[해소됨] ${a.msg}`).join('\n');
+    renderAllJson = { ...allJson, err_tail: (tail ? tail + '\n' : '') + resolvedNote };
+  }
+  // ci_runners 충돌 해소 적용
+  if (mergedCiRunners.length > 0 && mergedCiRunners !== allJson?.ci_runners) {
+    renderAllJson = { ...(renderAllJson || allJson), ci_runners: mergedCiRunners };
+  }
+
+  const nowStr = new Date().toLocaleString('en', {
+    timeZone: 'Asia/Jakarta', hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).replace(',', '');
+
+  // hubPending: { id, ageMin }[] per hub — W3: 현재 실행 중인 프롬프트(hubs[hub].current) 제외
+  const hubPending = {};
+  for (const hub of QUEUE_HUBS) {
+    const currentId = allJson?.hubs?.[hub]?.current || null;
+    hubPending[hub] = rawUnclaimed
+      .filter(item => {
+        if (extractHubFromId(item.id) !== hub) return false;
+        if (currentId && item.id === currentId) return false;
+        return true;
+      })
+      .slice(0, 5);
+  }
+  const hubNotifs = tickQueueDiff();
+
+  // BUSY 러너 잡 상세 조회 (2분 캐시) · 로컬 상태 보완 포함
+  const busyJobMap = await buildBusyJobMap(allJson, localStates);
+
+  // 타이틀 줄: 버전 · 날짜 · 최신 아님 경고 · 파일 갱신 경고
+  const originInfo = await checkOriginVersion();
+  const fileChanged = runningCodeHash && getDiskFileHash() !== runningCodeHash;
+  let versionNote = '';
+  if (originInfo.version && isNewerVersion(originInfo.version, CI_WATCH_VERSION)) {
+    versionNote = `  \x1b[33m⚠ 최신 v${originInfo.version} 있음 — Ctrl+C 후 재시작\x1b[0m`;
+  } else if (originInfo.different) {
+    versionNote = `  \x1b[33m⚠ 최신 내용 다름 — Ctrl+C 후 재시작\x1b[0m`;
+  }
+  if (fileChanged) {
+    versionNote += `  \x1b[33m⚠ 파일 갱신됨 — 재시작 필요\x1b[0m`;
+  }
+
+  const termWidth = detectTerminalWidth();
+
+  // v1.18(M0-1127-A): CW-PROG — 진행 중 섹션 데이터. buildExtendedView 는 relay 저장소에서
+  // 큐·작업·리포트·PR·CI·리뷰·머지 단계의 프롬프트 카드를 읽는다. skipFetch=true 로 기존
+  // git fetch 사이클과 분리 (ci-watch 틱마다 fetch 하지 않음). skipGh=true 로 gh 호출 차단
+  // (화면이 blocking 되지 않게; PR 번호 보강은 다음 틱에 반영됨).
+  // v1.31(M1-1130-AF): allJson 을 직접 전달 — buildExtendedView 가 내부에서 readAllJsonGit()
+  // 를 재호출하면 허브 작업 직후(git push 전) 로컬 최신본과 어긋나 진행 수 불일치 발생.
+  let pipelinePrompts = [];
+  try {
+    const extView = buildExtendedView({
+      repoRoot: REPO_ROOT,
+      now: new Date(),
+      skipFetch: true,
+      skipGh: true,
+      allJson,
+    });
+    pipelinePrompts = extView?.inProgress || [];
+  } catch { /* 실패 시 빈 배열 → 진행 중 "—" 로 표시 */ }
+
+  // v1.32 (M0-1202-C): CW-REQS — 「요구」 구역 데이터. 원장(ledger/reqs.jsonl +
+  // reqs-events.jsonl) 에서만 읽음. 네트워크 호출 없음. 실패 시 { ok: false, reason }
+  // → renderReqsSection 이 "요구 (원장 미생성/오류)" 한 줄만 출력.
+  let reqsData = null;
+  try { reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs: Date.now() }); } catch { reqsData = { ok: false, reason: '원장 오류' }; }
+
+  return {
+    allJson: renderAllJson,
+    runState,
+    pipelinePrompts,
+    cloudData,
+    runnerAlerts,
+    ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
+    ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
+    reqsData,
+    timeStr: nowStr,
+    fullMode,
+    todayStats,
+    cloudTodayCount,
+    cloudLimit,
+    lastCiByRepo,
+    countdownSec: Math.round(ghInterval / 1000),
+    hubReportStatus: computeHubReportStatus(allJson),
+    hubPending,
+    terminalWidth: termWidth,
+    version: CI_WATCH_VERSION,
+    versionNote,
+    fileCommitDate: fileCommitDate || '',
+    busyJobMap,
+    hubNotifs,
+    poolWaitStats,
+    hubWaitStats,
+    todayMachineStats,
+    todayPoolMachineStats,
+    machineRecentStats,
+    summaryPR,
+    summaryPT,
+    summaryJobs,
+    cloudPR: cloudPRCount,
+    cloudPT: cloudPTCount,
+    mbpPR: mbpPRCount,
+    mbpPT: mbpPTCount,
+    imacPR: imacPRCount,
+    imacPT: imacPTCount,
+    _ghInterval: ghInterval,
+    _ghAgeStr: ghAgeStr,
+    _rateLimitWarn: rateLimitWarn,
+  };
+}
+
+// v1.34 (M0-1202-F): renderLayout 이후 reqs 구역을 항상 삽입하는 헬퍼.
+// spinnerTickRender / exitSearchMode / tick 세 경로 모두 이 함수를 거쳐야
+// 「요구」 구역이 화면에 유지된다. 누락 시 스피너(120ms)가 즉시 덮어씀.
+function buildFinalLines(data) {
+  const lines = renderLayout(data);
+  try {
+    const reqsLines = renderReqsSection({
+      data: data.reqsData,
+      allJson: data.allJson,
+      nowMs: Date.now(),
+      termW: data.terminalWidth || 120,
+      cursor: _reqsCursor,
+      detailOpen: _reqsDetailOpen,
+      filterCat: _reqsFilterCat,
+    });
+    if (reqsLines.length > 0) lines.splice(1, 0, ...reqsLines);
+  } catch { /* fail-safe */ }
+  return lines;
+}
+
+async function tick(fullMode) {
+  isRendering = true;
+  const data = await collectData({ fullMode });
+  nextGhRefreshMs = ghDataFetchedAt + data._ghInterval;
+  _lastRenderData = { ...data, spinnerFrame };
+  renderDiff(buildFinalLines(_lastRenderData));
+  startCountdownTimer(fullMode, data._ghAgeStr, data._rateLimitWarn);
+  isRendering = false;
+}
+
+// ── 검색 인덱스 ─────────────────────────────────────────────────────────────
+// 오늘+어제 프롬프트를 대상으로 ID · PR · 제목 · 본문 키워드 검색.
+// 새 네트워크 호출 금지 — relay 파일(queue · claims · reports)에서만 읽음.
+
+/**
+ * PR 번호 정규화: '313' | '#313' | 'fork#313' | 'pull/313' → 313
+ * 반환: null if not a PR number
+ */
+export function normalizePrNumber(str) {
+  if (!str) return null;
+  const s = String(str)
+    .replace(/^(fork|sp|relay|storeport|fk|rl)#?/i, '')
+    .replace(/^#/, '')
+    .replace(/.*\/pull\//, '')
+    .replace(/^pull\//, '');
+  const n = parseInt(s, 10);
+  return (!isNaN(n) && n > 0) ? n : null;
+}
+
+/**
+ * 검색어에서 repo prefix 추출
+ * 'fork#313' → 'fk' | 'sp#497' → 'sp' | 'relay#89' → 'rl' | null (prefix 없으면)
+ */
+export function extractRepoPrefix(str) {
+  if (!str) return null;
+  const s = String(str).toLowerCase();
+  if (/^(fork|fk)#/.test(s)) return 'fk';
+  if (/^(relay|rl|curiocity-relay)#/.test(s)) return 'rl';
+  if (/^(sp|storeport)#/.test(s)) return 'sp';
+  return null;
+}
+
+/** 오늘+어제 MMDD 집합 */
+function _getTodayYesterdayMmdd() {
+  const codes = new Set();
+  for (const d of [0, 1]) {
+    const t = new Date(Date.now() + 7 * 3600_000);
+    t.setUTCDate(t.getUTCDate() - d);
+    codes.add(String(t.getUTCMonth() + 1).padStart(2, '0') + String(t.getUTCDate()).padStart(2, '0'));
+  }
+  return codes;
+}
+
+/**
+ * 프롬프트 파일 본문에서 PR URL/번호 추출 (최대 5개).
+ */
+function _extractPrsFromFile(body) {
+  const prs = [];
+  const seen = new Set();
+  // GitHub URL
+  for (const m of body.matchAll(/https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)/g)) {
+    const number = Number(m[3]);
+    const owner = m[1]; const repo = m[2];
+    const abbr = repo === 'curiocity-relay' ? 'rl'
+      : (owner === 'narisolutions' || repo.includes('fork') || repo.includes('agilo')) ? 'fk' : 'sp';
+    const key = `${abbr}:${number}`;
+    if (!seen.has(key)) { seen.add(key); prs.push({ abbr, number }); }
+  }
+  // "fork#313" / "sp#497" / "relay#89" / "storeport#497" 패턴
+  for (const m of body.matchAll(/\b(fork|sp|relay|storeport|rl|fk)#(\d+)\b/gi)) {
+    const rawPfx = m[1].toLowerCase();
+    const abbr = (rawPfx === 'fork' || rawPfx === 'fk') ? 'fk'
+      : (rawPfx === 'relay' || rawPfx === 'rl') ? 'rl' : 'sp';
+    const number = Number(m[2]);
+    const key = `${abbr}:${number}`;
+    if (!seen.has(key)) { seen.add(key); prs.push({ abbr, number }); }
+  }
+  // "#N" 단독 (PR 번호만, repo 모름 → null)
+  for (const m of body.matchAll(/(?<![a-zA-Z0-9])#(\d{2,5})\b/g)) {
+    const number = Number(m[1]);
+    const key = `null:${number}`;
+    if (!seen.has(key)) { seen.add(key); prs.push({ abbr: null, number }); }
+  }
+  return prs.slice(0, 5);
+}
+
+/** 역할 판정: hub · 첫줄 내용 기반 */
+function _inferRole(hub, body) {
+  if (!hub) return '만듦';
+  if (hub === 'r0') return '리뷰';
+  const low = body.slice(0, 300).toLowerCase();
+  if (low.includes('재작업') || low.includes('수정') || low.includes('changes')) return '재작업';
+  return '만듦';
+}
+
+/**
+ * 검색 인덱스 구축 (오늘+어제 프롬프트).
+ * 반환: SearchEntry[]
+ */
+export function buildSearchIndex(repoRoot) {
+  const queueRoot = join(repoRoot, 'queue');
+  const claimsDir = join(repoRoot, 'status', 'claims');
+  const reportsHome = join(homedir(), '.hub-runner', 'reports');
+  const mmddSet = _getTodayYesterdayMmdd();
+  const entries = [];
+
+  for (const hub of _QUEUE_HUBS) {
+    const hubDir = join(queueRoot, hub);
+    if (!existsSync(hubDir)) continue;
+    let files;
+    try { files = readdirSync(hubDir); } catch { continue; }
+    for (const f of files) {
+      if (!f.endsWith('.md') || f.endsWith('-report.md') || f.endsWith('-selftest.md')) continue;
+      const id = f.replace(/\.md$/, '');
+      if (!/^[MRTNK]\d-\d{4}-[A-Z]+$/.test(id)) continue;
+      // 날짜 필터 (오늘+어제)
+      const mmdd = id.match(/-(\d{4})-/)?.[1];
+      if (mmdd && !mmddSet.has(mmdd)) continue;
+
+      let body = '';
+      try { body = readFileSync(join(hubDir, f), 'utf8'); } catch { continue; }
+
+      // 제목
+      const title = readQueueTitle(join(hubDir, f)) || '';
+      // PR 추출 (큐 파일 본문)
+      const prs = _extractPrsFromFile(body);
+      // claim 상태
+      let claimState = null;
+      try {
+        const cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8'));
+        claimState = cl.state || null;
+      } catch {}
+      // 리포트 첫줄
+      let reportFirstLine = null;
+      try {
+        const rptPaths = [
+          join(reportsHome, hub, id, 'report.md'),
+          join(repoRoot, hub, `${id}-report.md`),
+        ];
+        for (const rp of rptPaths) {
+          if (existsSync(rp)) {
+            const rptBody = readFileSync(rp, 'utf8');
+            reportFirstLine = rptBody.split('\n')[0]?.trim() || null;
+            // 리포트에서도 PR 번호 보강
+            for (const p of _extractPrsFromFile(rptBody)) {
+              const key = `${p.abbr}:${p.number}`;
+              if (!prs.some(x => `${x.abbr}:${x.number}` === key)) prs.push(p);
+            }
+            break;
+          }
+        }
+      } catch {}
+
+      entries.push({
+        id, hub,
+        role: _inferRole(hub, body),
+        prs: prs.slice(0, 3),
+        title,
+        reportFirstLine,
+        claimState,
+        body: body.slice(0, 500),  // 검색용 본문 (처음 500자)
+      });
+    }
+  }
+  // 최신순 (ID 역순)
+  entries.sort((a, b) => b.id.localeCompare(a.id));
+  return entries;
+}
+
+/**
+ * 검색 실행.
+ * @param {string} query  검색어
+ * @param {Array}  index  buildSearchIndex() 반환값
+ * @returns {Array} 최대 10개 결과 { entry, matchType: 'exact'|'pr'|'keyword' }
+ */
+export function searchIndex(query, index) {
+  if (!query || !query.trim()) return [];
+  const q = query.trim();
+  const ql = q.toLowerCase();
+  const prNum = normalizePrNumber(q);
+  const repoPrefix = extractRepoPrefix(q);
+
+  const results = [];
+
+  for (const entry of index) {
+    // 1. 정확 ID 매칭
+    if (entry.id.toLowerCase().includes(ql)) {
+      results.push({ entry, matchType: 'exact' }); continue;
+    }
+    // 2. PR 번호 매칭
+    if (prNum) {
+      const prMatch = entry.prs.some(p => {
+        if (p.number !== prNum) return false;
+        if (repoPrefix && p.abbr && p.abbr !== repoPrefix) return false;
+        return true;
+      });
+      if (prMatch) { results.push({ entry, matchType: 'pr' }); continue; }
+    }
+    // 3. 키워드 매칭 (제목·본문)
+    const searchable = `${entry.title} ${entry.body} ${entry.reportFirstLine || ''} ${entry.prs.map(p => p.abbr ? `${p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : 'sp'}#${p.number}` : `#${p.number}`).join(' ')}`.toLowerCase();
+    if (searchable.includes(ql)) {
+      results.push({ entry, matchType: 'keyword' }); continue;
+    }
+  }
+
+  return results.slice(0, 10);
+}
+
+/**
+ * 검색 결과 한 줄 렌더 (터미널 텍스트).
+ */
+export function renderSearchResult(result, W = 120) {
+  const { entry, matchType } = result;
+  const statusStr = entry.reportFirstLine
+    ? (entry.reportFirstLine === 'PASS' || entry.reportFirstLine === 'APPROVE' ? '✔' : entry.reportFirstLine.slice(0, 8))
+    : (entry.claimState === 'done' ? '완료' : entry.claimState === 'started' ? '진행' : '대기');
+  const prStr = entry.prs.slice(0, 2).map(p => {
+    const prefix = p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : p.abbr === 'sp' ? 'sp' : '?';
+    return p.abbr ? `${prefix}#${p.number}` : `#${p.number}`;
+  }).join(' ');
+  const matchMark = matchType === 'exact' ? '\x1b[36m◉\x1b[0m'
+    : matchType === 'pr' ? '\x1b[33m◈\x1b[0m'
+    : '\x1b[2m◇\x1b[0m';
+  const idStr = entry.id.padEnd(13);
+  const hubStr = (entry.hub || '').padEnd(2);
+  const roleStr = (entry.role || '').padEnd(4);
+  const stStr = statusStr.padEnd(5);
+  const prPad = (prStr || '—').padEnd(10);
+  const titlePart = entry.title ? entry.title.slice(0, Math.max(4, W - 60)) : '(제목 없음)';
+  return `  ${matchMark} ${idStr} ${hubStr}  ${roleStr}  ${stStr}  ${prPad}  \x1b[2m${titlePart}\x1b[0m`;
+}
+
+// M1-1124-L F2: --once / CI_WATCH_ONCE=1 — import 연결 스모크 테스트용.
+// 최상위에서 처리해 심링크/직접 실행 양쪽에서 동작하도록 유지.
+// ERR_MODULE_NOT_FOUND 가 있으면 여기 오기 전에 프로세스가 비정상 종료한다.
+// v1.32 (M0-1202-C): --once 에 「요구」 구역을 stdout 으로 1회 출력 —
+// PR 본문 실측 증거 캡처용. 네트워크 호출 없음 (ledger + queue dir 만 읽음).
+if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
+  process.stderr.write('[ci-watch:once] imports ok\n');
+  try {
+    const nowMs = Date.now();
+    const reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs });
+    let allJson = null;
+    try { allJson = readAllJson(); } catch { /* ignore */ }
+    const termW = process.stdout.columns || 120;
+    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW });
+    for (const ln of lines) process.stdout.write(ln + '\n');
+  } catch (e) {
+    process.stderr.write(`[ci-watch:once] reqs render failed: ${e.message}\n`);
+  }
+  process.exit(0);
+}
+
+// M1-1126-A: 심링크 배포 시 import.meta.url(resolve 완료) 과 argv[1](심링크 경로) 가 불일치해
+// main 블록에 진입 못 하는 버그 수정 — argv[1] realpath 도 함께 비교한다.
+const _argv1 = process.argv[1] || '';
+const _argv1Real = (() => { try { return realpathSync(_argv1); } catch { return _argv1; } })();
+
+if (_argv1 && (
+  import.meta.url === pathToFileURL(_argv1).href ||
+  import.meta.url === pathToFileURL(_argv1Real).href
+)) {
+  const fullMode = process.argv.includes('--full');
+
+  process.on('SIGINT', () => { cleanupTerminal(); process.exit(0); });
+  process.on('SIGTERM', () => { cleanupTerminal(); process.exit(0); });
+  // §6: SIGWINCH 시 전체 1회 재그림 (창 크기 변경)
+  process.on('SIGWINCH', () => {
+    _prevLines = []; // force full redraw on next render
+    if (!isRendering) {
+      clearTimeout(refreshTimer);
+      tick(fullMode).catch(() => {}).finally(scheduleNext);
+    }
+  });
+  process.stdout.write('\x1b[?25l');
+
+  // M1-1124-H: boot 로그 — 배포본 여부 · boot hash.
+  process.stderr.write(`[ci-watch:boot] deployed=${CI_WATCH_IS_DEPLOYED} · real=${THIS_FILE_REAL} · hash=${(runningCodeHash || '').slice(0, 12)}\n`);
+
+  function scheduleNext() {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (isRendering) { scheduleNext(); return; }
+      // M1-1124-H: tick 호출 전 자기 파일 변화 체크 → 배포본이면 exit(0) → 래퍼 재기동.
+      exitIfSelfChanged('tick');
+      tick(fullMode).catch(() => {}).finally(scheduleNext);
+    }, LOCAL_REFRESH_MS);
+  }
+
+  function forceRefresh() {
+    if (isRendering) return;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    // r 키: GitHub 캐시 무시 + git fetch 가드 리셋 → 다음 틱에서 origin/main 즉시 재fetch.
+    // (R5: 원장 변화가 30초 가드에 묶여 즉시 반영되지 않던 문제 수정)
+    ghIgnoreCache = true;
+    try { resetFetchGuard(); } catch {}
+    tick(fullMode).catch(() => {}).finally(scheduleNext);
+  }
+
+  // --- 검색 모드 상태 ---
+  let _searchMode = false;
+  let _searchQuery = '';
+  let _searchResults = [];
+  let _searchIndex = [];
+
+  // --- R6: 요구 구역 커서·상세·필터 상태 ---
+  let _reqsCursor = -1;      // -1 = 커서 없음
+  let _reqsDetailOpen = false;
+  let _reqsFilterCat = null;
+
+  function enterSearchMode() {
+    _searchMode = true;
+    _searchQuery = '';
+    _searchResults = [];
+    // 검색 인덱스 (즉시 빌드 · 오늘+어제)
+    try { _searchIndex = buildSearchIndex(REPO_ROOT); } catch { _searchIndex = []; }
+    _renderSearchScreen();
+  }
+
+  function exitSearchMode() {
+    _searchMode = false;
+    _searchQuery = '';
+    _searchResults = [];
+    _prevLines = [];  // force full redraw
+    if (!isRendering && _lastRenderData) {
+      renderDiff(buildFinalLines(_lastRenderData));
+    }
+  }
+
+  function _renderSearchScreen() {
+    const tw = detectTerminalWidth();
+    const lines = [];
+    lines.push(`\x1b[1mci-watch 검색\x1b[0m  / 검색어 입력 · Esc/q 닫기`);
+    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+    lines.push(`  > ${_searchQuery}\x1b[33m_\x1b[0m`);
+    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+
+    if (!_searchQuery.trim()) {
+      lines.push(`  \x1b[2m검색 대상: 오늘+어제 프롬프트 ID · PR번호 · 제목 · 본문\x1b[0m`);
+      lines.push(`  \x1b[2m예: 313  fork#313  M3-1129-K  투명  리뷰\x1b[0m`);
+    } else if (_searchResults.length === 0) {
+      lines.push(`  \x1b[31m없음\x1b[0m  ("${_searchQuery}" 에 해당하는 프롬프트 없음)`);
+    } else {
+      lines.push(`  \x1b[2m${_searchResults.length}건 · ◉정확 ◈PR ◇키워드\x1b[0m`);
+      for (const r of _searchResults) {
+        lines.push(renderSearchResult(r, tw));
+      }
+    }
+
+    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+    lines.push(`  \x1b[2m/ 검색 | Esc·q 닫기\x1b[0m`);
+
+    // 화면 전체 지우고 출력
+    process.stdout.write('\x1b[2J\x1b[H');
+    for (const line of lines) {
+      process.stdout.write(line + '\n');
+    }
+    process.stdout.write('\x1b[J');
+  }
+
+  // stdin raw mode — r: GitHub 캐시무시+즉시갱신 · q/Ctrl+C: 종료 · /: 검색 모드 (M2-1124-H REQ 1 + M2-1129-K)
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', key => {
+      if (_searchMode) {
+        // 검색 모드: Esc, q, Ctrl+C → 닫기
+        if (key === '\x1b' || key === 'q' || key === 'Q' || key === '') {
+          exitSearchMode(); return;
+        }
+        // Backspace
+        if (key === '\x7f' || key === '\b') {
+          _searchQuery = _searchQuery.slice(0, -1);
+        } else if (key.length === 1 && key >= ' ') {
+          _searchQuery += key;
+        } else { return; }
+        // 검색 실행
+        _searchResults = searchIndex(_searchQuery, _searchIndex);
+        _renderSearchScreen();
+        return;
+      }
+      // 일반 모드
+      if (key === '') { cleanupTerminal(); process.exit(0); }
+      else if (key === 'q' || key === 'Q') { cleanupTerminal(); process.exit(0); }
+      else if (key === 'r' || key === 'R') {
+        const now = Date.now();
+        if (now - lastForceRefreshMs >= KEY_REFRESH_COOLDOWN_MS) {
+          lastForceRefreshMs = now;
+          forceRefresh();
+        }
+      } else if (key === '/') {
+        enterSearchMode();
+      // R6: 요구 구역 단축키
+      } else if (key === 'f' || key === 'F') {
+        _reqsDetailOpen = false;
+        if (!_reqsFilterCat) {
+          _reqsFilterCat = CAT_LIST[0];
+        } else {
+          const idx = CAT_LIST.indexOf(_reqsFilterCat);
+          _reqsFilterCat = (idx >= 0 && idx < CAT_LIST.length - 1) ? CAT_LIST[idx + 1] : null;
+        }
+        _reqsCursor = -1;
+        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
+      } else if (key === 'd' || key === 'D') {
+        _reqsDetailOpen = !_reqsDetailOpen;
+        if (_reqsDetailOpen && _reqsCursor < 0) _reqsCursor = 0;
+        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
+      } else if (key === '\x1b[A' || key === 'k') { // up
+        _reqsDetailOpen = false;
+        _reqsCursor = Math.max(0, _reqsCursor <= 0 ? 0 : _reqsCursor - 1);
+        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
+      } else if (key === '\x1b[B' || key === 'j') { // down
+        _reqsDetailOpen = false;
+        _reqsCursor = (_reqsCursor < 0 ? 0 : _reqsCursor + 1);
+        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
+      } else if (key === '\x1b') { // Esc — 상세 닫기
+        if (_reqsDetailOpen) {
+          _reqsDetailOpen = false;
+          if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
+        }
+      }
+    });
+  }
+
+  (async () => {
+    exitIfSelfChanged('boot');
+    await initFileCommitDate();
+    await tick(fullMode).catch(() => {});
+    startSpinnerTimer();
+    scheduleNext();
+  })();
+}

@@ -10,7 +10,7 @@ import {
   searchIndex,
   buildSearchIndex,
   renderSearchResult,
-} from '../ci-watch.mjs';
+} from '../tower.mjs';
 import { readQueueTitle } from '../watch/sources-local.mjs';
 import { prDisplayStr, getRepoAbbr } from '../watch/collect-view.mjs';
 

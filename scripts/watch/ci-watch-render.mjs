@@ -835,7 +835,7 @@ export function renderLayout(data) {
 
   const verStr = fileCommitDate ? `v${version} (${fileCommitDate})` : `v${version}`;
   const verNote = versionNote ? `  ${versionNote}` : '';
-  lines.push(`${C.bold}ci-watch ${verStr}${C.reset}  ${timeStr}  ${inProgBadge}  ${alertBadge}  ${todayBadge}  ${runnerVer}  ${hbStr}${verNote}`);
+  lines.push(`${C.bold}tower ${verStr}${C.reset}  ${timeStr}  ${inProgBadge}  ${alertBadge}  ${todayBadge}  ${runnerVer}  ${hbStr}${verNote}`);
 
   // ── 3. 허브 큐 섹션 (§4: 평균대기 열 · 단위 s/m) ─────────────────────
   const hubs = ['m0', 'm1', 'm2', 'm3', 'r0'];

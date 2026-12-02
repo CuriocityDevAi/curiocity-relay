@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extractPromptId } from '../ci-watch.mjs';
+import { extractPromptId } from '../tower.mjs';
 
 const cases = [
   { input: 'feat/M3-1123-E-ci-watch',          expected: 'M3-1123-E' },

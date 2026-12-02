@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeCiSummaryAlerts } from '../ci-watch.mjs';
+import { computeCiSummaryAlerts } from '../tower.mjs';
 import { humanJobLabel } from '../watch/collect-view.mjs';
 
 // anyActive = true 인 allJson (heavy.queued > 0)

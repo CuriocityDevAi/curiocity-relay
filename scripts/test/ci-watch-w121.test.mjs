@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeImacHbAlerts, HB_STALE_MIN } from '../ci-watch.mjs';
+import { computeImacHbAlerts, HB_STALE_MIN } from '../tower.mjs';
 
 const nowMs = Date.now();
 const ts4min  = new Date(nowMs -  4 * 60_000).toISOString();

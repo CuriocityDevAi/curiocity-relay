@@ -249,7 +249,7 @@ test('T-6a: renderV2 — 빈 뷰에서도 주요 섹션 헤더 포함', () => {
   };
   const lines = renderV2(view, { terminalWidth: 100, timeStr: '2026-11-24 23:00:00' });
   const text  = lines.map(stripAnsi).join('\n');
-  assert.ok(text.includes('ci-watch'), '헤더 포함');
+  assert.ok(text.includes('tower'), '헤더 포함');
   assert.ok(text.includes('주의 없음'), '주의 없음 섹션');
   assert.ok(text.includes('허브 큐'), '허브 큐 섹션');
   assert.ok(text.includes('진행 중'), '진행 중 섹션');
@@ -651,7 +651,7 @@ test('T-9a: renderV2 새 섹션 — hub 카드 포함 시 진행 중 섹션 표�
   const text  = lines.map(stripAnsi).join('\n');
 
   assert.ok(text.includes('M1-1124-QA'), 'ID 포함');
-  assert.ok(text.includes('ci-watch'), '헤더 포함');
+  assert.ok(text.includes('tower'), '헤더 포함');
   assert.ok(text.includes('진행 중'), '진행 중 섹션');
 
   // hr 줄 폭 확인
