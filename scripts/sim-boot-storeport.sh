@@ -6,6 +6,15 @@
 # 뒤에 붙는다. 이 스크립트는 storeport 를 전혀 수정하지 않고, 별도 worktree +
 # 일회성 test DB + medusa develop 만 담당한다.
 #
+# M2-1202-G · 데이터 출처 두 모드:
+#   (a) devdb_copy — ~/.curiocity/dev-db.env (권한 600, DEV_DATABASE_URL 한 줄) 존재
+#       → pg_dump(읽기만) → 시험 DB 로 복원 → **브랜치 마이그레이션만** 복사본에 적용
+#          (개발 DB 에는 절대 migrate 금지) → seed 생략(복사본에 실 상품·지역 이미 있음)
+#          → IDR 지역(currency_code=idr) 선택 → 새 register_session 발행 → 새 페어링.
+#   (b) fallback_seed — 파일이 없을 때.
+#       → 깨끗한 DB + IDR seed (idr-seed.ts) · 셸 머리에 "개발 DB 복사 아님 — 시험 상품" 배지.
+#   어떤 모드든 DEV_DATABASE_URL 은 로그·표준 출력·사이드카·리포트에 노출 금지 (마스킹).
+#
 # 사용법:
 #   sim-boot-storeport.sh --port 8093 --db-tag sim [--ref origin/main]
 #
@@ -132,7 +141,7 @@ fi
 LOCK_FILE="$LOCK_DIR/p${PORT}.pid"
 echo $$ > "$LOCK_FILE"
 
-# pg
+# pg (로컬 — 시험 DB 복원지)
 : "${DB_HOST:=localhost}"
 : "${DB_PORT:=5432}"
 : "${DB_USERNAME:=postgres}"
@@ -142,6 +151,31 @@ if ! pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -q 2>/dev/null; th
   echo "   로컬: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16-alpine" >&2
   exit 4
 fi
+
+# M2-1202-G · 데이터 출처 모드 결정 — ~/.curiocity/dev-db.env 존재 ⇒ devdb_copy, 아니면 fallback_seed.
+# URL 은 변수 안에만 둔다. echo/log/sidecar 어디에도 평문 노출 금지.
+DEV_DB_ENV_FILE="${HOME}/.curiocity/dev-db.env"
+DATA_SOURCE_MODE="fallback_seed"
+DATA_SOURCE_LABEL="개발 DB 복사 아님 — 시험 상품"
+DEV_DATABASE_URL=""
+DUMP_SECONDS=""
+DUMP_BYTES=""
+if [[ -f "$DEV_DB_ENV_FILE" ]]; then
+  # 권한 600 아니면 거절 (secret 파일 규약).
+  perms=$(stat -f '%OLp' "$DEV_DB_ENV_FILE" 2>/dev/null || stat -c '%a' "$DEV_DB_ENV_FILE" 2>/dev/null || echo "")
+  if [[ "$perms" != "600" ]]; then
+    echo "✗ ${DEV_DB_ENV_FILE} 권한이 600 이 아님 (현재: ${perms}) — 보안상 거절." >&2
+    echo "  수정: chmod 600 ${DEV_DB_ENV_FILE}" >&2
+    exit 20
+  fi
+  # 안전 파싱 — source 가 아닌 grep/cut 으로 DEV_DATABASE_URL 한 줄만 읽음 (임의 실행 차단).
+  DEV_DATABASE_URL=$(grep -E '^DEV_DATABASE_URL=' "$DEV_DB_ENV_FILE" | head -1 | sed 's/^DEV_DATABASE_URL=//; s/^"//; s/"$//')
+  if [[ -n "$DEV_DATABASE_URL" ]]; then
+    DATA_SOURCE_MODE="devdb_copy"
+    DATA_SOURCE_LABEL="개발 DB 복사"
+  fi
+fi
+echo "▶ data source mode: $DATA_SOURCE_MODE"
 
 [[ -d "$STOREPORT_MAIN/.git" ]] || { echo "✗ storeport main 체크아웃 없음: $STOREPORT_MAIN" >&2; exit 5; }
 
@@ -184,6 +218,35 @@ PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d 
   echo "✗ DB 생성 실패" >&2
   exit 7
 }
+
+# M2-1202-G · devdb_copy 모드: pg_dump (읽기 전용) → psql 복원.
+#   - --no-owner --no-privileges : 복사본 안의 소유자/권한 문제 회피.
+#   - stderr 는 URL 마스킹 필터를 거친다 (pg_dump 가 에러 메시지에 host 등 흘릴 때 대비).
+#   - DEV_DATABASE_URL 은 자식 프로세스로만 흘림. echo/log 에 안 나온다.
+if [[ "$DATA_SOURCE_MODE" == "devdb_copy" ]]; then
+  DUMP_FILE="${TMPDIR:-/tmp}/sim-devdb-dump-${PORT}-${RUN_TS}.sql"
+  echo "▶ pg_dump 개발 DB → ${DUMP_FILE} (읽기 전용 · 평문 URL 로그 금지)"
+  DUMP_START=$(date +%s)
+  # stderr 는 host/user 가 포함된 경로를 마스킹해 상위로 넘긴다.
+  _mask='s|://[^@[:space:]]*@|://***:***@|g'
+  if ! pg_dump --no-owner --no-privileges --no-acl --format=plain --dbname="$DEV_DATABASE_URL" > "$DUMP_FILE" 2> >(sed -E "$_mask" >&2); then
+    rm -f "$DUMP_FILE"
+    echo "✗ pg_dump 실패 — 개발 DB 접근/권한 확인 (url 마스킹됨, 평문 노출 없음)" >&2
+    exit 21
+  fi
+  DUMP_END=$(date +%s)
+  DUMP_SECONDS=$(( DUMP_END - DUMP_START ))
+  DUMP_BYTES=$(stat -f '%z' "$DUMP_FILE" 2>/dev/null || stat -c '%s' "$DUMP_FILE" 2>/dev/null || echo 0)
+  DUMP_MB=$(( DUMP_BYTES / 1024 / 1024 ))
+  echo "  dump 완료 · ${DUMP_SECONDS}초 · ${DUMP_MB} MB"
+  echo "▶ 복사본 복원 → ${DB_NAME}"
+  if ! PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" \
+       -v ON_ERROR_STOP=0 -q -f "$DUMP_FILE" >/dev/null 2> >(sed -E "$_mask" >&2); then
+    # 복원은 extension 등의 비치명 경고가 있어도 통과 가능 — ON_ERROR_STOP=0.
+    echo "⚠ psql 복원 중 경고 (extension 등 non-fatal 가능 · 계속 진행)" >&2
+  fi
+  rm -f "$DUMP_FILE"
+fi
 
 # ─── env ─────────────────────────────────────────────────────────────────────
 export DATABASE_URL
@@ -308,22 +371,25 @@ if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate --skip-scripts 2>&1 |
 fi
 
 # ─── seed ────────────────────────────────────────────────────────────────────
-# seed TS 를 worktree 안으로 복사해서 medusa exec 로 실행.
-# 복사 이유: medusa exec 는 프로젝트 상대 경로 스크립트를 로드. relay 의
-# seed 파일을 절대 경로로 주면 ts-node 가 tsconfig paths 해석 못 함.
-# R-S4-1: 기본 seed 를 IDR 매장형 어댑터 seed 로 교체.
-SEED_SRC="${SEED_SRC_OVERRIDE:-${SCRIPT_DIR}/../sim/apps/meros-pos-cd/seed/idr-seed.ts}"
-SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
-[[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
-cp "$SEED_SRC" "$SEED_DST"
+# M2-1202-G · devdb_copy 모드에서는 seed 생략 — 실 상품·지역·매장 설정이 이미 복사본 안.
+#   register_session 은 아래 부트스트랩 단계에서 복사본의 open 세션을 닫고 새로 발행.
+# fallback_seed 모드: 기존 idr-seed (IDR 상품 4종 + region + sales_channel + stock_location + register 1).
+if [[ "$DATA_SOURCE_MODE" == "fallback_seed" ]]; then
+  SEED_SRC="${SEED_SRC_OVERRIDE:-${SCRIPT_DIR}/../sim/apps/meros-pos-cd/seed/idr-seed.ts}"
+  SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
+  [[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
+  cp "$SEED_SRC" "$SEED_DST"
 
-echo "▶ seed (IDR 상품 4종 · region + sales_channel + stock_location + register 1)"
-if ! "${MEDUSA_ENV[@]}" npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
+  echo "▶ seed (IDR 상품 4종 · region + sales_channel + stock_location + register 1)"
+  if ! "${MEDUSA_ENV[@]}" npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
+    rm -f "$SEED_DST"
+    echo "✗ seed 실패" >&2
+    exit 10
+  fi
   rm -f "$SEED_DST"
-  echo "✗ seed 실패" >&2
-  exit 10
+else
+  echo "▶ seed 생략 (devdb_copy 모드 · 상품/지역/매장은 복사본에서 사용)"
 fi
-rm -f "$SEED_DST"
 
 # ─── admin user (설계심 proxy 가 /admin/__sim/* 호출 시 토큰 발급용) ─────────
 # `medusa user` CLI 는 user 레코드 + auth identity 생성 + app_metadata.user_id
@@ -417,37 +483,76 @@ chmod 600 "$SIDECAR_FILE"
 AUTH_H=(-H "authorization: Bearer ${ADMIN_TOKEN}")
 BOOT_FILE="${SIDECAR_DIR}/p${PORT}-bootstrap.json"
 
-echo "▶ bootstrap 수집 (sales_channel · stock_location · region · register_session · device_token)"
+echo "▶ bootstrap 수집 (sales_channel · stock_location · region[idr] · register_session · device_token)"
 
 SC_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/sales-channels?limit=1" 2>&1 || true)
 SL_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/stock-locations?limit=1" 2>&1 || true)
-RG_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/regions?limit=1" 2>&1 || true)
+# M2-1202-G · 지역은 currency=idr 로 선택 (첫 번째 아님).
+#   복사본에 EUR·USD·IDR 여러 지역이 있어도 IDR 만 고른다. 없으면 fail-loud.
+RG_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/regions?limit=50" 2>&1 || true)
 
 # node -e 로 안전하게 JSON 파싱 (sed 는 {"id":"..."} 안의 특수문자 취약).
 pick_id() {
   local body="$1" field="$2"
   node -e "try{const j=JSON.parse(process.argv[1]);const arr=j['$field']||[];process.stdout.write(arr[0]?.id||'')}catch{process.stdout.write('')}" "$body" 2>/dev/null
 }
+# M2-1202-G · 지역: currency_code='idr' 인 것 중 첫 번째. 없으면 ''.
+pick_region_idr() {
+  local body="$1"
+  node -e "try{const j=JSON.parse(process.argv[1]);const arr=j.regions||[];const idr=arr.find(r=>String(r.currency_code||'').toLowerCase()==='idr');process.stdout.write(idr?.id||'')}catch{process.stdout.write('')}" "$body" 2>/dev/null
+}
 SALES_CHANNEL_ID=$(pick_id "$SC_JSON" sales_channels)
 STOCK_LOCATION_ID=$(pick_id "$SL_JSON" stock_locations)
-REGION_ID=$(pick_id "$RG_JSON" regions)
+REGION_ID=$(pick_region_idr "$RG_JSON")
 
-if [[ -z "$SALES_CHANNEL_ID" || -z "$STOCK_LOCATION_ID" || -z "$REGION_ID" ]]; then
-  echo "✗ seed ID 조회 실패 — sales_channel=${SALES_CHANNEL_ID} stock_location=${STOCK_LOCATION_ID} region=${REGION_ID}" >&2
+if [[ -z "$REGION_ID" ]]; then
+  echo "✗ IDR 지역 없음 — currency_code='idr' 인 region 이 ${DATA_SOURCE_MODE} DB 에 없다. 조용히 다른 통화 선택 금지 (M2-1202-G)." >&2
+  echo "  regions resp: ${RG_JSON:0:300}" >&2
+  exit 15
+fi
+if [[ -z "$SALES_CHANNEL_ID" || -z "$STOCK_LOCATION_ID" ]]; then
+  echo "✗ sales_channel / stock_location 조회 실패 — sales_channel=${SALES_CHANNEL_ID} stock_location=${STOCK_LOCATION_ID}" >&2
   echo "  sales_channels resp: ${SC_JSON:0:200}" >&2
   echo "  stock_locations resp: ${SL_JSON:0:200}" >&2
-  echo "  regions resp: ${RG_JSON:0:200}" >&2
   exit 15
 fi
 
-# register_session : sim-seed 가 open 세션 1개 생성해 뒀음 (seed register_session_id=...)
-RS_JSON=$(curl -sS "${AUTH_H[@]}" \
-  "http://127.0.0.1:${PORT}/admin/register-sessions?stock_location_id=$(printf '%s' "$STOCK_LOCATION_ID" | sed 's/ /%20/g')&status=open" 2>&1 || true)
-REGISTER_SESSION_ID=$(pick_id "$RS_JSON" register_sessions)
-if [[ -z "$REGISTER_SESSION_ID" ]]; then
-  echo "✗ register_session (open) 조회 실패" >&2
-  echo "  resp: ${RS_JSON:0:200}" >&2
-  exit 16
+# M2-1202-G · register_session:
+#   fallback_seed 모드: seed 가 이미 open 세션 1개를 만들어 뒀음 — 그대로 조회해 사용.
+#   devdb_copy 모드: 복사본의 기존 open 세션(들)에 의존하지 않고, 설계심 기기 전용으로
+#     새 register_session 을 POST 로 발행한다. 이유: 개발 DB 의 Kyu iPad 세션 행을
+#     bootstrap 이 재사용하지 않도록(복사본 안이라 간섭 없지만 "새 페어링" 규약 유지).
+if [[ "$DATA_SOURCE_MODE" == "devdb_copy" ]]; then
+  # 복사본 안의 기존 open 세션 close — POST /admin/register-sessions 가 409 를 내는 것을 피함.
+  STALE_RS=$(curl -sS "${AUTH_H[@]}" \
+    "http://127.0.0.1:${PORT}/admin/register-sessions?stock_location_id=$(printf '%s' "$STOCK_LOCATION_ID" | sed 's/ /%20/g')&status=open" 2>&1 || true)
+  STALE_IDS=$(node -e "try{const j=JSON.parse(process.argv[1]);const arr=j.register_sessions||[];process.stdout.write(arr.map(r=>r.id).join(' '))}catch{process.stdout.write('')}" "$STALE_RS" 2>/dev/null)
+  for rid in $STALE_IDS; do
+    curl -sS -X POST "${AUTH_H[@]}" -H 'content-type: application/json' \
+      -d '{"declared_cash":0,"note":"sim-boot devdb_copy: auto-close stale open session"}' \
+      "http://127.0.0.1:${PORT}/admin/register-sessions/${rid}/close" >/dev/null 2>&1 || true
+  done
+  # 신 세션 발행.
+  NEW_RS_BODY=$(printf '{"stock_location_id":"%s","sales_channel_id":"%s","opening_float":0,"opener_nickname":"sim-%s"}' \
+    "$STOCK_LOCATION_ID" "$SALES_CHANNEL_ID" "$PORT")
+  NEW_RS_RESP=$(curl -sS -X POST "${AUTH_H[@]}" -H 'content-type: application/json' \
+    -d "$NEW_RS_BODY" "http://127.0.0.1:${PORT}/admin/register-sessions" 2>&1 || true)
+  REGISTER_SESSION_ID=$(node -e "try{const j=JSON.parse(process.argv[1]);process.stdout.write(j.register_session?.id||j.id||'')}catch{process.stdout.write('')}" "$NEW_RS_RESP" 2>/dev/null)
+  if [[ -z "$REGISTER_SESSION_ID" ]]; then
+    echo "✗ register_session (devdb_copy 신 발행) 실패" >&2
+    echo "  resp: ${NEW_RS_RESP:0:300}" >&2
+    exit 16
+  fi
+  echo "  devdb_copy: stale close ${STALE_IDS:-없음} · 신 register_session=${REGISTER_SESSION_ID}"
+else
+  RS_JSON=$(curl -sS "${AUTH_H[@]}" \
+    "http://127.0.0.1:${PORT}/admin/register-sessions?stock_location_id=$(printf '%s' "$STOCK_LOCATION_ID" | sed 's/ /%20/g')&status=open" 2>&1 || true)
+  REGISTER_SESSION_ID=$(pick_id "$RS_JSON" register_sessions)
+  if [[ -z "$REGISTER_SESSION_ID" ]]; then
+    echo "✗ register_session (open) 조회 실패 — fallback_seed 는 seed 가 open 1개 생성 기대" >&2
+    echo "  resp: ${RS_JSON:0:200}" >&2
+    exit 16
+  fi
 fi
 
 # pair_code 발급 (admin 토큰 필요)
@@ -476,6 +581,8 @@ SIM_ADMIN_EMAIL="$SIM_ADMIN_EMAIL" ADMIN_TOKEN="$ADMIN_TOKEN" \
   SALES_CHANNEL_ID="$SALES_CHANNEL_ID" STOCK_LOCATION_ID="$STOCK_LOCATION_ID" \
   REGION_ID="$REGION_ID" REGISTER_SESSION_ID="$REGISTER_SESSION_ID" \
   DEVICE_TOKEN="$DEVICE_TOKEN" BOOT_FILE="$BOOT_FILE" PORT="$PORT" \
+  DATA_SOURCE_MODE="$DATA_SOURCE_MODE" DATA_SOURCE_LABEL="$DATA_SOURCE_LABEL" \
+  DUMP_SECONDS="${DUMP_SECONDS:-}" DUMP_BYTES="${DUMP_BYTES:-}" \
   node -e '
 const fs = require("fs");
 const data = {
@@ -489,6 +596,12 @@ const data = {
     register_session_id: process.env.REGISTER_SESSION_ID,
   },
   cd: { device_token: process.env.DEVICE_TOKEN },
+  data_source: {
+    mode: process.env.DATA_SOURCE_MODE,
+    label: process.env.DATA_SOURCE_LABEL,
+    dump_seconds: process.env.DUMP_SECONDS ? Number(process.env.DUMP_SECONDS) : null,
+    dump_bytes: process.env.DUMP_BYTES ? Number(process.env.DUMP_BYTES) : null,
+  },
 };
 fs.writeFileSync(process.env.BOOT_FILE, JSON.stringify(data, null, 2) + "\n");
 fs.chmodSync(process.env.BOOT_FILE, 0o600);

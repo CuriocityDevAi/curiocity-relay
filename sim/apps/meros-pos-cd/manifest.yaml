@@ -1,8 +1,16 @@
-# sim/apps/meros-pos-cd/manifest.yaml — R-α2 · M3-1201-G
+# sim/apps/meros-pos-cd/manifest.yaml — R-α2 · M3-1201-G · M2-1202-G
 # specs/sim/manifest.schema.json 준수 · A4(코어는 앱을 모름) · A5(앱 어댑터 = 선언 파일)
 #
 # 변경: 가짜 서버(sim/apps/meros-pos-cd/server/**) 가 사라지고, 진짜 storeport
 # (scripts/sim-boot-storeport.sh 로 띄운 commerce-core) 가 유일한 백엔드.
+#
+# M2-1202-G · 부트스트랩 region 선택 규약:
+#   - sim-boot-storeport.sh 가 /admin/regions 를 조회할 때 currency_code='idr'
+#     인 항목을 고른다 (첫 번째 아님). 없으면 fail-loud. devdb_copy 모드는
+#     복사본에 EUR 등 다른 지역이 함께 있을 수 있어 "첫 번째" 로는 부족.
+# M2-1202-G · 부트스트랩 사이드카 data_source 블록:
+#   { mode: "devdb_copy"|"fallback_seed", label: "개발 DB 복사" | "개발 DB 복사 아님 — 시험 상품" }
+#   → serve.mjs 가 /sim-config.json 응답에 data_source 를 끌어올려 셸 머리 배지로 노출.
 #
 id: meros-pos-cd
 title: Meros POS · CD (설계심 어댑터)
