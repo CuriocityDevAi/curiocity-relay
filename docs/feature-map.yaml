@@ -1,0 +1,42 @@
+project: curiocity-relay
+version: 1
+# M0-1202-B 첫 신설 — ci-watch.reqs 노드 (plans/ci-watch-reqs-20261202.md R1 산출)
+# 규약: docs/feature-map-convention.md
+areas:
+  - id: ci-watch
+    name: ci-watch 터미널
+    summary: 러너·허브·CI·PR·설계심 요구를 한 화면에서 감시
+    processes:
+      - id: reqs
+        name: 「요구」 구역 (요구 원장)
+        summary: >-
+          Kyu 가 승인한 요구 · 설계심 말풍선에서 올라온 요구를 reqs.jsonl 1 줄 = 1 요구로
+          관리. 미발부 항목은 wait_reason (Kyu·결과·순서·보류) 필수. 검사기가 거짓 기록
+          (이유 없는 priority · 미발부 wait_reason 공백 · current 2개 · 설계심인데 bubble 없음)
+          을 머지 전에 차단.
+        spec: plans/ci-watch-reqs-20261202.md
+        status: building
+        children:
+          - id: reqs-check
+            name: 원장 검사기
+            summary: scripts/ledger/reqs-check.mjs — 포맷·일관성·append-only·이유 품질
+            files:
+              - "scripts/ledger/reqs-check.mjs"
+              - "scripts/test/reqs-check.test.mjs"
+          - id: reqs-ledger
+            name: 원장 기계 파일
+            summary: >-
+              ledger/reqs.jsonl (snapshot · 전체 재작성 허용) · ledger/reqs-events.jsonl
+              (append-only). 수정은 새 이벤트 1 줄로.
+            files:
+              - "ledger/reqs.jsonl"
+              - "ledger/reqs-events.jsonl"
+      - id: pipeline
+        name: 파이프라인 구역 (허브 큐·CI·PR·리뷰·머지)
+        summary: 러너·CI·PR 상태 · 거짓 리뷰 (R0-1201-T 등) 는 R5 라운드에서 수정 예정
+        status: planned
+        files:
+          - "scripts/ci-watch.mjs"
+          - "scripts/watch/pipeline-view.mjs"
+          - "scripts/watch/sources-local.mjs"
+          - "scripts/watch/sources-git.mjs"
