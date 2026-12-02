@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.oke-summary</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/kyu.lee/projects/curiocity-relay/scripts/oke-summary/build.mjs</string>
+  </array>
+
+  <!-- 5분마다 실행 -->
+  <key>StartInterval</key>
+  <integer>300</integer>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/kyu.lee/.hub-runner/oke-summary.launchd.out.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/kyu.lee/.hub-runner/oke-summary.launchd.err.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/kyu.lee</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/Users/kyu.lee/.local/bin</string>
+  </dict>
+</dict>
+</plist>
