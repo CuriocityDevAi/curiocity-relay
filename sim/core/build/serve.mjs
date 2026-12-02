@@ -318,6 +318,18 @@ const server = http.createServer(async (req, res) => {
       ...rawProposals.filter(p => !!p.builds),
       ...rawProposals.filter(p => !p.builds),
     ];
+    // M2-1202-G · 부트스트랩 사이드카에서 data_source 블록만 상위로 끌어올려 셸에 전달.
+    //   토큰/URL 은 포함하지 않는다 (mode/label 만 평문 OK).
+    let dataSource = null;
+    if (BOOTSTRAP_FILE) {
+      const boot = safeReadJson(BOOTSTRAP_FILE);
+      if (boot && boot.data_source && typeof boot.data_source === 'object') {
+        dataSource = {
+          mode: boot.data_source.mode ?? null,
+          label: boot.data_source.label ?? null,
+        };
+      }
+    }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({
       config: CONFIG,
@@ -326,6 +338,7 @@ const server = http.createServer(async (req, res) => {
       proposals,
       selected_lanes: SELECTED_LANES,
       off_lanes: OFF_LANES,
+      data_source: dataSource,
     }));
     return;
   }

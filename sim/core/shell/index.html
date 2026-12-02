@@ -26,6 +26,18 @@
     border-radius:999px; padding:2px 10px; font-weight:500; line-height:1.4;
     align-self:center; margin-top:8px; flex:0 0 auto;
   }
+  /* M2-1202-G · 데이터 출처 배지 — 셸 머리에 "개발 DB 복사" / "개발 DB 복사 아님 — 시험 상품" 표시. */
+  .hdr-left .data-source-badge {
+    font-size:11px; border-radius:999px; padding:2px 10px; font-weight:600; line-height:1.4;
+    align-self:center; margin-top:8px; flex:0 0 auto;
+    color:#3A3A37; background:#EFEFEB; border:1px solid #DADAD5;
+  }
+  .hdr-left .data-source-badge[data-mode="fallback_seed"] {
+    color:#7A3B00; background:#FFE9C7; border-color:#E8B874;
+  }
+  .hdr-left .data-source-badge[data-mode="devdb_copy"] {
+    color:#1C4F1C; background:#D8EFD8; border-color:#8FBB8F;
+  }
   .hdr-left .path-wrap { position:relative; flex:1 1 320px; min-width:0; max-width:min(720px, 82vw); }
   /* M0-1130-AF · AJ: 경로 상자 — ID | 제목(줄바꿈) | 상태 | ▾ 4칸 그리드.
      M0-1130-AJ REQ 3: ID 칸은 max-content 로 자기 폭을 가지게 해서 긴 ID 가 제목으로

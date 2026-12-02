@@ -273,6 +273,8 @@ async function loadConfig() {
     state.appIds = state.allLaneIds.slice();
   }
   state.offLaneIds = serverOff ?? state.allLaneIds.filter((id) => !state.appIds.includes(id));
+  // M2-1202-G · 데이터 출처 (devdb_copy · fallback_seed) — 머리 배지에만 쓴다. 토큰/URL 없음.
+  state.dataSource = cfg.data_source ?? null;
   state.names = {};
   for (const a of apps) {
     state.names[a.id] = cfg.names?.[a.id] ?? {};
@@ -711,11 +713,15 @@ function render() {
   const configBadgeText = laneLabels.length > 0
     ? ('구성: ' + laneLabels.join(' + ') + (offLabels.length > 0 ? '  ·  꺼짐: ' + offLabels.join(', ') : ''))
     : '구성: 선택된 레인 없음';
+  // M2-1202-G · 데이터 출처 배지: fallback_seed → "개발 DB 복사 아님 — 시험 상품" / devdb_copy → "개발 DB 복사".
+  const dataBadgeText = state.dataSource?.label ?? null;
+  const dataBadgeMode = state.dataSource?.mode ?? null;
   slots.header.replaceChildren(h('header', { class: 'hdr' }, [
     h('div', { class: 'hdr-left' }, [
       h('div', { class: 'brand' }, state.config?.brand_title ?? ('설계심 · ' + (state.config?.title ?? ''))),
       h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
       h('div', { class: 'config-badge', 'data-testid': 'shell-config-badge' }, configBadgeText),
+      dataBadgeText ? h('div', { class: 'data-source-badge', 'data-testid': 'shell-data-source-badge', 'data-mode': dataBadgeMode || '' }, dataBadgeText) : null,
     ]),
     h('div', { class: 'hdr-right' }, [
       h('button', {
