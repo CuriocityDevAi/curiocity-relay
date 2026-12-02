@@ -36,6 +36,14 @@ const C = {
 const LEVEL_COLOR = { green: C.green, yellow: C.yellow, red: C.red };
 function cl(level) { return LEVEL_COLOR[level] || ''; }
 
+// M0-1202-E REQ1: hub stuck reason 색 override — 'red' | 'yellow' | 'gray'
+function _reasonColor(name) {
+  if (name === 'red')    return C.red;
+  if (name === 'yellow') return C.yellow;
+  if (name === 'gray')   return C.dim;
+  return null;
+}
+
 // ── 뷰 정규화 — buildPipelineView() 결과도 받을 수 있도록 ───────────────────
 
 function normalizeView(view) {
@@ -176,8 +184,11 @@ function renderCaution(view, opts) {
     // reason 을 주의 줄 오른쪽에 표시 (제목 대신)
     const reason = truncateWidth(c.reason || '', Math.max(4, w - FIXED - chipW - 2));
 
+    // M0-1202-E REQ1: hub stuck → reasonColor override (red/yellow/gray)
+    const reasonCol = _reasonColor(c.reasonColor) || col;
+
     lines.push(
-      `${col}${mark}${C.reset} ${idPad} ${hubPad}  ${strip}  ${stage}  ${ageStr}${prPart}${reviewChip}  ${col}${reason}${C.reset}`
+      `${col}${mark}${C.reset} ${idPad} ${hubPad}  ${strip}  ${stage}  ${ageStr}${prPart}${reviewChip}  ${reasonCol}${reason}${C.reset}`
     );
   }
   return lines;
