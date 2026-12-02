@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>설계심 S8 — 프로세스 맵 통합 스케치 (M3-1202-A · 2026-12-02)</title>
+<style>
+  body { font: 13px/1.5 ui-sans-serif, system-ui, "Noto Sans KR", sans-serif; padding: 18px; max-width: 1280px; margin: 0 auto; color: #1a1a1a; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; color: #2a2a2a; }
+  .meta { color: #5E5E59; font-size: 12px; margin-bottom: 14px; }
+  pre.ascii { background: #FAF8F4; padding: 12px; border: 1px solid #E5E0D4; border-radius: 6px; font-size: 12px; line-height: 1.35; overflow-x: auto; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin: 8px 0 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .chip { display: inline-block; width: 14px; height: 10px; border-radius: 3px; vertical-align: middle; border: 1px solid #ccc; }
+  .c-off { background: #F2EFE7; }
+  .c-target { background: #FFF2BF; }
+  .c-hit { background: #C8E6C9; }
+  .c-fail { background: #F6C6C6; }
+  .note { background: #FFF9E7; border: 1px solid #F0DDA3; padding: 8px 10px; border-radius: 6px; font-size: 12px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>설계심 S8 — 프로세스 맵 통합 스케치</h1>
+<div class="meta">M3-1202-A · 2026-12-02 · 결정 ⑦(`decision-sim-v2-20261201.md` ⑦) 재언급 · 계획서 `plans/sim-fix-20261202.md`</div>
+
+<div class="legend">
+  <span><em>색 4단계:</em></span>
+  <span><i class="chip c-off"></i> 안 밟음</span>
+  <span><i class="chip c-target"></i> 시나리오 목표</span>
+  <span><i class="chip c-hit"></i> 실제 밟음</span>
+  <span><i class="chip c-fail"></i> ✕ 판정 단계</span>
+</div>
+
+<h2>1. 하단 "단계 기록" 영역 — 제거 (renderSteps 사라짐)</h2>
+<pre class="ascii">
+AS-IS (M3-1201-C 기준)                        TO-BE (R-S8-1)
+
+┌────────────────────────────────────────┐    ┌────────────────────────────────────────┐
+│ 헤더 · 지도                                │    │ 헤더 · 지도                                │
+├────────────────────────────────────────┤    ├────────────────────────────────────────┤
+│ POS 프레임  │ CD 프레임                    │    │ POS 프레임  │ CD 프레임                    │
+│             │                              │    │             │                              │
+├─────────────┴──────────────────────────┤    ├─────────────┴──────────────────────────┤
+│ steps-row (단계 1 2 3 4 5 6 7 …)         │    │ (삭제됨 — 지도 노드가 대체)                │
+├────────────────────────────────────────┤    │                                           │
+│ summary (이 단계 말풍선 · 오케 정리)      │    │ summary — side panel 로 이동(토글)       │
+└────────────────────────────────────────┘    └────────────────────────────────────────┘
+</pre>
+
+<h2>2. 프로세스 맵 2 레인 (POS/CD) + 노드 = 단계 · 색 4 단계</h2>
+<pre class="ascii">
+                                             ◇ 분기 (meta.branch · 조건 라벨만)
+                                             │
+  POS 레인 ───────────────────────────────┐  │  ┌──────────────────────────────────
+  [무채] Sell  →  [초록] Add   →  [초록] Chk  →  [노랑] Tend ─┬→ [노랑] QRIS
+         │             │             │                  └→ [무채] Cash
+         │             │             💬 2                │
+         ▼             ▼             ▼                  ▼
+  CD 레인 ───────────────────────────────────────────────────────────────────────
+  [무채] Welcome  ← ← ← [초록] Cart  ← [초록] Confirm  → [노랑] QR/Phone → [빨강] Earned ✕
+                        ⇡                 ⇡                 ⇡
+                        (보라 점선 = auto emit · QR_GENERATED · ASK_PHONE 등)
+
+  ⏱ 자동 전이 (TICK_5S_EARNED_HIDE) : "Earned" 노드에 ⏱ 아이콘 → 클릭 = clock.advance(5000)
+</pre>
+
+<div class="note">
+  <strong>노드 클릭 = 그 단계로 jump</strong>(기존 <code>jumpToStep</code> 재사용) · 입력값은 그대로 유지.<br/>
+  <strong>💬 N</strong> = 이 노드에 달린 말풍선 수 — 클릭 = 사이드 패널(기존 bubble pane) 열기.<br/>
+  <strong>◇ 분기</strong> = state 바깥 엣지 라벨 (<em>meta.branch</em> 필드) · "기존 고객 / 신규 고객" 처럼 조건.<br/>
+  <strong>＋ 노드 사이</strong> = 두 노드 중간 호버 시 "+" 뜸 · 클릭 = EVENT 선택 모달.
+</div>
+
+<h2>3. 사이드 패널 (말풍선 열림)</h2>
+<pre class="ascii">
+┌────────────────────────────────────── 지도 ──────────────────────────────────────┐
+│  [노드]── ── [노드] 💬2 ── ── [노드] ── ── [노드]                                  │
+└─────────────────────────────────────────────────────────────────────────────────┘
+                                   │ 💬 클릭
+                                   ▼
+┌──────────────── 사이드 패널 (b.step===currentStep 필터) ────────────────┐
+│ "n 단계 말풍선 · 2 개"                                                  │
+│                                                                         │
+│ #12 · POS-TEND-CARD-SWIPE · 오케에게 보냄     [수정] [삭제]             │
+│ 수정을 누르면 textarea 열림 · ⌘Enter 저장 · Esc 취소                    │
+│                                                                         │
+│ #15 · POS-ADD-CART · 아직 안 보냄             [수정] [삭제]             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+(기존 bubble-item · bubble-edit-ta-N · bubble-edit-save-N 셀렉터 전부 그대로)
+</pre>
+
+<h2>4. 여러 클릭 묶음 (화면 전환 단위)</h2>
+<pre class="ascii">
+AS-IS (현재 steps-row)            TO-BE (맵 노드 - 묶음)
+
+step 12 · POS-TEND-CARD-AMOUNT    ┌────────────── POS-TEND-CARD ─────────────┐
+step 13 · POS-TEND-CARD-AMOUNT    │ 12·13·14·15 (금액 입력 · 카드 긁기 모두) │
+step 14 · POS-TEND-CARD-SWIPE     └──────────────────────────────────────────┘
+step 15 · POS-TEND-CARD-OK          (클릭 = unfurl · 안쪽에 개별 step 표시)
+</pre>
+
+<h2>5. 기존 테스트 C·E·I 이전 셀렉터 매핑</h2>
+<pre class="ascii">
+C (:245-293)  data-testid="step-card-3"           →  [data-testid-map-node="step-3"]
+E (:343-466)  (steps-row 아래 bubble-pane)        →  사이드 패널(같은 셀렉터 유지 · 토글만 추가)
+              data-testid-bubble-edit="edit-N"    →  그대로
+              bubble-edit-ta-N                     →  그대로
+I-map (:630)  모드 토글 "단계/화면"                 →  그대로 (레이아웃만 2 레인)
+I-popover     v3 팝오버 · Esc 닫기                  →  그대로
+</pre>
+
+<h2>6. 보존 (이 스케치 라운드 · 코드 0)</h2>
+<ul>
+  <li>포트 8095 · serve.mjs · verify 36/36 · 러너 폴더 변경 금지.</li>
+  <li>이 스케치는 <code>sim/design/</code> 에 1 장만 (기존 <code>v2-mockup-20261201.html</code> 와 병존).</li>
+</ul>
+</body>
+</html>
