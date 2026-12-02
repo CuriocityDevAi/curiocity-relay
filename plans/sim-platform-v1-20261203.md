@@ -12,6 +12,7 @@
   - 🔴 회귀 금지(Kyu 12-01 13:41 "되던게 안 되거나 하면 안 됨") · 보존 목록 CONTRACT v2 §9
 - 지위: 본 계획서는 **M-α 재단** 이다. `plans/sim-platform-20261201.md` 와 어긋나면 **본 문서 §2·§5 가 기준** (사유: 12-02 V-2 머지·sample-toy 추가·data_source 코드 머지 로 재측정 필요). 헌장과 어긋나면 헌장이 이긴다.
 - 전제: 본 라운드는 **계획서 1장**. 코드 0. 승인 아침에 받음.
+- **재발방지**: 다른 앱을 예로 들 땐 그 앱 리포·원장을 먼저 확인하고 출처를 적는다.
 
 ---
 
@@ -66,7 +67,7 @@
 | 6 | 210~226 | 일회성 DB `storeport_<tag>_<port>_<ts>` 생성·drop | ✓ (매니페스트 `data_source.ephemeral_db.name_template`) | 신규 |
 | 7 | 229~302 | **devdb_copy 구현** — pg_dump(서버 메이저 감지) → psql 복원 → 행 수 단언 → 호환 필터 (transaction_timeout 제거) | ✗ 상세 로직은 storeport 전용 어댑터에 남김, **매니페스트는 "이 어댑터로 복사" 지시만** | 설계 분리 |
 | 8 | 303~411 | medusa 환경변수·admin 계정 발급·trap cleanup | 부분 (매니페스트 `admin` · `env_exported` 이미 있음) | 유지 |
-| 9 | 420~560 | **fallback_seed 모드** 상품 seed · IDR region 선택 | 전부 매니페스트 `seed.cmd` · `fixtures.region.currency` | 신규 |
+| 9 | 420~560 | **fallback_seed 모드** 상품 seed · IDR region 선택 | `seed.cmd` = 매니페스트 `data_source.fallback_seed.cmd` · `region.currency` = 매니페스트 `app_fixtures.region.value` (앱 전용) | 신규 |
 | 10 | 565~670 | 사이드카 bootstrap.json 작성 · `READY ${port} ${sha7}` 송출 | 이미 선언됨 | 유지 |
 
 **결론**: (4)·(6)·(9) 3 구간이 "앱 안다/모른다" 의 **가장 큰 애매함**. **본 계획 §2 매니페스트 `data_source` 블록** 으로 이를 끌어올리면, `sim-boot-storeport.sh` 는 **storeport 전용 어댑터(≈ 300 줄로 줄어듦)** 가 되고, `scripts/sim-boot.sh` 가 매니페스트를 읽어 (a) data_source 모드 분기 (b) ephemeral DB 네이밍 (c) fixtures region 선택 을 **공통으로 지시** 한다. 다른 앱(§3 GrowNest 웹 모의)도 **매니페스트 1 장 추가 + 어댑터 스크립트 1 장 추가** 로 붙는다.
@@ -93,6 +94,8 @@ scripts/sim-boot-storeport.sh (671줄)    scripts/sim-boot.sh (매니페스트 �
 
 기존 v0.3 (`specs/sim/manifest.schema.json`) 에 **아래 3 블록을 추가**. 기존 필드는 그대로 유지.
 
+> **공통 스키마 원칙 (Kyu 결정 12-03)**: 공통 스키마(`manifest.schema.json`)에는 **앱 무관 칸만** 넣는다. `region·currency·store` 같은 커머스/앱 전용 개념은 **공통에 넣지 않는다** — 코어가 해석하지 않는 자유 객체 `app_fixtures` 에만. 공통엔 "기동 뒤 필수 행 수 단언(`data_source.assert_counts`)" 처럼 앱 종류에 무관한 칸만.
+
 ```yaml
 # ───── 신규 1: data_source ─────────────────────────────────────────────
 data_source:
@@ -102,14 +105,14 @@ data_source:
     env_key: DEV_DATABASE_URL                   # 한 줄만 safe-parse
     # pg_dump 서버-메이저 자동 감지 (M1-1202-G). 로컬 하위면 호환 필터 적용.
     dumper: pg_dump_auto
-    # 복원 후 단언 (행 수 ≠ 원본 → fail-loud).
+    # 복원 후 단언 (행 수 ≠ 원본 → fail-loud). ← 앱 무관 공통 칸 (테이블명은 앱이 선언)
     assert_counts: [product, region]
     # 상위 → 하위 복원 시 제거할 미지원 구문 (server-major → local-major 라벨 매핑).
     compat_filters:
       - from: '>= 17'
         to:   '<= 16'
         remove_sql_prefix: ['SET transaction_timeout']
-  # (나) fallback — 복사 못 할 때 매장형 시드 (현 M2-1202-F IDR seed 유지).
+  # (나) fallback — 복사 못 할 때 앱 전용 시드 (cmd 는 앱이 선언).
   fallback_seed:
     cmd: 'tsx ${app_dir}/seed/idr-seed.ts --db ${db_name}'
     label: '개발 DB 복사 아님 — 시험 상품'
@@ -121,16 +124,18 @@ data_source:
     name_template: '${app_id}_${db_tag}_${port}_${ts}'
     teardown: drop
 
-# ───── 신규 2: fixtures (앱이 "어떤 지역/통화/매장" 을 전제하는가) ─────
-fixtures:
+# ───── 신규 2: app_fixtures (앱 전용 · 코어 비해석 · 자유 객체) ────────
+# region·currency·store 같은 커머스 개념은 여기에. 코어는 이 블록을 해석하지 않는다.
+# 각 앱 어댑터 스크립트가 이 값을 읽어 자신의 seed/bootstrap 로직에 사용.
+app_fixtures:
   region:
-    pick_by: currency_code      # 매니페스트가 "통화" 기준으로 region 선택 지시
-    value: idr                  # 코어는 이 값을 모름 — 매니페스트가 전부 선언
+    pick_by: currency_code      # storeport 어댑터가 읽는 앱 전용 힌트
+    value: idr
     fail_if_missing: true       # 조용히 다른 통화 금지 (M2-1202-G)
   store:
-    id_template: 'store_01'      # 테스트 fixture 응답(§1.1 #1 해소)
+    id_template: 'store_01'     # test-host.html fixture 응답 해소 (§1.1 #1)
     name_template: '${title} Demo'
-    default_currency_code: '${fixtures.region.value}'
+    default_currency_code: '${app_fixtures.region.value}'
 
 # ───── 신규 3: proposal_run (R-β3 · sim-ai-proposal 연결 · §4) ─────────
 # (plans/sim-ai-proposal-20261203.md §2.3 worktree 모드 · 본 계획은 "자리"만 잡음 · 실 구현은 R-β3)
@@ -148,17 +153,23 @@ proposal_run:
 
 ### 2.3 두 번째 가상 앱 (GrowNest 웹) — 매니페스트 1 장 모의 예시
 
-**가정**: `curiocity-care-grownest` (아이들 학습 관리 웹 · Next.js · Postgres) 라는 앱을 설계심에 붙인다. 레인 2 개 (학부모 포털 `pp` · 교사 포털 `tp`). 개발 DB 는 별도 Railway 프로젝트 · IDR·USD 혼재.
+> **출처 확인 (Kyu 12-03 지적 반영)**: 아래 내용은 `CuriocityDevAi/grownest` 리포 `README.md`·`package.json`·`src/domain/` 을 직접 확인 후 작성. 지어낸 사실 없음.
+> - 리포: https://github.com/CuriocityDevAi/grownest (동면 중 · 설계심 붙임 = 미래 가정)
+> - 스택: React 18 + Vite 4 (프론트) · Express 5 + server.cjs (백엔드) · PostgreSQL (pg ^8.20)
+> - 화면: 부모(parent) · 아이(child) 모바일 웹 2개. 교사 포털 없음.
+> - 도메인 모델: 미션(mission) · 활동 기록(activity) · 연속 달성(streak). 통화·지역·매장 개념 없음.
+
+**가정**: `grownest` 앱을 설계심에 붙인다. 레인 2 개 (부모 화면 `parent` · 아이 화면 `child`). 개발 DB 는 별도 Railway 프로젝트.
 
 ```yaml
-# sim/apps/grownest-pp-tp/manifest.yaml (가상)
-id: grownest-pp-tp
-title: GrowNest 학부모·교사 포털 (설계심 어댑터)
+# sim/apps/grownest-parent-child/manifest.yaml (가상)
+id: grownest-parent-child
+title: GrowNest 부모·아이 화면 (설계심 어댑터)
 version: '1'
 
 lanes:
-  - { id: pp, kind: web, label: '학부모 포털',  mount: { url: 'http://127.0.0.1:${port}/parent/' } }
-  - { id: tp, kind: web, label: '교사 포털',    mount: { url: 'http://127.0.0.1:${port}/teacher/' } }
+  - { id: parent, kind: web, label: '부모 화면',  mount: { url: 'http://127.0.0.1:${port}/' } }
+  - { id: child,  kind: web, label: '아이 화면',  mount: { url: 'http://127.0.0.1:${port}/' } }
 
 boot:
   cmd: 'bash scripts/sim-boot-grownest.sh --port ${port} --db-tag sim --ref ${ref:-origin/main}'
@@ -167,41 +178,39 @@ boot:
 
 teardown: { on: [SIGINT, SIGTERM, EXIT] }
 
-# ★ 신규 블록 (본 계획 §2.2)
+# ★ 신규 블록 (본 계획 §2.2) — data_source 는 공통, app_fixtures 는 앱 전용
 data_source:
   devdb_copy:
     env_file: '${HOME}/.curiocity/grownest-dev-db.env'
     env_key: DEV_DATABASE_URL
     dumper: pg_dump_auto
-    assert_counts: [student, classroom]
+    assert_counts: [mission, activity]   # GrowNest 도메인 테이블 (src/domain/activities.ts 등)
   fallback_seed:
-    cmd: 'tsx ${app_dir}/seed/usd-seed.ts --db ${db_name}'
-    label: '개발 DB 복사 아님 — 데모 반 2개'
+    cmd: 'node ${app_dir}/scripts/seed-demo.cjs --db ${db_name}'
+    label: '개발 DB 복사 아님 — 데모 가족 1세트'
   select: { rule: 'env_file_exists_then_devdb_copy_else_fallback_seed' }
   ephemeral_db:
     name_template: '${app_id}_${db_tag}_${port}_${ts}'
 
-fixtures:
-  region:   { pick_by: currency_code, value: usd, fail_if_missing: true }
-  store:    { id_template: 'org_01', name_template: '${title} Demo' }
+# app_fixtures: GrowNest 는 통화·지역·매장 개념 없음 → 이 블록 생략 가능 (옵셔널)
 
-# clock / observe / flows / names / bootstrap — meros 와 **같은 형식**
-clock:    { adapter: http, api: { advance: 'POST /admin/sim-clock {...}', reset: 'POST /admin/sim-clock {...}', now: 'GET /admin/sim-clock' }, requires_env: 'SIM_CLOCK_MODE=tick' }
-flows:    [ { path: 'flow/pp-tp-sync.yaml', scope: 'GrowNest 2-레인 전제' } ]
-names:    [ 'names/pp.json', 'names/tp.json' ]
+# flows / names — grownest 전용 (clock 없음 — Express 서버에 sim-clock 없음)
+flows:    [ { path: 'flow/parent-child-sync.yaml', scope: 'GrowNest 2-레인 전제' } ]
+names:    [ 'names/parent.json', 'names/child.json' ]
 ```
 
 **증명 포인트** (본 계획서가 다른 앱도 붙음을 증명하는 방식):
 1. 새 파일 추가 = **매니페스트 1 장 + 어댑터 스크립트 1 장**. 코어 `sim/core/**` 는 **한 줄도 안 건드림** (A4 ✓).
 2. `sim/apps/sample-toy/` (lightweight · 서버 어셈블리 코드 포함) 와 `sim/apps/meros-pos-cd/` (중급 · 외부 저장소 기동) 가 **같은 스키마** 를 따르면 세 번째도 동일.
-3. 새 매니페스트가 `scripts/sim-schema-check.sh` 를 통과하면 → `scripts/sim-boot.sh sim/apps/grownest-pp-tp/manifest.yaml --lanes pp,tp --port 8099` 1 줄로 기동 가능 (가정).
+3. GrowNest 가 `app_fixtures` 블록을 쓰지 않아도 `data_source` 공통 블록만으로 붙음 — 커머스 개념이 공통 스키마에 없기 때문 (Kyu 12-03 결정 ✓).
+4. 새 매니페스트가 `scripts/sim-schema-check.sh` 를 통과하면 → `scripts/sim-boot.sh sim/apps/grownest-parent-child/manifest.yaml --lanes parent,child --port 8099` 1 줄로 기동 가능 (가정).
 
 ### 2.4 코어가 매니페스트를 "읽는 지점" (A4 ✓ 추가 보증)
 
 | 코어 파일 | 지금 | 목표 (P-* 뒤) |
 |---|---|---|
 | `sim/core/build/serve.mjs` | `/sim-config.json` 응답에 `data_source` 끌어올림 (M2-1202-G) | 그대로 — 단 **스크립트 환경변수 경유 금지**, 매니페스트 → `sim-boot.sh` → serve 로만 흐름 (§2.1 블록도) |
-| `sim/core/build/assemble.mjs` | 매니페스트의 `bootstrap` 블록 preload 삽입 | 동일 — `fixtures.store.*` 추가 참조 (test-host.html 해소) |
+| `sim/core/build/assemble.mjs` | 매니페스트의 `bootstrap` 블록 preload 삽입 | 동일 — `app_fixtures.store.*` 추가 참조 (test-host.html 해소 · 앱 전용 블록 경유) |
 | `sim/core/shell/app.js` | lanes 선택·구성 자유 ✓ (R-α5 완료 효과) | 동일 — `data_source.label` 을 머리 배지 1 줄로 노출 (이미 M2-1202-G) |
 | `scripts/sim-boot.sh` (신규) | — | 매니페스트 로더 · `data_source` 블록 해석 · 어댑터 스크립트 호출 · READY 대기 |
 
@@ -227,8 +236,8 @@ names:    [ 'names/pp.json', 'names/tp.json' ]
 | **P-3** `scripts/sim-boot.sh` 매니페스트 로더 신설 | M2 | 신규 150 줄 내외 · 매니페스트 로드 · placeholder 치환 · `boot.cmd` 실행 · `ready_signal` 대기 · `teardown.on` trap · `data_source.select.rule` 해석 → 어댑터로 전달 | `scripts/sim-boot.sh`(신규) · `scripts/sim-try.sh`(래퍼 1 줄 수정) | `bash scripts/sim-boot.sh sim/apps/sample-toy/manifest.yaml --port 8099` 성공 · `READY 8099` stdout · teardown ✓ | ⬛ sample-toy 2 레인 띄워 Kyu 1 회 확인 | D4(한 명령) · A8 |
 | **P-4** `sim-boot-storeport.sh` 슬림화 → storeport 어댑터 | M3 | 671 줄 → ≈ 300 줄. data_source 결정·fallback·region 선택 코드 삭제 (P-3 가 공통으로 수행) · 남는 것 = medusa worktree·admin 발급·READY·cleanup trap. **sim-boot.sh 가 호출하는 어댑터로 재분류** | `scripts/sim-boot-storeport.sh` 만 | V-2 verify 전 36/36 ✓ · `sim/verify/kyu-walkthrough.spec.mjs` V-2 신규 ✓ 유지 · meros fallback_seed 모드도 통과 (DEV_DB env 없는 환경) | ⬛ Kyu 대본 1 회 전체 재실기 · 색 4단계 그대로 | A1 보강 · A3 유지 |
 | **P-5** 코어 잔재 2 건 (test-host fixture · package.json 기본값) | M2 | `sim/core/bridge/test-host.html:137,145` → 매니페스트 `fixtures.store` 참조 (assemble.mjs 경유) · `sim/core/model/package.json:8` → 인자 없으면 fail-loud + usage · 주석 3 줄 일반화 | `sim/core/bridge/test-host.html` · `sim/core/model/package.json` · `sim/core/build/serve.mjs`(주석 1줄) · `sim/core/model/vitest.config.mjs`(주석 1줄) · `sim/core/model/__tests__/fixtures/toy-app/model/machine.js`(주석 1줄) | `grep -Ei '\bmeros\|pos-cd\|customer-display\|qris\b' sim/core` = 0 · `scripts/sim-naming-check.sh --mode enforce` ✓ | ⬜ | A4 ✓ (종결) |
-| **P-6** `sim-naming-check` enforce 전환 + CI 게이트 | M0 | `scripts/sim-naming-check.sh` 기본 모드 enforce · relay CI 에 게이트 · `scripts/sim-charter-check.sh` 재검토(이미 존재) | `scripts/sim-naming-check.sh`(기본값) · `.github/workflows/*sim*.yml`(현존 재사용 or 신설) | relay PR 1 건에 enforce 걸림 확인 · 가짜 위반 PR → 블록 | ⬜ | H1 ① ✓ |
-| **P-7** GrowNest 모의 매니페스트 (가상 앱 2 번째) 1 장 추가 | M1 | §2.3 모의 매니페스트 + 더미 어댑터 스크립트 1 장 (echo 후 exit) · 실제 앱 X · 스키마 통과만 증명. 추후 실 구현 때 교체. | `sim/apps/grownest-pp-tp-mock/manifest.yaml` · `scripts/sim-boot-grownest-mock.sh` (echo-only) | `scripts/sim-schema-check.sh` ✓ · `scripts/sim-boot.sh sim/apps/grownest-pp-tp-mock/manifest.yaml --dry-run` ✓ | ⬜ (실 앱 아님) | G3 복수화 · A4 간접 증명 |
+| **P-6** `sim-schema-check` 등록 단계 차단 + CI 게이트 | M0 | **등록 단계 차단 (Kyu 결정 12-03)**: `sim-schema-check` 가 새 매니페스트의 `id`·이름표 키(`lanes[*].label`)·`boot.cmd` 경로가 기존 등록 앱과 겹치면 **등록 실패(exit 1)**. 코어 앱 이름 0 강제 · 앱 간 직접 참조 금지 · relay CI 게이트 편입. **차단 켜기 전 사전 1회 정리**: 현 `meros-pos-cd` / `sample-toy` 간 겹침 항목 확인 · 겹침 있으면 같은 라운드 앞부분에 1회 정리 후 차단 활성화. | `scripts/sim-schema-check.sh`(겹침 검사 로직 추가) · `.github/workflows/*sim*.yml`(현존 재사용 or 신설) | 가짜 겹침 매니페스트 PR → 블록 · 정상 매니페스트 PR → 통과 · meros/sample-toy 겹침 0 확인 | ⬜ | H1 ① ✓ |
+| **P-7** GrowNest 모의 매니페스트 (가상 앱 2 번째) 1 장 추가 | M1 | §2.3 모의 매니페스트(실제 리포 사실 반영 · 부모/아이 레인) + 더미 어댑터 스크립트 1 장 (echo 후 exit) · 실제 앱 X · 스키마 통과만 증명. 추후 실 구현 때 교체. | `sim/apps/grownest-parent-child-mock/manifest.yaml` · `scripts/sim-boot-grownest-mock.sh` (echo-only) | `scripts/sim-schema-check.sh` ✓ · `scripts/sim-boot.sh sim/apps/grownest-parent-child-mock/manifest.yaml --dry-run` ✓ · P-6 차단 게이트 통과 | ⬜ (실 앱 아님) | G3 복수화 · A4 간접 증명 |
 | **P-8** `proposal_run` 자리 + sim-ai-proposal 연결 | M0 | §2.2 `proposal_run` 블록 ajv 통과 샘플 등록 · `plans/sim-ai-proposal-20261203.md` R-β3 **β3-a** 와 중복 없음 확인 · 본 계획서 "닫힘" 표기 | `specs/sim/manifest.schema.json` (이미 P-1) 의 `proposal_run` 섹션 샘플 추가 · `plans/sim-ai-proposal-20261203.md`(§2.3 상호 참조 1 줄 추가) · 본 계획서 상태 ✓ | ajv 샘플 통과 · 본 계획서 완료 체크리스트 전부 ✓ | ⬜ docs-only | E2·I2 사전조건 |
 
 **M-α′(본 라운드 묶음) 착지 조건**:
@@ -250,8 +259,8 @@ names:    [ 'names/pp.json', 'names/tp.json' ]
 | **P-3** sim-boot.sh | `scripts/sim-boot.sh` | 없음 | P-1 뒤 ∥ P-2 |
 | **P-4** storeport 어댑터 슬림 | `scripts/sim-boot-storeport.sh` | 없음 | P-3 뒤 · V-3 전 (Kyu 대본 재실기 완료가 V-3 전제) |
 | **P-5** 코어 잔재 | `bridge/test-host.html` · `model/package.json` · 주석 3 | **V-3~V-7 는 `shell/app.js` 만** — 겹침 0 | P-4 뒤 · V-3 ∥ 가능 |
-| **P-6** enforce CI | `sim-naming-check.sh` · workflow | 없음 | P-5 뒤 |
-| **P-7** GrowNest mock | `sim/apps/grownest-pp-tp-mock/**` | 없음 | P-1·P-3 뒤 ∥ |
+| **P-6** 등록 차단 CI | `sim-schema-check.sh` · workflow | 없음 | P-5 뒤 (사전 겹침 정리 선행) |
+| **P-7** GrowNest mock | `sim/apps/grownest-parent-child-mock/**` | 없음 | P-1·P-3 뒤 ∥ |
 | **P-8** proposal_run 자리 | `specs/sim/manifest.schema.json`(P-1 과 같음) · `plans/sim-ai-proposal-20261203.md` | 없음 (plans 전용) | P-1 완료 뒤 · V-7 과 무관 |
 
 **권장 전체 순서** (파일 겹침과 Kyu 실기 상한 고려):
@@ -342,28 +351,15 @@ sim-ai-proposal-20261203 (relay #134 · M0-1202-H) 은 **R-β3 "AI 제안 = 진�
 
 ---
 
-## 7. Kyu 질문 — 최대 3 개 (UX·범위·순서만)
+## 7. Kyu 결정 (2026-12-03 · 05:33~05:37 WIB)
 
-### 7.1 ❓ 1 — P-2 ~ P-4 중 "코어가 매니페스트를 참조하는 시점"
-**질문**: P-2(매니페스트에 선언만) → P-4(스크립트 슬림 · 매니페스트 읽기 시작) **사이에 Kyu 아침 1 분 확인** 을 1 회만 넣을까, 아니면 P-4 완료 뒤에만 1 회?
-**트레이드오프**:
-- P-2 뒤 1 분: 매니페스트 JSON 샘플 1 장만 보고 "data_source 구조 OK" 답 — 롤백 비용 최소 · P-3·P-4 가 Kyu 승인 상태로 진행.
-- P-4 뒤에만: Kyu 가 **실 동작 1 회** (Mac 에서 `sim-boot.sh meros` 로 색 4단계 재확인) 로 답 — 더 확실하지만 P-2·P-3 이 "코드 미참조" 상태로 쌓임.
-**권장**: **P-4 뒤에만** (실 동작 1 회 · 15 분). P-2·P-3 가 코드 변경 영향 0 이라 쌓여도 안전.
+> 원문 → `ledger/decision-sim-platform-v1-20261203.md`
 
-### 7.2 ❓ 2 — GrowNest mock (P-7) 의 위치
-**질문**: §2.3 "두 번째 가상 앱" 모의 매니페스트를 **지금 넣을까** (P-7) 아니면 **실제 두 번째 앱이 등장할 때** 까지 기다릴까?
-**트레이드오프**:
-- 지금: 스키마가 **"한 앱에만 맞춰진 것이 아니다"** 를 즉시 증명 · sim-schema-check 이 매 라운드 두 매니페스트 검증.
-- 나중: 리포에 "미사용 mock 파일" 안 쌓임 · 대신 **스키마 적합성은 라운드 후반에 발견** 리스크.
-**권장**: **지금 (P-7 유지)**. mock 어댑터는 20 줄 echo 스크립트 1 장 + 매니페스트 1 장 · 유지 비용 0 · 스키마 유연성 상시 증명.
-
-### 7.3 ❓ 3 — P-6 `sim-naming-check enforce` 전환 범위
-**질문**: enforce 모드로 전환할 때 **sim/core/\*\* 만** 걸까, 아니면 **sim/apps/ 까지 포함** (앱 간 이름 교차 금지) ?
-**트레이드오프**:
-- 코어만: A4 핵심만 지킴 · 앱 어댑터끼리 참조는 허용 (현실적 · 지금 수준).
-- 코어 + 앱: A5 도 강제 (앱끼리도 이름 섞임 금지) · 2 번째 앱 올 때 안전 · but 지금 meros/sample-toy 간 label 중복이 있어 **1 회 수정 필요**.
-**권장**: **코어만 enforce** (`sim/core/**`). 앱 간 교차 금지는 **sim-adapter-check** (이미 있음) 가 다른 각도로 커버. P-6 범위를 작게 유지.
+| Q | 질문 요약 | 채택 | 반영된 계획 위치 |
+|---|---|---|---|
+| **1** — P-2 ~ P-4 Kyu 확인 시점 | P-2 뒤 1 분 확인 vs P-4 완료 뒤 실 동작 1 회 | **B** — P-4 끝난 뒤 실제 설계심 1 회(색 4단계 그대로 확인 · 15분). P-2·P-3 는 코드 변경 영향 0 이므로 쌓여도 안전. | §3.2 P-4 Kyu 실기 |
+| **2** — GrowNest mock (P-7) 시점 | 지금 넣기 vs 실 앱 등장 때까지 대기 | **A — 지금 넣되 실제 GrowNest 사실로 정정**. React·Vite + Express(server.cjs) + Postgres · 부모/아이 화면 · 미션·활동 기록 데이터 · 통화/지역/매장 없음. GrowNest 리포는 건드리지 않음(동면 중). | §2.3 정정 완료 |
+| **3** — P-6 이름 섞임 검사 범위 | 코어만 enforce vs 코어+앱 교차 금지 | **B 이상 — 등록 단계 차단**: `sim-schema-check` 가 새 매니페스트의 앱 id · 이름표 키 · 앱 전용 경로가 기존 앱과 겹치면 등록 실패. 코어 앱 이름 0 · 앱 간 직접 참조 금지 · CI 게이트. 차단 켜기 전 meros/sample-toy 겹침 1회 정리를 같은 라운드 앞부분에. | §3.2 P-6 재정의 완료 |
 
 ---
 
@@ -375,7 +371,7 @@ sim-ai-proposal-20261203 (relay #134 · M0-1202-H) 은 **R-β3 "AI 제안 = 진�
 - [x] 라운드 P-1 ~ P-8 (허브·범위·판정·Kyu 실기·닫힘 조항 · §3.2)
 - [x] V-3~V-7 겹침 표 (§3.3)
 - [x] sim-ai-proposal 접면 3 곳 (§4)
-- [x] Kyu 질문 3 개 + 권장 (§7)
+- [x] Kyu 결정(12-03) 표 3 개 (§7 · M0-1203-A 반영)
 - [x] relay `docs/sim-platform-v1` 브랜치 PR
 - [x] 리포트 1 회만 (`~/.hub-runner/reports/m3/M3-1202-H/report.md`)
 - [x] 백그라운드 프로세스 없음 · /loop 없음 · 커밋 느낌표 없음
