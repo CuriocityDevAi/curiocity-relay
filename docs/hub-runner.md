@@ -1,5 +1,40 @@
 # Hub Runner · 큐 자동 투입 (M1-1105-S / Y · 단일 프로세스)
 
+> **v8.9.2 (M1-1202-D)**: 허브 멈춤 자동 이어가기 + all.json stuck/awake_s/slept_s 발행 (ci-watch 계약).
+>
+> - `kind=api_error` 가 2분 연속 유지 → pane 에 `continue`+Enter 1회. 같은 ID 최대 2회 · 3번째 감지 → claim `blocked` (note=`api_error 반복 · 마지막 오류: <첫 줄>`).
+> - `kind=idle_no_landing` 가 5분+ 유지 → pane 에 `계속 진행해서 끝까지 마치고 리포트 쓰고 /exit 해줘` 1회. 다시 5분+ → blocked.
+> - `kind=asking_user` 는 건드리지 않음 (로그만 · 기존대로).
+> - runner-status push 실패 로그 개선 — stderr 캡처 + non-fast-forward 시 fetch + 1회 재시도.
+> - Selftests: `--selftest-stuck-auto` · `--selftest-all-json-stuck` (2종).
+>
+> **all.json hubs[hub] 필드 (ci-watch 계약)**
+>
+> | 필드 | 타입 | 설명 |
+> | --- | --- | --- |
+> | `current` | string\|null | 진행 중 claim ID (없으면 null) |
+> | `started_at` | ISO string | 그 ID 시작 시각 (busy 중에만) |
+> | `model` | string\|null | opus/sonnet/haiku (busy 중에만) |
+> | `last_activity` | ISO string\|null | 마지막 활동 시각 |
+> | `awake_s` | int | 그 ID 시작 뒤 깨어 있던 초 (sleep-tracker 보정) |
+> | `slept_s` | int | 그 ID 시작 뒤 잠들어 있던 초 (sleep-tracker 보정) |
+> | `budget_s` | int | 60분 상한 · 기본 3600 (남은 예산은 ci-watch 가 계산) |
+> | `stuck` | obj\|null | `{kind, line, since, actions, resolved_at?}` · 풀려도 그 ID done 때까지 유지 |
+> | `stuck.kind` | enum | `api_error` \| `idle_no_landing` \| `asking_user` |
+> | `stuck.line` | string | 화면 첫 오류 라인 ≤80자 (api_error) 또는 shell 라인 (idle) |
+> | `stuck.since` | ISO string | kind 첫 감지 시각 (kind 전환 시에만 갱신) |
+> | `stuck.actions` | array | `[{at, what}]` · `what` ∈ `continue` \| `continue-text` |
+> | `stuck.resolved_at` | ISO string\|undefined | 풀렸을 때 기록 · 설정되어도 stuck 유지 |
+> | `suspect_done` | obj\|null | started 상태인데 리포트 존재(기록-only) |
+>
+> **멈춤 원인 → 조치 요약**
+>
+> | kind | 감지 조건 | 자동 조치 | 한계 | blocked 전환 |
+> | --- | --- | --- | --- | --- |
+> | api_error | 화면 꼬리에 `API Error`/`rate limit` 패턴 + 같은 kind 2분 유지 | pane 에 `continue`+Enter | 같은 ID 2회 | 3번째 감지 |
+> | idle_no_landing | pane=shell + 5분 불변 + 진행 표식 없음 | pane 에 `계속 진행해서 …` | 같은 ID 1회 | 2번째 감지 |
+> | asking_user | pane=claude + 2분 무변화 + 질문 패턴 | 없음 (로그만) | — | — |
+
 > **v8.9.1 (M1-1202-B)**: 중간 보고 판정 협소화 — 리포트 첫 줄이 `[중간 보고]` 또는 `[진행 중]` 으로 **시작**할 때만 수거 보류. 본문이나 헤더에 단어가 있어도 수거함.
 
 > **v8.4.0 (M3-1130-T)**: v8.3 기반 + 이어가기·발견메모·질문칸·세션위생 (4건).
