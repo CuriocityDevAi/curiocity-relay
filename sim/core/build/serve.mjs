@@ -363,6 +363,7 @@ const server = http.createServer(async (req, res) => {
       if (newBubbles.length > 0) {
         const laneIds = LANE_IDS;
         let allPushed = true;
+        let pushError = null;
         for (const b of newBubbles) {
           const record = {
             at: body.at ?? new Date().toISOString(),
@@ -380,9 +381,12 @@ const server = http.createServer(async (req, res) => {
           };
           const r = await channelSaveBubble(record).catch(e => {
             console.error('[serve] channel.saveBubble 오류:', e);
-            return { pushed: false };
+            return { pushed: false, error: String(e) };
           });
-          if (!r.pushed) allPushed = false;
+          if (!r.pushed) {
+            allPushed = false;
+            if (!pushError) pushError = r.error ?? 'push failed';
+          }
         }
         pushed = allPushed;
         if (!pushed) console.warn('[serve] channel push:false — 로컬 커밋 보존');
@@ -392,6 +396,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     const resp = { ok: true, file: fp };
     if (pushed !== null) resp.pushed = pushed;
+    if (pushError) resp.pushError = pushError;
     res.end(JSON.stringify(resp));
     return;
   }

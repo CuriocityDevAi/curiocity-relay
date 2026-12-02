@@ -478,6 +478,13 @@ async function sendToOke() {
   };
   const r = await postJson('/sim/inbox', payload);
   if (r.ok !== false) {
+    if (r.pushed === false) {
+      // push 실패: send_failed 표시, 로컬 보존, draft 유지 (유실 0)
+      state.bubbles = state.bubbles.map((b) => (!b.sent ? { ...b, send_failed: true } : b));
+      state.armed = null;
+      render();
+      return;
+    }
     // draft 가 있었으면 그것도 bubbles 에 저장해 다음 전송 때도 포함되게.
     if (draftBubble) {
       const id = state.bubbles.reduce((m, b) => Math.max(m, b.id), 0) + 1;
@@ -490,7 +497,7 @@ async function sendToOke() {
         dirty: false,
       });
     }
-    state.bubbles = state.bubbles.map((b) => ({ ...b, sent: true, dirty: false }));
+    state.bubbles = state.bubbles.map((b) => ({ ...b, sent: true, dirty: false, send_failed: false }));
     state.armed = null;
     state.draft = '';
     state.sel = [];
@@ -1569,10 +1576,12 @@ function renderEventPicker(i, pathEvents) {
 function renderBubbleSidePanel(stepN) {
   const stepBubs = state.bubbles.filter((b) => b.step === stepN);
   const rows = stepBubs.map((b) => {
-    const statusText = b.dirty
+    const statusText = b.send_failed
+      ? '못 보냄 — 채널 push 실패'
+      : b.dirty
       ? '수정됨 — 다시 보내기 필요'
       : b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄';
-    const statusColor = b.dirty ? '#8A4300' : '#5E5E59';
+    const statusColor = b.send_failed ? '#8A2E2E' : b.dirty ? '#8A4300' : '#5E5E59';
     const isEditing = state.editingBubbleId === b.id;
     return h('div', {
       class: 'bubble-item' + (isEditing ? ' focused' : ''),
@@ -1589,6 +1598,11 @@ function renderBubbleSidePanel(stepN) {
         h('span', { style: 'font-size:11px;color:' + statusColor },
           '#' + b.id + ' · ' + (b.targets || []).map((t) => (t.name || t.testid)).join(', ') + ' · ' + statusText),
         h('span', { 'data-no-jump': '1', style: 'display:flex;gap:4px' }, [
+          b.send_failed ? h('button', {
+            'data-testid-bubble-retry': 'retry-' + b.id,
+            style: 'height:22px;padding:0 8px;border:1px solid #C9A0A0;border-radius:6px;background:#fff;color:#8A2E2E;font-size:11px;cursor:pointer',
+            onClick: (e) => { e.stopPropagation(); sendToOke(); },
+          }, '다시 보내기') : null,
           h('button', {
             'data-testid-bubble-edit': 'edit-' + b.id,
             style: 'height:22px;padding:0 8px;border:1px solid #C9C9C4;border-radius:6px;background:#fff;font-size:11px;cursor:pointer',
