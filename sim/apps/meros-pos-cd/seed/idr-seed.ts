@@ -21,9 +21,8 @@ export default async function idrSeed({ container }: ExecArgs) {
   const productModule = container.resolve("product") as any;
   const existingProds = await productModule.listProducts({ status: ["published"] });
   if (existingProds.length > 0) {
-    await productModule.updateProducts(
-      existingProds.map((p: any) => ({ id: p.id, status: "draft" })),
-    );
+    // updateProducts(selector, data) 형식 — 배열 불가, 셀렉터 객체 필요.
+    await productModule.updateProducts({ status: ["published"] }, { status: "draft" });
     logger.info(`[idr-seed] 기존 상품 ${existingProds.length}종 draft 전환`);
   }
 
