@@ -41,7 +41,7 @@ Kyu 가 말풍선을 쏘고 → "제안" 이 뜨는 지금의 경로를 **파일
 | G. 러너 pickup | `scripts/hub-runner-v8.8.mjs` (claim · claude-code spawn · heartbeat · report push) | `~/projects/curiocity-relay` (상시 main 체크아웃) 에서 claim · 워크트리 생성 · claude-code 실행 · `reports/<hub>/<ID>/report.md` push. |
 | H. 러너가 만드는 워크트리 | `~/projects/<repo>-wts/<ID>` (relay) · 또는 라운드별 storeport 워크트리 | 포트-트리 규약 `scripts/port-map.txt`. |
 | I. PR 열기 | claude-code 세션이 직접 (`gh pr create`) · T0 착지(§11) 전 | **지금은 라운드마다 수작업 · 자동 아님**. `docs/<branch>` PR 1건씩. |
-| J. 승인·머지 | PR 리뷰(R0) → T0 가 main 착지 (`git push origin HEAD:main`) | 승인 == PR merge. **승인 경로의 자동 회귀 대본화는 R017(보류)**. |
+| J. 승인·머지 | 셸에서 "Kyu 승인" 표시 → PR 에 **"Kyu 승인" 라벨** → R0 리뷰 + CI 초록 → 오케 머지. | 승인 ≠ 즉시 머지. **R017 회귀 대본화는 R-β6**. |
 
 ### 1.4 요약 — 지금 **빠진 3가지**
 
@@ -79,7 +79,7 @@ Kyu 가 말풍선을 쏘고 → "제안" 이 뜨는 지금의 경로를 **파일
                                   셸이 그 브랜치를 띄움(§2.3)
                                               │ Kyu 가 눌러봄 → 승인 or 재요구
                                               ▼
-                        승인 → T0 머지 + Playwright 대본 export(R017)
+                        승인 → PR "Kyu 승인" 라벨 → R0 리뷰 + CI 초록 → 오케 머지 + Playwright 대본 export(R017)
 ```
 
 파일에 넣을 포인터 규약:
@@ -92,11 +92,13 @@ Kyu 가 말풍선을 쏘고 → "제안" 이 뜨는 지금의 경로를 **파일
 매니페스트(§4 flow/manifest schema) 에 블록 추가:
 ```yaml
 proposal_run:
-  mode: worktree         # 또는 "overlay"(폐기), "preview_url"(원격)
-  base_cmd:  "scripts/sim-boot.sh <manifest>"   # 지금 있는 기동기
+  mode: worktree                         # worktree | overlay(폐기) | preview_url(채택 ✕)
+  base_cmd: 'scripts/sim-boot.sh ${manifest}'   # 지금 있는 기동기
   branch_env: SIM_BRANCH                        # claude-code 가 설정하는 ref
-  port_env:   SIM_PORTS                         # port-map.txt 범위 할당
-  data_source: { strategy: "copy-dev-db", from: "<dev url>" }  # 1단과 동일 선언
+  port_env: SIM_PORTS                           # port-map.txt 범위 할당
+  max_live: 3                                   # 띄워 보는 중 상한 (§5.1 · 메인 미포함)
+  data_source: '${data_source}'                 # 상동 블록 재사용 (공통)
+  ttl_hours: 24
 ```
 
 세 가지 모드:
@@ -117,7 +119,7 @@ proposal_run:
 
 ### 2.5 승인 = 자동 회귀 대본(R017 연결, 본 계획 범위 밖 · 포인터만)
 
-- Kyu 가 "승인" 버튼 → `approvals/BB-*.json` 에 `playwright_trace` 포인터(셸이 브랜치 모드로 돈 조작 로그) 기록 → R017 라운드가 이것을 받아 `.spec.ts` 로 export. 본 계획서 R-β3 는 **포인터 자리만** 잡고, 실제 대본화는 R-β6 (I4·I5) 로 넘김.
+Kyu 가 "이 버전 좋다" (셸 승인 버튼) → PR 에 **"Kyu 승인" 라벨** 자동 추가 → R0 리뷰 + CI 초록 → 오케 머지. 머지와 함께 `approvals/BB-*.json` 에 `playwright_trace` 포인터(셸이 브랜치 모드로 돈 조작 로그) 기록 → R017 라운드가 이것을 받아 `.spec.ts` 로 export. 본 계획서 R-β3 는 **포인터 자리만** 잡고, 실제 대본화는 R-β6 (I4·I5) 로 넘김.
 
 ---
 
@@ -126,11 +128,11 @@ proposal_run:
 | 위험 | 영향 | 권장 |
 |---|---|---|
 | **브랜치 전환 시 백엔드 재빌드(10~60초)** | Kyu 가 비교할 때마다 대기 | worktree 모드 유지 + **각 proposal 워크트리를 "계속 켜 둠"** (TTL 24h · GC). 셸은 포트만 교체 → 재빌드 0. |
-| **디스크·메모리 — 동시 3개 이상 worktree** | 집 iMac 자원 bottleneck | **동시 N=2 상한** (main + proposal 1 or proposal A/B 2). 3번째 요구 들어오면 가장 오래된 proposal 을 재워(docker stop 유사) 포트 반납. 매니페스트 `proposal_run.max_live = 2`. |
-| **포트 충돌** | 러너 다른 트랙 라운드와 겹침 | `scripts/port-map.txt` 에 "proposals" 블록 별도 범위 신설 (예: 8800~8899). worktree 하나당 pos/cd/api 3포트. |
-| **DB 격리** | 두 브랜치가 같은 DB 쓰면 데이터 오염 | proposal 기동 시 `data_source.strategy=copy-dev-db` → 임시 스키마(`sim_<BB>`) 생성 · GC. 매니페스트 선언 (헌장 A3). |
+| **디스크·메모리 — 동시 worktree 자원** | 집 iMac(16 GB) 자원 bottleneck | **상한 분리 (§5.1)**. 만드는 중: 3개 허용(설계심 자원 미소모). 띄워 보는 중: 동시 3 초과 시 가장 오래 안 본 것 재움(데이터 보존). proposal 1 worktree ≈ Node 프로세스 300 MB · DB 임시 스키마 50 MB → 3개 동시 ≈ 1 GB 추가. 재우기 기준: 클릭 없이 10분 → sleep. 매니페스트 `proposal_run.max_live = 3`. |
+| **포트 충돌** | 러너 다른 트랙 라운드와 겹침 | `scripts/port-map.txt` 에 "proposals" 블록 별도 범위 신설 (예: 8800~8899). worktree 하나당 pos/cd/api 3포트 × 최대 3개 동시 = 9포트 블록. |
+| **DB 격리** | 두 브랜치가 같은 DB 쓰면 데이터 오염 | proposal 기동 시 `data_source.strategy=copy-dev-db` → 임시 스키마(`sim_<BB>`) 생성 · 최대 3개(`sim_<BB1~3>`) · GC(재울 때 drop 유예 · 깰 때 재사용). 매니페스트 선언 (헌장 A3). |
 | **빌드 결과 캐시 미스** | Vite 매번 컴파일 | worktree 별 `node_modules` symlink + Vite cache dir 고정. 첫 빌드만 느림(≤60s), 그 후 HMR. |
-| **AI 가 main 에 직접 push** | 사고 | 러너 토큰 범위 제한 유지. claude-code 가 `proposal/BB-*` 브랜치에서만 push. T0 가 R0 거쳐 머지(§11). |
+| **AI 가 main 에 직접 push** | 사고 | 러너 토큰 범위 제한 유지. claude-code 가 `proposal/BB-*` 브랜치에서만 push. R0 리뷰 + CI 초록 → 오케 머지. |
 | **같은 BB 에 재요구(고치기) 반복** | branch 이름 중복 | `proposal/BB-*-v2/-v3` 로 접미사. 셸 ▾ 드롭다운은 같은 BB 묶어 표시(=> v2.1 효과 · 헌장 I3). |
 | **AI 가 범위 밖 파일을 만짐** | 승인 후 회귀 | 러너 지시서에 "건드릴 파일" 리스트 강제(지금 queue/m0/*.md 규약 재사용). PR CI 가 리스트 밖 파일 변경 감지 시 블록. |
 | **Kyu 가 "비교" 중 선택을 바꿈 — 포트가 꼬임** | UX 혼선 | 포트 매핑은 셸 state 에만. 전환 무상태. `?pid=BB-…` URL 파라미터로 재입장도 가능. |
@@ -149,40 +151,39 @@ M-α(R-α3) 과 V-2~V-7 뒤에 수행. 전제: 코어 A4 ✓, sim-boot.sh 일반
 | **β3-d** | M3 | 셸 iframe 2분할 뷰 — `state.compareMode=on|off` · iframe A(main), B(proposal) 나란히 · 포트 교체만 | `sim/core/shell/app.js`(비교 뷰 블록 ~200줄) · `sim/core/shell/compare.css`(신규) | 스냅샷 비교 ✓ · Kyu 눈으로 2개 iframe | ⬛ Kyu 실기: sample-toy main ↔ proposal 좌/우 비교 1회 |
 | **β3-e** | M0 | 러너 지시서 템플릿 — claude-code 가 BB → 브랜치 변환 · PR 열고 포인터 저장 | `ledger/prompt-template-sim-proposal.md`(신규) · `scripts/hub-runner-v8.X.mjs` (**영향 0 — 템플릿만 신설**) | dry-run: queue 1건 → PR 1건 열림 (sample-toy 토이 변경) | ⬜ |
 | **β3-f** | M1 | 말풍선 ↔ 요구표 연결 — `reqs.jsonl` 자동 누적(bubble 1건 → req 신규 or 매치) · 셸 ▾에 `R<nnn>` 표시 | `sim/core/orch/reqs-link.mjs`(신규) · `ledger/reqs.jsonl`(런타임 기록) · `sim/core/shell/app.js`(라벨 1곳) | unit: 중복 bubble → 같은 req · 상이 → 신규 req | ⬛ Kyu 수동: 2번 "같은 요구" 말풍선 → 같은 R 번호 표시 확인 |
-| **β3-g** | M2 | GC · TTL · 상한 — 오래된 worktree 정리 · DB 임시 스키마 drop · 상한 2 enforce | `sim/core/proposal/gc.mjs`(신규) · cron 또는 러너 tick hook | 테스트: 3번째 요구 → 가장 오래된 proposal 자동 stop | ⬜ |
+| **β3-g** | M2 | GC · TTL · 상한 — 오래된 worktree 정리 · DB 임시 스키마 drop · **만드는 중 3 · 띄워 보는 중 3 enforce** (§5.1) · Mac(16 GB) 재우기 기준(10분 클릭 無) | `sim/core/proposal/gc.mjs`(신규) · cron 또는 러너 tick hook | 테스트: 4번째 "띄워 보기" 요구 → 가장 오래된 proposal 자동 sleep | ⬜ |
 | **β3-h** | M0 | R-β6 승인 포인터 자리 · 폐기 처리 (`proposals/P-*/server/**` 제거 안내 문서 · overlay 모드 deprecation 경고) | `sim/apps/meros-pos-cd/proposals/_DEPRECATED.md`(신규) · `docs/sim/proposal-migration-20261203.md`(신규) | grep `serverOverlay:true` 샘플 ✕ | ⬜ docs-only |
 
 **R-β3 착지 조건**:
-1. sample-toy 에서 bubble 1 → PR 1 → 셸 2분할 비교 → 승인 → T0 머지가 **클릭 1회** 로 돈다.
+1. sample-toy 에서 bubble 1 → PR 1 → 셸 2분할 비교 → 승인("Kyu 승인" 라벨) → R0 리뷰 → 오케 머지가 **클릭 1회** 로 돈다.
 2. MEROS POS+CD 에서도 같은 흐름이 돈다 (=A4 코어 앱 모름, 매니페스트만 바꿔 동작).
 3. `grep -r "proposals/P-.*/server" sim/apps/` = 0 (overlay 폐기).
-4. 포트 상한(동시 2)·DB 임시 스키마·GC 모두 자동 통과.
+4. 포트 상한(동시 3·재우기 기준)·DB 임시 스키마 3개·GC 모두 자동 통과.
 
 **예상 시간**: 8 라운드 × 35분 ≈ 4.7 시간 (Kyu 실기 3회 포함). 라운드 사이 병렬: β3-b·β3-e·β3-h 는 β3-a 뒤 병렬 가능 → clock time ≈ 3 시간.
 
 ---
 
-## 5. Kyu 질문 (최대 3)
+## 5. Kyu 결정 (12-03)
 
-> **UX/범위만**. 쉬운 말. 권장안 포함. 아침에 "1-A / 2-B / 3-A" 식으로 답해도 되게.
+| Q | 채택 |
+|---|---|
+| 1 비교 배치 | **A** — 좌(지금 버전) / 우(제안) |
+| 2 동시 제안 | **총 3개 · 경로 무관** (같은 경로 여러 개도 · 다른 경로 각 1개도). 세부 → §5.1. |
+| 3 승인 | **B** — 승인 = "이 버전 좋다" 표시 → PR 에 "Kyu 승인" 라벨 → R0 리뷰 + CI 초록 → 오케 머지. |
 
-### Q1. 비교 뷰의 **기본 배치** — 어떻게?
+### 5.1 상한 모델 — 만드는 중 / 띄워 보는 중
 
-- **A. 좌/우 2분할** (main 왼쪽, 제안 오른쪽) — **권장 (가장 흔한 "변화 보기" 패턴 · Figma·Chromatic 모두 이 방식)**
-- B. 상/하 2분할 (POS·CD 각 가로로 넓으니 상하도 한 가지 선택지)
-- C. 탭 전환 (화면 넓이 양보 없음 · 그러나 "눈으로 동시 비교" 불가 — Kyu 가 원하는 "눌러본다" 에 가장 멀다)
+| 단계 | 정의 | 상한 | 규칙 |
+|---|---|---|---|
+| **만드는 중** | 허브가 브랜치 코딩 중 (설계심 자원 무관) | 동시 3 · 경로 무관 · 같은 경로 중복 허용 | 메인 버전 미포함. AI 코딩 완료 → "준비됨" 전환. |
+| **띄워 보는 중** | 셸이 그 브랜치를 실제 기동 중 | 동시 3 초과 시 가장 오래 안 본 것 재움 | 재움 = 데이터 보존(삭제 아님). 다시 누르면 깨움. 메인 버전 상한 미포함. |
 
-### Q2. **동시 제안 몇 개까지** 켜 둘 수 있나?
+### 5.2 셸 UI — 경로별 제안 상태 표시
 
-- A. 1개 (main 포함 총 2개 iframe · 자원 최소)
-- **B. 2개** (main + 제안 A + 제안 B · 비교 3분할 또는 탭) — **권장 (혼자 쓰는 환경 · 집 iMac · 자원 안정)**
-- C. 제한 없음 (오래된 걸 자동 재움 · GC 로 처리)
-
-### Q3. 승인이 **메인(main) 머지까지 자동** 인가 **PR 리뷰 1회 수동** 인가?
-
-- A. 완전 자동 (승인 버튼 → T0 가 머지까지 · R0 통과 CI 는 자동)
-- **B. 승인 = PR approve 만 (T0 머지는 지금처럼 수동 "착지: `<브랜치>`" 지시)** — **권장 (헌장 §11 T0 전담 · 파괴적 자동화 방지 · Kyu 가 머지 직전 한 번 더 숨 고름)**
-- C. 승인 = merge 만 하고 R017 회귀 대본 저장은 다음 라운드에 (= 본 계획 그대로 — 단순)
+- 맵에서 경로마다 "제안 n개 · 만드는 중/준비됨" 배지 표시.
+- AI 코딩 완료(빌드 성공) → 종 알림 (V-7 연결 · 셸 알림 채널 재사용).
+- Kyu 가 다른 경로를 테스트하는 중에도 배지 갱신·알림이 끊기지 않음.
 
 ---
 
@@ -206,15 +207,15 @@ M-α(R-α3) 과 V-2~V-7 뒤에 수행. 전제: 코어 A4 ✓, sim-boot.sh 일반
 
 ---
 
-## 8. 아침 Kyu 확인 체크리스트
+## 8. Kyu 확인
 
-- [ ] Q1 (비교 뷰 기본 배치) 답
-- [ ] Q2 (동시 제안 상한) 답
-- [ ] Q3 (승인 범위) 답
+- [x] Q1 (비교 뷰 기본 배치) → A. 좌/우 2분할
+- [x] Q2 (동시 제안 상한) → 총 3개 · 경로 무관 (§5.1)
+- [x] Q3 (승인 범위) → B. 승인 = "Kyu 승인" 표시 → R0 + CI → 오케 머지
 - [ ] 라운드 수 8개 OK? (쪼갤까·합칠까)
 - [ ] 선후(M-α → V-2~V-7 → R-β3) OK? (앞당길까·그대로 둘까)
 
-답 받으면 오케가 각 라운드 큐 `queue/m?/M?-YYMMDD-X.md` 를 쪼개 발부.
+결정 반영 완료(12-03). 나머지 항목은 Kyu 확인 대기. 오케가 각 라운드 큐 `queue/m?/M?-YYMMDD-X.md` 를 쪼개 발부.
 
 ---
 
