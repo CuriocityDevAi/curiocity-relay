@@ -32,14 +32,16 @@ areas:
               - "ledger/reqs.jsonl"
               - "ledger/reqs-events.jsonl"
           - id: reqs-view
-            name: 「요구」 구역 렌더 (R3)
+            name: 「요구」 구역 렌더 (R3+R4+R6)
             summary: >-
               scripts/watch/reqs-view.mjs — 순수 렌더 + collectReqsData(). ledger 에서만 읽고
               데이터 없는 칸은 안 그린다 (Kyu 16:17 "데이터 실존"). ci-watch.mjs tick() 에서
               머리줄과 허브 큐 사이에 1 회 splice. specs/screens/ci-watch.md 의 CW-REQS 행.
+              R6: f 분류 필터 · d 상세 토글 · ↑↓/j/k 커서 · Esc 닫기 (입력 디스패치 = ci-watch.mjs).
             files:
               - "scripts/watch/reqs-view.mjs"
               - "scripts/test/reqs-view.test.mjs"
+              - "scripts/ci-watch.mjs"
               - "specs/screens/ci-watch.md"
       - id: pipeline
         name: 파이프라인 구역 (허브 큐·CI·PR·리뷰·머지)

@@ -1,4 +1,4 @@
-// scripts/watch/reqs-view.mjs — M0-1202-C (ci-watch 요구 구역 R3)
+// scripts/watch/reqs-view.mjs — M0-1202-C / M0-1202-G (ci-watch 요구 구역 R3+R4+R6)
 // plan: plans/ci-watch-reqs-20261202.md §7 + 승인 시안 요소 (Kyu 16:49 · 16:54)
 //
 // 데이터 실존 원칙(Kyu 16:17):
@@ -23,6 +23,8 @@ const col = (t, ...codes) => codes.join('') + t + C.reset;
 export const REQS_DEFAULT_ROWS = 8;
 // 이관 범위: 11-30 이후 (plan §8)
 export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
+// R6: 분류 필터 순환 목록 (plan §7.3)
+export const CAT_LIST = ['설계심', 'POS', '손님화면', 'storeport', 'Admin', '러너·CI', '방법론', '기타'];
 
 // ─── ledger I/O ────────────────────────────────────────────────────────────
 
@@ -312,8 +314,8 @@ export function computeReqAnomalies(reqs, events, ctx) {
 
 // ─── R4: 신선도 머리줄 ──────────────────────────────────────────────────────
 
-// 순수 함수. R4: lSec > 300 → ⚠ 원장 지연 텍스트 추가 + 노랑.
-export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W }) {
+// 순수 함수. R4: lSec > 300 → ⚠ 원장 지연 텍스트 추가 + 노랑. R6: filterCat 표시.
+export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W, filterCat = null }) {
   const { 미완, 미발부, 보류, redot } = headCounts;
   const headParts = [
     `${totalCount}건`,
@@ -323,6 +325,7 @@ export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, no
     `🔴 ${redot}`,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
+  if (filterCat) headTxt += ` · 분류: ${filterCat}`;
   if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
   const lSec = ageSec(nowMs, ledgerAtMs);
   if (lSec !== null) headTxt += ` · ${fmtAgeShort(lSec)}`;
@@ -342,7 +345,75 @@ function padHead(prefix, W) {
   return prefix + fill;
 }
 
-export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
+// R6: 상세 패널 — req 한 건의 원문 이력·이벤트 이력·대기 이유·출처를 렌더.
+// 없는 칸은 "없음" (지어내지 않기).
+export function renderDetailPanel(req, events, { W = 120 } = {}) {
+  if (!req) return [];
+  const lines = [];
+  const reqEvents = (events || []).filter(e => e.id === req.id);
+
+  const hdrText = `─ ${req.id} 상세 `;
+  lines.push(col(padHead(hdrText, W), C.bold, C.cyan));
+
+  // 기본 정보
+  const st = req.state_manual || '미발부';
+  const statusColored = st === '미발부' ? col(st, C.red)
+    : st === '발부' ? col(st, C.yellow)
+    : st === '실기' ? col(st, C.cyan)
+    : st === '완료' ? col(st, C.green)
+    : st === '보류' ? col(st, C.dim)
+    : st;
+  lines.push(`  분류: ${req.cat || '없음'}  우선순위: ${req.priority || '없음'}  상태: ${statusColored}`);
+
+  // 날짜 + 출처
+  const askedDate = req.asked_at ? String(req.asked_at).slice(0, 10) : '없음';
+  lines.push(`  요청일: ${askedDate}  출처: ${req.source || '없음'}`);
+
+  // 대기 이유
+  const wr = req.wait_reason;
+  const wrStr = wr ? `${wr.code || '없음'} · ${wr.text || '없음'}` : '없음';
+  lines.push(`  대기 이유: ${wrStr}`);
+
+  // 텍스트 이력 (text_versions)
+  const versions = Array.isArray(req.text_versions) ? req.text_versions : [];
+  lines.push('');
+  if (versions.length === 0) {
+    lines.push(`  텍스트 이력: 없음`);
+  } else {
+    lines.push(`  텍스트 이력 (${versions.length}):`);
+    for (let i = versions.length - 1; i >= 0; i--) {
+      const tag = i === versions.length - 1 ? '현재' : `이전 ${versions.length - 1 - i}`;
+      const txt = typeof versions[i] === 'string'
+        ? versions[i]
+        : (versions[i]?.text || JSON.stringify(versions[i]));
+      lines.push(`    [${tag}] ${truncateWidth(txt, Math.max(W - 14, 20))}`);
+    }
+  }
+
+  // 이벤트 이력
+  lines.push('');
+  if (reqEvents.length === 0) {
+    lines.push(`  이벤트 이력: 없음`);
+  } else {
+    const sorted = [...reqEvents].sort((a, b) => new Date(a.at) - new Date(b.at));
+    lines.push(`  이벤트 이력 (${sorted.length}):`);
+    for (const ev of sorted) {
+      const dateStr = ev.at ? String(ev.at).slice(0, 16).replace('T', ' ') : '없음';
+      const typeStr = padEndWidth(ev.type || '?', 10);
+      const priStr = ev.priority ? ` → ${ev.priority}` : '';
+      const reasonPart = ev.reason
+        ? ` · "${truncateWidth(ev.reason, Math.max(W - 52, 20))}"`
+        : '';
+      lines.push(`    ${col(dateStr, C.dim)} ${col(typeStr, C.cyan)}${priStr}${reasonPart}`);
+    }
+  }
+
+  lines.push('');
+  lines.push(`  ${col('d / Esc 닫기', C.dim)}`);
+  return lines;
+}
+
+export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = -1, detailOpen = false, filterCat = null }) {
   const W = Math.max(termW || 120, 60);
   const lines = [];
 
@@ -356,7 +427,7 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
   const { reqs, events, issuedIds, ledgerSha, ledgerAtMs, lastIssueAtMs, preTransferMissing } = data;
   const head = computeHeadCounts(reqs, issuedIds);
 
-  // ── 머리줄 (R4: renderHeader 호출 · 신선도 띠 포함) ──
+  // ── 머리줄 (R4: renderHeader 호출 · 신선도 띠 포함 · R6: filterCat 표시) ──
   lines.push(renderHeader({
     totalCount: reqs.length,
     headCounts: head,
@@ -364,6 +435,7 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
     ledgerAtMs,
     nowMs,
     W,
+    filterCat,
   }));
 
   // ── 오케 줄: 마지막 발부 · 미발부 이유 그룹 · ⚠이유없음 ──
@@ -392,21 +464,38 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
     lines.push('  ' + col(warn, C.red, C.bold));
   }
 
-  // ── 8줄 기본 (R4: anomaly 코드 전달) ──
+  // ── R6: 분류 필터 적용 → 정렬 → 커서/상세 ──
   const anomalyMap = computeReqAnomalies(reqs, events || [], {
     issuedIds, claimStates: new Map(), linkedPrIds: new Set(), mergedPrIds: new Set(), nowMs,
   });
-  const sorted = sortReqs(reqs, issuedIds);
+  const filtered = filterCat ? reqs.filter(r => r.cat === filterCat) : reqs;
+  const sorted = sortReqs(filtered, issuedIds);
   const shown = sorted.slice(0, REQS_DEFAULT_ROWS);
-  for (const r of shown) {
-    lines.push(renderRow(r, { nowMs, issuedIds, anomalies: anomalyMap.get(r.id) || [] }));
-  }
+  const clampedCursor = cursor >= 0 ? Math.min(cursor, shown.length - 1) : -1;
 
-  // ── 하단: 이관 범위 ──
-  lines.push('  ' + col(
-    `이관 범위: ${TRANSFER_CUTOFF_DATE_ISO} 이후 · 이전 미이관 ${preTransferMissing}`,
-    C.dim,
-  ));
+  // ── R6: 상세 패널 (detailOpen && 유효 커서) ──
+  if (detailOpen && clampedCursor >= 0) {
+    const selectedReq = shown[clampedCursor];
+    lines.push(...renderDetailPanel(selectedReq, events || [], { W }));
+  } else {
+    // ── 8줄 기본 (R4: anomaly 코드 전달 · R6: 커서 하이라이트) ──
+    for (let i = 0; i < shown.length; i++) {
+      const r = shown[i];
+      const rowLine = renderRow(r, { nowMs, issuedIds, anomalies: anomalyMap.get(r.id) || [] });
+      if (i === clampedCursor) {
+        // 커서 행: 첫 공백을 ► 로 교체
+        lines.push(' \x1b[1m►\x1b[0m' + rowLine.slice(2));
+      } else {
+        lines.push(rowLine);
+      }
+    }
+
+    // ── 하단: 이관 범위 ──
+    lines.push('  ' + col(
+      `이관 범위: ${TRANSFER_CUTOFF_DATE_ISO} 이후 · 이전 미이관 ${preTransferMissing}`,
+      C.dim,
+    ));
+  }
 
   return lines;
 }
