@@ -1,7 +1,8 @@
 {
   "id": "M1-1202-K",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-12-02T18:05:10.988Z",
-  "note": "runner-v8.8.0 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1202-K.log"
+  "state": "blocked",
+  "at": "2026-12-02T19:05:18.400Z",
+  "note": "timeout 60m · runner-v8.8.0 bg exit -2 · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1202-K.log",
+  "blocked_by": "oke"
 }
