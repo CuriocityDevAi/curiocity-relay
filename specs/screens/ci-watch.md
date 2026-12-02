@@ -8,6 +8,8 @@
 
 머리줄 → 허브 큐 → CI 큐(표) → 진행 중 → 오늘 완료 → 주의(맨 아래)
 
+> **「요구」 구역 추가 예정** — [plans/ci-watch-reqs-20261202.md](../../plans/ci-watch-reqs-20261202.md) 승인 후 머리줄 ↔ 허브 큐 사이에 `CW-REQS` 삽입. 라운드 R3 머지 시 본 표에 요소 1행 추가.
+
 ## 요소
 
 | ID | 구역 | 승인된 모습 | Kyu 원문 · 승인일 · 출처 | 현재 구현 | 일치 여부 |
@@ -65,3 +67,4 @@
 - 11-28 M2-1128-D: 웹 화면 개편 — `ui.js` 분리(순수 JS · textContent 전용) · 데스크톱 허브 카드 5장 + 9단계 보드 + 오늘 타임라인 + CI 기계 3칸 · 폰 축소판 + 클릭 상세 화면(허브·보드·타임라인·CI·주의) · CSS 변수 전용 · 스냅샷 push(`ci-watch-state` 브랜치 · git plumbing · 60초). `install.sh` 웹 전용 clone + launchd 자동설치.
 - 11-28 M2-1128-E: 코드 결함 수정 — `gitRefresh` 가 항상 `origin/main` 으로 reset 해서 PR 브랜치 파일을 덮어쓰는 문제 → `CI_WATCH_GIT_BRANCH` 환경변수(기본 `main`) 추가 · `install.sh --branch <name>` 플래그 추가(plist 에 `CI_WATCH_GIT_BRANCH` 치환). 머지 전 테스트 가능. 머지 후 `install.sh` (--branch 없음) 으로 main 추적 복원.
 - 11-27 M0-1127-F (v1.23): 리포별 main 최신 CI 경보 추가 — `computeMainCiAlerts` pure 함수(ci-watch.mjs) · `MAIN_CI_WORKFLOWS` (storeport `ci.yml` · fork `CI`·`Lint`) · 경보 조건 3종(실패 · 시작실패=`startup_failure` OR 0초 failure · 미실행 `MAIN_CI_NO_RUN_MIN=15`) · 메시지 `<리포> main CI 실패 · <commit7> · <N분 전> — 다음 PR 머지 금지` (start 는 "워크플로 파일 오류 의심" 추가) · 기존 GH 캐시 주기(30초/5분)에 얹음 — `fetchMainCiStatusAll()` 을 `fetchGhQueueAndCloud` 안에서 호출 (호출 수 증가 없음 · 리포당 2회 API · 2 리포 = 4회) · 테스트 `ci-watch-w123.test.mjs` 추가(12건 · 검증의 검증 = `detectStartFailure=false` 면 분류 소실 확인). 뿌리: storeport#468 이 ci.yml 0초 실패 중 머지 — 어떤 화면에도 안 떠서 11시간 조용함(ledger `decision-storeport-ci-dead-20261127.md:20`).
+- 12-02 M0-1202-A: 「요구」 구역 설계 플랜(docs-only · 코드 0) — [plans/ci-watch-reqs-20261202.md](../../plans/ci-watch-reqs-20261202.md). reqs.jsonl + reqs-events.jsonl 포맷 · 칸별 출처 대사표(자동 11 · 오케 기록 6 · 설계 제거 5) · 모순 7종 · 반영 지연 ≤30초(기존 git fetch 30초 경로 재사용) · R0-1201-T "리뷰 101분" 거짓 원인 `scripts/watch/sources-local.mjs:275-302 scanR0Reviews` 정규식 본문 매칭(R0-* 제외 안 함) 진단 · 7 라운드 분할.
