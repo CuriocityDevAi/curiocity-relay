@@ -41,8 +41,10 @@ import { buildExtendedView } from './watch/collect-view.mjs';
 import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _QUEUE_HUBS } from './watch/sources-local.mjs';
 // v1.32 (M0-1202-C): 「요구」 구역 — plans/ci-watch-reqs-20261202.md §7 + 승인 시안.
 import { collectReqsData, renderReqsSection } from './watch/reqs-view.mjs';
+// v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
+import { resetFetchGuard } from './watch/sources-git.mjs';
 
-const CI_WATCH_VERSION = '1.32';
+const CI_WATCH_VERSION = '1.33';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -502,12 +504,71 @@ async function fetchMainCiStatusForRepo(fullRepo) {
     }
   }
 
+  let latestRun = chosen ? normalizeRun(chosen) : null;
+
+  // M0-1202-E REQ2: 실패 run 이면 jobs API 로 "env 실패(체크아웃 취소·러너 오프라인)" vs "code 실패" 구분.
+  if (latestRun && _isFailingConclusion(latestRun.conclusion)) {
+    try {
+      const jobsData = await ghApi(`repos/${fullRepo}/actions/runs/${latestRun.runId}/jobs?per_page=100`);
+      const jobs = Array.isArray(jobsData?.jobs) ? jobsData.jobs : [];
+      latestRun = { ...latestRun, failureKind: classifyMainCiFailure({ jobs }), jobsCount: jobs.length };
+    } catch {
+      // jobs API 실패 시 failureKind 미설정 → 기존처럼 코드 실패로 처리.
+    }
+  }
+
   return {
     commit,
     commitAtMs,
-    latestRun: chosen ? normalizeRun(chosen) : null,
+    latestRun,
     commitIsPathsIgnored,
   };
+}
+
+function _isFailingConclusion(c) {
+  const s = String(c || '').toLowerCase();
+  return s === 'failure' || s === 'cancelled' || s === 'timed_out';
+}
+
+/**
+ * main CI run 의 실패 원인 분류 (M0-1202-E REQ2).
+ * - 'env'  = 전부 체크아웃 취소 / 러너 오프라인류 → 재실행으로 복구 가능
+ * - 'code' = 실제 테스트·빌드 실패 → 다음 PR 머지 금지
+ *
+ * 입력: { jobs: Array<{ conclusion, name, steps: [{name, conclusion}]}> }
+ * jobs 없음/비었음 → 보수적으로 'code'.
+ */
+export function classifyMainCiFailure({ jobs }) {
+  if (!Array.isArray(jobs) || jobs.length === 0) return 'code';
+  const failing = jobs.filter(j => _isFailingConclusion(j.conclusion));
+  if (failing.length === 0) return 'code';
+  return failing.every(j => _jobLooksLikeEnv(j)) ? 'env' : 'code';
+}
+
+function _jobLooksLikeEnv(job) {
+  const c = String(job.conclusion || '').toLowerCase();
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  const badStep = steps.find(s => {
+    const sc = String(s.conclusion || '').toLowerCase();
+    const n  = String(s.name || '').toLowerCase();
+    if (!(sc === 'cancelled' || sc === 'failure')) return false;
+    return n.includes('checkout')
+      || n.includes('set up job')
+      || n.includes('set up runner')
+      || n.includes('complete job');
+  });
+  if (c === 'cancelled') {
+    // cancelled 는 대체로 setup/checkout 에서 끊김 → env.
+    // steps 정보가 아예 없으면 cancelled 를 env 로 보수적 분류.
+    if (steps.length === 0) return true;
+    return !!badStep;
+  }
+  if (c === 'failure') {
+    // failure 는 테스트 실패 가능성이 큼 → Checkout/Set up runner 단계가 실패/취소일 때만 env.
+    return !!badStep;
+  }
+  // timed_out 등은 env 로 보기 애매 → code 로 분류.
+  return false;
 }
 
 function chooseWorstRun(runs) {
@@ -704,10 +765,20 @@ export function computeMainCiAlerts(statusMap, nowMs, {
     }
 
     if (conclusion === 'failure' || conclusion === 'cancelled' || conclusion === 'timed_out') {
-      alerts.push({
-        type: 'main_ci_failure',
-        msg: `${repoShortName} main CI 실패 · ${commit7} · ${ageText} — 다음 PR 머지 금지`,
-      });
+      // M0-1202-E REQ2: env 실패(체크아웃 취소·러너 오프라인) 와 code 실패 구분.
+      if (latestRun.failureKind === 'env') {
+        alerts.push({
+          type: 'main_ci_env_failure',
+          severity: 'yellow',
+          msg: `${repoShortName} main CI 환경 실패(체크아웃 취소 · MBP) · ${commit7} · ${ageText} · 재실행 필요`,
+        });
+      } else {
+        alerts.push({
+          type: 'main_ci_failure',
+          severity: 'red',
+          msg: `${repoShortName} main CI 실패 · ${commit7} · ${ageText} — 다음 PR 머지 금지`,
+        });
+      }
       continue;
     }
     // success · neutral · skipped · stale · '' → 경보 없음
@@ -2153,8 +2224,10 @@ if (_argv1 && (
   function forceRefresh() {
     if (isRendering) return;
     if (refreshTimer) clearTimeout(refreshTimer);
-    // r 키: GitHub 캐시 무시 (10초 쿨다운)
+    // r 키: GitHub 캐시 무시 + git fetch 가드 리셋 → 다음 틱에서 origin/main 즉시 재fetch.
+    // (R5: 원장 변화가 30초 가드에 묶여 즉시 반영되지 않던 문제 수정)
     ghIgnoreCache = true;
+    try { resetFetchGuard(); } catch {}
     tick(fullMode).catch(() => {}).finally(scheduleNext);
   }
 

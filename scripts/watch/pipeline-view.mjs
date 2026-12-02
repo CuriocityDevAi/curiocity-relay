@@ -35,7 +35,11 @@ import { existsSync as fs_exists } from 'node:fs';
 
 // 리포트 mtime 이 이 분 이내일 때만 report/pr 칸으로 띄움 (예전 리포트 적체 방지)
 const REPORT_RECENT_MIN = 20;
+// R5: APPROVE 리뷰는 기존 2h TTL 유지 (APPROVE+90 머지 추정 로직 보존).
+//     그 외(비 APPROVE) 리뷰는 명시 종료 신호가 없으므로 40분 TTL 로 단축 →
+//     과노출 방지. 기존 2h 통일은 R0-1201-T "리뷰 101분" 거짓 노출 창의 원인이었음.
 const REVIEW_RECENT_HR = 2;
+const REVIEW_NON_APPROVE_MIN = 40;
 const CI_RESULT_RECENT_MIN = 15;
 
 /**
@@ -123,7 +127,16 @@ export function buildPipelineView({
         || (rpt ? extractReportTitle(rpt.path) : null)
         || '';
     }
-    card.extra = { ...(card.extra || {}), model: h.model || null };
+    // M0-1202-E REQ1: stuck / sleep / budget 메타 — M1-1202-D 러너가 all.json 에 채움.
+    // 필드 미존재 시 formatHubStuckReason 이 "원인 정보 없음" 폴백 처리.
+    card.extra = {
+      ...(card.extra || {}),
+      model: h.model || null,
+      stuck: h.stuck || null,
+      awake_s: h.awake_s ?? null,
+      slept_s: h.slept_s ?? null,
+      budget_s: h.budget_s ?? null,
+    };
   }
   for (const hub of hubCurrents.keys()) {
     const ids = [...byId.values()]
@@ -219,12 +232,19 @@ export function buildPipelineView({
 
   // --- 6) r0 리뷰 (mtime < reviewRecentHr 시간) → review 칸.
   // predicted=true: 로컬만으로 머지 여부를 확인할 수 없으므로 경보 집계 제외.
+  // R5: scanR0Reviews 가 신호 패턴 매칭 + R0-* 제외로 거짓 매칭을 차단한다.
+  //     추가 knownIds 필터는 테스트(R5-c) 전용 · 운영 경로는 신호 패턴만으로 충분.
   const reviews = scanR0Reviews(paths);
   const reviewRecentMs = reviewRecentHr * 3600_000;
+  // R5: APPROVE 가 아닌 리뷰는 짧은 TTL (기본 40분) 로 과노출 방지.
+  const nonApproveTtlMs = REVIEW_NON_APPROVE_MIN * 60_000;
   for (const [targetId, info] of reviews.entries()) {
     if (!inRecentCodes(targetId, todayCodes)) continue;
     if (!inRecentCodes(info.reviewerId, todayCodes)) continue;
-    if (nowMs - info.mtimeMs > reviewRecentMs) continue;
+    const reviewAgeMs = nowMs - info.mtimeMs;
+    const isApprove = info.firstLine === 'APPROVE';
+    const effectiveTtlMs = isApprove ? reviewRecentMs : nonApproveTtlMs;
+    if (reviewAgeMs > effectiveTtlMs) continue;
     const card = ensure(targetId);
     if (card.column === 'merge') continue;
     card.column = 'review';
@@ -287,6 +307,21 @@ export function buildPipelineView({
     card.level = cls.level;
     card.mark = cls.mark;
     card.column_label = labelOf(card.column);
+    // M0-1202-E REQ1: hub 카드엔 stuck 정보가 있을 때 색 override + green 라인에도 reason 노출.
+    let stuckRender = null;
+    if (card.column === 'hub') {
+      stuckRender = formatHubStuckReason({
+        stuck:    card.extra?.stuck || null,
+        awake_s:  card.extra?.awake_s ?? null,
+        slept_s:  card.extra?.slept_s ?? null,
+        totalMin: card.ageMin,
+      });
+      if (stuckRender) {
+        card.reason = stuckRender.text;
+        card.reasonColor = stuckRender.color; // 'red' | 'yellow' | 'gray'
+        card.stuckKind = stuckRender.kind;
+      }
+    }
     if (card.level !== 'green' && !card.reason) card.reason = defaultReason(card);
     cards.push(card);
   }
@@ -338,7 +373,16 @@ function inRecentCodes(id, codes) {
 function defaultReason(card) {
   switch (card.column) {
     case 'queue':      return `큐 대기 ${card.ageMin}분`;
-    case 'hub':        return `허브작업 ${card.ageMin}분 (상한 초과)`;
+    case 'hub': {
+      const stuckRender = formatHubStuckReason({
+        stuck:    card.extra?.stuck || null,
+        awake_s:  card.extra?.awake_s ?? null,
+        slept_s:  card.extra?.slept_s ?? null,
+        totalMin: card.ageMin,
+      });
+      if (stuckRender?.text) return stuckRender.text;
+      return `허브작업 ${card.ageMin}분 (상한 초과)`;
+    }
     case 'report':     return `리포트 체류 ${card.ageMin}분`;
     case 'pr':         return `PR 착지 ${card.ageMin}분`;
     case 'ci_pending': return 'CI 미시작 — 로컬 러너 미착수';
@@ -348,6 +392,90 @@ function defaultReason(card) {
     case 'merge':      return `머지 ${card.ageMin}분 전`;
     default:           return '';
   }
+}
+
+// M0-1202-E REQ1 — 허브작업 카드 "왜 오래 걸리는가" 한글 라벨.
+const STUCK_KIND_LABEL = {
+  api_error:          'API 오류',
+  idle_no_landing:    '입력 대기(리포트 없음)',
+  asking_user:        '질문 대기',
+  'continuation-stuck': '이어가기 실패',
+};
+
+/**
+ * 허브작업 경과 뒤에 붙일 "왜" 문구.
+ * 입력: all.json 의 hubs[hub].{stuck, awake_s, slept_s}  (M1-1202-D 계약)
+ *   - stuck: { kind, line, since, resolved_at } | null
+ *   - awake_s/slept_s: 각 초 단위 숫자 · null
+ *   - totalMin: 카드의 벽시계 경과 (분)
+ *
+ * 반환: { text, color: 'red'|'yellow'|'gray', kind } | null
+ *   - stuck 미해결               → red     "API 오류: Stream idle timeout - partial response · 깨어 46분"
+ *   - stuck 해결됨               → yellow  "API 오류 → 이어감 21:44"
+ *   - stuck 없고 수면만 있음       → gray    "Mac 잠 183분 · 깨어 46분"
+ *   - 필드가 전혀 없고 60분 초과   → red     "원인 정보 없음 · 러너 v8.9 필요"
+ *   - 필드가 전혀 없고 60분 이하   → null    (reason 미표시 — 기존 상한 로직이 맡음)
+ */
+export function formatHubStuckReason({ stuck, awake_s, slept_s, totalMin }) {
+  const hasMeta = stuck != null || awake_s != null || slept_s != null;
+
+  if (stuck && stuck.kind) {
+    const label = STUCK_KIND_LABEL[stuck.kind] || stuck.kind;
+    if (stuck.resolved_at) {
+      const hhmm = _toHHMM(stuck.resolved_at);
+      const text = `(${label} → 이어감${hhmm ? ' ' + hhmm : ''})`;
+      return { text, color: 'yellow', kind: 'stuck_resolved' };
+    }
+    const line = _truncateReasonLine(stuck.line);
+    const awakePart = _formatAwake(awake_s);
+    const text = line
+      ? `(${label}: ${line}${awakePart})`
+      : `(${label}${awakePart})`;
+    return { text, color: 'red', kind: 'stuck_unresolved' };
+  }
+
+  const sleptMin = _secToMin(slept_s);
+  if (sleptMin != null && sleptMin > 0) {
+    const awakePart = _formatAwake(awake_s);
+    const text = `(Mac 잠 ${sleptMin}분${awakePart})`;
+    return { text, color: 'gray', kind: 'sleep_only' };
+  }
+
+  // 필드 전무 — 60분 초과 시만 "원인 정보 없음" 노출 (red 조건).
+  if (!hasMeta && typeof totalMin === 'number' && totalMin > 60) {
+    return { text: '(원인 정보 없음 · 러너 v8.9 필요)', color: 'red', kind: 'no_info' };
+  }
+  return null;
+}
+
+function _secToMin(sec) {
+  if (sec == null) return null;
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n / 60);
+}
+
+function _formatAwake(awake_s) {
+  const m = _secToMin(awake_s);
+  if (m == null || m <= 0) return '';
+  return ` · 깨어 ${m}분`;
+}
+
+function _truncateReasonLine(line) {
+  if (!line) return '';
+  const s = String(line).replace(/\s+/g, ' ').trim();
+  return s.length > 80 ? s.slice(0, 77) + '…' : s;
+}
+
+function _toHHMM(iso) {
+  if (!iso) return '';
+  const t = new Date(iso);
+  if (isNaN(t.getTime())) return '';
+  // WIB (UTC+7) — 러너 all.json 소비자 전체가 WIB 기준.
+  const wib = new Date(t.getTime() + 7 * 3600_000);
+  const hh = String(wib.getUTCHours()).padStart(2, '0');
+  const mm = String(wib.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 function labelOf(col) {

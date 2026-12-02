@@ -11,12 +11,22 @@
 
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
 import { stageStrip, stageLabel, prDisplayStr } from './collect-view.mjs';
+// M0-1202-E REQ1 — 허브 큐 줄에 stuck/sleep reason 붉은 글씨 노출
+import { formatHubStuckReason } from './pipeline-view.mjs';
 
 const C = {
   reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m',
   red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m',
 };
 const col = (text, ...codes) => codes.join('') + text + C.reset;
+
+// M0-1202-E REQ1 — stuck reason color 매핑.
+function _stuckColor(name) {
+  if (name === 'red')    return C.red;
+  if (name === 'yellow') return C.yellow;
+  if (name === 'gray')   return C.dim;
+  return '';
+}
 
 // ---- 순수 헬퍼 (테스트 가능) ----
 
@@ -182,9 +192,11 @@ export function renderCompact(data) {
   const lines = [];
 
   const allAlerts = [...(runnerAlerts || []), ...(ciAlerts || [])];
+  // M0-1202-E REQ2: env 실패류(severity='yellow') 만 있으면 "경보" 자체도 노랑.
+  const redCount = allAlerts.filter(a => a.severity !== 'yellow').length;
   const statusStr = allAlerts.length === 0
     ? col('● 정상', C.green, C.bold)
-    : col(`● 경보 ${allAlerts.length}`, C.red, C.bold);
+    : col(`● 경보 ${allAlerts.length}`, redCount > 0 ? C.red : C.yellow, C.bold);
   lines.push(`${statusStr}  ${timeStr} WIB`);
   lines.push(hr);
 
@@ -866,21 +878,32 @@ export function renderLayout(data) {
     if (cur) {
       const rptStatus = hubReportStatus?.[hub];
       let statusStr;
+      // M0-1202-E REQ1: hub stuck/sleep reason — 경과 옆에 "왜" 를 노출.
+      const startMs = h.started_at ? Date.now() - new Date(h.started_at).getTime() : null;
+      const elapMinForStuck = startMs !== null ? Math.round(startMs / 60000) : null;
+      const stuckRender = formatHubStuckReason({
+        stuck:    h.stuck || null,
+        awake_s:  h.awake_s ?? null,
+        slept_s:  h.slept_s ?? null,
+        totalMin: elapMinForStuck,
+      });
+      const stuckStr = stuckRender
+        ? ` ${_stuckColor(stuckRender.color)}${stuckRender.text}${C.reset}`
+        : '';
       if (rptStatus && !rptStatus.reportExists) {
         const wc = rptStatus.workMin >= 60 ? C.red : rptStatus.workMin >= 30 ? C.yellow : '';
         const workStr = wc ? `${wc}작업 ${rptStatus.workMin}분${C.reset}` : `작업 ${rptStatus.workMin}분`;
         const wt = rptStatus.waitMin >= 5 ? C.red : C.yellow;
         const waitStr = `${wt}⚠ 리포트 미착지 ${rptStatus.waitMin}분${C.reset}`;
-        statusStr = `${col(cur, C.yellow)}  ${workStr} · ${waitStr}`;
+        statusStr = `${col(cur, C.yellow)}  ${workStr} · ${waitStr}${stuckStr}`;
       } else {
-        const startMs = h.started_at ? Date.now() - new Date(h.started_at).getTime() : null;
-        const elapMin = startMs !== null ? Math.round(startMs / 60000) : null;
+        const elapMin = elapMinForStuck;
         const ec = elapMin !== null && elapMin >= 60 ? C.red
           : elapMin !== null && elapMin >= 30 ? C.yellow : '';
         const elapStr = elapMin !== null
           ? (ec ? `${ec}${elapMin}분${C.reset}` : `${elapMin}분`)
           : '?분';
-        statusStr = `${col(cur, C.yellow)}  ${elapStr}`;
+        statusStr = `${col(cur, C.yellow)}  ${elapStr}${stuckStr}`;
       }
       const chipsStr = chips ? `  ${col(chips, C.dim)}` : '';
       const curLine = `  ${col(hub, C.bold)}  ${statusStr}${chipsStr}`;
@@ -1140,7 +1163,9 @@ export function renderLayout(data) {
     lines.push(col(alertTitle2, C.bold));
     for (const a of allAlerts.slice(0, 5)) {
       const msg = a.msg || a.detail || '';
-      lines.push(col(`  ■ ${msg}`, C.red));
+      // M0-1202-E REQ2: env 실패류(severity='yellow') 는 노랑 — 코드 실패와 시각적 구분.
+      const color = a.severity === 'yellow' ? C.yellow : C.red;
+      lines.push(col(`  ■ ${msg}`, color));
     }
     for (const a of (ciDimAlerts || [])) {
       lines.push(col(`  ⏭ ${a.msg}`, C.dim));

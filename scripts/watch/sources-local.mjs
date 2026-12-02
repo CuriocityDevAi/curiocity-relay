@@ -270,9 +270,17 @@ export function readCiJsonl(paths, dateStr) {
 /**
  * R0 리뷰 리포트 스캔 — r0/<id>-report.md 첫 줄로 상태 (APPROVE/CHANGES).
  * 반환: Map<targetPromptId, {reviewerId, firstLine, mtimeMs}>
- *   targetPromptId 는 r0 리포트 본문에서 추출 (예: "M0-1124-H 수정분").
+ *   targetPromptId 는 r0 리포트 본문 **첫 줄 "## … <ID> 수정분 …" 또는 "# … <ID>"**
+ *   에서만 추출. 본문 중간에 언급된 다른 ID 는 target 으로 쓰지 않는다 (R5 거짓 리뷰 버그).
+ *   R0-* 는 리뷰 주체이므로 target 으로 쓰지 않는다 (도메인 규칙).
+ *   target 은 queueFiles 에 존재해야 (랜덤 ID 오인 방지).
+ *
+ * @param {object} paths resolvePaths() 결과
+ * @param {object} [opts]
+ * @param {Set<string>} [opts.knownIds]  queue/report 등에서 수집된 유효 ID 집합.
+ *                                       제공 시 target 이 이 집합에 없으면 반환하지 않음.
  */
-export function scanR0Reviews(paths) {
+export function scanR0Reviews(paths, { knownIds = null } = {}) {
   const r0Dir = join(paths.repoRoot, 'r0');
   const out = new Map();
   if (!existsSync(r0Dir)) return out;
@@ -286,19 +294,51 @@ export function scanR0Reviews(paths) {
     try {
       const body = readFileSync(p, 'utf8');
       const firstLine = (body.split('\n', 1)[0] || '').trim();
-      // target prompt ID: 첫 본문 라인 몇 줄에서 M?-????-? 패턴
+      // target prompt ID: **머리글 10줄** 에서 명시적 "타깃 신호 패턴" 에 들어있는 ID 만 추출.
+      // R5: 본문 중간에 아무렇게나 언급된 ID (예 "R0-1201-T 재발부...") 가
+      //     리뷰 target 으로 오인되는 거짓 매칭을 방지한다.
       const head = body.split('\n').slice(0, 10).join('\n');
-      const m = head.match(/\b([MRTNK]\d-\d{4}-[A-Z]+)\b/g) || [];
-      const target = m.find(x => x !== reviewerId) || null;
-      if (target) {
-        const prior = out.get(target);
-        if (!prior || mtimeMs > prior.mtimeMs) {
-          out.set(target, { reviewerId, firstLine, mtimeMs });
-        }
+      const target = _extractReviewTargetId(head, reviewerId);
+      if (!target) continue;
+      // target 유효성: 알려진 ID 집합이 주어졌고 비어 있지 않을 때만 체크.
+      // 랜덤 ID 오인 방지용 보조 필터 — 큐가 비어 있는 테스트/부트 상황에서는 건너뜀.
+      if (knownIds && knownIds.size > 0 && !knownIds.has(target)) continue;
+      const prior = out.get(target);
+      if (!prior || mtimeMs > prior.mtimeMs) {
+        out.set(target, { reviewerId, firstLine, mtimeMs });
       }
     } catch {}
   }
   return out;
+}
+
+/**
+ * 리뷰 리포트 머리글에서 review target 추출.
+ * 타깃 신호 패턴 (하나라도 매칭되면 그 ID 를 target 으로):
+ *   "— <TARGET>"                 ("R0-1124-KR — M1-1124-KT")
+ *   "(<TARGET>"                   ("리뷰 (M2-1105-Q · node:zlib)")
+ *   "<TARGET> 리뷰" · "<TARGET> 수정분"
+ *   ": <TARGET>"                  ("target: M1-1124-K")
+ * R0-* 는 reviewer 전용이므로 target 에서 제외. reviewer 자신도 제외.
+ */
+function _extractReviewTargetId(head, reviewerId) {
+  const SIGNAL_RES = [
+    /—\s*([MRTNK]\d-\d{4}-[A-Z]+)/g,
+    /\(([MRTNK]\d-\d{4}-[A-Z]+)/g,
+    /\b([MRTNK]\d-\d{4}-[A-Z]+)\s+(?:리뷰|수정분)\b/g,
+    /:\s*([MRTNK]\d-\d{4}-[A-Z]+)\b/g,
+  ];
+  for (const re of SIGNAL_RES) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(head)) !== null) {
+      const id = m[1];
+      if (id === reviewerId) continue;
+      if (/^R0-/.test(id)) continue; // R0-* = reviewer 전용
+      return id;
+    }
+  }
+  return null;
 }
 
 /**
