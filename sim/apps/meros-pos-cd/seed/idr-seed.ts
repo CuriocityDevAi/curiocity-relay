@@ -9,7 +9,10 @@
 
 import { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  deleteProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { ensureBaseSeed } from "../../integration-tests/pos/helpers";
 
 export default async function idrSeed({ container }: ExecArgs) {
@@ -17,13 +20,13 @@ export default async function idrSeed({ container }: ExecArgs) {
   logger.info("[idr-seed] start · IDR 매장형 상품 4종 seed");
 
   // Medusa initial-data-seed 가 migration 단계에 넣는 기본 상품(EUR/USD)을
-  // draft 로 전환 — POS 목록에서 보이지 않게(published 만 노출).
+  // 하드 삭제 — draft 전환은 POS GET /admin/products 에서 여전히 반환되므로 불충분.
   const productModule = container.resolve("product") as any;
-  const existingProds = await productModule.listProducts({ status: ["published"] });
+  const existingProds = await productModule.listProducts({});
   if (existingProds.length > 0) {
-    // updateProducts(selector, data) 형식 — 배열 불가, 셀렉터 객체 필요.
-    await productModule.updateProducts({ status: ["published"] }, { status: "draft" });
-    logger.info(`[idr-seed] 기존 상품 ${existingProds.length}종 draft 전환`);
+    const ids = existingProds.map((p: any) => p.id);
+    await deleteProductsWorkflow(container).run({ input: { ids } });
+    logger.info(`[idr-seed] 기존 상품 ${existingProds.length}종 삭제 완료`);
   }
 
   const base = await ensureBaseSeed(container);
