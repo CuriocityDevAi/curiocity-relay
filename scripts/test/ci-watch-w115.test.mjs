@@ -31,7 +31,7 @@ import {
   computeCloudTodayPRStats,
   computeMachineTodayPRStats,
   readRealCloudData,
-} from '../ci-watch.mjs';
+} from '../tower.mjs';
 
 // ─── 공통 헬퍼 (w113 과 동일한 shape) ─────────────────────────────────────────
 

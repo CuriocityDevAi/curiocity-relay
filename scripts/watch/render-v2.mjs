@@ -118,7 +118,7 @@ function renderSummaryBar(view, opts) {
     ciDots += `${dotC}${dot.ch}${C.reset}`;
   }
 
-  const left = `${C.bold}ci-watch${C.reset}  ${timeStr}  ${inStr}  ${cauStr}  ${doneStr}`;
+  const left = `${C.bold}tower${C.reset}  ${timeStr}  ${inStr}  ${cauStr}  ${doneStr}`;
   const right = (rvStr ? `  ${rvStr}` : '') + `   CI ${ciDots}`;
   return left + right;
 }
@@ -556,7 +556,7 @@ function renderTopBar(view, options, narrow = false) {
   const alertStr = alertCount > 0
     ? `${C.red}■ 경보 ${alertCount}건${C.reset}`
     : `${C.green}● 정상${C.reset}`;
-  const left = `${C.bold}ci-watch v${version}${C.reset}  ${timeStr || ''}  ${alertStr}`;
+  const left = `${C.bold}tower v${version}${C.reset}  ${timeStr || ''}  ${alertStr}`;
   const mid  = `| 작업 ${workCount}건  완료(오늘) ${view.doneToday}`;
   const right = narrow ? '' : `[q]종료 [r]새로고침${extraKeys}`;
   if (narrow) return `${left}  ${mid}`;

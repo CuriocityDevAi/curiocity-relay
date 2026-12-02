@@ -16,7 +16,7 @@ import {
   buildPipelineView,
   formatHubStuckReason,
 } from '../watch/pipeline-view.mjs';
-import { classifyMainCiFailure, computeMainCiAlerts } from '../ci-watch.mjs';
+import { classifyMainCiFailure, computeMainCiAlerts } from '../tower.mjs';
 import { scanR0Reviews } from '../watch/sources-local.mjs';
 
 // ─── REQ1 formatHubStuckReason ──────────────────────────────────────────────

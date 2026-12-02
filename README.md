@@ -41,13 +41,15 @@ node scripts/claim.mjs <ID> <started|blocked|done> [note...]
 
 ---
 
-## CI 감시 대시보드 (M3-1123-E)
+## tower 감시 대시보드 (M3-1123-E · 구 ci-watch)
 
-`scripts/ci-watch.mjs` 는 내부 CI 상태를 30초마다 갱신하는 터미널 대시보드입니다. 러너 상태 · 대기열 · 클라우드 사용 · 실행 로그를 한 화면에 표시합니다.
+`scripts/tower.mjs` 는 허브 진행·CI·러너 상태를 30초마다 갱신하는 터미널 대시보드입니다. 러너 상태 · 대기열 · 클라우드 사용 · 실행 로그를 한 화면에 표시합니다.
 
 cmux 분할 창에서 다음 명령으로 띄웁니다:
 
 ```bash
+node ~/projects/curiocity-relay/scripts/tower.mjs
+# 옛 이름도 그대로 동작 (안내 1줄 출력 후 tower 실행)
 node ~/projects/curiocity-relay/scripts/ci-watch.mjs
 ```
 
@@ -55,9 +57,9 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs
 
 ---
 
-## ci-watch 「요구」 구역 운용 가이드 (M0-1202-I · R7)
+## tower 「요구」 구역 운용 가이드 (M0-1202-I · R7)
 
-ci-watch 화면 맨 위에 「요구」 구역이 표시됩니다. 오케가 등록한 요구사항과 처리 현황을 보여 줍니다.
+tower 화면 맨 위에 「요구」 구역이 표시됩니다. 오케가 등록한 요구사항과 처리 현황을 보여 줍니다.
 
 ### 머리줄 읽는 법
 
@@ -119,9 +121,9 @@ ci-watch 화면 맨 위에 「요구」 구역이 표시됩니다. 오케가 등
 
 ### 반영 속도
 
-오케가 `ledger/reqs.jsonl` 을 수정·push 하면 ci-watch 화면에 반영되기까지:
+오케가 `ledger/reqs.jsonl` 을 수정·push 하면 tower 화면에 반영되기까지:
 
-- **정상 경로** (러너 가동 중): 러너 sync(≤5s) + ci-watch 틱(3s) = **≤8s**
+- **정상 경로** (러너 가동 중): 러너 sync(≤5s) + tower 틱(3s) = **≤8s**
 - **최악 경로** (러너 미동작): `FETCH_INTERVAL_MS = 30s` + 틱(3s) = **≤33s**
 - **`r` 키 누를 때**: `resetFetchGuard()` + 즉시 틱 → **< 1s**
 

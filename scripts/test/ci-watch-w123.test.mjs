@@ -21,7 +21,7 @@ import {
   MAIN_CI_WORKFLOWS,
   loadMainCiWorkflows,
   isCommitFullyPathsIgnored,
-} from '../ci-watch.mjs';
+} from '../tower.mjs';
 
 const nowMs = Date.now();
 const mkCommit = (minAgo, sha = 'abc1234deadbeef') => ({

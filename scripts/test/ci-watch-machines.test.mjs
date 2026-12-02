@@ -25,7 +25,7 @@ import {
   fmtDuration,
 } from '../watch/ci-watch-render.mjs';
 import { truncateAnsiWidth, displayWidth, stripAnsi } from '../watch/text-width.mjs';
-import { renderDiff, resetRenderPrevLines } from '../ci-watch.mjs';
+import { renderDiff, resetRenderPrevLines } from '../tower.mjs';
 
 // ─── M-1: classifyMachine — 알려진 runner name ─────────────────────────────
 
