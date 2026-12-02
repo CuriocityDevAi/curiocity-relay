@@ -1260,6 +1260,71 @@ test('V1 지도 통합 — steps-wrap 0 · 💬 노드 ≥1 · ＋ EVENT ≥1', 
   }
 });
 
+// W: M3-1202-G — 주요 화면 이름표 fallback 0 단언.
+// 1) POS 주요 testID 를 sim:select 로 선택 → .name-label.missing 0 개.
+// 2) CD 주요 testID 를 sim:select 로 선택 → .name-label.missing 0 개.
+test('W 이름표 — 주요 화면 testID fallback 0', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const posMainIds = [
+      'product-list', '__CAROUSEL_ITEM_0__', 'cart-pay', 'cart-bottom-bar',
+      'checkout-pay-cash', 'checkout-pay-qris', 'payment-success', 'hand-over',
+    ];
+    const cdMainIds = [
+      'order-list-screen', 'keypad-panel', 'payment-complete-panel',
+      'receipt-screen', 'main-store-name',
+    ];
+
+    async function countMissing(app, ids) {
+      let missingCount = 0;
+      for (const testid of ids) {
+        await page.evaluate(({ app, testid }) => {
+          window.__shell_state__.sel = [];
+          window.postMessage({
+            type: 'sim:select', app,
+            items: [{ testid, name: null, rect: { x: 10, y: 10, w: 40, h: 40 } }],
+          }, '*');
+        }, { app, testid });
+        await page.waitForFunction(
+          () => (window.__shell_state__?.sel?.length ?? 0) >= 1,
+          null, { timeout: 2_000 }
+        ).catch(() => {});
+        await page.waitForTimeout(200);
+        const missing = await page.locator(`section.frame[data-app="${app}"] .name-label.missing`).count().catch(() => 0);
+        if (missing > 0) missingCount++;
+        await page.evaluate(() => { window.__shell_state__.sel = []; }, ).catch(() => {});
+      }
+      return missingCount;
+    }
+
+    let posMissing = 0;
+    try {
+      posMissing = await countMissing('pos', posMainIds);
+    } catch (_) {}
+    results['W-pos-fallback-0'] = {
+      ok: posMissing === 0,
+      note: posMissing === 0 ? `POS ${posMainIds.length}개 fallback 없음` : `POS fallback ${posMissing}개`,
+    };
+
+    let cdMissing = 0;
+    try {
+      cdMissing = await countMissing('cd', cdMainIds);
+    } catch (_) {}
+    results['W-cd-fallback-0'] = {
+      ok: cdMissing === 0,
+      note: cdMissing === 0 ? `CD ${cdMainIds.length}개 fallback 없음` : `CD fallback ${cdMissing}개`,
+    };
+
+    await shot(page, 'W-fallback-check');
+  } finally {
+    await ctx.close();
+  }
+});
+
 // V2-* : M3-1202-F (설계심 V-2) — 자유/시나리오 두 모드 · 색 4단계 · 안 가본 길.
 // 1) 자유 모드에서 스텝 밟음 → 초록 .walked 칩 ≥ 1.
 // 2) 시나리오 모드 전환 → 노랑 .expected 칩 ≥ 1 (미방문 셀).

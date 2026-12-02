@@ -496,5 +496,68 @@
     "code": "MerosLogoWordmark",
     "screen": "POS · 공통",
     "spec": null
+  },
+
+  "__CAROUSEL_ITEM_0__": {
+    "ko": "상품 이미지 카드 1번째",
+    "code": "CarouselItem0",
+    "screen": "POS · 상품 상세",
+    "spec": null
+  },
+  "__CAROUSEL_ITEM_1__": {
+    "ko": "상품 이미지 카드 2번째",
+    "code": "CarouselItem1",
+    "screen": "POS · 상품 상세",
+    "spec": null
+  },
+  "__CAROUSEL_ITEM_2__": {
+    "ko": "상품 이미지 카드 3번째",
+    "code": "CarouselItem2",
+    "screen": "POS · 상품 상세",
+    "spec": null
+  },
+  "__CAROUSEL_ITEM_3__": {
+    "ko": "상품 이미지 카드 4번째",
+    "code": "CarouselItem3",
+    "screen": "POS · 상품 상세",
+    "spec": null
+  },
+  "__CAROUSEL_ITEM_4__": {
+    "ko": "상품 이미지 카드 5번째",
+    "code": "CarouselItem4",
+    "screen": "POS · 상품 상세",
+    "spec": null
+  },
+
+  "product-detail-add-to-cart": {
+    "ko": "장바구니 담기 버튼",
+    "code": "ProductDetailAddToCart",
+    "screen": "POS · 상품 상세",
+    "spec": null
+  },
+
+  "cart-bottom-bar": {
+    "ko": "장바구니 하단 바",
+    "code": "CartBottomBar",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
+  "cart-sheet": {
+    "ko": "장바구니 시트",
+    "code": "CartSheet",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
+  "cart-sheet-close": {
+    "ko": "장바구니 시트 닫기 버튼",
+    "code": "CartSheetCloseButton",
+    "screen": "POS · 장바구니",
+    "spec": null
+  },
+  "cart-pay": {
+    "ko": "장바구니 결제(Checkout) 버튼",
+    "code": "CartPayButton",
+    "screen": "POS · 장바구니",
+    "spec": null
   }
 }

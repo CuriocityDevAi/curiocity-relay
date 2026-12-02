@@ -403,5 +403,87 @@
     "code": "MethodBadge",
     "screen": "CD · 결제 수단 화면",
     "file": "apps/customer-display/src/components/cd-sync"
+  },
+
+  "main-store-name": {
+    "ko": "메인 화면 매장 이름",
+    "code": "MainStoreName",
+    "screen": "CD · 메인 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx"
+  },
+  "splash-text": {
+    "ko": "스플래시 텍스트",
+    "code": "SplashText",
+    "screen": "CD · 메인 화면",
+    "file": "apps/customer-display/src/screens/MainScreen.tsx"
+  },
+
+  "keypad-countdown-fill": {
+    "ko": "카운트다운 채움 바",
+    "code": "KeypadCountdownFill",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-countdown-track": {
+    "ko": "카운트다운 트랙",
+    "code": "KeypadCountdownTrack",
+    "screen": "CD · 번호 입력",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-summary-items": {
+    "ko": "번호 입력 화면 주문 항목 목록",
+    "code": "KeypadSummaryItems",
+    "screen": "CD · 번호 입력 (wide)",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-summary-order": {
+    "ko": "번호 입력 화면 주문 번호",
+    "code": "KeypadSummaryOrder",
+    "screen": "CD · 번호 입력 (wide)",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+  "keypad-summary-total": {
+    "ko": "번호 입력 화면 주문 합계",
+    "code": "KeypadSummaryTotal",
+    "screen": "CD · 번호 입력 (wide)",
+    "file": "apps/customer-display/src/screens/KeypadScreen.tsx"
+  },
+
+  "receipt-paper": {
+    "ko": "영수증 용지 뷰",
+    "code": "ReceiptPaper",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "receipt-store-address": {
+    "ko": "영수증 매장 주소",
+    "code": "ReceiptStoreAddress",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "receipt-subtotal": {
+    "ko": "영수증 소계",
+    "code": "ReceiptSubtotal",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+  "receipt-tax": {
+    "ko": "영수증 세금",
+    "code": "ReceiptTax",
+    "screen": "CD · 영수증",
+    "file": "apps/customer-display/src/screens/ReceiptScreen.tsx"
+  },
+
+  "mini-receipt-store-name": {
+    "ko": "미니 영수증 매장 이름",
+    "code": "MiniReceiptStoreName",
+    "screen": "CD · phone-flow 왼쪽 (결제 완료)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
+  },
+  "mini-receipt-total": {
+    "ko": "미니 영수증 합계",
+    "code": "MiniReceiptTotal",
+    "screen": "CD · phone-flow 왼쪽 (결제 완료)",
+    "file": "apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx"
   }
 }
