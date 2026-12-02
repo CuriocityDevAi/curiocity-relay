@@ -70,7 +70,8 @@ async function ensureClone() {
 
 async function tryPush() {
   const r = await git(['push', 'origin', 'HEAD'], CHANNEL_DIR);
-  return r.code === 0;
+  if (r.code === 0) return { ok: true };
+  return { ok: false, error: (r.stderr || r.stdout || 'push failed').slice(0, 300) };
 }
 
 /**
@@ -113,10 +114,11 @@ export async function saveBubble(bubbleRecord) {
     }
 
     // 이전에 쌓인 커밋도 함께 push (재시도)
-    const pushed = await tryPush();
-    if (!pushed) {
+    const pushResult = await tryPush();
+    if (!pushResult.ok) {
       console.warn('[channel] push 실패 — 로컬 커밋 보존, 다음 저장 시 재시도');
+      return { bubble_id, pushed: false, error: pushResult.error };
     }
-    return { bubble_id, pushed };
+    return { bubble_id, pushed: true };
   });
 }
