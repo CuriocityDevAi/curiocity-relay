@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! ci-watch 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,8 +39,10 @@ import {
 import { buildExtendedView } from './watch/collect-view.mjs';
 // v1.25(M0-1127-I): 본체 readAllJson 도 sources-local 의 두 위치 폴백을 그대로 재사용.
 import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _QUEUE_HUBS } from './watch/sources-local.mjs';
+// v1.32 (M0-1202-C): 「요구」 구역 — plans/ci-watch-reqs-20261202.md §7 + 승인 시안.
+import { collectReqsData, renderReqsSection } from './watch/reqs-view.mjs';
 
-const CI_WATCH_VERSION = '1.31';
+const CI_WATCH_VERSION = '1.32';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1797,6 +1799,12 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
     pipelinePrompts = extView?.inProgress || [];
   } catch { /* 실패 시 빈 배열 → 진행 중 "—" 로 표시 */ }
 
+  // v1.32 (M0-1202-C): CW-REQS — 「요구」 구역 데이터. 원장(ledger/reqs.jsonl +
+  // reqs-events.jsonl) 에서만 읽음. 네트워크 호출 없음. 실패 시 { ok: false, reason }
+  // → renderReqsSection 이 "요구 (원장 미생성/오류)" 한 줄만 출력.
+  let reqsData = null;
+  try { reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs: Date.now() }); } catch { reqsData = { ok: false, reason: '원장 오류' }; }
+
   return {
     allJson: renderAllJson,
     runState,
@@ -1805,6 +1813,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
     runnerAlerts,
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
+    reqsData,
     timeStr: nowStr,
     fullMode,
     todayStats,
@@ -1847,6 +1856,16 @@ async function tick(fullMode) {
   _lastRenderData = { ...data, spinnerFrame };
   // §6: 머리줄 중복 제거 — renderLayout 이 version+heartbeat 를 1회 출력
   const finalLines = renderLayout(_lastRenderData);
+  // v1.32 (M0-1202-C): 「요구」 구역을 머리줄(line 0) 과 허브 큐 사이에 삽입.
+  try {
+    const reqsLines = renderReqsSection({
+      data: data.reqsData,
+      allJson: data.allJson,
+      nowMs: Date.now(),
+      termW: data.terminalWidth || 120,
+    });
+    if (reqsLines.length > 0) finalLines.splice(1, 0, ...reqsLines);
+  } catch { /* fail-safe: 요구 구역 렌더 실패해도 전체 화면 유지 */ }
   renderDiff(finalLines);
   startCountdownTimer(fullMode, data._ghAgeStr, data._rateLimitWarn);
   isRendering = false;
@@ -2077,8 +2096,21 @@ export function renderSearchResult(result, W = 120) {
 // M1-1124-L F2: --once / CI_WATCH_ONCE=1 — import 연결 스모크 테스트용.
 // 최상위에서 처리해 심링크/직접 실행 양쪽에서 동작하도록 유지.
 // ERR_MODULE_NOT_FOUND 가 있으면 여기 오기 전에 프로세스가 비정상 종료한다.
+// v1.32 (M0-1202-C): --once 에 「요구」 구역을 stdout 으로 1회 출력 —
+// PR 본문 실측 증거 캡처용. 네트워크 호출 없음 (ledger + queue dir 만 읽음).
 if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
   process.stderr.write('[ci-watch:once] imports ok\n');
+  try {
+    const nowMs = Date.now();
+    const reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs });
+    let allJson = null;
+    try { allJson = readAllJson(); } catch { /* ignore */ }
+    const termW = process.stdout.columns || 120;
+    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW });
+    for (const ln of lines) process.stdout.write(ln + '\n');
+  } catch (e) {
+    process.stderr.write(`[ci-watch:once] reqs render failed: ${e.message}\n`);
+  }
   process.exit(0);
 }
 

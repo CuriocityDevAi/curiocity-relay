@@ -1,0 +1,381 @@
+// scripts/watch/reqs-view.mjs — M0-1202-C (ci-watch 요구 구역 R3)
+// plan: plans/ci-watch-reqs-20261202.md §7 + 승인 시안 요소 (Kyu 16:49 · 16:54)
+//
+// 데이터 실존 원칙(Kyu 16:17):
+//   - 원장(ledger/reqs.jsonl + reqs-events.jsonl) 에서만 읽는다.
+//   - 데이터 없는 칸은 렌더하지 않는다. "다음 깨어남" 같은 출처 없는 칸은 아예 그리지 않음.
+//   - 원장 파일이 없거나 깨지면 "요구 (원장 미생성/오류)" 한 줄만.
+//
+// 데이터 수집은 collectReqsData(repoRoot, {nowMs}) — fs/git 접근.
+// 렌더는 renderReqsSection({data, allJson, nowMs, termW}) — 순수. 테스트 주입 가능.
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { displayWidth, padEndWidth, truncateWidth } from './text-width.mjs';
+
+const C = {
+  reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m',
+  red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m',
+};
+const col = (t, ...codes) => codes.join('') + t + C.reset;
+
+export const REQS_DEFAULT_ROWS = 8;
+// 이관 범위: 11-30 이후 (plan §8)
+export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
+
+// ─── ledger I/O ────────────────────────────────────────────────────────────
+
+export function parseJsonl(text) {
+  if (!text) return [];
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    try { out.push(JSON.parse(line)); } catch { /* skip bad line */ }
+  }
+  return out;
+}
+
+export function readLedger(repoRoot) {
+  const reqsPath = join(repoRoot, 'ledger', 'reqs.jsonl');
+  const eventsPath = join(repoRoot, 'ledger', 'reqs-events.jsonl');
+  if (!existsSync(reqsPath)) return { ok: false, reason: '원장 미생성' };
+  try {
+    const reqs = parseJsonl(readFileSync(reqsPath, 'utf8'));
+    const events = existsSync(eventsPath)
+      ? parseJsonl(readFileSync(eventsPath, 'utf8'))
+      : [];
+    if (reqs.length === 0) return { ok: false, reason: '원장 미생성' };
+    return { ok: true, reqs, events };
+  } catch (e) {
+    return { ok: false, reason: `원장 오류 (${String(e.message).slice(0, 40)})` };
+  }
+}
+
+export function scanIssuedIds(repoRoot) {
+  const queueDir = join(repoRoot, 'queue');
+  const issued = new Map();
+  if (!existsSync(queueDir)) return issued;
+  let hubs;
+  try { hubs = readdirSync(queueDir); } catch { return issued; }
+  for (const hub of hubs) {
+    const hubDir = join(queueDir, hub);
+    try { if (!statSync(hubDir).isDirectory()) continue; } catch { continue; }
+    let files;
+    try { files = readdirSync(hubDir); } catch { continue; }
+    for (const f of files) {
+      const m = f.match(/^(R\d{3})\.md$/);
+      if (m) issued.set(m[1], hub);
+    }
+  }
+  return issued;
+}
+
+function gitLastCommit(repoRoot, path) {
+  try {
+    const out = execFileSync('git',
+      ['log', '-1', '--format=%H %ct', '--', path],
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (!out) return null;
+    const [sha, ct] = out.split(/\s+/);
+    const n = Number(ct);
+    if (!Number.isFinite(n)) return null;
+    return { sha, atMs: n * 1000 };
+  } catch {
+    return null;
+  }
+}
+
+export function collectReqsData({ repoRoot, nowMs }) {
+  const ledger = readLedger(repoRoot);
+  if (!ledger.ok) return { ok: false, reason: ledger.reason };
+  const issuedIds = scanIssuedIds(repoRoot);
+  const ledgerInfo = gitLastCommit(repoRoot, 'ledger/reqs.jsonl');
+  const queueInfo = gitLastCommit(repoRoot, 'queue');
+  const preTransferMissing = estimatePreTransferMissing(repoRoot, ledger.reqs);
+  return {
+    ok: true,
+    reqs: ledger.reqs,
+    events: ledger.events,
+    issuedIds,
+    ledgerSha: ledgerInfo?.sha || null,
+    ledgerAtMs: ledgerInfo?.atMs || null,
+    lastIssueAtMs: queueInfo?.atMs || null,
+    preTransferMissing,
+    nowMs,
+  };
+}
+
+export function estimatePreTransferMissing(repoRoot, reqs) {
+  const ledgerDir = join(repoRoot, 'ledger');
+  if (!existsSync(ledgerDir)) return 0;
+  let files;
+  try { files = readdirSync(ledgerDir); } catch { return 0; }
+  const referenced = new Set(
+    reqs.map(r => (r.source || '').split('#')[0].replace(/^ledger\//, ''))
+  );
+  let miss = 0;
+  for (const f of files) {
+    if (!/^decision-.*-2026(10|11)\d{2}/.test(f)) continue;
+    if (!referenced.has(f)) miss++;
+  }
+  return miss;
+}
+
+// ─── pure classification / sort ────────────────────────────────────────────
+
+export function classifyReq(req, issuedIds) {
+  const st = req.state_manual;
+  if (st === '완료') return '완료';
+  if (st === '보류') return '보류';
+  if (st === '실기') return '실기';
+  if (st === '대체됨') return '대체됨';
+  if (issuedIds?.has?.(req.id)) return '발부';
+  return '미발부';
+}
+
+export function askedAtMs(req) {
+  if (!req?.asked_at) return null;
+  const t = new Date(req.asked_at).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+export function askedDateShort(req) {
+  if (!req?.asked_at) return '';
+  const m = String(req.asked_at).match(/^\d{4}-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}` : '';
+}
+
+export function pendingDays(req, nowMs) {
+  const t = askedAtMs(req);
+  if (t === null) return null;
+  return Math.max(0, (nowMs - t) / 86_400_000);
+}
+
+export function sortReqs(reqs, issuedIds) {
+  const priRank = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  return [...reqs].sort((a, b) => {
+    const ra = priRank[a.priority] ?? 9;
+    const rb = priRank[b.priority] ?? 9;
+    if (ra !== rb) return ra - rb;
+    const dotA = a.redot_count || 0;
+    const dotB = b.redot_count || 0;
+    if (dotA !== dotB) return dotB - dotA;
+    const ta = askedAtMs(a) || 0;
+    const tb = askedAtMs(b) || 0;
+    return ta - tb; // older asked_at = longer pending → earlier
+  });
+}
+
+export function computeHeadCounts(reqs, issuedIds) {
+  let 미완 = 0, 미발부 = 0, 보류 = 0, redot = 0;
+  for (const r of reqs) {
+    const st = r.state_manual;
+    if (st !== '완료' && st !== '대체됨') 미완++;
+    if (st === '보류') 보류++;
+    else if (st === null && !issuedIds?.has?.(r.id)) 미발부++;
+    redot += r.redot_count || 0;
+  }
+  return { 미완, 미발부, 보류, redot };
+}
+
+export function groupWaitReasons(reqs, issuedIds) {
+  const counts = new Map();
+  let missing = 0;
+  for (const r of reqs) {
+    if (!(r.state_manual === null && !issuedIds?.has?.(r.id))) continue;
+    const wr = r.wait_reason;
+    if (!wr || !wr.code) { missing++; continue; }
+    counts.set(wr.code, (counts.get(wr.code) || 0) + 1);
+  }
+  return { counts, missing };
+}
+
+export function anyHubRunning(hubs) {
+  if (!hubs) return false;
+  for (const k of Object.keys(hubs)) {
+    if (hubs[k]?.current) return true;
+  }
+  return false;
+}
+
+export function sendableUnissued(reqs, issuedIds) {
+  const out = [];
+  for (const r of reqs) {
+    if (!(r.state_manual === null && !issuedIds?.has?.(r.id))) continue;
+    const code = r.wait_reason?.code;
+    if (code === 'Kyu' || code === '보류') continue;
+    out.push(r);
+  }
+  return out;
+}
+
+// ─── age formatting ────────────────────────────────────────────────────────
+
+export function ageSec(nowMs, atMs) {
+  if (!atMs) return null;
+  return Math.max(0, Math.round((nowMs - atMs) / 1000));
+}
+
+export function fmtAgeShort(sec) {
+  if (sec === null || sec === undefined) return '';
+  if (sec < 60) return `${sec}초 전`;
+  if (sec < 3600) return `${Math.round(sec / 60)}분 전`;
+  if (sec < 86400) return `${Math.round(sec / 3600)}시간 전`;
+  return `${Math.round(sec / 86400)}일 전`;
+}
+
+export function headColorForAge(sec) {
+  if (sec === null || sec === undefined) return '';
+  if (sec > 300) return C.yellow;
+  if (sec > 60) return C.dim;
+  return '';
+}
+
+// ─── rendering ─────────────────────────────────────────────────────────────
+
+function padHead(prefix, W) {
+  const w = displayWidth(prefix);
+  const fill = '─'.repeat(Math.max(0, W - 1 - w));
+  return prefix + fill;
+}
+
+export function renderReqsSection({ data, allJson, nowMs, termW = 120 }) {
+  const W = Math.max(termW || 120, 60);
+  const lines = [];
+
+  if (!data || !data.ok) {
+    const reason = (data && data.reason) || '원장 미생성';
+    const prefix = `─ 요구 (${reason}) `;
+    lines.push(col(padHead(prefix, W), C.bold, C.dim));
+    return lines;
+  }
+
+  const { reqs, issuedIds, ledgerSha, ledgerAtMs, lastIssueAtMs, preTransferMissing } = data;
+  const head = computeHeadCounts(reqs, issuedIds);
+
+  // ── 머리: N건 · 미완 · 미발부 · 보류 · 🔴 · 원장 <sha> · <n초 전> ──
+  const headParts = [
+    `${reqs.length}건`,
+    `미완 ${head.미완}`,
+    `미발부 ${head.미발부}`,
+    `보류 ${head.보류}`,
+    `🔴 ${head.redot}`,
+  ];
+  let headTxt = `─ 요구 (${headParts.join(' · ')})`;
+  if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
+  const lSec = ageSec(nowMs, ledgerAtMs);
+  if (lSec !== null) headTxt += ` · ${fmtAgeShort(lSec)}`;
+  headTxt += ' ';
+  const ageColor = headColorForAge(lSec);
+  const headLine = ageColor
+    ? col(padHead(headTxt, W), C.bold, ageColor)
+    : col(padHead(headTxt, W), C.bold);
+  lines.push(headLine);
+
+  // ── 오케 줄: 마지막 발부 · 미발부 이유 그룹 · ⚠이유없음 ──
+  const orchChunks = [];
+  const iSec = ageSec(nowMs, lastIssueAtMs);
+  if (iSec !== null) orchChunks.push(`마지막 발부 ${fmtAgeShort(iSec)}`);
+  const { counts: waitCounts, missing: waitMissing } = groupWaitReasons(reqs, issuedIds);
+  if (waitCounts.size > 0) {
+    const order = ['Kyu', '보류', '결과', '순서'];
+    const parts = [];
+    for (const c of order) if (waitCounts.has(c)) parts.push(`${c} ${waitCounts.get(c)}`);
+    for (const [k, v] of waitCounts) if (!order.includes(k)) parts.push(`${k} ${v}`);
+    if (parts.length) orchChunks.push(`대기: ${parts.join(' · ')}`);
+  }
+  if (waitMissing > 0) orchChunks.push(col(`⚠이유없음 ${waitMissing}`, C.yellow));
+  if (orchChunks.length) {
+    lines.push('  ' + col(orchChunks.join('  '), C.dim));
+  }
+
+  // ── ⚠ 놀고 있는 허브 ──
+  const idle = !anyHubRunning(allJson?.hubs);
+  const sendable = sendableUnissued(reqs, issuedIds);
+  if (idle && sendable.length >= 1) {
+    const sample = sendable.slice(0, 3).map(r => r.id).join(', ');
+    const warn = `⚠ 놀고 있는 허브 · 보낼 수 있는 미발부 ${sendable.length}건 (예: ${sample})`;
+    lines.push('  ' + col(warn, C.red, C.bold));
+  }
+
+  // ── 8줄 기본 ──
+  const sorted = sortReqs(reqs, issuedIds);
+  const shown = sorted.slice(0, REQS_DEFAULT_ROWS);
+  for (const r of shown) {
+    lines.push(renderRow(r, { nowMs, issuedIds }));
+  }
+
+  // ── 하단: 이관 범위 ──
+  lines.push('  ' + col(
+    `이관 범위: ${TRANSFER_CUTOFF_DATE_ISO} 이후 · 이전 미이관 ${preTransferMissing}`,
+    C.dim,
+  ));
+
+  return lines;
+}
+
+// 열 폭(디스플레이 폭). 한글 2칸 규칙(CW-RENDER) 준수.
+// 🧪 | ID | P? | 🔴 | 분류 | 제목 | 요청 | 상태 | 경과 | 이유 | ✎
+const COL_ORIGIN = 2;
+const COL_ID = 4;
+const COL_PRI = 2;
+const COL_DOT = 8;
+const COL_CAT = 8;
+const COL_TITLE = 36;
+const COL_ASKED = 6;
+const COL_STATUS = 6;
+const COL_PEND = 7;
+const COL_WAIT = 8;
+
+export function renderRow(req, { nowMs, issuedIds }) {
+  const status = classifyReq(req, issuedIds);
+  const originCell = req.origin === '설계심' ? '🧪' : '  ';
+
+  const idCell = padEndWidth(req.id || '', COL_ID);
+  const priCell = padEndWidth(req.priority || '', COL_PRI);
+
+  const dotCount = req.redot_count || 0;
+  let dotRaw = '';
+  if (dotCount === 1) dotRaw = '🔴';
+  else if (dotCount === 2) dotRaw = '🔴🔴';
+  else if (dotCount === 3) dotRaw = '🔴🔴🔴';
+  else if (dotCount > 3) dotRaw = `🔴×${dotCount}`;
+  const dotCell = padEndWidth(dotRaw, COL_DOT);
+
+  const catCell = padEndWidth(truncateWidth(req.cat || '', COL_CAT), COL_CAT);
+  const titleCell = padEndWidth(truncateWidth(req.title || '', COL_TITLE), COL_TITLE);
+  const askedCell = padEndWidth(askedDateShort(req), COL_ASKED);
+
+  let statusRaw;
+  if (status === '미발부') statusRaw = col('미발부', C.red);
+  else if (status === '발부') statusRaw = col('발부', C.yellow);
+  else if (status === '실기') statusRaw = col('실기', C.cyan);
+  else if (status === '완료') statusRaw = col('완료', C.green);
+  else if (status === '보류') statusRaw = col('보류', C.dim);
+  else statusRaw = status;
+  const statusCell = padEndWidth(statusRaw, COL_STATUS);
+
+  let pendRaw = '';
+  if (status === '미발부' || status === '발부') {
+    const d = pendingDays(req, nowMs);
+    if (d !== null) {
+      const s = `${d.toFixed(1)}일`;
+      pendRaw = d >= 1 ? col(s, C.red) : col(s, C.dim);
+    }
+  }
+  const pendCell = padEndWidth(pendRaw, COL_PEND);
+
+  let waitRaw = '';
+  if (status === '미발부' && req.wait_reason?.code) {
+    waitRaw = req.wait_reason.code;
+  }
+  const waitCell = padEndWidth(truncateWidth(waitRaw, COL_WAIT), COL_WAIT);
+
+  const editCount = req.edit_count || 0;
+  const editCell = editCount > 0 ? col(`✎${editCount}`, C.dim) : '';
+
+  const originPadded = padEndWidth(originCell, COL_ORIGIN);
+  return '  ' + [originPadded, idCell, priCell, dotCell, catCell, titleCell, askedCell, statusCell, pendCell, waitCell, editCell].join(' ');
+}
