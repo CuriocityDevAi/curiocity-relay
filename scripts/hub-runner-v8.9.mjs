@@ -1,6 +1,17 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.9.mjs · M1-1201-L · v8.9.0 · M1-1202-B · v8.9.1
+// scripts/hub-runner-v8.9.mjs · M1-1201-L · v8.9.0 · M1-1202-B · v8.9.1 · M1-1202-D · v8.9.2
 // v8.8 기반 + claim push 재시도 + exit 파일 우선 dispatch 보류 해제
+// v8.9.2 (M1-1202-D): 허브 멈춤 자동 이어가기 + all.json stuck/awake_s/slept_s 발행.
+//   ① **자동 이어가기 (kind=api_error)**: detectHubStuck 이 api_error 반환 && 같은 kind 로 2분+ 유지 →
+//      pane 에 `continue` 1회 송신. 같은 ID 최대 2회. 3번째 감지 → claim blocked (note 에 첫 오류 라인).
+//   ② **자동 이어가기 (kind=idle_no_landing)**: 5분+ 불변 shell prompt 감지 → pane 에
+//      `계속 진행해서 끝까지 마치고 리포트 쓰고 /exit 해줘` 1회. 다시 5분+ 유지 → blocked.
+//      asking_user 는 건드리지 않음 (로그만 · 기존대로).
+//   ③ **all.json hubs[hub] 신필드 (ci-watch 계약)**: stuck · awake_s · slept_s · budget_s 발행.
+//      stuck 은 `{kind, line, since, actions:[{at,what}], resolved_at?}` — 그 ID done 전까지 유지.
+//      awake_s · slept_s 는 그 ID 시작 뒤 깨어 있던/잠든 초.
+//   ④ **runner-status push 실패 로그 개선**: pushHeartbeatIfDue 의 git push 가 실패하면
+//      stderr 를 캡처해 1 줄 요약 + non-fast-forward 면 fetch + 1회 재시도.
 // v8.9.1 (M1-1202-B): 중간 보고 판정 협소화 — 첫 줄 [중간 보고]/[진행 중] 접두어만.
 //
 // v8.9 신규 (M1-1201-L):
@@ -164,7 +175,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseModelLine } from './lib/parse-model-line.mjs';
-import { evaluateIdleNoLanding } from './lib/detect-stuck.mjs';
+import { evaluateIdleNoLanding, extractErrorLine, evaluateAutoContinue } from './lib/detect-stuck.mjs';
 import { hasApiErrorInTail, shouldSendContinue } from './lib/enter-check.mjs';
 import {
   isCmuxUnknown,
@@ -275,7 +286,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.9.0';
+const RUNNER_VERSION = 'v8.9.2';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.7.mjs';
@@ -416,7 +427,10 @@ const hubDecisions = new Map();
 const queueSeen = new Set();
 // v6.8 REQ1: 멈춤 감지
 const hubPaneHistory = new Map(); // hub → { screen, firstSeenAt }
-const hubStuckState = new Map();  // hub → { kind, since, tail } | null
+const hubStuckState = new Map();  // hub → { kind, since, tail, line, actions:[{at,what}], resolved_at?, id } | null
+// M1-1202-D: 자동 이어가기 상태 (id 별 continue/text 횟수 · 최초 감지 시각)
+//   key: hub → { id, kind, firstSeenAt (ms|null), actions, line }
+const hubAutoContinueState = new Map();
 // v6.8 REQ2: 상태 보고
 let lastHeartbeatPushedAt = 0;
 let lastError = null; // 마지막 에러 한 줄
@@ -563,6 +577,9 @@ const SELFTEST_BUG5_UNTRACKED_PULL = argv.includes('--selftest-bug5-untracked-pu
 // M3-1130-AC (v8.8.0): 프롬프트 파일 전달 + 이어쓰기 복구 셀프테스트
 const SELFTEST_PROMPT_FILE = argv.includes('--selftest-prompt-file');
 const SELFTEST_CONTINUATION_STUCK = argv.includes('--selftest-continuation-stuck');
+// M1-1202-D (v8.9.2): 자동 이어가기 + all.json stuck/awake_s/slept_s 셀프테스트
+const SELFTEST_STUCK_AUTO = argv.includes('--selftest-stuck-auto');
+const SELFTEST_ALL_JSON_STUCK = argv.includes('--selftest-all-json-stuck');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -648,7 +665,9 @@ if (
   !SELFTEST_BUG4_SHELL_REPORT_DONE &&
   !SELFTEST_BUG5_UNTRACKED_PULL &&
   !SELFTEST_PROMPT_FILE &&
-  !SELFTEST_CONTINUATION_STUCK
+  !SELFTEST_CONTINUATION_STUCK &&
+  !SELFTEST_STUCK_AUTO &&
+  !SELFTEST_ALL_JSON_STUCK
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -3135,7 +3154,9 @@ function detectHubStuck(hub, busyItem, config) {
 
   // 1) api_error: 화면에 오류 패턴
   if (API_ERROR_RE.test(tail15)) {
-    return { kind: 'api_error', since: sinceNow, tail: tail15 };
+    // M1-1202-D: 첫 오류 라인 ≤80자 추출 → stuck.line · claim note 에 사용
+    const line = extractErrorLine(tail15);
+    return { kind: 'api_error', since: sinceNow, tail: tail15, line };
   }
 
   const pSt = detectPaneState(config.cmux_bin, layout, hub);
@@ -3149,7 +3170,7 @@ function detectHubStuck(hub, busyItem, config) {
     } else if (now - prev.firstSeenAt >= STUCK_ASKING_STALE_MS) {
       const lastFew = lines.filter(l => l.trim()).slice(-5).join('\n');
       if (ASKING_USER_RE.test(lastFew)) {
-        return { kind: 'asking_user', since: sinceNow, tail: tail15 };
+        return { kind: 'asking_user', since: sinceNow, tail: tail15, line: '' };
       }
     }
     return null;
@@ -3167,7 +3188,10 @@ function detectHubStuck(hub, busyItem, config) {
     });
     hubPaneHistory.set(hub, history || { screen, firstSeenAt: now });
     if (result) {
-      return { kind: 'idle_no_landing', since: sinceNow, tail: tail15 };
+      // M1-1202-D: 화면 마지막 비어있지 않은 라인 ≤80자 → stuck.line
+      const lastNonEmpty = lines.filter((l) => l.trim()).slice(-1)[0] || '';
+      const line = lastNonEmpty.trim().slice(0, 80);
+      return { kind: 'idle_no_landing', since: sinceNow, tail: tail15, line };
     }
     return null;
   }
@@ -3176,29 +3200,115 @@ function detectHubStuck(hub, busyItem, config) {
   return null;
 }
 
+// M1-1202-D: pane 에 continue 송신 (api_error → pane 이 shell/claude 중 어느 상태든 1줄+Enter).
+// cmux-split 가 아니거나 layout 없으면 조용히 skip (로그만 남김).
+function sendAutoContinueToPane(hub, config, text) {
+  if (config.display !== 'cmux-split' || !cmuxAlive(config.cmux_bin)) {
+    return { ok: false, reason: 'no-cmux-split' };
+  }
+  const layout = loadHubsLayout();
+  if (!layout) return { ok: false, reason: 'no-layout' };
+  // 개행 가드 — text 에 \n 있으면 거부 (zsh continuation 위험)
+  if (text.includes('\n')) return { ok: false, reason: 'newline-forbidden' };
+  const sent = sendPaneText(config.cmux_bin, layout, hub, text);
+  if (!sent) return { ok: false, reason: 'send-failed' };
+  // Enter
+  const enter = sendPaneKey(config.cmux_bin, layout, hub, 'Enter');
+  if (!enter) return { ok: false, reason: 'enter-failed' };
+  return { ok: true };
+}
+
+const IDLE_CONTINUE_TEXT = '계속 진행해서 끝까지 마치고 리포트 쓰고 /exit 해줘';
+
 function checkAllHubStuck(hubs, config) {
   for (const hub of hubs) {
     const busyItem = busy.get(hub);
     if (!busyItem) {
-      hubStuckState.set(hub, null);
+      // M1-1202-D: stuck 은 그 ID 가 done 되기 전까지 유지 (writeHeartbeat 가 수명 관리).
+      //   여기선 pane history · auto-continue 상태만 정리.
       hubPaneHistory.delete(hub);
+      hubAutoContinueState.delete(hub);
       continue;
     }
     // started claim 이 아직 done/report 없는지 확인
     const claim = readClaim(busyItem.id);
     if (!claim || claim.state === 'done' || claim.state === 'blocked' || claim.state === 'cancelled') {
       hubStuckState.set(hub, null);
+      hubAutoContinueState.delete(hub);
       continue;
     }
     const prevStuck = hubStuckState.get(hub);
     const stuck = detectHubStuck(hub, busyItem, config);
+    const nowIso = new Date().toISOString();
+
+    // --- M1-1202-D: 자동 이어가기 state machine ---
+    let autoPrev = hubAutoContinueState.get(hub);
+    // id 가 바뀌었으면 상태 리셋
+    if (!autoPrev || autoPrev.id !== busyItem.id) {
+      autoPrev = { id: busyItem.id, kind: null, firstSeenAt: null, actions: [], line: '' };
+    }
+    const decision = evaluateAutoContinue({
+      kind: stuck?.kind ?? null,
+      line: stuck?.line ?? '',
+      now: Date.now(),
+      state: autoPrev,
+    });
+    hubAutoContinueState.set(hub, { id: busyItem.id, ...decision.state });
+
+    // --- stuck 필드 발행 (ci-watch 계약) ---
     if (stuck) {
-      hubStuckState.set(hub, stuck);
-      if (!prevStuck || prevStuck.kind !== stuck.kind) {
+      // 유지된 kind 라면 since 보존 · 바뀌었거나 새로 감지됐으면 새 시각 기록.
+      const keepSince = prevStuck
+        && prevStuck.kind === stuck.kind
+        && prevStuck.id === busyItem.id
+        ? prevStuck.since
+        : stuck.since;
+      const mergedActions = decision.state?.actions || [];
+      hubStuckState.set(hub, {
+        id: busyItem.id,
+        kind: stuck.kind,
+        line: stuck.line || '',
+        since: keepSince,
+        actions: mergedActions,
+        tail: stuck.tail,
+        // resolved_at 은 kind 가 없어진 후에만 세팅
+      });
+      if (!prevStuck || prevStuck.kind !== stuck.kind || prevStuck.id !== busyItem.id) {
         log(hub, `허브 멈춤 감지 · kind=${stuck.kind} · id=${busyItem.id}`);
       }
-    } else {
-      hubStuckState.set(hub, null);
+    } else if (prevStuck && prevStuck.kind && prevStuck.id === busyItem.id && !prevStuck.resolved_at) {
+      // M1-1202-D: 풀려도 그 ID done 때까지 유지 · resolved_at 만 기록.
+      hubStuckState.set(hub, {
+        ...prevStuck,
+        actions: decision.state?.actions || prevStuck.actions || [],
+        resolved_at: nowIso,
+      });
+      log(hub, `허브 멈춤 해제 · kind=${prevStuck.kind} · id=${busyItem.id} · stuck 유지(resolved_at)`);
+    }
+    // 아예 stuck 이력 없고 현재도 아니면 null 유지 (설정 X).
+
+    // --- 액션 실행 ---
+    if (decision.action === 'continue') {
+      const r = sendAutoContinueToPane(hub, config, 'continue');
+      const msg = `자동 이어가기 · api_error · ${decision.logActionCount}회` + (r.ok ? '' : ` · 송신 실패(${r.reason})`);
+      log(hub, msg);
+      // stuck.actions 는 state 에서 이미 반영됨 (위 hubStuckState.set)
+    } else if (decision.action === 'continue-text') {
+      const r = sendAutoContinueToPane(hub, config, IDLE_CONTINUE_TEXT);
+      const msg = `자동 이어가기 · idle_no_landing · ${decision.logActionCount}회` + (r.ok ? '' : ` · 송신 실패(${r.reason})`);
+      log(hub, msg);
+    } else if (decision.action === 'blocked') {
+      const note = decision.note || '허브 멈춤 반복';
+      log(hub, `허브 멈춤 반복 · blocked 처리 · ${busyItem.id} · ${note}`);
+      enqueueClaim({
+        id: busyItem.id,
+        hub,
+        state: 'blocked',
+        note: `runner-${RUNNER_VERSION} · ${note}`,
+        blockedBy: 'oke',
+      });
+      // blocked 발행 후에는 이번 ID 에 대한 추가 조치 억제 — state 비우기
+      hubAutoContinueState.delete(hub);
     }
   }
 }
@@ -4078,14 +4188,36 @@ function writeHeartbeat(config) {
   const hubsPayload = Object.fromEntries(
     hubsToRun.map((hub) => {
       const base = busy.has(hub)
-        ? {
-            current: busy.get(hub).id,
-            started_at: new Date(busy.get(hub).startedAt).toISOString(),
-            model: busy.get(hub).model || null,
-            last_activity: hubLastActivity.get(hub) || null,
-          }
+        ? (() => {
+            const b = busy.get(hub);
+            // M1-1202-D: awake_s · slept_s · budget_s (ci-watch 계약).
+            //   started_at 이후 벽시계와 sleep-tracker 누적 시간으로 계산.
+            const startedAtMs = b.startedAt;
+            const startedIso = new Date(startedAtMs).toISOString();
+            const wallMs = Math.max(0, Date.now() - startedAtMs);
+            let sleptMs = 0;
+            try { sleptMs = sleepTracker.accumulatedSleepMs(startedIso); } catch { /* noop */ }
+            const awakeMs = Math.max(0, wallMs - sleptMs);
+            const budgetS = Math.round((config?.run_timeout_ms || DEFAULT_RUN_TIMEOUT_MIN * 60 * 1000) / 1000);
+            return {
+              current: b.id,
+              started_at: startedIso,
+              model: b.model || null,
+              last_activity: hubLastActivity.get(hub) || null,
+              awake_s: Math.round(awakeMs / 1000),
+              slept_s: Math.round(sleptMs / 1000),
+              budget_s: budgetS,
+            };
+          })()
         : { current: null, last_activity: hubLastActivity.get(hub) || null };
       if (suspectMap[hub]) base.suspect_done = suspectMap[hub];
+      // M1-1202-D: stuck 필드 — 현재 ID 의 stuck 이력이 있으면 노출 (resolved 포함).
+      const stuckRecord = hubStuckState.get(hub);
+      if (stuckRecord && stuckRecord.kind && stuckRecord.id === base.current) {
+        const { kind, line, since, actions, resolved_at } = stuckRecord;
+        base.stuck = { kind, line: line || '', since, actions: actions || [] };
+        if (resolved_at) base.stuck.resolved_at = resolved_at;
+      }
       return [hub, base];
     }),
   );
@@ -4170,10 +4302,27 @@ function pushHeartbeatIfDue() {
         } else {
           execFileSync('git', ['-C', STATUS_WT_PATH, 'commit', '-m', `chore(runner-${RUNNER_VERSION}): heartbeat`], { stdio: 'pipe' });
         }
-        execFileSync('git', ['-C', STATUS_WT_PATH, 'push', '--force', 'origin', `${STATUS_BRANCH}:${STATUS_BRANCH}`], { stdio: 'pipe' });
+        // M1-1202-D: stdio 'pipe' 로 stderr 캡처 → 실제 사유 로그 · non-fast-forward 면 fetch + 1회 재시도.
+        //   기존 코드는 e.message("Command failed: git ...") 만 로그 → 사유 유실. writeState 와 동일 패턴 적용.
+        const pushOnce = () => execFileSync(
+          'git', ['-C', STATUS_WT_PATH, 'push', '--force', 'origin', `${STATUS_BRANCH}:${STATUS_BRANCH}`],
+          { stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 },
+        );
+        try {
+          pushOnce();
+        } catch (e1) {
+          const stderr = (e1.stderr?.toString() || e1.stdout?.toString() || e1.message || '').trim();
+          log('heartbeat', `runner-status push 1차 실패: ${stderr.split('\n').slice(0, 2).join(' · ').slice(0, 300)}`);
+          try {
+            execFileSync('git', ['-C', STATUS_WT_PATH, 'fetch', 'origin', STATUS_BRANCH],
+              { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
+          } catch { /* fetch 자체 실패는 아래 push 결과 사유에 묻혀 들어감 */ }
+          pushOnce();
+        }
       }
     } catch (e) {
-      log('heartbeat', `runner-status push 실패: ${e.message.split('\n')[0]}`);
+      const stderr = (e.stderr?.toString() || e.stdout?.toString() || e.message || '').trim();
+      log('heartbeat', `runner-status push 실패: ${stderr.split('\n').slice(0, 2).join(' · ').slice(0, 300)}`);
     }
   }
   // status/ci/ → main branch (기존과 동일, REPO_ROOT)
@@ -5930,7 +6079,7 @@ process.stdin.resume();
       const hasClaudeChrome = CLAUDE_CHROME_RE.test(tail15);
       const isShellPrompt = SHELL_PROMPT_LINE_RE.test(lines.filter(l => l.trim()).slice(-1)[0] || '');
       if (hasClaudeChrome && !isShellPrompt && hasAsking) return { kind: 'asking_user', since: sinceNow, tail: tail15 };
-      if (isShellPrompt && busyMs >= STUCK_IDLE_MS) return { kind: 'idle_no_landing', since: sinceNow, tail: tail15 };
+      if (isShellPrompt && busyMs >= STUCK_IDLE_MIN_UNCHANGED_MS) return { kind: 'idle_no_landing', since: sinceNow, tail: tail15 };
       return null;
     }
     const apiScreen = `> Starting task\n> API Error: exceeded output length limit of 32000 tokens\n`;
@@ -5940,7 +6089,7 @@ process.stdin.resume();
     if (r1?.kind !== 'api_error') { console.error(`[selftest-stuck] FAIL api_error: ${JSON.stringify(r1)}`); process.exit(1); }
     const r2 = testKind('asking_user', askScreen);
     if (r2?.kind !== 'asking_user') { console.error(`[selftest-stuck] FAIL asking_user: ${JSON.stringify(r2)}`); process.exit(1); }
-    const r3 = testKind('idle_no_landing', idleScreen, STUCK_IDLE_MS + 1000);
+    const r3 = testKind('idle_no_landing', idleScreen, STUCK_IDLE_MIN_UNCHANGED_MS + 1000);
     if (r3?.kind !== 'idle_no_landing') { console.error(`[selftest-stuck] FAIL idle_no_landing: ${JSON.stringify(r3)}`); process.exit(1); }
     console.log(`[selftest-stuck] OK · api_error="${r1.kind}" · asking_user="${r2.kind}" · idle_no_landing="${r3.kind}"`);
     process.exit(0);
@@ -7671,6 +7820,123 @@ process.stdin.resume();
       console.error(`[selftest-continuation-stuck] FAIL · ${e.message}`);
       process.exit(1);
     }
+  })();
+
+} else if (SELFTEST_STUCK_AUTO) {
+  // M1-1202-D (v8.9.2): evaluateAutoContinue 를 가짜 시간/상태로 돌려 자동 이어가기 state machine 확인.
+  //   (a) api_error 2분 유지 → continue 1회
+  //   (b) 2회째 2분 더 유지 → continue 2회째
+  //   (c) 3회째 감지 → blocked (note 에 첫 오류 라인 포함)
+  //   (d) idle_no_landing → continue-text 1회 → 다음 감지 → blocked
+  (() => {
+    const T0 = 1_000_000;
+    const line80 = 'API Error: Stream idle timeout - partial response received';
+
+    // (a) 첫 감지 — kind 전환이므로 조치 없음, firstSeenAt = T0 기록.
+    let s = { id: 'M1-STUCK-TEST', kind: null, firstSeenAt: null, actions: [], line: '' };
+    let d = evaluateAutoContinue({ kind: 'api_error', line: line80, now: T0, state: s });
+    if (d.action !== 'none') { console.error(`[selftest-stuck-auto] FAIL · a0 action=${d.action} (expect none)`); process.exit(1); }
+    s = d.state;
+
+    // 1분 뒤 — 2분 미만 유지 → 아직 조치 없음.
+    d = evaluateAutoContinue({ kind: 'api_error', line: line80, now: T0 + 60_000, state: s });
+    if (d.action !== 'none') { console.error(`[selftest-stuck-auto] FAIL · a1 action=${d.action} (expect none · 1m<2m)`); process.exit(1); }
+    s = d.state;
+
+    // 2분 1초 뒤 — continue 1회.
+    d = evaluateAutoContinue({ kind: 'api_error', line: line80, now: T0 + 121_000, state: s });
+    if (d.action !== 'continue') { console.error(`[selftest-stuck-auto] FAIL · a2 action=${d.action} (expect continue)`); process.exit(1); }
+    if (d.logActionCount !== 1) { console.error(`[selftest-stuck-auto] FAIL · a2 count=${d.logActionCount} (expect 1)`); process.exit(1); }
+    s = d.state;
+
+    // 또 2분 뒤 — continue 2회째.
+    d = evaluateAutoContinue({ kind: 'api_error', line: line80, now: T0 + 121_000 + 121_000, state: s });
+    if (d.action !== 'continue') { console.error(`[selftest-stuck-auto] FAIL · a3 action=${d.action} (expect continue)`); process.exit(1); }
+    if (d.logActionCount !== 2) { console.error(`[selftest-stuck-auto] FAIL · a3 count=${d.logActionCount} (expect 2)`); process.exit(1); }
+    s = d.state;
+
+    // 또 2분 뒤 — 3회째 감지 → blocked.
+    d = evaluateAutoContinue({ kind: 'api_error', line: line80, now: T0 + 400_000, state: s });
+    if (d.action !== 'blocked') { console.error(`[selftest-stuck-auto] FAIL · a4 action=${d.action} (expect blocked)`); process.exit(1); }
+    if (!d.note || !d.note.includes(line80)) { console.error(`[selftest-stuck-auto] FAIL · a4 note=${d.note}`); process.exit(1); }
+
+    // (d) idle_no_landing — 첫 감지엔 state 전환, 조치 없음.
+    s = { id: 'M2-IDLE-TEST', kind: null, firstSeenAt: null, actions: [], line: '' };
+    d = evaluateAutoContinue({ kind: 'idle_no_landing', line: '% ', now: T0, state: s });
+    if (d.action !== 'none') { console.error(`[selftest-stuck-auto] FAIL · i0 action=${d.action} (expect none · kind transition)`); process.exit(1); }
+    s = d.state;
+    // 같은 kind 유지 — 즉시 continue-text (detectHubStuck 이 이미 5분 불변 강제).
+    d = evaluateAutoContinue({ kind: 'idle_no_landing', line: '% ', now: T0 + 1000, state: s });
+    if (d.action !== 'continue-text') { console.error(`[selftest-stuck-auto] FAIL · i1 action=${d.action} (expect continue-text)`); process.exit(1); }
+    if (d.logActionCount !== 1) { console.error(`[selftest-stuck-auto] FAIL · i1 count=${d.logActionCount}`); process.exit(1); }
+    s = d.state;
+    // 중간에 kind=null (resolved) 거친 뒤 다시 idle → 다시 kind 전환 → 조치 없음.
+    d = evaluateAutoContinue({ kind: null, line: '', now: T0 + 60_000, state: s });
+    s = d.state;
+    d = evaluateAutoContinue({ kind: 'idle_no_landing', line: '% ', now: T0 + 120_000, state: s });
+    if (d.action !== 'none') { console.error(`[selftest-stuck-auto] FAIL · i2 action=${d.action} (expect none · transition)`); process.exit(1); }
+    s = d.state;
+    // 같은 kind 유지 · texts=1 이상 → blocked.
+    d = evaluateAutoContinue({ kind: 'idle_no_landing', line: '% ', now: T0 + 130_000, state: s });
+    if (d.action !== 'blocked') { console.error(`[selftest-stuck-auto] FAIL · i3 action=${d.action} (expect blocked)`); process.exit(1); }
+
+    // asking_user 는 건드리지 않음.
+    s = { id: 'M3-ASK-TEST', kind: null, firstSeenAt: null, actions: [], line: '' };
+    d = evaluateAutoContinue({ kind: 'asking_user', line: '', now: T0, state: s });
+    if (d.action !== 'none') { console.error(`[selftest-stuck-auto] FAIL · ask action=${d.action} (expect none)`); process.exit(1); }
+
+    console.log('[selftest-stuck-auto] OK · api_error 2m→continue→2회→blocked · idle_no_landing 1회→blocked · asking_user 무개입');
+    process.exit(0);
+  })();
+
+} else if (SELFTEST_ALL_JSON_STUCK) {
+  // M1-1202-D: writeHeartbeat 로 생성한 all.json 에 stuck · awake_s · slept_s · budget_s 가
+  // 들어가고, stuck 은 kind=null 로 변해도 그 ID 가 busy 인 동안 유지 (resolved_at).
+  (() => {
+    const fakeId = `M1-v892-all-json-${Date.now()}`;
+    const origHeartbeat = existsSync(ALL_HEARTBEAT) ? readFileSync(ALL_HEARTBEAT, 'utf8') : null;
+    // busy 시뮬레이션 (hubsToRun 은 const · 비어 있을 때만 push)
+    if (!hubsToRun.includes('m1')) hubsToRun.push('m1');
+    const startedAt = Date.now() - 180_000; // 3분 전
+    busy.set('m1', { id: fakeId, startedAt, model: 'opus' });
+    hubStuckState.set('m1', {
+      id: fakeId,
+      kind: 'api_error',
+      line: 'API Error: Stream idle timeout - partial response received',
+      since: new Date(startedAt + 30_000).toISOString(),
+      actions: [{ at: new Date(startedAt + 150_000).toISOString(), what: 'continue' }],
+    });
+    try {
+      const cfg = { run_timeout_ms: 3600_000, heartbeat_ms: 30 * 60_000 };
+      writeHeartbeat(cfg);
+      const hb = JSON.parse(readFileSync(ALL_HEARTBEAT, 'utf8'));
+      const h = hb?.hubs?.m1;
+      if (!h) { console.error('[selftest-all-json-stuck] FAIL · hubs.m1 없음'); process.exit(1); }
+      if (typeof h.awake_s !== 'number' || h.awake_s < 100) { console.error(`[selftest-all-json-stuck] FAIL · awake_s=${h.awake_s}`); process.exit(1); }
+      if (typeof h.slept_s !== 'number') { console.error(`[selftest-all-json-stuck] FAIL · slept_s=${h.slept_s}`); process.exit(1); }
+      if (h.budget_s !== 3600) { console.error(`[selftest-all-json-stuck] FAIL · budget_s=${h.budget_s} (expect 3600)`); process.exit(1); }
+      if (!h.stuck || h.stuck.kind !== 'api_error') { console.error(`[selftest-all-json-stuck] FAIL · stuck=${JSON.stringify(h.stuck)}`); process.exit(1); }
+      if (!h.stuck.line || h.stuck.line.length > 80) { console.error(`[selftest-all-json-stuck] FAIL · stuck.line="${h.stuck.line}"`); process.exit(1); }
+      if (!Array.isArray(h.stuck.actions) || h.stuck.actions.length !== 1) { console.error(`[selftest-all-json-stuck] FAIL · actions=${JSON.stringify(h.stuck.actions)}`); process.exit(1); }
+
+      // 이제 resolved 상태로 전환 · stuck 유지 · resolved_at 추가
+      hubStuckState.set('m1', {
+        ...hubStuckState.get('m1'),
+        resolved_at: new Date().toISOString(),
+      });
+      writeHeartbeat(cfg);
+      const hb2 = JSON.parse(readFileSync(ALL_HEARTBEAT, 'utf8'));
+      const h2 = hb2?.hubs?.m1;
+      if (!h2.stuck || !h2.stuck.resolved_at) { console.error(`[selftest-all-json-stuck] FAIL · resolved_at 없음 · stuck=${JSON.stringify(h2.stuck)}`); process.exit(1); }
+      if (h2.stuck.kind !== 'api_error') { console.error(`[selftest-all-json-stuck] FAIL · kind 사라짐 · ${JSON.stringify(h2.stuck)}`); process.exit(1); }
+      console.log('[selftest-all-json-stuck] OK · stuck.kind=api_error · line≤80 · actions=1 · awake_s/slept_s/budget_s ✓ · resolved_at 유지 ✓');
+    } finally {
+      busy.delete('m1');
+      hubStuckState.delete('m1');
+      if (origHeartbeat != null) writeFileSync(ALL_HEARTBEAT, origHeartbeat, 'utf8');
+      else try { rmSync(ALL_HEARTBEAT, { force: true }); } catch { /* noop */ }
+    }
+    process.exit(0);
   })();
 
 } else {
