@@ -296,8 +296,13 @@ MEDUSA_ENV=(
 
 echo "▶ 명시 env · DB_DATABASE=$DB_DATABASE"
 
-echo "▶ medusa db:migrate"
-if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate 2>&1 | tail -3; then
+# M2-1202-F: --skip-scripts 로 commerce-core 의 apps/commerce-core/src/migration-scripts/
+# initial-data-seed.ts (EUR 리전·EUR/USD 가격 기본 상품) 자동 실행을 차단한다.
+# 실제 운영 DB 는 migration-scripts seed 가 적용되지 않으므로 설계심도 그 상태를 그대로 재현
+# (헌장 A1 "진짜 앱과 같게"). 이후 idr-seed.ts 의 ensureBaseSeed 가 깨끗한 DB 에
+# IDR 리전을 만들고, bootstrap 의 /admin/regions?limit=1 이 자연히 IDR 로 귀결된다.
+echo "▶ medusa db:migrate --skip-scripts"
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate --skip-scripts 2>&1 | tail -3; then
   echo "✗ migrate 실패" >&2
   exit 8
 fi
