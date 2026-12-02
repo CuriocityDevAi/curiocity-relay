@@ -1,5 +1,5 @@
-// scripts/test/reqs-view.test.mjs · M0-1202-C / M0-1202-F
-// 「요구」 구역 R3+R4 테스트 — plans/ci-watch-reqs-20261202.md §7 §3 §4.
+// scripts/test/reqs-view.test.mjs · M0-1202-C / M0-1202-F / M0-1202-G
+// 「요구」 구역 R3+R4+R6 테스트 — plans/ci-watch-reqs-20261202.md §7 §3 §4 §R6.
 //
 // 커버 (R3):
 //   T-EMPTY     원장 미생성 → "요구 (원장 미생성/오류)" 한 줄만 · 본문 0줄
@@ -22,6 +22,14 @@
 //   T-ANOMALY-PRIORITY-NOREASON priority 이벤트 reason 짧음 → no-reason
 //   T-HEAD-AGE-GREY           원장 61초 전 → dim(회색) 색
 //   T-HEAD-AGE-YELLOW         원장 301초 전 → yellow + ⚠ 원장 지연
+//
+// 커버 (R6):
+//   T-FILTER-CAT       filterCat 설정 시 해당 분류만 렌더
+//   T-FILTER-CAT-HEAD  filterCat 설정 시 머리줄에 "분류: X" 표시
+//   T-CURSOR-MARK      cursor 행에 ► 마커 표시 · 나머지 행에 없음
+//   T-DETAIL-RENDER    detailOpen=true → text_versions + 이벤트 이력 + wait_reason + source 렌더
+//   T-DETAIL-NODATA    없는 필드 → "없음" 표시 (지어내지 않기)
+//   T-NO-SECTION-DAMAGE 상세 열림 중 머리줄은 항상 유지 (다른 구역 손상 없음)
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,6 +49,8 @@ import {
   renderRow,
   computeReqAnomalies,
   renderHeader,
+  renderDetailPanel,
+  CAT_LIST,
   REQS_DEFAULT_ROWS,
 } from '../watch/reqs-view.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
@@ -471,4 +481,123 @@ test('T-HEAD-AGE-YELLOW · 원장 301초 전 → yellow + ⚠ 원장 지연', ()
 test('T-HEAD-AGE-NORMAL · 원장 10초 전 → 색 없음 · 원장 지연 없음', () => {
   const line = renderHeader(makeHeadArgs({ ageSec: 10 }));
   assert.ok(!/원장 지연/.test(stripAnsi(line)));
+});
+
+// ─── R6: 단축키 · 상세 · 필터 ────────────────────────────────────────────────
+
+const BUSY_ALL_JSON = { hubs: { m0: { current: 'M0-1202-G' } } };
+
+function makeReqsData(overrides = {}) {
+  return {
+    ok: true,
+    reqs: [
+      makeReq({ id: 'R001', cat: '설계심', priority: 'P0', wait_reason: { code: 'Kyu', text: 'x' } }),
+      makeReq({ id: 'R002', cat: 'POS',   priority: 'P1', wait_reason: { code: 'Kyu', text: 'x' } }),
+      makeReq({ id: 'R003', cat: '설계심', priority: 'P2', wait_reason: { code: 'Kyu', text: 'x' } }),
+    ],
+    events: [],
+    issuedIds: new Map(),
+    ledgerSha: 'abc1234',
+    ledgerAtMs: NOW_MS - 5_000,
+    lastIssueAtMs: null,
+    preTransferMissing: 0,
+    nowMs: NOW_MS,
+    ...overrides,
+  };
+}
+
+test('T-FILTER-CAT · filterCat 설정 시 해당 분류만 렌더', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: 'POS' });
+  const plain = stripAnsi(lines.join('\n'));
+  assert.ok(/R002/.test(plain), 'POS 분류 R002 포함');
+  assert.ok(!/R001/.test(plain), '설계심 R001 제외');
+  assert.ok(!/R003/.test(plain), '설계심 R003 제외');
+});
+
+test('T-FILTER-CAT-HEAD · filterCat 설정 시 머리줄에 "분류: X" 표시', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: '설계심' });
+  const head = stripAnsi(lines[0]);
+  assert.ok(/분류: 설계심/.test(head), '머리줄에 "분류: 설계심" 포함');
+});
+
+test('T-FILTER-CAT · CAT_LIST 는 enum 값 8개를 순서대로 포함', () => {
+  assert.equal(CAT_LIST.length, 8);
+  assert.equal(CAT_LIST[0], '설계심');
+  assert.equal(CAT_LIST[CAT_LIST.length - 1], '기타');
+});
+
+test('T-CURSOR-MARK · cursor=0 이면 첫 행에 ► 마커, 나머지 없음', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, cursor: 0 });
+  const rowLines = lines.filter(l => /R00/.test(stripAnsi(l)));
+  assert.ok(rowLines.length >= 1, '요구 행이 있어야 함');
+  assert.ok(/►/.test(rowLines[0]), '첫 행에 ► 마커 있어야 함');
+  for (const l of rowLines.slice(1)) {
+    assert.ok(!/►/.test(l), '나머지 행에 ► 없어야 함');
+  }
+});
+
+test('T-CURSOR-MARK · cursor=-1 이면 모든 행에 ► 없음', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, cursor: -1 });
+  for (const l of lines) {
+    assert.ok(!/►/.test(l), '커서 없을 때 ► 없음');
+  }
+});
+
+test('T-DETAIL-RENDER · detailOpen=true → text_versions · 이벤트 이력 · wait_reason · source 렌더', () => {
+  const req = makeReq({
+    id: 'R001',
+    cat: '설계심',
+    source: 'ledger/decision-sim-v2.md#A1',
+    wait_reason: { code: '결과', text: 'M3-1202-C' },
+    text_versions: ['초기 텍스트', '현재 텍스트'],
+  });
+  const events = [
+    { id: 'R001', type: 'add',      at: '2026-12-01T13:18:00+07:00', reason: '설계심 v2 승인(13:18)' },
+    { id: 'R001', type: 'priority', at: '2026-12-02T16:17:00+07:00', priority: 'P0', reason: '재확인 — storeport 이관 전 선착지 유지' },
+  ];
+  const lines = renderDetailPanel(req, events, { W: 120 });
+  const plain = stripAnsi(lines.join('\n'));
+
+  assert.ok(/R001 상세/.test(plain), '상세 헤더 ID 포함');
+  assert.ok(/출처:.*decision-sim-v2\.md/.test(plain), '출처 파일 경로 포함');
+  assert.ok(/대기 이유:.*결과/.test(plain), 'wait_reason code 포함');
+  assert.ok(/M3-1202-C/.test(plain), 'wait_reason text 포함');
+  assert.ok(/텍스트 이력/.test(plain), '텍스트 이력 섹션 있음');
+  assert.ok(/현재 텍스트/.test(plain), '현재 버전 텍스트 포함');
+  assert.ok(/초기 텍스트/.test(plain), '이전 버전 텍스트 포함');
+  assert.ok(/이벤트 이력/.test(plain), '이벤트 이력 섹션 있음');
+  assert.ok(/add/.test(plain), 'add 이벤트 타입 포함');
+  assert.ok(/priority/.test(plain), 'priority 이벤트 타입 포함');
+  assert.ok(/재확인/.test(plain), 'priority 이벤트 reason 포함');
+});
+
+test('T-DETAIL-NODATA · 없는 필드 → "없음" 표시', () => {
+  const req = makeReq({
+    id: 'R099',
+    source: null,
+    wait_reason: null,
+    text_versions: [],
+  });
+  const lines = renderDetailPanel(req, [], { W: 120 });
+  const plain = stripAnsi(lines.join('\n'));
+
+  assert.ok(/출처:.*없음/.test(plain), '출처 없을 때 "없음"');
+  assert.ok(/대기 이유:.*없음/.test(plain), 'wait_reason 없을 때 "없음"');
+  assert.ok(/텍스트 이력:.*없음/.test(plain), 'text_versions 없을 때 "없음"');
+  assert.ok(/이벤트 이력:.*없음/.test(plain), 'events 없을 때 "없음"');
+});
+
+test('T-NO-SECTION-DAMAGE · detailOpen=true 중 머리줄은 항상 첫 번째로 유지', () => {
+  const data = makeReqsData();
+  // cursor=0, detailOpen=true: 상세 패널이 열려도 헤더(머리줄)는 lines[0]
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, cursor: 0, detailOpen: true });
+  assert.ok(lines.length >= 2, '상세 패널이 비어 있지 않아야 함');
+  const head = stripAnsi(lines[0]);
+  assert.ok(/요구/.test(head), '첫 줄은 머리줄("요구")이어야 함');
+  const detailPart = stripAnsi(lines.slice(1).join('\n'));
+  assert.ok(/R001 상세/.test(detailPart), '상세 패널 렌더됨');
 });
