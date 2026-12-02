@@ -1,7 +1,7 @@
 {
   "id": "R0-1202-M",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-02T16:32:25.632Z",
-  "note": "runner-v8.8.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1202-M.log"
+  "state": "done",
+  "at": "2026-12-02T16:49:29.130Z",
+  "note": "runner-v8.8.0 복구 조기 착지 · report 안정 수거 · elapsed=17m · source=already-present · report_src=isolated"
 }
