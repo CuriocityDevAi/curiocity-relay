@@ -43,7 +43,8 @@ boot:
 teardown:
   on: [SIGINT, SIGTERM, EXIT]
 seed:
-  # storeport boot 에 포함(sim-boot-storeport.sh 가 medusa exec ./src/scripts/__sim-seed-tmp.ts 실행).
+  # R-S4-1: sim/apps/meros-pos-cd/seed/idr-seed.ts — IDR 매장형 상품 4종 (Rp 15,000~45,000).
+  # sim-boot-storeport.sh 가 이 파일을 worktree 에 복사해 medusa exec 로 실행.
   # 별도 seed 명령은 두지 않음.
   cmd: 'true'
 # M3-1201-H · admin 계정:

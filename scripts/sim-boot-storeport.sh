@@ -43,6 +43,7 @@ REF="origin/main"
 STOREPORT_MAIN="${HOME}/projects/storeport"
 WT_ROOT="${HOME}/projects/storeport-sim-wts"
 KEEP_WT=0
+SEED_SRC_OVERRIDE=""
 
 usage() {
   sed -n '3,30p' "$0"
@@ -56,6 +57,7 @@ while [[ $# -gt 0 ]]; do
     --ref) REF="${2:-}"; shift 2 ;;
     --storeport-main) STOREPORT_MAIN="${2:-}"; shift 2 ;;
     --worktree-root) WT_ROOT="${2:-}"; shift 2 ;;
+    --seed-src) SEED_SRC_OVERRIDE="${2:-}"; shift 2 ;;
     --keep-worktree) KEEP_WT=1; shift ;;
     -h|--help) usage ;;
     *) echo "unknown arg: $1" >&2; usage ;;
@@ -294,22 +296,28 @@ MEDUSA_ENV=(
 
 echo "▶ 명시 env · DB_DATABASE=$DB_DATABASE"
 
-echo "▶ medusa db:migrate"
-if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate 2>&1 | tail -3; then
+# M2-1202-F: --skip-scripts 로 commerce-core 의 apps/commerce-core/src/migration-scripts/
+# initial-data-seed.ts (EUR 리전·EUR/USD 가격 기본 상품) 자동 실행을 차단한다.
+# 실제 운영 DB 는 migration-scripts seed 가 적용되지 않으므로 설계심도 그 상태를 그대로 재현
+# (헌장 A1 "진짜 앱과 같게"). 이후 idr-seed.ts 의 ensureBaseSeed 가 깨끗한 DB 에
+# IDR 리전을 만들고, bootstrap 의 /admin/regions?limit=1 이 자연히 IDR 로 귀결된다.
+echo "▶ medusa db:migrate --skip-scripts"
+if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate --skip-scripts 2>&1 | tail -3; then
   echo "✗ migrate 실패" >&2
   exit 8
 fi
 
 # ─── seed ────────────────────────────────────────────────────────────────────
-# sim-seed.ts 를 worktree 안으로 복사해서 medusa exec 로 실행.
+# seed TS 를 worktree 안으로 복사해서 medusa exec 로 실행.
 # 복사 이유: medusa exec 는 프로젝트 상대 경로 스크립트를 로드. relay 의
-# scripts/sim-seed.ts 를 절대 경로로 주면 ts-node 가 tsconfig paths 해석 못 함.
-SEED_SRC="${SCRIPT_DIR}/sim-seed.ts"
+# seed 파일을 절대 경로로 주면 ts-node 가 tsconfig paths 해석 못 함.
+# R-S4-1: 기본 seed 를 IDR 매장형 어댑터 seed 로 교체.
+SEED_SRC="${SEED_SRC_OVERRIDE:-${SCRIPT_DIR}/../sim/apps/meros-pos-cd/seed/idr-seed.ts}"
 SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
 [[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
 cp "$SEED_SRC" "$SEED_DST"
 
-echo "▶ seed (region + sales_channel + stock_location + 상품 3 + register 1)"
+echo "▶ seed (IDR 상품 4종 · region + sales_channel + stock_location + register 1)"
 if ! "${MEDUSA_ENV[@]}" npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
   rm -f "$SEED_DST"
   echo "✗ seed 실패" >&2
