@@ -1,7 +1,7 @@
-// scripts/test/reqs-view.test.mjs · M0-1202-C
-// 「요구」 구역 R3 테스트 — plans/ci-watch-reqs-20261202.md §7 + Kyu 16:17 "데이터 실존".
+// scripts/test/reqs-view.test.mjs · M0-1202-C / M0-1202-F
+// 「요구」 구역 R3+R4 테스트 — plans/ci-watch-reqs-20261202.md §7 §3 §4.
 //
-// 커버:
+// 커버 (R3):
 //   T-EMPTY     원장 미생성 → "요구 (원장 미생성/오류)" 한 줄만 · 본문 0줄
 //   T-NODATA    데이터 없는 칸(예: 다음 깨어남) 렌더 0
 //   T-HEAD      미완 · 미발부 · 보류 · 🔴 집계 머리줄
@@ -11,6 +11,17 @@
 //   T-BUSY-HUB  허브 current 있음 → 경보 없음
 //   T-WAIT-GRP  미발부 wait_reason code 별 집계 + ⚠이유없음 수
 //   T-WIDTH     한글 폭 2칸(CW-RENDER) · 각 줄 터미널 폭 이내
+//
+// 커버 (R4):
+//   T-ANOMALY-ISSUED-NOQUE    state_manual='실기' + 큐 없음 → issued·no-queue
+//   T-ANOMALY-DONE-NOPR       state_manual='완료' + PR 없음 → done·no-pr
+//   T-ANOMALY-HOLD-RUN        state_manual='보류' + claim started → hold·running
+//   T-ANOMALY-HOLD-STALE      state_manual='보류' + hold 이벤트 7일 초과 → hold·stale
+//   T-ANOMALY-PR-MERGED-OPEN  mergedPrIds 있고 state_manual != '완료' → merged·open
+//   T-ANOMALY-REMENTION-NOMOVE 48h 내 remention + 상태 변화 없음 → nudged·still
+//   T-ANOMALY-PRIORITY-NOREASON priority 이벤트 reason 짧음 → no-reason
+//   T-HEAD-AGE-GREY           원장 61초 전 → dim(회색) 색
+//   T-HEAD-AGE-YELLOW         원장 301초 전 → yellow + ⚠ 원장 지연
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +39,8 @@ import {
   sendableUnissued,
   classifyReq,
   renderRow,
+  computeReqAnomalies,
+  renderHeader,
   REQS_DEFAULT_ROWS,
 } from '../watch/reqs-view.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
@@ -314,4 +327,148 @@ test('T-ANYHUB · 허브 current 판정', () => {
   assert.equal(anyHubRunning({ m0: { current: 'X' } }), true);
   assert.equal(anyHubRunning(null), false);
   assert.equal(anyHubRunning({}), false);
+});
+
+// ─── R4: computeReqAnomalies 7종 ──────────────────────────────────────────
+
+test('T-ANOMALY-ISSUED-NOQUE · state_manual=실기 + 큐 없음 → issued·no-queue', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '실기' })];
+  const result = computeReqAnomalies(reqs, [], { issuedIds: new Map(), nowMs: NOW_MS });
+  assert.deepEqual(result.get('R001'), ['issued·no-queue']);
+});
+
+test('T-ANOMALY-ISSUED-NOQUE · 큐 있으면 경보 없음', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '실기' })];
+  const result = computeReqAnomalies(reqs, [], {
+    issuedIds: new Map([['R001', 'm0']]), nowMs: NOW_MS,
+  });
+  assert.ok(!result.has('R001'));
+});
+
+test('T-ANOMALY-DONE-NOPR · state_manual=완료 + PR 없음 → done·no-pr', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '완료' })];
+  const result = computeReqAnomalies(reqs, [], { linkedPrIds: new Set(), nowMs: NOW_MS });
+  assert.ok(result.get('R001')?.includes('done·no-pr'));
+});
+
+test('T-ANOMALY-DONE-NOPR · PR 있으면 경보 없음', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '완료' })];
+  const result = computeReqAnomalies(reqs, [], {
+    linkedPrIds: new Set(['R001']), nowMs: NOW_MS,
+  });
+  assert.ok(!result.has('R001'));
+});
+
+test('T-ANOMALY-HOLD-RUN · state_manual=보류 + claim started → hold·running', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '보류' })];
+  const result = computeReqAnomalies(reqs, [], {
+    claimStates: new Map([['R001', 'started']]), nowMs: NOW_MS,
+  });
+  assert.ok(result.get('R001')?.includes('hold·running'));
+});
+
+test('T-ANOMALY-HOLD-STALE · 마지막 hold 이벤트 8일 전 → hold·stale', () => {
+  const holdAt = new Date(NOW_MS - 8 * 24 * 3600_000).toISOString();
+  const reqs = [makeReq({ id: 'R001', state_manual: '보류' })];
+  const events = [{ id: 'R001', type: 'hold', at: holdAt, reason: 'hold test reason' }];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(result.get('R001')?.includes('hold·stale'));
+});
+
+test('T-ANOMALY-HOLD-STALE · 마지막 hold 이벤트 3일 전 → 경보 없음', () => {
+  const holdAt = new Date(NOW_MS - 3 * 24 * 3600_000).toISOString();
+  const reqs = [makeReq({ id: 'R001', state_manual: '보류' })];
+  const events = [{ id: 'R001', type: 'hold', at: holdAt, reason: 'hold test reason' }];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(!result.get('R001')?.includes('hold·stale'));
+});
+
+test('T-ANOMALY-PR-MERGED-OPEN · mergedPrIds 있고 state != 완료 → merged·open', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: null })];
+  const result = computeReqAnomalies(reqs, [], {
+    mergedPrIds: new Set(['R001']), nowMs: NOW_MS,
+  });
+  assert.ok(result.get('R001')?.includes('merged·open'));
+});
+
+test('T-ANOMALY-PR-MERGED-OPEN · state=완료이면 경보 없음', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '완료' })];
+  const result = computeReqAnomalies(reqs, [], {
+    mergedPrIds: new Set(['R001']), linkedPrIds: new Set(['R001']), nowMs: NOW_MS,
+  });
+  assert.ok(!result.get('R001')?.includes('merged·open'));
+});
+
+test('T-ANOMALY-REMENTION-NOMOVE · 48h 내 remention + 상태 변화 없음 → nudged·still', () => {
+  const mentionAt = new Date(NOW_MS - 24 * 3600_000).toISOString(); // 24h ago
+  const reqs = [makeReq({ id: 'R001', state_manual: null })];
+  const events = [{ id: 'R001', type: 'remention', at: mentionAt, reason: 'Kyu 재언급' }];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(result.get('R001')?.includes('nudged·still'));
+});
+
+test('T-ANOMALY-REMENTION-NOMOVE · 48h 초과 remention → 경보 없음', () => {
+  const mentionAt = new Date(NOW_MS - 50 * 3600_000).toISOString(); // 50h ago
+  const reqs = [makeReq({ id: 'R001', state_manual: null })];
+  const events = [{ id: 'R001', type: 'remention', at: mentionAt, reason: 'Kyu 재언급' }];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(!result.get('R001')?.includes('nudged·still'));
+});
+
+test('T-ANOMALY-REMENTION-NOMOVE · remention 이후 state 변화 있으면 경보 없음', () => {
+  const mentionAt = new Date(NOW_MS - 24 * 3600_000).toISOString();
+  const changeAt = new Date(NOW_MS - 12 * 3600_000).toISOString();
+  const reqs = [makeReq({ id: 'R001', state_manual: '보류' })];
+  const events = [
+    { id: 'R001', type: 'remention', at: mentionAt, reason: 'Kyu 재언급' },
+    { id: 'R001', type: 'hold', at: changeAt, reason: 'v2 전 보류 결정으로 상태 변경됨' },
+  ];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(!result.get('R001')?.includes('nudged·still'));
+});
+
+test('T-ANOMALY-PRIORITY-NOREASON · priority 이벤트 reason 10자 미만 → no-reason', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: null })];
+  const events = [{ id: 'R001', type: 'priority', at: new Date(NOW_MS).toISOString(), reason: '짧음' }];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(result.get('R001')?.includes('no-reason'));
+});
+
+test('T-ANOMALY-PRIORITY-NOREASON · reason 충분하면 경보 없음', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: null })];
+  const events = [{ id: 'R001', type: 'priority', at: new Date(NOW_MS).toISOString(), reason: 'storeport 전환 전 선착지 유지로 P0 유지' }];
+  const result = computeReqAnomalies(reqs, events, { nowMs: NOW_MS });
+  assert.ok(!result.get('R001')?.includes('no-reason'));
+});
+
+// ─── R4: renderHeader 신선도 띠 ───────────────────────────────────────────
+
+function makeHeadArgs(overrides = {}) {
+  return {
+    totalCount: 10,
+    headCounts: { 미완: 8, 미발부: 5, 보류: 1, redot: 2 },
+    ledgerSha: 'abc1234',
+    ledgerAtMs: NOW_MS - (overrides.ageSec ?? 10) * 1000,
+    nowMs: NOW_MS,
+    W: 120,
+    ...overrides,
+  };
+}
+
+test('T-HEAD-AGE-GREY · 원장 61초 전 → dim(회색) 색 적용', () => {
+  const line = renderHeader(makeHeadArgs({ ageSec: 61 }));
+  assert.ok(/\x1b\[2m/.test(line), 'dim ANSI 코드 있어야 함');
+  assert.ok(!/\x1b\[33m/.test(line), 'yellow 코드 없어야 함');
+  assert.ok(!/원장 지연/.test(stripAnsi(line)), '원장 지연 텍스트 없어야 함');
+});
+
+test('T-HEAD-AGE-YELLOW · 원장 301초 전 → yellow + ⚠ 원장 지연', () => {
+  const line = renderHeader(makeHeadArgs({ ageSec: 301 }));
+  assert.ok(/\x1b\[33m/.test(line), 'yellow ANSI 코드 있어야 함');
+  assert.ok(/원장 지연/.test(stripAnsi(line)), '⚠ 원장 지연 텍스트 있어야 함');
+});
+
+test('T-HEAD-AGE-NORMAL · 원장 10초 전 → 색 없음 · 원장 지연 없음', () => {
+  const line = renderHeader(makeHeadArgs({ ageSec: 10 }));
+  assert.ok(!/원장 지연/.test(stripAnsi(line)));
 });
