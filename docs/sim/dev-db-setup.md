@@ -29,7 +29,24 @@ chmod 600 ~/.curiocity/dev-db.env
 
 권한 `600` 이 아니면 `sim-boot-storeport.sh` 가 거절한다.
 
-## 3. 확인
+## 3. pg_dump 버전 맞추기 (M1-1202-G)
+
+스크립트가 기동 시 개발 DB 서버 메이저 버전을 자동 감지해 맞는 `pg_dump` 를 고른다.
+개발 DB 가 PostgreSQL 18 이면 `postgresql@18` keg 가 필요하다.
+
+```
+# keg-only 설치 — 기존 postgresql@16 서비스·데이터에 영향 없음
+brew install postgresql@18
+```
+
+해당 버전 keg 가 없으면 스크립트가 fail-loud 로 종료하고 위 명령을 안내한다.
+
+덤프 버전이 로컬 PG 버전보다 높을 때(예: 개발 DB=18 · 로컬=16)는 호환 필터가
+자동 적용되어 `SET transaction_timeout` 등 하위 버전 미지원 구문을 제거한 뒤 복원한다.
+
+---
+
+## 4. 확인
 
 ```
 # 파일 권한 — 600 이어야 함
@@ -51,13 +68,13 @@ bash scripts/sim-try.sh
 
 파일을 지우고 다시 띄우면 `fallback_seed` 모드(주황 배지 "개발 DB 복사 아님 — 시험 상품").
 
-## 4. 지역은 IDR
+## 5. 지역은 IDR
 
 `sim-boot-storeport.sh` 부트스트랩이 `/admin/regions` 조회 결과에서 `currency_code='idr'`
 인 지역을 고른다 (첫 번째 아님). 복사본에 EUR 등 다른 지역이 함께 있어도 IDR 만 쓴다.
 없으면 fail-loud — 조용히 다른 통화로 넘어가지 않는다.
 
-## 5. 보안·격리
+## 6. 보안·격리
 
 - 개발 DB 에는 쓰기/마이그레이션/삭제 절대 없음 — `pg_dump` 로 읽기만.
 - 설계심 안의 모든 주문·변경은 복사본(`storeport_sim_<port>_<ts>`) 에만 쌓이고,
