@@ -16,6 +16,17 @@ export default async function idrSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   logger.info("[idr-seed] start · IDR 매장형 상품 4종 seed");
 
+  // Medusa initial-data-seed 가 migration 단계에 넣는 기본 상품(EUR/USD)을
+  // draft 로 전환 — POS 목록에서 보이지 않게(published 만 노출).
+  const productModule = container.resolve("product") as any;
+  const existingProds = await productModule.listProducts({ status: ["published"] });
+  if (existingProds.length > 0) {
+    await productModule.updateProducts(
+      existingProds.map((p: any) => ({ id: p.id, status: "draft" })),
+    );
+    logger.info(`[idr-seed] 기존 상품 ${existingProds.length}종 draft 전환`);
+  }
+
   const base = await ensureBaseSeed(container);
   logger.info(
     `[idr-seed] base: region=${base.region_id} channel=${base.sales_channel_id} loc=${base.stock_location_id}`,
