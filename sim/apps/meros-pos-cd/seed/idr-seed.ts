@@ -19,14 +19,22 @@ export default async function idrSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   logger.info("[idr-seed] start · IDR 매장형 상품 4종 seed");
 
-  // Medusa initial-data-seed 가 migration 단계에 넣는 기본 상품(EUR/USD)을
-  // 하드 삭제 — draft 전환은 POS GET /admin/products 에서 여전히 반환되므로 불충분.
+  // initial-data-seed 가 migration 에 넣은 기본 상품 하드 삭제.
   const productModule = container.resolve("product") as any;
   const existingProds = await productModule.listProducts({});
   if (existingProds.length > 0) {
     const ids = existingProds.map((p: any) => p.id);
     await deleteProductsWorkflow(container).run({ input: { ids } });
     logger.info(`[idr-seed] 기존 상품 ${existingProds.length}종 삭제 완료`);
+  }
+
+  // initial-data-seed 가 만든 EUR 리전을 삭제 — ensureBaseSeed 가 IDR 리전을 새로 만들게 함.
+  // GET /admin/regions?limit=1 → sim-boot-storeport.sh → POS bootstrap 에서 IDR 리전이 오도록.
+  const regionModule = container.resolve("region") as any;
+  const existingRegions = await regionModule.listRegions({});
+  if (existingRegions.length > 0) {
+    await regionModule.deleteRegions(existingRegions.map((r: any) => r.id));
+    logger.info(`[idr-seed] 기존 리전 ${existingRegions.length}종 삭제 완료`);
   }
 
   const base = await ensureBaseSeed(container);
