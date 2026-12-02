@@ -1,7 +1,8 @@
 {
   "id": "M3-1202-B",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-02T09:21:34.137Z",
-  "note": "runner-v8.8.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1202-B.log"
+  "state": "blocked",
+  "at": "2026-12-02T10:22:35.824Z",
+  "note": "timeout 60m · runner-v8.8.0 cmux-split · pane 유지 (C-c + /exit 전송) · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1202-B.log",
+  "blocked_by": "oke"
 }
