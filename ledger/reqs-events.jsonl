@@ -51,3 +51,4 @@
 {"at":"2026-12-02T07:20:00+07:00","id":"R041","type":"add","priority":"P1","reason":"12-02 QRIS 취소 스테이징 실기 라운드 — storeport #526 · M2-1202-B 머지 전 · M2-1202-D 추가 수정"}
 {"at": "2026-12-02T21:25:00+07:00", "id": "R042", "type": "add", "priority": "P1", "reason": "Kyu 21:17 — 러너는 api_error 감지만 하고 행동·발행 안 함(로그 13:44Z) · 60분 예산이 수면 보정이라 깨어 46분으로 계산 → M1-1202-D(러너) + M0-1202-E(ci-watch) 발부"}
 {"at": "2026-12-02T21:31:00+07:00", "id": "R039", "type": "wait", "reason": "Kyu 21:29 Q1~Q3 추천대로 — decision-cd-thankyou-q-20261202.md · R2·R3 발부"}
+{"at": "2026-12-02T21:36:00+07:00", "id": "R043", "type": "add", "priority": "P3", "reason": "Kyu 21:36 — 개발 DB 공개 접속(TCP Proxy) 켜는 중 확인 질문에서 나옴"}

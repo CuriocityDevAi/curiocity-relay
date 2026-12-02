@@ -13,3 +13,8 @@
 
 ## 상태
 구현 = M2-1202-F(부트스트랩 IDR) 회신 후 발부 · 대기 이유: 결과 "M2-1202-F" · Kyu 1회 설정(접속 정보 파일) 필요 — 프롬프트 착지 때 안내
+
+## 12-02 21:29~21:36 추가 (개발 DB 접속 경로)
+- 개발 DB(Railway 프로젝트 storeport · 환경 이름 "production" · 실제 매장 데이터 없음 = 개발기 — Kyu 21:36 확인)는 외부 접속이 꺼져 있었음 → 오케 제안 A(공개 TCP Proxy)/B(API로 상품만) 중 **Kyu A 선택**(21:31 "누가 설사 본다해도 아무런 지장없음").
+- Kyu 가 Postgres Settings → Networking → TCP Proxy :5432 켬 → `DATABASE_PUBLIC_URL` 생성 · 적용(Deploy) 시 Postgres 재시작.
+- 진짜 운영 환경 신설 + 현 환경 개발로 이름 변경 = R043(보류 · Kyu "나중에"). 그 뒤 설계심 복사 원천은 반드시 개발 환경 DB.
