@@ -131,6 +131,12 @@ const state = {
   editingBubbleId: null,
   editDraft: '',
   undoBubble: null,
+  // V-1 (M3-1202-D): 지도 노드 💬 클릭으로 열리는 말풍선 사이드 패널의 대상 스텝.
+  //   null = 닫힘. 숫자 = 그 step 의 말풍선 목록을 사이드 패널에 띄움.
+  bubbleSidePanelStep: null,
+  // V-1 (M3-1202-D): 지도 노드 사이 ＋ 클릭으로 열리는 EVENT 선택 메뉴 위치.
+  //   null = 닫힘. 숫자 i = boxes[i] 와 boxes[i+1] 사이.
+  insertMenuAt: null,
   // device = 기기 원본 크기 (config apps[].size) · frame = 보이는 프레임 크기.
   // 앱은 device 크기로 렌더 · transform:scale 로 frame 에 맞춰 축소/확대 (비율 유지 · 잘림 없음).
   device: {},
@@ -402,14 +408,6 @@ function toggleScreen(app) {
   render();
 }
 
-function toggleInsert(afterN) {
-  const tid = 'insert:' + afterN;
-  const idx = state.sel.findIndex((x) => x.testid === tid);
-  if (idx >= 0) state.sel.splice(idx, 1);
-  else state.sel.push({ app: 'shell', testid: tid, name: afterN + '·' + (afterN + 1) + '단계 사이 새 단계', kind: 'insert' });
-  render();
-}
-
 // ─────────────────────────── 스텝 점프 ────────────────────────────────────
 async function jumpToStep(n) {
   state.currentStep = n;
@@ -603,6 +601,10 @@ root.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     // M0-1201-A v3: 인라인 편집 중이면 먼저 편집만 취소.
     if (state.editingBubbleId != null) { cancelEditBubble(); return; }
+    // V-1: EVENT 선택 메뉴 열려 있으면 그것만 닫기.
+    if (state.insertMenuAt != null) { state.insertMenuAt = null; render(); return; }
+    // V-1: 말풍선 사이드 패널 열려 있으면 그것만 닫기.
+    if (state.bubbleSidePanelStep != null) { state.bubbleSidePanelStep = null; render(); return; }
     // 팝오버 input 포커스 중이면 팝오버만 닫기.
     if (e.target && e.target.id === 'draft-popover') { state.sel = []; state.draft = ''; render(); return; }
     state.armed = null; state.sel = []; state.pathOpen = false; state.propOpen = false; render(); return;
@@ -773,12 +775,19 @@ function render() {
     slots.propBanner.replaceChildren();
   }
 
-  // M0-1201-A v3: 지도 먼저 → 프레임 → 트레이스(선택) → 요약 → 되돌리기 토스트.
+  // M0-1201-A v3 + V-1 (M3-1202-D):
+  //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 오케 요약 → 되돌리기 토스트.
+  //   하단 "단계 기록" (renderSteps) 은 V-1 에서 제거 · 기능은 지도 노드로 이관.
   slots.map.replaceChildren(renderMap());
 
   renderFramesInto(slots.frames);
 
-  slots.steps.replaceChildren(renderSteps(stepBubs));
+  // V-1: "단계 기록" 영역 제거. steps 슬롯은 지도 노드 💬 아이콘으로 열리는 말풍선 사이드 패널 자리.
+  if (state.bubbleSidePanelStep != null) {
+    slots.steps.replaceChildren(renderBubbleSidePanel(state.bubbleSidePanelStep));
+  } else {
+    slots.steps.replaceChildren();
+  }
   slots.summary.replaceChildren(renderSummary(stepBubs));
 
   slots.undo.replaceChildren();
@@ -1405,17 +1414,31 @@ function renderMap() {
     }
   }
 
+  // V-1 (M3-1202-D): 노드 사이 ＋ 가 쓸 EVENT 목록.
+  //   출처 = 현재 path.events (paths.json · machine.js build 산출물). A4 — 셸은 앱 이름 모름.
+  //   중복 제거 후 그대로 노출. 빈 배열이면 ＋ 는 안내만 띄움.
+  const pathEvents = Array.isArray(curPath.events) ? Array.from(new Set(curPath.events)) : [];
+
   boxes.forEach((b, i) => {
     const walkedSteps = state.mapMode === 'screen'
       ? b.steps.map((s) => s.n)
       : (b.stepsForCell || []);
     const walked = walkedSteps.length > 0;
     const isCur = walkedSteps.includes(state.currentStep);
+    // V-1 (M3-1202-D): 지도 노드 = "단계 기록"의 카드. 노드마다 data-testid-map-node="step-N".
+    //   N = 걸은 첫 스텝. 걸은 적 없으면 box-i (jump 불가).
+    const firstWalkedStep = walked ? walkedSteps[0] : null;
+    const nodeTestId = firstWalkedStep != null ? ('step-' + firstWalkedStep) : ('box-' + i);
+    // V-1: 이 노드에 달린 말풍선 개수 — 걸은 step 들 중 말풍선이 있는 것만.
+    const nodeBubbles = walked
+      ? state.bubbles.filter((bb) => walkedSteps.includes(bb.step))
+      : [];
     // 칩 하나 (박스당 1칩 = 선택지 1). 상태 머신 전체 선택지는 범위 밖(모델 내 분지가
     // cells 와 1:1 이 아니기 때문). 단, 걸은 길 vs 안 걸은 길을 색/배지로 구분.
     const chip = h('span', {
       class: 'map-chip' + (walked ? ' walked' : '') + (isCur ? ' cur' : ''),
       'data-testid-map-chip': 'chip-' + i,
+      'data-testid-map-node': nodeTestId,
       'data-cell': b.cellId || '',
       title: b.cellId || '',
       onClick: () => {
@@ -1439,6 +1462,20 @@ function renderMap() {
     }, [
       walked ? h('span', { class: 'map-chip-num' }, walkedSteps.join(',')) : null,
       h('span', {}, b.head),
+      // V-1: 💬 N · 클릭 → 사이드 패널 (말풍선 달기·수정·삭제·되돌리기).
+      //   chip onClick(jump)과 분리하기 위해 stopPropagation.
+      nodeBubbles.length > 0
+        ? h('button', {
+            class: 'map-chip-bubble',
+            'data-testid-map-bubble-icon': 'bubble-icon-' + firstWalkedStep,
+            title: firstWalkedStep + '단계 말풍선 ' + nodeBubbles.length + '개',
+            onClick: (e) => {
+              e.stopPropagation();
+              state.bubbleSidePanelStep = firstWalkedStep;
+              render();
+            },
+          }, '💬 ' + nodeBubbles.length)
+        : null,
     ]);
     // 입력값 요약 (첫 걸음만).
     let dataLabel = '';
@@ -1455,11 +1492,26 @@ function renderMap() {
       backwardsAt.has(i) ? h('span', { class: 'map-back-arc', 'data-testid-map-back': 'back-' + i }, '↶') : null,
     ]);
     row.appendChild(box);
-    // 박스 간 화살표: 걸은 경로가 i→i+1 로 이어졌는가.
+    // 박스 간 ＋ 버튼 + 화살표.
     if (i < boxes.length - 1) {
       const nextWalked = state.mapMode === 'screen'
         ? boxes[i + 1].steps.length > 0
         : (boxes[i + 1].stepsForCell || []).length > 0;
+      // V-1: 사이 ＋ — 클릭 → EVENT 선택 메뉴 (현 path.events). 자유 입력 아님.
+      const insertWrap = h('span', { class: 'map-insert-wrap' }, [
+        h('button', {
+          class: 'map-insert-btn',
+          'data-testid-map-insert': 'insert-' + i,
+          title: (i + 1) + '·' + (i + 2) + ' 사이에 새 단계',
+          onClick: (e) => {
+            e.stopPropagation();
+            state.insertMenuAt = state.insertMenuAt === i ? null : i;
+            render();
+          },
+        }, '＋'),
+        state.insertMenuAt === i ? renderEventPicker(i, pathEvents) : null,
+      ]);
+      row.appendChild(insertWrap);
       const arrow = h('span', { class: 'map-arrow-forward' }, walked && nextWalked ? '→' : '·');
       row.appendChild(arrow);
     }
@@ -1471,107 +1523,52 @@ function renderMap() {
   ]);
 }
 
-function renderSelBar() {
-  const n = state.currentStep || '-';
-  return h('div', { class: 'sel-bar' }, [
-    h('div', { class: 'sel-list' }, [
-      h('div', { style: 'font-size:12px;font-weight:700;color:#7A5A00' }, `말풍선 대상 · ${n}단계 · ${state.sel.length}개 선택`),
-      ...state.sel.map((x) => {
-        const info = x.kind === 'screen' ? { ko: laneLabel(x.app) + ' 화면 전체', code: '(screen)', where: x.app }
-                     : x.kind === 'insert' ? { ko: x.name, code: '(insert)', where: '스텝 기록' }
-                     : nameOf(x.app, x.testid);
-        return h('div', { style: 'font-size:13px' }, [
-          h('b', {}, info.ko),
-          ' ', h('span', { style: 'font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#5E5E59' }, info.code),
-          ' · ', h('span', { style: 'color:#5E5E59' }, info.where),
-        ]);
-      }),
-    ]),
-    h('div', { class: 'sel-draft' }, [
-      h('textarea', {
-        id: 'draft', class: 'textarea', value: state.draft,
-        placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘',
-        onInput: (e) => { state.draft = e.target.value; },
-      }),
-      h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [
-        h('button', { class: 'save-btn', id: 'btn-save-bubble', onClick: () => saveBubble() }, '말풍선 달기  ⌘Enter'),
-        h('button', { class: 'clear-btn', id: 'btn-clear-sel', onClick: () => clearSel() }, '선택 해제'),
-      ]),
+// V-1 (M3-1202-D): 노드 사이 ＋ 가 띄우는 EVENT 선택 메뉴.
+//   path.events(중복 제거) 를 그대로 보여 주고 클릭 시 sel 에 kind='insert' 로 추가.
+//   자유 입력 아님(spec: machine.js EVENT 목록에서만).
+function renderEventPicker(i, pathEvents) {
+  const events = Array.isArray(pathEvents) ? pathEvents : [];
+  return h('div', {
+    class: 'map-insert-menu',
+    'data-testid-map-insert-menu': 'menu-' + i,
+    onClick: (e) => e.stopPropagation(),
+  }, [
+    h('div', { class: 'mim-title' }, (i + 1) + '·' + (i + 2) + ' 사이 · EVENT 고르기'),
+    events.length === 0
+      ? h('div', { class: 'mim-empty' }, '이 경로에 EVENT 가 없다 — paths.json 확인')
+      : h('div', { class: 'mim-list' }, events.map((ev) => h('button', {
+          class: 'mim-item',
+          'data-testid-map-insert-event': 'event-' + ev,
+          onClick: () => {
+            const tid = 'insert:' + (i + 1);
+            const idx = state.sel.findIndex((x) => x.testid === tid);
+            if (idx >= 0) state.sel.splice(idx, 1);
+            state.sel.push({
+              app: 'shell', testid: tid,
+              name: (i + 1) + '·' + (i + 2) + ' 사이 · ' + ev,
+              kind: 'insert', event: ev,
+            });
+            state.insertMenuAt = null;
+            render();
+          },
+        }, ev))),
+    h('div', { class: 'mim-foot' }, [
+      h('button', {
+        class: 'mim-close',
+        'data-testid-map-insert-close': 'close-' + i,
+        onClick: () => { state.insertMenuAt = null; render(); },
+      }, '닫기'),
     ]),
   ]);
 }
 
-// M0-1130-AJ REQ 4: 상단 경로 ↔ 하단 단계 기록 매핑.
-// 당장은 cells 시퀀스가 (step kind,testid) 와 결정론적으로 안 엮여 있으므로 placeholder 로:
-//   - 실제 단계 n 이 경로 cells 범위 안이면 "— 매핑 보류" (경로 밖 아님 · 확정 못 함)
-//   - 범위를 넘으면 "— 경로 밖"
-//   - 경로 미선택이면 "— 경로 미선택"
-// Kyu 디자인 확정 뒤 cell 매핑 테이블이 들어오면 ✓/✕ 로 확장한다.
-function stepPathMatch(n) {
-  const path = state.paths.find((p) => p.id === state.pathId);
-  const cells = Array.isArray(path?.cells) ? path.cells : null;
-  if (!path) return { mark: '—', text: '경로 미선택', kind: 'none' };
-  if (!cells || cells.length === 0) return { mark: '—', text: '경로에 cell 정보 없음', kind: 'none' };
-  if (n > cells.length) return { mark: '✕', text: n + '단계 > 경로 ' + cells.length + '칸 (경로 밖)', kind: 'off' };
-  return { mark: '—', text: '경로 ' + n + '번째 칸 (매핑 보류)', kind: 'pending' };
-}
-
-function renderSteps(stepBubs) {
-  const inner = h('div', { class: 'steps-inner' });
-  for (let i = 0; i < state.steps.length; i++) {
-    const s = state.steps[i];
-    const n = s.n;
-    if (i > 0) {
-      const insId = 'insert:' + (n - 1);
-      const on = state.sel.some((x) => x.testid === insId);
-      inner.appendChild(h('button', {
-        class: 'step-slot' + (on ? ' on' : ''), 'aria-label': '이 사이에 새 단계',
-        title: 'Shift + 클릭: 이 사이에 새 단계·새 화면',
-        'data-slot': String(n - 1),
-        onClick: (e) => { if (e.shiftKey) toggleInsert(n - 1); },
-      }, '＋'));
-    }
-    const count = state.bubbles.filter((b) => b.step === n).length;
-    const match = stepPathMatch(n);
-    const markColor = match.kind === 'off' ? '#8A4300' : match.kind === 'match' ? '#2F6B3A' : '#5E5E59';
-    inner.appendChild(h('button', {
-      class: 'step-card' + (n === state.currentStep ? ' cur' : ''),
-      'data-step': String(n), 'data-testid-step': 'step-' + n,
-      'data-match-kind': match.kind,
-      onClick: () => jumpToStep(n),
-    }, [
-      h('span', { style: 'display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#5E5E59' }, [
-        h('span', {}, n + ' · ' + (s.app || '').toUpperCase()),
-        h('span', { style: 'color:#7A5A00' }, count ? '💬' + count : ''),
-      ]),
-      h('span', { style: 'font-size:13px;font-weight:600;text-align:left' }, (s.kind || '') + (s.name ? ' · ' + s.name : '')),
-      h('span', { style: 'font-size:12px;color:#4A4A46;text-align:left' }, s.value ?? s.testid ?? s.selector ?? ''),
-      h('span', {
-        'data-testid-match': 'step-match-' + n,
-        style: 'font-size:11px;color:' + markColor + ';border-top:1px dashed #E2E2DE;padding-top:4px;margin-top:2px',
-      }, match.mark + ' ' + match.text),
-    ]));
-  }
-  if (state.steps.length === 0) {
-    inner.appendChild(h('div', { style: 'font-size:12px;color:#5E5E59;padding:12px' }, '아직 기록된 단계가 없어 — 아래 앱을 눌러 봐.'));
-  }
-  // M0-1130-AJ REQ 4: 상단/하단 구분을 명시. "실제로 한 것" 라벨.
-  return h('section', { class: 'steps-wrap', 'aria-label': '단계 기록' }, [
-    h('div', { style: 'display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;color:#5E5E59' }, [
-      h('span', {}, [
-        h('b', { style: 'color:#1C1C1A' }, '실제로 한 것 · 단계 기록'),
-        ' · 누르면 그 단계로 이동(입력값 그대로) · 위 "고른 목표 경로" 와 비교',
-      ]),
-      h('span', {}, '스텝 수: ' + state.steps.length),
-    ]),
-    h('div', { class: 'steps-row' }, inner),
-  ]);
-}
-
-function renderSummary(stepBubs) {
-  // M0-1130-AJ / M0-1201-A v3 REQ 5: 각 말풍선에 수정(인라인) / 삭제(5초 되돌리기).
-  //   줄 클릭 = 그 단계로 점프(화면 핀 강조). 수정 버튼 클릭은 jump 막기.
-  const bubbles = stepBubs.map((b) => {
+// V-1 (M3-1202-D): 지도 노드 💬 아이콘 클릭으로 열리는 말풍선 사이드 패널.
+//   하단 "단계 기록" 이 가지고 있던 말풍선 달기·수정·삭제·되돌리기 UI 를 이 패널 안으로 옮김.
+//   내부 셀렉터 `bubble-edit-ta-${id}` · data-testid-bubble-edit · data-testid-bubble-del
+//   은 기존 이름 그대로 유지 (E 회귀 스펙 셀렉터).
+function renderBubbleSidePanel(stepN) {
+  const stepBubs = state.bubbles.filter((b) => b.step === stepN);
+  const rows = stepBubs.map((b) => {
     const statusText = b.dirty
       ? '수정됨 — 다시 보내기 필요'
       : b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄';
@@ -1583,7 +1580,6 @@ function renderSummary(stepBubs) {
       'data-testid-bubble-dirty': b.dirty ? '1' : '0',
       onClick: (e) => {
         if (isEditing) return;
-        // 수정/삭제 버튼 눌렀을 땐 jump 하지 않음.
         const tgt = e.target;
         if (tgt && tgt.closest && tgt.closest('[data-no-jump]')) return;
         pinFocusBubbleStep(b);
@@ -1629,13 +1625,31 @@ function renderSummary(stepBubs) {
         : h('span', { style: 'font-size:14px' }, b.text),
     ]);
   });
-  if (!bubbles.length) bubbles.push(h('div', { style: 'font-size:13px;color:#5E5E59' }, '이 단계엔 말풍선이 없어. Shift + 클릭으로 대상을 고르고 부품 옆 팝오버에서 적으면 돼.'));
+  if (!rows.length) rows.push(h('div', { style: 'font-size:13px;color:#5E5E59' },
+    '이 단계엔 말풍선이 없어. 프레임에서 Shift + 클릭으로 대상을 고르고 부품 옆 팝오버에서 적으면 돼.'));
+  return h('section', {
+    class: 'bubble-side-panel',
+    'data-testid-bubble-side-panel': 'side-panel-' + stepN,
+    'aria-label': stepN + '단계 말풍선 · 사이드 패널',
+  }, [
+    h('div', { class: 'bsp-head' }, [
+      h('div', { style: 'font-size:12px;font-weight:700;color:#7A5A00' },
+        stepN + '단계 말풍선 · ' + stepBubs.length + '개'),
+      h('button', {
+        class: 'bsp-close',
+        'data-testid-bubble-side-panel-close': 'side-panel-close',
+        onClick: () => { state.bubbleSidePanelStep = null; render(); },
+      }, '닫기'),
+    ]),
+    h('div', { class: 'bsp-body' }, rows),
+  ]);
+}
+
+function renderSummary(_stepBubs) {
+  // V-1 (M3-1202-D): 말풍선 pane 은 사이드 패널(renderBubbleSidePanel) 로 이관.
+  //   하단 요약은 "오케 정리 · 바뀐 점" 만 남겨 둔다.
   const oke = state.bubbles.filter((b) => b.dirty || !b.sent);
   return h('section', { class: 'summary', 'aria-label': '이 단계 정리' }, [
-    h('div', { class: 'bubble-pane' }, [
-      h('div', { style: 'font-size:12px;font-weight:700;color:#7A5A00' }, (state.currentStep || '-') + '단계 말풍선 원문 · ' + stepBubs.length + '개'),
-      ...bubbles,
-    ]),
     h('div', { class: 'summary-pane' }, [
       h('div', { style: 'font-size:12px;font-weight:700' }, '오케 정리 · 바뀐 점'),
       h('div', {

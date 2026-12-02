@@ -112,13 +112,15 @@ test('A 첫 화면 — POS Sell · CD Welcome · 나란히 · 1440×900 스크�
       results['A-sidebyside'] = { ok: false, note: String(e) };
     }
 
-    // 1440×900 스크롤 없음: steps 보임
+    // 1440×900 스크롤 없음: 지도 보임
+    // V-1 (M3-1202-D): "하단 단계 기록" (steps-wrap) 제거 · 기능은 지도 노드로 이관.
+    //   sanity 체크는 지도 영역(section.map-wrap) 이 보이는지로 바뀜.
     let scrollOk = false;
     try {
       const scrollY = await page.evaluate(() => document.documentElement.scrollHeight);
       scrollOk = scrollY <= 920;
-      const stepsVisible = await page.locator('section.steps-wrap').isVisible().catch(() => false);
-      results['A-noscroll'] = { ok: scrollOk && stepsVisible, note: `scrollHeight=${scrollY}` };
+      const mapVisible = await page.locator('section.map-wrap').isVisible().catch(() => false);
+      results['A-noscroll'] = { ok: scrollOk && mapVisible, note: `scrollHeight=${scrollY}` };
     } catch (e) {
       results['A-noscroll'] = { ok: false, note: String(e) };
     }
@@ -273,8 +275,8 @@ test('C 단계 점프 — 3번째 단계 클릭 → CD 정상 라우트', async 
       return;
     }
 
-    // 3번째 스텝 클릭
-    const step3 = page.locator('[data-step="3"]');
+    // 3번째 스텝 클릭 — V-1 (M3-1202-D): [data-step="3"] 제거, 지도 노드로 이관.
+    const step3 = page.locator('[data-testid-map-node="step-3"]');
     await expect(step3).toBeVisible({ timeout: 5_000 });
     await step3.click();
     await page.waitForFunction(() => window.__shell_state__?.currentStep === 3, null, { timeout: 8_000 }).catch(() => {});
@@ -398,7 +400,18 @@ test('E 말풍선 — 입력·⌘Enter달기·수정·삭제·보내기→inbox 
     results['E-attach'] = { ok: attachOk, note: attachOk ? '' : '말풍선 달기 실패' };
     await shot(page, 'E-01-bubble-attach');
 
-    // 수정 (v3: data-testid-bubble-edit="edit-{id}" 인라인 편집)
+    // V-1 (M3-1202-D): 말풍선 수정·삭제는 지도 노드 💬 → 사이드 패널 경로로 이동.
+    //   사이드 패널 안 셀렉터는 기존 이름 그대로 (bubble-edit-ta / data-testid-bubble-edit / -del).
+    let panelOpenOk = false;
+    try {
+      const bubbleIcon = page.locator('[data-testid-map-bubble-icon^="bubble-icon-"]').first();
+      await expect(bubbleIcon).toBeVisible({ timeout: 5_000 });
+      await bubbleIcon.click();
+      await expect(page.locator('[data-testid-bubble-side-panel^="side-panel-"]')).toBeVisible({ timeout: 3_000 });
+      panelOpenOk = true;
+    } catch (_) {}
+
+    // 수정 (사이드 패널 안 · data-testid-bubble-edit="edit-{id}" 인라인 편집)
     let editOk = false;
     try {
       const bubble = page.locator('[data-testid-bubble^="bubble-"]').first();
@@ -414,10 +427,10 @@ test('E 말풍선 — 입력·⌘Enter달기·수정·삭제·보내기→inbox 
         editOk = true;
       }
     } catch (_) {}
-    results['E-edit'] = { ok: editOk, note: editOk ? '' : '수정 버튼 미노출 또는 미동작 (v3: data-testid-bubble-edit^="edit-")' };
+    results['E-edit'] = { ok: editOk, note: editOk ? (panelOpenOk ? '사이드 패널 경로' : '패널 상태 불명') : '수정 버튼 미노출 또는 미동작 (사이드 패널 경로)' };
     await shot(page, 'E-02-bubble-edit');
 
-    // 삭제 (v3: data-testid-bubble-del="del-{id}")
+    // 삭제 (사이드 패널 안 · data-testid-bubble-del="del-{id}")
     let deleteOk = false;
     try {
       const bubble = page.locator('[data-testid-bubble^="bubble-"]').first();
@@ -429,7 +442,7 @@ test('E 말풍선 — 입력·⌘Enter달기·수정·삭제·보내기→inbox 
         deleteOk = true;
       }
     } catch (_) {}
-    results['E-delete'] = { ok: deleteOk, note: deleteOk ? '' : '삭제 버튼 미노출 또는 미동작 (v3: data-testid-bubble-del^="del-")' };
+    results['E-delete'] = { ok: deleteOk, note: deleteOk ? '' : '삭제 버튼 미노출 또는 미동작 (사이드 패널 경로)' };
     await shot(page, 'E-03-bubble-delete');
 
     // v3: 삭제 후 sel 비워짐 → 다시 선택해야 팝오버 나타남
@@ -754,6 +767,12 @@ test('I v3 — 인라인 수정(같은 자리) · 삭제 되돌리기 5초', asy
     await ta.fill('수정 전 텍스트');
     await ta.press(isMac ? 'Meta+Enter' : 'Control+Enter');
     await page.waitForFunction(() => (window.__shell_state__?.bubbles?.length ?? 0) >= 1, null, { timeout: 3_000 });
+
+    // V-1 (M3-1202-D): 사이드 패널 열어야 수정 버튼이 DOM 에 뜸.
+    try {
+      await page.locator('[data-testid-map-bubble-icon^="bubble-icon-"]').first().click({ timeout: 3_000 });
+      await expect(page.locator('[data-testid-bubble-side-panel^="side-panel-"]')).toBeVisible({ timeout: 2_000 });
+    } catch (_) {}
 
     // 수정 버튼 → 인라인 textarea 등장
     const bubble = page.locator('[data-testid-bubble^="bubble-"]').first();
@@ -1112,22 +1131,28 @@ test('N 화면 전체 sel · 사이 삽입 — sel kind 확인', async ({ browse
     }
     await page.waitForFunction(() => (window.__shell_state__?.steps?.length ?? 0) >= 2, null, { timeout: 8_000 }).catch(() => {});
 
-    // N-insert-step: .step-slot[data-slot="1"] Shift+클릭 → sel 에 kind='insert' 추가
+    // N-insert-step: V-1 (M3-1202-D) — 지도 노드 사이 ＋ 클릭 → EVENT 선택 → sel 에 kind='insert'.
     let insertOk = false;
     try {
       const stepCount = await page.evaluate(() => window.__shell_state__?.steps?.length ?? 0);
       if (stepCount >= 2) {
-        const slot = page.locator('.step-slot[data-slot="1"]');
-        await expect(slot).toBeVisible({ timeout: 5_000 });
-        await slot.click({ modifiers: ['Shift'] });
-        await page.waitForFunction(
-          () => (window.__shell_state__?.sel ?? []).some(x => x.kind === 'insert'),
-          null, { timeout: 3_000 }
-        );
-        insertOk = true;
+        const insertBtn = page.locator('[data-testid-map-insert^="insert-"]').first();
+        await expect(insertBtn).toBeVisible({ timeout: 5_000 });
+        await insertBtn.click();
+        const menu = page.locator('[data-testid-map-insert-menu^="menu-"]').first();
+        await expect(menu).toBeVisible({ timeout: 3_000 });
+        const firstEvent = menu.locator('[data-testid-map-insert-event^="event-"]').first();
+        if (await firstEvent.isVisible({ timeout: 2_000 }).catch(() => false)) {
+          await firstEvent.click();
+          await page.waitForFunction(
+            () => (window.__shell_state__?.sel ?? []).some(x => x.kind === 'insert'),
+            null, { timeout: 3_000 }
+          );
+          insertOk = true;
+        }
       }
     } catch (_) {}
-    results['N-insert-step'] = { ok: insertOk, note: insertOk ? 'sel kind=insert 추가' : '스텝 부족 또는 step-slot 미노출' };
+    results['N-insert-step'] = { ok: insertOk, note: insertOk ? 'sel kind=insert 추가 (지도 ＋ → EVENT)' : '스텝 부족 또는 ＋ 미노출' };
     await shot(page, 'N-02-insert-step');
   } finally {
     await ctx.close();
@@ -1169,6 +1194,67 @@ test('P propVer 뒤로 — 키 2→1 역행 가능', async ({ browser }) => {
     await shot(page, 'P-propver-back');
 
     await page.keyboard.press('0');
+  } finally {
+    await ctx.close();
+  }
+});
+
+// V1-* : M3-1202-D (설계심 V-1) — 하단 "단계 기록" → 지도 통합.
+// 1) 하단 단계 기록 영역 요소 0 개.
+// 2) 말풍선 1 개 단 뒤 💬 아이콘 노드 ≥ 1.
+// 3) ＋ 클릭 → EVENT 선택지 ≥ 1.
+test('V1 지도 통합 — steps-wrap 0 · 💬 노드 ≥1 · ＋ EVENT ≥1', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const isMac = process.platform === 'darwin';
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // V1-no-step-record: section.steps-wrap 요소 0 개 (하단 단계 기록 완전 제거)
+    const legacyStepsWrap = await page.locator('section.steps-wrap').count().catch(() => -1);
+    const legacyStepCard = await page.locator('.step-card').count().catch(() => -1);
+    const legacyStepSlot = await page.locator('.step-slot').count().catch(() => -1);
+    const noStepRecordOk = legacyStepsWrap === 0 && legacyStepCard === 0 && legacyStepSlot === 0;
+    results['V1-no-step-record'] = { ok: noStepRecordOk, note: `steps-wrap ${legacyStepsWrap} · step-card ${legacyStepCard} · step-slot ${legacyStepSlot}` };
+    await shot(page, 'V1-01-no-step-record');
+
+    // 말풍선 1 개 만들기 (사이드 패널 안이 아니라 프레임 팝오버로 생성 — 기존 흐름).
+    await page.evaluate(() => {
+      window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'v1-target', name: 'V1', screen: '/sell', t: Date.now() }, '*');
+      window.postMessage({
+        type: 'sim:select', app: 'pos',
+        items: [{ testid: 'v1-target', name: 'V1', rect: { x: 10, y: 10, w: 40, h: 40 } }],
+      }, '*');
+    });
+    await page.waitForFunction(() => (window.__shell_state__?.sel?.length ?? 0) > 0, null, { timeout: 5_000 }).catch(() => {});
+    const draft = page.locator('#draft-popover');
+    if (await draft.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      await draft.fill('V1 말풍선');
+      await draft.press(isMac ? 'Meta+Enter' : 'Control+Enter');
+      await page.waitForFunction(() => (window.__shell_state__?.bubbles?.length ?? 0) >= 1, null, { timeout: 3_000 }).catch(() => {});
+    }
+
+    // V1-bubble-icon: 말풍선 달린 노드에 💬 아이콘 ≥ 1
+    const bubbleIconCount = await page.locator('[data-testid-map-bubble-icon^="bubble-icon-"]').count().catch(() => 0);
+    results['V1-bubble-icon'] = { ok: bubbleIconCount >= 1, note: `💬 아이콘 ${bubbleIconCount} 개` };
+    await shot(page, 'V1-02-bubble-icon');
+
+    // V1-event-picker: ＋ 클릭 → EVENT 선택지 ≥ 1
+    let eventPickerOk = false;
+    let eventChoices = 0;
+    try {
+      const plus = page.locator('[data-testid-map-insert^="insert-"]').first();
+      if (await plus.isVisible({ timeout: 3_000 }).catch(() => false)) {
+        await plus.click();
+        const menu = page.locator('[data-testid-map-insert-menu^="menu-"]').first();
+        await expect(menu).toBeVisible({ timeout: 3_000 });
+        eventChoices = await menu.locator('[data-testid-map-insert-event^="event-"]').count().catch(() => 0);
+        eventPickerOk = eventChoices >= 1;
+      }
+    } catch (_) {}
+    results['V1-event-picker'] = { ok: eventPickerOk, note: `EVENT 선택지 ${eventChoices} 개` };
+    await shot(page, 'V1-03-event-picker');
   } finally {
     await ctx.close();
   }
