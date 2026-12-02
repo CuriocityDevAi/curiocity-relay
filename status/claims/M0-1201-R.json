@@ -1,7 +1,8 @@
 {
   "id": "M0-1201-R",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-01T23:47:26.822Z",
-  "note": "runner-v8.8.0 · bg · model=opus · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1201-R.log"
+  "state": "blocked",
+  "at": "2026-12-02T01:12:11.303Z",
+  "note": "timeout 60m · runner-v8.8.0 bg exit -2 · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1201-R.log",
+  "blocked_by": "oke"
 }
