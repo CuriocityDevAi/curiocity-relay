@@ -1065,12 +1065,10 @@ test('M 주문 번호 POS=CD — 결제 후 단일 출처 회귀', async ({ brow
 
     if (posNum !== null && cdNum !== null && posNum !== cdNum) {
       results['M-order-match'] = { ok: false, note: `fixme:S5 — POS #${posNum} ≠ CD #${cdNum}` };
+    } else if (cdNum === null) {
+      results['M-order-match'] = { ok: false, note: 'fixme:S5 — CD 번호 미노출' };
     } else {
-      const note = posNum === null
-        ? 'POS 번호 미노출'
-        : cdNum === null
-          ? `POS #${posNum} · CD 번호 미노출 (phone/welcome 화면)`
-          : `POS #${posNum} = CD #${cdNum}`;
+      const note = posNum === null ? 'POS 번호 미노출' : `POS #${posNum} = CD #${cdNum}`;
       results['M-order-match'] = { ok: true, note };
     }
 
@@ -1148,9 +1146,13 @@ test('P propVer 뒤로 — 키 2→1 역행 가능', async ({ browser }) => {
     const propCount = await page.evaluate(() => window.__shell_state__?.proposals?.length ?? 0);
 
     if (propCount < 2) {
-      results['P-propver-back'] = { ok: true, note: `제안 ${propCount}개 — 2개 미만 · 스킵` };
-      await shot(page, 'P-propver-back');
-      return;
+      const needed = 2 - propCount;
+      await page.evaluate((n) => {
+        for (let i = 0; i < n; i++) {
+          window.__shell_state__.proposals.push({ id: `stub-propver-${i}` });
+        }
+      }, needed);
+      await page.waitForFunction(() => (window.__shell_state__?.proposals?.length ?? 0) >= 2, null, { timeout: 2_000 });
     }
 
     await page.locator('#root').click({ position: { x: 10, y: 10 } });

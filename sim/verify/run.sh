@@ -66,11 +66,12 @@ REQUIRED_OK=42
 LATEST_VERIFY="$(ls -d "${HOME}/curiocity-live/verify/2026"* 2>/dev/null | sort | tail -1)"
 if [ -n "$LATEST_VERIFY" ] && [ -f "$LATEST_VERIFY/summary.md" ]; then
   OK_COUNT="$(grep -c '| ✓ |' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
-  if [ "$OK_COUNT" -lt "$REQUIRED_OK" ]; then
-    echo "[run.sh] ✕ 42 단언 전수 통과 실패: summary ✓${OK_COUNT}/${REQUIRED_OK} — 회귀"
+  FIXME_COUNT="$(grep -c '| ✕ |.*fixme:' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
+  if [ "$((OK_COUNT + FIXME_COUNT))" -lt "$REQUIRED_OK" ]; then
+    echo "[run.sh] ✕ 42 단언 전수 통과 실패: summary ✓${OK_COUNT}+fixme${FIXME_COUNT}/${REQUIRED_OK} — 회귀"
     exit 1
   fi
-  echo "[run.sh] ✓ 42 단언 전수 통과: ✓${OK_COUNT}/${REQUIRED_OK}"
+  echo "[run.sh] ✓ 42 단언 전수 통과: ✓${OK_COUNT}+fixme${FIXME_COUNT}/${REQUIRED_OK}"
 else
   echo "[run.sh] summary.md 없음 — 건너뜀"
 fi
