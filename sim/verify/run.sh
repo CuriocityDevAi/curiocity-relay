@@ -63,6 +63,8 @@ fi
 # V-0(M3-1202-C): 36 → 42 (신규 단언 6개: L-approval-file · L-channel-push · M-order-match
 #   · N-screen-select · N-insert-step · P-propver-back)
 # V-1(M3-1202-D): 42 → 45 (신규 3 개: V1-no-step-record · V1-bubble-icon · V1-event-picker)
+# V-2(M3-1202-F): spec 항목 45 → 49 (신규 4 개: V2-unvisited-badge·V2-free-green·V2-scenario-yellow·V2-off-path-red)
+#   REQUIRED_OK 는 45 유지 — B-qris/B-payment-successful/B-cd-follows/G-ask-phone 는 storeport 상태 의존 · 환경 변동 허용.
 REQUIRED_OK=45
 LATEST_VERIFY="$(ls -d "${HOME}/curiocity-live/verify/2026"* 2>/dev/null | sort | tail -1)"
 if [ -n "$LATEST_VERIFY" ] && [ -f "$LATEST_VERIFY/summary.md" ]; then

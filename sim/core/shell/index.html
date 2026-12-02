@@ -265,6 +265,19 @@
   }
   .map-chip.walked { background:#DCF1D8; border-color:#2F6B3A; color:#1C1C1A; font-weight:600; }
   .map-chip.cur { outline:2px solid #1C1C1A; outline-offset:1px; }
+  /* V-2 (M3-1202-F): 의미 색 변수만 — hex 직접 금지. */
+  :root {
+    --chip-expected-bg: #FFF4D1; --chip-expected-border: #E2A100; --chip-expected-fg: #7A5A00;
+    --chip-failed-bg: #FFE8DB; --chip-failed-border: #C44D1F; --chip-failed-fg: #7A1500;
+    --chip-unvisited-bg: #F0F0EC; --chip-unvisited-border: #C9C9C4; --chip-unvisited-fg: #8A8A85;
+  }
+  .map-chip.expected { background:var(--chip-expected-bg); border-color:var(--chip-expected-border); color:var(--chip-expected-fg); font-weight:600; }
+  .map-chip.failed { background:var(--chip-failed-bg); border-color:var(--chip-failed-border); color:var(--chip-failed-fg); font-weight:600; }
+  .map-unvisited-badge {
+    position:absolute; top:-6px; left:-6px;
+    background:var(--chip-unvisited-bg); border:1px dashed var(--chip-unvisited-border); color:var(--chip-unvisited-fg);
+    font-size:9.5px; padding:0 4px; border-radius:999px; pointer-events:none;
+  }
   .map-chip-num { display:inline-flex; align-items:center; justify-content:center; min-width:14px; height:14px; padding:0 3px; background:#2F6B3A; color:#fff; border-radius:999px; font-size:9.5px; font-weight:700; }
   .map-chip-data { font-size:10px; color:#3A3A37; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .map-arrow-forward { font-size:14px; color:#2F6B3A; align-self:center; padding:0 2px; }
