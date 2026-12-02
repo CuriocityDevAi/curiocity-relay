@@ -26,8 +26,8 @@ git rebase origin/main 2>>"$LOG" || { echo "rebase failed, abort" >> "$LOG"; git
 # 2. 오늘 토큰 추출
 node "$EXTRACT" --date "$TODAY" 2>>"$LOG"
 
-# 3. 변경이 있을 때만 커밋
-if git diff --quiet HEAD -- status/tokens/; then
+# 3. 변경이 있을 때만 커밋 (untracked 새 파일 포함 감지)
+if [ -z "$(git status --porcelain -- status/tokens/)" ]; then
   echo "no token changes today" >> "$LOG"
   exit 0
 fi

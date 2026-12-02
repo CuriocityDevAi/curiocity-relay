@@ -102,7 +102,8 @@ function readCcusageSessions(since, until) {
       byUuid[s.period] = s;
     }
     return byUuid;
-  } catch {
+  } catch (e) {
+    console.error(`[ccusage] readCcusageSessions failed: ${e.message}`);
     return {};
   }
 }
@@ -369,7 +370,21 @@ while (cur <= end) {
   cur = new Date(cur.getTime() + 86400000);
 }
 
+const ccusageAvailable = Object.keys(ccusageSessions).length > 0;
+
 for (const dateStr of dates) {
   const records = await processDate(dateStr, ccusageSessions);
-  if (records.length > 0) writeDateJsonl(dateStr, records);
+  if (records.length === 0) continue;
+
+  // If ccusage returned 0 sessions (possible transient failure), preserve
+  // existing file rather than overwriting with potentially degraded data.
+  if (!ccusageAvailable) {
+    const outPath = path.join(TOKENS_DIR, `${dateStr}.jsonl`);
+    if (fs.existsSync(outPath)) {
+      console.log(`[${dateStr}] ccusage=0 sessions, keeping existing file`);
+      continue;
+    }
+  }
+
+  writeDateJsonl(dateStr, records);
 }

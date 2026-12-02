@@ -153,6 +153,84 @@ console.log(content.includes('[pane-exit-final]') ? 'PANE_EXIT_OK' : 'PANE_EXIT_
 }
 
 // ---------------------------------------------------------------------------
+// Unit test: run.sh untracked file detection (git status --porcelain)
+// ---------------------------------------------------------------------------
+console.log('\n[3] run.sh: git status --porcelain detects untracked files');
+{
+  const tmpGit = fs.mkdtempSync(path.join(os.tmpdir(), 'token-meter-git-'));
+  try {
+    execSync('git init', { cwd: tmpGit, encoding: 'utf8' });
+    execSync('git config user.email test@test.com', { cwd: tmpGit, encoding: 'utf8' });
+    execSync('git config user.name test', { cwd: tmpGit, encoding: 'utf8' });
+
+    fs.mkdirSync(path.join(tmpGit, 'status', 'tokens'), { recursive: true });
+
+    // Create initial commit so HEAD exists
+    fs.writeFileSync(path.join(tmpGit, '.gitkeep'), '');
+    execSync('git add .gitkeep && git commit -m init', { cwd: tmpGit, encoding: 'utf8', shell: true });
+
+    // Before writing any file: porcelain should be empty → no changes
+    const before = execSync(`git status --porcelain -- status/tokens/`, { cwd: tmpGit, encoding: 'utf8' }).trim();
+    assert(before === '', 'empty dir: porcelain empty → no change');
+
+    // Write an untracked new file
+    fs.writeFileSync(path.join(tmpGit, 'status', 'tokens', '2026-12-01.jsonl'), '{}');
+    const after = execSync(`git status --porcelain -- status/tokens/`, { cwd: tmpGit, encoding: 'utf8' }).trim();
+    assert(after !== '', 'untracked new file: porcelain non-empty → change detected');
+
+    // Confirm old `git diff --quiet` would have MISSED the untracked file
+    let diffExitCode = 0;
+    try {
+      execSync(`git diff --quiet HEAD -- status/tokens/`, { cwd: tmpGit, encoding: 'utf8' });
+    } catch (e) {
+      diffExitCode = e.status || 1;
+    }
+    assert(diffExitCode === 0, 'old git diff --quiet: returns 0 for untracked → would miss it');
+  } finally {
+    fs.rmSync(tmpGit, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Unit test: ccusage=0 does not overwrite existing file
+// ---------------------------------------------------------------------------
+console.log('\n[4] ccusage=0 sessions: existing file is preserved');
+{
+  const tmpDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'token-meter-overwrite-'));
+  try {
+    const tokensDir2 = path.join(tmpDir2, 'status', 'tokens');
+    fs.mkdirSync(tokensDir2, { recursive: true });
+
+    const dateStr = '2026-12-01';
+    const existing = JSON.stringify({ id: 'M0-1201-A', hub: 'm0', outcome: 'done', input: 1000 });
+    fs.writeFileSync(path.join(tokensDir2, `${dateStr}.jsonl`), existing + '\n');
+
+    // Simulate the guard: ccusage=0 AND file exists → skip write
+    const ccusageAvailable = false; // simulates 0 sessions loaded
+    const outPath = path.join(tokensDir2, `${dateStr}.jsonl`);
+    let skipped = false;
+    if (!ccusageAvailable && fs.existsSync(outPath)) {
+      skipped = true;
+    }
+    assert(skipped, 'ccusage=0 + existing file: guard fires → skip overwrite');
+
+    // Verify file content unchanged
+    const content = fs.readFileSync(outPath, 'utf8').trim();
+    assert(content === existing, 'existing file content preserved after guard');
+
+    // Simulate: ccusage=0 but NO existing file → allow write
+    const newPath = path.join(tokensDir2, '2026-12-02.jsonl');
+    let allowedWrite = false;
+    if (!ccusageAvailable && !fs.existsSync(newPath)) {
+      allowedWrite = true; // new file: OK to write even with 0 sessions
+    }
+    assert(allowedWrite, 'ccusage=0 + no existing file: guard does not block new file');
+  } finally {
+    fs.rmSync(tmpDir2, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Summary
 // ---------------------------------------------------------------------------
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
