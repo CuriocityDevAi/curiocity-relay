@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -45,7 +45,7 @@ import { collectReqsData, renderReqsSection, CAT_LIST } from './watch/reqs-view.
 // v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
 import { resetFetchGuard } from './watch/sources-git.mjs';
 
-const CI_WATCH_VERSION = '1.36';
+const CI_WATCH_VERSION = '1.37';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1556,7 +1556,7 @@ let spinnerTimer = null;
 let _lastRenderData = null; // last data for spinner-only re-render
 
 function spinnerTickRender() {
-  if (!_lastRenderData || isRendering) return;
+  if (!_lastRenderData || isRendering || _searchModeActive) return;
   spinnerFrame = (spinnerFrame + 1) % 10;
   try {
     renderDiff(buildFinalLines({ ..._lastRenderData, spinnerFrame }));
@@ -1579,6 +1579,8 @@ let countdownTimer = null;
 let refreshTimer = null;
 let isRendering = false;
 let lastForceRefreshMs = 0;
+// M2-1203-E: 검색 오버레이 열림 여부 — spinnerTickRender / tick / countdown 에서 메인 화면 그리기 차단
+let _searchModeActive = false;
 
 // R6: 요구 구역 커서·상세·필터 상태 — buildFinalLines(모듈 최상위 함수)에서 참조하므로 블록 밖에 선언
 let _reqsCursor = -1;      // -1 = 커서 없음
@@ -1596,7 +1598,7 @@ function fmtCountdownLine(remainSec, fullMode, ghAgeStr, rateLimitWarn) {
 function startCountdownTimer(fullMode, ghAgeStr, rateLimitWarn) {
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
-    if (isRendering) return;
+    if (isRendering || _searchModeActive) return;
     const remain = Math.max(0, Math.round((nextGhRefreshMs - Date.now()) / 1000));
     process.stdout.write('\x1b[1A\r\x1b[2K' + fmtCountdownLine(remain, fullMode, ghAgeStr, rateLimitWarn) + '\n');
   }, 1000);
@@ -1952,14 +1954,30 @@ async function tick(fullMode) {
   const data = await collectData({ fullMode });
   nextGhRefreshMs = ghDataFetchedAt + data._ghInterval;
   _lastRenderData = { ...data, spinnerFrame };
-  renderDiff(buildFinalLines(_lastRenderData));
-  startCountdownTimer(fullMode, data._ghAgeStr, data._rateLimitWarn);
+  if (!_searchModeActive) {
+    renderDiff(buildFinalLines(_lastRenderData));
+    startCountdownTimer(fullMode, data._ghAgeStr, data._rateLimitWarn);
+  }
   isRendering = false;
 }
 
 // ── 검색 인덱스 ─────────────────────────────────────────────────────────────
-// 오늘+어제 프롬프트를 대상으로 ID · PR · 제목 · 본문 키워드 검색.
+// 진행 중 전부 + 어제 00:00 WIB 이후 완료 프롬프트 · 요구(ledger/reqs.jsonl) 검색.
 // 새 네트워크 호출 금지 — relay 파일(queue · claims · reports)에서만 읽음.
+
+// M2-1203-E: 9단계 이름 (collect-view.mjs STAGE_LABEL 복사 — import 불필요)
+const _STAGE_COLS  = ['queue','hub','report','pr','ci_pending','ci_running','ci_result','review','merge'];
+const _STAGE_NAMES = ['큐',   '작업','리포트', 'PR','CI대기',    'CI실행',    'CI결과',   '리뷰',  '머지'];
+
+/** 경과 시간 포맷: ms → '16m' | '2h5m' */
+function _fmtElapsed(ms) {
+  if (ms < 0) return '0m';
+  const mins = Math.round(ms / 60_000);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hrs}h${remMins}m` : `${hrs}h`;
+}
 
 /**
  * PR 번호 정규화: '313' | '#313' | 'fork#313' | 'pull/313' → 313
@@ -1989,7 +2007,7 @@ export function extractRepoPrefix(str) {
   return null;
 }
 
-/** 오늘+어제 MMDD 집합 */
+/** 오늘+어제 MMDD 집합 (WIB 기준) */
 function _getTodayYesterdayMmdd() {
   const codes = new Set();
   for (const d of [0, 1]) {
@@ -2042,17 +2060,65 @@ function _inferRole(hub, body) {
   return '만듦';
 }
 
-/**
- * 검색 인덱스 구축 (오늘+어제 프롬프트).
- * 반환: SearchEntry[]
- */
-export function buildSearchIndex(repoRoot) {
-  const queueRoot = join(repoRoot, 'queue');
-  const claimsDir = join(repoRoot, 'status', 'claims');
-  const reportsHome = join(homedir(), '.hub-runner', 'reports');
-  const mmddSet = _getTodayYesterdayMmdd();
-  const entries = [];
+/** 큐 파일 본문에서 R\d{3} 참조 추출 (범위 R001~R034 포함) */
+function _extractReqRefs(body) {
+  const refs = new Set();
+  // 범위: R001~R034
+  for (const m of body.matchAll(/R(\d{3})~R(\d{3})/g)) {
+    const start = parseInt(m[1], 10);
+    const end   = parseInt(m[2], 10);
+    for (let i = start; i <= Math.min(end, start + 50); i++) {
+      refs.add('R' + String(i).padStart(3, '0'));
+    }
+  }
+  // 단독: R001 (단어 경계 — 원장 대사 줄 포함 본문 전체)
+  for (const m of body.matchAll(/\bR(\d{3})\b/g)) {
+    refs.add('R' + m[1]);
+  }
+  return [...refs];
+}
 
+/**
+ * 검색 인덱스 구축.
+ * - 진행 중: pipelineCards 전부 (날짜 무관)
+ * - 완료: 오늘+어제 MMDD (어제 00:00 WIB 이후)
+ * - 요구: ledger/reqs.jsonl 전체
+ * @param {string} repoRoot
+ * @param {{ pipelineCards?: object[], nowMs?: number }} [opts]
+ * @returns {SearchEntry[]}
+ */
+export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.now() } = {}) {
+  const queueRoot   = join(repoRoot, 'queue');
+  const claimsDir   = join(repoRoot, 'status', 'claims');
+  const reportsHome = join(homedir(), '.hub-runner', 'reports');
+  const mmddSet     = _getTodayYesterdayMmdd();
+
+  // pipelineCards → step lookup (id → { stepNum, stepLabel, stepMins, prs })
+  const stepMap = new Map();
+  for (const c of pipelineCards) {
+    const idx = _STAGE_COLS.indexOf(c.column);
+    const pr  = c.extra?.pr;
+    let prItem = null;
+    if (pr?.number) {
+      const repo = pr.repo || '';
+      const abbr = (repo === 'curiocity-relay') ? 'rl'
+        : (repo.includes('fork') || repo.includes('agilo')) ? 'fk' : 'sp';
+      prItem = { abbr, number: pr.number };
+    }
+    stepMap.set(c.id, {
+      stepNum:   idx >= 0 ? idx + 1 : null,
+      stepLabel: _STAGE_NAMES[idx] ?? c.column,
+      stepMins:  typeof c.ageMin === 'number' ? c.ageMin : null,
+      prFromCard: prItem,
+    });
+  }
+
+  const entries = [];
+  const seenIds = new Set();
+  // req id → prompt ids (for sub-row display)
+  const reqToPrompts = new Map();
+
+  // ── 1. 큐 파일 스캔 ──────────────────────────────────────────────────────
   for (const hub of _QUEUE_HUBS) {
     const hubDir = join(queueRoot, hub);
     if (!existsSync(hubDir)) continue;
@@ -2062,35 +2128,37 @@ export function buildSearchIndex(repoRoot) {
       if (!f.endsWith('.md') || f.endsWith('-report.md') || f.endsWith('-selftest.md')) continue;
       const id = f.replace(/\.md$/, '');
       if (!/^[MRTNK]\d-\d{4}-[A-Z]+$/.test(id)) continue;
-      // 날짜 필터 (오늘+어제)
+
       const mmdd = id.match(/-(\d{4})-/)?.[1];
-      if (mmdd && !mmddSet.has(mmdd)) continue;
+      const inMmdd     = !!(mmdd && mmddSet.has(mmdd));
+      const inProgress = stepMap.has(id);
+      // 진행 중이거나 오늘+어제 범위인 항목만 포함
+      if (!inProgress && !inMmdd) continue;
 
       let body = '';
       try { body = readFileSync(join(hubDir, f), 'utf8'); } catch { continue; }
 
-      // 제목
+      const reqRefs = _extractReqRefs(body);
+      for (const rr of reqRefs) {
+        if (!reqToPrompts.has(rr)) reqToPrompts.set(rr, []);
+        reqToPrompts.get(rr).push(id);
+      }
+
       const title = readQueueTitle(join(hubDir, f)) || '';
-      // PR 추출 (큐 파일 본문)
-      const prs = _extractPrsFromFile(body);
-      // claim 상태
+      const prs   = _extractPrsFromFile(body);
       let claimState = null;
+      let doneAt     = null;
       try {
         const cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8'));
-        claimState = cl.state || null;
+        claimState = cl.state  || null;
+        doneAt     = cl.state === 'done' ? (cl.at || null) : null;
       } catch {}
-      // 리포트 첫줄
       let reportFirstLine = null;
       try {
-        const rptPaths = [
-          join(reportsHome, hub, id, 'report.md'),
-          join(repoRoot, hub, `${id}-report.md`),
-        ];
-        for (const rp of rptPaths) {
+        for (const rp of [join(reportsHome, hub, id, 'report.md'), join(repoRoot, hub, `${id}-report.md`)]) {
           if (existsSync(rp)) {
             const rptBody = readFileSync(rp, 'utf8');
             reportFirstLine = rptBody.split('\n')[0]?.trim() || null;
-            // 리포트에서도 PR 번호 보강
             for (const p of _extractPrsFromFile(rptBody)) {
               const key = `${p.abbr}:${p.number}`;
               if (!prs.some(x => `${x.abbr}:${x.number}` === key)) prs.push(p);
@@ -2100,19 +2168,97 @@ export function buildSearchIndex(repoRoot) {
         }
       } catch {}
 
+      const stepInfo = stepMap.get(id);
+      if (stepInfo?.prFromCard) {
+        const key = `${stepInfo.prFromCard.abbr}:${stepInfo.prFromCard.number}`;
+        if (!prs.some(x => `${x.abbr}:${x.number}` === key)) prs.unshift(stepInfo.prFromCard);
+      }
+
+      const isDone = claimState === 'done';
       entries.push({
+        type: 'prompt',
         id, hub,
-        role: _inferRole(hub, body),
-        prs: prs.slice(0, 3),
+        role:            _inferRole(hub, body),
+        prs:             prs.slice(0, 3),
         title,
         reportFirstLine,
         claimState,
-        body: body.slice(0, 500),  // 검색용 본문 (처음 500자)
+        doneAt,
+        body:            body.slice(0, 500),
+        reqRefs,
+        stepNum:         stepInfo?.stepNum   ?? null,
+        stepLabel:       stepInfo?.stepLabel ?? null,
+        stepMins:        stepInfo?.stepMins  ?? null,
+        isDone,
       });
+      seenIds.add(id);
     }
   }
-  // 최신순 (ID 역순)
-  entries.sort((a, b) => b.id.localeCompare(a.id));
+
+  // ── 2. 진행 중 카드 중 MMDD 범위 밖인 오래된 항목 추가 ───────────────────
+  for (const c of pipelineCards) {
+    if (seenIds.has(c.id)) continue;
+    const idx = _STAGE_COLS.indexOf(c.column);
+    const stepInfo = stepMap.get(c.id);
+    const prs = stepInfo?.prFromCard ? [stepInfo.prFromCard] : [];
+    entries.push({
+      type:            'prompt',
+      id:              c.id,
+      hub:             c.hub || '',
+      role:            _inferRole(c.hub || '', ''),
+      prs,
+      title:           c.title || '',
+      reportFirstLine: null,
+      claimState:      'started',
+      doneAt:          null,
+      body:            '',
+      reqRefs:         [],
+      stepNum:         idx >= 0 ? idx + 1 : null,
+      stepLabel:       _STAGE_NAMES[idx] ?? c.column,
+      stepMins:        typeof c.ageMin === 'number' ? c.ageMin : null,
+      isDone:          false,
+    });
+    seenIds.add(c.id);
+  }
+
+  // ── 3. 요구 (ledger/reqs.jsonl) ──────────────────────────────────────────
+  const reqsPath = join(repoRoot, 'ledger', 'reqs.jsonl');
+  if (existsSync(reqsPath)) {
+    try {
+      const lines = readFileSync(reqsPath, 'utf8').split('\n').filter(l => l.trim());
+      for (const line of lines) {
+        try {
+          const req = JSON.parse(line);
+          if (!req.id) continue;
+          entries.push({
+            type:          'req',
+            id:            req.id,
+            cat:           req.cat   || '',
+            title:         req.title || '',
+            state:         req.state_manual || (req.wait_reason ? '보류' : '미발부'),
+            priority:      req.priority || '',
+            linkedPrompts: reqToPrompts.get(req.id) || [],
+          });
+        } catch {}
+      }
+    } catch {}
+  }
+
+  // ── 정렬: 진행 중(오래 머문 순) → 완료(최신 순) → 요구(ID 순) ─────────────
+  entries.sort((a, b) => {
+    if (a.type === 'req' && b.type !== 'req') return 1;
+    if (a.type !== 'req' && b.type === 'req') return -1;
+    if (a.type === 'req') return a.id.localeCompare(b.id);
+    const aInProg = !a.isDone;
+    const bInProg = !b.isDone;
+    if (aInProg && !bInProg) return -1;
+    if (!aInProg && bInProg) return 1;
+    if (aInProg) return (b.stepMins ?? 0) - (a.stepMins ?? 0);
+    const aAt = a.doneAt ? new Date(a.doneAt).getTime() : 0;
+    const bAt = b.doneAt ? new Date(b.doneAt).getTime() : 0;
+    return bAt - aAt;
+  });
+
   return entries;
 }
 
@@ -2120,63 +2266,133 @@ export function buildSearchIndex(repoRoot) {
  * 검색 실행.
  * @param {string} query  검색어
  * @param {Array}  index  buildSearchIndex() 반환값
- * @returns {Array} 최대 10개 결과 { entry, matchType: 'exact'|'pr'|'keyword' }
+ * @returns {Array} 최대 20개 결과 { entry, matchType: 'exact'|'req'|'pr'|'keyword' }
  */
 export function searchIndex(query, index) {
   if (!query || !query.trim()) return [];
-  const q = query.trim();
+  const q  = query.trim();
   const ql = q.toLowerCase();
-  const prNum = normalizePrNumber(q);
+  const prNum     = normalizePrNumber(q);
   const repoPrefix = extractRepoPrefix(q);
+  // R\d{3} 형식이면 req ID 검색 우선
+  const isReqQuery = /^R\d{1,3}$/i.test(q);
 
   const results = [];
 
   for (const entry of index) {
+    // 요구 항목
+    if (entry.type === 'req') {
+      const idMatch  = entry.id.toLowerCase().includes(ql);
+      const kwMatch  = `${entry.id} ${entry.title} ${entry.cat}`.toLowerCase().includes(ql);
+      if (idMatch || kwMatch) {
+        results.push({ entry, matchType: idMatch ? 'req' : 'keyword' });
+      }
+      continue;
+    }
+
     // 1. 정확 ID 매칭
     if (entry.id.toLowerCase().includes(ql)) {
       results.push({ entry, matchType: 'exact' }); continue;
     }
-    // 2. PR 번호 매칭
+    // 2. R-ref 매칭 (R001 등으로 프롬프트 검색 — 연결된 요구 번호 포함)
+    if (isReqQuery && (entry.reqRefs || []).some(r => r.toLowerCase().includes(ql.toLowerCase()))) {
+      results.push({ entry, matchType: 'keyword' }); continue;
+    }
+    // 3. PR 번호 매칭
     if (prNum) {
-      const prMatch = entry.prs.some(p => {
+      const prMatch = (entry.prs || []).some(p => {
         if (p.number !== prNum) return false;
         if (repoPrefix && p.abbr && p.abbr !== repoPrefix) return false;
         return true;
       });
       if (prMatch) { results.push({ entry, matchType: 'pr' }); continue; }
     }
-    // 3. 키워드 매칭 (제목·본문)
-    const searchable = `${entry.title} ${entry.body} ${entry.reportFirstLine || ''} ${entry.prs.map(p => p.abbr ? `${p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : 'sp'}#${p.number}` : `#${p.number}`).join(' ')}`.toLowerCase();
+    // 4. 키워드 매칭 (제목·본문)
+    const searchable = `${entry.title} ${entry.body || ''} ${entry.reportFirstLine || ''} ${(entry.prs || []).map(p => p.abbr ? `${p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : 'sp'}#${p.number}` : `#${p.number}`).join(' ')}`.toLowerCase();
     if (searchable.includes(ql)) {
       results.push({ entry, matchType: 'keyword' }); continue;
     }
   }
 
-  return results.slice(0, 10);
+  return results.slice(0, 20);
+}
+
+/** STEP 컬럼 문자열: `2(작업-16m)` | `10(Done-2h5m)` | `—` */
+export function fmtStepCol(entry, nowMs = Date.now()) {
+  if (entry.type === 'req') return '—';
+  const isDone = entry.isDone ?? (entry.claimState === 'done');
+  if (isDone && entry.doneAt) {
+    const elapsed = nowMs - new Date(entry.doneAt).getTime();
+    return `10(Done-${_fmtElapsed(elapsed)})`;
+  }
+  if (entry.stepNum != null) {
+    const mins = entry.stepMins ?? 0;
+    return `${entry.stepNum}(${entry.stepLabel}-${mins}m)`;
+  }
+  if (entry.claimState === 'started') return '?(진행중)';
+  return '—';
 }
 
 /**
  * 검색 결과 한 줄 렌더 (터미널 텍스트).
+ * 컬럼: REQ(16)  PRMPT(12)  STEP(16)  PR#(10)  DESC
  */
-export function renderSearchResult(result, W = 120) {
+export function renderSearchResult(result, W = 120, { nowMs = Date.now(), cursor = false } = {}) {
   const { entry, matchType } = result;
-  const statusStr = entry.reportFirstLine
-    ? (entry.reportFirstLine === 'PASS' || entry.reportFirstLine === 'APPROVE' ? '✔' : entry.reportFirstLine.slice(0, 8))
-    : (entry.claimState === 'done' ? '완료' : entry.claimState === 'started' ? '진행' : '대기');
-  const prStr = entry.prs.slice(0, 2).map(p => {
-    const prefix = p.abbr === 'fk' ? 'fork' : p.abbr === 'rl' ? 'relay' : p.abbr === 'sp' ? 'sp' : '?';
-    return p.abbr ? `${prefix}#${p.number}` : `#${p.number}`;
-  }).join(' ');
+
+  if (entry.type === 'req') {
+    const reqId   = entry.id.padEnd(6);
+    const catStr  = (entry.cat || '').slice(0, 4).padEnd(5);
+    const stStr   = (entry.state || '').slice(0, 4).padEnd(5);
+    const title   = entry.title ? entry.title.slice(0, Math.max(4, W - 32)) : '';
+    const sel     = cursor ? '\x1b[7m' : '';
+    const selR    = cursor ? '\x1b[0m' : '';
+    return `  \x1b[36m◉\x1b[0m ${sel}${reqId} ${catStr} ${stStr} \x1b[1m${title}\x1b[0m${selR}`;
+  }
+
   const matchMark = matchType === 'exact' ? '\x1b[36m◉\x1b[0m'
-    : matchType === 'pr' ? '\x1b[33m◈\x1b[0m'
+    : matchType === 'pr'      ? '\x1b[33m◈\x1b[0m'
+    : matchType === 'req'     ? '\x1b[36m◉\x1b[0m'
     : '\x1b[2m◇\x1b[0m';
-  const idStr = entry.id.padEnd(13);
-  const hubStr = (entry.hub || '').padEnd(2);
-  const roleStr = (entry.role || '').padEnd(4);
-  const stStr = statusStr.padEnd(5);
-  const prPad = (prStr || '—').padEnd(10);
-  const titlePart = entry.title ? entry.title.slice(0, Math.max(4, W - 60)) : '(제목 없음)';
-  return `  ${matchMark} ${idStr} ${hubStr}  ${roleStr}  ${stStr}  ${prPad}  \x1b[2m${titlePart}\x1b[0m`;
+
+  // REQ 컬럼 (16chars)
+  let reqStr = '—';
+  if (entry.reqRefs && entry.reqRefs.length > 0) {
+    reqStr = entry.reqRefs[0];
+    if (entry.reqRefs.length > 1) reqStr += ` +${entry.reqRefs.length - 1}`;
+  }
+  const reqPad   = reqStr.slice(0, 15).padEnd(15);
+
+  // PRMPT 컬럼 (12chars)
+  const prmptPad = (entry.id || '').padEnd(12);
+
+  // STEP 컬럼 (16chars)
+  const stepStr  = fmtStepCol(entry, nowMs);
+  const stepMins = entry.stepMins ?? -1;
+  const stepColor = stepMins >= 45 ? '\x1b[31m' : stepMins >= 20 ? '\x1b[33m' : '';
+  const stepReset = stepColor ? '\x1b[0m' : '';
+  const stepRaw  = `${stepColor}${stepStr}${stepReset}`;
+  // pad to 16 visible chars (ANSI-agnostic: use raw string sliced before color)
+  const stepVis  = stepStr.slice(0, 16).padEnd(16);
+  const stepOut  = stepColor ? `${stepColor}${stepVis}${stepReset}` : stepVis;
+
+  // PR# 컬럼 (10chars)
+  const prList   = entry.prs || [];
+  let prStr = '—';
+  if (prList.length > 0) {
+    const p = prList[0];
+    prStr = p.abbr === 'fk' ? `fork#${p.number}`
+      : p.abbr === 'rl' ? `relay#${p.number}`
+      : p.number ? `#${p.number}` : '—';
+  }
+  const prPad    = prStr.slice(0, 10).padEnd(10);
+
+  // DESC 컬럼
+  const FIXED    = 2 + 1 + 1 + 15 + 2 + 12 + 2 + 16 + 2 + 10 + 2;
+  const titlePart = entry.title ? entry.title.slice(0, Math.max(4, W - FIXED)) : '(제목 없음)';
+  const sel      = cursor ? '\x1b[7m' : '';
+  const selR     = cursor ? '\x1b[0m' : '';
+  return `  ${matchMark} ${sel}${reqPad}  ${prmptPad}  ${stepOut}  ${prPad}  \x1b[2m${titlePart}\x1b[0m${selR}`;
 }
 
 // M1-1124-L F2: --once / CI_WATCH_ONCE=1 — import 연결 스모크 테스트용.
@@ -2246,55 +2462,103 @@ if (_argv1 && (
     tick(fullMode).catch(() => {}).finally(scheduleNext);
   }
 
-  // --- 검색 모드 상태 ---
-  let _searchMode = false;
-  let _searchQuery = '';
+  // --- 검색 모드 상태 (M2-1203-E: 개편 — 섞임 수정 · 요구 검색 · 컬럼 · 범위 · 요약) ---
+  let _searchMode    = false;
+  let _searchQuery   = '';
   let _searchResults = [];
-  let _searchIndex = [];
+  let _searchIndex   = [];
+  let _searchCursor  = -1;
+  let _searchTabInProgOnly = false;
 
   function enterSearchMode() {
-    _searchMode = true;
-    _searchQuery = '';
-    _searchResults = [];
-    // 검색 인덱스 (즉시 빌드 · 오늘+어제)
-    try { _searchIndex = buildSearchIndex(REPO_ROOT); } catch { _searchIndex = []; }
+    _searchMode         = true;
+    _searchModeActive   = true;
+    _searchQuery        = '';
+    _searchResults      = [];
+    _searchCursor       = -1;
+    _searchTabInProgOnly = false;
+    try {
+      const pipelineCards = _lastRenderData?.pipelinePrompts || [];
+      _searchIndex = buildSearchIndex(REPO_ROOT, { pipelineCards, nowMs: Date.now() });
+    } catch { _searchIndex = []; }
     _renderSearchScreen();
   }
 
   function exitSearchMode() {
-    _searchMode = false;
-    _searchQuery = '';
-    _searchResults = [];
-    _prevLines = [];  // force full redraw
+    _searchMode       = false;
+    _searchModeActive = false;
+    _searchQuery      = '';
+    _searchResults    = [];
+    _searchCursor     = -1;
+    _prevLines        = [];
     if (!isRendering && _lastRenderData) {
       renderDiff(buildFinalLines(_lastRenderData));
+      startCountdownTimer(fullMode, _lastRenderData._ghAgeStr, _lastRenderData._rateLimitWarn);
     }
   }
 
   function _renderSearchScreen() {
-    const tw = detectTerminalWidth();
+    const tw    = detectTerminalWidth();
+    const nowMs = Date.now();
     const lines = [];
-    lines.push(`\x1b[1mci-watch 검색\x1b[0m  / 검색어 입력 · Esc/q 닫기`);
-    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+    const HR    = '─'.repeat(Math.min(tw - 1, 80));
+
+    lines.push(`\x1b[1mtower 검색\x1b[0m  / 검색어 입력 \xb7 Esc/q 닫기  ${_searchTabInProgOnly ? '\x1b[33m[Tab: 진행 중만]\x1b[0m' : '\x1b[2m[Tab: 전부]\x1b[0m'}`);
+    lines.push(HR);
     lines.push(`  > ${_searchQuery}\x1b[33m_\x1b[0m`);
-    lines.push('─'.repeat(Math.min(tw - 1, 80)));
+
+    // 요약 줄 (전체 인덱스 기준)
+    const mmddSet2    = _getTodayYesterdayMmdd();
+    const todayCode   = [...mmddSet2][0];
+    const totalInProg = _searchIndex.filter(e => e.type === 'prompt' && !e.isDone).length;
+    const totalTodayDone = _searchIndex.filter(e => {
+      if (e.type !== 'prompt' || !e.isDone || !e.id) return false;
+      const mm = e.id.match(/-(\d{4})-/)?.[1];
+      return mm && mm === todayCode;
+    }).length;
+    const totalYestDone = _searchIndex.filter(e => {
+      if (e.type !== 'prompt' || !e.isDone || !e.id) return false;
+      const mm = e.id.match(/-(\d{4})-/)?.[1];
+      return mm && mm !== todayCode;
+    }).length;
+    lines.push(`  \x1b[2m진행 ${totalInProg} \xb7 오늘 끝 ${totalTodayDone} \xb7 어제 끝 ${totalYestDone}  |  ↑↓ 커서 \xb7 Enter 상세 \xb7 Tab 필터\x1b[0m`);
+    lines.push(HR);
+
+    lines.push(`  \x1b[2m${'REQ'.padEnd(17)}${'PRMPT'.padEnd(14)}${'STEP'.padEnd(18)}${'PR#'.padEnd(12)}DESC\x1b[0m`);
+
+    let displayResults = _searchResults;
+    if (_searchTabInProgOnly) {
+      displayResults = displayResults.filter(r => r.entry.type !== 'prompt' || !r.entry.isDone);
+    }
 
     if (!_searchQuery.trim()) {
-      lines.push(`  \x1b[2m검색 대상: 오늘+어제 프롬프트 ID · PR번호 · 제목 · 본문\x1b[0m`);
-      lines.push(`  \x1b[2m예: 313  fork#313  M3-1129-K  투명  리뷰\x1b[0m`);
-    } else if (_searchResults.length === 0) {
-      lines.push(`  \x1b[31m없음\x1b[0m  ("${_searchQuery}" 에 해당하는 프롬프트 없음)`);
+      lines.push(`  \x1b[2m검색 대상: 진행 중 \xb7 어제이후 완료 프롬프트 \xb7 요구(R001)\x1b[0m`);
+      lines.push(`  \x1b[2m예: R  R002  313  fork#313  M3-1129-K  투명  리뷰\x1b[0m`);
+    } else if (displayResults.length === 0) {
+      lines.push(`  \x1b[31m없음\x1b[0m  ("${_searchQuery}" 에 해당하는 항목 없음)`);
     } else {
-      lines.push(`  \x1b[2m${_searchResults.length}건 · ◉정확 ◈PR ◇키워드\x1b[0m`);
-      for (const r of _searchResults) {
-        lines.push(renderSearchResult(r, tw));
+      lines.push(`  \x1b[2m${displayResults.length}건 \xb7 ◎정확/요구 ◈PR ◇키워드\x1b[0m`);
+      for (let i = 0; i < displayResults.length; i++) {
+        const isCursor = _searchCursor === i;
+        lines.push(renderSearchResult(displayResults[i], tw, { nowMs, cursor: isCursor }));
+        if (isCursor && displayResults[i].entry.type === 'req') {
+          const linked = displayResults[i].entry.linkedPrompts || [];
+          for (const pid of linked.slice(0, 5)) {
+            lines.push(`    \x1b[2m└ ${pid}\x1b[0m`);
+          }
+          if (linked.length > 5) lines.push(`    \x1b[2m└ … (+${linked.length - 5})\x1b[0m`);
+        }
+        if (isCursor && displayResults[i].entry.type !== 'req') {
+          const e = displayResults[i].entry;
+          if (e.reportFirstLine) lines.push(`    \x1b[2m└ 리포트: ${e.reportFirstLine.slice(0, 60)}\x1b[0m`);
+          if (e.reqRefs?.length) lines.push(`    \x1b[2m└ 연결 요구: ${e.reqRefs.join(' ')}\x1b[0m`);
+        }
       }
     }
 
-    lines.push('─'.repeat(Math.min(tw - 1, 80)));
-    lines.push(`  \x1b[2m/ 검색 | Esc·q 닫기\x1b[0m`);
+    lines.push(HR);
+    lines.push(`  \x1b[2m/ 검색 | Tab 필터 | ↑↓ 커서 | Enter 상세 | Esc\xb7q 닫기\x1b[0m`);
 
-    // 화면 전체 지우고 출력
     process.stdout.write('\x1b[2J\x1b[H');
     for (const line of lines) {
       process.stdout.write(line + '\n');
@@ -2302,24 +2566,45 @@ if (_argv1 && (
     process.stdout.write('\x1b[J');
   }
 
-  // stdin raw mode — r: GitHub 캐시무시+즉시갱신 · q/Ctrl+C: 종료 · /: 검색 모드 (M2-1124-H REQ 1 + M2-1129-K)
+  // stdin raw mode — r: GitHub \xcea8시무시+즉시갱신 \xb7 q/Ctrl+C: 종료 \xb7 /: 검색 모드 (M2-1124-H REQ 1 + M2-1129-K)
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(true);
     process.stdin.resume();
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', key => {
       if (_searchMode) {
-        // 검색 모드: Esc, q, Ctrl+C → 닫기
-        if (key === '\x1b' || key === 'q' || key === 'Q' || key === '') {
+        if (key === '\x1b' || key === 'q' || key === 'Q' || key === '\x03') {
           exitSearchMode(); return;
+        }
+        // 커서 이동
+        if (key === '\x1b[A') {
+          _searchCursor = Math.max(0, _searchCursor <= 0 ? 0 : _searchCursor - 1);
+          _renderSearchScreen(); return;
+        }
+        if (key === '\x1b[B') {
+          const max = _searchResults.length - 1;
+          _searchCursor = Math.min(max, _searchCursor < 0 ? 0 : _searchCursor + 1);
+          _renderSearchScreen(); return;
+        }
+        // Enter
+        if (key === '\r' || key === '\n') {
+          if (_searchCursor < 0 && _searchResults.length > 0) _searchCursor = 0;
+          _renderSearchScreen(); return;
+        }
+        // Tab: 필터 전환
+        if (key === '\t') {
+          _searchTabInProgOnly = !_searchTabInProgOnly;
+          _searchCursor = -1;
+          _renderSearchScreen(); return;
         }
         // Backspace
         if (key === '\x7f' || key === '\b') {
-          _searchQuery = _searchQuery.slice(0, -1);
+          _searchQuery  = _searchQuery.slice(0, -1);
+          _searchCursor = -1;
         } else if (key.length === 1 && key >= ' ') {
-          _searchQuery += key;
+          _searchQuery  += key;
+          _searchCursor  = -1;
         } else { return; }
-        // 검색 실행
         _searchResults = searchIndex(_searchQuery, _searchIndex);
         _renderSearchScreen();
         return;
