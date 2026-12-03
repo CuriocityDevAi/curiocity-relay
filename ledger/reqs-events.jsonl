@@ -100,3 +100,4 @@
 {"at": "2026-12-03T10:10:00+07:00", "id": "R053", "type": "remention", "reason": "Kyu 12-03 10:10 재언급"}
 {"at": "2026-12-03T10:25:00+07:00", "id": "R049", "type": "wait", "reason": "M0-1203-D: 이미 해소 — storeport PR#234(M0-1105-BI · 11-12)"}
 {"at": "2026-12-03T10:25:00+07:00", "id": "R052", "type": "wait", "reason": "M0-1203-D: 이미 해소 — storeport PR#209(M0-1105-AG · 11-11)"}
+{"at": "2026-12-03T10:35:00+07:00", "id": "R053", "type": "wait", "reason": "PT Soopsok 포트폴리오: 웹사이트=soopsoksweets.com · 도메인 인증 Verified(TXT · Cloudflare l.youngkyu 계정) · 남은 것 = 연락 이메일 확인 · 비즈니스 인증 서류 제출 · WhatsApp 계정·번호"}
