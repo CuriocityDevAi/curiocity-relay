@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "generated_at": "2026-12-03T15:32:50Z",
+  "generated_at": "2026-12-03T16:03:30Z",
   "screen_count": 24,
   "screens": [
     {
@@ -746,8 +746,8 @@
       "action_groups": [
         {
           "id": "cd.keypad.number_keys",
-          "number": "C3.A",
-          "name": "Number keys ×10",
+          "number": "C3.1",
+          "name": "Number keys",
           "members": [
             "cd.keypad.digit_0",
             "cd.keypad.digit_1",
@@ -765,7 +765,7 @@
       "actions": [
         {
           "id": "cd.keypad.digit_0",
-          "number": "C3.1",
+          "number": "C3.1.1",
           "label": "0",
           "kind": "button",
           "testids": [
@@ -774,7 +774,7 @@
         },
         {
           "id": "cd.keypad.digit_1",
-          "number": "C3.2",
+          "number": "C3.1.2",
           "label": "1",
           "kind": "button",
           "testids": [
@@ -783,7 +783,7 @@
         },
         {
           "id": "cd.keypad.digit_2",
-          "number": "C3.3",
+          "number": "C3.1.3",
           "label": "2",
           "kind": "button",
           "testids": [
@@ -792,7 +792,7 @@
         },
         {
           "id": "cd.keypad.digit_3",
-          "number": "C3.4",
+          "number": "C3.1.4",
           "label": "3",
           "kind": "button",
           "testids": [
@@ -801,7 +801,7 @@
         },
         {
           "id": "cd.keypad.digit_4",
-          "number": "C3.5",
+          "number": "C3.1.5",
           "label": "4",
           "kind": "button",
           "testids": [
@@ -810,7 +810,7 @@
         },
         {
           "id": "cd.keypad.digit_5",
-          "number": "C3.6",
+          "number": "C3.1.6",
           "label": "5",
           "kind": "button",
           "testids": [
@@ -819,7 +819,7 @@
         },
         {
           "id": "cd.keypad.digit_6",
-          "number": "C3.7",
+          "number": "C3.1.7",
           "label": "6",
           "kind": "button",
           "testids": [
@@ -828,7 +828,7 @@
         },
         {
           "id": "cd.keypad.digit_7",
-          "number": "C3.8",
+          "number": "C3.1.8",
           "label": "7",
           "kind": "button",
           "testids": [
@@ -837,7 +837,7 @@
         },
         {
           "id": "cd.keypad.digit_8",
-          "number": "C3.9",
+          "number": "C3.1.9",
           "label": "8",
           "kind": "button",
           "testids": [
@@ -846,7 +846,7 @@
         },
         {
           "id": "cd.keypad.digit_9",
-          "number": "C3.10",
+          "number": "C3.1.10",
           "label": "9",
           "kind": "button",
           "testids": [
@@ -855,7 +855,7 @@
         },
         {
           "id": "cd.keypad.del",
-          "number": "C3.11",
+          "number": "C3.2",
           "label": "Delete",
           "kind": "button",
           "testids": [
@@ -864,7 +864,7 @@
         },
         {
           "id": "cd.keypad.ok",
-          "number": "C3.12",
+          "number": "C3.3",
           "label": "OK",
           "kind": "button",
           "testids": [
@@ -877,7 +877,7 @@
         },
         {
           "id": "cd.keypad.skip",
-          "number": "C3.13",
+          "number": "C3.4",
           "label": "Skip",
           "kind": "button",
           "testids": [
