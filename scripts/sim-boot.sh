@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/sim-boot.sh — R-α5a · M0-1201-P
+# scripts/sim-boot.sh — R-α5a · M0-1201-P · M1-1203-C
 # 앱 무관 기동기 (헌장 D4): 매니페스트 1장으로 어떤 앱이든 띄우고 끈다.
 #
 # 사용법:
@@ -16,11 +16,12 @@
 # 동작:
 #   1) 매니페스트 boot.cmd 를 placeholder 치환 후 백그라운드 실행 → stdout 에 ready_signal 나올 때까지 대기 (cold_time_sec)
 #   2) 선택된 레인만 셸이 그리도록 SIM_LANES env 로 전달 → serve.mjs 기동
-#   3) SIGINT/SIGTERM/EXIT 에 teardown.cmd (있으면) + 프로세스 그룹 종료
-#   4) 기동 시간 · 레인 구성 · 성공 여부를 ~/curiocity-live/metrics/sim-boot.log 에 1줄 기록 (G4)
+#   3) teardown.on 목록 신호에 cleanup trap 등록 → teardown.cmd(있으면) + 프로세스 그룹 종료
+#   4) data_source.select.rule → SIM_DATA_SELECT_RULE · app_fixtures → SIM_APP_FIXTURES 로 어댑터에 전달
+#   5) 기동 시간 · 레인 구성 · 성공 여부를 ~/curiocity-live/metrics/sim-boot.log 에 1줄 기록 (G4)
 #
 # 금지 (상위 프롬프트 제약):
-#   - sim/apps/meros-pos-cd/** · scripts/sim-boot-storeport.sh · scripts/sim-try.sh 는 건드리지 않는다.
+#   - sim/apps/meros-pos-cd/** · scripts/sim-boot-storeport.sh 는 건드리지 않는다.
 #   - 운영 DB · 운영 xendit 금지 · 8081/8082 포트 금지.
 
 set -uo pipefail
@@ -77,13 +78,31 @@ BOOT_CMD="$($MANIFEST_TOOL --field boot.cmd)"
 READY_SIGNAL="$($MANIFEST_TOOL --field boot.ready_signal 2>/dev/null || true)"
 COLD_TIME_SEC="$($MANIFEST_TOOL --field boot.cold_time_sec 2>/dev/null || echo 60)"
 TEARDOWN_CMD="$($MANIFEST_TOOL --field teardown.cmd 2>/dev/null || true)"
+TEARDOWN_ON="$($MANIFEST_TOOL --field teardown.on 2>/dev/null || true)"
+DATA_SELECT_RULE="$($MANIFEST_TOOL --field data_source.select.rule 2>/dev/null || true)"
+APP_FIXTURES_JSON="$($MANIFEST_TOOL --field app_fixtures 2>/dev/null || true)"
+
+# teardown.on JSON 배열 → bash 신호 이름 (bash 3.2 호환).
+_on_to_sigs() {
+  node -e "
+    const raw = process.argv[1];
+    if (!raw || !raw.trim()) { process.stdout.write('INT TERM EXIT'); return; }
+    try {
+      const m = {SIGINT:'INT',SIGTERM:'TERM',SIGHUP:'HUP',EXIT:'EXIT'};
+      const a = JSON.parse(raw);
+      process.stdout.write(a.map(function(s){ return m[s] || s.replace(/^SIG/,''); }).join(' '));
+    } catch(e) { process.stdout.write('INT TERM EXIT'); }
+  " "$1" 2>/dev/null || echo "INT TERM EXIT"
+}
+TRAP_SIGS="$(_on_to_sigs "$TEARDOWN_ON")"
 
 # 레인 해석: --lanes 인수 그대로 전달, Node 가 기본값(optional:false 모두 → 전부 optional 이면 전체)을 산출.
+# bash 3.2: 빈 배열에 ${arr[@]} 직접 참조 시 set -u 오류 → ${arr+"${arr[@]}"} 패턴 사용.
 RESOLVE_ARGS=()
 if [[ -n "$LANES_ARG" ]]; then
   RESOLVE_ARGS=(--lanes "$LANES_ARG")
 fi
-RESOLVED_JSON="$(node "$REPO_ROOT/sim/core/loop/manifest.mjs" "$APP_ID" --resolve --port "$PORT" ${REF_ARG:+--ref "$REF_ARG"} "${RESOLVE_ARGS[@]}")"
+RESOLVED_JSON="$(node "$REPO_ROOT/sim/core/loop/manifest.mjs" "$APP_ID" --resolve --port "$PORT" ${REF_ARG:+--ref "$REF_ARG"} ${RESOLVE_ARGS+"${RESOLVE_ARGS[@]}"})"
 SELECTED_CSV="$(node -e "const d=JSON.parse(process.argv[1]); process.stdout.write(d.selected.join(','))" "$RESOLVED_JSON")"
 OFF_CSV="$(node -e "const d=JSON.parse(process.argv[1]); process.stdout.write(d.off.join(','))" "$RESOLVED_JSON")"
 ALL_CSV="$(node -e "const d=JSON.parse(process.argv[1]); process.stdout.write(d.all.join(','))" "$RESOLVED_JSON")"
@@ -125,7 +144,7 @@ if [[ "$NO_SHELL" == "0" ]] && lsof -ti ":${SHELL_PORT}" -sTCP:LISTEN >/dev/null
   exit 1
 fi
 
-# 정리 trap.
+# 정리 trap (teardown.on 신호 목록으로 등록).
 _CLEANED=0
 _cleanup() {
   [[ "$_CLEANED" == "1" ]] && return
@@ -157,13 +176,18 @@ _cleanup() {
   # 자기가 띄운 프로세스 그룹만 정리 — pkill -P $$ 는 trap 재귀 유발 가능하므로 생략.
   # BOOT_PID 와 SHELL_PID 를 이미 정리했으므로 추가 자식이 있어도 조용히 남겨둔다.
   echo "▶ 정리 완료"
-  # trap 재진입 방지.
-  trap - EXIT INT TERM
+  # trap 재진입 방지 (teardown.on 신호 목록 해제).
+  # shellcheck disable=SC2064,SC2086
+  trap - $TRAP_SIGS
   exit 0
 }
-trap _cleanup EXIT INT TERM
+# shellcheck disable=SC2064,SC2086
+trap _cleanup $TRAP_SIGS
 
 # ── 1) boot.cmd ─────────────────────────────────────────────────────────────
+# data_source.select.rule · app_fixtures → 어댑터 환경변수로 전달.
+export SIM_DATA_SELECT_RULE="${DATA_SELECT_RULE}"
+export SIM_APP_FIXTURES="${APP_FIXTURES_JSON}"
 echo ""
 echo "▶ 앱 기동 (log → $BOOT_LOG)"
 bash -lc "$BOOT_CMD" >"$BOOT_LOG" 2>&1 &
