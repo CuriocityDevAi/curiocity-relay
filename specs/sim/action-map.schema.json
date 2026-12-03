@@ -34,6 +34,25 @@
         "non_action_testids": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "action_groups": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/action_group" }
+        }
+      }
+    },
+    "action_group": {
+      "type": "object",
+      "required": ["id", "name", "members"],
+      "additionalProperties": false,
+      "properties": {
+        "id":     { "type": "string" },
+        "name":   { "type": "string" },
+        "number": { "type": "string" },
+        "members": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string" }
         }
       }
     },
