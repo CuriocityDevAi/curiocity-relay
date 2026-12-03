@@ -1,0 +1,8 @@
+name = "xendit-webhook-fanout"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# PRIMARY_URL = "https://api.meros.id/hooks/payment/xendit"
+# SIM_FANOUT_TARGET_URL = ""   # 비워두면 복사 안 함
