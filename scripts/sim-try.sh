@@ -146,6 +146,8 @@ _cleanup() {
 trap _cleanup EXIT INT TERM
 
 # ─── storeport 기동 ────────────────────────────────────────────────────────────
+# sim-boot.sh(P-3) 미경유 직접 호출 경로: 어댑터가 필요한 SIM_APP_ID 기본값을 여기서 넘긴다.
+export SIM_APP_ID="${SIM_APP_ID:-meros-pos-cd}"
 echo ""
 echo "▶ storeport 기동 (포트 ${STOREPORT_PORT} · ref=origin/main)"
 echo "  (최초 실행 시 migrate+seed+develop 완료까지 2~5분 소요)"

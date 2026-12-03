@@ -143,7 +143,7 @@ fi
 
 # P-4 · sim-boot.sh(P-3) 미경유 직접 호출 경로(sim-try.sh) 는 매니페스트 1회 읽어 self-bootstrap.
 if [[ -z "${SIM_DATA_SELECT_RULE:-}" || -z "${SIM_APP_FIXTURES:-}" ]]; then
-  _MANIFEST_TOOL=(node "${SCRIPT_DIR}/../sim/core/loop/manifest.mjs" meros-pos-cd)
+  _MANIFEST_TOOL=(node "${SCRIPT_DIR}/../sim/core/loop/manifest.mjs" "${SIM_APP_ID}")
   : "${SIM_DATA_SELECT_RULE:=$("${_MANIFEST_TOOL[@]}" --field data_source.select.rule 2>/dev/null || true)}"
   : "${SIM_APP_FIXTURES:=$("${_MANIFEST_TOOL[@]}" --field app_fixtures 2>/dev/null || true)}"
   export SIM_DATA_SELECT_RULE SIM_APP_FIXTURES
