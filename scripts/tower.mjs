@@ -24,7 +24,7 @@ import { promisify } from 'node:util';
 import { getWibDateStr, readJsonlFile } from './lib/ci-history.mjs';
 import { readAllLocalRunnerStates } from './lib/local-ci.mjs';
 import { computeRunnerAlerts } from './watch/runner-alerts.mjs';
-import { truncateAnsiWidth } from './watch/text-width.mjs';
+import { truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
   isMarkerJob,
   isCountableJob,
@@ -1522,6 +1522,99 @@ let _prevLines = [];
 // SIGWINCH 등에서 prevLines 초기화 — 테스트에서 직접 호출 가능
 export function resetRenderPrevLines() { _prevLines = []; }
 
+/**
+ * 화면 높이에 맞게 줄 목록을 클리핑한다 (M0-1203-J).
+ *
+ * 절대 제거 불가 앵커 줄:
+ *   · 첫 줄 (tower 헤더)
+ *   · ─ 로 시작하는 줄 (구역 머리줄)
+ *   · 범례: 를 포함하는 줄
+ *   · 마지막 줄 (카운트다운)
+ *
+ * 넘치면 각 구역 목록 끝에서 줄이고 `… +n` 추가.
+ * 카운트다운 `\x1b[1A` 트릭이 작동하려면 maxRows = process.stdout.rows - 1 로 호출.
+ */
+export function fitLinesToHeight(lines, maxRows) {
+  if (maxRows <= 0 || lines.length <= maxRows) return lines;
+
+  const bare = lines.map(l => stripAnsi(l));
+
+  const isAnchor = (i) => {
+    if (i === 0 || i === lines.length - 1) return true;
+    const t = bare[i].trimEnd();
+    if (t.startsWith('─')) return true;
+    if (t.includes('범례:')) return true;
+    return false;
+  };
+
+  // 구역 파악: 앵커로 구분되는 헤더 + 아래 비앵커 목록
+  const sections = [];
+  let cur = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (isAnchor(i)) {
+      if (cur) sections.push(cur);
+      cur = { header: i, items: [] };
+    } else {
+      if (!cur) cur = { header: null, items: [] };
+      cur.items.push(i);
+    }
+  }
+  if (cur) sections.push(cur);
+
+  let excess = lines.length - maxRows;
+  const deleted = new Set();
+  const nTrimmed = new Map(); // si → 삭제된 아이템 수
+
+  // 아래 구역부터 올라가며 비앵커 아이템 뒤에서 삭제
+  for (let si = sections.length - 1; si >= 0 && excess > 0; si--) {
+    const sec = sections[si];
+    if (!sec.items.length) continue;
+
+    const avail = sec.items.length;
+    if (avail === 1) {
+      // 아이템 1개: 삭제해도 ellipsis 없이 1줄 절약
+      deleted.add(sec.items[0]);
+      excess -= 1;
+    } else {
+      // avail ≥ 2: toDel 개 삭제 + ellipsis 1줄 추가 → toDel-1 절약
+      // toDel ≥ 2 이어야 순 절약 ≥ 1
+      const needed = excess + 1; // ellipsis 비용 선반영
+      const toDel = Math.min(avail, needed);
+      if (toDel >= 2) {
+        for (const idx of sec.items.slice(-toDel)) deleted.add(idx);
+        nTrimmed.set(si, toDel);
+        excess -= toDel - 1;
+      } else {
+        // toDel = 1 → ellipsis 추가 시 순 절약 0 → 그냥 삭제만 (ellipsis 없이)
+        deleted.add(sec.items[avail - 1]);
+        excess -= 1;
+      }
+    }
+  }
+
+  // ellipsis 위치 계산: 각 구역에서 마지막으로 남은 아이템 뒤 (또는 헤더 뒤)
+  const ellipsisAfter = new Map(); // lineIdx → n (그 줄 직후에 `… +n` 삽입)
+  for (const [si, n] of nTrimmed) {
+    const sec = sections[si];
+    const remaining = sec.items.filter(x => !deleted.has(x));
+    const afterIdx = remaining.length > 0
+      ? remaining[remaining.length - 1]
+      : sec.header;
+    if (afterIdx !== null) ellipsisAfter.set(afterIdx, (ellipsisAfter.get(afterIdx) || 0) + n);
+  }
+
+  const result = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (deleted.has(i)) continue;
+    result.push(lines[i]);
+    if (ellipsisAfter.has(i)) {
+      result.push(`\x1b[2m  … +${ellipsisAfter.get(i)}\x1b[0m`);
+    }
+  }
+
+  return result;
+}
+
 // write: 출력 대상 함수(기본값 process.stdout.write) · termWidth: 폭 주입(기본값 detectTerminalWidth())
 export function renderDiff(lines, { write, termWidth } = {}) {
   const tw = termWidth ?? detectTerminalWidth();
@@ -1990,6 +2083,12 @@ function buildFinalLines(data) {
     if (reqsLines.length > 0) lines.splice(1, 0, ...reqsLines);
   } catch (e) {
     lines.splice(1, 0, `\x1b[31m요구 (렌더 오류: ${e?.message ?? String(e)})\x1b[0m`);
+  }
+
+  // M0-1203-J: 화면 높이 초과 방지 — maxRows = rows-1 (카운트다운 \x1b[1A 트릭 유지)
+  const th = process.stdout.rows || 0;
+  if (th > 2) {
+    return fitLinesToHeight(lines, th - 1);
   }
   return lines;
 }
