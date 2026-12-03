@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# M0-1201-F · R-STRP-1 · 설계심용 진짜 storeport 기동 스크립트.
+# M0-1201-F · R-STRP-1 · M3-1203-C(P-4) · 설계심용 storeport 어댑터.
 #
-# 가짜 sim 서버를 대체하기 위한 "진짜 storeport (commerce-core) 테스트 기동" 통로.
-# 설계심 셸(8095) 이 이 스크립트가 띄운 서버를 proxy 로 바라보도록 R-STRP-2 가
-# 뒤에 붙는다. 이 스크립트는 storeport 를 전혀 수정하지 않고, 별도 worktree +
-# 일회성 test DB + medusa develop 만 담당한다.
+# 어댑터 책임: medusa worktree · admin 발급 · READY · cleanup trap 만 수행.
+# 데이터 출처 결정·fallback·region 선택 규약은 sim/apps/meros-pos-cd/manifest.yaml
+# (P-2) 에 선언돼 있고, scripts/sim-boot.sh (P-3) 가 SIM_DATA_SELECT_RULE ·
+# SIM_APP_FIXTURES 로 export 한다. 직접 호출 경로(sim-try.sh) 는 매니페스트 1회
+# 읽어 self-bootstrap.
 #
-# M2-1202-G · 데이터 출처 두 모드:
-#   (a) devdb_copy — ~/.curiocity/dev-db.env (권한 600, DEV_DATABASE_URL 한 줄) 존재
-#       → pg_dump(읽기만) → 시험 DB 로 복원 → **브랜치 마이그레이션만** 복사본에 적용
-#          (개발 DB 에는 절대 migrate 금지) → seed 생략(복사본에 실 상품·지역 이미 있음)
-#          → IDR 지역(currency_code=idr) 선택 → 새 register_session 발행 → 새 페어링.
-#   (b) fallback_seed — 파일이 없을 때.
-#       → 깨끗한 DB + IDR seed (idr-seed.ts) · 셸 머리에 "개발 DB 복사 아님 — 시험 상품" 배지.
-#   어떤 모드든 DEV_DATABASE_URL 은 로그·표준 출력·사이드카·리포트에 노출 금지 (마스킹).
+# 데이터 출처 모드(SIM_DATA_SELECT_RULE):
+#   env_file_exists_then_devdb_copy_else_fallback_seed
+#     파일 있음 → devdb_copy: pg_dump(읽기만) → 시험 DB 복원 → 브랜치 migrate 만 적용
+#                 (개발 DB migrate 금지) → seed 생략 → SIM_APP_FIXTURES.region 기준 지역 선택
+#                 → 새 register_session 발행.
+#     파일 없음 → fallback_seed: 깨끗한 DB + 앱 seed · 셸 머리 "개발 DB 복사 아님" 배지.
+#   어떤 모드든 DEV_DATABASE_URL 은 로그/stdout/사이드카/리포트에 노출 금지(마스킹).
 #
 # 사용법:
 #   sim-boot-storeport.sh --port 8093 --db-tag sim [--ref origin/main]
@@ -82,11 +82,9 @@ case "$PORT" in
   *) echo "✗ port $PORT 는 sim 범위(8093 8094 8096 8097) 가 아님" >&2; exit 2 ;;
 esac
 
-# 동시 상한 3개 — lock 파일 방식 (프로세스 명 ps grep 는 argv 에 스크립트명이
-# 들어간 다른 프로세스(예: 이 스크립트를 인자로 가진 claude 세션) 를 오인 집계).
+# 동시 상한 3개 — lock 파일 방식 (ps grep 은 argv 오인 집계 위험).
 LOCK_DIR="${TMPDIR:-/tmp}/sim-boot-storeport.locks"
 mkdir -p "$LOCK_DIR"
-# stale lock(프로세스 사망) 청소
 for f in "$LOCK_DIR"/*.pid; do
   [[ -f "$f" ]] || continue
   pid=$(cat "$f" 2>/dev/null || echo "")
@@ -105,17 +103,8 @@ if [[ -f "$LOCK_DIR/p${PORT}.pid" ]]; then
   echo "✗ port ${PORT} 는 이미 보트 중 (lock: $LOCK_DIR/p${PORT}.pid)" >&2
   exit 3
 fi
-# M3-1201-P: 이전 실행의 좀비 medusa 가 포트 $PORT 를 잡고 있으면 신규 run 의 medusa
-# develop 은 EADDRINUSE 로 즉시 그레이스풀 셧다운을 시작하지만, 그 사이 health
-# poll 은 좀비 medusa 로부터 401 을 받아 성공 처리된다. 이후 admin login 은
-# 좀비 medusa (이미 drop 된 이전 run DB 참조) 에 가서 "Knex: Timeout acquiring
-# a connection" → exit 14. Kyu 23:20 실패의 뿌리.
-#
-# medusa develop 은 내부에서 `medusa start -p <PORT> --types` 를 자식으로 띄운다.
-# 자식은 parent pid group 에 없을 수 있어 parent 종료 시 reparent to init 되는
-# 케이스가 있다 (Kyu Mac 에서 pgrep -P 기반 kill_tree 로 못 잡는 궤적). 그래서
-# 이름 패턴으로 선제 정리한다: 포트 $PORT 를 target 으로 하는 medusa start 는
-# 전역 유일해야 한다.
+# M3-1201-P: 이전 run 의 좀비 medusa 가 포트를 잡고 있으면 신규 run 의 health poll 이
+# 좀비에 가서 통과하고 admin login 이 끊긴 DB pool 에 가서 실패. 이름 패턴으로 선제 정리.
 STALE_STARTS=$(pgrep -f "cli.js start -p ${PORT}" 2>/dev/null || true)
 if [[ -n "$STALE_STARTS" ]]; then
   echo "▶ 이전 run 의 medusa start -p ${PORT} 좀비 감지 · 선제 정리"
@@ -152,30 +141,33 @@ if ! pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -q 2>/dev/null; th
   exit 4
 fi
 
-# M2-1202-G · 데이터 출처 모드 결정 — ~/.curiocity/dev-db.env 존재 ⇒ devdb_copy, 아니면 fallback_seed.
-# URL 은 변수 안에만 둔다. echo/log/sidecar 어디에도 평문 노출 금지.
+# P-4 · sim-boot.sh(P-3) 미경유 직접 호출 경로(sim-try.sh) 는 매니페스트 1회 읽어 self-bootstrap.
+if [[ -z "${SIM_DATA_SELECT_RULE:-}" || -z "${SIM_APP_FIXTURES:-}" ]]; then
+  _MANIFEST_TOOL=(node "${SCRIPT_DIR}/../sim/core/loop/manifest.mjs" "${SIM_APP_ID}")
+  : "${SIM_DATA_SELECT_RULE:=$("${_MANIFEST_TOOL[@]}" --field data_source.select.rule 2>/dev/null || true)}"
+  : "${SIM_APP_FIXTURES:=$("${_MANIFEST_TOOL[@]}" --field app_fixtures 2>/dev/null || true)}"
+  export SIM_DATA_SELECT_RULE SIM_APP_FIXTURES
+fi
+
+# 데이터 출처 모드 — 매니페스트 선언 rule 만 분기. 알 수 없는 rule 은 fail-loud.
 DEV_DB_ENV_FILE="${HOME}/.curiocity/dev-db.env"
 DATA_SOURCE_MODE="fallback_seed"
 DATA_SOURCE_LABEL="개발 DB 복사 아님 — 시험 상품"
 DEV_DATABASE_URL=""
 DUMP_SECONDS=""
 DUMP_BYTES=""
-if [[ -f "$DEV_DB_ENV_FILE" ]]; then
-  # 권한 600 아니면 거절 (secret 파일 규약).
-  perms=$(stat -f '%OLp' "$DEV_DB_ENV_FILE" 2>/dev/null || stat -c '%a' "$DEV_DB_ENV_FILE" 2>/dev/null || echo "")
-  if [[ "$perms" != "600" ]]; then
-    echo "✗ ${DEV_DB_ENV_FILE} 권한이 600 이 아님 (현재: ${perms}) — 보안상 거절." >&2
-    echo "  수정: chmod 600 ${DEV_DB_ENV_FILE}" >&2
-    exit 20
-  fi
-  # 안전 파싱 — source 가 아닌 grep/cut 으로 DEV_DATABASE_URL 한 줄만 읽음 (임의 실행 차단).
-  DEV_DATABASE_URL=$(grep -E '^DEV_DATABASE_URL=' "$DEV_DB_ENV_FILE" | head -1 | sed 's/^DEV_DATABASE_URL=//; s/^"//; s/"$//')
-  if [[ -n "$DEV_DATABASE_URL" ]]; then
-    DATA_SOURCE_MODE="devdb_copy"
-    DATA_SOURCE_LABEL="개발 DB 복사"
-  fi
-fi
-echo "▶ data source mode: $DATA_SOURCE_MODE"
+case "${SIM_DATA_SELECT_RULE:-env_file_exists_then_devdb_copy_else_fallback_seed}" in
+  env_file_exists_then_devdb_copy_else_fallback_seed)
+    if [[ -f "$DEV_DB_ENV_FILE" ]]; then
+      perms=$(stat -f '%OLp' "$DEV_DB_ENV_FILE" 2>/dev/null || stat -c '%a' "$DEV_DB_ENV_FILE" 2>/dev/null || echo "")
+      [[ "$perms" == "600" ]] || { echo "✗ ${DEV_DB_ENV_FILE} 권한이 600 이 아님 (현재: ${perms}) — chmod 600 필요" >&2; exit 20; }
+      DEV_DATABASE_URL=$(grep -E '^DEV_DATABASE_URL=' "$DEV_DB_ENV_FILE" | head -1 | sed 's/^DEV_DATABASE_URL=//; s/^"//; s/"$//')
+      [[ -n "$DEV_DATABASE_URL" ]] && { DATA_SOURCE_MODE="devdb_copy"; DATA_SOURCE_LABEL="개발 DB 복사"; }
+    fi
+    ;;
+  *) echo "✗ 알 수 없는 SIM_DATA_SELECT_RULE='$SIM_DATA_SELECT_RULE' — 매니페스트 data_source.select.rule 확인" >&2; exit 20 ;;
+esac
+echo "▶ data source mode: $DATA_SOURCE_MODE  (rule=$SIM_DATA_SELECT_RULE)"
 
 [[ -d "$STOREPORT_MAIN/.git" ]] || { echo "✗ storeport main 체크아웃 없음: $STOREPORT_MAIN" >&2; exit 5; }
 
@@ -195,11 +187,7 @@ fi
 SHA7=$(git -C "$WT_DIR" rev-parse --short=7 HEAD)
 echo "  HEAD = $SHA7"
 
-# 미디어/큰 asset 심볼릭 (storeport-main 에서 캐싱된 것 재사용) — CLAUDE.md §4-A 패턴.
-# M3-1201-H: apps/commerce-core/.medusa 는 건너뛴다. 이 캐시는
-# STOREPORT_MAIN 체크아웃 시점의 컴파일 결과물이라, origin/main (REF 기본) 이
-# 더 최신이면 새 route (예: admin/__sim/clock) 가 누락된다. develop 이 fresh
-# 하게 빌드하도록 .medusa 는 심볼릭 안 건다.
+# node_modules 심볼릭(캐시 재사용). .medusa 는 제외 — ref 가 더 최신이면 새 route 누락 위험.
 for d in apps/commerce-core/node_modules node_modules; do
   if [[ -d "$STOREPORT_MAIN/$d" && ! -e "$WT_DIR/$d" ]]; then
     mkdir -p "$(dirname "$WT_DIR/$d")"
@@ -219,13 +207,7 @@ PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d 
   exit 7
 }
 
-# M2-1202-G · devdb_copy 모드: pg_dump (읽기 전용) → psql 복원.
-#   - --no-owner --no-privileges : 복사본 안의 소유자/권한 문제 회피.
-#   - stderr 는 URL 마스킹 필터를 거친다 (pg_dump 가 에러 메시지에 host 등 흘릴 때 대비).
-#   - DEV_DATABASE_URL 은 자식 프로세스로만 흘림. echo/log 에 안 나온다.
-# M1-1202-G · 서버 메이저 버전에 맞는 pg_dump 선택 (버전 불일치 거부 대응).
-#   brew 의 postgresql@N keg 경로를 탐색 → 없으면 fail-loud + 설치 안내.
-#   덤프 완료 후 SRV_MAJOR > LOCAL_MAJOR 이면 호환 필터(transaction_timeout 등) 적용.
+# devdb_copy: pg_dump(읽기만 · URL 마스킹 · 서버 메이저에 맞는 pg_dump · 하위 복원 시 호환 필터).
 if [[ "$DATA_SOURCE_MODE" == "devdb_copy" ]]; then
   DUMP_FILE="${TMPDIR:-/tmp}/sim-devdb-dump-${PORT}-${RUN_TS}.sql"
   echo "▶ pg_dump 개발 DB → ${DUMP_FILE} (읽기 전용 · 평문 URL 로그 금지)"
@@ -350,18 +332,12 @@ _cleanup() {
     }
     _kill_tree "$MEDUSA_PID"
   fi
-  # worktree 디렉토리 경로를 포함한 잔존 node 프로세스 정리 (안전망)
+  # 잔존 node 정리 (worktree 경로 + medusa start -p 패턴 · M3-1201-P 좀비 방지).
   pkill -KILL -f "${WT_DIR}" 2>/dev/null || true
-  # M3-1201-P: medusa develop 이 내부에서 spawn 한 `medusa start -p PORT --types`
-  # 자식은 argv 에 worktree 경로가 없어 위 pkill 로 못 잡히는 케이스가 있다.
-  # 포트 기반 패턴으로 추가 정리 (전역 유일해야 하는 이름).
   pkill -KILL -f "cli.js start -p ${PORT}" 2>/dev/null || true
-  # 포트 점유 process 가 남아있으면 강제 종료
   if command -v lsof >/dev/null 2>&1; then
     lsof -ti ":$PORT" 2>/dev/null | xargs -r kill -9 2>/dev/null || true
-    # M3-1201-P: 포트가 실제로 release 될 때까지 최대 10초 폴링.
-    # 즉시 재실행 시 EADDRINUSE 재발 방지 (다음 run 의 medusa develop 이 좀비
-    # 와 충돌해 health 는 좀비에 가고 login 은 끊긴 DB pool 로 실패하는 회귀).
+    # 포트 release 최대 10초 폴링 — 즉시 재실행 시 EADDRINUSE 재발 방지.
     for _i in 1 2 3 4 5 6 7 8 9 10; do
       lsof -ti ":$PORT" -sTCP:LISTEN >/dev/null 2>&1 || break
       sleep 1
@@ -391,12 +367,7 @@ if [[ ! -e node_modules/.pnpm ]] && [[ ! -L node_modules ]]; then
   pnpm install --frozen-lockfile 2>&1 | tail -5
 fi
 
-# M3-1201-P: 모든 medusa CLI 호출에 sim test DB 를 명시적 env 로 주입.
-# `.env` 파일 (Kyu 로컬 개발용 DATABASE_URL 담김) 이 cwd 에 없어도 안전하지만,
-# 혹시 CLI 가 process.cwd() 외 다른 경로에서 .env 를 읽어 들여도 explicit env 가
-# 이깁니다 (dotenv.config 는 기존 env 를 override 하지 않지만, 어떤 경로의 .env 를
-# 읽었는지 추적이 어려워 항상 명시적으로 주입). relay-worktree 환경에서는 특히
-# worktree 생성 직전 Kyu shell 의 export 가 남아있을 수 있어 defense-in-depth.
+# M3-1201-P: 모든 medusa CLI 호출에 sim test DB 를 명시 env 로 주입 (상위 .env 오염 방지).
 MEDUSA_ENV=(
   env
   "DATABASE_URL=$DATABASE_URL"
@@ -410,11 +381,7 @@ MEDUSA_ENV=(
 
 echo "▶ 명시 env · DB_DATABASE=$DB_DATABASE"
 
-# M2-1202-F: --skip-scripts 로 commerce-core 의 apps/commerce-core/src/migration-scripts/
-# initial-data-seed.ts (EUR 리전·EUR/USD 가격 기본 상품) 자동 실행을 차단한다.
-# 실제 운영 DB 는 migration-scripts seed 가 적용되지 않으므로 설계심도 그 상태를 그대로 재현
-# (헌장 A1 "진짜 앱과 같게"). 이후 idr-seed.ts 의 ensureBaseSeed 가 깨끗한 DB 에
-# IDR 리전을 만들고, bootstrap 의 /admin/regions?limit=1 이 자연히 IDR 로 귀결된다.
+# M2-1202-F: --skip-scripts — commerce-core 의 initial-data-seed.ts(EUR 기본값) 자동 실행 차단.
 echo "▶ medusa db:migrate --skip-scripts"
 if ! "${MEDUSA_ENV[@]}" npx --no-install medusa db:migrate --skip-scripts 2>&1 | tail -3; then
   echo "✗ migrate 실패" >&2
@@ -443,17 +410,13 @@ else
 fi
 
 # ─── admin user (설계심 proxy 가 /admin/__sim/* 호출 시 토큰 발급용) ─────────
-# `medusa user` CLI 는 user 레코드 + auth identity 생성 + app_metadata.user_id
-# 링크까지 한 번에 처리 (node_modules/@medusajs/medusa/dist/commands/user.js).
 echo "▶ admin user: ${SIM_ADMIN_EMAIL}"
 if ! "${MEDUSA_ENV[@]}" npx --no-install medusa user --email "${SIM_ADMIN_EMAIL}" --password "${SIM_ADMIN_PASSWORD}" 2>&1 | tail -5; then
   echo "✗ admin user 생성 실패" >&2
   exit 13
 fi
 
-# M3-1201-P: user 가 실제로 sim test DB 에 들어갔는지 psql 로 검증.
-# "User created successfully." 가 찍혀도 다른 DB (예: Kyu 로컬 개발 DB) 로 갔다면
-# 아래 COUNT 는 0 이고, admin login 전에 명확히 실패를 보고합니다.
+# M3-1201-P: user 가 실제로 sim test DB 에 들어갔는지 검증 (DB 혼선 조기 포착).
 USER_COUNT=$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tAc \
   "SELECT COUNT(*) FROM public.\"user\" WHERE email='${SIM_ADMIN_EMAIL}';" 2>/dev/null || echo 0)
 if [[ "$USER_COUNT" != "1" ]]; then
@@ -497,11 +460,7 @@ if (( HEALTH_OK == 0 )); then
   exit 12
 fi
 
-# ─── admin login → 토큰 사이드카 파일 ────────────────────────────────────────
-# proxy 가 /admin/__sim/* 호출 시 Authorization: Bearer <token> 주입용.
-# 사이드카 경로 규약: $HOME/.hub-runner/sim-boot/p${PORT}-admin.json
-#   { "port": 8093, "email": "...", "token": "...", "issued_at": "ISO" }
-# proxy 측은 port 로 이 파일을 찾아 token 을 읽는다.
+# ─── admin login → 토큰 사이드카 ─ proxy 가 /admin/__sim/* 호출 시 Bearer 주입용 ─────
 SIDECAR_DIR="${HOME}/.hub-runner/sim-boot"
 mkdir -p "$SIDECAR_DIR"
 SIDECAR_FILE="${SIDECAR_DIR}/p${PORT}-admin.json"
@@ -521,43 +480,45 @@ printf '{"port":%s,"email":"%s","token":"%s","issued_at":"%s"}\n' \
   > "$SIDECAR_FILE"
 chmod 600 "$SIDECAR_FILE"
 
-# ─── 부트스트랩 사이드카 (M3-1201-I) ─────────────────────────────────────────
-# 설계심 셸이 POS·CD iframe 을 띄우기 전, 앱이 "진짜 로그인·진짜 페어링" 상태로
-# 시작하도록 실제 storeport API 로 받은 값들을 모아 기록한다. 매장 직원이 아침에
-# 로그인·페어링해 두는 것과 동일.
-#   - admin.token : 위 /auth/user/emailpass 가 발급한 JWT → POS 번들의 apiKey
-#   - sales_channel_id · stock_location_id · region_id : /admin/* 조회(seed 적재 결과)
-#   - register_session_id : /admin/register-sessions 조회 (sim-seed 가 open 세션 1개 생성)
-#   - device_token : /admin/pos/loyalty/sessions 로 pair_code 발급 후
-#                    /customer-display/pair 로 교환(실 앱 CD 와 동일 경로).
-#   - 모두 진짜 API 만 — DB 직접 쓰기 없음.
+# ─── 부트스트랩 사이드카 (M3-1201-I) · 실 storeport API 로 받은 로그인·페어링 상태값 ────
 AUTH_H=(-H "authorization: Bearer ${ADMIN_TOKEN}")
 BOOT_FILE="${SIDECAR_DIR}/p${PORT}-bootstrap.json"
 
-echo "▶ bootstrap 수집 (sales_channel · stock_location · region[idr] · register_session · device_token)"
-
+echo "▶ bootstrap 수집 (sales_channel · stock_location · region · register_session · device_token)"
 SC_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/sales-channels?limit=1" 2>&1 || true)
 SL_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/stock-locations?limit=1" 2>&1 || true)
-# M2-1202-G · 지역은 currency=idr 로 선택 (첫 번째 아님).
-#   복사본에 EUR·USD·IDR 여러 지역이 있어도 IDR 만 고른다. 없으면 fail-loud.
 RG_JSON=$(curl -sS "${AUTH_H[@]}" "http://127.0.0.1:${PORT}/admin/regions?limit=50" 2>&1 || true)
 
-# node -e 로 안전하게 JSON 파싱 (sed 는 {"id":"..."} 안의 특수문자 취약).
 pick_id() {
   local body="$1" field="$2"
   node -e "try{const j=JSON.parse(process.argv[1]);const arr=j['$field']||[];process.stdout.write(arr[0]?.id||'')}catch{process.stdout.write('')}" "$body" 2>/dev/null
 }
-# M2-1202-G · 지역: currency_code='idr' 인 것 중 첫 번째. 없으면 ''.
-pick_region_idr() {
-  local body="$1"
-  node -e "try{const j=JSON.parse(process.argv[1]);const arr=j.regions||[];const idr=arr.find(r=>String(r.currency_code||'').toLowerCase()==='idr');process.stdout.write(idr?.id||'')}catch{process.stdout.write('')}" "$body" 2>/dev/null
+# P-4 · region 선택: SIM_APP_FIXTURES.region.{pick_by,value,fail_if_missing} 규약 소비.
+# 매니페스트 파서가 트레일링 '# ...' 주석을 제거하지 못하므로 여기서 벗긴다.
+pick_region_from_fixtures() {
+  local body="$1" fixtures="$2"
+  node -e '
+(() => {
+  try {
+    const strip = (s) => String(s==null?"":s).replace(/\s+#.*$/, "").trim();
+    const f = (JSON.parse(process.argv[2]||"{}").region) || {};
+    const by  = strip(f.pick_by).toLowerCase();
+    const val = strip(f.value).toLowerCase();
+    if (!by || !val) { process.stdout.write(""); return; }
+    const arr = (JSON.parse(process.argv[1]||"{}").regions) || [];
+    const hit = arr.find(r => String(r[by]||"").toLowerCase() === val);
+    process.stdout.write(hit?.id || "");
+  } catch { process.stdout.write(""); }
+})();
+' "$body" "$fixtures" 2>/dev/null
 }
 SALES_CHANNEL_ID=$(pick_id "$SC_JSON" sales_channels)
 STOCK_LOCATION_ID=$(pick_id "$SL_JSON" stock_locations)
-REGION_ID=$(pick_region_idr "$RG_JSON")
+REGION_ID=$(pick_region_from_fixtures "$RG_JSON" "$SIM_APP_FIXTURES")
 
 if [[ -z "$REGION_ID" ]]; then
-  echo "✗ IDR 지역 없음 — currency_code='idr' 인 region 이 ${DATA_SOURCE_MODE} DB 에 없다. 조용히 다른 통화 선택 금지 (M2-1202-G)." >&2
+  echo "✗ region 선택 실패 — SIM_APP_FIXTURES.region 기준에 맞는 /admin/regions 항목 없음 (DB=${DATA_SOURCE_MODE})" >&2
+  echo "  fixtures: ${SIM_APP_FIXTURES:0:200}" >&2
   echo "  regions resp: ${RG_JSON:0:300}" >&2
   exit 15
 fi
@@ -568,13 +529,8 @@ if [[ -z "$SALES_CHANNEL_ID" || -z "$STOCK_LOCATION_ID" ]]; then
   exit 15
 fi
 
-# M2-1202-G · register_session:
-#   fallback_seed 모드: seed 가 이미 open 세션 1개를 만들어 뒀음 — 그대로 조회해 사용.
-#   devdb_copy 모드: 복사본의 기존 open 세션(들)에 의존하지 않고, 설계심 기기 전용으로
-#     새 register_session 을 POST 로 발행한다. 이유: 개발 DB 의 Kyu iPad 세션 행을
-#     bootstrap 이 재사용하지 않도록(복사본 안이라 간섭 없지만 "새 페어링" 규약 유지).
+# register_session: fallback_seed = seed 가 만든 open 1 재사용 · devdb_copy = stale close + 신 발행.
 if [[ "$DATA_SOURCE_MODE" == "devdb_copy" ]]; then
-  # 복사본 안의 기존 open 세션 close — POST /admin/register-sessions 가 409 를 내는 것을 피함.
   STALE_RS=$(curl -sS "${AUTH_H[@]}" \
     "http://127.0.0.1:${PORT}/admin/register-sessions?stock_location_id=$(printf '%s' "$STOCK_LOCATION_ID" | sed 's/ /%20/g')&status=open" 2>&1 || true)
   STALE_IDS=$(node -e "try{const j=JSON.parse(process.argv[1]);const arr=j.register_sessions||[];process.stdout.write(arr.map(r=>r.id).join(' '))}catch{process.stdout.write('')}" "$STALE_RS" 2>/dev/null)
