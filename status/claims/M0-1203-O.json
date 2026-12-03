@@ -1,7 +1,7 @@
 {
   "id": "M0-1203-O",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-03T10:46:01.607Z",
-  "note": "runner-v8.8.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1203-O.log"
+  "state": "done",
+  "at": "2026-12-03T11:23:10.000Z",
+  "note": "오케 수동 마감 · 리포트 m0/M0-1203-O-report.md 착지 · pane-exit-final exited=true 확인 · 러너 claim 갱신 누락(dispatch 보류 35m)"
 }
