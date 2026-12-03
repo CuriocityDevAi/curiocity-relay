@@ -1,0 +1,66 @@
+# sim/apps/grownest-parent-child-mock/manifest.yaml — P-7 · M1-1203-F
+# 가상 앱: GrowNest 부모·아이 2레인 모의 설정.
+# 출처: https://github.com/CuriocityDevAi/grownest (React 18 + Vite 4 / Express 5 + pg ^8.20)
+# 커머스 개념(region·currency·store) 없음 — Kyu 결정 12-03.
+# 실제 앱 기동 아님 — 스키마 통과 증명 전용. 어댑터 = echo 후 exit.
+
+id: grownest-parent-child-mock
+title: "GrowNest 부모·아이 화면 (설계심 모의 어댑터)"
+version: "1"
+
+lanes:
+  - id: parent
+    kind: web
+    label: "부모 화면"
+    mount:
+      url: "http://127.0.0.1:${port}/"
+      presets:
+        - name: "모바일"
+          w: 390
+          h: 844
+    optional: true
+    drive_required: true
+  - id: child
+    kind: web
+    label: "아이 화면"
+    mount:
+      url: "http://127.0.0.1:${port}/"
+      presets:
+        - name: "모바일"
+          w: 390
+          h: 844
+    optional: true
+    drive_required: true
+
+boot:
+  cmd: "bash scripts/sim-boot-grownest-mock.sh --port ${port}"
+  ready_signal: "READY ${port}"
+  cold_time_sec: 5
+
+teardown:
+  on: ["SIGINT", "SIGTERM", "EXIT"]
+
+data_source:
+  devdb_copy:
+    env_file: "${HOME}/.curiocity/grownest-dev-db.env"
+    env_key: DEV_DATABASE_URL
+    dumper: pg_dump_auto
+    assert_counts: [mission, activity]
+  fallback_seed:
+    cmd: "node ${app_dir}/scripts/seed-demo.cjs --db ${db_name}"
+    label: "개발 DB 복사 아님 — 데모 가족 1세트"
+  select:
+    rule: "env_file_exists_then_devdb_copy_else_fallback_seed"
+  ephemeral_db:
+    name_template: "${app_id}_${db_tag}_${port}_${ts}"
+    teardown: drop
+
+flows:
+  - path: "flow/parent-child-sync.yaml"
+    scope: "GrowNest 부모·아이 2레인 미션 흐름"
+
+names:
+  - "names/ko.json"
+
+ui:
+  display_sha: true
