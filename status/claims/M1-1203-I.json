@@ -1,0 +1,7 @@
+{
+  "id": "M1-1203-I",
+  "hub": "m1",
+  "state": "done",
+  "at": "2026-12-03T05:57:27.360Z",
+  "note": "runner-v8.8.0 bg exit 0 · 리포트 확인 m1/M1-1203-I-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1203-I.log"
+}
