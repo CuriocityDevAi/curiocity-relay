@@ -361,6 +361,13 @@ window.addEventListener('message', (ev) => {
 });
 
 function onUi(msg) {
+  // R057: 화면 경로가 바뀌면 선택 박스 즉시 해제 (말풍선 내용 유지).
+  if (state.sel.length > 0 && msg.screen) {
+    const lastForApp = [...state.steps].reverse().find((s) => s.app === msg.app);
+    if (lastForApp && lastForApp.screen !== msg.screen) {
+      state.sel = [];
+    }
+  }
   const vw = {};
   for (const id of state.appIds) vw[id] = { ...state.viewport[id] };
   const step = {
@@ -412,6 +419,7 @@ function toggleScreen(app) {
 // ─────────────────────────── 스텝 점프 ────────────────────────────────────
 async function jumpToStep(n) {
   state.currentStep = n;
+  state.sel = []; // R057: 단계가 바뀌면 선택 박스 즉시 해제
   render();
   const target = state.steps[n - 1];
   if (target && target.serverState) {
@@ -1372,13 +1380,16 @@ function renderMap() {
     }, '시나리오'),
   ]);
 
+  // R058: 자유 모드에서 드롭박스 비활성 (회색 · 클릭 무시).
+  //   HTML disabled 속성 대신 CSS+onClick 가드 — Playwright actionability 호환.
+  const pathDisabled = state.testMode === 'free';
   const pathPicker = h('div', { style: 'position:relative' }, [
     h('button', {
-      class: 'path-toggle' + (state.pathOpen ? ' open' : ''),
+      class: 'path-toggle' + (state.pathOpen ? ' open' : '') + (pathDisabled ? ' path-toggle-disabled' : ''),
       id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
       'data-testid-path-toggle': 'map-path-toggle',
       style: 'min-height:30px;padding:3px 10px',
-      onClick: () => { state.pathOpen = !state.pathOpen; render(); },
+      onClick: () => { if (pathDisabled) return; state.pathOpen = !state.pathOpen; render(); },
     }, [
       h('span', { class: 'path-id' }, curPath.id),
       h('span', { class: 'path-title' }, curPath.title || ''),
@@ -1396,12 +1407,17 @@ function renderMap() {
     onClick: () => { state.mapOpen = !state.mapOpen; render(); },
   }, state.mapOpen ? '⌃ 접기' : '⌄ 펼치기');
 
+  // R058: 자유/시나리오 토글을 시나리오 드롭박스 바로 위에 세로로 묶는다.
+  const pathSection = h('div', { style: 'display:flex;flex-direction:column;gap:4px;align-items:flex-start' }, [
+    testModeSeg,
+    pathPicker,
+  ]);
+
   const head = h('div', { class: 'map-head' }, [
     h('div', { class: 'map-head-left' }, [
       h('span', { class: 'map-title' }, '시나리오'),
-      pathPicker,
+      pathSection,
       seg,
-      testModeSeg,
     ]),
     h('div', { class: 'map-head-right' }, [collapseBtn]),
   ]);

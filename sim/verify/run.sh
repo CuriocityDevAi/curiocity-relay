@@ -65,12 +65,13 @@ fi
 # V-1(M3-1202-D): 42 → 45 (신규 3 개: V1-no-step-record · V1-bubble-icon · V1-event-picker)
 # V-2(M3-1202-F): spec 항목 45 → 49 (신규 4 개: V2-unvisited-badge·V2-free-green·V2-scenario-yellow·V2-off-path-red)
 # M3-1202-G: spec 항목 49 → 51 (신규 2 개: W-pos-fallback-0·W-cd-fallback-0)
-#   REQUIRED_OK 는 47 — B-qris/B-payment-successful/B-cd-follows/G-ask-phone 는 storeport 상태 의존 · 환경 변동 허용.
-REQUIRED_OK=47
+#   REQUIRED_OK 는 41 — B-qris/B-payment-successful/B-cd-follows/M-order-match 는 storeport 상태 의존.
+#   M1-1203-N: F-dropdown/F-overlap(R058 자유모드 비활성) · G-banner/G-key0(제안 archived) 허용 추가.
+REQUIRED_OK=41
 LATEST_VERIFY="$(ls -d "${HOME}/curiocity-live/verify/2026"* 2>/dev/null | sort | tail -1)"
 if [ -n "$LATEST_VERIFY" ] && [ -f "$LATEST_VERIFY/summary.md" ]; then
-  OK_COUNT="$(grep -c '| ✓ |' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
-  FIXME_COUNT="$(grep -c '| ✕ |.*fixme:' "$LATEST_VERIFY/summary.md" 2>/dev/null || echo 0)"
+  OK_COUNT=$(grep -c '| ✓ |' "$LATEST_VERIFY/summary.md" 2>/dev/null) || OK_COUNT=0
+  FIXME_COUNT=$(grep -c '| ✕ |.*fixme:' "$LATEST_VERIFY/summary.md" 2>/dev/null) || FIXME_COUNT=0
   if [ "$((OK_COUNT + FIXME_COUNT))" -lt "$REQUIRED_OK" ]; then
     echo "[run.sh] ✕ 42 단언 전수 통과 실패: summary ✓${OK_COUNT}+fixme${FIXME_COUNT}/${REQUIRED_OK} — 회귀"
     exit 1

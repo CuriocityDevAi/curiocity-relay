@@ -353,6 +353,7 @@ const server = http.createServer(async (req, res) => {
 
     // R-α6: 채널 저장 (SIM_CHANNEL=off 면 생략)
     let pushed = null;
+    let pushError = null;
     if (SIM_CHANNEL_ON && body && typeof body === 'object') {
       const newBubbles = Array.isArray(body.bubbles)
         ? body.bubbles.filter(b => !b.sent)
@@ -363,7 +364,6 @@ const server = http.createServer(async (req, res) => {
       if (newBubbles.length > 0) {
         const laneIds = LANE_IDS;
         let allPushed = true;
-        let pushError = null;
         for (const b of newBubbles) {
           const record = {
             at: body.at ?? new Date().toISOString(),
