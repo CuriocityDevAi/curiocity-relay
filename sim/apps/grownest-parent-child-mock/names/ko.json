@@ -1,0 +1,7 @@
+{
+  "parent": "부모 화면",
+  "child": "아이 화면",
+  "mission": "미션",
+  "activity": "활동 기록",
+  "streak": "연속 달성"
+}
