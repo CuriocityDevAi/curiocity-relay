@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-03T15:38:28Z",
+  "ts": "2026-12-03T15:44:05Z",
   "uptime": {
-    "uptime_secs": 684394,
-    "load_1": 3.74,
-    "load_5": 2.7,
-    "load_15": 2.61
+    "uptime_secs": 684731,
+    "load_1": 1.61,
+    "load_5": 2.46,
+    "load_15": 2.58
   },
   "memory": {
-    "free_pct": 42,
+    "free_pct": 58,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,22 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "feat/m0-1203-y-anchor-cd-release",
-        "event_name": "pull_request",
-        "pr": "538",
-        "started_at": "2026-12-03T15:36:12Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 106,
+    "latency_ms": 143,
     "reachable": true
   },
   "netspeed": {
