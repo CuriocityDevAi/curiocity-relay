@@ -1579,6 +1579,11 @@ let countdownTimer = null;
 let refreshTimer = null;
 let isRendering = false;
 let lastForceRefreshMs = 0;
+
+// R6: 요구 구역 커서·상세·필터 상태 — buildFinalLines(모듈 최상위 함수)에서 참조하므로 블록 밖에 선언
+let _reqsCursor = -1;      // -1 = 커서 없음
+let _reqsDetailOpen = false;
+let _reqsFilterCat = null;
 const KEY_REFRESH_COOLDOWN_MS = 10_000;
 
 function fmtCountdownLine(remainSec, fullMode, ghAgeStr, rateLimitWarn) {
@@ -1936,7 +1941,9 @@ function buildFinalLines(data) {
       filterCat: _reqsFilterCat,
     });
     if (reqsLines.length > 0) lines.splice(1, 0, ...reqsLines);
-  } catch { /* fail-safe */ }
+  } catch (e) {
+    lines.splice(1, 0, `\x1b[31m요구 (렌더 오류: ${e?.message ?? String(e)})\x1b[0m`);
+  }
   return lines;
 }
 
@@ -2244,11 +2251,6 @@ if (_argv1 && (
   let _searchQuery = '';
   let _searchResults = [];
   let _searchIndex = [];
-
-  // --- R6: 요구 구역 커서·상세·필터 상태 ---
-  let _reqsCursor = -1;      // -1 = 커서 없음
-  let _reqsDetailOpen = false;
-  let _reqsFilterCat = null;
 
   function enterSearchMode() {
     _searchMode = true;
