@@ -52,3 +52,18 @@ areas:
           - "scripts/watch/pipeline-view.mjs"
           - "scripts/watch/sources-local.mjs"
           - "scripts/watch/sources-git.mjs"
+  - id: sim-webhook
+    name: 설계심 Xendit 웹훅 수신 (R055)
+    summary: 설계심에서 실제와 동일하게 Xendit 웹훅을 수신하기 위한 Worker fanout + cloudflared 터널 인프라
+    processes:
+      - id: tunnel
+        name: cloudflared named tunnel (W-6)
+        summary: >-
+          sim-hook.meros.id 고정 공개 주소를 설계심 포트 8093 에 연결. 초기 설정 1회 뒤
+          Kyu 손작업 0. 경로 제한(/hooks/payment/xendit) · 설계심 꺼졌을 때 502 가
+          Railway 에 영향 없음을 스크립트·문서로 명시.
+        spec: docs/sim-tunnel.md
+        status: building
+        files:
+          - "scripts/sim-tunnel.sh"
+          - "docs/sim-tunnel.md"
