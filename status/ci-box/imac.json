@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-03T16:23:55Z",
+  "ts": "2026-12-03T16:29:33Z",
   "uptime": {
-    "uptime_secs": 687121,
-    "load_1": 2.74,
-    "load_5": 2.86,
-    "load_15": 2.89
+    "uptime_secs": 687459,
+    "load_1": 3.17,
+    "load_5": 3.01,
+    "load_15": 2.92
   },
   "memory": {
-    "free_pct": 54,
+    "free_pct": 56,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 88,
-    "runner_work_free_gb": 88
+    "root_free_gb": 87,
+    "runner_work_free_gb": 87
   },
   "thermal": {
     "throttled": false,
@@ -21,22 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "feat/m1-1203-y-fork-cd-release",
-        "event_name": "pull_request",
-        "pr": "539",
-        "started_at": "2026-12-03T16:10:26Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 97,
+    "latency_ms": 103,
     "reachable": true
   },
   "netspeed": {
