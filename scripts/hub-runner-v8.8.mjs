@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.8.mjs · M3-1130-AC · v8.8.0
+// scripts/hub-runner-v8.8.mjs · M3-1130-AC · v8.8.1
+// v8.8.1 = #165 watchdog lib 적용 재기동용(동작 변경 없음)
 // v8.7 기반 + 프롬프트 파일 전달 (quote> 근본 수정) + 이어쓰기 프롬프트 복구
 //
 // v8.8 신규 (M3-1130-AC):
@@ -265,7 +266,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.8.0';
+const RUNNER_VERSION = 'v8.8.1';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.7.mjs';
