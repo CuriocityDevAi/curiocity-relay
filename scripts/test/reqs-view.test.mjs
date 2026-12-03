@@ -52,6 +52,10 @@ import {
   renderDetailPanel,
   CAT_LIST,
   REQS_DEFAULT_ROWS,
+  ANOMALY_KO,
+  extractReqRefsFromText,
+  buildLinkedPrIdsFromEvents,
+  scanExtendedIssuedIds,
 } from '../watch/reqs-view.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
 
@@ -601,4 +605,169 @@ test('T-NO-SECTION-DAMAGE · detailOpen=true 중 머리줄은 항상 첫 번째�
   assert.ok(/요구/.test(head), '첫 줄은 머리줄("요구")이어야 함');
   const detailPart = stripAnsi(lines.slice(1).join('\n'));
   assert.ok(/R001 상세/.test(detailPart), '상세 패널 렌더됨');
+});
+
+// ─── M2-1203-H: 범례 줄 ──────────────────────────────────────────────────────
+
+test('T-LEGEND · 범례 줄이 머리줄 바로 아래에 있음', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120 });
+  const plain = stripAnsi(lines.join('\n'));
+  assert.ok(/범례:/.test(plain), '범례: 텍스트 포함');
+  assert.ok(/P0=최우선/.test(plain), 'P0 설명 포함');
+  assert.ok(/P1=다음/.test(plain), 'P1 설명 포함');
+  assert.ok(/●=Kyu 재언급 횟수/.test(plain), '● 설명 포함');
+  assert.ok(/⚠=원장 불일치/.test(plain), '⚠ 설명 포함');
+});
+
+test('T-LEGEND · 범례 줄이 폭 112 이내', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 112 });
+  const legendLine = lines.find(l => /범례:/.test(stripAnsi(l)));
+  assert.ok(legendLine !== undefined, '범례 줄 존재');
+  assert.ok(displayWidth(legendLine) <= 112, `범례 줄 폭 ${displayWidth(legendLine)} > 112`);
+  // 헤더(머리줄)도 폭 체크
+  const head = stripAnsi(lines[0]);
+  assert.ok(displayWidth(lines[0]) <= 112, `머리줄 폭 ${displayWidth(lines[0])} > 112`);
+  assert.ok(/전체 \(1\/9\)/.test(head), '머리줄에 "[f] 분류: 전체 (1/9)" 포함');
+});
+
+test('T-LEGEND · 폭 130에서도 범례·머리줄 정상', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 130 });
+  for (const l of lines) {
+    assert.ok(displayWidth(l) <= 130, `줄 폭 ${displayWidth(l)} > 130: ${stripAnsi(l)}`);
+  }
+  const head = stripAnsi(lines[0]);
+  assert.ok(/전체 \(1\/9\)/.test(head) || /분류:/.test(head), '머리줄에 필터 표시 포함');
+});
+
+// ─── M2-1203-H: 한글 경고 레이블 ─────────────────────────────────────────────
+
+test('T-ANOMALY-KO · ANOMALY_KO 맵이 5개 항목 보유', () => {
+  assert.equal(Object.keys(ANOMALY_KO).length, 5);
+  assert.equal(ANOMALY_KO['issued·no-queue'], '큐 연결 없음');
+  assert.equal(ANOMALY_KO['done·no-pr'],      'PR 연결 없음');
+  assert.equal(ANOMALY_KO['hold·running'],    '보류인데 진행 중');
+  assert.equal(ANOMALY_KO['hold·stale'],      '보류 7일+');
+  assert.equal(ANOMALY_KO['nudged·still'],    '재언급 후 미발부');
+});
+
+test('T-ANOMALY-KO · renderRow 에 한글 경고 레이블 출력', () => {
+  const req = makeReq({ id: 'R001', state_manual: '실기' });
+  const line = renderRow(req, {
+    nowMs: NOW_MS, issuedIds: new Map(),
+    anomalies: ['issued·no-queue'],
+  });
+  const plain = stripAnsi(line);
+  assert.ok(/큐 연결 없음/.test(plain), '행에 한글 경고 "큐 연결 없음" 포함');
+  assert.ok(!/issued·no-queue/.test(plain), '영문 코드가 노출되면 안 됨');
+});
+
+test('T-ANOMALY-KO · renderDetailPanel 에 한글 경고 레이블 1줄', () => {
+  const req = makeReq({ id: 'R001', state_manual: '완료' });
+  const lines = renderDetailPanel(req, [], { W: 120, anomalies: ['done·no-pr'] });
+  const plain = stripAnsi(lines.join('\n'));
+  assert.ok(/⚠PR 연결 없음/.test(plain), '상세 패널에 "⚠PR 연결 없음" 포함');
+});
+
+test('T-ANOMALY-KO · renderDetailPanel anomalies 없으면 경고 없음', () => {
+  const req = makeReq({ id: 'R001', state_manual: null });
+  const lines = renderDetailPanel(req, [], { W: 120 });
+  const plain = stripAnsi(lines.join('\n'));
+  assert.ok(!/⚠/.test(plain), 'anomalies 없으면 ⚠ 없어야 함');
+});
+
+// ─── M2-1203-H: 거짓 경고 줄이기 ────────────────────────────────────────────
+
+test('T-EXTRACT-REFS · extractReqRefsFromText 단독 R번호 추출', () => {
+  const refs = extractReqRefsFromText('원장 대사: R054 후속 · R012 연관');
+  assert.ok(refs.has('R054'), 'R054 추출');
+  assert.ok(refs.has('R012'), 'R012 추출');
+  assert.ok(!refs.has('R001'), 'R001 없어야 함');
+});
+
+test('T-EXTRACT-REFS · extractReqRefsFromText 범위 R001~R005 추출', () => {
+  const refs = extractReqRefsFromText('계획서 R001~R005 범위');
+  for (let i = 1; i <= 5; i++) {
+    assert.ok(refs.has('R' + String(i).padStart(3, '0')), `R${String(i).padStart(3,'0')} 포함`);
+  }
+  assert.ok(!refs.has('R006'), 'R006 범위 밖');
+});
+
+test('T-BUILD-LINKED-PR · events reason에 #숫자 → linkedPrIds', () => {
+  const events = [
+    { id: 'R001', type: 'done', at: '2026-12-01T10:00:00Z', reason: 'PR #145 머지 완료' },
+    { id: 'R002', type: 'done', at: '2026-12-01T10:00:00Z', reason: '완료' },
+  ];
+  const linked = buildLinkedPrIdsFromEvents(events);
+  assert.ok(linked.has('R001'), 'R001 PR 연결됨');
+  assert.ok(!linked.has('R002'), 'R002 PR 없음');
+});
+
+test('T-BUILD-LINKED-PR · events reason에 PR# 패턴 → linkedPrIds', () => {
+  const events = [
+    { id: 'R010', type: 'done', at: '2026-12-01T10:00:00Z', reason: 'PR#200 머지' },
+  ];
+  const linked = buildLinkedPrIdsFromEvents(events);
+  assert.ok(linked.has('R010'), 'PR# 패턴 인식');
+});
+
+test('T-ANOMALY-DONE-NOPR · events reason에 PR# 있으면 done·no-pr 없음', () => {
+  const reqs = [makeReq({ id: 'R001', state_manual: '완료' })];
+  const events = [
+    { id: 'R001', type: 'done', at: '2026-12-01T10:00:00Z', reason: 'PR #145 머지' },
+  ];
+  const linked = buildLinkedPrIdsFromEvents(events);
+  const result = computeReqAnomalies(reqs, events, { linkedPrIds: linked, nowMs: NOW_MS });
+  assert.ok(!result.has('R001'), 'events PR# 가 있으면 done·no-pr 없어야 함');
+});
+
+test('T-SCAN-EXTENDED · 프롬프트 본문 R-ref → issuedIds 확장', () => {
+  withTmpRepo((root) => {
+    const ledgerDir = join(root, 'ledger');
+    const hubDir = join(root, 'queue', 'm0');
+    mkdirSync(ledgerDir, { recursive: true });
+    mkdirSync(hubDir, { recursive: true });
+    // reqs.jsonl: R054 실기 상태
+    writeFileSync(join(ledgerDir, 'reqs.jsonl'),
+      JSON.stringify({ id: 'R054', state_manual: '실기', source: 'ledger/plan-v1.md', title: 'T', cat: '설계심', priority: 'P1', asked_at: '2026-12-01T00:00:00Z', redot_count: 0, edit_count: 0, last_asked_at: '2026-12-01T00:00:00Z', origin: 'kyu', bubble_ids: [], text_versions: [], wait_reason: null }) + '\n'
+    );
+    // 프롬프트 파일에 R054 언급
+    writeFileSync(join(hubDir, 'M2-1203-X.md'), '원장 대사: R054 후속 작업\n## 목적\n내용');
+    const issued = scanExtendedIssuedIds(root, [{ id: 'R054', source: 'ledger/plan-v1.md' }]);
+    assert.ok(issued.has('R054'), 'R054 가 프롬프트 본문 R-ref 로 발부 인정');
+  });
+});
+
+test('T-SCAN-EXTENDED · source 경로 파일명 일치 → issuedIds 확장', () => {
+  withTmpRepo((root) => {
+    const ledgerDir = join(root, 'ledger');
+    const hubDir = join(root, 'queue', 'm1');
+    mkdirSync(ledgerDir, { recursive: true });
+    mkdirSync(hubDir, { recursive: true });
+    writeFileSync(join(ledgerDir, 'reqs.jsonl'),
+      JSON.stringify({ id: 'R010', state_manual: '실기', source: 'plans/design-v2.md#A1', title: 'T', cat: '설계심', priority: 'P0', asked_at: '2026-12-01T00:00:00Z', redot_count: 0, edit_count: 0, last_asked_at: '2026-12-01T00:00:00Z', origin: 'kyu', bubble_ids: [], text_versions: [], wait_reason: null }) + '\n'
+    );
+    // 프롬프트 파일에 source 파일명 언급
+    writeFileSync(join(hubDir, 'M2-1203-Y.md'), '계획서 design-v2.md 기반 작업\n## 내용');
+    const issued = scanExtendedIssuedIds(root, [{ id: 'R010', source: 'plans/design-v2.md#A1' }]);
+    assert.ok(issued.has('R010'), 'R010 이 source 파일명 일치로 발부 인정');
+  });
+});
+
+// ─── M2-1203-H: 필터 위치 번호 ────────────────────────────────────────────────
+
+test('T-FILTER-TOTAL · filterCat=null 이면 머리줄에 "[f] 분류: 전체 (1/9)" 포함', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120 });
+  const head = stripAnsi(lines[0]);
+  assert.ok(/\[f\] 분류: 전체 \(1\/9\)/.test(head), '머리줄에 "전체 (1/9)" 포함');
+});
+
+test('T-FILTER-POS · filterCat=설계심 이면 머리줄에 "(2/9)" 포함', () => {
+  const data = makeReqsData();
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: '설계심' });
+  const head = stripAnsi(lines[0]);
+  assert.ok(/분류: 설계심 \(2\/9\)/.test(head), '설계심이 2/9 로 표시');
 });
