@@ -1,0 +1,42 @@
+{
+  "id": "sample-proposal-run",
+  "title": "proposal_run 샘플 (Kyu 단순안: 제안 총 3 · 켜 두는 서버 = 보는 제안 1 + 메인 · 나머지 재움)",
+  "version": "1",
+  "lanes": [
+    { "id": "app", "kind": "web", "label": "앱 화면", "mount": { "url": "http://127.0.0.1:${port}/" } }
+  ],
+  "boot": {
+    "cmd": "bash scripts/sim-boot-sample.sh --port ${port} --db-tag sim",
+    "ready_signal": "READY ${port} ${sha7}",
+    "cold_time_sec": 60
+  },
+  "flows": [
+    { "path": "flow/sample.yaml", "scope": "proposal_run 모드 샘플" }
+  ],
+  "data_source": {
+    "devdb_copy": {
+      "env_file": "${HOME}/.curiocity/dev-db.env",
+      "env_key": "DEV_DATABASE_URL",
+      "dumper": "pg_dump_auto",
+      "assert_counts": ["product", "region"]
+    },
+    "fallback_seed": {
+      "cmd": "tsx ${app_dir}/seed/seed.ts --db ${db_name}",
+      "label": "개발 DB 복사 아님 — 시험 상품"
+    },
+    "select": { "rule": "env_file_exists_then_devdb_copy_else_fallback_seed" },
+    "ephemeral_db": {
+      "name_template": "${app_id}_${db_tag}_${port}_${ts}",
+      "teardown": "drop"
+    }
+  },
+  "proposal_run": {
+    "mode": "worktree",
+    "base_cmd": "scripts/sim-boot.sh ${manifest}",
+    "branch_env": "SIM_BRANCH",
+    "port_env": "SIM_PORTS",
+    "max_live": 2,
+    "data_source": "${data_source}",
+    "ttl_hours": 24
+  }
+}

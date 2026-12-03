@@ -318,6 +318,8 @@ sim-ai-proposal-20261203 (relay #134 · M0-1202-H) 은 **R-β3 "AI 제안 = 진�
 
 **비겹침 보장**: sim-ai-proposal β3 라운드 중 **β3-a 가 스키마에 `proposal_run` 추가**. 본 계획의 **P-1 에서 선제적으로 같은 블록을 넣어** β3-a 를 **"샘플 추가 + Kyu 승인만"** 으로 축소시킴. β3-a 실행 시 "이미 있음, status ✓" 처리 → sim-ai-proposal 라운드 1 개 절약.
 
+> **P-8 완료 (M0-1203-C)**: `specs/sim/samples/proposal-run.sample.json` 등록 · ajv 통과 · `proposal_run` 필드명 `plans/sim-ai-proposal-20261203.md` §2.3 과 일치 확인 · `max_live: 2` (Kyu 단순안 반영).
+
 ---
 
 ## 5. 라운드별 게이트 세부 (sim-naming-check / verify / sample-toy)
@@ -375,3 +377,5 @@ sim-ai-proposal-20261203 (relay #134 · M0-1202-H) 은 **R-β3 "AI 제안 = 진�
 - [x] relay `docs/sim-platform-v1` 브랜치 PR
 - [x] 리포트 1 회만 (`~/.hub-runner/reports/m3/M3-1202-H/report.md`)
 - [x] 백그라운드 프로세스 없음 · /loop 없음 · 커밋 느낌표 없음
+- [x] P-8: `proposal_run` 샘플 등록 (`specs/sim/samples/proposal-run.sample.json`) · ajv 통과 · `max_live: 2` (Kyu 단순안 반영) (M0-1203-C)
+- [x] P-8: 두 계획서 상호 참조 1줄씩 · 칸 이름 일치 확인 (M0-1203-C)
