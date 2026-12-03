@@ -101,6 +101,8 @@ proposal_run:
   ttl_hours: 24
 ```
 
+> **P-8 반영 (M0-1203-C)**: `max_live: 2` (Kyu 단순안 — 켜 두는 서버 = 보는 제안 1개 + 메인, 나머지 재움) · 샘플 등록 `specs/sim/samples/proposal-run.sample.json` · 스키마 필드 확인 `plans/sim-platform-v1-20261203.md` §2.2 와 칸 이름 일치.
+
 세 가지 모드:
 
 | 모드 | 설명 | 장점 | 단점 |
