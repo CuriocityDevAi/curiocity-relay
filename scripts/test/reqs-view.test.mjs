@@ -528,22 +528,23 @@ test('T-FILTER-CAT · CAT_LIST 는 enum 값 8개를 순서대로 포함', () => 
   assert.equal(CAT_LIST[CAT_LIST.length - 1], '기타');
 });
 
-test('T-CURSOR-MARK · cursor=0 이면 첫 행에 ► 마커, 나머지 없음', () => {
+// M2-1203-F: ► 대신 전체 반전 강조(\x1b[7m)로 변경
+test('T-CURSOR-MARK · cursor=0 이면 첫 행에 반전 강조, 나머지 없음', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, cursor: 0 });
   const rowLines = lines.filter(l => /R00/.test(stripAnsi(l)));
   assert.ok(rowLines.length >= 1, '요구 행이 있어야 함');
-  assert.ok(/►/.test(rowLines[0]), '첫 행에 ► 마커 있어야 함');
+  assert.ok(rowLines[0].includes('\x1b[7m'), '첫 행에 반전 강조(\x1b[7m) 있어야 함');
   for (const l of rowLines.slice(1)) {
-    assert.ok(!/►/.test(l), '나머지 행에 ► 없어야 함');
+    assert.ok(!l.includes('\x1b[7m'), '나머지 행에 반전 강조 없어야 함');
   }
 });
 
-test('T-CURSOR-MARK · cursor=-1 이면 모든 행에 ► 없음', () => {
+test('T-CURSOR-MARK · cursor=-1 이면 모든 행에 반전 강조 없음', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, cursor: -1 });
   for (const l of lines) {
-    assert.ok(!/►/.test(l), '커서 없을 때 ► 없음');
+    assert.ok(!l.includes('\x1b[7m'), '커서 없을 때 반전 강조 없음');
   }
 });
 

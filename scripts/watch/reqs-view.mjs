@@ -12,7 +12,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { displayWidth, padEndWidth, truncateWidth } from './text-width.mjs';
+import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
 
 const C = {
   reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m',
@@ -25,6 +25,13 @@ export const REQS_DEFAULT_ROWS = 8;
 export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
 // R6: 분류 필터 순환 목록 (plan §7.3)
 export const CAT_LIST = ['설계심', 'POS', '손님화면', 'storeport', 'Admin', '러너·CI', '방법론', '기타'];
+
+/** M2-1203-F: 현재 필터/정렬 기준으로 화면에 보이는 req 행 수. */
+export function computeShownReqsCount(data, filterCat = null) {
+  if (!data?.ok) return 0;
+  const filtered = filterCat ? data.reqs.filter(r => r.cat === filterCat) : data.reqs;
+  return Math.min(filtered.length, REQS_DEFAULT_ROWS);
+}
 
 // ─── ledger I/O ────────────────────────────────────────────────────────────
 
@@ -325,7 +332,10 @@ export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, no
     `🔴 ${redot}`,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
-  if (filterCat) headTxt += ` · 분류: ${filterCat}`;
+  if (filterCat) {
+    const catIdx = CAT_LIST.indexOf(filterCat);
+    headTxt += `  [f] 분류: ${filterCat} (${catIdx + 1}/${CAT_LIST.length})`;
+  }
   if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
   const lSec = ageSec(nowMs, ledgerAtMs);
   if (lSec !== null) headTxt += ` · ${fmtAgeShort(lSec)}`;
@@ -483,8 +493,8 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
       const r = shown[i];
       const rowLine = renderRow(r, { nowMs, issuedIds, anomalies: anomalyMap.get(r.id) || [] });
       if (i === clampedCursor) {
-        // 커서 행: 첫 공백을 ► 로 교체
-        lines.push(' \x1b[1m►\x1b[0m' + rowLine.slice(2));
+        // 선택 행: 전체 반전 강조 (M2-1203-F)
+        lines.push('\x1b[7m' + stripAnsi(rowLine) + '\x1b[0m');
       } else {
         lines.push(rowLine);
       }
