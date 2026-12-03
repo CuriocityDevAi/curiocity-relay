@@ -118,3 +118,8 @@
 {"at": "2026-12-03T14:44:00+07:00", "id": "R055", "type": "add", "reason": "Kyu 14:44 설계심 웹훅 원칙"}
 {"at": "2026-12-03T14:48:00+07:00", "id": "R055", "type": "wait", "reason": "Kyu Mac ~/.curiocity/xendit-test.env 준비 완료(XENDIT_SECRET_KEY xnd_development_ · XENDIT_WEBHOOK_TOKEN 48자 · chmod 600) → M3-1203-I 계획서 결과 대기"}
 {"at": "2026-12-03T15:06:00+07:00", "id": "R055", "type": "wait", "reason": "Kyu AAA → decision-sim-webhook-20261203 · W-1/2 M0 · W-4 M1 · W-5 M3 · W-6 준비 M2 발부"}
+{"at": "2026-12-03T15:36:00+07:00", "id": "R056", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
+{"at": "2026-12-03T15:36:00+07:00", "id": "R057", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
+{"at": "2026-12-03T15:36:00+07:00", "id": "R058", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
+{"at": "2026-12-03T15:36:00+07:00", "id": "R059", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
+{"at": "2026-12-03T15:36:00+07:00", "id": "R060", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
