@@ -131,6 +131,11 @@ const state = {
   //   actionMap 은 build/action-map.json 을 serve.mjs 가 /sim-config.json 응답에 실어 보낸 것.
   //   null 이면 옛 구성(단계/화면 토글)은 폐지했으므로 "지도 데이터 없음" 안내만.
   actionMap: null,
+  // R-β3 · M1-1203-U: 가로 흐름 배치 · 접기/펼치기 상태.
+  //   mapExpandedParents: Set<actionId> — 레벨 3 자식 펼친 부모 액션.
+  //   mapExpandedMore: Set<screenId> — "+N 개 더" 펼친 화면.
+  mapExpandedParents: new Set(),
+  mapExpandedMore: new Set(),
   testMode: 'free',  // V-2 (M3-1202-F): 'free' | 'scenario'
   editingBubbleId: null,
   editDraft: '',
@@ -852,6 +857,8 @@ function render() {
   //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 오케 요약 → 되돌리기 토스트.
   //   하단 "단계 기록" (renderSteps) 은 V-1 에서 제거 · 기능은 지도 노드로 이관.
   slots.map.replaceChildren(renderMap());
+  scheduleCrossLaneSVG();
+  attachCrossLaneScrollListeners();
 
   renderFramesInto(slots.frames);
 
@@ -1468,9 +1475,106 @@ function colorForAction(action, ctx) {
   return { kind: 'unvisited' };
 }
 
-// 액션 한 줄: "<num> <label> (label_actual)? → <tgt>? [badge]"
-function renderActionLine(action, depth, screenById, ctx) {
+// R-β3 · M1-1203-U · 결정 7: 묶음 뱃지 — 그룹 멤버 walked 합산.
+function colorForGroup(group, ctx) {
+  const stepsAll = [];
+  let anyOffPath = false;
+  for (const mid of group.members) {
+    const steps = ctx.byActionId.get(mid);
+    if (steps && steps.length > 0) {
+      stepsAll.push(...steps);
+      if (ctx.testMode === 'scenario' && ctx.expectedSet && !ctx.expectedSet.has(mid)) {
+        anyOffPath = true;
+      }
+    }
+  }
+  if (stepsAll.length > 0) {
+    if (anyOffPath) return { kind: 'off-path', steps: stepsAll };
+    return { kind: 'walked', steps: stepsAll };
+  }
+  if (ctx.testMode === 'scenario' && ctx.expectedSet && group.members.some((m) => ctx.expectedSet.has(m))) {
+    return { kind: 'expected' };
+  }
+  return { kind: 'unvisited' };
+}
+
+// 묶음(그룹) 한 줄: "<num> <group name> ×N [badge]"
+function renderGroupLine(group, screenById, ctx) {
   const parts = [];
+  parts.push(h('span', { class: 'map-action-num' }, (group.number || '') + ' '));
+  parts.push(h('span', { class: 'map-action-label' }, group.name || group.id));
+  parts.push(h('span', { class: 'map-action-group-count' }, ' ×' + group.members.length));
+
+  const color = colorForGroup(group, ctx);
+  let badgeClassName = 'map-action-badge';
+  let badgeText = '';
+  if (color.kind === 'walked') {
+    badgeClassName += ' badge-walked';
+    badgeText = '✓' + color.steps.length;
+  } else if (color.kind === 'expected') {
+    badgeClassName += ' badge-expected';
+    badgeText = '길';
+  } else if (color.kind === 'off-path') {
+    badgeClassName += ' badge-off-path';
+    badgeText = '✗' + color.steps.length;
+  } else {
+    badgeClassName += ' badge-unvisited';
+    badgeText = '○';
+  }
+  parts.push(h('span', {
+    class: badgeClassName,
+    'data-testid-map-action-badge': group.number || group.id,
+    'data-badge-kind': color.kind,
+  }, badgeText));
+
+  return h('div', {
+    class: 'map-action-line map-action-group map-action-' + color.kind,
+    'data-testid-map-group': group.id,
+    'data-group-id': group.id,
+    'data-action-color': color.kind,
+    'data-level': '2',
+    style: 'padding-left:16px',
+  }, parts);
+}
+
+// R-β3: 자식 요약 "k/n✓" (레벨 3 접힘 시).
+function childSummary(action, ctx) {
+  const children = Array.isArray(action.children) ? action.children : [];
+  if (children.length === 0) return null;
+  let walked = 0;
+  for (const c of children) {
+    if (ctx.byActionId.has(c.id)) walked += 1;
+  }
+  return walked + '/' + children.length + (walked > 0 ? '✓' : '');
+}
+
+// 액션 한 줄: "<num> <label> (label_actual)? → <tgt>? [badge] [+/-]"
+function renderActionLine(action, depth, screenById, ctx, opts) {
+  const parts = [];
+  const children = Array.isArray(action.children) ? action.children : [];
+  const hasChildren = children.length > 0;
+  const expanded = opts && opts.expanded;
+
+  // R-β3 · 결정 9: 레벨 2 에 ＋/－ 토글 (자식 있을 때).
+  if (hasChildren && depth === 1) {
+    parts.push(h('button', {
+      class: 'map-action-toggle',
+      'data-testid-map-action-toggle': action.number,
+      'data-expanded': expanded ? '1' : '0',
+      'aria-expanded': String(!!expanded),
+      title: expanded ? '접기' : '펼치기',
+      onClick: (e) => {
+        e.stopPropagation();
+        if (state.mapExpandedParents.has(action.id)) {
+          state.mapExpandedParents.delete(action.id);
+        } else {
+          state.mapExpandedParents.add(action.id);
+        }
+        render();
+      },
+    }, expanded ? '−' : '＋'));
+  }
+
   parts.push(h('span', { class: 'map-action-num' }, action.number + ' '));
   parts.push(h('span', { class: 'map-action-label' }, action.label || action.id || '—'));
   if (action.label_actual) {
@@ -1502,9 +1606,7 @@ function renderActionLine(action, depth, screenById, ctx) {
     badgeClassName += ' badge-off-path';
     badgeText = '✗';
   } else {
-    // 자식 액션(group · depth>1) 중 testids 없는 그룹은 ○ 생략 — 실행 대상이 아님.
     const hasTestids = Array.isArray(action.testids) && action.testids.length > 0;
-    const hasChildren = Array.isArray(action.children) && action.children.length > 0;
     if (hasTestids || !hasChildren) {
       badgeClassName += ' badge-unvisited';
       badgeText = '○';
@@ -1520,6 +1622,21 @@ function renderActionLine(action, depth, screenById, ctx) {
     }, badgeText));
   }
 
+  // R-β3 · 결정 9: 접힘 부모면 "k/n✓" 요약.
+  if (hasChildren && depth === 1 && !expanded) {
+    const sum = childSummary(action, ctx);
+    if (sum) {
+      parts.push(h('span', {
+        class: 'map-action-child-summary',
+        'data-testid-map-action-summary': action.number,
+      }, ' ' + sum));
+    }
+  }
+
+  const goesToTargets = [];
+  if (action.goes_to) goesToTargets.push(action.goes_to);
+  for (const t of action.goes_to_any ?? []) if (!goesToTargets.includes(t)) goesToTargets.push(t);
+
   return h('div', {
     class: 'map-action-line'
       + (depth > 1 ? ' map-action-child' : '')
@@ -1528,17 +1645,49 @@ function renderActionLine(action, depth, screenById, ctx) {
     'data-action-id': action.id || '',
     'data-action-kind': action.kind || '',
     'data-action-color': color.kind,
+    'data-level': String(depth + 1),
     style: 'padding-left:' + (depth * 16) + 'px',
+    ...(goesToTargets.length > 0 ? { 'data-action-goes-to': goesToTargets.join(' ') } : {}),
   }, parts);
+}
+
+// R-β3: 시나리오 경로에 자식 레벨 3 이 있으면 부모 자동 펼침.
+function shouldAutoExpand(action, ctx) {
+  const children = Array.isArray(action.children) ? action.children : [];
+  if (children.length === 0) return false;
+  if (ctx.testMode === 'scenario' && ctx.expectedSet) {
+    for (const c of children) if (ctx.expectedSet.has(c.id)) return true;
+  }
+  // 자유 모드 · 자식 중 walked 있으면 자동 펼침 (결정 9).
+  for (const c of children) if (ctx.byActionId.has(c.id)) return true;
+  return false;
 }
 
 function renderActionTree(action, depth, screenById, ctx) {
   const children = Array.isArray(action.children) ? action.children : [];
-  const out = [renderActionLine(action, depth, screenById, ctx)];
-  for (const c of children) {
-    out.push(renderActionLine(c, depth + 1, screenById, ctx));
+  const hasChildren = children.length > 0;
+  const manualExpanded = state.mapExpandedParents.has(action.id);
+  const autoExpanded = shouldAutoExpand(action, ctx);
+  const expanded = hasChildren && (manualExpanded || autoExpanded);
+  const out = [renderActionLine(action, depth, screenById, ctx, { expanded })];
+  if (expanded) {
+    for (const c of children) {
+      out.push(renderActionLine(c, depth + 1, screenById, ctx, { expanded: false }));
+    }
   }
   return out;
+}
+
+// R-β3 · 결정 7: 그룹 멤버 집합(렌더에서 개별 줄 생략).
+function buildGroupedMembers(screen) {
+  const set = new Set();
+  const firstByMember = new Map(); // memberId → groupId (첫 그룹)
+  for (const g of screen.action_groups ?? []) {
+    for (const m of g.members ?? []) {
+      if (!set.has(m)) { set.add(m); firstByMember.set(m, g.id); }
+    }
+  }
+  return { memberSet: set, firstByMember };
 }
 
 // 화면 박스: 머리(번호 + 이름 [+ ↩ 부모] [+ ○]) · 액션 줄 목록.
@@ -1564,9 +1713,111 @@ function renderScreenBox(screen, screenById, ctx) {
       title: '안 가본 화면',
     }, ' ○'));
   }
+
+  // R-β3 · M1-1203-U · 결정 7: 그룹 묶음 — 멤버 액션 개별 줄 숨기고 그룹 한 줄로.
+  const groups = Array.isArray(screen.action_groups) ? screen.action_groups : [];
+  const { memberSet, firstByMember } = buildGroupedMembers(screen);
   const actions = Array.isArray(screen.actions) ? screen.actions : [];
+
+  // 레벨 2 라인 모음(그룹 또는 단독 액션). 이후 접기 결정 시 이 목록을 기준으로.
+  //   item: { kind:'group'|'action', id, forceVisible, nodes }
+  const l2items = [];
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  const emittedGroupIds = new Set();
+  const recentIds = new Set(); // 결정 8: 최근 누른 액션은 항상 보임.
+  for (const step of state.steps.slice(-3)) {
+    // step 이 특정 action id 를 알 수 없어 byActionId 역조사
+    // (여기선 그냥 "가장 마지막 3단계가 해당한 action" 을 사용)
+  }
+  for (const [aid, stepsArr] of ctx.byActionId) {
+    if (stepsArr && stepsArr.length > 0) {
+      const last = Math.max(...stepsArr);
+      if (last >= Math.max(1, state.steps.length - 2)) recentIds.add(aid);
+    }
+  }
+
+  for (const a of actions) {
+    if (memberSet.has(a.id)) {
+      const gid = firstByMember.get(a.id);
+      if (!emittedGroupIds.has(gid)) {
+        emittedGroupIds.add(gid);
+        const g = groupById.get(gid);
+        const groupMemberIdx = g.members.indexOf(a.id);
+        // 첫 번째 멤버(선언 순서) 자리에만 그룹을 낸다 — 자연 위치 유지.
+        if (groupMemberIdx === 0) {
+          const walked = g.members.some((m) => ctx.byActionId.has(m));
+          const inScenarioPath = ctx.testMode === 'scenario' && ctx.expectedSet && g.members.some((m) => ctx.expectedSet.has(m));
+          l2items.push({
+            kind: 'group',
+            id: gid,
+            forceVisible: walked || inScenarioPath,
+            nodes: [renderGroupLine(g, screenById, ctx)],
+          });
+        }
+      }
+      continue;
+    }
+    const walked = ctx.byActionId.has(a.id);
+    const inScenarioPath = ctx.testMode === 'scenario' && ctx.expectedSet && ctx.expectedSet.has(a.id);
+    const isRecent = recentIds.has(a.id);
+    l2items.push({
+      kind: 'action',
+      id: a.id,
+      forceVisible: walked || inScenarioPath || isRecent,
+      nodes: renderActionTree(a, 1, screenById, ctx),
+    });
+  }
+
+  // R-β3 · 결정 8: 레벨 2 > 7 이면 "+N 개 더" 접기 · 길·방금 누름은 항상 보임.
+  const LIMIT = 7;
   const actionNodes = [];
-  for (const a of actions) actionNodes.push(...renderActionTree(a, 1, screenById, ctx));
+  const screenId = screen.id || screen.number;
+  const moreExpanded = state.mapExpandedMore.has(screenId);
+  if (l2items.length <= LIMIT || moreExpanded) {
+    for (const it of l2items) actionNodes.push(...it.nodes);
+    if (moreExpanded && l2items.length > LIMIT) {
+      actionNodes.push(h('button', {
+        class: 'map-action-fold-toggle',
+        'data-testid-map-fold-toggle': screenId,
+        'data-expanded': '1',
+        onClick: () => { state.mapExpandedMore.delete(screenId); render(); },
+      }, '− 접기'));
+    }
+  } else {
+    const kept = [];
+    const forced = [];
+    for (const it of l2items) {
+      if (it.forceVisible) forced.push(it);
+      else kept.push(it);
+    }
+    // 유지 순서: 선언 순서에서 forced 는 원래 위치에, kept 는 선두 LIMIT-forced.length 개만.
+    const slots = new Set();
+    for (const it of forced) slots.add(it.id);
+    let budget = Math.max(0, LIMIT - forced.length);
+    for (const it of kept) {
+      if (budget <= 0) break;
+      slots.add(it.id);
+      budget -= 1;
+    }
+    let hidden = 0;
+    for (const it of l2items) {
+      if (slots.has(it.id)) {
+        for (const n of it.nodes) actionNodes.push(n);
+      } else {
+        hidden += 1;
+      }
+    }
+    if (hidden > 0) {
+      actionNodes.push(h('button', {
+        class: 'map-action-fold-toggle',
+        'data-testid-map-fold-toggle': screenId,
+        'data-expanded': '0',
+        'data-hidden-count': String(hidden),
+        onClick: () => { state.mapExpandedMore.add(screenId); render(); },
+      }, '＋' + hidden + ' 개 더'));
+    }
+  }
+
   return h('div', {
     class: 'map-screen-box'
       + (parentNum ? ' map-screen-child' : '')
@@ -1605,6 +1856,63 @@ function renderUnmappedSection(unmapped) {
     h('div', { class: 'map-unmapped-head' }, '미매핑 (' + unmapped.length + ') — 지도에 없는 testid'),
     h('div', { class: 'map-unmapped-body' }, rows),
   ]);
+}
+
+// R-W · M1-1203-W · 결정 6(연동 점선): 레인 간 goes_to SVG 점선 오버레이.
+let _crossLaneSVGReq = null;
+function scheduleCrossLaneSVG() {
+  if (_crossLaneSVGReq) return;
+  _crossLaneSVGReq = requestAnimationFrame(() => {
+    _crossLaneSVGReq = null;
+    drawCrossLaneSVG();
+  });
+}
+
+function drawCrossLaneSVG() {
+  const wrap = document.querySelector('[data-lanes-wrap]');
+  const svg = document.querySelector('[data-cross-svg]');
+  if (!wrap || !svg) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const screenElMap = new Map();
+  wrap.querySelectorAll('[data-screen-id]').forEach((el) => {
+    const id = el.getAttribute('data-screen-id');
+    if (id) screenElMap.set(id, el);
+  });
+  const paths = [];
+  wrap.querySelectorAll('[data-action-goes-to]').forEach((srcEl) => {
+    const targets = srcEl.getAttribute('data-action-goes-to').split(' ').filter(Boolean);
+    const srcTrack = srcEl.closest('[data-testid-map-lane-track]');
+    if (!srcTrack) return;
+    const srcLaneId = srcTrack.getAttribute('data-testid-map-lane-track');
+    for (const targetId of targets) {
+      const dstEl = screenElMap.get(targetId);
+      if (!dstEl) continue;
+      const dstTrack = dstEl.closest('[data-testid-map-lane-track]');
+      if (!dstTrack || dstTrack.getAttribute('data-testid-map-lane-track') === srcLaneId) continue;
+      const sr = srcEl.getBoundingClientRect();
+      const dr = dstEl.getBoundingClientRect();
+      const x1 = sr.right - wrapRect.left;
+      const y1 = (sr.top + sr.bottom) / 2 - wrapRect.top;
+      const x2 = dr.left - wrapRect.left;
+      const y2 = (dr.top + dr.bottom) / 2 - wrapRect.top;
+      const cx = (x1 + x2) / 2;
+      paths.push(
+        `<path d="M${x1.toFixed(0)},${y1.toFixed(0)} C${cx.toFixed(0)},${y1.toFixed(0)} ${cx.toFixed(0)},${y2.toFixed(0)} ${x2.toFixed(0)},${y2.toFixed(0)}" ` +
+        `stroke="#C44D1F" stroke-width="1.5" stroke-dasharray="4,3" fill="none" opacity="0.75" data-cross-lane-line="1"/>`
+      );
+    }
+  });
+  svg.setAttribute('width', String(wrap.offsetWidth));
+  svg.setAttribute('height', String(wrap.offsetHeight));
+  svg.innerHTML = paths.join('');
+}
+
+function attachCrossLaneScrollListeners() {
+  const wrap = document.querySelector('[data-lanes-wrap]');
+  if (!wrap) return;
+  wrap.querySelectorAll('.map-lane-body-horizontal').forEach((body) => {
+    body.addEventListener('scroll', scheduleCrossLaneSVG, { passive: true });
+  });
 }
 
 function renderMap() {
@@ -1693,7 +2001,9 @@ function renderMap() {
     expectedSet: null, // R-δ 에서 scenario 변환 후 채움
   };
 
-  // 레인 묶기: 선언 순서 유지. 알 수 없는 레인은 '기타' 로 모음.
+  // R-β3 · M1-1203-U · 결정 6: 가로 흐름 배치 (BFS goes_to).
+  //   화면 박스를 왼쪽→오른쪽 · 레인당 한 줄 · POS 위 · CD 아래.
+  //   출처 레인은 선언 순서 보존 (매니페스트 apps 순서 또는 screens 선언 순서).
   const laneOrder = [];
   const laneScreens = new Map();
   for (const s of screens) {
@@ -1701,18 +2011,89 @@ function renderMap() {
     if (!laneScreens.has(lane)) { laneScreens.set(lane, []); laneOrder.push(lane); }
     laneScreens.get(lane).push(s);
   }
+
+  function bfsOrder(laneList) {
+    //   BFS: 다른 화면이 goes_to 로 참조하지 않는 화면(=시작)에서 시작.
+    //   같은 레인 안 goes_to 만 따라가고, 도달 못한 화면은 선언 순서 끝에 붙인다.
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const incoming = new Set();
+    for (const s of laneList) {
+      for (const a of (s.actions || [])) {
+        const walk = (act) => {
+          if (act.goes_to && idToScreen.has(act.goes_to) && act.goes_to !== s.id) incoming.add(act.goes_to);
+          for (const g of act.goes_to_any || []) if (idToScreen.has(g) && g !== s.id) incoming.add(g);
+          for (const c of act.children || []) walk(c);
+        };
+        walk(a);
+      }
+    }
+    const roots = laneList.filter((s) => !incoming.has(s.id));
+    const order = [];
+    const seen = new Set();
+    const queue = roots.length > 0 ? roots.slice() : laneList.slice(0, 1);
+    while (queue.length > 0) {
+      const s = queue.shift();
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      order.push(s);
+      const nexts = [];
+      for (const a of (s.actions || [])) {
+        const walk = (act) => {
+          if (act.goes_to && idToScreen.has(act.goes_to) && !seen.has(act.goes_to)) nexts.push(idToScreen.get(act.goes_to));
+          for (const g of act.goes_to_any || []) if (idToScreen.has(g) && !seen.has(g)) nexts.push(idToScreen.get(g));
+          for (const c of act.children || []) walk(c);
+        };
+        walk(a);
+      }
+      for (const n of nexts) if (!seen.has(n.id)) queue.push(n);
+    }
+    for (const s of laneList) if (!seen.has(s.id)) order.push(s);
+    return order;
+  }
+
+  // 레인 간 goes_to(연동) 집합 — 점선 화살표용.
+  const laneOf = new Map(screens.map((s) => [s.id, s.app]));
+  function hasCrossLaneTarget(screen) {
+    for (const a of screen.actions || []) {
+      const walk = (act) => {
+        if (act.goes_to && laneOf.get(act.goes_to) && laneOf.get(act.goes_to) !== screen.app) return true;
+        for (const g of act.goes_to_any || []) if (laneOf.get(g) && laneOf.get(g) !== screen.app) return true;
+        for (const c of act.children || []) if (walk(c)) return true;
+        return false;
+      };
+      if (walk(a)) return true;
+    }
+    return false;
+  }
+
   const lanes = laneOrder.map((lane) => {
-    const list = laneScreens.get(lane) || [];
+    const list = bfsOrder(laneScreens.get(lane) || []);
     const label = lane === 'etc' ? '기타' : laneLabel(lane);
+    const trackChildren = [];
+    list.forEach((s, i) => {
+      trackChildren.push(renderScreenBox(s, screenById, ctx));
+      if (i < list.length - 1) {
+        trackChildren.push(h('div', {
+          class: 'map-flow-arrow',
+          'data-testid-map-flow-arrow': s.number + '→' + list[i + 1].number,
+          'aria-hidden': 'true',
+        }, '→'));
+      }
+    });
+    const crossBadge = list.some(hasCrossLaneTarget)
+      ? h('span', { class: 'map-lane-cross', title: '다른 레인으로 연동 (점선 화살표)' }, ' ⇢')
+      : null;
     return h('div', {
-      class: 'map-lane',
+      class: 'map-lane map-lane-horizontal',
       'data-testid-map-lane': lane,
+      'data-lane-direction': 'horizontal',
     }, [
       h('div', { class: 'map-lane-head' }, [
         h('span', { class: 'map-lane-head-label' }, label),
         h('span', { class: 'map-lane-head-count' }, ' · ' + list.length + '개 화면'),
+        crossBadge,
       ]),
-      h('div', { class: 'map-lane-body' }, list.map((s) => renderScreenBox(s, screenById, ctx))),
+      h('div', { class: 'map-lane-body map-lane-body-horizontal', 'data-testid-map-lane-track': lane }, trackChildren),
     ]);
   });
 
@@ -1729,7 +2110,10 @@ function renderMap() {
   return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
     scenarioNotice,
-    h('div', { class: 'map-lanes', 'data-testid-map-lanes': 'lanes' }, lanes),
+    h('div', { class: 'map-lanes-wrap', 'data-lanes-wrap': '1' }, [
+      h('div', { class: 'map-lanes map-lanes-flow', 'data-testid-map-lanes': 'lanes', 'data-layout': 'horizontal' }, lanes),
+      h('svg', { class: 'map-cross-svg', 'data-cross-svg': '1', 'aria-hidden': 'true' }),
+    ]),
     unmappedSection,
   ]);
 }
@@ -1893,6 +2277,7 @@ function renderUndoToast() {
 }
 
 // ─────────────────────────── 시작 ─────────────────────────────────────────
+window.addEventListener('resize', scheduleCrossLaneSVG, { passive: true });
 loadConfig();
 root.focus();
 window.__shell_state__ = state;

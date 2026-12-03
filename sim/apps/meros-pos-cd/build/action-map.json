@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "generated_at": "2026-12-03T11:11:44Z",
+  "generated_at": "2026-12-03T13:56:50Z",
   "screen_count": 24,
   "screens": [
     {
@@ -742,6 +742,25 @@
         "keypad-summary-order",
         "keypad-summary-total",
         "phone-flow-screen"
+      ],
+      "action_groups": [
+        {
+          "id": "cd.keypad.number_keys",
+          "number": "C3.A",
+          "name": "Number keys ×10",
+          "members": [
+            "cd.keypad.digit_0",
+            "cd.keypad.digit_1",
+            "cd.keypad.digit_2",
+            "cd.keypad.digit_3",
+            "cd.keypad.digit_4",
+            "cd.keypad.digit_5",
+            "cd.keypad.digit_6",
+            "cd.keypad.digit_7",
+            "cd.keypad.digit_8",
+            "cd.keypad.digit_9"
+          ]
+        }
       ],
       "actions": [
         {

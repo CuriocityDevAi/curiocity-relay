@@ -228,11 +228,40 @@ function checkDepth(actions, depth) {
   return null;
 }
 
+// ─── action_groups 수집 ──────────────────────────────────────────────────────
+function collectGroupIds(screens) {
+  const ids = [];
+  const numbers = [];
+  for (const s of screens) {
+    for (const g of s.action_groups ?? []) {
+      ids.push(g.id);
+      if (g.number) numbers.push(g.number);
+    }
+  }
+  return { ids, numbers };
+}
+
 // ─── 검증 ────────────────────────────────────────────────────────────────────
 export function validate(doc) {
   const errors = [];
   const screenIds = collectScreenIds(doc.screens);
   const { ids, numbers } = collectActionIds(doc.screens);
+  const allActionIds = new Set(ids);
+  const groupInfo = collectGroupIds(doc.screens);
+  const dupGroupIds = groupInfo.ids.filter((id, i) => groupInfo.ids.indexOf(id) !== i);
+  if (dupGroupIds.length) errors.push(`중복 그룹 id: ${dupGroupIds.join(', ')}`);
+  for (const s of doc.screens) {
+    for (const g of s.action_groups ?? []) {
+      if (!Array.isArray(g.members) || g.members.length < 2) {
+        errors.push(`그룹 멤버 < 2: screen=${s.id} group=${g.id}`);
+      }
+      for (const m of g.members ?? []) {
+        if (!allActionIds.has(m)) {
+          errors.push(`그룹 멤버 액션 없음: screen=${s.id} group=${g.id} member=${m}`);
+        }
+      }
+    }
+  }
 
   const screenNums = doc.screens.map(s => s.number);
   const dupScreenNums = screenNums.filter((n, i) => screenNums.indexOf(n) !== i);

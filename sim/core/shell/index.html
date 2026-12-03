@@ -264,26 +264,44 @@
   .map-seg button.on { background:#1C1C1A; color:#fff; font-weight:600; }
   .map-collapse { height:26px; padding:0 8px; border-radius:6px; font-size:11.5px; border:1px solid #C9C9C4; background:#fff; }
   .map-boxes-row { display:flex; overflow-x:auto; align-items:stretch; gap:3px; padding:2px 0 4px; position:relative; }
-  /* R-β1 · M1-1203-R: 액션 지도 — POS 레인 / 손님 화면 레인 두 열 · 화면 박스 + 액션 줄.
-     박스 머리 "<번호> <화면 이름>" · 안쪽에 액션 줄 "<번호> <명세 이름> → <target>".
-     들여쓰기 3단: 박스(0) · 액션(16px) · 자식 액션(32px). 가로 넘침 시 각 레인 세로 스크롤. */
-  .map-lanes { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; }
-  .map-lane {
-    flex:1 1 320px; min-width:300px; max-height:420px;
-    display:flex; flex-direction:column; gap:4px;
-    overflow-y:auto; padding:2px 4px 6px;
+  /* R-β3 · M1-1203-U · 결정 6: 액션 지도 — 가로 흐름.
+     POS 위 줄 · CD 아래 줄 · 화면 박스를 goes_to 순서로 왼쪽→오른쪽 · 사이사이 화살표.
+     각 레인 가로 스크롤 · 맵 전체 높이 두 줄 고정(기기 프레임 안 밀림).
+     들여쓰기 3단: 박스(0) · 액션(16px) · 자식 액션(32px). */
+  [data-lanes-wrap] { position: relative; }
+  [data-cross-svg] { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .map-lanes.map-lanes-flow {
+    display:flex; flex-direction:column; gap:6px; align-items:stretch;
+  }
+  .map-lane.map-lane-horizontal {
+    display:flex; flex-direction:column; gap:3px;
+    padding:2px 4px 4px;
     border:1px solid #EFEFEB; border-radius:8px; background:#FAFAF6;
+    min-width:0;
   }
   .map-lane-head {
-    position:sticky; top:0; z-index:1;
     background:#1C1C1A; color:#F4F4F2;
     padding:3px 8px; border-radius:6px;
     font-size:11px; font-weight:700; letter-spacing:.04em;
     display:flex; align-items:center; gap:4px;
+    flex:0 0 auto;
   }
   .map-lane-head-count { font-weight:400; color:#BDBDB8; font-size:10.5px; }
-  .map-lane-body { display:flex; flex-direction:column; gap:4px; }
+  .map-lane-cross { font-weight:400; color:#F5D37A; font-size:10.5px; margin-left:4px; }
+  .map-lane-body.map-lane-body-horizontal {
+    display:flex; flex-direction:row; align-items:stretch; gap:4px;
+    overflow-x:auto; overflow-y:hidden;
+    padding:2px 2px 4px;
+    max-height:260px; min-height:200px;
+  }
+  .map-flow-arrow {
+    align-self:center; flex:0 0 auto; padding:0 2px;
+    font-size:14px; font-weight:700; color:#2F6B3A;
+    font-family:ui-monospace,Menlo,monospace;
+  }
   .map-screen-box {
+    flex:0 0 auto; width:240px; max-height:100%;
+    overflow-y:auto;
     border:1px solid #DADAD5; border-radius:6px; background:#fff;
     padding:4px 6px 5px;
     display:flex; flex-direction:column; gap:1px;
@@ -324,6 +342,29 @@
   .map-action-label { font-weight:500; overflow-wrap:anywhere; word-break:break-word; }
   .map-action-actual { color:#5E5E59; font-size:10.5px; font-style:italic; }
   .map-action-arrow { color:#2F6B3A; font-weight:600; font-size:10.5px; }
+  /* R-β3 · M1-1203-U · 결정 7: 그룹 묶음 한 줄 (×N 표시). */
+  .map-action-group { background:#F8F8F3; border-left:3px solid #BDBDB8; padding-left:13px; }
+  .map-action-group-count { color:#5E5E59; font-size:10.5px; margin-left:2px; font-weight:500; }
+  /* R-β3 · 결정 9: 레벨 2 ＋/－ 토글 (레벨 3 자식 접힘). */
+  .map-action-toggle {
+    width:16px; height:16px; margin-right:2px; padding:0;
+    border:1px solid #C9C9C4; background:#fff; border-radius:3px;
+    font-size:11px; line-height:14px; font-weight:700;
+    color:#1F4FB8; cursor:pointer; flex:0 0 auto;
+  }
+  .map-action-toggle[data-expanded="1"] { background:#E8EFFA; color:#1C3F8C; }
+  .map-action-child-summary {
+    font-size:10.5px; color:#5E5E59; font-weight:600;
+    font-family:ui-monospace,Menlo,monospace;
+  }
+  /* R-β3 · 결정 8: 레벨 2 "+N 개 더" 접기. */
+  .map-action-fold-toggle {
+    margin-top:2px; padding:1px 8px; height:18px;
+    border:1px dashed #C9C9C4; background:#FAFAF6; color:#5E5E59;
+    border-radius:999px; font-size:11px; cursor:pointer;
+    align-self:flex-start;
+  }
+  .map-action-fold-toggle[data-expanded="0"]:hover { background:#EFEFEB; color:#1C1C1A; }
   /* R-β2 · M1-1203-T: 색 4단계 (R002) — walked(초록) · expected(노랑) · off-path(빨강) · unvisited(○). */
   .map-action-badge {
     display:inline-flex; align-items:center; gap:3px;
