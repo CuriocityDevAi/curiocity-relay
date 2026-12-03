@@ -1,0 +1,7 @@
+{
+  "id": "M2-1203-AB",
+  "hub": "m2",
+  "state": "done",
+  "at": "2026-12-03T15:54:44.642Z",
+  "note": "runner-v8.8.2 cmux-split · 리포트 확인 m2/M2-1203-AB-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1203-AB.log · report_src=isolated"
+}
