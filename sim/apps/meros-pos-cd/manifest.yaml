@@ -96,6 +96,27 @@ names:
   - names/cd.json
 ui:
   display_sha: true
+# M3-1203-N · 앱 빌드 출처 선언 (POS = agilo-medusa-pos-fork) ────────────────
+# scripts/sim-build-fork.mjs 가 이 블록만 읽어 "fetch → sha 확인 → 캐시 미스면
+# 재빌드 → 캐시 히트면 건너뜀" 흐름을 돈다. MEROS 하드코드 금지 (A4) — 다른
+# 앱도 같은 build_sources 규약을 쓰면 fork 쪽만 바꿔서 자동 최신화 가능.
+#   worktree  : 설계심 전용 fork 체크아웃 (Kyu 실기와 분리)
+#   dist_cache: sha7 별 dist 캐시 — 같은 sha 면 build_cmd 생략
+#   dist_env  : assemble.mjs 가 그 레인의 소스 dist 를 찾는 환경변수 이름
+#   sha_env   : 셸 머리 "POS fork@<sha7>" 배지에 쓰일 환경변수 이름
+# local_mirror 가 있으면 그 폴더를 worktree 베이스로 삼고, 없으면 repo 를 bare 로 clone.
+build_sources:
+  pos:
+    repo: 'https://github.com/CuriocityDevAi/agilo-medusa-pos-fork.git'
+    local_mirror: '${HOME}/projects/pos-m3'
+    ref: 'origin/master'
+    worktree: '${HOME}/.hub-runner/sim-build/fork'
+    dist_cache: '${HOME}/.hub-runner/sim-build/fork-dist'
+    install_cmd: 'npm ci --no-audit --no-fund'
+    build_cmd: 'npx expo export -p web'
+    output: 'dist'
+    dist_env: 'SIM_POS_DIST'
+    sha_env: 'SIM_POS_SHA'
 # P-2 (M3-1203-A) · 데이터 출처 선언 ─────────────────────────────────────────
 # scripts/sim-boot-storeport.sh 현재 동작을 선언으로 끌어올림.
 # 스크립트는 아직 이 블록을 읽지 않음(P-4 에서 읽게 함) — 동작 변화 0.

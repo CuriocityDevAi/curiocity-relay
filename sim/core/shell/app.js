@@ -282,6 +282,9 @@ async function loadConfig() {
   state.offLaneIds = serverOff ?? state.allLaneIds.filter((id) => !state.appIds.includes(id));
   // M2-1202-G · 데이터 출처 (devdb_copy · fallback_seed) — 머리 배지에만 쓴다. 토큰/URL 없음.
   state.dataSource = cfg.data_source ?? null;
+  // M3-1203-N · 앱 빌드 sha (fork 등) · storeport sha — 머리 배지 "POS fork@sha" / "server storeport@sha" 에 쓴다.
+  state.appBuild = cfg.app_build ?? null;
+  state.storeportBuild = cfg.storeport_build ?? null;
   state.names = {};
   for (const a of apps) {
     state.names[a.id] = cfg.names?.[a.id] ?? {};
@@ -726,12 +729,42 @@ function render() {
   // M2-1202-G · 데이터 출처 배지: fallback_seed → "개발 DB 복사 아님 — 시험 상품" / devdb_copy → "개발 DB 복사".
   const dataBadgeText = state.dataSource?.label ?? null;
   const dataBadgeMode = state.dataSource?.mode ?? null;
+  // M3-1203-N · 앱(POS fork) 빌드 배지 + storeport 빌드 배지. 옛 빌드면 빨강.
+  const buildBadges = [];
+  const appBuildLanes = state.appBuild?.lanes ?? null;
+  if (appBuildLanes && typeof appBuildLanes === 'object') {
+    for (const laneId of Object.keys(appBuildLanes)) {
+      const info = appBuildLanes[laneId];
+      if (!info || !info.sha7) continue;
+      const laneLabelText = laneLabel(laneId).toUpperCase();
+      buildBadges.push(h('div', {
+        class: 'build-badge',
+        'data-testid': 'shell-build-badge-' + laneId,
+        'data-stale': info.stale ? 'true' : 'false',
+        title: info.stale
+          ? '옛 빌드 — origin=' + (info.origin_sha7 ?? '?')
+          : '최신 빌드' + (info.cached ? ' (캐시)' : ' (방금 빌드)'),
+      }, laneLabelText + ' fork@' + info.sha7));
+    }
+  }
+  const sp = state.storeportBuild;
+  if (sp && sp.sha7) {
+    buildBadges.push(h('div', {
+      class: 'build-badge',
+      'data-testid': 'shell-build-badge-storeport',
+      'data-stale': sp.stale ? 'true' : 'false',
+      title: sp.stale
+        ? '옛 빌드 — origin=' + (sp.origin_sha7 ?? '?')
+        : '최신 빌드',
+    }, 'server storeport@' + sp.sha7));
+  }
   slots.header.replaceChildren(h('header', { class: 'hdr' }, [
     h('div', { class: 'hdr-left' }, [
       h('div', { class: 'brand' }, state.config?.brand_title ?? ('설계심 · ' + (state.config?.title ?? ''))),
       h('div', { class: 'brand-sub' }, (state.config?.title ?? '')),
       h('div', { class: 'config-badge', 'data-testid': 'shell-config-badge' }, configBadgeText),
       dataBadgeText ? h('div', { class: 'data-source-badge', 'data-testid': 'shell-data-source-badge', 'data-mode': dataBadgeMode || '' }, dataBadgeText) : null,
+      ...buildBadges,
     ]),
     h('div', { class: 'hdr-right' }, [
       h('button', {

@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# scripts/sim-try.sh — M3-1201-N · 헌장 D4
+# scripts/sim-try.sh — M3-1201-N · M3-1203-N · 헌장 D4
 # Kyu 가 설계심(진짜 storeport 버전)을 한 명령으로 띄우는 스크립트.
 #
 # 사용법:
-#   bash scripts/sim-try.sh [relay-브랜치]
+#   bash scripts/sim-try.sh [relay-브랜치] [--sp-port N] [--sim-port N]
 #   relay-브랜치 기본값: main
 #
 # 하는 일:
 #   1. ~/projects/curiocity-relay 는 fetch 만 — ~/projects/sim-try 워크트리 생성/갱신
-#   2. 설계심 조립 (node sim/core/build/assemble.mjs apps/meros-pos-cd)
-#   3. storeport 기동 (scripts/sim-boot-storeport.sh --port 8093 --ref origin/main)
+#   2. (M3-1203-N) sim-build-fork.mjs — fork origin/master fetch → 설계심 전용
+#      worktree(~/.hub-runner/sim-build/fork) 최신화 → 그 sha 로 만든 dist 가
+#      없으면 web export → 있으면 skip. 매니페스트 build_sources 블록만 읽는다.
+#   3. 설계심 조립 (node sim/core/build/assemble.mjs apps/meros-pos-cd)
+#   4. storeport 기동 (scripts/sim-boot-storeport.sh --port <sp> --ref origin/main)
 #      READY 까지 대기
-#   4. 설계심 서버 기동 (node sim/core/build/serve.mjs, 포트 8095)
-#   5. 브라우저 안내 출력
+#   5. 설계심 서버 기동 (node sim/core/build/serve.mjs, 포트 <sim>)
+#   6. 브라우저 안내 출력
 #   Ctrl-C 한 번으로 storeport · DB · 서버 전부 정리
 #
 # 선행 조건:
@@ -25,11 +28,19 @@
 
 set -uo pipefail
 
-BRANCH="${1:-main}"
-RELAY_MAIN="${HOME}/projects/curiocity-relay"
-SIM_TRY="${HOME}/projects/sim-try"
+BRANCH="main"
 STOREPORT_PORT=8093
 SIM_PORT=8095
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --sp-port)  STOREPORT_PORT="$2"; shift 2 ;;
+    --sim-port) SIM_PORT="$2"; shift 2 ;;
+    -*)         echo "✗ 알 수 없는 옵션: $1" >&2; exit 1 ;;
+    *)          BRANCH="$1"; shift ;;
+  esac
+done
+RELAY_MAIN="${HOME}/projects/curiocity-relay"
+SIM_TRY="${HOME}/projects/sim-try"
 
 echo "▶ sim-try.sh 시작 (브랜치: ${BRANCH})"
 echo "  storeport-port=${STOREPORT_PORT} · sim-port=${SIM_PORT}"
@@ -83,6 +94,18 @@ else
 fi
 
 echo "  HEAD = $(git -C "${SIM_TRY}" rev-parse --short=7 HEAD 2>/dev/null)"
+
+# ─── (M3-1203-N) 앱 빌드 소스 최신화 — fork origin/master · dist 캐시 ────────
+# 매니페스트 build_sources 를 읽어 그 sha 의 dist 를 캐시에서 찾는다. 없으면 빌드.
+# 성공하면 SIM_POS_DIST / SIM_POS_SHA 를 환경에 심어 assemble.mjs 가 그 dist 를
+# 쓰도록 하고, serve.mjs 가 셸 머리 배지에 sha 를 꽂도록 사이드카를 남긴다.
+echo ""
+echo "▶ 앱 빌드 소스 최신화 (sim-build-fork.mjs)"
+BUILD_EXPORTS="$(node "${SIM_TRY}/scripts/sim-build-fork.mjs" meros-pos-cd --port "${SIM_PORT}")"
+if [[ -n "${BUILD_EXPORTS}" ]]; then
+  eval "${BUILD_EXPORTS}"
+  echo "  SIM_POS_SHA=${SIM_POS_SHA:-?} · SIM_POS_DIST=${SIM_POS_DIST:-?}"
+fi
 
 # ─── 설계심 조립 ───────────────────────────────────────────────────────────────
 echo ""

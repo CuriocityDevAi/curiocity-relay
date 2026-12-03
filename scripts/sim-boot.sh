@@ -256,6 +256,17 @@ fi
 
 # ── 3) 설계심 셸 ────────────────────────────────────────────────────────────
 if [[ "$NO_SHELL" == "0" ]]; then
+  # M3-1203-N · 앱 빌드 소스 최신화 — 매니페스트 build_sources 선언이 있을 때만.
+  # dist 캐시가 그 sha 로 있으면 즉시 skip (로그만 남김).
+  echo "▶ 앱 빌드 소스 최신화 (sim-build-fork.mjs · port=$SHELL_PORT)"
+  BUILD_TMP="/tmp/sim-build-$$.out"
+  node "$REPO_ROOT/scripts/sim-build-fork.mjs" "$APP_ID" --port "$SHELL_PORT" 1>"$BUILD_TMP" 2>>"$BOOT_LOG" || true
+  if [[ -s "$BUILD_TMP" ]]; then
+    # shellcheck disable=SC1090
+    source "$BUILD_TMP"
+  fi
+  rm -f "$BUILD_TMP"
+
   # assemble.mjs 로 outDir 를 (없으면) 만든다. 자리만 잡아두고 shell/index.html 이 있으면 통과.
   OUT_DIR="$HOME_DIR/curiocity-live/sim-out/$APP_ID"
   if [[ ! -f "$OUT_DIR/shell/index.html" ]]; then

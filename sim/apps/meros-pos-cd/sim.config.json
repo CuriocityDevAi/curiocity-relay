@@ -99,6 +99,20 @@
     "pos": "~/curiocity-live/M1-1130-S/dist",
     "cd":  "~/curiocity-live/G-S1-1130N/apps/customer-display/dist"
   },
+  "build_sources": {
+    "pos": {
+      "repo":         "https://github.com/CuriocityDevAi/agilo-medusa-pos-fork.git",
+      "local_mirror": "~/projects/pos-m3",
+      "ref":          "origin/master",
+      "worktree":     "~/.hub-runner/sim-build/fork",
+      "dist_cache":   "~/.hub-runner/sim-build/fork-dist",
+      "install_cmd":  "npm ci --no-audit --no-fund",
+      "build_cmd":    "npx expo export -p web",
+      "output":       "dist",
+      "dist_env":     "SIM_POS_DIST",
+      "sha_env":      "SIM_POS_SHA"
+    }
+  },
   "preload_rewrite": {
     "hostnames_to_rewrite": ["api.meros.id", "admin.meros.id", "admin.meros.co.id", "api.meros.co.id"],
     "localStorage_set": [

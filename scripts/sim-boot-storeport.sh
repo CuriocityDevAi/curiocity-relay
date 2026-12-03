@@ -185,7 +185,10 @@ if ! git -C "$STOREPORT_MAIN" worktree add --detach "$WT_DIR" "$REF" 2>&1; then
 fi
 
 SHA7=$(git -C "$WT_DIR" rev-parse --short=7 HEAD)
-echo "  HEAD = $SHA7"
+# M3-1203-N · storeport origin/main 과 비교 — 배지가 stale 표시할 때 씀.
+STOREPORT_ORIGIN_SHA7=$(git -C "$WT_DIR" rev-parse --short=7 origin/main 2>/dev/null || echo "$SHA7")
+if [[ "$SHA7" == "$STOREPORT_ORIGIN_SHA7" ]]; then STOREPORT_STALE=false; else STOREPORT_STALE=true; fi
+echo "  HEAD = $SHA7 (origin/main=$STOREPORT_ORIGIN_SHA7 · stale=$STOREPORT_STALE)"
 
 # node_modules 심볼릭(캐시 재사용). .medusa 는 제외 — ref 가 더 최신이면 새 route 누락 위험.
 for d in apps/commerce-core/node_modules node_modules; do
@@ -610,6 +613,8 @@ SIM_ADMIN_EMAIL="$SIM_ADMIN_EMAIL" ADMIN_TOKEN="$ADMIN_TOKEN" \
   DEVICE_TOKEN="$DEVICE_TOKEN" BOOT_FILE="$BOOT_FILE" PORT="$PORT" \
   DATA_SOURCE_MODE="$DATA_SOURCE_MODE" DATA_SOURCE_LABEL="$DATA_SOURCE_LABEL" \
   DUMP_SECONDS="${DUMP_SECONDS:-}" DUMP_BYTES="${DUMP_BYTES:-}" \
+  STOREPORT_SHA7="$SHA7" STOREPORT_ORIGIN_SHA7="$STOREPORT_ORIGIN_SHA7" \
+  STOREPORT_STALE="$STOREPORT_STALE" \
   node -e '
 const fs = require("fs");
 const data = {
@@ -628,6 +633,11 @@ const data = {
     label: process.env.DATA_SOURCE_LABEL,
     dump_seconds: process.env.DUMP_SECONDS ? Number(process.env.DUMP_SECONDS) : null,
     dump_bytes: process.env.DUMP_BYTES ? Number(process.env.DUMP_BYTES) : null,
+  },
+  storeport: {
+    sha7: process.env.STOREPORT_SHA7 || null,
+    origin_sha7: process.env.STOREPORT_ORIGIN_SHA7 || null,
+    stale: process.env.STOREPORT_STALE === "true",
   },
 };
 fs.writeFileSync(process.env.BOOT_FILE, JSON.stringify(data, null, 2) + "\n");
