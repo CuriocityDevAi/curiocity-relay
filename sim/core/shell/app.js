@@ -747,6 +747,8 @@ function render() {
       const info = appBuildLanes[laneId];
       if (!info || (!info.sha7 && !info.error)) continue;
       const laneLabelText = laneLabel(laneId).toUpperCase();
+      // badge_label: 매니페스트 build_sources 에서 읽음 (A4 — 하드코드 없음).
+      const badgeLabel = state.config?.build_sources?.[laneId]?.badge_label ?? 'fork';
       const isError = !!info.error;
       const isStale = !!info.stale || isError;
       buildBadges.push(h('div', {
@@ -759,8 +761,8 @@ function render() {
             ? '옛 빌드 — origin=' + (info.origin_sha7 ?? '?')
             : '최신 빌드' + (info.cached ? ' (캐시)' : ' (방금 빌드)')),
       }, isError
-        ? laneLabelText + ' fork@' + (info.sha7 || '?') + ' ✗ 빌드 실패 — 옛 빌드 사용 중'
-        : laneLabelText + ' fork@' + info.sha7));
+        ? laneLabelText + ' ' + badgeLabel + '@' + (info.sha7 || '?') + ' ✗ 빌드 실패 — 옛 빌드 사용 중'
+        : laneLabelText + ' ' + badgeLabel + '@' + info.sha7));
     }
   }
   // 사이드카 없을 때 build_sources 선언이 있으면 회색 "POS 빌드 정보 없음".

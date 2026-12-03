@@ -137,22 +137,31 @@ export async function buildLane({ appId, laneId, spec, port }) {
     // 2) worktree 최신화 — 그 sha 로 체크아웃.
     const wt = ensureWorktree(spec, mirror, originSha);
 
-    // 3) node_modules 없으면 install — local_mirror 에 이미 있으면 심볼릭으로 재사용(storeport 패턴).
-    if (!fs.existsSync(path.join(wt, 'node_modules'))) {
-      const mirrorNm = expand(spec.local_mirror ? path.join(spec.local_mirror, 'node_modules') : '');
+    // build_cwd: 모노레포 앱처럼 서브디렉토리에서 build/install 이 필요한 경우.
+    // 없으면 wt 루트. node_modules 체크·심볼릭·install 모두 buildDir 기준으로 동작.
+    const buildDir = spec.build_cwd ? path.join(wt, spec.build_cwd) : wt;
+    const nmDir    = path.join(buildDir, 'node_modules');
+    const mirrorBase = spec.local_mirror ? expand(spec.build_cwd
+      ? path.join(spec.local_mirror, spec.build_cwd)
+      : spec.local_mirror) : '';
+
+    // 3) node_modules 없으면 install — local_mirror 에 이미 있으면 심볼릭으로 재사용.
+    if (!fs.existsSync(nmDir)) {
+      const mirrorNm = mirrorBase ? path.join(mirrorBase, 'node_modules') : '';
       if (mirrorNm && fs.existsSync(mirrorNm)) {
-        process.stderr.write(`▶ node_modules 심볼릭: ${mirrorNm} → ${wt}/node_modules\n`);
-        try { fs.symlinkSync(mirrorNm, path.join(wt, 'node_modules')); } catch { /* fallback to install */ }
+        process.stderr.write(`▶ node_modules 심볼릭: ${mirrorNm} → ${nmDir}\n`);
+        fs.mkdirSync(path.dirname(nmDir), { recursive: true });
+        try { fs.symlinkSync(mirrorNm, nmDir); } catch { /* fallback to install */ }
       }
-      if (!fs.existsSync(path.join(wt, 'node_modules')) && spec.install_cmd) {
+      if (!fs.existsSync(nmDir) && spec.install_cmd) {
         process.stderr.write(`▶ ${spec.install_cmd} (최초 1회)\n`);
-        sh(spec.install_cmd, { cwd: wt, stdio: ['ignore', 'inherit', 'inherit'] });
+        sh(spec.install_cmd, { cwd: buildDir, stdio: ['ignore', 'inherit', 'inherit'] });
       }
     }
 
     // 4) build.
     process.stderr.write(`▶ ${spec.build_cmd}\n`);
-    sh(spec.build_cmd, { cwd: wt, stdio: ['ignore', 'inherit', 'inherit'] });
+    sh(spec.build_cmd, { cwd: buildDir, stdio: ['ignore', 'inherit', 'inherit'] });
 
     const outSrc = path.resolve(wt, spec.output);
     if (!fs.existsSync(path.join(outSrc, 'index.html'))) {

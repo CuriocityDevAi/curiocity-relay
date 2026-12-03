@@ -117,6 +117,21 @@ build_sources:
     output: 'dist'
     dist_env: 'SIM_POS_DIST'
     sha_env: 'SIM_POS_SHA'
+  # M3-1203-P · 손님 화면(CD) 도 storeport origin/main 에서 자동 빌드.
+  # build_cwd = 모노레포 내 앱 경로 — install/build 가 그 디렉토리에서 실행됨.
+  cd:
+    repo: 'https://github.com/CuriocityDevAi/storeport.git'
+    local_mirror: '${HOME}/projects/storeport'
+    ref: 'origin/main'
+    worktree: '${HOME}/.hub-runner/sim-build/storeport-cd'
+    dist_cache: '${HOME}/.hub-runner/sim-build/storeport-cd-dist'
+    build_cwd: 'apps/customer-display'
+    install_cmd: 'pnpm install --frozen-lockfile'
+    build_cmd: 'pnpm run build:web'
+    output: 'apps/customer-display/dist'
+    dist_env: 'SIM_CD_DIST'
+    sha_env: 'SIM_CD_SHA'
+    badge_label: 'storeport'
 # P-2 (M3-1203-A) · 데이터 출처 선언 ─────────────────────────────────────────
 # scripts/sim-boot-storeport.sh 현재 동작을 선언으로 끌어올림.
 # 스크립트는 아직 이 블록을 읽지 않음(P-4 에서 읽게 함) — 동작 변화 0.
