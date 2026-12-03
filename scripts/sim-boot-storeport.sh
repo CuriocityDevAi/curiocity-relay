@@ -297,6 +297,24 @@ export PORT
 # 운영 기본값은 비활성 — sim 은 항상 켜고 들어간다.
 export SIM_CLOCK_MODE="${SIM_CLOCK_MODE:-tick}"
 
+# ─── W-5 Xendit 테스트 키 로드 ───────────────────────────────────────────────
+# storeport 복사본 env 에만 주입 · 값은 로그·리포트에 출력 금지.
+_XENDIT_ENV_FILE="${HOME}/.curiocity/xendit-test.env"
+XENDIT_SECRET_KEY=""
+XENDIT_WEBHOOK_TOKEN=""
+if [[ ! -f "$_XENDIT_ENV_FILE" ]]; then
+  echo "ℹ Xendit 테스트 키 없음 — QRIS 비활성"
+else
+  _xperms=$(stat -f '%OLp' "$_XENDIT_ENV_FILE" 2>/dev/null || stat -c '%a' "$_XENDIT_ENV_FILE" 2>/dev/null || echo "")
+  if [[ "$_xperms" != "600" ]]; then
+    echo "✗ ${_XENDIT_ENV_FILE} 권한 600 아님 — QRIS 비활성 (chmod 600 필요)" >&2
+  else
+    echo "✓ xendit-test.env present=yes"
+    XENDIT_SECRET_KEY=$(grep -E '^XENDIT_SECRET_KEY=' "$_XENDIT_ENV_FILE" | head -1 | sed 's/^XENDIT_SECRET_KEY=//; s/^"//; s/"$//' || true)
+    XENDIT_WEBHOOK_TOKEN=$(grep -E '^XENDIT_WEBHOOK_TOKEN=' "$_XENDIT_ENV_FILE" | head -1 | sed 's/^XENDIT_WEBHOOK_TOKEN=//; s/^"//; s/"$//' || true)
+  fi
+fi
+
 # 설계심 admin 계정 (proxy 가 /admin/__sim/* 호출 시 토큰 발급용).
 # 운영 DB 아님: 포트별 1회성 test DB 안에서만 유효.
 SIM_ADMIN_EMAIL="${SIM_ADMIN_EMAIL:-sim-admin+${PORT}@sim.local}"
@@ -377,6 +395,8 @@ MEDUSA_ENV=(
   "STORE_CORS=$STORE_CORS" "ADMIN_CORS=$ADMIN_CORS" "AUTH_CORS=$AUTH_CORS"
   "NODE_ENV=$NODE_ENV" "PORT=$PORT"
   "SIM_CLOCK_MODE=$SIM_CLOCK_MODE"
+  "XENDIT_SECRET_KEY=$XENDIT_SECRET_KEY"
+  "XENDIT_WEBHOOK_TOKEN=$XENDIT_WEBHOOK_TOKEN"
 )
 
 echo "▶ 명시 env · DB_DATABASE=$DB_DATABASE"

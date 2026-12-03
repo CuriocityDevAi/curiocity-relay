@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# scripts/sim-tunnel.sh — M2-1203-J · W-6
+# scripts/sim-tunnel.sh — M2-1203-J · M2-1203-L · W-6
 # 설계심 storeport 포트(8093)를 고정 공개 주소(cloudflared named tunnel)에 연결.
 #
 # 사용법:
-#   sim-tunnel.sh [--port N] [--url-file PATH] [--dry-run]
+#   sim-tunnel.sh [--port N] [--url-file PATH] [--dry-run] [--background] [--stop]
 #
 # 옵션:
 #   --port N          설계심 BE 포트 (기본 8093)
 #   --url-file PATH   공개 URL 을 기록할 사이드카 파일
 #                     (기본 ~/.hub-runner/sim-boot/p8093-webhook-url.txt)
 #   --dry-run         터널 실행 없이 설정 상태만 출력
+#   --background      포그라운드 블록 없이 백그라운드로 실행 · PID 파일 작성
+#                     기존 PID 가 살아 있으면 재사용(exit 0) · 죽어 있으면 PID 파일 정리 뒤 재시작
+#   --stop            PID 파일을 읽어 터널 프로세스를 종료 · PID 파일 삭제
 #
 # 사전 요구:
 #   - cloudflared 설치 (brew install cloudflared)
@@ -36,23 +39,49 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ─── 기본값 ─────────────────────────────────────────────────────────────────
 PORT="8093"
 URL_FILE="${HOME}/.hub-runner/sim-boot/p8093-webhook-url.txt"
+PID_FILE="${HOME}/.hub-runner/sim-boot/tunnel.pid"
 DRY_RUN=0
+BACKGROUND=0
+STOP=0
 TUNNEL_NAME="sim-hook"
 
 usage() {
-  sed -n '3,20p' "$0"
+  sed -n '3,22p' "$0"
   exit 1
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --port)      PORT="$2"; shift 2 ;;
-    --url-file)  URL_FILE="$2"; shift 2 ;;
-    --dry-run)   DRY_RUN=1; shift ;;
-    -h|--help)   usage ;;
-    *)           echo "알 수 없는 옵션: $1" >&2; usage ;;
+    --port)        PORT="$2"; shift 2 ;;
+    --url-file)    URL_FILE="$2"; shift 2 ;;
+    --dry-run)     DRY_RUN=1; shift ;;
+    --background)  BACKGROUND=1; shift ;;
+    --stop)        STOP=1; shift ;;
+    -h|--help)     usage ;;
+    *)             echo "알 수 없는 옵션: $1" >&2; usage ;;
   esac
 done
+
+# ─── --stop: PID 파일로 터널 종료 ───────────────────────────────────────────
+if [[ "$STOP" -eq 1 ]]; then
+  if [[ -f "$PID_FILE" ]]; then
+    _stop_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$_stop_pid" ]] && kill -0 "$_stop_pid" 2>/dev/null; then
+      kill "$_stop_pid" 2>/dev/null || true
+      echo "✓ 터널 종료 (PID=$_stop_pid)"
+    else
+      echo "ℹ 터널 프로세스 없음 (PID=${_stop_pid:-?} 이미 꺼짐)"
+    fi
+    rm -f "$PID_FILE"
+    echo "✓ PID 파일 삭제: $PID_FILE"
+  else
+    echo "ℹ PID 파일 없음 — 터널이 포그라운드 모드이거나 이미 꺼짐"
+  fi
+  # 고아 확인
+  _orphan_count=$(pgrep -f "cloudflared tunnel" 2>/dev/null | wc -l | tr -d ' ')
+  echo "  고아 cloudflared 프로세스: ${_orphan_count}개 (기대값 0)"
+  exit 0
+fi
 
 # ─── cloudflared 설치 확인 ───────────────────────────────────────────────────
 if ! command -v cloudflared &>/dev/null; then
@@ -137,5 +166,31 @@ echo "  $PUBLIC_URL"
 echo ""
 
 # ─── 터널 실행 ───────────────────────────────────────────────────────────────
+if [[ "$BACKGROUND" -eq 1 ]]; then
+  PID_DIR="$(dirname "$PID_FILE")"
+  mkdir -p "$PID_DIR"
+
+  # 기존 PID 확인: 살아 있으면 재사용 · 죽어 있으면 PID 파일 정리 뒤 재시작
+  if [[ -f "$PID_FILE" ]]; then
+    _existing_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$_existing_pid" ]] && kill -0 "$_existing_pid" 2>/dev/null; then
+      echo "✓ 터널 이미 실행 중 (PID=$_existing_pid) — 재사용"
+      exit 0
+    else
+      echo "ℹ 고아 PID 파일 정리 (old_pid=${_existing_pid:-?})"
+      rm -f "$PID_FILE"
+    fi
+  fi
+
+  echo "터널 백그라운드 시작 ..."
+  nohup cloudflared tunnel --config "$CF_CONFIG_FILE" run "$TUNNEL_NAME" >/dev/null 2>&1 &
+  _bg_pid=$!
+  echo "$_bg_pid" > "$PID_FILE"
+  echo "✓ 터널 백그라운드 시작 (PID=$_bg_pid)"
+  echo "  PID 파일: $PID_FILE"
+  echo "  중지: bash scripts/sim-tunnel.sh --stop"
+  exit 0
+fi
+
 echo "터널 시작 (Ctrl+C 로 종료) ..."
 exec cloudflared tunnel --config "$CF_CONFIG_FILE" run "$TUNNEL_NAME"
