@@ -203,3 +203,46 @@ test.describe('설계심 셸 자체 E2E', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'shell-e2e-b.png'), fullPage: true });
   });
 });
+
+// M3-1203-P · CD 최신 빌드 배지 어설션 (통합: 별도 파일 제거 → A5 위반 감소)
+test.describe('CD build badge (M3-1203-P)', () => {
+  async function waitShellReady(page) {
+    await expect(page.locator('#root header.hdr')).toBeVisible({ timeout: 20_000 });
+    await page.waitForFunction(() => window.__shell_state__?.config != null, null, { timeout: 15_000 });
+  }
+
+  test('A-cd-build-badge — 헤더에 CD storeport@<sha7> 배지 표시', async ({ page }) => {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const badge = page.locator('[data-testid="shell-build-badge-cd"]');
+    await expect(badge).toBeVisible({ timeout: 10_000 });
+
+    const text = await badge.innerText();
+    expect(text, 'CD 배지 텍스트가 "손님 화면 storeport@" 로 시작해야 함').toMatch(/^손님 화면 storeport@[0-9a-f]{7}/);
+
+    const stale = await badge.getAttribute('data-stale');
+    expect(stale, 'CD 배지가 stale=false 여야 함').toBe('false');
+  });
+
+  test('B-pos-build-badge — POS 배지는 여전히 POS fork@<sha7>', async ({ page }) => {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const badge = page.locator('[data-testid="shell-build-badge-pos"]');
+    await expect(badge).toBeVisible({ timeout: 10_000 });
+
+    const text = await badge.innerText();
+    expect(text, 'POS 배지 텍스트가 "POS fork@" 로 시작해야 함').toMatch(/^POS fork@[0-9a-f]{7}/i);
+  });
+
+  test('C-build-sources-cd — config.build_sources.cd 선언 확인', async ({ page }) => {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    const cfg = await page.evaluate(() => window.__shell_state__?.config);
+    expect(cfg?.build_sources?.cd, 'build_sources.cd 가 없음').toBeTruthy();
+    expect(cfg.build_sources.cd.badge_label, 'cd badge_label 이 storeport 가 아님').toBe('storeport');
+    expect(cfg.build_sources.cd.ref, 'cd ref 가 origin/main 이 아님').toBe('origin/main');
+  });
+});

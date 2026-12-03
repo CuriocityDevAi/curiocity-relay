@@ -111,6 +111,20 @@
       "output":       "dist",
       "dist_env":     "SIM_POS_DIST",
       "sha_env":      "SIM_POS_SHA"
+    },
+    "cd": {
+      "repo":         "https://github.com/CuriocityDevAi/storeport.git",
+      "local_mirror": "~/projects/storeport",
+      "ref":          "origin/main",
+      "worktree":     "~/.hub-runner/sim-build/storeport-cd",
+      "dist_cache":   "~/.hub-runner/sim-build/storeport-cd-dist",
+      "build_cwd":    "apps/customer-display",
+      "install_cmd":  "pnpm install --frozen-lockfile",
+      "build_cmd":    "pnpm run build:web",
+      "output":       "apps/customer-display/dist",
+      "dist_env":     "SIM_CD_DIST",
+      "sha_env":      "SIM_CD_SHA",
+      "badge_label":  "storeport"
     }
   },
   "preload_rewrite": {
