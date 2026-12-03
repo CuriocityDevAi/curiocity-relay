@@ -1,16 +1,18 @@
 # 주문번호 — 현재 정답
 
-범위: 하나의 주문이 갖는 **세 가지 번호** 체계. 이 파일이 주제별 **정본**. 결정 파일(`ledger/decision-*`)은 날짜별 기록.
+범위: 하나의 주문이 갖는 **번호** 체계. 이 파일이 주제별 **정본**. 결정 파일(`ledger/decision-*`)은 날짜별 기록.
 
-## 한눈 요약
+## 한눈 요약 (M2-1203-A · Kyu 2026-12-03 08:41 — 영수증엔 번호 2개만)
 
 | 번호 | 쓰는 곳 | 형식 | 현재 상태 |
 |---|---|---|---|
-| **긴 주문번호** (= `order_custom_display_id`) | 영수증 하단 · POS 주문 상세 하단 | `{NICK}-{YY}{M|A|B|C}{SERIAL}` 예 `PIM-26B1001` | **구현 완료 · 실기 완료** |
-| **짧은 칩 번호** `#N` (= `pos_order_num`) | 모든 POS 화면 · 손님 화면 구석 · 영수증 **맨 위** | 매장별 1~99 순환(Square 식) | **1~99 순환은 신규(진행 중 M0-1126-Q)** · 현재 코드는 세션 누적 카운터 |
-| **Medusa display_id** (폴백) | 긴 번호가 없는 경우 영수증 하단 폴백 | Medusa 기본값(예 `R-...` · 숫자) | 그대로 — 발급 시 `custom_display_id` 가 덮어씀 |
+| **긴 주문번호** (= `order_custom_display_id`) | 영수증 **아래** `Order {긴 번호}` · POS 주문 상세 하단 | `{NICK}-{YY}{M|A|B|C}{SERIAL}` 예 `PIM-26B1001` | **구현 완료 · 실기 완료**. 긴 번호 없으면 그 줄 **숨김** (display_id 폴백 금지). |
+| **짧은 칩 번호** `#N` (= `pos_order_num`) | 모든 POS 화면 · 손님 화면 구석 · 영수증 **맨 위** `Queue #N` | 매장별 1~99 순환(Square 식 · 레지스터 열 때 #1) | 1~99 순환 **M0-1126-Q 진행 중**. |
+| **storeport 내부 영수증 번호** `R-YYMMDD-NNNN` | **내부 전용** — 환불 원본 조회 · 로그 | Medusa 아님. storeport `receipt` 모듈 생성. | **영수증·화면 노출 전면 금지** (M2-1203-A). |
+| **Medusa `display_id`** | **내부 전용** — Admin 주문 목록 등 Medusa 코어 뷰 | Medusa 기본값(숫자) | **영수증·POS·CD 어디에도 노출 금지** · 폴백 금지 (M2-1203-A). |
 
 > **원형 제공자**: 11-24 11:03 Kyu 승인 "모든 POS 화면 · 손님 화면 구석 · 영수증 맨 위 = **칩 번호 #N 하나** · 긴 Order 번호는 **영수증 아래·주문 상세에만 작게**" (`ledger/decision-pos-ui-approval-20261124.md:10`).
+> **M2-1203-A 재확인**: 12-03 08:41 Kyu — "영수증에는 99까지 돌아가는 번호와 PIM-YYMNNNN 인데, 첫자리가 1로 시작하는 번호만 보여지면돼" · "No. R-261203-0042 는 … 이건 필요없어 … 내부적으로만 관리" (`ledger/decision-receipt-numbers-20261203.md`). → 영수증 4곳 (프린터 · POS ReceiptCard · 손님 화면 · Admin 미리보기) 전부 같은 규칙.
 
 ---
 
@@ -33,7 +35,7 @@
 - **시작번호 변경**: **다음 달부터** 적용(이번 달 번호 충돌 방지 · 오케 결정 11-24 `ledger/decision-order-number-20261124.md:10`).
 - **월 경계**: WIB 자정.
 - **취소 주문**: 번호 유지(재사용 금지).
-- **닉네임 없는 매장**: 주문 실패시키지 않고 **기존 display_id** 로 표시 + Admin 경고.
+- **닉네임 없는 매장** (M2-1203-A 교체): 주문은 실패시키지 않고, **영수증 하단 `Order` 줄만 숨김**. Medusa `display_id` 폴백 금지 (영수증 어디에도 노출 금지). Admin 경고는 그대로.
 - **기존 주문 백필 없음**.
 
 ### 1.3 구현 위치
@@ -58,6 +60,7 @@
 - 2026-11-24: 오케 결정 — 시작번호 변경 다음 달 적용 · 월 경계 WIB · 취소 번호 유지 · 닉네임 없는 매장 폴백 · 백필 없음 (`ledger/decision-order-number-20261124.md:10`).
 - 2026-11-25: M1-1125-L — **하이픈** 추가. `PIM26B1001` → `PIM-26B1001` (`queue/m1/M1-1125-L.md:12`). `format.ts` 구현.
 - 2026-11-26: Kyu 22:13 재확인 — "긴 번호는 지금 반영되어있는거 기준" → **변경 없음** (`ledger/decision-kyu-4q-20261126.md:6`).
+- 2026-12-03: **M2-1203-A** — Kyu 08:41 결정: 영수증 4곳 (프린터 · POS ReceiptCard · 손님 화면 · Admin 미리보기) 에 보이는 번호는 맨 위 `Queue #N` + 아래 `Order {긴 번호}` **딱 2개**. `No. R-...` 내부 번호 · Medusa `display_id` 폴백 · 중복 `Order #N` 메타 줄 · QR 캡션 전부 제거. "Original No. R-..." → "Original Order {긴 번호}". 긴 번호 없으면 그 줄 숨김 (§1.2 폴백 규칙 교체 · §2.2 표시 위치 재확정). 출처 `ledger/decision-receipt-numbers-20261203.md`.
 
 ---
 
@@ -79,8 +82,11 @@
 - **범위**: 매장(stock location)별 **1 → 99 → 다시 1** 순환 (Square 식) · 긴 번호와 **별개**. 초기화 = **레지스터 열 때마다 #1**(Kyu 11-27) · 레지스터 세션 안에서 99 다음 1.
 - **부여 시점**: 주문(또는 결제 시작) 시점에 1회 부여 · 주문에 저장 · 이후 재계산 금지.
 - **동시성**: 같은 매장 두 대가 같은 번호를 받지 않도록 잠금/원자 증가.
-- **표시 위치**: 모든 POS 화면 · 손님 화면 구석 · 영수증 **맨 위** (`ledger/decision-pos-ui-approval-20261124.md:10`).
-- **Medusa `display_id`(`Order #211`) 는 화면·영수증에 노출 금지** — Kyu 11-27 14:13 "질문2;ok"(2중관리 금지 재확인). 보이는 `Order #…` 은 전부 `#N`.
+- **표시 위치 (M2-1203-A 재확정)**:
+  - POS 화면 · 손님 화면 구석: `#N` 그대로.
+  - 영수증 (프린터 · POS ReceiptCard · 손님 화면 · Admin 미리보기) **맨 위**: `Queue #N`. 아래 `Order` 줄(= 긴 번호) 과 짝.
+  - `pos_order_num` 없으면 Queue 줄 **숨김** (`display_id` 폴백 금지).
+- **Medusa `display_id`(`Order #211`) 는 화면·영수증에 노출 금지** · 폴백 금지 — Kyu 11-27 14:13 "질문2;ok" + 12-03 08:41 "이건 필요없어 … 내부적으로만 관리" (M2-1203-A). 보이는 `#…` 은 전부 `pos_order_num`.
 - **기존 주문**: 백필 없음 (옛 번호 그대로 노출).
 
 ### 2.3 구현 위치 (현재 — 변경 예정)
@@ -108,20 +114,19 @@
 
 ---
 
-## 3 · 영수증 하단 번호 ("R-..." 등)
+## 3 · storeport 내부 영수증 번호 `R-YYMMDD-NNNN` (M2-1203-A)
 
 ### 3.1 코드에서 확인한 사실
 
-- 영수증 하단에 **긴 주문번호**(§1) 를 노출 (`ledger/decision-pos-ui-approval-20261124.md:10`).
-- Resolve 순: `receipt.order_custom_display_id` → `snapshot.order_custom_display_id` → **Medusa `display_id` 폴백** (출처 `storeport/apps/customer-display/src/types/order-snapshot.ts:206-208`).
-- 현재 코드에 **별도 "R-..." 영수증 번호 필드는 없음**. 표시 컴포넌트 `storeport/apps/customer-display/src/components/cd-sync/LeftPaymentPanel.tsx:405-408` 는 `view.bottomOrderNumber` 를 그대로 찍음.
-- 따라서 Kyu 눈에 보일 수 있는 "R-…" 는 **매장 닉네임 미설정** 또는 **발급 실패 폴백** 상태의 Medusa `display_id` (= 긴 주문번호가 덮어쓰기 **전**의 기본 값). 닉네임 발급 + `formatOrderNumber` 가 호출되면 `PIM-26B1001` 로 교체됨.
-- 테스트 예시: `storeport/apps/customer-display/src/screens/__tests__/receipt-view.test.ts:103-104` · `:170` · `:306` (`bottomOrderNumber = "PIM26B1042"` — 하이픈 전 · 현행 코드로 생성하면 `PIM-26B1042`).
+- storeport `apps/commerce-core/src/modules/receipt/service.ts:201` `R-${date_key}-${String(no).padStart(4, "0")}` 로 발급 · DB 저장.
+- **환불·재인쇄 추적용**: `parent_receipt_id`/`parent_receipt_no` 로 원본과 자식 영수증을 연결.
+- 이전까지 영수증 머리(`No. R-...`) · 환불 메타(`Original No. R-...`) · QRIS QR 캡션(`No. R-...`) 에 노출되었음.
 
-### 3.2 규칙
+### 3.2 규칙 (M2-1203-A · Kyu 2026-12-03 08:41)
 
-- 영수증 하단 번호 = 긴 주문번호(§1) **하나**. 별도 "R-…" 체계 **없음** · 필요하면 § 1 의 하이픈 형식을 그대로 사용.
-- 닉네임 미설정 매장은 `display_id` 폴백 그대로 노출 + Admin 경고 (`ledger/decision-order-number-20261124.md:10`).
+- **영수증·POS·CD 어디에도 노출 금지.** 환불 영수증의 "원 영수증" 참조는 `Original Order {긴 번호}` (= 원 주문의 `order_custom_display_id`) 로 대체.
+- 역할: **내부 관리(환불 원본 연결 · 로그 · /r/<token> 공개 조회)** 만.
+- 영수증 하단 번호 = 긴 주문번호(§1) **하나**. 긴 번호 없으면 그 줄 **숨김** (`display_id` 폴백 금지).
 
 ---
 

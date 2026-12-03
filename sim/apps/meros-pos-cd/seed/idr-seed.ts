@@ -102,5 +102,26 @@ export default async function idrSeed({ container }: ExecArgs) {
   const session = Array.isArray(sessionCreated) ? sessionCreated[0] : sessionCreated;
   logger.info(`[idr-seed] register_session=${session.id}`);
 
+  // M2-1203-A · Kyu 2026-12-03 08:41 — 영수증 아래 "Order {긴 번호}" 가 보이려면
+  //   매장(stock_location) 에 닉네임이 있어야 한다. 설계심 seed 는 app-level fixture:
+  //   "SIM" 닉네임을 설정해 `order_custom_display_id` = "SIM-26C1000..." 이 발급되도록
+  //   보장. 없으면 영수증 아래 줄이 숨겨져 CD/POS 비교(walkthrough M-order-match)가 깨진다.
+  //   (코어 스크립트는 건드리지 않고, 매니페스트 range 에 있는 이 파일에만 둔다.)
+  try {
+    const orderNumberModule = container.resolve("order_number") as any;
+    await orderNumberModule.setNickname(base.stock_location_id, "SIM");
+    logger.info(`[idr-seed] order_number nickname=SIM set on ${base.stock_location_id}`);
+  } catch (e: any) {
+    const msg = String(e?.message ?? e);
+    if (/already used|locked/i.test(msg)) {
+      logger.info(`[idr-seed] order_number nickname 이미 설정됨: ${msg}`);
+    } else {
+      // Fail-loud: 영수증 하단이 조용히 숨겨지는 것을 방지.
+      throw new Error(
+        `[idr-seed] order_number setNickname 실패 — 영수증 긴 번호가 뜨지 않는다: ${msg}`,
+      );
+    }
+  }
+
   logger.info("[idr-seed] done");
 }

@@ -1035,8 +1035,11 @@ test('L 승인 파일 생성 · 채널 저장 — API 직접 호출', async ({ b
   }
 });
 
-// M: 주문 번호 POS=CD — 결제 후 단일 번호 회귀 단언 (fixme:S5 — storeport 측 미교정 시 ✕)
-test('M 주문 번호 POS=CD — 결제 후 단일 출처 회귀', async ({ browser }) => {
+// M: 주문 번호 POS=CD — 결제 후 Queue #N + Order {긴 번호} 2개가 양쪽에 같은 값으로 뜨는지 단언.
+// M2-1203-A (Kyu 2026-12-03 08:41 · decision-receipt-numbers-20261203) — fixme:S5 해제.
+//   영수증엔 번호 2개만: 맨 위 `Queue #N` (pos_order_num) + 아래 `Order {긴 번호}` (order_custom_display_id).
+//   "Order #123" 매칭(= 짧은 번호 가짜 매칭)은 더 이상 유효하지 않다 — Queue 와 Order 를 각각 어설트.
+test('M 주문 번호 POS=CD — Queue #N + Order {긴 번호} 2개 1:1', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8095', viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   try {
@@ -1065,30 +1068,45 @@ test('M 주문 번호 POS=CD — 결제 후 단일 출처 회귀', async ({ brow
       await page.waitForTimeout(2_500);
     } catch (_) {}
 
-    // POS 주문 번호 추출: "Order #123" 패턴
-    let posNum = null;
+    // 번호 추출: Queue #N (pos_order_num) + Order {긴 번호} (NICK-YYM{SERIAL}).
+    //   M2-1203-A — "Order #123" 패턴은 금지 (중복 메타 줄 제거). 긴 번호는 선택적 하이픈 허용.
+    const extract = (body) => {
+      const queue = body.match(/Queue\s*#(\d+)/);
+      const long  = body.match(/Order\s+([A-Z][A-Z0-9]{1,3}-?\d{2}[0-9A-C]\d{3,5})\b/);
+      return { queue: queue ? queue[1] : null, long: long ? long[1] : null };
+    };
+
+    let pos = { queue: null, long: null };
+    let cd  = { queue: null, long: null };
     try {
       const posBody = await posFrame.locator('body').textContent({ timeout: 5_000 }).catch(() => '');
-      const m = posBody.match(/Order\s*#(\d+)/);
-      if (m) posNum = m[1];
+      pos = extract(posBody);
     } catch (_) {}
-
-    // CD 주문 번호 추출: "Order #123" 또는 "Order 123" 패턴
-    let cdNum = null;
     try {
       await page.waitForTimeout(1_000);
       const cdBody = await cdFrame.locator('body').textContent({ timeout: 5_000 }).catch(() => '');
-      const m = cdBody.match(/Order\s*#?(\d+)/);
-      if (m) cdNum = m[1];
+      cd = extract(cdBody);
     } catch (_) {}
 
-    if (posNum !== null && cdNum !== null && posNum !== cdNum) {
-      results['M-order-match'] = { ok: false, note: `fixme:S5 — POS #${posNum} ≠ CD #${cdNum}` };
-    } else if (cdNum === null) {
-      results['M-order-match'] = { ok: false, note: 'fixme:S5 — CD 번호 미노출' };
+    const problems = [];
+    if (!pos.queue) problems.push('POS Queue 미노출');
+    if (!cd.queue)  problems.push('CD Queue 미노출');
+    if (pos.queue && cd.queue && pos.queue !== cd.queue) {
+      problems.push(`Queue 불일치 POS #${pos.queue} ≠ CD #${cd.queue}`);
+    }
+    if (!pos.long) problems.push('POS 긴 번호 미노출 (설계심 닉네임 미설정 가능 — sim seed 확인)');
+    if (!cd.long)  problems.push('CD 긴 번호 미노출');
+    if (pos.long && cd.long && pos.long !== cd.long) {
+      problems.push(`긴 번호 불일치 POS ${pos.long} ≠ CD ${cd.long}`);
+    }
+
+    if (problems.length > 0) {
+      results['M-order-match'] = { ok: false, note: problems.join(' · ') };
     } else {
-      const note = posNum === null ? 'POS 번호 미노출' : `POS #${posNum} = CD #${cdNum}`;
-      results['M-order-match'] = { ok: true, note };
+      results['M-order-match'] = {
+        ok: true,
+        note: `Queue #${pos.queue} · Order ${pos.long} (POS=CD)`,
+      };
     }
 
     await shot(page, 'M-order-match');
