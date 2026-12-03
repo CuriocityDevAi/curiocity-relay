@@ -272,10 +272,10 @@ if [[ "$NO_SHELL" == "0" ]]; then
   rm -f "$BUILD_TMP"
 
   # assemble.mjs 로 outDir 를 (없으면) 만든다. 자리만 잡아두고 shell/index.html 이 있으면 통과.
-  OUT_DIR="$HOME_DIR/curiocity-live/sim-out/$APP_ID"
+  OUT_DIR="$HOME_DIR/curiocity-live/sim-out/${APP_ID}-p${SHELL_PORT}"
   if [[ ! -f "$OUT_DIR/shell/index.html" ]]; then
-    echo "▶ 조립 (assemble.mjs $APP_ID)"
-    node "$REPO_ROOT/sim/core/build/assemble.mjs" "apps/$APP_ID" || echo "⚠ assemble 실패 (계속)"
+    echo "▶ 조립 (assemble.mjs $APP_ID, out=${APP_ID}-p${SHELL_PORT})"
+    SIM_PORT="$SHELL_PORT" node "$REPO_ROOT/sim/core/build/assemble.mjs" "apps/$APP_ID" || echo "⚠ assemble 실패 (계속)"
   fi
   echo "▶ 셸 기동 (포트 $SHELL_PORT · 선택 레인 '$SELECTED_CSV')"
   SIM_PORT="$SHELL_PORT" SIM_APP="$APP_ID" SIM_LANES="$SELECTED_CSV" \

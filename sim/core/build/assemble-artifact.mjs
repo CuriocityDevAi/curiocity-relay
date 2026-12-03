@@ -7,7 +7,8 @@
  *   node sim/core/build/assemble-artifact.mjs <adapter-dir>
  *
  * 환경변수:
- *   SIM_ART_OUT    출력 경로 (기본: ~/curiocity-live/sim-artifact/<adapter_id>)
+ *   SIM_ART_OUT    출력 경로 (기본: ~/curiocity-live/sim-artifact/<adapter_id>-p<sim-port>)
+ *   SIM_PORT       설계심 포트 (기본: 8095) — SIM_ART_OUT 미지정 시 경로 suffix 에 사용
  *
  * R-α4 · M0-1201-M: 레인 id/mountPath/dist 소스 매니페스트에서 읽는다.
  *   가짜 서버 번들은 adapter/server/** 가 있을 때만 (stub 는 미존재 시 placeholder).
@@ -60,9 +61,10 @@ const LANE_IDS = Array.isArray(config.apps) ? config.apps.map((a) => a.id) : [];
 const PRELOAD = config.preload_rewrite ?? null;
 
 // ── 출력 ──────────────────────────────────────────────────────────────────────
+const artSimPort = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT, 10) : 8095;
 const outDir = process.env.SIM_ART_OUT
   ? path.resolve(process.env.SIM_ART_OUT)
-  : path.resolve(HOME, 'curiocity-live/sim-artifact', config.id);
+  : path.resolve(HOME, 'curiocity-live/sim-artifact', `${config.id}-p${artSimPort}`);
 
 if (outDir === adapterDir || outDir.startsWith(adapterDir + path.sep)) {
   console.error(`[assemble-artifact] 출력(${outDir}) 이 어댑터 소스와 겹침 — 중단`);
