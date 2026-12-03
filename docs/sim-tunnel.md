@@ -68,7 +68,7 @@ cloudflared tunnel route dns sim-hook sim-hook.meros.id
 ```
 
 - Cloudflare 가 `sim-hook.meros.id` → `<UUID>.cfargotunnel.com` CNAME 을 자동 추가한다.
-- 완료 메시지: `Added CNAME sim-hook.meros.id which will route to this tunnel tunelUUID.cfargotunnel.com`
+- 완료 메시지: `Added CNAME sim-hook.meros.id which will route to this tunnel tunnelUUID.cfargotunnel.com`
 
 > DNS 전파에 최대 1분 걸릴 수 있다. 등록 직후 `nslookup sim-hook.meros.id` 로 CNAME 이 뜨면 완료.
 
