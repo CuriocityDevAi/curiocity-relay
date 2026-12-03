@@ -127,7 +127,10 @@ const state = {
   approved: false,
   armed: null,
   mapOpen: true,
-  mapMode: 'step',
+  // R-β1 · M1-1203-R: 액션 지도 — 화면 박스 + 액션 줄.
+  //   actionMap 은 build/action-map.json 을 serve.mjs 가 /sim-config.json 응답에 실어 보낸 것.
+  //   null 이면 옛 구성(단계/화면 토글)은 폐지했으므로 "지도 데이터 없음" 안내만.
+  actionMap: null,
   testMode: 'free',  // V-2 (M3-1202-F): 'free' | 'scenario'
   editingBubbleId: null,
   editDraft: '',
@@ -297,6 +300,9 @@ async function loadConfig() {
   state.pathId = state.paths[0]?.id ?? null;
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
+  // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
+  //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
+  state.actionMap = cfg.action_map ?? null;
   // 묵은 토큰·세션 reset — 매니페스트가 선언한 reset_keys 만.
   const resetKeys = Array.isArray(state.config?.reset_keys) ? state.config.reset_keys : [];
   if (resetKeys.length > 0) {
@@ -1339,83 +1345,107 @@ function armLaneStatusWatcher() {
   }, 6000);
 }
 
-// M0-1201-A v3: 경로 지도 — 박스/칩/화살표 + [단계|화면] 토글 + 접기.
-//   - 단계 모드: 선택된 경로의 cells 를 그대로 박스로 (상태 머신이 실현하는 칸).
-//   - 화면 모드: 지금까지 실제로 걸은 trace 의 screen 을 묶어 박스로.
-//   - 걸은 길: 현재 step 까지 walked (초록 + 배지). 같은 cell 재방문은 배지 번호가 여러 개.
-//   - 칩 클릭: walked 면 그 step 으로 jumpToStep. 회색이면 안내만 (아직 못 걷는 경로).
-//   - 접기: 한 줄 요약 (앞 n 칸).
+// R-β1 · M1-1203-R: 액션 지도 — 화면 박스 + 액션 줄.
+//   데이터는 build/action-map.json (서버가 /sim-config.json 응답에 action_map 으로 실어 줌).
+//   screens: [{id, number, name, app, actions:[{number,label,label_actual?,kind,goes_to?,goes_to_any?,children?}]}]
+//
+//   레이아웃: POS 레인 · CD 레인 두 줄(세로 열). app === 'pos' → POS 레인, app === 'cd' → CD 레인.
+//   박스 머리 = "<번호> <화면 이름>" (예: "3 CART").
+//   액션 줄  = "<번호> <명세 이름>" (+ "(label_actual)" 보조 표기 · + " → <target>" 다음 화면).
+//   들여쓰기 3단: 박스(0) · 액션(16px) · 자식 액션(32px).
+//   자식 화면(번호가 "3A" 등 같은 자리수+알파벳): 부모 박스 바로 뒤에 배치 + "↩ <부모>" 되돌림 표시.
+//
+//   현 라운드 밖(다음 라운드): 걸음(walked) 하이라이트 · 말풍선 · ＋ EVENT 는 지도와 분리.
+//   (상태 머신 step ↔ action 매핑이 아직 없음 — `label_actual` 보조 필드도 생성기 다음 판에서 채움.)
+
+// 화면 번호에서 부모 번호 추출. "3A" → "3", "3A2" → "3A". 알파벳으로 끝나면 자식.
+function parentScreenNumber(num) {
+  if (typeof num !== 'string') return null;
+  const m = num.match(/^(.*?)([A-Za-z]+)$/);
+  if (!m) return null;
+  return m[1] || null;
+}
+
+// goes_to id → 해당 screen 의 number (예: "pos.cart" → "3"). 없으면 null.
+function targetNumberFor(screenById, targetId) {
+  if (!targetId) return null;
+  const s = screenById.get(targetId);
+  return s ? s.number : null;
+}
+
+// 액션 한 줄: "<num> <label> (label_actual)? → <tgt>?"
+function renderActionLine(action, depth, screenById) {
+  const parts = [];
+  parts.push(h('span', { class: 'map-action-num' }, action.number + ' '));
+  parts.push(h('span', { class: 'map-action-label' }, action.label || action.id || '—'));
+  if (action.label_actual) {
+    parts.push(h('span', { class: 'map-action-actual' }, ' (' + action.label_actual + ')'));
+  }
+  const arrows = [];
+  const single = targetNumberFor(screenById, action.goes_to);
+  if (single) arrows.push(single);
+  if (Array.isArray(action.goes_to_any)) {
+    for (const tid of action.goes_to_any) {
+      const n = targetNumberFor(screenById, tid);
+      if (n && !arrows.includes(n)) arrows.push(n);
+    }
+  }
+  if (arrows.length > 0) {
+    parts.push(h('span', { class: 'map-action-arrow' }, ' → ' + arrows.join(', ')));
+  }
+  return h('div', {
+    class: 'map-action-line' + (depth > 1 ? ' map-action-child' : ''),
+    'data-testid-map-action': action.number,
+    'data-action-id': action.id || '',
+    'data-action-kind': action.kind || '',
+    style: 'padding-left:' + (depth * 16) + 'px',
+  }, parts);
+}
+
+function renderActionTree(action, depth, screenById) {
+  const children = Array.isArray(action.children) ? action.children : [];
+  const out = [renderActionLine(action, depth, screenById)];
+  for (const c of children) {
+    out.push(renderActionLine(c, depth + 1, screenById));
+  }
+  return out;
+}
+
+// 화면 박스: 머리(번호 + 이름 [+ ↩ 부모]) · 액션 줄 목록.
+function renderScreenBox(screen, screenById) {
+  const parentNum = parentScreenNumber(screen.number);
+  const headChildren = [
+    h('span', { class: 'map-screen-num' }, screen.number + ' '),
+    h('span', { class: 'map-screen-name' }, screen.name || screen.id || '—'),
+  ];
+  if (parentNum) {
+    headChildren.push(h('span', {
+      class: 'map-screen-back',
+      'data-testid-map-screen-back': parentNum,
+      title: '부모 화면으로 돌아감',
+    }, ' ↩ ' + parentNum));
+  }
+  const actions = Array.isArray(screen.actions) ? screen.actions : [];
+  const actionNodes = [];
+  for (const a of actions) actionNodes.push(...renderActionTree(a, 1, screenById));
+  return h('div', {
+    class: 'map-screen-box' + (parentNum ? ' map-screen-child' : ''),
+    'data-testid-map-screen': screen.number,
+    'data-screen-id': screen.id || '',
+    'data-screen-app': screen.app || '',
+  }, [
+    h('div', { class: 'map-screen-head' }, headChildren),
+    actionNodes.length > 0
+      ? h('div', { class: 'map-screen-actions' }, actionNodes)
+      : h('div', { class: 'map-screen-empty' }, '액션 없음'),
+  ]);
+}
+
 function renderMap() {
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음', cells: [] };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
-  const cells = Array.isArray(curPath.cells) ? curPath.cells : [];
-  const events = Array.isArray(curPath.events) ? curPath.events : [];
-  // walked 매핑: step index(1..n) → cell index. 기본은 index 그대로 (step n → cell n-1).
-  const walkedCellByStep = state.steps.map((_, i) => i);
-  // trace 의 입력값 요약 (칩 아래 작은 데이터).
-  const inputByStep = state.steps.map((s) => {
-    if (s.value != null && String(s.value).length > 0) return String(s.value);
-    if (s.name) return s.name;
-    if (s.testid) return s.testid;
-    return '';
-  });
-  // 박스 개수 결정.
-  //   - 단계 모드: cells 길이 (경로 셀 수). cells 가 비면 EVENT_KO 기반 events 로 대체.
-  //   - 화면 모드: trace 의 screen 유니크 리스트 (출현 순서 유지).
-  let boxes = [];
-  if (state.mapMode === 'screen') {
-    const seen = new Map();
-    for (const s of state.steps) {
-      const key = s.screen || s.app || '(unknown)';
-      if (!seen.has(key)) seen.set(key, { head: key, steps: [] });
-      seen.get(key).steps.push(s);
-    }
-    boxes = Array.from(seen.values()).map((v, i) => ({
-      index: i, head: v.head, kind: 'screen', steps: v.steps,
-    }));
-  } else {
-    const list = cells.length > 0 ? cells : events;
-    boxes = list.map((label, i) => {
-      // 이 cell 에 매핑된 step(들): walkedCellByStep 이 i 와 같은 것들.
-      const stepsForCell = [];
-      for (let n = 0; n < walkedCellByStep.length; n++) {
-        if (walkedCellByStep[n] === i) stepsForCell.push(n + 1); // step n 번호 (1-based)
-      }
-      // M3-1201-F: 화면에 보이는 이름은 한국어(공식 명칭표 → 매니페스트 cell_labels). 원문 식별자는 data-cell/title 에만.
-      const displayHead = cells.length > 0
-        ? cellLabel(label)
-        : (curPath.stepTitles?.[i] ?? label);
-      return { index: i, head: displayHead, cellId: label, kind: 'stage', stepsForCell };
-    });
-  }
 
-  // 접힌 한 줄 요약.
-  const summaryLine = (() => {
-    if (state.mapMode === 'screen') {
-      return boxes.map((b, i) => (i + 1) + ' ' + b.head).join(' · ');
-    }
-    const parts = [];
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
-      const walked = (b.stepsForCell || []).length > 0;
-      parts.push((i + 1) + ' ' + b.head + (walked ? ' ✓' : ''));
-    }
-    return parts.join(' · ');
-  })();
-
-  const seg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '지도 모드' }, [
-    h('button', {
-      'data-testid-map-mode': 'mode-step',
-      class: state.mapMode === 'step' ? 'on' : '',
-      onClick: () => { state.mapMode = 'step'; render(); },
-    }, '단계'),
-    h('button', {
-      'data-testid-map-mode': 'mode-screen',
-      class: state.mapMode === 'screen' ? 'on' : '',
-      onClick: () => { state.mapMode = 'screen'; render(); },
-    }, '화면'),
-  ]);
-  // V-2 (M3-1202-F): 자유/시나리오 테스트 모드 토글.
+  // V-2 (M3-1202-F): 자유/시나리오 테스트 모드 토글. (액션 지도 본체와는 분리 — 다음 라운드에서 연결.)
   const testModeSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '테스트 모드' }, [
     h('button', {
       'data-testid-test-mode': 'free',
@@ -1430,7 +1460,6 @@ function renderMap() {
   ]);
 
   // R058: 자유 모드에서 드롭박스 비활성 (회색 · 클릭 무시).
-  //   HTML disabled 속성 대신 CSS+onClick 가드 — Playwright actionability 호환.
   const pathDisabled = state.testMode === 'free';
   const pathPicker = h('div', { style: 'position:relative' }, [
     h('button', {
@@ -1448,7 +1477,6 @@ function renderMap() {
     state.pathOpen ? renderPathPopover() : null,
   ]);
 
-  // 접기 토글 버튼.
   const collapseBtn = h('button', {
     class: 'map-collapse',
     'data-testid-map-collapse': state.mapOpen ? 'collapse' : 'expand',
@@ -1456,7 +1484,6 @@ function renderMap() {
     onClick: () => { state.mapOpen = !state.mapOpen; render(); },
   }, state.mapOpen ? '⌃ 접기' : '⌄ 펼치기');
 
-  // R058: 자유/시나리오 토글을 시나리오 드롭박스 바로 위에 세로로 묶는다.
   const pathSection = h('div', { style: 'display:flex;flex-direction:column;gap:4px;align-items:flex-start' }, [
     testModeSeg,
     pathPicker,
@@ -1466,169 +1493,58 @@ function renderMap() {
     h('div', { class: 'map-head-left' }, [
       h('span', { class: 'map-title' }, '시나리오'),
       pathSection,
-      seg,
     ]),
     h('div', { class: 'map-head-right' }, [collapseBtn]),
   ]);
 
+  const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
+
   if (!state.mapOpen) {
+    const summaryLine = screens.map((s) => s.number + ' ' + (s.name || s.id)).join(' · ');
     return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 접힘' }, [
       head,
-      h('div', { class: 'map-collapsed-line', 'data-testid-map-summary': 'summary' }, summaryLine || '경로 정보 없음'),
+      h('div', { class: 'map-collapsed-line', 'data-testid-map-summary': 'summary' }, summaryLine || '지도 데이터 없음'),
     ]);
   }
 
-  // 박스 열.
-  const row = h('div', { class: 'map-boxes-row', 'data-testid-map-row': 'row' });
-  // 화살표: 걸은 길에서 이전 box → 다음 box 로 초록 (앞으로). 같은 box 재방문은 revisit mark.
-  // 걸은 길 단순화: step 순으로 box index 를 따라감.
-  const walkedBoxSeq = (state.mapMode === 'screen')
-    ? state.steps.map((s) => {
-        const key = s.screen || s.app || '(unknown)';
-        return boxes.findIndex((b) => b.head === key);
-      })
-    : walkedCellByStep;
-  const visitCount = new Array(boxes.length).fill(0);
-  for (const bi of walkedBoxSeq) if (bi >= 0 && bi < visitCount.length) visitCount[bi]++;
-  // 되돌아간 자리: walkedBoxSeq 에서 이전보다 작은 index 가 나오면 "뒤로" 화살표.
-  const backwardsAt = new Set();
-  const revisitAt = new Set();
-  for (let i = 1; i < walkedBoxSeq.length; i++) {
-    const prev = walkedBoxSeq[i - 1], cur = walkedBoxSeq[i];
-    if (prev >= 0 && cur >= 0) {
-      if (cur < prev) backwardsAt.add(cur);        // 앞 박스로 되돌아감
-      if (cur === prev) revisitAt.add(cur);        // 같은 박스 안 재방문
-    }
+  if (screens.length === 0) {
+    return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
+      head,
+      h('div', { class: 'map-empty', 'data-testid-map-empty': 'empty' },
+        '지도 데이터 없음 — build/action-map.json 이 비었거나 서버가 action_map 을 안 내려줌'),
+    ]);
   }
 
-  // V-1 (M3-1202-D): 노드 사이 ＋ 가 쓸 EVENT 목록.
-  //   출처 = 현재 path.events (paths.json · machine.js build 산출물). A4 — 셸은 앱 이름 모름.
-  //   중복 제거 후 그대로 노출. 빈 배열이면 ＋ 는 안내만 띄움.
-  const pathEvents = Array.isArray(curPath.events) ? Array.from(new Set(curPath.events)) : [];
+  const screenById = new Map(screens.map((s) => [s.id, s]));
 
-  boxes.forEach((b, i) => {
-    const walkedSteps = state.mapMode === 'screen'
-      ? b.steps.map((s) => s.n)
-      : (b.stepsForCell || []);
-    const walked = walkedSteps.length > 0;
-    const isCur = walkedSteps.includes(state.currentStep);
-    // V-1 (M3-1202-D): 지도 노드 = "단계 기록"의 카드. 노드마다 data-testid-map-node="step-N".
-    //   N = 걸은 첫 스텝. 걸은 적 없으면 box-i (jump 불가).
-    const firstWalkedStep = walked ? walkedSteps[0] : null;
-    const nodeTestId = firstWalkedStep != null ? ('step-' + firstWalkedStep) : ('box-' + i);
-    // V-1: 이 노드에 달린 말풍선 개수 — 걸은 step 들 중 말풍선이 있는 것만.
-    const nodeBubbles = walked
-      ? state.bubbles.filter((bb) => walkedSteps.includes(bb.step))
-      : [];
-    // 칩 하나 (박스당 1칩 = 선택지 1). 상태 머신 전체 선택지는 범위 밖(모델 내 분지가
-    // cells 와 1:1 이 아니기 때문). 단, 걸은 길 vs 안 걸은 길을 색/배지로 구분.
-    // V-2: 색 4단계 — 자유 모드: 초록(밟음)/무채(미방문). 시나리오 모드: 초록(밟음)/노랑(기대·미방문).
-    const colorClass = walked ? ' walked' : (state.testMode === 'scenario' ? ' expected' : '');
-    const chip = h('span', {
-      class: 'map-chip' + colorClass + (isCur ? ' cur' : ''),
-      'data-testid-map-chip': 'chip-' + i,
-      'data-testid-map-node': nodeTestId,
-      'data-cell': b.cellId || '',
-      title: b.cellId || '',
-      onClick: () => {
-        if (walked) {
-          const first = walkedSteps[0];
-          jumpToStep(first);
-        } else {
-          // 안내만. 추후 "경로 외" 안내 패널.
-          const firstLane = state.appIds[0];
-          if (firstLane) {
-            state.laneStatus[firstLane] = '이 경로에서 안 고른 경우의 수 — ' + b.head;
-            render();
-            setTimeout(() => {
-              if (state.laneStatus[firstLane] && state.laneStatus[firstLane].startsWith('이 경로에서 안 고른')) {
-                state.laneStatus[firstLane] = null; render();
-              }
-            }, 2000);
-          }
-        }
-      },
+  // 레인 묶기: 선언 순서 유지. 알려진 레인(pos/cd) + 알 수 없는 레인은 '기타' 로 몰아 둠.
+  const laneOrder = [];
+  const laneScreens = new Map();
+  for (const s of screens) {
+    const lane = s.app || 'etc';
+    if (!laneScreens.has(lane)) { laneScreens.set(lane, []); laneOrder.push(lane); }
+    laneScreens.get(lane).push(s);
+  }
+  const laneLabelMap = { pos: 'POS', cd: '손님 화면', etc: '기타' };
+
+  const lanes = laneOrder.map((lane) => {
+    const list = laneScreens.get(lane) || [];
+    const label = laneLabelMap[lane] ?? lane.toUpperCase();
+    return h('div', {
+      class: 'map-lane',
+      'data-testid-map-lane': lane,
     }, [
-      walked ? h('span', { class: 'map-chip-num' }, walkedSteps.join(',')) : null,
-      h('span', {}, b.head),
-      // V-1: 💬 N · 클릭 → 사이드 패널 (말풍선 달기·수정·삭제·되돌리기).
-      //   chip onClick(jump)과 분리하기 위해 stopPropagation.
-      nodeBubbles.length > 0
-        ? h('button', {
-            class: 'map-chip-bubble',
-            'data-testid-map-bubble-icon': 'bubble-icon-' + firstWalkedStep,
-            title: firstWalkedStep + '단계 말풍선 ' + nodeBubbles.length + '개',
-            onClick: (e) => {
-              e.stopPropagation();
-              state.bubbleSidePanelStep = firstWalkedStep;
-              render();
-            },
-          }, '💬 ' + nodeBubbles.length)
-        : null,
+      h('div', { class: 'map-lane-head' }, [
+        h('span', { class: 'map-lane-head-label' }, label),
+        h('span', { class: 'map-lane-head-count' }, ' · ' + list.length + '개 화면'),
+      ]),
+      h('div', { class: 'map-lane-body' }, list.map((s) => renderScreenBox(s, screenById))),
     ]);
-    // 입력값 요약 (첫 걸음만).
-    let dataLabel = '';
-    if (walked) {
-      const n = walkedSteps[0];
-      const v = inputByStep[n - 1];
-      if (v) dataLabel = v;
-    }
-    const box = h('div', { class: 'map-box' + (isCur ? ' cur' : ''), 'data-testid-map-box': 'box-' + i }, [
-      h('span', { class: 'map-box-head' }, (i + 1) + '.'),
-      chip,
-      dataLabel ? h('span', { class: 'map-chip-data' }, dataLabel) : null,
-      revisitAt.has(i) ? h('span', { class: 'map-revisit-mark', 'data-testid-map-revisit': 'revisit-' + i }, '↻') : null,
-      backwardsAt.has(i) ? h('span', { class: 'map-back-arc', 'data-testid-map-back': 'back-' + i }, '↶') : null,
-      // V-2: 안 가본 길 뱃지 — 미방문 노드에 작은 ○ 표시.
-      !walked ? h('span', { class: 'map-unvisited-badge', 'data-testid-map-unvisited': 'unvisited-' + i }, '○') : null,
-    ]);
-    row.appendChild(box);
-    // 박스 간 ＋ 버튼 + 화살표.
-    if (i < boxes.length - 1) {
-      const nextWalked = state.mapMode === 'screen'
-        ? boxes[i + 1].steps.length > 0
-        : (boxes[i + 1].stepsForCell || []).length > 0;
-      // V-1: 사이 ＋ — 클릭 → EVENT 선택 메뉴 (현 path.events). 자유 입력 아님.
-      const insertWrap = h('span', { class: 'map-insert-wrap' }, [
-        h('button', {
-          class: 'map-insert-btn',
-          'data-testid-map-insert': 'insert-' + i,
-          title: (i + 1) + '·' + (i + 2) + ' 사이에 새 단계',
-          onClick: (e) => {
-            e.stopPropagation();
-            state.insertMenuAt = state.insertMenuAt === i ? null : i;
-            render();
-          },
-        }, '＋'),
-        state.insertMenuAt === i ? renderEventPicker(i, pathEvents) : null,
-      ]);
-      row.appendChild(insertWrap);
-      const arrow = h('span', { class: 'map-arrow-forward' }, walked && nextWalked ? '→' : '·');
-      row.appendChild(arrow);
-    }
   });
-
-  // V-2: 기대 밖 overflow — step 모드 + 시나리오 모드 + 스텝이 셀보다 많으면 빨강 박스 추가.
-  if (state.mapMode === 'step' && state.testMode === 'scenario' && state.steps.length > boxes.length) {
-    const overflowN = state.steps.length - boxes.length;
-    const overflowChip = h('span', {
-      class: 'map-chip failed',
-      'data-testid-map-chip': 'chip-overflow',
-      'data-testid-map-node': 'overflow',
-    }, [
-      h('span', { class: 'map-chip-num' }, String(overflowN)),
-      h('span', {}, '경로 외'),
-    ]);
-    row.appendChild(h('span', { class: 'map-arrow-forward' }, '→'));
-    row.appendChild(h('div', { class: 'map-box', 'data-testid-map-box': 'box-overflow' }, [
-      h('span', { class: 'map-box-head' }, (boxes.length + 1) + '.'),
-      overflowChip,
-    ]));
-  }
 
   return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
-    row,
+    h('div', { class: 'map-lanes', 'data-testid-map-lanes': 'lanes' }, lanes),
   ]);
 }
 
