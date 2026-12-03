@@ -307,7 +307,7 @@ if [[ ! -f "$_XENDIT_ENV_FILE" ]]; then
 else
   _xperms=$(stat -f '%OLp' "$_XENDIT_ENV_FILE" 2>/dev/null || stat -c '%a' "$_XENDIT_ENV_FILE" 2>/dev/null || echo "")
   if [[ "$_xperms" != "600" ]]; then
-    echo "✗ 권한 600 아님"
+    echo "✗ ${_XENDIT_ENV_FILE} 권한 600 아님 — QRIS 비활성 (chmod 600 필요)" >&2
   else
     echo "✓ xendit-test.env present=yes"
     XENDIT_SECRET_KEY=$(grep -E '^XENDIT_SECRET_KEY=' "$_XENDIT_ENV_FILE" | head -1 | sed 's/^XENDIT_SECRET_KEY=//; s/^"//; s/"$//' || true)
