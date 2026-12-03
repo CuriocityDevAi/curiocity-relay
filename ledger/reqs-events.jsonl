@@ -113,3 +113,5 @@
 {"at": "2026-12-03T13:40:00+07:00", "id": "R046", "type": "wait", "reason": "앱 #337 머지 ca6ecaa(분배 표) · 나눠 결제 품목 환불 앱 요청 모양 깨짐(pre-existing) → M3-1203-G"}
 {"at": "2026-12-03T13:40:00+07:00", "id": "R047", "type": "wait", "reason": "앱 두 버튼 기존 경로 확인(M0-1203-H) · #337 머지 → Kyu 실기 대기(R046 수정 뒤 함께)"}
 {"at": "2026-12-03T13:40:00+07:00", "id": "R054", "type": "wait", "reason": "범례·한글 경고 후속 → M2-1203-H"}
+{"at": "2026-12-03T14:45:00+07:00", "id": "R050", "type": "wait", "reason": "이미 구현 — fork ReturnItemsPicker.tsx (M3-1105-AI) · diag-m3-1203-h"}
+{"at": "2026-12-03T14:45:00+07:00", "id": "R051", "type": "wait", "reason": "이미 구현 — fork FulfillSheet.tsx (M3-1105-X) · diag-m3-1203-h"}
