@@ -1,7 +1,7 @@
 {
   "id": "M1-1203-W",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-12-03T14:43:28.546Z",
-  "note": "runner-v8.8.1 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1203-W.log"
+  "state": "done",
+  "at": "2026-12-03T15:05:24.000Z",
+  "note": "오케 수동 마감 · 리포트 m1/M1-1203-W-report.md 착지 · claim 고착 3회째(dispatch 보류 21m) · #171 머지 → 러너 self-update 대기"
 }
