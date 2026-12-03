@@ -4,6 +4,46 @@
 
 ---
 
+## v0.6 — 2026-12-03 · M1-1203-A
+
+P-1 플랫폼 라운드 — 매니페스트 스키마에 `data_source` · `app_fixtures` · `proposal_run` 블록 추가. 동작 변화 0.
+
+**배경**: `plans/sim-platform-v1-20261203.md` §2.2 · Kyu 결정 12-03.
+공통 스키마에 커머스/앱 전용 개념(region · currency · store) 을 넣지 않는 원칙 채택 — 대신 앱 어댑터가 `app_fixtures` 자유 객체를 사용.
+
+### 신규 필드 — 최상위 (3)
+
+| 필드 | 타입 | 선택 | 쓰임 |
+|---|---|---|---|
+| `data_source` | `$defs/data_source` | 선택 | 데이터 출처 선언 (devdb_copy · fallback_seed · select · ephemeral_db). 코어가 읽어 어댑터 스크립트로 전달. 앱 무관 공통 칸만. |
+| `app_fixtures` | 자유 객체 | 선택 | 앱 전용 준비값. 코어가 해석하지 않는 자유 객체. region · currency · store 등 커머스/앱 전용 개념은 여기에. |
+| `proposal_run` | `$defs/proposal_run` | 선택 | AI 제안 실행 자리 (R-β3 · sim-ai-proposal 연결). 본 버전은 선언 자리만 — 실 구현은 sim-ai-proposal R-β3-a. |
+
+### 신규 $defs (2)
+
+| $def | 쓰임 |
+|---|---|
+| `data_source` | devdb_copy(env_file · env_key · dumper · assert_counts · compat_filters) · fallback_seed(cmd · label) · select(rule) · ephemeral_db(name_template · teardown). 하위 필드 전부 선택. |
+| `proposal_run` | mode(worktree) · base_cmd · branch_env · port_env · max_live · data_source · ttl_hours. 하위 필드 전부 선택. |
+
+### 거부
+
+- `data_source` 에 `region` · `currency` · `store` 추가 ✗ — 앱 전용 개념. `app_fixtures` 에 넣을 것.
+
+### 검증 (ajv 8 · draft-2020-12 동치 Node.js 간이 검증기)
+
+- `sim/apps/sample-toy/manifest.yaml` → **PASS** (신규 필드 미사용 · 선택이므로 정상).
+- `sim/apps/meros-pos-cd/manifest.yaml` → **PASS** (신규 필드 미사용 · 선택이므로 정상).
+- `specs/sim/samples/devdb-copy.sample.json` → **PASS** (devdb_copy · fallback_seed · select · ephemeral_db 전부 포함).
+- `specs/sim/samples/fallback-seed.sample.json` → **PASS** (fallback_seed · select · ephemeral_db).
+- `specs/sim/samples/grownest-mock.sample.json` → **PASS** (GrowNest: 통화·매장 없음 · app_fixtures 미사용 — 공통 칸만으로 붙음 증명).
+
+`bash scripts/sim-schema-check.sh` → **0 위반**.
+
+근거: `plans/sim-platform-v1-20261203.md` §2.2 · §3.2 P-1 · 헌장 **B2 · A4 · A5**.
+
+---
+
 ## v0.5 — 2026-12-02 · M0-1201-P
 
 구성 자유(A8) + A9 대신 움직이기를 실제 기동기·구동기로 연결 — R-α5a. 스키마 자체는 변경 없음(v0.3 에서 신설된 `lanes[].optional` · `lanes[].drive_required` · `$defs/driveVia` 가 전부 이번 라운드에서 처음으로 **런타임 동작**과 연결됨). 바뀐 것은 어댑터 쪽 선언 관례와 코어 동작.
