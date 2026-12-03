@@ -1,0 +1,992 @@
+{
+  "version": "1",
+  "generated_at": "2026-12-03T10:30:26Z",
+  "screen_count": 24,
+  "screens": [
+    {
+      "id": "pos.initial",
+      "number": "1",
+      "name": "INITIAL SCREEN",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.initial.sell",
+          "number": "1.1",
+          "label": "Choose Sell",
+          "kind": "tab",
+          "testids": [
+            "sell-top-bar"
+          ],
+          "goes_to": "pos.sell"
+        },
+        {
+          "id": "pos.initial.orders",
+          "number": "1.2",
+          "label": "Choose Orders",
+          "kind": "tab",
+          "goes_to": "pos.orders"
+        },
+        {
+          "id": "pos.initial.settings",
+          "number": "1.3",
+          "label": "Settings",
+          "kind": "tab",
+          "goes_to": "pos.settings"
+        }
+      ]
+    },
+    {
+      "id": "pos.sell",
+      "number": "2",
+      "name": "SELL",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.sell.add_product",
+          "number": "2.1",
+          "label": "Add product",
+          "kind": "select",
+          "testids": [
+            "product-list"
+          ],
+          "goes_to": "pos.cart"
+        },
+        {
+          "id": "pos.sell.scan_qr",
+          "number": "2.2",
+          "label": "Scan QR",
+          "kind": "button",
+          "testids": [
+            "sell-scan-qr"
+          ]
+        },
+        {
+          "id": "pos.sell.pickup_filter",
+          "number": "2.3",
+          "label": "Pickup filter",
+          "kind": "select",
+          "testids": [
+            "products-pickup"
+          ]
+        },
+        {
+          "id": "pos.sell.next_customer",
+          "number": "2.4",
+          "label": "Next customer",
+          "kind": "button",
+          "testids": [
+            "products-next-customer"
+          ]
+        },
+        {
+          "id": "pos.sell.keep_waiting",
+          "number": "2.5",
+          "label": "Keep waiting",
+          "kind": "button",
+          "testids": [
+            "next-customer-keep-waiting"
+          ]
+        },
+        {
+          "id": "pos.sell.next_customer_anyway",
+          "number": "2.6",
+          "label": "Next customer anyway",
+          "kind": "button",
+          "testids": [
+            "next-customer-anyway"
+          ],
+          "goes_to": "pos.initial"
+        },
+        {
+          "id": "pos.sell.close_product_list",
+          "number": "2.7",
+          "label": "Close product list",
+          "kind": "gesture",
+          "testids": [
+            "products-close"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pos.cart",
+      "number": "3",
+      "name": "CART",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.cart.new_order",
+          "number": "3.1",
+          "label": "New order",
+          "kind": "chip",
+          "testids": [
+            "chip-new-order"
+          ]
+        },
+        {
+          "id": "pos.cart.add_customer",
+          "number": "3.2",
+          "label": "Add customer (Ask phone)",
+          "kind": "button",
+          "testids": [
+            "POS-HDR-PHONE"
+          ],
+          "goes_to": "cd.keypad"
+        },
+        {
+          "id": "pos.cart.adjust",
+          "number": "3.3",
+          "label": "Adjust product order",
+          "kind": "group",
+          "children": [
+            {
+              "id": "pos.cart.adjust.count",
+              "number": "3.3.1",
+              "label": "Adjust product count",
+              "kind": "stepper",
+              "testids": [
+                "cart-item"
+              ]
+            },
+            {
+              "id": "pos.cart.adjust.add_more",
+              "number": "3.3.2",
+              "label": "Add additional product",
+              "kind": "button",
+              "testids": [
+                "products-next-customer"
+              ],
+              "goes_to": "pos.sell"
+            }
+          ]
+        },
+        {
+          "id": "pos.cart.promotion",
+          "number": "3.4",
+          "label": "Add promotion",
+          "kind": "button"
+        },
+        {
+          "id": "pos.cart.checkout",
+          "number": "3.5",
+          "label": "Checkout",
+          "kind": "button",
+          "testids": [
+            "cart-pay"
+          ],
+          "goes_to": "pos.checkout"
+        },
+        {
+          "id": "pos.cart.clear",
+          "number": "3.6",
+          "label": "Clear",
+          "kind": "button",
+          "testids": [
+            "cancel-order-confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pos.checkout",
+      "number": "4",
+      "name": "CHECKOUT",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.checkout.cash",
+          "number": "4.1",
+          "label": "Cash",
+          "kind": "button",
+          "testids": [
+            "checkout-pay-cash"
+          ],
+          "goes_to": "pos.tender.cash"
+        },
+        {
+          "id": "pos.checkout.card",
+          "number": "4.2",
+          "label": "Card",
+          "kind": "button",
+          "testids": [
+            "checkout-pay-card"
+          ],
+          "goes_to": "pos.success"
+        },
+        {
+          "id": "pos.checkout.qris",
+          "number": "4.3",
+          "label": "QRIS",
+          "kind": "button",
+          "testids": [
+            "checkout-pay-qris"
+          ],
+          "goes_to": "pos.tender.qris"
+        },
+        {
+          "id": "pos.checkout.split",
+          "number": "4.4",
+          "label": "Split tender",
+          "kind": "button",
+          "testids": [
+            "checkout-pay-in-parts"
+          ],
+          "goes_to": "pos.tender.split"
+        },
+        {
+          "id": "pos.checkout.tappable",
+          "number": "4.5",
+          "label": "Tappable",
+          "kind": "button",
+          "testids": [
+            "checkout-pay-tappable"
+          ],
+          "goes_to": "pos.success"
+        }
+      ]
+    },
+    {
+      "id": "pos.tender.cash",
+      "number": "5",
+      "name": "CASH PAYMENT",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.tender.cash.exact",
+          "number": "5.1",
+          "label": "Exact amount",
+          "kind": "button",
+          "testids": [
+            "cash-quick-exact"
+          ]
+        },
+        {
+          "id": "pos.tender.cash.round",
+          "number": "5.2",
+          "label": "Round up",
+          "kind": "button",
+          "testids": [
+            "cash-quick-round"
+          ]
+        },
+        {
+          "id": "pos.tender.cash.100k",
+          "number": "5.3",
+          "label": "100,000",
+          "kind": "button",
+          "testids": [
+            "cash-quick-100k"
+          ]
+        },
+        {
+          "id": "pos.tender.cash.other",
+          "number": "5.4",
+          "label": "Other amount",
+          "kind": "input",
+          "testids": [
+            "cash-other-amount"
+          ]
+        },
+        {
+          "id": "pos.tender.cash.process",
+          "number": "5.5",
+          "label": "Process payment",
+          "kind": "button",
+          "testids": [
+            "cash-process"
+          ],
+          "goes_to": "pos.success"
+        }
+      ]
+    },
+    {
+      "id": "pos.tender.qris",
+      "number": "6",
+      "name": "QRIS PAYMENT",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.tender.qris.generate",
+          "number": "6.1",
+          "label": "Generate QR",
+          "kind": "button",
+          "testids": [
+            "qris-generate-btn"
+          ]
+        },
+        {
+          "id": "pos.tender.qris.show_here",
+          "number": "6.2",
+          "label": "Scan here (show on POS)",
+          "kind": "button",
+          "testids": [
+            "qris-show-here-toggle"
+          ]
+        },
+        {
+          "id": "pos.tender.qris.check",
+          "number": "6.3",
+          "label": "Check payment",
+          "kind": "button",
+          "testids": [
+            "qris-check-btn"
+          ]
+        },
+        {
+          "id": "pos.tender.qris.simulate",
+          "number": "6.4",
+          "label": "Simulate payment",
+          "kind": "button",
+          "testids": [
+            "qris-simulate-btn"
+          ]
+        },
+        {
+          "id": "pos.tender.qris.cancel_qr",
+          "number": "6.5",
+          "label": "Cancel QR",
+          "kind": "button",
+          "testids": [
+            "qris-cancel-qr-btn"
+          ]
+        },
+        {
+          "id": "pos.tender.qris.cancel",
+          "number": "6.6",
+          "label": "Cancel QRIS",
+          "kind": "button",
+          "testids": [
+            "qris-cancel-btn"
+          ],
+          "goes_to": "pos.checkout"
+        },
+        {
+          "id": "pos.tender.qris.new_qr",
+          "number": "6.7",
+          "label": "New QR",
+          "kind": "button",
+          "testids": [
+            "qris-new-qr-btn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pos.tender.split",
+      "number": "7",
+      "name": "SPLIT TENDER",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.tender.split.remaining_input",
+          "number": "7.1",
+          "label": "Enter remaining amount",
+          "kind": "input",
+          "testids": [
+            "cash-received-amount"
+          ]
+        },
+        {
+          "id": "pos.tender.split.method_tabs",
+          "number": "7.2",
+          "label": "Choose payment method",
+          "kind": "select",
+          "testids": [
+            "payment-method-tabs"
+          ]
+        },
+        {
+          "id": "pos.tender.split.process",
+          "number": "7.3",
+          "label": "Process split payment",
+          "kind": "button",
+          "testids": [
+            "cash-process"
+          ],
+          "goes_to": "pos.success"
+        }
+      ]
+    },
+    {
+      "id": "pos.success",
+      "number": "8",
+      "name": "PAYMENT SUCCESSFUL",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-payment-flow.md",
+      "ambient": "POS-HDR-PHONE",
+      "actions": [
+        {
+          "id": "pos.success.hand_over",
+          "number": "8.1",
+          "label": "Hand over",
+          "kind": "button",
+          "testids": [
+            "hand-over"
+          ]
+        },
+        {
+          "id": "pos.success.view_receipt",
+          "number": "8.2",
+          "label": "View receipt",
+          "kind": "button",
+          "testids": [
+            "payment-slip-card"
+          ]
+        },
+        {
+          "id": "pos.success.reset_cd",
+          "number": "8.3",
+          "label": "Reset customer display",
+          "kind": "button",
+          "testids": [
+            "reset-customer-display"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pos.orders",
+      "number": "9",
+      "name": "ORDERS",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-order-detail.md",
+      "actions": [
+        {
+          "id": "pos.orders.search",
+          "number": "9.1",
+          "label": "Search orders",
+          "kind": "input"
+        },
+        {
+          "id": "pos.orders.filter_status",
+          "number": "9.2",
+          "label": "Filter by status",
+          "kind": "select"
+        },
+        {
+          "id": "pos.orders.filter_date",
+          "number": "9.3",
+          "label": "Filter by date",
+          "kind": "select"
+        },
+        {
+          "id": "pos.orders.select_order",
+          "number": "9.4",
+          "label": "Select order",
+          "kind": "select",
+          "goes_to": "pos.order_detail"
+        }
+      ]
+    },
+    {
+      "id": "pos.order_detail",
+      "number": "10",
+      "name": "ORDER DETAIL",
+      "app": "pos",
+      "spec_ref": "specs/screens/pos-order-detail.md",
+      "actions": [
+        {
+          "id": "pos.order_detail.refund",
+          "number": "10.1",
+          "label": "Refund",
+          "kind": "button"
+        },
+        {
+          "id": "pos.order_detail.reprint_receipt",
+          "number": "10.2",
+          "label": "Reprint receipt",
+          "kind": "button"
+        },
+        {
+          "id": "pos.order_detail.cancel",
+          "number": "10.3",
+          "label": "Cancel order",
+          "kind": "button"
+        }
+      ]
+    },
+    {
+      "id": "pos.settings",
+      "number": "11",
+      "name": "SETTINGS",
+      "app": "pos",
+      "actions": [
+        {
+          "id": "pos.settings.region",
+          "number": "11.1",
+          "label": "Region",
+          "kind": "select"
+        },
+        {
+          "id": "pos.settings.sales_channel",
+          "number": "11.2",
+          "label": "Sales channel",
+          "kind": "select"
+        },
+        {
+          "id": "pos.settings.stock_location",
+          "number": "11.3",
+          "label": "Stock location",
+          "kind": "select"
+        },
+        {
+          "id": "pos.settings.printer",
+          "number": "11.4",
+          "label": "Printer",
+          "kind": "select"
+        }
+      ]
+    },
+    {
+      "id": "cd.welcome",
+      "number": "C1",
+      "name": "WELCOME",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": []
+    },
+    {
+      "id": "cd.order_list",
+      "number": "C2",
+      "name": "ORDER LIST",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.order_list.enter_phone",
+          "number": "C2.1",
+          "label": "Enter phone number",
+          "kind": "button",
+          "testids": [
+            "enter-phone-button",
+            "cta-phone"
+          ],
+          "goes_to": "cd.keypad"
+        }
+      ]
+    },
+    {
+      "id": "cd.keypad",
+      "number": "C3",
+      "name": "ENTER PHONE",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.keypad.digit_0",
+          "number": "C3.1",
+          "label": "0",
+          "kind": "button",
+          "testids": [
+            "key-0"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_1",
+          "number": "C3.2",
+          "label": "1",
+          "kind": "button",
+          "testids": [
+            "key-1"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_2",
+          "number": "C3.3",
+          "label": "2",
+          "kind": "button",
+          "testids": [
+            "key-2"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_3",
+          "number": "C3.4",
+          "label": "3",
+          "kind": "button",
+          "testids": [
+            "key-3"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_4",
+          "number": "C3.5",
+          "label": "4",
+          "kind": "button",
+          "testids": [
+            "key-4"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_5",
+          "number": "C3.6",
+          "label": "5",
+          "kind": "button",
+          "testids": [
+            "key-5"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_6",
+          "number": "C3.7",
+          "label": "6",
+          "kind": "button",
+          "testids": [
+            "key-6"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_7",
+          "number": "C3.8",
+          "label": "7",
+          "kind": "button",
+          "testids": [
+            "key-7"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_8",
+          "number": "C3.9",
+          "label": "8",
+          "kind": "button",
+          "testids": [
+            "key-8"
+          ]
+        },
+        {
+          "id": "cd.keypad.digit_9",
+          "number": "C3.10",
+          "label": "9",
+          "kind": "button",
+          "testids": [
+            "key-9"
+          ]
+        },
+        {
+          "id": "cd.keypad.del",
+          "number": "C3.11",
+          "label": "Delete",
+          "kind": "button",
+          "testids": [
+            "del-button"
+          ]
+        },
+        {
+          "id": "cd.keypad.ok",
+          "number": "C3.12",
+          "label": "OK",
+          "kind": "button",
+          "testids": [
+            "keypad-panel"
+          ],
+          "goes_to_any": [
+            "cd.first_visit",
+            "cd.confirm"
+          ]
+        },
+        {
+          "id": "cd.keypad.skip",
+          "number": "C3.13",
+          "label": "Skip",
+          "kind": "button",
+          "testids": [
+            "skip-button"
+          ],
+          "goes_to": "cd.skipped"
+        }
+      ]
+    },
+    {
+      "id": "cd.first_visit",
+      "number": "C4",
+      "name": "FIRST VISIT CONFIRM",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.first_visit.continue",
+          "number": "C4.1",
+          "label": "Continue",
+          "kind": "button",
+          "testids": [
+            "continue-button"
+          ],
+          "goes_to": "cd.order_list"
+        },
+        {
+          "id": "cd.first_visit.change_number",
+          "number": "C4.2",
+          "label": "Change number",
+          "kind": "button",
+          "goes_to": "cd.keypad"
+        }
+      ]
+    },
+    {
+      "id": "cd.confirm",
+      "number": "C5",
+      "name": "CONFIRM PHONE",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.confirm.yes",
+          "number": "C5.1",
+          "label": "Yes, that's me",
+          "kind": "button",
+          "testids": [
+            "confirm-yes-button"
+          ],
+          "goes_to": "cd.order_list"
+        },
+        {
+          "id": "cd.confirm.change",
+          "number": "C5.2",
+          "label": "Change number",
+          "kind": "button",
+          "testids": [
+            "change-number-button"
+          ],
+          "goes_to": "cd.keypad"
+        }
+      ]
+    },
+    {
+      "id": "cd.qris_full",
+      "number": "C6",
+      "name": "QRIS QR (full screen)",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.qris_full.enter_phone",
+          "number": "C6.1",
+          "label": "Enter phone number",
+          "kind": "button",
+          "testids": [
+            "qris-enter-phone-button"
+          ],
+          "goes_to": "cd.keypad"
+        }
+      ]
+    },
+    {
+      "id": "cd.payment_complete",
+      "number": "C7",
+      "name": "PAYMENT COMPLETE",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": []
+    },
+    {
+      "id": "cd.earned",
+      "number": "C8",
+      "name": "POINTS EARNED",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": []
+    },
+    {
+      "id": "cd.skipped",
+      "number": "C9",
+      "name": "SKIPPED",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.skipped.enter_phone",
+          "number": "C9.1",
+          "label": "Enter phone number",
+          "kind": "button",
+          "testids": [
+            "skipped-enter-phone-button"
+          ],
+          "goes_to": "cd.keypad"
+        }
+      ]
+    },
+    {
+      "id": "cd.failed",
+      "number": "C10",
+      "name": "PAYMENT FAILED",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": []
+    },
+    {
+      "id": "cd.thankyou",
+      "number": "C11",
+      "name": "THANK YOU",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": []
+    },
+    {
+      "id": "cd.receipt_full",
+      "number": "C12",
+      "name": "RECEIPT (full)",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": [
+        {
+          "id": "cd.receipt_full.get_points",
+          "number": "C12.1",
+          "label": "Get points",
+          "kind": "button",
+          "testids": [
+            "get-points-cta"
+          ],
+          "goes_to": "cd.keypad"
+        }
+      ]
+    },
+    {
+      "id": "cd.receipt_mini",
+      "number": "C13",
+      "name": "RECEIPT (mini)",
+      "app": "cd",
+      "spec_ref": "specs/screens/customer-display.md",
+      "ambient": "CD-CHIP-ORDERNUM",
+      "actions": []
+    }
+  ],
+  "unmapped": [
+    "order-list-screen",
+    "order-list-total",
+    "cart-screen",
+    "cart-grand-value",
+    "earn-preview-amount",
+    "keypad-screen",
+    "phone-display",
+    "keypad-countdown",
+    "keypad-countdown-number",
+    "keypad-summary",
+    "first-visit-panel",
+    "first-visit-phone",
+    "confirm-panel",
+    "confirm-phone",
+    "earned-panel",
+    "earned-amount",
+    "earn-amount",
+    "skipped-panel",
+    "waiting-panel",
+    "failed-panel",
+    "payment-complete-panel",
+    "payment-complete-check",
+    "payment-complete-headline",
+    "payment-complete-method",
+    "qris-screen",
+    "qris-qr-svg",
+    "qris-qr-placeholder",
+    "qris-amount",
+    "left-screen-name",
+    "left-qris",
+    "left-remaining",
+    "left-remaining-amount",
+    "left-receipt-mini",
+    "left-empty",
+    "receipt-screen",
+    "receipt-items",
+    "receipt-tenders",
+    "receipt-total",
+    "receipt-bottom-order-no",
+    "main-screen",
+    "brand-mark",
+    "disconnect-corner",
+    "repair-btn",
+    "phone-flow-screen",
+    "masked-phone",
+    "paid-badge",
+    "method-badge",
+    "main-store-name",
+    "splash-text",
+    "keypad-countdown-fill",
+    "keypad-countdown-track",
+    "keypad-summary-items",
+    "keypad-summary-order",
+    "keypad-summary-total",
+    "receipt-paper",
+    "receipt-store-address",
+    "receipt-subtotal",
+    "receipt-tax",
+    "mini-receipt-store-name",
+    "mini-receipt-total",
+    "register-menu-btn",
+    "sell-connected-badge",
+    "next-customer-warning",
+    "cart-items",
+    "order-chips",
+    "checkout-title",
+    "checkout-tax-lines",
+    "checkout-subtotal",
+    "checkout-sc-line",
+    "checkout-pb1-line",
+    "checkout-grand-total",
+    "checkout-pay-bar",
+    "checkout-pay-hint",
+    "checkout-split-hint",
+    "tender-title",
+    "tender-summary",
+    "tender-order-may-exist",
+    "tender-check-orders",
+    "tender-retry-clear",
+    "cash-tender-panel",
+    "cash-total",
+    "cash-change",
+    "cash-numpad",
+    "qris-summary",
+    "qris-scan-here-banner",
+    "qris-scan-here-title",
+    "qris-scan-here-reason",
+    "qris-qr-container",
+    "qris-expired-block",
+    "qris-expired-label",
+    "qris-awaiting-block",
+    "qris-countdown",
+    "qris-check-error",
+    "checkout-success-screen",
+    "payment-success",
+    "splash-receipt-anim",
+    "slip-store-name-block",
+    "slip-store-name",
+    "slip-store-header",
+    "slip-title",
+    "slip-sequence",
+    "slip-disclaimer",
+    "receipt-card",
+    "receipt-logo-block",
+    "receipt-store-name",
+    "receipt-watermark",
+    "meros-logo-wordmark",
+    "product-detail-add-to-cart",
+    "cart-bottom-bar",
+    "cart-sheet",
+    "cart-sheet-close"
+  ]
+}
