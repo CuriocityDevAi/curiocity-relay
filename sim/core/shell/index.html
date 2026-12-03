@@ -289,15 +289,25 @@
   .map-lane-head-count { font-weight:400; color:#BDBDB8; font-size:10.5px; }
   .map-lane-cross { font-weight:400; color:#F5D37A; font-size:10.5px; margin-left:4px; }
   .map-lane-body.map-lane-body-horizontal {
-    display:flex; flex-direction:row; align-items:stretch; gap:4px;
+    display:flex; flex-direction:row; align-items:flex-start; gap:4px;
     overflow-x:auto; overflow-y:hidden;
     padding:2px 2px 4px;
-    max-height:260px; min-height:200px;
+    max-height:320px; min-height:200px;
+  }
+  /* M3-1203-W: 열(column) = 흐름 단계. 갈래는 같은 열에 위아래로 쌓인다. */
+  .map-col {
+    flex:0 0 auto;
+    display:flex; flex-direction:column; gap:6px;
+    align-items:stretch;
+    min-width:240px;
   }
   .map-flow-arrow {
-    align-self:center; flex:0 0 auto; padding:0 2px;
+    align-self:flex-start; flex:0 0 auto; padding:14px 2px 0;
     font-size:14px; font-weight:700; color:#2F6B3A;
     font-family:ui-monospace,Menlo,monospace;
+  }
+  .map-flow-arrow.map-flow-arrow-empty {
+    color:transparent; min-width:6px;
   }
   .map-screen-box {
     flex:0 0 auto; width:240px; max-height:100%;
@@ -305,6 +315,14 @@
     border:1px solid #DADAD5; border-radius:6px; background:#fff;
     padding:4px 6px 5px;
     display:flex; flex-direction:column; gap:1px;
+  }
+  /* M3-1203-W: 액션 0개 화면 = 머리만 작게. */
+  .map-screen-box.map-screen-head-only {
+    width:auto; min-width:140px; max-width:220px;
+    padding:4px 6px;
+  }
+  .map-screen-box.map-screen-head-only .map-screen-head {
+    border-bottom:none; margin-bottom:0;
   }
   .map-screen-box.map-screen-child {
     margin-left:16px; border-left:3px solid #E2A100; background:#FFFCF2;

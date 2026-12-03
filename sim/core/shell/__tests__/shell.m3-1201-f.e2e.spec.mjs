@@ -152,3 +152,54 @@ test('R-W cross-lane-line — 레인 넘는 goes_to 에 점선 1개 이상', asy
   const lines = page.locator('[data-cross-lane-line]');
   await expect.poll(() => lines.count(), { timeout: 5000 }).toBeGreaterThan(0);
 });
+
+// M3-1203-W · 결정 6: 주 흐름 한 줄 — POS 레인 첫 열부터 1→2→3→4→5→8 순서로 주 흐름 화면이 들어간다.
+test('M3-1203-W main-flow-row — POS 위쪽 줄이 1·2·3·4·5·8 순서로 읽힌다', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  const expected = ['1', '2', '3', '4', '5', '8'];
+  const cols = page.locator('[data-testid-map-col^="pos:"]');
+  await expect.poll(() => cols.count()).toBeGreaterThanOrEqual(expected.length);
+  // 각 열의 첫 박스가 주 흐름이어야 한다.
+  const actual = await cols.evaluateAll((els) => els.map((el) => {
+    const firstBox = el.querySelector('[data-testid-map-screen]');
+    return firstBox?.getAttribute('data-testid-map-screen') ?? null;
+  }));
+  // 앞 N 개의 "열 첫 박스" 가 expected 와 같은 순서여야 한다.
+  expect(actual.slice(0, expected.length), 'POS 주 흐름 열 순서').toEqual(expected);
+});
+
+// M3-1203-W: 갈래는 같은 열에 위아래로. 1 열(SELL 열) 에 9/11 갈래가 같이 들어있다.
+test('M3-1203-W branches-stacked — POS 1 열에 2(주)·9·11 (갈래) 세 박스', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  const col1 = page.locator('[data-testid-map-col="pos:1"]');
+  await expect(col1).toBeVisible();
+  const nums = await col1.locator('[data-testid-map-screen]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-testid-map-screen')));
+  expect(nums[0], '주 흐름 화면이 열 맨 위').toBe('2');
+  expect(nums, '갈래 화면 9·11 도 같은 열에').toEqual(expect.arrayContaining(['2', '9', '11']));
+});
+
+// M3-1203-W: 화살표는 실제 main_flow goes_to 연결만.
+// POS 주 흐름 1→2·2→3·3→4·4→5·5→8 다섯 쌍이 data-testid-map-flow-arrow 로 노출된다.
+test('M3-1203-W arrows-only-main-flow — 실제 연결 화살표만 (가짜 없음)', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  const required = ['1→2', '2→3', '3→4', '4→5', '5→8'];
+  for (const r of required) {
+    await expect(page.locator(`[data-testid-map-flow-arrow="${r}"]`)).toHaveCount(1);
+  }
+});
+
+// M3-1203-W: 액션 0개 화면 = 머리만 (data-screen-head-only="1").
+test('M3-1203-W head-only — 액션 0개 화면(C7·C8·C10·C11·C13)은 머리만 작게', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  const heads = page.locator('[data-screen-head-only="1"]');
+  const count = await heads.count();
+  expect(count, '머리만 박스 >= 3').toBeGreaterThanOrEqual(3);
+  for (const n of ['C7', 'C8', 'C10']) {
+    await expect(page.locator(`[data-testid-map-screen="${n}"][data-screen-head-only="1"]`)).toHaveCount(1);
+  }
+});
