@@ -1,7 +1,7 @@
 {
   "id": "M0-1203-M",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-03T08:38:45.565Z",
-  "note": "runner-v8.8.0 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1203-M.log"
+  "state": "done",
+  "at": "2026-12-03T09:39:00.506Z",
+  "note": "runner-v8.8.0 복구 shell-pane · relay 리포트 확인 · elapsed=60m · report_src=legacy-root"
 }
