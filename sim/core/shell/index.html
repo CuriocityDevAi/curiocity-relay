@@ -264,6 +264,70 @@
   .map-seg button.on { background:#1C1C1A; color:#fff; font-weight:600; }
   .map-collapse { height:26px; padding:0 8px; border-radius:6px; font-size:11.5px; border:1px solid #C9C9C4; background:#fff; }
   .map-boxes-row { display:flex; overflow-x:auto; align-items:stretch; gap:3px; padding:2px 0 4px; position:relative; }
+  /* R-β1 · M1-1203-R: 액션 지도 — POS 레인 / 손님 화면 레인 두 열 · 화면 박스 + 액션 줄.
+     박스 머리 "<번호> <화면 이름>" · 안쪽에 액션 줄 "<번호> <명세 이름> → <target>".
+     들여쓰기 3단: 박스(0) · 액션(16px) · 자식 액션(32px). 가로 넘침 시 각 레인 세로 스크롤. */
+  .map-lanes { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; }
+  .map-lane {
+    flex:1 1 320px; min-width:300px; max-height:420px;
+    display:flex; flex-direction:column; gap:4px;
+    overflow-y:auto; padding:2px 4px 6px;
+    border:1px solid #EFEFEB; border-radius:8px; background:#FAFAF6;
+  }
+  .map-lane-head {
+    position:sticky; top:0; z-index:1;
+    background:#1C1C1A; color:#F4F4F2;
+    padding:3px 8px; border-radius:6px;
+    font-size:11px; font-weight:700; letter-spacing:.04em;
+    display:flex; align-items:center; gap:4px;
+  }
+  .map-lane-head-count { font-weight:400; color:#BDBDB8; font-size:10.5px; }
+  .map-lane-body { display:flex; flex-direction:column; gap:4px; }
+  .map-screen-box {
+    border:1px solid #DADAD5; border-radius:6px; background:#fff;
+    padding:4px 6px 5px;
+    display:flex; flex-direction:column; gap:1px;
+  }
+  .map-screen-box.map-screen-child {
+    margin-left:16px; border-left:3px solid #E2A100; background:#FFFCF2;
+  }
+  .map-screen-head {
+    font-size:12px; font-weight:700; color:#1C1C1A;
+    padding:1px 2px 2px; display:flex; align-items:baseline; gap:4px;
+    border-bottom:1px solid #EFEFEB; margin-bottom:2px;
+  }
+  .map-screen-num {
+    font-family:ui-monospace,Menlo,monospace; font-size:11px; font-weight:700;
+    padding:0 5px; background:#1C1C1A; color:#F4F4F2; border-radius:4px;
+  }
+  .map-screen-name { flex:1 1 auto; overflow-wrap:anywhere; word-break:break-word; }
+  .map-screen-back {
+    font-size:10.5px; color:#8A4300; background:#FFF4D1; border:1px solid #E2A100;
+    border-radius:999px; padding:0 6px; font-weight:600;
+  }
+  .map-screen-actions { display:flex; flex-direction:column; gap:1px; }
+  .map-screen-empty { font-size:11px; color:#8A8A85; padding:2px 6px; font-style:italic; }
+  .map-action-line {
+    font-size:11.5px; line-height:1.4; color:#3A3A37;
+    padding:1px 0 1px 16px;
+    display:flex; align-items:baseline; flex-wrap:wrap; gap:2px;
+    border-radius:4px;
+  }
+  .map-action-line:hover { background:#F0F0EC; }
+  .map-action-line.map-action-child {
+    color:#5E5E59; font-size:11px;
+  }
+  .map-action-num {
+    font-family:ui-monospace,Menlo,monospace; font-size:10.5px; font-weight:700;
+    color:#1F4FB8; flex:0 0 auto; min-width:28px;
+  }
+  .map-action-label { font-weight:500; overflow-wrap:anywhere; word-break:break-word; }
+  .map-action-actual { color:#5E5E59; font-size:10.5px; font-style:italic; }
+  .map-action-arrow { color:#2F6B3A; font-weight:600; font-size:10.5px; }
+  .map-empty {
+    font-size:12px; color:#8A4300; background:#FFF4D1; border:1px dashed #E2A100;
+    border-radius:6px; padding:8px 12px; text-align:center;
+  }
   .map-box {
     flex:none; min-width:74px; max-width:150px; padding:3px 6px;
     border:1px solid #E2E2DE; border-radius:6px; background:#FAFAF6;

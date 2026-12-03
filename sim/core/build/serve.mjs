@@ -299,6 +299,9 @@ const server = http.createServer(async (req, res) => {
           events: Array.isArray(p.events) ? p.events : [],
         }))
       : null;
+    // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄) 데이터를 셸에 넘긴다.
+    //   생성기 산출물(build/action-map.json) 을 그대로 전달 — 코어는 앱 구조 모름 (A4).
+    const actionMap = safeReadJson(path.join(APP_DIR, 'build/action-map.json')) ?? null;
     const proposalsDir = path.join(APP_DIR, 'proposals');
     const rawProposals = [];
     if (fs.existsSync(proposalsDir)) {
@@ -370,6 +373,7 @@ const server = http.createServer(async (req, res) => {
       data_source: dataSource,
       app_build: appBuild,
       storeport_build: storeportBuild,
+      action_map: actionMap,
     }));
     return;
   }
