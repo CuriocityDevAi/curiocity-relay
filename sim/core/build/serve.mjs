@@ -321,6 +321,7 @@ const server = http.createServer(async (req, res) => {
     // M2-1202-G · 부트스트랩 사이드카에서 data_source 블록만 상위로 끌어올려 셸에 전달.
     //   토큰/URL 은 포함하지 않는다 (mode/label 만 평문 OK).
     let dataSource = null;
+    let storeportBuild = null;
     if (BOOTSTRAP_FILE) {
       const boot = safeReadJson(BOOTSTRAP_FILE);
       if (boot && boot.data_source && typeof boot.data_source === 'object') {
@@ -328,6 +329,33 @@ const server = http.createServer(async (req, res) => {
           mode: boot.data_source.mode ?? null,
           label: boot.data_source.label ?? null,
         };
+      }
+      // M3-1203-N · storeport sha — 셸 "server storeport@<sha7>" 배지.
+      if (boot && boot.storeport && typeof boot.storeport === 'object') {
+        storeportBuild = {
+          sha7: boot.storeport.sha7 ?? null,
+          origin_sha7: boot.storeport.origin_sha7 ?? null,
+          stale: !!boot.storeport.stale,
+        };
+      }
+    }
+    // M3-1203-N · 앱 빌드 사이드카 — sim-build-fork.mjs 가 남긴 레인별 sha.
+    //   파일: ~/.hub-runner/sim-build/p${SIM_PORT}-fork.json
+    let appBuild = null;
+    const forkSidecar = path.join(HOME, '.hub-runner', 'sim-build', `p${PORT}-fork.json`);
+    if (fs.existsSync(forkSidecar)) {
+      const fb = safeReadJson(forkSidecar);
+      if (fb && fb.lanes && typeof fb.lanes === 'object') {
+        appBuild = { lanes: {} };
+        for (const [id, info] of Object.entries(fb.lanes)) {
+          if (!info) continue;
+          appBuild.lanes[id] = {
+            sha7: info.sha7 ?? null,
+            origin_sha7: info.origin_sha7 ?? null,
+            stale: !!info.stale,
+            cached: !!info.cached,
+          };
+        }
       }
     }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -339,6 +367,8 @@ const server = http.createServer(async (req, res) => {
       selected_lanes: SELECTED_LANES,
       off_lanes: OFF_LANES,
       data_source: dataSource,
+      app_build: appBuild,
+      storeport_build: storeportBuild,
     }));
     return;
   }
