@@ -21,7 +21,7 @@ test('A-cd-build-badge — 헤더에 CD storeport@<sha7> 배지 표시', async (
   await expect(badge).toBeVisible({ timeout: 10_000 });
 
   const text = await badge.innerText();
-  expect(text, 'CD 배지 텍스트가 "CD storeport@" 로 시작해야 함').toMatch(/^CD storeport@[0-9a-f]{7}/i);
+  expect(text, 'CD 배지 텍스트가 "손님 화면 storeport@" 로 시작해야 함').toMatch(/^손님 화면 storeport@[0-9a-f]{7}/);
 
   const stale = await badge.getAttribute('data-stale');
   expect(stale, 'CD 배지가 stale=false 여야 함').toBe('false');
