@@ -1375,8 +1375,101 @@ function targetNumberFor(screenById, targetId) {
   return s ? s.number : null;
 }
 
-// 액션 한 줄: "<num> <label> (label_actual)? → <tgt>?"
-function renderActionLine(action, depth, screenById) {
+// R-β2 · M1-1203-T: step.testid 가 어느 액션에 꽂혔는지 색인.
+//   반환: { byActionId: Map<actionId, number[]>, matched: Set<step.n>, nonActionTestids: Map<app, Set<testid>> }
+//   매핑 규칙 (plan §4.2): (app, testid) 일치 액션 — 첫 매칭 1건만 초록. 같은 액션 여러 번 밟으면 step# 복수.
+function buildActionIndex(screens) {
+  const byApp = new Map(); // app → Map<testid, {actionId, screen}[]>
+  const nonAction = new Map(); // app → Set<testid>
+  const walkActions = (screen, actions) => {
+    for (const a of actions) {
+      const tids = Array.isArray(a.testids) ? a.testids : [];
+      for (const tid of tids) {
+        if (!byApp.has(screen.app)) byApp.set(screen.app, new Map());
+        const m = byApp.get(screen.app);
+        if (!m.has(tid)) m.set(tid, []);
+        m.get(tid).push({ actionId: a.id, screenId: screen.id, screenNum: screen.number });
+      }
+      if (Array.isArray(a.children)) walkActions(screen, a.children);
+    }
+  };
+  for (const s of screens) {
+    walkActions(s, Array.isArray(s.actions) ? s.actions : []);
+    const nat = Array.isArray(s.non_action_testids) ? s.non_action_testids : [];
+    if (!nonAction.has(s.app)) nonAction.set(s.app, new Set());
+    for (const t of nat) nonAction.get(s.app).add(t);
+  }
+  return { byApp, nonAction };
+}
+
+// R-β2: 각 step 을 액션/미매핑으로 분류.
+//   byActionId: Map<actionId, number[]>  (walked · step.n 누적)
+//   unmapped: Array<{ testid, app, screen, count, firstStep }>  (순서 유지 · 중복 묶음)
+function classifySteps(steps, actionMap) {
+  const byActionId = new Map();
+  const unmappedMap = new Map(); // key = app+':'+testid
+  if (!actionMap || !Array.isArray(actionMap.screens)) return { byActionId, unmapped: [] };
+  const { byApp, nonAction } = buildActionIndex(actionMap.screens);
+  for (const step of steps) {
+    if (!step || !step.testid) continue;
+    const appMap = byApp.get(step.app);
+    const hits = appMap ? appMap.get(step.testid) : null;
+    if (hits && hits.length > 0) {
+      // 중복 시: step.screen 으로 1차 가지치기(가능하면), 아니면 첫 매칭.
+      let hit = hits[0];
+      if (hits.length > 1 && step.screen) {
+        const narrowed = hits.find((h) => h.screenId === step.screen);
+        if (narrowed) hit = narrowed;
+      }
+      if (!byActionId.has(hit.actionId)) byActionId.set(hit.actionId, []);
+      byActionId.get(hit.actionId).push(step.n);
+    } else {
+      // non_action_testids 에 있으면 미매핑 아님 (ambient · 패널 등 의도적으로 액션 아님).
+      const nat = nonAction.get(step.app);
+      if (nat && nat.has(step.testid)) continue;
+      const key = (step.app || '') + ':' + step.testid;
+      if (!unmappedMap.has(key)) {
+        unmappedMap.set(key, { testid: step.testid, app: step.app, screen: step.screen || '', count: 0, firstStep: step.n });
+      }
+      unmappedMap.get(key).count += 1;
+    }
+  }
+  return { byActionId, unmapped: Array.from(unmappedMap.values()) };
+}
+
+// R-β2: 화면 전체가 "안 가본 화면" 인지 — 그 화면의 어떤 액션에도 walked step 이 없음.
+//   자식 액션까지 뒤진다.
+function screenIsUnvisited(screen, byActionId) {
+  const walk = (list) => {
+    for (const a of list) {
+      if (byActionId.has(a.id)) return true;
+      if (Array.isArray(a.children) && walk(a.children)) return true;
+    }
+    return false;
+  };
+  return !walk(Array.isArray(screen.actions) ? screen.actions : []);
+}
+
+// R-β2: 색 4단계 — `walked` · `expected` · `off-path` · `unvisited`.
+//   자유: walked(초록) 또는 unvisited(○) 만 분기. 미매핑 클릭은 액션 줄 밖 섹션에 빨강.
+//   시나리오: expected(노랑) · walked(초록) · off-path(빨강) · unvisited(○).
+function colorForAction(action, ctx) {
+  const walked = ctx.byActionId.get(action.id);
+  const inScenario = ctx.testMode === 'scenario' && ctx.expectedSet && ctx.expectedSet.size > 0;
+  if (walked && walked.length > 0) {
+    if (inScenario && !ctx.expectedSet.has(action.id)) {
+      return { kind: 'off-path', steps: walked };
+    }
+    return { kind: 'walked', steps: walked };
+  }
+  if (inScenario && ctx.expectedSet.has(action.id)) {
+    return { kind: 'expected' };
+  }
+  return { kind: 'unvisited' };
+}
+
+// 액션 한 줄: "<num> <label> (label_actual)? → <tgt>? [badge]"
+function renderActionLine(action, depth, screenById, ctx) {
   const parts = [];
   parts.push(h('span', { class: 'map-action-num' }, action.number + ' '));
   parts.push(h('span', { class: 'map-action-label' }, action.label || action.id || '—'));
@@ -1395,26 +1488,61 @@ function renderActionLine(action, depth, screenById) {
   if (arrows.length > 0) {
     parts.push(h('span', { class: 'map-action-arrow' }, ' → ' + arrows.join(', ')));
   }
+
+  const color = colorForAction(action, ctx);
+  let badgeClassName = 'map-action-badge';
+  let badgeText = '';
+  if (color.kind === 'walked') {
+    badgeClassName += ' badge-walked';
+    badgeText = color.steps.map((n) => '✓' + n).join(' ');
+  } else if (color.kind === 'expected') {
+    badgeClassName += ' badge-expected';
+    badgeText = '길';
+  } else if (color.kind === 'off-path') {
+    badgeClassName += ' badge-off-path';
+    badgeText = '✗';
+  } else {
+    // 자식 액션(group · depth>1) 중 testids 없는 그룹은 ○ 생략 — 실행 대상이 아님.
+    const hasTestids = Array.isArray(action.testids) && action.testids.length > 0;
+    const hasChildren = Array.isArray(action.children) && action.children.length > 0;
+    if (hasTestids || !hasChildren) {
+      badgeClassName += ' badge-unvisited';
+      badgeText = '○';
+    } else {
+      badgeText = '';
+    }
+  }
+  if (badgeText) {
+    parts.push(h('span', {
+      class: badgeClassName,
+      'data-testid-map-action-badge': action.number,
+      'data-badge-kind': color.kind,
+    }, badgeText));
+  }
+
   return h('div', {
-    class: 'map-action-line' + (depth > 1 ? ' map-action-child' : ''),
+    class: 'map-action-line'
+      + (depth > 1 ? ' map-action-child' : '')
+      + ' map-action-' + color.kind,
     'data-testid-map-action': action.number,
     'data-action-id': action.id || '',
     'data-action-kind': action.kind || '',
+    'data-action-color': color.kind,
     style: 'padding-left:' + (depth * 16) + 'px',
   }, parts);
 }
 
-function renderActionTree(action, depth, screenById) {
+function renderActionTree(action, depth, screenById, ctx) {
   const children = Array.isArray(action.children) ? action.children : [];
-  const out = [renderActionLine(action, depth, screenById)];
+  const out = [renderActionLine(action, depth, screenById, ctx)];
   for (const c of children) {
-    out.push(renderActionLine(c, depth + 1, screenById));
+    out.push(renderActionLine(c, depth + 1, screenById, ctx));
   }
   return out;
 }
 
-// 화면 박스: 머리(번호 + 이름 [+ ↩ 부모]) · 액션 줄 목록.
-function renderScreenBox(screen, screenById) {
+// 화면 박스: 머리(번호 + 이름 [+ ↩ 부모] [+ ○]) · 액션 줄 목록.
+function renderScreenBox(screen, screenById, ctx) {
   const parentNum = parentScreenNumber(screen.number);
   const headChildren = [
     h('span', { class: 'map-screen-num' }, screen.number + ' '),
@@ -1427,19 +1555,55 @@ function renderScreenBox(screen, screenById) {
       title: '부모 화면으로 돌아감',
     }, ' ↩ ' + parentNum));
   }
+  // R-β2 · M1-1203-T · 결정 4: 안 가본 화면이면 박스 머리에 ○.
+  const unvisited = screenIsUnvisited(screen, ctx.byActionId);
+  if (unvisited) {
+    headChildren.push(h('span', {
+      class: 'map-screen-unvisited',
+      'data-testid-map-screen-unvisited': screen.number,
+      title: '안 가본 화면',
+    }, ' ○'));
+  }
   const actions = Array.isArray(screen.actions) ? screen.actions : [];
   const actionNodes = [];
-  for (const a of actions) actionNodes.push(...renderActionTree(a, 1, screenById));
+  for (const a of actions) actionNodes.push(...renderActionTree(a, 1, screenById, ctx));
   return h('div', {
-    class: 'map-screen-box' + (parentNum ? ' map-screen-child' : ''),
+    class: 'map-screen-box'
+      + (parentNum ? ' map-screen-child' : '')
+      + (unvisited ? ' map-screen-unvisited-head' : ''),
     'data-testid-map-screen': screen.number,
     'data-screen-id': screen.id || '',
     'data-screen-app': screen.app || '',
+    'data-screen-unvisited': unvisited ? '1' : '0',
   }, [
     h('div', { class: 'map-screen-head' }, headChildren),
     actionNodes.length > 0
       ? h('div', { class: 'map-screen-actions' }, actionNodes)
       : h('div', { class: 'map-screen-empty' }, '액션 없음'),
+  ]);
+}
+
+// R-β2 · M1-1203-T · [REQ 3]: 미매핑 클릭 모아 보기 — 맵 아래 빨강 섹션.
+function renderUnmappedSection(unmapped) {
+  if (!Array.isArray(unmapped) || unmapped.length === 0) return null;
+  const rows = unmapped.map((u) => {
+    const where = u.screen ? (u.app + ' · ' + u.screen) : (u.app || '—');
+    const tail = u.count > 1 ? (' (' + u.count + '회)') : '';
+    return h('div', {
+      class: 'map-unmapped-row',
+      'data-testid-map-unmapped-row': u.app + ':' + u.testid,
+    }, [
+      h('span', { class: 'map-unmapped-testid' }, u.testid),
+      h('span', { class: 'map-unmapped-where' }, ' · ' + where + tail),
+    ]);
+  });
+  return h('div', {
+    class: 'map-unmapped',
+    'data-testid-map-unmapped': 'section',
+    'data-unmapped-count': String(unmapped.length),
+  }, [
+    h('div', { class: 'map-unmapped-head' }, '미매핑 (' + unmapped.length + ') — 지도에 없는 testid'),
+    h('div', { class: 'map-unmapped-body' }, rows),
   ]);
 }
 
@@ -1519,6 +1683,16 @@ function renderMap() {
 
   const screenById = new Map(screens.map((s) => [s.id, s]));
 
+  // R-β2 · M1-1203-T: step → 액션 매핑 (초록/○) + 미매핑 모음 (빨강).
+  //   scenario expected set 은 fixture 에 action id 가 아직 없다 — 이번 라운드는 null 로 두고
+  //   (REQ 2 끝: "변환기는 다음 라운드 R-δ") 노랑 하이라이트는 scenario fixture 가 변환된 다음부터.
+  const classified = classifySteps(state.steps, state.actionMap);
+  const ctx = {
+    byActionId: classified.byActionId,
+    testMode: state.testMode,
+    expectedSet: null, // R-δ 에서 scenario 변환 후 채움
+  };
+
   // 레인 묶기: 선언 순서 유지. 알 수 없는 레인은 '기타' 로 모음.
   const laneOrder = [];
   const laneScreens = new Map();
@@ -1538,13 +1712,25 @@ function renderMap() {
         h('span', { class: 'map-lane-head-label' }, label),
         h('span', { class: 'map-lane-head-count' }, ' · ' + list.length + '개 화면'),
       ]),
-      h('div', { class: 'map-lane-body' }, list.map((s) => renderScreenBox(s, screenById))),
+      h('div', { class: 'map-lane-body' }, list.map((s) => renderScreenBox(s, screenById, ctx))),
     ]);
   });
 
+  // 시나리오 모드 "변환 전" 안내 — fixture 가 action id 를 아직 안 가짐.
+  const scenarioNotice = (state.testMode === 'scenario')
+    ? h('div', {
+        class: 'map-scenario-notice',
+        'data-testid-map-scenario-notice': 'pre-convert',
+      }, '시나리오 모드 — 기존 경로가 액션 id 변환 전 · 노랑 길 표시 없음 (변환기는 R-δ)')
+    : null;
+
+  const unmappedSection = renderUnmappedSection(classified.unmapped);
+
   return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
+    scenarioNotice,
     h('div', { class: 'map-lanes', 'data-testid-map-lanes': 'lanes' }, lanes),
+    unmappedSection,
   ]);
 }
 
