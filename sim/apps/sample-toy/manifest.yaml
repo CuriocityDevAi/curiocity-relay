@@ -76,3 +76,6 @@ names:
 
 ui:
   display_sha: true
+
+# W-3 (M3-1203-L) · 외부 inbound webhook 선언 (R055) — inbound webhook 없음
+external_callbacks: []    # inbound webhook 없음 — toy G3 견본

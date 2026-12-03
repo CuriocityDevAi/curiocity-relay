@@ -146,6 +146,26 @@ app_fixtures:
 #   serve.mjs 가 /pos/index.html · /cd/index.html 을 응답할 때 이 선언을 읽고
 #   사이드카 JSON 과 조합해 <head> 안쪽 preload 스크립트로 삽입한다.
 #   A4(코어는 앱을 모름) 유지: 어떤 키·어떤 값인지는 전부 이 파일에만 있음.
+# W-3 (M3-1203-L) · 외부 inbound webhook 선언 (R055) ─────────────────────────
+# 코어·어댑터 스크립트는 이 블록을 아직 참조하지 않음 — 선언만 · 동작 변화 0.
+external_callbacks:
+  - name: 'xendit-payment'
+    source: 'xendit test account (sandbox)'
+    path: '/hooks/payment/xendit'
+    verification:
+      kind: 'shared_token'
+      header: 'x-callback-token'
+      env: 'XENDIT_WEBHOOK_TOKEN'
+    sim_delivery:
+      mode: 'worker_fanout'
+      public_url_env: 'SIM_PUBLIC_WEBHOOK_URL'
+      fanout_target_env: 'SIM_FANOUT_TARGET_URL'
+      idempotent: true
+    retry_policy:
+      strategy: 'exponential_backoff'
+      max_attempts: 6
+      from: 'xendit_platform'
+# ─────────────────────────────────────────────────────────────────────────────
 bootstrap:
   sidecar: '${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json'
   lanes:
