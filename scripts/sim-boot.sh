@@ -85,14 +85,23 @@ APP_FIXTURES_JSON="$($MANIFEST_TOOL --field app_fixtures 2>/dev/null || true)"
 # teardown.on JSON 배열 → bash 신호 이름 (bash 3.2 호환).
 _on_to_sigs() {
   node -e "
-    const raw = process.argv[1];
-    if (!raw || !raw.trim()) { process.stdout.write('INT TERM EXIT'); return; }
-    try {
-      const m = {SIGINT:'INT',SIGTERM:'TERM',SIGHUP:'HUP',EXIT:'EXIT'};
-      const a = JSON.parse(raw);
-      process.stdout.write(a.map(function(s){ return m[s] || s.replace(/^SIG/,''); }).join(' '));
-    } catch(e) { process.stdout.write('INT TERM EXIT'); }
-  " "$1" 2>/dev/null || echo "INT TERM EXIT"
+(function(){
+  var raw = process.argv[1];
+  if (!raw || !raw.trim()) { process.stdout.write('INT TERM EXIT'); return; }
+  try {
+    var arr = JSON.parse(raw);
+    if (!Array.isArray(arr) || arr.length === 0) { process.stdout.write('INT TERM EXIT'); return; }
+    var m = {SIGINT:'INT',SIGTERM:'TERM',SIGHUP:'HUP',SIGUSR1:'USR1',SIGUSR2:'USR2',SIGQUIT:'QUIT',EXIT:'EXIT'};
+    var out = [];
+    arr.forEach(function(s){
+      var key = String(s).toUpperCase();
+      if (m[key]) { out.push(m[key]); }
+      else { process.stderr.write('sim-boot: 알 수 없는 teardown.on 신호 무시: ' + s + '\n'); }
+    });
+    process.stdout.write(out.length ? out.join(' ') : 'INT TERM EXIT');
+  } catch(e) { process.stdout.write('INT TERM EXIT'); }
+})()
+  " "$1" || echo "INT TERM EXIT"
 }
 TRAP_SIGS="$(_on_to_sigs "$TEARDOWN_ON")"
 
