@@ -308,13 +308,18 @@ export function findUnmapped(doc, names) {
 
 // ─── build JSON 생성 ─────────────────────────────────────────────────────────
 function buildJson(doc, unmapped) {
-  return {
+  const out = {
     version: doc.version,
     generated_at: new Date().toISOString().slice(0, 19) + 'Z',
     screen_count: doc.screens.length,
     screens: doc.screens,
     unmapped,
   };
+  // M3-1203-W: 레인별 주 흐름 선언. 선언 없을 때는 필드 생략(렌더가 BFS 로 채움).
+  if (doc.main_flows && typeof doc.main_flows === 'object') {
+    out.main_flows = doc.main_flows;
+  }
+  return out;
 }
 
 // ─── 멱등 비교 ───────────────────────────────────────────────────────────────

@@ -1714,6 +1714,24 @@ function renderScreenBox(screen, screenById, ctx) {
     }, ' ○'));
   }
 
+  // M3-1203-W · 액션 0개 화면(C7·C8·C10 등) = 머리만 작게.
+  const actionsRaw = Array.isArray(screen.actions) ? screen.actions : [];
+  const groupsRaw = Array.isArray(screen.action_groups) ? screen.action_groups : [];
+  if (actionsRaw.length === 0 && groupsRaw.length === 0) {
+    return h('div', {
+      class: 'map-screen-box map-screen-head-only'
+        + (parentNum ? ' map-screen-child' : '')
+        + (unvisited ? ' map-screen-unvisited-head' : ''),
+      'data-testid-map-screen': screen.number,
+      'data-screen-id': screen.id || '',
+      'data-screen-app': screen.app || '',
+      'data-screen-head-only': '1',
+      'data-screen-unvisited': unvisited ? '1' : '0',
+    }, [
+      h('div', { class: 'map-screen-head' }, headChildren),
+    ]);
+  }
+
   // R-β3 · M1-1203-U · 결정 7: 그룹 묶음 — 멤버 액션 개별 줄 숨기고 그룹 한 줄로.
   const groups = Array.isArray(screen.action_groups) ? screen.action_groups : [];
   const { memberSet, firstByMember } = buildGroupedMembers(screen);
@@ -2001,9 +2019,11 @@ function renderMap() {
     expectedSet: null, // R-δ 에서 scenario 변환 후 채움
   };
 
-  // R-β3 · M1-1203-U · 결정 6: 가로 흐름 배치 (BFS goes_to).
-  //   화면 박스를 왼쪽→오른쪽 · 레인당 한 줄 · POS 위 · CD 아래.
-  //   출처 레인은 선언 순서 보존 (매니페스트 apps 순서 또는 screens 선언 순서).
+  // R-β3 · M1-1203-U · 결정 6: 가로 흐름 배치.
+  // M3-1203-W: 열(column) = 시작 화면에서의 흐름 단계. 같은 단계 갈래는 **같은 열에 위아래로** 쌓음.
+  //   주 흐름(main_flow) 은 맨 위 줄에 한 줄로. 선언 없으면 레인별 BFS 선형 경로로 떨어진다.
+  //   박스 사이 화살표 = 실제 main_flow goes_to 연결만 (옆 박스마다 붙이지 않음).
+  //   레인 간 연동 = SVG 점선 (drawCrossLaneSVG).
   const laneOrder = [];
   const laneScreens = new Map();
   for (const s of screens) {
@@ -2012,46 +2032,73 @@ function renderMap() {
     laneScreens.get(lane).push(s);
   }
 
-  function bfsOrder(laneList) {
-    //   BFS: 다른 화면이 goes_to 로 참조하지 않는 화면(=시작)에서 시작.
-    //   같은 레인 안 goes_to 만 따라가고, 도달 못한 화면은 선언 순서 끝에 붙인다.
-    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
-    const incoming = new Set();
-    for (const s of laneList) {
-      for (const a of (s.actions || [])) {
-        const walk = (act) => {
-          if (act.goes_to && idToScreen.has(act.goes_to) && act.goes_to !== s.id) incoming.add(act.goes_to);
-          for (const g of act.goes_to_any || []) if (idToScreen.has(g) && g !== s.id) incoming.add(g);
-          for (const c of act.children || []) walk(c);
-        };
-        walk(a);
-      }
-    }
-    const roots = laneList.filter((s) => !incoming.has(s.id));
-    const order = [];
-    const seen = new Set();
-    const queue = roots.length > 0 ? roots.slice() : laneList.slice(0, 1);
-    while (queue.length > 0) {
-      const s = queue.shift();
-      if (seen.has(s.id)) continue;
-      seen.add(s.id);
-      order.push(s);
-      const nexts = [];
-      for (const a of (s.actions || [])) {
-        const walk = (act) => {
-          if (act.goes_to && idToScreen.has(act.goes_to) && !seen.has(act.goes_to)) nexts.push(idToScreen.get(act.goes_to));
-          for (const g of act.goes_to_any || []) if (idToScreen.has(g) && !seen.has(g)) nexts.push(idToScreen.get(g));
-          for (const c of act.children || []) walk(c);
-        };
-        walk(a);
-      }
-      for (const n of nexts) if (!seen.has(n.id)) queue.push(n);
-    }
-    for (const s of laneList) if (!seen.has(s.id)) order.push(s);
-    return order;
+  // 같은 레인 안 goes_to 수집기 (children 재귀 포함).
+  function sameLaneGoesTo(screen, idToScreen) {
+    const out = new Set();
+    const walk = (act) => {
+      if (act.goes_to && idToScreen.has(act.goes_to) && act.goes_to !== screen.id) out.add(act.goes_to);
+      for (const g of act.goes_to_any || []) if (idToScreen.has(g) && g !== screen.id) out.add(g);
+      for (const c of act.children || []) walk(c);
+    };
+    for (const a of screen.actions || []) walk(a);
+    return [...out];
   }
 
-  // 레인 간 goes_to(연동) 집합 — 점선 화살표용.
+  // 선언 없을 때의 fallback main flow: 선언 순서 첫 화면에서 goes_to 따라가는 선형 경로.
+  function fallbackMainFlow(laneList) {
+    if (laneList.length === 0) return [];
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const incoming = new Set();
+    for (const s of laneList) for (const t of sameLaneGoesTo(s, idToScreen)) incoming.add(t);
+    const root = laneList.find((s) => !incoming.has(s.id)) || laneList[0];
+    const chain = [root.id];
+    const seen = new Set([root.id]);
+    let cur = root;
+    while (cur) {
+      const next = sameLaneGoesTo(cur, idToScreen).find((id) => !seen.has(id));
+      if (!next) break;
+      chain.push(next);
+      seen.add(next);
+      cur = idToScreen.get(next);
+    }
+    return chain;
+  }
+
+  // 레인별 열 배정: main_flow 화면은 순서대로 col 0..N-1,
+  //   나머지는 (같은 레인 안) 가장 깊은 부모의 col + 1 로 전파.
+  //   부모 없는 고아는 maxCol + 1 부터 하나씩 새 열로 떨어뜨림.
+  function assignColumns(laneList, mainFlowIds) {
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const col = new Map();
+    const inLane = new Set(laneList.map((s) => s.id));
+    const mainFiltered = (mainFlowIds || []).filter((id) => inLane.has(id));
+    mainFiltered.forEach((id, idx) => col.set(id, idx));
+
+    let changed = true;
+    let safety = laneList.length * laneList.length + 5;
+    while (changed && safety-- > 0) {
+      changed = false;
+      for (const s of laneList) {
+        if (col.has(s.id)) continue;
+        let deepest = -1;
+        for (const p of laneList) {
+          if (p.id === s.id) continue;
+          if (sameLaneGoesTo(p, idToScreen).includes(s.id) && col.has(p.id)) {
+            deepest = Math.max(deepest, col.get(p.id) + 1);
+          }
+        }
+        if (deepest >= 0) { col.set(s.id, deepest); changed = true; }
+      }
+    }
+    let maxCol = 0;
+    for (const v of col.values()) maxCol = Math.max(maxCol, v);
+    for (const s of laneList) {
+      if (!col.has(s.id)) { maxCol += 1; col.set(s.id, maxCol); }
+    }
+    return col;
+  }
+
+  // 레인 간 goes_to(연동) 집합 — 점선 화살표용(crossBadge + SVG).
   const laneOf = new Map(screens.map((s) => [s.id, s.app]));
   function hasCrossLaneTarget(screen) {
     for (const a of screen.actions || []) {
@@ -2066,21 +2113,70 @@ function renderMap() {
     return false;
   }
 
+  const mainFlowsDecl = (state.actionMap && typeof state.actionMap.main_flows === 'object') ? state.actionMap.main_flows : null;
+
   const lanes = laneOrder.map((lane) => {
-    const list = bfsOrder(laneScreens.get(lane) || []);
+    const laneList = laneScreens.get(lane) || [];
     const label = lane === 'etc' ? '기타' : laneLabel(lane);
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const declared = mainFlowsDecl?.[lane];
+    const mainFlow = Array.isArray(declared) && declared.length > 0
+      ? declared.filter((id) => idToScreen.has(id))
+      : fallbackMainFlow(laneList);
+    const mainSet = new Set(mainFlow);
+    const mainIdx = new Map(mainFlow.map((id, i) => [id, i]));
+    const colOf = assignColumns(laneList, mainFlow);
+
+    // 열 → 화면 목록 (주 흐름 먼저, 나머지는 선언 순서).
+    const colMap = new Map();
+    for (const s of laneList) {
+      const c = colOf.get(s.id);
+      if (!colMap.has(c)) colMap.set(c, []);
+      colMap.get(c).push(s);
+    }
+    for (const [, list] of colMap) {
+      list.sort((a, b) => {
+        const aIsMain = mainSet.has(a.id);
+        const bIsMain = mainSet.has(b.id);
+        if (aIsMain && bIsMain) return mainIdx.get(a.id) - mainIdx.get(b.id);
+        if (aIsMain) return -1;
+        if (bIsMain) return 1;
+        return laneList.indexOf(a) - laneList.indexOf(b);
+      });
+    }
+    const colKeys = [...colMap.keys()].sort((a, b) => a - b);
+
     const trackChildren = [];
-    list.forEach((s, i) => {
-      trackChildren.push(renderScreenBox(s, screenById, ctx));
-      if (i < list.length - 1) {
-        trackChildren.push(h('div', {
-          class: 'map-flow-arrow',
-          'data-testid-map-flow-arrow': s.number + '→' + list[i + 1].number,
-          'aria-hidden': 'true',
-        }, '→'));
+    colKeys.forEach((c, i) => {
+      const colScreens = colMap.get(c);
+      trackChildren.push(h('div', {
+        class: 'map-col',
+        'data-testid-map-col': lane + ':' + c,
+        'data-col-index': String(c),
+      }, colScreens.map((s) => renderScreenBox(s, screenById, ctx))));
+
+      if (i < colKeys.length - 1) {
+        // 다음 열의 주 흐름 화면이 이번 열의 주 흐름 화면에서 실제 goes_to 로 연결될 때만 → 화살표.
+        const nextC = colKeys[i + 1];
+        const curMain = colScreens.find((s) => mainSet.has(s.id));
+        const nextMain = (colMap.get(nextC) || []).find((s) => mainSet.has(s.id));
+        if (curMain && nextMain && sameLaneGoesTo(curMain, idToScreen).includes(nextMain.id)) {
+          trackChildren.push(h('div', {
+            class: 'map-flow-arrow',
+            'data-testid-map-flow-arrow': curMain.number + '→' + nextMain.number,
+            'aria-hidden': 'true',
+          }, '→'));
+        } else {
+          // 간격은 유지 (빈 자리) — 주 흐름이 끊긴 지점은 화살표 없이 둔다.
+          trackChildren.push(h('div', {
+            class: 'map-flow-arrow map-flow-arrow-empty',
+            'aria-hidden': 'true',
+          }, ''));
+        }
       }
     });
-    const crossBadge = list.some(hasCrossLaneTarget)
+
+    const crossBadge = laneList.some(hasCrossLaneTarget)
       ? h('span', { class: 'map-lane-cross', title: '다른 레인으로 연동 (점선 화살표)' }, ' ⇢')
       : null;
     return h('div', {
@@ -2090,7 +2186,7 @@ function renderMap() {
     }, [
       h('div', { class: 'map-lane-head' }, [
         h('span', { class: 'map-lane-head-label' }, label),
-        h('span', { class: 'map-lane-head-count' }, ' · ' + list.length + '개 화면'),
+        h('span', { class: 'map-lane-head-count' }, ' · ' + laneList.length + '개 화면'),
         crossBadge,
       ]),
       h('div', { class: 'map-lane-body map-lane-body-horizontal', 'data-testid-map-lane-track': lane }, trackChildren),

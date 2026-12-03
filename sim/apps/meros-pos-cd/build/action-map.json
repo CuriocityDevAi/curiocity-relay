@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "generated_at": "2026-12-03T13:56:50Z",
+  "generated_at": "2026-12-03T15:32:50Z",
   "screen_count": 24,
   "screens": [
     {
@@ -1104,5 +1104,24 @@
       "actions": []
     }
   ],
-  "unmapped": []
+  "unmapped": [],
+  "main_flows": {
+    "pos": [
+      "pos.initial",
+      "pos.sell",
+      "pos.cart",
+      "pos.checkout",
+      "pos.tender.cash",
+      "pos.success"
+    ],
+    "cd": [
+      "cd.welcome",
+      "cd.order_list",
+      "cd.keypad",
+      "cd.confirm",
+      "cd.qris_full",
+      "cd.payment_complete",
+      "cd.earned"
+    ]
+  }
 }

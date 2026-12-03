@@ -5,6 +5,14 @@
 # 화면 24개 (POS 11 + CD 13) · 액션 80개
 
 version: '1'
+
+# M3-1203-W · 결정 6(가로 흐름): 각 레인의 주 흐름(결제 해피 패스).
+# 맵은 이 순서를 맨 위 줄에 한 줄로 두고, 갈래 화면은 같은 열에 위아래로 쌓는다.
+# 선언 없는 레인은 선언 순서 첫 화면에서의 goes_to BFS 로 떨어진다.
+main_flows:
+  pos: [pos.initial, pos.sell, pos.cart, pos.checkout, pos.tender.cash, pos.success]
+  cd: [cd.welcome, cd.order_list, cd.keypad, cd.confirm, cd.qris_full, cd.payment_complete, cd.earned]
+
 screens:
 
   # ─── POS (11화면) ─────────────────────────────────────────────────────────
