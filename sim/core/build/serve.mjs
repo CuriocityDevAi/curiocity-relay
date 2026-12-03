@@ -354,6 +354,7 @@ const server = http.createServer(async (req, res) => {
             origin_sha7: info.origin_sha7 ?? null,
             stale: !!info.stale,
             cached: !!info.cached,
+            error: info.error ?? null,
           };
         }
       }

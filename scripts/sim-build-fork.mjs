@@ -170,13 +170,13 @@ export async function buildLane({ appId, laneId, spec, port }) {
     process.stderr.write(`✓ dist 캐시 완료: ${cacheDir}\n`);
   }
 
-  // "stale" = 캐시된 sha 가 origin 보다 뒤인 경우. 재빌드 후엔 false.
-  // 현재 로직은 항상 origin sha 로 캐시를 만들므로 false.
+  // "stale" = 사용 dist sha ≠ origin sha. 성공 경로에서는 항상 같으므로 false.
+  const distSha7 = originSha7;
   return {
     laneId,
-    sha7: originSha7,
+    sha7: distSha7,
     origin_sha7: originSha7,
-    stale: false,
+    stale: distSha7 !== originSha7,
     cached,
     built,
     dist: cacheDir,
@@ -219,21 +219,47 @@ async function main() {
   }
   const laneIds = onlyLane ? [onlyLane] : Object.keys(sources);
   const results = [];
+  let anyFailed = false;
   for (const laneId of laneIds) {
     const spec = sources[laneId];
     if (!spec) throw new Error(`build_sources.${laneId} 없음`);
-    const r = await buildLane({ appId, laneId, spec, port });
-    results.push(r);
+    try {
+      const r = await buildLane({ appId, laneId, spec, port });
+      results.push(r);
+    } catch (e) {
+      anyFailed = true;
+      const errMsg = (e.message || String(e)).split('\n')[0];
+      process.stderr.write(`✗ 빌드 실패 (${laneId}): ${errMsg}\n`);
+      // 실패 사이드카용 sha — 미러에서 best-effort 조회.
+      let attemptedSha7 = 'unknown';
+      try {
+        const mirror = ensureMirror(spec);
+        attemptedSha7 = sh(`git -C ${mirror} rev-parse ${spec.ref}`).slice(0, 7);
+      } catch { /* ignore */ }
+      results.push({
+        laneId,
+        sha7: attemptedSha7,
+        origin_sha7: attemptedSha7,
+        stale: true,
+        error: errMsg,
+        cached: false,
+        built: false,
+        dist: null,
+        dist_env: spec.dist_env,
+        sha_env: spec.sha_env,
+      });
+    }
   }
   const sidecar = writeSidecar({ port, lanes: results });
   process.stderr.write(`▶ build sidecar: ${sidecar}\n`);
-  // stdout — eval 로 환경에 주입.
+  // stdout — eval 로 환경에 주입 (성공 레인만).
   const exports = [];
   for (const r of results) {
-    if (r.dist_env) exports.push(`${r.dist_env}=${JSON.stringify(r.dist)}`);
-    if (r.sha_env)  exports.push(`${r.sha_env}=${JSON.stringify(r.sha7)}`);
+    if (!r.error && r.dist_env) exports.push(`${r.dist_env}=${JSON.stringify(r.dist)}`);
+    if (!r.error && r.sha_env)  exports.push(`${r.sha_env}=${JSON.stringify(r.sha7)}`);
   }
   if (exports.length > 0) process.stdout.write('export ' + exports.join(' ') + '\n');
+  if (anyFailed) process.exit(1);
 }
 
 const isDirect = import.meta.url === `file://${process.argv[1]}` ||
