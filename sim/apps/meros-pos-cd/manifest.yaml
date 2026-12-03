@@ -96,6 +96,43 @@ names:
   - names/cd.json
 ui:
   display_sha: true
+# P-2 (M3-1203-A) · 데이터 출처 선언 ─────────────────────────────────────────
+# scripts/sim-boot-storeport.sh 현재 동작을 선언으로 끌어올림.
+# 스크립트는 아직 이 블록을 읽지 않음(P-4 에서 읽게 함) — 동작 변화 0.
+data_source:
+  # (가) 개발 DB 복사 모드 — env_file 존재 시 활성.
+  devdb_copy:
+    env_file: '${HOME}/.curiocity/dev-db.env'       # 권한 600 강제 (스크립트 163~170)
+    env_key: DEV_DATABASE_URL                        # 한 줄 safe-parse (스크립트 172)
+    dumper: pg_dump_auto                             # 서버 메이저 감지 (M1-1202-G · 스크립트 234~248)
+    assert_counts: [product, region]                 # 복원 후 행 수 단언 (스크립트 257~294)
+    compat_filters:
+      - from: '>= 17'
+        to:   '<= 16'
+        remove_sql_prefix: ['SET transaction_timeout']  # 스크립트 274~278
+  # (나) fallback — env_file 없을 때 앱 전용 시드 (스크립트 428~443).
+  fallback_seed:
+    cmd: 'npx medusa exec ${app_dir}/seed/idr-seed.ts'  # 스크립트 429~440 동치
+    label: '개발 DB 복사 아님 — 시험 상품'              # 스크립트 159
+  # 선택 규칙 — env_file 존재 여부로 분기 (스크립트 163~177 동치).
+  select:
+    rule: 'env_file_exists_then_devdb_copy_else_fallback_seed'
+  # 매 실행 1회성 DB (스크립트 211).
+  ephemeral_db:
+    name_template: 'storeport_${db_tag}_${port}_${ts}'
+    teardown: drop
+# P-2 (M3-1203-A) · 앱 전용 준비값 (코어 비해석 · 자유 객체) ─────────────────
+# 스크립트 541~563 (region 선택) 동치.
+# M2-1203-A: store.nickname 항목이 추가될 수 있음(영수증 긴 번호용) — 충돌 없음(자유 객체).
+app_fixtures:
+  region:
+    pick_by: currency_code      # 어댑터가 읽는 앱 전용 힌트 (스크립트 551~557)
+    value: idr                  # /admin/regions 에서 currency_code='idr' 인 항목
+    fail_if_missing: true       # 없으면 fail-loud · exit 15 (스크립트 559~563)
+  store:
+    id_template: 'store_01'               # test-host.html fixture 응답 해소 (§1.1 #1)
+    name_template: '${title} Demo'        # 계획서 §2.2
+    default_currency_code: '${app_fixtures.region.value}'
 # M3-1201-I · 부트스트랩 선언 (bootstrap) ────────────────────────────────────
 #   스키마 v0.2 에는 bootstrap 필드가 아직 없다. **스키마 추가 필요(1건)** —
 #   스키마 주인(M0) 에 전달. 본 필드는 아래 포맷으로 정의한다:
