@@ -1,7 +1,7 @@
 {
   "id": "M0-1203-K",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-03T08:03:44.160Z",
-  "note": "runner-v8.8.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1203-K.log"
+  "state": "done",
+  "at": "2026-12-03T08:09:53.327Z",
+  "note": "runner-v8.8.0 cmux-split · 리포트 확인 m0/M0-1203-K-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1203-K.log · report_src=isolated"
 }
