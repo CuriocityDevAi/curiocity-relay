@@ -1,8 +1,8 @@
-# sim/apps/meros-pos-cd/action-map/pos-cd.yaml — R-α2 · M1-1203-P
+# sim/apps/meros-pos-cd/action-map/pos-cd.yaml — R-α3 · M1-1203-Q
 # schema: specs/sim/action-map.schema.json
 # 사람 편집 우선 · 생성기(scripts/build-action-map.mjs)가 unmapped만 추가
 # plans/sim-action-map-20261203.md §3.3·§3.4 초안 반영
-# 화면 24개 (POS 11 + CD 13) · 액션 약 95개
+# 화면 24개 (POS 11 + CD 13) · 액션 80개
 
 version: '1'
 screens:
@@ -15,6 +15,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [meros-logo-wordmark]
     actions:
       - id: pos.initial.sell
         number: '1.1'
@@ -39,6 +40,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [sell-connected-badge, next-customer-warning, order-chips]
     actions:
       - id: pos.sell.add_product
         number: '2.1'
@@ -77,6 +79,17 @@ screens:
         label: Close product list
         kind: gesture
         testids: [products-close]
+      - id: pos.sell.register_menu
+        number: '2.8'
+        label: Register menu
+        kind: button
+        testids: [register-menu-btn]
+      - id: pos.sell.add_to_cart_from_detail
+        number: '2.9'
+        label: Add to cart (product detail)
+        kind: button
+        testids: [product-detail-add-to-cart]
+        goes_to: pos.cart
 
   - id: pos.cart
     number: '3'
@@ -84,6 +97,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [cart-items, cart-bottom-bar, cart-sheet]
     actions:
       - id: pos.cart.new_order
         number: '3.1'
@@ -127,6 +141,11 @@ screens:
         label: Clear
         kind: button
         testids: [cancel-order-confirm]
+      - id: pos.cart.close_sheet
+        number: '3.7'
+        label: Close cart sheet
+        kind: sheet-close
+        testids: [cart-sheet-close]
 
   - id: pos.checkout
     number: '4'
@@ -134,6 +153,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [checkout-title, checkout-tax-lines, checkout-subtotal, checkout-sc-line, checkout-pb1-line, checkout-grand-total, checkout-pay-bar, checkout-pay-hint]
     actions:
       - id: pos.checkout.cash
         number: '4.1'
@@ -172,6 +192,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [cash-tender-panel, cash-total, cash-change, cash-numpad, tender-title, tender-summary, tender-order-may-exist]
     actions:
       - id: pos.tender.cash.exact
         number: '5.1'
@@ -199,6 +220,16 @@ screens:
         kind: button
         testids: [cash-process]
         goes_to: pos.success
+      - id: pos.tender.cash.check_orders
+        number: '5.6'
+        label: Check pending orders
+        kind: button
+        testids: [tender-check-orders]
+      - id: pos.tender.cash.retry_clear
+        number: '5.7'
+        label: Retry or clear
+        kind: button
+        testids: [tender-retry-clear]
 
   - id: pos.tender.qris
     number: '6'
@@ -206,6 +237,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [qris-screen, qris-summary, qris-scan-here-banner, qris-scan-here-title, qris-scan-here-reason, qris-qr-container, qris-qr-svg, qris-expired-block, qris-expired-label, qris-awaiting-block, qris-countdown, qris-check-error]
     actions:
       - id: pos.tender.qris.generate
         number: '6.1'
@@ -250,6 +282,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [checkout-split-hint]
     actions:
       - id: pos.tender.split.remaining_input
         number: '7.1'
@@ -274,6 +307,7 @@ screens:
     app: pos
     spec_ref: specs/screens/pos-payment-flow.md
     ambient: POS-HDR-PHONE
+    non_action_testids: [checkout-success-screen, payment-success, splash-receipt-anim, slip-store-name-block, slip-store-name, slip-store-header, slip-title, slip-sequence, slip-disclaimer, receipt-card, receipt-logo-block, receipt-store-name, receipt-watermark]
     actions:
       - id: pos.success.hand_over
         number: '8.1'
@@ -364,7 +398,18 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
-    actions: []
+    non_action_testids: [main-screen, brand-mark, main-store-name, splash-text]
+    actions:
+      - id: cd.welcome.disconnect
+        number: 'C1.1'
+        label: Disconnect (hidden corner)
+        kind: button
+        testids: [disconnect-corner]
+      - id: cd.welcome.repair
+        number: 'C1.2'
+        label: Re-pair
+        kind: button
+        testids: [repair-btn]
 
   - id: cd.order_list
     number: 'C2'
@@ -372,6 +417,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [order-list-screen, order-list-total, cart-screen, cart-grand-value, earn-preview-amount]
     actions:
       - id: cd.order_list.enter_phone
         number: 'C2.1'
@@ -386,6 +432,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [keypad-screen, phone-display, keypad-countdown, keypad-countdown-number, keypad-countdown-fill, keypad-countdown-track, keypad-summary, keypad-summary-items, keypad-summary-order, keypad-summary-total, phone-flow-screen]
     actions:
       - id: cd.keypad.digit_0
         number: 'C3.1'
@@ -461,6 +508,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [first-visit-panel, first-visit-phone]
     actions:
       - id: cd.first_visit.continue
         number: 'C4.1'
@@ -480,10 +528,11 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [confirm-panel, confirm-phone, masked-phone]
     actions:
       - id: cd.confirm.yes
         number: 'C5.1'
-        label: Yes, that's me
+        label: "Yes, that's me"
         kind: button
         testids: [confirm-yes-button]
         goes_to: cd.order_list
@@ -500,6 +549,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [qris-qr-placeholder, qris-amount]
     actions:
       - id: cd.qris_full.enter_phone
         number: 'C6.1'
@@ -514,6 +564,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [payment-complete-panel, payment-complete-check, payment-complete-headline, payment-complete-method, waiting-panel, paid-badge, method-badge]
     actions: []
 
   - id: cd.earned
@@ -522,6 +573,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [earned-panel, earned-amount, earn-amount]
     actions: []
 
   - id: cd.skipped
@@ -530,6 +582,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [skipped-panel]
     actions:
       - id: cd.skipped.enter_phone
         number: 'C9.1'
@@ -544,6 +597,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [failed-panel]
     actions: []
 
   - id: cd.thankyou
@@ -560,6 +614,7 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [receipt-screen, receipt-items, receipt-tenders, receipt-total, receipt-bottom-order-no, receipt-paper, receipt-store-address, receipt-subtotal, receipt-tax]
     actions:
       - id: cd.receipt_full.get_points
         number: 'C12.1'
@@ -574,4 +629,5 @@ screens:
     app: cd
     spec_ref: specs/screens/customer-display.md
     ambient: CD-CHIP-ORDERNUM
+    non_action_testids: [mini-receipt-store-name, mini-receipt-total, left-screen-name, left-qris, left-remaining, left-remaining-amount, left-receipt-mini, left-empty]
     actions: []

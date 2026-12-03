@@ -92,10 +92,9 @@ test('build JSON: screen_count >= 24', () => {
 test('build JSON: unmapped count 가드 (R-α2 초안 threshold)', () => {
   if (!fs.existsSync(BUILD_JSON)) return;
   const built = JSON.parse(fs.readFileSync(BUILD_JSON, 'utf8'));
-  // names/*.json 의 testid 중 yaml 에 선언되지 않은 것(display-only 포함).
-  // R-α2 초안: display 전용 testid 가 다수 unmapped — R-α3 에서 모두 선언 후 0으로 조임.
-  // 목표값 0 (명세 테스트 fixture 제외) · 현재 threshold = names 파일 총 항목 수 이하.
-  const THRESHOLD = 200;
+  // names/*.json 의 testid 는 모두 yaml 에 액션 또는 non_action_testids 로 선언해야 한다.
+  // R-α3: 미분류 0 · threshold = 0.
+  const THRESHOLD = 0;
   assert.ok(
     (built.unmapped?.length ?? 0) <= THRESHOLD,
     `unmapped ${built.unmapped?.length} > threshold ${THRESHOLD}`

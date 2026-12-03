@@ -30,6 +30,10 @@
         "actions":   {
           "type": "array",
           "items": { "$ref": "#/definitions/action" }
+        },
+        "non_action_testids": {
+          "type": "array",
+          "items": { "type": "string" }
         }
       }
     },

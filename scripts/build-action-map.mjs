@@ -182,7 +182,7 @@ export function loadSource(srcPath) {
   return parseYaml(fs.readFileSync(srcPath, 'utf8'));
 }
 
-// ─── declared testids 집합 ───────────────────────────────────────────────────
+// ─── declared testids 집합 (action testids + non_action_testids) ─────────────
 function collectDeclaredTestids(screens) {
   const declared = new Set();
   function walk(actions) {
@@ -191,7 +191,10 @@ function collectDeclaredTestids(screens) {
       walk(a.children);
     }
   }
-  for (const s of screens) walk(s.actions);
+  for (const s of screens) {
+    walk(s.actions);
+    for (const t of s.non_action_testids ?? []) declared.add(t);
+  }
   return declared;
 }
 
@@ -315,8 +318,9 @@ async function main() {
   const names = loadNames(APP_DIR);
   const unmapped = findUnmapped(doc, names);
   if (unmapped.length) {
-    console.warn(`WARN: unmapped testids (${unmapped.length}):`);
-    for (const id of unmapped) console.warn(`  WARN unmapped testid "${id}"`);
+    console.error(`ERROR: 미분류 testid ${unmapped.length}개 — yaml 에 액션 또는 non_action_testids 로 선언하세요.`);
+    for (const id of unmapped) console.error(`  UNMAPPED "${id}"`);
+    process.exit(1);
   }
 
   fs.mkdirSync(path.dirname(BUILD_JSON), { recursive: true });
