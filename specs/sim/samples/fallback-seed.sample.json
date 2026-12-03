@@ -1,0 +1,27 @@
+{
+  "id": "sample-fallback-seed",
+  "title": "fallback_seed 샘플 (스키마 검증용)",
+  "version": "1",
+  "lanes": [
+    { "id": "app", "kind": "web", "label": "앱 화면", "mount": { "url": "http://127.0.0.1:${port}/" } }
+  ],
+  "boot": {
+    "cmd": "bash scripts/sim-boot-sample.sh --port ${port} --db-tag sim",
+    "ready_signal": "READY ${port} ${sha7}",
+    "cold_time_sec": 60
+  },
+  "flows": [
+    { "path": "flow/sample.yaml", "scope": "fallback_seed 모드 샘플" }
+  ],
+  "data_source": {
+    "fallback_seed": {
+      "cmd": "node ${app_dir}/scripts/seed-demo.cjs --db ${db_name}",
+      "label": "개발 DB 복사 아님 — 데모 데이터"
+    },
+    "select": { "rule": "env_file_exists_then_devdb_copy_else_fallback_seed" },
+    "ephemeral_db": {
+      "name_template": "${app_id}_${db_tag}_${port}_${ts}",
+      "teardown": "drop"
+    }
+  }
+}

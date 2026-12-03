@@ -1,0 +1,33 @@
+{
+  "id": "grownest-parent-child",
+  "title": "GrowNest 부모·아이 화면 (설계심 어댑터 모의)",
+  "version": "1",
+  "lanes": [
+    { "id": "parent", "kind": "web", "label": "부모 화면", "mount": { "url": "http://127.0.0.1:${port}/" } },
+    { "id": "child",  "kind": "web", "label": "아이 화면",  "mount": { "url": "http://127.0.0.1:${port}/" } }
+  ],
+  "boot": {
+    "cmd": "bash scripts/sim-boot-grownest.sh --port ${port} --db-tag sim --ref ${ref:-origin/main}",
+    "ready_signal": "READY ${port} ${sha7}",
+    "cold_time_sec": 90
+  },
+  "flows": [
+    { "path": "flow/parent-child-sync.yaml", "scope": "GrowNest 2-레인 전제" }
+  ],
+  "data_source": {
+    "devdb_copy": {
+      "env_file": "${HOME}/.curiocity/grownest-dev-db.env",
+      "env_key": "DEV_DATABASE_URL",
+      "dumper": "pg_dump_auto",
+      "assert_counts": ["mission", "activity"]
+    },
+    "fallback_seed": {
+      "cmd": "node ${app_dir}/scripts/seed-demo.cjs --db ${db_name}",
+      "label": "개발 DB 복사 아님 — 데모 가족 1세트"
+    },
+    "select": { "rule": "env_file_exists_then_devdb_copy_else_fallback_seed" },
+    "ephemeral_db": {
+      "name_template": "${app_id}_${db_tag}_${port}_${ts}"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "sample-devdb-copy",
+  "title": "devdb_copy 샘플 (스키마 검증용)",
+  "version": "1",
+  "lanes": [
+    { "id": "app", "kind": "web", "label": "앱 화면", "mount": { "url": "http://127.0.0.1:${port}/" } }
+  ],
+  "boot": {
+    "cmd": "bash scripts/sim-boot-sample.sh --port ${port} --db-tag sim",
+    "ready_signal": "READY ${port} ${sha7}",
+    "cold_time_sec": 60
+  },
+  "flows": [
+    { "path": "flow/sample.yaml", "scope": "devdb_copy 모드 샘플" }
+  ],
+  "data_source": {
+    "devdb_copy": {
+      "env_file": "${HOME}/.curiocity/dev-db.env",
+      "env_key": "DEV_DATABASE_URL",
+      "dumper": "pg_dump_auto",
+      "assert_counts": ["product", "region"],
+      "compat_filters": [
+        {
+          "from": ">= 17",
+          "to": "<= 16",
+          "remove_sql_prefix": ["SET transaction_timeout"]
+        }
+      ]
+    },
+    "fallback_seed": {
+      "cmd": "tsx ${app_dir}/seed/seed.ts --db ${db_name}",
+      "label": "개발 DB 복사 아님 — 시험 상품"
+    },
+    "select": { "rule": "env_file_exists_then_devdb_copy_else_fallback_seed" },
+    "ephemeral_db": {
+      "name_template": "${app_id}_${db_tag}_${port}_${ts}",
+      "teardown": "drop"
+    }
+  }
+}

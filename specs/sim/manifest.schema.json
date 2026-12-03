@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curiocity.dev/sim/manifest.schema.json",
   "title": "sim app manifest",
-  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). v0.3 — M0-1201-L · bootstrap 블록 정식 편입. 앱을 로그인·페어링된 상태로 시작하기 위한 사전 주입 선언 표준화 (헌장 B2·A5·A4·D1). v0.2 — M0-1201-I · 두 어댑터(sample-toy · meros-pos-cd) 실증 반영.",
+  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). v0.6 — M1-1203-A · data_source · app_fixtures · proposal_run 블록 추가 (공통 스키마에 커머스 개념 금지 · Kyu 결정 12-03). v0.3 — M0-1201-L · bootstrap 블록 정식 편입. v0.2 — M0-1201-I · 두 어댑터(sample-toy · meros-pos-cd) 실증 반영.",
   "type": "object",
   "required": ["id", "title", "version", "lanes", "boot", "flows"],
   "additionalProperties": false,
@@ -114,6 +114,19 @@
           "status": { "type": "string", "description": "초기 상태 (기본 '미확인')." }
         }
       }
+    },
+    "data_source": {
+      "$ref": "#/$defs/data_source",
+      "description": "데이터 출처 선언 (devdb_copy · fallback_seed · select · ephemeral_db). 코어가 읽어 어댑터 스크립트로 전달. 앱 무관 공통 칸만 — region/currency/store 금지."
+    },
+    "app_fixtures": {
+      "type": "object",
+      "description": "앱 전용 준비값. 코어가 해석하지 않는 자유 객체. region·currency·store 등 커머스/앱 전용 개념은 여기에 — 공통 스키마에 넣지 않음 (Kyu 결정 12-03).",
+      "additionalProperties": true
+    },
+    "proposal_run": {
+      "$ref": "#/$defs/proposal_run",
+      "description": "AI 제안 실행 자리 (R-β3 · sim-ai-proposal 연결 · 본 버전은 선언 자리만 · 실 구현은 sim-ai-proposal R-β3-a)."
     }
   },
   "$defs": {
@@ -365,6 +378,136 @@
               "step_hint": { "type": "string" }
             }
           }
+        }
+      }
+    },
+    "data_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "데이터 출처 선언. 앱 무관 공통 필드만 — region/currency/store 등 커머스/앱 전용 개념 금지.",
+      "properties": {
+        "devdb_copy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "개발 DB 복사 모드 (Kyu 결정 12-02). env_file 존재 시 활성.",
+          "properties": {
+            "env_file": {
+              "type": "string",
+              "description": "DB URL 환경변수 파일 경로 (권한 600 강제). placeholder: ${HOME}."
+            },
+            "env_key": {
+              "type": "string",
+              "description": "파일 안의 환경변수 키 (한 줄만 safe-parse)."
+            },
+            "dumper": {
+              "type": "string",
+              "enum": ["pg_dump_auto"],
+              "description": "pg_dump 서버-메이저 자동 감지 (M2-1202-G). 로컬 하위면 compat_filters 적용."
+            },
+            "assert_counts": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "복원 후 행 수 단언할 테이블 목록 (앱이 선언). 행 수 ≠ 원본 → fail-loud."
+            },
+            "compat_filters": {
+              "type": "array",
+              "description": "서버 메이저 차이에 따른 SQL 호환 필터 목록.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "from": { "type": "string", "description": "서버 버전 조건 (예: '>= 17')." },
+                  "to":   { "type": "string", "description": "로컬 버전 조건 (예: '<= 16')." },
+                  "remove_sql_prefix": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "dump SQL 에서 제거할 문 접두사 목록 (예: 'SET transaction_timeout')."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "fallback_seed": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "devdb_copy 불가 시 실행할 앱 전용 시드 선언.",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "description": "시드 실행 명령. placeholder: ${app_dir}, ${db_name}."
+            },
+            "label": {
+              "type": "string",
+              "description": "사용자 노출 레이블 (셸 머리 배지). 예: '개발 DB 복사 아님 — 시험 상품'."
+            }
+          }
+        },
+        "select": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "data_source 선택 규칙 선언.",
+          "properties": {
+            "rule": {
+              "type": "string",
+              "enum": ["env_file_exists_then_devdb_copy_else_fallback_seed"],
+              "description": "현재 지원 규칙 1종: env_file 존재 시 devdb_copy, 없으면 fallback_seed."
+            }
+          }
+        },
+        "ephemeral_db": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "매 실행 1회성 DB 선언 (D1). teardown 시 삭제.",
+          "properties": {
+            "name_template": {
+              "type": "string",
+              "description": "DB 이름 템플릿. placeholder: ${app_id}, ${db_tag}, ${port}, ${ts}."
+            },
+            "teardown": {
+              "type": "string",
+              "enum": ["drop"],
+              "description": "종료 시 처리. drop: DB 삭제."
+            }
+          }
+        }
+      }
+    },
+    "proposal_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "AI 제안 실행 선언 (R-β3 · sim-ai-proposal 연결). 본 버전은 자리만 — 실 구현은 sim-ai-proposal R-β3-a.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["worktree"],
+          "description": "worktree: 제안 브랜치를 worktree 로 기동 (overlay/preview_url 폐기)."
+        },
+        "base_cmd": {
+          "type": "string",
+          "description": "기본 기동 명령 템플릿 (placeholder: ${manifest})."
+        },
+        "branch_env": {
+          "type": "string",
+          "description": "제안 브랜치 ref 를 주입할 환경변수명 (예: 'SIM_BRANCH')."
+        },
+        "port_env": {
+          "type": "string",
+          "description": "포트 목록 환경변수명 (예: 'SIM_PORTS')."
+        },
+        "max_live": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "동시 최대 제안 기동 수 (집 iMac 자원 고려)."
+        },
+        "data_source": {
+          "type": "string",
+          "description": "재사용할 data_source 블록 참조 (예: '${data_source}')."
+        },
+        "ttl_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "제안 기동 유효 시간 (시간 단위)."
         }
       }
     }
