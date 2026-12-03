@@ -4,6 +4,50 @@
 
 ---
 
+## v0.7 — 2026-12-03 · M0-1203-K
+
+W-1 웹훅 선언 라운드 — 매니페스트 스키마에 `external_callbacks` 블록 추가 · **required 편입**. 동작 변화 0.
+
+**배경**: `plans/sim-webhook-20261203.md` §3.1 · R055 (Kyu 12-03 14:44) — "앱이 설계심에 붙을 때 외부 inbound webhook 여부와 전달 방식을 반드시 선언하게 한다."  
+공통 스키마에 커머스/결제 전용 개념은 넣지 않는 §2.2 원칙 그대로. `external_callbacks` 는 앱 무관 공통 칸 (어느 앱에나 inbound webhook 개념이 있을 수 있음).
+
+### 신규 필드 — 최상위 (1, required)
+
+| 필드 | 타입 | 선택/필수 | 쓰임 |
+|---|---|---|---|
+| `external_callbacks` | `$defs/external_callback_item[]` | **필수** (빈 배열 허용) | 앱이 외부로부터 받는 inbound webhook 목록. 없으면 `[]` 로 명시. 비어 있지 않으면 각 항목의 `sim_delivery.mode` 필수. |
+
+### 신규 $defs (4)
+
+| $def | 쓰임 |
+|---|---|
+| `external_callback_item` | webhook 1건 선언. `name`(kebab-case) · `source` · `path` · `verification` · `sim_delivery` required. `retry_policy` 선택. |
+| `ext_callback_verification` | 서명/토큰 검증. `kind` enum: `shared_token` \| `hmac_sha256` \| `mtls` \| `none`. `header` · `env` 선택. |
+| `ext_callback_sim_delivery` | 설계심 전달 방식. `mode` required. enum: `worker_fanout` \| `relay_shim` \| `tunnel_direct` \| `none`. `public_url_env` · `fanout_target_env` · `idempotent` 선택. |
+| `ext_callback_retry_policy` | 재시도 정책 선언 (참조용 · 코어 직접 참조 없음). `strategy` · `max_attempts` · `from` 전부 선택. |
+
+### sim-schema-check 룰 추가 (W-2)
+
+`scripts/sim-schema-check.sh` 에 2개 룰 추가 (report 모드 유지 · W-3 뒤 enforce 전환):
+
+1. 매니페스트에 `external_callbacks` 키 없음 → `missing required fields: external_callbacks` 보고 (기존 required 검사 경로).
+2. `external_callbacks` 항목이 있는데 `sim_delivery.mode` 가 enum 밖 → `external_callbacks[i].sim_delivery.mode "X" must be one of: worker_fanout | relay_shim | tunnel_direct | none` 보고.
+
+### 거부
+
+- `external_callbacks` 에 Xendit/결제/커머스 전용 필드 직접 추가 ✗ — 앱 전용 개념. `app_fixtures` 에 넣을 것.
+- `sim_delivery.mode: none` 도 enum 허용 (있는데 설계심에서 안 받겠다는 의사 표현) — 단, `sim-naming-check` 에서 경고 표시 (추후 W-7).
+
+### 검증
+
+- `specs/sim/samples/external-callbacks-xendit.sample.json` → **PASS** (`mode: worker_fanout` · 모든 required 포함).
+- `specs/sim/samples/external-callbacks-empty.sample.json` → **PASS** (`external_callbacks: []` · 빈 배열 허용).
+- `bash scripts/sim-schema-check.sh` → **3 위반** (기존 3개 앱 `external_callbacks missing` · report 모드 · exit 0 ✓).
+
+근거: `plans/sim-webhook-20261203.md` §3.1 · §3.2 · 헌장 **B2 · A4 · H1 ④**.
+
+---
+
 ## v0.6 — 2026-12-03 · M1-1203-A
 
 P-1 플랫폼 라운드 — 매니페스트 스키마에 `data_source` · `app_fixtures` · `proposal_run` 블록 추가. 동작 변화 0.

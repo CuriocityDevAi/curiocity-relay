@@ -1,0 +1,17 @@
+{
+  "id": "sample-no-cb",
+  "title": "external_callbacks 샘플 — 없음 (inbound webhook 0건) (스키마 검증용)",
+  "version": "1",
+  "lanes": [
+    { "id": "app", "kind": "web", "label": "앱 화면", "mount": { "url": "http://127.0.0.1:${port}/" } }
+  ],
+  "boot": {
+    "cmd": "bash scripts/sim-boot-sample.sh --port ${port}",
+    "ready_signal": "READY ${port} ${sha7}",
+    "cold_time_sec": 60
+  },
+  "flows": [
+    { "path": "flow/sample.yaml", "scope": "webhook 없는 toy 앱 샘플" }
+  ],
+  "external_callbacks": []
+}
