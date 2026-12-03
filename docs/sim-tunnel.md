@@ -130,18 +130,71 @@ Xendit 은 `2xx` 가 아닌 응답을 받으면 exponential backoff 으로 최�
 
 ---
 
-## 7. 자동 연결 권장안 — sim-boot 사이드카 방식
+## 7. 백그라운드 모드 · PID 파일 · 고아 프로세스 방지
 
-설계심 세션 시작 시 `scripts/sim-boot.sh` 가 `scripts/sim-tunnel.sh` 를 사이드카로 함께 띄우는 방식을 권장한다.
+### 7-1. 백그라운드 실행
+
+```sh
+bash scripts/sim-tunnel.sh --background [--port 8093]
+```
+
+- `~/.hub-runner/sim-boot/tunnel.pid` 에 cloudflared PID 를 기록한다.
+- **기존 PID 살아 있으면 재사용** (exit 0, 터널 이미 가동 중 메시지만 출력).
+- **기존 PID 죽어 있으면** PID 파일을 삭제하고 새로 시작 (고아 PID 파일 자동 정리).
+
+### 7-2. 종료
+
+```sh
+bash scripts/sim-tunnel.sh --stop
+```
+
+PID 파일을 읽어 프로세스를 종료하고 PID 파일을 삭제한다.
+종료 후 고아 프로세스 수를 출력한다 (기대값 0).
+
+### 7-3. 호출 측 `trap` 패턴 (sim-boot 에서 쓰는 방법)
+
+sim-boot-storeport.sh 처럼 설계심을 종료할 때 터널도 함께 꺼지게 하려면:
+
+```sh
+# 터널 백그라운드 시작
+bash scripts/sim-tunnel.sh --background --port "$PORT"
+
+# EXIT · INT · TERM 신호 수신 시 터널도 함께 종료
+trap 'bash scripts/sim-tunnel.sh --stop' EXIT INT TERM
+```
+
+> `trap ... EXIT` 는 정상 종료·오류 종료 모두 실행된다.
+> `INT`(Ctrl+C) 와 `TERM`(kill) 도 함께 등록해 모든 종료 경로를 커버한다.
+
+### 7-4. 고아 프로세스 확인
+
+터널을 종료한 뒤 아래 명령어로 cloudflared 프로세스가 0개인지 확인한다:
+
+```sh
+pgrep -f cloudflared
+# 출력 없으면 고아 0 · 출력 있으면 직접 kill
+```
+
+강제 정리 (비상용):
+
+```sh
+pkill -f "cloudflared tunnel" && echo "정리 완료"
+pgrep -f cloudflared   # 재확인: 출력 없어야 함
+```
+
+### 7-5. sim-boot 사이드카 방식 (권장)
+
+설계심 세션 시작 시 `scripts/sim-boot.sh` 가 `scripts/sim-tunnel.sh --background` 를
+사이드카로 함께 띄우는 방식을 권장한다.
 
 **이유**: launchd plist 로 항상 켜두면 설계심을 쓰지 않는 시간에도 터널이 살아 있어
-불필요하게 Cloudflare 연결을 점유한다. sim-boot 와 같이 뜨고 같이 꺼지는 편이 단순하다.
+불필요하게 Cloudflare 연결을 점유한다. sim-boot 와 같이 뜨고 같이 꺼지는 편이 단순하고
+고아 프로세스 위험이 없다.
 
-**실제 연결 코드는 W-5 머지 뒤** `scripts/sim-boot-storeport.sh` 에 추가된다.
 연결 지점은 `~/.hub-runner/sim-boot/p8093-webhook-url.txt` 사이드카 파일이다:
 
 ```sh
-# scripts/sim-boot-storeport.sh 에 추가 예정 (W-5 뒤)
+# scripts/sim-boot-storeport.sh 에서 사용
 WEBHOOK_URL_FILE="${HOME}/.hub-runner/sim-boot/p8093-webhook-url.txt"
 if [ -f "$WEBHOOK_URL_FILE" ]; then
   SIM_PUBLIC_WEBHOOK_URL="$(cat "$WEBHOOK_URL_FILE")"
