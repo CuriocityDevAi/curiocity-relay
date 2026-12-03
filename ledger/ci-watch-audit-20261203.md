@@ -49,3 +49,54 @@ ci-watch 값 출처: `ci-watch-state` 브랜치 `state.json` (스냅샷 _fetched
 - [이월] 모델 이중 기록 (started ≠ done ≠ all.json) (scripts/hub-runner.mjs)
 - [이월] 열린 PR ci-summary ❌ 표시 (fork #332 · storeport #534)
 - [이월] pipeline hub="?" · claim_push_alert 미삭제 · jsonl 시간 역순 (scripts/hub-runner.mjs)
+
+## 오후 (16:42 WIB · 09:42Z 기준)
+
+ci-watch 값 출처: `ci-watch-state` 브랜치 `state.json` (_fetchedAt 09:41:47Z · **여전히 v1.29** · allJson at 09:41:40Z)
+1차 출처: relay main `status/claims` 커밋 이력(04:40Z 이후 76커밋) + `status/claims/R0-1203-J.json` · `status/ci/2026-12-03.jsonl` · `status/ci/runner-restarts-2026-12-03.jsonl` · `status/ci-box/imac.json`(ts 09:38:26Z · heartbeat 커밋 09:39:05Z) · `status/hubs.json` · `runner-status/all.json`(at 09:41:40Z) · GitHub PR(storeport #535·#534 · fork #336·#337~#340 · relay #147~#161) ci-summary·리뷰 코멘트
+
+결과: **일치 7 / 불일치 7** (+ 이상 조합 8)
+
+| 항목 | 1차 출처 값 | ci-watch 값 | 판정 | 불일치 원인 추정 |
+|---|---|---|---|---|
+| 진행 중 프롬프트 | 0건 (마지막 started M2-1203-O 09:27:39Z → 09:39:09Z done · 이후 started 없음) | 진행 0 · claimStartedCount 0 | 일치 | — |
+| 허브별 상태 | m0·m1·m2·m3·r0 전부 쉼 (all.json current 전부 null) · 큐 대기 없음 | 전부 — · hubPending 빈칸 | 일치 | — |
+| 막힌(blocked) 프롬프트 | **R0-1203-J blocked · blocked_by=kyu** (06:02:57Z · pane busy 재시도 소진 · 이후 재발부 없음 · r0 3시간 40분째 쉼) | 표시·주의 없음 | **불일치** | ci-watch 가 blocked claim 을 화면에 안 올림 (진행·완료만 셈) |
+| 오늘 완료 프롬프트 | **약 71 done + 2 blocked** (오전 33 + 오후 38 · blocked M1-1202-K·R0-1203-J) | todayTimeline **57건** | **불일치** | ① 1202 ID 7건 누락(이월) ② started 없는 1203 6건 누락(M0-A·M1-A·M1-I·M2-F·M3-C·R0-F) ③ **started 가 있는데도 빠진 2건** M1-1203-L(08:08→08:12Z) · M2-1203-N(09:11→09:13Z) — 원인 미상 |
+| 허브 모델 표시 | started 메모: M0-1203-I·J·K·L **sonnet** · M1-1203-J · M3-1203-F·G·I·N **opus** | timeline: M0 전부 opus · M1·M3 전부 sonnet | **불일치** | 이월 — started 와 done/all.json 모델 값이 다름 |
+| 아이맥 heartbeat 나이 | 약 3분 (ts 09:38:26Z · health=ok · listener 4 · worker 0 · 디스크 88GB) | 경고 없음 | 일치 | — |
+| 러너 응답 나이 | 1분 미만 (all.json at 09:41:40Z · last_error 없음 · git_state 정상) | heartbeat 0분전 · 러너 경보 없음 | 일치 | — |
+| 러너·ci-watch 버전 | 러너 v8.8.0 · tower 최신 **v1.38 이상** (relay #150 v1.38 → #151·#152 추가 머지) | **v1.29** · versionNote "최신 내용 다름" | **불일치** | 오전과 같음 — 옛 ci-watch 프로세스가 아직 state.json 을 씀 |
+| CI 대기(큐) | **fork #336 CI 04:48Z 부터 · storeport #535 ci 05:55Z 부터 ⏳ (약 5시간)** · ci_runners 8대 전부 online·busy=false | 대기 fork#336 294분 · storeport#535 225분 · "CI 멈춤 의심" 경보 | 일치 | — (경보 맞음 · 원인은 아래 이상 조합 1) |
+| CI 진행 | 진행 0 (ci_runners busy 0 · imac worker 0 · all.json in_progress 빈칸) | runState 에 **fork #312 e2e·unit-tests 진행 5504분** · "잡 5504분 경과" 경보 | **불일치** | 유령 잡 #312 (이월 · v1.29 runState) |
+| 오늘 CI 잡 수 | 오전 이후 storeport #534 재실행 7잡(heavy-mac-pos 15분46초 ✅) + fork #337·#338·#339·#340 PR CI·머지 CI(#340 만 8잡 · playwright 7분12초) 등 **수십 잡** | mac-heavy 4 · mac-light 8 (**오전과 숫자 똑같음**) · jsonl_added 0 | **불일치** | CI 잡 수집이 03:01Z 이후 멈춤 — jsonl 마지막 줄 03:01:23Z · fork 잡은 오늘 0건 |
+| CI 결과 | 오늘 머지 storeport #534 ✅(05:34Z 재실행 초록 → 05:42Z 머지) · fork #337·#338·#339·#340 · #340 ✅ all green · relay 10건 / open storeport #535 ⏳(+R0 REQUEST_CHANGES) · #530 · fork #336 ⏳ · relay #158·#160·#161 | lastCiByRepo storeport success 08:58Z · fork success 08:13Z | 일치 | 결과는 맞음 · 단 근거가 여전히 ci-summary 워크플로(이월) |
+| main CI 경보 | fork #340(master CI 수정 · PR CI 전부 초록)이 08:02Z 머지 → 오전 빨강 원인 해소 | runnerAlerts 비어 있음 | 일치 | — |
+| 러너 재시작 실패 | all.json gh_runner_alert 09:28:46Z — mac-heavy svc.sh stop·start **2회 연속 실패** (runner-restarts jsonl 에는 기록 없음) | 표시 없음 | **불일치** | ci-watch 가 gh_runner_alert 를 안 읽음 · 러너도 jsonl 에 안 남김 |
+
+참고: Actions check-runs 직접 조회는 계속 커넥터 403 → PR ci-summary 코멘트 기준.
+
+### 말이 안 되는 조합
+
+1. **러너 8대가 놀고 있는데 heavy 잡 2개가 5시간 대기** — 두 PR(fork #336 · storeport #535)이 바로 "heavy iMac 우선" 라우팅을 바꾸는 M1-1203-G PR 자신 → 바뀐 runs_on 라벨을 받을 러너가 없어 영원히 대기하는 것으로 추정 · 워치독은 러너 탓으로 보고 svc 재시작을 시도하다 2회 실패. storeport #535 는 R0 리뷰 REQUEST_CHANGES(필수 체크명 heavy-mac-pos/cd 가 사라져 머지 후 전 PR 막힘)도 걸려 있음
+2. **같은 화면 모순** — ci-watch 머리줄 "진행 0" 인데 CI 큐 칸에는 iMac 에서 #312 가 돌고 있다고(⠋) 표시
+3. 머리줄 "✔오늘 12" 는 CI 잡 수인데 "오늘 완료 12" 제목으로 붙어 프롬프트 완료 수(약 71)로 읽힘
+4. iMac load_1 13.5 인데 CI worker 0 · 진행 0 (CI 외 무거운 일이 iMac 에서 돌고 있음)
+5. MBP 메모리 used 15.83/16GB · swap 15.6GB 인데 pressure "normal"
+6. relay `status/hubs.json` 은 6허브(n0·t0·m0·k0·k1·k2)만 — 실제 쓰는 m1·m2·m3·r0 없음 · 러너 로그는 "10 hubs rewritten" 인데 auto 커밋 "(6 hubs · K1-0915-D)" 가 다시 덮는 것으로 보임
+7. M0-1203-M 은 elapsed=60m(실행 상한) 도달 → "복구 shell-pane" 으로 done 처리 · timeline 에선 정상 완료처럼 보임
+8. 시간 역순 이월 — CI jsonl skipped 줄 completed < started · runner-restarts jsonl 23:19Z 줄이 23:13Z 줄 앞 · claim_push_alert R0-1130-T 그대로
+
+### 고칠 것 (허브 발부는 메인 오케 창에서)
+
+- **[신규·급] heavy CI 5시간 정체** — fork #336 · storeport #535 (M1-1203-G 라우팅 PR) 의 runs_on 라벨과 실제 러너 라벨 대조 · 필요하면 두 PR CI 취소 (route-heavy.sh · route-fork.sh · ci.yml)
+- **[신규·급] R0-1203-J blocked(blocked_by=kyu)** — pane busy 로 3시간 40분째 멈춤 · 재발부 또는 폐기 결정 필요
+- **[신규] ci-watch 가 blocked claim · gh_runner_alert 를 안 보여줌** (tower 주의 칸)
+- **[신규] CI 잡 수집 03:01Z 이후 멈춤** (jsonl_added 0 · hub-runner ci 수집부)
+- **[신규] started 있는데 timeline 누락 2건** M1-1203-L · M2-1203-N (tower todayTimeline)
+- **[신규] relay status/hubs.json 6허브만** — K1-0915-D auto 빌더가 m1·m2·m3·r0 를 빼고 덮어씀 (status 빌드 워크플로)
+- **[신규] svc 재시작 실패가 runner-restarts jsonl 에 안 남음** (hub-runner gh-watchdog)
+- [이월·재발] ci-watch v1.29 → 최신 tower 하나만 기동 (Mac launchd·기동 스크립트)
+- [이월] 유령 잡 #312 · "진행 0" 과 CI 큐 ⠋ 모순 (tower runState)
+- [이월] 오늘 = ID 날짜 · started 없는 프롬프트 누락 (tower todayTimeline)
+- [이월] 모델 이중 기록 · lastCiByRepo ci-summary 근거 · jsonl 시간 역순 · claim_push_alert (hub-runner.mjs · tower)
