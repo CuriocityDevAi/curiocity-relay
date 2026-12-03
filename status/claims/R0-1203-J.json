@@ -1,8 +1,7 @@
 {
   "id": "R0-1203-J",
   "hub": "r0",
-  "state": "blocked",
-  "at": "2026-12-03T06:02:57.537Z",
-  "note": "pane busy (2nd · 재시도 소진) · runner-v8.8.0 cmux-split · dispatch=pane-busy · initial=claude · last=unknown · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1203-J.log",
-  "blocked_by": "kyu"
+  "state": "done",
+  "at": "2026-12-03T14:06:24.000Z",
+  "note": "오케 폐기 마감 · 대상 fork #337 은 다른 허브 교차 리뷰로 이미 머지됨 · R0 창은 Kyu 확인 결과 claude 종료 상태(21:06) · 막힘 해제"
 }
