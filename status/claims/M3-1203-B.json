@@ -1,7 +1,7 @@
 {
   "id": "M3-1203-B",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-03T02:56:46.150Z",
-  "note": "runner-v8.8.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1203-B.log"
+  "state": "done",
+  "at": "2026-12-03T03:57:20.750Z",
+  "note": "runner-v8.8.0 복구 shell-pane · relay 리포트 확인 · elapsed=61m · report_src=legacy-root"
 }
