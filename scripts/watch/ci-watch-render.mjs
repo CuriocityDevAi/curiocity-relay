@@ -794,6 +794,9 @@ export function renderLayout(data) {
     mbpPT = null,
     imacPR = null,
     imacPT = null,
+    // M2-1203-F: 전체 선택 커서 — 진행 중 행 / CI 결과 행 인덱스
+    selectedInProgIdx = -1,
+    selectedCiIdx = -1,
   } = data;
 
   const W = Math.max(terminalWidth, 60);
@@ -1013,7 +1016,8 @@ export function renderLayout(data) {
   const inProgressTitle = `─ 진행 중 (${totalInProgress}) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 진행 중 (${totalInProgress}) `)));
   lines.push(col(inProgressTitle, C.bold));
 
-  for (const c of pipelinePrompts) {
+  for (let _pi = 0; _pi < pipelinePrompts.length; _pi++) {
+    const c = pipelinePrompts[_pi];
     const level = c.level || 'green';
     const colCode = level === 'red' ? C.red : level === 'yellow' ? C.yellow : C.green;
     const mark = c.mark || (level === 'red' ? '■' : level === 'yellow' ? '▲' : '●');
@@ -1028,9 +1032,13 @@ export function renderLayout(data) {
     // 고정 영역: mark(1) + ' ' + id(12) + ' ' + hub(2) + '  ' + strip(9) + '  ' + stage(6) + '  ' + age(5) + '  ' + pr(10) + '  '
     const FIXED = 1 + 1 + 12 + 1 + 2 + 2 + 9 + 2 + 6 + 2 + 5 + 2 + 10 + 2;
     const title = truncateWidth(c.title || '', Math.max(4, W - FIXED - 2));
-    lines.push(
-      `  ${colCode}${mark}${C.reset} ${idPad} ${hubPad}  ${strip}  ${stage}  ${agePad}  ${prPad}  ${colCode}${title}${C.reset}`
-    );
+    const rowLine = `  ${colCode}${mark}${C.reset} ${idPad} ${hubPad}  ${strip}  ${stage}  ${agePad}  ${prPad}  ${colCode}${title}${C.reset}`;
+    // M2-1203-F: 선택 행 전체 반전 강조
+    if (_pi === selectedInProgIdx) {
+      lines.push('\x1b[7m' + stripAnsi(rowLine) + '\x1b[0m');
+    } else {
+      lines.push(rowLine);
+    }
     if (level === 'red' && c.reason) {
       const reason = truncateWidth(c.reason, Math.max(4, W - 8));
       lines.push(`    ${colCode}└ ${reason}${C.reset}`);
@@ -1050,22 +1058,30 @@ export function renderLayout(data) {
   lines.push(col(doneTitle, C.bold));
 
   if (lastCiByRepo && lastCiByRepo.length > 0) {
-    for (const item of lastCiByRepo) {
+    for (let _ci = 0; _ci < lastCiByRepo.length; _ci++) {
+      const item = lastCiByRepo[_ci];
       const shortRepo = fmtRepoShort(item.repo);
+      let ciRowLine;
       if (!item.completed_at) {
-        lines.push(`  ${shortRepo.padEnd(10)}  ${col('데이터 없음', C.dim)}`);
-        continue;
+        ciRowLine = `  ${shortRepo.padEnd(10)}  ${col('데이터 없음', C.dim)}`;
+      } else {
+        const minsAgo = Math.round((Date.now() - new Date(item.completed_at).getTime()) / 60_000);
+        const wibTime = new Date(item.completed_at).toLocaleString('en', {
+          timeZone: 'Asia/Jakarta', hour12: false, hour: '2-digit', minute: '2-digit',
+        });
+        const resIcon = item.conclusion === 'success' ? col('✔', C.green)
+          : item.conclusion === 'failure' ? col('✗', C.red)
+          : col(item.conclusion || '?', C.dim);
+        const wf = (item.workflow || '-').slice(0, 20);
+        const mc = minsAgo > 30 ? C.red : minsAgo > 15 ? C.yellow : '';
+        ciRowLine = `  ${shortRepo.padEnd(10)}  ${wibTime} WIB  (${mc}${minsAgo}분 전${C.reset})  ${resIcon}  ${wf}`;
       }
-      const minsAgo = Math.round((Date.now() - new Date(item.completed_at).getTime()) / 60_000);
-      const wibTime = new Date(item.completed_at).toLocaleString('en', {
-        timeZone: 'Asia/Jakarta', hour12: false, hour: '2-digit', minute: '2-digit',
-      });
-      const resIcon = item.conclusion === 'success' ? col('✔', C.green)
-        : item.conclusion === 'failure' ? col('✗', C.red)
-        : col(item.conclusion || '?', C.dim);
-      const wf = (item.workflow || '-').slice(0, 20);
-      const mc = minsAgo > 30 ? C.red : minsAgo > 15 ? C.yellow : '';
-      lines.push(`  ${shortRepo.padEnd(10)}  ${wibTime} WIB  (${mc}${minsAgo}분 전${C.reset})  ${resIcon}  ${wf}`);
+      // M2-1203-F: 선택 행 전체 반전 강조
+      if (_ci === selectedCiIdx) {
+        lines.push('\x1b[7m' + stripAnsi(ciRowLine) + '\x1b[0m');
+      } else {
+        lines.push(ciRowLine);
+      }
     }
   }
 
