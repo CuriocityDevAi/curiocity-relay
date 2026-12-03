@@ -26,6 +26,15 @@ export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
 // R6: 분류 필터 순환 목록 (plan §7.3)
 export const CAT_LIST = ['설계심', 'POS', '손님화면', 'storeport', 'Admin', '러너·CI', '방법론', '기타'];
 
+// M2-1203-H: anomaly 코드 → 한글 레이블 (상세 화면·행 표시 공용)
+export const ANOMALY_KO = {
+  'issued·no-queue': '큐 연결 없음',
+  'done·no-pr':      'PR 연결 없음',
+  'hold·running':    '보류인데 진행 중',
+  'hold·stale':      '보류 7일+',
+  'nudged·still':    '재언급 후 미발부',
+};
+
 /** M2-1203-F: 현재 필터/정렬 기준으로 화면에 보이는 req 행 수. */
 export function computeShownReqsCount(data, filterCat = null) {
   if (!data?.ok) return 0;
@@ -81,6 +90,76 @@ export function scanIssuedIds(repoRoot) {
   return issued;
 }
 
+// M2-1203-H: 프롬프트 본문에서 R-ref 추출 (범위 R001~R034 + 단독 R번호).
+export function extractReqRefsFromText(text) {
+  const refs = new Set();
+  for (const m of String(text).matchAll(/R(\d{3})~R(\d{3})/g)) {
+    const start = parseInt(m[1], 10);
+    const end   = parseInt(m[2], 10);
+    for (let i = start; i <= Math.min(end, start + 50); i++) {
+      refs.add('R' + String(i).padStart(3, '0'));
+    }
+  }
+  for (const m of String(text).matchAll(/\bR(\d{3})\b/g)) {
+    refs.add('R' + m[1]);
+  }
+  return refs;
+}
+
+// M2-1203-H: events reason 에 #\d+ 또는 PR# 가 있으면 해당 req 는 PR 연결 있음으로 간주.
+export function buildLinkedPrIdsFromEvents(events) {
+  const linked = new Set();
+  for (const ev of (events || [])) {
+    if (!ev.id || !ev.reason) continue;
+    if (/#\d+/.test(ev.reason) || /PR#/.test(ev.reason)) linked.add(ev.id);
+  }
+  return linked;
+}
+
+// M2-1203-H: 큐 파일 이름(R번호.md) + 프롬프트 본문 R-ref + source 경로 일치로 발부 판정.
+export function scanExtendedIssuedIds(repoRoot, reqs) {
+  const issued = scanIssuedIds(repoRoot);
+
+  // req.source → basename (경로#앵커 제거)
+  const sourceFileMap = new Map(); // basename → req.id
+  for (const req of (reqs || [])) {
+    if (!req.source) continue;
+    const bn = req.source.split('#')[0].split('/').pop();
+    if (bn) sourceFileMap.set(bn, req.id);
+  }
+
+  const queueDir = join(repoRoot, 'queue');
+  if (!existsSync(queueDir)) return issued;
+  let hubs;
+  try { hubs = readdirSync(queueDir); } catch { return issued; }
+
+  for (const hub of hubs) {
+    const hubDir = join(queueDir, hub);
+    try { if (!statSync(hubDir).isDirectory()) continue; } catch { continue; }
+    let files;
+    try { files = readdirSync(hubDir); } catch { continue; }
+    for (const f of files) {
+      if (!f.endsWith('.md')) continue;
+      let body;
+      try { body = readFileSync(join(hubDir, f), 'utf8'); } catch { continue; }
+
+      // R-ref 추출 (범위 + 단독)
+      const refs = extractReqRefsFromText(body);
+      for (const rId of refs) {
+        if (!issued.has(rId)) issued.set(rId, `${hub}/ref`);
+      }
+
+      // source 파일 경로 일치
+      for (const [bn, reqId] of sourceFileMap) {
+        if (!issued.has(reqId) && body.includes(bn)) {
+          issued.set(reqId, `${hub}/source`);
+        }
+      }
+    }
+  }
+  return issued;
+}
+
 function gitLastCommit(repoRoot, path) {
   try {
     const out = execFileSync('git',
@@ -99,7 +178,10 @@ function gitLastCommit(repoRoot, path) {
 export function collectReqsData({ repoRoot, nowMs }) {
   const ledger = readLedger(repoRoot);
   if (!ledger.ok) return { ok: false, reason: ledger.reason };
-  const issuedIds = scanIssuedIds(repoRoot);
+  // M2-1203-H: 큐 파일 이름 + 프롬프트 본문 R-ref + source 경로 일치로 발부 판정
+  const issuedIds = scanExtendedIssuedIds(repoRoot, ledger.reqs);
+  // M2-1203-H: events reason 에 #\d+·PR# 가 있으면 PR 연결 있음으로 간주
+  const linkedPrIds = buildLinkedPrIdsFromEvents(ledger.events);
   const ledgerInfo = gitLastCommit(repoRoot, 'ledger/reqs.jsonl');
   const queueInfo = gitLastCommit(repoRoot, 'queue');
   const preTransferMissing = estimatePreTransferMissing(repoRoot, ledger.reqs);
@@ -108,6 +190,7 @@ export function collectReqsData({ repoRoot, nowMs }) {
     reqs: ledger.reqs,
     events: ledger.events,
     issuedIds,
+    linkedPrIds,
     ledgerSha: ledgerInfo?.sha || null,
     ledgerAtMs: ledgerInfo?.atMs || null,
     lastIssueAtMs: queueInfo?.atMs || null,
@@ -322,6 +405,7 @@ export function computeReqAnomalies(reqs, events, ctx) {
 // ─── R4: 신선도 머리줄 ──────────────────────────────────────────────────────
 
 // 순수 함수. R4: lSec > 300 → ⚠ 원장 지연 텍스트 추가 + 노랑. R6: filterCat 표시.
+// M2-1203-H: filterCat=null 도 "전체 (1/N)" 항상 표시.
 export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W, filterCat = null }) {
   const { 미완, 미발부, 보류, redot } = headCounts;
   const headParts = [
@@ -332,9 +416,13 @@ export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, no
     `🔴 ${redot}`,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
+  // M2-1203-H: 전체=1, 각 분류=2~N 으로 항상 표시
+  const catTotal = CAT_LIST.length + 1;
   if (filterCat) {
     const catIdx = CAT_LIST.indexOf(filterCat);
-    headTxt += `  [f] 분류: ${filterCat} (${catIdx + 1}/${CAT_LIST.length})`;
+    headTxt += `  [f] 분류: ${filterCat} (${catIdx + 2}/${catTotal})`;
+  } else {
+    headTxt += `  [f] 분류: 전체 (1/${catTotal})`;
   }
   if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
   const lSec = ageSec(nowMs, ledgerAtMs);
@@ -357,7 +445,8 @@ function padHead(prefix, W) {
 
 // R6: 상세 패널 — req 한 건의 원문 이력·이벤트 이력·대기 이유·출처를 렌더.
 // 없는 칸은 "없음" (지어내지 않기).
-export function renderDetailPanel(req, events, { W = 120 } = {}) {
+// M2-1203-H: anomalies 파라미터 추가 — 경고가 있으면 한글 레이블 1줄 표시.
+export function renderDetailPanel(req, events, { W = 120, anomalies = [] } = {}) {
   if (!req) return [];
   const lines = [];
   const reqEvents = (events || []).filter(e => e.id === req.id);
@@ -374,6 +463,11 @@ export function renderDetailPanel(req, events, { W = 120 } = {}) {
     : st === '보류' ? col(st, C.dim)
     : st;
   lines.push(`  분류: ${req.cat || '없음'}  우선순위: ${req.priority || '없음'}  상태: ${statusColored}`);
+  // M2-1203-H: 경고 한글 레이블 (상세 화면에 뜻 한 줄)
+  if (anomalies.length > 0) {
+    const labels = anomalies.map(c => `⚠${ANOMALY_KO[c] ?? c}`).join(' · ');
+    lines.push(`  ${col(labels, C.red)}`);
+  }
 
   // 날짜 + 출처
   const askedDate = req.asked_at ? String(req.asked_at).slice(0, 10) : '없음';
@@ -448,6 +542,9 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
     filterCat,
   }));
 
+  // ── M2-1203-H: 범례 1줄 ──
+  lines.push('  ' + col('범례: P0=최우선 P1=다음 P2·P3=나중 · ●=Kyu 재언급 횟수 · ⚠=원장 불일치', C.dim));
+
   // ── 오케 줄: 마지막 발부 · 미발부 이유 그룹 · ⚠이유없음 ──
   const orchChunks = [];
   const iSec = ageSec(nowMs, lastIssueAtMs);
@@ -475,8 +572,11 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
   }
 
   // ── R6: 분류 필터 적용 → 정렬 → 커서/상세 ──
+  // M2-1203-H: linkedPrIds 는 collectReqsData 에서 events reason 파싱으로 구축
   const anomalyMap = computeReqAnomalies(reqs, events || [], {
-    issuedIds, claimStates: new Map(), linkedPrIds: new Set(), mergedPrIds: new Set(), nowMs,
+    issuedIds, claimStates: new Map(),
+    linkedPrIds: data.linkedPrIds || new Set(),
+    mergedPrIds: new Set(), nowMs,
   });
   const filtered = filterCat ? reqs.filter(r => r.cat === filterCat) : reqs;
   const sorted = sortReqs(filtered, issuedIds);
@@ -486,7 +586,10 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
   // ── R6: 상세 패널 (detailOpen && 유효 커서) ──
   if (detailOpen && clampedCursor >= 0) {
     const selectedReq = shown[clampedCursor];
-    lines.push(...renderDetailPanel(selectedReq, events || [], { W }));
+    // M2-1203-H: anomalies 전달 → 상세 화면에 한글 경고 1줄
+    lines.push(...renderDetailPanel(selectedReq, events || [], {
+      W, anomalies: anomalyMap.get(selectedReq.id) || [],
+    }));
   } else {
     // ── 8줄 기본 (R4: anomaly 코드 전달 · R6: 커서 하이라이트) ──
     for (let i = 0; i < shown.length; i++) {
@@ -570,8 +673,10 @@ export function renderRow(req, { nowMs, issuedIds, anomalies = [] }) {
   const editCount = req.edit_count || 0;
   const editCell = editCount > 0 ? col(`✎${editCount}`, C.dim) : '';
 
-  // R4: anomaly 코드 — 오른쪽 끝에 ⚠코드 (첫 번째 1개)
-  const anomStr = anomalies.length > 0 ? '  ' + col(`⚠${anomalies[0]}`, C.red) : '';
+  // R4: anomaly — 오른쪽 끝에 ⚠한글레이블 (첫 번째 1개) · M2-1203-H 한글화
+  const anomStr = anomalies.length > 0
+    ? '  ' + col(`⚠${ANOMALY_KO[anomalies[0]] ?? anomalies[0]}`, C.red)
+    : '';
 
   const originPadded = padEndWidth(originCell, COL_ORIGIN);
   return '  ' + [originPadded, idCell, priCell, dotCell, catCell, titleCell, askedCell, statusCell, pendCell, waitCell, editCell].join(' ') + anomStr;
