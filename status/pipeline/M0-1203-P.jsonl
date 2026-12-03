@@ -1,3 +1,4 @@
 {"ts":"2026-12-03T11:27:01.234Z","id":"M0-1203-P","hub":"m0","event":"queued","model":"opus"}
 {"ts":"2026-12-03T11:28:20.767Z","id":"M0-1203-P","hub":"m0","event":"queued","model":"opus"}
 {"ts":"2026-12-03T11:28:31.576Z","id":"M0-1203-P","hub":"?","event":"started"}
+{"ts":"2026-12-03T11:40:41.601Z","id":"M0-1203-P","hub":"m0","event":"done"}
