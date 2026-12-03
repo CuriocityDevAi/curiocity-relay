@@ -115,3 +115,4 @@
 {"at": "2026-12-03T13:40:00+07:00", "id": "R054", "type": "wait", "reason": "범례·한글 경고 후속 → M2-1203-H"}
 {"at": "2026-12-03T14:45:00+07:00", "id": "R050", "type": "wait", "reason": "이미 구현 — fork ReturnItemsPicker.tsx (M3-1105-AI) · diag-m3-1203-h"}
 {"at": "2026-12-03T14:45:00+07:00", "id": "R051", "type": "wait", "reason": "이미 구현 — fork FulfillSheet.tsx (M3-1105-X) · diag-m3-1203-h"}
+{"at": "2026-12-03T14:44:00+07:00", "id": "R055", "type": "add", "reason": "Kyu 14:44 설계심 웹훅 원칙"}
