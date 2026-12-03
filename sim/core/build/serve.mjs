@@ -108,7 +108,7 @@ const BOOTSTRAP_FILE = BOOTSTRAP
 
 const OUT_DIR = process.env.SIM_OUT
   ? path.resolve(process.env.SIM_OUT)
-  : path.resolve(HOME, 'curiocity-live/sim-out', APP_ID);
+  : path.resolve(HOME, 'curiocity-live/sim-out', `${APP_ID}-p${PORT}`);
 const INBOX_DIR = process.env.SIM_INBOX
   ? path.resolve(process.env.SIM_INBOX)
   : path.resolve(HOME, 'curiocity-live/sim-inbox');

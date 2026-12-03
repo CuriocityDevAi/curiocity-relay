@@ -109,8 +109,8 @@ fi
 
 # ─── 설계심 조립 ───────────────────────────────────────────────────────────────
 echo ""
-echo "▶ 설계심 조립 (assemble.mjs)"
-node "${SIM_TRY}/sim/core/build/assemble.mjs" apps/meros-pos-cd
+echo "▶ 설계심 조립 (assemble.mjs, out=meros-pos-cd-p${SIM_PORT})"
+SIM_PORT="${SIM_PORT}" node "${SIM_TRY}/sim/core/build/assemble.mjs" apps/meros-pos-cd
 echo "▶ 조립 완료"
 
 # ─── PID·로그 초기화 ───────────────────────────────────────────────────────────

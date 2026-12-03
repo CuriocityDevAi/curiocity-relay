@@ -20,7 +20,8 @@
  *   - `config.preload_rewrite.hostnames_to_rewrite` 가 있으면 preload 네트워크 재작성
  *
  * 환경변수:
- *   SIM_OUT        출력 경로 (기본: ~/curiocity-live/sim-out/<adapter_id>)
+ *   SIM_OUT        출력 경로 (기본: ~/curiocity-live/sim-out/<adapter_id>-p<sim-port>)
+ *   SIM_PORT       설계심 포트 (기본: 8095) — SIM_OUT 미지정 시 경로 suffix 에 사용
  */
 
 import fs from 'fs';
@@ -102,7 +103,8 @@ const PRELOAD = config.preload_rewrite ?? null;
 
 // ── 출력 경로 ──────────────────────────────────────────────────────────────────
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
-const defaultOut = path.resolve(HOME, 'curiocity-live/sim-out', config.id);
+const simPort = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT, 10) : 8095;
+const defaultOut = path.resolve(HOME, 'curiocity-live/sim-out', `${config.id}-p${simPort}`);
 const outDir = outArg
   ? path.resolve(outArg)
   : (process.env.SIM_OUT
