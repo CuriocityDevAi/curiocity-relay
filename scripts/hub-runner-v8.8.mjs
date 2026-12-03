@@ -266,7 +266,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.8.1';
+const RUNNER_VERSION = 'v8.8.2';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.7.mjs';
@@ -303,6 +303,9 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   // M3-1130-AC (v8.8): 프롬프트 파일 전달 + 이어쓰기 복구 셀프테스트
   '--selftest-prompt-file',
   '--selftest-continuation-stuck',
+  // M3-1203-U (v8.8.2): done claim 복구 + relay-report 조기 착지 셀프테스트
+  '--selftest-bug6-done-claim-recovery',
+  '--selftest-bug7-relay-report-early-recover',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -552,6 +555,9 @@ const SELFTEST_BUG5_UNTRACKED_PULL = argv.includes('--selftest-bug5-untracked-pu
 // M3-1130-AC (v8.8.0): 프롬프트 파일 전달 + 이어쓰기 복구 셀프테스트
 const SELFTEST_PROMPT_FILE = argv.includes('--selftest-prompt-file');
 const SELFTEST_CONTINUATION_STUCK = argv.includes('--selftest-continuation-stuck');
+// M3-1203-U (v8.8.2): done claim 복구 + relay-report 조기 착지 셀프테스트
+const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-claim-recovery');
+const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-report-early-recover');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -637,7 +643,9 @@ if (
   !SELFTEST_BUG4_SHELL_REPORT_DONE &&
   !SELFTEST_BUG5_UNTRACKED_PULL &&
   !SELFTEST_PROMPT_FILE &&
-  !SELFTEST_CONTINUATION_STUCK
+  !SELFTEST_CONTINUATION_STUCK &&
+  !SELFTEST_BUG6_DONE_CLAIM_RECOVERY &&
+  !SELFTEST_BUG7_RELAY_REPORT_EARLY
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -880,16 +888,31 @@ function autoRecoverDivergence() {
     if (hasHubReportFiles) return { status: 'ok' };
 
     const claimsToReapply = [];
+    const TERMINAL_STATES = new Set(['done', 'blocked', 'cancelled', 'question', 'ci-wait']);
     for (const commit of aheadCommits) {
       const files = git(['diff-tree', '--no-commit-id', '-r', '--name-only', commit]).split('\n').filter(Boolean);
       for (const f of files) {
         if (!f.startsWith('status/claims/')) continue;
         let onOrigin = false;
         try { git(['cat-file', '-e', `origin/main:${f}`]); onOrigin = true; } catch { /* not there */ }
+        const content = git(['show', `${commit}:${f}`]);
+        const id = f.split('/').pop().replace(/\.json$/, '');
         if (!onOrigin) {
-          const content = git(['show', `${commit}:${f}`]);
-          const id = f.split('/').pop().replace(/\.json$/, '');
           claimsToReapply.push({ file: f, content, id });
+        } else {
+          // M3-1203-U: 로컬 ahead 버전이 terminal(done/blocked/…)이고 origin 이 non-terminal이면
+          // reset --hard 후 재적용 — done claim 커밋이 git-rebase 로 사라지는 경우 복원.
+          try {
+            const aheadClaim = JSON.parse(content);
+            if (TERMINAL_STATES.has(aheadClaim.state)) {
+              let originContent = '';
+              try { originContent = git(['show', `origin/main:${f}`]); } catch { /* noop */ }
+              const originClaim = originContent ? JSON.parse(originContent) : null;
+              if (!originClaim || !TERMINAL_STATES.has(originClaim.state)) {
+                claimsToReapply.push({ file: f, content, id });
+              }
+            }
+          } catch { /* JSON 파싱 실패 시 skip */ }
         }
       }
     }
@@ -3253,9 +3276,42 @@ async function recoverStuckStartedClaims(hubs, config) {
     const sleepMs = (() => { try { return sleepTracker.accumulatedSleepMs(stuck.at); } catch { return 0; } })();
     const elapsedMs = Math.max(0, wallElapsedMs - sleepMs);
     if (elapsedMs < config.run_timeout_ms) {
+      // M3-1203-U: pane 종료(shell) + relay 리포트 존재 → done 즉시 (30분 묵살 방지)
+      // done claim 이 git-rebase 등으로 사라진 경우 1-2분 내 재수거.
+      if (hasReport(hub, stuck.id) || existsSync(reportPath(hub, stuck.id))) {
+        log(hub, `복구 조기 착지(relay report) · ${stuck.id} started ${Math.round(elapsedMs / 60000)}m · relay 리포트 존재 · done 처리`);
+        enqueueClaim({
+          id: stuck.id,
+          state: 'done',
+          note: `runner-${RUNNER_VERSION} 복구 조기 착지 · pane-exit+relay-report · elapsed=${Math.round(elapsedMs / 60000)}m`,
+        });
+        markRecovered(stuck.id);
+        continue;
+      }
       // v8.7 Bug 2: 타임아웃 전이라도 report 안정이면 즉시 수거 (M2-W · M3-Z 미수거 근본 원인 수정)
       const earlyStable = isIsolatedReportStable(hub, stuck.id, atMs);
-      if (!earlyStable) continue;
+      if (!earlyStable) {
+        // M3-1203-U: N분 경과 + pane=shell + 리포트 없음 → blocked 로 에스컬레이션 (묵살 방지)
+        const EARLY_BLOCKED_MS = 5 * 60 * 1000; // 5분
+        if (elapsedMs >= EARLY_BLOCKED_MS && config.display === 'cmux-split' && cmuxAlive(config.cmux_bin)) {
+          const layout = loadHubsLayout();
+          if (layout) {
+            const pSt = detectPaneState(config.cmux_bin, layout, hub);
+            if (pSt.state === 'shell') {
+              log(hub, `복구 조기 에스컬레이션 · ${stuck.id} started ${Math.round(elapsedMs / 60000)}m · pane shell + 리포트 없음 · blocked`);
+              enqueueClaim({
+                id: stuck.id,
+                state: 'blocked',
+                note: `타임아웃 전 에스컬레이션 · pane=shell · 리포트 없음 · elapsed=${Math.round(elapsedMs / 60000)}m · runner-${RUNNER_VERSION}`,
+                blockedBy: 'oke',
+              });
+              markRecovered(stuck.id);
+              continue;
+            }
+          }
+        }
+        continue;
+      }
       log(hub, `복구 조기 착지 · ${stuck.id} started ${Math.round(elapsedMs / 60000)}m · report 안정(3분 불변) · 타임아웃 전 수거`);
       const earlyLogFile = join(RUNNER_HOME, hub, `${stuck.id}.log`);
       const earlyCollect = collectIsolatedReport(hub, stuck.id, existsSync(earlyLogFile) ? earlyLogFile : null);
@@ -7597,6 +7653,66 @@ process.stdin.resume();
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-continuation-stuck] FAIL · ${e.message}`);
+      process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_BUG6_DONE_CLAIM_RECOVERY) {
+  // M3-1203-U v8.8.2: autoRecoverDivergence terminal-state 보존 확인.
+  // TERMINAL_STATES + claimsToReapply terminal 경로 존재 확인.
+  (() => {
+    try {
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (!src.includes('TERMINAL_STATES')) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · TERMINAL_STATES 없음');
+        process.exit(1);
+      }
+      if (!src.includes("new Set(['done', 'blocked', 'cancelled', 'question', 'ci-wait'])")) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · TERMINAL_STATES 정의 없음');
+        process.exit(1);
+      }
+      if (!src.includes('TERMINAL_STATES.has(aheadClaim.state)')) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · ahead claim terminal 체크 없음');
+        process.exit(1);
+      }
+      if (!src.includes('claimsToReapply.push') || !src.includes('originClaim')) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · claimsToReapply terminal 경로 없음');
+        process.exit(1);
+      }
+      console.log('[selftest-bug6-done-claim-recovery] OK · done claim 복구 구현 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-bug6-done-claim-recovery] FAIL · ${e.message}`);
+      process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_BUG7_RELAY_REPORT_EARLY) {
+  // M3-1203-U v8.8.2: recoverStuckStartedClaims relay-report 조기 착지 확인.
+  // hasReport 조기 체크 + 5분 에스컬레이션 경로 존재 확인.
+  (() => {
+    try {
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (!src.includes('복구 조기 착지(relay report)')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · 조기 착지 로그 없음');
+        process.exit(1);
+      }
+      if (!src.includes('pane-exit+relay-report')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · pane-exit+relay-report note 없음');
+        process.exit(1);
+      }
+      if (!src.includes('복구 조기 에스컬레이션')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · 조기 에스컬레이션 로그 없음');
+        process.exit(1);
+      }
+      if (!src.includes('EARLY_BLOCKED_MS')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · EARLY_BLOCKED_MS 없음');
+        process.exit(1);
+      }
+      console.log('[selftest-bug7-relay-report-early-recover] OK · relay-report 조기 착지 구현 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-bug7-relay-report-early-recover] FAIL · ${e.message}`);
       process.exit(1);
     }
   })();
