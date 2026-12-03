@@ -49,6 +49,63 @@ test('E-screen-select — [화면 전체] 클릭 → sel 에 kind=screen 아이�
   expect(stillScreen, '[화면 전체] 두 번 클릭 후 토글 제거 안 됨').toBe(hadScreen);
 });
 
+// R-β2 테스트 유틸 — iframe 없이 sim:ui 메시지로 step 주입. onUi 가 state.steps 로 push.
+//   M1-1203-T · plans/sim-action-map-20261203.md §5.2 (색 4단계) · §5.3 (안 가본 길).
+async function injectStep(page, { app, testid, screen, kind = 'click', value = null, name = '' }) {
+  await page.evaluate(({ app, testid, screen, kind, value, name }) => {
+    window.postMessage({
+      type: 'sim:ui',
+      app, testid, screen, kind, value, name,
+      selector: '[data-testid="' + testid + '"]',
+      t: Date.now(),
+    }, '*');
+  }, { app, testid, screen, kind, value, name });
+}
+
+// M1-1203-T · 초록 · ✓<step#>: 자유 모드에서 sell-top-bar 누르면 1.1 Choose Sell 액션 walked.
+test('M1-1203-T walked — 자유 모드 클릭 시 액션 초록 + ✓<step#>', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  await expect(page.locator('[data-testid-map-action-badge="1.1"]')).toHaveText('○');
+  await injectStep(page, { app: 'pos', testid: 'sell-top-bar', screen: 'POS · Sell' });
+  await expect(page.locator('[data-testid-map-action="1.1"]'))
+    .toHaveAttribute('data-action-color', 'walked');
+  await expect(page.locator('[data-testid-map-action-badge="1.1"]'))
+    .toHaveAttribute('data-badge-kind', 'walked');
+  await expect(page.locator('[data-testid-map-action-badge="1.1"]')).toHaveText('✓1');
+  await expect(page.locator('[data-testid-map-screen-unvisited="1"]')).toHaveCount(0);
+});
+
+// M1-1203-T · 복수 step#: 같은 액션 두 번 밟으면 ✓1 ✓2 복수 표기.
+test('M1-1203-T walked-multi — 같은 액션 두 번 밟으면 ✓1 ✓2', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  await injectStep(page, { app: 'pos', testid: 'sell-top-bar', screen: 'POS · Sell' });
+  await injectStep(page, { app: 'pos', testid: 'sell-top-bar', screen: 'POS · Sell' });
+  await expect(page.locator('[data-testid-map-action-badge="1.1"]')).toHaveText(/✓1\s+✓2/);
+});
+
+// M1-1203-T · 빨강 · 미매핑: 지도에도 non_action_testids 에도 없는 testid → 맵 아래 빨강 섹션.
+test('M1-1203-T unmapped — 미매핑 testid 누름 → 맵 아래 빨강 섹션', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  await expect(page.locator('[data-testid-map-unmapped]')).toHaveCount(0);
+  await injectStep(page, { app: 'pos', testid: 'unknown-ghost-button-xyz', screen: 'POS · Sell' });
+  const section = page.locator('[data-testid-map-unmapped="section"]');
+  await expect(section).toBeVisible();
+  await expect(section).toHaveAttribute('data-unmapped-count', '1');
+  await expect(page.locator('[data-testid-map-unmapped-row="pos:unknown-ghost-button-xyz"]'))
+    .toBeVisible();
+});
+
+// M1-1203-T · non_action_testids 는 미매핑 아님: pos.initial 의 meros-logo-wordmark (ambient 로고).
+test('M1-1203-T non-action-ignored — non_action_testids 는 미매핑 아님', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  await injectStep(page, { app: 'pos', testid: 'meros-logo-wordmark', screen: 'POS · Initial' });
+  await expect(page.locator('[data-testid-map-unmapped]')).toHaveCount(0);
+});
+
 // F: 제안 키 2 상태에서 키 1 로 역방향 전환 가능
 test('F-prop-ver-back — 키 2 상태에서 키 1 로 뒤로 전환 가능 (propVer 역방향)', async ({ page }) => {
   await page.goto('/');

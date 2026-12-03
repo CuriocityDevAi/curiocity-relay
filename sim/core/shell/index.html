@@ -324,6 +324,53 @@
   .map-action-label { font-weight:500; overflow-wrap:anywhere; word-break:break-word; }
   .map-action-actual { color:#5E5E59; font-size:10.5px; font-style:italic; }
   .map-action-arrow { color:#2F6B3A; font-weight:600; font-size:10.5px; }
+  /* R-β2 · M1-1203-T: 색 4단계 (R002) — walked(초록) · expected(노랑) · off-path(빨강) · unvisited(○). */
+  .map-action-badge {
+    display:inline-flex; align-items:center; gap:3px;
+    margin-left:4px; padding:0 6px; height:16px; line-height:14px;
+    border-radius:999px; font-size:10.5px; font-weight:700;
+    font-family:ui-monospace,Menlo,monospace;
+    flex:0 0 auto;
+  }
+  .map-action-badge.badge-walked {
+    background:#DCF1D8; border:1px solid #2F6B3A; color:#1C4F1C;
+  }
+  .map-action-badge.badge-expected {
+    background:var(--chip-expected-bg); border:1px solid var(--chip-expected-border); color:var(--chip-expected-fg);
+  }
+  .map-action-badge.badge-off-path {
+    background:var(--chip-failed-bg); border:1px solid var(--chip-failed-border); color:var(--chip-failed-fg);
+  }
+  .map-action-badge.badge-unvisited {
+    background:transparent; border:1px dashed var(--chip-unvisited-border); color:var(--chip-unvisited-fg);
+    font-weight:400;
+  }
+  .map-action-line.map-action-walked { background:#F4FBF2; }
+  .map-action-line.map-action-expected { background:#FFFCF2; }
+  .map-action-line.map-action-off-path { background:#FFF4F0; }
+  .map-screen-unvisited {
+    display:inline-block; margin-left:4px;
+    font-size:10.5px; color:#8A8A85; border:1px dashed #C9C9C4;
+    border-radius:999px; padding:0 5px; line-height:14px;
+  }
+  .map-scenario-notice {
+    font-size:11px; color:#7A5A00; background:#FFF8E6; border:1px dashed #E2C36B;
+    border-radius:6px; padding:3px 8px; margin:2px 0;
+  }
+  .map-unmapped {
+    border:1px solid var(--chip-failed-border); background:var(--chip-failed-bg);
+    color:var(--chip-failed-fg); border-radius:8px;
+    padding:4px 10px 6px; margin-top:4px;
+    display:flex; flex-direction:column; gap:2px;
+  }
+  .map-unmapped-head { font-size:11.5px; font-weight:700; letter-spacing:.02em; }
+  .map-unmapped-body { display:flex; flex-direction:column; gap:1px; }
+  .map-unmapped-row {
+    font-size:11px; display:flex; align-items:baseline; gap:4px;
+    font-family:ui-monospace,Menlo,monospace;
+  }
+  .map-unmapped-testid { font-weight:700; }
+  .map-unmapped-where { color:#7A1500; font-weight:400; font-family:Inter,system-ui,sans-serif; }
   .map-empty {
     font-size:12px; color:#8A4300; background:#FFF4D1; border:1px dashed #E2A100;
     border-radius:6px; padding:8px 12px; text-align:center;
