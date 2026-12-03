@@ -1349,7 +1349,7 @@ function armLaneStatusWatcher() {
 //   데이터는 build/action-map.json (서버가 /sim-config.json 응답에 action_map 으로 실어 줌).
 //   screens: [{id, number, name, app, actions:[{number,label,label_actual?,kind,goes_to?,goes_to_any?,children?}]}]
 //
-//   레이아웃: POS 레인 · CD 레인 두 줄(세로 열). app === 'pos' → POS 레인, app === 'cd' → CD 레인.
+//   레이아웃: 레인별 세로 열. screen.app 값 = 레인 ID.
 //   박스 머리 = "<번호> <화면 이름>" (예: "3 CART").
 //   액션 줄  = "<번호> <명세 이름>" (+ "(label_actual)" 보조 표기 · + " → <target>" 다음 화면).
 //   들여쓰기 3단: 박스(0) · 액션(16px) · 자식 액션(32px).
@@ -1366,7 +1366,7 @@ function parentScreenNumber(num) {
   return m[1] || null;
 }
 
-// goes_to id → 해당 screen 의 number (예: "pos.cart" → "3"). 없으면 null.
+// goes_to id → 해당 screen 의 number. 없으면 null.
 function targetNumberFor(screenById, targetId) {
   if (!targetId) return null;
   const s = screenById.get(targetId);
@@ -1517,7 +1517,7 @@ function renderMap() {
 
   const screenById = new Map(screens.map((s) => [s.id, s]));
 
-  // 레인 묶기: 선언 순서 유지. 알려진 레인(pos/cd) + 알 수 없는 레인은 '기타' 로 몰아 둠.
+  // 레인 묶기: 선언 순서 유지. 알 수 없는 레인은 '기타' 로 모음.
   const laneOrder = [];
   const laneScreens = new Map();
   for (const s of screens) {
@@ -1525,11 +1525,9 @@ function renderMap() {
     if (!laneScreens.has(lane)) { laneScreens.set(lane, []); laneOrder.push(lane); }
     laneScreens.get(lane).push(s);
   }
-  const laneLabelMap = { pos: 'POS', cd: '손님 화면', etc: '기타' };
-
   const lanes = laneOrder.map((lane) => {
     const list = laneScreens.get(lane) || [];
-    const label = laneLabelMap[lane] ?? lane.toUpperCase();
+    const label = lane === 'etc' ? '기타' : laneLabel(lane);
     return h('div', {
       class: 'map-lane',
       'data-testid-map-lane': lane,

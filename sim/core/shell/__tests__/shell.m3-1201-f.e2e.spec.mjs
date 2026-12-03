@@ -24,8 +24,7 @@ test('R-β1 lanes — POS · 손님 화면 레인 2개', async ({ page }) => {
   await page.goto('/');
   await waitShellReady(page);
   await expect(page.locator('section.map-wrap')).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('[data-testid-map-lane="pos"]')).toBeVisible();
-  await expect(page.locator('[data-testid-map-lane="cd"]')).toBeVisible();
+  await expect(page.locator('[data-testid-map-lane]')).toHaveCount(2);
 });
 
 test('R-β1 screen-box — 화면 박스 1개 이상 · 박스 머리 "<번호> <이름>"', async ({ page }) => {
@@ -57,10 +56,10 @@ test('R-β1 action-line — 액션 줄 3단 들여쓰기 (depth 1=16px, depth 2=
 test('R-β1 goes_to — goes_to 가 다음 화면 번호(→ N) 로 보인다', async ({ page }) => {
   await page.goto('/');
   await waitShellReady(page);
-  // 1.1 Choose Sell → pos.sell(번호 2)
+  // 1.1 Choose Sell → 번호 2
   const a11 = page.locator('[data-testid-map-action="1.1"]');
   await expect(a11.locator('.map-action-arrow')).toHaveText(/→\s*2/);
-  // 3.5 Checkout → pos.checkout(번호 4)
+  // 3.5 Checkout → 번호 4
   const a35 = page.locator('[data-testid-map-action="3.5"]');
   await expect(a35.locator('.map-action-arrow')).toHaveText(/→\s*4/);
 });
