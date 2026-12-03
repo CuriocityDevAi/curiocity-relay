@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-03T04:51:20.767Z",
+  "built_at": "2026-12-03T05:43:26.318Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-03T04:51:20.328Z"
+      "fetched_at": "2026-12-03T05:43:25.781Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-03T04:51:20.482Z"
+      "fetched_at": "2026-12-03T05:43:25.983Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6654,7 +6654,8 @@
                 "scripts/upstream-tracking-check.sh",
                 "scripts/naming-check.sh",
                 "scripts/feature-map-check.mjs",
-                "scripts/dispatch/**"
+                "scripts/dispatch/**",
+                "scripts/cj3-marker-query.sh"
               ],
               "status": "live"
             },
@@ -6988,7 +6989,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-03T04:51:20.766Z"
+      "fetched_at": "2026-12-03T05:43:26.318Z"
     }
   ],
   "rollup": {
