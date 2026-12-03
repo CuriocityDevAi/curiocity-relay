@@ -737,23 +737,39 @@ function render() {
   // M2-1202-G · 데이터 출처 배지: fallback_seed → "개발 DB 복사 아님 — 시험 상품" / devdb_copy → "개발 DB 복사".
   const dataBadgeText = state.dataSource?.label ?? null;
   const dataBadgeMode = state.dataSource?.mode ?? null;
-  // M3-1203-N · 앱(POS fork) 빌드 배지 + storeport 빌드 배지. 옛 빌드면 빨강.
+  // M3-1203-O · 앱(POS fork) 빌드 배지 + storeport 빌드 배지.
+  // 빌드 실패면 빨간 "✗ 빌드 실패 — 옛 빌드 사용 중", 사이드카 없으면 회색 "POS 빌드 정보 없음".
   const buildBadges = [];
   const appBuildLanes = state.appBuild?.lanes ?? null;
+  const buildSourceIds = Object.keys(state.config?.build_sources ?? {});
   if (appBuildLanes && typeof appBuildLanes === 'object') {
     for (const laneId of Object.keys(appBuildLanes)) {
       const info = appBuildLanes[laneId];
-      if (!info || !info.sha7) continue;
+      if (!info || (!info.sha7 && !info.error)) continue;
       const laneLabelText = laneLabel(laneId).toUpperCase();
+      const isError = !!info.error;
+      const isStale = !!info.stale || isError;
       buildBadges.push(h('div', {
         class: 'build-badge',
         'data-testid': 'shell-build-badge-' + laneId,
-        'data-stale': info.stale ? 'true' : 'false',
-        title: info.stale
-          ? '옛 빌드 — origin=' + (info.origin_sha7 ?? '?')
-          : '최신 빌드' + (info.cached ? ' (캐시)' : ' (방금 빌드)'),
-      }, laneLabelText + ' fork@' + info.sha7));
+        'data-stale': isStale ? 'true' : 'false',
+        title: isError
+          ? '빌드 실패: ' + info.error + (info.origin_sha7 ? ' — origin=' + info.origin_sha7 : '')
+          : (info.stale
+            ? '옛 빌드 — origin=' + (info.origin_sha7 ?? '?')
+            : '최신 빌드' + (info.cached ? ' (캐시)' : ' (방금 빌드)')),
+      }, isError
+        ? laneLabelText + ' fork@' + (info.sha7 || '?') + ' ✗ 빌드 실패 — 옛 빌드 사용 중'
+        : laneLabelText + ' fork@' + info.sha7));
     }
+  }
+  // 사이드카 없을 때 build_sources 선언이 있으면 회색 "POS 빌드 정보 없음".
+  if (buildSourceIds.length > 0 && buildBadges.length === 0) {
+    buildBadges.push(h('div', {
+      class: 'build-badge',
+      'data-testid': 'shell-build-badge-no-info',
+      'data-stale': 'unknown',
+    }, 'POS 빌드 정보 없음'));
   }
   const sp = state.storeportBuild;
   if (sp && sp.sha7) {

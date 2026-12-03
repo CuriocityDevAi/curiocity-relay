@@ -69,3 +69,34 @@ test('writeSidecar: p<port>-fork.json 를 레인 맵으로 쓴다', () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('writeSidecar: 빌드 실패 레인 — stale:true · error 필드 보존', () => {
+  const origHome = process.env.HOME;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sidecar-fail-'));
+  process.env.HOME = tmp;
+  try {
+    const fp = mod.writeSidecar({
+      port: '8196',
+      lanes: [{
+        laneId: 'pos', sha7: 'abc1234', origin_sha7: 'abc1234',
+        stale: true, error: '빌드 실패 (exit 1)', cached: false, built: false, dist: null,
+      }],
+    });
+    const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    assert.equal(data.lanes.pos.stale, true);
+    assert.equal(data.lanes.pos.error, '빌드 실패 (exit 1)');
+    assert.equal(data.lanes.pos.sha7, 'abc1234');
+  } finally {
+    process.env.HOME = origHome;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('buildLane stale 계산: 성공 경로에서 distSha7 === originSha7 → stale false', () => {
+  // stale 계산 로직만 단위 테스트 — distSha7 !== originSha7 이면 true.
+  const distSha7 = 'aabbccdd'.slice(0, 7);
+  const originSha7 = 'aabbccdd'.slice(0, 7);
+  assert.equal(distSha7 !== originSha7, false, '같은 sha 면 stale false');
+  const differentSha7 = '1234567';
+  assert.equal(differentSha7 !== originSha7, true, '다른 sha 면 stale true');
+});

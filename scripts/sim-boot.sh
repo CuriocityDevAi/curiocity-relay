@@ -260,7 +260,11 @@ if [[ "$NO_SHELL" == "0" ]]; then
   # dist 캐시가 그 sha 로 있으면 즉시 skip (로그만 남김).
   echo "▶ 앱 빌드 소스 최신화 (sim-build-fork.mjs · port=$SHELL_PORT)"
   BUILD_TMP="/tmp/sim-build-$$.out"
-  node "$REPO_ROOT/scripts/sim-build-fork.mjs" "$APP_ID" --port "$SHELL_PORT" 1>"$BUILD_TMP" 2>>"$BOOT_LOG" || true
+  node "$REPO_ROOT/scripts/sim-build-fork.mjs" "$APP_ID" --port "$SHELL_PORT" 1>"$BUILD_TMP" 2>>"$BOOT_LOG"
+  BUILD_EXIT=$?
+  if [[ "$BUILD_EXIT" != "0" ]]; then
+    echo "⚠ 빌드 실패(exit $BUILD_EXIT) — 옛 dist 사용, 실패 사이드카 기록됨" | tee -a "$BOOT_LOG"
+  fi
   if [[ -s "$BUILD_TMP" ]]; then
     # shellcheck disable=SC1090
     source "$BUILD_TMP"
