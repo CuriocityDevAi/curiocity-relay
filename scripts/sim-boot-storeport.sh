@@ -498,16 +498,18 @@ pick_id() {
 pick_region_from_fixtures() {
   local body="$1" fixtures="$2"
   node -e '
-try {
-  const strip = (s) => String(s==null?"":s).replace(/\s+#.*$/, "").trim();
-  const f = (JSON.parse(process.argv[2]||"{}").region) || {};
-  const by  = strip(f.pick_by).toLowerCase();
-  const val = strip(f.value).toLowerCase();
-  if (!by || !val) { process.stdout.write(""); return; }
-  const arr = (JSON.parse(process.argv[1]||"{}").regions) || [];
-  const hit = arr.find(r => String(r[by]||"").toLowerCase() === val);
-  process.stdout.write(hit?.id || "");
-} catch { process.stdout.write(""); }
+(() => {
+  try {
+    const strip = (s) => String(s==null?"":s).replace(/\s+#.*$/, "").trim();
+    const f = (JSON.parse(process.argv[2]||"{}").region) || {};
+    const by  = strip(f.pick_by).toLowerCase();
+    const val = strip(f.value).toLowerCase();
+    if (!by || !val) { process.stdout.write(""); return; }
+    const arr = (JSON.parse(process.argv[1]||"{}").regions) || [];
+    const hit = arr.find(r => String(r[by]||"").toLowerCase() === val);
+    process.stdout.write(hit?.id || "");
+  } catch { process.stdout.write(""); }
+})();
 ' "$body" "$fixtures" 2>/dev/null
 }
 SALES_CHANNEL_ID=$(pick_id "$SC_JSON" sales_channels)
