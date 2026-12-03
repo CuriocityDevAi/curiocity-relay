@@ -106,8 +106,12 @@ test('R-β3 horizontal-flow — 레인 바디 가로 방향 · 박스 사이 →
   await waitShellReady(page);
   const lanes = page.locator('[data-lane-direction="horizontal"]');
   await expect.poll(() => lanes.count()).toBeGreaterThan(0);
-  const dir = await page.locator('[data-testid-map-lane-track="pos"]').evaluate((el) => getComputedStyle(el).flexDirection);
-  expect(dir, 'POS 레인 바디는 flex-direction:row').toBe('row');
+  const firstLaneId = await page.evaluate(
+    () => (window.__shell_state__?.config?.apps ?? [])[0]?.id ?? null
+  );
+  expect(firstLaneId, '첫 레인 ID 를 config 에서 읽어야 함').not.toBeNull();
+  const dir = await page.locator(`[data-testid-map-lane-track="${firstLaneId}"]`).evaluate((el) => getComputedStyle(el).flexDirection);
+  expect(dir, '첫 레인 바디는 flex-direction:row').toBe('row');
   const arrows = page.locator('[data-testid-map-flow-arrow]');
   await expect.poll(() => arrows.count()).toBeGreaterThan(0);
 });
@@ -138,4 +142,13 @@ test('R-β3 level2-fold — 레벨 2 많은 화면에 "+N 개 더" 토글', asyn
     const hidden = await first.getAttribute('data-hidden-count');
     expect(Number(hidden) || 0, '토글 숫자 양수').toBeGreaterThan(0);
   }
+});
+
+// R-W · M1-1203-W · 결정 6: 연동 점선 — cross-lane goes_to SVG 점선 1개 이상.
+test('R-W cross-lane-line — 레인 넘는 goes_to 에 점선 1개 이상', async ({ page }) => {
+  await page.goto('/');
+  await waitShellReady(page);
+  await page.waitForTimeout(300);
+  const lines = page.locator('[data-cross-lane-line]');
+  await expect.poll(() => lines.count(), { timeout: 5000 }).toBeGreaterThan(0);
 });

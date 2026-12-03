@@ -857,6 +857,8 @@ function render() {
   //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 오케 요약 → 되돌리기 토스트.
   //   하단 "단계 기록" (renderSteps) 은 V-1 에서 제거 · 기능은 지도 노드로 이관.
   slots.map.replaceChildren(renderMap());
+  scheduleCrossLaneSVG();
+  attachCrossLaneScrollListeners();
 
   renderFramesInto(slots.frames);
 
@@ -1631,6 +1633,10 @@ function renderActionLine(action, depth, screenById, ctx, opts) {
     }
   }
 
+  const goesToTargets = [];
+  if (action.goes_to) goesToTargets.push(action.goes_to);
+  for (const t of action.goes_to_any ?? []) if (!goesToTargets.includes(t)) goesToTargets.push(t);
+
   return h('div', {
     class: 'map-action-line'
       + (depth > 1 ? ' map-action-child' : '')
@@ -1641,6 +1647,7 @@ function renderActionLine(action, depth, screenById, ctx, opts) {
     'data-action-color': color.kind,
     'data-level': String(depth + 1),
     style: 'padding-left:' + (depth * 16) + 'px',
+    ...(goesToTargets.length > 0 ? { 'data-action-goes-to': goesToTargets.join(' ') } : {}),
   }, parts);
 }
 
@@ -1851,6 +1858,63 @@ function renderUnmappedSection(unmapped) {
   ]);
 }
 
+// R-W · M1-1203-W · 결정 6(연동 점선): 레인 간 goes_to SVG 점선 오버레이.
+let _crossLaneSVGReq = null;
+function scheduleCrossLaneSVG() {
+  if (_crossLaneSVGReq) return;
+  _crossLaneSVGReq = requestAnimationFrame(() => {
+    _crossLaneSVGReq = null;
+    drawCrossLaneSVG();
+  });
+}
+
+function drawCrossLaneSVG() {
+  const wrap = document.querySelector('[data-lanes-wrap]');
+  const svg = document.querySelector('[data-cross-svg]');
+  if (!wrap || !svg) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const screenElMap = new Map();
+  wrap.querySelectorAll('[data-screen-id]').forEach((el) => {
+    const id = el.getAttribute('data-screen-id');
+    if (id) screenElMap.set(id, el);
+  });
+  const paths = [];
+  wrap.querySelectorAll('[data-action-goes-to]').forEach((srcEl) => {
+    const targets = srcEl.getAttribute('data-action-goes-to').split(' ').filter(Boolean);
+    const srcTrack = srcEl.closest('[data-testid-map-lane-track]');
+    if (!srcTrack) return;
+    const srcLaneId = srcTrack.getAttribute('data-testid-map-lane-track');
+    for (const targetId of targets) {
+      const dstEl = screenElMap.get(targetId);
+      if (!dstEl) continue;
+      const dstTrack = dstEl.closest('[data-testid-map-lane-track]');
+      if (!dstTrack || dstTrack.getAttribute('data-testid-map-lane-track') === srcLaneId) continue;
+      const sr = srcEl.getBoundingClientRect();
+      const dr = dstEl.getBoundingClientRect();
+      const x1 = sr.right - wrapRect.left;
+      const y1 = (sr.top + sr.bottom) / 2 - wrapRect.top;
+      const x2 = dr.left - wrapRect.left;
+      const y2 = (dr.top + dr.bottom) / 2 - wrapRect.top;
+      const cx = (x1 + x2) / 2;
+      paths.push(
+        `<path d="M${x1.toFixed(0)},${y1.toFixed(0)} C${cx.toFixed(0)},${y1.toFixed(0)} ${cx.toFixed(0)},${y2.toFixed(0)} ${x2.toFixed(0)},${y2.toFixed(0)}" ` +
+        `stroke="#C44D1F" stroke-width="1.5" stroke-dasharray="4,3" fill="none" opacity="0.75" data-cross-lane-line="1"/>`
+      );
+    }
+  });
+  svg.setAttribute('width', String(wrap.offsetWidth));
+  svg.setAttribute('height', String(wrap.offsetHeight));
+  svg.innerHTML = paths.join('');
+}
+
+function attachCrossLaneScrollListeners() {
+  const wrap = document.querySelector('[data-lanes-wrap]');
+  if (!wrap) return;
+  wrap.querySelectorAll('.map-lane-body-horizontal').forEach((body) => {
+    body.addEventListener('scroll', scheduleCrossLaneSVG, { passive: true });
+  });
+}
+
 function renderMap() {
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음', cells: [] };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
@@ -2046,7 +2110,10 @@ function renderMap() {
   return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
     scenarioNotice,
-    h('div', { class: 'map-lanes map-lanes-flow', 'data-testid-map-lanes': 'lanes', 'data-layout': 'horizontal' }, lanes),
+    h('div', { class: 'map-lanes-wrap', 'data-lanes-wrap': '1' }, [
+      h('div', { class: 'map-lanes map-lanes-flow', 'data-testid-map-lanes': 'lanes', 'data-layout': 'horizontal' }, lanes),
+      h('svg', { class: 'map-cross-svg', 'data-cross-svg': '1', 'aria-hidden': 'true' }),
+    ]),
     unmappedSection,
   ]);
 }
@@ -2210,6 +2277,7 @@ function renderUndoToast() {
 }
 
 // ─────────────────────────── 시작 ─────────────────────────────────────────
+window.addEventListener('resize', scheduleCrossLaneSVG, { passive: true });
 loadConfig();
 root.focus();
 window.__shell_state__ = state;
