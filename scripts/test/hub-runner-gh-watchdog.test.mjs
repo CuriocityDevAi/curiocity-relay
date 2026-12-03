@@ -24,11 +24,16 @@
 //   T20 DEFAULT_RUNNER_PATHS 에 fork-heavy · fork-light 포함.
 //   T21 sleepGapMs>0 + kickstartFn → offline 러너 kickstart · online 러너 skip.
 //   T22 sleepGapMs>0 · Runner.Worker alive → kickstart skip (busy 러너 보호).
-//   T23 data-partial + GH offline + in_progress=0 + no Worker → partial-but-safe restart.
+//   T23 data-partial + GH offline (minOfflineTicks=1) + in_progress=0 + no Worker → partial-but-safe restart.
 //   T24 data-partial + GH online → data-partial skip (기존 동작 유지).
 // M0-1127-D 추가 (REQ2):
 //   T25 checkLaunchdRegisteredFn → false → 모든 경로에서 skip(launchd-disabled) · exec/kickstart 0.
 //   T26 이전 false → 이번 true → warn "등록됨" 1회 · 감시 재개(exec 호출).
+// M2-1203-R 추가 (partial 오판·svc.sh 실패 수정):
+//   T27 buildSvcCmd — cd runnerDir 포함 명령 반환.
+//   T28 partialOfflineTicks — offline tick 1 → unstable skip; tick 2 → restart.
+//   T29 consecutivePartialFailures 통상 경로 경유 후 리셋 안 됨 · backoff cooldown 증가.
+//   T30 consecutivePartialFailures maxFailures → max-failures skip.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,10 +47,12 @@ import {
   withinCooldown,
   isDataIncomplete,
   hasRunningWorker,
+  buildSvcCmd,
   DEFAULT_STUCK_THRESHOLD_MIN,
   DEFAULT_COOLDOWN_MS,
   DEFAULT_STALE_CACHE_MS,
   DEFAULT_RUNNER_PATHS,
+  DEFAULT_MIN_PARTIAL_OFFLINE_TICKS,
   _resetGhRunnerWatchdog,
   defaultCheckLaunchdRegistered,
 } from '../lib/gh-runner-watchdog.mjs';
@@ -539,7 +546,7 @@ test('T22: sleepGapMs>0 · Runner.Worker alive → kickstart skip (busy 러너 �
   assert.equal(wakeAction.reason, 'wake-worker-running');
 });
 
-test('T23: data-partial + GH offline + in_progress=0 + no Worker → partial-but-safe restart', async () => {
+test('T23: data-partial + GH offline (minOfflineTicks=1) + in_progress=0 + no Worker → partial-but-safe restart', async () => {
   _resetGhRunnerWatchdog();
   const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-'));
   const stateFile = join(root, '.cache', 'gh-runner-watchdog-state.json');
@@ -574,6 +581,7 @@ test('T23: data-partial + GH offline + in_progress=0 + no Worker → partial-but
     fetchRunnerStatusesFn,
     workerCheckFn,
     recordFn: () => {},
+    minOfflineTicks: 1,  // M2-1203-R: bypass stability check for this test
     now: 1_000_000,
   });
 
@@ -711,6 +719,130 @@ test('T26: 이전 false → 이번 true → warn "등록됨" 1회 · 감시 재�
   assert.equal(execCalls.length, 1, '감시 재개 → exec 호출');
 });
 
+// M2-1203-R: T27~T30 — svc.sh cd 수정 · partialOfflineTicks · consecutivePartialFailures
+
+test('T27: buildSvcCmd — cd runnerDir 포함 명령 반환', () => {
+  const cmd = buildSvcCmd('/home/user/actions-runner');
+  assert.ok(cmd.includes('cd "/home/user/actions-runner"'), 'cd to runner dir');
+  assert.ok(cmd.includes('./svc.sh stop'), 'stop included');
+  assert.ok(cmd.includes('./svc.sh start'), 'start included');
+});
+
+test('T28: partialOfflineTicks — offline tick 1 → unstable skip; tick 2 → restart', async () => {
+  _resetGhRunnerWatchdog();
+  const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-'));
+  const stateFile = join(root, '.cache', 'st.json');
+  const execCalls = [];
+  const common = {
+    ciData: { partial: true, heavy: { queued: 0, in_progress: [] }, light: { queued: 0, in_progress: [] } },
+    repoRoot: root,
+    stateFile,
+    runnerPaths: { 'mac-heavy': '/svc-h' },
+    runnerGhNames: { 'mac-heavy': { repo: 'org/r', name: 'rn-h' } },
+    fetchRunnerStatusesFn: async () => [{ name: 'rn-h', status: 'offline', busy: false }],
+    execFn: async (svc) => { execCalls.push(svc); },
+    workerCheckFn: async () => false,
+    recordFn: () => {},
+    // default minOfflineTicks = DEFAULT_MIN_PARTIAL_OFFLINE_TICKS (2)
+  };
+
+  // Tick 1: offline → unstable (ticks=1 < 2)
+  const r1 = await runOnce({ ...common, now: 1_000_000 });
+  assert.equal(execCalls.length, 0, 'tick 1: unstable → no restart');
+  const a1 = r1.actions.find((a) => a.kind === 'mac-heavy');
+  assert.equal(a1.action, 'skip');
+  assert.equal(a1.reason, 'partial-offline-unstable');
+  assert.equal(a1.offline_ticks, 1);
+
+  // Tick 2: offline again (same stateFile) → stable → restart
+  const r2 = await runOnce({ ...common, now: 1_060_000 });
+  assert.equal(execCalls.length, 1, 'tick 2: stable offline → restart');
+  const a2 = r2.actions.find((a) => a.kind === 'mac-heavy');
+  assert.equal(a2.action, 'restart');
+  assert.equal(a2.reason, 'partial-but-safe');
+});
+
+test('T29: consecutivePartialFailures — 통상 경로 경유 후 리셋 안 됨 · 2번째 시도 backoff cooldown', async () => {
+  _resetGhRunnerWatchdog();
+  const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-'));
+  const stateFile = join(root, '.cache', 'st.json');
+  const execCalls = [];
+  const errors = [];
+  const partialOpts = {
+    ciData: { partial: true, heavy: { queued: 0, in_progress: [] }, light: { queued: 0, in_progress: [] } },
+    repoRoot: root,
+    stateFile,
+    runnerPaths: { 'mac-heavy': '/svc-h' },
+    runnerGhNames: { 'mac-heavy': { repo: 'org/r', name: 'rn-h' } },
+    fetchRunnerStatusesFn: async () => [{ name: 'rn-h', status: 'offline', busy: false }],
+    execFn: async () => { throw new Error('svc fail'); },
+    workerCheckFn: async () => false,
+    recordFn: () => {},
+    warn: (m) => { errors.push(m); },
+    minOfflineTicks: 1,
+    cooldownMs: 60_000,
+  };
+  const normalOpts = {
+    ciData: { partial: false, heavy: { queued: 0, in_progress: [] }, light: { queued: 0, in_progress: [] } },
+    repoRoot: root,
+    stateFile,
+    runnerPaths: { 'mac-heavy': '/svc-h' },
+    execFn: async (svc) => { execCalls.push(svc); },
+    workerCheckFn: async () => false,
+    recordFn: () => {},
+  };
+
+  // Tick 1: partial exec fails → consecutivePartialFailures = 1, lastPartialRestartAt set
+  await runOnce({ ...partialOpts, now: 1_000_000 });
+  assert.ok(errors.some((e) => e.includes('exec 실패')), 'exec 실패 warn');
+
+  // Tick 2: normal (non-partial) data — consecutivePartialFailures must NOT reset
+  await runOnce({ ...normalOpts, now: 1_030_000 });
+
+  // Tick 3: partial again, within backoff (1 failure → cooldown×2^1=120s, elapsed=50s) → skip
+  const r3 = await runOnce({ ...partialOpts, now: 1_050_000 });
+  const a3 = r3.actions.find((a) => a.kind === 'mac-heavy');
+  assert.equal(a3.action, 'skip', 'within backoff cooldown → skip');
+  assert.equal(a3.reason, 'cooldown');
+
+  // Tick 4: after backoff elapsed (>120s since tick1) → should retry
+  const r4 = await runOnce({ ...partialOpts, now: 1_125_000 });
+  const a4 = r4.actions.find((a) => a.kind === 'mac-heavy');
+  assert.equal(a4.action, 'restart', 'backoff elapsed → retry');
+  assert.equal(a4.result.ok, false, 'exec still fails');
+});
+
+test('T30: consecutivePartialFailures maxFailures → max-failures skip', async () => {
+  _resetGhRunnerWatchdog();
+  const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-'));
+  const stateFile = join(root, '.cache', 'st.json');
+  const opts = {
+    ciData: { partial: true, heavy: { queued: 0, in_progress: [] }, light: { queued: 0, in_progress: [] } },
+    repoRoot: root,
+    stateFile,
+    runnerPaths: { 'mac-heavy': '/svc-h' },
+    runnerGhNames: { 'mac-heavy': { repo: 'org/r', name: 'rn-h' } },
+    fetchRunnerStatusesFn: async () => [{ name: 'rn-h', status: 'offline', busy: false }],
+    execFn: async () => { throw new Error('svc fail'); },
+    workerCheckFn: async () => false,
+    recordFn: () => {},
+    minOfflineTicks: 1,
+    maxFailures: 2,
+    cooldownMs: 1_000,
+  };
+
+  // Fail 1
+  await runOnce({ ...opts, now: 1_000_000 });
+  // Fail 2 (after backoff: 1×1s=1s, so 2s elapsed is enough)
+  await runOnce({ ...opts, now: 1_002_000 });
+  // Should now hit max-failures
+  const r3 = await runOnce({ ...opts, now: 1_010_000 });
+  const a3 = r3.actions.find((a) => a.kind === 'mac-heavy');
+  assert.equal(a3.action, 'skip', 'after maxFailures → skip');
+  assert.equal(a3.reason, 'max-failures');
+  assert.equal(a3.failures, 2);
+});
+
 // ---- selftest 진입점 (hub-runner --selftest-watchdog-fork-wake 에서 호출) ----
 
 export async function runSelftest() {
@@ -805,6 +937,7 @@ export async function runSelftest() {
       kickstartFn: async () => {},
       workerCheckFn: async () => false,
       recordFn: () => {},
+      minOfflineTicks: 1,  // M2-1203-R: bypass stability check in selftest
       now: 1_000_000,
     });
     assert.equal(execd.length, 1, 'partial-but-safe execFn called');

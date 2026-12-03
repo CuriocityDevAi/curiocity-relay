@@ -49,6 +49,9 @@ export const DEFAULT_RUNNER_GH_NAMES = {
   'fork-light': { repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: 'curiocity-mac-fork-light' },
 };
 export const DEFAULT_MAX_FAILURES = 2;
+// M2-1203-R: require this many consecutive offline GH-API ticks before partial-but-safe restart.
+// Prevents transient offline states (~44 s gaps) from triggering spurious svc.sh calls.
+export const DEFAULT_MIN_PARTIAL_OFFLINE_TICKS = 2;
 export const DEFAULT_EXEC_TIMEOUT_MS = 30_000;
 export const DEFAULT_GH_API_TIMEOUT_MS = 10_000;
 // M0-1119-U: ci.data.at 이 이보다 오래되면 "지금 돌고 있는 job 이 미반영" 가능 → skip.
@@ -69,6 +72,14 @@ export function getLatestAlert() {
 
 export function _resetGhRunnerWatchdog() {
   latestAlert = null;
+}
+
+// M2-1203-R: exported for unit tests.
+// svc.sh uses `pwd` as RUNNER_ROOT and checks ./bin/actions.runner.plist.template relative to it.
+// Must cd to the runner root before invoking — otherwise the template check fails for every command
+// (even stop/start which don't use the template), producing "Must run from runner root or install is corrupt".
+export function buildSvcCmd(runnerDir) {
+  return `cd "${runnerDir}" && ./svc.sh stop && ./svc.sh start`;
 }
 
 function expandHome(p) {
@@ -206,6 +217,10 @@ function emptyState() {
     alerted: {},               // {kind: bool}
     alert: null,               // 최근 gh_runner_alert 전문 (없으면 null)
     launchdRegistered: {},     // {kind: bool|undefined} — 이전 tick 등록 여부 (상태 변화 로그용)
+    // M2-1203-R: partial-but-safe 전용 상태 (통상 경로와 분리 · 통상 경로가 리셋 안 함)
+    partialOfflineTicks: {},          // {kind: int} — 연속 offline GH 판정 횟수
+    consecutivePartialFailures: {},   // {kind: int} — partial exec 실패 (통상 리셋 대상 아님)
+    lastPartialRestartAt: {},         // {kind: ms} — partial 경로 cooldown 기준
   };
 }
 
@@ -220,6 +235,9 @@ function readState(stateFile) {
       alerted: raw.alerted || {},
       alert: raw.alert || null,
       launchdRegistered: raw.launchdRegistered || {},
+      partialOfflineTicks: raw.partialOfflineTicks || {},
+      consecutivePartialFailures: raw.consecutivePartialFailures || {},
+      lastPartialRestartAt: raw.lastPartialRestartAt || {},
     };
   } catch {
     return emptyState();
@@ -257,8 +275,8 @@ function defaultExec(svcPath, timeoutMs) {
   if (!existsSync(abs)) {
     return Promise.reject(new Error(`svc.sh not found: ${svcPath}`));
   }
-  // stop && start as a single sh -c, so timeout bounds total wall time.
-  return execFileAsync('sh', ['-c', `"${abs}" stop && "${abs}" start`], {
+  const runnerDir = dirname(abs);
+  return execFileAsync('sh', ['-c', buildSvcCmd(runnerDir)], {
     timeout: timeoutMs,
     maxBuffer: 1024 * 1024,
   });
@@ -283,6 +301,7 @@ function defaultExec(svcPath, timeoutMs) {
 //   · uid: OS user UID for launchctl (M1-1125-G, default: os.userInfo().uid).
 //   · recordFn(record): injectable jsonl append.
 //   · staleCacheMs: ci.data.at 허용 최대 지연.
+//   · minOfflineTicks: GH offline 판정이 이 횟수 이상 연속되어야 partial 재시작 허용 (M2-1203-R).
 //   · now: injectable clock.
 //   · warn(msg): injectable logger.
 export async function runOnce(opts = {}) {
@@ -298,6 +317,7 @@ export async function runOnce(opts = {}) {
   const maxFailures = opts.maxFailures ?? DEFAULT_MAX_FAILURES;
   const execTimeoutMs = opts.execTimeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS;
   const staleCacheMs = opts.staleCacheMs ?? DEFAULT_STALE_CACHE_MS;
+  const minOfflineTicks = opts.minOfflineTicks ?? DEFAULT_MIN_PARTIAL_OFFLINE_TICKS;
   const stateFile = opts.stateFile || join(repoRoot, STATE_REL_PATH);
   const execFn = opts.execFn || ((svc, t) => defaultExec(svc, t));
   const workerCheckFn = opts.workerCheckFn || defaultWorkerCheck;
@@ -423,7 +443,12 @@ export async function runOnce(opts = {}) {
   const dataCheck = isDataIncomplete(ciData, now, { staleCacheMs });
   if (dataCheck.incomplete) {
     if (dataCheck.reason === 'data-partial' && fetchRunnerStatusesFn) {
-      // M1-1125-G REQ3: partial-but-safe — GH offline + in_progress=0 + Runner.Worker 없음이면 재시작 허용.
+      // M1-1125-G REQ3 (M2-1203-R rev): partial-but-safe
+      // GH offline (안정 확인) + in_progress=0 + Runner.Worker 없음 → 재시작 허용.
+      // M2-1203-R 변경:
+      //   · partialOfflineTicks: 연속 offline 판정 횟수 → minOfflineTicks 이상이어야 재시작 (일과성 오판 차단).
+      //   · consecutivePartialFailures: exec 실패 전용 카운터 (통상 경로 reset 대상 아님) · backoff cooldown.
+      //   · lastPartialRestartAt: partial 경로 전용 cooldown 기준 (lastRestartAt 오염 방지).
       for (const kind of Object.keys(runnerPaths)) {
         const svc = runnerPaths[kind];
         if (!svc) continue;
@@ -434,8 +459,18 @@ export async function runOnce(opts = {}) {
 
         const ghStatus = await getGhStatusFor(kind);
         if (!ghStatus || ghStatus.status !== 'offline') {
+          // Online (또는 불명) → offline 카운터 리셋.
+          state.partialOfflineTicks[kind] = 0;
           warn(`[gh-runner-watchdog] partial skip: ${kind} gh_status=${ghStatus?.status ?? 'unknown'}`);
           actions.push({ kind, action: 'skip', reason: 'data-partial' });
+          continue;
+        }
+
+        // GH offline 확인. 연속 횟수 누적 — minOfflineTicks 미만이면 일과성 판정으로 대기.
+        state.partialOfflineTicks[kind] = (state.partialOfflineTicks[kind] || 0) + 1;
+        if (state.partialOfflineTicks[kind] < minOfflineTicks) {
+          warn(`[gh-runner-watchdog] partial skip: ${kind} offline_ticks=${state.partialOfflineTicks[kind]}<${minOfflineTicks} (unstable)`);
+          actions.push({ kind, action: 'skip', reason: 'partial-offline-unstable', offline_ticks: state.partialOfflineTicks[kind] });
           continue;
         }
 
@@ -461,18 +496,16 @@ export async function runOnce(opts = {}) {
           continue;
         }
 
-        // cooldown · failure tracking — 기존 stuck 경로와 동일 로직.
-        if (withinCooldown(state, kind, now, cooldownMs)) {
+        // M2-1203-R: partial 전용 cooldown — 실패 횟수에 따라 지수 backoff.
+        // consecutivePartialFailures 는 통상 경로가 리셋하지 않는다.
+        const pFailures = state.consecutivePartialFailures[kind] || 0;
+        const partialBackoffMs = cooldownMs * Math.min(8, Math.pow(2, pFailures));
+        const lastPartial = state.lastPartialRestartAt[kind];
+        if (lastPartial && (now - lastPartial) < partialBackoffMs) {
           actions.push({ kind, action: 'skip', reason: 'cooldown' });
           continue;
         }
 
-        if (state.pendingVerification[kind]) {
-          state.pendingVerification[kind] = false;
-          state.consecutiveFailures[kind] = (state.consecutiveFailures[kind] || 0) + 1;
-        }
-
-        const pFailures = state.consecutiveFailures[kind] || 0;
         if (pFailures >= maxFailures) {
           actions.push({ kind, action: 'skip', reason: 'max-failures', failures: pFailures });
           continue;
@@ -483,22 +516,22 @@ export async function runOnce(opts = {}) {
         try {
           await execFn(svc, execTimeoutMs);
           execResult = { ok: true };
-          state.pendingVerification[kind] = true;
+          state.consecutivePartialFailures[kind] = 0;
+          state.partialOfflineTicks[kind] = 0;
         } catch (e) {
           const errMsg = ((e && (e.message || String(e))) || '').split('\n')[0];
           execResult = { ok: false, error: errMsg };
-          state.consecutiveFailures[kind] = (state.consecutiveFailures[kind] || 0) + 1;
-          state.pendingVerification[kind] = false;
+          state.consecutivePartialFailures[kind] = pFailures + 1;
           warn(`[gh-runner-watchdog] partial-but-safe exec 실패: ${kind} ${errMsg}`);
         }
-        state.lastRestartAt[kind] = now;
+        state.lastPartialRestartAt[kind] = now;
 
         try {
           recordFn({
             at, kind, svc,
             reason: `partial-but-safe · gh_status=offline · in_progress=0`,
             result: execResult,
-            consecutive_failures: state.consecutiveFailures[kind] || 0,
+            consecutive_partial_failures: state.consecutivePartialFailures[kind] || 0,
           });
         } catch {}
 
@@ -507,7 +540,7 @@ export async function runOnce(opts = {}) {
           action: 'restart',
           reason: 'partial-but-safe',
           result: execResult,
-          consecutive_failures: state.consecutiveFailures[kind] || 0,
+          consecutive_partial_failures: state.consecutivePartialFailures[kind] || 0,
         });
       }
     } else {
@@ -546,6 +579,8 @@ export async function runOnce(opts = {}) {
         state.consecutiveFailures[kind] = 0;
         state.alerted[kind] = false;
       }
+      // M2-1203-R: fresh normal data → reset partial offline tick counter.
+      if (state.partialOfflineTicks[kind]) state.partialOfflineTicks[kind] = 0;
       actions.push({ kind, action: 'skip', reason: judgment.reason });
       continue;
     }
