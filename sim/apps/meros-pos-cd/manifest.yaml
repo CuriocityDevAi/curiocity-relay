@@ -187,6 +187,14 @@ external_callbacks:
       max_attempts: 6
       from: 'xendit_platform'
 # ─────────────────────────────────────────────────────────────────────────────
+# R-α2 (M1-1203-P) · 액션 지도 블록
+# 코어 셸은 build/action-map.json 만 읽는다 (A4 유지).
+# source ↔ build 어긋나면 CI 가드(scripts/__tests__/test-action-map-schema.mjs) 차단.
+action_map:
+  source: action-map/pos-cd.yaml
+  build:  build/action-map.json
+  generator: scripts/build-action-map.mjs
+# ─────────────────────────────────────────────────────────────────────────────
 bootstrap:
   sidecar: '${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json'
   lanes:

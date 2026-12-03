@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "action-map.schema.json",
+  "title": "sim action-map schema v1",
+  "description": "화면 박스 + 액션 단위 프로세스맵 선언 (R-α2 · plans/sim-action-map-20261203.md §2)",
+  "type": "object",
+  "required": ["version", "screens"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "string", "const": "1" },
+    "screens": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/screen" }
+    }
+  },
+  "definitions": {
+    "screen": {
+      "type": "object",
+      "required": ["id", "number", "name", "app"],
+      "additionalProperties": false,
+      "properties": {
+        "id":        { "type": "string" },
+        "number":    { "type": "string" },
+        "name":      { "type": "string" },
+        "app":       { "type": "string", "enum": ["pos", "cd"] },
+        "spec_ref":  { "type": "string" },
+        "ambient":   { "type": "string" },
+        "returns_to":{ "type": "string" },
+        "actions":   {
+          "type": "array",
+          "items": { "$ref": "#/definitions/action" }
+        },
+        "non_action_testids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["id", "number", "label", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "id":           { "type": "string" },
+        "number":       { "type": "string" },
+        "label":        { "type": "string" },
+        "label_actual": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["button", "tab", "chip", "input", "stepper", "gesture", "select", "sheet-close", "link", "group"]
+        },
+        "testids":      { "type": "array", "items": { "type": "string" } },
+        "goes_to":      { "type": "string" },
+        "goes_to_any":  { "type": "array", "items": { "type": "string" } },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/action" }
+        }
+      }
+    }
+  }
+}
