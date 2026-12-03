@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-03T02:42:20Z",
+  "ts": "2026-12-03T02:47:48Z",
   "uptime": {
-    "uptime_secs": 637826,
-    "load_1": 1.9,
-    "load_5": 1.77,
-    "load_15": 2.37
+    "uptime_secs": 638154,
+    "load_1": 3.3,
+    "load_5": 2.62,
+    "load_15": 2.54
   },
   "memory": {
-    "free_pct": 58,
+    "free_pct": 47,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,11 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "playwright",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "feat/sim-p3-boot",
+        "event_name": "pull_request",
+        "pr": "335",
+        "started_at": "2026-12-03T02:46:50Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 122,
+    "latency_ms": 103,
     "reachable": true
   },
   "netspeed": {
