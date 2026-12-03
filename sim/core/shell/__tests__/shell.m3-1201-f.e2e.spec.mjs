@@ -158,7 +158,11 @@ test('M3-1203-W main-flow-row — POS 위쪽 줄이 1·2·3·4·5·8 순서로 �
   await page.goto('/');
   await waitShellReady(page);
   const expected = ['1', '2', '3', '4', '5', '8'];
-  const cols = page.locator('[data-testid-map-col^="pos:"]');
+  const laneId = await page.evaluate(
+    () => (window.__shell_state__?.config?.apps ?? [])[0]?.id ?? null
+  );
+  expect(laneId, '첫 레인 ID 를 config 에서 읽어야 함').not.toBeNull();
+  const cols = page.locator(`[data-testid-map-col^="${laneId}:"]`);
   await expect.poll(() => cols.count()).toBeGreaterThanOrEqual(expected.length);
   // 각 열의 첫 박스가 주 흐름이어야 한다.
   const actual = await cols.evaluateAll((els) => els.map((el) => {
@@ -173,7 +177,11 @@ test('M3-1203-W main-flow-row — POS 위쪽 줄이 1·2·3·4·5·8 순서로 �
 test('M3-1203-W branches-stacked — POS 1 열에 2(주)·9·11 (갈래) 세 박스', async ({ page }) => {
   await page.goto('/');
   await waitShellReady(page);
-  const col1 = page.locator('[data-testid-map-col="pos:1"]');
+  const laneId = await page.evaluate(
+    () => (window.__shell_state__?.config?.apps ?? [])[0]?.id ?? null
+  );
+  expect(laneId, '첫 레인 ID 를 config 에서 읽어야 함').not.toBeNull();
+  const col1 = page.locator(`[data-testid-map-col="${laneId}:1"]`);
   await expect(col1).toBeVisible();
   const nums = await col1.locator('[data-testid-map-screen]').evaluateAll((els) =>
     els.map((el) => el.getAttribute('data-testid-map-screen')));
