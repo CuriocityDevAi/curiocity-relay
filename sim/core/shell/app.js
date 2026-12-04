@@ -137,6 +137,10 @@ const state = {
   mapExpandedParents: new Set(),
   mapExpandedMore: new Set(),
   testMode: 'free',  // V-2 (M3-1202-F): 'free' | 'scenario'
+  // R060: 맵 레인 바디 최대 높이(px) · 손잡이 끌기로 조절 · localStorage 저장.
+  mapBodyHeight: 320,
+  // R060: [선택된 액션만/전체] 토글 · localStorage 저장.
+  showSelectedOnly: false,
   editingBubbleId: null,
   editDraft: '',
   undoBubble: null,
@@ -160,6 +164,13 @@ const state = {
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
+
+// R060: localStorage 에서 맵 높이 · 보기 모드 복원.
+try {
+  const _mh = window.localStorage.getItem('__shell_map_body_height__');
+  if (_mh) { const _n = parseInt(_mh, 10); if (_n >= 60 && _n <= 2000) state.mapBodyHeight = _n; }
+  if (window.localStorage.getItem('__shell_map_view_mode__') === 'selected') state.showSelectedOnly = true;
+} catch (_) {}
 
 const root = document.getElementById('root');
 
@@ -1475,6 +1486,24 @@ function colorForAction(action, ctx) {
   return { kind: 'unvisited' };
 }
 
+// R065: 묶음 뱃지 범위 — min~max (단일이면 min).
+function rangeText(steps) {
+  if (!steps || steps.length === 0) return '';
+  const sorted = [...steps].sort((a, b) => a - b);
+  const mn = sorted[0]; const mx = sorted[sorted.length - 1];
+  return mn === mx ? String(mn) : mn + '~' + mx;
+}
+
+// R060: localStorage 저장 헬퍼.
+function saveMapBodyHeight(h) {
+  state.mapBodyHeight = Math.max(60, Math.min(2000, h));
+  try { window.localStorage.setItem('__shell_map_body_height__', String(state.mapBodyHeight)); } catch (_) {}
+}
+function saveShowSelectedOnly(v) {
+  state.showSelectedOnly = v;
+  try { window.localStorage.setItem('__shell_map_view_mode__', v ? 'selected' : 'all'); } catch (_) {}
+}
+
 // R-β3 · M1-1203-U · 결정 7: 묶음 뱃지 — 그룹 멤버 walked 합산.
 function colorForGroup(group, ctx) {
   const stepsAll = [];
@@ -1510,7 +1539,7 @@ function renderGroupLine(group, screenById, ctx) {
   let badgeText = '';
   if (color.kind === 'walked') {
     badgeClassName += ' badge-walked';
-    badgeText = '✓' + color.steps.length;
+    badgeText = '✓' + rangeText(color.steps); // R065: 범위 표시 (✓6~15 또는 ✓6)
   } else if (color.kind === 'expected') {
     badgeClassName += ' badge-expected';
     badgeText = '길';
@@ -1690,8 +1719,27 @@ function buildGroupedMembers(screen) {
   return { memberSet: set, firstByMember };
 }
 
+// R060: [선택된 액션만] 모드 — 이 화면에 walked(또는 시나리오 expected) 액션이 있는지 확인.
+function screenHasWalked(screen, ctx) {
+  for (const a of screen.actions || []) {
+    if (ctx.byActionId.has(a.id)) return true;
+    for (const c of a.children || []) if (ctx.byActionId.has(c.id)) return true;
+  }
+  for (const g of screen.action_groups || []) {
+    for (const m of g.members) if (ctx.byActionId.has(m)) return true;
+  }
+  if (ctx.testMode === 'scenario' && ctx.expectedSet) {
+    for (const a of screen.actions || []) if (ctx.expectedSet.has(a.id)) return true;
+    for (const g of screen.action_groups || []) {
+      for (const m of g.members) if (ctx.expectedSet.has(m)) return true;
+    }
+  }
+  return false;
+}
+
 // 화면 박스: 머리(번호 + 이름 [+ ↩ 부모] [+ ○]) · 액션 줄 목록.
 function renderScreenBox(screen, screenById, ctx) {
+  if (ctx.showSelectedOnly && !screenHasWalked(screen, ctx)) return null; // R060: 걸은 액션 없는 화면 숨김
   const parentNum = parentScreenNumber(screen.number);
   const headChildren = [
     h('span', { class: 'map-screen-num' }, screen.number + ' '),
@@ -1862,6 +1910,7 @@ function renderUnmappedSection(unmapped) {
       class: 'map-unmapped-row',
       'data-testid-map-unmapped-row': u.app + ':' + u.testid,
     }, [
+      h('span', { class: 'map-unmapped-num' }, '#' + u.firstStep + ' '), // R065: step# 표시
       h('span', { class: 'map-unmapped-testid' }, u.testid),
       h('span', { class: 'map-unmapped-where' }, ' · ' + where + tail),
     ]);
@@ -1981,10 +2030,25 @@ function renderMap() {
     pathPicker,
   ]);
 
+  // R060: [선택된 액션만 / 전체] 토글.
+  const viewSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '보기 모드', 'data-testid-map-view-seg': '1' }, [
+    h('button', {
+      class: state.showSelectedOnly ? 'on' : '',
+      'data-testid-map-view': 'selected',
+      onClick: () => { saveShowSelectedOnly(true); render(); },
+    }, '선택된 액션만'),
+    h('button', {
+      class: !state.showSelectedOnly ? 'on' : '',
+      'data-testid-map-view': 'all',
+      onClick: () => { saveShowSelectedOnly(false); render(); },
+    }, '전체'),
+  ]);
+
   const head = h('div', { class: 'map-head' }, [
     h('div', { class: 'map-head-left' }, [
       h('span', { class: 'map-title' }, '시나리오'),
       pathSection,
+      viewSeg,
     ]),
     h('div', { class: 'map-head-right' }, [collapseBtn]),
   ]);
@@ -2017,6 +2081,7 @@ function renderMap() {
     byActionId: classified.byActionId,
     testMode: state.testMode,
     expectedSet: null, // R-δ 에서 scenario 변환 후 채움
+    showSelectedOnly: state.showSelectedOnly, // R060
   };
 
   // R-β3 · M1-1203-U · 결정 6: 가로 흐름 배치.
@@ -2149,11 +2214,15 @@ function renderMap() {
     const trackChildren = [];
     colKeys.forEach((c, i) => {
       const colScreens = colMap.get(c);
-      trackChildren.push(h('div', {
-        class: 'map-col',
-        'data-testid-map-col': lane + ':' + c,
-        'data-col-index': String(c),
-      }, colScreens.map((s) => renderScreenBox(s, screenById, ctx))));
+      // R060: showSelectedOnly 시 null 반환 박스 필터링.
+      const colBoxes = colScreens.map((s) => renderScreenBox(s, screenById, ctx)).filter(Boolean);
+      if (colBoxes.length > 0 || !ctx.showSelectedOnly) {
+        trackChildren.push(h('div', {
+          class: 'map-col',
+          'data-testid-map-col': lane + ':' + c,
+          'data-col-index': String(c),
+        }, colBoxes));
+      }
 
       if (i < colKeys.length - 1) {
         // 다음 열의 주 흐름 화면이 이번 열의 주 흐름 화면에서 실제 goes_to 로 연결될 때만 → 화살표.
@@ -2189,7 +2258,8 @@ function renderMap() {
         h('span', { class: 'map-lane-head-count' }, ' · ' + laneList.length + '개 화면'),
         crossBadge,
       ]),
-      h('div', { class: 'map-lane-body map-lane-body-horizontal', 'data-testid-map-lane-track': lane }, trackChildren),
+      // R060: max-height 를 state.mapBodyHeight 인라인으로 적용.
+      h('div', { class: 'map-lane-body map-lane-body-horizontal', 'data-testid-map-lane-track': lane, style: 'max-height:' + state.mapBodyHeight + 'px' }, trackChildren),
     ]);
   });
 
@@ -2203,6 +2273,31 @@ function renderMap() {
 
   const unmappedSection = renderUnmappedSection(classified.unmapped);
 
+  // R060: 맵 높이 조절 손잡이 — mousedown → mousemove 로 max-height 조절 · mouseup 에 localStorage 저장.
+  const resizeHandle = h('div', {
+    class: 'map-resize-handle',
+    'data-testid-map-resize': 'handle',
+    title: '끌어서 맵 높이 조절',
+    onMousedown: (e) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startH = state.mapBodyHeight;
+      const onMove = (ev) => {
+        const newH = Math.max(60, Math.min(2000, startH + ev.clientY - startY));
+        document.querySelectorAll('.map-lane-body-horizontal').forEach((el) => {
+          el.style.maxHeight = newH + 'px';
+        });
+      };
+      const onUp = (ev) => {
+        saveMapBodyHeight(Math.max(60, Math.min(2000, startH + ev.clientY - startY)));
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    },
+  }, [h('div', { class: 'map-resize-handle-bar' })]);
+
   return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
     scenarioNotice,
@@ -2211,6 +2306,7 @@ function renderMap() {
       h('svg', { class: 'map-cross-svg', 'data-cross-svg': '1', 'aria-hidden': 'true' }),
     ]),
     unmappedSection,
+    resizeHandle,
   ]);
 }
 
