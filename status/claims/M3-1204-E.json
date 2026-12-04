@@ -1,0 +1,8 @@
+{
+  "id": "M3-1204-E",
+  "hub": "m3",
+  "state": "blocked",
+  "at": "2026-12-04T16:52:23.607Z",
+  "note": "pane busy (2nd · 재시도 소진) · runner-v8.8.3 cmux-split · dispatch=pane-busy · initial=claude · last=unknown · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1204-E.log",
+  "blocked_by": "kyu"
+}

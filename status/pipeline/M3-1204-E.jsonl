@@ -1,0 +1,3 @@
+{"ts":"2026-12-04T16:50:52.863Z","id":"M3-1204-E","hub":"m3","event":"queued","model":"sonnet"}
+{"ts":"2026-12-04T16:51:49.360Z","id":"M3-1204-E","hub":"m3","event":"queued","model":"sonnet"}
+{"ts":"2026-12-04T16:52:23.521Z","id":"M3-1204-E","hub":"?","event":"blocked","reason":"kyu"}
