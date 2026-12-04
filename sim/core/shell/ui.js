@@ -279,3 +279,160 @@ function renderUndoToast() {
     h('button', { 'data-testid-undo': 'undo-btn', onClick: () => undoDelete() }, '되돌리기'),
   ]);
 }
+
+// ─────────────────────── R066: 미매핑 카드 스택 ──────────────────────────────
+// M1-1204-F · 빨간 목록 → 화면 우하단 최대 3장 카드 · [추가][이름 고쳐서 추가][액션 아님][컴포넌트 보기]
+
+function renderUnmappedCardStack() {
+  const cards = state.unmappedCards;
+  if (cards.length === 0 && state.unmappedCardPopup == null) return null;
+
+  const MAX_VISIBLE = 3;
+  const visible = cards.slice(-MAX_VISIBLE);
+  const hiddenCount = Math.max(0, cards.length - MAX_VISIBLE);
+
+  const popupCard = state.unmappedCardPopup
+    ? cards.find((c) => c.id === state.unmappedCardPopup)
+    : null;
+  const popupEl = popupCard ? renderComponentPopup(popupCard) : null;
+
+  const overflowEl = hiddenCount > 0
+    ? h('div', { class: 'unmapped-overflow' }, '+' + hiddenCount + ' 개 더')
+    : null;
+
+  const cardEls = visible.map((card) => renderUnmappedCard(card));
+
+  return h('div', {
+    class: 'unmapped-card-stack',
+    'data-testid-unmapped-stack': 'stack',
+  }, [overflowEl, popupEl, ...cardEls].filter(Boolean));
+}
+
+function renderUnmappedCard(card) {
+  const isRenaming = card.renaming;
+
+  const inlineInput = isRenaming
+    ? h('input', {
+        type: 'text',
+        class: 'unmapped-card-rename-input',
+        value: card.suggestedLabel,
+        'data-testid-unmapped-rename-input': card.id,
+        onInput: (e) => { card.suggestedLabel = e.target.value; },
+        onKeydown: (e) => {
+          if (e.key === 'Enter') { card.renaming = false; addTempAction(card, card.suggestedLabel); }
+          if (e.key === 'Escape') { card.renaming = false; render(); }
+        },
+      })
+    : null;
+
+  const addBtn = isRenaming
+    ? h('button', {
+        class: 'unmapped-card-btn primary',
+        'data-testid-unmapped-add-confirm': card.id,
+        onClick: () => { card.renaming = false; addTempAction(card, card.suggestedLabel); },
+      }, '확인')
+    : h('button', {
+        class: 'unmapped-card-btn primary',
+        'data-testid-unmapped-add': card.id,
+        onClick: () => addTempAction(card, null),
+      }, '추가');
+
+  const renameBtn = isRenaming
+    ? null
+    : h('button', {
+        class: 'unmapped-card-btn',
+        'data-testid-unmapped-rename': card.id,
+        onClick: () => { card.renaming = true; render(); },
+      }, '이름 고쳐서 추가');
+
+  const nonActionBtn = h('button', {
+    class: 'unmapped-card-btn',
+    'data-testid-unmapped-non-action': card.id,
+    onClick: () => markNonAction(card),
+  }, '액션 아님');
+
+  const viewBtn = h('button', {
+    class: 'unmapped-card-btn' + (state.unmappedCardPopup === card.id ? ' on' : ''),
+    'data-testid-unmapped-view': card.id,
+    onClick: () => {
+      state.unmappedCardPopup = state.unmappedCardPopup === card.id ? null : card.id;
+      render();
+    },
+  }, '컴포넌트 보기');
+
+  const btns = h('div', { class: 'unmapped-card-btns' }, [
+    addBtn,
+    renameBtn,
+    nonActionBtn,
+    viewBtn,
+  ].filter(Boolean));
+
+  return h('div', {
+    class: 'unmapped-card',
+    'data-testid-unmapped-card': card.id,
+    'data-unmapped-testid': card.testid,
+  }, [
+    h('div', { class: 'unmapped-card-head' }, [
+      h('div', { class: 'unmapped-card-info' }, [
+        h('span', { class: 'unmapped-card-step' }, '#' + card.step),
+        card.count > 1 ? h('span', { class: 'unmapped-card-count' }, ' ×' + card.count) : null,
+        h('span', { class: 'unmapped-card-testid' }, card.testid),
+      ].filter(Boolean)),
+      h('button', {
+        class: 'unmapped-card-close',
+        'data-testid-unmapped-close': card.id,
+        title: '닫기',
+        onClick: () => { removeUnmappedCard(card.id); render(); },
+      }, '✕'),
+    ]),
+    h('div', { class: 'unmapped-card-screen' }, (card.app || '—') + (card.screen ? ' · ' + card.screen : '')),
+    isRenaming
+      ? h('div', { class: 'unmapped-card-rename' }, [inlineInput])
+      : h('div', { class: 'unmapped-card-label' }, card.suggestedLabel),
+    btns,
+  ]);
+}
+
+function renderComponentPopup(card) {
+  if (!card) return null;
+  const cap = card.capture;
+
+  const miniScreen = h('div', { class: 'unmapped-popup-screen', 'data-testid-unmapped-popup-screen': 'screen' });
+  if (cap && cap.normRect) {
+    const r = cap.normRect;
+    const indicator = h('div', {
+      class: 'unmapped-popup-indicator',
+      style: {
+        left: (r.x * 100).toFixed(1) + '%',
+        top: (r.y * 100).toFixed(1) + '%',
+        width: Math.max(r.w * 100, 4).toFixed(1) + '%',
+        height: Math.max(r.h * 100, 4).toFixed(1) + '%',
+      },
+    });
+    miniScreen.appendChild(indicator);
+  }
+
+  const kv = (k, v) => [
+    h('b', {}, k),
+    h('code', {}, v || '—'),
+  ];
+
+  return h('div', {
+    class: 'unmapped-component-popup',
+    'data-testid-unmapped-popup': card.id,
+  }, [
+    h('button', {
+      class: 'unmapped-popup-close',
+      'data-testid-unmapped-popup-close': card.id,
+      onClick: () => { state.unmappedCardPopup = null; render(); },
+    }, '✕'),
+    h('div', { class: 'unmapped-popup-title' }, '컴포넌트 보기 · #' + card.step),
+    miniScreen,
+    h('div', { class: 'unmapped-popup-kv' }, [
+      ...kv('화면', (card.app || '—') + (card.screen ? ' · ' + card.screen : '')),
+      ...kv('요소 종류', cap?.elementKind || '—'),
+      ...kv('보이는 글자', cap?.visibleText || '(없음)'),
+      ...kv('testid', card.testid),
+    ]),
+  ]);
+}

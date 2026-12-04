@@ -288,6 +288,12 @@ function renderActionLine(action, depth, screenById, ctx, opts) {
     }
   }
 
+  // R066: 임시 액션 뱃지 (추가 직후 미밟음 상태).
+  if (action._temp && color.kind === 'unvisited') {
+    badgeClassName = 'map-action-badge badge-temp';
+    badgeText = '임시';
+  }
+
   const goesToTargets = [];
   if (action.goes_to) goesToTargets.push(action.goes_to);
   for (const t of action.goes_to_any ?? []) if (!goesToTargets.includes(t)) goesToTargets.push(t);
@@ -295,6 +301,7 @@ function renderActionLine(action, depth, screenById, ctx, opts) {
   return h('div', {
     class: 'map-action-line'
       + (depth > 1 ? ' map-action-child' : '')
+      + (action._temp ? ' map-action-temp' : '')
       + ' map-action-' + color.kind,
     'data-testid-map-action': action.number,
     'data-action-id': action.id || '',
@@ -930,7 +937,7 @@ function renderMap() {
       }, '시나리오 모드 — 기존 경로가 액션 id 변환 전 · 노랑 길 표시 없음 (변환기는 R-δ)')
     : null;
 
-  const unmappedSection = renderUnmappedSection(classified.unmapped);
+  // R066: 미매핑 목록은 카드 스택으로 이관 — 빨간 섹션 폐지.
 
   // R060: 맵 높이 조절 손잡이 — mousedown → mousemove 로 max-height 조절 · mouseup 에 localStorage 저장.
   const resizeHandle = h('div', {
@@ -966,7 +973,6 @@ function renderMap() {
       h('div', { class: 'map-lanes map-lanes-flow', 'data-testid-map-lanes': 'lanes', 'data-layout': 'horizontal' }, lanes),
       h('svg', { class: 'map-cross-svg', 'data-cross-svg': '1', 'aria-hidden': 'true' }),
     ]),
-    unmappedSection,
     resizeHandle,
   ]);
   try { const sh = localStorage.getItem('__map_height__'); if (sh) mapWrapEl.style.height = sh; } catch (_) {}

@@ -107,6 +107,72 @@ async function getJson(path) {
   }
 }
 
+// ─────────────────────── R066: 미매핑 카드 ────────────────────────────────
+
+function humanizeTestid(tid) {
+  if (!tid) return '미등록 요소';
+  return tid.replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').slice(0, 60);
+}
+
+function updateUnmappedCards(step) {
+  if (!step.testid || !state.actionMap) return;
+  const key = (step.app || '') + ':' + step.testid;
+  if (state.testidToScreenId && state.testidToScreenId.has(key)) return; // 매핑 있음
+  const nat = state.nonActionIndex ? state.nonActionIndex.get(step.app) : null;
+  if (nat && nat.has(step.testid)) return; // 비액션 목록에 있음
+  if (state.nonActionResolved.has(key)) return; // 이번 세션에 비액션 처리
+  const existing = state.unmappedCards.find((c) => c.app === step.app && c.testid === step.testid);
+  if (existing) { existing.count = (existing.count || 1) + 1; existing.lastStep = step.n; return; }
+  const capture = state.pendingCapture[step.app];
+  const id = 'uc_' + step.n;
+  state.unmappedCards.push({
+    id, testid: step.testid, app: step.app, screen: step.screen,
+    step: step.n, count: 1, lastStep: step.n,
+    suggestedLabel: capture?.visibleText || humanizeTestid(step.testid),
+    capture: capture ? { ...capture } : null,
+    renaming: false,
+  });
+  if (state.unmappedCards.length > 20) state.unmappedCards.shift(); // 메모리 상한 20장
+}
+
+function removeUnmappedCard(cardId) {
+  state.unmappedCards = state.unmappedCards.filter((c) => c.id !== cardId);
+  if (state.unmappedCardPopup === cardId) state.unmappedCardPopup = null;
+}
+
+function markNonAction(card) {
+  state.nonActionResolved.add(card.app + ':' + card.testid);
+  removeUnmappedCard(card.id);
+  render();
+}
+
+function addTempAction(card, labelOverride) {
+  if (!state.actionMap) return;
+  const screens = state.actionMap.screens;
+  let targetScreen = screens.find((s) => s.app === card.app && s.id === card.screen);
+  if (!targetScreen) targetScreen = screens.find((s) => s.app === card.app);
+  if (!targetScreen) return;
+  if (!Array.isArray(targetScreen.actions)) targetScreen.actions = [];
+  const tempId = 'temp_' + card.testid + '_' + card.step;
+  if (targetScreen.actions.find((a) => a.id === tempId)) return;
+  const label = labelOverride || card.suggestedLabel || card.testid;
+  const num = targetScreen.number + '.T' + (targetScreen.actions.length + 1);
+  targetScreen.actions.push({
+    id: tempId, number: num, label, testids: [card.testid], kind: 'temp', _temp: true,
+  });
+  const key = card.app + ':' + card.testid;
+  if (state.testidToScreenId) state.testidToScreenId.set(key, targetScreen.id);
+  if (state.nonActionResolved.has(key)) state.nonActionResolved.delete(key);
+  state.screenExpanded.add(targetScreen.id);
+  postJson('/sim/inbox', {
+    at: new Date().toISOString(), type: 'unmapped_promote',
+    testid: card.testid, app: card.app, screen: card.screen,
+    suggestedLabel: label, step: card.step,
+  }).catch(() => {});
+  removeUnmappedCard(card.id);
+  render();
+}
+
 // ─────────────────────────── 어댑터 로드 ──────────────────────────────────
 async function loadConfig() {
   const cfg = await getJson('/sim-config.json');
@@ -158,6 +224,15 @@ async function loadConfig() {
       }
     }
     state.testidToScreenId = idx;
+    // R066: non_action_testids 역인덱스.
+    const natIdx = new Map();
+    for (const s of state.actionMap.screens) {
+      for (const t of (s.non_action_testids ?? [])) {
+        if (!natIdx.has(s.app)) natIdx.set(s.app, new Set());
+        natIdx.get(s.app).add(t);
+      }
+    }
+    state.nonActionIndex = natIdx;
   }
   // 묵은 토큰·세션 reset — 매니페스트가 선언한 reset_keys 만.
   const resetKeys = Array.isArray(state.config?.reset_keys) ? state.config.reset_keys : [];
@@ -217,6 +292,10 @@ window.addEventListener('message', (ev) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'sim:ui') onUi(msg);
   else if (msg.type === 'sim:select') onSelect(msg);
+  else if (msg.type === 'sim:capture') {
+    // R066: pointerdown 캡처 — 다음 sim:ui 에서 미매핑 카드 생성에 사용.
+    state.pendingCapture[msg.app] = msg;
+  }
   else if (msg.type === 'sim:done') { /* ignore */ }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
   else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
@@ -255,6 +334,8 @@ function onUi(msg) {
     if (sid) state.screenExpanded.add(sid);
   }
   state.currentStep = step.n;
+  // R066: 미매핑 여부 확인 → 카드 생성/갱신.
+  updateUnmappedCards(step);
   fetchServerState().then((s) => { step.serverState = s; render(); });
   render();
 }
@@ -560,6 +641,7 @@ function ensureShell() {
     steps: mk('steps'),
     summary: mk('summary'),
     undo: mk('undo'),
+    cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
   };
   root.replaceChildren(
     shellSlots.armed,
@@ -571,6 +653,7 @@ function ensureShell() {
     shellSlots.steps,
     shellSlots.summary,
     shellSlots.undo,
+    shellSlots.cards,
   );
   return shellSlots;
 }
@@ -728,6 +811,14 @@ function render() {
 
   slots.undo.replaceChildren();
   if (state.undoBubble) slots.undo.appendChild(renderUndoToast());
+
+  // R066: 미매핑 카드 스택 (우하단 고정).
+  const cardStackEl = renderUnmappedCardStack();
+  if (cardStackEl) {
+    slots.cards.replaceChildren(cardStackEl);
+  } else {
+    slots.cards.replaceChildren();
+  }
 }
 
 // M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.

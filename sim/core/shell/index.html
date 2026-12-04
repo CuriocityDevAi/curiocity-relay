@@ -572,6 +572,95 @@
     height:26px; padding:0 10px; border:1px solid #E2A100;
     border-radius:6px; background:#FFF4D1; color:#1C1C1A; font-weight:600; font-size:12px;
   }
+  /* R066: 미매핑 카드 스택 (우하단 고정) */
+  .unmapped-card-stack {
+    position:fixed; right:12px; bottom:12px; display:flex; flex-direction:column;
+    gap:6px; z-index:100; align-items:flex-end; pointer-events:none;
+  }
+  .unmapped-card {
+    background:#fff; border:1px solid var(--chip-failed-border);
+    border-left:4px solid var(--chip-failed-border);
+    border-radius:8px; padding:6px 10px; min-width:240px; max-width:280px;
+    box-shadow:0 2px 8px rgba(0,0,0,.12); font-size:11.5px;
+    pointer-events:all;
+  }
+  .unmapped-card-head {
+    display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px;
+  }
+  .unmapped-card-info { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+  .unmapped-card-step {
+    background:var(--chip-failed-bg); color:var(--chip-failed-fg);
+    border:1px solid var(--chip-failed-border); border-radius:999px;
+    padding:0 7px; font-size:10.5px; font-weight:700;
+    font-family:ui-monospace,Menlo,monospace; flex:0 0 auto;
+  }
+  .unmapped-card-count { color:var(--chip-failed-fg); font-size:10.5px; font-weight:600; }
+  .unmapped-card-testid {
+    font-family:ui-monospace,Menlo,monospace; font-weight:700; font-size:11px;
+    word-break:break-all;
+  }
+  .unmapped-card-screen { font-size:10.5px; color:var(--ink-sub); margin-bottom:3px; }
+  .unmapped-card-label { font-size:11px; color:#3A3A37; margin-bottom:4px; }
+  .unmapped-card-close {
+    border:0; background:transparent; padding:0 2px; font-size:12px;
+    color:var(--ink-sub); cursor:pointer; flex:0 0 auto; line-height:1;
+  }
+  .unmapped-card-btns { display:flex; flex-wrap:wrap; gap:3px; margin-top:2px; }
+  .unmapped-card-btn {
+    font-size:10.5px; padding:2px 7px; border:1px solid var(--color-border);
+    border-radius:5px; background:#fff; cursor:pointer; color:var(--ink);
+  }
+  .unmapped-card-btn.primary {
+    background:var(--chip-walked-bg); color:var(--chip-walked-fg);
+    border-color:var(--chip-walked-border);
+  }
+  .unmapped-card-btn.on { outline:2px solid var(--color-accent); outline-offset:1px; }
+  .unmapped-card-rename-input {
+    width:100%; font-size:11px; padding:3px 6px; border:1px solid var(--color-border);
+    border-radius:4px; box-sizing:border-box; margin-bottom:3px; font-family:inherit;
+  }
+  .unmapped-card-rename { display:flex; flex-direction:column; margin-bottom:4px; }
+  .unmapped-overflow {
+    font-size:10.5px; color:var(--ink-sub); text-align:center;
+    padding:2px 10px; border:1px dashed var(--color-border);
+    border-radius:6px; background:#fff; min-width:240px; pointer-events:all;
+  }
+  /* R066: 컴포넌트 보기 팝업 */
+  .unmapped-component-popup {
+    position:relative; background:#fff; border:1px solid var(--color-border);
+    border-radius:10px; padding:8px 10px 10px;
+    box-shadow:0 4px 14px rgba(0,0,0,.14); font-size:11.5px;
+    min-width:300px; max-width:340px; pointer-events:all;
+  }
+  .unmapped-popup-title { font-weight:700; font-size:12px; margin-bottom:6px; padding-right:20px; }
+  .unmapped-popup-close {
+    position:absolute; top:4px; right:6px;
+    border:0; background:transparent; cursor:pointer;
+    font-size:14px; color:var(--ink-sub); line-height:1;
+  }
+  .unmapped-popup-screen {
+    position:relative; background:#FDFBF3;
+    border:1px solid #E5E0D4; border-radius:6px;
+    height:160px; margin:0 0 6px; overflow:hidden;
+  }
+  .unmapped-popup-indicator {
+    position:absolute; border:2px solid #D43A2F;
+    outline:1px dashed rgba(212,58,47,.4);
+    border-radius:2px; box-sizing:border-box;
+    background:rgba(212,58,47,.08); pointer-events:none;
+  }
+  .unmapped-popup-kv {
+    display:grid; grid-template-columns:70px 1fr; row-gap:2px; font-size:11px;
+  }
+  .unmapped-popup-kv b { color:var(--ink-sub); font-weight:600; font-size:10.5px; }
+  .unmapped-popup-kv code { font-family:ui-monospace,Menlo,monospace; font-size:10.5px; word-break:break-all; }
+  /* R066: 임시 액션(점선) */
+  .map-action-line.map-action-temp {
+    background:#FFF4E6; border-left:3px dashed #C99A3A; padding-left:1px;
+  }
+  .map-action-badge.badge-temp {
+    background:#FFE9C7; color:#7A4800; border:1px dashed #C99A3A; font-weight:600;
+  }
 </style>
 </head>
 <body>

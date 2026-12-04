@@ -255,6 +255,29 @@
     });
   }
 
+  // R066: pointerdown — 클릭 직전 캡처(앱이 반응하기 전). sim:capture 로 셸에 전달.
+  document.addEventListener('pointerdown', (ev) => {
+    if (ev._simReplay || ev.shiftKey) return;
+    const el = ev.target;
+    const testid = getTestid(el);
+    if (!testid) return;
+    const rect = el.getBoundingClientRect();
+    const viewW = window.innerWidth || 1;
+    const viewH = window.innerHeight || 1;
+    toParent({
+      type: 'sim:capture',
+      app: APP,
+      testid,
+      visibleText: el.textContent?.trim().slice(0, 80) ?? '',
+      elementKind: el.tagName.toLowerCase(),
+      normRect: {
+        x: rect.left / viewW, y: rect.top / viewH,
+        w: rect.width / viewW, h: rect.height / viewH,
+      },
+      screen: location.pathname,
+    });
+  }, true);
+
   document.addEventListener('click', (ev) => {
     if (ev._simReplay) return;
     recordUi('click', ev.target);
