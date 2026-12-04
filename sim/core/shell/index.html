@@ -253,8 +253,7 @@
     font-size:11px; font-weight:700; border-radius:999px; padding:2px 7px; pointer-events:none;
   }
   /* M0-1201-A v3: 경로 지도 — 위에 박스+칩+화살표. 접기 토글. M0-1201-B: 머리 한 줄 압축. */
-  /* R060: 맵 박스 높이 수동 조절(대체: 12-03 결정 6 "두 줄 고정"). localStorage 복원은 app.js. */
-  .map-wrap { background:#fff; border:1px solid #DADAD5; border-radius:10px; padding:4px 10px 6px; display:flex; flex-direction:column; gap:4px; resize:vertical; min-height:120px; max-height:70vh; overflow:auto; }
+  .map-wrap { background:#fff; border:1px solid #DADAD5; border-radius:10px; padding:4px 10px 6px; display:flex; flex-direction:column; gap:4px; }
   .map-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; min-height:28px; }
   .map-head-left { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .map-head-right { display:flex; align-items:center; gap:6px; }
@@ -289,12 +288,11 @@
   }
   .map-lane-head-count { font-weight:400; color:#BDBDB8; font-size:10.5px; }
   .map-lane-cross { font-weight:400; color:#F5D37A; font-size:10.5px; margin-left:4px; }
-  /* R060: 맵 높이 수동 조절 — max-height 는 state.mapBodyHeight 인라인으로. 12-03 "두 줄 고정" 대체. */
   .map-lane-body.map-lane-body-horizontal {
     display:flex; flex-direction:row; align-items:flex-start; gap:4px;
     overflow-x:auto; overflow-y:hidden;
     padding:2px 2px 4px;
-    min-height:60px;
+    max-height:320px; min-height:200px;
   }
   /* M3-1203-W: 열(column) = 흐름 단계. 갈래는 같은 열에 위아래로 쌓인다. */
   .map-col {
@@ -394,7 +392,7 @@
     flex:0 0 auto;
   }
   .map-action-badge.badge-walked {
-    background:var(--chip-walked-bg); border:1px solid var(--chip-walked-border); color:var(--chip-walked-fg);
+    background:#DCF1D8; border:1px solid #2F6B3A; color:#1C4F1C;
   }
   .map-action-badge.badge-expected {
     background:var(--chip-expected-bg); border:1px solid var(--chip-expected-border); color:var(--chip-expected-fg);
@@ -406,7 +404,7 @@
     background:transparent; border:1px dashed var(--chip-unvisited-border); color:var(--chip-unvisited-fg);
     font-weight:400;
   }
-  .map-action-line.map-action-walked { background:var(--row-walked-bg); }
+  .map-action-line.map-action-walked { background:#F4FBF2; }
   .map-action-line.map-action-expected { background:#FFFCF2; }
   .map-action-line.map-action-off-path { background:#FFF4F0; }
   .map-screen-unvisited {
@@ -436,15 +434,6 @@
     font-size:12px; color:#8A4300; background:#FFF4D1; border:1px dashed #E2A100;
     border-radius:6px; padding:8px 12px; text-align:center;
   }
-  /* R060: 맵 높이 조절 손잡이. */
-  .map-resize-handle {
-    height:10px; cursor:ns-resize; display:flex; align-items:center; justify-content:center;
-    user-select:none; flex:0 0 auto; margin-top:2px;
-  }
-  .map-resize-handle-bar { width:40px; height:3px; border-radius:2px; background:#C9C9C4; pointer-events:none; }
-  .map-resize-handle:hover .map-resize-handle-bar { background:#1F4FB8; }
-  /* R065: 미매핑 행 첫 번째 step# 뱃지. */
-  .map-unmapped-num { font-weight:700; color:#1C1C1A; font-family:ui-monospace,Menlo,monospace; }
   .map-box {
     flex:none; min-width:74px; max-width:150px; padding:3px 6px;
     border:1px solid #E2E2DE; border-radius:6px; background:#FAFAF6;
@@ -460,13 +449,10 @@
     border:1px solid #E2E2DE; background:#FFFFFF; color:#5E5E59;
     cursor:pointer; white-space:normal; word-break:keep-all; overflow-wrap:anywhere;
   }
-  .map-chip.walked { background:var(--chip-walked-bg); border-color:var(--chip-walked-border); color:var(--chip-walked-fg); font-weight:600; }
+  .map-chip.walked { background:#DCF1D8; border-color:#2F6B3A; color:#1C1C1A; font-weight:600; }
   .map-chip.cur { outline:2px solid #1C1C1A; outline-offset:1px; }
   /* V-2 (M3-1202-F): 의미 색 변수만 — hex 직접 금지. */
-  /* R064: walked(초록) 진하게 · R1 신설 */
   :root {
-    --chip-walked-bg: #2F6B3A; --chip-walked-border: #1C4F1C; --chip-walked-fg: #FFFFFF;
-    --row-walked-bg: #D2E8CB;
     --chip-expected-bg: #FFF4D1; --chip-expected-border: #E2A100; --chip-expected-fg: #7A5A00;
     --chip-failed-bg: #FFE8DB; --chip-failed-border: #C44D1F; --chip-failed-fg: #7A1500;
     --chip-unvisited-bg: #F0F0EC; --chip-unvisited-border: #C9C9C4; --chip-unvisited-fg: #8A8A85;
@@ -478,7 +464,7 @@
     background:var(--chip-unvisited-bg); border:1px dashed var(--chip-unvisited-border); color:var(--chip-unvisited-fg);
     font-size:9.5px; padding:0 4px; border-radius:999px; pointer-events:none;
   }
-  .map-chip-num { display:inline-flex; align-items:center; justify-content:center; min-width:14px; height:14px; padding:0 3px; background:var(--chip-walked-bg); color:var(--chip-walked-fg); border-radius:999px; font-size:9.5px; font-weight:700; }
+  .map-chip-num { display:inline-flex; align-items:center; justify-content:center; min-width:14px; height:14px; padding:0 3px; background:#2F6B3A; color:#fff; border-radius:999px; font-size:9.5px; font-weight:700; }
   .map-chip-data { font-size:10px; color:#3A3A37; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .map-arrow-forward { font-size:14px; color:#2F6B3A; align-self:center; padding:0 2px; }
   /* V-1 (M3-1202-D): 지도 노드 💬 아이콘 (말풍선 사이드 패널 토글). */
