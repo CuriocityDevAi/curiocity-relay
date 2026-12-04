@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>P-1204-1 · Points Earned — [확인] 버튼 추가</title>
+<style>
+  :root {
+    --color-bg: #f5f5f5;
+    --color-card: #ffffff;
+    --color-primary: #2563eb;
+    --color-primary-text: #ffffff;
+    --color-accent: #16a34a;
+    --color-accent-text: #ffffff;
+    --color-text: #111827;
+    --color-sub: #6b7280;
+    --color-border: #e5e7eb;
+    --radius: 12px;
+    --shadow: 0 2px 12px rgba(0,0,0,.08);
+    --color-badge-bg: #fef3c7;
+    --color-badge-text: #92400e;
+    --color-badge-border: #fcd34d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--color-bg);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh;
+  }
+  .phone {
+    width: 390px; min-height: 844px;
+    background: var(--color-card);
+    border-radius: 40px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    position: relative;
+    display: flex; flex-direction: column;
+  }
+  .status-bar {
+    height: 44px; background: var(--color-card);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; font-size: 12px; color: var(--color-sub);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .screen { display: none; flex: 1; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  /* ── 화면 1: Points Earned ── */
+  #screen-points {
+    align-items: center; justify-content: center;
+    padding: 32px 24px 48px;
+    gap: 0;
+  }
+  .points-icon {
+    width: 80px; height: 80px; border-radius: 50%;
+    background: var(--color-accent);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 24px;
+  }
+  .points-icon svg { width: 40px; height: 40px; fill: var(--color-accent-text); }
+  .points-label {
+    font-size: 15px; color: var(--color-sub);
+    margin-bottom: 8px; letter-spacing: .01em;
+  }
+  .points-value {
+    font-size: 48px; font-weight: 700; color: var(--color-text);
+    margin-bottom: 4px; line-height: 1;
+  }
+  .points-unit { font-size: 18px; color: var(--color-sub); margin-bottom: 32px; }
+  .points-desc {
+    font-size: 14px; color: var(--color-sub); text-align: center;
+    line-height: 1.6; margin-bottom: 48px;
+  }
+  .btn-confirm {
+    width: 100%; padding: 16px;
+    background: var(--color-primary); color: var(--color-primary-text);
+    border: none; border-radius: var(--radius);
+    font-size: 17px; font-weight: 600; cursor: pointer;
+    transition: opacity .15s;
+  }
+  .btn-confirm:active { opacity: .8; }
+
+  /* ── 화면 2: Welcome ── */
+  #screen-welcome {
+    align-items: center; justify-content: center;
+    padding: 32px 24px 48px; gap: 0;
+  }
+  .welcome-icon {
+    width: 80px; height: 80px; border-radius: 50%;
+    background: var(--color-primary);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 24px;
+  }
+  .welcome-icon svg { width: 40px; height: 40px; fill: var(--color-primary-text); }
+  .welcome-title {
+    font-size: 26px; font-weight: 700; color: var(--color-text);
+    margin-bottom: 12px;
+  }
+  .welcome-sub {
+    font-size: 14px; color: var(--color-sub); text-align: center;
+    line-height: 1.6; margin-bottom: 48px;
+  }
+  .btn-home {
+    width: 100%; padding: 16px;
+    background: var(--color-bg); color: var(--color-text);
+    border: 1px solid var(--color-border); border-radius: var(--radius);
+    font-size: 17px; font-weight: 600; cursor: pointer;
+    transition: background .15s;
+  }
+  .btn-home:active { background: var(--color-border); }
+
+  /* proposal badge */
+  .badge {
+    position: absolute; top: 52px; right: 16px;
+    background: var(--color-badge-bg); color: var(--color-badge-text);
+    font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 999px; border: 1px solid var(--color-badge-border);
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status-bar">
+    <span>9:41</span>
+    <span>P-1204-1 시제품</span>
+    <span>🔋</span>
+  </div>
+
+  <!-- 화면 1: Points Earned -->
+  <div id="screen-points" class="screen active">
+    <div class="points-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+    </div>
+    <div class="points-label">이번 결제로 적립된 포인트</div>
+    <div class="points-value">+100</div>
+    <div class="points-unit">포인트</div>
+    <div class="points-desc">
+      총 보유 포인트 1,200점<br/>
+      다음 결제 시 사용 가능합니다
+    </div>
+    <button class="btn-confirm" id="btn-confirm" onclick="goWelcome()">확인</button>
+  </div>
+
+  <!-- 화면 2: Welcome -->
+  <div id="screen-welcome" class="screen">
+    <div class="welcome-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/></svg>
+    </div>
+    <div class="welcome-title">환영합니다</div>
+    <div class="welcome-sub">
+      포인트가 적립되었습니다.<br/>
+      메인 화면으로 돌아갑니다.
+    </div>
+    <button class="btn-home" onclick="goPoints()">← 다시 보기</button>
+  </div>
+
+  <div class="badge">제안 시제품</div>
+</div>
+
+<script>
+function goWelcome() {
+  document.getElementById('screen-points').classList.remove('active');
+  document.getElementById('screen-welcome').classList.add('active');
+}
+function goPoints() {
+  document.getElementById('screen-welcome').classList.remove('active');
+  document.getElementById('screen-points').classList.add('active');
+}
+</script>
+</body>
+</html>
