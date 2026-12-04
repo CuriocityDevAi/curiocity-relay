@@ -19,9 +19,17 @@ fi
 
 cd "$RELAY_TOKENS"
 
+# 0. 이전 추출 결과가 남아있으면 먼저 커밋 (pull 전 클린 상태 보장 / 원인: extract 후 push 실패 시 unstaged 잔류)
+if [ -n "$(git status --porcelain -- status/tokens/)" ]; then
+  echo "pending token files detected before rebase, committing first" >> "$LOG"
+  git add status/tokens/
+  git commit -m "fix(token-meter): 미커밋 토큰 파일 정리 (자동 복구)" 2>>"$LOG" \
+    || echo "pre-rebase commit failed, proceeding anyway" >> "$LOG"
+fi
+
 # 1. pull (실패 시 다음 주기로 넘김)
 git fetch origin main 2>>"$LOG" || { echo "fetch failed, skip" >> "$LOG"; exit 0; }
-git rebase origin/main 2>>"$LOG" || { echo "rebase failed, abort" >> "$LOG"; git rebase --abort 2>/dev/null; exit 0; }
+git rebase --autostash origin/main 2>>"$LOG" || { echo "rebase failed, abort" >> "$LOG"; git rebase --abort 2>/dev/null; exit 0; }
 
 # 2. 오늘 토큰 추출
 node "$EXTRACT" --date "$TODAY" 2>>"$LOG"
@@ -39,7 +47,7 @@ git commit -m "feat(token-meter): $TODAY 토큰 집계 자동 업데이트" 2>>"
 if ! git push origin HEAD:main 2>>"$LOG"; then
   echo "push failed, trying rebase once" >> "$LOG"
   git fetch origin main 2>>"$LOG"
-  git rebase origin/main 2>>"$LOG" || { git rebase --abort 2>/dev/null; echo "rebase on push-fail also failed, next cycle" >> "$LOG"; exit 0; }
+  git rebase --autostash origin/main 2>>"$LOG" || { git rebase --abort 2>/dev/null; echo "rebase on push-fail also failed, next cycle" >> "$LOG"; exit 0; }
   git push origin HEAD:main 2>>"$LOG" || echo "push still failed, next cycle" >> "$LOG"
 fi
 
