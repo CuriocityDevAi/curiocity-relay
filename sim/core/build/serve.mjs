@@ -76,7 +76,7 @@ const LANE_BY_ID = Object.fromEntries((CONFIG.apps ?? []).map((a) => [a.id, a]))
 const INTERCEPT_PREFIXES = Array.isArray(CONFIG.intercept) ? CONFIG.intercept.map((s) => s.replace(/\/$/, '')) : [];
 
 // R-α5a · M0-1201-P: SIM_LANES env 로 선택된 레인만 셸이 그리도록 알려준다.
-// 미지정 = 전체 레인(현상 유지 — MEROS 는 이번 라운드에서 sim-boot.sh 를 안 쓰므로 영향 0).
+// 미지정 = 전체 레인(앱 매니페스트의 lanes 전부).
 const SELECTED_LANES = (() => {
   const raw = (process.env.SIM_LANES ?? '').trim();
   if (!raw) return LANE_IDS.slice();

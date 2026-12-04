@@ -62,6 +62,21 @@
   const statusEl = document.getElementById('status');
   let pendingReqId = null;
 
+  // 매니페스트 app_fixtures.store 로 채워진다 (serve.mjs /sim-config.json 경유).
+  // 서버 없이 열리면 아래 범용 기본값 사용.
+  let FIXTURES = {
+    store: { id: 'store_01', name: 'Demo Store', default_currency_code: 'IDR' },
+  };
+  (async () => {
+    try {
+      const r = await fetch('/sim-config.json');
+      if (r.ok) {
+        const d = await r.json();
+        if (d?.config?.app_fixtures?.store) FIXTURES.store = d.config.app_fixtures.store;
+      }
+    } catch {}
+  })();
+
   function logMsg(dir, msg) {
     const d = document.createElement('div');
     d.className = 'log-entry ' + dir;
@@ -134,7 +149,7 @@
     }),
     'GET /admin/store': () => ({
       status: 200,
-      body: { store: { id: 'store_01', name: 'Meros Demo', default_currency_code: 'IDR' } }
+      body: { store: FIXTURES.store }
     }),
     'GET /admin/regions': () => ({
       status: 200,
