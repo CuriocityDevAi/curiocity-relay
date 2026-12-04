@@ -1,10 +1,11 @@
-// scripts/ci-watch-web/ui.js  M2-1129-I
+// scripts/ci-watch-web/ui.js  M3-1204-B
 // Pure JS renderer — no deps — input: /api/state JSON + /api/tui-sse SSE — DOM: textContent only
 // M2-1129-G: TUI 디자인 추가(기본) · 3종 디자인 전환 · 버그 3건 수정 · ANSI→HTML 변환
 //   - tui(기본): SSE 로 받은 ANSI 프레임을 HTML 로 변환 (renderLayout 출력 그대로)
 //   - new(카드형): 기존 카드 디자인 그대로
 //   - summary(요약형): 기존 터미널 텍스트 레이아웃 (이름만 변경, 화면 불변)
 // M2-1129-I: terminal→tui 기본값 · 진행 수 SSE 동기화 · 아티팩트 폴링 모드 · 서버 버전 불일치 배지
+// M3-1204-B: _fetchedAt 10분 초과 시 "갱신 멈춤 N분" 빨강 배지 · _runnerPidMismatch 경고
 
 (function (root) {
   'use strict';
@@ -48,6 +49,23 @@
   let _designMode = loadDesignMode(); // 'tui' | 'new' | 'summary'
   let _searchOpen = false;
   let _searchResults = null;
+
+  // ── stale interval (M3-1204-B) ────────────────────────────────────────────────
+  let _staleInterval = null;
+
+  function ensureStaleInterval(active) {
+    if (!active) {
+      if (_staleInterval) { clearInterval(_staleInterval); _staleInterval = null; }
+      return;
+    }
+    if (_staleInterval) return;
+    _staleInterval = setInterval(() => {
+      const badge = document.getElementById('cw-stale-badge');
+      if (!badge || !_data?._fetchedAt) return;
+      const ageMin = Math.round((Date.now() - new Date(_data._fetchedAt).getTime()) / 60_000);
+      if (ageMin > 10) badge.textContent = `갱신 멈춤 ${ageMin}분`;
+    }, 30_000);
+  }
 
   // ── TUI SSE state ─────────────────────────────────────────────────────────────
   let _tuiSse = null;
@@ -147,6 +165,10 @@
     const delayed   = _lastFetchMs > 0 && (Date.now() - _lastFetchMs) > DATA_DELAY_MS;
     // REQ 4: 서버/클라이언트 버전 불일치
     const serverMismatch = typeof d.serverUiCompat === 'string' && d.serverUiCompat !== UI_COMPAT;
+    // M3-1204-B: state._fetchedAt 나이 경고
+    const fetchedAt = d._fetchedAt ? new Date(d._fetchedAt).getTime() : null;
+    const fetchedAgeMin = fetchedAt !== null ? Math.round((Date.now() - fetchedAt) / 60_000) : null;
+    const staleData = fetchedAgeMin !== null && fetchedAgeMin > 10;
 
     const hdr = el('header', { cls: 'cw-head' + (delayed ? ' cw-head-delayed' : '') });
     hdr.append(el('span', { cls: 'cw-title', txt: 'ci-watch' }));
@@ -156,6 +178,9 @@
     hdr.append(el('span', { cls: 'cw-spin', id: 'cw-spin', txt: '⟳' }));
     hdr.append(el('span', { cls: 'cw-age', id: 'cw-age', txt: ' …' }));
 
+    // M3-1204-B: 나이 경고 배지 (--bad 토큰) · pid 불일치 경고 (--warn 토큰)
+    if (staleData) hdr.append(el('span', { cls: 'cw-badge cw-badge-bad', id: 'cw-stale-badge', txt: `갱신 멈춤 ${fetchedAgeMin}분` }));
+    if (d._runnerPidMismatch) hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '러너 재시작' }));
     if (delayed) hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '데이터 지연' }));
     if (mismatch) hdr.append(el('span', { cls: 'cw-badge cw-badge-dim', txt: '데이터 불일치' }));
     if (serverMismatch) hdr.append(el('span', { cls: 'cw-badge cw-badge-warn', txt: '구서버' }));
@@ -998,13 +1023,21 @@
     const alertCnt  = (d.runnerAlerts || []).length;
     const runnerVer = (d.allJson?.runner || '?').replace(/^v/, '');
     const mergedCnt = (d.pipelinePrompts || []).filter(p => p.column === 'merge').length;
-    return termLine(
+    // M3-1204-B: 나이 경고 (--bad → cw-term-red)
+    const fetchedAt = d._fetchedAt ? new Date(d._fetchedAt).getTime() : null;
+    const fetchedAgeMin = fetchedAt !== null ? Math.round((Date.now() - fetchedAt) / 60_000) : null;
+    const staleData = fetchedAgeMin !== null && fetchedAgeMin > 10;
+    const frag = document.createDocumentFragment();
+    frag.append(termLine(
       termSpan('cw-term-bold', `ci-watch v${d.version || '?'}`), '   ',
       termSpan('cw-term-cyan', `●진행 ${prog}`), '  ',
       termSpan(alertCnt > 0 ? 'cw-term-red' : 'cw-term-dim', `■주의 ${alertCnt}`), '  ',
       termSpan('cw-term-green', `✔머지 ${mergedCnt}`), '  ',
       termSpan('cw-term-dim', `v${runnerVer}`),
-    );
+    ));
+    if (staleData) frag.append(termLine(termSpan('cw-term-red', `⚠ 갱신 멈춤 ${fetchedAgeMin}분`)));
+    if (d._runnerPidMismatch) frag.append(termLine(termSpan('cw-term-yellow', `⚠ 러너 재시작`)));
+    return frag;
   }
 
   function termHubsBlock(d) {
@@ -1301,6 +1334,10 @@
       stopTuiAgeInterval();
       stopTuiPollSpinner();
     }
+
+    // M3-1204-B: 스테일 배지 갱신 인터벌
+    const _fa = _data?._fetchedAt ? new Date(_data._fetchedAt).getTime() : null;
+    ensureStaleInterval(_fa !== null && (Date.now() - _fa) > 10 * 60_000);
   }
 
   // ── fetch loop ────────────────────────────────────────────────────────────────
