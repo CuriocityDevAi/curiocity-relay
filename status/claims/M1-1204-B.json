@@ -1,7 +1,7 @@
 {
   "id": "M1-1204-B",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-12-04T04:55:20.550Z",
-  "note": "runner-v8.8.2 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1204-B.log"
+  "state": "done",
+  "at": "2026-12-04T05:20:57.757Z",
+  "note": "runner-v8.8.2 복구 조기 착지 · report 안정 수거 · elapsed=26m · source=isolated · report_src=isolated"
 }
