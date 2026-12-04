@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>설계심 맵 v2 — 목업 4 장면 (M0-1204-A · 2026-12-04)</title>
+<style>
+  :root {
+    /* R064: 진한 초록 — 의미 토큰. raw hex 는 여기 한 곳만. */
+    --chip-walked-bg: #2F6B3A;
+    --chip-walked-fg: #FFFFFF;
+    --chip-walked-border: #1C4F1C;
+    --row-walked-bg:  #D2E8CB;
+    --row-walked-edge: #2F6B3A;
+
+    --chip-expected-bg: #FFF2BF;
+    --chip-expected-fg: #7A5A00;
+    --chip-expected-border: #E2C36B;
+
+    --chip-failed-bg:   #F6C6C6;
+    --chip-failed-fg:   #7A1500;
+    --chip-failed-border:   #C9A0A0;
+
+    --chip-unvisited-fg: #8A8A85;
+    --chip-unvisited-border: #C9C9C4;
+
+    --screen-box-bg: #FAFAF6;
+    --screen-box-border: #E2E2DE;
+    --head-only-bg: #F4F2EB;
+
+    --ink: #1A1A1A;
+    --ink-sub: #5E5E59;
+    --panel: #FFFFFF;
+    --panel-sub: #F8F6F0;
+  }
+  body {
+    font: 13px/1.5 ui-sans-serif, system-ui, "Noto Sans KR", sans-serif;
+    padding: 18px;
+    max-width: 1440px;
+    margin: 0 auto;
+    color: var(--ink);
+    background: #FBF9F3;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 24px 0 8px; padding-top: 10px; border-top: 2px solid #E5E0D4; }
+  h2:first-of-type { border-top: none; padding-top: 0; }
+  .meta { color: var(--ink-sub); font-size: 12px; margin-bottom: 14px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin: 10px 0 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend .chip {
+    display: inline-block; padding: 1px 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700; font-family: ui-monospace,Menlo,monospace;
+  }
+  .legend .chip.walked   { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border:1px solid var(--chip-walked-border); }
+  .legend .chip.expected { background: var(--chip-expected-bg); color: var(--chip-expected-fg); border:1px solid var(--chip-expected-border); }
+  .legend .chip.failed   { background: var(--chip-failed-bg); color: var(--chip-failed-fg); border:1px solid var(--chip-failed-border); }
+  .legend .chip.unvisited{ background: transparent; color: var(--chip-unvisited-fg); border:1px dashed var(--chip-unvisited-border); font-weight:400; }
+
+  .scene {
+    border: 1px solid #DAD4C4; border-radius: 10px; background: var(--panel);
+    padding: 12px 14px; margin-bottom: 18px;
+  }
+  .scene-title {
+    font-size: 14px; font-weight: 700; margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .scene-title .tag {
+    font-size: 11px; color: var(--ink-sub); font-weight: 500;
+    background: var(--panel-sub); padding: 2px 8px; border-radius: 999px;
+  }
+  .scene-body { position: relative; }
+
+  /* 지도 전체 섹션 */
+  .map-wrap {
+    border: 1px solid #E5E0D4; border-radius: 8px; background: #FFFEF8;
+    padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    resize: vertical; overflow: hidden; min-height: 160px; max-height: 70vh;
+  }
+  .map-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; border-bottom: 1px dashed #E5E0D4; padding-bottom: 6px;
+  }
+  .map-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .map-title { font-weight: 700; font-size: 13px; }
+  .map-seg {
+    display: inline-flex; border: 1px solid #C9C9C4; border-radius: 6px; overflow: hidden;
+    font-size: 11.5px;
+  }
+  .map-seg button {
+    padding: 3px 10px; background: #fff; border: 0; cursor: pointer;
+    color: var(--ink-sub);
+  }
+  .map-seg button.on { background: var(--chip-walked-bg); color: var(--chip-walked-fg); font-weight: 600; }
+  .map-seg button + button { border-left: 1px solid #C9C9C4; }
+
+  .path-toggle {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+    border: 1px solid #C9C9C4; border-radius: 6px; background: #fff; font-size: 12px;
+    cursor: pointer;
+  }
+  .path-id { font-weight: 700; color: var(--ink); }
+  .path-title { color: var(--ink-sub); }
+  .path-status { padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
+  .path-status.미확인 { background: #EEE; color: #666; }
+  .path-status.미승인 { background: var(--chip-failed-bg); color: var(--chip-failed-fg); }
+
+  .btn-end-path, .btn-approve, .btn-ghost {
+    font-size: 11.5px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid #C9C9C4; background: #fff;
+  }
+  .btn-end-path { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border-color: var(--chip-walked-border); }
+  .btn-approve[disabled] { opacity: .5; cursor: not-allowed; }
+
+  /* 레인 */
+  .map-lanes { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+  .map-lane { }
+  .map-lane-head {
+    font-size: 11.5px; font-weight: 700; color: var(--ink-sub); padding: 2px 4px 4px;
+  }
+  .map-lane-head-count { font-weight: 400; }
+  .map-lane-body {
+    display: flex; flex-direction: row; gap: 6px; align-items: flex-start;
+    padding: 2px; min-height: 48px;
+  }
+  .map-col { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+  .map-flow-arrow {
+    color: var(--ink-sub); font-size: 16px; padding: 10px 2px; align-self: center; font-weight: 700;
+  }
+
+  /* 화면 박스 */
+  .map-screen-box {
+    border: 1px solid var(--screen-box-border); background: var(--screen-box-bg);
+    border-radius: 6px; padding: 3px 6px; min-width: 150px; max-width: 220px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .map-screen-box.head-only { background: var(--head-only-bg); }
+  .map-screen-head { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+  .map-screen-num { font-weight: 700; font-family: ui-monospace,Menlo,monospace; color: var(--ink); }
+  .map-screen-name { flex: 1 1 auto; font-weight: 500; }
+  .map-screen-summary {
+    font-size: 10.5px; color: var(--ink-sub); font-family: ui-monospace,Menlo,monospace;
+  }
+  .map-screen-unvisited {
+    display: inline-block; font-size: 10px; color: var(--chip-unvisited-fg);
+    border: 1px dashed var(--chip-unvisited-border); border-radius: 999px;
+    padding: 0 5px; line-height: 14px;
+  }
+
+  /* 액션 줄 */
+  .map-action-line {
+    display: flex; align-items: center; gap: 4px; font-size: 11.5px;
+    padding: 1px 4px; border-radius: 4px;
+  }
+  .map-action-line.walked  { background: var(--row-walked-bg); border-left: 3px solid var(--row-walked-edge); padding-left: 1px; }
+  .map-action-line.expected{ background: #FFFCF2; }
+  .map-action-line.off     { background: #FFF4F0; }
+  .map-action-line.pending { }
+  .map-action-num { color: var(--ink-sub); font-family: ui-monospace,Menlo,monospace; font-size: 10.5px; min-width: 24px; }
+  .map-action-label { flex: 1 1 auto; font-weight: 500; }
+  .map-action-badge {
+    padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+    font-family: ui-monospace,Menlo,monospace;
+  }
+  .map-action-badge.walked   { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border:1px solid var(--chip-walked-border); }
+  .map-action-badge.expected { background: var(--chip-expected-bg); color: var(--chip-expected-fg); border:1px solid var(--chip-expected-border); }
+  .map-action-badge.failed   { background: var(--chip-failed-bg); color: var(--chip-failed-fg); border:1px solid var(--chip-failed-border); }
+  .map-action-badge.unvisited{ background: transparent; color: var(--chip-unvisited-fg); border:1px dashed var(--chip-unvisited-border); font-weight:400; }
+
+  .map-fold-toggle {
+    font-size: 10.5px; padding: 1px 8px; margin-top: 2px;
+    border: 1px dashed #C9C9C4; border-radius: 6px; background: #fff;
+    color: var(--ink-sub); cursor: pointer; align-self: flex-start;
+  }
+
+  /* 상단 제안 바 */
+  .suggest-bar {
+    background: #FFF8E6; border: 1px dashed #E2C36B; border-radius: 6px;
+    padding: 4px 10px; font-size: 12px; color: #7A5A00;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 6px;
+  }
+  .suggest-bar .row { display: flex; gap: 6px; }
+
+  /* 미매핑 카드 스택 (우하단) */
+  .card-stack {
+    position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column;
+    gap: 6px; z-index: 5;
+  }
+  .unmapped-card {
+    background: #FFF; border: 1px solid var(--chip-failed-border);
+    border-left: 4px solid var(--chip-failed-border);
+    border-radius: 8px; padding: 6px 10px; min-width: 240px; max-width: 280px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.08);
+    font-size: 11.5px;
+  }
+  .unmapped-card .head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+    margin-bottom: 4px;
+  }
+  .unmapped-card .step-badge {
+    background: var(--chip-failed-bg); color: var(--chip-failed-fg);
+    border: 1px solid var(--chip-failed-border); border-radius: 999px;
+    padding: 0 7px; font-size: 10.5px; font-weight: 700; font-family: ui-monospace,Menlo,monospace;
+  }
+  .unmapped-card .testid { font-family: ui-monospace,Menlo,monospace; font-weight: 700; font-size: 11px; }
+  .unmapped-card .where { color: var(--ink-sub); font-size: 11px; }
+  .unmapped-card .buttons {
+    display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;
+  }
+  .unmapped-card .buttons button {
+    font-size: 10.5px; padding: 2px 8px; border: 1px solid #C9C9C4; border-radius: 6px;
+    background: #fff; cursor: pointer; color: var(--ink);
+  }
+  .unmapped-card .buttons button.primary { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border-color: var(--chip-walked-border); }
+
+  /* 컴포넌트 보기 팝업 */
+  .component-popup {
+    position: absolute; right: 300px; bottom: 60px; z-index: 6;
+    width: 340px; background: #fff; border: 1px solid #C9C9C4; border-radius: 10px;
+    padding: 8px 10px; box-shadow: 0 4px 12px rgba(0,0,0,.14); font-size: 11.5px;
+  }
+  .component-popup h4 { margin: 0 0 6px; font-size: 12px; }
+  .component-popup .screen-ref { color: var(--ink-sub); font-size: 11px; margin-bottom: 4px; }
+  .mini-screen {
+    position: relative; background: #FDFBF3; border: 1px solid #E5E0D4; border-radius: 6px;
+    height: 180px; margin: 4px 0 6px; overflow: hidden;
+  }
+  .mini-screen .mini-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 32px 1fr 1fr 44px;
+    gap: 4px; padding: 6px; height: 100%; box-sizing: border-box;
+  }
+  .mini-screen .thumb { background: #E7E1CF; border-radius: 4px; }
+  .mini-screen .thumb.highlight {
+    outline: 3px solid #D43A2F; outline-offset: -1px;
+    position: relative;
+  }
+  .mini-screen .thumb.highlight::after {
+    content: ''; position: absolute; inset: -6px;
+    border: 2px dashed #D43A2F; border-radius: 6px;
+  }
+  .mini-screen .top-bar { grid-column: 1 / -1; background: #CFE0D4; border-radius: 4px; }
+  .mini-screen .bot-bar { grid-column: 1 / -1; background: #DBD4C0; border-radius: 4px; }
+  .component-popup .kv { display: grid; grid-template-columns: 70px 1fr; row-gap: 2px; font-size: 11px; }
+  .component-popup .kv b { color: var(--ink-sub); font-weight: 600; }
+  .component-popup .kv code { font-family: ui-monospace,Menlo,monospace; font-size: 10.5px; }
+  .component-popup .close {
+    position: absolute; top: 4px; right: 6px; cursor: pointer; border: 0; background: transparent;
+    font-size: 14px; color: var(--ink-sub);
+  }
+
+  /* resize handle 흉내 (장면 d) */
+  .resize-hint {
+    font-size: 10.5px; color: var(--ink-sub); text-align: center;
+    padding: 2px; border-top: 1px dashed #C9C9C4;
+  }
+
+  /* 설명 노트 */
+  .note {
+    background: #FFF9E7; border: 1px solid #F0DDA3; padding: 6px 10px; border-radius: 6px;
+    font-size: 11.5px; margin: 6px 0;
+  }
+
+  /* 점선 임시 액션 (장면 c · R066 추가 직후) */
+  .map-action-line.pending-add {
+    background: #FFF4E6; border-left: 3px dashed #C99A3A; padding-left: 1px;
+  }
+  .map-action-line.pending-add .map-action-label::after {
+    content: ' · 임시 추가(점선)'; color: #7A5A00; font-size: 10px; font-weight: 400;
+  }
+</style>
+</head>
+<body>
+
+<h1>설계심 맵 v2 — 목업 4 장면</h1>
+<div class="meta">M0-1204-A · 2026-12-04 · 결정 <code>ledger/decision-sim-map-v2-20261204.md</code> R062~R068 · R060 · 계획서 <code>plans/sim-map-v2-20261204.md</code></div>
+
+<div class="legend">
+  <span><b>색 4단계:</b></span>
+  <span><i class="chip walked">✓3</i> 밟음(walked · 진한 초록 · R064)</span>
+  <span><i class="chip expected">길</i> 시나리오 목표</span>
+  <span><i class="chip failed">✗</i> off-path · 미매핑 step#</span>
+  <span><i class="chip unvisited">○</i> 안 밟음</span>
+</div>
+
+<div class="note">
+  배치 = <b>가로 흐름 A</b> (12-03 유지). 레인 = POS 위 · CD 아래. 열(column) = 흐름 단계. 접힘/펼침 외엔 장면끼리 배치 동일.
+  실제 screen 번호·이름은 <code>sim/apps/meros-pos-cd/build/action-map.json</code> 에서 가져옴.
+</div>
+
+<!-- ─────────────────────────── 장면 (a) ─────────────────────────── -->
+<h2>장면 (a) — 시작 직후 · 모든 화면 접힘</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>steps = 0 · mode = free · path 선택 전</span>
+    <span class="tag">R062 · R063 초기 상태</span>
+  </div>
+  <div class="scene-body">
+    <div class="map-wrap" style="min-height: 240px;">
+      <div class="map-head">
+        <div class="map-head-left">
+          <span class="map-title">시나리오</span>
+          <div class="map-seg" role="group" aria-label="테스트 모드">
+            <button class="on">자유</button><button>시나리오</button>
+          </div>
+          <button class="path-toggle" disabled style="opacity:.5">
+            <span class="path-id">—</span><span class="path-title">경로 없음</span><span>▾</span>
+          </button>
+          <div class="map-seg" role="group" aria-label="보기">
+            <button>선택된 액션만</button><button class="on">전체</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-end-path" disabled style="opacity:.5">경로 종료</button>
+          <button class="btn-approve" disabled title="경로 종료 후 활성화">이 경로 승인</button>
+          <button class="btn-ghost">⌃ 접기</button>
+        </div>
+      </div>
+
+      <div class="map-lanes">
+        <!-- POS lane -->
+        <div class="map-lane">
+          <div class="map-lane-head">POS · <span class="map-lane-head-count">11개 화면</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">1</span>
+                  <span class="map-screen-name">INITIAL SCREEN</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 3 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">2</span>
+                  <span class="map-screen-name">SELL</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 9 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">3</span>
+                  <span class="map-screen-name">CART</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 6 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">4</span>
+                  <span class="map-screen-name">CHECKOUT</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 4 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">5</span>
+                  <span class="map-screen-name">CASH PAYMENT</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 7 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">8</span>
+                  <span class="map-screen-name">PAYMENT SUCCESSFUL</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 2 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">9</span>
+                  <span class="map-screen-name">ORDERS</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 3 개</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CD lane -->
+        <div class="map-lane">
+          <div class="map-lane-head">CD · <span class="map-lane-head-count">13개 화면</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">C1</span><span class="map-screen-name">WELCOME</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 1 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">C2</span><span class="map-screen-name">CART</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 2 개</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">C3</span><span class="map-screen-name">ENTER PHONE</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">묶음(키패드) 1 · 액션 0</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head">
+                  <span class="map-screen-num">C4</span><span class="map-screen-name">EARNED</span>
+                  <span class="map-screen-unvisited">○</span>
+                </div>
+                <div class="map-screen-summary">액션 1 개</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="resize-hint">⇅ 끌어서 맵 높이 조절 (R060 · localStorage.__map_height__)</div>
+    </div>
+
+    <div class="note">
+      관찰할 점 — ① 모든 박스가 머리줄만 (바디 숨김). ② 머리마다 ○ + "액션 N 개" 요약. ③ 종료/승인 버튼 비활성.
+      ④ [선택된 액션만 / 전체] 우측 세그먼트 존재.
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────────── 장면 (b) ─────────────────────────── -->
+<h2>장면 (b) — SELL 들어감 · 2 펼침 · 5개 + "+4 개 더"</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>step 1: `product-list` tap on screen 2 · mode = free</span>
+    <span class="tag">R062 · R063 · R064</span>
+  </div>
+  <div class="scene-body">
+    <div class="map-wrap" style="min-height: 320px;">
+      <div class="map-head">
+        <div class="map-head-left">
+          <span class="map-title">시나리오</span>
+          <div class="map-seg"><button class="on">자유</button><button>시나리오</button></div>
+          <button class="path-toggle"><span class="path-id">P-01</span><span class="path-title">현금 결제 (시나리오 없음 · 자유)</span><span class="path-status 미확인">미확인</span><span>▾</span></button>
+          <div class="map-seg"><button>선택된 액션만</button><button class="on">전체</button></div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-end-path">경로 종료</button>
+          <button class="btn-approve" disabled title="경로 종료 후 활성화">이 경로 승인</button>
+          <button class="btn-ghost">⌃ 접기</button>
+        </div>
+      </div>
+
+      <div class="map-lanes">
+        <div class="map-lane">
+          <div class="map-lane-head">POS · <span class="map-lane-head-count">11개 화면 · 1 펼침</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">1</span><span class="map-screen-name">INITIAL SCREEN</span><span class="map-screen-unvisited">○</span></div>
+                <div class="map-screen-summary">액션 3</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <!-- 2 SELL 펼침 -->
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">2.1</span>
+                  <span class="map-action-label">Add product</span>
+                  <span class="map-action-badge walked">✓1</span>
+                </div>
+                <div class="map-action-line pending">
+                  <span class="map-action-num">2.2</span>
+                  <span class="map-action-label">Scan QR</span>
+                  <span class="map-action-badge unvisited">○</span>
+                </div>
+                <div class="map-action-line pending">
+                  <span class="map-action-num">2.3</span>
+                  <span class="map-action-label">Pickup filter</span>
+                  <span class="map-action-badge unvisited">○</span>
+                </div>
+                <div class="map-action-line pending">
+                  <span class="map-action-num">2.4</span>
+                  <span class="map-action-label">Next customer</span>
+                  <span class="map-action-badge unvisited">○</span>
+                </div>
+                <div class="map-action-line pending">
+                  <span class="map-action-num">2.5</span>
+                  <span class="map-action-label">Keep waiting</span>
+                  <span class="map-action-badge unvisited">○</span>
+                </div>
+                <button class="map-fold-toggle">＋4 개 더</button>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span><span class="map-screen-unvisited">○</span></div>
+                <div class="map-screen-summary">액션 6</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span><span class="map-screen-unvisited">○</span></div>
+                <div class="map-screen-summary">액션 4</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">5</span><span class="map-screen-name">CASH PAYMENT</span><span class="map-screen-unvisited">○</span></div>
+                <div class="map-screen-summary">액션 7</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-lane">
+          <div class="map-lane-head">CD · <span class="map-lane-head-count">13개 화면 · 0 펼침</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">C1</span><span class="map-screen-name">WELCOME</span><span class="map-screen-unvisited">○</span></div>
+                <div class="map-screen-summary">액션 1</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note">
+      관찰할 점 — ① step 1 수신 시 SELL(2) 박스 바디 자동 펼침. ② 2.1 이 진한 초록 행 · <code>✓1</code> 뱃지. ③ 2.2~2.5 네 액션 보임, 2.6~2.9 는 "＋4 개 더" 로 접힘. ④ 다른 화면(1,3,4,5) 은 머리줄 유지.
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────────── 장면 (c) ─────────────────────────── -->
+<h2>장면 (c) — 한 바퀴 끝 · 경로 종료 제안 바 · 미매핑 카드 · 컴포넌트 보기 팝업</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>steps = 16 · POS 첫 화면 복귀 감지 · 미매핑 1 장 · 컴포넌트 팝업 open</span>
+    <span class="tag">R065 · R066 · R067</span>
+  </div>
+  <div class="scene-body">
+    <div class="suggest-bar">
+      <div>Hand over 완료 · POS 첫 화면 복귀 감지 — <b>경로 종료할까요?</b></div>
+      <div class="row">
+        <button class="btn-end-path">종료</button>
+        <button class="btn-ghost">계속</button>
+      </div>
+    </div>
+    <div class="map-wrap" style="min-height: 360px;">
+      <div class="map-head">
+        <div class="map-head-left">
+          <span class="map-title">시나리오</span>
+          <div class="map-seg"><button class="on">자유</button><button>시나리오</button></div>
+          <button class="path-toggle"><span class="path-id">P-01</span><span class="path-title">현금 결제</span><span class="path-status 미확인">미확인</span><span>▾</span></button>
+          <div class="map-seg"><button>선택된 액션만</button><button class="on">전체</button></div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-end-path">경로 종료</button>
+          <button class="btn-approve" disabled title="경로 종료 후 활성화">이 경로 승인</button>
+          <button class="btn-ghost">⌃ 접기</button>
+        </div>
+      </div>
+
+      <div class="map-lanes">
+        <!-- POS lane -->
+        <div class="map-lane">
+          <div class="map-lane-head">POS · <span class="map-lane-head-count">11개 화면 · 4 펼침</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">2.1</span>
+                  <span class="map-action-label">Add product</span>
+                  <span class="map-action-badge walked">✓2</span>
+                </div>
+                <div class="map-action-line pending-add">
+                  <span class="map-action-num">—</span>
+                  <span class="map-action-label">Iced tea image</span>
+                  <span class="map-action-badge walked">✓1</span>
+                </div>
+                <button class="map-fold-toggle">＋7 개 더</button>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">3.5</span>
+                  <span class="map-action-label">Checkout</span>
+                  <span class="map-action-badge walked">✓3</span>
+                </div>
+                <button class="map-fold-toggle">＋5 개 더</button>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">4.1</span>
+                  <span class="map-action-label">Cash</span>
+                  <span class="map-action-badge walked">✓4</span>
+                </div>
+                <button class="map-fold-toggle">＋3 개 더</button>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">5</span><span class="map-screen-name">CASH PAYMENT</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">5.5</span>
+                  <span class="map-action-label">Process payment</span>
+                  <span class="map-action-badge walked">✓5</span>
+                </div>
+                <button class="map-fold-toggle">＋6 개 더</button>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">8</span><span class="map-screen-name">PAYMENT SUCCESSFUL</span></div>
+                <div class="map-screen-summary">walked 2/2 ✓</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CD lane -->
+        <div class="map-lane">
+          <div class="map-lane-head">CD · <span class="map-lane-head-count">13개 화면 · 1 펼침</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">C2</span><span class="map-screen-name">CART</span></div>
+                <div class="map-screen-summary">walked 1/2 ✓</div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">C3</span><span class="map-screen-name">ENTER PHONE</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">C3.1</span>
+                  <span class="map-action-label">Number keys ×10</span>
+                  <span class="map-action-badge walked">✓6~15</span>
+                </div>
+                <!-- ok-button 미매핑 = 카드로만 보임 (여기 안 그려짐) -->
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box head-only">
+                <div class="map-screen-head"><span class="map-screen-num">C4</span><span class="map-screen-name">EARNED</span><span class="map-screen-unvisited">○</span></div>
+                <div class="map-screen-summary">액션 1</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 미매핑 카드 스택 -->
+    <div class="card-stack">
+      <div class="unmapped-card">
+        <div class="head">
+          <span class="step-badge">✗16</span>
+          <span style="color:var(--ink-sub); font-size:10.5px;">미매핑 액션</span>
+        </div>
+        <div class="testid">ok-button</div>
+        <div class="where">CD · C3 ENTER PHONE · 1 회</div>
+        <div class="buttons">
+          <button class="primary">추가</button>
+          <button>이름 고쳐서 추가</button>
+          <button>액션 아님</button>
+          <button>컴포넌트 보기</button>
+        </div>
+      </div>
+      <div class="unmapped-card" style="opacity:.92;">
+        <div class="head">
+          <span class="step-badge">✗1</span>
+          <span style="color:var(--ink-sub); font-size:10.5px;">미매핑 (추가됨 · 임시)</span>
+        </div>
+        <div class="testid">product-handle-iced-tea-image</div>
+        <div class="where">POS · 2 SELL · 1 회</div>
+        <div class="buttons">
+          <button disabled style="opacity:.5">추가됨</button>
+          <button>이름 고쳐서 추가</button>
+          <button>액션 아님</button>
+          <button>컴포넌트 보기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 컴포넌트 보기 팝업 (product-handle-iced-tea-image) -->
+    <div class="component-popup">
+      <button class="close" aria-label="닫기">×</button>
+      <h4>컴포넌트 보기 — <code style="font-size:11px;">product-handle-iced-tea-image</code></h4>
+      <div class="screen-ref">화면 <b>2 SELL</b> · 클릭 시점 캡처 (화면이 바뀐 지금은 없을 수 있음)</div>
+      <div class="mini-screen">
+        <div class="mini-grid">
+          <div class="top-bar"></div>
+          <div class="thumb"></div>
+          <div class="thumb highlight"></div>
+          <div class="thumb"></div>
+          <div class="thumb"></div>
+          <div class="thumb"></div>
+          <div class="thumb"></div>
+          <div class="bot-bar"></div>
+        </div>
+      </div>
+      <div class="kv">
+        <b>요소 종류</b><div>&lt;img&gt; (role=button · tappable)</div>
+        <b>보이는 글자</b><div>Iced Tea</div>
+        <b>testid</b><div><code>product-handle-iced-tea-image</code></div>
+        <b>크기</b><div>128 × 128 (dp) · 좌표 (56, 280)</div>
+        <b>숨은 요소</b><div>아니오</div>
+      </div>
+    </div>
+
+    <div class="note">
+      관찰할 점 — ① 상단 제안 바 "경로 종료할까요?" (강제 X · [계속] 누르면 닫힘).
+      ② 묶음 뱃지 <code>✓6~15</code> (R065 수정 — 종전 <code>✓10</code>).
+      ③ 미매핑 카드 우하단 스택 · 각 카드 왼쪽에 <code>✗N</code> step# (R065 — 번호 유지).
+      ④ 첫 카드 [추가] 는 primary · 눌리면 SELL 안에 점선 임시 액션(그림 위쪽 2.1 아래) 즉시 등장.
+      ⑤ [컴포넌트 보기] = 축소본 · 썸네일 위치에 빨간 테두리 + 점선 외곽 + 요소 메타.
+      ⑥ 이 PR 은 코드 0 — 이 그림이 "구현 전 Kyu 확인" 그 자체.
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────────── 장면 (d) ─────────────────────────── -->
+<h2>장면 (d) — [선택된 액션만] + 맵 높이 축소</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>showSelectedOnly = true · 맵 높이 240px 로 축소</span>
+    <span class="tag">R060</span>
+  </div>
+  <div class="scene-body">
+    <div class="map-wrap" style="min-height: 240px; max-height: 240px;">
+      <div class="map-head">
+        <div class="map-head-left">
+          <span class="map-title">시나리오</span>
+          <div class="map-seg"><button class="on">자유</button><button>시나리오</button></div>
+          <button class="path-toggle"><span class="path-id">P-01</span><span class="path-title">현금 결제</span><span class="path-status 미확인">미확인</span><span>▾</span></button>
+          <div class="map-seg"><button class="on">선택된 액션만</button><button>전체</button></div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-end-path">경로 종료</button>
+          <button class="btn-approve" disabled title="경로 종료 후 활성화">이 경로 승인</button>
+          <button class="btn-ghost">⌃ 접기</button>
+        </div>
+      </div>
+
+      <div class="map-lanes">
+        <div class="map-lane">
+          <div class="map-lane-head">POS · <span class="map-lane-head-count">walked 4 화면만</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">2.1</span>
+                  <span class="map-action-label">Add product</span>
+                  <span class="map-action-badge walked">✓2</span>
+                </div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">3.5</span>
+                  <span class="map-action-label">Checkout</span>
+                  <span class="map-action-badge walked">✓3</span>
+                </div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">4.1</span>
+                  <span class="map-action-label">Cash</span>
+                  <span class="map-action-badge walked">✓4</span>
+                </div>
+              </div>
+            </div>
+            <div class="map-flow-arrow">→</div>
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">5</span><span class="map-screen-name">CASH PAYMENT</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">5.5</span>
+                  <span class="map-action-label">Process</span>
+                  <span class="map-action-badge walked">✓5</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="map-lane">
+          <div class="map-lane-head">CD · <span class="map-lane-head-count">walked 1 화면만</span></div>
+          <div class="map-lane-body">
+            <div class="map-col">
+              <div class="map-screen-box">
+                <div class="map-screen-head"><span class="map-screen-num">C3</span><span class="map-screen-name">ENTER PHONE</span></div>
+                <div class="map-action-line walked">
+                  <span class="map-action-num">C3.1</span>
+                  <span class="map-action-label">Number keys ×10</span>
+                  <span class="map-action-badge walked">✓6~15</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="resize-hint">⇅ (240px) · <b>맵 박스 하단을 끌어 수동 조절</b> · 복원 = localStorage.__map_height__</div>
+    </div>
+
+    <div class="note">
+      관찰할 점 — ① [선택된 액션만] on → walked 있는 화면/액션만 보임. ② 맵 높이 240px 로 수동 축소 · <code>resize: vertical</code> CSS + ResizeObserver 로 localStorage 저장. ③ [전체] 로 돌리면 (c) 상태로 복귀.
+    </div>
+  </div>
+</section>
+
+<h2>부록 — R065 가설 ↔ 실제 대조표 자리</h2>
+<p style="font-size:12px; color:var(--ink-sub);">
+Kyu 가 실기(다른 포트의 main 설계심)에서 1~5 단계 수행 후, 아래 표의 ☐ 자리를 ✓/✗ 로 채운다.
+자세한 추정 근거는 계획서 §2-2 참조.
+</p>
+<table style="border-collapse: collapse; font-size: 12px;">
+  <tr style="background: var(--panel-sub);">
+    <th style="border:1px solid #DAD4C4; padding: 4px 8px; text-align:left;">#</th>
+    <th style="border:1px solid #DAD4C4; padding: 4px 8px; text-align:left;">가설</th>
+    <th style="border:1px solid #DAD4C4; padding: 4px 8px; text-align:left;">Kyu 실기 결과</th>
+  </tr>
+  <tr>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">추정 1</td>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">번호 1 = 미매핑 per-product testid · 자리 없음 · step# 가 "사라져 보임"</td>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px; width: 120px;">☐</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">추정 2</td>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">묶음 Number keys 뱃지 = <code>✓10</code> (count) · 범위 표기 없음</td>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">☐</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">추정 3</td>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">ok-button 미매핑 — action-map C3 는 key-0~9 뿐</td>
+    <td style="border:1px solid #DAD4C4; padding: 4px 8px;">☐</td>
+  </tr>
+</table>
+
+</body>
+</html>
