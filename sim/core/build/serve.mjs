@@ -248,6 +248,22 @@ function safeJoin(baseDir, relPath) {
   return full;
 }
 
+// R3: captures/ 폴더 최근 200장 초과 시 오래된 것부터 삭제.
+function pruneCapturesDir(capturesRoot) {
+  if (!fs.existsSync(capturesRoot)) return;
+  const files = [];
+  for (const dateDir of fs.readdirSync(capturesRoot).sort()) {
+    const full = path.join(capturesRoot, dateDir);
+    try { if (!fs.statSync(full).isDirectory()) continue; } catch { continue; }
+    for (const f of fs.readdirSync(full).sort()) files.push(path.join(full, f));
+  }
+  if (files.length > 200) {
+    for (const f of files.slice(0, files.length - 200)) {
+      try { fs.unlinkSync(f); } catch { /* ignore */ }
+    }
+  }
+}
+
 // mountPath 가 선언된 레인 → 매칭 함수. 어떤 lane 이든 mountPath 기반 lookup.
 function findLaneByMountPath(urlPath) {
   for (const app of (CONFIG.apps ?? [])) {
@@ -404,6 +420,37 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 상태·말풍선·승인 저장 API
+  // R3: 화면 캡처 저장 — bridge 가 pointerdown 직후 POST.
+  //   Body: { app, testid, dataUrl, normRect }
+  //   응답: { ok:true, captureUrl:"/captures/YYYY-MM-DD/step-testid.jpg" }
+  if (method === 'POST' && urlPath === '/captures') {
+    const body = await readBody(req);
+    if (!body || typeof body.dataUrl !== 'string') {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'missing dataUrl' }));
+      return;
+    }
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const captDir = path.join(OUT_DIR, 'captures', dateStr);
+    fs.mkdirSync(captDir, { recursive: true });
+    const safeTestid = String(body.testid || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+    const ext = body.dataUrl.startsWith('data:image/jpeg') ? 'jpg' : 'png';
+    const filename = safeTestid + '.' + ext;
+    const filePath = path.join(captDir, filename);
+    const b64 = body.dataUrl.split(',')[1] ?? '';
+    if (!b64) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'invalid dataUrl' }));
+      return;
+    }
+    fs.writeFileSync(filePath, Buffer.from(b64, 'base64'));
+    pruneCapturesDir(path.join(OUT_DIR, 'captures'));
+    const captureUrl = '/captures/' + dateStr + '/' + filename;
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, captureUrl }));
+    return;
+  }
+
   if (method === 'POST' && urlPath === '/sim/inbox') {
     const body = await readBody(req);
     const iso = new Date().toISOString().replace(/[:.]/g, '-');

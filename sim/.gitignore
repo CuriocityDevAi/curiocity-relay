@@ -1,4 +1,6 @@
 **/vendor/
+!core/bridge/vendor/
+!core/bridge/vendor/**
 **/dist/
 **/node_modules/
 *.zip
