@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// scripts/ci-watch-web/server.mjs  M2-1129-I — ci-watch 웹 서버 (Tailscale 전용)
+// scripts/ci-watch-web/server.mjs  M3-1204-B — ci-watch 웹 서버 (Tailscale 전용)
 // Usage: node ~/projects/curiocity-relay-web/scripts/ci-watch-web/server.mjs
 // Bind: 100.82.115.70:7700 (Tailscale IP 전용 — 0.0.0.0 금지)
 // M1-1128-D: CI_WATCH_WEB_DIR = 읽기 전용 clone — git fetch+reset 만 · 커밋 금지
 // M2-1128-D: 스냅샷 push (ci-watch-state 브랜치 · 60초 · git plumbing) + 타임라인 · 클레임 수
 // M2-1129-G: TUI SSE 엔드포인트 (/api/tui-sse) — renderLayout ANSI 프레임 스트리밍
 // M2-1129-I: SSE pipelineCount · tuiFrames · serverUiCompat · gitRefresh 서버 자동 재시작
+// M3-1204-B: CI_WATCH_PORT / CI_WATCH_HOST 환경변수 지원 · _runnerPidMismatch 플래그
 
 import { createServer } from 'node:http';
 import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
@@ -18,7 +19,8 @@ import { renderLayout, spinnerChar } from '../watch/ci-watch-render.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TAILSCALE_IP = '100.82.115.70';
-const PORT = 7700;
+const PORT = parseInt(process.env.CI_WATCH_PORT || '7700', 10);
+const BIND_HOST = process.env.CI_WATCH_HOST || TAILSCALE_IP;
 const STATE_DIR = join(homedir(), '.ci-watch-web');
 const STATE_FILE = join(STATE_DIR, 'state.json');
 const SNAPSHOT_MS = 60_000;
@@ -369,6 +371,20 @@ async function getState() {
     }
     cachedState.serverUiCompat = SERVER_UI_COMPAT;
 
+    // M3-1204-B: 러너 pid 불일치 체크 — state.allJson.pid vs STATUS_WT_DIR/all.json.pid
+    try {
+      if (existsSync(ALL_JSON_WT_PATH)) {
+        const liveAll = JSON.parse(readFileSync(ALL_JSON_WT_PATH, 'utf8'));
+        const livePid = liveAll?.pid;
+        const statePid = cachedState?.allJson?.pid;
+        cachedState._runnerPidMismatch = !!(livePid && statePid && livePid !== statePid);
+      } else {
+        cachedState._runnerPidMismatch = false;
+      }
+    } catch {
+      cachedState._runnerPidMismatch = false;
+    }
+
     try {
       if (!existsSync(STATE_DIR)) mkdirSync(STATE_DIR, { recursive: true });
       writeFileSync(STATE_FILE, JSON.stringify(cachedState, null, 2));
@@ -478,8 +494,8 @@ const server = createServer(async (req, res) => {
   res.writeHead(404); res.end('Not found');
 });
 
-server.listen(PORT, TAILSCALE_IP, () => {
-  console.log(`[ci-watch-web] 서버 시작 http://${TAILSCALE_IP}:${PORT}`);
+server.listen(PORT, BIND_HOST, () => {
+  console.log(`[ci-watch-web] 서버 시작 http://${BIND_HOST}:${PORT}`);
   console.log(`[ci-watch-web] 상태 파일 ${STATE_FILE}`);
   if (!RELAY_DIR) console.warn('[ci-watch-web] CI_WATCH_WEB_DIR 미설정 — 타임라인·스냅샷 비활성');
 });
