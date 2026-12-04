@@ -136,6 +136,8 @@ const state = {
   //   mapExpandedMore: Set<screenId> — "+N 개 더" 펼친 화면.
   mapExpandedParents: new Set(),
   mapExpandedMore: new Set(),
+  screenExpanded: new Set(),  // R062: 화면 들어간 순간 펼침. Set<screenId>.
+  testidToScreenId: null,    // R062: (app:testid) → screenId 역인덱스. loadConfig 후 채워짐.
   testMode: 'free',  // V-2 (M3-1202-F): 'free' | 'scenario'
   // R060: 맵 레인 바디 최대 높이(px) · 손잡이 끌기로 조절 · localStorage 저장.
   mapBodyHeight: 320,
@@ -319,6 +321,17 @@ async function loadConfig() {
   // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
   //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
   state.actionMap = cfg.action_map ?? null;
+  // R062: (app:testid) → screenId 역인덱스 — onUi 에서 screenExpanded 빠른 갱신용.
+  if (state.actionMap) {
+    const { byApp } = buildActionIndex(state.actionMap.screens);
+    const idx = new Map();
+    for (const [appId, tidMap] of byApp) {
+      for (const [tid, hits] of tidMap) {
+        if (hits.length > 0) idx.set(appId + ':' + tid, hits[0].screenId);
+      }
+    }
+    state.testidToScreenId = idx;
+  }
   // 묵은 토큰·세션 reset — 매니페스트가 선언한 reset_keys 만.
   const resetKeys = Array.isArray(state.config?.reset_keys) ? state.config.reset_keys : [];
   if (resetKeys.length > 0) {
@@ -409,6 +422,11 @@ function onUi(msg) {
     t: msg.t || Date.now(),
   };
   state.steps.push(step);
+  // R062: testid → screenId 역인덱스로 화면 펼침.
+  if (step.testid && state.testidToScreenId) {
+    const sid = state.testidToScreenId.get((step.app || '') + ':' + step.testid);
+    if (sid) state.screenExpanded.add(sid);
+  }
   state.currentStep = step.n;
   fetchServerState().then((s) => { step.serverState = s; render(); });
   render();
@@ -1780,6 +1798,32 @@ function renderScreenBox(screen, screenById, ctx) {
     ]);
   }
 
+  // R062: 화면 접힘/펼침 — screenExpanded 에 없으면 머리 + 요약만 표시.
+  const screenId = screen.id || screen.number;
+  const isExpanded = state.screenExpanded.has(screenId);
+  if (!isExpanded) {
+    const totalCount = actionsRaw.length;
+    const walkedCount = actionsRaw.filter((a) => ctx.byActionId.has(a.id)).length;
+    const summaryText = walkedCount > 0
+      ? (walkedCount + '/' + totalCount + ' ✓')
+      : ('액션 ' + totalCount + ' 개');
+    return h('div', {
+      class: 'map-screen-box map-screen-head-only map-screen-collapsed'
+        + (parentNum ? ' map-screen-child' : '')
+        + (unvisited ? ' map-screen-unvisited-head' : ''),
+      'data-testid-map-screen': screen.number,
+      'data-screen-id': screen.id || '',
+      'data-screen-app': screen.app || '',
+      'data-screen-collapsed': '1',
+      'data-screen-unvisited': unvisited ? '1' : '0',
+      style: { cursor: 'pointer' },
+      onClick: () => { state.screenExpanded.add(screenId); render(); },
+    }, [
+      h('div', { class: 'map-screen-head' }, headChildren),
+      h('div', { class: 'map-screen-summary' }, summaryText),
+    ]);
+  }
+
   // R-β3 · M1-1203-U · 결정 7: 그룹 묶음 — 멤버 액션 개별 줄 숨기고 그룹 한 줄로.
   const groups = Array.isArray(screen.action_groups) ? screen.action_groups : [];
   const { memberSet, firstByMember } = buildGroupedMembers(screen);
@@ -1834,10 +1878,9 @@ function renderScreenBox(screen, screenById, ctx) {
     });
   }
 
-  // R-β3 · 결정 8: 레벨 2 > 7 이면 "+N 개 더" 접기 · 길·방금 누름은 항상 보임.
-  const LIMIT = 7;
+  // R-β3 · 결정 8: 레벨 2 > LIMIT 이면 "+N 개 더" 접기 · 길·방금 누름은 항상 보임.
+  const LIMIT = 5; // R063: 최대 5개
   const actionNodes = [];
-  const screenId = screen.id || screen.number;
   const moreExpanded = state.mapExpandedMore.has(screenId);
   if (l2items.length <= LIMIT || moreExpanded) {
     for (const it of l2items) actionNodes.push(...it.nodes);
@@ -1893,7 +1936,12 @@ function renderScreenBox(screen, screenById, ctx) {
     'data-screen-app': screen.app || '',
     'data-screen-unvisited': unvisited ? '1' : '0',
   }, [
-    h('div', { class: 'map-screen-head' }, headChildren),
+    h('div', {
+      class: 'map-screen-head',
+      style: { cursor: 'pointer' },
+      title: '클릭으로 접기',
+      onClick: () => { state.screenExpanded.delete(screenId); render(); },
+    }, headChildren),
     actionNodes.length > 0
       ? h('div', { class: 'map-screen-actions' }, actionNodes)
       : h('div', { class: 'map-screen-empty' }, '액션 없음'),

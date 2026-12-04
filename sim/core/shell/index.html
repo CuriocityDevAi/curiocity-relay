@@ -318,7 +318,7 @@
     padding:4px 6px 5px;
     display:flex; flex-direction:column; gap:1px;
   }
-  /* M3-1203-W: 액션 0개 화면 = 머리만 작게. */
+  /* M3-1203-W: 액션 0개 화면 = 머리만 작게. R062: 접힘 화면도 같은 스타일. */
   .map-screen-box.map-screen-head-only {
     width:auto; min-width:140px; max-width:220px;
     padding:4px 6px;
@@ -326,6 +326,13 @@
   .map-screen-box.map-screen-head-only .map-screen-head {
     border-bottom:none; margin-bottom:0;
   }
+  /* R062: 접힘 화면 머리줄 아래 요약 (액션 N 개 / walked/total ✓). */
+  .map-screen-summary {
+    font-size:10.5px; color:var(--ink-sub, #5E5E59);
+    font-family:ui-monospace,Menlo,monospace; padding:1px 2px 0;
+  }
+  /* R062: 접힘 화면 호버 힌트. */
+  .map-screen-box.map-screen-collapsed:hover { background:var(--map-collapsed-hover-bg); }
   .map-screen-box.map-screen-child {
     margin-left:16px; border-left:3px solid #E2A100; background:#FFFCF2;
   }
@@ -471,6 +478,7 @@
     --chip-expected-bg: #FFF4D1; --chip-expected-border: #E2A100; --chip-expected-fg: #7A5A00;
     --chip-failed-bg: #FFE8DB; --chip-failed-border: #C44D1F; --chip-failed-fg: #7A1500;
     --chip-unvisited-bg: #F0F0EC; --chip-unvisited-border: #C9C9C4; --chip-unvisited-fg: #8A8A85;
+    --map-collapsed-hover-bg: #F4F4F0;
   }
   .map-chip.expected { background:var(--chip-expected-bg); border-color:var(--chip-expected-border); color:var(--chip-expected-fg); font-weight:600; }
   .map-chip.failed { background:var(--chip-failed-bg); border-color:var(--chip-failed-border); color:var(--chip-failed-fg); font-weight:600; }
