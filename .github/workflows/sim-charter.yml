@@ -133,3 +133,22 @@ jobs:
             exit 1
           fi
           echo "OK: 위반 수 증가 없음"
+
+  # P-6(M2-1204-F): 앱 등록 중복 차단 — 항상 enforce · 회귀 비교 없음
+  dup-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: P-6 중복 차단 (enforce)
+        run: |
+          bash scripts/sim-schema-check.sh --mode enforce
+          echo "EXIT=$?"
+
+      - name: P-6 테스트 (빨강/초록 검증)
+        run: node --test scripts/__tests__/test-sim-schema-dup.mjs

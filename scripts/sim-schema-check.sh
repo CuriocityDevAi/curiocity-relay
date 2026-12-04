@@ -3,15 +3,21 @@
 # 모든 어댑터 manifest(yaml|json) 와 flow/*.yaml 을 specs/sim/*.schema.json v0.7 로 검증.
 # ajv-cli (npx) 또는 내장 Node.js 간이 검증기 사용.
 # W-2(M0-1203-K): external_callbacks required + sim_delivery.mode enum 검사 추가 (report 모드).
+# P-6(M2-1204-F): 앱 등록 중복 차단 — id · lanes[].label · boot.cmd 경로 · 코어 이름 · 앱 간 참조.
 #
-# 사용법: sim-schema-check.sh [--mode report|enforce]
+# 사용법: sim-schema-check.sh [--mode report|enforce] [--apps-dir <path>]
 
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MODE="report"
+APPS_DIR_OVERRIDE=""
 while [[ $# -gt 0 ]]; do
-  case "$1" in --mode) MODE="$2"; shift 2;; *) shift;; esac
+  case "$1" in
+    --mode) MODE="$2"; shift 2;;
+    --apps-dir) APPS_DIR_OVERRIDE="$2"; shift 2;;
+    *) shift;;
+  esac
 done
 
 HITS_FILE="$(mktemp)"
@@ -19,7 +25,7 @@ trap 'rm -f "$HITS_FILE"' EXIT
 
 MANIFEST_SCHEMA="$REPO_ROOT/specs/sim/manifest.schema.json"
 FLOW_SCHEMA="$REPO_ROOT/specs/sim/flow.schema.json"
-SIM_APPS="$REPO_ROOT/sim/apps"
+SIM_APPS="${APPS_DIR_OVERRIDE:-$REPO_ROOT/sim/apps}"
 
 # Node.js 간이 스키마 검증 함수 (ajv 없이 required 필드 + type 검사)
 validate_with_node() {
@@ -113,6 +119,117 @@ process.exit(0);
 NODE_EOF
 }
 
+# P-6: 앱 등록 중복 차단 (id · lanes[].label · boot.cmd 경로 · 코어 이름 · 앱 간 참조)
+check_app_uniqueness() {
+  local apps_dir="$1"
+
+  node - "$apps_dir" <<'NODE_EOF' 2>&1
+const fs = require('fs');
+const path = require('path');
+const SIM_APPS = process.argv[2];
+
+const CORE_NAMES = new Set(['bridge','build','export','loop','model','observer','server','shell','store']);
+
+function parseManifest(raw) {
+  const lines = raw.split('\n');
+  let id = null;
+  const laneLabels = [];
+  let bootCmd = null;
+  let inLanes = false;
+  let inBoot = false;
+  for (const line of lines) {
+    if (/^\s*#/.test(line) || line.trim() === '') continue;
+    const topMatch = line.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*:/);
+    if (topMatch) { inLanes = topMatch[1] === 'lanes'; inBoot = topMatch[1] === 'boot'; }
+    if (!id && /^id\s*:\s*/.test(line)) {
+      const m = line.match(/^id\s*:\s*['"]?([^\s'"#]+)['"]?/);
+      if (m) id = m[1];
+    }
+    if (inLanes && /^[ \t]+label\s*:/.test(line) && !/badge_label/.test(line)) {
+      const m = line.match(/label\s*:\s*['"]?(.+?)['"]?\s*(?:#.*)?$/);
+      if (m) { const v = m[1].trim().replace(/^['"]|['"]$/g, ''); if (v) laneLabels.push(v); }
+    }
+    if (inBoot && !bootCmd && /^[ \t]+cmd\s*:/.test(line)) {
+      const m = line.match(/cmd\s*:\s*['"]?(.+?)['"]?\s*(?:#.*)?$/);
+      if (m) bootCmd = m[1].trim().replace(/^['"]|['"]$/g, '');
+    }
+  }
+  return { id, laneLabels, bootCmd };
+}
+
+function extractBootScriptPath(cmd) {
+  if (!cmd || ['true','false',''].includes(cmd.trim())) return null;
+  const stripped = cmd.replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)*/i, '');
+  const m = stripped.match(/^(?:bash|sh|node|npx|python3?)\s+['"]?(\S+?)['"]?(?:\s|$)/);
+  return m ? m[1] : (stripped.split(/\s+/)[0] || null);
+}
+
+if (!fs.existsSync(SIM_APPS)) process.exit(0);
+const apps = fs.readdirSync(SIM_APPS).filter(d =>
+  fs.statSync(path.join(SIM_APPS, d)).isDirectory() &&
+  fs.existsSync(path.join(SIM_APPS, d, 'manifest.yaml'))
+);
+
+const appData = {};
+for (const app of apps) {
+  const content = fs.readFileSync(path.join(SIM_APPS, app, 'manifest.yaml'), 'utf8');
+  const p = parseManifest(content);
+  appData[app] = {
+    id: p.id,
+    laneLabels: p.laneLabels,
+    bootPath: extractBootScriptPath(p.bootCmd),
+    file: `sim/apps/${app}/manifest.yaml`,
+    content,
+  };
+}
+
+const errors = [];
+
+// 1. id uniqueness
+const idSeen = {};
+for (const [a, d] of Object.entries(appData)) {
+  if (!d.id) continue;
+  if (idSeen[d.id]) errors.push(`id "${d.id}" 겹침: ${d.file} ← ${appData[idSeen[d.id]].file} [id]`);
+  else idSeen[d.id] = a;
+}
+
+// 2. core name check
+for (const [, d] of Object.entries(appData)) {
+  if (d.id && CORE_NAMES.has(d.id)) errors.push(`id "${d.id}" 코어 모듈 이름 금지: ${d.file} [id]`);
+}
+
+// 3. lanes[*].label uniqueness
+const labelSeen = {};
+for (const [, d] of Object.entries(appData)) {
+  for (const label of d.laneLabels) {
+    if (labelSeen[label]) errors.push(`lanes[].label "${label}" 겹침: ${d.file} ← ${labelSeen[label]} [lanes.label]`);
+    else labelSeen[label] = d.file;
+  }
+}
+
+// 4. boot.cmd path uniqueness
+const bootSeen = {};
+for (const [, d] of Object.entries(appData)) {
+  if (!d.bootPath) continue;
+  if (bootSeen[d.bootPath]) errors.push(`boot.cmd 경로 "${d.bootPath}" 겹침: ${d.file} ← ${bootSeen[d.bootPath]} [boot.cmd]`);
+  else bootSeen[d.bootPath] = d.file;
+}
+
+// 5. cross-app id references
+const allIds = Object.values(appData).map(d => d.id).filter(Boolean);
+for (const [, d] of Object.entries(appData)) {
+  const noComment = d.content.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+  for (const oid of allIds) {
+    if (!oid || oid === d.id) continue;
+    if (noComment.includes(oid)) errors.push(`앱 간 직접 참조 금지: ${d.file} 에 "${oid}" 직접 참조 [cross-ref]`);
+  }
+}
+
+if (errors.length > 0) { errors.forEach(e => console.error(e)); process.exit(1); }
+process.exit(0);
+NODE_EOF
+}
+
 VIOLATIONS=0
 
 # --- manifest 검증 ---
@@ -155,7 +272,24 @@ if [ "$VIOLATIONS" -gt 0 ]; then
   cat "$HITS_FILE"
 fi
 
+# --- P-6: 앱 등록 중복 차단 (항상 enforce) ---
+DUP_TEMP="$(mktemp)"
+trap 'rm -f "$HITS_FILE" "$DUP_TEMP"' EXIT
+check_app_uniqueness "$SIM_APPS" > "$DUP_TEMP" 2>&1
+DUP_EXIT=$?
+DUP_VIOLATIONS=0
+if [ "$DUP_EXIT" -ne 0 ]; then
+  DUP_VIOLATIONS=$(wc -l < "$DUP_TEMP" | tr -d ' ')
+  echo "[sim-schema-check] P-6 중복 위반: $DUP_VIOLATIONS 건"
+  cat "$DUP_TEMP"
+else
+  echo "[sim-schema-check] P-6 중복 없음 (OK)"
+fi
+
 if [ "$MODE" = "enforce" ] && [ "$VIOLATIONS" -gt 0 ]; then
+  exit 1
+fi
+if [ "$DUP_EXIT" -ne 0 ]; then
   exit 1
 fi
 exit 0
