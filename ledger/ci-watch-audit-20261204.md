@@ -44,3 +44,47 @@ ci-watch 값 출처: `ci-watch-state` 브랜치 `state.json` — **마지막 스
 - [이월] 열린 PR ci-summary ❌ 표시 (storeport #538 · fork #336·#332) · lastCiByRepo ci-summary 근거 (tower)
 - [이월] skipped heavy-cloud 를 cloud 잡·실패로 계산 (hub-runner ci 수집부)
 - [이월] hubs.json 6허브 덮어쓰기 (K1-0915-D status 빌드 워크플로) · claim_push_alert R0-1130-T 미삭제 (hub-runner.mjs)
+
+## 오후 (16:41 WIB · 09:41Z 기준)
+
+ci-watch 값 출처: `ci-watch-state` 브랜치 `state.json` — 스냅샷 커밋 **09:41:31Z (갱신 정상 · 나이 0분)** · tower **v1.39** · allJson at 09:39:48Z · pid 79536 · `_runnerPidMismatch: false`
+1차 출처: relay main claims 커밋(12-03 17:00Z 이후 전부 · started 15 / done 15 / blocked 0) · `status/pipeline/*-1204-*.jsonl` 15개 · `status/ci-box/imac.json`(ts 09:36:30Z · heartbeat 커밋 09:37:11Z) · `runner-status/all.json`(at 09:41:10Z · pid 79536 · **v8.8.3**) · GitHub PR(오늘 머지 storeport #539 · relay #173·#174·#175·#177·#178·#179 · test-portal #144 / #538 은 머지 없이 닫힘(#539 로 대체) / open fork #336·#332 · storeport #530) ci-summary 코멘트
+
+결과: **일치 10 / 불일치 5** (+ 이상 조합 5) — 오전 급한 문제(스냅샷 멈춤·pid 어긋남·유령 잡 #312·버전 v1.29)는 전부 해소 (M3-1204-B · relay #175 자동 기동, 러너 v8.8.3 재기동)
+
+| 항목 | 1차 출처 값 | ci-watch 값 | 판정 | 불일치 원인 추정 |
+|---|---|---|---|---|
+| 진행 중 프롬프트 | 0 (마지막 claim = R0-1204-C done 06:26Z · 이후 started 없음 · all.json hubs current 전부 null) | 진행 0 · claimStartedCount 0 | 일치 | — |
+| 허브별 상태 | m0·m1·m2·m3·r0 전부 쉼 · 큐 대기 없음 | 허브 큐 전부 — · hubPending 비어 있음 | 일치 | — |
+| 오늘 완료 프롬프트 (00:00 WIB 이후) | **15 done · 0 blocked** (m0 1 · m1 3 · m2 5 · m3 3 · r0 3) · pipeline jsonl 15개 | todayTimeline 15건(허브별 수·시작/끝 시각 claims 와 같음) | 일치 | — |
+| 머리줄 "✔오늘" 숫자 | 프롬프트 완료 15 | **✔오늘 22** · "오늘 완료 22" 절 안에는 CI 2줄만 | **불일치** | 22 = 프롬프트 15 + 다른 것(오늘 mac-heavy 잡 7 또는 머지 PR 수) 합산 추정 · 라벨과 내용이 안 맞음 |
+| 아이맥 heartbeat 나이 | 약 5분 (ts 09:36:30Z · health=ok · listener 4 · worker 0 · 디스크 86GB) | 경고 없음 | 일치 | — |
+| 러너 응답 나이 | 1분 미만 (at 09:41:10Z · pid 79536 · last_error 없음 · git 정상) | "heartbeat 2분전" · pid 79536 | 일치 | — (스냅샷 시각 기준 1.7분) |
+| 러너·ci-watch 버전 | 러너 v8.8.3 (#178 머지 06:50Z 뒤 재기동) | runner v8.8.3 · tower v1.39 | 일치 | — |
+| 스냅샷 신선도 | 커밋 09:41:31Z | _fetchedAt 09:41:31Z | 일치 | — (오전 멈춤 해소) |
+| CI 대기·진행 | heavy·light queued 0 · in_progress 0 · iMac worker 0 · heavy_busy 0 | CI 큐 0 · runState 비어 있음 · 진행 0 | 일치 | — (유령 #312 사라짐) |
+| 오늘 CI 잡 수 | all.json today: mac-heavy **7** + mac-light **13** = **20** | 화면 "오늘 처리(잡)" MBP 5 + iMac 8 = **13** (풀별: SH 6 · SL 6 · FH 1) | **불일치** | 집계 출처 다름 — all.json 은 라벨별(runner-watch 같은 감시 워크플로 light 잡 포함 추정), 화면은 머신·풀별 ci-history 로 셈 |
+| 클라우드 잡 | 실제 클라우드 실행 0 · 단 all.json today cloud jobs **2** · 성공 0% · run 0분 | 클라우드 0건 $0.00 | **불일치** (이월) | all.json 이 skipped heavy-cloud 를 클라우드 잡으로 셈 — 화면 0 이 실제와 맞음 · 1차 원천 쪽 버그 |
+| 열린 PR CI 결과 | fork **#336 ❌** (playwright 7m17s · 12-03 10:04Z 그대로) · #332 ❌(이월) | 열린 PR 빨강 표시 없음 · 주의 0 | **불일치** (이월) | 열린 PR ci-summary ❌ 를 안 읽음 |
+| storeport 최근 CI | 마지막 PR CI = **#539 ✅ all green 04:23Z** | lastCiByRepo storeport = **runner-watch** success 07:43Z | **불일치** (이월) | 감시용 워크플로(runner-watch)를 CI 결과로 표시 — ci-summary/ci 워크플로 근거여야 함 |
+| fork 최근 CI | fork main 오늘 커밋 없음 · check-runs 조회 커넥터 403 | e2e-cd-pos failure 03:43Z | 판정 제외 | 확인 불가 — 예약 실행(e2e-cd-pos) 실패로 보이나 1차 출처로 못 봄 · 주의 칸에 안 뜸 |
+| 러너·CI 경보 | gh_runner_alert null · ci alerts [] · 러너 8대 online · busy 0 | runnerAlerts·ciAlerts 비어 있음 | 일치 | — |
+| claim_push_alert | R0-1130-T (11-30) 그대로 | 같음 | 일치 | — (경보 자체가 낡음은 이상 조합 3) |
+
+### 말이 안 되는 조합
+
+1. 머리줄 **"✔오늘 22"** 인데 오늘 끝난 프롬프트는 15 · 그 아래 "오늘 완료 22" 절에는 CI 결과 2줄만 — 숫자 뜻이 화면에서 안 보임
+2. all.json `today.cloud` jobs 2 · 성공 0% 인데 `cloud_today` 0 · 클라우드 실행 0 (skipped 를 실패로 셈 · 이월)
+3. claim_push_alert R0-1130-T 5일째 그대로 · git_state 는 정상 (이월)
+4. all.json err_tail 마지막 줄 "state.json push 1차 실패 · runner-status remote rejected" (09:29Z) — 다음 push(09:41Z) 성공으로 실제 피해 없음 · 화면 경고 없음은 맞음 (참고)
+5. relay `status/hubs.json` — auto 커밋 "(6 hubs · K1-0915-D)" 가 오후에도 계속 덮음 (06:50Z · 09:11Z · 이월)
+
+### 고칠 것 (허브 발부는 메인 오케 창에서)
+
+- **[신규] "✔오늘" 숫자 라벨** — 프롬프트 완료 수만 쓰거나 "프롬프트 15 · 잡 7"처럼 나눠 표시 (tower 머리줄·오늘 완료 절)
+- **[신규] 오늘 CI 잡 수 두 집계 통일** — 화면 13 vs all.json 20 · 감시 워크플로(runner-watch) 제외 기준 하나로 (tower todayMachineStats · hub-runner ci 수집부)
+- [이월] fork #336 CI ❌ (playwright) · #332 ❌ — 열린 PR ci-summary ❌ 화면 표시 (tower)
+- [이월] lastCiByRepo 가 runner-watch 를 CI 결과로 씀 → ci 워크플로/ci-summary 기준 (tower)
+- [이월] skipped heavy-cloud 를 cloud 잡·실패로 계산 (hub-runner ci 수집부)
+- [이월] hubs.json 6허브 덮어쓰기 (K1-0915-D status 빌드 워크플로) · claim_push_alert R0-1130-T 미삭제 (hub-runner.mjs)
+- [해소] 오전 "스냅샷 멈춤 · 나이 경고 · pid 어긋남 · v1.29 · 유령 #312 · storeport #538" — 오후 기준 전부 정상(#538 은 #539 로 대체 닫힘)
