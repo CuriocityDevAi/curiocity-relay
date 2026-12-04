@@ -1925,9 +1925,6 @@ function renderUnmappedSection(unmapped) {
   ]);
 }
 
-// R060: ResizeObserver 참조 — render() 마다 재등록.
-let _mapResizeObs = null;
-
 // R-W · M1-1203-W · 결정 6(연동 점선): 레인 간 goes_to SVG 점선 오버레이.
 let _crossLaneSVGReq = null;
 function scheduleCrossLaneSVG() {
@@ -2301,9 +2298,7 @@ function renderMap() {
     },
   }, [h('div', { class: 'map-resize-handle-bar' })]);
 
-  // R060: ResizeObserver — CSS resize:vertical 사용자 조절 → localStorage '__map_height__' 저장·복원.
-  if (_mapResizeObs) { _mapResizeObs.disconnect(); _mapResizeObs = null; }
-  const mapWrapEl = h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
+  return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
     head,
     scenarioNotice,
     h('div', { class: 'map-lanes-wrap', 'data-lanes-wrap': '1' }, [
@@ -2313,16 +2308,6 @@ function renderMap() {
     unmappedSection,
     resizeHandle,
   ]);
-  try { const sh = localStorage.getItem('__map_height__'); if (sh) mapWrapEl.style.height = sh; } catch (_) {}
-  requestAnimationFrame(() => {
-    if (!mapWrapEl.isConnected) return;
-    _mapResizeObs = new ResizeObserver(() => {
-      const ht = mapWrapEl.getBoundingClientRect().height;
-      if (ht > 0) { try { localStorage.setItem('__map_height__', ht + 'px'); } catch (_) {} }
-    });
-    _mapResizeObs.observe(mapWrapEl);
-  });
-  return mapWrapEl;
 }
 
 // V-1 (M3-1202-D): 노드 사이 ＋ 가 띄우는 EVENT 선택 메뉴.
