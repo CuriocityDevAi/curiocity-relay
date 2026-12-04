@@ -296,6 +296,12 @@ window.addEventListener('message', (ev) => {
     // R066: pointerdown 캡처 — 다음 sim:ui 에서 미매핑 카드 생성에 사용.
     state.pendingCapture[msg.app] = msg;
   }
+  else if (msg.type === 'sim:capture-img') {
+    // R3: 비동기 화면 캡처 완료 — pendingCapture 와 기존 카드에 captureUrl 반영.
+    if (state.pendingCapture[msg.app]) state.pendingCapture[msg.app].captureUrl = msg.captureUrl;
+    const card = state.unmappedCards.find((c) => c.app === msg.app && c.testid === msg.testid && c.capture);
+    if (card && card.capture) { card.capture.captureUrl = msg.captureUrl; render(); }
+  }
   else if (msg.type === 'sim:done') { /* ignore */ }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
   else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {

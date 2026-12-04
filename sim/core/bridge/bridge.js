@@ -256,6 +256,7 @@
   }
 
   // R066: pointerdown — 클릭 직전 캡처(앱이 반응하기 전). sim:capture 로 셸에 전달.
+  // R3: html-to-image 로 화면 사진도 비동기로 찍어 /captures 에 저장.
   document.addEventListener('pointerdown', (ev) => {
     if (ev._simReplay || ev.shiftKey) return;
     const el = ev.target;
@@ -264,18 +265,37 @@
     const rect = el.getBoundingClientRect();
     const viewW = window.innerWidth || 1;
     const viewH = window.innerHeight || 1;
+    const normRect = {
+      x: rect.left / viewW, y: rect.top / viewH,
+      w: rect.width / viewW, h: rect.height / viewH,
+    };
     toParent({
       type: 'sim:capture',
       app: APP,
       testid,
       visibleText: el.textContent?.trim().slice(0, 80) ?? '',
       elementKind: el.tagName.toLowerCase(),
-      normRect: {
-        x: rect.left / viewW, y: rect.top / viewH,
-        w: rect.width / viewW, h: rect.height / viewH,
-      },
+      normRect,
       screen: location.pathname,
     });
+
+    // 비동기 화면 캡처: 복제는 html-to-image 가 동기적으로 먼저 하고, 렌더는 비동기로.
+    const lib = window.htmlToImage;
+    if (!lib) return;
+    const targetW = 600;
+    const targetH = Math.round((window.innerHeight || viewW) * targetW / viewW);
+    lib.toJpeg(document.documentElement, {
+      quality: 0.85, canvasWidth: targetW, canvasHeight: targetH,
+      skipFonts: true, pixelRatio: 1,
+    }).then((dataUrl) => _fetch('/captures', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app: APP, testid, dataUrl, normRect }),
+    })).then((res) => res.json()).then((resp) => {
+      if (resp && resp.ok && resp.captureUrl) {
+        toParent({ type: 'sim:capture-img', app: APP, testid, captureUrl: resp.captureUrl });
+      }
+    }).catch(() => {});
   }, true);
 
   document.addEventListener('click', (ev) => {
