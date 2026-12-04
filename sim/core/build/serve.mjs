@@ -317,9 +317,34 @@ const server = http.createServer(async (req, res) => {
         rawProposals.push({ id, name: data.name ?? f, note: data.note ?? '', builds, data });
       }
     }
+    // M3-1204-D: 시제품 제안 — APP_DIR/proposals/<id>/ (meta.json + index.html)
+    const protoProposals = [];
+    if (fs.existsSync(proposalsDir)) {
+      for (const name of fs.readdirSync(proposalsDir).sort()) {
+        if (name.startsWith('_') || name.startsWith('.')) continue;
+        const dir = path.join(proposalsDir, name);
+        let st; try { st = fs.statSync(dir); } catch { continue; }
+        if (!st.isDirectory()) continue;
+        const metaFp = path.join(dir, 'meta.json');
+        const htmlFp = path.join(dir, 'index.html');
+        if (!fs.existsSync(metaFp) || !fs.existsSync(htmlFp)) continue;
+        const meta = safeReadJson(metaFp);
+        if (!meta) continue;
+        protoProposals.push({
+          id: name,
+          name: meta.title ?? name,
+          note: meta.note ?? '',
+          builds: null,
+          prototype: true,
+          protoUrl: `/proposals/${APP_ID}/${name}/`,
+          meta,
+        });
+      }
+    }
     const proposals = [
       ...rawProposals.filter(p => !!p.builds),
       ...rawProposals.filter(p => !p.builds),
+      ...protoProposals,
     ];
     // M2-1202-G · 부트스트랩 사이드카에서 data_source 블록만 상위로 끌어올려 셸에 전달.
     //   토큰/URL 은 포함하지 않는다 (mode/label 만 평문 OK).
@@ -576,6 +601,13 @@ const server = http.createServer(async (req, res) => {
       const idx = path.join(OUT_DIR, 'proposals', propMatch[1], propMatch[2], 'index.html');
       if (serveFile(res, idx)) return;
     }
+  }
+  // M3-1204-D: 시제품 제안 서빙 — GET /proposals/<app>/<id>/
+  //   APP_DIR/proposals/<id>/index.html 직접 서빙 · safeJoin 으로 경로 탈출(`..`) 차단.
+  if (propMatch && propMatch[1] === APP_ID && !LANE_IDS.includes(propMatch[2])) {
+    const protoBase = path.join(APP_DIR, 'proposals');
+    const f = safeJoin(protoBase, '/' + propMatch[2] + '/index.html');
+    if (f && serveFile(res, f)) return;
   }
 
   res.writeHead(404, { 'Content-Type': 'text/plain' });
