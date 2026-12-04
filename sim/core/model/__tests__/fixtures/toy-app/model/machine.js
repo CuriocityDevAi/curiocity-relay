@@ -1,5 +1,5 @@
 // 장난감 상태 기계: 4 상태 · 4 이벤트. "제품 두 번째" 가 코어를 그대로 쓸 수
-// 있는지만 검증하는 fixture. MEROS 이름 같은 제품 특화 어휘를 쓰지 않는다.
+// 있는지만 검증하는 fixture. 앱별 특화 어휘를 쓰지 않는다.
 import { setup } from "xstate";
 
 export const EVENT_NAMES = ["OPEN", "CHOOSE", "PAY", "DONE"];

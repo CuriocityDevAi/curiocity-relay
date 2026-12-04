@@ -14,7 +14,7 @@ export default defineConfig({
       resolve(simRoot, "apps/*/__tests__/**/*.test.js"),
       resolve(simRoot, "apps/*/model/__tests__/**/*.test.js"),
     ],
-    // MEROS 경로 열거(@xstate/graph getSimplePaths)가 state 수가 많아 수십 초
+    // 앱별 경로 열거(@xstate/graph getSimplePaths)가 state 수가 많아 수십 초
     // 걸림. impact/rebase-trace 테스트는 mutated 머신으로도 돌려야 해 넉넉히.
     testTimeout: 120000,
     hookTimeout: 120000,

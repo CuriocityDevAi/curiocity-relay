@@ -5,7 +5,7 @@
   "type": "module",
   "description": "설계심 코어 · 상태 기계 공용 도구 (경로 생성 · matchTrace · 정답표 · CLI). 제품 무관.",
   "scripts": {
-    "generate": "node cli.mjs paths apps/meros-pos-cd",
+    "generate": "node cli.mjs paths",
     "test": "vitest run"
   },
   "dependencies": {
