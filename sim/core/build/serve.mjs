@@ -547,8 +547,9 @@ const server = http.createServer(async (req, res) => {
     const f = safeJoin(path.join(OUT_DIR, 'shell'), sub);
     if (f && serveFile(res, f)) return;
   }
-  if (urlPath === '/app.js') {
-    if (serveFile(res, path.join(OUT_DIR, 'shell', 'app.js'))) return;
+  // Shell JS assets — app.js + R-0 분할 파일(state.js · renderer.js · ui.js).
+  if (/^\/(?:app|state|renderer|ui)\.js$/.test(urlPath)) {
+    if (serveFile(res, path.join(OUT_DIR, 'shell', urlPath.slice(1)))) return;
   }
 
   // mountPath 매칭: 어떤 레인의 mountPath 로 들어오면 그 레인의 index 또는 하위 자산 응답.

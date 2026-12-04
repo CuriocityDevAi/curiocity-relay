@@ -1,0 +1,281 @@
+// sim/core/shell/ui.js
+// 설계심 셸 — 버튼 · 토글 · 팝업 · 말풍선 입력.
+
+function renderPathPopover() {
+  const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0 };
+  for (const p of state.paths) counts[state.pathStatuses[p.id] ?? '미확인']++;
+  const chip = (lbl, n, cls) => h('span', { class: 'filter-chip row-badge ' + cls }, lbl + ' ' + n);
+  // M0-1130-AJ REQ 4: 선택된 경로의 cells 미리보기 + 걸은 칸 (현재 step 만큼) 굵게.
+  const curPath = state.paths.find((p) => p.id === state.pathId);
+  const curCells = Array.isArray(curPath?.cells) ? curPath.cells : [];
+  const walkedN = Math.min(state.currentStep || 0, curCells.length);
+  const cellsPreview = curCells.length > 0
+    ? h('div', {
+        'data-testid-path-cells': 'path-cells',
+        style: 'font-size:11px;color:#3A3A37;padding:8px 10px;background:#FAFAF6;border-top:1px solid #DADAD5;line-height:1.5',
+      }, [
+        h('b', { style: 'color:#1C1C1A' }, '선택된 경로 칸 ('+walkedN+'/'+curCells.length+' 걸음) '),
+        ...curCells.flatMap((c, idx) => [
+          idx > 0 ? h('span', { style: 'color:#BDBDB8' }, ' → ') : null,
+          h('span', {
+            style: idx < walkedN
+              ? 'font-weight:700;color:#1F4FB8'
+              : 'color:#8A8A85',
+            'data-cell-index': String(idx),
+            'data-cell': c,
+            title: c,
+          }, cellLabel(c)),
+        ]),
+      ])
+    : null;
+  return h('div', { class: 'popover paths' }, [
+    h('div', { class: 'filter-chips' }, [
+      chip('확인됨', counts['확인됨'], 'b-verified'),
+      chip('추가 확인 필요', counts['추가 확인 필요'], 'b-recheck'),
+      chip('걸어 봄', counts['걸어 봄'], 'b-walked'),
+      chip('미확인', counts['미확인'], 'b-none'),
+    ]),
+    h('div', { class: 'path-rows' },
+      state.paths.slice(0, 25).map((p) => {
+        const stt = state.pathStatuses[p.id] ?? '미확인';
+        return h('button', {
+          class: 'path-row' + (p.id === state.pathId ? ' cur' : ''),
+          onClick: () => { state.pathId = p.id; state.pathOpen = false; render(); },
+        }, [
+          h('span', { class: 'path-row-id' }, p.id),
+          h('span', { class: 'path-row-title' }, p.title),
+          h('span', { class: badgeClass(stt) + ' path-row-status' }, stt),
+        ]);
+      })),
+    cellsPreview,
+    h('div', { class: 'path-foot' }, '상태 기계에서 뽑은 25개 (featured) · 상태 토글: 각 행 오른쪽 배지 → 저장은 path-status.json'),
+  ]);
+}
+
+function renderPropPopover() {
+  if (state.proposals.length === 0) {
+    return h('div', { class: 'popover props' }, [h('div', { style: 'padding:8px;font-size:12px;color:#5E5E59' }, '제안 없음 — model proposal.mjs 출력 대기')]);
+  }
+  // M0-1201-B: 빌드 없는 제안은 "빌드 없음" 뱃지로 표시 · 테스트 제안은 "테스트" 로.
+  return h('div', { class: 'popover props' },
+    state.proposals.map((p, i) => {
+      const hasBuilds = !!p.builds && state.appIds.every((id) => p.builds[id]);
+      const isTest = !!(p.data?.test);
+      return h('button', {
+        class: 'path-row prop-row' + (state.propVer === i + 1 ? ' cur' : '') + (hasBuilds ? '' : ' no-build'),
+        'data-testid-prop-row': 'prop-' + (p.id || i + 1),
+        'data-has-builds': hasBuilds ? '1' : '0',
+        onClick: () => { state.propVer = i + 1; state.propOpen = false; render(); },
+      }, [
+        h('span', { class: 'prop-row-head' }, [
+          h('span', { class: 'prop-row-key' }, String(i + 1)),
+          h('span', { class: 'prop-row-name' }, p.name || ('제안 ' + (i + 1))),
+          !hasBuilds
+            ? h('span', { class: 'prop-row-badge no-build', 'data-testid-prop-row-nobuild': '1' }, '빌드 없음')
+            : null,
+          isTest ? h('span', { class: 'prop-row-badge test' }, '테스트') : null,
+        ]),
+        p.note ? h('span', { class: 'prop-row-note' }, p.note) : null,
+      ]);
+    }));
+}
+
+// M0-1201-A v3: 부품 옆 팝오버.
+function renderBubblePopover() {
+  // 어느 프레임을 anchor 로 할지 결정.
+  // 우선순위: 마지막 선택 아이템이 el/role (rect 있음) 이면 그 프레임, 아니면 화면 전체 대상 프레임.
+  if (state.sel.length === 0) return;
+  const last = state.sel[state.sel.length - 1];
+  const anchorApp = last.app;
+  const ref = frameRefs[anchorApp];
+  if (!ref) return;
+  const body = ref.section.querySelector('.frame-body');
+  if (!body) return;
+  const bodyRect = body.getBoundingClientRect();
+  const POPW = 260;
+  const POPMARGIN = 6;
+  // 좌/상 기본값.
+  let left = 10, top = 34;
+  if (last.kind === 'screen') {
+    // 프레임 머리 아래.
+    left = Math.max(POPMARGIN, Math.round((bodyRect.width - POPW) / 2));
+    top = 8;
+  } else if (last.rect) {
+    const d = state.device[anchorApp];
+    const sf = state.shellFit || 1.0;
+    const visW = Math.round(state.frame[anchorApp].w * sf);
+    const visH = Math.round(state.frame[anchorApp].h * sf);
+    const bodyW = Math.max(100, visW);
+    const bodyH = Math.max(100, visH - 34);
+    const k = Math.min(bodyW / d.w, bodyH / d.h);
+    left = Math.round((last.rect.x + last.rect.w) * k + 10);
+    top  = Math.max(2, Math.round(last.rect.y * k + last.rect.h * k + 6));
+    // 프레임 밖으로 안 넘치게.
+    if (left + POPW > bodyRect.width - POPMARGIN) left = Math.max(POPMARGIN, bodyRect.width - POPW - POPMARGIN);
+    if (top > bodyRect.height - 100) top = Math.max(2, bodyRect.height - 100);
+  }
+  const n = state.currentStep || '-';
+  const info = last.kind === 'screen'
+    ? { ko: laneLabel(last.app) + ' 화면 전체' }
+    : nameOf(last.app, last.testid);
+  const pop = h('div', {
+    class: 'bubble-popover',
+    'data-testid-bubble-popover': 'bubble-popover',
+    style: { left: left + 'px', top: top + 'px' },
+  }, [
+    h('div', { class: 'bp-title' }, '말풍선 · ' + (info.ko || last.testid) + ' · ' + n + '단계'),
+    h('textarea', {
+      id: 'draft-popover',
+      'data-testid-bubble-popover-input': 'bubble-popover-input',
+      placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘',
+      value: state.draft,
+      onInput: (e) => { state.draft = e.target.value; },
+    }),
+    h('div', { class: 'bp-row' }, [
+      h('span', { class: 'bp-hint' }, '⌘Enter 달기 · Esc 닫기'),
+      h('span', { style: 'display:flex;gap:4px' }, [
+        h('button', {
+          class: 'bp-cancel',
+          'data-testid-bubble-popover-cancel': 'bubble-popover-cancel',
+          onClick: () => { state.sel = []; state.draft = ''; render(); },
+        }, '닫기'),
+        h('button', {
+          class: 'bp-save',
+          'data-testid-bubble-popover-save': 'bubble-popover-save',
+          onClick: () => saveBubble(),
+        }, '달기'),
+      ]),
+    ]),
+  ]);
+  // body 에 붙임. 포커스는 선택 전환 때마다 넣어 "바로 쓸 수 있게".
+  const bodyEl = ref.section.querySelector('.frame-body');
+  bodyEl.appendChild(pop);
+  // 포커스는 처음 열릴 때 1회만 (매 render 마다 steal 하면 UX 깨짐).
+  if (state.sel.length > 0 && !document.activeElement?.id?.startsWith?.('draft')) {
+    const ta = document.getElementById('draft-popover');
+    if (ta && !window.__popover_focused__) {
+      ta.focus();
+      window.__popover_focused__ = true;
+    }
+  }
+  if (state.sel.length === 0) window.__popover_focused__ = false;
+}
+
+// V-1 (M3-1202-D): 지도 노드 💬 아이콘 클릭으로 열리는 말풍선 사이드 패널.
+//   하단 "단계 기록" 이 가지고 있던 말풍선 달기·수정·삭제·되돌리기 UI 를 이 패널 안으로 옮김.
+//   내부 셀렉터 `bubble-edit-ta-${id}` · data-testid-bubble-edit · data-testid-bubble-del
+//   은 기존 이름 그대로 유지 (E 회귀 스펙 셀렉터).
+function renderBubbleSidePanel(stepN) {
+  const stepBubs = state.bubbles.filter((b) => b.step === stepN);
+  const rows = stepBubs.map((b) => {
+    const statusText = b.send_failed
+      ? '못 보냄 — 채널 push 실패'
+      : b.dirty
+      ? '수정됨 — 다시 보내기 필요'
+      : b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄';
+    const statusColor = b.send_failed ? '#8A2E2E' : b.dirty ? '#8A4300' : '#5E5E59';
+    const isEditing = state.editingBubbleId === b.id;
+    return h('div', {
+      class: 'bubble-item' + (isEditing ? ' focused' : ''),
+      'data-testid-bubble': 'bubble-' + b.id,
+      'data-testid-bubble-dirty': b.dirty ? '1' : '0',
+      onClick: (e) => {
+        if (isEditing) return;
+        const tgt = e.target;
+        if (tgt && tgt.closest && tgt.closest('[data-no-jump]')) return;
+        pinFocusBubbleStep(b);
+      },
+    }, [
+      h('div', { style: 'display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap' }, [
+        h('span', { style: 'font-size:11px;color:' + statusColor },
+          '#' + b.id + ' · ' + (b.targets || []).map((t) => (t.name || t.testid)).join(', ') + ' · ' + statusText),
+        h('span', { 'data-no-jump': '1', style: 'display:flex;gap:4px' }, [
+          b.send_failed ? h('button', {
+            'data-testid-bubble-retry': 'retry-' + b.id,
+            style: 'height:22px;padding:0 8px;border:1px solid #C9A0A0;border-radius:6px;background:#fff;color:#8A2E2E;font-size:11px;cursor:pointer',
+            onClick: (e) => { e.stopPropagation(); sendToOke(); },
+          }, '다시 보내기') : null,
+          h('button', {
+            'data-testid-bubble-edit': 'edit-' + b.id,
+            style: 'height:22px;padding:0 8px;border:1px solid #C9C9C4;border-radius:6px;background:#fff;font-size:11px;cursor:pointer',
+            onClick: (e) => { e.stopPropagation(); beginEditBubble(b.id); },
+          }, isEditing ? '편집중' : '수정'),
+          h('button', {
+            'data-testid-bubble-del': 'del-' + b.id,
+            style: 'height:22px;padding:0 8px;border:1px solid #C9A0A0;border-radius:6px;background:#fff;color:#8A2E2E;font-size:11px;cursor:pointer',
+            onClick: (e) => { e.stopPropagation(); deleteBubble(b.id); },
+          }, '삭제'),
+        ]),
+      ]),
+      isEditing
+        ? h('div', { class: 'bubble-edit-inline', 'data-no-jump': '1' }, [
+            h('textarea', {
+              id: 'bubble-edit-ta-' + b.id,
+              'data-testid-bubble-edit-input': 'edit-input-' + b.id,
+              value: state.editDraft,
+              onInput: (e) => { state.editDraft = e.target.value; },
+            }),
+            h('div', { class: 'bei-row' }, [
+              h('button', {
+                class: 'bei-save',
+                'data-testid-bubble-edit-save': 'edit-save-' + b.id,
+                onClick: (e) => { e.stopPropagation(); commitEditBubble(); },
+              }, '저장 ⌘Enter'),
+              h('button', {
+                class: 'bei-cancel',
+                'data-testid-bubble-edit-cancel': 'edit-cancel-' + b.id,
+                onClick: (e) => { e.stopPropagation(); cancelEditBubble(); },
+              }, '취소 Esc'),
+            ]),
+          ])
+        : h('span', { style: 'font-size:14px' }, b.text),
+    ]);
+  });
+  if (!rows.length) rows.push(h('div', { style: 'font-size:13px;color:#5E5E59' },
+    '이 단계엔 말풍선이 없어. 프레임에서 Shift + 클릭으로 대상을 고르고 부품 옆 팝오버에서 적으면 돼.'));
+  return h('section', {
+    class: 'bubble-side-panel',
+    'data-testid-bubble-side-panel': 'side-panel-' + stepN,
+    'aria-label': stepN + '단계 말풍선 · 사이드 패널',
+  }, [
+    h('div', { class: 'bsp-head' }, [
+      h('div', { style: 'font-size:12px;font-weight:700;color:#7A5A00' },
+        stepN + '단계 말풍선 · ' + stepBubs.length + '개'),
+      h('button', {
+        class: 'bsp-close',
+        'data-testid-bubble-side-panel-close': 'side-panel-close',
+        onClick: () => { state.bubbleSidePanelStep = null; render(); },
+      }, '닫기'),
+    ]),
+    h('div', { class: 'bsp-body' }, rows),
+  ]);
+}
+
+function renderSummary(_stepBubs) {
+  // V-1 (M3-1202-D): 말풍선 pane 은 사이드 패널(renderBubbleSidePanel) 로 이관.
+  //   하단 요약은 "오케 정리 · 바뀐 점" 만 남겨 둔다.
+  const oke = state.bubbles.filter((b) => b.dirty || !b.sent);
+  return h('section', { class: 'summary', 'aria-label': '이 단계 정리' }, [
+    h('div', { class: 'summary-pane' }, [
+      h('div', { style: 'font-size:12px;font-weight:700' }, '오케 정리 · 바뀐 점'),
+      h('div', {
+        'data-testid-oke-again': 'oke-again',
+        style: 'font-size:12px;color:#5E5E59',
+      }, oke.length
+        ? '[오케에게 보내기 (' + oke.length + ')] 에 다시 포함될 말풍선 ' + oke.length + '개 (수정·미송신).'
+        : '모두 보낸 상태 — 새 수정 없음.'),
+      h('div', { style: 'font-size:13px;color:#5E5E59' }, state.proposals.length ? '제안 ▾에서 버전을 고르면 비교가 여기에 올라와.' : '아직 제안 없음 — 오케가 정리하면 여기와 [제안 ▾]에 올라와.'),
+    ]),
+  ]);
+}
+
+// M0-1201-A v3: 되돌리기 5초 토스트.
+function renderUndoToast() {
+  const u = state.undoBubble;
+  if (!u) return h('div', {});
+  const remain = Math.max(0, 5 - Math.round((Date.now() - u.at) / 1000));
+  return h('div', { class: 'undo-toast', 'data-testid-undo-toast': 'undo-toast' }, [
+    h('span', {}, '말풍선 삭제됨 · ' + remain + '초 안에 되돌리기 가능'),
+    h('button', { 'data-testid-undo': 'undo-btn', onClick: () => undoDelete() }, '되돌리기'),
+  ]);
+}
