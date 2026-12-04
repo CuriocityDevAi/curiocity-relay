@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>설계심 v3 — 목업 4 장면 (M0-1204-B · 2026-12-04)</title>
+<style>
+  :root {
+    --chip-walked-bg: #2F6B3A;
+    --chip-walked-fg: #FFFFFF;
+    --chip-walked-border: #1C4F1C;
+    --row-walked-bg:  #D2E8CB;
+    --row-walked-edge: #2F6B3A;
+
+    --chip-expected-bg: #FFF2BF;
+    --chip-expected-fg: #7A5A00;
+    --chip-expected-border: #E2C36B;
+
+    --chip-failed-bg:   #F6C6C6;
+    --chip-failed-fg:   #7A1500;
+    --chip-failed-border:   #C9A0A0;
+
+    --chip-unvisited-fg: #8A8A85;
+    --chip-unvisited-border: #C9C9C4;
+
+    --screen-box-bg: #FAFAF6;
+    --screen-box-border: #E2E2DE;
+    --head-only-bg: #F4F2EB;
+
+    /* 시나리오 모드 전용 */
+    --scenario-path-bg: #FFFAE0;
+    --scenario-path-border: #D4A800;
+    --scenario-path-fg: #5A4000;
+    --scenario-off-bg: #FFF0EE;
+    --scenario-off-border: #D04030;
+    --scenario-off-fg: #7A1500;
+    --scenario-done-bg: var(--row-walked-bg);
+    --scenario-done-border: var(--chip-walked-border);
+
+    /* 타임라인 전용 */
+    --tl-bg: #F7F5EC;
+    --tl-border: #DDD8C8;
+    --tl-pos-bg: #EAF0FF;
+    --tl-pos-border: #7090D0;
+    --tl-cd-bg: #F0EAF8;
+    --tl-cd-border: #9060C0;
+    --tl-sync-color: #9060C0;
+
+    --ink: #1A1A1A;
+    --ink-sub: #5E5E59;
+    --panel: #FFFFFF;
+    --panel-sub: #F8F6F0;
+  }
+  body {
+    font: 13px/1.5 ui-sans-serif, system-ui, "Noto Sans KR", sans-serif;
+    padding: 18px;
+    max-width: 1440px;
+    margin: 0 auto;
+    color: var(--ink);
+    background: #FBF9F3;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 24px 0 8px; padding-top: 10px; border-top: 2px solid #E5E0D4; }
+  h2:first-of-type { border-top: none; padding-top: 0; }
+  .meta { color: var(--ink-sub); font-size: 12px; margin-bottom: 14px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin: 10px 0 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend .chip {
+    display: inline-block; padding: 1px 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700; font-family: ui-monospace,Menlo,monospace;
+  }
+  .legend .chip.walked   { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border:1px solid var(--chip-walked-border); }
+  .legend .chip.expected { background: var(--chip-expected-bg); color: var(--chip-expected-fg); border:1px solid var(--chip-expected-border); }
+  .legend .chip.failed   { background: var(--chip-failed-bg); color: var(--chip-failed-fg); border:1px solid var(--chip-failed-border); }
+  .legend .chip.unvisited{ background: transparent; color: var(--chip-unvisited-fg); border:1px dashed var(--chip-unvisited-border); font-weight:400; }
+  .legend .chip.scenario-path { background: var(--scenario-path-bg); color: var(--scenario-path-fg); border:1px solid var(--scenario-path-border); font-weight:600; }
+
+  .scene {
+    border: 1px solid #DAD4C4; border-radius: 10px; background: var(--panel);
+    padding: 12px 14px; margin-bottom: 18px;
+  }
+  .scene-title {
+    font-size: 14px; font-weight: 700; margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .scene-title .tag {
+    font-size: 11px; color: var(--ink-sub); font-weight: 500;
+    background: var(--panel-sub); padding: 2px 8px; border-radius: 999px;
+  }
+  .cuts { display: flex; gap: 10px; flex-wrap: nowrap; overflow-x: auto; }
+  .cut { flex: 0 0 auto; border: 1px solid #E5E0D4; border-radius: 8px; background: #FFFEF8; padding: 8px; min-width: 320px; max-width: 420px; }
+  .cut-label { font-size: 11px; font-weight: 700; color: var(--ink-sub); margin-bottom: 6px; }
+
+  .map-wrap {
+    border: 1px solid #E5E0D4; border-radius: 8px; background: #FFFEF8;
+    padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .map-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; border-bottom: 1px dashed #E5E0D4; padding-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .map-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .map-title { font-weight: 700; font-size: 13px; }
+  .map-seg {
+    display: inline-flex; border: 1px solid #C9C9C4; border-radius: 6px; overflow: hidden;
+    font-size: 11.5px;
+  }
+  .map-seg button {
+    padding: 3px 10px; background: #fff; border: 0; cursor: pointer;
+    color: var(--ink-sub);
+  }
+  .map-seg button.on { background: var(--chip-walked-bg); color: var(--chip-walked-fg); font-weight: 600; }
+  .map-seg button + button { border-left: 1px solid #C9C9C4; }
+  .map-seg button.on-blue { background: #3060D0; color: #fff; font-weight: 600; }
+
+  .path-toggle {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+    border: 1px solid #C9C9C4; border-radius: 6px; background: #fff; font-size: 12px;
+    cursor: pointer;
+  }
+  .path-toggle.disabled { opacity: .5; cursor: default; background: #F4F2EB; color: var(--ink-sub); }
+  .path-free-label { padding: 3px 10px; background: #F0EEE6; border: 1px solid #C9C9C4; border-radius: 6px; font-size: 11.5px; color: var(--ink-sub); }
+  .path-id { font-weight: 700; color: var(--ink); }
+  .path-title { color: var(--ink-sub); }
+  .path-status { padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
+  .path-status.미확인 { background: #EEE; color: #666; }
+  .path-status.성공 { background: var(--chip-walked-bg); color: var(--chip-walked-fg); }
+  .path-status.미승인 { background: var(--chip-failed-bg); color: var(--chip-failed-fg); }
+
+  .btn-end-path, .btn-approve, .btn-ghost, .btn-primary {
+    font-size: 11.5px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid #C9C9C4; background: #fff;
+  }
+  .btn-end-path { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border-color: var(--chip-walked-border); }
+  .btn-primary { background: #3060D0; color: #fff; border-color: #2050B0; }
+  .btn-approve[disabled] { opacity: .5; cursor: not-allowed; }
+
+  .map-lanes { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+  .map-lane { }
+  .map-lane-head { font-size: 11.5px; font-weight: 700; color: var(--ink-sub); padding: 2px 4px 4px; }
+  .map-lane-body { display: flex; flex-direction: row; gap: 6px; align-items: flex-start; padding: 2px; min-height: 48px; }
+  .map-col { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+  .map-flow-arrow { color: var(--ink-sub); font-size: 16px; padding: 10px 2px; align-self: center; font-weight: 700; }
+
+  .map-screen-box {
+    border: 1px solid var(--screen-box-border); background: var(--screen-box-bg);
+    border-radius: 6px; padding: 3px 6px; min-width: 140px; max-width: 200px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .map-screen-box.head-only { background: var(--head-only-bg); }
+  .map-screen-box.scenario-active { border: 2px solid var(--scenario-path-border); background: var(--scenario-path-bg); }
+  .map-screen-head { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+  .map-screen-num { font-weight: 700; font-family: ui-monospace,Menlo,monospace; color: var(--ink); }
+  .map-screen-name { flex: 1 1 auto; font-weight: 500; }
+  .map-screen-summary { font-size: 10.5px; color: var(--ink-sub); font-family: ui-monospace,Menlo,monospace; }
+  .map-screen-unvisited { display: inline-block; font-size: 10px; color: var(--chip-unvisited-fg); border: 1px dashed var(--chip-unvisited-border); border-radius: 999px; padding: 0 5px; line-height: 14px; }
+
+  .map-action-line {
+    display: flex; align-items: center; gap: 4px; font-size: 11.5px;
+    padding: 1px 4px; border-radius: 4px;
+  }
+  .map-action-line.walked  { background: var(--row-walked-bg); border-left: 3px solid var(--row-walked-edge); padding-left: 1px; }
+  .map-action-line.expected{ background: var(--scenario-path-bg); border-left: 3px solid var(--scenario-path-border); padding-left: 1px; }
+  .map-action-line.off     { background: var(--scenario-off-bg); border-left: 3px solid var(--scenario-off-border); padding-left: 1px; }
+  .map-action-line.pending { }
+  .map-action-num { color: var(--ink-sub); font-family: ui-monospace,Menlo,monospace; font-size: 10.5px; min-width: 24px; }
+  .map-action-label { flex: 1 1 auto; font-weight: 500; }
+  .map-action-badge {
+    padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+    font-family: ui-monospace,Menlo,monospace;
+  }
+  .map-action-badge.walked   { background: var(--chip-walked-bg); color: var(--chip-walked-fg); border:1px solid var(--chip-walked-border); }
+  .map-action-badge.expected { background: var(--chip-expected-bg); color: var(--chip-expected-fg); border:1px solid var(--chip-expected-border); }
+  .map-action-badge.failed   { background: var(--chip-failed-bg); color: var(--chip-failed-fg); border:1px solid var(--chip-failed-border); }
+  .map-action-badge.unvisited{ background: transparent; color: var(--chip-unvisited-fg); border:1px dashed var(--chip-unvisited-border); font-weight:400; }
+  .map-action-badge.scenario-path { background: var(--scenario-path-bg); color: var(--scenario-path-fg); border:1px solid var(--scenario-path-border); }
+  .map-action-badge.scenario-off { background: var(--chip-failed-bg); color: var(--chip-failed-fg); border:1px solid var(--chip-failed-border); }
+  .map-fold-toggle { font-size: 10.5px; padding: 1px 8px; margin-top: 2px; border: 1px dashed #C9C9C4; border-radius: 6px; background: #fff; color: var(--ink-sub); cursor: pointer; align-self: flex-start; }
+
+  /* 팝업 */
+  .modal-overlay {
+    background: rgba(0,0,0,.35); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-box {
+    background: #fff; border: 1px solid #C9C9C4; border-radius: 10px;
+    padding: 14px 16px; max-width: 340px; width: 100%;
+    box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  }
+  .modal-box h4 { margin: 0 0 8px; font-size: 13px; }
+  .modal-box p { font-size: 12px; color: var(--ink); margin: 0 0 10px; line-height: 1.5; }
+  .modal-box .modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal-box .modal-btns button { font-size: 12px; padding: 4px 14px; border-radius: 6px; cursor: pointer; border: 1px solid #C9C9C4; background: #fff; }
+  .modal-box .modal-btns button.yes { background: var(--chip-walked-bg); color: #fff; border-color: var(--chip-walked-border); }
+
+  /* 토스트 */
+  .toast {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--chip-walked-bg); color: #fff;
+    border-radius: 20px; padding: 5px 14px; font-size: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.2);
+  }
+
+  /* 드롭다운 메뉴 */
+  .dropdown-menu {
+    border: 1px solid #C9C9C4; border-radius: 8px; background: #fff;
+    box-shadow: 0 4px 12px rgba(0,0,0,.12); overflow: hidden;
+    font-size: 12px; min-width: 200px;
+  }
+  .dropdown-item { padding: 6px 12px; cursor: pointer; }
+  .dropdown-item:hover { background: var(--panel-sub); }
+  .dropdown-item.active { font-weight: 700; }
+  .dropdown-item .success-mark { color: var(--chip-walked-bg); font-weight: 700; margin-left: 4px; }
+  .dropdown-item .sub-actions { font-size: 10.5px; color: var(--ink-sub); margin-top: 2px; }
+  .dropdown-item .sub-action { display: block; padding: 1px 0; font-family: ui-monospace,Menlo,monospace; }
+
+  /* 노트 */
+  .note {
+    background: #FFF9E7; border: 1px solid #F0DDA3; padding: 6px 10px; border-radius: 6px;
+    font-size: 11.5px; margin: 6px 0;
+  }
+
+  /* ─── 장면 C: 타임라인 ─── */
+  .timeline-wrap {
+    border: 1px solid var(--tl-border); border-radius: 8px; background: var(--tl-bg);
+    padding: 10px; overflow-x: auto;
+  }
+  .timeline-controls {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    border-bottom: 1px dashed var(--tl-border); padding-bottom: 8px; margin-bottom: 10px;
+  }
+  .timeline-ruler {
+    display: flex; align-items: center; margin-bottom: 4px;
+    font-size: 10.5px; color: var(--ink-sub); font-family: ui-monospace,Menlo,monospace;
+    min-width: 900px;
+  }
+  .ruler-label { width: 60px; flex-shrink: 0; font-weight: 600; }
+  .ruler-marks { flex: 1; display: grid; grid-template-columns: repeat(13, 1fr); }
+  .ruler-mark { text-align: center; border-left: 1px dashed #C9C9C4; padding-left: 2px; }
+
+  .timeline-body { position: relative; min-width: 900px; }
+  .track-row { display: flex; align-items: stretch; margin-bottom: 6px; min-height: 44px; }
+  .track-label {
+    width: 60px; flex-shrink: 0; font-size: 11px; font-weight: 700;
+    color: var(--ink-sub); display: flex; align-items: center; padding-right: 4px;
+  }
+  .track-boxes { flex: 1; position: relative; display: flex; align-items: stretch; gap: 2px; }
+  .tl-box {
+    border-radius: 5px; padding: 4px 6px; font-size: 10.5px; display: flex;
+    flex-direction: column; justify-content: center; gap: 1px; overflow: hidden;
+    white-space: nowrap;
+  }
+  .tl-box.pos-box { background: var(--tl-pos-bg); border: 1.5px solid var(--tl-pos-border); }
+  .tl-box.cd-box  { background: var(--tl-cd-bg);  border: 1.5px solid var(--tl-cd-border); }
+  .tl-box.pos-box.walked { background: var(--row-walked-bg); border-color: var(--chip-walked-border); }
+  .tl-box .tl-num { font-weight: 700; font-family: ui-monospace,Menlo,monospace; font-size: 10px; }
+  .tl-box .tl-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .tl-box .tl-action { font-size: 10px; color: var(--ink-sub); overflow: hidden; text-overflow: ellipsis; }
+  .tl-box.floating { border-style: dashed; opacity: .8; }
+
+  /* 타임라인 동기 점선 */
+  .sync-line {
+    position: absolute;
+    border-left: 2px dashed var(--tl-sync-color);
+    width: 2px;
+  }
+  .sync-dot {
+    position: absolute;
+    width: 8px; height: 8px;
+    background: var(--tl-sync-color);
+    border-radius: 50%;
+    transform: translateX(-3px);
+  }
+
+  /* 시간 경과 칸 */
+  .time-elapsed-row {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--ink-sub); padding: 4px 0;
+    border-top: 1px dashed var(--tl-border);
+  }
+  .elapsed-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; background: #EEF0FF; border: 1px solid #B0C0EE; border-radius: 999px; font-size: 10.5px; }
+
+  /* ─── 장면 D: 제안 패널 ─── */
+  .proposal-bar {
+    background: #FFFCF0; border: 1px solid #E8D080; border-radius: 8px;
+    padding: 6px 12px; display: flex; align-items: center; gap: 10px;
+    font-size: 12px; flex-wrap: wrap; margin-bottom: 8px;
+  }
+  .bell-btn {
+    position: relative; padding: 4px 8px; border: 1px solid #C9C9C4; border-radius: 6px;
+    background: #fff; cursor: pointer; font-size: 14px;
+  }
+  .bell-badge {
+    position: absolute; top: -6px; right: -6px;
+    background: #D04030; color: #fff; border-radius: 999px;
+    font-size: 10px; font-weight: 700; padding: 0 4px; min-width: 16px; text-align: center;
+  }
+  .proposal-dropdown-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border: 1px solid #C9C9C4; border-radius: 6px;
+    background: #fff; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .proposal-panel {
+    display: flex; gap: 12px; border: 1px solid #E5E0D4; border-radius: 8px;
+    background: #FFFEF8; padding: 10px; overflow-x: auto; min-height: 200px;
+  }
+  .proposal-side { flex: 1 1 0; min-width: 240px; }
+  .proposal-side-label { font-size: 11px; font-weight: 700; color: var(--ink-sub); margin-bottom: 6px; border-bottom: 1px solid #E5E0D4; padding-bottom: 4px; }
+  .proposal-screen-mock {
+    border: 1.5px solid var(--screen-box-border); border-radius: 6px;
+    background: var(--screen-box-bg); padding: 6px; font-size: 11px;
+    min-height: 120px;
+  }
+  .proposal-screen-mock.new-proposal { border-color: var(--scenario-path-border); background: var(--scenario-path-bg); }
+  .proposal-divider { width: 1px; background: #E5E0D4; flex-shrink: 0; }
+  .impact-list { font-size: 11.5px; }
+  .impact-list h5 { margin: 0 0 4px; font-size: 11.5px; color: var(--ink-sub); }
+  .impact-item { display: flex; align-items: center; gap: 5px; padding: 2px 0; }
+  .impact-item .re-badge { background: var(--chip-expected-bg); color: var(--chip-expected-fg); border: 1px solid var(--chip-expected-border); border-radius: 999px; font-size: 10px; padding: 0 5px; }
+  .working-chip { display: inline-flex; align-items: center; gap: 4px; background: #F0E8FF; border: 1px solid #C090E0; border-radius: 999px; padding: 1px 8px; font-size: 10.5px; color: #6030A0; }
+
+  /* 작은 세로선 (시나리오 모드 성공 아이콘) */
+  .success-banner {
+    background: var(--chip-walked-bg); color: #fff; border-radius: 6px;
+    padding: 6px 10px; font-size: 12px; font-weight: 600; text-align: center;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<h1>설계심 v3 — 목업 4 장면</h1>
+<div class="meta">M0-1204-B · 2026-12-04 · 결정 <code>ledger/decision-sim-testtype-timeline-20261204.md</code> · <code>ledger/decision-sim-scope-20261204-2227.md</code> · 계획서 <code>plans/sim-v3-20261204.md</code></div>
+
+<div class="legend">
+  <span><b>색:</b></span>
+  <span><i class="chip walked">✓</i> 밟음(완료)</span>
+  <span><i class="chip scenario-path">길</i> 시나리오 목표 경로(노랑)</span>
+  <span><i class="chip expected">예상</i> 기대 경로</span>
+  <span><i class="chip failed">✗</i> off-path · 벗어남(빨강)</span>
+  <span><i class="chip unvisited">○</i> 안 밟음</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     장면 A: TEST TYPE 토글 · 자유 모드 비활성 · 경로 종료 일치 팝업
+════════════════════════════════════════════════════════════════ -->
+<h2>장면 A — TEST TYPE 토글 · 자유↔시나리오 · 경로 종료 일치 팝업</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>R069 TEST TYPE 라벨 · R070 경로 종료 일치 팝업 → 성공 · 드롭다운 (성공)</span>
+    <span class="tag">3컷</span>
+  </div>
+
+  <div class="cuts">
+
+    <!-- A-컷1: 자유 모드 선택 → 시나리오 칸 비활성 "자유 테스트 중" -->
+    <div class="cut">
+      <div class="cut-label">A-1 · 자유 모드 선택 — 오른쪽 칸 비활성</div>
+      <div class="map-wrap">
+        <div class="map-head">
+          <div class="map-head-left">
+            <span class="map-title">TEST TYPE</span>
+            <div class="map-seg">
+              <button class="on">자유</button><button>시나리오</button>
+            </div>
+            <!-- 자유 모드 → 시나리오 드롭다운 비활성 -->
+            <span class="path-free-label">자유 테스트 중</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-end-path">경로 종료</button>
+            <button class="btn-ghost">⌃ 접기</button>
+          </div>
+        </div>
+        <div class="map-lanes">
+          <div class="map-lane">
+            <div class="map-lane-head">POS · 11개 화면</div>
+            <div class="map-lane-body">
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">2.1</span><span class="map-action-label">Add product</span><span class="map-action-badge walked">✓1</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow">→</div>
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">3.5</span><span class="map-action-label">Checkout</span><span class="map-action-badge walked">✓2</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow">→</div>
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">4.1</span><span class="map-action-label">Cash</span><span class="map-action-badge walked">✓3</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="note">TEST TYPE 토글에서 "자유" 선택 → 오른쪽 시나리오 드롭다운 사라지고 "자유 테스트 중" 텍스트만 표시. [이 경로 승인] 버튼은 종료 후 활성.</div>
+    </div>
+
+    <!-- A-컷2: 경로 종료 → 일치 팝업 -->
+    <div class="cut">
+      <div class="cut-label">A-2 · [경로 종료] 클릭 → 기존 시나리오와 일치 팝업</div>
+      <div class="map-wrap">
+        <div class="map-head">
+          <div class="map-head-left">
+            <span class="map-title">TEST TYPE</span>
+            <div class="map-seg"><button class="on">자유</button><button>시나리오</button></div>
+            <span class="path-free-label" style="opacity:.5;">자유 테스트 중</span>
+          </div>
+        </div>
+        <!-- 팝업 오버레이 -->
+        <div class="modal-overlay" style="min-height:160px;">
+          <div class="modal-box">
+            <h4>🔗 경로 일치 발견</h4>
+            <p>방금 자유 테스트 경로는 기존 시나리오<br><b>'P-01 현금 결제'</b>와 같습니다.<br>해당 경로를 <b>미확인 → 성공</b>으로 바꿀까요?</p>
+            <div class="modal-btns">
+              <button>No</button>
+              <button class="yes">Yes</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="note">경로 종료 시 app.js 가 현재 경로 액션 시퀀스를 기존 시나리오 DB와 대조. 완전 일치 → 이 팝업. 일치 없으면 [이 경로 승인] = 새 시나리오 저장(R011).</div>
+    </div>
+
+    <!-- A-컷3: Yes 선택 → 토스트 + 드롭다운에 P-01 (성공) -->
+    <div class="cut">
+      <div class="cut-label">A-3 · Yes 선택 후 — 토스트 · 드롭다운에 (성공) 표시</div>
+      <div class="map-wrap">
+        <div class="map-head">
+          <div class="map-head-left">
+            <span class="map-title">TEST TYPE</span>
+            <div class="map-seg"><button>자유</button><button class="on">시나리오</button></div>
+            <!-- 시나리오 모드로 자동 전환 + 드롭다운에 P-01 성공 -->
+            <button class="path-toggle" style="border-color:var(--chip-walked-border);">
+              <span class="path-id">P-01</span>
+              <span class="path-title">현금 결제</span>
+              <span class="path-status 성공">성공</span>
+              <span>▾</span>
+            </button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-ghost" disabled style="opacity:.5;">경로 종료됨</button>
+            <button class="btn-primary">이 경로 승인</button>
+          </div>
+        </div>
+        <!-- 토스트 -->
+        <div style="display:flex;justify-content:center;padding:10px;">
+          <div class="toast">✓ 시나리오 P-01 현금 결제가 <b>성공</b>으로 업데이트되었습니다</div>
+        </div>
+        <!-- 드롭다운 메뉴 (열린 상태) -->
+        <div class="dropdown-menu" style="margin:0 auto;max-width:280px;">
+          <div class="dropdown-item active">
+            P-01 현금 결제 <span class="success-mark">✓ 성공</span>
+            <div class="sub-actions">
+              <span class="sub-action">1.1 Choose Sell</span>
+              <span class="sub-action">2.1 Add product</span>
+              <span class="sub-action">3.5 Checkout</span>
+              <span class="sub-action">4.1 Cash</span>
+              <span class="sub-action">5.5 Process payment</span>
+              <span class="sub-action">8.1 Hand over</span>
+            </div>
+          </div>
+          <div class="dropdown-item" style="color:var(--ink-sub);">P-02 QRIS 결제 <span style="color:#C9C9C4">(미확인)</span></div>
+          <div class="dropdown-item" style="color:var(--ink-sub);">P-03 Card 결제 <span style="color:#C9C9C4">(미확인)</span></div>
+        </div>
+      </div>
+      <div class="note">Yes 선택 후: ① 토스트 "P-01 성공으로 업데이트". ② 토글 → 시나리오 모드로 전환. ③ 드롭다운에 "P-01 현금 결제 ✓ 성공". ④ 드롭다운 클릭 시 하위에 사용자가 선택한 경로 액션 목록 표시.</div>
+    </div>
+
+  </div><!-- /cuts -->
+</section>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     장면 B: 시나리오 모드 — 3컷(시작·중간·벗어남)
+════════════════════════════════════════════════════════════════ -->
+<h2>장면 B — 시나리오 모드 · P-01 현금 결제 · 3컷</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>시나리오 선택 → 초기화 · 지나갈 길 노랑 · 밟으면 초록 · 벗어나면 빨강</span>
+    <span class="tag">R002 · R070</span>
+  </div>
+
+  <div class="cuts">
+
+    <!-- B-컷1: 시나리오 선택 직후 — 모든 경로가 노랑 -->
+    <div class="cut" style="min-width:360px;">
+      <div class="cut-label">B-1 · 시작 — P-01 선택 · 경로 초기화 · 지나갈 길 전체 노랑</div>
+      <div class="map-wrap">
+        <div class="map-head">
+          <div class="map-head-left">
+            <span class="map-title">TEST TYPE</span>
+            <div class="map-seg"><button>자유</button><button class="on">시나리오</button></div>
+            <button class="path-toggle" style="border-color:var(--scenario-path-border);background:var(--scenario-path-bg);">
+              <span class="path-id">P-01</span>
+              <span class="path-title">현금 결제</span>
+              <span class="path-status 미확인">미확인</span>
+              <span>▾</span>
+            </button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-end-path" disabled style="opacity:.5;">경로 종료</button>
+          </div>
+        </div>
+        <div class="map-lanes">
+          <div class="map-lane">
+            <div class="map-lane-head">POS</div>
+            <div class="map-lane-body">
+              <div class="map-col">
+                <div class="map-screen-box scenario-active">
+                  <div class="map-screen-head"><span class="map-screen-num">1</span><span class="map-screen-name">INITIAL</span></div>
+                  <div class="map-action-line expected"><span class="map-action-num">1.1</span><span class="map-action-label">Choose Sell</span><span class="map-action-badge scenario-path">다음</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow" style="color:var(--scenario-path-border);">→</div>
+              <div class="map-col">
+                <div class="map-screen-box" style="border-color:var(--scenario-path-border);background:var(--scenario-path-bg);opacity:.6;">
+                  <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                  <div class="map-action-line expected"><span class="map-action-num">2.1</span><span class="map-action-label">Add product</span><span class="map-action-badge scenario-path">길</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow" style="color:var(--scenario-path-border);opacity:.5;">→</div>
+              <div class="map-col">
+                <div class="map-screen-box head-only" style="opacity:.5;">
+                  <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span><span class="map-screen-unvisited">길</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow" style="color:var(--scenario-path-border);opacity:.3;">→</div>
+              <div class="map-col">
+                <div class="map-screen-box head-only" style="opacity:.4;">
+                  <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span><span class="map-screen-unvisited">길</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="note">시나리오 선택 → 맵 초기화. P-01 경로 전체가 노랑으로 강조. "다음" 뱃지 = 현재 눌러야 할 액션. 나머지 길도 옅은 노랑. POS·CD 화면 모두 초기화.</div>
+    </div>
+
+    <!-- B-컷2: 중간 — 일부 초록, 나머지 노랑 -->
+    <div class="cut" style="min-width:380px;">
+      <div class="cut-label">B-2 · 중간 — 3단계 완료(초록) · 나머지 노랑 경로 대기</div>
+      <div class="map-wrap">
+        <div class="map-head">
+          <div class="map-head-left">
+            <span class="map-title">TEST TYPE</span>
+            <div class="map-seg"><button>자유</button><button class="on">시나리오</button></div>
+            <button class="path-toggle" style="border-color:var(--scenario-path-border);">
+              <span class="path-id">P-01</span>
+              <span class="path-title">현금 결제</span>
+              <span class="path-status 미확인">3/8 진행</span>
+              <span>▾</span>
+            </button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-end-path">경로 종료</button>
+          </div>
+        </div>
+        <div class="map-lanes">
+          <div class="map-lane">
+            <div class="map-lane-head">POS</div>
+            <div class="map-lane-body">
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">2.1</span><span class="map-action-label">Add product</span><span class="map-action-badge walked">✓1</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow">→</div>
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">3.5</span><span class="map-action-label">Checkout</span><span class="map-action-badge walked">✓2</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow">→</div>
+              <!-- CHECKOUT = 현재 위치, 다음 액션 강조 -->
+              <div class="map-col">
+                <div class="map-screen-box scenario-active">
+                  <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span></div>
+                  <div class="map-action-line expected"><span class="map-action-num">4.1</span><span class="map-action-label">Cash</span><span class="map-action-badge scenario-path">다음</span></div>
+                  <div class="map-action-line pending" style="opacity:.5;"><span class="map-action-num">4.2</span><span class="map-action-label">Card</span><span class="map-action-badge unvisited">○</span></div>
+                  <div class="map-action-line pending" style="opacity:.5;"><span class="map-action-num">4.3</span><span class="map-action-label">QRIS</span><span class="map-action-badge unvisited">○</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow" style="color:var(--scenario-path-border);opacity:.5;">→</div>
+              <div class="map-col">
+                <div class="map-screen-box head-only" style="border-color:var(--scenario-path-border);background:var(--scenario-path-bg);opacity:.6;">
+                  <div class="map-screen-head"><span class="map-screen-num">5</span><span class="map-screen-name">CASH PMT</span><span class="map-screen-unvisited" style="color:var(--scenario-path-fg);border-color:var(--scenario-path-border);">길</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="note">완료 단계 초록, 현재 화면 황색 테두리, "다음" 뱃지로 눌러야 할 액션 강조. 경로 외 다른 액션(4.2 Card 등)은 흐리게 표시.</div>
+    </div>
+
+    <!-- B-컷3: 벗어남 — 경로 외 액션 → 빨강 -->
+    <div class="cut" style="min-width:380px;">
+      <div class="cut-label">B-3 · 벗어남 — 4.2 Card 선택(경로 외) → 빨강 · 성공 제안 아님</div>
+      <div class="map-wrap">
+        <div class="map-head">
+          <div class="map-head-left">
+            <span class="map-title">TEST TYPE</span>
+            <div class="map-seg"><button>자유</button><button class="on">시나리오</button></div>
+            <button class="path-toggle" style="border-color:var(--chip-failed-border);">
+              <span class="path-id">P-01</span>
+              <span class="path-title">현금 결제</span>
+              <span class="path-status 미승인">경로 이탈</span>
+              <span>▾</span>
+            </button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-end-path">경로 종료</button>
+          </div>
+        </div>
+        <div class="map-lanes">
+          <div class="map-lane">
+            <div class="map-lane-head">POS</div>
+            <div class="map-lane-body">
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">2</span><span class="map-screen-name">SELL</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">2.1</span><span class="map-action-label">Add product</span><span class="map-action-badge walked">✓1</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow">→</div>
+              <div class="map-col">
+                <div class="map-screen-box">
+                  <div class="map-screen-head"><span class="map-screen-num">3</span><span class="map-screen-name">CART</span></div>
+                  <div class="map-action-line walked"><span class="map-action-num">3.5</span><span class="map-action-label">Checkout</span><span class="map-action-badge walked">✓2</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow">→</div>
+              <div class="map-col">
+                <div class="map-screen-box" style="border-color:var(--scenario-off-border);background:var(--scenario-off-bg);">
+                  <div class="map-screen-head"><span class="map-screen-num">4</span><span class="map-screen-name">CHECKOUT</span></div>
+                  <!-- 경로 외 액션 (빨강) -->
+                  <div class="map-action-line off"><span class="map-action-num">4.2</span><span class="map-action-label">Card ← 경로 이탈</span><span class="map-action-badge failed">✗3</span></div>
+                  <!-- 경로 액션 (회색, 안 밟음) -->
+                  <div class="map-action-line pending" style="opacity:.4;"><span class="map-action-num">4.1</span><span class="map-action-label">Cash (목표)</span><span class="map-action-badge unvisited">○</span></div>
+                </div>
+              </div>
+              <div class="map-flow-arrow" style="opacity:.3;">→</div>
+              <div class="map-col">
+                <div class="map-screen-box head-only" style="opacity:.35;">
+                  <div class="map-screen-head"><span class="map-screen-num">6</span><span class="map-screen-name">CARD PMT</span><span class="map-screen-unvisited">경로 외</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 경로 이탈 알림 바 -->
+        <div style="background:var(--scenario-off-bg);border:1px solid var(--scenario-off-border);border-radius:6px;padding:5px 10px;font-size:11.5px;color:var(--scenario-off-fg);display:flex;justify-content:space-between;align-items:center;">
+          <span>✗ 경로 이탈 — 4.2 Card (목표: 4.1 Cash)</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-ghost">계속 진행</button>
+            <button class="btn-end-path" style="background:#D04030;border-color:#A02020;">종료</button>
+          </div>
+        </div>
+      </div>
+      <div class="note">경로 이탈 액션이 빨강으로 표시. 상단에 이탈 알림 바(목표 액션 명시). [계속 진행] 하면 자유 모드로 전환 or 현재 경로 계속 추적 가능.</div>
+    </div>
+
+  </div><!-- /cuts -->
+</section>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     장면 C: 트랙 정렬 — 동영상 편집식 타임라인
+════════════════════════════════════════════════════════════════ -->
+<h2>장면 C — 트랙 정렬 · POS ↔ CD 시간축 동기 · 전체 맵/실제 경로 모드</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>R071 트랙 정렬 · R009 · R023 · P-01 현금 결제 경로 기준</span>
+    <span class="tag">전체 맵 모드</span>
+  </div>
+
+  <div class="timeline-wrap">
+    <div class="timeline-controls">
+      <!-- 보기 모드 토글 -->
+      <div class="map-seg">
+        <button class="on">전체 맵 모드</button>
+        <button>실제 경로 모드</button>
+      </div>
+      <!-- 트랙 필터 -->
+      <div class="map-seg">
+        <button>POS만</button>
+        <button>CD만</button>
+        <button class="on">둘 다</button>
+      </div>
+      <!-- 시간 건너뛰기 -->
+      <button class="btn-ghost" style="font-size:11.5px;">⏩ 시간 건너뛰기</button>
+      <!-- 현재 시각 칩 -->
+      <div class="elapsed-chip">⏱ 경과 <b>32s</b></div>
+      <div class="elapsed-chip" style="background:#FFF0E8;border-color:#E0B090;">마지막 액션 <b>5s</b> 전</div>
+    </div>
+
+    <!-- 시간 눈금 -->
+    <div class="timeline-ruler">
+      <div class="ruler-label">시간</div>
+      <div class="ruler-marks">
+        <span class="ruler-mark">0s</span>
+        <span class="ruler-mark">5s</span>
+        <span class="ruler-mark">10s</span>
+        <span class="ruler-mark">15s</span>
+        <span class="ruler-mark">20s</span>
+        <span class="ruler-mark">25s</span>
+        <span class="ruler-mark">30s</span>
+        <span class="ruler-mark">35s</span>
+        <span class="ruler-mark">40s</span>
+        <span class="ruler-mark">45s</span>
+        <span class="ruler-mark">50s</span>
+        <span class="ruler-mark">55s</span>
+        <span class="ruler-mark">60s</span>
+      </div>
+    </div>
+
+    <!-- 타임라인 본체 -->
+    <div class="timeline-body">
+
+      <!-- POS 트랙 -->
+      <div class="track-row">
+        <div class="track-label" style="color:var(--tl-pos-border);">POS</div>
+        <div class="track-boxes">
+          <!-- 1 INITIAL: 0–5s (1/12 ≈ 8.3%) -->
+          <div class="tl-box pos-box walked" style="flex:1;">
+            <span class="tl-num">1</span>
+            <span class="tl-name">INITIAL</span>
+            <span class="tl-action">1.1 Choose Sell ✓</span>
+          </div>
+          <!-- 2 SELL: 5–15s (2/12 ≈ 16.7%) -->
+          <div class="tl-box pos-box walked" style="flex:2;">
+            <span class="tl-num">2</span>
+            <span class="tl-name">SELL</span>
+            <span class="tl-action">2.1 Add product ✓</span>
+          </div>
+          <!-- 3 CART: 15–25s (2/12) ← sync point -->
+          <div class="tl-box pos-box walked" style="flex:2;position:relative;" id="pos-cart-box">
+            <span class="tl-num">3</span>
+            <span class="tl-name">CART</span>
+            <span class="tl-action">3.5 Checkout ✓</span>
+            <!-- 동기 점선 시작 (가상) -->
+            <div style="position:absolute;bottom:-18px;left:50%;width:2px;height:18px;border-left:2px dashed var(--tl-sync-color);"></div>
+            <div style="position:absolute;bottom:-22px;left:calc(50% - 4px);width:8px;height:8px;background:var(--tl-sync-color);border-radius:50%;"></div>
+          </div>
+          <!-- 4 CHECKOUT: 25–35s (2/12) -->
+          <div class="tl-box pos-box walked" style="flex:2;">
+            <span class="tl-num">4</span>
+            <span class="tl-name">CHECKOUT</span>
+            <span class="tl-action">4.1 Cash ✓</span>
+          </div>
+          <!-- 5 CASH PMT: 35–50s (3/12) -->
+          <div class="tl-box pos-box walked" style="flex:3;">
+            <span class="tl-num">5</span>
+            <span class="tl-name">CASH PMT</span>
+            <span class="tl-action">5.5 Process ✓</span>
+          </div>
+          <!-- 8 PMT SUCCESSFUL: 50–60s (2/12) -->
+          <div class="tl-box pos-box" style="flex:2;border-style:dashed;">
+            <span class="tl-num">8</span>
+            <span class="tl-name">PMT SUCCESS</span>
+            <span class="tl-action">8.1 Hand over…</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 간격 (동기 점선 공간) -->
+      <div style="height:16px;"></div>
+
+      <!-- CD 트랙 — CART 중앙에서 시작 (약 15+5=20s, flex offset) -->
+      <div class="track-row">
+        <div class="track-label" style="color:var(--tl-cd-border);">CD (손님)</div>
+        <div class="track-boxes">
+          <!-- CART 중앙 맞춤을 위한 오프셋: 1+2+1 = 4/12 = 33.3% -->
+          <!-- flex 비율로: 앞 공백 flex:4 (INITIAL 1 + SELL 2 + CART앞반 1) -->
+          <div style="flex:4;"></div>
+          <!-- C1 WELCOME: CART 중앙~CHECKOUT 끝 (1 + 2 = 3 flex) · floating -->
+          <div class="tl-box cd-box floating" style="flex:3;position:relative;">
+            <div style="position:absolute;top:-18px;left:0;width:2px;height:18px;border-left:2px dashed var(--tl-sync-color);"></div>
+            <div style="position:absolute;top:-22px;left:-4px;width:8px;height:8px;background:var(--tl-sync-color);border-radius:50%;"></div>
+            <span class="tl-num">C1</span>
+            <span class="tl-name">WELCOME</span>
+            <span class="tl-action">대기 중(ambient)</span>
+          </div>
+          <!-- C2 ORDER LIST: CHECKOUT 대응 (2 flex) · walked -->
+          <div class="tl-box cd-box walked" style="flex:2;">
+            <span class="tl-num">C2</span>
+            <span class="tl-name">ORDER LIST</span>
+            <span class="tl-action">C2.1 Enter phone ✓</span>
+          </div>
+          <!-- C3 ENTER PHONE: CASH PMT 대응 (3 flex) · walked -->
+          <div class="tl-box cd-box walked" style="flex:3;">
+            <span class="tl-num">C3</span>
+            <span class="tl-name">ENTER PHONE</span>
+            <span class="tl-action">C3.1.1~.10 · C3.3 OK ✓</span>
+          </div>
+          <!-- C4 EARNED: PMT SUCCESS 대응 (1 flex) · pending -->
+          <div class="tl-box cd-box" style="flex:1;">
+            <span class="tl-num">C4</span>
+            <span class="tl-name">EARNED</span>
+          </div>
+          <!-- 뒤 공백 (12 - 4 - 3 - 2 - 3 - 1 = 오차 없음) -->
+        </div>
+      </div>
+
+    </div><!-- /timeline-body -->
+
+    <!-- 시간 경과 칸 (하단) -->
+    <div class="time-elapsed-row" style="margin-top:14px;">
+      <span>⏱ 시간 경과</span>
+      <span class="elapsed-chip">30s 전 → POS 2 SELL 진입</span>
+      <span class="elapsed-chip">5s 전 → POS 5 CASH PMT 진입</span>
+      <button class="btn-ghost" style="font-size:11px;">⏩ 시간 건너뛰기</button>
+      <span style="font-size:10.5px;color:var(--ink-sub);">건너뛸 시간: <input type="number" value="30" min="1" max="300" style="width:40px;border:1px solid #C9C9C4;border-radius:4px;padding:1px 4px;font-size:11px;"> 초</span>
+    </div>
+  </div><!-- /timeline-wrap -->
+
+  <!-- 범례 설명 -->
+  <div class="note" style="margin-top:8px;">
+    <b>동기 점선</b>: POS CART 박스 중앙에서 수직 점선이 CD WELCOME 으로 연결 → "CART 화면이 뜬 순간 CD 에도 C1 WELCOME 이 표시됨". <br>
+    <b>점선 테두리 박스</b> = 떠 있는 구간(ambient · CD 가 보이지만 아직 액션 없음). <br>
+    <b>전체 맵 모드</b>: 각 화면 1개씩. <b>실제 경로 모드</b>: 반복 방문한 화면은 여러 번 표시(예: SELL→CART→SELL 경로라면 SELL 박스 2개). <br>
+    <b>POS만/CD만/둘 다</b>: 해당 트랙만 표시. <b>[시간 건너뛰기]</b>: 설계심 클럭을 N초 앞으로 이동(실제 앱에서 의미있는 이벤트만 발생).
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     장면 D: 오케 정적 그림 제안 — [제안 ▾] · 좌우 비교 · 누적 영향
+════════════════════════════════════════════════════════════════ -->
+<h2>장면 D — 오케 정적 그림 제안 · [제안 ▾] · 좌우 비교 · 종 알림 · 누적 영향</h2>
+<section class="scene">
+  <div class="scene-title">
+    <span>R022 대체 · 오케가 그린 HTML → sim/proposals/meros-pos-cd/&lt;말풍선ID&gt;.html · 설계심에서 파일로 저장</span>
+    <span class="tag">제안 패널 열린 상태</span>
+  </div>
+
+  <!-- 상단 제안 바 -->
+  <div class="proposal-bar">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <!-- 종 아이콘 (안 본 제안 수 뱃지) -->
+      <button class="bell-btn">🔔<span class="bell-badge">2</span></button>
+      <span style="font-weight:600;font-size:12px;">새 제안</span>
+      <span style="font-size:11.5px;color:var(--ink-sub);">오케가 트랙 정렬 디자인 제안을 올렸습니다</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <!-- 작업 중 칩 -->
+      <span class="working-chip">⚙ 작업 중 (오케 M2-1204-X)</span>
+      <!-- 제안 드롭다운 버튼 -->
+      <button class="proposal-dropdown-btn">제안 ▾ <span style="background:#D04030;color:#fff;border-radius:999px;font-size:10px;padding:0 5px;font-weight:700;">2</span></button>
+    </div>
+  </div>
+
+  <!-- 드롭다운 (열린 상태) → 제안 1 선택됨 -->
+  <div class="dropdown-menu" style="max-width:320px;margin-bottom:10px;">
+    <div class="dropdown-item active" style="background:var(--scenario-path-bg);">
+      📄 제안 1 — 트랙 정렬 · POS↔CD 시간축
+      <div style="font-size:10.5px;color:var(--ink-sub);margin-top:1px;">sim/proposals/meros-pos-cd/bubble-20261204-tl.html</div>
+    </div>
+    <div class="dropdown-item">
+      📄 제안 2 — 분기 마름모 UX 변경안
+      <div style="font-size:10.5px;color:var(--ink-sub);margin-top:1px;">sim/proposals/meros-pos-cd/bubble-20261204-branch.html</div>
+    </div>
+  </div>
+
+  <!-- 좌우 비교 패널 -->
+  <div class="proposal-panel">
+    <!-- 왼쪽: 지금 (현재 설계심) -->
+    <div class="proposal-side">
+      <div class="proposal-side-label">지금 (현재 설계심)</div>
+      <div class="proposal-screen-mock">
+        <div style="font-size:11px;font-weight:700;margin-bottom:6px;">POS 레인 + CD 레인 (가로 배치)</div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div style="background:var(--tl-pos-bg);border:1px solid var(--tl-pos-border);border-radius:4px;padding:3px 6px;font-size:10.5px;">POS: [1][2][3][4][5][8] →</div>
+          <div style="font-size:10px;color:var(--ink-sub);text-align:center;">← 별도 레인, 시간 연결 없음 →</div>
+          <div style="background:var(--tl-cd-bg);border:1px solid var(--tl-cd-border);border-radius:4px;padding:3px 6px;font-size:10.5px;">CD: [C1][C2][C3][C4] →</div>
+        </div>
+        <div style="font-size:10.5px;color:var(--ink-sub);margin-top:6px;">⚠ POS Cart 와 CD Welcome 의 시간 관계 보이지 않음</div>
+      </div>
+    </div>
+
+    <div class="proposal-divider"></div>
+
+    <!-- 오른쪽: 제안 그림 -->
+    <div class="proposal-side">
+      <div class="proposal-side-label">제안 1 (오케 그림 · bubble-20261204-tl.html)</div>
+      <div class="proposal-screen-mock new-proposal">
+        <div style="font-size:11px;font-weight:700;margin-bottom:6px;color:var(--scenario-path-fg);">동영상 편집식 타임라인 정렬</div>
+        <div style="display:flex;flex-direction:column;gap:2px;">
+          <div style="background:var(--tl-pos-bg);border:1px solid var(--tl-pos-border);border-radius:4px;padding:3px 6px;font-size:10.5px;">POS: [1·5s][  2·10s  ][ 3·CART ][ 4 ][  5·15s  ][ 8 ]</div>
+          <div style="text-align:center;font-size:12px;color:var(--tl-sync-color);">┊ ← 동기 점선 (CART 중앙)</div>
+          <div style="background:var(--tl-cd-bg);border:1px dashed var(--tl-cd-border);border-radius:4px;padding:3px 6px;font-size:10.5px;margin-left:38%;">[C1·floating][  C2  ][   C3   ][C4]</div>
+        </div>
+        <div style="font-size:10.5px;color:var(--scenario-path-fg);margin-top:6px;">✓ POS Cart 와 CD Welcome 동기점 명확히 표시</div>
+      </div>
+    </div>
+
+    <div class="proposal-divider"></div>
+
+    <!-- 오른쪽: 누적 영향 + 작업 중 -->
+    <div class="proposal-side" style="max-width:200px;">
+      <div class="proposal-side-label">누적 영향</div>
+      <div class="impact-list">
+        <h5>이 제안 적용 시 재테스트 필요</h5>
+        <div class="impact-item"><span class="re-badge">재테스트</span> P-01 현금 결제</div>
+        <div class="impact-item"><span class="re-badge">재테스트</span> P-02 QRIS 결제</div>
+        <div class="impact-item"><span class="re-badge">재테스트</span> P-03 Card 결제</div>
+        <div class="impact-item" style="color:var(--ink-sub);font-size:10.5px;margin-top:4px;">← 트랙 레이아웃 변경으로<br>전체 경로 시각 검증 필요</div>
+      </div>
+      <div style="margin-top:10px;">
+        <div style="font-size:11px;font-weight:700;color:var(--ink-sub);margin-bottom:4px;">바뀐 지점</div>
+        <div style="font-size:10.5px;">• 타임라인 레이아웃 (장면 C)</div>
+        <div style="font-size:10.5px;">• CD 트랙 위치 계산 로직</div>
+        <div style="font-size:10.5px;">• 동기 점선 렌더링</div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn-primary" style="font-size:11px;">적용</button>
+        <button class="btn-ghost" style="font-size:11px;">나중에</button>
+        <button class="btn-ghost" style="font-size:11px;color:#C9A0A0;">무시</button>
+      </div>
+    </div>
+
+  </div><!-- /proposal-panel -->
+
+  <div class="note" style="margin-top:8px;">
+    <b>제안 파일 저장 위치</b>: <code>sim/proposals/&lt;app&gt;/&lt;말풍선ID&gt;.html</code> — 오케(M2 세션)가 curiocity-relay 에 커밋 → 설계심 app.js 가 읽어서 [제안 ▾] 에 표시. <br>
+    <b>종 알림</b>: 안 본 제안 수를 뱃지로 표시. <b>누적 영향</b>: 이 제안 적용 시 영향받는 시나리오 목록. <b>작업 중</b>: 오케가 아직 작업 중인 말풍선 태그 — 적용 버튼 비활성.
+  </div>
+</section>
+
+<div style="border-top:2px solid #E5E0D4;padding-top:10px;margin-top:20px;font-size:12px;color:var(--ink-sub);">
+  <b>M0-1204-B 그림 파일</b> · 코드 0 · 이 그림이 "구현 전 Kyu 확인" 그 자체 · 계획서 → <code>plans/sim-v3-20261204.md</code>
+</div>
+
+</body>
+</html>
