@@ -103,7 +103,7 @@ async function gitRefresh() {
 gitRefresh();
 setInterval(gitRefresh, GIT_REFRESH_MS);
 
-const { collectData, buildSearchIndex, searchIndex: searchPrompts } = await import(join(HERE, '..', 'ci-watch.mjs'));
+const { collectData, buildSearchIndex, searchIndex: searchPrompts } = await import(join(HERE, '..', 'tower.mjs'));
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
 
