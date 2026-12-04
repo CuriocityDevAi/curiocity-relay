@@ -1,0 +1,7 @@
+{
+  "id": "R0-1204-B",
+  "hub": "r0",
+  "state": "started",
+  "at": "2026-12-04T05:13:47.854Z",
+  "note": "runner-v8.8.2 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1204-B.log"
+}
