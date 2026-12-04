@@ -1,7 +1,7 @@
 {
   "id": "R0-1204-E",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-04T17:23:01.535Z",
-  "note": "runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1204-E.log"
+  "state": "done",
+  "at": "2026-12-04T17:57:55.684Z",
+  "note": "runner-v8.8.3 cmux-split · 리포트 확인 r0/R0-1204-E-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1204-E.log · report_src=isolated"
 }
