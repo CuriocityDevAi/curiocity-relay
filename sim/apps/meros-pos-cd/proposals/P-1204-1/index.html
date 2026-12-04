@@ -17,6 +17,9 @@
     --color-border: #e5e7eb;
     --radius: 12px;
     --shadow: 0 2px 12px rgba(0,0,0,.08);
+    --color-badge-bg: #fef3c7;
+    --color-badge-text: #92400e;
+    --color-badge-border: #fcd34d;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -110,9 +113,9 @@
   /* proposal badge */
   .badge {
     position: absolute; top: 52px; right: 16px;
-    background: #fef3c7; color: #92400e;
+    background: var(--color-badge-bg); color: var(--color-badge-text);
     font-size: 11px; font-weight: 600; padding: 2px 8px;
-    border-radius: 999px; border: 1px solid #fcd34d;
+    border-radius: 999px; border: 1px solid var(--color-badge-border);
   }
 </style>
 </head>
