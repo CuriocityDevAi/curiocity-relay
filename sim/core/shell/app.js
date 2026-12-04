@@ -302,7 +302,10 @@ window.addEventListener('message', (ev) => {
     const card = state.unmappedCards.find((c) => c.app === msg.app && c.testid === msg.testid && c.capture);
     if (card && card.capture) { card.capture.captureUrl = msg.captureUrl; render(); }
   }
-  else if (msg.type === 'sim:done') { /* ignore */ }
+  else if (msg.type === 'sim:done') {
+    // R4 R067: Hand over 완료 → POS 첫 화면 복귀 감지 대기
+    if (state.steps.length > 1) state.pendingEndSuggest = true;
+  }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
   else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
     // bridge 가 iframe 안에서 초기화 완료 → status 해제.
@@ -342,6 +345,13 @@ function onUi(msg) {
   state.currentStep = step.n;
   // R066: 미매핑 여부 확인 → 카드 생성/갱신.
   updateUnmappedCards(step);
+  // R4 R067: Hand over 뒤 POS 가 첫 화면('1')으로 복귀하면 종료 제안.
+  if (state.pendingEndSuggest && step.screen === '1' && state.steps.length > 1) {
+    state.pendingEndSuggest = false;
+    state.endSuggest = true;
+    if (state._endSuggestTimer) clearTimeout(state._endSuggestTimer);
+    state._endSuggestTimer = setTimeout(() => { state.endSuggest = false; render(); }, 10_000);
+  }
   fetchServerState().then((s) => { step.serverState = s; render(); });
   render();
 }
@@ -472,6 +482,8 @@ async function sendToOke() {
 }
 
 async function approvePath() {
+  // R4 R067: 경로 종료 전에는 승인 불가.
+  if (!state.pathEnded) return;
   const payload = {
     at: new Date().toISOString(),
     pathId: state.pathId,
@@ -479,7 +491,43 @@ async function approvePath() {
     trace: state.steps,
   };
   const r = await postJson('/sim/approvals', payload);
-  if (r.ok !== false) { state.approved = true; state.armed = null; render(); }
+  if (r.ok !== false) { state.approved = true; state.pathEnded = false; state.armed = null; render(); }
+}
+
+// R4 R067: 경로 종료 — steps 를 history 로 이동, 화면만 초기화 (DB 유지), 승인 활성.
+function endPath({ save = false, savedAs = '미승인' } = {}) {
+  if (state._endSuggestTimer) { clearTimeout(state._endSuggestTimer); state._endSuggestTimer = null; }
+  state.endSuggest = false;
+  state.pendingEndSuggest = false;
+  // 1. 현 steps 를 history 로 이동 (경로 기록 보관)
+  if (state.steps.length > 0 && state.pathId) {
+    state.pathHistory = state.pathHistory || {};
+    const prev = state.pathHistory[state.pathId] || [];
+    state.pathHistory[state.pathId] = [...prev, {
+      endedAt: Date.now(), savedAs, steps: state.steps.slice(), bubbles: state.bubbles.slice(),
+    }];
+    if (save) state.pathStatuses[state.pathId] = savedAs;
+  }
+  // 2. 맵·셀렉션·말풍선 리셋 (화면만 · DB 유지)
+  state.steps = [];
+  state.currentStep = 0;
+  state.sel = [];
+  state.bubbles = [];
+  state.armed = null;
+  state.approved = false;
+  state.pathEnded = true;
+  state.mapExpandedParents.clear();
+  state.mapExpandedMore.clear();
+  state.screenExpanded?.clear?.();
+  if (Array.isArray(state.unmappedCards)) state.unmappedCards = [];
+  // 3. iframe 재 mount — 화면만 초기화 (DB 는 서버에 그대로)
+  for (const app of selectedApps()) {
+    const ref = frameRefs[app.id];
+    if (!ref || !ref.iframe) continue;
+    const src = ref.iframe.getAttribute('data-src') || ref.iframe.src;
+    ref.iframe.src = src + '?_t=' + Date.now();
+  }
+  render();
 }
 
 function saveBubble() {
@@ -641,6 +689,7 @@ function ensureShell() {
     armed: mk('armed'),
     header: mk('header'),
     propBanner: mk('prop-banner'),
+    endSuggest: mk('end-suggest'),  // R4 R067
     hint: mk('hint'),
     map: mk('map'),
     frames: mk('frames'),
@@ -648,11 +697,13 @@ function ensureShell() {
     summary: mk('summary'),
     undo: mk('undo'),
     cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
+    switchDialog: mk('switch-dialog'),  // R4 R068
   };
   root.replaceChildren(
     shellSlots.armed,
     shellSlots.header,
     shellSlots.propBanner,
+    shellSlots.endSuggest,
     shellSlots.hint,
     shellSlots.map,
     shellSlots.frames,
@@ -660,6 +711,7 @@ function ensureShell() {
     shellSlots.summary,
     shellSlots.undo,
     shellSlots.cards,
+    shellSlots.switchDialog,
   );
   return shellSlots;
 }
@@ -761,10 +813,12 @@ function render() {
       ]),
       state.propOpen ? renderPropPopover() : null,
       h('button', {
-        class: 'approve-btn' + (state.approved ? ' done' : '') + (state.armed === 'approve' ? ' ring-send' : ''),
+        class: 'approve-btn' + (state.approved ? ' done' : '') + (state.armed === 'approve' ? ' ring-send' : '') + (!state.pathEnded && !state.approved ? ' disabled' : ''),
         id: 'btn-approve',
+        disabled: !state.pathEnded && !state.approved,
+        title: !state.pathEnded && !state.approved ? '경로 종료 후 활성화' : '',
         onClick: () => approvePath(),
-      }, (state.approved ? '승인됨 ✓' : '이 경로 승인') + '  ⌘A'),
+      }, state.approved ? '승인됨 ✓  ⌘A' : (!state.pathEnded ? '경로 종료 후 활성화' : '이 경로 승인  ⌘A')),
     ]),
   ]));
 
@@ -825,6 +879,11 @@ function render() {
   } else {
     slots.cards.replaceChildren();
   }
+  // R4 R067/R068
+  const endSuggestEl = renderEndSuggestBanner();
+  slots.endSuggest.replaceChildren(...(endSuggestEl ? [endSuggestEl] : []));
+  const switchDialogEl = renderSwitchDialog();
+  slots.switchDialog.replaceChildren(...(switchDialogEl ? [switchDialogEl] : []));
 }
 
 // M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.

@@ -666,6 +666,54 @@
   .map-action-badge.badge-temp {
     background:var(--temp-action-badge-bg); color:var(--temp-action-badge-fg); border:1px dashed var(--temp-action-border); font-weight:600;
   }
+  /* R4 (M2-1204-I) R067/R068 */
+  .approve-btn.disabled, .approve-btn:disabled {
+    background:#C9C9C4; color:#8A8A85; cursor:not-allowed; opacity:0.75;
+  }
+  .map-end-path-btn {
+    height:26px; padding:0 10px; border-radius:6px; font-size:11.5px; font-weight:600;
+    border:1px solid #C44D1F; background:#FFE8DB; color:#7A1500; cursor:pointer;
+  }
+  .map-end-path-btn:hover:not(:disabled) { background:#F5C4A8; }
+  .map-end-path-btn.disabled, .map-end-path-btn:disabled {
+    border-color:#C9C9C4; background:#F0F0EC; color:#BDBDB8; cursor:not-allowed;
+  }
+  .path-free-indicator {
+    height:30px; padding:0 12px; border-radius:6px; font-size:11.5px; font-weight:600;
+    background:#EFEFEB; color:#8A8A85; border:1px solid #DADAD5;
+    display:inline-flex; align-items:center;
+    min-width:120px;
+  }
+  .end-suggest-bar {
+    display:flex; align-items:center; gap:10px; padding:7px 14px;
+    background:#D2E8CB; border:2px solid #2F6B3A; border-radius:8px;
+    font-size:13px; font-weight:600; color:#1C4F1C;
+  }
+  .end-suggest-btn {
+    height:26px; padding:0 10px; border-radius:6px; font-size:12px; font-weight:600;
+    border:1px solid #2F6B3A; background:#fff; color:#1C4F1C; cursor:pointer;
+  }
+  .end-suggest-btn.primary { background:#2F6B3A; color:#fff; border-color:#1C4F1C; }
+  .end-suggest-btn:hover { opacity:0.85; }
+  .switch-dialog-overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:30;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .switch-dialog {
+    background:#fff; border-radius:12px; padding:20px 24px;
+    box-shadow:0 12px 32px rgba(0,0,0,.2); max-width:400px; width:92vw;
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .switch-dialog-title { font-size:15px; font-weight:700; color:#1C1C1A; }
+  .switch-dialog-body { font-size:13px; color:#5E5E59; line-height:1.5; }
+  .switch-dialog-row { display:flex; gap:8px; flex-wrap:wrap; }
+  .switch-dialog-btn {
+    height:34px; padding:0 14px; border-radius:8px; font-size:13px; font-weight:600;
+    border:1px solid #C9C9C4; background:#fff; color:#1C1C1A; cursor:pointer;
+  }
+  .switch-dialog-btn.primary { background:#1F4FB8; color:#fff; border-color:#1F4FB8; }
+  .switch-dialog-btn.danger { background:#FFE8DB; color:#7A1500; border-color:#C44D1F; }
+  .switch-dialog-btn:hover { opacity:0.88; }
 </style>
 </head>
 <body>

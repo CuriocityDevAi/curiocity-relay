@@ -652,36 +652,51 @@ function renderMap() {
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음', cells: [] };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
 
-  // V-2 (M3-1202-F): 자유/시나리오 테스트 모드 토글. (액션 지도 본체와는 분리 — 다음 라운드에서 연결.)
-  const testModeSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '테스트 모드' }, [
+  // V-2 (M3-1202-F) · R4 R068/R069: TEST TYPE 토글 — 전환 전 진행 중 경로 확인.
+  function requestModeSwitch(nextMode) {
+    if (nextMode === state.testMode) return;
+    if (state.steps.length > 0) {
+      state.switchDialog = { intent: 'mode', pending: { testMode: nextMode } };
+      render();
+    } else {
+      state.testMode = nextMode;
+      render();
+    }
+  }
+  const testModeSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': 'TEST TYPE' }, [
     h('button', {
       'data-testid-test-mode': 'free',
       class: state.testMode === 'free' ? 'on' : '',
-      onClick: () => { state.testMode = 'free'; render(); },
+      onClick: () => requestModeSwitch('free'),
     }, '자유'),
     h('button', {
       'data-testid-test-mode': 'scenario',
       class: state.testMode === 'scenario' ? 'on' : '',
-      onClick: () => { state.testMode = 'scenario'; render(); },
+      onClick: () => requestModeSwitch('scenario'),
     }, '시나리오'),
   ]);
 
-  // R058: 자유 모드에서 드롭박스 비활성 (회색 · 클릭 무시).
+  // R058/R069: 자유 모드에서 드롭박스 비활성 + "자유 테스트 중" 표시.
   const pathDisabled = state.testMode === 'free';
   const pathPicker = h('div', { style: 'position:relative' }, [
-    h('button', {
-      class: 'path-toggle' + (state.pathOpen ? ' open' : '') + (pathDisabled ? ' path-toggle-disabled' : ''),
-      id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
-      'data-testid-path-toggle': 'map-path-toggle',
-      style: 'min-height:30px;padding:3px 10px',
-      onClick: () => { if (pathDisabled) return; state.pathOpen = !state.pathOpen; render(); },
-    }, [
-      h('span', { class: 'path-id' }, curPath.id),
-      h('span', { class: 'path-title' }, curPath.title || ''),
-      h('span', { class: badgeClass(curPathStatus) + ' path-status' }, curPathStatus),
-      h('span', { class: 'path-caret' }, '▾'),
-    ]),
-    state.pathOpen ? renderPathPopover() : null,
+    pathDisabled
+      ? h('div', {
+          class: 'path-free-indicator',
+          'data-testid-path-free': '1',
+        }, '자유 테스트 중')
+      : h('button', {
+          class: 'path-toggle' + (state.pathOpen ? ' open' : ''),
+          id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
+          'data-testid-path-toggle': 'map-path-toggle',
+          style: 'min-height:30px;padding:3px 10px',
+          onClick: () => { state.pathOpen = !state.pathOpen; render(); },
+        }, [
+          h('span', { class: 'path-id' }, curPath.id),
+          h('span', { class: 'path-title' }, curPath.title || ''),
+          h('span', { class: badgeClass(curPathStatus) + ' path-status' }, curPathStatus),
+          h('span', { class: 'path-caret' }, '▾'),
+        ]),
+    !pathDisabled && state.pathOpen ? renderPathPopover() : null,
   ]);
 
   const collapseBtn = h('button', {
@@ -710,13 +725,22 @@ function renderMap() {
     }, '전체'),
   ]);
 
+  // R4 R067: [경로 종료] 버튼 — 클릭하면 현 경로 고정·승인 활성.
+  const endPathBtn = h('button', {
+    class: 'map-end-path-btn' + (state.steps.length === 0 ? ' disabled' : ''),
+    'data-testid-end-path': 'end-path-btn',
+    disabled: state.steps.length === 0,
+    title: state.steps.length === 0 ? '걸은 단계가 없어요' : '지금 경로를 종료하고 승인을 활성화해요',
+    onClick: () => { if (state.steps.length > 0) endPath({ save: false }); },
+  }, '경로 종료');
+
   const head = h('div', { class: 'map-head' }, [
     h('div', { class: 'map-head-left' }, [
-      h('span', { class: 'map-title' }, '시나리오'),
+      h('span', { class: 'map-title' }, 'TEST TYPE(테스트 유형)'),
       pathSection,
       viewSeg,
     ]),
-    h('div', { class: 'map-head-right' }, [collapseBtn]),
+    h('div', { class: 'map-head-right' }, [endPathBtn, collapseBtn]),
   ]);
 
   const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];

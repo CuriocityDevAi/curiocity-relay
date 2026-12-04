@@ -40,7 +40,16 @@ function renderPathPopover() {
         const stt = state.pathStatuses[p.id] ?? '미확인';
         return h('button', {
           class: 'path-row' + (p.id === state.pathId ? ' cur' : ''),
-          onClick: () => { state.pathId = p.id; state.pathOpen = false; render(); },
+          onClick: () => {
+          if (p.id === state.pathId) { state.pathOpen = false; render(); return; }
+          if (state.steps.length > 0) {
+            state.switchDialog = { intent: 'path', pending: { pathId: p.id } };
+            state.pathOpen = false;
+            render();
+          } else {
+            state.pathId = p.id; state.pathOpen = false; render();
+          }
+        },
         }, [
           h('span', { class: 'path-row-id' }, p.id),
           h('span', { class: 'path-row-title' }, p.title),
@@ -449,4 +458,80 @@ function renderComponentPopup(card) {
       ...kv('testid', card.testid),
     ]),
   ]);
+}
+
+// ── R4 (M2-1204-I) R067/R068 ─────────────────────────────────────────────────
+
+// "한 바퀴 끝났어요. 경로 종료할까요?" 제안 바 (강제 아님 · 10초 자동 사라짐).
+function renderEndSuggestBanner() {
+  if (!state.endSuggest) return null;
+  return h('div', {
+    class: 'end-suggest-bar',
+    'data-testid-end-suggest': 'end-suggest-bar',
+    role: 'status',
+  }, [
+    h('span', {}, '한 바퀴 끝났어요. 경로 종료할까요?'),
+    h('button', {
+      class: 'end-suggest-btn primary',
+      'data-testid-end-suggest-yes': '1',
+      onClick: () => { state.endSuggest = false; endPath({ save: false }); },
+    }, '종료'),
+    h('button', {
+      class: 'end-suggest-btn',
+      'data-testid-end-suggest-no': '1',
+      onClick: () => { state.endSuggest = false; render(); },
+    }, '계속'),
+  ]);
+}
+
+// 모드 전환·시나리오 선택 전 확인 다이얼로그.
+// state.switchDialog = { intent:'mode'|'path', pending:{testMode?,pathId?} }
+function renderSwitchDialog() {
+  const d = state.switchDialog;
+  if (!d) return null;
+  return h('div', {
+    class: 'switch-dialog-overlay',
+    'data-testid-switch-dialog': 'overlay',
+    onClick: (e) => { if (e.target === e.currentTarget) { state.switchDialog = null; render(); } },
+  }, [
+    h('div', { class: 'switch-dialog' }, [
+      h('div', { class: 'switch-dialog-title' }, '지금 경로를 종료하고 저장할까요?'),
+      h('div', { class: 'switch-dialog-body' },
+        '진행 중 경로(' + (state.steps.length) + '단계)가 있어요. 저장하면 미승인으로 보관돼요.'),
+      h('div', { class: 'switch-dialog-row' }, [
+        h('button', {
+          class: 'switch-dialog-btn primary',
+          'data-testid-switch-save': '1',
+          onClick: () => {
+            endPath({ save: true, savedAs: '미승인' });
+            applySwitchPending(d);
+          },
+        }, '저장 후 전환'),
+        h('button', {
+          class: 'switch-dialog-btn danger',
+          'data-testid-switch-discard': '1',
+          onClick: () => {
+            endPath({ save: false });
+            applySwitchPending(d);
+          },
+        }, '버리고 전환'),
+        h('button', {
+          class: 'switch-dialog-btn',
+          'data-testid-switch-cancel': '1',
+          onClick: () => { state.switchDialog = null; render(); },
+        }, '취소'),
+      ]),
+    ]),
+  ]);
+}
+
+function applySwitchPending(d) {
+  state.switchDialog = null;
+  if (d.intent === 'mode' && d.pending.testMode != null) {
+    state.testMode = d.pending.testMode;
+  } else if (d.intent === 'path' && d.pending.pathId != null) {
+    state.pathId = d.pending.pathId;
+    state.pathOpen = false;
+  }
+  render();
 }
