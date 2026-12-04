@@ -1,0 +1,7 @@
+{
+  "id": "M2-1204-E",
+  "hub": "m2",
+  "state": "started",
+  "at": "2026-12-04T06:00:47.666Z",
+  "note": "runner-v8.8.2 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1204-E.log"
+}
