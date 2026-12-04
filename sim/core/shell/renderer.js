@@ -1,0 +1,1021 @@
+// sim/core/shell/renderer.js
+// 설계심 셸 — 맵 · 박스 · 액션 줄 그리기.
+
+// R-β1 · M1-1203-R: 액션 지도 — 화면 박스 + 액션 줄.
+//   데이터는 build/action-map.json (서버가 /sim-config.json 응답에 action_map 으로 실어 줌).
+//   screens: [{id, number, name, app, actions:[{number,label,label_actual?,kind,goes_to?,goes_to_any?,children?}]}]
+//
+//   레이아웃: 레인별 세로 열. screen.app 값 = 레인 ID.
+//   박스 머리 = "<번호> <화면 이름>" (예: "3 CART").
+//   액션 줄  = "<번호> <명세 이름>" (+ "(label_actual)" 보조 표기 · + " → <target>" 다음 화면).
+//   들여쓰기 3단: 박스(0) · 액션(16px) · 자식 액션(32px).
+//   자식 화면(번호가 "3A" 등 같은 자리수+알파벳): 부모 박스 바로 뒤에 배치 + "↩ <부모>" 되돌림 표시.
+//
+//   현 라운드 밖(다음 라운드): 걸음(walked) 하이라이트 · 말풍선 · ＋ EVENT 는 지도와 분리.
+//   (상태 머신 step ↔ action 매핑이 아직 없음 — `label_actual` 보조 필드도 생성기 다음 판에서 채움.)
+
+// 화면 번호에서 부모 번호 추출. "3A" → "3", "3A2" → "3A". 알파벳으로 끝나면 자식.
+function parentScreenNumber(num) {
+  if (typeof num !== 'string') return null;
+  const m = num.match(/^(.*?)([A-Za-z]+)$/);
+  if (!m) return null;
+  return m[1] || null;
+}
+
+// goes_to id → 해당 screen 의 number. 없으면 null.
+function targetNumberFor(screenById, targetId) {
+  if (!targetId) return null;
+  const s = screenById.get(targetId);
+  return s ? s.number : null;
+}
+
+// R-β2 · M1-1203-T: step.testid 가 어느 액션에 꽂혔는지 색인.
+//   반환: { byActionId: Map<actionId, number[]>, matched: Set<step.n>, nonActionTestids: Map<app, Set<testid>> }
+//   매핑 규칙 (plan §4.2): (app, testid) 일치 액션 — 첫 매칭 1건만 초록. 같은 액션 여러 번 밟으면 step# 복수.
+function buildActionIndex(screens) {
+  const byApp = new Map(); // app → Map<testid, {actionId, screen}[]>
+  const nonAction = new Map(); // app → Set<testid>
+  const walkActions = (screen, actions) => {
+    for (const a of actions) {
+      const tids = Array.isArray(a.testids) ? a.testids : [];
+      for (const tid of tids) {
+        if (!byApp.has(screen.app)) byApp.set(screen.app, new Map());
+        const m = byApp.get(screen.app);
+        if (!m.has(tid)) m.set(tid, []);
+        m.get(tid).push({ actionId: a.id, screenId: screen.id, screenNum: screen.number });
+      }
+      if (Array.isArray(a.children)) walkActions(screen, a.children);
+    }
+  };
+  for (const s of screens) {
+    walkActions(s, Array.isArray(s.actions) ? s.actions : []);
+    const nat = Array.isArray(s.non_action_testids) ? s.non_action_testids : [];
+    if (!nonAction.has(s.app)) nonAction.set(s.app, new Set());
+    for (const t of nat) nonAction.get(s.app).add(t);
+  }
+  return { byApp, nonAction };
+}
+
+// R-β2: 각 step 을 액션/미매핑으로 분류.
+//   byActionId: Map<actionId, number[]>  (walked · step.n 누적)
+//   unmapped: Array<{ testid, app, screen, count, firstStep }>  (순서 유지 · 중복 묶음)
+function classifySteps(steps, actionMap) {
+  const byActionId = new Map();
+  const unmappedMap = new Map(); // key = app+':'+testid
+  if (!actionMap || !Array.isArray(actionMap.screens)) return { byActionId, unmapped: [] };
+  const { byApp, nonAction } = buildActionIndex(actionMap.screens);
+  for (const step of steps) {
+    if (!step || !step.testid) continue;
+    const appMap = byApp.get(step.app);
+    const hits = appMap ? appMap.get(step.testid) : null;
+    if (hits && hits.length > 0) {
+      // 중복 시: step.screen 으로 1차 가지치기(가능하면), 아니면 첫 매칭.
+      let hit = hits[0];
+      if (hits.length > 1 && step.screen) {
+        const narrowed = hits.find((h) => h.screenId === step.screen);
+        if (narrowed) hit = narrowed;
+      }
+      if (!byActionId.has(hit.actionId)) byActionId.set(hit.actionId, []);
+      byActionId.get(hit.actionId).push(step.n);
+    } else {
+      // non_action_testids 에 있으면 미매핑 아님 (ambient · 패널 등 의도적으로 액션 아님).
+      const nat = nonAction.get(step.app);
+      if (nat && nat.has(step.testid)) continue;
+      const key = (step.app || '') + ':' + step.testid;
+      if (!unmappedMap.has(key)) {
+        unmappedMap.set(key, { testid: step.testid, app: step.app, screen: step.screen || '', count: 0, firstStep: step.n });
+      }
+      unmappedMap.get(key).count += 1;
+    }
+  }
+  return { byActionId, unmapped: Array.from(unmappedMap.values()) };
+}
+
+// R-β2: 화면 전체가 "안 가본 화면" 인지 — 그 화면의 어떤 액션에도 walked step 이 없음.
+//   자식 액션까지 뒤진다.
+function screenIsUnvisited(screen, byActionId) {
+  const walk = (list) => {
+    for (const a of list) {
+      if (byActionId.has(a.id)) return true;
+      if (Array.isArray(a.children) && walk(a.children)) return true;
+    }
+    return false;
+  };
+  return !walk(Array.isArray(screen.actions) ? screen.actions : []);
+}
+
+// R-β2: 색 4단계 — `walked` · `expected` · `off-path` · `unvisited`.
+//   자유: walked(초록) 또는 unvisited(○) 만 분기. 미매핑 클릭은 액션 줄 밖 섹션에 빨강.
+//   시나리오: expected(노랑) · walked(초록) · off-path(빨강) · unvisited(○).
+function colorForAction(action, ctx) {
+  const walked = ctx.byActionId.get(action.id);
+  const inScenario = ctx.testMode === 'scenario' && ctx.expectedSet && ctx.expectedSet.size > 0;
+  if (walked && walked.length > 0) {
+    if (inScenario && !ctx.expectedSet.has(action.id)) {
+      return { kind: 'off-path', steps: walked };
+    }
+    return { kind: 'walked', steps: walked };
+  }
+  if (inScenario && ctx.expectedSet.has(action.id)) {
+    return { kind: 'expected' };
+  }
+  return { kind: 'unvisited' };
+}
+
+// R065: 묶음 뱃지 범위 — min~max (단일이면 min).
+function rangeText(steps) {
+  if (!steps || steps.length === 0) return '';
+  const sorted = [...steps].sort((a, b) => a - b);
+  const mn = sorted[0]; const mx = sorted[sorted.length - 1];
+  return mn === mx ? String(mn) : mn + '~' + mx;
+}
+
+// R-β3 · M1-1203-U · 결정 7: 묶음 뱃지 — 그룹 멤버 walked 합산.
+function colorForGroup(group, ctx) {
+  const stepsAll = [];
+  let anyOffPath = false;
+  for (const mid of group.members) {
+    const steps = ctx.byActionId.get(mid);
+    if (steps && steps.length > 0) {
+      stepsAll.push(...steps);
+      if (ctx.testMode === 'scenario' && ctx.expectedSet && !ctx.expectedSet.has(mid)) {
+        anyOffPath = true;
+      }
+    }
+  }
+  if (stepsAll.length > 0) {
+    if (anyOffPath) return { kind: 'off-path', steps: stepsAll };
+    return { kind: 'walked', steps: stepsAll };
+  }
+  if (ctx.testMode === 'scenario' && ctx.expectedSet && group.members.some((m) => ctx.expectedSet.has(m))) {
+    return { kind: 'expected' };
+  }
+  return { kind: 'unvisited' };
+}
+
+// 묶음(그룹) 한 줄: "<num> <group name> ×N [badge]"
+function renderGroupLine(group, screenById, ctx) {
+  const parts = [];
+  parts.push(h('span', { class: 'map-action-num' }, (group.number || '') + ' '));
+  parts.push(h('span', { class: 'map-action-label' }, group.name || group.id));
+  parts.push(h('span', { class: 'map-action-group-count' }, ' ×' + group.members.length));
+
+  const color = colorForGroup(group, ctx);
+  let badgeClassName = 'map-action-badge';
+  let badgeText = '';
+  if (color.kind === 'walked') {
+    badgeClassName += ' badge-walked';
+    badgeText = '✓' + rangeText(color.steps); // R065: 범위 표시 (✓6~15 또는 ✓6)
+  } else if (color.kind === 'expected') {
+    badgeClassName += ' badge-expected';
+    badgeText = '길';
+  } else if (color.kind === 'off-path') {
+    badgeClassName += ' badge-off-path';
+    badgeText = '✗' + color.steps.length;
+  } else {
+    badgeClassName += ' badge-unvisited';
+    badgeText = '○';
+  }
+  parts.push(h('span', {
+    class: badgeClassName,
+    'data-testid-map-action-badge': group.number || group.id,
+    'data-badge-kind': color.kind,
+  }, badgeText));
+
+  return h('div', {
+    class: 'map-action-line map-action-group map-action-' + color.kind,
+    'data-testid-map-group': group.id,
+    'data-group-id': group.id,
+    'data-action-color': color.kind,
+    'data-level': '2',
+    style: 'padding-left:16px',
+  }, parts);
+}
+
+// R-β3: 자식 요약 "k/n✓" (레벨 3 접힘 시).
+function childSummary(action, ctx) {
+  const children = Array.isArray(action.children) ? action.children : [];
+  if (children.length === 0) return null;
+  let walked = 0;
+  for (const c of children) {
+    if (ctx.byActionId.has(c.id)) walked += 1;
+  }
+  return walked + '/' + children.length + (walked > 0 ? '✓' : '');
+}
+
+// 액션 한 줄: "<num> <label> (label_actual)? → <tgt>? [badge] [+/-]"
+function renderActionLine(action, depth, screenById, ctx, opts) {
+  const parts = [];
+  const children = Array.isArray(action.children) ? action.children : [];
+  const hasChildren = children.length > 0;
+  const expanded = opts && opts.expanded;
+
+  // R-β3 · 결정 9: 레벨 2 에 ＋/－ 토글 (자식 있을 때).
+  if (hasChildren && depth === 1) {
+    parts.push(h('button', {
+      class: 'map-action-toggle',
+      'data-testid-map-action-toggle': action.number,
+      'data-expanded': expanded ? '1' : '0',
+      'aria-expanded': String(!!expanded),
+      title: expanded ? '접기' : '펼치기',
+      onClick: (e) => {
+        e.stopPropagation();
+        if (state.mapExpandedParents.has(action.id)) {
+          state.mapExpandedParents.delete(action.id);
+        } else {
+          state.mapExpandedParents.add(action.id);
+        }
+        render();
+      },
+    }, expanded ? '−' : '＋'));
+  }
+
+  parts.push(h('span', { class: 'map-action-num' }, action.number + ' '));
+  parts.push(h('span', { class: 'map-action-label' }, action.label || action.id || '—'));
+  if (action.label_actual) {
+    parts.push(h('span', { class: 'map-action-actual' }, ' (' + action.label_actual + ')'));
+  }
+  const arrows = [];
+  const single = targetNumberFor(screenById, action.goes_to);
+  if (single) arrows.push(single);
+  if (Array.isArray(action.goes_to_any)) {
+    for (const tid of action.goes_to_any) {
+      const n = targetNumberFor(screenById, tid);
+      if (n && !arrows.includes(n)) arrows.push(n);
+    }
+  }
+  if (arrows.length > 0) {
+    parts.push(h('span', { class: 'map-action-arrow' }, ' → ' + arrows.join(', ')));
+  }
+
+  const color = colorForAction(action, ctx);
+  let badgeClassName = 'map-action-badge';
+  let badgeText = '';
+  if (color.kind === 'walked') {
+    badgeClassName += ' badge-walked';
+    badgeText = color.steps.map((n) => '✓' + n).join(' ');
+  } else if (color.kind === 'expected') {
+    badgeClassName += ' badge-expected';
+    badgeText = '길';
+  } else if (color.kind === 'off-path') {
+    badgeClassName += ' badge-off-path';
+    badgeText = '✗';
+  } else {
+    const hasTestids = Array.isArray(action.testids) && action.testids.length > 0;
+    if (hasTestids || !hasChildren) {
+      badgeClassName += ' badge-unvisited';
+      badgeText = '○';
+    } else {
+      badgeText = '';
+    }
+  }
+  if (badgeText) {
+    parts.push(h('span', {
+      class: badgeClassName,
+      'data-testid-map-action-badge': action.number,
+      'data-badge-kind': color.kind,
+    }, badgeText));
+  }
+
+  // R-β3 · 결정 9: 접힘 부모면 "k/n✓" 요약.
+  if (hasChildren && depth === 1 && !expanded) {
+    const sum = childSummary(action, ctx);
+    if (sum) {
+      parts.push(h('span', {
+        class: 'map-action-child-summary',
+        'data-testid-map-action-summary': action.number,
+      }, ' ' + sum));
+    }
+  }
+
+  const goesToTargets = [];
+  if (action.goes_to) goesToTargets.push(action.goes_to);
+  for (const t of action.goes_to_any ?? []) if (!goesToTargets.includes(t)) goesToTargets.push(t);
+
+  return h('div', {
+    class: 'map-action-line'
+      + (depth > 1 ? ' map-action-child' : '')
+      + ' map-action-' + color.kind,
+    'data-testid-map-action': action.number,
+    'data-action-id': action.id || '',
+    'data-action-kind': action.kind || '',
+    'data-action-color': color.kind,
+    'data-level': String(depth + 1),
+    style: 'padding-left:' + (depth * 16) + 'px',
+    ...(goesToTargets.length > 0 ? { 'data-action-goes-to': goesToTargets.join(' ') } : {}),
+  }, parts);
+}
+
+// R-β3: 시나리오 경로에 자식 레벨 3 이 있으면 부모 자동 펼침.
+function shouldAutoExpand(action, ctx) {
+  const children = Array.isArray(action.children) ? action.children : [];
+  if (children.length === 0) return false;
+  if (ctx.testMode === 'scenario' && ctx.expectedSet) {
+    for (const c of children) if (ctx.expectedSet.has(c.id)) return true;
+  }
+  // 자유 모드 · 자식 중 walked 있으면 자동 펼침 (결정 9).
+  for (const c of children) if (ctx.byActionId.has(c.id)) return true;
+  return false;
+}
+
+function renderActionTree(action, depth, screenById, ctx) {
+  const children = Array.isArray(action.children) ? action.children : [];
+  const hasChildren = children.length > 0;
+  const manualExpanded = state.mapExpandedParents.has(action.id);
+  const autoExpanded = shouldAutoExpand(action, ctx);
+  const expanded = hasChildren && (manualExpanded || autoExpanded);
+  const out = [renderActionLine(action, depth, screenById, ctx, { expanded })];
+  if (expanded) {
+    for (const c of children) {
+      out.push(renderActionLine(c, depth + 1, screenById, ctx, { expanded: false }));
+    }
+  }
+  return out;
+}
+
+// R-β3 · 결정 7: 그룹 멤버 집합(렌더에서 개별 줄 생략).
+function buildGroupedMembers(screen) {
+  const set = new Set();
+  const firstByMember = new Map(); // memberId → groupId (첫 그룹)
+  for (const g of screen.action_groups ?? []) {
+    for (const m of g.members ?? []) {
+      if (!set.has(m)) { set.add(m); firstByMember.set(m, g.id); }
+    }
+  }
+  return { memberSet: set, firstByMember };
+}
+
+// R060: [선택된 액션만] 모드 — 이 화면에 walked(또는 시나리오 expected) 액션이 있는지 확인.
+function screenHasWalked(screen, ctx) {
+  for (const a of screen.actions || []) {
+    if (ctx.byActionId.has(a.id)) return true;
+    for (const c of a.children || []) if (ctx.byActionId.has(c.id)) return true;
+  }
+  for (const g of screen.action_groups || []) {
+    for (const m of g.members) if (ctx.byActionId.has(m)) return true;
+  }
+  if (ctx.testMode === 'scenario' && ctx.expectedSet) {
+    for (const a of screen.actions || []) if (ctx.expectedSet.has(a.id)) return true;
+    for (const g of screen.action_groups || []) {
+      for (const m of g.members) if (ctx.expectedSet.has(m)) return true;
+    }
+  }
+  return false;
+}
+
+// 화면 박스: 머리(번호 + 이름 [+ ↩ 부모] [+ ○]) · 액션 줄 목록.
+function renderScreenBox(screen, screenById, ctx) {
+  if (ctx.showSelectedOnly && !screenHasWalked(screen, ctx)) return null; // R060: 걸은 액션 없는 화면 숨김
+  const parentNum = parentScreenNumber(screen.number);
+  const headChildren = [
+    h('span', { class: 'map-screen-num' }, screen.number + ' '),
+    h('span', { class: 'map-screen-name' }, screen.name || screen.id || '—'),
+  ];
+  if (parentNum) {
+    headChildren.push(h('span', {
+      class: 'map-screen-back',
+      'data-testid-map-screen-back': parentNum,
+      title: '부모 화면으로 돌아감',
+    }, ' ↩ ' + parentNum));
+  }
+  // R-β2 · M1-1203-T · 결정 4: 안 가본 화면이면 박스 머리에 ○.
+  const unvisited = screenIsUnvisited(screen, ctx.byActionId);
+  if (unvisited) {
+    headChildren.push(h('span', {
+      class: 'map-screen-unvisited',
+      'data-testid-map-screen-unvisited': screen.number,
+      title: '안 가본 화면',
+    }, ' ○'));
+  }
+
+  // M3-1203-W · 액션 0개 화면(C7·C8·C10 등) = 머리만 작게.
+  const actionsRaw = Array.isArray(screen.actions) ? screen.actions : [];
+  const groupsRaw = Array.isArray(screen.action_groups) ? screen.action_groups : [];
+  if (actionsRaw.length === 0 && groupsRaw.length === 0) {
+    return h('div', {
+      class: 'map-screen-box map-screen-head-only'
+        + (parentNum ? ' map-screen-child' : '')
+        + (unvisited ? ' map-screen-unvisited-head' : ''),
+      'data-testid-map-screen': screen.number,
+      'data-screen-id': screen.id || '',
+      'data-screen-app': screen.app || '',
+      'data-screen-head-only': '1',
+      'data-screen-unvisited': unvisited ? '1' : '0',
+    }, [
+      h('div', { class: 'map-screen-head' }, headChildren),
+    ]);
+  }
+
+  // R062: 화면 접힘/펼침 — screenExpanded 에 없으면 머리 + 요약만 표시.
+  const screenId = screen.id || screen.number;
+  const isExpanded = state.screenExpanded.has(screenId);
+  if (!isExpanded) {
+    const totalCount = actionsRaw.length;
+    const walkedCount = actionsRaw.filter((a) => ctx.byActionId.has(a.id)).length;
+    const summaryText = walkedCount > 0
+      ? (walkedCount + '/' + totalCount + ' ✓')
+      : ('액션 ' + totalCount + ' 개');
+    return h('div', {
+      class: 'map-screen-box map-screen-head-only map-screen-collapsed'
+        + (parentNum ? ' map-screen-child' : '')
+        + (unvisited ? ' map-screen-unvisited-head' : ''),
+      'data-testid-map-screen': screen.number,
+      'data-screen-id': screen.id || '',
+      'data-screen-app': screen.app || '',
+      'data-screen-collapsed': '1',
+      'data-screen-unvisited': unvisited ? '1' : '0',
+      style: { cursor: 'pointer' },
+      onClick: () => { state.screenExpanded.add(screenId); render(); },
+    }, [
+      h('div', { class: 'map-screen-head' }, headChildren),
+      h('div', { class: 'map-screen-summary' }, summaryText),
+    ]);
+  }
+
+  // R-β3 · M1-1203-U · 결정 7: 그룹 묶음 — 멤버 액션 개별 줄 숨기고 그룹 한 줄로.
+  const groups = Array.isArray(screen.action_groups) ? screen.action_groups : [];
+  const { memberSet, firstByMember } = buildGroupedMembers(screen);
+  const actions = Array.isArray(screen.actions) ? screen.actions : [];
+
+  // 레벨 2 라인 모음(그룹 또는 단독 액션). 이후 접기 결정 시 이 목록을 기준으로.
+  //   item: { kind:'group'|'action', id, forceVisible, nodes }
+  const l2items = [];
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  const emittedGroupIds = new Set();
+  const recentIds = new Set(); // 결정 8: 최근 누른 액션은 항상 보임.
+  for (const step of state.steps.slice(-3)) {
+    // step 이 특정 action id 를 알 수 없어 byActionId 역조사
+    // (여기선 그냥 "가장 마지막 3단계가 해당한 action" 을 사용)
+  }
+  for (const [aid, stepsArr] of ctx.byActionId) {
+    if (stepsArr && stepsArr.length > 0) {
+      const last = Math.max(...stepsArr);
+      if (last >= Math.max(1, state.steps.length - 2)) recentIds.add(aid);
+    }
+  }
+
+  for (const a of actions) {
+    if (memberSet.has(a.id)) {
+      const gid = firstByMember.get(a.id);
+      if (!emittedGroupIds.has(gid)) {
+        emittedGroupIds.add(gid);
+        const g = groupById.get(gid);
+        const groupMemberIdx = g.members.indexOf(a.id);
+        // 첫 번째 멤버(선언 순서) 자리에만 그룹을 낸다 — 자연 위치 유지.
+        if (groupMemberIdx === 0) {
+          const walked = g.members.some((m) => ctx.byActionId.has(m));
+          const inScenarioPath = ctx.testMode === 'scenario' && ctx.expectedSet && g.members.some((m) => ctx.expectedSet.has(m));
+          l2items.push({
+            kind: 'group',
+            id: gid,
+            forceVisible: walked || inScenarioPath,
+            nodes: [renderGroupLine(g, screenById, ctx)],
+          });
+        }
+      }
+      continue;
+    }
+    const walked = ctx.byActionId.has(a.id);
+    const inScenarioPath = ctx.testMode === 'scenario' && ctx.expectedSet && ctx.expectedSet.has(a.id);
+    const isRecent = recentIds.has(a.id);
+    l2items.push({
+      kind: 'action',
+      id: a.id,
+      forceVisible: walked || inScenarioPath || isRecent,
+      nodes: renderActionTree(a, 1, screenById, ctx),
+    });
+  }
+
+  // R-β3 · 결정 8: 레벨 2 > LIMIT 이면 "+N 개 더" 접기 · 길·방금 누름은 항상 보임.
+  const LIMIT = 5; // R063: 최대 5개
+  const actionNodes = [];
+  const moreExpanded = state.mapExpandedMore.has(screenId);
+  if (l2items.length <= LIMIT || moreExpanded) {
+    for (const it of l2items) actionNodes.push(...it.nodes);
+    if (moreExpanded && l2items.length > LIMIT) {
+      actionNodes.push(h('button', {
+        class: 'map-action-fold-toggle',
+        'data-testid-map-fold-toggle': screenId,
+        'data-expanded': '1',
+        onClick: () => { state.mapExpandedMore.delete(screenId); render(); },
+      }, '− 접기'));
+    }
+  } else {
+    const kept = [];
+    const forced = [];
+    for (const it of l2items) {
+      if (it.forceVisible) forced.push(it);
+      else kept.push(it);
+    }
+    // 유지 순서: 선언 순서에서 forced 는 원래 위치에, kept 는 선두 LIMIT-forced.length 개만.
+    const slots = new Set();
+    for (const it of forced) slots.add(it.id);
+    let budget = Math.max(0, LIMIT - forced.length);
+    for (const it of kept) {
+      if (budget <= 0) break;
+      slots.add(it.id);
+      budget -= 1;
+    }
+    let hidden = 0;
+    for (const it of l2items) {
+      if (slots.has(it.id)) {
+        for (const n of it.nodes) actionNodes.push(n);
+      } else {
+        hidden += 1;
+      }
+    }
+    if (hidden > 0) {
+      actionNodes.push(h('button', {
+        class: 'map-action-fold-toggle',
+        'data-testid-map-fold-toggle': screenId,
+        'data-expanded': '0',
+        'data-hidden-count': String(hidden),
+        onClick: () => { state.mapExpandedMore.add(screenId); render(); },
+      }, '＋' + hidden + ' 개 더'));
+    }
+  }
+
+  return h('div', {
+    class: 'map-screen-box'
+      + (parentNum ? ' map-screen-child' : '')
+      + (unvisited ? ' map-screen-unvisited-head' : ''),
+    'data-testid-map-screen': screen.number,
+    'data-screen-id': screen.id || '',
+    'data-screen-app': screen.app || '',
+    'data-screen-unvisited': unvisited ? '1' : '0',
+  }, [
+    h('div', {
+      class: 'map-screen-head',
+      style: { cursor: 'pointer' },
+      title: '클릭으로 접기',
+      onClick: () => { state.screenExpanded.delete(screenId); render(); },
+    }, headChildren),
+    actionNodes.length > 0
+      ? h('div', { class: 'map-screen-actions' }, actionNodes)
+      : h('div', { class: 'map-screen-empty' }, '액션 없음'),
+  ]);
+}
+
+// R-β2 · M1-1203-T · [REQ 3]: 미매핑 클릭 모아 보기 — 맵 아래 빨강 섹션.
+function renderUnmappedSection(unmapped) {
+  if (!Array.isArray(unmapped) || unmapped.length === 0) return null;
+  const rows = unmapped.map((u) => {
+    const where = u.screen ? (u.app + ' · ' + u.screen) : (u.app || '—');
+    const tail = u.count > 1 ? (' (' + u.count + '회)') : '';
+    return h('div', {
+      class: 'map-unmapped-row',
+      'data-testid-map-unmapped-row': u.app + ':' + u.testid,
+    }, [
+      h('span', { class: 'map-unmapped-num' }, '#' + u.firstStep + ' '), // R065: step# 표시
+      h('span', { class: 'map-unmapped-testid' }, u.testid),
+      h('span', { class: 'map-unmapped-where' }, ' · ' + where + tail),
+    ]);
+  });
+  return h('div', {
+    class: 'map-unmapped',
+    'data-testid-map-unmapped': 'section',
+    'data-unmapped-count': String(unmapped.length),
+  }, [
+    h('div', { class: 'map-unmapped-head' }, '미매핑 (' + unmapped.length + ') — 지도에 없는 testid'),
+    h('div', { class: 'map-unmapped-body' }, rows),
+  ]);
+}
+
+// R060: ResizeObserver 참조 — render() 마다 재등록.
+let _mapResizeObs = null;
+
+// R-W · M1-1203-W · 결정 6(연동 점선): 레인 간 goes_to SVG 점선 오버레이.
+let _crossLaneSVGReq = null;
+function scheduleCrossLaneSVG() {
+  if (_crossLaneSVGReq) return;
+  _crossLaneSVGReq = requestAnimationFrame(() => {
+    _crossLaneSVGReq = null;
+    drawCrossLaneSVG();
+  });
+}
+
+function drawCrossLaneSVG() {
+  const wrap = document.querySelector('[data-lanes-wrap]');
+  const svg = document.querySelector('[data-cross-svg]');
+  if (!wrap || !svg) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const screenElMap = new Map();
+  wrap.querySelectorAll('[data-screen-id]').forEach((el) => {
+    const id = el.getAttribute('data-screen-id');
+    if (id) screenElMap.set(id, el);
+  });
+  const paths = [];
+  wrap.querySelectorAll('[data-action-goes-to]').forEach((srcEl) => {
+    const targets = srcEl.getAttribute('data-action-goes-to').split(' ').filter(Boolean);
+    const srcTrack = srcEl.closest('[data-testid-map-lane-track]');
+    if (!srcTrack) return;
+    const srcLaneId = srcTrack.getAttribute('data-testid-map-lane-track');
+    for (const targetId of targets) {
+      const dstEl = screenElMap.get(targetId);
+      if (!dstEl) continue;
+      const dstTrack = dstEl.closest('[data-testid-map-lane-track]');
+      if (!dstTrack || dstTrack.getAttribute('data-testid-map-lane-track') === srcLaneId) continue;
+      const sr = srcEl.getBoundingClientRect();
+      const dr = dstEl.getBoundingClientRect();
+      const x1 = sr.right - wrapRect.left;
+      const y1 = (sr.top + sr.bottom) / 2 - wrapRect.top;
+      const x2 = dr.left - wrapRect.left;
+      const y2 = (dr.top + dr.bottom) / 2 - wrapRect.top;
+      const cx = (x1 + x2) / 2;
+      paths.push(
+        `<path d="M${x1.toFixed(0)},${y1.toFixed(0)} C${cx.toFixed(0)},${y1.toFixed(0)} ${cx.toFixed(0)},${y2.toFixed(0)} ${x2.toFixed(0)},${y2.toFixed(0)}" ` +
+        `stroke="#C44D1F" stroke-width="1.5" stroke-dasharray="4,3" fill="none" opacity="0.75" data-cross-lane-line="1"/>`
+      );
+    }
+  });
+  svg.setAttribute('width', String(wrap.offsetWidth));
+  svg.setAttribute('height', String(wrap.offsetHeight));
+  svg.innerHTML = paths.join('');
+}
+
+function attachCrossLaneScrollListeners() {
+  const wrap = document.querySelector('[data-lanes-wrap]');
+  if (!wrap) return;
+  wrap.querySelectorAll('.map-lane-body-horizontal').forEach((body) => {
+    body.addEventListener('scroll', scheduleCrossLaneSVG, { passive: true });
+  });
+}
+
+function renderMap() {
+  const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음', cells: [] };
+  const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
+
+  // V-2 (M3-1202-F): 자유/시나리오 테스트 모드 토글. (액션 지도 본체와는 분리 — 다음 라운드에서 연결.)
+  const testModeSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '테스트 모드' }, [
+    h('button', {
+      'data-testid-test-mode': 'free',
+      class: state.testMode === 'free' ? 'on' : '',
+      onClick: () => { state.testMode = 'free'; render(); },
+    }, '자유'),
+    h('button', {
+      'data-testid-test-mode': 'scenario',
+      class: state.testMode === 'scenario' ? 'on' : '',
+      onClick: () => { state.testMode = 'scenario'; render(); },
+    }, '시나리오'),
+  ]);
+
+  // R058: 자유 모드에서 드롭박스 비활성 (회색 · 클릭 무시).
+  const pathDisabled = state.testMode === 'free';
+  const pathPicker = h('div', { style: 'position:relative' }, [
+    h('button', {
+      class: 'path-toggle' + (state.pathOpen ? ' open' : '') + (pathDisabled ? ' path-toggle-disabled' : ''),
+      id: 'btn-path-toggle', 'aria-expanded': String(state.pathOpen),
+      'data-testid-path-toggle': 'map-path-toggle',
+      style: 'min-height:30px;padding:3px 10px',
+      onClick: () => { if (pathDisabled) return; state.pathOpen = !state.pathOpen; render(); },
+    }, [
+      h('span', { class: 'path-id' }, curPath.id),
+      h('span', { class: 'path-title' }, curPath.title || ''),
+      h('span', { class: badgeClass(curPathStatus) + ' path-status' }, curPathStatus),
+      h('span', { class: 'path-caret' }, '▾'),
+    ]),
+    state.pathOpen ? renderPathPopover() : null,
+  ]);
+
+  const collapseBtn = h('button', {
+    class: 'map-collapse',
+    'data-testid-map-collapse': state.mapOpen ? 'collapse' : 'expand',
+    'aria-expanded': String(state.mapOpen),
+    onClick: () => { state.mapOpen = !state.mapOpen; render(); },
+  }, state.mapOpen ? '⌃ 접기' : '⌄ 펼치기');
+
+  const pathSection = h('div', { style: 'display:flex;flex-direction:column;gap:4px;align-items:flex-start' }, [
+    testModeSeg,
+    pathPicker,
+  ]);
+
+  // R060: [선택된 액션만 / 전체] 토글.
+  const viewSeg = h('div', { class: 'map-seg', role: 'group', 'aria-label': '보기 모드', 'data-testid-map-view-seg': '1' }, [
+    h('button', {
+      class: state.showSelectedOnly ? 'on' : '',
+      'data-testid-map-view': 'selected',
+      onClick: () => { saveShowSelectedOnly(true); render(); },
+    }, '선택된 액션만'),
+    h('button', {
+      class: !state.showSelectedOnly ? 'on' : '',
+      'data-testid-map-view': 'all',
+      onClick: () => { saveShowSelectedOnly(false); render(); },
+    }, '전체'),
+  ]);
+
+  const head = h('div', { class: 'map-head' }, [
+    h('div', { class: 'map-head-left' }, [
+      h('span', { class: 'map-title' }, '시나리오'),
+      pathSection,
+      viewSeg,
+    ]),
+    h('div', { class: 'map-head-right' }, [collapseBtn]),
+  ]);
+
+  const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
+
+  if (!state.mapOpen) {
+    const summaryLine = screens.map((s) => s.number + ' ' + (s.name || s.id)).join(' · ');
+    return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 접힘' }, [
+      head,
+      h('div', { class: 'map-collapsed-line', 'data-testid-map-summary': 'summary' }, summaryLine || '지도 데이터 없음'),
+    ]);
+  }
+
+  if (screens.length === 0) {
+    return h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
+      head,
+      h('div', { class: 'map-empty', 'data-testid-map-empty': 'empty' },
+        '지도 데이터 없음 — build/action-map.json 이 비었거나 서버가 action_map 을 안 내려줌'),
+    ]);
+  }
+
+  const screenById = new Map(screens.map((s) => [s.id, s]));
+
+  // R-β2 · M1-1203-T: step → 액션 매핑 (초록/○) + 미매핑 모음 (빨강).
+  //   scenario expected set 은 fixture 에 action id 가 아직 없다 — 이번 라운드는 null 로 두고
+  //   (REQ 2 끝: "변환기는 다음 라운드 R-δ") 노랑 하이라이트는 scenario fixture 가 변환된 다음부터.
+  const classified = classifySteps(state.steps, state.actionMap);
+  const ctx = {
+    byActionId: classified.byActionId,
+    testMode: state.testMode,
+    expectedSet: null, // R-δ 에서 scenario 변환 후 채움
+    showSelectedOnly: state.showSelectedOnly, // R060
+  };
+
+  // R-β3 · M1-1203-U · 결정 6: 가로 흐름 배치.
+  // M3-1203-W: 열(column) = 시작 화면에서의 흐름 단계. 같은 단계 갈래는 **같은 열에 위아래로** 쌓음.
+  //   주 흐름(main_flow) 은 맨 위 줄에 한 줄로. 선언 없으면 레인별 BFS 선형 경로로 떨어진다.
+  //   박스 사이 화살표 = 실제 main_flow goes_to 연결만 (옆 박스마다 붙이지 않음).
+  //   레인 간 연동 = SVG 점선 (drawCrossLaneSVG).
+  const laneOrder = [];
+  const laneScreens = new Map();
+  for (const s of screens) {
+    const lane = s.app || 'etc';
+    if (!laneScreens.has(lane)) { laneScreens.set(lane, []); laneOrder.push(lane); }
+    laneScreens.get(lane).push(s);
+  }
+
+  // 같은 레인 안 goes_to 수집기 (children 재귀 포함).
+  function sameLaneGoesTo(screen, idToScreen) {
+    const out = new Set();
+    const walk = (act) => {
+      if (act.goes_to && idToScreen.has(act.goes_to) && act.goes_to !== screen.id) out.add(act.goes_to);
+      for (const g of act.goes_to_any || []) if (idToScreen.has(g) && g !== screen.id) out.add(g);
+      for (const c of act.children || []) walk(c);
+    };
+    for (const a of screen.actions || []) walk(a);
+    return [...out];
+  }
+
+  // 선언 없을 때의 fallback main flow: 선언 순서 첫 화면에서 goes_to 따라가는 선형 경로.
+  function fallbackMainFlow(laneList) {
+    if (laneList.length === 0) return [];
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const incoming = new Set();
+    for (const s of laneList) for (const t of sameLaneGoesTo(s, idToScreen)) incoming.add(t);
+    const root = laneList.find((s) => !incoming.has(s.id)) || laneList[0];
+    const chain = [root.id];
+    const seen = new Set([root.id]);
+    let cur = root;
+    while (cur) {
+      const next = sameLaneGoesTo(cur, idToScreen).find((id) => !seen.has(id));
+      if (!next) break;
+      chain.push(next);
+      seen.add(next);
+      cur = idToScreen.get(next);
+    }
+    return chain;
+  }
+
+  // 레인별 열 배정: main_flow 화면은 순서대로 col 0..N-1,
+  //   나머지는 (같은 레인 안) 가장 깊은 부모의 col + 1 로 전파.
+  //   부모 없는 고아는 maxCol + 1 부터 하나씩 새 열로 떨어뜨림.
+  function assignColumns(laneList, mainFlowIds) {
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const col = new Map();
+    const inLane = new Set(laneList.map((s) => s.id));
+    const mainFiltered = (mainFlowIds || []).filter((id) => inLane.has(id));
+    mainFiltered.forEach((id, idx) => col.set(id, idx));
+
+    let changed = true;
+    let safety = laneList.length * laneList.length + 5;
+    while (changed && safety-- > 0) {
+      changed = false;
+      for (const s of laneList) {
+        if (col.has(s.id)) continue;
+        let deepest = -1;
+        for (const p of laneList) {
+          if (p.id === s.id) continue;
+          if (sameLaneGoesTo(p, idToScreen).includes(s.id) && col.has(p.id)) {
+            deepest = Math.max(deepest, col.get(p.id) + 1);
+          }
+        }
+        if (deepest >= 0) { col.set(s.id, deepest); changed = true; }
+      }
+    }
+    let maxCol = 0;
+    for (const v of col.values()) maxCol = Math.max(maxCol, v);
+    for (const s of laneList) {
+      if (!col.has(s.id)) { maxCol += 1; col.set(s.id, maxCol); }
+    }
+    return col;
+  }
+
+  // 레인 간 goes_to(연동) 집합 — 점선 화살표용(crossBadge + SVG).
+  const laneOf = new Map(screens.map((s) => [s.id, s.app]));
+  function hasCrossLaneTarget(screen) {
+    for (const a of screen.actions || []) {
+      const walk = (act) => {
+        if (act.goes_to && laneOf.get(act.goes_to) && laneOf.get(act.goes_to) !== screen.app) return true;
+        for (const g of act.goes_to_any || []) if (laneOf.get(g) && laneOf.get(g) !== screen.app) return true;
+        for (const c of act.children || []) if (walk(c)) return true;
+        return false;
+      };
+      if (walk(a)) return true;
+    }
+    return false;
+  }
+
+  const mainFlowsDecl = (state.actionMap && typeof state.actionMap.main_flows === 'object') ? state.actionMap.main_flows : null;
+
+  const lanes = laneOrder.map((lane) => {
+    const laneList = laneScreens.get(lane) || [];
+    const label = lane === 'etc' ? '기타' : laneLabel(lane);
+    const idToScreen = new Map(laneList.map((s) => [s.id, s]));
+    const declared = mainFlowsDecl?.[lane];
+    const mainFlow = Array.isArray(declared) && declared.length > 0
+      ? declared.filter((id) => idToScreen.has(id))
+      : fallbackMainFlow(laneList);
+    const mainSet = new Set(mainFlow);
+    const mainIdx = new Map(mainFlow.map((id, i) => [id, i]));
+    const colOf = assignColumns(laneList, mainFlow);
+
+    // 열 → 화면 목록 (주 흐름 먼저, 나머지는 선언 순서).
+    const colMap = new Map();
+    for (const s of laneList) {
+      const c = colOf.get(s.id);
+      if (!colMap.has(c)) colMap.set(c, []);
+      colMap.get(c).push(s);
+    }
+    for (const [, list] of colMap) {
+      list.sort((a, b) => {
+        const aIsMain = mainSet.has(a.id);
+        const bIsMain = mainSet.has(b.id);
+        if (aIsMain && bIsMain) return mainIdx.get(a.id) - mainIdx.get(b.id);
+        if (aIsMain) return -1;
+        if (bIsMain) return 1;
+        return laneList.indexOf(a) - laneList.indexOf(b);
+      });
+    }
+    const colKeys = [...colMap.keys()].sort((a, b) => a - b);
+
+    const trackChildren = [];
+    colKeys.forEach((c, i) => {
+      const colScreens = colMap.get(c);
+      // R060: showSelectedOnly 시 null 반환 박스 필터링.
+      const colBoxes = colScreens.map((s) => renderScreenBox(s, screenById, ctx)).filter(Boolean);
+      if (colBoxes.length > 0 || !ctx.showSelectedOnly) {
+        trackChildren.push(h('div', {
+          class: 'map-col',
+          'data-testid-map-col': lane + ':' + c,
+          'data-col-index': String(c),
+        }, colBoxes));
+      }
+
+      if (i < colKeys.length - 1) {
+        // 다음 열의 주 흐름 화면이 이번 열의 주 흐름 화면에서 실제 goes_to 로 연결될 때만 → 화살표.
+        const nextC = colKeys[i + 1];
+        const curMain = colScreens.find((s) => mainSet.has(s.id));
+        const nextMain = (colMap.get(nextC) || []).find((s) => mainSet.has(s.id));
+        if (curMain && nextMain && sameLaneGoesTo(curMain, idToScreen).includes(nextMain.id)) {
+          trackChildren.push(h('div', {
+            class: 'map-flow-arrow',
+            'data-testid-map-flow-arrow': curMain.number + '→' + nextMain.number,
+            'aria-hidden': 'true',
+          }, '→'));
+        } else {
+          // 간격은 유지 (빈 자리) — 주 흐름이 끊긴 지점은 화살표 없이 둔다.
+          trackChildren.push(h('div', {
+            class: 'map-flow-arrow map-flow-arrow-empty',
+            'aria-hidden': 'true',
+          }, ''));
+        }
+      }
+    });
+
+    const crossBadge = laneList.some(hasCrossLaneTarget)
+      ? h('span', { class: 'map-lane-cross', title: '다른 레인으로 연동 (점선 화살표)' }, ' ⇢')
+      : null;
+    return h('div', {
+      class: 'map-lane map-lane-horizontal',
+      'data-testid-map-lane': lane,
+      'data-lane-direction': 'horizontal',
+    }, [
+      h('div', { class: 'map-lane-head' }, [
+        h('span', { class: 'map-lane-head-label' }, label),
+        h('span', { class: 'map-lane-head-count' }, ' · ' + laneList.length + '개 화면'),
+        crossBadge,
+      ]),
+      // R060: max-height 를 state.mapBodyHeight 인라인으로 적용.
+      h('div', { class: 'map-lane-body map-lane-body-horizontal', 'data-testid-map-lane-track': lane, style: 'max-height:' + state.mapBodyHeight + 'px' }, trackChildren),
+    ]);
+  });
+
+  // 시나리오 모드 "변환 전" 안내 — fixture 가 action id 를 아직 안 가짐.
+  const scenarioNotice = (state.testMode === 'scenario')
+    ? h('div', {
+        class: 'map-scenario-notice',
+        'data-testid-map-scenario-notice': 'pre-convert',
+      }, '시나리오 모드 — 기존 경로가 액션 id 변환 전 · 노랑 길 표시 없음 (변환기는 R-δ)')
+    : null;
+
+  const unmappedSection = renderUnmappedSection(classified.unmapped);
+
+  // R060: 맵 높이 조절 손잡이 — mousedown → mousemove 로 max-height 조절 · mouseup 에 localStorage 저장.
+  const resizeHandle = h('div', {
+    class: 'map-resize-handle',
+    'data-testid-map-resize': 'handle',
+    title: '끌어서 맵 높이 조절',
+    onMousedown: (e) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startH = state.mapBodyHeight;
+      const onMove = (ev) => {
+        const newH = Math.max(60, Math.min(2000, startH + ev.clientY - startY));
+        document.querySelectorAll('.map-lane-body-horizontal').forEach((el) => {
+          el.style.maxHeight = newH + 'px';
+        });
+      };
+      const onUp = (ev) => {
+        saveMapBodyHeight(Math.max(60, Math.min(2000, startH + ev.clientY - startY)));
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    },
+  }, [h('div', { class: 'map-resize-handle-bar' })]);
+
+  // R060: ResizeObserver — CSS resize:vertical 사용자 조절 → localStorage '__map_height__' 저장·복원.
+  if (_mapResizeObs) { _mapResizeObs.disconnect(); _mapResizeObs = null; }
+  const mapWrapEl = h('section', { class: 'map-wrap', 'aria-label': '시나리오 · 펼침' }, [
+    head,
+    scenarioNotice,
+    h('div', { class: 'map-lanes-wrap', 'data-lanes-wrap': '1' }, [
+      h('div', { class: 'map-lanes map-lanes-flow', 'data-testid-map-lanes': 'lanes', 'data-layout': 'horizontal' }, lanes),
+      h('svg', { class: 'map-cross-svg', 'data-cross-svg': '1', 'aria-hidden': 'true' }),
+    ]),
+    unmappedSection,
+    resizeHandle,
+  ]);
+  try { const sh = localStorage.getItem('__map_height__'); if (sh) mapWrapEl.style.height = sh; } catch (_) {}
+  requestAnimationFrame(() => {
+    if (!mapWrapEl.isConnected) return;
+    _mapResizeObs = new ResizeObserver(() => {
+      const ht = mapWrapEl.getBoundingClientRect().height;
+      if (ht > 0) { try { localStorage.setItem('__map_height__', ht + 'px'); } catch (_) {} }
+    });
+    _mapResizeObs.observe(mapWrapEl);
+  });
+  return mapWrapEl;
+}
+
+// V-1 (M3-1202-D): 노드 사이 ＋ 가 띄우는 EVENT 선택 메뉴.
+//   path.events(중복 제거) 를 그대로 보여 주고 클릭 시 sel 에 kind='insert' 로 추가.
+//   자유 입력 아님(spec: machine.js EVENT 목록에서만).
+function renderEventPicker(i, pathEvents) {
+  const events = Array.isArray(pathEvents) ? pathEvents : [];
+  return h('div', {
+    class: 'map-insert-menu',
+    'data-testid-map-insert-menu': 'menu-' + i,
+    onClick: (e) => e.stopPropagation(),
+  }, [
+    h('div', { class: 'mim-title' }, (i + 1) + '·' + (i + 2) + ' 사이 · EVENT 고르기'),
+    events.length === 0
+      ? h('div', { class: 'mim-empty' }, '이 경로에 EVENT 가 없다 — paths.json 확인')
+      : h('div', { class: 'mim-list' }, events.map((ev) => h('button', {
+          class: 'mim-item',
+          'data-testid-map-insert-event': 'event-' + ev,
+          onClick: () => {
+            const tid = 'insert:' + (i + 1);
+            const idx = state.sel.findIndex((x) => x.testid === tid);
+            if (idx >= 0) state.sel.splice(idx, 1);
+            state.sel.push({
+              app: 'shell', testid: tid,
+              name: (i + 1) + '·' + (i + 2) + ' 사이 · ' + ev,
+              kind: 'insert', event: ev,
+            });
+            state.insertMenuAt = null;
+            render();
+          },
+        }, ev))),
+    h('div', { class: 'mim-foot' }, [
+      h('button', {
+        class: 'mim-close',
+        'data-testid-map-insert-close': 'close-' + i,
+        onClick: () => { state.insertMenuAt = null; render(); },
+      }, '닫기'),
+    ]),
+  ]);
+}
