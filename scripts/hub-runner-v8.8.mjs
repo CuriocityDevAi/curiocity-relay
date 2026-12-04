@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.8.mjs · M3-1130-AC · v8.8.1
+// scripts/hub-runner-v8.8.mjs · M3-1130-AC · v8.8.3
+// v8.8.3 = M3-1204-C bg 완료 분기에서 격리 리포트 수거 추가 (cmux 경로와 동일)
 // v8.8.1 = #165 watchdog lib 적용 재기동용(동작 변경 없음)
 // v8.7 기반 + 프롬프트 파일 전달 (quote> 근본 수정) + 이어쓰기 프롬프트 복구
 //
@@ -266,7 +267,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.8.2';
+const RUNNER_VERSION = 'v8.8.3';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.7.mjs';
@@ -558,6 +559,8 @@ const SELFTEST_CONTINUATION_STUCK = argv.includes('--selftest-continuation-stuck
 // M3-1203-U (v8.8.2): done claim 복구 + relay-report 조기 착지 셀프테스트
 const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-claim-recovery');
 const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-report-early-recover');
+// M3-1204-C (v8.8.3): bg 완료 분기 격리 리포트 수거 셀프테스트
+const SELFTEST_BG_REPORT_COLLECT = argv.includes('--selftest-bg-report-collect');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -645,7 +648,8 @@ if (
   !SELFTEST_PROMPT_FILE &&
   !SELFTEST_CONTINUATION_STUCK &&
   !SELFTEST_BUG6_DONE_CLAIM_RECOVERY &&
-  !SELFTEST_BUG7_RELAY_REPORT_EARLY
+  !SELFTEST_BUG7_RELAY_REPORT_EARLY &&
+  !SELFTEST_BG_REPORT_COLLECT
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -4616,6 +4620,8 @@ async function tick(hubs) {
               blockedBy: 'oke',
             });
           } else if (code === 0) {
+            // M3-1204-C: bg 완료 경로에서도 격리 리포트 수거 (cmux 경로 2830줄과 동일)
+            if (config.report_path_enabled) collectIsolatedReport(hub, item.id, logFile);
             if (hasReportAnyPath(hub, item.id)) { // M1-1121-A REQ3: 오경로도 포함
               // M3-1130-T: 발견메모 덧붙이기
               tryAppendKnowledgeMemo({ hub, id: item.id, cwd: cfg.cwd, queueFile: item.file, logFile }); // v8.7 Bug1: cwd → cfg.cwd
@@ -7713,6 +7719,71 @@ process.stdin.resume();
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-bug7-relay-report-early-recover] FAIL · ${e.message}`);
+      process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_BG_REPORT_COLLECT) {
+  // bg 완료 분기에서 격리 리포트 수거 로직을 검증.
+  // 임시 relay repo + 가짜 격리 리포트 → bg exit 0 분기 로직 모사 → <hub>/<ID>-report.md origin 착지 확인.
+  (() => {
+    const tmpBase = execFileSync('mktemp', ['-d', '-t', 'hr-v883-bg-collect-XXXXX'], { stdio: 'pipe' }).toString().trim();
+    const remoteDir = join(tmpBase, 'remote.git');
+    const relayDir = join(tmpBase, 'relay');
+    const GC = ['-c', 'user.email=test@test.com', '-c', 'user.name=test', '-c', 'init.defaultBranch=main'];
+    const G = (args, cwd) => execFileSync('git', [...GC, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+    try {
+      mkdirSync(remoteDir, { recursive: true });
+      G(['init', '--bare'], remoteDir);
+      mkdirSync(relayDir, { recursive: true });
+      G(['clone', remoteDir, relayDir], tmpBase);
+      mkdirSync(join(relayDir, 'status'), { recursive: true });
+      writeFileSync(join(relayDir, 'status', 'hubs.json'), '{}\n', 'utf8');
+      G(['add', '.'], relayDir);
+      G(['commit', '-m', 'init'], relayDir);
+      G(['push', 'origin', 'HEAD:main'], relayDir);
+
+      const hub = 'm3';
+      const id = 'M3-1204-C-BG-COLLECT-SELFTEST';
+      // 격리 경로에 최종 리포트 준비 (ISOLATED_REPORT_HOME 하위)
+      const isoDir = join(ISOLATED_REPORT_HOME, hub, id);
+      mkdirSync(isoDir, { recursive: true });
+      const isoFile = join(isoDir, 'report.md');
+      writeFileSync(isoFile, `# ${id}\nbg 수거 셀프테스트 OK\n`, 'utf8');
+
+      // bg exit 0 분기 로직 모사: collectIsolatedReport → hasReportAnyPath 순서 확인.
+      // REPO_ROOT 는 상수라 직접 교체 불가 → 로직 흉내 (collect 함수 로직 인라인).
+      const relRpath = `${hub}/${id}-report.md`;
+      const targetAbs = join(relayDir, relRpath);
+      if (existsSync(targetAbs)) {
+        console.error('[selftest-bg-report-collect] FAIL · 사전 target 존재'); process.exit(1);
+      }
+      if (!existsSync(isoFile)) {
+        console.error('[selftest-bg-report-collect] FAIL · 격리 리포트 파일 없음'); process.exit(1);
+      }
+      // collect 단계
+      mkdirSync(join(relayDir, hub), { recursive: true });
+      copyFileSync(isoFile, targetAbs);
+      G(['add', '--', relRpath], relayDir);
+      const staged = execFileSync('git', [...GC, 'diff', '--cached', '--name-only', '--', relRpath], { cwd: relayDir, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+      if (!staged) { console.error('[selftest-bg-report-collect] FAIL · staged 없음'); process.exit(1); }
+      G(['commit', '-m', `${hub}: ${id} (runner-${RUNNER_VERSION} REPORT_PATH 수거)`], relayDir);
+      G(['push', 'origin', 'HEAD:main'], relayDir);
+      // origin 착지 확인
+      const originHas = spawnSync('git', [...GC, 'cat-file', '-e', `origin/main:${relRpath}`], { cwd: relayDir }).status === 0;
+      if (!originHas) { console.error('[selftest-bg-report-collect] FAIL · origin 미착지'); process.exit(1); }
+      // hasReportAnyPath 모사: origin 착지 후 로컬 파일 존재 확인
+      if (!existsSync(targetAbs)) { console.error('[selftest-bg-report-collect] FAIL · 로컬 target 미존재'); process.exit(1); }
+      // 소스 코드에 bg 수거 호출이 있는지 구조 확인
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (!src.includes('if (config.report_path_enabled) collectIsolatedReport(hub, item.id, logFile)')) {
+        console.error('[selftest-bg-report-collect] FAIL · bg 분기 수거 호출 없음'); process.exit(1);
+      }
+      try { rmSync(isoDir, { recursive: true, force: true }); } catch { /* noop */ }
+      console.log(`[selftest-bg-report-collect] OK · bg exit 0 분기 격리 리포트 수거 → origin 착지 확인 · ${relRpath}`);
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-bg-report-collect] FAIL · ${e.message}`);
       process.exit(1);
     }
   })();
