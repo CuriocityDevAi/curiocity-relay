@@ -35,6 +35,7 @@ function badgeClass(stt) {
   if (stt === '확인됨') return 'row-badge b-verified';
   if (stt === '추가 확인 필요') return 'row-badge b-recheck';
   if (stt === '걸어 봄') return 'row-badge b-walked';
+  if (stt === '미승인') return 'row-badge b-unapproved'; // R067 (M2-1204-I)
   return 'row-badge b-none';
 }
 

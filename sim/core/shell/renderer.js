@@ -731,7 +731,7 @@ function renderMap() {
     'data-testid-end-path': 'end-path-btn',
     disabled: state.steps.length === 0,
     title: state.steps.length === 0 ? '걸은 단계가 없어요' : '지금 경로를 종료하고 승인을 활성화해요',
-    onClick: () => { if (state.steps.length > 0) endPath({ save: false }); },
+    onClick: () => { if (state.steps.length > 0) endPath({ save: true, savedAs: '미승인' }); },
   }, '경로 종료');
 
   const head = h('div', { class: 'map-head' }, [

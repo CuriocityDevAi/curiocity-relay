@@ -2,8 +2,11 @@
 // 설계심 셸 — 버튼 · 토글 · 팝업 · 말풍선 입력.
 
 function renderPathPopover() {
-  const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0 };
-  for (const p of state.paths) counts[state.pathStatuses[p.id] ?? '미확인']++;
+  const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0, '미승인': 0 };
+  for (const p of state.paths) {
+    const stt = state.pathStatuses[p.id] ?? '미확인';
+    if (stt in counts) counts[stt]++; else counts['미확인']++;
+  }
   const chip = (lbl, n, cls) => h('span', { class: 'filter-chip row-badge ' + cls }, lbl + ' ' + n);
   // M0-1130-AJ REQ 4: 선택된 경로의 cells 미리보기 + 걸은 칸 (현재 step 만큼) 굵게.
   const curPath = state.paths.find((p) => p.id === state.pathId);
@@ -33,6 +36,7 @@ function renderPathPopover() {
       chip('확인됨', counts['확인됨'], 'b-verified'),
       chip('추가 확인 필요', counts['추가 확인 필요'], 'b-recheck'),
       chip('걸어 봄', counts['걸어 봄'], 'b-walked'),
+      chip('미승인', counts['미승인'], 'b-unapproved'),
       chip('미확인', counts['미확인'], 'b-none'),
     ]),
     h('div', { class: 'path-rows' },
@@ -474,7 +478,7 @@ function renderEndSuggestBanner() {
     h('button', {
       class: 'end-suggest-btn primary',
       'data-testid-end-suggest-yes': '1',
-      onClick: () => { state.endSuggest = false; endPath({ save: false }); },
+      onClick: () => { state.endSuggest = false; endPath({ save: true, savedAs: '미승인' }); },
     }, '종료'),
     h('button', {
       class: 'end-suggest-btn',
