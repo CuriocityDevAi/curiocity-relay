@@ -441,10 +441,10 @@
     height:10px; cursor:ns-resize; display:flex; align-items:center; justify-content:center;
     user-select:none; flex:0 0 auto; margin-top:2px;
   }
-  .map-resize-handle-bar { width:40px; height:3px; border-radius:2px; background:#C9C9C4; pointer-events:none; }
-  .map-resize-handle:hover .map-resize-handle-bar { background:#1F4FB8; }
+  .map-resize-handle-bar { width:40px; height:3px; border-radius:2px; background:var(--color-border); pointer-events:none; }
+  .map-resize-handle:hover .map-resize-handle-bar { background:var(--color-accent); }
   /* R065: 미매핑 행 첫 번째 step# 뱃지. */
-  .map-unmapped-num { font-weight:700; color:#1C1C1A; font-family:ui-monospace,Menlo,monospace; }
+  .map-unmapped-num { font-weight:700; color:var(--color-fg); font-family:ui-monospace,Menlo,monospace; }
   .map-box {
     flex:none; min-width:74px; max-width:150px; padding:3px 6px;
     border:1px solid #E2E2DE; border-radius:6px; background:#FAFAF6;
@@ -465,6 +465,7 @@
   /* V-2 (M3-1202-F): 의미 색 변수만 — hex 직접 금지. */
   /* R064: walked(초록) 진하게 · R1 신설 */
   :root {
+    --color-border: #C9C9C4; --color-accent: #1F4FB8; --color-fg: #1C1C1A;
     --chip-walked-bg: #2F6B3A; --chip-walked-border: #1C4F1C; --chip-walked-fg: #FFFFFF;
     --row-walked-bg: #D2E8CB;
     --chip-expected-bg: #FFF4D1; --chip-expected-border: #E2A100; --chip-expected-fg: #7A5A00;
