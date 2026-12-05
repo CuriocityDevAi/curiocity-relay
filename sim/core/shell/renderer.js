@@ -648,7 +648,224 @@ function attachCrossLaneScrollListeners() {
   });
 }
 
+// M0-1206-C · 설계심 v-lite R1: `renderMap()` 호환 입구. 실제 렌더는 `renderTimeline()`.
+//   plan `plans/sim-vlite-20261206.md` §1·§2·§7-R1: scenario/viewSeg/맵 숨김, 두 줄(위=POS·아래=CD) 타임라인.
+//   app.js (수정 금지 파일) 가 `renderMap()` 를 호출하므로 이 이름은 유지.
 function renderMap() {
+  return renderTimeline();
+}
+
+// v-lite R1 timeline helpers — 아래 renderMap_frozen() 은 scenario/map 시대 코드 (코드 유지 · 호출 안 함).
+
+// 화면 id → YAML name 조회. 없으면 null.
+function timelineScreenName(screens, step) {
+  if (!step || !step.screen) return null;
+  const s = screens.find((x) => x.app === step.app && x.id === step.screen);
+  return s ? (s.name || s.id) : null;
+}
+
+// 버튼 라벨 조회 — testid 매칭 액션의 label. 없으면 null (미매핑).
+function timelineActionLabel(screens, step) {
+  if (!step || !step.testid) return null;
+  for (const s of screens) {
+    if (s.app !== step.app) continue;
+    const walk = (acts) => {
+      for (const a of acts) {
+        const tids = Array.isArray(a.testids) ? a.testids : [];
+        if (tids.includes(step.testid)) return a.label || a.id;
+        if (Array.isArray(a.children)) {
+          const r = walk(a.children);
+          if (r) return r;
+        }
+      }
+      return null;
+    };
+    const r = walk(Array.isArray(s.actions) ? s.actions : []);
+    if (r) return r;
+  }
+  return null;
+}
+
+function timelineHumanizeTestid(tid) {
+  if (!tid) return '';
+  return tid.replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+function timelineHasBubbleForStep(bubbles, n) {
+  return Array.isArray(bubbles) && bubbles.some((b) => b.step === n);
+}
+
+function renderTimelineChip(step, screens, bubbles, historic) {
+  const screenName = timelineScreenName(screens, step) || step.screen || '—';
+  const btnLabel = timelineActionLabel(screens, step);
+  const isUnmapped = !btnLabel;
+  const buttonText = isUnmapped
+    ? ('(미매핑: ' + (step.testid || '?') + ')')
+    : btnLabel;
+  const hasBub = timelineHasBubbleForStep(bubbles, step.n);
+  return h('div', {
+    class: 'timeline-chip'
+      + (isUnmapped ? ' timeline-chip-unmapped' : ' timeline-chip-mapped')
+      + (historic ? ' timeline-chip-historic' : ''),
+    'data-testid-timeline-chip': step.app + ':' + step.n,
+    'data-step-n': String(step.n),
+    'data-step-app': step.app,
+    'data-step-screen': step.screen || '',
+    'data-mapped': isUnmapped ? '0' : '1',
+    'data-historic': historic ? '1' : '0',
+    title: '#' + step.n + ' · ' + screenName + ' · ' + buttonText,
+  }, [
+    h('span', { class: 'timeline-chip-n' }, String(step.n)),
+    h('span', { class: 'timeline-chip-sep' }, '·'),
+    h('span', { class: 'timeline-chip-screen' }, screenName),
+    h('span', { class: 'timeline-chip-sep' }, '·'),
+    h('span', { class: 'timeline-chip-btn' }, timelineHumanizeTestid(buttonText) || buttonText),
+    hasBub ? h('span', { class: 'timeline-chip-bubble', 'data-testid-timeline-bubble': String(step.n), title: '말풍선' }, '💬') : null,
+  ]);
+}
+
+function renderTimelineRow(label, laneApp, steps, screens, bubbles, historic) {
+  const rowSteps = (Array.isArray(steps) ? steps : []).filter((s) => s && s.app === laneApp);
+  const chips = rowSteps.map((s) => renderTimelineChip(s, screens, bubbles, historic));
+  return h('div', {
+    class: 'timeline-row' + (historic ? ' timeline-row-historic' : ' timeline-row-live'),
+    'data-testid-timeline-row': laneApp + (historic ? ':history' : ':live'),
+    'data-lane-app': laneApp,
+  }, [
+    h('div', { class: 'timeline-row-label' }, label),
+    h('div', {
+      class: 'timeline-row-chips',
+      'data-testid-timeline-chips': laneApp + (historic ? ':history' : ':live'),
+    }, chips.length === 0 ? [h('div', { class: 'timeline-row-empty' }, '—')] : chips),
+  ]);
+}
+
+function renderTimeline() {
+  const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
+
+  // v-lite §1 "testMode:'free' 고정" — ctx 조립부에서 자유 상수화.
+  state.testMode = 'free';
+
+  // A4 헌장: 코어는 앱 id 를 몰라야 한다. 레인 순서·라벨은 매니페스트(selected_lanes)에서.
+  //   `selectedApps()` 는 state.js 가 state.appIds 로 필터한 app 객체 배열을 반환한다.
+  const lanes = (typeof selectedApps === 'function') ? selectedApps() : [];
+
+  const title = h('span', { class: 'map-title timeline-title' }, '타임라인');
+
+  // §4-F · "지금 코드 ∣ 변경 건 ▾" 자리표시자 (R3 에서 데이터 연결).
+  const changePick = h('div', {
+    class: 'timeline-change-pick',
+    'data-testid-change-pick': '1',
+    role: 'group',
+    'aria-label': '변경 건 보기',
+  }, [
+    h('button', {
+      class: 'timeline-base-btn on',
+      'data-testid-base-view': '1',
+      'aria-pressed': 'true',
+      title: '지금 코드 (기본값 · R1 자리표시자)',
+      onClick: () => {},
+    }, '지금 코드'),
+    h('button', {
+      class: 'timeline-change-btn',
+      'data-testid-change-pick-toggle': '1',
+      'aria-disabled': 'true',
+      title: '변경 건 드롭다운 — R3 에서 데이터 연결',
+      onClick: () => {},
+    }, '변경 건 ▾'),
+  ]);
+
+  // R067 유지 (scenario 분기 제거) — 경로 종료 버튼은 자유 모드 전용.
+  const endPathBtn = h('button', {
+    class: 'map-end-path-btn' + (state.steps.length === 0 ? ' disabled' : ''),
+    'data-testid-end-path': 'end-path-btn',
+    disabled: state.steps.length === 0,
+    title: state.steps.length === 0 ? '걸은 단계가 없어요' : '지금 경로를 종료하고 승인을 활성화해요',
+    onClick: () => {
+      if (state.steps.length === 0) return;
+      endPath({ save: true, savedAs: '미승인' });
+    },
+  }, '경로 종료');
+
+  const collapseBtn = h('button', {
+    class: 'map-collapse',
+    'data-testid-map-collapse': state.mapOpen ? 'collapse' : 'expand',
+    'aria-expanded': String(state.mapOpen),
+    onClick: () => { state.mapOpen = !state.mapOpen; render(); },
+  }, state.mapOpen ? '⌃ 접기' : '⌄ 펼치기');
+
+  const head = h('div', { class: 'map-head timeline-head' }, [
+    h('div', { class: 'map-head-left timeline-head-left' }, [title, changePick]),
+    h('div', { class: 'map-head-right timeline-head-right' }, [endPathBtn, collapseBtn]),
+  ]);
+
+  if (!state.mapOpen) {
+    const summary = '단계 ' + state.steps.length + ' 개 걸음';
+    return h('section', { class: 'map-wrap timeline-wrap', 'aria-label': '타임라인 · 접힘' }, [
+      head,
+      h('div', { class: 'map-collapsed-line timeline-collapsed-line', 'data-testid-timeline-summary': 'summary' }, summary),
+    ]);
+  }
+
+  // §2-1~2-3: 매니페스트 선언 순서로 레인 한 줄씩 (POS 위 · CD 아래 는 매니페스트가 결정).
+  const liveRows = h('div', {
+    class: 'timeline-rows timeline-rows-live',
+    'data-testid-timeline-live': '1',
+  }, lanes.map((app) =>
+    renderTimelineRow(app.label || app.id, app.id, state.steps, screens, state.bubbles, false)
+  ));
+
+  // §6-⑥ "마지막으로 종료한 경로" 줄 유지 + [이 경로 승인] [버리기].
+  let historyRows = null;
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  if (lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0) {
+    const histBubs = Array.isArray(lastHist.bubbles) ? lastHist.bubbles : [];
+    historyRows = h('div', {
+      class: 'timeline-rows timeline-rows-history',
+      'data-testid-timeline-history': '1',
+    }, [
+      h('div', { class: 'timeline-history-head' }, [
+        h('span', { class: 'timeline-history-title' }, '마지막으로 종료한 경로'),
+        h('div', { class: 'timeline-history-actions' }, [
+          h('button', {
+            class: 'timeline-history-approve' + (state.approved ? ' done' : ''),
+            'data-testid-timeline-approve': '1',
+            disabled: state.approved,
+            onClick: () => {
+              if (typeof approvePath === 'function') approvePath();
+            },
+          }, state.approved ? '승인됨 ✓' : '이 경로 승인'),
+          h('button', {
+            class: 'timeline-history-discard',
+            'data-testid-timeline-discard': '1',
+            onClick: () => {
+              if (state.pathHistory[state.pathId]) {
+                state.pathHistory[state.pathId].pop();
+                if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
+              }
+              state.pathEnded = false;
+              state.approved = false;
+              render();
+            },
+          }, '버리기'),
+        ]),
+      ]),
+      ...lanes.map((app) =>
+        renderTimelineRow(app.label || app.id, app.id, lastHist.steps, screens, histBubs, true)
+      ),
+    ]);
+  }
+
+  return h('section', {
+    class: 'map-wrap timeline-wrap',
+    'aria-label': '타임라인 · 펼침',
+    'data-testid-timeline-wrap': '1',
+  }, [head, liveRows, historyRows]);
+}
+
+// v-lite §1-A · 동결 코드 (삭제 금지 · 호출 안 함). 이름만 renderMap_frozen 으로 분리.
+function renderMap_frozen() {
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음', cells: [] };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
 
