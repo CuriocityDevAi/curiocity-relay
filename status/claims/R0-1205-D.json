@@ -1,7 +1,7 @@
 {
   "id": "R0-1205-D",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-05T06:04:19.259Z",
-  "note": "runner-v8.8.3 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1205-D.log"
+  "state": "done",
+  "at": "2026-12-05T06:24:28.799Z",
+  "note": "runner-v8.8.3 bg exit 0 · 리포트 확인 r0/R0-1205-D-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1205-D.log · report_src=isolated"
 }
