@@ -184,6 +184,12 @@ const state = {
   // M0-1205-B: 경로 종료 시 기준이 없을 때 힌트 토스트.
   scenarioNoRefHint: false,
   _noRefHintTimer: null,
+  // R-γ3: 시나리오 경로 안내
+  scenarioExpectedIds: [],           // approved trace → 순서 있는 actionId 목록
+  scenarioHasRef: false,             // 기준 경로 존재 여부
+  scenarioOffPathBar: false,         // "경로를 벗어났습니다" 알림 막대
+  scenarioDoneShown: false,          // 완주 팝업 중복 방지
+  scenarioTestidToActionId: new Map(), // (app:testid) → actionId 빠른 조회
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
