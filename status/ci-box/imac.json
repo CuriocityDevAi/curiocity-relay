@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-05T23:21:34Z",
+  "ts": "2026-12-05T23:26:40Z",
   "uptime": {
-    "uptime_secs": 884981,
-    "load_1": 3.79,
-    "load_5": 2.05,
-    "load_15": 1.71
+    "uptime_secs": 885287,
+    "load_1": 3.87,
+    "load_5": 2.78,
+    "load_15": 2.1
   },
   "memory": {
-    "free_pct": 43,
+    "free_pct": 52,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
@@ -21,11 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "flow-tests",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "fix/m2-1206-b-artifact-retention",
+        "event_name": "pull_request",
+        "pr": "344",
+        "started_at": "2026-12-05T23:26:08Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 104,
+    "latency_ms": 133,
     "reachable": true
   },
   "netspeed": {
