@@ -264,6 +264,7 @@ ${lsLines}
     window.__SIM_BASE__ = ${JSON.stringify('/' + base + '/')};
   })();
   </script>
+  <script src="/vendor/html-to-image.js"></script>
   <script src="/bridge.js" data-app="${base}"></script>
 `;
   html = html.replace('</head>', preload + '</head>');
@@ -326,6 +327,17 @@ for (const app of (config.apps ?? [])) {
       console.log(`[assemble][proposal:${pid}] 복사·재작성 완료 (sourceDist)`);
     }
   }
+}
+
+// ── vendor 복사 (sim/core/bridge/vendor → outDir/vendor) ─────────────────────
+const vendorSrc = path.resolve(REPO_ROOT, 'sim/core/bridge/vendor');
+const vendorDest = path.join(outDir, 'vendor');
+if (fs.existsSync(vendorSrc)) {
+  fs.mkdirSync(vendorDest, { recursive: true });
+  for (const f of fs.readdirSync(vendorSrc)) {
+    fs.copyFileSync(path.join(vendorSrc, f), path.join(vendorDest, f));
+  }
+  console.log('[assemble] vendor 복사 완료');
 }
 
 // ── bridge.js 복사 ────────────────────────────────────────────────────────────

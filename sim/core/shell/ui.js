@@ -397,7 +397,21 @@ function renderComponentPopup(card) {
   if (!card) return null;
   const cap = card.capture;
 
-  const miniScreen = h('div', { class: 'unmapped-popup-screen', 'data-testid-unmapped-popup-screen': 'screen' });
+  // R3: captureUrl 있으면 실제 사진 + 빨간 네모, 없으면 빈 바탕 + 빨간 네모.
+  const screenDiv = h('div', {
+    class: 'unmapped-popup-screen',
+    'data-testid-unmapped-popup-screen': 'screen',
+    style: cap && cap.captureUrl ? 'height:auto' : '',
+  });
+  if (cap && cap.captureUrl) {
+    const img = h('img', {
+      src: cap.captureUrl,
+      style: 'display:block;width:100%;height:auto;cursor:zoom-in',
+      title: '클릭 = 크게 보기',
+      onClick: () => window.open(cap.captureUrl, '_blank'),
+    });
+    screenDiv.appendChild(img);
+  }
   if (cap && cap.normRect) {
     const r = cap.normRect;
     const indicator = h('div', {
@@ -409,7 +423,7 @@ function renderComponentPopup(card) {
         height: Math.max(r.h * 100, 4).toFixed(1) + '%',
       },
     });
-    miniScreen.appendChild(indicator);
+    screenDiv.appendChild(indicator);
   }
 
   const kv = (k, v) => [
@@ -427,7 +441,7 @@ function renderComponentPopup(card) {
       onClick: () => { state.unmappedCardPopup = null; render(); },
     }, '✕'),
     h('div', { class: 'unmapped-popup-title' }, '컴포넌트 보기 · #' + card.step),
-    miniScreen,
+    screenDiv,
     h('div', { class: 'unmapped-popup-kv' }, [
       ...kv('화면', (card.app || '—') + (card.screen ? ' · ' + card.screen : '')),
       ...kv('요소 종류', cap?.elementKind || '—'),

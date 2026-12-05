@@ -248,6 +248,38 @@ function safeJoin(baseDir, relPath) {
   return full;
 }
 
+// R3: captures/ 폴더 최근 200장 초과 시 오래된 것부터 삭제.
+function pruneCapturesDir(capturesRoot) {
+  if (!fs.existsSync(capturesRoot)) return;
+  const files = [];
+  for (const dateDir of fs.readdirSync(capturesRoot).sort()) {
+    const full = path.join(capturesRoot, dateDir);
+    try { if (!fs.statSync(full).isDirectory()) continue; } catch { continue; }
+    for (const f of fs.readdirSync(full).sort()) files.push(path.join(full, f));
+  }
+  if (files.length > 200) {
+    for (const f of files.slice(0, files.length - 200)) {
+      try { fs.unlinkSync(f); } catch { /* ignore */ }
+    }
+  }
+}
+
+// ── img-proxy ────────────────────────────────────────────────────────────────
+// GET /img-proxy?url=<https URL>
+// 허용 호스트: manifest.proxy_hosts[] 또는 기본 ['images.storeport.app']
+// 403: 비허용 호스트 · 400: http(s) 외 스킴 · 5MB 초과 시 중단 · LRU 캐시 200개.
+const PROXY_ALLOWED_HOSTS = Array.isArray(CONFIG.proxy_hosts) && CONFIG.proxy_hosts.length > 0
+  ? CONFIG.proxy_hosts
+  : ['images.storeport.app'];
+const PROXY_MAX_SIZE = 5 * 1024 * 1024; // 5MB
+const _proxyCache = new Map(); // url → { buf, ct }
+function proxyEvict() {
+  if (_proxyCache.size > 200) {
+    const oldest = _proxyCache.keys().next().value;
+    _proxyCache.delete(oldest);
+  }
+}
+
 // mountPath 가 선언된 레인 → 매칭 함수. 어떤 lane 이든 mountPath 기반 lookup.
 function findLaneByMountPath(urlPath) {
   for (const app of (CONFIG.apps ?? [])) {
@@ -278,6 +310,70 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Headers': '*',
     });
     res.end();
+    return;
+  }
+
+  // ── img-proxy (캡처 라이브러리용 CORS 우회) ──────────────────────────────
+  if (method === 'GET' && urlPath === '/img-proxy') {
+    const targetUrl = query.url ?? '';
+    const CORS_HDRS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public,max-age=60' };
+    // 스킴 검사
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      res.writeHead(400, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'url must be http or https' }));
+      return;
+    }
+    let parsed;
+    try { parsed = new URL(targetUrl); } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'invalid url' }));
+      return;
+    }
+    if (!PROXY_ALLOWED_HOSTS.includes(parsed.hostname)) {
+      res.writeHead(403, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'host not allowed' }));
+      return;
+    }
+    // 캐시 히트
+    if (_proxyCache.has(targetUrl)) {
+      const { buf, ct } = _proxyCache.get(targetUrl);
+      _proxyCache.delete(targetUrl);
+      _proxyCache.set(targetUrl, { buf, ct }); // LRU: 맨 뒤로
+      res.writeHead(200, { 'Content-Type': ct, ...CORS_HDRS });
+      res.end(buf);
+      return;
+    }
+    // 업스트림 fetch (node 18+ 내장 fetch)
+    try {
+      const upstream = await fetch(targetUrl, { signal: AbortSignal.timeout(10000) });
+      if (!upstream.ok) {
+        res.writeHead(upstream.status, { 'Content-Type': 'application/json', ...CORS_HDRS });
+        res.end(JSON.stringify({ error: 'upstream error', status: upstream.status }));
+        return;
+      }
+      const ct = upstream.headers.get('content-type') ?? 'application/octet-stream';
+      const chunks = [];
+      let total = 0;
+      let tooLarge = false;
+      for await (const chunk of upstream.body) {
+        total += chunk.length;
+        if (total > PROXY_MAX_SIZE) { tooLarge = true; break; }
+        chunks.push(chunk);
+      }
+      if (tooLarge) {
+        res.writeHead(413, { 'Content-Type': 'application/json', ...CORS_HDRS });
+        res.end(JSON.stringify({ error: 'resource too large' }));
+        return;
+      }
+      const buf = Buffer.concat(chunks);
+      _proxyCache.set(targetUrl, { buf, ct });
+      proxyEvict();
+      res.writeHead(200, { 'Content-Type': ct, ...CORS_HDRS });
+      res.end(buf);
+    } catch (err) {
+      res.writeHead(502, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'fetch failed', detail: String(err) }));
+    }
     return;
   }
 
@@ -404,6 +500,37 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 상태·말풍선·승인 저장 API
+  // R3: 화면 캡처 저장 — bridge 가 pointerdown 직후 POST.
+  //   Body: { app, testid, dataUrl, normRect }
+  //   응답: { ok:true, captureUrl:"/captures/YYYY-MM-DD/step-testid.jpg" }
+  if (method === 'POST' && urlPath === '/captures') {
+    const body = await readBody(req);
+    if (!body || typeof body.dataUrl !== 'string') {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'missing dataUrl' }));
+      return;
+    }
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const captDir = path.join(OUT_DIR, 'captures', dateStr);
+    fs.mkdirSync(captDir, { recursive: true });
+    const safeTestid = String(body.testid || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+    const ext = body.dataUrl.startsWith('data:image/jpeg') ? 'jpg' : 'png';
+    const filename = safeTestid + '.' + ext;
+    const filePath = path.join(captDir, filename);
+    const b64 = body.dataUrl.split(',')[1] ?? '';
+    if (!b64) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'invalid dataUrl' }));
+      return;
+    }
+    fs.writeFileSync(filePath, Buffer.from(b64, 'base64'));
+    pruneCapturesDir(path.join(OUT_DIR, 'captures'));
+    const captureUrl = '/captures/' + dateStr + '/' + filename;
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, captureUrl }));
+    return;
+  }
+
   if (method === 'POST' && urlPath === '/sim/inbox') {
     const body = await readBody(req);
     const iso = new Date().toISOString().replace(/[:.]/g, '-');
