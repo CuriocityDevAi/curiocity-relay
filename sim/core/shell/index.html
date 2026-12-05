@@ -715,6 +715,30 @@
   .switch-dialog-btn.primary { background:#1F4FB8; color:#fff; border-color:#1F4FB8; }
   .switch-dialog-btn.danger { background:#FFE8DB; color:#7A1500; border-color:#C44D1F; }
   .switch-dialog-btn:hover { opacity:0.88; }
+  /* R-γ2: 시나리오 일치 팝업 · 토스트 */
+  .scenario-match-overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:40;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .scenario-match-dialog {
+    background:#fff; border-radius:12px; padding:20px 24px;
+    box-shadow:0 12px 32px rgba(0,0,0,.2); max-width:440px; width:92vw;
+    display:flex; flex-direction:column; gap:14px;
+  }
+  .scenario-match-body { font-size:13px; color:#1C1C1A; line-height:1.6; }
+  .scenario-match-row { display:flex; gap:8px; flex-wrap:wrap; }
+  .scenario-match-btn {
+    height:34px; padding:0 18px; border-radius:8px; font-size:13px; font-weight:600;
+    border:1px solid #C9C9C4; background:#fff; color:#1C1C1A; cursor:pointer;
+  }
+  .scenario-match-btn.primary { background:#1F4FB8; color:#fff; border-color:#1F4FB8; }
+  .scenario-match-btn:hover { opacity:0.88; }
+  .scenario-match-toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:#1C1C1A; color:#fff; border-radius:8px; padding:10px 18px;
+    font-size:13px; font-weight:500; z-index:50; white-space:nowrap;
+    box-shadow:0 4px 16px rgba(0,0,0,.3); pointer-events:none;
+  }
 </style>
 </head>
 <body>

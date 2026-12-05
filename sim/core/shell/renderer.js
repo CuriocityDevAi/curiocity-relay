@@ -725,13 +725,41 @@ function renderMap() {
     }, '전체'),
   ]);
 
-  // R4 R067: [경로 종료] 버튼 — 클릭하면 현 경로 고정·승인 활성.
+  // R4 R067 / R-γ2: [경로 종료] — 시나리오 모드면 레퍼런스 저장, 자유 모드면 일치 비교.
   const endPathBtn = h('button', {
     class: 'map-end-path-btn' + (state.steps.length === 0 ? ' disabled' : ''),
     'data-testid-end-path': 'end-path-btn',
     disabled: state.steps.length === 0,
     title: state.steps.length === 0 ? '걸은 단계가 없어요' : '지금 경로를 종료하고 승인을 활성화해요',
-    onClick: () => { if (state.steps.length > 0) endPath({ save: true, savedAs: '미승인' }); },
+    onClick: () => {
+      if (state.steps.length === 0) return;
+      if (state.testMode === 'scenario') {
+        // M0-1205-B: 시나리오 ref 저장 시에도 비-액션 제외.
+        const nonActionKeys = buildNonActionKeys();
+        saveScenarioRef(state.pathId, buildWalkFingerprint(state.steps, nonActionKeys));
+        endPath({ save: true, savedAs: '미승인' });
+      } else {
+        const snapshot = state.steps.slice();
+        endPath({ save: true, savedAs: '미승인' });
+        // M0-1205-B: 승인 파일 우선 · 비-액션 제외.
+        const nonActionKeys = buildNonActionKeys();
+        const match = findScenarioMatch(snapshot, state.paths, nonActionKeys);
+        if (match) {
+          state.scenarioMatchDialog = { pathId: match.id, pathTitle: match.title };
+          render();
+        } else if (hasNoRef(state.paths)) {
+          // M0-1205-B: 비교 기준이 아예 없으면 힌트.
+          state.scenarioNoRefHint = true;
+          if (state._noRefHintTimer) clearTimeout(state._noRefHintTimer);
+          state._noRefHintTimer = setTimeout(() => {
+            state.scenarioNoRefHint = false;
+            state._noRefHintTimer = null;
+            render();
+          }, 8000);
+          render();
+        }
+      }
+    },
   }, '경로 종료');
 
   const head = h('div', { class: 'map-head' }, [

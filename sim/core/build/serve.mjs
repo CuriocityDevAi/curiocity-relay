@@ -451,15 +451,34 @@ const server = http.createServer(async (req, res) => {
       names[app.id] = safeReadJson(fp) ?? {};
     }
     const pathsRaw = safeReadJson(path.join(APP_DIR, 'model/paths.json')) ?? null;
+    // M0-1205-B: path-status.json 로 경로 상태 덮어쓰기 — 새로고침 뒤에도 (성공) 유지.
+    const runtimeStatusMap = safeReadJson(path.join(INBOX_DIR, 'path-status.json')) ?? {};
     const paths = Array.isArray(pathsRaw?.paths)
-      ? pathsRaw.paths.slice(0, 25).map((p, i) => ({
-          id: p.id ?? ('P-' + String(i + 1).padStart(2, '0')),
-          title: p.title ?? p.name ?? ('경로 ' + (i + 1)),
-          status: p.status ?? '미확인',
-          cells: Array.isArray(p.cells) ? p.cells : [],
-          events: Array.isArray(p.events) ? p.events : [],
-        }))
+      ? pathsRaw.paths.slice(0, 25).map((p, i) => {
+          const pid = p.id ?? ('P-' + String(i + 1).padStart(2, '0'));
+          return {
+            id: pid,
+            title: p.title ?? p.name ?? ('경로 ' + (i + 1)),
+            status: runtimeStatusMap[pid]?.status ?? p.status ?? '미확인',
+            cells: Array.isArray(p.cells) ? p.cells : [],
+            events: Array.isArray(p.events) ? p.events : [],
+          };
+        })
       : null;
+    // M0-1205-B: 승인 파일 → 경로별 최근 trace (슬림: app+testid 만) — 비교 기준.
+    const approvalsDir = path.join(INBOX_DIR, 'approvals');
+    const approvedTraces = {};
+    if (fs.existsSync(approvalsDir)) {
+      for (const f of fs.readdirSync(approvalsDir).sort()) {
+        if (!f.endsWith('.json')) continue;
+        const data = safeReadJson(path.join(approvalsDir, f));
+        if (!data || !data.pathId || !Array.isArray(data.trace)) continue;
+        // 파일명 = ISO 타임스탬프 → 오름차순 sort → 마지막이 최신.
+        approvedTraces[data.pathId] = data.trace
+          .map(s => ({ app: s.app, testid: s.testid }))
+          .filter(s => s && s.app && s.testid);
+      }
+    }
     // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄) 데이터를 셸에 넘긴다.
     //   생성기 산출물(build/action-map.json) 을 그대로 전달 — 코어는 앱 구조 모름 (A4).
     const actionMap = safeReadJson(path.join(APP_DIR, 'build/action-map.json')) ?? null;
@@ -560,6 +579,7 @@ const server = http.createServer(async (req, res) => {
       app_build: appBuild,
       storeport_build: storeportBuild,
       action_map: actionMap,
+      approved_traces: approvedTraces,
     }));
     return;
   }
