@@ -256,7 +256,8 @@
   /* M0-1201-A v3: 경로 지도 — 위에 박스+칩+화살표. 접기 토글. M0-1201-B: 머리 한 줄 압축. */
   /* R060: 맵 박스 높이 수동 조절(대체: 12-03 결정 6 "두 줄 고정"). localStorage 복원은 app.js. */
   .map-wrap { background:#fff; border:1px solid #DADAD5; border-radius:10px; padding:4px 10px 6px; display:flex; flex-direction:column; gap:4px; resize:vertical; min-height:120px; max-height:70vh; overflow:auto; }
-  .map-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; min-height:28px; }
+  /* M0-1205-E: sticky+z-index:1 — [data-lanes-wrap](position:relative) 가 map-head 위로 올라타는 가림 버그 수정. */
+  .map-head { position:sticky; top:0; z-index:1; background:#fff; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; min-height:28px; }
   .map-head-left { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .map-head-right { display:flex; align-items:center; gap:6px; }
   .map-title { font-size:13px; font-weight:700; letter-spacing:.02em; }

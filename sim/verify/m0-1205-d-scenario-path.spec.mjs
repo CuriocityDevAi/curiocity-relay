@@ -1,5 +1,5 @@
 // sim/verify/m0-1205-d-scenario-path.spec.mjs
-// R-γ3 시나리오 경로 안내 실측 — M0-1205-D
+// R-γ3 시나리오 경로 안내 실측 — M0-1205-D/E
 // 선행: http://localhost:8197 가동 중 (sim-try.sh feat/sim-gamma3-scenario-path --sp-port 8096 --sim-port 8197)
 
 import { test, expect } from '@playwright/test';
@@ -42,14 +42,13 @@ async function waitShellReady(page) {
 }
 
 async function switchToScenarioMode(page) {
-  // 시나리오 모드로 전환. map-lane 이 포인터 이벤트를 가로챌 수 있으므로 JS 클릭 사용.
   await expect(page.locator('[data-testid-test-mode="scenario"]')).toBeVisible({ timeout: 5_000 });
-  await page.evaluate(() => document.querySelector('[data-testid-test-mode="scenario"]')?.click());
+  // M0-1205-E: 버튼 가림 버그 수정 후 실 클릭 사용.
+  await page.click('[data-testid-test-mode="scenario"]');
   await page.waitForFunction(() => window.__shell_state__?.testMode === 'scenario', null, { timeout: 3_000 });
-  // SwitchDialog 가 떠 있으면 확인.
   const switchConfirm = page.locator('[data-testid-switch-confirm="confirm"]');
   if (await switchConfirm.isVisible({ timeout: 500 }).catch(() => false)) {
-    await page.evaluate(() => document.querySelector('[data-testid-switch-confirm="confirm"]')?.click());
+    await switchConfirm.click();
     await page.waitForTimeout(300);
   }
 }
@@ -57,24 +56,73 @@ async function switchToScenarioMode(page) {
 async function selectFirstPath(page) {
   const pathToggle = page.locator('#btn-path-toggle');
   await expect(pathToggle).toBeVisible({ timeout: 5_000 });
-  // map-lane 이 포인터 이벤트를 가로챌 수 있으므로 JS 클릭 사용.
-  await page.evaluate(() => document.getElementById('btn-path-toggle')?.click());
+  // M0-1205-E: 버튼 가림 버그 수정 후 실 클릭 사용.
+  await pathToggle.click();
   await page.waitForTimeout(300);
   const pathRows = page.locator('.path-row');
   const cnt = await pathRows.count();
   if (cnt === 0) return false;
-  // 첫 번째 경로 행 JS 클릭.
-  await page.evaluate(() => document.querySelector('.path-row')?.click());
+  await pathRows.first().click();
   await page.waitForTimeout(400);
   return true;
 }
 
+// M0-1205-E: postMessage 주입 유지 — POS iframe 버튼은 sim:ui 브리지로만 통신하며
+// iframe 내부 testid 가 ref 경로 key 와 직접 매핑되지 않아 real frameLocator click 으로 대체 불가.
 async function injectStep(page, testid, appId = 'pos') {
   await page.evaluate(({ app, testid }) => {
     window.postMessage({ type: 'sim:ui', app, kind: 'click', testid, name: testid, screen: '/test', t: Date.now() }, '*');
   }, { app: appId, testid });
   await page.waitForTimeout(400);
 }
+
+// ── [0] 헤더 버튼 실클릭 — 가림 없음 (M0-1205-E) ────────────────────────────
+test('[0] 헤더 버튼 실클릭 — 가림 없음', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await waitShellReady(page);
+
+    // TEST TYPE 토글: 자유 / 시나리오
+    await page.click('[data-testid-test-mode="free"]');
+    await page.click('[data-testid-test-mode="scenario"]');
+    await page.waitForFunction(() => window.__shell_state__?.testMode === 'scenario', null, { timeout: 3_000 });
+
+    // 경로 선택 드롭다운 (#btn-path-toggle)
+    await page.click('#btn-path-toggle');
+    await page.waitForTimeout(200);
+    // 팝오버 표시 확인 후 닫기
+    const popoverVisible = await page.locator('.popover.paths').isVisible({ timeout: 1_000 }).catch(() => false);
+    console.log(`[0] 경로 팝오버 열림: ${popoverVisible}`);
+    await page.click('#btn-path-toggle');
+    await page.waitForTimeout(200);
+
+    // 보기 모드 토글 (선택된 액션만 / 전체)
+    await page.click('[data-testid-map-view="selected"]');
+    await page.click('[data-testid-map-view="all"]');
+
+    // 접기/펼치기 토글
+    await page.click('[data-testid-map-collapse]');
+    await page.waitForTimeout(200);
+    await page.click('[data-testid-map-collapse]');
+    await page.waitForTimeout(200);
+
+    // [경로 종료]: 단계 없으면 disabled — visible 만 확인
+    await expect(page.locator('[data-testid-end-path="end-path-btn"]')).toBeVisible();
+
+    // [이 경로 승인]: 경로 종료 전 disabled — visible 만 확인
+    await expect(page.locator('#btn-approve')).toBeVisible();
+
+    // [제안 ▾]: 항상 visible
+    await expect(page.locator('[aria-label="과거 제안 보기"]')).toBeVisible();
+
+    console.log(`[0] 헤더 버튼 실클릭 7/7 성공`);
+    await shot(page, '0-header-clicks');
+  } finally {
+    await ctx.close();
+  }
+});
 
 // ── [1] no-ref 안내: 기준 없으면 'no ref' 안내 ──────────────────────────────
 test('[1] no-ref 안내 — 기준 없는 시나리오 모드', async ({ browser }) => {
@@ -102,7 +150,7 @@ test('[1] no-ref 안내 — 기준 없는 시나리오 모드', async ({ browser
   }
 });
 
-// ── [2] 노랑 초기화 — localStorage ref → expected (노랑) 칩 ≥ 3 ─────────────
+// ── [2] 노랑 초기화 — localStorage ref → expected (노랑) 칩 = 기준 경로 액션 수 ─
 test('[2] 노랑 초기화 — ref 주입 후 expected 칩', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -121,11 +169,16 @@ test('[2] 노랑 초기화 — ref 주입 후 expected 칩', async ({ browser })
     await page.waitForFunction(() => window.__shell_state__?.scenarioHasRef === true, null, { timeout: 3_000 }).catch(() => {});
     await page.waitForTimeout(500);
 
-    // 노랑 expected 칩 확인.
-    const expectedChips = await page.locator('.map-chip.expected, [data-testid-map-action-next]').count().catch(() => 0);
     const hasRef = await page.evaluate(() => window.__shell_state__?.scenarioHasRef);
-    console.log(`[2] hasRef=${hasRef} expected 칩=${expectedChips}`);
     expect(hasRef).toBe(true);
+
+    // 노랑 expected 뱃지: .map-action-badge.badge-expected (실제 클래스).
+    const stateExpectedCount = await page.evaluate(() => window.__shell_state__?.scenarioExpectedIds?.length ?? 0);
+    const expectedBadges = await page.locator('.map-action-badge.badge-expected').count();
+    console.log(`[2] hasRef=${hasRef} badge-expected=${expectedBadges} state.expected=${stateExpectedCount}`);
+    expect(stateExpectedCount).toBeGreaterThan(0);
+    // 노랑 칩 수 = 기준 경로 액션 수 (state.scenarioExpectedIds 와 1:1).
+    expect(expectedBadges).toBe(stateExpectedCount);
 
     // '다음' 뱃지 확인.
     const nextBadge = page.locator('[data-testid-map-action-next]');
