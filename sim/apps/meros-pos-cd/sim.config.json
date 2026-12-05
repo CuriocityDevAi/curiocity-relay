@@ -160,6 +160,9 @@
     "PAY-PHONE-REENTER-01":         "번호 재입력",
     "PAY-PHONE-ASKAGAIN-01":        "번호 재묻기"
   },
+  "end_path": {
+    "return_screen": "1"
+  },
   "paths": [
     { "id": "P-01", "title": "기본 판매 · 현금" },
     { "id": "P-02", "title": "기본 판매 · QRIS" },

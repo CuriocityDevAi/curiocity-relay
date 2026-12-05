@@ -2,8 +2,11 @@
 // 설계심 셸 — 버튼 · 토글 · 팝업 · 말풍선 입력.
 
 function renderPathPopover() {
-  const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0 };
-  for (const p of state.paths) counts[state.pathStatuses[p.id] ?? '미확인']++;
+  const counts = { '확인됨': 0, '추가 확인 필요': 0, '걸어 봄': 0, '미확인': 0, '미승인': 0 };
+  for (const p of state.paths) {
+    const stt = state.pathStatuses[p.id] ?? '미확인';
+    if (stt in counts) counts[stt]++; else counts['미확인']++;
+  }
   const chip = (lbl, n, cls) => h('span', { class: 'filter-chip row-badge ' + cls }, lbl + ' ' + n);
   // M0-1130-AJ REQ 4: 선택된 경로의 cells 미리보기 + 걸은 칸 (현재 step 만큼) 굵게.
   const curPath = state.paths.find((p) => p.id === state.pathId);
@@ -33,6 +36,7 @@ function renderPathPopover() {
       chip('확인됨', counts['확인됨'], 'b-verified'),
       chip('추가 확인 필요', counts['추가 확인 필요'], 'b-recheck'),
       chip('걸어 봄', counts['걸어 봄'], 'b-walked'),
+      chip('미승인', counts['미승인'], 'b-unapproved'),
       chip('미확인', counts['미확인'], 'b-none'),
     ]),
     h('div', { class: 'path-rows' },
@@ -40,7 +44,16 @@ function renderPathPopover() {
         const stt = state.pathStatuses[p.id] ?? '미확인';
         return h('button', {
           class: 'path-row' + (p.id === state.pathId ? ' cur' : ''),
-          onClick: () => { state.pathId = p.id; state.pathOpen = false; render(); },
+          onClick: () => {
+          if (p.id === state.pathId) { state.pathOpen = false; render(); return; }
+          if (state.steps.length > 0) {
+            state.switchDialog = { intent: 'path', pending: { pathId: p.id } };
+            state.pathOpen = false;
+            render();
+          } else {
+            state.pathId = p.id; state.pathOpen = false; render();
+          }
+        },
         }, [
           h('span', { class: 'path-row-id' }, p.id),
           h('span', { class: 'path-row-title' }, p.title),
@@ -449,4 +462,80 @@ function renderComponentPopup(card) {
       ...kv('testid', card.testid),
     ]),
   ]);
+}
+
+// ── R4 (M2-1204-I) R067/R068 ─────────────────────────────────────────────────
+
+// "한 바퀴 끝났어요. 경로 종료할까요?" 제안 바 (강제 아님 · 10초 자동 사라짐).
+function renderEndSuggestBanner() {
+  if (!state.endSuggest) return null;
+  return h('div', {
+    class: 'end-suggest-bar',
+    'data-testid-end-suggest': 'end-suggest-bar',
+    role: 'status',
+  }, [
+    h('span', {}, '한 바퀴 끝났어요. 경로 종료할까요?'),
+    h('button', {
+      class: 'end-suggest-btn primary',
+      'data-testid-end-suggest-yes': '1',
+      onClick: () => { state.endSuggest = false; endPath({ save: true, savedAs: '미승인' }); },
+    }, '종료'),
+    h('button', {
+      class: 'end-suggest-btn',
+      'data-testid-end-suggest-no': '1',
+      onClick: () => { state.endSuggest = false; render(); },
+    }, '계속'),
+  ]);
+}
+
+// 모드 전환·시나리오 선택 전 확인 다이얼로그.
+// state.switchDialog = { intent:'mode'|'path', pending:{testMode?,pathId?} }
+function renderSwitchDialog() {
+  const d = state.switchDialog;
+  if (!d) return null;
+  return h('div', {
+    class: 'switch-dialog-overlay',
+    'data-testid-switch-dialog': 'overlay',
+    onClick: (e) => { if (e.target === e.currentTarget) { state.switchDialog = null; render(); } },
+  }, [
+    h('div', { class: 'switch-dialog' }, [
+      h('div', { class: 'switch-dialog-title' }, '지금 경로를 종료하고 저장할까요?'),
+      h('div', { class: 'switch-dialog-body' },
+        '진행 중 경로(' + (state.steps.length) + '단계)가 있어요. 저장하면 미승인으로 보관돼요.'),
+      h('div', { class: 'switch-dialog-row' }, [
+        h('button', {
+          class: 'switch-dialog-btn primary',
+          'data-testid-switch-save': '1',
+          onClick: () => {
+            endPath({ save: true, savedAs: '미승인' });
+            applySwitchPending(d);
+          },
+        }, '저장 후 전환'),
+        h('button', {
+          class: 'switch-dialog-btn danger',
+          'data-testid-switch-discard': '1',
+          onClick: () => {
+            endPath({ save: false });
+            applySwitchPending(d);
+          },
+        }, '버리고 전환'),
+        h('button', {
+          class: 'switch-dialog-btn',
+          'data-testid-switch-cancel': '1',
+          onClick: () => { state.switchDialog = null; render(); },
+        }, '취소'),
+      ]),
+    ]),
+  ]);
+}
+
+function applySwitchPending(d) {
+  state.switchDialog = null;
+  if (d.intent === 'mode' && d.pending.testMode != null) {
+    state.testMode = d.pending.testMode;
+  } else if (d.intent === 'path' && d.pending.pathId != null) {
+    state.pathId = d.pending.pathId;
+    state.pathOpen = false;
+  }
+  render();
 }
