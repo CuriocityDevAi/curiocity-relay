@@ -15,11 +15,11 @@ async function waitShellReady(page) {
   );
 }
 
-test('R-β1 map-title — 지도 제목이 "시나리오"', async ({ page }) => {
+test('R-β1 map-title — 지도 제목이 "TEST TYPE(테스트 유형)"', async ({ page }) => {
   await page.goto('/');
   await waitShellReady(page);
   await expect(page.locator('.map-title')).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('.map-title')).toHaveText('시나리오');
+  await expect(page.locator('.map-title')).toHaveText('TEST TYPE(테스트 유형)');
 });
 
 test('R-β1 lanes — 레인 2개 (매니페스트 기준)', async ({ page }) => {
