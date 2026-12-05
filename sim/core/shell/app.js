@@ -831,12 +831,22 @@ function refreshScenarioGuidance(pathId) {
   if (state.actionMap) {
     const { byApp } = buildActionIndex(state.actionMap.screens);
     const tmap = new Map();
+    // actionId → screenId 역인덱스 — 시나리오 경로 화면 자동 펼침용.
+    const actionToScreen = new Map();
     for (const [appId, tidMap] of byApp) {
       for (const [tid, hits] of tidMap) {
-        if (hits.length > 0) tmap.set(appId + ':' + tid, hits[0].actionId);
+        if (hits.length > 0) {
+          tmap.set(appId + ':' + tid, hits[0].actionId);
+          if (!actionToScreen.has(hits[0].actionId)) actionToScreen.set(hits[0].actionId, hits[0].screenId);
+        }
       }
     }
     state.scenarioTestidToActionId = tmap;
+    // R-γ3: expected 액션이 있는 화면 자동 펼침 — 접힌 화면에서는 뱃지가 보이지 않음.
+    for (const aid of ids) {
+      const sid = actionToScreen.get(aid);
+      if (sid) state.screenExpanded.add(sid);
+    }
   } else {
     state.scenarioTestidToActionId = new Map();
   }
