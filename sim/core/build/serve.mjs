@@ -280,6 +280,27 @@ function proxyEvict() {
   }
 }
 
+// 사설IP·로컬호스트 여부 판단 — SSRF 리다이렉트 차단용.
+function isPrivateHost(h) {
+  if (!h) return true;
+  const host = h.toLowerCase().replace(/^\[/, '').replace(/]$/, '');
+  if (host === 'localhost' || host === '0.0.0.0') return true;
+  const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const a = Number(v4[1]), b = Number(v4[2]);
+    if (a === 127) return true;
+    if (a === 10) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    return false;
+  }
+  if (host === '::1' || host === '::') return true;
+  if (/^f[cd]/i.test(host)) return true;
+  if (/^fe80/i.test(host)) return true;
+  return false;
+}
+
 // mountPath 가 선언된 레인 → 매칭 함수. 어떤 lane 이든 mountPath 기반 lookup.
 function findLaneByMountPath(urlPath) {
   for (const app of (CONFIG.apps ?? [])) {
@@ -343,9 +364,53 @@ const server = http.createServer(async (req, res) => {
       res.end(buf);
       return;
     }
-    // 업스트림 fetch (node 18+ 내장 fetch)
+    // 업스트림 fetch — redirect:'manual' 로 3xx 직접 처리 (SSRF 차단)
     try {
-      const upstream = await fetch(targetUrl, { signal: AbortSignal.timeout(10000) });
+      const upstream = await fetch(targetUrl, { signal: AbortSignal.timeout(10000), redirect: 'manual' });
+
+      // 3xx 리다이렉트: Location 을 허용목록·사설IP 재검사 후 1회만 추종
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const loc = upstream.headers.get('location') ?? '';
+        let locParsed;
+        try { locParsed = new URL(loc, targetUrl); } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json', ...CORS_HDRS });
+          res.end(JSON.stringify({ error: 'invalid redirect url' }));
+          return;
+        }
+        if (!/^https?:$/i.test(locParsed.protocol) ||
+            !PROXY_ALLOWED_HOSTS.includes(locParsed.hostname) ||
+            isPrivateHost(locParsed.hostname)) {
+          res.writeHead(403, { 'Content-Type': 'application/json', ...CORS_HDRS });
+          res.end(JSON.stringify({ error: 'redirect to disallowed host' }));
+          return;
+        }
+        // 허용된 호스트로 1회 추종 — 추가 리다이렉트 차단
+        const second = await fetch(locParsed.href, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        if (!second.ok) {
+          res.writeHead(second.status, { 'Content-Type': 'application/json', ...CORS_HDRS });
+          res.end(JSON.stringify({ error: 'upstream error after redirect', status: second.status }));
+          return;
+        }
+        const ct2 = second.headers.get('content-type') ?? 'application/octet-stream';
+        const chunks2 = []; let total2 = 0; let tooLarge2 = false;
+        for await (const chunk of second.body) {
+          total2 += chunk.length;
+          if (total2 > PROXY_MAX_SIZE) { tooLarge2 = true; break; }
+          chunks2.push(chunk);
+        }
+        if (tooLarge2) {
+          res.writeHead(413, { 'Content-Type': 'application/json', ...CORS_HDRS });
+          res.end(JSON.stringify({ error: 'resource too large' }));
+          return;
+        }
+        const buf2 = Buffer.concat(chunks2);
+        _proxyCache.set(targetUrl, { buf: buf2, ct: ct2 });
+        proxyEvict();
+        res.writeHead(200, { 'Content-Type': ct2, ...CORS_HDRS });
+        res.end(buf2);
+        return;
+      }
+
       if (!upstream.ok) {
         res.writeHead(upstream.status, { 'Content-Type': 'application/json', ...CORS_HDRS });
         res.end(JSON.stringify({ error: 'upstream error', status: upstream.status }));
