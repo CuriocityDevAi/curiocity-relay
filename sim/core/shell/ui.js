@@ -578,3 +578,13 @@ function renderScenarioMatchToast() {
     role: 'status',
   }, state.scenarioMatchToast);
 }
+
+// M0-1205-B: 경로 종료 시 비교 기준이 없을 때 힌트 (8초 자동 소멸).
+function renderScenarioNoRefHint() {
+  if (!state.scenarioNoRefHint) return null;
+  return h('div', {
+    class: 'scenario-match-toast',
+    'data-testid-scenario-no-ref-hint': 'no-ref-hint',
+    role: 'status',
+  }, '비교할 시나리오 경로가 아직 없습니다 — 시나리오 모드로 한 번 돌고 승인하면 다음부터 자동 비교됩니다');
+}

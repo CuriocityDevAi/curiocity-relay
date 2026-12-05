@@ -734,14 +734,28 @@ function renderMap() {
     onClick: () => {
       if (state.steps.length === 0) return;
       if (state.testMode === 'scenario') {
-        saveScenarioRef(state.pathId, buildWalkFingerprint(state.steps));
+        // M0-1205-B: 시나리오 ref 저장 시에도 비-액션 제외.
+        const nonActionKeys = buildNonActionKeys();
+        saveScenarioRef(state.pathId, buildWalkFingerprint(state.steps, nonActionKeys));
         endPath({ save: true, savedAs: '미승인' });
       } else {
         const snapshot = state.steps.slice();
         endPath({ save: true, savedAs: '미승인' });
-        const match = findScenarioMatch(snapshot, state.paths);
+        // M0-1205-B: 승인 파일 우선 · 비-액션 제외.
+        const nonActionKeys = buildNonActionKeys();
+        const match = findScenarioMatch(snapshot, state.paths, nonActionKeys);
         if (match) {
           state.scenarioMatchDialog = { pathId: match.id, pathTitle: match.title };
+          render();
+        } else if (hasNoRef(state.paths)) {
+          // M0-1205-B: 비교 기준이 아예 없으면 힌트.
+          state.scenarioNoRefHint = true;
+          if (state._noRefHintTimer) clearTimeout(state._noRefHintTimer);
+          state._noRefHintTimer = setTimeout(() => {
+            state.scenarioNoRefHint = false;
+            state._noRefHintTimer = null;
+            render();
+          }, 8000);
           render();
         }
       }

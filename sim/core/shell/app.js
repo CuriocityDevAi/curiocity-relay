@@ -212,6 +212,7 @@ async function loadConfig() {
   state.pathId = state.paths[0]?.id ?? null;
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
+  state.approvedTraces = cfg.approved_traces ?? {};
   // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
   //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
   state.actionMap = cfg.action_map ?? null;
@@ -679,14 +680,47 @@ root.addEventListener('keydown', (e) => {
 
 const _SIM_REF_PREFIX = '__sim_scenario_ref__';
 
-function buildWalkFingerprint(steps) {
+// M0-1205-B: 한국어 주격 조사 이/가 — 받침 있으면 이, 없으면 가.
+function subjectParticle(str) {
+  if (!str) return '이';
+  const last = str[str.length - 1];
+  const code = last.charCodeAt(0);
+  if (code < 0xAC00 || code > 0xD7A3) return '이';
+  return (code - 0xAC00) % 28 === 0 ? '가' : '이';
+}
+
+// M0-1205-B: excludeSet(app:testid) 에 있는 단계는 지문에서 제외 (액션 아님 단계 무시).
+function buildWalkFingerprint(steps, excludeSet) {
   const out = [];
   for (const s of steps) {
     if (!s.testid || !s.app) continue;
     const key = s.app + ':' + s.testid;
+    if (excludeSet && excludeSet.has(key)) continue;
     if (out.length === 0 || out[out.length - 1] !== key) out.push(key);
   }
   return out;
+}
+
+// M0-1205-B: state.nonActionIndex + state.nonActionResolved → 제외 집합.
+function buildNonActionKeys() {
+  const keys = new Set();
+  if (state.nonActionIndex) {
+    for (const [app, tidSet] of state.nonActionIndex) {
+      for (const tid of tidSet) keys.add(app + ':' + tid);
+    }
+  }
+  for (const key of state.nonActionResolved) keys.add(key);
+  return keys;
+}
+
+// M0-1205-B: 승인 파일 · localStorage 어느 경로에도 기준이 없으면 true.
+function hasNoRef(paths) {
+  for (const p of (paths || [])) {
+    const aTrace = state.approvedTraces?.[p.id];
+    if (Array.isArray(aTrace) && aTrace.length > 0) return false;
+    try { if (localStorage.getItem(_SIM_REF_PREFIX + p.id)) return false; } catch (_) {}
+  }
+  return true;
 }
 
 function saveScenarioRef(pathId, fingerprint) {
@@ -701,10 +735,16 @@ function loadScenarioRef(pathId) {
   } catch (_) { return null; }
 }
 
-function findScenarioMatch(steps, paths) {
-  const fp = buildWalkFingerprint(steps);
+// M0-1205-B: ① 승인 파일 기준 먼저 ② 없으면 localStorage. 비교 시 비-액션 단계 제외.
+function findScenarioMatch(steps, paths, nonActionKeys) {
+  const fp = buildWalkFingerprint(steps, nonActionKeys);
   if (fp.length === 0) return null;
   for (const p of (paths || [])) {
+    const aTrace = state.approvedTraces?.[p.id];
+    if (Array.isArray(aTrace) && aTrace.length > 0) {
+      const aFp = buildWalkFingerprint(aTrace, nonActionKeys);
+      if (aFp.length > 0 && aFp.length === fp.length && aFp.every((v, i) => v === fp[i])) return p;
+    }
     const ref = loadScenarioRef(p.id);
     if (!ref || ref.length !== fp.length) continue;
     if (ref.every((v, i) => v === fp[i])) return p;
@@ -722,7 +762,7 @@ async function confirmScenarioMatch() {
     status: '확인됨',
     trace: null,
   });
-  state.scenarioMatchToast = '시나리오 ' + d.pathTitle + '가 성공으로 업데이트되었습니다';
+  state.scenarioMatchToast = '시나리오 ' + d.pathTitle + subjectParticle(d.pathTitle) + ' 성공으로 업데이트되었습니다';
   state.scenarioMatchDialog = null;
   if (state._scenarioToastTimer) clearTimeout(state._scenarioToastTimer);
   state._scenarioToastTimer = setTimeout(() => {
@@ -950,10 +990,11 @@ function render() {
   slots.endSuggest.replaceChildren(...(endSuggestEl ? [endSuggestEl] : []));
   const switchDialogEl = renderSwitchDialog();
   slots.switchDialog.replaceChildren(...(switchDialogEl ? [switchDialogEl] : []));
-  // R-γ2: 시나리오 일치 팝업 + 토스트
+  // R-γ2: 시나리오 일치 팝업 + 토스트 + 기준 없음 힌트
   const smDialogEl = renderScenarioMatchDialog();
   const smToastEl = renderScenarioMatchToast();
-  const smChildren = [smDialogEl, smToastEl].filter(Boolean);
+  const smNoRefEl = renderScenarioNoRefHint();
+  const smChildren = [smDialogEl, smToastEl, smNoRefEl].filter(Boolean);
   slots.scenarioMatch.replaceChildren(...smChildren);
 }
 
