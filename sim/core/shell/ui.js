@@ -42,6 +42,7 @@ function renderPathPopover() {
     h('div', { class: 'path-rows' },
       state.paths.slice(0, 25).map((p) => {
         const stt = state.pathStatuses[p.id] ?? '미확인';
+        const titleSuffix = stt === '확인됨' ? ' (성공)' : '';
         return h('button', {
           class: 'path-row' + (p.id === state.pathId ? ' cur' : ''),
           onClick: () => {
@@ -56,7 +57,7 @@ function renderPathPopover() {
         },
         }, [
           h('span', { class: 'path-row-id' }, p.id),
-          h('span', { class: 'path-row-title' }, p.title),
+          h('span', { class: 'path-row-title' }, p.title + titleSuffix),
           h('span', { class: badgeClass(stt) + ' path-row-status' }, stt),
         ]);
       })),
@@ -538,4 +539,42 @@ function applySwitchPending(d) {
     state.pathOpen = false;
   }
   render();
+}
+
+// ── R-γ2: 시나리오 일치 팝업 ────────────────────────────────────────────────
+
+function renderScenarioMatchDialog() {
+  const d = state.scenarioMatchDialog;
+  if (!d) return null;
+  return h('div', {
+    class: 'scenario-match-overlay',
+    'data-testid-scenario-match': 'overlay',
+    onClick: (e) => { if (e.target === e.currentTarget) { state.scenarioMatchDialog = null; render(); } },
+  }, [
+    h('div', { class: 'scenario-match-dialog' }, [
+      h('div', { class: 'scenario-match-body' },
+        '방금 자유테스트 경로는 기존 시나리오 \'' + d.pathTitle + '\' 와 같습니다. 해당 경로를 미확인에서 확인됨(혹은 성공) 으로 바꿀까요?'),
+      h('div', { class: 'scenario-match-row' }, [
+        h('button', {
+          class: 'scenario-match-btn primary',
+          'data-testid-scenario-match-yes': '1',
+          onClick: () => confirmScenarioMatch(),
+        }, 'Yes'),
+        h('button', {
+          class: 'scenario-match-btn',
+          'data-testid-scenario-match-no': '1',
+          onClick: () => { state.scenarioMatchDialog = null; render(); },
+        }, 'No'),
+      ]),
+    ]),
+  ]);
+}
+
+function renderScenarioMatchToast() {
+  if (!state.scenarioMatchToast) return null;
+  return h('div', {
+    class: 'scenario-match-toast',
+    'data-testid-scenario-match-toast': 'toast',
+    role: 'status',
+  }, state.scenarioMatchToast);
 }

@@ -672,6 +672,67 @@ root.addEventListener('keydown', (e) => {
   }
 });
 
+// ──────────────────── R-γ2: 시나리오 일치 비교 ───────────────────────────
+// 비교 단위: 연속 중복 제거한 'app:testid' 순서열 (전체 step 대상 · kind 무관).
+// 일치 규칙: 완전 일치(ordered array) — 중간 비-액션 steps 도 포함하므로 같은 버튼 흐름이면 일치.
+// 저장소: localStorage '__sim_scenario_ref__<pathId>' — 시나리오 모드 종료 시 저장.
+
+const _SIM_REF_PREFIX = '__sim_scenario_ref__';
+
+function buildWalkFingerprint(steps) {
+  const out = [];
+  for (const s of steps) {
+    if (!s.testid || !s.app) continue;
+    const key = s.app + ':' + s.testid;
+    if (out.length === 0 || out[out.length - 1] !== key) out.push(key);
+  }
+  return out;
+}
+
+function saveScenarioRef(pathId, fingerprint) {
+  if (!pathId || !Array.isArray(fingerprint) || fingerprint.length === 0) return;
+  try { localStorage.setItem(_SIM_REF_PREFIX + pathId, JSON.stringify(fingerprint)); } catch (_) {}
+}
+
+function loadScenarioRef(pathId) {
+  try {
+    const v = localStorage.getItem(_SIM_REF_PREFIX + pathId);
+    return v ? JSON.parse(v) : null;
+  } catch (_) { return null; }
+}
+
+function findScenarioMatch(steps, paths) {
+  const fp = buildWalkFingerprint(steps);
+  if (fp.length === 0) return null;
+  for (const p of (paths || [])) {
+    const ref = loadScenarioRef(p.id);
+    if (!ref || ref.length !== fp.length) continue;
+    if (ref.every((v, i) => v === fp[i])) return p;
+  }
+  return null;
+}
+
+async function confirmScenarioMatch() {
+  const d = state.scenarioMatchDialog;
+  if (!d) return;
+  state.pathStatuses[d.pathId] = '확인됨';
+  await postJson('/sim/path-status', {
+    at: new Date().toISOString(),
+    pathId: d.pathId,
+    status: '확인됨',
+    trace: null,
+  });
+  state.scenarioMatchToast = '시나리오 ' + d.pathTitle + '가 성공으로 업데이트되었습니다';
+  state.scenarioMatchDialog = null;
+  if (state._scenarioToastTimer) clearTimeout(state._scenarioToastTimer);
+  state._scenarioToastTimer = setTimeout(() => {
+    state.scenarioMatchToast = null;
+    state._scenarioToastTimer = null;
+    render();
+  }, 3000);
+  render();
+}
+
 // ─────────────────────────── 렌더 ─────────────────────────────────────────
 // M0-1130-AF: iframe 재어태치 금지 — 영속 슬롯 7개 안에서만 재렌더.
 let shellSlots = null;
@@ -701,6 +762,7 @@ function ensureShell() {
     undo: mk('undo'),
     cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
     switchDialog: mk('switch-dialog'),  // R4 R068
+    scenarioMatch: mk('scenario-match'), // R-γ2
   };
   root.replaceChildren(
     shellSlots.armed,
@@ -715,6 +777,7 @@ function ensureShell() {
     shellSlots.undo,
     shellSlots.cards,
     shellSlots.switchDialog,
+    shellSlots.scenarioMatch,
   );
   return shellSlots;
 }
@@ -887,6 +950,11 @@ function render() {
   slots.endSuggest.replaceChildren(...(endSuggestEl ? [endSuggestEl] : []));
   const switchDialogEl = renderSwitchDialog();
   slots.switchDialog.replaceChildren(...(switchDialogEl ? [switchDialogEl] : []));
+  // R-γ2: 시나리오 일치 팝업 + 토스트
+  const smDialogEl = renderScenarioMatchDialog();
+  const smToastEl = renderScenarioMatchToast();
+  const smChildren = [smDialogEl, smToastEl].filter(Boolean);
+  slots.scenarioMatch.replaceChildren(...smChildren);
 }
 
 // M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.

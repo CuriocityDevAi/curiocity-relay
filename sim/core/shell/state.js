@@ -176,6 +176,9 @@ const state = {
   pendingEndSuggest: false,   // sim:done 수신 후 복귀 화면 대기
   endPathReturnScreen: null,  // 앱 설정(end_path.return_screen) — null 이면 종료 제안 없음
   switchDialog: null,       // { intent:'mode'|'path', pending:{testMode?,pathId?} }
+  // R-γ2: 자유 경로 종료 시 기존 시나리오와 일치 감지.
+  scenarioMatchDialog: null, // { pathId, pathTitle } — Yes/No 팝업
+  scenarioMatchToast: null,  // string — 성공 토스트 (3초 자동 소멸)
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
