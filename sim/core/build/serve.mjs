@@ -264,6 +264,22 @@ function pruneCapturesDir(capturesRoot) {
   }
 }
 
+// ── img-proxy ────────────────────────────────────────────────────────────────
+// GET /img-proxy?url=<https URL>
+// 허용 호스트: manifest.proxy_hosts[] 또는 기본 ['images.storeport.app']
+// 403: 비허용 호스트 · 400: http(s) 외 스킴 · 5MB 초과 시 중단 · LRU 캐시 200개.
+const PROXY_ALLOWED_HOSTS = Array.isArray(CONFIG.proxy_hosts) && CONFIG.proxy_hosts.length > 0
+  ? CONFIG.proxy_hosts
+  : ['images.storeport.app'];
+const PROXY_MAX_SIZE = 5 * 1024 * 1024; // 5MB
+const _proxyCache = new Map(); // url → { buf, ct }
+function proxyEvict() {
+  if (_proxyCache.size > 200) {
+    const oldest = _proxyCache.keys().next().value;
+    _proxyCache.delete(oldest);
+  }
+}
+
 // mountPath 가 선언된 레인 → 매칭 함수. 어떤 lane 이든 mountPath 기반 lookup.
 function findLaneByMountPath(urlPath) {
   for (const app of (CONFIG.apps ?? [])) {
@@ -294,6 +310,70 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Headers': '*',
     });
     res.end();
+    return;
+  }
+
+  // ── img-proxy (캡처 라이브러리용 CORS 우회) ──────────────────────────────
+  if (method === 'GET' && urlPath === '/img-proxy') {
+    const targetUrl = query.url ?? '';
+    const CORS_HDRS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public,max-age=60' };
+    // 스킴 검사
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      res.writeHead(400, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'url must be http or https' }));
+      return;
+    }
+    let parsed;
+    try { parsed = new URL(targetUrl); } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'invalid url' }));
+      return;
+    }
+    if (!PROXY_ALLOWED_HOSTS.includes(parsed.hostname)) {
+      res.writeHead(403, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'host not allowed' }));
+      return;
+    }
+    // 캐시 히트
+    if (_proxyCache.has(targetUrl)) {
+      const { buf, ct } = _proxyCache.get(targetUrl);
+      _proxyCache.delete(targetUrl);
+      _proxyCache.set(targetUrl, { buf, ct }); // LRU: 맨 뒤로
+      res.writeHead(200, { 'Content-Type': ct, ...CORS_HDRS });
+      res.end(buf);
+      return;
+    }
+    // 업스트림 fetch (node 18+ 내장 fetch)
+    try {
+      const upstream = await fetch(targetUrl, { signal: AbortSignal.timeout(10000) });
+      if (!upstream.ok) {
+        res.writeHead(upstream.status, { 'Content-Type': 'application/json', ...CORS_HDRS });
+        res.end(JSON.stringify({ error: 'upstream error', status: upstream.status }));
+        return;
+      }
+      const ct = upstream.headers.get('content-type') ?? 'application/octet-stream';
+      const chunks = [];
+      let total = 0;
+      let tooLarge = false;
+      for await (const chunk of upstream.body) {
+        total += chunk.length;
+        if (total > PROXY_MAX_SIZE) { tooLarge = true; break; }
+        chunks.push(chunk);
+      }
+      if (tooLarge) {
+        res.writeHead(413, { 'Content-Type': 'application/json', ...CORS_HDRS });
+        res.end(JSON.stringify({ error: 'resource too large' }));
+        return;
+      }
+      const buf = Buffer.concat(chunks);
+      _proxyCache.set(targetUrl, { buf, ct });
+      proxyEvict();
+      res.writeHead(200, { 'Content-Type': ct, ...CORS_HDRS });
+      res.end(buf);
+    } catch (err) {
+      res.writeHead(502, { 'Content-Type': 'application/json', ...CORS_HDRS });
+      res.end(JSON.stringify({ error: 'fetch failed', detail: String(err) }));
+    }
     return;
   }
 

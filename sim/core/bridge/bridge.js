@@ -284,18 +284,32 @@
     if (!lib) return;
     const targetW = 600;
     const targetH = Math.round((window.innerHeight || viewW) * targetW / viewW);
+    // 외부 이미지(CORS 없는 CDN)를 /img-proxy 로 우회 — 앱 img src 는 그대로.
+    const _prevFetch = window.fetch;
+    window.fetch = function _proxyFetch(input, init) {
+      const url = typeof input === 'string' ? input
+        : input instanceof URL ? input.href
+        : (input && input.url) ? input.url : '';
+      if (url && /^https?:\/\//i.test(url) && !url.startsWith(location.origin)) {
+        return _fetch('/img-proxy?url=' + encodeURIComponent(url), init);
+      }
+      return _prevFetch(input, init);
+    };
     lib.toJpeg(document.documentElement, {
       quality: 0.85, canvasWidth: targetW, canvasHeight: targetH,
       skipFonts: true, pixelRatio: 1,
-    }).then((dataUrl) => _fetch('/captures', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ app: APP, testid, dataUrl, normRect }),
-    })).then((res) => res.json()).then((resp) => {
+    }).then((dataUrl) => {
+      window.fetch = _prevFetch;
+      return _fetch('/captures', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ app: APP, testid, dataUrl, normRect }),
+      });
+    }).then((res) => res.json()).then((resp) => {
       if (resp && resp.ok && resp.captureUrl) {
         toParent({ type: 'sim:capture-img', app: APP, testid, captureUrl: resp.captureUrl });
       }
-    }).catch(() => {});
+    }).catch(() => { window.fetch = _prevFetch; });
   }, true);
 
   document.addEventListener('click', (ev) => {
