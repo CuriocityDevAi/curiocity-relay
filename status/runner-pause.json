@@ -1,0 +1,8 @@
+{
+  "reason": "login-required",
+  "detected_as": "please-run-login",
+  "matched": "Please run /login",
+  "detected_in": "m0/M0-1206-A",
+  "since": "2026-12-05T17:16:43.732Z",
+  "note": "로그인 풀림 감지 — Kyu 수동 재로그인 후 status/runner-pause.json 삭제로 해제."
+}
