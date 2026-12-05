@@ -89,23 +89,23 @@ test('No 응답 — 빈 steps 는 null 반환 (경로 없음)', () => {
 
 test('새로고침 유지 — pathStatusMap 이 paths 상태를 덮어씀', () => {
   const rawPaths = [
-    { id: 'P-01', title: '현금 결제', status: '미확인' },
-    { id: 'P-02', title: '카드 결제', status: '미확인' },
+    { id: 'pt-a', title: 'mock-title-a', status: '미확인' },
+    { id: 'pt-b', title: 'mock-title-b', status: '미확인' },
   ];
-  const statusMap = { 'P-01': { status: '확인됨', at: '2026-12-05T00:00:00Z' } };
+  const statusMap = { 'pt-a': { status: '확인됨', at: '2026-12-05T00:00:00Z' } };
   const merged = mergePaths(rawPaths, statusMap);
-  assert.equal(merged[0].status, '확인됨', 'P-01 은 확인됨 으로 덮어써야 함');
-  assert.equal(merged[1].status, '미확인', 'P-02 는 statusMap 에 없으니 원래 값 유지');
+  assert.equal(merged[0].status, '확인됨', 'pt-a status is overridden');
+  assert.equal(merged[1].status, '미확인', 'pt-b keeps original');
 });
 
 test('조사 — 받침 없는 끝 글자(제·래·페)는 가', () => {
-  assert.equal(subjectParticle('현금 결제'), '가');
+  assert.equal(subjectParticle('\uD604\uAE08 \uACB0\uC81C'), '가');
   assert.equal(subjectParticle('카드'), '가');
 });
 
 test('조사 — 받침 있는 끝 글자(님·결·폼)는 이', () => {
-  assert.equal(subjectParticle('다음손님'), '이');
-  assert.equal(subjectParticle('현금결'), '이');
+  assert.equal(subjectParticle('\uB2E4\uC74C\uC190\uB2D8'), '이');
+  assert.equal(subjectParticle('\uD604\uAE08\uACB0'), '이');
 });
 
 test('액션 아님 제외 — excludeSet 에 있는 testid 는 지문에서 빠짐', () => {
