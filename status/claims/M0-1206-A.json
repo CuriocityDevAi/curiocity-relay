@@ -1,7 +1,8 @@
 {
   "id": "M0-1206-A",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-05T17:16:31.794Z",
-  "note": "runner-v8.8.3 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1206-A.log"
+  "state": "blocked",
+  "at": "2026-12-05T17:16:46.756Z",
+  "note": "login-required · please-run-login · 전 허브 pause · runner-v8.8.3 · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1206-A.log",
+  "blocked_by": "kyu"
 }
