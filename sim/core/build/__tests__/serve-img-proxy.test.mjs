@@ -18,6 +18,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVE_MJS = path.join(__dirname, '..', 'serve.mjs');
 const TEST_PORT = 18098;
 const MOCK_PORT = 18097; // 허용 호스트 흉내 내는 로컬 서버
+const REDIR_PORT = 18096; // 사설IP 리다이렉트 서버 (SSRF 차단 테스트용)
 
 function request(port, urlPath) {
   return new Promise((resolve, reject) => {
@@ -54,6 +55,7 @@ describe('serve.mjs · img-proxy', () => {
   let proc;
   let tmpDir;
   let mockServer;
+  let redirServer;
 
   before(async () => {
     // 허용 호스트 흉내 — 작은 PNG 반환
@@ -67,6 +69,15 @@ describe('serve.mjs · img-proxy', () => {
         res.end(fakeImg);
       });
       mockServer.listen(MOCK_PORT, '127.0.0.1', resolve);
+    });
+
+    // 사설IP(127.0.0.1) 로 301 리다이렉트하는 서버 — SSRF 차단 테스트용
+    await new Promise((resolve) => {
+      redirServer = http.createServer((req, res) => {
+        res.writeHead(301, { Location: `http://127.0.0.1:${MOCK_PORT}/img.png` });
+        res.end();
+      });
+      redirServer.listen(REDIR_PORT, '127.0.0.1', resolve);
     });
 
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-proxy-'));
@@ -107,6 +118,7 @@ describe('serve.mjs · img-proxy', () => {
   after(() => {
     proc?.kill('SIGTERM');
     mockServer?.close();
+    redirServer?.close();
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   });
 
@@ -126,5 +138,12 @@ describe('serve.mjs · img-proxy', () => {
     const target = encodeURIComponent('ftp://127.0.0.1/file.bin');
     const r = await request(TEST_PORT, `/img-proxy?url=${target}`);
     assert.equal(r.status, 400, `비 http(s) 400 기대, 실제: ${r.status}`);
+  });
+
+  it('④ 허용 호스트 → 사설IP 301 → 403 (SSRF 차단)', async () => {
+    // 허용된 127.0.0.1 이 같은 사설IP 로 301 리다이렉트 → isPrivateHost 차단
+    const target = encodeURIComponent(`http://127.0.0.1:${REDIR_PORT}/`);
+    const r = await request(TEST_PORT, `/img-proxy?url=${target}`);
+    assert.equal(r.status, 403, `사설IP 리다이렉트 403 기대, 실제: ${r.status} ${r.body}`);
   });
 });

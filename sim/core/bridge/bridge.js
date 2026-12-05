@@ -279,37 +279,55 @@
       screen: location.pathname,
     });
 
-    // 비동기 화면 캡처: 복제는 html-to-image 가 동기적으로 먼저 하고, 렌더는 비동기로.
+    // 비동기 화면 캡처: 복제본의 외부 img src·background url 을 /img-proxy 로 교체하여 렌더링.
+    // window.fetch 전역 패치 없음 — 화면 전환 지연 차단 (R0-1205-B §2).
     const lib = window.htmlToImage;
     if (!lib) return;
     const targetW = 600;
     const targetH = Math.round((window.innerHeight || viewW) * targetW / viewW);
-    // 외부 이미지(CORS 없는 CDN)를 /img-proxy 로 우회 — 앱 img src 는 그대로.
-    const _prevFetch = window.fetch;
-    window.fetch = function _proxyFetch(input, init) {
-      const url = typeof input === 'string' ? input
-        : input instanceof URL ? input.href
-        : (input && input.url) ? input.url : '';
-      if (url && /^https?:\/\//i.test(url) && !url.startsWith(location.origin)) {
-        return _fetch('/img-proxy?url=' + encodeURIComponent(url), init);
+    const _W = window.innerWidth || viewW;
+    const _H = window.innerHeight || viewH;
+    const _clone = document.body.cloneNode(true);
+    _clone.querySelectorAll('img[src]').forEach(function (img) {
+      var src = img.getAttribute('src') || '';
+      if (src && /^https?:\/\//i.test(src) && !src.startsWith(location.origin)) {
+        img.setAttribute('src', '/img-proxy?url=' + encodeURIComponent(src));
       }
-      return _prevFetch(input, init);
-    };
-    lib.toJpeg(document.documentElement, {
+    });
+    _clone.querySelectorAll('[style]').forEach(function (node) {
+      var st = node.getAttribute('style') || '';
+      if (!st.includes('url(')) return;
+      var next = st.replace(
+        /url\(\s*(['"]?)(https?:\/\/[^)'"]+)\1\s*\)/gi,
+        function (_, q, u) {
+          return u.startsWith(location.origin)
+            ? 'url(' + q + u + q + ')'
+            : 'url(' + q + '/img-proxy?url=' + encodeURIComponent(u) + q + ')';
+        }
+      );
+      if (next !== st) node.setAttribute('style', next);
+    });
+    var _wrap = document.createElement('div');
+    _wrap.style.cssText = 'position:fixed;left:' + (-(_W + 10)) + 'px;top:0;width:' + _W + 'px;height:' + _H + 'px;overflow:hidden;pointer-events:none;';
+    document.body.appendChild(_wrap);
+    _wrap.appendChild(_clone);
+    lib.toJpeg(_clone, {
       quality: 0.85, canvasWidth: targetW, canvasHeight: targetH,
-      skipFonts: true, pixelRatio: 1,
-    }).then((dataUrl) => {
-      window.fetch = _prevFetch;
+      skipFonts: true, pixelRatio: 1, width: _W, height: _H,
+    }).then(function (dataUrl) {
+      document.body.removeChild(_wrap);
       return _fetch('/captures', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ app: APP, testid, dataUrl, normRect }),
       });
-    }).then((res) => res.json()).then((resp) => {
+    }).then(function (res) { return res.json(); }).then(function (resp) {
       if (resp && resp.ok && resp.captureUrl) {
         toParent({ type: 'sim:capture-img', app: APP, testid, captureUrl: resp.captureUrl });
       }
-    }).catch(() => { window.fetch = _prevFetch; });
+    }).catch(function () {
+      try { document.body.removeChild(_wrap); } catch {}
+    });
   }, true);
 
   document.addEventListener('click', (ev) => {
