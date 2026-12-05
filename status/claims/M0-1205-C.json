@@ -1,7 +1,7 @@
 {
   "id": "M0-1205-C",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-05T06:56:23.775Z",
-  "note": "runner-v8.8.3 · bg · model=sonnet · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1205-C.log"
+  "state": "done",
+  "at": "2026-12-05T07:09:50.981Z",
+  "note": "runner-v8.8.3 bg exit 0 · 리포트 확인 m0/M0-1205-C-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1205-C.log · report_src=isolated"
 }
