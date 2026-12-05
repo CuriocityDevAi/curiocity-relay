@@ -1,7 +1,8 @@
 {
   "id": "R0-1206-A",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-05T17:16:38.848Z",
-  "note": "runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1206-A.log"
+  "state": "blocked",
+  "at": "2026-12-05T18:16:52.575Z",
+  "note": "timeout 60m · runner-v8.8.3 cmux-split · pane 유지 (C-c + /exit 전송) · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1206-A.log",
+  "blocked_by": "oke"
 }
