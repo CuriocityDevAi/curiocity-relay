@@ -294,6 +294,14 @@ function renderActionLine(action, depth, screenById, ctx, opts) {
     badgeText = '임시';
   }
 
+  // R-γ3: "다음" 뱃지 — 시나리오 모드에서 다음에 눌러야 할 액션
+  if (ctx.nextActionId && action.id === ctx.nextActionId) {
+    parts.push(h('span', {
+      class: 'map-action-badge badge-next',
+      'data-testid-map-action-next': action.number,
+    }, '다음'));
+  }
+
   const goesToTargets = [];
   if (action.goes_to) goesToTargets.push(action.goes_to);
   for (const t of action.goes_to_any ?? []) if (!goesToTargets.includes(t)) goesToTargets.push(t);
@@ -660,6 +668,7 @@ function renderMap() {
       render();
     } else {
       state.testMode = nextMode;
+      refreshScenarioGuidance(state.pathId); // R-γ3
       render();
     }
   }
@@ -792,14 +801,22 @@ function renderMap() {
   const screenById = new Map(screens.map((s) => [s.id, s]));
 
   // R-β2 · M1-1203-T: step → 액션 매핑 (초록/○) + 미매핑 모음 (빨강).
-  //   scenario expected set 은 fixture 에 action id 가 아직 없다 — 이번 라운드는 null 로 두고
-  //   (REQ 2 끝: "변환기는 다음 라운드 R-δ") 노랑 하이라이트는 scenario fixture 가 변환된 다음부터.
   const classified = classifySteps(state.steps, state.actionMap);
+  // R-γ3: 시나리오 모드 — state.scenarioExpectedIds 로 expectedSet·nextActionId 빌드.
+  let expectedSet = null;
+  let nextActionId = null;
+  if (state.testMode === 'scenario' && state.scenarioHasRef && state.scenarioExpectedIds.length > 0) {
+    expectedSet = new Set(state.scenarioExpectedIds);
+    for (const aId of state.scenarioExpectedIds) {
+      if (!classified.byActionId.has(aId)) { nextActionId = aId; break; }
+    }
+  }
   const ctx = {
     byActionId: classified.byActionId,
     testMode: state.testMode,
-    expectedSet: null, // R-δ 에서 scenario 변환 후 채움
+    expectedSet,
     showSelectedOnly: state.showSelectedOnly, // R060
+    nextActionId, // R-γ3: "다음" 뱃지 대상 actionId
   };
 
   // R-β3 · M1-1203-U · 결정 6: 가로 흐름 배치.
@@ -981,12 +998,12 @@ function renderMap() {
     ]);
   });
 
-  // 시나리오 모드 "변환 전" 안내 — fixture 가 action id 를 아직 안 가짐.
-  const scenarioNotice = (state.testMode === 'scenario')
+  // R-γ3: 시나리오 모드에서 기준 경로가 없을 때 안내.
+  const scenarioNotice = (state.testMode === 'scenario' && !state.scenarioHasRef)
     ? h('div', {
         class: 'map-scenario-notice',
-        'data-testid-map-scenario-notice': 'pre-convert',
-      }, '시나리오 모드 — 기존 경로가 액션 id 변환 전 · 노랑 길 표시 없음 (변환기는 R-δ)')
+        'data-testid-map-scenario-notice': 'no-ref',
+      }, '이 시나리오는 아직 기준 경로가 없습니다 — 한 번 돌고 [이 경로 승인]')
     : null;
 
   // R066: 미매핑 목록은 카드 스택으로 이관 — 빨간 섹션 폐지.

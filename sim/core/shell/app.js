@@ -263,6 +263,7 @@ async function loadConfig() {
     state.viewport[app.id] = { ...state.frame[app.id] };
     state.laneLoading[app.id] = false;
   }
+  refreshScenarioGuidance(state.pathId); // R-γ3: 초기 시나리오 안내 상태 세팅
   render();
   armLaneStatusWatcher();
   installShellFitWatcher();
@@ -349,6 +350,30 @@ function onUi(msg) {
   state.currentStep = step.n;
   // R066: 미매핑 여부 확인 → 카드 생성/갱신.
   updateUnmappedCards(step);
+  // R-γ3: 시나리오 모드 — 경로 이탈·완주 감지.
+  if (state.testMode === 'scenario' && state.scenarioHasRef && step.testid) {
+    const key = (step.app || '') + ':' + step.testid;
+    const actionId = state.scenarioTestidToActionId.get(key);
+    if (actionId) {
+      if (!state.scenarioExpectedIds.includes(actionId)) {
+        state.scenarioOffPathBar = true;
+      } else if (!state.scenarioDoneShown) {
+        const walkedSet = new Set();
+        for (const s of state.steps) {
+          const k = (s.app || '') + ':' + (s.testid || '');
+          const aId = state.scenarioTestidToActionId.get(k);
+          if (aId) walkedSet.add(aId);
+        }
+        if (state.scenarioExpectedIds.every(id => walkedSet.has(id))) {
+          const curPath = state.paths.find(p => p.id === state.pathId);
+          if (curPath && !state.scenarioMatchDialog) {
+            state.scenarioMatchDialog = { pathId: curPath.id, pathTitle: curPath.title };
+            state.scenarioDoneShown = true;
+          }
+        }
+      }
+    }
+  }
   // R4 R067: 설정(end_path.return_screen)이 선언된 화면에 복귀하면 종료 제안.
   if (state.pendingEndSuggest && state.endPathReturnScreen != null && step.screen === state.endPathReturnScreen && state.steps.length > 1) {
     state.pendingEndSuggest = false;
@@ -520,6 +545,8 @@ function endPath({ save = false, savedAs = '미승인' } = {}) {
   state.armed = null;
   state.approved = false;
   state.pathEnded = true;
+  state.scenarioOffPathBar = false; // R-γ3: 경로 종료 시 리셋
+  state.scenarioDoneShown = false;  // R-γ3: 다음 주행에서 완주 팝업 다시 열리게
   state.mapExpandedParents.clear();
   state.mapExpandedMore.clear();
   state.screenExpanded?.clear?.();
@@ -752,6 +779,69 @@ function findScenarioMatch(steps, paths, nonActionKeys) {
   return null;
 }
 
+// R-γ3: approved trace 또는 localStorage → 순서 있는 actionId 목록 빌드.
+function buildScenarioExpectedIds(pathId) {
+  if (!state.actionMap || !pathId) return { ids: [], hasRef: false };
+  let refSteps = null;
+  const aTrace = state.approvedTraces?.[pathId];
+  if (Array.isArray(aTrace) && aTrace.length > 0) {
+    refSteps = aTrace;
+  } else {
+    const stored = loadScenarioRef(pathId);
+    if (stored && stored.length > 0) {
+      refSteps = stored.map(key => {
+        const ci = key.indexOf(':');
+        return ci > 0 ? { app: key.slice(0, ci), testid: key.slice(ci + 1) } : null;
+      }).filter(Boolean);
+    }
+  }
+  if (!refSteps || refSteps.length === 0) return { ids: [], hasRef: false };
+  const { byApp } = buildActionIndex(state.actionMap.screens);
+  const nonActionKeys = buildNonActionKeys();
+  const ids = [];
+  for (const s of refSteps) {
+    if (!s.testid || !s.app) continue;
+    const key = s.app + ':' + s.testid;
+    if (nonActionKeys.has(key)) continue;
+    const appMap = byApp.get(s.app);
+    const hits = appMap ? appMap.get(s.testid) : null;
+    if (!hits || hits.length === 0) continue;
+    const actionId = hits[0].actionId;
+    if (ids.length === 0 || ids[ids.length - 1] !== actionId) ids.push(actionId);
+  }
+  return { ids, hasRef: ids.length > 0 };
+}
+
+// R-γ3: 시나리오 안내 상태 갱신. testMode·pathId 변경 시 호출.
+function refreshScenarioGuidance(pathId) {
+  if (state.testMode !== 'scenario') {
+    state.scenarioExpectedIds = [];
+    state.scenarioHasRef = false;
+    state.scenarioOffPathBar = false;
+    state.scenarioDoneShown = false;
+    state.scenarioTestidToActionId = new Map();
+    return;
+  }
+  const pid = pathId ?? state.pathId;
+  const { ids, hasRef } = buildScenarioExpectedIds(pid);
+  state.scenarioExpectedIds = ids;
+  state.scenarioHasRef = hasRef;
+  state.scenarioOffPathBar = false;
+  state.scenarioDoneShown = false;
+  if (state.actionMap) {
+    const { byApp } = buildActionIndex(state.actionMap.screens);
+    const tmap = new Map();
+    for (const [appId, tidMap] of byApp) {
+      for (const [tid, hits] of tidMap) {
+        if (hits.length > 0) tmap.set(appId + ':' + tid, hits[0].actionId);
+      }
+    }
+    state.scenarioTestidToActionId = tmap;
+  } else {
+    state.scenarioTestidToActionId = new Map();
+  }
+}
+
 async function confirmScenarioMatch() {
   const d = state.scenarioMatchDialog;
   if (!d) return;
@@ -794,6 +884,7 @@ function ensureShell() {
     header: mk('header'),
     propBanner: mk('prop-banner'),
     endSuggest: mk('end-suggest'),  // R4 R067
+    scenarioOffPath: mk('scenario-offpath'),  // R-γ3
     hint: mk('hint'),
     map: mk('map'),
     frames: mk('frames'),
@@ -809,6 +900,7 @@ function ensureShell() {
     shellSlots.header,
     shellSlots.propBanner,
     shellSlots.endSuggest,
+    shellSlots.scenarioOffPath,
     shellSlots.hint,
     shellSlots.map,
     shellSlots.frames,
@@ -988,6 +1080,9 @@ function render() {
   // R4 R067/R068
   const endSuggestEl = renderEndSuggestBanner();
   slots.endSuggest.replaceChildren(...(endSuggestEl ? [endSuggestEl] : []));
+  // R-γ3: 경로 이탈 알림 막대
+  const scenarioOffPathEl = renderScenarioOffPathBanner();
+  slots.scenarioOffPath.replaceChildren(...(scenarioOffPathEl ? [scenarioOffPathEl] : []));
   const switchDialogEl = renderSwitchDialog();
   slots.switchDialog.replaceChildren(...(switchDialogEl ? [switchDialogEl] : []));
   // R-γ2: 시나리오 일치 팝업 + 토스트 + 기준 없음 힌트

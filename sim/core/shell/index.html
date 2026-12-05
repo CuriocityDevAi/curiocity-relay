@@ -739,6 +739,26 @@
     font-size:13px; font-weight:500; z-index:50; white-space:nowrap;
     box-shadow:0 4px 16px rgba(0,0,0,.3); pointer-events:none;
   }
+  /* R-γ3: 시나리오 경로 이탈 알림 막대 */
+  .scenario-offpath-bar {
+    display:flex; align-items:center; gap:10px; padding:7px 14px;
+    background:var(--chip-failed-bg); border:2px solid var(--chip-failed-border);
+    border-radius:8px; font-size:13px; font-weight:600; color:var(--chip-failed-fg);
+  }
+  .scenario-offpath-btn {
+    height:26px; padding:0 10px; border-radius:6px; font-size:12px; font-weight:600;
+    border:1px solid var(--chip-failed-border); background:var(--surface);
+    color:var(--chip-failed-fg); cursor:pointer;
+  }
+  .scenario-offpath-btn.danger {
+    background:var(--chip-failed-border); color:var(--surface);
+  }
+  .scenario-offpath-btn:hover { opacity:0.85; }
+  /* R-γ3: "다음" 뱃지 */
+  .map-action-badge.badge-next {
+    background:var(--chip-expected-bg); border:2px solid var(--chip-expected-border);
+    color:var(--chip-expected-fg); font-weight:700;
+  }
 </style>
 </head>
 <body>

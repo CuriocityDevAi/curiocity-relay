@@ -52,7 +52,9 @@ function renderPathPopover() {
             state.pathOpen = false;
             render();
           } else {
-            state.pathId = p.id; state.pathOpen = false; render();
+            state.pathId = p.id;
+            refreshScenarioGuidance(p.id); // R-γ3
+            state.pathOpen = false; render();
           }
         },
         }, [
@@ -534,9 +536,11 @@ function applySwitchPending(d) {
   state.switchDialog = null;
   if (d.intent === 'mode' && d.pending.testMode != null) {
     state.testMode = d.pending.testMode;
+    refreshScenarioGuidance(state.pathId); // R-γ3
   } else if (d.intent === 'path' && d.pending.pathId != null) {
     state.pathId = d.pending.pathId;
     state.pathOpen = false;
+    refreshScenarioGuidance(d.pending.pathId); // R-γ3
   }
   render();
 }
@@ -577,6 +581,33 @@ function renderScenarioMatchToast() {
     'data-testid-scenario-match-toast': 'toast',
     role: 'status',
   }, state.scenarioMatchToast);
+}
+
+// R-γ3: 시나리오 경로 이탈 알림 막대.
+function renderScenarioOffPathBanner() {
+  if (!state.scenarioOffPathBar) return null;
+  return h('div', {
+    class: 'scenario-offpath-bar',
+    'data-testid-scenario-offpath': 'offpath-bar',
+    role: 'alert',
+  }, [
+    h('span', {}, '경로를 벗어났습니다'),
+    h('button', {
+      class: 'scenario-offpath-btn',
+      'data-testid-scenario-offpath-dismiss': '1',
+      onClick: () => { state.scenarioOffPathBar = false; render(); },
+    }, '되돌아가기 안내'),
+    h('button', {
+      class: 'scenario-offpath-btn danger',
+      'data-testid-scenario-offpath-free': '1',
+      onClick: () => {
+        state.scenarioOffPathBar = false;
+        state.testMode = 'free';
+        refreshScenarioGuidance(state.pathId);
+        render();
+      },
+    }, '자유 테스트로 전환'),
+  ]);
 }
 
 // M0-1205-B: 경로 종료 시 비교 기준이 없을 때 힌트 (8초 자동 소멸).
