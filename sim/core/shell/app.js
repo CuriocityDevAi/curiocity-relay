@@ -235,6 +235,8 @@ async function loadConfig() {
     }
     state.nonActionIndex = natIdx;
   }
+  // 경로 종료 복귀 화면 — 앱 설정(end_path.return_screen)이 없으면 종료 제안 없음.
+  state.endPathReturnScreen = state.config?.end_path?.return_screen ?? null;
   // 묵은 토큰·세션 reset — 매니페스트가 선언한 reset_keys 만.
   const resetKeys = Array.isArray(state.config?.reset_keys) ? state.config.reset_keys : [];
   if (resetKeys.length > 0) {
@@ -304,7 +306,7 @@ window.addEventListener('message', (ev) => {
     if (card && card.capture) { card.capture.captureUrl = msg.captureUrl; render(); }
   }
   else if (msg.type === 'sim:done') {
-    // R4 R067: Hand over 완료 → POS 첫 화면 복귀 감지 대기
+    // R4 R067: 경로 완료 — 설정 복귀 화면 대기
     if (state.steps.length > 1) state.pendingEndSuggest = true;
   }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
@@ -346,8 +348,8 @@ function onUi(msg) {
   state.currentStep = step.n;
   // R066: 미매핑 여부 확인 → 카드 생성/갱신.
   updateUnmappedCards(step);
-  // R4 R067: Hand over 뒤 POS 가 첫 화면('1')으로 복귀하면 종료 제안.
-  if (state.pendingEndSuggest && step.screen === '1' && state.steps.length > 1) {
+  // R4 R067: 설정(end_path.return_screen)이 선언된 화면에 복귀하면 종료 제안.
+  if (state.pendingEndSuggest && state.endPathReturnScreen != null && step.screen === state.endPathReturnScreen && state.steps.length > 1) {
     state.pendingEndSuggest = false;
     state.endSuggest = true;
     if (state._endSuggestTimer) clearTimeout(state._endSuggestTimer);

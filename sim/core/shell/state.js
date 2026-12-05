@@ -172,8 +172,9 @@ const state = {
   // R4 (M2-1204-I) · R067/R068
   pathHistory: {},          // pathId → [{endedAt, savedAs, steps, bubbles}]
   pathEnded: false,         // 경로 종료 후 true → 승인 활성
-  endSuggest: false,        // "한 바퀴 끝났어요" 바 표시 여부
-  pendingEndSuggest: false, // sim:done 수신 후 첫 화면 복귀 대기
+  endSuggest: false,          // "한 바퀴 끝났어요" 바 표시 여부
+  pendingEndSuggest: false,   // sim:done 수신 후 복귀 화면 대기
+  endPathReturnScreen: null,  // 앱 설정(end_path.return_screen) — null 이면 종료 제안 없음
   switchDialog: null,       // { intent:'mode'|'path', pending:{testMode?,pathId?} }
 };
 const shellBoot = resetBootStorage([]);
