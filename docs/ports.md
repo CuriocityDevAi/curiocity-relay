@@ -24,3 +24,9 @@ Kyu 가 직접 `sim-try.sh` 를 실행할 때는 환경변수가 없으므로 Ky
 `scripts/port-map.txt` 는 M0 단독 슬롯(8093/8095)만 기록된 구버전 문서다.
 허브 간 포트 배정이 필요해지면서 이 파일이 단일 출처가 되었다.
 port-map.txt 는 하위 호환용으로 유지하되, 신규 참조는 이 파일을 써라.
+
+## --fork-ref / --storeport-ref 사용법
+
+PR 브랜치를 설계심에 띄울 때 `--fork-ref` / `--storeport-ref` 를 지정한다.
+예: `bash scripts/sim-try.sh main --fork-ref fix/my-pr-branch --sp-port 8090 --sim-port 8194`
+없으면 기존처럼 fork `origin/master`, storeport `origin/main` 으로 기동한다.
