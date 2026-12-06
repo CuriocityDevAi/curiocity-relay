@@ -165,14 +165,15 @@ export async function buildLane({ appId, laneId, spec, port, refOverride }) {
       }
       if (!fs.existsSync(nmDir) && spec.install_cmd) {
         process.stderr.write(`▶ ${spec.install_cmd} (최초 1회)\n`);
-        sh(spec.install_cmd, { cwd: buildDir, stdio: ['ignore', 'inherit', 'inherit'] });
+        sh(spec.install_cmd, { cwd: buildDir, stdio: ['ignore', 2, 2] });
       }
     }
 
     // 4) build — 첫 빌드 시간 로그.
+    // stdout → fd 2(stderr): 외부 $() 캡처 오염 방지(eval 혼입 버그 수정).
     process.stderr.write(`▶ ${spec.build_cmd}\n`);
     const _buildStart = Date.now();
-    sh(spec.build_cmd, { cwd: buildDir, stdio: ['ignore', 'inherit', 'inherit'] });
+    sh(spec.build_cmd, { cwd: buildDir, stdio: ['ignore', 2, 2] });
     buildMs = Date.now() - _buildStart;
     process.stderr.write(`▶ 빌드 완료 (${(buildMs / 1000).toFixed(0)}초)\n`);
 
