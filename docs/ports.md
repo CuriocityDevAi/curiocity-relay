@@ -1,0 +1,26 @@
+# 허브별 포트 배정표 (M1-1207-A)
+
+relay 설계심(sim) 포트 배정. 허브끼리 충돌 없이 병렬 실행할 수 있도록 슬롯을 고정한다.
+
+| 허브 | SIM_SP_PORT (storeport) | SIM_PORT (설계심 셸) | 비고 |
+|------|------------------------|---------------------|------|
+| Kyu  | 8094                   | 8095                | Kyu 수동 실행 (`sim-try.sh` 기본값) |
+| M0   | 8093                   | 8197                | storeport 백엔드 로직 허브 |
+| M1   | 8090                   | 8194                | POS mobile 허브 |
+| M2   | 8091                   | 8195                | storeport customer-display 허브 |
+| M3   | 8092                   | 8196                | POS checkout/orders 허브 |
+| R0   | 8089                   | 8193                | 리뷰 허브 |
+
+## 주입 방법
+
+러너(`scripts/hub-runner.mjs`)가 허브 claude 세션을 띄울 때 `SIM_SP_PORT` / `SIM_PORT` 환경변수를
+자동 주입한다. 허브 세션 안에서 `sim-try.sh` 를 호출하거나 storeport 를 직접 기동할 때 이 값이 쓰인다.
+
+`sim-try.sh` 는 `--sp-port` / `--sim-port` 인자가 없으면 이 환경변수를 기본값으로 읽는다.
+Kyu 가 직접 `sim-try.sh` 를 실행할 때는 환경변수가 없으므로 Kyu 슬롯(8094/8095) 로 fallback 된다.
+
+## 기존 port-map.txt 와의 관계
+
+`scripts/port-map.txt` 는 M0 단독 슬롯(8093/8095)만 기록된 구버전 문서다.
+허브 간 포트 배정이 필요해지면서 이 파일이 단일 출처가 되었다.
+port-map.txt 는 하위 호환용으로 유지하되, 신규 참조는 이 파일을 써라.

@@ -23,8 +23,11 @@
 //   6. git 안전: `git pull --rebase origin main` (branch 명시 → multiple branches 오류 제거). rebase 실패 → `rebase --abort`.
 //                변경 범위는 `status/claims` · `status/runners` 로 한정 — 러너 스코프 밖 변경은 손 안 댐 (경고만).
 
+// M1-1207-A: 허브 머지/main push 차단 · max-turns · M0 기본 sonnet · 포트 배정
+
 import { execFileSync, spawn } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -36,6 +39,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseModelLine } from './lib/parse-model-line.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -47,6 +51,22 @@ const HEARTBEAT_MS = 5 * 60 * 1000;
 // M1-1105-T · claude_bin/model 은 runner-config.json 에서 로드 (override 우선순위: env > config.hubs[hub] > config). which claude 는 fallback 만.
 const DEFAULT_CLAUDE_BIN = '/Applications/cmux.app/Contents/Resources/bin/claude';
 
+// M1-1207-A · 허브 세션에 주입할 guard 스크립트 디렉토리.
+const GUARD_DIR = join(RUNNER_HOME, 'guards');
+
+// M1-1207-A · 허브별 포트 배정표. SIM_SP_PORT=storeport · SIM_PORT=설계심 셸.
+const PORT_MAP = {
+  m0: { SIM_SP_PORT: '8093', SIM_PORT: '8197' },
+  m1: { SIM_SP_PORT: '8090', SIM_PORT: '8194' },
+  m2: { SIM_SP_PORT: '8091', SIM_PORT: '8195' },
+  m3: { SIM_SP_PORT: '8092', SIM_PORT: '8196' },
+  r0: { SIM_SP_PORT: '8089', SIM_PORT: '8193' },
+};
+
+// M1-1207-A · max-turns 기본값/상한.
+const MAX_TURNS_DEFAULT = 150;
+const MAX_TURNS_LIMIT = 200;
+
 const CONFIG_FILE = join(REPO_ROOT, 'status', 'runner-config.json');
 const QUEUE_DIR = join(REPO_ROOT, 'queue');
 const CLAIMS_DIR = join(REPO_ROOT, 'status', 'claims');
@@ -57,6 +77,8 @@ const LOCK_FILE = join(RUNNER_HOME, 'all.lock');
 mkdirSync(RUNNER_HOME, { recursive: true });
 mkdirSync(RUNNERS_DIR, { recursive: true });
 
+const IS_MAIN = process.argv[1] === fileURLToPath(import.meta.url);
+
 const argv = process.argv.slice(2);
 const ONCE = argv.includes('--once');
 const ALL = argv.includes('--all');
@@ -65,13 +87,68 @@ const hubFlag = (() => {
   return i >= 0 ? argv[i + 1] : null;
 })();
 
-if (!ALL && !hubFlag) {
+if (IS_MAIN && !ALL && !hubFlag) {
   console.error('Usage: node scripts/hub-runner.mjs --all [--once] | --hub <id>');
   process.exit(2);
 }
 
 function ts() {
   return new Date().toISOString();
+}
+
+// M1-1207-A · 프롬프트 첫 10줄에서 `왕복: N` 파싱 → max-turns 값 (기본 150, 상한 200).
+export function parseMaxTurns(text) {
+  const lines = text.split('\n').slice(0, 10);
+  for (const line of lines) {
+    const m = line.match(/^\s*왕복\s*[:：]\s*(\d+)/u);
+    if (m) return Math.min(parseInt(m[1], 10), MAX_TURNS_LIMIT);
+  }
+  return MAX_TURNS_DEFAULT;
+}
+
+// M1-1207-A · guard 스크립트 생성/갱신 (러너 시작 시 1회).
+// 허브 세션 PATH 앞에 GUARD_DIR 을 넣어 git push to main · gh pr merge 를 차단.
+// 러너 자신의 git 호출(execFileSync)은 이 PATH 를 쓰지 않으므로 영향 없음.
+function ensureGuards() {
+  mkdirSync(GUARD_DIR, { recursive: true });
+
+  const gitGuard = join(GUARD_DIR, 'git');
+  writeFileSync(
+    gitGuard,
+    `#!/usr/bin/env bash
+# hub-runner guard: block dangerous git operations in hub sessions (M1-1207-A)
+if [[ "$1" == "push" ]]; then
+  for arg in "$@"; do
+    if [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]]; then
+      echo "[guard] git push to main blocked in hub session — 브랜치를 써서 PR 을 열어주세요" >&2
+      exit 1
+    fi
+    if [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]]; then
+      echo "[guard] git push --force blocked in hub session" >&2
+      exit 1
+    fi
+  done
+fi
+exec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"
+`,
+    'utf8',
+  );
+  chmodSync(gitGuard, 0o755);
+
+  const ghGuard = join(GUARD_DIR, 'gh');
+  writeFileSync(
+    ghGuard,
+    `#!/usr/bin/env bash
+# hub-runner guard: block gh pr merge in hub sessions (M1-1207-A)
+if [[ "$1" == "pr" && "$2" == "merge" ]]; then
+  echo "[guard] gh pr merge blocked in hub session — 머지는 오케만" >&2
+  exit 1
+fi
+exec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v gh)" "$@"
+`,
+    'utf8',
+  );
+  chmodSync(ghGuard, 0o755);
 }
 
 function log(scope, ...xs) {
@@ -162,7 +239,7 @@ function loadConfig() {
   const raw = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
   return {
     claude_bin: process.env.CLAUDE_BIN || raw.claude_bin || DEFAULT_CLAUDE_BIN,
-    model: raw.model || 'opus',
+    model: raw.model || 'sonnet', // M1-1207-A: M0 기본 sonnet (config 에 opus 명시 시 그 값 사용)
     hubs: raw.hubs || {},
   };
 }
@@ -250,12 +327,14 @@ async function runClaim({ id, state, note, blockedBy }) {
 }
 
 // claude 를 cwd 에서 spawn — 큐 파일 본문을 그대로 prompt 로 전달.
-function spawnClaude(item, cwd, claudeBin, model) {
+// M1-1207-A: maxTurns · guard PATH · port env vars 추가.
+function spawnClaude(item, cwd, claudeBin, model, maxTurns) {
   const prompt = readFileSync(item.file, 'utf8');
   const logDir = join(RUNNER_HOME, item.hub);
   mkdirSync(logDir, { recursive: true });
   const logFile = join(logDir, `${item.id}.log`);
   const version = getClaudeVersion(claudeBin);
+  const portEnv = PORT_MAP[item.hub] || {};
   const header = [
     `# hub-runner log · ${item.id}`,
     `started_at: ${ts()}`,
@@ -264,6 +343,9 @@ function spawnClaude(item, cwd, claudeBin, model) {
     `claude_bin: ${claudeBin}`,
     `claude_version: ${version}`,
     `model: ${model}`,
+    `max_turns: ${maxTurns}`,
+    `sim_sp_port: ${portEnv.SIM_SP_PORT || '(none)'}`,
+    `sim_port: ${portEnv.SIM_PORT || '(none)'}`,
     `process_env_path: ${process.env.PATH || '(unset)'}`,
     `log: ${logFile}`,
     '--- stdout ---',
@@ -271,13 +353,23 @@ function spawnClaude(item, cwd, claudeBin, model) {
   ].join('\n');
   writeFileSync(logFile, header, 'utf8');
 
-  log(item.hub, `spawn claude -p · ID=${item.id} · cwd=${cwd} · bin=${claudeBin} · ver=${version} · model=${model}`);
+  log(item.hub, `spawn claude -p · ID=${item.id} · cwd=${cwd} · bin=${claudeBin} · ver=${version} · model=${model} · max-turns=${maxTurns}`);
   return new Promise((resolve) => {
-    const child = spawn(claudeBin, ['-p', prompt, '--model', model, '--dangerously-skip-permissions'], {
-      cwd,
-      env: { ...process.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const guardedPath = `${GUARD_DIR}:${process.env.PATH || ''}`;
+    const child = spawn(
+      claudeBin,
+      ['-p', prompt, '--model', model, '--max-turns', String(maxTurns), '--dangerously-skip-permissions'],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          PATH: guardedPath,
+          HUB_RUNNER_ORIG_PATH: process.env.PATH || '',
+          ...portEnv,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     const outChunks = [];
     const errChunks = [];
     child.stdout.on('data', (c) => outChunks.push(c));
@@ -361,15 +453,20 @@ async function tick(hubs) {
       }
       const item = pickNext(hub);
       if (!item) continue;
-      log(hub, `pick · ${item.id}`);
+
+      // M1-1207-A · 프롬프트에서 모델·왕복 파싱 → pick 로그에 실제 적용값 표시.
+      const promptText = readFileSync(item.file, 'utf8');
+      const parsedModel = parseModelLine(promptText);
+      const model = parsedModel || cfg.model || config.model; // 프롬프트 > 허브cfg > 전역cfg
+      const maxTurns = parseMaxTurns(promptText);
+
+      log(hub, `pick · ${item.id} · model=${model}${parsedModel ? '(prompt)' : '(config)'} · max-turns=${maxTurns}`);
       busy.set(hub, { id: item.id, startedAt: Date.now() });
       enqueueClaim({ id: item.id, state: 'started', note: 'runner' });
 
-      // M1-1105-T · 허브별 model override 가능.
-      const model = cfg.model || config.model;
       // 자식 claude 는 메인 루프와 **병렬**로 돌지만, claim 커밋은 전부 queue drain 으로 직렬화.
       (async () => {
-        const { exit, logFile } = await spawnClaude(item, cfg.cwd, config.claude_bin, model);
+        const { exit, logFile } = await spawnClaude(item, cfg.cwd, config.claude_bin, model, maxTurns);
         busy.delete(hub);
 
         // 허브가 중간에 done/blocked/cancelled 올렸는지 확인 (덮어쓰기 금지)
@@ -405,11 +502,12 @@ async function tick(hubs) {
 }
 
 async function loop() {
+  ensureGuards(); // M1-1207-A · guard 스크립트 준비 (git/gh wrapper)
   const cfg = loadConfig();
   const ver = getClaudeVersion(cfg.claude_bin);
   log(
     '',
-    `시작 · mode=${ALL ? '--all' : `--hub ${hubFlag}`} · once=${ONCE} · poll=${POLL_MS}ms · claude=${cfg.claude_bin} · version=${ver} · model=${cfg.model} · PATH=${process.env.PATH || '(unset)'}`,
+    `시작 · mode=${ALL ? '--all' : `--hub ${hubFlag}`} · once=${ONCE} · poll=${POLL_MS}ms · claude=${cfg.claude_bin} · version=${ver} · model=${cfg.model} · guards=${GUARD_DIR} · PATH=${process.env.PATH || '(unset)'}`,
   );
   writeHeartbeat(true);
   for (;;) {
@@ -431,7 +529,9 @@ async function loop() {
   }
 }
 
-loop().catch((e) => {
-  log('', `loop fatal: ${e.message}`);
-  process.exit(1);
-});
+if (IS_MAIN) {
+  loop().catch((e) => {
+    log('', `loop fatal: ${e.message}`);
+    process.exit(1);
+  });
+}
