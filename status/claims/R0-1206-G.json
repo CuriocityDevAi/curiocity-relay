@@ -1,7 +1,8 @@
 {
   "id": "R0-1206-G",
   "hub": "r0",
-  "state": "started",
+  "state": "done",
   "at": "2026-12-06T00:36:19.331Z",
-  "note": "runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1206-G.log"
+  "done_at": "2026-12-06T01:08:00.000Z",
+  "note": "runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · APPROVE(코멘트) · 1파일✓ · 직접의존변경0 · npm ci✓ · 빌드✓ · case1c외초록✓"
 }
