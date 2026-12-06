@@ -199,6 +199,9 @@ const state = {
   newChangeTitle: '',
   changeToast: null,
   _changeToastTimer: null,
+  // M0-1207-A: 경로 승인·버리기 완료 토스트.
+  pathToast: null,
+  _pathToastTimer: null,
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;

@@ -62,6 +62,16 @@ function renderChangeToast() {
   }, state.changeToast);
 }
 
+// M0-1207-A: 경로 승인·버리기 완료 토스트.
+function renderPathToast() {
+  if (!state.pathToast) return null;
+  return h('div', {
+    class: 'change-toast path-toast',
+    'data-testid-path-toast': '1',
+    role: 'status',
+  }, state.pathToast);
+}
+
 // R-β1 · M1-1203-R: 액션 지도 — 화면 박스 + 액션 줄.
 //   데이터는 build/action-map.json (서버가 /sim-config.json 응답에 action_map 으로 실어 줌).
 //   screens: [{id, number, name, app, actions:[{number,label,label_actual?,kind,goes_to?,goes_to_any?,children?}]}]
@@ -1031,17 +1041,59 @@ function renderTimeline() {
     }, items);
   }
 
-  // R067 유지 (scenario 분기 제거) — 경로 종료 버튼은 자유 모드 전용.
-  const endPathBtn = h('button', {
-    class: 'map-end-path-btn' + (state.steps.length === 0 ? ' disabled' : ''),
-    'data-testid-end-path': 'end-path-btn',
-    disabled: state.steps.length === 0,
-    title: state.steps.length === 0 ? '걸은 단계가 없어요' : '지금 경로를 종료하고 승인을 활성화해요',
-    onClick: () => {
-      if (state.steps.length === 0) return;
-      endPath({ save: true, savedAs: '미승인' });
-    },
-  }, '경로 종료');
+  // M0-1207-A: 승인 대기 상태 — 마지막 history 항목에서 칩/말풍선 뽑아 화면에.
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  const isPending = !!(state.pathEnded && lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0);
+  const pendingBubs = isPending ? (Array.isArray(lastHist.bubbles) ? lastHist.bubbles : []) : [];
+  // M0-1206-E §[REQ 4] · 승인 규칙 (가): 말풍선 남은 경로는 승인 불가.
+  const bubbleBlock = isPending && pendingBubs.length > 0;
+
+  // 헤드 오른쪽 버튼 세트 — 승인 대기 vs 기록 중.
+  let headRightBtns;
+  if (isPending) {
+    // 승인 대기: [이 경로 승인] [버리기]
+    headRightBtns = [
+      h('button', {
+        class: 'timeline-history-approve' + (bubbleBlock ? ' disabled' : ''),
+        'data-testid-timeline-approve': '1',
+        'data-bubble-block': bubbleBlock ? '1' : '0',
+        disabled: bubbleBlock,
+        title: bubbleBlock ? '말풍선이 있는 경로는 변경 건으로 보내세요' : '이 경로를 승인하고 테스트 대본으로 저장해요',
+        onClick: () => {
+          if (bubbleBlock) return;
+          if (typeof approvePath === 'function') approvePath();
+        },
+      }, '이 경로 승인'),
+      h('button', {
+        class: 'timeline-history-discard',
+        'data-testid-timeline-discard': '1',
+        onClick: () => { if (typeof discardPath === 'function') discardPath(); },
+      }, '버리기'),
+    ];
+  } else {
+    // 기록 중: [경로 초기화] [경로 종료]
+    headRightBtns = [
+      h('button', {
+        class: 'map-reset-path-btn' + (state.steps.length === 0 ? ' disabled' : ''),
+        'data-testid-reset-path': 'reset-path-btn',
+        disabled: state.steps.length === 0,
+        title: state.steps.length === 0 ? '걸은 단계가 없어요' : '이번 기록을 지우고 처음부터 다시 해요',
+        onClick: () => { if (typeof resetPath === 'function') resetPath(); },
+      }, '경로 초기화'),
+      // R067 유지 (scenario 분기 제거) — 경로 종료 버튼은 자유 모드 전용.
+      h('button', {
+        class: 'map-end-path-btn' + (state.steps.length === 0 ? ' disabled' : ''),
+        'data-testid-end-path': 'end-path-btn',
+        disabled: state.steps.length === 0,
+        title: state.steps.length === 0 ? '걸은 단계가 없어요' : '지금 경로를 종료하고 승인을 활성화해요',
+        onClick: () => {
+          if (state.steps.length === 0) return;
+          endPath({ save: true, savedAs: '미승인' });
+        },
+      }, '경로 종료'),
+    ];
+  }
 
   const collapseBtn = h('button', {
     class: 'map-collapse',
@@ -1056,87 +1108,51 @@ function renderTimeline() {
   const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
   const head = h('div', { class: 'map-head timeline-head' }, [
     headLeft,
-    h('div', { class: 'map-head-right timeline-head-right' }, [endPathBtn, collapseBtn]),
+    h('div', { class: 'map-head-right timeline-head-right' }, [...headRightBtns, collapseBtn]),
   ]);
 
   if (!state.mapOpen) {
-    const summary = '단계 ' + state.steps.length + ' 개 걸음';
+    const summary = isPending
+      ? '승인 대기 · 단계 ' + (lastHist ? lastHist.steps.length : 0) + '개'
+      : '단계 ' + state.steps.length + ' 개 걸음';
     return h('section', { class: 'map-wrap timeline-wrap', 'aria-label': '타임라인 · 접힘' }, [
       head,
       h('div', { class: 'map-collapsed-line timeline-collapsed-line', 'data-testid-timeline-summary': 'summary' }, summary),
     ]);
   }
 
-  // §2-1~2-3: 매니페스트 선언 순서로 레인 한 줄씩 (POS 위 · CD 아래 는 매니페스트가 결정).
-  const liveRows = h('div', {
-    class: 'timeline-rows timeline-rows-live',
-    'data-testid-timeline-live': '1',
-  }, lanes.map((app) =>
-    renderTimelineRow(app.label || app.id, app.id, state.steps, screens, state.bubbles, false)
-  ));
+  // M0-1207-A: 승인 대기 상태 → 마지막 history 칩을 그 자리에 (gray 톤).
+  //   기록 중 상태 → 현재 steps 칩.
+  const displaySteps = isPending ? lastHist.steps : state.steps;
+  const displayBubs = isPending ? pendingBubs : state.bubbles;
+  const isHistoric = isPending;
 
-  // §6-⑥ "마지막으로 종료한 경로" 줄 유지 + [이 경로 승인] [버리기].
-  let historyRows = null;
-  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
-  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
-  if (lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0) {
-    const histBubs = Array.isArray(lastHist.bubbles) ? lastHist.bubbles : [];
-    // M0-1206-E §[REQ 4] · 승인 규칙 (가): 말풍선 남은 경로는 승인 불가.
-    const bubbleBlock = histBubs.length > 0 && !state.approved;
-    historyRows = h('div', {
-      class: 'timeline-rows timeline-rows-history',
-      'data-testid-timeline-history': '1',
-      'data-bubble-block': bubbleBlock ? '1' : '0',
-    }, [
-      h('div', { class: 'timeline-history-head' }, [
-        h('span', { class: 'timeline-history-title' }, '마지막으로 종료한 경로'),
-        bubbleBlock ? h('span', {
-          class: 'timeline-history-bubble-note',
-          'data-testid-timeline-bubble-note': '1',
-        }, '말풍선이 있는 경로는 변경 건으로 보내세요') : null,
-        h('div', { class: 'timeline-history-actions' }, [
-          h('button', {
-            class: 'timeline-history-approve' + (state.approved ? ' done' : '') + (bubbleBlock ? ' disabled' : ''),
-            'data-testid-timeline-approve': '1',
-            'data-bubble-block': bubbleBlock ? '1' : '0',
-            disabled: state.approved || bubbleBlock,
-            title: bubbleBlock ? '말풍선이 있는 경로는 변경 건으로 보내세요' : '',
-            onClick: () => {
-              if (bubbleBlock) return;
-              if (typeof approvePath === 'function') approvePath();
-            },
-          }, state.approved ? '승인됨 ✓' : '이 경로 승인'),
-          h('button', {
-            class: 'timeline-history-discard',
-            'data-testid-timeline-discard': '1',
-            onClick: () => {
-              if (state.pathHistory[state.pathId]) {
-                state.pathHistory[state.pathId].pop();
-                if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
-              }
-              state.pathEnded = false;
-              state.approved = false;
-              render();
-            },
-          }, '버리기'),
-        ]),
-      ]),
-      ...lanes.map((app) =>
-        renderTimelineRow(app.label || app.id, app.id, lastHist.steps, screens, histBubs, true)
-      ),
-    ]);
-  }
+  const rows = h('div', {
+    class: 'timeline-rows' + (isPending ? ' timeline-rows-pending' : ' timeline-rows-live'),
+    'data-testid-timeline-live': isPending ? undefined : '1',
+    'data-testid-timeline-history': isPending ? '1' : undefined,
+    'data-bubble-block': isPending ? (bubbleBlock ? '1' : '0') : undefined,
+  }, [
+    isPending && bubbleBlock ? h('div', {
+      class: 'timeline-history-bubble-note',
+      'data-testid-timeline-bubble-note': '1',
+    }, '말풍선이 있는 경로는 변경 건으로 보내세요') : null,
+    ...lanes.map((app) =>
+      renderTimelineRow(app.label || app.id, app.id, displaySteps, screens, displayBubs, isHistoric)
+    ),
+  ].filter(Boolean));
 
   const section = h('section', {
     class: 'map-wrap timeline-wrap',
     'aria-label': '타임라인 · 펼침',
     'data-testid-timeline-wrap': '1',
-  }, [head, liveRows, historyRows]);
+  }, [head, rows]);
   // v-lite R3 §[REQ 3]: 변경 건 만들기 모달 · 토스트 는 renderMap 리턴 안에 포함.
   const modal = renderNewChangeModal();
   const toast = renderChangeToast();
-  if (!modal && !toast) return section;
-  return h('div', { class: 'timeline-wrap-with-modal' }, [section, modal, toast].filter(Boolean));
+  const pathToast = renderPathToast();
+  if (!modal && !toast && !pathToast) return section;
+  return h('div', { class: 'timeline-wrap-with-modal' }, [section, modal, toast, pathToast].filter(Boolean));
 }
 
 // v-lite §1-A · 동결 코드 (삭제 금지 · 호출 안 함). 이름만 renderMap_frozen 으로 분리.

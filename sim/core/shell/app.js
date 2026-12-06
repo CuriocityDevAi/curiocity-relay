@@ -556,7 +556,64 @@ async function approvePath() {
     })),
   };
   const r = await postJson('/sim/approvals', payload);
-  if (r && r.ok !== false) { state.approved = true; state.pathEnded = false; state.armed = null; render(); }
+  if (r && r.ok !== false) {
+    // M0-1207-A: 줄 비움 + 토스트.
+    if (state.pathHistory && state.pathId && Array.isArray(state.pathHistory[state.pathId])) {
+      state.pathHistory[state.pathId].pop();
+      if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
+    }
+    state.approved = false;
+    state.pathEnded = false;
+    state.armed = null;
+    _showPathToast('승인됨 · 테스트 대본 저장');
+  }
+}
+
+// M0-1207-A: 경로 버리기 (승인 대기 → 줄 비움 + 토스트).
+function discardPath() {
+  if (state.pathHistory && state.pathId && Array.isArray(state.pathHistory[state.pathId])) {
+    state.pathHistory[state.pathId].pop();
+    if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
+  }
+  state.pathEnded = false;
+  state.approved = false;
+  _showPathToast('버림');
+}
+
+// M0-1207-A: 경로 토스트 헬퍼.
+function _showPathToast(msg) {
+  state.pathToast = msg;
+  if (state._pathToastTimer) clearTimeout(state._pathToastTimer);
+  state._pathToastTimer = setTimeout(() => { state.pathToast = null; state._pathToastTimer = null; render(); }, 3000);
+  render();
+}
+
+// M0-1207-A: 경로 초기화 — 현재 기록(칩·미보낸 말풍선) 삭제 · POS/손님 화면 처음으로.
+//   확인 한 번 → state.steps/bubbles/sel/draft 초기화 → iframe 재마운트. 서버 주문은 그대로.
+function resetPath() {
+  if (state.steps.length === 0) return;
+  if (!window.confirm('이번 기록을 지우고 처음부터 다시 할까?')) return;
+  if (state._endSuggestTimer) { clearTimeout(state._endSuggestTimer); state._endSuggestTimer = null; }
+  state.endSuggest = false;
+  state.pendingEndSuggest = false;
+  state.steps = [];
+  state.currentStep = 0;
+  state.sel = [];
+  state.bubbles = [];
+  state.armed = null;
+  state.editingBubbleId = null;
+  state.editDraft = '';
+  state.mapExpandedParents.clear();
+  state.mapExpandedMore.clear();
+  state.screenExpanded?.clear?.();
+  if (Array.isArray(state.unmappedCards)) state.unmappedCards = [];
+  for (const app of selectedApps()) {
+    const ref = frameRefs[app.id];
+    if (!ref || !ref.iframe) continue;
+    const src = ref.iframe.getAttribute('data-src') || ref.iframe.src;
+    ref.iframe.src = src + '?_t=' + Date.now();
+  }
+  render();
 }
 
 // v-lite R3 §[REQ 3]: 변경 건 생성 요청 — 409 (이미 진행 중) 면 토스트.
@@ -1008,7 +1065,7 @@ function render() {
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [경로 초기화] = 기록 버리고 처음부터 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
