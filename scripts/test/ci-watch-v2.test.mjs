@@ -963,7 +963,7 @@ test('T-URL3: extractPrUrl — fork URL owner/repo/number 추출', () => {
 
 // ---------- R0 no-PR 완료 → 오늘 완료 ----------
 
-test('T-K1: R0 done claim + APPROVE 리포트 → doneToday 증가, inProgress 제외', () => {
+test('T-K1: R0 done claim + APPROVE 리포트 → ciJobsDoneToday 증가, inProgress 제외', () => {
   const root = makeFullFixture();
   mkdirSync(join(root, 'r0'), { recursive: true });
   writeFileSync(join(root, 'status', 'runners', 'all.json'), '{}');
@@ -990,7 +990,8 @@ test('T-K1: R0 done claim + APPROVE 리포트 → doneToday 증가, inProgress �
 
   assert.equal(view.inProgress.find(c => c.id === 'R0-1124-KD'), undefined,
     'R0 done 카드가 inProgress 에 없어야 함');
-  assert.ok(view.doneToday >= 1, `doneToday ${view.doneToday} >= 1`);
+  // R0 done claim 은 CI 잡 — doneToday 가 아닌 ciJobsDoneToday 에 집계
+  assert.ok(view.ciJobsDoneToday >= 1, `ciJobsDoneToday ${view.ciJobsDoneToday} >= 1`);
 });
 
 // ---------- 다중 소스 PR 매핑 — 오래된 리포트에서 PR URL 추출 ----------

@@ -27,6 +27,12 @@ import {
 // ── CI 없는 레포 (PR CI 워크플로 없음 → ci_pending 건너뜀) ───────────────
 const NO_CI_REPOS = new Set(['curiocity-relay']);
 
+/** 허브가 프롬프트 허브(m*)인지 여부 — r0(리뷰어) 등 CI 잡 허브와 구분 */
+function isPromptHub(hub) {
+  if (!hub) return true; // hub 필드 없으면 프롬프트로 간주 (안전 기본값)
+  return hub.startsWith('m');
+}
+
 /** PR 정보 → 레포 약칭 (sp · fk · rl) */
 export function getRepoAbbr(prInfo) {
   if (!prInfo) return 'sp';
@@ -740,9 +746,10 @@ export function buildExtendedView({
       card._hideFromInProgress = true;
     }
   }
-  // 모든 허브: done claim + open PR 없음 → 오늘 완료에 편입
+  // 모든 허브: done claim + open PR 없음 → 오늘 완료에 편입 (프롬프트 허브 m* 만)
   // 카드 ID 배치 로드 (git cat-file --batch 1회) + 없으면 작업 트리 폴백
   const inProgress = base.cards.filter(c => c.column !== 'queue' && !c._hideFromInProgress);
+  let ciJobsDoneToday = 0;
 
   for (let i = inProgress.length - 1; i >= 0; i--) {
     const card = inProgress[i];
@@ -751,16 +758,22 @@ export function buildExtendedView({
       ? _claimCache.get(card.id)
       : ((repoRoot && readClaimGit(repoRoot, card.id)) || readClaim(paths, card.id));
     if (!claim || claim.state !== 'done') continue;
-    doneToday += 1;
+    if (isPromptHub(card.hub)) {
+      doneToday += 1;
+    } else {
+      ciJobsDoneToday += 1;
+    }
     inProgress.splice(i, 1);
   }
   const caution = inProgress.filter(c => c.level !== 'green');
 
   // 오늘 done claim 전체 집계 (WIB 기준) — inProgress 에 남은 카드(open PR 등) 제외
+  // 프롬프트(m* 허브) 와 CI 잡(r0 등) 분리 집계.
   // git 오브젝트 우선: 날짜 필터 + 배치 읽기 (오늘 MMDD only → 프로세스 2개 이하)
   const inProgressIds = new Set(inProgress.map(c => c.id));
   const todayWibStr = getWibDateStr(now);
   let doneTodayFromClaims = 0;
+  let ciJobsDoneTodayFromClaims = 0;
   const gitClaims = repoRoot ? scanClaimsDirGitFast(repoRoot, mmddSet) : [];
   const claimsSource = gitClaims.length > 0 ? gitClaims : scanClaimsDir(paths);
   for (const claimData of claimsSource) {
@@ -768,9 +781,14 @@ export function buildExtendedView({
     if (!claimData.at) continue;
     if (getWibDateStr(new Date(claimData.at)) !== todayWibStr) continue;
     if (inProgressIds.has(claimData.id)) continue;
-    doneTodayFromClaims++;
+    if (isPromptHub(claimData.hub)) {
+      doneTodayFromClaims++;
+    } else {
+      ciJobsDoneTodayFromClaims++;
+    }
   }
   if (doneTodayFromClaims > doneToday) doneToday = doneTodayFromClaims;
+  if (ciJobsDoneTodayFromClaims > ciJobsDoneToday) ciJobsDoneToday = ciJobsDoneTodayFromClaims;
 
   // 10) 허브 큐 정체 경보 계산
   const congestionAlerts = [];
@@ -876,6 +894,7 @@ export function buildExtendedView({
   return {
     ...base,
     doneToday,
+    ciJobsDoneToday,
     runnerVersion,
     ciRunnerPools,
     ciPools,
@@ -1393,6 +1412,7 @@ export async function buildExtendedViewAsync({
     }
   }
   const inProgress = base.cards.filter(c => c.column !== 'queue' && !c._hideFromInProgress);
+  let ciJobsDoneToday = 0;
 
   for (let i = inProgress.length - 1; i >= 0; i--) {
     const card = inProgress[i];
@@ -1402,15 +1422,20 @@ export async function buildExtendedViewAsync({
       : (repoRoot ? await readClaimGitAsync(repoRoot, card.id) : null)
         || readClaim(paths, card.id);
     if (!claim || claim.state !== 'done') continue;
-    doneToday += 1;
+    if (isPromptHub(card.hub)) {
+      doneToday += 1;
+    } else {
+      ciJobsDoneToday += 1;
+    }
     inProgress.splice(i, 1);
   }
   const caution = inProgress.filter(c => c.level !== 'green');
 
-  // 오늘 done claim 전체 집계 (비동기)
+  // 오늘 done claim 전체 집계 (비동기) — 프롬프트(m* 허브)와 CI 잡(r0 등) 분리
   const inProgressIds = new Set(inProgress.map(c => c.id));
   const todayWibStr = getWibDateStr(now);
   let doneTodayFromClaims = 0;
+  let ciJobsDoneTodayFromClaims = 0;
   const gitClaims = repoRoot ? await scanClaimsDirGitFastAsync(repoRoot, mmddSet) : [];
   const claimsSource = gitClaims.length > 0 ? gitClaims : scanClaimsDir(paths);
   for (const claimData of claimsSource) {
@@ -1418,9 +1443,14 @@ export async function buildExtendedViewAsync({
     if (!claimData.at) continue;
     if (getWibDateStr(new Date(claimData.at)) !== todayWibStr) continue;
     if (inProgressIds.has(claimData.id)) continue;
-    doneTodayFromClaims++;
+    if (isPromptHub(claimData.hub)) {
+      doneTodayFromClaims++;
+    } else {
+      ciJobsDoneTodayFromClaims++;
+    }
   }
   if (doneTodayFromClaims > doneToday) doneToday = doneTodayFromClaims;
+  if (ciJobsDoneTodayFromClaims > ciJobsDoneToday) ciJobsDoneToday = ciJobsDoneTodayFromClaims;
 
   // 10) 허브 큐 정체 경보
   const congestionAlerts = [];
@@ -1517,6 +1547,7 @@ export async function buildExtendedViewAsync({
   return {
     ...base,
     doneToday,
+    ciJobsDoneToday,
     runnerVersion,
     ciRunnerPools,
     ciPools,
