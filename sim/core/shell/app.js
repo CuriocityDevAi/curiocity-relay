@@ -3,6 +3,37 @@
 
 const root = document.getElementById('root');
 
+// M0-1206-D §6-⑤: boot 완료 전 들어온 sim:ui / sim:capture 는 버린다 (쌓지 않음) +
+//   전체 화면 로딩 오버레이로 클릭 자체를 시각적으로 막는다. loadConfig 가 render 를
+//   호출한 뒤 shellReady = true. 리로드 직후 연타해도 boot 뒤 첫 클릭이 step 1 이 된다.
+let _shellReady = false;
+let _loadingOverlayEl = null;
+function _installLoadingOverlay() {
+  if (typeof document === 'undefined' || _loadingOverlayEl) return;
+  const style = document.createElement('style');
+  style.setAttribute('data-sim-shell-loading-style', '1');
+  style.textContent =
+    '.__sim_shell_loading__{position:fixed;inset:0;z-index:2147483647;' +
+    'background:rgba(240,240,236,0.96);display:flex;align-items:center;justify-content:center;' +
+    'font:600 13px/1.4 system-ui,-apple-system,sans-serif;color:#5E5E59;pointer-events:all;' +
+    'letter-spacing:0.02em;}' +
+    '.__sim_shell_loading__ span{padding:10px 18px;border:1px dashed #D0D0C8;border-radius:10px;' +
+    'background:rgba(255,255,255,0.75);}';
+  (document.head || document.documentElement).appendChild(style);
+  const ov = document.createElement('div');
+  ov.className = '__sim_shell_loading__';
+  ov.setAttribute('data-testid', 'shell-loading-overlay');
+  ov.appendChild(Object.assign(document.createElement('span'), { textContent: '로딩 중…' }));
+  (document.body || document.documentElement).appendChild(ov);
+  _loadingOverlayEl = ov;
+}
+function _markShellReady() {
+  _shellReady = true;
+  if (_loadingOverlayEl) { _loadingOverlayEl.remove(); _loadingOverlayEl = null; }
+  if (typeof window !== 'undefined') window.__shell_ready__ = true;
+}
+_installLoadingOverlay();
+
 // ─────────────────────────── 유틸 ─────────────────────────────────────────
 function h(tag, attrs = {}, children = []) {
   const el = document.createElement(tag);
@@ -283,6 +314,9 @@ function installShellFitWatcher() {
     if (Math.abs(state.shellFit - fit) > 0.01) {
       state.shellFit = fit;
       for (const app of selectedApps()) applyFrameSize(app.id);
+      // M0-1206-D §6-④: shellFit 가 바뀌면 stage scale 이 달라지므로 [컴포넌트 보기]
+      //   빨간 박스도 새 배율로 다시 그린다.
+      if (state.unmappedCardPopup != null) renderUnmappedPopupBoxInFrames();
     }
   };
   window.addEventListener('resize', apply);
@@ -294,6 +328,11 @@ function installShellFitWatcher() {
 window.addEventListener('message', (ev) => {
   const msg = ev.data;
   if (!msg || typeof msg !== 'object') return;
+  // M0-1206-D §6-⑤: boot 완료 전 들어온 사용자 입력 메시지(click/capture)는 버린다.
+  //   쌓아두면 리로드 직후 연타한 클릭이 bot 완료 뒤 step 1~3 을 삼키고 사용자가 보는
+  //   첫 칩이 4 번부터 시작되는 버그가 난다. sim:res / sim:idle / sim:ready 는 통과
+  //   (서버 응답·bridge 초기화 알림은 부팅과 무관).
+  if (!_shellReady && (msg.type === 'sim:ui' || msg.type === 'sim:capture' || msg.type === 'sim:select')) return;
   if (msg.type === 'sim:ui') onUi(msg);
   else if (msg.type === 'sim:select') onSelect(msg);
   else if (msg.type === 'sim:capture') {
@@ -1245,6 +1284,108 @@ function renderNameLabelsInFrames() {
   // M0-1201-A v3 REQ 4: 말풍선 팝오버 — 마지막 선택 아이템 옆 · 프레임 밖으로 안 넘치게.
   //   [화면 전체] 가 포함되면 그 프레임 머리 바로 아래에 띄움.
   renderBubblePopover();
+  // M0-1206-D §6-④: [컴포넌트 보기] 팝업이 열렸을 때 실제 iframe 위에 빨간 박스.
+  renderUnmappedPopupBoxInFrames();
+}
+
+// M0-1206-D §6-④: 미매핑 카드 [컴포넌트 보기] 가 열린 동안, 해당 카드의 캡처된
+//   문서 기준 좌표(bridge 에서 iframe scrollX/Y 를 포함해 기록)를 현재 iframe 의
+//   스크롤 · shellFit · stage scale 로 역산해 프레임 안에 빨간 박스를 그린다.
+//   iframe 내부에 직접 그릴 수 없으므로 renderNameLabelsInFrames 와 같은 .frame-body
+//   좌표계에 absolute 로 얹는다. 스크롤·리사이즈 되면 재배치 (iframeScrollListeners).
+const iframeScrollBound = new WeakSet(); // contentWindow — scroll 리스너 설치된 window (reload 로 교체되면 자동 cleanup)
+function _popupBoxSelector() { return '.sim-unmapped-popup-box'; }
+function _onIframeScrollRefresh() {
+  if (state.unmappedCardPopup != null) renderUnmappedPopupBoxInFrames();
+}
+function _computeFrameScale(appId) {
+  const d = state.device[appId];
+  const f = state.frame[appId];
+  if (!d || !f) return { k: 1, headH: 34 };
+  const sf = state.shellFit || 1.0;
+  const visW = Math.round(f.w * sf);
+  const visH = Math.round(f.h * sf);
+  const ref = frameRefs[appId];
+  const headEl = ref?.section?.querySelector('.frame-head');
+  const headH = headEl ? headEl.offsetHeight : 34;
+  const bodyW = Math.max(100, visW);
+  const bodyH = Math.max(100, visH - headH);
+  const k = Math.min(bodyW / d.w, bodyH / d.h);
+  return { k, headH };
+}
+function _ensureIframeScrollListener(appId) {
+  const ref = frameRefs[appId];
+  if (!ref || !ref.iframe) return;
+  try {
+    const w = ref.iframe.contentWindow;
+    if (!w || iframeScrollBound.has(w)) return;
+    w.addEventListener('scroll', _onIframeScrollRefresh, { passive: true });
+    iframeScrollBound.add(w);
+  } catch (_) { /* cross-origin — skip */ }
+}
+function renderUnmappedPopupBoxInFrames() {
+  const popupId = state.unmappedCardPopup;
+  // 기존 박스 전부 제거
+  for (const appId of state.appIds) {
+    const ref = frameRefs[appId];
+    if (!ref) continue;
+    const body = ref.section.querySelector('.frame-body');
+    if (!body) continue;
+    body.querySelectorAll(_popupBoxSelector()).forEach((n) => n.remove());
+  }
+  if (!popupId) return;
+  const card = (state.unmappedCards || []).find((c) => c.id === popupId);
+  if (!card || !card.capture) return;
+  const cap = card.capture;
+  if (!cap.rectDoc || !cap.innerSize) return;
+  const appId = card.app;
+  if (!state.appIds.includes(appId)) return;
+  const ref = frameRefs[appId];
+  if (!ref) return;
+  const body = ref.section.querySelector('.frame-body');
+  if (!body) return;
+  _ensureIframeScrollListener(appId);
+  const { k, headH } = _computeFrameScale(appId);
+  // iframe 내부의 현재 scroll 을 읽어 요소의 현재 iframe-viewport 좌표를 복원.
+  let scrollX = 0, scrollY = 0;
+  try {
+    const w = ref.iframe.contentWindow;
+    if (w) {
+      scrollX = w.scrollX || w.pageXOffset || 0;
+      scrollY = w.scrollY || w.pageYOffset || 0;
+    }
+  } catch (_) { /* cross-origin — scroll 0 fallback */ }
+  const rd = cap.rectDoc;
+  const vx = rd.x - scrollX;
+  const vy = rd.y - scrollY;
+  // frame-body 좌표계 (frame-head 아래): renderNameLabelsInFrames 와 동일 — headH 를
+  //   더하지 않는다 (frame-body 가 이미 head 아래 영역).
+  const left = Math.round(vx * k);
+  const top  = Math.round(vy * k);
+  const w    = Math.max(2, Math.round(rd.w * k));
+  const ht   = Math.max(2, Math.round(rd.h * k));
+  const boxEl = h('div', {
+    class: 'sim-unmapped-popup-box',
+    'data-testid-unmapped-popup-box': card.id,
+    style: {
+      position: 'absolute',
+      left: left + 'px',
+      top: top + 'px',
+      width: w + 'px',
+      height: ht + 'px',
+      border: '2px solid var(--sim-error-border, #D43A2F)',
+      outline: '1px dashed rgba(212,58,47,.4)',
+      background: 'rgba(212,58,47,.08)',
+      borderRadius: '2px',
+      boxSizing: 'border-box',
+      pointerEvents: 'none',
+      zIndex: '50',
+    },
+  });
+  // body 는 position:relative 가 아닐 수 있으니 명시.
+  const bodyPos = (body.style.position || getComputedStyle(body).position);
+  if (bodyPos === 'static') body.style.position = 'relative';
+  body.appendChild(boxEl);
 }
 
 // M0-1130-AG: 손잡이 드래그. iframe 이 포인터를 가로채지 않도록 드래그 중엔 .dragging.
@@ -1320,6 +1461,13 @@ function armLaneStatusWatcher() {
 
 // ─────────────────────────── 시작 ─────────────────────────────────────────
 window.addEventListener('resize', scheduleCrossLaneSVG, { passive: true });
-loadConfig();
+loadConfig().then(() => {
+  // M0-1206-D §6-⑤: config · iframe mount · 초기 render 완료 후 사용자 입력 받기 시작.
+  _markShellReady();
+}).catch((e) => {
+  // loadConfig 실패여도 오버레이는 걷어 사용자가 상황을 볼 수 있게 (에러 안내는 root 에).
+  console.warn('[shell] loadConfig failed', e);
+  _markShellReady();
+});
 root.focus();
 window.__shell_state__ = state;

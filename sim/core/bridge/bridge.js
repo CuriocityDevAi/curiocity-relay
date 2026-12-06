@@ -265,6 +265,15 @@
     const rect = el.getBoundingClientRect();
     const viewW = window.innerWidth || 1;
     const viewH = window.innerHeight || 1;
+    // M0-1206-D §6-④: iframe 스크롤 포함 문서 기준 절대 픽셀 좌표. 복원 시 셸이
+    //   현재 scroll · shellFit 로 역산해 iframe 감싼 요소 안에 빨간 박스를 그린다.
+    const scrollX = window.scrollX || window.pageXOffset || 0;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const rectDoc = {
+      x: rect.left + scrollX, y: rect.top + scrollY,
+      w: rect.width, h: rect.height,
+    };
+    const innerSize = { w: viewW, h: viewH };
     const normRect = {
       x: rect.left / viewW, y: rect.top / viewH,
       w: rect.width / viewW, h: rect.height / viewH,
@@ -276,6 +285,9 @@
       visibleText: el.textContent?.trim().slice(0, 80) ?? '',
       elementKind: el.tagName.toLowerCase(),
       normRect,
+      rectDoc,
+      innerSize,
+      scroll: { x: scrollX, y: scrollY },
       screen: location.pathname,
     });
 
