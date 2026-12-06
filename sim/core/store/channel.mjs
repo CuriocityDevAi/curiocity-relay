@@ -199,6 +199,33 @@ export async function loadApprovedSpecs(outDir) {
   });
 }
 
+/**
+ * 로컬에 쌓인 미push 커밋을 origin 으로 재전송한다.
+ * serve.mjs 시작(listen 콜백)에서 호출.
+ *
+ * @returns {Promise<{flushed:number, pending:number, pushed:boolean, error?:string}>}
+ */
+export async function flushPending() {
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { flushed: 0, pending: 0, pushed: false, error: 'clone failed' };
+
+    // origin/main 없을 때(초회 push 전) HEAD 전체 커밋 수로 대체
+    const aheadR = await git(['rev-list', '--count', 'origin/main..HEAD'], CHANNEL_DIR);
+    let count;
+    if (aheadR.code === 0) {
+      count = parseInt(aheadR.stdout, 10) || 0;
+    } else {
+      const headR = await git(['rev-list', '--count', 'HEAD'], CHANNEL_DIR);
+      count = headR.code === 0 ? (parseInt(headR.stdout, 10) || 0) : 0;
+    }
+    if (count === 0) return { flushed: 0, pending: 0, pushed: false };
+
+    const pushResult = await tryPush();
+    if (pushResult.ok) return { flushed: count, pending: 0, pushed: true };
+    return { flushed: 0, pending: count, pushed: false, error: pushResult.error };
+  });
+}
+
 export async function saveBubble(bubbleRecord) {
   const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
 

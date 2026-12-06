@@ -39,6 +39,7 @@ import {
   checkAcks as channelCheckAcks,
   savePath as channelSavePath,
   loadApprovedSpecs as channelLoadApprovedSpecs,
+  flushPending as channelFlushPending,
 } from '../store/channel.mjs';
 import { generate as generateApprovedSpec } from '../../../scripts/sim-trace-to-playwright.mjs';
 
@@ -1156,13 +1157,22 @@ server.listen(PORT, HOST, () => {
   console.log(`[serve] outDir: ${OUT_DIR}`);
   console.log(`[serve] observer log: ${OBS_LOG}`);
 
-  // M0-1207-C: 채널 저장소에서 approved specs 복원 (로컬 캐시 → 정본 = channel)
   if (SIM_CHANNEL_ON) {
+    // M0-1207-C: 채널 저장소에서 approved specs 복원 (로컬 캐시 → 정본 = channel)
     const approvedOutDir = path.resolve(REPO_ROOT, 'sim/verify/approved');
     channelLoadApprovedSpecs(approvedOutDir).then(r => {
       if (r.count > 0) console.log(`[serve] channel: approved spec ${r.count}개 복원`);
     }).catch(e => {
       console.warn('[serve] channel: approved spec 복원 실패 —', e?.message || e);
+    });
+
+    // M0-1207-D: 시작 시 대기 기록 재전송
+    channelFlushPending().then(r => {
+      if (r.flushed > 0 || r.pending > 0) {
+        console.log(`[serve] channel: 대기 기록 ${r.flushed}건 저장 ✓ / ${r.pending}건 계속 대기`);
+      }
+    }).catch(e => {
+      console.warn('[serve] channel: flushPending 오류 —', e?.message || e);
     });
   }
 });
