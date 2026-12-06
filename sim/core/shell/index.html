@@ -936,54 +936,64 @@
   }
   .tl-send-retry:hover { background:var(--chip-failed-bg); }
 
+  /* M0-1207-H: 말풍선 카드(.bc-*) 색 변수 */
+  :root {
+    --bc-card-border: #EEDBA4;
+    --bc-thumb-bg: #EFEFEB; --bc-thumb-empty-fg: #BDBDB8;
+    --bc-sub-fg: #5E5E59;
+    --bc-unsent-bg: #FFF8E6; --bc-unsent-fg: #8A5A00;
+    --bc-sent-bg: #E6F4EA; --bc-sent-fg: #1A5C34; --bc-sent-border: #A6D9B4;
+    --bc-fail-bg: #FCE8E8; --bc-fail-fg: #8A2E2E; --bc-fail-border: #E8A0A0;
+    --bc-del-border: #C9A0A0;
+  }
   /* M0-1207-G: 말풍선 카드 목록 */
   .bc-section { padding:8px 12px; display:flex; flex-direction:column; gap:6px; }
-  .bc-head { font-size:12px; font-weight:700; color:#7A5A00; }
+  .bc-head { font-size:12px; font-weight:700; color:var(--chip-expected-fg); }
   .bc-list { display:flex; flex-wrap:wrap; gap:10px; }
   .bc-card {
-    background:#fff; border:1px solid #EEDBA4; border-radius:8px;
+    background:var(--surface); border:1px solid var(--bc-card-border); border-radius:8px;
     padding:6px; display:flex; gap:8px; align-items:flex-start;
     cursor:pointer; transition:box-shadow 0.15s;
     max-width:420px; min-width:220px; flex:1 1 220px;
   }
   .bc-card:hover { box-shadow:0 2px 8px rgba(0,0,0,.12); }
-  .bc-card.bc-card-highlight { outline:2px solid #E2A100; outline-offset:1px; animation: bc-flash 1.5s ease-out; }
-  @keyframes bc-flash { 0%,50% { outline-color:#E2A100; } 100% { outline-color:transparent; } }
+  .bc-card.bc-card-highlight { outline:2px solid var(--chip-expected-border); outline-offset:1px; animation: bc-flash 1.5s ease-out; }
+  @keyframes bc-flash { 0%,50% { outline-color:var(--chip-expected-border); } 100% { outline-color:transparent; } }
   .bc-thumb {
     position:relative; width:72px; height:96px; flex-shrink:0;
-    border-radius:4px; overflow:hidden; background:#EFEFEB;
+    border-radius:4px; overflow:hidden; background:var(--bc-thumb-bg);
     cursor:zoom-in;
   }
   .bc-thumb-img { width:100%; height:100%; object-fit:cover; display:block; }
   .bc-thumb-empty {
     display:flex; align-items:center; justify-content:center;
-    font-size:10px; color:#BDBDB8; text-align:center;
+    font-size:10px; color:var(--bc-thumb-empty-fg); text-align:center;
   }
   .bc-thumb-rect {
-    position:absolute; border:2px solid #E2A100; box-sizing:border-box;
+    position:absolute; border:2px solid var(--chip-expected-border); box-sizing:border-box;
     pointer-events:none; border-radius:2px;
   }
   .bc-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
   .bc-meta { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
-  .bc-step { font-size:11px; font-weight:700; color:#1F4FB8; }
-  .bc-screen { font-size:11px; color:#5E5E59; }
-  .bc-target { font-size:11px; color:#8A8A85; }
+  .bc-step { font-size:11px; font-weight:700; color:var(--color-accent); }
+  .bc-screen { font-size:11px; color:var(--bc-sub-fg); }
+  .bc-target { font-size:11px; color:var(--chip-unvisited-fg); }
   .bc-badge { font-size:10.5px; padding:1px 6px; border-radius:5px; }
-  .bc-unsent { background:#FFF8E6; color:#8A5A00; border:1px solid #EEDBA4; }
-  .bc-sent { background:#E6F4EA; color:#1A5C34; border:1px solid #A6D9B4; }
-  .bc-acked { background:#E6F4EA; color:#1A5C34; border:1px solid #1A5C34; font-weight:700; }
-  .bc-fail { background:#FCE8E8; color:#8A2E2E; border:1px solid #E8A0A0; }
-  .bc-text { font-size:13px; color:#1C1C1A; word-break:break-word; }
+  .bc-unsent { background:var(--bc-unsent-bg); color:var(--bc-unsent-fg); border:1px solid var(--bc-card-border); }
+  .bc-sent { background:var(--bc-sent-bg); color:var(--bc-sent-fg); border:1px solid var(--bc-sent-border); }
+  .bc-acked { background:var(--bc-sent-bg); color:var(--bc-sent-fg); border:1px solid var(--bc-sent-fg); font-weight:700; }
+  .bc-fail { background:var(--bc-fail-bg); color:var(--bc-fail-fg); border:1px solid var(--bc-fail-border); }
+  .bc-text { font-size:13px; color:var(--color-fg); word-break:break-word; }
   .bc-actions { display:flex; gap:4px; }
   .bc-edit-btn, .bc-del-btn {
-    height:22px; padding:0 8px; border-radius:5px; font-size:11px; cursor:pointer; border:1px solid #C9C9C4; background:#fff;
+    height:22px; padding:0 8px; border-radius:5px; font-size:11px; cursor:pointer; border:1px solid var(--color-border); background:var(--surface);
   }
-  .bc-del-btn { color:#8A2E2E; border-color:#C9A0A0; }
+  .bc-del-btn { color:var(--bc-fail-fg); border-color:var(--bc-del-border); }
   .bc-edit { display:flex; flex-direction:column; gap:4px; }
-  .bc-edit-ta { width:100%; min-height:48px; border:1px solid #E2A100; border-radius:6px; padding:6px; font-size:13px; resize:vertical; box-sizing:border-box; }
+  .bc-edit-ta { width:100%; min-height:48px; border:1px solid var(--chip-expected-border); border-radius:6px; padding:6px; font-size:13px; resize:vertical; box-sizing:border-box; }
   .bc-edit-row { display:flex; gap:4px; }
-  .bc-edit-save { height:22px; padding:0 8px; border:0; border-radius:6px; background:#1C1C1A; color:#fff; font-size:11px; font-weight:600; cursor:pointer; }
-  .bc-edit-cancel { height:22px; padding:0 8px; border:1px solid #C9C9C4; border-radius:6px; background:#fff; font-size:11px; cursor:pointer; }
+  .bc-edit-save { height:22px; padding:0 8px; border:0; border-radius:6px; background:var(--color-fg); color:var(--surface); font-size:11px; font-weight:600; cursor:pointer; }
+  .bc-edit-cancel { height:22px; padding:0 8px; border:1px solid var(--color-border); border-radius:6px; background:var(--surface); font-size:11px; cursor:pointer; }
   /* 타임라인 ● 깜빡임 */
   .tl-box-step-dot.tl-bubble-blink { animation: dot-blink 1.5s ease-out; }
   @keyframes dot-blink { 0%,50% { color:#E2A100; transform:scale(1.4); } 100% { color:inherit; transform:scale(1); } }
@@ -992,10 +1002,10 @@
     position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:200;
     display:flex; align-items:center; justify-content:center;
   }
-  .bc-lightbox { background:#fff; border-radius:10px; padding:12px; max-width:92vw; max-height:92vh; display:flex; flex-direction:column; gap:8px; }
+  .bc-lightbox { background:var(--surface); border-radius:10px; padding:12px; max-width:92vw; max-height:92vh; display:flex; flex-direction:column; gap:8px; }
   .bc-lightbox-img { max-width:80vw; max-height:70vh; object-fit:contain; border-radius:6px; }
-  .bc-lightbox-text { font-size:14px; color:#1C1C1A; }
-  .bc-lightbox-close { align-self:flex-end; height:28px; padding:0 12px; border:1px solid #C9C9C4; border-radius:7px; background:#fff; font-size:12px; cursor:pointer; }
+  .bc-lightbox-text { font-size:14px; color:var(--color-fg); }
+  .bc-lightbox-close { align-self:flex-end; height:28px; padding:0 12px; border:1px solid var(--color-border); border-radius:7px; background:var(--surface); font-size:12px; cursor:pointer; }
 </style>
 </head>
 <body>
