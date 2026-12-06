@@ -80,6 +80,22 @@ async function tryPush() {
  * @param {object} bubbleRecord - §4.4 bubble 형식 (id 없어도 됨 — 여기서 생성)
  * @returns {Promise<{bubble_id:string, pushed:boolean, error?:string}>}
  */
+/**
+ * 여러 bubble ID 에 대해 acks/<id>.json 파일 존재 여부를 확인한다.
+ * @param {string[]} ids
+ * @returns {{ acked: string[] }}
+ */
+export function checkAcks(ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return { acked: [] };
+  const acked = [];
+  for (const id of ids) {
+    if (typeof id !== 'string' || !/^[\w\-]+$/.test(id)) continue;
+    const p = path.join(CHANNEL_DIR, 'acks', id + '.json');
+    if (fs.existsSync(p)) acked.push(id);
+  }
+  return { acked };
+}
+
 export async function saveBubble(bubbleRecord) {
   const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
 
