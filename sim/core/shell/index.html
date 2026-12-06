@@ -288,7 +288,7 @@
     border-color:var(--chip-unvisited-border); cursor:not-allowed; opacity:0.75;
   }
   /* M0-1206-E §[REQ 2]: 숫자패드 묶음 칩 — 자릿수 강조. */
-  .timeline-chip-numpad-batch { background:#E8F0E6; border-color:#8FB587; font-variant-numeric:tabular-nums; }
+  .timeline-chip-numpad-batch { background:var(--sim-chip-batch-bg); border-color:var(--sim-chip-batch-border); font-variant-numeric:tabular-nums; }
   .timeline-row { display:flex; align-items:center; gap:8px; min-height:34px; }
   .timeline-row-label { flex:0 0 auto; width:84px; font-size:11px; font-weight:700; color:#1C1C1A; letter-spacing:.04em; }
   .timeline-row-chips { flex:1 1 0%; min-width:0; display:flex; gap:4px; overflow-x:auto; padding:2px 0 4px; }
@@ -530,6 +530,10 @@
     --map-collapsed-hover-bg: #F4F4F0;
     --sim-screen-bg: #FDFBF3; --sim-screen-border: #E5E0D4;
     --sim-error-border: #D43A2F;
+    /* M0-1206-F · 색 HARD RULE: raw hex 를 :root 로 승격 · 의미 이름만 쓴다. */
+    --sim-chip-batch-bg: #E8F0E6; --sim-chip-batch-border: #8FB587;
+    --sim-stack-toggle-hover-bg: #FFD5BF;
+    --sim-stack-toggle-shadow: 0 2px 6px rgba(0,0,0,.1);
     --temp-action-bg: #FFF4E6; --temp-action-border: #C99A3A;
     --temp-action-badge-bg: #FFE9C7; --temp-action-badge-fg: #7A4800;
   }
@@ -636,10 +640,10 @@
     background:var(--chip-failed-bg); color:var(--chip-failed-fg);
     border:1px solid var(--chip-failed-border); border-radius:999px;
     padding:3px 10px; font-size:11px; font-weight:700; cursor:pointer;
-    pointer-events:all; box-shadow:0 2px 6px rgba(0,0,0,.1);
+    pointer-events:all; box-shadow:var(--sim-stack-toggle-shadow);
     font-family:ui-monospace,Menlo,monospace;
   }
-  .unmapped-stack-toggle:hover { background:#FFD5BF; }
+  .unmapped-stack-toggle:hover { background:var(--sim-stack-toggle-hover-bg); }
   .unmapped-stack-collapse {
     background:var(--surface); color:var(--ink-sub);
     border:1px solid var(--color-border); border-radius:6px;
