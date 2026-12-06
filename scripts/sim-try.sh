@@ -33,12 +33,16 @@ BRANCH="main"
 # 러너가 허브 실행 시 허브별 포트를 주입 · Kyu 직접 실행 시 미설정 → fallback 8094/8095.
 STOREPORT_PORT="${SIM_SP_PORT:-8094}"
 SIM_PORT="${SIM_PORT:-8095}"
+FORK_REF=""
+STOREPORT_REF=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --sp-port)  STOREPORT_PORT="$2"; shift 2 ;;
-    --sim-port) SIM_PORT="$2"; shift 2 ;;
-    -*)         echo "✗ 알 수 없는 옵션: $1" >&2; exit 1 ;;
-    *)          BRANCH="$1"; shift ;;
+    --sp-port)       STOREPORT_PORT="$2"; shift 2 ;;
+    --sim-port)      SIM_PORT="$2"; shift 2 ;;
+    --fork-ref)      FORK_REF="$2"; shift 2 ;;
+    --storeport-ref) STOREPORT_REF="$2"; shift 2 ;;
+    -*)              echo "✗ 알 수 없는 옵션: $1" >&2; exit 1 ;;
+    *)               BRANCH="$1"; shift ;;
   esac
 done
 RELAY_MAIN="${HOME}/projects/curiocity-relay"
@@ -97,17 +101,27 @@ fi
 
 echo "  HEAD = $(git -C "${SIM_TRY}" rev-parse --short=7 HEAD 2>/dev/null)"
 
-# ─── (M3-1203-N) 앱 빌드 소스 최신화 — fork origin/master · dist 캐시 ────────
-# 매니페스트 build_sources 를 읽어 그 sha 의 dist 를 캐시에서 찾는다. 없으면 빌드.
-# 성공하면 SIM_POS_DIST / SIM_POS_SHA 를 환경에 심어 assemble.mjs 가 그 dist 를
-# 쓰도록 하고, serve.mjs 가 셸 머리 배지에 sha 를 꽂도록 사이드카를 남긴다.
+# ─── (M3-1203-N) 앱 빌드 소스 최신화 — fork · storeport ref 오버라이드 지원 ──
+# --fork-ref / --storeport-ref 가 있으면 해당 ref 로 빌드. 없으면 기존 master/main.
+# 캐시 키 = 실제 sha(브랜치명 아님). 히트/미스·첫 빌드 시간은 sim-build-fork.mjs stderr.
 echo ""
 echo "▶ 앱 빌드 소스 최신화 (sim-build-fork.mjs)"
-BUILD_EXPORTS="$(node "${SIM_TRY}/scripts/sim-build-fork.mjs" meros-pos-cd --port "${SIM_PORT}")"
+_BUILD_ARGS=""
+[[ -n "${FORK_REF}" ]]      && _BUILD_ARGS="${_BUILD_ARGS} --fork-ref ${FORK_REF}"
+[[ -n "${STOREPORT_REF}" ]] && _BUILD_ARGS="${_BUILD_ARGS} --storeport-ref ${STOREPORT_REF}"
+BUILD_EXPORTS="$(node "${SIM_TRY}/scripts/sim-build-fork.mjs" meros-pos-cd --port "${SIM_PORT}" ${_BUILD_ARGS})"
 if [[ -n "${BUILD_EXPORTS}" ]]; then
   eval "${BUILD_EXPORTS}"
   echo "  SIM_POS_SHA=${SIM_POS_SHA:-?} · SIM_POS_DIST=${SIM_POS_DIST:-?}"
 fi
+# REQ-3: 시작 출력 머리 — 설계심 헤더 칩에 나타나는 sha 와 일치해야 함.
+_FORK_SHA="${SIM_POS_SHA:-?}"
+_FORK_BRANCH="${SIM_POS_BRANCH:-${FORK_REF:-master}}"
+_SP_SHA="${SIM_CD_SHA:-?}"
+_SP_BRANCH="${SIM_CD_BRANCH:-${STOREPORT_REF:-main}}"
+echo ""
+echo "  POS fork@${_FORK_SHA} (${_FORK_BRANCH})"
+echo "  server storeport@${_SP_SHA} (${_SP_BRANCH})"
 
 # ─── 설계심 조립 ───────────────────────────────────────────────────────────────
 echo ""
@@ -179,12 +193,14 @@ trap _cleanup EXIT INT TERM
 # ─── storeport 기동 ────────────────────────────────────────────────────────────
 # sim-boot.sh(P-3) 미경유 직접 호출 경로: 어댑터가 필요한 SIM_APP_ID 기본값을 여기서 넘긴다.
 export SIM_APP_ID="${SIM_APP_ID:-meros-pos-cd}"
+_SP_REF_NORM="${STOREPORT_REF:-main}"
+_SP_REF_NORM="${_SP_REF_NORM#origin/}"   # "origin/" prefix 중복 방지
 echo ""
-echo "▶ storeport 기동 (포트 ${STOREPORT_PORT} · ref=origin/main)"
+echo "▶ storeport 기동 (포트 ${STOREPORT_PORT} · ref=origin/${_SP_REF_NORM})"
 echo "  (최초 실행 시 migrate+seed+develop 완료까지 2~5분 소요)"
 "${SIM_TRY}/scripts/sim-boot-storeport.sh" \
   --port "${STOREPORT_PORT}" \
-  --ref "origin/main" \
+  --ref "origin/${_SP_REF_NORM}" \
   > "${BOOT_LOG}" 2>&1 &
 BOOT_PID=$!
 

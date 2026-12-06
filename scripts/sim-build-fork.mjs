@@ -44,11 +44,13 @@ function sh(cmd, opts = {}) {
 }
 
 function parseArgs(argv) {
-  const out = { appId: null, lane: null, port: '8095' };
+  const out = { appId: null, lane: null, port: '8095', forkRef: null, storepportRef: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--lane') out.lane = argv[++i];
     else if (a === '--port') out.port = argv[++i];
+    else if (a === '--fork-ref') out.forkRef = argv[++i];
+    else if (a === '--storeport-ref') out.storepportRef = argv[++i];
     else if (!a.startsWith('-') && !out.appId) out.appId = a;
   }
   return out;
@@ -113,27 +115,35 @@ function ensureWorktree(spec, mirror, sha) {
 }
 
 // 캐시 적중 여부를 포함한 결과 객체. 셸 배지는 stale 를 빨강으로 쓴다.
-export async function buildLane({ appId, laneId, spec, port }) {
+// refOverride: --fork-ref / --storeport-ref 로 spec.ref 를 덮는다. 없으면 spec.ref 사용.
+export async function buildLane({ appId, laneId, spec, port, refOverride }) {
   const mirror = ensureMirror(spec);
 
-  // 1) upstream fetch — 최신 ref 로 sha 해석.
-  process.stderr.write(`▶ fetch ${mirror} ${spec.ref}\n`);
+  // 1) upstream fetch — 최신 ref 로 sha 해석. refOverride 는 "origin/" 정규화.
+  const effectiveRef = refOverride
+    ? (refOverride.startsWith('origin/') ? refOverride : `origin/${refOverride}`)
+    : spec.ref;
+  const effectiveBranch = effectiveRef.replace(/^origin\//, '');
+
+  process.stderr.write(`▶ fetch ${mirror} ${effectiveRef}\n`);
   try {
-    const refBranch = spec.ref.replace(/^origin\//, '');
-    sh(`git -C ${mirror} fetch --quiet origin ${refBranch}`);
+    sh(`git -C ${mirror} fetch --quiet origin ${effectiveBranch}`);
   } catch (e) {
     process.stderr.write(`⚠ fetch 실패(계속): ${e.message}\n`);
   }
-  const originSha  = sh(`git -C ${mirror} rev-parse ${spec.ref}`);
+  const originSha  = sh(`git -C ${mirror} rev-parse ${effectiveRef}`);
   const originSha7 = originSha.slice(0, 7);
   const cacheDir = cacheDirFor(spec, appId, laneId, originSha7);
 
   let cached = false;
   let built  = false;
+  let buildMs = 0;
+  process.stderr.write(`▶ 캐시 키: sha=${originSha7} · 브랜치=${effectiveBranch}\n`);
   if (isCachedBuild(cacheDir)) {
     process.stderr.write(`⏭  dist 캐시 히트 — 빌드 생략: ${cacheDir}\n`);
     cached = true;
   } else {
+    process.stderr.write(`▶ 캐시 미스 — 빌드 시작 (${effectiveBranch}@${originSha7})\n`);
     // 2) worktree 최신화 — 그 sha 로 체크아웃.
     const wt = ensureWorktree(spec, mirror, originSha);
 
@@ -159,9 +169,12 @@ export async function buildLane({ appId, laneId, spec, port }) {
       }
     }
 
-    // 4) build.
+    // 4) build — 첫 빌드 시간 로그.
     process.stderr.write(`▶ ${spec.build_cmd}\n`);
+    const _buildStart = Date.now();
     sh(spec.build_cmd, { cwd: buildDir, stdio: ['ignore', 'inherit', 'inherit'] });
+    buildMs = Date.now() - _buildStart;
+    process.stderr.write(`▶ 빌드 완료 (${(buildMs / 1000).toFixed(0)}초)\n`);
 
     const outSrc = path.resolve(wt, spec.output);
     if (!fs.existsSync(path.join(outSrc, 'index.html'))) {
@@ -185,9 +198,11 @@ export async function buildLane({ appId, laneId, spec, port }) {
     laneId,
     sha7: distSha7,
     origin_sha7: originSha7,
+    branch: effectiveBranch,
     stale: distSha7 !== originSha7,
     cached,
     built,
+    buildMs,
     dist: cacheDir,
     dist_env: spec.dist_env,
     sha_env: spec.sha_env,
@@ -215,9 +230,9 @@ export function writeSidecar({ port, lanes }) {
 }
 
 async function main() {
-  const { appId, lane: onlyLane, port } = parseArgs(process.argv.slice(2));
+  const { appId, lane: onlyLane, port, forkRef, storepportRef } = parseArgs(process.argv.slice(2));
   if (!appId) {
-    process.stderr.write('사용: node scripts/sim-build-fork.mjs <app-id> [--lane pos] [--port 8095]\n');
+    process.stderr.write('사용: node scripts/sim-build-fork.mjs <app-id> [--lane pos] [--port 8095] [--fork-ref <ref>] [--storeport-ref <ref>]\n');
     process.exit(2);
   }
   const cfg = loadConfig(appId);
@@ -232,8 +247,10 @@ async function main() {
   for (const laneId of laneIds) {
     const spec = sources[laneId];
     if (!spec) throw new Error(`build_sources.${laneId} 없음`);
+    // pos 레인은 --fork-ref, cd 레인은 --storeport-ref 로 ref 덮기.
+    const refOverride = laneId === 'pos' ? (forkRef ?? null) : laneId === 'cd' ? (storepportRef ?? null) : null;
     try {
-      const r = await buildLane({ appId, laneId, spec, port });
+      const r = await buildLane({ appId, laneId, spec, port, refOverride });
       results.push(r);
     } catch (e) {
       anyFailed = true;
@@ -249,10 +266,12 @@ async function main() {
         laneId,
         sha7: attemptedSha7,
         origin_sha7: attemptedSha7,
+        branch: null,
         stale: true,
         error: errMsg,
         cached: false,
         built: false,
+        buildMs: 0,
         dist: null,
         dist_env: spec.dist_env,
         sha_env: spec.sha_env,
@@ -261,11 +280,15 @@ async function main() {
   }
   const sidecar = writeSidecar({ port, lanes: results });
   process.stderr.write(`▶ build sidecar: ${sidecar}\n`);
-  // stdout — eval 로 환경에 주입 (성공 레인만).
+  // stdout — eval 로 환경에 주입 (성공 레인만). branch 도 함께 export.
   const exports = [];
   for (const r of results) {
     if (!r.error && r.dist_env) exports.push(`${r.dist_env}=${JSON.stringify(r.dist)}`);
     if (!r.error && r.sha_env)  exports.push(`${r.sha_env}=${JSON.stringify(r.sha7)}`);
+    if (!r.error && r.branch) {
+      if (r.laneId === 'pos') exports.push(`SIM_POS_BRANCH=${JSON.stringify(r.branch)}`);
+      if (r.laneId === 'cd')  exports.push(`SIM_CD_BRANCH=${JSON.stringify(r.branch)}`);
+    }
   }
   if (exports.length > 0) process.stdout.write('export ' + exports.join(' ') + '\n');
   if (anyFailed) process.exit(1);
