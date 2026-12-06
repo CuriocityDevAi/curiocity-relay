@@ -12,6 +12,11 @@ sim/apps/sample-toy/e2e/test-results
 sim/apps/sample-toy/e2e/playwright-report
 # M1-1206-C: 허브 작업 중 생성되는 임시 파일 · 러너 untracked 반복 차단
 sim/verify/test-results/
+# M0-1206-H v-lite R3: sim/verify/approved/*.spec.mjs 는 승인 후 런타임에 생성 — 리포에 커밋 금지.
+#   디렉토리 자체 · playwright.config.mjs · package.json 은 유지.
+sim/verify/approved/*.spec.mjs
+sim/verify/approved/node_modules/
+sim/verify/approved/test-results/
 # npm/pnpm workspace 링크 아티팩트 (0-byte 파일)
 customer-display@*/
 expo

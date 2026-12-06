@@ -245,6 +245,8 @@ async function loadConfig() {
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
   state.approvedTraces = cfg.approved_traces ?? {};
+  // v-lite R3 §[REQ 3·4]: 활성 변경 건 — 없으면 null.
+  state.activeChange = cfg.active_change ?? null;
   // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
   //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
   state.actionMap = cfg.action_map ?? null;
@@ -534,18 +536,54 @@ function lastHistoryHasBubbles() {
 }
 
 async function approvePath() {
-  // R4 R067: 경로 종료 전에는 승인 불가.
-  if (!state.pathEnded) return;
-  // M0-1206-E §[REQ 4]: 말풍선 남은 경로는 승인 차단.
+  // M0-1206-H v-lite R3 §[REQ 1]: 종료한 경로의 history 에서 trace 를 꺼내 서버에 올린다.
+  //   endPath 뒤 state.steps 는 비워져 있으므로 lastHist.steps 를 보냄.
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  // 경로 종료 전 호출은 금지 (lastHist 없어도 state.steps 도 없으면 아무것도 없음).
+  if (!lastHist && state.steps.length === 0) return;
+  // M0-1206-E §[REQ 4]: 말풍선 남은 경로는 승인 차단 (서버도 §[REQ 2] 로 거절하지만 UX 상 한 번 더).
   if (lastHistoryHasBubbles()) { state.armed = null; render(); return; }
+  const traceToApprove = lastHist ? lastHist.steps : state.steps;
   const payload = {
     at: new Date().toISOString(),
     pathId: state.pathId,
     version: state.propVer === 0 ? 'code' : 'v' + state.propVer,
-    trace: state.steps,
+    trace: traceToApprove,
+    // 서버 §[REQ 2] 가 추가로 거절할 수 있게 bubbles 를 그대로 보냄 (빈 배열이면 통과).
+    bubbles: (lastHist?.bubbles ?? []).map((b) => ({
+      id: b.id, step: b.step, text: b.text, targets: b.targets, sent: !!b.sent,
+    })),
   };
   const r = await postJson('/sim/approvals', payload);
-  if (r.ok !== false) { state.approved = true; state.pathEnded = false; state.armed = null; render(); }
+  if (r && r.ok !== false) { state.approved = true; state.pathEnded = false; state.armed = null; render(); }
+}
+
+// v-lite R3 §[REQ 3]: 변경 건 생성 요청 — 409 (이미 진행 중) 면 토스트.
+async function createChange(title) {
+  const t = String(title ?? '').trim();
+  if (!t) return;
+  const r = await postJson('/sim/changes', { title: t });
+  if (r && r.ok) {
+    state.newChangeOpen = false;
+    state.newChangeTitle = '';
+    // config 다시 읽어 activeChange 반영.
+    await reloadActiveChange();
+    render();
+    return;
+  }
+  // 409 등 거절 — 토스트.
+  state.changeToast = (r && r.note) ? r.note : '변경 건 생성 실패';
+  if (state._changeToastTimer) clearTimeout(state._changeToastTimer);
+  state._changeToastTimer = setTimeout(() => { state.changeToast = null; render(); }, 3500);
+  render();
+}
+
+// v-lite R3 §[REQ 3·4]: 활성 변경 건만 다시 불러오기 (전체 config reload 를 피함).
+async function reloadActiveChange() {
+  const cfg = await getJson('/sim-config.json');
+  if (!cfg) return;
+  state.activeChange = cfg.active_change ?? null;
 }
 
 // R4 R067: 경로 종료 — steps 를 history 로 이동, 화면만 초기화 (DB 유지), 승인 활성.
@@ -1195,6 +1233,14 @@ function renderFramesInto(slot) {
   }
   // propVer 바뀌면 iframe src 교체 (제안 빌드로 전환).
   if (state.propVer !== state.propIframeVer) switchPropIframes();
+  // v-lite R3 §[REQ 4]: changeView 바뀌면 iframe src 교체 (시안 HTML 로 전환).
+  //   propVer 와 중복되는 상황은 없음 — propVer 는 상단 seg 삭제 (R1 보완) 후 사용 안 됨.
+  const _changeViewKey = state.changeView === 'code' ? 'code' :
+    (state.changeView && typeof state.changeView === 'object' ? state.changeView.kind + ':' + state.changeView.n : 'code');
+  if (_changeViewKey !== state._changeIframeViewKey) {
+    switchChangeIframes();
+    state._changeIframeViewKey = _changeViewKey;
+  }
   // M0-1130-AH G3: 선택 상태 → 프레임 안 이름표 오버레이 다시 그리기.
   renderNameLabelsInFrames();
 }
@@ -1235,6 +1281,73 @@ function switchPropIframes() {
   }
   state.propIframeVer = target;
   setTimeout(() => replayTo(upToN), 1500);
+}
+
+// v-lite R3 §[REQ 4]: 변경 건 보기(지금 코드 · 시안 n · 구현 n) 전환 시 iframe 교체.
+//   시안 n: 활성 변경 건의 screens/s<n>/<screenId>.html 로 교체.
+//     - 각 레인별 "현재 화면" (최근 step 의 screen) 을 확인 → 매칭되는 HTML 있으면 swap.
+//     - 매칭 없으면 base URL 로 남김 (시안에 없는 화면은 지금 코드 그대로).
+//   구현 n: 빌드 서빙은 R1·R2 의 propIframeVer 경로를 그대로 쓴다 (§[REQ 4] "기존 propIframeVer 방식 재사용").
+//     지금 라운드에서는 "빌드 없음" 비활성 처리를 담당만 — 실 전환 로직은 switchPropIframes.
+function _currentScreenFor(appId) {
+  for (let i = state.steps.length - 1; i >= 0; i--) {
+    const s = state.steps[i];
+    if (s && s.app === appId && s.screen) return s.screen;
+  }
+  return null;
+}
+function _screenIdCandidates(screen) {
+  if (!screen) return [];
+  const cands = new Set();
+  cands.add(screen);
+  const trimmed = screen.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (trimmed) {
+    cands.add(trimmed);
+    cands.add(trimmed.replace(/\//g, '-'));
+    cands.add(trimmed.split('/')[0]);
+  } else if (screen === '/' ) {
+    cands.add('index');
+    cands.add('home');
+    cands.add('root');
+  }
+  return [...cands];
+}
+function _changeProposalUrlFor(appId, nIdx) {
+  const change = state.activeChange;
+  if (!change || !Array.isArray(change.screens)) return null;
+  const s = change.screens.find((x) => x.n === nIdx);
+  if (!s || !Array.isArray(s.screens) || s.screens.length === 0) return null;
+  const screen = _currentScreenFor(appId);
+  const cands = _screenIdCandidates(screen);
+  for (const c of cands) {
+    if (s.screens.includes(c)) {
+      return '/changes/' + state.config.id + '/' + change.id + '/screens/' + s.dirName + '/' + c + '.html';
+    }
+  }
+  return null;
+}
+function switchChangeIframes() {
+  const view = state.changeView;
+  // 모든 레인 기본 URL 로 되돌림.
+  const baseByApp = {};
+  for (const app of selectedApps()) baseByApp[app.id] = iframeUrlFor(app);
+  // 시안 선택 시 레인별로 매칭 HTML 이 있으면 swap.
+  if (view && typeof view === 'object' && view.kind === 'proposal' && Number.isInteger(view.n)) {
+    for (const app of selectedApps()) {
+      const url = _changeProposalUrlFor(app.id, view.n);
+      if (url) baseByApp[app.id] = url;
+    }
+  }
+  // 구현 n: R2 propIframeVer 경로 재사용 전제 — 지금 라운드에서는 iframe 교체 수행 안 함 (빌드 없음이 기본).
+  for (const appId of state.appIds) {
+    const ref = frameRefs[appId];
+    if (!ref) continue;
+    const next = baseByApp[appId];
+    const cur = ref.iframe.getAttribute('data-src');
+    if (next === cur) continue;
+    ref.iframe.setAttribute('data-src', next);
+    ref.iframe.src = next + (next.includes('?') ? '&' : '?') + '_t=' + Date.now();
+  }
 }
 
 // M0-1130-AI: 시계 빨리 감기 — 제안판 가짜 서버의 createClock 을 advance.
