@@ -1,6 +1,7 @@
 {
   "id": "R0-1207-K",
-  "status": "done",
-  "verdict": "고쳐서 유지",
-  "summary": "말풍선 카드 기능 정상 · raw hex 20종 위반 수정 필요 · 경로 초기화 불량은 기존"
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-06T22:25:38.459Z",
+  "note": "runner-v8.8.3 cmux-split · 리포트 확인 r0/R0-1207-K-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1207-K.log · report_src=isolated"
 }
