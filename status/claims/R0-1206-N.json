@@ -1,7 +1,7 @@
 {
   "id": "R0-1206-N",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-06T16:12:56.880Z",
-  "note": "runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1206-N.log"
+  "state": "done",
+  "at": "2026-12-06T16:27:09.000Z",
+  "note": "runner-v8.8.3 cmux-split · 리포트 확인 r0/R0-1206-N-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1206-N.log · report_src=isolated"
 }
