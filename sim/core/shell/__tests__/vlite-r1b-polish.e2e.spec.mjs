@@ -41,19 +41,57 @@ test('칩 YAML 이름 + 숫자패드 묶음 — order_ 노출 금지 · 4자리 
   await waitShellReady(page);
 
   // 테스트 데이터로 step 주입 — 숫자패드 10연타 + 다른 화면.
-  // state.js 가 노출한 window.__shell_state__ 을 통해 state.steps 를 심는다.
+  // M0-1206-F · A4: 레인 id · 숫자패드 testid 는 하드코딩하지 않고 매니페스트/액션 지도에서 뽑는다.
+  // (코어 테스트가 어댑터 레인 id 나 특정 testid 를 알면 § A4 위반 — sim-naming-check 가 잡는다.)
   await page.evaluate(() => {
     const st = window.__shell_state__;
     if (!st) throw new Error('shell state unavailable');
-    // CD lane · ENTER PHONE 화면 (cd.keypad) · key-0 ~ key-9 10 연타.
-    const digits = ['key-0','key-1','key-2','key-3','key-4','key-5','key-6','key-7','key-8','key-9'];
+    const apps = st.config?.apps ?? [];
+    if (apps.length < 2) throw new Error('need two lanes');
+    const screens = st.actionMap?.screens ?? [];
+    const collectActions = (acts, out = new Map()) => {
+      for (const a of acts || []) {
+        if (a.id) out.set(a.id, a);
+        if (Array.isArray(a.children)) collectActions(a.children, out);
+      }
+      return out;
+    };
+    // 숫자패드 그룹(멤버 label 전원 '0'~'9')을 가진 첫 화면을 찾는다.
+    let numpadLane = null, numpadScreen = null, digitTestids = [];
+    for (const scr of screens) {
+      const byId = collectActions(scr.actions);
+      for (const g of scr.action_groups ?? []) {
+        if (!Array.isArray(g.members) || g.members.length < 10) continue;
+        const allDigits = g.members.every((mid) => {
+          const a = byId.get(mid);
+          return a && /^[0-9]$/.test(String(a.label ?? '').trim());
+        });
+        if (!allDigits) continue;
+        const tids = g.members
+          .map((mid) => byId.get(mid))
+          .map((a) => (a && Array.isArray(a.testids) && a.testids[0]) || null)
+          .filter(Boolean);
+        if (tids.length < 10) continue;
+        numpadLane = scr.app;
+        numpadScreen = scr.id;
+        digitTestids = tids.slice(0, 10);
+        break;
+      }
+      if (numpadLane) break;
+    }
+    if (!numpadLane || digitTestids.length < 10) {
+      throw new Error('numpad fixture unavailable in action map');
+    }
+    const otherLane = apps.find((a) => a.id !== numpadLane)?.id;
+    if (!otherLane) throw new Error('need second lane');
+
     const base = [];
-    // #1 cart 화면 아무 액션 (매핑 안됐을 때도 chip 렌더됨 확인)
-    base.push({ n:1, app:'pos', kind:'button', testid:'checkout-btn', screen:'/cart/order_01M94XYZABC', name:'Checkout' });
-    // #2~11: cd.keypad · 숫자 10연타
-    digits.forEach((tid, i) => base.push({ n: 2 + i, app:'cd', kind:'button', testid: tid, screen:'cd.keypad', name:'digit' }));
-    // #12: cd 다른 화면 (points earned 느낌)
-    base.push({ n:12, app:'cd', kind:'button', testid:'thanks-ack', screen:'cd.points_earned', name:'Ack' });
+    // #1 매핑 없는 가짜 testid · screen 에 `order_` 토큰을 섞어 마스킹 검증.
+    base.push({ n:1, app: otherLane, kind:'button', testid:'fake-unmapped-btn', screen:'/cart/order_01M94XYZABC', name:'X' });
+    // #2~11: 숫자패드 10연타 — 매니페스트가 선언한 testid 사용.
+    digitTestids.forEach((tid, i) => base.push({ n: 2 + i, app: numpadLane, kind:'button', testid: tid, screen: numpadScreen, name:'digit' }));
+    // #12: 묶음 종료 — 가짜 미매핑 testid.
+    base.push({ n:12, app: numpadLane, kind:'button', testid:'fake-tail-btn', screen: numpadScreen + '.after', name:'X' });
     st.steps = base;
     if (typeof window.__shell_render__ === 'function') window.__shell_render__();
   });
@@ -78,13 +116,16 @@ test('승인 규칙 (가) — 말풍선 단 경로는 [이 경로 승인] disabl
   await page.evaluate(() => {
     const st = window.__shell_state__;
     if (!st) throw new Error('shell state unavailable');
+    // M0-1206-F · A4: 레인 id 는 하드코딩 금지 — 첫 레인을 매니페스트에서.
+    const laneId = (st.config?.apps ?? [])[0]?.id;
+    if (!laneId) throw new Error('need at least one lane');
     // pathId 보장
     st.pathId = st.pathId || (st.paths[0]?.id || 'P-TEST');
     st.pathHistory = st.pathHistory || {};
     st.pathHistory[st.pathId] = [{
       endedAt: Date.now(),
       savedAs: '미승인',
-      steps: [{ n:1, app:'pos', kind:'button', testid:'checkout-btn', screen:'/cart', name:'Checkout' }],
+      steps: [{ n:1, app: laneId, kind:'button', testid:'fake-step-btn', screen:'/x', name:'X' }],
       bubbles: [{ id:1, step:1, targets:[], text:'테스트 말풍선', sent:true, dirty:false }],
     }];
     st.pathEnded = true;
