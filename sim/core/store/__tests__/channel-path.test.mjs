@@ -62,19 +62,19 @@ after(() => {
 describe('savePath 성공', () => {
   it('pushed:true + path_id 반환', async () => {
     const r = await savePath({
-      pathId: 'P-01',
-      pathJson: { id: 'P-01', name: 'Sell → 현금 결제 완료', status: 'approved' },
+      pathId: 'P-ck1',
+      pathJson: { id: 'P-ck1', name: 'channel-store save test', status: 'approved' },
       traceSteps: TRACE,
       specContent: SPEC_CONTENT,
       approvalEntry: APPROVAL_ENTRY,
     });
     assert.ok(r.pushed, `pushed:true 여야 함 (got: ${JSON.stringify(r)})`);
-    assert.equal(r.path_id, 'P-01');
+    assert.equal(r.path_id, 'P-ck1');
     assert.equal(r.error, undefined);
   });
 
   it('4개 파일 모두 채널 저장소에 존재', async () => {
-    const base = path.join(channelDir, 'paths', '_test', 'P-01');
+    const base = path.join(channelDir, 'paths', '_test', 'P-ck1');
     assert.ok(fs.existsSync(path.join(base, 'path.json')), 'path.json 없음');
     assert.ok(fs.existsSync(path.join(base, 'trace.jsonl')), 'trace.jsonl 없음');
     assert.ok(fs.existsSync(path.join(base, 'spec.mjs')), 'spec.mjs 없음');
@@ -82,21 +82,21 @@ describe('savePath 성공', () => {
   });
 
   it('path.json 내용 정합성', () => {
-    const p = JSON.parse(fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-01', 'path.json'), 'utf8'));
-    assert.equal(p.id, 'P-01');
+    const p = JSON.parse(fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-ck1', 'path.json'), 'utf8'));
+    assert.equal(p.id, 'P-ck1');
     assert.equal(p.status, 'approved');
     assert.ok(typeof p.name === 'string' && p.name.length > 0, 'name 있어야 함');
   });
 
   it('trace.jsonl 각 줄이 JSON 파싱 가능', () => {
-    const lines = fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-01', 'trace.jsonl'), 'utf8')
+    const lines = fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-ck1', 'trace.jsonl'), 'utf8')
       .split('\n').filter(Boolean);
     assert.equal(lines.length, TRACE.length);
     for (const l of lines) assert.doesNotThrow(() => JSON.parse(l));
   });
 
   it('approvals.jsonl 에 항목 존재', () => {
-    const lines = fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-01', 'approvals.jsonl'), 'utf8')
+    const lines = fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-ck1', 'approvals.jsonl'), 'utf8')
       .split('\n').filter(Boolean);
     assert.ok(lines.length >= 1, 'approvals.jsonl 항목 1건 이상');
     const entry = JSON.parse(lines[lines.length - 1]);
@@ -104,10 +104,10 @@ describe('savePath 성공', () => {
   });
 
   it('원격에 push 완료 (유실 0)', async () => {
-    const verifyDir = tmpDir('verify-p01');
+    const verifyDir = tmpDir('verify-ck1');
     try {
       execFileSync('git', ['clone', remoteDir, verifyDir], { stdio: 'pipe' });
-      const base = path.join(verifyDir, 'paths', '_test', 'P-01');
+      const base = path.join(verifyDir, 'paths', '_test', 'P-ck1');
       assert.ok(fs.existsSync(path.join(base, 'path.json')), '원격에 path.json 없음');
       assert.ok(fs.existsSync(path.join(base, 'spec.mjs')), '원격에 spec.mjs 없음');
     } finally {
@@ -120,20 +120,20 @@ describe('savePath 성공', () => {
 describe('approvals.jsonl 누적', () => {
   it('동일 경로 재승인 시 항목이 추가됨', async () => {
     await savePath({
-      pathId: 'P-02',
-      pathJson: { id: 'P-02', status: 'approved' },
+      pathId: 'P-ck2',
+      pathJson: { id: 'P-ck2', status: 'approved' },
       traceSteps: TRACE,
       specContent: SPEC_CONTENT,
       approvalEntry: { at: '2026-12-07T01:00:00Z', kind: 'final', code: {} },
     });
     await savePath({
-      pathId: 'P-02',
-      pathJson: { id: 'P-02', status: 'approved' },
+      pathId: 'P-ck2',
+      pathJson: { id: 'P-ck2', status: 'approved' },
       traceSteps: TRACE,
       specContent: SPEC_CONTENT,
       approvalEntry: { at: '2026-12-07T02:00:00Z', kind: 'final', code: {} },
     });
-    const lines = fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-02', 'approvals.jsonl'), 'utf8')
+    const lines = fs.readFileSync(path.join(channelDir, 'paths', '_test', 'P-ck2', 'approvals.jsonl'), 'utf8')
       .split('\n').filter(Boolean);
     assert.ok(lines.length >= 2, `approvals.jsonl 2건 이상이어야 함 (got ${lines.length})`);
   });
@@ -150,8 +150,8 @@ describe('savePath push 실패', () => {
 
   it('pushed:false + error, 로컬 파일은 존재 (유실 0)', async () => {
     const r = await savePath({
-      pathId: 'P-03-fail',
-      pathJson: { id: 'P-03-fail', status: 'approved' },
+      pathId: 'P-ck-fail',
+      pathJson: { id: 'P-ck-fail', status: 'approved' },
       traceSteps: TRACE,
       specContent: SPEC_CONTENT,
       approvalEntry: { at: new Date().toISOString(), kind: 'final', code: {} },
@@ -159,7 +159,7 @@ describe('savePath push 실패', () => {
     assert.equal(r.pushed, false, `pushed:false 여야 함 (got: ${JSON.stringify(r)})`);
     assert.ok(r.error, 'error 메시지 있어야 함');
     // 로컬 파일은 살아있어야 함 (유실 0)
-    const base = path.join(channelDir, 'paths', '_test', 'P-03-fail');
+    const base = path.join(channelDir, 'paths', '_test', 'P-ck-fail');
     assert.ok(fs.existsSync(path.join(base, 'path.json')), '로컬 path.json 존재해야 함');
   });
 });
