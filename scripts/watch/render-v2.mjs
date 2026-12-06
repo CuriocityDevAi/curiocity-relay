@@ -93,7 +93,7 @@ function hr(w) {
 
 function renderSummaryBar(view, opts) {
   const { timeStr = '', terminalWidth: w = 100 } = opts;
-  const { inProgress = [], caution = [], doneToday = 0, ciJobsDoneToday = 0, runnerVersion = '', ciRunnerPools, dataOrigin } = view;
+  const { inProgress = [], caution = [], doneToday = 0, reviewsDoneToday = 0, runnerVersion = '', ciRunnerPools, dataOrigin } = view;
 
   const inN  = inProgress.length;
   const cauN = caution.length + (view.congestionAlerts?.length || 0);
@@ -101,8 +101,8 @@ function renderSummaryBar(view, opts) {
   const cauStr = cauN > 0
     ? `${C.red}■주의 ${cauN}${C.reset}`
     : `${C.dim}■주의 0${C.reset}`;
-  const ciJobsSuffix = ciJobsDoneToday > 0 ? `+CI잡${ciJobsDoneToday}` : '';
-  const doneStr = `${C.dim}✔오늘 ${doneToday}${ciJobsSuffix}${C.reset}`;
+  const reviewsSuffix = reviewsDoneToday > 0 ? `+리뷰${reviewsDoneToday}` : '';
+  const doneStr = `${C.dim}✔오늘 ${doneToday}${reviewsSuffix}${C.reset}`;
   const rvStr   = runnerVersion ? `runner ${runnerVersion}` : '';
 
   let ciDots = '';
@@ -433,11 +433,11 @@ function renderInProgress(view, opts, state = {}) {
 }
 
 function renderDoneToday(view, opts, state = {}) {
-  const { doneToday = 0, ciJobsDoneToday = 0 } = view;
+  const { doneToday = 0, reviewsDoneToday = 0 } = view;
   const { terminalWidth: w = 100 } = opts;
-  const ciJobsPart = ciJobsDoneToday > 0 ? ` · CI 잡 ${ciJobsDoneToday}` : '';
+  const reviewsPart = reviewsDoneToday > 0 ? ` · 리뷰 ${reviewsDoneToday}` : '';
   const hint = (!state.doneExpanded && doneToday > 0) ? ' (Enter 펼치기)' : '';
-  return [sectionHr(`오늘 완료 ${doneToday}${ciJobsPart}${hint}`, w)];
+  return [sectionHr(`오늘 완료 ${doneToday}${reviewsPart}${hint}`, w)];
 }
 
 function renderKeyHints(state = {}) {
