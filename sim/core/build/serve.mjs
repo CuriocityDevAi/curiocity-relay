@@ -32,8 +32,14 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
-import { saveBubble as channelSaveBubble, checkAcks as channelCheckAcks } from '../store/channel.mjs';
+import {
+  saveBubble as channelSaveBubble,
+  checkAcks as channelCheckAcks,
+  savePath as channelSavePath,
+  loadApprovedSpecs as channelLoadApprovedSpecs,
+} from '../store/channel.mjs';
 import { generate as generateApprovedSpec } from '../../../scripts/sim-trace-to-playwright.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -422,6 +428,39 @@ function findLaneByMountPath(urlPath) {
     }
   }
   return null;
+}
+
+// ── 버전 정보 수집 (승인 path.json 용) ──────────────────────────────────────
+function getVersionShas() {
+  let relaySha7 = null;
+  try { relaySha7 = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { cwd: REPO_ROOT, stdio: ['pipe','pipe','pipe'] }).toString().trim(); } catch { /* ignore */ }
+
+  let storeportSha7 = null;
+  if (BOOTSTRAP_FILE) {
+    const boot = safeReadJson(BOOTSTRAP_FILE);
+    storeportSha7 = boot?.storeport?.sha7 ?? null;
+  }
+
+  let forkSha7 = null;
+  const forkSidecar = path.join(HOME, '.hub-runner', 'sim-build', `p${PORT}-fork.json`);
+  const forkData = safeReadJson(forkSidecar);
+  if (forkData?.lanes) {
+    for (const info of Object.values(forkData.lanes)) {
+      if (info?.sha7) { forkSha7 = info.sha7; break; }
+    }
+  }
+
+  return { fork: forkSha7, storeport: storeportSha7, relay: relaySha7 };
+}
+
+// trace 첫·마지막 화면으로 경로 이름 추론
+function inferPathName(steps, fallback) {
+  if (!Array.isArray(steps) || steps.length === 0) return fallback || 'unknown';
+  const first = steps[0]?.screen || '';
+  const last = steps[steps.length - 1]?.screen || '';
+  if (!first && !last) return fallback || 'unknown';
+  if (first === last) return first || fallback || 'unknown';
+  return `${first} → ${last}`;
 }
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────
@@ -838,6 +877,40 @@ const server = http.createServer(async (req, res) => {
       console.warn('[serve] approval spec generate failed:', e?.message || e);
     }
 
+    // ── 채널 저장소에 경로 기록 (M0-1207-C) ────────────────────────────────
+    let channelResult = { pushed: null };
+    if (SIM_CHANNEL_ON) {
+      try {
+        const approvedAt = body?.at ?? new Date().toISOString();
+        const versions = getVersionShas();
+        const specContent = specResult?.specPath && fs.existsSync(specResult.specPath)
+          ? fs.readFileSync(specResult.specPath, 'utf8')
+          : '';
+        const pathJson = {
+          id: pathId,
+          name: inferPathName(scrubbedTrace, pathId),
+          status: 'approved',
+          approved_at: approvedAt,
+          version: versions,
+          step_count: scrubbedTrace.length,
+        };
+        const approvalEntry = { at: approvedAt, kind: 'final', code: versions };
+        channelResult = await channelSavePath({
+          pathId,
+          pathJson,
+          traceSteps: scrubbedTrace,
+          specContent,
+          approvalEntry,
+        });
+      } catch (e) {
+        console.warn('[serve] channelSavePath 오류:', e?.message || e);
+        channelResult = { pushed: false, error: String(e?.message || e) };
+      }
+      if (channelResult.pushed === false) {
+        console.warn('[serve] channel path push:false — 로컬 보존');
+      }
+    }
+
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({
       ok: true,
@@ -845,6 +918,7 @@ const server = http.createServer(async (req, res) => {
       path_id: pathId,
       step_count: scrubbedTrace.length,
       spec_path: specResult?.specPath ?? null,
+      channel_saved: channelResult.pushed,
     }));
     return;
   }
@@ -1081,6 +1155,16 @@ server.listen(PORT, HOST, () => {
   console.log(`[serve] inbox: ${INBOX_DIR}`);
   console.log(`[serve] outDir: ${OUT_DIR}`);
   console.log(`[serve] observer log: ${OBS_LOG}`);
+
+  // M0-1207-C: 채널 저장소에서 approved specs 복원 (로컬 캐시 → 정본 = channel)
+  if (SIM_CHANNEL_ON) {
+    const approvedOutDir = path.resolve(REPO_ROOT, 'sim/verify/approved');
+    channelLoadApprovedSpecs(approvedOutDir).then(r => {
+      if (r.count > 0) console.log(`[serve] channel: approved spec ${r.count}개 복원`);
+    }).catch(e => {
+      console.warn('[serve] channel: approved spec 복원 실패 —', e?.message || e);
+    });
+  }
 });
 
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
