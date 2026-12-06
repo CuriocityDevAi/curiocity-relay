@@ -148,25 +148,26 @@ test('F126-alert-source: runnerAlerts+ciAlerts 가 머리 주의와 섹션 제�
   assert.ok(alertTitle.includes('(2)'), `주의 제목에 (2) 없음: "${alertTitle}"`);
 });
 
-// ─── F126-today-source: 머리 ✔오늘 N = 오늘 완료 섹션 제목 = 세 풀 합 ─────────
-test('F126-today-source: todayStats 세 풀 합이 머리 ✔오늘 과 섹션 제목 공통 출처', () => {
+// ─── F126-today-source: 헤더 ✔완료 N = claimsDoneToday · CI잡 N = summaryJobs (M1-1206-D) ──
+test('F126-today-source: 머리 ✔완료 = claimsDoneToday · CI잡 = summaryJobs · 섹션 CI잡 = summaryJobs', () => {
   const data = makeLayoutData({
-    todayStats: {
-      'mac-heavy': { jobs: 12, avg_run_min: 5 },
-      'mac-light': { jobs: 34, avg_run_min: 2 },
-      cloud: { jobs: 7 },
-    },
+    claimsDoneToday: 19,
+    summaryJobs: 42,
   });
   const lines = renderLayout(data).map(stripAnsi);
 
   const head = lines[0];
-  const tm = head.match(/✔오늘\s+(\d+)/);
-  assert.ok(tm, `머리 ✔오늘 N 패턴 없음: "${head}"`);
-  assert.strictEqual(Number(tm[1]), 53, `머리 ✔오늘 ${tm[1]} ≠ 12+34+7`);
+  const tm = head.match(/✔완료\s+(\d+)/);
+  assert.ok(tm, `머리 ✔완료 N 패턴 없음: "${head}"`);
+  assert.strictEqual(Number(tm[1]), 19, `머리 ✔완료 ${tm[1]} ≠ claimsDoneToday 19`);
 
-  const doneTitle = lines.find(l => l.startsWith('─ 오늘 완료 '));
-  assert.ok(doneTitle, '오늘 완료 섹션 제목 없음');
-  assert.ok(/오늘 완료 53\b/.test(doneTitle), `오늘 완료 제목에 53 없음: "${doneTitle}"`);
+  const ciM = head.match(/CI잡\s+(\d+)/);
+  assert.ok(ciM, `머리 CI잡 N 패턴 없음: "${head}"`);
+  assert.strictEqual(Number(ciM[1]), 42, `머리 CI잡 ${ciM[1]} ≠ summaryJobs 42`);
+
+  const doneTitle = lines.find(l => l.startsWith('─ 오늘 CI잡 '));
+  assert.ok(doneTitle, '오늘 CI잡 섹션 제목 없음');
+  assert.ok(/오늘 CI잡 42\b/.test(doneTitle), `오늘 CI잡 제목에 42 없음: "${doneTitle}"`);
 });
 
 // ─── F126-meta-prog (검증의 검증): 옛 출처로 되돌리면 F126-prog-source 가 깨진다 ──
