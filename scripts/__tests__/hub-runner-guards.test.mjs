@@ -78,22 +78,22 @@ test('docs/ports.md에 모든 허브 슬롯 포함', () => {
 test('guard git 스크립트가 git push main 을 차단한다', () => {
   const tmpGuard = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-guard-test-'));
   try {
-    // guard 스크립트 생성
     const gitGuard = path.join(tmpGuard, 'git');
     fs.writeFileSync(
       gitGuard,
       `#!/usr/bin/env bash
 if [[ "$1" == "push" ]]; then
+  _FORCE=0; _MAIN=0
   for arg in "$@"; do
-    if [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]]; then
-      echo "[guard] git push to main blocked in hub session" >&2
-      exit 1
-    fi
-    if [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]]; then
-      echo "[guard] git push --force blocked in hub session" >&2
-      exit 1
-    fi
+    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
+    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
   done
+  if (( _FORCE && _MAIN )); then
+    echo "[guard] git push --force to main blocked in hub session" >&2; exit 1
+  fi
+  if (( _MAIN )); then
+    echo "[guard] git push to main blocked in hub session — 브랜치를 써서 PR 을 열어주세요" >&2; exit 1
+  fi
 fi
 exec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"
 `,
@@ -109,7 +109,7 @@ exec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"
   }
 });
 
-test('guard git 스크립트가 git push --force 를 차단한다', () => {
+test('guard git 스크립트가 git push --force origin feat/x 는 허용한다', () => {
   const tmpGuard = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-guard-test-'));
   try {
     const gitGuard = path.join(tmpGuard, 'git');
@@ -117,23 +117,63 @@ test('guard git 스크립트가 git push --force 를 차단한다', () => {
       gitGuard,
       `#!/usr/bin/env bash
 if [[ "$1" == "push" ]]; then
+  _FORCE=0; _MAIN=0
   for arg in "$@"; do
-    if [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]]; then
-      echo "[guard] git push to main blocked" >&2; exit 1
-    fi
-    if [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]]; then
-      echo "[guard] git push --force blocked" >&2; exit 1
-    fi
+    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
+    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
   done
+  if (( _FORCE && _MAIN )); then
+    echo "[guard] git push --force to main blocked" >&2; exit 1
+  fi
+  if (( _MAIN )); then
+    echo "[guard] git push to main blocked" >&2; exit 1
+  fi
 fi
-exec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"
+echo "allowed: $*"
+exit 0
 `,
       'utf8',
     );
     fs.chmodSync(gitGuard, 0o755);
 
     const result = spawnSync(gitGuard, ['push', '--force', 'origin', 'feat/x'], { encoding: 'utf8' });
-    assert.equal(result.status, 1, 'git push --force 는 exit 1 이어야 함');
+    assert.equal(result.status, 0, 'git push --force origin feat/x 는 허용되어야 함 (exit 0)');
+    assert.ok(result.stdout.includes('allowed'), `allowed 출력 없음: ${result.stdout}`);
+  } finally {
+    fs.rmSync(tmpGuard, { recursive: true, force: true });
+  }
+});
+
+test('guard git 스크립트가 git push --force HEAD:main 을 차단한다', () => {
+  const tmpGuard = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-guard-test-'));
+  try {
+    const gitGuard = path.join(tmpGuard, 'git');
+    fs.writeFileSync(
+      gitGuard,
+      `#!/usr/bin/env bash
+if [[ "$1" == "push" ]]; then
+  _FORCE=0; _MAIN=0
+  for arg in "$@"; do
+    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
+    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
+  done
+  if (( _FORCE && _MAIN )); then
+    echo "[guard] git push --force to main blocked" >&2; exit 1
+  fi
+  if (( _MAIN )); then
+    echo "[guard] git push to main blocked" >&2; exit 1
+  fi
+fi
+echo "allowed: $*"
+exit 0
+`,
+      'utf8',
+    );
+    fs.chmodSync(gitGuard, 0o755);
+
+    const result = spawnSync(gitGuard, ['push', '--force', 'origin', 'HEAD:main'], { encoding: 'utf8' });
+    assert.equal(result.status, 1, 'git push --force origin HEAD:main 은 exit 1 이어야 함');
+    assert.ok(result.stderr.includes('[guard]'), `guard 메시지 없음: ${result.stderr}`);
   } finally {
     fs.rmSync(tmpGuard, { recursive: true, force: true });
   }
@@ -147,16 +187,18 @@ test('guard git 스크립트가 일반 git 명령(push feature)은 허용한다'
       gitGuard,
       `#!/usr/bin/env bash
 if [[ "$1" == "push" ]]; then
+  _FORCE=0; _MAIN=0
   for arg in "$@"; do
-    if [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]]; then
-      echo "[guard] blocked" >&2; exit 1
-    fi
-    if [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]]; then
-      echo "[guard] blocked" >&2; exit 1
-    fi
+    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
+    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
   done
+  if (( _FORCE && _MAIN )); then
+    echo "[guard] blocked" >&2; exit 1
+  fi
+  if (( _MAIN )); then
+    echo "[guard] blocked" >&2; exit 1
+  fi
 fi
-# delegate: 단순 명령 테스트 (실제 git 호출 없이 arg 출력으로 확인)
 echo "allowed: $*"
 exit 0
 `,

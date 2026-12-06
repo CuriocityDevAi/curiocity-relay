@@ -116,18 +116,21 @@ function ensureGuards() {
   writeFileSync(
     gitGuard,
     `#!/usr/bin/env bash
-# hub-runner guard: block dangerous git operations in hub sessions (M1-1207-A)
+# hub-runner guard: block dangerous git operations in hub sessions (M1-1207-B)
 if [[ "$1" == "push" ]]; then
+  _FORCE=0; _MAIN=0
   for arg in "$@"; do
-    if [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]]; then
-      echo "[guard] git push to main blocked in hub session — 브랜치를 써서 PR 을 열어주세요" >&2
-      exit 1
-    fi
-    if [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]]; then
-      echo "[guard] git push --force blocked in hub session" >&2
-      exit 1
-    fi
+    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
+    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
   done
+  if (( _FORCE && _MAIN )); then
+    echo "[guard] git push --force to main blocked in hub session" >&2
+    exit 1
+  fi
+  if (( _MAIN )); then
+    echo "[guard] git push to main blocked in hub session — 브랜치를 써서 PR 을 열어주세요" >&2
+    exit 1
+  fi
 fi
 exec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"
 `,

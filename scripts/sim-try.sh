@@ -30,8 +30,8 @@ set -uo pipefail
 
 BRANCH="main"
 # M1-1207-A: 인자 없으면 환경변수(SIM_SP_PORT / SIM_PORT) 를 기본값으로.
-# 러너가 허브 실행 시 허브별 포트를 주입 · Kyu 직접 실행 시 미설정 → fallback 8093/8095.
-STOREPORT_PORT="${SIM_SP_PORT:-8093}"
+# 러너가 허브 실행 시 허브별 포트를 주입 · Kyu 직접 실행 시 미설정 → fallback 8094/8095.
+STOREPORT_PORT="${SIM_SP_PORT:-8094}"
 SIM_PORT="${SIM_PORT:-8095}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
