@@ -35,7 +35,8 @@ for adapter_dir in "$SIM_APPS"/*/; do
   fi
 
   # 허용하지 않는 파일 탐색
-  # 허용: *.yaml · *.yml · *.json · *.md
+  # 허용: *.yaml · *.yml · *.json · *.md · .gitkeep (빈 디렉토리 플레이스홀더 · 표준 git 관습).
+  # 허용: changes/<CH-id>/screens/**/*.html (v-lite R3 §[REQ 3·4] — 사람이 두는 시안 HTML).
   while IFS= read -r file; do
     rel="${file##"$REPO_ROOT"/}"
     echo "  $rel" >> "$HITS_FILE"
@@ -44,7 +45,9 @@ for adapter_dir in "$SIM_APPS"/*/; do
     ! -name "*.yml" \
     ! -name "*.json" \
     ! -name "*.md" \
+    ! -name ".gitkeep" \
     ! -path "*/node_modules/*" \
+    ! -path "*/changes/*/screens/*" \
     2>/dev/null)
 done
 

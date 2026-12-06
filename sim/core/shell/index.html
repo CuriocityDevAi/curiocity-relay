@@ -266,6 +266,53 @@
   .timeline-change-pick button { height:26px; padding:0 10px; border:0; font-size:11.5px; background:#fff; color:#3A3A37; cursor:pointer; white-space:nowrap; }
   .timeline-change-pick button.on { background:#1C1C1A; color:#fff; font-weight:600; }
   .timeline-change-pick button[aria-disabled="true"] { color:#8A8A85; cursor:default; }
+  /* v-lite R3 §[REQ 3·4]: 변경 건 드롭다운 · 생성 모달 · 토스트. */
+  .timeline-change-pick-wrap { position:relative; display:inline-flex; flex:0 0 auto; }
+  .timeline-change-pick .timeline-change-new-btn {
+    background:#fff; color:#3A3A37; font-size:11px; border-left:1px dashed #C9C9C4;
+    padding:0 10px; white-space:nowrap;
+  }
+  .timeline-change-pick .timeline-change-new-btn:hover { background:#F5F5F1; }
+  .timeline-change-menu {
+    position:absolute; top:100%; left:0; margin-top:4px; z-index:50;
+    background:#fff; border:1px solid var(--color-border, #C9C9C4); border-radius:8px;
+    box-shadow:0 4px 14px rgba(0,0,0,0.08); padding:4px; min-width:160px;
+    display:flex; flex-direction:column; gap:2px;
+  }
+  .timeline-change-menu-item {
+    text-align:left; padding:6px 10px; font-size:11.5px; border:0; border-radius:4px;
+    background:#fff; color:#1C1C1A; cursor:pointer; white-space:nowrap;
+  }
+  .timeline-change-menu-item:hover { background:#F5F5F1; }
+  .timeline-change-menu-item.on { background:#1C1C1A; color:#fff; font-weight:600; }
+  .timeline-change-menu-item.disabled { color:#8A8A85; cursor:not-allowed; background:#F7F6F0; }
+  .timeline-change-menu-item.disabled:hover { background:#F7F6F0; }
+  .change-modal-backdrop {
+    position:fixed; inset:0; background:rgba(28,28,26,0.35); z-index:9999;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .change-modal {
+    background:#fff; border:1px solid var(--color-border, #C9C9C4); border-radius:10px;
+    padding:14px 16px; width:420px; max-width:90vw; display:flex; flex-direction:column; gap:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.18);
+  }
+  .change-modal-head { font-size:13px; font-weight:700; color:#1C1C1A; }
+  .change-modal-input {
+    height:32px; padding:0 10px; border:1px solid var(--color-border, #C9C9C4); border-radius:6px;
+    font-size:12.5px; outline:none;
+  }
+  .change-modal-input:focus { border-color:var(--color-accent, #1F4FB8); }
+  .change-modal-actions { display:flex; justify-content:flex-end; gap:6px; }
+  .change-modal-cancel { height:28px; padding:0 12px; border:1px solid var(--color-border, #C9C9C4); background:#fff; color:#3A3A37; border-radius:6px; font-size:11.5px; }
+  .change-modal-ok { height:28px; padding:0 12px; border:1px solid var(--color-accent, #1F4FB8); background:var(--color-accent, #1F4FB8); color:#fff; border-radius:6px; font-size:11.5px; font-weight:600; }
+  .change-modal-ok:disabled { opacity:0.5; cursor:not-allowed; }
+  .change-toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:var(--chip-failed-bg, #FFE8DB); color:var(--chip-failed-fg, #7A1500);
+    border:1px solid var(--chip-failed-border, #C44D1F); border-radius:8px;
+    padding:8px 14px; font-size:12px; font-weight:600; z-index:10000;
+    box-shadow:0 4px 12px rgba(0,0,0,0.12);
+  }
   .timeline-rows { display:flex; flex-direction:column; gap:4px; }
   .timeline-rows-history { margin-top:6px; border-top:1px dashed #DADAD5; padding-top:6px; }
   .timeline-history-head { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }

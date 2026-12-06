@@ -186,6 +186,19 @@ const state = {
   // M0-1205-B: 경로 종료 시 기준이 없을 때 힌트 토스트.
   scenarioNoRefHint: false,
   _noRefHintTimer: null,
+  // v-lite R3 §[REQ 3·4]: 활성 변경 건 · 보기 모드 · 생성 모달.
+  //   activeChange = { id, title, screens:[{n, dirName, screens:[screenId...]}], impls:[{n, branch}], in_progress_ids:[] } | null
+  //   changeView = 'code' | { kind:'proposal', n } | { kind:'impl', n }
+  //   changeMenuOpen = bool  (변경 건 ▾ 드롭다운 열림 여부)
+  //   newChangeOpen = bool  ("변경 건 만들기" 입력 폼 열림 여부)
+  //   changeToast = string | null  (에러·안내)
+  activeChange: null,
+  changeView: 'code',
+  changeMenuOpen: false,
+  newChangeOpen: false,
+  newChangeTitle: '',
+  changeToast: null,
+  _changeToastTimer: null,
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
