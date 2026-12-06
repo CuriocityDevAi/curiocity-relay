@@ -117,6 +117,7 @@ echo "▶ 조립 완료"
 BOOT_PID=""
 SERVE_PID=""
 TAIL_PID=""
+TUNNEL_STARTED=0
 BOOT_LOG=$(mktemp /tmp/sim-try-boot-XXXXXX)
 
 # ─── cleanup trap ──────────────────────────────────────────────────────────────
@@ -138,6 +139,11 @@ _cleanup() {
   if [[ -n "${SERVE_PID}" ]] && kill -0 "${SERVE_PID}" 2>/dev/null; then
     kill "${SERVE_PID}" 2>/dev/null || true
     wait "${SERVE_PID}" 2>/dev/null || true
+  fi
+
+  # 웹훅 터널 종료
+  if (( TUNNEL_STARTED == 1 )); then
+    "${SIM_TRY}/scripts/sim-tunnel.sh" --stop 2>/dev/null || true
   fi
 
   # storeport 종료: SIGTERM 으로 sim-boot-storeport.sh 의 자체 cleanup trap 을 발동.
@@ -217,6 +223,20 @@ fi
 
 echo ""
 echo "▶ storeport READY (포트 ${STOREPORT_PORT})"
+
+# ─── 웹훅 터널 기동 ────────────────────────────────────────────────────────────
+_tunnel_out=$("${SIM_TRY}/scripts/sim-tunnel.sh" --port "${STOREPORT_PORT}" --background 2>&1)
+_tunnel_rc=$?
+if (( _tunnel_rc == 0 )); then
+  echo "웹훅 통로: sim-hook.meros.id → localhost:${STOREPORT_PORT} ✓"
+  TUNNEL_STARTED=1
+elif (( _tunnel_rc == 1 )); then
+  echo "✗ cloudflared 없음 — brew install cloudflared (QRIS 완료 알림이 안 올 수 있음)"
+elif (( _tunnel_rc == 2 )); then
+  echo "✗ sim-hook 터널 미설정 — bash scripts/sim-tunnel.sh 1회 실행 필요 (QRIS 완료 알림이 안 올 수 있음)"
+else
+  echo "✗ 터널 기동 실패(rc=${_tunnel_rc}) — QRIS 완료 알림이 안 올 수 있음"
+fi
 
 # ─── 설계심 서버 기동 ──────────────────────────────────────────────────────────
 echo "▶ 설계심 서버 기동 (포트 ${SIM_PORT})"

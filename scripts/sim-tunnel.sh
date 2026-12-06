@@ -125,6 +125,12 @@ echo "✓ tunnel: $TUNNEL_NAME ($TUNNEL_ID)"
 CF_CONFIG_DIR="${HOME}/.cloudflared"
 CF_CONFIG_FILE="${CF_CONFIG_DIR}/config.yml"
 
+# 포트 변경 감지용: 기존 config 에서 포트 저장 (--background 재사용 판정에 쓰임)
+_old_tunnel_port=""
+if [[ -f "${CF_CONFIG_FILE}" ]]; then
+  _old_tunnel_port=$(grep -E 'service: http://localhost:' "${CF_CONFIG_FILE}" 2>/dev/null | head -1 | sed 's/.*localhost://' | tr -d ' ')
+fi
+
 # 설계심 전용 ingress config 작성 (존재하면 덮어씀)
 mkdir -p "$CF_CONFIG_DIR"
 
@@ -170,12 +176,19 @@ if [[ "$BACKGROUND" -eq 1 ]]; then
   PID_DIR="$(dirname "$PID_FILE")"
   mkdir -p "$PID_DIR"
 
-  # 기존 PID 확인: 살아 있으면 재사용 · 죽어 있으면 PID 파일 정리 뒤 재시작
+  # 기존 PID 확인: 살아 있고 포트가 같으면 재사용 · 포트 다르면 종료 뒤 재시작 · 죽어 있으면 PID 파일 정리 뒤 재시작
   if [[ -f "$PID_FILE" ]]; then
     _existing_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
     if [[ -n "$_existing_pid" ]] && kill -0 "$_existing_pid" 2>/dev/null; then
-      echo "✓ 터널 이미 실행 중 (PID=$_existing_pid) — 재사용"
-      exit 0
+      if [[ -z "$_old_tunnel_port" ]] || [[ "$_old_tunnel_port" == "$PORT" ]]; then
+        echo "✓ 터널 이미 실행 중 (PID=$_existing_pid) — 재사용"
+        exit 0
+      else
+        echo "ℹ 포트 변경 ${_old_tunnel_port} → ${PORT} — 터널 재시작"
+        kill "$_existing_pid" 2>/dev/null || true
+        sleep 1
+        rm -f "$PID_FILE"
+      fi
     else
       echo "ℹ 고아 PID 파일 정리 (old_pid=${_existing_pid:-?})"
       rm -f "$PID_FILE"
