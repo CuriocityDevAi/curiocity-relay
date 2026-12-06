@@ -654,7 +654,9 @@ async function approvePath() {
     state.approved = false;
     state.pathEnded = false;
     state.armed = null;
-    _showPathToast('승인됨 · 테스트 대본 저장');
+    // M0-1207-C: 저장소 저장 상태 표시
+    const channelMsg = r.channel_saved === true ? '저장소 저장 ✓' : r.channel_saved === false ? '저장소 대기 중' : '';
+    _showPathToast('승인됨 · 테스트 대본 저장' + (channelMsg ? ' · ' + channelMsg : ''));
   }
 }
 

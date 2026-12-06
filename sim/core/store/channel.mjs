@@ -1,11 +1,11 @@
 // sim/core/store/channel.mjs
-// R-α6: 말풍선을 비공개 채널 저장소(curiocity-sim-channel)에 로컬 커밋·push.
+// R-α6: 말풍선·승인 경로를 비공개 채널 저장소(curiocity-sim-channel)에 로컬 커밋·push.
 //
 // 환경변수:
 //   SIM_CHANNEL         "off" → 비활성 (기본: on)
 //   SIM_CHANNEL_DIR     로컬 clone 경로 (기본: ~/projects/curiocity-sim-channel)
 //   SIM_CHANNEL_REPO    clone URL (기본: git@github.com:CuriocityDevAi/curiocity-sim-channel.git)
-//   SIM_CHANNEL_TEST    "1" → bubbles/_test/ 에 저장 (기본: bubbles/)
+//   SIM_CHANNEL_TEST    "1" → bubbles/_test/ · paths/_test/ 에 저장 (기본: bubbles/ · paths/)
 
 import fs from 'fs';
 import path from 'path';
@@ -94,6 +94,136 @@ export function checkAcks(ids) {
     if (fs.existsSync(p)) acked.push(id);
   }
   return { acked };
+}
+
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tiff']);
+const PATH_SIZE_WARN = 200 * 1024; // 200 KB
+
+function checkPathContent(files) {
+  let totalBytes = 0;
+  for (const f of files) {
+    const ext = path.extname(f.rel).toLowerCase();
+    if (IMAGE_EXTS.has(ext)) return { ok: false, error: `image extension rejected: ${f.rel}` };
+    totalBytes += Buffer.byteLength(f.content, 'utf8');
+  }
+  if (totalBytes > PATH_SIZE_WARN) console.warn(`[channel] path size ${totalBytes} > ${PATH_SIZE_WARN} bytes`);
+  return { ok: true };
+}
+
+/**
+ * 승인된 경로를 채널 저장소 paths/<path_id>/ 에 커밋·push 한다.
+ *
+ * @param {{ pathId:string, pathJson:object, traceSteps:object[], specContent:string, approvalEntry:object }} opts
+ * @returns {Promise<{path_id:string, pushed:boolean, error?:string, note?:string}>}
+ */
+export async function savePath({ pathId, pathJson, traceSteps, specContent, approvalEntry }) {
+  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
+
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { path_id: pathId, pushed: false, error: 'clone failed' };
+
+    const safePathId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    const relDir = isTest ? `paths/_test/${safePathId}` : `paths/${safePathId}`;
+    const absDir = path.join(CHANNEL_DIR, relDir);
+    fs.mkdirSync(absDir, { recursive: true });
+
+    const pathJsonStr = JSON.stringify(pathJson ?? {}, null, 2);
+    const traceArr = Array.isArray(traceSteps) ? traceSteps : [];
+    const traceStr = traceArr.map(s => JSON.stringify(s)).join('\n') + (traceArr.length > 0 ? '\n' : '');
+    const specStr = specContent ?? '';
+
+    const approvalsFile = path.join(absDir, 'approvals.jsonl');
+    const prevApprovals = fs.existsSync(approvalsFile)
+      ? (fs.readFileSync(approvalsFile, 'utf8').trimEnd() + '\n')
+      : '';
+    const approvalsStr = prevApprovals + JSON.stringify(approvalEntry ?? {}) + '\n';
+
+    const files = [
+      { rel: `${relDir}/path.json`,       content: pathJsonStr },
+      { rel: `${relDir}/trace.jsonl`,     content: traceStr },
+      { rel: `${relDir}/spec.mjs`,        content: specStr },
+      { rel: `${relDir}/approvals.jsonl`, content: approvalsStr },
+    ];
+
+    const check = checkPathContent(files);
+    if (!check.ok) return { path_id: pathId, pushed: false, error: check.error };
+
+    for (const f of files) fs.writeFileSync(path.join(CHANNEL_DIR, f.rel), f.content, 'utf8');
+    for (const f of files) await git(['add', f.rel], CHANNEL_DIR);
+
+    const statusR = await git(['status', '--porcelain'], CHANNEL_DIR);
+    if (!statusR.stdout) return { path_id: pathId, pushed: false, note: 'nothing to commit' };
+
+    const commitR = await git(['commit', '-m', `path: ${safePathId} approved`], CHANNEL_DIR);
+    if (commitR.code !== 0) {
+      console.error('[channel] path commit 실패:', commitR.stderr);
+      return { path_id: pathId, pushed: false, error: 'commit failed' };
+    }
+
+    const pushResult = await tryPush();
+    if (!pushResult.ok) {
+      console.warn('[channel] path push 실패 — 로컬 커밋 보존, 다음 저장 시 재시도');
+      return { path_id: pathId, pushed: false, error: pushResult.error };
+    }
+    return { path_id: pathId, pushed: true };
+  });
+}
+
+/**
+ * 채널 저장소 paths/<id>/spec.mjs 를 로컬 outDir 에 복원한다 (정본 = channel).
+ * _test/ 경로는 건너뛴다.
+ *
+ * @param {string} outDir  sim/verify/approved 경로
+ * @returns {Promise<{count:number, error?:string}>}
+ */
+export async function loadApprovedSpecs(outDir) {
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { count: 0, error: 'clone failed' };
+
+    // pull 최신 (ff-only · 실패 시 로컬 그대로)
+    await git(['pull', '--ff-only', 'origin', 'main'], CHANNEL_DIR).catch(() => {});
+
+    const pathsDir = path.join(CHANNEL_DIR, 'paths');
+    if (!fs.existsSync(pathsDir)) return { count: 0 };
+
+    fs.mkdirSync(outDir, { recursive: true });
+    let count = 0;
+    for (const name of fs.readdirSync(pathsDir).sort()) {
+      if (name === '_test' || name.startsWith('.')) continue;
+      const specSrc = path.join(pathsDir, name, 'spec.mjs');
+      if (!fs.existsSync(specSrc)) continue;
+      fs.copyFileSync(specSrc, path.join(outDir, name + '.spec.mjs'));
+      count++;
+    }
+    return { count };
+  });
+}
+
+/**
+ * 로컬에 쌓인 미push 커밋을 origin 으로 재전송한다.
+ * serve.mjs 시작(listen 콜백)에서 호출.
+ *
+ * @returns {Promise<{flushed:number, pending:number, pushed:boolean, error?:string}>}
+ */
+export async function flushPending() {
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { flushed: 0, pending: 0, pushed: false, error: 'clone failed' };
+
+    // origin/main 없을 때(초회 push 전) HEAD 전체 커밋 수로 대체
+    const aheadR = await git(['rev-list', '--count', 'origin/main..HEAD'], CHANNEL_DIR);
+    let count;
+    if (aheadR.code === 0) {
+      count = parseInt(aheadR.stdout, 10) || 0;
+    } else {
+      const headR = await git(['rev-list', '--count', 'HEAD'], CHANNEL_DIR);
+      count = headR.code === 0 ? (parseInt(headR.stdout, 10) || 0) : 0;
+    }
+    if (count === 0) return { flushed: 0, pending: 0, pushed: false };
+
+    const pushResult = await tryPush();
+    if (pushResult.ok) return { flushed: count, pending: 0, pushed: true };
+    return { flushed: 0, pending: count, pushed: false, error: pushResult.error };
+  });
 }
 
 export async function saveBubble(bubbleRecord) {
