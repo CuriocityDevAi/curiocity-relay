@@ -657,22 +657,50 @@ function renderMap() {
 
 // v-lite R1 timeline helpers — 아래 renderMap_frozen() 은 scenario/map 시대 코드 (코드 유지 · 호출 안 함).
 
-// 화면 id → YAML name 조회. 없으면 null.
+// M0-1206-E §[REQ 1]: 미해결 경로는 ID 토큰(order_… · 긴 영숫자 · 전화번호 자릿수)을 지운 짧은 경로로.
+//   예: `/checkout/order_01M94XYZABC` → `/checkout/…`. 칩/툴팁에 raw ID · 전화번호 금지.
+function shortenScreenPath(raw) {
+  if (!raw || typeof raw !== 'string') return raw || '—';
+  if (!raw.startsWith('/')) return raw;
+  const parts = raw.split('/').filter(Boolean);
+  const kept = [];
+  let dropped = 0;
+  for (const p of parts) {
+    const isIdToken = /^(order|cart|payment|customer|checkout_session|session|trans|tender|register)_[A-Za-z0-9]{4,}$/i.test(p)
+      || /^[A-Z0-9]{10,}$/.test(p)
+      || /^[a-z0-9]{12,}$/.test(p)
+      || /^\d{4,}$/.test(p);
+    if (isIdToken) { dropped += 1; continue; }
+    kept.push(p);
+  }
+  if (dropped === 0) return raw;
+  return '/' + kept.join('/') + (kept.length > 0 ? '/…' : '…');
+}
+
+// 화면 id → YAML name 조회. 없으면 짧은 경로(ID 제거) 또는 '—'.
 function timelineScreenName(screens, step) {
   if (!step || !step.screen) return null;
   const s = screens.find((x) => x.app === step.app && x.id === step.screen);
-  return s ? (s.name || s.id) : null;
+  if (s) return s.name || s.id;
+  return shortenScreenPath(step.screen);
 }
 
-// 버튼 라벨 조회 — testid 매칭 액션의 label. 없으면 null (미매핑).
-function timelineActionLabel(screens, step) {
+// M0-1206-E §[REQ 1]: testid → 자연어. 단, 숫자패드 digit testid(key-0 ~ key-9)는 숫자 노출 금지.
+function timelineHumanizeTestid(tid) {
+  if (!tid) return '';
+  if (/^key-\d$/.test(tid)) return '숫자 키';
+  return tid.replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+// testid 로 액션/그룹 찾기 — {action, screen, group?} 반환. 없으면 null.
+function findActionForStep(screens, step) {
   if (!step || !step.testid) return null;
   for (const s of screens) {
     if (s.app !== step.app) continue;
     const walk = (acts) => {
       for (const a of acts) {
         const tids = Array.isArray(a.testids) ? a.testids : [];
-        if (tids.includes(step.testid)) return a.label || a.id;
+        if (tids.includes(step.testid)) return a;
         if (Array.isArray(a.children)) {
           const r = walk(a.children);
           if (r) return r;
@@ -680,15 +708,39 @@ function timelineActionLabel(screens, step) {
       }
       return null;
     };
-    const r = walk(Array.isArray(s.actions) ? s.actions : []);
-    if (r) return r;
+    const act = walk(Array.isArray(s.actions) ? s.actions : []);
+    if (!act) continue;
+    const groups = Array.isArray(s.action_groups) ? s.action_groups : [];
+    const group = groups.find((g) => Array.isArray(g.members) && g.members.includes(act.id));
+    return { action: act, screen: s, group };
   }
   return null;
 }
 
-function timelineHumanizeTestid(tid) {
-  if (!tid) return '';
-  return tid.replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+// 버튼 라벨 조회 — testid 매칭 액션의 label. 없으면 null (미매핑).
+function timelineActionLabel(screens, step) {
+  const hit = findActionForStep(screens, step);
+  if (!hit) return null;
+  return hit.action.label || hit.action.id || null;
+}
+
+// 숫자패드 그룹인지? (모든 멤버 액션의 label 이 단일 숫자 '0'~'9' 범위)
+function isNumpadGroup(group, screen) {
+  if (!group || !Array.isArray(group.members) || group.members.length < 2) return false;
+  const actionById = new Map();
+  const walk = (acts) => {
+    for (const a of acts) {
+      if (a.id) actionById.set(a.id, a);
+      if (Array.isArray(a.children)) walk(a.children);
+    }
+  };
+  walk(Array.isArray(screen.actions) ? screen.actions : []);
+  for (const mid of group.members) {
+    const act = actionById.get(mid);
+    if (!act) return false;
+    if (!/^[0-9]$/.test(String(act.label ?? '').trim())) return false;
+  }
+  return true;
 }
 
 function timelineHasBubbleForStep(bubbles, n) {
@@ -696,12 +748,19 @@ function timelineHasBubbleForStep(bubbles, n) {
 }
 
 function renderTimelineChip(step, screens, bubbles, historic) {
-  const screenName = timelineScreenName(screens, step) || step.screen || '—';
-  const btnLabel = timelineActionLabel(screens, step);
+  const screenName = timelineScreenName(screens, step) || '—';
+  const hit = findActionForStep(screens, step);
+  const btnLabel = hit ? (hit.action.label || hit.action.id) : null;
   const isUnmapped = !btnLabel;
-  const buttonText = isUnmapped
-    ? ('(미매핑: ' + (step.testid || '?') + ')')
-    : btnLabel;
+  // M0-1206-E §[REQ 1]: 숫자패드 단일 입력도 digit 값을 가리고 그룹 이름(또는 '숫자 키')으로.
+  let displayBtn;
+  if (isUnmapped) {
+    displayBtn = '(미매핑: ' + timelineHumanizeTestid(step.testid || '?') + ')';
+  } else if (hit && hit.group && isNumpadGroup(hit.group, hit.screen)) {
+    displayBtn = hit.group.name || '숫자 키';
+  } else {
+    displayBtn = btnLabel;
+  }
   const hasBub = timelineHasBubbleForStep(bubbles, step.n);
   return h('div', {
     class: 'timeline-chip'
@@ -713,20 +772,83 @@ function renderTimelineChip(step, screens, bubbles, historic) {
     'data-step-screen': step.screen || '',
     'data-mapped': isUnmapped ? '0' : '1',
     'data-historic': historic ? '1' : '0',
-    title: '#' + step.n + ' · ' + screenName + ' · ' + buttonText,
+    title: '#' + step.n + ' · ' + screenName + ' · ' + displayBtn,
   }, [
     h('span', { class: 'timeline-chip-n' }, String(step.n)),
     h('span', { class: 'timeline-chip-sep' }, '·'),
     h('span', { class: 'timeline-chip-screen' }, screenName),
     h('span', { class: 'timeline-chip-sep' }, '·'),
-    h('span', { class: 'timeline-chip-btn' }, timelineHumanizeTestid(buttonText) || buttonText),
+    h('span', { class: 'timeline-chip-btn' }, displayBtn),
     hasBub ? h('span', { class: 'timeline-chip-bubble', 'data-testid-timeline-bubble': String(step.n), title: '말풍선' }, '💬') : null,
+  ]);
+}
+
+// M0-1206-E §[REQ 2] · R065: 같은 화면 연속 숫자패드 입력을 묶음 칩 하나로 — 자릿수만 표시.
+function renderTimelineNumpadBatch(batchSteps, screenName, group, bubbles, historic) {
+  const ns = batchSteps.map((s) => s.n);
+  const rng = ns.length === 1 ? String(ns[0]) : (Math.min(...ns) + '~' + Math.max(...ns));
+  const digits = batchSteps.length;
+  const btnText = (group?.name || '숫자 키') + ' (' + digits + '자리)';
+  const hasBub = batchSteps.some((s) => timelineHasBubbleForStep(bubbles, s.n));
+  const firstApp = batchSteps[0].app;
+  return h('div', {
+    class: 'timeline-chip timeline-chip-mapped timeline-chip-numpad-batch'
+      + (historic ? ' timeline-chip-historic' : ''),
+    'data-testid-timeline-chip-batch': firstApp + ':' + ns.join(','),
+    'data-step-range': rng,
+    'data-step-app': firstApp,
+    'data-mapped': '1',
+    'data-historic': historic ? '1' : '0',
+    'data-batch-kind': 'numpad',
+    title: '#' + rng + ' · ' + screenName + ' · ' + btnText,
+  }, [
+    h('span', { class: 'timeline-chip-n' }, rng),
+    h('span', { class: 'timeline-chip-sep' }, '·'),
+    h('span', { class: 'timeline-chip-screen' }, screenName),
+    h('span', { class: 'timeline-chip-sep' }, '·'),
+    h('span', { class: 'timeline-chip-btn' }, btnText),
+    hasBub ? h('span', { class: 'timeline-chip-bubble', title: '말풍선' }, '💬') : null,
   ]);
 }
 
 function renderTimelineRow(label, laneApp, steps, screens, bubbles, historic) {
   const rowSteps = (Array.isArray(steps) ? steps : []).filter((s) => s && s.app === laneApp);
-  const chips = rowSteps.map((s) => renderTimelineChip(s, screens, bubbles, historic));
+  // M0-1206-E §[REQ 2]: 같은 화면 · 같은 숫자패드 그룹 연속 입력을 묶음 칩으로.
+  const chips = [];
+  let batch = null;
+  for (const s of rowSteps) {
+    const hit = findActionForStep(screens, s);
+    const inNumpad = hit && hit.group && isNumpadGroup(hit.group, hit.screen);
+    if (inNumpad) {
+      const key = s.screen + ':' + hit.group.id;
+      if (batch && batch.key === key) {
+        batch.steps.push(s);
+        continue;
+      }
+      if (batch) {
+        chips.push(renderTimelineNumpadBatch(
+          batch.steps,
+          timelineScreenName(screens, batch.steps[0]) || '—',
+          batch.group, bubbles, historic));
+      }
+      batch = { key, steps: [s], group: hit.group };
+    } else {
+      if (batch) {
+        chips.push(renderTimelineNumpadBatch(
+          batch.steps,
+          timelineScreenName(screens, batch.steps[0]) || '—',
+          batch.group, bubbles, historic));
+        batch = null;
+      }
+      chips.push(renderTimelineChip(s, screens, bubbles, historic));
+    }
+  }
+  if (batch) {
+    chips.push(renderTimelineNumpadBatch(
+      batch.steps,
+      timelineScreenName(screens, batch.steps[0]) || '—',
+      batch.group, bubbles, historic));
+  }
   return h('div', {
     class: 'timeline-row' + (historic ? ' timeline-row-historic' : ' timeline-row-live'),
     'data-testid-timeline-row': laneApp + (historic ? ':history' : ':live'),
@@ -821,18 +943,28 @@ function renderTimeline() {
   const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
   if (lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0) {
     const histBubs = Array.isArray(lastHist.bubbles) ? lastHist.bubbles : [];
+    // M0-1206-E §[REQ 4] · 승인 규칙 (가): 말풍선 남은 경로는 승인 불가.
+    const bubbleBlock = histBubs.length > 0 && !state.approved;
     historyRows = h('div', {
       class: 'timeline-rows timeline-rows-history',
       'data-testid-timeline-history': '1',
+      'data-bubble-block': bubbleBlock ? '1' : '0',
     }, [
       h('div', { class: 'timeline-history-head' }, [
         h('span', { class: 'timeline-history-title' }, '마지막으로 종료한 경로'),
+        bubbleBlock ? h('span', {
+          class: 'timeline-history-bubble-note',
+          'data-testid-timeline-bubble-note': '1',
+        }, '말풍선이 있는 경로는 변경 건으로 보내세요') : null,
         h('div', { class: 'timeline-history-actions' }, [
           h('button', {
-            class: 'timeline-history-approve' + (state.approved ? ' done' : ''),
+            class: 'timeline-history-approve' + (state.approved ? ' done' : '') + (bubbleBlock ? ' disabled' : ''),
             'data-testid-timeline-approve': '1',
-            disabled: state.approved,
+            'data-bubble-block': bubbleBlock ? '1' : '0',
+            disabled: state.approved || bubbleBlock,
+            title: bubbleBlock ? '말풍선이 있는 경로는 변경 건으로 보내세요' : '',
             onClick: () => {
+              if (bubbleBlock) return;
               if (typeof approvePath === 'function') approvePath();
             },
           }, state.approved ? '승인됨 ✓' : '이 경로 승인'),

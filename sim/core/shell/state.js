@@ -166,6 +166,8 @@ const state = {
   // R066: 미매핑 카드 스택.
   unmappedCards: [],       // {id, testid, app, screen, step, count, suggestedLabel, capture, renaming}
   unmappedCardPopup: null, // card.id — 컴포넌트 보기 팝업 열린 카드
+  // M0-1206-E §[REQ 6]: 기본 접힘 · 뱃지만 노출. 토글로 펼침.
+  unmappedExpanded: false,
   nonActionResolved: new Set(), // 'app:testid' — 이번 세션 비액션 처리
   pendingCapture: {},      // app → 마지막 pointerdown 캡처 ({testid, visibleText, elementKind, normRect, screen, captureUrl?})
   nonActionIndex: new Map(), // app → Set<testid> (action_map non_action_testids)

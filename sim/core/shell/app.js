@@ -12,12 +12,13 @@ function _installLoadingOverlay() {
   if (typeof document === 'undefined' || _loadingOverlayEl) return;
   const style = document.createElement('style');
   style.setAttribute('data-sim-shell-loading-style', '1');
+  // M0-1206-E §[REQ 5]: raw hex 금지 — index.html :root 에 정의된 CSS 변수(--ink-sub · --color-border)로 교체.
   style.textContent =
     '.__sim_shell_loading__{position:fixed;inset:0;z-index:2147483647;' +
     'background:rgba(240,240,236,0.96);display:flex;align-items:center;justify-content:center;' +
-    'font:600 13px/1.4 system-ui,-apple-system,sans-serif;color:#5E5E59;pointer-events:all;' +
+    'font:600 13px/1.4 system-ui,-apple-system,sans-serif;color:var(--ink-sub);pointer-events:all;' +
     'letter-spacing:0.02em;}' +
-    '.__sim_shell_loading__ span{padding:10px 18px;border:1px dashed #D0D0C8;border-radius:10px;' +
+    '.__sim_shell_loading__ span{padding:10px 18px;border:1px dashed var(--color-border);border-radius:10px;' +
     'background:rgba(255,255,255,0.75);}';
   (document.head || document.documentElement).appendChild(style);
   const ov = document.createElement('div');
@@ -524,9 +525,19 @@ async function sendToOke() {
   }
 }
 
+// M0-1206-E §[REQ 4] · 승인 규칙 (가): 종료한 경로의 마지막 history 항목에 말풍선이 하나라도 있으면 승인 불가.
+function lastHistoryHasBubbles() {
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  if (!Array.isArray(histList) || histList.length === 0) return false;
+  const last = histList[histList.length - 1];
+  return Array.isArray(last?.bubbles) && last.bubbles.length > 0;
+}
+
 async function approvePath() {
   // R4 R067: 경로 종료 전에는 승인 불가.
   if (!state.pathEnded) return;
+  // M0-1206-E §[REQ 4]: 말풍선 남은 경로는 승인 차단.
+  if (lastHistoryHasBubbles()) { state.armed = null; render(); return; }
   const payload = {
     at: new Date().toISOString(),
     pathId: state.pathId,
@@ -687,7 +698,12 @@ root.addEventListener('keydown', (e) => {
   }
   if (typing) return;
   if (mod && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); state.armed = 'send'; render(); return; }
-  if (mod && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); state.armed = 'approve'; render(); return; }
+  if (mod && (e.key === 'a' || e.key === 'A')) {
+    e.preventDefault();
+    // M0-1206-E §[REQ 4]: 말풍선 남은 경로는 ⌘A 로도 승인 차단.
+    if (lastHistoryHasBubbles()) return;
+    state.armed = 'approve'; render(); return;
+  }
   // M0-1130-AJ REQ 5: 입력칸 밖에서 C = 선택한 대상의 말풍선 입력칸 열기 (Figma 관례).
   if (!mod && (e.key === 'c' || e.key === 'C') && state.sel.length > 0) {
     e.preventDefault();
@@ -875,10 +891,6 @@ function render() {
     slots.armed.replaceChildren();
   }
 
-  const propCount = state.proposals.length;
-  const propLabel = state.propVer > 0
-    ? '제안 ' + state.propVer
-    : (propCount > 0 ? '제안 ' + propCount + '개 ▸' : '제안 없음');
   const sendOn = unsent > 0;
   // M0-1201-A v3: 상단 경로 상자 제거 — 지도 머리 줄로 이동.
   // R-α5a · M0-1201-P: 상단 "구성" 배지 — 현재 켜진 레인 label 목록.
@@ -951,24 +963,14 @@ function render() {
         id: 'btn-send',
         onClick: () => sendToOke(),
       }, '오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'),
-      h('div', { class: 'seg', role: 'group', 'aria-label': '보기' }, [
-        h('button', { id: 'btn-code', class: state.propVer === 0 ? 'on' : '', onClick: () => { state.propVer = 0; render(); } }, '지금 코드 0'),
-        h('button', { id: 'btn-prop', class: state.propVer > 0 ? 'on' : '', disabled: state.proposals.length === 0, onClick: () => { if (state.proposals.length) { state.propVer = state.propVer || 1; render(); } } }, propLabel),
-        h('button', { class: 'sep', onClick: () => { state.propOpen = !state.propOpen; render(); }, 'aria-label': '과거 제안 보기' }, '▾'),
-      ]),
-      state.propOpen ? renderPropPopover() : null,
-      h('button', {
-        class: 'approve-btn' + (state.approved ? ' done' : '') + (state.armed === 'approve' ? ' ring-send' : '') + (!state.pathEnded && !state.approved ? ' disabled' : ''),
-        id: 'btn-approve',
-        disabled: !state.pathEnded && !state.approved,
-        title: !state.pathEnded && !state.approved ? '경로 종료 후 활성화' : '',
-        onClick: () => approvePath(),
-      }, state.approved ? '승인됨 ✓  ⌘A' : (!state.pathEnded ? '경로 종료 후 활성화' : '이 경로 승인  ⌘A')),
+      // M0-1206-E §[REQ 3]: 상단 "지금 코드 0 | 제안 N | ▾" seg · "경로 종료 후 활성화 / 이 경로 승인" 버튼 제거.
+      //   "지금 코드 ∣ 변경 건 ▾" 토글은 타임라인 머리의 하나만 남김 · 승인은 "마지막으로 종료한 경로" 줄의 [이 경로 승인] 만.
+      //   ⌘A 단축키는 그 history 승인 버튼에 연결 (handleKey → armed='approve' → Enter → approvePath).
     ]),
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: 0 지금 코드 · 1·2·3 제안 · ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
@@ -1471,3 +1473,5 @@ loadConfig().then(() => {
 });
 root.focus();
 window.__shell_state__ = state;
+// M0-1206-E: 테스트/도구 훅 — 외부에서 state 를 조작한 뒤 UI 를 재렌더할 수 있게 노출.
+window.__shell_render__ = render;

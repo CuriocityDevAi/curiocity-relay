@@ -278,7 +278,7 @@ function renderSummary(_stepBubs) {
       }, oke.length
         ? '[오케에게 보내기 (' + oke.length + ')] 에 다시 포함될 말풍선 ' + oke.length + '개 (수정·미송신).'
         : '모두 보낸 상태 — 새 수정 없음.'),
-      h('div', { style: 'font-size:13px;color:#5E5E59' }, state.proposals.length ? '제안 ▾에서 버전을 고르면 비교가 여기에 올라와.' : '아직 제안 없음 — 오케가 정리하면 여기와 [제안 ▾]에 올라와.'),
+      h('div', { style: 'font-size:13px;color:#5E5E59' }, state.proposals.length ? '변경 건 ▾에서 버전을 고르면 비교가 여기에 올라와.' : '아직 변경 건 없음 — 오케가 정리하면 여기에 올라와.'),
     ]),
   ]);
 }
@@ -310,16 +310,49 @@ function renderUnmappedCardStack() {
     : null;
   const popupEl = popupCard ? renderComponentPopup(popupCard) : null;
 
+  // M0-1206-E §[REQ 6]: 기본 접힘 — "오케 정리" 패널 · 손님 화면 프레임을 덮지 않게. 뱃지만 노출.
+  //   팝업이 열렸거나 (state.unmappedExpanded === true) 일 때만 카드 펼침.
+  const expanded = !!state.unmappedExpanded || !!popupEl;
+
+  if (!expanded) {
+    const totalN = cards.length;
+    const toggle = h('button', {
+      class: 'unmapped-stack-toggle',
+      'data-testid-unmapped-stack-toggle': 'collapsed',
+      'aria-expanded': 'false',
+      title: '미매핑 카드 ' + totalN + '개 펼치기',
+      onClick: () => { state.unmappedExpanded = true; render(); },
+    }, '미매핑 ' + totalN + ' ▴');
+    return h('div', {
+      class: 'unmapped-card-stack unmapped-card-stack-collapsed',
+      'data-testid-unmapped-stack': 'stack',
+      'data-stack-expanded': '0',
+    }, [toggle]);
+  }
+
   const overflowEl = hiddenCount > 0
     ? h('div', { class: 'unmapped-overflow' }, '+' + hiddenCount + ' 개 더')
     : null;
 
   const cardEls = visible.map((card) => renderUnmappedCard(card));
 
+  const collapse = h('button', {
+    class: 'unmapped-stack-collapse',
+    'data-testid-unmapped-stack-toggle': 'expanded',
+    'aria-expanded': 'true',
+    title: '미매핑 카드 접기',
+    onClick: () => {
+      state.unmappedExpanded = false;
+      state.unmappedCardPopup = null;
+      render();
+    },
+  }, '접기 ▾');
+
   return h('div', {
     class: 'unmapped-card-stack',
     'data-testid-unmapped-stack': 'stack',
-  }, [overflowEl, popupEl, ...cardEls].filter(Boolean));
+    'data-stack-expanded': '1',
+  }, [collapse, overflowEl, popupEl, ...cardEls].filter(Boolean));
 }
 
 function renderUnmappedCard(card) {
