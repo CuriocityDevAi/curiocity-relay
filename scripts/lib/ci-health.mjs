@@ -92,6 +92,12 @@ import {
   getJsonlPath,
   readJsonlFile,
 } from './ci-history.mjs';
+import {
+  isThrottled as ghRateIsThrottled,
+  noteRateLimitHit,
+  refreshRateLimit,
+  getThrottleState,
+} from './gh-rate-guard.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -197,15 +203,31 @@ export function computeExecTimeoutMs(deadlineAt, maxMs = PER_REPO_TIMEOUT_MS) {
   return Math.min(remaining, maxMs);
 }
 
+// M1-1207-E: 403 rate-limit 감지 → noteRateLimitHit + 재시도 없이 즉시 throw.
+function isRateLimitError(err) {
+  const text = ((err?.stderr || err?.stdout || err?.message) || '').toString();
+  return /rate.?limit/i.test(text) || /403/i.test(text);
+}
+
 function makeDefaultExecFn(deadlineAt) {
   return async (endpoint) => {
     const timeoutMs = computeExecTimeoutMs(deadlineAt);
     if (timeoutMs <= 0) throw new Error('ci-health: deadline exceeded before API call');
-    const { stdout } = await execFileAsync('gh', ['api', endpoint, '-H', 'Accept: application/vnd.github+json'], {
-      timeout: timeoutMs,
-      maxBuffer: 8 * 1024 * 1024,
-    });
-    return JSON.parse(stdout);
+    try {
+      const { stdout } = await execFileAsync('gh', ['api', endpoint, '-H', 'Accept: application/vnd.github+json'], {
+        timeout: timeoutMs,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+      return JSON.parse(stdout);
+    } catch (e) {
+      if (isRateLimitError(e)) {
+        noteRateLimitHit();
+        const err = new Error(`ci-health: GitHub rate limit exceeded · ${endpoint}`);
+        err.code = 'GH_RATE_LIMIT';
+        throw err;
+      }
+      throw e;
+    }
   };
 }
 
@@ -541,6 +563,34 @@ export async function fetchCiHealth(opts = {}, _legacy = null, _legacyRoot = nul
     apiBudget = opts.apiBudget || DEFAULT_API_BUDGET;
     warn = opts.warn || ((m) => process.stderr.write(m + '\n'));
     overallDeadlineMs = opts.overallDeadlineMs != null ? opts.overallDeadlineMs : DEFAULT_OVERALL_DEADLINE_MS;
+  }
+
+  // M1-1207-E: rate-limit guard — throttled 이면 즉시 반환 (추가 API 호출 없음).
+  if (!userProvidedExecFn && ghRateIsThrottled()) {
+    const st = getThrottleState();
+    warn(`[ci-health] rate-limit throttled · ${st.pause_until ? `until ${st.pause_until}` : `remaining=${st.remaining}/${st.limit}`} · skip`);
+    return {
+      at: new Date().toISOString(),
+      partial: true,
+      throttled: true,
+      api_calls: 0,
+      api_budget: (typeof apiBudget === 'number' ? apiBudget : DEFAULT_API_BUDGET),
+      repos_scanned: [],
+      repos_failed: [],
+      repos_skipped: [],
+      heavy: { queued: 0, queued_prs: [], oldest_queued_min: null, oldest_queued_pr: null, in_progress: [] },
+      light: { queued: 0, oldest_queued_min: null, oldest_queued_pr: null, in_progress: [] },
+      cloud_in_progress: [],
+      runners: null,
+      cloud_today: 0,
+      today: null,
+      jsonl_added: 0,
+      alerts: [],
+    };
+  }
+  // M1-1207-E: 주기적으로 잔량 확인 (10분 간격). 20% 미만 시 다음 호출부터 차단.
+  if (!userProvidedExecFn) {
+    refreshRateLimit().catch(() => {});
   }
 
   const root = repoRoot || DEFAULT_REPO_ROOT;
