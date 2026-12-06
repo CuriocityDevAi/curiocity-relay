@@ -22,6 +22,7 @@ import { promisify } from 'node:util';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir, userInfo } from 'node:os';
+import { isThrottled as ghRateIsThrottled, noteRateLimitHit } from './gh-rate-guard.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -144,21 +145,43 @@ export async function hasRunningWorker(svcPath, opts = {}) {
   }
 }
 
+// M1-1207-E: 403 rate-limit 판별.
+function isRateLimitError(err) {
+  const text = ((err?.stderr || err?.stdout || err?.message) || '').toString();
+  return /rate.?limit/i.test(text) || /403/i.test(text);
+}
+
 // M1-1125-G: GitHub API 로 repo 의 self-hosted runner 목록 조회 (gh CLI 사용).
+// M1-1207-E: rate-limit 차단 중이면 즉시 에러. 403 수신 시 noteRateLimitHit.
 // 반환: Array<{ id, name, status: 'online'|'offline', busy: boolean }>
 export async function defaultFetchRunnerStatuses(repo, opts = {}) {
+  if (ghRateIsThrottled()) {
+    const err = new Error(`gh-runner-watchdog: rate-limit throttled · skip ${repo}`);
+    err.code = 'GH_RATE_LIMIT';
+    throw err;
+  }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_GH_API_TIMEOUT_MS;
-  const { stdout } = await execFileAsync('gh', ['api', `repos/${repo}/actions/runners`], {
-    timeout: timeoutMs,
-    maxBuffer: 256 * 1024,
-  });
-  const data = JSON.parse(stdout);
-  return (data.runners || []).map((r) => ({
-    id: r.id,
-    name: r.name,
-    status: r.status,
-    busy: r.busy || false,
-  }));
+  try {
+    const { stdout } = await execFileAsync('gh', ['api', `repos/${repo}/actions/runners`], {
+      timeout: timeoutMs,
+      maxBuffer: 256 * 1024,
+    });
+    const data = JSON.parse(stdout);
+    return (data.runners || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      busy: r.busy || false,
+    }));
+  } catch (e) {
+    if (isRateLimitError(e)) {
+      noteRateLimitHit();
+      const err = new Error(`gh-runner-watchdog: GitHub rate limit exceeded · ${repo}`);
+      err.code = 'GH_RATE_LIMIT';
+      throw err;
+    }
+    throw e;
+  }
 }
 
 // M1-1125-G: launchctl kickstart -k gui/<uid>/<label> 로 launchd 서비스 강제 재시작.
