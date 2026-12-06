@@ -1,0 +1,3166 @@
+{
+  "allJson": {
+    "at": "2026-12-06T00:38:13.030Z",
+    "pid": 79536,
+    "runner": "v8.8.3",
+    "poll_ms": 30000,
+    "heartbeat_ms": 1800000,
+    "run_timeout_ms": 3600000,
+    "last_error": null,
+    "last_error_at": null,
+    "hubs": {
+      "m0": {
+        "current": null,
+        "last_activity": "2026-12-06T00:36:31.652Z"
+      },
+      "m1": {
+        "current": null,
+        "last_activity": "2026-12-05T23:45:36.034Z"
+      },
+      "m2": {
+        "current": "M2-1206-E",
+        "started_at": "2026-12-06T00:36:06.707Z",
+        "model": "sonnet",
+        "last_activity": "2026-12-06T00:26:49.838Z"
+      },
+      "m3": {
+        "current": null,
+        "last_activity": "2026-12-04T16:52:20.480Z"
+      },
+      "r0": {
+        "current": "R0-1206-G",
+        "started_at": "2026-12-06T00:36:07.791Z",
+        "model": "sonnet",
+        "last_activity": "2026-12-06T00:17:39.806Z"
+      }
+    },
+    "pane_close_failures": {},
+    "last_sleep_gap": {
+      "lastMs": 15756,
+      "totalMs": 15756,
+      "phase": "await-landing",
+      "at": "2026-12-06T00:24:29.466Z"
+    },
+    "kyu_folder_intrusion": null,
+    "mem": {
+      "total_gb": 16,
+      "used_gb": 14.36,
+      "compressed_gb": 3.58,
+      "swap_used_gb": 2.46,
+      "pressure": "normal",
+      "at": "2026-12-06T00:37:36.412Z"
+    },
+    "mem_peak_today": {
+      "date": "2026-12-06",
+      "used_gb": 15.93
+    },
+    "ci": {
+      "data": {
+        "at": "2026-12-06T00:35:29.616Z",
+        "repos_scanned": [
+          "CuriocityDevAi/storeport",
+          "CuriocityDevAi/agilo-medusa-pos-fork"
+        ],
+        "repos_failed": [],
+        "repos_skipped": [],
+        "api_calls": 8,
+        "api_budget": 40,
+        "api_overflow": false,
+        "heavy": {
+          "queued": 0,
+          "queued_prs": [],
+          "oldest_queued_min": null,
+          "oldest_queued_pr": null,
+          "in_progress": []
+        },
+        "light": {
+          "queued": 0,
+          "oldest_queued_min": null,
+          "oldest_queued_pr": null,
+          "in_progress": []
+        },
+        "cloud_in_progress": [],
+        "runners": {
+          "heavy_online": 6,
+          "heavy_busy": 0,
+          "light_online": 2
+        },
+        "cloud_today": 0,
+        "today": {
+          "mac-heavy": {
+            "jobs": 35,
+            "avg_wait_min": 0.4,
+            "avg_run_min": 1.3,
+            "success_rate": 85.7,
+            "run_min_total": 43.89999999999999
+          },
+          "mac-light": {
+            "jobs": 1,
+            "avg_wait_min": 0,
+            "avg_run_min": 0.2,
+            "success_rate": 100,
+            "run_min_total": 0.2
+          },
+          "cloud": {
+            "jobs": 0,
+            "avg_wait_min": 0,
+            "avg_run_min": 0,
+            "success_rate": null,
+            "run_min_total": 0
+          },
+          "cloud_cost_est_usd": 0,
+          "cloud_cost_note": "estimate (GitHub Linux 2-core default · 무료분/저장소 설정 미반영)",
+          "wasted_min": 0
+        },
+        "jsonl_added": 0,
+        "alerts": []
+      },
+      "took_ms": 14454,
+      "at": "2026-12-06T00:35:36.662Z"
+    },
+    "gh_runner_alert": null,
+    "claim_push_alert": {
+      "id": "R0-1130-T",
+      "hub": "r0",
+      "state": "blocked",
+      "at": "2026-11-30T05:29:59.397Z",
+      "err": "hubs.json 외 충돌: status/claims/R0-1130-T.json"
+    },
+    "misplaced_reports": null,
+    "isolated_reports_collected": 43,
+    "branch_reports_recovered": null,
+    "err_tail": "[claim] pushed\n[hub-runner-v8.8.3:git 2026-12-06T00:36:31.874Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:36:31.908Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:36:32.041Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:\n[hub-runner-v8.8.3:claim 2026-12-06T00:36:33.161Z] M0-1206-D → done · runner-v8.8.3 cmux-split · 리포트 확인 m0/M0-1206-D-report.md · model=opus · 로그: /Use\n[claim] wrote /Users/kyu.lee/projects/curiocity-relay/status/claims/M0-1206-D.json · {\"id\":\"M0-1206-D\",\"hub\":\"m0\",\"state\":\"done\",\"at\":\"2026-12-06T00:36:33.836Z\",\"note\":\"runner-v8.8.3 cmux-split · 리포트 확인 m0/M0-1206-D-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1206-D.log · report_src=isolated\"}\n[build-hubs] scanned hubs (10): k0, k1, k2, m0, m1, m2, m3, n0, r0, t0\n[build-hubs] status/hubs.json rewritten (10 hubs)\n[claim] committed\n[claim] pushed\n[hub-runner-v8.8.3:git 2026-12-06T00:36:44.321Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:36:44.358Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:36:44.493Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:\n[hub-runner-v8.8.3:git 2026-12-06T00:37:22.458Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:37:22.550Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:37:22.940Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:\n[hub-runner-v8.8.3:self-update 2026-12-06T00:37:35.209Z] 보류 · busy=2 claimQueue=0 processing=false\n[hub-runner-v8.8.3:git 2026-12-06T00:38:06.000Z] blocked: 러너 폴더에 정리 안 된 파일 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs,sim/verify/m0-1205-d-scenario-path.spec.mjs,sim/verify/m1-1205-f-measure.mjs…\n[hub-runner-v8.8.3:git 2026-12-06T00:38:06.063Z] untracked-only 8건 · autostash 시도 · files=customer-display@0.1.0,expo,sim/verify/m0-1205-d-debug.spec.mjs\n[hub-runner-v8.8.3:git 2026-12-06T00:38:06.272Z] autostash 완료 · Saved working directory and index state On main: runner-autostash-2026-12-06T00:",
+    "git_state": {
+      "ahead": 0,
+      "behind": 0,
+      "rebase_in_progress": false,
+      "merge_in_progress": false,
+      "conflicted": [],
+      "needs_human": false
+    },
+    "ci_runners": [
+      {
+        "name": "ci-box-storeport-heavy-imac",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "ci-box-storeport-light-imac",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "Youngkyus-MacBook-Pro-M1",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "curiocity-mac-light",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "ci-box-fork-heavy-imac",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "ci-box-fork-light-imac",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "curiocity-mac-fork",
+        "status": "online",
+        "busy": false
+      },
+      {
+        "name": "curiocity-mac-fork-light",
+        "status": "online",
+        "busy": false
+      }
+    ]
+  },
+  "runState": {
+    "heavy": {
+      "inProgress": [],
+      "queued": []
+    },
+    "light": {
+      "inProgress": [],
+      "queued": []
+    }
+  },
+  "pipelinePrompts": [
+    {
+      "id": "M2-1206-E",
+      "hub": "m2",
+      "column": "hub",
+      "since": {},
+      "ageMin": 2,
+      "title": "진단 — 기존 손님 적립 완료 패널 테스트 실패 (case1c)",
+      "extra": {
+        "model": "sonnet",
+        "stuck": null,
+        "awake_s": null,
+        "slept_s": null,
+        "budget_s": null
+      },
+      "level": "green",
+      "mark": "●",
+      "column_label": "허브작업"
+    },
+    {
+      "id": "R0-1206-G",
+      "hub": "r0",
+      "column": "hub",
+      "since": {},
+      "ageMin": 2,
+      "title": "리뷰 — agilo-medusa-pos-fork #345 (잠금 파일 맞추기)",
+      "extra": {
+        "model": "sonnet",
+        "stuck": null,
+        "awake_s": null,
+        "slept_s": null,
+        "budget_s": null
+      },
+      "level": "green",
+      "mark": "●",
+      "column_label": "허브작업"
+    },
+    {
+      "id": "M0-1206-D",
+      "hub": "m0",
+      "column": "review",
+      "since": {},
+      "ageMin": 2,
+      "title": "설계심 v-lite R2 — 빨간 박스 좌표 수리 + 로딩 중 오버레이",
+      "extra": {
+        "reportFirstLine": "v-lite R2 · PR #190 · 박스 좌표 ✓ · 로딩 오버레이 ✓ · 첫 클릭 1번 ✓ · charter 회귀 0 ✓",
+        "pr": {
+          "url": "https://github.com/CuriocityDevAi/curiocity-relay/pull/190",
+          "owner": "CuriocityDevAi",
+          "repo": "curiocity-relay",
+          "number": 190
+        }
+      },
+      "predicted": true,
+      "level": "green",
+      "mark": "●",
+      "column_label": "CI대기",
+      "reason": "CI 없음(리뷰 대기)"
+    }
+  ],
+  "cloudData": {
+    "realCount": 0,
+    "limit": 5,
+    "totalMin": 0,
+    "last3": []
+  },
+  "runnerAlerts": [],
+  "ciAlerts": [],
+  "ciDimAlerts": [],
+  "reqsData": {
+    "ok": true,
+    "reqs": [
+      {
+        "id": "R001",
+        "cat": "설계심",
+        "title": "자유 테스트 / 시나리오 테스트 두 모드",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P0",
+        "state_manual": "실기",
+        "redot_count": 2,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:48:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"인간이 자유롭게 테스트 … 프로세스맵에서 유저가 선택한 케이스/옵션들이 초록색으로 바뀌면서 유저가 지나간 자리(테스트한 기록)가 흐름까지 남아.\" (Kyu 12-01 12:58)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R002",
+        "cat": "설계심",
+        "title": "맵 색 4단계(무채·노랑·초록·빨강) + 순서·화살표",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P0",
+        "state_manual": "실기",
+        "redot_count": 2,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:48:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"바탕은 무채색 … 유저가 선택한 옵션들은 초록으로 바뀌고 순서 숫자도 표현되면서 서로 화살표로 이어져야\" + AI 가 원하는 길 노랑. (Kyu 12-01 12:58)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R003",
+        "cat": "설계심",
+        "title": "안 가본 길 / 테스트한 길 구분 (⑧)",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P0",
+        "state_manual": "실기",
+        "redot_count": 2,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:48:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"안 가본 길 표시 · 맵은 명세서에서 자동 생성\" (Kyu 12-01 13:18 ⑧ \"다 하자\")",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R004",
+        "cat": "설계심",
+        "title": "맵 한글 · 줄임 없음 (문제2)",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"단계/화면 띠가 영어로 되어있어서 일단 잘 이해하기 어려운데, 그것이 심지어 단축된 형태로 되어있음.\" (Kyu 12-01 12:58 문제2)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R005",
+        "cat": "설계심",
+        "title": "자동 발견 토스트 [적용]/[무시] · 전환 전 경로 저장 (⑤)",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": "대체됨(R070)",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"토스트 메세지로 '유저가 테스트한 경로와 동일한 시나리오가 발견되었습니다. 53ca02d292 으로 자동 세팅됩니다'\" (Kyu 12-01 12:58)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "V-6 — 플랫폼 계획서(#138) 승인 → 플랫폼 라운드 → V-3~V-7"
+        }
+      },
+      {
+        "id": "R006",
+        "cat": "설계심",
+        "title": "승인 시 안 보낸 말풍선 \"지금 보낼까?\"",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"이 경로 승인을 눌렀는데, 오케에게 보내야할 코멘트(말풍선)가 입력된 상태라면, '오케에게 보낼 코멘트가 발견되었습니다. 지금 당장 보낼까요?'\" (Kyu 12-01 12:58)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ8 별도 계획"
+        }
+      },
+      {
+        "id": "R007",
+        "cat": "설계심",
+        "title": "종 알림 · 안 본 제안 수 · 제안 모달",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"오케가 제안을 완료시키면 그게 알림으로 … 오케에게 보내기 왼쪽에 알림 아이콘 … 유저가 체크하지 않은 제안의 갯수\" (Kyu 12-01 12:58)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ7"
+        }
+      },
+      {
+        "id": "R008",
+        "cat": "설계심",
+        "title": "① 기대 결과 · 단계별 ✓/✕ · 분기 마름모",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"분기도 필요 … 마름모꼴로 분기도 표현하자. 예를들어 기존 고객인경우, 신규 고객인경우\" (Kyu 12-01 13:18 ①)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ8 별도 계획"
+        }
+      },
+      {
+        "id": "R009",
+        "cat": "설계심",
+        "title": "② 두 레인(POS / 손님 화면) · 동기화 화살표",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"맵 = 두 레인(POS / 손님 화면) · 두 화면 연결(동기화) 화살표\" (12-01 13:18 ② 채택)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ4 (R071)"
+        }
+      },
+      {
+        "id": "R010",
+        "cat": "설계심",
+        "title": "③ 시간 경과 칸 + [시간 건너뛰기]",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"시간 경과 칸(⏱30초·5초) + [시간 건너뛰기]\" (12-01 13:18 ③ 채택 · S2 연결)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ5"
+        }
+      },
+      {
+        "id": "R011",
+        "cat": "설계심",
+        "title": "④ \"이 경로 승인\" → \"이 버전 승인\"",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"이 경로 승인 → 이 버전 승인 · 자유 테스트 승인 = 새 시나리오 저장\" (12-01 13:18 ④ 채택)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ8 별도 계획"
+        }
+      },
+      {
+        "id": "R012",
+        "cat": "설계심",
+        "title": "⑥ 제안 1~N 누적 영향 → 재테스트 시나리오",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"제안 1부터 승인할때까지의 제안 N 까지 변경된 사항을 total 해서, 어떠한 다른 시나리오에게 영향을 주는지, 그래서 어떤 시나리오들이 다시 테스트가 필요한지를 표기\" (Kyu 12-01 13:18 ⑥)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ7"
+        }
+      },
+      {
+        "id": "R013",
+        "cat": "설계심",
+        "title": "⑦ 하단 단계 기록 → 맵 통합 · 말풍선 아이콘 · + 버튼",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P0",
+        "state_manual": "실기",
+        "redot_count": 2,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:48:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"실제로 한 것 단계 기록 … 프로세스 맵의 하는일이 겹쳐. … + 버튼 … 그것을 프로세스맵에서 구현하면 중복없이 표현이 가능할것같아.\" (Kyu 12-01 12:58 → 13:18 ⑦ 채택)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R014",
+        "cat": "설계심",
+        "title": "⑧ 오케 응답 \"작업 중\" (예상 시간 없음)",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"오케 응답은 \\\"작업 중\\\"만(예상 시간 없음)\" (12-01 13:18 ⑧ 채택)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ7"
+        }
+      },
+      {
+        "id": "R015",
+        "cat": "설계심",
+        "title": "\"시나리오\" 이름 변경 (경로 지도 → 시나리오)",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P2",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"경로 지도 라는것은 이름을 바꾸자 '시나리오' 라고.\" (Kyu 12-01 12:58)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R016",
+        "cat": "설계심",
+        "title": "⑧ 맵 명세서에서 자동 생성",
+        "asked_at": "2026-12-01T13:18:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md",
+        "priority": "P2",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T13:18:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T13:18:00+07:00",
+            "text": "\"맵은 명세서에서 자동 생성\" (Kyu 12-01 13:18 ⑧)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R017",
+        "cat": "설계심",
+        "title": "승인 흐름 = 자동 테스트 대본 · 승인 대본 초록",
+        "asked_at": "2026-11-30T14:00:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#B1",
+        "priority": "P1",
+        "state_manual": "보류",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-30T14:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-30T14:00:00+07:00",
+            "text": "\"승인 흐름 = 자동 테스트 대본(Playwright) · 착지 기준 = 승인 대본 초록\" (Kyu 11-30 14:00)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R018",
+        "cat": "설계심",
+        "title": "바뀐 지점 눈에 띄게 + 흐름 글 요약",
+        "asked_at": "2026-11-30T13:57:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#B2",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-30T13:57:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-30T13:57:00+07:00",
+            "text": "\"바뀐 지점(값·화면) 눈에 띄게 표시 · 흐름 글 요약\" (Kyu 11-30 13:57)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ7"
+        }
+      },
+      {
+        "id": "R019",
+        "cat": "설계심",
+        "title": "확인 완료 경로의 테스트 데이터 보관·재사용",
+        "asked_at": "2026-11-30T15:00:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#B3",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-30T15:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-30T15:00:00+07:00",
+            "text": "\"확인 완료 경로의 테스트 데이터 보관·재사용\" (Kyu 11-30 15:00)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ7"
+        }
+      },
+      {
+        "id": "R020",
+        "cat": "설계심",
+        "title": "Shift+클릭 한 개 부품 공식 명칭 표시",
+        "asked_at": "2026-11-30T15:50:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#B4",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-30T15:50:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-30T15:50:00+07:00",
+            "text": "\"Shift+클릭 한 개 선택 시 부품 공식 명칭 표시\" (Kyu 11-30 15:50 ②) · A4 와 짝",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R021",
+        "cat": "설계심",
+        "title": "말풍선 ON/OFF 버튼",
+        "asked_at": "2026-11-30T15:50:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#B5",
+        "priority": "P2",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-30T15:50:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-30T15:50:00+07:00",
+            "text": "\"말풍선 ON/OFF 버튼\" (Kyu 11-30 15:50 ④)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ8 별도 계획"
+        }
+      },
+      {
+        "id": "R022",
+        "cat": "설계심",
+        "title": "제안 = 눌러 볼 수 있는 시제품 빌드 (진짜 코드 브랜치)",
+        "asked_at": "2026-11-30T23:34:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#B6",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-30T23:34:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-30T23:34:00+07:00",
+            "text": "\"제안 = 눌러 볼 수 있는 시제품 빌드(23:34) → 12-01 15:57 제안 = 진짜 코드 브랜치\" (Kyu)",
+            "current": false
+          },
+          {
+            "at": "2026-12-04T22:27:00+07:00",
+            "current": false,
+            "text": "\"감시켜. 오늘 작업을 더 이어가자. 다만, 미루거나 버리는것에서, 브랜치대신 오케가 싸게 만드는 정적 그림으로 대신 > 이것만 승인.(새 화면 아이디어는 오케가 그림으로 빠르게 보여줌)> 그리고 이것은 설계심에서 파일로 저장되어서 제안으로 보여야함. 트랙 정렬, 종 알림, 누적 영향, 시간 건너뛰기: 실제로 쓰다가 아쉬울 때만 해. > 이것은 강행. (구현한다는말) 설계심에서 구현해야할것들을 정리해서 밤에 이어가보자.\" (Kyu 2026-12-04 22:27 WIB)"
+          },
+          {
+            "at": "2026-12-04T22:29:00+07:00",
+            "current": true,
+            "text": "\"오케가 만드는 정적그림이라는것은 웹스타일의 화면으로 만든다는말임. > 즉, 버튼같은 상호작용을 하는 요소가 있어야함.\" (Kyu 2026-12-04 22:29 WIB — 제안 = 눌러 볼 수 있는 HTML 시제품 확정)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ6 제안 시제품(M3-1204-D 서버측 진행)"
+        }
+      },
+      {
+        "id": "R023",
+        "cat": "설계심",
+        "title": "POS 만 / 손님 화면만 / 둘 다 띄우기",
+        "asked_at": "2026-12-01T17:03:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#C1",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T17:03:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T17:03:00+07:00",
+            "text": "\"POS만 / 손님 화면만 / 둘 다 띄우기\" (Kyu 12-01 17:03)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ4 (R071)"
+        }
+      },
+      {
+        "id": "R024",
+        "cat": "설계심",
+        "title": "말풍선 → 비공개 저장소 → 오케",
+        "asked_at": "2026-12-01T16:04:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#C2",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T16:04:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T16:04:00+07:00",
+            "text": "\"말풍선 → 비공개 저장소 → 오케\" (Kyu 12-01 16:04·16:27) · S7 버그와 짝",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R025",
+        "cat": "설계심",
+        "title": "결과 보기 아티팩트",
+        "asked_at": "2026-12-01T17:00:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#C3",
+        "priority": "P2",
+        "state_manual": "보류",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-01T17:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-01T17:00:00+07:00",
+            "text": "\"결과 보기 아티팩트\" (Kyu \"아주 나중에\" · 12-01 R-STRP amend 4 폐기 뒤 이연)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R026",
+        "cat": "설계심",
+        "title": "12-02 실기 S1~S8 (storeport 기본 흐름 전수)",
+        "asked_at": "2026-12-02T15:19:00+07:00",
+        "source": "ledger/audit-sim-reqs-20261202.md#C4",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:19:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:19:00+07:00",
+            "text": "\"12-02 실기 S1~S8\" (Kyu 12-02 15:19~15:44) — M3-1202-A R-S4-1 진행 중",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R027",
+        "cat": "설계심",
+        "title": "Points earned +Rp 0 문제",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"point earned 에서 0 루피아로 나옴.(아 이거 상품 금액이 너무 작아서 그랬었나?)\" (Kyu 12-02 15:26 문제1)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "실제 상품(개발 DB 복사)으로 Rp 0 해소 추정 — Kyu 실기로 확인"
+        }
+      },
+      {
+        "id": "R028",
+        "cat": "설계심",
+        "title": "Points earned 자동 복귀 안 됨",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"Point earned 가 몇초동안 있다가 초기화면으로 이동해야하는데, 아직 그대로 남아있어.\" (Kyu 12-02 15:26 문제2)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "손님 화면 흐름 #527·#528 머지 대기(R0-1202-P REQUEST_CHANGES → M1-1202-K)"
+        }
+      },
+      {
+        "id": "R029",
+        "cat": "설계심",
+        "title": "Hand over 후 손님 화면이 Points earned 에 남음",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"hand over 을 눌러서, pos 는 초기화면으로 넘어갔는데, 손님화면은 아직 point earned 로 남아있음.\" (Kyu 12-02 15:26 문제3)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "손님 화면 흐름 #527·#528 머지 대기"
+        }
+      },
+      {
+        "id": "R030",
+        "cat": "설계심",
+        "title": "시험 상품 = IDR ≥10,000 매장형 상품으로",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"Medusa 기본 상품으로 들어가 있는데, 무엇보다, 통화가 달라. IDR 이 아니야. … IDR일 경우에는 최소 10,000 루피아 이상이거든.\" (Kyu 12-02 15:26 문제4)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R031",
+        "cat": "설계심",
+        "title": "손님 화면 영수증 머리 Order #1 vs 아래 #2 불일치",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "S5 — 오케 발견 · 손님 화면 영수증 머리 \"Order #1\" vs 아래·POS \"#2 / Order 2\" 불일치",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "Kyu 08:41 결정(영수증 번호 = Queue #N + PIM 긴 번호 2개만 · R- 숨김 · (나) 하나) → M2-1203-A 발부"
+        }
+      },
+      {
+        "id": "R032",
+        "cat": "설계심",
+        "title": "POS 상품 시트 사진 → Medusa 원래 방식(확대·좌우) 복귀",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "설계심",
+        "bubble_ids": [
+          "미도착:45단계"
+        ],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"이 부분에서 상품의 그림이 … 위아래 여백이 크게 들어간 사진에서는 상품이 너무 작게 보이는 단점이 있어. 그래서, 원래 메두사 기본 설정으로 바꿔줘. … 사진을 확대해서 왼쪽과 오른쪽을 볼수 있도록 하는방식\" (Kyu 12-02 45단계 말풍선)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R033",
+        "cat": "설계심",
+        "title": "말풍선 \"오케에게 보냄\" 표시인데 수정 원문 빈칸 · 보내기 비활성",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"오케에게 보내기는 안눌려. > 왜냐면, 수정버튼을 누르면 … 원래 원문이 없어서 수정을 할수가 없고, 상단에 오케에게 보내기가 비활성화 됨.\" (Kyu 12-02 15:44)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ8 별도 계획"
+        }
+      },
+      {
+        "id": "R034",
+        "cat": "설계심",
+        "title": "🔴 S8 — 단계 기록 → 프로세스 맵 통합 · 말풍선 아이콘 · + 버튼",
+        "asked_at": "2026-12-02T15:26:00+07:00",
+        "source": "ledger/decision-kyu-sim-test-20261202-1526.md",
+        "priority": "P0",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:26:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:26:00+07:00",
+            "text": "\"'실제로 한 것 · 단계 기록' 은 설계심 상단에 프로세스맵과 통합이 가능하다는 거야. 즉, 지금처럼 클릭단위로 보여줄 필요가 없어. … 말풍선이 달리면, 그것도 프로세스맵에서 조그만 아이콘으로 어떤단계에서 말풍선이 달렸는지 표기해주면되. … + 버튼도 프로세스맵에서 추가할수있도록 하면된다고 과거에 이야기한적이 있어.\" (Kyu 12-02 15:44 🔴)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R035",
+        "cat": "방법론",
+        "title": "① 원장 항목당 한 줄 (요구 번호·분류·제목·요청일·우선순위·상태)",
+        "asked_at": "2026-12-02T15:57:00+07:00",
+        "source": "ledger/decision-req-tracking-20261202.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:57:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:57:00+07:00",
+            "text": "\"Kyu 결정은 원장에 항목당 한 줄(묶음 금지) — 요구 번호 · 분류 · 제목 · 요청일 · 우선순위 · 상태\" (Kyu 15:57)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R036",
+        "cat": "방법론",
+        "title": "② 우선순위 변경 = 보류·이유·재개 조건 즉시 고지",
+        "asked_at": "2026-12-02T15:57:00+07:00",
+        "source": "ledger/decision-req-tracking-20261202.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:57:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:57:00+07:00",
+            "text": "\"우선순위가 바뀌어 밀리는 승인 항목은 원장 상태를 '보류 · 이유 · 재개 조건'으로 바꾸고 즉시 Kyu 에게 한 줄 고지. 조용한 밀어내기 금지.\" (Kyu 15:57)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R037",
+        "cat": "방법론",
+        "title": "③ handoff 에 \"승인됐는데 미발부\" 칸 필수",
+        "asked_at": "2026-12-02T15:57:00+07:00",
+        "source": "ledger/decision-req-tracking-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:57:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:57:00+07:00",
+            "text": "\"handoff 에 '승인됐는데 미발부' 칸 필수 · 새 창 첫 응답 현황판 아래에 목록 첨부.\" (Kyu 15:57)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "handoff-20261203 에서 '승인됐는데 미발부' 칸 적용(오케)"
+        }
+      },
+      {
+        "id": "R038",
+        "cat": "방법론",
+        "title": "④ 미발부 점검 = 매일 새 창 시작 때",
+        "asked_at": "2026-12-02T15:57:00+07:00",
+        "source": "ledger/decision-req-tracking-20261202.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T15:57:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T15:57:00+07:00",
+            "text": "\"미발부 점검 = 매일 새 창 시작 때(주 1회 → 매일).\" (Kyu 15:57)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R039",
+        "cat": "손님화면",
+        "title": "결제 후 Points earned 5초 → 감사합니다 5초 → Welcome",
+        "asked_at": "2026-12-02T16:31:00+07:00",
+        "source": "ledger/decision-cd-thankyou-20261202.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T16:31:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T16:31:00+07:00",
+            "text": "\"결제후 Points earned 화면은 5초뒤 이름과 포인트를 가리고 '감사합니다'를 보여주는건 OK. 그런데, 계속 감사합니다를 보여주면 안되고 감사합니다 화면은 5초정도만 보여주면 되. > 그리고 첫화면 Welcome 으로 넘어가야해.\" (Kyu 12-02 16:31)",
+            "current": true
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "#528 APPROVE · #527 R0-1202-P REQUEST_CHANGES(결제 완료 화면 Ask again 경로) → M1-1202-K · 명세 #132 머지"
+        }
+      },
+      {
+        "id": "R040",
+        "cat": "러너·CI",
+        "title": "ci-watch 설계심 추적 (말풍선 ID · 채널 줄 · 🧪)",
+        "asked_at": "2026-12-02T16:40:00+07:00",
+        "source": "ledger/decision-ciwatch-sim-trace-20261202.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T16:40:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T16:40:00+07:00",
+            "text": "\"ci-watch 에서 설계심쪽도 나중에 모니터링 포함하면 좋을것같아. … 프롬프트 ID 를 설계심이라는 단어를 추가해도 좋을듯하고, 실제로 Relay 에 설계심쪽에서 입력한 말풍선이 올라가는지도 볼수있으면 좋을것같아서\" (Kyu 12-02 16:40)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R041",
+        "cat": "POS",
+        "title": "QRIS 취소 결과 주문 metadata 기록 + 거절 경보",
+        "asked_at": "2026-12-02T07:20:00+07:00",
+        "source": "ledger/ci-watch-audit-20261202.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T07:20:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T07:20:00+07:00",
+            "text": "\"3 QRIS 취소 스테이징 실기\" (Kyu night-20261201 요약) → storeport #526 M2-1202-B 머지 전 CI 전체 green · R0-1202-B REQUEST_CHANGES → M2-1202-D (Xendit cancelPayment 4xx/5xx 흡수 구멍)",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R042",
+        "cat": "러너·CI",
+        "title": "ci-watch 60분 넘은 허브 = 원인 붉은 글씨 (API 오류 등) + 러너 자동 이어가기",
+        "asked_at": "2026-12-02T21:17:00+07:00",
+        "source": "queue/m1/M1-1202-D.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T21:17:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T21:17:00+07:00",
+            "text": "\"⎿ API Error: Stream idle timeout - partial response received 와 같은 상태에서 M1이 아주 오랜시간동안 저 상태였던것같더라구. … 60분 체크에 API Error 같은것은 걸리지 않는것같아. … 60분이 넘은 허브 작업에 대해서는 그 원인도 Ci-watch 에 표기를 해주는게 좋을것같아. 붉은색으로. 즉, 현재 229분 > 229분(API Error: Stream idle timeout - partial response) 이렇게 말야.\"",
+            "current": true
+          }
+        ]
+      },
+      {
+        "id": "R043",
+        "cat": "storeport",
+        "title": "Railway 'production' 환경 → 개발 환경으로 이름 변경 + 진짜 운영 환경 신설",
+        "asked_at": "2026-12-02T21:36:00+07:00",
+        "source": "ledger/decision-sim-devdb-copy-20261202.md",
+        "priority": "P3",
+        "state_manual": "보류",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-02T21:36:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-02T21:36:00+07:00",
+            "current": true,
+            "text": "\"Railway에서 이름만 production이고 실제 매장 데이터는 없는 환경이라는 뜻이 맞아. 나중에 진짜 프로덕션을 만들어야하고, 지금환경은 개발환경이라고 이름을 바꿔야해\""
+          }
+        ],
+        "wait_reason": {
+          "code": "보류",
+          "text": "Kyu '나중에' — 운영 개시 전 착수 · 그 전까지 storeport Railway production = 개발 DB(매장 데이터 없음 · Kyu 12-02 21:36 확인) · 12-02 21:36 TCP Proxy(공개 접속) 켬 — 진짜 운영 환경엔 복사하지 말 것"
+        }
+      },
+      {
+        "id": "R044",
+        "cat": "storeport",
+        "title": "중복 손님 병합 스크립트·전화번호 고유 인덱스·백필 정규화 (PH-R3b·R4·R5·anc)",
+        "asked_at": "2026-11-16T23:03:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P3",
+        "state_manual": "보류",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-16T23:03:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-16T23:03:00+07:00",
+            "current": true,
+            "text": "\"나는 1명인데 3명의 유저에게 매출 로열티가 나뉘어서 쌓여버렸음 … 국가번호와 진짜 전화번호를 나누어서 관리해야할듯해.\" (11-16 23:03 · 11-17 Q2~Q4 권장대로)"
+          }
+        ],
+        "wait_reason": {
+          "code": "보류",
+          "text": "Kyu 12-03 10:10 동의 — 운영 DB 없음(R043 · 지금 production = 개발기) → Q1 조회 불가 · 재개 = 진짜 prod 신설 때"
+        }
+      },
+      {
+        "id": "R045",
+        "cat": "방법론",
+        "title": "방법론 v2.0 남은 것 — 본문 01~09 갱신 · 이식성 · 매일 마감 때 갱신",
+        "asked_at": "2026-11-27T05:10:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": null,
+        "redot_count": 1,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T10:10:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-27T05:10:00+07:00",
+            "current": true,
+            "text": "\"이 전 과정을 개발 프레임워크(개발방법론)으로 남겨서, 다음 프로젝트에도 그대로 사용하고 싶거든.\" (11-27 · 11-11 재언급) + Kyu 12-03 10:10 \"방법론은 주기적으로 업데이트 필요함. (예를들어, 하루를 마감하고 인수인계 할때)\""
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "설계심 플랫폼 P 라운드 뒤 착수(설계심 결정까지 반영) · 그 전에도 매일 마감 handoff 때 method 리포 갱신 1회"
+        }
+      },
+      {
+        "id": "R046",
+        "cat": "POS",
+        "title": "나눠 결제 + QRIS 환불",
+        "asked_at": "2026-11-13T06:35:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-13T06:35:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-13T06:35:00+07:00",
+            "current": true,
+            "text": "이연(11-13): split+QRIS 환불"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "매장 투입 전 필수 · 설계심 P 라운드와 병행 가능 — 허브 빈 때 발부"
+        }
+      },
+      {
+        "id": "R047",
+        "cat": "POS",
+        "title": "QRIS 환불 재시도 (/refund-retry A안)",
+        "asked_at": "2026-11-13T06:35:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-13T06:35:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-13T06:35:00+07:00",
+            "current": true,
+            "text": "이연(11-13): /refund-retry QRIS A안"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R046 과 같은 파일 → R046 뒤"
+        }
+      },
+      {
+        "id": "R048",
+        "cat": "POS",
+        "title": "세금 fallback 마커 · 다품목 금액 정밀도 (R0-CJ-3/4)",
+        "asked_at": "2026-11-13T06:35:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-13T06:35:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-13T06:35:00+07:00",
+            "current": true,
+            "text": "이연(11-13): R0-CJ-3/4(세금 fallback 마커·다품목 정밀도)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "보이는 금액 변경 시 계획서 먼저 · R046 뒤"
+        }
+      },
+      {
+        "id": "R049",
+        "cat": "POS",
+        "title": "건네기 전 전액 환불 → 예약 유령 (#232) 해소 여부 진단",
+        "asked_at": "2026-11-13T06:35:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-13T06:35:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-13T06:35:00+07:00",
+            "current": true,
+            "text": "storeport #232 재현(it.failing 2건) — 머지 없이 닫힘 · 수정 여부 미확인"
+          }
+        ]
+      },
+      {
+        "id": "R050",
+        "cat": "POS",
+        "title": "반품 품목 선택 화면",
+        "asked_at": "2026-11-11T12:00:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-11T12:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-11T12:00:00+07:00",
+            "current": true,
+            "text": "대기(11-11): 앱 반품 품목 선택 화면"
+          }
+        ]
+      },
+      {
+        "id": "R051",
+        "cat": "POS",
+        "title": "Fulfill 시트",
+        "asked_at": "2026-11-11T12:00:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-11T12:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-11T12:00:00+07:00",
+            "current": true,
+            "text": "대기(11-11): 앱 Fulfill 시트"
+          }
+        ]
+      },
+      {
+        "id": "R052",
+        "cat": "POS",
+        "title": "배달 주문 courier 없는 fulfill(hand_over) 400",
+        "asked_at": "2026-11-11T12:00:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-11-11T12:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-11T12:00:00+07:00",
+            "current": true,
+            "text": "대기(11-11): delivery 주문 courier 없는 fulfill(hand_over 포함) 400 — #208 뒤 해소 여부 확인"
+          }
+        ]
+      },
+      {
+        "id": "R053",
+        "cat": "기타",
+        "title": "CareAgent WhatsApp 발신 — Soopsok 비즈니스 인증·번호 등록 마무리",
+        "asked_at": "2026-11-19T21:32:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P2",
+        "state_manual": null,
+        "redot_count": 1,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T10:10:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-11-19T21:32:00+07:00",
+            "current": true,
+            "text": "\"curiocity 는 법인이 아니야. Soopsok 만 법인이야. 그래서 2번으로 진행하자.\" (11-19 22:22) + Kyu 12-03 10:10 \"저번에 soopsoksweets.com 사이트 만들고나서 그 뒤로 whatsapp 발신 등록하는 과정을 최종마무리를 안했었던것같아.\""
+          }
+        ],
+        "wait_reason": {
+          "code": "Kyu",
+          "text": "오케가 Meta 비즈니스 설정 현재 상태 확인 중 → 남은 단계 Kyu 안내"
+        }
+      },
+      {
+        "id": "R054",
+        "cat": "러너·CI",
+        "title": "tower 메인 방향키 선택(요구·진행 줄) + Enter 상세(9단계 시간·R↔PR↔CI·원문 3종)",
+        "asked_at": "2026-12-03T11:31:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T11:31:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T11:31:00+07:00",
+            "current": true,
+            "text": "\"tower 메인화면에서 방향키를 누르면, 특정항목이 선택되는거야. … 아래로 방향키를 누르면, 요구 섹션의 R001 전체가 선택되는거지. (블록화되어) … R018보다 더 내리면, M2-1023-E 까지 블록화되어 선택 … enter 누르면 … 상세가 보여야해. 각 9단계에서 각 단계가 몇분씩 걸렸는지, 먼저 나오고 둘째로는, 요구사항(R) 과 PR 과, CI 의 관계가 보여야해. 셋째로는, 상세 원문 … 1. 나의 요구를 듣고 너가 정리한 내용 2. 내가 요청한 내용 원문. 3. 프롬프트 내용 … 몇줄씩만 보여주고, 방향키로 움직이면 1, 2, 3의 전체를 볼수있도록. esc 누르면 전화면으로 돌아오기.\" (Kyu 12-03 11:31)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "같은 파일(scripts/tower.mjs) M2-1203-E(검색 화면) 진행 중 → 착지 뒤 M2 에 이어서 발부"
+        }
+      },
+      {
+        "id": "R055",
+        "cat": "설계심",
+        "title": "설계심=실제와 같은 동작 · 앱 등록 때 웹훅(외부 콜백) 판별·대응 필수",
+        "asked_at": "2026-12-03T14:44:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T14:44:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T14:44:00+07:00",
+            "current": true,
+            "text": "\"이런것처럼 실제와 설계심내에서 앱이 다르면 안되. 이번처럼 웹훅이 들어갈경우, 이런 케이스가 발생할수있으므로,앞으로 신규 어플리케이션을 설계심에 넣을때는 처음에 웹훅 여부를 판단해서, 대응책을 마련하게 하자.\" (Kyu 12-03 14:44)"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "MEROS Xendit 웹훅 대응 계획 + 매니페스트 등록 규칙(웹훅 선언 필수) → 허브 발부"
+        }
+      },
+      {
+        "id": "R056",
+        "cat": "설계심",
+        "title": "말풍선 첨부(붙여넣기·썸네일·클릭 미리보기·x 삭제) + 저장 뒤 다시 보기",
+        "asked_at": "2026-12-03T15:36:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T15:36:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T15:36:00+07:00",
+            "current": true,
+            "text": "\"shift+click 하면 말풍선이 뜨는데, 여기에 내가 파일이나, 문서, 사진등을 붙여넣으면 … 상단에 섬네일처럼 추가할수있고, 첨부된 파일을 클릭하면 커지면서 미리보기 되고 마우스를 올려놓으면 x 표시가 생겨서 첨부를 지울수도 있게 … 말풍선이 저장되면 … 첨부했던 사진들을 다시 볼수 있고 클릭하면 커지는 (미리보기 기능)\" (Kyu 12-03 15:36)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R057·R058 셸 수정 뒤 같은 파일(sim/core/shell/app.js)"
+        }
+      },
+      {
+        "id": "R057",
+        "cat": "설계심",
+        "title": "버그: 말풍선 선택 노란 박스가 다른 화면으로 가도 남음",
+        "asked_at": "2026-12-03T15:36:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T15:36:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T15:36:00+07:00",
+            "current": true,
+            "text": "\"노란색 박스가 보이는데, 그것은 내가 말풍선을 넣기 위해서 선택했던 상품을 감싸는 박스였어. 그 노란색 박스가 안없어져서, 바탕화면이 다른화면으로 바뀌었는데도 그대로 남아있음. > 다른화면으로 이동했을경우에는 노란박스가 없어져야함.\" (Kyu 12-03 15:36)"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M1-1203-N"
+        }
+      },
+      {
+        "id": "R058",
+        "cat": "설계심",
+        "title": "자유/시나리오 토글 → 시나리오 드롭박스 위 · 자유면 드롭박스 비활성",
+        "asked_at": "2026-12-03T15:36:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T15:36:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T15:36:00+07:00",
+            "current": true,
+            "text": "\"자유/시나리오의 토글은, 시나리오 드롭박스 위에 있어야해. 자유를 선택하면 시나리오 드롭박스가 비활성화 되어야하고, 시나리오라고 토글을 누르면, 그때 시나리오 드롭박스가 활성화\" (Kyu 12-03 15:36)"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M1-1203-N"
+        }
+      },
+      {
+        "id": "R059",
+        "cat": "설계심",
+        "title": "단계/화면 토글 폐지 → 화면 박스 + 액션 단위 맵(버튼명 등 화면 키워드)",
+        "asked_at": "2026-12-03T15:36:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P0",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-03T15:36:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T15:36:00+07:00",
+            "current": true,
+            "text": "\"단계/화면의 토글은 그냥 없엔다. > 그냥 화면으로만 표현한다. 대신 화면단위안에서 고를수 있는 액션단위를 추출하고, 그것이 버튼이면 버튼명처럼, 그 이름을 말했을때, 화면에서 찾을수 있는 키워드위주로 액션단위를 만든다. … 1번을 하나의 박스로, 2번은 하나의 박스로 … 그 안에 액션단위 … 일단 이 맵이 먼저 만들어져 있어야해. 그래야 자유 테스트건, 시나리오 테스트건 가능 … 자유테스트는 … 전체 맵이 일단 보여지고 이중에서 유저가 선택하는 액션들이 초록색으로 … 시나리오 하나를 골랐을때 … 해당 시나리오가 어떤 경로의 테스트인지 프로세스맵에서 보여준다.\" (Kyu 12-03 15:36 · 예: 1 INITIAL SCREEN 1.1 CHOOSE SELL … 3 CART 3.1 NEW ORDER … 3.3.1 ADJUST PRODUCT COUNT …)"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1203-M 계획서"
+        }
+      },
+      {
+        "id": "R060",
+        "cat": "설계심",
+        "title": "프로세스맵 섹션 크기 조절 + 전체/지나갈 길만 보기 옵션",
+        "asked_at": "2026-12-03T15:36:00+07:00",
+        "source": "ledger/open-requirements.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 1,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-03T15:36:00+07:00",
+            "current": true,
+            "text": "\"프로세스맵 섹션 사이즈를 줄이거나 키울수 있도록 해줘야하고, 프로세스맵을 다 보여줄지, 아니면 지나가야하는 길만 보여줄지 (축소해서 필요한 화면과 액션단위만 보여줄지) 선택할수 있는 옵션\" (Kyu 12-03 15:36)"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1204-A 계획서(🔴 재언급)"
+        }
+      },
+      {
+        "id": "R061",
+        "cat": "러너·CI",
+        "title": "kyu-bridge 메모리 급등(최대 1.75GB) 진단·조치",
+        "asked_at": "2026-12-04T09:45:00+07:00",
+        "source": "queue/m2/M2-1204-A.md",
+        "priority": "P2",
+        "state_manual": "완료",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T09:45:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T09:45:00+07:00",
+            "current": true,
+            "text": "kyu-bridge 는 진단은 작업큐로 허브에 진단은 너가 맡겨줘."
+          }
+        ],
+        "wait_reason": {
+          "code": "Kyu",
+          "text": "진단 완료(status-watcher 60초마다 386MB 전체 읽기) · A 고치기/C 끄기 Kyu 선택 대기"
+        },
+        "memo": "kyu-bridge 꺼 둠(decision-kyu-bridge-off-20261204)"
+      },
+      {
+        "id": "R062",
+        "cat": "설계심",
+        "title": "화면 박스(레벨1) 접기 · 들어갈 때 펼침 · 안 가본 화면 머리줄만",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P0",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "level 2에서만 +버튼을 적용하지말고, level 1에서도 적용하는게 맞을것같아. … 9 Orders, 10 Order Detail 처럼, 열지 않은 화면의 모든 액션메뉴를 다 볼 필요가 없잖아."
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "PR #181 머지 대기"
+        }
+      },
+      {
+        "id": "R063",
+        "cat": "설계심",
+        "title": "레벨2 최대 5개 + \"+N개 더\" (7개 대체)",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "level 2 액션메뉴도 최대 5개까지만 보여주자 … +4개더 로 보여줬으면해."
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "PR #181 머지 대기"
+        }
+      },
+      {
+        "id": "R064",
+        "cat": "설계심",
+        "title": "초록 진하게(토큰)",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "녹색이 너무 약해. 좀더 진한색으로"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1204-A 계획서"
+        }
+      },
+      {
+        "id": "R065",
+        "cat": "설계심",
+        "title": "단계 번호 누락(1번 없음·묶음 번호) 진단·수정",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P1",
+        "state_manual": "실기",
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "가장 처음 시작된 숫자가 1번이 아니라 2번인듯해. > 이건 버그인지 봐주고."
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1204-A 계획서"
+        }
+      },
+      {
+        "id": "R066",
+        "cat": "설계심",
+        "title": "미매핑 → 구석 카드 [추가][이름 고쳐서 추가][액션 아님][컴포넌트 보기] · 명세서 경유",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P0",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "리스트로 뜨지말고, 실시간으로, '아직 프로세스맵에 반영되지않은 액션입니다. 지금 추가하시겠습니까?' 이렇게 나오면서 액션명이 추천되어나오고, 내가 원하지 않으면 수정해서 컨펌 · (11:15) 응 그래 이건 좋은데, 이 아이템이 화면에서 어떤 컴포넌트인지 알수 있어야해. 사람이 인지하지 못하는 컴포넌트라면 액션 아님으로 해야하거든. 그래서 컴포넌트 보기 버튼을 하나더 있어서 그걸 누르면 어떤화면에서 보이는 어떤버튼인지 팝업으로 뜨는건 어떨까?"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1204-A 계획서"
+        }
+      },
+      {
+        "id": "R067",
+        "cat": "설계심",
+        "title": "경로 종료 버튼 · 종료 후 승인 · 화면만 초기화 · 한 바퀴 끝 제안",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P0",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "경로종료 버튼이 있어야할것같음. … 그 경로가 fix … 그리고 나서 이 경로 승인을 누를수 있는거야. … 번호가 1번부터 다시 시작 … POS 화면과, 손님화면은 다시 초기화"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1204-A 계획서"
+        }
+      },
+      {
+        "id": "R068",
+        "cat": "설계심",
+        "title": "모드 전환·시나리오 선택 = POS·손님 화면·맵 초기화(기록 잔존 버그)",
+        "asked_at": "2026-12-04T10:32:00+07:00",
+        "source": "ledger/decision-sim-map-v2-20261204.md",
+        "priority": "P0",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T10:32:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T10:32:00+07:00",
+            "current": true,
+            "text": "시나리오 테스트모드로 바꾸고 시나리오를 선택하는 순간, POS 와 손님화면은 초기화 … 프로세스맵도 초기화 (과거 테스트 했던 기록이 남아있으면 안된다는말)"
+          }
+        ],
+        "wait_reason": {
+          "code": "결과",
+          "text": "M0-1204-A 계획서"
+        }
+      },
+      {
+        "id": "R069",
+        "cat": "설계심",
+        "title": "TEST TYPE 라벨 · 자유면 시나리오 칸 비활성",
+        "asked_at": "2026-12-04T16:50:00+07:00",
+        "source": "ledger/decision-sim-testtype-timeline-20261204.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T16:50:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T16:50:00+07:00",
+            "current": true,
+            "text": "\"시나리오 우측에 자유와 시나리오를 고르는 토글버튼이 있어. 이 토글버튼 옆에 시나리오 라고 이름이 되어있는데, 이것을 TEST TYPE(테스트유형) 으로 바꿔줘.\" \"자유테스트를 고르면, 그 우측에 현재는 P-01 현금 결제(시나리오 없음. 자유) (미확인) 이라고 되어있는데, 자유를 고르면 그냥 해당칸이 비활성화되는게 맞을것같아.\" (Kyu 2026-12-04 16:50 WIB)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "app.js 쪼개기 뒤 R-γ1"
+        }
+      },
+      {
+        "id": "R070",
+        "cat": "설계심",
+        "title": "경로 종료 시 자유 경로 = 기존 시나리오 → Yes/No → 성공 (R005 대체)",
+        "asked_at": "2026-12-04T16:50:00+07:00",
+        "source": "ledger/decision-sim-testtype-timeline-20261204.md",
+        "priority": "P0",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T16:50:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T16:50:00+07:00",
+            "current": true,
+            "text": "\"경로 종료를 사용자가 눌렀을때, 기존에 '시나리오테스트'에서 미리 만들어두었던 특정경로와 같다면, 그때 팝업으로 '방금 자유테스트 경로는 기존 시나리오 P-01 현금 결제 와 같습니다. 해당 경로를 미확인에서 확인됨(혹은 성공) 으로 바꿀까요?' 라고 Yes/No 로 물어보고 만약 Yes 라고 선택하면 토스트 메세지로 시나리오 P-01 현금 결제가 성공으로 업데이트 되었습니다 라고 나오게 하고, … 시나리오를 누르고 그 우측에 시나리오 케이스 드롭다운을 누르면 그때 P-01 현금 결제 (성공) 이라고 볼수 있는거지. 그러면 해당 P-01 시나리오에서 사용자가 선택했던 경로가 그 밑에 다 보이는거지.\" (Kyu 2026-12-04 16:50 WIB)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R4 뒤 R-γ2"
+        }
+      },
+      {
+        "id": "R071",
+        "cat": "설계심",
+        "title": "앱 트랙 시간축 동기 — 옵션(기본 기존 레인)",
+        "asked_at": "2026-12-04T16:50:00+07:00",
+        "source": "ledger/decision-sim-testtype-timeline-20261204.md",
+        "priority": "P1",
+        "state_manual": null,
+        "redot_count": 0,
+        "edit_count": 0,
+        "last_asked_at": "2026-12-04T23:00:00+07:00",
+        "origin": "kyu",
+        "bubble_ids": [],
+        "text_versions": [
+          {
+            "at": "2026-12-04T16:50:00+07:00",
+            "current": false,
+            "text": "\"설계심은 어플리케이션 1개만 띄우는게 아니잖아. 프로세스맵도 여러개가 될수있는데, 순서를 싱크맞추기 위해서는, 프로세스맵 간에도 순서나 뜨는 순서에 따라서, 전체 프로세스맵을 우측으로 옮겨서 보여주는경우도 필요해보여. 예를들어, 액션순서가 1번이 POS 의 초기화면이고, 2번이 POS 의 Cart화면이고, POS의 cart 화면이 보여질때 고객화면의 초기화면이 보여진다면, 2번 POS의 cart 화면을 표현하는 박스중앙에서 점선으로 밑으로 떨어지는 곳에 고객화면의 초기화면의 박스가 있으면 좋겠다는거지. 마치 동영상 편집할때 여러 트랙에 어떤시점에 어떤 컴포넌트가 뜨는지는 그런식으로 표현하잖아.\" (Kyu 2026-12-04 16:50 WIB)"
+          },
+          {
+            "at": "2026-12-04T23:00:00+07:00",
+            "current": true,
+            "text": "\"POS ↔ CD 시간축 동기는 프로세스맵이 표현되는 방식을 바꾸는것이기때문에, 시간축 동기를 옵셔널로 뺴서, 시간축 동기로 보여줄지, 기존처럼 보여줄지 결정하게 만들었으면하고, 너의 나머지 제안들은 모두 채택\" (Kyu 2026-12-04 23:00 WIB — 트랙 정렬 옵션 확정)"
+          }
+        ],
+        "wait_reason": {
+          "code": "순서",
+          "text": "R-γ4"
+        }
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R001",
+        "type": "add",
+        "priority": "P0",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-02T15:44:00+07:00",
+        "id": "R001",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"
+      },
+      {
+        "at": "2026-12-02T15:48:00+07:00",
+        "id": "R001",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R002",
+        "type": "add",
+        "priority": "P0",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-02T15:44:00+07:00",
+        "id": "R002",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"
+      },
+      {
+        "at": "2026-12-02T15:48:00+07:00",
+        "id": "R002",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R003",
+        "type": "add",
+        "priority": "P0",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-02T15:44:00+07:00",
+        "id": "R003",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"
+      },
+      {
+        "at": "2026-12-02T15:48:00+07:00",
+        "id": "R003",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R004",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R005",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R006",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R007",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R008",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R009",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R010",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R011",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R012",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R013",
+        "type": "add",
+        "priority": "P0",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-02T15:44:00+07:00",
+        "id": "R013",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"
+      },
+      {
+        "at": "2026-12-02T15:48:00+07:00",
+        "id": "R013",
+        "type": "remention",
+        "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R014",
+        "type": "add",
+        "priority": "P1",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R015",
+        "type": "add",
+        "priority": "P2",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-12-01T13:18:00+07:00",
+        "id": "R016",
+        "type": "add",
+        "priority": "P2",
+        "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"
+      },
+      {
+        "at": "2026-11-30T14:00:00+07:00",
+        "id": "R017",
+        "type": "add",
+        "priority": "P1",
+        "reason": "11-30 14:00 결정 — Playwright 자동 대본 승인 흐름"
+      },
+      {
+        "at": "2026-11-30T23:20:00+07:00",
+        "id": "R017",
+        "type": "hold",
+        "state_manual": "보류",
+        "resume_when": "v2 진입 (M3-1202-C 라운드 뒤)",
+        "reason": "Kyu 11-30 23:20 v1 동결 — v1 그만 수정하고 v2 로 이동. 재개는 v2 화면 라운드 뒤"
+      },
+      {
+        "at": "2026-11-30T13:57:00+07:00",
+        "id": "R018",
+        "type": "add",
+        "priority": "P1",
+        "reason": "11-30 13:57 결정 — 변경 지점 하이라이트 + 흐름 글 요약"
+      },
+      {
+        "at": "2026-11-30T15:00:00+07:00",
+        "id": "R019",
+        "type": "add",
+        "priority": "P1",
+        "reason": "11-30 15:00 결정 — 완료 경로의 데이터 저장/재사용"
+      },
+      {
+        "at": "2026-11-30T15:50:00+07:00",
+        "id": "R020",
+        "type": "add",
+        "priority": "P1",
+        "reason": "11-30 15:50 결정 — Shift+클릭 공식 명칭 (A4 와 짝)"
+      },
+      {
+        "at": "2026-11-30T15:50:00+07:00",
+        "id": "R021",
+        "type": "add",
+        "priority": "P2",
+        "reason": "11-30 15:50 결정 — 말풍선 토글 버튼"
+      },
+      {
+        "at": "2026-11-30T23:34:00+07:00",
+        "id": "R022",
+        "type": "add",
+        "priority": "P1",
+        "reason": "11-30 23:34 결정 → 12-01 15:57 보강 — 제안은 진짜 코드 브랜치"
+      },
+      {
+        "at": "2026-12-01T17:03:00+07:00",
+        "id": "R023",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-01 17:03 결정 — 레인 선택기 (α5a 플랫폼)"
+      },
+      {
+        "at": "2026-12-01T16:04:00+07:00",
+        "id": "R024",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-01 16:04·16:27 결정 — 비공개 채널 저장소 (push 실패 fail-open 버그)"
+      },
+      {
+        "at": "2026-12-01T17:00:00+07:00",
+        "id": "R025",
+        "type": "add",
+        "priority": "P2",
+        "reason": "12-01 결과 보기 아티팩트 요청 — 이연 결정"
+      },
+      {
+        "at": "2026-12-01T17:01:00+07:00",
+        "id": "R025",
+        "type": "hold",
+        "state_manual": "보류",
+        "resume_when": "아주 나중 (우선 급한 라운드 후 재검토)",
+        "reason": "Kyu \"아주 나중에\" — R-STRP amend 4 폐기 직후 이연 결정"
+      },
+      {
+        "at": "2026-12-02T15:19:00+07:00",
+        "id": "R026",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 실기 묶음 — Kyu 15:19 세션 open · plans/sim-fix-20261202.md 발부"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R027",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R028",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R029",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R030",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R031",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R032",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R033",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:26:00+07:00",
+        "id": "R034",
+        "type": "add",
+        "priority": "P0",
+        "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"
+      },
+      {
+        "at": "2026-12-02T15:57:00+07:00",
+        "id": "R035",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"
+      },
+      {
+        "at": "2026-12-02T15:57:00+07:00",
+        "id": "R036",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"
+      },
+      {
+        "at": "2026-12-02T15:57:00+07:00",
+        "id": "R037",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"
+      },
+      {
+        "at": "2026-12-02T15:57:00+07:00",
+        "id": "R038",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"
+      },
+      {
+        "at": "2026-12-02T16:31:00+07:00",
+        "id": "R039",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 16:31 결정 — decision-cd-thankyou-20261202 · decision-kyu-cd-handover-phone-20261130-1718 R-E 대체"
+      },
+      {
+        "at": "2026-12-02T16:40:00+07:00",
+        "id": "R040",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 16:40 결정 — 설계심 추적 (오케 제안 1 즉시 적용 · 2~3 Kyu 16:49 승인 \"이 방향은 좋다\")"
+      },
+      {
+        "at": "2026-12-02T07:20:00+07:00",
+        "id": "R041",
+        "type": "add",
+        "priority": "P1",
+        "reason": "12-02 QRIS 취소 스테이징 실기 라운드 — storeport #526 · M2-1202-B 머지 전 · M2-1202-D 추가 수정"
+      },
+      {
+        "at": "2026-12-02T21:25:00+07:00",
+        "id": "R042",
+        "type": "add",
+        "priority": "P1",
+        "reason": "Kyu 21:17 — 러너는 api_error 감지만 하고 행동·발행 안 함(로그 13:44Z) · 60분 예산이 수면 보정이라 깨어 46분으로 계산 → M1-1202-D(러너) + M0-1202-E(ci-watch) 발부"
+      },
+      {
+        "at": "2026-12-02T21:31:00+07:00",
+        "id": "R039",
+        "type": "wait",
+        "reason": "Kyu 21:29 Q1~Q3 추천대로 — decision-cd-thankyou-q-20261202.md · R2·R3 발부"
+      },
+      {
+        "at": "2026-12-02T21:36:00+07:00",
+        "id": "R043",
+        "type": "add",
+        "priority": "P3",
+        "reason": "Kyu 21:36 — 개발 DB 공개 접속(TCP Proxy) 켜는 중 확인 질문에서 나옴"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R001",
+        "type": "wait",
+        "reason": "→ 실기: V-2 relay #131 머지(12-02 23:5x WIB) — 두 모드 · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R002",
+        "type": "wait",
+        "reason": "→ 실기: V-2 #131 머지 — 색 4단계 · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R003",
+        "type": "wait",
+        "reason": "→ 실기: V-2 #131 머지 — 안 가본 길 뱃지 · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R004",
+        "type": "wait",
+        "reason": "→ 실기: 이름표 #139 머지 — 한글·줄임 없음 · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R005",
+        "type": "wait",
+        "reason": "V-6 — 플랫폼 계획서(#138) 승인 → 플랫폼 라운드 → V-3~V-7"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R006",
+        "type": "wait",
+        "reason": "V-6 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R007",
+        "type": "wait",
+        "reason": "V-7 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R008",
+        "type": "wait",
+        "reason": "V-4 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R009",
+        "type": "wait",
+        "reason": "V-5 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R010",
+        "type": "wait",
+        "reason": "V-3 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R011",
+        "type": "wait",
+        "reason": "V-6 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R012",
+        "type": "wait",
+        "reason": "V-7 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R013",
+        "type": "wait",
+        "reason": "→ 실기: V-1 #126 머지 — 단계 기록→맵 · 💬 · ＋ · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R014",
+        "type": "wait",
+        "reason": "V-7 — 플랫폼 계획서(#138) 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R018",
+        "type": "wait",
+        "reason": "V-7 B 그룹 — 플랫폼 계획서 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R019",
+        "type": "wait",
+        "reason": "V-7 B 그룹 — 플랫폼 계획서 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R020",
+        "type": "wait",
+        "reason": "→ 실기: 이름표 #139 머지 — Shift+클릭 공식 이름 · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R021",
+        "type": "wait",
+        "reason": "V-7 B 그룹 — 플랫폼 계획서 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R022",
+        "type": "wait",
+        "reason": "계획서 relay #134(M0-1202-H) Kyu 승인 대기 — 승인 뒤 라운드 발부"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R023",
+        "type": "wait",
+        "reason": "V-5(두 레인)와 함께 — 플랫폼 계획서 승인 뒤"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R024",
+        "type": "wait",
+        "reason": "→ 실기: 말풍선 전송 실패 fail-closed #135 머지 · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R027",
+        "type": "wait",
+        "reason": "실제 상품(개발 DB 복사)으로 Rp 0 해소 추정 — Kyu 실기로 확인"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R028",
+        "type": "wait",
+        "reason": "손님 화면 흐름 #527·#528 머지 대기(R0-1202-P REQUEST_CHANGES → M1-1202-K)"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R029",
+        "type": "wait",
+        "reason": "손님 화면 흐름 #527·#528 머지 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R030",
+        "type": "wait",
+        "reason": "→ 실기: 개발 DB 복사 #123·#129 머지 — 실제 상품 IDR · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R031",
+        "type": "wait",
+        "reason": "진단 storeport #530 · 코드는 #527·#528 머지 뒤(같은 손님 화면 파일)"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R032",
+        "type": "wait",
+        "reason": "→ 실기: fork #333 머지(cover 복원) · 앱 반영 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R033",
+        "type": "wait",
+        "reason": "같은 뿌리(전송 실패) #135 머지 · [수정] 원문 빈칸·보내기 비활성 나머지는 V-6"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R034",
+        "type": "wait",
+        "reason": "→ 실기: V-1 #126 머지(S8) · Kyu 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R037",
+        "type": "wait",
+        "reason": "handoff-20261203 에서 '승인됐는데 미발부' 칸 적용(오케)"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R039",
+        "type": "wait",
+        "reason": "#528 APPROVE · #527 R0-1202-P REQUEST_CHANGES(결제 완료 화면 Ask again 경로) → M1-1202-K · 명세 #132 머지"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R041",
+        "type": "wait",
+        "reason": "→ 실기: 후속 storeport #531 머지(호출 1회) · QRIS 취소 실기 대기"
+      },
+      {
+        "at": "2026-12-03T01:10:00+07:00",
+        "id": "R042",
+        "type": "wait",
+        "reason": "→ 실기: #125 러너 v8.9 + tower 이유 표기 b733e3b 머지 — 러너 교체(Kyu) 뒤 실기"
+      },
+      {
+        "at": "2026-12-03T08:45:00+07:00",
+        "id": "R031",
+        "type": "wait",
+        "reason": "Kyu 08:41 결정 → M2-1203-A"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R044",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R045",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R046",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R047",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R048",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R049",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R050",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R051",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R052",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R053",
+        "type": "add",
+        "reason": "11-30 이전 미발부 요구 이관 (Kyu 12-03 10:10)"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R045",
+        "type": "remention",
+        "reason": "Kyu 12-03 10:10 재언급"
+      },
+      {
+        "at": "2026-12-03T10:10:00+07:00",
+        "id": "R053",
+        "type": "remention",
+        "reason": "Kyu 12-03 10:10 재언급"
+      },
+      {
+        "at": "2026-12-03T10:25:00+07:00",
+        "id": "R049",
+        "type": "wait",
+        "reason": "M0-1203-D: 이미 해소 — storeport PR#234(M0-1105-BI · 11-12)"
+      },
+      {
+        "at": "2026-12-03T10:25:00+07:00",
+        "id": "R052",
+        "type": "wait",
+        "reason": "M0-1203-D: 이미 해소 — storeport PR#209(M0-1105-AG · 11-11)"
+      },
+      {
+        "at": "2026-12-03T10:35:00+07:00",
+        "id": "R053",
+        "type": "wait",
+        "reason": "PT Soopsok 포트폴리오: 웹사이트=soopsoksweets.com · 도메인 인증 Verified(TXT · Cloudflare l.youngkyu 계정) · 남은 것 = 연락 이메일 확인 · 비즈니스 인증 서류 제출 · WhatsApp 계정·번호"
+      },
+      {
+        "at": "2026-12-03T10:53:00+07:00",
+        "id": "R053",
+        "type": "wait",
+        "reason": "Meta 비즈니스 인증 제출 완료 · 검토 중(영업일 약 2일) · 서류 업로드 없이 정부 등록 정보 + 등록 담당자 휴대폰 코드로 확인됨 · 통과 후 WhatsApp 계정·번호 등록 → CareAgent 연결"
+      },
+      {
+        "at": "2026-12-03T10:54:00+07:00",
+        "id": "R046",
+        "type": "wait",
+        "reason": "Kyu D1~D3 권장대로 → M0-1203-F 서버 라운드 발부"
+      },
+      {
+        "at": "2026-12-03T10:54:00+07:00",
+        "id": "R048",
+        "type": "wait",
+        "reason": "Kyu D1~D3 권장대로 → M0-1203-F 서버 라운드 발부"
+      },
+      {
+        "at": "2026-12-03T10:54:00+07:00",
+        "id": "R047",
+        "type": "wait",
+        "reason": "계획서: 서버 이미 구현(refund-retry · cash_fallback) · 남은 것 = 앱 두 버튼(R3 M3) · D2 무제한 유지"
+      },
+      {
+        "at": "2026-12-03T11:31:00+07:00",
+        "id": "R054",
+        "type": "add",
+        "reason": "Kyu 11:31 tower 탐색·상세 요구"
+      },
+      {
+        "at": "2026-12-03T11:50:00+07:00",
+        "id": "R054",
+        "type": "wait",
+        "reason": "→ M2-1203-F 발부(#149 위에 쌓기)"
+      },
+      {
+        "at": "2026-12-03T12:45:00+07:00",
+        "id": "R046",
+        "type": "wait",
+        "reason": "서버 #534 머지 71c7af59a · 앱 분배 표시 → M3-1203-F"
+      },
+      {
+        "at": "2026-12-03T12:45:00+07:00",
+        "id": "R047",
+        "type": "wait",
+        "reason": "앱 두 버튼 → M3-1203-F"
+      },
+      {
+        "at": "2026-12-03T12:45:00+07:00",
+        "id": "R054",
+        "type": "wait",
+        "reason": "#150 머지 39914333c → Kyu tower 실기"
+      },
+      {
+        "at": "2026-12-03T13:40:00+07:00",
+        "id": "R046",
+        "type": "wait",
+        "reason": "앱 #337 머지 ca6ecaa(분배 표) · 나눠 결제 품목 환불 앱 요청 모양 깨짐(pre-existing) → M3-1203-G"
+      },
+      {
+        "at": "2026-12-03T13:40:00+07:00",
+        "id": "R047",
+        "type": "wait",
+        "reason": "앱 두 버튼 기존 경로 확인(M0-1203-H) · #337 머지 → Kyu 실기 대기(R046 수정 뒤 함께)"
+      },
+      {
+        "at": "2026-12-03T13:40:00+07:00",
+        "id": "R054",
+        "type": "wait",
+        "reason": "범례·한글 경고 후속 → M2-1203-H"
+      },
+      {
+        "at": "2026-12-03T14:45:00+07:00",
+        "id": "R050",
+        "type": "wait",
+        "reason": "이미 구현 — fork ReturnItemsPicker.tsx (M3-1105-AI) · diag-m3-1203-h"
+      },
+      {
+        "at": "2026-12-03T14:45:00+07:00",
+        "id": "R051",
+        "type": "wait",
+        "reason": "이미 구현 — fork FulfillSheet.tsx (M3-1105-X) · diag-m3-1203-h"
+      },
+      {
+        "at": "2026-12-03T14:44:00+07:00",
+        "id": "R055",
+        "type": "add",
+        "reason": "Kyu 14:44 설계심 웹훅 원칙"
+      },
+      {
+        "at": "2026-12-03T14:48:00+07:00",
+        "id": "R055",
+        "type": "wait",
+        "reason": "Kyu Mac ~/.curiocity/xendit-test.env 준비 완료(XENDIT_SECRET_KEY xnd_development_ · XENDIT_WEBHOOK_TOKEN 48자 · chmod 600) → M3-1203-I 계획서 결과 대기"
+      },
+      {
+        "at": "2026-12-03T15:06:00+07:00",
+        "id": "R055",
+        "type": "wait",
+        "reason": "Kyu AAA → decision-sim-webhook-20261203 · W-1/2 M0 · W-4 M1 · W-5 M3 · W-6 준비 M2 발부"
+      },
+      {
+        "at": "2026-12-03T15:36:00+07:00",
+        "id": "R056",
+        "type": "add",
+        "reason": "Kyu 15:36 설계심 실기 피드백"
+      },
+      {
+        "at": "2026-12-03T15:36:00+07:00",
+        "id": "R057",
+        "type": "add",
+        "reason": "Kyu 15:36 설계심 실기 피드백"
+      },
+      {
+        "at": "2026-12-03T15:36:00+07:00",
+        "id": "R058",
+        "type": "add",
+        "reason": "Kyu 15:36 설계심 실기 피드백"
+      },
+      {
+        "at": "2026-12-03T15:36:00+07:00",
+        "id": "R059",
+        "type": "add",
+        "reason": "Kyu 15:36 설계심 실기 피드백"
+      },
+      {
+        "at": "2026-12-03T15:36:00+07:00",
+        "id": "R060",
+        "type": "add",
+        "reason": "Kyu 15:36 설계심 실기 피드백"
+      }
+    ],
+    "issuedIds": {
+      "R060": "m0/source",
+      "R026": "m0/source",
+      "R038": "m0/source",
+      "R040": "m0/source",
+      "R032": "m0/ref",
+      "R042": "m0/ref",
+      "R001": "m0/ref",
+      "R002": "m0/ref",
+      "R003": "m0/ref",
+      "R004": "m0/ref",
+      "R005": "m0/ref",
+      "R006": "m0/ref",
+      "R007": "m0/ref",
+      "R008": "m0/ref",
+      "R009": "m0/ref",
+      "R010": "m0/ref",
+      "R011": "m0/ref",
+      "R012": "m0/ref",
+      "R013": "m0/ref",
+      "R014": "m0/ref",
+      "R015": "m0/ref",
+      "R016": "m0/ref",
+      "R017": "m0/ref",
+      "R018": "m0/ref",
+      "R019": "m0/ref",
+      "R020": "m0/ref",
+      "R021": "m0/ref",
+      "R022": "m0/ref",
+      "R023": "m0/ref",
+      "R024": "m0/ref",
+      "R025": "m0/ref",
+      "R027": "m0/ref",
+      "R028": "m0/ref",
+      "R029": "m0/ref",
+      "R030": "m0/ref",
+      "R031": "m0/ref",
+      "R033": "m0/ref",
+      "R034": "m0/ref",
+      "R035": "m0/ref",
+      "R036": "m0/ref",
+      "R037": "m0/ref",
+      "R039": "m0/ref",
+      "R041": "m0/ref",
+      "R043": "m0/ref",
+      "R049": "m0/ref",
+      "R052": "m0/ref",
+      "R046": "m0/ref",
+      "R047": "m0/ref",
+      "R048": "m0/ref",
+      "R054": "m0/ref",
+      "R055": "m0/ref",
+      "R059": "m0/ref",
+      "R062": "m0/ref",
+      "R063": "m0/ref",
+      "R064": "m0/ref",
+      "R065": "m0/ref",
+      "R066": "m0/ref",
+      "R067": "m0/ref",
+      "R068": "m0/ref",
+      "R069": "m0/ref",
+      "R070": "m0/ref",
+      "R071": "m0/ref",
+      "R044": "m0/ref",
+      "R045": "m0/ref",
+      "R050": "m0/ref",
+      "R051": "m0/ref",
+      "R056": "m0/ref",
+      "R057": "m1/ref",
+      "R058": "m1/ref",
+      "R061": "m2/ref"
+    },
+    "linkedPrIds": {},
+    "ledgerSha": "e17e1a91f04953318ab9df0e46b4f3ad04823cc3",
+    "ledgerAtMs": 1796514427000,
+    "lastIssueAtMs": 1796517326000,
+    "preTransferMissing": 122,
+    "nowMs": 1796517498953
+  },
+  "timeStr": "12/06/2026 07:38:18",
+  "fullMode": false,
+  "todayStats": {
+    "mac-heavy": {
+      "jobs": 35,
+      "avg_wait_min": 0.4,
+      "avg_run_min": 1.3,
+      "success_rate": 85.7,
+      "run_min_total": 43.89999999999999
+    },
+    "mac-light": {
+      "jobs": 1,
+      "avg_wait_min": 0,
+      "avg_run_min": 0.2,
+      "success_rate": 100,
+      "run_min_total": 0.2
+    },
+    "cloud": {
+      "jobs": 0,
+      "avg_wait_min": 0,
+      "avg_run_min": 0,
+      "success_rate": null,
+      "run_min_total": 0
+    },
+    "cloud_cost_est_usd": 0,
+    "cloud_cost_note": "estimate (GitHub Linux 2-core default · 무료분/저장소 설정 미반영)",
+    "wasted_min": 0
+  },
+  "cloudTodayCount": 0,
+  "cloudLimit": 5,
+  "lastCiByRepo": [
+    {
+      "repo": "CuriocityDevAi/storeport",
+      "completed_at": "2026-12-05T22:51:22Z",
+      "conclusion": "success",
+      "workflow": "runner-watch",
+      "job": null,
+      "pr": null
+    },
+    {
+      "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+      "completed_at": "2026-12-06T00:21:50Z",
+      "conclusion": "success",
+      "workflow": "ci-summary",
+      "job": null,
+      "pr": null
+    }
+  ],
+  "countdownSec": 300,
+  "hubReportStatus": {},
+  "hubPending": {
+    "m0": [],
+    "m1": [],
+    "m2": [],
+    "m3": [],
+    "r0": []
+  },
+  "terminalWidth": 120,
+  "version": "1.39",
+  "versionNote": "",
+  "fileCommitDate": "",
+  "busyJobMap": {},
+  "hubNotifs": {},
+  "poolWaitStats": {
+    "storeport-heavy": {
+      "avgWait": 0
+    },
+    "fork-heavy": {
+      "avgWait": 0.37142857142857144
+    }
+  },
+  "hubWaitStats": {
+    "m0": {
+      "avgMin": 0.11665416666666667,
+      "count": 4
+    },
+    "m1": {
+      "avgMin": 0.11122499999999999,
+      "count": 2
+    },
+    "m2": {
+      "avgMin": 0.14635333333333334,
+      "count": 5
+    },
+    "r0": {
+      "avgMin": 0.19076428571428572,
+      "count": 7
+    }
+  },
+  "todayMachineStats": {
+    "mbp": {
+      "jobs": 14,
+      "avgRun": 1.4428571428571433
+    },
+    "imac": {
+      "jobs": 12,
+      "avgRun": 1.7583333333333335
+    }
+  },
+  "todayPoolMachineStats": {
+    "storeport-heavy": {
+      "mbp": 0,
+      "imac": 0,
+      "cloud": 0
+    },
+    "storeport-light": {
+      "mbp": 0,
+      "imac": 1,
+      "cloud": 0
+    },
+    "fork-heavy": {
+      "mbp": 8,
+      "imac": 3,
+      "cloud": 0
+    },
+    "fork-light": {
+      "mbp": 6,
+      "imac": 8,
+      "cloud": 0
+    }
+  },
+  "machineRecentStats": {
+    "storeport-light-imac": 107,
+    "fork-heavy-mbp": 22,
+    "fork-light-imac": 25,
+    "fork-light-mbp": 25,
+    "fork-heavy-imac": 16
+  },
+  "summaryPR": 2,
+  "summaryPT": 16,
+  "summaryJobs": 26,
+  "cloudPR": 0,
+  "cloudPT": 0,
+  "mbpPR": 2,
+  "mbpPT": 1,
+  "imacPR": 2,
+  "imacPT": 1,
+  "_fetchedAt": "2026-12-06T00:38:19.056Z",
+  "todayTimeline": {
+    "m0": [
+      {
+        "id": "M0-1206-A",
+        "startMs": 1796490991647,
+        "endMs": null,
+        "model": "opus"
+      },
+      {
+        "id": "M0-1206-B",
+        "startMs": 1796512301216,
+        "endMs": 1796512882874,
+        "model": "opus"
+      },
+      {
+        "id": "M0-1206-C",
+        "startMs": 1796513737436,
+        "endMs": 1796514807281,
+        "model": "opus"
+      },
+      {
+        "id": "M0-1206-D",
+        "startMs": 1796515501701,
+        "endMs": 1796517393836,
+        "model": "opus"
+      }
+    ],
+    "m1": [
+      {
+        "id": "M1-1206-A",
+        "startMs": 1796514010480,
+        "endMs": 1796514145767,
+        "model": "sonnet"
+      },
+      {
+        "id": "M1-1206-B",
+        "startMs": 1796514167688,
+        "endMs": 1796514338079,
+        "model": "sonnet"
+      }
+    ],
+    "m2": [
+      {
+        "id": "M2-1206-A",
+        "startMs": 1796512380209,
+        "endMs": 1796512775706,
+        "model": "sonnet"
+      },
+      {
+        "id": "M2-1206-B",
+        "startMs": 1796513026435,
+        "endMs": 1796513191646,
+        "model": "sonnet"
+      },
+      {
+        "id": "M2-1206-C",
+        "startMs": 1796513744857,
+        "endMs": 1796513877228,
+        "model": "sonnet"
+      },
+      {
+        "id": "M2-1206-D",
+        "startMs": 1796515504490,
+        "endMs": 1796516811809,
+        "model": "sonnet"
+      },
+      {
+        "id": "M2-1206-E",
+        "startMs": 1796517376079,
+        "endMs": null,
+        "model": "sonnet"
+      }
+    ],
+    "r0": [
+      {
+        "id": "R0-1206-A",
+        "startMs": 1796490998744,
+        "endMs": null,
+        "model": "sonnet"
+      },
+      {
+        "id": "R0-1206-B",
+        "startMs": 1796512308101,
+        "endMs": 1796512476773,
+        "model": "sonnet"
+      },
+      {
+        "id": "R0-1206-C",
+        "startMs": 1796513029586,
+        "endMs": 1796513246563,
+        "model": "sonnet"
+      },
+      {
+        "id": "R0-1206-D",
+        "startMs": 1796513747411,
+        "endMs": 1796513891919,
+        "model": "sonnet"
+      },
+      {
+        "id": "R0-1206-E",
+        "startMs": 1796514640228,
+        "endMs": 1796514955985,
+        "model": "sonnet"
+      },
+      {
+        "id": "R0-1206-F",
+        "startMs": 1796515507271,
+        "endMs": 1796516261528,
+        "model": "sonnet"
+      },
+      {
+        "id": "R0-1206-G",
+        "startMs": 1796517379244,
+        "endMs": null,
+        "model": "sonnet"
+      }
+    ]
+  },
+  "claimStartedCount": 2,
+  "queueLimits": {
+    "M2-1206-E": 45,
+    "R0-1206-G": 40,
+    "M0-1206-D": 50
+  },
+  "tuiFrames": {
+    "phone": [
+      "\u001b[1mtower v1.39\u001b[0m  12/06/2026 07:38:18  \u001b[32m\u001b[1m●진행 3\u001b[0m  \u001b[2m■주의 0\u001b[0m  \u001b[2m✔오늘 36\u001b[0m  runner v8.8.3  heartbeat 0분전",
+      "\u001b[1m─ 허브 큐 (m0 0 · m1 0 · m2 0 · m3 0 · r0 0) ──────────────\u001b[0m",
+      "  \u001b[1mm0\u001b[0m  \u001b[32m—\u001b[0m",
+      "  \u001b[1mm1\u001b[0m  \u001b[32m—\u001b[0m",
+      "  \u001b[1mm2\u001b[0m  \u001b[33mM2-1206-E\u001b[0m  2분",
+      "    └ \u001b[36m⠋\u001b[0m \u001b[2mM2-1206-E\u001b[0m  작업 중",
+      "  \u001b[1mm3\u001b[0m  \u001b[32m—\u001b[0m",
+      "  \u001b[1mr0\u001b[0m  \u001b[33mR0-1206-G\u001b[0m  2분",
+      "    └ \u001b[36m⠋\u001b[0m \u001b[2mR0-1206-G\u001b[0m  작업 중",
+      "  \u001b[2mgit: ahead=0 behind=0\u001b[0m",
+      "\u001b[1m─ CI 큐 (SH 0 · SL 0 · FH 0 · FL 0) ───────────────────────\u001b[0m",
+      "  \u001b[2m풀\u001b[0m                \u001b[2m대기\u001b[0m                    \u001b[2mMBP M1\u001b[0m          \u001b[2miMAC M1\u001b[0m         \u001b[2m클라우드\u001b[0m          \u001b[2m평균대기\u001b[0m",
+      "  \u001b[1mstoreport-heavy\u001b[0m   \u001b[2m—\u001b[0m                       \u001b[2m쉼\u001b[0m              \u001b[2m쉼\u001b[0m              \u001b[2m—\u001b[0m                 \u001b[2m0s\u001b[0m",
+      "  \u001b[1mstoreport-light\u001b[0m   \u001b[2m—\u001b[0m                       \u001b[2m쉼\u001b[0m              \u001b[2m쉼(1)\u001b[0m           \u001b[2m—\u001b[0m                 \u001b[2m-\u001b[0m",
+      "  \u001b[1mfork-heavy\u001b[0m        \u001b[2m—\u001b[0m                       \u001b[2m쉼(8)\u001b[0m           \u001b[2m쉼(3)\u001b[0m           \u001b[2m—\u001b[0m                 \u001b[2m22s\u001b[0m",
+      "  \u001b[1mfork-light\u001b[0m        \u001b[2m—\u001b[0m                       \u001b[2m쉼(6)\u001b[0m           \u001b[2m쉼(8)\u001b[0m           \u001b[2m—\u001b[0m                 \u001b[2m-\u001b[0m",
+      "\u001b[2m  오늘 처리(잡)                             14건·1.4m       12건·1.8m       0건 $0.00       \u001b[0m",
+      "\u001b[1m─ 진행 중 (3) ────────────────────────────────────────────\u001b[0m",
+      "  \u001b[32m●\u001b[0m M2-1206-E    m2  ●◐○○○○○○○  작업    2분                \u001b[32m진…\u001b[0m",
+      "  \u001b[32m●\u001b[0m R0-1206-G    r0  ●◐○○○○○○○  작업    2분                \u001b[32m리…\u001b[0m",
+      "  \u001b[32m●\u001b[0m M0-1206-D    m0  ●●●●●●●◐○  리뷰    2분    relay#190   \u001b[32m설…\u001b[0m",
+      "\u001b[1m─ 오늘 완료 36 (r 갱신 · q 종료) ─────────────────────────\u001b[0m",
+      "  storeport   05:51 WIB  (\u001b[31m107분 전\u001b[0m)  \u001b[32m✔\u001b[0m  runner-watch",
+      "  fork        07:21 WIB  (\u001b[33m16분 전\u001b[0m)  \u001b[32m✔\u001b[0m  ci-summary",
+      "\u001b[2m  MBP M1 오늘     PR 2 · PT 1 · 잡 14\u001b[0m",
+      "\u001b[2m  iMAC M1 오늘    PR 2 · PT 1 · 잡 12\u001b[0m",
+      "\u001b[2m  클라우드 오늘   PR 0 · PT 0 · 잡 0\u001b[0m\u001b[32m · 넘김 폐지\u001b[0m",
+      "\u001b[2m  전체 오늘       PR 4 · PT 2 · 잡 26  (고유 PR 2)\u001b[0m",
+      "\u001b[2m  다음 갱신 300초 | r 지금 갱신 · q 종료  --full: 전체 목록\u001b[0m"
+    ],
+    "desktop": [
+      "\u001b[1mtower v1.39\u001b[0m  12/06/2026 07:38:18  \u001b[32m\u001b[1m●진행 3\u001b[0m  \u001b[2m■주의 0\u001b[0m  \u001b[2m✔오늘 36\u001b[0m  runner v8.8.3  heartbeat 0분전",
+      "\u001b[1m─ 허브 큐 (m0 0 · m1 0 · m2 0 · m3 0 · r0 0) ────────────────────────────────────────────────\u001b[0m \u001b[2m평균대기\u001b[0m\u001b[1m─────────────────\u001b[0m",
+      "  \u001b[1mm0\u001b[0m  \u001b[32m—\u001b[0m                                                                                       \u001b[2m7s\u001b[0m",
+      "  \u001b[1mm1\u001b[0m  \u001b[32m—\u001b[0m                                                                                       \u001b[2m7s\u001b[0m",
+      "  \u001b[1mm2\u001b[0m  \u001b[33mM2-1206-E\u001b[0m  2분                                                                          \u001b[2m9s\u001b[0m",
+      "    └ \u001b[36m⠋\u001b[0m \u001b[2mM2-1206-E\u001b[0m  작업 중",
+      "  \u001b[1mm3\u001b[0m  \u001b[32m—\u001b[0m",
+      "  \u001b[1mr0\u001b[0m  \u001b[33mR0-1206-G\u001b[0m  2분                                                                          \u001b[2m11s\u001b[0m",
+      "    └ \u001b[36m⠋\u001b[0m \u001b[2mR0-1206-G\u001b[0m  작업 중",
+      "  \u001b[2mgit: ahead=0 behind=0\u001b[0m",
+      "\u001b[1m─ CI 큐 (SH 0 · SL 0 · FH 0 · FL 0) ───────────────────────────────────────────────────────────────────────────────────\u001b[0m",
+      "  \u001b[2m풀\u001b[0m                \u001b[2m대기\u001b[0m                    \u001b[2mMBP M1\u001b[0m          \u001b[2miMAC M1\u001b[0m         \u001b[2m클라우드\u001b[0m          \u001b[2m평균대기\u001b[0m",
+      "  \u001b[1mstoreport-heavy\u001b[0m   \u001b[2m—\u001b[0m                       \u001b[2m쉼\u001b[0m              \u001b[2m쉼\u001b[0m              \u001b[2m—\u001b[0m                 \u001b[2m0s\u001b[0m",
+      "  \u001b[1mstoreport-light\u001b[0m   \u001b[2m—\u001b[0m                       \u001b[2m쉼\u001b[0m              \u001b[2m쉼(1)\u001b[0m           \u001b[2m—\u001b[0m                 \u001b[2m-\u001b[0m",
+      "  \u001b[1mfork-heavy\u001b[0m        \u001b[2m—\u001b[0m                       \u001b[2m쉼(8)\u001b[0m           \u001b[2m쉼(3)\u001b[0m           \u001b[2m—\u001b[0m                 \u001b[2m22s\u001b[0m",
+      "  \u001b[1mfork-light\u001b[0m        \u001b[2m—\u001b[0m                       \u001b[2m쉼(6)\u001b[0m           \u001b[2m쉼(8)\u001b[0m           \u001b[2m—\u001b[0m                 \u001b[2m-\u001b[0m",
+      "\u001b[2m  오늘 처리(잡)                             14건·1.4m       12건·1.8m       0건 $0.00       \u001b[0m",
+      "\u001b[1m─ 진행 중 (3) ────────────────────────────────────────────────────────────────────────────────────────────────────────\u001b[0m",
+      "  \u001b[32m●\u001b[0m M2-1206-E    m2  ●◐○○○○○○○  작업    2분                \u001b[32m진단 — 기존 손님 적립 완료 패널 테스트 실패 (case1c)\u001b[0m",
+      "  \u001b[32m●\u001b[0m R0-1206-G    r0  ●◐○○○○○○○  작업    2분                \u001b[32m리뷰 — agilo-medusa-pos-fork #345 (잠금 파일 맞추기)\u001b[0m",
+      "  \u001b[32m●\u001b[0m M0-1206-D    m0  ●●●●●●●◐○  리뷰    2분    relay#190   \u001b[32m설계심 v-lite R2 — 빨간 박스 좌표 수리 + 로딩 중 오버레이\u001b[0m",
+      "\u001b[1m─ 오늘 완료 36 (r 갱신 · q 종료) ─────────────────────────────────────────────────────────────────────────────────────\u001b[0m",
+      "  storeport   05:51 WIB  (\u001b[31m107분 전\u001b[0m)  \u001b[32m✔\u001b[0m  runner-watch",
+      "  fork        07:21 WIB  (\u001b[33m16분 전\u001b[0m)  \u001b[32m✔\u001b[0m  ci-summary",
+      "\u001b[2m  MBP M1 오늘     PR 2 · PT 1 · 잡 14\u001b[0m",
+      "\u001b[2m  iMAC M1 오늘    PR 2 · PT 1 · 잡 12\u001b[0m",
+      "\u001b[2m  클라우드 오늘   PR 0 · PT 0 · 잡 0\u001b[0m\u001b[32m · 넘김 폐지\u001b[0m",
+      "\u001b[2m  전체 오늘       PR 4 · PT 2 · 잡 26  (고유 PR 2)\u001b[0m",
+      "\u001b[2m  다음 갱신 300초 | r 지금 갱신 · q 종료  --full: 전체 목록\u001b[0m"
+    ]
+  },
+  "serverUiCompat": "M2-1129-I",
+  "_runnerPidMismatch": false
+}
