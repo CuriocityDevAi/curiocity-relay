@@ -726,6 +726,252 @@ function renderMap() {
   return renderTimeline();
 }
 
+// ── M0-1207-B: 화면 단위 타임라인 헬퍼 ──────────────────────────────────────
+
+// 한 레인의 steps 를 화면 방문 단위로 묶음.
+//   같은 screen 연속 → 같은 그룹. screen 이 바뀌면 새 그룹 (재방문도 새 그룹).
+function groupStepsByScreen(allSteps, app) {
+  const groups = [];
+  for (const s of allSteps) {
+    if (s.app !== app) continue;
+    const sid = s.screen || '__unknown__';
+    const last = groups.length > 0 ? groups[groups.length - 1] : null;
+    if (!last || last.screenId !== sid) groups.push({ screenId: sid, steps: [] });
+    groups[groups.length - 1].steps.push(s);
+  }
+  return groups;
+}
+
+// step 에서 사람용 버튼 라벨 조회.
+//   action map 에 있으면 label, 숫자패드 그룹이면 그룹명, 없으면 visibleText(pendingCapture) → testid 자연어화.
+function buttonLabelForStep(screens, step) {
+  if (!step) return '';
+  const hit = findActionForStep(screens, step);
+  if (hit) {
+    if (hit.group && isNumpadGroup(hit.group, hit.screen)) return hit.group.name || '숫자 키';
+    return hit.action.label || hit.action.id || '';
+  }
+  // 미매핑: visibleText 우선, 없으면 testid 자연어화.
+  const cap = (typeof state !== 'undefined') ? state.pendingCapture?.[step.app] : null;
+  if (cap && cap.testid === step.testid && cap.visibleText) return cap.visibleText;
+  return timelineHumanizeTestid(step.testid || '');
+}
+
+// 연속 숫자패드 묶음 여부 판단 — groupStepsByScreen 아래 한 그룹 내 처리용.
+//   연속 숫자패드 steps 를 { kind:'numpad', steps, group, screen } 으로 묶어 반환.
+//   일반 step 은 { kind:'step', step } 으로.
+function mergeNumpadBatches(groupSteps, screens) {
+  const items = [];
+  let batch = null;
+  for (const s of groupSteps) {
+    const hit = findActionForStep(screens, s);
+    const inNumpad = hit && hit.group && isNumpadGroup(hit.group, hit.screen);
+    if (inNumpad) {
+      const key = s.screen + ':' + hit.group.id;
+      if (batch && batch.key === key) { batch.steps.push(s); continue; }
+      if (batch) items.push({ kind: 'numpad', steps: batch.steps, group: batch.group });
+      batch = { key, steps: [s], group: hit.group };
+    } else {
+      if (batch) { items.push({ kind: 'numpad', steps: batch.steps, group: batch.group }); batch = null; }
+      items.push({ kind: 'step', step: s });
+    }
+  }
+  if (batch) items.push({ kind: 'numpad', steps: batch.steps, group: batch.group });
+  return items;
+}
+
+// 타임라인 한 박스 내 행 목록 구성.
+//   groupSteps = 이 박스(화면 방문)에 속한 steps
+//   allSteps = 전체 steps (레인 간 끼어들기 계산용)
+//   otherApps = 다른 레인 app id 배열
+function buildBoxItems(groupSteps, allSteps, otherApps, screens) {
+  const items = [];
+  // 숫자패드 묶음 먼저 적용
+  const merged = mergeNumpadBatches(groupSteps, screens);
+  let prevN = null;
+  for (const it of merged) {
+    const firstN = it.kind === 'numpad' ? it.steps[0].n : it.step.n;
+    // 이전 아이템과의 사이에 다른 레인 steps 가 있으면 "⋯" 행 삽입
+    if (prevN !== null && firstN > prevN + 1) {
+      for (const otherApp of otherApps) {
+        const between = allSteps.filter((s) => s.app === otherApp && s.n > prevN && s.n < firstN);
+        if (between.length > 0) {
+          const minN = Math.min(...between.map((s) => s.n));
+          const maxN = Math.max(...between.map((s) => s.n));
+          const lbl = (typeof laneLabel === 'function')
+            ? laneLabel(otherApp)
+            : otherApp;
+          items.push({ kind: 'xlane', app: otherApp, label: lbl, minN, maxN });
+        }
+      }
+    }
+    items.push(it);
+    prevN = it.kind === 'numpad' ? it.steps[it.steps.length - 1].n : it.step.n;
+  }
+  return items;
+}
+
+// 보내기 상태 버튼 렌더 (send bar 아래 작은 줄로 표시).
+function renderSendStateBar() {
+  if (!state) return null;
+  const ss = state.sendState;
+  if (ss === 'idle') {
+    // 미보냄 말풍선 있을 때만 "미보냄" 표시 (실제 보내기 버튼은 header에 있음)
+    return null;
+  }
+  if (ss === 'sending') {
+    return h('div', {
+      class: 'tl-send-bar tl-send-sending',
+      'data-testid-send-state': 'sending',
+    }, '보내는 중… ' + state.sendSentCount + '개');
+  }
+  if (ss === 'sent') {
+    const ackCount = state.sendSentCount > 0
+      ? [...(state.ackBubbleIds || new Set())].length
+      : 0;
+    const allAcked = state.sendSentCount > 0 && ackCount >= state.sendSentCount;
+    if (allAcked) {
+      const sentAt = state.sendSentAt ? state.sendSentAt.slice(11, 16) : '';
+      return h('div', {
+        class: 'tl-send-bar tl-send-oked',
+        'data-testid-send-state': 'oke-confirmed',
+      }, '오케 확인 ✓ ' + sentAt);
+    }
+    const sentAt = state.sendSentAt ? state.sendSentAt.slice(11, 16) : '';
+    return h('div', {
+      class: 'tl-send-bar tl-send-sent',
+      'data-testid-send-state': 'sent',
+    }, '보냄 ✓ ' + sentAt);
+  }
+  if (ss === 'failed') {
+    return h('div', {
+      class: 'tl-send-bar tl-send-failed',
+      'data-testid-send-state': 'failed',
+    }, [
+      '보내기 실패 · ',
+      h('button', {
+        class: 'tl-send-retry',
+        'data-testid-send-retry': '1',
+        onClick: () => { if (typeof sendToOke === 'function') sendToOke(); },
+      }, '다시 보내기'),
+      state.sendError ? (' · ' + state.sendError) : '',
+    ]);
+  }
+  return null;
+}
+
+// 화면 단위 한 레인 렌더 (M0-1207-B).
+function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic) {
+  const lbl = app.label || app.id;
+  const otherApps = lanes.map((a) => a.id).filter((id) => id !== app.id);
+  const groups = groupStepsByScreen(allSteps, app.id);
+
+  if (groups.length === 0) {
+    return h('div', {
+      class: 'tl-lane' + (historic ? ' tl-lane-historic' : ' tl-lane-live'),
+      'data-testid-timeline-row': app.id + (historic ? ':history' : ':live'),
+      'data-lane-app': app.id,
+    }, [
+      h('div', { class: 'tl-lane-label' }, lbl),
+      h('div', { class: 'tl-boxes' },
+        [h('div', { class: 'tl-row-empty' }, '—')]),
+    ]);
+  }
+
+  const boxEls = [];
+  groups.forEach((grp, gi) => {
+    const screenName = timelineScreenName(screens, { app: app.id, screen: grp.screenId }) || '—';
+    // 이 박스에 말풍선이 달린 steps 수
+    const bubCount = grp.steps.filter((s) => bubbles.some((b) => b.step === s.n)).length;
+    const hasBub = bubCount > 0;
+
+    const items = buildBoxItems(grp.steps, allSteps, otherApps, screens);
+    const rowEls = items.map((it) => {
+      if (it.kind === 'xlane') {
+        const range = it.minN === it.maxN ? String(it.minN) : (it.minN + '~' + it.maxN);
+        return h('div', {
+          class: 'tl-box-xlane',
+          'data-testid-tl-xlane': app.id + ':' + range,
+        }, '⋯ ' + it.label + ' ' + range);
+      }
+      if (it.kind === 'numpad') {
+        const ns = it.steps.map((s) => s.n);
+        const rng = ns.length === 1 ? String(ns[0]) : (Math.min(...ns) + '~' + Math.max(...ns));
+        const btnText = (it.group?.name || '숫자 키') + ' (' + ns.length + '자리)';
+        const hasBubRow = it.steps.some((s) => bubbles.some((b) => b.step === s.n));
+        // data-testid-timeline-chip-batch: 기존 테스트 호환 (chip 기반 → box 기반 전환 후 연속성 보장).
+        return h('div', {
+          class: 'tl-box-step tl-box-step-numpad' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
+          'data-testid-tl-step': app.id + ':' + rng,
+          'data-testid-timeline-chip-batch': app.id + ':' + ns.join(','),
+          'data-step-range': rng,
+          'data-step-app': app.id,
+          'data-mapped': '1',
+          'data-historic': historic ? '1' : '0',
+          'data-batch-kind': 'numpad',
+        }, [
+          h('span', { class: 'tl-box-step-n' }, rng),
+          h('span', { class: 'tl-box-step-btn' }, btnText),
+          hasBubRow ? h('span', { class: 'tl-box-step-dot', title: '말풍선' }, '●') : null,
+        ].filter(Boolean));
+      }
+      // 일반 step — data-testid-timeline-chip: 기존 테스트 호환.
+      const s = it.step;
+      const btnLabel = buttonLabelForStep(screens, s);
+      const hasBubRow = bubbles.some((b) => b.step === s.n);
+      return h('div', {
+        class: 'tl-box-step' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
+        'data-testid-tl-step': app.id + ':' + s.n,
+        'data-testid-timeline-chip': app.id + ':' + s.n,
+        'data-step-n': String(s.n),
+        'data-step-app': app.id,
+        'data-step-screen': s.screen || '',
+        'data-mapped': '1',
+        'data-historic': historic ? '1' : '0',
+      }, [
+        h('span', { class: 'tl-box-step-n' }, String(s.n)),
+        h('span', { class: 'tl-box-step-btn' }, btnLabel || '—'),
+        hasBubRow ? h('span', { class: 'tl-box-step-dot', title: '말풍선', onClick: () => { state.bubbleSidePanelStep = s.n; render(); } }, '●') : null,
+      ].filter(Boolean));
+    });
+
+    const headChildren = [
+      h('span', { class: 'tl-box-name' }, screenName),
+    ];
+    if (hasBub) {
+      headChildren.push(h('span', {
+        class: 'tl-box-bubble-badge',
+        'data-testid-tl-box-bubble': app.id + ':' + grp.screenId,
+      }, '말풍선 ' + bubCount));
+    }
+
+    boxEls.push(h('div', {
+      class: 'tl-box' + (hasBub ? ' has-bubble' : '') + (historic ? ' tl-box-historic' : ''),
+      'data-testid-tl-box': app.id + ':' + gi,
+      'data-screen-id': grp.screenId,
+    }, [
+      h('div', { class: 'tl-box-head' }, headChildren),
+      h('div', { class: 'tl-box-rows' }, rowEls.length > 0 ? rowEls : [h('div', { class: 'tl-box-empty' }, '—')]),
+    ]));
+
+    if (gi < groups.length - 1) {
+      boxEls.push(h('div', { class: 'tl-box-arrow', 'aria-hidden': 'true' }, '→'));
+    }
+  });
+
+  return h('div', {
+    class: 'tl-lane' + (historic ? ' tl-lane-historic' : ' tl-lane-live'),
+    'data-testid-timeline-row': app.id + (historic ? ':history' : ':live'),
+    'data-lane-app': app.id,
+  }, [
+    h('div', { class: 'tl-lane-label' }, lbl),
+    h('div', {
+      class: 'tl-boxes',
+      'data-testid-timeline-chips': app.id + (historic ? ':history' : ':live'),
+    }, boxEls),
+  ]);
+}
+
 // v-lite R1 timeline helpers — 아래 renderMap_frozen() 은 scenario/map 시대 코드 (코드 유지 · 호출 안 함).
 
 // M0-1206-E §[REQ 1]: 미해결 경로는 ID 토큰(order_… · 긴 영숫자 · 전화번호 자릿수)을 지운 짧은 경로로.
@@ -1127,6 +1373,7 @@ function renderTimeline() {
   const displayBubs = isPending ? pendingBubs : state.bubbles;
   const isHistoric = isPending;
 
+  const sendStateEl = renderSendStateBar();
   const rows = h('div', {
     class: 'timeline-rows' + (isPending ? ' timeline-rows-pending' : ' timeline-rows-live'),
     'data-testid-timeline-live': isPending ? undefined : '1',
@@ -1137,8 +1384,9 @@ function renderTimeline() {
       class: 'timeline-history-bubble-note',
       'data-testid-timeline-bubble-note': '1',
     }, '말풍선이 있는 경로는 변경 건으로 보내세요') : null,
+    sendStateEl,
     ...lanes.map((app) =>
-      renderTimelineRow(app.label || app.id, app.id, displaySteps, screens, displayBubs, isHistoric)
+      renderTimelineBoxLane(app, lanes, displaySteps, screens, displayBubs, isHistoric)
     ),
   ].filter(Boolean));
 

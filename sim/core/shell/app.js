@@ -147,25 +147,33 @@ function humanizeTestid(tid) {
   return tid.replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').slice(0, 60);
 }
 
+// M0-1207-B: 미매핑 버튼은 팝업 없이 조용히 자동 등록 (REQ 6).
+//   visibleText → aria-label → testid 자연어화 순으로 라벨 결정.
 function updateUnmappedCards(step) {
   if (!step.testid || !state.actionMap) return;
   const key = (step.app || '') + ':' + step.testid;
-  if (state.testidToScreenId && state.testidToScreenId.has(key)) return; // 매핑 있음
+  if (state.testidToScreenId && state.testidToScreenId.has(key)) return; // 이미 매핑됨
   const nat = state.nonActionIndex ? state.nonActionIndex.get(step.app) : null;
   if (nat && nat.has(step.testid)) return; // 비액션 목록에 있음
-  if (state.nonActionResolved.has(key)) return; // 이번 세션에 비액션 처리
-  const existing = state.unmappedCards.find((c) => c.app === step.app && c.testid === step.testid);
-  if (existing) { existing.count = (existing.count || 1) + 1; existing.lastStep = step.n; return; }
+  if (state.nonActionResolved.has(key)) return; // 비액션 처리됨
+
+  // 자동 등록: visibleText 우선, 없으면 testid 자연어화
   const capture = state.pendingCapture[step.app];
-  const id = 'uc_' + step.n;
-  state.unmappedCards.push({
-    id, testid: step.testid, app: step.app, screen: step.screen,
-    step: step.n, count: 1, lastStep: step.n,
-    suggestedLabel: capture?.visibleText || humanizeTestid(step.testid),
+  const label = (capture?.testid === step.testid && capture?.visibleText)
+    ? capture.visibleText
+    : humanizeTestid(step.testid);
+
+  // addTempAction 에 맞는 임시 card 객체 생성
+  const tempCard = {
+    id: 'uc_' + step.n,
+    testid: step.testid,
+    app: step.app,
+    screen: step.screen,
+    step: step.n,
+    suggestedLabel: label,
     capture: capture ? { ...capture } : null,
-    renaming: false,
-  });
-  if (state.unmappedCards.length > 20) state.unmappedCards.shift(); // 메모리 상한 20장
+  };
+  if (state.actionMap) addTempAction(tempCard, label);
 }
 
 function removeUnmappedCard(cardId) {
@@ -360,13 +368,16 @@ window.addEventListener('message', (ev) => {
 });
 
 function onUi(msg) {
-  // R057: 화면 경로가 바뀌면 선택 박스 즉시 해제 (말풍선 내용 유지).
-  if (state.sel.length > 0 && msg.screen) {
-    const lastForApp = [...state.steps].reverse().find((s) => s.app === msg.app);
-    if (lastForApp && lastForApp.screen !== msg.screen) {
-      state.sel = [];
+  // R057 · M0-1207-B: 화면 경로가 바뀌면 그 app 의 선택 박스 즉시 해제.
+  //   currentScreenByApp 로 명시 추적 → lastForApp 없는 첫 단계 · steps 비워진 직후도 커버.
+  if (state.sel.length > 0) {
+    const prevScreen = state.currentScreenByApp[msg.app];
+    const nextScreen = msg.screen;
+    if (prevScreen !== undefined && nextScreen && prevScreen !== nextScreen) {
+      state.sel = state.sel.filter((it) => it.app !== msg.app);
     }
   }
+  if (msg.screen) state.currentScreenByApp[msg.app] = msg.screen;
   const vw = {};
   for (const id of state.appIds) vw[id] = { ...state.viewport[id] };
   const step = {
@@ -475,56 +486,134 @@ function replayTo(upToN) {
 }
 
 // ─────────────────────────── 보내기 / 승인 ─────────────────────────────────
-// M0-1130-AJ REQ 6: 지금까지 쌓인 말풍선 전부 (dirty 플래그 포함) + 지금 작성 중인 draft 도
-// 모두 inbox 에 들어가게. 이전 버그 = 말풍선 저장 뒤 draft 가 비어 bubble:null, sel:[] 로만
-// 저장되던 것.
+// M0-1207-B: sendToOke — 상태 머신 + 중복 방지.
+//   idle → sending(잠김) → sent(✓ 시각) → 오케 확인 ✓ / failed → 다시 보내기.
+//   idempotency: state.sentBubbleIds 에 이미 있는 id 는 재전송 안 함.
 async function sendToOke() {
-  const now = new Date().toISOString();
+  if (state.sendState === 'sending') return; // 중복 호출 차단
+
+  // draft 가 있으면 먼저 bubble 로 등록 (기존 M0-1130-AJ 로직 유지)
   const draftBubble = state.draft.trim();
   const draftSel = state.sel.slice();
+  if (draftBubble) {
+    const newId = state.bubbles.reduce((m, b) => Math.max(m, b.id), 0) + 1;
+    if (!state.sentBubbleIds.has(newId)) {
+      state.bubbles.push({
+        id: newId,
+        step: state.currentStep || 1,
+        targets: draftSel,
+        text: draftBubble,
+        sent: false,
+        dirty: false,
+      });
+    }
+    state.draft = '';
+    state.sel = [];
+  }
+
+  // 전송 대상: 아직 sent=false 이고 sentBubbleIds 에 없는 것만
+  const toSend = state.bubbles.filter((b) => !b.sent && !state.sentBubbleIds.has(b.id));
+  if (toSend.length === 0) {
+    state.armed = null;
+    render();
+    return;
+  }
+
+  state.sendState = 'sending';
+  state.sendSentCount = toSend.length;
+  state.sendError = null;
+  state.armed = null;
+  render();
+
+  const now = new Date().toISOString();
   const payload = {
     at: now,
     trace: state.steps,
-    selection: draftSel,
-    bubble: draftBubble || null,
-    bubbles: state.bubbles.map((b) => ({
+    selection: [],
+    bubble: null,
+    bubbles: toSend.map((b) => ({
       id: b.id,
       step: b.step,
       text: b.text,
       targets: b.targets,
-      sent: !!b.sent,
+      sent: false,
       dirty: !!b.dirty,
     })),
     step: state.currentStep,
     pathId: state.pathId,
   };
+
   const r = await postJson('/sim/inbox', payload);
-  if (r.ok !== false) {
+  if (r && r.ok !== false) {
     if (r.pushed === false) {
-      // push 실패: send_failed 표시, 로컬 보존, draft 유지 (유실 0)
-      state.bubbles = state.bubbles.map((b) => (!b.sent ? { ...b, send_failed: true } : b));
-      state.armed = null;
+      state.sendState = 'failed';
+      state.sendError = '채널 push 실패';
+      state.bubbles = state.bubbles.map((b) => (toSend.some((t) => t.id === b.id) ? { ...b, send_failed: true } : b));
       render();
       return;
     }
-    // draft 가 있었으면 그것도 bubbles 에 저장해 다음 전송 때도 포함되게.
-    if (draftBubble) {
-      const id = state.bubbles.reduce((m, b) => Math.max(m, b.id), 0) + 1;
-      state.bubbles.push({
-        id,
-        step: state.currentStep || 1,
-        targets: draftSel,
-        text: draftBubble,
-        sent: true,
-        dirty: false,
-      });
-    }
-    state.bubbles = state.bubbles.map((b) => ({ ...b, sent: true, dirty: false, send_failed: false }));
-    state.armed = null;
-    state.draft = '';
-    state.sel = [];
-    render();
+    // 성공
+    for (const b of toSend) state.sentBubbleIds.add(b.id);
+    state.bubbles = state.bubbles.map((b) => (toSend.some((t) => t.id === b.id) ? { ...b, sent: true, dirty: false, send_failed: false } : b));
+    state.sendState = 'sent';
+    state.sendSentAt = now;
+    // 오케 확인 polling 시작
+    _startAckPoll(toSend.map((b) => b.id));
+    // 토스트
+    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
+  } else {
+    state.sendState = 'failed';
+    state.sendError = (r && r.error) ? String(r.error).slice(0, 80) : '네트워크 오류';
+    state.bubbles = state.bubbles.map((b) => (toSend.some((t) => t.id === b.id) ? { ...b, send_failed: true } : b));
   }
+  render();
+}
+
+// 오케 확인 주기 폴링 (최대 3분 · 15초 간격).
+function _startAckPoll(bubbleIds) {
+  if (state._ackPollTimer) clearInterval(state._ackPollTimer);
+  let attempts = 0;
+  state._ackPollTimer = setInterval(async () => {
+    attempts++;
+    if (attempts > 12) {
+      clearInterval(state._ackPollTimer);
+      state._ackPollTimer = null;
+      return;
+    }
+    try {
+      const r = await getJson('/sim/bubble-acks?ids=' + bubbleIds.join(','));
+      if (r && Array.isArray(r.acked)) {
+        let changed = false;
+        for (const id of r.acked) {
+          if (!state.ackBubbleIds.has(id)) { state.ackBubbleIds.add(id); changed = true; }
+        }
+        if (changed) render();
+        if (bubbleIds.every((id) => state.ackBubbleIds.has(id))) {
+          clearInterval(state._ackPollTimer);
+          state._ackPollTimer = null;
+        }
+      }
+    } catch (_) {}
+  }, 15_000);
+}
+
+// 보내기 성공 토스트 (3초).
+let _sendToastTimer = null;
+function _showSendToast(msg) {
+  if (typeof window === 'undefined') return;
+  let el = document.getElementById('__send_toast__');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = '__send_toast__';
+    el.className = 'change-toast';
+    el.setAttribute('data-testid-send-toast', '1');
+    el.style.cssText = 'background:#D8EFD8;color:#1C4F1C;border-color:#8FBB8F';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.display = '';
+  if (_sendToastTimer) clearTimeout(_sendToastTimer);
+  _sendToastTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
 }
 
 // M0-1206-E §[REQ 4] · 승인 규칙 (가): 종료한 경로의 마지막 history 항목에 말풍선이 하나라도 있으면 승인 불가.
@@ -607,6 +696,7 @@ function resetPath() {
   state.mapExpandedMore.clear();
   state.screenExpanded?.clear?.();
   if (Array.isArray(state.unmappedCards)) state.unmappedCards = [];
+  state.currentScreenByApp = {};
   for (const app of selectedApps()) {
     const ref = frameRefs[app.id];
     if (!ref || !ref.iframe) continue;
@@ -1054,10 +1144,14 @@ function render() {
     ]),
     h('div', { class: 'hdr-right' }, [
       h('button', {
-        class: 'send-btn' + (sendOn ? ' on' : '') + (state.armed === 'send' ? ' ring-send' : ''),
+        class: 'send-btn' + (sendOn ? ' on' : '') + (state.armed === 'send' ? ' ring-send' : '') + (state.sendState === 'sending' ? ' disabled' : ''),
         id: 'btn-send',
+        'data-testid-send-btn': '1',
+        disabled: state.sendState === 'sending',
         onClick: () => sendToOke(),
-      }, '오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'),
+      }, state.sendState === 'sending'
+          ? ('보내는 중… ' + state.sendSentCount + '개')
+          : (state.sendState === 'sent' ? ('보냄 ✓  ⌘O') : ('오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'))),
       // M0-1206-E §[REQ 3]: 상단 "지금 코드 0 | 제안 N | ▾" seg · "경로 종료 후 활성화 / 이 경로 승인" 버튼 제거.
       //   "지금 코드 ∣ 변경 건 ▾" 토글은 타임라인 머리의 하나만 남김 · 승인은 "마지막으로 종료한 경로" 줄의 [이 경로 승인] 만.
       //   ⌘A 단축키는 그 history 승인 버튼에 연결 (handleKey → armed='approve' → Enter → approvePath).

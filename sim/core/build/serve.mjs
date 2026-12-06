@@ -33,7 +33,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
-import { saveBubble as channelSaveBubble } from '../store/channel.mjs';
+import { saveBubble as channelSaveBubble, checkAcks as channelCheckAcks } from '../store/channel.mjs';
 import { generate as generateApprovedSpec } from '../../../scripts/sim-trace-to-playwright.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -930,6 +930,14 @@ const server = http.createServer(async (req, res) => {
     fs.writeFileSync(fp, JSON.stringify(prev, null, 2));
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({ ok: true, file: fp }));
+    return;
+  }
+  if (method === 'GET' && urlPath === '/sim/bubble-acks') {
+    const rawIds = typeof query.ids === 'string' ? query.ids : '';
+    const ids = rawIds.split(',').map(s => s.trim()).filter(Boolean);
+    const result = channelCheckAcks(ids);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(result));
     return;
   }
   if (urlPath === '/sim/server-state') {

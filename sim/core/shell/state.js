@@ -202,6 +202,16 @@ const state = {
   // M0-1207-A: 경로 승인·버리기 완료 토스트.
   pathToast: null,
   _pathToastTimer: null,
+  // M0-1207-B: 화면 단위 타임라인.
+  currentScreenByApp: {},    // appId → last screen id (R057 fix)
+  // M0-1207-B: 보내기 상태 머신.
+  sendState: 'idle',         // 'idle' | 'sending' | 'sent' | 'failed'
+  sendSentAt: null,          // ISO string — 성공 시각
+  sendSentCount: 0,          // 마지막 전송 말풍선 수
+  sendError: null,           // 실패 사유
+  sentBubbleIds: new Set(),  // 이미 전송된 bubble id (idempotency)
+  ackBubbleIds: new Set(),   // 오케 확인된 bubble id
+  _ackPollTimer: null,
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;
