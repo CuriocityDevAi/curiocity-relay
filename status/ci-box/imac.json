@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-06T04:50:16Z",
+  "ts": "2026-12-06T04:55:26Z",
   "uptime": {
-    "uptime_secs": 904702,
-    "load_1": 5.27,
-    "load_5": 3.03,
-    "load_15": 2.13
+    "uptime_secs": 905012,
+    "load_1": 4.79,
+    "load_5": 3.15,
+    "load_15": 2.41
   },
   "memory": {
-    "free_pct": 41,
+    "free_pct": 45,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 99,
-    "runner_work_free_gb": 99
+    "root_free_gb": 97,
+    "runner_work_free_gb": 97
   },
   "thermal": {
     "throttled": false,
@@ -31,7 +31,7 @@
         "head_ref": "test/m2-1206-g-e2e-green",
         "event_name": "pull_request",
         "pr": "347",
-        "started_at": "2026-12-06T04:49:30Z"
+        "started_at": "2026-12-06T04:54:20Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-light",
@@ -41,12 +41,12 @@
         "head_ref": "test/m2-1206-g-e2e-green",
         "event_name": "pull_request",
         "pr": "347",
-        "started_at": "2026-12-06T04:50:05Z"
+        "started_at": "2026-12-06T04:54:53Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 140,
+    "latency_ms": 288,
     "reachable": true
   },
   "netspeed": {
