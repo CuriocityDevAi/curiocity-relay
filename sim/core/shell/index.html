@@ -258,9 +258,10 @@
   .map-wrap { background:#fff; border:1px solid #DADAD5; border-radius:10px; padding:4px 10px 6px; display:flex; flex-direction:column; gap:4px; resize:vertical; min-height:120px; max-height:70vh; overflow:auto; }
   /* M0-1206-C · v-lite R1: 타임라인 바 전용 (`.timeline-wrap` 은 `.map-wrap` 와 공존 — 코드/CSS 유지). */
   .timeline-wrap { gap:8px; padding:6px 10px 8px; resize:none; max-height:none; min-height:120px; overflow:visible; }
-  .timeline-head { flex-wrap:nowrap; overflow-x:auto; gap:10px; }
-  .timeline-head-left { flex:1 1 auto; min-width:0; overflow-x:auto; }
-  .timeline-head-right { flex:0 0 auto; }
+  /* M0-1207-A: grid 레이아웃 — 버튼 추가로 flex 겹침 발생 방지. .map-head 보다 명시도 높게 2클래스 선택자 사용. */
+  .map-head.timeline-head { display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; overflow:visible; flex-wrap:unset; justify-content:unset; }
+  .timeline-head-left { min-width:0; overflow-x:auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .timeline-head-right { display:flex; align-items:center; gap:5px; flex-wrap:nowrap; }
   .timeline-title { font-size:13px; font-weight:700; letter-spacing:.02em; white-space:nowrap; }
   .timeline-change-pick { display:inline-flex; border:1px solid #C9C9C4; border-radius:6px; overflow:hidden; background:#fff; flex:0 0 auto; }
   .timeline-change-pick button { height:26px; padding:0 10px; border:0; font-size:11.5px; background:#fff; color:#3A3A37; cursor:pointer; white-space:nowrap; }
@@ -785,6 +786,17 @@
   .approve-btn.disabled, .approve-btn:disabled {
     background:#C9C9C4; color:#8A8A85; cursor:not-allowed; opacity:0.75;
   }
+  /* M0-1207-A: [경로 초기화] 버튼 */
+  .map-reset-path-btn {
+    height:26px; padding:0 10px; border-radius:6px; font-size:11.5px; font-weight:600;
+    border:1px solid #9E9E99; background:#F0F0EC; color:#3A3A36; cursor:pointer;
+  }
+  .map-reset-path-btn:hover:not(:disabled) { background:#E0E0DB; }
+  .map-reset-path-btn.disabled, .map-reset-path-btn:disabled {
+    border-color:#C9C9C4; background:#F5F5F1; color:#BDBDB8; cursor:not-allowed;
+  }
+  /* M0-1207-A: 승인 대기 상태 — 칩 회색 톤 */
+  .timeline-rows-pending { opacity:0.72; }
   .map-end-path-btn {
     height:26px; padding:0 10px; border-radius:6px; font-size:11.5px; font-weight:600;
     border:1px solid #C44D1F; background:#FFE8DB; color:#7A1500; cursor:pointer;
