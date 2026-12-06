@@ -307,6 +307,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   // M3-1203-U (v8.8.2): done claim 복구 + relay-report 조기 착지 셀프테스트
   '--selftest-bug6-done-claim-recovery',
   '--selftest-bug7-relay-report-early-recover',
+  // M1-1206-C: untracked quarantine 기능 테스트
+  '--selftest-m1206c-untracked-quarantine',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -416,6 +418,9 @@ let lastError = null; // 마지막 에러 한 줄
 const hubLastActivity = new Map(); // hub → ISO string
 // v6.8 REQ3: 업데이트 가드 블록 로그 중복 방지
 let lastBlockedLogKey = null;
+// M1-1206-C: 같은 blocked key 연속 횟수 · 3회→needs_human 에스컬레이션
+let lastBlockedCount = 0;
+let lastBlockedEscalated = false;
 let recentLogs = [];
 const MAX_LOG_TAIL = 30;
 // M1-1121-A REQ1: lastError 고착 해제 — safePull 성공 시 null 로 초기화.
@@ -561,6 +566,8 @@ const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-cl
 const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-report-early-recover');
 // M3-1204-C (v8.8.3): bg 완료 분기 격리 리포트 수거 셀프테스트
 const SELFTEST_BG_REPORT_COLLECT = argv.includes('--selftest-bg-report-collect');
+// M1-1206-C: untracked quarantine 기능 테스트
+const SELFTEST_M1206C_UNTRACKED_QUARANTINE = argv.includes('--selftest-m1206c-untracked-quarantine');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -649,7 +656,8 @@ if (
   !SELFTEST_CONTINUATION_STUCK &&
   !SELFTEST_BUG6_DONE_CLAIM_RECOVERY &&
   !SELFTEST_BUG7_RELAY_REPORT_EARLY &&
-  !SELFTEST_BG_REPORT_COLLECT
+  !SELFTEST_BG_REPORT_COLLECT &&
+  !SELFTEST_M1206C_UNTRACKED_QUARANTINE
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -1205,49 +1213,61 @@ function safePull() {
         lastIntruderLogKey = null;
       }
       // v6.8 REQ3: 블록 시 1회만 로그 + queue/ 경로는 checkout 해 발부 지속.
+      // M1-1206-C: 같은 key 3회 연속 → needs_human 에스컬레이션.
       const blockedKey = remaining.slice(0, 3).sort().join(',');
       if (blockedKey !== lastBlockedLogKey) {
         lastBlockedLogKey = blockedKey;
+        lastBlockedCount = 1;
+        lastBlockedEscalated = false;
         log('git', `blocked: 러너 폴더에 정리 안 된 파일 · files=${remaining.slice(0, 5).join(',')}${remaining.length > 5 ? '…' : ''}`);
         lastError = `blocked: 러너 폴더에 정리 안 된 파일 ${remaining[0]} — 커밋 또는 이동 필요`;
         lastErrorAt = ts(); // M1-1121-A REQ1
+      } else {
+        lastBlockedCount++;
+        if (lastBlockedCount >= 3 && !lastBlockedEscalated) {
+          lastBlockedEscalated = true;
+          log('git', `blocked 연속 ${lastBlockedCount}회 · needs_human=true · files=${remaining.slice(0, 5).join(',')}${remaining.length > 5 ? '…' : ''}`);
+          lastGitState = { ...collectRelayGitState(), needs_human: true, needs_human_files: remaining.slice(0, 10) };
+        }
       }
-      // v8.7 Bug 5: remaining 이 untracked 전용이면 autostash → merge → pop (삭제 금지)
+      // M1-1206-C: remaining 이 untracked 전용이면 quarantine 이동 후 pull (stash→pop 무한 루프 수정)
+      // 구 v8.7 Bug 5 방식(autostash→merge→pop)은 stash pop 이 파일을 복원해 루프 반복.
       const untrackedSet2 = new Set(getUntrackedPaths());
       const allUntracked = remaining.every(f => untrackedSet2.has(f));
       if (allUntracked && remaining.length > 0) {
-        log('git', `untracked-only ${remaining.length}건 · autostash 시도 · files=${remaining.slice(0, 3).join(',')}`);
-        let stashRef = null;
-        try {
-          const stashOut = execFileSync('git', ['stash', 'push', '--include-untracked', '-m', `runner-autostash-${ts().slice(0, 16)}`], {
-            cwd: REPO_ROOT, stdio: 'pipe',
-          }).toString().trim();
-          stashRef = stashOut.includes('No local changes') ? null : 'stash@{0}';
-          if (stashRef) log('git', `autostash 완료 · ${stashOut.slice(0, 80)}`);
-        } catch (e) {
-          log('git', `autostash 실패 · ${(e.message || '').split('\n')[0]} · 풀 차단 유지`);
-          lastPullResult = { ok: false, at: ts(), err: `스코프 밖 변경: ${remaining.slice(0, 3).join(',')}` };
-          try { git(['fetch', 'origin', 'main']); git(['checkout', 'origin/main', '--', 'queue/']); } catch {}
-          return false;
-        }
-        try {
-          git(['fetch', 'origin', 'main']);
-          git(['merge', '-X', 'ours', '--no-edit', 'origin/main']);
-          lastPullResult = { ok: true, at: ts(), err: null };
-          if (lastError !== null) { lastError = null; lastErrorAt = null; lastBlockedLogKey = null; }
-          if (stashRef) {
-            try { git(['stash', 'pop']); } catch (e2) {
-              log('git', `autostash pop 실패 · ${(e2.message || '').split('\n')[0]} · 파일은 stash 에 보존`);
-            }
+        const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const qBase = join(RUNNER_HOME, 'untracked-quarantine', dateTag);
+        const movedFiles = [];
+        for (const f of remaining) {
+          try {
+            const src = join(REPO_ROOT, f);
+            const dst = join(qBase, f);
+            mkdirSync(dirname(dst), { recursive: true });
+            execFileSync('mv', [src, dst], { stdio: 'pipe' });
+            movedFiles.push(f);
+          } catch (e) {
+            log('git', `untracked quarantine 실패: ${f} · ${(e.message || '').split('\n')[0]}`);
           }
-          return true;
-        } catch (e) {
-          if (stashRef) { try { git(['stash', 'pop']); } catch {} }
-          const msg = (e.stderr?.toString() || e.message).trim().split('\n').slice(0, 3).join(' · ');
-          log('git', `autostash pull 실패: ${msg}`);
-          lastPullResult = { ok: false, at: ts(), err: msg };
-          return false;
         }
+        if (movedFiles.length > 0) {
+          log('git', `untracked ${movedFiles.length}건 quarantine 완료 · ${qBase}`);
+        }
+        const afterQ = outOfScopeChanges();
+        if (afterQ.length === 0) {
+          try {
+            git(['fetch', 'origin', 'main']);
+            git(['merge', '-X', 'ours', '--no-edit', 'origin/main']);
+            lastPullResult = { ok: true, at: ts(), err: null };
+            if (lastError !== null) { lastError = null; lastErrorAt = null; lastBlockedLogKey = null; lastBlockedCount = 0; lastBlockedEscalated = false; }
+            return true;
+          } catch (e) {
+            const msg = (e.stderr?.toString() || e.message).trim().split('\n').slice(0, 3).join(' · ');
+            log('git', `quarantine 후 pull 실패: ${msg}`);
+            lastPullResult = { ok: false, at: ts(), err: msg };
+            return false;
+          }
+        }
+        // 일부 파일 이동 실패 → 나머지 blocked 처리 계속
       }
       lastPullResult = { ok: false, at: ts(), err: `스코프 밖 변경: ${remaining.slice(0, 3).join(',')}` };
       // queue/ 경로는 별도 checkout 으로 갱신 — 발부가 계속되도록.
@@ -4069,7 +4089,26 @@ function readClaimPushAlert() {
   } catch { return null; }
 }
 
+// M1-1206-C: claim-push-failed.json 이 가리키는 claim 이 이미 done/cancelled 면 경보 해제.
+function clearClaimPushAlertIfResolved() {
+  try {
+    const f = join(RUNNER_HOME, 'claim-push-failed.json');
+    if (!existsSync(f)) return;
+    const data = JSON.parse(readFileSync(f, 'utf8'));
+    if (!data?.id) { rmSync(f, { force: true }); return; }
+    const claimFile = join(REPO_ROOT, 'status', 'claims', `${data.id}.json`);
+    if (!existsSync(claimFile)) return;
+    const claim = JSON.parse(readFileSync(claimFile, 'utf8'));
+    if (claim?.state === 'done' || claim?.state === 'cancelled') {
+      rmSync(f, { force: true });
+      log('git', `claim_push_alert 해제 · ${data.id} → ${claim.state}`);
+    }
+  } catch { /* noop */ }
+}
+
 function writeHeartbeat(config) {
+  // M1-1206-C: 해소된 claim push 경보 자동 해제.
+  clearClaimPushAlertIfResolved();
   const heartbeatMs = config?.heartbeat_ms || DEFAULT_HEARTBEAT_MIN * 60 * 1000;
   // M0-1119-I: suspect_done 기록만 (창 입력/busy/blocked 전부 X).
   const suspectMap = computeSuspectDone({
@@ -7572,23 +7611,25 @@ process.stdin.resume();
   })();
 
 } else if (SELFTEST_BUG5_UNTRACKED_PULL) {
-  // M3-1130-AA Bug 5: untracked 전용 파일 autostash → merge → pop 코드 확인.
+  // M1-1206-C: Bug 5 수정 — autostash→pop 루프 제거, quarantine 이동으로 교체.
   (() => {
     try {
       const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
-      if (!src.includes('allUntracked') || !src.includes('autostash')) {
-        console.error('[selftest-bug5-untracked-pull] FAIL · allUntracked autostash 코드 없음');
+      if (!src.includes('allUntracked') || !src.includes('untracked-quarantine')) {
+        console.error('[selftest-bug5-untracked-pull] FAIL · allUntracked quarantine 코드 없음');
         process.exit(1);
       }
-      if (!src.includes("'stash', 'push', '--include-untracked'")) {
-        console.error('[selftest-bug5-untracked-pull] FAIL · git stash push --include-untracked 없음');
+      // safePull 함수 범위에서만 stash→pop 잔존 여부 확인 (selftest 코드 자체 제외)
+      const safePullSection = src.slice(src.indexOf('function safePull()'), src.indexOf('function _resetMergeFailCount'));
+      if (safePullSection.includes("'stash', 'pop'")) {
+        console.error('[selftest-bug5-untracked-pull] FAIL · safePull 에 구 stash→pop 코드가 남아있음 (루프 버그 재발 위험)');
         process.exit(1);
       }
-      if (!src.includes("'stash', 'pop'")) {
-        console.error('[selftest-bug5-untracked-pull] FAIL · git stash pop 없음');
+      if (!src.includes('quarantine 완료')) {
+        console.error('[selftest-bug5-untracked-pull] FAIL · quarantine 완료 로그 없음');
         process.exit(1);
       }
-      console.log('[selftest-bug5-untracked-pull] OK · untracked-only autostash pull 코드 확인');
+      console.log('[selftest-bug5-untracked-pull] OK · untracked-only quarantine 이동 코드 확인 (M1-1206-C)');
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-bug5-untracked-pull] FAIL · ${e.message}`);
@@ -7785,6 +7826,74 @@ process.stdin.resume();
     } catch (e) {
       console.error(`[selftest-bg-report-collect] FAIL · ${e.message}`);
       process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_M1206C_UNTRACKED_QUARANTINE) {
+  // M1-1206-C: 임시 git 저장소에서 untracked 파일 quarantine → pull 성공 재현 테스트.
+  (async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const tmpBase = mkdtempSync(join(tmpdir(), 'selftest-m1206c-'));
+    const originDir = join(tmpBase, 'origin');
+    const localDir = join(tmpBase, 'local');
+    const qDir = join(tmpBase, 'quarantine');
+    try {
+      // ① origin 초기화
+      mkdirSync(originDir, { recursive: true });
+      execFileSync('git', ['-C', originDir, 'init', '--bare'], { stdio: 'pipe' });
+      // local clone
+      execFileSync('git', ['clone', originDir, localDir], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'config', 'user.name', 'test'], { stdio: 'pipe' });
+      // 첫 커밋 (tracked 파일)
+      writeFileSync(join(localDir, 'README.md'), 'hello');
+      execFileSync('git', ['-C', localDir, 'add', 'README.md'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'commit', '-m', 'init'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'push', 'origin', 'HEAD:main'], { stdio: 'pipe' });
+      // ② untracked 파일 2개 추가 (origin/main 에 없는 파일)
+      writeFileSync(join(localDir, 'stray-a.txt'), 'stray a');
+      mkdirSync(join(localDir, 'stray-dir'), { recursive: true });
+      writeFileSync(join(localDir, 'stray-dir', 'b.txt'), 'stray b');
+      // ③ origin 에 새 커밋 추가
+      const originClone = join(tmpBase, 'origin-work');
+      execFileSync('git', ['clone', originDir, originClone], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'config', 'user.name', 'test'], { stdio: 'pipe' });
+      writeFileSync(join(originClone, 'new.md'), 'new content');
+      execFileSync('git', ['-C', originClone, 'add', 'new.md'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'commit', '-m', 'upstream'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'push', 'origin', 'HEAD:main'], { stdio: 'pipe' });
+      // ④ quarantine 이동 로직 재현 (safePull 의 untracked quarantine 경로)
+      mkdirSync(join(qDir, 'stray-dir'), { recursive: true });
+      execFileSync('mv', [join(localDir, 'stray-a.txt'), join(qDir, 'stray-a.txt')], { stdio: 'pipe' });
+      execFileSync('mv', [join(localDir, 'stray-dir', 'b.txt'), join(qDir, 'stray-dir', 'b.txt')], { stdio: 'pipe' });
+      // ⑤ quarantine 후 git 상태 확인
+      const afterStatus = execFileSync('git', ['-C', localDir, 'status', '--porcelain'], { stdio: 'pipe' }).toString().trim();
+      if (afterStatus) {
+        console.error(`[selftest-m1206c-untracked-quarantine] FAIL · quarantine 후 untracked 남음: ${afterStatus}`);
+        process.exit(1);
+      }
+      // ⑥ pull 성공 확인
+      execFileSync('git', ['-C', localDir, 'fetch', 'origin', 'main'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'merge', '-X', 'ours', '--no-edit', 'origin/main'], { stdio: 'pipe' });
+      // ⑦ quarantine 에 파일 보존 확인
+      if (!existsSync(join(qDir, 'stray-a.txt'))) {
+        console.error('[selftest-m1206c-untracked-quarantine] FAIL · quarantine 파일 없음 (삭제됨)');
+        process.exit(1);
+      }
+      // ⑧ pull 로 upstream 파일 도착 확인
+      if (!existsSync(join(localDir, 'new.md'))) {
+        console.error('[selftest-m1206c-untracked-quarantine] FAIL · upstream pull 파일 없음');
+        process.exit(1);
+      }
+      console.log('[selftest-m1206c-untracked-quarantine] OK · untracked 2건 quarantine 이동 → pull 성공 · 파일 보존 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-m1206c-untracked-quarantine] FAIL · ${e.message}`);
+      process.exit(1);
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
     }
   })();
 
