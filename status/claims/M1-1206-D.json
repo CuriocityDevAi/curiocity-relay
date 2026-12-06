@@ -1,7 +1,7 @@
 {
   "id": "M1-1206-D",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-12-06T06:05:49.967Z",
-  "note": "runner-v8.8.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1206-D.log"
+  "state": "done",
+  "at": "2026-12-06T06:20:30.571Z",
+  "note": "PR #193 · 숫자 오류 5건 수리 v1.40"
 }
