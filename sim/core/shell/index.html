@@ -276,6 +276,19 @@
   .timeline-history-approve:disabled { opacity:0.75; cursor:not-allowed; }
   .timeline-history-discard { height:26px; padding:0 10px; border-radius:6px; font-size:11.5px; font-weight:600; border:1px solid #C9C9C4; background:#fff; color:#5E5E59; cursor:pointer; }
   .timeline-history-discard:hover { background:#F5F5F1; }
+  /* M0-1206-E §[REQ 4]: 승인 규칙 (가) — 말풍선 남은 경로 승인 불가 안내 + 버튼 비활성. */
+  .timeline-history-bubble-note {
+    font-size:11px; color:var(--chip-failed-fg); background:var(--chip-failed-bg);
+    border:1px solid var(--chip-failed-border); border-radius:6px; padding:1px 8px;
+    font-weight:600;
+  }
+  .timeline-history-approve.disabled,
+  .timeline-history-approve:disabled {
+    background:var(--chip-unvisited-bg); color:var(--chip-unvisited-fg);
+    border-color:var(--chip-unvisited-border); cursor:not-allowed; opacity:0.75;
+  }
+  /* M0-1206-E §[REQ 2]: 숫자패드 묶음 칩 — 자릿수 강조. */
+  .timeline-chip-numpad-batch { background:#E8F0E6; border-color:#8FB587; font-variant-numeric:tabular-nums; }
   .timeline-row { display:flex; align-items:center; gap:8px; min-height:34px; }
   .timeline-row-label { flex:0 0 auto; width:84px; font-size:11px; font-weight:700; color:#1C1C1A; letter-spacing:.04em; }
   .timeline-row-chips { flex:1 1 0%; min-width:0; display:flex; gap:4px; overflow-x:auto; padding:2px 0 4px; }
@@ -613,9 +626,25 @@
     border-radius:6px; background:#FFF4D1; color:#1C1C1A; font-weight:600; font-size:12px;
   }
   /* R066: 미매핑 카드 스택 (우하단 고정) */
+  /* M0-1206-E §[REQ 6]: 기본 접힘 · 뱃지(.unmapped-stack-toggle)만 노출 — 오케 정리 패널 · 손님 프레임을 덮지 않게. */
   .unmapped-card-stack {
     position:fixed; right:12px; bottom:12px; display:flex; flex-direction:column;
     gap:6px; z-index:100; align-items:flex-end; pointer-events:none;
+  }
+  .unmapped-card-stack-collapsed { bottom:8px; right:8px; }
+  .unmapped-stack-toggle {
+    background:var(--chip-failed-bg); color:var(--chip-failed-fg);
+    border:1px solid var(--chip-failed-border); border-radius:999px;
+    padding:3px 10px; font-size:11px; font-weight:700; cursor:pointer;
+    pointer-events:all; box-shadow:0 2px 6px rgba(0,0,0,.1);
+    font-family:ui-monospace,Menlo,monospace;
+  }
+  .unmapped-stack-toggle:hover { background:#FFD5BF; }
+  .unmapped-stack-collapse {
+    background:var(--surface); color:var(--ink-sub);
+    border:1px solid var(--color-border); border-radius:6px;
+    padding:2px 8px; font-size:10.5px; font-weight:600; cursor:pointer;
+    pointer-events:all; align-self:flex-end;
   }
   .unmapped-card {
     background:var(--surface); border:1px solid var(--chip-failed-border);
