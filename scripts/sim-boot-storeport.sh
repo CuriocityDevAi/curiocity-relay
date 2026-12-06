@@ -19,7 +19,7 @@
 #   sim-boot-storeport.sh --port 8093 --db-tag sim [--ref origin/main]
 #
 # 옵션:
-#   --port  <n>                  BE 포트 (허용: 8093 8094 8096 8097 · 8095 는 설계심 셸)
+#   --port  <n>                  BE 포트 (허용: 8089 8090 8091 8092 8093 8094 8096 8097 · 8095 는 설계심 셸)
 #   --db-tag <tag>               test DB prefix (기본 sim)  → storeport_<tag>_<port>_<ts>
 #   --ref   <sha|branch>         체크아웃할 storeport ref (기본 origin/main)
 #   --storeport-main <dir>       storeport main 체크아웃 경로 (기본 ~/projects/storeport)
@@ -75,12 +75,19 @@ done
 
 [[ -z "$PORT" ]] && { echo "✗ --port required" >&2; usage; }
 
-# 허용 포트
-case "$PORT" in
-  8093|8094|8096|8097) ;;
-  8095) echo "✗ 8095 는 설계심 셸 전용 · storeport 백엔드로 쓸 수 없음" >&2; exit 2 ;;
-  *) echo "✗ port $PORT 는 sim 범위(8093 8094 8096 8097) 가 아님" >&2; exit 2 ;;
-esac
+# 허용 storeport 포트 목록 — 배정표(docs/ports.md) 기준 · 한 곳에서 관리
+# R0:8089 M1:8090 M2:8091 M3:8092 M0:8093 Kyu:8094 · 기존 8096 8097 유지
+ALLOWED_SP_PORTS=(8089 8090 8091 8092 8093 8094 8096 8097)
+
+# 허용 포트 검사
+if [[ "$PORT" == "8095" ]]; then
+  echo "✗ 8095 는 설계심 셸 전용 · storeport 백엔드로 쓸 수 없음" >&2; exit 2
+fi
+_port_ok=0
+for _p in "${ALLOWED_SP_PORTS[@]}"; do [[ "$_p" == "$PORT" ]] && { _port_ok=1; break; }; done
+if (( _port_ok == 0 )); then
+  echo "✗ port $PORT 는 sim 범위(${ALLOWED_SP_PORTS[*]}) 가 아님" >&2; exit 2
+fi
 
 # 동시 상한 3개 — lock 파일 방식 (ps grep 은 argv 오인 집계 위험).
 LOCK_DIR="${TMPDIR:-/tmp}/sim-boot-storeport.locks"
