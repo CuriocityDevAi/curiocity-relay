@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -46,7 +46,7 @@ import { collectReqsData, renderReqsSection, CAT_LIST, computeShownReqsCount, so
 // v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
 import { resetFetchGuard } from './watch/sources-git.mjs';
 
-const CI_WATCH_VERSION = '1.39';
+const CI_WATCH_VERSION = '1.40';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -103,6 +103,12 @@ export const MAIN_CI_WORKFLOWS = {
     paths: ['.github/workflows/ci.yml', '.github/workflows/lint.yml'],
     names: ['CI', 'Lint'],
     paths_ignore: [],
+  },
+  'CuriocityDevAi/curiocity-relay': {
+    branch: 'main',
+    paths: ['.github/workflows/sim-charter.yml'],
+    names: ['sim-charter-check'],
+    paths_ignore: ['**/*.md'],
   },
 };
 
@@ -219,6 +225,7 @@ const PATHS = {
 const REPOS = [
   'CuriocityDevAi/storeport',
   'CuriocityDevAi/agilo-medusa-pos-fork',
+  'CuriocityDevAi/curiocity-relay',
 ];
 
 export function extractPromptId(str) {
@@ -983,17 +990,27 @@ function readLastCiFromJsonl(dateStr) {
   } catch { return {}; }
 }
 
+const _MARKER_WORKFLOW_NAMES = new Set([
+  'ci-summary', 'cancel-on-close', 'route', 'feature-map-route',
+  'changes-filter', 'markers-and-forbidden', 'build-index', 'workflow-lint',
+]);
+function _isMarkerWorkflow(run) {
+  if (!run) return false;
+  const n = String(run.workflowName || run.name || '').toLowerCase().trim();
+  return _MARKER_WORKFLOW_NAMES.has(n) || n.startsWith('ci-summary');
+}
+
 async function fetchLastCiGh(repo) {
   const cached = lastCiGhCache.get(repo);
   if (cached && Date.now() - cached.fetchedAt < CI_LAST_CACHE_MS) return cached.data;
   try {
     const { stdout } = await execFileAsync(
-      'gh', ['run', 'list', '--repo', repo, '--status', 'completed', '--limit', '1',
+      'gh', ['run', 'list', '--repo', repo, '--status', 'completed', '--limit', '10',
              '--json', 'databaseId,name,conclusion,updatedAt,headBranch,event,workflowName,number'],
       { timeout: 10_000, maxBuffer: 512 * 1024 },
     );
     const runs = JSON.parse(stdout);
-    const data = runs[0] || null;
+    const data = runs.find(r => !_isMarkerWorkflow(r)) || null;
     lastCiGhCache.set(repo, { data, fetchedAt: Date.now() });
     return data;
   } catch {
@@ -1963,6 +1980,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   // v1.31(M1-1130-AF): allJson 을 직접 전달 — buildExtendedView 가 내부에서 readAllJsonGit()
   // 를 재호출하면 허브 작업 직후(git push 전) 로컬 최신본과 어긋나 진행 수 불일치 발생.
   let pipelinePrompts = [];
+  let claimsDoneToday = 0;
   try {
     const extView = buildExtendedView({
       repoRoot: REPO_ROOT,
@@ -1972,6 +1990,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
       allJson,
     });
     pipelinePrompts = extView?.inProgress || [];
+    claimsDoneToday = extView?.doneToday ?? 0;
   } catch { /* 실패 시 빈 배열 → 진행 중 "—" 로 표시 */ }
 
   // v1.32 (M0-1202-C): CW-REQS — 「요구」 구역 데이터. 원장(ledger/reqs.jsonl +
@@ -1984,6 +2003,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
     allJson: renderAllJson,
     runState,
     pipelinePrompts,
+    claimsDoneToday,
     cloudData,
     runnerAlerts,
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
@@ -2295,7 +2315,8 @@ export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.no
       try {
         const cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8'));
         claimState = cl.state  || null;
-        doneAt     = cl.state === 'done' ? (cl.at || null) : null;
+        if (cl.state === 'done') doneAt = cl.done_at || cl.at || null;
+        else if (cl.state === 'blocked') doneAt = cl.at || null;
       } catch {}
       let reportFirstLine = null;
       try {

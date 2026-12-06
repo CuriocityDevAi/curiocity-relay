@@ -788,6 +788,7 @@ export function renderLayout(data) {
     summaryPR,
     summaryPT,
     summaryJobs,
+    claimsDoneToday = 0,
     cloudPR = null,
     cloudPT = null,
     mbpPR = null,
@@ -812,23 +813,15 @@ export function renderLayout(data) {
   const pipelinePrompts = Array.isArray(data.pipelinePrompts) ? data.pipelinePrompts : [];
   const totalInProgress = pipelinePrompts.length;
 
-  const todayCompletedCount = (() => {
-    if (todayStats) {
-      const mh = todayStats['mac-heavy'];
-      const ml = todayStats['mac-light'];
-      const cl = todayStats['cloud'];
-      return (mh?.jobs || 0) + (ml?.jobs || 0) + (cl?.jobs || 0);
-    }
-    return 0;
-  })();
-
   const alertBadge = allAlerts.length > 0
     ? col(`■주의 ${allAlerts.length}`, C.red, C.bold)
     : col('■주의 0', C.dim);
   const inProgBadge = totalInProgress > 0
     ? col(`●진행 ${totalInProgress}`, C.green, C.bold)
     : col(`●진행 0`, C.dim);
-  const todayBadge = col(`✔오늘 ${todayCompletedCount}`, C.dim);
+  // M1-1206-D: 헤더 "✔완료" = 프롬프트 claim done 수 (claimsDoneToday) · CI잡 = JSONL 집계
+  const doneBadge = col(`✔완료 ${claimsDoneToday}`, C.dim);
+  const ciJobBadge = typeof summaryJobs === 'number' ? col(`CI잡 ${summaryJobs}`, C.dim) : null;
   const runnerVer = allJson?.runner ? `runner ${allJson.runner}` : 'runner ?';
 
   const hbAge = allJson?.at ? Math.round((Date.now() - new Date(allJson.at).getTime()) / 60000) : null;
@@ -838,7 +831,8 @@ export function renderLayout(data) {
 
   const verStr = fileCommitDate ? `v${version} (${fileCommitDate})` : `v${version}`;
   const verNote = versionNote ? `  ${versionNote}` : '';
-  lines.push(`${C.bold}tower ${verStr}${C.reset}  ${timeStr}  ${inProgBadge}  ${alertBadge}  ${todayBadge}  ${runnerVer}  ${hbStr}${verNote}`);
+  const ciJobPart = ciJobBadge ? `  ${ciJobBadge}` : '';
+  lines.push(`${C.bold}tower ${verStr}${C.reset}  ${timeStr}  ${inProgBadge}  ${alertBadge}  ${doneBadge}${ciJobPart}  ${runnerVer}  ${hbStr}${verNote}`);
 
   // ── 3. 허브 큐 섹션 (§4: 평균대기 열 · 단위 s/m) ─────────────────────
   const hubs = ['m0', 'm1', 'm2', 'm3', 'r0'];
@@ -1053,8 +1047,9 @@ export function renderLayout(data) {
     lines.push(col('  —', C.dim));
   }
 
-  // ── 6. 오늘 완료 섹션 ─────────────────────────────────────────────────
-  const doneTitle = `─ 오늘 완료 ${todayCompletedCount} (r 갱신 · q 종료) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 오늘 완료 ${todayCompletedCount} (r 갱신 · q 종료) `)));
+  // ── 6. 오늘 완료 섹션 (CI잡 수 = summaryJobs from JSONL) ────────────────
+  const ciJobsForSection = typeof summaryJobs === 'number' ? summaryJobs : 0;
+  const doneTitle = `─ 오늘 CI잡 ${ciJobsForSection} (r 갱신 · q 종료) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 오늘 CI잡 ${ciJobsForSection} (r 갱신 · q 종료) `)));
   lines.push(col(doneTitle, C.bold));
 
   if (lastCiByRepo && lastCiByRepo.length > 0) {

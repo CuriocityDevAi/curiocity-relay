@@ -181,7 +181,11 @@ function buildTodayTimeline(relayDir) {
       if (!existsSync(claimPath)) continue;
       try {
         const claim = JSON.parse(readFileSync(claimPath, 'utf8'));
-        if (claim.state === 'done' && claim.at) {
+        if (claim.state === 'done') {
+          // done_at 우선 (수동 완료 경로 포함), 없으면 at 사용
+          const endTs = claim.done_at || claim.at;
+          if (endTs) entries[id].endMs = new Date(endTs).getTime();
+        } else if (claim.state === 'blocked' && claim.at) {
           entries[id].endMs = new Date(claim.at).getTime();
         }
         if (!entries[id].hub && claim.hub) entries[id].hub = claim.hub;
