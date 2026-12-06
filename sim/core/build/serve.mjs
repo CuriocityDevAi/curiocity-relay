@@ -1007,6 +1007,44 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, file: fp }));
     return;
   }
+  // M0-1207-G: 말풍선 스샷 로컬 저장 (~/curiocity-sim-store/shots/<id>.webp).
+  if (method === 'POST' && urlPath === '/sim/bubble-shots') {
+    const body = await readBody(req);
+    if (!body || typeof body.dataUrl !== 'string' || body.bubbleId == null) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'missing dataUrl or bubbleId' }));
+      return;
+    }
+    const shotsDir = path.join(process.env.HOME || '', 'curiocity-sim-store', 'shots');
+    fs.mkdirSync(shotsDir, { recursive: true });
+    const safeId = String(body.bubbleId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+    const filePath = path.join(shotsDir, safeId + '.webp');
+    const b64 = body.dataUrl.split(',')[1] ?? '';
+    if (!b64) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'invalid dataUrl' }));
+      return;
+    }
+    fs.writeFileSync(filePath, Buffer.from(b64, 'base64'));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, url: '/sim/shots/' + safeId, file: filePath }));
+    return;
+  }
+  if (method === 'GET' && urlPath.startsWith('/sim/shots/')) {
+    const fname = urlPath.slice('/sim/shots/'.length);
+    const safeId = fname.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 70);
+    const shotsDir = path.join(process.env.HOME || '', 'curiocity-sim-store', 'shots');
+    const filePath = path.join(shotsDir, safeId + '.webp');
+    if (fs.existsSync(filePath)) {
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+      res.end(fs.readFileSync(filePath));
+    } else {
+      res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false }));
+    }
+    return;
+  }
+
   if (method === 'GET' && urlPath === '/sim/bubble-acks') {
     const rawIds = typeof query.ids === 'string' ? query.ids : '';
     const ids = rawIds.split(',').map(s => s.trim()).filter(Boolean);

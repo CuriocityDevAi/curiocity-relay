@@ -179,6 +179,41 @@
     if (msg.type === 'sim:names') {
       Object.assign(nameMap, msg.names ?? {});
     }
+
+    // M0-1207-G: 말풍선 저장 시 프레임 스샷 요청.
+    if (msg.type === 'sim:request-shot') {
+      const bubbleId = msg.bubbleId;
+      const lib = window.htmlToImage;
+      if (!lib) {
+        toParent({ type: 'sim:bubble-shot', app: APP, bubbleId, dataUrl: null, error: 'no-lib' });
+        return;
+      }
+      const _W = window.innerWidth || 600;
+      const _H = window.innerHeight || 800;
+      const targetW = 480;
+      const targetH = Math.round(_H * targetW / _W);
+      var _clone = document.body.cloneNode(true);
+      _clone.querySelectorAll('img[src]').forEach(function (img) {
+        var src = img.getAttribute('src') || '';
+        if (src && /^https?:\/\//i.test(src) && !src.startsWith(location.origin)) {
+          img.setAttribute('src', '/img-proxy?url=' + encodeURIComponent(src));
+        }
+      });
+      var _wrap = document.createElement('div');
+      _wrap.style.cssText = 'position:fixed;left:' + (-(_W + 10)) + 'px;top:0;width:' + _W + 'px;height:' + _H + 'px;overflow:hidden;pointer-events:none;';
+      document.body.appendChild(_wrap);
+      _wrap.appendChild(_clone);
+      lib.toJpeg(_clone, {
+        quality: 0.72, canvasWidth: targetW, canvasHeight: targetH,
+        skipFonts: true, pixelRatio: 1, width: _W, height: _H,
+      }).then(function (dataUrl) {
+        try { document.body.removeChild(_wrap); } catch {}
+        toParent({ type: 'sim:bubble-shot', app: APP, bubbleId, dataUrl, w: targetW, h: targetH });
+      }).catch(function (e) {
+        try { document.body.removeChild(_wrap); } catch {}
+        toParent({ type: 'sim:bubble-shot', app: APP, bubbleId, dataUrl: null, error: String(e) });
+      });
+    }
   });
 
   // ── 안정 신호 (sim:idle) ───────────────────────────────────────────────────

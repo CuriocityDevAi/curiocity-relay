@@ -360,6 +360,11 @@ window.addEventListener('message', (ev) => {
     // R4 R067: 경로 완료 — 설정 복귀 화면 대기
     if (state.steps.length > 1) state.pendingEndSuggest = true;
   }
+  else if (msg.type === 'sim:bubble-shot') {
+    // M0-1207-G: 말풍선 스샷 수신 → WebP 변환 → 로컬 저장.
+    if (!msg.dataUrl || !msg.bubbleId) return;
+    _saveWebpShot(msg.bubbleId, msg.dataUrl, msg.w, msg.h);
+  }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
   else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
     // bridge 가 iframe 안에서 초기화 완료 → status 해제.
@@ -538,6 +543,7 @@ async function sendToOke() {
       targets: b.targets,
       sent: false,
       dirty: !!b.dirty,
+      revisions: b.revisions ?? [],
     })),
     step: state.currentStep,
     pathId: state.pathId,
@@ -771,17 +777,66 @@ function endPath({ save = false, savedAs = '미승인' } = {}) {
   render();
 }
 
+// M0-1207-G: 말풍선 스샷 — JPEG dataUrl → WebP 변환 → /sim/bubble-shots 저장.
+async function _saveWebpShot(bubbleId, dataUrl, w, h) {
+  try {
+    const webpDataUrl = await new Promise((resolve) => {
+      const canvas = document.createElement('canvas');
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width; canvas.height = img.height;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        const webp = canvas.toDataURL('image/webp', 0.75);
+        resolve(webp);
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+    const r = await postJson('/sim/bubble-shots', { bubbleId, dataUrl: webpDataUrl, w, h });
+    if (r && r.ok && r.url) {
+      if (!state.bubbleShots) state.bubbleShots = {};
+      state.bubbleShots[bubbleId] = { url: r.url, w: w || 480, h: h || 640 };
+      render();
+    }
+  } catch (_) {}
+}
+
+// M0-1207-G: 저장 순간 iframe 에 스샷 요청.
+function _requestBubbleShotsFor(bubbleId, targets) {
+  const apps = [...new Set((targets || []).map((t) => t.app).filter(Boolean))];
+  for (const appId of apps) {
+    const ref = frameRefs[appId];
+    if (!ref || !ref.iframe) continue;
+    try {
+      ref.iframe.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId }, '*');
+    } catch (_) {}
+  }
+  // 타겟이 없으면 첫 번째 레인 사용
+  if (apps.length === 0 && state.appIds.length > 0) {
+    const appId = state.appIds[0];
+    const ref = frameRefs[appId];
+    if (ref && ref.iframe) {
+      try {
+        ref.iframe.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId }, '*');
+      } catch (_) {}
+    }
+  }
+}
+
 function saveBubble() {
   if (!state.draft.trim()) return;
   const id = state.bubbles.reduce((m, b) => Math.max(m, b.id), 0) + 1;
+  const targets = state.sel.slice();
   state.bubbles.push({
     id,
     step: state.currentStep || 1,
-    targets: state.sel.slice(),
+    targets,
     text: state.draft.trim(),
     sent: false,
     summarized: false,
+    revisions: [],
   });
+  _requestBubbleShotsFor(id, targets);
   state.sel = [];
   state.draft = '';
   render();
@@ -842,8 +897,13 @@ function commitEditBubble() {
   const trimmed = String(state.editDraft || '').trim();
   if (!trimmed) { deleteBubble(id); return; }
   if (trimmed !== b.text) {
+    if (b.sent) {
+      // M0-1207-G: 보낸 뒤 수정 → revisions 에 이전 텍스트 기록.
+      if (!b.revisions) b.revisions = [];
+      b.revisions.push({ text: b.text, at: new Date().toISOString() });
+      b.dirty = true;
+    }
     b.text = trimmed;
-    if (b.sent) b.dirty = true;
   }
   state.editingBubbleId = null;
   state.editDraft = '';
@@ -1045,6 +1105,8 @@ function ensureShell() {
     cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
     switchDialog: mk('switch-dialog'),  // R4 R068
     scenarioMatch: mk('scenario-match'), // R-γ2
+    bubbleCards: mk('bubble-cards'),    // M0-1207-G: 말풍선 카드 목록
+    lightbox: mk('lightbox'),           // M0-1207-G: 썸네일 크게 보기
   };
   root.replaceChildren(
     shellSlots.armed,
@@ -1054,12 +1116,14 @@ function ensureShell() {
     shellSlots.hint,
     shellSlots.map,
     shellSlots.frames,
+    shellSlots.bubbleCards,
     shellSlots.steps,
     shellSlots.summary,
     shellSlots.undo,
     shellSlots.cards,
     shellSlots.switchDialog,
     shellSlots.scenarioMatch,
+    shellSlots.lightbox,
   );
   return shellSlots;
 }
@@ -1210,6 +1274,20 @@ function render() {
   slots.undo.replaceChildren();
   if (state.undoBubble) slots.undo.appendChild(renderUndoToast());
 
+  // M0-1207-G: 말풍선 카드 목록 (frames 아래).
+  const displayBubblesForCards = isPendingForCards() ? pendingBubblesForCards() : state.bubbles;
+  const bubbleCardEl = (typeof renderBubbleCardSection === 'function')
+    ? renderBubbleCardSection(displayBubblesForCards)
+    : null;
+  if (bubbleCardEl) {
+    slots.bubbleCards.replaceChildren(bubbleCardEl);
+  } else {
+    slots.bubbleCards.replaceChildren();
+  }
+  // M0-1207-G: 썸네일 크게 보기 라이트박스.
+  const lightboxEl = (typeof renderBubbleLightbox === 'function') ? renderBubbleLightbox() : null;
+  slots.lightbox.replaceChildren(...(lightboxEl ? [lightboxEl] : []));
+
   // R066: 미매핑 카드 스택 (우하단 고정).
   const cardStackEl = renderUnmappedCardStack();
   if (cardStackEl) {
@@ -1228,6 +1306,18 @@ function render() {
   const smNoRefEl = renderScenarioNoRefHint();
   const smChildren = [smDialogEl, smToastEl, smNoRefEl].filter(Boolean);
   slots.scenarioMatch.replaceChildren(...smChildren);
+}
+
+// M0-1207-G: 카드 렌더용 현재 말풍선 소스 판별 헬퍼.
+function isPendingForCards() {
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  return !!(state.pathEnded && lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0);
+}
+function pendingBubblesForCards() {
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  return Array.isArray(lastHist?.bubbles) ? lastHist.bubbles : [];
 }
 
 // M0-1130-AG: frame=사용자 지정, stage=device 원본 크기, transform:scale 로 비율 유지 축소.

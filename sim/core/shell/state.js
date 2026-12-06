@@ -202,6 +202,11 @@ const state = {
   // M0-1207-A: 경로 승인·버리기 완료 토스트.
   pathToast: null,
   _pathToastTimer: null,
+  // M0-1207-G: 말풍선 카드 스샷 · 카드↔타임라인 연결.
+  bubbleShots: {},         // bubbleId → { url, w, h }
+  highlightBubbleId: null, // 타임라인 단계 깜빡임용
+  scrollToBubbleId: null,  // 타임라인 ● 클릭 → 카드로 스크롤
+  lightboxBubbleId: null,  // 썸네일 크게 보기
   // M0-1207-B: 화면 단위 타임라인.
   currentScreenByApp: {},    // appId → last screen id (R057 fix)
   // M0-1207-B: 보내기 상태 머신.

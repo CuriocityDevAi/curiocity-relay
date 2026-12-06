@@ -931,7 +931,21 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic)
       }, [
         h('span', { class: 'tl-box-step-n' }, String(s.n)),
         h('span', { class: 'tl-box-step-btn' }, btnLabel || '—'),
-        hasBubRow ? h('span', { class: 'tl-box-step-dot', title: '말풍선', onClick: () => { state.bubbleSidePanelStep = s.n; render(); } }, '●') : null,
+        hasBubRow ? h('span', {
+          class: 'tl-box-step-dot',
+          title: '말풍선',
+          'data-testid-timeline-bubble': String(s.n),
+          onClick: () => {
+            state.bubbleSidePanelStep = s.n;
+            // M0-1207-G: 타임라인 ● → 첫 번째 해당 카드로 스크롤.
+            const bubForStep = (state.bubbles || []).find((b) => b.step === s.n);
+            if (bubForStep) {
+              const cardEl = document.getElementById('bubble-card-' + bubForStep.id);
+              if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            render();
+          },
+        }, '●') : null,
       ].filter(Boolean));
     });
 
@@ -1829,6 +1843,185 @@ function renderEventPicker(i, pathEvents) {
         class: 'mim-close',
         'data-testid-map-insert-close': 'close-' + i,
         onClick: () => { state.insertMenuAt = null; render(); },
+      }, '닫기'),
+    ]),
+  ]);
+}
+
+// M0-1207-G: 말풍선 카드 — 썸네일(지칭 부분 노란 테두리) · 단계·화면·버튼 · 원문 · 상태 배지 · [수정][삭제].
+function renderBubbleCardSection(displayBubs) {
+  if (!Array.isArray(displayBubs) || displayBubs.length === 0) return null;
+
+  const cards = displayBubs.map((b) => {
+    const shotInfo = (state.bubbleShots || {})[b.id] ?? null;
+    const firstRectTarget = (b.targets || []).find((t) => t.rect);
+    const normRect = firstRectTarget?.rect ?? firstRectTarget?.normRect ?? null;
+    const appId = (b.targets || [])[0]?.app ?? (state.appIds[0] ?? '');
+    const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
+    const step = state.steps?.find((s) => s.n === b.step);
+    const screenName = step ? (screens.find((s) => s.id === step.screen && s.app === step.app)?.name ?? step.screen ?? '—') : '—';
+    const stepN = b.step ?? '—';
+    const targetNames = (b.targets || []).map((t) => t.name || t.testid || '').filter(Boolean).join(', ');
+
+    // 상태 배지
+    const isSent = b.sent;
+    const isAcked = isSent && state.ackBubbleIds?.has(b.id);
+    const isDirty = b.dirty;
+    const isFailed = b.send_failed;
+    const badgeText = isFailed ? '전송 실패' : isAcked ? '오케 확인 ✓' : isSent && !isDirty ? '보냄 ✓' : isDirty ? '수정됨' : '미보냄';
+    const badgeClass = isFailed ? 'bc-badge bc-fail' : isAcked ? 'bc-badge bc-acked' : isSent && !isDirty ? 'bc-badge bc-sent' : 'bc-badge bc-unsent';
+
+    // 썸네일 — 스샷 있으면 img, 없으면 회색 자리.
+    const isEditing = state.editingBubbleId === b.id;
+    const isHighlight = state.highlightBubbleId === b.id;
+
+    // 타임라인 단계 깜빡임용 ref
+    const cardId = 'bubble-card-' + b.id;
+
+    let thumbEl;
+    if (shotInfo && shotInfo.url) {
+      // 썸네일 + 노란 테두리 오버레이
+      const thumbChildren = [
+        h('img', {
+          class: 'bc-thumb-img',
+          src: shotInfo.url,
+          alt: '말풍선 ' + b.id + ' 스샷',
+          'data-testid-bc-thumb-img': 'thumb-img-' + b.id,
+          onClick: () => {
+            // 크게 보기 — lightbox 열기
+            state.lightboxBubbleId = b.id;
+            render();
+          },
+        }),
+      ];
+      // 노란 테두리 오버레이 (normRect 있을 때)
+      if (normRect) {
+        thumbEl = h('div', {
+          class: 'bc-thumb',
+          'data-testid-bc-thumb': 'thumb-' + b.id,
+        }, [
+          ...thumbChildren,
+          h('div', {
+            class: 'bc-thumb-rect',
+            style: {
+              left: (normRect.x * 100).toFixed(2) + '%',
+              top: (normRect.y * 100).toFixed(2) + '%',
+              width: (normRect.w * 100).toFixed(2) + '%',
+              height: (normRect.h * 100).toFixed(2) + '%',
+            },
+          }),
+        ]);
+      } else {
+        thumbEl = h('div', { class: 'bc-thumb', 'data-testid-bc-thumb': 'thumb-' + b.id }, thumbChildren);
+      }
+    } else {
+      thumbEl = h('div', {
+        class: 'bc-thumb bc-thumb-empty',
+        'data-testid-bc-thumb': 'thumb-' + b.id,
+        'data-testid-bc-no-shot': '1',
+      }, '화면 없음');
+    }
+
+    return h('div', {
+      id: cardId,
+      class: 'bc-card' + (isHighlight ? ' bc-card-highlight' : ''),
+      'data-testid-bc-card': 'bc-card-' + b.id,
+      'data-bubble-id': String(b.id),
+      onClick: (e) => {
+        const tgt = e.target;
+        if (tgt && tgt.closest && (tgt.closest('button') || tgt.closest('textarea'))) return;
+        // 카드 클릭 → 타임라인 단계 깜빡임
+        state.highlightBubbleId = b.id;
+        render();
+        setTimeout(() => {
+          if (state.highlightBubbleId === b.id) {
+            state.highlightBubbleId = null;
+            render();
+          }
+        }, 1500);
+        // 타임라인 ● 도트 깜빡임
+        const dot = document.querySelector('[data-testid-timeline-bubble="' + b.step + '"]');
+        if (dot) {
+          dot.classList.add('tl-bubble-blink');
+          setTimeout(() => dot.classList.remove('tl-bubble-blink'), 1500);
+        }
+      },
+    }, [
+      thumbEl,
+      h('div', { class: 'bc-body' }, [
+        h('div', { class: 'bc-meta' }, [
+          h('span', { class: 'bc-step', 'data-testid-bc-step': 'step-' + b.id }, stepN + '단계'),
+          h('span', { class: 'bc-screen' }, screenName),
+          targetNames ? h('span', { class: 'bc-target' }, targetNames) : null,
+          h('span', { class: badgeClass, 'data-testid-bc-badge': 'badge-' + b.id }, badgeText),
+        ].filter(Boolean)),
+        isEditing
+          ? h('div', { class: 'bc-edit', 'data-no-jump': '1' }, [
+              h('textarea', {
+                id: 'bubble-edit-ta-' + b.id,
+                class: 'bc-edit-ta',
+                'data-testid-bubble-edit-input': 'edit-input-' + b.id,
+                value: state.editDraft,
+                onInput: (e) => { state.editDraft = e.target.value; },
+              }),
+              h('div', { class: 'bc-edit-row' }, [
+                h('button', {
+                  class: 'bc-edit-save',
+                  'data-testid-bubble-edit-save': 'edit-save-' + b.id,
+                  onClick: (e) => { e.stopPropagation(); commitEditBubble(); },
+                }, '저장 ⌘Enter'),
+                h('button', {
+                  class: 'bc-edit-cancel',
+                  'data-testid-bubble-edit-cancel': 'edit-cancel-' + b.id,
+                  onClick: (e) => { e.stopPropagation(); cancelEditBubble(); },
+                }, '취소'),
+              ]),
+            ])
+          : h('div', { class: 'bc-text', 'data-testid-bc-text': 'text-' + b.id }, b.text),
+        h('div', { class: 'bc-actions' }, [
+          h('button', {
+            class: 'bc-edit-btn',
+            'data-testid-bc-edit': 'bc-edit-' + b.id,
+            onClick: (e) => { e.stopPropagation(); beginEditBubble(b.id); },
+          }, '수정'),
+          h('button', {
+            class: 'bc-del-btn',
+            'data-testid-bc-del': 'bc-del-' + b.id,
+            onClick: (e) => { e.stopPropagation(); deleteBubble(b.id); },
+          }, '삭제'),
+        ]),
+      ]),
+    ]);
+  });
+
+  return h('section', {
+    class: 'bc-section',
+    'data-testid-bc-section': '1',
+    'aria-label': '말풍선 ' + displayBubs.length,
+  }, [
+    h('div', { class: 'bc-head' }, '말풍선 ' + displayBubs.length),
+    h('div', { class: 'bc-list', 'data-testid-bc-list': '1' }, cards),
+  ]);
+}
+
+// M0-1207-G: 말풍선 썸네일 크게 보기 라이트박스.
+function renderBubbleLightbox() {
+  if (!state.lightboxBubbleId) return null;
+  const b = state.bubbles?.find((x) => x.id === state.lightboxBubbleId);
+  const shotInfo = (state.bubbleShots || {})[state.lightboxBubbleId] ?? null;
+  if (!b || !shotInfo) return null;
+  return h('div', {
+    class: 'bc-lightbox-backdrop',
+    'data-testid-bc-lightbox': '1',
+    onClick: (e) => { if (e.target === e.currentTarget) { state.lightboxBubbleId = null; render(); } },
+  }, [
+    h('div', { class: 'bc-lightbox' }, [
+      h('img', { class: 'bc-lightbox-img', src: shotInfo.url, alt: '말풍선 ' + b.id }),
+      h('div', { class: 'bc-lightbox-text' }, b.text),
+      h('button', {
+        class: 'bc-lightbox-close',
+        'data-testid-bc-lightbox-close': '1',
+        onClick: () => { state.lightboxBubbleId = null; render(); },
       }, '닫기'),
     ]),
   ]);
