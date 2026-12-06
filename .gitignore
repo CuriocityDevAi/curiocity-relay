@@ -10,3 +10,8 @@ examples/sim-sample-bulb/node_modules
 sim/apps/sample-toy/e2e/node_modules
 sim/apps/sample-toy/e2e/test-results
 sim/apps/sample-toy/e2e/playwright-report
+# M1-1206-C: 허브 작업 중 생성되는 임시 파일 · 러너 untracked 반복 차단
+sim/verify/test-results/
+# npm/pnpm workspace 링크 아티팩트 (0-byte 파일)
+customer-display@*/
+expo
