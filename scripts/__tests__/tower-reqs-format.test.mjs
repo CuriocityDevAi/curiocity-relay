@@ -1,0 +1,232 @@
+// scripts/__tests__/tower-reqs-format.test.mjs
+// M2-1207-D 검증: 칸 8개 통합 행 · 완료/대체됨 숨김 · 한글 검색 · 폭 테스트
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  renderUnifiedReqRow, UCOL, UNIFIED_ROW_FIXED_W, SPINNER_FRAMES,
+  computeShownReqsCount, renderReqsSection,
+} from '../watch/reqs-view.mjs';
+import { searchIndex, buildSearchIndex, renderSearchResult } from '../tower.mjs';
+import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
+
+// ─── 헬퍼 ───────────────────────────────────────────────────────────────────
+
+function makeReq(overrides = {}) {
+  return {
+    id: 'R001', asked_at: '2026-12-01', priority: 'P0', redot_count: 0,
+    cat: '설계심', title: '자유 테스트 / 시나리오 테스트 두 모드', state_manual: null,
+    ...overrides,
+  };
+}
+
+function makePromptEntry(overrides = {}) {
+  return {
+    type: 'prompt', id: 'M0-1206-A', hub: 'm0',
+    stepNum: 2, stepLabel: '작업', stepMins: 20,
+    claimState: 'started', isDone: false,
+    prs: [{ abbr: 'sp', number: 188 }],
+    reqRefs: ['R001'],
+    title: '자유 테스트',
+    ...overrides,
+  };
+}
+
+// ─── A. 칸 구성 ─────────────────────────────────────────────────────────────
+
+describe('renderUnifiedReqRow — req 행', () => {
+  it('MT=0 → 빈칸, MT=2 → "2!"', () => {
+    const r0 = makeReq({ redot_count: 0 });
+    const r2 = makeReq({ redot_count: 2 });
+    const line0 = stripAnsi(renderUnifiedReqRow({ type: 'req', req: r0, linkedPrompts: [] }));
+    const line2 = stripAnsi(renderUnifiedReqRow({ type: 'req', req: r2, linkedPrompts: [] }));
+    // MT 열 (PRMPT 앞)에 빈칸 확인
+    assert.ok(!line0.includes('0!'), 'redot_count 0 → 이모지 없음');
+    assert.ok(line2.includes('2!'), 'redot_count 2 → 2!');
+  });
+
+  it('linked prompt 없을 때 PRMPT=—, STEP=—, PR#=—', () => {
+    const req = makeReq();
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [] }));
+    // 각 열에 — 가 있어야 함
+    const dashes = line.match(/—/g) || [];
+    assert.ok(dashes.length >= 3, 'PRMPT/STEP/PR# 모두 —');
+  });
+
+  it('running prompt → PRMPT = ID, STEP = 2(작업 ⠴ 20m)', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ claimState: 'started', isDone: false, spinnerFrame: 5 });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 5 }));
+    assert.ok(line.includes('M0-1206-A'), 'PRMPT = prompt ID');
+    assert.ok(line.includes('⠴') || line.includes('2(작업'), 'STEP spinner or label');
+    assert.ok(line.includes('#188'), 'PR# = #188');
+  });
+
+  it('done prompt → 스피너 없음', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ claimState: 'done', isDone: true, doneAt: new Date(Date.now() - 3600_000).toISOString() });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 3 });
+    const plain = stripAnsi(line);
+    // spinner 문자 없음
+    for (const ch of SPINNER_FRAMES) {
+      assert.ok(!plain.includes(ch), `done prompt 에 spinner(${ch}) 없어야`);
+    }
+  });
+
+  it('CI실행(stepNum=6) → 스피너 표시', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 6, stepLabel: 'CI실행', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 });
+    assert.ok(SPINNER_FRAMES.some(ch => line.includes(ch)), 'CI실행 → spinner');
+  });
+
+  it('여러 linked prompt → +N 표시', () => {
+    const req = makeReq();
+    const p1 = makePromptEntry({ id: 'M0-1206-A', claimState: 'started', isDone: false });
+    const p2 = makePromptEntry({ id: 'M0-1206-B', claimState: 'done', isDone: true });
+    const p3 = makePromptEntry({ id: 'M0-1206-C', claimState: 'done', isDone: true });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p1, p2, p3] }));
+    assert.ok(line.includes('+2'), 'rest 2개 → +2');
+  });
+});
+
+describe('renderUnifiedReqRow — prompt-only 행', () => {
+  it('REQ·PX·MT·CTGR = —', () => {
+    const p = makePromptEntry({ type: 'prompt' });
+    const line = stripAnsi(renderUnifiedReqRow(p));
+    // 처음 4개 열이 — 여야 함 (REQ/PX/MT/CTGR)
+    const dashes = (line.match(/—/g) || []).length;
+    assert.ok(dashes >= 3, 'prompt-only 행 — 3개 이상');
+    assert.ok(line.includes('M0-1206-A'), 'PRMPT = prompt ID');
+  });
+});
+
+// ─── B. 첫 화면 숨김 ──────────────────────────────────────────────────────
+
+describe('computeShownReqsCount — 완료/대체됨 제외', () => {
+  it('완료 req 제외', () => {
+    const data = {
+      ok: true,
+      reqs: [
+        makeReq({ id: 'R001', state_manual: null }),
+        makeReq({ id: 'R002', state_manual: '완료' }),
+        makeReq({ id: 'R003', state_manual: '대체됨' }),
+        makeReq({ id: 'R004', state_manual: null }),
+      ],
+    };
+    assert.equal(computeShownReqsCount(data), 2);
+  });
+});
+
+describe('renderReqsSection — 완료/대체됨 첫 화면 숨김', () => {
+  it('완료 req 행이 나타나지 않음', () => {
+    const data = {
+      ok: true,
+      reqs: [
+        makeReq({ id: 'R001', state_manual: null, title: '미완 항목' }),
+        makeReq({ id: 'R002', state_manual: '완료', title: '완료된 항목 숨겨야함' }),
+      ],
+      events: [],
+      issuedIds: new Map(),
+      linkedPrIds: new Set(),
+      ledgerSha: null, ledgerAtMs: null, lastIssueAtMs: null, preTransferMissing: 0,
+    };
+    const lines = renderReqsSection({ data, allJson: null, nowMs: Date.now(), termW: 120 });
+    const text = lines.map(stripAnsi).join('\n');
+    assert.ok(text.includes('미완 항목'), '미완 항목 표시');
+    assert.ok(!text.includes('완료된 항목 숨겨야함'), '완료 항목 첫 화면 미표시');
+  });
+});
+
+// ─── C. 한글 검색 ─────────────────────────────────────────────────────────
+
+describe('searchIndex — NFC 정규화', () => {
+  it('NFD 입력 → NFC 타이틀 매칭', () => {
+    // '설계심' NFD: 각 글자를 NFD로
+    const nfdQuery = '설계심'.normalize('NFD');
+    const index = [
+      {
+        type: 'req', id: 'R001', cat: '설계심', title: '설계심 테스트',
+        state: null, priority: 'P0', linkedPrompts: [],
+      },
+    ];
+    const results = searchIndex(nfdQuery, index);
+    assert.ok(results.length > 0, 'NFD 입력으로도 매칭');
+    assert.equal(results[0].entry.id, 'R001');
+  });
+
+  it('다글자 한글 입력 — 두 글자 한 번에 수신해도 매칭', () => {
+    const index = [
+      {
+        type: 'req', id: 'R010', cat: '설계심', title: '설계심 항목',
+        state: null, priority: 'P1', linkedPrompts: [],
+      },
+    ];
+    // 한글 IME가 '설계'를 한 번에 보낸 경우
+    const results = searchIndex('설계', index);
+    assert.ok(results.length > 0, '"설계" 두 글자 한 번에 수신 매칭');
+  });
+
+  it('q 로 시작하는 검색어 매칭', () => {
+    const index = [
+      {
+        type: 'req', id: 'R020', cat: '러너·CI', title: 'queue timeout 수정',
+        state: null, priority: 'P1', linkedPrompts: [],
+      },
+    ];
+    const results = searchIndex('queue', index);
+    assert.ok(results.length > 0, '"queue" 검색 가능');
+  });
+});
+
+// ─── D. 폭 테스트 ─────────────────────────────────────────────────────────
+
+describe('renderUnifiedReqRow — 폭 112/132 한 줄 미초과', () => {
+  it('width=112 에서 한 줄이 넘치지 않음', () => {
+    const req = makeReq({ title: '매우 긴 제목 '.repeat(10) });
+    const p = makePromptEntry();
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { W: 112 });
+    const w = displayWidth(stripAnsi(line));
+    assert.ok(w <= 112, `width=${w} ≤ 112`);
+  });
+
+  it('width=132 에서 한 줄이 넘치지 않음', () => {
+    const req = makeReq({ title: '한글 제목 테스트 '.repeat(10) });
+    const p = makePromptEntry();
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { W: 132 });
+    const w = displayWidth(stripAnsi(line));
+    assert.ok(w <= 132, `width=${w} ≤ 132`);
+  });
+
+  it('prompt-only 행 width=112 미초과', () => {
+    const p = makePromptEntry({ title: 'queue timeout fix for long running jobs in CI pipeline build' });
+    const line = renderUnifiedReqRow({ type: 'prompt', ...p }, { W: 112 });
+    const w = displayWidth(stripAnsi(line));
+    assert.ok(w <= 112, `width=${w} ≤ 112`);
+  });
+});
+
+// ─── renderSearchResult — 통합 행 형식 ──────────────────────────────────────
+
+describe('renderSearchResult — unified row 형식', () => {
+  it('req entry → REQ(MM-DD) 포함', () => {
+    const entry = {
+      type: 'req', id: 'R001', asked_at: '2026-12-01',
+      cat: '설계심', title: '테스트 요구', state: null,
+      priority: 'P0', redot_count: 1, linkedPrompts: [],
+    };
+    const result = { entry, matchType: 'req' };
+    const line = stripAnsi(renderSearchResult(result, 120));
+    assert.ok(line.includes('R001'), 'REQ id 포함');
+  });
+
+  it('prompt entry → prompt ID 가 PRMPT 위치에', () => {
+    const entry = makePromptEntry({
+      type: 'prompt', id: 'M0-1206-A', reqRefs: [],
+      stepNum: 3, stepLabel: '리포트', isDone: false,
+    });
+    const result = { entry, matchType: 'exact' };
+    const line = stripAnsi(renderSearchResult(result, 120));
+    assert.ok(line.includes('M0-1206-A'), 'PRMPT 에 prompt ID');
+  });
+});
