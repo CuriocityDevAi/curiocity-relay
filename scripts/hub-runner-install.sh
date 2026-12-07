@@ -313,23 +313,39 @@ load_plist() {
 }
 
 verify_loaded() {
-  # 5 초 안에 PID 가 0 이상 (즉 돌고 있음) 이 되는지 확인.
+  # phase 1: 10 초 안에 PID > 0 확인.
   local tries=0
+  local pid=""
   while (( tries < 10 )); do
     local line
     line="$(launchctl list 2>/dev/null | awk -v L="$LABEL" '$3 == L {print $0; exit}')"
     if [[ -n "$line" ]]; then
-      local pid
       pid="$(echo "$line" | awk '{print $1}')"
       if [[ "$pid" != "-" && "$pid" -gt 0 ]]; then
-        echo "[install] verify OK · pid=$pid"
-        return 0
+        break
       fi
     fi
     sleep 1
     tries=$(( tries + 1 ))
   done
-  echo "[install] verify 실패 · launchctl list 10 초 안에 pid>0 못 봄" >&2
+  if [[ -z "$pid" || "$pid" == "-" || "$pid" -le 0 ]]; then
+    echo "[install] verify 실패 · launchctl list 10 초 안에 pid>0 못 봄" >&2
+    return 1
+  fi
+
+  # phase 2: 10 초 안에 로그에 새 버전 시작 줄("시작 · v") 확인.
+  local LOG_FILE="$LOG_DIR/launchd.err.log"
+  local ver_tries=0
+  while (( ver_tries < 10 )); do
+    if [[ -f "$LOG_FILE" ]] && grep -q "시작 · v" "$LOG_FILE" 2>/dev/null; then
+      echo "[install] verify OK · pid=$pid · 버전 시작 줄 로그 확인"
+      return 0
+    fi
+    sleep 1
+    ver_tries=$(( ver_tries + 1 ))
+  done
+  echo "[install] verify 경고 · pid=$pid 이지만 10 초 내 시작 줄 미확인 · 로그: $LOG_FILE" >&2
+  echo "[install] 이전 버전으로 복구하려면: TARGET=$FALLBACK_RUNNER bash scripts/hub-runner-install.sh" >&2
   return 1
 }
 
