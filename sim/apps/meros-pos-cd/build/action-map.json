@@ -1,15 +1,20 @@
 {
   "version": "1",
-  "generated_at": "2026-12-07T07:25:59Z",
+  "generated_at": "2026-12-07T13:56:05Z",
   "screen_count": 24,
   "screens": [
     {
       "id": "pos.initial",
       "number": "1",
-      "name": "INITIAL SCREEN",
+      "name": "초기 화면",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/(tabs)/",
+        "/login",
+        "/"
+      ],
       "non_action_testids": [
         "meros-logo-wordmark"
       ],
@@ -19,9 +24,6 @@
           "number": "1.1",
           "label": "Choose Sell",
           "kind": "tab",
-          "testids": [
-            "sell-top-bar"
-          ],
           "goes_to": "pos.sell"
         },
         {
@@ -43,11 +45,16 @@
     {
       "id": "pos.sell",
       "number": "2",
-      "name": "SELL",
+      "name": "판매",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/(tabs)/sell",
+        "/sell"
+      ],
       "non_action_testids": [
+        "sell-top-bar",
         "sell-connected-badge",
         "next-customer-warning",
         "order-chips"
@@ -142,10 +149,14 @@
     {
       "id": "pos.cart",
       "number": "3",
-      "name": "CART",
+      "name": "장바구니",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/(tabs)/cart",
+        "/cart"
+      ],
       "non_action_testids": [
         "cart-items",
         "cart-bottom-bar",
@@ -237,10 +248,13 @@
     {
       "id": "pos.checkout",
       "number": "4",
-      "name": "CHECKOUT",
+      "name": "결제 수단",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/checkout"
+      ],
       "non_action_testids": [
         "checkout-title",
         "checkout-tax-lines",
@@ -307,10 +321,13 @@
     {
       "id": "pos.tender.cash",
       "number": "5",
-      "name": "CASH PAYMENT",
+      "name": "현금 결제",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/checkout/tender-cash"
+      ],
       "non_action_testids": [
         "cash-tender-panel",
         "cash-total",
@@ -390,10 +407,13 @@
     {
       "id": "pos.tender.qris",
       "number": "6",
-      "name": "QRIS PAYMENT",
+      "name": "QRIS 결제",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/checkout/tender-qris"
+      ],
       "non_action_testids": [
         "qris-screen",
         "qris-summary",
@@ -478,10 +498,13 @@
     {
       "id": "pos.tender.split",
       "number": "7",
-      "name": "SPLIT TENDER",
+      "name": "나눠 결제",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/checkout/split-tender"
+      ],
       "non_action_testids": [
         "checkout-split-hint"
       ],
@@ -519,10 +542,13 @@
     {
       "id": "pos.success",
       "number": "8",
-      "name": "PAYMENT SUCCESSFUL",
+      "name": "결제 완료",
       "app": "pos",
       "spec_ref": "specs/screens/pos-payment-flow.md",
       "ambient": "POS-HDR-PHONE",
+      "paths": [
+        "/checkout/success"
+      ],
       "non_action_testids": [
         "checkout-success-screen",
         "payment-success",
@@ -571,9 +597,13 @@
     {
       "id": "pos.orders",
       "number": "9",
-      "name": "ORDERS",
+      "name": "주문 목록",
       "app": "pos",
       "spec_ref": "specs/screens/pos-order-detail.md",
+      "paths": [
+        "/(tabs)/orders",
+        "/orders"
+      ],
       "actions": [
         {
           "id": "pos.orders.search",
@@ -605,9 +635,12 @@
     {
       "id": "pos.order_detail",
       "number": "10",
-      "name": "ORDER DETAIL",
+      "name": "주문 상세",
       "app": "pos",
       "spec_ref": "specs/screens/pos-order-detail.md",
+      "paths": [
+        "/orders/"
+      ],
       "actions": [
         {
           "id": "pos.order_detail.refund",
@@ -632,8 +665,12 @@
     {
       "id": "pos.settings",
       "number": "11",
-      "name": "SETTINGS",
+      "name": "설정",
       "app": "pos",
+      "paths": [
+        "/(tabs)/settings",
+        "/settings"
+      ],
       "actions": [
         {
           "id": "pos.settings.region",
@@ -664,7 +701,7 @@
     {
       "id": "cd.welcome",
       "number": "C1",
-      "name": "WELCOME",
+      "name": "대기 화면",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -698,7 +735,7 @@
     {
       "id": "cd.order_list",
       "number": "C2",
-      "name": "ORDER LIST",
+      "name": "장바구니 화면",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -726,7 +763,7 @@
     {
       "id": "cd.keypad",
       "number": "C3",
-      "name": "ENTER PHONE",
+      "name": "번호 입력",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -890,7 +927,7 @@
     {
       "id": "cd.first_visit",
       "number": "C4",
-      "name": "FIRST VISIT CONFIRM",
+      "name": "첫 방문 확인",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -921,7 +958,7 @@
     {
       "id": "cd.confirm",
       "number": "C5",
-      "name": "CONFIRM PHONE",
+      "name": "번호 확인",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -956,11 +993,12 @@
     {
       "id": "cd.qris_full",
       "number": "C6",
-      "name": "QRIS QR (full screen)",
+      "name": "QRIS 화면",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
       "non_action_testids": [
+        "qris-screen",
         "qris-qr-placeholder",
         "qris-amount"
       ],
@@ -980,7 +1018,7 @@
     {
       "id": "cd.payment_complete",
       "number": "C7",
-      "name": "PAYMENT COMPLETE",
+      "name": "결제 완료",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -998,7 +1036,7 @@
     {
       "id": "cd.earned",
       "number": "C8",
-      "name": "POINTS EARNED",
+      "name": "적립 완료",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -1012,7 +1050,7 @@
     {
       "id": "cd.skipped",
       "number": "C9",
-      "name": "SKIPPED",
+      "name": "Skip 완료",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -1035,7 +1073,7 @@
     {
       "id": "cd.failed",
       "number": "C10",
-      "name": "PAYMENT FAILED",
+      "name": "결제 실패",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -1047,7 +1085,7 @@
     {
       "id": "cd.thankyou",
       "number": "C11",
-      "name": "THANK YOU",
+      "name": "감사 화면",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -1056,7 +1094,7 @@
     {
       "id": "cd.receipt_full",
       "number": "C12",
-      "name": "RECEIPT (full)",
+      "name": "영수증",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",
@@ -1087,7 +1125,7 @@
     {
       "id": "cd.receipt_mini",
       "number": "C13",
-      "name": "RECEIPT (mini)",
+      "name": "미니 영수증",
       "app": "cd",
       "spec_ref": "specs/screens/customer-display.md",
       "ambient": "CD-CHIP-ORDERNUM",

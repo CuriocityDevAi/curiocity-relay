@@ -1238,6 +1238,7 @@ function shortenScreenPath(raw) {
 // 화면 screen object 를 반환. 없으면 null.
 //   1. screen.id 직접 매칭
 //   2. testid → actions / non_action_testids 로 화면 판별 (CD 처럼 URL 고정인 앱)
+//   3. paths[] 접두사 매칭 — 가장 긴 접두사 우선 (M0-1207-S)
 function _resolveScreenObj(screens, step) {
   if (!step) return null;
   if (step.screen) {
@@ -1257,6 +1258,19 @@ function _resolveScreenObj(screens, step) {
       };
       if (walk(Array.isArray(s.actions) ? s.actions : [])) return s;
     }
+  }
+  if (step.screen && step.screen.startsWith('/')) {
+    let best = null, bestLen = 0;
+    for (const s of screens) {
+      if (s.app !== step.app) continue;
+      for (const p of (s.paths || [])) {
+        if (typeof p === 'string' && step.screen.startsWith(p) && p.length > bestLen) {
+          best = s;
+          bestLen = p.length;
+        }
+      }
+    }
+    if (best) return best;
   }
   return null;
 }
