@@ -99,15 +99,14 @@ function makeLayoutData(overrides = {}) {
 
 // ─── G-SECT: 구역 6개 순서 ──────────────────────────────────────────────────
 
-test('G-SECT: 머리줄→허브 큐→CI 큐→진행 중→오늘 완료→주의 순서 (주의 있을 때)', () => {
+test('G-SECT: 머리줄→허브 큐→CI 큐→오늘 CI잡→주의 순서 (주의 있을 때) (M3-1207-K: 진행 중 섹션 제거)', () => {
   const data = makeLayoutData({ runnerAlerts: [{ msg: 'iMac heartbeat 끊김' }] });
   const text = renderLayout(data).map(stripAnsi).join('\n');
   const indexes = {
     head:    text.indexOf('tower v1.19'),
     hubq:    text.indexOf('─ 허브 큐 ('),
     ciq:     text.indexOf('─ CI 큐 ('),
-    prog:    text.indexOf('─ 진행 중 ('),
-    done:    text.indexOf('─ 오늘 완료 '),
+    done:    text.indexOf('─ 오늘 CI잡 '),
     alert:   text.indexOf('─ 주의 ('),
   };
   for (const [k, v] of Object.entries(indexes)) {
@@ -115,58 +114,29 @@ test('G-SECT: 머리줄→허브 큐→CI 큐→진행 중→오늘 완료→주
   }
   assert.ok(indexes.head < indexes.hubq, 'head < hubq');
   assert.ok(indexes.hubq < indexes.ciq, 'hubq < ciq');
-  assert.ok(indexes.ciq  < indexes.prog, 'ciq < prog');
-  assert.ok(indexes.prog < indexes.done, 'prog < done');
+  assert.ok(indexes.ciq  < indexes.done, 'ciq < done');
   assert.ok(indexes.done < indexes.alert, 'done < alert');
 });
 
-test('G-SECT-5: 주의 없으면 5개 구역만 (머리줄·허브 큐·CI 큐·진행 중·오늘 완료)', () => {
+test('G-SECT-4: 주의 없으면 4개 구역만 (머리줄·허브 큐·CI 큐·오늘 CI잡) (M3-1207-K)', () => {
   const data = makeLayoutData();
   const text = renderLayout(data).map(stripAnsi).join('\n');
   assert.ok(text.includes('─ 허브 큐 ('), '허브 큐 없음');
   assert.ok(text.includes('─ CI 큐 ('), 'CI 큐 없음');
-  assert.ok(text.includes('─ 진행 중 ('), '진행 중 없음');
-  assert.ok(text.includes('─ 오늘 완료 '), '오늘 완료 없음');
+  assert.ok(text.includes('─ 오늘 CI잡 '), '오늘 CI잡 없음');
 });
 
 // ─── G-PROG: 9칸 띠 + 단계 이름 ─────────────────────────────────────────────
 
-test('G-PROG: 진행 중 줄에 9칸 띠 (●/◐/○ 합 = 9) 와 단계 이름', () => {
+test('G-PROG: 진행 중 섹션 없음 (M3-1207-K)', () => {
   const data = makeLayoutData();
   const lines = renderLayout(data).map(stripAnsi);
-  // 진행 중 제목 아래 3 줄 (프롬프트 수) 확인
-  const progIdx = lines.findIndex(l => l.startsWith('─ 진행 중 ('));
-  assert.ok(progIdx >= 0, '진행 중 제목 없음');
-  const promptLines = lines.slice(progIdx + 1).filter(l => /^\s*[●▲■○]/.test(l) && !l.startsWith('    └'));
-  assert.ok(promptLines.length >= 3, `프롬프트 줄 ≥3 기대 · 받음=${promptLines.length}`);
-
-  const stageLabels = ['큐', '작업', '리포트', 'PR', 'CI대기', 'CI실행', 'CI결과', '리뷰', '머지'];
-  for (let i = 0; i < 3; i++) {
-    const line = promptLines[i];
-    // 9칸 띠만 추출 — 선행 mark(●/▲/■) 는 제외하기 위해 "연속 9칸" 패턴 매치
-    const stripMatch = line.match(/[●◐○]{9}/);
-    assert.ok(stripMatch, `진행 중 줄 [${i}] 9칸 띠 패턴 없음: "${line}"`);
-    const strip = stripMatch[0];
-    // ● + ◐ + ○ 합 = 9 (한 번만 등장)
-    const total = (strip.match(/[●◐○]/g) || []).length;
-    assert.strictEqual(total, 9,
-      `진행 중 줄 [${i}] 띠 칸 ≠ 9 (실제 ${total}): "${line}"`);
-    // ◐ 는 정확히 하나 (현재 단계)
-    const currentDots = (strip.match(/◐/g) || []).length;
-    assert.strictEqual(currentDots, 1,
-      `진행 중 줄 [${i}] ◐(현재) 1 개 아님 (실제 ${currentDots}): "${line}"`);
-    const hasStageLabel = stageLabels.some(lbl => line.includes(lbl));
-    assert.ok(hasStageLabel, `진행 중 줄 [${i}] 단계 이름 없음: "${line}"`);
-  }
-
-  // red 줄 뒤에 └ 이유 (M3-1127-A)
-  const reasonLine = lines.find(l => l.includes('└ 리뷰 체류 35분'));
-  assert.ok(reasonLine, 'red 줄 다음 └ 이유 줄 없음');
+  assert.ok(!lines.some(l => l.startsWith('─ 진행 중 (')), '진행 중 섹션 없어야 함');
 });
 
 // ─── G-HEAD: ●진행 N = 줄 수 ───────────────────────────────────────────────
 
-test('G-HEAD: 머리줄 ●진행 N 이 진행 중 줄 수와 일치', () => {
+test('G-HEAD: 머리줄 ●진행 N 이 pipelinePrompts 수와 일치 (M3-1207-K)', () => {
   const data = makeLayoutData();
   const lines = renderLayout(data).map(stripAnsi);
   const head = lines[0];
@@ -174,11 +144,6 @@ test('G-HEAD: 머리줄 ●진행 N 이 진행 중 줄 수와 일치', () => {
   assert.ok(m, `머리줄 ●진행 N 패턴 없음: "${head}"`);
   const headN = Number(m[1]);
   assert.strictEqual(headN, 3, `머리줄 ●진행 ${headN} ≠ 프롬프트 3`);
-
-  // 진행 중 구역 제목 N 도 3
-  const titleLine = lines.find(l => l.startsWith('─ 진행 중 ('));
-  assert.ok(titleLine.includes('(3)'),
-    `진행 중 제목에 (3) 없음: "${titleLine}"`);
 });
 
 test('G-HEAD-0: 프롬프트 0 건이면 ●진행 0 (CI 잡 수 아님)', () => {

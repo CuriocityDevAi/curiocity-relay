@@ -73,8 +73,8 @@ function makeLayoutData(overrides = {}) {
   };
 }
 
-// ─── F126-prog-source: 머리 ●진행 N · 섹션 제목 (N) · 본문 N 줄 모두 같은 출처 ──
-test('F126-prog-source: pipelinePrompts 4건 → 머리 `●진행 4` · 섹션 제목 (4) · 본문 4줄', () => {
+// ─── F126-prog-source: 머리 ●진행 N 이 pipelinePrompts 수와 일치 · 진행 중 섹션 없음 (M3-1207-K) ──
+test('F126-prog-source: pipelinePrompts 4건 → 머리 `●진행 4` · 진행 중 섹션 없음', () => {
   const prompts = [
     makePrompt('M0-1127-K', 'hub', 4),
     makePrompt('M1-1127-G', 'hub', 44),
@@ -90,21 +90,8 @@ test('F126-prog-source: pipelinePrompts 4건 → 머리 `●진행 4` · 섹션 
   assert.ok(m, `머리 ●진행 N 패턴 없음: "${head}"`);
   assert.strictEqual(Number(m[1]), 4, `머리 ●진행 ${m[1]} ≠ 4 (pipelinePrompts.length)`);
 
-  // 섹션 제목
-  const progTitleIdx = lines.findIndex(l => l.startsWith('─ 진행 중 ('));
-  assert.ok(progTitleIdx >= 0, '진행 중 섹션 제목 없음');
-  const progTitle = lines[progTitleIdx];
-  assert.ok(progTitle.includes('(4)'), `진행 중 제목에 (4) 없음: "${progTitle}"`);
-
-  // 본문 (제목 다음 줄부터 "─" 로 시작하는 다음 섹션 전까지 · mark 로 시작하는 줄)
-  const progBody = [];
-  for (let i = progTitleIdx + 1; i < lines.length; i++) {
-    const s = lines[i];
-    if (s.startsWith('─')) break;
-    if (/^\s*[●▲■○]/.test(s) && !s.startsWith('    └')) progBody.push(s);
-  }
-  assert.strictEqual(progBody.length, 4,
-    `진행 중 본문 줄 수 ${progBody.length} ≠ 4 (머리/제목 N 과 어긋남)`);
+  // 진행 중 섹션 없음 (M3-1207-K)
+  assert.ok(!lines.some(l => l.startsWith('─ 진행 중 (')), '진행 중 섹션 없어야 함');
 });
 
 // ─── F126-prog-isolation: runState CI 잡 수가 진행 N 을 흔들지 않는다 ────────
