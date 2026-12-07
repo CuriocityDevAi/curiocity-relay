@@ -26,6 +26,16 @@ import { readAllLocalRunnerStates } from './lib/local-ci.mjs';
 import { computeRunnerAlerts, computeHubAlerts } from './watch/runner-alerts.mjs';
 // v1.45 (M2-1207-H): AlertNotifier — 의미 있는 경보만 · 5분 지속 · 임시방편/근본 해결
 // v1.46 (M3-1207-G): 상세화면 블록선택·제자리펼침·연결버그수정·스피너초록
+// v1.47 (M3-1207-I): 상세화면 순수 함수 분리 → detail-view.mjs
+import {
+  buildDetailLines as _buildDetailLinesFromModule,
+  readPromptSummary as _readPromptSummaryFromModule,
+  fmtPromptStatusShort as _fmtPromptStatusShortFromModule,
+  applyDetailKey as _applyDetailKey,
+  exitDetailState as _exitDetailState,
+  STAGE_COLS as _STAGE_COLS_FROM_MODULE,
+  STAGE_NAMES as _STAGE_NAMES_FROM_MODULE,
+} from './watch/detail-view.mjs';
 import { AlertNotifier } from './watch/alert-notify.mjs';
 import { truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
@@ -2211,9 +2221,9 @@ async function tick(fullMode) {
 // 진행 중 전부 + 어제 00:00 WIB 이후 완료 프롬프트 · 요구(ledger/reqs.jsonl) 검색.
 // 새 네트워크 호출 금지 — relay 파일(queue · claims · reports)에서만 읽음.
 
-// M2-1203-E: 9단계 이름 (collect-view.mjs STAGE_LABEL 복사 — import 불필요)
-const _STAGE_COLS  = ['queue','hub','report','pr','ci_pending','ci_running','ci_result','review','merge'];
-const _STAGE_NAMES = ['큐',   '작업','리포트', 'PR','CI대기',    'CI실행',    'CI결과',   '리뷰',  '머지'];
+// M2-1203-E: 9단계 이름 (M3-1207-I: detail-view.mjs 로 이전, 여기서는 별칭)
+const _STAGE_COLS  = _STAGE_COLS_FROM_MODULE;
+const _STAGE_NAMES = _STAGE_NAMES_FROM_MODULE;
 
 /** 경과 시간 포맷: ms → '16m' | '2h5m' */
 function _fmtElapsed(ms) {
@@ -2762,237 +2772,29 @@ if (_argv1 && (
     return existsSync(p) ? p : null;
   }
 
-  /** 프롬프트 큐 파일에서 목적(쉬운 말) 섹션 + REQ 번호 줄 추출 */
+  /** M3-1207-I: detail-view.mjs 로 이전, 여기서는 래퍼 */
   function _readPromptSummary(id) {
-    const fpath = _findQueueFilePath(id);
-    if (!fpath) return { purpose: null, reqLines: [] };
-    let body;
-    try { body = readFileSync(fpath, 'utf8'); } catch { return { purpose: null, reqLines: [] }; }
-    const lines = body.split('\n');
-
-    // 목적(쉬운 말) section
-    let purposeLines = [];
-    let inPurpose = false;
-    for (const l of lines) {
-      if (/^## 목적/.test(l)) { inPurpose = true; continue; }
-      if (inPurpose) {
-        if (l.startsWith('## ') || l.startsWith('# ')) break;
-        purposeLines.push(l);
-      }
-    }
-    while (purposeLines.length && !purposeLines[0].trim()) purposeLines.shift();
-    while (purposeLines.length && !purposeLines[purposeLines.length - 1].trim()) purposeLines.pop();
-
-    // REQ 번호 줄 + ### 소제목
-    let reqLines = [];
-    let inReq = false;
-    for (const l of lines) {
-      if (/^## \[REQ\]/.test(l)) { inReq = true; continue; }
-      if (inReq) {
-        if (/^## /.test(l)) break;
-        const t = l.trim();
-        if (/^\d+\./.test(t) || /^### /.test(t)) reqLines.push(l);
-      }
-    }
-
-    return { purpose: purposeLines.join('\n').trim() || null, reqLines };
+    return _readPromptSummaryFromModule(id, _findQueueFilePath);
   }
 
-  /** M3-1207-G REQ A.1: 연결 프롬프트 상태 짧은 문자열 */
+  /** M3-1207-I: detail-view.mjs 로 이전, 여기서는 래퍼 */
   function _fmtPromptStatusShort(prompt) {
-    if (!prompt) return '';
-    if (prompt.isDone) return '머지됨';
-    if (prompt.claimState === 'started' && prompt.stepLabel) {
-      const mins = prompt.stepMins != null ? `${prompt.stepMins}m` : '';
-      return mins ? `${prompt.stepLabel} ${mins}` : prompt.stepLabel;
-    }
-    return prompt.claimState || '';
+    return _fmtPromptStatusShortFromModule(prompt);
   }
 
-  /**
-   * 선택 항목의 상세 화면 줄 목록을 생성. M3-1207-G: 블록 목록도 반환.
-   * @param {{type:string, data:object, reqsData?:object}} item
-   * @param {{W:number, nowMs:number}} opts
-   * @returns {{lines: string[], blocks: Array<{lineIdx:number, type:string, promptEntry?:object, reqId?:string}>}}
-   */
+  /** M3-1207-I: detail-view.mjs 로 이전, 현재 모듈 상태를 주입해 호출하는 래퍼 */
   function _buildDetailLines(item, { W = 120, nowMs = Date.now() } = {}) {
-    if (!item) return { lines: [`  \x1b[2m선택 항목 없음\x1b[0m`], blocks: [] };
-    const { type, data } = item;
-    const lines = [];
-    const blocks = []; // {lineIdx, type:'kyuText'|'prompt'|'okeySummary'|'reqText', ...}
-    const HR = '─'.repeat(Math.max(0, W - 1));
-
-    if (type === 'req') {
-      // ─ 요구 상세 ─
-      lines.push(`\x1b[1m─ 요구 ${data.id} 상세 \x1b[0m${HR.slice(0, Math.max(0, W - 10 - (data.id||'').length))}`);
-      lines.push(`  분류: ${data.cat||'없음'}  우선순위: ${data.priority||'없음'}  상태: ${data.state_manual||'미발부'}`);
-      lines.push(`  제목: ${data.title||'없음'}`);
-      const wr = data.wait_reason;
-      if (wr) lines.push(`  대기: ${wr.code||'?'} · ${wr.text||''}`);
-
-      // M3-1207-G REQ A.4: [Kyu 원문] — 블록 (selectble, expandable)
-      const versions = Array.isArray(data.text_versions) ? data.text_versions : [];
-      if (versions.length) {
-        const cv = versions[versions.length - 1];
-        const cvText = typeof cv === 'string' ? cv : (cv?.text || JSON.stringify(cv));
-        const cvLines = cvText.split('\n');
-        const blockIdx = blocks.length;
-        const isExpanded = _detailBlockExpanded.get(blockIdx) === true;
-        lines.push('');
-        const kyuLineIdx = lines.length;
-        const arrow = isExpanded ? '↑' : '↓';
-        const hint  = isExpanded ? 'Enter 접기' : 'Enter 펼침';
-        lines.push(`  \x1b[1m[Kyu 원문] ${arrow} ${hint}\x1b[0m`);
-        blocks.push({ lineIdx: kyuLineIdx, type: 'kyuText', cvLines });
-        if (isExpanded) {
-          for (const l of cvLines) lines.push('    ' + l);
-        } else {
-          // 첫 줄 미리보기 (접힘)
-          const preview = cvLines.find(l => l.trim()) || '';
-          if (preview) lines.push(`    \x1b[2m${preview.slice(0, W - 6)}\x1b[0m`);
-        }
-      }
-
-      // M3-1207-G REQ A.1+A.2: 연결 프롬프트 — _lastPromptsByReqId 사용 (버그수정)
-      lines.push('');
-      lines.push(`  \x1b[1m[연결된 프롬프트]\x1b[0m`);
-      const linkedPrompts = _lastPromptsByReqId.get(data.id) || [];
-      if (linkedPrompts.length) {
-        for (const p of linkedPrompts.slice(0, 10)) {
-          const blockIdx = blocks.length;
-          const lineIdx  = lines.length;
-          const title    = p.title ? p.title.slice(0, Math.max(10, W - 40)) : '';
-          const status   = _fmtPromptStatusShort(p);
-          const statusPart = status ? `  · ${status}` : '';
-          const titlePart  = title ? `  ${title}` : '';
-          lines.push(`    └ ${p.id}${titlePart}${statusPart}`);
-          blocks.push({ lineIdx, type: 'prompt', promptEntry: p });
-        }
-        if (linkedPrompts.length > 10) lines.push(`    └ … (+${linkedPrompts.length - 10})`);
-      } else {
-        lines.push('    없음');
-      }
-
-      lines.push('');
-      lines.push(`  \x1b[2m↑↓ 블록선택 · Enter 펼침/이동 · PgUp/PgDn 스크롤 · Esc 복귀\x1b[0m`);
-
-    } else if (type === 'prompt') {
-      // ─ 프롬프트 상세 ─
-      lines.push(`\x1b[1m─ ${data.id||'?'} 상세 \x1b[0m`);
-      const hub = data.hub || '';
-      const col_ = data.column || '';
-      const colIdx = _STAGE_COLS.indexOf(col_);
-      lines.push(`  허브: ${hub}  현재 단계: ${_STAGE_NAMES[colIdx] ?? col_}  경과: ${typeof data.ageMin === 'number' ? data.ageMin + '분' : '—'}`);
-
-      // ① 9단계별 걸린 시간
-      lines.push('');
-      lines.push('  \x1b[1m[① 9단계 경과]\x1b[0m');
-      for (let si = 0; si < _STAGE_COLS.length; si++) {
-        const isCurrent = si === colIdx;
-        const isPast    = colIdx > si;
-        const mins      = isCurrent && typeof data.ageMin === 'number' ? data.ageMin : null;
-        const marker    = isPast ? '●' : isCurrent ? '◐' : '○';
-        const timeStr   = isCurrent && mins !== null
-          ? (mins >= 45 ? `\x1b[31m${mins}m\x1b[0m` : mins >= 20 ? `\x1b[33m${mins}m\x1b[0m` : `${mins}m`)
-          : isPast ? '\x1b[2m✓\x1b[0m' : '\x1b[2m—\x1b[0m';
-        lines.push(`    ${marker} ${_STAGE_NAMES[si].padEnd(6)} ${timeStr}`);
-      }
-
-      // ② 관계 (PR · level)
-      const pr = data.extra?.pr;
-      if (pr?.number) {
-        lines.push('');
-        lines.push('  \x1b[1m[② 관계]\x1b[0m');
-        const repo = pr.repo || '';
-        const abbr = (repo === 'curiocity-relay') ? 'rl'
-          : (repo.includes('fork') || repo.includes('agilo')) ? 'fk' : 'sp';
-        lines.push(`    PR: ${abbr}#${pr.number}  상태: ${pr.state||'—'}  머지: ${pr.merged?'✔':'—'}`);
-      }
-      if (data.level && data.level !== 'green') {
-        lines.push(`  \x1b[${data.level==='red'?'31':'33'}m⚠ ${data.reason||data.level}\x1b[0m`);
-      }
-
-      // M3-1207-G REQ B.6: [Kyu 원문] 블록 — 연결된 req 의 원문
-      const reqRefs = Array.isArray(data.reqRefs) ? data.reqRefs : [];
-      // 역방향 맵에서도 추가
-      const extraReqIds = _reqIdsByPromptId.get(data.id) || new Set();
-      const allReqIds = [...new Set([...reqRefs, ...extraReqIds])];
-      const linkedReqs = allReqIds
-        .map(rid => _lastReqsData?.reqs?.find(r => r.id === rid))
-        .filter(Boolean);
-      if (linkedReqs.length > 0) {
-        lines.push('');
-        lines.push('  \x1b[1m[Kyu 원문]\x1b[0m');
-        for (const req of linkedReqs.slice(0, 5)) {
-          const versions = Array.isArray(req.text_versions) ? req.text_versions : [];
-          const cv = versions.length ? versions[versions.length - 1] : null;
-          const cvText = cv ? (typeof cv === 'string' ? cv : (cv?.text || '')) : '';
-          const cvLines = cvText.split('\n');
-          const blockIdx = blocks.length;
-          const isExpanded = _detailBlockExpanded.get(blockIdx) === true;
-          const lineIdx = lines.length;
-          const arrow = isExpanded ? '↑' : '↓';
-          const hint  = isExpanded ? 'Enter 접기' : 'Enter 펼침';
-          lines.push(`    ${req.id} · \x1b[2m${(req.title||'').slice(0, W - 20)}\x1b[0m`);
-          const expandLineIdx = lines.length;
-          lines.push(`      \x1b[1m[원문 ${arrow} ${hint}]\x1b[0m`);
-          blocks.push({ lineIdx: expandLineIdx, type: 'reqText', cvLines, reqId: req.id });
-          if (isExpanded) {
-            for (const l of cvLines) lines.push('      ' + l);
-          } else {
-            const preview = cvLines.find(l => l.trim()) || '';
-            if (preview) lines.push(`      \x1b[2m"${preview.slice(0, W - 10)}"\x1b[0m`);
-          }
-        }
-      }
-
-      // M3-1207-G REQ B.7: [오케 요약] — 목적(쉬운 말) + REQ 번호 줄 (expandable)
-      lines.push('');
-      {
-        const blockIdx = blocks.length;
-        const isExpanded = _detailBlockExpanded.get(blockIdx) === true;
-        const okeLineIdx = lines.length;
-        const arrow = isExpanded ? '↑' : '↓';
-        const hint  = isExpanded ? 'Enter 접기' : 'Enter 펼침';
-        lines.push(`  \x1b[1m[③ 오케 요약] ${arrow} ${hint}\x1b[0m`);
-        blocks.push({ lineIdx: okeLineIdx, type: 'okeySummary' });
-        lines.push(`  제목: ${data.title||'없음'}`);
-        if (isExpanded) {
-          const summary = _readPromptSummary(data.id);
-          if (summary.purpose) {
-            lines.push('');
-            lines.push('  \x1b[1m목적(쉬운 말):\x1b[0m');
-            for (const l of summary.purpose.split('\n').slice(0, 15)) {
-              lines.push('    ' + l);
-            }
-          }
-          if (summary.reqLines.length > 0) {
-            lines.push('');
-            lines.push('  \x1b[1m[REQ]\x1b[0m');
-            for (const l of summary.reqLines.slice(0, 20)) {
-              lines.push('    ' + l);
-            }
-          }
-        }
-      }
-
-      lines.push('');
-      lines.push(`  \x1b[2m↑↓ 블록선택 · Enter 펼침 · PgUp/PgDn 스크롤 · Esc 복귀\x1b[0m`);
-
-    } else {
-      // ─ CI 결과 상세 ─
-      lines.push(`\x1b[1m─ CI 결과 상세 \x1b[0m`);
-      lines.push(`  리포: ${data.repo||'—'}`);
-      if (data.completed_at) {
-        const minsAgo = Math.round((nowMs - new Date(data.completed_at).getTime()) / 60_000);
-        lines.push(`  완료: ${data.completed_at}  (${minsAgo}분 전)`);
-      }
-      lines.push(`  결론: ${data.conclusion||'—'}  워크플로: ${data.workflow||'—'}`);
-      if (data.html_url) lines.push(`  URL: ${data.html_url}`);
-      lines.push('');
-      lines.push(`  \x1b[2m↑↓ 스크롤 · PgUp/PgDn · Esc 복귀\x1b[0m`);
-    }
-    return { lines, blocks };
+    return _buildDetailLinesFromModule(item, {
+      W,
+      nowMs,
+      blockExpanded:    _detailBlockExpanded,
+      promptsByReqId:   _lastPromptsByReqId,
+      reqIdsByPromptId: _reqIdsByPromptId,
+      reqs:             _lastReqsData?.reqs || [],
+      stageCols:        _STAGE_COLS,
+      stageNames:       _STAGE_NAMES,
+      findQueueFilePath: _findQueueFilePath,
+    });
   }
 
   function _renderDetailScreen() {
@@ -3033,22 +2835,26 @@ if (_argv1 && (
   }
 
   function exitDetailScreen() {
-    // M3-1207-G: 스택에 항목이 있으면 pop → 이전 상태 복원
-    if (_detailStack.length > 0) {
-      const prev = _detailStack.pop();
-      _detailCurrentItem    = prev.item;
-      _detailBlockCursor    = prev.blockCursor;
-      _mainDetailScroll     = prev.scroll;
-      _detailBlockExpanded  = prev.blockExpanded;
+    // M3-1207-I: _exitDetailState (detail-view.mjs) 사용
+    const curState = {
+      active: _mainDetailActive,
+      scroll: _mainDetailScroll,
+      blockCursor: _detailBlockCursor,
+      blockExpanded: _detailBlockExpanded,
+      stack: _detailStack,
+      currentItem: _detailCurrentItem,
+    };
+    const { state: ns, popped } = _exitDetailState(curState);
+    _detailCurrentItem   = ns.currentItem;
+    _detailBlockCursor   = ns.blockCursor;
+    _mainDetailScroll    = ns.scroll;
+    _detailBlockExpanded = ns.blockExpanded;
+    _detailStack         = ns.stack;
+    if (popped) {
       _renderDetailScreen();
       return;
     }
-    _mainDetailActive     = false;
-    _mainDetailScroll     = 0;
-    _detailBlockCursor    = -1;
-    _detailBlockExpanded  = new Map();
-    _detailStack          = [];
-    _detailCurrentItem    = null;
+    _mainDetailActive = false;
     _prevLines = [];
     if (!isRendering && _lastRenderData) {
       renderDiff(buildFinalLines(_lastRenderData));
@@ -3170,74 +2976,33 @@ if (_argv1 && (
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', key => {
       // ── 상세 화면 모드 ─────────────────────────────────────────────────
+      // M3-1207-I: applyDetailKey (detail-view.mjs) 를 통해 순수 함수로 처리
       if (_mainDetailActive) {
-        if (key === '\x03') { cleanupTerminal(); process.exit(0); }
-        if (key === '\x1b' || key === 'q' || key === 'Q') { exitDetailScreen(); return; }
-
-        // M3-1207-G: ↑↓ = 블록 선택 (blocks 있을 때), PgUp/PgDn = 스크롤
         const item4key = _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null);
         const { blocks: blocks4key } = item4key ? _buildDetailLines(item4key, { W: detectTerminalWidth(), nowMs: Date.now() }) : { blocks: [] };
-
-        if (key === '\x1b[A' || key === '\x1bOA' || key === 'k') {
-          if (blocks4key.length > 0) {
-            _detailBlockCursor = _detailBlockCursor <= 0 ? 0 : _detailBlockCursor - 1;
-          } else {
-            _mainDetailScroll = Math.max(0, _mainDetailScroll - 1);
-          }
-          _renderDetailScreen(); return;
-        }
-        if (key === '\x1b[B' || key === '\x1bOB' || key === 'j') {
-          if (blocks4key.length > 0) {
-            _detailBlockCursor = _detailBlockCursor < 0 ? 0
-              : Math.min(blocks4key.length - 1, _detailBlockCursor + 1);
-          } else {
-            _mainDetailScroll++;
-          }
-          _renderDetailScreen(); return;
-        }
-        if (key === '\x1b[5~') { _mainDetailScroll = Math.max(0, _mainDetailScroll - 10); _renderDetailScreen(); return; }
-        if (key === '\x1b[6~') { _mainDetailScroll += 10; _renderDetailScreen(); return; }
-
-        // M3-1207-G: Enter = 블록 액션 (expand/navigate)
-        if (key === '\r' || key === '\n') {
-          if (_detailBlockCursor >= 0 && _detailBlockCursor < blocks4key.length) {
-            const blk = blocks4key[_detailBlockCursor];
-            if (blk.type === 'kyuText' || blk.type === 'okeySummary' || blk.type === 'reqText') {
-              // 토글 expand
-              const cur = _detailBlockExpanded.get(_detailBlockCursor) === true;
-              _detailBlockExpanded.set(_detailBlockCursor, !cur);
-              _renderDetailScreen();
-            } else if (blk.type === 'prompt' && blk.promptEntry) {
-              // M3-1207-G REQ A.5: 프롬프트 상세로 이동 (스택 push)
-              const pEntry = blk.promptEntry;
-              _detailStack.push({
-                item: _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null),
-                blockCursor: _detailBlockCursor,
-                scroll: _mainDetailScroll,
-                blockExpanded: new Map(_detailBlockExpanded),
-              });
-              const colIdx = pEntry.stepNum != null ? Math.min(pEntry.stepNum - 1, _STAGE_COLS.length - 1) : -1;
-              _detailCurrentItem = {
-                type: 'prompt',
-                data: {
-                  id: pEntry.id,
-                  hub: pEntry.hub || '',
-                  column: colIdx >= 0 ? _STAGE_COLS[colIdx] : '',
-                  ageMin: pEntry.stepMins ?? null,
-                  title: pEntry.title || '',
-                  reqRefs: pEntry.reqRefs || [],
-                  extra: { pr: pEntry.prs?.[0] ? { number: pEntry.prs[0].number, repo: pEntry.prs[0].abbr || '' } : null },
-                  level: 'green',
-                  reason: null,
-                },
-              };
-              _detailBlockCursor   = -1;
-              _detailBlockExpanded = new Map();
-              _mainDetailScroll    = 0;
-              _renderDetailScreen();
-            }
-          }
-          return;
+        const curState = {
+          active: _mainDetailActive,
+          scroll: _mainDetailScroll,
+          blockCursor: _detailBlockCursor,
+          blockExpanded: _detailBlockExpanded,
+          stack: _detailStack,
+          currentItem: _detailCurrentItem,
+        };
+        const { state: ns, action } = _applyDetailKey(curState, key, {
+          blocks: blocks4key,
+          mainItem: _mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null,
+          stageCols: _STAGE_COLS,
+          stageNames: _STAGE_NAMES,
+        });
+        if (action === 'quit') { cleanupTerminal(); process.exit(0); }
+        if (action === 'exit') { exitDetailScreen(); return; }
+        if (action === 'render') {
+          _mainDetailScroll    = ns.scroll;
+          _detailBlockCursor   = ns.blockCursor;
+          _detailBlockExpanded = ns.blockExpanded;
+          _detailStack         = ns.stack;
+          _detailCurrentItem   = ns.currentItem;
+          _renderDetailScreen();
         }
         return;
       }
