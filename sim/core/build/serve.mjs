@@ -40,6 +40,9 @@ import {
   savePath as channelSavePath,
   loadApprovedSpecs as channelLoadApprovedSpecs,
   flushPending as channelFlushPending,
+  saveExpected as channelSaveExpected,
+  loadExpected as channelLoadExpected,
+  bumpExpected as channelBumpExpected,
 } from '../store/channel.mjs';
 import { generate as generateApprovedSpec } from '../../../scripts/sim-trace-to-playwright.mjs';
 
@@ -912,6 +915,17 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // expected 저장 (body.expectedValues 있으면)
+    let expectedResult = null;
+    if (SIM_CHANNEL_ON && body && body.expectedValues && typeof body.expectedValues === 'object') {
+      try {
+        expectedResult = await channelSaveExpected({ pathId, expected: body.expectedValues });
+      } catch (e) {
+        console.warn('[serve] channelSaveExpected 오류:', e?.message || e);
+        expectedResult = { pushed: false, error: String(e?.message || e) };
+      }
+    }
+
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({
       ok: true,
@@ -920,7 +934,49 @@ const server = http.createServer(async (req, res) => {
       step_count: scrubbedTrace.length,
       spec_path: specResult?.specPath ?? null,
       channel_saved: channelResult.pushed,
+      expected_saved: expectedResult?.pushed ?? null,
     }));
+    return;
+  }
+  // GET /sim/expected/:pathId
+  if (method === 'GET' && urlPath.startsWith('/sim/expected/')) {
+    const pathIdRaw = urlPath.slice('/sim/expected/'.length).split('/')[0];
+    if (!pathIdRaw) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'pathId required' }));
+      return;
+    }
+    const data = channelLoadExpected(pathIdRaw);
+    if (!data) {
+      res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'not_found' }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: true, expected: data }));
+    return;
+  }
+  // POST /sim/expected/:pathId/bump — Kyu 클릭 전용 (셸에서만 호출)
+  if (method === 'POST' && urlPath.startsWith('/sim/expected/') && urlPath.endsWith('/bump')) {
+    const inner = urlPath.slice('/sim/expected/'.length, -'/bump'.length);
+    const pathIdRaw = inner.split('/')[0];
+    if (!pathIdRaw) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: 'pathId required' }));
+      return;
+    }
+    const body = await readBody(req);
+    const next = (body && typeof body === 'object') ? body : {};
+    let bumpResult;
+    try {
+      bumpResult = await channelBumpExpected(pathIdRaw, next);
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ ok: false, error: String(e?.message || e) }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({ ok: bumpResult.pushed, ...bumpResult }));
     return;
   }
   // v-lite R3 §[REQ 3]: 변경 건 생성 — 진행 중 1 개 제한.
