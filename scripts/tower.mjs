@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -25,6 +25,7 @@ import { getWibDateStr, readJsonlFile } from './lib/ci-history.mjs';
 import { readAllLocalRunnerStates } from './lib/local-ci.mjs';
 import { computeRunnerAlerts, computeHubAlerts } from './watch/runner-alerts.mjs';
 // v1.45 (M2-1207-H): AlertNotifier — 의미 있는 경보만 · 5분 지속 · 임시방편/근본 해결
+// v1.46 (M3-1207-G): 상세화면 블록선택·제자리펼침·연결버그수정·스피너초록
 import { AlertNotifier } from './watch/alert-notify.mjs';
 import { truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
@@ -50,7 +51,7 @@ import { collectReqsData, renderReqsSection, renderUnifiedReqRow, CAT_LIST, comp
 // v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
 import { resetFetchGuard } from './watch/sources-git.mjs';
 
-const CI_WATCH_VERSION = '1.45';
+const CI_WATCH_VERSION = '1.46';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1711,6 +1712,14 @@ let _mainCursor = -1;         // -1 = 선택 없음
 let _mainDetailActive = false; // true = 상세 화면 활성 → 갱신 덧칠 차단
 let _mainDetailScroll = 0;    // 상세 화면 스크롤 오프셋
 let _mainSelectableData = []; // [{type:'req'|'prompt'|'ci', data}] — buildFinalLines 에서 갱신
+// M3-1207-G: 상세 화면 블록 선택·연결버그수정·펼침·스피너초록
+let _lastPromptsByReqId = new Map(); // reqId → PromptEntry[]
+let _lastReqsData = null;            // 마지막 reqsData
+let _reqIdsByPromptId = new Map();   // promptId → Set<reqId>
+let _detailBlockCursor = -1;         // 현재 선택 블록 인덱스
+let _detailBlockExpanded = new Map(); // block index → boolean
+let _detailStack = [];               // [{item, blockCursor, scroll}]
+let _detailCurrentItem = null;       // push 로 덮어쓴 항목 (null = 메인 커서 항목)
 const KEY_REFRESH_COOLDOWN_MS = 10_000;
 
 function fmtCountdownLine(remainSec, fullMode, ghAgeStr, rateLimitWarn) {
@@ -2138,6 +2147,20 @@ function buildFinalLines(data) {
   }
   for (const c of (data.lastCiByRepo || [])) {
     _mainSelectableData.push({ type: 'ci', data: c });
+  }
+
+  // M3-1207-G: 연결버그수정 — promptsByReqId 모듈 레벨에 저장 + 역방향 맵 갱신
+  _lastPromptsByReqId = data.promptsByReqId instanceof Map
+    ? data.promptsByReqId
+    : new Map(Object.entries(data.promptsByReqId || {}));
+  _lastReqsData = data.reqsData || null;
+  _reqIdsByPromptId = new Map();
+  for (const [reqId, prompts] of _lastPromptsByReqId) {
+    for (const p of (prompts || [])) {
+      if (!p?.id) continue;
+      if (!_reqIdsByPromptId.has(p.id)) _reqIdsByPromptId.set(p.id, new Set());
+      _reqIdsByPromptId.get(p.id).add(reqId);
+    }
   }
 
   const lines = renderLayout({
@@ -2725,17 +2748,75 @@ if (_argv1 && (
     tick(fullMode).catch(() => {}).finally(scheduleNext);
   }
 
-  // --- 상세 화면 (M2-1203-F) ---
+  // --- 상세 화면 (M2-1203-F · M3-1207-G) ---
+
+  /** 큐 파일 경로 반환 (없으면 null) */
+  function _findQueueFilePath(id) {
+    const m = (id || '').match(/^([A-Z]\d)/i);
+    if (!m) return null;
+    const hub = m[1].toLowerCase();
+    const p = join(REPO_ROOT, 'queue', hub, `${id}.md`);
+    return existsSync(p) ? p : null;
+  }
+
+  /** 프롬프트 큐 파일에서 목적(쉬운 말) 섹션 + REQ 번호 줄 추출 */
+  function _readPromptSummary(id) {
+    const fpath = _findQueueFilePath(id);
+    if (!fpath) return { purpose: null, reqLines: [] };
+    let body;
+    try { body = readFileSync(fpath, 'utf8'); } catch { return { purpose: null, reqLines: [] }; }
+    const lines = body.split('\n');
+
+    // 목적(쉬운 말) section
+    let purposeLines = [];
+    let inPurpose = false;
+    for (const l of lines) {
+      if (/^## 목적/.test(l)) { inPurpose = true; continue; }
+      if (inPurpose) {
+        if (l.startsWith('## ') || l.startsWith('# ')) break;
+        purposeLines.push(l);
+      }
+    }
+    while (purposeLines.length && !purposeLines[0].trim()) purposeLines.shift();
+    while (purposeLines.length && !purposeLines[purposeLines.length - 1].trim()) purposeLines.pop();
+
+    // REQ 번호 줄 + ### 소제목
+    let reqLines = [];
+    let inReq = false;
+    for (const l of lines) {
+      if (/^## \[REQ\]/.test(l)) { inReq = true; continue; }
+      if (inReq) {
+        if (/^## /.test(l)) break;
+        const t = l.trim();
+        if (/^\d+\./.test(t) || /^### /.test(t)) reqLines.push(l);
+      }
+    }
+
+    return { purpose: purposeLines.join('\n').trim() || null, reqLines };
+  }
+
+  /** M3-1207-G REQ A.1: 연결 프롬프트 상태 짧은 문자열 */
+  function _fmtPromptStatusShort(prompt) {
+    if (!prompt) return '';
+    if (prompt.isDone) return '머지됨';
+    if (prompt.claimState === 'started' && prompt.stepLabel) {
+      const mins = prompt.stepMins != null ? `${prompt.stepMins}m` : '';
+      return mins ? `${prompt.stepLabel} ${mins}` : prompt.stepLabel;
+    }
+    return prompt.claimState || '';
+  }
 
   /**
-   * 선택 항목의 상세 화면 줄 목록을 생성.
+   * 선택 항목의 상세 화면 줄 목록을 생성. M3-1207-G: 블록 목록도 반환.
    * @param {{type:string, data:object, reqsData?:object}} item
    * @param {{W:number, nowMs:number}} opts
+   * @returns {{lines: string[], blocks: Array<{lineIdx:number, type:string, promptEntry?:object, reqId?:string}>}}
    */
   function _buildDetailLines(item, { W = 120, nowMs = Date.now() } = {}) {
-    if (!item) return [`  \x1b[2m선택 항목 없음\x1b[0m`];
+    if (!item) return { lines: [`  \x1b[2m선택 항목 없음\x1b[0m`], blocks: [] };
     const { type, data } = item;
     const lines = [];
+    const blocks = []; // {lineIdx, type:'kyuText'|'prompt'|'okeySummary'|'reqText', ...}
     const HR = '─'.repeat(Math.max(0, W - 1));
 
     if (type === 'req') {
@@ -2746,32 +2827,51 @@ if (_argv1 && (
       const wr = data.wait_reason;
       if (wr) lines.push(`  대기: ${wr.code||'?'} · ${wr.text||''}`);
 
-      // ③ Kyu 원문 (text_versions current)
+      // M3-1207-G REQ A.4: [Kyu 원문] — 블록 (selectble, expandable)
       const versions = Array.isArray(data.text_versions) ? data.text_versions : [];
       if (versions.length) {
         const cv = versions[versions.length - 1];
         const cvText = typeof cv === 'string' ? cv : (cv?.text || JSON.stringify(cv));
+        const cvLines = cvText.split('\n');
+        const blockIdx = blocks.length;
+        const isExpanded = _detailBlockExpanded.get(blockIdx) === true;
         lines.push('');
-        lines.push(`  \x1b[1m[Kyu 원문]\x1b[0m`);
-        for (const l of cvText.split('\n').slice(0, 20)) lines.push('  ' + l);
+        const kyuLineIdx = lines.length;
+        const arrow = isExpanded ? '↑' : '↓';
+        const hint  = isExpanded ? 'Enter 접기' : 'Enter 펼침';
+        lines.push(`  \x1b[1m[Kyu 원문] ${arrow} ${hint}\x1b[0m`);
+        blocks.push({ lineIdx: kyuLineIdx, type: 'kyuText', cvLines });
+        if (isExpanded) {
+          for (const l of cvLines) lines.push('    ' + l);
+        } else {
+          // 첫 줄 미리보기 (접힘)
+          const preview = cvLines.find(l => l.trim()) || '';
+          if (preview) lines.push(`    \x1b[2m${preview.slice(0, W - 6)}\x1b[0m`);
+        }
       }
 
-      // ② 연결된 프롬프트 목록
-      const events = item.reqsData?.events || [];
+      // M3-1207-G REQ A.1+A.2: 연결 프롬프트 — _lastPromptsByReqId 사용 (버그수정)
       lines.push('');
       lines.push(`  \x1b[1m[연결된 프롬프트]\x1b[0m`);
-      const linked = _mainSelectableData
-        .filter(e => e.type === 'prompt' && e.data?.id)
-        .map(e => e.data.id); // 현재 화면 내 prompt 목록 (검색 인덱스 없이도 표시)
-      if (linked.length) {
-        for (const pid of linked.slice(0, 10)) lines.push(`    └ ${pid}`);
-        if (linked.length > 10) lines.push(`    └ … (+${linked.length - 10})`);
+      const linkedPrompts = _lastPromptsByReqId.get(data.id) || [];
+      if (linkedPrompts.length) {
+        for (const p of linkedPrompts.slice(0, 10)) {
+          const blockIdx = blocks.length;
+          const lineIdx  = lines.length;
+          const title    = p.title ? p.title.slice(0, Math.max(10, W - 40)) : '';
+          const status   = _fmtPromptStatusShort(p);
+          const statusPart = status ? `  · ${status}` : '';
+          const titlePart  = title ? `  ${title}` : '';
+          lines.push(`    └ ${p.id}${titlePart}${statusPart}`);
+          blocks.push({ lineIdx, type: 'prompt', promptEntry: p });
+        }
+        if (linkedPrompts.length > 10) lines.push(`    └ … (+${linkedPrompts.length - 10})`);
       } else {
         lines.push('    없음');
       }
 
       lines.push('');
-      lines.push(`  \x1b[2m↑↓ 스크롤 · PgUp/PgDn · Esc 복귀\x1b[0m`);
+      lines.push(`  \x1b[2m↑↓ 블록선택 · Enter 펼침/이동 · PgUp/PgDn 스크롤 · Esc 복귀\x1b[0m`);
 
     } else if (type === 'prompt') {
       // ─ 프롬프트 상세 ─
@@ -2809,13 +2909,72 @@ if (_argv1 && (
         lines.push(`  \x1b[${data.level==='red'?'31':'33'}m⚠ ${data.reason||data.level}\x1b[0m`);
       }
 
-      // ③ 프롬프트 제목 (오케 정리)
+      // M3-1207-G REQ B.6: [Kyu 원문] 블록 — 연결된 req 의 원문
+      const reqRefs = Array.isArray(data.reqRefs) ? data.reqRefs : [];
+      // 역방향 맵에서도 추가
+      const extraReqIds = _reqIdsByPromptId.get(data.id) || new Set();
+      const allReqIds = [...new Set([...reqRefs, ...extraReqIds])];
+      const linkedReqs = allReqIds
+        .map(rid => _lastReqsData?.reqs?.find(r => r.id === rid))
+        .filter(Boolean);
+      if (linkedReqs.length > 0) {
+        lines.push('');
+        lines.push('  \x1b[1m[Kyu 원문]\x1b[0m');
+        for (const req of linkedReqs.slice(0, 5)) {
+          const versions = Array.isArray(req.text_versions) ? req.text_versions : [];
+          const cv = versions.length ? versions[versions.length - 1] : null;
+          const cvText = cv ? (typeof cv === 'string' ? cv : (cv?.text || '')) : '';
+          const cvLines = cvText.split('\n');
+          const blockIdx = blocks.length;
+          const isExpanded = _detailBlockExpanded.get(blockIdx) === true;
+          const lineIdx = lines.length;
+          const arrow = isExpanded ? '↑' : '↓';
+          const hint  = isExpanded ? 'Enter 접기' : 'Enter 펼침';
+          lines.push(`    ${req.id} · \x1b[2m${(req.title||'').slice(0, W - 20)}\x1b[0m`);
+          const expandLineIdx = lines.length;
+          lines.push(`      \x1b[1m[원문 ${arrow} ${hint}]\x1b[0m`);
+          blocks.push({ lineIdx: expandLineIdx, type: 'reqText', cvLines, reqId: req.id });
+          if (isExpanded) {
+            for (const l of cvLines) lines.push('      ' + l);
+          } else {
+            const preview = cvLines.find(l => l.trim()) || '';
+            if (preview) lines.push(`      \x1b[2m"${preview.slice(0, W - 10)}"\x1b[0m`);
+          }
+        }
+      }
+
+      // M3-1207-G REQ B.7: [오케 요약] — 목적(쉬운 말) + REQ 번호 줄 (expandable)
       lines.push('');
-      lines.push('  \x1b[1m[③ 오케 요약]\x1b[0m');
-      lines.push(`  제목: ${data.title||'없음'}`);
+      {
+        const blockIdx = blocks.length;
+        const isExpanded = _detailBlockExpanded.get(blockIdx) === true;
+        const okeLineIdx = lines.length;
+        const arrow = isExpanded ? '↑' : '↓';
+        const hint  = isExpanded ? 'Enter 접기' : 'Enter 펼침';
+        lines.push(`  \x1b[1m[③ 오케 요약] ${arrow} ${hint}\x1b[0m`);
+        blocks.push({ lineIdx: okeLineIdx, type: 'okeySummary' });
+        lines.push(`  제목: ${data.title||'없음'}`);
+        if (isExpanded) {
+          const summary = _readPromptSummary(data.id);
+          if (summary.purpose) {
+            lines.push('');
+            lines.push('  \x1b[1m목적(쉬운 말):\x1b[0m');
+            for (const l of summary.purpose.split('\n').slice(0, 15)) {
+              lines.push('    ' + l);
+            }
+          }
+          if (summary.reqLines.length > 0) {
+            lines.push('');
+            lines.push('  \x1b[1m[REQ]\x1b[0m');
+            for (const l of summary.reqLines.slice(0, 20)) {
+              lines.push('    ' + l);
+            }
+          }
+        }
+      }
 
       lines.push('');
-      lines.push(`  \x1b[2m↑↓ 스크롤 · PgUp/PgDn · Esc 복귀\x1b[0m`);
+      lines.push(`  \x1b[2m↑↓ 블록선택 · Enter 펼침 · PgUp/PgDn 스크롤 · Esc 복귀\x1b[0m`);
 
     } else {
       // ─ CI 결과 상세 ─
@@ -2830,18 +2989,29 @@ if (_argv1 && (
       lines.push('');
       lines.push(`  \x1b[2m↑↓ 스크롤 · PgUp/PgDn · Esc 복귀\x1b[0m`);
     }
-    return lines;
+    return { lines, blocks };
   }
 
   function _renderDetailScreen() {
     const tw   = detectTerminalWidth();
     const th   = process.stdout.rows || 30;
-    const item = _mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null;
-    const allLines = _buildDetailLines(item, { W: tw, nowMs: Date.now() });
+    // M3-1207-G: _detailCurrentItem 우선 (스택 push 후 덮어씀), 없으면 메인 커서
+    const item = _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null);
+    const { lines: allLines, blocks } = _buildDetailLines(item, { W: tw, nowMs: Date.now() });
+
+    // M3-1207-G: 블록 선택 하이라이트 적용
+    const displayLines = allLines.slice();
+    if (_detailBlockCursor >= 0 && _detailBlockCursor < blocks.length) {
+      const b = blocks[_detailBlockCursor];
+      if (b && b.lineIdx >= 0 && b.lineIdx < displayLines.length) {
+        displayLines[b.lineIdx] = '\x1b[7m' + stripAnsi(displayLines[b.lineIdx]) + '\x1b[0m';
+      }
+    }
+
     const viewH    = Math.max(1, th - 1);
-    const maxScroll = Math.max(0, allLines.length - viewH);
+    const maxScroll = Math.max(0, displayLines.length - viewH);
     if (_mainDetailScroll > maxScroll) _mainDetailScroll = maxScroll;
-    const visible  = allLines.slice(_mainDetailScroll, _mainDetailScroll + viewH);
+    const visible  = displayLines.slice(_mainDetailScroll, _mainDetailScroll + viewH);
     process.stdout.write('\x1b[2J\x1b[H');
     for (const l of visible) process.stdout.write(l + '\n');
     process.stdout.write('\x1b[J');
@@ -2849,15 +3019,33 @@ if (_argv1 && (
 
   function enterDetailScreen() {
     if (_mainCursor < 0 || _mainSelectableData.length === 0) return;
-    _mainDetailActive = true;
-    _mainDetailScroll = 0;
+    _mainDetailActive     = true;
+    _mainDetailScroll     = 0;
+    _detailBlockCursor    = -1;
+    _detailBlockExpanded  = new Map();
+    _detailStack          = [];
+    _detailCurrentItem    = null;
     _prevLines = []; // 메인으로 복귀 시 전체 재그림
     _renderDetailScreen();
   }
 
   function exitDetailScreen() {
-    _mainDetailActive = false;
-    _mainDetailScroll = 0;
+    // M3-1207-G: 스택에 항목이 있으면 pop → 이전 상태 복원
+    if (_detailStack.length > 0) {
+      const prev = _detailStack.pop();
+      _detailCurrentItem    = prev.item;
+      _detailBlockCursor    = prev.blockCursor;
+      _mainDetailScroll     = prev.scroll;
+      _detailBlockExpanded  = prev.blockExpanded;
+      _renderDetailScreen();
+      return;
+    }
+    _mainDetailActive     = false;
+    _mainDetailScroll     = 0;
+    _detailBlockCursor    = -1;
+    _detailBlockExpanded  = new Map();
+    _detailStack          = [];
+    _detailCurrentItem    = null;
     _prevLines = [];
     if (!isRendering && _lastRenderData) {
       renderDiff(buildFinalLines(_lastRenderData));
@@ -2982,16 +3170,72 @@ if (_argv1 && (
       if (_mainDetailActive) {
         if (key === '\x03') { cleanupTerminal(); process.exit(0); }
         if (key === '\x1b' || key === 'q' || key === 'Q') { exitDetailScreen(); return; }
+
+        // M3-1207-G: ↑↓ = 블록 선택 (blocks 있을 때), PgUp/PgDn = 스크롤
+        const item4key = _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null);
+        const { blocks: blocks4key } = item4key ? _buildDetailLines(item4key, { W: detectTerminalWidth(), nowMs: Date.now() }) : { blocks: [] };
+
         if (key === '\x1b[A' || key === '\x1bOA' || key === 'k') {
-          _mainDetailScroll = Math.max(0, _mainDetailScroll - 1);
+          if (blocks4key.length > 0) {
+            _detailBlockCursor = _detailBlockCursor <= 0 ? 0 : _detailBlockCursor - 1;
+          } else {
+            _mainDetailScroll = Math.max(0, _mainDetailScroll - 1);
+          }
           _renderDetailScreen(); return;
         }
         if (key === '\x1b[B' || key === '\x1bOB' || key === 'j') {
-          _mainDetailScroll++;
+          if (blocks4key.length > 0) {
+            _detailBlockCursor = _detailBlockCursor < 0 ? 0
+              : Math.min(blocks4key.length - 1, _detailBlockCursor + 1);
+          } else {
+            _mainDetailScroll++;
+          }
           _renderDetailScreen(); return;
         }
         if (key === '\x1b[5~') { _mainDetailScroll = Math.max(0, _mainDetailScroll - 10); _renderDetailScreen(); return; }
         if (key === '\x1b[6~') { _mainDetailScroll += 10; _renderDetailScreen(); return; }
+
+        // M3-1207-G: Enter = 블록 액션 (expand/navigate)
+        if (key === '\r' || key === '\n') {
+          if (_detailBlockCursor >= 0 && _detailBlockCursor < blocks4key.length) {
+            const blk = blocks4key[_detailBlockCursor];
+            if (blk.type === 'kyuText' || blk.type === 'okeySummary' || blk.type === 'reqText') {
+              // 토글 expand
+              const cur = _detailBlockExpanded.get(_detailBlockCursor) === true;
+              _detailBlockExpanded.set(_detailBlockCursor, !cur);
+              _renderDetailScreen();
+            } else if (blk.type === 'prompt' && blk.promptEntry) {
+              // M3-1207-G REQ A.5: 프롬프트 상세로 이동 (스택 push)
+              const pEntry = blk.promptEntry;
+              _detailStack.push({
+                item: _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null),
+                blockCursor: _detailBlockCursor,
+                scroll: _mainDetailScroll,
+                blockExpanded: new Map(_detailBlockExpanded),
+              });
+              const colIdx = pEntry.stepNum != null ? Math.min(pEntry.stepNum - 1, _STAGE_COLS.length - 1) : -1;
+              _detailCurrentItem = {
+                type: 'prompt',
+                data: {
+                  id: pEntry.id,
+                  hub: pEntry.hub || '',
+                  column: colIdx >= 0 ? _STAGE_COLS[colIdx] : '',
+                  ageMin: pEntry.stepMins ?? null,
+                  title: pEntry.title || '',
+                  reqRefs: pEntry.reqRefs || [],
+                  extra: { pr: pEntry.prs?.[0] ? { number: pEntry.prs[0].number, repo: pEntry.prs[0].abbr || '' } : null },
+                  level: 'green',
+                  reason: null,
+                },
+              };
+              _detailBlockCursor   = -1;
+              _detailBlockExpanded = new Map();
+              _mainDetailScroll    = 0;
+              _renderDetailScreen();
+            }
+          }
+          return;
+        }
         return;
       }
       // ── 검색 모드 ──────────────────────────────────────────────────────
