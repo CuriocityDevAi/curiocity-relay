@@ -1,54 +1,54 @@
-{"at":"2026-12-01T13:18:00+07:00","id":"R001","type":"add","priority":"P0","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-02T15:44:00+07:00","id":"R001","type":"remention","reason":"Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
-{"at":"2026-12-02T15:48:00+07:00","id":"R001","type":"remention","reason":"Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R002","type":"add","priority":"P0","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-02T15:44:00+07:00","id":"R002","type":"remention","reason":"Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
-{"at":"2026-12-02T15:48:00+07:00","id":"R002","type":"remention","reason":"Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R003","type":"add","priority":"P0","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-02T15:44:00+07:00","id":"R003","type":"remention","reason":"Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
-{"at":"2026-12-02T15:48:00+07:00","id":"R003","type":"remention","reason":"Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R004","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R005","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R006","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R007","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R008","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R009","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R010","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R011","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R012","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R013","type":"add","priority":"P0","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-02T15:44:00+07:00","id":"R013","type":"remention","reason":"Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
-{"at":"2026-12-02T15:48:00+07:00","id":"R013","type":"remention","reason":"Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R014","type":"add","priority":"P1","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R015","type":"add","priority":"P2","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-12-01T13:18:00+07:00","id":"R016","type":"add","priority":"P2","reason":"설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
-{"at":"2026-11-30T14:00:00+07:00","id":"R017","type":"add","priority":"P1","reason":"11-30 14:00 결정 — Playwright 자동 대본 승인 흐름"}
-{"at":"2026-11-30T23:20:00+07:00","id":"R017","type":"hold","state_manual":"보류","resume_when":"v2 진입 (M3-1202-C 라운드 뒤)","reason":"Kyu 11-30 23:20 v1 동결 — v1 그만 수정하고 v2 로 이동. 재개는 v2 화면 라운드 뒤"}
-{"at":"2026-11-30T13:57:00+07:00","id":"R018","type":"add","priority":"P1","reason":"11-30 13:57 결정 — 변경 지점 하이라이트 + 흐름 글 요약"}
-{"at":"2026-11-30T15:00:00+07:00","id":"R019","type":"add","priority":"P1","reason":"11-30 15:00 결정 — 완료 경로의 데이터 저장/재사용"}
-{"at":"2026-11-30T15:50:00+07:00","id":"R020","type":"add","priority":"P1","reason":"11-30 15:50 결정 — Shift+클릭 공식 명칭 (A4 와 짝)"}
-{"at":"2026-11-30T15:50:00+07:00","id":"R021","type":"add","priority":"P2","reason":"11-30 15:50 결정 — 말풍선 토글 버튼"}
-{"at":"2026-11-30T23:34:00+07:00","id":"R022","type":"add","priority":"P1","reason":"11-30 23:34 결정 → 12-01 15:57 보강 — 제안은 진짜 코드 브랜치"}
-{"at":"2026-12-01T17:03:00+07:00","id":"R023","type":"add","priority":"P1","reason":"12-01 17:03 결정 — 레인 선택기 (α5a 플랫폼)"}
-{"at":"2026-12-01T16:04:00+07:00","id":"R024","type":"add","priority":"P1","reason":"12-01 16:04·16:27 결정 — 비공개 채널 저장소 (push 실패 fail-open 버그)"}
-{"at":"2026-12-01T17:00:00+07:00","id":"R025","type":"add","priority":"P2","reason":"12-01 결과 보기 아티팩트 요청 — 이연 결정"}
-{"at":"2026-12-01T17:01:00+07:00","id":"R025","type":"hold","state_manual":"보류","resume_when":"아주 나중 (우선 급한 라운드 후 재검토)","reason":"Kyu \"아주 나중에\" — R-STRP amend 4 폐기 직후 이연 결정"}
-{"at":"2026-12-02T15:19:00+07:00","id":"R026","type":"add","priority":"P1","reason":"12-02 실기 묶음 — Kyu 15:19 세션 open · plans/sim-fix-20261202.md 발부"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R027","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R028","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R029","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R030","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R031","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R032","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R033","type":"add","priority":"P1","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:26:00+07:00","id":"R034","type":"add","priority":"P0","reason":"12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
-{"at":"2026-12-02T15:57:00+07:00","id":"R035","type":"add","priority":"P1","reason":"12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
-{"at":"2026-12-02T15:57:00+07:00","id":"R036","type":"add","priority":"P1","reason":"12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
-{"at":"2026-12-02T15:57:00+07:00","id":"R037","type":"add","priority":"P1","reason":"12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
-{"at":"2026-12-02T15:57:00+07:00","id":"R038","type":"add","priority":"P1","reason":"12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
-{"at":"2026-12-02T16:31:00+07:00","id":"R039","type":"add","priority":"P1","reason":"12-02 16:31 결정 — decision-cd-thankyou-20261202 · decision-kyu-cd-handover-phone-20261130-1718 R-E 대체"}
-{"at":"2026-12-02T16:40:00+07:00","id":"R040","type":"add","priority":"P1","reason":"12-02 16:40 결정 — 설계심 추적 (오케 제안 1 즉시 적용 · 2~3 Kyu 16:49 승인 \"이 방향은 좋다\")"}
-{"at":"2026-12-02T07:20:00+07:00","id":"R041","type":"add","priority":"P1","reason":"12-02 QRIS 취소 스테이징 실기 라운드 — storeport #526 · M2-1202-B 머지 전 · M2-1202-D 추가 수정"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R001", "type": "add", "priority": "P0", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-02T15:44:00+07:00", "id": "R001", "type": "remention", "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
+{"at": "2026-12-02T15:48:00+07:00", "id": "R001", "type": "remention", "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R002", "type": "add", "priority": "P0", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-02T15:44:00+07:00", "id": "R002", "type": "remention", "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
+{"at": "2026-12-02T15:48:00+07:00", "id": "R002", "type": "remention", "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R003", "type": "add", "priority": "P0", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-02T15:44:00+07:00", "id": "R003", "type": "remention", "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
+{"at": "2026-12-02T15:48:00+07:00", "id": "R003", "type": "remention", "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R004", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R005", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R006", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R007", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R008", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R009", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R010", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R011", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R012", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R013", "type": "add", "priority": "P0", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-02T15:44:00+07:00", "id": "R013", "type": "remention", "reason": "Kyu 12-02 15:44 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 1회)"}
+{"at": "2026-12-02T15:48:00+07:00", "id": "R013", "type": "remention", "reason": "Kyu 12-02 15:48 재언급 (audit-sim-reqs §A 🔴 두 번 기록 중 2회)"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R014", "type": "add", "priority": "P1", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R015", "type": "add", "priority": "P2", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-12-01T13:18:00+07:00", "id": "R016", "type": "add", "priority": "P2", "reason": "설계심 v2 결정 (Kyu 12-01 13:18) — decision-sim-v2-20261201 ①~⑧ 채택"}
+{"at": "2026-11-30T14:00:00+07:00", "id": "R017", "type": "add", "priority": "P1", "reason": "11-30 14:00 결정 — Playwright 자동 대본 승인 흐름"}
+{"at": "2026-11-30T23:20:00+07:00", "id": "R017", "type": "hold", "state_manual": "보류", "resume_when": "v2 진입 (M3-1202-C 라운드 뒤)", "reason": "Kyu 11-30 23:20 v1 동결 — v1 그만 수정하고 v2 로 이동. 재개는 v2 화면 라운드 뒤"}
+{"at": "2026-11-30T13:57:00+07:00", "id": "R018", "type": "add", "priority": "P1", "reason": "11-30 13:57 결정 — 변경 지점 하이라이트 + 흐름 글 요약"}
+{"at": "2026-11-30T15:00:00+07:00", "id": "R019", "type": "add", "priority": "P1", "reason": "11-30 15:00 결정 — 완료 경로의 데이터 저장/재사용"}
+{"at": "2026-11-30T15:50:00+07:00", "id": "R020", "type": "add", "priority": "P1", "reason": "11-30 15:50 결정 — Shift+클릭 공식 명칭 (A4 와 짝)"}
+{"at": "2026-11-30T15:50:00+07:00", "id": "R021", "type": "add", "priority": "P2", "reason": "11-30 15:50 결정 — 말풍선 토글 버튼"}
+{"at": "2026-11-30T23:34:00+07:00", "id": "R022", "type": "add", "priority": "P1", "reason": "11-30 23:34 결정 → 12-01 15:57 보강 — 제안은 진짜 코드 브랜치"}
+{"at": "2026-12-01T17:03:00+07:00", "id": "R023", "type": "add", "priority": "P1", "reason": "12-01 17:03 결정 — 레인 선택기 (α5a 플랫폼)"}
+{"at": "2026-12-01T16:04:00+07:00", "id": "R024", "type": "add", "priority": "P1", "reason": "12-01 16:04·16:27 결정 — 비공개 채널 저장소 (push 실패 fail-open 버그)"}
+{"at": "2026-12-01T17:00:00+07:00", "id": "R025", "type": "add", "priority": "P2", "reason": "12-01 결과 보기 아티팩트 요청 — 이연 결정"}
+{"at": "2026-12-01T17:01:00+07:00", "id": "R025", "type": "hold", "state_manual": "보류", "resume_when": "아주 나중 (우선 급한 라운드 후 재검토)", "reason": "Kyu \"아주 나중에\" — R-STRP amend 4 폐기 직후 이연 결정"}
+{"at": "2026-12-02T15:19:00+07:00", "id": "R026", "type": "add", "priority": "P1", "reason": "12-02 실기 묶음 — Kyu 15:19 세션 open · plans/sim-fix-20261202.md 발부"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R027", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R028", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R029", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R030", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R031", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R032", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R033", "type": "add", "priority": "P1", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:26:00+07:00", "id": "R034", "type": "add", "priority": "P0", "reason": "12-02 15:26 Kyu 실기 — decision-kyu-sim-test-20261202-1526 S 테이블 등재"}
+{"at": "2026-12-02T15:57:00+07:00", "id": "R035", "type": "add", "priority": "P1", "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
+{"at": "2026-12-02T15:57:00+07:00", "id": "R036", "type": "add", "priority": "P1", "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
+{"at": "2026-12-02T15:57:00+07:00", "id": "R037", "type": "add", "priority": "P1", "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
+{"at": "2026-12-02T15:57:00+07:00", "id": "R038", "type": "add", "priority": "P1", "reason": "12-02 15:57 Kyu \"①~④ 적용 해줘\" — decision-req-tracking 편입"}
+{"at": "2026-12-02T16:31:00+07:00", "id": "R039", "type": "add", "priority": "P1", "reason": "12-02 16:31 결정 — decision-cd-thankyou-20261202 · decision-kyu-cd-handover-phone-20261130-1718 R-E 대체"}
+{"at": "2026-12-02T16:40:00+07:00", "id": "R040", "type": "add", "priority": "P1", "reason": "12-02 16:40 결정 — 설계심 추적 (오케 제안 1 즉시 적용 · 2~3 Kyu 16:49 승인 \"이 방향은 좋다\")"}
+{"at": "2026-12-02T07:20:00+07:00", "id": "R041", "type": "add", "priority": "P1", "reason": "12-02 QRIS 취소 스테이징 실기 라운드 — storeport #526 · M2-1202-B 머지 전 · M2-1202-D 추가 수정"}
 {"at": "2026-12-02T21:25:00+07:00", "id": "R042", "type": "add", "priority": "P1", "reason": "Kyu 21:17 — 러너는 api_error 감지만 하고 행동·발행 안 함(로그 13:44Z) · 60분 예산이 수면 보정이라 깨어 46분으로 계산 → M1-1202-D(러너) + M0-1202-E(ci-watch) 발부"}
 {"at": "2026-12-02T21:31:00+07:00", "id": "R039", "type": "wait", "reason": "Kyu 21:29 Q1~Q3 추천대로 — decision-cd-thankyou-q-20261202.md · R2·R3 발부"}
 {"at": "2026-12-02T21:36:00+07:00", "id": "R043", "type": "add", "priority": "P3", "reason": "Kyu 21:36 — 개발 DB 공개 접속(TCP Proxy) 켜는 중 확인 질문에서 나옴"}
@@ -123,3 +123,36 @@
 {"at": "2026-12-03T15:36:00+07:00", "id": "R058", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
 {"at": "2026-12-03T15:36:00+07:00", "id": "R059", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
 {"at": "2026-12-03T15:36:00+07:00", "id": "R060", "type": "add", "reason": "Kyu 15:36 설계심 실기 피드백"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R072", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-sim-path-reset-20261207.md · M0-1207-A"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R073", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-sim-unmapped-card-20261207.md · M0-1207-B"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R074", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-sim-timeline-design-20261207.md · M0-1207-B"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R075", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-kyu-sim-test-20261207-0030.md · M0-1207-B"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R076", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-kyu-sim-test-20261207-0030.md · M0-1207-G · #201 · #206"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R077", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-kyu-sim-test-20261207-0030.md · M0-1207-B"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R078", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-sim-expected-values-20261207.md · M0-1207-F·I·J · #204 #207"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R079", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-pos-qris-failure-20261207.md · M3-1207-B·D · fork #349"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R080", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-tower-reqs-format-20261207.md"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R081", "type": "add", "reason": "오케 원장 정리 12-07 · ledger/decision-tower-reqs-format-20261207.md"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R002", "type": "supersede", "reason": "화면 단위 타임라인 시안 승인(12-07 00:46)으로 표현 방식 교체 → R074"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R003", "type": "supersede", "reason": "화면 단위 타임라인 시안 승인(12-07 00:46)으로 표현 방식 교체 → R074"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R013", "type": "supersede", "reason": "화면 단위 타임라인 시안 승인(12-07 00:46)으로 표현 방식 교체 → R074"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R034", "type": "supersede", "reason": "화면 단위 타임라인 시안 승인(12-07 00:46)으로 표현 방식 교체 → R074"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R059", "type": "supersede", "reason": "화면 단위 타임라인 시안 승인(12-07 00:46)으로 표현 방식 교체 → R074"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R062", "type": "supersede", "reason": "화면 단위 타임라인 시안 승인(12-07 00:46)으로 표현 방식 교체 → R074"}
+{"at": "2026-12-07T11:10:00+07:00", "id": "R066", "type": "supersede", "reason": "미매핑 카드 제거 결정(12-07 00:07) → R073"}
+{"at": "2026-12-07T00:30:00+07:00", "id": "R057", "type": "remention", "reason": "S4 \"과거에 내가 지적했던건데 아직도 그대로\" (Kyu 12-07 00:30) · M0-1207-B 회귀 방지 테스트"}
+{"at": "2026-12-04T16:50:00+07:00", "id": "R069", "type": "add", "reason": "Kyu 12-04 16:50 TEST TYPE·타임라인 결정 (M2-1204-G 누락분 보충)"}
+{"at": "2026-12-04T16:50:00+07:00", "id": "R070", "type": "add", "reason": "Kyu 12-04 16:50 TEST TYPE·타임라인 결정 (M2-1204-G 누락분 보충)"}
+{"at": "2026-12-04T16:50:00+07:00", "id": "R071", "type": "add", "reason": "Kyu 12-04 16:50 TEST TYPE·타임라인 결정 (M2-1204-G 누락분 보충)"}
+{"at": "2026-12-04T23:00:00+07:00", "id": "R071", "type": "edit", "reason": "Kyu 12-04 23:00 문구 수정(옵션·기본 기존 레인)"}
+{"at": "2026-12-04T09:45:00+07:00", "id": "R061", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R062", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R063", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R064", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R065", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R066", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R067", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R068", "type": "add", "reason": "add 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T10:32:00+07:00", "id": "R060", "type": "remention", "reason": "Kyu 12-04 10:32 재언급 (이벤트 누락 보충)"}
+{"at": "2026-12-04T22:27:00+07:00", "id": "R022", "type": "edit", "reason": "text_versions 보강 이벤트 누락 보충 (오케 12-07)"}
+{"at": "2026-12-04T22:29:00+07:00", "id": "R022", "type": "edit", "reason": "text_versions 보강 이벤트 누락 보충 (오케 12-07)"}
