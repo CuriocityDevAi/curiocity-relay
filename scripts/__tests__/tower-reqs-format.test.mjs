@@ -1,6 +1,7 @@
 // scripts/__tests__/tower-reqs-format.test.mjs
 // M2-1207-D 검증: 칸 8개 통합 행 · 완료/대체됨 숨김 · 한글 검색 · 폭 테스트
 // M2-1207-E 검증: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 단계 1~9
+// M2-1207-F 검증: 진행 중 없으면 가장 최근 대표 · prompt_ids union · 중복 제거
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -8,7 +9,7 @@ import {
   renderUnifiedReqRow, UCOL, UNIFIED_ROW_FIXED_W, SPINNER_FRAMES,
   computeShownReqsCount, renderReqsSection, extractReqRefsFromText, SPINNER_WAIT_STEPS,
 } from '../watch/reqs-view.mjs';
-import { searchIndex, buildSearchIndex, renderSearchResult } from '../tower.mjs';
+import { searchIndex, buildSearchIndex, renderSearchResult, mergePromptIdRefs } from '../tower.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
 
 // ─── 헬퍼 ───────────────────────────────────────────────────────────────────
@@ -363,5 +364,80 @@ describe('renderReqsSection — 머리줄 재언급 N!', () => {
     const header = stripAnsi(lines[0]);
     assert.ok(!header.includes('🔴'), '이모지 🔴 없음');
     assert.ok(header.includes('재언급 3!'), '재언급 3! 표시');
+  });
+});
+
+// ─── M2-1207-F: 진행 중 없을 때 최신 대표 (REQ 1) ────────────────────────────
+
+describe('renderUnifiedReqRow — 진행 중 없으면 가장 최근 대표', () => {
+  it('done 프롬프트만 → 가장 최근 ID 가 대표', () => {
+    const req = makeReq();
+    const pOld = makePromptEntry({ id: 'M0-1206-A', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 3_600_000).toISOString() });
+    const pNew = makePromptEntry({ id: 'M0-1207-B', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 600_000).toISOString() });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [pOld, pNew] }));
+    assert.ok(line.includes('M0-1207-B'), 'M0-1207-B (12-07) 가 대표');
+    assert.ok(line.includes('+1'), 'old 1개 → +1');
+  });
+
+  it('진행 중 있으면 진행 중이 대표 (폴백 미발동)', () => {
+    const req = makeReq();
+    const pDone = makePromptEntry({ id: 'M0-1207-C', claimState: 'done', isDone: true,
+      doneAt: new Date().toISOString() });
+    const pRunning = makePromptEntry({ id: 'M0-1206-A', claimState: 'started', isDone: false });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [pDone, pRunning] }));
+    assert.ok(line.includes('M0-1206-A'), '진행 중 M0-1206-A 가 대표');
+  });
+
+  it('연결 0개 → PRMPT · STEP · PR# = —', () => {
+    const req = makeReq();
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [] }));
+    assert.ok((line.match(/—/g) || []).length >= 3, '연결 없으면 — 3개+');
+  });
+});
+
+// ─── M2-1207-F: prompt_ids union (REQ 2) ──────────────────────────────────────
+
+describe('mergePromptIdRefs — prompt_ids union', () => {
+  it('prompt_ids 만 있는 요구 → 맵에 연결', () => {
+    const map = new Map();
+    const entry = makePromptEntry({ id: 'M0-1207-B' });
+    const entryById = new Map([['M0-1207-B', entry]]);
+    const reqs = [{ id: 'R074', prompt_ids: ['M0-1207-B'] }];
+    mergePromptIdRefs(map, reqs, entryById);
+    assert.ok(map.has('R074'), 'R074 연결됨');
+    assert.equal(map.get('R074').length, 1, '연결 1개');
+    assert.equal(map.get('R074')[0].id, 'M0-1207-B', 'prompt ID 일치');
+  });
+
+  it('R-ref + prompt_ids 양쪽 → 중복 없음 (REQ 2 · 4)', () => {
+    const entry = makePromptEntry({ id: 'M0-1207-B' });
+    const map = new Map([['R074', [entry]]]);  // already added via R-ref
+    const entryById = new Map([['M0-1207-B', entry]]);
+    const reqs = [{ id: 'R074', prompt_ids: ['M0-1207-B'] }];
+    mergePromptIdRefs(map, reqs, entryById);
+    assert.equal(map.get('R074').length, 1, '중복 제거 후 1개');
+  });
+
+  it('entryById 에 없는 prompt_id → 무시 (연결 0)', () => {
+    const map = new Map();
+    const entryById = new Map();
+    const reqs = [{ id: 'R099', prompt_ids: ['M9-9999-Z'] }];
+    mergePromptIdRefs(map, reqs, entryById);
+    assert.ok(!map.has('R099'), '미등록 prompt_id 무시');
+  });
+
+  it('여러 req 에 같은 prompt → 각 req 에 독립 연결', () => {
+    const entry = makePromptEntry({ id: 'M0-1207-B' });
+    const map = new Map();
+    const entryById = new Map([['M0-1207-B', entry]]);
+    const reqs = [
+      { id: 'R073', prompt_ids: ['M0-1207-B'] },
+      { id: 'R074', prompt_ids: ['M0-1207-B'] },
+    ];
+    mergePromptIdRefs(map, reqs, entryById);
+    assert.equal(map.get('R073').length, 1, 'R073 연결 1개');
+    assert.equal(map.get('R074').length, 1, 'R074 연결 1개');
   });
 });

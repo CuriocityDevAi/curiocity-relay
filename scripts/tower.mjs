@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -48,7 +48,7 @@ import { collectReqsData, renderReqsSection, renderUnifiedReqRow, CAT_LIST, comp
 // v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
 import { resetFetchGuard } from './watch/sources-git.mjs';
 
-const CI_WATCH_VERSION = '1.42';
+const CI_WATCH_VERSION = '1.43';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -2002,15 +2002,33 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   try { reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs: Date.now() }); } catch { reqsData = { ok: false, reason: '원장 오류' }; }
 
   // v1.41 (M2-1207-D): req→prompt 맵 — 로컬 파일만 읽음 · 네트워크 호출 없음.
+  // v1.43 (M2-1207-F): prompt_ids union — reqs.jsonl의 prompt_ids 도 합산.
   let promptsByReqId = new Map();
   try {
     const idx = buildSearchIndex(REPO_ROOT, { pipelineCards: pipelinePrompts, nowMs: Date.now() });
+    const promptEntryById = new Map();
     for (const e of idx) {
       if (e.type !== 'prompt') continue;
+      promptEntryById.set(e.id, e);
       for (const rId of (e.reqRefs || [])) {
         if (!promptsByReqId.has(rId)) promptsByReqId.set(rId, []);
         promptsByReqId.get(rId).push(e);
       }
+    }
+    // M2-1207-F: prompt_ids union — reqs.jsonl에서 직접 연결된 프롬프트 보충
+    const reqsLedgerPath = join(REPO_ROOT, 'ledger', 'reqs.jsonl');
+    if (existsSync(reqsLedgerPath)) {
+      const ledgerReqs = [];
+      for (const line of readFileSync(reqsLedgerPath, 'utf8').split('\n')) {
+        try { const r = JSON.parse(line.trim()); if (r.id) ledgerReqs.push(r); } catch {}
+      }
+      // 인덱스에 없는 프롬프트 → stub 으로 보충
+      for (const req of ledgerReqs) {
+        for (const pid of (req.prompt_ids || [])) {
+          if (!promptEntryById.has(pid)) promptEntryById.set(pid, _makeStubPromptEntry(pid, REPO_ROOT));
+        }
+      }
+      mergePromptIdRefs(promptsByReqId, ledgerReqs, promptEntryById);
     }
   } catch { promptsByReqId = new Map(); }
 
@@ -2262,6 +2280,38 @@ function _extractReqRefs(body) {
     refs.add('R' + m[1]);
   }
   return [...refs];
+}
+
+// M2-1207-F: prompt_ids 에서만 연결된 (인덱스 밖) 프롬프트 최소 stub
+function _makeStubPromptEntry(id, repoRoot) {
+  const claimsDir = join(repoRoot, 'status', 'claims');
+  let claimState = null, doneAt = null;
+  try {
+    const cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8'));
+    claimState = cl.state || null;
+    if (cl.state === 'done') doneAt = cl.done_at || cl.at || null;
+    else if (cl.state === 'blocked') doneAt = cl.at || null;
+  } catch {}
+  return {
+    type: 'prompt', id,
+    claimState, isDone: claimState === 'done',
+    doneAt, stepNum: null, stepLabel: null, stepMins: null,
+    prs: [], reqRefs: [], title: '',
+  };
+}
+
+// M2-1207-F: reqs의 prompt_ids를 promptsByReqId에 합산. 중복 제거.
+export function mergePromptIdRefs(promptsByReqId, reqs, promptEntryById) {
+  for (const req of (reqs || [])) {
+    if (!req.id || !Array.isArray(req.prompt_ids)) continue;
+    for (const pid of req.prompt_ids) {
+      const entry = promptEntryById.get(pid);
+      if (!entry) continue;
+      if (!promptsByReqId.has(req.id)) promptsByReqId.set(req.id, []);
+      const list = promptsByReqId.get(req.id);
+      if (!list.some(e => e.id === pid)) list.push(entry);
+    }
+  }
 }
 
 /**
@@ -2575,8 +2625,35 @@ if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
     const reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs });
     let allJson = null;
     try { allJson = readAllJson(); } catch { /* ignore */ }
+    // M2-1207-F: promptsByReqId 구축 (prompt_ids union 포함)
+    let promptsByReqId = new Map();
+    try {
+      const idx = buildSearchIndex(REPO_ROOT, { pipelineCards: [], nowMs });
+      const promptEntryById = new Map();
+      for (const e of idx) {
+        if (e.type !== 'prompt') continue;
+        promptEntryById.set(e.id, e);
+        for (const rId of (e.reqRefs || [])) {
+          if (!promptsByReqId.has(rId)) promptsByReqId.set(rId, []);
+          promptsByReqId.get(rId).push(e);
+        }
+      }
+      const reqsLedgerPath = join(REPO_ROOT, 'ledger', 'reqs.jsonl');
+      if (existsSync(reqsLedgerPath)) {
+        const ledgerReqs = [];
+        for (const line of readFileSync(reqsLedgerPath, 'utf8').split('\n')) {
+          try { const r = JSON.parse(line.trim()); if (r.id) ledgerReqs.push(r); } catch {}
+        }
+        for (const req of ledgerReqs) {
+          for (const pid of (req.prompt_ids || [])) {
+            if (!promptEntryById.has(pid)) promptEntryById.set(pid, _makeStubPromptEntry(pid, REPO_ROOT));
+          }
+        }
+        mergePromptIdRefs(promptsByReqId, ledgerReqs, promptEntryById);
+      }
+    } catch { /* promptsByReqId 실패 시 빈 맵 유지 */ }
     const termW = process.stdout.columns || 120;
-    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW });
+    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW, promptsByReqId });
     for (const ln of lines) process.stdout.write(ln + '\n');
   } catch (e) {
     process.stderr.write(`[ci-watch:once] reqs render failed: ${e.message}\n`);

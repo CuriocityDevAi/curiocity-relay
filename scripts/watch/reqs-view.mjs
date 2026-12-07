@@ -2,6 +2,7 @@
 // plan: plans/ci-watch-reqs-20261202.md §7 + 승인 시안 요소 (Kyu 16:49 · 16:54)
 // M2-1207-D: 칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷
 // M2-1207-E: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 재언급 N! · 단계 1~9
+// M2-1207-F: 대표 폴백 — 없으면 가장 최근 발부 (ID MMDD-LETTER 역순)
 //
 // 데이터 실존 원칙(Kyu 16:17):
 //   - 원장(ledger/reqs.jsonl + reqs-events.jsonl) 에서만 읽는다.
@@ -732,16 +733,27 @@ function fmtMins(mins) {
   return rem > 0 ? `${hrs}h${rem}m` : `${hrs}h`;
 }
 
+// M2-1207-F: ID의 MMDD-LETTER 역순 정렬 키 — "1207B" 형식, 최신 발부 선택용
+function _promptSortKey(p) {
+  const m = (p.id || '').match(/-(\d{4})-([A-Z]+)$/);
+  return m ? `${m[1]}${m[2]}` : '';
+}
+
 /**
- * 대표 프롬프트 선택: 현재 실행 중(started && !isDone) 우선, 없으면 stepNum 높은 것.
+ * 대표 프롬프트 선택: ① 진행 중(started && !isDone) 우선 ② 없으면 가장 최근 발부 (ID MMDD-LETTER 역순).
+ * `—` 는 연결 0 일 때만.
  * @returns {{ rep, rest }}
  */
 function pickRepPrompt(prompts) {
   if (!prompts || prompts.length === 0) return { rep: null, rest: [] };
   const running = prompts.filter(p => p.claimState === 'started' && !p.isDone);
   const others  = prompts.filter(p => !(p.claimState === 'started' && !p.isDone));
-  const byStep  = (arr) => [...arr].sort((a, b) => (b.stepNum ?? 0) - (a.stepNum ?? 0));
-  const ordered = [...byStep(running), ...byStep(others)];
+  const byStep   = (arr) => [...arr].sort((a, b) => (b.stepNum ?? 0) - (a.stepNum ?? 0));
+  // M2-1207-F: 없으면 가장 최근 발부 (ID MMDD-LETTER 역순)
+  const byRecent = (arr) => [...arr].sort((a, b) => _promptSortKey(b).localeCompare(_promptSortKey(a)));
+  const ordered = running.length > 0
+    ? [...byStep(running), ...byRecent(others)]
+    : byRecent(others);
   return { rep: ordered[0] ?? null, rest: ordered.slice(1) };
 }
 
