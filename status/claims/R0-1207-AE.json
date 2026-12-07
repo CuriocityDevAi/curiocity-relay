@@ -1,7 +1,7 @@
 {
   "id": "R0-1207-AE",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-07T14:22:55.152Z",
-  "note": "runner-v8.11.4 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1207-AE.log"
+  "state": "done",
+  "at": "2026-12-07T14:35:00.000Z",
+  "note": "recovered by orke · 리포트 r0/R0-1207-AE-report.md 존재 · runClaim 크래시 우회"
 }
