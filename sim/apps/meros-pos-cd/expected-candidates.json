@@ -1,0 +1,78 @@
+{
+  "_meta": {
+    "version": "1.0",
+    "created": "2026-12-07",
+    "owner": "M0-1207-P",
+    "note": "앱별 후보 목록 (R2 정답 값 확인 패널) — 계획서 §1 표 19개 중 이번 경로 범위 9개.",
+    "assert_types": {
+      "exact": "정확히 같아야 함",
+      "numeric_fuzzy": "숫자 모양만 (매번 바뀜)",
+      "visible": "보이기만 하면 됨"
+    }
+  },
+  "candidates": [
+    {
+      "key": "pos_checkout_grand_total",
+      "testid": "checkout-grand-total",
+      "app": "pos",
+      "label_ko": "합계",
+      "assert_type": "exact"
+    },
+    {
+      "key": "cd_cart_grand_value",
+      "testid": "cart-grand-value",
+      "app": "cd",
+      "label_ko": "손님 화면 합계",
+      "assert_type": "exact"
+    },
+    {
+      "key": "pos_qris_summary",
+      "testid": "qris-summary",
+      "app": "pos",
+      "label_ko": "QRIS 금액",
+      "assert_type": "exact"
+    },
+    {
+      "key": "pos_qris_qr_svg",
+      "testid": "qris-qr-svg",
+      "app": "pos",
+      "label_ko": "QR 그림",
+      "assert_type": "visible"
+    },
+    {
+      "key": "cd_qris_amount",
+      "testid": "qris-amount",
+      "app": "cd",
+      "label_ko": "손님 화면 QRIS",
+      "assert_type": "exact"
+    },
+    {
+      "key": "cd_payment_complete_method",
+      "testid": "payment-complete-method",
+      "app": "cd",
+      "label_ko": "결제 수단",
+      "assert_type": "exact"
+    },
+    {
+      "key": "pos_slip_sequence",
+      "testid": "slip-sequence",
+      "app": "pos",
+      "label_ko": "주문 번호",
+      "assert_type": "numeric_fuzzy"
+    },
+    {
+      "key": "cd_payment_complete_headline",
+      "testid": "payment-complete-headline",
+      "app": "cd",
+      "label_ko": "손님 화면 완료",
+      "assert_type": "visible"
+    },
+    {
+      "key": "pos_receipt_card",
+      "testid": "receipt-card",
+      "app": "pos",
+      "label_ko": "영수증",
+      "assert_type": "visible"
+    }
+  ]
+}

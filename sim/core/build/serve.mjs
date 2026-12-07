@@ -31,6 +31,7 @@
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
@@ -125,6 +126,29 @@ const INBOX_DIR = process.env.SIM_INBOX
   : path.resolve(HOME, 'curiocity-live/sim-inbox');
 const SIM_CHANNEL_ON = (process.env.SIM_CHANNEL ?? '').trim().toLowerCase() !== 'off';
 
+// M0-1207-P §D: 세션 토큰 — 서버 시작 때 1회 생성. 셸 HTML 에 주입.
+//   bump · approvals POST 는 x-sim-token 헤더 필수 (403).
+//   SIM_SESSION_TOKEN env 로 외부에서 고정도 가능 (테스트 전용).
+const SIM_SESSION_TOKEN = process.env.SIM_SESSION_TOKEN
+  ? String(process.env.SIM_SESSION_TOKEN)
+  : crypto.randomBytes(16).toString('hex');
+
+function _tokenOk(req) {
+  const h = (req.headers['x-sim-token'] || req.headers['X-Sim-Token']);
+  if (!h) return false;
+  const given = Array.isArray(h) ? h[0] : String(h);
+  // 길이 다르면 timingSafeEqual 가 throw — 미리 거름.
+  if (given.length !== SIM_SESSION_TOKEN.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(SIM_SESSION_TOKEN));
+  } catch { return false; }
+}
+
+function _reject403(res) {
+  res.writeHead(403, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+  res.end(JSON.stringify({ ok: false, error: 'session_token_required', note: '셸 밖에서는 호출할 수 없습니다 (x-sim-token 헤더 필요)' }));
+}
+
 if (!fs.existsSync(OUT_DIR)) {
   console.error(`[serve] 출력 디렉토리 없음: ${OUT_DIR}`);
   console.error(`[serve] 먼저 실행: node sim/core/build/assemble.mjs ${path.relative(REPO_ROOT, APP_DIR)}`);
@@ -218,6 +242,23 @@ function buildBootstrapScript(laneId) {
   for (var i=0;i<E.length;i++) try { localStorage.setItem(E[i][0], E[i][1]); } catch(_) {}
 } catch(_) {} })();
 </script>`;
+}
+
+// M0-1207-P §D: 셸 HTML 서빙 시 window.__sim_session_token__ 를 </head> 바로 앞에 주입.
+//   인라인 스크립트 한 줄 — 셸 app.js 가 postJson 에서 x-sim-token 헤더로 실어 보냄.
+function _serveShellIndex(res, filePath) {
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return false;
+  let html = fs.readFileSync(filePath, 'utf8');
+  const payload = JSON.stringify(SIM_SESSION_TOKEN);
+  const inject = `<script>window.__sim_session_token__ = ${payload};</script>`;
+  if (html.includes('</head>')) {
+    html = html.replace('</head>', inject + '</head>');
+  } else {
+    html = inject + html;
+  }
+  res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+  res.end(html);
+  return true;
 }
 
 function serveLaneIndex(res, filePath, laneId) {
@@ -723,6 +764,9 @@ const server = http.createServer(async (req, res) => {
     }
     // v-lite R3 §[REQ 3·4]: 활성 변경 건 블록 — 없으면 null.
     const activeChange = getActiveChangeBlock();
+    // M0-1207-P §A: 앱별 정답 값 후보 목록 — expected-candidates.json 있으면 그대로 전달.
+    //   A4 — 코어는 앱 모름. 셸이 이 목록을 iframe 에 질의해 값 수집.
+    const expectedCandidates = safeReadJson(path.join(APP_DIR, 'expected-candidates.json')) ?? null;
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({
       config: CONFIG,
@@ -737,6 +781,9 @@ const server = http.createServer(async (req, res) => {
       action_map: actionMap,
       approved_traces: approvedTraces,
       active_change: activeChange,
+      expected_candidates: expectedCandidates,
+      // M0-1207-P §D: 셸 밖 호출 차단용 토큰. 로컬 호스트 전용 · approvals · bump POST 에 필수.
+      session_token: SIM_SESSION_TOKEN,
     }));
     return;
   }
@@ -830,6 +877,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (method === 'POST' && urlPath === '/sim/approvals') {
+    // M0-1207-P §D: 토큰 필수.
+    if (!_tokenOk(req)) { _reject403(res); return; }
     const body = await readBody(req);
     // v-lite R3 §[REQ 2]: 말풍선이 있는 경로는 서버가 거절 (화면에서 막혔더라도 우회 요청 대비).
     const incomingBubbles = Array.isArray(body?.bubbles) ? body.bubbles : [];
@@ -958,6 +1007,8 @@ const server = http.createServer(async (req, res) => {
   }
   // POST /sim/expected/:pathId/bump — Kyu 클릭 전용 (셸에서만 호출)
   if (method === 'POST' && urlPath.startsWith('/sim/expected/') && urlPath.endsWith('/bump')) {
+    // M0-1207-P §D: R0-1207-L 지적 — 셸 밖 호출 차단. 토큰 없으면 403.
+    if (!_tokenOk(req)) { _reject403(res); return; }
     const inner = urlPath.slice('/sim/expected/'.length, -'/bump'.length);
     const pathIdRaw = inner.split('/')[0];
     if (!pathIdRaw) {
@@ -1166,15 +1217,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 루트 → 셸(설계심)
+  // 루트 → 셸(설계심) · M0-1207-P §D: HTML 에 세션 토큰 주입.
   if (urlPath === '/' || urlPath === '') {
-    if (serveFile(res, path.join(OUT_DIR, 'shell', 'index.html'))) return;
+    if (_serveShellIndex(res, path.join(OUT_DIR, 'shell', 'index.html'))) return;
   }
   // 셸 자산
   if (urlPath.startsWith('/shell/') || urlPath === '/shell') {
     const sub = urlPath.replace(/^\/shell/, '') || '/index.html';
     const f = safeJoin(path.join(OUT_DIR, 'shell'), sub);
-    if (f && serveFile(res, f)) return;
+    // M0-1207-P §D: /shell/index.html 접근도 셸 진입으로 간주 — 토큰 주입.
+    if (f && f.endsWith('/index.html')) {
+      if (_serveShellIndex(res, f)) return;
+    } else if (f && serveFile(res, f)) return;
   }
   // Shell JS assets — app.js + R-0 분할 파일(state.js · renderer.js · ui.js).
   if (/^\/(?:app|state|renderer|ui)\.js$/.test(urlPath)) {
