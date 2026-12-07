@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
+import { displayWidth, padEndWidth, stripAnsi, truncateWidth, truncateAnsiWidth } from './text-width.mjs';
 
 const C = {
   reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m',
@@ -779,7 +779,7 @@ function _fmtStepStr(prompt, spinner) {
     const label = prompt.stepLabel ?? '?';
     const timeStr = fmtMins(prompt.stepMins);
     return _spinnerActive(prompt)
-      ? `${prompt.stepNum}(${label} ${spinner} ${timeStr})`
+      ? `${prompt.stepNum}(${label} ${C.green}${spinner}${C.reset} ${timeStr})`
       : `${prompt.stepNum}(${label} ${timeStr})`;
   }
   if (prompt.claimState === 'started') return '시작중';
@@ -865,7 +865,7 @@ export function renderUnifiedReqRow(rowSpec, { W = 120, nowMs = Date.now(), spin
   const mtCell    = (mtStr || '').padEnd(UCOL.MT);
   const prmptCell = padEndWidth(truncateWidth(prmptStr, UCOL.PRMPT), UCOL.PRMPT);
   const ctgrCell  = padEndWidth(truncateWidth(ctgrStr,  UCOL.CTGR),  UCOL.CTGR);
-  const stepCell  = padEndWidth(truncateWidth(stepStr,  UCOL.STEP),  UCOL.STEP);
+  const stepCell  = padEndWidth(truncateAnsiWidth(stepStr, UCOL.STEP), UCOL.STEP);
   const prCell    = padEndWidth(prStr,                  UCOL.PR);
   const desc      = truncateWidth(descRaw, descW);
 
