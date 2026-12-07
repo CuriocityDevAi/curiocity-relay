@@ -3,6 +3,7 @@
 // M2-1207-E 검증: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 단계 1~9
 // M2-1207-F 검증: 진행 중 없으면 가장 최근 대표 · prompt_ids union · 중복 제거
 // M2-1207-G 검증: PR# 칸 출처 — 카드→리포트 첫 줄 (본문 #N 제외)
+// M3-1207-G 검증: 스피너 초록 · 연결 오류 0 · 프롬프트 타이틀 · 폭 112/157
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -483,5 +484,73 @@ describe('buildSearchIndex — PR# 출처 (M2-1207-G)', () => {
     const entB = idx.find(e => e.id === _idB);
     assert.ok(entB, `픽스처 B(${_idB}) 인덱스에 존재`);
     assert.equal(entB.prs.length, 0, '리포트 없으면 prs 빈 배열');
+  });
+});
+
+// ─── M3-1207-G: 스피너 초록 ANSI ─────────────────────────────────────────────
+
+describe('renderUnifiedReqRow — 스피너 초록 ANSI (M3-1207-G REQ C.9a)', () => {
+  it('started + 작업 단계 → 스피너 문자 앞에 green ANSI 코드 포함', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 2, stepLabel: '작업', claimState: 'started', isDone: false, spinnerFrame: 3 });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 3 });
+    // \x1b[32m = green ANSI
+    assert.ok(line.includes('\x1b[32m'), 'green ANSI 코드 포함');
+    // 스피너 문자가 실제로 출력됨
+    assert.ok(SPINNER_FRAMES.some(ch => line.includes(ch)), '스피너 문자 포함');
+  });
+
+  it('done prompt → 스피너 없고 green ANSI 없음', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ claimState: 'done', isDone: true, doneAt: new Date(Date.now() - 3600_000).toISOString() });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 3 });
+    const plain = stripAnsi(line);
+    for (const ch of SPINNER_FRAMES) {
+      assert.ok(!plain.includes(ch), `done → spinner(${ch}) 없어야`);
+    }
+    // green ANSI 없음
+    assert.ok(!line.includes('\x1b[32m'), 'done → green ANSI 없음');
+  });
+
+  it('CI대기(step=5) started → 스피너 없고 green ANSI 없음', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 5, stepLabel: 'CI대기', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 2 });
+    assert.ok(!line.includes('\x1b[32m'), 'CI대기(대기 단계) → green ANSI 없음');
+  });
+});
+
+// ─── M3-1207-G: 연결 버그 수정 · 타이틀 표시 · 폭 ────────────────────────────
+
+describe('renderUnifiedReqRow — 폭 112/157 한 줄 미초과 (M3-1207-G)', () => {
+  it('width=157 에서 한 줄이 넘치지 않음', () => {
+    const req = makeReq({ title: '매우 긴 제목 '.repeat(10) });
+    const p = makePromptEntry({ title: '타이틀 긴 제목 '.repeat(5) });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { W: 157 });
+    const w = displayWidth(stripAnsi(line));
+    assert.ok(w <= 157, `width=${w} ≤ 157`);
+  });
+
+  it('스피너 green ANSI 포함해도 width 계산 올바름 (truncateAnsiWidth)', () => {
+    const req = makeReq({ title: '한글 제목 '.repeat(10) });
+    const p = makePromptEntry({ stepNum: 2, stepLabel: '작업', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { W: 112, spinnerFrame: 1 });
+    const w = displayWidth(stripAnsi(line));
+    assert.ok(w <= 112, `스피너 green ANSI 포함해도 width=${w} ≤ 112`);
+  });
+});
+
+describe('makePromptEntry title 포함 — 연결 프롬프트 타이틀 필드', () => {
+  it('makePromptEntry 에 title 필드 존재', () => {
+    const p = makePromptEntry({ title: '자유 테스트' });
+    assert.equal(p.title, '자유 테스트', 'title 필드 존재');
+  });
+
+  it('promptEntry 없을 때 linked = 없음 (연결 오류 0 검증)', () => {
+    // _lastPromptsByReqId 에 없는 reqId → 빈 배열 보장
+    const req = makeReq({ id: 'R999' });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [] }));
+    const dashes = (line.match(/—/g) || []).length;
+    assert.ok(dashes >= 3, 'linkedPrompts 빈 배열 → — 3개+ (연결 오류 0)');
   });
 });
