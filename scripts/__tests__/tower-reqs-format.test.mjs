@@ -1,11 +1,12 @@
 // scripts/__tests__/tower-reqs-format.test.mjs
 // M2-1207-D 검증: 칸 8개 통합 행 · 완료/대체됨 숨김 · 한글 검색 · 폭 테스트
+// M2-1207-E 검증: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 단계 1~9
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   renderUnifiedReqRow, UCOL, UNIFIED_ROW_FIXED_W, SPINNER_FRAMES,
-  computeShownReqsCount, renderReqsSection,
+  computeShownReqsCount, renderReqsSection, extractReqRefsFromText, SPINNER_WAIT_STEPS,
 } from '../watch/reqs-view.mjs';
 import { searchIndex, buildSearchIndex, renderSearchResult } from '../tower.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
@@ -228,5 +229,139 @@ describe('renderSearchResult — unified row 형식', () => {
     const result = { entry, matchType: 'exact' };
     const line = stripAnsi(renderSearchResult(result, 120));
     assert.ok(line.includes('M0-1206-A'), 'PRMPT 에 prompt ID');
+  });
+});
+
+// ─── M2-1207-E: 연결 근거 원장 대사 줄만 ────────────────────────────────────────
+
+describe('extractReqRefsFromText — 원장 대사 줄만 연결', () => {
+  it('원장 대사: 줄 R번호만 추출', () => {
+    const body = [
+      'M2-1207-D',
+      '모델: sonnet',
+      '원장 대사: R080 · R081',
+      '',
+      '## 본문 예시',
+      '아래 R074 · R001(12-01) 예시 표는 연결 근거 아님',
+    ].join('\n');
+    const refs = extractReqRefsFromText(body);
+    assert.ok(refs.has('R080'), 'R080 포함');
+    assert.ok(refs.has('R081'), 'R081 포함');
+    assert.ok(!refs.has('R074'), '본문 예시 R074 미포함');
+    assert.ok(!refs.has('R001'), '본문 예시 R001 미포함');
+  });
+
+  it('원장 대사: 줄 없으면 빈 Set', () => {
+    const body = '## 본문만\nR001 · R002\n참조 R074';
+    const refs = extractReqRefsFromText(body);
+    assert.equal(refs.size, 0, '원장 대사 없으면 빈 Set');
+  });
+
+  it('원장 대사: 줄이 10줄 안에 있어야 함', () => {
+    const many = Array.from({ length: 11 }, (_, i) => `줄${i}`).join('\n');
+    const body = many + '\n원장 대사: R099';
+    const refs = extractReqRefsFromText(body);
+    assert.ok(!refs.has('R099'), '10줄 밖 원장 대사 무시');
+  });
+});
+
+// ─── M2-1207-E: 스피너 판정 표 ──────────────────────────────────────────────
+
+describe('SPINNER_WAIT_STEPS — 대기 단계 목록', () => {
+  it('step 1(큐)·step 5(CI대기)가 대기 단계에 포함', () => {
+    assert.ok(SPINNER_WAIT_STEPS.has(1), 'step 1 = 큐 대기');
+    assert.ok(SPINNER_WAIT_STEPS.has(5), 'step 5 = CI 대기');
+  });
+
+  it('step 2(작업)·6(CI실행)·8(리뷰)는 대기 단계 아님', () => {
+    assert.ok(!SPINNER_WAIT_STEPS.has(2), 'step 2 = 작업 (회전)');
+    assert.ok(!SPINNER_WAIT_STEPS.has(6), 'step 6 = CI실행 (회전)');
+    assert.ok(!SPINNER_WAIT_STEPS.has(8), 'step 8 = 리뷰 (회전)');
+  });
+});
+
+describe('renderUnifiedReqRow — 스피너 모든 진행 단계', () => {
+  it('리뷰(step=8) started → 스피너 표시', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 8, stepLabel: '리뷰', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 });
+    assert.ok(SPINNER_FRAMES.some(ch => line.includes(ch)), '리뷰 started → spinner');
+  });
+
+  it('머지(step=9) started → 스피너 표시', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 9, stepLabel: '머지', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 });
+    assert.ok(SPINNER_FRAMES.some(ch => line.includes(ch)), '머지 started → spinner');
+  });
+
+  it('큐 대기(step=1) started → 스피너 없음', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 1, stepLabel: '큐', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 });
+    const plain = stripAnsi(line);
+    for (const ch of SPINNER_FRAMES) {
+      assert.ok(!plain.includes(ch), `큐 대기 → spinner(${ch}) 없어야`);
+    }
+  });
+
+  it('CI대기(step=5) started → 스피너 없음', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: 5, stepLabel: 'CI대기', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 });
+    const plain = stripAnsi(line);
+    for (const ch of SPINNER_FRAMES) {
+      assert.ok(!plain.includes(ch), `CI대기 → spinner(${ch}) 없어야`);
+    }
+  });
+});
+
+// ─── M2-1207-E: 단계 1~9 범위 외 없음 ───────────────────────────────────────
+
+describe('renderUnifiedReqRow — 단계 번호 1~9 범위', () => {
+  it('done prompt → 10 없음 (범위 밖)', () => {
+    const req = makeReq();
+    const p = makePromptEntry({
+      claimState: 'done', isDone: true,
+      stepNum: 9,
+      doneAt: new Date(Date.now() - 3600_000).toISOString(),
+    });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 }));
+    assert.ok(!line.includes('10('), 'done → 10 없음');
+  });
+
+  it('done prompt stepNum null → ✓(Done ...) 형식', () => {
+    const req = makeReq();
+    const p = makePromptEntry({
+      claimState: 'done', isDone: true, stepNum: null,
+      doneAt: new Date(Date.now() - 600_000).toISOString(),
+    });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 }));
+    assert.ok(line.includes('✓(Done'), 'stepNum null + done → ✓(Done...)');
+  });
+
+  it('stepNum null + started → ?(진행중) 없음, 시작중 표시', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ stepNum: null, claimState: 'started', isDone: false });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 }));
+    assert.ok(!line.includes('?(진행중)'), '?(진행중) 미표시');
+    assert.ok(line.includes('시작중'), '시작중 표시');
+  });
+});
+
+// ─── M2-1207-E: 머리줄 재언급 N! ────────────────────────────────────────────
+
+describe('renderReqsSection — 머리줄 재언급 N!', () => {
+  it('🔴 없고 재언급 N! 표시', () => {
+    const data = {
+      ok: true,
+      reqs: [makeReq({ id: 'R001', state_manual: null, redot_count: 3 })],
+      events: [], issuedIds: new Map(), linkedPrIds: new Set(),
+      ledgerSha: null, ledgerAtMs: null, lastIssueAtMs: null, preTransferMissing: 0,
+    };
+    const lines = renderReqsSection({ data, allJson: null, nowMs: Date.now(), termW: 120 });
+    const header = stripAnsi(lines[0]);
+    assert.ok(!header.includes('🔴'), '이모지 🔴 없음');
+    assert.ok(header.includes('재언급 3!'), '재언급 3! 표시');
   });
 });

@@ -1,6 +1,7 @@
 // scripts/watch/reqs-view.mjs — M0-1202-C / M0-1202-G (ci-watch 요구 구역 R3+R4+R6)
 // plan: plans/ci-watch-reqs-20261202.md §7 + 승인 시안 요소 (Kyu 16:49 · 16:54)
 // M2-1207-D: 칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷
+// M2-1207-E: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 재언급 N! · 단계 1~9
 //
 // 데이터 실존 원칙(Kyu 16:17):
 //   - 원장(ledger/reqs.jsonl + reqs-events.jsonl) 에서만 읽는다.
@@ -24,8 +25,12 @@ const col = (t, ...codes) => codes.join('') + t + C.reset;
 export const REQS_DEFAULT_ROWS = 8;
 // 이관 범위: 11-30 이후 (plan §8)
 export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
-// M2-1207-D: braille 스피너 — 실제로 돌 때(허브 작업 중·CI실행 중)만 표시
+// M2-1207-D: braille 스피너
 export const SPINNER_FRAMES = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
+
+// M2-1207-E: 스피너 판정 표 — "대기" 단계(1=큐·5=CI대기)는 멈춤, 나머지 started 는 회전
+// 사용: _spinnerActive(prompt) 에서 참조
+export const SPINNER_WAIT_STEPS = new Set([1, 5]); // 멈춤 단계
 
 // 통합 행 칸 폭 (디스플레이 폭 기준)
 // REQ(MM-DD)  PX  MT  PRMPT  CTGR  STEP  PR#  DESC
@@ -111,16 +116,20 @@ export function scanIssuedIds(repoRoot) {
 }
 
 // M2-1203-H: 프롬프트 본문에서 R-ref 추출 (범위 R001~R034 + 단독 R번호).
+// M2-1207-E: 연결 근거 = 첫 10줄의 '원장 대사:' 줄 R번호만 (본문 예시·표 무시)
 export function extractReqRefsFromText(text) {
   const refs = new Set();
-  for (const m of String(text).matchAll(/R(\d{3})~R(\d{3})/g)) {
+  const lines = String(text).split(/\r?\n/).slice(0, 10);
+  const ledgerLine = lines.find(l => /^원장 대사:/.test(l.trim()));
+  if (!ledgerLine) return refs;
+  for (const m of ledgerLine.matchAll(/R(\d{3})~R(\d{3})/g)) {
     const start = parseInt(m[1], 10);
     const end   = parseInt(m[2], 10);
     for (let i = start; i <= Math.min(end, start + 50); i++) {
       refs.add('R' + String(i).padStart(3, '0'));
     }
   }
-  for (const m of String(text).matchAll(/\bR(\d{3})\b/g)) {
+  for (const m of ledgerLine.matchAll(/\bR(\d{3})\b/g)) {
     refs.add('R' + m[1]);
   }
   return refs;
@@ -433,7 +442,7 @@ export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, no
     `미완 ${미완}`,
     `미발부 ${미발부}`,
     `보류 ${보류}`,
-    `🔴 ${redot}`,
+    `재언급 ${redot}!`,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
   // M2-1203-H: 전체=1, 각 분류=2~N 으로 항상 표시
@@ -736,18 +745,23 @@ function pickRepPrompt(prompts) {
   return { rep: ordered[0] ?? null, rest: ordered.slice(1) };
 }
 
+// M2-1207-E: 판정 표 — 대기 단계(1=큐·5=CI대기)에서 started 여도 멈춤; CI실행(6)은 무조건 회전.
 function _spinnerActive(prompt) {
-  if (!prompt) return false;
-  if (prompt.claimState === 'started' && !prompt.isDone) return true;
-  if (prompt.stepNum === 6) return true; // CI실행
-  return false;
+  if (!prompt || prompt.isDone) return false;
+  if (prompt.stepNum === 6) return true; // CI실행 무조건 회전
+  if (prompt.claimState !== 'started') return false;
+  if (prompt.stepNum != null && SPINNER_WAIT_STEPS.has(prompt.stepNum)) return false;
+  return true; // 그 외 started → 회전 (작업·리포트·PR·CI결과·리뷰·머지)
 }
 
 function _fmtStepStr(prompt, spinner) {
   if (!prompt) return '—';
   if (prompt.isDone && prompt.doneAt) {
     const elapsed = Math.round((Date.now() - new Date(prompt.doneAt).getTime()) / 60_000);
-    return `10(Done ${fmtMins(elapsed)})`;
+    // M2-1207-E: 단계는 1~9 — isDone 이면 마지막 단계(stepNum) 그대로, 미상이면 '✓'
+    const stepMark = (prompt.stepNum != null && prompt.stepNum >= 1 && prompt.stepNum <= 9)
+      ? prompt.stepNum : '✓';
+    return `${stepMark}(Done ${fmtMins(elapsed)})`;
   }
   if (prompt.stepNum != null) {
     const label = prompt.stepLabel ?? '?';
@@ -756,7 +770,7 @@ function _fmtStepStr(prompt, spinner) {
       ? `${prompt.stepNum}(${label} ${spinner} ${timeStr})`
       : `${prompt.stepNum}(${label} ${timeStr})`;
   }
-  if (prompt.claimState === 'started') return '?(진행중)';
+  if (prompt.claimState === 'started') return '시작중';
   return '—';
 }
 
