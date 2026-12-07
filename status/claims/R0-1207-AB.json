@@ -1,7 +1,7 @@
 {
   "id": "R0-1207-AB",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-07T11:01:30.794Z",
-  "note": "runner-v8.11.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1207-AB.log"
+  "state": "done",
+  "at": "2026-12-07T18:16:00.000Z",
+  "note": "APPROVE · 테스트 6/6 · 회귀 4/4 · 실측 6/6 · CI ✓ · 채널 도착 ✓"
 }
