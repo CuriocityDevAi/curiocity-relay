@@ -1,4 +1,5 @@
 // scripts/watch/runner-alerts.mjs  M1-1123-I · 러너 경보 판정 (순수 함수 · 단위 테스트 가능)
+// M2-1207-H: needs_human / git_conflict 분리 · computeHubAlerts 추가
 
 /**
  * @param {object|null} allJson  status/runners/all.json 파싱 결과
@@ -21,10 +22,16 @@ export function computeRunnerAlerts(allJson, { nowMs = Date.now(), aheadSinceMs 
 
   const gs = allJson.git_state;
   if (gs) {
-    // needs_human 또는 충돌 파일 존재
-    if (gs.needs_human || (gs.conflicted && gs.conflicted.length > 0)) {
-      const files = gs.conflicted && gs.conflicted.length > 0 ? ': ' + gs.conflicted.join(', ') : '';
-      alerts.push({ type: 'git_conflict', msg: `relay 충돌 · 사람 필요${files}` });
+    // M2-1207-H: needs_human (relay git 사람 개입 필요) 와 충돌 파일 존재를 별도 경보로 분리
+    if (gs.needs_human) {
+      const files = gs.needs_human_files && gs.needs_human_files.length > 0
+        ? ': ' + gs.needs_human_files.slice(0, 3).join(', ')
+        : (gs.conflicted && gs.conflicted.length > 0 ? ': ' + gs.conflicted.slice(0, 3).join(', ') : '');
+      alerts.push({ type: 'needs_human', msg: `러너 멈춤 · relay 사람 개입 필요${files}` });
+    }
+
+    if (gs.conflicted && gs.conflicted.length > 0) {
+      alerts.push({ type: 'git_conflict', msg: `relay 충돌 · 파일: ${gs.conflicted.slice(0, 3).join(', ')}` });
     }
 
     // ahead > 0 이 5분 넘게 지속
@@ -60,4 +67,22 @@ export function computeRunnerAlerts(allJson, { nowMs = Date.now(), aheadSinceMs 
   }
 
   return { alerts, aheadSinceMs: newAheadSinceMs };
+}
+
+/**
+ * 클레임 배열에서 허브 결정 대기(question state) 경보 판정.
+ * @param {Array<{id:string, hub:string, state:string, at:string}>} claims
+ * @returns {Array<{type:string, msg:string}>}
+ */
+export function computeHubAlerts(claims) {
+  const alerts = [];
+  for (const c of (claims || [])) {
+    if (c.state === 'question') {
+      alerts.push({
+        type: 'hub_question',
+        msg: `허브 결정 대기 · ${c.hub || '?'} · ${c.id}`,
+      });
+    }
+  }
+  return alerts;
 }
