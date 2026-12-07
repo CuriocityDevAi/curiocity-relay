@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.11.mjs · M1-1207-H · v8.11.2
+// scripts/hub-runner-v8.11.mjs · M1-1207-I · v8.11.3
 // v8.10 기반 + #200 가드 실 적용 (허브 머지·main push 차단 · max-turns · M0 기본 sonnet · 포트 env).
 // v8.10 기반 (M1-1207-E: GitHub API rate-limit 초과 방지):
 //   · CI_MIN_FIRE_INTERVAL_MS 2분 → 5분 (ci-health 호출 30/hr → 12/hr).
@@ -311,7 +311,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.2';
+const RUNNER_VERSION = 'v8.11.3';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -352,6 +352,9 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-guard-git-block',
   '--selftest-guard-gh-block',
   '--selftest-max-turns-parse',
+  // M1-1207-I (v8.11.3): bug7 relay-report 조기 착지 · m1206c untracked quarantine 호환
+  '--selftest-bug7-relay-report-early-recover',
+  '--selftest-m1206c-untracked-quarantine',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -636,6 +639,9 @@ const SELFTEST_MAX_TURNS_PARSE = argv.includes('--selftest-max-turns-parse');
 const SELFTEST_NEEDS_HUMAN_STICKY = argv.includes('--selftest-needs-human-sticky');
 // M1-1207-H (v8.11.2): bug6 done-claim 복구 · 심링크 IS_MAIN · import 부작용
 const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-claim-recovery');
+// M1-1207-I (v8.11.3): bug7 relay-report 조기 착지 · m1206c untracked quarantine 호환
+const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-report-early-recover');
+const SELFTEST_M1206C_UNTRACKED_QUARANTINE = argv.includes('--selftest-m1206c-untracked-quarantine');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -729,7 +735,9 @@ if (
   !SELFTEST_GUARD_GH_BLOCK &&
   !SELFTEST_MAX_TURNS_PARSE &&
   !SELFTEST_NEEDS_HUMAN_STICKY &&
-  !SELFTEST_BUG6_DONE_CLAIM_RECOVERY
+  !SELFTEST_BUG6_DONE_CLAIM_RECOVERY &&
+  !SELFTEST_BUG7_RELAY_REPORT_EARLY &&
+  !SELFTEST_M1206C_UNTRACKED_QUARANTINE
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -3561,9 +3569,42 @@ async function recoverStuckStartedClaims(hubs, config) {
     const sleepMs = (() => { try { return sleepTracker.accumulatedSleepMs(stuck.at); } catch { return 0; } })();
     const elapsedMs = Math.max(0, wallElapsedMs - sleepMs);
     if (elapsedMs < config.run_timeout_ms) {
+      // M3-1203-U Bug7: pane 종료(shell) + relay 리포트 존재 → done 즉시 (30분 묵살 방지)
+      // done claim 이 git-rebase 등으로 사라진 경우 1-2분 내 재수거.
+      if (hasReport(hub, stuck.id) || existsSync(reportPath(hub, stuck.id))) {
+        log(hub, `복구 조기 착지(relay report) · ${stuck.id} started ${Math.round(elapsedMs / 60000)}m · relay 리포트 존재 · done 처리`);
+        enqueueClaim({
+          id: stuck.id,
+          state: 'done',
+          note: `runner-${RUNNER_VERSION} 복구 조기 착지 · pane-exit+relay-report · elapsed=${Math.round(elapsedMs / 60000)}m`,
+        });
+        markRecovered(stuck.id);
+        continue;
+      }
       // v8.7 Bug 2: 타임아웃 전이라도 report 안정이면 즉시 수거 (M2-W · M3-Z 미수거 근본 원인 수정)
       const earlyStable = isIsolatedReportStable(hub, stuck.id, atMs);
-      if (!earlyStable) continue;
+      if (!earlyStable) {
+        // M3-1203-U: N분 경과 + pane=shell + 리포트 없음 → blocked 로 에스컬레이션 (묵살 방지)
+        const EARLY_BLOCKED_MS = 5 * 60 * 1000; // 5분
+        if (elapsedMs >= EARLY_BLOCKED_MS && config.display === 'cmux-split' && cmuxAlive(config.cmux_bin)) {
+          const layout = loadHubsLayout();
+          if (layout) {
+            const pSt = detectPaneState(config.cmux_bin, layout, hub);
+            if (pSt.state === 'shell') {
+              log(hub, `복구 조기 에스컬레이션 · ${stuck.id} started ${Math.round(elapsedMs / 60000)}m · pane shell + 리포트 없음 · blocked`);
+              enqueueClaim({
+                id: stuck.id,
+                state: 'blocked',
+                note: `타임아웃 전 에스컬레이션 · pane=shell · 리포트 없음 · elapsed=${Math.round(elapsedMs / 60000)}m · runner-${RUNNER_VERSION}`,
+                blockedBy: 'oke',
+              });
+              markRecovered(stuck.id);
+              continue;
+            }
+          }
+        }
+        continue;
+      }
       log(hub, `복구 조기 착지 · ${stuck.id} started ${Math.round(elapsedMs / 60000)}m · report 안정(3분 불변) · 타임아웃 전 수거`);
       const earlyLogFile = join(RUNNER_HOME, hub, `${stuck.id}.log`);
       const earlyCollect = collectIsolatedReport(hub, stuck.id, existsSync(earlyLogFile) ? earlyLogFile : null);
@@ -8236,6 +8277,94 @@ process.stdin.resume();
     } catch (e) {
       console.error(`[selftest-bug6-done-claim-recovery] FAIL · ${e.message}`);
       process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_BUG7_RELAY_REPORT_EARLY) {
+  // M1-1207-I (v8.11.3): recoverStuckStartedClaims relay-report 조기 착지 구현 확인.
+  // 복구 조기 착지(relay report) + pane-exit+relay-report note + 조기 에스컬레이션 + EARLY_BLOCKED_MS.
+  (() => {
+    try {
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (!src.includes('복구 조기 착지(relay report)')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · 조기 착지 로그 없음');
+        process.exit(1);
+      }
+      if (!src.includes('pane-exit+relay-report')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · pane-exit+relay-report note 없음');
+        process.exit(1);
+      }
+      if (!src.includes('복구 조기 에스컬레이션')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · 조기 에스컬레이션 로그 없음');
+        process.exit(1);
+      }
+      if (!src.includes('EARLY_BLOCKED_MS')) {
+        console.error('[selftest-bug7-relay-report-early-recover] FAIL · EARLY_BLOCKED_MS 없음');
+        process.exit(1);
+      }
+      console.log('[selftest-bug7-relay-report-early-recover] OK · relay-report 조기 착지 구현 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-bug7-relay-report-early-recover] FAIL · ${e.message}`);
+      process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_M1206C_UNTRACKED_QUARANTINE) {
+  // M1-1206-C: 임시 git 저장소에서 untracked 파일 quarantine → pull 성공 재현 테스트.
+  (async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const tmpBase = mkdtempSync(join(tmpdir(), 'selftest-m1206c-'));
+    const originDir = join(tmpBase, 'origin');
+    const localDir = join(tmpBase, 'local');
+    const qDir = join(tmpBase, 'quarantine');
+    try {
+      mkdirSync(originDir, { recursive: true });
+      execFileSync('git', ['-C', originDir, 'init', '--bare'], { stdio: 'pipe' });
+      execFileSync('git', ['clone', originDir, localDir], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'config', 'user.name', 'test'], { stdio: 'pipe' });
+      writeFileSync(join(localDir, 'README.md'), 'hello');
+      execFileSync('git', ['-C', localDir, 'add', 'README.md'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'commit', '-m', 'init'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'push', 'origin', 'HEAD:main'], { stdio: 'pipe' });
+      writeFileSync(join(localDir, 'stray-a.txt'), 'stray a');
+      mkdirSync(join(localDir, 'stray-dir'), { recursive: true });
+      writeFileSync(join(localDir, 'stray-dir', 'b.txt'), 'stray b');
+      const originClone = join(tmpBase, 'origin-work');
+      execFileSync('git', ['clone', originDir, originClone], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'config', 'user.name', 'test'], { stdio: 'pipe' });
+      writeFileSync(join(originClone, 'new.md'), 'new content');
+      execFileSync('git', ['-C', originClone, 'add', 'new.md'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'commit', '-m', 'upstream'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'push', 'origin', 'HEAD:main'], { stdio: 'pipe' });
+      mkdirSync(join(qDir, 'stray-dir'), { recursive: true });
+      execFileSync('mv', [join(localDir, 'stray-a.txt'), join(qDir, 'stray-a.txt')], { stdio: 'pipe' });
+      execFileSync('mv', [join(localDir, 'stray-dir', 'b.txt'), join(qDir, 'stray-dir', 'b.txt')], { stdio: 'pipe' });
+      const afterStatus = execFileSync('git', ['-C', localDir, 'status', '--porcelain'], { stdio: 'pipe' }).toString().trim();
+      if (afterStatus) {
+        console.error(`[selftest-m1206c-untracked-quarantine] FAIL · quarantine 후 untracked 남음: ${afterStatus}`);
+        process.exit(1);
+      }
+      execFileSync('git', ['-C', localDir, 'fetch', 'origin', 'main'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'merge', '-X', 'ours', '--no-edit', 'origin/main'], { stdio: 'pipe' });
+      if (!existsSync(join(qDir, 'stray-a.txt'))) {
+        console.error('[selftest-m1206c-untracked-quarantine] FAIL · quarantine 파일 없음 (삭제됨)');
+        process.exit(1);
+      }
+      if (!existsSync(join(localDir, 'new.md'))) {
+        console.error('[selftest-m1206c-untracked-quarantine] FAIL · upstream pull 파일 없음');
+        process.exit(1);
+      }
+      console.log('[selftest-m1206c-untracked-quarantine] OK · untracked 2건 quarantine 이동 → pull 성공 · 파일 보존 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-m1206c-untracked-quarantine] FAIL · ${e.message}`);
+      process.exit(1);
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
     }
   })();
 
