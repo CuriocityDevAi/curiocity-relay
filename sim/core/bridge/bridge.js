@@ -180,6 +180,14 @@
       Object.assign(nameMap, msg.names ?? {});
     }
 
+    // R057 · M0-1207-O: 화면 전환 감지 시 셸이 보내는 선택 초기화 메시지.
+    if (msg.type === 'sim:clear-sel') {
+      selectedItems.forEach(({ outline }) => outline.remove());
+      selectedItems.clear();
+      emitSelect();
+      return;
+    }
+
     // M0-1207-G: 말풍선 저장 시 프레임 스샷 요청.
     if (msg.type === 'sim:request-shot') {
       const bubbleId = msg.bubbleId;
@@ -379,6 +387,8 @@
 
   document.addEventListener('click', (ev) => {
     if (ev._simReplay) return;
+    // R083 · M0-1207-O: 프로그램 자동 클릭(카운트다운 자동 제출 등)은 isTrusted=false 이므로 기록 제외.
+    if (!ev.isTrusted) return;
     recordUi('click', ev.target);
   }, true);
 
@@ -487,7 +497,8 @@
   function addOutline(el) {
     const rect = getItemRect(el);
     const div = document.createElement('div');
-    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:3px solid #FFD600;outline-offset:-2px;pointer-events:none;z-index:1000000;box-sizing:border-box;`;
+    // R086 · M0-1207-O: 굵은 테두리(3px) + 외부 그림자 + 반투명 채움 → 주황 배경에서도 식별 가능.
+    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:3px solid #FFD600;outline-offset:-2px;box-shadow:0 0 0 2px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(0,0,0,0.3);background:rgba(255,214,0,0.12);pointer-events:none;z-index:1000000;box-sizing:border-box;`;
     overlayEl.appendChild(div);
     return div;
   }

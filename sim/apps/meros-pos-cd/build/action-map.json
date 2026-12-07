@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "generated_at": "2026-12-03T16:03:30Z",
+  "generated_at": "2026-12-07T07:25:59Z",
   "screen_count": 24,
   "screens": [
     {
@@ -747,7 +747,7 @@
         {
           "id": "cd.keypad.number_keys",
           "number": "C3.1",
-          "name": "Number keys",
+          "name": "Enter phone number",
           "members": [
             "cd.keypad.digit_0",
             "cd.keypad.digit_1",

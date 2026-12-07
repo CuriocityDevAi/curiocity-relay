@@ -444,7 +444,7 @@ screens:
     action_groups:
       - id: cd.keypad.number_keys
         number: 'C3.1'
-        name: Number keys
+        name: Enter phone number
         members: [cd.keypad.digit_0, cd.keypad.digit_1, cd.keypad.digit_2, cd.keypad.digit_3, cd.keypad.digit_4, cd.keypad.digit_5, cd.keypad.digit_6, cd.keypad.digit_7, cd.keypad.digit_8, cd.keypad.digit_9]
     actions:
       - id: cd.keypad.digit_0
