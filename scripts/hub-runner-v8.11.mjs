@@ -220,6 +220,8 @@ import {
 } from './lib/main-guard.mjs';
 import { safeRunnerPush, createGit as safePushCreateGit } from './lib/safe-push.mjs';
 import { retryDelayMs, MAX_CLAIM_RETRIES, readExitFile, exitFileToState } from './lib/claim-retry.mjs';
+// M1-1207-K: 러너 시작 때 orphan started claim 정리 (리포트 있으면 done · 없으면 blocked).
+import { scanOrphanStartedClaims } from './lib/orphan-claim-recovery.mjs';
 import { detectUsageLimitInScreen } from './lib/usage-limit.mjs';
 // M2-1129-H (v8.3.9): ci-health push 전 fetch · claim push 거절 시 복구(fetch+reset+reapply 최대 3회) · claim-push-failed 경보.
 // M2-1129-D (v8.3.8): 로그인 풀림 즉시 감지 · 중간 보고 리포트 필터 · pane busy 판정 확장.
@@ -320,7 +322,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.4';
+const RUNNER_VERSION = 'v8.11.5';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -1717,6 +1719,25 @@ function loadPendingClaimRetries() {
   }
 }
 
+// M1-1207-K: claim push 재시도 소진 시 relay 에 1줄 경보. commit/push 는 다음 heartbeat 가 묶음.
+//   파일: status/alerts/claim-push-exhausted.jsonl (append-only · 1줄 1건).
+function writeClaimExhaustedAlert({ id, state, note, retries }) {
+  const alertsDir = join(REPO_ROOT, 'status', 'alerts');
+  try { mkdirSync(alertsDir, { recursive: true }); } catch { /* noop */ }
+  const line = JSON.stringify({
+    at: ts(),
+    runner: RUNNER_VERSION,
+    id,
+    state,
+    retries,
+    note: (note || '').slice(0, 200),
+  }) + '\n';
+  const f = join(alertsDir, 'claim-push-exhausted.jsonl');
+  try { appendFileSync(f, line); } catch { /* noop */ }
+  try { git(['add', '--', 'status/alerts/claim-push-exhausted.jsonl']); } catch { /* noop */ }
+  log('claim', `[exhausted-alert] 기록 · ${id} ${state} · ${f}`);
+}
+
 async function drainClaimQueue() {
   if (processingClaim) return;
   processingClaim = true;
@@ -1829,6 +1850,9 @@ async function runClaim(op) {
       }, delay);
     } else {
       log('claim', `claim 최종 실패 · ${id} · ${MAX_CLAIM_RETRIES}회 소진`);
+      // M1-1207-K: 재시도 소진 시 relay 에 1줄 경보 — 사람이 수동 복구 판단 가능.
+      try { writeClaimExhaustedAlert({ id, state, note: note || '', retries: MAX_CLAIM_RETRIES }); }
+      catch (e) { log('claim', `exhausted-alert 쓰기 예외: ${e.message}`); }
     }
   }
 }
@@ -3828,6 +3852,69 @@ async function recoverStuckStartedClaims(hubs, config) {
   }
 }
 
+// M1-1207-K (v8.11.5): 러너 시작 때 orphan started claim 정리.
+//   recoverStuckStartedClaims 는 findStartedClaim 이 각 허브별 최신 1건만 돌려주므로
+//   orphan 이 여러 개 쌓이면 뒤쪽이 덮인다. 시작 때 한 번만 전체 스캔 → 리포트 있으면
+//   done, 없으면 blocked(orphan) 로 치환. 오늘 4건(M0-1207-R · M2-1207-K · M3-1207-K ·
+//   R0-1207-W) 가 다음 기동 때 자동 정리되도록 한다.
+//
+//   보호장치:
+//     · DRY_RUN 때는 스캔만 하고 enqueue 안 함 (로그로 미리 보기).
+//     · 한 번에 ORPHAN_RECOVER_MAX_PER_BOOT (기본 20건) 로 제한 — 역사적 축적분
+//       (현재 ~80건) 을 단일 기동에서 몰아 push 하지 않도록. newest 먼저.
+const ORPHAN_RECOVER_MAX_PER_BOOT = 20;
+async function recoverOrphanStartedClaimsAtStart() {
+  let decisions = [];
+  try {
+    decisions = scanOrphanStartedClaims({
+      claimsDir: CLAIMS_DIR,
+      hasReport: (hub, id) => hasReportAnyPath(hub, id),
+    });
+  } catch (e) {
+    log('orphan-recover', `스캔 예외: ${e.message}`);
+    return;
+  }
+  if (!decisions.length) return;
+  decisions.sort((a, b) => (b.atMs || 0) - (a.atMs || 0));
+  if (decisions.length > ORPHAN_RECOVER_MAX_PER_BOOT) {
+    log('orphan-recover', `orphan ${decisions.length}건 발견 — 최근 ${ORPHAN_RECOVER_MAX_PER_BOOT}건만 처리 (나머지는 다음 기동)`);
+    decisions = decisions.slice(0, ORPHAN_RECOVER_MAX_PER_BOOT);
+  } else {
+    log('orphan-recover', `시작 시 orphan started ${decisions.length}건 발견`);
+  }
+  if (DRY_RUN) {
+    for (const d of decisions) {
+      log('orphan-recover', `[dry-run] ${d.id} started → ${d.action} · ${d.reason} · elapsed=${d.elapsedMinutes}m`);
+    }
+    return;
+  }
+  for (const d of decisions) {
+    if (recoveryMarked(d.id)) continue;
+    if (d.action === 'done') {
+      log('orphan-recover', `${d.id} started → done · 리포트 존재 · elapsed=${d.elapsedMinutes}m`);
+      enqueueClaim({
+        id: d.id,
+        hub: d.hub,
+        state: 'done',
+        note: `runner-${RUNNER_VERSION} orphan-recover · 리포트 존재 · elapsed=${d.elapsedMinutes}m · recovered`,
+      });
+    } else {
+      log('orphan-recover', `${d.id} started → blocked(orphan) · 리포트 없음 · elapsed=${d.elapsedMinutes}m`);
+      enqueueClaim({
+        id: d.id,
+        hub: d.hub,
+        state: 'blocked',
+        note: `runner-${RUNNER_VERSION} orphan-recover · 리포트 없음 · elapsed=${d.elapsedMinutes}m · orphan`,
+        blockedBy: 'oke',
+      });
+    }
+    markRecovered(d.id);
+  }
+  try { await drainClaimQueue(); } catch (e) {
+    log('orphan-recover', `drain 예외: ${e.message}`);
+  }
+}
+
 // ---------- CI-WAIT (M1-1130-G) ----------
 //
 // 허브가 리포트 끝에 CI-WAIT 블록을 쓰면 러너가 done 대신 ci-wait 로 claim 을 올리고
@@ -5031,13 +5118,25 @@ async function tick(hubs) {
             clearPaneBusyRetry(item.id);
             clearPaneBusyExhausted(item.id);
             clearClaudeFgRetry(item.id);
-            enqueueClaim({
-              id: item.id,
-              state: 'blocked',
-              note: `timeout 60m · runner-${RUNNER_VERSION} cmux-split · pane 유지 (C-c + /exit 전송) · model=${model} · 로그: ${logFile}`,
-              blockedBy: 'oke',
-            });
-            markSplit('blocked');
+            // M1-1207-K: timeout 이어도 최종 리포트가 수거돼 있으면 blocked 대신 done.
+            //   "허브 창이 아직 열려 있어도 리포트가 있으면 done" 요구 반영.
+            if (hasReportAnyPath(hub, item.id) && isCollectedReportFinal(hub, item.id)) {
+              enqueueClaim({
+                id: item.id,
+                hub,
+                state: 'done',
+                note: `runner-${RUNNER_VERSION} cmux-split · timeout 60m 이지만 최종 리포트 수거됨 · done 보장 · model=${model} · 로그: ${logFile}`,
+              });
+              markSplit('done');
+            } else {
+              enqueueClaim({
+                id: item.id,
+                state: 'blocked',
+                note: `timeout 60m · runner-${RUNNER_VERSION} cmux-split · pane 유지 (C-c + /exit 전송) · model=${model} · 로그: ${logFile}`,
+                blockedBy: 'oke',
+              });
+              markSplit('blocked');
+            }
           } else if (isReportLanding(result.landingReason)) {
             clearPaneBusyRetry(item.id);
             clearPaneBusyExhausted(item.id);
@@ -5421,6 +5520,8 @@ async function loop() {
   );
   // M1-1201-L REQ1: 시작 시 로컬 claim 재시도 큐 복원
   try { loadPendingClaimRetries(); } catch (e) { log('claim', `재시도 큐 로드 예외: ${e.message}`); }
+  // M1-1207-K: 시작 시 orphan started claim 정리 (리포트 있으면 done · 없으면 blocked(orphan)).
+  try { await recoverOrphanStartedClaimsAtStart(); } catch (e) { log('orphan-recover', `시작 복구 예외: ${e.message}`); }
   // M1-1124-H: boot 시 pending 처리 (rollback 혹은 confirm watchdog).
   try { handleBootPendingAtStart(cfg); } catch (e) { log('self-update', `boot pending 예외: ${e.message}`); }
   fireMem(); // M2-1118-J: 첫 샘플 (비동기 · 루프 블록 안 함)
