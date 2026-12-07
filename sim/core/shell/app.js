@@ -2211,3 +2211,8 @@ root.focus();
 window.__shell_state__ = state;
 // M0-1206-E: 테스트/도구 훅 — 외부에서 state 를 조작한 뒤 UI 를 재렌더할 수 있게 노출.
 window.__shell_render__ = render;
+// M0-1207-P: 승인 패널 진입점 — e2e 에서 상태 주입 후 open/close/confirm 호출용.
+window.__shell_open_approval__ = openApprovalPanel;
+window.__shell_close_approval__ = closeApprovalPanel;
+window.__shell_confirm_approval__ = confirmApproval;
+window.__shell_toggle_approval_row__ = toggleApprovalRow;

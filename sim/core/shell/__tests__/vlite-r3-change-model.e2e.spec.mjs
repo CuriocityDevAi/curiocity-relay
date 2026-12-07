@@ -158,7 +158,11 @@ test('REQ-2 bubble path approval rejected server-side', async ({ request }) => {
   const sampleLane = JSON.parse(
     fs.readFileSync(path.join(APP_DIR, 'sim.config.json'), 'utf8')
   ).apps?.[0]?.id ?? 'x';
+  // M0-1207-P §D: 토큰 게이트 — /sim-config.json 응답에서 꺼내 헤더로 재사용.
+  const cfg = await (await request.get(BASE + '/sim-config.json')).json();
+  const tok = cfg?.session_token || '';
   const r = await request.post(BASE + '/sim/approvals', {
+    headers: { 'x-sim-token': tok },
     data: {
       at: new Date().toISOString(),
       pathId: 'test-bubble-path',
