@@ -1,7 +1,7 @@
 {
   "id": "M0-1207-P",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-07T08:45:23.733Z",
-  "note": "runner-v8.8.3 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1207-P.log"
+  "state": "done",
+  "at": "2026-12-07T09:09:00.217Z",
+  "note": "runner-v8.8.3 cmux-split · 리포트 확인 m0/M0-1207-P-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1207-P.log · report_src=isolated"
 }
