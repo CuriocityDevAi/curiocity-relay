@@ -9,6 +9,44 @@ function _changeViewLabel(v) {
   return '지금 코드';
 }
 
+// M0-1207-R: 미보냄 말풍선 확인창.
+//   "오케에게 보낼 코멘트 N개가 있어. 지금 보낼까?"
+//   [보내고 계속] [안 보내고 계속] [취소]
+function renderUnsentConfirmModal() {
+  const cfg = state.unsentApproveConfirm;
+  if (!cfg) return null;
+  return h('div', {
+    class: 'unsent-confirm-backdrop',
+    'data-testid-unsent-confirm': '1',
+    onClick: (e) => { if (e.target === e.currentTarget && typeof cancelUnsentApprove === 'function') cancelUnsentApprove(); },
+  }, [
+    h('div', { class: 'unsent-confirm-modal' }, [
+      h('div', { class: 'unsent-confirm-head' }, '오케에게 보낼 코멘트 ' + cfg.count + '개가 있어. 지금 보낼까?'),
+      cfg.error ? h('div', { class: 'unsent-confirm-error', 'data-testid-unsent-confirm-error': '1' }, cfg.error) : null,
+      h('div', { class: 'unsent-confirm-actions' }, [
+        h('button', {
+          class: 'unsent-confirm-cancel',
+          'data-testid-unsent-confirm-cancel': '1',
+          disabled: cfg.sending,
+          onClick: () => { if (typeof cancelUnsentApprove === 'function') cancelUnsentApprove(); },
+        }, '취소'),
+        h('button', {
+          class: 'unsent-confirm-skip',
+          'data-testid-unsent-confirm-skip': '1',
+          disabled: cfg.sending,
+          onClick: () => { if (typeof confirmSkipAndApprove === 'function') confirmSkipAndApprove(); },
+        }, '안 보내고 계속'),
+        h('button', {
+          class: 'unsent-confirm-send' + (cfg.sending ? ' sending' : ''),
+          'data-testid-unsent-confirm-send': '1',
+          disabled: cfg.sending,
+          onClick: () => { if (typeof confirmSendAndApprove === 'function') confirmSendAndApprove(); },
+        }, cfg.sending ? '보내는 중…' : '보내고 계속'),
+      ]),
+    ].filter(Boolean)),
+  ]);
+}
+
 // v-lite R3 §[REQ 3]: 변경 건 만들기 모달(최소).
 function renderNewChangeModal() {
   if (!state.newChangeOpen) return null;
@@ -1523,24 +1561,24 @@ function renderTimeline() {
   const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
   const isPending = !!(state.pathEnded && lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0);
   const pendingBubs = isPending ? (Array.isArray(lastHist.bubbles) ? lastHist.bubbles : []) : [];
-  // M0-1206-E §[REQ 4] · 승인 규칙 (가): 말풍선 남은 경로는 승인 불가.
-  const bubbleBlock = isPending && pendingBubs.length > 0;
+  // M0-1207-R: 미보냄 말풍선 수 (확인창 뱃지용).
+  const unsentCount = pendingBubs.filter((b) => !b.sent).length;
 
   // 헤드 오른쪽 버튼 세트 — 승인 대기 vs 기록 중.
   let headRightBtns;
   if (isPending) {
     // 승인 대기: [이 경로 승인] [버리기]
-    //   M0-1207-P §B: 바로 승인 금지 — 확인 패널 먼저 뜬다. 패널에서 전부 ✓ → [최종 승인].
+    //   M0-1207-R: 미보냄 말풍선 → 확인창 먼저 (openUnsentApproveConfirm).
+    //   M0-1207-P §B: 확인창 → 확인 패널 → [최종 승인].
     headRightBtns = [
       h('button', {
-        class: 'timeline-history-approve' + (bubbleBlock ? ' disabled' : ''),
+        class: 'timeline-history-approve',
         'data-testid-timeline-approve': '1',
-        'data-bubble-block': bubbleBlock ? '1' : '0',
-        disabled: bubbleBlock,
-        title: bubbleBlock ? '말풍선이 있는 경로는 변경 건으로 보내세요' : '이 경로의 값을 확인하고 정답지로 저장해요',
+        'data-unsent-count': String(unsentCount),
+        title: '이 경로의 값을 확인하고 정답지로 저장해요',
         onClick: () => {
-          if (bubbleBlock) return;
-          if (typeof openApprovalPanel === 'function') openApprovalPanel();
+          if (typeof openUnsentApproveConfirm === 'function') openUnsentApproveConfirm();
+          else if (typeof openApprovalPanel === 'function') openApprovalPanel();
           else if (typeof approvePath === 'function') approvePath();
         },
       }, '이 경로 승인'),
@@ -1611,12 +1649,8 @@ function renderTimeline() {
     class: 'timeline-rows' + (isPending ? ' timeline-rows-pending' : ' timeline-rows-live'),
     'data-testid-timeline-live': isPending ? undefined : '1',
     'data-testid-timeline-history': isPending ? '1' : undefined,
-    'data-bubble-block': isPending ? (bubbleBlock ? '1' : '0') : undefined,
+    'data-bubble-block': isPending ? (unsentCount > 0 ? '1' : '0') : undefined,
   }, [
-    isPending && bubbleBlock ? h('div', {
-      class: 'timeline-history-bubble-note',
-      'data-testid-timeline-bubble-note': '1',
-    }, '말풍선이 있는 경로는 변경 건으로 보내세요') : null,
     sendStateEl,
     ...lanes.map((app) =>
       renderTimelineBoxLane(app, lanes, displaySteps, screens, displayBubs, isHistoric)
@@ -1634,8 +1668,10 @@ function renderTimeline() {
   const pathToast = renderPathToast();
   // M0-1207-P §B: 확인 패널 (open 일 때만).
   const approvalPanel = typeof renderApprovalPanel === 'function' ? renderApprovalPanel() : null;
-  if (!modal && !toast && !pathToast && !approvalPanel) return section;
-  return h('div', { class: 'timeline-wrap-with-modal' }, [section, modal, toast, pathToast, approvalPanel].filter(Boolean));
+  // M0-1207-R: 미보냄 확인창.
+  const unsentConfirm = typeof renderUnsentConfirmModal === 'function' ? renderUnsentConfirmModal() : null;
+  if (!modal && !toast && !pathToast && !approvalPanel && !unsentConfirm) return section;
+  return h('div', { class: 'timeline-wrap-with-modal' }, [section, modal, toast, pathToast, approvalPanel, unsentConfirm].filter(Boolean));
 }
 
 // v-lite §1-A · 동결 코드 (삭제 금지 · 호출 안 함). 이름만 renderMap_frozen 으로 분리.
