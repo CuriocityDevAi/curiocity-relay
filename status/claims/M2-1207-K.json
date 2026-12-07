@@ -1,7 +1,7 @@
 {
   "id": "M2-1207-K",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-12-07T10:26:08.015Z",
-  "note": "runner-v8.11.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1207-K.log"
+  "state": "done",
+  "at": "2026-12-07T13:37:00.000Z",
+  "note": "recovered by orke · 리포트 수거됨 · fork #350 머지"
 }

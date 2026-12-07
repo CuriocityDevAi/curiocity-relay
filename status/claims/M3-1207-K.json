@@ -1,7 +1,7 @@
 {
   "id": "M3-1207-K",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-07T10:37:36.424Z",
-  "note": "runner-v8.11.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1207-K.log"
+  "state": "done",
+  "at": "2026-12-07T13:37:00.000Z",
+  "note": "recovered by orke · 리포트 파일 없음 · PR #219 착지"
 }

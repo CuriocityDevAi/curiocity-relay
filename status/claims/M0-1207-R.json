@@ -1,7 +1,7 @@
 {
   "id": "M0-1207-R",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-07T10:37:33.203Z",
-  "note": "runner-v8.11.3 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1207-R.log"
+  "state": "done",
+  "at": "2026-12-07T13:37:00.000Z",
+  "note": "recovered by orke · 리포트 수거됨 · 러너 claim 잔존 버그(M1-1207-K)"
 }
