@@ -336,14 +336,15 @@ describe('renderUnifiedReqRow — 단계 번호 1~9 범위', () => {
     assert.ok(!line.includes('10('), 'done → 10 없음');
   });
 
-  it('done prompt stepNum null → ✓(Done ...) 형식', () => {
+  it('done prompt stepNum null → 실기 대기 레이블 (auto state)', () => {
+    // state_manual=null + 연결 프롬프트 전부 done → computeAutoReqState='실기 대기' → STEP 칸에 "실기 대기"
     const req = makeReq();
     const p = makePromptEntry({
       claimState: 'done', isDone: true, stepNum: null,
       doneAt: new Date(Date.now() - 600_000).toISOString(),
     });
     const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { spinnerFrame: 0 }));
-    assert.ok(line.includes('✓(Done'), 'stepNum null + done → ✓(Done...)');
+    assert.ok(line.includes('실기 대기'), 'all done → STEP = "실기 대기"');
   });
 
   it('stepNum null + started → ?(진행중) 없음, 시작중 표시', () => {

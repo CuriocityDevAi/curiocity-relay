@@ -510,23 +510,26 @@ function makeReqsData(overrides = {}) {
   };
 }
 
-test('T-FILTER-CAT · filterCat 설정 시 해당 분류만 렌더', () => {
+test('T-FILTER-WAITING · filterWaiting=true 시 실기 대기 req 만 표시', () => {
+  const prompts = new Map([
+    ['R001', [{ isDone: true }]],  // R001 all done → 실기 대기
+  ]);
   const data = makeReqsData();
-  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: 'POS' });
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120,
+    filterWaiting: true, promptsByReqId: prompts });
   const plain = stripAnsi(lines.join('\n'));
-  assert.ok(/R002/.test(plain), 'POS 분류 R002 포함');
-  assert.ok(!/R001/.test(plain), '설계심 R001 제외');
-  assert.ok(!/R003/.test(plain), '설계심 R003 제외');
+  assert.ok(/R001/.test(plain), '실기 대기 R001 포함');
+  assert.ok(!/R002/.test(plain), '진행 없는 R002 제외');
 });
 
-test('T-FILTER-CAT-HEAD · filterCat 설정 시 머리줄에 "분류: X" 표시', () => {
+test('T-FILTER-WAITING-HEAD · filterWaiting=true 시 머리줄에 "실기 대기만" 표시', () => {
   const data = makeReqsData();
-  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: '설계심' });
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterWaiting: true });
   const head = stripAnsi(lines[0]);
-  assert.ok(/분류: 설계심/.test(head), '머리줄에 "분류: 설계심" 포함');
+  assert.ok(/실기 대기만/.test(head), '머리줄에 "실기 대기만" 포함');
 });
 
-test('T-FILTER-CAT · CAT_LIST 는 enum 값 8개를 순서대로 포함', () => {
+test('T-FILTER-CAT · CAT_LIST 는 enum 값 8개를 순서대로 포함 (backward-compat export)', () => {
   assert.equal(CAT_LIST.length, 8);
   assert.equal(CAT_LIST[0], '설계심');
   assert.equal(CAT_LIST[CAT_LIST.length - 1], '기타');
@@ -620,26 +623,22 @@ test('T-LEGEND · 범례 줄이 머리줄 바로 아래에 있음', () => {
   assert.ok(/⚠=원장 불일치/.test(plain), '⚠ 설명 포함');
 });
 
-test('T-LEGEND · 범례 줄이 폭 112 이내', () => {
+test('T-LEGEND · 머리줄 폭 112 이내 · [f] 전체 표시', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 112 });
-  const legendLine = lines.find(l => /범례:/.test(stripAnsi(l)));
-  assert.ok(legendLine !== undefined, '범례 줄 존재');
-  assert.ok(displayWidth(legendLine) <= 112, `범례 줄 폭 ${displayWidth(legendLine)} > 112`);
-  // 헤더(머리줄)도 폭 체크
   const head = stripAnsi(lines[0]);
   assert.ok(displayWidth(lines[0]) <= 112, `머리줄 폭 ${displayWidth(lines[0])} > 112`);
-  assert.ok(/전체 \(1\/9\)/.test(head), '머리줄에 "[f] 분류: 전체 (1/9)" 포함');
+  assert.ok(/\[f\] 전체/.test(head), '머리줄에 "[f] 전체" 포함');
 });
 
-test('T-LEGEND · 폭 130에서도 범례·머리줄 정상', () => {
+test('T-LEGEND · 폭 130에서도 머리줄 정상', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 130 });
   for (const l of lines) {
     assert.ok(displayWidth(l) <= 130, `줄 폭 ${displayWidth(l)} > 130: ${stripAnsi(l)}`);
   }
   const head = stripAnsi(lines[0]);
-  assert.ok(/전체 \(1\/9\)/.test(head) || /분류:/.test(head), '머리줄에 필터 표시 포함');
+  assert.ok(/\[f\] 전체/.test(head) || /실기 대기/.test(head), '머리줄에 필터 표시 포함');
 });
 
 // ─── M2-1203-H: 한글 경고 레이블 ─────────────────────────────────────────────
@@ -758,16 +757,16 @@ test('T-SCAN-EXTENDED · source 경로 파일명 일치 → issuedIds 확장', (
 
 // ─── M2-1203-H: 필터 위치 번호 ────────────────────────────────────────────────
 
-test('T-FILTER-TOTAL · filterCat=null 이면 머리줄에 "[f] 분류: 전체 (1/9)" 포함', () => {
+test('T-FILTER-TOTAL · filterWaiting=false 이면 머리줄에 "[f] 전체" 포함', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120 });
   const head = stripAnsi(lines[0]);
-  assert.ok(/\[f\] 분류: 전체 \(1\/9\)/.test(head), '머리줄에 "전체 (1/9)" 포함');
+  assert.ok(/\[f\] 전체/.test(head), '머리줄에 "[f] 전체" 포함');
 });
 
-test('T-FILTER-POS · filterCat=설계심 이면 머리줄에 "(2/9)" 포함', () => {
+test('T-FILTER-WAITING-ON · filterWaiting=true 이면 머리줄에 "[f] 실기 대기만" 포함', () => {
   const data = makeReqsData();
-  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: '설계심' });
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterWaiting: true });
   const head = stripAnsi(lines[0]);
-  assert.ok(/분류: 설계심 \(2\/9\)/.test(head), '설계심이 2/9 로 표시');
+  assert.ok(/\[f\] 실기 대기만/.test(head), '머리줄에 "[f] 실기 대기만" 포함');
 });
