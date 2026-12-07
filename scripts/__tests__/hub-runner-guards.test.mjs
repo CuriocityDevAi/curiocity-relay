@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 // REQ 2 · REQ 3: parseMaxTurns · parseModelLine
-const { parseMaxTurns } = await import('../hub-runner.mjs');
+const { parseMaxTurns } = await import('../hub-runner-v8.11.mjs');
 const { parseModelLine } = await import('../lib/parse-model-line.mjs');
 
 // ── REQ 2: max-turns 파싱 ────────────────────────────────────────────────────
