@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.11.mjs · M1-1207-F · v8.11.0
+// scripts/hub-runner-v8.11.mjs · M1-1207-G · v8.11.1
 // v8.10 기반 + #200 가드 실 적용 (허브 머지·main push 차단 · max-turns · M0 기본 sonnet · 포트 env).
 // v8.10 기반 (M1-1207-E: GitHub API rate-limit 초과 방지):
 //   · CI_MIN_FIRE_INTERVAL_MS 2분 → 5분 (ci-health 호출 30/hr → 12/hr).
@@ -231,6 +231,7 @@ import {
   DEFAULT_WORKTREE_RULE,
 } from './lib/hub-preamble.mjs';
 import { createSleepTracker } from './lib/sleep-tracker.mjs';
+import { isThrottled as ghIsThrottled, refreshRateLimit as ghRefreshRateLimit } from './lib/gh-rate-guard.mjs';
 // M3-1130-T: 이어가기(세션 재개) · 발견메모(knowledge memo).
 import { parseResumeId, resolveSessionResume } from './lib/session-resume.mjs';
 import {
@@ -310,7 +311,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.0';
+const RUNNER_VERSION = 'v8.11.1';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -488,6 +489,19 @@ const ISOLATED_REPORT_HOME = join(RUNNER_HOME, 'reports');
 const DEFAULT_REPORT_PATH_PREFIX = PREAMBLE_REPORT_PREFIX;
 // M1-1123-E: 러너 칸 데이터 캐시.
 let lastGitState = null;
+let _needsHumanSince = null;
+let _needsHumanReason = null;
+let _needsHumanFiles = [];
+function setNeedsHuman(reason, files) {
+  if (!_needsHumanSince) _needsHumanSince = ts();
+  _needsHumanReason = reason;
+  if (files?.length) _needsHumanFiles = files.slice(0, 10);
+}
+function clearNeedsHumanState() {
+  _needsHumanSince = null;
+  _needsHumanReason = null;
+  _needsHumanFiles = [];
+}
 let lastCiRunners = null;
 let lastCiRunnersAt = 0;
 // M1-1123-L REQ3: 연속 merge 실패 추적 (같은 충돌 집합 3회 → 1줄 요약 · 반복 억제).
@@ -615,6 +629,8 @@ const SELFTEST_ALL_JSON_STUCK = argv.includes('--selftest-all-json-stuck');
 const SELFTEST_GUARD_GIT_BLOCK = argv.includes('--selftest-guard-git-block');
 const SELFTEST_GUARD_GH_BLOCK = argv.includes('--selftest-guard-gh-block');
 const SELFTEST_MAX_TURNS_PARSE = argv.includes('--selftest-max-turns-parse');
+// M1-1207-G (v8.11.1): needs_human 고착(sticky) 테스트
+const SELFTEST_NEEDS_HUMAN_STICKY = argv.includes('--selftest-needs-human-sticky');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -706,7 +722,8 @@ if (
   !SELFTEST_ALL_JSON_STUCK &&
   !SELFTEST_GUARD_GIT_BLOCK &&
   !SELFTEST_GUARD_GH_BLOCK &&
-  !SELFTEST_MAX_TURNS_PARSE
+  !SELFTEST_MAX_TURNS_PARSE &&
+  !SELFTEST_NEEDS_HUMAN_STICKY
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -734,7 +751,7 @@ function ensureGuards() {
   const gitGuard = join(GUARD_DIR, 'git');
   writeFileSync(
     gitGuard,
-    `#!/usr/bin/env bash\n# hub-runner guard: block dangerous git operations in hub sessions (M1-1207-F)\nif [[ "$1" == "push" ]]; then\n  _FORCE=0; _MAIN=0\n  for arg in "$@"; do\n    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1\n    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1\n  done\n  if (( _FORCE && _MAIN )); then\n    echo "[guard] git push --force to main blocked in hub session" >&2\n    exit 1\n  fi\n  if (( _MAIN )); then\n    echo "[guard] git push to main blocked in hub session — 브랜치를 써서 PR 을 열어주세요" >&2\n    exit 1\n  fi\nfi\nexec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"\n`,
+    `#!/usr/bin/env bash\n# hub-runner guard: block dangerous git operations in hub sessions (M1-1207-G)\nif [[ "$1" == "push" ]]; then\n  _FORCE=0; _MAIN=0\n  for arg in "$@"; do\n    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1\n    case "$arg" in main|HEAD:main|refs/heads/main|*:main|*:refs/heads/main) _MAIN=1 ;; esac\n  done\n  if (( _FORCE && _MAIN )); then\n    echo "[guard] git push --force to main blocked in hub session" >&2\n    exit 1\n  fi\n  if (( _MAIN )); then\n    echo "[guard] git push to main blocked in hub session — 브랜치를 써서 PR 을 열어주세요" >&2\n    exit 1\n  fi\nfi\nexec "$(PATH="\${HUB_RUNNER_ORIG_PATH:-\${PATH}}" command -v git)" "$@"\n`,
     'utf8',
   );
   chmodSync(gitGuard, 0o755);
@@ -1145,6 +1162,7 @@ function collectCiRunnersSync() {
     }
   }
   // Fallback: ci-health 캐시 없거나 오래됐을 때 직접 API 호출.
+  if (ghIsThrottled()) return null; // M1-1207-G: rate-limit 중 gh API 호출 보류
   const repos = ['CuriocityDevAi/storeport', 'CuriocityDevAi/agilo-medusa-pos-fork'];
   const runners = [];
   for (const repo of repos) {
@@ -1373,6 +1391,7 @@ function safePull() {
       const hf = resolved.humanFiles?.slice(0, 3).join(',') || '?';
       log('git', `충돌 자동 해소 불가 · 사람 필요 · files=${hf}`);
       lastGitState = { ...collectRelayGitState(), needs_human: true, needs_human_files: resolved.humanFiles };
+      setNeedsHuman(`충돌 자동 해소 불가 · files=${resolved.humanFiles?.slice(0,3).join(',') || '?'}`, resolved.humanFiles);
     }
     lastPullResult = { ok: false, at: ts(), err: msg };
     return false;
@@ -4365,7 +4384,20 @@ function writeHeartbeat(config) {
     branch_reports_recovered: branchReportsRecovered || null,
     // M1-1123-E REQ1: 러너 칸 데이터.
     err_tail: collectErrTail(),
-    git_state: lastGitState || collectRelayGitState(),
+    git_state: (() => {
+      // M1-1207-G: needs_human sticky — collectRelayGitState() 를 항상 fresh 호출해 해소 여부를 판단.
+      // lastGitState.needs_human=true 로 인한 영구 미해소 버그를 방지.
+      const gitCurrent = collectRelayGitState();
+      if (_needsHumanSince) {
+        const resolved = !gitCurrent.rebase_in_progress && !gitCurrent.merge_in_progress && !gitCurrent.needs_human;
+        if (resolved) {
+          clearNeedsHumanState();
+          return { ...gitCurrent, needs_human: false };
+        }
+        return { ...gitCurrent, needs_human: true, needs_human_reason: _needsHumanReason, needs_human_files: _needsHumanFiles.length ? _needsHumanFiles : undefined, needs_human_since: _needsHumanSince };
+      }
+      return gitCurrent;
+    })(),
     ci_runners: (() => {
       const now2 = Date.now();
       if (!lastCiRunners || now2 - lastCiRunnersAt >= CI_RUNNERS_MIN_INTERVAL_MS) {
@@ -4540,10 +4572,12 @@ async function tick(hubs) {
         log('main-guard', `보존 실패로 복구 보류 · reason=${g.rescue?.reason || 'unknown'}`);
         mainGuardBlocked = true;
         lastGitState = { ...collectRelayGitState(), needs_human: true };
+        setNeedsHuman(`main-guard 보존 실패 · reason=${g.rescue?.reason || 'unknown'}`);
       } else if (!g.ok && g.after) {
         log('main-guard', `복구 후에도 위반 남음 · head=${g.after.headRef} · rebase=${g.after.rebaseMerge} · merge=${g.after.mergeHead}`);
         mainGuardBlocked = true;
         lastGitState = { ...collectRelayGitState(), needs_human: true };
+        setNeedsHuman(`main-guard 복구 후 위반 · head=${g.after.headRef}`);
       } else if (g.rescue) {
         log('main-guard', `복구 성공 · tag=${g.rescue.tag} · reapplied=${g.rescue.reapplied} · preserved=${g.rescue?.preserved?.length ?? 0}`);
       }
@@ -4574,6 +4608,8 @@ async function tick(hubs) {
     // M0-1119-I: 백그라운드 CI 조회 요청(동시 1개 · 30s 마감 · tick 본체는 await 안 함).
     fireCi();
     safePull();
+    // M1-1207-G: gh rate-limit 갱신 (10분 간격 상한 · fire-and-forget).
+    ghRefreshRateLimit().catch(() => { /* noop */ });
     const config = loadConfig();
     // M0-1119-T: ci-health 캐시 결과로 stuck 러너 자동 재시작 (fire-and-forget).
     // M1-1125-G: sleep gap 전달 → sleep-wake 경로 활성.
@@ -8091,6 +8127,66 @@ process.stdin.resume();
     if (r.status !== 1) { console.error(`[selftest-guard-gh-block] FAIL · exit=${r.status} (expect 1)`); process.exit(1); }
     if (!r.stderr.includes('[guard]')) { console.error(`[selftest-guard-gh-block] FAIL · guard msg 없음`); process.exit(1); }
     console.log('[selftest-guard-gh-block] OK · gh pr merge 차단 확인');
+    process.exit(0);
+  })();
+
+} else if (SELFTEST_NEEDS_HUMAN_STICKY) {
+  (() => {
+    clearNeedsHumanState();
+    const fakeReason = 'selftest: 충돌 자동 해소 불가';
+    const fakeFiles = ['fake-conflict-selftest.txt'];
+
+    // 5 tick: setNeedsHuman 호출 → _needsHumanSince 유지 확인
+    for (let i = 1; i <= 5; i++) {
+      setNeedsHuman(fakeReason, fakeFiles);
+      if (!_needsHumanSince) {
+        console.error(`[selftest-needs-human-sticky] FAIL tick ${i} · since=null`);
+        process.exit(1);
+      }
+      // simulate writeHeartbeat git_state builder with active conflict (needs_human=true in gitBase)
+      const gitBase = { rebase_in_progress: false, merge_in_progress: false, needs_human: true, conflicted: ['fake-conflict-selftest.txt'] };
+      const resolved = !gitBase.rebase_in_progress && !gitBase.merge_in_progress && !gitBase.needs_human;
+      let gitState;
+      if (_needsHumanSince) {
+        if (resolved) {
+          clearNeedsHumanState();
+          gitState = { ...gitBase, needs_human: false };
+        } else {
+          gitState = { ...gitBase, needs_human: true, needs_human_reason: _needsHumanReason, needs_human_files: _needsHumanFiles.length ? _needsHumanFiles : undefined, needs_human_since: _needsHumanSince };
+        }
+      } else {
+        gitState = gitBase;
+      }
+      if (!gitState.needs_human) {
+        console.error(`[selftest-needs-human-sticky] FAIL tick ${i} · needs_human turned false prematurely`);
+        process.exit(1);
+      }
+    }
+    console.log(`[selftest-needs-human-sticky] OK · 5 tick · needs_human stays true · since=${_needsHumanSince}`);
+
+    // simulate resolution: conflict cleared (needs_human=false in gitBase, no active rebase/merge)
+    const gitBaseClean = { rebase_in_progress: false, merge_in_progress: false, needs_human: false, conflicted: [] };
+    const resolvedClean = !gitBaseClean.rebase_in_progress && !gitBaseClean.merge_in_progress && !gitBaseClean.needs_human;
+    let gitStateFinal;
+    if (_needsHumanSince) {
+      if (resolvedClean) {
+        clearNeedsHumanState();
+        gitStateFinal = { ...gitBaseClean, needs_human: false };
+      } else {
+        gitStateFinal = { ...gitBaseClean, needs_human: true, needs_human_reason: _needsHumanReason, needs_human_files: _needsHumanFiles.length ? _needsHumanFiles : undefined, needs_human_since: _needsHumanSince };
+      }
+    } else {
+      gitStateFinal = gitBaseClean;
+    }
+    if (gitStateFinal.needs_human) {
+      console.error('[selftest-needs-human-sticky] FAIL · 해소 후에도 needs_human=true');
+      process.exit(1);
+    }
+    if (_needsHumanSince !== null) {
+      console.error('[selftest-needs-human-sticky] FAIL · clearNeedsHumanState 후에도 since 남음');
+      process.exit(1);
+    }
+    console.log('[selftest-needs-human-sticky] OK · 충돌 해소 → needs_human false 1회 발행 · since=null');
     process.exit(0);
   })();
 
