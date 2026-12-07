@@ -2,11 +2,11 @@
 // 회귀: buildFinalLines 대화형 경로에서 「요구」 줄 ≥1 · 렌더 예외 시 오류 줄 표시.
 //
 // 커버:
-//   T-BUILDFINALLINES-REQS   cursor=-1/detailOpen=false/filterCat=null 초기값으로 요구 줄 ≥1
+//   T-BUILDFINALLINES-REQS   cursor=-1/detailOpen=false/filterWaiting=false 초기값으로 요구 줄 ≥1
 //   T-BUILDFINALLINES-CATCH  renderReqsSection 예외 시 「요구 (렌더 오류: …)」 줄 표시 (조용히 사라지지 않음)
 //
 // 왜 이 파일이 필요한가:
-//   M3-1203-B 이전에는 _reqsCursor·_reqsDetailOpen·_reqsFilterCat 이 if(_argv1) 블록 안
+//   M3-1203-B 이전에는 _reqsCursor·_reqsDetailOpen·_reqsFilterWaiting 이 if(_argv1) 블록 안
 //   let 으로 선언되어 모듈 최상위 buildFinalLines() 에서 ReferenceError → try/catch 에 삼켜짐
 //   → 「요구」 줄 0건. --once 경로는 이 변수를 쓰지 않아 기존 테스트가 버그를 못 잡음.
 
@@ -21,7 +21,7 @@ import { stripAnsi }          from '../watch/text-width.mjs';
 // tower.mjs 의 buildFinalLines 는 export 되지 않으므로, 동일 패턴을 여기서 재현해
 // 변수 범위 수정 후의 동작(요구 줄 삽입 · 예외 시 오류 줄)을 단위 테스트한다.
 
-function simulateBuildFinalLines({ reqsData, allJson, termW, cursor, detailOpen, filterCat }) {
+function simulateBuildFinalLines({ reqsData, allJson, termW, cursor, detailOpen, filterWaiting = false }) {
   const lines = makeLayoutLines(termW);  // renderLayout 대역 — 1줄 이상 반환
   try {
     const reqsLines = renderReqsSection({
@@ -31,7 +31,7 @@ function simulateBuildFinalLines({ reqsData, allJson, termW, cursor, detailOpen,
       termW,
       cursor,
       detailOpen,
-      filterCat,
+      filterWaiting,
     });
     if (reqsLines.length > 0) lines.splice(1, 0, ...reqsLines);
   } catch (e) {
@@ -80,10 +80,10 @@ function makeReqsData(overrides = {}) {
 
 // ─── T-BUILDFINALLINES-REQS ──────────────────────────────────────────────────
 
-test('T-BUILDFINALLINES-REQS · cursor=-1/detailOpen=false/filterCat=null 으로 「요구」 줄 ≥1', () => {
+test('T-BUILDFINALLINES-REQS · cursor=-1/detailOpen=false/filterWaiting=false 으로 「요구」 줄 ≥1', () => {
   const lines = simulateBuildFinalLines({
     reqsData: makeReqsData(), allJson: null, termW: 112,
-    cursor: -1, detailOpen: false, filterCat: null,
+    cursor: -1, detailOpen: false, filterWaiting: false,
   });
   const plain = stripAnsi(lines.join('\n'));
   assert.ok(/R03[5-8]/.test(plain), `요구 줄이 ≥1개 포함되어야 함. 실제:\n${plain}`);
@@ -95,7 +95,7 @@ test('T-BUILDFINALLINES-REQS · cursor=-1/detailOpen=false/filterCat=null 으로
 test('T-BUILDFINALLINES-REQS · 폭 52줄 (111×52) 에서도 「요구」 줄 ≥1', () => {
   const lines = simulateBuildFinalLines({
     reqsData: makeReqsData(), allJson: null, termW: 111,
-    cursor: -1, detailOpen: false, filterCat: null,
+    cursor: -1, detailOpen: false, filterWaiting: false,
   });
   const plain = stripAnsi(lines.join('\n'));
   assert.ok(/R03[5-8]/.test(plain), `termW=111 에서도 요구 줄 필요. 실제:\n${plain}`);
@@ -112,7 +112,7 @@ test('T-BUILDFINALLINES-CATCH · renderReqsSection 예외 시 「요구 (렌더 
   };
   const lines = simulateBuildFinalLines({
     reqsData: brokenData, allJson: null, termW: 112,
-    cursor: -1, detailOpen: false, filterCat: null,
+    cursor: -1, detailOpen: false, filterWaiting: false,
   });
   const plain = stripAnsi(lines.join('\n'));
   assert.ok(/렌더 오류/.test(plain),   `오류 메시지가 포함되어야 함. 실제:\n${plain}`);
@@ -129,7 +129,7 @@ test('T-BUILDFINALLINES-CATCH · 오류 줄은 레이아웃 줄 바로 뒤(index
   };
   const lines = simulateBuildFinalLines({
     reqsData: brokenData, allJson: null, termW: 112,
-    cursor: -1, detailOpen: false, filterCat: null,
+    cursor: -1, detailOpen: false, filterWaiting: false,
   });
   assert.ok(lines.length >= 2, '최소 2줄 필요');
   const errorLine = stripAnsi(lines[1]);

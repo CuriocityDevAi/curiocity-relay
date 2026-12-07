@@ -3,6 +3,7 @@
 // M2-1207-D: 칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷
 // M2-1207-E: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 재언급 N! · 단계 1~9
 // M2-1207-F: 대표 폴백 — 없으면 가장 최근 발부 (ID MMDD-LETTER 역순)
+// M3-1207-H: 자동 상태 판정 · f=실기 대기만 · 실기 대기 집계 · 그룹 정렬
 //
 // 데이터 실존 원칙(Kyu 16:17):
 //   - 원장(ledger/reqs.jsonl + reqs-events.jsonl) 에서만 읽는다.
@@ -28,6 +29,8 @@ export const REQS_DEFAULT_ROWS = 8;
 export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
 // M2-1207-D: braille 스피너
 export const SPINNER_FRAMES = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
+// M3-1207-H: 실기 대기 표시 색 (시안 — 스피너 초록과 겹치지 않게)
+export const COLOR_WAITING = '\x1b[36m'; // cyan
 
 // M2-1207-E: 스피너 판정 표 — "대기" 단계(1=큐·5=CI대기)는 멈춤, 나머지 started 는 회전
 // 사용: _spinnerActive(prompt) 에서 참조
@@ -48,7 +51,7 @@ export const UCOL = {
 const COL_SEP = '  ';
 // 고정 선행 공백
 const ROW_LEAD = '  ';
-// R6: 분류 필터 순환 목록 (plan §7.3)
+// R6: 분류 필터 순환 목록 (backward-compat export — M3-1207-H 에서 f=실기 대기만 으로 교체)
 export const CAT_LIST = ['설계심', 'POS', '손님화면', 'storeport', 'Admin', '러너·CI', '방법론', '기타'];
 
 // M2-1203-H: anomaly 코드 → 한글 레이블 (상세 화면·행 표시 공용)
@@ -60,12 +63,39 @@ export const ANOMALY_KO = {
   'nudged·still':    '재언급 후 미발부',
 };
 
-/** M2-1203-F / M2-1207-D: 현재 필터/정렬 기준으로 화면에 보이는 req 행 수. 완료·대체됨 제외. */
-export function computeShownReqsCount(data, filterCat = null) {
+/** M3-1207-H: 자동 상태 판정 (REQ 1).
+ *   완료/대체됨/보류 → state_manual 그대로(사람 결정 우선)
+ *   실기 대기 → state_manual==='실기' OR (∉{완료,대체됨,보류} AND 연결≥1 AND 전부 끝남)
+ *   진행 → 연결 중 미완료가 있음(isDone=false)
+ *   미발부 → 연결 0
+ * @param {Object} req
+ * @param {Array}  linkedPrompts  promptsByReqId.get(req.id) || []
+ */
+export function computeAutoReqState(req, linkedPrompts = []) {
+  const st = req.state_manual;
+  if (st === '완료')   return '완료';
+  if (st === '대체됨') return '대체됨';
+  if (st === '보류')   return '보류';
+  if (st === '실기')   return '실기 대기';
+  const prompts = linkedPrompts || [];
+  if (prompts.length === 0) return '미발부';
+  return prompts.every(p => p.isDone) ? '실기 대기' : '진행';
+}
+
+/** M2-1203-F / M2-1207-D / M3-1207-H: 현재 필터 기준으로 화면에 보이는 req 행 수.
+ *   filterWaiting=false: 완료·대체됨 제외, 최대 REQS_DEFAULT_ROWS.
+ *   filterWaiting=true:  실기 대기만, 행 제한 없음.
+ */
+export function computeShownReqsCount(data, filterWaiting = false, promptsByReqId = new Map()) {
   if (!data?.ok) return 0;
+  if (filterWaiting) {
+    return data.reqs.filter(r => {
+      const linked = promptsByReqId.get(r.id) || [];
+      return computeAutoReqState(r, linked) === '실기 대기';
+    }).length;
+  }
   const active = data.reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
-  const filtered = filterCat ? active.filter(r => r.cat === filterCat) : active;
-  return Math.min(filtered.length, REQS_DEFAULT_ROWS);
+  return Math.min(active.length, REQS_DEFAULT_ROWS);
 }
 
 // ─── ledger I/O ────────────────────────────────────────────────────────────
@@ -275,9 +305,23 @@ export function pendingDays(req, nowMs) {
   return Math.max(0, (nowMs - t) / 86_400_000);
 }
 
-export function sortReqs(reqs, issuedIds) {
+// M3-1207-H: 그룹 순위 — 진행·미발부(0) → 실기 대기(1) → 완료·대체됨·보류(2)
+function _autoStateGroupRank(r, promptsByReqId) {
+  const linked = promptsByReqId.get(r.id) || [];
+  const st = computeAutoReqState(r, linked);
+  if (st === '진행' || st === '미발부') return 0;
+  if (st === '실기 대기') return 1;
+  return 2;
+}
+
+/** M3-1207-H: 그룹 정렬 추가 — 진행·미발부 먼저, 실기 대기 다음, 나머지 마지막.
+ *   각 그룹 내: 우선순위 → 재언급 수 → asked_at(오래된 순). */
+export function sortReqs(reqs, issuedIds, promptsByReqId = new Map()) {
   const priRank = { P0: 0, P1: 1, P2: 2, P3: 3 };
   return [...reqs].sort((a, b) => {
+    const ga = _autoStateGroupRank(a, promptsByReqId);
+    const gb = _autoStateGroupRank(b, promptsByReqId);
+    if (ga !== gb) return ga - gb;
     const ra = priRank[a.priority] ?? 9;
     const rb = priRank[b.priority] ?? 9;
     if (ra !== rb) return ra - rb;
@@ -290,16 +334,19 @@ export function sortReqs(reqs, issuedIds) {
   });
 }
 
-export function computeHeadCounts(reqs, issuedIds) {
-  let 미완 = 0, 미발부 = 0, 보류 = 0, redot = 0;
+/** M3-1207-H: 실기대기 집계 추가. */
+export function computeHeadCounts(reqs, issuedIds, promptsByReqId = new Map()) {
+  let 미완 = 0, 미발부 = 0, 보류 = 0, redot = 0, 실기대기 = 0;
   for (const r of reqs) {
     const st = r.state_manual;
     if (st !== '완료' && st !== '대체됨') 미완++;
     if (st === '보류') 보류++;
     else if (st === null && !issuedIds?.has?.(r.id)) 미발부++;
     redot += r.redot_count || 0;
+    const linked = promptsByReqId.get(r.id) || [];
+    if (computeAutoReqState(r, linked) === '실기 대기') 실기대기++;
   }
-  return { 미완, 미발부, 보류, redot };
+  return { 미완, 미발부, 보류, redot, 실기대기 };
 }
 
 export function groupWaitReasons(reqs, issuedIds) {
@@ -434,25 +481,22 @@ export function computeReqAnomalies(reqs, events, ctx) {
 
 // ─── R4: 신선도 머리줄 ──────────────────────────────────────────────────────
 
-// 순수 함수. R4: lSec > 300 → ⚠ 원장 지연 텍스트 추가 + 노랑. R6: filterCat 표시.
-// M2-1203-H: filterCat=null 도 "전체 (1/N)" 항상 표시.
-export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W, filterCat = null }) {
-  const { 미완, 미발부, 보류, redot } = headCounts;
+// M3-1207-H: filterWaiting — f=실기 대기만 표시 여부.
+export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W, filterWaiting = false }) {
+  const { 미완, 미발부, 보류, redot, 실기대기 = 0 } = headCounts;
   const headParts = [
     `${totalCount}건`,
     `미완 ${미완}`,
     `미발부 ${미발부}`,
     `보류 ${보류}`,
     `재언급 ${redot}!`,
+    `실기 대기 ${실기대기}`,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
-  // M2-1203-H: 전체=1, 각 분류=2~N 으로 항상 표시
-  const catTotal = CAT_LIST.length + 1;
-  if (filterCat) {
-    const catIdx = CAT_LIST.indexOf(filterCat);
-    headTxt += `  [f] 분류: ${filterCat} (${catIdx + 2}/${catTotal})`;
+  if (filterWaiting) {
+    headTxt += `  [f] 실기 대기만 (${실기대기})`;
   } else {
-    headTxt += `  [f] 분류: 전체 (1/${catTotal})`;
+    headTxt += `  [f] 전체`;
   }
   if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
   const lSec = ageSec(nowMs, ledgerAtMs);
@@ -548,7 +592,7 @@ export function renderDetailPanel(req, events, { W = 120, anomalies = [] } = {})
 }
 
 export function renderReqsSection({
-  data, allJson, nowMs, termW = 120, cursor = -1, detailOpen = false, filterCat = null,
+  data, allJson, nowMs, termW = 120, cursor = -1, detailOpen = false, filterWaiting = false,
   promptsByReqId = new Map(), spinnerFrame = 0,
 }) {
   const W = Math.max(termW || 120, 60);
@@ -562,11 +606,10 @@ export function renderReqsSection({
   }
 
   const { reqs, events, issuedIds, ledgerSha, ledgerAtMs, lastIssueAtMs, preTransferMissing } = data;
-  // M2-1207-D: 첫 화면용 미완 집계에만 완료·대체됨 제외 — 머리 집계는 전체 기준 유지
-  const activeReqs = reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
-  const head = computeHeadCounts(reqs, issuedIds);
+  // M2-1207-D: 완료·대체됨 제외. M3-1207-H: promptsByReqId 로 자동 상태 집계.
+  const head = computeHeadCounts(reqs, issuedIds, promptsByReqId);
 
-  // ── 머리줄 (R4: renderHeader 호출 · 신선도 띠 포함 · R6: filterCat 표시) ──
+  // ── 머리줄 (M3-1207-H: filterWaiting / 실기 대기 N 집계) ──
   lines.push(renderHeader({
     totalCount: reqs.length,
     headCounts: head,
@@ -574,8 +617,11 @@ export function renderReqsSection({
     ledgerAtMs,
     nowMs,
     W,
-    filterCat,
+    filterWaiting,
   }));
+
+  // ── 범례 줄 (M2-1203-H) ──
+  lines.push('  ' + col('범례: P0=최우선 · P1=다음 · ●=Kyu 재언급 횟수 · ⚠=원장 불일치', C.dim));
 
   // ── 열 헤더 1줄 (M2-1207-D) ──
   lines.push(renderUnifiedReqHeader(W));
@@ -606,17 +652,19 @@ export function renderReqsSection({
     lines.push('  ' + col(warn, C.red, C.bold));
   }
 
-  // ── R6: 분류 필터 적용 → 정렬 → 커서/상세 ──
-  // M2-1207-D: 첫 화면 — 완료·대체됨 제외 · 검색에서는 그대로
-  // M2-1203-H: linkedPrIds 는 collectReqsData 에서 events reason 파싱으로 구축
+  // ── M3-1207-H: 완료·대체됨 제외 → 그룹 정렬 → 필터/표시 ──
   const anomalyMap = computeReqAnomalies(reqs, events || [], {
     issuedIds, claimStates: new Map(),
     linkedPrIds: data.linkedPrIds || new Set(),
     mergedPrIds: new Set(), nowMs,
   });
-  const catFiltered = filterCat ? activeReqs.filter(r => r.cat === filterCat) : activeReqs;
-  const sorted = sortReqs(catFiltered, issuedIds);
-  const shown = sorted.slice(0, REQS_DEFAULT_ROWS);
+  const activeReqs = reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
+  const sorted = sortReqs(activeReqs, issuedIds, promptsByReqId);
+  // filterWaiting=true: 실기 대기만, 행 제한 없음. false: 기본 8줄.
+  const shownAll = filterWaiting
+    ? sorted.filter(r => computeAutoReqState(r, promptsByReqId.get(r.id) || []) === '실기 대기')
+    : sorted;
+  const shown = filterWaiting ? shownAll : shownAll.slice(0, REQS_DEFAULT_ROWS);
   const clampedCursor = cursor >= 0 ? Math.min(cursor, shown.length - 1) : -1;
 
   // ── R6: 상세 패널 (detailOpen && 유효 커서) ──
@@ -836,8 +884,13 @@ export function renderUnifiedReqRow(rowSpec, { W = 120, nowMs = Date.now(), spin
     // CTGR
     ctgrStr = req.cat || '—';
 
-    // STEP
-    stepStr = _fmtStepStr(rep, spinner);
+    // STEP — M3-1207-H: 실기 대기 req 는 "실기 대기" 레이블(cyan)
+    const _autoSt = computeAutoReqState(req, linkedPrompts);
+    if (_autoSt === '실기 대기') {
+      stepStr = col('실기 대기', COLOR_WAITING);
+    } else {
+      stepStr = _fmtStepStr(rep, spinner);
+    }
 
     // PR#
     prStr = rep ? _fmtPrStr(rep.prs) : '—';

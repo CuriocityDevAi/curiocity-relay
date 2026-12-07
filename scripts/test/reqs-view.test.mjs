@@ -150,7 +150,7 @@ test('T-HEAD · 미완·미발부·보류·🔴 집계가 reqs 상태와 일치'
   assert.equal(head.redot, 3);
 });
 
-test('T-HEAD · 머리줄 텍스트 포맷 "N건 · 미완 K · 미발부 L · 보류 M · 🔴 R"', () => {
+test('T-HEAD · 머리줄 텍스트 포맷 "N건 · 미완 K · 미발부 L · 보류 M · 재언급 R!"', () => {
   const data = {
     ok: true,
     reqs: [makeReq({ id: 'R001' })],
@@ -168,7 +168,7 @@ test('T-HEAD · 머리줄 텍스트 포맷 "N건 · 미완 K · 미발부 L · �
   assert.ok(/미완 1/.test(head));
   assert.ok(/미발부 1/.test(head));
   assert.ok(/보류 0/.test(head));
-  assert.ok(/🔴 0/.test(head));
+  assert.ok(/재언급 0!/.test(head));  // M3-1207-H: 🔴 → 재언급 N! 형식으로 변경
   assert.ok(/원장 abcdef1/.test(head));
   assert.ok(/초 전|분 전/.test(head));
 });
@@ -319,9 +319,9 @@ test('T-WIDTH · 기본 8줄 (전체 10 중)', () => {
     nowMs: NOW_MS,
   };
   const lines = renderReqsSection({ data, allJson: null, nowMs: NOW_MS, termW: 140 });
-  // 머리 1 + 오케 줄(대기 집계 있음) + 8 요구 줄 + 하단 1 = 11 (놀고 있는 허브 allJson null이라 없음)
-  // 구조: header(1) + orch(1, 대기집계 있음) + 8 rows + footer(1) = 11
-  const bodyRows = lines.filter(l => /\bR\d{3}\b\s+P[0-3]/.test(stripAnsi(l)));
+  // M2-1207-D: 통합 행 renderUnifiedReqRow 사용 — REQ(MM-DD) 형식
+  // 구조: header(1) + legend(1) + col-header(1) + orch(1) + 8 rows + footer(1) = 13
+  const bodyRows = lines.filter(l => /R\d{3}\(\d{2}-\d{2}\)/.test(stripAnsi(l)));
   assert.equal(bodyRows.length, REQS_DEFAULT_ROWS);
 });
 
@@ -510,23 +510,26 @@ function makeReqsData(overrides = {}) {
   };
 }
 
-test('T-FILTER-CAT · filterCat 설정 시 해당 분류만 렌더', () => {
+test('T-FILTER-WAITING · filterWaiting=true 시 실기 대기 req 만 표시', () => {
+  const prompts = new Map([
+    ['R001', [{ isDone: true }]],  // R001 all done → 실기 대기
+  ]);
   const data = makeReqsData();
-  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: 'POS' });
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120,
+    filterWaiting: true, promptsByReqId: prompts });
   const plain = stripAnsi(lines.join('\n'));
-  assert.ok(/R002/.test(plain), 'POS 분류 R002 포함');
-  assert.ok(!/R001/.test(plain), '설계심 R001 제외');
-  assert.ok(!/R003/.test(plain), '설계심 R003 제외');
+  assert.ok(/R001/.test(plain), '실기 대기 R001 포함');
+  assert.ok(!/R002/.test(plain), '진행 없는 R002 제외');
 });
 
-test('T-FILTER-CAT-HEAD · filterCat 설정 시 머리줄에 "분류: X" 표시', () => {
+test('T-FILTER-WAITING-HEAD · filterWaiting=true 시 머리줄에 "실기 대기만" 표시', () => {
   const data = makeReqsData();
-  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: '설계심' });
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterWaiting: true });
   const head = stripAnsi(lines[0]);
-  assert.ok(/분류: 설계심/.test(head), '머리줄에 "분류: 설계심" 포함');
+  assert.ok(/실기 대기만/.test(head), '머리줄에 "실기 대기만" 포함');
 });
 
-test('T-FILTER-CAT · CAT_LIST 는 enum 값 8개를 순서대로 포함', () => {
+test('T-FILTER-CAT · CAT_LIST 는 enum 값 8개를 순서대로 포함 (backward-compat export)', () => {
   assert.equal(CAT_LIST.length, 8);
   assert.equal(CAT_LIST[0], '설계심');
   assert.equal(CAT_LIST[CAT_LIST.length - 1], '기타');
@@ -620,26 +623,22 @@ test('T-LEGEND · 범례 줄이 머리줄 바로 아래에 있음', () => {
   assert.ok(/⚠=원장 불일치/.test(plain), '⚠ 설명 포함');
 });
 
-test('T-LEGEND · 범례 줄이 폭 112 이내', () => {
+test('T-LEGEND · 머리줄 폭 112 이내 · [f] 전체 표시', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 112 });
-  const legendLine = lines.find(l => /범례:/.test(stripAnsi(l)));
-  assert.ok(legendLine !== undefined, '범례 줄 존재');
-  assert.ok(displayWidth(legendLine) <= 112, `범례 줄 폭 ${displayWidth(legendLine)} > 112`);
-  // 헤더(머리줄)도 폭 체크
   const head = stripAnsi(lines[0]);
   assert.ok(displayWidth(lines[0]) <= 112, `머리줄 폭 ${displayWidth(lines[0])} > 112`);
-  assert.ok(/전체 \(1\/9\)/.test(head), '머리줄에 "[f] 분류: 전체 (1/9)" 포함');
+  assert.ok(/\[f\] 전체/.test(head), '머리줄에 "[f] 전체" 포함');
 });
 
-test('T-LEGEND · 폭 130에서도 범례·머리줄 정상', () => {
+test('T-LEGEND · 폭 130에서도 머리줄 정상', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 130 });
   for (const l of lines) {
     assert.ok(displayWidth(l) <= 130, `줄 폭 ${displayWidth(l)} > 130: ${stripAnsi(l)}`);
   }
   const head = stripAnsi(lines[0]);
-  assert.ok(/전체 \(1\/9\)/.test(head) || /분류:/.test(head), '머리줄에 필터 표시 포함');
+  assert.ok(/\[f\] 전체/.test(head) || /실기 대기/.test(head), '머리줄에 필터 표시 포함');
 });
 
 // ─── M2-1203-H: 한글 경고 레이블 ─────────────────────────────────────────────
@@ -688,7 +687,8 @@ test('T-EXTRACT-REFS · extractReqRefsFromText 단독 R번호 추출', () => {
 });
 
 test('T-EXTRACT-REFS · extractReqRefsFromText 범위 R001~R005 추출', () => {
-  const refs = extractReqRefsFromText('계획서 R001~R005 범위');
+  // M2-1207-E: 원장 대사: 줄에서만 추출 (일반 계획서 본문 무시)
+  const refs = extractReqRefsFromText('원장 대사: R001~R005 범위');
   for (let i = 1; i <= 5; i++) {
     assert.ok(refs.has('R' + String(i).padStart(3, '0')), `R${String(i).padStart(3,'0')} 포함`);
   }
@@ -758,16 +758,16 @@ test('T-SCAN-EXTENDED · source 경로 파일명 일치 → issuedIds 확장', (
 
 // ─── M2-1203-H: 필터 위치 번호 ────────────────────────────────────────────────
 
-test('T-FILTER-TOTAL · filterCat=null 이면 머리줄에 "[f] 분류: 전체 (1/9)" 포함', () => {
+test('T-FILTER-TOTAL · filterWaiting=false 이면 머리줄에 "[f] 전체" 포함', () => {
   const data = makeReqsData();
   const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120 });
   const head = stripAnsi(lines[0]);
-  assert.ok(/\[f\] 분류: 전체 \(1\/9\)/.test(head), '머리줄에 "전체 (1/9)" 포함');
+  assert.ok(/\[f\] 전체/.test(head), '머리줄에 "[f] 전체" 포함');
 });
 
-test('T-FILTER-POS · filterCat=설계심 이면 머리줄에 "(2/9)" 포함', () => {
+test('T-FILTER-WAITING-ON · filterWaiting=true 이면 머리줄에 "[f] 실기 대기만" 포함', () => {
   const data = makeReqsData();
-  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterCat: '설계심' });
+  const lines = renderReqsSection({ data, allJson: BUSY_ALL_JSON, nowMs: NOW_MS, termW: 120, filterWaiting: true });
   const head = stripAnsi(lines[0]);
-  assert.ok(/분류: 설계심 \(2\/9\)/.test(head), '설계심이 2/9 로 표시');
+  assert.ok(/\[f\] 실기 대기만/.test(head), '머리줄에 "[f] 실기 대기만" 포함');
 });
