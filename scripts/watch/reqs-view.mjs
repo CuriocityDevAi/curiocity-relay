@@ -620,6 +620,9 @@ export function renderReqsSection({
     filterWaiting,
   }));
 
+  // ── 범례 줄 (M2-1203-H) ──
+  lines.push('  ' + col('범례: P0=최우선 · P1=다음 · ●=Kyu 재언급 횟수 · ⚠=원장 불일치', C.dim));
+
   // ── 열 헤더 1줄 (M2-1207-D) ──
   lines.push(renderUnifiedReqHeader(W));
 

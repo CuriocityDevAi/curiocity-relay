@@ -207,6 +207,10 @@ const state = {
   highlightBubbleId: null, // 타임라인 단계 깜빡임용
   scrollToBubbleId: null,  // 타임라인 ● 클릭 → 카드로 스크롤
   lightboxBubbleId: null,  // 썸네일 크게 보기
+  // M0-1207-O: testid 기반 resolved screen id 추적 (R057 CD 대응).
+  _resolvedScreenByApp: {},  // appId → resolved action-map screen id
+  // R084 · M0-1207-O: 선택 순간 스샷 임시 저장 (saveBubble 에서 소비).
+  _pendingSelShot: null,     // { appId, dataUrl, w, h } | null
   // M0-1207-B: 화면 단위 타임라인.
   currentScreenByApp: {},    // appId → last screen id (R057 fix)
   // M0-1207-B: 보내기 상태 머신.

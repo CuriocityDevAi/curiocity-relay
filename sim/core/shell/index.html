@@ -959,19 +959,23 @@
   .bc-card:hover { box-shadow:0 2px 8px rgba(0,0,0,.12); }
   .bc-card.bc-card-highlight { outline:2px solid var(--chip-expected-border); outline-offset:1px; animation: bc-flash 1.5s ease-out; }
   @keyframes bc-flash { 0%,50% { outline-color:var(--chip-expected-border); } 100% { outline-color:transparent; } }
+  /* R085 · M0-1207-O: 좌우 잘림 없이 화면 전체 폭 보이게 — object-fit:contain · 가로 비율 유지. */
   .bc-thumb {
-    position:relative; width:72px; height:96px; flex-shrink:0;
+    position:relative; width:96px; flex-shrink:0; align-self:flex-start;
     border-radius:4px; overflow:hidden; background:var(--bc-thumb-bg);
     cursor:zoom-in;
   }
-  .bc-thumb-img { width:100%; height:100%; object-fit:cover; display:block; }
+  .bc-thumb-img { width:100%; height:auto; object-fit:contain; display:block; }
   .bc-thumb-empty {
     display:flex; align-items:center; justify-content:center;
-    font-size:10px; color:var(--bc-thumb-empty-fg); text-align:center;
+    min-height:72px; font-size:10px; color:var(--bc-thumb-empty-fg); text-align:center;
   }
+  /* R086 · M0-1207-O: 굵은 테두리(3px) + 그림자 + 반투명 채움 → 주황 배경에서도 식별 가능. */
   .bc-thumb-rect {
-    position:absolute; border:2px solid var(--chip-expected-border); box-sizing:border-box;
+    position:absolute; border:3px solid var(--chip-expected-border); box-sizing:border-box;
     pointer-events:none; border-radius:2px;
+    box-shadow:0 0 0 2px rgba(0,0,0,0.4),inset 0 0 0 1px rgba(0,0,0,0.2);
+    background:color-mix(in srgb, var(--chip-expected-border) 15%, transparent);
   }
   .bc-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
   .bc-meta { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }

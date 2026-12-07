@@ -852,7 +852,8 @@ export async function fetchCiHealth(opts = {}, _legacy = null, _legacyRoot = nul
   return result;
 }
 
-if (process.argv.includes('--once')) {
+// M1-1207-H: main guard 추가 — import 시 --once 가 argv 에 있어도 실행되지 않도록.
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.includes('--once')) {
   fetchCiHealth({ repoRoot: DEFAULT_REPO_ROOT }).then((result) => {
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     if (result.jsonl_added > 0) {

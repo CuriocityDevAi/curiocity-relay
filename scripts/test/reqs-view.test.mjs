@@ -150,7 +150,7 @@ test('T-HEAD · 미완·미발부·보류·🔴 집계가 reqs 상태와 일치'
   assert.equal(head.redot, 3);
 });
 
-test('T-HEAD · 머리줄 텍스트 포맷 "N건 · 미완 K · 미발부 L · 보류 M · 🔴 R"', () => {
+test('T-HEAD · 머리줄 텍스트 포맷 "N건 · 미완 K · 미발부 L · 보류 M · 재언급 R!"', () => {
   const data = {
     ok: true,
     reqs: [makeReq({ id: 'R001' })],
@@ -168,7 +168,7 @@ test('T-HEAD · 머리줄 텍스트 포맷 "N건 · 미완 K · 미발부 L · �
   assert.ok(/미완 1/.test(head));
   assert.ok(/미발부 1/.test(head));
   assert.ok(/보류 0/.test(head));
-  assert.ok(/🔴 0/.test(head));
+  assert.ok(/재언급 0!/.test(head));  // M3-1207-H: 🔴 → 재언급 N! 형식으로 변경
   assert.ok(/원장 abcdef1/.test(head));
   assert.ok(/초 전|분 전/.test(head));
 });
@@ -319,9 +319,9 @@ test('T-WIDTH · 기본 8줄 (전체 10 중)', () => {
     nowMs: NOW_MS,
   };
   const lines = renderReqsSection({ data, allJson: null, nowMs: NOW_MS, termW: 140 });
-  // 머리 1 + 오케 줄(대기 집계 있음) + 8 요구 줄 + 하단 1 = 11 (놀고 있는 허브 allJson null이라 없음)
-  // 구조: header(1) + orch(1, 대기집계 있음) + 8 rows + footer(1) = 11
-  const bodyRows = lines.filter(l => /\bR\d{3}\b\s+P[0-3]/.test(stripAnsi(l)));
+  // M2-1207-D: 통합 행 renderUnifiedReqRow 사용 — REQ(MM-DD) 형식
+  // 구조: header(1) + legend(1) + col-header(1) + orch(1) + 8 rows + footer(1) = 13
+  const bodyRows = lines.filter(l => /R\d{3}\(\d{2}-\d{2}\)/.test(stripAnsi(l)));
   assert.equal(bodyRows.length, REQS_DEFAULT_ROWS);
 });
 
@@ -687,7 +687,8 @@ test('T-EXTRACT-REFS · extractReqRefsFromText 단독 R번호 추출', () => {
 });
 
 test('T-EXTRACT-REFS · extractReqRefsFromText 범위 R001~R005 추출', () => {
-  const refs = extractReqRefsFromText('계획서 R001~R005 범위');
+  // M2-1207-E: 원장 대사: 줄에서만 추출 (일반 계획서 본문 무시)
+  const refs = extractReqRefsFromText('원장 대사: R001~R005 범위');
   for (let i = 1; i <= 5; i++) {
     assert.ok(refs.has('R' + String(i).padStart(3, '0')), `R${String(i).padStart(3,'0')} 포함`);
   }
