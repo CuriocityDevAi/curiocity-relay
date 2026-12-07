@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-07T14:06:23Z",
+  "ts": "2026-12-07T14:11:43Z",
   "uptime": {
-    "uptime_secs": 1024470,
-    "load_1": 1.38,
-    "load_5": 1.35,
-    "load_15": 1.53
+    "uptime_secs": 1024790,
+    "load_1": 2.33,
+    "load_5": 2.39,
+    "load_15": 1.95
   },
   "memory": {
-    "free_pct": 54,
+    "free_pct": 50,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 93,
-    "runner_work_free_gb": 93
+    "root_free_gb": 92,
+    "runner_work_free_gb": 92
   },
   "thermal": {
     "throttled": false,
@@ -21,11 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac-pos",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "fix/qris-cancel-cash-kyu",
+        "event_name": "pull_request",
+        "pr": "546",
+        "started_at": "2026-12-07T14:08:20Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 151,
+    "latency_ms": 166,
     "reachable": true
   },
   "netspeed": {
