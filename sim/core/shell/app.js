@@ -361,8 +361,17 @@ window.addEventListener('message', (ev) => {
     if (state.steps.length > 1) state.pendingEndSuggest = true;
   }
   else if (msg.type === 'sim:bubble-shot') {
-    // M0-1207-G: 말풍선 스샷 수신 → WebP 변환 → 로컬 저장.
+    // M0-1207-G / M0-1207-O: 말풍선 스샷 수신 → WebP 변환 → 로컬 저장.
     if (!msg.dataUrl || !msg.bubbleId) return;
+    if (msg.bubbleId === '__pending_sel__') {
+      // R084: 선택 순간 스샷 → state._pendingSelShot 에 저장 (saveBubble 에서 사용).
+      if (state._pendingSelShot) {
+        state._pendingSelShot.dataUrl = msg.dataUrl;
+        state._pendingSelShot.w = msg.w;
+        state._pendingSelShot.h = msg.h;
+      }
+      return;
+    }
     _saveWebpShot(msg.bubbleId, msg.dataUrl, msg.w, msg.h);
   }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
@@ -372,19 +381,54 @@ window.addEventListener('message', (ev) => {
   }
 });
 
-function onUi(msg) {
-  // R057 · M0-1207-B: 화면 경로가 바뀌면 그 app 의 선택 박스 즉시 해제.
-  //   currentScreenByApp 로 명시 추적 → lastForApp 없는 첫 단계 · steps 비워진 직후도 커버.
-  if (state.sel.length > 0) {
-    const prevScreen = state.currentScreenByApp[msg.app];
-    const nextScreen = msg.screen;
-    if (prevScreen !== undefined && nextScreen && prevScreen !== nextScreen) {
-      state.sel = state.sel.filter((it) => it.app !== msg.app);
-    }
+// sim:clear-sel 를 대상 app iframe 에 보내 bridge 선택 오버레이를 제거한다.
+function _sendClearSel(appId) {
+  const ref = frameRefs[appId];
+  if (ref && ref.iframe) {
+    try { ref.iframe.contentWindow.postMessage({ type: 'sim:clear-sel' }, '*'); } catch (_) {}
   }
+}
+
+// testid 기반 화면 ID 판별 — action testids + non_action_testids 양쪽 모두 조회.
+// A4 준수: screens 는 항상 외부에서 주입(state.actionMap.screens). 코어에 앱 이름 하드코딩 없음.
+function resolveScreenIdForStep(screens, step) {
+  if (!step || !step.testid) return null;
+  for (const s of screens) {
+    if (s.app !== step.app) continue;
+    // non_action_testids (대표 화면 testid)
+    if ((s.non_action_testids || []).includes(step.testid)) return s.id;
+    // actions (재귀 탐색)
+    const walk = (acts) => {
+      for (const a of acts) {
+        if ((a.testids || []).includes(step.testid)) return true;
+        if (Array.isArray(a.children) && walk(a.children)) return true;
+      }
+      return false;
+    };
+    if (walk(Array.isArray(s.actions) ? s.actions : [])) return s.id;
+  }
+  return null;
+}
+
+function onUi(msg) {
+  // R057 · M0-1207-O: 화면이 바뀌면 선택 박스 즉시 해제.
+  //   손님 화면(CD)처럼 URL 변화 없이 state 로 화면이 전환되는 경우,
+  //   testid 기반 resolveScreenIdForStep 으로 추적해 URL 비교 대신 사용.
+  const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
+  const resolvedId = resolveScreenIdForStep(screens, { app: msg.app, testid: msg.testid })
+    || msg.screen;
+  const prevResolved = state._resolvedScreenByApp ? state._resolvedScreenByApp[msg.app] : undefined;
+  if (!state._resolvedScreenByApp) state._resolvedScreenByApp = {};
+  if (state.sel.length > 0 && prevResolved !== undefined && resolvedId && prevResolved !== resolvedId) {
+    state.sel = state.sel.filter((it) => it.app !== msg.app);
+    _sendClearSel(msg.app);
+  }
+  if (resolvedId) state._resolvedScreenByApp[msg.app] = resolvedId;
   if (msg.screen) state.currentScreenByApp[msg.app] = msg.screen;
   const vw = {};
   for (const id of state.appIds) vw[id] = { ...state.viewport[id] };
+  // R075/R074: step.screen に resolved screen id を格納 (URL ではなく action-map の id)
+  const resolvedScreen = resolvedId || msg.screen;
   const step = {
     n: state.steps.length + 1,
     app: msg.app,
@@ -393,7 +437,7 @@ function onUi(msg) {
     testid: msg.testid,
     name: msg.name,
     value: msg.value,
-    screen: msg.screen,
+    screen: resolvedScreen,
     viewport: vw,
     serverState: null,
     t: msg.t || Date.now(),
@@ -435,6 +479,21 @@ function onSelect(msg) {
     else next.push(it);
   }
   state.sel = next;
+  // R084 · M0-1207-O: 선택 순간에 스샷을 찍어 state._pendingSelShot 에 보관.
+  //   saveBubble 이 호출될 때 이 사진을 사용(저장 순간이 아닌 선택 순간 화면 보존).
+  if (next.length > 0) {
+    const apps = [...new Set(next.map((it) => it.app).filter(Boolean))];
+    const shotAppId = apps[0] || (state.appIds[0] ?? '');
+    const ref = frameRefs[shotAppId];
+    if (ref && ref.iframe) {
+      state._pendingSelShot = { appId: shotAppId, dataUrl: null, w: null, h: null };
+      try {
+        ref.iframe.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId: '__pending_sel__' }, '*');
+      } catch (_) {}
+    }
+  } else {
+    state._pendingSelShot = null;
+  }
   render();
 }
 
@@ -520,6 +579,7 @@ async function sendToOke() {
   const toSend = state.bubbles.filter((b) => !b.sent && !state.sentBubbleIds.has(b.id));
   if (toSend.length === 0) {
     state.armed = null;
+    _showSendToast('보낼 말풍선 없음 — 먼저 말풍선을 추가해 줘.');
     render();
     return;
   }
@@ -685,7 +745,7 @@ function _showPathToast(msg) {
   render();
 }
 
-// M0-1207-A: 경로 초기화 — 현재 기록(칩·미보낸 말풍선) 삭제 · POS/손님 화면 처음으로.
+// M0-1207-A / M0-1207-O: 경로 초기화 — 현재 기록(칩·미보낸 말풍선) 삭제 · POS/손님 화면 처음으로.
 //   확인 한 번 → state.steps/bubbles/sel/draft 초기화 → iframe 재마운트. 서버 주문은 그대로.
 function resetPath() {
   if (state.steps.length === 0) return;
@@ -705,6 +765,17 @@ function resetPath() {
   state.screenExpanded?.clear?.();
   if (Array.isArray(state.unmappedCards)) state.unmappedCards = [];
   state.currentScreenByApp = {};
+  if (state._resolvedScreenByApp) state._resolvedScreenByApp = {};
+  // R077 · M0-1207-O: 초기화 때 sentBubbleIds · sendState 도 비워야 새 경로의 말풍선 id 1번이
+  //   "이미 보냄"으로 걸러지는 버그 방지. bubble id 는 경로마다 1 부터 다시 매겨짐.
+  state.sentBubbleIds = new Set();
+  state.ackBubbleIds = new Set();
+  state.sendState = 'idle';
+  state.sendSentAt = null;
+  state.sendSentCount = 0;
+  state.sendError = null;
+  if (state._ackPollTimer) { clearInterval(state._ackPollTimer); state._ackPollTimer = null; }
+  state._pendingSelShot = null;
   for (const app of selectedApps()) {
     const ref = frameRefs[app.id];
     if (!ref || !ref.iframe) continue;
@@ -836,7 +907,14 @@ function saveBubble() {
     summarized: false,
     revisions: [],
   });
-  _requestBubbleShotsFor(id, targets);
+  // R084 · M0-1207-O: 선택 순간 스샷이 있으면 그걸 사용 (저장 순간 재촬영 금지).
+  const pendingShot = state._pendingSelShot;
+  if (pendingShot && pendingShot.dataUrl) {
+    _saveWebpShot(id, pendingShot.dataUrl, pendingShot.w, pendingShot.h);
+  } else {
+    _requestBubbleShotsFor(id, targets);
+  }
+  state._pendingSelShot = null;
   state.sel = [];
   state.draft = '';
   render();
@@ -1217,7 +1295,8 @@ function render() {
         onClick: () => sendToOke(),
       }, state.sendState === 'sending'
           ? ('보내는 중… ' + state.sendSentCount + '개')
-          : (state.sendState === 'sent' ? ('보냄 ✓  ⌘O') : ('오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'))),
+          // M0-1207-O: 미보냄 말풍선이 있으면 '보냄 ✓' 고정 금지 → 보내기 (N) 으로 돌아감.
+          : (state.sendState === 'sent' && unsent === 0 ? ('보냄 ✓  ⌘O') : ('오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'))),
       // M0-1206-E §[REQ 3]: 상단 "지금 코드 0 | 제안 N | ▾" seg · "경로 종료 후 활성화 / 이 경로 승인" 버튼 제거.
       //   "지금 코드 ∣ 변경 건 ▾" 토글은 타임라인 머리의 하나만 남김 · 승인은 "마지막으로 종료한 경로" 줄의 [이 경로 승인] 만.
       //   ⌘A 단축키는 그 history 승인 버튼에 연결 (handleKey → armed='approve' → Enter → approvePath).

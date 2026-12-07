@@ -730,11 +730,19 @@ function renderMap() {
 
 // 한 레인의 steps 를 화면 방문 단위로 묶음.
 //   같은 screen 연속 → 같은 그룹. screen 이 바뀌면 새 그룹 (재방문도 새 그룹).
-function groupStepsByScreen(allSteps, app) {
+// M0-1207-O R057: screens を渡して resolved screen id でグループ化.
+//   step.screen が既に action-map id (onUi で上書き済み) ならそのまま使う.
+function groupStepsByScreen(allSteps, app, screens) {
+  const sc = Array.isArray(screens) ? screens : [];
   const groups = [];
   for (const s of allSteps) {
     if (s.app !== app) continue;
-    const sid = s.screen || '__unknown__';
+    // step.screen が action-map id か testid 判別 → resolved id を優先
+    let sid = s.screen || '__unknown__';
+    if (sc.length > 0) {
+      const obj = _resolveScreenObj(sc, s);
+      if (obj) sid = obj.id;
+    }
     const last = groups.length > 0 ? groups[groups.length - 1] : null;
     if (!last || last.screenId !== sid) groups.push({ screenId: sid, steps: [] });
     groups[groups.length - 1].steps.push(s);
@@ -830,18 +838,22 @@ function renderSendStateBar() {
       ? [...(state.ackBubbleIds || new Set())].length
       : 0;
     const allAcked = state.sendSentCount > 0 && ackCount >= state.sendSentCount;
+    // M0-1207-O: UTC ISO → WIB(UTC+7) HH:MM 변환.
+    const sentAtWib = state.sendSentAt
+      ? new Date(state.sendSentAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
+      : '';
+    // 미보냄 말풍선이 있으면 "보내기 (N)" 으로 돌려놓는다 (보냄 ✓ 고정 금지).
+    const unsent = (state.bubbles || []).filter((b) => !b.sent && !state.sentBubbleIds?.has(b.id));
     if (allAcked) {
-      const sentAt = state.sendSentAt ? state.sendSentAt.slice(11, 16) : '';
       return h('div', {
         class: 'tl-send-bar tl-send-oked',
         'data-testid-send-state': 'oke-confirmed',
-      }, '오케 확인 ✓ ' + sentAt);
+      }, (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + '오케 확인 ✓ ' + sentAtWib);
     }
-    const sentAt = state.sendSentAt ? state.sendSentAt.slice(11, 16) : '';
     return h('div', {
       class: 'tl-send-bar tl-send-sent',
       'data-testid-send-state': 'sent',
-    }, '보냄 ✓ ' + sentAt);
+    }, (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + '보냄 ✓ ' + sentAtWib);
   }
   if (ss === 'failed') {
     return h('div', {
@@ -864,7 +876,7 @@ function renderSendStateBar() {
 function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic) {
   const lbl = app.label || app.id;
   const otherApps = lanes.map((a) => a.id).filter((id) => id !== app.id);
-  const groups = groupStepsByScreen(allSteps, app.id);
+  const groups = groupStepsByScreen(allSteps, app.id, screens);
 
   if (groups.length === 0) {
     return h('div', {
@@ -1008,12 +1020,40 @@ function shortenScreenPath(raw) {
   return '/' + kept.join('/') + (kept.length > 0 ? '/…' : '…');
 }
 
-// 화면 id → YAML name 조회. 없으면 짧은 경로(ID 제거) 또는 '—'.
+// 화면 screen object 를 반환. 없으면 null.
+//   1. screen.id 직접 매칭
+//   2. testid → actions / non_action_testids 로 화면 판별 (CD 처럼 URL 고정인 앱)
+function _resolveScreenObj(screens, step) {
+  if (!step) return null;
+  if (step.screen) {
+    const exact = screens.find((x) => x.app === step.app && x.id === step.screen);
+    if (exact) return exact;
+  }
+  if (step.testid) {
+    for (const s of screens) {
+      if (s.app !== step.app) continue;
+      if ((s.non_action_testids || []).includes(step.testid)) return s;
+      const walk = (acts) => {
+        for (const a of acts) {
+          if ((a.testids || []).includes(step.testid)) return true;
+          if (Array.isArray(a.children) && walk(a.children)) return true;
+        }
+        return false;
+      };
+      if (walk(Array.isArray(s.actions) ? s.actions : [])) return s;
+    }
+  }
+  return null;
+}
+
+// 화면 id → YAML name 조회.
+//   M0-1207-O R075/R074: 없으면 "이름 없는 화면 (짧은 경로)" 로 표시 (주소 그대로 노출 금지).
 function timelineScreenName(screens, step) {
-  if (!step || !step.screen) return null;
-  const s = screens.find((x) => x.app === step.app && x.id === step.screen);
+  if (!step || (!step.screen && !step.testid)) return null;
+  const s = _resolveScreenObj(screens, step);
   if (s) return s.name || s.id;
-  return shortenScreenPath(step.screen);
+  if (!step.screen) return null;
+  return '이름 없는 화면 (' + shortenScreenPath(step.screen) + ')';
 }
 
 // M0-1206-E §[REQ 1]: testid → 자연어. 단, 숫자패드 digit testid(key-0 ~ key-9)는 숫자 노출 금지.
