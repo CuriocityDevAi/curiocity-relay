@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-07T08:15:02Z",
+  "ts": "2026-12-07T08:20:09Z",
   "uptime": {
-    "uptime_secs": 1003389,
-    "load_1": 1.4,
-    "load_5": 1.48,
-    "load_15": 2.0
+    "uptime_secs": 1003696,
+    "load_1": 1.5,
+    "load_5": 1.89,
+    "load_15": 2.08
   },
   "memory": {
-    "free_pct": 50,
+    "free_pct": 47,
     "swap_used_mb": 0.75,
     "swap_free_mb": 1023.25
   },
   "disk": {
-    "root_free_gb": 98,
-    "runner_work_free_gb": 98
+    "root_free_gb": 97,
+    "runner_work_free_gb": 97
   },
   "thermal": {
     "throttled": false,
@@ -21,22 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
-    "current": [
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "unit-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "fix/qris-cancel-then-cash",
-        "event_name": "pull_request",
-        "pr": "350",
-        "started_at": "2026-12-07T08:14:59Z"
-      }
-    ]
+    "worker_count": 0,
+    "current": []
   },
   "github": {
-    "latency_ms": 127,
+    "latency_ms": 123,
     "reachable": true
   },
   "netspeed": {
