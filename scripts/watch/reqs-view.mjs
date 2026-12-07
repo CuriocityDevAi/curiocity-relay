@@ -334,9 +334,9 @@ export function sortReqs(reqs, issuedIds, promptsByReqId = new Map()) {
   });
 }
 
-/** M3-1207-H: 실기대기 집계 추가. */
+/** M3-1207-H: 실기대기 집계 추가. M3-1207-M: 손/자동 나눔 추가. */
 export function computeHeadCounts(reqs, issuedIds, promptsByReqId = new Map()) {
-  let 미완 = 0, 미발부 = 0, 보류 = 0, redot = 0, 실기대기 = 0;
+  let 미완 = 0, 미발부 = 0, 보류 = 0, redot = 0, 실기대기 = 0, 실기대기_손 = 0, 실기대기_자동 = 0;
   for (const r of reqs) {
     const st = r.state_manual;
     if (st !== '완료' && st !== '대체됨') 미완++;
@@ -344,9 +344,13 @@ export function computeHeadCounts(reqs, issuedIds, promptsByReqId = new Map()) {
     else if (st === null && !issuedIds?.has?.(r.id)) 미발부++;
     redot += r.redot_count || 0;
     const linked = promptsByReqId.get(r.id) || [];
-    if (computeAutoReqState(r, linked) === '실기 대기') 실기대기++;
+    if (computeAutoReqState(r, linked) === '실기 대기') {
+      실기대기++;
+      if (st === '실기') 실기대기_손++;
+      else 실기대기_자동++;
+    }
   }
-  return { 미완, 미발부, 보류, redot, 실기대기 };
+  return { 미완, 미발부, 보류, redot, 실기대기, 실기대기_손, 실기대기_자동 };
 }
 
 export function groupWaitReasons(reqs, issuedIds) {
@@ -378,6 +382,19 @@ export function sendableUnissued(reqs, issuedIds) {
     out.push(r);
   }
   return out;
+}
+
+/** M3-1207-M: 연결 프롬프트 중 가장 최근 doneAt 타임스탬프(ms). 없으면 null. */
+export function latestDoneAtMs(req, promptsByReqId) {
+  const prompts = promptsByReqId.get(req.id) || [];
+  let maxMs = 0;
+  for (const p of prompts) {
+    if (p.isDone && p.doneAt) {
+      const t = new Date(p.doneAt).getTime();
+      if (Number.isFinite(t) && t > maxMs) maxMs = t;
+    }
+  }
+  return maxMs > 0 ? maxMs : null;
 }
 
 // ─── age formatting ────────────────────────────────────────────────────────
@@ -481,16 +498,17 @@ export function computeReqAnomalies(reqs, events, ctx) {
 
 // ─── R4: 신선도 머리줄 ──────────────────────────────────────────────────────
 
-// M3-1207-H: filterWaiting — f=실기 대기만 표시 여부.
+// M3-1207-H: filterWaiting — f=실기 대기만 표시 여부. M3-1207-M: 손/자동 나눔 표시.
 export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, nowMs, W, filterWaiting = false }) {
-  const { 미완, 미발부, 보류, redot, 실기대기 = 0 } = headCounts;
+  const { 미완, 미발부, 보류, redot, 실기대기 = 0, 실기대기_손 = 0, 실기대기_자동 = 0 } = headCounts;
+  const 실기대기표시 = `실기 대기 ${실기대기} (손 ${실기대기_손} · 자동 ${실기대기_자동})`;
   const headParts = [
     `${totalCount}건`,
     `미완 ${미완}`,
     `미발부 ${미발부}`,
     `보류 ${보류}`,
     `재언급 ${redot}!`,
-    `실기 대기 ${실기대기}`,
+    실기대기표시,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
   if (filterWaiting) {
@@ -660,9 +678,15 @@ export function renderReqsSection({
   });
   const activeReqs = reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
   const sorted = sortReqs(activeReqs, issuedIds, promptsByReqId);
-  // filterWaiting=true: 실기 대기만, 행 제한 없음. false: 기본 8줄.
+  // filterWaiting=true: 실기 대기만, 최근 끝난 것 먼저, 행 제한 없음. false: 기본 8줄.
   const shownAll = filterWaiting
-    ? sorted.filter(r => computeAutoReqState(r, promptsByReqId.get(r.id) || []) === '실기 대기')
+    ? sorted
+        .filter(r => computeAutoReqState(r, promptsByReqId.get(r.id) || []) === '실기 대기')
+        .sort((a, b) => {
+          const ta = latestDoneAtMs(a, promptsByReqId) ?? askedAtMs(a) ?? 0;
+          const tb = latestDoneAtMs(b, promptsByReqId) ?? askedAtMs(b) ?? 0;
+          return tb - ta;
+        })
     : sorted;
   const shown = filterWaiting ? shownAll : shownAll.slice(0, REQS_DEFAULT_ROWS);
   const clampedCursor = cursor >= 0 ? Math.min(cursor, shown.length + unlinkedPrompts.length - 1) : -1;
