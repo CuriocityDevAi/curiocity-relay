@@ -1,4 +1,4 @@
-// scripts/__tests__/hub-runner-guards.test.mjs — M1-1207-A
+// scripts/__tests__/hub-runner-guards.test.mjs — M1-1207-G
 // 러너 안전장치 4가지 단위 테스트.
 // 실행: node --test scripts/__tests__/hub-runner-guards.test.mjs
 
@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 // REQ 2 · REQ 3: parseMaxTurns · parseModelLine
-const { parseMaxTurns } = await import('../hub-runner.mjs');
+const { parseMaxTurns } = await import('../hub-runner-v8.11.mjs');
 const { parseModelLine } = await import('../lib/parse-model-line.mjs');
 
 // ── REQ 2: max-turns 파싱 ────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ if [[ "$1" == "push" ]]; then
   _FORCE=0; _MAIN=0
   for arg in "$@"; do
     [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
-    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
+    case "$arg" in main|HEAD:main|refs/heads/main|*:main|*:refs/heads/main) _MAIN=1 ;; esac
   done
   if (( _FORCE && _MAIN )); then
     echo "[guard] git push --force to main blocked in hub session" >&2; exit 1
@@ -120,7 +120,7 @@ if [[ "$1" == "push" ]]; then
   _FORCE=0; _MAIN=0
   for arg in "$@"; do
     [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
-    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
+    case "$arg" in main|HEAD:main|refs/heads/main|*:main|*:refs/heads/main) _MAIN=1 ;; esac
   done
   if (( _FORCE && _MAIN )); then
     echo "[guard] git push --force to main blocked" >&2; exit 1
@@ -155,7 +155,7 @@ if [[ "$1" == "push" ]]; then
   _FORCE=0; _MAIN=0
   for arg in "$@"; do
     [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
-    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
+    case "$arg" in main|HEAD:main|refs/heads/main|*:main|*:refs/heads/main) _MAIN=1 ;; esac
   done
   if (( _FORCE && _MAIN )); then
     echo "[guard] git push --force to main blocked" >&2; exit 1
@@ -190,7 +190,7 @@ if [[ "$1" == "push" ]]; then
   _FORCE=0; _MAIN=0
   for arg in "$@"; do
     [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
-    [[ "$arg" == "main" || "$arg" == "HEAD:main" || "$arg" =~ ":main$" ]] && _MAIN=1
+    case "$arg" in main|HEAD:main|refs/heads/main|*:main|*:refs/heads/main) _MAIN=1 ;; esac
   done
   if (( _FORCE && _MAIN )); then
     echo "[guard] blocked" >&2; exit 1
@@ -262,6 +262,99 @@ exit 0
   } finally {
     fs.rmSync(tmpGuard, { recursive: true, force: true });
   }
+});
+
+// ── REQ 2: /bin/bash 3.2 직접 실행 가드 테스트 (차단 4 · 통과 2) ────────────
+
+const BASH32 = '/bin/bash';
+const GUARD_SCRIPT_BASH32 = `#!/usr/bin/env bash
+if [[ "$1" == "push" ]]; then
+  _FORCE=0; _MAIN=0
+  for arg in "$@"; do
+    [[ "$arg" == "--force" || "$arg" == "-f" || "$arg" == "--force-with-lease" ]] && _FORCE=1
+    case "$arg" in main|HEAD:main|refs/heads/main|*:main|*:refs/heads/main) _MAIN=1 ;; esac
+  done
+  if (( _FORCE && _MAIN )); then
+    echo "[guard] git push --force to main blocked" >&2; exit 1
+  fi
+  if (( _MAIN )); then
+    echo "[guard] git push to main blocked" >&2; exit 1
+  fi
+fi
+echo "allowed: $*"
+exit 0
+`;
+
+function withBash32Guard(fn) {
+  const tmpGuard = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-guard-bash32-'));
+  try {
+    const gitGuard = path.join(tmpGuard, 'git');
+    fs.writeFileSync(gitGuard, GUARD_SCRIPT_BASH32, 'utf8');
+    fs.chmodSync(gitGuard, 0o755);
+    fn(gitGuard);
+  } finally {
+    fs.rmSync(tmpGuard, { recursive: true, force: true });
+  }
+}
+
+test('/bin/bash 3.2 guard: push origin main → 차단', () => {
+  withBash32Guard((g) => {
+    const r = spawnSync(BASH32, [g, 'push', 'origin', 'main'], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `exit=${r.status}`);
+    assert.ok(r.stderr.includes('[guard]'), r.stderr);
+  });
+});
+
+test('/bin/bash 3.2 guard: push --force origin main → 차단', () => {
+  withBash32Guard((g) => {
+    const r = spawnSync(BASH32, [g, 'push', '--force', 'origin', 'main'], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `exit=${r.status}`);
+    assert.ok(r.stderr.includes('[guard]'), r.stderr);
+  });
+});
+
+test('/bin/bash 3.2 guard: push origin HEAD:main → 차단', () => {
+  withBash32Guard((g) => {
+    const r = spawnSync(BASH32, [g, 'push', 'origin', 'HEAD:main'], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `exit=${r.status}`);
+    assert.ok(r.stderr.includes('[guard]'), r.stderr);
+  });
+});
+
+test('/bin/bash 3.2 guard: push --force origin x:main → 차단', () => {
+  withBash32Guard((g) => {
+    const r = spawnSync(BASH32, [g, 'push', '--force', 'origin', 'x:main'], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `exit=${r.status}`);
+    assert.ok(r.stderr.includes('[guard]'), r.stderr);
+  });
+});
+
+test('/bin/bash 3.2 guard: push origin feat/x → 허용', () => {
+  withBash32Guard((g) => {
+    const r = spawnSync(BASH32, [g, 'push', 'origin', 'feat/x'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `exit=${r.status}\n${r.stderr}`);
+    assert.ok(r.stdout.includes('allowed'), r.stdout);
+  });
+});
+
+test('/bin/bash 3.2 guard: push --force origin feat/x → 허용', () => {
+  withBash32Guard((g) => {
+    const r = spawnSync(BASH32, [g, 'push', '--force', 'origin', 'feat/x'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `exit=${r.status}\n${r.stderr}`);
+    assert.ok(r.stdout.includes('allowed'), r.stdout);
+  });
+});
+
+// ── REQ 5: needs_human 고착(sticky) selftest ────────────────────────────────
+
+test('selftest-needs-human-sticky: --selftest-needs-human-sticky 가 OK 로 종료한다', () => {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(__dirname, '..', 'hub-runner-v8.11.mjs'), '--selftest-needs-human-sticky'],
+    { encoding: 'utf8', timeout: 15000 },
+  );
+  assert.equal(result.status, 0, `selftest-needs-human-sticky FAIL · exit=${result.status}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
+  assert.ok(result.stdout.includes('[selftest-needs-human-sticky] OK'), `OK 메시지 없음: ${result.stdout}`);
 });
 
 // ── 러너 dry-run: 실제 허브 실행 없이 config 로드 · 모델 확인 ───────────────
