@@ -10,7 +10,6 @@
 //                    주의 섹션을 countdown 위로 (카운트다운 setInterval 이 마지막 줄 덮어쓰는 문제)
 
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
-import { stageStrip, stageLabel, prDisplayStr } from './collect-view.mjs';
 // M0-1202-E REQ1 — 허브 큐 줄에 stuck/sleep reason 붉은 글씨 노출
 import { formatHubStuckReason } from './pipeline-view.mjs';
 
@@ -796,7 +795,6 @@ export function renderLayout(data) {
     imacPR = null,
     imacPT = null,
     // M2-1203-F: 전체 선택 커서 — 진행 중 행 / CI 결과 행 인덱스
-    selectedInProgIdx = -1,
     selectedCiIdx = -1,
   } = data;
 
@@ -1001,50 +999,6 @@ export function renderLayout(data) {
     for (const name of unknownRunnersAll) {
       lines.push(col(`  ⚠ 미분류 러너: ${name}`, C.red));
     }
-  }
-
-  // ── 5. 진행 중 섹션 (CW-PROG · v1.18) ────────────────────────────────
-  // 프롬프트 한 건 = 한 줄 · 9단계 띠 (큐·작업·리포트·PR·CI대기·CI실행·CI결과·리뷰·머지)
-  // 현재 단계 = ◐ · 지난 단계 = ● · 남은 단계 = ○
-  // 색: green=정상 · yellow=느림 · red=비정상(다음 줄 └ 이유)
-  const inProgressTitle = `─ 진행 중 (${totalInProgress}) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 진행 중 (${totalInProgress}) `)));
-  lines.push(col(inProgressTitle, C.bold));
-
-  for (let _pi = 0; _pi < pipelinePrompts.length; _pi++) {
-    const c = pipelinePrompts[_pi];
-    const level = c.level || 'green';
-    const colCode = level === 'red' ? C.red : level === 'yellow' ? C.yellow : C.green;
-    const mark = c.mark || (level === 'red' ? '■' : level === 'yellow' ? '▲' : '●');
-    const strip = stageStrip(c.column);
-    const stage = padEndWidth(stageLabel(c.column), 6);
-    const ageStr = typeof c.ageMin === 'number' ? `${c.ageMin}분` : '';
-    const agePad = padEndWidth(ageStr, 5);
-    const prPart = prDisplayStr(c.extra?.pr);  // 'fork#313' | 'sp#497' | 'relay#89' | ''
-    const prPad = padEndWidth(prPart, 10);     // 10칸으로 확장
-    const idPad = padEndWidth(c.id || '', 12);
-    const hubPad = padEndWidth(c.hub || '', 2);
-    // 고정 영역: mark(1) + ' ' + id(12) + ' ' + hub(2) + '  ' + strip(9) + '  ' + stage(6) + '  ' + age(5) + '  ' + pr(10) + '  '
-    const FIXED = 1 + 1 + 12 + 1 + 2 + 2 + 9 + 2 + 6 + 2 + 5 + 2 + 10 + 2;
-    const title = truncateWidth(c.title || '', Math.max(4, W - FIXED - 2));
-    const rowLine = `  ${colCode}${mark}${C.reset} ${idPad} ${hubPad}  ${strip}  ${stage}  ${agePad}  ${prPad}  ${colCode}${title}${C.reset}`;
-    // M2-1203-F: 선택 행 전체 반전 강조
-    if (_pi === selectedInProgIdx) {
-      lines.push('\x1b[7m' + stripAnsi(rowLine) + '\x1b[0m');
-    } else {
-      lines.push(rowLine);
-    }
-    if (level === 'red' && c.reason) {
-      const reason = truncateWidth(c.reason, Math.max(4, W - 8));
-      lines.push(`    ${colCode}└ ${reason}${C.reset}`);
-    }
-    if (c.unregisteredRepo) {
-      const hint = truncateWidth(`미등록 리포 ${c.unregisteredRepo} — runner-config.json ci_watch 에 추가 필요`, Math.max(4, W - 8));
-      lines.push(`    ${C.yellow}└ ${hint}${C.reset}`);
-    }
-  }
-
-  if (totalInProgress === 0) {
-    lines.push(col('  —', C.dim));
   }
 
   // ── 6. 오늘 완료 섹션 (CI잡 수 = summaryJobs from JSONL) ────────────────

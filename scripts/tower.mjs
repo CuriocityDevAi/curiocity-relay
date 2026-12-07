@@ -2042,12 +2042,14 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   // v1.41 (M2-1207-D): req→prompt 맵 — 로컬 파일만 읽음 · 네트워크 호출 없음.
   // v1.43 (M2-1207-F): prompt_ids union — reqs.jsonl의 prompt_ids 도 합산.
   let promptsByReqId = new Map();
+  let allPromptEntries = [];
   try {
     const idx = buildSearchIndex(REPO_ROOT, { pipelineCards: pipelinePrompts, nowMs: Date.now() });
     const promptEntryById = new Map();
     for (const e of idx) {
       if (e.type !== 'prompt') continue;
       promptEntryById.set(e.id, e);
+      allPromptEntries.push(e);
       for (const rId of (e.reqRefs || [])) {
         if (!promptsByReqId.has(rId)) promptsByReqId.set(rId, []);
         promptsByReqId.get(rId).push(e);
@@ -2068,7 +2070,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
       }
       mergePromptIdRefs(promptsByReqId, ledgerReqs, promptEntryById);
     }
-  } catch { promptsByReqId = new Map(); }
+  } catch { promptsByReqId = new Map(); allPromptEntries = []; }
 
   return {
     allJson: renderAllJson,
@@ -2081,6 +2083,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
     promptsByReqId,
+    allPromptEntries,
     timeStr: nowStr,
     fullMode,
     todayStats,
@@ -2125,20 +2128,18 @@ function buildFinalLines(data) {
   if (_mainDetailActive) return _prevLines.slice();
 
   // 각 구역 행 수 계산 (커서 범위 클램프용)
-  const nReqs   = computeShownReqsCount(data.reqsData, _reqsFilterWaiting, data.promptsByReqId);
-  const nInProg = (data.pipelinePrompts || []).length;
-  const nCI     = (data.lastCiByRepo   || []).length;
-  const totalRows = nReqs + nInProg + nCI;
+  const nShownReqs = computeShownReqsCount(data.reqsData, _reqsFilterWaiting, data.promptsByReqId);
+  const unlinkedPrompts = computeUnlinkedPrompts(data.allPromptEntries, data.promptsByReqId);
+  const nReqs = nShownReqs + unlinkedPrompts.length;
+  const nCI   = (data.lastCiByRepo || []).length;
+  const totalRows = nReqs + nCI;
 
   // 커서 클램프 — 넘침 버그 수정 (M2-1203-F REQ1)
   if (totalRows > 0 && _mainCursor >= totalRows) _mainCursor = totalRows - 1;
 
   // 구역별 커서 분해
-  const reqCursor    = (_mainCursor >= 0 && _mainCursor < nReqs) ? _mainCursor : -1;
-  const inProgCursor = (_mainCursor >= nReqs && _mainCursor < nReqs + nInProg)
-    ? _mainCursor - nReqs : -1;
-  const ciCursor     = (_mainCursor >= nReqs + nInProg)
-    ? _mainCursor - nReqs - nInProg : -1;
+  const reqCursor = (_mainCursor >= 0 && _mainCursor < nReqs) ? _mainCursor : -1;
+  const ciCursor  = (_mainCursor >= nReqs) ? _mainCursor - nReqs : -1;
 
   // M3-1207-H: 선택 가능 행 목록 — filterWaiting 모드 동기화
   _mainSelectableData = [];
@@ -2155,7 +2156,7 @@ function buildFinalLines(data) {
       _mainSelectableData.push({ type: 'req', data: r, reqsData: data.reqsData });
     }
   }
-  for (const c of (data.pipelinePrompts || [])) {
+  for (const c of (unlinkedPrompts || [])) {
     _mainSelectableData.push({ type: 'prompt', data: c });
   }
   for (const c of (data.lastCiByRepo || [])) {
@@ -2178,8 +2179,7 @@ function buildFinalLines(data) {
 
   const lines = renderLayout({
     ...data,
-    selectedInProgIdx: inProgCursor,
-    selectedCiIdx:     ciCursor,
+    selectedCiIdx: ciCursor,
   });
   try {
     const reqsLines = renderReqsSection({
@@ -2190,6 +2190,7 @@ function buildFinalLines(data) {
       cursor: reqCursor,
       filterWaiting: _reqsFilterWaiting,
       promptsByReqId: data.promptsByReqId || new Map(),
+      unlinkedPrompts,
       spinnerFrame,
     });
     if (reqsLines.length > 0) lines.splice(1, 0, ...reqsLines);
@@ -2377,6 +2378,17 @@ export function mergePromptIdRefs(promptsByReqId, reqs, promptEntryById) {
  * @param {{ pipelineCards?: object[], nowMs?: number }} [opts]
  * @returns {SearchEntry[]}
  */
+export function computeUnlinkedPrompts(allPromptEntries, promptsByReqId) {
+  const pByR = promptsByReqId instanceof Map ? promptsByReqId : new Map(Object.entries(promptsByReqId || {}));
+  const linkedIds = new Set();
+  for (const prompts of pByR.values()) {
+    for (const p of (prompts || [])) {
+      if (p?.id) linkedIds.add(p.id);
+    }
+  }
+  return (allPromptEntries || []).filter(p => !p.isDone && !linkedIds.has(p.id));
+}
+
 export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.now() } = {}) {
   const queueRoot   = join(repoRoot, 'queue');
   const claimsDir   = join(repoRoot, 'status', 'claims');
@@ -2681,12 +2693,14 @@ if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
     try { allJson = readAllJson(); } catch { /* ignore */ }
     // M2-1207-F: promptsByReqId 구축 (prompt_ids union 포함)
     let promptsByReqId = new Map();
+    let allPromptEntries = [];
     try {
       const idx = buildSearchIndex(REPO_ROOT, { pipelineCards: [], nowMs });
       const promptEntryById = new Map();
       for (const e of idx) {
         if (e.type !== 'prompt') continue;
         promptEntryById.set(e.id, e);
+        allPromptEntries.push(e);
         for (const rId of (e.reqRefs || [])) {
           if (!promptsByReqId.has(rId)) promptsByReqId.set(rId, []);
           promptsByReqId.get(rId).push(e);
@@ -2705,9 +2719,10 @@ if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
         }
         mergePromptIdRefs(promptsByReqId, ledgerReqs, promptEntryById);
       }
-    } catch { /* promptsByReqId 실패 시 빈 맵 유지 */ }
+    } catch { /* promptsByReqId 실패 시 빈 맵 유지 */ allPromptEntries = []; }
     const termW = process.stdout.columns || 120;
-    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW, promptsByReqId });
+    const unlinkedOnce = computeUnlinkedPrompts(allPromptEntries, promptsByReqId);
+    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW, promptsByReqId, unlinkedPrompts: unlinkedOnce });
     for (const ln of lines) process.stdout.write(ln + '\n');
   } catch (e) {
     process.stderr.write(`[ci-watch:once] reqs render failed: ${e.message}\n`);

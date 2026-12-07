@@ -593,7 +593,7 @@ export function renderDetailPanel(req, events, { W = 120, anomalies = [] } = {})
 
 export function renderReqsSection({
   data, allJson, nowMs, termW = 120, cursor = -1, detailOpen = false, filterWaiting = false,
-  promptsByReqId = new Map(), spinnerFrame = 0,
+  promptsByReqId = new Map(), unlinkedPrompts = [], spinnerFrame = 0,
 }) {
   const W = Math.max(termW || 120, 60);
   const lines = [];
@@ -665,10 +665,10 @@ export function renderReqsSection({
     ? sorted.filter(r => computeAutoReqState(r, promptsByReqId.get(r.id) || []) === '실기 대기')
     : sorted;
   const shown = filterWaiting ? shownAll : shownAll.slice(0, REQS_DEFAULT_ROWS);
-  const clampedCursor = cursor >= 0 ? Math.min(cursor, shown.length - 1) : -1;
+  const clampedCursor = cursor >= 0 ? Math.min(cursor, shown.length + unlinkedPrompts.length - 1) : -1;
 
   // ── R6: 상세 패널 (detailOpen && 유효 커서) ──
-  if (detailOpen && clampedCursor >= 0) {
+  if (detailOpen && clampedCursor >= 0 && clampedCursor < shown.length) {
     const selectedReq = shown[clampedCursor];
     // M2-1203-H: anomalies 전달 → 상세 화면에 한글 경고 1줄
     lines.push(...renderDetailPanel(selectedReq, events || [], {
@@ -684,6 +684,20 @@ export function renderReqsSection({
         { W, nowMs, spinnerFrame },
       );
       if (i === clampedCursor) {
+        lines.push('\x1b[7m' + stripAnsi(rowLine) + '\x1b[0m');
+      } else {
+        lines.push(rowLine);
+      }
+    }
+
+    // ── 연결 없는 진행 중 프롬프트 (M3-1207-K) ──
+    for (let i = 0; i < unlinkedPrompts.length; i++) {
+      const p = unlinkedPrompts[i];
+      const rowLine = renderUnifiedReqRow(
+        { type: 'prompt', ...p },
+        { W, nowMs, spinnerFrame },
+      );
+      if (shown.length + i === clampedCursor) {
         lines.push('\x1b[7m' + stripAnsi(rowLine) + '\x1b[0m');
       } else {
         lines.push(rowLine);

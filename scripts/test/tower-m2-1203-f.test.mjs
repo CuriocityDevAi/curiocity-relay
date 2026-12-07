@@ -99,18 +99,19 @@ test('REQ1 · computeShownReqsCount — req 2개 → 2 반환', () => {
   assert.equal(n, 2);
 });
 
-test('REQ1 · computeShownReqsCount — filterCat POS → 1 반환', () => {
-  const data = makeReqsData();
-  const n = computeShownReqsCount(data, 'POS');
-  assert.equal(n, 1);
-});
 
 test('REQ1 · computeShownReqsCount — ok:false → 0 반환', () => {
   const n = computeShownReqsCount({ ok: false }, null);
   assert.equal(n, 0);
 });
 
-// ── REQ1: 진행 중 행 selectedInProgIdx 반전 ─────────────────────────────────
+// ── REQ1: 진행 중 섹션 없음 (M3-1207-K) ─────────────────────────────────────
+
+test('REQ1 · 진행 중 섹션 없음 (M3-1207-K)', () => {
+  const data = makeLayoutData();
+  const lines = renderLayout(data).map(stripAnsi);
+  assert.ok(!lines.some(l => l.startsWith('─ 진행 중 (')), '진행 중 섹션 없어야 함');
+});
 
 function makeLayoutData(extraOpts = {}) {
   return {
@@ -160,44 +161,9 @@ function makeLayoutData(extraOpts = {}) {
   };
 }
 
-test('REQ1 · selectedInProgIdx=0 → 첫 진행 중 행 반전', () => {
-  const data = makeLayoutData({ selectedInProgIdx: 0 });
-  const lines = renderLayout(data);
-  const progLines = lines.filter(l => /M2-1203-F/.test(stripAnsi(l)));
-  assert.ok(progLines.length >= 1, '진행 중 행 존재');
-  assert.ok(progLines[0].includes('\x1b[7m'), '선택 행에 반전');
-});
 
-test('REQ1 · selectedInProgIdx=1 → 두 번째 진행 중 행 반전', () => {
-  const data = makeLayoutData({ selectedInProgIdx: 1 });
-  const lines = renderLayout(data);
-  const firstProg  = lines.find(l => /M2-1203-F/.test(stripAnsi(l)));
-  const secondProg = lines.find(l => /M1-1203-A/.test(stripAnsi(l)));
-  assert.ok(firstProg,  '첫 진행 중 행 존재');
-  assert.ok(secondProg, '두 번째 진행 중 행 존재');
-  assert.ok(!firstProg.includes('\x1b[7m'),  '첫 행 반전 없음');
-  assert.ok(secondProg.includes('\x1b[7m'), '두 번째 행 반전');
-});
 
-test('REQ1 · selectedInProgIdx=-1 → 진행 중 행 모두 반전 없음', () => {
-  const data = makeLayoutData({ selectedInProgIdx: -1 });
-  const lines = renderLayout(data);
-  const progLines = lines.filter(l => /M[0-9]-\d{4}-[A-Z]/.test(stripAnsi(l)) && /허브|hub|큐|작업|리포트|PR|CI/.test(stripAnsi(l)));
-  for (const l of progLines) {
-    assert.ok(!l.includes('\x1b[7m'), '반전 없음');
-  }
-});
 
-// ── REQ3: f 키 머리줄 [f] 분류: X (N/total) ────────────────────────────────
-
-test('REQ3 · filterCat 설정 시 머리줄에 "[f] 분류: X (N/total)" 표시', () => {
-  const data = makeReqsData();
-  const catIdx = CAT_LIST.indexOf('설계심');
-  const lines = renderReqsSection({ data, allJson: null, nowMs: NOW_MS, termW: 120, cursor: -1, filterCat: '설계심' });
-  const head = stripAnsi(lines[0]);
-  assert.ok(head.includes('[f] 분류: 설계심'), '머리줄에 [f] 분류: 설계심 포함');
-  assert.ok(head.includes(`(${catIdx + 1}/${CAT_LIST.length})`), `머리줄에 (${catIdx + 1}/${CAT_LIST.length}) 포함`);
-});
 
 // ── REQ4: 폭 112 · 130 테스트 ────────────────────────────────────────────────
 
@@ -219,28 +185,16 @@ test('REQ4 · 폭 130 — req 행 모두 표시폭 ≤ 130', () => {
   }
 });
 
-test('REQ4 · 폭 112 — 진행 중 행 표시폭 ≤ 112', () => {
+test('REQ4 · 폭 112 — 진행 중 섹션 없음 (M3-1207-K)', () => {
   const data = makeLayoutData({ terminalWidth: 112 });
-  const lines = renderLayout(data);
-  const progIdx = lines.findIndex(l => /진행 중/.test(stripAnsi(l)));
-  if (progIdx >= 0) {
-    for (const l of lines.slice(progIdx, progIdx + 5)) {
-      const w = displayWidth(stripAnsi(l));
-      assert.ok(w <= 112, `폭 ${w} > 112`);
-    }
-  }
+  const lines = renderLayout(data).map(stripAnsi);
+  assert.ok(!lines.some(l => l.startsWith('─ 진행 중 (')), '진행 중 섹션 없어야 함');
 });
 
-test('REQ4 · 폭 130 — 진행 중 행 표시폭 ≤ 130', () => {
+test('REQ4 · 폭 130 — 진행 중 섹션 없음 (M3-1207-K)', () => {
   const data = makeLayoutData({ terminalWidth: 130 });
-  const lines = renderLayout(data);
-  const progIdx = lines.findIndex(l => /진행 중/.test(stripAnsi(l)));
-  if (progIdx >= 0) {
-    for (const l of lines.slice(progIdx, progIdx + 5)) {
-      const w = displayWidth(stripAnsi(l));
-      assert.ok(w <= 130, `폭 ${w} > 130`);
-    }
-  }
+  const lines = renderLayout(data).map(stripAnsi);
+  assert.ok(!lines.some(l => l.startsWith('─ 진행 중 (')), '진행 중 섹션 없어야 함');
 });
 
 // ── REQ2: 갱신 덧칠 차단 — _mainDetailActive 로직 (export 없으므로 단위 테스트 불가 · 간접 확인) ──
