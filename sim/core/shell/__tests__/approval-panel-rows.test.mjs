@@ -44,10 +44,10 @@ function makeCollect(state) {
 
 const BASE_CANDS = {
   candidates: [
-    { key: 'pos_total', testid: 'checkout-grand-total', app: 'pos', label_ko: '합계', assert_type: 'exact' },
+    { key: 'ta_total', testid: 'checkout-grand-total', app: 'app-a', label_ko: '합계', assert_type: 'exact' },
     { key: 'cd_total', testid: 'cart-grand-value', app: 'cd', label_ko: '손님 합계', assert_type: 'exact' },
-    { key: 'pos_qr',    testid: 'qris-qr-svg', app: 'pos', label_ko: 'QR 그림', assert_type: 'visible' },
-    { key: 'pos_order', testid: 'slip-sequence', app: 'pos', label_ko: '주문 번호', assert_type: 'numeric_fuzzy' },
+    { key: 'ta_qr',    testid: 'qris-qr-svg', app: 'app-a', label_ko: 'QR 그림', assert_type: 'visible' },
+    { key: 'ta_num', testid: 'slip-sequence', app: 'app-a', label_ko: '주문 번호', assert_type: 'numeric_fuzzy' },
   ],
 };
 
@@ -71,31 +71,31 @@ describe('approval panel row collection (M0-1207-P)', () => {
       },
       expectedCandidates: BASE_CANDS,
       stepCandidateValues: {
-        1: { 'pos:checkout-grand-total': { text: 'Rp 50.000', visible: true } },
+        1: { 'app-a:checkout-grand-total': { text: 'Rp 50.000', visible: true } },
         2: { 'cd:cart-grand-value': { text: '', visible: true } }, // 빈 문자열 → 제외
       },
     });
     const rows = collect();
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].candidate.key, 'pos_total');
+    assert.equal(rows[0].candidate.key, 'ta_total');
     assert.equal(rows[0].value.text, 'Rp 50.000');
   });
 
   it('③ visible: visible=false 이면 생략, true 면 포함', () => {
     const collect = makeCollect({
       pathId: 'P-2',
-      pathHistory: { 'P-2': [{ steps: [{ n: 4, screen: 'POS·QRIS' }] }] },
+      pathHistory: { 'P-2': [{ steps: [{ n: 4, screen: 'AppA·Screen2' }] }] },
       expectedCandidates: BASE_CANDS,
       stepCandidateValues: {
         4: {
-          'pos:qris-qr-svg': { text: '', visible: true },
-          'pos:slip-sequence': { text: '', visible: true }, // numeric_fuzzy 빈 → 제외
+          'app-a:qris-qr-svg': { text: '', visible: true },
+          'app-a:slip-sequence': { text: '', visible: true }, // numeric_fuzzy 빈 → 제외
         },
       },
     });
     const rows = collect();
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].candidate.key, 'pos_qr');
+    assert.equal(rows[0].candidate.key, 'ta_qr');
     assert.equal(rows[0].value.visible, true);
   });
 
@@ -105,7 +105,7 @@ describe('approval panel row collection (M0-1207-P)', () => {
       pathHistory: { 'P-3': [{ steps: [{ n: 5, screen: 'POS·영수증' }] }] },
       expectedCandidates: BASE_CANDS,
       stepCandidateValues: {
-        5: { 'pos:slip-sequence': { text: 'A-12345', visible: true } },
+        5: { 'app-a:slip-sequence': { text: 'A-12345', visible: true } },
       },
     });
     const rows = collect();
@@ -116,13 +116,13 @@ describe('approval panel row collection (M0-1207-P)', () => {
   it('⑤ row → expectedValues 형식 (R1) 조립', () => {
     const rows = [
       {
-        stepN: 1, screenName: 'POS·Checkout', app: 'pos',
-        candidate: { key: 'pos_total', testid: 'checkout-grand-total', app: 'pos', label_ko: '합계', assert_type: 'exact' },
+        stepN: 1, screenName: 'AppA·Screen1', app: 'app-a',
+        candidate: { key: 'ta_total', testid: 'checkout-grand-total', app: 'app-a', label_ko: '합계', assert_type: 'exact' },
         value: { text: 'Rp 50.000', visible: true },
       },
       {
-        stepN: 4, screenName: 'POS·QRIS', app: 'pos',
-        candidate: { key: 'pos_qr', testid: 'qris-qr-svg', app: 'pos', label_ko: 'QR 그림', assert_type: 'visible' },
+        stepN: 4, screenName: 'AppA·Screen2', app: 'app-a',
+        candidate: { key: 'ta_qr', testid: 'qris-qr-svg', app: 'app-a', label_ko: 'QR 그림', assert_type: 'visible' },
         value: { text: '', visible: true },
       },
     ];
@@ -140,7 +140,7 @@ describe('approval panel row collection (M0-1207-P)', () => {
     const expectedValues = {
       version: 1,
       path_id: 'P-1',
-      app_id: 'meros-pos-cd',
+      app_id: 'dummy-app',
       locked_at: nowIso,
       payment_mode: 'sandbox',
       db: 'dev-copy@' + nowIso,
@@ -151,7 +151,7 @@ describe('approval panel row collection (M0-1207-P)', () => {
     assert.equal(expectedValues.steps.length, 2);
     assert.equal(expectedValues.steps[0].n, 1);
     assert.equal(expectedValues.steps[1].n, 4);
-    assert.equal(expectedValues.steps[0].values[0].key, 'pos_total');
+    assert.equal(expectedValues.steps[0].values[0].key, 'ta_total');
   });
 
   it('⑥ absent 단언 추가 — bubbleAbsentAsk → expectedValues.absent_asserts', () => {
@@ -160,7 +160,7 @@ describe('approval panel row collection (M0-1207-P)', () => {
         added: true,
         payload: {
           added_by: 'kyu', from_bubble: '7', note: '썩은 썸네일',
-          targets: [{ app: 'pos', testid: 'stale-thumb' }],
+          targets: [{ app: 'app-a', testid: 'stale-thumb' }],
           assert_type: 'absent',
         },
       },

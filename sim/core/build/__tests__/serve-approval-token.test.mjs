@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVE_MJS = path.join(__dirname, '..', 'serve.mjs');
-const TEST_PORT = 18099;
+const TEST_PORT = 18100;
 const FIXED_TOKEN = 'test-token-m0-1207-p-fixed-0001';
 
 function request(port, method, urlPath, { headers, body } = {}) {

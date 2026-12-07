@@ -28,19 +28,19 @@ async function stageApproval(page) {
     if (!st) throw new Error('shell state unavailable');
     const apps = st.config?.apps ?? [];
     if (apps.length === 0) throw new Error('no lanes');
-    const pos = apps.find((a) => a.id === 'pos') || apps[0];
+    const lane = apps[0];
     const pathId = st.pathId || (st.paths?.[0]?.id ?? 'P-TEST-1207-P');
     st.pathId = pathId;
-    const step1 = { n: 1, app: pos.id, kind: 'click', testid: 'start', screen: 'POS·Checkout', name: 's1', value: null };
-    const step2 = { n: 2, app: pos.id, kind: 'click', testid: 'next',  screen: 'POS·영수증', name: 's2', value: null };
+    const step1 = { n: 1, app: lane.id, kind: 'click', testid: 'start', screen: 'Screen·1', name: 's1', value: null };
+    const step2 = { n: 2, app: lane.id, kind: 'click', testid: 'next',  screen: 'Screen·2', name: 's2', value: null };
     // steps 가 pathHistory 로 이동되어야 승인 대기 상태.
     st.pathHistory = { [pathId]: [{ endedAt: Date.now(), savedAs: '미승인', steps: [step1, step2], bubbles: [] }] };
     st.pathEnded = true;
     st.steps = [];
     // 후보 2개에 값 주입 (exact + visible).
     st.stepCandidateValues = {
-      1: { 'pos:checkout-grand-total': { text: 'Rp 50.000', visible: true } },
-      2: { 'pos:receipt-card': { text: 'ReceiptCard body', visible: true } },
+      1: { [`${lane.id}:checkout-grand-total`]: { text: 'Rp 50.000', visible: true } },
+      2: { [`${lane.id}:receipt-card`]: { text: 'ReceiptCard body', visible: true } },
     };
     st.approvalPanel = { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null };
     st.bubbles = [];
@@ -122,16 +122,16 @@ test('D — 말풍선 해결 뒤 absent-ask 안내 → [정답지에 추가] 저
   await page.evaluate(() => {
     const st = window.__shell_state__;
     const apps = st.config?.apps ?? [];
-    const pos = apps.find((a) => a.id === 'pos') || apps[0];
+    const lane = apps[0];
     const pathId = st.pathId || 'P-ABS';
     st.pathId = pathId;
     // 해결된 말풍선 (isAcked) 를 pathHistory 에 승인 대기로 두면 bubbleBlock 돼 안 보임.
     // 대신 "지금 경로" 안에서 해결 처리된 말풍선 1개 + 해결 상태.
-    st.steps = [{ n: 1, app: pos.id, kind: 'click', testid: 'x', screen: 'POS·Checkout', name: 's1', value: null }];
+    st.steps = [{ n: 1, app: lane.id, kind: 'click', testid: 'x', screen: 'Screen·1', name: 's1', value: null }];
     st.currentStep = 1;
-    st.currentScreenByApp = { [pos.id]: 'POS·Checkout' };
+    st.currentScreenByApp = { [lane.id]: 'Screen·1' };
     st.bubbles = [
-      { id: 1, step: 1, text: '여기 잘못됨', targets: [{ app: pos.id, testid: 'stale-el' }], sent: true, dirty: false, summarized: false, revisions: [] },
+      { id: 1, step: 1, text: '여기 잘못됨', targets: [{ app: lane.id, testid: 'stale-el' }], sent: true, dirty: false, summarized: false, revisions: [] },
     ];
     st.ackBubbleIds = new Set([1]);
     st.sentBubbleIds = new Set([1]);
