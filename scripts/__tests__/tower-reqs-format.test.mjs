@@ -2,8 +2,12 @@
 // M2-1207-D 검증: 칸 8개 통합 행 · 완료/대체됨 숨김 · 한글 검색 · 폭 테스트
 // M2-1207-E 검증: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 단계 1~9
 // M2-1207-F 검증: 진행 중 없으면 가장 최근 대표 · prompt_ids union · 중복 제거
+// M2-1207-G 검증: PR# 칸 출처 — 카드→리포트 첫 줄 (본문 #N 제외)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 import {
   renderUnifiedReqRow, UCOL, UNIFIED_ROW_FIXED_W, SPINNER_FRAMES,
@@ -439,5 +443,45 @@ describe('mergePromptIdRefs — prompt_ids union', () => {
     mergePromptIdRefs(map, reqs, entryById);
     assert.equal(map.get('R073').length, 1, 'R073 연결 1개');
     assert.equal(map.get('R074').length, 1, 'R074 연결 1개');
+  });
+});
+
+// ─── M2-1207-G: PR# 칸 출처 — 카드→리포트 첫 줄 (본문 #N 제외) ───────────────
+
+const _wibNow1207g = new Date(Date.now() + 7 * 3600_000);
+const _MMDD_G = String(_wibNow1207g.getUTCMonth() + 1).padStart(2, '0') + String(_wibNow1207g.getUTCDate()).padStart(2, '0');
+const TMP_G = join(tmpdir(), `tower-1207g-${Date.now()}`);
+mkdirSync(join(TMP_G, 'queue', 'r0'), { recursive: true });
+mkdirSync(join(TMP_G, 'status', 'claims'), { recursive: true });
+mkdirSync(join(TMP_G, 'ledger'), { recursive: true });
+mkdirSync(join(TMP_G, 'r0'), { recursive: true });
+writeFileSync(join(TMP_G, 'ledger', 'reqs.jsonl'), '');
+
+// 픽스처 A: 본문에 #188 먼저, 리포트 첫 줄 "PR #201 · ..."
+const _idA = `R0-${_MMDD_G}-A`;
+writeFileSync(join(TMP_G, 'queue', 'r0', `${_idA}.md`), `${_idA}\n모델: sonnet\n원장 대사: R001\n\n리뷰 대상 PR #188\n\n내용\n`);
+writeFileSync(join(TMP_G, 'status', 'claims', `${_idA}.json`), JSON.stringify({ id: _idA, hub: 'r0', state: 'done', at: new Date().toISOString() }));
+writeFileSync(join(TMP_G, 'r0', `${_idA}-report.md`), `${_idA} · PR #201 · 리뷰 완료\n\n상세 내용\n`);
+
+// 픽스처 B: 본문에 #188, 리포트 없음
+const _idB = `R0-${_MMDD_G}-B`;
+writeFileSync(join(TMP_G, 'queue', 'r0', `${_idB}.md`), `${_idB}\n모델: sonnet\n원장 대사: R001\n\n리뷰 대상 PR #188\n\n내용\n`);
+writeFileSync(join(TMP_G, 'status', 'claims', `${_idB}.json`), JSON.stringify({ id: _idB, hub: 'r0', state: 'started', at: new Date().toISOString() }));
+
+describe('buildSearchIndex — PR# 출처 (M2-1207-G)', () => {
+  it('리포트 첫 줄 PR #201 → prs[0].number = 201 (본문 #188 무시)', () => {
+    const idx = buildSearchIndex(TMP_G, { nowMs: Date.now() });
+    const entA = idx.find(e => e.id === _idA);
+    assert.ok(entA, `픽스처 A(${_idA}) 인덱스에 존재`);
+    assert.ok(entA.prs.length > 0, 'prs 비어있지 않음');
+    assert.equal(entA.prs[0].number, 201, '리포트 첫 줄 PR #201 선택');
+    assert.ok(entA.prs.every(p => p.number !== 188), '본문 #188 PR# 칸에 없음');
+  });
+
+  it('리포트 없음 → prs 비어 있음 (— 표시)', () => {
+    const idx = buildSearchIndex(TMP_G, { nowMs: Date.now() });
+    const entB = idx.find(e => e.id === _idB);
+    assert.ok(entB, `픽스처 B(${_idB}) 인덱스에 존재`);
+    assert.equal(entB.prs.length, 0, '리포트 없으면 prs 빈 배열');
   });
 });
