@@ -170,7 +170,7 @@ function buildSpec({ pathId, approvedAt, tracePath, steps, port, expected }) {
     '// approved_at: ' + (approvedAt || '(미지정)'),
     '// trace_source: ' + tracePath,
     '// 재생성: node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --out sim/verify/approved',
-    sandboxLine,
+    ...(sandboxLine ? [sandboxLine] : []),
     '//',
     '// 단언 범위: 매번 바뀌는 값(주문번호·시각·금액)은 단언하지 않음.',
     '//   화면 전환은 testid 존재만 확인.',

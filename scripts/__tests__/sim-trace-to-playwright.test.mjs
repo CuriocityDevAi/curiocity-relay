@@ -57,6 +57,22 @@ describe('옵션 없음 회귀', () => {
     assert.ok(content.includes('#1 ·'), 'step 블록 존재해야 함');
     fs.rmSync(outDir, { recursive: true, force: true });
   });
+
+  test('--expected 없이 생성한 대본이 main 스냅샷과 바이트 단위 동일', async () => {
+    const outDir = tmpDir();
+    const { specPath } = await generate({
+      pathId: 'fixture',
+      tracePath: path.join(FIXTURES, 'trace.jsonl'),
+      outDir,
+    });
+    const raw = fs.readFileSync(specPath, 'utf8');
+    // trace_source 줄은 절대경로 포함 → 비교 전 정규화
+    const normalize = s => s.replace(/^\/\/ trace_source:.+$/m, '// trace_source: <TRACE>');
+    const actual = normalize(raw);
+    const snap = fs.readFileSync(path.join(FIXTURES, 'no-expected.snap'), 'utf8');
+    assert.equal(actual, snap, 'main 스냅샷과 바이트 불일치 — sandboxLine 빈 줄 버그 등 회귀 가능성');
+    fs.rmSync(outDir, { recursive: true, force: true });
+  });
 });
 
 // ── 4종 assert_type 스냅샷 ────────────────────────────────────────────────────
