@@ -34,6 +34,27 @@ if [[ -z "$NODE_BIN" ]]; then
   exit 1
 fi
 
+# M1-1207-L: 설치 위치 가드 — 오늘(2026-12-07 20:44 시경) 러너 바로가기가 M1 작업 폴더의
+# fix/runner-sim-cleanup 를 가리키는 사고(허브 모두 1시간 정지 + main-guard 사건 기록 44건
+# 폭주) 재발 차단. Kyu 기본 relay 경로가 아니거나 HEAD 가 main 이 아니면 거부한다.
+EXPECTED_RELAY_ROOT="$HOME/projects/curiocity-relay"
+if [[ "$REPO_ROOT" != "$EXPECTED_RELAY_ROOT" ]]; then
+  echo "[install] 거부 · 설치는 Kyu 기본 relay 폴더에서만 실행 가능" >&2
+  echo "          현재: $REPO_ROOT" >&2
+  echo "          기대: $EXPECTED_RELAY_ROOT" >&2
+  echo "          올바른 명령:" >&2
+  echo "            bash $EXPECTED_RELAY_ROOT/scripts/hub-runner-install.sh" >&2
+  exit 1
+fi
+HEAD_REF="$(git -C "$REPO_ROOT" symbolic-ref --short HEAD 2>/dev/null || echo "(detached)")"
+if [[ "$HEAD_REF" != "main" ]]; then
+  echo "[install] 거부 · HEAD 가 main 이 아님 (현재: $HEAD_REF)" >&2
+  echo "          올바른 명령:" >&2
+  echo "            git -C $EXPECTED_RELAY_ROOT checkout main && git -C $EXPECTED_RELAY_ROOT pull --ff-only && bash $EXPECTED_RELAY_ROOT/scripts/hub-runner-install.sh" >&2
+  exit 1
+fi
+echo "[install] 위치 가드 OK · relay=$REPO_ROOT · HEAD=$HEAD_REF"
+
 mkdir -p "$LOG_DIR"
 
 # 레거시 허브별 plist 정리 (M2-1105-O 시대).
