@@ -736,12 +736,102 @@ function _showSendToast(msg) {
   _sendToastTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
 }
 
-// M0-1206-E §[REQ 4] · 승인 규칙 (가): 종료한 경로의 마지막 history 항목에 말풍선이 하나라도 있으면 승인 불가.
+// M0-1206-E §[REQ 4] · 승인 규칙 (가): 종료한 경로의 마지막 history 항목에 미보냄 말풍선이 하나라도 있으면 승인 불가.
+// M0-1207-R: 보낸(sent=true) 말풍선은 오케에게 전달됐으므로 승인을 막지 않음.
 function lastHistoryHasBubbles() {
   const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
   if (!Array.isArray(histList) || histList.length === 0) return false;
   const last = histList[histList.length - 1];
-  return Array.isArray(last?.bubbles) && last.bubbles.length > 0;
+  return Array.isArray(last?.bubbles) && last.bubbles.some((b) => !b.sent);
+}
+
+// ─────────────────────── M0-1207-R: 미보냄 말풍선 확인창 ────────────────────
+// [이 경로 승인] 클릭 → 미보냄 말풍선이 있으면 "지금 보낼까?" 확인창.
+// state.unsentApproveConfirm = null | { count, sending, error }
+
+function _lastHistoryUnsentBubbles() {
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  const last = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  if (!last) return [];
+  return (last.bubbles || []).filter((b) => !b.sent && !state.sentBubbleIds.has(b.id));
+}
+
+// [이 경로 승인] 클릭 진입점 — 미보냄 있으면 확인창, 없으면 바로 openApprovalPanel.
+function openUnsentApproveConfirm() {
+  const unsent = _lastHistoryUnsentBubbles();
+  if (unsent.length === 0) {
+    if (typeof openApprovalPanel === 'function') openApprovalPanel();
+    else if (typeof approvePath === 'function') approvePath();
+    return;
+  }
+  state.unsentApproveConfirm = { count: unsent.length, sending: false, error: null };
+  render();
+}
+
+// 역사 말풍선 → /sim/inbox 직접 전송 (endPath 뒤 state.bubbles 비어 있어서 별도 경로).
+async function _sendHistoryBubblesForApprove() {
+  const histList = state.pathHistory?.[state.pathId];
+  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
+  if (!lastHist) return { ok: false, error: '기록 없음' };
+  const toSend = (lastHist.bubbles || []).filter((b) => !b.sent && !state.sentBubbleIds.has(b.id));
+  if (toSend.length === 0) return { ok: true };
+  const now = new Date().toISOString();
+  const payload = {
+    at: now,
+    trace: lastHist.steps || [],
+    selection: [],
+    bubble: null,
+    bubbles: toSend.map((b) => ({
+      id: b.id, step: b.step, text: b.text, targets: b.targets,
+      sent: false, dirty: !!b.dirty, revisions: b.revisions ?? [],
+    })),
+    step: 0,
+    pathId: state.pathId,
+  };
+  const r = await postJson('/sim/inbox', payload);
+  if (r && r.ok !== false && r.pushed !== false) {
+    for (const b of toSend) state.sentBubbleIds.add(b.id);
+    lastHist.bubbles = lastHist.bubbles.map((b) =>
+      toSend.some((t) => t.id === b.id) ? { ...b, sent: true, dirty: false } : b
+    );
+    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
+    return { ok: true };
+  }
+  if (r && r.pushed === false) return { ok: false, error: '채널 push 실패' };
+  return { ok: false, error: (r && r.error) ? String(r.error).slice(0, 80) : '네트워크 오류' };
+}
+
+// [보내고 계속] — sendToOke 와 동일 토스트·상태·중복 방지.
+async function confirmSendAndApprove() {
+  if (!state.unsentApproveConfirm || state.unsentApproveConfirm.sending) return;
+  state.unsentApproveConfirm.sending = true;
+  state.unsentApproveConfirm.error = null;
+  render();
+  const r = await _sendHistoryBubblesForApprove();
+  if (!r.ok) {
+    state.unsentApproveConfirm.sending = false;
+    state.unsentApproveConfirm.error = r.error || '전송 실패';
+    render();
+    return;
+  }
+  state.unsentApproveConfirm = null;
+  render();
+  if (typeof openApprovalPanel === 'function') openApprovalPanel();
+  else if (typeof approvePath === 'function') approvePath();
+}
+
+// [안 보내고 계속] — 보내지 않고 기존 흐름 (말풍선 남으면 승인 막힘).
+function confirmSkipAndApprove() {
+  state.unsentApproveConfirm = null;
+  render();
+  if (typeof openApprovalPanel === 'function') openApprovalPanel();
+  else if (typeof approvePath === 'function') approvePath();
+}
+
+// [취소]
+function cancelUnsentApprove() {
+  state.unsentApproveConfirm = null;
+  render();
 }
 
 // ─────────────────────── M0-1207-P §B: 확인 패널 ─────────────────────────
@@ -2216,3 +2306,8 @@ window.__shell_open_approval__ = openApprovalPanel;
 window.__shell_close_approval__ = closeApprovalPanel;
 window.__shell_confirm_approval__ = confirmApproval;
 window.__shell_toggle_approval_row__ = toggleApprovalRow;
+// M0-1207-R: 미보냄 확인창 진입점.
+window.__shell_open_unsent_confirm__ = openUnsentApproveConfirm;
+window.__shell_confirm_send_and_approve__ = confirmSendAndApprove;
+window.__shell_confirm_skip_and_approve__ = confirmSkipAndApprove;
+window.__shell_cancel_unsent_approve__ = cancelUnsentApprove;
