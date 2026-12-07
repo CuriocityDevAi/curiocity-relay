@@ -8,6 +8,7 @@
 //                    iMAC online+idle → '쉼' (partial 전역 플래그 무시) · ⚠집계불일치 가드
 // v1.18: M0-1127-A — 진행 중 구역을 CW-PROG(프롬프트별 9단계 띠)로 복구 · err_tail [build-hubs] 필터 ·
 //                    주의 섹션을 countdown 위로 (카운트다운 setInterval 이 마지막 줄 덮어쓰는 문제)
+// v1.48: M3-1207-L — 허브 큐 claim 폴백 · 잔존 claim 노랑 표시 · 진행 숫자 출처 일치 확인
 
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
 // M0-1202-E REQ1 — 허브 큐 줄에 stuck/sleep reason 붉은 글씨 노출
@@ -796,6 +797,8 @@ export function renderLayout(data) {
     imacPT = null,
     // M2-1203-F: 전체 선택 커서 — 진행 중 행 / CI 결과 행 인덱스
     selectedCiIdx = -1,
+    // M3-1207-L: claim 폴백 — { [hub]: { id, startedAt, extraCount, isStale } }
+    hubClaimFallback = {},
   } = data;
 
   const W = Math.max(terminalWidth, 60);
@@ -908,9 +911,29 @@ export function renderLayout(data) {
       const sp = spinnerChar(spinnerFrame);
       lines.push(`    └ ${col(sp, C.cyan)} ${col(cur, C.dim)}  작업 중`);
     } else {
-      const chipsStr = chips ? `  ${col(chips, C.dim)}` : '';
-      const idleLine = `  ${col(hub, C.bold)}  ${col('—', C.green)}${chipsStr}`;
-      lines.push(appendHubWait(idleLine, hub, hubWaitStats, W));
+      // M3-1207-L: current null → claim 폴백 확인
+      const fb = hubClaimFallback?.[hub];
+      if (fb) {
+        const chipsStr = chips ? `  ${col(chips, C.dim)}` : '';
+        if (fb.isStale) {
+          // 잔존 claim: 리포트 착지됐는데 claim 이 아직 started → 노랑 표시 · 진행 미산입
+          const staleLine = `  ${col(hub, C.bold)}  ${col(`${fb.id}  리포트 착지 · claim 미정리`, C.yellow)}${chipsStr}`;
+          lines.push(appendHubWait(staleLine, hub, hubWaitStats, W));
+        } else {
+          const elapMin = fb.startedAt ? Math.round((Date.now() - new Date(fb.startedAt).getTime()) / 60000) : null;
+          const ec = elapMin !== null && elapMin >= 60 ? C.red
+            : elapMin !== null && elapMin >= 30 ? C.yellow : '';
+          const elapStr = elapMin !== null ? (ec ? `${ec}${elapMin}분${C.reset}` : `${elapMin}분`) : '?분';
+          const extraStr = fb.extraCount > 0 ? col(` +${fb.extraCount}`, C.dim) : '';
+          const claimTag = col(' (claim)', C.dim);
+          const claimLine = `  ${col(hub, C.bold)}  ${col(fb.id, C.yellow)}  ${elapStr}${extraStr}${claimTag}${chipsStr}`;
+          lines.push(appendHubWait(claimLine, hub, hubWaitStats, W));
+        }
+      } else {
+        const chipsStr = chips ? `  ${col(chips, C.dim)}` : '';
+        const idleLine = `  ${col(hub, C.bold)}  ${col('—', C.green)}${chipsStr}`;
+        lines.push(appendHubWait(idleLine, hub, hubWaitStats, W));
+      }
     }
   }
 
