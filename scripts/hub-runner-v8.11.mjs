@@ -479,6 +479,10 @@ const hubAutoContinueState = new Map();
 let lastHeartbeatPushedAt = 0;
 let lastError = null; // 마지막 에러 한 줄
 const hubLastActivity = new Map(); // hub → ISO string
+// M1-1207-L: 러너 재기동 입양 — started claim 을 가진 허브의 pane 이 아직 claude 로 살아있으면
+//   dispatch 분기 skip 과 상관없이 all.json current 를 복원해 유지한다.
+//   key: hub → { id, at, adoptedAt }.
+const adoptedStartedHubs = new Map();
 // v6.8 REQ3: 업데이트 가드 블록 로그 중복 방지
 let lastBlockedLogKey = null;
 let recentLogs = [];
@@ -1752,7 +1756,9 @@ async function drainClaimQueue() {
 }
 
 async function runClaim(op) {
-  const { id, state, note, blockedBy, hub: claimHub } = op;
+  // M1-1207-L: note 는 아래 report_src 태그 append 로 재할당될 수 있어 let 로 선언 (const 재할당 TypeError 방지).
+  const { id, state, blockedBy, hub: claimHub } = op;
+  let { note } = op;
   log('claim', `${id} → ${state}${note ? ` · ${note.slice(0, 80)}` : ''}`);
   // M1-1121-A REQ3: claim done 처리 때 오경로 리포트 이동.
   // M1-1124-G shim: 정상 경로에도 queue/ 에도 없으면 wrong-branch 회수를 1회 시도.
@@ -4922,6 +4928,37 @@ async function tick(hubs) {
 
     for (const hub of hubs) {
       if (busy.has(hub)) continue;
+      // M1-1207-L: 러너 재기동 입양 — mainGuard/runner-paused/cwd-missing 등 skip 분기 전에 한 번
+      //   current 를 복원한다. started claim 이 있고 timeout 전이며 pane=claude 면 adopt 간주.
+      //   setHubDecision 의 extra 는 keys 만 덮어쓰므로 아래 skip 들이 current 를 지우지 않는다.
+      try {
+        const _adoptRs = findStartedClaim(hub);
+        if (_adoptRs) {
+          const _atMs = Date.parse(_adoptRs.at);
+          const _elapsed = Number.isFinite(_atMs) ? Date.now() - _atMs : Infinity;
+          let _paneOk = true;
+          if (config.display === 'cmux-split' && cmuxAlive(config.cmux_bin)) {
+            const _layout = loadHubsLayout();
+            if (_layout) {
+              const _pSt = detectPaneState(config.cmux_bin, _layout, hub);
+              _paneOk = _pSt.state === 'claude';
+            } else {
+              _paneOk = false;
+            }
+          }
+          if (_paneOk && _elapsed < config.run_timeout_ms) {
+            if (!adoptedStartedHubs.has(hub) || adoptedStartedHubs.get(hub).id !== _adoptRs.id) {
+              adoptedStartedHubs.set(hub, { id: _adoptRs.id, at: _adoptRs.at, adoptedAt: ts() });
+              log(hub, `입양 · ${_adoptRs.id} started · pane=claude · elapsed=${Math.round(_elapsed / 60000)}m · all.json current 복원 · 리포트 착지 감시 계속`);
+            }
+            setHubDecision(hub, 'adopted', { current: _adoptRs.id });
+          } else if (adoptedStartedHubs.has(hub)) {
+            adoptedStartedHubs.delete(hub);
+          }
+        } else if (adoptedStartedHubs.has(hub)) {
+          adoptedStartedHubs.delete(hub);
+        }
+      } catch { /* adoption 은 best-effort — 실패해도 tick 진행 */ }
       if (mainGuardBlocked) {
         log(hub, `main-guard blocked · 다음 tick 재시도`);
         setHubDecision(hub, 'skip:main-guard-blocked');
