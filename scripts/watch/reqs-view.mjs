@@ -1,5 +1,8 @@
 // scripts/watch/reqs-view.mjs — M0-1202-C / M0-1202-G (ci-watch 요구 구역 R3+R4+R6)
 // plan: plans/ci-watch-reqs-20261202.md §7 + 승인 시안 요소 (Kyu 16:49 · 16:54)
+// M2-1207-D: 칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷
+// M2-1207-E: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 재언급 N! · 단계 1~9
+// M2-1207-F: 대표 폴백 — 없으면 가장 최근 발부 (ID MMDD-LETTER 역순)
 //
 // 데이터 실존 원칙(Kyu 16:17):
 //   - 원장(ledger/reqs.jsonl + reqs-events.jsonl) 에서만 읽는다.
@@ -23,6 +26,28 @@ const col = (t, ...codes) => codes.join('') + t + C.reset;
 export const REQS_DEFAULT_ROWS = 8;
 // 이관 범위: 11-30 이후 (plan §8)
 export const TRANSFER_CUTOFF_DATE_ISO = '2026-11-30';
+// M2-1207-D: braille 스피너
+export const SPINNER_FRAMES = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
+
+// M2-1207-E: 스피너 판정 표 — "대기" 단계(1=큐·5=CI대기)는 멈춤, 나머지 started 는 회전
+// 사용: _spinnerActive(prompt) 에서 참조
+export const SPINNER_WAIT_STEPS = new Set([1, 5]); // 멈춤 단계
+
+// 통합 행 칸 폭 (디스플레이 폭 기준)
+// REQ(MM-DD)  PX  MT  PRMPT  CTGR  STEP  PR#  DESC
+export const UCOL = {
+  REQ:   11,  // 'R001(12-01)' = 11
+  PX:     2,  // 'P0' = 2
+  MT:     2,  // '2!' = 2, blank = '  '
+  PRMPT: 13,  // 'M0-1206-A+52' = 12 (up to 13)
+  CTGR:   9,  // display width; 'storeport' = 9, '설계심' = 6
+  STEP:  18,  // display width; '2(작업 ⠴ 20m)' ≈ 13
+  PR:     7,  // '#188   ' = 7
+};
+// 열 사이 간격 (고정 2칸)
+const COL_SEP = '  ';
+// 고정 선행 공백
+const ROW_LEAD = '  ';
 // R6: 분류 필터 순환 목록 (plan §7.3)
 export const CAT_LIST = ['설계심', 'POS', '손님화면', 'storeport', 'Admin', '러너·CI', '방법론', '기타'];
 
@@ -35,10 +60,11 @@ export const ANOMALY_KO = {
   'nudged·still':    '재언급 후 미발부',
 };
 
-/** M2-1203-F: 현재 필터/정렬 기준으로 화면에 보이는 req 행 수. */
+/** M2-1203-F / M2-1207-D: 현재 필터/정렬 기준으로 화면에 보이는 req 행 수. 완료·대체됨 제외. */
 export function computeShownReqsCount(data, filterCat = null) {
   if (!data?.ok) return 0;
-  const filtered = filterCat ? data.reqs.filter(r => r.cat === filterCat) : data.reqs;
+  const active = data.reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
+  const filtered = filterCat ? active.filter(r => r.cat === filterCat) : active;
   return Math.min(filtered.length, REQS_DEFAULT_ROWS);
 }
 
@@ -91,16 +117,20 @@ export function scanIssuedIds(repoRoot) {
 }
 
 // M2-1203-H: 프롬프트 본문에서 R-ref 추출 (범위 R001~R034 + 단독 R번호).
+// M2-1207-E: 연결 근거 = 첫 10줄의 '원장 대사:' 줄 R번호만 (본문 예시·표 무시)
 export function extractReqRefsFromText(text) {
   const refs = new Set();
-  for (const m of String(text).matchAll(/R(\d{3})~R(\d{3})/g)) {
+  const lines = String(text).split(/\r?\n/).slice(0, 10);
+  const ledgerLine = lines.find(l => /^원장 대사:/.test(l.trim()));
+  if (!ledgerLine) return refs;
+  for (const m of ledgerLine.matchAll(/R(\d{3})~R(\d{3})/g)) {
     const start = parseInt(m[1], 10);
     const end   = parseInt(m[2], 10);
     for (let i = start; i <= Math.min(end, start + 50); i++) {
       refs.add('R' + String(i).padStart(3, '0'));
     }
   }
-  for (const m of String(text).matchAll(/\bR(\d{3})\b/g)) {
+  for (const m of ledgerLine.matchAll(/\bR(\d{3})\b/g)) {
     refs.add('R' + m[1]);
   }
   return refs;
@@ -413,7 +443,7 @@ export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, no
     `미완 ${미완}`,
     `미발부 ${미발부}`,
     `보류 ${보류}`,
-    `🔴 ${redot}`,
+    `재언급 ${redot}!`,
   ];
   let headTxt = `─ 요구 (${headParts.join(' · ')})`;
   // M2-1203-H: 전체=1, 각 분류=2~N 으로 항상 표시
@@ -517,7 +547,10 @@ export function renderDetailPanel(req, events, { W = 120, anomalies = [] } = {})
   return lines;
 }
 
-export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = -1, detailOpen = false, filterCat = null }) {
+export function renderReqsSection({
+  data, allJson, nowMs, termW = 120, cursor = -1, detailOpen = false, filterCat = null,
+  promptsByReqId = new Map(), spinnerFrame = 0,
+}) {
   const W = Math.max(termW || 120, 60);
   const lines = [];
 
@@ -529,6 +562,8 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
   }
 
   const { reqs, events, issuedIds, ledgerSha, ledgerAtMs, lastIssueAtMs, preTransferMissing } = data;
+  // M2-1207-D: 첫 화면용 미완 집계에만 완료·대체됨 제외 — 머리 집계는 전체 기준 유지
+  const activeReqs = reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
   const head = computeHeadCounts(reqs, issuedIds);
 
   // ── 머리줄 (R4: renderHeader 호출 · 신선도 띠 포함 · R6: filterCat 표시) ──
@@ -542,8 +577,8 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
     filterCat,
   }));
 
-  // ── M2-1203-H: 범례 1줄 ──
-  lines.push('  ' + col('범례: P0=최우선 P1=다음 P2·P3=나중 · ●=Kyu 재언급 횟수 · ⚠=원장 불일치', C.dim));
+  // ── 열 헤더 1줄 (M2-1207-D) ──
+  lines.push(renderUnifiedReqHeader(W));
 
   // ── 오케 줄: 마지막 발부 · 미발부 이유 그룹 · ⚠이유없음 ──
   const orchChunks = [];
@@ -572,14 +607,15 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
   }
 
   // ── R6: 분류 필터 적용 → 정렬 → 커서/상세 ──
+  // M2-1207-D: 첫 화면 — 완료·대체됨 제외 · 검색에서는 그대로
   // M2-1203-H: linkedPrIds 는 collectReqsData 에서 events reason 파싱으로 구축
   const anomalyMap = computeReqAnomalies(reqs, events || [], {
     issuedIds, claimStates: new Map(),
     linkedPrIds: data.linkedPrIds || new Set(),
     mergedPrIds: new Set(), nowMs,
   });
-  const filtered = filterCat ? reqs.filter(r => r.cat === filterCat) : reqs;
-  const sorted = sortReqs(filtered, issuedIds);
+  const catFiltered = filterCat ? activeReqs.filter(r => r.cat === filterCat) : activeReqs;
+  const sorted = sortReqs(catFiltered, issuedIds);
   const shown = sorted.slice(0, REQS_DEFAULT_ROWS);
   const clampedCursor = cursor >= 0 ? Math.min(cursor, shown.length - 1) : -1;
 
@@ -591,12 +627,15 @@ export function renderReqsSection({ data, allJson, nowMs, termW = 120, cursor = 
       W, anomalies: anomalyMap.get(selectedReq.id) || [],
     }));
   } else {
-    // ── 8줄 기본 (R4: anomaly 코드 전달 · R6: 커서 하이라이트) ──
+    // ── 8줄 기본 (M2-1207-D: renderUnifiedReqRow · 커서 하이라이트) ──
     for (let i = 0; i < shown.length; i++) {
       const r = shown[i];
-      const rowLine = renderRow(r, { nowMs, issuedIds, anomalies: anomalyMap.get(r.id) || [] });
+      const linked = promptsByReqId.get(r.id) || [];
+      const rowLine = renderUnifiedReqRow(
+        { type: 'req', req: r, linkedPrompts: linked, issuedIds },
+        { W, nowMs, spinnerFrame },
+      );
       if (i === clampedCursor) {
-        // 선택 행: 전체 반전 강조 (M2-1203-F)
         lines.push('\x1b[7m' + stripAnsi(rowLine) + '\x1b[0m');
       } else {
         lines.push(rowLine);
@@ -680,4 +719,179 @@ export function renderRow(req, { nowMs, issuedIds, anomalies = [] }) {
 
   const originPadded = padEndWidth(originCell, COL_ORIGIN);
   return '  ' + [originPadded, idCell, priCell, dotCell, catCell, titleCell, askedCell, statusCell, pendCell, waitCell, editCell].join(' ') + anomStr;
+}
+
+// ─── M2-1207-D: 통합 행 렌더 ─────────────────────────────────────────────────
+// 요구 구역 + 검색 결과 모두 이 함수 하나로 렌더. 같은 칸 순서·폭 보장.
+
+/** 분 → '20m' | '2h5m' | '—' */
+function fmtMins(mins) {
+  if (mins === null || mins === undefined || mins < 0) return '—';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h${rem}m` : `${hrs}h`;
+}
+
+// M2-1207-F: ID의 MMDD-LETTER 역순 정렬 키 — "1207B" 형식, 최신 발부 선택용
+function _promptSortKey(p) {
+  const m = (p.id || '').match(/-(\d{4})-([A-Z]+)$/);
+  return m ? `${m[1]}${m[2]}` : '';
+}
+
+/**
+ * 대표 프롬프트 선택: ① 진행 중(started && !isDone) 우선 ② 없으면 가장 최근 발부 (ID MMDD-LETTER 역순).
+ * `—` 는 연결 0 일 때만.
+ * @returns {{ rep, rest }}
+ */
+function pickRepPrompt(prompts) {
+  if (!prompts || prompts.length === 0) return { rep: null, rest: [] };
+  const running = prompts.filter(p => p.claimState === 'started' && !p.isDone);
+  const others  = prompts.filter(p => !(p.claimState === 'started' && !p.isDone));
+  const byStep   = (arr) => [...arr].sort((a, b) => (b.stepNum ?? 0) - (a.stepNum ?? 0));
+  // M2-1207-F: 없으면 가장 최근 발부 (ID MMDD-LETTER 역순)
+  const byRecent = (arr) => [...arr].sort((a, b) => _promptSortKey(b).localeCompare(_promptSortKey(a)));
+  const ordered = running.length > 0
+    ? [...byStep(running), ...byRecent(others)]
+    : byRecent(others);
+  return { rep: ordered[0] ?? null, rest: ordered.slice(1) };
+}
+
+// M2-1207-E: 판정 표 — 대기 단계(1=큐·5=CI대기)에서 started 여도 멈춤; CI실행(6)은 무조건 회전.
+function _spinnerActive(prompt) {
+  if (!prompt || prompt.isDone) return false;
+  if (prompt.stepNum === 6) return true; // CI실행 무조건 회전
+  if (prompt.claimState !== 'started') return false;
+  if (prompt.stepNum != null && SPINNER_WAIT_STEPS.has(prompt.stepNum)) return false;
+  return true; // 그 외 started → 회전 (작업·리포트·PR·CI결과·리뷰·머지)
+}
+
+function _fmtStepStr(prompt, spinner) {
+  if (!prompt) return '—';
+  if (prompt.isDone && prompt.doneAt) {
+    const elapsed = Math.round((Date.now() - new Date(prompt.doneAt).getTime()) / 60_000);
+    // M2-1207-E: 단계는 1~9 — isDone 이면 마지막 단계(stepNum) 그대로, 미상이면 '✓'
+    const stepMark = (prompt.stepNum != null && prompt.stepNum >= 1 && prompt.stepNum <= 9)
+      ? prompt.stepNum : '✓';
+    return `${stepMark}(Done ${fmtMins(elapsed)})`;
+  }
+  if (prompt.stepNum != null) {
+    const label = prompt.stepLabel ?? '?';
+    const timeStr = fmtMins(prompt.stepMins);
+    return _spinnerActive(prompt)
+      ? `${prompt.stepNum}(${label} ${spinner} ${timeStr})`
+      : `${prompt.stepNum}(${label} ${timeStr})`;
+  }
+  if (prompt.claimState === 'started') return '시작중';
+  return '—';
+}
+
+function _fmtPrStr(prs) {
+  if (!prs || prs.length === 0) return '—';
+  const p = prs[0];
+  if (p.abbr === 'fk') return `fk#${p.number}`;
+  if (p.abbr === 'rl') return `rl#${p.number}`;
+  return p.number ? `#${p.number}` : '—';
+}
+
+/** 통합 행 고정 폭 (DESC 제외): 2 + 11 + 2 + 2 + 2 + 2 + 2 + 13 + 2 + 9 + 2 + 18 + 2 + 7 + 2 = 78 */
+export const UNIFIED_ROW_FIXED_W = 78;
+
+/**
+ * 통합 행 렌더 — 요구 구역 행 · 검색 결과 행 공용.
+ *
+ * rowSpec:
+ *   { type:'req',    req, linkedPrompts?, issuedIds? }
+ *   { type:'prompt', id, stepNum, stepLabel, stepMins, claimState, isDone, prs, reqRefs, title, doneAt? }
+ *
+ * opts: { W, nowMs, spinnerFrame }
+ */
+export function renderUnifiedReqRow(rowSpec, { W = 120, nowMs = Date.now(), spinnerFrame = 0 } = {}) {
+  const spinner = SPINNER_FRAMES[spinnerFrame % SPINNER_FRAMES.length];
+
+  let reqStr, pxStr, mtStr, prmptStr, ctgrStr, stepStr, prStr, descRaw;
+
+  if (rowSpec.type === 'req') {
+    const { req, linkedPrompts = [] } = rowSpec;
+    const { rep, rest } = pickRepPrompt(linkedPrompts);
+
+    // REQ(MM-DD)
+    const mmdd = req.asked_at ? String(req.asked_at).slice(5, 10) : '';
+    reqStr = mmdd ? `${req.id}(${mmdd})` : (req.id || '—');
+
+    // PX
+    pxStr = req.priority || '—';
+
+    // MT: redot_count → '2!' or ''
+    const dot = req.redot_count || 0;
+    mtStr = dot > 0 ? `${dot}!` : '';
+
+    // PRMPT
+    if (rep) {
+      prmptStr = rest.length > 0 ? `${rep.id}+${rest.length}` : rep.id;
+    } else {
+      prmptStr = '—';
+    }
+
+    // CTGR
+    ctgrStr = req.cat || '—';
+
+    // STEP
+    stepStr = _fmtStepStr(rep, spinner);
+
+    // PR#
+    prStr = rep ? _fmtPrStr(rep.prs) : '—';
+
+    // DESC
+    descRaw = req.title || '';
+
+  } else {
+    // prompt-only row (search only)
+    reqStr  = '—';
+    pxStr   = '—';
+    mtStr   = '—';
+    prmptStr = rowSpec.id || '—';
+    ctgrStr = '—';
+    stepStr = _fmtStepStr(rowSpec, spinner);
+    prStr   = _fmtPrStr(rowSpec.prs);
+    descRaw = rowSpec.title || '';
+  }
+
+  // DESC 폭 계산
+  const descW = Math.max(10, W - UNIFIED_ROW_FIXED_W);
+
+  const reqCell   = padEndWidth(reqStr,                   UCOL.REQ);
+  const pxCell    = (reqStr === '—' ? '—' : (pxStr || '—')).padEnd(UCOL.PX);
+  const mtCell    = (mtStr || '').padEnd(UCOL.MT);
+  const prmptCell = padEndWidth(truncateWidth(prmptStr, UCOL.PRMPT), UCOL.PRMPT);
+  const ctgrCell  = padEndWidth(truncateWidth(ctgrStr,  UCOL.CTGR),  UCOL.CTGR);
+  const stepCell  = padEndWidth(truncateWidth(stepStr,  UCOL.STEP),  UCOL.STEP);
+  const prCell    = padEndWidth(prStr,                  UCOL.PR);
+  const desc      = truncateWidth(descRaw, descW);
+
+  return ROW_LEAD
+    + reqCell  + COL_SEP
+    + pxCell   + COL_SEP
+    + mtCell   + COL_SEP
+    + prmptCell + COL_SEP
+    + ctgrCell + COL_SEP
+    + stepCell + COL_SEP
+    + prCell   + COL_SEP
+    + col(desc, C.dim);
+}
+
+/** 통합 행 헤더 (열 이름 1줄) */
+export function renderUnifiedReqHeader(W = 120) {
+  const descW = Math.max(10, W - UNIFIED_ROW_FIXED_W);
+  const cols = [
+    'REQ(요청일)'.padEnd(UCOL.REQ),
+    'PX'.padEnd(UCOL.PX),
+    'MT'.padEnd(UCOL.MT),
+    'PRMPT'.padEnd(UCOL.PRMPT),
+    'CTGR'.padEnd(UCOL.CTGR),
+    'STEP'.padEnd(UCOL.STEP),
+    'PR#'.padEnd(UCOL.PR),
+    'DESC'.slice(0, descW),
+  ].join(COL_SEP);
+  return ROW_LEAD + col(cols, C.dim);
 }
