@@ -221,6 +221,20 @@ const state = {
   sentBubbleIds: new Set(),  // 이미 전송된 bubble id (idempotency)
   ackBubbleIds: new Set(),   // 오케 확인된 bubble id
   _ackPollTimer: null,
+  // M0-1207-P §A: 앱별 후보 목록 (/sim-config.json > expected_candidates) · step 당 값 수집.
+  //   expectedCandidates = { candidates: [{key,testid,app,label_ko,assert_type}, ...] } | null
+  //   stepCandidateValues[n] = { "<app>:<testid>": { text, visible } }
+  expectedCandidates: null,
+  stepCandidateValues: {},
+  // M0-1207-P §B: [이 경로 승인] → 확인 패널 열림 상태.
+  //   approvalPanel.open = bool, rowChecks = { "<step>#<candKey>": '✓'|'✕'|null },
+  //   expectedPrior = GET /sim/expected/:pathId 응답 (없으면 null), approvalToast = string|null
+  approvalPanel: { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null },
+  // M0-1207-P §C (Q2): 해결 처리된 말풍선에 "absent 단언 추가?" 안내 수락 기록.
+  //   bubbleAbsentAsk[bubbleId] = { added:bool, dismissed:bool }
+  bubbleAbsentAsk: {},
+  // M0-1207-P §D: 셸 HTML 에 주입된 세션 토큰. 없으면 postJson 이 x-sim-token 헤더 생략 (호환).
+  sessionToken: null,
 };
 const shellBoot = resetBootStorage([]);
 if (typeof window !== 'undefined') window.__shell_boot__ = shellBoot;

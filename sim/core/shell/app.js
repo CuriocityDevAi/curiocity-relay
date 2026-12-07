@@ -107,9 +107,14 @@ async function postJson(path, body) {
     }
   }
   try {
+    // M0-1207-P §D: 보호 엔드포인트에는 x-sim-token 헤더 추가. 토큰은 HTML 주입분.
+    //   /sim/approvals, /sim/expected/*/bump 는 서버가 토큰 없으면 403.
+    const headers = { 'Content-Type': 'application/json' };
+    const tok = (typeof window !== 'undefined' && window.__sim_session_token__) || state.sessionToken;
+    if (tok) headers['x-sim-token'] = tok;
     const res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error('status ' + res.status);
@@ -255,6 +260,14 @@ async function loadConfig() {
   state.approvedTraces = cfg.approved_traces ?? {};
   // v-lite R3 §[REQ 3·4]: 활성 변경 건 — 없으면 null.
   state.activeChange = cfg.active_change ?? null;
+  // M0-1207-P §A: 앱별 정답 값 후보 목록.
+  state.expectedCandidates = cfg.expected_candidates ?? null;
+  // M0-1207-P §D: 토큰은 HTML 주입분이 1순위 · /sim-config.json 는 비상용 (테스트 · 복구).
+  if (typeof window !== 'undefined' && window.__sim_session_token__) {
+    state.sessionToken = window.__sim_session_token__;
+  } else if (typeof cfg.session_token === 'string' && cfg.session_token) {
+    state.sessionToken = cfg.session_token;
+  }
   // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
   //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
   state.actionMap = cfg.action_map ?? null;
@@ -374,6 +387,20 @@ window.addEventListener('message', (ev) => {
     }
     _saveWebpShot(msg.bubbleId, msg.dataUrl, msg.w, msg.h);
   }
+  else if (msg.type === 'sim:candidate-values') {
+    // M0-1207-P §A: 브리지에서 후보 testid 값을 되돌려 받음.
+    //   requestId = "step:<n>" — 그 step 에 값 저장.
+    const rid = msg.requestId;
+    if (typeof rid !== 'string' || !rid.startsWith('step:')) return;
+    const stepN = parseInt(rid.slice(5), 10);
+    if (!Number.isFinite(stepN)) return;
+    if (!state.stepCandidateValues) state.stepCandidateValues = {};
+    const bucket = state.stepCandidateValues[stepN] || {};
+    for (const [tid, v] of Object.entries(msg.values || {})) {
+      bucket[(msg.app || '') + ':' + tid] = v;
+    }
+    state.stepCandidateValues[stepN] = bucket;
+  }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
   else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
     // bridge 가 iframe 안에서 초기화 완료 → status 해제.
@@ -459,7 +486,34 @@ function onUi(msg) {
     state._endSuggestTimer = setTimeout(() => { state.endSuggest = false; render(); }, 10_000);
   }
   fetchServerState().then((s) => { step.serverState = s; render(); });
+  // M0-1207-P §A: 이 단계 직후 각 레인에 후보 testid 들의 값을 질의 (iframe 에게).
+  //   코어는 앱 모름 — expected_candidates 목록에 있는 (app → testid[]) 만 묶어 보냄.
+  _requestCandidateValuesForStep(step.n);
   render();
+}
+
+// M0-1207-P §A: 레인별 후보 testid 를 브리지에 질의. 비동기 응답은 sim:candidate-values 로 옴.
+function _requestCandidateValuesForStep(stepN) {
+  const cands = Array.isArray(state.expectedCandidates?.candidates)
+    ? state.expectedCandidates.candidates : [];
+  if (cands.length === 0) return;
+  const byApp = {};
+  for (const c of cands) {
+    if (!c || typeof c !== 'object' || !c.testid || !c.app) continue;
+    if (!byApp[c.app]) byApp[c.app] = [];
+    byApp[c.app].push(c.testid);
+  }
+  for (const [appId, testids] of Object.entries(byApp)) {
+    const ref = frameRefs[appId];
+    if (!ref || !ref.iframe) continue;
+    try {
+      ref.iframe.contentWindow.postMessage({
+        type: 'sim:request-candidate-values',
+        testids,
+        requestId: 'step:' + stepN,
+      }, '*');
+    } catch (_) { /* ignore */ }
+  }
 }
 
 async function fetchServerState() {
