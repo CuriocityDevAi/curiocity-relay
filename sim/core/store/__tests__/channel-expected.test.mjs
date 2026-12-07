@@ -24,7 +24,7 @@ function gitSafe(args, cwd) {
 const BASE_EXPECTED = {
   version: 1,
   path_id: 'P-exp1',
-  app_id: 'meros-pos-cd',
+  app_id: 'demo-app',
   locked_at: '2026-12-07T10:00:00Z',
   payment_mode: 'sandbox',
   db: 'dev-copy@2026-12-07T09:00:00Z',
@@ -36,7 +36,7 @@ const BASE_EXPECTED = {
         {
           key: 'grand_total',
           testid: 'checkout-grand-total',
-          app: 'pos',
+          app: 'anchor',
           label_ko: '합계',
           assert_type: 'exact',
           expected: 'Rp 50.000',
@@ -177,12 +177,12 @@ describe('absent 항목 저장', () => {
       steps: [
         {
           n: 5,
-          screen: 'POS · QRIS 대기',
+          screen: 'checkout · qr-pending',
           values: [
             {
               key: 'no_success_screen',
               testid: 'checkout-success-screen',
-              app: 'pos',
+              app: 'anchor',
               assert_type: 'absent',
               added_by: 'kyu',
               from_bubble: 'BB-20261207-1000-ab12',
