@@ -226,6 +226,145 @@ export async function flushPending() {
   });
 }
 
+/**
+ * 경로의 정답 값(expected.json)을 채널 저장소에 저장한다.
+ *
+ * @param {{ pathId:string, expected:object }} opts
+ * @returns {Promise<{path_id:string, pushed:boolean, error?:string, note?:string}>}
+ */
+export async function saveExpected({ pathId, expected }) {
+  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
+
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { path_id: pathId, pushed: false, error: 'clone failed' };
+
+    const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
+    const absDir = path.join(CHANNEL_DIR, relDir);
+    fs.mkdirSync(absDir, { recursive: true });
+
+    const content = JSON.stringify(expected ?? {}, null, 2);
+    const relFile = `${relDir}/expected.json`;
+
+    const check = checkPathContent([{ rel: relFile, content }]);
+    if (!check.ok) return { path_id: pathId, pushed: false, error: check.error };
+
+    fs.writeFileSync(path.join(CHANNEL_DIR, relFile), content, 'utf8');
+    await git(['add', relFile], CHANNEL_DIR);
+
+    const statusR = await git(['status', '--porcelain'], CHANNEL_DIR);
+    if (!statusR.stdout) return { path_id: pathId, pushed: false, note: 'nothing to commit' };
+
+    const commitR = await git(['commit', '-m', `expected: ${safeId} v${expected?.version ?? 1}`], CHANNEL_DIR);
+    if (commitR.code !== 0) {
+      console.error('[channel] expected commit 실패:', commitR.stderr);
+      return { path_id: pathId, pushed: false, error: 'commit failed' };
+    }
+
+    const pushResult = await tryPush();
+    if (!pushResult.ok) {
+      console.warn('[channel] expected push 실패 — 로컬 커밋 보존, 다음 저장 시 재시도');
+      return { path_id: pathId, pushed: false, error: pushResult.error };
+    }
+    return { path_id: pathId, pushed: true };
+  });
+}
+
+/**
+ * 채널 저장소에서 paths/<pathId>/expected.json 을 읽어 반환한다.
+ *
+ * @param {string} pathId
+ * @returns {object|null}
+ */
+export function loadExpected(pathId) {
+  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
+  const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
+  const fp = path.join(CHANNEL_DIR, relDir, 'expected.json');
+  if (!fs.existsSync(fp)) return null;
+  try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch { return null; }
+}
+
+/**
+ * 기존 expected.json 을 expected.v<n>.json 으로 보관 후 version+1 로 덮어쓰고
+ * approvals.jsonl 에 expected_bump 항목을 추가한다.
+ *
+ * @param {string} pathId
+ * @param {object} next  - 새 expected 내용 (version 필드는 여기서 채움)
+ * @returns {Promise<{path_id:string, pushed:boolean, from?:number, to?:number, error?:string, note?:string}>}
+ */
+export async function bumpExpected(pathId, next) {
+  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
+
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { path_id: pathId, pushed: false, error: 'clone failed' };
+
+    const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
+    const absDir = path.join(CHANNEL_DIR, relDir);
+    fs.mkdirSync(absDir, { recursive: true });
+
+    const currentFp = path.join(absDir, 'expected.json');
+    let fromVersion = 0;
+    if (fs.existsSync(currentFp)) {
+      try {
+        const cur = JSON.parse(fs.readFileSync(currentFp, 'utf8'));
+        fromVersion = typeof cur.version === 'number' ? cur.version : 1;
+      } catch { fromVersion = 1; }
+      // 보관: expected.v<n>.json — 덮어쓰기 금지
+      let archiveName = `expected.v${fromVersion}.json`;
+      let archiveFp = path.join(absDir, archiveName);
+      let suffix = 1;
+      while (fs.existsSync(archiveFp)) {
+        archiveName = `expected.v${fromVersion}-${suffix}.json`;
+        archiveFp = path.join(absDir, archiveName);
+        suffix++;
+      }
+      fs.copyFileSync(currentFp, archiveFp);
+    }
+
+    const toVersion = fromVersion + 1;
+    const newExpected = { ...next, version: toVersion };
+    const newContent = JSON.stringify(newExpected, null, 2);
+
+    const check = checkPathContent([{ rel: `${relDir}/expected.json`, content: newContent }]);
+    if (!check.ok) return { path_id: pathId, pushed: false, error: check.error };
+
+    fs.writeFileSync(currentFp, newContent, 'utf8');
+
+    // approvals.jsonl 에 expected_bump 항목 추가
+    const approvalsFile = path.join(absDir, 'approvals.jsonl');
+    const bumpEntry = JSON.stringify({ type: 'expected_bump', from: fromVersion, to: toVersion, at: new Date().toISOString() });
+    fs.appendFileSync(approvalsFile, bumpEntry + '\n', 'utf8');
+
+    const relExpected = `${relDir}/expected.json`;
+    const relApprovals = `${relDir}/approvals.jsonl`;
+    // 보관 파일도 git add
+    const archiveRel = fromVersion > 0
+      ? `${relDir}/expected.v${fromVersion}.json`
+      : null;
+    if (archiveRel) await git(['add', archiveRel], CHANNEL_DIR);
+    await git(['add', relExpected], CHANNEL_DIR);
+    await git(['add', relApprovals], CHANNEL_DIR);
+
+    const statusR = await git(['status', '--porcelain'], CHANNEL_DIR);
+    if (!statusR.stdout) return { path_id: pathId, pushed: false, note: 'nothing to commit', from: fromVersion, to: toVersion };
+
+    const commitR = await git(['commit', '-m', `expected: ${safeId} bump v${fromVersion}->v${toVersion}`], CHANNEL_DIR);
+    if (commitR.code !== 0) {
+      console.error('[channel] expected bump commit 실패:', commitR.stderr);
+      return { path_id: pathId, pushed: false, error: 'commit failed', from: fromVersion, to: toVersion };
+    }
+
+    const pushResult = await tryPush();
+    if (!pushResult.ok) {
+      console.warn('[channel] expected bump push 실패 — 로컬 커밋 보존');
+      return { path_id: pathId, pushed: false, error: pushResult.error, from: fromVersion, to: toVersion };
+    }
+    return { path_id: pathId, pushed: true, from: fromVersion, to: toVersion };
+  });
+}
+
 export async function saveBubble(bubbleRecord) {
   const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
 
