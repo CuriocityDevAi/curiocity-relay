@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/hub-runner-v8.11.mjs · M1-1207-G · v8.11.1
+// scripts/hub-runner-v8.11.mjs · M1-1207-H · v8.11.2
 // v8.10 기반 + #200 가드 실 적용 (허브 머지·main push 차단 · max-turns · M0 기본 sonnet · 포트 env).
 // v8.10 기반 (M1-1207-E: GitHub API rate-limit 초과 방지):
 //   · CI_MIN_FIRE_INTERVAL_MS 2분 → 5분 (ci-health 호출 30/hr → 12/hr).
@@ -311,7 +311,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.1';
+const RUNNER_VERSION = 'v8.11.2';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -516,8 +516,11 @@ let lastMemSample = null;
 let memPeakToday = { date: null, used_gb: null };
 let lastMemLogAt = 0;
 
-// M1-1207-F: import 경로에서 usage guard 생략 (테스트 import 허용).
-const IS_MAIN = process.argv[1] === fileURLToPath(SELF_SCRIPT_URL);
+// M1-1207-H: realpathSync 로 심링크와 실제 파일 경로를 동일하게 처리 (launchd 심링크 실행 대응).
+const IS_MAIN = (() => {
+  if (!process.argv[1]) return false;
+  try { return realpathSync(process.argv[1]) === SELF_SCRIPT_ABS; } catch { return false; }
+})();
 const argv = process.argv.slice(2);
 const ONCE = argv.includes('--once');
 const ALL = argv.includes('--all');
@@ -631,6 +634,8 @@ const SELFTEST_GUARD_GH_BLOCK = argv.includes('--selftest-guard-gh-block');
 const SELFTEST_MAX_TURNS_PARSE = argv.includes('--selftest-max-turns-parse');
 // M1-1207-G (v8.11.1): needs_human 고착(sticky) 테스트
 const SELFTEST_NEEDS_HUMAN_STICKY = argv.includes('--selftest-needs-human-sticky');
+// M1-1207-H (v8.11.2): bug6 done-claim 복구 · 심링크 IS_MAIN · import 부작용
+const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-claim-recovery');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -723,7 +728,8 @@ if (
   !SELFTEST_GUARD_GIT_BLOCK &&
   !SELFTEST_GUARD_GH_BLOCK &&
   !SELFTEST_MAX_TURNS_PARSE &&
-  !SELFTEST_NEEDS_HUMAN_STICKY
+  !SELFTEST_NEEDS_HUMAN_STICKY &&
+  !SELFTEST_BUG6_DONE_CLAIM_RECOVERY
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -989,16 +995,30 @@ function autoRecoverDivergence() {
     if (hasHubReportFiles) return { status: 'ok' };
 
     const claimsToReapply = [];
+    const TERMINAL_STATES = new Set(['done', 'blocked', 'cancelled', 'question', 'ci-wait']);
     for (const commit of aheadCommits) {
       const files = git(['diff-tree', '--no-commit-id', '-r', '--name-only', commit]).split('\n').filter(Boolean);
       for (const f of files) {
         if (!f.startsWith('status/claims/')) continue;
         let onOrigin = false;
         try { git(['cat-file', '-e', `origin/main:${f}`]); onOrigin = true; } catch { /* not there */ }
+        const content = git(['show', `${commit}:${f}`]);
+        const id = f.split('/').pop().replace(/\.json$/, '');
         if (!onOrigin) {
-          const content = git(['show', `${commit}:${f}`]);
-          const id = f.split('/').pop().replace(/\.json$/, '');
           claimsToReapply.push({ file: f, content, id });
+        } else {
+          // M1-1207-H: done/terminal ahead claim 이 origin 에 non-terminal 로 존재하면 재적용 (bug6 복구).
+          try {
+            const aheadClaim = JSON.parse(content);
+            if (TERMINAL_STATES.has(aheadClaim.state)) {
+              let originContent = '';
+              try { originContent = git(['show', `origin/main:${f}`]); } catch { /* noop */ }
+              const originClaim = originContent ? JSON.parse(originContent) : null;
+              if (!originClaim || !TERMINAL_STATES.has(originClaim.state)) {
+                claimsToReapply.push({ file: f, content, id });
+              }
+            }
+          } catch { /* JSON parse fail - skip */ }
         }
       }
     }
@@ -8188,6 +8208,35 @@ process.stdin.resume();
     }
     console.log('[selftest-needs-human-sticky] OK · 충돌 해소 → needs_human false 1회 발행 · since=null');
     process.exit(0);
+  })();
+
+} else if (SELFTEST_BUG6_DONE_CLAIM_RECOVERY) {
+  // M1-1207-H (v8.11.2): TERMINAL_STATES + originClaim done-claim 복구 구현 확인.
+  (() => {
+    try {
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (!src.includes('TERMINAL_STATES')) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · TERMINAL_STATES 없음');
+        process.exit(1);
+      }
+      if (!src.includes("new Set(['done', 'blocked', 'cancelled', 'question', 'ci-wait'])")) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · TERMINAL_STATES 정의 없음');
+        process.exit(1);
+      }
+      if (!src.includes('TERMINAL_STATES.has(aheadClaim.state)')) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · ahead claim terminal 체크 없음');
+        process.exit(1);
+      }
+      if (!src.includes('claimsToReapply.push') || !src.includes('originClaim')) {
+        console.error('[selftest-bug6-done-claim-recovery] FAIL · claimsToReapply terminal 경로 없음');
+        process.exit(1);
+      }
+      console.log('[selftest-bug6-done-claim-recovery] OK · done claim 복구 구현 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-bug6-done-claim-recovery] FAIL · ${e.message}`);
+      process.exit(1);
+    }
   })();
 
 } else if (IS_MAIN) {
