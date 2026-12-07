@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "path_id": "P-test-missing",
+  "payment_mode": "sandbox",
+  "steps": [
+    {
+      "n": 99,
+      "screen": "존재하지 않는 화면",
+      "values": [
+        {
+          "key": "ghost",
+          "testid": "ghost-element",
+          "app": "pos",
+          "label_ko": "없는 단계",
+          "assert_type": "truthy"
+        }
+      ]
+    }
+  ]
+}

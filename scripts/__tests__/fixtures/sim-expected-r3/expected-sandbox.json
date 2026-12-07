@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "path_id": "P-test-r3",
+  "app_id": "meros-pos-cd",
+  "locked_at": "2026-12-07T10:00:00Z",
+  "payment_mode": "sandbox",
+  "seed": "seed/default.json",
+  "steps": [
+    {
+      "n": 2,
+      "screen": "POS · Sell",
+      "values": [
+        {
+          "key": "total_amount",
+          "testid": "cart-pay",
+          "app": "pos",
+          "label_ko": "합계 버튼",
+          "assert_type": "regex",
+          "expected": "^Rp[\\d.,]+$"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "screen": "POS · QRIS 대기",
+      "values": [
+        {
+          "key": "qris_amount",
+          "testid": "qris-summary",
+          "app": "pos",
+          "label_ko": "QRIS 금액",
+          "assert_type": "exact",
+          "expected": "Rp 25.000"
+        },
+        {
+          "key": "qr_svg_present",
+          "testid": "qris-qr-svg",
+          "app": "pos",
+          "label_ko": "QR 렌더",
+          "assert_type": "truthy"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "screen": "CD · 번호 입력",
+      "values": [
+        {
+          "key": "keypad_visible",
+          "testid": "keypad-screen",
+          "app": "cd",
+          "label_ko": "키패드 화면",
+          "assert_type": "absent"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{"app":"pos","kind":"click","testid":"product-chip-croissant","name":"Croissant","screen":"POS · Sell"}
+{"app":"pos","kind":"click","testid":"cart-pay","name":"결제","screen":"POS · Sell"}
+{"app":"pos","kind":"click","testid":"checkout-qris","name":"QRIS","screen":"POS · Checkout"}
+{"app":"pos","kind":"click","testid":"qris-confirm","name":"결제 완료","screen":"POS · QRIS 대기"}
+{"app":"cd","kind":"click","testid":"keypad-submit","name":"번호 입력","screen":"CD · 번호 입력"}
