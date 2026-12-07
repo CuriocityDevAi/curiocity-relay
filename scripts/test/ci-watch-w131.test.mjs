@@ -128,8 +128,8 @@ test('F131-inprog-no-pr: started 2건(PR 없음) → buildExtendedView inProgres
   assert.equal(xb.column, 'hub', 'M2-1130-XB column=hub');
 });
 
-// ─── F131-render-3: hub×2 + pr×1 → ●진행 3 · 진행구역 3줄 · 허브큐 2줄 작업 중 ──
-test('F131-render-3: pipelinePrompts 3건(hub×2+pr×1) → 머리 ●진행 3 · 진행구역 3줄 · 허브큐 2줄 작업 중', () => {
+// ─── F131-render-3: hub×2 + pr×1 → ●진행 3 · 진행 중 섹션 없음 · 허브큐 2줄 작업 중 (M3-1207-K) ──
+test('F131-render-3: pipelinePrompts 3건(hub×2+pr×1) → 머리 ●진행 3 · 진행 중 섹션 없음 · 허브큐 2줄 작업 중', () => {
   const prompts = [
     makePrompt('M0-1130-XA', 'hub'),       // started, no PR
     makePrompt('M2-1130-XB', 'hub'),       // started, no PR
@@ -162,18 +162,8 @@ test('F131-render-3: pipelinePrompts 3건(hub×2+pr×1) → 머리 ●진행 3 �
   assert.ok(m, `머리 ●진행 N 패턴 없음: "${head}"`);
   assert.strictEqual(Number(m[1]), 3, `머리 ●진행 ${m[1]} ≠ 3 (pipelinePrompts.length=3)`);
 
-  // 진행구역 제목 (3)
-  const progTitleIdx = lines.findIndex(l => l.startsWith('─ 진행 중 ('));
-  assert.ok(progTitleIdx >= 0, '진행 중 섹션 제목 없음');
-  assert.ok(lines[progTitleIdx].includes('(3)'), `진행 중 제목에 (3) 없음: "${lines[progTitleIdx]}"`);
-
-  // 진행구역 본문 3줄 (mark 로 시작)
-  const progBody = [];
-  for (let i = progTitleIdx + 1; i < lines.length; i++) {
-    if (lines[i].startsWith('─')) break;
-    if (/^\s*[●▲■○]/.test(lines[i]) && !lines[i].startsWith('    └')) progBody.push(lines[i]);
-  }
-  assert.strictEqual(progBody.length, 3, `진행구역 본문 ${progBody.length}줄 ≠ 3`);
+  // 진행 중 섹션 없음 (M3-1207-K)
+  assert.ok(!lines.some(l => l.startsWith('─ 진행 중 (')), '진행 중 섹션 없어야 함');
 
   // 허브큐 섹션에 "작업 중" 2줄 (m0·m2 가 active, m1 도 active 이므로 총 3줄이지만 prompt 기준 m0·m2 가 no-PR)
   const activeBusyLines = lines.filter(l => l.includes('작업 중'));
