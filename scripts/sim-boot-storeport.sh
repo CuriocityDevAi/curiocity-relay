@@ -382,6 +382,11 @@ _cleanup() {
   # admin 토큰 사이드카도 정리 (test DB 와 수명 동일).
   rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-admin.json" 2>/dev/null || true
   rm -f "${HOME}/.hub-runner/sim-boot/p${PORT}-bootstrap.json" 2>/dev/null || true
+  # M1-1207-J: sim-procs 기록 파일 정리 (storeport cleanup 이 정상 발동 시).
+  if [[ -n "${HUB_RUNNER_HUB:-}" ]]; then
+    _sp_procs_file="${HUB_RUNNER_SIM_PROCS_DIR:-${HOME}/.hub-runner/sim-procs}/${HUB_RUNNER_HUB}-sp${PORT}.json"
+    rm -f "$_sp_procs_file" 2>/dev/null || true
+  fi
   exit "$exit_code"
 }
 trap _cleanup EXIT INT TERM
@@ -464,6 +469,29 @@ LOG_FILE="${LOG_DIR}/p${PORT}-${RUN_TS}.log"
 
 ( "${MEDUSA_ENV[@]}" npx --no-install medusa develop -p "$PORT" >>"$LOG_FILE" 2>&1 ) &
 MEDUSA_PID=$!
+
+# M1-1207-J: sim-procs 기록 — 러너가 허브 종료 때 이 허브 소유 medusa 를 정리할 수 있게.
+# HUB_RUNNER_HUB 가 없으면(Kyu 직접 호출) skip.
+_SIM_PROCS_HUB="${HUB_RUNNER_HUB:-}"
+_SIM_PROCS_DIR="${HUB_RUNNER_SIM_PROCS_DIR:-${HOME}/.hub-runner/sim-procs}"
+if [[ -n "$_SIM_PROCS_HUB" ]]; then
+  mkdir -p "$_SIM_PROCS_DIR" 2>/dev/null || true
+  _SP_PROCS_FILE="${_SIM_PROCS_DIR}/${_SIM_PROCS_HUB}-sp${PORT}.json"
+  _now_ts=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo "")
+  cat > "$_SP_PROCS_FILE" <<EOF
+{
+  "hub": "${_SIM_PROCS_HUB}",
+  "sp_port": "${PORT}",
+  "sim_port": "",
+  "started_at": "${_now_ts}",
+  "source": "sim-boot-storeport.sh",
+  "pids": {
+    "medusa": ${MEDUSA_PID}
+  }
+}
+EOF
+  chmod 600 "$_SP_PROCS_FILE" 2>/dev/null || true
+fi
 
 # ─── health poll ─────────────────────────────────────────────────────────────
 # /admin/users 는 비인증 시 401 반환 → listen 중이면 응답

@@ -177,6 +177,7 @@ import {
   readlinkSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -299,6 +300,14 @@ const PORT_MAP = {
   r0: { SIM_SP_PORT: '8089', SIM_PORT: '8193' },
 };
 
+// M1-1207-J (v8.11.4): 설계심/storeport 가 띄운 프로세스 기록 디렉터리.
+// sim-try.sh / sim-boot-storeport.sh 가 허브별 json 을 쓰고 · 허브 종료 때
+// 러너가 그 허브 소유 기록만 읽어 정리한다. Kyu 슬롯(8094/8095) 와 다른 허브
+// 포트는 PORT_GUARD 로 절대 건드리지 않음.
+const SIM_PROCS_DIR = join(RUNNER_HOME, 'sim-procs');
+// 절대 정리하면 안 되는 포트 — Kyu 수동 실행 슬롯(설계심 CD 셸 8095 · storeport 8094).
+const SIM_PROCS_PROTECTED_PORTS = new Set(['8094', '8095']);
+
 // M1-1207-F: max-turns 기본값/상한.
 const MAX_TURNS_DEFAULT = 150;
 const MAX_TURNS_LIMIT = 200;
@@ -311,7 +320,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.3';
+const RUNNER_VERSION = 'v8.11.4';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -1510,6 +1519,125 @@ export function parseMaxTurns(text) {
 }
 
 export { parseModelLine };
+
+// M1-1207-J (v8.11.4): 설계심/storeport 프로세스 정리.
+//
+// sim-try.sh · sim-boot-storeport.sh 가 띄운 프로세스가 허브 종료 뒤에도
+// 포트를 잡고 있는 문제를 고친다. 기록 파일 포맷:
+//   ${SIM_PROCS_DIR}/<hub>-<sp_port>.json =
+//     { hub, sp_port, sim_port, started_at, source, pids: { boot, serve, tunnel, medusa } }
+// 러너는 허브 프롬프트 종료(done/blocked/timeout) 때 그 허브 기록만 읽어
+// 정리한다. 안전 가드:
+//   (1) 파일 hub 필드가 호출 hub 와 일치해야 함 (파일명 신뢰 금지).
+//   (2) sp_port/sim_port 가 SIM_PROCS_PROTECTED_PORTS(8094/8095) 면 skip.
+//   (3) pid 가 살아있을 때만 kill — alive 체크 후 TERM → 2s 대기 → KILL.
+export async function cleanupSimProcsAsync(hub, opts = {}) {
+  const dir = opts.dir || SIM_PROCS_DIR;
+  const log = typeof opts.log === 'function' ? opts.log : () => {};
+  const protectedPorts = opts.protectedPorts || SIM_PROCS_PROTECTED_PORTS;
+  const _readdir = opts.readdirSync || readdirSync;
+  const _existsSync = opts.existsSync || existsSync;
+  const _readFile = opts.readFileSync || readFileSync;
+  const _unlink = opts.unlinkSync || unlinkSync;
+  const _killPid = opts.killPid || ((pid, sig) => {
+    try { process.kill(pid, sig); return true; } catch { return false; }
+  });
+  const _aliveCheck = opts.alive || ((pid) => {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  });
+  const _pgrepChildren = opts.pgrepChildren || ((pid) => {
+    try {
+      const out = execFileSync('pgrep', ['-P', String(pid)], {
+        stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000,
+      }).toString().trim();
+      if (!out) return [];
+      return out.split('\n').map((s) => Number(s)).filter((n) => Number.isFinite(n) && n > 0);
+    } catch { return []; }
+  });
+  const _sleep = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const graceMs = Number.isFinite(opts.graceMs) ? opts.graceMs : 2000;
+
+  const summary = { files: 0, killed: [], skipped: [], errors: [] };
+  if (!hub || typeof hub !== 'string') return summary;
+  if (!_existsSync(dir)) return summary;
+
+  let entries;
+  try { entries = _readdir(dir); } catch { return summary; }
+
+  const prefix = `${hub}-`;
+  const targets = [];
+  for (const name of entries) {
+    if (!name.startsWith(prefix) || !name.endsWith('.json')) continue;
+    const abs = join(dir, name);
+    let rec;
+    try { rec = JSON.parse(_readFile(abs, 'utf8')); } catch (e) {
+      summary.errors.push({ file: name, error: `parse: ${(e.message || '').slice(0, 80)}` });
+      continue;
+    }
+    summary.files++;
+    // Guard (1): 파일 hub 와 호출 hub 일치.
+    if (rec.hub !== hub) {
+      summary.skipped.push({ file: name, reason: `hub-mismatch (file=${rec.hub} call=${hub})` });
+      continue;
+    }
+    // Guard (2): protected ports 보호.
+    const sp = String(rec.sp_port || '');
+    const sim = String(rec.sim_port || '');
+    if (protectedPorts.has(sp) || protectedPorts.has(sim)) {
+      summary.skipped.push({ file: name, reason: `protected-port sp=${sp} sim=${sim}` });
+      continue;
+    }
+    const pids = (rec && typeof rec.pids === 'object') ? rec.pids : {};
+    const roots = [];
+    for (const [key, pid] of Object.entries(pids)) {
+      if (!Number.isFinite(pid) || pid <= 0) continue;
+      roots.push({ key, pid });
+    }
+    targets.push({ name, abs, rec, roots, sp, sim });
+  }
+
+  // 재귀 kill: 자식 → 손자 → ... → root.
+  const killTree = (rootPid, mode) => {
+    const seen = new Set();
+    const walk = (pid) => {
+      if (seen.has(pid)) return;
+      seen.add(pid);
+      const kids = _pgrepChildren(pid);
+      for (const k of kids) walk(k);
+      _killPid(pid, mode);
+    };
+    walk(rootPid);
+  };
+
+  // 1단계: TERM.
+  for (const t of targets) {
+    for (const { pid, key } of t.roots) {
+      if (_aliveCheck(pid)) {
+        killTree(pid, 'SIGTERM');
+        summary.killed.push({ file: t.name, key, pid, sig: 'TERM' });
+      }
+    }
+  }
+  if (targets.length > 0) await _sleep(graceMs);
+
+  // 2단계: 남은 것 KILL + 파일 삭제.
+  for (const t of targets) {
+    for (const { pid, key } of t.roots) {
+      if (_aliveCheck(pid)) {
+        killTree(pid, 'SIGKILL');
+        summary.killed.push({ file: t.name, key, pid, sig: 'KILL' });
+      }
+    }
+    try { _unlink(t.abs); } catch { /* noop */ }
+  }
+
+  if (summary.files > 0 || summary.killed.length > 0 || summary.skipped.length > 0) {
+    const killedBrief = summary.killed.map((k) => `${k.key}:${k.pid}(${k.sig})`).join(',');
+    const skippedBrief = summary.skipped.map((s) => s.reason).join(';');
+    log(`sim-procs 정리 · hub=${hub} · files=${summary.files} · killed=[${killedBrief || '-'}] · skipped=[${skippedBrief || '-'}]`);
+  }
+  return summary;
+}
 
 let _claudeVersionCache = null;
 function getClaudeVersion(bin) {
@@ -3908,7 +4036,12 @@ async function spawnClaudeForItem(item, cwd, config) {
   const model = parsedModel || item.hubCfg?.model || config.model;
   // M1-1207-F: max-turns + 포트 env 파싱.
   const maxTurns = parseMaxTurns(queueText);
-  const portEnv = PORT_MAP[item.hub] || {};
+  // M1-1207-J (v8.11.4): sim-try/sim-boot 가 기록 파일에 쓰도록 허브 ID + 기록 디렉터리 export.
+  const portEnv = {
+    ...(PORT_MAP[item.hub] || {}),
+    HUB_RUNNER_HUB: item.hub,
+    HUB_RUNNER_SIM_PROCS_DIR: SIM_PROCS_DIR,
+  };
   const modelSource = parsedModel ? 'queue-line' : 'hub-default';
   const displayRaw = item.hubCfg?.display || config.display;
   const display = normalizeDisplay(displayRaw);
@@ -4763,6 +4896,12 @@ async function tick(hubs) {
       queueSeen.add(item.id);
       setHubDecision(hub, 'picked', { current: item.id });
       busy.set(hub, { id: item.id, startedAt: Date.now(), model });
+      // M1-1207-J (v8.11.4): 같은 포트 재기동 전 — 이전 run 의 sim-procs 기록이 남아있으면 정리.
+      try {
+        await cleanupSimProcsAsync(hub, { log: (m) => log(hub, m) });
+      } catch (e) {
+        log(hub, `pre-dispatch sim-procs 정리 실패: ${(e.message || '').slice(0, 120)}`);
+      }
       // M1-1125-E: pipeline queued 이벤트 (non-fatal).
       appendPipelineEvent(REPO_ROOT, item.id, hub, 'queued', { model });
       // M2-1105-V: "started" 사전 발행 금지 — spawnClaudeForItem 내부 dispatchInPane 이
@@ -4805,6 +4944,14 @@ async function tick(hubs) {
         // v6.5 REQ5: 착지 감지 지연 기록
         if (result.detectLatencyS != null) {
           setHubDecision(hub, result.landingReason || 'done', { detectLatencyS: result.detectLatencyS });
+        }
+
+        // M1-1207-J (v8.11.4): 허브 프롬프트 종료(done/blocked/timeout 전부) 때 그 허브
+        // 기록만 읽어 설계심/storeport 프로세스 정리. 다른 허브·Kyu 포트는 가드로 skip.
+        try {
+          await cleanupSimProcsAsync(hub, { log: (m) => log(hub, m) });
+        } catch (e) {
+          log(hub, `sim-procs 정리 실패: ${(e.message || '').slice(0, 120)}`);
         }
 
         safePull();

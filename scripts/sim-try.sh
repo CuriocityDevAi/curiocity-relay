@@ -133,8 +133,41 @@ echo "▶ 조립 완료"
 BOOT_PID=""
 SERVE_PID=""
 TAIL_PID=""
+TUNNEL_PID=""
 TUNNEL_STARTED=0
 BOOT_LOG=$(mktemp /tmp/sim-try-boot-XXXXXX)
+
+# ─── M1-1207-J · sim-procs 기록 파일 ─────────────────────────────────────────
+# 러너(hub-runner-v8.11.4+) 가 허브 프롬프트 종료 때 이 파일을 읽어 자기 허브
+# 기록만 정리한다. HUB_RUNNER_HUB 가 없으면(Kyu 직접 실행) 파일을 쓰지 않는다.
+SIM_PROCS_HUB="${HUB_RUNNER_HUB:-}"
+SIM_PROCS_DIR="${HUB_RUNNER_SIM_PROCS_DIR:-${HOME}/.hub-runner/sim-procs}"
+SIM_PROCS_FILE=""
+if [[ -n "$SIM_PROCS_HUB" ]]; then
+  mkdir -p "$SIM_PROCS_DIR" 2>/dev/null || true
+  SIM_PROCS_FILE="${SIM_PROCS_DIR}/${SIM_PROCS_HUB}-${STOREPORT_PORT}.json"
+fi
+
+_write_sim_procs() {
+  [[ -z "$SIM_PROCS_FILE" ]] && return 0
+  local now_ts
+  now_ts=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo "")
+  cat > "$SIM_PROCS_FILE" <<EOF
+{
+  "hub": "${SIM_PROCS_HUB}",
+  "sp_port": "${STOREPORT_PORT}",
+  "sim_port": "${SIM_PORT}",
+  "started_at": "${now_ts}",
+  "source": "sim-try.sh",
+  "pids": {
+    "boot": ${BOOT_PID:-0},
+    "serve": ${SERVE_PID:-0},
+    "tunnel": ${TUNNEL_PID:-0}
+  }
+}
+EOF
+  chmod 600 "$SIM_PROCS_FILE" 2>/dev/null || true
+}
 
 # ─── cleanup trap ──────────────────────────────────────────────────────────────
 _CLEANED=0
@@ -186,6 +219,8 @@ _cleanup() {
   rm -f "${LOCK_DIR}/p${STOREPORT_PORT}.pid" 2>/dev/null || true
 
   rm -f "${BOOT_LOG}" 2>/dev/null || true
+  # M1-1207-J: sim-procs 기록 파일 삭제 (sim-try 가 자신의 cleanup trap 으로 정상 종료).
+  [[ -n "$SIM_PROCS_FILE" && -f "$SIM_PROCS_FILE" ]] && rm -f "$SIM_PROCS_FILE" 2>/dev/null || true
   echo "▶ 정리 완료"
 }
 trap _cleanup EXIT INT TERM
@@ -198,11 +233,14 @@ _SP_REF_NORM="${_SP_REF_NORM#origin/}"   # "origin/" prefix 중복 방지
 echo ""
 echo "▶ storeport 기동 (포트 ${STOREPORT_PORT} · ref=origin/${_SP_REF_NORM})"
 echo "  (최초 실행 시 migrate+seed+develop 완료까지 2~5분 소요)"
+HUB_RUNNER_HUB="${SIM_PROCS_HUB}" HUB_RUNNER_SIM_PROCS_DIR="${SIM_PROCS_DIR}" \
 "${SIM_TRY}/scripts/sim-boot-storeport.sh" \
   --port "${STOREPORT_PORT}" \
   --ref "origin/${_SP_REF_NORM}" \
   > "${BOOT_LOG}" 2>&1 &
 BOOT_PID=$!
+# M1-1207-J: BOOT_PID 확정 → 기록 갱신.
+_write_sim_procs
 
 # 로그를 실시간으로 화면에 표시
 tail -f -n 0 "${BOOT_LOG}" &
@@ -248,6 +286,12 @@ _tunnel_rc=$?
 if (( _tunnel_rc == 0 )); then
   echo "웹훅 통로: sim-hook.meros.id → localhost:${STOREPORT_PORT} ✓"
   TUNNEL_STARTED=1
+  # M1-1207-J: sim-tunnel pid 파일(/tmp/sim-tunnel-<port>.pid) 에서 pid 가져와 기록.
+  _TUNNEL_PID_FILE="/tmp/sim-tunnel-${STOREPORT_PORT}.pid"
+  if [[ -f "$_TUNNEL_PID_FILE" ]]; then
+    TUNNEL_PID=$(cat "$_TUNNEL_PID_FILE" 2>/dev/null | tr -cd '0-9' | head -c 10 || echo "")
+  fi
+  _write_sim_procs
 elif (( _tunnel_rc == 1 )); then
   echo "✗ cloudflared 없음 — brew install cloudflared (QRIS 완료 알림이 안 올 수 있음)"
 elif (( _tunnel_rc == 2 )); then
@@ -261,6 +305,8 @@ echo "▶ 설계심 서버 기동 (포트 ${SIM_PORT})"
 SIM_STOREPORT_PORT="${STOREPORT_PORT}" SIM_PORT="${SIM_PORT}" \
   node "${SIM_TRY}/sim/core/build/serve.mjs" &
 SERVE_PID=$!
+# M1-1207-J: SERVE_PID 확정 → 기록 갱신.
+_write_sim_procs
 
 # 서버 응답 대기 (최대 10초)
 SIM_OK=0
