@@ -107,9 +107,14 @@ async function postJson(path, body) {
     }
   }
   try {
+    // M0-1207-P §D: 보호 엔드포인트에는 x-sim-token 헤더 추가. 토큰은 HTML 주입분.
+    //   /sim/approvals, /sim/expected/*/bump 는 서버가 토큰 없으면 403.
+    const headers = { 'Content-Type': 'application/json' };
+    const tok = (typeof window !== 'undefined' && window.__sim_session_token__) || state.sessionToken;
+    if (tok) headers['x-sim-token'] = tok;
     const res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error('status ' + res.status);
@@ -255,6 +260,14 @@ async function loadConfig() {
   state.approvedTraces = cfg.approved_traces ?? {};
   // v-lite R3 §[REQ 3·4]: 활성 변경 건 — 없으면 null.
   state.activeChange = cfg.active_change ?? null;
+  // M0-1207-P §A: 앱별 정답 값 후보 목록.
+  state.expectedCandidates = cfg.expected_candidates ?? null;
+  // M0-1207-P §D: 토큰은 HTML 주입분이 1순위 · /sim-config.json 는 비상용 (테스트 · 복구).
+  if (typeof window !== 'undefined' && window.__sim_session_token__) {
+    state.sessionToken = window.__sim_session_token__;
+  } else if (typeof cfg.session_token === 'string' && cfg.session_token) {
+    state.sessionToken = cfg.session_token;
+  }
   // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
   //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
   state.actionMap = cfg.action_map ?? null;
@@ -374,6 +387,20 @@ window.addEventListener('message', (ev) => {
     }
     _saveWebpShot(msg.bubbleId, msg.dataUrl, msg.w, msg.h);
   }
+  else if (msg.type === 'sim:candidate-values') {
+    // M0-1207-P §A: 브리지에서 후보 testid 값을 되돌려 받음.
+    //   requestId = "step:<n>" — 그 step 에 값 저장.
+    const rid = msg.requestId;
+    if (typeof rid !== 'string' || !rid.startsWith('step:')) return;
+    const stepN = parseInt(rid.slice(5), 10);
+    if (!Number.isFinite(stepN)) return;
+    if (!state.stepCandidateValues) state.stepCandidateValues = {};
+    const bucket = state.stepCandidateValues[stepN] || {};
+    for (const [tid, v] of Object.entries(msg.values || {})) {
+      bucket[(msg.app || '') + ':' + tid] = v;
+    }
+    state.stepCandidateValues[stepN] = bucket;
+  }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
   else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
     // bridge 가 iframe 안에서 초기화 완료 → status 해제.
@@ -459,7 +486,34 @@ function onUi(msg) {
     state._endSuggestTimer = setTimeout(() => { state.endSuggest = false; render(); }, 10_000);
   }
   fetchServerState().then((s) => { step.serverState = s; render(); });
+  // M0-1207-P §A: 이 단계 직후 각 레인에 후보 testid 들의 값을 질의 (iframe 에게).
+  //   코어는 앱 모름 — expected_candidates 목록에 있는 (app → testid[]) 만 묶어 보냄.
+  _requestCandidateValuesForStep(step.n);
   render();
+}
+
+// M0-1207-P §A: 레인별 후보 testid 를 브리지에 질의. 비동기 응답은 sim:candidate-values 로 옴.
+function _requestCandidateValuesForStep(stepN) {
+  const cands = Array.isArray(state.expectedCandidates?.candidates)
+    ? state.expectedCandidates.candidates : [];
+  if (cands.length === 0) return;
+  const byApp = {};
+  for (const c of cands) {
+    if (!c || typeof c !== 'object' || !c.testid || !c.app) continue;
+    if (!byApp[c.app]) byApp[c.app] = [];
+    byApp[c.app].push(c.testid);
+  }
+  for (const [appId, testids] of Object.entries(byApp)) {
+    const ref = frameRefs[appId];
+    if (!ref || !ref.iframe) continue;
+    try {
+      ref.iframe.contentWindow.postMessage({
+        type: 'sim:request-candidate-values',
+        testids,
+        requestId: 'step:' + stepN,
+      }, '*');
+    } catch (_) { /* ignore */ }
+  }
 }
 
 async function fetchServerState() {
@@ -688,6 +742,253 @@ function lastHistoryHasBubbles() {
   if (!Array.isArray(histList) || histList.length === 0) return false;
   const last = histList[histList.length - 1];
   return Array.isArray(last?.bubbles) && last.bubbles.length > 0;
+}
+
+// ─────────────────────── M0-1207-P §B: 확인 패널 ─────────────────────────
+// [이 경로 승인] → 바로 승인 금지. 이 패널로 Kyu 가 각 값 ✓/✕ 확인 후 [최종 승인].
+//
+// 패널 데이터 모델 (state.approvalPanel):
+//   open: bool
+//   rowChecks: { "<stepN>#<candKey>": '✓' | '✕' | null }
+//   expectedPrior: null | object  — GET /sim/expected/:pathId 응답 (갱신 분기)
+//   loading: bool, submitting: bool, toast: string|null
+//
+// rowKey = stepN + '#' + candidate.key 로 유일.
+
+function _lastApprovalHist() {
+  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
+  if (!Array.isArray(histList) || histList.length === 0) return null;
+  return histList[histList.length - 1];
+}
+
+// 이번 경로에서 "실제 수집된 후보 값" 목록 반환 — 패널 테이블의 뼈대.
+//   [{ stepN, screenName, app, candidate, value: {text, visible}, present }]
+function _collectApprovalRows() {
+  const hist = _lastApprovalHist();
+  if (!hist) return [];
+  const steps = Array.isArray(hist.steps) ? hist.steps : [];
+  const cands = Array.isArray(state.expectedCandidates?.candidates)
+    ? state.expectedCandidates.candidates : [];
+  if (cands.length === 0 || steps.length === 0) return [];
+  const rows = [];
+  for (const step of steps) {
+    const bucket = state.stepCandidateValues?.[step.n] || {};
+    for (const cand of cands) {
+      const key = (cand.app || '') + ':' + cand.testid;
+      const v = bucket[key];
+      if (!v) continue; // 이 단계에서 수집 안 됨 — 이 단계 줄에는 넣지 않음.
+      // visible 만 요구하는 항목은 visible=true 일 때만 표시.
+      if (cand.assert_type === 'visible' && !v.visible) continue;
+      // exact / numeric_fuzzy 는 보일 때 + text 가 비어있지 않을 때만 유의미.
+      if ((cand.assert_type === 'exact' || cand.assert_type === 'numeric_fuzzy') && !(v.text || '').trim()) continue;
+      rows.push({
+        stepN: step.n,
+        screenName: step.screen || '(화면 미지정)',
+        app: cand.app,
+        candidate: cand,
+        value: v,
+      });
+    }
+  }
+  return rows;
+}
+
+function _rowKey(row) {
+  return row.stepN + '#' + (row.candidate?.key || '');
+}
+
+function _ensureApprovalPanel() {
+  if (!state.approvalPanel) {
+    state.approvalPanel = { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null };
+  }
+  return state.approvalPanel;
+}
+
+async function openApprovalPanel() {
+  const panel = _ensureApprovalPanel();
+  if (lastHistoryHasBubbles()) { state.armed = null; render(); return; }
+  panel.open = true;
+  panel.rowChecks = {};
+  panel.expectedPrior = null;
+  panel.loading = true;
+  panel.toast = null;
+  render();
+  // 이전 정답지 조회 (Q1 비교용). 못 찾으면 null 로.
+  try {
+    const r = await fetch('/sim/expected/' + encodeURIComponent(state.pathId));
+    if (r.ok) {
+      const body = await r.json().catch(() => null);
+      if (body && body.ok && body.expected) panel.expectedPrior = body.expected;
+    }
+  } catch (_) { /* 네트워크 실패 무시 */ }
+  panel.loading = false;
+  render();
+}
+
+function closeApprovalPanel() {
+  const panel = _ensureApprovalPanel();
+  panel.open = false;
+  panel.submitting = false;
+  render();
+}
+
+function toggleApprovalRow(rowKey, mark) {
+  const panel = _ensureApprovalPanel();
+  if (!panel.open) return;
+  panel.rowChecks[rowKey] = mark;
+  render();
+}
+
+// 패널 ✕ → 그 단계로 가서 말풍선 대상 고르기 시작.
+function bubbleFromApprovalRow(row) {
+  if (!row) return;
+  closeApprovalPanel();
+  jumpToStep(row.stepN);
+  // 후보 testid 를 선택 상태로 세팅 — 기존 말풍선 흐름(draft 입력 → saveBubble) 그대로.
+  state.sel = [{
+    app: row.app,
+    testid: row.candidate.testid,
+    name: row.candidate.label_ko || row.candidate.testid,
+    kind: 'el',
+  }];
+  render();
+  // 입력 포커스 — 셀에 draft textarea 가 그려지면 포커스.
+  setTimeout(() => {
+    const ta = document.querySelector('[data-testid-bubble-draft="1"]');
+    if (ta && typeof ta.focus === 'function') ta.focus();
+  }, 60);
+}
+
+// [최종 승인] — rowChecks 를 묶어 expectedValues 로 POST.
+async function confirmApproval() {
+  const panel = _ensureApprovalPanel();
+  if (!panel.open) return;
+  const rows = _collectApprovalRows();
+  // 전부 ✓ 가 아니면 호출 금지 (버튼도 disabled 지만 방어).
+  for (const r of rows) {
+    if (panel.rowChecks[_rowKey(r)] !== '✓') return;
+  }
+  // 확인 패널에서 올 때 말풍선 남아 있으면 안 됨 (open 시점 체크하지만 재확인).
+  if (lastHistoryHasBubbles()) {
+    panel.toast = '말풍선이 남아있어요 — 전부 해결한 뒤 승인하세요';
+    render();
+    return;
+  }
+  // expectedValues 묶기 (R1 형식).
+  const nowIso = new Date().toISOString();
+  const byStep = {};
+  for (const r of rows) {
+    const s = byStep[r.stepN] || { n: r.stepN, screen: r.screenName, values: [] };
+    s.values.push({
+      key: r.candidate.key,
+      testid: r.candidate.testid,
+      app: r.app,
+      label_ko: r.candidate.label_ko,
+      assert_type: r.candidate.assert_type,
+      expected: r.value.text || '',
+      visible: r.value.visible,
+    });
+    byStep[r.stepN] = s;
+  }
+  // 이전 버전이 있으면 version+1, 없으면 1. (서버 bumpExpected 가 재계산하지만 shell 도 힌트로.)
+  const priorVersion = (panel.expectedPrior && typeof panel.expectedPrior.version === 'number')
+    ? panel.expectedPrior.version : 0;
+  const expectedValues = {
+    version: priorVersion + 1,
+    path_id: state.pathId,
+    app_id: state.config?.id || null,
+    locked_at: nowIso,
+    payment_mode: 'sandbox',
+    db: 'dev-copy@' + nowIso,
+    steps: Object.values(byStep).sort((a, b) => a.n - b.n),
+  };
+  // Q2: 해결된 말풍선 → absent 단언 추가로 선택된 것 반영.
+  const absentAdds = [];
+  for (const [bid, info] of Object.entries(state.bubbleAbsentAsk || {})) {
+    if (info && info.added && info.payload) absentAdds.push(info.payload);
+  }
+  if (absentAdds.length > 0) {
+    expectedValues.absent_asserts = absentAdds;
+  }
+  panel.submitting = true;
+  render();
+  await _submitApproval(expectedValues);
+  panel.submitting = false;
+  panel.open = false;
+  render();
+}
+
+async function _submitApproval(expectedValues) {
+  const hist = _lastApprovalHist();
+  if (!hist) return;
+  const payload = {
+    at: new Date().toISOString(),
+    pathId: state.pathId,
+    version: state.propVer === 0 ? 'code' : 'v' + state.propVer,
+    trace: hist.steps,
+    bubbles: (hist.bubbles ?? []).map((b) => ({
+      id: b.id, step: b.step, text: b.text, targets: b.targets, sent: !!b.sent,
+    })),
+    expectedValues,
+  };
+  const r = await postJson('/sim/approvals', payload);
+  if (r && r.ok !== false) {
+    if (state.pathHistory && state.pathId && Array.isArray(state.pathHistory[state.pathId])) {
+      state.pathHistory[state.pathId].pop();
+      if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
+    }
+    state.approved = false;
+    state.pathEnded = false;
+    state.armed = null;
+    const channelMsg = r.channel_saved === true ? '저장소 저장 ✓' : r.channel_saved === false ? '저장소 대기 중' : '';
+    const expectedMsg = r.expected_saved === true ? ' · 정답지 저장 ✓' : r.expected_saved === false ? ' · 정답지 대기 중' : '';
+    _showPathToast('승인됨 · 테스트 대본 저장' + (channelMsg ? ' · ' + channelMsg : '') + expectedMsg);
+    // 승인 후 한 번 사용된 absent 요청 기록 정리.
+    state.bubbleAbsentAsk = {};
+  } else {
+    const panel = _ensureApprovalPanel();
+    panel.toast = r && r.error ? '승인 실패: ' + r.error : '승인 실패';
+  }
+}
+
+// Q1: expected 갱신 — row 단위 분기에서 "정답 갱신" 버튼 눌렀을 때.
+async function bumpExpectedFromPanel(nextExpectedForPath) {
+  if (!state.pathId) return { ok: false };
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    const tok = (typeof window !== 'undefined' && window.__sim_session_token__) || state.sessionToken;
+    if (tok) headers['x-sim-token'] = tok;
+    const r = await fetch('/sim/expected/' + encodeURIComponent(state.pathId) + '/bump', {
+      method: 'POST', headers, body: JSON.stringify(nextExpectedForPath),
+    });
+    return await r.json().catch(() => ({ ok: r.ok }));
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// Q2: 말풍선이 해결 표시된 뒤 같은 경로가 정상이면 absent 단언 추가 안내 수락.
+function acceptAbsentAssertForBubble(bubble, targets) {
+  if (!bubble) return;
+  const bid = String(bubble.id);
+  state.bubbleAbsentAsk = state.bubbleAbsentAsk || {};
+  const payload = {
+    added_by: 'kyu',
+    from_bubble: bid,
+    note: (bubble.text || '').slice(0, 240),
+    targets: (targets || bubble.targets || []).map((t) => ({ app: t.app, testid: t.testid })),
+    assert_type: 'absent',
+  };
+  state.bubbleAbsentAsk[bid] = { added: true, dismissed: false, payload };
+  render();
+}
+
+function dismissAbsentAssertForBubble(bubble) {
+  if (!bubble) return;
+  const bid = String(bubble.id);
+  state.bubbleAbsentAsk = state.bubbleAbsentAsk || {};
+  state.bubbleAbsentAsk[bid] = { added: false, dismissed: true, payload: null };
+  render();
 }
 
 async function approvePath() {
@@ -1910,3 +2211,8 @@ root.focus();
 window.__shell_state__ = state;
 // M0-1206-E: 테스트/도구 훅 — 외부에서 state 를 조작한 뒤 UI 를 재렌더할 수 있게 노출.
 window.__shell_render__ = render;
+// M0-1207-P: 승인 패널 진입점 — e2e 에서 상태 주입 후 open/close/confirm 호출용.
+window.__shell_open_approval__ = openApprovalPanel;
+window.__shell_close_approval__ = closeApprovalPanel;
+window.__shell_confirm_approval__ = confirmApproval;
+window.__shell_toggle_approval_row__ = toggleApprovalRow;

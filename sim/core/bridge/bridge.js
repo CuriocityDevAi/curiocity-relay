@@ -23,6 +23,20 @@
 
   const parent = window.parent !== window ? window.parent : null;
 
+  // M0-1207-P §D2: 색 토큰 1벌 — raw hex 를 bridge 안에 흩뿌리지 않는다.
+  //   Kyu 의 "COLOR 규칙 · raw hex 금지" 유지 — 바꿀 때 한 곳만 바꾼다.
+  const COLOR = {
+    SELECT_BORDER: '#FFD600',           // 선택 outline · drag rect · 오버레이 테두리 (노랑 포인트)
+    SELECT_FILL:   'rgba(255,214,0,0.12)',
+    SHADOW_INNER:  'rgba(0,0,0,0.3)',
+    SHADOW_OUTER:  'rgba(0,0,0,0.5)',
+    PATCH_BG:      'rgba(255,253,200,0.95)', // text/insert cover 배경 (연한 노랑)
+    HIDE_BG:       'rgba(240,240,240,0.95)', // hide 패치 커버 (회색)
+    HIGHLIGHT_BG:  'rgba(255,253,100,0.4)',  // highlight 패치 (반투명 노랑)
+    PIN_BG:        '#E53935',            // 핀 배경 (붉은)
+    PIN_FG:        '#fff',               // 핀 글자
+  };
+
   function toParent(msg) {
     if (parent) parent.postMessage(msg, '*');
   }
@@ -185,6 +199,33 @@
       selectedItems.forEach(({ outline }) => outline.remove());
       selectedItems.clear();
       emitSelect();
+      return;
+    }
+
+    // M0-1207-P §A: 후보 testid 들의 현재 화면값 응답.
+    //   셸이 매 step 뒤 보냄 — testids: ["checkout-grand-total", ...]
+    //   응답: sim:candidate-values { app, requestId, values: { testid: { text, visible } } }
+    if (msg.type === 'sim:request-candidate-values') {
+      const ids = Array.isArray(msg.testids) ? msg.testids : [];
+      const values = {};
+      for (const tid of ids) {
+        if (typeof tid !== 'string' || !tid) continue;
+        try {
+          const el = document.querySelector('[data-testid="' + CSS.escape(tid) + '"]');
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            const visible = rect.width > 0 && rect.height > 0;
+            // innerText 는 rendered text — label 로 쓰기 좋음. 길이 제한 240자.
+            const text = ((el.innerText || el.textContent || '') + '').trim().slice(0, 240);
+            values[tid] = { text, visible };
+          } else {
+            values[tid] = { text: '', visible: false };
+          }
+        } catch (_) {
+          values[tid] = { text: '', visible: false };
+        }
+      }
+      toParent({ type: 'sim:candidate-values', app: APP, requestId: msg.requestId, values });
       return;
     }
 
@@ -498,7 +539,8 @@
     const rect = getItemRect(el);
     const div = document.createElement('div');
     // R086 · M0-1207-O: 굵은 테두리(3px) + 외부 그림자 + 반투명 채움 → 주황 배경에서도 식별 가능.
-    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:3px solid #FFD600;outline-offset:-2px;box-shadow:0 0 0 2px rgba(0,0,0,0.5),inset 0 0 0 1px rgba(0,0,0,0.3);background:rgba(255,214,0,0.12);pointer-events:none;z-index:1000000;box-sizing:border-box;`;
+    //   M0-1207-P §D2: raw hex → COLOR 토큰.
+    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:3px solid ${COLOR.SELECT_BORDER};outline-offset:-2px;box-shadow:0 0 0 2px ${COLOR.SHADOW_OUTER},inset 0 0 0 1px ${COLOR.SHADOW_INNER};background:${COLOR.SELECT_FILL};pointer-events:none;z-index:1000000;box-sizing:border-box;`;
     overlayEl.appendChild(div);
     return div;
   }
@@ -539,7 +581,7 @@
     if (!ev.shiftKey) return;
     dragStart = { x: ev.clientX, y: ev.clientY };
     dragRect = document.createElement('div');
-    dragRect.style.cssText = 'position:fixed;border:2px dashed #FFD600;pointer-events:none;z-index:1000001;';
+    dragRect.style.cssText = `position:fixed;border:2px dashed ${COLOR.SELECT_BORDER};pointer-events:none;z-index:1000001;`;
     document.body?.appendChild(dragRect);
   }, true);
 
@@ -602,7 +644,7 @@
       const rect = el.getBoundingClientRect();
       const pin = document.createElement('div');
       pin.textContent = String(label);
-      pin.style.cssText = `position:fixed;left:${rect.right - 2}px;top:${rect.top - 10}px;background:#E53935;color:#fff;font-size:11px;font-weight:bold;line-height:1;padding:2px 4px;border-radius:3px;pointer-events:none;z-index:1000002;`;
+      pin.style.cssText = `position:fixed;left:${rect.right - 2}px;top:${rect.top - 10}px;background:${COLOR.PIN_BG};color:${COLOR.PIN_FG};font-size:11px;font-weight:bold;line-height:1;padding:2px 4px;border-radius:3px;pointer-events:none;z-index:1000002;`;
       overlayEl.appendChild(pin);
       pinEls.push(pin);
     });
@@ -623,7 +665,7 @@
         const cover = document.createElement('div');
         const rect = el.getBoundingClientRect();
         cover.textContent = value;
-        cover.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:rgba(255,253,200,0.95);display:flex;align-items:center;justify-content:center;font-size:inherit;z-index:1000003;pointer-events:none;border:1px solid #FFD600;`;
+        cover.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:${COLOR.PATCH_BG};display:flex;align-items:center;justify-content:center;font-size:inherit;z-index:1000003;pointer-events:none;border:1px solid ${COLOR.SELECT_BORDER};`;
         overlayEl.appendChild(cover);
         patchState.set(testid, { el, op, orig, overlay: cover });
         return;
@@ -632,7 +674,7 @@
       if (op === 'highlight') {
         const rect = el.getBoundingClientRect();
         const hl = document.createElement('div');
-        hl.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:rgba(255,253,100,0.4);pointer-events:none;z-index:1000003;`;
+        hl.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:${COLOR.HIGHLIGHT_BG};pointer-events:none;z-index:1000003;`;
         overlayEl.appendChild(hl);
         patchState.set(testid, { el, op, overlay: hl });
         return;
@@ -641,7 +683,7 @@
       if (op === 'hide') {
         const cover = document.createElement('div');
         const rect = el.getBoundingClientRect();
-        cover.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:rgba(240,240,240,0.95);pointer-events:none;z-index:1000003;`;
+        cover.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:${COLOR.HIDE_BG};pointer-events:none;z-index:1000003;`;
         overlayEl.appendChild(cover);
         patchState.set(testid, { el, op, overlay: cover });
         return;
@@ -651,7 +693,7 @@
         const rect = el.getBoundingClientRect();
         const ins = document.createElement('div');
         ins.textContent = value;
-        ins.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.bottom + 2}px;width:${rect.width}px;background:rgba(255,253,200,0.95);border:1px dashed #FFD600;padding:4px 8px;z-index:1000003;pointer-events:none;font-size:inherit;`;
+        ins.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.bottom + 2}px;width:${rect.width}px;background:${COLOR.PATCH_BG};border:1px dashed ${COLOR.SELECT_BORDER};padding:4px 8px;z-index:1000003;pointer-events:none;font-size:inherit;`;
         overlayEl.appendChild(ins);
         patchState.set(testid, { el, op, overlay: ins });
         return;
