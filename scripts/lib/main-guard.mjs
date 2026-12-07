@@ -46,6 +46,51 @@ export const RUNNER_SCOPE_PREFIXES = [
   'ledger/',
 ];
 
+// M1-1207-L: 같은 head_before 가 연속으로 쌓이면 **하나의 파일**을 count·first_at·last_at 로
+//   갱신한다. 새 cause 가 들어오면 그 cause 의 파일이 시작되거나 갱신된다.
+//   cause slug 는 head_before(ref) 를 파일명 안전 문자로 치환한 값.
+export function causeSlug(headRef) {
+  const raw = (headRef || 'unknown').replace(/^refs\/heads\//, '');
+  return raw.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'unknown';
+}
+
+// M1-1207-L: 사건 기록 파일을 cause 별로 1개만 유지하며 count 갱신.
+//   kind: 'rescue' | 'aborted' · body 는 설명 블록(여러 줄 가능).
+//   파일명: events/main-guard-<kind>-<slug>.md (신 포맷)
+//   같은 cause 가 다시 들어오면 count 증가 + last_at 갱신. 첫 등장 시 first_at 설정.
+export function upsertMainGuardEvent({ repoRoot, impl, kind, headRef, nowIso, body, tag, manifestPath }) {
+  const eventsDir = join(repoRoot, 'events');
+  try { impl.mkdirSync(eventsDir, { recursive: true }); } catch { /* noop */ }
+  const slug = causeSlug(headRef);
+  const file = join(eventsDir, `main-guard-${kind}-${slug}.md`);
+  let count = 0;
+  let firstAt = null;
+  if (impl.existsSync(file)) {
+    try {
+      const prev = impl.readFileSync(file, 'utf8');
+      const mCount = prev.match(/^count:\s*(\d+)/m);
+      const mFirst = prev.match(/^first_at:\s*(\S+)/m);
+      if (mCount) count = parseInt(mCount[1], 10) || 0;
+      if (mFirst) firstAt = mFirst[1];
+    } catch { /* noop */ }
+  }
+  count = count + 1;
+  if (!firstAt) firstAt = nowIso;
+  const detailsLine = manifestPath ? `details (latest): ${manifestPath}\n` : '';
+  const tagLine = tag ? `latest_tag: ${tag}\n` : '';
+  const content =
+    `# runner main-guard ${kind} · ${slug}\n\n` +
+    `count: ${count}\n` +
+    `first_at: ${firstAt}\n` +
+    `last_at: ${nowIso}\n` +
+    `cause: head_before=${headRef || 'unknown'}\n` +
+    tagLine +
+    `\n${body}\n` +
+    (detailsLine ? `\n${detailsLine}` : '');
+  try { impl.writeFileSync(file, content); } catch { /* noop — 테스트 환경 */ }
+  return { file, count, firstAt, lastAt: nowIso };
+}
+
 export function createDefaultImpl(repoRoot) {
   return {
     git: (args, opts = {}) => {
@@ -167,13 +212,17 @@ export function performRescue({ repoRoot, runnerHome, impl, logFn, now = new Dat
   const abortRescue = (reason) => {
     const evLine = `보존 실패로 복구 보류 · at=${now.toISOString()} · tag=${tag} · reason=${reason}`;
     log(evLine);
+    // M1-1207-L: 같은 head_before 가 반복되면 파일 1개 갱신 (count/first_at/last_at).
     try {
-      const eventsDir = join(repoRoot, 'events');
-      impl.mkdirSync(eventsDir, { recursive: true });
-      impl.writeFileSync(
-        join(eventsDir, `runner-main-guard-aborted-${tag}.md`),
-        `# 보존 실패로 복구 보류 · ${tag}\n\n${evLine}\n`,
-      );
+      upsertMainGuardEvent({
+        repoRoot,
+        impl,
+        kind: 'aborted',
+        headRef: diag.headRef,
+        nowIso: now.toISOString(),
+        body: evLine,
+        tag,
+      });
     } catch { /* noop */ }
     return { rescued: false, aborted: true, reason };
   };
@@ -330,11 +379,18 @@ export function performRescue({ repoRoot, runnerHome, impl, logFn, now = new Dat
   } catch { /* noop */ }
   const evLine = `main-guard rescue · at=${now.toISOString()} · tag=${tag} · head_before=${diag.headRef} · rebase=${diag.rebaseMerge || diag.rebaseApply} · merge=${diag.mergeHead} · unmerged=${diag.unmerged.length} · foreign_preserved=${preserved.length} · runner_reapplied=${reapplied}`;
   log(evLine);
+  // M1-1207-L: 같은 head_before 가 연속이면 count 증가·파일 1개 갱신 (오늘 44건 쌓인 사고 재발 차단).
   try {
-    const eventsDir = join(repoRoot, 'events');
-    impl.mkdirSync(eventsDir, { recursive: true });
-    const evFile = join(eventsDir, `runner-main-guard-${tag}.md`);
-    impl.writeFileSync(evFile, `# runner main-guard rescue · ${tag}\n\n${evLine}\n\ndetails: ${join(runnerHome, 'rescue', tag, 'manifest.json')}\n`);
+    upsertMainGuardEvent({
+      repoRoot,
+      impl,
+      kind: 'rescue',
+      headRef: diag.headRef,
+      nowIso: now.toISOString(),
+      body: evLine,
+      tag,
+      manifestPath: join(runnerHome, 'rescue', tag, 'manifest.json'),
+    });
   } catch { /* noop — 러너 루트가 로컬 git 리포가 아닐 수 있는 테스트 환경 */ }
 
   return { rescued: true, tag, rescueDir, rescueBranch, preserved, reapplied, manifest };
