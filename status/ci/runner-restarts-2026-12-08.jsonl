@@ -1,3 +1,4 @@
 {"at":"2026-12-07T22:25:02.926Z","kind":"mac-heavy","label":"actions.runner.CuriocityDevAi-storeport.Youngkyus-MacBook-Pro-M1","reason":"sleep-wake recovery · gap_ms=267906 · gh_status=offline","event":"wake","result":{"ok":true}}
 {"at":"2026-12-07T22:25:02.926Z","kind":"mac-light","label":"actions.runner.CuriocityDevAi-storeport.curiocity-mac-light","reason":"sleep-wake recovery · gap_ms=267906 · gh_status=offline","event":"wake","result":{"ok":true}}
 {"at":"2026-12-07T22:25:02.926Z","kind":"fork-light","label":"actions.runner.CuriocityDevAi-agilo-medusa-pos-fork.curiocity-mac-fork-light","reason":"sleep-wake recovery · gap_ms=267906 · gh_status=offline","event":"wake","result":{"ok":true}}
+{"at":"2026-12-08T02:37:10.111Z","kind":"mac-heavy","svc":"~/actions-runner/svc.sh","reason":"queued=1 oldest_queued_min=9 pr=storeport:main","result":{"ok":true},"consecutive_failures":0}
