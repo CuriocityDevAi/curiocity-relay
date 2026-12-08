@@ -1,7 +1,7 @@
 {
   "id": "R0-1207-AG",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-07T15:35:46.869Z",
-  "note": "runner-v8.11.5 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1207-AG.log"
+  "state": "done",
+  "at": "2026-12-08T02:30:00.000Z",
+  "note": "recovered by orke · 리포트 r0/R0-1207-AG-report.md 존재"
 }
