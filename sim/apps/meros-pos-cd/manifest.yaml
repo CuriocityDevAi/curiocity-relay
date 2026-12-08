@@ -15,6 +15,8 @@
 id: meros-pos-cd
 title: Meros POS · CD (설계심 어댑터)
 version: '1'
+# M0-1208-A: 앱 전용 코드(시드·빌드 스크립트·e2e 테스트) 허용 — A5 예외 플래그.
+allow_inline_code: true
 lanes:
   - id: pos
     kind: web

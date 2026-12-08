@@ -13,7 +13,7 @@ const PORT = parseInt(process.env.SIM_PORT ?? '8197', 10);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SHOT_DIR = path.join(__dirname, '..', '..', '..', 'apps', 'meros-pos-cd', 'demo-shots');
+const SHOT_DIR = path.join(__dirname, '..', '..', 'demo-shots');
 
 async function waitShellReady(page) {
   await page.goto(BASE + '/');
