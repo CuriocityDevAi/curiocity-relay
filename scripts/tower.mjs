@@ -1775,6 +1775,43 @@ function computeHubReportStatus(allJson) {
   return result;
 }
 
+// M3-1207-L: status/claims 에서 state=started 클레임을 허브별로 로드.
+// all.json hubs[hub].current 가 null 일 때 허브 큐 줄 폴백 데이터로 사용.
+// Returns { [hub]: { id, startedAt, extraCount, isStale } }
+//   isStale: 리포트 파일이 이미 존재하지만 claim 이 아직 started 인 "잔존" 케이스.
+export function loadStartedClaimsPerHub() {
+  const claimsDir = PATHS.claims;
+  if (!existsSync(claimsDir)) return {};
+  const result = {};
+  try {
+    const files = readdirSync(claimsDir);
+    const byHub = {};
+    for (const f of files) {
+      if (!f.endsWith('.json')) continue;
+      try {
+        const d = JSON.parse(readFileSync(join(claimsDir, f), 'utf8'));
+        if (d.state !== 'started') continue;
+        const hub = d.hub || extractHubFromId(d.id);
+        if (!hub) continue;
+        if (!byHub[hub]) byHub[hub] = [];
+        byHub[hub].push(d);
+      } catch {}
+    }
+    for (const [hub, claims] of Object.entries(byHub)) {
+      claims.sort((a, b) => new Date(b.at) - new Date(a.at));
+      const latest = claims[0];
+      const reportExists = existsSync(join(REPO_ROOT, hub, `${latest.id}-report.md`));
+      result[hub] = {
+        id: latest.id,
+        startedAt: latest.at,
+        extraCount: claims.length - 1,
+        isStale: reportExists,
+      };
+    }
+  } catch {}
+  return result;
+}
+
 // v1.27(M2-1128-B): 데이터 수집 → collectData() 추출 — 웹 서버와 터미널 양쪽에서 같은 함수 호출.
 // skipNotify=true 시 macOS 알림(updateRunnerAlertNotifications) 를 건너뜀 — 웹 서버 전용.
 export async function collectData({ fullMode = false, skipNotify = false } = {}) {
@@ -1994,6 +2031,8 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
       .slice(0, 5);
   }
   const hubNotifs = tickQueueDiff();
+  // M3-1207-L: claim 폴백 — all.json current null 시 started claim 으로 허브 큐 줄 채움
+  const hubClaimFallback = loadStartedClaimsPerHub();
 
   // BUSY 러너 잡 상세 조회 (2분 캐시) · 로컬 상태 보완 포함
   const busyJobMap = await buildBusyJobMap(allJson, localStates);
@@ -2093,6 +2132,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
     countdownSec: Math.round(ghInterval / 1000),
     hubReportStatus: computeHubReportStatus(allJson),
     hubPending,
+    hubClaimFallback,
     terminalWidth: termWidth,
     version: CI_WATCH_VERSION,
     versionNote,
@@ -2721,6 +2761,36 @@ if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
       }
     } catch { /* promptsByReqId 실패 시 빈 맵 유지 */ allPromptEntries = []; }
     const termW = process.stdout.columns || 120;
+
+    // M3-1207-L: --once 에 허브 큐 섹션 추가 — claim 폴백 실측 캡처용
+    const hubClaimFallbackOnce = loadStartedClaimsPerHub();
+    const hubQueueHubs = ['m0', 'm1', 'm2', 'm3', 'r0'];
+    const W = termW;
+    const hr = '─'.repeat(W - 1);
+    process.stdout.write('\n' + hr + '\n');
+    process.stdout.write('\x1b[1m─ 허브 큐 (claim 폴백 실측)\x1b[0m\n');
+    for (const hub of hubQueueHubs) {
+      const h = allJson?.hubs?.[hub];
+      const cur = h?.current || null;
+      const fb = hubClaimFallbackOnce[hub];
+      if (cur) {
+        const startMs = h.started_at ? Date.now() - new Date(h.started_at).getTime() : null;
+        const elapMin = startMs !== null ? Math.round(startMs / 60000) : null;
+        process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[33m${cur}\x1b[0m  ${elapMin !== null ? elapMin + '분' : '?분'}\n`);
+      } else if (fb) {
+        if (fb.isStale) {
+          process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[33m${fb.id}  리포트 착지 · claim 미정리\x1b[0m\n`);
+        } else {
+          const elapMin = fb.startedAt ? Math.round((Date.now() - new Date(fb.startedAt).getTime()) / 60000) : null;
+          const extra = fb.extraCount > 0 ? ` \x1b[2m+${fb.extraCount}\x1b[0m` : '';
+          process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[33m${fb.id}\x1b[0m  ${elapMin !== null ? elapMin + '분' : '?분'}${extra} \x1b[2m(claim)\x1b[0m\n`);
+        }
+      } else {
+        process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[32m—\x1b[0m\n`);
+      }
+    }
+    process.stdout.write(hr + '\n\n');
+
     const unlinkedOnce = computeUnlinkedPrompts(allPromptEntries, promptsByReqId);
     const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW, promptsByReqId, unlinkedPrompts: unlinkedOnce });
     for (const ln of lines) process.stdout.write(ln + '\n');
