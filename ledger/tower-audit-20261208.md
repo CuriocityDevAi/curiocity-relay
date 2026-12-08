@@ -50,3 +50,53 @@
 5. 러너 ci-health `ci_runners[].name` 회귀 — 러너 실제 이름(MacBook/iMac) 복원 → tower 기계 칸 OFF·미분류 해소.
 6. 헤더 CI잡 — relay jsonl 이 멈추면 all.json ci.data.today 로 폴백하거나 "집계 멈춤" 표시.
 7. pipeline queued 이벤트 model 값 뒤바뀜(작성 주체 확인) · relay #223 CI 미실행 확인.
+
+## 오후 (16:41~16:55 WIB · 예약 실행)
+
+### 원자료 신선도
+- state.json snapshot `2026-12-08T09:41:02Z`(16:41 WIB) — 신선 ✓ (ci-watch-web 은 60초마다 정상 push 중 → **Mac 은 깨어 있음**)
+- tower 버전 v1.47 = main CI_WATCH_VERSION 1.47 (오전 뒤 main 에 코드 커밋 없음) — 일치
+- 러너 all.json(runner-status) `at` **04:22:53Z 그대로 → 318분(5시간 18분) 갱신 없음** · 내용도 오전과 같음(behind 20 · push 실패 err_tail · last_error blocked)
+- relay main 04:45Z 이후 커밋 = iMac heartbeat · 오전 audit · index 재빌드뿐 — claims/queue/pipeline/ci jsonl 변화 0 · 오전 뒤 PR 활동 0(storeport·fork·relay 열린 PR #222·#223·#224 변화 없음)
+
+### 대조표
+
+| # | 항목 | 1차 출처 값 | tower 값 | 판정 | 불일치 원인 추정 |
+|---|------|------------|---------|------|----------------|
+| 1 | 원자료 신선도·버전 | snapshot 09:41:02Z · v1.47 | v1.47 · 16:41:01 | 일치 | — |
+| 2 | 진행 중 수 | 0 (claims 변화 없음 · R0-1208-A 리포트 착지 · claim 만 started) | ●진행 0 | 일치 | — |
+| 3 | 허브 m0~m3 | 전부 쉼 · m0 마지막 = M0-1208-A blocked | m0 M0-1130-AA 11375분 · m1 M1-1130-AC 11362분 · m2 M2-1130-U 11557분 · m3 M3-1201-D 10245분 (빨강) | **불일치(오전과 같음)** | `scripts/tower.mjs` `loadStartedClaimsPerHub()` 유령 started 폴백 · state.json `hubClaimFallback.*.isStale=false` |
+| 4 | M0-1208-A 막힘 | blocked 02:36Z · blocked_by=oke · 6시간째 미해소 | 화면에 없음 | **불일치(누락)** | #3 과 같은 곳 |
+| 5 | 허브 r0 | R0-1208-A 리포트 착지 · claim started | "리포트 착지 · claim 미정리" | 일치 | — |
+| 6 | 오늘 완료 수 | 6 (오전 뒤 추가 0) | ✔완료 2 | **불일치** | `scripts/watch/collect-view.mjs` `scanClaimsDirGitFast()` MMDD 필터 |
+| 7 | 오늘 CI 잡 수 | all.json today 10(04:19Z 기준 · 그 뒤 러너가 못 셈) | CI잡 1 · "오늘 처리(잡) 1건·18s" | **불일치** | 헤더가 relay ci jsonl(02:27Z 이후 멈춤)을 셈 · `todayStats` 는 10 을 들고 있는데 헤더·기계 칸은 jsonl 기반 `summaryJobs` 사용 |
+| 8 | "오늘 CI잡" 목록 | fork 마지막 CI = **어제** 12-07 10:51Z Lint | "fork 17:51 WIB (1369분 전)" 이 '오늘 CI잡' 칸에 날짜 없이 뜸 | **불일치(표기)** | `ci-watch-render.mjs` 마지막 CI 줄 — 오늘이 아닌 런도 '오늘' 섹션에 시각만 찍음 · 날짜 표기 또는 "어제" 라벨 필요 |
+| 9 | CI 기계 상태 | iMac listener 4 · worker 0 · health ok(09:39Z) · all.json ci_runners 8 online(5시간 전 값) | 전 풀 MBP·iMAC **OFF** + 미분류 러너 2줄 | **불일치(오전과 같음)** | 러너 ci-health `ci_runners[].name` 회귀 → `ci-watch-render.mjs` 분류 실패 |
+| 10 | 러너 응답 나이 | all.json 04:22:53Z → 318분 | heartbeat 318분전 | 일치(숫자) | — |
+| 11 | 러너 경보 원인 | **Mac 은 깨어 있음**(ci-watch-web 09:41Z push) · 러너만 318분째 침묵 · 마지막 기록 = push 2분마다 실패 + cannot lock ref + blocked(ci-watch-v2.mjs) | "러너 응답 없음(Mac 잠자기?) · 318분" 1개 | **불일치(원인 오표시 · 경보 누락)** | `scripts/watch/runner-alerts.mjs` `computeRunnerAlerts()` — err_tail·last_error·behind 를 안 봄 · 같은 Mac 의 ci-watch-web 이 살아 있으면 "잠자기" 가 아니라 "러너 멈춤/ push 막힘" 으로 표시해야 함 |
+| 12 | 아이맥 heartbeat | imac.json 09:39:13Z · 커밋 09:39:34Z · ok → ~2분 | 경보 없음 | 일치 | — |
+| 13 | CI 큐 | 대기 0 · 실행 0 (iMac worker 0) | SH/SL/FH/FL 0 | 일치 | — |
+| 14 | 마지막 CI(리포별) | storeport 03:03Z runner-watch ✓ · fork 12-07 10:51Z Lint ✓ · relay 09:39:52Z sim-charter-check ✓(09:39:34Z heartbeat 커밋 직후) | 같은 값 | 일치 | — |
+| 15 | PR별 CI | 오전 뒤 변화 없음(#222 ✓ · #224 ✓ · #223 check 0개) | 섹션 없음(설계) | 표시 안 함 | — |
+
+일치 8 (#1 #2 #5 #10 #12 #13 #14 + 버전) / 불일치 7 (#3 #4 #6 #7 #8 #9 #11) · 표시 안 함 1 (#15)
+
+### 말이 안 되는 조합
+- **Mac 은 깨어 있는데 "Mac 잠자기?"**: 같은 Mac 의 ci-watch-web 은 60초마다 snapshot 을 올리는데(09:41:02Z) 러너 all.json 만 5시간 18분 멈춤 → 잠자기가 아니라 **러너 자체가 멈췄거나 push 가 계속 막힌 것**. 오전에 이미 push 2분마다 실패 상태였고 그대로 이어진 것으로 보임.
+- **오늘 완료 2 인데 todayStats 는 잡 10**: 같은 state.json 안에서 `todayStats`(10잡) 와 헤더 `summaryJobs`(1) 가 다름.
+- **유령 started claim 이 계속 커짐**: m0~m3 숫자가 오전보다 정확히 300분씩 늘어남(실제 일한 시간 아님).
+- **M0-1208-A 6시간 막힘**: blocked_by=oke 인데 tower 어디에도 안 보여 아무도 모름.
+
+### 기본 브랜치 CI·실서버 e2e
+- storeport main: 마지막 커밋 #546(02:26Z) · 그 뒤 main 커밋 없음 · 오늘 mac-heavy 3잡 100%(all.json 04:19Z 기준) → ✓ (직접 런 조회 권한 없음)
+- fork master: 마지막 커밋 #350(12-07 10:49Z) · 그 뒤 CI ✓ → ✓
+- 실서버 e2e(e2e-cd-pos): 마지막 성공 12-07 10:35Z · 그 뒤 실패 기록 없음 → 🔴 아님. 단 **실행 자체가 23시간째 없음**(러너 push 멈춰 기록 확인도 불가) — 저녁까지 런이 없으면 "24시간 공백" 으로 올릴 것 ⚠
+
+### 고칠 것 (발부는 메인 오케 창에서)
+1. 🔴 **러너 복구(사람/오케 손 · 최우선)** — 러너가 5시간 넘게 relay 에 아무것도 못 올림. Mac 러너 폴더 `scripts/ci-watch-v2.mjs` 정리 · `cannot lock ref` 정리 · behind 20 해소 · 러너 프로세스(pid 79085) 살아 있는지 확인 후 재시작. 이 상태면 큐에 프롬프트를 넣어도 안 집힘.
+2. `scripts/watch/runner-alerts.mjs` — ci-watch-web 은 살아 있고 러너만 멈추면 "러너 멈춤(push 막힘)" 으로 · err_tail push 실패 반복·last_error blocked·behind>0 을 경보로 (오전 2번 그대로).
+3. `scripts/tower.mjs` `loadStartedClaimsPerHub()` 유령 폴백 + blocked 우선 (오전 3번 그대로) · M0-1208-A blocked 는 오케가 직접 해소.
+4. `scripts/watch/collect-view.mjs` 오늘 완료 집계 MMDD 필터 (오전 4번 그대로).
+5. 러너 ci-health `ci_runners[].name` 회귀 (오전 5번 그대로).
+6. 헤더 CI잡 — `todayStats` 폴백 (오전 6번 그대로).
+7. `scripts/watch/ci-watch-render.mjs` '오늘 CI잡' 목록 — 오늘이 아닌 마지막 런에 날짜/"어제" 표기 (신규).
