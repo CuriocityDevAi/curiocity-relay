@@ -1,0 +1,2 @@
+{"id":"M0-1208-A","hub":"m0","model":null,"started":null,"done":"2026-12-08T02:36:21.678Z","outcome":"blocked","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"oke-cloud: 측정 불가"}
+{"id":"R0-1208-A","hub":"r0","model":"claude-opus-4-7","started":"2026-12-08T02:27:44.703Z","done":"2026-12-08T02:36:19.507Z","outcome":"done","input":58,"output":28354,"cache_read":3901931,"cache_write":145047,"cost_usd_est":4.110575,"prompt_type":"리뷰","turns":103,"tool_calls":68}
