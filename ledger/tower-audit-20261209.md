@@ -44,3 +44,48 @@
 5. 러너 ci-health `ci_runners[].name` = 라벨 → 기계 이름 회귀 / 또는 `classifyRunner()` 가 라벨도 받게 (어제부터 미해결).
 6. 헤더·요약 CI잡 출처를 풀 표(`todayStats`)와 하나로 (어제부터 미해결).
 7. `ci-watch-render.mjs` 오늘 아닌 마지막 런에 날짜 표기 (어제 신규 · 미해결).
+
+## 오후 (16:43 WIB · 09:43Z)
+
+원자료: relay `ci-watch-state` state.json snapshot 09:41:03Z (2분 전 · 신선 ✓) · tower v1.47 = main CI_WATCH_VERSION 1.47 ✓
+1차 출처: relay main claims/queue/pipeline · ci-box/imac.json + heartbeat 커밋 · runner-status all.json(09:41:02Z · v8.11.5) · GitHub PR 검색(12-08 04:00Z 이후 갱신 0건) · storeport/fork 기본 브랜치 커밋
+
+### 대조표
+| # | 항목 | 1차 출처 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 0 (오늘 claim 0건 · 오전 뒤 relay main 에 heartbeat·index·audit 커밋만 · hubs.current 전부 null) | ●진행 0 | 일치 | — |
+| 2 | 허브별 상태 | m0~m3·r0 전부 쉼 | m0 M0-1130-AA 12815분 · m1 M1-1130-AC 12802분 · m2 M2-1130-U 12997분 · m3 M3-1201-D 11685분 (claim) | **불일치(오전과 같음)** | `scripts/tower.mjs` `loadStartedClaimsPerHub()` 유령 started 폴백 (hubClaimFallback isStale=false) |
+| 3 | r0 | R0-1208-A started + 리포트 있음 | "리포트 착지 · claim 미정리" | 일치 | — |
+| 4 | 막힘 | M0-1208-A blocked(oke · 12-08 02:36Z) — state.json allPromptEntries 에도 claimState=blocked 로 들어 있음 | 화면 어디에도 안 보임 · ■주의 0 | **불일치(오전과 같음)** | 원자료엔 있는데 렌더가 안 씀 — 허브 큐 줄이 유령 started 우선 · 주의 집계에 blocked 미포함 |
+| 5 | 오늘 완료 | done claim 0 | ✔완료 0 | 일치 | — |
+| 6 | 오늘 CI잡 | 러너 ci.today: mac-light 1잡(0.3분) | 헤더 CI잡 0 · 풀 표 "1건·18s" · 요약 "잡 0" | **불일치(오전과 같음)** | 헤더·`summaryJobs`(JSONL) vs `todayStats` 출처 둘 |
+| 7 | CI 러너 상태 | ci_runners 8대 online(heavy 6 · light 2) · iMac listener 4 · worker 0 | 4풀 MBP·iMAC 전부 OFF + "⚠ 미분류 러너" 2줄 | **불일치(오전과 같음)** | `ci_runners[].name` = 라벨 → `classifyRunner()` 실패 |
+| 8 | 아이맥 heartbeat | imac.json ts 09:38:53Z · 커밋 09:38:59Z · health=ok → 약 2분 | 경보 없음 | 일치 | — |
+| 9 | 러너 응답 나이 | all.json at 09:41:02Z → 1분 안 | heartbeat 1분전 | 일치 | — |
+| 10 | 러너 경보 | last_error "blocked: 정리 안 된 파일 scripts/ci-watch-v2.mjs"(01:19Z · 8시간째) · git behind **361**(오전 300) · err_tail ci-health push 실패 08:49Z~09:0xZ 2분 반 간격 연속 | runnerAlerts 0 · "git: behind=361" 회색 줄 | **불일치(경보 누락 · 오전과 같음)** | `scripts/watch/runner-alerts.mjs` `computeRunnerAlerts()` — blocked·behind·push 반복 실패 미경보 |
+| 11 | 마지막 CI(리포별) | storeport 01:15Z runner-watch ✓ · fork 12-07 10:51Z Lint ✓ · relay 09:39Z sim-charter-check ✓ | 같은 값 · fork "17:51 WIB (2809분 전)" 날짜 없음 | 일치(값) · 표기 문제 그대로 | `ci-watch-render.mjs` 오늘 아닌 런 날짜 미표기 |
+| 12 | PR CI | 3리포 모두 12-08 04:00Z 이후 갱신 PR 0 · 오늘 머지 0 | 머지 0 | 일치 | — |
+| 13 | 원자료 신선도·버전 | 09:41:03Z · 1.47 | 1.47 | 일치 | — |
+
+일치 8 (#1 #3 #5 #8 #9 #11 #12 #13) / 불일치 5 (#2 #4 #6 #7 #10)
+
+### 말이 안 되는 조합
+- 헤더 "진행 0" + 허브 4줄 1만 2천 분째 작업 중 (오전과 같음).
+- 러너 relay 뒤처짐 300 → 361 로 계속 커지는데 경보 0 · 러너는 8시간째 blocked 상태. 오늘 발부가 없어 아직 피해는 없지만, 큐에 넣으면 못 집을 가능성 큼.
+- ci-health push 는 계속 실패하는데 runner-status 브랜치 push(all.json)와 iMac heartbeat 커밋은 정상 — push 실패는 main 쪽(뒤처짐 361 → non-fast-forward 추정)에만 생김.
+- blocked 프롬프트(M0-1208-A)가 원자료에 있는데 ■주의 0.
+
+### 기본 브랜치 CI·실서버 e2e
+- Actions 런 직접 조회 수단 없음(오전과 같음) → 러너 ci 스캔·lastCiByRepo·커밋 이력으로 간접 확인.
+- storeport main: 마지막 커밋 12-08 02:26Z(#546) · 마지막 CI 01:15Z runner-watch ✓ · 실패 기록 없음.
+- fork master: 마지막 커밋 12-07 10:49Z(#350) · 마지막 CI 12-07 10:51Z Lint ✓ · 그 뒤 런 없음.
+- 🔴 **fork 실서버 e2e 공백 약 47시간** (마지막 성공 12-07 10:35Z) — 오전 42시간에서 그대로 늘어남, 실행 안 됨.
+
+### 고칠 것 (발부는 메인 오케 창에서 · 오전 목록 그대로 유효)
+1. 🔴 러너 git 복구(Mac 손) — `scripts/ci-watch-v2.mjs` 정리 → pull (behind 361) · ci-health push 실패 해소.
+2. 🔴 fork 실서버 e2e 수동 1회 실행 (47시간 공백).
+3. `scripts/watch/runner-alerts.mjs` `computeRunnerAlerts()` — blocked · behind 임계 · push 반복 실패 경보.
+4. `scripts/tower.mjs` `loadStartedClaimsPerHub()` — 24시간+ started 는 유령 표시 · blocked 우선 · ■주의에 blocked 포함 · M0-1208-A 오케 해소.
+5. `ci_runners[].name` 기계 이름 회귀 / `classifyRunner()` 라벨 수용.
+6. 헤더·요약 CI잡 출처 `todayStats` 로 통일.
+7. `ci-watch-render.mjs` 오늘 아닌 마지막 런 날짜 표기.
