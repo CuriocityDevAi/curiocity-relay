@@ -1,7 +1,8 @@
 {
   "id": "M1-1130-AC",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-11-30T12:19:22.222Z",
-  "note": "runner-v8.5.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1130-AC.log"
+  "state": "blocked",
+  "at": "2026-12-10T15:52:59.893Z",
+  "note": "runner-v8.11.5 orphan-recover · 리포트 없음 · elapsed=14613m · orphan",
+  "blocked_by": "oke"
 }
