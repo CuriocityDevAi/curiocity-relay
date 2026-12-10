@@ -1,2 +1,3 @@
 {"ts":"2026-11-30T12:05:39.707Z","id":"M0-1130-AA","hub":"m0","event":"queued","model":"opus"}
 {"ts":"2026-11-30T12:05:47.845Z","id":"M0-1130-AA","hub":"?","event":"started"}
+{"ts":"2026-12-10T15:53:02.255Z","id":"M0-1130-AA","hub":"m0","event":"blocked","reason":"oke"}
