@@ -326,7 +326,7 @@ curiocity-relay/
 
 **MBP 보기** (MBP `~/bin` 에 `scripts/hubview.sh`·`hubview-live.sh`·`hubs-peek.sh`·`air-status.sh` 복사 후 alias):
 
-- `hubview m0` … `hubview r0` — MBP cmux 칸 5개에서 하나씩. `ssh -t air tmux attach -r -t hub-m0` (읽기 전용 · 창 크기 안 바꿈). 나가기 `Ctrl-b d`.
+- `hubview m0` … `hubview r0` — MBP cmux 칸 5개에서 하나씩. `ssh -t air tmux attach -r -t hub-m0` (읽기 전용 · 창 크기 안 바꿈). 나가기 `Ctrl-b d`. 보고 있어도 러너 투입 가능(v8.11.7 paste-buffer).
 - `hubview-live m0` — 끼어들기 가능 (키가 그 허브 클로드코드로 들어감 · 러너 투입 중엔 금지).
 - `hubs` — 5세션 한 줄 요약: `hubs 5/5 · m0 idle · m1 ⠐ M1-1211-B(claude) · …` (`-w` 5초 갱신).
 - `airstat` — "tmux 허브 세션" 섹션 (5개 OK 여부 · 칸 제목 · attach 여부).
@@ -339,6 +339,20 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 세션을 손으로 죽이면 60초 안에 다시 생기고, 러너는 다음 투입 때 layout 무효 → 재채택한다.
 
 **Zellij 보기 시험 (M1-1211-B)**: Air 에 zellij 0.46.1 을 설치해 시험. 헤드리스 세션 생성(`zellij attach -b`)은 됐다. 하지만 CLI attach 에 읽기 전용 옵션이 없고(읽기 전용 공유는 `zellij web` + 로그인 토큰뿐), 헤드리스 세션의 `action dump-screen` 은 빈 출력이었다. 그래서 `hubview` 읽기 전용 보기와 러너 칸 읽기 모두 tmux 를 대체하지 못한다. 기본 채택은 tmux.
+
+## 읽기 전용 보기 중 투입 · push 지시 · stale started (M1-1211-D · v8.11.7)
+
+- **증상(12-11 M2-1211-A/B)**: MBP cmux 에서 `hubview`(attach -r)로 보고 있으면 `tmux send-keys` 가 그 읽기 전용 client 를 대상으로 잡아 `client is read-only` 로 거절 → 러너는 이를 "pane busy" 로 기록. grouped view 세션으로 바꿔도 같음.
+- **수정 ①**: `scripts/hubs-tmux.mjs` 의 `send`·`send-key` = `load-buffer -b <고유이름> -` + `paste-buffer -S -d -t <pane>`. client 와 무관하게 pane 에 직접 씀.
+  - 줄바꿈: paste-buffer 기본 LF→CR 변환 대신 글자 조각과 `\r` 을 따로 붙임(사이 150ms · `HUBS_TMUX_ENTER_GAP_MS`).
+  - 제어 키 = 바이트(ctrl-c `\x03` · ctrl-u `\x15` · esc `\x1b` · enter `\r`). **`-S` 필수** — 없으면 vis(3) 치환으로 `\x03` 이 `^C` 글자로 들어가 인터럽트가 안 됨(실측).
+  - `-p`(bracketed paste) 안 씀. 실측: 읽기 전용 client 붙은 칸의 클로드코드에 한 줄 프롬프트 투입 → Enter 로 실행됨(gap 0/150ms 둘 다).
+  - `HUBS_TMUX_SOCKET=<이름>` 이면 `tmux -L <이름>` (selftest 격리용).
+- **수정 ②**: 어댑터 보내기 실패는 stderr 첫 줄을 기억해 `dispatch=send-failed:<사유>` 로 claim note·로그에 남기고 blocked(kyu). pane busy 재시도 경로와 분리.
+- **수정 ③**: 허브 preamble(`lib/hub-preamble.mjs` DEFAULT_WORKTREE_RULE)의 "push 는 HEAD:main 만" → "자기 작업 브랜치로 push 하고 PR 을 연다 · main push 금지" (허브 git 가드와 일치). 러너 자신의 claim·heartbeat·report `HEAD:main` push 는 그대로.
+- **수정 ④**: 투입할 일이 있는 허브에 started claim 이 48시간 넘게 갱신 없으면 `blocked`(note `stale-auto · … · 원 note: …`)로 닫고 진행. 로그 `stale-auto · <ID> …` 1줄.
+- **보기**: `hubview` 는 직접 `attach -r` 유지(grouped view 불필요) · `TERM=xterm-256color` 강제.
+- selftest: `--selftest-m1211c-paste-send`(격리 소켓에 읽기 전용 client 붙이고 send·ctrl-c·Enter) · `--selftest-m1211c-stale-claim` · 둘 다 preflight 편입.
 
 ## 사건 기록: status-wt 일반 폴더 점유 (12-10 23:01 ~ 12-11 11:29)
 

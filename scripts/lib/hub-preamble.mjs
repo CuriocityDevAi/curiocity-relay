@@ -8,6 +8,9 @@
 //      ~/projects/curiocity-relay-wts/<ID> worktree 에서. 러너 폴더
 //      (~/projects/curiocity-relay) 에서는 브랜치 생성 · 커밋 · rebase 금지.
 //      ★ M3-1130-Z 추가: worktree 생성 --detach 명시 + push 는 HEAD:main 한정.
+//      ★ M1-1211-D 변경: "push 는 HEAD:main 만" 이 허브 git 가드(main push 차단 · 러너 806행)와 정면 모순
+//        (M0-1211-A·M3-1211-A 리포트) → "자기 작업 브랜치로 push + PR · main push 금지" 로 가드와 일치.
+//        러너 자신의 claim·heartbeat·report HEAD:main push 는 러너 폴더 전용이라 그대로.
 //   ③ "리포트는 마지막에 한 번" (M1-1125-C): 중간 리포트 제출로 세션 kill 유발 방지.
 //   ④ 세션 위생 (M3-1130-T): 테스트·빌드 출력 요약, 큰 파일 범위 지정 읽기 유도.
 //
@@ -36,8 +39,8 @@ export const DEFAULT_REPORT_PATH_PREFIX =
 
 export const DEFAULT_WORKTREE_RULE =
   'relay(curiocity-relay) 작업은 반드시 ~/projects/curiocity-relay-wts/<ID> worktree 에서만. ' +
-  'worktree 생성: git -C ~/projects/curiocity-relay worktree add --detach ~/projects/curiocity-relay-wts/<ID>. ' +
-  'push 는 반드시 git push origin HEAD:main 으로만(자기 이름 브랜치 절대 금지). ' +
+  'worktree 생성: git -C ~/projects/curiocity-relay worktree add --detach ~/projects/curiocity-relay-wts/<ID> origin/main 후 그 안에서 git switch -c <ID>. ' +
+  'push 는 자기 작업 브랜치로(git push -u origin <ID>) 하고 PR 을 연다 · main push 금지(허브 git 가드가 차단) · PR 머지 금지. ' +
   '러너 폴더(~/projects/curiocity-relay)에서는 브랜치 생성 · 커밋 · rebase · stash · reset 전부 금지. ' +
   '러너 폴더는 러너의 상시 main 체크아웃이며 claim·heartbeat·report push 전용이다. ' +
   '러너 폴더에 쓴 모든 변경은 다음 tick 에 자동 복구(main 강제 리셋) 되어 사라진다.';
