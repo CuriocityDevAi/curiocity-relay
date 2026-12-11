@@ -29,7 +29,8 @@ import { hostname, homedir } from 'node:os';
 
 const REPO = process.env.PEER_WATCH_REPO || 'CuriocityDevAi/curiocity-relay';
 const TEST = process.env.PEER_WATCH_TEST === '1';
-const THRESHOLD_MIN = Number(process.env.PEER_WATCH_THRESHOLD_MIN) || (TEST ? 1 : 30);
+const _thr = process.env.PEER_WATCH_THRESHOLD_MIN;
+const THRESHOLD_MIN = _thr !== undefined && _thr !== '' && Number.isFinite(Number(_thr)) ? Number(_thr) : (TEST ? 1 : 30);
 const LABEL = 'alert';
 const JSONL_REL = 'status/alerts/peer-watch.jsonl';
 
@@ -274,7 +275,10 @@ function main(argv) {
   const target = get('--target');
   if (!TARGETS[target]) { console.error('usage: peer-watch.mjs --target imac|air [--repo-dir DIR] [--sync] [--dry-run]'); return 1; }
   const repoDir = get('--repo-dir');
-  if (repoDir && !existsSync(repoDir)) { console.error(`repo-dir 없음: ${repoDir}`); return 1; }
+  if (repoDir && !existsSync(repoDir)) {
+    if (argv.includes('--sync')) { console.error(`repo-dir 없음: ${repoDir}`); return 1; }
+    mkdirSync(repoDir, { recursive: true });
+  }
   return runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun: argv.includes('--dry-run') }).code;
 }
 
