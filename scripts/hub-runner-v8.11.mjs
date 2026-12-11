@@ -372,6 +372,7 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-m1210a-state-reset',
   // M1-1211-B (v8.11.6): status-wt 일반 폴더 → quarantine 자가 복구.
   '--selftest-m1211b-status-wt-heal',
+  '--selftest-m1211b-tmux-backend',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -671,6 +672,7 @@ const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-re
 const SELFTEST_M1206C_UNTRACKED_QUARANTINE = argv.includes('--selftest-m1206c-untracked-quarantine');
 // M1-1211-B ①: status-wt 자가 복구 셀프테스트
 const SELFTEST_M1211B_STATUS_WT_HEAL = argv.includes('--selftest-m1211b-status-wt-heal');
+const SELFTEST_M1211B_TMUX_BACKEND = argv.includes('--selftest-m1211b-tmux-backend');
 // M1-1210-A REQ3: 두 fix 각각에 대한 재현/통과 셀프테스트.
 const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
 const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
@@ -771,6 +773,7 @@ if (
   !SELFTEST_BUG7_RELAY_REPORT_EARLY &&
   !SELFTEST_M1206C_UNTRACKED_QUARANTINE &&
   !SELFTEST_M1211B_STATUS_WT_HEAL &&
+  !SELFTEST_M1211B_TMUX_BACKEND &&
   !SELFTEST_M1210A_NOTE_LET &&
   !SELFTEST_M1210A_STATE_RESET
 ) {
@@ -818,8 +821,28 @@ function normalizeDisplay(raw) {
   const v = String(raw || 'cmux-tab').toLowerCase();
   if (v === 'cmux' || v === 'cmux-tab' || v === 'tab') return 'cmux-tab';
   if (v === 'cmux-split' || v === 'split') return 'cmux-split';
+  // M1-1211-B ③: tmux = cmux-split 경로 그대로 + 백엔드만 tmux (resolveDisplayBackend 참조).
+  if (v === 'tmux') return 'cmux-split';
   if (v === 'background' || v === 'bg') return 'background';
   return 'cmux-tab';
+}
+
+// M1-1211-B ③: display 백엔드 선택. runner-config display=tmux 또는 display_backend=tmux 이면
+//   cmux_bin 자리에 scripts/hubs-tmux.mjs(cmux 호환 어댑터)를 쓴다. tmux 가 없으면 cmux 로 fallback.
+const HUBS_TMUX_SHIM = join(dirname(fileURLToPath(import.meta.url)), 'hubs-tmux.mjs');
+let _tmuxAvail = null; let _tmuxAvailAt = 0;
+function tmuxAvailable() {
+  if (_tmuxAvail !== null && Date.now() - _tmuxAvailAt < 10 * 60_000) return _tmuxAvail;
+  try { _tmuxAvail = spawnSync('tmux', ['-V'], { stdio: 'pipe', timeout: 3000 }).status === 0; } catch { _tmuxAvail = false; }
+  _tmuxAvailAt = Date.now();
+  return _tmuxAvail;
+}
+function resolveDisplayBackend(raw) {
+  const wantTmux = String(raw.display || '').toLowerCase() === 'tmux'
+    || String(raw.display_backend || '').toLowerCase() === 'tmux';
+  if (!wantTmux) return { backend: 'cmux', cmux_bin: raw.cmux_bin || '/Applications/cmux.app/Contents/Resources/bin/cmux' };
+  if (existsSync(HUBS_TMUX_SHIM) && tmuxAvailable()) return { backend: 'tmux', cmux_bin: HUBS_TMUX_SHIM };
+  return { backend: 'cmux(fallback:tmux-missing)', cmux_bin: raw.cmux_bin || '/Applications/cmux.app/Contents/Resources/bin/cmux' };
 }
 
 const CMUX_PASSWORD_FILE = join(RUNNER_HOME, 'cmux-password');
@@ -1703,6 +1726,7 @@ function releaseLock() {
 
 function loadConfig() {
   const raw = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
+  const _displayBackend = resolveDisplayBackend(raw); // M1-1211-B ③
   // M1-1124-G: reportPath 블록 — { enabled, prompt_prefix, home }. 부재 시 기본 on.
   const rp = raw.reportPath && typeof raw.reportPath === 'object' ? raw.reportPath : {};
   const reportPathEnabled = rp.enabled === false ? false : true;
@@ -1721,7 +1745,8 @@ function loadConfig() {
     claude_bin: process.env.CLAUDE_BIN || raw.claude_bin || DEFAULT_CLAUDE_BIN,
     model: raw.model || 'sonnet',
     display: normalizeDisplay(raw.display),
-    cmux_bin: raw.cmux_bin || '/Applications/cmux.app/Contents/Resources/bin/cmux',
+    display_backend: _displayBackend.backend,
+    cmux_bin: _displayBackend.cmux_bin,
     hubs: raw.hubs || {},
     run_timeout_ms: Math.max(1, Number(raw.run_timeout_min || DEFAULT_RUN_TIMEOUT_MIN)) * 60 * 1000,
     heartbeat_ms: Math.max(1, Number(raw.heartbeat_min || DEFAULT_HEARTBEAT_MIN)) * 60 * 1000,
@@ -5755,7 +5780,7 @@ async function loop() {
   }
   log(
     '',
-    `시작 · ${RUNNER_VERSION} · script=${basename(SELF_SCRIPT_ABS)} · boot_sha=${SELF_BOOT_SHA?.slice(0, 12) || '?'} · mode=${ALL ? '--all' : `--hub ${hubFlag}`} · once=${ONCE} · dry-run=${DRY_RUN} · poll=${POLL_MS}ms · claude=${cfg.claude_bin} · version=${ver} · model=${cfg.model} · display=${cfg.display} · cmux=${cfg.cmux_bin} · cmux_password=${readCmuxPassword() ? 'file' : '(none)'} · heartbeat=${Math.round(cfg.heartbeat_ms / 60000)}m · run_timeout=${Math.round(cfg.run_timeout_ms / 60000)}m · self_update=${cfg.self_update_enabled ? `${Math.round(cfg.self_update_poll_ms / 60000)}m` : 'off'}${guardResult.guarded ? ` · [folder-guard!]` : ''}`,
+    `시작 · ${RUNNER_VERSION} · script=${basename(SELF_SCRIPT_ABS)} · boot_sha=${SELF_BOOT_SHA?.slice(0, 12) || '?'} · mode=${ALL ? '--all' : `--hub ${hubFlag}`} · once=${ONCE} · dry-run=${DRY_RUN} · poll=${POLL_MS}ms · claude=${cfg.claude_bin} · version=${ver} · model=${cfg.model} · display=${cfg.display} · backend=${cfg.display_backend} · cmux=${cfg.cmux_bin} · cmux_password=${readCmuxPassword() ? 'file' : '(none)'} · heartbeat=${Math.round(cfg.heartbeat_ms / 60000)}m · run_timeout=${Math.round(cfg.run_timeout_ms / 60000)}m · self_update=${cfg.self_update_enabled ? `${Math.round(cfg.self_update_poll_ms / 60000)}m` : 'off'}${guardResult.guarded ? ` · [folder-guard!]` : ''}`,
   );
   // M1-1201-L REQ1: 시작 시 로컬 claim 재시도 큐 복원
   try { loadPendingClaimRetries(); } catch (e) { log('claim', `재시도 큐 로드 예외: ${e.message}`); }
@@ -8899,6 +8924,25 @@ process.stdin.resume();
     } finally {
       try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
     }
+  })();
+
+} else if (SELFTEST_M1211B_TMUX_BACKEND) {
+  // M1-1211-B ③: display 백엔드 해석 — tmux 환경 의존 없이 분기 확인 (tmux 없는 머신에서도 통과해야 함).
+  (() => {
+    const fail = (m) => { console.error(`[selftest-m1211b-tmux-backend] FAIL · ${m}`); process.exit(1); };
+    if (normalizeDisplay('tmux') !== 'cmux-split') fail(`normalizeDisplay(tmux)=${normalizeDisplay('tmux')}`);
+    if (normalizeDisplay('cmux-split') !== 'cmux-split') fail('cmux-split 회귀');
+    const c = resolveDisplayBackend({ display: 'cmux-split', cmux_bin: '/x/cmux' });
+    if (c.backend !== 'cmux' || c.cmux_bin !== '/x/cmux') fail(`cmux 기본 분기 ${JSON.stringify(c)}`);
+    for (const raw of [{ display: 'tmux' }, { display: 'cmux-split', display_backend: 'tmux' }]) {
+      const r = resolveDisplayBackend(raw);
+      if (tmuxAvailable() && existsSync(HUBS_TMUX_SHIM)) {
+        if (r.backend !== 'tmux' || r.cmux_bin !== HUBS_TMUX_SHIM) fail(`tmux 분기 ${JSON.stringify(r)}`);
+      } else if (!r.backend.startsWith('cmux(fallback')) fail(`fallback 분기 ${JSON.stringify(r)}`);
+    }
+    if (!existsSync(HUBS_TMUX_SHIM)) fail(`어댑터 없음 ${HUBS_TMUX_SHIM}`);
+    console.log(`[selftest-m1211b-tmux-backend] OK · tmux=${tmuxAvailable()} · display=tmux/display_backend=tmux → ${resolveDisplayBackend({ display: 'tmux' }).backend}`);
+    process.exit(0);
   })();
 
 } else if (SELFTEST_M1210A_NOTE_LET) {
