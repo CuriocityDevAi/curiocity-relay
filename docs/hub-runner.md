@@ -360,3 +360,20 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 - **쓰기 주체**: 러너 모듈 로드 시 `mkdirSync(STATUS_WT_PATH)` + 매 tick `writeHeartbeat`(all.json) · `appendMemLog`(mem-log) 가 worktree 확인 없이 씀. worktree 가 한 번 사라지면 이 코드가 같은 경로에 일반 폴더를 먼저 만들어 복구를 영구 차단. 추가로 self-update preflight 의 selftest 프로세스들도 같은 모듈 로드로 폴더를 만들고 실 all.json 을 덮어씀.
 - **수정 (v8.11.6)**: mkdir 제거 · all.json/mem-log 는 worktree 준비 후에만 씀 · selftest 프로세스는 tmp sandbox 사용 · `ensureStatusWorktree` 가 일반 폴더면 `status-wt.quarantine-<시각>` 으로 mv 후 재시도 · 실패 시 지수 backoff(40s→30분) · 연속 5회면 `status/alerts/status-wt-stuck.jsonl` 경보 1건. selftest `--selftest-m1211b-status-wt-heal` (preflight 편입).
 - **동반 사건 (self-update 차단)**: Air 에서 `--selftest-m1206c-untracked-quarantine` status=1 · 출력 없음 → PR #225 미설치. 원인 = Air git 전역 `init.defaultBranch` 미설정 → 테스트용 bare repo HEAD=master → 두 번째 클론이 unborn master 에서 root commit → `push HEAD:main` non-fast-forward. 메시지가 stderr 로만 나가 preflight 로그(stdout 마지막 줄)에 안 보였음. 수정 = bare init 에 `--initial-branch=main` 고정 + preflight 로그에 실패 시 stderr 첫 줄 덧붙임.
+
+## 감시·경보: Air·iMac 서로 감시 (M1-1211-E)
+
+같은 기기는 자기가 죽은 걸 알릴 수 없다 → **반대편 기기**가 상대의 상태 보고 커밋 시각을 5분마다 본다. 30분 넘게 조용하면 GitHub 이슈(라벨 `alert`)를 열어 Kyu 폰(GitHub 앱)에 알리고, 보고가 다시 들어오면 코멘트 1줄 + 자동 close.
+
+| 감시자 | 대상 | 보는 것 | 실행 위치 |
+| --- | --- | --- | --- |
+| IMAC-M1 | AIR-M1 | `runner-status` 브랜치 최신 커밋 시각 (러너가 ~2분마다 force-push) | `scripts/ci-box/health.sh` 끝 `peer_watch_air` (5분 · 기존 heartbeat launchd) |
+| AIR-M1 | IMAC-M1 | main 의 `chore(ci-box): heartbeat` 최신 커밋 시각 (5분마다) | launchd `com.curiocity.peer-watch` (5분 · 러너 본체와 독립) |
+
+- **판정 공용**: `scripts/peer-watch.mjs --target air|imac` — 시각은 `gh api` 로 조회(로컬 clone 상태와 무관). 상태 = "열린 경보 이슈가 있느냐"(이슈 본문 `<!-- peer-watch:<target> -->` 표식) — 로컬 상태 파일 없음.
+  - 오래됨 + 열린 이슈 없음 → 이슈 생성 · 오래됨 + 있음 → 아무것도 안 함(중복 금지) · 최신 + 있음 → 코멘트 + close · 조회 실패 → 아무것도 안 함(exit 2).
+  - 생성 직후 몇 초간 `gh issue list` 가 새 이슈를 못 보여줌(실측) → 만든 번호를 `~/.peer-watch/<key>.json` 에 기억해 `gh issue view` 로도 확인.
+- **기록**: 상태가 바뀔 때만 `status/alerts/peer-watch.jsonl` 1줄 → main 에 `chore(peer-watch): …` 커밋 (전용 clone 에서 fetch·reset·append·push · 최대 3회).
+- **설치**: iMac 은 `health.sh` 갱신만(판정 스크립트는 relay clone 의 main 최신을 씀 · node 필요). Air 는 `bash scripts/peer-watch-install.sh` (전용 clone `~/.peer-watch-relay` · 로그 `~/.hub-runner/peer-watch.log` · `--status` / `--uninstall`).
+- **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.
+- **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음.
