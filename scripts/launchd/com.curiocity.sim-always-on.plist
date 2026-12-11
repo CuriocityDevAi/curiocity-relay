@@ -20,6 +20,11 @@
   <true/>
   <key>ThrottleInterval</key>
   <integer>60</integer>
+  <!-- M2-1211-G R2: bootout 시 daemon trap 이 슬롯 A·B 를 차례로 정리(슬롯당 리더 대기 최대 120s + 그룹 회수 ~8s
+       · storeport 정리 = DB drop · worktree 제거). launchd 기본 20초면 중간에 KILL → 시험 DB·worktree 잔여.
+       2 × ~130s 이상인 300초. -->
+  <key>ExitTimeOut</key>
+  <integer>300</integer>
   <key>StandardOutPath</key>
   <string>__HOME__/.hub-runner/sim-always-on/ao.log</string>
   <key>StandardErrorPath</key>

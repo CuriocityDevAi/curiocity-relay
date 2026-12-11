@@ -35,7 +35,7 @@
 #   3) worktree 제거 (--keep-worktree 없으면)
 #
 # 가드:
-#   - 동시 기동 상한 3개: ps 로 "sim-boot-storeport.sh --port" 프로세스 세고 >=3 이면 거절.
+#   - 동시 기동 상한: 허브 3개 · 상시(SIM_BOOT_POOL=always-on) 2개 별도 (lock 파일 수 기준).
 #   - 허용 포트 외에는 거절.
 #   - pg_isready 실패 시 중단.
 
@@ -99,17 +99,26 @@ for f in "$LOCK_DIR"/*.pid; do
     rm -f "$f"
   fi
 done
-active_boots=$(ls "$LOCK_DIR"/*.pid 2>/dev/null | wc -l | tr -d ' ')
-if (( active_boots >= 3 )); then
-  echo "✗ sim-boot-storeport 동시 상한(3) 초과 — 현재 ${active_boots}개 가동 중 · 먼저 하나 종료" >&2
-  ls "$LOCK_DIR"/*.pid 2>/dev/null >&2 || true
+# M2-1211-G R1: 상시 서버(Air · SIM_BOOT_POOL=always-on)는 별도 풀(ao-p<port>.pid · 상한 2 =
+# blue/green 전환 중 2개)로 센다 → 허브 동시 상한 3 을 잠식하지 않는다.
+if [[ "${SIM_BOOT_POOL:-}" == always-on ]]; then
+  LOCK_PREFIX="ao-p"; POOL_CAP=2; POOL_NAME="상시"
+else
+  LOCK_PREFIX="p"; POOL_CAP=3; POOL_NAME="허브"
+fi
+active_boots=$(ls "$LOCK_DIR"/${LOCK_PREFIX}[0-9]*.pid 2>/dev/null | wc -l | tr -d ' ')
+if (( active_boots >= POOL_CAP )); then
+  echo "✗ sim-boot-storeport ${POOL_NAME} 동시 상한(${POOL_CAP}) 초과 — 현재 ${active_boots}개 가동 중 · 먼저 하나 종료" >&2
+  ls "$LOCK_DIR"/${LOCK_PREFIX}[0-9]*.pid 2>/dev/null >&2 || true
   exit 3
 fi
-# 포트 충돌 (같은 포트로 이미 떠있나)
-if [[ -f "$LOCK_DIR/p${PORT}.pid" ]]; then
-  echo "✗ port ${PORT} 는 이미 보트 중 (lock: $LOCK_DIR/p${PORT}.pid)" >&2
-  exit 3
-fi
+# 포트 충돌 (같은 포트로 이미 떠있나 · 두 풀 모두 확인)
+for _lf in "$LOCK_DIR/p${PORT}.pid" "$LOCK_DIR/ao-p${PORT}.pid"; do
+  if [[ -f "$_lf" ]]; then
+    echo "✗ port ${PORT} 는 이미 보트 중 (lock: $_lf)" >&2
+    exit 3
+  fi
+done
 # M3-1201-P: 이전 run 의 좀비 medusa 가 포트를 잡고 있으면 신규 run 의 health poll 이
 # 좀비에 가서 통과하고 admin login 이 끊긴 DB pool 에 가서 실패. 이름 패턴으로 선제 정리.
 STALE_STARTS=$(pgrep -f "cli.js start -p ${PORT}" 2>/dev/null || true)
@@ -134,7 +143,7 @@ if lsof -ti ":${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "   정리: lsof -ti :${PORT} -sTCP:LISTEN | xargs -r kill -9" >&2
   exit 3
 fi
-LOCK_FILE="$LOCK_DIR/p${PORT}.pid"
+LOCK_FILE="$LOCK_DIR/${LOCK_PREFIX}${PORT}.pid"
 echo $$ > "$LOCK_FILE"
 
 # pg (로컬 — 시험 DB 복원지)

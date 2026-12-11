@@ -20,7 +20,8 @@
 #   SIM_AO_HOME  SIM_AO_STATE  SIM_AO_A_SP  SIM_AO_A_SIM  SIM_AO_B_SP  SIM_AO_B_SIM
 #   SIM_AO_SLOT_CMD  SIM_AO_RELAY_DIR(고정 relay 체크아웃 · 슬롯 worktree 생략)
 #   SIM_AO_REMOTE_JSON(원격 sha 고정)  SIM_AO_RUNNER_STATE  SIM_AO_MEM_FREE
-#   SIM_AO_TAILSCALE=off  SIM_AO_HEALTH_TIMEOUT  SIM_AO_INTERVAL  SIM_AO_URL
+#   SIM_AO_TAILSCALE=off  SIM_AO_TS_BIN  SIM_AO_HEALTH_TIMEOUT  SIM_AO_INTERVAL  SIM_AO_URL
+#   SIM_AO_STOP_WAIT(슬롯 정지 시 리더 대기 초 · 기본 120)
 
 set -uo pipefail
 
@@ -36,7 +37,11 @@ DECIDE="$HERE/sim-always-on-decide.mjs"
 RUNNER_STATE="${SIM_AO_RUNNER_STATE:-$HOME/.hub-runner/status-wt/state.json}"
 INBOX="$AO_HOME/inbox"
 OBS_LOG="$INBOX/observer/http-proxy.jsonl"
-HEALTH_TIMEOUT="${SIM_AO_HEALTH_TIMEOUT:-300}"
+# M2-1211-G R3: 캐시 미스 기준. MBP 실측(~/.hub-runner/sim-build/p8095-fork.json 2026-12-11) 빌드 pos 24s + cd 13s
+# (node_modules 있음). Air(M1 8GB)·node_modules 최초 설치(npm ci · pnpm install)는 수 분 → 여유 포함 빌드 ≤ 600s
+# + storeport READY 상한 240s + serve 기동 ≈ 900s.
+HEALTH_TIMEOUT="${SIM_AO_HEALTH_TIMEOUT:-900}"
+STOP_WAIT="${SIM_AO_STOP_WAIT:-120}"
 INTERVAL="${SIM_AO_INTERVAL:-600}"
 TS_MODE="${SIM_AO_TAILSCALE:-on}"
 TS_BIN="${SIM_AO_TS_BIN:-$(command -v tailscale || echo /opt/homebrew/bin/tailscale)}"
@@ -54,6 +59,7 @@ ports_json() { echo "{\"A\":{\"sp\":$A_SP,\"sim\":$A_SIM},\"B\":{\"sp\":$B_SP,\"
 read_state() { cat "$STATE" 2>/dev/null || echo '{}'; }
 write_state() { local tmp="$STATE.tmp.$$"; printf '%s\n' "$1" > "$tmp" && mv "$tmp" "$STATE"; }
 json_get() { node -e 'let o=JSON.parse(process.argv[1]);for(const k of process.argv[2].split(".")){o=o?.[k]}process.stdout.write(o==null?"":String(o))' "$1" "$2"; }
+json_raw() { node -e 'let o=JSON.parse(process.argv[1]);for(const k of process.argv[2].split(".")){o=o?.[k]}process.stdout.write(o==null?"":JSON.stringify(o))' "$1" "$2"; }
 json_set() { # json key value-json (빈 값 = 키 삭제)
   node -e 'const o=JSON.parse(process.argv[1]);const k=process.argv[2],v=process.argv[3];if(v==="")delete o[k];else o[k]=JSON.parse(v);process.stdout.write(JSON.stringify(o))' "$1" "$2" "$3"; }
 
@@ -80,16 +86,34 @@ slot_healthy() { [[ "$(json_get "$(node "$DECIDE" health "$(health_codes "$1")")
 
 # ── 슬롯 기동·정지 ───────────────────────────────────────────────────────────
 proc_start() { ps -p "$1" -o lstart= 2>/dev/null | tr -s ' ' '_' ; }
+boot_time() { sysctl -n kern.boottime 2>/dev/null | sed -E 's/.*sec = ([0-9]+).*/\1/'; }
+group_alive() { pgrep -g "$1" >/dev/null 2>&1; }
+# M2-1211-G B3: 슬롯은 자체 프로세스 그룹(pgid = 리더 pid)으로 뜬다.
+#   1) 리더에 TERM → 슬롯 trap 이 serve·storeport(DB drop·worktree 제거) 를 순서대로 정리 (최대 STOP_WAIT 초)
+#   2) 그룹에 남은 것(빌드 node · expo · medusa 고아) TERM → 5초 → KILL
+# pid 재사용 대비: 리더 시작 시각(lstart)이 같거나, 같은 부팅(kern.boottime) 안에서 그룹이 살아 있을 때만.
 slot_stop() {
-  local slot="$1" pidf="$STATE_DIR/pids/$1.pid" pid
-  local started
-  [[ -f "$pidf" ]] && read -r pid started < "$pidf"
-  # 재부팅 뒤 pid 재사용 대비: 기록한 시작 시각(lstart)이 같을 때만 죽인다.
-  if [[ -n "$pid" ]] && [[ "$(proc_start "$pid")" == "$started" ]]; then
-    log "슬롯 $slot 정지 pid=$pid"
-    kill -TERM "$pid" 2>/dev/null
-    for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-    kill -KILL "$pid" 2>/dev/null || true
+  local slot="$1" pidf="$STATE_DIR/pids/$1.pid" pid="" started="" boot=""
+  [[ -f "$pidf" ]] && read -r pid started boot < "$pidf"
+  if [[ -n "$pid" ]]; then
+    local leader=false grp=false
+    [[ "$(proc_start "$pid")" == "$started" ]] && leader=true
+    [[ "$boot" == "$(boot_time)" ]] && group_alive "$pid" && grp=true
+    if [[ "$leader" == true || "$grp" == true ]]; then
+      log "슬롯 $slot 정지 pid=$pid (그룹)"
+      if [[ "$leader" == true ]]; then
+        kill -TERM "$pid" 2>/dev/null
+        local i=0
+        while (( i < STOP_WAIT )) && kill -0 "$pid" 2>/dev/null; do sleep 1; i=$((i + 1)); done
+      fi
+      if group_alive "$pid"; then
+        kill -TERM -- "-$pid" 2>/dev/null
+        for _ in 1 2 3 4 5; do group_alive "$pid" || break; sleep 1; done
+        kill -KILL -- "-$pid" 2>/dev/null || true
+        for _ in 1 2 3; do group_alive "$pid" || break; sleep 1; done
+      fi
+      group_alive "$pid" && log "⚠ 슬롯 $slot 그룹 $pid 잔존: $(pgrep -g "$pid" | tr '\n' ' ')"
+    fi
   fi
   rm -f "$pidf"
 }
@@ -109,17 +133,23 @@ slot_checkout() { # slot relay_sha → echo relay dir
   echo "$wt"
 }
 
-slot_start() { # slot relay_sha → 0 if healthy within timeout
-  local slot="$1" sha="$2" relay sp sim slog
+slot_start() { # slot relay_sha storeport_sha fork_sha → 0 if healthy within timeout
+  local slot="$1" sha="$2" sp_sha="${3:-}" fork_sha="${4:-}" relay sp sim slog
   sp=$(slot_sp "$slot"); sim=$(slot_sim "$slot")
   slog="$LOG_DIR/slot-$slot-$(date +%Y%m%d-%H%M%S).log"
   echo "$slog" > "$STATE_DIR/last-slot-log"
   relay=$(slot_checkout "$slot" "$sha") || { log "✗ 슬롯 $slot relay checkout 실패 ($sha)"; return 1; }
-  log "슬롯 $slot 기동 relay=${sha:0:7} sp=$sp sim=$sim log=$slog"
-  nohup "$SLOT_CMD" --relay "$relay" --sp-port "$sp" --sim-port "$sim" \
-    --out "$AO_HOME/out/$slot" --inbox "$INBOX" > "$slog" 2>&1 &
+  log "슬롯 $slot 기동 relay=${sha:0:7} storeport=${sp_sha:0:7} fork=${fork_sha:0:7} sp=$sp sim=$sim log=$slog"
+  local pins=()
+  [[ -n "$sp_sha" ]] && pins+=(--storeport-sha "$sp_sha")
+  [[ -n "$fork_sha" ]] && pins+=(--fork-sha "$fork_sha")
+  # B1: 실행 비트에 기대지 않고 /bin/bash 로 호출 · B3: set -m → 자체 프로세스 그룹(pgid=pid)
+  set -m
+  nohup /bin/bash "$SLOT_CMD" --relay "$relay" --sp-port "$sp" --sim-port "$sim" \
+    --out "$AO_HOME/out/$slot" --inbox "$INBOX" ${pins[@]+"${pins[@]}"} > "$slog" 2>&1 &
   local pid=$! waited=0
-  echo "$pid $(proc_start "$pid")" > "$STATE_DIR/pids/$slot.pid"
+  set +m
+  echo "$pid $(proc_start "$pid") $(boot_time)" > "$STATE_DIR/pids/$slot.pid"
   while (( waited < HEALTH_TIMEOUT )); do
     kill -0 "$pid" 2>/dev/null || { log "✗ 슬롯 $slot 프로세스 종료됨"; tail -5 "$slog"; return 1; }
     slot_healthy "$slot" && { log "슬롯 $slot 헬스 OK ($waited s)"; return 0; }
@@ -133,28 +163,44 @@ slot_start() { # slot relay_sha → 0 if healthy within timeout
 run_timeout() { # sec cmd... (macOS 기본 timeout 이 없을 때 대비)
   local sec="$1"; shift
   "$@" & local p=$!
-  ( sleep "$sec"; kill "$p" 2>/dev/null ) & local w=$!
+  # 감시자 출력은 버린다 — $() 파이프를 sleep 이 붙잡아 호출이 sec 초 지연되던 문제(R5) 방지
+  ( sleep "$sec"; kill "$p" 2>/dev/null ) >/dev/null 2>&1 & local w=$!
   wait "$p"; local rc=$?
   kill "$w" 2>/dev/null; return $rc
 }
-serve_point() { # sim_port
-  [[ "$TS_MODE" == off ]] && { log "tailscale serve 생략(SIM_AO_TAILSCALE=off) → :$1"; return 0; }
-  local out rc certs
-  # HTTPS 인증서가 켜져 있으면 tailscale status 의 CertDomains 가 채워진다. 비어 있으면 serve 가 대기하므로 먼저 안내.
-  certs=$("$TS_BIN" status --json 2>/dev/null | node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write((j.CertDomains||[]).join(","))}catch{}')
-  if [[ -z "$certs" ]]; then
-    log "✗ Tailscale HTTPS 인증서 꺼짐(CertDomains 비어 있음) — serve 생략 · 슬롯은 그대로 가동 (켠 뒤 --serve-setup)"
-    serve_hint ""
+serve_point() { # sim_port [strict]
+  # M2-1211-G B4: strict(deploy) 에서는 tailscale status/serve 실패 = 실패(1) → 호출자가 이전 슬롯 유지.
+  #   인증서 꺼짐(CertDomains 비어 있음)은 serve 가 한 번도 설정된 적 없을 때만 통과(슬롯만 가동),
+  #   한 번이라도 설정됐었다면(state.serve) 일시 오류로 보고 실패 처리.
+  local port="$1" strict="${2:-0}"
+  [[ "$TS_MODE" == off ]] && { log "tailscale serve 생략(SIM_AO_TAILSCALE=off) → :$port"; return 0; }
+  local out rc certs sj
+  sj=$(run_timeout 15 "$TS_BIN" status --json 2>/dev/null); rc=$?
+  certs=$(printf '%s' "$sj" | node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write("ok:"+(j.CertDomains||[]).join(","))}catch{}')
+  if (( rc != 0 )) || [[ "$certs" != ok:* ]]; then
+    log "✗ tailscale status 실패(rc=$rc) — serve 상태 확인 불가"
+    (( strict )) && return 1
     return 0
   fi
-  out=$(run_timeout 20 "$TS_BIN" serve --bg --https=443 "http://127.0.0.1:$1" 2>&1); rc=$?
+  certs="${certs#ok:}"
+  if [[ -z "$certs" ]]; then
+    log "✗ Tailscale HTTPS 인증서 꺼짐(CertDomains 비어 있음) — serve 생략 (켠 뒤 --serve-setup)"
+    serve_hint ""
+    if (( strict )) && [[ -n "$(json_get "$(read_state)" serve.port)" ]]; then
+      log "✗ 이전에 serve 가 설정돼 있었음 → 배포 실패 처리(이전 슬롯 유지)"; return 1
+    fi
+    return 0
+  fi
+  out=$(run_timeout 20 "$TS_BIN" serve --bg --https=443 "http://127.0.0.1:$port" 2>&1); rc=$?
   echo "$out" | sed 's/^/  ts| /'
   if (( rc != 0 )) || echo "$out" | grep -qiE "not enabled|login.tailscale.com|HTTPS.*(disabled|enable)"; then
     log "✗ tailscale serve 실패 — HTTPS 인증서가 꺼져 있을 수 있음"
     serve_hint "$out"
     return 1
   fi
-  log "tailscale serve https:443 → 127.0.0.1:$1"
+  local sv cur; sv=$(printf '{"port":%s,"at":"%s"}' "$port" "$(ts)"); cur=$(read_state)
+  write_state "$(json_set "$cur" serve "$sv")"
+  log "tailscale serve https:443 → 127.0.0.1:$port"
 }
 serve_hint() {
   local link; link=$(echo "$1" | grep -oE 'https://login\.tailscale\.com[^ ]*' | head -1)
@@ -185,6 +231,11 @@ tick() { # force(0|1)
   dec=$(node "$DECIDE" decide "$facts")
   action=$(json_get "$dec" action); slot=$(json_get "$dec" target_slot)
   key=$(json_get "$dec" target_key); reason=$(json_get "$dec" reason)
+  # B2: live 헬스 연속 실패 횟수 저장 (0 이면 삭제)
+  local streak; streak=$(json_get "$dec" down_streak)
+  if [[ -n "$streak" && "$streak" != 0 ]]; then state=$(json_set "$state" live_down_streak "$streak")
+  else state=$(json_set "$state" live_down_streak ""); fi
+  write_state "$state"
 
   case "$action" in
     none) [[ "$reason" != up-to-date ]] && log "변경 없음 ($reason)"
@@ -194,23 +245,27 @@ tick() { # force(0|1)
           write_state "$state"; return 0 ;;
   esac
 
-  # deploy · recover
-  local relay_sha; relay_sha=$(json_get "$remote" relay)
-  [[ -z "$relay_sha" ]] && relay_sha=$(json_get "$state" live.remote.relay)
+  # deploy · recover — B2: decide 가 고른 target_remote(복구 = 마지막 성공 3개 sha) 로 고정 기동
+  local tremote; tremote=$(json_raw "$dec" target_remote)
+  [[ -z "$tremote" ]] && tremote='{}'
+  local relay_sha sp_sha fork_sha
+  relay_sha=$(json_get "$tremote" relay); sp_sha=$(json_get "$tremote" storeport); fork_sha=$(json_get "$tremote" fork)
   [[ -z "$relay_sha" ]] && relay_sha=$(git -C "${SIM_AO_RELAY_DIR:-$AO_HOME/relay}" rev-parse HEAD 2>/dev/null)
   log "$action → 슬롯 $slot · $key ($reason)"
   slot_stop "$slot"   # recover = 같은 슬롯 잔재 정리 · deploy = 대기 슬롯 잔재 정리
-  local healthy=false
-  slot_start "$slot" "$relay_sha" && healthy=true
+  local healthy=false strict=0
+  [[ "$action" == deploy ]] && strict=1
+  slot_start "$slot" "$relay_sha" "$sp_sha" "$fork_sha" && healthy=true
   if [[ "$healthy" == true ]]; then
-    if ! serve_point "$(slot_sim "$slot")"; then
+    if ! serve_point "$(slot_sim "$slot")" "$strict"; then
       [[ "$action" == deploy ]] && { log "serve 전환 실패 → 새 슬롯 내리고 이전 유지"; slot_stop "$slot"; healthy=false; }
     fi
   else
     slot_stop "$slot"
   fi
   local new
-  new=$(node "$DECIDE" commit "{\"state\":$state,\"action\":\"$action\",\"slot\":\"$slot\",\"key\":\"$key\",\"remote\":$remote,\"healthy\":$healthy,\"nowIso\":\"$(ts)\",\"log\":\"$(cat "$STATE_DIR/last-slot-log" 2>/dev/null)\"}")
+  state=$(read_state)   # serve_point 가 state.serve 를 갱신했을 수 있음
+  new=$(node "$DECIDE" commit "{\"state\":$state,\"action\":\"$action\",\"slot\":\"$slot\",\"key\":\"$key\",\"remote\":$tremote,\"healthy\":$healthy,\"nowIso\":\"$(ts)\",\"log\":\"$(cat "$STATE_DIR/last-slot-log" 2>/dev/null)\"}")
   write_state "$new"
   if [[ "$healthy" == true ]]; then
     [[ "$action" == deploy && -n "$live_slot" && "$live_slot" != "$slot" ]] && slot_stop "$live_slot"
@@ -259,8 +314,16 @@ daemon() {
   done
 }
 
+# R7: 채널 clone 에 push 못 한 커밋이 쌓였으면(충돌 등) --status 에 경고 · 로그만(텔레그램 경보는 범위 밖)
+channel_ahead() {
+  local ch="${SIM_CHANNEL_DIR:-$AO_HOME/channel}"
+  [[ -d "$ch/.git" ]] || { echo 0; return; }
+  git -C "$ch" rev-list --count '@{u}..HEAD' 2>/dev/null || git -C "$ch" rev-list --count origin/main..HEAD 2>/dev/null || echo 0
+}
 status() {
-  node "$DECIDE" status "{\"state\":$(read_state),\"ports\":$(ports_json)}" "$URL"
+  local ahead; ahead=$(channel_ahead)
+  (( ahead > 0 )) && log "⚠ 채널 미전송 커밋 ${ahead}건 (${SIM_CHANNEL_DIR:-$AO_HOME/channel}) — push 충돌 적체 가능 · git -C <clone> status 확인" >&2
+  node "$DECIDE" status "{\"state\":$(read_state),\"ports\":$(ports_json),\"channelAhead\":${ahead:-0}}" "$URL"
 }
 
 stop_all() {
