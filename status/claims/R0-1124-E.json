@@ -1,7 +1,7 @@
 {
   "id": "R0-1124-E",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-24T05:50:21.981Z",
-  "note": "runner-v7.8 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1124-E.log"
+  "state": "done",
+  "at": "2026-12-11T09:33:55.794Z",
+  "note": "runner-v8.11.7 orphan-recover · 리포트 존재 · elapsed=24704m · recovered · report_src=legacy-root"
 }
