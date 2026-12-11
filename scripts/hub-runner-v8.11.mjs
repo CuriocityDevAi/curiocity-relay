@@ -175,12 +175,13 @@ import {
   readdirSync,
   realpathSync,
   readlinkSync,
+  renameSync,
   rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseModelLine } from './lib/parse-model-line.mjs';
@@ -322,7 +323,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.5';
+const RUNNER_VERSION = 'v8.11.6';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -369,6 +370,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   // M1-1210-A: runClaim note let 분리 · runner-owned 상태 파일 reset 재현.
   '--selftest-m1210a-note-let',
   '--selftest-m1210a-state-reset',
+  // M1-1211-B (v8.11.6): status-wt 일반 폴더 → quarantine 자가 복구.
+  '--selftest-m1211b-status-wt-heal',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -454,12 +457,22 @@ const STATUS_BRANCH = 'runner-status';
 const STATE_MIN_INTERVAL_MS = 60_000;
 // M2-1126-T: all.json·mem-log を status-wt(runner-status branch) に移動 →
 //   REPO_ROOT(Kyu 폴더)에 쓰지 않으므로 Kyu git pull 충돌 해소.
-const ALL_HEARTBEAT = join(STATUS_WT_PATH, 'all.json');
-const MEM_LOG_FILE = join(STATUS_WT_PATH, 'mem-log.ndjson');
+// M1-1211-B ①: selftest 프로세스(self-update preflight 포함)는 실 status-wt 를 건드리지 않는다 —
+//   all.json·mem-log 를 임시 sandbox 로 돌린다. (이전: selftest 가 실 all.json 을 덮어쓰고,
+//   모듈 로드 시 mkdirSync(STATUS_WT_PATH) 로 일반 폴더를 만들어 worktree add 를 막음.)
+const IS_SELFTEST_PROC = process.argv.some((a) => a.startsWith('--selftest'));
+const STATUS_FILES_DIR = IS_SELFTEST_PROC
+  ? join(tmpdir(), `hub-runner-selftest-status-${process.pid}`)
+  : STATUS_WT_PATH;
+const ALL_HEARTBEAT = join(STATUS_FILES_DIR, 'all.json');
+const MEM_LOG_FILE = join(STATUS_FILES_DIR, 'mem-log.ndjson');
 
 mkdirSync(RUNNER_HOME, { recursive: true });
 mkdirSync(RUNNERS_DIR, { recursive: true });
-mkdirSync(STATUS_WT_PATH, { recursive: true }); // M2-1126-T: ALL_HEARTBEAT 쓰기 전 디렉토리 보장
+// M1-1211-B ①: mkdirSync(STATUS_WT_PATH) 제거 — 이 한 줄이 worktree 부재 시 일반 폴더를 만들어
+//   `git worktree add` 가 "already exists" 로 40초마다 실패한 원인 (12-10 23:01 사건).
+//   status-wt 는 ensureStatusWorktree() 만 만든다. selftest 는 sandbox 디렉토리만 만든다.
+if (IS_SELFTEST_PROC) mkdirSync(STATUS_FILES_DIR, { recursive: true });
 mkdirSync(RECOVERY_MARK_DIR, { recursive: true });
 mkdirSync(PANE_BUSY_RETRY_DIR, { recursive: true });
 mkdirSync(PROMPTS_DIR, { recursive: true }); // M3-1130-AC v8.8: 프롬프트 파일 디렉토리
@@ -656,6 +669,8 @@ const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-cl
 // M1-1207-I (v8.11.3): bug7 relay-report 조기 착지 · m1206c untracked quarantine 호환
 const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-report-early-recover');
 const SELFTEST_M1206C_UNTRACKED_QUARANTINE = argv.includes('--selftest-m1206c-untracked-quarantine');
+// M1-1211-B ①: status-wt 자가 복구 셀프테스트
+const SELFTEST_M1211B_STATUS_WT_HEAL = argv.includes('--selftest-m1211b-status-wt-heal');
 // M1-1210-A REQ3: 두 fix 각각에 대한 재현/통과 셀프테스트.
 const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
 const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
@@ -755,6 +770,7 @@ if (
   !SELFTEST_BUG6_DONE_CLAIM_RECOVERY &&
   !SELFTEST_BUG7_RELAY_REPORT_EARLY &&
   !SELFTEST_M1206C_UNTRACKED_QUARANTINE &&
+  !SELFTEST_M1211B_STATUS_WT_HEAL &&
   !SELFTEST_M1210A_NOTE_LET &&
   !SELFTEST_M1210A_STATE_RESET
 ) {
@@ -913,10 +929,69 @@ function buildState() {
   };
 }
 
-function ensureStatusWorktree() {
-  if (_statusWtReady) return true;
+// M1-1211-B ①: status-wt 자가 복구.
+//   - 경로가 git worktree 가 아니면(.git 없음 또는 toplevel 불일치) status-wt.quarantine-<시각> 으로 mv 후 add 재시도.
+//   - 실패 시 지수 backoff(40s→80s→…→최대 30분) · 연속 5회면 status/alerts/status-wt-stuck.jsonl 경보 1건
+//     (성공 전까지 재경보 없음). 같은 실패를 40초마다 무한 반복하지 않는다.
+const STATUS_WT_FAIL_ALERT_THRESHOLD = 5;
+const STATUS_WT_BACKOFF_BASE_MS = 40_000;
+const STATUS_WT_BACKOFF_MAX_MS = 30 * 60_000;
+let statusWtConsecFails = 0;
+let statusWtNextTryAt = 0;
+let statusWtAlerted = false;
+
+function statusWtIsWorktree(p = STATUS_WT_PATH) {
+  if (!existsSync(join(p, '.git'))) return false;
   try {
-    if (existsSync(join(STATUS_WT_PATH, '.git'))) { _statusWtReady = true; return true; }
+    const top = execFileSync('git', ['-C', p, 'rev-parse', '--show-toplevel'], { stdio: 'pipe' }).toString().trim();
+    return realpathSync(top) === realpathSync(p);
+  } catch { return false; }
+}
+
+function quarantineStatusWt(p = STATUS_WT_PATH) {
+  if (!existsSync(p)) return null;
+  const q = `${p}.quarantine-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  renameSync(p, q);
+  log('state', `status-wt 가 worktree 아님 → quarantine 이동 · ${q}`);
+  return q;
+}
+
+function recordStatusWtFail(reason) {
+  statusWtConsecFails++;
+  const backoff = Math.min(STATUS_WT_BACKOFF_BASE_MS * 2 ** (statusWtConsecFails - 1), STATUS_WT_BACKOFF_MAX_MS);
+  statusWtNextTryAt = Date.now() + backoff;
+  log('state', `worktree 초기화 실패 (${statusWtConsecFails}회 연속 · 다음 시도 ${Math.round(backoff / 1000)}s 후): ${reason}`);
+  if (statusWtConsecFails >= STATUS_WT_FAIL_ALERT_THRESHOLD && !statusWtAlerted) {
+    statusWtAlerted = true;
+    try {
+      const alertsDir = join(REPO_ROOT, 'status', 'alerts');
+      mkdirSync(alertsDir, { recursive: true });
+      appendFileSync(join(alertsDir, 'status-wt-stuck.jsonl'), JSON.stringify({
+        at: ts(), runner: RUNNER_VERSION, kind: 'status-wt-stuck',
+        consecutive_fails: statusWtConsecFails, path: STATUS_WT_PATH,
+        reason: String(reason).slice(0, 200),
+        hint: 'git -C <relay> worktree list · ~/.hub-runner/status-wt.quarantine-* 확인',
+      }) + '\n');
+      try { git(['add', '--', 'status/alerts/status-wt-stuck.jsonl']); } catch { /* noop */ }
+      log('alert', `[status-wt-stuck] ${statusWtConsecFails}회 연속 worktree 초기화 실패 · 경보 1건 기록`);
+    } catch (e) {
+      log('alert', `status-wt-stuck 기록 예외: ${(e.message || '').split('\n')[0]}`);
+    }
+  }
+}
+
+function ensureStatusWorktree() {
+  if (_statusWtReady && existsSync(join(STATUS_WT_PATH, '.git'))) return true;
+  _statusWtReady = false;
+  if (IS_SELFTEST_PROC) return statusWtIsWorktree(); // selftest 는 실 status-wt 를 만들거나 옮기지 않는다 (판정만).
+  if (Date.now() < statusWtNextTryAt) return false;
+  try {
+    if (statusWtIsWorktree()) {
+      _statusWtReady = true;
+      statusWtConsecFails = 0; statusWtAlerted = false;
+      return true;
+    }
+    if (existsSync(STATUS_WT_PATH)) quarantineStatusWt();
     try { git(['worktree', 'prune']); } catch { /* noop */ }
     mkdirSync(dirname(STATUS_WT_PATH), { recursive: true });
 
@@ -942,10 +1017,17 @@ function ensureStatusWorktree() {
       execFileSync('git', ['-C', STATUS_WT_PATH, 'add', 'state.json'], { stdio: 'pipe' });
       execFileSync('git', ['-C', STATUS_WT_PATH, 'commit', '-m', 'init: runner-status (orphan)'], { stdio: 'pipe' });
     }
-    _statusWtReady = existsSync(join(STATUS_WT_PATH, '.git'));
+    _statusWtReady = statusWtIsWorktree();
+    if (_statusWtReady) {
+      if (statusWtConsecFails > 0) log('state', `status-wt 복구 완료 · ${statusWtConsecFails}회 실패 후`);
+      statusWtConsecFails = 0; statusWtAlerted = false; statusWtNextTryAt = 0;
+    } else {
+      recordStatusWtFail('worktree add 후에도 worktree 아님');
+    }
     return _statusWtReady;
   } catch (e) {
-    log('state', `worktree 초기화 실패: ${e.message.split('\n')[0]}`);
+    const msg = (e.stderr?.toString() || e.message || '').trim().split('\n')[0];
+    recordStatusWtFail(msg);
     return false;
   }
 }
@@ -4692,6 +4774,8 @@ function fireMem() {
 }
 
 function appendMemLog(entry) {
+  // M1-1211-B ①: worktree 준비 전에는 쓰지 않는다.
+  if (!IS_SELFTEST_PROC && !ensureStatusWorktree()) return;
   const line = JSON.stringify(entry) + '\n';
   let existing = '';
   if (existsSync(MEM_LOG_FILE)) {
@@ -4837,8 +4921,11 @@ function writeHeartbeat(config) {
   };
   lastGitState = payload.git_state || null;
   // M2-1126-T: ALL_HEARTBEAT은 STATUS_WT_PATH/all.json — REPO_ROOT에는 쓰지 않는다.
-  writeFileSync(ALL_HEARTBEAT, JSON.stringify(payload, null, 2) + '\n', 'utf8');
-  if (ensureStatusWorktree()) {
+  // M1-1211-B ①: worktree 준비 전에는 쓰지 않는다 (일반 폴더 생성 원인 제거). selftest 는 sandbox 에 쓴다.
+  if (IS_SELFTEST_PROC) {
+    writeFileSync(ALL_HEARTBEAT, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+  } else if (ensureStatusWorktree()) {
+    writeFileSync(ALL_HEARTBEAT, JSON.stringify(payload, null, 2) + '\n', 'utf8');
     try { execFileSync('git', ['-C', STATUS_WT_PATH, 'add', 'all.json'], { stdio: 'pipe' }); } catch { /* noop */ }
   }
   // M0-1119-I: status/ci/ jsonl 도 함께 stage (백그라운드가 append 한 파일 반영).
@@ -8721,7 +8808,10 @@ process.stdin.resume();
     const qDir = join(tmpBase, 'quarantine');
     try {
       mkdirSync(originDir, { recursive: true });
-      execFileSync('git', ['-C', originDir, 'init', '--bare'], { stdio: 'pipe' });
+      // M1-1211-B ②: Air 는 init.defaultBranch 미설정 → bare HEAD=master 로 생성되어 origin-work 클론이
+      //   unborn master 에서 root commit 을 만들고 HEAD:main push 가 non-fast-forward 로 실패(status=1).
+      //   전역 git 설정에 의존하지 않도록 브랜치명을 main 으로 고정한다.
+      execFileSync('git', ['-C', originDir, 'init', '--bare', '--initial-branch=main'], { stdio: 'pipe' });
       execFileSync('git', ['clone', originDir, localDir], { stdio: 'pipe' });
       execFileSync('git', ['-C', localDir, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
       execFileSync('git', ['-C', localDir, 'config', 'user.name', 'test'], { stdio: 'pipe' });
@@ -8762,6 +8852,49 @@ process.stdin.resume();
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-m1206c-untracked-quarantine] FAIL · ${e.message}`);
+      process.exit(1);
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+  })();
+
+} else if (SELFTEST_M1211B_STATUS_WT_HEAL) {
+  // M1-1211-B ①: (a) 모듈 로드 시 STATUS_WT_PATH mkdir 없음 (b) 일반 폴더 → worktree 아님 판정
+  //   (c) quarantine mv 후 worktree add 성공 · 원본 파일 보존 (d) writeHeartbeat/appendMemLog 가드 존재.
+  (async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const tmpBase = mkdtempSync(join(tmpdir(), 'selftest-m1211b-'));
+    try {
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (/^mkdirSync\(STATUS_WT_PATH/m.test(src)) {
+        console.error('[selftest-m1211b-status-wt-heal] FAIL (a) · 모듈 레벨 mkdirSync(STATUS_WT_PATH) 잔존'); process.exit(1);
+      }
+      const repo = join(tmpBase, 'repo');
+      mkdirSync(repo, { recursive: true });
+      const g = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'pipe' }).toString().trim();
+      g('init', '--initial-branch=main');
+      g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '--allow-empty', '-m', 'init');
+      g('branch', 'runner-status');
+      const wt = join(tmpBase, 'status-wt');
+      mkdirSync(wt, { recursive: true });
+      writeFileSync(join(wt, 'all.json'), '{"stray":true}\n');
+      if (statusWtIsWorktree(wt)) { console.error('[selftest-m1211b-status-wt-heal] FAIL (b) · 일반 폴더를 worktree 로 판정'); process.exit(1); }
+      let addFail = false;
+      try { g('worktree', 'add', wt, 'runner-status'); } catch { addFail = true; }
+      if (!addFail) { console.error('[selftest-m1211b-status-wt-heal] FAIL (b) · 사건 재현 실패 (add 가 성공)'); process.exit(1); }
+      const q = quarantineStatusWt(wt);
+      if (!q || !existsSync(join(q, 'all.json')) || existsSync(wt)) { console.error(`[selftest-m1211b-status-wt-heal] FAIL (c) · quarantine 이동 실패 q=${q}`); process.exit(1); }
+      g('worktree', 'prune');
+      g('worktree', 'add', wt, 'runner-status');
+      if (!statusWtIsWorktree(wt)) { console.error('[selftest-m1211b-status-wt-heal] FAIL (c) · quarantine 후 worktree add 실패'); process.exit(1); }
+      if (!/if \(!IS_SELFTEST_PROC && !ensureStatusWorktree\(\)\) return;/.test(src) || !/\} else if \(ensureStatusWorktree\(\)\) \{\n\s+writeFileSync\(ALL_HEARTBEAT/.test(src)) {
+        console.error('[selftest-m1211b-status-wt-heal] FAIL (d) · writeHeartbeat/appendMemLog worktree 가드 없음'); process.exit(1);
+      }
+      if (STATUS_FILES_DIR === STATUS_WT_PATH) { console.error('[selftest-m1211b-status-wt-heal] FAIL (d) · selftest 가 실 status-wt 사용'); process.exit(1); }
+      console.log('[selftest-m1211b-status-wt-heal] OK · 일반 폴더 → quarantine → worktree add 성공 · 쓰기 가드 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-m1211b-status-wt-heal] FAIL · ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
       process.exit(1);
     } finally {
       try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
@@ -8830,7 +8963,10 @@ process.stdin.resume();
     const backupDir = join(tmpBase, 'state-backup');
     try {
       mkdirSync(originDir, { recursive: true });
-      execFileSync('git', ['-C', originDir, 'init', '--bare'], { stdio: 'pipe' });
+      // M1-1211-B ②: Air 는 init.defaultBranch 미설정 → bare HEAD=master 로 생성되어 origin-work 클론이
+      //   unborn master 에서 root commit 을 만들고 HEAD:main push 가 non-fast-forward 로 실패(status=1).
+      //   전역 git 설정에 의존하지 않도록 브랜치명을 main 으로 고정한다.
+      execFileSync('git', ['-C', originDir, 'init', '--bare', '--initial-branch=main'], { stdio: 'pipe' });
       execFileSync('git', ['clone', originDir, localDir], { stdio: 'pipe' });
       execFileSync('git', ['-C', localDir, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
       execFileSync('git', ['-C', localDir, 'config', 'user.name', 'test'], { stdio: 'pipe' });
