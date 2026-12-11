@@ -1,7 +1,7 @@
 {
   "id": "M0-1120-E",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-11-20T10:43:10.678Z",
-  "note": "runner-v7.5 · cmux-split · model=opus · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1120-E.log"
+  "state": "done",
+  "at": "2026-12-11T09:34:01.348Z",
+  "note": "runner-v8.11.7 orphan-recover · 리포트 존재 · elapsed=30171m · recovered · report_src=legacy-queue"
 }
