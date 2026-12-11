@@ -1,7 +1,7 @@
 {
   "id": "M2-1130-S",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-11-30T06:53:41.148Z",
-  "note": "runner-v8.4.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1130-S.log"
+  "state": "blocked",
+  "at": "2026-12-11T05:50:00.000Z",
+  "note": "오케 수동 종결 12-11 · 11-30 MBP 러너 v8.4.0 시절 started 가 남아 있었음(Air 이전 · 증거 없음 · orphan-recover 복구 보류) · 이 stale claim 이 M2-1211-A pane busy 판정 원인으로 의심되어 닫음 · 원 note: runner-v8.4.0 · cmux-split · model=sonnet · source=queue-line"
 }
