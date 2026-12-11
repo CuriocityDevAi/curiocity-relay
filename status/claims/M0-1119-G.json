@@ -1,7 +1,8 @@
 {
   "id": "M0-1119-G",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-11-19T06:09:11.573Z",
-  "note": "runner-v7.4 · cmux-split · model=opus · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1119-G.log"
+  "state": "blocked",
+  "at": "2026-12-11T09:44:33.523Z",
+  "note": "stale-auto · started 532h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-19T06:09:11.573Z · 원 note: runner-v7.4 · cmux-split · model=opus · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1119-G.log",
+  "blocked_by": "oke"
 }
