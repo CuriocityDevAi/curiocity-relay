@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M1-1212-A: 텔레그램 조치 세션(tmux tg · claude --channels) 로그인 직후 + 60초마다 확인 · 없으면 다시 띄움.
+     AbandonProcessGroup=true — 이 job 이 끝나도 launchd 가 tmux 서버(와 claude)를 죽이지 않게. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.tg-session</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__HOME__/.hub-runner/bin/tg-session.sh</string>
+    <string>ensure</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/tg-session.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/tg-session.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__HOME__/.bun/bin:__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+</dict>
+</plist>
