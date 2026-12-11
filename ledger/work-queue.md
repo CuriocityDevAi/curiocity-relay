@@ -1,8 +1,27 @@
 # 작업 큐 (Kyu 의뢰 → 허브 할당 · 우선순위 · 상태 · 이유)
 
-갱신 2026-12-02 14:00 WIB (handoff-20261202 이관 · 오케 대행 M1) · 갱신 2026-11-27 05:00 WIB (handoff-20261127 이관 · 오케) · 그 전 2026-11-17 WIB (전화번호 발부 · 오케 작업자) · 그 전 2026-11-13 06:40 WIB (Kyu 06:35 회신 반영 · 오케 작업자) · 그 전 2026-11-13 WIB (handoff-20261113 병합) · **최신 handoff = `ledger/handoff-20261202.md`** · 그 전 `ledger/handoff-20261130.md` · 그 전 `ledger/handoff-20261127b.md` · 직전 = `ledger/handoff-20261112.md` · 직전 갱신 2026-11-11 16:20 WIB · 규칙(Kyu 11-05): 오케는 매 응답 현황판 아래에 이 표를 붙이고(바뀐 줄 굵게), 우선순위 변경 시 "↑/↓ 이유". 정본 = 이 파일 · **오케가 갱신** · 최소 하루 1회. 프롬프트별 실시간 상태 = 상태판 https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE
+갱신 2026-12-02 14:00 WIB (handoff-20261202 이관 · 오케 대행 M1) · 갱신 2026-11-27 05:00 WIB (handoff-20261127 이관 · 오케) · 그 전 2026-11-17 WIB (전화번호 발부 · 오케 작업자) · 그 전 2026-11-13 06:40 WIB (Kyu 06:35 회신 반영 · 오케 작업자) · 그 전 2026-11-13 WIB (handoff-20261113 병합) · **최신 handoff = `ledger/handoff-20261211.md`** · 그 전 `ledger/handoff-20261202.md` · 그 전 `ledger/handoff-20261130.md` · 그 전 `ledger/handoff-20261127b.md` · 직전 = `ledger/handoff-20261112.md` · 직전 갱신 2026-11-11 16:20 WIB · 규칙(Kyu 11-05): 오케는 매 응답 현황판 아래에 이 표를 붙이고(바뀐 줄 굵게), 우선순위 변경 시 "↑/↓ 이유". 정본 = 이 파일 · **오케가 갱신** · 최소 하루 1회. 프롬프트별 실시간 상태 = 상태판 https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE
 
 결정 정본 파일(원문 보존 · 유지): [decision-next-big-20261113](decision-next-big-20261113.md) · [decision-payment-icons-qris-sim-20261113](decision-payment-icons-qris-sim-20261113.md) · [decision-qris-20261112](decision-qris-20261112.md) · [decision-refund-nav-20261112](decision-refund-nav-20261112.md) · [decision-split-delivery-test-20261112](decision-split-delivery-test-20261112.md) · [decision-delivery-ui-20261110](decision-delivery-ui-20261110.md) · [decision-p6-20261110](decision-p6-20261110.md) · [decision-p6-split-20261111](decision-p6-split-20261111.md) · [decision-checkout-ui-20261111](decision-checkout-ui-20261111.md) · [decision-p6-test-20261111](decision-p6-test-20261111.md) · 장치 사건 [device-incidents](device-incidents.md) · 지표 [metrics](metrics.md)
+
+## 12-11 16:10 WIB Air 허브 이전 · 사무실 상주 (handoff-20261211 · 이 절이 최신)
+
+장비: AIR-M1 = 허브 5개 + 러너 (12-11부터 **사무실 상주 · 약 1달** · 사무실 Wi-Fi BCCard_Office_5GHz 자동연결 1순위 · 배터리 80% 상한 · AC) · IMAC-M1 = CI 전용 · MBP = 개인 노트북(보기: cmux hubview · 아이폰 Termius `hv <hub>`).
+
+| 순서 | 일 | 허브 | 상태 | 이유 / 막힌 것 |
+|---|---|---|---|---|
+| 0i | 🔴 읽기 전용 보기(attach -r)가 붙은 허브는 투입 불가(`send-keys: client is read-only`) → 어댑터 paste-buffer 전환 + push 지시 모순(HEAD:main ↔ guard) 제거 + stale started 자동 정리 + 실패 사유 기록 | M1 | **M1-1211-D 진행(16:06 started · Opus)** | C 는 같은 원인으로 미시작 |
+| 0j | 실기: MBP cmux 5칸 hubview 로 보면서 큐 투입되는지 | Kyu | 0i 머지 뒤 | — |
+| 1 | 실기: Air 재부팅 → 허브 5세션·러너 자동 복귀 + 사무실 Wi-Fi 자동 재연결 + 충전기 재연결 시 자동 부팅 | Kyu | 0j 뒤 · 12-13 출국 전 | — |
+| 0m | Air 상태 보고(runner-status) 30분 끊기면 경보 (12-11 14:40~16:05 끊김을 아무도 못 봄) | M1 | 다음 M1 라운드 | — |
+| 4 | iMac 단독 CI 준비 진단 → MBP CI 러너 4개 종료 | M2 → Kyu | M2-1211-B 미시작(0i 원인) · 0i 머지 뒤 재투입 | — |
+| 3c | token-meter·watchdog·기기 라벨 새 배치 반영 | M1 | 0i 뒤 | — |
+| 5c | relay 원격 브랜치 약 20개 삭제(머지됨 3 · main 동일 8 · 증거만 9 · backup/* 제외) | 오케 | Kyu 허락 대기 | 되돌릴 수 없음 |
+| 3b | sim 옛 파일 A5 위반 30건 정리 · pos-payment-flow SUCC-DONE/RESET-CD 2행 · sim-fake-server-check.sh 69행 오류 · main 기존 테스트 실패 2파일(ci-watch-m2-1129-k · tower-m2-1203-e) | — | 원장 등재 | R0-1211-B · M0/M3-1211-A 이연 |
+| 2b | Air 화면 잠금 Never | Kyu | 후순위 | Air 외부 모니터 출력 안 됨(12-11 실측) |
+| 8 | 러너 구조 전환 설계(B: R0 → GitHub Actions 시험 · A: 화면 추측 → 헤드리스/Agent SDK 다이어트) | — | **보류 (Kyu 12-11 12:55 "지금은 안 바꿈")** · 다녀온 뒤 | — |
+| 7 | MBP relay 폴더가 m1/M1-1210-A 브랜치에 머묾 → main 정리 | Kyu ↔ 오케 | 대기 | — |
+| ✅ | #226(러너 v8.11.6 · status-wt 자가복구 · self-update 차단 해소 · 허브별 tmux) · #222 · #223 머지 · relay 열린 PR 10→0(8건 닫음) · Air 폴더 신뢰 5개 · Tailscale 키 만료 off(air·imac) · 아이폰 Termius 보기 · Air 사무실 Wi-Fi(USB-C 브리지로 설정) | — | ✅ | — |
 
 ## 12-02 14:00 WIB 설계심 M-α (handoff-20261202 · 이 절이 최신)
 
