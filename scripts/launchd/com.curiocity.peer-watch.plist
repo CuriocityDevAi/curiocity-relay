@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M1-1211-E: Air → iMac 감시. 5분마다 전용 얕은 clone(~/.peer-watch-relay)을 origin/main 으로 맞추고
+     scripts/peer-watch.mjs (target imac) 실행 → iMac ci-box heartbeat 가 30분 넘게 없으면 GitHub 이슈(alert).
+     러너 본체·러너 폴더(~/projects/curiocity-relay)와 독립 — 러너가 죽어도 이 감시는 돈다.
+     bash -c 문자열은 실행 전에 통째로 읽히므로 reset 으로 스크립트가 바뀌어도 안전. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.peer-watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>D="$HOME/.peer-watch-relay"; git -C "$D" fetch -q --depth=1 origin main &amp;&amp; git -C "$D" reset -q --hard origin/main; echo "[$(date -u +%FT%TZ)] tick"; /opt/homebrew/bin/node "$D/scripts/peer-watch.mjs" --target imac --repo-dir "$D" --sync</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/peer-watch.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/peer-watch.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+</dict>
+</plist>

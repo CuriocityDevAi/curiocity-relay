@@ -1,0 +1,285 @@
+#!/usr/bin/env node
+// scripts/peer-watch.mjs — Air·iMac 서로 감시 (M1-1211-E)
+//
+// 한 기기는 자기가 죽은 걸 알릴 수 없다 → 반대편 기기가 상대의 "상태 보고" 커밋 시각을 본다.
+//   --target air   : origin/runner-status 최신 커밋 시각 (Air 러너가 ~2분마다 force-push) — iMac 이 실행
+//   --target imac  : main 의 `chore(ci-box): heartbeat` 최신 커밋 시각 (iMac 이 5분마다 push) — Air 가 실행
+//
+// 임계값(기본 30분) 넘게 조용하면 GitHub 이슈(라벨 alert)를 연다 → Kyu 폰 GitHub 앱 알림.
+// 상태는 "열린 경보 이슈가 있느냐" 자체 — 로컬 상태 파일 없음(어느 기기에서 돌려도 같은 판단).
+//   오래됨 + 열린 이슈 없음  → 이슈 생성 (alert)
+//   오래됨 + 열린 이슈 있음  → 아무것도 안 함 (중복 금지)
+//   최신   + 열린 이슈 있음  → 코멘트 1줄 + close (recover)
+//   최신   + 열린 이슈 없음  → 아무것도 안 함
+// 상태가 바뀔 때만 status/alerts/peer-watch.jsonl 에 1줄 (--sync 면 main 에 commit·push).
+//
+// 사용법:
+//   node scripts/peer-watch.mjs --target imac|air [--repo-dir DIR] [--sync] [--dry-run]
+//   node scripts/peer-watch.mjs --selftest
+// 환경변수:
+//   PEER_WATCH_TEST=1           시험 모드: 임계 1분 · 제목 [시험] · 별도 키(운영 경보와 안 섞임) · push 안 함
+//   PEER_WATCH_THRESHOLD_MIN=N  임계값 직접 지정 (기본 30 · 시험 모드 1)
+//   PEER_WATCH_REPO             기본 CuriocityDevAi/curiocity-relay
+// 종료코드: 0 정상(경보 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패
+
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { hostname, homedir } from 'node:os';
+
+const REPO = process.env.PEER_WATCH_REPO || 'CuriocityDevAi/curiocity-relay';
+const TEST = process.env.PEER_WATCH_TEST === '1';
+const _thr = process.env.PEER_WATCH_THRESHOLD_MIN;
+const THRESHOLD_MIN = _thr !== undefined && _thr !== '' && Number.isFinite(Number(_thr)) ? Number(_thr) : (TEST ? 1 : 30);
+const LABEL = 'alert';
+const JSONL_REL = 'status/alerts/peer-watch.jsonl';
+
+export const TARGETS = {
+  air: {
+    name: 'AIR-M1',
+    what: '상태 보고(runner-status)',
+    watcher: 'IMAC-M1',
+    ssh: 'ssh air uptime',
+    vnc: process.env.PEER_WATCH_AIR_VNC || 'vnc://100.104.181.76',
+    source: 'origin/runner-status 최신 커밋 (러너가 ~2분마다 force-push)',
+    hint: '러너 확인: `ssh air \'pgrep -fl hub-runner.mjs; tail -5 ~/.hub-runner/launchd.err.log\'` · 상태 일괄: MBP 에서 `airstat`',
+  },
+  imac: {
+    name: 'IMAC-M1',
+    what: 'ci-box heartbeat',
+    watcher: 'AIR-M1',
+    ssh: 'ssh imac uptime',
+    vnc: process.env.PEER_WATCH_IMAC_VNC || 'vnc://100.82.115.70',
+    source: 'main 의 `chore(ci-box): heartbeat` 최신 커밋 (5분마다)',
+    hint: 'heartbeat 확인: `ssh imac \'launchctl list dev.curiocity.ci-box-health; tail -5 ~/Library/Logs/ci-box-health.log\'`',
+  },
+};
+
+// ── 순수 판정 ──────────────────────────────────────────────────────────────
+export function decide({ ageMin, thresholdMin, openIssue }) {
+  const stale = ageMin > thresholdMin;
+  if (stale && !openIssue) return 'alert';
+  if (stale && openIssue) return 'hold';      // 중복 금지
+  if (!stale && openIssue) return 'recover';
+  return 'ok';
+}
+
+export function issueKey(target, test = TEST) { return `peer-watch:${target}${test ? ':test' : ''}`; }
+export function marker(target, test = TEST) { return `<!-- ${issueKey(target, test)} -->`; }
+
+const fmtKst = (d) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(5, 16).replace('T', ' ') + ' KST';
+const fmtUtc = (d) => d.toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+
+export function issueTitle(target, ageMin, test = TEST) {
+  const t = TARGETS[target];
+  return `${test ? '[시험] ' : ''}[경보] ${t.name} ${t.what} ${Math.round(ageMin)}분 끊김`;
+}
+
+export function issueBody(target, lastAt, ageMin, thresholdMin, test = TEST) {
+  const t = TARGETS[target];
+  return [
+    marker(target, test),
+    `**${t.name}** 의 ${t.what} 가 **${Math.round(ageMin)}분** 동안 없습니다 (임계 ${thresholdMin}분).`,
+    '',
+    `- 마지막 보고: ${fmtKst(lastAt)} (${fmtUtc(lastAt)})`,
+    `- 기준: ${t.source}`,
+    `- 감지: ${t.watcher} 의 peer-watch (${hostname()}) · ${fmtKst(new Date())}`,
+    '',
+    '### 확인',
+    `- \`${t.ssh}\` — 응답 없으면 전원·네트워크(Tailscale) 문제`,
+    `- 화면공유: ${t.vnc} (Tailscale 연결 상태에서)`,
+    `- ${t.hint}`,
+    '',
+    '보고가 다시 들어오면 이 이슈는 자동으로 코멘트 후 닫힙니다. 열려 있는 동안 같은 경보는 새로 만들지 않습니다.',
+    test ? '\n> 시험 모드(PEER_WATCH_TEST=1) 이슈 — 운영 경보 아님.' : '',
+  ].join('\n');
+}
+
+// ── gh / git 래퍼 ──────────────────────────────────────────────────────────
+function gh(args, opts = {}) {
+  return execFileSync('gh', args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, ...opts }).toString().trim();
+}
+
+export function lastReportAt(target) {
+  if (target === 'air') {
+    const iso = gh(['api', `repos/${REPO}/commits/runner-status`, '--jq', '.commit.committer.date']);
+    return new Date(iso);
+  }
+  // iMac: imac.json 을 건드린 최신 main 커밋 중 heartbeat 메시지
+  const out = gh(['api', `repos/${REPO}/commits?sha=main&path=status/ci-box/imac.json&per_page=10`,
+    '--jq', '[.[] | select(.commit.message | startswith("chore(ci-box): heartbeat"))][0].commit.committer.date']);
+  if (!out || out === 'null') throw new Error('heartbeat 커밋 없음');
+  return new Date(out);
+}
+
+// 열린 경보 이슈 전부. gh issue list 는 생성 직후 몇 초간 새 이슈를 못 보여줌(실측 M1-1211-E: 연속 실행에서 중복 #230·#231)
+//   → 직전에 만든 이슈 번호를 로컬(~/.peer-watch/<key>.json)에 기억해 issue view(즉시 일관)로도 확인.
+function memoPath(target) { return join(homedir(), '.peer-watch', `${issueKey(target).replace(/:/g, '_')}.json`); }
+function findOpenIssues(target) {
+  const raw = gh(['issue', 'list', '-R', REPO, '--label', LABEL, '--state', 'open', '--limit', '100', '--json', 'number,title,body']);
+  const m = marker(target);
+  const list = JSON.parse(raw || '[]').filter((i) => (i.body || '').includes(m)).map((i) => i.number);
+  try {
+    const memo = JSON.parse(readFileSync(memoPath(target), 'utf8'));
+    if (memo.issue && !list.includes(memo.issue)) {
+      const st = gh(['issue', 'view', String(memo.issue), '-R', REPO, '--json', 'state', '--jq', '.state']);
+      if (st === 'OPEN') list.push(memo.issue);
+    }
+  } catch { /* 메모 없음 */ }
+  return list.sort((a, b) => a - b);
+}
+function rememberIssue(target, issue) {
+  const p = memoPath(target);
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, JSON.stringify({ issue, at: new Date().toISOString() }) + '\n');
+}
+
+function ensureLabel() {
+  try {
+    gh(['label', 'create', LABEL, '-R', REPO, '--color', 'B60205', '--description', '기기 감시 경보 (peer-watch)']);
+  } catch (e) {
+    if (!/already exists/i.test(e.stderr?.toString() || '')) throw e;
+  }
+}
+
+function git(dir, args, timeout = 30_000) {
+  return execFileSync('git', ['-C', dir, ...args], { stdio: ['ignore', 'pipe', 'pipe'], timeout }).toString().trim();
+}
+
+// 상태 변화 1줄 기록. --sync: main 최신으로 맞춘 뒤 append → commit → push (충돌 시 다시 맞추고 재시도 · 최대 3회)
+function recordTransition(repoDir, entry, { sync }) {
+  const line = JSON.stringify(entry) + '\n';
+  const file = join(repoDir, JSONL_REL);
+  const append = () => { mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, line); };
+  if (!sync) { append(); return 'local'; }
+  for (let i = 0; i < 3; i++) {
+    try {
+      git(repoDir, ['fetch', '--depth=1', 'origin', 'main']);
+      git(repoDir, ['reset', '--hard', 'origin/main']);
+      append();
+      git(repoDir, ['add', JSONL_REL]);
+      git(repoDir, ['-c', 'user.name=peer-watch', '-c', 'user.email=peer-watch@curiocity.local',
+        'commit', '-m', `chore(peer-watch): ${entry.target} ${entry.action} ${entry.age_min}분`]);
+      git(repoDir, ['push', 'origin', 'HEAD:main']);
+      return 'pushed';
+    } catch (e) {
+      console.error(`[peer-watch] jsonl push 실패 ${i + 1}/3: ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
+    }
+  }
+  return 'push-failed';
+}
+
+// ── 1회 실행 ───────────────────────────────────────────────────────────────
+export function runOnce({ target, repoDir, sync, dryRun, now = new Date() }) {
+  const t = TARGETS[target];
+  let lastAt, opens;
+  try {
+    lastAt = lastReportAt(target);
+    if (Number.isNaN(lastAt.getTime())) throw new Error('시각 파싱 실패');
+    opens = findOpenIssues(target);
+  } catch (e) {
+    const msg = (e.stderr?.toString() || e.message || '').split('\n')[0];
+    console.log(JSON.stringify({ at: now.toISOString(), target, action: 'error', error: msg }));
+    return { action: 'error', code: 2 };
+  }
+  const ageMin = Math.round(((now - lastAt) / 60_000) * 10) / 10;
+  const action = decide({ ageMin, thresholdMin: THRESHOLD_MIN, openIssue: opens.length ? opens[0] : null });
+  const entry = {
+    at: now.toISOString(), target, name: t.name, watcher: hostname(), action,
+    last_report_at: lastAt.toISOString(), age_min: ageMin, threshold_min: THRESHOLD_MIN,
+    test: TEST || undefined, issue: opens[0], open_issues: opens.length > 1 ? opens : undefined,
+  };
+
+  if (!dryRun && action === 'alert') {
+    ensureLabel();
+    const url = gh(['issue', 'create', '-R', REPO, '--label', LABEL,
+      '--title', issueTitle(target, ageMin), '--body', issueBody(target, lastAt, ageMin, THRESHOLD_MIN)]);
+    entry.issue = Number(url.split('/').pop());
+    entry.url = url;
+    rememberIssue(target, entry.issue);
+  } else if (!dryRun && action === 'recover') {
+    for (const n of opens) {   // 혹시 남은 중복까지 모두 닫음
+      gh(['issue', 'comment', String(n), '-R', REPO, '--body',
+        `복구 — ${t.name} ${t.what} 다시 들어옴 · 마지막 보고 ${fmtKst(lastAt)} (${ageMin}분 전) · peer-watch(${hostname()}) 자동 close`]);
+      gh(['issue', 'close', String(n), '-R', REPO, '--reason', 'completed']);
+    }
+  }
+
+  if (!dryRun && (action === 'alert' || action === 'recover')) {
+    const dir = repoDir || join(homedir(), '.peer-watch');
+    entry.jsonl = recordTransition(dir, entry, { sync: sync && !TEST && !!repoDir });
+  }
+  console.log(JSON.stringify(entry));
+  return { action, code: 0, entry };
+}
+
+// ── selftest (네트워크 없음) ───────────────────────────────────────────────
+// --sync 경로 검증: 로컬 bare repo(=origin) + 얕은 clone · 경쟁 push 1회 끼워 재시도 확인 (네트워크 없음)
+function selftestSync() {
+  const tmp = execFileSync('mktemp', ['-d']).toString().trim();
+  const sh = (args, cwd = tmp) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+  const id = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+  sh(['init', '-q', '--bare', '-b', 'main', 'origin.git']);
+  sh(['clone', '-q', `file://${tmp}/origin.git`, 'seed']);
+  writeFileSync(join(tmp, 'seed', 'a.txt'), '1\n');
+  sh(['add', '.'], join(tmp, 'seed')); sh([...id, 'commit', '-qm', 'init'], join(tmp, 'seed')); sh(['push', '-q', 'origin', 'HEAD:main'], join(tmp, 'seed'));
+  sh(['clone', '-q', '--depth=1', `file://${tmp}/origin.git`, 'watch']);
+  const watch = join(tmp, 'watch');
+  let fail = 0;
+  const r1 = recordTransition(watch, { target: 'imac', action: 'alert', age_min: 31 }, { sync: true });
+  // 다른 기기가 그 사이 main 에 push (watch clone 은 뒤처짐)
+  writeFileSync(join(tmp, 'seed', 'a.txt'), '2\n');
+  sh(['pull', '-q', 'origin', 'main'], join(tmp, 'seed'));
+  writeFileSync(join(tmp, 'seed', 'a.txt'), '3\n');
+  sh([...id, 'commit', '-qam', 'other'], join(tmp, 'seed')); sh(['push', '-q', 'origin', 'HEAD:main'], join(tmp, 'seed'));
+  const r2 = recordTransition(watch, { target: 'imac', action: 'recover', age_min: 2 }, { sync: true });
+  const remote = execFileSync('git', ['--git-dir', join(tmp, 'origin.git'), 'show', `main:${JSONL_REL}`]).toString().trim().split('\n');
+  const log = execFileSync('git', ['--git-dir', join(tmp, 'origin.git'), 'log', '--format=%s', 'main']).toString();
+  if (r1 !== 'pushed' || r2 !== 'pushed') { fail++; console.error(`FAIL sync 결과 ${r1}/${r2}`); }
+  if (remote.length !== 2) { fail++; console.error(`FAIL origin jsonl 줄 수 ${remote.length} ≠ 2`); }
+  if (!log.includes('other')) { fail++; console.error('FAIL 다른 기기 커밋 유실'); }
+  execFileSync('rm', ['-rf', tmp]);
+  console.log(fail ? `selftest-sync FAIL ${fail}` : 'selftest-sync OK 3/3');
+  return fail ? 1 : 0;
+}
+
+function selftest() {
+  const cases = [
+    [{ ageMin: 31, thresholdMin: 30, openIssue: null }, 'alert'],
+    [{ ageMin: 31, thresholdMin: 30, openIssue: { number: 1 } }, 'hold'],
+    [{ ageMin: 3, thresholdMin: 30, openIssue: { number: 1 } }, 'recover'],
+    [{ ageMin: 3, thresholdMin: 30, openIssue: null }, 'ok'],
+    [{ ageMin: 30, thresholdMin: 30, openIssue: null }, 'ok'],
+    [{ ageMin: 1.5, thresholdMin: 1, openIssue: null }, 'alert'],
+  ];
+  let fail = 0;
+  for (const [input, want] of cases) {
+    const got = decide(input);
+    if (got !== want) { fail++; console.error(`FAIL decide(${JSON.stringify(input)}) = ${got} ≠ ${want}`); }
+  }
+  if (issueKey('air', true) === issueKey('air', false)) { fail++; console.error('FAIL 시험 키가 운영 키와 같음'); }
+  const title = issueTitle('air', 42.4, false);
+  if (title !== '[경보] AIR-M1 상태 보고(runner-status) 42분 끊김') { fail++; console.error(`FAIL title: ${title}`); }
+  const body = issueBody('imac', new Date('2026-12-11T09:00:00Z'), 35, 30, false);
+  for (const need of ['<!-- peer-watch:imac -->', 'ssh imac uptime', 'vnc://', '12-11 18:00 KST']) {
+    if (!body.includes(need)) { fail++; console.error(`FAIL body 에 ${need} 없음`); }
+  }
+  console.log(fail ? `selftest FAIL ${fail}` : `selftest OK ${cases.length + 3}/${cases.length + 3}`);
+  return fail ? 1 : 0;
+}
+
+// ── CLI ───────────────────────────────────────────────────────────────────
+function main(argv) {
+  if (argv.includes('--selftest')) return selftest() || selftestSync();
+  const get = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  const target = get('--target');
+  if (!TARGETS[target]) { console.error('usage: peer-watch.mjs --target imac|air [--repo-dir DIR] [--sync] [--dry-run]'); return 1; }
+  const repoDir = get('--repo-dir');
+  if (repoDir && !existsSync(repoDir)) {
+    if (argv.includes('--sync')) { console.error(`repo-dir 없음: ${repoDir}`); return 1; }
+    mkdirSync(repoDir, { recursive: true });
+  }
+  return runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun: argv.includes('--dry-run') }).code;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));
