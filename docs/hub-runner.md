@@ -363,7 +363,7 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 
 ## 감시·경보: Air·iMac 서로 감시 (M1-1211-E)
 
-같은 기기는 자기가 죽은 걸 알릴 수 없다 → **반대편 기기**가 상대의 상태 보고 커밋 시각을 5분마다 본다. 30분 넘게 조용하면 GitHub 이슈(라벨 `alert`)를 열어 Kyu 폰(GitHub 앱)에 알리고, 보고가 다시 들어오면 코멘트 1줄 + 자동 close.
+같은 기기는 자기가 죽은 걸 알릴 수 없다 → **반대편 기기**가 상대의 상태 보고 커밋 시각을 5분마다 본다. 30분 넘게 조용하면 GitHub 이슈(라벨 `alert`)를 열고 ntfy 로 Kyu 폰에 알리며, 보고가 다시 들어오면 코멘트 1줄 + 자동 close.
 
 | 감시자 | 대상 | 보는 것 | 실행 위치 |
 | --- | --- | --- | --- |
@@ -375,5 +375,10 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
   - 생성 직후 몇 초간 `gh issue list` 가 새 이슈를 못 보여줌(실측) → 만든 번호를 `~/.peer-watch/<key>.json` 에 기억해 `gh issue view` 로도 확인.
 - **기록**: 상태가 바뀔 때만 `status/alerts/peer-watch.jsonl` 1줄 → main 에 `chore(peer-watch): …` 커밋 (전용 clone 에서 fetch·reset·append·push · 최대 3회).
 - **설치**: iMac 은 `health.sh` 갱신만(판정 스크립트는 relay clone 의 main 최신을 씀 · node 필요). Air 는 `bash scripts/peer-watch-install.sh` (전용 clone `~/.peer-watch-relay` · 로그 `~/.hub-runner/peer-watch.log` · `--status` / `--uninstall`).
+- **폰 푸시(ntfy · M1-1211-G)**: 폰 GitHub 앱은 새 이슈 푸시를 안 보내고, 이슈 생성 계정 = 폰 앱 계정이라 자기 활동 알림도 없음 → 이슈는 기록용, 폰 알림은 ntfy 앱.
+  - 토픽 = 각 기기의 `~/.peer-watch/ntfy-topic` 한 줄 (두 기기 모두 · 폰 ntfy 앱에서 같은 토픽 구독). 파일이 없으면 푸시만 생략. **토픽 값은 리포·로그·커밋·PR 에 쓰지 말 것**(공개 리포 · 아는 사람은 누구나 읽고 보낼 수 있음).
+  - alert → `[경보] <대상> 30분 무응답`(우선순위 high) + 마지막 보고 시각(WIB) + 이슈 링크 · recover → `[복구] <대상>` · hold 는 발송 안 함 · 시험 모드는 제목 앞 `[시험]`.
+  - 발송 실패는 로그 1줄만 남기고 감시 계속 · **재발송 없음**(다음 tick 은 hold).
+  - 확인: `node scripts/peer-watch.mjs --test-push` (iMac 은 relay clone 에서) · Air 는 `bash scripts/peer-watch-install.sh --status` 에 `ntfy: 설정됨/없음`.
 - **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.
-- **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음.
+- **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음(판정이 GitHub 조회·이슈에 의존).

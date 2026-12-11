@@ -12,15 +12,18 @@
 //   최신   + 열린 이슈 있음  → 코멘트 1줄 + close (recover)
 //   최신   + 열린 이슈 없음  → 아무것도 안 함
 // 상태가 바뀔 때만 status/alerts/peer-watch.jsonl 에 1줄 (--sync 면 main 에 commit·push).
+// 폰 푸시(M1-1211-G): alert·recover 때 ntfy 로도 발송. 토픽 = 로컬 ~/.peer-watch/ntfy-topic (한 줄 · 없으면 생략).
+//   🔴 토픽 값은 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
 //
 // 사용법:
 //   node scripts/peer-watch.mjs --target imac|air [--repo-dir DIR] [--sync] [--dry-run]
 //   node scripts/peer-watch.mjs --selftest
+//   node scripts/peer-watch.mjs --test-push      (ntfy 시험 푸시 1건 후 종료)
 // 환경변수:
 //   PEER_WATCH_TEST=1           시험 모드: 임계 1분 · 제목 [시험] · 별도 키(운영 경보와 안 섞임) · push 안 함
 //   PEER_WATCH_THRESHOLD_MIN=N  임계값 직접 지정 (기본 30 · 시험 모드 1)
 //   PEER_WATCH_REPO             기본 CuriocityDevAi/curiocity-relay
-// 종료코드: 0 정상(경보 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패
+// 종료코드: 0 정상(경보·푸시 실패 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패/--test-push 미발송
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -93,6 +96,47 @@ export function issueBody(target, lastAt, ageMin, thresholdMin, test = TEST) {
     '보고가 다시 들어오면 이 이슈는 자동으로 코멘트 후 닫힙니다. 열려 있는 동안 같은 경보는 새로 만들지 않습니다.',
     test ? '\n> 시험 모드(PEER_WATCH_TEST=1) 이슈 — 운영 경보 아님.' : '',
   ].join('\n');
+}
+
+// ── ntfy 폰 푸시 ───────────────────────────────────────────────────────────
+const fmtWib = (d) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(5, 16).replace('T', ' ') + ' WIB';
+
+function readTopic() {
+  try {
+    return readFileSync(join(homedir(), '.peer-watch', 'ntfy-topic'), 'utf8').split('\n')[0].trim();
+  } catch { return ''; }
+}
+
+// alert·recover 만 메시지가 있음 (hold·ok = null)
+export function pushMessage({ action, target, lastAt, url, thresholdMin = THRESHOLD_MIN, test = TEST }) {
+  if (action !== 'alert' && action !== 'recover') return null;
+  const t = TARGETS[target];
+  const title = action === 'alert' ? `[경보] ${t.name} ${thresholdMin}분 무응답` : `[복구] ${t.name}`;
+  return {
+    title: `${test ? '[시험] ' : ''}${title}`,
+    body: [`마지막 보고: ${fmtWib(lastAt)}`, url].filter(Boolean).join('\n'),
+    click: url,
+    priority: action === 'alert' ? 'high' : undefined,
+  };
+}
+
+// 던지지 않음 — 푸시가 실패해도 감시는 계속. 결과: 'sent' | 'no-topic' | 'failed'
+// 제목은 쿼리로 보냄(HTTP 헤더는 한글 불가). 요청 URL 에 토픽이 있으므로 오류 message 는 로그에 안 씀.
+export async function sendPush({ title, body, click, priority }) {
+  const topic = readTopic();
+  if (!topic) return 'no-topic';
+  try {
+    const q = new URLSearchParams({ title });
+    if (priority) q.set('priority', priority);
+    if (click) q.set('click', click);
+    const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${q}`,
+      { method: 'POST', body, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw Object.assign(new Error(), { name: `HTTP ${res.status}` });
+    return 'sent';
+  } catch (e) {
+    console.error(`[peer-watch] ntfy 발송 실패: ${e.cause?.code || e.name}`);
+    return 'failed';
+  }
 }
 
 // ── gh / git 래퍼 ──────────────────────────────────────────────────────────
@@ -170,7 +214,7 @@ function recordTransition(repoDir, entry, { sync }) {
 }
 
 // ── 1회 실행 ───────────────────────────────────────────────────────────────
-export function runOnce({ target, repoDir, sync, dryRun, now = new Date() }) {
+export async function runOnce({ target, repoDir, sync, dryRun, now = new Date() }) {
   const t = TARGETS[target];
   let lastAt, opens;
   try {
@@ -206,6 +250,9 @@ export function runOnce({ target, repoDir, sync, dryRun, now = new Date() }) {
   }
 
   if (!dryRun && (action === 'alert' || action === 'recover')) {
+    // 푸시를 jsonl push(느릴 수 있음)보다 먼저
+    const url = entry.url || `https://github.com/${REPO}/issues/${entry.issue}`;
+    entry.push = await sendPush(pushMessage({ action, target, lastAt, url }));
     const dir = repoDir || join(homedir(), '.peer-watch');
     entry.jsonl = recordTransition(dir, entry, { sync: sync && !TEST && !!repoDir });
   }
@@ -269,7 +316,12 @@ function selftest() {
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────
-function main(argv) {
+async function main(argv) {
+  if (argv.includes('--test-push')) {
+    const r = await sendPush({ title: '[시험] 푸시 경로 확인', body: `peer-watch (${hostname()}) · ${fmtWib(new Date())}` });
+    console.log({ sent: 'ntfy 시험 푸시 발송됨 — 폰 수신 확인', 'no-topic': 'ntfy 토픽 없음: ~/.peer-watch/ntfy-topic', failed: 'ntfy 시험 푸시 실패' }[r]);
+    return r === 'sent' ? 0 : 1;
+  }
   if (argv.includes('--selftest')) return selftest() || selftestSync();
   const get = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const target = get('--target');
@@ -279,7 +331,7 @@ function main(argv) {
     if (argv.includes('--sync')) { console.error(`repo-dir 없음: ${repoDir}`); return 1; }
     mkdirSync(repoDir, { recursive: true });
   }
-  return runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun: argv.includes('--dry-run') }).code;
+  return (await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun: argv.includes('--dry-run') })).code;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));
+if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));
