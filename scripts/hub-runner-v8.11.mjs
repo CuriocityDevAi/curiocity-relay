@@ -366,6 +366,9 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   // M1-1207-I (v8.11.3): bug7 relay-report 조기 착지 · m1206c untracked quarantine 호환
   '--selftest-bug7-relay-report-early-recover',
   '--selftest-m1206c-untracked-quarantine',
+  // M1-1210-A: runClaim note let 분리 · runner-owned 상태 파일 reset 재현.
+  '--selftest-m1210a-note-let',
+  '--selftest-m1210a-state-reset',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -653,6 +656,9 @@ const SELFTEST_BUG6_DONE_CLAIM_RECOVERY = argv.includes('--selftest-bug6-done-cl
 // M1-1207-I (v8.11.3): bug7 relay-report 조기 착지 · m1206c untracked quarantine 호환
 const SELFTEST_BUG7_RELAY_REPORT_EARLY = argv.includes('--selftest-bug7-relay-report-early-recover');
 const SELFTEST_M1206C_UNTRACKED_QUARANTINE = argv.includes('--selftest-m1206c-untracked-quarantine');
+// M1-1210-A REQ3: 두 fix 각각에 대한 재현/통과 셀프테스트.
+const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
+const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -748,7 +754,9 @@ if (
   !SELFTEST_NEEDS_HUMAN_STICKY &&
   !SELFTEST_BUG6_DONE_CLAIM_RECOVERY &&
   !SELFTEST_BUG7_RELAY_REPORT_EARLY &&
-  !SELFTEST_M1206C_UNTRACKED_QUARANTINE
+  !SELFTEST_M1206C_UNTRACKED_QUARANTINE &&
+  !SELFTEST_M1210A_NOTE_LET &&
+  !SELFTEST_M1210A_STATE_RESET
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -1290,7 +1298,142 @@ function _trackMergeFailure(conflicted, humanFiles) {
   }
 }
 
+// M1-1210-A REQ2: mode-only diff 로 러너 폴더가 dirty 로 보이지 않도록 core.filemode=false.
+//   레포 설정은 .git/config 저장 — origin 에 올라가지 않고 러너 프로세스 전체에 1회로 충분.
+let _coreFileModeGuardDone = false;
+function ensureCoreFileModeDisabled() {
+  if (_coreFileModeGuardDone) return;
+  _coreFileModeGuardDone = true;
+  try {
+    const cur = execFileSync('git', ['config', '--local', '--get', 'core.filemode'], {
+      cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    }).toString().trim();
+    if (cur === 'false') return;
+  } catch { /* 설정 없음 — 아래에서 쓴다 */ }
+  try {
+    execFileSync('git', ['config', '--local', 'core.filemode', 'false'], {
+      cwd: REPO_ROOT, stdio: 'pipe',
+    });
+    log('git', 'core.filemode=false 설정 완료 · mode-only diff 제거');
+  } catch (e) {
+    log('git', `core.filemode 설정 실패: ${(e.message || '').split('\n')[0]}`);
+  }
+}
+
+const RUNNER_STATE_BACKUP_HOME = join(RUNNER_HOME, 'state-backup');
+
+// M1-1210-A REQ2: 러너만 쓰는 상태 파일(RUNNER_SCOPE_PREFIXES) 의 로컬 modified 를 origin 기준으로 정리.
+//   11-27 · 12-04 · 12-06 · 12-10 재발한 ci-health push 수백 회 실패의 근본 대책.
+//   러너 자신만 쓰는 파일이라 origin 쪽으로 덮어써도 안전. 안전망으로 ${RUNNER_HOME}/state-backup/<ts>/ 에 복제.
+//   untracked (?? prefix) 는 건드리지 않는다 — 기존 quarantineStray 경로가 담당.
+//   unmerged (U) 상태는 safePull 뒷단 로직(autoRecoverDivergence · tryAutoMergeConflicts) 에 맡긴다.
+function resetRunnerOwnedDirty() {
+  try {
+    try {
+      execFileSync('git', ['update-index', '--refresh'], {
+        cwd: REPO_ROOT, stdio: 'pipe',
+      });
+    } catch { /* --refresh 는 dirty 있을 때 exit 1 — 정상 */ }
+    const porc = execFileSync('git', ['status', '--porcelain=v1', '-uno'], {
+      cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    }).toString();
+    if (!porc.trim()) return { cleaned: [] };
+    const candidates = [];
+    for (const line of porc.split('\n')) {
+      if (!line) continue;
+      const xy = line.slice(0, 2);
+      // unmerged · delete-both · add-both 는 안 건드림 (뒷단 로직이 처리).
+      if (xy.includes('U') || xy === 'DD' || xy === 'AA') continue;
+      // untracked 는 이 함수의 범위 밖.
+      if (xy === '??') continue;
+      const path = line.slice(3).trim();
+      if (!path) continue;
+      if (!RUNNER_SCOPE_PREFIXES.some((p) => path.startsWith(p))) continue;
+      candidates.push(path);
+    }
+    if (candidates.length === 0) return { cleaned: [] };
+    const tsTag = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15);
+    const backupDir = join(RUNNER_STATE_BACKUP_HOME, tsTag);
+    try { mkdirSync(backupDir, { recursive: true }); } catch { /* noop */ }
+    const cleaned = [];
+    for (const rel of candidates) {
+      const abs = join(REPO_ROOT, rel);
+      try {
+        if (existsSync(abs)) {
+          const bkPath = join(backupDir, rel);
+          try { mkdirSync(dirname(bkPath), { recursive: true }); } catch { /* noop */ }
+          try { copyFileSync(abs, bkPath); } catch { /* noop */ }
+        }
+      } catch { /* noop · 백업 실패는 치명적이지 않음 */ }
+      try {
+        execFileSync('git', ['checkout', 'HEAD', '--', rel], {
+          cwd: REPO_ROOT, stdio: 'pipe',
+        });
+        cleaned.push(rel);
+      } catch (e) {
+        log('git', `state-reset checkout 실패 · ${rel} · ${(e.message || '').split('\n')[0]}`);
+      }
+    }
+    if (cleaned.length > 0) {
+      log('git', `runner-owned 상태 ${cleaned.length}건 origin 기준 복귀 · backup=${backupDir} · files=${cleaned.slice(0, 5).join(',')}${cleaned.length > 5 ? '…' : ''}`);
+    }
+    return { cleaned, backupDir };
+  } catch (e) {
+    log('git', `resetRunnerOwnedDirty 예외: ${(e.message || '').split('\n')[0]}`);
+    return { cleaned: [] };
+  }
+}
+
+// M1-1210-A REQ2: ci-health push 연속 실패 임계 경보.
+//   10회 연속 실패 시 status/alerts/state-push-stuck.jsonl 에 1건 append.
+//   임계 이상에서 같은 kind 로 반복 실패해도 쿨다운 안에서는 중복 기록 안 함.
+//   성공 1회 시 카운터 리셋 + 쿨다운 즉시 해제.
+let consecutiveStatePushFails = 0;
+let lastStatePushStuckAlertAt = 0;
+const STATE_PUSH_STUCK_THRESHOLD = 10;
+const STATE_PUSH_STUCK_ALERT_COOLDOWN_MS = 60 * 60_000;
+
+function recordStatePushResult(ok, extra = {}) {
+  if (ok) {
+    consecutiveStatePushFails = 0;
+    lastStatePushStuckAlertAt = 0;
+    return;
+  }
+  consecutiveStatePushFails++;
+  if (consecutiveStatePushFails < STATE_PUSH_STUCK_THRESHOLD) return;
+  const now = Date.now();
+  if (now - lastStatePushStuckAlertAt < STATE_PUSH_STUCK_ALERT_COOLDOWN_MS) return;
+  lastStatePushStuckAlertAt = now;
+  writeStatePushStuckAlert({ fails: consecutiveStatePushFails, ...extra });
+}
+
+function writeStatePushStuckAlert({ fails, reason, hint }) {
+  try {
+    const alertsDir = join(REPO_ROOT, 'status', 'alerts');
+    try { mkdirSync(alertsDir, { recursive: true }); } catch { /* noop */ }
+    const line = JSON.stringify({
+      at: ts(),
+      runner: RUNNER_VERSION,
+      kind: 'state-push-stuck',
+      consecutive_fails: fails,
+      reason: reason ? String(reason).slice(0, 200) : null,
+      hint: hint || null,
+    }) + '\n';
+    const f = join(alertsDir, 'state-push-stuck.jsonl');
+    appendFileSync(f, line);
+    try { git(['add', '--', 'status/alerts/state-push-stuck.jsonl']); } catch { /* noop */ }
+    log('alert', `[state-push-stuck] ${fails}회 연속 ci-health push 실패 · ${f}`);
+  } catch (e) {
+    log('alert', `state-push-stuck 기록 예외: ${(e.message || '').split('\n')[0]}`);
+  }
+}
+
 function safePull() {
+  // M1-1210-A REQ2: mode-only diff 가 매번 '더러운' 상태로 보이는 사고 차단.
+  ensureCoreFileModeDisabled();
+  // M1-1210-A REQ2: 러너 소유 상태 파일(status/ci/* · status/hubs.json 등) 로컬 modified 를
+  //   origin 기준으로 되돌린다. autoRecoverDivergence 전에 돌려야 wrong-state 으로 ahead 가 섞인 사고가 방지됨.
+  try { resetRunnerOwnedDirty(); } catch (e) { log('git', `resetRunnerOwnedDirty 호출 예외: ${e.message.split('\n')[0]}`); }
   // v6.4: 먼저 자기 기록 분기 자동 복구
   try {
     const recovery = autoRecoverDivergence();
@@ -1752,7 +1895,11 @@ async function drainClaimQueue() {
 }
 
 async function runClaim(op) {
-  const { id, state, note, blockedBy, hub: claimHub } = op;
+  // M1-1210-A REQ1: `note` 는 아래 report_src 태그 append 로 재할당될 수 있어 let 으로 분리.
+  //   v8.11.5 까지 const 로 묶여 있어 done + 격리 리포트 경로일 때 "Assignment to constant variable" 로
+  //   claim done push 가 매번 실패 → 이번 fix 로 해소.
+  const { id, state, blockedBy, hub: claimHub } = op;
+  let { note } = op;
   log('claim', `${id} → ${state}${note ? ` · ${note.slice(0, 80)}` : ''}`);
   // M1-1121-A REQ3: claim done 처리 때 오경로 리포트 이동.
   // M1-1124-G shim: 정상 경로에도 queue/ 에도 없으면 wrong-branch 회수를 1회 시도.
@@ -4776,16 +4923,21 @@ function pushHeartbeatIfDue() {
       git(['commit', '-m', `chore(runner-${RUNNER_VERSION}): ci-health`]);
       try {
         git(['push', 'origin', 'HEAD:main']);
+        recordStatePushResult(true);
       } catch (pe) {
         // M2-1127-O REQ2: push 실패 → uncommit, 다음 루프에서 재시도 · 커밋 쌓임 방지.
         const msg = (pe.stderr?.toString() || pe.message).trim().split('\n')[0];
         log('heartbeat', `ci-health push 실패: ${msg}`);
         try { git(['reset', '--soft', 'HEAD~1']); } catch { /* noop */ }
+        // M1-1210-A REQ2: 10회 연속 실패면 status/alerts/state-push-stuck.jsonl 에 경보 1건.
+        recordStatePushResult(false, { reason: msg, hint: 'ci-health push 반복 실패 · safePull/resetRunnerOwnedDirty 확인' });
       }
     }
   } catch (e) {
     const msg = (e.stderr?.toString() || e.message).trim().split('\n')[0];
     log('heartbeat', `ci-health push 실패: ${msg}`);
+    // M1-1210-A REQ2: catch 분기도 동일 카운터로 집계 (스테이지 조회 중 예외 포함).
+    recordStatePushResult(false, { reason: msg, hint: 'ci-health push 반복 실패 · safePull/resetRunnerOwnedDirty 확인' });
   }
   lastHeartbeatPushedAt = now;
 }
@@ -8610,6 +8762,173 @@ process.stdin.resume();
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-m1206c-untracked-quarantine] FAIL · ${e.message}`);
+      process.exit(1);
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+  })();
+
+} else if (SELFTEST_M1210A_NOTE_LET) {
+  // M1-1210-A REQ1 셀프테스트: runClaim 의 note 재할당 fix 를 재현.
+  //   fix 이전 패턴(note 를 const 로 묶음)이 소스에 남아 있으면 FAIL.
+  //   fix 이후 패턴(const/let 분리)이 소스에 있어야 OK.
+  //   추가로 실제 strict-mode eval 로 const 재할당이 throw · let 재할당이 통과하는지 재현.
+  try {
+    const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+    // 옛 패턴 토큰을 selftest 자신이 포함하지 않도록 이름만 쪼개서 조립.
+    const oldToken = 'const ' + '{ id, state, note, blockedBy, hub: claimHub } = ' + 'op;';
+    const newDestToken = 'const ' + '{ id, state, blockedBy, hub: claimHub } = ' + 'op;';
+    const newLetToken = 'let ' + '{ note } = ' + 'op;';
+    if (src.includes(oldToken)) {
+      console.error('[selftest-m1210a-note-let] FAIL · 옛 const-묶음이 아직 남아있음');
+      process.exit(1);
+    }
+    if (!src.includes(newDestToken)) {
+      console.error('[selftest-m1210a-note-let] FAIL · note 분리 destructure 가 없음');
+      process.exit(1);
+    }
+    if (!src.includes(newLetToken)) {
+      console.error('[selftest-m1210a-note-let] FAIL · `let { note } = op;` 가 없음');
+      process.exit(1);
+    }
+    // 재현: const 묶음 + note 재할당은 strict-mode 에서 반드시 throw.
+    const brokenThrew = (() => {
+      try {
+        new Function('"use strict"; const op = { note: "base" }; const { note } = op; note = note + " · x"; return note;')();
+        return false;
+      } catch (e) {
+        return /const|assign/i.test(e.message);
+      }
+    })();
+    if (!brokenThrew) {
+      console.error('[selftest-m1210a-note-let] FAIL · 옛 패턴이 TypeError 를 던지지 않음 (재현 실패)');
+      process.exit(1);
+    }
+    // fix: let 재할당은 통과하고 기대값을 만든다.
+    const fixOut = new Function('"use strict"; const op = { note: "base" }; let { note } = op; note = note ? note + " · report_src=isolated" : "report_src=isolated"; return note;')();
+    if (fixOut !== 'base · report_src=isolated') {
+      console.error(`[selftest-m1210a-note-let] FAIL · let 재할당 결과 이상: ${fixOut}`);
+      process.exit(1);
+    }
+    console.log('[selftest-m1210a-note-let] OK · const 재할당 TypeError 재현 + let 분리로 report_src append 성공');
+    process.exit(0);
+  } catch (e) {
+    console.error(`[selftest-m1210a-note-let] FAIL · ${e.message}`);
+    process.exit(1);
+  }
+
+} else if (SELFTEST_M1210A_STATE_RESET) {
+  // M1-1210-A REQ2 셀프테스트: 러너 소유 상태 파일(status/ci/*.jsonl · status/hubs.json)
+  //   로컬 modified 를 origin 기준으로 되돌린 뒤 fetch + merge -X ours origin/main 이 성공하는지 확인.
+  //   추가로 core.filemode=false 가 적용되면 chmod 만 바뀐 파일이 porcelain 에 나타나지 않는지도 확인.
+  (async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const tmpBase = mkdtempSync(join(tmpdir(), 'selftest-m1210a-'));
+    const originDir = join(tmpBase, 'origin');
+    const localDir = join(tmpBase, 'local');
+    const backupDir = join(tmpBase, 'state-backup');
+    try {
+      mkdirSync(originDir, { recursive: true });
+      execFileSync('git', ['-C', originDir, 'init', '--bare'], { stdio: 'pipe' });
+      execFileSync('git', ['clone', originDir, localDir], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'config', 'user.name', 'test'], { stdio: 'pipe' });
+      // 러너 소유 파일(상태 파일) 초기 커밋.
+      mkdirSync(join(localDir, 'status', 'ci'), { recursive: true });
+      writeFileSync(join(localDir, 'status', 'ci', 'health.jsonl'), '{"at":"v0"}\n');
+      writeFileSync(join(localDir, 'status', 'hubs.json'), '{"v":0}\n');
+      writeFileSync(join(localDir, 'README.md'), 'hello');
+      execFileSync('git', ['-C', localDir, 'add', '.'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'commit', '-m', 'init'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', localDir, 'push', 'origin', 'HEAD:main'], { stdio: 'pipe' });
+
+      // origin 쪽에서 상태 파일을 수정(= 타 러너/허브의 push 시뮬).
+      const originClone = join(tmpBase, 'origin-work');
+      execFileSync('git', ['clone', originDir, originClone], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'config', 'user.email', 'test@test'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'config', 'user.name', 'test'], { stdio: 'pipe' });
+      writeFileSync(join(originClone, 'status', 'ci', 'health.jsonl'), '{"at":"v1-remote"}\n');
+      writeFileSync(join(originClone, 'status', 'hubs.json'), '{"v":1}\n');
+      execFileSync('git', ['-C', originClone, 'add', '.'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'commit', '-m', 'remote-update'], { stdio: 'pipe' });
+      execFileSync('git', ['-C', originClone, 'push', 'origin', 'HEAD:main'], { stdio: 'pipe' });
+
+      // local 쪽에서 같은 파일을 로컬로 수정(= 이번 버그가 반복한 사고).
+      writeFileSync(join(localDir, 'status', 'ci', 'health.jsonl'), '{"at":"v2-local-stale"}\n');
+      writeFileSync(join(localDir, 'status', 'hubs.json'), '{"v":2}\n');
+
+      // fetch 로 origin/main 최신 상태 확보 후 바로 merge 하면 "would be overwritten" 으로 실패해야 한다.
+      execFileSync('git', ['-C', localDir, 'fetch', 'origin', 'main'], { stdio: 'pipe' });
+      let mergeFailedAsExpected = false;
+      try {
+        execFileSync('git', ['-C', localDir, 'merge', '-X', 'ours', '--no-edit', 'origin/main'],
+          { stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch {
+        mergeFailedAsExpected = true;
+      }
+      if (!mergeFailedAsExpected) {
+        console.error('[selftest-m1210a-state-reset] FAIL · 사전 조건 재현 실패(dirty 로컬인데 merge 성공)');
+        process.exit(1);
+      }
+      // merge 중단 상태 취소 (실제 코드도 abort).
+      try { execFileSync('git', ['-C', localDir, 'merge', '--abort'], { stdio: 'pipe' }); } catch { /* noop */ }
+
+      // 이제 fix 의 로직을 그대로 수동 재현: 러너 소유 파일을 backup + checkout.
+      mkdirSync(backupDir, { recursive: true });
+      const porc = execFileSync('git', ['-C', localDir, 'status', '--porcelain=v1', '-uno'],
+        { stdio: 'pipe' }).toString();
+      const PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'events/'];
+      const toReset = [];
+      for (const line of porc.split('\n')) {
+        if (!line) continue;
+        const xy = line.slice(0, 2);
+        if (xy.includes('U') || xy === 'DD' || xy === 'AA' || xy === '??') continue;
+        const path = line.slice(3).trim();
+        if (!path) continue;
+        if (!PREFIXES.some((p) => path.startsWith(p))) continue;
+        toReset.push(path);
+      }
+      if (toReset.length !== 2) {
+        console.error(`[selftest-m1210a-state-reset] FAIL · 대상 2건 기대 · 실제=${toReset.length} (${toReset.join(',')})`);
+        process.exit(1);
+      }
+      for (const rel of toReset) {
+        const abs = join(localDir, rel);
+        const bk = join(backupDir, rel);
+        mkdirSync(dirname(bk), { recursive: true });
+        copyFileSync(abs, bk);
+        execFileSync('git', ['-C', localDir, 'checkout', 'HEAD', '--', rel], { stdio: 'pipe' });
+      }
+
+      // reset 후 merge 는 반드시 성공해야 한다.
+      execFileSync('git', ['-C', localDir, 'merge', '-X', 'ours', '--no-edit', 'origin/main'], { stdio: 'pipe' });
+      const afterStatus = execFileSync('git', ['-C', localDir, 'status', '--porcelain'], { stdio: 'pipe' }).toString().trim();
+      if (afterStatus) {
+        console.error(`[selftest-m1210a-state-reset] FAIL · merge 후 status 비어 있지 않음: ${afterStatus}`);
+        process.exit(1);
+      }
+      // 백업이 실제로 있는지 확인(사람 복구용 안전망).
+      for (const rel of toReset) {
+        if (!existsSync(join(backupDir, rel))) {
+          console.error(`[selftest-m1210a-state-reset] FAIL · 백업 파일 없음 · ${rel}`);
+          process.exit(1);
+        }
+      }
+
+      // core.filemode 가드: core.filemode=false 적용 후 chmod 만으로 porcelain 이 바뀌지 않는지.
+      execFileSync('git', ['-C', localDir, 'config', 'core.filemode', 'false'], { stdio: 'pipe' });
+      try { chmodSync(join(localDir, 'README.md'), 0o755); } catch { /* 플랫폼 제한 시 skip */ }
+      const afterChmod = execFileSync('git', ['-C', localDir, 'status', '--porcelain'], { stdio: 'pipe' }).toString().trim();
+      if (afterChmod) {
+        console.error(`[selftest-m1210a-state-reset] FAIL · core.filemode=false 인데 mode 변경이 dirty 로 보임: ${afterChmod}`);
+        process.exit(1);
+      }
+
+      console.log('[selftest-m1210a-state-reset] OK · 상태 파일 reset → merge 성공 · 백업 보존 · mode-only 무시 확인');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-m1210a-state-reset] FAIL · ${e.message}`);
       process.exit(1);
     } finally {
       try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
