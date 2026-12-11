@@ -4,7 +4,9 @@
 // 환경변수:
 //   SIM_CHANNEL         "off" → 비활성 (기본: on)
 //   SIM_CHANNEL_DIR     로컬 clone 경로 (기본: ~/projects/curiocity-sim-channel)
-//   SIM_CHANNEL_REPO    clone URL (기본: git@github.com:CuriocityDevAi/curiocity-sim-channel.git)
+//   SIM_CHANNEL_REPO    clone URL (기본: git@github.com:CuriocityDevAi/curiocity-sim-channel.git ·
+//                       Air 상시 = https://github.com/CuriocityDevAi/curiocity-sim-channel.git)
+//   GIT_AUTHOR_* / GIT_COMMITTER_*  커밋 작성자 (git 이 env 로 읽음 · Air 상시 = sim-air-bot)
 //   SIM_CHANNEL_TEST    "1" → bubbles/_test/ · paths/_test/ 에 저장 (기본: bubbles/ · paths/)
 
 import fs from 'fs';
@@ -68,7 +70,23 @@ async function ensureClone() {
   return true;
 }
 
+// M2-1211-F (계획 S4): 상시 서버(Air)와 MBP 로컬 설계심이 같은 채널에 동시에 쓸 수 있으므로
+// push 전에 pull --rebase 로 원격 앞선 커밋을 먼저 받는다. 말풍선·경로 파일은 id 별 새 파일이라
+// 충돌은 드물다. 충돌·원격 브랜치 없음 등으로 rebase 가 실패하면 abort 하고 그대로 push 를 시도
+// (실패 시 기존처럼 pending 으로 남고 flushPending 이 다음 기동 때 재전송).
+async function pullRebase() {
+  const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], CHANNEL_DIR);
+  const branch = br.code === 0 && br.stdout && br.stdout !== 'HEAD' ? br.stdout : 'main';
+  const r = await git(['pull', '--rebase', '--autostash', '--quiet', 'origin', branch], CHANNEL_DIR);
+  if (r.code !== 0) {
+    await git(['rebase', '--abort'], CHANNEL_DIR);
+    return { ok: false, error: (r.stderr || r.stdout || 'pull --rebase failed').slice(0, 300) };
+  }
+  return { ok: true };
+}
+
 async function tryPush() {
+  await pullRebase();
   const r = await git(['push', 'origin', 'HEAD'], CHANNEL_DIR);
   if (r.code === 0) return { ok: true };
   return { ok: false, error: (r.stderr || r.stdout || 'push failed').slice(0, 300) };

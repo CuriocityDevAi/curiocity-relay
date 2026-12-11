@@ -10,6 +10,11 @@ relay 설계심(sim) 포트 배정. 허브끼리 충돌 없이 병렬 실행할 
 | M2   | 8091                   | 8195                | storeport customer-display 허브 |
 | M3   | 8092                   | 8196                | POS checkout/orders 허브 |
 | R0   | 8089                   | 8193                | 리뷰 허브 |
+| 상시 A (Air) | 8094            | 8095                | 설계심 상시 슬롯 A (`sim-always-on.sh` · M2-1211-F) · Air 한정 |
+| 상시 B (Air) | 8096            | 8098                | 설계심 상시 슬롯 B (blue/green 대기) · Air 한정 |
+
+> Air 에서는 상시 설계심이 8094/8095·8096/8098 을 점유한다. Kyu 의 수동 `sim-try.sh`(8094/8095)는 MBP 에서 돌린다.
+> Air 에서 수동으로 띄워야 하면 `--sp-port 8097 --sim-port 8099` 처럼 비어 있는 포트를 지정한다.
 
 ## 주입 방법
 
