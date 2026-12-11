@@ -1,7 +1,8 @@
 {
   "id": "M2-1124-C",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-11-24T04:54:09.612Z",
-  "note": "runner-v7.8 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1124-C.log"
+  "state": "blocked",
+  "at": "2026-12-11T09:31:21.040Z",
+  "note": "stale-auto · started 413h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-24T04:54:09.612Z · 원 note: runner-v7.8 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1124-C.log",
+  "blocked_by": "oke"
 }
