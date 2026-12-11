@@ -6,6 +6,8 @@
 {"id":"M1-1211-F","hub":"m1","model":null,"started":null,"done":"2026-12-11T10:16:22.848Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M1-1211-G","hub":"m1","model":null,"started":null,"done":"2026-12-11T10:27:10.248Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M1-1211-H","hub":"m1","model":null,"started":null,"done":"2026-12-11T10:36:46.408Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
+{"id":"M1-1211-I","hub":"m1","model":null,"started":null,"done":"2026-12-11T14:00:11.279Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
+{"id":"M1-1211-J","hub":"m1","model":null,"started":null,"done":"2026-12-11T14:08:08.774Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M2-1211-A","hub":"m2","model":null,"started":null,"done":"2026-12-11T05:47:58.378Z","outcome":"blocked","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M2-1211-B","hub":"m2","model":null,"started":null,"done":"2026-12-11T05:51:40.061Z","outcome":"blocked","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M2-1211-C","hub":"m2","model":null,"started":null,"done":"2026-12-11T09:36:42.746Z","outcome":"blocked","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"oke-cloud: 측정 불가"}
@@ -13,5 +15,7 @@
 {"id":"M2-1211-E","hub":"m2","model":null,"started":null,"done":"2026-12-11T10:16:05.274Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M2-1211-F","hub":"m2","model":null,"started":null,"done":"2026-12-11T10:47:55.454Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"M3-1211-A","hub":"m3","model":null,"started":null,"done":"2026-12-11T05:43:51.877Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
+{"id":"M3-1211-B","hub":"m3","model":null,"started":null,"done":"2026-12-11T13:53:19.808Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"R0-1211-A","hub":"r0","model":null,"started":null,"done":"2026-12-11T05:35:55.715Z","outcome":"blocked","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
 {"id":"R0-1211-B","hub":"r0","model":null,"started":null,"done":"2026-12-11T05:40:10.322Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
+{"id":"R0-1211-C","hub":"r0","model":null,"started":null,"done":"2026-12-11T13:51:50.987Z","outcome":"done","input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd_est":null,"note":"log-not-found"}
