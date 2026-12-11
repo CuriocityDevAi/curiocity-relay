@@ -1,7 +1,8 @@
 {
   "id": "M1-1130-T",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-11-30T07:58:31.623Z",
-  "note": "runner-v8.4.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · resume=no(no-session-id) · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1130-T.log"
+  "state": "blocked",
+  "at": "2026-12-11T09:38:12.452Z",
+  "note": "stale-auto · started 266h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-30T07:58:31.623Z · 원 note: runner-v8.4.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · resume=no(no-session-id) · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1130-T.log",
+  "blocked_by": "oke"
 }
