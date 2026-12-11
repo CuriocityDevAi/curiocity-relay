@@ -1,7 +1,8 @@
 {
   "id": "R0-1120-D",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-20T08:36:32.514Z",
-  "note": "runner-v7.5 · cmux-split · model=sonnet · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1120-D.log"
+  "state": "blocked",
+  "at": "2026-12-11T09:34:03.825Z",
+  "note": "runner-v8.11.7 orphan-recover · 리포트 없음 · elapsed=30297m · orphan",
+  "blocked_by": "oke"
 }
