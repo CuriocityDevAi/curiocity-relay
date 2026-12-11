@@ -36,7 +36,10 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 | ■주의 blocked claim | `origin/main:status/claims/*.json` state=blocked | 시작 추정 시각(at · `원 at=` · `elapsed=Nm` · ID MMDD 중 가장 이른 값)이 48h 넘으면 숨김 · `stale-auto` 숨김 |
 
 - 머리 둘째 줄: `데이터 출처: GitHub · 기준 HH:MM WIB (N분 전) · Air 러너 갱신 HH:MM WIB`.
-- fetch = `git fetch origin main runner-status ci-watch-state` 30초 간격 (`scripts/watch/gh-truth.mjs` `refreshGhTruth`). 로컬 all.json 은 GitHub 에 all.json 이 아예 없을 때 내용 표시용 폴백만.
+- fetch = `git fetch origin main runner-status ci-watch-state` 한 번에 (`scripts/watch/gh-truth.mjs` `refreshGhTruth` · tower 의 유일한 git fetch). 로컬 all.json 은 GitHub 에 all.json 이 아예 없을 때 내용 표시용 폴백만.
+- 간격 기본 **300초** (`TOWER_GH_FETCH_SEC` · 하한 60초) · tower 실행 중에만 · 화면 새로고침은 로컬 사본만 읽음. `r` 키는 즉시 1회(마지막 fetch 60초 안이면 무시). fetch 가 실패하면 다음 간격(또는 60초 뒤 `r`)에 재시도.
+- 시간당 git fetch: 자동 12회 · `r` 을 계속 눌러도 최대 60회 (tower 1개 기준). tower 의 `gh` API 대기열 조회(30초/5분)는 별개.
+- heartbeat 임계(Air 10분 · iMac 12분)의 나이 = **사본을 받은 시각 − heartbeat 시각** → 5분 간격이 나이에 섞이지 않아 오판 없음 (감지만 최대 5분 늦음). 화면의 "heartbeat N분전" 도 같은 기준.
 - 테스트: `node --test scripts/__tests__/tower-gh-truth.test.mjs` (가짜 all.json · heartbeat · claims).
 
 ---

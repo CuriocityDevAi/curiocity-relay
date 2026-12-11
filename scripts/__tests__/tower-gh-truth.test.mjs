@@ -8,18 +8,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
   pickGhAllJson, judgeAirRunner, judgeImacCi, applyMachineTruth,
   claimOriginMs, computeBlockedClaimAlerts, renderSourceLine, fmtWib,
-  refreshGhTruth, _setGhTruthForTest,
+  refreshGhTruth, _setGhTruthForTest, fetchIntervalMs, STATUS_REFS,
 } from '../watch/gh-truth.mjs';
 import { renderLayout, buildMachineState } from '../watch/ci-watch-render.mjs';
 import { computeRunnerAlerts } from '../watch/runner-alerts.mjs';
 import { parseModelLine } from '../lib/parse-model-line.mjs';
+import { ensureSymlink } from '../lib/self-update.mjs';
 
 const NOW = Date.parse('2026-12-11T13:50:00Z'); // 20:50 WIB
 const iso = (minAgo) => new Date(NOW - minAgo * 60_000).toISOString();
@@ -246,5 +247,90 @@ describe('M1-1211-I REQ4 · 러너 모델 파싱 opus/sonnet/없음', () => {
   it('러너 resolveItemModel (pick·spawn 공용) — selftest 로 실행', () => {
     const out = execFileSync(process.execPath, [new URL('../hub-runner-v8.11.mjs', import.meta.url).pathname, '--selftest-m1211i-model-pick'], { encoding: 'utf8' });
     assert.match(out, /\[selftest-m1211i-model-pick\] OK/);
+  });
+});
+
+describe('M1-1211-J · fetch 는 5분에 1번 · 한 번에 3 ref', () => {
+  const HOUR = 3600_000;
+  const NO_REPO = join(tmpdir(), 'tower-gh-truth-no-such-repo');
+  // 가짜 시계로 1시간 · 5초마다 화면 tick. fetch 는 주입한 카운터만 호출(네트워크 없음).
+  async function runHour({ manualEveryTick = false } = {}) {
+    _setGhTruthForTest();
+    let calls = 0;
+    const fetchRefs = async () => { calls += 1; };
+    for (let t = 0; t < HOUR; t += 5_000) {
+      await refreshGhTruth(NO_REPO, { nowMs: NOW + t, manual: manualEveryTick, fetchRefs });
+    }
+    _setGhTruthForTest();
+    return calls;
+  }
+
+  it('간격 기본 300초 · 환경변수 조절 · 하한 60초', () => {
+    assert.equal(fetchIntervalMs({}), 300_000);
+    assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: '600' }), 600_000);
+    assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: '5' }), 60_000);
+    assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: 'abc' }), 300_000);
+  });
+
+  it('시간당 상한: 자동 12회 · r 키를 계속 눌러도 60회', async () => {
+    const prev = process.env.TOWER_GH_FETCH_SEC;
+    delete process.env.TOWER_GH_FETCH_SEC;
+    try {
+      assert.equal(await runHour(), 12);
+      assert.equal(await runHour({ manualEveryTick: true }), 60);
+    } finally {
+      if (prev !== undefined) process.env.TOWER_GH_FETCH_SEC = prev;
+    }
+  });
+
+  it('r 키: 60초 지나면 즉시 1회 · 60초 안 중복은 무시', async () => {
+    _setGhTruthForTest();
+    let calls = 0;
+    const fetchRefs = async () => { calls += 1; };
+    const at = (sec, manual) => refreshGhTruth(NO_REPO, { nowMs: NOW + sec * 1000, manual, fetchRefs });
+    await at(0, false);
+    await at(30, true);  assert.equal(calls, 1);
+    await at(61, false); assert.equal(calls, 1);
+    await at(61, true);  assert.equal(calls, 2);
+    await at(90, true);  assert.equal(calls, 2);
+    _setGhTruthForTest();
+  });
+
+  it('tower 의 fetch 지점은 하나 — main·runner-status·ci-watch-state 한 번에', () => {
+    assert.deepEqual(STATUS_REFS, ['main', 'runner-status', 'ci-watch-state']);
+    const src = readFileSync(new URL('../tower.mjs', import.meta.url), 'utf8');
+    assert.ok(!/maybeGitFetch|resetFetchGuard/.test(src), 'tower 에 별도 fetch 주기가 있으면 안 됨');
+    const views = src.match(/buildExtendedView\(\{[\s\S]*?\}\)/g) || [];
+    assert.ok(views.length > 0 && views.every(v => v.includes('skipFetch: true')));
+  });
+
+  it('heartbeat 나이 = 사본 받은 시각 기준 → 5분 묵은 사본으로 끊김 오판 없음', () => {
+    const okAt = NOW - 5 * 60_000; // 사본 받은 지 5분
+    const fetch = { ok: true, okAt, attemptAt: okAt };
+    const air = judgeAirRunner({ ghAllJson: { at: iso(12), runner: 'v8.11.8' }, fetch, nowMs: NOW });
+    assert.equal(air.state, 'ok'); assert.equal(air.hbAgeMin, 7);
+    const imac = judgeImacCi({ imacJson: { ts: iso(13), runners: { listener_count: 4 } }, fetch, nowMs: NOW });
+    assert.equal(imac.state, 'online'); assert.equal(imac.hbAgeMin, 8);
+    assert.equal(judgeAirRunner({ ghAllJson: { at: iso(16) }, fetch, nowMs: NOW }).state, 'stale');
+    assert.equal(judgeImacCi({ imacJson: { ts: iso(18) }, fetch, nowMs: NOW }).state, 'stale');
+  });
+});
+
+describe('M1-1211-J · 실 홈 ~/.hub-runner 링크 보호 (임시 디렉터리로 검증)', () => {
+  it('보호 폴더 안 링크는 git worktree 로 못 바꾼다 · 메인 체크아웃은 허용', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'link-guard-'));
+    try {
+      const main = join(tmp, 'main'); const wt = join(tmp, 'wt');
+      for (const d of [main, wt]) mkdirSync(join(d, 'scripts'), { recursive: true });
+      mkdirSync(join(main, '.git'));
+      writeFileSync(join(wt, '.git'), 'gitdir: elsewhere\n');
+      const protectedRoot = join(tmp, 'home', '.hub-runner');
+      const linkPath = join(protectedRoot, 'bin', 'hub-runner.mjs');
+      ensureSymlink({ linkPath, targetPath: join(main, 'scripts', 'r.mjs'), protectedRoot });
+      assert.throws(() => ensureSymlink({ linkPath, targetPath: join(wt, 'scripts', 'r.mjs'), protectedRoot }), /링크 보호/);
+      assert.equal(readlinkSync(linkPath), join(main, 'scripts', 'r.mjs'));
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

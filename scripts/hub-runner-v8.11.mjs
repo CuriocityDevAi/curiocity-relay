@@ -5652,14 +5652,19 @@ async function tick(hubs) {
 // 러너 본체 심링크 교체·exit 는 기존처럼 idle 때만.
 function maybeSelfUpdate(cfg) {
   if (!cfg.self_update_enabled) return { tried: false, reason: 'disabled' };
+  // M1-1211-J: --dry-run 은 실행 링크를 절대 바꾸지 않는다 (12-11 20:53 테스트가 링크를 worktree 로 바꿈).
+  if (DRY_RUN) return { tried: false, reason: 'dry-run' };
   if (Date.now() < nextSelfUpdateAt) return { tried: false, reason: 'cooldown' };
   nextSelfUpdateAt = Date.now() + cfg.self_update_poll_ms;
   // ci-watch 배포는 busy 여부와 상관없이 매 tick (심링크·래퍼 갱신 — 러너 재기동과 무관).
+  // M1-1211-J: selftest(busy-wait)는 실 ~/.hub-runner/bin 에 배포하지 않는다.
   try {
-    const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
-    if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
-    const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
-    if (wrap.changed) log('self-update', `ci-watch.sh 래퍼 배포`);
+    if (!IS_SELFTEST_PROC) {
+      const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
+      if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
+      const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
+      if (wrap.changed) log('self-update', `ci-watch.sh 래퍼 배포`);
+    }
   } catch (e) {
     log('self-update', `ci-watch 배포 예외: ${e.message}`);
   }
@@ -5882,7 +5887,7 @@ async function loop() {
   // M1-1207-K: 시작 시 orphan started claim 정리 (리포트 있으면 done · 없으면 blocked(orphan)).
   try { await recoverOrphanStartedClaimsAtStart(); } catch (e) { log('orphan-recover', `시작 복구 예외: ${e.message}`); }
   // M1-1124-H: boot 시 pending 처리 (rollback 혹은 confirm watchdog).
-  try { handleBootPendingAtStart(cfg); } catch (e) { log('self-update', `boot pending 예외: ${e.message}`); }
+  try { if (!DRY_RUN) handleBootPendingAtStart(cfg); } catch (e) { log('self-update', `boot pending 예외: ${e.message}`); }
   fireMem(); // M2-1118-J: 첫 샘플 (비동기 · 루프 블록 안 함)
   writeHeartbeat(cfg);
   confirmBootHeartbeatIfPending();

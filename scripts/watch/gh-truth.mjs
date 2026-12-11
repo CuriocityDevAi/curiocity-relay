@@ -13,6 +13,7 @@
 //      MBP 로컬 launchctl/러너 폴더로 판정하지 않는다. MBP CI 러너 꺼짐 = 정상(12-11 20:46 Kyu 가 끔).
 //   3. ■주의 에 blocked claim — 48h 넘은 옛 claim(stale-auto · orphan 장기) 은 숨김.
 //   4. 머리 한 줄 "데이터 출처: GitHub · 기준 HH:MM WIB".
+//   5. (M1-1211-J) fetch 는 5분에 1번 · 화면 새로고침은 로컬 사본만 · heartbeat 나이는 "사본을 받은 시각" 기준.
 //
 // 순수 함수(judge*/compute*/render*)는 단위 테스트 대상 · IO 는 refreshGhTruth 하나에 모음.
 
@@ -22,6 +23,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 export const STATUS_REFS = ['main', 'runner-status', 'ci-watch-state'];
+// 두 임계의 나이 = 사본 받은 시각(fetch.okAt) − heartbeat 시각 → fetch 간격(5분)이 나이에 안 섞여 오판 없음 (감지만 최대 5분 늦음).
 export const AIR_HB_STALE_MIN = 10;      // runner-status push 주기 2분 · 10분 = 5회 연속 누락
 export const IMAC_HB_STALE_MIN = 12;     // ci-box heartbeat ~5분 × 2 + pull 여유 (tower 기존 HB_STALE_MIN 과 같음)
 export const BLOCKED_CLAIM_MAX_H = 48;   // 러너 stale-auto(STALE_STARTED_MS) 와 같은 48h
@@ -69,8 +71,9 @@ export function pickGhAllJson(runnerStatusJson, ciWatchStateJson) {
 export function judgeAirRunner({ ghAllJson, fetch, nowMs }) {
   const version = ghAllJson?.runner || null;
   const atMs = toMs(ghAllJson?.at);
-  const hbAgeMin = atMs != null ? Math.max(0, Math.round((nowMs - atMs) / 60_000)) : null;
   const fetchOk = fetch?.ok === true;
+  const refMs = fetchOk && fetch.okAt ? fetch.okAt : nowMs;
+  const hbAgeMin = atMs != null ? Math.max(0, Math.round((refMs - atMs) / 60_000)) : null;
   if (!fetchOk || atMs == null) {
     const lastOk = fetch?.okAt ? fmtWib(fetch.okAt) : null;
     const when = lastOk ? `마지막 성공 ${lastOk}` : (fetch?.attemptAt ? `시도 ${fmtWib(fetch.attemptAt)}` : '미조회');
@@ -92,7 +95,7 @@ export function judgeImacCi({ imacJson, fetch, nowMs, thresholdMin = IMAC_HB_STA
   if (tsMs == null || fetch?.ok !== true) {
     return { state: 'unknown', hbAgeMin: tsMs != null ? Math.round((nowMs - tsMs) / 60_000) : null, listeners, tsMs };
   }
-  const hbAgeMin = Math.max(0, Math.round((nowMs - tsMs) / 60_000));
+  const hbAgeMin = Math.max(0, Math.round(((fetch.okAt || nowMs) - tsMs) / 60_000));
   if (hbAgeMin >= thresholdMin) return { state: 'stale', hbAgeMin, listeners, tsMs };
   if (listeners === 0) return { state: 'stale', hbAgeMin, listeners, tsMs };
   return { state: 'online', hbAgeMin, listeners, tsMs };
@@ -211,7 +214,7 @@ export function renderSourceLine({ fetch, airJudge, nowMs }) {
   return parts.join(' · ');
 }
 
-// ── IO: GitHub ref fetch + 읽기 (30초 간격) ───────────────────────────────
+// ── IO: GitHub ref fetch + 읽기 (기본 5분 간격) ───────────────────────────
 
 const _st = {
   fetch: { ok: null, okAt: null, attemptAt: null },
@@ -222,7 +225,21 @@ const _st = {
   inflight: null,
 };
 
-const REFRESH_MS = 30_000;
+export const DEFAULT_FETCH_SEC = 300;
+export const MIN_FETCH_SEC = 60;       // 환경변수로도 이보다 자주 받지 않는다.
+export const MANUAL_DEDUPE_MS = 60_000; // r 키: 마지막 fetch 60초 안이면 무시.
+
+/** TOWER_GH_FETCH_SEC → fetch 간격(ms). 없거나 숫자가 아니면 300초 · 하한 60초. */
+export function fetchIntervalMs(env = process.env) {
+  const sec = Number(env.TOWER_GH_FETCH_SEC);
+  if (!Number.isFinite(sec) || sec <= 0) return DEFAULT_FETCH_SEC * 1000;
+  return Math.max(MIN_FETCH_SEC, sec) * 1000;
+}
+
+async function gitFetchRefs(repoRoot) {
+  const refspecs = STATUS_REFS.map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+  await execFileAsync('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', ...refspecs], { timeout: 20_000 });
+}
 
 async function gitShowJsonAsync(repoRoot, ref, path) {
   try {
@@ -264,22 +281,24 @@ async function readClaimsAsync(repoRoot) {
 }
 
 /**
- * GitHub 에서 main · runner-status · ci-watch-state 를 fetch 하고 1차 출처를 다시 읽는다.
- * 30초 간격 · 실패해도 throw 하지 않음 (fetch.ok=false 로 기록 → 화면 "확인 불가").
+ * GitHub 에서 main · runner-status · ci-watch-state 를 한 번의 fetch 로 받고 1차 출처를 다시 읽는다.
+ * tower 의 유일한 git fetch 지점. 타이머 없음 — tower tick 이 부를 때만(= 실행 중일 때만).
+ * 간격 안이면 메모리의 사본만 돌려준다. manual(r 키)=true 면 60초만 지나면 즉시 1회.
+ * 실패해도 throw 하지 않음 (fetch.ok=false 로 기록 → 화면 "확인 불가").
  */
-export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), force = false } = {}) {
-  if (!force && _st.fetch.attemptAt && nowMs - _st.fetch.attemptAt < REFRESH_MS) return getGhTruth();
+export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = false, fetchRefs = gitFetchRefs } = {}) {
   if (_st.inflight) return _st.inflight;
+  const minGapMs = manual ? MANUAL_DEDUPE_MS : fetchIntervalMs();
+  if (_st.fetch.attemptAt && nowMs - _st.fetch.attemptAt < minGapMs) return getGhTruth();
   _st.fetch.attemptAt = nowMs;
   _st.inflight = (async () => {
     let ok = false;
     try {
-      const refspecs = STATUS_REFS.map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
-      await execFileAsync('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', ...refspecs], { timeout: 20_000 });
+      await fetchRefs(repoRoot);
       ok = true;
     } catch { ok = false; }
     _st.fetch.ok = ok;
-    if (ok) _st.fetch.okAt = Date.now();
+    if (ok) _st.fetch.okAt = nowMs;
     const [rs, cws, imac, claims] = await Promise.all([
       gitShowJsonAsync(repoRoot, 'origin/runner-status', 'all.json'),
       gitShowJsonAsync(repoRoot, 'origin/ci-watch-state', 'state.json'),

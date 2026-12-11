@@ -59,8 +59,6 @@ import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _Q
 // v1.42 (M2-1207-E): SPINNER_WAIT_STEPS import — _spinnerActive 판정 표.
 // v1.47 (M3-1207-H): computeAutoReqState import — 자동 상태 판정 · f=실기 대기만.
 import { collectReqsData, renderReqsSection, renderUnifiedReqRow, computeAutoReqState, computeShownReqsCount, sortReqs, REQS_DEFAULT_ROWS, SPINNER_WAIT_STEPS } from './watch/reqs-view.mjs';
-// v1.33 (M0-1202-E · R5): r 키 즉시 반응 — git fetch 인터벌 가드 리셋.
-import { resetFetchGuard } from './watch/sources-git.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
 import {
   refreshGhTruth, getGhTruth, judgeAirRunner, judgeImacCi, applyMachineTruth,
@@ -1695,6 +1693,7 @@ let countdownTimer = null;
 let refreshTimer = null;
 let isRendering = false;
 let lastForceRefreshMs = 0;
+let ghFetchManual = false; // r 키 → 다음 tick 의 refreshGhTruth 1회만 manual
 // M2-1203-E: 검색 오버레이 열림 여부 — spinnerTickRender / tick / countdown 에서 메인 화면 그리기 차단
 let _searchModeActive = false;
 
@@ -1830,7 +1829,9 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   // v1.49 (M1-1211-I): Air 러너 · iMac CI · claims 는 GitHub 1차 출처로 판정.
   //   MBP 에 남은 옛 로컬 all.json 으로 "러너 응답 없음"/"iMac 러너 OFF" 를 단정하던 문제 제거.
   //   GitHub 에 all.json 이 아예 없을 때만 로컬 폴백(내용 표시용) · 판정은 airJudge 가 "확인 불가".
-  const gh = await refreshGhTruth(REPO_ROOT).catch(() => getGhTruth());
+  const manualFetch = ghFetchManual;
+  ghFetchManual = false;
+  const gh = await refreshGhTruth(REPO_ROOT, { manual: manualFetch }).catch(() => getGhTruth());
   const truthNowMs = Date.now();
   const airJudge = judgeAirRunner({ ghAllJson: gh.allJson, fetch: gh.fetch, nowMs: truthNowMs });
   const imacJudge = judgeImacCi({ imacJson: gh.imacJson, fetch: gh.fetch, nowMs: truthNowMs });
@@ -1867,7 +1868,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   //   GitHub 확인 불가면 "끊김" 단정 대신 경보 없음 (머리 출처 줄이 확인 불가 표시).
   const imacHbAlerts = imacJudge.state === 'unknown'
     ? []
-    : computeImacHbAlerts(gh.imacJson, truthNowMs, { bestTsIso: gh.imacJson?.ts || null });
+    : computeImacHbAlerts(gh.imacJson, gh.fetch.okAt, { bestTsIso: gh.imacJson?.ts || null }); // 나이 = 사본 받은 시각 기준
   // v1.49 (M1-1211-I): ■주의 에 blocked claim (48h 넘은 옛 claim · stale-auto 숨김).
   const blockedClaimAlerts = computeBlockedClaimAlerts(gh.claims, truthNowMs);
 
@@ -2843,10 +2844,9 @@ if (_argv1 && (
   function forceRefresh() {
     if (isRendering) return;
     if (refreshTimer) clearTimeout(refreshTimer);
-    // r 키: GitHub 캐시 무시 + git fetch 가드 리셋 → 다음 틱에서 origin/main 즉시 재fetch.
-    // (R5: 원장 변화가 30초 가드에 묶여 즉시 반영되지 않던 문제 수정)
+    // r 키: GitHub 캐시 무시 + git fetch 즉시 1회 (마지막 fetch 60초 안이면 refreshGhTruth 가 무시).
     ghIgnoreCache = true;
-    try { resetFetchGuard(); } catch {}
+    ghFetchManual = true;
     tick(fullMode).catch(() => {}).finally(scheduleNext);
   }
 
