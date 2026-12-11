@@ -1,2 +1,3 @@
 {"ts":"2026-11-30T12:03:36.229Z","id":"R0-1130-Y","hub":"r0","event":"queued","model":"sonnet"}
 {"ts":"2026-11-30T12:03:44.605Z","id":"R0-1130-Y","hub":"?","event":"started"}
+{"ts":"2026-12-11T13:46:10.190Z","id":"R0-1130-Y","hub":"r0","event":"blocked","reason":"oke"}
