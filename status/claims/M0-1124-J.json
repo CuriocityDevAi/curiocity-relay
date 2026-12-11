@@ -1,7 +1,8 @@
 {
   "id": "M0-1124-J",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-11-24T11:47:08.176Z",
-  "note": "runner-v8.1 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1124-J.log"
+  "state": "blocked",
+  "at": "2026-12-11T09:30:12.126Z",
+  "note": "runner-v8.11.7 orphan-recover · 리포트 없음 · elapsed=24343m · orphan",
+  "blocked_by": "oke"
 }
