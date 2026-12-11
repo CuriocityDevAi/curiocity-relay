@@ -1,7 +1,8 @@
 {
   "id": "M2-1118-V",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-11-18T16:24:53.734Z",
-  "note": "runner-v7.4 · bg · model=sonnet · source=hub-default · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1118-V.log"
+  "state": "blocked",
+  "at": "2026-12-11T09:31:11.403Z",
+  "note": "stale-auto · started 545h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-18T16:24:53.734Z · 원 note: runner-v7.4 · bg · model=sonnet · source=hub-default · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1118-V.log",
+  "blocked_by": "oke"
 }
