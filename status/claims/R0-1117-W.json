@@ -1,7 +1,8 @@
 {
   "id": "R0-1117-W",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-11-17T09:23:14.538Z",
-  "note": "runner-v7.3 · cmux-split · model=sonnet · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1117-W.log"
+  "state": "blocked",
+  "at": "2026-12-11T13:45:54.707Z",
+  "note": "stale-auto · started 580h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-17T09:23:14.538Z · 원 note: runner-v7.3 · cmux-split · model=sonnet · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1117-W.log",
+  "blocked_by": "oke"
 }
