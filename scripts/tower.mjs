@@ -61,7 +61,7 @@ import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _Q
 import { collectReqsData, renderReqsSection, renderUnifiedReqRow, computeAutoReqState, computeShownReqsCount, sortReqs, REQS_DEFAULT_ROWS, SPINNER_WAIT_STEPS } from './watch/reqs-view.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
 import {
-  refreshGhTruth, getGhTruth, judgeAirRunner, judgeImacCi, applyMachineTruth,
+  refreshGhTruth, getGhTruth, readLocalAir, fetchIntervalMs, sourceLineIsWarn, judgeAirRunner, judgeImacCi, applyMachineTruth,
   computeBlockedClaimAlerts, renderSourceLine,
 } from './watch/gh-truth.mjs';
 
@@ -91,10 +91,12 @@ const THIS_FILE_REAL = (() => { try { return realpathSync(THIS_FILE); } catch { 
 
 const LOCAL_REFRESH_MS = 3_000;              // 화면 갱신 · 로컬 전용 · GitHub 호출 없음
 const GH_QUEUE_REFRESH_MS = 30_000;          // GitHub 대기열+클라우드 조회 간격
-const GH_IDLE_REFRESH_MS = 5 * 60_000;       // 러너 전부 idle 시 GitHub 간격 (5분)
+const GH_IDLE_REFRESH_MS = 5 * 60_000;       // (M1-1212-D 이후 자동 주기를 켠 경우에만 쓰임)
 const RATE_LIMIT_SLOW_THRESHOLD = 500;        // rate_limit 잔여 < 500 → GH_IDLE_REFRESH_MS
 const CLOUD_DAILY_LIMIT = 5;
-const CI_LAST_CACHE_MS = 120_000;             // gh run list 2분 캐시
+const CI_LAST_CACHE_MS = 120_000;             // gh run list 캐시 — 자동 끔이면 r 키 전까지 유지 (ghCacheMs)
+// M1-1212-D: GitHub 호출은 기동 1회 + r 키뿐. TOWER_GH_FETCH_SEC 를 켠 경우만 자동 주기.
+const ghCacheMs = (baseMs) => (fetchIntervalMs() > 0 ? baseMs : Infinity);
 // heartbeat 주기 ~5분의 2배 + git pull 지연 여유 → 12분
 export const HB_STALE_MIN = 12;
 
@@ -318,7 +320,7 @@ async function fetchBusyPromptId(repo, prNum) {
   if (!repo || !prNum) return null;
   const key = `${repo}:${prNum}`;
   const cached = busyPrPromptCache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < BUSY_CACHE_MS) return cached.promptId;
+  if (cached && Date.now() - cached.fetchedAt < ghCacheMs(BUSY_CACHE_MS)) return cached.promptId;
 
   // prPromptCache 에 이미 있으면 기본값으로 사용
   let promptId = lookupPrPrompt(repo, String(prNum)) || null;
@@ -998,7 +1000,7 @@ function _isMarkerWorkflow(run) {
 
 async function fetchLastCiGh(repo) {
   const cached = lastCiGhCache.get(repo);
-  if (cached && Date.now() - cached.fetchedAt < CI_LAST_CACHE_MS) return cached.data;
+  if (cached && Date.now() - cached.fetchedAt < ghCacheMs(CI_LAST_CACHE_MS)) return cached.data;
   try {
     const { stdout } = await execFileAsync(
       'gh', ['run', 'list', '--repo', repo, '--status', 'completed', '--limit', '10',
@@ -1716,6 +1718,10 @@ const KEY_REFRESH_COOLDOWN_MS = 10_000;
 
 function fmtCountdownLine(remainSec, fullMode, ghAgeStr, rateLimitWarn) {
   const extra = fullMode ? '' : '  --full: 전체 목록';
+  if (remainSec === null) {
+    const ghPart0 = ghAgeStr ? `  \x1b[2m${ghAgeStr}\x1b[0m` : '';
+    return `\x1b[2m  로컬 3초 | GitHub 자동 갱신 꺼짐 | r 지금 GitHub 에서 새로 · q 종료${extra}\x1b[0m${ghPart0}`;
+  }
   const ghPart = ghAgeStr ? `  \x1b[2m${ghAgeStr}\x1b[0m` : '';
   const rlPart = rateLimitWarn ? `  \x1b[33m${rateLimitWarn}\x1b[0m` : '';
   return `\x1b[2m  로컬 3초 | GH큐 갱신 ${remainSec}초 | r GH캐시무시+즉시 · q 종료${extra}\x1b[0m${ghPart}${rlPart}`;
@@ -1725,7 +1731,7 @@ function startCountdownTimer(fullMode, ghAgeStr, rateLimitWarn) {
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
     if (isRendering || _searchModeActive || _mainDetailActive) return;
-    const remain = Math.max(0, Math.round((nextGhRefreshMs - Date.now()) / 1000));
+    const remain = Number.isFinite(nextGhRefreshMs) ? Math.max(0, Math.round((nextGhRefreshMs - Date.now()) / 1000)) : null;
     process.stdout.write('\x1b[1A\r\x1b[2K' + fmtCountdownLine(remain, fullMode, ghAgeStr, rateLimitWarn) + '\n');
   }, 1000);
 }
@@ -1804,11 +1810,16 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   const allRunnersIdle = localStates.every(s => !s.running);
 
   // === 2. GitHub 대기열+클라우드 (30초 or idle 시 5분) ===
-  const ghInterval = rateLimitRemaining < RATE_LIMIT_SLOW_THRESHOLD
-    ? GH_IDLE_REFRESH_MS
-    : (allRunnersIdle ? GH_IDLE_REFRESH_MS : GH_QUEUE_REFRESH_MS);
+  // M1-1212-D: 자동 주기 기본 끔(ghInterval=0) — 기동 첫 조회 + r 키(ghIgnoreCache)만 GitHub 호출.
+  const autoMs = fetchIntervalMs();
+  const ghInterval = autoMs > 0
+    ? (rateLimitRemaining < RATE_LIMIT_SLOW_THRESHOLD
+      ? GH_IDLE_REFRESH_MS
+      : (allRunnersIdle ? GH_IDLE_REFRESH_MS : GH_QUEUE_REFRESH_MS))
+    : 0;
 
-  if (ghIgnoreCache || Date.now() - ghDataFetchedAt > ghInterval) {
+  if (ghIgnoreCache || ghDataFetchedAt === 0 || (ghInterval > 0 && Date.now() - ghDataFetchedAt > ghInterval)) {
+    if (ghIgnoreCache) { lastCiGhCache.clear(); busyPrPromptCache.clear(); }
     ghIgnoreCache = false;
     try {
       const freshData = await fetchGhQueueAndCloud();
@@ -1835,8 +1846,14 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   const truthNowMs = Date.now();
   const airJudge = judgeAirRunner({ ghAllJson: gh.allJson, fetch: gh.fetch, nowMs: truthNowMs });
   const imacJudge = judgeImacCi({ imacJson: gh.imacJson, fetch: gh.fetch, nowMs: truthNowMs });
-  const sourceLine = renderSourceLine({ fetch: gh.fetch, airJudge, nowMs: truthNowMs });
-  const allJsonBase = gh.allJson || readAllJson();
+  // M1-1212-D: Air(러너 호스트)면 Air 러너 상태 1차 출처 = 로컬 status-wt/all.json (실시간)
+  const localAir = readLocalAir({ nowMs: truthNowMs });
+  const airJudgeFinal = localAir.isAir
+    ? judgeAirRunner({ ghAllJson: localAir.allJson, fetch: { ok: true, okAt: truthNowMs, attemptAt: truthNowMs }, nowMs: truthNowMs })
+    : airJudge;
+  const sourceLine = renderSourceLine({ fetch: gh.fetch, airJudge: airJudgeFinal, nowMs: truthNowMs, localAir: localAir.isAir });
+  const sourceLineWarn = sourceLineIsWarn({ fetch: gh.fetch, nowMs: truthNowMs });
+  const allJsonBase = (localAir.isAir ? localAir.allJson : gh.allJson) || readAllJson();
   const allJson = allJsonBase
     ? { ...allJsonBase, ci_runners: applyMachineTruth(allJsonBase.ci_runners, imacJudge) }
     : allJsonBase;
@@ -1853,7 +1870,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   // err_tail 은 허용 목록 방식으로 직접 판정 → computeRunnerAlerts 에는 넘기지 않음
   // M1-1211-I: heartbeat_timeout("러너 응답 없음") 은 GitHub 로 확인된 stale 일 때만 — 확인 불가면 at 제거.
   const allJsonNoErr = allJson
-    ? { ...allJson, err_tail: '', ...(airJudge.state === 'stale' ? {} : { at: null }) }
+    ? { ...allJson, err_tail: '', ...(airJudgeFinal.state === 'stale' ? {} : { at: null }) }
     : allJson;
   const { alerts: rawRunnerAlerts, aheadSinceMs: newAheadSinceMs } = computeRunnerAlerts(allJsonNoErr, {
     aheadSinceMs,
@@ -2149,9 +2166,10 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
     mbpPT: mbpPTCount,
     imacPR: imacPRCount,
     imacPT: imacPTCount,
-    airJudge,
+    airJudge: airJudgeFinal,
     imacJudge,
     sourceLine,
+    sourceLineWarn,
     _ghInterval: ghInterval,
     _ghAgeStr: ghAgeStr,
     _rateLimitWarn: rateLimitWarn,

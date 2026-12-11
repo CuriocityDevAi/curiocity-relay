@@ -13,12 +13,17 @@
 //      MBP 로컬 launchctl/러너 폴더로 판정하지 않는다. MBP CI 러너 꺼짐 = 정상(12-11 20:46 Kyu 가 끔).
 //   3. ■주의 에 blocked claim — 48h 넘은 옛 claim(stale-auto · orphan 장기) 은 숨김.
 //   4. 머리 한 줄 "데이터 출처: GitHub · 기준 HH:MM WIB".
-//   5. (M1-1211-J) fetch 는 5분에 1번 · 화면 새로고침은 로컬 사본만 · heartbeat 나이는 "사본을 받은 시각" 기준.
+//   5. (M1-1211-J) 화면 새로고침은 로컬 사본만 · heartbeat 나이는 "사본을 받은 시각" 기준.
+//   6. (M1-1212-D) fetch = tower 기동 직후 1회 + r 키(10초 중복 무시)뿐 · 자동 주기 기본 끔(TOWER_GH_FETCH_SEC 로 켬)
+//      Air(러너 호스트)에서는 Air 러너 상태 1차 출처 = 로컬 ~/.hub-runner/status-wt/all.json(실시간).
 //
 // 순수 함수(judge*/compute*/render*)는 단위 테스트 대상 · IO 는 refreshGhTruth 하나에 모음.
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readFileSync } from 'node:fs';
+import { homedir, hostname as osHostname } from 'node:os';
+import { join } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 
@@ -197,21 +202,65 @@ export function computeBlockedClaimAlerts(claims, nowMs, { maxAgeH = BLOCKED_CLA
 }
 
 /**
- * 머리 한 줄 — "데이터 출처: GitHub · 기준 HH:MM WIB (N분 전)".
- * fetch 실패 시 "데이터 출처: GitHub · 확인 불가(마지막 성공 HH:MM)".
+ * 머리 한 줄 — `데이터: GitHub 12초 전 (r=새로) · Air 러너 로컬 실시간`.
+ *   - 나이는 매 화면 tick 마다 현재 시각으로 다시 계산 (사본을 받은 시각 기준)
+ *   - fetch 실패: `데이터: GitHub 확인 불가(마지막 성공 HH:MM) (r=새로)`
+ *   - Air 에서 실행 중(localAir) → `Air 러너 로컬 실시간` · 아니면 GitHub 사본의 `Air 러너 갱신 HH:MM WIB`
+ * 60초 넘으면 렌더러가 노랑으로 칠함 (sourceLineIsWarn).
  */
-export function renderSourceLine({ fetch, airJudge, nowMs }) {
+export function fmtAge(sec) {
+  const s = Math.max(0, Math.round(sec));
+  return s < 120 ? `${s}초 전` : `${Math.round(s / 60)}분 전`;
+}
+
+export function renderSourceLine({ fetch, airJudge, nowMs, localAir = false }) {
   const ok = fetch?.ok === true;
   const parts = [];
   if (ok && fetch.okAt) {
-    const ageMin = Math.max(0, Math.round((nowMs - fetch.okAt) / 60_000));
-    parts.push(`데이터 출처: GitHub · 기준 ${fmtWib(fetch.okAt)} WIB (${ageMin}분 전)`);
+    parts.push(`데이터: GitHub ${fmtAge((nowMs - fetch.okAt) / 1000)} (r=새로)`);
   } else {
     const last = fetch?.okAt ? `마지막 성공 ${fmtWib(fetch.okAt)}` : '성공 기록 없음';
-    parts.push(`데이터 출처: GitHub · 확인 불가(${last})`);
+    parts.push(`데이터: GitHub 확인 불가(${last}) (r=새로)`);
   }
-  if (airJudge?.atMs) parts.push(`Air 러너 갱신 ${fmtWib(airJudge.atMs)} WIB`);
+  if (localAir) parts.push('Air 러너 로컬 실시간');
+  else if (airJudge?.atMs) parts.push(`Air 러너 갱신 ${fmtWib(airJudge.atMs)} WIB`);
   return parts.join(' · ');
+}
+
+/** 머리 줄을 노랑으로 칠할지 — 확인 불가 · 60초 넘은 사본. */
+export function sourceLineIsWarn({ fetch, nowMs }) {
+  if (fetch?.ok !== true || !fetch.okAt) return true;
+  return (nowMs - fetch.okAt) > STALE_WARN_SEC * 1000;
+}
+export const STALE_WARN_SEC = 60;
+
+// ── Air(러너 호스트) 판별 · 로컬 실시간 출처 ─────────────────────────────
+
+export const LOCAL_ALL_JSON = join(homedir(), '.hub-runner', 'status-wt', 'all.json');
+
+function defaultPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+
+/**
+ * 이 기기가 Air(러너 호스트)인지 판별하고, 맞으면 로컬 all.json 을 돌려준다.
+ * 판정: 호스트명이 AIR 로 시작  또는  로컬 all.json 의 러너 pid 가 살아 있고 `at` 이 10분 안.
+ * @returns {{isAir:true, allJson:object, by:'hostname'|'pid'} | {isAir:false}}
+ */
+export function readLocalAir({
+  nowMs = Date.now(), hostname = osHostname(), path = LOCAL_ALL_JSON,
+  readText = (p) => readFileSync(p, 'utf8'), pidAlive = defaultPidAlive,
+} = {}) {
+  let allJson = null;
+  try { allJson = JSON.parse(readText(path)); } catch { allJson = null; }
+  if (!allJson || typeof allJson !== 'object') return { isAir: false };
+  const byHost = /^air/i.test(String(hostname || ''));
+  const atMs = toMs(allJson.at);
+  const fresh = atMs != null && nowMs - atMs < AIR_HB_STALE_MIN * 60_000;
+  const byPid = fresh && pidAlive(allJson.pid);
+  if (!byHost && !byPid) return { isAir: false };
+  return { isAir: true, allJson: { ...allJson, _source: 'local:status-wt' }, by: byHost ? 'hostname' : 'pid' };
 }
 
 // ── IO: GitHub ref fetch + 읽기 (기본 5분 간격) ───────────────────────────
@@ -225,20 +274,21 @@ const _st = {
   inflight: null,
 };
 
-export const DEFAULT_FETCH_SEC = 300;
-export const MIN_FETCH_SEC = 60;       // 환경변수로도 이보다 자주 받지 않는다.
-export const MANUAL_DEDUPE_MS = 60_000; // r 키: 마지막 fetch 60초 안이면 무시.
+export const DEFAULT_FETCH_SEC = 0;     // 자동 주기 fetch 기본 끔 — 기동 1회 + r 키만
+export const MIN_FETCH_SEC = 60;       // 환경변수로 켜도 이보다 자주 받지 않는다.
+export const MANUAL_DEDUPE_MS = 10_000; // r 키: 마지막 fetch 10초 안이면 무시.
+export const BOOT_WAIT_MS = 5_000;      // 기동 fetch 최대 대기 — 넘으면 "확인 불가" 로 그림.
 
-/** TOWER_GH_FETCH_SEC → fetch 간격(ms). 없거나 숫자가 아니면 300초 · 하한 60초. */
+/** TOWER_GH_FETCH_SEC → 자동 fetch 간격(ms). 없거나 숫자가 아니거나 0 이하면 0(끔) · 켜면 하한 60초. */
 export function fetchIntervalMs(env = process.env) {
   const sec = Number(env.TOWER_GH_FETCH_SEC);
   if (!Number.isFinite(sec) || sec <= 0) return DEFAULT_FETCH_SEC * 1000;
   return Math.max(MIN_FETCH_SEC, sec) * 1000;
 }
 
-async function gitFetchRefs(repoRoot) {
+async function gitFetchRefs(repoRoot, { timeoutMs = 20_000 } = {}) {
   const refspecs = STATUS_REFS.map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
-  await execFileAsync('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', ...refspecs], { timeout: 20_000 });
+  await execFileAsync('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', ...refspecs], { timeout: timeoutMs });
 }
 
 async function gitShowJsonAsync(repoRoot, ref, path) {
@@ -283,18 +333,30 @@ async function readClaimsAsync(repoRoot) {
 /**
  * GitHub 에서 main · runner-status · ci-watch-state 를 한 번의 fetch 로 받고 1차 출처를 다시 읽는다.
  * tower 의 유일한 git fetch 지점. 타이머 없음 — tower tick 이 부를 때만(= 실행 중일 때만).
- * 간격 안이면 메모리의 사본만 돌려준다. manual(r 키)=true 면 60초만 지나면 즉시 1회.
+ * 첫 호출(기동) = 무조건 1회 · 최대 5초 기다림(넘기면 ok=false → "확인 불가"로 첫 화면).
+ * 그 뒤에는 자동 fetch 없음(TOWER_GH_FETCH_SEC 로 켠 경우만 그 간격) — 메모리 사본만 돌려준다.
+ * manual(r 키)=true 면 마지막 시도로부터 10초만 지나면 즉시 1회.
  * 실패해도 throw 하지 않음 (fetch.ok=false 로 기록 → 화면 "확인 불가").
  */
 export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = false, fetchRefs = gitFetchRefs } = {}) {
   if (_st.inflight) return _st.inflight;
-  const minGapMs = manual ? MANUAL_DEDUPE_MS : fetchIntervalMs();
-  if (_st.fetch.attemptAt && nowMs - _st.fetch.attemptAt < minGapMs) return getGhTruth();
+  const boot = !_st.fetch.attemptAt;
+  if (!boot) {
+    const autoMs = fetchIntervalMs();
+    const gap = nowMs - _st.fetch.attemptAt;
+    if (manual ? gap < MANUAL_DEDUPE_MS : (autoMs <= 0 || gap < autoMs)) return getGhTruth();
+  }
   _st.fetch.attemptAt = nowMs;
   _st.inflight = (async () => {
     let ok = false;
     try {
-      await fetchRefs(repoRoot);
+      if (boot) {
+        let timer;
+        const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('boot-timeout')), BOOT_WAIT_MS); });
+        try { await Promise.race([fetchRefs(repoRoot, { timeoutMs: BOOT_WAIT_MS }), timeout]); } finally { clearTimeout(timer); }
+      } else {
+        await fetchRefs(repoRoot);
+      }
       ok = true;
     } catch { ok = false; }
     _st.fetch.ok = ok;

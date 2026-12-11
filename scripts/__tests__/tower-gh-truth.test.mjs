@@ -16,6 +16,7 @@ import {
   pickGhAllJson, judgeAirRunner, judgeImacCi, applyMachineTruth,
   claimOriginMs, computeBlockedClaimAlerts, renderSourceLine, fmtWib,
   refreshGhTruth, _setGhTruthForTest, fetchIntervalMs, STATUS_REFS,
+  readLocalAir, sourceLineIsWarn, fmtAge, MANUAL_DEDUPE_MS, BOOT_WAIT_MS,
 } from '../watch/gh-truth.mjs';
 import { renderLayout, buildMachineState } from '../watch/ci-watch-render.mjs';
 import { computeRunnerAlerts } from '../watch/runner-alerts.mjs';
@@ -182,13 +183,13 @@ describe('M1-1211-I REQ3 · ■주의 blocked claim · 48h 숨김', () => {
 });
 
 describe('M1-1211-I REQ5 · 머리 데이터 출처 줄 + renderLayout', () => {
-  it('fetch 성공: "데이터 출처: GitHub · 기준 20:49 WIB (0분 전) · Air 러너 갱신 20:48 WIB"', () => {
+  it('fetch 성공: "데이터: GitHub 20초 전 (r=새로) · Air 러너 갱신 20:48 WIB"', () => {
     const air = judgeAirRunner({ ghAllJson: GH_RS, fetch: FETCH_OK, nowMs: NOW });
     assert.equal(renderSourceLine({ fetch: FETCH_OK, airJudge: air, nowMs: NOW }),
-      `데이터 출처: GitHub · 기준 ${fmtWib(FETCH_OK.okAt)} WIB (0분 전) · Air 러너 갱신 20:48 WIB`);
+      '데이터: GitHub 20초 전 (r=새로) · Air 러너 갱신 20:48 WIB');
   });
   it('fetch 실패: "확인 불가(마지막 성공 17:50)"', () => {
-    assert.match(renderSourceLine({ fetch: FETCH_FAIL, airJudge: null, nowMs: NOW }), /^데이터 출처: GitHub · 확인 불가\(마지막 성공 17:50\)$/);
+    assert.match(renderSourceLine({ fetch: FETCH_FAIL, airJudge: null, nowMs: NOW }), /^데이터: GitHub 확인 불가\(마지막 성공 17:50\) \(r=새로\)$/);
   });
 
   const baseData = (over) => ({
@@ -206,7 +207,7 @@ describe('M1-1211-I REQ5 · 머리 데이터 출처 줄 + renderLayout', () => {
     })).map(strip);
     assert.match(lines[0], /runner v8\.11\.7  heartbeat 2분전/);
     assert.doesNotMatch(lines[0], /v8\.11\.5|1076/);
-    assert.match(lines[1], /^  데이터 출처: GitHub · 기준 /);
+    assert.match(lines[1], /^  데이터: GitHub 20초 전 \(r=새로\)/);
     assert.ok(lines.some(l => l.includes('■ M2-1211-C blocked')), '주의에 blocked claim');
     assert.ok(lines.some(l => l.includes('꺼짐(정상)')), 'MBP 꺼짐(정상)');
     assert.ok(!lines.some(l => /\bOFF\b/.test(l)), 'OFF 오표시 없음');
@@ -265,34 +266,36 @@ describe('M1-1211-J · fetch 는 5분에 1번 · 한 번에 3 ref', () => {
     return calls;
   }
 
-  it('간격 기본 300초 · 환경변수 조절 · 하한 60초', () => {
-    assert.equal(fetchIntervalMs({}), 300_000);
+  it('자동 주기 기본 0(끔) · 환경변수로 켜면 하한 60초', () => {
+    assert.equal(fetchIntervalMs({}), 0);
+    assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: 'abc' }), 0);
+    assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: '0' }), 0);
     assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: '600' }), 600_000);
     assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: '5' }), 60_000);
-    assert.equal(fetchIntervalMs({ TOWER_GH_FETCH_SEC: 'abc' }), 300_000);
   });
 
-  it('시간당 상한: 자동 12회 · r 키를 계속 눌러도 60회', async () => {
+  it('시간당: 자동 끔 = 기동 1회뿐 · r 을 5초마다 눌러도 10초에 1회(최대 360)', async () => {
     const prev = process.env.TOWER_GH_FETCH_SEC;
     delete process.env.TOWER_GH_FETCH_SEC;
     try {
-      assert.equal(await runHour(), 12);
-      assert.equal(await runHour({ manualEveryTick: true }), 60);
+      assert.equal(await runHour(), 1);
+      assert.equal(await runHour({ manualEveryTick: true }), 360, 'r 연타 상한 = 10초에 1회');
     } finally {
       if (prev !== undefined) process.env.TOWER_GH_FETCH_SEC = prev;
     }
   });
 
-  it('r 키: 60초 지나면 즉시 1회 · 60초 안 중복은 무시', async () => {
+  it('r 키: 10초 지나면 즉시 1회 · 10초 안 중복은 무시 · 자동 호출 없음', async () => {
     _setGhTruthForTest();
     let calls = 0;
     const fetchRefs = async () => { calls += 1; };
     const at = (sec, manual) => refreshGhTruth(NO_REPO, { nowMs: NOW + sec * 1000, manual, fetchRefs });
-    await at(0, false);
-    await at(30, true);  assert.equal(calls, 1);
-    await at(61, false); assert.equal(calls, 1);
-    await at(61, true);  assert.equal(calls, 2);
-    await at(90, true);  assert.equal(calls, 2);
+    await at(0, false);   assert.equal(calls, 1, '기동 fetch');
+    await at(5, true);    assert.equal(calls, 1, '10초 안 r 무시');
+    await at(3600, false); assert.equal(calls, 1, '자동 호출 없음');
+    await at(3600, true); assert.equal(calls, 2);
+    await at(3609, true); assert.equal(calls, 2);
+    await at(3611, true); assert.equal(calls, 3);
     _setGhTruthForTest();
   });
 
@@ -332,5 +335,99 @@ describe('M1-1211-J · 실 홈 ~/.hub-runner 링크 보호 (임시 디렉터리�
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('M1-1212-D · 기동 즉시 fetch + r 즉시 · 자동 끔 · Air 로컬 실시간', () => {
+  const NO_REPO = join(tmpdir(), 'tower-gh-truth-no-such-repo');
+
+  it('기동 fetch 가 끝난 뒤에야 첫 사본이 돌아온다 (okAt 기록)', async () => {
+    _setGhTruthForTest();
+    const order = [];
+    const fetchRefs = async () => { await new Promise(r => setTimeout(r, 20)); order.push('fetched'); };
+    const t = await refreshGhTruth(NO_REPO, { nowMs: NOW, fetchRefs });
+    order.push('first-draw');
+    assert.deepEqual(order, ['fetched', 'first-draw']);
+    assert.equal(t.fetch.ok, true); assert.equal(t.fetch.okAt, NOW);
+    _setGhTruthForTest();
+  });
+
+  it('기동 fetch 가 5초 넘게 걸리면 기다리지 않고 "확인 불가" 로 그림', async () => {
+    _setGhTruthForTest();
+    assert.equal(BOOT_WAIT_MS, 5000);
+    const hang = () => new Promise(() => {});
+    const t0 = Date.now();
+    const t = await refreshGhTruth(NO_REPO, { nowMs: NOW, fetchRefs: hang });
+    assert.ok(Date.now() - t0 < 6500);
+    assert.equal(t.fetch.ok, false);
+    assert.match(renderSourceLine({ fetch: t.fetch, airJudge: null, nowMs: NOW }), /확인 불가/);
+    _setGhTruthForTest();
+  });
+
+  it('기동 fetch 실패(throw) → ok=false · r 은 10초 뒤 재시도', async () => {
+    _setGhTruthForTest();
+    let calls = 0;
+    const fetchRefs = async () => { calls += 1; throw new Error('offline'); };
+    const t = await refreshGhTruth(NO_REPO, { nowMs: NOW, fetchRefs });
+    assert.equal(t.fetch.ok, false);
+    await refreshGhTruth(NO_REPO, { nowMs: NOW + 11_000, manual: true, fetchRefs });
+    assert.equal(calls, 2);
+    _setGhTruthForTest();
+  });
+
+  it('r 중복 방지 = 10초', () => { assert.equal(MANUAL_DEDUPE_MS, 10_000); });
+
+  it('TOWER_GH_FETCH_SEC 로 켠 경우만 자동 fetch (하한 60초)', async () => {
+    const prev = process.env.TOWER_GH_FETCH_SEC;
+    process.env.TOWER_GH_FETCH_SEC = '120';
+    try {
+      _setGhTruthForTest();
+      let calls = 0;
+      const fetchRefs = async () => { calls += 1; };
+      for (let t = 0; t <= 600; t += 5) await refreshGhTruth(NO_REPO, { nowMs: NOW + t * 1000, fetchRefs });
+      assert.equal(calls, 6); // 0 · 120 · 240 · 360 · 480 · 600
+    } finally {
+      if (prev === undefined) delete process.env.TOWER_GH_FETCH_SEC; else process.env.TOWER_GH_FETCH_SEC = prev;
+      _setGhTruthForTest();
+    }
+  });
+
+  const FRESH = { at: iso(1), pid: 4242, runner: 'v8.11.7' };
+  it('Air 판별: 호스트명 AIR → 로컬 all.json 이 1차 출처', () => {
+    const r = readLocalAir({ nowMs: NOW, hostname: 'AIR-M1', readText: () => JSON.stringify(FRESH), pidAlive: () => false });
+    assert.equal(r.isAir, true); assert.equal(r.by, 'hostname'); assert.equal(r.allJson._source, 'local:status-wt');
+  });
+  it('Air 판별: 호스트명이 달라도 러너 pid 가 살아 있고 10분 안이면 Air', () => {
+    const r = readLocalAir({ nowMs: NOW, hostname: 'weird', readText: () => JSON.stringify(FRESH), pidAlive: (p) => p === 4242 });
+    assert.equal(r.isAir, true); assert.equal(r.by, 'pid');
+  });
+  it('MBP(호스트 다름 · pid 없음) 또는 옛 all.json → Air 아님 → GitHub', () => {
+    const old = JSON.stringify({ at: iso(1076), pid: 4242 });
+    assert.equal(readLocalAir({ nowMs: NOW, hostname: 'Youngkyus-MacBook-Pro', readText: () => old, pidAlive: () => true }).isAir, false);
+    assert.equal(readLocalAir({ nowMs: NOW, hostname: 'Youngkyus-MacBook-Pro', readText: () => JSON.stringify(FRESH), pidAlive: () => false }).isAir, false);
+    assert.equal(readLocalAir({ nowMs: NOW, hostname: 'AIR-M1', readText: () => { throw new Error('ENOENT'); } }).isAir, false);
+  });
+
+  it('머리 줄 문구: GitHub N초 전 (r=새로) · Air 러너 로컬 실시간', () => {
+    const line = renderSourceLine({ fetch: { ok: true, okAt: NOW - 12_000 }, airJudge: null, nowMs: NOW, localAir: true });
+    assert.equal(line, '데이터: GitHub 12초 전 (r=새로) · Air 러너 로컬 실시간');
+    assert.equal(fmtAge(0), '0초 전'); assert.equal(fmtAge(119), '119초 전'); assert.equal(fmtAge(300), '5분 전');
+  });
+  it('60초 넘으면 노랑(warn) · 이내는 아님 · 확인 불가는 항상 warn', () => {
+    assert.equal(sourceLineIsWarn({ fetch: { ok: true, okAt: NOW - 60_000 }, nowMs: NOW }), false);
+    assert.equal(sourceLineIsWarn({ fetch: { ok: true, okAt: NOW - 61_000 }, nowMs: NOW }), true);
+    assert.equal(sourceLineIsWarn({ fetch: { ok: false, okAt: null }, nowMs: NOW }), true);
+  });
+  it('renderLayout: sourceLineWarn 이면 노랑 · 아니면 dim', () => {
+    const base = { sourceLine: '데이터: GitHub 90초 전 (r=새로) · Air 러너 로컬 실시간' };
+    const mk = (warn) => renderLayout({ ...{ allJson: { ...GH_RS, ci_runners: [] }, runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } }, cloudData: {}, ciAlerts: [], ciDimAlerts: [], timeStr: '20:50', terminalWidth: 140 }, ...base, sourceLineWarn: warn }).join('\n');
+    assert.match(mk(true), /\x1b\[33m[^\n]*데이터: GitHub 90초 전/);
+    assert.doesNotMatch(mk(false), /\x1b\[33m[^\n]*데이터: GitHub 90초 전/);
+  });
+  it('tower.mjs: 자동 주기 기본 끔 · 키 안내에 r 표시 · 기동 첫 조회', () => {
+    const src = readFileSync(new URL('../tower.mjs', import.meta.url), 'utf8');
+    assert.match(src, /ghDataFetchedAt === 0 \|\| \(ghInterval > 0/);
+    assert.match(src, /r 지금 GitHub 에서 새로/);
+    assert.match(src, /KEY_REFRESH_COOLDOWN_MS = 10_000/);
   });
 });

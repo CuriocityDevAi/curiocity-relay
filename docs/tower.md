@@ -35,11 +35,12 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 | MBP CI 러너 | — (12-11 20:46 Kyu 가 끔) | online 아니거나 목록에 없으면 회색 `꺼짐(정상)` (빨간 OFF 아님) |
 | ■주의 blocked claim | `origin/main:status/claims/*.json` state=blocked | 시작 추정 시각(at · `원 at=` · `elapsed=Nm` · ID MMDD 중 가장 이른 값)이 48h 넘으면 숨김 · `stale-auto` 숨김 |
 
-- 머리 둘째 줄: `데이터 출처: GitHub · 기준 HH:MM WIB (N분 전) · Air 러너 갱신 HH:MM WIB`.
-- fetch = `git fetch origin main runner-status ci-watch-state` 한 번에 (`scripts/watch/gh-truth.mjs` `refreshGhTruth` · tower 의 유일한 git fetch). 로컬 all.json 은 GitHub 에 all.json 이 아예 없을 때 내용 표시용 폴백만.
-- 간격 기본 **300초** (`TOWER_GH_FETCH_SEC` · 하한 60초) · tower 실행 중에만 · 화면 새로고침은 로컬 사본만 읽음. `r` 키는 즉시 1회(마지막 fetch 60초 안이면 무시). fetch 가 실패하면 다음 간격(또는 60초 뒤 `r`)에 재시도.
-- 시간당 git fetch: 자동 12회 · `r` 을 계속 눌러도 최대 60회 (tower 1개 기준). tower 의 `gh` API 대기열 조회(30초/5분)는 별개.
-- heartbeat 임계(Air 10분 · iMac 12분)의 나이 = **사본을 받은 시각 − heartbeat 시각** → 5분 간격이 나이에 섞이지 않아 오판 없음 (감지만 최대 5분 늦음). 화면의 "heartbeat N분전" 도 같은 기준.
+- 머리 둘째 줄(M1-1212-D): `데이터: GitHub 12초 전 (r=새로) · Air 러너 로컬 실시간` · 60초 넘으면 노랑 · 확인 불가면 `데이터: GitHub 확인 불가(마지막 성공 HH:MM) (r=새로)`. 나이는 화면 tick(3초)마다 다시 계산.
+- fetch = `git fetch origin main runner-status ci-watch-state` 한 번에 (`scripts/watch/gh-truth.mjs` `refreshGhTruth` · tower 의 유일한 git fetch).
+- **fetch 시점 = tower 를 연 직후 1회 + `r` 키뿐.** 기동 fetch 는 최대 5초 기다리고, 실패/지연이면 "확인 불가" 로 첫 화면을 그림. `r` 은 즉시 1회 (마지막 시도 10초 안이면 무시). 자동 주기 fetch 는 **기본 끔** — 켜려면 `TOWER_GH_FETCH_SEC=<초>` (하한 60). 화면 3초 갱신은 로컬 사본만 다시 그림. `gh` API 조회(대기열·클라우드·최근 CI)도 같은 규칙(기동 1회 + `r`).
+- **Air(러너 호스트)에서 실행하면** Air 러너 상태 1차 출처 = 로컬 `~/.hub-runner/status-wt/all.json`(실시간). Air 판별 = 호스트명이 `AIR` 로 시작 또는 all.json 의 러너 pid 가 살아 있고 `at` 10분 안. 다른 기기(MBP — `tower` 명령이 ssh 로 Air 에서 실행하면 Air 판정)는 GitHub 사본.
+- 시간당 GitHub 호출 = Kyu 가 tower 를 연 횟수 + `r` 누른 횟수뿐 (켜 두기만 하면 0회).
+- heartbeat 임계(Air 10분 · iMac 12분)의 나이 = **사본을 받은 시각 − heartbeat 시각** → 사본이 묵어도 나이에 섞이지 않아 오판 없음. 화면의 "heartbeat N분전" 도 같은 기준.
 - 테스트: `node --test scripts/__tests__/tower-gh-truth.test.mjs` (가짜 all.json · heartbeat · claims).
 
 ---

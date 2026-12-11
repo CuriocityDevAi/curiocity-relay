@@ -811,6 +811,7 @@ export function renderLayout(data) {
     // M1-1211-I: GitHub 1차 출처 판정 (gh-truth.mjs) — 없으면 옛 allJson.at 방식.
     airJudge = null,
     sourceLine = '',
+    sourceLineWarn = false,
   } = data;
 
   const W = Math.max(terminalWidth, 60);
@@ -857,7 +858,7 @@ export function renderLayout(data) {
   lines.push(`${C.bold}tower ${verStr}${C.reset}  ${timeStr}  ${inProgBadge}  ${alertBadge}  ${doneBadge}${ciJobPart}  ${runnerVer}  ${hbStr}${verNote}`);
   // M1-1211-I: 데이터 출처 한 줄 — "데이터 출처: GitHub · 기준 HH:MM WIB (N분 전)"
   if (sourceLine) {
-    const failed = sourceLine.includes('확인 불가');
+    const failed = sourceLineWarn || sourceLine.includes('확인 불가');
     lines.push(col(`  ${sourceLine}`, failed ? C.yellow : C.dim));
   }
 
