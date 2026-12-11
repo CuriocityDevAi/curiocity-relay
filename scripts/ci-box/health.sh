@@ -510,6 +510,20 @@ push_to_relay() {
     return 0
 }
 
+# node 경로 탐색. PATH → Homebrew → /usr/local → nvm(가장 높은 버전).
+# launchd PATH 에는 nvm 이 없어 직접 뒤진다.
+find_node() {
+    local c v
+    for c in "$(command -v node 2>/dev/null)" /opt/homebrew/bin/node /usr/local/bin/node; do
+        [[ -n "$c" && -x "$c" ]] && { echo "$c"; return 0; }
+    done
+    while IFS= read -r v; do
+        c="$HOME/.nvm/versions/node/v$v/bin/node"
+        [[ -x "$c" ]] && { echo "$c"; return 0; }
+    done < <(ls "$HOME/.nvm/versions/node" 2>/dev/null | sed -n 's/^v//p' | sort -t. -k1,1nr -k2,2nr -k3,3nr)
+    return 1
+}
+
 # ── peer-watch: iMac → Air 감시 (M1-1211-E) ───────────────────────────────────
 # Air 러너의 runner-status 보고가 30분 넘게 없으면 GitHub 이슈(label alert)로 Kyu 폰에 알림 · 복구 시 자동 close.
 # 판정 스크립트는 방금 origin/main 으로 맞춘 relay clone 의 것을 씀 → 머지되면 재설치 없이 최신 반영.
@@ -517,10 +531,8 @@ push_to_relay() {
 peer_watch_air() {
     local pw="$RELAY_CLONE_DIR/scripts/peer-watch.mjs" node_bin=""
     [[ -f "$pw" ]] || { _log "peer-watch: 스크립트 없음(아직 main 미반영) — 건너뜀"; return 0; }
-    for c in "$(command -v node 2>/dev/null)" /opt/homebrew/bin/node /usr/local/bin/node; do
-        [[ -n "$c" && -x "$c" ]] && { node_bin="$c"; break; }
-    done
-    [[ -n "$node_bin" ]] || { _log "WARN: peer-watch: node 없음 — 'brew install node' 필요"; return 0; }
+    node_bin=$(find_node)
+    [[ -n "$node_bin" ]] || { _log "WARN: peer-watch: node 없음(nvm 경로도 확인함) — 'brew install node' 필요"; return 0; }
     local out
     out=$("$node_bin" "$pw" --target air --repo-dir "$RELAY_CLONE_DIR" --sync 2>&1 | tail -3)
     _log "peer-watch(air): $out"
