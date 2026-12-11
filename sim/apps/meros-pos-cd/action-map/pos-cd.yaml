@@ -371,7 +371,7 @@ screens:
     name: 주문 상세
     app: pos
     spec_ref: specs/screens/pos-order-detail.md
-    paths: ['/orders/']
+    paths: ['/orders/*']
     actions:
       - id: pos.order_detail.refund
         number: '10.1'

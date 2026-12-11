@@ -1,57 +1,35 @@
-// sim/apps/meros-pos-cd/__tests__/screen-name.test.js
+// sim/tests/meros-pos-cd/screen-name.test.js
 // M0-1207-S: 화면 이름 판별 단위 테스트
 // 판별 근거: testid 또는 URL path prefix (paths[]) → 한국어 이름
 
 import { describe, it, expect } from "vitest";
 import { createRequire } from "module";
-import { dirname } from "path";
+import { dirname, join } from "path";
+import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const _require = createRequire(import.meta.url);
-const actionMap = _require("../build/action-map.json");
+const actionMap = _require("../../apps/meros-pos-cd/build/action-map.json");
 const screens = actionMap.screens;
 
-// renderer.js 의 _resolveScreenObj 와 동일한 로직 (테스트용 순수 함수)
-function resolveScreen(screens, step) {
-  if (!step) return null;
-  if (step.screen) {
-    const exact = screens.find((x) => x.app === step.app && x.id === step.screen);
-    if (exact) return exact;
-  }
-  if (step.testid) {
-    for (const s of screens) {
-      if (s.app !== step.app) continue;
-      if ((s.non_action_testids || []).includes(step.testid)) return s;
-      const walk = (acts) => {
-        for (const a of acts) {
-          if ((a.testids || []).includes(step.testid)) return true;
-          if (Array.isArray(a.children) && walk(a.children)) return true;
-        }
-        return false;
-      };
-      if (walk(Array.isArray(s.actions) ? s.actions : [])) return s;
-    }
-  }
-  if (step.screen && step.screen.startsWith("/")) {
-    let best = null, bestLen = 0;
-    for (const s of screens) {
-      if (s.app !== step.app) continue;
-      for (const p of (s.paths || [])) {
-        if (typeof p === "string" && step.screen.startsWith(p) && p.length > bestLen) {
-          best = s;
-          bestLen = p.length;
-        }
-      }
-    }
-    if (best) return best;
-  }
-  return null;
-}
+// 사본이 아니라 renderer.js 의 실제 함수를 잘라 와서 검사한다 (브라우저 스크립트라 import 불가).
+const renderer = readFileSync(join(__dirname, "../../core/shell/renderer.js"), "utf8");
+const fnSource = (name) => {
+  const m = renderer.match(new RegExp(`^function ${name}\\([\\s\\S]*?^}`, "m"));
+  if (!m) throw new Error(`renderer.js 에 ${name} 없음`);
+  return m[0];
+};
+const { resolveScreen, screenNameOf } = new Function(
+  ["shortenScreenPath", "_pathBase", "_pathMatches", "_resolveScreenObj", "timelineScreenName"]
+    .map(fnSource).join("\n") +
+    "\nreturn { resolveScreen: _resolveScreenObj, screenNameOf: timelineScreenName };",
+)();
 
+// 이름을 못 찾으면 null (안내 문구가 아니라 판별 결과)
 function screenName(step) {
   const s = resolveScreen(screens, step);
-  return s ? s.name : null;
+  return s ? s.name || s.id : null;
 }
 
 // ─── 한국어 이름 전수 ────────────────────────────────────────────────────────
@@ -146,6 +124,26 @@ describe("POS 화면 · URL path 판별", () => {
   it("/checkout/unknown-new/id → 결제 수단 (상위 fallback)", () => {
     expect(screenName({ app: "pos", screen: "/checkout/unknown-new/id" })).toBe("결제 수단");
   });
+});
+
+// ─── 모르는 경로 · 경계 (M0-1211-A) ──────────────────────────────────────────
+describe("타임라인 표시 · 모르는 경로", () => {
+  const cases = [
+    ["/", "초기 화면"],
+    ["/(tabs)/", "초기 화면"],
+    ["/products", "알 수 없는 화면 (/products)"],
+    ["/no-such-screen", "알 수 없는 화면 (/no-such-screen)"],
+    ["/(tabs)/products", "알 수 없는 화면 (/(tabs)/products)"],
+    ["/sellers", "알 수 없는 화면 (/sellers)"],
+    ["/products/prod_01ABCDEFGH", "알 수 없는 화면 (/products/prod_01ABCDEFGH)"],
+    ["/orders", "주문 목록"],
+    ["/orders/abc", "주문 상세"],
+  ];
+  for (const [screen, expected] of cases) {
+    it(`${screen} → ${expected}`, () => {
+      expect(screenNameOf(screens, { app: "pos", screen })).toBe(expected);
+    });
+  }
 });
 
 // ─── CD 화면: testid 판별 ───────────────────────────────────────────────────

@@ -1235,10 +1235,23 @@ function shortenScreenPath(raw) {
   return '/' + kept.join('/') + (kept.length > 0 ? '/…' : '…');
 }
 
+// paths[] 한 항목의 매칭 규칙 (M0-1211-A):
+//   'x/*'  = x 아래 하위 경로만
+//   'x/'   = 정확히 같을 때만 ('/' 가 모든 경로를 삼키지 않게)
+//   'x'    = 같거나 x/ 아래 (조각 단위 — '/sell' 은 '/sellers' 와 다름)
+function _pathBase(p) {
+  return p.endsWith('/*') ? p.slice(0, -1) : p;
+}
+function _pathMatches(p, path) {
+  const base = _pathBase(p);
+  if (p.endsWith('/*')) return path.length > base.length && path.startsWith(base);
+  return path === p || (!p.endsWith('/') && path.startsWith(p + '/'));
+}
+
 // 화면 screen object 를 반환. 없으면 null.
 //   1. screen.id 직접 매칭
 //   2. testid → actions / non_action_testids 로 화면 판별 (CD 처럼 URL 고정인 앱)
-//   3. paths[] 접두사 매칭 — 가장 긴 접두사 우선 (M0-1207-S)
+//   3. paths[] 매칭 — 가장 긴 것 우선 (M0-1207-S · M0-1211-A: 규칙은 _pathMatches)
 function _resolveScreenObj(screens, step) {
   if (!step) return null;
   if (step.screen) {
@@ -1260,13 +1273,14 @@ function _resolveScreenObj(screens, step) {
     }
   }
   if (step.screen && step.screen.startsWith('/')) {
+    const path = step.screen.split(/[?#]/)[0];
     let best = null, bestLen = 0;
     for (const s of screens) {
       if (s.app !== step.app) continue;
       for (const p of (s.paths || [])) {
-        if (typeof p === 'string' && step.screen.startsWith(p) && p.length > bestLen) {
+        if (typeof p === 'string' && _pathMatches(p, path) && _pathBase(p).length > bestLen) {
           best = s;
-          bestLen = p.length;
+          bestLen = _pathBase(p).length;
         }
       }
     }
@@ -1276,12 +1290,13 @@ function _resolveScreenObj(screens, step) {
 }
 
 // 화면 id → YAML name 조회.
-//   M0-1207-O R075/R074: 없으면 "이름 없는 화면 (짧은 경로)" 로 표시 (주소 그대로 노출 금지).
+//   M0-1211-A: 모르는 경로는 원문을 그대로 보여준다 (R075 의 주소 줄임을 대체).
 function timelineScreenName(screens, step) {
   if (!step || (!step.screen && !step.testid)) return null;
   const s = _resolveScreenObj(screens, step);
   if (s) return s.name || s.id;
   if (!step.screen) return null;
+  if (step.screen.startsWith('/')) return '알 수 없는 화면 (' + step.screen + ')';
   return '이름 없는 화면 (' + shortenScreenPath(step.screen) + ')';
 }
 
