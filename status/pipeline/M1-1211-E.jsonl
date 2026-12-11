@@ -1,2 +1,5 @@
 {"ts":"2026-12-11T09:38:23.009Z","id":"M1-1211-E","hub":"m1","event":"queued","model":"sonnet"}
 {"ts":"2026-12-11T09:38:25.898Z","id":"M1-1211-E","hub":"?","event":"started"}
+{"ts":"2026-12-11T09:54:44.018Z","id":"M1-1211-E","hub":"m1","event":"report"}
+{"ts":"2026-12-11T09:54:44.496Z","id":"M1-1211-E","hub":"m1","event":"artifact","repo":"CuriocityDevAi/curiocity-relay","pr_number":233,"head_sha":"9c156cfd257aeec44376cff11f72e2201beabede"}
+{"ts":"2026-12-11T09:54:44.497Z","id":"M1-1211-E","hub":"m1","event":"done"}
