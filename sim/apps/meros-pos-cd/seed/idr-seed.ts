@@ -7,10 +7,22 @@
 // 목적: 유로·Rp 10 기본 상품 대신 IDR 매장형 상품 4종을 넣어
 //   POS 목록에 루피아 가격이 보이고 Points earned 가 Rp 0 아닌 값이 나오게 함.
 
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { ensureBaseSeed } from "../../integration-tests/pos/helpers";
+
+// M0-1212-A: 시험 상품 사진. sim-boot-storeport.sh 가 SIM_SEED_IMG_DIR 로 img/ 경로를 넘긴다.
+//   data URI 로 박아 출처(https 상시 주소 · 로컬 sim-try) 무관하게 열리게 한다.
+function seedImage(slug: string): { thumbnail: string; images: { url: string }[] } {
+  const dir = process.env.SIM_SEED_IMG_DIR;
+  if (!dir) throw new Error("[idr-seed] SIM_SEED_IMG_DIR 미설정");
+  const svg = fs.readFileSync(path.join(dir, `${slug}.svg`));
+  const url = `data:image/svg+xml;base64,${svg.toString("base64")}`;
+  return { thumbnail: url, images: [{ url }] };
+}
 
 export default async function idrSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -27,6 +39,7 @@ export default async function idrSeed({ container }: ExecArgs) {
         {
           title: "Americano",
           status: "published",
+          ...seedImage("americano"),
           sales_channels: [{ id: base.sales_channel_id }],
           options: [{ title: "Size", values: ["Regular"] }],
           variants: [
@@ -42,6 +55,7 @@ export default async function idrSeed({ container }: ExecArgs) {
         {
           title: "Croissant",
           status: "published",
+          ...seedImage("croissant"),
           sales_channels: [{ id: base.sales_channel_id }],
           options: [{ title: "Size", values: ["Regular"] }],
           variants: [
@@ -57,6 +71,7 @@ export default async function idrSeed({ container }: ExecArgs) {
         {
           title: "Club Sandwich",
           status: "published",
+          ...seedImage("club-sandwich"),
           sales_channels: [{ id: base.sales_channel_id }],
           options: [{ title: "Size", values: ["Regular"] }],
           variants: [
@@ -72,6 +87,7 @@ export default async function idrSeed({ container }: ExecArgs) {
         {
           title: "Air Mineral",
           status: "published",
+          ...seedImage("air-mineral"),
           sales_channels: [{ id: base.sales_channel_id }],
           options: [{ title: "Size", values: ["500ml"] }],
           variants: [

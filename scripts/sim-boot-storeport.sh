@@ -441,6 +441,9 @@ if [[ "$DATA_SOURCE_MODE" == "fallback_seed" ]]; then
   SEED_DST="$WT_DIR/apps/commerce-core/src/scripts/__sim-seed-tmp.ts"
   [[ -f "$SEED_SRC" ]] || { echo "✗ seed 원본 없음: $SEED_SRC" >&2; exit 9; }
   cp "$SEED_SRC" "$SEED_DST"
+  # M0-1212-A: seed 상품 사진 디렉토리 (idr-seed.ts 가 읽어 data URI 로 박음)
+  export SIM_SEED_IMG_DIR="${SIM_SEED_IMG_DIR:-$(cd "$(dirname "$SEED_SRC")" && pwd)/img}"
+  [[ -d "$SIM_SEED_IMG_DIR" ]] || { echo "✗ seed 이미지 디렉토리 없음: $SIM_SEED_IMG_DIR" >&2; exit 9; }
 
   echo "▶ seed (IDR 상품 4종 · region + sales_channel + stock_location + register 1)"
   if ! "${MEDUSA_ENV[@]}" npx --no-install medusa exec ./src/scripts/__sim-seed-tmp.ts 2>&1 | tail -5; then
