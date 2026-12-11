@@ -388,5 +388,11 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
     5. `node SCRIPT --test-push` → 폰 수신 확인. 안 오면 `TELEGRAM_CHAT_ID` 줄을 지우고 3부터 다시.
   - ⚠️ `--telegram-setup` 은 `getUpdates` 를 씀 → 나중에 Channels 플러그인이 같은 봇을 polling 하면 겹침. **setup 은 Channels 켜기 전에 기기당 1회만**. (경보 발송 `sendMessage` 는 겹치지 않음.)
   - 상태: Air 는 `bash scripts/peer-watch-install.sh --status` 에 `telegram: 설정됨/토큰만/없음`.
+- **조치 세션 자동 복귀(M1-1212-A)**: Air tmux 세션 `tg`(`claude --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions` · cwd `~/projects/curiocity-relay`)가 재부팅·종료로 없어지면 launchd `com.curiocity.tg-session` 이 1분마다 확인해 다시 띄운다.
+  - 살아 있으면(세션 있고 앞면이 셸 아님) 무동작 · 세션이 없거나 셸뿐이면 기동. 10분 안에 3번 기동했는데 또 필요하면 30분 쉬고 로그 1줄(`~/.hub-runner/tg-session.log`).
+  - 기동 때마다 `~/.peer-watch/telegram.env` 로 "조치 세션 다시 시작됨" 1줄 발송(값 미출력 · 없으면 생략).
+  - 짝 맺기·allowlist 는 `~/.claude/channels/telegram/{.env,access.json}` 파일에 저장 → 재기동해도 유지(다시 짝 맺기 불필요). 파일이 없으면 로그에 경고.
+  - 설치(머지 후 Kyu · Air 1회): `bash ~/projects/curiocity-relay/scripts/tg-session-install.sh` (이미 뜬 `tg` 는 건드리지 않음) · 상태: `~/.hub-runner/bin/tg-session.sh --status`
+  - 시험: `tmux kill-session -t tg` → 1~2분 뒤 자동 복귀 + 폰 알림.
 - **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.
 - **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음(판정이 GitHub 조회·이슈에 의존).
