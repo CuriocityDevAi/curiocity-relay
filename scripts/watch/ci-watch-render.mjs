@@ -155,6 +155,7 @@ export function buildRunnerRows(ciRunners, inProgressAll) {
 }
 
 function statusDot(status, busy) {
+  if (status === 'off_expected') return col('●꺼짐', C.dim);
   if (status !== 'online') return col('●OFF', C.red);
   return busy ? col('●BUSY', C.yellow) : col('●OK ', C.green);
 }
@@ -465,8 +466,15 @@ export function buildMachineState(allJson, runState) {
       (byKind[kind] || byKind.unknown).push(r);
     }
 
-    function machineStatus(runners) {
-      if (!runners.length) return { status: 'offline', job: null, partial: isPoolPartial };
+    function machineStatus(runners, kind) {
+      // M1-1211-I: MBP CI 러너는 12-11 20:46 Kyu 가 끔 → 목록에 없어도 "꺼짐(정상)".
+      if (!runners.length) {
+        return kind === 'mbp'
+          ? { status: 'off_expected', job: null, partial: false }
+          : { status: 'offline', job: null, partial: isPoolPartial };
+      }
+      // M1-1211-I: MBP 러너를 Kyu 가 끈 상태(off_expected) → 빨간 OFF 대신 "꺼짐" 회색(정상).
+      if (runners.every(r => r.status === 'off_expected')) return { status: 'off_expected', job: null, partial: false };
       const online = runners.some(r => r.status === 'online');
       // W5fix: 러너가 목록에 존재하고 명시적으로 offline → OFF. 단 CI 데이터 조회 실패(isPoolPartial) 시엔 ? 표시
       if (!online) return { status: 'offline', job: null, partial: isPoolPartial };
@@ -500,8 +508,8 @@ export function buildMachineState(allJson, runState) {
     });
 
     machineState.set(poolKey, {
-      mbp:  machineStatus(byKind.mbp),
-      imac: machineStatus(byKind.imac),
+      mbp:  machineStatus(byKind.mbp, 'mbp'),
+      imac: machineStatus(byKind.imac, 'imac'),
       cloud: { count: poolCloudJobs.length, jobs: poolCloudJobs },
       unknownRunners: byKind.unknown.map(r => r.name),
     });
@@ -567,6 +575,7 @@ export function fmtDuration(minFloat) {
  */
 function fmtMachineCell(machineInfo, spinnerFrame, colW, todayN, recentMin) {
   const { status, job, partial } = machineInfo;
+  if (status === 'off_expected') return padEndWidth(col('꺼짐(정상)', C.dim), colW);
   if (status === 'offline') {
     if (partial) return padEndWidth(col('?', C.dim), colW);
     return padEndWidth(col('OFF', C.red), colW);
@@ -799,6 +808,9 @@ export function renderLayout(data) {
     selectedCiIdx = -1,
     // M3-1207-L: claim 폴백 — { [hub]: { id, startedAt, extraCount, isStale } }
     hubClaimFallback = {},
+    // M1-1211-I: GitHub 1차 출처 판정 (gh-truth.mjs) — 없으면 옛 allJson.at 방식.
+    airJudge = null,
+    sourceLine = '',
   } = data;
 
   const W = Math.max(terminalWidth, 60);
@@ -823,17 +835,31 @@ export function renderLayout(data) {
   // M1-1206-D: 헤더 "✔완료" = 프롬프트 claim done 수 (claimsDoneToday) · CI잡 = JSONL 집계
   const doneBadge = col(`✔완료 ${claimsDoneToday}`, C.dim);
   const ciJobBadge = typeof summaryJobs === 'number' ? col(`CI잡 ${summaryJobs}`, C.dim) : null;
-  const runnerVer = allJson?.runner ? `runner ${allJson.runner}` : 'runner ?';
-
-  const hbAge = allJson?.at ? Math.round((Date.now() - new Date(allJson.at).getTime()) / 60000) : null;
-  const hbStr = hbAge !== null
-    ? (hbAge >= 10 ? col(`heartbeat ${hbAge}분전`, C.red) : `heartbeat ${hbAge}분전`)
-    : 'heartbeat ?';
+  let runnerVer;
+  let hbStr;
+  if (airJudge) {
+    // M1-1211-I: GitHub runner-status 기준. 확인 불가면 노랑 "러너 확인 불가(시각)" — 응답 없음 단정 금지.
+    runnerVer = `runner ${airJudge.version || '?'}`;
+    hbStr = airJudge.state === 'unknown'
+      ? col(airJudge.label, C.yellow)
+      : (airJudge.state === 'stale' ? col(`heartbeat ${airJudge.hbAgeMin}분전`, C.red) : `heartbeat ${airJudge.hbAgeMin}분전`);
+  } else {
+    runnerVer = allJson?.runner ? `runner ${allJson.runner}` : 'runner ?';
+    const hbAge = allJson?.at ? Math.round((Date.now() - new Date(allJson.at).getTime()) / 60000) : null;
+    hbStr = hbAge !== null
+      ? (hbAge >= 10 ? col(`heartbeat ${hbAge}분전`, C.red) : `heartbeat ${hbAge}분전`)
+      : 'heartbeat ?';
+  }
 
   const verStr = fileCommitDate ? `v${version} (${fileCommitDate})` : `v${version}`;
   const verNote = versionNote ? `  ${versionNote}` : '';
   const ciJobPart = ciJobBadge ? `  ${ciJobBadge}` : '';
   lines.push(`${C.bold}tower ${verStr}${C.reset}  ${timeStr}  ${inProgBadge}  ${alertBadge}  ${doneBadge}${ciJobPart}  ${runnerVer}  ${hbStr}${verNote}`);
+  // M1-1211-I: 데이터 출처 한 줄 — "데이터 출처: GitHub · 기준 HH:MM WIB (N분 전)"
+  if (sourceLine) {
+    const failed = sourceLine.includes('확인 불가');
+    lines.push(col(`  ${sourceLine}`, failed ? C.yellow : C.dim));
+  }
 
   // ── 3. 허브 큐 섹션 (§4: 평균대기 열 · 단위 s/m) ─────────────────────
   const hubs = ['m0', 'm1', 'm2', 'm3', 'r0'];
@@ -1149,7 +1175,8 @@ export function renderLayout(data) {
   if (allAlerts.length > 0 || (ciDimAlerts && ciDimAlerts.length > 0) || unregisteredRepos.length > 0) {
     const alertTitle2 = `─ 주의 (${allAlerts.length}) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 주의 (${allAlerts.length}) `)));
     lines.push(col(alertTitle2, C.bold));
-    for (const a of allAlerts.slice(0, 5)) {
+    // M1-1211-I: blocked claim 이 ■주의 에 합류 → 5 → 8줄.
+    for (const a of allAlerts.slice(0, 8)) {
       const msg = a.msg || a.detail || '';
       // M0-1202-E REQ2: env 실패류(severity='yellow') 는 노랑 — 코드 실패와 시각적 구분.
       const color = a.severity === 'yellow' ? C.yellow : C.red;

@@ -272,7 +272,8 @@ function classifyItemPool(runnerName, jobName, isForkPr) {
 
 function poolStatus(runners) {
   if (!runners || runners.length === 0) return 'unknown';
-  const anyOnline = runners.some(r => r.status !== 'offline');
+  // M1-1211-I: off_expected(MBP 러너 Kyu 가 끔) 은 온라인으로 세지 않음.
+  const anyOnline = runners.some(r => r.status !== 'offline' && r.status !== 'off_expected');
   if (!anyOnline) return 'offline';
   const anyBusy = runners.some(r => r.busy);
   return anyBusy ? 'busy' : 'online';

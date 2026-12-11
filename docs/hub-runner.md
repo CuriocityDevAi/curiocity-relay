@@ -278,6 +278,13 @@ node scripts/hub-runner.mjs --hub m2          # 단일 허브 (디버그)
 2. `status/runner-config.json` 의 `claude_bin` (전역) 또는 `hubs.<hub>.claude_bin` (허브별 override) 를 그 경로로 교체. 모델은 `model` 필드 (기본 `opus` 별칭 · 허브별 `hubs.<hub>.model` 지원).
 3. launchd 재적용: `launchctl kickstart -k gui/$(id -u)/com.curiocity.hub-runner` — 러너가 재기동되며 새 바이너리/모델 로 spawn. 스폰 로그 헤더에 `claude_version` · `model` · `process_env_path` 기록됨.
 
+### 일감별 모델 — queue 머리 `모델:` (v8.11.8 · M1-1211-I)
+
+- queue 파일 머리 10줄 안의 `모델: opus|sonnet|haiku` (또는 `model:`) 가 있으면 그 모델 · 없으면 `hubs.<hub>.model` → 전역 `model`.
+- 결정은 `resolveItemModel(queueText, hubCfg, config)` 한 함수. **pick**(busy · all.json `hubs.<hub>.model` · pipeline queued · done/blocked claim note) 과 **spawn**(`claude --model` · started claim note · 로그 `model:`/`model_source:`) 이 같은 함수를 쓴다.
+- 고친 버그(12-11 실측 M2-1211-E·F): 실행은 opus(started note `model=opus · source=queue-line`)였는데 pick 이 허브 기본값(`cfg.model`=sonnet)을 써서 done note·all.json 이 `model=sonnet` 으로 기록됨. 이제 claim note 의 `model=` = 실제 실행 모델.
+- selftest `--selftest-m1211i-model-pick` (opus/sonnet/없음/대문자 5건 + pick·spawn 같은 함수 사용 확인) · preflight 편입.
+
 ---
 
 ## 보안
