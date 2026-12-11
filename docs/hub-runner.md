@@ -402,6 +402,10 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
   - 폰 알림(`~/.peer-watch/telegram.env` 로 발송 · 값 미출력 · 없으면 생략): 성공 `[Air] 텔레그램 지시 처리용 Claude 세션이 다시 시작됨 (HH:MM) — 이 대화방에서 다시 지시할 수 있어요` · 실패 `[Air] 텔레그램 지시 처리용 Claude 세션을 다시 띄웠지만 텔레그램 연결이 안 됨 (HH:MM) — 지금은 지시가 전달되지 않아요. 30분 뒤 다시 시도`.
   - peer-watch 문구도 같은 원칙: `[경보] Air(사무실 · 허브 5개+러너)가 30분째 GitHub 에 상태 보고 없음 — 마지막 보고 HH:MM WIB · 정전/인터넷/러너 멈춤 의심` · `[복구] Air 상태 보고 다시 들어옴 (HH:MM WIB)` (iMac = `iMac(집 · CI)`).
   - 짝 맺기·allowlist 는 `~/.claude/channels/telegram/{.env,access.json}` 파일에 저장 → 재기동해도 유지(다시 짝 맺기 불필요). 파일이 없으면 로그에 경고.
+  - (M1-1212-C) **실패 기억 정리**: Claude 는 MCP/플러그인 연결 실패를 `~/.claude/mcp-needs-auth-cache.json` 의 `plugin:telegram:telegram` 항목(`timestamp`·`id`)에 기록하고 15분간 재시도하지 않는다(`/mcp` 의 "recent failure cached"). tg-session 은 재기동 직전 **그 항목만** 지운다(다른 항목 보존 · 로그 `실패 기억 정리`). 근거 = 12-12 04:52 실측 파일 + 새 세션 `/mcp` 메시지.
+  - (M1-1212-C) **tg 세션에서만 텔레그램 켜기**: 전역 `~/.claude/settings.json` 의 `enabledPlugins."telegram@claude-plugins-official"` 를 `false` 로 · tg 세션만 `claude --settings ~/.hub-runner/tg-session/tg-settings.json …`(그 값 `true`)로 기동 — `--settings` 는 사용자 settings 보다 우선(공식 settings 우선순위). 허브 5 cwd 는 전역 비활성이라 같은 봇에 붙지 않음. allowlist(`~/.claude/channels/telegram/access.json`)는 안 건드림 → 짝 맺기 유지.
+  - 허브 cwd 확인: `python3 -c "import json;print(json.load(open('$HOME/.claude/settings.json'))['enabledPlugins'])"` → telegram `False` · 허브 세션 `/mcp` 에 plugin:telegram 없음(또는 disabled).
+  - 되돌리기 1줄: `~/.hub-runner/bin/tg-session.sh --revert` (설치 스크립트가 `--enable-only` 를 자동 실행 · 백업 `settings.json.bak-tg`)
   - 설치(머지 후 Kyu · Air 1회): `bash ~/projects/curiocity-relay/scripts/tg-session-install.sh` (이미 뜬 `tg` 는 건드리지 않음) · 상태: `~/.hub-runner/bin/tg-session.sh --status`
   - 시험: `tmux kill-session -t tg` → 1~2분 뒤 자동 복귀 + 폰 알림 → 봇에 `hi` 보내 답이 오는지 확인. (B 머지 후엔 `tg-session-install.sh` 를 다시 실행해야 새 스크립트가 적용됨)
 - **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.

@@ -15,5 +15,6 @@ sed "s#__HOME__#$HOME#g" "$HERE/launchd/$LABEL.plist" > "$PLIST"
 plutil -lint "$PLIST"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
+"$HOME/.hub-runner/bin/tg-session.sh" --enable-only   # 텔레그램 플러그인 = tg 세션에서만 (되돌리기: ~/.hub-runner/bin/tg-session.sh --revert)
 sleep 2
 "$HOME/.hub-runner/bin/tg-session.sh" --status
