@@ -1,7 +1,8 @@
 {
   "id": "M3-1201-D",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-01T06:56:05.567Z",
-  "note": "runner-v8.8.0 · bg · model=opus · source=queue-line · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1201-D.log"
+  "state": "blocked",
+  "at": "2026-12-10T15:52:52.978Z",
+  "note": "runner-v8.11.5 orphan-recover · 리포트 없음 · elapsed=13496m · orphan",
+  "blocked_by": "oke"
 }

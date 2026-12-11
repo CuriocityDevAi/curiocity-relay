@@ -1,7 +1,7 @@
 {
   "id": "M2-1207-M",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-12-07T13:45:13.143Z",
-  "note": "runner-v8.11.4 · cmux-split · model=opus · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1207-M.log"
+  "state": "done",
+  "at": "2026-12-07T14:24:00.000Z",
+  "note": "recovered by orke · 리포트 m2/M2-1207-M-report.md 존재 · 러너 runClaim const 크래시로 done 미기록 (M1-1207-L 수정 예정)"
 }

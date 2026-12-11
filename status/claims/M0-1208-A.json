@@ -1,0 +1,8 @@
+{
+  "id": "M0-1208-A",
+  "hub": "m0",
+  "state": "blocked",
+  "at": "2026-12-08T02:36:21.678Z",
+  "note": "runner-v8.11.5 orphan-recover · 리포트 없음 · elapsed=8m · orphan",
+  "blocked_by": "oke"
+}
