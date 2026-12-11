@@ -4,7 +4,9 @@
 // 환경변수:
 //   SIM_CHANNEL         "off" → 비활성 (기본: on)
 //   SIM_CHANNEL_DIR     로컬 clone 경로 (기본: ~/projects/curiocity-sim-channel)
-//   SIM_CHANNEL_REPO    clone URL (기본: git@github.com:CuriocityDevAi/curiocity-sim-channel.git)
+//   SIM_CHANNEL_REPO    clone URL (기본: git@github.com:CuriocityDevAi/curiocity-sim-channel.git ·
+//                       Air 상시 = https://github.com/CuriocityDevAi/curiocity-sim-channel.git)
+//   GIT_AUTHOR_* / GIT_COMMITTER_*  커밋 작성자 (git 이 env 로 읽음 · Air 상시 = sim-air-bot)
 //   SIM_CHANNEL_TEST    "1" → bubbles/_test/ · paths/_test/ 에 저장 (기본: bubbles/ · paths/)
 
 import fs from 'fs';
@@ -19,12 +21,113 @@ const CHANNEL_DIR = process.env.SIM_CHANNEL_DIR
 const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO
   ?? 'git@github.com:CuriocityDevAi/curiocity-sim-channel.git';
 
-// 직렬 큐 — 동시 git 작업 방지
+// 직렬 큐 — 동시 git 작업 방지 (프로세스 안)
+// M2-1211-G B5: 상시 서버 blue/green 전환 중에는 슬롯 A·B 의 serve 두 프로세스가 같은 clone 을 쓴다 →
+// 프로세스 간 파일 잠금(.git/sim-channel.lock 디렉터리 · 주인 pid 기록 · 죽은 주인은 회수)으로 직렬화.
+// 작업 시작 시 중단된 rebase/merge/cherry-pick 을 커밋 '전에' 정리한다(recoverInterrupted).
 let _queue = Promise.resolve();
 function enqueue(fn) {
-  const task = _queue.then(fn);
+  const task = _queue.then(() => withChannelLock(async () => {
+    await recoverInterrupted();
+    return fn();
+  }));
   _queue = task.catch(() => {});
   return task;
+}
+
+const LOCK_WAIT_MS = Number(process.env.SIM_CHANNEL_LOCK_WAIT_MS ?? 60000);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+export async function withChannelLock(fn) {
+  const gitDir = path.join(CHANNEL_DIR, '.git');
+  if (!fs.existsSync(gitDir)) return fn(); // clone 전(ensureClone 이 만든다) — 잠글 곳 없음
+  const lock = path.join(gitDir, 'sim-channel.lock');
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let owner = NaN;
+      try { owner = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8').trim()); } catch { /* 막 생성 중 */ }
+      let age = 0;
+      try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
+      // 주인 프로세스가 죽었거나(pid 기록 후) pid 기록 없이 5초 넘게 방치 → 회수
+      if ((Number.isFinite(owner) && !pidAlive(owner)) || (!Number.isFinite(owner) && age > 5000)) {
+        fs.rmSync(lock, { recursive: true, force: true });
+        continue;
+      }
+      if (Date.now() > deadline) throw new Error(`channel lock 대기 초과 (owner pid ${owner})`);
+      await sleep(100);
+    }
+  }
+  try { return await fn(); } finally { fs.rmSync(lock, { recursive: true, force: true }); }
+}
+
+/**
+ * M2-1211-G B5: 채널 clone 에 중단된 rebase/merge/cherry-pick 이 남아 있으면(작업 중 슬롯 종료·전원 차단)
+ * 새 말풍선을 커밋하기 전에 정리한다. 남의(이전 프로세스의) 커밋을 버리지 않는다:
+ *   1) 현재 HEAD 를 refs/sim-rescue/<ts> 로 보존 (detached HEAD 커밋도 GC 되지 않음)
+ *   2) 작업 트리의 새 파일(staged A · untracked)을 메모리에 보관
+ *   3) 진행 중 작업 종료 (rebase --abort / merge --abort / cherry-pick --abort → 원래 브랜치 끝으로)
+ *   4) 보관한 파일 복원 + rescue 에만 있는 커밋을 cherry-pick (패치 동일 커밋은 제외)
+ *   cherry-pick 충돌이면 그것만 abort 하고 rescue ref 를 남긴 채 경고 (커밋 자체는 ref 로 보존).
+ * @returns {Promise<{recovered:boolean, rescue?:string, picked?:number, warning?:string}>}
+ */
+export async function recoverInterrupted() {
+  const gitDir = path.join(CHANNEL_DIR, '.git');
+  if (!fs.existsSync(gitDir)) return { recovered: false };
+  const has = f => fs.existsSync(path.join(gitDir, f));
+  const kind = has('rebase-merge') || has('rebase-apply') ? 'rebase'
+    : has('MERGE_HEAD') ? 'merge'
+    : has('CHERRY_PICK_HEAD') ? 'cherry-pick' : null;
+  if (!kind) return { recovered: false };
+
+  const head = (await git(['rev-parse', 'HEAD'], CHANNEL_DIR)).stdout;
+  const rescue = `refs/sim-rescue/${Date.now()}`;
+  if (head) await git(['update-ref', rescue, head], CHANNEL_DIR);
+
+  // 새 파일 보관 (말풍선·경로 파일은 id 별 새 파일)
+  const added = (await git(['diff', '--cached', '--name-only', '--diff-filter=A'], CHANNEL_DIR)).stdout;
+  const untracked = (await git(['ls-files', '--others', '--exclude-standard'], CHANNEL_DIR)).stdout;
+  const keep = new Map();
+  for (const rel of [...added.split('\n'), ...untracked.split('\n')].filter(Boolean)) {
+    try { keep.set(rel, fs.readFileSync(path.join(CHANNEL_DIR, rel))); } catch { /* 없음 */ }
+  }
+
+  const ab = await git([kind, '--abort'], CHANNEL_DIR);
+  if (ab.code !== 0 && kind === 'rebase') await git(['rebase', '--quit'], CHANNEL_DIR);
+  console.warn(`[channel] 중단된 ${kind} 정리 · HEAD 보존 ${rescue}`);
+
+  for (const [rel, buf] of keep) {
+    const abs = path.join(CHANNEL_DIR, rel);
+    if (!fs.existsSync(abs)) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
+  }
+
+  // rescue 에만 있는(브랜치에 없는) 커밋 — 패치 동일(이미 브랜치에 있음) 제외
+  let picked = 0, warning;
+  if (head) {
+    // 원격에 이미 있는 커밋(rebase 가 받아 온 upstream)은 제외 — 우리 쪽에만 있는 것만 되살린다.
+    const list = await git(['rev-list', '--reverse', '--right-only', '--cherry-pick', '--no-merges', `HEAD...${head}`, '--not', '--remotes=origin'], CHANNEL_DIR);
+    const shas = list.code === 0 ? list.stdout.split('\n').filter(Boolean) : [];
+    for (const sha of shas) {
+      const cp = await git(['cherry-pick', '--allow-empty', sha], CHANNEL_DIR);
+      if (cp.code !== 0) {
+        await git(['cherry-pick', '--abort'], CHANNEL_DIR);
+        warning = `cherry-pick 충돌 ${sha.slice(0, 7)} — ${rescue} 에 보존`;
+        console.warn(`[channel] ${warning}`);
+        break;
+      }
+      picked++;
+    }
+  }
+  if (!warning) await git(['update-ref', '-d', rescue], CHANNEL_DIR);
+  return { recovered: true, rescue: warning ? rescue : undefined, picked, warning };
 }
 
 function rand4() {
@@ -68,7 +171,28 @@ async function ensureClone() {
   return true;
 }
 
+// M2-1211-F (계획 S4): 상시 서버(Air)와 MBP 로컬 설계심이 같은 채널에 동시에 쓸 수 있으므로
+// push 전에 pull --rebase 로 원격 앞선 커밋을 먼저 받는다. 말풍선·경로 파일은 id 별 새 파일이라
+// 충돌은 드물다. 충돌·원격 브랜치 없음 등으로 rebase 가 실패하면 abort 하고 그대로 push 를 시도
+// (실패 시 기존처럼 pending 으로 남고 flushPending 이 다음 기동 때 재전송).
+async function pullRebase() {
+  const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], CHANNEL_DIR);
+  const branch = br.code === 0 && br.stdout && br.stdout !== 'HEAD' ? br.stdout : 'main';
+  const r = await git(['pull', '--rebase', '--autostash', '--quiet', 'origin', branch], CHANNEL_DIR);
+  if (r.code !== 0) {
+    // 이 pull 이 시작한 rebase 만 되돌린다(브랜치 끝 = 우리 커밋 포함 원래 상태로 · 커밋 유실 없음).
+    // 작업 전에 이미 남아 있던 rebase 는 recoverInterrupted 가 커밋 전에 정리했으므로 여기 해당 없음.
+    const gitDir = path.join(CHANNEL_DIR, '.git');
+    if (fs.existsSync(path.join(gitDir, 'rebase-merge')) || fs.existsSync(path.join(gitDir, 'rebase-apply'))) {
+      await recoverInterrupted();
+    }
+    return { ok: false, error: (r.stderr || r.stdout || 'pull --rebase failed').slice(0, 300) };
+  }
+  return { ok: true };
+}
+
 async function tryPush() {
+  await pullRebase();
   const r = await git(['push', 'origin', 'HEAD'], CHANNEL_DIR);
   if (r.code === 0) return { ok: true };
   return { ok: false, error: (r.stderr || r.stdout || 'push failed').slice(0, 300) };

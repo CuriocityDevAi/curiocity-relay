@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M2-1211-F: 설계심 상시 가동(Air). 상시 전용 relay clone(~/curiocity-live/sim-always-on/relay)의
+     scripts/sim-always-on.sh 를 daemon 으로 유지 (KeepAlive · RunAtLoad → 재부팅 후 자동).
+     러너 폴더(~/projects/curiocity-relay)와 독립. 설치: sim-always-on.sh --install (__HOME__ 등 치환).
+     말풍선 채널: https + gh credential helper · 작성자 sim-air-bot (계획 §3). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.sim-always-on</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__HOME__/curiocity-live/sim-always-on/relay/scripts/sim-always-on.sh</string>
+    <string>--daemon</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <!-- M2-1211-G R2: bootout 시 daemon trap 이 슬롯 A·B 를 차례로 정리(슬롯당 리더 대기 최대 120s + 그룹 회수 ~8s
+       · storeport 정리 = DB drop · worktree 제거). launchd 기본 20초면 중간에 KILL → 시험 DB·worktree 잔여.
+       2 × ~130s 이상인 300초. -->
+  <key>ExitTimeOut</key>
+  <integer>300</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/sim-always-on/ao.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/sim-always-on/ao.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__NODE_DIR__:__PG_DIR__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+    <key>SIM_CHANNEL_REPO</key>
+    <string>https://github.com/CuriocityDevAi/curiocity-sim-channel.git</string>
+    <key>SIM_CHANNEL_DIR</key>
+    <string>__HOME__/curiocity-live/sim-always-on/channel</string>
+    <key>GIT_AUTHOR_NAME</key>
+    <string>sim-air-bot</string>
+    <key>GIT_AUTHOR_EMAIL</key>
+    <string>sim-air-bot@curiocity.local</string>
+    <key>GIT_COMMITTER_NAME</key>
+    <string>sim-air-bot</string>
+    <key>GIT_COMMITTER_EMAIL</key>
+    <string>sim-air-bot@curiocity.local</string>
+  </dict>
+</dict>
+</plist>

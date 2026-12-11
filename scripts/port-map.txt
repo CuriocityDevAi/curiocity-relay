@@ -9,5 +9,8 @@
 8095  sim-shell                M0           설계심 셸 (serve.mjs · R-STRP-2 이후)
 8096  sim-storeport-proposal-b (예약)      제안 브랜치 #2 (R-STRP-5)
 8097  sim-storeport-proposal-c (예약)      제안 브랜치 #3 (R-STRP-5)
+8098  sim-always-on-b-shell    M2-1211-F    설계심 상시(Air) 슬롯 B 셸 (serve.mjs) · 짝 storeport = 8096
+#     설계심 상시(Air · M2-1211-F): 슬롯 A = 8094(storeport)/8095(셸) · 슬롯 B = 8096/8098.
+#     Air 에서는 Kyu 슬롯 8094/8095 와 8096 을 상시 서버가 점유 — Kyu 의 sim-try 는 MBP 에서 돌리므로 충돌 없음.
 #
 # 상한: sim-boot-storeport.sh 가 동시 3개 보트 강제. 4번째 보트는 거절.
