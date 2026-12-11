@@ -1,7 +1,7 @@
 {
   "id": "M3-1129-J",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-11-29T07:13:05.137Z",
-  "note": "runner-v8.3.8 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1129-J.log"
+  "state": "done",
+  "at": "2026-12-11T09:27:22.553Z",
+  "note": "runner-v8.11.7 orphan-recover · 리포트 존재 · elapsed=17414m · recovered · report_src=legacy-root"
 }
