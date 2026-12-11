@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { decide, commit, healthOk, shaKey, busyHubs, statusLine, RECOVER_MAX } from '../sim-always-on-decide.mjs';
+import { decide, commit, healthOk, shaKey, busyHubs, statusLine, RECOVER_MAX, RECOVER_RETRY_MS } from '../sim-always-on-decide.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.resolve(HERE, '..', 'sim-always-on.sh');
@@ -123,6 +123,59 @@ describe('B2 · 복구 = 마지막 성공 sha · 무한 재시도 없음 · 연�
     const ok = commit({ state: { ...s, live_down_streak: 3 }, action: 'recover', slot: 'A', key: K1, remote: R1, healthy: true, nowIso: 't3' });
     assert.equal(ok.recover_failed, undefined); assert.equal(ok.live_down_streak, undefined);
     assert.deepEqual(ok.live.remote, R1);
+  });
+});
+
+describe('M2-1212-A · N1 시간 기반 재시도 · 권고1 failed 유지', () => {
+  const DEAD = { ...base, liveAlive: false, remote: R1 };
+  const st = (extra = {}) => ({ ...LIVE_A, live_down_streak: 5, ...extra });
+  // R0 실측: 정상 기동 → 슬롯 종료 + origin 제거 → tick 5회 → origin 복구 → 30분 경과 → 복구
+  it('R0 시나리오: 복구가 연속 실패해 포기 → 30분 전엔 계속 포기 · 30분 뒤 다시 recover · 성공하면 정리', () => {
+    let state = st();
+    let t = NOW;
+    const log = [];
+    for (let i = 0; i < 5; i++) { // origin 없음 → 매 tick 복구 실패
+      const d = decide({ ...DEAD, state, nowMs: t });
+      log.push(d.action);
+      if (d.action === 'recover') state = commit({ state, action: 'recover', slot: 'A', key: K1, remote: R1, healthy: false, nowIso: new Date(t).toISOString() });
+      t += 60_000;
+    }
+    assert.deepEqual(log, ['recover', 'recover', 'recover', 'none', 'none']);
+    assert.equal(state.recover_failed.count, RECOVER_MAX);
+    // origin 복구 · 29분 후까지는 포기 유지 (빠른 무한 반복 금지)
+    const lastFail = Date.parse(state.recover_failed.at);
+    const early = decide({ ...DEAD, state, nowMs: lastFail + RECOVER_RETRY_MS - 1000 });
+    assert.equal(early.action, 'none'); assert.match(early.reason, /^recover-gave-up:/);
+    // 30분 경과 → 횟수 리셋 후 recover
+    const later = decide({ ...DEAD, state, nowMs: lastFail + RECOVER_RETRY_MS });
+    assert.equal(later.action, 'recover'); assert.equal(later.target_key, K1); assert.deepEqual(later.target_remote, R1);
+    // 30분 뒤 또 실패하면 count 가 1 부터 다시 → 곧바로 재시도 폭주 없음 (다음 재시도도 3회 후)
+    const again = commit({ state, action: 'recover', slot: 'A', key: K1, remote: R1, healthy: false, nowIso: new Date(lastFail + RECOVER_RETRY_MS).toISOString() });
+    assert.equal(again.recover_failed.count, 1);
+    // 성공 → recover_failed·streak 삭제
+    const ok = commit({ state: again, action: 'recover', slot: 'A', key: K1, remote: R1, healthy: true, nowIso: 't' });
+    assert.equal(ok.recover_failed, undefined); assert.equal(ok.live.key, K1);
+  });
+  it('포기 직후(30분 전) --deploy-now 는 기존대로 재시도', () => {
+    const state = st({ recover_failed: { key: K1, count: RECOVER_MAX, at: new Date(NOW).toISOString() } });
+    assert.equal(decide({ ...DEAD, state, nowMs: NOW + 1000, force: true }).action, 'recover');
+  });
+  it('at 이 없거나 깨진 recover_failed 는 리셋하지 않음(보수적)', () => {
+    const state = st({ recover_failed: { key: K1, count: RECOVER_MAX } });
+    assert.equal(decide({ ...DEAD, state, nowMs: NOW + 99 * RECOVER_RETRY_MS }).action, 'none');
+  });
+  it('권고1: 새 sha(K2) 배포 실패 → 이전 버전 K1 recover 성공해도 failed(K2) 유지 → 다음 tick 에 K2 재배포 안 함', () => {
+    let state = commit({ state: LIVE_A, action: 'deploy', slot: 'B', key: K2, remote: R2, healthy: false, nowIso: 't0' });
+    assert.equal(state.failed.key, K2);
+    state = commit({ state: { ...state, live_down_streak: 3 }, action: 'recover', slot: 'A', key: K1, remote: R1, healthy: true, nowIso: 't1' });
+    assert.equal(state.failed.key, K2, 'recover 성공이 failed 를 지우면 안 됨');
+    const d = decide({ ...base, state, remote: R2, nowMs: NOW });
+    assert.equal(d.action, 'none'); assert.match(d.reason, /^failed-before:/);
+  });
+  it('권고1 경계: deploy 성공은 failed 를 지움 · 같은 key recover 성공도 지움', () => {
+    const f = { ...LIVE_A, failed: { key: K2 } };
+    assert.equal(commit({ state: f, action: 'deploy', slot: 'B', key: K2, remote: R2, healthy: true, nowIso: 't' }).failed, undefined);
+    assert.equal(commit({ state: f, action: 'recover', slot: 'A', key: K2, remote: R2, healthy: true, nowIso: 't' }).failed, undefined);
   });
 });
 
@@ -328,6 +381,47 @@ exit 0
     // 실 슬롯 스크립트: 권한 거부 없이 인자 검사까지 도달
     const real = spawnSync('/bin/bash', [path.resolve(HERE, '..', 'sim-always-on-slot.sh'), '--relay', dir, '--sp-port', '1', '--sim-port', '2', '--out', dir, '--inbox', dir], { encoding: 'utf8' });
     assert.equal(real.status, 2); assert.match(real.stderr, /relay 체크아웃 아님/);
+  });
+});
+
+describe('M2-1212-A · N1-② slot_checkout — fetch 실패해도 로컬 sha 면 진행 (실 git)', () => {
+  let dir, home, origin, env, sha;
+  const sh = (cmd, cwd) => spawnSync('bash', ['-c', cmd], { cwd, encoding: 'utf8' });
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-ao-co-'));
+    home = path.join(dir, 'home'); origin = path.join(dir, 'origin.git');
+    const [p1, p2] = freePorts(2);
+    sh(`git init -q --bare -b main "${origin}" && git clone -q "${origin}" "${home}/relay" 2>/dev/null; cd "${home}/relay" && git config user.email t@t && git config user.name t && git checkout -q -b main 2>/dev/null; echo x > f && git add f && git commit -qm c1 && git push -q origin main`, dir);
+    sha = sh('git rev-parse HEAD', path.join(home, 'relay')).stdout.trim();
+    const fake = path.join(dir, 'slot.sh');
+    fs.writeFileSync(fake, `#!/bin/bash
+while [[ $# -gt 0 ]]; do case "$1" in --sp-port) SP=$2; shift 2;; --sim-port) SIM=$2; shift 2;; *) shift 2;; esac; done
+export SP SIM
+exec node -e 'const http=require("http");for (const p of [process.env.SP, process.env.SIM]) http.createServer((q,r)=>{r.writeHead(200);r.end("ok")}).listen(Number(p),"127.0.0.1");'
+`);
+    env = { ...process.env, SIM_AO_HOME: home, SIM_AO_STATE: path.join(dir, 'state'), SIM_AO_A_SP: String(p1), SIM_AO_A_SIM: String(p2),
+      SIM_AO_B_SP: String(p1 + 0), SIM_AO_B_SIM: String(p2 + 0), SIM_AO_SLOT_CMD: fake, SIM_AO_RELAY_DIR: '', SIM_AO_TAILSCALE: 'off',
+      SIM_AO_RUNNER_STATE: path.join(dir, 'runner.json'), SIM_AO_MEM_FREE: '80', SIM_AO_HEALTH_TIMEOUT: '20', SIM_AO_STOP_WAIT: '5',
+      SIM_AO_REMOTE_JSON: JSON.stringify({ relay: sha, storeport: 'b'.repeat(40), fork: 'c'.repeat(40) }) };
+    fs.writeFileSync(env.SIM_AO_RUNNER_STATE, JSON.stringify(IDLE));
+  });
+  after(() => { spawnSync('bash', [SCRIPT, '--stop'], { env }); fs.rmSync(dir, { recursive: true, force: true }); });
+  const run = (args, extra = {}) => spawnSync('bash', [SCRIPT, ...args], { env: { ...env, ...extra }, encoding: 'utf8', timeout: 90000 });
+  it('origin 정상 → 기동 · origin 사라짐 + 슬롯 종료 → 로컬 sha 로 recover 성공', () => {
+    const r1 = run(['--once']);
+    assert.match(r1.stdout, /✓ live = 슬롯 A/, r1.stdout);
+    const pid = fs.readFileSync(path.join(env.SIM_AO_STATE, 'pids', 'A.pid'), 'utf8').split(' ')[0];
+    spawnSync('kill', ['-KILL', '--', `-${pid}`]);
+    fs.renameSync(origin, origin + '.gone');
+    let out = '';
+    for (let i = 0; i < 4; i++) { const r = run(['--once']); out += r.stdout + r.stderr; }
+    assert.match(out, /relay fetch 실패 — 로컬에 있는/, out);
+    assert.match(out, /✓ live = 슬롯 A/, out);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(env.SIM_AO_STATE, 'state.json'), 'utf8')).recover_failed, undefined);
+  });
+  it('로컬에 없는 sha + fetch 실패 → 여전히 checkout 실패', () => {
+    const r = run(['--deploy-now'], { SIM_AO_REMOTE_JSON: JSON.stringify({ relay: '9'.repeat(40), storeport: 'b'.repeat(40), fork: 'c'.repeat(40) }) });
+    assert.match(r.stdout, /relay checkout 실패/, r.stdout);
   });
 });
 

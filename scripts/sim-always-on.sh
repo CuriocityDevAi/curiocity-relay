@@ -122,7 +122,11 @@ slot_checkout() { # slot relay_sha → echo relay dir
   local slot="$1" sha="$2"
   if [[ -n "${SIM_AO_RELAY_DIR:-}" ]]; then echo "$SIM_AO_RELAY_DIR"; return 0; fi
   local base="$AO_HOME/relay" wt="$AO_HOME/slots/$slot"
-  git -C "$base" "${CRED[@]}" fetch -q origin main >&2 || return 1
+  # M2-1212-A N1: fetch 가 실패해도(인터넷 끊김) 필요한 sha 가 로컬에 이미 있으면 그대로 진행
+  if ! git -C "$base" "${CRED[@]}" fetch -q origin main >&2; then
+    git -C "$base" cat-file -e "${sha}^{commit}" 2>/dev/null || return 1
+    log "⚠ relay fetch 실패 — 로컬에 있는 ${sha:0:7} 로 진행" >&2
+  fi
   if [[ -e "$wt/.git" ]]; then
     git -C "$wt" checkout -q --detach "$sha" >&2 || return 1
   else

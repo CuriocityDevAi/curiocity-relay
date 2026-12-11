@@ -16,7 +16,19 @@ export const BUSY_WINDOW_MS = 10 * 60 * 1000; // 최근 10분 설계심 요청�
 export const MIN_FREE_PCT = 25;               // 빌드 피크 2.7GB — 메모리 여유 25% 미만이면 보류
 export const DOWN_STREAK = 3;                  // M2-1211-G B2: live 헬스 연속 3회 실패해야 '죽음' 판정
 export const RECOVER_MAX = 3;                  // M2-1211-G B2: 마지막 성공 sha 복구 시도 상한 (넘으면 중단·상태 표시)
+export const RECOVER_RETRY_MS = 30 * 60 * 1000; // M2-1212-A N1: 복구 포기 후 마지막 실패로부터 30분 지나면 횟수 리셋·재시도 (빠른 무한 반복은 여전히 금지)
 export const RUNNER_STALE_MS = 10 * 60 * 1000; // M2-1211-G R6: 러너 last_tick 이 10분 넘게 오래되면 '허브 바쁨' 무시
+
+// recover_failed 의 유효 횟수 — 마지막 실패(at)가 RECOVER_RETRY_MS 이상 지났으면 0 (리셋).
+export function recoverTries(rf, key, nowMs) {
+  if (!rf || rf.key !== key) return 0;
+  const count = rf.count ?? 1;
+  if (count >= RECOVER_MAX) {
+    const t = Date.parse(rf.at);
+    if (nowMs != null && Number.isFinite(t) && nowMs - t >= RECOVER_RETRY_MS) return 0;
+  }
+  return count;
+}
 
 export function otherSlot(slot) {
   return slot === 'A' ? 'B' : 'A';
@@ -85,8 +97,7 @@ function decideInner(f) {
     const base = { down_streak: downStreak };
     let target = null; // {key, remote}
     if (live) {
-      const rf = state.recover_failed;
-      const tries = rf?.key === live.key ? (rf.count ?? 1) : 0;
+      const tries = recoverTries(state.recover_failed, live.key, now);
       if (f.force || tries < RECOVER_MAX) {
         // live.remote 가 없으면(구버전 state) 원격이 같은 key 일 때만 그 remote 를, 아니면 null(셸이 relay HEAD 사용).
         target = { key: live.key, remote: live.remote ?? (key === live.key ? f.remote : null) };
@@ -161,7 +172,9 @@ export function commit(c) {
     state.previous = state.live ?? null;
     state.live = { slot: c.slot, key: c.key, remote: c.remote ?? null, since: c.nowIso };
     state.last_deploy = { at: c.nowIso, action: c.action, slot: c.slot, key: c.key, ok: true };
-    delete state.failed;
+    // M2-1212-A 권고1: 이전 정상 버전을 되살린 recover 는 이미 실패한 sha 의 failed 기록을 지우지 않는다
+    // (지우면 다음 tick 에 같은 실패 sha 를 다시 배포). deploy 성공이거나 같은 key 일 때만 지운다.
+    if (c.action !== 'recover' || state.failed?.key === c.key) delete state.failed;
     delete state.recover_failed;
     delete state.last_hold;
     delete state.live_down_streak;
@@ -169,7 +182,7 @@ export function commit(c) {
     const fail = { key: c.key, slot: c.slot, at: c.nowIso, log: c.log ?? null, action: c.action };
     if (c.action === 'recover' && state.live?.key === c.key) {
       // 마지막 성공 버전 복구 실패 — 횟수를 세고 RECOVER_MAX 에서 중단(decide).
-      const prev = state.recover_failed?.key === c.key ? (state.recover_failed.count ?? 1) : 0;
+      const prev = recoverTries(state.recover_failed, c.key, Date.parse(c.nowIso));
       state.recover_failed = { ...fail, count: prev + 1 };
     } else {
       state.failed = fail;
