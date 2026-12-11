@@ -3,6 +3,7 @@
 // M2-1207-E 검증: 연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계 · 단계 1~9
 // M2-1207-F 검증: 진행 중 없으면 가장 최근 대표 · prompt_ids union · 중복 제거
 // M2-1207-G 검증: PR# 칸 출처 — 카드→리포트 첫 줄 (본문 #N 제외)
+// M3-1207-M 검증: Done→실기 대기 표기 · 진행 중 유지 · 머리 손/자동 나눔 합=N · f 정렬 · 폭 130
 // M3-1207-G 검증: 스피너 초록 · 연결 오류 0 · 프롬프트 타이틀 · 폭 112/157
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import {
   renderUnifiedReqRow, UCOL, UNIFIED_ROW_FIXED_W, SPINNER_FRAMES,
   computeShownReqsCount, renderReqsSection, extractReqRefsFromText, SPINNER_WAIT_STEPS,
+  computeHeadCounts, computeAutoReqState, latestDoneAtMs,
 } from '../watch/reqs-view.mjs';
 import { searchIndex, buildSearchIndex, renderSearchResult, mergePromptIdRefs } from '../tower.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
@@ -553,5 +555,151 @@ describe('makePromptEntry title 포함 — 연결 프롬프트 타이틀 필드'
     const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [] }));
     const dashes = (line.match(/—/g) || []).length;
     assert.ok(dashes >= 3, 'linkedPrompts 빈 배열 → — 3개+ (연결 오류 0)');
+  });
+});
+
+// ─── M3-1207-M: STEP 실기 대기 표기 · 진행 중 유지 ─────────────────────────────
+
+describe('renderUnifiedReqRow — Done→실기 대기 표기 · 진행 중 유지 (M3-1207-M)', () => {
+  it('모든 linked 프롬프트 done → STEP = "실기 대기" (cyan)', () => {
+    const req = makeReq({ state_manual: null });
+    const p1 = makePromptEntry({ id: 'M0-1206-A', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 3600_000).toISOString() });
+    const p2 = makePromptEntry({ id: 'M0-1206-B', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 1800_000).toISOString() });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p1, p2] }));
+    assert.ok(line.includes('실기 대기'), 'all done → STEP = "실기 대기"');
+    assert.ok(!line.includes('Done'), 'Done 문자열 없음');
+  });
+
+  it('진행 중 프롬프트 하나 있으면 STEP = 단계+스피너 (실기 대기 아님)', () => {
+    const req = makeReq({ state_manual: null });
+    const pDone = makePromptEntry({ id: 'M0-1206-A', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 3600_000).toISOString() });
+    const pRunning = makePromptEntry({ id: 'M0-1206-B', claimState: 'started', isDone: false,
+      stepNum: 2, stepLabel: '작업', stepMins: 15 });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [pDone, pRunning] }));
+    assert.ok(!line.includes('실기 대기'), '진행 중 있으면 "실기 대기" 없음');
+    assert.ok(line.includes('작업'), '진행 중 단계명 표시');
+  });
+
+  it('state_manual=실기 → STEP = "실기 대기" (손 표시)', () => {
+    const req = makeReq({ state_manual: '실기' });
+    const line = stripAnsi(renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [] }));
+    assert.ok(line.includes('실기 대기'), 'state_manual=실기 → "실기 대기"');
+  });
+});
+
+// ─── M3-1207-M: 머리 손/자동 나눔 합 = N ───────────────────────────────────────
+
+describe('computeHeadCounts — 손/자동 나눔 합 = 실기대기 (M3-1207-M)', () => {
+  it('손 2개 · 자동 3개 → 나눔 합 = 5', () => {
+    const donePrompt = makePromptEntry({ claimState: 'done', isDone: true,
+      doneAt: new Date().toISOString() });
+    const reqs = [
+      makeReq({ id: 'R001', state_manual: '실기' }),
+      makeReq({ id: 'R002', state_manual: '실기' }),
+      makeReq({ id: 'R003', state_manual: null }),
+      makeReq({ id: 'R004', state_manual: null }),
+      makeReq({ id: 'R005', state_manual: null }),
+      makeReq({ id: 'R006', state_manual: null }),  // 미발부 (연결 없음)
+    ];
+    const pByR = new Map([
+      ['R003', [donePrompt]],
+      ['R004', [donePrompt]],
+      ['R005', [donePrompt]],
+    ]);
+    const issuedIds = new Map([['R001', 'm0'], ['R002', 'm0']]);
+    const h = computeHeadCounts(reqs, issuedIds, pByR);
+    assert.equal(h.실기대기_손, 2, '손 = 2 (state_manual=실기)');
+    assert.equal(h.실기대기_자동, 3, '자동 = 3 (전부 done)');
+    assert.equal(h.실기대기_손 + h.실기대기_자동, h.실기대기, '손+자동 합 = 전체');
+  });
+
+  it('머리줄에 "(손 M · 자동 K)" 패턴 포함', () => {
+    const donePrompt = makePromptEntry({ claimState: 'done', isDone: true,
+      doneAt: new Date().toISOString() });
+    const data = {
+      ok: true,
+      reqs: [
+        makeReq({ id: 'R001', state_manual: '실기' }),
+        makeReq({ id: 'R002', state_manual: null }),
+      ],
+      events: [], issuedIds: new Map(), linkedPrIds: new Set(),
+      ledgerSha: null, ledgerAtMs: null, lastIssueAtMs: null, preTransferMissing: 0,
+    };
+    const pByR = new Map([['R002', [donePrompt]]]);
+    const lines = renderReqsSection({ data, allJson: null, nowMs: Date.now(), termW: 120, promptsByReqId: pByR });
+    const header = stripAnsi(lines[0]);
+    assert.ok(/손 \d+ · 자동 \d+/.test(header), '머리줄에 "손 N · 자동 N" 패턴');
+    assert.ok(header.includes('실기 대기'), '머리줄에 "실기 대기" 포함');
+  });
+});
+
+// ─── M3-1207-M: f 화면 정렬 (최근 끝난 것 먼저) ─────────────────────────────────
+
+describe('renderReqsSection — f 모드 최근 끝난 것 먼저 (M3-1207-M)', () => {
+  it('최근에 done 된 req 가 먼저 나옴', () => {
+    const doneOld = makePromptEntry({ id: 'M0-1206-A', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 86_400_000).toISOString() }); // 1일 전
+    const doneNew = makePromptEntry({ id: 'M0-1206-B', claimState: 'done', isDone: true,
+      doneAt: new Date(Date.now() - 3600_000).toISOString() }); // 1시간 전
+    const data = {
+      ok: true,
+      reqs: [
+        makeReq({ id: 'R001', state_manual: null, asked_at: '2026-11-01' }),
+        makeReq({ id: 'R002', state_manual: null, asked_at: '2026-11-02' }),
+      ],
+      events: [], issuedIds: new Map(), linkedPrIds: new Set(),
+      ledgerSha: null, ledgerAtMs: null, lastIssueAtMs: null, preTransferMissing: 0,
+    };
+    // R001 → 오래된 done, R002 → 최근 done
+    const pByR = new Map([
+      ['R001', [doneOld]],
+      ['R002', [doneNew]],
+    ]);
+    // 허브 실행 중으로 설정 → ⚠ 놀고 있는 허브 경고 줄(R001 먼저) 제거
+    const allJson = { hubs: { m0: { current: 'M0-1207-X', started_at: new Date().toISOString() } } };
+    const lines = renderReqsSection({ data, allJson, nowMs: Date.now(), termW: 120, promptsByReqId: pByR, filterWaiting: true });
+    const text = lines.map(stripAnsi).join('\n');
+    const posR001 = text.indexOf('R001');
+    const posR002 = text.indexOf('R002');
+    assert.ok(posR001 > 0, 'R001 등장');
+    assert.ok(posR002 > 0, 'R002 등장');
+    assert.ok(posR002 < posR001, 'R002(최근 done) 가 R001(오래된 done) 보다 먼저');
+  });
+});
+
+// ─── M3-1207-M: latestDoneAtMs ─────────────────────────────────────────────────
+
+describe('latestDoneAtMs — 연결 프롬프트 최신 doneAt (M3-1207-M)', () => {
+  it('done 프롬프트 2개 → 가장 최근 타임스탬프 반환', () => {
+    const req = makeReq();
+    const t1 = Date.now() - 3600_000;
+    const t2 = Date.now() - 600_000;
+    const p1 = makePromptEntry({ isDone: true, doneAt: new Date(t1).toISOString() });
+    const p2 = makePromptEntry({ isDone: true, doneAt: new Date(t2).toISOString() });
+    const pByR = new Map([['R001', [p1, p2]]]);
+    const result = latestDoneAtMs(req, pByR);
+    assert.ok(Math.abs(result - t2) < 1000, '가장 최근 doneAt 반환');
+  });
+
+  it('done 없으면 null', () => {
+    const req = makeReq();
+    const p = makePromptEntry({ isDone: false, doneAt: null });
+    const pByR = new Map([['R001', [p]]]);
+    assert.equal(latestDoneAtMs(req, pByR), null, 'done 없으면 null');
+  });
+});
+
+// ─── M3-1207-M: 폭 130 ──────────────────────────────────────────────────────────
+
+describe('renderUnifiedReqRow — 폭 130 한 줄 미초과 (M3-1207-M)', () => {
+  it('width=130 에서 한 줄이 넘치지 않음', () => {
+    const req = makeReq({ title: '매우 긴 제목 '.repeat(10) });
+    const p = makePromptEntry({ stepNum: 2, stepLabel: '작업', claimState: 'started', isDone: false });
+    const line = renderUnifiedReqRow({ type: 'req', req, linkedPrompts: [p] }, { W: 130, spinnerFrame: 1 });
+    const w = displayWidth(stripAnsi(line));
+    assert.ok(w <= 130, `width=${w} ≤ 130`);
   });
 });
