@@ -171,6 +171,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -323,7 +324,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.6';
+const RUNNER_VERSION = 'v8.11.7';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -373,6 +374,9 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   // M1-1211-B (v8.11.6): status-wt 일반 폴더 → quarantine 자가 복구.
   '--selftest-m1211b-status-wt-heal',
   '--selftest-m1211b-tmux-backend',
+  // M1-1211-D (v8.11.7): 읽기 전용 client 붙은 tmux 칸 투입(paste-buffer) · 48h stale started 자동 정리.
+  '--selftest-m1211c-paste-send',
+  '--selftest-m1211c-stale-claim',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -645,7 +649,7 @@ const SELFTEST_PREAMBLE_HYGIENE = argv.includes('--selftest-preamble-hygiene');
 const SELFTEST_PREPEND_SPLIT = argv.includes('--selftest-prepend-split');
 const SELFTEST_PREPEND_TAB = argv.includes('--selftest-prepend-tab');
 const SELFTEST_PREPEND_BG = argv.includes('--selftest-prepend-bg');
-// M3-1130-Z (v8.6.0): worktree --detach + push HEAD:main 명시 확인
+// M3-1130-Z (v8.6.0): worktree --detach 명시 확인 · M1-1211-D: push 지시 = 브랜치+PR · main push 금지(git 가드와 일치)
 const SELFTEST_PREAMBLE_WORKTREE_PUSH = argv.includes('--selftest-preamble-worktree-push');
 // M3-1130-AA (v8.7.0): Bug 1~5 수정 셀프테스트
 const SELFTEST_BUG1_CWD_FIX = argv.includes('--selftest-bug1-cwd-fix');
@@ -673,6 +677,9 @@ const SELFTEST_M1206C_UNTRACKED_QUARANTINE = argv.includes('--selftest-m1206c-un
 // M1-1211-B ①: status-wt 자가 복구 셀프테스트
 const SELFTEST_M1211B_STATUS_WT_HEAL = argv.includes('--selftest-m1211b-status-wt-heal');
 const SELFTEST_M1211B_TMUX_BACKEND = argv.includes('--selftest-m1211b-tmux-backend');
+// M1-1211-D: 읽기 전용 client 붙은 칸에 paste-buffer 투입 · stale started 자동 정리
+const SELFTEST_M1211C_PASTE_SEND = argv.includes('--selftest-m1211c-paste-send');
+const SELFTEST_M1211C_STALE_CLAIM = argv.includes('--selftest-m1211c-stale-claim');
 // M1-1210-A REQ3: 두 fix 각각에 대한 재현/통과 셀프테스트.
 const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
 const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
@@ -774,6 +781,8 @@ if (
   !SELFTEST_M1206C_UNTRACKED_QUARANTINE &&
   !SELFTEST_M1211B_STATUS_WT_HEAL &&
   !SELFTEST_M1211B_TMUX_BACKEND &&
+  !SELFTEST_M1211C_PASTE_SEND &&
+  !SELFTEST_M1211C_STALE_CLAIM &&
   !SELFTEST_M1210A_NOTE_LET &&
   !SELFTEST_M1210A_STATE_RESET
 ) {
@@ -2997,16 +3006,29 @@ function markPane(cmuxBin, layout, hub, state, id = null) {
   return cmux(cmuxBin, ['rename-tab', '--workspace', layout.workspaceRef, '--surface', sref, '--', paneTitle(hub, state, id)]).ok;
 }
 
+// M1-1211-D ②: 어댑터(cmux/hubs-tmux) 보내기 실패 사유 = stderr 첫 줄. 허브별 마지막 실패를 기억해
+//   dispatch 가 "pane busy" 대신 send-failed:<사유> 로 분류하게 한다
+//   (M2-1211-A/B: tmux "client is read-only" 가 pane busy 로 잘못 기록됨).
+const lastSendError = new Map();
+function sendFailReason(r) {
+  const line = String(r?.stderr || '').trim().split('\n')[0].trim();
+  return (line || `exit=${r?.status ?? '?'}`).replace(/\s+/g, ' ').slice(0, 160);
+}
+function recordSend(hub, r) {
+  if (!r.ok) lastSendError.set(hub, sendFailReason(r));
+  return r.ok;
+}
+
 function sendPaneKey(cmuxBin, layout, hub, key) {
   const sref = layout?.panes?.[hub]?.surfaceRef;
   if (!layout?.workspaceRef || !sref) return false;
-  return cmux(cmuxBin, ['send-key', '--workspace', layout.workspaceRef, '--surface', sref, key]).ok;
+  return recordSend(hub, cmux(cmuxBin, ['send-key', '--workspace', layout.workspaceRef, '--surface', sref, key]));
 }
 
 function sendPaneText(cmuxBin, layout, hub, text) {
   const sref = layout?.panes?.[hub]?.surfaceRef;
   if (!layout?.workspaceRef || !sref) return false;
-  return cmux(cmuxBin, ['send', '--workspace', layout.workspaceRef, '--surface', sref, text]).ok;
+  return recordSend(hub, cmux(cmuxBin, ['send', '--workspace', layout.workspaceRef, '--surface', sref, text]));
 }
 
 function readPaneScreen(cmuxBin, layout, hub) {
@@ -3344,7 +3366,14 @@ async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, mode
 
   appendLine(logFile, `[spawn] cmux-split · hub=${hub} · surface=${layout.panes[hub].surfaceRef} · claude=${claudeBin} · version=${getClaudeVersion(claudeBin)}${reportPathEnv ? ` · REPORT_PATH=${reportPathEnv}` : ''}`);
   // ① 투입 전 pane 상태 판정. shell 복귀 안되면 dispatch 포기 → pane busy.
+  //   M1-1211-D ②: 그 사이 보내기(ctrl-u·/exit·C-c)가 실패했으면 pane busy 가 아니라 send-failed.
+  lastSendError.delete(hub);
   const ready = await ensurePaneShell(cmuxBin, layout, hub, logFile);
+  if (!ready.ok && lastSendError.has(hub)) {
+    const sendError = lastSendError.get(hub);
+    appendLine(logFile, `[dispatch-send-failed] hub=${hub} · 투입 전 정리 단계 보내기 실패 · ${sendError}`);
+    return { ok: false, reason: 'send-failed', sendError, initial: ready.initial, last: ready.last };
+  }
   if (!ready.ok) {
     // M3-1130-AC v8.8: continuation-stuck 이유를 그대로 패스스루.
     const reason = ready.reason === 'continuation-stuck' ? 'continuation-stuck' : 'pane-busy';
@@ -3353,13 +3382,16 @@ async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, mode
   markPane(cmuxBin, layout, hub, 'running', item.id);
   // ② 명령 송신.
   const sent = sendPaneText(cmuxBin, layout, hub, shellCmd + '\n');
-  appendLine(logFile, `[cmux-send] hub=${hub} · send=${sent}`);
+  appendLine(logFile, `[cmux-send] hub=${hub} · send=${sent}${sent ? '' : ` · ${lastSendError.get(hub) || '-'}`}`);
   if (!sent) {
-    return { ok: false, reason: 'cmux-send-failed' };
+    return { ok: false, reason: 'send-failed', sendError: lastSendError.get(hub) || 'unknown' };
   }
   // ③ REQ(a): 세션 시작 확인 + Enter 재전송. 미시작 → started 미발행.
   const startResult = await waitSessionStartedWithRetry(cmuxBin, layout, hub, logFile);
   if (!startResult.ok) {
+    if (lastSendError.has(hub)) {
+      return { ok: false, reason: 'send-failed', sendError: lastSendError.get(hub), enterRetries: startResult.enterRetries };
+    }
     return { ok: false, reason: 'claude-foreground-timeout', enterRetries: startResult.enterRetries };
   }
   // ④ 이어가기: claude 대화형 뜬 뒤 프롬프트 전송 (셸 오입력 방지).
@@ -3367,7 +3399,7 @@ async function dispatchInPane({ cmuxBin, layout, hub, item, cwd, claudeBin, mode
     const pSent = sendPaneText(cmuxBin, layout, hub, promptMsg + '\n');
     appendLine(logFile, `[cmux-send-prompt] hub=${hub} · resume prompt sent=${pSent}`);
     if (!pSent) {
-      return { ok: false, reason: 'cmux-send-failed' };
+      return { ok: false, reason: 'send-failed', sendError: lastSendError.get(hub) || 'unknown' };
     }
   }
   return { ok: true };
@@ -3884,6 +3916,42 @@ function findStartedClaim(hub) {
     } catch { /* noop */ }
   }
   return latest;
+}
+
+// M1-1211-D ④: 같은 허브의 started claim 이 48시간 넘게 갱신(at) 없으면 stale.
+//   (M2-1130-S 처럼 started 로 남은 옛 기록이 허브를 막아 수동 종결하던 일 자동화)
+const STALE_STARTED_MS = 48 * 3600_000;
+function findStaleStartedClaims(hub, { claimsDir = CLAIMS_DIR, nowMs = Date.now(), maxAgeMs = STALE_STARTED_MS } = {}) {
+  if (!existsSync(claimsDir)) return [];
+  const prefix = hub.toUpperCase() + '-';
+  const out = [];
+  for (const f of readdirSync(claimsDir)) {
+    if (!f.endsWith('.json') || !f.toUpperCase().startsWith(prefix)) continue;
+    try {
+      const claim = JSON.parse(readFileSync(join(claimsDir, f), 'utf8'));
+      if (claim?.state !== 'started') continue;
+      const atMs = Date.parse(claim.at);
+      if (!Number.isFinite(atMs) || nowMs - atMs > maxAgeMs) out.push(claim);
+    } catch { /* noop */ }
+  }
+  return out;
+}
+function staleAutoNote(claim, nowMs = Date.now()) {
+  const atMs = Date.parse(claim?.at);
+  const ageH = Number.isFinite(atMs) ? Math.round((nowMs - atMs) / 3600_000) : '?';
+  return `stale-auto · started ${ageH}h 갱신 없음(48h 초과) · runner-${RUNNER_VERSION} 투입 전 자동 종결 · 원 at=${claim?.at || '-'} · 원 note: ${claim?.note || '-'}`;
+}
+const staleAutoClosed = new Set();
+function closeStaleStartedClaims(hub) {
+  let n = 0;
+  for (const c of findStaleStartedClaims(hub)) {
+    if (staleAutoClosed.has(c.id) || busy.get(hub)?.id === c.id) continue;
+    staleAutoClosed.add(c.id);
+    enqueueClaim({ id: c.id, hub, state: 'blocked', note: staleAutoNote(c), blockedBy: 'oke' });
+    log(hub, `stale-auto · ${c.id} started at=${c.at} 48h+ 갱신 없음 → blocked 종결 후 투입 진행`);
+    n++;
+  }
+  return n;
 }
 
 // v6.6 REQ0: 그 칸이 지금 실제로 그 ID를 돌리고 있다는 증거 탐색.
@@ -4585,11 +4653,12 @@ async function spawnClaudeForItem(item, cwd, config) {
         };
       }
       // dispatch 실패: pane-busy or claude-foreground-timeout → started 미발행, 호출자에게 blocked 신호 전달.
-      appendLine(logFile, `[dispatch-fail] hub=${item.hub} · reason=${dispatch.reason} · initial=${dispatch.initial || '-'} · last=${dispatch.last || '-'}`);
+      appendLine(logFile, `[dispatch-fail] hub=${item.hub} · reason=${dispatch.reason}${dispatch.sendError ? `:${dispatch.sendError}` : ''} · initial=${dispatch.initial || '-'} · last=${dispatch.last || '-'}`);
       return {
         mode: 'cmux-split',
         dispatchFailed: true,
         dispatchReason: dispatch.reason,
+        sendError: dispatch.sendError || null,
         initial: dispatch.initial,
         last: dispatch.last,
         layout,
@@ -5208,6 +5277,8 @@ async function tick(hubs) {
         setHubDecision(hub, 'skip:cwd-missing');
         continue;
       }
+      // M1-1211-D ④: 투입할 일이 있으면 48h+ stale started 를 먼저 닫는다 (원 note 보존).
+      if (pickNext(hub) && closeStaleStartedClaims(hub) > 0) await drainClaimQueue();
       // v8.7 Bug 3: relay started claim 확인 — restart 후 이전 인스턴스의 in-flight 보호
       // M1-1201-L REQ2: exit 파일 있으면 로컬 완료로 판정 → claim 재전송 후 보류 해제
       {
@@ -5335,7 +5406,18 @@ async function tick(hubs) {
             // M1-1125-C: claude-foreground-timeout 은 pane-busy 와 분리된 경로로 처리.
             //   pane 은 shell 로 복귀해 있지만 claude 포어그라운드 전환 시간 초과 → workspace 재생성(레이아웃 리셋)
             //   후 다음 tick 에 1회 재시도. 그래도 실패하면 blocked(kyu). pane-busy 마크와 섞이지 않음.
-            if (result.dispatchReason === 'claude-foreground-timeout') {
+            if (result.dispatchReason === 'send-failed') {
+              // M1-1211-D ②: 어댑터 보내기 실패 — pane busy 재시도 경로와 섞지 않음. 사유를 note·로그에 그대로.
+              const why = String(result.sendError || 'unknown');
+              log(hub, `dispatch send-failed · ${item.id} · ${why}`);
+              enqueueClaim({
+                id: item.id,
+                state: 'blocked',
+                note: `send-failed · runner-${RUNNER_VERSION} cmux-split · dispatch=send-failed:${why} · initial=${result.initial || '-'} · last=${result.last || '-'} · 로그: ${logFile}`,
+                blockedBy: 'kyu',
+              });
+              markSplit('blocked');
+            } else if (result.dispatchReason === 'claude-foreground-timeout') {
               if (hasClaudeFgRetry(item.id)) {
                 clearClaudeFgRetry(item.id);
                 enqueueClaim({
@@ -8329,8 +8411,13 @@ process.stdin.resume();
         console.error('[selftest-preamble-worktree-push] FAIL · DEFAULT_WORKTREE_RULE 에 --detach 미포함');
         process.exit(1);
       }
-      if (!dWR.includes('HEAD:main')) {
-        console.error('[selftest-preamble-worktree-push] FAIL · DEFAULT_WORKTREE_RULE 에 HEAD:main 미포함');
+      // M1-1211-D ③: 허브 지시는 git 가드(main push 차단)와 일치해야 함 — HEAD:main 지시 금지 · 브랜치+PR · main push 금지.
+      if (dWR.includes('HEAD:main')) {
+        console.error('[selftest-preamble-worktree-push] FAIL · DEFAULT_WORKTREE_RULE 에 HEAD:main push 지시 잔존 (git 가드와 모순)');
+        process.exit(1);
+      }
+      if (!dWR.includes('PR 을 연다') || !dWR.includes('main push 금지')) {
+        console.error('[selftest-preamble-worktree-push] FAIL · DEFAULT_WORKTREE_RULE 에 "브랜치 push + PR · main push 금지" 미포함');
         process.exit(1);
       }
       const samples = [
@@ -8347,12 +8434,12 @@ process.stdin.resume();
           console.error('[selftest-preamble-worktree-push] FAIL · 조립된 preamble 에 --detach 미포함');
           process.exit(1);
         }
-        if (!s.includes('HEAD:main')) {
-          console.error('[selftest-preamble-worktree-push] FAIL · 조립된 preamble 에 HEAD:main 미포함');
+        if (s.includes('HEAD:main') || !s.includes('main push 금지')) {
+          console.error('[selftest-preamble-worktree-push] FAIL · 조립된 preamble push 지시가 git 가드와 불일치');
           process.exit(1);
         }
       }
-      console.log(`[selftest-preamble-worktree-push] OK · --detach·HEAD:main 포함 preamble ${samples.length}샘플 개행 0 확인`);
+      console.log(`[selftest-preamble-worktree-push] OK · --detach·브랜치+PR·main push 금지 preamble ${samples.length}샘플 개행 0 확인`);
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-preamble-worktree-push] FAIL · ${e.message}`);
@@ -8942,6 +9029,100 @@ process.stdin.resume();
     }
     if (!existsSync(HUBS_TMUX_SHIM)) fail(`어댑터 없음 ${HUBS_TMUX_SHIM}`);
     console.log(`[selftest-m1211b-tmux-backend] OK · tmux=${tmuxAvailable()} · display=tmux/display_backend=tmux → ${resolveDisplayBackend({ display: 'tmux' }).backend}`);
+    process.exit(0);
+  })();
+
+} else if (SELFTEST_M1211C_STALE_CLAIM) {
+  // M1-1211-D ④: 48h+ started 만 stale · 다른 허브/상태/최근 started 는 제외 · note 에 원 note 보존.
+  (() => {
+    const fail = (m) => { console.error(`[selftest-m1211c-stale-claim] FAIL · ${m}`); process.exit(1); };
+    const dir = mkdtempSync(join(tmpdir(), 'm1211c-stale-'));
+    try {
+      const now = Date.parse('2026-12-11T12:00:00Z');
+      const ago = (h) => new Date(now - h * 3600_000).toISOString();
+      const put = (o) => writeFileSync(join(dir, `${o.id}.json`), JSON.stringify(o) + '\n');
+      put({ id: 'M2-1130-S', hub: 'm2', state: 'started', at: ago(49), note: '원래-메모' });
+      put({ id: 'M2-1210-A', hub: 'm2', state: 'started', at: ago(47) });
+      put({ id: 'M2-1201-B', hub: 'm2', state: 'done', at: ago(200) });
+      put({ id: 'M1-1130-Z', hub: 'm1', state: 'started', at: ago(100) });
+      put({ id: 'M2-1129-X', hub: 'm2', state: 'started', at: 'garbage' });
+      const got = findStaleStartedClaims('m2', { claimsDir: dir, nowMs: now }).map((c) => c.id).sort();
+      if (JSON.stringify(got) !== JSON.stringify(['M2-1129-X', 'M2-1130-S'])) fail(`m2 stale=${JSON.stringify(got)}`);
+      const m1 = findStaleStartedClaims('m1', { claimsDir: dir, nowMs: now }).map((c) => c.id);
+      if (JSON.stringify(m1) !== '["M1-1130-Z"]') fail(`m1 stale=${JSON.stringify(m1)}`);
+      const note = staleAutoNote({ id: 'M2-1130-S', at: ago(49), note: '원래-메모' }, now);
+      if (!note.startsWith('stale-auto') || !note.includes('원 note: 원래-메모') || !note.includes('49h')) fail(`note=${note}`);
+      if (note.includes('\n')) fail('note 개행');
+      const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+      if (!src.includes('if (pickNext(hub) && closeStaleStartedClaims(hub) > 0)')) fail('투입 루프에 stale 정리 호출 없음');
+      console.log(`[selftest-m1211c-stale-claim] OK · m2 stale=${got.join(',')} · 47h·done·타허브 제외 · note 원문 보존`);
+      process.exit(0);
+    } finally {
+      try { rmSync(dir, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+  })();
+
+} else if (SELFTEST_M1211C_PASTE_SEND) {
+  // M1-1211-D ①: 읽기 전용 client(attach -r)가 붙은 tmux 칸에 어댑터 send/send-key 가 들어가는지.
+  //   격리 소켓(HUBS_TMUX_SOCKET) 사용 → 운영 hub-* 세션 무접촉. tmux 없으면 SKIP(OK).
+  (async () => {
+    const tag = '[selftest-m1211c-paste-send]';
+    const fail = (m) => { console.error(`${tag} FAIL · ${m}`); cleanup(); process.exit(1); };
+    const tbin = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find((p) => existsSync(p)) || 'tmux';
+    const sock = `m1211c-${process.pid}`;
+    const T = (args, opts = {}) => spawnSync(tbin, ['-L', sock, ...args], { stdio: 'pipe', timeout: 5000, ...opts });
+    let viewer = null;
+    function cleanup() {
+      try { viewer?.kill('SIGKILL'); } catch { /* noop */ }
+      T(['kill-server']);
+      try { rmSync(join(process.env.TMUX_TMPDIR || '/tmp', `tmux-${process.getuid?.() ?? ''}`, sock), { force: true }); } catch { /* noop */ }
+    }
+    if (spawnSync(tbin, ['-V'], { stdio: 'pipe' }).status !== 0) { console.log(`${tag} OK · SKIP(tmux 없음)`); process.exit(0); }
+    const mk = T(['new-session', '-d', '-s', 'hub-m2', '-x', '120', '-y', '30', '-P', '-F', '#{pane_id}', '/bin/sh']);
+    if (mk.status !== 0) fail(`new-session ${mk.stderr}`);
+    const pid = mk.stdout.toString().trim();
+    const attach = [tbin, '-L', sock, 'attach', '-r', '-t', 'hub-m2'];
+    viewer = process.platform === 'darwin'
+      ? spawn('script', ['-q', '/dev/null', ...attach], { stdio: 'ignore', env: { ...process.env, TERM: 'xterm-256color' } })
+      : spawn('script', ['-qc', attach.join(' '), '/dev/null'], { stdio: 'ignore', env: { ...process.env, TERM: 'xterm-256color' } });
+    let ro = false;
+    for (let i = 0; i < 30 && !ro; i++) { await sleepMs(100); ro = /read-only/.test(T(['list-clients']).stdout.toString()); }
+    if (!ro) fail('읽기 전용 client 붙이기 실패');
+    // 재현: send-keys 는 거절되어야 함 (원인 확인 · tmux 동작이 바뀌면 참고로만 기록)
+    const sk = T(['send-keys', '-t', pid, '-l', 'x']);
+    const skMsg = sk.status === 0 ? 'send-keys 통과(이 tmux 는 거절 안 함)' : `send-keys 거절(${sk.stderr.toString().trim().split('\n')[0]})`;
+    const env = { ...process.env, HUBS_TMUX_SOCKET: sock, TMUX_BIN: tbin };
+    const shim = (args) => spawnSync(process.execPath, [HUBS_TMUX_SHIM, ...args], { stdio: 'pipe', env, timeout: 10_000 });
+    const sref = `surface:${pid.slice(1)}`;
+    if (sk.status === 0) shim(['send-key', '--surface', sref, 'ctrl-u']);
+    let r = shim(['send', '--surface', sref, 'sleep 30\n']);
+    if (r.status !== 0) fail(`send(sleep) ${r.stderr}`);
+    await sleepMs(300);
+    r = shim(['send-key', '--surface', sref, 'ctrl-c']);
+    if (r.status !== 0) fail(`send-key ctrl-c ${r.stderr}`);
+    await sleepMs(300);
+    r = shim(['send', '--surface', sref, 'echo PASTE-$((40+2)) 시험\n']);
+    if (r.status !== 0) fail(`send(echo) ${r.stderr}`);
+    let screen = '';
+    for (let i = 0; i < 30; i++) {
+      await sleepMs(100);
+      screen = T(['capture-pane', '-p', '-t', pid]).stdout.toString();
+      if (/^PASTE-42 시험$/m.test(screen)) break;
+    }
+    if (!/^PASTE-42 시험$/m.test(screen)) fail(`Enter 실행 미확인(ctrl-c 미동작 또는 줄바꿈 미변환) · 화면: ${screen.trim().split('\n').slice(-4).join(' | ')}`);
+    const bad = shim(['send', '--surface', 'surface:99999', 'x']);
+    const badMsg = bad.stderr.toString().trim().split('\n')[0];
+    if (bad.status === 0 || !badMsg) fail('없는 칸 send 가 성공으로 보고됨(stderr 사유 없음)');
+    const bufs = T(['list-buffers']).stdout.toString().trim();
+    if (bufs) fail(`버퍼 잔존: ${bufs}`);
+    // ② 러너 분류: 어댑터 실패 stderr 첫 줄 → lastSendError → dispatch=send-failed:<사유> (pane busy 아님)
+    recordSend('zz', { ok: false, status: 1, stderr: 'tmux send-keys 실패: client is read-only\n둘째줄' });
+    if (lastSendError.get('zz') !== 'tmux send-keys 실패: client is read-only') fail(`사유 기록 ${lastSendError.get('zz')}`);
+    lastSendError.delete('zz');
+    const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+    if (!src.includes("dispatch=send-failed:${why}") || !src.includes("if (result.dispatchReason === 'send-failed') {")) fail('send-failed 분기 없음');
+    cleanup();
+    console.log(`${tag} OK · 읽기 전용 client 붙은 칸 paste send+ctrl-c+Enter 실행 · ${skMsg} · 실패 사유="${badMsg}"`);
     process.exit(0);
   })();
 

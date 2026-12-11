@@ -31,8 +31,10 @@ function tmuxBin() {
   return 'tmux';
 }
 
-function tmux(args, { allowFail = false } = {}) {
-  const r = spawnSync(tmuxBin(), args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 });
+// HUBS_TMUX_SOCKET=<name> → tmux -L <name> (selftest 격리용 · 운영 기본 서버는 건드리지 않음)
+function tmux(args, { allowFail = false, input } = {}) {
+  const sock = process.env.HUBS_TMUX_SOCKET ? ['-L', process.env.HUBS_TMUX_SOCKET] : [];
+  const r = spawnSync(tmuxBin(), [...sock, ...args], { input, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], timeout: 5000 });
   const out = { ok: r.status === 0, stdout: r.stdout?.toString() || '', stderr: r.stderr?.toString() || r.error?.message || '' };
   if (!out.ok && !allowFail) throw new Error(`tmux ${args[0]} 실패: ${out.stderr.trim().split('\n')[0]}`);
   return out;
@@ -131,19 +133,48 @@ function opt(args, name) {
   return i >= 0 ? args[i + 1] : null;
 }
 
-const KEY_MAP = { 'ctrl-c': 'C-c', 'ctrl-u': 'C-u', 'ctrl-d': 'C-d', escape: 'Escape', esc: 'Escape', enter: 'Enter', return: 'Enter', tab: 'Tab' };
+// 제어 키 = 해당 바이트 (M1-1211-D ①: send-keys 대신 paste-buffer 로 넣으므로 키 이름이 아닌 바이트).
+export const KEY_BYTES = {
+  'ctrl-c': '\x03', 'ctrl-u': '\x15', 'ctrl-d': '\x04', 'ctrl-l': '\x0c',
+  escape: '\x1b', esc: '\x1b', enter: '\r', return: '\r', tab: '\t',
+};
 
 function targetPane(args) {
   return paneId(opt(args, '--surface'));
 }
 
-function sendText(pid, text) {
-  // cmux send 의 "\n" = Enter → tmux 는 리터럴 조각 + Enter 키로 분리 전송.
+let bufSeq = 0;
+// 읽기 전용 client(hubview = attach -r)가 붙어 있으면 send-keys 는 그 client 를 대상으로 잡아
+// "client is read-only" 로 거절된다(M1-1211-C 실측). paste-buffer 는 client 와 무관하게 pane 에 직접 쓴다.
+//   · 고유 버퍼 이름(다른 투입과 충돌 금지) · -d 로 붙인 뒤 삭제
+//   · -S: 제어 문자 vis(3) 치환 끄기 (안 끄면 \x03 이 "^C" 글자로 들어가 인터럽트가 안 됨 · 실측)
+//   · -p(bracketed paste) 안 씀: 클로드코드가 붙여넣기로 받아 Enter 가 실행 안 될 수 있음
+export function pasteBytes(pid, bytes) {
+  const name = `hubs-tmux-${process.pid}-${Date.now()}-${++bufSeq}`;
+  tmux(['load-buffer', '-b', name, '-'], { input: Buffer.from(bytes, 'utf8') });
+  const r = tmux(['paste-buffer', '-S', '-d', '-b', name, '-t', pid], { allowFail: true });
+  if (!r.ok) {
+    tmux(['delete-buffer', '-b', name], { allowFail: true });
+    throw new Error(`tmux paste-buffer 실패: ${r.stderr.trim().split('\n')[0]}`);
+  }
+}
+
+function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+const ENTER_GAP_MS = Number(process.env.HUBS_TMUX_ENTER_GAP_MS || 150);
+
+export function sendText(pid, text) {
+  // cmux send 의 "\n" = Enter. 글자 조각과 Enter(\r)를 따로 붙여넣는다 —
+  // 한 덩어리로 넣으면 클로드코드가 빠른 입력을 붙여넣기로 보고 \r 을 줄바꿈으로 삼킬 수 있음.
   const parts = String(text).split('\n');
   parts.forEach((chunk, i) => {
-    if (chunk) tmux(['send-keys', '-t', pid, '-l', chunk]);
-    if (i < parts.length - 1) tmux(['send-keys', '-t', pid, 'Enter']);
+    if (chunk) pasteBytes(pid, chunk);
+    if (i < parts.length - 1) { if (chunk) pause(ENTER_GAP_MS); pasteBytes(pid, '\r'); }
   });
+}
+
+export function sendKey(pid, key) {
+  const k = String(key);
+  pasteBytes(pid, KEY_BYTES[k.toLowerCase()] ?? k);
 }
 
 export function cmuxCompat(argvIn) {
@@ -210,7 +241,7 @@ export function cmuxCompat(argvIn) {
       const pid = targetPane(args);
       const key = args[args.length - 1];
       if (!pid) return 1; // surface 미지정(옛 cmux-tab ctrl-c 일괄) 은 tmux 에서 미지원 — 오발송 방지
-      tmux(['send-keys', '-t', pid, KEY_MAP[key.toLowerCase()] || key]);
+      sendKey(pid, key);
       return out('OK');
     }
     case 'send': {
