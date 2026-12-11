@@ -32,6 +32,7 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
@@ -197,12 +198,63 @@ const MIME = {
   '.map': 'application/json',
 };
 
+// ── M2-1212-B: 정적 파일 압축(br/gzip) + 캐시 헤더 ─────────────────────────
+//   원인: 6.4MB+1.1MB JS 를 무압축·무캐시로 전달 → Tailscale 경유 매번 ~8.5MB.
+//   - 압축 가능한 텍스트 타입만 br(우선)/gzip · 1KB 미만 제외 · 결과는 mtime 키로 메모리 캐시
+//   - 해시 붙은 _expo/static 파일 = immutable 1년 · 그 외 = ETag + no-cache(재검증 304)
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.map', '.ttf']);
+const _zCache = new Map(); // key: `${enc}:${filePath}:${mtimeMs}:${size}` -> Buffer
+const Z_CACHE_MAX_BYTES = 64 * 1024 * 1024;
+let _zCacheBytes = 0;
+
+function pickEncoding(req) {
+  const ae = String(req?.headers?.['accept-encoding'] ?? '');
+  if (/\bbr\b/.test(ae)) return 'br';
+  if (/\bgzip\b/.test(ae)) return 'gzip';
+  return null;
+}
+
+function staticCacheHeaders(filePath, st) {
+  const hashed = /[\\/]_expo[\\/]static[\\/]/.test(filePath);
+  const h = hashed
+    ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+    : { 'Cache-Control': 'no-cache', 'ETag': `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"` };
+  return h;
+}
+
 function serveFile(res, filePath) {
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return false;
+  if (!fs.existsSync(filePath)) return false;
+  const st = fs.statSync(filePath);
+  if (st.isDirectory()) return false;
+  const req = res.req;
   const ext = path.extname(filePath).toLowerCase();
   const ct = MIME[ext] ?? 'application/octet-stream';
-  res.writeHead(200, { 'Content-Type': ct, 'Access-Control-Allow-Origin': '*' });
-  fs.createReadStream(filePath).pipe(res);
+  const headers = { 'Content-Type': ct, 'Access-Control-Allow-Origin': '*', ...staticCacheHeaders(filePath, st) };
+  if (COMPRESSIBLE.has(ext)) headers['Vary'] = 'Accept-Encoding';
+  if (headers.ETag && req?.headers?.['if-none-match'] === headers.ETag) {
+    res.writeHead(304, headers);
+    res.end();
+    return true;
+  }
+  const enc = COMPRESSIBLE.has(ext) && st.size >= 1024 ? pickEncoding(req) : null;
+  if (!enc) {
+    res.writeHead(200, { ...headers, 'Content-Length': st.size });
+    fs.createReadStream(filePath).pipe(res);
+    return true;
+  }
+  const key = `${enc}:${filePath}:${st.mtimeMs}:${st.size}`;
+  let buf = _zCache.get(key);
+  if (!buf) {
+    const raw = fs.readFileSync(filePath);
+    buf = enc === 'br'
+      ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+      : zlib.gzipSync(raw, { level: 6 });
+    if (_zCacheBytes + buf.length > Z_CACHE_MAX_BYTES) { _zCache.clear(); _zCacheBytes = 0; }
+    _zCache.set(key, buf);
+    _zCacheBytes += buf.length;
+  }
+  res.writeHead(200, { ...headers, 'Content-Encoding': enc, 'Content-Length': buf.length });
+  res.end(buf);
   return true;
 }
 
