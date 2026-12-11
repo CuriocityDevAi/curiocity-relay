@@ -6,7 +6,10 @@
 # 기동 알림: ~/.peer-watch/telegram.env 의 값으로 sendMessage 1줄 (값은 출력·로그 금지).
 # M1-1212-B: 기동 명령에 PATH 를 직접 넣음(tmux 서버 전역 PATH 에 ~/.bun/bin 없어 텔레그램 플러그인(bun)이 안 떴음) ·
 #   claude 가 있어도 bun 자식이 2분 넘게 없으면 고장으로 보고 다시 띄움 · 기동 후 60초 안에 bun 확인해 성공/실패 알림.
-# 시험용 환경변수: TMUX_BIN CURL_BIN TG_CLAUDE_CMD TG_STATE_DIR TG_ENV_FILE TG_CWD TG_SESSION TG_NOW TG_PATH TG_VERIFY_WAIT TG_BUN_GRACE
+# M1-1212-C: ① 재기동 직전 ~/.claude/mcp-needs-auth-cache.json 의 `plugin:telegram:telegram` 항목만 지움
+#   (Claude 는 연결 실패를 이 파일에 기록해 15분간 재시도 안 함 · 메시지 "recent failure cached") ② 텔레그램 플러그인은 tg 세션에만:
+#   사용자 전역 settings.json 에서 비활성(enable-only) · tg 세션만 `--settings $STATE/tg-settings.json` 으로 활성 (--revert 로 원복)
+# 시험용 환경변수: TG_AUTH_CACHE TG_USER_SETTINGS TMUX_BIN CURL_BIN TG_CLAUDE_CMD TG_STATE_DIR TG_ENV_FILE TG_CWD TG_SESSION TG_NOW TG_PATH TG_VERIFY_WAIT TG_BUN_GRACE
 set -u
 SESSION="${TG_SESSION:-tg}"
 TMUX="${TMUX_BIN:-/opt/homebrew/bin/tmux}"
@@ -16,9 +19,13 @@ STATE="${TG_STATE_DIR:-$HOME/.hub-runner/tg-session}"
 ENVF="${TG_ENV_FILE:-$HOME/.peer-watch/telegram.env}"
 CHAN="${TG_CHANNEL_DIR:-$HOME/.claude/channels/telegram}"
 WINDOW=600; MAXSTART=3; REST=1800
-CMD="${TG_CLAUDE_CMD:-claude --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions}"
+CMD="${TG_CLAUDE_CMD:-claude --settings $STATE/tg-settings.json --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions}"
 START_PATH="${TG_PATH:-$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin}"
 export PATH="$START_PATH"
+AUTH_CACHE="${TG_AUTH_CACHE:-$HOME/.claude/mcp-needs-auth-cache.json}"
+USER_SETTINGS="${TG_USER_SETTINGS:-$HOME/.claude/settings.json}"
+PLUGIN_ID="telegram@claude-plugins-official"; MCP_KEY="plugin:telegram:telegram"
+TGSET="$STATE/tg-settings.json"
 VERIFY_WAIT="${TG_VERIFY_WAIT:-60}"; BUN_GRACE="${TG_BUN_GRACE:-120}"
 mkdir -p "$STATE"
 now() { echo "${TG_NOW:-$(date +%s)}"; }
@@ -39,6 +46,35 @@ has_bun() {
     ps -o args= -p "$p" 2>/dev/null | grep -Eq '(^|[ /])bun( |$)' && return 0
   done
   return 1
+}
+# tg 세션 전용 settings (텔레그램 플러그인 활성) — 매 기동 때 다시 만듦
+write_tg_settings() { printf '{"enabledPlugins":{"%s":true}}\n' "$PLUGIN_ID" > "$TGSET"; }
+# 실패 기억(15분 재시도 금지)에서 텔레그램 항목만 제거 · 다른 항목·파일은 그대로
+clear_fail_memory() {
+  [ -f "$AUTH_CACHE" ] || return 0
+  python3 - "$AUTH_CACHE" "$MCP_KEY" <<'PY' && log "실패 기억 정리: $MCP_KEY" || log "실패 기억 정리 실패 (무시)"
+import json, os, sys
+p, k = sys.argv[1], sys.argv[2]
+d = json.load(open(p))
+if k in d:
+    del d[k]
+    tmp = p + ".tmp"
+    open(tmp, "w").write(json.dumps(d))
+    os.chmod(tmp, 0o600); os.replace(tmp, p)
+PY
+}
+# 사용자 전역 settings.json 의 텔레그램 플러그인 활성값 변경 ($1 = true|false) · 다른 설정 보존 · 백업 1개
+set_user_plugin() {
+  [ -f "$USER_SETTINGS" ] || { echo "settings 없음: $USER_SETTINGS" >&2; return 1; }
+  cp -p "$USER_SETTINGS" "$USER_SETTINGS.bak-tg" 2>/dev/null
+  python3 - "$USER_SETTINGS" "$PLUGIN_ID" "$1" <<'PY'
+import json, os, sys
+p, k, v = sys.argv[1], sys.argv[2], sys.argv[3] == "true"
+d = json.load(open(p))
+d.setdefault("enabledPlugins", {})[k] = v
+tmp = p + ".tmp"
+open(tmp, "w").write(json.dumps(d, indent=2) + "\n"); os.replace(tmp, p)
+PY
 }
 total() { cat "$STATE/total" 2>/dev/null || echo 0; }
 
@@ -108,6 +144,8 @@ ensure() {
   fi
   [ -f "$CHAN/.env" ] || log "경고: $CHAN/.env 없음 (봇 토큰 미설정 · 플러그인 못 뜸)"
   [ -f "$CHAN/access.json" ] || log "경고: $CHAN/access.json 없음 (짝 맺기 필요)"
+  clear_fail_memory
+  write_tg_settings
   has_session && "$TMUX" kill-session -t "=$SESSION" 2>/dev/null
   if "$TMUX" new-session -d -s "$SESSION" -c "$CWD" -x 200 -y 50 "exec env PATH=$START_PATH $CMD" 2>/dev/null; then
     echo "$t" >> "$STATE/starts"
@@ -124,5 +162,7 @@ ensure() {
 case "${1:-ensure}" in
   --status|status) status ;;
   ensure) ensure ;;
-  *) echo "usage: $0 [ensure|--status]" >&2; exit 2 ;;
+  --enable-only) write_tg_settings; set_user_plugin false && echo "텔레그램 플러그인: 전역 비활성 · tg 세션만 활성 (원복: $0 --revert)" ;;
+  --revert) set_user_plugin true && echo "텔레그램 플러그인: 전역 활성으로 원복" ;;
+  *) echo "usage: $0 [ensure|--status|--enable-only|--revert]" >&2; exit 2 ;;
 esac

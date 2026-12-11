@@ -29,7 +29,7 @@ function setup({ cmd = 'fake', env = true } = {}) {
   writeFileSync(join(root, 'curl'), `#!/bin/sh\necho "curl called" >> ${root}/curl.log\ncat > ${root}/curl.stdin\n`); chmodSync(join(root, 'curl'), 0o755);
   if (env) writeFileSync(join(root, 'tg.env'), `TELEGRAM_BOT_TOKEN=${TOKEN}\nTELEGRAM_CHAT_ID=123\n`);
   const E = { ...process.env, TMUX_BIN: join(root, 'tmux'), CURL_BIN: join(root, 'curl'), TG_STATE_DIR: join(root, 'state'),
-    TG_ENV_FILE: join(root, 'tg.env'), TG_CWD: root, TG_CLAUDE_CMD: cmd, TG_CHANNEL_DIR: root,
+    TG_ENV_FILE: join(root, 'tg.env'), TG_CWD: root, TG_CLAUDE_CMD: cmd, TG_CHANNEL_DIR: root, TG_AUTH_CACHE: join(root, 'auth-cache.json'), TG_USER_SETTINGS: join(root, 'settings.json'),
     TG_PATH: `${root}/bin:/usr/bin:/bin:/opt/homebrew/bin`, TG_VERIFY_WAIT: '3' };
   const run = (arg = 'ensure', extra = {}) => spawnSync('bash', [SH, arg], { env: { ...E, ...extra }, encoding: 'utf8' });
   const cleanup = () => { spawnSync(join(root, 'tmux'), ['kill-server']); rmSync(root, { recursive: true, force: true }); };
@@ -122,5 +122,48 @@ test('토큰 파일 없으면 알림만 생략하고 기동은 함', { skip: !RE
     assert.equal(r.status, 0);
     assert.equal(t.tmux('has-session', '-t', '=tg').status, 0);
     assert.ok(!existsSync(join(t.root, 'curl.log')));
+  } finally { t.cleanup(); }
+});
+
+// ---- M1-1212-C: 실패 기억 정리 · tg 전용 활성 ----
+test('재기동 직전 실패 기억에서 텔레그램 항목만 지움 (다른 항목 보존)', { skip: !REAL_TMUX }, () => {
+  const t = setup();
+  try {
+    writeFileSync(join(t.root, 'auth-cache.json'), JSON.stringify({ 'plugin:telegram:telegram': { timestamp: 1, id: 'x' }, 'other:srv': { timestamp: 2, id: 'y' } }));
+    const r = t.run();
+    assert.equal(r.status, 0, r.stderr);
+    const d = JSON.parse(readFileSync(join(t.root, 'auth-cache.json'), 'utf8'));
+    assert.deepEqual(Object.keys(d), ['other:srv']);
+    assert.match(r.stdout, /실패 기억 정리/);
+  } finally { t.cleanup(); }
+});
+
+test('기억 파일이 없어도 기동은 정상', { skip: !REAL_TMUX }, () => {
+  const t = setup();
+  try { assert.equal(t.run().status, 0); assert.ok(!existsSync(join(t.root, 'auth-cache.json'))); } finally { t.cleanup(); }
+});
+
+test('기동 시 tg 전용 settings 생성 (텔레그램 활성) · 기본 명령에 --settings 포함', { skip: !REAL_TMUX }, () => {
+  const t = setup();
+  try {
+    t.run();
+    const d = JSON.parse(readFileSync(join(t.root, 'state', 'tg-settings.json'), 'utf8'));
+    assert.equal(d.enabledPlugins['telegram@claude-plugins-official'], true);
+  } finally { t.cleanup(); }
+  assert.match(readFileSync(SH, 'utf8'), /claude --settings \$STATE\/tg-settings\.json --channels plugin:telegram@claude-plugins-official/);
+});
+
+test('--enable-only: 전역 settings 에서 텔레그램만 비활성 · 다른 설정 보존 · --revert 로 원복', () => {
+  const t = setup();
+  try {
+    writeFileSync(join(t.root, 'settings.json'), JSON.stringify({ theme: 'dark', enabledPlugins: { 'telegram@claude-plugins-official': true, 'other@x': true } }));
+    let r = t.run('--enable-only'); assert.equal(r.status, 0, r.stderr);
+    let d = JSON.parse(readFileSync(join(t.root, 'settings.json'), 'utf8'));
+    assert.equal(d.enabledPlugins['telegram@claude-plugins-official'], false);
+    assert.equal(d.enabledPlugins['other@x'], true); assert.equal(d.theme, 'dark');
+    assert.equal(JSON.parse(readFileSync(join(t.root, 'state', 'tg-settings.json'), 'utf8')).enabledPlugins['telegram@claude-plugins-official'], true);
+    r = t.run('--revert'); assert.equal(r.status, 0, r.stderr);
+    d = JSON.parse(readFileSync(join(t.root, 'settings.json'), 'utf8'));
+    assert.equal(d.enabledPlugins['telegram@claude-plugins-official'], true);
   } finally { t.cleanup(); }
 });
