@@ -1,7 +1,8 @@
 {
   "id": "M2-selftest-dirty-1794360805016",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-11-11T01:33:25.095Z",
-  "note": "selftest-dirty-push"
+  "state": "blocked",
+  "at": "2026-12-11T09:31:30.843Z",
+  "note": "stale-auto · started 728h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-11T01:33:25.095Z · 원 note: selftest-dirty-push",
+  "blocked_by": "oke"
 }
