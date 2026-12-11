@@ -1,10 +1,10 @@
-M1-1210-A · PR 열림 · 원인: runClaim note 가 const 묶음이라 report_src append 시 TypeError · 러너 소유 상태 파일(status/ci/* · status/hubs.json 등) 로컬 modified 가 fetch+merge -X ours 를 "would be overwritten" 으로 막음 · 재현 ✓ · 수정 ✓ · 셀프테스트 2/2 · node --check ✓ · eslint no-const-assign ✓
+M1-1210-A · PR #225 · 원인: runClaim note 가 const 묶음이라 report_src append 시 TypeError · 러너 소유 상태 파일(status/ci/* · status/hubs.json 등) 로컬 modified 가 fetch+merge -X ours 를 "would be overwritten" 으로 막음 · 재현 ✓ · 수정 ✓ · 셀프테스트 2/2 · node --check ✓ · eslint no-const-assign ✓
 
 # M1-1210-A · 허브 러너 v8.11.5 두 버그 수정 (note const · state-file dirty)
 
 ## 결론
 
-- **PR**: 아래 "PR" 섹션 링크
+- **PR**: https://github.com/CuriocityDevAi/curiocity-relay/pull/225 (`m1/M1-1210-A-hub-runner-note-statefile`)
 - **대상 파일**: `scripts/hub-runner-v8.11.mjs` (단독)
 - **상태**: main push 금지 지침 유지 · PR 열림만 · 머지는 오케 판단
 - **동작 영향**: done + 격리 리포트 경로 claim 이 TypeError 로 매번 push 실패하던 사고 즉시 중단 · 러너 폴더에 로컬 dirty 가 생겨 ci-health push 가 수백 회 실패하던 재발(11-27 · 12-04 · 12-06 · 12-10) 근본 차단
