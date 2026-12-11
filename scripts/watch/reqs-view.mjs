@@ -510,17 +510,22 @@ export function renderHeader({ totalCount, headCounts, ledgerSha, ledgerAtMs, no
     `재언급 ${redot}!`,
     실기대기표시,
   ];
-  let headTxt = `─ 요구 (${headParts.join(' · ')})`;
-  if (filterWaiting) {
-    headTxt += `  [f] 실기 대기만 (${실기대기})`;
-  } else {
-    headTxt += `  [f] 전체`;
-  }
-  if (ledgerSha) headTxt += ` · 원장 ${String(ledgerSha).slice(0, 7)}`;
+  // M3-1211-A: 머리줄 폭 — 구분자 공백 없이. 그래도 W 를 넘으면 부가 정보를 차례로 뺀다
+  // (① f 라벨의 중복 건수 ② 원장 sha ③ 원장 경과). "실기 대기 N (손 M · 자동 K)"·"원장 지연"은 유지.
   const lSec = ageSec(nowMs, ledgerAtMs);
-  if (lSec !== null) headTxt += ` · ${fmtAgeShort(lSec)}`;
-  if (lSec !== null && lSec > 300) headTxt += ' ⚠ 원장 지연';
-  headTxt += ' ';
+  const stale = lSec !== null && lSec > 300;
+  const build = (drop) => {
+    let t = `─ 요구 (${headParts.join('·')})`;
+    if (!filterWaiting) t += ' [f] 전체';
+    else t += drop >= 1 ? ' [f] 실기 대기만' : ` [f] 실기 대기만 (${실기대기})`;
+    if (ledgerSha && drop < 2) t += `·원장 ${String(ledgerSha).slice(0, 7)}`;
+    if (lSec !== null && drop < 3) t += `·${fmtAgeShort(lSec)}`;
+    if (stale) t += ' ⚠ 원장 지연';
+    return `${t} `;
+  };
+  let drop = 0;
+  while (drop < 3 && displayWidth(build(drop)) > W) drop++;
+  const headTxt = build(drop);
   const ageColor = headColorForAge(lSec);
   return ageColor
     ? col(padHead(headTxt, W), C.bold, ageColor)
