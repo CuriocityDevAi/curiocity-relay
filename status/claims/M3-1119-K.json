@@ -1,7 +1,8 @@
 {
   "id": "M3-1119-K",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-11-19T09:02:53.827Z",
-  "note": "runner-v7.4 · cmux-split · model=sonnet · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1119-K.log"
+  "state": "blocked",
+  "at": "2026-12-11T13:47:26.883Z",
+  "note": "stale-auto · started 533h 갱신 없음(48h 초과) · runner-v8.11.7 투입 전 자동 종결 · 원 at=2026-11-19T09:02:53.827Z · 원 note: runner-v7.4 · cmux-split · model=sonnet · source=hub-default · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1119-K.log",
+  "blocked_by": "oke"
 }
