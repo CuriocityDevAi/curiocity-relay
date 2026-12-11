@@ -1,7 +1,8 @@
 {
   "id": "M3-1130-Y",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-11-30T10:42:26.676Z",
-  "note": "runner-v8.4.0 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1130-Y.log"
+  "state": "blocked",
+  "at": "2026-12-10T15:55:28.816Z",
+  "note": "runner-v8.11.5 orphan-recover · 리포트 없음 · elapsed=14710m · orphan",
+  "blocked_by": "oke"
 }
