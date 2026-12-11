@@ -43,6 +43,7 @@ const JSONL_REL = 'status/alerts/peer-watch.jsonl';
 export const TARGETS = {
   air: {
     name: 'AIR-M1',
+    label: 'Air(사무실 · 허브 5개+러너)', short: 'Air', suspect: '정전/인터넷/러너 멈춤 의심',
     what: '상태 보고(runner-status)',
     watcher: 'IMAC-M1',
     ssh: 'ssh air uptime',
@@ -52,6 +53,7 @@ export const TARGETS = {
   },
   imac: {
     name: 'IMAC-M1',
+    label: 'iMac(집 · CI)', short: 'iMac', suspect: '정전/인터넷/CI 멈춤 의심',
     what: 'ci-box heartbeat',
     watcher: 'AIR-M1',
     ssh: 'ssh imac uptime',
@@ -125,11 +127,15 @@ async function telegramApi(token, method, payload) {
 const failReason = (e) => e.cause?.code || e.name;
 
 // alert·recover 만 메시지가 있음 (hold·ok = null)
-export function pushMessage({ action, target, lastAt, url, thresholdMin = THRESHOLD_MIN, test = TEST }) {
+// 문구 원칙: 어느 기기(장소·역할) · 무엇이 · 어떻게 · 그래서 할 일/원인 후보
+const hmWib = (d) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(11, 16) + ' WIB';
+export function pushMessage({ action, target, lastAt, url, thresholdMin = THRESHOLD_MIN, test = TEST, now = new Date() }) {
   if (action !== 'alert' && action !== 'recover') return null;
   const t = TARGETS[target];
-  const head = action === 'alert' ? `[경보] ${t.name} ${thresholdMin}분 무응답` : `[복구] ${t.name}`;
-  return [`${test ? '[시험] ' : ''}${head}`, `마지막 보고: ${fmtWib(lastAt)}`, url].join('\n');
+  const head = action === 'alert'
+    ? `[경보] ${t.label}가 ${thresholdMin}분째 GitHub 에 상태 보고 없음 — 마지막 보고 ${hmWib(lastAt)} · ${t.suspect}`
+    : `[복구] ${t.short} 상태 보고 다시 들어옴 (${hmWib(now)})`;
+  return [`${test ? '[시험] ' : ''}${head}`, url].join('\n');
 }
 
 // 던지지 않음 — 발송이 실패해도 감시는 계속. 결과: 'sent' | 'no-config' | 'failed'

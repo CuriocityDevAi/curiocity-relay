@@ -80,9 +80,8 @@ test('alert → sendMessage 1건 · 대상 · WIB · 이슈 링크 · 타임아�
   assert.equal(c.method, 'POST');
   assert.ok(c.signal, '타임아웃 signal');
   assert.equal(c.body.chat_id, CHAT);
-  const [head, at, link] = c.body.text.split('\n');
-  assert.equal(head, '[경보] IMAC-M1 30분 무응답');
-  assert.match(at, /^마지막 보고: \d\d-\d\d \d\d:\d\d WIB$/);
+  const [head, link] = c.body.text.split('\n');
+  assert.match(head, /^\[경보\] iMac\(집 · CI\)가 30분째 GitHub 에 상태 보고 없음 — 마지막 보고 \d\d:\d\d WIB · 정전\/인터넷\/CI 멈춤 의심$/);
   assert.equal(link, LINK);
   assert.match(r.jsonl, /"push":"sent"/);
   noLeak(r);
@@ -93,7 +92,7 @@ test('recover → [복구] 1건 · 따옴표 값도 읽음', () => {
   assert.equal(r.sent.length, 1);
   assert.equal(r.sent[0].url, `${API}/sendMessage`);
   assert.equal(r.sent[0].body.chat_id, CHAT);
-  assert.ok(r.sent[0].body.text.startsWith('[복구] IMAC-M1\n마지막 보고: '));
+  assert.match(r.sent[0].body.text, /^\[복구\] iMac 상태 보고 다시 들어옴 \(\d\d:\d\d WIB\)\n/);
   assert.ok(r.sent[0].body.text.endsWith(LINK));
   noLeak(r);
 });
@@ -106,8 +105,8 @@ test('hold · ok · dry-run → 미발송', () => {
 
 test('PEER_WATCH_TEST=1 → 앞에 [시험]', () => {
   const env = { PEER_WATCH_TEST: '1' };
-  assert.ok(run({ env }).sent[0].body.text.startsWith('[시험] [경보] IMAC-M1 1분 무응답\n'));
-  assert.ok(run({ env, ageMin: 0, open: true }).sent[0].body.text.startsWith('[시험] [복구] IMAC-M1\n'));
+  assert.ok(run({ env }).sent[0].body.text.startsWith('[시험] [경보] iMac(집 · CI)가 1분째 GitHub 에 상태 보고 없음'));
+  assert.ok(run({ env, ageMin: 0, open: true }).sent[0].body.text.startsWith('[시험] [복구] iMac 상태 보고 다시 들어옴'));
 });
 
 test('발송 실패(예외·HTTP 401) → exit 0 · 로그 1줄 · 토큰 미노출', () => {

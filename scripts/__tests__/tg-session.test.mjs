@@ -1,4 +1,4 @@
-// tg-session.sh (M1-1212-A) — 격리 tmux 서버(-L) + 가짜 curl · 가짜 claude(sleep)
+// tg-session.sh (M1-1212-A · B: PATH 명령 포함 · bun 감시 · 문구) — 격리 tmux 서버(-L) + 가짜 curl · 가짜 claude(sleep)
 // 실행: node --test scripts/__tests__/tg-session.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,14 +12,25 @@ const SH = join(dirname(fileURLToPath(import.meta.url)), '..', 'tg-session.sh');
 const REAL_TMUX = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find(existsSync);
 const TOKEN = 'fake-token-xyz';
 
-function setup({ cmd = 'sleep 300', env = true } = {}) {
+const OK_MSG = /^\[Air\] 텔레그램 지시 처리용 Claude 세션이 다시 시작됨 \(\d\d:\d\d\) — 이 대화방에서 다시 지시할 수 있어요$/;
+const FAIL_MSG = /^\[Air\] 텔레그램 지시 처리용 Claude 세션을 다시 띄웠지만 텔레그램 연결이 안 됨 \(\d\d:\d\d\) — 지금은 지시가 전달되지 않아요\. 30분 뒤 다시 시도$/;
+const sentText = (root) => decodeURIComponent(readFileSync(join(root, 'curl.stdin'), 'utf8').match(/text=(.*)"/)[1].replace(/\+/g, ' '));
+
+// cmd: 'fake'(기본) = bun 자식을 가진 가짜 claude (PATH 에 bun 이 있어야만 뜸) · 'nobun' = bun 없는 claude · 그 외 = 그대로
+function setup({ cmd = 'fake', env = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'tgs-'));
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin', 'bun'), '#!/bin/sh\nsleep 300\n'); chmodSync(join(root, 'bin', 'bun'), 0o755);
+  writeFileSync(join(root, 'bin', 'fakeclaude'), `#!/bin/sh\necho "$PATH" > ${root}/path.out\nbun run x &\nexec sleep 300\n`); chmodSync(join(root, 'bin', 'fakeclaude'), 0o755);
+  if (cmd === 'fake') cmd = join(root, 'bin', 'fakeclaude');
+  if (cmd === 'nobun') cmd = 'sleep 300';
   const sock = `tgs${process.pid}${Math.floor(Math.random() * 1e6)}`;
   writeFileSync(join(root, 'tmux'), `#!/bin/sh\nexec ${REAL_TMUX} -L ${sock} "$@"\n`); chmodSync(join(root, 'tmux'), 0o755);
   writeFileSync(join(root, 'curl'), `#!/bin/sh\necho "curl called" >> ${root}/curl.log\ncat > ${root}/curl.stdin\n`); chmodSync(join(root, 'curl'), 0o755);
   if (env) writeFileSync(join(root, 'tg.env'), `TELEGRAM_BOT_TOKEN=${TOKEN}\nTELEGRAM_CHAT_ID=123\n`);
   const E = { ...process.env, TMUX_BIN: join(root, 'tmux'), CURL_BIN: join(root, 'curl'), TG_STATE_DIR: join(root, 'state'),
-    TG_ENV_FILE: join(root, 'tg.env'), TG_CWD: root, TG_CLAUDE_CMD: cmd, TG_CHANNEL_DIR: root };
+    TG_ENV_FILE: join(root, 'tg.env'), TG_CWD: root, TG_CLAUDE_CMD: cmd, TG_CHANNEL_DIR: root,
+    TG_PATH: `${root}/bin:/usr/bin:/bin:/opt/homebrew/bin`, TG_VERIFY_WAIT: '3' };
   const run = (arg = 'ensure', extra = {}) => spawnSync('bash', [SH, arg], { env: { ...E, ...extra }, encoding: 'utf8' });
   const cleanup = () => { spawnSync(join(root, 'tmux'), ['kill-server']); rmSync(root, { recursive: true, force: true }); };
   return { root, run, cleanup, tmux: (...a) => spawnSync(join(root, 'tmux'), a, { encoding: 'utf8' }) };
@@ -35,8 +46,13 @@ test('세션 없음 → 기동 + 알림 1회 (토큰은 출력·인자에 없음
     assert.match(r.stdout, /기동/);
     assert.ok(!(r.stdout + r.stderr).includes(TOKEN));
     assert.equal(readFileSync(join(t.root, 'curl.log'), 'utf8').trim().split('\n').length, 1);
-    assert.match(readFileSync(join(t.root, 'curl.stdin'), 'utf8'), /조치 세션 다시 시작됨/);
-    assert.match(t.run('--status').stdout, /세션 있음 .* 재기동 1회/);
+    assert.match(sentText(t.root), OK_MSG);
+    // PATH 가 기동 명령에 직접 들어감 (tmux 서버 전역 PATH 에 의존 안 함)
+    assert.ok(readFileSync(join(t.root, 'path.out'), 'utf8').startsWith(`${t.root}/bin:`));
+    const st = t.run('--status').stdout;
+    assert.match(st, /세션 있음 .* bun 있음 .* 재기동 1회/);
+    assert.ok(!st.includes('1970'), st);
+    assert.match(st, /시작 20\d\d-/);
   } finally { t.cleanup(); }
 });
 
@@ -51,6 +67,22 @@ test('살아 있음 → 무동작 (재기동·알림 없음)', { skip: !REAL_TMU
     assert.equal(t.tmux('display-message', '-p', '-t', '=tg', '#{session_created}').stdout, created);
     assert.equal(readFileSync(join(t.root, 'curl.log'), 'utf8').trim().split('\n').length, 1);
     assert.match(t.run('--status').stdout, /재기동 1회/);
+  } finally { t.cleanup(); }
+});
+
+test('claude 는 있는데 bun 없음 → 실패 알림 · 2분 전엔 무동작 · 2분 넘으면 재기동 · status bun 없음', { skip: !REAL_TMUX }, () => {
+  const t = setup({ cmd: 'nobun' });
+  try {
+    let now = 2_000_000;
+    const go = () => t.run('ensure', { TG_NOW: String(now) });
+    const r = go();
+    assert.match(r.stdout, /실패/);
+    assert.match(sentText(t.root), FAIL_MSG);
+    assert.match(t.run('--status').stdout, /claude 있음 · bun 없음/);
+    now += 10; assert.equal(go().stdout.trim(), '');           // 처음 감지 → 기록만
+    now += 60; assert.equal(go().stdout.trim(), '');           // 아직 2분 전
+    now += 70; assert.match(go().stdout, /플러그인\(bun\) 120초 넘게 없음 → 다시 띄움/);
+    assert.equal(readFileSync(join(t.root, 'curl.log'), 'utf8').trim().split('\n').length, 2);
   } finally { t.cleanup(); }
 });
 

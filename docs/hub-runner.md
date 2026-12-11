@@ -390,9 +390,12 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
   - 상태: Air 는 `bash scripts/peer-watch-install.sh --status` 에 `telegram: 설정됨/토큰만/없음`.
 - **조치 세션 자동 복귀(M1-1212-A)**: Air tmux 세션 `tg`(`claude --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions` · cwd `~/projects/curiocity-relay`)가 재부팅·종료로 없어지면 launchd `com.curiocity.tg-session` 이 1분마다 확인해 다시 띄운다.
   - 살아 있으면(세션 있고 앞면이 셸 아님) 무동작 · 세션이 없거나 셸뿐이면 기동. 10분 안에 3번 기동했는데 또 필요하면 30분 쉬고 로그 1줄(`~/.hub-runner/tg-session.log`).
-  - 기동 때마다 `~/.peer-watch/telegram.env` 로 "조치 세션 다시 시작됨" 1줄 발송(값 미출력 · 없으면 생략).
+  - (M1-1212-B) 기동 명령에 PATH 직접 포함: `exec env PATH=~/.bun/bin:~/.local/bin:/opt/homebrew/bin:… claude --channels …` — tmux 서버 전역 PATH 에 `~/.bun/bin` 이 없어 텔레그램 플러그인(bun)이 안 뜨던 문제(12-12 실측) 수정.
+  - (M1-1212-B) "살아 있음" = claude 있음 **+ bun 자식 있음**. bun 이 2분 넘게 없으면 고장으로 보고 다시 띄움(반복 실패 가드 그대로). 기동 후 60초 안에 bun 이 보이면 성공 알림, 아니면 실패 알림 + 로그. `--status` 에 `bun 있음/없음` · 시작 시각 표시(1970 버그 수정).
+  - 폰 알림(`~/.peer-watch/telegram.env` 로 발송 · 값 미출력 · 없으면 생략): 성공 `[Air] 텔레그램 지시 처리용 Claude 세션이 다시 시작됨 (HH:MM) — 이 대화방에서 다시 지시할 수 있어요` · 실패 `[Air] 텔레그램 지시 처리용 Claude 세션을 다시 띄웠지만 텔레그램 연결이 안 됨 (HH:MM) — 지금은 지시가 전달되지 않아요. 30분 뒤 다시 시도`.
+  - peer-watch 문구도 같은 원칙: `[경보] Air(사무실 · 허브 5개+러너)가 30분째 GitHub 에 상태 보고 없음 — 마지막 보고 HH:MM WIB · 정전/인터넷/러너 멈춤 의심` · `[복구] Air 상태 보고 다시 들어옴 (HH:MM WIB)` (iMac = `iMac(집 · CI)`).
   - 짝 맺기·allowlist 는 `~/.claude/channels/telegram/{.env,access.json}` 파일에 저장 → 재기동해도 유지(다시 짝 맺기 불필요). 파일이 없으면 로그에 경고.
   - 설치(머지 후 Kyu · Air 1회): `bash ~/projects/curiocity-relay/scripts/tg-session-install.sh` (이미 뜬 `tg` 는 건드리지 않음) · 상태: `~/.hub-runner/bin/tg-session.sh --status`
-  - 시험: `tmux kill-session -t tg` → 1~2분 뒤 자동 복귀 + 폰 알림.
+  - 시험: `tmux kill-session -t tg` → 1~2분 뒤 자동 복귀 + 폰 알림 → 봇에 `hi` 보내 답이 오는지 확인. (B 머지 후엔 `tg-session-install.sh` 를 다시 실행해야 새 스크립트가 적용됨)
 - **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.
 - **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음(판정이 GitHub 조회·이슈에 의존).

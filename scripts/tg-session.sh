@@ -4,7 +4,9 @@
 #   tg-session.sh --status  한 줄 요약 (세션 유무 · 시작 시각 · 재기동 횟수)
 # 반복 실패 가드: 10분 안에 3번 기동했는데도 또 필요하면 30분 쉬고 로그.
 # 기동 알림: ~/.peer-watch/telegram.env 의 값으로 sendMessage 1줄 (값은 출력·로그 금지).
-# 시험용 환경변수: TMUX_BIN CURL_BIN TG_CLAUDE_CMD TG_STATE_DIR TG_ENV_FILE TG_CWD TG_SESSION TG_NOW
+# M1-1212-B: 기동 명령에 PATH 를 직접 넣음(tmux 서버 전역 PATH 에 ~/.bun/bin 없어 텔레그램 플러그인(bun)이 안 떴음) ·
+#   claude 가 있어도 bun 자식이 2분 넘게 없으면 고장으로 보고 다시 띄움 · 기동 후 60초 안에 bun 확인해 성공/실패 알림.
+# 시험용 환경변수: TMUX_BIN CURL_BIN TG_CLAUDE_CMD TG_STATE_DIR TG_ENV_FILE TG_CWD TG_SESSION TG_NOW TG_PATH TG_VERIFY_WAIT TG_BUN_GRACE
 set -u
 SESSION="${TG_SESSION:-tg}"
 TMUX="${TMUX_BIN:-/opt/homebrew/bin/tmux}"
@@ -15,7 +17,9 @@ ENVF="${TG_ENV_FILE:-$HOME/.peer-watch/telegram.env}"
 CHAN="${TG_CHANNEL_DIR:-$HOME/.claude/channels/telegram}"
 WINDOW=600; MAXSTART=3; REST=1800
 CMD="${TG_CLAUDE_CMD:-claude --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions}"
-export PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+START_PATH="${TG_PATH:-$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin}"
+export PATH="$START_PATH"
+VERIFY_WAIT="${TG_VERIFY_WAIT:-60}"; BUN_GRACE="${TG_BUN_GRACE:-120}"
 mkdir -p "$STATE"
 now() { echo "${TG_NOW:-$(date +%s)}"; }
 log() { echo "$(date '+%F %T') tg-session: $*"; }
@@ -26,35 +30,67 @@ has_claude() {
   case "$c" in ""|zsh|bash|sh|fish|-zsh|-bash|login) return 1 ;; esac
   return 0
 }
+# 칸 프로세스와 그 자손 중 bun 이 있는가 (텔레그램 플러그인 = bun 자식)
+descend() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do echo "$c"; descend "$c"; done; }
+has_bun() {
+  local pp p; pp=$("$TMUX" list-panes -t "=$SESSION" -F '#{pane_pid}' 2>/dev/null | head -1)
+  [ -n "$pp" ] || return 1
+  for p in $pp $(descend "$pp"); do
+    ps -o args= -p "$p" 2>/dev/null | grep -Eq '(^|[ /])bun( |$)' && return 0
+  done
+  return 1
+}
 total() { cat "$STATE/total" 2>/dev/null || echo 0; }
 
 status() {
   if has_session; then
-    local st; st=$("$TMUX" display-message -p -t "=$SESSION" '#{session_created}' 2>/dev/null)
-    local when; when=$(date -r "${st:-0}" '+%F %T' 2>/dev/null || echo "?")
-    local cl="claude 있음"; has_claude || cl="claude 없음"
-    echo "tg: 세션 있음 · $cl · 시작 $when · 재기동 $(total)회"
+    local st when="?"
+    st=$("$TMUX" list-sessions -F '#{session_name} #{session_created}' 2>/dev/null | awk -v n="$SESSION" '$1==n{print $2; exit}')
+    case "$st" in ''|*[!0-9]*|0) ;; *) when=$(date -r "$st" '+%F %T' 2>/dev/null || echo "?") ;; esac
+    local cl="claude 있음" bn="bun 있음"; has_claude || cl="claude 없음"; has_bun || bn="bun 없음"
+    echo "tg: 세션 있음 · $cl · $bn · 시작 $when · 재기동 $(total)회"
   else
     echo "tg: 세션 없음 · 재기동 $(total)회"
   fi
 }
 
-notify() {
+notify() {  # $1 = 본문
   [ -r "$ENVF" ] || return 0
   local tok chat
   tok=$(grep -m1 '^TELEGRAM_BOT_TOKEN=' "$ENVF" | cut -d= -f2-); chat=$(grep -m1 '^TELEGRAM_CHAT_ID=' "$ENVF" | cut -d= -f2-)
   [ -n "$tok" ] && [ -n "$chat" ] || { log "알림 생략 (토큰/chat id 없음)"; return 0; }
   # 토큰이 ps 에 안 보이게 curl 설정을 stdin 으로 전달
   if printf 'url = "https://api.telegram.org/bot%s/sendMessage"\ndata-urlencode = "chat_id=%s"\ndata-urlencode = "text=%s"\n' \
-      "$tok" "$chat" "조치 세션 다시 시작됨 ($(date '+%H:%M'))" | "$CURL" -sS -m 10 -o /dev/null -K - >/dev/null 2>&1; then
-    log "재기동 알림 발송"
-  else log "재기동 알림 실패"; fi
+      "$tok" "$chat" "$1" | "$CURL" -sS -m 10 -o /dev/null -K - >/dev/null 2>&1; then
+    log "알림 발송"
+  else log "알림 실패"; fi
+}
+
+# 기동 후 VERIFY_WAIT 초 안에 bun 이 보이면 성공 알림, 아니면 실패 알림 + 로그
+verify() {
+  local i=0 hm; hm=$(date '+%H:%M')
+  while :; do
+    has_bun && { log "bun 확인 → 텔레그램 연결됨"; notify "[Air] 텔레그램 지시 처리용 Claude 세션이 다시 시작됨 ($hm) — 이 대화방에서 다시 지시할 수 있어요"; return 0; }
+    [ "$i" -ge "$VERIFY_WAIT" ] && break
+    sleep 1; i=$((i+1))
+  done
+  log "실패: ${VERIFY_WAIT}초 안에 bun(텔레그램 플러그인) 안 보임"
+  notify "[Air] 텔레그램 지시 처리용 Claude 세션을 다시 띄웠지만 텔레그램 연결이 안 됨 ($hm) — 지금은 지시가 전달되지 않아요. 30분 뒤 다시 시도"
 }
 
 ensure() {
   if has_session; then
-    has_claude && exit 0
-    log "세션은 있으나 claude 없음 → 다시 띄움"
+    if has_claude; then
+      if has_bun; then rm -f "$STATE/bun_missing_since"; exit 0; fi
+      # bun 이 막 뜨는 중일 수 있음 → BUN_GRACE 초 넘게 없을 때만 고장으로 봄
+      local t0; t0=$(now)
+      if [ ! -f "$STATE/bun_missing_since" ]; then echo "$t0" > "$STATE/bun_missing_since"; exit 0; fi
+      [ $((t0 - $(cat "$STATE/bun_missing_since"))) -ge "$BUN_GRACE" ] || exit 0
+      rm -f "$STATE/bun_missing_since"
+      log "claude 는 있으나 텔레그램 플러그인(bun) ${BUN_GRACE}초 넘게 없음 → 다시 띄움"
+    else
+      log "세션은 있으나 claude 없음 → 다시 띄움"
+    fi
   fi
   local t; t=$(now)
   if [ -f "$STATE/rest_until" ]; then
@@ -73,11 +109,11 @@ ensure() {
   [ -f "$CHAN/.env" ] || log "경고: $CHAN/.env 없음 (봇 토큰 미설정 · 플러그인 못 뜸)"
   [ -f "$CHAN/access.json" ] || log "경고: $CHAN/access.json 없음 (짝 맺기 필요)"
   has_session && "$TMUX" kill-session -t "=$SESSION" 2>/dev/null
-  if "$TMUX" new-session -d -s "$SESSION" -c "$CWD" -x 200 -y 50 "exec $CMD" 2>/dev/null; then
+  if "$TMUX" new-session -d -s "$SESSION" -c "$CWD" -x 200 -y 50 "exec env PATH=$START_PATH $CMD" 2>/dev/null; then
     echo "$t" >> "$STATE/starts"
     echo $(( $(total) + 1 )) > "$STATE/total"
     log "세션 '$SESSION' 기동 ($CWD) · 누적 재기동 $(total)회"
-    notify
+    verify
   else
     echo "$t" >> "$STATE/starts"
     log "tmux 세션 생성 실패"
