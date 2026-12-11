@@ -3,6 +3,8 @@
   "note": "M1-1105-Y · schema_version=4 · per-hub model · run_timeout_min · heartbeat_min. 11-10 17:09 Kyu: M3 도 sonnet 기본(복잡한 라운드만 오케가 opus 로 바꿔 발부) · Opus 기본 = M0 만. 11-17 M0-1116-Q: 리포 라우팅 = storeport 작업 → M0·M2 · POS(fork) 작업 → M1·M3 · 리뷰 → R0. m2 cwd = storeport 전용 worktree(hub-m2). hub-m3 worktree 는 예비(m3 는 fork 유지).",
   "updated_at": "2026-11-17T02:40:00.000Z",
   "display": "cmux-split",
+  "display_backend": "tmux",
+  "display_note": "M1-1211-B: 칸 배치는 cmux-split 경로 그대로 · 백엔드 tmux 세션 \"hubs\" (tmux 없으면 cmux fallback). v8.11.6 설치 확인 후 display 를 \"tmux\" 로 바꿔도 동일 동작.",
   "cmux_bin": "/Applications/cmux.app/Contents/Resources/bin/cmux",
   "claude_bin": "/Users/kyu.lee/.local/bin/claude",
   "claude_bin_note": "실측 비교 (2026-11-07):\n  - /Applications/cmux.app/.../claude → wrapper (PATH 에서 실 claude 를 찾는다 — launchd PATH 에서는 /opt/homebrew/bin/claude 1.0.108 을 집어 R0-Z 404 재발 가능)\n  - /opt/homebrew/bin/claude → 실 바이너리 1.0.108 (구버전 · 404 모델 원인)\n  - /Users/kyu.lee/.local/bin/claude → 심링크 → /Users/kyu.lee/.local/share/claude/versions/2.1.128 (latest · 자동 갱신)\n  → .local/bin 직접 지정 (wrapper + PATH 우회).",

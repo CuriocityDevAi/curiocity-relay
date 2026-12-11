@@ -310,3 +310,39 @@ curiocity-relay/
 ├─ status/runner-config.json        ← 허브별 cwd 지도 (M1-1105-S)
 └─ docs/hub-runner.md               ← 이 문서
 ```
+
+## tmux 허브 세션 운영 (M1-1211-B · v8.11.6)
+
+허브 칸 = **허브마다 tmux 세션 하나** (Kyu 12-11 11:41 결정 B). cmux 는 fallback.
+
+| 항목 | 값 |
+|---|---|
+| 세션 이름 | `hub-m0` · `hub-m1` · `hub-m2` · `hub-m3` · `hub-r0` (세션당 1칸 · 상태줄 왼쪽 `[hub-m0]` · 오른쪽 칸 제목 `M0 · idle` / `M0 · ⠐ <ID>` / `✓` / `✗`) |
+| 칸 내용 | 평소 클로드코드 대화형 화면 (러너가 `claude …` 를 칸에 쳐서 띄움 — cmux 때와 동일) |
+| 설정 | `status/runner-config.json` `display_backend: "tmux"` (또는 `display: "tmux"`). tmux 없으면 자동으로 cmux 로 fallback (시작 로그 `backend=cmux(fallback:tmux-missing)`) |
+| 어댑터 | `scripts/hubs-tmux.mjs` — 러너의 cmux-split 경로가 쓰는 cmux 명령을 tmux 로 번역 (러너 로직 변경 없음). 5세션 = 가상 workspace "Hubs" 1개 |
+| 자동 생성 | launchd `com.curiocity.hubs-tmux` (로그인 직후 + 60초마다 `ensure` · 빠진 세션만 생성 · `AbandonProcessGroup`). 설치 = `scripts/hubs-tmux-install.sh` (tmux 없으면 brew install) |
+| 로그 | `~/.hub-runner/hubs-tmux.log` (ensure) · `~/.hub-runner/hubs-split.log` (러너 칸 채택/생성) |
+
+**MBP 보기** (MBP `~/bin` 에 `scripts/hubview.sh`·`hubview-live.sh`·`hubs-peek.sh`·`air-status.sh` 복사 후 alias):
+
+- `hubview m0` … `hubview r0` — MBP cmux 칸 5개에서 하나씩. `ssh -t air tmux attach -r -t hub-m0` (읽기 전용 · 창 크기 안 바꿈). 나가기 `Ctrl-b d`.
+- `hubview-live m0` — 끼어들기 가능 (키가 그 허브 클로드코드로 들어감 · 러너 투입 중엔 금지).
+- `hubs` — 5세션 한 줄 요약: `hubs 5/5 · m0 idle · m1 ⠐ M1-1211-B(claude) · …` (`-w` 5초 갱신).
+- `airstat` — "tmux 허브 세션" 섹션 (5개 OK 여부 · 칸 제목 · attach 여부).
+
+**재부팅/뚜껑 닫힘 복구**: Air 는 자동 로그인 → launchd 가 `hub-*` 5세션 생성 → 러너(`com.curiocity.hub-runner`)가 tick 에서 `hubs-split` 재사용 경로로 5칸 채택(`~/.hub-runner/hubs-layout.json`). 수동 복구:
+```bash
+launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 생성
+~/.hub-runner/bin/hubs-tmux.mjs status                        # 한 줄 요약
+```
+세션을 손으로 죽이면 60초 안에 다시 생기고, 러너는 다음 투입 때 layout 무효 → 재채택한다.
+
+**Zellij 보기 시험 (M1-1211-B)**: Air 에 zellij 0.46.1 을 설치해 시험. 헤드리스 세션 생성(`zellij attach -b`)은 됐다. 하지만 CLI attach 에 읽기 전용 옵션이 없고(읽기 전용 공유는 `zellij web` + 로그인 토큰뿐), 헤드리스 세션의 `action dump-screen` 은 빈 출력이었다. 그래서 `hubview` 읽기 전용 보기와 러너 칸 읽기 모두 tmux 를 대체하지 못한다. 기본 채택은 tmux.
+
+## 사건 기록: status-wt 일반 폴더 점유 (12-10 23:01 ~ 12-11 11:29)
+
+- **증상**: 12-10 23:01 `~/.hub-runner/status-wt` 가 git worktree 아닌 일반 폴더(all.json·mem-log 만)로 생성 → `git worktree add … runner-status` 가 "already exists" 로 40초마다 실패(2,600회+) → 12-10 22:51 이후 `origin/runner-status` 상태 push 0. 12-11 11:29 Kyu 손 복구 (옛 폴더 = `status-wt.bak-1211`, 보존).
+- **쓰기 주체**: 러너 모듈 로드 시 `mkdirSync(STATUS_WT_PATH)` + 매 tick `writeHeartbeat`(all.json) · `appendMemLog`(mem-log) 가 worktree 확인 없이 씀. worktree 가 한 번 사라지면 이 코드가 같은 경로에 일반 폴더를 먼저 만들어 복구를 영구 차단. 추가로 self-update preflight 의 selftest 프로세스들도 같은 모듈 로드로 폴더를 만들고 실 all.json 을 덮어씀.
+- **수정 (v8.11.6)**: mkdir 제거 · all.json/mem-log 는 worktree 준비 후에만 씀 · selftest 프로세스는 tmp sandbox 사용 · `ensureStatusWorktree` 가 일반 폴더면 `status-wt.quarantine-<시각>` 으로 mv 후 재시도 · 실패 시 지수 backoff(40s→30분) · 연속 5회면 `status/alerts/status-wt-stuck.jsonl` 경보 1건. selftest `--selftest-m1211b-status-wt-heal` (preflight 편입).
+- **동반 사건 (self-update 차단)**: Air 에서 `--selftest-m1206c-untracked-quarantine` status=1 · 출력 없음 → PR #225 미설치. 원인 = Air git 전역 `init.defaultBranch` 미설정 → 테스트용 bare repo HEAD=master → 두 번째 클론이 unborn master 에서 root commit → `push HEAD:main` non-fast-forward. 메시지가 stderr 로만 나가 preflight 로그(stdout 마지막 줄)에 안 보였음. 수정 = bare init 에 `--initial-branch=main` 고정 + preflight 로그에 실패 시 stderr 첫 줄 덧붙임.

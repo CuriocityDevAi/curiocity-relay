@@ -117,7 +117,9 @@ export function runPreflight({ nodeBin, runnerScriptAbs, selftests }) {
       timeout: 60 * 1000,
     });
     const tail = (res.stdout?.toString() || '').split('\n').filter(Boolean).slice(-1)[0] || '';
-    log.push(`selftest ${flag} → status=${res.status ?? '?'} ${tail}`);
+    // M1-1211-B ②: 실패 시 stdout 이 비면 stderr 첫 줄을 붙인다 ("status=1 (출력 없음)" 진단 불가 해소).
+    const errHead = res.status !== 0 ? (res.stderr?.toString() || '').split('\n').filter(Boolean)[0] || '' : '';
+    log.push(`selftest ${flag} → status=${res.status ?? '?'} ${tail}${errHead ? ` · stderr: ${errHead.slice(0, 300)}` : ''}`);
     if (res.status !== 0) {
       return {
         ok: false,
