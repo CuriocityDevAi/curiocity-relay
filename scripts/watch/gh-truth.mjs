@@ -1,0 +1,330 @@
+// scripts/watch/gh-truth.mjs  M1-1211-I — tower 상태 판정을 GitHub 1차 출처로.
+//
+// 배경 (12-11 tower 감사 불일치): MBP 에서 tower 를 열면 MBP 에 남은 옛 파일
+// (~/.hub-runner/status-wt/all.json · status/runners/all.json · 로컬 claims · 로컬 imac.json)
+// 과 fetch 안 된 origin/runner-status 를 읽어 "러너 v8.11.5 · heartbeat 1076분 · 러너 응답 없음"
+// "iMac storeport 러너 OFF" 같은 틀린 경보를 띄웠다. maybeGitFetch 가 `main` 만 fetch 해서
+// origin/runner-status 가 갱신되지 않은 것이 뿌리.
+//
+// 규칙:
+//   1. Air 러너 상태 = GitHub `runner-status` 브랜치 all.json (ci-watch-state 스냅샷 allJson 중 at 최신).
+//      fetch 실패 시 "확인 불가(시각)" — "응답 없음" 으로 단정하지 않는다.
+//   2. iMac CI 러너 = main `status/ci-box/imac.json` (iMac 이 `chore(ci-box): heartbeat` 로 올림).
+//      MBP 로컬 launchctl/러너 폴더로 판정하지 않는다. MBP CI 러너 꺼짐 = 정상(12-11 20:46 Kyu 가 끔).
+//   3. ■주의 에 blocked claim — 48h 넘은 옛 claim(stale-auto · orphan 장기) 은 숨김.
+//   4. 머리 한 줄 "데이터 출처: GitHub · 기준 HH:MM WIB".
+//   5. (M1-1211-J) fetch 는 5분에 1번 · 화면 새로고침은 로컬 사본만 · heartbeat 나이는 "사본을 받은 시각" 기준.
+//
+// 순수 함수(judge*/compute*/render*)는 단위 테스트 대상 · IO 는 refreshGhTruth 하나에 모음.
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+export const STATUS_REFS = ['main', 'runner-status', 'ci-watch-state'];
+// 두 임계의 나이 = 사본 받은 시각(fetch.okAt) − heartbeat 시각 → fetch 간격(5분)이 나이에 안 섞여 오판 없음 (감지만 최대 5분 늦음).
+export const AIR_HB_STALE_MIN = 10;      // runner-status push 주기 2분 · 10분 = 5회 연속 누락
+export const IMAC_HB_STALE_MIN = 12;     // ci-box heartbeat ~5분 × 2 + pull 여유 (tower 기존 HB_STALE_MIN 과 같음)
+export const BLOCKED_CLAIM_MAX_H = 48;   // 러너 stale-auto(STALE_STARTED_MS) 와 같은 48h
+
+const WIB_OFFSET_MS = 7 * 3600_000;
+
+export function fmtWib(ms) {
+  if (ms == null || !Number.isFinite(ms)) return '--:--';
+  return new Date(ms + WIB_OFFSET_MS).toISOString().slice(11, 16);
+}
+
+function toMs(iso) {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+// ── 순수 판정 ────────────────────────────────────────────────────────────
+
+/**
+ * runner-status all.json 과 ci-watch-state 스냅샷 allJson 중 `at` 최신 선택.
+ * @returns {object|null} allJson (+ _source: 'gh:runner-status' | 'gh:ci-watch-state')
+ */
+export function pickGhAllJson(runnerStatusJson, ciWatchStateJson) {
+  const a = runnerStatusJson && typeof runnerStatusJson === 'object' ? runnerStatusJson : null;
+  const b = ciWatchStateJson?.allJson && typeof ciWatchStateJson.allJson === 'object' ? ciWatchStateJson.allJson : null;
+  if (!a && !b) return null;
+  if (!b) return { ...a, _source: 'gh:runner-status' };
+  if (!a) return { ...b, _source: 'gh:ci-watch-state' };
+  return (toMs(b.at) ?? 0) > (toMs(a.at) ?? 0)
+    ? { ...b, _source: 'gh:ci-watch-state' }
+    : { ...a, _source: 'gh:runner-status' };
+}
+
+/**
+ * Air 러너 상태 판정.
+ * @param {object} p
+ * @param {object|null} p.ghAllJson  pickGhAllJson 결과
+ * @param {{ok:boolean|null, okAt:number|null, attemptAt:number|null}} p.fetch  마지막 GitHub fetch 결과
+ * @param {number} p.nowMs
+ * @returns {{ state:'ok'|'stale'|'unknown', version:string|null, hbAgeMin:number|null, atMs:number|null, label:string }}
+ *   - unknown: fetch 한 번도 성공 못 함 · 또는 마지막 fetch 실패 · 또는 GitHub 에 all.json 없음 → "확인 불가(시각)"
+ *   - stale:   fetch 성공(최신) 인데 all.json at 이 10분+ → 진짜 응답 없음
+ */
+export function judgeAirRunner({ ghAllJson, fetch, nowMs }) {
+  const version = ghAllJson?.runner || null;
+  const atMs = toMs(ghAllJson?.at);
+  const fetchOk = fetch?.ok === true;
+  const refMs = fetchOk && fetch.okAt ? fetch.okAt : nowMs;
+  const hbAgeMin = atMs != null ? Math.max(0, Math.round((refMs - atMs) / 60_000)) : null;
+  if (!fetchOk || atMs == null) {
+    const lastOk = fetch?.okAt ? fmtWib(fetch.okAt) : null;
+    const when = lastOk ? `마지막 성공 ${lastOk}` : (fetch?.attemptAt ? `시도 ${fmtWib(fetch.attemptAt)}` : '미조회');
+    return { state: 'unknown', version, hbAgeMin, atMs, label: `러너 확인 불가(${when})` };
+  }
+  if (hbAgeMin >= AIR_HB_STALE_MIN) {
+    return { state: 'stale', version, hbAgeMin, atMs, label: `runner ${version || '?'}  heartbeat ${hbAgeMin}분전` };
+  }
+  return { state: 'ok', version, hbAgeMin, atMs, label: `runner ${version || '?'}  heartbeat ${hbAgeMin}분전` };
+}
+
+/**
+ * iMac CI 러너 상태 판정 — main status/ci-box/imac.json (iMac heartbeat) 만 근거.
+ * @returns {{ state:'online'|'stale'|'unknown', hbAgeMin:number|null, listeners:number|null, tsMs:number|null }}
+ */
+export function judgeImacCi({ imacJson, fetch, nowMs, thresholdMin = IMAC_HB_STALE_MIN }) {
+  const tsMs = toMs(imacJson?.ts);
+  const listeners = typeof imacJson?.runners?.listener_count === 'number' ? imacJson.runners.listener_count : null;
+  if (tsMs == null || fetch?.ok !== true) {
+    return { state: 'unknown', hbAgeMin: tsMs != null ? Math.round((nowMs - tsMs) / 60_000) : null, listeners, tsMs };
+  }
+  const hbAgeMin = Math.max(0, Math.round(((fetch.okAt || nowMs) - tsMs) / 60_000));
+  if (hbAgeMin >= thresholdMin) return { state: 'stale', hbAgeMin, listeners, tsMs };
+  if (listeners === 0) return { state: 'stale', hbAgeMin, listeners, tsMs };
+  return { state: 'online', hbAgeMin, listeners, tsMs };
+}
+
+function machineOf(name) {
+  const n = String(name || '');
+  if (/^ci-box-.*-imac$/i.test(n)) return 'imac';
+  if (/^(curiocity-mac-|Youngkyus-MacBook)/i.test(n)) return 'mbp';
+  return 'other';
+}
+
+/**
+ * ci_runners 상태를 1차 출처로 덮어쓴다.
+ *   - iMac 러너: imac.json 판정이 online → 'online' · stale → 'offline' · unknown → 원래 값 유지
+ *   - MBP 러너: online 아니면 'off_expected' (Kyu 가 끈 것 · 정상)
+ * @returns {Array} 새 배열 (입력 불변)
+ */
+export const IMAC_RUNNER_NAMES = [
+  'ci-box-storeport-heavy-imac', 'ci-box-storeport-light-imac',
+  'ci-box-fork-heavy-imac', 'ci-box-fork-light-imac',
+];
+
+export function applyMachineTruth(ciRunners, imacJudge) {
+  if (!Array.isArray(ciRunners)) return ciRunners;
+  // 12-11 실측: Air 러너 all.json ci_runners 가 가끔 라벨 이름(mac-heavy ×3 · mac-light)만 담아
+  // iMac 항목이 빠진다 → tower 가 iMac 칸을 OFF 로 오표시. iMac heartbeat 가 리스너 4개 이상
+  // 살아 있다고 하면 빠진 iMac 풀 항목을 online 으로 채운다 (iMac 1차 출처 우선).
+  const extra = [];
+  if (imacJudge?.state === 'online' && (imacJudge.listeners ?? 0) >= IMAC_RUNNER_NAMES.length) {
+    const have = new Set(ciRunners.map(r => r?.name));
+    for (const n of IMAC_RUNNER_NAMES) if (!have.has(n)) extra.push({ name: n, status: 'online', busy: false, _from: 'imac-heartbeat' });
+  }
+  return [...ciRunners, ...extra].map(r => {
+    const kind = machineOf(r?.name);
+    if (kind === 'imac') {
+      if (imacJudge?.state === 'online') return { ...r, status: 'online' };
+      if (imacJudge?.state === 'stale') return { ...r, status: 'offline', busy: false };
+      return r;
+    }
+    if (kind === 'mbp' && r?.status !== 'online') return { ...r, status: 'off_expected', busy: false };
+    return r;
+  });
+}
+
+/**
+ * claim 이 "처음 시작된" 추정 시각(ms). 48h 판정에 쓴다.
+ *   - stale-auto note 의 "원 at=..." (러너가 48h+ started 를 blocked 로 닫을 때 남김)
+ *   - note 의 elapsed=Nm (orphan-recover 등) → at - N분
+ *   - 프롬프트 ID 의 MMDD 날짜 끝 (M2-1130-S → 11-30 23:59 WIB)
+ *   - 후보 중 가장 이른 값
+ */
+export function idDateEndMs(id, nowMs) {
+  // 프롬프트 ID 의 MMDD → 그날 23:59:59 WIB (ms). 미래 날짜면 작년.
+  const m = String(id || '').match(/^[A-Z]\d-(\d{2})(\d{2})-/);
+  if (!m) return null;
+  const mm = Number(m[1]); const dd = Number(m[2]);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const nowWib = new Date(nowMs + WIB_OFFSET_MS);
+  let y = nowWib.getUTCFullYear();
+  const endOf = (yy) => Date.UTC(yy, mm - 1, dd, 23, 59, 59) - WIB_OFFSET_MS;
+  if (endOf(y) - nowMs > 24 * 3600_000) y -= 1;
+  return endOf(y);
+}
+
+export function claimOriginMs(claim, nowMs = Date.now()) {
+  const atMs = toMs(claim?.at);
+  const note = String(claim?.note || '');
+  const cands = [];
+  if (atMs != null) cands.push(atMs);
+  // 프롬프트 ID 날짜 (예: M2-1130-S → 11-30 끝) — 오늘 수동 종결된 옛 claim 도 옛것으로.
+  const idEnd = idDateEndMs(claim?.id, nowMs);
+  if (idEnd != null) cands.push(idEnd);
+  const orig = note.match(/원 at=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)/);
+  if (orig) { const t = toMs(orig[1]); if (t != null) cands.push(t); }
+  const el = note.match(/elapsed=(\d+)m/);
+  if (el && atMs != null) cands.push(atMs - Number(el[1]) * 60_000);
+  return cands.length ? Math.min(...cands) : null;
+}
+
+/**
+ * blocked claim → ■주의 경보. 48h 넘은 옛 claim 은 숨김(stale-auto 와 일치).
+ * @returns {Array<{type:'claim_blocked', id:string, msg:string, atMs:number}>}  at 최신 순
+ */
+export function computeBlockedClaimAlerts(claims, nowMs, { maxAgeH = BLOCKED_CLAIM_MAX_H } = {}) {
+  const out = [];
+  for (const c of claims || []) {
+    if (!c || c.state !== 'blocked' || !c.id) continue;
+    const note = String(c.note || '');
+    if (note.startsWith('stale-auto')) continue;
+    const originMs = claimOriginMs(c, nowMs);
+    if (originMs == null) continue;
+    if (nowMs - originMs > maxAgeH * 3600_000) continue;
+    const atMs = toMs(c.at) ?? originMs;
+    const why = note.replace(/\s+/g, ' ').split(' · ')[0].slice(0, 60);
+    out.push({ type: 'claim_blocked', id: c.id, atMs, msg: `${c.id} blocked · ${fmtWib(atMs)} WIB · ${why}` });
+  }
+  return out.sort((a, b) => b.atMs - a.atMs);
+}
+
+/**
+ * 머리 한 줄 — "데이터 출처: GitHub · 기준 HH:MM WIB (N분 전)".
+ * fetch 실패 시 "데이터 출처: GitHub · 확인 불가(마지막 성공 HH:MM)".
+ */
+export function renderSourceLine({ fetch, airJudge, nowMs }) {
+  const ok = fetch?.ok === true;
+  const parts = [];
+  if (ok && fetch.okAt) {
+    const ageMin = Math.max(0, Math.round((nowMs - fetch.okAt) / 60_000));
+    parts.push(`데이터 출처: GitHub · 기준 ${fmtWib(fetch.okAt)} WIB (${ageMin}분 전)`);
+  } else {
+    const last = fetch?.okAt ? `마지막 성공 ${fmtWib(fetch.okAt)}` : '성공 기록 없음';
+    parts.push(`데이터 출처: GitHub · 확인 불가(${last})`);
+  }
+  if (airJudge?.atMs) parts.push(`Air 러너 갱신 ${fmtWib(airJudge.atMs)} WIB`);
+  return parts.join(' · ');
+}
+
+// ── IO: GitHub ref fetch + 읽기 (기본 5분 간격) ───────────────────────────
+
+const _st = {
+  fetch: { ok: null, okAt: null, attemptAt: null },
+  runnerStatus: null,
+  ciWatchState: null,
+  imacJson: null,
+  claims: [],
+  inflight: null,
+};
+
+export const DEFAULT_FETCH_SEC = 300;
+export const MIN_FETCH_SEC = 60;       // 환경변수로도 이보다 자주 받지 않는다.
+export const MANUAL_DEDUPE_MS = 60_000; // r 키: 마지막 fetch 60초 안이면 무시.
+
+/** TOWER_GH_FETCH_SEC → fetch 간격(ms). 없거나 숫자가 아니면 300초 · 하한 60초. */
+export function fetchIntervalMs(env = process.env) {
+  const sec = Number(env.TOWER_GH_FETCH_SEC);
+  if (!Number.isFinite(sec) || sec <= 0) return DEFAULT_FETCH_SEC * 1000;
+  return Math.max(MIN_FETCH_SEC, sec) * 1000;
+}
+
+async function gitFetchRefs(repoRoot) {
+  const refspecs = STATUS_REFS.map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+  await execFileAsync('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', ...refspecs], { timeout: 20_000 });
+}
+
+async function gitShowJsonAsync(repoRoot, ref, path) {
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'show', `${ref}:${path}`], {
+      timeout: 10_000, maxBuffer: 16 * 1024 * 1024,
+    });
+    return JSON.parse(stdout);
+  } catch { return null; }
+}
+
+async function readClaimsAsync(repoRoot) {
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'ls-tree', '--name-only', 'origin/main', 'status/claims/'], {
+      timeout: 10_000, maxBuffer: 8 * 1024 * 1024,
+    });
+    const paths = stdout.split('\n').filter(p => p.endsWith('.json'));
+    if (!paths.length) return [];
+    const { stdout: raw } = await new Promise((resolve, reject) => {
+      const child = execFile('git', ['-C', repoRoot, 'cat-file', '--batch'], {
+        timeout: 15_000, maxBuffer: 64 * 1024 * 1024, encoding: 'buffer',
+      }, (err, so) => (err ? reject(err) : resolve({ stdout: so })));
+      child.stdin.end(paths.map(p => `origin/main:${p}`).join('\n') + '\n');
+    });
+    const out = [];
+    let off = 0;
+    while (off < raw.length) {
+      const nl = raw.indexOf(0x0a, off);
+      if (nl < 0) break;
+      const header = raw.slice(off, nl).toString('utf8');
+      off = nl + 1;
+      const m = header.match(/^\S+ blob (\d+)$/);
+      if (!m) continue;
+      const size = Number(m[1]);
+      try { out.push(JSON.parse(raw.slice(off, off + size).toString('utf8'))); } catch { /* skip */ }
+      off += size + 1;
+    }
+    return out;
+  } catch { return []; }
+}
+
+/**
+ * GitHub 에서 main · runner-status · ci-watch-state 를 한 번의 fetch 로 받고 1차 출처를 다시 읽는다.
+ * tower 의 유일한 git fetch 지점. 타이머 없음 — tower tick 이 부를 때만(= 실행 중일 때만).
+ * 간격 안이면 메모리의 사본만 돌려준다. manual(r 키)=true 면 60초만 지나면 즉시 1회.
+ * 실패해도 throw 하지 않음 (fetch.ok=false 로 기록 → 화면 "확인 불가").
+ */
+export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = false, fetchRefs = gitFetchRefs } = {}) {
+  if (_st.inflight) return _st.inflight;
+  const minGapMs = manual ? MANUAL_DEDUPE_MS : fetchIntervalMs();
+  if (_st.fetch.attemptAt && nowMs - _st.fetch.attemptAt < minGapMs) return getGhTruth();
+  _st.fetch.attemptAt = nowMs;
+  _st.inflight = (async () => {
+    let ok = false;
+    try {
+      await fetchRefs(repoRoot);
+      ok = true;
+    } catch { ok = false; }
+    _st.fetch.ok = ok;
+    if (ok) _st.fetch.okAt = nowMs;
+    const [rs, cws, imac, claims] = await Promise.all([
+      gitShowJsonAsync(repoRoot, 'origin/runner-status', 'all.json'),
+      gitShowJsonAsync(repoRoot, 'origin/ci-watch-state', 'state.json'),
+      gitShowJsonAsync(repoRoot, 'origin/main', 'status/ci-box/imac.json'),
+      readClaimsAsync(repoRoot),
+    ]);
+    _st.runnerStatus = rs;
+    _st.ciWatchState = cws;
+    _st.imacJson = imac;
+    _st.claims = claims;
+    return getGhTruth();
+  })().finally(() => { _st.inflight = null; });
+  return _st.inflight;
+}
+
+/** 마지막 refresh 결과 (동기 · IO 없음). */
+export function getGhTruth() {
+  return {
+    fetch: { ..._st.fetch },
+    allJson: pickGhAllJson(_st.runnerStatus, _st.ciWatchState),
+    imacJson: _st.imacJson,
+    claims: _st.claims,
+  };
+}
+
+/** 테스트용 상태 주입/초기화. */
+export function _setGhTruthForTest(partial) {
+  Object.assign(_st, { fetch: { ok: null, okAt: null, attemptAt: null }, runnerStatus: null, ciWatchState: null, imacJson: null, claims: [] }, partial || {});
+}

@@ -2,18 +2,45 @@
 // launchd 심링크 실행 재현 테스트:
 //   임시 디렉터리에 심링크 생성 → node <심링크> --all --once --dry-run 실행 →
 //   stderr 첫 줄에 "시작 · v8.11" 이 있는지 확인.
+// M1-1211-J: 러너를 실 HOME·실 리포에서 띄우지 않는다 — 임시 HOME + scripts/ 사본 임시 리포.
+//   (12-11 20:53 이 테스트가 ~/.hub-runner/bin/hub-runner.mjs 를 worktree 로 바꿨고 main-guard 가 worktree 를 되돌림)
 // 실행: node --test scripts/__tests__/hub-runner-symlink-main.test.mjs
 
-import { test } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RUNNER_ABS = path.resolve(__dirname, '..', 'hub-runner-v8.11.mjs');
+
+// 임시 HOME + 임시 리포. origin/main 의 러너가 디스크와 다르게 → self-update 가 "변화 감지" 할 조건.
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-runner-sandbox-'));
+const SANDBOX_HOME = path.join(SANDBOX, 'home');
+const SANDBOX_REPO = path.join(SANDBOX, 'repo');
+const RUNNER_ABS = path.join(SANDBOX_REPO, 'scripts', 'hub-runner-v8.11.mjs');
+const ENV = {
+  ...process.env, HOME: SANDBOX_HOME,
+  GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t',
+};
+
+before(() => {
+  fs.mkdirSync(SANDBOX_HOME, { recursive: true });
+  fs.cpSync(path.resolve(__dirname, '..'), path.join(SANDBOX_REPO, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(SANDBOX_REPO, 'status'));
+  fs.copyFileSync(path.resolve(__dirname, '..', '..', 'status', 'runner-config.json'), path.join(SANDBOX_REPO, 'status', 'runner-config.json'));
+  const git = (...args) => execFileSync('git', ['-C', SANDBOX_REPO, ...args], { env: ENV, stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  const original = fs.readFileSync(RUNNER_ABS);
+  fs.appendFileSync(RUNNER_ABS, '\n// newer origin\n');
+  git('add', '-A'); git('commit', '-qm', 'origin');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  fs.writeFileSync(RUNNER_ABS, original);
+  git('commit', '-qam', 'disk');
+});
+after(() => { fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
 test('심링크로 실행해도 IS_MAIN=true · 시작 로그 출력', { timeout: 30_000 }, () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-runner-symlink-'));
@@ -24,6 +51,7 @@ test('심링크로 실행해도 IS_MAIN=true · 시작 로그 출력', { timeout
     const result = spawnSync(process.execPath, [symlink, '--all', '--once', '--dry-run'], {
       timeout: 20_000,
       encoding: 'utf8',
+      env: ENV,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -63,6 +91,7 @@ test('심링크 실행 — 사용법 오류(exit 2) 아님', { timeout: 20_000 }
     const result = spawnSync(process.execPath, [symlink, '--all', '--once', '--dry-run'], {
       timeout: 20_000,
       encoding: 'utf8',
+      env: ENV,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -70,5 +99,16 @@ test('심링크 실행 — 사용법 오류(exit 2) 아님', { timeout: 20_000 }
     assert.notEqual(result.status, 2, '사용법 오류(exit 2) 발생 — 플래그 처리 문제');
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* noop */ }
+  }
+});
+
+test('--dry-run 은 실행 링크(hub-runner.mjs · ci-watch.mjs)를 만들거나 바꾸지 않는다', { timeout: 90_000 }, () => {
+  const result = spawnSync(process.execPath, [RUNNER_ABS, '--all', '--once', '--dry-run'], {
+    timeout: 80_000, encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.match(result.stderr || '', /시작 · v8\.11/);
+  for (const name of ['hub-runner.mjs', 'ci-watch.mjs']) {
+    const link = path.join(SANDBOX_HOME, '.hub-runner', 'bin', name);
+    assert.throws(() => fs.lstatSync(link), /ENOENT/, `${name} 링크가 생김`);
   }
 });

@@ -24,6 +24,26 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 
 ---
 
+## v1.49 — 상태 판정 1차 출처 = GitHub (M1-1211-I)
+
+출국 중 Kyu 는 MBP 에서 tower 로 Air·iMac 을 본다. 12-11 감사: MBP tower 가 옛 로컬 파일 + fetch 안 된 `origin/runner-status` 를 읽어 "runner v8.11.5 · heartbeat 1076분 · 러너 응답 없음" · "iMac storeport 러너 OFF" 오표시. 뿌리 = `maybeGitFetch` 가 `main` 만 fetch.
+
+| 판정 | 1차 출처 | 실패 시 |
+|---|---|---|
+| Air 러너 버전·heartbeat | `origin/runner-status:all.json` (· `origin/ci-watch-state:state.json` allJson 중 `at` 최신) | fetch 실패 → 머리 노랑 `러너 확인 불가(마지막 성공 HH:MM)` · "러너 응답 없음" 경보 안 띄움 |
+| iMac CI 러너 | `origin/main:status/ci-box/imac.json` (iMac `chore(ci-box): heartbeat`) · 12분 · listener_count | fetch 실패 → 끊김 경보 안 띄움 · 리스너 4 이상이면 ci_runners 에 빠진 iMac 풀도 online |
+| MBP CI 러너 | — (12-11 20:46 Kyu 가 끔) | online 아니거나 목록에 없으면 회색 `꺼짐(정상)` (빨간 OFF 아님) |
+| ■주의 blocked claim | `origin/main:status/claims/*.json` state=blocked | 시작 추정 시각(at · `원 at=` · `elapsed=Nm` · ID MMDD 중 가장 이른 값)이 48h 넘으면 숨김 · `stale-auto` 숨김 |
+
+- 머리 둘째 줄: `데이터 출처: GitHub · 기준 HH:MM WIB (N분 전) · Air 러너 갱신 HH:MM WIB`.
+- fetch = `git fetch origin main runner-status ci-watch-state` 한 번에 (`scripts/watch/gh-truth.mjs` `refreshGhTruth` · tower 의 유일한 git fetch). 로컬 all.json 은 GitHub 에 all.json 이 아예 없을 때 내용 표시용 폴백만.
+- 간격 기본 **300초** (`TOWER_GH_FETCH_SEC` · 하한 60초) · tower 실행 중에만 · 화면 새로고침은 로컬 사본만 읽음. `r` 키는 즉시 1회(마지막 fetch 60초 안이면 무시). fetch 가 실패하면 다음 간격(또는 60초 뒤 `r`)에 재시도.
+- 시간당 git fetch: 자동 12회 · `r` 을 계속 눌러도 최대 60회 (tower 1개 기준). tower 의 `gh` API 대기열 조회(30초/5분)는 별개.
+- heartbeat 임계(Air 10분 · iMac 12분)의 나이 = **사본을 받은 시각 − heartbeat 시각** → 5분 간격이 나이에 섞이지 않아 오판 없음 (감지만 최대 5분 늦음). 화면의 "heartbeat N분전" 도 같은 기준.
+- 테스트: `node --test scripts/__tests__/tower-gh-truth.test.mjs` (가짜 all.json · heartbeat · claims).
+
+---
+
 ## v2.0 — 9칸 파이프라인 칸반 (M1-1124-P)
 
 설계 정본: `m2/M2-1124-R-report.md`.

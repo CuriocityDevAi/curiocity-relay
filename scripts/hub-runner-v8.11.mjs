@@ -324,7 +324,7 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.7';
+const RUNNER_VERSION = 'v8.11.8';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -377,6 +377,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   // M1-1211-D (v8.11.7): 읽기 전용 client 붙은 tmux 칸 투입(paste-buffer) · 48h stale started 자동 정리.
   '--selftest-m1211c-paste-send',
   '--selftest-m1211c-stale-claim',
+  // M1-1211-I (v8.11.8): queue 머리 `모델:` 을 pick·busy·all.json·claim note 전부에 반영.
+  '--selftest-m1211i-model-pick',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -680,6 +682,8 @@ const SELFTEST_M1211B_TMUX_BACKEND = argv.includes('--selftest-m1211b-tmux-backe
 // M1-1211-D: 읽기 전용 client 붙은 칸에 paste-buffer 투입 · stale started 자동 정리
 const SELFTEST_M1211C_PASTE_SEND = argv.includes('--selftest-m1211c-paste-send');
 const SELFTEST_M1211C_STALE_CLAIM = argv.includes('--selftest-m1211c-stale-claim');
+// M1-1211-I: queue 머리 모델 → 실행·기록 모델 일치
+const SELFTEST_M1211I_MODEL_PICK = argv.includes('--selftest-m1211i-model-pick');
 // M1-1210-A REQ3: 두 fix 각각에 대한 재현/통과 셀프테스트.
 const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
 const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
@@ -783,6 +787,7 @@ if (
   !SELFTEST_M1211B_TMUX_BACKEND &&
   !SELFTEST_M1211C_PASTE_SEND &&
   !SELFTEST_M1211C_STALE_CLAIM &&
+  !SELFTEST_M1211I_MODEL_PICK &&
   !SELFTEST_M1210A_NOTE_LET &&
   !SELFTEST_M1210A_STATE_RESET
 ) {
@@ -1780,6 +1785,16 @@ export function parseMaxTurns(text) {
 }
 
 export { parseModelLine };
+
+// M1-1211-I (v8.11.8): 실행 모델 결정 단일 함수.
+//   queue 머리 `모델: opus|sonnet|haiku` → 그것 · 없으면 허브 설정(hubs.<hub>.model) → 전역 기본.
+//   pick(busy·all.json·done/blocked note) 과 spawn(started note·claude --model) 이 같은 함수를 써서
+//   "started 는 opus · done note·all.json 은 sonnet" 불일치(M2-1211-E·F)를 없앤다.
+export function resolveItemModel(queueText, hubCfg, globalCfg) {
+  const parsed = parseModelLine(String(queueText || ''));
+  if (parsed) return { model: parsed, source: 'queue-line' };
+  return { model: hubCfg?.model || globalCfg?.model || 'opus', source: 'hub-default' };
+}
 
 // M1-1207-J (v8.11.4): 설계심/storeport 프로세스 정리.
 //
@@ -4441,8 +4456,7 @@ async function spawnClaudeForItem(item, cwd, config) {
   const queueText = readFileSync(item.file, 'utf8');
   writeFileSync(promptFile, queueText, 'utf8');
 
-  const parsedModel = parseModelLine(queueText);
-  const model = parsedModel || item.hubCfg?.model || config.model;
+  const { model, source: modelSource } = resolveItemModel(queueText, item.hubCfg, config);
   // M1-1207-F: max-turns + 포트 env 파싱.
   const maxTurns = parseMaxTurns(queueText);
   // M1-1207-J (v8.11.4): sim-try/sim-boot 가 기록 파일에 쓰도록 허브 ID + 기록 디렉터리 export.
@@ -4451,7 +4465,6 @@ async function spawnClaudeForItem(item, cwd, config) {
     HUB_RUNNER_HUB: item.hub,
     HUB_RUNNER_SIM_PROCS_DIR: SIM_PROCS_DIR,
   };
-  const modelSource = parsedModel ? 'queue-line' : 'hub-default';
   const displayRaw = item.hubCfg?.display || config.display;
   const display = normalizeDisplay(displayRaw);
 
@@ -5311,10 +5324,10 @@ async function tick(hubs) {
       item.hubCfg = cfg;
       // M1-1207-F: pick 로그에 실제 모델·왕복 표시
       const _pickText = readFileSync(item.file, 'utf8');
-      const _pickModel = parseModelLine(_pickText) || cfg.model || config.model;
+      // M1-1211-I: pick 단계 model 도 queue 머리 우선 — busy/all.json/done note 가 실제 실행 모델과 같게.
+      const { model, source: _pickModelSource } = resolveItemModel(_pickText, cfg, config);
       const _pickMaxTurns = parseMaxTurns(_pickText);
-      const model = cfg.model || config.model;
-      log(hub, `pick · ${item.id} · model=${_pickModel}${parseModelLine(_pickText) ? '(prompt)' : '(config)'} · max-turns=${_pickMaxTurns} · display=${config.display}`);
+      log(hub, `pick · ${item.id} · model=${model}${_pickModelSource === 'queue-line' ? '(prompt)' : '(config)'} · max-turns=${_pickMaxTurns} · display=${config.display}`);
       queueSeen.add(item.id);
       setHubDecision(hub, 'picked', { current: item.id });
       busy.set(hub, { id: item.id, startedAt: Date.now(), model });
@@ -5639,14 +5652,19 @@ async function tick(hubs) {
 // 러너 본체 심링크 교체·exit 는 기존처럼 idle 때만.
 function maybeSelfUpdate(cfg) {
   if (!cfg.self_update_enabled) return { tried: false, reason: 'disabled' };
+  // M1-1211-J: --dry-run 은 실행 링크를 절대 바꾸지 않는다 (12-11 20:53 테스트가 링크를 worktree 로 바꿈).
+  if (DRY_RUN) return { tried: false, reason: 'dry-run' };
   if (Date.now() < nextSelfUpdateAt) return { tried: false, reason: 'cooldown' };
   nextSelfUpdateAt = Date.now() + cfg.self_update_poll_ms;
   // ci-watch 배포는 busy 여부와 상관없이 매 tick (심링크·래퍼 갱신 — 러너 재기동과 무관).
+  // M1-1211-J: selftest(busy-wait)는 실 ~/.hub-runner/bin 에 배포하지 않는다.
   try {
-    const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
-    if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
-    const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
-    if (wrap.changed) log('self-update', `ci-watch.sh 래퍼 배포`);
+    if (!IS_SELFTEST_PROC) {
+      const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
+      if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
+      const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
+      if (wrap.changed) log('self-update', `ci-watch.sh 래퍼 배포`);
+    }
   } catch (e) {
     log('self-update', `ci-watch 배포 예외: ${e.message}`);
   }
@@ -5869,7 +5887,7 @@ async function loop() {
   // M1-1207-K: 시작 시 orphan started claim 정리 (리포트 있으면 done · 없으면 blocked(orphan)).
   try { await recoverOrphanStartedClaimsAtStart(); } catch (e) { log('orphan-recover', `시작 복구 예외: ${e.message}`); }
   // M1-1124-H: boot 시 pending 처리 (rollback 혹은 confirm watchdog).
-  try { handleBootPendingAtStart(cfg); } catch (e) { log('self-update', `boot pending 예외: ${e.message}`); }
+  try { if (!DRY_RUN) handleBootPendingAtStart(cfg); } catch (e) { log('self-update', `boot pending 예외: ${e.message}`); }
   fireMem(); // M2-1118-J: 첫 샘플 (비동기 · 루프 블록 안 함)
   writeHeartbeat(cfg);
   confirmBootHeartbeatIfPending();
@@ -9029,6 +9047,34 @@ process.stdin.resume();
     }
     if (!existsSync(HUBS_TMUX_SHIM)) fail(`어댑터 없음 ${HUBS_TMUX_SHIM}`);
     console.log(`[selftest-m1211b-tmux-backend] OK · tmux=${tmuxAvailable()} · display=tmux/display_backend=tmux → ${resolveDisplayBackend({ display: 'tmux' }).backend}`);
+    process.exit(0);
+  })();
+
+} else if (SELFTEST_M1211I_MODEL_PICK) {
+  // M1-1211-I: queue 머리 모델 opus/sonnet/없음 → resolveItemModel · pick 과 spawn 이 같은 함수 사용.
+  (() => {
+    const fail = (m) => { console.error(`[selftest-m1211i-model-pick] FAIL · ${m}`); process.exit(1); };
+    const hubSonnet = { model: 'sonnet' };
+    const glob = { model: 'opus' };
+    const cases = [
+      ['M2-1211-E\n모델: opus\n왕복: 120\n', hubSonnet, 'opus', 'queue-line'],
+      ['M1-1211-X\n모델: sonnet\n', { model: 'opus' }, 'sonnet', 'queue-line'],
+      ['M2-1211-Y\n왕복: 80\n본문\n', hubSonnet, 'sonnet', 'hub-default'],
+      ['M0-1211-Z\n본문\n', {}, 'opus', 'hub-default'],
+      ['M2-1211-W\nmodel: OPUS\n', hubSonnet, 'opus', 'queue-line'],
+    ];
+    for (const [text, hubCfg, want, wantSrc] of cases) {
+      const got = resolveItemModel(text, hubCfg, glob);
+      if (got.model !== want || got.source !== wantSrc) fail(`${text.split('\n')[0]} → ${JSON.stringify(got)} (기대 ${want}/${wantSrc})`);
+    }
+    const src = readFileSync(SELF_SCRIPT_ABS, 'utf8');
+    const fn = 'resolveItemModel';
+    const uses = src.split(`= ${fn}(_pickText, cfg, config)`).length - 1;
+    const usesSpawn = src.split(`= ${fn}(queueText, item.hubCfg, config)`).length - 1;
+    if (uses !== 1) fail(`pick 경로 ${fn} 호출 ${uses}회`);
+    if (usesSpawn !== 1) fail(`spawn 경로 ${fn} 호출 ${usesSpawn}회`);
+    if (src.includes(['const model = cfg.model', '|| config.model;'].join(' '))) fail('pick 에 허브 기본 model 직접 대입 잔존');
+    console.log(`[selftest-m1211i-model-pick] OK · opus/sonnet/없음/대문자 ${cases.length}건 · pick·spawn 같은 함수`);
     process.exit(0);
   })();
 

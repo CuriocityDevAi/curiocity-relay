@@ -21,8 +21,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { homedir, userInfo } from 'node:os';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 export const SELF_UPDATE_HOME_SUBDIR = 'self-update';
 export const PENDING_FILE = 'pending.json';
@@ -188,7 +188,20 @@ export function binDir(runnerHome) {
   return join(runnerHome, BIN_SUBDIR);
 }
 
-export function ensureSymlink({ linkPath, targetPath }) {
+// M1-1211-J: 실제 홈의 ~/.hub-runner 링크는 메인 체크아웃만 가리킬 수 있다.
+//   userInfo() 는 HOME 환경변수를 무시 → 테스트가 HOME 을 바꿔도 실제 홈 기준으로 보호.
+function isInLinkedWorktree(path) {
+  for (let dir = dirname(resolve(path)); ; dir = dirname(dir)) {
+    const dotGit = join(dir, '.git');
+    if (existsSync(dotGit)) return statSync(dotGit).isFile(); // linked worktree = `.git` 이 파일
+    if (dirname(dir) === dir) return false;
+  }
+}
+
+export function ensureSymlink({ linkPath, targetPath, protectedRoot = join(userInfo().homedir, '.hub-runner') }) {
+  if (resolve(linkPath).startsWith(resolve(protectedRoot) + sep) && isInLinkedWorktree(targetPath)) {
+    throw new Error(`링크 보호: ${linkPath} 를 git worktree(${targetPath}) 로 바꿀 수 없음`);
+  }
   const dir = dirname(linkPath);
   mkdirSync(dir, { recursive: true });
   let current = null;
