@@ -4,6 +4,23 @@
 
 결정 정본 파일(원문 보존 · 유지): [decision-next-big-20261113](decision-next-big-20261113.md) · [decision-payment-icons-qris-sim-20261113](decision-payment-icons-qris-sim-20261113.md) · [decision-qris-20261112](decision-qris-20261112.md) · [decision-refund-nav-20261112](decision-refund-nav-20261112.md) · [decision-split-delivery-test-20261112](decision-split-delivery-test-20261112.md) · [decision-delivery-ui-20261110](decision-delivery-ui-20261110.md) · [decision-p6-20261110](decision-p6-20261110.md) · [decision-p6-split-20261111](decision-p6-split-20261111.md) · [decision-checkout-ui-20261111](decision-checkout-ui-20261111.md) · [decision-p6-test-20261111](decision-p6-test-20261111.md) · 장치 사건 [device-incidents](device-incidents.md) · 지표 [metrics](metrics.md)
 
+## 12-11 21:00 WIB 출국 대비 저녁 (이 절이 최신 · 아래 16:10 절은 이력)
+
+장비: AIR-M1 = 허브 5 + 러너 + **설계심 상시 서버(주)** + **텔레그램 조치 세션 `tg`** · IMAC-M1 = CI 전용 (MBP CI 러너 4개 20:46 종료) · MBP = 보기 전용 · 경보 = 텔레그램 봇 @curiocity_watch_bot (Air·iMac 서로 감시 · 30분 무응답 → 경보 / 복구)
+
+| 순서 | 일 | 허브 | 상태 | 이유 / 막힌 것 |
+|---|---|---|---|---|
+| T1a | 설계심 상시 서버 — **주 Air · iMac 예비는 나중** (Kyu 17:33) | M2 → R0 | 계획 #235 머지 · 구현 M2-1211-F PR #238 착지 · **R0-1211-C 리뷰 중** → 머지 → Air 설치(`sim-always-on.sh --install` · tailscale serve) | 접속 https://air-m1.taild09147.ts.net/ · iPad Tailscale ✅ |
+| 0n | 텔레그램으로 조치 지시 (Claude Code Channels) | Kyu + 오케 | **Air `tg` 세션 동작 ✅ (20:58 실기 · allowlist)** · 남음 = 재부팅 후 자동 시작(launchd) | iMac 엔 claude·bun·tmux 없음 → Air 로 결정 · Air→iMac ssh 별명 없음 |
+| 3c | tower 출처 GitHub(로컬 읽기 유지 + tower 켜져 있을 때만 5분 fetch · 새로고침마다 API 금지 — Kyu 20:48) + 러너 `모델:` 반영 | M1 | M1-1211-I 진행(Opus) | 🔴 이 일감이 20:53 러너 링크를 worktree 로 바꿈 → 텔레그램 조치로 20:59 메인 복구 · 착지 때 재변경 검수 |
+| 3d | 🔴 포크 실서버 e2e 약 90h 공백 + MBP 러너 없이 포크 CI 전 job 커버 확인 | M3 | M3-1211-B 큐 | — |
+| T1b | 주간 오케 1시간마다(아침 말풍선 읽고 발부 · 시간마다 착지/머지 · 저녁 테스트 목록) | 오케 | **토요일 저녁 시작 (Kyu 17:08)** | 설계심 보완 뒤 |
+| V2 | 하루 2회 tower 검증 + 개발 환경 자동 수리(최대 2 발부 · R0 APPROVE+CI 초록 자동 머지 · 제품 코드 머지 금지) | 예약 작업 | 12-12 11:41 첫 실행 | — |
+| CLT | Air Command Line Tools 가 macOS 27 미지원 → Homebrew 설치 막힘 (bun 은 공식 스크립트로 설치) | Kyu | 다녀온 뒤 · 화면공유 Software Update | — |
+| 3b | (이연 그대로) sim A5 30건 · pos-payment-flow 2행 · sim-fake-server-check 69행 · 기존 테스트 실패 2 | — | 원장 | — |
+| 8 | 러너 구조 전환 | — | 보류 · 다녀온 뒤 | — |
+| ✅ | #227 paste-buffer(보면서 투입 0j ✅) · #233·#236·#237 서로 감시 + 텔레그램 경보(Air·iMac 실기 ✅) · storeport #550 MBP heavy fallback off · #235 설계심 계획 · Air 재부팅 자동 복귀 ✅ · 핫스팟 원격 접속 ✅ · MBP CI 러너 4개 종료 · iPad Tailscale ✅ · 5c 브랜치 삭제 취소(Kyu "지울필요없잖아") | — | ✅ | — |
+
 ## 12-11 16:10 WIB Air 허브 이전 · 사무실 상주 (handoff-20261211 · 이 절이 최신)
 
 장비: AIR-M1 = 허브 5개 + 러너 (12-11부터 **사무실 상주 · 약 1달** · 사무실 Wi-Fi BCCard_Office_5GHz 자동연결 1순위 · 배터리 80% 상한 · AC) · IMAC-M1 = CI 전용 · MBP = 개인 노트북(보기: cmux hubview · 아이폰 Termius `hv <hub>`).
