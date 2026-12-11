@@ -338,7 +338,7 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 ```
 세션을 손으로 죽이면 60초 안에 다시 생기고, 러너는 다음 투입 때 layout 무효 → 재채택한다.
 
-**Zellij 보기 시험**: 아래 "M1-1211-B Zellij" 문단 참조 (기본 채택은 tmux).
+**Zellij 보기 시험 (M1-1211-B)**: Air 에 zellij 0.46.1 을 설치해 시험. 헤드리스 세션 생성(`zellij attach -b`)은 됐다. 하지만 CLI attach 에 읽기 전용 옵션이 없고(읽기 전용 공유는 `zellij web` + 로그인 토큰뿐), 헤드리스 세션의 `action dump-screen` 은 빈 출력이었다. 그래서 `hubview` 읽기 전용 보기와 러너 칸 읽기 모두 tmux 를 대체하지 못한다. 기본 채택은 tmux.
 
 ## 사건 기록: status-wt 일반 폴더 점유 (12-10 23:01 ~ 12-11 11:29)
 
