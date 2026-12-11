@@ -45,3 +45,50 @@
 4. 러너 `ci_runners[].name` 보고 형식 — 기계 이름으로 고정하거나 `ci-watch-render.mjs` 가 풀 이름+기기 라벨로 매핑(OFF 오판 해소).
 5. `scripts/tower.mjs` allPromptEntries — blocked claim 수집 누락 + ■주의에 blocked 포함. 그리고 blocked 6건·옛 started 5건 claim 정리(오케).
 6. `ci-watch-render.mjs` 오늘 아닌 마지막 런 날짜 표기.
+
+## 오후 (16:45 WIB · 09:45Z)
+
+원자료: `ci-watch-state` state.json `_fetchedAt` 09:41:42Z (약 3분 전 · 신선 ✓) · tower v1.48 = main CI_WATCH_VERSION 1.48 ✓ · 화면값 = `tuiFrames.desktop`
+1차 출처: relay main claims(오늘 WIB 11건 = started 2 · done 4 · blocked 5) · status/ci/2026-12-11.jsonl(1잡) · ci-box/imac.json(ts 09:40:35Z · health ok · heartbeat 커밋 5분 간격 최신 09:40:39Z) · runner-status all.json(09:40:45Z · **v8.11.7**) · events(self-update blocked 마지막 05:04Z) · GitHub PR(오늘 머지 relay #222 #223 #225 #226 #227 · 옛 relay PR 8건 05:40Z 일괄 close · storeport/fork 오늘 PR 0) · storeport main / fork master 커밋
+참고: 이 세션도 Actions 런 직접 조회 불가(리포 접근 미허용 · 오전과 동일).
+
+### 대조표
+| # | 항목 | 1차 출처 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 2 — M1-1211-E(09:38Z) · M2-1211-D(09:37Z) · all.json hubs.current 동일 | ●진행 2 (같은 2건 · 3분/4분) | 일치 | — |
+| 2 | 허브별 상태 | m1·m2 작업 중 · m0/m3/r0 쉼(옛 started claim 남음: M0-1130-X 외 · M3-1130-W 외 · R0-1208-A 외) | m1·m2 "작업 중" · m0/m3/r0 "리포트 착지 · claim 미정리"(노랑) | 일치 | 표시 규칙대로. 러너 v8.11.7 48h stale 자동 정리가 m1·m2 만 돌고 m0/m3/r0 은 아직(그 허브가 일을 집어야 도는 구조 추정) |
+| 3 | 막힘 | 오늘 blocked 5 — M1-1211-C(kyu) · M2-1211-A(kyu) · M2-1211-B(kyu) · M2-1211-C(oke) · R0-1211-A(kyu) | ■주의 0 · 화면에 막힘 줄 없음 · allPromptEntries 에는 5건 **들어옴** | **불일치(4일째 · 절반 고침)** | 수집은 고쳐짐. `scripts/watch/ci-watch-render.mjs` 818행 allAlerts = runnerAlerts+ciAlerts 만 → blocked claim 을 ■주의·화면에 안 씀 |
+| 4 | 오늘 완료 | done 4 — M0-1211-A · M1-1211-D · M3-1211-A · R0-1211-B | ✔완료 3 | 일치(규칙) | `collect-view.mjs` 가 r0(리뷰)를 따로 셈 → 프롬프트 허브 3 = 맞음 |
+| 5 | 오늘 CI잡 | status/ci/2026-12-11.jsonl 1건(storeport runner-watch 19:55Z = 02:55 WIB · mac-light ✓) · cloud 0 | CI잡 1 · MBP 1건·18s | 일치 | 오전 0 → 이제 1. WIB 날짜 집계 정상 |
+| 6 | CI 러너 상태 | ci_runners 8대 online · 이름이 기기 이름으로 돌아옴(ci-box-*-imac ×4 · MBP ·curiocity-mac-*) · iMac listener 4 | 4풀 MBP·iMAC 전부 "쉼" · 미분류 경고 없음 | **일치(오전 불일치 해소)** | 러너 v8.11.7 투입으로 이름 보고 정상화 |
+| 7 | 아이맥 heartbeat | imac.json 09:40:35Z → 약 1분 · health ok | 경보 없음 | 일치 | — |
+| 8 | 러너 응답 나이 | all.json at 09:40:45Z | heartbeat 1분전 · runner v8.11.7 | 일치 | — |
+| 9 | 러너 경보 | last_error null · git ahead 0 behind 0 · gh/claim_push 경보 null · self-update blocked 마지막 05:04Z(이후 없음 · v8.11.5→v8.11.7 적용됨) | runnerAlerts [] | 일치(지금 경보 거리 없음) | 오전 경보 누락 문제는 원인이 풀려 현재 무해 · 코드 쪽 감지 공백은 그대로 |
+| 10 | 마지막 CI(리포별) | storeport 12-10 19:55Z ✓ · fork 12-07 10:51Z Lint ✓ · relay 09:40Z sim-charter-check cancelled | 같은 값 · fork "17:51 WIB (5690분 전)" 날짜 없음 | 일치(값) · 표기 문제 그대로 | `ci-watch-render.mjs` 오늘 아닌 런 날짜 미표기 · 그리고 이 구역 제목이 "오늘 CI잡" 인데 옛 런이 섞임 |
+| 11 | PR CI | 오늘 머지 relay #226(charter ✓ dup-gate ✓) · #227(charter ✓ dup-gate ✓) · storeport/fork 오늘 PR 0 | PR 0 (storeport/fork 집계) | 일치 | — |
+| 12 | 원자료 신선도·버전 | 09:41:42Z · 1.48 | 1.48 | 일치 | — |
+
+일치 11 (#1 #2 #4~#12) / 불일치 1 (#3)
+
+### 오전보다 나아진 것
+- 러너 self-update 막힘 해소: #226(M1-1211-B) 머지 뒤 05:04Z 를 끝으로 blocked 이벤트 끊김 → 현재 v8.11.7(#227 까지 적용).
+- CI 러너 4풀 OFF 오판 해소(이름 보고 정상화).
+- blocked claim 이 allPromptEntries 에 들어오기 시작(수집 쪽 반쯤 고침).
+- 48h 넘은 started claim 자동 정리(m1·m2 분 약 25건 stale-auto blocked) + orphan-recover 로 옛 done/blocked 정리.
+
+### 말이 안 되는 조합
+- blocked 5건(그중 Kyu 몫 4건)이 원자료에는 있는데 ■주의 0 · 화면 어디에도 없음 → Kyu 가 막힌 일을 tower 로 알 수 없음.
+- "오늘 CI잡 1" 구역 안에 fork 12-07 런이 날짜 없이 "5690분 전"으로 섞여 보임.
+- 옛 started claim 이 m0(10여 건)·m3·r0 에는 여전히 남음 — 같은 정리 규칙이 허브마다 다르게 적용됨.
+
+### 기본 브랜치 CI·실서버 e2e
+- storeport main: 마지막 커밋 12-08 02:26Z(#546) · 마지막 CI 12-10 19:55Z runner-watch ✓ · 실패 기록 없음.
+- fork master: 마지막 커밋 12-07 10:49Z(#350) · 마지막 CI 12-07 10:51Z Lint ✓ · 그 뒤 런 없음.
+- 🔴 **fork 실서버 e2e 공백 약 95시간** (마지막 성공 12-07 10:35Z) — 실패 아님 · 실행 없음. 진행 중 M2-1211-D(iMac 단독 CI 준비 진단 · POS fork e2e 통과 확인 포함)가 이 일과 겹침.
+
+### 고칠 것 (발부는 메인 오케 창에서)
+1. 🔴 fork 실서버 e2e 1회 실행(약 95시간 공백) — M2-1211-D 진단 결과로 iMac 이 집는지 확인되면 바로 수동 1회 + `e2e-cd-pos.yml` 정기 실행(schedule) 추가 검토.
+2. `scripts/watch/ci-watch-render.mjs` 818행 — allAlerts 에 오늘 blocked claim(특히 blocked_by=kyu) 포함 → ■주의 숫자·주의 구역 표시.
+3. 러너 48h stale started 자동 정리를 허브 구분 없이(m0·m3·r0 포함) 돌게 — 지금은 일을 집은 허브만 정리되는 것으로 보임(hub-runner 의 stale-auto 호출 위치).
+4. `scripts/watch/runner-alerts.mjs` `computeRunnerAlerts()` — self-update blocked 반복 감지(오늘 오전처럼 2시간 막혀도 조용했던 공백 · 지금은 원인 해소).
+5. `ci-watch-render.mjs` 오늘 아닌 마지막 런 날짜 표기(또는 "오늘 CI잡" 구역과 분리).
