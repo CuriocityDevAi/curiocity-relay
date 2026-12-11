@@ -1,0 +1,8 @@
+{
+  "id": "M1-1211-C",
+  "hub": "m1",
+  "state": "blocked",
+  "at": "2026-12-11T06:02:14.841Z",
+  "note": "pane busy (2nd · 재시도 소진) · runner-v8.11.6 cmux-split · dispatch=cmux-send-failed · initial=- · last=- · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1211-C.log",
+  "blocked_by": "kyu"
+}
