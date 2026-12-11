@@ -1,0 +1,7 @@
+{
+  "id": "M2-1212-C",
+  "hub": "m2",
+  "state": "started",
+  "at": "2026-12-11T23:55:38.778Z",
+  "note": "runner-v8.11.7 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1212-C.log"
+}
