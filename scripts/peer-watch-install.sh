@@ -18,8 +18,11 @@ case "${1:-}" in
   --status)
     launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E "state =|last exit code|run interval" || echo "미설치"
     tail -6 "$LOG" 2>/dev/null || true
-    # 토픽 값은 출력 금지 — 첫 줄에 내용이 있는지만 본다
-    if head -n1 "$HOME/.peer-watch/ntfy-topic" 2>/dev/null | grep -q '[^[:space:]]'; then echo "ntfy: 설정됨"; else echo "ntfy: 없음"; fi
+    # 토큰·chat id 값은 출력 금지 — 줄에 값이 있는지만 본다
+    has() { grep -Eq "^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" "$HOME/.peer-watch/telegram.env" 2>/dev/null; }
+    if ! has TELEGRAM_BOT_TOKEN; then echo "telegram: 없음"
+    elif has TELEGRAM_CHAT_ID; then echo "telegram: 설정됨"
+    else echo "telegram: 토큰만"; fi
     exit 0 ;;
 esac
 command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || { echo "gh 로그인 필요: gh auth login"; exit 1; }

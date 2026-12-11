@@ -363,7 +363,7 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 
 ## 감시·경보: Air·iMac 서로 감시 (M1-1211-E)
 
-같은 기기는 자기가 죽은 걸 알릴 수 없다 → **반대편 기기**가 상대의 상태 보고 커밋 시각을 5분마다 본다. 30분 넘게 조용하면 GitHub 이슈(라벨 `alert`)를 열고 ntfy 로 Kyu 폰에 알리며, 보고가 다시 들어오면 코멘트 1줄 + 자동 close.
+같은 기기는 자기가 죽은 걸 알릴 수 없다 → **반대편 기기**가 상대의 상태 보고 커밋 시각을 5분마다 본다. 30분 넘게 조용하면 GitHub 이슈(라벨 `alert`)를 열고 텔레그램 봇으로 Kyu 폰에 알리며, 보고가 다시 들어오면 코멘트 1줄 + 자동 close.
 
 | 감시자 | 대상 | 보는 것 | 실행 위치 |
 | --- | --- | --- | --- |
@@ -375,10 +375,18 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
   - 생성 직후 몇 초간 `gh issue list` 가 새 이슈를 못 보여줌(실측) → 만든 번호를 `~/.peer-watch/<key>.json` 에 기억해 `gh issue view` 로도 확인.
 - **기록**: 상태가 바뀔 때만 `status/alerts/peer-watch.jsonl` 1줄 → main 에 `chore(peer-watch): …` 커밋 (전용 clone 에서 fetch·reset·append·push · 최대 3회).
 - **설치**: iMac 은 `health.sh` 갱신만(판정 스크립트는 relay clone 의 main 최신을 씀 · node 필요). Air 는 `bash scripts/peer-watch-install.sh` (전용 clone `~/.peer-watch-relay` · 로그 `~/.hub-runner/peer-watch.log` · `--status` / `--uninstall`).
-- **폰 푸시(ntfy · M1-1211-G)**: 폰 GitHub 앱은 새 이슈 푸시를 안 보내고, 이슈 생성 계정 = 폰 앱 계정이라 자기 활동 알림도 없음 → 이슈는 기록용, 폰 알림은 ntfy 앱.
-  - 토픽 = 각 기기의 `~/.peer-watch/ntfy-topic` 한 줄 (두 기기 모두 · 폰 ntfy 앱에서 같은 토픽 구독). 파일이 없으면 푸시만 생략. **토픽 값은 리포·로그·커밋·PR 에 쓰지 말 것**(공개 리포 · 아는 사람은 누구나 읽고 보낼 수 있음).
-  - alert → `[경보] <대상> 30분 무응답`(우선순위 high) + 마지막 보고 시각(WIB) + 이슈 링크 · recover → `[복구] <대상>` · hold 는 발송 안 함 · 시험 모드는 제목 앞 `[시험]`.
+- **폰 알림(텔레그램 · M1-1211-H)**: 폰 GitHub 앱은 새 이슈 푸시를 안 보내고, 이슈 생성 계정 = 폰 앱 계정이라 자기 활동 알림도 없음 → 이슈는 기록용, 폰 알림은 텔레그램 봇. 나중에 같은 봇을 Claude Code Channels 대화에도 쓸 예정.
+  - 설정 = 각 기기의 `~/.peer-watch/telegram.env` (`TELEGRAM_BOT_TOKEN=` · `TELEGRAM_CHAT_ID=` 두 줄 · 권한 600). 토큰이나 chat id 가 없으면 발송만 생략. **값은 리포·로그·커밋·PR 에 쓰지 말 것**(공개 리포 · 토큰을 아는 사람은 봇을 마음대로 씀).
+  - alert → `[경보] <대상> 30분 무응답` + 마지막 보고 시각(WIB) + 이슈 링크 · recover → `[복구] <대상>` + 같은 두 줄 · hold 는 발송 안 함 · 시험 모드는 앞에 `[시험]`.
   - 발송 실패는 로그 1줄만 남기고 감시 계속 · **재발송 없음**(다음 tick 은 hold).
-  - 확인: `node scripts/peer-watch.mjs --test-push` (iMac 은 relay clone 에서) · Air 는 `bash scripts/peer-watch-install.sh --status` 에 `ntfy: 설정됨/없음`.
+  - 처음 설정(두 기기 각각 · `SCRIPT` = Air `~/.peer-watch-relay/scripts/peer-watch.mjs` · iMac `~/.ci-box-relay/scripts/peer-watch.mjs`, iMac node 는 nvm):
+    1. 텔레그램 BotFather 에서 `/newbot` 으로 봇 생성 (한 번만 · 두 기기가 같은 봇)
+    2. 토큰 파일 생성(토큰이 화면·셸 기록에 안 남음):
+       `bash -c 'umask 077; mkdir -p ~/.peer-watch; read -rsp "token: " T; echo; printf "TELEGRAM_BOT_TOKEN=%s\n" "$T" > ~/.peer-watch/telegram.env; chmod 600 ~/.peer-watch/telegram.env'`
+    3. 폰에서 그 봇에게 아무 메시지나 전송
+    4. `node SCRIPT --telegram-setup` → "chat id 저장됨"
+    5. `node SCRIPT --test-push` → 폰 수신 확인. 안 오면 `TELEGRAM_CHAT_ID` 줄을 지우고 3부터 다시.
+  - ⚠️ `--telegram-setup` 은 `getUpdates` 를 씀 → 나중에 Channels 플러그인이 같은 봇을 polling 하면 겹침. **setup 은 Channels 켜기 전에 기기당 1회만**. (경보 발송 `sendMessage` 는 겹치지 않음.)
+  - 상태: Air 는 `bash scripts/peer-watch-install.sh --status` 에 `telegram: 설정됨/토큰만/없음`.
 - **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.
 - **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음(판정이 GitHub 조회·이슈에 의존).

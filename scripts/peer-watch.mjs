@@ -5,28 +5,31 @@
 //   --target air   : origin/runner-status 최신 커밋 시각 (Air 러너가 ~2분마다 force-push) — iMac 이 실행
 //   --target imac  : main 의 `chore(ci-box): heartbeat` 최신 커밋 시각 (iMac 이 5분마다 push) — Air 가 실행
 //
-// 임계값(기본 30분) 넘게 조용하면 GitHub 이슈(라벨 alert)를 연다 → Kyu 폰 GitHub 앱 알림.
+// 임계값(기본 30분) 넘게 조용하면 GitHub 이슈(라벨 alert)를 연다 → Kyu 폰 텔레그램 알림(아래).
 // 상태는 "열린 경보 이슈가 있느냐" 자체 — 로컬 상태 파일 없음(어느 기기에서 돌려도 같은 판단).
 //   오래됨 + 열린 이슈 없음  → 이슈 생성 (alert)
 //   오래됨 + 열린 이슈 있음  → 아무것도 안 함 (중복 금지)
 //   최신   + 열린 이슈 있음  → 코멘트 1줄 + close (recover)
 //   최신   + 열린 이슈 없음  → 아무것도 안 함
 // 상태가 바뀔 때만 status/alerts/peer-watch.jsonl 에 1줄 (--sync 면 main 에 commit·push).
-// 폰 푸시(M1-1211-G): alert·recover 때 ntfy 로도 발송. 토픽 = 로컬 ~/.peer-watch/ntfy-topic (한 줄 · 없으면 생략).
-//   🔴 토픽 값은 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
+// 폰 알림(M1-1211-H): alert·recover 때 텔레그램 봇으로 발송. 설정 = 로컬 ~/.peer-watch/telegram.env (600 · 없으면 생략)
+//     TELEGRAM_BOT_TOKEN=...
+//     TELEGRAM_CHAT_ID=...
+//   🔴 토큰·chat id 는 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
 //
 // 사용법:
 //   node scripts/peer-watch.mjs --target imac|air [--repo-dir DIR] [--sync] [--dry-run]
 //   node scripts/peer-watch.mjs --selftest
-//   node scripts/peer-watch.mjs --test-push      (ntfy 시험 푸시 1건 후 종료)
+//   node scripts/peer-watch.mjs --telegram-setup (토큰만 있을 때 getUpdates 로 chat id 를 찾아 저장 · Channels 켜기 전 1회)
+//   node scripts/peer-watch.mjs --test-push      (텔레그램 시험 메시지 1건 후 종료)
 // 환경변수:
 //   PEER_WATCH_TEST=1           시험 모드: 임계 1분 · 제목 [시험] · 별도 키(운영 경보와 안 섞임) · push 안 함
 //   PEER_WATCH_THRESHOLD_MIN=N  임계값 직접 지정 (기본 30 · 시험 모드 1)
 //   PEER_WATCH_REPO             기본 CuriocityDevAi/curiocity-relay
-// 종료코드: 0 정상(경보·푸시 실패 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패/--test-push 미발송
+// 종료코드: 0 정상(경보·발송 실패 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패/--test-push 미발송/--telegram-setup 실패
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hostname, homedir } from 'node:os';
 
@@ -98,45 +101,70 @@ export function issueBody(target, lastAt, ageMin, thresholdMin, test = TEST) {
   ].join('\n');
 }
 
-// ── ntfy 폰 푸시 ───────────────────────────────────────────────────────────
+// ── 텔레그램 알림 ──────────────────────────────────────────────────────────
 const fmtWib = (d) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(5, 16).replace('T', ' ') + ' WIB';
 
-function readTopic() {
-  try {
-    return readFileSync(join(homedir(), '.peer-watch', 'ntfy-topic'), 'utf8').split('\n')[0].trim();
-  } catch { return ''; }
+const envPath = () => join(homedir(), '.peer-watch', 'telegram.env');
+
+function readConfig() {
+  let raw = '';
+  try { raw = readFileSync(envPath(), 'utf8'); } catch { /* 파일 없음 */ }
+  const get = (k) => (raw.match(new RegExp(`^[ \\t]*${k}[ \\t]*=(.*)$`, 'm'))?.[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2');
+  return { raw, token: get('TELEGRAM_BOT_TOKEN'), chatId: get('TELEGRAM_CHAT_ID') };
 }
+
+// 요청 URL 에 토큰이 있으므로 실패 사유는 코드·HTTP 상태만 남긴다(오류 message 는 로그 금지)
+async function telegramApi(token, method, payload) {
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload), signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw Object.assign(new Error(), { name: `HTTP ${res.status}` });
+  return res.json();
+}
+const failReason = (e) => e.cause?.code || e.name;
 
 // alert·recover 만 메시지가 있음 (hold·ok = null)
 export function pushMessage({ action, target, lastAt, url, thresholdMin = THRESHOLD_MIN, test = TEST }) {
   if (action !== 'alert' && action !== 'recover') return null;
   const t = TARGETS[target];
-  const title = action === 'alert' ? `[경보] ${t.name} ${thresholdMin}분 무응답` : `[복구] ${t.name}`;
-  return {
-    title: `${test ? '[시험] ' : ''}${title}`,
-    body: [`마지막 보고: ${fmtWib(lastAt)}`, url].filter(Boolean).join('\n'),
-    click: url,
-    priority: action === 'alert' ? 'high' : undefined,
-  };
+  const head = action === 'alert' ? `[경보] ${t.name} ${thresholdMin}분 무응답` : `[복구] ${t.name}`;
+  return [`${test ? '[시험] ' : ''}${head}`, `마지막 보고: ${fmtWib(lastAt)}`, url].join('\n');
 }
 
-// 던지지 않음 — 푸시가 실패해도 감시는 계속. 결과: 'sent' | 'no-topic' | 'failed'
-// 제목은 쿼리로 보냄(HTTP 헤더는 한글 불가). 요청 URL 에 토픽이 있으므로 오류 message 는 로그에 안 씀.
-export async function sendPush({ title, body, click, priority }) {
-  const topic = readTopic();
-  if (!topic) return 'no-topic';
+// 던지지 않음 — 발송이 실패해도 감시는 계속. 결과: 'sent' | 'no-config' | 'failed'
+export async function sendTelegram(text) {
+  const { token, chatId } = readConfig();
+  if (!token || !chatId) return 'no-config';
   try {
-    const q = new URLSearchParams({ title });
-    if (priority) q.set('priority', priority);
-    if (click) q.set('click', click);
-    const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${q}`,
-      { method: 'POST', body, signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw Object.assign(new Error(), { name: `HTTP ${res.status}` });
+    await telegramApi(token, 'sendMessage', { chat_id: chatId, text });
     return 'sent';
   } catch (e) {
-    console.error(`[peer-watch] ntfy 발송 실패: ${e.cause?.code || e.name}`);
+    console.error(`[peer-watch] 텔레그램 발송 실패: ${failReason(e)}`);
     return 'failed';
   }
+}
+
+// 봇에게 온 최근 1:1 메시지의 chat id 를 telegram.env 에 기록. 값은 출력하지 않는다.
+// offset 을 안 보내므로 메시지는 소비되지 않음(다른 기기에서도 같은 메시지로 setup 가능)
+async function telegramSetup() {
+  const { raw, token, chatId } = readConfig();
+  if (!token) { console.log('토큰 없음: ~/.peer-watch/telegram.env 에 TELEGRAM_BOT_TOKEN= 줄을 먼저 넣으세요'); return 1; }
+  if (chatId) { chmodSync(envPath(), 0o600); console.log('chat id 이미 있음 — 다시 찾으려면 TELEGRAM_CHAT_ID 줄을 지우고 실행'); return 0; }
+  let updates;
+  try {
+    updates = (await telegramApi(token, 'getUpdates', {})).result;
+  } catch (e) {
+    console.error(`[peer-watch] getUpdates 실패: ${failReason(e)} (401=토큰 오류 · 409=다른 곳에서 이 봇을 polling 중)`);
+    return 1;
+  }
+  const chat = (updates || []).map((u) => u.message?.chat).filter((c) => c?.type === 'private').pop();
+  if (!chat) { console.log('봇에게 아무 메시지나 보낸 뒤 다시 실행'); return 1; }
+  const rest = raw.split('\n').filter((l) => l.trim() && !/^\s*TELEGRAM_CHAT_ID\s*=/.test(l));
+  writeFileSync(envPath(), [...rest, `TELEGRAM_CHAT_ID=${chat.id}`, ''].join('\n'));
+  chmodSync(envPath(), 0o600);
+  console.log('chat id 저장됨');
+  return 0;
 }
 
 // ── gh / git 래퍼 ──────────────────────────────────────────────────────────
@@ -252,7 +280,7 @@ export async function runOnce({ target, repoDir, sync, dryRun, now = new Date() 
   if (!dryRun && (action === 'alert' || action === 'recover')) {
     // 푸시를 jsonl push(느릴 수 있음)보다 먼저
     const url = entry.url || `https://github.com/${REPO}/issues/${entry.issue}`;
-    entry.push = await sendPush(pushMessage({ action, target, lastAt, url }));
+    entry.push = await sendTelegram(pushMessage({ action, target, lastAt, url }));
     const dir = repoDir || join(homedir(), '.peer-watch');
     entry.jsonl = recordTransition(dir, entry, { sync: sync && !TEST && !!repoDir });
   }
@@ -317,9 +345,10 @@ function selftest() {
 
 // ── CLI ───────────────────────────────────────────────────────────────────
 async function main(argv) {
+  if (argv.includes('--telegram-setup')) return telegramSetup();
   if (argv.includes('--test-push')) {
-    const r = await sendPush({ title: '[시험] 푸시 경로 확인', body: `peer-watch (${hostname()}) · ${fmtWib(new Date())}` });
-    console.log({ sent: 'ntfy 시험 푸시 발송됨 — 폰 수신 확인', 'no-topic': 'ntfy 토픽 없음: ~/.peer-watch/ntfy-topic', failed: 'ntfy 시험 푸시 실패' }[r]);
+    const r = await sendTelegram(`[시험] 텔레그램 경로 확인\npeer-watch (${hostname()}) · ${fmtWib(new Date())}`);
+    console.log({ sent: '텔레그램 시험 메시지 발송됨 — 폰 수신 확인', 'no-config': '텔레그램 설정 없음: ~/.peer-watch/telegram.env (토큰·chat id)', failed: '텔레그램 시험 메시지 실패' }[r]);
     return r === 'sent' ? 0 : 1;
   }
   if (argv.includes('--selftest')) return selftest() || selftestSync();
