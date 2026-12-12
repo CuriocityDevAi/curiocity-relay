@@ -152,6 +152,18 @@ for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phon
       expect(fs.existsSync(path.join(CHANNEL, 'paths'))).toBe(false);
       await page.unroute('**/sim/approvals');
     }
+    if (how === 'qrisPhone') {
+      // 화면으로 손님 상태를 알 수 없으면(POS 에서 번호를 넣은 길) 팝업에서 묻고, 답하면 승인된다.
+      await page.route('**/sim/approvals', async (route) => {
+        const body = route.request().postDataJSON();
+        body.replay.customer_seen = null;
+        await route.continue({ postData: JSON.stringify(body) });
+      });
+      expect((await approve(page)).ask_customer).toBe(true);
+      await expect(tid(page, 'ap-toast')).toContainText('처음 온 사람인지');
+      if (LOGS) await page.screenshot({ path: path.join(LOGS, 'ask-customer.png') });
+      await tid(page, 'ap-customer-pick', 'first_visit').click();
+    }
     const reply = await approve(page);
     expect(reply.ok, JSON.stringify(reply)).toBe(true);
 

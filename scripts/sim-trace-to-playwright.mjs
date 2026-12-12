@@ -448,6 +448,8 @@ export async function generate({ pathId, tracePath, outDir, approvedAt, port, ex
   if (!pathId) throw new Error('pathId required');
   if (!tracePath) throw new Error('tracePath required');
   if (!outDir) throw new Error('outDir required');
+  const beside = path.join(path.dirname(tracePath), 'path.json'); // 재료는 걸은 순서 옆의 path.json 에 있다
+  replay ??= fs.existsSync(beside) ? readJson(beside).replay : undefined;
   const { text, counts } = buildCheckedScript({
     pathId, approvedAt, port, replay, steps: readJsonl(tracePath), expected: expectedPath ? readJson(expectedPath) : null,
   });

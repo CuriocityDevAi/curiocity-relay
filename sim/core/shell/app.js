@@ -1280,6 +1280,7 @@ function endPath({ save = false, savedAs = '미승인' } = {}) {
   state.endSuggest = false;
   state.pendingEndSuggest = false;
   saveBubble(); // 쓰던 말풍선이 있으면 먼저 단다
+  _noteLastScreens();
   const evidence = takeEvidence();
   // 1. 현 steps 를 history 로 이동 (경로 기록 보관)
   if (state.steps.length > 0 && state.pathId) {
@@ -1303,6 +1304,16 @@ function endPath({ save = false, savedAs = '미승인' } = {}) {
   state.screenExpanded?.clear?.();
   if (Array.isArray(state.unmappedCards)) state.unmappedCards = [];
   render();
+}
+
+// 마지막 단계를 누르자마자 끝내면 첫 표본(0.25초 뒤)이 오기 전이다 — 끝내는 순간 떠 있는 화면을 직접 적는다.
+function _noteLastScreens() {
+  const n = state.steps.at(-1)?.n;
+  if (n == null) return;
+  const screens = (state.stepScreenAfter[n] ??= {});
+  for (const id of state.appIds) {
+    try { screens[id] ??= frameRefs[id].iframe.contentWindow.location.pathname; } catch (_) { /* 다른 출처거나 아직 안 뜬 레인 */ }
+  }
 }
 
 // M0-1207-G: 말풍선 스샷 — JPEG dataUrl → WebP 변환 → /sim/bubble-shots 저장.

@@ -87,7 +87,8 @@
       "testid": "receipt-totals",
       "app": "pos",
       "label_ko": "영수증 합계",
-      "assert_type": "exact"
+      "assert_type": "exact",
+      "no_chip": true
     }
   ],
   "match_groups": [

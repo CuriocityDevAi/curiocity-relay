@@ -267,6 +267,7 @@ function valueChanges({ steps = [], values = {}, spec = null }) {
   const before = {};
   for (const s of steps) {
     for (const c of spec?.candidates ?? []) {
+      if (c.no_chip) continue; // 검사만 하고 타임라인 칸에는 안 적는다 (긴 글)
       const v = values[s.n]?.[candKey(c)];
       if (!v?.visible || (c.assert_type !== 'visible' && !v.text)) continue;
       const norm = c.assert_type === 'visible' ? 'seen' : normalizeValue(c, v.text);
