@@ -24,6 +24,22 @@ function seedImage(slug: string): { thumbnail: string; images: { url: string }[]
   return { thumbnail: url, images: [{ url }] };
 }
 
+// M0-1212-D · 설계심도 실제 매장처럼 적립이 되게 한다 (코드 기본값 enabled=false).
+//   enabled 만 켜고 나머지(1% · floor 등)는 유지. 여러 번 돌려도 결과 동일.
+export async function enableLoyalty(container: ExecArgs["container"]) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  const svc = container.resolve("loyalty_settings") as any;
+  const row = await svc.getOrCreateStoreSettings();
+  await svc.applySettings({ ...row.settings, enabled: true });
+  // 저장된 값을 다시 읽어 확인 — 꺼진 채 부팅되면 포인트가 조용히 0 이 된다.
+  const after = await svc.getOrCreateStoreSettings();
+  if (after.settings?.enabled !== true) {
+    throw new Error("[idr-seed] loyalty_settings.enabled 가 true 가 아님 — 적립이 꺼진 시험 DB");
+  }
+  const { earn_rate_pct, round_mode } = after.settings;
+  logger.info(`[idr-seed] loyalty enabled=true rate=${earn_rate_pct}% round=${round_mode}`);
+}
+
 export default async function idrSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   logger.info("[idr-seed] start · IDR 매장형 상품 4종 seed");
@@ -151,6 +167,8 @@ export default async function idrSeed({ container }: ExecArgs) {
       );
     }
   }
+
+  await enableLoyalty(container);
 
   logger.info("[idr-seed] done");
 }
