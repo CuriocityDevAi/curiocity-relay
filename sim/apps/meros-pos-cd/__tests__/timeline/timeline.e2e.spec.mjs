@@ -165,13 +165,21 @@ test('설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달
   expect(await steps(page)).toHaveLength(0);
 });
 
-test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0', async ({ page }) => {
+test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0 · 승인 저장', async ({ page }) => {
   await card().click();
   await settle(page);
   await page.locator('[data-testid-end-path]').click();
   await expect(page.locator('[data-testid-timeline-history] .tl-box-step-btn')).toHaveCount(1);
   await settle(page);
   expect(await steps(page)).toHaveLength(0);
+
+  // 승인 회귀 — 말풍선 없는 경로는 서버가 받아 준다.
+  const approved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
+  await page.locator('[data-testid-timeline-approve]').click();
+  await page.getByRole('button', { name: /최종 승인/ }).click();
+  const res = await approved;
+  expect(res.status()).toBe(200);
+  expect(res.request().postDataJSON().trace).toHaveLength(1);
 });
 
 test('빈 바탕 클릭 → 단계 0', async ({ page }) => {
@@ -205,7 +213,10 @@ test('/cd → /cd/ · /pos → /pos/ (쿼리 유지) · 화면이 제대로 뜬�
   // 상시 서버 헬스 체크(sim-always-on.sh)가 리다이렉트 없이 200 을 요구한다.
   for (const p of ['/cd/', '/pos/']) expect((await request.get(p, { maxRedirects: 0 })).status()).toBe(200);
   await page.goto('/cd');
-  await expect(page.getByTestId('main-screen')).toBeVisible({ timeout: 20_000 });
+  // 손님 화면은 그때 주문 상태에 따라 다르다 — 앱 화면이 그려졌고 라우트 오류가 아닌지만 본다.
+  await expect(page.locator('[data-testid$="-screen"]').first()).toBeVisible({ timeout: 20_000 });
+  expect(new URL(page.url()).pathname).toBe('/customer-display-web/');
+  await expect(page.locator('body')).not.toContainText('Unmatched Route');
   await page.goto('/pos');
   await expect(page.locator('[data-testid^="product-handle_"]').first()).toBeVisible({ timeout: 45_000 });
 });

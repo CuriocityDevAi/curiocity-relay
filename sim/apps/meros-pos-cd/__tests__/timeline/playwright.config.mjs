@@ -5,7 +5,7 @@ const PORT = parseInt(process.env.SIM_PORT ?? '8197', 10);
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /timeline-m3-1212-b\.e2e\.spec\.mjs/,
+  testMatch: /timeline\.e2e\.spec\.mjs/,
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

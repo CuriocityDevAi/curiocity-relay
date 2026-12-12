@@ -99,7 +99,7 @@ function renderBubblePopover() {
   // 어느 프레임을 anchor 로 할지 결정.
   // 우선순위: 마지막 선택 아이템이 el/role (rect 있음) 이면 그 프레임, 아니면 화면 전체 대상 프레임.
   // M3-1212-B: 선택이 비면 포커스 표시를 풀어, 다음 말풍선도 입력칸에 바로 포커스가 간다
-  //   (안 풀면 두 번째 말풍선 글자가 POS 프레임으로 들어간다).
+  //   (안 풀면 두 번째 말풍선 글자가 앱 프레임으로 들어간다).
   if (state.sel.length === 0) { window.__popover_focused__ = false; return; }
   const last = state.sel[state.sel.length - 1];
   const anchorApp = last.app;

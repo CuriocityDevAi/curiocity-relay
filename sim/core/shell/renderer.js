@@ -1487,14 +1487,14 @@ function renderTimelineRow(label, laneApp, steps, screens, bubbles, historic) {
 //   스크롤 위치를 되돌리고, 단계가 늘었을 때만 최신 단계로 내린다 (페이지 스크롤은 안 건드림).
 let _timelineStepCount = 0;
 function captureTimelineScroll() {
-  const pos = {};
+  const saved = {};
   document.querySelectorAll('.tl-lane').forEach((el) => {
     const boxes = el.querySelector('.tl-boxes');
-    if (boxes) pos[el.dataset.laneApp] = { top: boxes.scrollTop, left: boxes.scrollLeft };
+    if (boxes) saved[el.dataset.laneApp] = { top: boxes.scrollTop, left: boxes.scrollLeft };
   });
-  return pos;
+  return saved;
 }
-function restoreTimelineScroll(pos) {
+function restoreTimelineScroll(saved) {
   const added = state.steps.length > _timelineStepCount;
   _timelineStepCount = state.steps.length;
   const lastApp = state.steps[state.steps.length - 1]?.app;
@@ -1504,9 +1504,9 @@ function restoreTimelineScroll(pos) {
     if (added && el.dataset.laneApp === lastApp) {
       boxes.scrollTop = boxes.scrollHeight;
       boxes.scrollLeft = boxes.scrollWidth;
-    } else if (pos[el.dataset.laneApp]) {
-      boxes.scrollTop = pos[el.dataset.laneApp].top;
-      boxes.scrollLeft = pos[el.dataset.laneApp].left;
+    } else if (saved[el.dataset.laneApp]) {
+      boxes.scrollTop = saved[el.dataset.laneApp].top;
+      boxes.scrollLeft = saved[el.dataset.laneApp].left;
     }
   });
 }
