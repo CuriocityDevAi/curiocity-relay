@@ -29,6 +29,8 @@
 ### 1.2 규칙
 
 - 적립 trigger = `payment_phase = paid` ∧ `customer_flow.state = confirmed`. 어느 한쪽이라도 아니면 적립 없음.
+- **전화번호 없는 고객(POS 게스트)은 적립 대상이 아니다.** POS 는 모든 주문을 번호 없는 공용 게스트 고객으로 만들기 때문에, 결제만 되고 번호 확인이 없으면 장부 거래도 주문의 적립 표시도 남기지 않는다. 나중에 번호가 연결되면 그때 손님에게 첫 적립한다 (진단 `m1/M1-1212-J-report.md` · 구현 storeport PR #552).
+- **[결정 대기 · Kyu]** 점원이 **결제 전에** 붙인 전화 손님은 손님 화면 확인이 없어도 "확인"으로 인정해 적립한다 — 현행 동작이며 storeport PR #552 도 유지한다. Kyu 확정 전까지 규칙이 아니라 현재 상태의 기록이다.
 - **주문당 1회**. 같은 번호로 다시 confirm 해도 **이중 적립 없음**.
 - 적립액 = `(실결제 — store credit 사용분) × 적립률(Admin)`. 적립률·최소 사용 금액·소멸 기간 모두 Admin 설정 (`ledger/decision-loyalty-20261114.md:21`).
 - 영수증 표기: `Subtotal → PB1 → TOTAL → Store credit −X → Cash/QRIS 잔액 → Credit earned → Credit balance` (`ledger/decision-loyalty-20261114.md:39`).
