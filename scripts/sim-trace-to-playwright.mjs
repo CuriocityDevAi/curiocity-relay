@@ -23,6 +23,7 @@ export const GENERATOR_VERSION = 2;
 
 const FIRST_STEP_MS = 60_000; // 첫 단계는 앱이 뜨는 시간까지 기다린다
 const STEP_MS = 15_000;
+const WATCH_MS = 1_000;
 
 function readJson(fp) {
   return JSON.parse(fs.readFileSync(fp, 'utf8'));
@@ -77,7 +78,7 @@ export function countExpected(raw) {
 }
 
 // 지나간 화면이 숨은 채 남아 같은 testid 가 여럿일 수 있다 — 기록할 때처럼 보이는 것만 고른다.
-const frame = (app) => `page.frameLocator('iframe#frame-${app}')`;
+const frame = (app) => `page.frameLocator(${jsString('iframe#frame-' + app)})`;
 const byTestid = (app, testid) => `${frame(app)}.locator(${jsString(`[data-testid=${JSON.stringify(testid)}]:visible`)})`;
 
 // 누른 요소의 로케이터. testid 가 없으면 기록된 selector 로 찾는다. 찾을 방법이 없으면 null.
@@ -118,6 +119,14 @@ function checkLine(v, stepApp) {
   }
 }
 
+// 앞 단계부터 보이던 값이 이 단계 기록에만 남고 다음엔 없다 = 누른 뒤 곧 사라졌을 수 있다(기록으로는 구분이 안 된다).
+// 그래서 누르기 직전에 검사하고, 누른 뒤에는 다른 글자로 바뀌지 않는지만 본다.
+function isLeaving(v, n, appAt, stepMap) {
+  const shownAt = (at) => (stepMap.get(at) ?? []).some((x) => x.visible !== false && x.assert_type === v.assert_type
+    && (x.app || appAt(at)) === (v.app || appAt(n)) && x.testid === v.testid && (x.expected ?? '') === (v.expected ?? ''));
+  return v.visible !== false && v.assert_type !== 'absent' && shownAt(n - 1) && !shownAt(n + 1);
+}
+
 function actionLine(step, idx) {
   const target = stepTarget(step);
   if (!target) throw new Error(`${idx + 1}단계에서 누른 것을 다시 찾을 방법이 기록에 없음`);
@@ -147,6 +156,13 @@ async function onScreen(page, n, app, target, screen) {
     return s && { ...s, screen: stable(s.screen) };
   }, { message: '#' + n + ' 걸은 화면', timeout: STEP_MS }).toEqual({ app, target, screen: stable(screen) });
 }
+
+// 앞 단계에서 이어진 값 — 사라지는 것은 괜찮지만 다른 글자로 바뀌면 빨강.
+async function notChanged(page, target, text) {
+  await page.waitForTimeout(WATCH_MS);
+  const flat = (s) => s.replace(/\\s+/g, ' ').trim();
+  expect((await target.allInnerTexts()).map(flat).filter((s) => s !== flat(text)), '바뀌면 안 되는 값 ' + text).toEqual([]);
+}
 `;
 
 /**
@@ -160,14 +176,24 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     const n = i + 1;
     if ((s?.n ?? n) !== n) throw new Error(`걸은 순서가 끊김 — ${n}번째 줄이 ${s.n}단계`);
     const action = actionLine(s, i);
-    const checks = (stepMap.get(n) ?? []).map((v) => checkLine(v, s.app));
+    const appAt = (at) => steps[at - 1]?.app;
+    const values = stepMap.get(n) ?? [];
+    const leaving = values.filter((v) => isLeaving(v, n, appAt, stepMap));
+    const before = leaving.map((v) => checkLine(v, s.app));
+    const after = [
+      ...values.filter((v) => !leaving.includes(v)).map((v) => checkLine(v, s.app)),
+      ...leaving.filter((v) => v.assert_type === 'exact' && String(v.expected).length < 240)
+        .map((v) => `notChanged(page, ${byTestid(v.app || s.app, v.testid)}, ${jsString(v.expected)})`),
+    ];
+    // 잠깐 떴다 사라지는 값이 있어 한 묶음의 검사는 같이 시작한다.
+    const together = (lines) => (lines.length ? ['    await Promise.all([', ...lines.map((c) => `      ${c},`), '    ]);'] : []);
     const title = comment(`#${n} · ${s.app} · ${s.screen ?? '화면 미지정'} · ${s.kind ?? 'click'} ${(s.name ?? s.testid ?? s.selector).slice(0, 60)}`);
     return [
       `  await test.step(${jsString(title)}, async () => {`,
+      ...together(before),
       `    ${action}`,
       `    await onScreen(page, ${n}, ${jsString(s.app)}, ${jsString(s.testid ?? s.selector)}, ${s.screen == null ? 'null' : jsString(s.screen)});`,
-      // 잠깐 떴다 사라지는 값이 있어 한 단계의 검사는 같이 시작한다.
-      ...(checks.length ? ['    await Promise.all([', ...checks.map((c) => `      ${c},`), '    ]);'] : []),
+      ...together(after),
       '  });',
     ].join('\n');
   });
@@ -201,6 +227,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     `const BASE = \`http://127.0.0.1:\${process.env.SIM_PORT ?? '${Number(port) || 8095}'}\`;`,
     `const FIRST_STEP_MS = ${FIRST_STEP_MS};`,
     `const STEP_MS = ${STEP_MS};`,
+    `const WATCH_MS = ${WATCH_MS};`,
     HELPERS,
     `test(${jsString(`${pathId} · 승인된 경로 회귀`)}, async ({ page }) => {`,
     `  test.setTimeout(FIRST_STEP_MS + ${steps.length + 2} * 2 * STEP_MS);`,

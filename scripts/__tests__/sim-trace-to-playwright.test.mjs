@@ -75,6 +75,14 @@ describe('검사 줄', () => {
     assert.ok(re.test('Order #3456'));
     assert.ok(!re.test('Order #') && !re.test('Refund #0012'));
   });
+  test('앞 단계에서 이어지다 사라진 값은 누르기 전에 검사 · 계속 보이는 값은 누른 뒤에 검사 · 수는 그대로', () => {
+    const v = { testid: 'amount', app: 'pos', assert_type: 'exact', expected: 'Rp 1' };
+    const { text, counts } = script({ expected: { steps: [1, 2, 3].map((n) => ({ n, values: [v] })) } });
+    const blocks = text.split('await test.step(').slice(1, 4).map((b) => b.indexOf("toHaveText('Rp 1'") < b.indexOf('.click('));
+    assert.deepEqual(blocks, [false, false, true]);
+    assert.equal(text.match(/^ +notChanged\(/gm).length, 1);
+    assert.deepEqual([counts.checks, inspectScript(text).checks], [3, 3]);
+  });
   test('testid 가 없는 단계는 기록된 selector 로 누른다', () => {
     const step = (selector) => script({ steps: [{ app: 'cd', kind: 'click', selector }], expected: null }).text;
     assert.ok(step('[role="button"]:contains("Yes, that\'s me")').includes(`{ hasText: 'Yes, that\\'s me' }).first().click(`));
