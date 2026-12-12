@@ -972,12 +972,16 @@ function buttonLabelForStep(screens, step) {
   const hit = findActionForStep(screens, step);
   if (hit) {
     if (hit.group && isNumpadGroup(hit.group, hit.screen)) return hit.group.name || '숫자 키';
-    return hit.action.label || hit.action.id || '';
+    const actionLabel = hit.action.label || hit.action.id || '';
+    // M3-1212-B: 조상 액션으로 이은 경우 무엇을 눌렀는지 덧붙인다 — "Add product · Americano".
+    const viaParent = step.mapTestid && step.mapTestid !== step.testid;
+    return viaParent && step.label && step.label !== actionLabel ? actionLabel + ' · ' + step.label : actionLabel;
   }
   // 미매핑: visibleText 우선, 없으면 testid 자연어화.
   const cap = (typeof state !== 'undefined') ? state.pendingCapture?.[step.app] : null;
   if (cap && cap.testid === step.testid && cap.visibleText) return cap.visibleText;
-  return timelineHumanizeTestid(step.testid || '');
+  if (/^key-\d$/.test(step.testid || '')) return timelineHumanizeTestid(step.testid);
+  return step.label || timelineHumanizeTestid(step.testid || '') || '이름 없는 버튼';
 }
 
 // 연속 숫자패드 묶음 여부 판단 — groupStepsByScreen 아래 한 그룹 내 처리용.
@@ -1308,14 +1312,16 @@ function timelineHumanizeTestid(tid) {
 }
 
 // testid 로 액션/그룹 찾기 — {action, screen, group?} 반환. 없으면 null.
+//   M3-1212-B: step.mapTestid(지도에 있는 가장 가까운 조상 testid) 가 있으면 그것으로 찾는다.
 function findActionForStep(screens, step) {
-  if (!step || !step.testid) return null;
+  const testid = step?.mapTestid || step?.testid;
+  if (!testid) return null;
   for (const s of screens) {
     if (s.app !== step.app) continue;
     const walk = (acts) => {
       for (const a of acts) {
         const tids = Array.isArray(a.testids) ? a.testids : [];
-        if (tids.includes(step.testid)) return a;
+        if (tids.includes(testid)) return a;
         if (Array.isArray(a.children)) {
           const r = walk(a.children);
           if (r) return r;
@@ -1475,6 +1481,34 @@ function renderTimelineRow(label, laneApp, steps, screens, bubbles, historic) {
       'data-testid-timeline-chips': laneApp + (historic ? ':history' : ':live'),
     }, chips.length === 0 ? [h('div', { class: 'timeline-row-empty' }, '—')] : chips),
   ]);
+}
+
+// M3-1212-B: 타임라인은 높이가 고정이고 레인마다 자체 스크롤. render() 가 DOM 을 새로 만드므로
+//   스크롤 위치를 되돌리고, 단계가 늘었을 때만 최신 단계로 내린다 (페이지 스크롤은 안 건드림).
+let _timelineStepCount = 0;
+function captureTimelineScroll() {
+  const pos = {};
+  document.querySelectorAll('.tl-lane').forEach((el) => {
+    const boxes = el.querySelector('.tl-boxes');
+    if (boxes) pos[el.dataset.laneApp] = { top: boxes.scrollTop, left: boxes.scrollLeft };
+  });
+  return pos;
+}
+function restoreTimelineScroll(pos) {
+  const added = state.steps.length > _timelineStepCount;
+  _timelineStepCount = state.steps.length;
+  const lastApp = state.steps[state.steps.length - 1]?.app;
+  document.querySelectorAll('.tl-lane').forEach((el) => {
+    const boxes = el.querySelector('.tl-boxes');
+    if (!boxes) return;
+    if (added && el.dataset.laneApp === lastApp) {
+      boxes.scrollTop = boxes.scrollHeight;
+      boxes.scrollLeft = boxes.scrollWidth;
+    } else if (pos[el.dataset.laneApp]) {
+      boxes.scrollTop = pos[el.dataset.laneApp].top;
+      boxes.scrollLeft = pos[el.dataset.laneApp].left;
+    }
+  });
 }
 
 function renderTimeline() {

@@ -959,6 +959,7 @@
     min-width:120px;
   }
   .end-suggest-bar {
+    position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:900; /* 떠 있게 — 프레임을 밀지 않는다 */
     display:flex; align-items:center; gap:10px; padding:7px 14px;
     background:#D2E8CB; border:2px solid #2F6B3A; border-radius:8px;
     font-size:13px; font-weight:600; color:#1C4F1C;
@@ -1014,6 +1015,7 @@
   }
   /* M0-1207-B: 화면 단위 타임라인 (.tl-* 클래스). raw hex 금지 — :root 변수 사용. */
   :root {
+    --tl-lane-height: 80px; /* 화면 이름 한 줄 + 단계 세 줄 */
     --tl-box-border: #DADAD5;
     --tl-box-bg: #FAFAF8;
     --tl-box-head-bg: #EFEFEB;
@@ -1023,11 +1025,13 @@
     --tl-send-sent-fg: #1C4F1C;
     --tl-send-sent-border: #8FBB8F;
   }
-  .tl-lane { display:flex; align-items:flex-start; gap:6px; min-height:36px; padding:2px 0; }
+  /* M3-1212-B: 레인 높이 고정 + 자체 스크롤 — 단계 수와 상관없이 아래 프레임이 안 밀린다. */
+  .tl-lane { display:flex; align-items:flex-start; gap:6px; height:var(--tl-lane-height); box-sizing:border-box; padding:2px 0; }
   .tl-lane-live {}
+  .timeline-rows { position:relative; }
   .tl-lane-historic { opacity:0.72; }
   .tl-lane-label { flex:0 0 auto; width:60px; font-size:11px; font-weight:700; color:var(--color-fg); letter-spacing:.04em; padding-top:5px; }
-  .tl-boxes { flex:1 1 0%; min-width:0; display:flex; align-items:flex-start; gap:4px; overflow-x:auto; padding:2px 0 4px; }
+  .tl-boxes { flex:1 1 0%; min-width:0; max-height:100%; box-sizing:border-box; display:flex; align-items:flex-start; gap:4px; overflow:auto; overscroll-behavior:contain; padding:2px 0 4px; }
   .tl-box {
     flex:0 0 auto; min-width:120px; max-width:200px;
     border:1px solid var(--tl-box-border); border-radius:6px; background:var(--tl-box-bg);
@@ -1071,7 +1075,7 @@
   /* M0-1207-B: 보내기 상태 바 */
   .tl-send-bar {
     font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:6px;
-    display:inline-flex; align-items:center; gap:6px; align-self:flex-start; margin-bottom:4px;
+    display:inline-flex; align-items:center; gap:6px; position:absolute; top:0; right:0; z-index:2; /* 떠 있게 — 프레임을 밀지 않는다 */
   }
   .tl-send-sending { background:var(--chip-expected-bg); color:var(--chip-expected-fg); border:1px solid var(--chip-expected-border); }
   .tl-send-sent { background:var(--tl-send-sent-bg); color:var(--tl-send-sent-fg); border:1px solid var(--tl-send-sent-border); }

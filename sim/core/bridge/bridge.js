@@ -51,6 +51,46 @@
     }
   }
 
+  // ── 설계심 조작 분리 (M3-1212-B) ───────────────────────────────────────────
+  // Shift+클릭 · Shift+드래그는 설계심의 "말풍선 대상 고르기" 이지 앱 조작이 아니다.
+  //   누르는 순간(pointerdown) 의 Shift 로 주인을 정하고, 설계심 것이면 그 동작이 끝날 때까지
+  //   모든 포인터 이벤트를 window capture 에서 멈춘다 → 앱에 전달 안 됨 · 단계 기록 안 됨.
+  //   bridge 는 앱 번들보다 먼저 실행되므로 이 리스너가 항상 먼저 불린다.
+  let gestureOwner = null; // null | 'sim' | 'app'
+  const simGesture = { down() {}, move() {}, up() {}, click() {}, cancel() {} }; // 선택 코드가 채운다
+
+  function onGestureEvent(ev) {
+    if (ev._simReplay) return;
+    const type = ev.type;
+    if (type === 'pointerdown') gestureOwner = ev.shiftKey ? 'sim' : 'app';
+    else if ((type === 'mousedown' || type === 'touchstart') && gestureOwner === null) {
+      gestureOwner = ev.shiftKey ? 'sim' : 'app';
+    } else if ((type === 'pointermove' || type === 'mousemove') && gestureOwner === 'sim' && ev.buttons === 0) {
+      // 프레임 밖에서 손을 뗀 경우 — 끌기를 접고 이후 움직임은 앱에 돌려준다.
+      gestureOwner = null;
+      simGesture.cancel();
+    }
+    const isClick = type === 'click' || type === 'dblclick' || type === 'auxclick' || type === 'contextmenu';
+    const sim = gestureOwner === 'sim'
+      || (isClick && ev.shiftKey && (gestureOwner === null || !ev.isTrusted));
+    if (type === 'click') gestureOwner = null;
+    if (!sim) return;
+
+    ev.stopImmediatePropagation();
+    // pointerdown 을 preventDefault 하면 mousedown 이 안 와서 끌기를 못 그린다 — 전파만 막는다.
+    if (type !== 'pointerdown' && ev.cancelable) ev.preventDefault();
+    if (type === 'mousedown') simGesture.down(ev);
+    else if (type === 'mousemove') simGesture.move(ev);
+    else if (type === 'mouseup') simGesture.up(ev);
+    else if (type === 'click') simGesture.click(ev);
+  }
+  for (const type of [
+    'pointerdown', 'pointermove', 'pointerup', 'pointercancel',
+    'mousedown', 'mousemove', 'mouseup',
+    'touchstart', 'touchmove', 'touchend', 'touchcancel',
+    'click', 'dblclick', 'auxclick', 'contextmenu',
+  ]) window.addEventListener(type, onGestureEvent, { capture: true, passive: false });
+
   // ── 미처리 요청 대기 맵 ────────────────────────────────────────────────────
   const pending = new Map(); // id → {resolve, reject, timer}
 
@@ -322,6 +362,40 @@
     return parts.join(' > ');
   }
 
+  // M3-1212-B: "사용자 조작 1번 = 의미 있는 단계 1개" 판정용.
+  const INTERACTIVE = 'button,a[href],input,textarea,select,summary,[contenteditable="true"],[tabindex]:not([tabindex="-1"]),'
+    + ['button', 'link', 'tab', 'checkbox', 'radio', 'switch', 'menuitem', 'option', 'slider', 'spinbutton', 'combobox']
+      .map((r) => `[role="${r}"]`).join(',');
+  const TEXT_ENTRY = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),textarea,[contenteditable="true"]';
+
+  // 실제로 누를 수 있는 것을 눌렀으면 그 요소, 빈 바탕이면 null.
+  function findActionEl(el) {
+    const hit = el.closest(INTERACTIVE);
+    if (hit) return hit;
+    if (getComputedStyle(el).cursor === 'pointer') return el;
+    // testid 가 달린 말단 요소(직접 만든 버튼)는 조작으로 본다. 다른 버튼을 품은 컨테이너면 바탕이다.
+    const tagged = el.closest('[data-testid]');
+    return tagged && !tagged.querySelector(INTERACTIVE) ? tagged : null;
+  }
+
+  // 사람이 읽는 이름 — aria-label → 첫 글자 줄 → placeholder. 입력값은 쓰지 않는다.
+  function getLabel(el) {
+    const raw = el.getAttribute('aria-label')
+      || (el.innerText ?? '').replace(/[\uE000-\uF8FF]/g, '').split('\n').map((s) => s.trim()).find(Boolean)
+      || el.getAttribute('placeholder') || el.getAttribute('alt') || '';
+    // 전화번호 같은 긴 숫자열은 이름에 남기지 않는다.
+    return raw.trim().replace(/\+?\d(?:[\s-]?\d){6,}/g, '•••').slice(0, 40);
+  }
+
+  // 가까운 것부터 조상 testid 전부 — 셸이 액션 지도에 있는 첫 testid 를 고른다.
+  function getTestidChain(el) {
+    const ids = [];
+    for (let cur = el.closest('[data-testid]'); cur; cur = cur.parentElement?.closest('[data-testid]')) {
+      ids.push(cur.dataset.testid);
+    }
+    return ids;
+  }
+
   function recordUi(kind, el, extra = {}) {
     const testid = getTestid(el);
     const selector = getSelector(el);
@@ -332,6 +406,8 @@
       kind,
       selector,
       testid,
+      testids: getTestidChain(el),
+      label: getLabel(findActionEl(el) ?? el),
       name,
       screen: location.pathname,
       t: Date.now(),
@@ -342,7 +418,7 @@
   // R066: pointerdown — 클릭 직전 캡처(앱이 반응하기 전). sim:capture 로 셸에 전달.
   // R3: html-to-image 로 화면 사진도 비동기로 찍어 /captures 에 저장.
   document.addEventListener('pointerdown', (ev) => {
-    if (ev._simReplay || ev.shiftKey) return;
+    if (ev._simReplay) return;
     const el = ev.target;
     const testid = getTestid(el);
     if (!testid) return;
@@ -430,6 +506,7 @@
     if (ev._simReplay) return;
     // R083 · M0-1207-O: 프로그램 자동 클릭(카운트다운 자동 제출 등)은 isTrusted=false 이므로 기록 제외.
     if (!ev.isTrusted) return;
+    if (!findActionEl(ev.target)) return; // M3-1212-B: 빈 바탕 클릭은 조작이 아니다
     recordUi('click', ev.target);
   }, true);
 
@@ -440,8 +517,16 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev._simReplay) return;
-    if (['Meta', 'Control', 'Alt', 'Shift'].includes(ev.key)) return;
-    recordUi('key', ev.target, { value: ev.key });
+    // M3-1212-B: 키 하나하나는 단계가 아니다 (글자는 input 으로, Esc·단축키·키 반복은 조작 아님).
+    //   남기는 것 = 입력칸 Enter(제출) · 네이티브 버튼이 아닌 요소의 Enter/Space(= click 이 안 따라옴).
+    if (ev.repeat || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    const el = ev.target;
+    if (!(el instanceof Element)) return;
+    const submits = ev.key === 'Enter' && el.matches(TEXT_ENTRY);
+    const presses = (ev.key === 'Enter' || ev.key === ' ')
+      && !el.matches(TEXT_ENTRY) && !el.matches('button,a[href],input,select,summary') && el.matches(INTERACTIVE);
+    if (!submits && !presses) return;
+    recordUi('key', el, { value: ev.key });
   }, true);
 
   // ── 재생 (sim:do) ─────────────────────────────────────────────────────────
@@ -555,10 +640,11 @@
     toParent({ type: 'sim:select', app: APP, items });
   }
 
-  document.addEventListener('click', (ev) => {
-    if (!ev.shiftKey) return;
-    ev.preventDefault();
-    ev.stopPropagation();
+  // 포인터 이벤트는 onGestureEvent 가 골라서 넘겨준다 (앱에는 이미 막힌 상태).
+  let dragStart = null, dragRect = null, dragged = false;
+
+  simGesture.click = (ev) => {
+    if (dragged) { dragged = false; return; } // 끌기 끝에 따라오는 click 은 선택이 아니다
 
     const target = findSelectableAncestor(ev.target);
     const testid = target.dataset?.testid ?? `__role_${target.getAttribute('role') ?? 'el'}_${Math.random().toString(36).slice(2, 6)}`;
@@ -573,19 +659,25 @@
       selectedItems.set(key, { el: target, testid: target.dataset?.testid ?? null, outline });
     }
     emitSelect();
-  }, true);
+  };
 
   // Shift+드래그 사각형 선택
-  let dragStart = null, dragRect = null;
-  document.addEventListener('mousedown', (ev) => {
-    if (!ev.shiftKey) return;
+  simGesture.cancel = () => {
+    dragRect?.remove();
+    dragStart = null;
+    dragRect = null;
+  };
+
+  simGesture.down = (ev) => {
+    simGesture.cancel();
+    dragged = false;
     dragStart = { x: ev.clientX, y: ev.clientY };
     dragRect = document.createElement('div');
     dragRect.style.cssText = `position:fixed;border:2px dashed ${COLOR.SELECT_BORDER};pointer-events:none;z-index:1000001;`;
     document.body?.appendChild(dragRect);
-  }, true);
+  };
 
-  document.addEventListener('mousemove', (ev) => {
+  simGesture.move = (ev) => {
     if (!dragStart || !dragRect) return;
     const x = Math.min(ev.clientX, dragStart.x);
     const y = Math.min(ev.clientY, dragStart.y);
@@ -595,20 +687,19 @@
     dragRect.style.top = y + 'px';
     dragRect.style.width = w + 'px';
     dragRect.style.height = h + 'px';
-  }, true);
+  };
 
-  document.addEventListener('mouseup', (ev) => {
+  simGesture.up = (ev) => {
     if (!dragStart || !dragRect) return;
-    dragRect.remove();
     const selBox = {
       x: Math.min(ev.clientX, dragStart.x),
       y: Math.min(ev.clientY, dragStart.y),
       x2: Math.max(ev.clientX, dragStart.x),
       y2: Math.max(ev.clientY, dragStart.y),
     };
-    dragStart = null;
-    dragRect = null;
+    simGesture.cancel();
     if (selBox.x2 - selBox.x < 5 || selBox.y2 - selBox.y < 5) return; // 너무 작으면 클릭으로 처리
+    dragged = true;
 
     const all = document.querySelectorAll('[data-testid]');
     all.forEach((el) => {
@@ -622,11 +713,12 @@
       }
     });
     emitSelect();
-  }, true);
+  };
 
   // Esc 전체 해제
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Escape') return;
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || selectedItems.size === 0) return;
+    ev.stopImmediatePropagation(); // 선택 해제는 설계심 조작 — 앱의 Esc(모달 닫기)로 새지 않게
     selectedItems.forEach(({ outline }) => outline.remove());
     selectedItems.clear();
     emitSelect();

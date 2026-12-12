@@ -527,6 +527,12 @@ function findLaneByMountPath(urlPath) {
   return null;
 }
 
+// M3-1212-B: `/<laneId>` (끝 슬래시 없음) → `/<laneId>/`. 레인 경로가 아니면 null.
+//   슬래시가 없으면 레인 정적 경로에 안 걸려 앱이 엉뚱한 라우트("Unmatched Route")를 그린다.
+function laneSlashRedirect(urlPath) {
+  return LANE_IDS.some((id) => urlPath === '/' + id) ? urlPath + '/' : null;
+}
+
 // ── 버전 정보 수집 (승인 path.json 용) ──────────────────────────────────────
 function getVersionShas() {
   let relaySha7 = null;
@@ -577,6 +583,14 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': '*',
     });
+    res.end();
+    return;
+  }
+
+  // M3-1212-B: `/cd` · `/pos` → `/cd/` · `/pos/`. 브라우저에 영구 캐시되지 않게 302.
+  const slashTarget = laneSlashRedirect(urlPath);
+  if (slashTarget && (method === 'GET' || method === 'HEAD')) {
+    res.writeHead(302, { Location: slashTarget + (qs ? '?' + qs : '') });
     res.end();
     return;
   }
