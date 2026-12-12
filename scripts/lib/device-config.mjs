@@ -8,7 +8,8 @@
 //   "hubs_except": ["r0"],       // 이 기기는 이것만 빼고     ┘
 //   "display": "background",     // 화면 없는 실행 (runner-config.display 를 이 기기에서만 덮음)
 //   "claude_bin": "/…/claude",
-//   "hubs": { "r0": { "cwd": "/…/pos-r0" } }   // 기기마다 다른 경로
+//   "hubs": { "r0": { "cwd": "/…/pos-r0", "env": { "TEST_DB_NAME": "…" } } },   // 기기마다 다른 경로·환경 변수
+//   "extra_rule": "…"            // 이 기기에서 도는 허브 프롬프트 머리에 붙는 한 줄 (예: CI 포트 금지)
 // }
 //
 // 읽기 실패 원칙: 파일이 "없음" 과 "깨짐" 을 구분한다. 깨졌으면 기본값으로 돌아가지 않는다 —
@@ -52,6 +53,7 @@ export function parseDeviceConfig(raw) {
     display: raw.display ? String(raw.display) : null,
     claude_bin: raw.claude_bin ? String(raw.claude_bin) : null,
     hubs: raw.hubs && typeof raw.hubs === 'object' ? raw.hubs : {},
+    extra_rule: raw.extra_rule ? String(raw.extra_rule).replace(/\s+/g, ' ').trim() : null,
   };
 }
 
@@ -88,6 +90,12 @@ export function applyDeviceConfig(raw, dev) {
   if (dev.claude_bin) out.claude_bin = dev.claude_bin;
   for (const [hub, over] of Object.entries(dev.hubs)) out.hubs[hub] = { ...(out.hubs[hub] || {}), ...over };
   return out;
+}
+
+/** 큐 머리(첫 12줄) `기기: imac` → 그 기기만 집는다. 줄이 없으면 null(아무 기기나). */
+export function parseQueueDevice(text) {
+  const m = String(text || '').split('\n').slice(0, 12).join('\n').match(/^기기:\s*([A-Za-z0-9-]+)/m);
+  return m ? m[1].toLowerCase() : null;
 }
 
 export const claimDevice = (claim) => claim?.device || DEFAULT_DEVICE;

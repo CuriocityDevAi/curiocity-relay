@@ -202,7 +202,7 @@ import { shouldRecoverStartedClaim } from './lib/recovery.mjs';
 import { waitForLandingAwake } from './lib/land-detect-v2.mjs';
 import { decideCloseAction, PANE_CLOSE_MAX_ATTEMPTS } from './lib/pane-close.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
-import { loadDeviceConfig, resolveHubs, applyDeviceConfig, claimDevice, statusBranchFor } from './lib/device-config.mjs';
+import { loadDeviceConfig, resolveHubs, applyDeviceConfig, claimDevice, parseQueueDevice, statusBranchFor } from './lib/device-config.mjs';
 import { reserveClaim, isPickable, isOwnReservation } from './lib/claim-reserve.mjs';
 // M0-1119-I: CI 건강 조회(백그라운드) + suspect_done 기록.
 import { fetchCiHealth } from './lib/ci-health.mjs';
@@ -1066,11 +1066,13 @@ function ensureStatusWorktree() {
     } else if (hasLocal) {
       git(['worktree', 'add', STATUS_WT_PATH, STATUS_BRANCH]);
     } else {
-      git(['worktree', 'add', '--orphan', '-b', STATUS_BRANCH, STATUS_WT_PATH]);
+      // M2-1212-I: `worktree add --orphan` 은 git 2.42+ 전용 — 새 기기(Apple git)에서도 되게 부모 없는 커밋을 직접 만든다.
       const initContent = JSON.stringify({ runner: RUNNER_VERSION, init: true, at: ts() }, null, 2) + '\n';
-      writeFileSync(join(STATUS_WT_PATH, 'state.json'), initContent, 'utf8');
-      execFileSync('git', ['-C', STATUS_WT_PATH, 'add', 'state.json'], { stdio: 'pipe' });
-      execFileSync('git', ['-C', STATUS_WT_PATH, 'commit', '-m', 'init: runner-status (orphan)'], { stdio: 'pipe' });
+      const pipe = (args, input) => execFileSync('git', args, { cwd: REPO_ROOT, input, stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
+      const blob = pipe(['hash-object', '-w', '--stdin'], initContent);
+      const tree = pipe(['mktree'], `100644 blob ${blob}\tstate.json\n`);
+      git(['branch', STATUS_BRANCH, pipe(['commit-tree', tree, '-m', 'init: runner-status (orphan)'], '')]);
+      git(['worktree', 'add', STATUS_WT_PATH, STATUS_BRANCH]);
     }
     _statusWtReady = statusWtIsWorktree();
     if (_statusWtReady) {
@@ -1972,7 +1974,9 @@ function listQueue(hub) {
 function pickNext(hub) {
   for (const item of listQueue(hub)) {
     const claim = readClaim(item.id);
-    if (isPickable(claim, DEVICE)) return item;
+    if (!isPickable(claim, DEVICE)) continue;
+    const only = parseQueueDevice(readFileSync(item.file, 'utf8')); // M2-1212-I: `기기: imac` = 그 기기만
+    if (!only || only === DEVICE) return item;
   }
   return null;
 }
@@ -2277,7 +2281,7 @@ function buildReportPathPreamble(prefixTemplate, absPath) {
     absReportPath: absPath,
     reportPrefix: prefixTemplate,
     // M2-1212-I: 다른 기기는 러너 폴더 위치가 다를 수 있다 — 문구 속 경로를 실제 경로로.
-    worktreeRule: IS_DEFAULT_DEVICE ? DEFAULT_WORKTREE_RULE : DEFAULT_WORKTREE_RULE.replaceAll('~/projects/curiocity-relay', REPO_ROOT),
+    worktreeRule: IS_DEFAULT_DEVICE ? DEFAULT_WORKTREE_RULE : [DEFAULT_WORKTREE_RULE.replaceAll('~/projects/curiocity-relay', REPO_ROOT), deviceCfg.extra_rule].filter(Boolean).join(' '),
     includeWorktreeRule: true,
     includeSessionHygiene: true,  // M3-1130-T: 세션 위생 조항 추가
   });
@@ -4543,6 +4547,7 @@ async function spawnClaudeForItem(item, cwd, config) {
   // M1-1207-J (v8.11.4): sim-try/sim-boot 가 기록 파일에 쓰도록 허브 ID + 기록 디렉터리 export.
   const portEnv = {
     ...(PORT_MAP[item.hub] || {}),
+    ...(item.hubCfg?.env || {}), // M2-1212-I: 기기 설정의 허브별 환경 변수
     HUB_RUNNER_HUB: item.hub,
     HUB_RUNNER_SIM_PROCS_DIR: SIM_PROCS_DIR,
   };
@@ -4845,7 +4850,9 @@ async function spawnClaudeForItem(item, cwd, config) {
     note: `runner-${RUNNER_VERSION} · bg · model=${model} · source=${modelSource}${expectedNote}${resumeNote} · 로그 ${logFile}`,
   });
   await drainClaimQueue();
-  const bgBasePrompt = readFileSync(promptFile, 'utf8');
+  const bgRaw = readFileSync(promptFile, 'utf8');
+  // M2-1212-I: 발부문에 적힌 Air 절대 경로를 이 기기의 홈으로.
+  const bgBasePrompt = IS_DEFAULT_DEVICE ? bgRaw : bgRaw.replaceAll('/Users/kyu.lee/', `${homedir()}/`);
   // M3-1130-U: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문
   const bgPrompt = buildDispatchPrompt({ knowledgeMemo, prependText: resolvedResume.prependText, reportPathEnv, reportPathPrefix, basePrompt: bgBasePrompt });
   const bg = await spawnClaudeBackground({
