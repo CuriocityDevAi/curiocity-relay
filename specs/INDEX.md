@@ -8,8 +8,8 @@
 |---|---|---|
 | 주문번호 · 채번 · 긴 번호 · 매장 닉네임 · 시작번호 | [domain/order-number.md](./domain/order-number.md) | 긴 번호 `PIM-26B1001` (11-24 + 11-25 하이픈) · 짧은 칩 `#N` 매장별 1~99(진행 중 M0-1126-Q) · 영수증 하단 R-… |
 | 짧은 번호 · 칩 번호 · `#N` · `pos_order_num` · Square | [domain/order-number.md § 2](./domain/order-number.md) | 레지스터 열 때 #1 · 1→99→1 순환 (Kyu 11-27 · M0-1127-E 진행) — domain/order-number.md §2.2 |
-| 포인트 · 적립 · 회수 · 로열티 · store credit · 적립금 | [domain/loyalty-points.md](./domain/loyalty-points.md) | paid · 전화번호 있음 · 주문당 1회 · 손님 흐름 상태가 있으면 confirmed(캐셔 직접 연결은 확인으로 인정) · 환불 · 취소 · 반품 회수 = 받은 돈 대비 돌려준 돈 비율(#557 · §2 · 일부 환불 규칙은 오케 기본값 · Kyu 확인 전) · 알려진 한계 §2.5 · Re-enter A→B 이동 |
-| 적립 꺼짐 · 번호 요청 숨김 · loyalty off · Ask phone 숨김 | [domain/loyalty-points.md § 8](./domain/loyalty-points.md) | 꺼짐이면 번호 입력 요청 안 띄움(12-12) · 화면별 = `CD-LOYALTY-OFF`·`POS-LOYALTY-OFF`·`ORDER-LOYALTY-OFF` · 서버 깃발(#554) · 손님 화면(storeport #556) · POS(meros-pos #351) 머지 · 서버 거절(#558) · 10초 자동 해제(#561) 열림 |
+| 포인트 · 적립 · 회수 · 로열티 · store credit · 적립금 | [domain/loyalty-points.md](./domain/loyalty-points.md) | paid · 전화번호 있음 · 주문당 1회 · 손님 흐름 상태가 있으면 confirmed(캐셔 직접 연결은 확인으로 인정) · 환불 · 취소 · 반품 회수 = 받은 돈 대비 돌려준 돈 비율(#557 · §2 · 일부 환불 · 취소 주문 차단(#560)은 오케 기본값 · Kyu 확인 전) · 분할 결제 두 배 적립 닫힘(#562) · **맨 위 = Kyu 실기 기대값 · 결정 대기 D1~D8** · 알려진 한계 §2.5 · Re-enter A→B 이동 |
+| 적립 꺼짐 · 번호 요청 숨김 · loyalty off · Ask phone 숨김 | [domain/loyalty-points.md § 8](./domain/loyalty-points.md) | 꺼짐이면 번호 입력 요청 안 띄움(12-12) · 화면별 = `CD-LOYALTY-OFF`·`POS-LOYALTY-OFF`·`ORDER-LOYALTY-OFF` · 서버 깃발(#554) · 손님 화면(#556) · POS(meros-pos #351) · 서버 거절(#558) · 10초 자동 해제(#561) 모두 머지 · 실기 미확인 |
 | Re-enter · 번호 교체 · A→B | [domain/loyalty-points.md § 3](./domain/loyalty-points.md) | A 남은 적립 전부 회수 + B 적립(앞선 환불 몫 차감) · 멱등 · 한 트랜잭션 아님 · 취소/건너뜀 시 A 그대로 |
 | Link customer · 나중 연결 · 매니저 PIN | [domain/loyalty-points.md § 5](./domain/loyalty-points.md) | 입구 A(PIN 없음 · 결제완료) vs 입구 B(PIN 필수 · 주문 상세) · 서버 기록 → Admin 조회 |
 | PB1 · 세금 · 세율 · PBJT · PPN | [domain/tax-pb1.md](./domain/tax-pb1.md) | 10% 고정(11-26) · 값 없으면 세금 줄 전체 숨김 · 과세표준 = store credit 차감 전 total |
