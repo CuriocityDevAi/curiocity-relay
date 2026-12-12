@@ -16,6 +16,8 @@ relay 설계심(sim) 포트 배정. 허브끼리 충돌 없이 병렬 실행할 
 > Air 에서는 상시 설계심이 8094/8095·8096/8098 을 점유한다. Kyu 의 수동 `sim-try.sh`(8094/8095)는 MBP 에서 돌린다.
 > Air 에서 수동으로 띄워야 하면 `--sp-port 8097 --sim-port 8099` 처럼 비어 있는 포트를 지정한다.
 
+> iMac 에서 도는 R0(M2-1212-I)은 8089 · 8193 에 더해 8180~8188 만 쓴다. CI 와 겹치는 포트·DB 는 [`imac-hub.md`](imac-hub.md) 참고.
+
 ## 주입 방법
 
 러너(`scripts/hub-runner.mjs`)가 허브 claude 세션을 띄울 때 `SIM_SP_PORT` / `SIM_PORT` 환경변수를

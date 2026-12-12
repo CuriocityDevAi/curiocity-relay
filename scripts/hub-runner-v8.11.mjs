@@ -5955,7 +5955,8 @@ function handleBootPendingAtStart(cfg) {
         // M1-1124-I: prev 부재 → fallback 버전으로 복원 (깨진 버전 반복 재기동 방지).
         const fallbackPath = join(HERE, SELF_UPDATE_FALLBACK_RUNNER);
         log('self-update', `prev 파일 부재(${prev || '없음'}) · fallback=${SELF_UPDATE_FALLBACK_RUNNER} 로 심링크 복원`);
-        if (existsSync(fallbackPath)) {
+        // M2-1212-I: v8.10 은 기기 설정을 몰라 전 허브를 집는다 → 기본 기기에서만 되돌린다.
+        if (IS_DEFAULT_DEVICE && existsSync(fallbackPath)) {
           selfUpdateEnsureSymlink({ linkPath, targetPath: fallbackPath });
           log('self-update', `fallback 심링크 적용 · ${fallbackPath}`);
         } else {
