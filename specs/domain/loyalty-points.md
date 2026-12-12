@@ -246,7 +246,7 @@ Kyu 2026-12-12 21:46 WIB (`ledger/decision-kyu-answers-20261212-2038.md`)
 |---|---|
 | 환불과 번호 확인이 겹치면 덜 돌려준 돈을 두 번 빼던 것 (`recover:153-156`) · 번호를 붙이기 전에 환불한 주문을 다시 환불하면 돈과 빚 두 번 | **닫힘 · #560** (남는 겹침은 아래) |
 | 취소 · 전액 환불된 주문에 번호를 연결하면 적립 (`link-customer-order.ts:254-256`) | **닫힘 · #560** (규칙은 D2) |
-| 일부 반품한 주문을 취소하면 남은 돈이 환불되지 않음 · 분할 결제 두 번째 반품 409 (`workflows/_shared/payment-utils.ts:42-90`) | **닫힘 · #559** |
+| 일부 반품한 주문을 취소하면 남은 돈이 환불되지 않음 · 현금 + 카드 분할 결제의 두 번째 반품 409 (`workflows/_shared/payment-utils.ts:42-90`) | **닫힘 · #559** |
 | 분할 결제에서 가끔 적립이 두 배 (`earn.ts:324-341` · `api/admin/pos/orders/[id]/tenders/route.ts:1079-1084`) | **닫힘 · #562** |
 
 **남음**
@@ -258,7 +258,7 @@ Kyu 2026-12-12 21:46 WIB (`ledger/decision-kyu-answers-20261212-2038.md`)
 | 캐셔가 붙였는데 손님 화면 입력이 확인 없이 끝나면 적립 0 (§1.4 · 재현됨) | storeport #564 (**열림 · 되돌아옴 1회 · Kyu 확인 뒤 머지** · #563 뒤에) |
 | **Medusa Admin 화면의 환불 · 취소는 포인트를 거두지 않는다** — 전액 환불 · 취소는 손님에게 그대로 남음 (§2.3 · 재현됨) | 일감 번호 없음 · D5 |
 | QR 주문은 첫 반품 뒤 두 번째 반품 · 나머지 환불이 400 으로 거절된다 (POS 로 돌려줄 방법이 없음 · R0-1213-E) `modules/payment_xendit/services/xendit-qris-provider.ts:220-228` | 일감 번호 없음 |
-| 할인 주문은 결제 때 할인을 무시해 할인 전 금액을 받는다(D8) `api/admin/pos/orders/[id]/tenders/route.ts:337-344`. 할인 주문 전부 반품은 받은 돈보다 적게 돌려줄 수 있다 `workflows/pos-return/steps/compute-refund.ts:48-50` | 일감 번호 없음 |
+| 할인 주문은 결제 때 할인을 무시해 할인 전 금액을 받는다(D8) `api/admin/pos/orders/[id]/tenders/route.ts:337-344`. 그래서 전부 반품하면 할인 뒤 금액만 돌려줘 받은 돈보다 적다(리뷰 실측 64,000 중 57,600 · 포인트도 그 비율만 회수 · 뿌리는 결제 쪽) `workflows/pos-return/steps/compute-refund.ts:48-50` | 일감 번호 없음 |
 | 서랍(현금) 기록 3건(R0-1213-E 실측): 현금 + 카드를 POS 로 취소하면 서랍 기록 0 (`api/admin/pos/orders/[id]/void/route.ts:496-514`) · 현금 섞인 주문의 반품 기록이 틀림 (`return/route.ts:365`) · 현금을 먼저 낸 현금 + 카드 주문의 POS 반품이 400 (`return/route.ts:203-212`) | 일감 번호 없음 |
 | "처리 중"이던 QR 환불이 나중에 실패하면 손님이 그 돈을 못 받을 수 있다 — 재시도 · 현금 지급이 "이미 끝남"으로 답함(#559 본문 · `refund-retry/route.ts:243-250`) | 일감 번호 없음 |
 | 환불 · 취소 · 반품의 겹침 보호(주문 잠금)는 **서버 1대 안에서만** 통한다(D7) `api/admin/pos/orders/[id]/return/route.ts:42-47` | 일감 번호 없음 |
