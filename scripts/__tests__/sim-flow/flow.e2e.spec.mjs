@@ -105,6 +105,19 @@ test('안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 �
   await expect.poll(async () => (await shellState(page, 'sel'))[0]?.testid).toBe('confirm-panel');
   await tid(page, 'bubble-narrower').click();
   await expect.poll(async () => (await shellState(page, 'sel'))[0]?.label).toBe('Current balance');
+  // 고른 박스 = 파란 굵은 테두리(축소돼도 3px) + 바로 아래 한 줄 (시안 Main)
+  const picked = page.locator('section.frame[data-app="cd"] .name-label');
+  await expect(picked).toHaveText('선택됨: Current balance 박스 (패널 전체가 아니라 이 박스만)');
+  const ring = await cd.locator('#__sim_overlay__ > div').evaluate((el) => {
+    const scale = window.frameElement.getBoundingClientRect().width / window.innerWidth;
+    const frame = window.frameElement.getBoundingClientRect();
+    return { color: getComputedStyle(el).outlineColor, width: parseFloat(getComputedStyle(el).outlineWidth) * scale, bottom: frame.top + el.getBoundingClientRect().bottom * scale };
+  });
+  expect(ring.color).toBe('rgb(31, 63, 174)');
+  expect(ring.width).toBeGreaterThan(2.4);
+  const gap = (await picked.boundingBox()).y - ring.bottom;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(16);
   expect(await shellState(page, 'sel')).toHaveLength(1);
   expect((await shellState(page, 'steps')).length).toBe(steps); // 고르는 동작은 단계가 아니다
 
@@ -114,6 +127,7 @@ test('안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 �
   await tid(page, 'bubble-popover-save').click();
   await expect(tid(page, 'tl-box-bubble', 'cd:cd.confirm')).toHaveText('틀림 1');
   await expect(tid(page, 'end-note')).toContainText('말풍선이 1개 달려 있어 기본값이 "실패로 종료"예요');
+  await expect(tid(page, 'tl-flow')).toHaveText(/^판매 → 장바구니 → .*번호 입력 → (첫 방문 확인 → )?번호 확인 · 합계 /);
   await expect(tid(page, 'end-fail', 'default')).toBeVisible();
   await expect.poll(async () => (await shellState(page, 'bubbleShots'))[1]?.url).toBeTruthy();
   await shot(page, 'impl-main');
@@ -246,4 +260,122 @@ test('안 보낸 틀림 말풍선 + 통과로 종료 → 막고 묻는다 · 취
   await tid(page, 'fp-cancel').click();
   await tid(page, 'timeline-discard').click();
   await expect(tid(page, 'reset-path')).toBeDisabled();
+});
+
+// ─────────────── M3-1212-F: 말풍선 달린 경로가 정답지로 새지 않게 (PR #259 리뷰 R0-1212-N) ───────────────
+const failCount = () => ls('fails').length;
+// 흐린 [통과로 종료]를 눌러도 경고 + 실패가 기본 → 실패로 바꿔 저장하면 정답지는 그대로.
+async function warnThenFail(page, warning) {
+  const before = { expected: expectedFiles(), fails: failCount() };
+  await expect(page.locator('.ap-loading')).toHaveCount(0);
+  await expect(tid(page, 'ap-judged')).toHaveText(warning);
+  expect(await page.locator('.ap-modal > *').nth(1).getAttribute('data-testid-ap-judged')).toBe('1'); // 제목 바로 밑 = 맨 위
+  await expect(page.locator('.ap-foot .ap-approve')).toHaveText(['실패로 종료로 바꾸기']); // 강조 버튼은 이것 하나
+  await tid(page, 'ap-to-fail').click();
+  await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  await expect(tid(page, 'fail-panel')).toBeVisible();
+  await tid(page, 'fp-save').click();
+  await expect(tid(page, 'fail-panel')).toHaveCount(0, { timeout: 30_000 });
+  expect(expectedFiles()).toEqual(before.expected);
+  expect(failCount()).toBe(before.fails + 1);
+}
+const passButton = (page) => page.locator('.end-btn', { hasText: '통과로 종료' });
+async function expectMuted(page) {
+  await expect(passButton(page)).toHaveCSS('background-color', 'rgb(244, 244, 241)');
+  await expect(passButton(page)).toHaveCSS('color', 'rgb(107, 106, 99)');
+}
+
+test('보낸 틀림 말풍선 + 통과로 종료 → 버튼이 흐리고 · 팝업이 경고하고 · 실패로 바꾸기가 기본', async ({ page }) => {
+  await oneStep(page);
+  await expect(passButton(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await addBubble(page, { text: '보낸 틀림', on: pos.getByTestId('product-detail-add-to-cart') });
+  await expectMuted(page);
+  await page.locator('#btn-send').click();
+  await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
+  await tid(page, 'end-path').click();
+  await expect(tid(page, 'ap-judged')).toBeVisible();
+  await shot(page, 'impl-pass-warning');
+  await warnThenFail(page, '틀림 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
+});
+
+test('안 보낸 말풍선 + [보내고 계속] → 같은 경고 · 실패로 바꾸기가 기본', async ({ page }) => {
+  await oneStep(page);
+  await addBubble(page, { text: '안 보낸 틀림', on: pos.getByTestId('product-detail-add-to-cart') });
+  await addBubble(page, { kind: 'change', text: '버튼을 더 크게', on: pos.getByTestId('product-detail-add-to-cart') });
+  await expectMuted(page);
+  await tid(page, 'end-path').click();
+  await tid(page, 'unsent-confirm-send').click();
+  await expect(tid(page, 'ap-judged')).toBeVisible({ timeout: 30_000 });
+  await warnThenFail(page, '틀림 1개 · 바꿀 곳 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
+});
+
+test('경로를 끝낸 뒤에 단 말풍선도 그 경로의 것 → 흐림 · 막고 묻기 · 경고', async ({ page }) => {
+  await oneStep(page);
+  await tid(page, 'end-path').click();
+  await expect(page.locator('.ap-loading')).toHaveCount(0);
+  await expect(tid(page, 'ap-judged')).toHaveCount(0);
+  await expect(page.locator('.ap-foot .ap-approve')).toHaveCount(1);
+  await tid(page, 'ap-cancel').click();
+  await card().waitFor();
+  await page.waitForTimeout(1500);
+  await addBubble(page, { text: '끝낸 뒤 발견' });
+  await expectMuted(page);
+  await tid(page, 'timeline-approve').click();
+  await tid(page, 'unsent-confirm-send').click();
+  await expect(tid(page, 'ap-judged')).toBeVisible({ timeout: 30_000 });
+  await warnThenFail(page, '틀림 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
+  expect(await shellState(page, 'bubbles')).toHaveLength(0);
+});
+
+test('[넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 가 먹고 다음 말풍선과 안 섞인다', async ({ page }) => {
+  await oneStep(page);
+  const target = pos.getByTestId('product-detail-add-to-cart');
+  const outline = pos.locator('#__sim_overlay__ > div');
+  const picked = async () => (await shellState(page, 'sel')).map((t) => [t.testid, t.css, t.wider, t.narrower].join('|'));
+  await target.click({ modifiers: ['Shift'] });
+  await expect(page.locator('#draft-popover')).toBeFocused();
+  const first = await picked();
+  await page.locator('#draft-popover').fill('버릴 글');
+  await tid(page, 'bubble-wider').click();
+  await expect.poll(picked).not.toEqual(first);
+  const wide = await picked();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(picked).toEqual(first);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(picked).toEqual(wide);
+  await tid(page, 'bubble-narrower').click();
+  await expect.poll(picked).toEqual(first);
+  await page.keyboard.press('Escape');
+  await expect.poll(picked).toEqual([]);
+  await expect(outline).toHaveCount(0);
+  // 포커스가 어디에도 없을 때도
+  await target.click({ modifiers: ['Shift'] });
+  await tid(page, 'bubble-wider').click();
+  await expect.poll(picked).toEqual(wide);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await expect.poll(picked).toEqual([]);
+  // 다음 말풍선에는 새로 고른 것만, 쓰다 만 글도 없이
+  await target.click({ modifiers: ['Shift'] });
+  await expect.poll(picked).toEqual(first);
+  await expect(page.locator('#draft-popover')).toHaveValue('');
+  await page.locator('#draft-popover').fill('새 말풍선');
+  await tid(page, 'bubble-popover-save').click();
+  await expect.poll(async () => (await shellState(page, 'bubbles')).map((b) => [b.text, b.targets.length])).toEqual([['새 말풍선', 1]]);
+});
+
+test('1440×900: QRIS 한 바퀴를 걸어도 타임라인 카드 위·아래가 안 잘리고 안쪽 스크롤도 없다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await toConfirm(page);
+  const boxes = await page.locator('.tl-lane').evaluateAll((lanes) => lanes.flatMap((lane) => {
+    const view = lane.querySelector('.tl-boxes').getBoundingClientRect();
+    return [...lane.querySelectorAll('.tl-box')].map((el) => {
+      const r = el.getBoundingClientRect();
+      const rows = el.querySelector('.tl-box-rows');
+      return { name: el.querySelector('.tl-box-name').textContent, above: view.top - r.top, below: r.bottom - view.bottom, hidden: rows.scrollHeight - rows.clientHeight };
+    });
+  }));
+  await shot(page, 'impl-timeline-1440x900');
+  expect(boxes.length).toBeGreaterThanOrEqual(4);
+  expect(boxes.filter((b) => b.above > 0 || b.below > 0 || b.hidden > 1)).toEqual([]);
 });

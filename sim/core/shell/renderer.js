@@ -138,6 +138,7 @@ function renderApprovalPanel() {
   const wrong = exceptions.filter((ex) => panel.rowChecks[ex.id] === '✕').length;
   const ready = !panel.loading && left === 0 && !panel.submitting;
   const range = (a) => '단계 ' + a.from + (a.to !== a.from ? '~' + a.to + (a.count ? ' 동일' : '') : '');
+  const judged = judgedCountText(currentWalk().bubbles); // 틀린 곳을 짚은 경로 — 정답지로 새지 않게 경고하고 실패를 기본으로
   return h('div', {
     class: 'ap-backdrop',
     'data-testid-ap-backdrop': '1',
@@ -147,9 +148,10 @@ function renderApprovalPanel() {
       h('div', { class: 'ap-head' }, [
         h('div', { class: 'ap-title' }, '경로 승인'),
         h('div', { class: 'ap-progress', 'data-testid-ap-progress': '1' },
-          exceptions.length === 0 ? (eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
+          exceptions.length === 0 ? (eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : judged ? '자동 확인은 이상 없음' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
         h('button', { class: 'ap-close', 'data-testid-ap-close': '1', 'aria-label': '닫기', onClick: () => closeApprovalPanel() }, '✕'),
       ]),
+      judged ? h('div', { class: 'ap-judged', role: 'alert', 'data-testid-ap-judged': '1' }, judged + '가 달린 경로예요. 통과로 저장하면 정답지가 됩니다') : null,
       panel.loading ? h('div', { class: 'ap-loading' }, '저번 승인과 비교하는 중…') : null,
       panel.toast ? h('div', { class: 'ap-toast', 'data-testid-ap-toast': '1' }, panel.toast) : null,
       !panel.loading && eye.length ? h('div', { class: 'ap-first', 'data-testid-ap-first': '1' },
@@ -174,12 +176,13 @@ function renderApprovalPanel() {
       h('div', { class: 'ap-foot' }, [
         h('button', { class: 'ap-cancel', 'data-testid-ap-cancel': '1', onClick: () => closeApprovalPanel() }, '취소'),
         h('button', {
-          class: 'ap-approve' + (ready ? '' : ' disabled'),
+          class: (judged ? 'ap-cancel' : 'ap-approve') + (ready ? '' : ' disabled'),
           'data-testid-ap-approve': '1',
           disabled: !ready,
           title: wrong ? '틀렸다고 한 값은 정답지에 넣지 않아요' : '',
           onClick: () => confirmApproval(),
         }, panel.submitting ? '저장하는 중…' : wrong ? '틀린 ' + wrong + '건 빼고 승인' : eye.length && !panel.loading ? '확인하고 전체 승인' : exceptions.length ? '승인' : '전체 승인'),
+        judged ? h('button', { class: 'ap-approve fail', 'data-testid-ap-to-fail': '1', disabled: panel.submitting, onClick: switchToFail }, '실패로 종료로 바꾸기') : null,
       ]),
     ]),
   ]);
@@ -1444,14 +1447,14 @@ function renderTimelineRow(label, laneApp, steps, screens, bubbles, historic) {
   ]);
 }
 
-// M3-1212-B: 타임라인은 높이가 고정이고 레인마다 자체 스크롤. render() 가 DOM 을 새로 만드므로
+// M3-1212-B: 타임라인은 높이가 고정이고 카드마다 자체 스크롤 (레인째 스크롤하면 다른 카드의 머리가 잘린다 · M3-1212-F). render() 가 DOM 을 새로 만드므로
 //   스크롤 위치를 되돌리고, 단계가 늘었을 때만 최신 단계로 내린다 (페이지 스크롤은 안 건드림).
 let _timelineStepCount = 0;
 function captureTimelineScroll() {
   const saved = {};
   document.querySelectorAll('.tl-lane').forEach((el) => {
     const boxes = el.querySelector('.tl-boxes');
-    if (boxes) saved[el.dataset.laneApp] = { top: boxes.scrollTop, left: boxes.scrollLeft };
+    if (boxes) saved[el.dataset.laneApp] = { left: boxes.scrollLeft, tops: [...boxes.querySelectorAll('.tl-box-rows')].map((r) => r.scrollTop) };
   });
   return saved;
 }
@@ -1462,25 +1465,33 @@ function restoreTimelineScroll(saved) {
   document.querySelectorAll('.tl-lane').forEach((el) => {
     const boxes = el.querySelector('.tl-boxes');
     if (!boxes) return;
+    const rows = [...boxes.querySelectorAll('.tl-box-rows')];
+    const { left = 0, tops = [] } = saved[el.dataset.laneApp] ?? {};
+    rows.forEach((r, i) => { r.scrollTop = tops[i] ?? 0; });
+    boxes.scrollLeft = left;
     if (added && el.dataset.laneApp === lastApp) {
-      boxes.scrollTop = boxes.scrollHeight;
+      const last = rows[rows.length - 1];
+      if (last) last.scrollTop = last.scrollHeight;
       boxes.scrollLeft = boxes.scrollWidth;
-    } else if (saved[el.dataset.laneApp]) {
-      boxes.scrollTop = saved[el.dataset.laneApp].top;
-      boxes.scrollLeft = saved[el.dataset.laneApp].left;
     }
   });
 }
 
-// 흐름 글 요약 한 줄 — 첫 레인이 지나온 화면과 마지막 합계.
-function flowText(steps, screens, evidence) {
-  const main = state.appIds[0];
-  const names = steps.filter((s) => s.app === main)
-    .flatMap((s) => [timelineScreenName(screens, s), screenNameAfterStep(screens, s, evidence)]);
+// 흐름 글 요약 한 줄 — 모든 레인이 지나온 화면을 걸은 순서대로 + 마지막 합계.
+//   누르지 않고 지나간 화면은 말풍선을 단 것만 안다 (타임라인의 "화면 표시" 상자와 같다).
+function flowText(steps, screens, evidence, bubbles = []) {
+  const names = [];
+  for (const s of steps) {
+    names.push(timelineScreenName(screens, s), screenNameAfterStep(screens, s, evidence));
+    for (const b of bubbles) {
+      const shown = b.step === s.n && screens.find((x) => x.id === b.screen_id)?.name;
+      if (shown && !names.includes(shown)) names.push(shown);
+    }
+  }
   return steps.length ? flowSummary({ screens: names, values: evidence.values ?? {}, steps, spec: state.expectedCandidates }) : '';
 }
-function renderFlowLine(steps, screens, evidence) {
-  const text = flowText(steps, screens, evidence);
+function renderFlowLine(steps, screens, evidence, bubbles) {
+  const text = flowText(steps, screens, evidence, bubbles);
   return h('div', { class: 'tl-flow', 'data-testid-tl-flow': '1', title: text }, text);
 }
 
@@ -1631,7 +1642,7 @@ function renderTimeline() {
   const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
   const head = h('div', { class: 'map-head timeline-head' }, [
     headLeft,
-    renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence),
+    renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence, currentWalk().bubbles),
     h('div', { class: 'map-head-right timeline-head-right' }, [...bubbleBtns, ...headRightBtns, collapseBtn]),
   ]);
 

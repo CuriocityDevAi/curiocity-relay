@@ -26,10 +26,9 @@
   // M0-1207-P §D2: 색 토큰 1벌 — raw hex 를 bridge 안에 흩뿌리지 않는다.
   //   Kyu 의 "COLOR 규칙 · raw hex 금지" 유지 — 바꿀 때 한 곳만 바꾼다.
   const COLOR = {
-    SELECT_BORDER: '#FFD600',           // 선택 outline · drag rect · 오버레이 테두리 (노랑 포인트)
-    SELECT_FILL:   'rgba(255,214,0,0.12)',
-    SHADOW_INNER:  'rgba(0,0,0,0.3)',
-    SHADOW_OUTER:  'rgba(0,0,0,0.5)',
+    SELECT_BORDER: '#FFD600',           // drag rect · 오버레이 테두리 (노랑 포인트)
+    PICK_BORDER:   '#1F3FAE',           // 고른 박스 테두리 (시안 Main 의 파랑)
+    PICK_HALO:     '#fff',              // 테두리 바깥 흰 띠 — 파란·어두운 바탕에서도 보이게
     PATCH_BG:      'rgba(255,253,200,0.95)', // text/insert cover 배경 (연한 노랑)
     HIDE_BG:       'rgba(240,240,240,0.95)', // hide 패치 커버 (회색)
     HIGHLIGHT_BG:  'rgba(255,253,100,0.4)',  // highlight 패치 (반투명 노랑)
@@ -714,12 +713,16 @@
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   }
 
+  function frameScale() {
+    try { return (window.frameElement.getBoundingClientRect().width / window.innerWidth) || 1; } catch { return 1; }
+  }
+
   function addOutline(el) {
     const rect = getItemRect(el);
     const div = document.createElement('div');
-    // R086 · M0-1207-O: 굵은 테두리(3px) + 외부 그림자 + 반투명 채움 → 주황 배경에서도 식별 가능.
-    //   M0-1207-P §D2: raw hex → COLOR 토큰.
-    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:3px solid ${COLOR.SELECT_BORDER};outline-offset:-2px;box-shadow:0 0 0 2px ${COLOR.SHADOW_OUTER},inset 0 0 0 1px ${COLOR.SHADOW_INNER};background:${COLOR.SELECT_FILL};pointer-events:none;z-index:1000000;box-sizing:border-box;`;
+    // 화면은 셸에서 축소돼 보인다 — 눈에 보이는 굵기가 3px 이 되게 그만큼 키운다.
+    const px = 1 / Math.min(1, frameScale());
+    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:${3 * px}px solid ${COLOR.PICK_BORDER};outline-offset:${px}px;box-shadow:0 0 0 ${5.5 * px}px ${COLOR.PICK_HALO};pointer-events:none;z-index:1000000;box-sizing:border-box;`;
     overlayEl.appendChild(div);
     return div;
   }

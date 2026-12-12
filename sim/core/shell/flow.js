@@ -56,6 +56,7 @@ function renderBubblePanel(slot) {
   }
   _panelSig = sig;
   const active = document.activeElement;
+  const inPanel = slot.contains(active); // 칸 안 버튼을 누르면 그 버튼이 새로 그려지며 포커스가 빠진다
   const typing = active?.id === 'draft-popover' || active?.id === 'draft-expected' ? { id: active.id, at: [active.selectionStart, active.selectionEnd] } : null;
   if (!on) {
     window.__popover_focused__ = false;
@@ -107,7 +108,7 @@ function renderBubblePanel(slot) {
   if (typing && field(typing.id)) {
     field(typing.id).focus({ preventScroll: true });
     field(typing.id).setSelectionRange(...typing.at);
-  } else if (!window.__popover_focused__) {
+  } else if (inPanel || !window.__popover_focused__) {
     field('draft-popover').focus({ preventScroll: true });
     window.__popover_focused__ = true;
   }
@@ -122,7 +123,7 @@ function resizeSelection(by) {
 // 지금 다루는 경로: 끝냈지만 아직 안 정한 경로가 있으면 그것, 없으면 걷는 중인 경로.
 function currentWalk() {
   const hist = isPendingForCards() ? _lastApprovalHist() : null;
-  return hist ? { pending: true, steps: hist.steps, bubbles: hist.bubbles ?? [], evidence: hist.evidence ?? {} } : {
+  return hist ? { pending: true, steps: hist.steps, bubbles: [...(hist.bubbles ?? []), ...lateBubbles()], evidence: hist.evidence ?? {} } : {
     pending: false, steps: state.steps, bubbles: state.bubbles,
     evidence: {
       values: state.stepCandidateValues, alerts: state.stepAlerts, shots: state.stepShots,
@@ -131,13 +132,34 @@ function currentWalk() {
   };
 }
 
+// 끝낸 뒤 새로 걷기 전에 단 말풍선 — 끝낸 경로의 것이다.
+const lateBubbles = () => (state.steps.length === 0 ? state.bubbles : []);
+function adoptLateBubbles() {
+  const hist = isPendingForCards() ? _lastApprovalHist() : null;
+  if (!hist || lateBubbles().length === 0) return;
+  hist.bubbles = [...(hist.bubbles ?? []), ...state.bubbles];
+  state.bubbles = [];
+}
+
+// "틀림 2개 · 바꿀 곳 1개" — 정답지가 되면 안 되는 말풍선 수. 없으면 빈 글자.
+function judgedCountText(bubbles) {
+  const count = (kind) => bubbles.filter((b) => kindOf(b) === kind).length;
+  return [['틀림 ', count('wrong')], ['바꿀 곳 ', count('change')]].filter(([, n]) => n).map(([label, n]) => label + n + '개').join(' · ');
+}
+
+// 승인 팝업의 [실패로 종료로 바꾸기]
+function switchToFail() {
+  closeApprovalPanel();
+  openFailPanel();
+}
+
 function renderEndButtons() {
   const walk = currentWalk();
   const none = walk.steps.length === 0;
   const fail = walk.bubbles.some(isJudged);
   const btn = (cls, label, attrs) => h('button', { class: 'end-btn ' + cls, disabled: none, ...(none ? { title: '걸은 단계가 없어요' } : {}), ...attrs }, label);
   return [
-    btn(fail ? '' : 'pass', '통과로 종료', {
+    btn(fail ? 'muted' : 'pass', '통과로 종료', {
       [walk.pending ? 'data-testid-timeline-approve' : 'data-testid-end-path']: walk.pending ? '1' : 'end-path-btn',
       'data-unsent-count': String(walk.bubbles.filter((b) => isJudged(b) && !b.sent).length),
       onClick: () => {
@@ -271,6 +293,7 @@ function renderFailPanel() {
 async function saveFailure() {
   const panel = state.failPanel;
   if (!panel || panel.submitting) return;
+  adoptLateBubbles();
   const walk = currentWalk();
   const anyChange = walk.bubbles.some((b) => kindOf(b) === 'change');
   panel.submitting = true;
@@ -278,7 +301,7 @@ async function saveFailure() {
   render();
   const r = await postJson('/sim/failures', {
     at: new Date().toISOString(), pathId: state.pathId, trace: walk.steps, want_proposal: panel.proposal,
-    flow: flowText(walk.steps, mapScreens(), walk.evidence), auto: matchedValues(walk),
+    flow: flowText(walk.steps, mapScreens(), walk.evidence, walk.bubbles), auto: matchedValues(walk),
     bubbles: walk.bubbles.filter((b) => isJudged(b) || !b.sent).map((b) => ({
       ...bubblePayload(b), where: b.where || whereOf(b.targets), screen_id: b.screen_id ?? null, now: nowValueOf(b), shot: state.bubbleShots?.[b.id]?.url ?? null,
       // 제안은 바꾸고 싶다고 한 말풍선에. 하나도 없는데 제안을 골랐으면 전부에.

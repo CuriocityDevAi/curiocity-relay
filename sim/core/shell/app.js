@@ -876,6 +876,7 @@ function _lastHistoryUnsentBubbles() {
 
 // [이 경로 승인] 클릭 진입점 — 미보냄 있으면 확인창, 없으면 바로 openApprovalPanel.
 function openUnsentApproveConfirm() {
+  adoptLateBubbles();
   const unsent = _lastHistoryUnsentBubbles();
   if (unsent.length === 0) {
     openApprovalPanel();
@@ -1126,7 +1127,7 @@ async function _submitApproval(expectedValues) {
     version: state.propVer === 0 ? 'code' : 'v' + state.propVer,
     trace: hist.steps,
     bubbles: (hist.bubbles ?? []).map(bubblePayload),
-    flow: flowText(hist.steps, mapScreens(), hist.evidence ?? {}),
+    flow: flowText(hist.steps, mapScreens(), hist.evidence ?? {}, hist.bubbles),
     expectedValues,
   };
   const r = await postJson('/sim/approvals', payload);
@@ -1492,7 +1493,8 @@ document.addEventListener('keydown', (e) => {
   else state.sentBubbles = null;
   render();
 }, true);
-root.addEventListener('keydown', (e) => {
+// 누른 버튼이 다시 그려지면 포커스가 body 로 빠진다 — root 가 아니라 문서에서 받는다.
+document.addEventListener('keydown', (e) => {
   const tag = e.target.tagName || '';
   const typing = tag === 'TEXTAREA' || tag === 'INPUT';
   const mod = e.metaKey || e.ctrlKey;
@@ -1505,7 +1507,9 @@ root.addEventListener('keydown', (e) => {
     if (state.bubbleSidePanelStep != null) { state.bubbleSidePanelStep = null; render(); return; }
     // 팝오버 input 포커스 중이면 팝오버만 닫기.
     if (e.target?.id === 'draft-popover' || e.target?.id === 'draft-expected') { clearSel(); return; }
-    state.armed = null; state.sel = []; state.pathOpen = false; state.propOpen = false; render(); return;
+    state.armed = null; state.pathOpen = false; state.propOpen = false;
+    if (state.sel.length > 0) clearSel(); else render();
+    return;
   }
   // M0-1130-AJ / M0-1201-A v3 REQ 5: 입력칸에서 ⌘Enter = 말풍선 달기 (draft · 팝오버 · 인라인 수정).
   if (typing && mod && e.key === 'Enter') {
@@ -2187,7 +2191,7 @@ async function advanceSimClock(ms) {
   if (r?.ok === false) console.warn('[shell] clock advance failed', r);
 }
 
-// M0-1130-AH G3: 선택된 부품 바로 옆에 이름표 오버레이.
+// M0-1130-AH G3 · M3-1212-F: 선택된 부품 바로 아래에 "선택됨: <이름>" 한 줄.
 // iframe 내부에 그릴 수 없으므로 frame-body 안 (프레임 좌표계) 에 그린다.
 // 선택된 아이템의 rect (iframe 내부 좌표) 에 stage transform scale 을 반영해 변환.
 function renderNameLabelsInFrames() {
@@ -2200,30 +2204,24 @@ function renderNameLabelsInFrames() {
     body.querySelectorAll('.name-label').forEach((n) => n.remove());
     const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert');
     if (myItems.length === 0) continue;
-    const d = state.device[appId];
-    const sf = state.shellFit || 1.0;
-    const visW = Math.round(state.frame[appId].w * sf);
-    const visH = Math.round(state.frame[appId].h * sf);
-    const bodyW = Math.max(100, visW);
-    const bodyH = Math.max(100, visH - 34);
-    const k = Math.min(bodyW / d.w, bodyH / d.h);
+    const { k } = _computeFrameScale(appId);
     myItems.forEach((it, i) => {
       const info = it.testid && !it.label ? nameOf(it.app, it.testid) : { ko: targetLabel(it), code: '', where: '', missing: false };
       const r = it.rect || { x: 0, y: 0, w: 0, h: 0 };
       // frame-body 안 좌표 = rect * k.
-      const left = Math.round((r.x + r.w) * k + 4);
-      const top  = Math.max(2, Math.round(r.y * k - 2));
       const label = h('div', {
         class: 'name-label' + (info.missing ? ' missing' : ''),
         'data-testid-label': it.testid ?? it.label,
-        style: { left: left + 'px', top: top + 'px' },
+        title: [info.code, info.where].filter(Boolean).join(' · '),
       }, [
         myItems.length > 1 ? h('span', { class: 'num' }, String(i + 1)) : null,
-        h('span', { class: 'ko' }, info.ko),
-        info.code ? h('span', { class: 'code' }, info.code) : null,
-        info.where ? h('span', { class: 'where' }, info.where) : null,
+        '선택됨: ' + info.ko + (it.wider ? ' (패널 전체가 아니라 이 박스만)' : ''),
       ]);
       body.appendChild(label);
+      // 박스 바로 아래, 프레임 밖으로 나가면 안쪽으로 당긴다.
+      const inside = (v, max) => Math.max(2, Math.min(Math.round(v), max - 2)) + 'px';
+      label.style.left = inside(r.x * k, body.clientWidth - label.offsetWidth);
+      label.style.top = inside((r.y + r.h) * k + 6, body.clientHeight - label.offsetHeight);
     });
   }
   // M0-1206-D §6-④: [컴포넌트 보기] 팝업이 열렸을 때 실제 iframe 위에 빨간 박스.

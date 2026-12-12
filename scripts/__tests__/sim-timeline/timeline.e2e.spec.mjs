@@ -198,8 +198,8 @@ test('단계가 많아도 프레임 top 불변 · 레인 안에서 스크롤 · 
   await settle(page);
   expect(await steps(page)).toHaveLength(13);
   expect(await framesTop(page)).toBe(top);
-  const lane = page.locator('[data-testid-timeline-chips="pos:live"]');
-  const m = await lane.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, st: el.scrollTop }));
+  const card13 = page.locator('[data-testid-timeline-chips="pos:live"] .tl-box-rows').last(); // 레인째가 아니라 카드 안에서 스크롤 (M3-1212-F)
+  const m = await card13.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, st: el.scrollTop }));
   expect(m.sh).toBeGreaterThan(m.ch);
   expect(m.st + m.ch).toBeGreaterThanOrEqual(m.sh - 2);
   await expect(page.locator('[data-testid-tl-step="pos:13"]')).toBeInViewport();

@@ -1,3 +1,62 @@
+M3-1212-F 돌려 본 로그 (시험 DB 백엔드 storeport@062e467 :8091 · 빈 시험 채널 · 설계심 :8396~8398 · POS fork@84e3a7e)
+
+== sim-flow (1회차 rc 0)
+  ✓   1 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:93:1 › 안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 케이스 저장 · 정답지 미변경 → 오답지에서 다시 보기 (28.6s)
+  ✓   2 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:181:1 › 정답을 비우면 null 로 저장 · "오케가 되물을 예정" / 화면 바꾸기 → 제안 받기가 미리 선택 (5.3s)
+  ✓   3 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:195:1 › 이미 보낸 말풍선 → 실패로 종료해도 두 번 저장하지 않는다 · 다음 경로의 1번 말풍선도 보내진다 (12.5s)
+  ✓   4 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:213:1 › 말풍선 없이 통과로 종료 → 기존 정답 값 확인 팝업 → 정답지 저장 → 목록 정답지 탭 (5.3s)
+  ✓   5 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:228:1 › 도구 문제 말풍선만 있으면 통과 종료 가능 · 말풍선은 같이 보내진다 · 실패 저장은 안 된다 (5.9s)
+  ✓   6 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:249:1 › 안 보낸 틀림 말풍선 + 통과로 종료 → 막고 묻는다 · 취소하면 종료 버튼 3개가 그대로 (5.2s)
+  ✓   7 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:288:1 › 보낸 틀림 말풍선 + 통과로 종료 → 버튼이 흐리고 · 팝업이 경고하고 · 실패로 바꾸기가 기본 (5.8s)
+  ✓   8 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:301:1 › 안 보낸 말풍선 + [보내고 계속] → 같은 경고 · 실패로 바꾸기가 기본 (6.6s)
+  ✓   9 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:312:1 › 경로를 끝낸 뒤에 단 말풍선도 그 경로의 것 → 흐림 · 막고 묻기 · 경고 (7.5s)
+  ✓  10 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:330:1 › [넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 가 먹고 다음 말풍선과 안 섞인다 (7.8s)
+  ✓  11 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:367:1 › 1440×900: QRIS 한 바퀴를 걸어도 타임라인 카드 위·아래가 안 잘리고 안쪽 스크롤도 없다 (22.0s)
+  11 passed (1.9m)
+
+== sim-flow (2회차 · 최종 코드 rc 0)
+  11 passed (1.9m)
+
+== 새 검사를 수정 전 코드(9b531f785)에 돌림 = 전부 빨강 (rc 1)
+  ✘  1 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:93:1 › 안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 케이스 저장 · 정답지 미변경 → 오답지에서 다시 보기 (38.7s)
+  ✘  2 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:288:1 › 보낸 틀림 말풍선 + 통과로 종료 → 버튼이 흐리고 · 팝업이 경고하고 · 실패로 바꾸기가 기본 (19.8s)
+  ✘  3 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:301:1 › 안 보낸 말풍선 + [보내고 계속] → 같은 경고 · 실패로 바꾸기가 기본 (20.4s)
+  ✘  4 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:312:1 › 경로를 끝낸 뒤에 단 말풍선도 그 경로의 것 → 흐림 · 막고 묻기 · 경고 (21.8s)
+  ✘  5 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:330:1 › [넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 가 먹고 다음 말풍선과 안 섞인다 (20.4s)
+  ✘  6 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:367:1 › 1440×900: QRIS 한 바퀴를 걸어도 타임라인 카드 위·아래가 안 잘리고 안쪽 스크롤도 없다 (24.3s)
+  6 failed
+
+== #252-timeline (rc 0)
+  ✓   1 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:37:1 › 상품 클릭 1번 → 단계 1개 · 이름은 사람 말 · 프레임 top 불변 (4.0s)
+  ✓   2 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:53:1 › 클릭 뒤 키 반복·Esc·단축키·글자 → 단계가 안 늘어난다 (폭주 원인) (3.8s)
+  ✓   3 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:67:1 › 입력칸에 여러 글자 → 클릭 1 + 입력 1 · 마지막 값만 (2.8s)
+  ✓   4 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:78:1 › Shift+클릭 → 단계 0 · 앱에 이벤트 전달 0 · 대상은 쌓이고 Esc 로 풀린다 (5.5s)
+  ✓   5 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:104:1 › 누른 뒤 Shift 를 먼저 떼어도 앱에 클릭이 새지 않는다 (2.7s)
+  ✓   6 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:117:1 › Shift+드래그 → 단계 0 · 앱에 이벤트 전달 0 · 안에 든 것만 선택 (2.7s)
+  ✓   7 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:136:1 › 설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달기/보내기) → 단계 0 (6.7s)
+  ✓   8 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:170:1 › 통과로 종료 → 그 단계가 그대로 승인 대기로 · 확인 팝업이 바로 열림 · 새 단계 0 · 승인 저장 (4.4s)
+  ✓   9 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:186:1 › 빈 바탕 클릭 → 단계 0 (2.9s)
+  ✓  10 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:193:1 › 단계가 많아도 프레임 top 불변 · 레인 안에서 스크롤 · 최신 단계가 보인다 (10.1s)
+  ✓  11 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:208:1 › /cd → /cd/ · /pos → /pos/ (쿼리 유지) · 화면이 제대로 뜬다 (3.0s)
+  11 passed (49.2s)
+
+== #254-approval (rc 0)
+  ✓  1 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:65:1 › 크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 확인 → 같은 경로 두 번째는 [전체 승인] 한 번 (48.4s)
+  ✓  2 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:107:1 › B1: POS 금액이 사라진 뒤 손님 화면에 다른 금액 → "비교 못 함" 예외 1건 + 사진 2장 (32.2s)
+  ✓  3 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:131:1 › 손님 화면 금액을 일부러 바꿈 → 예외 1건 + 그 단계 사진 · 답해야 승인 (14.5s)
+  ✓  4 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:165:1 › 대역 끔 → xendit_not_configured 를 예외로 잡는다 (12.7s)
+  ✓  5 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:177:1 › 말풍선 첨부: 붙여넣기 → 썸네일 → 크게 → 삭제 → 저장·보내기 → 새로고침 뒤 다시 보기 · ON/OFF (4.0s)
+  5 passed (1.9m)
+
+== 단위 store·build·shell (rc 0)
+ℹ tests 104
+ℹ pass 104
+ℹ fail 0
+
+== sim-charter-check
+CHARTER_VIOLATIONS: 0 36 0 0 0 TOTAL:36 MODE:report
+
+------------------------------------------------------------
 M3-1212-E 돌려 본 로그 (시험 DB 백엔드 storeport@062e467 · 빈 시험 채널 · POS fork@84e3a7e)
 
 == sim-flow
