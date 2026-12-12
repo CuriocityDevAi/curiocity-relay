@@ -193,7 +193,16 @@ export function commit(c) {
   return state;
 }
 
-export function statusLine(state, url, ports, channelAhead = 0) {
+// M2-1212-E: --status 의 "다음 재빌드 대상 커밋 · 이유". next = decide 결과 {action, reason, key, relay}
+export function nextLine(next) {
+  if (!next || !next.action) return ' · 다음 재빌드=확인불가';
+  const rel = typeof next.relay === 'string' && next.relay ? next.relay.slice(0, 7) : '-';
+  if (next.action === 'none' && next.reason === 'up-to-date') return ` · 다음 재빌드=없음(최신 · relay 기준 ${rel})`;
+  if (next.action === 'none') return ` · 다음 재빌드=없음(${next.reason})`;
+  return ` · 다음 재빌드 대상=${next.key ?? '-'} (relay ${rel}) · 이유=${next.action}:${next.reason}`;
+}
+
+export function statusLine(state, url, ports, channelAhead = 0, next = null) {
   const live = state?.live;
   const slot = live?.slot ?? '-';
   const p = live && ports?.[live.slot] ? ` (sp ${ports[live.slot].sp} · sim ${ports[live.slot].sim})` : '';
@@ -206,7 +215,7 @@ export function statusLine(state, url, ports, channelAhead = 0) {
   const down = state?.live_down_streak ? ` · 헬스실패 ${state.live_down_streak}/${DOWN_STREAK}` : '';
   const hold = state?.last_hold ? ` · 보류 ${state.last_hold.reason}` : '';
   const warn = channelAhead ? ` · ⚠ 채널 미전송 ${channelAhead}건` : '';
-  return `slot=${slot}${p} · sha=${live?.key ?? '-'} · 마지막 재배포=${ld}${fail}${rfail}${down}${hold}${warn} · ${url}`;
+  return `slot=${slot}${p} · sha=${live?.key ?? '-'} · 마지막 재배포=${ld}${fail}${rfail}${down}${hold}${warn}${nextLine(next)} · ${url}`;
 }
 
 // ── CLI ────────────────────────────────────────────────────────────────────
@@ -219,8 +228,8 @@ if (isMain) {
   else if (cmd === 'health') out = healthOk(input);
   else if (cmd === 'commit') out = commit(input);
   else if (cmd === 'status') {
-    const { state, ports, channelAhead } = input;
-    process.stdout.write(statusLine(state, extra ?? '', ports, Number(channelAhead) || 0) + '\n');
+    const { state, ports, channelAhead, next } = input;
+    process.stdout.write(statusLine(state, extra ?? '', ports, Number(channelAhead) || 0, next ?? null) + '\n');
     process.exit(0);
   } else {
     process.stderr.write('사용: sim-always-on-decide.mjs decide|health|commit|status <json>\n');
