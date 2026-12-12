@@ -1,9 +1,9 @@
 {
- "updated_at": "2026-12-13T04:42:00+07:00",
+ "updated_at": "2026-12-13T04:58:00+07:00",
  "basis": {
-  "text": "04:31 틱 — storeport #561(결제 10초 뒤 서버 자동 해제) 머지(13c076c · R0-1213-H APPROVE · CI 초록) → 적립 꺼짐 5조각이 모두 main · R0-1213-K: storeport #564 CHANGES blocker 2(나눠 내는 결제에서 확인한 B 가 포인트를 잃음 = 이 PR 이 만든 회귀 · 확인 안 한 번호에 새는 길 3개) · 되돌아옴 1회 → 수정은 #563 머지 뒤 · 발부 M1-1213-F(명세 갱신) · 오늘 밤 머지 = storeport #557 · #556 · #558 · #560 · #559 · #562 · #561 · fork #351 · #352 · relay #264 · #265 · 되돌아옴 = #261 3(멈춤) · #564 1",
+  "text": "04:47 틱 — R0-1213-L: storeport #563(번호 연결 잠금) APPROVE(멈추는 주문 없음 · 어긋남 15/60 → 0 · 판단 필요 1 = 느린 Xendit 환불 중 같은 주문의 번호 확인이 그만큼 기다림 → 리뷰어 권장 그대로 머지) · CI 진행 중 → 초록이면 머지 · M1-1213-F 착지: relay #266(명세 갱신) · 발부 R0-1213-M(#266 리뷰) · M2-1213-F(fork 실서버 e2e 1회 + 시험 서버 SHA 고정) · 오늘 밤 머지 = storeport #557 · #556 · #558 · #560 · #559 · #562 · #561 · fork #351 · #352 · relay #264 · #265 · 되돌아옴 = #261 3(멈춤) · #564 1",
   "kyu_quote": "밤샘작업을 돌려줘. 내가 내일 아침에 일어나서 점검할게.",
-  "at": "2026-12-13T04:42:00+07:00"
+  "at": "2026-12-13T04:58:00+07:00"
  },
  "held": [
   {
@@ -183,23 +183,49 @@
    "kyu_quote": "응 (이부분은 확실하게 실패는 실패하도록 …)"
   },
   {
-   "title": "fork master 에서 실서버 e2e 1회 실행(#352 머지 뒤 확인 · 기대 9 passed · 1 skipped) + 시험 서버를 SHA 로 고정",
-   "hub": "unassigned",
-   "order": 2,
-   "waiting_for": "워크플로를 손으로 돌릴 수 있는 허브가 비면(오케는 Actions 실행 권한 없음)",
-   "req_ids": [],
-   "kyu_quote": ""
-  },
-  {
    "title": "storeport #564(캐셔가 붙인 손님 적립) blocker 2 고치기 — 나눠 내는 결제에서 확인한 B 가 포인트를 잃는 회귀(needsReenterTransfer 의 isCompleted 조건) · 새는 길 2개 막기 또는 표에 추가",
    "hub": "m1",
    "order": 1,
    "waiting_for": "storeport #563(같은 파일 link-customer-order.ts)이 리뷰(R0-1213-L)·머지되면 그 위에서 · 머지는 Kyu 확인 뒤",
    "req_ids": [],
    "kyu_quote": "인정"
+  },
+  {
+   "title": "storeport #563(번호 연결 잠금) 머지 → 그 위에서 #564 blocker 2 수정(M1)",
+   "hub": "oke",
+   "order": 0,
+   "waiting_for": "#563 CI(커밋 3686664) 초록이면(R0-1213-L APPROVE)",
+   "req_ids": [],
+   "kyu_quote": ""
+  },
+  {
+   "title": "Xendit 환불 호출에 시간 제한(환불이 실제로 됐는지 모르는 경우까지) — 지금은 Xendit 이 답하지 않으면 그 주문의 번호 연결도 그만큼 기다림",
+   "hub": "unassigned",
+   "order": 3,
+   "waiting_for": "storeport #563 머지 뒤 · 급하지 않음",
+   "req_ids": [],
+   "kyu_quote": ""
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-13T04:58:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-M",
+   "from": "새로",
+   "to": "바로 발부",
+   "kind": "dispatch",
+   "kyu_quote": "(Kyu 인용 아님) relay #266 적립 명세 리뷰"
+  },
+  {
+   "at": "2026-12-13T04:58:00+07:00",
+   "hub": "m2",
+   "item": "M2-1213-F",
+   "from": "보류",
+   "to": "바로 발부",
+   "kind": "dispatch",
+   "kyu_quote": "(Kyu 인용 아님) fork 실서버 e2e 1회 실행 + 시험 서버 SHA 고정"
+  },
   {
    "at": "2026-12-13T04:42:00+07:00",
    "hub": "m1",
