@@ -1,7 +1,7 @@
 {
   "id": "M0-1212-B",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-12T00:03:27.962Z",
-  "note": "runner-v8.11.7 · cmux-split · model=sonnet · source=queue-line · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1212-B.log"
+  "state": "done",
+  "at": "2026-12-12T00:10:28.443Z",
+  "note": "runner-v8.11.7 cmux-split · 리포트 확인 m0/M0-1212-B-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1212-B.log · report_src=isolated"
 }
