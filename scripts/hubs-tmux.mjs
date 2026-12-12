@@ -34,7 +34,9 @@ function tmuxBin() {
 // HUBS_TMUX_SOCKET=<name> → tmux -L <name> (selftest 격리용 · 운영 기본 서버는 건드리지 않음)
 function tmux(args, { allowFail = false, input } = {}) {
   const sock = process.env.HUBS_TMUX_SOCKET ? ['-L', process.env.HUBS_TMUX_SOCKET] : [];
-  const r = spawnSync(tmuxBin(), [...sock, ...args], { input, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], timeout: 5000 });
+  // R0-1212-H nit: launchd 에서는 LANG 이 없어 tmux 서버가 C 로케일로 뜨면 한글·박스 문자가 깨짐 → UTF-8 고정
+  //   (tmux 서버는 첫 클라이언트의 환경을 물려받는다)
+  const r = spawnSync(tmuxBin(), [...sock, ...args], { env: { ...process.env, LANG: 'en_US.UTF-8' }, input, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], timeout: 5000 });
   const out = { ok: r.status === 0, stdout: r.stdout?.toString() || '', stderr: r.stderr?.toString() || r.error?.message || '' };
   if (!out.ok && !allowFail) throw new Error(`tmux ${args[0]} 실패: ${out.stderr.trim().split('\n')[0]}`);
   return out;
