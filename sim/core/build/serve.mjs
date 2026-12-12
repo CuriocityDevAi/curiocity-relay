@@ -54,7 +54,7 @@ import {
   bumpExpected as channelBumpExpected,
 } from '../store/channel.mjs';
 import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
-import { dataFingerprint, filesFingerprint, hasPhone, replayGaps, scrubExpected, scrubJson, scrubSteps, waitsFor } from '../replay/material.mjs';
+import { dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -404,7 +404,13 @@ function safeJoin(baseDir, relPath) {
 // M3-1213-C: 걸은 순서는 다시 걸을 수 있게 입력값(금액 · 수량)을 남기고 개인정보만 가린다.
 //   어느 화면이 번호 입력인지는 앱 설정의 private_inputs — 규칙은 core/replay/material.mjs.
 const PRIVATE_RULES = CONFIG.private_inputs ?? null;
-const scrubTrace = (trace) => scrubSteps(trace, PRIVATE_RULES);
+// 가린 칸에 친 숫자가 화면 글 · 흐름 글 · 메모에 또 있으면 거기서도 지운다 (M3-1213-E).
+const scrubTrace = (trace) => hideTyped(scrubSteps(trace, PRIVATE_RULES), typedSecrets(trace, PRIVATE_RULES));
+function scrubBody(body) {
+  if (!body || typeof body !== 'object') return body;
+  const rest = hideTyped(scrubJson({ ...body, trace: undefined }), typedSecrets(body.trace, PRIVATE_RULES));
+  return { ...rest, ...(Array.isArray(body.trace) ? { trace: scrubTrace(body.trace) } : { trace: body.trace }) };
+}
 
 // 재생 재료 중 서버가 아는 것: 시드 지문 · 지역 · 통화 · 계산대 · 로그인. 선언(replay)이 없는 앱은 null.
 async function replayStart() {
@@ -994,11 +1000,11 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (method === 'POST' && urlPath === '/sim/inbox') {
-    const body = await readBody(req);
+    const body = scrubBody(await readBody(req));
     const iso = new Date().toISOString().replace(/[:.]/g, '-');
     const fp = path.join(INBOX_DIR, iso + '.json');
     // 기존 sim-inbox 쓰기 유지 (회귀 방지)
-    fs.writeFileSync(fp, JSON.stringify(scrubJson({ ...body, ...(Array.isArray(body?.trace) ? { trace: scrubTrace(body.trace) } : {}) }), null, 2));
+    fs.writeFileSync(fp, JSON.stringify(body ?? {}, null, 2));
 
     // R-α6: 채널 저장 (SIM_CHANNEL=off 면 생략)
     let pushed = null;
@@ -1087,10 +1093,10 @@ const server = http.createServer(async (req, res) => {
     const replay = replayOf(body?.replay, scrubbedTrace);
     try {
       if (!body?.expectedValues || typeof body.expectedValues !== 'object') throw new Error('정답 값이 같이 오지 않음');
-      expected = { ...withValueTypes(scrubExpected(body.expectedValues)), path_id: pathId };
+      expected = { ...withValueTypes(scrubExpected(body.expectedValues, typedSecrets(rawTrace, PRIVATE_RULES))), path_id: pathId };
       if (replay) {
         // 승인할 때 떠 있던 오류 문구 — 다시 걸을 때 여기 없는 오류가 뜨면 빨강이다.
-        expected.alerts = [...new Map((body.replay?.alerts ?? []).map((a) => [a.app + a.text, scrubJson({ app: a.app, text: a.text })])).values()];
+        expected.alerts = [...new Map((body.replay?.alerts ?? []).map((a) => [a.app + a.text, hideTyped(scrubJson({ app: a.app, text: a.text }), typedSecrets(rawTrace, PRIVATE_RULES))])).values()];
         const paths = Object.fromEntries(rawTrace.map((s, i) => [s?.n ?? i + 1, s?.path]));
         const waits = scrubbedTrace.map((_, i) => waitsFor(scrubbedTrace, i, { paths, after: body.replay?.screens_after, expected }));
         scrubbedTrace.forEach((s, i) => { s.wait_for = waits[i]; });
@@ -1142,7 +1148,7 @@ const server = http.createServer(async (req, res) => {
             version: versions,
             step_count: scrubbedTrace.length,
             replay,
-            flow: typeof body.flow === 'string' ? scrubJson(body.flow.slice(0, 300)) : null,
+            flow: typeof body.flow === 'string' ? scrubBody(body).flow.slice(0, 300) : null,
             bubble_ids: (Array.isArray(body.bubbles) ? body.bubbles : []).map((b) => b?.channel_id).filter(Boolean),
           },
           traceSteps: scrubbedTrace,
@@ -1168,7 +1174,7 @@ const server = http.createServer(async (req, res) => {
 
     // 승인 기록은 저장이 끝난 뒤에만 남긴다 — 경로 비교 기준(approved_traces)이 이 파일을 읽는다.
     const fp = path.join(INBOX_DIR, 'approvals', new Date().toISOString().replace(/[:.]/g, '-') + '.json');
-    fs.writeFileSync(fp, JSON.stringify({ ...scrubJson(body), walkId: pathId, trace: scrubbedTrace, expectedValues: expected, replay }, null, 2));
+    fs.writeFileSync(fp, JSON.stringify({ ...scrubBody(body), walkId: pathId, trace: scrubbedTrace, expectedValues: expected, replay }, null, 2));
     fs.writeFileSync(path.join(pathDir, 'summary.json'), JSON.stringify({
       path_id: pathId,
       model_path_id: modelPathId,
@@ -1196,8 +1202,8 @@ const server = http.createServer(async (req, res) => {
   // M3-1212-E: 실패로 종료 → 실패 케이스 저장. 정답지(paths/·expected)에는 쓰지 않는다.
   if (method === 'POST' && urlPath === '/sim/failures') {
     if (!_tokenOk(req)) { _reject403(res); return; }
-    const body = await readBody(req);
-    const trace = scrubTrace(body?.trace);
+    const body = scrubBody(await readBody(req)); // 실패 저장은 거절할 수 없으니 모르는 칸은 가리고 저장한다
+    const trace = body?.trace ?? [];
     const bubbles = (Array.isArray(body?.bubbles) ? body.bubbles : []).map((b) => ({ ...b, ...bubbleIntent(b) }));
     if (trace.length === 0 || !bubbles.some((b) => b.kind !== 'tool')) {
       sendJson(res, 400, { ok: false, error: '틀린 곳을 짚은 말풍선이 있어야 실패로 저장할 수 있어요' });

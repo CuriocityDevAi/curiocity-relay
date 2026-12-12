@@ -19,3 +19,12 @@ test('실제 앱 설정: 재료 선언이 있고 시드 파일이 실제로 있�
   assert.equal(kind('numpad-key-1', 'numeric-keypad'), 'pin');
   for (const pad of cfg.private_inputs.keep_under) assert.equal(kind('numpad-key-1', pad), undefined);
 });
+
+test('실제 앱 설정: testid 가 없는 손님 찾기 칸은 번호 자리 · 금액 칸은 남김 · 그 밖의 칸에 친 숫자는 가리고 거절', () => {
+  const { private_inputs: rules } = JSON.parse(fs.readFileSync(new URL('../../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8'));
+  const type = (label, testid = null) => scrubSteps([{ app: 'pos', kind: 'input', testid, testids: [testid].filter(Boolean), label, value: '55500001' }], rules)[0];
+  assert.deepEqual([type('Search customers...').private, type('Search customers...').lookup], ['phone', true]);
+  for (const l of rules.keep_inputs.labels) assert.equal(type(l).value, '55500001');
+  assert.equal(type('x', 'open-shift-float').value, '55500001');
+  for (const l of ['Search products...', 'Note (required)', '', null]) assert.deepEqual([type(l).private, type(l).value], ['unknown', '••••••••']);
+});

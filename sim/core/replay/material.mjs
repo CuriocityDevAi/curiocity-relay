@@ -10,12 +10,21 @@ import path from 'node:path';
 export const HIDDEN = '•';
 const hideDigits = (s) => String(s).replace(/\d/g, HIDDEN);
 
-// 전화번호처럼 생긴 숫자열: (+62 | 62 | 0)8… 또는 8… 로 시작하는 긴 번호. 영문·숫자에 붙은 것(id · 지문)은 아니다.
-const PHONE = /(?<![\p{L}\d.,])(?:\+?62\)?[\s-]?|0)8\d(?:[\s-]?\d){5,11}(?![\p{L}\d]|[.,]\d)|(?<![\p{L}\d.,])8\d{8,11}(?![\p{L}\d]|[.,]\d)/gu;
-export const hidePhones = (text) => String(text).replace(PHONE, hideDigits);
-export const hasPhone = (text) => String(text).search(PHONE) >= 0;
+// 전화번호처럼 생긴 숫자열: +62 · 62 · 0 으로 시작하거나 앞자리 없이 8… 로 시작하는 번호.
+//   나눠 쓴 꼴(공백 · 하이픈 · 점 · 괄호)도 본다. 영문·숫자에 붙은 것(id · 지문)과 천 단위로 끊은 금액은 아니다.
+//   이 규칙은 화면 글 · 메모를 한 번 더 거르는 것이다. 칸에 친 값은 아래 privateKind 의 목록이 막는다.
+const GAP = '[\\s().\\-\\u2010-\\u2015]{0,3}';
+const PHONE = new RegExp(`(?<![\\p{L}\\d]|\\d[.,]|\\d{4}-)(?:(?:\\+?${GAP}62(?:${GAP}0)?|0)${GAP}8(?:${GAP}\\d){6,12}|8(?:${GAP}\\d){8,11})(?![\\p{L}\\d]|[.,]\\d)`, 'gu');
+const AMOUNT = '[1-9]\\d{0,2}(?:[.,]\\d{3})+';
+const isAmount = (t) => new RegExp(`^${AMOUNT}$`).test(t);
+export const hidePhones = (text) => String(text).replace(PHONE, (t) => (isAmount(t) ? t : hideDigits(t)));
+export const hasPhone = (text) => hidePhones(text) !== String(text);
 
-const PRIVATE_KEY = /phone|msisdn|whatsapp|passw|secret|otp|email|(^|_)pin($|_)/i;
+// 누른 것의 글자 · 이름: 번호 일부(뒤 8자리 · 이름에 붙은 번호)일 수 있는 긴 숫자열은 꼴과 상관없이 가린다. 금액과 날짜는 남긴다.
+const LONG = new RegExp(`(?<!\\d)(?:${AMOUNT}(?!\\d|[.\\-]\\d)|20\\d\\d-\\d\\d-\\d\\d(?!\\d)|(\\d(?:${GAP}\\d){6,}))`, 'g');
+export const hideLongNumbers = (text) => hidePhones(text).replace(LONG, (t, long) => (long ? hideDigits(t) : t));
+
+const PRIVATE_KEY = /phone|msisdn|whatsapp|passw|secret|otp|email|(^|_)pin($|_)|^q$/i; // q = 찾기 칸에 친 글자
 /** 기록에 남길 JSON — 개인정보 이름의 칸과 전화번호처럼 생긴 글자를 가린다. */
 export function scrubJson(v, key = '') {
   if (Array.isArray(v)) return v.map((x) => scrubJson(x, key));
@@ -24,7 +33,10 @@ export function scrubJson(v, key = '') {
   return typeof v === 'string' ? hidePhones(v) : v;
 }
 
-/** 이 단계가 개인정보 입력이면 종류('phone' · 'pin' · …), 아니면 null. 'unknown' = 어떤 숫자판인지 모름. */
+/**
+ * 이 단계가 개인정보 입력이면 종류('phone' · 'pin' · …), 아니면 null. 'unknown' = 무슨 칸인지 모름(가리고 승인을 거절한다).
+ * 칸은 testid(바깥 것 포함)로 알아보고, testid 가 없는 칸은 안내 글(label = placeholder)이 목록과 똑같을 때만 알아본다.
+ */
 export function privateKind(step, rules) {
   const slots = rules?.slots ?? [];
   const around = [step?.testid, ...(step?.testids ?? [])].filter(Boolean);
@@ -34,13 +46,43 @@ export function privateKind(step, rules) {
     return (rules.keep_under ?? []).some((t) => around.includes(t)) ? null : 'unknown';
   }
   if (step?.kind !== 'input' || step.value == null) return null;
-  const slot = slots.find((s) => (s.fields ?? []).some((t) => around.includes(t)));
+  const listed = (o) => (o?.fields ?? []).some((t) => around.includes(t)) || (o?.labels ?? []).includes(step.label);
+  const slot = slots.find(listed);
   if (slot) return slot.kind;
   const names = [step.testid, step.selector, step.label, step.name].join(' ');
   if (String(step.value).includes('@') || /e-?mail/i.test(names)) return 'email';
   if (/passw|secret|otp|\bpin\b/i.test(names)) return 'pin';
   if (/phone|whatsapp|\btel\b/i.test(names) || hasPhone(step.value)) return 'phone';
-  return null;
+  return /\p{Nd}/u.test(step.value) && !listed(rules?.keep_inputs) ? 'unknown' : null;
+}
+const isLookup = (step, rules) => step?.kind === 'input' && (rules?.slots ?? []).some((s) => (s.lookup_labels ?? []).includes(step.label));
+
+/** 이 경로에서 가린 칸 · 숫자판에 실제로 친 숫자들 — 같은 숫자가 다른 기록(화면 글 · 메모)에 남지 않게 지우는 데만 쓴다. */
+export function typedSecrets(steps, rules) {
+  const out = [];
+  let run = null;
+  for (const s of Array.isArray(steps) ? steps : []) {
+    const hidden = privateKind(s, rules);
+    const key = hidden && keyMatch(s, rules);
+    if (key) { if (run?.app === s.app) run.digits += key[1]; else out.push(run = { app: s.app, digits: key[1] }); continue; }
+    if (!isDeleteKey(s, rules)) run = null;
+    if (hidden) out.push({ digits: String(s.value ?? '').replace(/\D/g, '') });
+  }
+  return [...new Set(out.map((x) => x.digits).filter((d) => d.length >= 4))];
+}
+/** 글 · 객체 어디에 있든 typedSecrets 의 숫자를 가린다. 긴 번호는 뒤 8자리만 남아 있어도 가린다. */
+export function hideTyped(v, secrets) {
+  if (!secrets.length) return v;
+  const res = secrets.map((d) => {
+    const body = [...d.slice(-8)].join(GAP);
+    return new RegExp(d.length >= 7 ? body : `(?<!\\d|\\d[.,])${body}(?!\\d|[.,]\\d)`, 'g');
+  });
+  const walk = (x) => {
+    if (typeof x === 'string') return res.reduce((t, re) => t.replace(re, hideDigits), x);
+    if (Array.isArray(x)) return x.map(walk);
+    return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)])) : x;
+  };
+  return walk(v);
 }
 
 const keyMatch = (step, rules) => (rules?.digit_key && step?.testid ? new RegExp(rules.digit_key).exec(step.testid) : null);
@@ -50,14 +92,19 @@ const isDeleteKey = (step, rules) => !!(rules?.delete_key && step?.testid && new
 /** 기록에 남길 한 단계. 번호 자리는 숫자만 가리고 자리 수와 private 표시를 남긴다. */
 export function scrubStep(step, n, rules) {
   const s = step ?? {};
+  const text = (t) => (t == null ? null : hideLongNumbers(t));
+  const label = text(s.label);
   const out = {
-    n: s.n ?? n, app: s.app ?? null, kind: s.kind ?? 'click', selector: s.selector == null ? null : hidePhones(s.selector), testid: s.testid ?? null,
-    name: s.name == null ? null : hidePhones(s.name), label: s.label == null ? null : hidePhones(s.label),
+    n: s.n ?? n, app: s.app ?? null, kind: s.kind ?? 'click', selector: text(s.selector), testid: s.testid ?? null,
+    name: text(s.name), label: label === s.label ? label : null, // 가린 글자는 다시 걸을 때 견줄 수 없다
     value: s.value == null ? null : String(s.value), screen: s.screen ?? null,
   };
   const kind = privateKind(s, rules);
-  if (!kind) return { ...out, value: out.value === null ? null : hidePhones(out.value), ...(isDeleteKey(s, rules) ? { erases: true } : {}) };
-  if (out.kind === 'input') return { ...out, label: null, value: kind === 'phone' ? hideDigits(out.value) : HIDDEN.repeat(out.value.length), private: kind };
+  if (!kind) return { ...out, ...(isDeleteKey(s, rules) ? { erases: true } : {}) };
+  if (out.kind === 'input') {
+    const value = kind === 'phone' || kind === 'unknown' ? out.value.replace(/[^\s+().-]/gu, HIDDEN) : HIDDEN.repeat(out.value.length);
+    return { ...out, label: null, value, private: kind, ...(isLookup(s, rules) ? { lookup: true } : {}) };
+  }
   const hide = (t) => (t == null ? null : hideDigits(t));
   return { ...out, testid: hide(out.testid), selector: hide(out.selector), name: hide(out.name), label: hide(out.label), private: kind };
 }
@@ -66,13 +113,19 @@ export const scrubSteps = (steps, rules) => (Array.isArray(steps) ? steps : []).
 /** 경로 비교용 지문(셸 walkKeyOf)에서 누른 숫자를 지운다 — judge.js maskKeyDigits 와 같은 규칙. */
 export const maskKeyDigits = (t) => String(t ?? '').replace(/(key-)\d+/g, '$1' + HIDDEN);
 
-/** 정답지에서 개인정보를 지운다. 보이기만 하면 되는 값은 글자를 안 견주므로 글자도 남기지 않는다. */
-export function scrubExpected(expected) {
-  const out = scrubJson(expected);
+/** 정답지에서 개인정보를 지운다. 보이기만 하면 되는 값은 글자를 안 견주므로 글자도 남기지 않는다. 번호가 가려진 값은 견줄 수 없으니 보이는지만 본다. */
+export function scrubExpected(expected, secrets = []) {
+  const out = hideTyped(scrubJson(expected), secrets);
   return {
     ...out,
     ...(out.walk ? { walk: maskKeyDigits(out.walk) } : {}),
-    steps: (out.steps ?? []).map((s) => ({ ...s, values: (s.values ?? []).map((v) => (v.assert_type === 'visible' ? { ...v, expected: '' } : v)) })),
+    steps: (out.steps ?? []).map((s, i) => ({
+      ...s,
+      values: (s.values ?? []).map((v, j) => {
+        const hidden = v.expected !== expected.steps[i].values[j].expected && v.visible !== false && v.assert_type !== 'absent';
+        return hidden || v.assert_type === 'visible' ? { ...v, ...(hidden ? { assert_type: 'visible' } : {}), expected: '' } : v;
+      }),
+    })),
   };
 }
 
@@ -149,7 +202,13 @@ export function replayGaps({ replay, steps }) {
   if (noWait) out.push(`${noWait}단계 뒤에 무엇이 보일 때까지 기다릴지 모름`);
   const noValue = at((s) => s.kind === 'input' && s.value == null);
   if (noValue) out.push(`${noValue}단계에 입력한 값이 없음`);
-  const unknown = at((s) => s.private === 'unknown');
+  const lookup = at((s) => s.lookup);
+  if (lookup) out.push(`이 경로는 재생 불가 — ${lookup}단계에서 손님을 찾았는데, 번호는 남기지 않고 새 DB 에는 그 손님이 없음`);
+  const lost = at((s) => !s.testid && !s.private && s.selector?.includes(HIDDEN));
+  if (lost) out.push(`이 경로는 재생 불가 — ${lost}단계에서 누른 것은 번호가 든 글자로만 찾을 수 있는데 번호를 가렸음`);
+  const typed = at((s) => s.private === 'unknown' && s.kind === 'input');
+  if (typed) out.push(`${typed}단계는 금액 · 수량 칸 목록에 없는 칸이라 친 숫자를 가렸음 — 금액 · 수량 칸이면 설정(private_inputs.keep_inputs)에 적어야 함`);
+  const unknown = at((s) => s.private === 'unknown' && s.kind !== 'input');
   if (unknown) out.push(`${unknown}단계는 처음 보는 숫자판이라 숫자를 가렸음 — 금액인지 번호인지 설정(private_inputs)에 적어야 함`);
   return out;
 }
