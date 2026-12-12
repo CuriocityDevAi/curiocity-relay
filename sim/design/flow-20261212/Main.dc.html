@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>테스트 중 — 말풍선 달기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1c1c1a}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1320px; height: 900px; box-sizing: border-box; padding: 24px 28px; background: #f4f4f1; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 12px">
+    <div style="font-size: 20px; font-weight: 700">설계심 · MEROS · POS ↔ 손님 화면</div>
+    <div style="font-size: 12px; padding: 4px 10px; border: 1px solid #c9c8c1; border-radius: 999px; background: #fff">구성: POS + 손님 화면</div>
+    <div style="flex-grow: 1"></div>
+    <div style="font-size: 13px; padding: 6px 12px; border-radius: 999px; background: #fff3c4; border: 1px solid #c79a00; color: #5c4500; font-weight: 600">확인해줘 2</div>
+    <button style="font-size: 14px; padding: 8px 16px; border: 1px solid #8d8c85; border-radius: 8px; background: #fff; color: #1c1c1a">오케에게 보내기</button>
+  </div>
+
+  <div style="background: #fff; border: 1px solid #d6d5ce; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <div style="font-size: 16px; font-weight: 700">타임라인</div>
+      <div style="font-size: 13px; color: #55544e">판매 → 장바구니 → 결제 수단 → 번호 입력 → 본인 확인 · 합계 Rp 32,000</div>
+      <div style="flex-grow: 1"></div>
+      <button style="font-size: 14px; padding: 8px 14px; border: 1px solid #c9c8c1; border-radius: 8px; background: #f4f4f1; color: #6b6a63">통과로 종료</button>
+      <button style="font-size: 14px; padding: 8px 14px; border: 1px solid #8f1d17; border-radius: 8px; background: #b3261e; color: #fff; font-weight: 700">실패로 종료</button>
+      <button style="font-size: 14px; padding: 8px 14px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">버리기</button>
+    </div>
+    <div style="font-size: 12px; color: #8f1d17">말풍선이 1개 달려 있어 기본값이 "실패로 종료"예요. 실패 경로는 정답지에 넣지 않아요.</div>
+    <div style="display: flex; align-items: flex-start; gap: 10px">
+      <div style="font-size: 13px; font-weight: 700; width: 70px; padding-top: 8px">POS</div>
+      <div style="border: 1px solid #c9c8c1; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fafaf8"><div style="font-weight: 700; margin-bottom: 4px">판매</div>1 Add product · Croissant<br>2 Add to cart</div>
+      <div style="padding-top: 18px; color: #55544e">→</div>
+      <div style="border: 1px solid #c9c8c1; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fafaf8"><div style="font-weight: 700; margin-bottom: 4px">장바구니</div>3 Checkout</div>
+      <div style="padding-top: 18px; color: #55544e">→</div>
+      <div style="border: 1px solid #c9c8c1; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fafaf8"><div style="font-weight: 700; margin-bottom: 4px">결제 수단</div>4 Ask phone</div>
+    </div>
+    <div style="display: flex; align-items: flex-start; gap: 10px">
+      <div style="font-size: 13px; font-weight: 700; width: 70px; padding-top: 8px">손님 화면</div>
+      <div style="border: 1px solid #c9c8c1; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fafaf8"><div style="font-weight: 700; margin-bottom: 4px">번호 입력</div>5~15 Enter phone number<br>16 OK</div>
+      <div style="padding-top: 18px; color: #55544e">→</div>
+      <div style="border: 2px solid #b3261e; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fdecea"><div style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px"><div style="font-weight: 700">본인 확인</div><div style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #b3261e; color: #fff; font-weight: 700">틀림 1</div></div>17 화면 표시</div>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 16px; flex-grow: 1; min-height: 0">
+    <div style="flex: 1 1 0; background: #fff; border: 1px solid #d6d5ce; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column">
+      <div style="background: #1c1c1a; color: #fff; padding: 8px 14px; font-size: 13px; font-weight: 700">POS · iPad Pro 11 가로</div>
+      <div style="flex-grow: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #6b6a63; background: #ecebe6">실제 POS 화면 (지금과 같음)</div>
+    </div>
+    <div style="width: 330px; background: #fff; border: 1px solid #d6d5ce; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column">
+      <div style="background: #1c1c1a; color: #fff; padding: 8px 14px; font-size: 13px; font-weight: 700">손님 화면 · iPad 세로</div>
+      <div style="flex-grow: 1; padding: 22px 20px; display: flex; flex-direction: column; gap: 14px; background: #fffdf5">
+        <div style="font-size: 20px; font-weight: 700">Is this you?</div>
+        <div style="font-size: 12px; color: #55544e">Your number</div>
+        <div style="font-size: 18px; font-weight: 700">0813-****-2480</div>
+        <div style="background: #fbe9a6; border-radius: 10px; padding: 12px 14px; outline: 3px solid #1f3fae; outline-offset: 3px">
+          <div style="font-size: 12px; color: #5c4500">Current balance</div>
+          <div style="font-size: 22px; font-weight: 700">Rp 0</div>
+        </div>
+        <div style="font-size: 11px; color: #1f3fae; font-weight: 600">선택됨: Current balance 박스 (패널 전체가 아니라 이 박스만)</div>
+        <div style="background: #1c1c1a; color: #fff; border-radius: 10px; padding: 12px; text-align: center; font-size: 14px">Yes, that's me</div>
+      </div>
+    </div>
+    <div style="width: 400px; background: #fff; border: 2px solid #1f3fae; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 15px; font-weight: 700">말풍선 달기</div>
+      <div style="font-size: 12px; color: #55544e">대상: 손님 화면 · 본인 확인 · Current balance 박스</div>
+      <div style="font-size: 12px; font-weight: 700">종류</div>
+      <div style="display: flex; gap: 6px">
+        <button aria-pressed="true" style="flex: 1 1 0; font-size: 13px; padding: 9px 6px; border: 2px solid #b3261e; border-radius: 8px; background: #fdecea; color: #8f1d17; font-weight: 700">값·동작이 틀림</button>
+        <button aria-pressed="false" style="flex: 1 1 0; font-size: 13px; padding: 9px 6px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">화면을 바꾸고 싶음</button>
+        <button aria-pressed="false" style="flex: 1 1 0; font-size: 13px; padding: 9px 6px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">설계심 도구 문제</button>
+      </div>
+      <label for="b-text" style="font-size: 12px; font-weight: 700">무엇이 이상해?</label>
+      <div id="b-text" style="border: 1px solid #c9c8c1; border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.5">Rp 0 으로 보여. 쌓여야 하는 포인트가 나오지 않는 문제가 있음.</div>
+      <label for="b-exp" style="font-size: 12px; font-weight: 700; color: #1f5c2e">여기 뭐가 나와야 해? (정답)</label>
+      <div id="b-exp" style="border: 2px solid #2f6b3a; border-radius: 8px; padding: 10px 12px; font-size: 14px; color: #6b6a63; background: #f1f8f2">[Kyu 가 적는 기대값 — 금액 또는 규칙 한 줄]</div>
+      <div style="font-size: 12px; color: #55544e; line-height: 1.5">비워도 돼요. 비우면 오케가 명세서에서 찾아 "이게 맞아?" 하고 되물어요. 적은 값은 고친 뒤 자동 테스트의 정답이 돼요.</div>
+      <div style="display: flex; gap: 8px; align-items: center">
+        <div style="font-size: 12px; color: #55544e">사진 붙여넣기 ⌘V</div>
+        <div style="flex-grow: 1"></div>
+        <button style="font-size: 14px; padding: 9px 16px; border: 1px solid #16307f; border-radius: 8px; background: #1f3fae; color: #fff; font-weight: 700">말풍선 달기</button>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
