@@ -1,0 +1,58 @@
+M3-1212-E 돌려 본 로그 (시험 DB 백엔드 storeport@062e467 · 빈 시험 채널 · POS fork@84e3a7e)
+
+== sim-flow
+  ✓  1 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:93:1 › 안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 케이스 저장 · 정답지 미변경 → 오답지에서 다시 보기 (28.0s)
+  ✓  2 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:167:1 › 정답을 비우면 null 로 저장 · "오케가 되물을 예정" / 화면 바꾸기 → 제안 받기가 미리 선택 (5.2s)
+  ✓  3 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:181:1 › 이미 보낸 말풍선 → 실패로 종료해도 두 번 저장하지 않는다 · 다음 경로의 1번 말풍선도 보내진다 (12.3s)
+  ✓  4 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:199:1 › 말풍선 없이 통과로 종료 → 기존 정답 값 확인 팝업 → 정답지 저장 → 목록 정답지 탭 (5.2s)
+  ✓  5 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:214:1 › 도구 문제 말풍선만 있으면 통과 종료 가능 · 말풍선은 같이 보내진다 · 실패 저장은 안 된다 (5.8s)
+  ✓  6 scripts/__tests__/sim-flow/flow.e2e.spec.mjs:235:1 › 안 보낸 틀림 말풍선 + 통과로 종료 → 막고 묻는다 · 취소하면 종료 버튼 3개가 그대로 (5.1s)
+  6 passed (1.0m)
+
+== #252-timeline
+  ✓   1 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:37:1 › 상품 클릭 1번 → 단계 1개 · 이름은 사람 말 · 프레임 top 불변 (3.9s)
+  ✓   2 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:53:1 › 클릭 뒤 키 반복·Esc·단축키·글자 → 단계가 안 늘어난다 (폭주 원인) (3.7s)
+  ✓   3 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:67:1 › 입력칸에 여러 글자 → 클릭 1 + 입력 1 · 마지막 값만 (2.8s)
+  ✓   4 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:78:1 › Shift+클릭 → 단계 0 · 앱에 이벤트 전달 0 · 대상은 쌓이고 Esc 로 풀린다 (5.3s)
+  ✓   5 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:104:1 › 누른 뒤 Shift 를 먼저 떼어도 앱에 클릭이 새지 않는다 (2.7s)
+  ✓   6 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:117:1 › Shift+드래그 → 단계 0 · 앱에 이벤트 전달 0 · 안에 든 것만 선택 (2.8s)
+  ✓   7 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:136:1 › 설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달기/보내기) → 단계 0 (6.1s)
+  ✓   8 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:170:1 › 통과로 종료 → 그 단계가 그대로 승인 대기로 · 확인 팝업이 바로 열림 · 새 단계 0 · 승인 저장 (4.3s)
+  ✓   9 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:186:1 › 빈 바탕 클릭 → 단계 0 (2.9s)
+  ✓  10 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:193:1 › 단계가 많아도 프레임 top 불변 · 레인 안에서 스크롤 · 최신 단계가 보인다 (9.7s)
+  ✓  11 scripts/__tests__/sim-timeline/timeline.e2e.spec.mjs:208:1 › /cd → /cd/ · /pos → /pos/ (쿼리 유지) · 화면이 제대로 뜬다 (2.9s)
+  11 passed (47.6s)
+
+== #254-approval
+  ✓  1 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:65:1 › 크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 확인 → 같은 경로 두 번째는 [전체 승인] 한 번 (1.0m)
+  ✓  2 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:107:1 › B1: POS 금액이 사라진 뒤 손님 화면에 다른 금액 → "비교 못 함" 예외 1건 + 사진 2장 (29.8s)
+  ✓  3 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:131:1 › 손님 화면 금액을 일부러 바꿈 → 예외 1건 + 그 단계 사진 · 답해야 승인 (16.0s)
+  ✓  4 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:165:1 › 대역 끔 → xendit_not_configured 를 예외로 잡는다 (12.7s)
+  ✓  5 scripts/__tests__/sim-approval/approval.e2e.spec.mjs:177:1 › 말풍선 첨부: 붙여넣기 → 썸네일 → 크게 → 삭제 → 저장·보내기 → 새로고침 뒤 다시 보기 · ON/OFF (3.9s)
+  5 passed (2.0m)
+
+== 단위 (store·build·shell)
+ℹ tests 110
+ℹ pass 110
+ℹ fail 0
+
+== 옛 셸 e2e 비교 (8199 = main · 8196 = 이 브랜치)
+8199 vlite-m0-1207-a:  2 failed 3 passed (19.5s)  rc
+8199 vlite-m0-1207-b:  5 passed (6.2s)  rc
+8199 vlite-m0-1207-g:  6 passed (7.1s)  rc
+8199 vlite-m0-1207-o-r077:  3 passed (4.5s)  rc
+8199 vlite-m0-1207-p:  1 failed 3 passed (13.4s)  rc
+8199 vlite-m0-1207-r:  6 passed (3.8s)  rc
+8199 vlite-r1b:  1 failed 2 passed (12.6s)  rc
+8199 vlite-r3:  2 failed 3 passed (4.1s)  rc
+8199 vlite:  4 passed (2.3s)  rc
+8196 vlite-m0-1207-a:  2 failed 3 passed (29.4s)  rc
+8196 vlite-m0-1207-b:  1 failed 4 passed (7.2s)  rc
+8196 vlite-m0-1207-g:  6 passed (7.2s)  rc
+8196 vlite-m0-1207-o-r077:  3 passed (4.6s)  rc
+8196 vlite-m0-1207-p:  1 failed 3 passed (13.3s)  rc
+8196 vlite-m0-1207-r:  6 passed (3.7s)  rc
+8196 vlite-r1b:  1 failed 2 passed (12.5s)  rc
+8196 vlite-r3:  2 failed 3 passed (17.9s)  rc
+8196 vlite:  4 passed (2.4s)  rc
+vlite-m0-1207-b 는 뱃지 문구 기대값 갱신 뒤 5 passed

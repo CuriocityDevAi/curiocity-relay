@@ -21,18 +21,20 @@ const ls = (dir) => (fs.existsSync(path.join(CHANNEL, dir)) ? fs.readdirSync(pat
 const commits = () => Number(execFileSync('git', ['rev-list', '--count', 'origin/main'], { cwd: CHANNEL }).toString());
 const expectedFiles = () => ls('paths').flatMap((d) => ls('paths/' + d).filter((f) => f.startsWith('expected')).map((f) => d + '/' + f + ':' + fs.readFileSync(path.join(CHANNEL, 'paths', d, f), 'utf8')));
 
-// 앞 손님이 번호 확인 중이면 제품이 다음 결제를 막는다 — 다음 테스트를 위해 손님 화면을 비운다.
+// 앞 손님이 번호 입력·확인 중이면 제품이 다음 결제를 막는다 — 손님이 하듯 끝까지 눌러 비운다.
 async function freeDisplay(page) {
-  const reset = pos.getByRole('button', { name: 'Reset customer display' }).first();
-  if (await reset.isVisible()) {
-    await reset.click();
-    await page.waitForTimeout(1000);
-    const confirm = pos.getByRole('button', { name: /^(Reset|Confirm|Yes)/ }).last();
-    if (await confirm.isVisible()) await confirm.click();
-    await page.waitForTimeout(1500);
+  const buttons = [cd.getByTestId('skip-button'), cd.getByTestId('continue-button'), cd.getByText(/Yes, that.s me/)];
+  for (let i = 0; i < 4; i++) {
+    let clicked = false;
+    for (const b of buttons) {
+      if (!clicked && await b.first().isVisible()) { await b.first().click(); clicked = true; }
+    }
+    if (!clicked) return;
+    await page.waitForTimeout(2500);
   }
-  await expect(reset).toBeHidden();
 }
+// 마지막에 저장한 실패 케이스 — id 끝은 무작위라 저장 시각으로 고른다.
+const lastCase = () => ls('fails').map((id) => ({ id, ...read('fails', id, 'case.json') })).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
 
 test.beforeAll(() => { if (!CHANNEL || /curiocity-live/.test(CHANNEL)) throw new Error('SIM_CHANNEL_DIR = 시험 채널 clone 이 필요합니다'); });
 test.beforeEach(async ({ page }) => {
@@ -138,14 +140,15 @@ test('안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 �
   expect(expectedFiles()).toEqual(before.expected);
   expect(ls('paths')).toEqual(before.paths);
   expect(commits()).toBe(before.commits + 1); // 케이스 + 말풍선이 커밋 1건
-  const id = ls('fails').sort().at(-1);
-  const saved = read('fails', id, 'case.json');
+  const saved = lastCase();
+  const { id } = saved;
   expect(saved).toMatchObject({ status: 'failed', state: 'sent', want_proposal: false, step_count: steps });
   expect(saved.bubbles).toHaveLength(1);
   expect(saved.bubbles[0]).toMatchObject({ kind: 'wrong', expected: '이번 결제로 쌓일 포인트가 더해진 금액', want_proposal: false, now: sel.value });
   expect(read('bubbles', saved.bubbles[0].id + '.json')).toMatchObject({ kind: 'wrong', expected: saved.bubbles[0].expected, want_proposal: false, fail_case_id: id });
   expect(fs.readFileSync(path.join(CHANNEL, 'fails', id, 'trace.jsonl'), 'utf8').trim().split('\n')).toHaveLength(steps);
 
+  await freeDisplay(page);
   await page.reload(); // 새로고침 뒤에도 남는다
   await tid(page, 'path-list-open').click();
   await tid(page, 'path-tab', 'failed').click();
@@ -170,7 +173,7 @@ test('정답을 비우면 null 로 저장 · "오케가 되물을 예정" / 화�
   await expect(tid(page, 'fp-send', 'proposal')).toBeChecked();
   await tid(page, 'fp-save').click();
   await expect(tid(page, 'fail-panel')).toHaveCount(0, { timeout: 30_000 });
-  const saved = read('fails', ls('fails').sort().at(-1), 'case.json');
+  const saved = lastCase();
   expect(saved.want_proposal).toBe(true);
   expect(saved.bubbles[0]).toMatchObject({ kind: 'change', expected: null, want_proposal: true });
 });
@@ -186,7 +189,7 @@ test('이미 보낸 말풍선 → 실패로 종료해도 두 번 저장하지 �
     await tid(page, 'fp-save').click();
     await expect(tid(page, 'fail-panel')).toHaveCount(0, { timeout: 30_000 });
     expect(ls('bubbles')).toHaveLength(count);
-    const saved = read('fails', ls('fails').sort((a, b) => read('fails', a, 'case.json').at.localeCompare(read('fails', b, 'case.json').at)).at(-1), 'case.json');
+    const saved = lastCase();
     expect(read('bubbles', saved.bubbles[0].id + '.json').text).toBe(text);
     await card().waitFor();
     await page.waitForTimeout(1500);

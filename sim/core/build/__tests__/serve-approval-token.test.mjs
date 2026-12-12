@@ -143,6 +143,23 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
     assert.equal(body.ok, true);
   });
 
+  it('실패 저장(M3-1212-E): 토큰 없음 403 · 짚은 말풍선 없음 400 · 입력값은 남기되 개인정보는 가린다', async () => {
+    const trace = [
+      { n: 1, app: 'main', kind: 'input', testid: 'qty', value: '12' },
+      { n: 2, app: 'main', kind: 'input', testid: 'customer-phone', value: '0812' },
+      { n: 3, app: 'main', kind: 'input', testid: 'memo', value: '081234567890' },
+    ];
+    const send = (body, token = FIXED_TOKEN) => request(TEST_PORT, 'POST', '/sim/failures', { headers: { 'x-sim-token': token }, body });
+    const wrong = { id: 1, step: 2, text: '틀림', targets: [] }; // kind 없는 옛 말풍선 = 틀림
+    assert.equal((await send({ trace, bubbles: [wrong] }, 'nope')).status, 403);
+    assert.equal((await send({ trace, bubbles: [{ ...wrong, kind: 'tool' }] })).status, 400);
+    const r = await send({ trace, bubbles: [{ ...wrong, expected: '  ' }] });
+    assert.equal(r.status, 200);
+    const saved = JSON.parse(fs.readFileSync(JSON.parse(r.body).file, 'utf8'));
+    assert.deepEqual(saved.trace.map((s) => s.value), ['12', '•••', '•••']);
+    assert.deepEqual([saved.bubbles[0].kind, saved.bubbles[0].expected, saved.bubbles[0].want_proposal], ['wrong', null, false]);
+  });
+
   it('⑥ POST /sim/expected/:pathId/bump 토큰 없음 → 403', async () => {
     const r = await request(TEST_PORT, 'POST', '/sim/expected/P-x/bump', {
       body: { steps: [] },
