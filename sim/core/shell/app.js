@@ -501,6 +501,9 @@ function onUi(msg) {
   };
   state.steps.push(step);
   if (step.n === 1) _askReplayStart();
+  // 손님 상태는 누른 버튼이 든 화면으로도 안다 — 빨리 누르면 화면을 읽기 전에 지나간다.
+  const who = (state.config?.replay?.customer ?? []).find((c) => c.app === msg.app && step.testids.includes(c.testid));
+  if (who) state.walkReplay.customer ??= who.state;
   // R062: testid → screenId 역인덱스로 화면 펼침.
   if (step.testid && state.testidToScreenId) {
     const sid = state.testidToScreenId.get((step.app || '') + ':' + step.testid);
@@ -1176,6 +1179,7 @@ async function _submitApproval(expectedValues, fewerValues) {
     replay: {
       start: hist.evidence?.replay?.start ?? null, customer_seen: hist.evidence?.replay?.customer ?? null,
       customer_answer: _ensureApprovalPanel().customer ?? null, screens_after: hist.evidence?.screens ?? {},
+      alerts: Object.values(hist.evidence?.alerts ?? {}).flat().map((a) => ({ app: a.app, text: a.text })),
     },
     confirm_values: fewerValues, // 확인하는 값이 줄어든다고 물은 뒤 다시 눌렀으면 그때 보여 준 가짓수
   };

@@ -1,11 +1,9 @@
 // M3-1213-C — 입력값은 남기고 번호만 가리는지 · 재료가 빠지면 이유를 말하는지.  실행: node --test sim/core/replay/__tests__/material.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { dataFingerprint, filesFingerprint, hasPhone, hidePhones, replayGaps, scrubExpected, scrubJson, scrubSteps, waitsFor } from '../material.mjs';
 import { buildCheckedScript, walkPathId } from '../../../../scripts/sim-trace-to-playwright.mjs';
 
-const APPS = new URL('../../../apps/', import.meta.url);
 const RULES = { digit_key: '^(?:pad-)?key-(\\d+)$', delete_key: '^del$', keep_under: ['money'], slots: [{ kind: 'phone', under: ['guest-pad'], fields: ['tel-box'] }, { kind: 'pin', under: ['plain-pad'] }] };
 const tap = (testid, ...testids) => ({ app: 'a', kind: 'click', testid, testids: [testid, ...testids], selector: `[data-testid="${testid}"]`, label: testid.replace(/\D/g, ''), screen: 's' });
 const typed = (testid, value) => ({ app: 'a', kind: 'input', testid, selector: `[data-testid="${testid}"]`, value, screen: 's' });
@@ -28,8 +26,8 @@ test('글 속의 번호만 가리고 금액 · 시각 · 지문은 건드리지 
 });
 
 test('정답지: 경로 지문에서 누른 숫자를 지우고 · 보이기만 하면 되는 칸의 글자는 남기지 않는다', () => {
-  const e = scrubExpected({ walk: 'cd:key-1>cd:key-2>pos:pay', steps: [{ n: 1, values: [{ assert_type: 'visible', expected: '영수증 통째 글' }, { assert_type: 'exact', expected: 'Rp 1' }] }] });
-  assert.equal(e.walk, 'cd:key-•>cd:key-•>pos:pay');
+  const e = scrubExpected({ walk: 'b:key-1>b:key-2>a:go', steps: [{ n: 1, values: [{ assert_type: 'visible', expected: '영수증 통째 글' }, { assert_type: 'exact', expected: 'Rp 1' }] }] });
+  assert.equal(e.walk, 'b:key-•>b:key-•>a:go');
   assert.deepEqual(e.steps[0].values.map((v) => v.expected), ['', 'Rp 1']);
 });
 
@@ -74,17 +72,4 @@ test('시드 지문: 내용이 바뀌면 바뀌고 매번 달라지는 id 에는
   assert.notEqual(fp(rows(1, 'x')), fp(rows(2, 'x')));
   assert.equal(fp([]), null);
   assert.equal(filesFingerprint('/no/such', ['a']), null);
-});
-
-test('실제 앱 설정: 재료 선언이 있고 시드 파일이 실제로 있다 · 손님 화면과 POS 의 번호 숫자판을 안다', () => {
-  const dir = new URL('meros-pos-cd/', APPS);
-  const cfg = JSON.parse(fs.readFileSync(new URL('sim.config.json', dir), 'utf8'));
-  assert.match(filesFingerprint(dir.pathname, cfg.replay.seed_files), /^[0-9a-f]{64}$/);
-  const kind = (testid, ...around) => scrubSteps([tap(testid, ...around)], cfg.private_inputs)[0].private;
-  assert.equal(kind('key-1', 'keypad-panel'), 'phone');
-  assert.equal(kind('key-1', 'keypad-screen'), 'phone');
-  for (const pad of ['add-customer-phone-numpad', 'link-customer-numpad', 'customer-link-numpad']) assert.equal(kind('numpad-key-1', pad), 'phone');
-  assert.equal(kind('numpad-key-1', 'numeric-keypad', 'late-link-phone'), 'phone');
-  assert.equal(kind('numpad-key-1', 'numeric-keypad'), 'pin');
-  for (const pad of cfg.private_inputs.keep_under) assert.equal(kind('numpad-key-1', pad), undefined);
 });

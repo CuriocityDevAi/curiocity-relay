@@ -7,6 +7,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -111,6 +112,27 @@ async function replay(id, port, busy) {
   return { code, out };
 }
 
+// 영수증 합계만 Rp 99,000 으로 바꿔 끼우는 통로 — 정답지에 영수증 합계가 없으면 이 틀림은 초록으로 지나간다.
+async function withBrokenReceipt(run) {
+  const bad = `<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid="receipt-totals"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = 'IDR 99,000'; }, 20);</script>`;
+  const proxy = http.createServer((req, res) => {
+    const up = http.request({ host: '127.0.0.1', port: FRESH || PORT, path: req.url, method: req.method, headers: { ...req.headers, 'accept-encoding': 'identity' } }, (r) => {
+      if (!/text\/html/.test(r.headers['content-type'] ?? '') || req.url.split('?')[0] === '/') { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
+      const chunks = [];
+      r.on('data', (c) => chunks.push(c));
+      r.on('end', () => {
+        const { 'content-length': _, 'transfer-encoding': __, ...headers } = r.headers;
+        res.writeHead(r.statusCode, headers);
+        res.end(Buffer.concat(chunks).toString().replace('</head>', bad + '</head>'));
+      });
+    });
+    up.on('error', () => res.destroy());
+    req.pipe(up);
+  });
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+  try { return await run(proxy.address().port); } finally { proxy.closeAllConnections(); proxy.close(); }
+}
+
 for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phone: DIGITS.length }, 'first_visit']]) {
   test(`${how}: 승인 → 재료가 남고 번호는 없다 → 저장된 파일만으로 새 DB 에서 초록`, async ({ page }) => {
     test.setTimeout(420_000 + (GREENS + BUSY * 3) * 60_000);
@@ -155,6 +177,15 @@ for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phon
         const got = await replay(reply.path_id, FRESH || PORT, busy);
         expect(got.code, got.out).toBe(0);
         expect(got.out).toMatch(/1 passed/);
+      });
+    }
+    if (how === 'cash') {
+      await test.step('영수증 합계가 틀리면 빨강', async () => {
+        await open(page, FRESH || PORT);
+        await page.goto('about:blank');
+        const got = await withBrokenReceipt((port) => replay(reply.path_id, port, false));
+        expect(got.code, got.out).toBe(1);
+        expect(got.out).toMatch(/receipt-totals[\s\S]*99,000/);
       });
     }
   });

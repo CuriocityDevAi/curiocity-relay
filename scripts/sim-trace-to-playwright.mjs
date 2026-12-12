@@ -211,16 +211,24 @@ async function waitShellReady(page) {
 }
 
 // 설계심이 이번 걸음에서 기록한 n번째 단계가 승인 때와 같은 앱 · 같은 요소 · 같은 화면인지 본다.
-async function onScreen(page, n, app, target, screen) {
+async function onScreen(page, n, app, target, screen, label = null) {
   // 주소로 적힌 화면은 매번 바뀌는 조각(숫자가 든 id)을 지우고 견준다.
   const stable = (s) => (s?.startsWith('/') ? s.replace(/[^/]*\\d[^/]*/g, '*') : s ?? null);
   await expect.poll(async () => {
     const s = await page.evaluate((i) => {
       const x = window.__shell_state__.steps[i];
-      return x ? { app: x.app, target: x.testid ?? x.selector, screen: x.screen ?? null } : null;
+      return x ? { app: x.app, target: x.testid ?? x.selector, screen: x.screen ?? null, label: x.label ?? null } : null;
     }, n - 1);
-    return s && { ...s, screen: stable(s.screen) };
-  }, { message: '#' + n + ' 걸은 화면', timeout: STEP_MS }).toEqual({ app, target, screen: stable(screen) });
+    return s && { ...s, screen: stable(s.screen), label: label === null ? null : noDigits(s.label) };
+  }, { message: '#' + n + ' 걸은 화면', timeout: STEP_MS }).toEqual({ app, target, screen: stable(screen), label });
+}
+// 버튼 글자의 숫자(주문 번호 · 남은 초)는 매번 바뀐다.
+const noDigits = (s) => String(s ?? '').replace(/\\d+/g, '#');
+
+// 승인할 때 없던 오류 문구가 걷는 동안 떴으면 빨강 (설계심이 화면마다 모은 것을 읽는다).
+async function noNewAlerts(page, known) {
+  const seen = await page.evaluate(() => Object.values(window.__shell_state__.stepAlerts).flat().map((a) => a.app + ' · ' + a.text));
+  expect(seen.map(noDigits).filter((t) => !known.includes(t)), '승인할 때 없던 오류 문구가 뜸').toEqual([]);
 }
 
 // "무엇이 보일 때까지" — 승인할 때 이 단계 뒤에 떠 있던 화면 주소가 될 때까지 기다린다 (매번 바뀌는 조각은 * 로 견준다).
@@ -329,7 +337,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, replay, port 
       ...together(before),
       ...again,
       `    ${action}`,
-      `    await onScreen(page, ${n}, ${jsString(s.app)}, ${testidExpr(s, digitAt.get(i))}, ${s.screen == null ? 'null' : jsString(s.screen)});`,
+      `    await onScreen(page, ${n}, ${jsString(s.app)}, ${testidExpr(s, digitAt.get(i))}, ${s.screen == null ? 'null' : jsString(s.screen)}${s.label && !s.private && (s.kind ?? 'click') === 'click' ? ', ' + jsString(s.label.replace(/\d+/g, '#')) : ''});`,
       ...together(after),
       '  });',
     ].join('\n');
@@ -340,6 +348,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, replay, port 
   blocks.push([
     "  await test.step('끝 · 확인한 값이 그대로인지 지켜보기', async () => {",
     `    await staysRight(page, END_WATCH_MS, ${watched(steps.length, { more: absent }).args});`,
+    ...(expected?.alerts ? [`    await noNewAlerts(page, [${expected.alerts.map((a) => jsString((a.app + ' · ' + a.text).replace(/\d+/g, '#'))).join(', ')}]);`] : []),
     '  });',
   ].join('\n'));
   if (absent.length) {
@@ -400,6 +409,7 @@ export function inspectScript(text) {
     screens: count(/^\s*await onScreen\(page, /gm),
     checks: count(/^\s*(await )?expect\(page\.frameLocator\(/gm),
     waits: count(/^\s*onPath\(page, /gm),
+    alertChecks: count(/^\s*await noNewAlerts\(page, /gm),
     endWatches: count(/^\s*await staysRight\(page, END_WATCH_MS, /gm),
     swallows: SWALLOWS.filter((re) => re.test(code)).map(String),
   };
@@ -420,6 +430,7 @@ export function checkSaved({ walked, steps, expected, spec }) {
   if (got.checks !== want) out.push(`정답 값 ${want} ≠ 대본의 검사 ${got.checks}`);
   const waits = steps.reduce((sum, s) => sum + (s?.wait_for ?? []).filter((w) => w.path).length, 0);
   if (got.waits !== waits) out.push(`화면 기다리기 ${waits} ≠ 대본의 기다리기 ${got.waits}`);
+  if (got.alertChecks !== (expected?.alerts ? 1 : 0)) out.push('새 오류 문구 검사가 대본에 없음');
   if (got.endWatches !== 1) out.push(`마지막에 지켜보는 검사가 ${got.endWatches}개 (1개여야 함)`);
   if (got.swallows.length) out.push(`실패를 삼키는 코드: ${got.swallows.join(' ')}`);
   return out;

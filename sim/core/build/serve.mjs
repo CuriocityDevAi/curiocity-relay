@@ -1089,6 +1089,8 @@ const server = http.createServer(async (req, res) => {
       if (!body?.expectedValues || typeof body.expectedValues !== 'object') throw new Error('정답 값이 같이 오지 않음');
       expected = { ...withValueTypes(scrubExpected(body.expectedValues)), path_id: pathId };
       if (replay) {
+        // 승인할 때 떠 있던 오류 문구 — 다시 걸을 때 여기 없는 오류가 뜨면 빨강이다.
+        expected.alerts = [...new Map((body.replay?.alerts ?? []).map((a) => [a.app + a.text, scrubJson({ app: a.app, text: a.text })])).values()];
         const paths = Object.fromEntries(rawTrace.map((s, i) => [s?.n ?? i + 1, s?.path]));
         const waits = scrubbedTrace.map((_, i) => waitsFor(scrubbedTrace, i, { paths, after: body.replay?.screens_after, expected }));
         scrubbedTrace.forEach((s, i) => { s.wait_for = waits[i]; });
