@@ -982,7 +982,7 @@ function renderSendStateBar() {
       ? new Date(state.sendSentAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
       : '';
     // 미보냄 말풍선이 있으면 "보내기 (N)" 으로 돌려놓는다 (보냄 ✓ 고정 금지).
-    const unsent = (state.bubbles || []).filter((b) => !b.sent && !state.sentBubbleIds?.has(b.id));
+    const unsent = walkRecord().bubbles.filter((b) => !b.sent && !state.sentBubbleIds?.has(b.id));
     if (allAcked) {
       return h('div', {
         class: 'tl-send-bar tl-send-oked',
@@ -1068,6 +1068,8 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
     const count = (kind) => grp.bubbles.filter((b) => kindOf(b) === kind).length;
     const hasBub = grp.bubbles.length > 0;
     const wrongN = count('wrong');
+    // 다른 화면 상자로 간 말풍선은 이 단계에 점을 찍지 않는다
+    const bubbledHere = (s) => bubbles.some((b) => b.step === s.n && (!b.screen_id || b.screen_id === grp.screenId));
 
     const items = buildBoxItems(grp.steps, allSteps, otherApps, screens);
     const rowEls = items.map((it) => {
@@ -1082,7 +1084,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
         const ns = it.steps.map((s) => s.n);
         const rng = ns.length === 1 ? String(ns[0]) : (Math.min(...ns) + '~' + Math.max(...ns));
         const btnText = (it.group?.name || '숫자 키') + ' (' + ns.length + '자리)';
-        const hasBubRow = it.steps.some((s) => bubbles.some((b) => b.step === s.n));
+        const hasBubRow = it.steps.some(bubbledHere);
         // data-testid-timeline-chip-batch: 기존 테스트 호환 (chip 기반 → box 기반 전환 후 연속성 보장).
         return h('div', {
           class: 'tl-box-step tl-box-step-numpad' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
@@ -1103,7 +1105,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
       // 일반 step — data-testid-timeline-chip: 기존 테스트 호환.
       const s = it.step;
       const btnLabel = buttonLabelForStep(screens, s);
-      const hasBubRow = bubbles.some((b) => b.step === s.n);
+      const hasBubRow = bubbledHere(s);
       return h('div', {
         class: 'tl-box-step' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
         'data-testid-tl-step': app.id + ':' + s.n,
@@ -1123,7 +1125,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
           onClick: () => {
             state.bubbleSidePanelStep = s.n;
             // M0-1207-G: 타임라인 ● → 첫 번째 해당 카드로 스크롤.
-            const bubForStep = (state.bubbles || []).find((b) => b.step === s.n);
+            const bubForStep = bubbles.find((b) => b.step === s.n);
             if (bubForStep) {
               const cardEl = document.getElementById('bubble-card-' + bubForStep.id);
               if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1148,7 +1150,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
       'data-screen-id': grp.screenId,
     }, [
       h('div', { class: 'tl-box-head' }, headChildren),
-      h('div', { class: 'tl-box-rows' }, rowEls.length > 0 ? rowEls : [h('div', { class: 'tl-box-step' }, [h('span', { class: 'tl-box-step-n' }, String(grp.bubbles[0]?.step ?? '')), h('span', { class: 'tl-box-step-btn' }, '화면 표시')])]),
+      h('div', { class: 'tl-box-rows' }, rowEls.length > 0 ? rowEls : [h('div', { class: 'tl-box-step' }, [h('span', { class: 'tl-box-step-btn', title: '누르지 않고 지나간 화면이라 단계 번호가 없어요' }, '화면 표시')])]),
     ]));
 
     if (gi < groups.length - 1) {
@@ -1604,12 +1606,9 @@ function renderTimeline() {
   }
 
   // M0-1207-A: 승인 대기 상태 — 마지막 history 항목에서 칩/말풍선 뽑아 화면에.
-  const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
-  const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
-  const isPending = !!(state.pathEnded && lastHist && Array.isArray(lastHist.steps) && lastHist.steps.length > 0);
-  const pendingBubs = isPending ? (Array.isArray(lastHist.bubbles) ? lastHist.bubbles : []) : [];
+  const { pending: isPending, steps: displaySteps, bubbles: walkBubs, evidence } = currentWalk();
   // M0-1207-R: 미보냄 말풍선 수 (확인창 뱃지용).
-  const unsentCount = pendingBubs.filter((b) => isJudged(b) && !b.sent).length;
+  const unsentCount = walkBubs.filter((b) => isJudged(b) && !b.sent).length;
 
   // M3-1212-E: 걷는 중이든 끝낸 뒤든 같은 종료 버튼 3개.
   const headRightBtns = renderEndButtons();
@@ -1624,9 +1623,6 @@ function renderTimeline() {
   // changePick 바로 아래에 드롭다운 메뉴 — position:relative 랩퍼로 placement.
   const changePickWrap = h('div', { class: 'timeline-change-pick-wrap' },
     changeMenu ? [changePick, changeMenu] : [changePick]);
-  const displaySteps = isPending ? lastHist.steps : state.steps;
-  const evidence = (isPending ? lastHist.evidence : null)
-    ?? { marks: state.stepMarks, changes: state.stepChanges, screens: state.stepScreenAfter, values: state.stepCandidateValues };
   const bubbleBtns = [
     h('button', {
       class: 'bubble-toggle' + (state.bubblesVisible ? ' on' : ''),
@@ -1642,13 +1638,13 @@ function renderTimeline() {
   const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
   const head = h('div', { class: 'map-head timeline-head' }, [
     headLeft,
-    renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence, currentWalk().bubbles),
+    renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence, walkBubs),
     h('div', { class: 'map-head-right timeline-head-right' }, [...bubbleBtns, ...headRightBtns, collapseBtn]),
   ]);
 
   if (!state.mapOpen) {
     const summary = isPending
-      ? '승인 대기 · 단계 ' + (lastHist ? lastHist.steps.length : 0) + '개'
+      ? '승인 대기 · 단계 ' + displaySteps.length + '개'
       : '단계 ' + state.steps.length + ' 개 걸음';
     return h('section', { class: 'map-wrap timeline-wrap', 'aria-label': '타임라인 · 접힘' }, [
       head,
@@ -1658,7 +1654,7 @@ function renderTimeline() {
 
   // M0-1207-A: 승인 대기 상태 → 마지막 history 칩을 그 자리에 (gray 톤).
   //   기록 중 상태 → 현재 steps 칩.
-  const displayBubs = !state.bubblesVisible ? [] : isPending ? pendingBubs : state.bubbles;
+  const displayBubs = state.bubblesVisible ? walkBubs : [];
   const isHistoric = isPending;
 
   const sendStateEl = renderSendStateBar();
@@ -2134,8 +2130,9 @@ function renderBubbleCardSection(displayBubs) {
     const normRect = px && view ? { x: px.x / view.w, y: px.y / view.h, w: px.w / view.w, h: px.h / view.h } : firstRectTarget?.normRect ?? px ?? null;
     const appId = (b.targets || [])[0]?.app ?? (state.appIds[0] ?? '');
     const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
-    const step = state.steps?.find((s) => s.n === b.step);
-    const screenName = step ? (screens.find((s) => s.id === step.screen && s.app === step.app)?.name ?? step.screen ?? '—') : '—';
+    const step = walkRecord().steps.find((s) => s.n === b.step);
+    // 말풍선의 화면 = 짚은 화면. 마지막으로 누른 단계의 화면은 이미 지나간 화면일 수 있다.
+    const screenName = screens.find((s) => s.id === b.screen_id)?.name ?? (step ? (screens.find((s) => s.id === step.screen && s.app === step.app)?.name ?? step.screen ?? '—') : '—');
     const stepN = b.step ?? '—';
     const targetNames = (b.targets || []).map(targetLabel).filter(Boolean).join(', ');
 
@@ -2326,7 +2323,7 @@ function renderBubbleCardSection(displayBubs) {
 // M0-1207-G: 말풍선 썸네일 크게 보기 라이트박스.
 function renderBubbleLightbox() {
   if (!state.lightboxBubbleId) return null;
-  const b = state.bubbles?.find((x) => x.id === state.lightboxBubbleId);
+  const b = walkRecord().bubbles.find((x) => x.id === state.lightboxBubbleId);
   const shotInfo = (state.bubbleShots || {})[state.lightboxBubbleId] ?? null;
   if (!b || !shotInfo) return null;
   return h('div', {

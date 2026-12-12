@@ -119,27 +119,83 @@ function resizeSelection(by) {
   if (last && last.kind !== 'screen') frameRefs[last.app]?.iframe?.contentWindow.postMessage({ type: 'sim:resize-sel', by }, '*');
 }
 
-// ─────────────────── 종료 3버튼 ───────────────────
-// 지금 다루는 경로: 끝냈지만 아직 안 정한 경로가 있으면 그것, 없으면 걷는 중인 경로.
+// ─────────────────── 지금 다루는 경로 (M3-1212-G) ───────────────────
+// 경로는 늘 하나다: 끝냈지만 아직 안 정한 경로가 있으면 그것, 없으면 걷는 중인 경로.
+// 단계와 말풍선을 읽고 쓰는 곳은 모두 walkRecord() 를 거친다 — 목록이 둘이면 말풍선이 한쪽에서 빠진다.
+function pendingRecord() {
+  const hist = state.pathEnded ? _lastApprovalHist() : null;
+  if (!hist?.steps?.length) return null;
+  hist.bubbles ??= [];
+  return hist;
+}
+const walkRecord = () => pendingRecord() ?? state;
+
+// 경로 기록의 근거 이름 → 걷는 중일 때의 state 이름
+const EVIDENCE = {
+  values: 'stepCandidateValues', alerts: 'stepAlerts', shots: 'stepShots',
+  marks: 'stepMarks', changes: 'stepChanges', screens: 'stepScreenAfter',
+};
+const liveEvidence = () => Object.fromEntries(Object.entries(EVIDENCE).map(([name, key]) => [name, state[key]]));
+
 function currentWalk() {
-  const hist = isPendingForCards() ? _lastApprovalHist() : null;
-  return hist ? { pending: true, steps: hist.steps, bubbles: [...(hist.bubbles ?? []), ...lateBubbles()], evidence: hist.evidence ?? {} } : {
-    pending: false, steps: state.steps, bubbles: state.bubbles,
-    evidence: {
-      values: state.stepCandidateValues, alerts: state.stepAlerts, shots: state.stepShots,
-      marks: state.stepMarks, changes: state.stepChanges, screens: state.stepScreenAfter,
-    },
-  };
+  const { steps, bubbles, evidence } = walkRecord();
+  const pending = !!pendingRecord();
+  return { pending, steps, bubbles, evidence: pending ? evidence ?? {} : liveEvidence() };
 }
 
-// 끝낸 뒤 새로 걷기 전에 단 말풍선 — 끝낸 경로의 것이다.
-const lateBubbles = () => (state.steps.length === 0 ? state.bubbles : []);
-function adoptLateBubbles() {
-  const hist = isPendingForCards() ? _lastApprovalHist() : null;
-  if (!hist || lateBubbles().length === 0) return;
-  hist.bubbles = [...(hist.bubbles ?? []), ...state.bubbles];
-  state.bubbles = [];
+// 종료를 취소하고 더 걸으면 끝내지 않은 것이다 — 같은 경로를 이어 걷는다 (단계 번호·말풍선·근거 그대로).
+// 새로고침 뒤 되살린 경로였으면 true.
+function resumeWalk() {
+  const hist = pendingRecord();
+  state.pathEnded = false;
+  if (!hist) return false;
+  popRecord();
+  Object.assign(state, { steps: hist.steps, bubbles: hist.bubbles, armed: null });
+  for (const [name, key] of Object.entries(EVIDENCE)) state[key] = hist.evidence?.[name] ?? {};
+  return !!hist.restored;
 }
+function popRecord() {
+  const list = state.pathHistory?.[state.pathId];
+  if (!Array.isArray(list)) return;
+  list.pop();
+  if (list.length === 0) delete state.pathHistory[state.pathId];
+}
+
+// 종료 팝업이 떠 있는 동안에는 경로가 바뀌지 않는다.
+const isDeciding = () => !!(state.failPanel || state.approvalPanel?.open || state.unsentApproveConfirm);
+
+// ─────────────────── 새로고침해도 말풍선이 남게 (M3-1212-G) ───────────────────
+// 말풍선이 달린 경로만 이 브라우저에 적어 둔다. 앱 화면은 새로고침하면 처음으로 돌아가므로 "끝낸 경로"로 되살린다.
+const WALK_STORAGE = '__shell_walk__';
+let _walkRestored = false; // 되살리기 전에 그리면 빈 경로가 저장된 것을 덮는다
+function persistWalk() {
+  if (!_walkRestored) return;
+  const { steps, bubbles, evidence } = currentWalk();
+  try {
+    if (bubbles.length === 0) { window.localStorage.removeItem(WALK_STORAGE); return; }
+    const walk = { pathId: state.pathId, steps, bubbles, bubbleShots: state.bubbleShots, sentBubbleIds: [...state.sentBubbleIds] };
+    try {
+      window.localStorage.setItem(WALK_STORAGE, JSON.stringify({ ...walk, evidence: { ...evidence, shots: {} } })); // 단계 사진은 저장 한도를 넘는다
+    } catch (_) {
+      window.localStorage.setItem(WALK_STORAGE, JSON.stringify(walk));
+    }
+  } catch (e) { console.warn('[shell] 경로 임시 저장 실패', e.message); }
+}
+function restoreWalk() {
+  _walkRestored = true;
+  let walk = null;
+  try { walk = JSON.parse(window.localStorage.getItem(WALK_STORAGE)); } catch (_) {}
+  if (!walk?.bubbles?.length || !state.paths.some((p) => p.id === walk.pathId)) return;
+  Object.assign(state, { pathId: walk.pathId, bubbleShots: walk.bubbleShots ?? {}, sentBubbleIds: new Set(walk.sentBubbleIds) });
+  if (walk.steps.length === 0) state.bubbles = walk.bubbles;
+  else {
+    state.pathHistory[walk.pathId] = [{ endedAt: Date.now(), savedAs: '미승인', steps: walk.steps, bubbles: walk.bubbles, evidence: walk.evidence ?? {}, restored: true }];
+    state.pathEnded = true;
+  }
+  _showPathToast('새로고침 전 경로를 되살렸어 · 말풍선 ' + walk.bubbles.length + '개');
+}
+
+// ─────────────────── 종료 3버튼 ───────────────────
 
 // "틀림 2개 · 바꿀 곳 1개" — 정답지가 되면 안 되는 말풍선 수. 없으면 빈 글자.
 function judgedCountText(bubbles) {
@@ -162,15 +218,12 @@ function renderEndButtons() {
     btn(fail ? 'muted' : 'pass', '통과로 종료', {
       [walk.pending ? 'data-testid-timeline-approve' : 'data-testid-end-path']: walk.pending ? '1' : 'end-path-btn',
       'data-unsent-count': String(walk.bubbles.filter((b) => isJudged(b) && !b.sent).length),
-      onClick: () => {
-        if (!walk.pending) endPath({ save: true, savedAs: '미승인' });
-        openUnsentApproveConfirm();
-      },
+      onClick: () => openUnsentApproveConfirm(),
     }),
     btn(fail ? 'fail' : '', '실패로 종료', { 'data-testid-end-fail': fail ? 'default' : '1', onClick: () => openFailPanel() }),
     btn('', '버리기', {
       [walk.pending ? 'data-testid-timeline-discard' : 'data-testid-reset-path']: walk.pending ? '1' : 'reset-path-btn',
-      onClick: () => (walk.pending ? discardPath() : resetPath()),
+      onClick: () => discardPath(),
     }),
   ];
 }
@@ -293,8 +346,8 @@ function renderFailPanel() {
 async function saveFailure() {
   const panel = state.failPanel;
   if (!panel || panel.submitting) return;
-  adoptLateBubbles();
   const walk = currentWalk();
+  if (state.sendState === 'sending') { panel.error = STILL_SENDING; render(); return; }
   const anyChange = walk.bubbles.some((b) => kindOf(b) === 'change');
   panel.submitting = true;
   panel.error = null;
@@ -315,22 +368,46 @@ async function saveFailure() {
     return;
   }
   state.failPanel = null;
-  if (!walk.pending) endPath({ save: false });
-  dropEndedPath();
+  dropWalk();
   _showPathToast('오답지에 저장했어 · ' + (r.pushed === false ? '올리기 대기 중' : '오케에게 보냄 ✓'));
 }
 
-// 끝낸 경로의 처리가 끝났다 (승인·실패 저장·버리기) — 기록에서 빼고 새로 걸을 준비.
-function dropEndedPath() {
-  const list = state.pathHistory?.[state.pathId];
-  if (Array.isArray(list)) {
-    list.pop();
-    if (list.length === 0) delete state.pathHistory[state.pathId];
-  }
+// 보내는 중인 말풍선을 또 보내면 저장소에 두 장이 된다.
+const STILL_SENDING = '말풍선을 보내는 중이에요. 잠시 뒤 다시 눌러 주세요';
+
+// 경로의 처리가 끝났다 (승인·실패 저장·버리기) — 기록에서 빼고, 화면을 처음으로 돌려 새로 걸을 준비.
+// 이 경로에 딸린 것(말풍선·쓰던 글·되돌리기)은 다음 경로로 넘어가지 않는다.
+function dropWalk() {
+  if (!pendingRecord()) endPath();
+  popRecord();
+  state.bubbles = [];
+  state.sel = [];
   state.approved = false;
   state.pathEnded = false;
-  state.armed = null;
+  state.undoBubble = null;
+  state.editingBubbleId = null;
+  state.editDraft = '';
+  state.bubbleShots = {};
+  state._pendingSelShot = null;
+  resetDraft();
   resetSendState();
+  remountFrames();
+}
+
+// 버리기 — 말풍선이 있으면 몇 개가 같이 사라지는지 먼저 묻는다.
+function discardPath() {
+  saveBubble(); // 쓰던 말풍선도 세어서 묻는다
+  const walk = currentWalk();
+  if (walk.steps.length === 0) return;
+  const n = walk.bubbles.length;
+  const sent = walk.bubbles.filter((b) => b.sent).length;
+  const lines = [
+    walk.pending ? '이 경로를 버릴까?' : '이번 기록을 지우고 처음부터 다시 할까?',
+    n ? '말풍선 ' + n + '개도 함께 버려요.' + (sent ? ' (오케에게 보낸 ' + sent + '개는 오케에게 남아요)' : '') + ' 남기려면 [취소]를 누르고 [실패로 종료]를 눌러 주세요.' : null,
+  ].filter(Boolean);
+  if ((n || !walk.pending) && !window.confirm(lines.join('\n'))) return;
+  dropWalk();
+  _showPathToast('버림');
 }
 
 // ─────────────────── 경로 목록 (정답지 / 오답지) ───────────────────

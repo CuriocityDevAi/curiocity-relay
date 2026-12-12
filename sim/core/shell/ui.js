@@ -159,7 +159,7 @@ function renderSentBubbles() {
 //   내부 셀렉터 `bubble-edit-ta-${id}` · data-testid-bubble-edit · data-testid-bubble-del
 //   은 기존 이름 그대로 유지 (E 회귀 스펙 셀렉터).
 function renderBubbleSidePanel(stepN) {
-  const stepBubs = state.bubbles.filter((b) => b.step === stepN);
+  const stepBubs = walkRecord().bubbles.filter((b) => b.step === stepN);
   const rows = stepBubs.map((b) => {
     const statusText = b.send_failed
       ? '못 보냄 — 채널 push 실패'
@@ -248,7 +248,7 @@ function renderBubbleSidePanel(stepN) {
 function renderSummary(_stepBubs) {
   // V-1 (M3-1202-D): 말풍선 pane 은 사이드 패널(renderBubbleSidePanel) 로 이관.
   //   하단 요약은 "오케 정리 · 바뀐 점" 만 남겨 둔다.
-  const oke = state.bubbles.filter((b) => b.dirty || !b.sent);
+  const oke = walkRecord().bubbles.filter((b) => b.dirty || !b.sent);
   return h('section', { class: 'summary', 'aria-label': '이 단계 정리' }, [
     h('div', { class: 'summary-pane' }, [
       h('div', { style: 'font-size:12px;font-weight:700' }, '오케 정리 · 바뀐 점'),

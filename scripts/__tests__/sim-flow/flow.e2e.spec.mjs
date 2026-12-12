@@ -9,9 +9,9 @@ import { execFileSync } from 'node:child_process';
 
 const CHANNEL = process.env.SIM_CHANNEL_DIR;
 const SHOTS = process.env.SHOT_DIR;
-const PHONE = '1355550142'; // 시험 DB 에만 있는 번호 (앞 08 은 키패드가 채움)
+const PHONE = '1355550' + String(Date.now()).slice(-3); // 돌릴 때마다 새 번호 = 첫 방문 화면을 지난다 (앞 08 은 키패드가 채움)
 
-let pos, cd, errors;
+let pos, cd, errors, dialogs, dialogAnswer;
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const tid = (page, name, value) => page.locator(value === undefined ? `[data-testid-${name}]` : `[data-testid-${name}="${value}"]`);
 const card = () => pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
@@ -40,7 +40,9 @@ test.beforeAll(() => { if (!CHANNEL || /curiocity-live/.test(CHANNEL)) throw new
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => d.accept());
+  dialogs = [];
+  dialogAnswer = true;
+  page.on('dialog', (d) => { dialogs.push(d.message()); return dialogAnswer ? d.accept() : d.dismiss(); });
   await page.goto('/');
   pos = page.frameLocator('#frame-pos');
   cd = page.frameLocator('#frame-cd');
@@ -105,19 +107,25 @@ test('안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 �
   await expect.poll(async () => (await shellState(page, 'sel'))[0]?.testid).toBe('confirm-panel');
   await tid(page, 'bubble-narrower').click();
   await expect.poll(async () => (await shellState(page, 'sel'))[0]?.label).toBe('Current balance');
-  // 고른 박스 = 파란 굵은 테두리(축소돼도 3px) + 바로 아래 한 줄 (시안 Main)
+  // 고른 박스 = 파란 굵은 테두리(축소돼도 3px) + 바로 옆 한 줄 (시안 Main)
   const picked = page.locator('section.frame[data-app="cd"] .name-label');
   await expect(picked).toHaveText('선택됨: Current balance 박스 (패널 전체가 아니라 이 박스만)');
   const ring = await cd.locator('#__sim_overlay__ > div').evaluate((el) => {
     const scale = window.frameElement.getBoundingClientRect().width / window.innerWidth;
     const frame = window.frameElement.getBoundingClientRect();
-    return { color: getComputedStyle(el).outlineColor, width: parseFloat(getComputedStyle(el).outlineWidth) * scale, bottom: frame.top + el.getBoundingClientRect().bottom * scale };
+    const r = el.getBoundingClientRect();
+    return { color: getComputedStyle(el).outlineColor, width: parseFloat(getComputedStyle(el).outlineWidth) * scale, box: { x: frame.x + r.x * scale, y: frame.y + r.y * scale, width: r.width * scale, height: r.height * scale } };
   });
   expect(ring.color).toBe('rgb(31, 63, 174)');
   expect(ring.width).toBeGreaterThan(2.4);
-  const gap = (await picked.boundingBox()).y - ring.bottom;
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThan(16);
+  // 이름표는 박스 바로 옆이되 손님 화면의 버튼을 덮지 않는다
+  const tag = await picked.boundingBox();
+  const box = ring.box;
+  expect(Math.max(tag.x - (box.x + box.width), box.x - (tag.x + tag.width), tag.y - (box.y + box.height), box.y - (tag.y + tag.height))).toBeLessThan(16);
+  for (const button of [cd.getByText(/Yes, that.s me/), cd.getByText('Change number')]) {
+    const at = await button.first().boundingBox();
+    expect(tag.x + tag.width <= at.x || at.x + at.width <= tag.x || tag.y + tag.height <= at.y || at.y + at.height <= tag.y).toBe(true);
+  }
   expect(await shellState(page, 'sel')).toHaveLength(1);
   expect((await shellState(page, 'steps')).length).toBe(steps); // 고르는 동작은 단계가 아니다
 
@@ -126,6 +134,9 @@ test('안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 �
   await shot(page, 'impl-main-typing');
   await tid(page, 'bubble-popover-save').click();
   await expect(tid(page, 'tl-box-bubble', 'cd:cd.confirm')).toHaveText('틀림 1');
+  await expect(page.locator('.bc-screen')).toHaveText('번호 확인'); // 팝오버·타임라인과 같은 이름
+  const numbers = await page.locator('.tl-box-step-n').allTextContents();
+  expect(numbers.filter((n, i) => numbers.indexOf(n) !== i)).toEqual([]); // 같은 단계가 두 번 나오지 않는다
   await expect(tid(page, 'end-note')).toContainText('말풍선이 1개 달려 있어 기본값이 "실패로 종료"예요');
   await expect(tid(page, 'tl-flow')).toHaveText(/^판매 → 장바구니 → .*번호 입력 → (첫 방문 확인 → )?번호 확인 · 합계 /);
   await expect(tid(page, 'end-fail', 'default')).toBeVisible();
@@ -316,9 +327,7 @@ test('경로를 끝낸 뒤에 단 말풍선도 그 경로의 것 → 흐림 · �
   await expect(tid(page, 'ap-judged')).toHaveCount(0);
   await expect(page.locator('.ap-foot .ap-approve')).toHaveCount(1);
   await tid(page, 'ap-cancel').click();
-  await card().waitFor();
-  await page.waitForTimeout(1500);
-  await addBubble(page, { text: '끝낸 뒤 발견' });
+  await addBubble(page, { text: '끝낸 뒤 발견', on: detail() });
   await expectMuted(page);
   await tid(page, 'timeline-approve').click();
   await tid(page, 'unsent-confirm-send').click();
@@ -378,4 +387,283 @@ test('1440×900: QRIS 한 바퀴를 걸어도 타임라인 카드 위·아래가
   await shot(page, 'impl-timeline-1440x900');
   expect(boxes.length).toBeGreaterThanOrEqual(4);
   expect(boxes.filter((b) => b.above > 0 || b.below > 0 || b.hidden > 1)).toEqual([]);
+});
+
+// ─────────────── M3-1212-G: 상태 표 — {경로 상태 6} × {동작 9} (PR #259 리뷰 R0-1212-P) ───────────────
+// 불변식: ① 틀림·바꾸기 말풍선이 있으면 [통과로 종료]는 흐리고 팝업이 경고한다
+//         ② 승인된 path.json 의 bubble_ids = 그 경로에 달린 말풍선 전부
+//         ③ 말풍선은 조용히 사라지거나 다른 경로로 넘어가지 않는다
+const detail = () => pos.getByTestId('product-detail-add-to-cart');
+const walkNow = (page) => page.evaluate(() => {
+  const w = window.currentWalk();
+  return { pending: w.pending, steps: w.steps.length, texts: w.bubbles.map((b) => b.text), judged: w.bubbles.filter((b) => b.kind !== 'tool').length };
+});
+// ①③ 지금 경로의 말풍선이 정확히 texts 이고, 버튼·안내 줄·카드·타임라인이 같은 경로를 가리킨다.
+async function holds(page, texts) {
+  await expect.poll(async () => (await walkNow(page)).texts).toEqual(texts);
+  const walk = await walkNow(page);
+  await expect(page.locator('.bc-text')).toHaveText(texts);
+  await expect(tid(page, 'end-note')).toHaveAttribute('data-testid-end-note', String(walk.judged));
+  await expect(passButton(page)).toHaveClass(walk.judged ? /muted/ : /pass/);
+  if (walk.steps === 0) await expect(passButton(page)).toBeDisabled();
+  return walk;
+}
+async function openPass(page) {
+  const { judged } = await walkNow(page);
+  await passButton(page).click();
+  await expect(tid(page, 'unsent-confirm').or(tid(page, 'ap-backdrop')).first()).toBeVisible();
+  if (await tid(page, 'unsent-confirm').isVisible()) await tid(page, 'unsent-confirm-send').click();
+  await expect(tid(page, 'ap-backdrop')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.ap-loading')).toHaveCount(0);
+  await expect(tid(page, 'ap-judged')).toHaveCount(judged ? 1 : 0);
+}
+// ② 열린 승인 팝업에서 일부러 승인 → 저장된 기록에 말풍선이 빠짐없이 · 다음 경로는 비어 있다.
+async function approveAll(page, texts) {
+  const { steps } = await walkNow(page);
+  const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
+  await tid(page, 'ap-approve').click();
+  expect((await (await saved).json()).ok).toBe(true);
+  await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  const meta = read('paths', await shellState(page, 'pathId'), 'path.json');
+  expect(meta.step_count).toBe(steps);
+  expect(meta.bubble_ids.map((id) => read('bubbles', id + '.json').text).sort()).toEqual([...texts].sort());
+  await holds(page, []);
+}
+async function finish(page, texts) {
+  await holds(page, texts);
+  await openPass(page);
+  await approveAll(page, texts);
+}
+async function saveFail(page, texts) {
+  await tid(page, 'fp-save').click();
+  await expect(tid(page, 'fail-panel')).toHaveCount(0, { timeout: 30_000 });
+  expect(lastCase().bubbles.map((b) => b.text)).toEqual(texts);
+  await holds(page, []);
+}
+const discardButton = (page) => page.locator('.end-btn', { hasText: '버리기' });
+const ready = async (page) => { await card().waitFor({ timeout: 45_000 }); await page.waitForTimeout(1500); };
+
+const OLD = '먼저 단 틀림';
+const STATES = {
+  '걷는 중': async (page) => { await oneStep(page); await addBubble(page, { text: OLD, on: detail() }); },
+  '끝냄(팝업 열림)': async (page) => { await STATES['걷는 중'](page); await openPass(page); },
+  '끝냄(팝업 취소)': async (page) => { await STATES['끝냄(팝업 열림)'](page); await tid(page, 'ap-cancel').click(); },
+  '승인됨': async (page) => { await STATES['끝냄(팝업 열림)'](page); await approveAll(page, [OLD]); await ready(page); },
+  '실패 저장됨': async (page) => { await STATES['걷는 중'](page); await tid(page, 'end-fail').click(); await saveFail(page, [OLD]); await ready(page); },
+  '버림': async (page) => { await STATES['걷는 중'](page); await discardButton(page).click(); await holds(page, []); await ready(page); },
+};
+const bubbleAction = (kind) => ({
+  open: async (page) => { await addBubble(page, { kind, text: '새 ' + kind, on: detail() }); await finish(page, [OLD, '새 ' + kind]); },
+  // 걷기 전에 단 말풍선은 이제 걸을 경로의 것 — 앞 경로 것은 안 섞인다
+  done: async (page) => { await addBubble(page, { kind, text: '새 ' + kind }); await holds(page, ['새 ' + kind]); await oneStep(page); await finish(page, ['새 ' + kind]); },
+});
+// open = 걷는 중 · 끝냄(팝업 취소) / done = 승인됨 · 실패 저장됨 · 버림 (새 경로, 단계 0)
+const ACTIONS = {
+  '화면 클릭': {
+    open: async (page) => {
+      const before = await walkNow(page);
+      await detail().click();
+      await expect.poll(async () => (await walkNow(page)).steps).toBe(before.steps + 1);
+      expect((await walkNow(page)).pending).toBe(false);
+      await expect(tid(page, 'tl-step', 'pos:2')).toBeVisible();
+      await finish(page, [OLD]);
+    },
+    done: async (page) => { await oneStep(page); expect((await holds(page, [])).steps).toBe(1); await finish(page, []); },
+  },
+  '틀림 말풍선': bubbleAction('wrong'),
+  '화면 바꾸기 말풍선': bubbleAction('change'),
+  '도구 말풍선': bubbleAction('tool'),
+  '보내기': {
+    open: async (page) => {
+      await addBubble(page, { text: '보낼 것', on: detail() });
+      const count = ls('bubbles').length;
+      const unsent = await page.evaluate(() => window.currentWalk().bubbles.filter((b) => !b.sent).length);
+      await page.locator('#btn-send').click();
+      await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
+      expect(ls('bubbles')).toHaveLength(count + unsent);
+      await finish(page, [OLD, '보낼 것']);
+      expect(ls('bubbles')).toHaveLength(count + unsent); // 승인하며 두 번 보내지 않는다
+    },
+    done: async (page) => { const count = ls('bubbles').length; await page.locator('#btn-send').click({ force: true }); await page.waitForTimeout(800); expect(ls('bubbles')).toHaveLength(count); await holds(page, []); },
+  },
+  '통과로 종료': {
+    open: (page) => finish(page, [OLD]),
+    done: async (page) => { await expect(passButton(page)).toBeDisabled(); await holds(page, []); },
+  },
+  '실패로 종료': {
+    open: async (page) => { const before = expectedFiles(); await holds(page, [OLD]); await tid(page, 'end-fail').click(); await saveFail(page, [OLD]); expect(expectedFiles()).toEqual(before); },
+    done: async (page) => { await expect(tid(page, 'end-fail')).toBeDisabled(); await holds(page, []); },
+  },
+  '버리기': {
+    open: async (page) => {
+      dialogAnswer = false;
+      await discardButton(page).click();
+      expect(dialogs.at(-1)).toContain('말풍선 1개도 함께 버려요');
+      await holds(page, [OLD]); // 취소하면 그대로
+      dialogAnswer = true;
+      await discardButton(page).click();
+      await holds(page, []);
+      await ready(page);
+      await oneStep(page);
+      await holds(page, []); // 다음 경로로 안 넘어간다
+    },
+    done: async (page) => { await expect(discardButton(page)).toBeDisabled(); await holds(page, []); },
+  },
+  '새로고침': {
+    open: async (page) => { await page.reload(); await ready(page); expect((await holds(page, [OLD])).steps).toBe(1); await finish(page, [OLD]); },
+    done: async (page) => { await page.reload(); await ready(page); expect((await holds(page, [])).steps).toBe(0); },
+  },
+};
+// 팝업이 열려 있으면 뒤 화면은 못 누른다 — 누르면 팝업만 닫히고 경로와 말풍선은 그대로.
+async function behindPopup(page, target, opts) {
+  const before = await walkNow(page);
+  const at = await target.boundingBox();
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  if (opts?.shift) await page.keyboard.down('Shift');
+  await page.mouse.down();
+  await page.mouse.up();
+  if (opts?.shift) await page.keyboard.up('Shift');
+  await page.waitForTimeout(800);
+  expect(await walkNow(page)).toEqual(before);
+  expect(await shellState(page, 'sel')).toHaveLength(0);
+  if (await tid(page, 'ap-backdrop').isVisible()) await tid(page, 'ap-cancel').click();
+  await finish(page, [OLD]);
+}
+const POPUP = {
+  '화면 클릭': async (page) => {
+    // 앱이 늦게 보낸 클릭도 경로를 바꾸지 않는다
+    await page.evaluate(() => window.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'late', selector: 'x', name: 'late' }, '*'));
+    await page.waitForTimeout(300);
+    expect((await walkNow(page)).steps).toBe(1);
+    await behindPopup(page, page.locator('#frame-pos'));
+  },
+  '틀림 말풍선': (page) => behindPopup(page, page.locator('#frame-pos'), { shift: true }),
+  '화면 바꾸기 말풍선': (page) => behindPopup(page, page.locator('#frame-cd'), { shift: true }),
+  '도구 말풍선': (page) => behindPopup(page, page.locator('#btn-screen-pos')),
+  '보내기': (page) => behindPopup(page, page.locator('#btn-send')),
+  '통과로 종료': (page) => approveAll(page, [OLD]),
+  '실패로 종료': async (page) => { await tid(page, 'ap-to-fail').click(); await saveFail(page, [OLD]); },
+  '버리기': (page) => behindPopup(page, discardButton(page)),
+  '새로고침': (page) => ACTIONS['새로고침'].open(page),
+};
+for (const state of Object.keys(STATES)) {
+  for (const action of Object.keys(ACTIONS)) {
+    test(`상태 표 · ${state} × ${action}`, async ({ page }) => {
+      await STATES[state](page);
+      if (state === '끝냄(팝업 열림)') await POPUP[action](page);
+      else await ACTIONS[action][/^(걷는|끝냄)/.test(state) ? 'open' : 'done'](page);
+    });
+  }
+}
+
+// 리뷰가 새는 것을 재현한 두 순서 — 끝낼 때는 말풍선이 없었다.
+const endThenCancel = async (page) => { await oneStep(page); await openPass(page); await tid(page, 'ap-cancel').click(); };
+test('F1 끝낸 뒤 말풍선 → 더 걷기 → 통과 버튼이 계속 흐리고 승인 기록에 말풍선이 남는다', async ({ page }) => {
+  await endThenCancel(page);
+  await addBubble(page, { text: 'F1', on: detail() });
+  await expectMuted(page);
+  await detail().click();
+  await expect.poll(async () => (await walkNow(page)).steps).toBe(2);
+  await expectMuted(page);
+  await finish(page, ['F1']);
+});
+test('F2 끝낸 뒤 더 걷기 → 말풍선 → 통과 버튼이 흐리고 승인 기록에 말풍선이 남는다', async ({ page }) => {
+  await endThenCancel(page);
+  await detail().click();
+  await expect.poll(async () => (await walkNow(page)).steps).toBe(2);
+  await addBubble(page, { text: 'F2', on: pos.getByTestId('cart-pay') });
+  await expectMuted(page);
+  await finish(page, ['F2']);
+});
+
+test('쓰다 만 말풍선이 있는 채로 통과로 종료 → 먼저 달리고 막는다 · 끝낸 뒤에도 같다', async ({ page }) => {
+  await oneStep(page);
+  for (const text of ['쓰던 것 1', '쓰던 것 2']) {
+    await detail().click({ modifiers: ['Shift'] });
+    await page.locator('#draft-popover').fill(text);
+    await passButton(page).click();
+    await expect(tid(page, 'unsent-confirm')).toBeVisible();
+    await tid(page, 'unsent-confirm-cancel').click();
+  }
+  await finish(page, ['쓰던 것 1', '쓰던 것 2']);
+});
+
+test('새로고침 → 이어 걷고 → 말풍선 더 달아도 한 경로 · 새로고침한 자리가 기록에 남는다', async ({ page }) => {
+  await oneStep(page);
+  await addBubble(page, { text: '새로고침 전', on: detail() });
+  await page.reload();
+  await ready(page);
+  await expect(tid(page, 'path-toast')).toContainText('말풍선 1개');
+  await oneStep(page);
+  await addBubble(page, { text: '새로고침 뒤', on: detail() });
+  expect((await holds(page, ['새로고침 전', '새로고침 뒤'])).steps).toBe(2);
+  expect((await shellState(page, 'steps')).map((s) => !!s.after_reload)).toEqual([false, true]);
+  await finish(page, ['새로고침 전', '새로고침 뒤']);
+});
+
+test('보내는 중에 버리거나 끝내도 → 답이 다음 경로에 섞이지 않고 · 두 번 보내지 않는다', async ({ page }) => {
+  let release;
+  const hold = () => page.route('**/sim/inbox', async (route) => { if (!route.request().postData().includes('"bubbles"')) return route.continue(); await new Promise((r) => { release = r; }); await route.continue(); }, { times: 1 });
+  // 보내는 중 버리기 → 다음 경로의 1번 말풍선이 "이미 보냄"으로 걸러지지 않는다
+  await oneStep(page);
+  await addBubble(page, { text: '버릴 것', on: detail() });
+  await hold();
+  await page.locator('#btn-send').click();
+  await expect.poll(() => !!release).toBe(true);
+  await discardButton(page).click();
+  await ready(page);
+  await oneStep(page);
+  await addBubble(page, { text: '다음 경로', on: detail() });
+  const count = ls('bubbles').length;
+  release(); release = null;
+  await expect.poll(() => ls('bubbles').length, { timeout: 30_000 }).toBe(count + 1);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.currentWalk().bubbles.map((b) => b.sent))).toEqual([false]);
+  // 보내는 중 통과로 종료 → 기다리라고 하고, 답이 오면 같은 말풍선이 "보냄"이 된다
+  await hold();
+  await page.locator('#btn-send').click();
+  await expect.poll(() => !!release).toBe(true);
+  await passButton(page).click();
+  await tid(page, 'unsent-confirm-send').click();
+  await expect(tid(page, 'unsent-confirm')).toContainText('보내는 중');
+  release();
+  await expect.poll(() => page.evaluate(() => window.currentWalk().bubbles.map((b) => b.sent)), { timeout: 30_000 }).toEqual([true]);
+  await tid(page, 'unsent-confirm-cancel').click();
+  await finish(page, ['다음 경로']);
+  expect(ls('bubbles')).toHaveLength(count + 2);
+});
+
+test('보낸 말풍선을 지우고 새로 달면 새 번호 → 안 보낸 말풍선으로 센다', async ({ page }) => {
+  await oneStep(page);
+  await addBubble(page, { text: '지울 것', on: detail() });
+  await page.locator('#btn-send').click();
+  await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
+  await tid(page, 'bc-del').click();
+  await page.waitForTimeout(5500); // 되돌리기 시간이 지난 뒤
+  await addBubble(page, { text: '새로 단 것', on: detail() });
+  await finish(page, ['새로 단 것']);
+});
+
+test('지운 말풍선의 되돌리기는 경로를 버리면 같이 끝난다 → 다음 경로로 안 넘어간다', async ({ page }) => {
+  await oneStep(page);
+  await addBubble(page, { text: '지웠다 되돌릴 것', on: detail() });
+  await tid(page, 'bc-del').click();
+  await expect(tid(page, 'undo-toast')).toBeVisible();
+  await discardButton(page).click();
+  await expect(tid(page, 'undo-toast')).toHaveCount(0);
+  await holds(page, []);
+});
+
+test('승인 저장 중에는 팝업이 안 닫힌다 → 그 사이 경로가 바뀌지 않는다', async ({ page }) => {
+  await oneStep(page);
+  await openPass(page);
+  let release;
+  await page.route('**/sim/approvals', async (route) => { await new Promise((r) => { release = r; }); await route.continue(); }, { times: 1 });
+  await tid(page, 'ap-approve').click();
+  await expect.poll(() => !!release).toBe(true);
+  await tid(page, 'ap-cancel').click();
+  await expect(tid(page, 'ap-backdrop')).toBeVisible();
+  release();
+  await expect(tid(page, 'ap-backdrop')).toHaveCount(0, { timeout: 30_000 });
+  await holds(page, []);
 });
