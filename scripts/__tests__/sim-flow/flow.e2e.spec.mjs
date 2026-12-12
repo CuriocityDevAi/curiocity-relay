@@ -369,7 +369,7 @@ test('⌘A 로 승인을 걸어 둔 뒤 틀림을 달면 대기가 풀린다', a
 
 for (const kind of ['wrong', 'change']) {
   test(`nit1 · 단계 0 + ${kind} 말풍선에서 ⌘A → Enter 로 승인 팝업이 안 열린다`, async ({ page }) => {
-    await addBubble(page, { kind, text: '걷기 전', on: detail() });
+    await addBubble(page, { kind, text: '걷기 전' });
     await expect(passButton(page)).toBeDisabled();
     await page.keyboard.press('Meta+a');
     expect(await shellState(page, 'armed')).toBeNull();
