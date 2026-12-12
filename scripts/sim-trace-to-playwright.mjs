@@ -1,239 +1,368 @@
 #!/usr/bin/env node
 // scripts/sim-trace-to-playwright.mjs
-// 설계심 v-lite R3 §[REQ 1·R3] — 승인된 경로 trace 를 Playwright 회귀 대본으로 변환.
+// 설계심 — 승인된 경로(걸은 순서 + 정답 값)를 Playwright 대본으로 바꾼다.
 //
-// 입력:
-//   --path-id <id>            경로 id (파일명 · 테스트 제목에 쓰임)
-//   --trace <trace.jsonl>     scrubbed trace jsonl (서버가 approval 시 저장한 것)
-//   --out <sim/verify/approved/>  spec 파일 출력 디렉토리
-//   --approved-at <ISO>       생성 파일 머리 주석용 (옵션)
-//   --expected <expected.json>  정답 값 파일 (옵션 · 없으면 단언 없음)
+// 원칙 (M3-1212-J · Kyu 12-12 "확실하게 실패는 실패하도록"):
+//   1. 대본은 실패를 삼키지 않는다 — 못 누르면 그 단계에서 빨강.
+//   2. 걸은 단계 수 = 대본의 동작 수 · 정답 값 수 = 대본의 검사 수. 다르면 대본을 만들지 않고 오류를 던진다.
 //
-// 생성 파일:
-//   <out>/<path_id>.spec.mjs
-//     - testid 로 클릭 · 화면 testid·주요 요소 표시만 단언
-//     - --expected 지정 시 단계별 값 단언 추가
-//     - testid 가 없는 step 은 `// 미매핑 — 수동 확인` 주석
-//     - 입력값은 trace 쪽에서 이미 scrub 된 상태로 들어옴 (서버 책임)
-//
-// 모듈 사용 (serve.mjs 호출):
-//   import { generate } from '.../sim-trace-to-playwright.mjs';
-//   await generate({ pathId, tracePath, outDir, approvedAt, expectedPath });
+// 한 경로:
+//   node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <trace.jsonl> --out <dir> [--expected <expected.json>] [--approved-at <iso>]
+// 저장된 정답지 전체 (채널 clone 의 paths/):
+//   node scripts/sim-trace-to-playwright.mjs --scan <paths/>              읽기만 — 대본 버전·검사 수·낡음 표
+//   node scripts/sim-trace-to-playwright.mjs --scan <paths/> --out <dir>  낡은 대본을 <dir> 에 다시 만든다
+//   node scripts/sim-trace-to-playwright.mjs --scan <paths/> --in-place   낡은 대본을 제자리(spec.mjs)에 다시 쓴다 — 실채널은 오케가 정한 뒤에만
 
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
+import { pathToFileURL } from 'url';
 
-function parseArgs(argv) {
-  const out = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--path-id') out.pathId = argv[++i];
-    else if (a === '--trace') out.tracePath = argv[++i];
-    else if (a === '--out') out.outDir = argv[++i];
-    else if (a === '--approved-at') out.approvedAt = argv[++i];
-    else if (a === '--port') out.port = argv[++i];
-    else if (a === '--expected') out.expectedPath = argv[++i];
-  }
-  return out;
+// 대본 모양이 바뀌면 올린다 — 머리의 generator_version 이 이보다 낮은 대본은 --scan 이 "낡음"으로 잡는다.
+export const GENERATOR_VERSION = 2;
+
+const FIRST_STEP_MS = 60_000; // 첫 단계는 앱이 뜨는 시간까지 기다린다
+const STEP_MS = 15_000;
+
+function readJson(fp) {
+  return JSON.parse(fs.readFileSync(fp, 'utf8'));
 }
 
+// 깨진 줄을 건너뛰면 단계가 조용히 빠진다 — 그대로 오류를 낸다.
 function readJsonl(fp) {
-  if (!fs.existsSync(fp)) return [];
-  const txt = fs.readFileSync(fp, 'utf8');
-  return txt.split(/\r?\n/).filter(Boolean).map(line => {
-    try { return JSON.parse(line); } catch { return null; }
-  }).filter(Boolean);
+  return fs.readFileSync(fp, 'utf8').split(/\r?\n/).filter(Boolean).map((line, i) => {
+    try { return JSON.parse(line); } catch { throw new Error(`${fp} ${i + 1}번째 줄을 읽을 수 없음`); }
+  });
 }
 
-// 테스트 제목·파일명 안전화 (영숫자·하이픈·언더스코어만).
+// 파일명 안전화 (영숫자·하이픈·언더스코어만).
 function safeId(s) {
   return String(s || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
 }
 
-// JS 문자열 리터럴 안전화.
 function jsString(s) {
-  return "'" + String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n') + "'";
+  return "'" + String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r') + "'";
+}
+const comment = (s) => String(s ?? '').replace(/\s+/g, ' ');
+
+/**
+ * 걸은 내용에서 정해지는 경로 id — 같은 길 = 같은 id · 다른 길 = 다른 id.
+ * 입력값은 넣지 않는다 (같은 길에 금액만 달리 넣은 것 · 개인정보).
+ */
+export function walkPathId(steps) {
+  const walked = (steps ?? []).map((s) => [s?.app ?? '', s?.kind ?? 'click', s?.testid ?? s?.selector ?? ''].join('|')).join('\n');
+  return crypto.createHash('sha256').update(walked).digest('hex').slice(0, 10);
 }
 
-// expected.json 로드·검증.
-// 반환: { paymentMode, stepMap: Map<n, value[]> } 또는 null (파일 미지정 시).
-// payment_mode 가 'sandbox' 가 아닌 값이면 오류를 던진다.
-export function loadExpected(expectedPath) {
-  if (!expectedPath) return null;
-  const raw = JSON.parse(fs.readFileSync(expectedPath, 'utf8'));
-  const mode = raw.payment_mode;
+/** expected.json 의 모양 확인 → { paymentMode, stepMap: Map<n, value[]>, absent: {app, testid}[] }. sandbox 결제만 허용. */
+export function parseExpected(raw) {
+  const mode = raw?.payment_mode;
   if (mode !== undefined && mode !== 'sandbox') {
-    throw new Error(
-      `[sim-trace-to-playwright] expected.json payment_mode="${mode}" 는 지원하지 않음 (sandbox 만 허용).`
-    );
+    throw new Error(`[sim-trace-to-playwright] expected.json payment_mode="${mode}" 는 지원하지 않음 (sandbox 만 허용).`);
   }
   const stepMap = new Map();
-  for (const s of (raw.steps || [])) {
-    if (typeof s.n === 'number') stepMap.set(s.n, s.values || []);
-  }
-  return { paymentMode: mode || 'sandbox', stepMap };
+  for (const s of raw?.steps ?? []) stepMap.set(s.n, [...(stepMap.get(s.n) ?? []), ...(s.values ?? [])]);
+  const absent = (raw?.absent_asserts ?? []).flatMap((a) => a.targets ?? []);
+  return { paymentMode: mode || 'sandbox', stepMap, absent };
 }
 
-// 단언 한 줄 생성 (assert_type 에 따라 분기).
-function assertLine(val, app) {
-  const frame = `page.frameLocator('iframe#frame-${app}')`;
-  const target = `${frame}.locator('[data-testid=${JSON.stringify(val.testid)}]').first()`;
-  switch (val.assert_type) {
+export function loadExpected(expectedPath) {
+  return expectedPath ? parseExpected(readJson(expectedPath)) : null;
+}
+
+/** 정답 항목 수 — 대본의 검사 수와 같아야 한다. */
+export function countExpected(raw) {
+  const { stepMap, absent } = parseExpected(raw);
+  return [...stepMap.values()].reduce((sum, vs) => sum + vs.length, absent.length);
+}
+
+// 지나간 화면이 숨은 채 남아 같은 testid 가 여럿일 수 있다 — 기록할 때처럼 보이는 것만 고른다.
+const frame = (app) => `page.frameLocator('iframe#frame-${app}')`;
+const byTestid = (app, testid) => `${frame(app)}.locator(${jsString(`[data-testid=${JSON.stringify(testid)}]:visible`)})`;
+
+// 누른 요소의 로케이터. testid 가 없으면 기록된 selector 로 찾는다. 찾을 방법이 없으면 null.
+function stepTarget(step) {
+  if (!step?.app) return null;
+  if (step.testid) return byTestid(step.app, step.testid) + '.first()';
+  const sel = step.selector;
+  if (!sel) return null;
+  const role = /^\[role="([^"]+)"\]:contains\("([\s\S]*)"\)$/.exec(sel);
+  if (role) return `${frame(step.app)}.locator(${jsString(`[role="${role[1]}"]:visible`)}, { hasText: ${jsString(role[2])} }).first()`;
+  return `${frame(step.app)}.locator(${jsString((sel.includes('#') ? '' : 'body > ') + sel)}).first()`;
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const looseSpace = (s) => escapeRe(s).replace(/\s+/g, '\\s+');
+
+// 정답 값 하나 → 검사 한 줄. 모르는 형식은 주석으로 넘기지 않고 오류를 낸다.
+function checkLine(v, stepApp) {
+  const app = v.app || stepApp;
+  if (!app || !v.testid) throw new Error(`정답 값 "${v.label_ko ?? v.key ?? '?'}" 에 화면 이름(app·testid)이 없음`);
+  const target = byTestid(app, v.testid);
+  const text = (arg) => `expect(${target}.first()).toHaveText(${arg}, { useInnerText: true })`;
+  const expected = String(v.expected ?? '');
+  if (v.visible === false || v.assert_type === 'absent') return `expect(${target}).toHaveCount(0)`;
+  switch (v.assert_type) {
     case 'exact':
-      return `  await expect(${target}).toHaveText(${jsString(val.expected)});`;
+      // 기록은 240자에서 잘린다 — 잘린 값은 앞부분만 견준다.
+      return expected.length >= 240 ? text(`new RegExp(${jsString('^\\s*' + looseSpace(expected))})`) : text(jsString(expected));
+    case 'numeric_fuzzy':
+      return text(`new RegExp(${jsString('^\\s*' + looseSpace(expected).replace(/\d+/g, '\\d+') + '\\s*$')})`);
     case 'regex':
-      return `  await expect(${target}).toHaveText(new RegExp(${jsString(val.expected)}));`;
+      return text(`new RegExp(${jsString(expected)})`);
+    case 'visible':
     case 'truthy':
-      return `  await expect(${target}).toBeVisible();`;
-    case 'absent':
-      return `  await expect(${target}).toHaveCount(0);`;
+      return `expect(${target}.first()).toBeVisible()`;
     default:
-      return `  // 알 수 없는 assert_type "${val.assert_type}" — 수동 확인`;
+      throw new Error(`정답 값 "${v.label_ko ?? v.key ?? v.testid}" 의 검사 방식 "${v.assert_type}" 을 모름`);
   }
 }
 
-// 각 step → Playwright 코드 블록 (한 줄 + 주석).
-//   화면 전환이 꼬였을 수 있으므로 각 단계는 "짧은 timeout + 실패 시 경고 로그, 테스트 그대로 진행".
-//   재생은 best-effort — 변하지 않는 것(화면 testid·주요 요소)만 단언한다는 §[REQ 1] 원칙.
-// 반환: { code: string, warning: string|null, unmapped: bool }
-function stepToCode(step, idx, stepMap) {
-  const n = idx + 1;
-  const app = step.app || 'unknown';
-  const kind = step.kind || 'click';
-  const testid = step.testid;
-  const name = step.name || testid || '';
-  const screen = step.screen || '';
-  const value = step.value;
-  const header = `  // #${n} · ${app} · ${kind}${screen ? ' · ' + screen : ''} · ${name.replace(/\n/g, ' ').slice(0, 60)}`;
-  if (!testid) {
-    return {
-      code: header + '\n  // 미매핑 — 수동 확인 (testid 없음)',
-      warning: `step #${n} 미매핑 (testid 없음) — 수동 확인`,
-      unmapped: true,
-    };
-  }
-  const frame = `page.frameLocator('iframe#frame-${app}')`;
-  const target = `${frame}.locator('[data-testid=${JSON.stringify(testid)}]').first()`;
-  let action;
-  if (kind === 'input') action = `.fill(${jsString(value ?? '')}, { timeout: 5000 })`;
-  else if (kind === 'key') action = `.press(${jsString(value ?? 'Enter')}, { timeout: 5000 })`;
-  else action = `.click({ timeout: 5000 })`;
-  // 짧은 timeout + catch — 재생 흐름이 꼬여도 테스트 전체는 실패시키지 않는다.
-  //   §[REQ 1] "변하지 않는 것만 단언" — 흐름 재생은 best-effort.
-  let actionLine = `  await ${target}${action}.catch((e) => { console.warn('[regression] step ${n} ${testid} skipped:', e.message); });`;
-
-  // expected.json 에서 이 step 번호에 해당하는 단언 삽입.
-  const expectedValues = stepMap ? stepMap.get(n) : null;
-  let assertLines = '';
-  if (expectedValues && expectedValues.length > 0) {
-    assertLines = '\n' + expectedValues.map(v => assertLine(v, v.app || app)).join('\n');
-  }
-
-  return {
-    code: `${header}\n${actionLine}${assertLines}`,
-    warning: null,
-    unmapped: false,
-  };
+function actionLine(step, idx) {
+  const target = stepTarget(step);
+  if (!target) throw new Error(`${idx + 1}단계에서 누른 것을 다시 찾을 방법이 기록에 없음`);
+  const timeout = `{ timeout: ${idx === 0 ? 'FIRST_STEP_MS' : 'STEP_MS'} }`;
+  const kind = step.kind ?? 'click';
+  if (kind === 'click') return `await ${target}.click(${timeout});`;
+  if (kind === 'input') return `await ${target}.fill(${jsString(step.value ?? '')}, ${timeout});`;
+  if (kind === 'key') return `await ${target}.press(${jsString(step.value === ' ' ? 'Space' : step.value ?? 'Enter')}, ${timeout});`;
+  throw new Error(`${idx + 1}단계의 동작 "${kind}" 을 모름`);
 }
 
-// Playwright spec 본문 생성.
-function buildSpec({ pathId, approvedAt, tracePath, steps, port, expected }) {
-  const stepMap = expected ? expected.stepMap : null;
+const HELPERS = `
+async function waitShellReady(page) {
+  await expect(page.locator('#root header.hdr')).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => window.__shell_state__?.config != null, null, { timeout: 15_000 });
+}
 
-  // expected.json 에 있는데 trace 에 없는 step 경고.
-  const extraWarnings = [];
-  if (stepMap) {
-    const traceNums = new Set(steps.map((_, i) => i + 1));
-    for (const n of stepMap.keys()) {
-      if (!traceNums.has(n)) {
-        const msg = `expected step #${n} 가 trace 에 없음 — 단언 건너뜀`;
-        console.warn('[sim-trace-to-playwright] 경고:', msg);
-        extraWarnings.push('//   경고: ' + msg);
-      }
-    }
+// 설계심이 이번 걸음에서 기록한 n번째 단계가 승인 때와 같은 앱 · 같은 요소 · 같은 화면인지 본다.
+async function onScreen(page, n, app, target, screen) {
+  // 주소로 적힌 화면은 매번 바뀌는 조각(숫자가 든 id)을 지우고 견준다.
+  const stable = (s) => (s?.startsWith('/') ? s.replace(/[^/]*\\d[^/]*/g, '*') : s ?? null);
+  await expect.poll(async () => {
+    const s = await page.evaluate((i) => {
+      const x = window.__shell_state__.steps[i];
+      return x ? { app: x.app, target: x.testid ?? x.selector, screen: x.screen ?? null } : null;
+    }, n - 1);
+    return s && { ...s, screen: stable(s.screen) };
+  }, { message: '#' + n + ' 걸은 화면', timeout: STEP_MS }).toEqual({ app, target, screen: stable(screen) });
+}
+`;
+
+/**
+ * 대본 글을 만든다 (파일은 안 쓴다). 단계나 정답 값을 하나라도 옮기지 못하면 오류를 던진다.
+ * @returns {{ text:string, counts:{ steps:number, checks:number } }}
+ */
+export function buildScript({ pathId, approvedAt, steps, expected, port }) {
+  if (!Array.isArray(steps) || steps.length === 0) throw new Error('걸은 단계가 없음');
+  const { stepMap, absent } = parseExpected(expected ?? {});
+  const blocks = steps.map((s, i) => {
+    const n = i + 1;
+    if ((s?.n ?? n) !== n) throw new Error(`걸은 순서가 끊김 — ${n}번째 줄이 ${s.n}단계`);
+    const action = actionLine(s, i);
+    const checks = (stepMap.get(n) ?? []).map((v) => checkLine(v, s.app));
+    const title = comment(`#${n} · ${s.app} · ${s.screen ?? '화면 미지정'} · ${s.kind ?? 'click'} ${(s.name ?? s.testid ?? s.selector).slice(0, 60)}`);
+    return [
+      `  await test.step(${jsString(title)}, async () => {`,
+      `    ${action}`,
+      `    await onScreen(page, ${n}, ${jsString(s.app)}, ${jsString(s.testid ?? s.selector)}, ${s.screen == null ? 'null' : jsString(s.screen)});`,
+      // 잠깐 떴다 사라지는 값이 있어 한 단계의 검사는 같이 시작한다.
+      ...(checks.length ? ['    await Promise.all([', ...checks.map((c) => `      ${c},`), '    ]);'] : []),
+      '  });',
+    ].join('\n');
+  });
+  const ghost = [...stepMap].filter(([n, vs]) => vs.length && !(Number.isInteger(n) && n >= 1 && n <= steps.length)).map(([n]) => n);
+  if (ghost.length) throw new Error(`정답 값이 걷지 않은 단계에 붙어 있음 — ${ghost.join(', ')}단계`);
+  if (absent.length) {
+    blocks.push([
+      "  await test.step('끝 · 다시 보이면 안 되는 것', async () => {",
+      '    await Promise.all([',
+      ...absent.map((t) => {
+        if (!t.testid || t.testid.startsWith('(')) throw new Error('"보이면 안 되는 것"에 짚은 요소가 없음 (화면 전체는 검사할 수 없음)');
+        return `      ${checkLine({ ...t, assert_type: 'absent' })},`;
+      }),
+      '    ]);',
+      '  });',
+    ].join('\n'));
   }
+  const checks = [...stepMap.values()].reduce((sum, vs) => sum + vs.length, absent.length);
 
-  const stepBlocks = steps.map((s, i) => stepToCode(s, i, stepMap));
-  const warnings = [
-    ...stepBlocks.filter(b => b.warning).map(b => '//   ' + b.warning),
-    ...extraWarnings,
-  ];
-  const screens = Array.from(new Set(steps.map(s => s.screen).filter(Boolean))).slice(0, 10);
-
-  const sandboxLine = (expected && expected.paymentMode === 'sandbox')
-    ? '// Xendit 테스트 모드 + 웹훅 통로 필요'
-    : '';
-
-  const header = [
-    '// GENERATED — 설계심 v-lite R3 승인 경로 회귀 대본.',
-    '// path_id: ' + pathId,
-    '// approved_at: ' + (approvedAt || '(미지정)'),
-    '// trace_source: ' + tracePath,
-    '// 재생성: node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --out sim/verify/approved',
-    ...(sandboxLine ? [sandboxLine] : []),
-    '//',
-    '// 단언 범위: 매번 바뀌는 값(주문번호·시각·금액)은 단언하지 않음.',
-    '//   화면 전환은 testid 존재만 확인.',
-    warnings.length > 0 ? '//\n// 경고:\n' + warnings.join('\n') : '',
+  const text = [
+    '// GENERATED — 설계심 승인 경로 회귀 대본. 손으로 고치지 말 것.',
+    '// generator_version: ' + GENERATOR_VERSION,
+    '// path_id: ' + comment(pathId),
+    '// approved_at: ' + comment(approvedAt || '(미지정)'),
+    `// 단계 ${steps.length} · 검사 ${checks}`,
+    '// 다시 만들기: node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --expected <json> --out sim/verify/approved',
+    ...(expected ? ['// Xendit 테스트 모드 + 웹훅 통로 필요'] : []),
     '',
     "import { test, expect } from '@playwright/test';",
     '',
-    'const SIM_PORT = parseInt(process.env.SIM_PORT ?? ' + (port ? `'${port}'` : "'8095'") + ', 10);',
-    'const BASE = `http://127.0.0.1:${SIM_PORT}`;',
-    '',
-    'async function waitShellReady(page) {',
-    "  await expect(page.locator('#root header.hdr')).toBeVisible({ timeout: 20_000 });",
-    '  await page.waitForFunction(() => window.__shell_state__?.config != null, null, { timeout: 15_000 });',
-    '  await page.waitForFunction(() => window.__shell_ready__ === true, null, { timeout: 20_000 }).catch(() => {});',
-    '}',
-    '',
-    `test('v-lite R3 · ${pathId} · 승인된 경로 회귀', async ({ page }) => {`,
-    '  await page.goto(BASE + "/");',
+    `const BASE = \`http://127.0.0.1:\${process.env.SIM_PORT ?? '${Number(port) || 8095}'}\`;`,
+    `const FIRST_STEP_MS = ${FIRST_STEP_MS};`,
+    `const STEP_MS = ${STEP_MS};`,
+    HELPERS,
+    `test(${jsString(`${pathId} · 승인된 경로 회귀`)}, async ({ page }) => {`,
+    `  test.setTimeout(FIRST_STEP_MS + ${steps.length + 2} * 2 * STEP_MS);`,
+    "  await page.goto(BASE + '/');",
     '  await waitShellReady(page);',
     '',
-    stepBlocks.map(b => b.code).join('\n'),
-    '',
-    '  // 변하지 않는 것만 단언 — 승인 시 거친 화면들의 testid 존재.',
-  ].filter(x => x !== null && x !== undefined && x !== false).join('\n');
-
-  const screenAssertions = screens.map(scr =>
-    `  // 화면 "${scr}" 를 지나갔는지는 trace 가 기록 — 단언 생략 (매번 바뀔 수 있음).`
-  ).join('\n');
-
-  const footer = [
-    screenAssertions,
-    '  // 성공: 모든 step 이 예외 없이 끝남.',
+    blocks.join('\n\n'),
     '});',
     '',
   ].join('\n');
+  return { text, counts: { steps: steps.length, checks } };
+}
 
-  return header + '\n' + footer;
+// 실패를 삼키는 코드. 글자값 안의 낱말은 세지 않도록 문자열을 지운 뒤에 찾는다.
+const SWALLOWS = [/\.catch\s*\(/, /\btry\s*\{/, /\.soft\s*\(/, /\btest\.(skip|fixme|fail|only)\b/, /\bif\s*\(/];
+
+/** 대본 글만 보고 센다 (만든 쪽의 말은 믿지 않는다). */
+export function inspectScript(text) {
+  const code = String(text ?? '').replace(/'(?:\\.|[^'\\\n])*'/g, "''").replace(/^\s*\/\/.*$/gm, '');
+  const count = (re) => (code.match(re) ?? []).length;
+  return {
+    version: Number(/^\/\/ generator_version: (\d+)$/m.exec(text ?? '')?.[1] ?? 1),
+    steps: count(/^\s*await page\.frameLocator\(.*\.(click|fill|press)\(.*\);$/gm),
+    screens: count(/^\s*await onScreen\(page, /gm),
+    checks: count(/^\s*(await )?expect\(page\.frameLocator\(/gm),
+    swallows: SWALLOWS.filter((re) => re.test(code)).map(String),
+  };
+}
+
+/**
+ * 승인 한 번에 저장되는 것들이 서로 맞는지 본다.
+ * @param {{ walked?:number, steps:object[], expected:object|null, spec:string }} saved  walked = 화면에서 걸은 단계 수
+ * @returns {string[]} 어긋난 점 (없으면 빈 배열)
+ */
+export function checkSaved({ walked, steps, expected, spec }) {
+  const got = inspectScript(spec);
+  const want = countExpected(expected ?? {});
+  const out = [];
+  if (walked !== undefined && walked !== steps.length) out.push(`걸은 단계 ${walked} ≠ 저장할 단계 ${steps.length}`);
+  if (got.steps !== steps.length) out.push(`걸은 단계 ${steps.length} ≠ 대본의 동작 ${got.steps}`);
+  if (got.screens !== steps.length) out.push(`걸은 단계 ${steps.length} ≠ 대본의 화면 확인 ${got.screens}`);
+  if (got.checks !== want) out.push(`정답 값 ${want} ≠ 대본의 검사 ${got.checks}`);
+  if (got.swallows.length) out.push(`실패를 삼키는 코드: ${got.swallows.join(' ')}`);
+  return out;
+}
+
+/** 대본을 만들고 정합을 확인한다. 어긋나면 오류. */
+export function buildCheckedScript({ walked, ...opts }) {
+  const { text, counts } = buildScript(opts);
+  const problems = checkSaved({ walked, steps: opts.steps, expected: opts.expected, spec: text });
+  if (problems.length) throw new Error(problems.join(' · '));
+  return { text, counts };
 }
 
 export async function generate({ pathId, tracePath, outDir, approvedAt, port, expectedPath } = {}) {
   if (!pathId) throw new Error('pathId required');
   if (!tracePath) throw new Error('tracePath required');
   if (!outDir) throw new Error('outDir required');
-  const steps = readJsonl(tracePath);
-  const expected = loadExpected(expectedPath);
-  const safeName = safeId(pathId);
+  const { text, counts } = buildCheckedScript({
+    pathId, approvedAt, port, steps: readJsonl(tracePath), expected: expectedPath ? readJson(expectedPath) : null,
+  });
   fs.mkdirSync(outDir, { recursive: true });
-  const specPath = path.join(outDir, safeName + '.spec.mjs');
-  const body = buildSpec({ pathId, approvedAt, tracePath, steps, port, expected });
-  fs.writeFileSync(specPath, body, 'utf8');
-  return { specPath, stepCount: steps.length };
+  const specPath = path.join(outDir, safeId(pathId) + '.spec.mjs');
+  fs.writeFileSync(specPath, text, 'utf8');
+  return { specPath, stepCount: counts.steps, checkCount: counts.checks };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = parseArgs(process.argv.slice(2));
-  if (!args.pathId || !args.tracePath || !args.outDir) {
-    console.error('usage: sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --out <dir> [--approved-at <iso>] [--expected <json>]');
-    process.exit(1);
+/**
+ * 저장된 정답지를 훑는다 (읽기만). 실패로 되돌린 경로와 무효 정답지는 대본 대상이 아니다.
+ * @returns {{ id, status, version, steps, checks, want, stale:string[] }[]}
+ */
+export function scanPaths(pathsDir) {
+  return fs.readdirSync(pathsDir).sort()
+    .filter((id) => id !== '_test' && fs.existsSync(path.join(pathsDir, id, 'path.json')))
+    .map((id) => {
+      const dir = path.join(pathsDir, id);
+      const file = (name) => path.join(dir, name);
+      const meta = readJson(file('path.json'));
+      const expected = fs.existsSync(file('expected.json')) ? readJson(file('expected.json')) : null;
+      const spec = fs.existsSync(file('spec.mjs')) ? fs.readFileSync(file('spec.mjs'), 'utf8') : '';
+      const got = inspectScript(spec);
+      const row = { id, dir, approvedAt: meta.approved_at, status: meta.status === 'failed' || expected?.void ? 'failed' : 'approved', version: got.version, steps: got.steps, checks: got.checks, want: countExpected(expected ?? {}), stale: [] };
+      if (row.status === 'failed') return row;
+      if (got.version < GENERATOR_VERSION) row.stale.push(`생성기 v${got.version}`);
+      row.stale.push(...checkSaved({ walked: meta.step_count, steps: readJsonl(file('trace.jsonl')), expected, spec }));
+      return row;
+    });
+}
+
+/** 낡은 대본만 다시 만든다. outDir 이 없으면 제자리(spec.mjs). */
+export function regenerateStale(pathsDir, { outDir } = {}) {
+  return scanPaths(pathsDir).filter((r) => r.stale.length).map((r) => {
+    try {
+      const expectedPath = path.join(r.dir, 'expected.json');
+      const { text, counts } = buildCheckedScript({
+        pathId: r.id, approvedAt: r.approvedAt, steps: readJsonl(path.join(r.dir, 'trace.jsonl')),
+        expected: fs.existsSync(expectedPath) ? readJson(expectedPath) : null,
+      });
+      if (outDir) fs.mkdirSync(outDir, { recursive: true });
+      const file = outDir ? path.join(outDir, r.id + '.spec.mjs') : path.join(r.dir, 'spec.mjs');
+      fs.writeFileSync(file, text, 'utf8');
+      return { id: r.id, file, ...counts };
+    } catch (e) {
+      return { id: r.id, error: e.message };
+    }
+  });
+}
+
+/**
+ * 오답지의 "이 값이 나와야 고쳐진 것" 조건을 읽는다 (재생은 다음 일감). 오답지로 대본은 만들지 않는다.
+ * 말풍선은 같은 id 중 revision 이 가장 큰 판을 쓴다. 정답을 안 적은 말풍선과 설계심 도구 문제는 뺀다.
+ * @returns {{ case_id, bubble_id, kind, step, screen_id, targets, now, expected }[]}
+ */
+export function readFailConditions(channelDir, caseId) {
+  const meta = readJson(path.join(channelDir, 'fails', caseId, 'case.json'));
+  const dir = path.join(channelDir, 'bubbles');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  return (meta.bubbles ?? []).flatMap((b) => {
+    const latest = files.filter((f) => f === b.id + '.json' || (f.startsWith(b.id + '.v') && /\.v\d+\.json$/.test(f)))
+      .map((f) => readJson(path.join(dir, f))).sort((x, y) => (x.revision ?? 1) - (y.revision ?? 1)).at(-1);
+    const kind = latest?.kind ?? b.kind ?? 'wrong';
+    const expected = (latest ? latest.expected : b.expected) ?? null;
+    if (kind === 'tool' || !expected) return [];
+    return [{ case_id: meta.id ?? caseId, bubble_id: b.id, kind, step: b.step ?? null, screen_id: b.screen_id ?? null, targets: b.targets ?? [], now: b.now ?? null, expected }];
+  });
+}
+
+function parseArgs(argv) {
+  const keys = { '--path-id': 'pathId', '--trace': 'tracePath', '--out': 'outDir', '--approved-at': 'approvedAt', '--port': 'port', '--expected': 'expectedPath', '--scan': 'scan' };
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--in-place') out.inPlace = true;
+    else if (keys[argv[i]]) out[keys[argv[i]]] = argv[++i];
+    else throw new Error('모르는 인자 ' + argv[i]);
   }
-  generate(args).then(r => {
-    console.log('[sim-trace-to-playwright] wrote:', r.specPath, '· steps:', r.stepCount);
-  }).catch(e => {
-    console.error('[sim-trace-to-playwright] error:', e);
+  return out;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.scan) {
+    const rows = scanPaths(args.scan);
+    for (const r of rows) {
+      console.log([r.id, r.status, `생성기 v${r.version}`, `동작 ${r.steps}`, `검사 ${r.checks}/${r.want}`, r.stale.length ? '낡음: ' + r.stale.join(' · ') : r.status === 'failed' ? '대본 대상 아님' : '최신'].join(' | '));
+    }
+    console.log(`합계 ${rows.length} · 검사 0개 ${rows.filter((r) => r.checks === 0).length} · 낡음 ${rows.filter((r) => r.stale.length).length}`);
+    if (!args.outDir && !args.inPlace) return;
+    const done = regenerateStale(args.scan, { outDir: args.inPlace ? undefined : args.outDir });
+    for (const d of done) console.log(d.error ? `✗ ${d.id} — ${d.error}` : `✓ ${d.id} — 단계 ${d.steps} · 검사 ${d.checks} → ${d.file}`);
+    if (done.some((d) => d.error)) process.exitCode = 1;
+    return;
+  }
+  if (!args.pathId || !args.tracePath || !args.outDir) {
+    throw new Error('사용법: --path-id <id> --trace <jsonl> --out <dir> [--expected <json>] [--approved-at <iso>]  |  --scan <paths/> [--out <dir> | --in-place]');
+  }
+  const r = await generate(args);
+  console.log('[sim-trace-to-playwright] wrote:', r.specPath, '· 단계', r.stepCount, '· 검사', r.checkCount);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.error('[sim-trace-to-playwright]', e.message);
     process.exit(1);
   });
 }

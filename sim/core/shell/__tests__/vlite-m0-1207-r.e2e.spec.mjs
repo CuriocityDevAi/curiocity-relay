@@ -46,7 +46,7 @@ async function stagePending(page, bubbles = []) {
 }
 
 function makeBubble(id, sent = false) {
-  return { id, step: 1, text: '테스트 말풍선 ' + id, targets: [], sent, dirty: false, revisions: [] };
+  return { id, kind: 'change', step: 1, text: '테스트 말풍선 ' + id, targets: [], sent, dirty: false, revisions: [] };
 }
 
 test('A — 미보냄 0 → 확인창 없이 승인 패널 바로 열림', async ({ page }) => {

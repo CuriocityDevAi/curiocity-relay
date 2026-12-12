@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVE_MJS = path.join(__dirname, '..', 'serve.mjs');
 const TEST_PORT = 18100;
+// 대본을 만들 수 있는 가장 작은 걸음 — 빈 걸음은 승인되지 않는다 (M3-1212-J).
+const WALK = { trace: [{ n: 1, app: 'main', kind: 'click', testid: 'start' }], expectedValues: { steps: [] } };
 const FIXED_TOKEN = 'test-token-m0-1207-p-fixed-0001';
 
 function request(port, method, urlPath, { headers, body } = {}) {
@@ -136,7 +138,7 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
   it('⑤ POST /sim/approvals 정답 토큰 → 200 (SIM_CHANNEL=off 이므로 저장 생략됨)', async () => {
     const r = await request(TEST_PORT, 'POST', '/sim/approvals', {
       headers: { 'x-sim-token': FIXED_TOKEN },
-      body: { at: new Date().toISOString(), pathId: 'P-ok', version: 'code', trace: [] },
+      body: { at: new Date().toISOString(), pathId: 'P-ok', version: 'code', ...WALK },
     });
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body);
@@ -162,7 +164,7 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
 
   it('틀림 말풍선은 보냈든 안 보냈든 승인 거절 (M3-1212-H) · 보낸 바꾸기·도구는 통과', async () => {
     const approve = (b) => request(TEST_PORT, 'POST', '/sim/approvals', {
-      headers: { 'x-sim-token': FIXED_TOKEN }, body: { pathId: 'P-wrong', trace: [], bubbles: [{ id: 1, text: 't', targets: [], ...b }] },
+      headers: { 'x-sim-token': FIXED_TOKEN }, body: { pathId: 'P-wrong', ...WALK, bubbles: [{ id: 1, text: 't', targets: [], ...b }] },
     });
     for (const b of [{ kind: 'wrong', sent: true }, { kind: 'wrong', sent: false }, { sent: true }, { kind: 'change', sent: false }]) {
       const r = await approve(b);

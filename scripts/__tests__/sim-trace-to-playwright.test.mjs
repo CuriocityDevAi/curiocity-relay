@@ -1,167 +1,183 @@
-// scripts/__tests__/sim-trace-to-playwright.test.mjs — M0-1207-K
-// sim-trace-to-playwright.mjs R3 단위 테스트.
+// 설계심 대본 생성기 단위 시험 (M0-1207-K · M3-1212-J).
 // 실행: node --test scripts/__tests__/sim-trace-to-playwright.test.mjs
-
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {
+  GENERATOR_VERSION, buildCheckedScript, buildScript, checkSaved, countExpected, generate, inspectScript, loadExpected,
+  readFailConditions, regenerateStale, scanPaths, walkPathId,
+} from '../sim-trace-to-playwright.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURES = path.join(__dirname, 'fixtures', 'sim-expected-r3');
-
-const { generate, loadExpected } = await import('../sim-trace-to-playwright.mjs');
-
-function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'sim-r3-'));
-}
-
-// ── payment_mode 가드 ─────────────────────────────────────────────────────────
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURES = path.join(here, 'fixtures', 'sim-expected-r3');
+const fixture = (f) => path.join(FIXTURES, f);
+const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const TRACE = fs.readFileSync(fixture('trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const EXPECTED = json(fixture('expected-sandbox.json'));
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sim-script-'));
+const put = (file, body) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body)); };
+const script = (over = {}) => buildScript({ pathId: 'p', steps: TRACE, expected: EXPECTED, ...over });
+const oneValue = (v) => script({ expected: { steps: [{ n: 1, values: [{ testid: 'x', app: 'pos', ...v }] }] } }).text;
 
 describe('payment_mode 가드', () => {
-  test('sandbox 는 허용됨', () => {
-    const result = loadExpected(path.join(FIXTURES, 'expected-sandbox.json'));
-    assert.equal(result.paymentMode, 'sandbox');
-  });
+  test('sandbox 는 허용됨', () => assert.equal(loadExpected(fixture('expected-sandbox.json')).paymentMode, 'sandbox'));
+  test('live 는 오류를 던진다', () => assert.throws(() => loadExpected(fixture('expected-live.json')), /payment_mode="live"/));
+  test('경로가 없으면 null', () => assert.equal(loadExpected(undefined), null));
+});
 
-  test('live 는 오류를 던진다', () => {
-    assert.throws(
-      () => loadExpected(path.join(FIXTURES, 'expected-live.json')),
-      /payment_mode="live"/
-    );
+describe('실패를 삼키지 않는다', () => {
+  test('만든 대본에 catch · try · soft · skip · if 가 없다', () => assert.deepEqual(inspectScript(script().text).swallows, []));
+  test('삼키는 코드가 섞이면 잡아낸다 (글자값 안의 낱말은 세지 않는다)', () => {
+    const { text } = script();
+    for (const bad of ['await x.click().catch(() => {});', 'try { await x(); } catch {}', 'expect.soft(x).toBe(1);', 'test.skip();', 'if (ok) await x();']) {
+      assert.equal(inspectScript(text + '\n' + bad).swallows.length, 1, bad);
+    }
+    assert.deepEqual(inspectScript(oneValue({ assert_type: 'exact', expected: "it's .catch( try { if (" })).swallows, []);
   });
-
-  test('expectedPath 없으면 null 반환 (회귀 없음)', () => {
-    assert.equal(loadExpected(undefined), null);
-    assert.equal(loadExpected(null), null);
+  test('옮기지 못하는 것은 주석으로 넘기지 않고 오류', () => {
+    const cases = [
+      [{ steps: [] }, /걸은 단계가 없음/],
+      [{ steps: [{ app: 'pos', kind: 'click' }], expected: null }, /다시 찾을 방법/],
+      [{ steps: [{ app: 'pos', kind: 'swipe', testid: 'a' }], expected: null }, /"swipe" 을 모름/],
+      [{ steps: [{ n: 1, app: 'pos', testid: 'a' }, { n: 3, app: 'pos', testid: 'b' }], expected: null }, /순서가 끊김/],
+      [{ expected: { steps: [{ n: 1, values: [{ testid: 'x', assert_type: 'sparkle' }] }] } }, /"sparkle" 을 모름/],
+      [{ expected: { steps: [{ n: 1, values: [{ assert_type: 'exact' }] }] } }, /testid/],
+      [{ expected: json(fixture('expected-missing-step.json')) }, /걷지 않은 단계.*99단계/],
+      [{ expected: { steps: [], absent_asserts: [{ targets: [{ app: 'pos', testid: '(screen)' }] }] } }, /화면 전체는 검사할 수 없음/],
+    ];
+    for (const [over, why] of cases) assert.throws(() => script(over), why);
+  });
+  test('걸은 기록의 깨진 줄을 건너뛰지 않는다', async () => {
+    const dir = tmpDir();
+    put(path.join(dir, 't.jsonl'), '{"app":"pos","testid":"a"}\n{깨짐\n');
+    await assert.rejects(generate({ pathId: 'p', tracePath: path.join(dir, 't.jsonl'), outDir: dir }), /2번째 줄/);
+    assert.deepEqual(fs.readdirSync(dir), ['t.jsonl']);
   });
 });
 
-// ── --expected 없음 → 기존 출력과 동일 (회귀 없음) ──────────────────────────
+describe('검사 줄', () => {
+  const cases = [
+    ['exact', { assert_type: 'exact', expected: 'Rp 25.000' }, "toHaveText('Rp 25.000', { useInnerText: true })"],
+    ['regex', { assert_type: 'regex', expected: '^Rp' }, "toHaveText(new RegExp('^Rp')"],
+    ['visible', { assert_type: 'visible', visible: true }, '.toBeVisible()'],
+    ['truthy', { assert_type: 'truthy' }, '.toBeVisible()'],
+    ['absent', { assert_type: 'absent' }, '.toHaveCount(0)'],
+    ['visible:false 는 형식과 무관하게 "안 보여야 함"', { assert_type: 'exact', expected: 'A', visible: false }, '.toHaveCount(0)'],
+  ];
+  for (const [name, v, want] of cases) test(name, () => assert.ok(oneValue(v).includes(want), oneValue(v)));
+  test('numeric_fuzzy 는 숫자 모양만 — 자릿수는 달라도 되고 글자는 같아야 한다', () => {
+    const source = /new RegExp\('(.*?)'\)/.exec(oneValue({ assert_type: 'numeric_fuzzy', expected: 'Order #0012' }))[1].replaceAll('\\\\', '\\');
+    const re = new RegExp(source);
+    assert.ok(re.test('Order #3456'));
+    assert.ok(!re.test('Order #') && !re.test('Refund #0012'));
+  });
+  test('testid 가 없는 단계는 기록된 selector 로 누른다', () => {
+    const step = (selector) => script({ steps: [{ app: 'cd', kind: 'click', selector }], expected: null }).text;
+    assert.ok(step('[role="button"]:contains("Yes, that\'s me")').includes(`{ hasText: 'Yes, that\\'s me' }).first().click(`));
+    assert.ok(step('div > button:nth-of-type(2)').includes("locator('body > div > button:nth-of-type(2)').first().click("));
+  });
+});
 
-describe('옵션 없음 회귀', () => {
-  test('--expected 없이 생성한 대본에 toHaveText·toHaveCount 없음 · step 블록 존재', async () => {
-    const outDir = tmpDir();
-    const { specPath } = await generate({
-      pathId: 'regression-test',
-      tracePath: path.join(FIXTURES, 'trace.jsonl'),
-      outDir,
+describe('조건이 빠짐없이 남는지 (걸은 단계 = 동작 · 정답 값 = 검사)', () => {
+  const expected = { ...EXPECTED, absent_asserts: [{ targets: [{ app: 'pos', testid: 'old-error' }] }] };
+  const { text, counts } = buildScript({ pathId: 'p', steps: TRACE, expected });
+  const check = (over) => checkSaved({ walked: 5, steps: TRACE, expected, spec: text, ...over });
+
+  test('센 수가 같다', () => {
+    assert.deepEqual(counts, { steps: 5, checks: 5 });
+    assert.equal(countExpected(expected), 5);
+    const got = inspectScript(text);
+    assert.deepEqual([got.steps, got.screens, got.checks, got.version], [5, 5, 5, GENERATOR_VERSION]);
+    assert.deepEqual(check(), []);
+  });
+  test('단계마다 앱 · 요소 · 화면 · 기대 글자가 그 단계 안에 있다', () => {
+    const blocks = text.split('await test.step(').slice(1);
+    TRACE.forEach((s, i) => {
+      assert.ok(blocks[i].includes(`iframe#frame-${s.app}`) && blocks[i].includes(`[data-testid="${s.testid}"]`), `${i + 1}단계 요소`);
+      assert.ok(blocks[i].includes(`await onScreen(page, ${i + 1}, '${s.app}', '${s.testid}', '${s.screen}');`), `${i + 1}단계 화면`);
     });
-    const content = fs.readFileSync(specPath, 'utf8');
-    assert.ok(!content.includes('toHaveText'), 'toHaveText 없어야 함');
-    assert.ok(!content.includes('toHaveCount'), 'toHaveCount 없어야 함');
-    // waitShellReady 가 toBeVisible 을 쓰므로 단계별 단언용 expect(locator) 패턴만 확인
-    assert.ok(!content.includes("expect(page.frameLocator"), 'step 단언 없어야 함');
-    assert.ok(content.includes('#1 ·'), 'step 블록 존재해야 함');
-    fs.rmSync(outDir, { recursive: true, force: true });
+    for (const s of EXPECTED.steps) for (const v of s.values) assert.ok(blocks[s.n - 1].includes(`[data-testid="${v.testid}"]`), v.key);
   });
-
-  test('--expected 없이 생성한 대본이 main 스냅샷과 바이트 단위 동일', async () => {
-    const outDir = tmpDir();
-    const { specPath } = await generate({
-      pathId: 'fixture',
-      tracePath: path.join(FIXTURES, 'trace.jsonl'),
-      outDir,
-    });
-    const raw = fs.readFileSync(specPath, 'utf8');
-    // trace_source 줄은 절대경로 포함 → 비교 전 정규화
-    const normalize = s => s.replace(/^\/\/ trace_source:.+$/m, '// trace_source: <TRACE>');
-    const actual = normalize(raw);
-    const snap = fs.readFileSync(path.join(FIXTURES, 'no-expected.snap'), 'utf8');
-    assert.equal(actual, snap, 'main 스냅샷과 바이트 불일치 — sandboxLine 빈 줄 버그 등 회귀 가능성');
-    fs.rmSync(outDir, { recursive: true, force: true });
+  test('하나라도 빠지면 이유를 말한다', () => {
+    const drop = (re) => text.replace(re, '');
+    assert.match(check({ walked: 6 }).join(), /걸은 단계 6 ≠ 저장할 단계 5/);
+    assert.match(check({ spec: drop(/^.*\.click\(.*\n/m) }).join(), /걸은 단계 5 ≠ 대본의 동작 4/);
+    assert.match(check({ spec: drop(/^.*await onScreen\(page, 2.*\n/m) }).join(), /화면 확인 4/);
+    assert.match(check({ spec: drop(/^ +expect\(page\.frame.*\n/m) }).join(), /정답 값 5 ≠ 대본의 검사 4/);
+    assert.match(check({ spec: text.replace(/^( +)(expect\(page\.frame)/m, '$1// $2') }).join(), /대본의 검사 4/, '주석으로 바꾼 검사는 세지 않는다');
+    assert.throws(() => buildCheckedScript({ walked: 6, pathId: 'p', steps: TRACE, expected }), /걸은 단계 6/);
+  });
+  test('명령으로 만들면 파일이 바로 읽히는 코드다', () => {
+    const dir = tmpDir();
+    const out = execFileSync(process.execPath, [path.join(here, '..', 'sim-trace-to-playwright.mjs'), '--path-id', 'p', '--trace', fixture('trace.jsonl'), '--expected', fixture('expected-sandbox.json'), '--out', dir]).toString();
+    assert.match(out, /단계 5 · 검사 4/);
+    execFileSync(process.execPath, ['--check', path.join(dir, 'p.spec.mjs')]);
   });
 });
 
-// ── 4종 assert_type 스냅샷 ────────────────────────────────────────────────────
+test('경로 id 는 걸은 내용에서 정해진다 — 같은 길 = 같은 id · 다른 길 = 다른 id', () => {
+  const id = walkPathId(TRACE);
+  assert.match(id, /^[0-9a-f]{10}$/);
+  assert.equal(walkPathId(TRACE.map((s) => ({ ...s, t: 1, value: '9', name: '다른 이름' }))), id);
+  assert.notEqual(walkPathId([...TRACE].reverse()), id);
+  assert.notEqual(walkPathId(TRACE.slice(1)), id);
+  assert.notEqual(walkPathId(TRACE.map((s, i) => (i ? s : { ...s, app: 'cd' }))), id);
+});
 
-describe('4종 assert_type 생성', () => {
-  let content;
-
-  test('setup: --expected 로 대본 생성', async () => {
-    const outDir = tmpDir();
-    const { specPath } = await generate({
-      pathId: 'assert-types-test',
-      tracePath: path.join(FIXTURES, 'trace.jsonl'),
-      outDir,
-      expectedPath: path.join(FIXTURES, 'expected-sandbox.json'),
-    });
-    content = fs.readFileSync(specPath, 'utf8');
-    fs.rmSync(outDir, { recursive: true, force: true });
+describe('대본 버전 — 낡은 대본 찾기 · 다시 만들기', () => {
+  const OLD_SPEC = "// GENERATED\n  await page.frameLocator('iframe#frame-pos').locator('x').first().click({ timeout: 5000 }).catch((e) => {});\n";
+  const channel = () => {
+    const root = tmpDir();
+    const add = (id, meta, expected, spec) => {
+      put(path.join(root, id, 'path.json'), { id, status: 'approved', approved_at: 'T', step_count: 5, ...meta });
+      put(path.join(root, id, 'trace.jsonl'), fs.readFileSync(fixture('trace.jsonl'), 'utf8'));
+      put(path.join(root, id, 'expected.json'), expected);
+      put(path.join(root, id, 'spec.mjs'), spec);
+    };
+    add('old', {}, EXPECTED, OLD_SPEC);
+    add('fresh', {}, EXPECTED, script().text);
+    add('changed', {}, { ...EXPECTED, steps: EXPECTED.steps.slice(1) }, script().text);
+    add('broken', { step_count: 9 }, json(fixture('expected-missing-step.json')), OLD_SPEC);
+    add('failed', { status: 'failed' }, EXPECTED, OLD_SPEC);
+    add('voided', {}, { ...EXPECTED, void: { at: 'T' } }, OLD_SPEC);
+    return root;
+  };
+  test('옛 생성기 · 정답 값과 어긋난 대본을 낡음으로 잡고, 실패로 되돌린 경로는 뺀다', () => {
+    const rows = Object.fromEntries(scanPaths(channel()).map((r) => [r.id, r]));
+    assert.deepEqual([rows.old.version, rows.old.checks, rows.old.want], [1, 0, 4]);
+    assert.deepEqual(Object.keys(rows).filter((id) => rows[id].stale.length).sort(), ['broken', 'changed', 'old']);
+    assert.deepEqual([rows.failed.status, rows.voided.status], ['failed', 'failed']);
   });
-
-  test('exact → toHaveText(string literal)', () => {
-    assert.ok(content.includes("toHaveText('Rp 25.000')"), `expected toHaveText('Rp 25.000') in:\n${content}`);
-  });
-
-  test('regex → toHaveText(new RegExp(...))', () => {
-    assert.ok(content.includes('toHaveText(new RegExp('), `expected toHaveText(new RegExp() in:\n${content}`);
-  });
-
-  test('truthy → toBeVisible()', () => {
-    assert.ok(content.includes('.toBeVisible()'), `expected .toBeVisible() in:\n${content}`);
-  });
-
-  test('absent → toHaveCount(0)', () => {
-    assert.ok(content.includes('.toHaveCount(0)'), `expected .toHaveCount(0) in:\n${content}`);
+  test('다른 폴더로 다시 만들면 원본은 그대로 · 못 만드는 것은 이유와 함께 남는다 · 제자리로 만들면 최신이 된다', () => {
+    const root = channel(), out = tmpDir();
+    const done = Object.fromEntries(regenerateStale(root, { outDir: out }).map((d) => [d.id, d]));
+    assert.deepEqual([done.old.checks, done.changed.checks], [4, 3]);
+    assert.match(done.broken.error, /걷지 않은 단계/);
+    assert.equal(fs.readFileSync(path.join(root, 'old', 'spec.mjs'), 'utf8'), OLD_SPEC);
+    assert.deepEqual(fs.readdirSync(out).sort(), ['changed.spec.mjs', 'old.spec.mjs']);
+    regenerateStale(root);
+    assert.deepEqual(scanPaths(root).filter((r) => r.stale.length).map((r) => r.id), ['broken']);
+    assert.equal(fs.readFileSync(path.join(root, 'failed', 'spec.mjs'), 'utf8'), OLD_SPEC);
   });
 });
 
-// ── sandbox 주석 ─────────────────────────────────────────────────────────────
-
-test('payment_mode sandbox 면 대본 머리에 Xendit 주석 삽입', async () => {
-  const outDir = tmpDir();
-  const { specPath } = await generate({
-    pathId: 'sandbox-comment-test',
-    tracePath: path.join(FIXTURES, 'trace.jsonl'),
-    outDir,
-    expectedPath: path.join(FIXTURES, 'expected-sandbox.json'),
-  });
-  const content = fs.readFileSync(specPath, 'utf8');
-  assert.ok(content.includes('Xendit 테스트 모드'), `sandbox 주석 없음:\n${content.slice(0, 400)}`);
-  fs.rmSync(outDir, { recursive: true, force: true });
-});
-
-// ── trace 에 없는 step 경고 ────────────────────────────────────────────────
-
-test('expected step 이 trace 에 없으면 경고 출력 · 단언 건너뜀', async () => {
-  const outDir = tmpDir();
-  const warnings = [];
-  const origWarn = console.warn;
-  console.warn = (...args) => warnings.push(args.join(' '));
-  try {
-    const { specPath } = await generate({
-      pathId: 'missing-step-test',
-      tracePath: path.join(FIXTURES, 'trace.jsonl'),
-      outDir,
-      expectedPath: path.join(FIXTURES, 'expected-missing-step.json'),
-    });
-    const content = fs.readFileSync(specPath, 'utf8');
-    assert.ok(
-      warnings.some(w => w.includes('step #99') && w.includes('trace 에 없음')),
-      `경고 메시지 없음. warnings: ${JSON.stringify(warnings)}`
-    );
-    assert.ok(!content.includes('ghost-element'), 'ghost 단언이 대본에 들어가면 안 됨');
-  } finally {
-    console.warn = origWarn;
-    fs.rmSync(outDir, { recursive: true, force: true });
-  }
-});
-
-// ── app 값 → frameLocator 반영 ────────────────────────────────────────────
-
-test('expected step 의 app 값이 frameLocator 에 반영됨', async () => {
-  const outDir = tmpDir();
-  const { specPath } = await generate({
-    pathId: 'app-frame-test',
-    tracePath: path.join(FIXTURES, 'trace.jsonl'),
-    outDir,
-    expectedPath: path.join(FIXTURES, 'expected-sandbox.json'),
-  });
-  const content = fs.readFileSync(specPath, 'utf8');
-  assert.ok(content.includes("iframe#frame-cd"), `cd 프레임 로케이터 없음:\n${content}`);
-  assert.ok(content.includes("iframe#frame-pos"), `pos 프레임 로케이터 없음:\n${content}`);
-  fs.rmSync(outDir, { recursive: true, force: true });
+test('오답지의 기대값 = "이 값이 나와야 고쳐진 것" · 가장 높은 판을 읽는다', () => {
+  const root = tmpDir();
+  put(path.join(root, 'fails/FC-1/case.json'), { id: 'FC-1', status: 'failed', bubbles: [
+    { id: 'BB-1', kind: 'wrong', expected: '처음', step: 3, screen_id: 'cd.confirm', targets: [{ app: 'cd', testid: 'balance' }], now: 'Rp 0' },
+    { id: 'BB-2', kind: 'wrong', expected: 'Rp 5.000', step: 4 }, // 말풍선 파일이 없으면 케이스에 적힌 값
+    { id: 'BB-3', kind: 'wrong', expected: null },
+    { id: 'BB-4', kind: 'tool', expected: '도구' },
+  ] });
+  put(path.join(root, 'bubbles/BB-1.json'), { id: 'BB-1', kind: 'wrong', expected: '처음' });
+  put(path.join(root, 'bubbles/BB-1.v2.json'), { id: 'BB-1', kind: 'wrong', expected: '둘째', revision: 2 });
+  put(path.join(root, 'bubbles/BB-1.v10.json'), { id: 'BB-1', kind: 'wrong', expected: 'Rp 1.000', revision: 10 });
+  put(path.join(root, 'bubbles/BB-10.json'), { id: 'BB-10', kind: 'wrong', expected: '남의 것', revision: 99 });
+  const got = readFailConditions(root, 'FC-1');
+  assert.deepEqual(got.map((c) => [c.bubble_id, c.step, c.expected]), [['BB-1', 3, 'Rp 1.000'], ['BB-2', 4, 'Rp 5.000']]);
+  assert.deepEqual([got[0].case_id, got[0].targets, got[0].now], ['FC-1', [{ app: 'cd', testid: 'balance' }], 'Rp 0']);
 });

@@ -493,9 +493,10 @@ async function approveAll(page, texts) {
   const { steps } = await walkNow(page);
   const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
   await tid(page, 'ap-approve').click();
-  expect((await (await saved).json()).ok).toBe(true);
+  const reply = await (await saved).json();
+  expect(reply.ok).toBe(true);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
-  const meta = read('paths', await shellState(page, 'pathId'), 'path.json');
+  const meta = read('paths', reply.path_id, 'path.json'); // 경로 id 는 걸은 내용에서 정해진다 (M3-1212-J)
   expect(meta.step_count).toBe(steps);
   expect(meta.bubble_ids.map((id) => bubbleNow(id).text).sort()).toEqual([...texts].sort());
   await holds(page, []);
