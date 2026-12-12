@@ -186,6 +186,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseModelLine } from './lib/parse-model-line.mjs';
+import { parseExpectedMin } from './lib/parse-expected-line.mjs';
 import { evaluateIdleNoLanding, extractErrorLine, evaluateAutoContinue } from './lib/detect-stuck.mjs';
 import { hasApiErrorInTail, shouldSendContinue } from './lib/enter-check.mjs';
 import {
@@ -324,7 +325,8 @@ const SIGKILL_GRACE_MS = 5 * 1000;
 const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
-const RUNNER_VERSION = 'v8.11.8';
+// M1-1212-E (v8.11.9): queue 머리 `예상: N분` → started claim note `expected_min=N` · all.json hubs[hub].expected_min (tower 표시용).
+const RUNNER_VERSION = 'v8.11.9';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -4457,6 +4459,8 @@ async function spawnClaudeForItem(item, cwd, config) {
   writeFileSync(promptFile, queueText, 'utf8');
 
   const { model, source: modelSource } = resolveItemModel(queueText, item.hubCfg, config);
+  const expectedMin = parseExpectedMin(queueText);
+  const expectedNote = expectedMin ? ` · expected_min=${expectedMin}` : '';
   // M1-1207-F: max-turns + 포트 env 파싱.
   const maxTurns = parseMaxTurns(queueText);
   // M1-1207-J (v8.11.4): sim-try/sim-boot 가 기록 파일에 쓰도록 허브 ID + 기록 디렉터리 export.
@@ -4553,7 +4557,7 @@ async function spawnClaudeForItem(item, cwd, config) {
         enqueueClaim({
           id: item.id,
           state: 'started',
-          note: `runner-${RUNNER_VERSION} · cmux-split · model=${model} · source=${modelSource} · pane foreground=claude 확인 뒤 started${resumeNote} · 로그 ${logFile}`,
+          note: `runner-${RUNNER_VERSION} · cmux-split · model=${model} · source=${modelSource}${expectedNote} · pane foreground=claude 확인 뒤 started${resumeNote} · 로그 ${logFile}`,
         });
         await drainClaimQueue();
         // REQ(b): API/네트워크 오류 감지 → 60초 뒤 `계속` 전송 (최대 2회).
@@ -4708,7 +4712,7 @@ async function spawnClaudeForItem(item, cwd, config) {
       enqueueClaim({
         id: item.id,
         state: 'started',
-        note: `runner-${RUNNER_VERSION} · cmux-tab · model=${model} · source=${modelSource} · workspace=${workspaceRef || '?'}${resumeNote} · 로그 ${logFile}`,
+        note: `runner-${RUNNER_VERSION} · cmux-tab · model=${model} · source=${modelSource}${expectedNote} · workspace=${workspaceRef || '?'}${resumeNote} · 로그 ${logFile}`,
       });
       await drainClaimQueue();
       const landing = await waitForLanding({
@@ -4761,7 +4765,7 @@ async function spawnClaudeForItem(item, cwd, config) {
   enqueueClaim({
     id: item.id,
     state: 'started',
-    note: `runner-${RUNNER_VERSION} · bg · model=${model} · source=${modelSource}${resumeNote} · 로그 ${logFile}`,
+    note: `runner-${RUNNER_VERSION} · bg · model=${model} · source=${modelSource}${expectedNote}${resumeNote} · 로그 ${logFile}`,
   });
   await drainClaimQueue();
   const bgBasePrompt = readFileSync(promptFile, 'utf8');
@@ -4953,6 +4957,7 @@ function writeHeartbeat(config) {
               current: b.id,
               started_at: startedIso,
               model: b.model || null,
+              expected_min: b.expectedMin || null,
               last_activity: hubLastActivity.get(hub) || null,
               awake_s: Math.round(awakeMs / 1000),
               slept_s: Math.round(sleptMs / 1000),
@@ -5330,7 +5335,7 @@ async function tick(hubs) {
       log(hub, `pick · ${item.id} · model=${model}${_pickModelSource === 'queue-line' ? '(prompt)' : '(config)'} · max-turns=${_pickMaxTurns} · display=${config.display}`);
       queueSeen.add(item.id);
       setHubDecision(hub, 'picked', { current: item.id });
-      busy.set(hub, { id: item.id, startedAt: Date.now(), model });
+      busy.set(hub, { id: item.id, startedAt: Date.now(), model, expectedMin: parseExpectedMin(_pickText) });
       // M1-1207-J (v8.11.4): 같은 포트 재기동 전 — 이전 run 의 sim-procs 기록이 남아있으면 정리.
       try {
         await cleanupSimProcsAsync(hub, { log: (m) => log(hub, m) });
@@ -9073,6 +9078,14 @@ process.stdin.resume();
     const usesSpawn = src.split(`= ${fn}(queueText, item.hubCfg, config)`).length - 1;
     if (uses !== 1) fail(`pick 경로 ${fn} 호출 ${uses}회`);
     if (usesSpawn !== 1) fail(`spawn 경로 ${fn} 호출 ${usesSpawn}회`);
+    // M1-1212-E: 예상 시간 — 파싱 · pick/spawn 사용 · started note 3경로 · all.json 필드.
+    for (const [text, want] of [['M1-1-A\n모델: opus\n예상: 60분\n', 60], ['M1-1-B\n예상: 45\n', 45], ['M1-1-C\n모델: opus\n', null], ['M1-1-D\n예상: 0분\n', null], [`M1-1-E\n${'본문\n'.repeat(10)}예상: 30분\n`, null]]) {
+      const got = parseExpectedMin(text);
+      if (got !== want) fail(`예상 파싱 ${JSON.stringify(text.slice(0, 24))} → ${got} (기대 ${want})`);
+    }
+    const noteUses = src.split(['source=${modelSource}', '${expectedNote}'].join('')).length - 1;
+    if (noteUses !== 3) fail(`started note expected_min ${noteUses}경로 (기대 3)`);
+    if (src.split(['expected_min:', 'b.expectedMin || null'].join(' ')).length !== 2) fail('all.json expected_min 필드 없음');
     if (src.includes(['const model = cfg.model', '|| config.model;'].join(' '))) fail('pick 에 허브 기본 model 직접 대입 잔존');
     console.log(`[selftest-m1211i-model-pick] OK · opus/sonnet/없음/대문자 ${cases.length}건 · pick·spawn 같은 함수`);
     process.exit(0);

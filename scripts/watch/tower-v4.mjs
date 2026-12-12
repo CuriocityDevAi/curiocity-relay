@@ -1,0 +1,507 @@
+// scripts/watch/tower-v4.mjs  M1-1212-E — tower 개편 4판 화면 (순수 함수 · IO 없음)
+// 정본 = ledger/decision-tower-v4-20261212.md · 화면 명세 = specs/screens/tower.md "4판"
+//
+// 섹션: 머리(문제·기준) · Kyu 할 일 · 허브 큐 · 바뀐 순서 · CI 큐 · 보관함
+// 모든 표 줄은 row() 를 거친다 — 한글 2칸 · 고정 폭 열 · 넘치면 … · 숫자 오른쪽 정렬.
+
+import { displayWidth, padEndWidth, padStartWidth, truncateAnsiWidth, truncateWidth, wrapWidth } from './text-width.mjs';
+import { fmtDuration, renderCiQueueLines, renderCiTodayLines, spinnerChar } from './ci-watch-render.mjs';
+import { formatHubStuckReason } from './pipeline-view.mjs';
+import { hubKo, moveText, rebuildOrders, splitIssued, traceOf } from './plan.mjs';
+import { OLD_DAYS } from './archive.mjs';
+
+export const SECTIONS = ['head', 'todo', 'hubs', 'changes', 'ci', 'archive'];
+export const HUBS = ['m0', 'm1', 'm2', 'm3', 'r0'];
+export const PICKUP_RED_SEC = 60;  // 허브가 비었는데 발부된 칩이 이보다 오래 남으면 빨강 (11-25 규칙)
+export const HELD_MAX = 2;         // 오케 보유 칩은 허브당 2개 + `+N`
+const TODO_MAX = 5;
+const CHANGES_MAX = 3;
+const CHANGES_WINDOW_MS = 24 * 60 * 60_000;
+
+const C = { reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m', red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m' };
+const BAND = '\x1b[44;97;1m';
+const paint = (t, ...c) => { const codes = c.filter(Boolean).join(''); return codes ? codes + t + C.reset : t; };
+
+export function fmtHM(iso) {
+  const ms = typeof iso === 'number' ? iso : Date.parse(iso);
+  if (!Number.isFinite(ms)) return '--:--';
+  return new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+}
+const fmtMD = (iso) => (Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }).slice(5) : '--');
+
+// ── 표 ───────────────────────────────────────────────────────────────────────
+
+/** cells: [글, 폭, { right, c }] — 칸 사이 2칸. 열 시작 위치는 글 내용과 무관하게 항상 같다. */
+export function row(cells, indent = 2) {
+  return ' '.repeat(indent) + cells.map(([t, w, o = {}]) => {
+    const s = truncateWidth(String(t ?? ''), w);
+    return paint(o.right ? padStartWidth(s, w) : padEndWidth(s, w), o.c);
+  }).join('  ');
+}
+
+function title(text, W, selected, right = '') {
+  const r = right ? ` ${right} ─` : '';
+  const left = truncateWidth(`─ ${text} `, W - 1 - displayWidth(r));
+  const line = left + '─'.repeat(Math.max(0, W - 1 - displayWidth(left) - displayWidth(r))) + r;
+  return paint(line, selected ? BAND : C.bold);
+}
+
+const para = (text, W, indent, ...c) => wrapWidth(text, Math.max(10, W - indent - 1)).map((l) => ' '.repeat(indent) + paint(l, ...c));
+
+// ── 허브 모델 ────────────────────────────────────────────────────────────────
+
+/** 예상 대비 색: 예상 넘으면 노랑 · 2배면 빨강. 예상이 없으면 러너 한도 60분 기준. */
+export function elapsedLevel(elapsedMin, expectedMin) {
+  if (elapsedMin == null) return '';
+  if (expectedMin) return elapsedMin >= expectedMin * 2 ? 'red' : elapsedMin > expectedMin ? 'yellow' : '';
+  return elapsedMin >= 60 ? 'red' : '';
+}
+
+/** 실제 모델 = claim note(`model=opus`) 우선 — all.json 은 허브 기본값을 싣던 버전이 있다. */
+export const modelFromNote = (note) => note?.match(/\bmodel=([a-z0-9.-]+)/i)?.[1] || null;
+export const expectedFromNote = (note) => Number(note?.match(/\bexpected_min=(\d+)/)?.[1]) || null;
+
+/** 허브 하나의 └ 지금 줄 데이터. 실행 중이 아니면 null. */
+export function buildRunning({ h = null, fb = null, claim = null, queue = null, report = null, nowMs }) {
+  const id = h?.current || fb?.id;
+  if (!id) return null;
+  const note = claim?.note || '';
+  const startMs = Date.parse((h?.current && h.started_at) || claim?.at || fb?.startedAt);
+  const elapsedMin = Number.isFinite(startMs) ? Math.max(0, Math.floor((nowMs - startMs) / 60_000)) : null;
+  const expectedMin = (h?.current && h.expected_min) || expectedFromNote(note) || queue?.expectedMin || null;
+  let state = '작업 중';
+  let level = '';
+  let reason = '';
+  const stuck = h?.current ? formatHubStuckReason({ stuck: h.stuck || null, awake_s: h.awake_s ?? null, slept_s: h.slept_s ?? null, totalMin: elapsedMin }) : null;
+  if (stuck?.kind === 'stuck_unresolved') { state = '멈춤 — 확인 필요'; level = 'red'; reason = stuck.text; }
+  else if (stuck?.kind === 'stuck_resolved') { state = '멈췄다 이어가는 중'; level = 'yellow'; reason = stuck.text; }
+  else if (claim?.state === 'question') { state = '질문 있음'; level = 'yellow'; }
+  else if (!h?.current && fb?.isStale) { state = '끝남 · 정리 기다림'; level = 'yellow'; }
+  else if (report && !report.reportExists) { state = `리포트 기다림 ${report.waitMin}분`; level = report.waitMin >= 5 ? 'red' : 'yellow'; }
+  else if (stuck?.kind === 'sleep_only') reason = stuck.text;
+  return { id, title: queue?.title || '', elapsedMin, expectedMin, model: modelFromNote(note) || h?.model || '?', state, level, reason, extra: fb?.extraCount || 0 };
+}
+
+/**
+ * plan + 큐 → 허브별 실행 순서.
+ * @param running  { [hub]: buildRunning() }   @param issued { [hub]: [{id,title,ageSec,expectedMin}] } 러너가 집는 순서
+ * @param queueIds Set  queue/ 에 파일이 있는 모든 ID (끝난 것 포함 — held 자동 전환용)
+ */
+export function buildHubs({ plan, running = {}, issued = {}, queueIds = new Set(), waitStats = {}, nowMs }) {
+  const { held, issuedMeta } = splitIssued(plan, queueIds);
+  const mk = (hub) => {
+    const run = running[hub] || null;
+    if (run) run.trace = traceOf(plan.changes, run, nowMs);
+    const iss = (issued[hub] || []).map((x) => {
+      const m = issuedMeta.get(x.id);
+      const it = { ...x, title: m?.title || x.title || '', urgentAt: m?.urgent_at || null, expectedMin: x.expectedMin || m?.expected_min || null, quote: m?.kyu_quote || '' };
+      it.trace = traceOf(plan.changes, it, nowMs);
+      it.stuck = !run && x.ageSec > PICKUP_RED_SEC;
+      return it;
+    });
+    const hd = held.filter((h) => h.hub === hub).map((h) => ({ ...h, trace: traceOf(plan.changes, h, nowMs) }));
+    return { hub, running: run, issued: iss, held: hd, avgMin: waitStats[hub]?.avgMin ?? null };
+  };
+  return [...HUBS, 'oke', 'unassigned'].map(mk);
+}
+
+// `n번째` = 대기 줄에서의 순서 (└ 지금 은 세지 않음)
+const orderNames = (h) => [...h.issued.map((x) => x.id), ...h.held.map((x) => x.title)].filter(Boolean);
+
+// ── 칩 ───────────────────────────────────────────────────────────────────────
+
+const traceTxt = (t) => (t ? ` ${t.mark}${fmtHM(t.atMs)}` : '');
+const urgentTxt = (iso) => (iso ? ` !${fmtHM(iso)}` : '');
+const waitTxt = (w) => (w ? ` ⟵ ${w}` : '');
+
+function issuedChip(x, maxW) {
+  const tail = `${x.ageSec != null ? ` ${Math.floor(x.ageSec / 60)}분` : ''}${urgentTxt(x.urgentAt)}${traceTxt(x.trace)}`;
+  const room = Math.min(24, maxW - displayWidth(x.id + tail) - 3);
+  const name = room >= 6 && x.title ? ` ${truncateWidth(x.title, room)}` : '';
+  return { t: `[${x.id}${name}${tail}]`, c: x.stuck || x.urgentAt ? C.red : C.yellow };
+}
+
+/** 오케 보유(발부 전) — 점선 테두리 ┊◌ … ┊. 기다리는 것은 줄이지 않는다. */
+function heldChip(x, maxW) {
+  const tail = `${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`;
+  const wait = waitTxt(x.waiting_for);
+  const room = Math.max(12, Math.min(34, maxW - displayWidth(wait + tail) - 5));
+  return { t: `┊◌ ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.urgent_at ? C.red : C.dim };
+}
+
+/** 칩을 폭 w 안에서 이어 붙이고 넘치면 다음 줄. 칩 하나가 한 줄보다 길면 그 칩만 줄바꿈. */
+function flow(chips, w) {
+  const lines = [];
+  let cur = '';
+  let curW = 0;
+  for (const { t, c } of chips) {
+    const cw = displayWidth(t);
+    if (curW && curW + 1 + cw > w) { lines.push(cur); cur = ''; curW = 0; }
+    if (cw > w) { lines.push(...wrapWidth(t, w).map((l) => paint(l, c))); continue; }
+    cur += (curW ? ' ' : '') + paint(t, c);
+    curW += (curW ? 1 : 0) + cw;
+  }
+  if (curW) lines.push(cur);
+  return lines;
+}
+
+const LABEL_W = 9;                 // '오케 직접'
+const BODY_X = 2 + LABEL_W + 2;    // 허브 줄 본문 시작 열
+const AVG_W = 8;                   // '평균대기'
+const LABEL = { oke: '오케 직접', unassigned: '미배정' };
+
+function runCells(r, W, frame) {
+  const fixed = BODY_X + 6 + 1 + 10 + 13 + 6 + 18 + 2 * 6; // 칸 폭 합 + 칸 사이 2칸 × 6
+  const lv = elapsedLevel(r.elapsedMin, r.expectedMin);
+  const time = `${padStartWidth(String(r.elapsedMin ?? '?'), 3)} / ${padStartWidth(String(r.expectedMin ?? '?'), 3)}분`;
+  const tw = Math.max(10, W - 1 - fixed);
+  const tr = traceTxt(r.trace);
+  return row([
+    ['└ 지금', 6, { c: C.green }], [spinnerChar(frame), 1, { c: C.green }], [r.id, 10, { c: C.bold }],
+    [`${truncateWidth(r.title, tw - displayWidth(tr))}${tr}`, tw],
+    [time, 13, { right: true, c: lv && C[lv] }], [r.model, 6], [r.state, 18, { c: r.level && C[r.level] }],
+  ], BODY_X);
+}
+
+function hubLines(h, W, frame, { full = false } = {}) {
+  const bodyW = W - 1 - BODY_X - 2 - AVG_W;
+  const label = row([[LABEL[h.hub] || h.hub, LABEL_W, { c: C.bold }]]);
+  const held = full ? h.held : h.held.slice(0, HELD_MAX);
+  const chips = [...h.issued.map((x) => issuedChip(x, bodyW)), ...held.map((x) => heldChip(x, bodyW))];
+  if (h.held.length > held.length) chips.push({ t: `+${h.held.length - held.length}`, c: C.dim });
+  const body = chips.length ? flow(chips, bodyW) : [paint('—', C.dim)];
+  const avg = HUBS.includes(h.hub) ? padStartWidth(h.avgMin != null ? fmtDuration(h.avgMin) : '-', AVG_W) : '';
+  const out = body.map((b, i) => (i === 0
+    ? `${label}  ${padEndWidth(b, bodyW)}  ${paint(avg, C.dim)}`
+    : ' '.repeat(BODY_X) + b));
+  if (h.running) {
+    out.push(runCells(h.running, W, frame));
+    if (h.running.reason) out.push(...para(`이유: ${h.running.reason}`, W, BODY_X + 2, h.running.level ? C[h.running.level] : C.dim));
+  }
+  if (h.issued.some((x) => x.stuck)) out.push(' '.repeat(BODY_X) + paint(`■ ${h.hub} 비어 있는데 ${PICKUP_RED_SEC}초 넘게 안 가져감 — 러너 확인`, C.red));
+  return out;
+}
+
+// ── 섹션(첫 화면) ────────────────────────────────────────────────────────────
+
+const todoIcon = (t) => `◆${t.kind}`;
+
+function headLines(m, W) {
+  const n = { run: m.hubs.filter((h) => h.running).length, held: m.hubs.reduce((s, h) => s + h.held.length, 0), todo: m.plan.kyu_todo.length, bad: m.problems.length };
+  const parts = [
+    paint(`tower v${m.version}`, C.bold), m.timeHM,
+    paint(`●진행 ${n.run}`, n.run ? C.green : C.dim), paint(`◌오케 보유 ${n.held}`, n.held ? C.cyan : C.dim),
+    paint(`◆Kyu 할 일 ${n.todo}`, n.todo ? C.yellow : C.dim), paint(`■문제 ${n.bad}`, n.bad ? C.red : C.dim), m.runnerStr,
+  ];
+  const src = paint(m.sourceLine, m.sourceWarn ? C.yellow : C.dim);
+  const one = parts.join('  ');
+  const lines = displayWidth(`${one}  ${src}`) < W ? [`${one}  ${src}`] : [one, `  ${src}`];
+  if (m.versionNote) lines.push(`  ${m.versionNote.trim()}`);
+  return lines;
+}
+
+function basisLine(m) {
+  const b = m.plan.basis;
+  if (!b) return `  기준: (오케 계획 없음 — ledger/plan.json)`;
+  return `  기준: ${b.text} — Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`;
+}
+
+function todoLines(m, W) {
+  const list = m.plan.kyu_todo;
+  if (!list.length) return [paint('  없음 — Kyu 가 막고 있는 일 없음', C.dim)];
+  const flex = W - 1 - 2 - 6 - 4;
+  const tw = Math.floor(flex * 0.45);
+  const out = list.slice(0, TODO_MAX).map((t) => row([[todoIcon(t), 6, { c: C.yellow }], [t.title, tw], [t.how || t.what || '', flex - tw, { c: C.dim }]]));
+  if (list.length > TODO_MAX) out.push(paint(`  +${list.length - TODO_MAX}  (Enter 로 모두 보기)`, C.dim));
+  return out;
+}
+
+/** 변경의 일감 이름 — ID 면 쉬운 이름을 붙인다. */
+const itemName = (m, item) => (m.titles?.get(item) ? `${item} ${m.titles.get(item)}` : item);
+
+const recentChanges = (m) => m.plan.changes.filter((c) => m.nowMs - Date.parse(c.at) < CHANGES_WINDOW_MS)
+  .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+function changeLines(m, W) {
+  const list = recentChanges(m);
+  const flex = W - 1 - 2 - 5 - 6 - 20 - 8;
+  const iw = Math.floor(flex * 0.5);
+  const out = list.slice(0, CHANGES_MAX).map((c) => row([
+    [fmtHM(c.at), 5, { c: C.dim }], [hubKo(c.hub), 6, { c: C.bold }], [itemName(m, c.item), iw], [moveText(c), 20, { c: C.cyan }],
+    [c.kyu_quote ? `"${c.kyu_quote}"` : '', flex - iw, { c: C.dim }],
+  ]));
+  if (list.length > CHANGES_MAX) out.push(paint(`  +${list.length - CHANGES_MAX}  (Enter 로 모두 보기)`, C.dim));
+  return out;
+}
+
+const hubTitle = (m) => `허브 큐 (${m.hubs.filter((h) => HUBS.includes(h.hub)).map((h) => `${h.hub} ${h.issued.length}`).join(' · ')})`;
+
+function archiveTitle(m) {
+  const by = {};
+  for (const r of m.archive.rows) by[r.priority] = (by[r.priority] || 0) + 1;
+  const star = m.archive.rows.find((r) => r.star != null);
+  const p = Object.entries(by).sort().map(([k, v]) => `${k} ${v}`).join(' · ');
+  return `보관함 — 오케가 아직 안 꺼낸 요구 ${m.archive.rows.length}건${p ? ` (${p})` : ''}${star ? ` · ★다음 후보 ${star.id}` : ''}`;
+}
+
+/** 첫 화면. sel = 선택한 섹션 key. H = 화면 높이(0 = 제한 없음) — 넘치면 CI 큐를 1줄로 접는다. */
+export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = '', notice = '' } = {}) {
+  const build = (ciFolded) => {
+    const ci = renderCiQueueLines({ ...m.ciData, spinnerFrame: frame, terminalWidth: W });
+    const ciTitle = ci[0].replace(/\x1b\[[0-9;]*m/g, '').replace(/^─ /, '').replace(/ ─+$/, '');
+    const ch = changeLines(m, W);
+    const lines = [...headLines(m, W)];
+    const basis = padEndWidth(truncateWidth(basisLine(m), W - 1), W - 1);
+    lines.push(sel === 'head' ? paint(basis, BAND) : paint(basis, C.dim));
+    lines.push(title(`Kyu 할 일 (${m.plan.kyu_todo.length})`, W, sel === 'todo'), ...todoLines(m, W));
+    lines.push(title(hubTitle(m), W, sel === 'hubs', '평균대기'), ...m.hubs.flatMap((h) => hubLines(h, W, frame)));
+    lines.push(title(ch.length ? `바뀐 순서 (${recentChanges(m).length})` : '바뀐 순서 (하루 안에 움직인 일감 없음)', W, sel === 'changes'), ...ch);
+    lines.push(title(ciTitle, W, sel === 'ci'), ...(ciFolded ? [] : ci.slice(1)));
+    lines.push(title(archiveTitle(m), W, sel === 'archive'));
+    if (notice) lines.push(paint(`  ${notice}`, C.green));
+    if (footer) lines.push(footer);
+    return lines.map((l) => truncateAnsiWidth(l, W - 1));
+  };
+  const full = build(false);
+  return H > 0 && full.length > H ? build(true) : full;
+}
+
+// ── 상세 화면 ────────────────────────────────────────────────────────────────
+
+const field = (name, text, W) => {
+  const ls = wrapWidth(text || '—', W - 1 - 18);
+  return ls.map((l, i) => `      ${paint(padEndWidth(i ? '' : name, 10), C.dim)}  ${l}`);
+};
+
+function headDetail(m, W) {
+  const b = m.plan.basis;
+  const out = [title('지금 기준', W, true)];
+  if (b) out.push(...para(b.text, W, 2), ...para(`Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`, W, 2, C.dim), paint(`  오케 계획 갱신 ${fmtMD(m.plan.updated_at)} ${fmtHM(m.plan.updated_at)}`, C.dim));
+  else out.push('  오케 계획 없음 (ledger/plan.json)');
+  out.push('', title(`문제 (${m.problems.length})`, W, false));
+  if (!m.problems.length) out.push(paint('  없음', C.dim));
+  for (const p of m.problems) out.push(...para(`■ ${p.msg}`, W, 2, p.level === 'yellow' ? C.yellow : C.red));
+  return out;
+}
+
+function todoDetail(m, W) {
+  const out = [title(`Kyu 할 일 (${m.plan.kyu_todo.length}) — Kyu 가 안 하면 멈춘 것만`, W, true)];
+  m.plan.kyu_todo.forEach((t, i) => {
+    out.push('', row([[String(i + 1), 2, { right: true }], [todoIcon(t), 6, { c: C.yellow }], [t.title, W - 1 - 2 - 12, { c: C.bold }]]));
+    out.push(...field('무엇을', t.what, W));
+    if (t.status) out.push(...field('결과·상태', t.status, W));
+    out.push(...field('할 일', t.how, W));
+    if (t.req_ids?.length) out.push(...field('요구', t.req_ids.join(' '), W));
+    out.push(...field('Kyu 원문', t.kyu_quote ? `"${t.kyu_quote}"` : '—', W));
+  });
+  if (!m.plan.kyu_todo.length) out.push('  없음');
+  return out;
+}
+
+function hubsDetail(m, W, frame) {
+  const out = [title(`${hubTitle(m)} — 실행 순서 전부`, W, true)];
+  const flex = W - 1 - 2 - 2 - 9 - 12 - 8 - 8;
+  for (const h of m.hubs) {
+    out.push('', paint(`  ${LABEL[h.hub] || h.hub}`, C.bold));
+    if (!h.running && !h.issued.length && !h.held.length) { out.push(paint('      비어 있음', C.dim)); continue; }
+    if (h.running) out.push(runCells(h.running, W, frame));
+    let n = 0;
+    const line = (mark, id, name, exp, c) => row([[String(++n), 2, { right: true }], [mark, 9, { c }], [id, 12], [name, flex], [exp ? `${exp}분` : '?분', 8, { right: true, c: C.dim }]]);
+    for (const x of h.issued) {
+      out.push(line('[ ]발부', x.id, `${x.title}${urgentTxt(x.urgentAt)}${traceTxt(x.trace)}`, x.expectedMin, x.stuck ? C.red : C.yellow));
+      if (x.quote) out.push(...field('Kyu 원문', `"${x.quote}"`, W));
+    }
+    for (const x of h.held) {
+      out.push(line('◌ 보유', x.id || '—', `${x.title}${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`, x.expected_min, C.cyan));
+      if (x.waiting_for) out.push(...field('기다림', `⟵ ${x.waiting_for}`, W));
+      if (x.req_ids.length) out.push(...field('요구', x.req_ids.join(' '), W));
+      if (x.kyu_quote) out.push(...field('Kyu 원문', `"${x.kyu_quote}"`, W));
+    }
+  }
+  return out;
+}
+
+function changesDetail(m, W) {
+  const list = recentChanges(m);
+  const out = [title(`바뀐 순서 (${list.length}) — 변경마다 전 / 후`, W, true)];
+  if (!list.length) out.push('  하루 안에 움직인 일감 없음');
+  const now = Object.fromEntries(m.hubs.map((h) => [h.hub, orderNames(h)]));
+  const half = Math.floor((W - 1 - 2 - 6 - 3 - 8) / 2);
+  // 제목으로 적힌 변경도 발부된 뒤에는 허브 줄에 ID 로 있으므로 같은 일감으로 잇는다.
+  const ids = new Map(m.plan.held.filter((h) => h.id && now[h.hub]?.includes(h.id)).map((h) => [h.title, h.id]));
+  const nameOf = (c) => ids.get(c.item) || c.item;
+  for (const g of rebuildOrders(list, now, nameOf)) {
+    out.push('', paint(`  ${fmtHM(g.at)}`, C.bold));
+    const quotes = [...new Set(g.changes.map((c) => c.kyu_quote).filter(Boolean))];
+    for (const q of quotes) out.push(...para(`Kyu "${q}"`, W, 4, C.dim));
+    for (const c of g.changes) out.push(...para(`${hubKo(c.hub)} · ${itemName(m, c.item)} · ${moveText(c)}`, W, 4, C.cyan));
+    out.push(row([['', 6], ['', 3], ['전 순서', half, { c: C.dim }], ['후 순서', half, { c: C.dim }]]));
+    const moved = new Set(g.changes.map(nameOf));
+    for (const h of g.hubs) {
+      const len = Math.max(g.before[h].length, g.after[h].length);
+      for (let i = 0; i < len; i++) {
+        const b = g.before[h][i]; const a = g.after[h][i];
+        out.push(row([[i ? '' : hubKo(h), 6, { c: C.bold }], [String(i + 1), 3, { right: true }], [b ? itemName(m, b) : '', half, { c: moved.has(b) && C.yellow }], [a ? itemName(m, a) : '', half, { c: moved.has(a) && C.green }]]));
+      }
+    }
+    out.push(paint(`    결과: 움직인 칩 ${g.moved} · 새 칩 ${g.added}`, C.dim));
+  }
+  return out;
+}
+
+const ciDetail = (m, W, frame) => {
+  const d = { ...m.ciData, spinnerFrame: frame, terminalWidth: W };
+  return [...renderCiQueueLines(d), ...renderCiTodayLines(d)];
+};
+
+// 보관함 -----------------------------------------------------------------------
+
+export function archiveTabs(m) { return ['전체', ...m.archive.cats.map((c) => c.name)]; }
+
+export function archiveRows(m, tab = 0) {
+  const name = archiveTabs(m)[tab];
+  return tab > 0 && name ? m.archive.rows.filter((r) => r.cat === name) : m.archive.rows;
+}
+
+/** 보관함 표 열 폭 — 폭 112/130/160 에서 줄마다 열 시작이 같다. */
+function archiveCells(r, W) {
+  const flex = W - 1 - 2 - (3 + 5 + 3 + 5 + 5 + 4 + 9 + 9) - 2 * 9;
+  const tw = Math.floor(flex * 0.65);
+  const head = !r;
+  return [
+    [head ? '★' : r.star != null ? `★${r.star}` : '', 3, { c: head ? '' : C.yellow }],
+    [head ? '요구' : r.id, 5], [head ? 'P' : r.priority, 3, { c: !head && r.priority === 'P0' ? C.red : '' }],
+    [head ? '●재' : r.redot ? `●${r.redot}` : '', 5, { c: head ? '' : C.red }],
+    [head ? '묵음' : r.days != null ? `${r.days}일` : '-', 5, { right: true, c: !head && r.days >= OLD_DAYS ? C.yellow : '' }],
+    [head ? '크기' : r.size || '-', 4], [head ? '감사' : r.closing ? '닫기 제안' : r.verdict, 9], [head ? '분류' : r.cat, 9],
+    [head ? '제목' : r.title, tw], [head ? '기다리는 것' : r.waiting, flex - tw, { c: C.dim }],
+  ];
+}
+
+function archiveDetail(m, W, st) {
+  const tabs = archiveTabs(m);
+  const rows = archiveRows(m, st.tab);
+  const out = [title(`보관함 — 오케가 아직 안 꺼낸 요구 ${m.archive.rows.length}건`, W, true)];
+  const counts = [m.archive.rows.length, ...m.archive.cats.map((c) => c.count)];
+  out.push('  ' + tabs.map((t, i) => (i === st.tab ? paint(`[${t} ${counts[i]}]`, C.bold, C.cyan) : paint(` ${t} ${counts[i]} `, C.dim))).join(' '));
+  out.push(paint(row(archiveCells(null, W)).replace(/\x1b\[[0-9;]*m/g, ''), C.dim));
+  let group = null;
+  let cursorLine = 0;
+  rows.forEach((r, i) => {
+    const g = r.star != null ? '★ 다음 꺼낼 후보 (순서대로)' : r.priority;
+    if (g !== group) {
+      group = g;
+      out.push(paint(`  ${g}${r.star != null ? '' : ` (${rows.filter((x) => x.star == null && x.priority === g).length})`}`, C.bold));
+    }
+    const l = row(archiveCells(r, W));
+    if (i === st.row) { cursorLine = out.length; out.push(paint(l.replace(/\x1b\[[0-9;]*m/g, ''), BAND)); } else out.push(l);
+  });
+  if (!rows.length) out.push('  비어 있음');
+  return { lines: out, cursorLine };
+}
+
+/** 요구 상세 — 분류·요청·판정·근거 파일:줄·묶음·오케 판단·Kyu 원문 이력·연결 프롬프트/PR/말풍선. */
+export function reqDetail(m, id, W) {
+  const r = m.archive.rows.find((x) => x.id === id);
+  if (!r) return [title(`요구 ${id}`, W, true), '  보관함에서 빠졌습니다 (오케가 꺼냄) — Esc'];
+  const q = r.req;
+  const linked = m.promptsByReqId?.get(id) || [];
+  const prs = [...new Set(linked.flatMap((p) => (p.prs || []).map((x) => `${x.abbr || ''}#${x.number}`)))];
+  const out = [title(`요구 ${id} — ${r.title}`, W, true), ''];
+  out.push(...field('분류', `${r.cat} · ${r.priority} · 크기 ${r.size || '-'} · ${r.days ?? '?'}일 묵음 · 재언급 ${r.redot}번`, W));
+  out.push(...field('요청', r.title, W));
+  out.push(...field('판정', r.verdict + (r.audit ? '' : ' (감사 파일에 없음)'), W));
+  out.push(...field('근거', r.audit ? `${r.audit.evidence} (${r.audit.file}:${r.audit.line})` : q.source, W));
+  out.push(...field('묶음', r.audit?.bundle, W));
+  out.push(...field('오케 판단', [r.star != null && `★${r.star} 다음 후보`, r.waiting && `⟵ ${r.waiting}`, r.audit?.note, r.closing && '닫기 제안됨'].filter(Boolean).join(' · '), W));
+  for (const v of q.text_versions || []) out.push(...field(v === q.text_versions[0] ? 'Kyu 원문' : '', `${fmtMD(v.at)} ${fmtHM(v.at)}  ${v.text}`, W));
+  out.push(...field('프롬프트', linked.map((p) => `${p.id}${p.isDone ? ' 끝' : ''}`).join(' · '), W));
+  out.push(...field('PR', prs.join(' · '), W));
+  out.push(...field('말풍선', (q.bubble_ids || []).join(' · '), W));
+  return out;
+}
+
+/** 상세 화면 전체 줄 + 커서 줄. 스크롤은 viewport() 가 자른다. */
+export function renderDetail(m, st, { W = 120, frame = 0 } = {}) {
+  let lines;
+  let cursorLine = null;
+  if (st.view === 'req') lines = reqDetail(m, st.reqId, W);
+  else if (st.sec === 'archive') ({ lines, cursorLine } = archiveDetail(m, W, st));
+  else lines = { head: headDetail, todo: todoDetail, hubs: hubsDetail, changes: changesDetail, ci: ciDetail }[st.sec](m, W, frame);
+  return { lines: lines.map((l) => truncateAnsiWidth(l, W - 1)), cursorLine };
+}
+
+function detailHelp(st) {
+  if (st.view === 'req') return 'p 먼저 꺼내 줘 · x 닫기 제안 · ↑↓ 넘기기 · Esc 뒤로 · q 종료';
+  if (st.sec === 'archive') return '↑↓ 고르기 · ←→ 분류 · Enter 요구 상세 · p 먼저 꺼내 줘 · x 닫기 제안 · Esc 뒤로 · q 종료';
+  return '↑↓ 넘기기 · Esc 뒤로 · r 새로 · q 종료';
+}
+
+/** 상태에 맞는 화면 줄. H>0 이면 높이에 맞춤(제목 줄은 고정 · 상세는 스크롤). */
+export function renderScreen(m, st, { W = 120, H = 0, frame = 0, footer = '' } = {}) {
+  if (st.view === 'main') return renderMain(m, { W, H, sel: st.sec, frame, footer, notice: st.notice });
+  const { lines, cursorLine } = renderDetail(m, st, { W, frame });
+  const tail = [...(st.notice ? [paint(`  ${st.notice}`, C.green)] : []), paint(`  ${detailHelp(st)}`, C.dim)];
+  if (!(H > 0)) return [...lines, ...tail];
+  const room = Math.max(1, H - 1 - tail.length);
+  const body = lines.slice(1);
+  let top = Math.min(st.scroll, Math.max(0, body.length - room));
+  if (cursorLine != null) top = Math.min(Math.max(0, cursorLine - 1 - Math.floor(room / 2)), Math.max(0, body.length - room));
+  st.scroll = top; // 끝을 넘긴 스크롤을 되돌려 ↑ 가 바로 먹게
+  return [lines[0], ...body.slice(top, top + room), ...tail];
+}
+
+// ── 키 ───────────────────────────────────────────────────────────────────────
+
+export const initialState = () => ({ view: 'main', sec: 'todo', scroll: 0, row: 0, tab: 0, reqId: null, notice: '' });
+
+const UP = new Set(['\x1b[A', '\x1bOA', 'k']);
+const DOWN = new Set(['\x1b[B', '\x1bOB', 'j']);
+const LEFT = new Set(['\x1b[D', '\x1bOD']);
+const RIGHT = new Set(['\x1b[C', '\x1bOC', '\t']);
+const ENTER = new Set(['\r', '\n', 'f', 'F']);
+
+/** 한 번에 뭉쳐 들어온 입력(ssh·꾹 누르기)을 키 하나씩으로 나눈다. */
+export const splitKeys = (chunk) => chunk.match(/\x1b\[[0-9;]*[A-Za-z~]|\x1bO[A-Z]|[\s\S]/gu) || [];
+
+/**
+ * 키 → 다음 상태 + 할 일. 순수 함수.
+ * action: 'quit' | 'refresh' | 'search' | 'pull' | 'close' | 'render' | null  (pull/close 는 req 포함)
+ */
+export function applyKey(st, key, m) {
+  const go = (patch, action = 'render', extra = {}) => ({ state: { ...st, notice: '', ...patch }, action, ...extra });
+  if (key === 'q' || key === 'Q' || key === '\x03') return go({}, 'quit');
+  if (key === 'r' || key === 'R') return go({}, 'refresh');
+
+  if (st.view === 'main') {
+    const i = SECTIONS.indexOf(st.sec);
+    if (UP.has(key)) return go({ sec: SECTIONS[Math.max(0, i - 1)] });
+    if (DOWN.has(key)) return go({ sec: SECTIONS[Math.min(SECTIONS.length - 1, i + 1)] });
+    if (ENTER.has(key)) return go({ view: 'detail', scroll: 0, row: 0, tab: 0 });
+    if (key === '/') return go({}, 'search');
+    return { state: st, action: null };
+  }
+
+  if (key === '\x1b') return go(st.view === 'req' ? { view: 'detail', reqId: null, scroll: 0 } : { view: 'main', scroll: 0 });
+
+  const inArchive = st.sec === 'archive';
+  const rows = inArchive ? archiveRows(m, st.tab) : [];
+  const cur = st.view === 'req' ? m.archive.rows.find((r) => r.id === st.reqId) : rows[st.row];
+  if (inArchive && cur && (key === 'p' || key === 'P')) return go({ row: Math.max(0, Math.min(st.row, rows.length - 2)) }, 'pull', { req: cur });
+  if (inArchive && cur && (key === 'x' || key === 'X')) return go({}, 'close', { req: cur });
+
+  if (inArchive && st.view === 'detail') {
+    const tabs = archiveTabs(m).length;
+    if (UP.has(key)) return go({ row: Math.max(0, st.row - 1) });
+    if (DOWN.has(key)) return go({ row: Math.max(0, Math.min(rows.length - 1, st.row + 1)) });
+    if (LEFT.has(key)) return go({ tab: (st.tab + tabs - 1) % tabs, row: 0 });
+    if (RIGHT.has(key)) return go({ tab: (st.tab + 1) % tabs, row: 0 });
+    if (ENTER.has(key) && cur) return go({ view: 'req', reqId: cur.id, scroll: 0 });
+    return { state: st, action: null };
+  }
+  if (UP.has(key)) return go({ scroll: Math.max(0, st.scroll - 1) });
+  if (DOWN.has(key)) return go({ scroll: st.scroll + 1 });
+  if (key === '\x1b[5~') return go({ scroll: Math.max(0, st.scroll - 10) });
+  if (key === '\x1b[6~') return go({ scroll: st.scroll + 10 });
+  return { state: st, action: null };
+}

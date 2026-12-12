@@ -3,7 +3,7 @@
 `tower.mjs` 는 runner/CI/허브 진행 상태를 터미널에 띄우는 감시 화면이다. 러너나 git 에는 쓰지 않는다 — 전부 **로컬 읽기**이고 GitHub 호출은 최소한만 한다.
 `ci-watch.mjs` 는 옛 이름 호환 연결 파일이다 — 그대로 뜨고 메시지 1줄 출력 후 `tower.mjs` 로 위임.
 
-**v1.36 이 지금 기본값.** 화면 정본 = [`specs/screens/tower.md`](../specs/screens/tower.md) (CW-HEAD · CW-HUBQ · CW-CIQ · CW-PROG · CW-DONE · CW-ALERT · CW-RENDER · CW-VERSION). `--v2`(ci-watch-v2.mjs) 는 실험 화면 — 9단계 띠(CW-PROG)가 기본 화면에 흡수됨 (M0-1127-A, 2026-11-27). **다음 라운드에 `--v2` 제거 후보** (이번 PR 에서는 삭제하지 않음).
+**v1.50(개편 4판)이 지금 기본값.** 화면 정본 = [`specs/screens/tower.md`](../specs/screens/tower.md) 의 "4판" 절 · 결정 = [`ledger/decision-tower-v4-20261212.md`](../ledger/decision-tower-v4-20261212.md). `--v2`(ci-watch-v2.mjs) 는 실험 화면 — 제거 후보.
 
 ---
 
@@ -17,10 +17,77 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 ```
 
 - 끄기: `q` · `Ctrl+C` · 다른 터미널 `ci-watch.sh stop`
-- 수동 갱신: `r`
+- 수동 갱신: `r` · 나머지 키는 아래 v1.50 절
 - 자가 재기동: `ci-watch.sh` 래퍼가 하위 프로세스 비정상 종료 시 2 초 뒤 재기동 (60 초에 5 회 초과하면 중단)
 - 자가 업데이트: 배포본(`~/.hub-runner/bin/`) 에서 심링크 원본 파일이 바뀌면 `exit(0)` → 래퍼가 재기동
 - **exit(0) 루프 방지** (M1-1126-A): exit(0) 도 비정상 종료와 같이 60초 내 5회 카운트 — 초과 시 "자가 업데이트 재기동이 60초에 5회 넘음 · 중단" 출력
+
+---
+
+## v1.50 — 개편 4판: 오케 계획 · 허브 큐 중심 (M1-1212-E)
+
+위 → 아래: **머리 + 기준** · **Kyu 할 일** · **허브 큐** · **바뀐 순서** · **CI 큐** · **보관함**.
+
+| 키 | 하는 일 |
+|---|---|
+| `↑` `↓` (`k` `j`) | 섹션 고르기(파란 띠) · 상세에서는 줄 넘기기 |
+| `Enter` `f` | 상세 화면 (보관함에서는 요구 상세까지 한 번 더) |
+| `Esc` | 뒤로 |
+| `r` | GitHub 에서 지금 새로 · `q` 종료 · `/` 찾기(예전 그대로) |
+| 보관함 `←` `→` | 분류 탭 |
+| 보관함 `p` | 먼저 꺼내 줘 → 미배정 맨 앞 ◌ + 바뀐 순서 1줄 |
+| 보관함 `x` | 닫기 제안 기록 |
+
+예전 요구 목록·주의 구역은 없어졌다. 경보는 머리 `■문제 N` 에 세고, 맨 위 섹션에서 Enter 를 누르면 목록이 나온다.
+
+### 허브 큐 읽는 법
+
+- 허브 줄 = 실행 순서: 아랫줄 `└ 지금`(실행 중) → `[ID 이름 N분]` 발부됨 → `┊◌ 이름 ⟵ 기다리는 것┊` 오케 보유(발부 전 · 허브당 2개 + `+N`).
+- `!HH:MM` 긴급 추가 · `+HH:MM` 새로 · `↑HH:MM` 올림 · `↓HH:MM` 밀림 (움직임 흔적은 1시간 뒤 사라짐).
+- `경과 / 예상분`: 예상을 넘으면 노랑, 2배면 빨강. 예상이 없으면 `?` 이고 60분부터 빨강.
+- 예상 출처 순서 = all.json `expected_min` → claim note `expected_min=N` → queue 머리 `예상: N분` → plan.json.
+- 모델 = claim note `model=` (실제 실행 모델) → 없으면 all.json.
+- 허브가 비었는데 발부된 칩이 60초 넘게 남으면 그 칩이 빨강.
+
+### plan.json — 오케 계획 파일 (`ledger/plan.json`)
+
+오케가 고치고 main 에 올린다. tower 는 작업 폴더 사본과 `origin/main` 사본 중 `updated_at` 이 최신인 쪽을 읽는다. 스키마가 틀리면 `■문제` 에 뜬다.
+
+| 칸 | 뜻 |
+|---|---|
+| `updated_at` | 고친 시각(ISO) — **고칠 때마다 갱신** |
+| `basis` | `{ text, kyu_quote, at }` — 지금 순서를 정한 원칙 한 줄과 그 근거 |
+| `held[]` | 발부 전 일감 `{ id?, title, hub, order, waiting_for, urgent_at?, req_ids[], kyu_quote, expected_min? }` · `hub` = `m0`~`m3` `r0` `oke`(오케 직접) `unassigned`(미배정) |
+| `changes[]` | 실제로 움직인 일감 `{ at, hub, item, from, to, kind, kyu_quote }` · `item` = held 의 `title` 또는 프롬프트 ID · `from`/`to` = 대기 줄 순서 숫자(└ 지금은 안 셈) 또는 글(`새로` · `바로 발부`) · `kind` = `new` `up` `down` `dispatch` · 한 번에 바꾼 것은 같은 `at` |
+| `kyu_todo[]` | `{ kind: "실기"\|"결정", title, what, how, req_ids, kyu_quote, status? }` — Kyu 가 안 하면 멈춘 것만 · `status` = 상세의 "결과·상태" |
+| `next[]` (선택) | 보관함 ★ 다음 꺼낼 후보 `{ order, title, req_ids[], waiting_for, size }` |
+| `close_proposals[]` · `applied_requests[]` | `p`/`x` 반영 기록 — 손으로 고치지 않는다 |
+
+- **발부 전환**: `held` 에 `id` 를 적어 두면 `queue/<hub>/<id>.md` 가 생기는 순간 ◌ 가 `[ ]` 로 바뀐다. 이름·긴급·Kyu 원문은 이어진다. `id` 없이 발부했으면 그 줄을 직접 지운다.
+- **p / x**: tower 는 리포 파일을 고치지 않는다. `tower` 는 Air 의 러너 폴더에서 도는데, 거기 커밋 안 된 파일이 생기면 러너가 pull 을 멈춰 큐가 선다. 요청은 `~/.hub-runner/tower/plan-requests.jsonl` 에 쌓이고 화면에서 바로 합쳐 보인다. 오케는 자기 worktree 에서 아래를 돌려 plan.json 에 옮기고 커밋한다(같은 요청은 한 번만 옮겨짐).
+
+```bash
+node scripts/tower.mjs --plan-apply
+```
+
+### 보관함 출처
+
+`ledger/reqs.jsonl` + 최신 `ledger/audit-reqs-YYYYMMDD.md`(판정·근거·크기·묶음). 완료·대체됨·실기, 감사가 "이미 됨/낡음 후보" 로 본 것, 계획에 이미 있는 것, 진행 중인 것은 빠진다.
+
+### 정렬
+
+표 칸은 전부 `tower-v4.mjs` 의 `row()` 로 그린다(한글 2칸 · 고정 폭 · `…` · 숫자 오른쪽). `● ◆ ★ ◌ …` 는 터미널에 따라 1칸 또는 2칸으로 그려져 뒤 칸이 밀리므로, 출력 직전 `pinColumns()` 가 그런 글자 뒤마다 커서를 계산한 열로 옮긴다.
+
+### 1회 출력 (캡처용)
+
+```bash
+node scripts/tower.mjs --once --width=112                  # 네트워크 없음
+node scripts/tower.mjs --once --live --width=130           # GitHub 1회 조회
+node scripts/tower.mjs --once --detail=hubs                # head·todo·hubs·changes·ci·archive
+node scripts/tower.mjs --once --req=R018                   # 요구 상세
+```
+
+테스트: `node --test scripts/__tests__/tower-v4.test.mjs` (스냅샷 갱신은 앞에 `UPDATE_SNAPSHOT=1`).
 
 ---
 
