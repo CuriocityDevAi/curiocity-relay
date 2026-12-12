@@ -436,14 +436,14 @@ describe('낡은 계획 감지 (M1-1212-G)', () => {
 
 // M1-1212-H — Air 메모리 한 줄 · 계획 어긋남 문제 줄
 describe('Air 메모리 한 줄 (M1-1212-H)', () => {
-  const MEM = (o) => ({ total_gb: 16, used_gb: 12.5, swap_used_gb: 0, pressure: 'normal', ...o });
-  const lineOf = (mem, W = 130) => renderMain(model({ extra: { mem: memLine(mem, { peak: { used_gb: 12.6 }, parts: [{ name: '설계심', mb: 2048 }] }) } }), { W });
+  const MEM = (o) => ({ total_gb: 16, used_gb: 6.9, used_with_cache_gb: 11.1, swap_used_gb: 0, pressure: 'normal', ...o });
+  const lineOf = (mem, W = 130) => renderMain(model({ extra: { mem: memLine(mem, { peak: { used_gb: 9.6 }, parts: [{ name: '설계심', mb: 2048 }] }) } }), { W });
   it('머리 바로 아래 한 줄 · 폭 112/130/160 모두 잘리지 않음', () => {
     for (const W of WIDTHS) {
       const ls = lineOf(MEM({}), W);
       const i = ls.findIndex((l) => stripAnsi(l).includes('Air 메모리'));
       assert.ok(i > 0 && i < 6, `W=${W} 위치 ${i}`);
-      assert.match(stripAnsi(ls[i]), /Air 메모리 12\.5\/16GB · 압박 normal · 스왑 0GB · 오늘 최고 12\.6GB · 설계심 2G/);
+      assert.match(stripAnsi(ls[i]), /Air 메모리 실사용 6\.9\/16GB \(캐시 포함 11\.1\) · 압박 normal · 스왑 0GB · 오늘 최고 9\.6GB · 설계심 2G/);
       assert.ok(displayWidth(ls[i]) < W);
     }
   });

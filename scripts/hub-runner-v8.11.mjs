@@ -327,7 +327,7 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
 // M1-1212-E (v8.11.9): queue 머리 `예상: N분` → started claim note `expected_min=N` · all.json hubs[hub].expected_min (tower 표시용).
 // M1-1212-G (v8.11.10): paste-send selftest 로케일 고정 — launchd(LANG 없음)에서 /bin/sh 가 한글을 버려 self-update 가 막히던 오판정.
-// M0-1212-H (v8.11.11): mem-sample 압박 = 커널 등급(sysctl) · 읽기 실패를 null 로 표시 — lib 변경을 러너가 집어가도록 버전만 올림.
+// M0-1212-H (v8.11.11): mem-sample 압박 = 커널 등급(sysctl) · 읽기 실패를 null 로 표시 · used_gb = 캐시 뺀 실제 사용(M0-1212-J · 옛 값은 used_with_cache_gb) — lib 변경을 러너가 집어가도록 버전만 올림.
 const RUNNER_VERSION = 'v8.11.11';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
