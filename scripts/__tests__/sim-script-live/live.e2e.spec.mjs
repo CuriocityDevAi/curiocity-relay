@@ -1,6 +1,7 @@
 // M3-1212-J — 진짜 POS + 손님 화면에서 경로를 걷고 승인 → 저장소에 남은 대본(spec.mjs)을 그대로 실행: 정상이면 초록, 화면을 깨면 빨강.
 // 사전: 시험 DB 백엔드 + 설계심(시험용 QR 켬)이 SIM_PORT 에 · 채널은 빈 시험 저장소(SIM_CHANNEL_DIR — 지난 승인이 있으면 그것과 비교해 묻는다). 실채널 금지.
 // 실행: SIM_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> npx playwright test -c scripts/__tests__/sim-script-live
+//   ⚠ 새로 띄운 백엔드에서 다른 시험보다 나중에 돌릴 것 — 빨강을 만든 재생이 안 낸 QR 을 손님 화면에 남긴다(앞에 남은 것이 있으면 승인한 걸음에 섞인다).
 //   LOG_DIR 이 있으면 대본 실행 로그와 화면 사진을 남긴다.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
