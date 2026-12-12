@@ -131,11 +131,13 @@ function renderException(ex, panel) {
 function renderApprovalPanel() {
   const panel = state.approvalPanel;
   if (!panel || !panel.open) return null;
-  const { auto, exceptions, priorComparable } = approvalVerdict();
+  const { auto, exceptions, notes, priorComparable } = approvalVerdict();
+  const eye = auto.filter((a) => a.eye); // 비교할 기준이 없어 사람이 한 번 봐야 하는 값
+  const matched = auto.filter((a) => !a.eye);
   const left = exceptions.filter((ex) => !panel.rowChecks[ex.id]).length;
   const wrong = exceptions.filter((ex) => panel.rowChecks[ex.id] === '✕').length;
   const ready = !panel.loading && left === 0 && !panel.submitting;
-  const range = (a) => '단계 ' + a.from + (a.to !== a.from ? '~' + a.to + ' 동일' : '');
+  const range = (a) => '단계 ' + a.from + (a.to !== a.from ? '~' + a.to + (a.count ? ' 동일' : '') : '');
   return h('div', {
     class: 'ap-backdrop',
     'data-testid-ap-backdrop': '1',
@@ -145,21 +147,29 @@ function renderApprovalPanel() {
       h('div', { class: 'ap-head' }, [
         h('div', { class: 'ap-title' }, '경로 승인'),
         h('div', { class: 'ap-progress', 'data-testid-ap-progress': '1' },
-          exceptions.length === 0 ? '이상 없음' : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
+          exceptions.length === 0 ? (eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
         h('button', { class: 'ap-close', 'data-testid-ap-close': '1', 'aria-label': '닫기', onClick: () => closeApprovalPanel() }, '✕'),
       ]),
       panel.loading ? h('div', { class: 'ap-loading' }, '저번 승인과 비교하는 중…') : null,
       panel.toast ? h('div', { class: 'ap-toast', 'data-testid-ap-toast': '1' }, panel.toast) : null,
+      !panel.loading && eye.length ? h('div', { class: 'ap-first', 'data-testid-ap-first': '1' },
+        (panel.expectedPrior ? '경로가 바뀐 승인' : '첫 승인') + ' — 비교할 기준이 없어요. 아래 값을 한 번 눈으로 확인해 주세요') : null,
       h('div', { class: 'ap-groups' }, [
         ...exceptions.map((ex) => renderException(ex, panel)),
         h('button', {
           class: 'ap-auto', 'data-testid-ap-auto': String(auto.length), 'aria-expanded': String(panel.showAuto),
           disabled: auto.length === 0,
           onClick: () => { panel.showAuto = !panel.showAuto; render(); },
-        }, (auto.length === 0 ? '이 경로에는 자동으로 확인할 값이 없었어요' : '자동 확인 ' + auto.length + '건 일치 ✓')
+        }, (auto.length === 0 ? '이 경로에는 자동으로 확인할 값이 없었어요' : [matched.length ? '자동 확인 ' + matched.length + '건 일치 ✓' : '', eye.length ? '눈으로 볼 값 ' + eye.length + '건' : ''].filter(Boolean).join(' · '))
           + (priorComparable ? ' · 저번 승인과도 비교함' : '') + (auto.length ? (panel.showAuto ? '  접기' : '  펼치기') : '')),
-        panel.showAuto ? h('div', { class: 'ap-auto-list', 'data-testid-ap-auto-list': '1' }, auto.map((a) =>
-          h('div', {}, a.label + ' ' + a.text + ' · ' + range(a) + ' ✓'))) : null,
+        panel.showAuto ? h('div', { class: 'ap-auto-list', 'data-testid-ap-auto-list': '1' }, [...eye, ...matched].map((a) =>
+          h('div', a.eye ? { class: 'ap-eye', 'data-testid-ap-eye': a.label } : {}, a.label + ' ' + a.text + ' · ' + range(a) + (a.eye ? ' · 확인해 주세요' : ' ✓')))) : null,
+        notes.length ? h('button', {
+          class: 'ap-auto ap-notes', 'data-testid-ap-notes': String(notes.length), 'aria-expanded': String(panel.showNotes),
+          onClick: () => { panel.showNotes = !panel.showNotes; render(); },
+        }, '참고 ' + notes.length + '건 · 잠깐 달랐다가 맞았어요' + (panel.showNotes ? '  접기' : '  펼치기')) : null,
+        notes.length && panel.showNotes ? h('div', { class: 'ap-auto-list', 'data-testid-ap-notes-list': '1' }, notes.map((x) =>
+          h('div', {}, x.label + ' · ' + x.text + ' · ' + range(x)))) : null,
       ]),
       h('div', { class: 'ap-foot' }, [
         h('button', { class: 'ap-cancel', 'data-testid-ap-cancel': '1', onClick: () => closeApprovalPanel() }, '취소'),
@@ -169,7 +179,7 @@ function renderApprovalPanel() {
           disabled: !ready,
           title: wrong ? '틀렸다고 한 값은 정답지에 넣지 않아요' : '',
           onClick: () => confirmApproval(),
-        }, panel.submitting ? '저장하는 중…' : wrong ? '틀린 ' + wrong + '건 빼고 승인' : exceptions.length ? '승인' : '전체 승인'),
+        }, panel.submitting ? '저장하는 중…' : wrong ? '틀린 ' + wrong + '건 빼고 승인' : eye.length && !panel.loading ? '확인하고 전체 승인' : exceptions.length ? '승인' : '전체 승인'),
       ]),
     ]),
   ]);

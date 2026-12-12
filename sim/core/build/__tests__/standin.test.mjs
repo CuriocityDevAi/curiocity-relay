@@ -1,7 +1,7 @@
 // M3-1212-C — 외부 결제 대역. 실행: node --test sim/core/build/__tests__/standin.test.mjs
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStandin } from '../standin.mjs';
+import { createStandin, checkTestDb } from '../standin.mjs';
 
 const decl = {
   label: '시험용', expires_min: 15, ref_prefix: 't_', qr_prefix: 'TEST',
@@ -68,5 +68,21 @@ describe('외부 결제 대역', () => {
     await s.before({ method: 'POST', path: '/o/A/cancel', headers: {}, body: {} });
     assert.equal(await statusOf(b), 'failed');
     assert.equal(sent.length, 0);
+  });
+});
+
+describe('시험 DB 확인', () => {
+  const guarded = { ...decl, test_db: { path: '/me', field: 'user.email', suffix: '@test.local' } };
+  const check = (upstream, d = guarded) => checkTestDb({ decl: d, upstream, timeoutMs: 30 }).then((r) => r.ok);
+  const me = (email, status = 200) => async () => ({ status, json: { user: { email } } });
+
+  it('시험 관리자가 있는 DB 만 통과 · 나머지는 전부 거절', async () => {
+    assert.equal(await check(me('admin+1@test.local')), true);
+    assert.equal(await check(me('owner@shop.com')), false);
+    assert.equal(await check(me('admin+1@test.local', 401)), false);
+    assert.equal(await check(async () => ({ status: 200, json: null })), false);
+    assert.equal(await check(async () => { throw new Error('끊김'); }), false);
+    assert.equal(await check(() => new Promise(() => {})), false);
+    assert.equal(await check(me('admin+1@test.local'), decl), false); // 선언이 없으면 안 켠다
   });
 });

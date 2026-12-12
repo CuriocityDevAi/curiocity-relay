@@ -38,6 +38,28 @@ export function fillTemplate(tpl, vars) {
 }
 
 /**
+ * 백엔드가 설계심이 만든 시험 DB 로 떠 있는지 — 그 DB 에만 있는 시험 관리자 계정으로 확인한다.
+ * 대역은 정산 기록을 DB 에 실제로 남기므로, 확실하지 않으면(선언 없음 · 응답 없음 · 다른 계정) 거절한다.
+ * @returns {Promise<{ok:boolean, why:string}>}
+ */
+export async function checkTestDb({ decl, upstream, timeoutMs = 5000 }) {
+  const t = decl?.test_db;
+  if (!t?.path || !t.field || !t.suffix) return { ok: false, why: '시험 DB 확인 방법이 선언되지 않음' };
+  let timer;
+  try {
+    const r = await Promise.race([
+      upstream({ method: 'GET', path: t.path, headers: {} }),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('응답 없음')), timeoutMs); }),
+    ]);
+    if (r.status !== 200) return { ok: false, why: `시험 DB 확인 실패 (응답 ${r.status})` };
+    return String(dig(r.json, t.field) ?? '').endsWith(t.suffix)
+      ? { ok: true, why: '시험 DB 확인됨' } : { ok: false, why: '설계심 시험 DB 가 아님' };
+  } catch (e) {
+    return { ok: false, why: `시험 DB 확인 실패 (${e?.message || e})` };
+  } finally { clearTimeout(timer); }
+}
+
+/**
  * @param {object}   decl      매니페스트 standin 선언
  * @param {Function} upstream  ({method,path,headers,body}) → {status, json}
  * @param {string}   [storeFile] 재시작 뒤에도 진행 중인 건을 잃지 않게 저장할 파일
@@ -130,7 +152,7 @@ export function createStandin({ decl, upstream, storeFile = null, now = () => Da
         save();
       } else if (route.role === 'renew') {
         if (entry.state === 'captured') return { status: 409, json: { type: 'conflict', message: 'already paid' } };
-        entry.state = 'canceled';
+        entry.state = 'canceled'; // 저장은 바로 아래 issue() 가 함께 한다
         return { status: 200, json: fillTemplate(route.reply, vars(issue(entry.orderId, entry.amount, entry.body))) };
       }
       const status = stateOf(entry) === 'canceled' && route.role === 'status' ? 'failed' : stateOf(entry);

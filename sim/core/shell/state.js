@@ -243,7 +243,7 @@ const state = {
   // M0-1207-P §B: [이 경로 승인] → 확인 패널 열림 상태.
   //   approvalPanel.open = bool, rowChecks = { "<예외 id>": '✓'|'✕' },
   //   expectedPrior = GET /sim/expected/:pathId 응답 (없으면 null), approvalToast = string|null
-  approvalPanel: { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null, showAuto: false },
+  approvalPanel: { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null, showAuto: false, showNotes: false },
   // M0-1207-P §C (Q2): 해결 처리된 말풍선에 "absent 단언 추가?" 안내 수락 기록.
   //   bubbleAbsentAsk[bubbleId] = { added:bool, dismissed:bool }
   bubbleAbsentAsk: {},

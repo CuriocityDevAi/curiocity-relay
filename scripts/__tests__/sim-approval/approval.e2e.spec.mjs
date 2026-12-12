@@ -1,6 +1,7 @@
 // M3-1212-C — 승인 팝업은 예외만 묻는다 · 시험용 QR 로 결제 끝까지 · 말풍선 첨부/ON·OFF.
 // 사전: 같은 storeport 에 설계심 2개 — SIM_PORT = 대역 켬 · SIM_OFF_PORT = SIM_QR_STANDIN=off (둘 다 Xendit 키 없음).
 //   승인·보내기가 채널에 쓰므로 반드시 시험용 SIM_CHANNEL_REPO/DIR · SIM_STORE_DIR · SIM_INBOX 로 띄울 것.
+//   채널은 매번 빈 저장소로 — 첫 승인(비교할 기준 없음)부터 검사한다.
 // 실행: SIM_PORT=<켬> SIM_OFF_PORT=<끔> npx playwright test -c scripts/__tests__/sim-approval
 // 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 import { test, expect } from '@playwright/test';
@@ -55,7 +56,14 @@ async function finishAndOpenPanel(page) {
   await expect(page.locator('.ap-loading')).toHaveCount(0);
 }
 
-test('크루아상 → QRIS → 완료: 시험용 QR 로 끝까지 · 예외 0 → [전체 승인] 한 번', async ({ page }) => {
+async function approve(page) {
+  const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
+  await tid(page, 'ap-approve').click();
+  expect((await (await saved).json()).ok).toBe(true);
+  await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+}
+
+test('크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 확인 → 같은 경로 두 번째는 [전체 승인] 한 번', async ({ page }) => {
   await open(page, ON);
   await toQris();
   await expect(cd.getByTestId('qris-amount')).toBeVisible();
@@ -73,11 +81,52 @@ test('크루아상 → QRIS → 완료: 시험용 QR 로 끝까지 · 예외 0 �
   await expect(tid(page, 'ap-ex')).toHaveCount(0);
   await expect(tid(page, 'ap-auto')).toContainText(/자동 확인 \d+건 일치/);
   expect(Number(await tid(page, 'ap-auto').getAttribute('data-testid-ap-auto'))).toBeGreaterThan(2);
+  // B2: 첫 승인 — 결제 수단은 짝도 기준도 없으니 펼쳐 놓고 눈으로 보게 한다.
+  await expect(tid(page, 'ap-first')).toHaveText('첫 승인 — 비교할 기준이 없어요. 아래 값을 한 번 눈으로 확인해 주세요');
+  await expect(tid(page, 'ap-auto-list')).toBeVisible();
+  await expect(tid(page, 'ap-eye', '결제 수단')).toContainText(/QRIS/);
+  await expect(tid(page, 'ap-approve')).toHaveText('확인하고 전체 승인');
+  await approve(page);
+
+  // 같은 경로를 한 번 더 — 이제 비교할 기준이 있다.
+  await open(page, ON);
+  await toQris();
+  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  await page.waitForTimeout(3500);
+  await pos.getByTestId('qris-simulate-btn').click();
+  await expect(cd.getByTestId('payment-complete-method')).toContainText(/QRIS/);
+  await finishAndOpenPanel(page);
+  await shot(page, 'after-panel-second');
+  await expect(tid(page, 'ap-ex')).toHaveCount(0);
+  await expect(tid(page, 'ap-first')).toHaveCount(0);
+  await expect(tid(page, 'ap-auto-list')).toHaveCount(0);
+  await expect(tid(page, 'ap-auto')).toContainText('저번 승인과도 비교함');
   await expect(tid(page, 'ap-approve')).toHaveText('전체 승인');
-  const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
-  await tid(page, 'ap-approve').click();
-  expect((await (await saved).json()).ok).toBe(true);
-  await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  await approve(page);
+});
+
+test('B1: POS 금액이 사라진 뒤 손님 화면에 다른 금액 → "비교 못 함" 예외 1건 + 사진 2장', async ({ page }) => {
+  await open(page, ON);
+  await toQris();
+  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  await page.waitForTimeout(2500);
+  await pos.locator('body').evaluate((el) => {
+    const css = el.ownerDocument.createElement('style');
+    css.textContent = '[data-testid="qris-summary"]{display:none!important}';
+    el.appendChild(css);
+  });
+  await page.waitForTimeout(2000);
+  await cd.getByTestId('qris-amount').evaluate((el) => {
+    const put = () => { if (el.textContent !== 'Rp 3.200') el.textContent = 'Rp 3.200'; };
+    put();
+    new MutationObserver(put).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await finishAndOpenPanel(page);
+  await shot(page, 'after-panel-uncompared');
+  await expect(tid(page, 'ap-ex')).toHaveCount(1);
+  await expect(tid(page, 'ap-ex', 'uncompared')).toContainText(/비교 못 함.*32,000.*3\.200/);
+  await expect(tid(page, 'ap-ex-photo')).toHaveCount(2);
+  await expect(tid(page, 'ap-approve')).toBeDisabled();
 });
 
 test('손님 화면 금액을 일부러 바꿈 → 예외 1건 + 그 단계 사진 · 답해야 승인', async ({ page }) => {

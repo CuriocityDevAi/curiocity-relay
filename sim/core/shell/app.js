@@ -590,7 +590,8 @@ function onStepSample(stepN, msg) {
     if (state.shotExceptions.has(ex.id)) continue;
     state.shotExceptions.add(ex.id);
     // 이미 다음 단계로 넘어간 뒤 드러난 예외는 그때 찍어 둔 사진을 쓴다.
-    if (ex.to === stepN) _requestStepShots(stepN, ex.apps);
+    // 이미 사라진 값의 사진은 다시 찍으면 다음 화면으로 덮이므로 그대로 둔다.
+    if (ex.to === stepN) _requestStepShots(stepN, ex.apps.filter((app) => !(ex.kind === 'uncompared' && state.stepShots[(ex.at?.[app] ?? stepN) + ':' + app])));
   }
   const marks = {};
   for (const ex of live.exceptions) for (let n = ex.stepN; n <= ex.to; n++) (marks[n] ??= []).push(ex.title + ' — ' + ex.detail);
@@ -962,7 +963,7 @@ function cancelUnsentApprove() {
 //
 // 패널 데이터 모델 (state.approvalPanel):
 //   open: bool
-//   rowChecks: { "<예외 id>": '✓' | '✕' }  · showAuto: 자동 통과 줄 펼침
+//   rowChecks: { "<예외 id>": '✓' | '✕' }  · showAuto: 자동 통과 줄 펼침 · showNotes: 참고 줄 펼침
 //   expectedPrior: null | object  — GET /sim/expected/:pathId 응답 (갱신 분기)
 //   loading: bool, submitting: bool, toast: string|null
 
@@ -989,6 +990,8 @@ function approvalVerdict() {
 function exceptionPhotos(ex) {
   const shots = _lastApprovalHist()?.evidence?.shots ?? state.stepShots;
   return ex.apps.flatMap((app) => {
+    const at = ex.at?.[app]; // 그 값이 실제로 보였던 단계
+    if (shots[at + ':' + app]) return [{ app, stepN: at, url: shots[at + ':' + app] }];
     for (let n = ex.to; n >= ex.stepN; n--) if (shots[n + ':' + app]) return [{ app, stepN: n, url: shots[n + ':' + app] }];
     return [];
   });
@@ -996,7 +999,7 @@ function exceptionPhotos(ex) {
 
 function _ensureApprovalPanel() {
   if (!state.approvalPanel) {
-    state.approvalPanel = { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null, showAuto: false };
+    state.approvalPanel = { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null, showAuto: false, showNotes: false };
   }
   return state.approvalPanel;
 }
@@ -1007,6 +1010,7 @@ async function openApprovalPanel() {
   panel.open = true;
   panel.rowChecks = {};
   panel.showAuto = false;
+  panel.showNotes = false;
   panel.expectedPrior = null;
   panel.loading = true;
   panel.toast = null;
@@ -1019,6 +1023,8 @@ async function openApprovalPanel() {
       if (body && body.ok && body.expected) panel.expectedPrior = body.expected;
     }
   } catch (_) { /* 네트워크 실패 무시 */ }
+  // 비교할 기준이 없어 기계가 맞는지 모르는 값이 있으면 펼쳐 놓고 보여 준다.
+  panel.showAuto = approvalVerdict().auto.some((a) => a.eye);
   panel.loading = false;
   render();
 }

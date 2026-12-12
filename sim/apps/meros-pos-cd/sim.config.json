@@ -163,6 +163,7 @@
   "standin": {
     "label": "시험용 QR · 실제 결제 아님",
     "off_env": "SIM_QR_STANDIN",
+    "test_db": {"path": "/admin/users/me", "field": "user.email", "suffix": "@sim.local"},
     "expires_min": 15,
     "ref_prefix": "simqr_",
     "qr_prefix": "SIM TEST QR - NOT A PAYMENT",

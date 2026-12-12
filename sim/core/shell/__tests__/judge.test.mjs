@@ -50,6 +50,7 @@ describe('자동 판정', () => {
     const ok = { 'a:a-total': val('Rp 64,000'), 'b:b-total': val('Rp 64.000'), ...pic };
     const r = judge({ steps: steps(2), values: { 1: lag, 2: ok }, spec });
     assert.deepEqual(r.exceptions, []);
+    assert.deepEqual(r.notes.map((x) => [x.from, x.to, x.text]), [[1, 1, 'A 합계 Rp 64,000 ↔ B 합계 Rp 32.000']]); // nit1: 흔적은 남는다
     assert.equal(r.rows.some((x) => x.stepN === 1 && x.candidate.key === 'b_total'), false);
   });
 
@@ -58,9 +59,50 @@ describe('자동 판정', () => {
     assert.equal(judge({ steps: steps(1), values: { 1: lag }, spec }).exceptions[0].kind, 'mismatch');
   });
 
-  it('두 값이 동시에 떠 있던 적이 없으면 비교하지 않는다', () => {
-    const v = { 'a:a-total': { ...val('Rp 1.000', 0, 1000), gone: true }, 'b:b-total': val('Rp 2.000', 2000, 6000), ...pic };
-    assert.deepEqual(judge({ steps: steps(1), values: { 1: v }, spec }).exceptions, []);
+  it('B1: 두 값이 동시에 떠 있던 적이 없으면 통과가 아니라 "비교 못 함" 으로 묻는다', () => {
+    const v = { 'a:a-total': { ...val('Rp 32,000', 0, 1000), gone: true }, 'b:b-total': val('Rp 3,200', 2000, 6000), ...pic };
+    for (const gone of [true, false]) {
+      const r = judge({ steps: steps(1), values: { 1: { ...v, 'a:a-total': { ...v['a:a-total'], gone } } }, spec });
+      assert.deepEqual(r.exceptions.map((e) => [e.kind, e.apps]), [['uncompared', ['a', 'b']]]);
+      assert.match(r.exceptions[0].detail, /32,000.*3,200/);
+      assert.equal(r.auto.some((x) => /합계/.test(x.label)), false);
+    }
+    // 뒤에서 맞더라도 이 예외는 사라지지 않는다.
+    const ok = { 'a:a-total': val('Rp 32,000'), 'b:b-total': val('Rp 32.000'), ...pic };
+    assert.equal(judge({ steps: steps(2), values: { 1: v, 2: ok }, spec }).exceptions.length, 1);
+    // 동시에 떠 있진 않았어도 같은 값이면 묻지 않는다.
+    const same = { ...v, 'b:b-total': val('Rp 32.000', 2000, 6000) };
+    assert.deepEqual(judge({ steps: steps(1), values: { 1: same }, spec }).exceptions, []);
+  });
+
+  it('B1: 짝이 다음 화면으로 넘어간 뒤의 단계에서 다른 값이 떠도 묻는다', () => {
+    const one = { 'a:a-total': val('Rp 32,000'), ...pic }, two = { 'b:b-total': val('Rp 3,200') };
+    const r = judge({ steps: steps(2), values: { 1: one, 2: two }, spec });
+    assert.deepEqual(r.exceptions.map((e) => [e.kind, e.stepN, e.to, e.at, e.covers]), [['uncompared', 1, 2, { a: 1, b: 2 }, ['2#b_total']]]);
+    assert.deepEqual(judge({ steps: steps(2), values: { 1: one, 2: { 'b:b-total': val('32.000') } }, spec }).exceptions, []);
+    // 장바구니로 돌아가 더 담은 경우 — 뒤에서 두 화면이 맞으면 참고로만 남는다.
+    const grown = { 'a:a-total': val('Rp 64,000'), 'b:b-total': val('Rp 64.000'), ...pic };
+    const back = judge({ steps: steps(3), values: { 1: one, 2: { 'b:b-total': val('Rp 64.000') }, 3: grown }, spec });
+    assert.deepEqual([back.exceptions.length, back.notes.length], [0, 1]);
+  });
+
+  it('읽은 순서가 조금 어긋난 것은 "동시에 없었음" 이 아니다', () => {
+    const v = { 'a:a-total': val('Rp 64,000', 0, 0), 'b:b-total': val('Rp 32.000', 50, 50), ...pic };
+    const ok = { 'a:a-total': val('Rp 64,000'), 'b:b-total': val('Rp 64.000'), ...pic };
+    const r = judge({ steps: steps(2), values: { 1: v, 2: ok }, spec });
+    assert.deepEqual([r.exceptions.length, r.notes.length], [0, 1]);
+  });
+
+  it('B2: 비교 기준이 없으면 짝 없는 정확값만 "눈으로 볼 값" · 기준이 있으면 없음', () => {
+    const PAY = { key: 'b_pay', testid: 'b-pay', app: 'b', label_ko: '결제 수단', assert_type: 'exact' };
+    const sp = { ...spec, candidates: [...spec.candidates, PAY] };
+    const s = steps(1);
+    const values = { 1: { 'a:a-total': val('Rp 32,000'), 'b:b-total': val('32.000'), 'a:a-num': val('A-12'), 'b:b-pay': val('Cash'), ...pic } };
+    const eyes = (prior) => judge({ steps: s, values, spec: sp, prior }).auto.filter((x) => x.eye).map((x) => x.label + '=' + x.text);
+    const sheet = { steps: [{ n: 1, values: [{ key: 'a_total', expected: 'Rp 32,000' }, { key: 'b_pay', expected: 'Cash' }] }] };
+    assert.deepEqual(eyes(null), ['결제 수단=Cash']);
+    assert.deepEqual(eyes({ ...sheet, walk: '다른 길' }), ['결제 수단=Cash']);
+    assert.deepEqual(eyes({ ...sheet, walk: ctx.walkKeyOf(s) }), []);
   });
 
   it('오류 문구 · 못 읽은 값 · 안 보인 것', () => {
@@ -99,6 +141,20 @@ describe('값 모으기', () => {
     v = ctx.mergeSample(v, { text: 'x', visible: true }, 1000);
     v = ctx.mergeSample(v, { text: '', visible: false }, 1500);
     assert.deepEqual([v.visible, v.gone, v.last], [true, true, 1000]);
+  });
+
+  it('한 단계 안에서 잠깐 달랐다 맞은 것은 참고 · 3초 넘게 달랐으면 묻는다', () => {
+    const run = (wrongUntil) => {
+      let a = null, b = null;
+      for (let t = 0; t <= 9000; t += 500) {
+        a = ctx.mergeSample(a, { text: 'Rp 32,000', visible: true }, t);
+        b = ctx.mergeSample(b, { text: t <= wrongUntil ? 'Rp 3,200' : 'Rp 32.000', visible: true }, t);
+      }
+      return judge({ steps: steps(1), values: { 1: { 'a:a-total': a, 'b:b-total': b, ...pic } }, spec });
+    };
+    const short = run(1500), long = run(4000);
+    assert.deepEqual([short.exceptions.length, short.notes.length], [0, 1]);
+    assert.deepEqual([long.exceptions.map((e) => e.kind), long.notes.length], [['mismatch'], 0]);
   });
 
   it('바뀐 값 · 흐름 요약', () => {
