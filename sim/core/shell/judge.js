@@ -44,8 +44,10 @@ function mergeSample(prev, sample, t) {
 }
 
 // 같은 경로를 걸었는지 비교하는 지문 — 정답지는 같은 경로끼리만 비교한다.
+//   숫자판에서 무슨 숫자를 눌렀는지는 지문에 넣지 않는다 (번호가 정답지에 남는다). material.mjs 와 같은 규칙.
+const maskKeyDigits = (t) => String(t ?? '').replace(/(key-)\d+/g, '$1•');
 function walkKeyOf(steps) {
-  return (steps || []).map((s) => (s.app || '') + ':' + (s.testid || s.label || s.kind)).join('>');
+  return (steps || []).map((s) => (s.app || '') + ':' + maskKeyDigits(s.testid || s.label || s.kind)).join('>');
 }
 
 /**

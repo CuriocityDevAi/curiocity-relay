@@ -158,7 +158,7 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
     const r = await send({ trace, bubbles: [{ ...wrong, expected: '  ' }] });
     assert.equal(r.status, 200);
     const saved = JSON.parse(fs.readFileSync(JSON.parse(r.body).file, 'utf8'));
-    assert.deepEqual(saved.trace.map((s) => s.value), ['12', '•••', '•••']);
+    assert.deepEqual(saved.trace.map((s) => s.value), ['12', '••••', '••••••••••••']);
     assert.deepEqual([saved.bubbles[0].kind, saved.bubbles[0].expected, saved.bubbles[0].want_proposal], ['wrong', null, false]);
   });
 
