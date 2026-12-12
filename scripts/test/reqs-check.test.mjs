@@ -195,3 +195,36 @@ test('T-OK-APPEND: 이벤트 뒤에 append 는 통과', () => {
     assert.equal(r.ok, true, `violations:\n${r.violations.join('\n')}`);
   } finally { cleanup(root); }
 });
+
+// ─── 폐기·동결 · state 이벤트 (M2-1212-D) ─────────────────────────────────
+
+for (const st of ['폐기', '동결']) {
+  test(`T-STATE: state_manual='${st}' 허용 · wait_reason 불필요 · state 이벤트 허용`, () => {
+    const root = setupRepo();
+    try {
+      const req = baseReq({ state_manual: st });
+      delete req.wait_reason;
+      writeFileSync(join(root, 'ledger', 'reqs.jsonl'), jsonl([req]));
+      writeFileSync(join(root, 'ledger', 'reqs-events.jsonl'), jsonl([
+        { at: '2026-12-01T13:18:00+07:00', id: 'R001', type: 'add', priority: 'P0', reason: '설계심 v2 승인 (Kyu 13:18)' },
+        { at: '2026-12-02T10:00:00+07:00', id: 'R001', type: 'state', to: st, reason: 'Kyu 낡음 정리 — 닫기 판정' },
+      ]));
+      const r = validateLedger({ repoRoot: root });
+      assert.equal(r.ok, true, `violations:\n${r.violations.join('\n')}`);
+    } finally { cleanup(root); }
+  });
+}
+
+test('T-STATE-REJ: state 이벤트 to 누락/잘못된 값 → reject', () => {
+  const root = setupRepo();
+  try {
+    writeFileSync(join(root, 'ledger', 'reqs.jsonl'), jsonl([baseReq()]));
+    writeFileSync(join(root, 'ledger', 'reqs-events.jsonl'), jsonl([
+      { at: '2026-12-01T13:18:00+07:00', id: 'R001', type: 'add', priority: 'P0', reason: '설계심 v2 승인 (Kyu 13:18)' },
+      { at: '2026-12-02T10:00:00+07:00', id: 'R001', type: 'state', to: '엉뚱', reason: 'Kyu 낡음 정리 — 닫기 판정' },
+    ]));
+    const r = validateLedger({ repoRoot: root });
+    assert.equal(r.ok, false);
+    assert.ok(containsViolation(r.violations, 'state 이벤트 to'));
+  } finally { cleanup(root); }
+});
