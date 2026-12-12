@@ -23,6 +23,7 @@ describe('금액 읽기', () => {
   for (const [text, want] of [
     ['Rp 32,000.00', 32000], ['32.000', 32000], ['IDR 32,000', 32000], ['Rp 1.250.000', 1250000],
     ['Rp 1,250,000.50', 1250000.5], ['Rp 0', 0], ['-Rp 500', 500], ['합계', null], ['', null],
+    ['#10 · IDR 32,000', 32000], ['IDR 32,000 · #10', 32000], ['#10', null],
   ]) it(JSON.stringify(text) + ' → ' + want, () => assert.equal(ctx.parseAmount(text), want));
 });
 

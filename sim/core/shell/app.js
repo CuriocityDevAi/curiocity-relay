@@ -118,8 +118,10 @@ async function postJson(path, body) {
       headers,
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error('status ' + res.status);
-    return await res.json().catch(() => ({ ok: true }));
+    const reply = await res.json().catch(() => null);
+    // 거절이면 서버가 적어 보낸 이유(error · note)를 그대로 넘긴다 — 화면이 사람에게 보여 준다.
+    if (!res.ok) return { ...reply, ok: false, error: reply?.error ?? 'status ' + res.status };
+    return reply ?? { ok: false, error: '서버 답이 깨져서 저장됐는지 알 수 없어요' };
   } catch (e) {
     console.warn('[shell] POST', path, 'failed:', e.message);
     return { ok: false, error: e.message };
@@ -1026,6 +1028,7 @@ async function openApprovalPanel() {
   panel.showAuto = false;
   panel.showNotes = false;
   panel.expectedPrior = null;
+  panel.fewerValues = undefined;
   panel.loading = true;
   panel.toast = null;
   render();
@@ -1137,13 +1140,13 @@ async function confirmApproval() {
     render();
     return;
   }
-  const saved = await _submitApproval(expectedValues);
+  const saved = await _submitApproval(expectedValues, panel.fewerValues);
   panel.submitting = false;
   panel.open = !saved; // 실패하면 열어 둔 채 이유를 보여 준다
   render();
 }
 
-async function _submitApproval(expectedValues) {
+async function _submitApproval(expectedValues, fewerValues) {
   const hist = _lastApprovalHist();
   if (!hist) return false;
   const payload = {
@@ -1154,18 +1157,23 @@ async function _submitApproval(expectedValues) {
     bubbles: (hist.bubbles ?? []).map(bubblePayload),
     flow: flowText(hist.steps, mapScreens(), hist.evidence ?? {}, hist.bubbles),
     expectedValues,
+    confirm_values: fewerValues, // 확인하는 값이 줄어든다고 물은 뒤 다시 눌렀으면 그때 보여 준 가짓수
   };
   const r = await postJson('/sim/approvals', payload);
   if (r && r.ok !== false) {
     dropWalk();
     const channelMsg = r.channel_saved === true ? '저장소 저장 ✓' : r.channel_saved === false ? '저장소 대기 중' : '';
     const expectedMsg = r.expected_saved === true ? ' · 정답지 저장 ✓' : r.expected_saved === false ? ' · 정답지 대기 중' : '';
-    _showPathToast('승인됨 · 테스트 대본 저장' + (channelMsg ? ' · ' + channelMsg : '') + expectedMsg);
+    // 정답 값이 하나 빠져도 서버는 모른다 — 이 숫자를 보고 사람이 알아챈다. 그래서 다른 알림보다 오래 띄운다.
+    const scriptMsg = r.script ? `대본 단계 ${r.script.steps} · 검사 ${r.script.checks}개` : '테스트 대본 저장';
+    _showPathToast('승인됨 · ' + scriptMsg + (channelMsg ? ' · ' + channelMsg : '') + expectedMsg, 8000);
     // 승인 후 한 번 사용된 absent 요청 기록 정리.
     state.bubbleAbsentAsk = {};
     return true;
   }
-  _ensureApprovalPanel().toast = r && r.error ? '승인 실패: ' + (r.note || r.error) : '승인 실패';
+  const panel = _ensureApprovalPanel();
+  panel.fewerValues = r?.error === 'fewer_values' ? r.values : undefined;
+  panel.toast = panel.fewerValues !== undefined ? r.note : '승인 실패: ' + (r?.note || r?.error || '서버 응답 없음');
   return false;
 }
 
@@ -1194,10 +1202,10 @@ function dismissAbsentAssertForBubble(bubble) {
 }
 
 // M0-1207-A: 경로 토스트 헬퍼.
-function _showPathToast(msg) {
+function _showPathToast(msg, ms = 3000) {
   state.pathToast = msg;
   if (state._pathToastTimer) clearTimeout(state._pathToastTimer);
-  state._pathToastTimer = setTimeout(() => { state.pathToast = null; state._pathToastTimer = null; render(); }, 3000);
+  state._pathToastTimer = setTimeout(() => { state.pathToast = null; state._pathToastTimer = null; render(); }, ms);
   render();
 }
 
