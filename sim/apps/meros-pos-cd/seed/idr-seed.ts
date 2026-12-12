@@ -28,6 +28,19 @@ export default async function idrSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   logger.info("[idr-seed] start · IDR 매장형 상품 4종 seed");
 
+  // M0-1212-B: 실사진 data URI(~수십 KB)는 image.url btree 인덱스 한도(~2.7KB)를 넘는다.
+  //   이 seed 는 fallback_seed(깨끗한 시험 DB)에서만 실행되므로 url 인덱스만 제거한다 (개발 DB 무관).
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as {
+    raw: (sql: string) => Promise<{ rows: { indexname: string }[] }>;
+  };
+  const idx = await pg.raw(
+    `select indexname from pg_indexes where schemaname = 'public' and tablename = 'image' and indexdef ilike '%(url%'`,
+  );
+  for (const r of idx.rows) {
+    await pg.raw(`drop index if exists "public"."${r.indexname}"`);
+    logger.info(`[idr-seed] drop index ${r.indexname} (data URI 이미지용 · 시험 DB 한정)`);
+  }
+
   const base = await ensureBaseSeed(container);
   logger.info(
     `[idr-seed] base: region=${base.region_id} channel=${base.sales_channel_id} loc=${base.stock_location_id}`,

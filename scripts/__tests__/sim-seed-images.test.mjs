@@ -53,6 +53,11 @@ describe('idr-seed 상품 사진', () => {
     assert.doesNotMatch(seed, /https?:\/\/(?!www\.w3\.org)/);
     assert.doesNotMatch(seed, /localhost/);
   });
+  it('seed 가 image.url 인덱스를 제거한 뒤 상품을 만든다 (data URI 가 btree 한도 초과)', () => {
+    const a = seed.indexOf('drop index'), b = seed.indexOf('createProductsWorkflow(');
+    assert.ok(a > 0 && b > a, '인덱스 제거가 상품 생성보다 먼저여야 함');
+    assert.match(seed, /tablename = 'image'/);
+  });
   it('부트 스크립트가 fallback_seed 분기 안에서 SIM_SEED_IMG_DIR 을 내보낸다 (devdb_copy 무관)', () => {
     const i = boot.indexOf('export SIM_SEED_IMG_DIR');
     assert.ok(i > 0);
