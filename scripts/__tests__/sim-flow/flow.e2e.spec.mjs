@@ -33,6 +33,10 @@ async function freeDisplay(page) {
     await page.waitForTimeout(2500);
   }
 }
+// 말풍선 한 장의 최신 판 (<id>.json · <id>.v2.json …).
+const revisionsOf = (id) => ls('bubbles').filter((f) => f === id + '.json' || (f.startsWith(id + '.v') && f.endsWith('.json')))
+  .map((f) => read('bubbles', f)).sort((a, b) => (a.revision ?? 1) - (b.revision ?? 1));
+const bubbleNow = (id) => revisionsOf(id).at(-1);
 // 마지막에 저장한 실패 케이스 — id 끝은 무작위라 저장 시각으로 고른다.
 const lastCase = () => ls('fails').map((id) => ({ id, ...read('fails', id, 'case.json') })).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
 
@@ -257,9 +261,9 @@ test('도구 문제 말풍선만 있으면 통과 종료 가능 · 말풍선은 
   expect(added.at(-1)).toMatchObject({ text: '설계심 글자가 작아', expected: null });
 });
 
-test('안 보낸 틀림 말풍선 + 통과로 종료 → 막고 묻는다 · 취소하면 종료 버튼 3개가 그대로', async ({ page }) => {
+test('안 보낸 바꾸기 말풍선 + 통과로 종료 → 막고 묻는다 · 취소하면 종료 버튼 3개가 그대로', async ({ page }) => {
   await oneStep(page);
-  await addBubble(page, { text: '틀림', on: pos.getByTestId('product-detail-add-to-cart') });
+  await addBubble(page, { kind: 'change', text: '바꾸기', on: pos.getByTestId('product-detail-add-to-cart') });
   await tid(page, 'end-path').click();
   await expect(tid(page, 'unsent-confirm')).toBeVisible();
   await tid(page, 'unsent-confirm-cancel').click();
@@ -296,44 +300,104 @@ async function expectMuted(page) {
   await expect(passButton(page)).toHaveCSS('color', 'rgb(107, 106, 99)');
 }
 
-test('보낸 틀림 말풍선 + 통과로 종료 → 버튼이 흐리고 · 팝업이 경고하고 · 실패로 바꾸기가 기본', async ({ page }) => {
-  await oneStep(page);
-  await expect(passButton(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await addBubble(page, { text: '보낸 틀림', on: pos.getByTestId('product-detail-add-to-cart') });
+// ─────────────── M3-1212-H: 틀림이 있으면 통과로 끝낼 수 없다 (Kyu 12-12 20:38 "막기") ───────────────
+const approvalPosts = (page) => { const seen = []; page.on('request', (r) => { if (r.url().endsWith('/sim/approvals') && r.method() === 'POST') seen.push(r); }); return seen; };
+// 버튼 클릭 · Enter · ⌘A→Enter 어느 길로도 팝업이 안 열리고 승인 요청이 안 나간다.
+async function expectBlocked(page) {
+  const posts = approvalPosts(page);
+  const before = await walkNow(page);
   await expectMuted(page);
-  await page.locator('#btn-send').click();
-  await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
-  await tid(page, 'end-path').click();
-  await expect(tid(page, 'ap-judged')).toBeVisible();
-  await shot(page, 'impl-pass-warning');
-  await warnThenFail(page, '틀림 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
+  await expect(passButton(page)).toBeDisabled();
+  await passButton(page).click({ force: true });
+  await passButton(page).evaluate((el) => { el.focus(); el.click(); });
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => document.activeElement?.blur());
+  for (const mod of ['Meta', 'Control']) {
+    await page.keyboard.press(mod + '+a');
+    expect(await shellState(page, 'armed')).toBeNull();
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(500);
+  await expect(tid(page, 'unsent-confirm')).toHaveCount(0);
+  await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+  expect(await walkNow(page)).toEqual(before); // 경로도 끝나지 않는다
+}
+
+for (const sent of [false, true]) {
+  test(`${sent ? '보낸' : '안 보낸'} 틀림 말풍선 → 통과 비활성 + 안내 · 삭제하면 다시 눌린다`, async ({ page }) => {
+    await oneStep(page);
+    await expect(passButton(page)).toBeEnabled();
+    await addBubble(page, { text: '틀림', on: detail() });
+    if (sent) {
+      await page.locator('#btn-send').click();
+      await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
+    }
+    await expect(tid(page, 'end-note')).toHaveText('틀림 말풍선이 1개 있어 통과로 끝낼 수 없어요. [실패로 종료]를 누르거나 틀림 말풍선을 삭제하세요.');
+    expect(await tid(page, 'end-note').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true); // 안내가 안 잘린다
+    await expectBlocked(page);
+    await shot(page, sent ? 'impl-pass-blocked-sent' : 'impl-main');
+    await tid(page, 'bc-del').click();
+    if (sent) await expect(tid(page, 'undo-toast')).toContainText('오케에게 보낸 것은 오케에게 남아요');
+    else await expect(tid(page, 'undo-toast')).not.toContainText('오케에게');
+    await expect(passButton(page)).toBeEnabled();
+    await openPass(page);
+    await approveAll(page, []);
+  });
+}
+
+test('화면 바꾸기·도구 말풍선만 있으면 지금처럼 통과할 수 있다 (경고 뒤 승인)', async ({ page }) => {
+  await oneStep(page);
+  await addBubble(page, { kind: 'change', text: '버튼을 더 크게', on: detail() });
+  await addBubble(page, { kind: 'tool', text: '글자가 작아', on: detail() });
+  await expect(passButton(page)).toBeEnabled();
+  await expectMuted(page);
+  await openPass(page);
+  await expect(tid(page, 'ap-judged')).toHaveText('바꿀 곳 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
+  await expect(page.locator('.ap-foot .ap-approve')).toHaveText(['실패로 종료로 바꾸기']);
+  await approveAll(page, ['버튼을 더 크게', '글자가 작아']);
 });
 
-test('안 보낸 말풍선 + [보내고 계속] → 같은 경고 · 실패로 바꾸기가 기본', async ({ page }) => {
+test('⌘A 로 승인을 걸어 둔 뒤 틀림을 달면 대기가 풀린다', async ({ page }) => {
   await oneStep(page);
-  await addBubble(page, { text: '안 보낸 틀림', on: pos.getByTestId('product-detail-add-to-cart') });
-  await addBubble(page, { kind: 'change', text: '버튼을 더 크게', on: pos.getByTestId('product-detail-add-to-cart') });
+  await page.keyboard.press('Meta+a');
+  expect(await shellState(page, 'armed')).toBe('approve');
+  await addBubble(page, { text: '늦게 발견', on: detail() });
+  expect(await shellState(page, 'armed')).toBeNull();
+  await expectBlocked(page);
+});
+
+for (const kind of ['wrong', 'change']) {
+  test(`nit1 · 단계 0 + ${kind} 말풍선에서 ⌘A → Enter 로 승인 팝업이 안 열린다`, async ({ page }) => {
+    await addBubble(page, { kind, text: '걷기 전', on: detail() });
+    await expect(passButton(page)).toBeDisabled();
+    await page.keyboard.press('Meta+a');
+    expect(await shellState(page, 'armed')).toBeNull();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+    await expect(tid(page, 'unsent-confirm')).toHaveCount(0);
+    await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  });
+}
+
+test('안 보낸 바꾸기 말풍선 + [보내고 계속] → 경고 · 실패로 바꾸기가 기본', async ({ page }) => {
+  await oneStep(page);
+  await addBubble(page, { kind: 'change', text: '버튼을 더 크게', on: detail() });
   await expectMuted(page);
   await tid(page, 'end-path').click();
   await tid(page, 'unsent-confirm-send').click();
   await expect(tid(page, 'ap-judged')).toBeVisible({ timeout: 30_000 });
-  await warnThenFail(page, '틀림 1개 · 바꿀 곳 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
+  await warnThenFail(page, '바꿀 곳 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
 });
 
-test('경로를 끝낸 뒤에 단 말풍선도 그 경로의 것 → 흐림 · 막고 묻기 · 경고', async ({ page }) => {
+test('경로를 끝낸 뒤에 단 틀림도 그 경로의 것 → 통과 비활성', async ({ page }) => {
   await oneStep(page);
-  await tid(page, 'end-path').click();
-  await expect(page.locator('.ap-loading')).toHaveCount(0);
+  await openPass(page);
   await expect(tid(page, 'ap-judged')).toHaveCount(0);
-  await expect(page.locator('.ap-foot .ap-approve')).toHaveCount(1);
   await tid(page, 'ap-cancel').click();
   await addBubble(page, { text: '끝낸 뒤 발견', on: detail() });
-  await expectMuted(page);
-  await tid(page, 'timeline-approve').click();
-  await tid(page, 'unsent-confirm-send').click();
-  await expect(tid(page, 'ap-judged')).toBeVisible({ timeout: 30_000 });
-  await warnThenFail(page, '틀림 1개가 달린 경로예요. 통과로 저장하면 정답지가 됩니다');
-  expect(await shellState(page, 'bubbles')).toHaveLength(0);
+  await expectBlocked(page);
+  await finish(page, ['끝낸 뒤 발견']);
 });
 
 test('[넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 가 먹고 다음 말풍선과 안 섞인다', async ({ page }) => {
@@ -390,13 +454,18 @@ test('1440×900: QRIS 한 바퀴를 걸어도 타임라인 카드 위·아래가
 });
 
 // ─────────────── M3-1212-G: 상태 표 — {경로 상태 6} × {동작 9} (PR #259 리뷰 R0-1212-P) ───────────────
-// 불변식: ① 틀림·바꾸기 말풍선이 있으면 [통과로 종료]는 흐리고 팝업이 경고한다
-//         ② 승인된 path.json 의 bubble_ids = 그 경로에 달린 말풍선 전부
+// M3-1212-H: 상태 2개 추가(틀림 있음 = 통과 비활성 · 보낸 뒤 수정됨) → {8} × {9} = 72칸.
+// 불변식: ① 틀림이 있으면 [통과로 종료]는 꺼진다 · 바꾸기만 있으면 흐리고 팝업이 경고한다
+//         ② 승인된 path.json 의 bubble_ids / 실패 케이스 = 그 경로에 달린 말풍선 전부 · 고친 최신 글
 //         ③ 말풍선은 조용히 사라지거나 다른 경로로 넘어가지 않는다
 const detail = () => pos.getByTestId('product-detail-add-to-cart');
 const walkNow = (page) => page.evaluate(() => {
   const w = window.currentWalk();
-  return { pending: w.pending, steps: w.steps.length, texts: w.bubbles.map((b) => b.text), judged: w.bubbles.filter((b) => b.kind !== 'tool').length };
+  const kinds = w.bubbles.map((b) => b.kind ?? 'wrong');
+  return {
+    pending: w.pending, steps: w.steps.length, texts: w.bubbles.map((b) => b.text),
+    judged: kinds.filter((k) => k !== 'tool').length, wrong: kinds.filter((k) => k === 'wrong').length,
+  };
 });
 // ①③ 지금 경로의 말풍선이 정확히 texts 이고, 버튼·안내 줄·카드·타임라인이 같은 경로를 가리킨다.
 async function holds(page, texts) {
@@ -405,7 +474,8 @@ async function holds(page, texts) {
   await expect(page.locator('.bc-text')).toHaveText(texts);
   await expect(tid(page, 'end-note')).toHaveAttribute('data-testid-end-note', String(walk.judged));
   await expect(passButton(page)).toHaveClass(walk.judged ? /muted/ : /pass/);
-  if (walk.steps === 0) await expect(passButton(page)).toBeDisabled();
+  if (walk.steps === 0 || walk.wrong) await expect(passButton(page)).toBeDisabled();
+  else await expect(passButton(page)).toBeEnabled();
   return walk;
 }
 async function openPass(page) {
@@ -426,11 +496,21 @@ async function approveAll(page, texts) {
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
   const meta = read('paths', await shellState(page, 'pathId'), 'path.json');
   expect(meta.step_count).toBe(steps);
-  expect(meta.bubble_ids.map((id) => read('bubbles', id + '.json').text).sort()).toEqual([...texts].sort());
+  expect(meta.bubble_ids.map((id) => bubbleNow(id).text).sort()).toEqual([...texts].sort());
   await holds(page, []);
 }
 async function finish(page, texts) {
-  await holds(page, texts);
+  const walk = await holds(page, texts);
+  if (walk.wrong) {
+    // 틀림이 있으면 통과 길은 없고 실패 저장이 그 경로의 끝이다.
+    await expectBlocked(page);
+    const judged = await page.evaluate(() => window.currentWalk().bubbles.filter((b) => b.kind !== 'tool').map((b) => b.text));
+    const before = expectedFiles();
+    await tid(page, 'end-fail').click();
+    await saveFail(page, judged);
+    expect(expectedFiles()).toEqual(before);
+    return;
+  }
   await openPass(page);
   await approveAll(page, texts);
 }
@@ -444,20 +524,40 @@ const discardButton = (page) => page.locator('.end-btn', { hasText: '버리기' 
 const ready = async (page) => { await card().waitFor({ timeout: 45_000 }); await page.waitForTimeout(1500); };
 
 const OLD = '먼저 단 틀림';
+async function send(page) {
+  await page.locator('#btn-send').click();
+  await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
+}
+async function editBubble(page, { text, kind, expected }) {
+  await tid(page, 'bc-edit').first().click();
+  if (kind) await tid(page, 'edit-kind', kind).click();
+  if (text !== undefined) await page.locator('.bc-edit-ta').first().fill(text);
+  if (expected !== undefined) await tid(page, 'edit-expected').fill(expected);
+  await tid(page, 'bubble-edit-save').click();
+}
+const walking = (kind) => async (page) => { await oneStep(page); await addBubble(page, { kind, text: OLD, on: detail() }); };
 const STATES = {
-  '걷는 중': async (page) => { await oneStep(page); await addBubble(page, { text: OLD, on: detail() }); },
+  '걷는 중': walking('change'),
+  '틀림 있음(통과 비활성)': walking('wrong'),
+  '보낸 뒤 수정됨': async (page) => {
+    await walking('wrong')(page);
+    await editBubble(page, { text: '고치기 전' });
+    await send(page);
+    await editBubble(page, { text: OLD });
+    await expect(tid(page, 'bc-badge')).toHaveText('안 보냄(수정됨)');
+  },
   '끝냄(팝업 열림)': async (page) => { await STATES['걷는 중'](page); await openPass(page); },
   '끝냄(팝업 취소)': async (page) => { await STATES['끝냄(팝업 열림)'](page); await tid(page, 'ap-cancel').click(); },
   '승인됨': async (page) => { await STATES['끝냄(팝업 열림)'](page); await approveAll(page, [OLD]); await ready(page); },
-  '실패 저장됨': async (page) => { await STATES['걷는 중'](page); await tid(page, 'end-fail').click(); await saveFail(page, [OLD]); await ready(page); },
-  '버림': async (page) => { await STATES['걷는 중'](page); await discardButton(page).click(); await holds(page, []); await ready(page); },
+  '실패 저장됨': async (page) => { await STATES['틀림 있음(통과 비활성)'](page); await tid(page, 'end-fail').click(); await saveFail(page, [OLD]); await ready(page); },
+  '버림': async (page) => { await STATES['틀림 있음(통과 비활성)'](page); await discardButton(page).click(); await holds(page, []); await ready(page); },
 };
 const bubbleAction = (kind) => ({
   open: async (page) => { await addBubble(page, { kind, text: '새 ' + kind, on: detail() }); await finish(page, [OLD, '새 ' + kind]); },
   // 걷기 전에 단 말풍선은 이제 걸을 경로의 것 — 앞 경로 것은 안 섞인다
   done: async (page) => { await addBubble(page, { kind, text: '새 ' + kind }); await holds(page, ['새 ' + kind]); await oneStep(page); await finish(page, ['새 ' + kind]); },
 });
-// open = 걷는 중 · 끝냄(팝업 취소) / done = 승인됨 · 실패 저장됨 · 버림 (새 경로, 단계 0)
+// open = 걷는 중 · 틀림 있음 · 보낸 뒤 수정됨 · 끝냄(팝업 취소) / done = 승인됨 · 실패 저장됨 · 버림 (새 경로, 단계 0)
 const ACTIONS = {
   '화면 클릭': {
     open: async (page) => {
@@ -551,14 +651,14 @@ for (const state of Object.keys(STATES)) {
     test(`상태 표 · ${state} × ${action}`, async ({ page }) => {
       await STATES[state](page);
       if (state === '끝냄(팝업 열림)') await POPUP[action](page);
-      else await ACTIONS[action][/^(걷는|끝냄)/.test(state) ? 'open' : 'done'](page);
+      else await ACTIONS[action][/^(걷는|끝냄|틀림|보낸)/.test(state) ? 'open' : 'done'](page);
     });
   }
 }
 
 // 리뷰가 새는 것을 재현한 두 순서 — 끝낼 때는 말풍선이 없었다.
 const endThenCancel = async (page) => { await oneStep(page); await openPass(page); await tid(page, 'ap-cancel').click(); };
-test('F1 끝낸 뒤 말풍선 → 더 걷기 → 통과 버튼이 계속 흐리고 승인 기록에 말풍선이 남는다', async ({ page }) => {
+test('F1 끝낸 뒤 틀림 → 더 걷기 → 통과 버튼이 계속 꺼져 있고 실패 케이스에 말풍선이 남는다', async ({ page }) => {
   await endThenCancel(page);
   await addBubble(page, { text: 'F1', on: detail() });
   await expectMuted(page);
@@ -567,7 +667,7 @@ test('F1 끝낸 뒤 말풍선 → 더 걷기 → 통과 버튼이 계속 흐리�
   await expectMuted(page);
   await finish(page, ['F1']);
 });
-test('F2 끝낸 뒤 더 걷기 → 말풍선 → 통과 버튼이 흐리고 승인 기록에 말풍선이 남는다', async ({ page }) => {
+test('F2 끝낸 뒤 더 걷기 → 틀림 → 통과 버튼이 꺼지고 실패 케이스에 말풍선이 남는다', async ({ page }) => {
   await endThenCancel(page);
   await detail().click();
   await expect.poll(async () => (await walkNow(page)).steps).toBe(2);
@@ -576,10 +676,21 @@ test('F2 끝낸 뒤 더 걷기 → 말풍선 → 통과 버튼이 흐리고 승�
   await finish(page, ['F2']);
 });
 
-test('쓰다 만 말풍선이 있는 채로 통과로 종료 → 먼저 달리고 막는다 · 끝낸 뒤에도 같다', async ({ page }) => {
+test('쓰다 만 틀림이 있는 채로 통과로 종료 → 먼저 달리고 팝업 없이 막힌다', async ({ page }) => {
+  await oneStep(page);
+  await detail().click({ modifiers: ['Shift'] });
+  await page.locator('#draft-popover').fill('쓰던 틀림');
+  await passButton(page).click();
+  await expect(tid(page, 'unsent-confirm')).toHaveCount(0);
+  await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  await finish(page, ['쓰던 틀림']);
+});
+
+test('쓰다 만 바꾸기 말풍선 + 통과로 종료 → 먼저 달리고 묻는다 · 끝낸 뒤에도 같다', async ({ page }) => {
   await oneStep(page);
   for (const text of ['쓰던 것 1', '쓰던 것 2']) {
     await detail().click({ modifiers: ['Shift'] });
+    await tid(page, 'bubble-kind', 'change').click();
     await page.locator('#draft-popover').fill(text);
     await passButton(page).click();
     await expect(tid(page, 'unsent-confirm')).toBeVisible();
@@ -613,7 +724,7 @@ test('보내는 중에 버리거나 끝내도 → 답이 다음 경로에 섞이
   await discardButton(page).click();
   await ready(page);
   await oneStep(page);
-  await addBubble(page, { text: '다음 경로', on: detail() });
+  await addBubble(page, { kind: 'change', text: '다음 경로', on: detail() });
   const count = ls('bubbles').length;
   release(); release = null;
   await expect.poll(() => ls('bubbles').length, { timeout: 30_000 }).toBe(count + 1);
@@ -666,4 +777,105 @@ test('승인 저장 중에는 팝업이 안 닫힌다 → 그 사이 경로가 �
   release();
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0, { timeout: 30_000 });
   await holds(page, []);
+});
+
+// ─────────────── M3-1212-H: 보낸 뒤 수정 = 같은 말풍선의 새 판 (R0-1212-Q 표 밖 16번) ───────────────
+const idOf = (page) => page.evaluate(() => window.currentWalk().bubbles[0].channel_id);
+
+test('R0 16 · 보낸 말풍선 수정 → 안 보냄(수정됨) → 다시 보내기 → 통과 → 저장된 글은 고친 글 · 옛 판도 남는다', async ({ page }) => {
+  await walking('change')(page);
+  await send(page);
+  const id = await idOf(page);
+  const first = read('bubbles', id + '.json');
+  await editBubble(page, { text: '고친 글', expected: '고친 정답' });
+  await expect(tid(page, 'bc-badge')).toHaveText('안 보냄(수정됨)');
+  await expect(page.locator('#btn-send')).toContainText('오케에게 보내기 (1)');
+  await shot(page, 'impl-edited-unsent');
+  await send(page);
+  await expect(tid(page, 'bc-badge')).toHaveText('보냄 ✓');
+  expect(await idOf(page)).toBe(id);
+  expect(revisionsOf(id).map((b) => [b.revision ?? 1, b.text, b.expected])).toEqual([[1, OLD, null], [2, '고친 글', '고친 정답']]);
+  expect(read('bubbles', id + '.json')).toEqual(first); // 옛 판은 안 건드린다
+  expect(bubbleNow(id).at).toBe(first.at);
+  const listed = (await (await page.request.get('/sim/bubbles')).json()).bubbles.filter((b) => b.id === id);
+  expect(listed.map((b) => [b.text, b.revision])).toEqual([['고친 글', 2]]);
+  await finish(page, ['고친 글']);
+});
+
+test('R0 16 · 보낸 틀림을 고치고 안 보낸 채 실패로 종료 → 실패 케이스와 저장소 모두 고친 글', async ({ page }) => {
+  await walking('wrong')(page);
+  await send(page);
+  const id = await idOf(page);
+  await editBubble(page, { text: '고친 틀림', expected: 'Rp 100' });
+  await tid(page, 'end-fail').click();
+  await saveFail(page, ['고친 틀림']);
+  expect(lastCase().bubbles[0]).toMatchObject({ id, expected: 'Rp 100' });
+  expect(revisionsOf(id).map((b) => b.text)).toEqual([OLD, '고친 틀림']);
+});
+
+test('보낸 말풍선의 종류만 · 정답만 고쳐도 다시 보낼 대상 · 틀림 ↔ 바꾸기에 따라 통과가 켜지고 꺼진다', async ({ page }) => {
+  await walking('wrong')(page);
+  await send(page);
+  const id = await idOf(page);
+  await editBubble(page, { kind: 'change' });
+  await expect(tid(page, 'bc-badge')).toHaveText('안 보냄(수정됨)');
+  await expect(passButton(page)).toBeEnabled();
+  await send(page);
+  expect(bubbleNow(id)).toMatchObject({ revision: 2, kind: 'change', want_proposal: true, text: OLD });
+  await editBubble(page, { kind: 'wrong' });
+  await expect(passButton(page)).toBeDisabled();
+  await send(page);
+  await editBubble(page, { expected: '정답만 고침' });
+  await expect(tid(page, 'bc-badge')).toHaveText('안 보냄(수정됨)');
+  await send(page);
+  expect(bubbleNow(id)).toMatchObject({ revision: 4, kind: 'wrong', expected: '정답만 고침' });
+  // 고친 것 없이 저장 = 그대로 "보냄"
+  await editBubble(page, {});
+  await expect(tid(page, 'bc-badge')).toHaveText('보냄 ✓');
+});
+
+test('고치는 칸을 연 채로 [보내기] → 화면의 최신 글이 간다', async ({ page }) => {
+  await walking('wrong')(page);
+  await send(page);
+  const id = await idOf(page);
+  await tid(page, 'bc-edit').click();
+  await page.locator('.bc-edit-ta').first().fill('저장 안 누르고 보냄');
+  await page.locator('#btn-send').click();
+  await expect.poll(() => bubbleNow(id).text, { timeout: 30_000 }).toBe('저장 안 누르고 보냄');
+});
+
+test('보내는 중에 고치면 답이 와도 "안 보냄(수정됨)" → 다시 보내면 같은 말풍선의 새 판', async ({ page }) => {
+  await walking('change')(page);
+  let release;
+  await page.route('**/sim/inbox', async (route) => { await new Promise((r) => { release = r; }); await route.continue(); }, { times: 1 });
+  await page.locator('#btn-send').click();
+  await expect.poll(() => !!release).toBe(true);
+  await editBubble(page, { text: '보내는 중 고침' });
+  release();
+  await expect.poll(() => shellState(page, 'sendState'), { timeout: 30_000 }).toBe('sent');
+  await expect(tid(page, 'bc-badge')).toHaveText('안 보냄(수정됨)');
+  const id = await idOf(page);
+  expect(bubbleNow(id).text).toBe(OLD);
+  await send(page);
+  expect(revisionsOf(id).map((b) => b.text)).toEqual([OLD, '보내는 중 고침']);
+});
+
+test('nit2 · push 가 실패한 뒤 다시 보내도 말풍선은 1개 (같은 번호의 새 판)', async ({ page }) => {
+  const git = (...args) => execFileSync('git', args, { cwd: CHANNEL }).toString().trim();
+  const url = git('remote', 'get-url', 'origin');
+  const listed = async () => (await (await page.request.get('/sim/bubbles')).json()).bubbles.filter((b) => b.text === 'push 실패');
+  await oneStep(page);
+  await addBubble(page, { text: 'push 실패', on: detail() });
+  try {
+    git('remote', 'set-url', '--push', 'origin', url + '-없는곳');
+    await page.locator('#btn-send').click();
+    await expect.poll(() => shellState(page, 'sendState'), { timeout: 60_000 }).toBe('failed');
+  } finally {
+    git('remote', 'set-url', '--push', 'origin', url);
+  }
+  const id = await idOf(page);
+  await send(page);
+  expect(await idOf(page)).toBe(id);
+  expect((await listed()).map((b) => b.id)).toEqual([id]);
+  await finish(page, ['push 실패']);
 });

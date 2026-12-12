@@ -2141,7 +2141,7 @@ function renderBubbleCardSection(displayBubs) {
     const isAcked = isSent && state.ackBubbleIds?.has(b.id);
     const isDirty = b.dirty;
     const isFailed = b.send_failed;
-    const badgeText = isFailed ? '전송 실패' : isAcked ? '오케 확인 ✓' : isSent && !isDirty ? '보냄 ✓' : isDirty ? '수정됨' : '미보냄';
+    const badgeText = isFailed ? '전송 실패' : isAcked ? '오케 확인 ✓' : isSent && !isDirty ? '보냄 ✓' : isDirty ? '안 보냄(수정됨)' : '미보냄';
     const badgeClass = isFailed ? 'bc-badge bc-fail' : isAcked ? 'bc-badge bc-acked' : isSent && !isDirty ? 'bc-badge bc-sent' : 'bc-badge bc-unsent';
 
     // 썸네일 — 스샷 있으면 img, 없으면 회색 자리.
@@ -2239,6 +2239,7 @@ function renderBubbleCardSection(displayBubs) {
                 onPaste: (e) => attachFromPaste(e, (b.attachments ??= [])),
                 onInput: (e) => { state.editDraft = e.target.value; },
               }),
+              ...renderEditIntent(b),
               h('div', { class: 'bc-edit-row' }, [
                 h('button', {
                   class: 'bc-edit-save',
