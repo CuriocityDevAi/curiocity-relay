@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-12T14:08:56.621Z",
+  "built_at": "2026-12-12T14:36:09.222Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T14:08:56.251Z"
+      "fetched_at": "2026-12-12T14:36:08.892Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T14:08:56.402Z"
+      "fetched_at": "2026-12-12T14:36:08.998Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6179,6 +6179,7 @@
                 "apps/commerce-core/src/lib/find-customers-by-phone.ts",
                 "apps/commerce-core/src/lib/__tests__/find-customers-by-phone.unit.spec.ts",
                 "apps/commerce-core/src/lib/loyalty/earn.ts",
+                "apps/commerce-core/src/lib/order-metadata/**",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/customer/**",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/loyalty-info/**",
                 "apps/commerce-core/src/api/admin/pos/loyalty/sessions/snapshots/[id]/link-phone/**",
@@ -6989,7 +6990,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T14:08:56.621Z"
+      "fetched_at": "2026-12-12T14:36:09.221Z"
     }
   ],
   "rollup": {
