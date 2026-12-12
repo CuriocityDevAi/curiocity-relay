@@ -226,10 +226,24 @@ const state = {
   //   stepCandidateValues[n] = { "<app>:<testid>": { text, visible } }
   expectedCandidates: null,
   stepCandidateValues: {},
+  // M3-1212-C: 지금 기록의 근거. 경로를 끝내면 takeEvidence() 가 기록에 묶고 비운다.
+  runId: 1,                   // 이전 기록에 대한 늦은 응답을 거르는 번호
+  stepAlerts: {},             // n → [{ app, text }] 화면에 뜬 오류 문구
+  stepShots: {},              // "<n>:<app>" → dataUrl
+  stepScreenAfter: {},        // n → { app: pathname } 그 단계 뒤의 화면
+  stepMarks: {},              // n → [예외 설명] (타임라인 빨간 점)
+  stepChanges: {},            // n → [{ app, label, from, to }] 직전과 달라진 값
+  shotExceptions: new Set(),  // 사진을 이미 부탁한 예외 id
+  standinOff: false,
+  // 말풍선 첨부 · 보이기
+  draftAttachments: [],       // [{ id, name, type, url }]
+  bubblesVisible: true,
+  zoom: null,                 // { url, name, type } 크게 보기
+  sentBubbles: null,          // 보낸 말풍선 다시 보기 목록 (열렸을 때만)
   // M0-1207-P §B: [이 경로 승인] → 확인 패널 열림 상태.
-  //   approvalPanel.open = bool, rowChecks = { "<step>#<candKey>": '✓'|'✕'|null },
+  //   approvalPanel.open = bool, rowChecks = { "<예외 id>": '✓'|'✕' },
   //   expectedPrior = GET /sim/expected/:pathId 응답 (없으면 null), approvalToast = string|null
-  approvalPanel: { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null },
+  approvalPanel: { open: false, rowChecks: {}, expectedPrior: null, loading: false, submitting: false, toast: null, showAuto: false },
   // M0-1207-P §C (Q2): 해결 처리된 말풍선에 "absent 단언 추가?" 안내 수락 기록.
   //   bubbleAbsentAsk[bubbleId] = { added:bool, dismissed:bool }
   bubbleAbsentAsk: {},
@@ -244,6 +258,7 @@ try {
   const _mh = window.localStorage.getItem('__shell_map_body_height__');
   if (_mh) { const _n = parseInt(_mh, 10); if (_n >= 60 && _n <= 2000) state.mapBodyHeight = _n; }
   if (window.localStorage.getItem('__shell_map_view_mode__') === 'selected') state.showSelectedOnly = true;
+  if (window.localStorage.getItem('__shell_bubbles__') === 'off') state.bubblesVisible = false;
 } catch (_) {}
 
 // R060: localStorage 저장 헬퍼.

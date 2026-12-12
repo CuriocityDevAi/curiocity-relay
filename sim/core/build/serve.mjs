@@ -39,6 +39,8 @@ import { createHttpProxy } from '../observer/http-proxy.mjs';
 import { createStandin } from './standin.mjs';
 import {
   saveBubble as channelSaveBubble,
+  listBubbles as channelListBubbles,
+  bubbleFilePath as channelBubbleFilePath,
   checkAcks as channelCheckAcks,
   savePath as channelSavePath,
   loadApprovedSpecs as channelLoadApprovedSpecs,
@@ -126,6 +128,10 @@ const OUT_DIR = process.env.SIM_OUT
 const INBOX_DIR = process.env.SIM_INBOX
   ? path.resolve(process.env.SIM_INBOX)
   : path.resolve(HOME, 'curiocity-live/sim-inbox');
+// 말풍선 사진·첨부를 두는 로컬 폴더 (SIM_STORE_DIR 로 시험용 서버를 상시 서버와 분리).
+const STORE_DIR = process.env.SIM_STORE_DIR ? path.resolve(process.env.SIM_STORE_DIR) : path.join(HOME, 'curiocity-sim-store');
+const ATTACH_DIR = path.join(STORE_DIR, 'attachments');
+const ATTACH_MAX_BYTES = 10 * 1024 * 1024;
 const SIM_CHANNEL_ON = (process.env.SIM_CHANNEL ?? '').trim().toLowerCase() !== 'off';
 
 // M0-1207-P §D: 세션 토큰 — 서버 시작 때 1회 생성. 셸 HTML 에 주입.
@@ -351,6 +357,28 @@ async function readBody(req) {
       try { resolve(JSON.parse(str)); } catch { resolve(str); }
     });
   });
+}
+
+// 올린 첨부의 정보. 없거나 번호 모양이 아니면 null.
+function attachmentMeta(id) {
+  if (!/^[a-f0-9]{24}$/.test(String(id))) return null;
+  const meta = safeReadJson(path.join(ATTACH_DIR, id + '.json'));
+  return meta ? { ...meta, path: path.join(ATTACH_DIR, id) } : null;
+}
+// 첨부 내보내기. 사진만 화면에 바로 그리고, 나머지는 내려받기로만 준다(올린 HTML 이 셸에서 실행되지 않게).
+function sendAttachment(res, filePath, { name, type }) {
+  const image = /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(type ?? '');
+  res.writeHead(200, {
+    'Content-Type': image ? type : 'application/octet-stream',
+    'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name ?? 'file')}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=86400',
+  });
+  fs.createReadStream(filePath).pipe(res);
+}
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+  res.end(JSON.stringify(obj));
 }
 
 function safeReadJson(fp) {
@@ -909,6 +937,7 @@ const server = http.createServer(async (req, res) => {
     // R-α6: 채널 저장 (SIM_CHANNEL=off 면 생략)
     let pushed = null;
     let pushError = null;
+    const bubbleIds = {}; // 화면 번호 → 저장소 번호 (오케 확인 조회용)
     if (SIM_CHANNEL_ON && body && typeof body === 'object') {
       const newBubbles = Array.isArray(body.bubbles)
         ? body.bubbles.filter(b => !b.sent)
@@ -934,10 +963,12 @@ const server = http.createServer(async (req, res) => {
             screenshot: null,
             chain_from_bubble_id: null,
           };
-          const r = await channelSaveBubble(record).catch(e => {
+          const files = (Array.isArray(b.attachments) ? b.attachments : []).map((a) => attachmentMeta(a?.id)).filter(Boolean);
+          const r = await channelSaveBubble(record, files).catch(e => {
             console.error('[serve] channel.saveBubble 오류:', e);
             return { pushed: false, error: String(e) };
           });
+          if (r.bubble_id && b.id != null) bubbleIds[b.id] = r.bubble_id;
           if (!r.pushed) {
             allPushed = false;
             if (!pushError) pushError = r.error ?? 'push failed';
@@ -949,7 +980,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    const resp = { ok: true, file: fp };
+    const resp = { ok: true, file: fp, bubble_ids: bubbleIds };
     if (pushed !== null) resp.pushed = pushed;
     if (pushError) resp.pushError = pushError;
     res.end(JSON.stringify(resp));
@@ -960,7 +991,8 @@ const server = http.createServer(async (req, res) => {
     if (!_tokenOk(req)) { _reject403(res); return; }
     const body = await readBody(req);
     // v-lite R3 §[REQ 2]: 말풍선이 있는 경로는 서버가 거절 (화면에서 막혔더라도 우회 요청 대비).
-    const incomingBubbles = Array.isArray(body?.bubbles) ? body.bubbles : [];
+    //   이미 오케에게 보낸 말풍선은 막지 않는다 (M0-1207-R · 화면 규칙과 같게).
+    const incomingBubbles = Array.isArray(body?.bubbles) ? body.bubbles.filter((b) => !b?.sent) : [];
     if (incomingBubbles.length > 0) {
       res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ ok: false, error: 'bubbles_present', note: '말풍선이 있는 경로는 변경 건으로 보내세요' }));
@@ -1201,7 +1233,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: false, error: 'missing dataUrl or bubbleId' }));
       return;
     }
-    const shotsDir = path.join(process.env.HOME || '', 'curiocity-sim-store', 'shots');
+    const shotsDir = path.join(STORE_DIR, 'shots');
     fs.mkdirSync(shotsDir, { recursive: true });
     const safeId = String(body.bubbleId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
     const filePath = path.join(shotsDir, safeId + '.webp');
@@ -1219,7 +1251,7 @@ const server = http.createServer(async (req, res) => {
   if (method === 'GET' && urlPath.startsWith('/sim/shots/')) {
     const fname = urlPath.slice('/sim/shots/'.length);
     const safeId = fname.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 70);
-    const shotsDir = path.join(process.env.HOME || '', 'curiocity-sim-store', 'shots');
+    const shotsDir = path.join(STORE_DIR, 'shots');
     const filePath = path.join(shotsDir, safeId + '.webp');
     if (fs.existsSync(filePath)) {
       res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
@@ -1228,6 +1260,47 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ ok: false }));
     }
+    return;
+  }
+
+  // M3-1212-C: 말풍선 첨부 올리기 · 보기 · 저장된 말풍선 목록
+  if (method === 'POST' && urlPath === '/sim/attachments') {
+    if (!_tokenOk(req)) { _reject403(res); return; }
+    const body = await readBody(req);
+    const buf = Buffer.from(String(body?.dataUrl ?? '').split(',')[1] ?? '', 'base64');
+    if (buf.length === 0) { sendJson(res, 400, { ok: false, error: '빈 파일' }); return; }
+    if (buf.length > ATTACH_MAX_BYTES) { sendJson(res, 413, { ok: false, error: '10MB 초과' }); return; }
+    const id = crypto.randomBytes(12).toString('hex');
+    const meta = { id, name: String(body.name ?? 'file').slice(0, 120), type: String(body.type ?? '').slice(0, 100) };
+    fs.mkdirSync(ATTACH_DIR, { recursive: true });
+    fs.writeFileSync(path.join(ATTACH_DIR, id), buf);
+    fs.writeFileSync(path.join(ATTACH_DIR, id + '.json'), JSON.stringify(meta));
+    sendJson(res, 200, { ok: true, attachment: { ...meta, url: '/sim/attachments/' + id } });
+    return;
+  }
+  if (method === 'GET' && urlPath.startsWith('/sim/attachments/')) {
+    const meta = attachmentMeta(urlPath.slice('/sim/attachments/'.length));
+    if (!meta || !fs.existsSync(meta.path)) { sendJson(res, 404, { ok: false, error: 'not_found' }); return; }
+    sendAttachment(res, meta.path, meta);
+    return;
+  }
+  if (method === 'GET' && urlPath === '/sim/bubbles') {
+    const bubbles = (SIM_CHANNEL_ON ? channelListBubbles() : []).map((b) => ({
+      id: b.id, at: b.at, text: b.text, step_id: b.step_id,
+      attachments: (b.attachments ?? []).map((a) => ({
+        id: b.id + '/' + a.file, name: a.name, type: a.type,
+        url: `/sim/bubble-files/${b.id}/${encodeURIComponent(a.file)}`,
+      })),
+    }));
+    sendJson(res, 200, { ok: true, bubbles });
+    return;
+  }
+  if (method === 'GET' && urlPath.startsWith('/sim/bubble-files/')) {
+    const [bubbleId, file] = urlPath.slice('/sim/bubble-files/'.length).split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
+    const fp = file ? channelBubbleFilePath(bubbleId, file) : null;
+    if (!fp) { sendJson(res, 404, { ok: false, error: 'not_found' }); return; }
+    const meta = channelListBubbles(Infinity).find((b) => b.id === bubbleId)?.attachments?.find((a) => a.file === file);
+    sendAttachment(res, fp, meta ?? { name: file });
     return;
   }
 

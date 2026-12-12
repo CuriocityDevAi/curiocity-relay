@@ -140,10 +140,12 @@ function renderBubblePopover() {
     style: { left: left + 'px', top: top + 'px' },
   }, [
     h('div', { class: 'bp-title' }, '말풍선 · ' + (info.ko || last.testid) + ' · ' + n + '단계'),
+    renderAttachments(state.draftAttachments, (id) => removeAttachment(state.draftAttachments, id)),
     h('textarea', {
       id: 'draft-popover',
       'data-testid-bubble-popover-input': 'bubble-popover-input',
-      placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘',
+      placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘 · 사진이나 파일은 붙여넣기',
+      onPaste: (e) => attachFromPaste(e, state.draftAttachments),
       value: state.draft,
       onInput: (e) => { state.draft = e.target.value; },
     }),
@@ -153,7 +155,7 @@ function renderBubblePopover() {
         h('button', {
           class: 'bp-cancel',
           'data-testid-bubble-popover-cancel': 'bubble-popover-cancel',
-          onClick: () => { state.sel = []; state.draft = ''; render(); },
+          onClick: () => clearSel(),
         }, '닫기'),
         h('button', {
           class: 'bp-save',
@@ -174,6 +176,64 @@ function renderBubblePopover() {
       window.__popover_focused__ = true;
     }
   }
+}
+
+// M3-1212-C: 첨부 썸네일 줄. onRemove 가 있으면 올렸을 때 x 가 나온다.
+function renderAttachments(list, onRemove) {
+  if (!list?.length) return null;
+  return h('div', { class: 'att-strip', 'data-testid-attachments': String(list.length), 'data-no-jump': '1' }, list.map((a) =>
+    h('div', { class: 'att-item', 'data-testid-attachment': a.id }, [
+      h('button', {
+        class: 'att-open', title: a.name, 'aria-label': a.name + ' 크게 보기',
+        onClick: (e) => { e.stopPropagation(); state.zoom = a; render(); },
+      }, isImageFile(a) ? h('img', { src: a.url, alt: a.name }) : h('span', { class: 'att-file' }, a.name)),
+      onRemove ? h('button', {
+        class: 'att-remove', 'data-testid-attachment-remove': a.id, 'aria-label': a.name + ' 빼기',
+        onClick: (e) => { e.stopPropagation(); onRemove(a.id); },
+      }, '×') : null,
+    ])));
+}
+
+// 크게 보기 — 첨부와 단계 사진이 같이 쓴다.
+function renderZoom() {
+  const z = state.zoom;
+  if (!z) return null;
+  const close = () => { state.zoom = null; render(); };
+  return h('div', {
+    class: 'bc-lightbox-backdrop zoom-backdrop', 'data-testid-zoom': '1',
+    onClick: (e) => { if (e.target === e.currentTarget) close(); },
+  }, h('div', { class: 'bc-lightbox', role: 'dialog', 'aria-label': z.name }, [
+    isImageFile(z)
+      ? h('img', { class: 'bc-lightbox-img', src: z.url, alt: z.name })
+      : h('a', { class: 'att-file-link', href: z.url, download: z.name }, z.name + ' 내려받기'),
+    h('div', { class: 'bc-lightbox-text' }, z.name),
+    h('button', { class: 'bc-lightbox-close', 'data-testid-zoom-close': '1', onClick: close }, '닫기'),
+  ]));
+}
+
+// 저장소에 저장된 말풍선 다시 보기 (새로고침 뒤에도 남는다).
+function renderSentBubbles() {
+  const sb = state.sentBubbles;
+  if (!sb) return null;
+  const close = () => { state.sentBubbles = null; render(); };
+  const when = (at) => new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Jakarta', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  return h('div', {
+    class: 'ap-backdrop', 'data-testid-sent-bubbles': '1',
+    onClick: (e) => { if (e.target === e.currentTarget) close(); },
+  }, h('div', { class: 'ap-modal', role: 'dialog', 'aria-label': '보낸 말풍선' }, [
+    h('div', { class: 'ap-head' }, [
+      h('div', { class: 'ap-title', style: 'flex:1' }, '보낸 말풍선'),
+      h('button', { class: 'ap-close', 'data-testid-sent-bubbles-close': '1', 'aria-label': '닫기', onClick: close }, '✕'),
+    ]),
+    h('div', { class: 'sb-list' }, sb.loading ? '불러오는 중…'
+      : sb.failed ? '저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'
+      : sb.items.length === 0 ? '아직 보낸 말풍선이 없어요'
+      : sb.items.map((b) => h('div', { class: 'sb-item', 'data-testid-sent-bubble': b.id }, [
+          h('div', { class: 'sb-meta' }, when(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '')),
+          b.text ? h('div', {}, b.text) : null,
+          renderAttachments(b.attachments),
+        ]))),
+  ]));
 }
 
 // V-1 (M3-1202-D): 지도 노드 💬 아이콘 클릭으로 열리는 말풍선 사이드 패널.
@@ -244,6 +304,7 @@ function renderBubbleSidePanel(stepN) {
             ]),
           ])
         : h('span', { style: 'font-size:14px' }, b.text),
+      renderAttachments(b.attachments, b.sent ? null : (id) => removeAttachment(b.attachments, id)),
     ]);
   });
   if (!rows.length) rows.push(h('div', { style: 'font-size:13px;color:#5E5E59' },
