@@ -1,8 +1,7 @@
 {
   "id": "M3-1212-A",
   "hub": "m3",
-  "state": "blocked",
-  "at": "2026-12-11T22:34:51.806Z",
-  "note": "runner-v8.11.7 · idle_no_landing 반복 · ❯ 프롬프트 5분+ 불변 · 리포트 없음",
-  "blocked_by": "oke"
+  "state": "done",
+  "at": "2026-12-12T03:10:00.000Z",
+  "note": "오케 정리 12-12 10:10 — blocked(idle_no_landing) 뒤 M3-1212-B 로 재발부 · #252 머지로 대체"
 }

@@ -1,8 +1,7 @@
 {
   "id": "R0-1211-A",
   "hub": "r0",
-  "state": "blocked",
-  "at": "2026-12-11T05:35:55.715Z",
-  "note": "claude-foreground-timeout (2nd · workspace 재생성 후 재시도 소진) · runner-v8.11.6 cmux-split · dispatch=claude-foreground-timeout · initial=- · last=- · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1211-A.log",
-  "blocked_by": "kyu"
+  "state": "done",
+  "at": "2026-12-12T03:10:00.000Z",
+  "note": "오케 정리 12-12 10:10 — foreground-timeout 막힘 뒤 R0-1211-B 로 재발부 · 대체"
 }
