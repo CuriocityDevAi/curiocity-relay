@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-12T15:57:55.988Z",
+  "built_at": "2026-12-12T17:58:55.957Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T15:57:55.575Z"
+      "fetched_at": "2026-12-12T17:58:55.658Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T15:57:55.723Z"
+      "fetched_at": "2026-12-12T17:58:55.760Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6915,13 +6915,15 @@
                 "apps/customer-display/app/cd-sync.tsx",
                 "apps/customer-display/src/lib/cd-screen-selector.ts",
                 "apps/customer-display/src/lib/__tests__/cd-screen-selector.test.ts",
+                "apps/customer-display/src/lib/__tests__/loyalty-off.test.ts",
                 "apps/customer-display/src/screens/OrderListScreen.tsx",
                 "apps/customer-display/src/screens/PhoneFlowScreen.tsx",
                 "apps/customer-display/src/components/cd-sync/**",
                 "apps/customer-display/src/types/cd-sync-contract.ts",
                 "apps/customer-display/e2e/cd-sync-flow.spec.ts",
                 "apps/customer-display/e2e/cd-pos-sync-v2.spec.ts",
-                "apps/customer-display/e2e/cd-pos-sync-v4-phone-entry-ok.spec.ts"
+                "apps/customer-display/e2e/cd-pos-sync-v4-phone-entry-ok.spec.ts",
+                "apps/customer-display/e2e/m1-1212-n-loyalty-off.spec.ts"
               ],
               "status": "live"
             },
@@ -6990,7 +6992,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T15:57:55.988Z"
+      "fetched_at": "2026-12-12T17:58:55.957Z"
     }
   ],
   "rollup": {
