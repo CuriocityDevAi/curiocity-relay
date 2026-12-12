@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { decide, commit, healthOk, shaKey, busyHubs, statusLine, RECOVER_MAX, RECOVER_RETRY_MS } from '../sim-always-on-decide.mjs';
+import { decide, commit, healthOk, shaKey, busyHubs, statusLine, nextLine, RECOVER_MAX, RECOVER_RETRY_MS } from '../sim-always-on-decide.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.resolve(HERE, '..', 'sim-always-on.sh');
@@ -218,7 +218,7 @@ describe('health · commit', () => {
     const line = statusLine({ live: { slot: 'B', key: K2 }, last_deploy: { at: 't', action: 'deploy', ok: true } },
       'https://air-m1.taild09147.ts.net/', { B: { sp: 8096, sim: 8098 } });
     assert.match(line, /^slot=B \(sp 8096 · sim 8098\) · sha=dddddddd?/);
-    assert.match(line, /deploy OK · https:\/\/air-m1/);
+    assert.match(line, /deploy OK · 다음 재빌드=확인불가 · https:\/\/air-m1/);
     assert.equal(busyHubs({ hubs: { a: { current: 'Q' } } })[0], 'a:Q');
   });
 });
@@ -445,5 +445,127 @@ describe('R1 · sim-boot-storeport 상시 풀 분리', () => {
     fs.writeFileSync(path.join(lockDir, 'p8091.pid'), String(process.pid));
     const r = boot(8097);
     assert.equal(r.status, 3); assert.match(r.stderr, /허브 동시 상한\(3\)/);
+  });
+});
+
+// ── M2-1212-E ────────────────────────────────────────────────────────────────
+describe('M2-1212-E · 경로 자립 — 도구 없으면 쓰기 0 · exit 3', () => {
+  it('PATH 에 node 없음 → exit 3 · STATE 디렉터리조차 만들지 않음', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-ao-path-'));
+    const stateDir = path.join(dir, 'state');
+    const r = spawnSync('/bin/bash', [SCRIPT, '--once'], {
+      env: { PATH: '/usr/bin:/bin', HOME: dir, SIM_AO_NO_PATH_AUGMENT: '1', SIM_AO_STATE: stateDir, SIM_AO_HOME: path.join(dir, 'home'), SIM_AO_TAILSCALE: 'off' },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    assert.match(r.stderr, /필수 도구 없음 \(node\)/);
+    assert.equal(fs.existsSync(stateDir), false);
+    assert.deepEqual(fs.readdirSync(dir), []);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  it('PATH 가 비어 있어도(보강 켜짐) 이 머신의 node 를 찾아 --status 가 동작', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-ao-path2-'));
+    const r = spawnSync('/bin/bash', [SCRIPT, '--status'], {
+      env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME, SIM_AO_STATE: path.join(dir, 'state'), SIM_AO_HOME: path.join(dir, 'home'),
+        SIM_AO_TAILSCALE: 'off', SIM_AO_REMOTE_JSON: JSON.stringify(R1), SIM_AO_MEM_FREE: '80', SIM_AO_RUNNER_STATE: path.join(dir, 'none.json'),
+        SIM_AO_A_SP: '39990', SIM_AO_A_SIM: '39991', SIM_AO_B_SP: '39992', SIM_AO_B_SIM: '39993' },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^slot=- .*다음 재빌드/);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('M2-1212-E · state.json 보호 (실사고: 1바이트 덮어쓰기 재현)', () => {
+  let dir, stateDir, env;
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-ao-st-'));
+    stateDir = path.join(dir, 'state');
+    env = { ...process.env, SIM_AO_HOME: path.join(dir, 'home'), SIM_AO_STATE: stateDir, SIM_AO_TAILSCALE: 'off',
+      SIM_AO_REMOTE_JSON: JSON.stringify(R1), SIM_AO_MEM_FREE: '80', SIM_AO_RUNNER_STATE: path.join(dir, 'none.json'),
+      SIM_AO_A_SP: '39980', SIM_AO_A_SIM: '39981', SIM_AO_B_SP: '39982', SIM_AO_B_SIM: '39983' };
+    fs.mkdirSync(stateDir, { recursive: true });
+  });
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const GOOD = { live: { slot: 'B', key: K1, remote: R1, since: 't' }, last_deploy: { at: 't', action: 'deploy', slot: 'B', key: K1, ok: true } };
+  const status = () => spawnSync('/bin/bash', [SCRIPT, '--status'], { env, encoding: 'utf8' });
+  it('1바이트 state + .good → 자동 복원 · 로그 1줄 · status 는 live 를 본다', () => {
+    fs.writeFileSync(path.join(stateDir, 'state.json.good'), JSON.stringify(GOOD) + '\n');
+    fs.writeFileSync(path.join(stateDir, 'state.json'), '\n');   // 오늘 사고: 1바이트
+    const r = status();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^slot=B .*sha=aaaaaaa-bbbbbbb-ccccccc/);
+    assert.equal((r.stderr.match(/state\.json 손상/g) ?? []).length, 1, r.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8')), GOOD);
+  });
+  it('잘못된 JSON 도 복원 · .good 없고 손상이면 {} 로 판단하되 파일은 건드리지 않음', () => {
+    fs.writeFileSync(path.join(stateDir, 'state.json'), '{"live":');
+    assert.match(status().stdout, /^slot=B /);
+    fs.rmSync(path.join(stateDir, 'state.json.good'));
+    fs.writeFileSync(path.join(stateDir, 'state.json'), '');
+    const r = status();
+    assert.match(r.stdout, /^slot=- /);
+    assert.match(r.stderr, /\.good 없음/);
+    assert.equal(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8'), '');
+  });
+  it('write_state 는 빈 값·깨진 JSON 을 거부하고 기존 파일 유지 · 성공 쓰기는 .good 갱신', () => {
+    const lib = `export SIM_AO_SOURCE_ONLY=1 SIM_AO_STATE="${stateDir}" SIM_AO_HOME="${dir}/home" SIM_AO_TAILSCALE=off; source "${SCRIPT}"`;
+    fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify(GOOD) + '\n');
+    const run = body => spawnSync('/bin/bash', ['-c', `${lib}; ${body}`], { encoding: 'utf8' });
+    for (const bad of ['""', "'not json'", "'[]'", "'null'"]) {
+      const r = run(`write_state ${bad}; echo rc=$?`);
+      assert.match(r.stdout, /rc=1/, bad);
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8')), GOOD);
+    run(`write_state '{"a":1}'`);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json.good'), 'utf8')), { a: 1 });
+    assert.deepEqual(fs.readdirSync(stateDir).filter(f => f.includes('.tmp.')), []);
+  });
+});
+
+describe('M2-1212-E · relay 재빌드 key — 설계심 경로 커밋만 (실 git)', () => {
+  let dir, home, env;
+  const git = (cmd) => spawnSync('bash', ['-c', cmd], { cwd: path.join(home, 'relay'), encoding: 'utf8' }).stdout.trim();
+  const commitFile = (file, msg) => { git(`mkdir -p "$(dirname ${file})"; echo "${msg}" >> ${file}; git add -A; git commit -qm "${msg}"`); return git('git rev-parse HEAD'); };
+  const status = head => spawnSync('/bin/bash', [SCRIPT, '--status'], { env: { ...env, SIM_AO_REMOTE_JSON: JSON.stringify({ ...R1, relay: head }) }, encoding: 'utf8' });
+  const once = head => spawnSync('/bin/bash', [SCRIPT, '--once'], { env: { ...env, SIM_AO_REMOTE_JSON: JSON.stringify({ ...R1, relay: head }) }, encoding: 'utf8' });
+  const sim1 = {}, q1 = {}, q2 = {}, sim2 = {};
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-ao-key-'));
+    home = path.join(dir, 'home');
+    fs.mkdirSync(path.join(home, 'relay'), { recursive: true });
+    git('git init -q -b main && git config user.email t@t && git config user.name t');
+    sim1.sha = commitFile('sim/core/a.mjs', 'sim-1');
+    q1.sha = commitFile('queue/m2/X.md', 'queue-1');
+    q2.sha = commitFile('status/m2.md', 'status-1');
+    env = { ...process.env, SIM_AO_HOME: home, SIM_AO_STATE: path.join(dir, 'state'), SIM_AO_TAILSCALE: 'off', SIM_AO_RELAY_BASE: path.join(home, 'relay'),
+      SIM_AO_MEM_FREE: '80', SIM_AO_RUNNER_STATE: path.join(dir, 'none.json'), SIM_AO_A_SP: '39970', SIM_AO_A_SIM: '39971', SIM_AO_B_SP: '39972', SIM_AO_B_SIM: '39973' };
+    // live 상태를 sim-1 빌드로 심어 둔다(헬스는 죽은 것으로 보이지만 down_streak 0 → 1/3 대기)
+    const remote = { ...R1, relay: sim1.sha };
+    fs.mkdirSync(env.SIM_AO_STATE, { recursive: true });
+    fs.writeFileSync(path.join(env.SIM_AO_STATE, 'state.json'), JSON.stringify({ live: { slot: 'A', key: shaKey(remote), remote, since: 't' } }));
+  });
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  it('queue·status 커밋만 앞서도 key 는 sim 커밋 그대로 → 재빌드 대상 없음', () => {
+    const r = status(q2.sha);
+    assert.match(r.stdout, /sha=[0-9a-f]{7}/);
+    assert.ok(r.stdout.includes(`sha=${sim1.sha.slice(0, 7)}-`), r.stdout);
+    assert.match(r.stdout, /다음 재빌드=없음/, r.stdout);   // up-to-date 또는 live 헬스 대기(1/3) — 새 key 대상 아님
+    assert.ok(!r.stdout.includes('다음 재빌드 대상='), r.stdout);
+  });
+  it('sim/ 커밋이 생기면 그 커밋이 새 key → 재빌드 대상', () => {
+    // live 헬스 대기 분기를 피하려고 down_streak 를 쓰지 않는 decide 입력을 직접 검증: remote.relay 가 sim2 로 바뀐다
+    sim2.sha = commitFile('sim/apps/b.json', 'sim-2');
+    const head = commitFile('queue/m2/Y.md', 'queue-2');          // HEAD 는 queue 커밋
+    const j = JSON.parse(spawnSync('/bin/bash', ['-c', `export SIM_AO_SOURCE_ONLY=1 SIM_AO_STATE="${dir}/st2" SIM_AO_HOME="${home}" SIM_AO_TAILSCALE=off SIM_AO_RELAY_BASE="${home}/relay" SIM_AO_REMOTE_JSON='${JSON.stringify({ ...R1, relay: head })}'; source "${SCRIPT}"; remote_shas`], { encoding: 'utf8' }).stdout);
+    assert.equal(j.relay, sim2.sha);
+    assert.notEqual(j.relay, head);
+  });
+  it('nextLine: 대상 · 이유 한 줄', () => {
+    assert.match(nextLine({ action: 'deploy', reason: 'new-sha:a->b', key: 'b', relay: 'd'.repeat(40) }), /다음 재빌드 대상=b \(relay ddddddd\) · 이유=deploy:new-sha:a->b/);
+    assert.match(nextLine({ action: 'hold', reason: 'hub-busy:m1:X', key: 'b' }), /이유=hold:hub-busy/);
+    assert.match(nextLine({ action: 'none', reason: 'up-to-date', relay: 'a'.repeat(40) }), /없음\(최신/);
+    assert.match(nextLine(null), /확인불가/);
   });
 });

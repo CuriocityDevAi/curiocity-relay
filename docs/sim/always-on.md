@@ -38,6 +38,13 @@
 - 전환 직후 열려 있던 탭은 세션 토큰이 바뀌어 승인·bump 가 403 → **새로고침 1회**.
 - storeport 시험 DB 는 기동마다 새로(fallback_seed). 말풍선·기준은 채널 리포에 남는다.
 
+## 사람이 ssh 로 불러도 안전하게 (M2-1212-E)
+
+- **경로 자립**: 스크립트 맨 앞에서 PATH 를 보강(`/opt/homebrew/bin` · `~/.local/bin` · `~/.bun/bin` · nvm 최신 · Tailscale.app). `node`·`git`·`tailscale` 중 하나라도 없으면 **아무것도 쓰기 전에** 한 줄 오류 + `exit 3`. 그래서 `ssh air 'bash …/sim-always-on.sh --status'` 를 PATH 없이 불러도 된다.
+- **state 보호**: 쓰기 = 임시 파일 → JSON(객체) 검증 → rename. 빈 값·깨진 JSON 은 거부(기존 파일 유지). 성공본은 `state.json.good`. 읽을 때 손상(빈 파일·파싱 실패)이면 `.good` 으로 자동 복원하고 로그 1줄(`state.json 손상 → .good 복원`). `.good` 도 없으면 빈 상태로 판단하되 파일은 건드리지 않음.
+- **재빌드 조건**: relay key 는 `RELAY_SIM_PATHS`(`sim/` · `seed/` · `scripts/sim-*` · launchd plist · `port-map.txt`) 를 바꾼 **마지막 커밋**의 sha. `queue/` · `status/` · `ledger/` · `m*/` 리포트 커밋은 key 를 바꾸지 않아 재빌드 없음. 상시 clone 이 없거나 fetch 실패면 기존처럼 main HEAD. storeport·fork 는 그대로 main/master 변경 시.
+- `--status` 끝에 `다음 재빌드=없음(최신 …)` 또는 `다음 재빌드 대상=<key> (relay <sha>) · 이유=<action>:<reason>`.
+
 ## 말풍선 저장
 
 - 채널 = 비공개 `CuriocityDevAi/curiocity-sim-channel` · https (gh credential helper) · 작성자 `sim-air-bot`

@@ -21,9 +21,33 @@
 #   SIM_AO_SLOT_CMD  SIM_AO_RELAY_DIR(고정 relay 체크아웃 · 슬롯 worktree 생략)
 #   SIM_AO_REMOTE_JSON(원격 sha 고정)  SIM_AO_RUNNER_STATE  SIM_AO_MEM_FREE
 #   SIM_AO_TAILSCALE=off  SIM_AO_TS_BIN  SIM_AO_HEALTH_TIMEOUT  SIM_AO_INTERVAL  SIM_AO_URL
-#   SIM_AO_STOP_WAIT(슬롯 정지 시 리더 대기 초 · 기본 120)
+#   SIM_AO_STOP_WAIT(슬롯 정지 시 리더 대기 초 · 기본 120)  SIM_AO_NO_PATH_AUGMENT=1(PATH 보강 생략 · 테스트)
 
 set -uo pipefail
+
+# M2-1212-E: 경로 자립 — ssh 비대화형(PATH 최소)·launchd 어디서 불려도 같은 도구를 찾는다.
+#   state·로그 등 어떤 것도 쓰기 전에(mkdir 포함) node · git · tailscale 존재를 확인하고, 없으면 한 줄 오류로 exit 3.
+#   (2026-12-12 사고: PATH 에 node 없이 불려 state.json 이 1바이트로 덮어써짐)
+#   SIM_AO_NO_PATH_AUGMENT=1 = 테스트 전용(보강 생략 → PATH 없음 상황 재현)
+if [[ "${SIM_AO_NO_PATH_AUGMENT:-}" != 1 ]]; then
+  _nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)
+  PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$HOME/.local/bin:$HOME/.bun/bin${_nvm_bin:+:$_nvm_bin}:/Applications/Tailscale.app/Contents/MacOS:${PATH:-/usr/bin:/bin}"
+  export PATH; unset _nvm_bin
+fi
+_ts_found="${SIM_AO_TS_BIN:-$(command -v tailscale 2>/dev/null || command -v Tailscale 2>/dev/null || true)}"
+_missing=()
+command -v node >/dev/null 2>&1 || _missing+=(node)
+command -v git  >/dev/null 2>&1 || _missing+=(git)
+if [[ "${SIM_AO_TAILSCALE:-on}" != off ]] && ! [[ -n "$_ts_found" && -x "$_ts_found" ]]; then _missing+=(tailscale); fi
+if (( ${#_missing[@]} )); then
+  echo "✗ sim-always-on: 필수 도구 없음 (${_missing[*]}) · PATH=$PATH — 아무것도 쓰지 않고 종료(exit 3)" >&2
+  exit 3
+fi
+unset _missing
+
+# 재빌드 근거 경로(M2-1212-E): relay 쪽 key 는 이 경로를 바꾼 마지막 커밋일 때만 갱신된다.
+# queue/ · status/ · ledger/ · m*/ 리포트 같은 오케·러너 커밋은 여기 없으므로 재빌드를 부르지 않는다.
+RELAY_SIM_PATHS=(sim seed 'scripts/sim-*' scripts/launchd/com.curiocity.sim-always-on.plist scripts/port-map.txt)
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 AO_HOME="${SIM_AO_HOME:-$HOME/curiocity-live/sim-always-on}"
@@ -44,7 +68,7 @@ HEALTH_TIMEOUT="${SIM_AO_HEALTH_TIMEOUT:-900}"
 STOP_WAIT="${SIM_AO_STOP_WAIT:-120}"
 INTERVAL="${SIM_AO_INTERVAL:-600}"
 TS_MODE="${SIM_AO_TAILSCALE:-on}"
-TS_BIN="${SIM_AO_TS_BIN:-$(command -v tailscale || echo /opt/homebrew/bin/tailscale)}"
+TS_BIN="${SIM_AO_TS_BIN:-${_ts_found:-/opt/homebrew/bin/tailscale}}"
 URL="${SIM_AO_URL:-https://air-m1.taild09147.ts.net/}"
 GH_ORG="https://github.com/CuriocityDevAi"
 CRED=(-c credential.helper= -c "credential.helper=!$(command -v gh || echo /opt/homebrew/bin/gh) auth git-credential")
@@ -56,20 +80,58 @@ log() { echo "[$(ts)] $*"; }
 slot_sp()  { [[ "$1" == A ]] && echo "$A_SP"  || echo "$B_SP"; }
 slot_sim() { [[ "$1" == A ]] && echo "$A_SIM" || echo "$B_SIM"; }
 ports_json() { echo "{\"A\":{\"sp\":$A_SP,\"sim\":$A_SIM},\"B\":{\"sp\":$B_SP,\"sim\":$B_SIM}}"; }
-read_state() { cat "$STATE" 2>/dev/null || echo '{}'; }
-write_state() { local tmp="$STATE.tmp.$$"; printf '%s\n' "$1" > "$tmp" && mv "$tmp" "$STATE"; }
+# M2-1212-E: state.json 보호.
+#   쓰기 = 임시 파일 → JSON(객체) 검증 → rename. 빈 값·잘못된 JSON 은 절대 쓰지 않는다. 성공본은 state.json.good 에 보관.
+#   읽기 = 손상(빈 파일 · 파싱 실패)이면 .good 으로 자동 복원 + 로그 1줄. .good 도 없으면 {} (디스크는 건드리지 않음).
+json_ok() { [[ -n "$1" ]] && node -e 'const o=JSON.parse(process.argv[1]);if(o===null||typeof o!=="object"||Array.isArray(o))process.exit(1)' "$1" 2>/dev/null; }
+read_state() {
+  local cur; cur=$(cat "$STATE" 2>/dev/null) || cur=""
+  if [[ -z "$cur" && ! -e "$STATE" && ! -e "$STATE.good" ]]; then echo '{}'; return; fi   # 최초 실행
+  if json_ok "$cur"; then printf '%s\n' "$cur"; return; fi
+  local good; good=$(cat "$STATE.good" 2>/dev/null) || good=""
+  if json_ok "$good"; then
+    local tmp="$STATE.tmp.$$"
+    printf '%s\n' "$good" > "$tmp" && mv "$tmp" "$STATE"
+    log "⚠ state.json 손상(${#cur}바이트) → state.json.good 으로 복원" >&2
+    printf '%s\n' "$good"; return
+  fi
+  log "⚠ state.json 손상(${#cur}바이트) · .good 없음 → 빈 상태로 판단(파일은 그대로 둠)" >&2
+  echo '{}'
+}
+write_state() {
+  if ! json_ok "$1"; then log "✗ state 쓰기 거부 — 빈 값/잘못된 JSON (기존 state.json 유지)" >&2; return 1; fi
+  local tmp="$STATE.tmp.$$"
+  printf '%s\n' "$1" > "$tmp" && json_ok "$(cat "$tmp")" && mv "$tmp" "$STATE" || { rm -f "$tmp"; return 1; }
+  cp -f "$STATE" "$STATE.good.tmp.$$" 2>/dev/null && mv "$STATE.good.tmp.$$" "$STATE.good"
+}
 json_get() { node -e 'let o=JSON.parse(process.argv[1]);for(const k of process.argv[2].split(".")){o=o?.[k]}process.stdout.write(o==null?"":String(o))' "$1" "$2"; }
 json_raw() { node -e 'let o=JSON.parse(process.argv[1]);for(const k of process.argv[2].split(".")){o=o?.[k]}process.stdout.write(o==null?"":JSON.stringify(o))' "$1" "$2"; }
 json_set() { # json key value-json (빈 값 = 키 삭제)
   node -e 'const o=JSON.parse(process.argv[1]);const k=process.argv[2],v=process.argv[3];if(v==="")delete o[k];else o[k]=JSON.parse(v);process.stdout.write(JSON.stringify(o))' "$1" "$2" "$3"; }
 
 # ── 사실 수집 ────────────────────────────────────────────────────────────────
+# M2-1212-E: relay 의 재빌드 기준 sha = RELAY_SIM_PATHS 를 바꾼 마지막 커밋.
+#   clone 이 없거나 fetch·log 가 실패하거나 해당 경로 커밋이 하나도 없으면 head 그대로(기존 동작).
+relay_build_sha() { # head_sha → sha
+  local head="$1" base="${SIM_AO_RELAY_BASE:-$AO_HOME/relay}" rel=""
+  if [[ -n "$head" && -d "$base/.git" ]]; then
+    git -C "$base" cat-file -e "${head}^{commit}" 2>/dev/null || git -C "$base" "${CRED[@]}" fetch -q origin main >/dev/null 2>&1
+    rel=$(git -C "$base" log -1 --format=%H "$head" -- "${RELAY_SIM_PATHS[@]}" 2>/dev/null)
+  fi
+  echo "${rel:-$head}"
+}
 remote_shas() {
-  if [[ -n "${SIM_AO_REMOTE_JSON:-}" ]]; then echo "$SIM_AO_REMOTE_JSON"; return; fi
+  if [[ -n "${SIM_AO_REMOTE_JSON:-}" ]]; then
+    local j="$SIM_AO_REMOTE_JSON" rh
+    rh=$(json_get "$j" relay 2>/dev/null)
+    [[ -n "$rh" && -n "${SIM_AO_RELAY_BASE:-}" ]] && j=$(json_set "$j" relay "\"$(relay_build_sha "$rh")\"")
+    echo "$j"; return
+  fi
   local r s f
-  r=$(git "${CRED[@]}" ls-remote "$GH_ORG/curiocity-relay.git" refs/heads/main 2>/dev/null | cut -f1)
-  s=$(git "${CRED[@]}" ls-remote "$GH_ORG/storeport.git" refs/heads/main 2>/dev/null | cut -f1)
-  f=$(git "${CRED[@]}" ls-remote "$GH_ORG/agilo-medusa-pos-fork.git" refs/heads/master 2>/dev/null | cut -f1)
+  r=$(run_timeout 20 git "${CRED[@]}" ls-remote "$GH_ORG/curiocity-relay.git" refs/heads/main 2>/dev/null | cut -f1)
+  s=$(run_timeout 20 git "${CRED[@]}" ls-remote "$GH_ORG/storeport.git" refs/heads/main 2>/dev/null | cut -f1)
+  f=$(run_timeout 20 git "${CRED[@]}" ls-remote "$GH_ORG/agilo-medusa-pos-fork.git" refs/heads/master 2>/dev/null | cut -f1)
+  [[ -n "$r" ]] && r=$(relay_build_sha "$r")
   echo "{\"relay\":\"$r\",\"storeport\":\"$s\",\"fork\":\"$f\"}"
 }
 mem_free_pct() {
@@ -218,20 +280,27 @@ EOF
 }
 
 # ── 판단 1회 ─────────────────────────────────────────────────────────────────
-tick() { # force(0|1)
-  local force="${1:-0}" state live_slot alive=false remote facts dec action slot key reason
-  state=$(read_state)
+build_facts() { # force(0|1) [state] → facts JSON (stdout)
+  local force="${1:-0}" state="${2:-}" live_slot alive=false remote rs
+  [[ -z "$state" ]] && state=$(read_state)
   live_slot=$(json_get "$state" live.slot)
   [[ -n "$live_slot" ]] && slot_healthy "$live_slot" && alive=true
   remote=$(remote_shas)
-  local rs; rs=$(cat "$RUNNER_STATE" 2>/dev/null || echo null)
+  rs=$(cat "$RUNNER_STATE" 2>/dev/null || echo null)
   node -e 'JSON.parse(process.argv[1])' "$rs" 2>/dev/null || rs=null
-  facts=$(node -e '
+  node -e '
     const [state, remote, alive, rs, lr, mem, force] = process.argv.slice(1);
     process.stdout.write(JSON.stringify({ state: JSON.parse(state), remote: JSON.parse(remote),
       liveAlive: alive === "true", runnerState: JSON.parse(rs), lastRequestMs: lr === "null" ? null : Number(lr),
       memFreePct: mem === "" ? null : Number(mem), nowMs: Date.now(), force: force === "1" }));
-  ' "$state" "$remote" "$alive" "$rs" "$(last_request_ms)" "$(mem_free_pct)" "$force")
+  ' "$state" "$remote" "$alive" "$rs" "$(last_request_ms)" "$(mem_free_pct)" "$force"
+}
+
+tick() { # force(0|1)
+  local force="${1:-0}" state live_slot facts dec action slot key reason
+  state=$(read_state)
+  live_slot=$(json_get "$state" live.slot)
+  facts=$(build_facts "$force" "$state")
   dec=$(node "$DECIDE" decide "$facts")
   action=$(json_get "$dec" action); slot=$(json_get "$dec" target_slot)
   key=$(json_get "$dec" target_key); reason=$(json_get "$dec" reason)
@@ -327,7 +396,13 @@ channel_ahead() {
 status() {
   local ahead; ahead=$(channel_ahead)
   (( ahead > 0 )) && log "⚠ 채널 미전송 커밋 ${ahead}건 (${SIM_CHANNEL_DIR:-$AO_HOME/channel}) — push 충돌 적체 가능 · git -C <clone> status 확인" >&2
-  node "$DECIDE" status "{\"state\":$(read_state),\"ports\":$(ports_json),\"channelAhead\":${ahead:-0}}" "$URL"
+  # M2-1212-E: "다음 재빌드 대상 커밋 · 이유" — decide 를 읽기 전용으로 돌려 얻는다(state 는 쓰지 않음).
+  local st facts dec next="{}"
+  st=$(read_state)
+  if facts=$(build_facts 0 "$st" 2>/dev/null) && dec=$(node "$DECIDE" decide "$facts" 2>/dev/null); then
+    next=$(node -e 'const d=JSON.parse(process.argv[1]);const f=JSON.parse(process.argv[2]);process.stdout.write(JSON.stringify({action:d.action,reason:d.reason,key:d.target_key,relay:f.remote&&f.remote.relay}))' "$dec" "$facts" 2>/dev/null || echo "{}")
+  fi
+  node "$DECIDE" status "{\"state\":$st,\"ports\":$(ports_json),\"channelAhead\":${ahead:-0},\"next\":$next}" "$URL"
 }
 
 stop_all() {
@@ -371,6 +446,8 @@ uninstall() {
   echo "launchd 2종 제거 (clone·state 는 남김) · tailscale serve 해제: tailscale serve --https=443 off"
 }
 
+[[ "${SIM_AO_SOURCE_ONLY:-}" == 1 ]] && return 0   # 테스트 전용: 함수만 source
+
 case "${1:---status}" in
   --daemon) daemon ;;
   --once) with_lock tick 0 ;;
@@ -383,5 +460,5 @@ case "${1:---status}" in
     serve_point "$(slot_sim "$s")" ;;
   --install) install ;;
   --uninstall) uninstall ;;
-  *) sed -n '2,24p' "$0"; exit 2 ;;
+  *) sed -n '2,25p' "$0"; exit 2 ;;
 esac
