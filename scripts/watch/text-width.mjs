@@ -189,3 +189,60 @@ export function truncateAnsiWidth(s, maxCols) {
   if (hasOpenAnsi) result += '\x1b[0m';
   return result;
 }
+
+/** 오른쪽 정렬 채움 (숫자·날수 칸). */
+export function padStartWidth(s, targetCols) {
+  const w = displayWidth(s);
+  return w >= targetCols ? s : ' '.repeat(targetCols - w) + s;
+}
+
+/** 표시 폭 w 로 줄바꿈 — 되도록 공백에서 끊고, 한 단어가 길면 글자에서 끊는다. ANSI 없는 글 전용. */
+export function wrapWidth(text, w) {
+  const out = [];
+  for (const para of String(text ?? '').split('\n')) {
+    let line = '';
+    for (const word of para.split(/(?<= )/)) {
+      if (displayWidth(line + word.trimEnd()) <= w) { line += word; continue; }
+      if (line.trim()) { out.push(line.trimEnd()); line = ''; }
+      let rest = word;
+      while (displayWidth(rest.trimEnd()) > w) {
+        let head = '';
+        for (const { segment } of _seg.segment(rest)) {
+          if (displayWidth(head + segment) > w) break;
+          head += segment;
+        }
+        if (!head) break; // w 가 글자 하나보다 좁음
+        out.push(head);
+        rest = rest.slice(head.length);
+      }
+      line = rest;
+    }
+    out.push(line.trimEnd());
+  }
+  return out;
+}
+
+// 폭이 터미널마다 1칸/2칸으로 갈리는 글자(●◆★■◌… 등). 이 모듈은 2칸으로 센다.
+const AMBIGUOUS_RE = /[\u2026\u25A0-\u27BF]/;
+
+/**
+ * M1-1212-E: 열 고정 출력. 폭이 갈리는 글자 뒤마다 "계산한 열"로 커서를 옮겨(CSI n G)
+ * 터미널이 1칸으로 그려도 뒤 칸이 밀리지 않게 한다. 터미널 출력 직전에만 쓴다(파이프·테스트 비교 X).
+ */
+export function pinColumns(line, maxCols = Infinity) {
+  if (!AMBIGUOUS_RE.test(line)) return line;
+  let out = '';
+  let w = 0;
+  for (let i = 0; i < line.length;) {
+    if (line[i] === '\x1b') {
+      const m = line.slice(i).match(/^\x1b\[[0-9;]*[A-Za-z]/);
+      if (m) { out += m[0]; i += m[0].length; continue; }
+    }
+    const ch = String.fromCodePoint(line.codePointAt(i));
+    out += ch;
+    w += cpWidth(ch.codePointAt(0));
+    i += ch.length;
+    if (AMBIGUOUS_RE.test(ch)) out += `${w < maxCols ? ' ' : ''}\x1b[${w + 1}G`;
+  }
+  return out;
+}

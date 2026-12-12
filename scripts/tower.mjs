@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록) · 1.47 M3-1207-H(자동 상태 판정 — 실기 대기 auto·집계·그룹 정렬 · f=실기 대기만 토글) · 1.48 M3-1207-M(STEP 실기 대기 표기 · 머리 손/자동 나눔 · f 화면 최근 끝난 것 먼저) · 1.49 M1-1211-I(상태 판정 1차 출처 GitHub — runner-status·ci-watch-state fetch · iMac=main ci-box heartbeat · MBP 러너 꺼짐=정상 · blocked claim ■주의(48h) · 머리 데이터 출처 줄 · 확인 불가 시 응답 없음 단정 금지)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록) · 1.47 M3-1207-H(자동 상태 판정 — 실기 대기 auto·집계·그룹 정렬 · f=실기 대기만 토글) · 1.48 M3-1207-M(STEP 실기 대기 표기 · 머리 손/자동 나눔 · f 화면 최근 끝난 것 먼저) · 1.49 M1-1211-I(상태 판정 1차 출처 GitHub — runner-status·ci-watch-state fetch · iMac=main ci-box heartbeat · MBP 러너 꺼짐=정상 · blocked claim ■주의(48h) · 머리 데이터 출처 줄 · 확인 불가 시 응답 없음 단정 금지) · 1.50 M1-1212-E(개편 4판 — 머리+기준 · Kyu 할 일 · 허브 큐(발부/오케 보유/미배정) · 바뀐 순서 · CI 큐 · 보관함 · 섹션 커서+상세 · ledger/plan.json · 열 고정 출력. 예전 요구 목록·주의 구역·끝난 옛 일감 줄 삭제)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -37,7 +37,7 @@ import {
   STAGE_NAMES as _STAGE_NAMES_FROM_MODULE,
 } from './watch/detail-view.mjs';
 import { AlertNotifier } from './watch/alert-notify.mjs';
-import { truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
+import { pinColumns, truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
   isMarkerJob,
   isCountableJob,
@@ -45,8 +45,6 @@ import {
   buildRunnerRows,
   classifyMachine,
   classifyRunner,
-  renderCompact,
-  renderLayout,
 } from './watch/ci-watch-render.mjs';
 // v1.18(M0-1127-A): 진행 중 구역 = buildExtendedView().inProgress (프롬프트 카드 · 9단계 띠)
 import { buildExtendedView } from './watch/collect-view.mjs';
@@ -58,14 +56,18 @@ import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _Q
 // v1.41 (M2-1207-D): renderUnifiedReqRow — 검색 결과 같은 형식으로 통합.
 // v1.42 (M2-1207-E): SPINNER_WAIT_STEPS import — _spinnerActive 판정 표.
 // v1.47 (M3-1207-H): computeAutoReqState import — 자동 상태 판정 · f=실기 대기만.
-import { collectReqsData, renderReqsSection, renderUnifiedReqRow, computeAutoReqState, computeShownReqsCount, sortReqs, REQS_DEFAULT_ROWS, SPINNER_WAIT_STEPS } from './watch/reqs-view.mjs';
+import { collectReqsData, renderUnifiedReqRow, SPINNER_WAIT_STEPS } from './watch/reqs-view.mjs';
+// v1.50 (M1-1212-E): 개편 4판 — 계획 파일 · 보관함 · 화면.
+import { appendRequest, applyRequests, applyRequestsToFile, makeRequest, parseExpectedMin, readPlan, readRequests } from './watch/plan.mjs';
+import { buildArchive, readAudit } from './watch/archive.mjs';
+import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
 import {
   refreshGhTruth, getGhTruth, readLocalAir, fetchIntervalMs, sourceLineIsWarn, judgeAirRunner, judgeImacCi, applyMachineTruth,
   computeBlockedClaimAlerts, renderSourceLine,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.49';
+const CI_WATCH_VERSION = '1.50';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1648,7 +1650,7 @@ export function renderDiff(lines, { write, termWidth } = {}) {
     // 첫 렌더: 전체 지우고 출력
     writeFn('\x1b[2J\x1b[H');
     for (const line of truncated) {
-      writeFn(line + '\n');
+      writeFn(pinColumns(line, tw) + '\n');
     }
   } else {
     const maxLen = Math.max(truncated.length, _prevLines.length);
@@ -1656,7 +1658,7 @@ export function renderDiff(lines, { write, termWidth } = {}) {
       const nl = truncated[i] || '';
       const ol = _prevLines[i] || '';
       if (nl !== ol) {
-        writeFn(`\x1b[${i + 1};1H\x1b[2K${nl}`);
+        writeFn(`\x1b[${i + 1};1H\x1b[2K${pinColumns(nl, tw)}`);
       }
     }
     writeFn(`\x1b[${truncated.length + 1};1H`);
@@ -1674,9 +1676,7 @@ let _lastRenderData = null; // last data for spinner-only re-render
 function spinnerTickRender() {
   if (!_lastRenderData || isRendering || _searchModeActive || _mainDetailActive) return;
   spinnerFrame = (spinnerFrame + 1) % 10;
-  try {
-    renderDiff(buildFinalLines({ ..._lastRenderData, spinnerFrame }));
-  } catch {}
+  drawMain();
 }
 
 function startSpinnerTimer() {
@@ -1691,7 +1691,6 @@ function stopSpinnerTimer() {
 // --- M2-1124-H: 카운트다운 + 키 입력 ---
 
 let nextGhRefreshMs = 0;        // GH 큐 다음 갱신 시각 (카운트다운 표시용)
-let countdownTimer = null;
 let refreshTimer = null;
 let isRendering = false;
 let lastForceRefreshMs = 0;
@@ -1699,13 +1698,12 @@ let ghFetchManual = false; // r 키 → 다음 tick 의 refreshGhTruth 1회만 m
 // M2-1203-E: 검색 오버레이 열림 여부 — spinnerTickRender / tick / countdown 에서 메인 화면 그리기 차단
 let _searchModeActive = false;
 
-// M3-1207-H: f=실기 대기만 토글 (R6 분류 순환 대체)
-let _reqsFilterWaiting = false;
-// M2-1203-F: 메인 화면 전체 커서 (요구 → 진행 중 → CI결과 행 순)
-let _mainCursor = -1;         // -1 = 선택 없음
-let _mainDetailActive = false; // true = 상세 화면 활성 → 갱신 덧칠 차단
+// v1.50 (M1-1212-E): 4판 화면 상태 — 섹션 커서 · 상세 · 보관함 행/탭 (전이 = tower-v4.mjs applyKey)
+let _ui = initialState();
+// 검색(/) 결과 상세 화면 — 4판 상세와 별개
+let _mainDetailActive = false; // true = 검색 상세 화면 활성 → 갱신 덧칠 차단
 let _mainDetailScroll = 0;    // 상세 화면 스크롤 오프셋
-let _mainSelectableData = []; // [{type:'req'|'prompt'|'ci', data}] — buildFinalLines 에서 갱신
+let _mainDetailItem = null;   // { type:'req'|'prompt', data } — 검색에서 고른 항목
 // M3-1207-G: 상세 화면 블록 선택·연결버그수정·펼침·스피너초록
 let _lastPromptsByReqId = new Map(); // reqId → PromptEntry[]
 let _lastReqsData = null;            // 마지막 reqsData
@@ -1713,31 +1711,21 @@ let _reqIdsByPromptId = new Map();   // promptId → Set<reqId>
 let _detailBlockCursor = -1;         // 현재 선택 블록 인덱스
 let _detailBlockExpanded = new Map(); // block index → boolean
 let _detailStack = [];               // [{item, blockCursor, scroll}]
-let _detailCurrentItem = null;       // push 로 덮어쓴 항목 (null = 메인 커서 항목)
+let _detailCurrentItem = null;       // push 로 덮어쓴 항목 (null = _mainDetailItem)
 const KEY_REFRESH_COOLDOWN_MS = 10_000;
 
-function fmtCountdownLine(remainSec, fullMode, ghAgeStr, rateLimitWarn) {
-  const extra = fullMode ? '' : '  --full: 전체 목록';
+function fmtCountdownLine(remainSec, ghAgeStr, rateLimitWarn) {
+  const keys = '↑↓ 섹션 · Enter/f 상세 · / 찾기 · q 종료';
   if (remainSec === null) {
     const ghPart0 = ghAgeStr ? `  \x1b[2m${ghAgeStr}\x1b[0m` : '';
-    return `\x1b[2m  로컬 3초 | GitHub 자동 갱신 꺼짐 | r 지금 GitHub 에서 새로 · q 종료${extra}\x1b[0m${ghPart0}`;
+    return `\x1b[2m  ${keys} · r 지금 GitHub 에서 새로\x1b[0m${ghPart0}`;
   }
   const ghPart = ghAgeStr ? `  \x1b[2m${ghAgeStr}\x1b[0m` : '';
   const rlPart = rateLimitWarn ? `  \x1b[33m${rateLimitWarn}\x1b[0m` : '';
-  return `\x1b[2m  로컬 3초 | GH큐 갱신 ${remainSec}초 | r GH캐시무시+즉시 · q 종료${extra}\x1b[0m${ghPart}${rlPart}`;
-}
-
-function startCountdownTimer(fullMode, ghAgeStr, rateLimitWarn) {
-  if (countdownTimer) clearInterval(countdownTimer);
-  countdownTimer = setInterval(() => {
-    if (isRendering || _searchModeActive || _mainDetailActive) return;
-    const remain = Number.isFinite(nextGhRefreshMs) ? Math.max(0, Math.round((nextGhRefreshMs - Date.now()) / 1000)) : null;
-    process.stdout.write('\x1b[1A\r\x1b[2K' + fmtCountdownLine(remain, fullMode, ghAgeStr, rateLimitWarn) + '\n');
-  }, 1000);
+  return `\x1b[2m  ${keys} · r 지금 새로 (자동 ${remainSec}초 뒤)\x1b[0m${ghPart}${rlPart}`;
 }
 
 function cleanupTerminal() {
-  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
   stopSpinnerTimer();
   try {
@@ -1793,6 +1781,7 @@ export function loadStartedClaimsPerHub() {
         startedAt: latest.at,
         extraCount: claims.length - 1,
         isStale: reportExists,
+        claim: latest, // M1-1212-E: note 의 model=·expected_min= 을 화면이 읽는다
       };
     }
   } catch {}
@@ -1801,7 +1790,8 @@ export function loadStartedClaimsPerHub() {
 
 // v1.27(M2-1128-B): 데이터 수집 → collectData() 추출 — 웹 서버와 터미널 양쪽에서 같은 함수 호출.
 // skipNotify=true 시 macOS 알림(updateRunnerAlertNotifications) 를 건너뜀 — 웹 서버 전용.
-export async function collectData({ fullMode = false, skipNotify = false } = {}) {
+// offline=true(--once 기본): 네트워크·git fetch 없이 디스크에 있는 사본만 읽는다.
+export async function collectData({ fullMode = false, skipNotify = false, offline = false } = {}) {
   const dateStr = getWibDateStr();
   const cloudLimit = getCloudQuota(dateStr);
 
@@ -1818,7 +1808,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
       : (allRunnersIdle ? GH_IDLE_REFRESH_MS : GH_QUEUE_REFRESH_MS))
     : 0;
 
-  if (ghIgnoreCache || ghDataFetchedAt === 0 || (ghInterval > 0 && Date.now() - ghDataFetchedAt > ghInterval)) {
+  if (!offline && (ghIgnoreCache || ghDataFetchedAt === 0 || (ghInterval > 0 && Date.now() - ghDataFetchedAt > ghInterval))) {
     if (ghIgnoreCache) { lastCiGhCache.clear(); busyPrPromptCache.clear(); }
     ghIgnoreCache = false;
     try {
@@ -1842,7 +1832,10 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   //   GitHub 에 all.json 이 아예 없을 때만 로컬 폴백(내용 표시용) · 판정은 airJudge 가 "확인 불가".
   const manualFetch = ghFetchManual;
   ghFetchManual = false;
-  const gh = await refreshGhTruth(REPO_ROOT, { manual: manualFetch }).catch(() => getGhTruth());
+  const gh = await refreshGhTruth(REPO_ROOT, {
+    manual: manualFetch,
+    ...(offline ? { fetchRefs: async () => { throw new Error('offline'); } } : {}),
+  }).catch(() => getGhTruth());
   const truthNowMs = Date.now();
   const airJudge = judgeAirRunner({ ghAllJson: gh.allJson, fetch: gh.fetch, nowMs: truthNowMs });
   const imacJudge = judgeImacCi({ imacJson: gh.imacJson, fetch: gh.fetch, nowMs: truthNowMs });
@@ -1989,7 +1982,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
 
   const ciAlerts = computeCiAlerts(runState);
 
-  const lastCiByRepo = await getLastCiByRepo(dateStr).catch(() => []);
+  const lastCiByRepo = offline ? [] : await getLastCiByRepo(dateStr).catch(() => []);
   const ciSummaryAlerts = computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr);
   const todayStats = allJson?.ci?.data?.today || null;
   const cloudTodayCount = allJson?.ci?.data?.cloud_today ?? null;
@@ -2048,7 +2041,7 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   const hubClaimFallback = loadStartedClaimsPerHub();
 
   // BUSY 러너 잡 상세 조회 (2분 캐시) · 로컬 상태 보완 포함
-  const busyJobMap = await buildBusyJobMap(allJson, localStates);
+  const busyJobMap = offline ? new Map() : await buildBusyJobMap(allJson, localStates);
 
   // 타이틀 줄: 버전 · 날짜 · 최신 아님 경고 · 파일 갱신 경고
   const originInfo = await checkOriginVersion();
@@ -2176,54 +2169,91 @@ export async function collectData({ fullMode = false, skipNotify = false } = {})
   };
 }
 
-// v1.34 (M0-1202-F): renderLayout 이후 reqs 구역을 항상 삽입하는 헬퍼.
-// spinnerTickRender / exitSearchMode / tick 세 경로 모두 이 함수를 거쳐야
-// 「요구」 구역이 화면에 유지된다. 누락 시 스피너(120ms)가 즉시 덮어씀.
-// v1.38 (M2-1203-F): _mainCursor 를 각 구역 커서로 분해 · _mainSelectableData 갱신.
-function buildFinalLines(data) {
-  // 상세 화면 활성 중엔 메인 화면 갱신 차단 (덧칠 금지)
-  if (_mainDetailActive) return _prevLines.slice();
+// ── v1.50 (M1-1212-E): 4판 화면 ─────────────────────────────────────────────
 
-  // 각 구역 행 수 계산 (커서 범위 클램프용)
-  const nShownReqs = computeShownReqsCount(data.reqsData, _reqsFilterWaiting, data.promptsByReqId);
-  const unlinkedPrompts = computeUnlinkedPrompts(data.allPromptEntries, data.promptsByReqId);
-  const nReqs = nShownReqs + unlinkedPrompts.length;
-  const nCI   = (data.lastCiByRepo || []).length;
-  const totalRows = nReqs + nCI;
+/** 허브 큐에서 러너가 집을 순서(listQueue 와 같은 이름순)의 발부된 일감. */
+function readIssued(hub, currentId, nowMs) {
+  return listHubPendingIds(hub).filter(id => id !== currentId).map(id => {
+    const file = join(PATHS.queueRoot, hub, `${id}.md`);
+    let ageSec = null;
+    let expectedMin = null;
+    try {
+      ageSec = Math.max(0, Math.round((nowMs - statSync(file).mtimeMs) / 1000));
+      expectedMin = parseExpectedMin(readFileSync(file, 'utf8'));
+    } catch {}
+    return { id, title: readQueueTitle(file) || '', ageSec, expectedMin };
+  });
+}
 
-  // 커서 클램프 — 넘침 버그 수정 (M2-1203-F REQ1)
-  if (totalRows > 0 && _mainCursor >= totalRows) _mainCursor = totalRows - 1;
+function readClaimFile(id) {
+  try { return JSON.parse(readFileSync(join(PATHS.claims, `${id}.json`), 'utf8')); } catch { return null; }
+}
 
-  // 구역별 커서 분해
-  const reqCursor = (_mainCursor >= 0 && _mainCursor < nReqs) ? _mainCursor : -1;
-  const ciCursor  = (_mainCursor >= nReqs) ? _mainCursor - nReqs : -1;
+/** collectData() 결과 + 계획·감사 파일 → 4판 화면 모델. p/x 뒤에도 다시 부른다(네트워크 없음). */
+function buildV4Model(data) {
+  const nowMs = Date.now();
+  const { plan: basePlan, errors } = readPlan(REPO_ROOT);
+  const plan = applyRequests(basePlan, readRequests());
 
-  // M3-1207-H: 선택 가능 행 목록 — filterWaiting 모드 동기화
-  _mainSelectableData = [];
-  if (data.reqsData?.ok) {
-    const pByR = data.promptsByReqId instanceof Map
-      ? data.promptsByReqId
-      : new Map(Object.entries(data.promptsByReqId || {}));
-    const active = data.reqsData.reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
-    const sorted = sortReqs(active, data.reqsData.issuedIds, pByR);
-    const shownForSelect = _reqsFilterWaiting
-      ? sorted.filter(r => computeAutoReqState(r, pByR.get(r.id) || []) === '실기 대기')
-      : sorted.slice(0, REQS_DEFAULT_ROWS);
-    for (const r of shownForSelect) {
-      _mainSelectableData.push({ type: 'req', data: r, reqsData: data.reqsData });
+  const queueIds = new Set();
+  const running = {};
+  const issued = {};
+  for (const hub of QUEUE_HUBS) {
+    try { for (const f of readdirSync(join(PATHS.queueRoot, hub))) if (f.endsWith('.md')) queueIds.add(f.slice(0, -3)); } catch {}
+    const h = data.allJson?.hubs?.[hub] || null;
+    const fb = h?.current ? null : data.hubClaimFallback?.[hub] || null;
+    const id = h?.current || fb?.id || null;
+    if (id) {
+      const file = join(PATHS.queueRoot, hub, `${id}.md`);
+      let expectedMin = null;
+      try { expectedMin = parseExpectedMin(readFileSync(file, 'utf8')); } catch {}
+      running[hub] = buildRunning({
+        h, fb, nowMs, claim: fb?.claim || readClaimFile(id),
+        queue: { title: readQueueTitle(file) || '', expectedMin },
+        report: data.hubReportStatus?.[hub] || null,
+      });
     }
+    issued[hub] = readIssued(hub, id, nowMs);
   }
-  for (const c of (unlinkedPrompts || [])) {
-    _mainSelectableData.push({ type: 'prompt', data: c });
-  }
-  for (const c of (data.lastCiByRepo || [])) {
-    _mainSelectableData.push({ type: 'ci', data: c });
+  const hubs = buildHubs({ plan, running, issued, queueIds, waitStats: data.hubWaitStats || {}, nowMs });
+
+  const promptsByReqId = data.promptsByReqId instanceof Map ? data.promptsByReqId : new Map();
+  const inProgressReqIds = new Set([...promptsByReqId].filter(([, ps]) => ps.some(p => p.claimState === 'started' && !p.isDone)).map(([id]) => id));
+  const archive = buildArchive({ reqs: data.reqsData?.reqs || [], audit: readAudit(REPO_ROOT), plan, inProgressReqIds, nowMs });
+
+  // 주의 구역을 없앤 대신 문제는 머리 ■문제 N → 상세 화면에 모은다.
+  const problems = [
+    ...[...(data.runnerAlerts || []), ...(data.ciAlerts || [])].map(a => ({ msg: a.msg || a.detail || '', level: a.severity === 'yellow' ? 'yellow' : 'red' })),
+    ...hubs.filter(h => h.issued.some(x => x.stuck)).map(h => ({ msg: `${h.hub} 비어 있는데 발부된 일감을 안 가져감 — 러너 확인`, level: 'red' })),
+    ...errors.map(e => ({ msg: `오케 계획 파일: ${e}`, level: 'yellow' })),
+    ...(data.reqsData?.ok === false ? [{ msg: `요구 ${data.reqsData.reason}`, level: 'yellow' }] : []),
+    ...[...new Set((data.pipelinePrompts || []).map(c => c.unregisteredRepo).filter(Boolean))].map(n => ({ msg: `미등록 리포 ${n} — runner-config.json ci_watch.search_repos 에 추가 필요`, level: 'yellow' })),
+  ];
+
+  // 바뀐 순서 화면용 — 일감 ID → 쉬운 이름 (끝나서 허브 큐에 없는 것도)
+  const titles = new Map();
+  for (const id of new Set([...plan.changes.map(c => c.item), ...hubs.flatMap(h => [h.running?.id, ...h.issued.map(x => x.id)])])) {
+    const hub = queueIds.has(id) ? extractHubFromId(id) : null;
+    const t = hub && readQueueTitle(join(PATHS.queueRoot, hub, `${id}.md`));
+    if (t) titles.set(id, t);
   }
 
-  // M3-1207-G: 연결버그수정 — promptsByReqId 모듈 레벨에 저장 + 역방향 맵 갱신
-  _lastPromptsByReqId = data.promptsByReqId instanceof Map
-    ? data.promptsByReqId
-    : new Map(Object.entries(data.promptsByReqId || {}));
+  const j = data.airJudge;
+  const hb = j?.hbAgeMin != null ? `${j.hbAgeMin}분 전` : '?';
+  const runnerStr = !j || j.state === 'unknown'
+    ? `runner ${j?.version || '?'} \x1b[33m${j?.label || '확인 불가'}\x1b[0m`
+    : `runner ${j.version || '?'} ${j.state === 'stale' ? `\x1b[31m응답 ${hb}\x1b[0m` : hb}`;
+
+  return {
+    nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr,
+    sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
+    plan, hubs, archive, problems, titles, promptsByReqId, ciData: data,
+  };
+}
+
+function buildFinalLines(data, { W = detectTerminalWidth(), H = (process.stdout.rows || 0) - 1 } = {}) {
+  // 검색 상세(_buildDetailLines)가 쓰는 연결 맵 갱신 (M3-1207-G)
+  _lastPromptsByReqId = data.v4.promptsByReqId;
   _lastReqsData = data.reqsData || null;
   _reqIdsByPromptId = new Map();
   for (const [reqId, prompts] of _lastPromptsByReqId) {
@@ -2233,46 +2263,28 @@ function buildFinalLines(data) {
       _reqIdsByPromptId.get(p.id).add(reqId);
     }
   }
+  const remain = Number.isFinite(nextGhRefreshMs) && data._ghInterval > 0 ? Math.max(0, Math.round((nextGhRefreshMs - Date.now()) / 1000)) : null;
+  const footer = fmtCountdownLine(remain, data._ghAgeStr, data._rateLimitWarn);
+  const lines = renderScreen(data.v4, _ui, { W, H, frame: spinnerFrame, footer });
+  return H > 2 ? fitLinesToHeight(lines, H) : lines;
+}
 
-  const lines = renderLayout({
-    ...data,
-    selectedCiIdx: ciCursor,
-  });
-  try {
-    const reqsLines = renderReqsSection({
-      data: data.reqsData,
-      allJson: data.allJson,
-      nowMs: Date.now(),
-      termW: data.terminalWidth || 120,
-      cursor: reqCursor,
-      filterWaiting: _reqsFilterWaiting,
-      promptsByReqId: data.promptsByReqId || new Map(),
-      unlinkedPrompts,
-      spinnerFrame,
-    });
-    if (reqsLines.length > 0) lines.splice(1, 0, ...reqsLines);
-  } catch (e) {
-    lines.splice(1, 0, `\x1b[31m요구 (렌더 오류: ${e?.message ?? String(e)})\x1b[0m`);
-  }
-
-  // M0-1203-J: 화면 높이 초과 방지 — maxRows = rows-1 (카운트다운 \x1b[1A 트릭 유지)
-  const th = process.stdout.rows || 0;
-  if (th > 2) {
-    return fitLinesToHeight(lines, th - 1);
-  }
-  return lines;
+/** 지금 상태로 화면을 다시 그린다. 그리기 오류가 화면을 조용히 멈추게 하지 않고 한 줄로 드러낸다. */
+function drawMain() {
+  if (!_lastRenderData || _searchModeActive || _mainDetailActive) return;
+  try { renderDiff(buildFinalLines(_lastRenderData)); }
+  catch (e) { renderDiff([`\x1b[31mtower 그리기 오류: ${e?.message ?? e}\x1b[0m`, '  q 종료']); }
 }
 
 async function tick(fullMode) {
   isRendering = true;
-  const data = await collectData({ fullMode });
-  nextGhRefreshMs = ghDataFetchedAt + data._ghInterval;
-  _lastRenderData = { ...data, spinnerFrame };
-  if (!_searchModeActive && !_mainDetailActive) {
-    renderDiff(buildFinalLines(_lastRenderData));
-    startCountdownTimer(fullMode, data._ghAgeStr, data._rateLimitWarn);
-  }
-  isRendering = false;
+  try {
+    const data = await collectData({ fullMode });
+    nextGhRefreshMs = ghDataFetchedAt + data._ghInterval;
+    data.v4 = buildV4Model(data);
+    _lastRenderData = data;
+    drawMain();
+  } finally { isRendering = false; }
 }
 
 // ── 검색 인덱스 ─────────────────────────────────────────────────────────────
@@ -2739,86 +2751,30 @@ export function renderSearchResult(result, W = 120, { nowMs = Date.now(), cursor
 // M1-1124-L F2: --once / CI_WATCH_ONCE=1 — import 연결 스모크 테스트용.
 // 최상위에서 처리해 심링크/직접 실행 양쪽에서 동작하도록 유지.
 // ERR_MODULE_NOT_FOUND 가 있으면 여기 오기 전에 프로세스가 비정상 종료한다.
-// v1.32 (M0-1202-C): --once 에 「요구」 구역을 stdout 으로 1회 출력 —
-// PR 본문 실측 증거 캡처용. 네트워크 호출 없음 (ledger + queue dir 만 읽음).
+// v1.50 (M1-1212-E): 4판 화면 1회 출력 — PR 캡처용. 기본은 네트워크 없음(디스크 사본), --live 면 GitHub 1회 조회.
+//   --width=N 폭 · --detail=head|todo|hubs|changes|ci|archive 상세 화면 · --req=R018 요구 상세
+const _argVal = (name) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+if (process.argv.includes('--plan-apply')) {
+  // 오케 worktree 에서 실행: p/x 요청을 ledger/plan.json 에 옮긴다 (커밋은 오케가).
+  const n = applyRequestsToFile(REPO_ROOT);
+  process.stdout.write(`plan.json 반영 ${n}건 · ${join(REPO_ROOT, 'ledger', 'plan.json')}\n`);
+  process.exit(0);
+}
 if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
   process.stderr.write('[ci-watch:once] imports ok\n');
   try {
-    const nowMs = Date.now();
-    const reqsData = collectReqsData({ repoRoot: REPO_ROOT, nowMs });
-    let allJson = null;
-    try { allJson = readAllJson(); } catch { /* ignore */ }
-    // M2-1207-F: promptsByReqId 구축 (prompt_ids union 포함)
-    let promptsByReqId = new Map();
-    let allPromptEntries = [];
-    try {
-      const idx = buildSearchIndex(REPO_ROOT, { pipelineCards: [], nowMs });
-      const promptEntryById = new Map();
-      for (const e of idx) {
-        if (e.type !== 'prompt') continue;
-        promptEntryById.set(e.id, e);
-        allPromptEntries.push(e);
-        for (const rId of (e.reqRefs || [])) {
-          if (!promptsByReqId.has(rId)) promptsByReqId.set(rId, []);
-          promptsByReqId.get(rId).push(e);
-        }
-      }
-      const reqsLedgerPath = join(REPO_ROOT, 'ledger', 'reqs.jsonl');
-      if (existsSync(reqsLedgerPath)) {
-        const ledgerReqs = [];
-        for (const line of readFileSync(reqsLedgerPath, 'utf8').split('\n')) {
-          try { const r = JSON.parse(line.trim()); if (r.id) ledgerReqs.push(r); } catch {}
-        }
-        for (const req of ledgerReqs) {
-          for (const pid of (req.prompt_ids || [])) {
-            if (!promptEntryById.has(pid)) promptEntryById.set(pid, _makeStubPromptEntry(pid, REPO_ROOT));
-          }
-        }
-        mergePromptIdRefs(promptsByReqId, ledgerReqs, promptEntryById);
-      }
-    } catch { /* promptsByReqId 실패 시 빈 맵 유지 */ allPromptEntries = []; }
-    const termW = process.stdout.columns || 120;
-
-    // M3-1207-L: --once 에 허브 큐 섹션 추가 — claim 폴백 실측 캡처용
-    const hubClaimFallbackOnce = loadStartedClaimsPerHub();
-    const hubQueueHubs = ['m0', 'm1', 'm2', 'm3', 'r0'];
-    const W = termW;
-    const hr = '─'.repeat(W - 1);
-    process.stdout.write('\n' + hr + '\n');
-    process.stdout.write('\x1b[1m─ 허브 큐 (claim 폴백 실측)\x1b[0m\n');
-    for (const hub of hubQueueHubs) {
-      const h = allJson?.hubs?.[hub];
-      const cur = h?.current || null;
-      const fb = hubClaimFallbackOnce[hub];
-      if (cur) {
-        const startMs = h.started_at ? Date.now() - new Date(h.started_at).getTime() : null;
-        const elapMin = startMs !== null ? Math.round(startMs / 60000) : null;
-        process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[33m${cur}\x1b[0m  ${elapMin !== null ? elapMin + '분' : '?분'}\n`);
-      } else if (fb) {
-        if (fb.isStale) {
-          process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[33m${fb.id}  리포트 착지 · claim 미정리\x1b[0m\n`);
-        } else {
-          const elapMin = fb.startedAt ? Math.round((Date.now() - new Date(fb.startedAt).getTime()) / 60000) : null;
-          const extra = fb.extraCount > 0 ? ` \x1b[2m+${fb.extraCount}\x1b[0m` : '';
-          process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[33m${fb.id}\x1b[0m  ${elapMin !== null ? elapMin + '분' : '?분'}${extra} \x1b[2m(claim)\x1b[0m\n`);
-        }
-      } else {
-        process.stdout.write(`  \x1b[1m${hub}\x1b[0m  \x1b[32m—\x1b[0m\n`);
-      }
-    }
-    process.stdout.write(hr + '\n\n');
-
-    const unlinkedOnce = computeUnlinkedPrompts(allPromptEntries, promptsByReqId);
-    // 일반 뷰
-    const lines = renderReqsSection({ data: reqsData, allJson, nowMs, termW, promptsByReqId, unlinkedPrompts: unlinkedOnce });
-    for (const ln of lines) process.stdout.write(ln + '\n');
-    // f 뷰 (실기 대기만 · 최근 끝난 것 먼저)
-    process.stdout.write('\n' + hr + '\n');
-    process.stdout.write('\x1b[1m─ 요구 [f] 실기 대기만 뷰\x1b[0m\n');
-    const linesF = renderReqsSection({ data: reqsData, allJson, nowMs, termW, promptsByReqId, unlinkedPrompts: [], filterWaiting: true });
-    for (const ln of linesF) process.stdout.write(ln + '\n');
+    const data = await collectData({ skipNotify: true, offline: !process.argv.includes('--live') });
+    data.v4 = buildV4Model(data);
+    const detail = _argVal('detail');
+    const reqId = _argVal('req');
+    if (detail) _ui = { ..._ui, view: 'detail', sec: detail };
+    if (reqId) _ui = { ..._ui, view: 'req', sec: 'archive', reqId };
+    const W = Number(_argVal('width')) || detectTerminalWidth();
+    const lines = buildFinalLines(data, { W, H: 0 });
+    const out = process.stdout.isTTY ? lines.map(l => pinColumns(l, W)) : lines;
+    await new Promise(res => process.stdout.write(out.join('\n') + '\n', res));
   } catch (e) {
-    process.stderr.write(`[ci-watch:once] reqs render failed: ${e.message}\n`);
+    process.stderr.write(`[ci-watch:once] render failed: ${e.stack || e.message}\n`);
   }
   process.exit(0);
 }
@@ -2907,8 +2863,8 @@ if (_argv1 && (
   function _renderDetailScreen() {
     const tw   = detectTerminalWidth();
     const th   = process.stdout.rows || 30;
-    // M3-1207-G: _detailCurrentItem 우선 (스택 push 후 덮어씀), 없으면 메인 커서
-    const item = _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null);
+    // M3-1207-G: _detailCurrentItem 우선 (스택 push 후 덮어씀), 없으면 검색에서 고른 항목
+    const item = _detailCurrentItem || _mainDetailItem;
     const { lines: allLines, blocks } = _buildDetailLines(item, { W: tw, nowMs: Date.now() });
 
     // M3-1207-G: 블록 선택 하이라이트 적용
@@ -2925,12 +2881,12 @@ if (_argv1 && (
     if (_mainDetailScroll > maxScroll) _mainDetailScroll = maxScroll;
     const visible  = displayLines.slice(_mainDetailScroll, _mainDetailScroll + viewH);
     process.stdout.write('\x1b[2J\x1b[H');
-    for (const l of visible) process.stdout.write(l + '\n');
+    for (const l of visible) process.stdout.write(pinColumns(truncateAnsiWidth(l, tw), tw) + '\n');
     process.stdout.write('\x1b[J');
   }
 
-  function enterDetailScreen() {
-    if (_mainCursor < 0 || _mainSelectableData.length === 0) return;
+  function enterDetailScreen(item) {
+    _mainDetailItem       = item;
     _mainDetailActive     = true;
     _mainDetailScroll     = 0;
     _detailBlockCursor    = -1;
@@ -2963,10 +2919,7 @@ if (_argv1 && (
     }
     _mainDetailActive = false;
     _prevLines = [];
-    if (!isRendering && _lastRenderData) {
-      renderDiff(buildFinalLines(_lastRenderData));
-      startCountdownTimer(fullMode, _lastRenderData._ghAgeStr, _lastRenderData._rateLimitWarn);
-    }
+    if (!isRendering) drawMain();
   }
 
   // --- 검색 모드 상태 (M2-1203-E: 개편 — 섞임 수정 · 요구 검색 · 컬럼 · 범위 · 요약) ---
@@ -2998,10 +2951,7 @@ if (_argv1 && (
     _searchResults    = [];
     _searchCursor     = -1;
     _prevLines        = [];
-    if (!isRendering && _lastRenderData) {
-      renderDiff(buildFinalLines(_lastRenderData));
-      startCountdownTimer(fullMode, _lastRenderData._ghAgeStr, _lastRenderData._rateLimitWarn);
-    }
+    if (!isRendering) drawMain();
   }
 
   function _renderSearchScreen() {
@@ -3070,9 +3020,40 @@ if (_argv1 && (
 
     process.stdout.write('\x1b[2J\x1b[H');
     for (const line of lines) {
-      process.stdout.write(line + '\n');
+      process.stdout.write(pinColumns(truncateAnsiWidth(line, tw), tw) + '\n');
     }
     process.stdout.write('\x1b[J');
+  }
+
+  /** 4판 화면 키 하나 처리. false = 나머지 입력을 버린다(새로고침·검색으로 넘어감). */
+  function handleV4Key(key) {
+    if (!_lastRenderData) {
+      if (key === 'q' || key === '\x03') { cleanupTerminal(); process.exit(0); }
+      return true;
+    }
+    const { state, action, req } = applyKey(_ui, key, _lastRenderData.v4);
+    _ui = state;
+    if (action === 'quit') { cleanupTerminal(); process.exit(0); }
+    if (action === 'refresh') {
+      const now = Date.now();
+      if (now - lastForceRefreshMs >= KEY_REFRESH_COOLDOWN_MS) {
+        lastForceRefreshMs = now;
+        forceRefresh();
+      }
+      return false;
+    }
+    if (action === 'search') { enterSearchMode(); return false; }
+    if (action === 'pull' || action === 'close') {
+      try {
+        appendRequest(makeRequest(action, req));
+        _ui.notice = action === 'pull'
+          ? `${req.id} 먼저 꺼내 달라고 적었습니다 — 허브 큐 미배정 맨 앞 ◌ · 바뀐 순서 1줄`
+          : `${req.id} 닫기 제안을 적었습니다 — 오케가 확인 뒤 원장에 반영`;
+        _lastRenderData.v4 = buildV4Model(_lastRenderData);
+      } catch (e) { _ui.notice = `기록 실패: ${e.message}`; }
+    }
+    if (action) drawMain();
+    return true;
   }
 
   // stdin raw mode — r: GitHub 캐시무시+즉시갱신 · q/Ctrl+C: 종료 · /: 검색 모드 (M2-1124-H REQ 1 + M2-1129-K)
@@ -3085,7 +3066,7 @@ if (_argv1 && (
       // ── 상세 화면 모드 ─────────────────────────────────────────────────
       // M3-1207-I: applyDetailKey (detail-view.mjs) 를 통해 순수 함수로 처리
       if (_mainDetailActive) {
-        const item4key = _detailCurrentItem || (_mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null);
+        const item4key = _detailCurrentItem || _mainDetailItem;
         const { blocks: blocks4key } = item4key ? _buildDetailLines(item4key, { W: detectTerminalWidth(), nowMs: Date.now() }) : { blocks: [] };
         const curState = {
           active: _mainDetailActive,
@@ -3097,7 +3078,7 @@ if (_argv1 && (
         };
         const { state: ns, action } = _applyDetailKey(curState, key, {
           blocks: blocks4key,
-          mainItem: _mainCursor >= 0 ? _mainSelectableData[_mainCursor] : null,
+          mainItem: _mainDetailItem,
           stageCols: _STAGE_COLS,
           stageNames: _STAGE_NAMES,
         });
@@ -3142,10 +3123,8 @@ if (_argv1 && (
                   ageMin: e.stepMins, title: e.title,
                   extra: { pr: e.prs?.[0] ? { number: e.prs[0].number, repo: e.prs[0].abbr } : null },
                   level: 'green', reason: null };
-            _mainSelectableData = [{ type: tmpType, data: tmpData }];
-            _mainCursor = 0;
             exitSearchMode();
-            enterDetailScreen();
+            enterDetailScreen({ type: tmpType, data: tmpData });
           } else {
             _renderSearchScreen();
           }
@@ -3173,46 +3152,8 @@ if (_argv1 && (
         _renderSearchScreen();
         return;
       }
-      // ── 일반 모드 ──────────────────────────────────────────────────────
-      if (key === '\x03' || key === '') { cleanupTerminal(); process.exit(0); }
-      else if (key === 'q' || key === 'Q') { cleanupTerminal(); process.exit(0); }
-      else if (key === 'r' || key === 'R') {
-        const now = Date.now();
-        if (now - lastForceRefreshMs >= KEY_REFRESH_COOLDOWN_MS) {
-          lastForceRefreshMs = now;
-          forceRefresh();
-        }
-      } else if (key === '/') {
-        enterSearchMode();
-      // f: 실기 대기만 보기 켜기/끄기 (M3-1207-H: 분류 순환 대체)
-      } else if (key === 'f' || key === 'F') {
-        _reqsFilterWaiting = !_reqsFilterWaiting;
-        _mainCursor = -1;
-        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
-      // d / Enter: 상세 화면 열기 (M2-1203-F)
-      } else if (key === 'd' || key === 'D' || key === '\r' || key === '\n') {
-        if (_mainCursor < 0 && _mainSelectableData.length > 0) _mainCursor = 0;
-        enterDetailScreen();
-      // 위로 선택 (M2-1203-F: 끝 멈춤)
-      } else if (key === '\x1b[A' || key === '\x1bOA' || key === 'k') {
-        _mainCursor = (_mainCursor <= 0) ? 0 : _mainCursor - 1;
-        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
-      // 아래로 선택 (M2-1203-F: 끝 멈춤)
-      } else if (key === '\x1b[B' || key === '\x1bOB' || key === 'j') {
-        const total = _mainSelectableData.length;
-        _mainCursor = (_mainCursor < 0) ? 0
-          : (total > 0 ? Math.min(total - 1, _mainCursor + 1) : _mainCursor);
-        if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
-      // Esc: 상세 닫기 / 커서·필터 초기화
-      } else if (key === '\x1b') {
-        if (_mainDetailActive) {
-          exitDetailScreen();
-        } else if (_mainCursor >= 0 || _reqsFilterWaiting) {
-          _mainCursor = -1;
-          _reqsFilterWaiting = false;
-          if (!isRendering && _lastRenderData) renderDiff(buildFinalLines(_lastRenderData));
-        }
-      }
+      // ── 4판 화면 (섹션 커서 · 상세 · 보관함 p/x) ─────────────────────────
+      for (const k of splitKeys(key)) if (!handleV4Key(k)) break;
     });
   }
 

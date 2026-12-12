@@ -750,6 +750,201 @@ function appendHubWait(lineStr, hub, hubWaitStats, W) {
 }
 
 /**
+ * CI 큐 표 — [제목 줄, 열 제목, 풀 4줄, 오늘 처리, (미분류 경고)]. tower 4판과 웹(renderLayout)이 같이 쓴다.
+ */
+export function renderCiQueueLines(data) {
+  const { allJson, runState, cloudData, todayStats, spinnerFrame = 0, terminalWidth = 120,
+    poolWaitStats, todayMachineStats, todayPoolMachineStats, machineRecentStats } = data;
+  const W = Math.max(terminalWidth, 60);
+  const lines = [];
+  // ── 4. CI 큐 섹션 (§1: 한 줄 표) ────────────────────────────────────
+  const machineState = buildMachineState(allJson, runState);
+
+  const heavy = runState?.heavy || { inProgress: [], queued: [] };
+  const light = runState?.light || { inProgress: [], queued: [] };
+
+  const shQ = heavy.queued.filter(q => repoShortLocal(q.repo) === 'storeport');
+  const fhQ = heavy.queued.filter(q => repoShortLocal(q.repo) === 'fork');
+  const slQ = light.queued.filter(q => repoShortLocal(q.repo) === 'storeport');
+  const flQ = light.queued.filter(q => repoShortLocal(q.repo) === 'fork');
+
+  const queueCounts = `SH ${shQ.length} · SL ${slQ.length} · FH ${fhQ.length} · FL ${flQ.length}`;
+
+  // 섹션 구분자
+  const ciSepStr = `─ CI 큐 (${queueCounts}) `;
+  const ciSepFill = '─'.repeat(Math.max(0, W - displayWidth(ciSepStr) - 1));
+  lines.push(col(ciSepStr + ciSepFill, C.bold));
+
+  // 열 제목 행 (§1: 구역 제목줄 1회)
+  const hdrPool  = padEndWidth(col('풀', C.dim), CI_COL_POOL);
+  const hdrQueue = padEndWidth(col('대기', C.dim), CI_COL_QUEUE);
+  const hdrMbp   = padEndWidth(col('MBP M1', C.dim), CI_COL_MBP);
+  const hdrImac  = padEndWidth(col('iMAC M1', C.dim), CI_COL_IMAC);
+  const hdrCloud = padEndWidth(col('클라우드', C.dim), CI_COL_CLOUD);
+  const hdrAvg   = col('평균대기', C.dim);
+  lines.push(`  ${hdrPool}${CI_SEP}${hdrQueue}${CI_SEP}${hdrMbp}${CI_SEP}${hdrImac}${CI_SEP}${hdrCloud}${CI_SEP}${hdrAvg}`);
+
+  const poolQueues = {
+    'storeport-heavy': shQ,
+    'storeport-light': slQ,
+    'fork-heavy': fhQ,
+    'fork-light': flQ,
+  };
+
+  const unknownRunnersAll = new Set();
+
+  for (const { key: poolKey } of POOL_DEFS) {
+    const qItems = poolQueues[poolKey] || [];
+    const ms = machineState.get(poolKey) || {
+      mbp:  { status: 'offline', job: null, partial: false },
+      imac: { status: 'offline', job: null, partial: false },
+      cloud: { count: 0, jobs: [] },
+      unknownRunners: [],
+    };
+
+    for (const r of (ms.unknownRunners || [])) unknownRunnersAll.add(r);
+
+    const poolToday = todayPoolMachineStats?.[poolKey] || {};
+    const poolCell  = padEndWidth(col(poolKey, C.bold), CI_COL_POOL);
+    const queueCell = fmtQueueCell(qItems, CI_COL_QUEUE);
+    // W8: per-pool machine recent stats
+    const mbpCell   = fmtMachineCell(ms.mbp, spinnerFrame, CI_COL_MBP, poolToday.mbp, machineRecentStats?.[`${poolKey}-mbp`]);
+    const imacCell  = fmtMachineCell(ms.imac, spinnerFrame, CI_COL_IMAC, poolToday.imac, machineRecentStats?.[`${poolKey}-imac`]);
+    const cloudCell = fmtCloudCell(ms.cloud, spinnerFrame, CI_COL_CLOUD, poolToday.cloud);
+
+    const poolAw = poolWaitStats?.[poolKey]?.avgWait;
+    const avgCell = col(poolAw != null ? fmtDuration(poolAw) : '-', C.dim);
+
+    lines.push(`  ${poolCell}${CI_SEP}${queueCell}${CI_SEP}${mbpCell}${CI_SEP}${imacCell}${CI_SEP}${cloudCell}${CI_SEP}${avgCell}`);
+  }
+
+  // 오늘 처리 행 (§1: 마지막 줄) — W8 machineRecentStats 전달
+  // v1.15: cloudData.realCount 를 넘겨 아래 "클라우드 오늘" 줄과 동일 소스로 통일
+  const cdForRow = cloudData || { realCount: 0 };
+  const todayRow = buildTodayProcessedRow(
+    todayStats,
+    todayStats?.cloud_cost_est_usd ?? null,
+    todayMachineStats,
+    machineRecentStats,
+    cdForRow.realCount,
+  );
+  if (todayRow) lines.push(col(todayRow, C.dim));
+
+  // 미분류 러너 경고
+  if (unknownRunnersAll.size > 0) {
+    for (const name of unknownRunnersAll) {
+      lines.push(col(`  ⚠ 미분류 러너: ${name}`, C.red));
+    }
+  }
+  return lines;
+}
+
+/** 오늘 CI잡 — 리포별 마지막 CI + 기계별 오늘 PR·PT·잡. tower 4판에서는 CI 큐 상세 화면에 나온다. */
+export function renderCiTodayLines(data) {
+  const { lastCiByRepo, cloudData, summaryPR, summaryJobs, terminalWidth = 120, selectedCiIdx = -1,
+    todayMachineStats, cloudPR = null, cloudPT = null, mbpPR = null, mbpPT = null, imacPR = null, imacPT = null } = data;
+  const W = Math.max(terminalWidth, 60);
+  const lines = [];
+  // ── 6. 오늘 완료 섹션 (CI잡 수 = summaryJobs from JSONL) ────────────────
+  const ciJobsForSection = typeof summaryJobs === 'number' ? summaryJobs : 0;
+  const doneTitle = `─ 오늘 CI잡 ${ciJobsForSection} (r 갱신 · q 종료) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 오늘 CI잡 ${ciJobsForSection} (r 갱신 · q 종료) `)));
+  lines.push(col(doneTitle, C.bold));
+
+  if (lastCiByRepo && lastCiByRepo.length > 0) {
+    for (let _ci = 0; _ci < lastCiByRepo.length; _ci++) {
+      const item = lastCiByRepo[_ci];
+      const shortRepo = fmtRepoShort(item.repo);
+      let ciRowLine;
+      if (!item.completed_at) {
+        ciRowLine = `  ${shortRepo.padEnd(10)}  ${col('데이터 없음', C.dim)}`;
+      } else {
+        const minsAgo = Math.round((Date.now() - new Date(item.completed_at).getTime()) / 60_000);
+        const wibTime = new Date(item.completed_at).toLocaleString('en', {
+          timeZone: 'Asia/Jakarta', hour12: false, hour: '2-digit', minute: '2-digit',
+        });
+        const resIcon = item.conclusion === 'success' ? col('✔', C.green)
+          : item.conclusion === 'failure' ? col('✗', C.red)
+          : col(item.conclusion || '?', C.dim);
+        const wf = (item.workflow || '-').slice(0, 20);
+        const mc = minsAgo > 30 ? C.red : minsAgo > 15 ? C.yellow : '';
+        ciRowLine = `  ${shortRepo.padEnd(10)}  ${wibTime} WIB  (${mc}${minsAgo}분 전${C.reset})  ${resIcon}  ${wf}`;
+      }
+      // M2-1203-F: 선택 행 전체 반전 강조
+      if (_ci === selectedCiIdx) {
+        lines.push('\x1b[7m' + stripAnsi(ciRowLine) + '\x1b[0m');
+      } else {
+        lines.push(ciRowLine);
+      }
+    }
+  }
+
+  const cd = cloudData || { realCount: 0, limit: 5, totalMin: 0, last3: [] };
+
+  // v1.15: 4줄 — MBP / iMAC / 클라우드 / 전체. 전체 = **세 줄 단순 합** (Kyu 확정).
+  // 중복 제거 고유 수는 쓰지 않음 (summaryPR/PT/Jobs 는 참고용 "고유 N" 괄호로만 노출).
+  // 또한 아래 "클라우드 오늘 잡" 은 cd.realCount — 위 CI 표 "오늘 처리(잡)" 과 동일 소스.
+  {
+    const mbpJobs = todayMachineStats?.mbp?.jobs ?? 0;
+    const imacJobs = todayMachineStats?.imac?.jobs ?? 0;
+    const cloudJobs = cd.realCount;
+    const mbpPRv = mbpPR ?? 0;
+    const imacPRv = imacPR ?? 0;
+    const cloudPRv = cloudPR ?? 0;
+    const mbpPTv = mbpPT ?? 0;
+    const imacPTv = imacPT ?? 0;
+    const cloudPTv = cloudPT ?? 0;
+
+    // 전체 = 세 줄 합 (단순 산수). summaryPR/PT/Jobs 는 고유 수 참고용.
+    const totalPR = mbpPRv + imacPRv + cloudPRv;
+    const totalPT = mbpPTv + imacPTv + cloudPTv;
+    const totalJobs = mbpJobs + imacJobs + cloudJobs;
+
+    const LBL_W = 14; // 라벨 열 폭 (display cols) — '클라우드 오늘' = 7 CJK = 14
+    const fmtRow = (label, pr, pt, jobs, suffix = '') => {
+      const lbl = padEndWidth(label, LBL_W);
+      return col(`  ${lbl}  PR ${pr} · PT ${pt} · 잡 ${jobs}${suffix}`, C.dim);
+    };
+
+    lines.push(fmtRow('MBP M1 오늘', mbpPRv, mbpPTv, mbpJobs));
+    lines.push(fmtRow('iMAC M1 오늘', imacPRv, imacPTv, imacJobs));
+
+    // M2-1126-S: 넘김 폐지 — "넘김 X/Y" 제거. 잡 0 이 정상, >0 이면 빨강 경고.
+    const cloudAbnormal = cloudJobs > 0;
+    const cloudLabel = padEndWidth('클라우드 오늘', LBL_W);
+    const cloudTail = cloudAbnormal
+      ? col(` ⚠ 넘김 폐지 위반 (${cloudJobs}잡 발생)`, C.red, C.bold)
+      : col(` · 넘김 폐지`, C.green);
+    lines.push(
+      col(`  ${cloudLabel}  PR ${cloudPRv} · PT ${cloudPTv} · 잡 ${cloudJobs}`, C.dim) + cloudTail,
+    );
+
+    // 전체 오늘 — 세 줄 합. (고유 N) 은 회색 참고 표기 (옵션).
+    const uniqueSuffix = (() => {
+      const parts = [];
+      if (typeof summaryPR === 'number' && summaryPR !== totalPR) parts.push(`고유 PR ${summaryPR}`);
+      if (typeof summaryJobs === 'number' && summaryJobs !== totalJobs) parts.push(`전수 잡 ${summaryJobs}`);
+      return parts.length ? `  (${parts.join(' · ')})` : '';
+    })();
+    lines.push(fmtRow('전체 오늘', totalPR, totalPT, totalJobs, uniqueSuffix));
+
+    // v1.15 가드: 조용히 틀린 숫자 금지. 상/하 클라우드 잡 수 일치 자가검사.
+    // (현재 코드는 같은 변수로 양쪽을 그려서 분기 가능성이 없지만, 회귀 방지 안전망)
+    // 또한 전체 PR·PT·잡 = 세 줄 합 성립 여부도 검사 (산수 방어).
+    const guardMsgs = checkAggregateInvariants({
+      topCloudJobs: cloudJobs,       // 상단 "오늘 처리(잡)" 행 클라우드 셀 (v1.15에서 cd.realCount 사용)
+      bottomCloudJobs: cloudJobs,    // 아래 "클라우드 오늘" 줄
+      mbpPRv, imacPRv, cloudPRv, totalPR,
+      mbpPTv, imacPTv, cloudPTv, totalPT,
+      mbpJobs, imacJobs, cloudJobs, totalJobs,
+    });
+    for (const m of guardMsgs) {
+      lines.push(col(`  ⚠ 집계 불일치: ${m}`, C.red, C.bold));
+    }
+  }
+  return lines;
+}
+
+/**
  * v1.8 메인 렌더 함수 (§1~7)
  *
  * @param {object} data
@@ -781,31 +976,16 @@ function appendHubWait(lineStr, hub, hubWaitStats, W) {
  */
 export function renderLayout(data) {
   const {
-    allJson, runState, cloudData, runnerAlerts, ciAlerts, ciDimAlerts,
-    timeStr, fullMode, todayStats, cloudTodayCount, cloudLimit, lastCiByRepo,
-    countdownSec, hubReportStatus,
+    allJson, runState, runnerAlerts, ciAlerts, ciDimAlerts,
+    timeStr, fullMode, countdownSec, hubReportStatus,
     spinnerFrame = 0,
     terminalWidth = 120,
     version = '1.8',
     versionNote = '',
     fileCommitDate = '',
-    poolWaitStats,
     hubWaitStats,
-    todayMachineStats,
-    todayPoolMachineStats,
-    machineRecentStats,
-    summaryPR,
-    summaryPT,
     summaryJobs,
     claimsDoneToday = 0,
-    cloudPR = null,
-    cloudPT = null,
-    mbpPR = null,
-    mbpPT = null,
-    imacPR = null,
-    imacPT = null,
-    // M2-1203-F: 전체 선택 커서 — 진행 중 행 / CI 결과 행 인덱스
-    selectedCiIdx = -1,
     // M3-1207-L: claim 폴백 — { [hub]: { id, startedAt, extraCount, isStale } }
     hubClaimFallback = {},
     // M1-1211-I: GitHub 1차 출처 판정 (gh-truth.mjs) — 없으면 옛 allJson.at 방식.
@@ -971,182 +1151,8 @@ export function renderLayout(data) {
     : 'git: ?';
   lines.push(`  ${col(gitStr, C.dim)}`);
 
-  // ── 4. CI 큐 섹션 (§1: 한 줄 표) ────────────────────────────────────
-  const machineState = buildMachineState(allJson, runState);
-
-  const heavy = runState?.heavy || { inProgress: [], queued: [] };
-  const light = runState?.light || { inProgress: [], queued: [] };
-
-  const shQ = heavy.queued.filter(q => repoShortLocal(q.repo) === 'storeport');
-  const fhQ = heavy.queued.filter(q => repoShortLocal(q.repo) === 'fork');
-  const slQ = light.queued.filter(q => repoShortLocal(q.repo) === 'storeport');
-  const flQ = light.queued.filter(q => repoShortLocal(q.repo) === 'fork');
-
-  const queueCounts = `SH ${shQ.length} · SL ${slQ.length} · FH ${fhQ.length} · FL ${flQ.length}`;
-
-  // 섹션 구분자
-  const ciSepStr = `─ CI 큐 (${queueCounts}) `;
-  const ciSepFill = '─'.repeat(Math.max(0, W - displayWidth(ciSepStr) - 1));
-  lines.push(col(ciSepStr + ciSepFill, C.bold));
-
-  // 열 제목 행 (§1: 구역 제목줄 1회)
-  const hdrPool  = padEndWidth(col('풀', C.dim), CI_COL_POOL);
-  const hdrQueue = padEndWidth(col('대기', C.dim), CI_COL_QUEUE);
-  const hdrMbp   = padEndWidth(col('MBP M1', C.dim), CI_COL_MBP);
-  const hdrImac  = padEndWidth(col('iMAC M1', C.dim), CI_COL_IMAC);
-  const hdrCloud = padEndWidth(col('클라우드', C.dim), CI_COL_CLOUD);
-  const hdrAvg   = col('평균대기', C.dim);
-  lines.push(`  ${hdrPool}${CI_SEP}${hdrQueue}${CI_SEP}${hdrMbp}${CI_SEP}${hdrImac}${CI_SEP}${hdrCloud}${CI_SEP}${hdrAvg}`);
-
-  const poolQueues = {
-    'storeport-heavy': shQ,
-    'storeport-light': slQ,
-    'fork-heavy': fhQ,
-    'fork-light': flQ,
-  };
-
-  const unknownRunnersAll = new Set();
-
-  for (const { key: poolKey } of POOL_DEFS) {
-    const qItems = poolQueues[poolKey] || [];
-    const ms = machineState.get(poolKey) || {
-      mbp:  { status: 'offline', job: null, partial: false },
-      imac: { status: 'offline', job: null, partial: false },
-      cloud: { count: 0, jobs: [] },
-      unknownRunners: [],
-    };
-
-    for (const r of (ms.unknownRunners || [])) unknownRunnersAll.add(r);
-
-    const poolToday = todayPoolMachineStats?.[poolKey] || {};
-    const poolCell  = padEndWidth(col(poolKey, C.bold), CI_COL_POOL);
-    const queueCell = fmtQueueCell(qItems, CI_COL_QUEUE);
-    // W8: per-pool machine recent stats
-    const mbpCell   = fmtMachineCell(ms.mbp, spinnerFrame, CI_COL_MBP, poolToday.mbp, machineRecentStats?.[`${poolKey}-mbp`]);
-    const imacCell  = fmtMachineCell(ms.imac, spinnerFrame, CI_COL_IMAC, poolToday.imac, machineRecentStats?.[`${poolKey}-imac`]);
-    const cloudCell = fmtCloudCell(ms.cloud, spinnerFrame, CI_COL_CLOUD, poolToday.cloud);
-
-    const poolAw = poolWaitStats?.[poolKey]?.avgWait;
-    const avgCell = col(poolAw != null ? fmtDuration(poolAw) : '-', C.dim);
-
-    lines.push(`  ${poolCell}${CI_SEP}${queueCell}${CI_SEP}${mbpCell}${CI_SEP}${imacCell}${CI_SEP}${cloudCell}${CI_SEP}${avgCell}`);
-  }
-
-  // 오늘 처리 행 (§1: 마지막 줄) — W8 machineRecentStats 전달
-  // v1.15: cloudData.realCount 를 넘겨 아래 "클라우드 오늘" 줄과 동일 소스로 통일
-  const cdForRow = cloudData || { realCount: 0 };
-  const todayRow = buildTodayProcessedRow(
-    todayStats,
-    todayStats?.cloud_cost_est_usd ?? null,
-    todayMachineStats,
-    machineRecentStats,
-    cdForRow.realCount,
-  );
-  if (todayRow) lines.push(col(todayRow, C.dim));
-
-  // 미분류 러너 경고
-  if (unknownRunnersAll.size > 0) {
-    for (const name of unknownRunnersAll) {
-      lines.push(col(`  ⚠ 미분류 러너: ${name}`, C.red));
-    }
-  }
-
-  // ── 6. 오늘 완료 섹션 (CI잡 수 = summaryJobs from JSONL) ────────────────
-  const ciJobsForSection = typeof summaryJobs === 'number' ? summaryJobs : 0;
-  const doneTitle = `─ 오늘 CI잡 ${ciJobsForSection} (r 갱신 · q 종료) ` + '─'.repeat(Math.max(0, W - 2 - displayWidth(`─ 오늘 CI잡 ${ciJobsForSection} (r 갱신 · q 종료) `)));
-  lines.push(col(doneTitle, C.bold));
-
-  if (lastCiByRepo && lastCiByRepo.length > 0) {
-    for (let _ci = 0; _ci < lastCiByRepo.length; _ci++) {
-      const item = lastCiByRepo[_ci];
-      const shortRepo = fmtRepoShort(item.repo);
-      let ciRowLine;
-      if (!item.completed_at) {
-        ciRowLine = `  ${shortRepo.padEnd(10)}  ${col('데이터 없음', C.dim)}`;
-      } else {
-        const minsAgo = Math.round((Date.now() - new Date(item.completed_at).getTime()) / 60_000);
-        const wibTime = new Date(item.completed_at).toLocaleString('en', {
-          timeZone: 'Asia/Jakarta', hour12: false, hour: '2-digit', minute: '2-digit',
-        });
-        const resIcon = item.conclusion === 'success' ? col('✔', C.green)
-          : item.conclusion === 'failure' ? col('✗', C.red)
-          : col(item.conclusion || '?', C.dim);
-        const wf = (item.workflow || '-').slice(0, 20);
-        const mc = minsAgo > 30 ? C.red : minsAgo > 15 ? C.yellow : '';
-        ciRowLine = `  ${shortRepo.padEnd(10)}  ${wibTime} WIB  (${mc}${minsAgo}분 전${C.reset})  ${resIcon}  ${wf}`;
-      }
-      // M2-1203-F: 선택 행 전체 반전 강조
-      if (_ci === selectedCiIdx) {
-        lines.push('\x1b[7m' + stripAnsi(ciRowLine) + '\x1b[0m');
-      } else {
-        lines.push(ciRowLine);
-      }
-    }
-  }
-
-  const cd = cloudData || { realCount: 0, limit: 5, totalMin: 0, last3: [] };
-
-  // v1.15: 4줄 — MBP / iMAC / 클라우드 / 전체. 전체 = **세 줄 단순 합** (Kyu 확정).
-  // 중복 제거 고유 수는 쓰지 않음 (summaryPR/PT/Jobs 는 참고용 "고유 N" 괄호로만 노출).
-  // 또한 아래 "클라우드 오늘 잡" 은 cd.realCount — 위 CI 표 "오늘 처리(잡)" 과 동일 소스.
-  {
-    const mbpJobs = todayMachineStats?.mbp?.jobs ?? 0;
-    const imacJobs = todayMachineStats?.imac?.jobs ?? 0;
-    const cloudJobs = cd.realCount;
-    const mbpPRv = mbpPR ?? 0;
-    const imacPRv = imacPR ?? 0;
-    const cloudPRv = cloudPR ?? 0;
-    const mbpPTv = mbpPT ?? 0;
-    const imacPTv = imacPT ?? 0;
-    const cloudPTv = cloudPT ?? 0;
-
-    // 전체 = 세 줄 합 (단순 산수). summaryPR/PT/Jobs 는 고유 수 참고용.
-    const totalPR = mbpPRv + imacPRv + cloudPRv;
-    const totalPT = mbpPTv + imacPTv + cloudPTv;
-    const totalJobs = mbpJobs + imacJobs + cloudJobs;
-
-    const LBL_W = 14; // 라벨 열 폭 (display cols) — '클라우드 오늘' = 7 CJK = 14
-    const fmtRow = (label, pr, pt, jobs, suffix = '') => {
-      const lbl = padEndWidth(label, LBL_W);
-      return col(`  ${lbl}  PR ${pr} · PT ${pt} · 잡 ${jobs}${suffix}`, C.dim);
-    };
-
-    lines.push(fmtRow('MBP M1 오늘', mbpPRv, mbpPTv, mbpJobs));
-    lines.push(fmtRow('iMAC M1 오늘', imacPRv, imacPTv, imacJobs));
-
-    // M2-1126-S: 넘김 폐지 — "넘김 X/Y" 제거. 잡 0 이 정상, >0 이면 빨강 경고.
-    const cloudAbnormal = cloudJobs > 0;
-    const cloudLabel = padEndWidth('클라우드 오늘', LBL_W);
-    const cloudTail = cloudAbnormal
-      ? col(` ⚠ 넘김 폐지 위반 (${cloudJobs}잡 발생)`, C.red, C.bold)
-      : col(` · 넘김 폐지`, C.green);
-    lines.push(
-      col(`  ${cloudLabel}  PR ${cloudPRv} · PT ${cloudPTv} · 잡 ${cloudJobs}`, C.dim) + cloudTail,
-    );
-
-    // 전체 오늘 — 세 줄 합. (고유 N) 은 회색 참고 표기 (옵션).
-    const uniqueSuffix = (() => {
-      const parts = [];
-      if (typeof summaryPR === 'number' && summaryPR !== totalPR) parts.push(`고유 PR ${summaryPR}`);
-      if (typeof summaryJobs === 'number' && summaryJobs !== totalJobs) parts.push(`전수 잡 ${summaryJobs}`);
-      return parts.length ? `  (${parts.join(' · ')})` : '';
-    })();
-    lines.push(fmtRow('전체 오늘', totalPR, totalPT, totalJobs, uniqueSuffix));
-
-    // v1.15 가드: 조용히 틀린 숫자 금지. 상/하 클라우드 잡 수 일치 자가검사.
-    // (현재 코드는 같은 변수로 양쪽을 그려서 분기 가능성이 없지만, 회귀 방지 안전망)
-    // 또한 전체 PR·PT·잡 = 세 줄 합 성립 여부도 검사 (산수 방어).
-    const guardMsgs = checkAggregateInvariants({
-      topCloudJobs: cloudJobs,       // 상단 "오늘 처리(잡)" 행 클라우드 셀 (v1.15에서 cd.realCount 사용)
-      bottomCloudJobs: cloudJobs,    // 아래 "클라우드 오늘" 줄
-      mbpPRv, imacPRv, cloudPRv, totalPR,
-      mbpPTv, imacPTv, cloudPTv, totalPT,
-      mbpJobs, imacJobs, cloudJobs, totalJobs,
-    });
-    for (const m of guardMsgs) {
-      lines.push(col(`  ⚠ 집계 불일치: ${m}`, C.red, C.bold));
-    }
-  }
+  lines.push(...renderCiQueueLines(data));
+  lines.push(...renderCiTodayLines(data));
 
   // err_tail — W6: watchdog/claim/self-update 로그 줄은 화면 미출력 (파일 로그로만)
   // v1.18: [build-hubs] 로그도 필터 (CW-RENDER · M0-1127-A · 11-27 05:32 실화면 bleed)
