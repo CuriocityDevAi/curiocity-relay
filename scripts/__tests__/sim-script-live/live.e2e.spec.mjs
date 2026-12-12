@@ -1,5 +1,5 @@
 // M3-1212-J — 진짜 POS + 손님 화면에서 경로를 걷고 승인 → 저장소에 남은 대본(spec.mjs)을 그대로 실행: 정상이면 초록, 화면을 깨면 빨강.
-// 사전: 시험 DB 백엔드 + 설계심(시험용 QR 켬)이 SIM_PORT 에 · 채널은 시험 저장소(SIM_CHANNEL_DIR). 실채널 금지.
+// 사전: 시험 DB 백엔드 + 설계심(시험용 QR 켬)이 SIM_PORT 에 · 채널은 빈 시험 저장소(SIM_CHANNEL_DIR — 지난 승인이 있으면 그것과 비교해 묻는다). 실채널 금지.
 // 실행: SIM_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> npx playwright test -c scripts/__tests__/sim-script-live
 //   LOG_DIR 이 있으면 대본 실행 로그와 화면 사진을 남긴다.
 import { test, expect } from '@playwright/test';
@@ -66,6 +66,18 @@ async function open(page) {
   return { pos, cd };
 }
 
+async function walk(page, { pos, cd }) {
+  await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first().click();
+  await pos.getByTestId('product-detail-add-to-cart').click();
+  await pos.getByTestId('cart-pay').click();
+  await pos.getByTestId('checkout-pay-qris').click();
+  await pos.getByTestId('qris-generate-btn').click();
+  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  await page.waitForTimeout(3500);
+  await pos.getByTestId('qris-simulate-btn').click();
+  await expect(cd.getByTestId('payment-complete-method')).toContainText(/QRIS/);
+}
+
 async function replay(id, how) {
   breakWith = BREAKS[how];
   const p = spawn('npx', ['--no-install', 'playwright', 'test', '-c', 'sim/verify/approved', id], { cwd: ROOT, env: { ...process.env, SIM_PORT: String(proxy.address().port) } });
@@ -78,21 +90,16 @@ async function replay(id, how) {
 }
 
 test('걷고 승인 → 대본 초록 → 금액을 깨면 빨강 → 버튼을 없애면 빨강', async ({ page }) => {
-  const { pos, cd } = await open(page);
-  await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first().click();
-  await pos.getByTestId('product-detail-add-to-cart').click();
-  await pos.getByTestId('cart-pay').click();
-  await pos.getByTestId('checkout-pay-qris').click();
-  await pos.getByTestId('qris-generate-btn').click();
-  await expect(cd.getByTestId('qris-amount')).toBeVisible();
-  await page.waitForTimeout(3500);
-  await pos.getByTestId('qris-simulate-btn').click();
-  await expect(cd.getByTestId('payment-complete-method')).toContainText(/QRIS/);
+  // 앞 시험이 안 끝낸 QR 이 손님 화면에 떠 있으면 한 번 결제해서 비운다 — 남의 화면에서 시작한 걸음은 다시 재생할 수 없다.
+  let screens = await open(page);
+  if (await screens.cd.getByTestId('qris-amount').isVisible()) { await walk(page, screens); screens = await open(page); }
+  await expect(screens.cd.getByTestId('qris-amount')).toBeHidden();
+  await walk(page, screens);
   await page.waitForTimeout(4500);
   const walked = await page.evaluate(() => window.__shell_state__.steps.length);
   await tid(page, 'end-path').first().click();
   await expect(page.locator('.ap-loading')).toHaveCount(0);
-  await expect(tid(page, 'ap-ex')).toHaveCount(0);
+  expect(await tid(page, 'ap-ex').allInnerTexts(), '판정이 묻는 것이 없어야 한다').toEqual([]);
   if (LOGS) await page.screenshot({ path: path.join(LOGS, 'approve.png') });
   const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
   await tid(page, 'ap-approve').click();

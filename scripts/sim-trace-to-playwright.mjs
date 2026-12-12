@@ -95,22 +95,47 @@ function stepTarget(step) {
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const looseSpace = (s) => escapeRe(s).replace(/\s+/g, '\\s+');
 
+// 금액 칸은 설계심 판정과 같이 금액만 견준다 — "IDR 32,000" 과 "#10 · IDR 32,000.00" 은 같은 값이다(주문 번호는 늦게 붙는다).
+// 통화 글자 · 자릿수 · 부호는 그대로 봐서 "Rp 132.000" · "-Rp 32.000" · "Rp 32.0000" 은 다른 값이다.
+function amountPattern(text) {
+  const found = [...text.matchAll(/([-−]?\p{L}*)\s*([-−]?\d(?:[\d.,]*\d)?)/gu)];
+  const hit = found.filter((m) => /\p{L}/u.test(m[1])).at(-1) ?? found.at(-1);
+  if (!hit) throw new Error(`금액 칸의 정답 값 "${text}" 에 금액이 없음`);
+  const [, whole, cents] = /^(.*?)(?:[.,](\d{1,2}))?$/.exec(hit[2]);
+  const decimals = Number(cents ?? 0) ? `[.,]${cents}` : '(?:[.,]0{1,2})?';
+  const digits = whole.replace(/[.,]/g, '').replace(/\B(?=(\d{3})+$)/g, '[.,]?');
+  return `(?<![\\p{L}\\d.,]|[-−]\\s*)${hit[1]}\\s*${digits}${decimals}(?![.,]?\\d)`;
+}
+
+// 글자를 견주는 정규식 (견줄 글자가 없는 형식은 null).
+function textPattern(v) {
+  const expected = String(v.expected ?? '');
+  if (v.assert_type === 'regex') return expected;
+  if (v.assert_type === 'numeric_fuzzy') return '^\\s*' + looseSpace(expected).replace(/\d+/g, '\\d+') + '\\s*$';
+  if (v.assert_type !== 'exact') return null;
+  if (v.value_type === 'amount') return amountPattern(expected);
+  // 기록은 240자에서 잘린다 — 잘린 값은 앞부분만 견준다.
+  return '^\\s*' + looseSpace(expected) + (expected.length >= 240 ? '' : '\\s*$');
+}
+const regex = (source) => {
+  new RegExp(source, 'u'); // 잘못된 식이면 만들 때 오류
+  return `new RegExp(${jsString(source)}, 'u')`;
+};
+
 // 정답 값 하나 → 검사 한 줄. 모르는 형식은 주석으로 넘기지 않고 오류를 낸다.
 function checkLine(v, stepApp) {
   const app = v.app || stepApp;
   if (!app || !v.testid) throw new Error(`정답 값 "${v.label_ko ?? v.key ?? '?'}" 에 화면 이름(app·testid)이 없음`);
   const target = byTestid(app, v.testid);
   const text = (arg) => `expect(${target}.first()).toHaveText(${arg}, { useInnerText: true })`;
-  const expected = String(v.expected ?? '');
   if (v.visible === false || v.assert_type === 'absent') return `expect(${target}).toHaveCount(0)`;
   switch (v.assert_type) {
     case 'exact':
-      // 기록은 240자에서 잘린다 — 잘린 값은 앞부분만 견준다.
-      return expected.length >= 240 ? text(`new RegExp(${jsString('^\\s*' + looseSpace(expected))})`) : text(jsString(expected));
+      if (v.value_type !== 'amount' && String(v.expected ?? '').length < 240) return text(jsString(v.expected));
+      return text(regex(textPattern(v)));
     case 'numeric_fuzzy':
-      return text(`new RegExp(${jsString('^\\s*' + looseSpace(expected).replace(/\d+/g, '\\d+') + '\\s*$')})`);
     case 'regex':
-      return text(`new RegExp(${jsString(expected)})`);
+      return text(regex(textPattern(v)));
     case 'visible':
     case 'truthy':
       return `expect(${target}.first()).toBeVisible()`;
@@ -123,7 +148,7 @@ function checkLine(v, stepApp) {
 // 그래서 누르기 직전에 검사하고, 누른 뒤에는 다른 글자로 바뀌지 않는지만 본다.
 function isLeaving(v, n, appAt, stepMap) {
   const shownAt = (at) => (stepMap.get(at) ?? []).some((x) => x.visible !== false && x.assert_type === v.assert_type
-    && (x.app || appAt(at)) === (v.app || appAt(n)) && x.testid === v.testid && (x.expected ?? '') === (v.expected ?? ''));
+    && (x.app || appAt(at)) === (v.app || appAt(n)) && x.testid === v.testid && textPattern(x) === textPattern(v));
   return v.visible !== false && v.assert_type !== 'absent' && shownAt(n - 1) && !shownAt(n + 1);
 }
 
@@ -158,10 +183,9 @@ async function onScreen(page, n, app, target, screen) {
 }
 
 // 앞 단계에서 이어진 값 — 사라지는 것은 괜찮지만 다른 글자로 바뀌면 빨강.
-async function notChanged(page, target, text) {
+async function notChanged(page, target, pattern, was) {
   await page.waitForTimeout(WATCH_MS);
-  const flat = (s) => s.replace(/\\s+/g, ' ').trim();
-  expect((await target.allInnerTexts()).map(flat).filter((s) => s !== flat(text)), '바뀌면 안 되는 값 ' + text).toEqual([]);
+  expect((await target.allInnerTexts()).filter((s) => !pattern.test(s)), '바뀌면 안 되는 값 ' + was).toEqual([]);
 }
 `;
 
@@ -182,8 +206,8 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     const before = leaving.map((v) => checkLine(v, s.app));
     const after = [
       ...values.filter((v) => !leaving.includes(v)).map((v) => checkLine(v, s.app)),
-      ...leaving.filter((v) => v.assert_type === 'exact' && String(v.expected).length < 240)
-        .map((v) => `notChanged(page, ${byTestid(v.app || s.app, v.testid)}, ${jsString(v.expected)})`),
+      ...leaving.filter((v) => textPattern(v) !== null)
+        .map((v) => `notChanged(page, ${byTestid(v.app || s.app, v.testid)}, ${regex(textPattern(v))}, ${jsString(v.expected)})`),
     ];
     // 잠깐 떴다 사라지는 값이 있어 한 묶음의 검사는 같이 시작한다.
     const together = (lines) => (lines.length ? ['    await Promise.all([', ...lines.map((c) => `      ${c},`), '    ]);'] : []);

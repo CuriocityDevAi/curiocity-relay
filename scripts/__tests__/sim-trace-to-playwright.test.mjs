@@ -62,18 +62,31 @@ describe('실패를 삼키지 않는다', () => {
 describe('검사 줄', () => {
   const cases = [
     ['exact', { assert_type: 'exact', expected: 'Rp 25.000' }, "toHaveText('Rp 25.000', { useInnerText: true })"],
-    ['regex', { assert_type: 'regex', expected: '^Rp' }, "toHaveText(new RegExp('^Rp')"],
+    ['regex', { assert_type: 'regex', expected: '^Rp' }, "toHaveText(new RegExp('^Rp', 'u')"],
     ['visible', { assert_type: 'visible', visible: true }, '.toBeVisible()'],
     ['truthy', { assert_type: 'truthy' }, '.toBeVisible()'],
     ['absent', { assert_type: 'absent' }, '.toHaveCount(0)'],
     ['visible:false 는 형식과 무관하게 "안 보여야 함"', { assert_type: 'exact', expected: 'A', visible: false }, '.toHaveCount(0)'],
   ];
   for (const [name, v, want] of cases) test(name, () => assert.ok(oneValue(v).includes(want), oneValue(v)));
+  const patternOf = (v) => new RegExp(/new RegExp\('(.*?)', 'u'\)/.exec(oneValue(v))[1].replaceAll('\\\\', '\\'), 'u');
   test('numeric_fuzzy 는 숫자 모양만 — 자릿수는 달라도 되고 글자는 같아야 한다', () => {
-    const source = /new RegExp\('(.*?)'\)/.exec(oneValue({ assert_type: 'numeric_fuzzy', expected: 'Order #0012' }))[1].replaceAll('\\\\', '\\');
-    const re = new RegExp(source);
-    assert.ok(re.test('Order #3456'));
-    assert.ok(!re.test('Order #') && !re.test('Refund #0012'));
+    const re = patternOf({ assert_type: 'numeric_fuzzy', expected: 'Order #0012 - A' });
+    assert.ok(re.test('Order #3456 - A'));
+    assert.ok(!re.test('Order # - A') && !re.test('Refund #0012 - A'));
+  });
+  test('금액 칸은 금액만 견준다 — 표기 차이는 같고, 금액 · 통화 · 부호가 다르면 다르다', () => {
+    const amount = (expected) => patternOf({ assert_type: 'exact', value_type: 'amount', expected });
+    for (const expected of ['IDR 32,000', '#10 · IDR 32,000.00', 'Total 2 · IDR 32.000']) {
+      for (const same of ['IDR 32,000', 'IDR 32.000', 'IDR32,000.00', '#7 · IDR 32,000']) assert.ok(amount(expected).test(same), `${expected} = ${same}`);
+      for (const other of ['IDR 35,000', 'IDR 132,000', 'IDR 32,0000', 'IDR 32,000,000', 'IDR 32,000.50', 'IDR 3,200', 'IDR 0', 'Rp 32.000', '-IDR 32,000', '- IDR 32,000', '32,000', '', '#32,000']) {
+        assert.ok(!amount(expected).test(other), `${expected} ≠ ${other}`);
+      }
+    }
+    assert.ok(amount('Rp 0').test('Rp 0') && !amount('Rp 0').test('Rp 1.500') && !amount('Rp 0').test('Rp 0.500'));
+    assert.ok(amount('-Rp 5.000').test('-Rp 5.000') && !amount('-Rp 5.000').test('Rp 5.000'));
+    assert.ok(amount('Rp 12,50').test('Rp 12.50') && !amount('Rp 12,50').test('Rp 12'));
+    assert.throws(() => oneValue({ assert_type: 'exact', value_type: 'amount', expected: '—' }), /금액이 없음/);
   });
   test('앞 단계에서 이어지다 사라진 값은 누르기 전에 검사 · 계속 보이는 값은 누른 뒤에 검사 · 수는 그대로', () => {
     const v = { testid: 'amount', app: 'pos', assert_type: 'exact', expected: 'Rp 1' };

@@ -23,7 +23,7 @@ const value = (app, testid, assert_type, expected = '') => ({ app, testid, asser
 const expected = {
   payment_mode: 'sandbox',
   steps: [
-    { n: 2, values: [value('pos', 'total', 'exact', 'Rp 32,000.00'), value('cd', 'cd-total', 'exact', 'Rp 32.000')] },
+    { n: 2, values: [{ ...value('pos', 'total', 'exact', '#10 · Rp 32,000'), value_type: 'amount' }, value('cd', 'cd-total', 'exact', 'Rp 32.000')] },
     { n: 3, values: [value('pos', 'order-no', 'numeric_fuzzy', 'Order #0012'), value('cd', 'balance', 'exact', 'Rp 1.500'), value('cd', 'cd-total', 'exact', 'Rp 32.000')] }, // cd-total = 앞 단계에서 이어지다 곧 사라진 값
     { n: 4, values: [value('pos', 'receipt', 'visible'), value('cd', 'flash', 'exact', 'Saved')] },
   ],
@@ -115,7 +115,7 @@ const run = (how) => new Promise((resolve, reject) => {
   p.on('close', (code) => resolve({ code, out }));
 });
 
-test('ⓐ 승인 때와 같은 화면 → 초록 (주문 번호가 달라도)', async () => {
+test('ⓐ 승인 때와 같은 화면 → 초록 (주문 번호와 금액 표기가 달라도)', async () => {
   const { code, out } = await run(null);
   assert.equal(code, 0, out);
   assert.match(out, /1 passed/);
@@ -123,7 +123,7 @@ test('ⓐ 승인 때와 같은 화면 → 초록 (주문 번호가 달라도)', 
 
 // 망가뜨린 곳 → 빨강이 나야 하는 자리. 자리까지 봐서 엉뚱한 이유의 빨강을 통과로 세지 않는다.
 for (const [name, how, where] of [
-  ['ⓑ 금액 글자가 다르다', 'value', /32,000\.00[\s\S]*35,000\.00/],
+  ['ⓑ 금액 글자가 다르다', 'value', /32\[\.,\]\?000[\s\S]*Rp 35,000\.00/],
   ['ⓑ 손님 잔액이 다르다', 'balance', /Rp 1\.500[\s\S]*Rp 0/],
   ['ⓑ 앞 단계에서 이어진 금액이 누른 뒤 바뀐다', 'leaving', /바뀌면 안 되는 값 Rp 32\.000[\s\S]*Rp 35\.000/],
   ['ⓒ 버튼이 없다', 'button', /#3 · pos[\s\S]*locator\.click: Timeout|locator\.click: Timeout[\s\S]*pay-cash/],

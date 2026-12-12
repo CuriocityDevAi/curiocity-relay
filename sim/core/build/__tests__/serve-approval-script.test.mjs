@@ -61,6 +61,7 @@ before(async () => {
   git(clone, 'push', '-q', 'origin', 'HEAD:main');
   for (const d of ['app', 'out/shell', 'inbox']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'app/sim.config.json'), JSON.stringify({ id: 'test-app', apps: [{ id: 'main' }], forwards: { host_default: '127.0.0.1', port_default: 9999 } }));
+  fs.writeFileSync(path.join(tmp, 'app/expected-candidates.json'), JSON.stringify({ candidates: [{ key: 'due', testid: 'due', app: 'main', assert_type: 'exact', value_type: 'amount' }] }));
   fs.writeFileSync(path.join(tmp, 'out/shell/index.html'), '<!doctype html><html><head></head><body></body></html>');
   await boot();
 });
@@ -101,6 +102,15 @@ test('어긋나면 승인 자체가 실패하고 이유가 화면용 글(note)�
     assert.match(r.note, why);
   }
   assert.deepEqual([paths(), approvals(), git(bare, 'rev-parse', 'main'), fs.readdirSync(SPECS).length], before);
+});
+
+test('금액 칸은 후보 목록의 규칙(value_type)이 정답 값과 대본에 같이 남는다', async () => {
+  const r = await approve([step(1, 'amount')], answers('x', { steps: [{ n: 1, values: [value('#10 · IDR 32,000', { key: 'due', testid: 'due' }), value('IDR 1')] }] }));
+  assert.deepEqual(json(r.path_id, 'expected.json').steps[0].values.map((v) => v.value_type), ['amount', undefined]);
+  const spec = read(r.path_id, 'spec.mjs');
+  assert.ok(spec.includes('IDR\\\\s*32[.,]?000') && spec.includes("toHaveText('IDR 1'"), spec);
+  git(clone, 'rm', '-rqf', 'paths/' + r.path_id);
+  git(clone, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'clean');
 });
 
 test('같은 길 = 같은 id · 다른 길 = 다른 id (앞 정답지를 덮지 않는다) · 셸이 모델 id 로 물으면 최근 정답지', async () => {

@@ -648,6 +648,15 @@ function latestExpected(id) {
   return channelLoadExpected(id);
 }
 
+// 금액 칸인지(value_type)는 앱의 후보 목록이 안다 — 대본이 판정과 같은 규칙으로 견주도록 정답 값에 적어 둔다.
+function withValueTypes(expected) {
+  const types = Object.fromEntries((safeReadJson(path.join(APP_DIR, 'expected-candidates.json'))?.candidates ?? []).map((c) => [c.key, c.value_type]));
+  return {
+    ...expected,
+    steps: (expected.steps ?? []).map((s) => ({ ...s, values: (s.values ?? []).map((v) => (types[v.key] ? { ...v, value_type: types[v.key] } : v)) })),
+  };
+}
+
 const APPROVED_SPEC_DIR = path.resolve(REPO_ROOT, 'sim/verify/approved');
 function writeApprovedSpec(pathId, text) {
   fs.mkdirSync(APPROVED_SPEC_DIR, { recursive: true });
@@ -1063,7 +1072,7 @@ const server = http.createServer(async (req, res) => {
     let expected, script;
     try {
       if (!body?.expectedValues || typeof body.expectedValues !== 'object') throw new Error('정답 값이 같이 오지 않음');
-      expected = { ...body.expectedValues, path_id: pathId };
+      expected = { ...withValueTypes(body.expectedValues), path_id: pathId };
       script = buildCheckedScript({ walked: rawTrace.length, pathId, approvedAt, steps: scrubbedTrace, expected, port: PORT });
     } catch (e) {
       sendJson(res, 400, { ok: false, error: 'script_mismatch', note: '대본을 만들 수 없어 저장하지 않았어요 — ' + (e?.message || e) });
@@ -1229,7 +1238,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const body = await readBody(req);
-    const next = (body && typeof body === 'object') ? body : {};
+    const next = withValueTypes((body && typeof body === 'object') ? body : {});
     // 정답 값이 바뀌면 대본도 같이 바꾼다 — 옛 값을 검사하는 대본이 남지 않게.
     const record = SIM_CHANNEL_ON ? channelLoadPathRecord('path', pathIdRaw) : null;
     let script = null;
