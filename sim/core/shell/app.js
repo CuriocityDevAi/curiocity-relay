@@ -2111,6 +2111,9 @@ async function advanceSimClock(ms) {
 // iframe 내부에 그릴 수 없으므로 frame-body 안 (프레임 좌표계) 에 그린다.
 // 선택된 아이템의 rect (iframe 내부 좌표) 에 stage transform scale 을 반영해 변환.
 function renderNameLabelsInFrames() {
+  // M3-1212-B: 다시 그려도 쓰던 입력칸의 포커스·커서를 지킨다 (안 지키면 글자·Esc 가 엉뚱한 곳으로 간다).
+  const typingEl = document.activeElement?.id === 'draft-popover' ? document.activeElement : null;
+  const caret = typingEl ? [typingEl.selectionStart, typingEl.selectionEnd] : null;
   for (const appId of state.appIds) {
     const ref = frameRefs[appId];
     if (!ref) continue;
@@ -2150,6 +2153,10 @@ function renderNameLabelsInFrames() {
   // M0-1201-A v3 REQ 4: 말풍선 팝오버 — 마지막 선택 아이템 옆 · 프레임 밖으로 안 넘치게.
   //   [화면 전체] 가 포함되면 그 프레임 머리 바로 아래에 띄움.
   renderBubblePopover();
+  if (caret) {
+    const ta = document.getElementById('draft-popover');
+    if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(caret[0], caret[1]); }
+  }
   // M0-1206-D §6-④: [컴포넌트 보기] 팝업이 열렸을 때 실제 iframe 위에 빨간 박스.
   renderUnmappedPopupBoxInFrames();
 }
