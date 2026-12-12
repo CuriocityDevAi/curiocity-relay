@@ -5,11 +5,13 @@
 // 원칙 (M3-1212-J · Kyu 12-12 "확실하게 실패는 실패하도록"):
 //   1. 대본은 실패를 삼키지 않는다 — 못 누르면 그 단계에서 빨강.
 //   2. 걸은 단계 수 = 대본의 동작 수 · 정답 값 수 = 대본의 검사 수. 다르면 대본을 만들지 않고 오류를 던진다.
+//   3. 맞게 떴다가 나중에 틀려지는 것도 빨강 — 다음 동작 직전에 한 번, 마지막 단계 뒤에는 END_WATCH_MS 동안 계속 본다.
+//      한계: 그 시간보다 늦게 생기는 문제와, 값이 그냥 사라지는 것은 못 잡는다.
 //
 // 한 경로:
 //   node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <trace.jsonl> --out <dir> [--expected <expected.json>] [--approved-at <iso>]
 // 저장된 정답지 전체 (채널 clone 의 paths/):
-//   node scripts/sim-trace-to-playwright.mjs --scan <paths/>              읽기만 — 대본 버전·검사 수·낡음 표
+//   node scripts/sim-trace-to-playwright.mjs --scan <paths/>              읽기만 — 대본 버전·검사 수·낡음 표 (낡은 것이 있으면 종료 코드 2)
 //   node scripts/sim-trace-to-playwright.mjs --scan <paths/> --out <dir>  낡은 대본을 <dir> 에 다시 만든다
 //   node scripts/sim-trace-to-playwright.mjs --scan <paths/> --in-place   낡은 대본을 제자리(spec.mjs)에 다시 쓴다 — 실채널은 오케가 정한 뒤에만
 
@@ -19,11 +21,13 @@ import crypto from 'crypto';
 import { pathToFileURL } from 'url';
 
 // 대본 모양이 바뀌면 올린다 — 머리의 generator_version 이 이보다 낮은 대본은 --scan 이 "낡음"으로 잡는다.
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 3;
 
 const FIRST_STEP_MS = 60_000; // 첫 단계는 앱이 뜨는 시간까지 기다린다
 const STEP_MS = 15_000;
 const WATCH_MS = 1_000;
+// 마지막 단계 뒤에 지켜보는 시간. 설계심이 값을 "자리 잡음"으로 보는 시간(3초)과 같고, 손님 화면이 처음으로 돌아가는 10초보다 짧다.
+const END_WATCH_MS = 3_000;
 
 function readJson(fp) {
   return JSON.parse(fs.readFileSync(fp, 'utf8'));
@@ -187,6 +191,21 @@ async function notChanged(page, target, pattern, was) {
   await page.waitForTimeout(WATCH_MS);
   expect((await target.allInnerTexts()).filter((s) => !pattern.test(s)), '바뀌면 안 되는 값 ' + was).toEqual([]);
 }
+
+// 맞게 떴던 값(kept)이 틀린 글자로 바뀌거나 보이면 안 되는 것(gone)이 뜨는지 ms 동안 계속 본다 (0 = 한 번만).
+// 값이 사라지는 것은 괜찮다 — 손님 화면은 결제 뒤 스스로 처음으로 돌아간다.
+async function staysRight(page, ms, kept, gone) {
+  const until = Date.now() + ms;
+  let last;
+  do {
+    last = Date.now() >= until;
+    for (const [target, pattern, was] of kept) {
+      expect((await target.allInnerTexts()).filter((s) => !pattern.test(s)), '맞게 떴다가 바뀐 값 ' + was).toEqual([]);
+    }
+    for (const [target, what] of gone) expect(await target.allInnerTexts(), '보이면 안 되는 것이 뜸 ' + what).toEqual([]);
+    await page.waitForTimeout(100);
+  } while (!last);
+}
 `;
 
 /**
@@ -196,6 +215,16 @@ async function notChanged(page, target, pattern, was) {
 export function buildScript({ pathId, approvedAt, steps, expected, port }) {
   if (!Array.isArray(steps) || steps.length === 0) throw new Error('걸은 단계가 없음');
   const { stepMap, absent } = parseExpected(expected ?? {});
+  const isHidden = (v) => v.visible === false || v.assert_type === 'absent';
+  // n단계에서 확인한 값 중 계속 지켜볼 것 → staysRight 의 두 목록.
+  const watched = (n, { more = [], skip = [] } = {}) => {
+    const values = (stepMap.get(n) ?? []).filter((v) => !skip.includes(v));
+    const at = (v) => byTestid(v.app || steps[n - 1]?.app, v.testid);
+    const list = (items) => (items.length ? `[\n${items.map((x) => `      ${x},\n`).join('')}    ]` : '[]');
+    const kept = values.filter((v) => !isHidden(v) && textPattern(v) !== null).map((v) => `[${at(v)}.first(), ${regex(textPattern(v))}, ${jsString(v.expected)}]`);
+    const gone = [...values.filter(isHidden), ...more].map((v) => `[${at(v)}, ${jsString(v.testid)}]`);
+    return { count: kept.length + gone.length, args: `${list(kept)}, ${list(gone)}` };
+  };
   const blocks = steps.map((s, i) => {
     const n = i + 1;
     if ((s?.n ?? n) !== n) throw new Error(`걸은 순서가 끊김 — ${n}번째 줄이 ${s.n}단계`);
@@ -204,6 +233,9 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     const values = stepMap.get(n) ?? [];
     const leaving = values.filter((v) => isLeaving(v, n, appAt, stepMap));
     const before = leaving.map((v) => checkLine(v, s.app));
+    // 앞 단계에서 맞게 떴던 값을 누르기 직전에 한 번 더 본다 (이 단계를 누를 수 있게 된 뒤에 — 그 사이 바뀌었을 수 있다).
+    const prev = n > 1 ? watched(n - 1, { skip: (stepMap.get(n - 1) ?? []).filter((v) => isLeaving(v, n - 1, appAt, stepMap)) }) : { count: 0 };
+    const again = prev.count ? [`    await ${stepTarget(s)}.waitFor({ timeout: STEP_MS });`, `    await staysRight(page, 0, ${prev.args});`] : [];
     const after = [
       ...values.filter((v) => !leaving.includes(v)).map((v) => checkLine(v, s.app)),
       ...leaving.filter((v) => textPattern(v) !== null)
@@ -215,6 +247,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     return [
       `  await test.step(${jsString(title)}, async () => {`,
       ...together(before),
+      ...again,
       `    ${action}`,
       `    await onScreen(page, ${n}, ${jsString(s.app)}, ${jsString(s.testid ?? s.selector)}, ${s.screen == null ? 'null' : jsString(s.screen)});`,
       ...together(after),
@@ -223,14 +256,17 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
   });
   const ghost = [...stepMap].filter(([n, vs]) => vs.length && !(Number.isInteger(n) && n >= 1 && n <= steps.length)).map(([n]) => n);
   if (ghost.length) throw new Error(`정답 값이 걷지 않은 단계에 붙어 있음 — ${ghost.join(', ')}단계`);
+  for (const t of absent) if (!t.testid || t.testid.startsWith('(')) throw new Error('"보이면 안 되는 것"에 짚은 요소가 없음 (화면 전체는 검사할 수 없음)');
+  blocks.push([
+    "  await test.step('끝 · 확인한 값이 그대로인지 지켜보기', async () => {",
+    `    await staysRight(page, END_WATCH_MS, ${watched(steps.length, { more: absent }).args});`,
+    '  });',
+  ].join('\n'));
   if (absent.length) {
     blocks.push([
       "  await test.step('끝 · 다시 보이면 안 되는 것', async () => {",
       '    await Promise.all([',
-      ...absent.map((t) => {
-        if (!t.testid || t.testid.startsWith('(')) throw new Error('"보이면 안 되는 것"에 짚은 요소가 없음 (화면 전체는 검사할 수 없음)');
-        return `      ${checkLine({ ...t, assert_type: 'absent' })},`;
-      }),
+      ...absent.map((t) => `      ${checkLine({ ...t, assert_type: 'absent' })},`),
       '    ]);',
       '  });',
     ].join('\n'));
@@ -244,6 +280,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     '// approved_at: ' + comment(approvedAt || '(미지정)'),
     `// 단계 ${steps.length} · 검사 ${checks}`,
     '// 다시 만들기: node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --expected <json> --out sim/verify/approved',
+    `// 한계: 마지막 단계 뒤 ${END_WATCH_MS / 1000}초 동안만 지켜본다 — 그보다 늦게 바뀌거나 뜨는 문제, 확인한 값이 그냥 사라지는 것은 못 잡는다.`,
     ...(expected ? ['// Xendit 테스트 모드 + 웹훅 통로 필요'] : []),
     '',
     "import { test, expect } from '@playwright/test';",
@@ -252,9 +289,10 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     `const FIRST_STEP_MS = ${FIRST_STEP_MS};`,
     `const STEP_MS = ${STEP_MS};`,
     `const WATCH_MS = ${WATCH_MS};`,
+    `const END_WATCH_MS = ${END_WATCH_MS};`,
     HELPERS,
     `test(${jsString(`${pathId} · 승인된 경로 회귀`)}, async ({ page }) => {`,
-    `  test.setTimeout(FIRST_STEP_MS + ${steps.length + 2} * 2 * STEP_MS);`,
+    `  test.setTimeout(FIRST_STEP_MS + ${steps.length + 2} * 3 * STEP_MS);`,
     "  await page.goto(BASE + '/');",
     '  await waitShellReady(page);',
     '',
@@ -277,6 +315,7 @@ export function inspectScript(text) {
     steps: count(/^\s*await page\.frameLocator\(.*\.(click|fill|press)\(.*\);$/gm),
     screens: count(/^\s*await onScreen\(page, /gm),
     checks: count(/^\s*(await )?expect\(page\.frameLocator\(/gm),
+    endWatches: count(/^\s*await staysRight\(page, END_WATCH_MS, /gm),
     swallows: SWALLOWS.filter((re) => re.test(code)).map(String),
   };
 }
@@ -294,6 +333,7 @@ export function checkSaved({ walked, steps, expected, spec }) {
   if (got.steps !== steps.length) out.push(`걸은 단계 ${steps.length} ≠ 대본의 동작 ${got.steps}`);
   if (got.screens !== steps.length) out.push(`걸은 단계 ${steps.length} ≠ 대본의 화면 확인 ${got.screens}`);
   if (got.checks !== want) out.push(`정답 값 ${want} ≠ 대본의 검사 ${got.checks}`);
+  if (got.endWatches !== 1) out.push(`마지막에 지켜보는 검사가 ${got.endWatches}개 (1개여야 함)`);
   if (got.swallows.length) out.push(`실패를 삼키는 코드: ${got.swallows.join(' ')}`);
   return out;
 }
@@ -398,7 +438,10 @@ async function main() {
       console.log([r.id, r.status, `생성기 v${r.version}`, `동작 ${r.steps}`, `검사 ${r.checks}/${r.want}`, r.stale.length ? '낡음: ' + r.stale.join(' · ') : r.status === 'failed' ? '대본 대상 아님' : '최신'].join(' | '));
     }
     console.log(`합계 ${rows.length} · 검사 0개 ${rows.filter((r) => r.checks === 0).length} · 낡음 ${rows.filter((r) => r.stale.length).length}`);
-    if (!args.outDir && !args.inPlace) return;
+    if (!args.outDir && !args.inPlace) {
+      if (rows.some((r) => r.stale.length)) process.exitCode = 2; // 1 = 오류 · 2 = 낡은 대본 있음
+      return;
+    }
     const done = regenerateStale(args.scan, { outDir: args.inPlace ? undefined : args.outDir });
     for (const d of done) console.log(d.error ? `✗ ${d.id} — ${d.error}` : `✓ ${d.id} — 단계 ${d.steps} · 검사 ${d.checks} → ${d.file}`);
     if (done.some((d) => d.error)) process.exitCode = 1;

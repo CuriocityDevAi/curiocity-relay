@@ -1079,6 +1079,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // 같은 길을 다시 승인하는데 검사가 줄면 한 번 묻는다 — 조용히 헐거워지지 않게.
+    const before = SIM_CHANNEL_ON && !channelIsFailedPath(pathId) ? channelLoadExpected(pathId) : null;
+    const had = before ? countExpected(before) : 0;
+    const { checks } = script.counts;
+    if (checks < had && body.confirm_checks !== checks) {
+      sendJson(res, 409, { ok: false, error: 'fewer_checks', checks, note: `저번 승인보다 검사가 줄어요 (${had}개 → ${checks}개). 그래도 승인하려면 한 번 더 눌러 주세요` });
+      return;
+    }
+
     const pathDir = path.join(INBOX_DIR, pathId);
     fs.mkdirSync(pathDir, { recursive: true });
     fs.writeFileSync(path.join(pathDir, 'trace.jsonl'), scrubbedTrace.map((s) => JSON.stringify(s) + '\n').join(''));

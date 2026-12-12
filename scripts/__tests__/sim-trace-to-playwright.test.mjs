@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   GENERATOR_VERSION, buildCheckedScript, buildScript, checkSaved, countExpected, generate, inspectScript, loadExpected,
@@ -173,6 +173,14 @@ describe('대본 버전 — 낡은 대본 찾기 · 다시 만들기', () => {
     assert.deepEqual(Object.keys(rows).filter((id) => rows[id].stale.length).sort(), ['broken', 'changed', 'old']);
     assert.deepEqual([rows.failed.status, rows.voided.status], ['failed', 'failed']);
   });
+  test('--scan 명령은 낡은 대본이 있으면 종료 코드 2 · 모두 최신이면 0', () => {
+    const tool = fileURLToPath(new URL('../sim-trace-to-playwright.mjs', import.meta.url));
+    const scan = (root) => spawnSync(process.execPath, [tool, '--scan', root], { encoding: 'utf8' }).status;
+    const root = channel();
+    assert.equal(scan(root), 2);
+    for (const id of ['old', 'changed', 'broken']) fs.rmSync(path.join(root, id), { recursive: true });
+    assert.equal(scan(root), 0);
+  });
   test('다른 폴더로 다시 만들면 원본은 그대로 · 못 만드는 것은 이유와 함께 남는다 · 제자리로 만들면 최신이 된다', () => {
     const root = channel(), out = tmpDir();
     const done = Object.fromEntries(regenerateStale(root, { outDir: out }).map((d) => [d.id, d]));
@@ -184,6 +192,14 @@ describe('대본 버전 — 낡은 대본 찾기 · 다시 만들기', () => {
     assert.deepEqual(scanPaths(root).filter((r) => r.stale.length).map((r) => r.id), ['broken']);
     assert.equal(fs.readFileSync(path.join(root, 'failed', 'spec.mjs'), 'utf8'), OLD_SPEC);
   });
+});
+
+test('마지막에 지켜보는 검사가 빠지면 저장할 수 없는 대본이다 · 한계가 대본 머리에 적힌다', () => {
+  const { text } = script();
+  const saved = (spec) => checkSaved({ steps: TRACE, expected: EXPECTED, spec });
+  assert.deepEqual(saved(text), []);
+  assert.match(text, /^\/\/ 한계: 마지막 단계 뒤 3초 동안만/m);
+  assert.match(saved(text.replace('await staysRight(page, END_WATCH_MS', 'void (page, END_WATCH_MS')).join(), /마지막에 지켜보는 검사가 0개/);
 });
 
 test('오답지의 기대값 = "이 값이 나와야 고쳐진 것" · 가장 높은 판을 읽는다', () => {

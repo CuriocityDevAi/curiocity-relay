@@ -127,6 +127,19 @@ test('같은 길 = 같은 id · 다른 길 = 다른 id (앞 정답지를 덮지 
   assert.ok(read(first.path_id, 'spec.mjs').includes("toHaveText('Rp 11'"));
 });
 
+test('같은 길을 다시 승인할 때 검사가 줄면 한 번 묻고, 그 수를 확인해 주면 저장한다', async () => {
+  const kept = read(first.path_id, 'expected.json');
+  const fewer = () => answers('Rp 11', { steps: [{ n: 2, values: [value('Rp 11')] }] });
+  for (const more of [{}, { confirm_checks: 2 }]) {
+    const r = await approve(WALK, fewer(), more);
+    assert.deepEqual([r.status, r.ok, r.error, r.checks], [409, false, 'fewer_checks', 1]);
+    assert.match(r.note, /3개 → 1개/);
+    assert.equal(read(first.path_id, 'expected.json'), kept);
+  }
+  assert.deepEqual((await approve(WALK, fewer(), { confirm_checks: 1 })).script, { steps: 3, checks: 1 });
+  assert.equal((await approve(WALK, answers('Rp 11'))).ok, true);
+});
+
 test('정답 값 판을 올리면 대본도 새 값으로 바뀐다 · 못 만들 값이면 올리지 않는다', async () => {
   const id = first.path_id;
   const bad = await post(`/sim/expected/${id}/bump`, answers('x', { steps: [{ n: 9, values: [value('1')] }] }));
