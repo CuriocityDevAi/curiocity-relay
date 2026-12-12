@@ -15,7 +15,7 @@ const CHAT = '900000001';
 const FULL = `TELEGRAM_BOT_TOKEN=${TOKEN}\nTELEGRAM_CHAT_ID=${CHAT}\n`;
 const TOKEN_ONLY = `TELEGRAM_BOT_TOKEN=${TOKEN}\nTELEGRAM_CHAT_ID=\n`;
 
-function run({ args = ['--target', 'imac'], conf = FULL, ageMin = 45, open = false, env = {}, fetchMode = 'ok', updates = [] } = {}) {
+function run({ args = ['--target', 'imac'], conf = FULL, ageMin = 45, open = false, env = {}, fetchMode = 'ok', updates = [], event = null, runs = 1 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'pw-tg-'));
   const home = join(root, 'home');
   mkdirSync(join(home, '.peer-watch'), { recursive: true });
@@ -42,11 +42,18 @@ globalThis.fetch = async (url, o) => {
   if (mode !== 'ok') return { ok: false, status: Number(mode) };
   return { ok: true, status: 200, json: async () => ({ ok: true, result: ${JSON.stringify(updates)} }) };
 };`);
-  const r = spawnSync(process.execPath, ['--import', join(root, 'fetch.mjs'), join(SCRIPTS, 'peer-watch.mjs'), ...args,
+  if (event) {
+    const at = new Date(Date.now() - event.ageMin * 60_000).toISOString().replace(/[:.]/g, '-');
+    mkdirSync(join(root, 'repo/events'), { recursive: true });
+    writeFileSync(join(root, `repo/events/runner-selfupdate-blocked-${at}.md`), `# x\n\n러너: v8.11.7\n사유: preflight 실패 · stage=selftest:--selftest-m1211c-paste-send\n원 sha: abc\n`);
+  }
+  const once = () => spawnSync(process.execPath, ['--import', join(root, 'fetch.mjs'), join(SCRIPTS, 'peer-watch.mjs'), ...args,
     ...(args.includes('--target') ? ['--repo-dir', join(root, 'repo')] : [])], {
     encoding: 'utf8', timeout: 30_000,
     env: { PATH: `${root}:/usr/bin:/bin`, HOME: home, ...env },
   });
+  let r;
+  for (let i = 0; i < runs; i++) r = once();
   const sent = existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
   const jsonlPath = join(root, 'repo/status/alerts/peer-watch.jsonl');
   const jsonl = existsSync(jsonlPath) ? readFileSync(jsonlPath, 'utf8') : '';
@@ -188,4 +195,15 @@ test('install --status: 설정됨/토큰만/없음 · 값 미출력', () => {
     assert.ok(r.stdout.includes(want), r.stdout);
     assert.ok(!(r.stdout + r.stderr).includes(TOKEN) && !r.stdout.includes(CHAT));
   }
+});
+
+test('러너 설치 막힘 → 텔레그램 1건 · 5분마다 돌아도 같은 막힘은 한 번 · 지난 막힘·dry-run 은 안 보냄', () => {
+  const ok = { ageMin: 3, event: { ageMin: 5 } };   // iMac heartbeat 정상
+  const r = run({ ...ok, runs: 3 });
+  assert.deepEqual(r.sent.map((c) => c.body.text), ['[Air] 러너 새 버전 설치가 시험 실패로 막힘 — m1211c-paste-send · 옛 버전 v8.11.7 로 계속 동작 중']);
+  noLeak(r);
+  assert.equal(run({ ...ok, event: { ageMin: 61 } }).sent.length, 0);
+  assert.equal(run({ ...ok, args: ['--target', 'imac', '--dry-run'] }).sent.length, 0);
+  assert.equal(run({ ...ok, args: ['--target', 'air'] }).sent.length, 0);
+  assert.equal(run({ ...ok, fetchMode: '500', runs: 2 }).sent.length, 2, '실패하면 다음에 다시 시도');
 });

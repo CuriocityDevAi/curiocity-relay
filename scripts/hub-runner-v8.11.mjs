@@ -326,7 +326,8 @@ const CMUX_WAIT_MS = 10 * 60 * 1000;
 const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
 // M1-1212-E (v8.11.9): queue 머리 `예상: N분` → started claim note `expected_min=N` · all.json hubs[hub].expected_min (tower 표시용).
-const RUNNER_VERSION = 'v8.11.9';
+// M1-1212-G (v8.11.10): paste-send selftest 로케일 고정 — launchd(LANG 없음)에서 /bin/sh 가 한글을 버려 self-update 가 막히던 오판정.
+const RUNNER_VERSION = 'v8.11.10';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -9129,7 +9130,10 @@ process.stdin.resume();
     const fail = (m) => { console.error(`${tag} FAIL · ${m}`); cleanup(); process.exit(1); };
     const tbin = ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'].find((p) => existsSync(p)) || 'tmux';
     const sock = `m1211c-${process.pid}`;
-    const T = (args, opts = {}) => spawnSync(tbin, ['-L', sock, ...args], { stdio: 'pipe', timeout: 5000, ...opts });
+    // M1-1212-G: 시험 서버도 운영 hub-* 서버(hubs-tmux.plist LANG=en_US.UTF-8)와 같은 로케일로 띄운다.
+    //   러너 launchd 환경에는 LANG 이 없어 그대로 물려주면 칸의 bash 3.2 readline 이 한글 바이트를 버린다.
+    const utf8Env = { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+    const T = (args, opts = {}) => spawnSync(tbin, ['-L', sock, ...args], { stdio: 'pipe', timeout: 5000, env: utf8Env, ...opts });
     let viewer = null;
     function cleanup() {
       try { viewer?.kill('SIGKILL'); } catch { /* noop */ }
@@ -9142,15 +9146,15 @@ process.stdin.resume();
     const pid = mk.stdout.toString().trim();
     const attach = [tbin, '-L', sock, 'attach', '-r', '-t', 'hub-m2'];
     viewer = process.platform === 'darwin'
-      ? spawn('script', ['-q', '/dev/null', ...attach], { stdio: 'ignore', env: { ...process.env, TERM: 'xterm-256color' } })
-      : spawn('script', ['-qc', attach.join(' '), '/dev/null'], { stdio: 'ignore', env: { ...process.env, TERM: 'xterm-256color' } });
+      ? spawn('script', ['-q', '/dev/null', ...attach], { stdio: 'ignore', env: { ...utf8Env, TERM: 'xterm-256color' } })
+      : spawn('script', ['-qc', attach.join(' '), '/dev/null'], { stdio: 'ignore', env: { ...utf8Env, TERM: 'xterm-256color' } });
     let ro = false;
     for (let i = 0; i < 30 && !ro; i++) { await sleepMs(100); ro = /read-only/.test(T(['list-clients']).stdout.toString()); }
     if (!ro) fail('읽기 전용 client 붙이기 실패');
     // 재현: send-keys 는 거절되어야 함 (원인 확인 · tmux 동작이 바뀌면 참고로만 기록)
     const sk = T(['send-keys', '-t', pid, '-l', 'x']);
     const skMsg = sk.status === 0 ? 'send-keys 통과(이 tmux 는 거절 안 함)' : `send-keys 거절(${sk.stderr.toString().trim().split('\n')[0]})`;
-    const env = { ...process.env, HUBS_TMUX_SOCKET: sock, TMUX_BIN: tbin };
+    const env = { ...utf8Env, HUBS_TMUX_SOCKET: sock, TMUX_BIN: tbin };
     const shim = (args) => spawnSync(process.execPath, [HUBS_TMUX_SHIM, ...args], { stdio: 'pipe', env, timeout: 10_000 });
     const sref = `surface:${pid.slice(1)}`;
     if (sk.status === 0) shim(['send-key', '--surface', sref, 'ctrl-u']);
@@ -9168,7 +9172,7 @@ process.stdin.resume();
       screen = T(['capture-pane', '-p', '-t', pid]).stdout.toString();
       if (/^PASTE-42 시험$/m.test(screen)) break;
     }
-    if (!/^PASTE-42 시험$/m.test(screen)) fail(`Enter 실행 미확인(ctrl-c 미동작 또는 줄바꿈 미변환) · 화면: ${screen.trim().split('\n').slice(-4).join(' | ')}`);
+    if (!/^PASTE-42 시험$/m.test(screen)) fail(`${/^PASTE-42/m.test(screen) ? '실행은 됐는데 한글이 사라짐(로케일)' : 'Enter 실행 미확인(ctrl-c 미동작 또는 줄바꿈 미변환)'} · 화면: ${screen.trim().split('\n').slice(-4).join(' | ')}`);
     const bad = shim(['send', '--surface', 'surface:99999', 'x']);
     const badMsg = bad.stderr.toString().trim().split('\n')[0];
     if (bad.status === 0 || !badMsg) fail('없는 칸 send 가 성공으로 보고됨(stderr 사유 없음)');

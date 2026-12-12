@@ -195,8 +195,10 @@ export function computeBlockedClaimAlerts(claims, nowMs, { maxAgeH = BLOCKED_CLA
     if (originMs == null) continue;
     if (nowMs - originMs > maxAgeH * 3600_000) continue;
     const atMs = toMs(c.at) ?? originMs;
-    const why = note.replace(/\s+/g, ' ').split(' · ')[0].slice(0, 60);
-    out.push({ type: 'claim_blocked', id: c.id, atMs, msg: `${c.id} blocked · ${fmtWib(atMs)} WIB · ${why}` });
+    // 러너 버전 조각은 이유가 아니고, 괄호 안 ' · ' 에서는 자르지 않는다("pane busy (2nd · 재시도 소진)").
+    const parts = note.replace(/\s+/g, ' ').split(/ · (?![^(]*\))/);
+    const why = (parts.find((p) => !/^runner-v[\d.]+/.test(p)) || parts[0]).slice(0, 60);
+    out.push({ type: 'claim_blocked', id: c.id, atMs, hub: c.hub || null, who: c.blocked_by || null, why, msg: `${c.id} blocked · ${fmtWib(atMs)} WIB · ${why}` });
   }
   return out.sort((a, b) => b.atMs - a.atMs);
 }

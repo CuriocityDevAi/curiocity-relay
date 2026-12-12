@@ -385,6 +385,25 @@ export function writeBlockedEvent({ relayRoot, runnerVersion, reason, preflightL
   return file;
 }
 
+const BLOCKED_EVENT_RE = /^runner-selfupdate-blocked-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.md$/;
+
+/** events/ 파일 이름들 중 가장 최근 막힘 기록 (이름이 시각순). 없으면 null. */
+export function latestBlockedEventName(names) {
+  return names.map((n) => basename(n)).filter((n) => BLOCKED_EVENT_RE.test(n)).sort().pop() || null;
+}
+
+/** writeBlockedEvent 가 쓴 파일 → { atMs, version, test, sha }. test = 실패한 시험의 쉬운 이름. */
+export function parseBlockedEvent(name, text) {
+  const t = BLOCKED_EVENT_RE.exec(basename(name));
+  if (!t) return null;
+  const get = (k) => new RegExp(`^${k}: (.*)$`, 'm').exec(text)?.[1].trim() || null;
+  const reason = get('사유') || '';
+  const stage = /stage=(\S+)/.exec(reason)?.[1] || '';
+  const test = stage.startsWith('selftest:') ? stage.slice('selftest:'.length).replace(/^--selftest-/, '')
+    : stage === 'node-check' ? '문법 검사' : reason || '이유 기록 없음';
+  return { atMs: Date.parse(`${t[1]}T${t[2]}:${t[3]}:${t[4]}.${t[5]}Z`), version: get('러너'), test, sha: get('원 sha') };
+}
+
 // 러너 boot 시 호출. pending.boot_count 를 보고 rollback 필요 판정.
 // 반환:
 //   { action: 'rollback', prev, next } — 호출자가 symlink 되돌리고 exit 할 것.

@@ -2,6 +2,8 @@
 // 스냅샷 갱신: UPDATE_SNAPSHOT=1 node --test scripts/__tests__/tower-v4.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -11,7 +13,8 @@ import { displayWidth, pinColumns, stripAnsi, wrapWidth } from '../watch/text-wi
 import { appendRequest, applyRequests, applyRequestsToFile, emptyPlan, makeRequest, parseExpectedMin, readPlan, readRequests, rebuildOrders, splitIssued, traceOf, validatePlan } from '../watch/plan.mjs';
 import { buildArchive, parseAudit } from '../watch/archive.mjs';
 import { CLOSED_STATES, isClosed, isArchiveExcluded } from '../watch/closed-states.mjs';
-import { SECTIONS, applyKey, buildHubs, buildRunning, elapsedLevel, initialState, renderDetail, renderMain, renderScreen, row, splitKeys } from '../watch/tower-v4.mjs';
+import { firstKyuQuote, hideClosedTodos, markMetConditions, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote } from '../watch/plan-freshness.mjs';
+import { SECTIONS, visibleSections, applyKey, buildHubs, buildRunning, elapsedLevel, initialState, renderDetail, renderMain, renderScreen, row, splitKeys } from '../watch/tower-v4.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -55,7 +58,7 @@ const AUDIT = parseAudit([
   '## 4. 낡음 후보 — 1건', '| R001 | P0 | 설계심 | t | 실기 | v-lite | 확인 |', '## Kyu 가 결정할 것', '| R045 | 무시 |',
 ].join('\n'), 'ledger/audit-reqs-x.md');
 
-function model({ plan = PLAN, running, issued, queueIds = new Set(['M1-1212-E', 'M1-1212-F']), problems = [] } = {}) {
+function model({ plan = PLAN, running, issued, queueIds = new Set(['M1-1212-E', 'M1-1212-F']), problems = [], extra = {} } = {}) {
   const run = running ?? { m1: buildRunning({ h: { current: 'M1-1212-E', started_at: at(37), model: 'sonnet' }, claim: { note: 'runner · model=opus · source=queue-line · expected_min=30 · 로그' }, queue: { title: 'tower 개편 4판 — 요구 = 오케 계획, 허브 큐 중심으로 전부 다시 그리기' }, nowMs: NOW }),
     m3: buildRunning({ fb: { id: 'M3-1212-BB', startedAt: at(5), extraCount: 0 }, queue: { title: '짧은 일', expectedMin: 45 }, nowMs: NOW }) };
   const hubs = buildHubs({ plan, running: run, issued: issued ?? { m1: [{ id: 'M1-1212-F', title: '큐 제목', ageSec: 1200, expectedMin: 30 }], m2: [{ id: 'M2-1212-C', title: '안 빠지는 일감', ageSec: 61 }] }, queueIds, waitStats: { m1: { avgMin: 2.1 } }, nowMs: NOW });
@@ -63,9 +66,15 @@ function model({ plan = PLAN, running, issued, queueIds = new Set(['M1-1212-E', 
     nowMs: NOW, timeHM: '07:30', version: '1.50', versionNote: '', runnerStr: 'runner v8.11.9 1분 전', sourceLine: '데이터: GitHub 12초 전 (r=새로)', sourceWarn: false,
     plan, hubs, problems, titles: new Map([['M1-1212-E', 'tower 개편 4판']]), promptsByReqId: new Map(),
     archive: buildArchive({ reqs: REQS, audit: AUDIT, plan, nowMs: NOW }),
-    ciData: { allJson: { ci_runners: [] }, runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } }, cloudData: { realCount: 0 }, lastCiByRepo: [] },
+    ciData: { allJson: { ci_runners: [] }, runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } }, cloudData: { realCount: 0 }, lastCiByRepo: [] }, ...extra,
   };
 }
+const PROBLEMS = [
+  { msg: '러너 새 버전 v8.11.9 설치가 시험 실패로 막힘 — m1211c-paste-send', where: 'Air 러너', atMs: NOW - 10 * 60_000, level: 'red' },
+  { msg: 'M1-1211-C 막힘 — pane busy (2nd · 재시도 소진) 그리고 폭이 좁으면 잘려야 하는 아주 긴 설명이 여기까지 이어진다 끝', where: 'm1 허브', atMs: NOW - 1200 * 60_000, who: 'Kyu', level: 'red' },
+  { msg: '짧음', where: 'plan.json', level: 'yellow' },
+  { msg: '네 번째 문제', where: 'main CI', level: 'red' },
+];
 const hubOf = (m, h) => m.hubs.find((x) => x.hub === h);
 
 describe('plan.json', () => {
@@ -223,7 +232,7 @@ describe('키', () => {
     let st = initialState(); assert.equal(st.sec, 'todo');
     st = press(st, ['\x1b[A', '\x1b[A']); assert.equal(st.sec, 'head');
     for (const sec of SECTIONS) {
-      const band = renderMain(model(), { W: 130, sel: sec }).filter((l) => l.includes('\x1b[44'));
+      const band = renderMain(model({ problems: PROBLEMS }), { W: 130, sel: sec }).filter((l) => l.includes('\x1b[44'));
       assert.equal(band.length, 1, sec);
     }
     assert.equal(press(st, Array(20).fill('\x1bOB')).sec, 'archive');
@@ -319,5 +328,106 @@ describe('예상분 파싱', () => {
     assert.equal(parseExpectedMin('M1\n모델: opus\n예상: 60분\n'), 60); assert.equal(parseExpectedMin('M1\n예상 : 45'), 45);
     assert.equal(parseExpectedMin('M1\n예상: 0분'), null); assert.equal(parseExpectedMin(null), null); assert.equal(parseExpectedMin(`${'x\n'.repeat(10)}예상: 5분`), null);
     assert.equal(parseExpectedMin(readFileSync(join(ROOT, 'queue/m1/M1-1212-E.md'), 'utf8')), 60);
+  });
+});
+
+describe('문제 섹션 (M1-1212-G)', () => {
+  it('0 이면 화면에도 커서 이동에도 없다 · 있으면 머리와 Kyu 할 일 사이', () => {
+    assert.ok(!visibleSections(model()).includes('problems'));
+    assert.ok(!plain(renderMain(model(), { W: 130 })).some((l) => l.startsWith('─ 문제')));
+    assert.equal(applyKey(initialState(), '\x1b[A', model()).state.sec, 'head');
+    const m = model({ problems: PROBLEMS });
+    const st = applyKey(initialState(), '\x1b[A', m).state;
+    assert.equal(st.sec, 'problems'); assert.equal(applyKey(st, '\x1b[A', m).state.sec, 'head');
+    assert.equal(applyKey(st, '\r', m).state.view, 'detail');
+    // 고른 사이에 문제가 다 풀리면 ↑↓ 가 멈추지 않는다
+    assert.equal(applyKey(st, '\x1b[B', model()).state.sec, 'head');
+  });
+  it('첫 화면 3건 + 나머지 수 · 상세는 전부 (무엇 · 어디 · 언제 · 풀 사람) · 긴 글도 안 잘림', () => {
+    const m = model({ problems: PROBLEMS });
+    for (const W of WIDTHS) {
+      const main = plain(renderMain(m, { W }));
+      assert.equal(main.filter((l) => l.startsWith('  ■')).length, 3); assert.ok(main.some((l) => l.includes('+1  (Enter')));
+      const d = plain(renderDetail(m, { ...initialState(), view: 'detail', sec: 'problems' }, { W }).lines);
+      assert.equal(d.filter((l) => l.startsWith('  ■')).length, 4);
+      assert.ok(d.some((l) => /m1 허브 +12-11 11:30 +Kyu/.test(l))); assert.ok(d.some((l) => /plan\.json +지금 +오케/.test(l)));
+      assert.ok(d.join('').replace(/ /g, '').includes('끝'));
+      for (const l of [...main, ...d]) assert.ok(displayWidth(l) < W);
+    }
+  });
+  for (const W of WIDTHS) it(`폭 ${W}: 문제·낡은 계획·조건 충족 스냅샷`, () => {
+    const plan = { ...PLAN, held: PLAN.held.map((h) => (h.title === '두 번째 일감' ? { ...h, met: true } : h)) };
+    const m = model({ plan, problems: PROBLEMS, extra: { planStaleMin: 42, queueAt: at(3), runnerStr: 'runner v8.11.7 → v8.11.9 막힘(시험 실패) · 1분 전' } });
+    const text = [...plain(renderMain(m, { W })), ...['problems', 'head'].flatMap((sec) => ['=== ' + sec, ...plain(renderDetail(m, { ...initialState(), view: 'detail', sec }, { W }).lines)])].join('\n') + '\n';
+    for (const w of ['막힘(시험 실패) · 1분 전', '계획 갱신 안 됨 42분', '조건 이미 충족']) assert.ok(text.split('=== problems')[0].includes(w), w);
+    const f = join(HERE, 'fixtures/tower-v4', `problems-${W}.txt`);
+    if (process.env.UPDATE_SNAPSHOT) writeFileSync(f, text);
+    assert.equal(text, readFileSync(f, 'utf8'));
+  });
+});
+
+describe('낡은 계획 감지 (M1-1212-G)', () => {
+  const add = (id, o = {}) => ({ id, hub: 'm3', at: at(5), quote: '고쳐줘', ...o });
+  it('새 queue 파일 → "새로 → 바로 발부" · 오케가 이미 적은 것은 하나만', () => {
+    const plan = { ...PLAN, held: [{ id: 'M1-1212-Q', title: '제목 일감', hub: 'm1', order: 1, req_ids: [] }], changes: [
+      { at: at(1), hub: 'm1', item: 'M1-1212-P', from: '새로', to: '바로 발부', kind: 'dispatch' },
+      { at: at(1), hub: 'm1', item: '제목 일감', from: 1, to: '바로 발부', kind: 'dispatch' },
+      { at: at(1), hub: 'm3', item: 'M3-1212-C', from: 2, to: 1, kind: 'up' }] };
+    const out = mergeQueueAdds(plan, [add('M1-1212-P'), add('M1-1212-Q'), add('M3-1212-C')]).changes.slice(3);
+    assert.deepEqual(out.map((c) => [c.item, c.from, c.to, c.kyu_quote]), [['M3-1212-C', '새로', '바로 발부', '고쳐줘']]);
+  });
+  it('원장 대사의 첫 Kyu 인용만', () => {
+    assert.equal(firstKyuQuote('M1\n원장 대사: 감사 "x" · Kyu 08:55 — "할일도 안 됨 · 고쳐줘" · 오케 "y"'), '할일도 안 됨 · 고쳐줘');
+    assert.equal(firstKyuQuote('M1\n원장 대사: 없음'), ''); assert.equal(firstKyuQuote(null), '');
+  });
+  it('Kyu 할 일: 요구가 모두 닫혔을 때만 숨김', () => {
+    const t = (title, ...req_ids) => ({ kind: '실기', title, req_ids });
+    const plan = { ...PLAN, kyu_todo: [t('닫힘', 'R001', 'R002'), t('섞임', 'R001', 'R003'), t('요구 없음'), t('모르는 요구', 'R999')] };
+    const reqs = [req('R001', { state_manual: '완료' }), req('R002', { state_manual: '동결' }), req('R003', { state_manual: '실기' })];
+    assert.deepEqual(hideClosedTodos(plan, reqs).kyu_todo.map((x) => x.title), ['섞임', '요구 없음', '모르는 요구']);
+  });
+  it('오케 보유: 적힌 ID 가 모두 끝나야 충족 · 머지 대기는 머지만 · Kyu 행동 대기는 그대로', () => {
+    const met = (waiting_for) => !!markMetConditions({ ...PLAN, held: [{ title: 'x', waiting_for }] }, { isDone: (id) => id === 'M3-1212-B', mergedIds: new Set(['M1-1212-E']) }).held[0].met;
+    assert.ok(met('M3-1212-B 가 PR 을 열면')); assert.ok(met('M1-1212-E 가 머지되면')); assert.ok(met('M3-1212-B · M1-1212-E 끝나면'));
+    assert.ok(!met('M3-1212-B · M3-1212-C 끝나면')); assert.ok(!met('M3-1212-B 가 머지되면'));
+    assert.ok(!met('M1-1212-E 머지되고 Kyu 가 실기를 끝내면')); assert.ok(!met('토요일(12-12) 저녁')); assert.ok(!met(undefined));
+    const l = renderMain(model({ plan: { ...PLAN, held: [{ title: 'x', hub: 'm1', order: 1, req_ids: [], waiting_for: 'M3-1212-B 가 PR 을 열면', met: true }] } }), { W: 130 }).find((x) => x.includes('조건 이미 충족 — 오케 갱신 필요'));
+    assert.match(l, /\x1b\[33m┊◌/);
+  });
+  it('계획이 마지막 queue 커밋보다 오래되면 나이를 낸다', () => {
+    assert.equal(planStaleMin({ updated_at: at(42) }, at(3), NOW), 42);
+    assert.equal(planStaleMin({ updated_at: at(2) }, at(3), NOW), null); assert.equal(planStaleMin({ updated_at: null }, at(3), NOW), null);
+  });
+  it('러너 줄: 같으면 없음 · 지금 main 파일이 떨어졌으면 막힘 · 아니면 대기', () => {
+    const runner = { version: 'v8.11.9', sha: 'a' };
+    assert.equal(runnerUpdateNote('v8.11.9', { runner }, true), null); assert.equal(runnerUpdateNote(null, { runner }, true), null);
+    assert.equal(runnerUpdateNote('v8.11.7', { runner, blocked: { sha: 'a' } }, true).text, '→ v8.11.9 막힘(시험 실패)');
+    assert.equal(runnerUpdateNote('v8.11.7', { runner, blocked: { sha: '옛것' } }, true).text, '→ v8.11.9 대기(허브 사용 중)');
+    assert.equal(runnerUpdateNote('v8.11.7', { runner, blocked: null }, false).text, '→ v8.11.9 대기(곧 설치)');
+  });
+  it('origin/main 기록에서 사실을 읽는다 · 같은 커밋이면 다시 안 읽는다', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'facts-'));
+    const g = (args, env = {}) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } });
+    g(['init', '-q', '-b', 'main']);
+    for (const d of ['queue/m3', 'queue/t0', 'scripts', 'events']) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, 'queue/m3/M3-1212-C.md'), 'M3-1212-C\n원장 대사: Kyu "한글 인용"\n'); writeFileSync(join(dir, 'queue/t0/T0-1212-A.md'), 'x');
+    const src = "const RUNNER_VERSION = 'v9.1.0';\n";
+    writeFileSync(join(dir, 'scripts/hub-runner-install.sh'), 'TARGET_RUNNER="${TARGET:-hub-runner-v9.1.mjs}"\n'); writeFileSync(join(dir, 'scripts/hub-runner-v9.1.mjs'), src);
+    const sha = createHash('sha256').update(src).digest('hex');
+    writeFileSync(join(dir, 'events/runner-selfupdate-blocked-2026-12-12T01-37-23-956Z.md'), `러너: v9.0.0\n사유: preflight 실패 · stage=selftest:--selftest-abc\n원 sha: ${sha}\n`);
+    g(['add', '.']); g(['commit', '-qm', 'fix: M3-1212-B — 고침 (#9)']); g(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    const f = readRelayFacts(dir);
+    assert.deepEqual(f.queueAdds.map((q) => [q.id, q.hub, q.quote]), [['M3-1212-C', 'm3', '한글 인용']]);
+    assert.ok(f.queueAt); assert.ok(f.mergedIds.has('M3-1212-B')); assert.deepEqual(f.runner, { version: 'v9.1.0', sha });
+    assert.deepEqual([f.blocked.test, f.blocked.version, f.blocked.atMs], ['abc', 'v9.0.0', Date.parse('2026-12-12T01:37:23.956Z')]);
+    assert.match(runnerUpdateNote('v9.0.0', f, false).text, /막힘/);
+    assert.equal(readRelayFacts(dir), f);
+    const none = readRelayFacts(mkdtempSync(join(tmpdir(), 'nogit-')));
+    assert.deepEqual([none.queueAdds, none.queueAt, none.runner, none.blocked], [[], null, null, null]);
+  });
+  it('plan.json 의 "1번째 → 2번째" · reorder 를 올림/밀림으로 읽는다', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reorder-'));
+    const r = readPlan(dir, { gitShow: () => JSON.stringify({ ...PLAN, changes: [{ at: at(1), hub: 'm1', item: 'A', from: '1번째', to: '2번째', kind: 'reorder' }] }) });
+    assert.deepEqual(r.errors, []); assert.deepEqual([r.plan.changes[0].from, r.plan.changes[0].to, r.plan.changes[0].kind], [1, 2, 'down']);
   });
 });

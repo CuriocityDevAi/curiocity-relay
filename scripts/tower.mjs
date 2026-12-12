@@ -59,6 +59,7 @@ import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _Q
 import { collectReqsData, renderUnifiedReqRow, SPINNER_WAIT_STEPS } from './watch/reqs-view.mjs';
 // v1.50 (M1-1212-E): 개편 4판 — 계획 파일 · 보관함 · 화면.
 import { appendRequest, applyRequests, applyRequestsToFile, makeRequest, parseExpectedMin, readPlan, readRequests } from './watch/plan.mjs';
+import { hideClosedTodos, markMetConditions, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote } from './watch/plan-freshness.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
@@ -67,7 +68,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.50';
+const CI_WATCH_VERSION = '1.51';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -2189,11 +2190,29 @@ function readClaimFile(id) {
   try { return JSON.parse(readFileSync(join(PATHS.claims, `${id}.json`), 'utf8')); } catch { return null; }
 }
 
+// 경보 종류 → 문제 표의 "어디"
+const PROBLEM_WHERE = [
+  [/^main_ci/, 'main CI'], [/^imac/, 'iMac CI'], [/^(ci|pr|lint|e2e)/, 'CI'],
+  [/^(heartbeat|needs_human|git_|err_|unclaimed)/, 'Air 러너'],
+];
+const BLOCKED_WHO = { kyu: 'Kyu', oke: '오케' };
+
+function toProblem(a) {
+  const level = a.severity === 'yellow' ? 'yellow' : 'red';
+  if (a.type === 'claim_blocked') return { msg: `${a.id} 막힘 — ${a.why}`, where: `${a.hub || '?'} 허브`, atMs: a.atMs, who: BLOCKED_WHO[a.who] || a.who, level };
+  return { msg: a.msg || a.detail || '', where: PROBLEM_WHERE.find(([re]) => re.test(a.type || ''))?.[1], level };
+}
+
 /** collectData() 결과 + 계획·감사 파일 → 4판 화면 모델. p/x 뒤에도 다시 부른다(네트워크 없음). */
 function buildV4Model(data) {
   const nowMs = Date.now();
   const { plan: basePlan, errors } = readPlan(REPO_ROOT);
-  const plan = applyRequests(basePlan, readRequests());
+  const facts = readRelayFacts(REPO_ROOT);
+  const claims = new Map((getGhTruth().claims || []).map(c => [c.id, c]));
+  const isDone = id => (claims.get(id) || readClaimFile(id))?.state === 'done';
+  let plan = mergeQueueAdds(applyRequests(basePlan, readRequests()), facts.queueAdds);
+  plan = hideClosedTodos(plan, data.reqsData?.reqs || []);
+  plan = markMetConditions(plan, { isDone, mergedIds: facts.mergedIds });
 
   const queueIds = new Set();
   const running = {};
@@ -2222,12 +2241,14 @@ function buildV4Model(data) {
   const archive = buildArchive({ reqs: data.reqsData?.reqs || [], audit: readAudit(REPO_ROOT), plan, inProgressReqIds, nowMs });
 
   // 주의 구역을 없앤 대신 문제는 머리 ■문제 N → 상세 화면에 모은다.
+  const update = runnerUpdateNote(data.airJudge?.version, facts, Object.keys(running).length > 0);
   const problems = [
-    ...[...(data.runnerAlerts || []), ...(data.ciAlerts || [])].map(a => ({ msg: a.msg || a.detail || '', level: a.severity === 'yellow' ? 'yellow' : 'red' })),
-    ...hubs.filter(h => h.issued.some(x => x.stuck)).map(h => ({ msg: `${h.hub} 비어 있는데 발부된 일감을 안 가져감 — 러너 확인`, level: 'red' })),
-    ...errors.map(e => ({ msg: `오케 계획 파일: ${e}`, level: 'yellow' })),
-    ...(data.reqsData?.ok === false ? [{ msg: `요구 ${data.reqsData.reason}`, level: 'yellow' }] : []),
-    ...[...new Set((data.pipelinePrompts || []).map(c => c.unregisteredRepo).filter(Boolean))].map(n => ({ msg: `미등록 리포 ${n} — runner-config.json ci_watch.search_repos 에 추가 필요`, level: 'yellow' })),
+    ...(update?.blocked ? [{ msg: `러너 새 버전 ${facts.runner.version} 설치가 시험 실패로 막힘 — ${update.blocked.test}`, where: 'Air 러너', atMs: update.blocked.atMs, level: 'red' }] : []),
+    ...[...(data.runnerAlerts || []), ...(data.ciAlerts || [])].map(toProblem),
+    ...hubs.filter(h => h.issued.some(x => x.stuck)).map(h => ({ msg: `${h.hub} 비어 있는데 발부된 일감을 안 가져감 — 러너 확인`, where: `${h.hub} 허브`, level: 'red' })),
+    ...errors.map(e => ({ msg: `오케 계획 파일: ${e}`, where: 'plan.json', level: 'yellow' })),
+    ...(data.reqsData?.ok === false ? [{ msg: `요구 ${data.reqsData.reason}`, where: '요구 원장', level: 'yellow' }] : []),
+    ...[...new Set((data.pipelinePrompts || []).map(c => c.unregisteredRepo).filter(Boolean))].map(n => ({ msg: `미등록 리포 ${n} — runner-config.json ci_watch.search_repos 에 추가 필요`, where: 'runner-config', level: 'yellow' })),
   ];
 
   // 바뀐 순서 화면용 — 일감 ID → 쉬운 이름 (끝나서 허브 큐에 없는 것도)
@@ -2240,13 +2261,15 @@ function buildV4Model(data) {
 
   const j = data.airJudge;
   const hb = j?.hbAgeMin != null ? `${j.hbAgeMin}분 전` : '?';
+  const ver = `${j?.version || '?'}${update ? ` ${update.level === 'red' ? '\x1b[31m' : '\x1b[33m'}${update.text}\x1b[0m ·` : ''}`;
   const runnerStr = !j || j.state === 'unknown'
-    ? `runner ${j?.version || '?'} \x1b[33m${j?.label || '확인 불가'}\x1b[0m`
-    : `runner ${j.version || '?'} ${j.state === 'stale' ? `\x1b[31m응답 ${hb}\x1b[0m` : hb}`;
+    ? `runner ${ver} \x1b[33m${j?.label || '확인 불가'}\x1b[0m`
+    : `runner ${ver} ${j.state === 'stale' ? `\x1b[31m응답 ${hb}\x1b[0m` : hb}`;
 
   return {
     nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr,
     sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
+    planStaleMin: planStaleMin(plan, facts.queueAt, nowMs), queueAt: facts.queueAt,
     plan, hubs, archive, problems, titles, promptsByReqId, ciData: data,
   };
 }
