@@ -7,7 +7,7 @@
 
 | 항목 | 규칙 | 근거 |
 |---|---|---|
-| 적립 조건 | 결제 **성공(paid)** AND 번호 **확인(confirmed)** AND 주문당 **1회** | 11-25 17:23 (`ledger/decision-cd-pos-sync-flow-20261125.md:12`) · 11-15 (`ledger/decision-loyalty-20261114.md:39`) |
+| 적립 조건 | 결제 **성공(paid)** AND 번호 **확인(confirmed)** AND 주문당 **1회** AND 손님에게 **전화번호 있음**(§1.4 · 모든 경로) | 11-25 17:23 (`ledger/decision-cd-pos-sync-flow-20261125.md:12`) · 11-15 (`ledger/decision-loyalty-20261114.md:39`) |
 | 회수(환불) | 환불 시 **자동 회수** · 0 바닥 | 11-16 Q2 (`ledger/handoff-20261116.md`) · M2-1116-D 구현 |
 | Re-enter A→B 교체 | **A 적립 회수 + B 적립** · 11-17 회수 규칙 재사용 · 한 트랜잭션 · 멱등 | 11-18 (`ledger/decision-cd-ask-phone-20261118.md:13`) · 11-26 (`ledger/decision-kyu-4q-20261126.md:8`) · M0-1126-P 진행 중 |
 | Re-enter 취소/건너뜀 | **A 그대로** (회수 없음) | 11-18 + #459 ⑤⑥ 보존 |
@@ -29,8 +29,8 @@
 ### 1.2 규칙
 
 - 적립 trigger = `payment_phase = paid` ∧ `customer_flow.state = confirmed`. 어느 한쪽이라도 아니면 적립 없음.
-- **전화번호 없는 고객(POS 게스트)은 적립 대상이 아니다.** POS 는 모든 주문을 번호 없는 공용 게스트 고객으로 만들기 때문에, 결제만 되고 번호 확인이 없으면 장부 거래도 주문의 적립 표시도 남기지 않는다. 나중에 번호가 연결되면 그때 손님에게 첫 적립한다 (진단 `m1/M1-1212-J-report.md` · 구현 storeport PR #552).
-- **[결정 대기 · Kyu]** 점원이 **결제 전에** 붙인 전화 손님은 손님 화면 확인이 없어도 "확인"으로 인정해 적립한다 — 현행 동작이며 storeport PR #552 도 유지한다. Kyu 확정 전까지 규칙이 아니라 현재 상태의 기록이다.
+- **전화번호 없는 고객은 어느 경로에서도 적립하지 않는다** (POS 게스트 포함 · 정의와 경로 = §1.4). `earn.ts:260-272`
+- **[결정 대기 · Kyu]** 점원이 **결제 전에** 붙인 전화 손님은 손님 화면 확인이 없어도(손님 흐름 상태가 비어 있음) 적립한다 — 현행 동작(`loyalty-earn-on-paid.ts:163-170`). 12-12 결정 ⑤ 는 전화번호 유무만 정했고 이 항목은 정하지 않았다. Kyu 확정 전까지 규칙이 아니라 현재 상태의 기록이다.
 - **주문당 1회**. 같은 번호로 다시 confirm 해도 **이중 적립 없음**.
 - 적립액 = `(실결제 — store credit 사용분) × 적립률(Admin)`. 적립률·최소 사용 금액·소멸 기간 모두 Admin 설정 (`ledger/decision-loyalty-20261114.md:21`).
 - 영수증 표기: `Subtotal → PB1 → TOTAL → Store credit −X → Cash/QRIS 잔액 → Credit earned → Credit balance` (`ledger/decision-loyalty-20261114.md:39`).
@@ -39,6 +39,70 @@
 
 - 서버 적립 trigger — `storeport/apps/commerce-core/src/modules/customer_flow/*` (customer-flow orchestrator의 confirm 경로) · `loyalty` 플러그인 (`@medusajs/loyalty-plugin` 재사용 · `ledger/decision-loyalty-20261114.md:12`).
 - CD 적립 패널 — `storeport/apps/customer-display/src/components/cd-sync/EarnedPanel.tsx:23,32` (testID: `earned-panel` · `earned-amount`) · selector 선택 = `storeport/apps/customer-display/src/lib/cd-screen-selector.ts:60` (`confirmed + paid → earned`).
+
+### 1.4 "전화번호 있음"의 뜻 · 적용 경로 · 나중 연결
+
+근거 코드는 storeport `main` 의 #552 머지 커밋 `c1f8413` 기준 · `파일:줄` 의 파일은 아래 경로(모두 `apps/commerce-core/src/` 밑).
+`earn.ts` = `lib/loyalty/earn.ts` · `phone-id.ts` = `lib/phone-id.ts` · `link-customer-order.ts` = `lib/link-customer-order.ts` · `loyalty-earn-on-paid.ts` = `subscribers/loyalty-earn-on-paid.ts`
+
+**Kyu 결정 (2026-12-12 20:38 WIB · `ledger/decision-kyu-answers-20261212-2038.md`)**
+
+> ⑤ 전화번호 없는 고객은 어느 경로에서도 포인트를 안 쌓을까? A
+
+#### 정의
+
+주문의 고객이 아래 **둘 중 하나**면 "전화번호 있음"이다.
+
+1. 고객의 `metadata.phone_e164` 에 값이 있다. 이 값은 **다시 검사하지 않는다**. `earn.ts:118`
+2. 1 이 아니면, 고객의 `phone` 칸이 있고 번호 정규화(`normalizePhone`)를 통과한다. `earn.ts:119`
+
+고객 기록을 찾지 못하면 "없음"이다. `earn.ts:113-117`
+
+정규화를 통과하는 조건 (인도네시아 휴대폰만):
+
+- 빈칸 · `-` · `(` · `)` · `.` · `+` 를 지운 뒤 숫자만 남아야 한다. `phone-id.ts:30-38`
+- 앞의 `0062` 는 `62` 로, `620…` 는 `62…` 로 바꾼다. `phone-id.ts:40-44`
+- `+62` 로 시작하거나, `62` 로 시작하고 11자리 이상이면 `0…` 으로 바꾼다. `0` 으로 시작하면 그대로 둔다. 그 밖은 탈락. `phone-id.ts:46-56`
+- 바꾼 결과가 `08` 로 시작하고 10~13자리여야 한다. `phone-id.ts:58-67`
+
+예시 (리뷰 R0-1212-O 가 실제 API 로 잰 표 · `r0/R0-1212-O-report.md`. 규칙의 정본은 위 코드):
+
+| 고객의 번호 | 판정 | Rp 32,000 · 1% 적립 |
+|---|---|---|
+| `08…` · `62 812-…` · `0062…` | 있음 | +320 |
+| 이메일만 | 없음 | 0 |
+| `+65…` (해외) | 없음 | 0 |
+| `021…` (유선) | 없음 | 0 |
+| `8123…` (앞 0 없음) | 없음 | 0 |
+
+**알려진 한계:** 해외 번호 손님은 적립되지 않는다 — 의도된 동작이며, 바꾸려면 Kyu 결정이 필요하다. `phone-id.ts:46-60`
+
+#### 적용 경로 — 전부
+
+적립은 주문 출처를 보지 않는 공용 함수 `earnForOrder` 하나를 지나고, 번호 검사는 그 안에 있다. `earn.ts:157-165` · `earn.ts:262`
+
+| 경로 | 적립을 부르는 곳 |
+|---|---|
+| POS 결제 | 결제 capture 이벤트 `payment.captured` — `loyalty-earn-on-paid.ts:172-175` · `loyalty-earn-on-paid.ts:219-220` |
+| Admin 주문 (draft → convert → mark-as-paid) | 같은 이벤트 |
+| 온라인 카트 (`/store/carts/:id/complete` → capture) | 같은 이벤트 |
+| 결제 뒤 번호 연결 (POS · 손님 화면) | `link-customer-order.ts:511-535` |
+
+- 손님 화면 "확인"이 적립을 막는 것은 주문 스냅샷의 손님 흐름 상태가 **있고** `confirmed` 가 아닐 때뿐이다. 스냅샷이나 상태가 없으면(예: Admin · 온라인 주문) 확인 없이 `earnForOrder` 로 간다 — 현행 코드의 동작이다. `loyalty-earn-on-paid.ts:147-170`
+- 현재 리포의 Wing(온라인)은 첫 화면뿐이라 온라인 주문을 만드는 앱이 없다. Admin 주문은 지금도 만들 수 있다 (R0-1212-O).
+
+#### "나중에 연결되면 첫 적립"의 성립 조건
+
+번호 없는 상태의 결제는 적립 계좌 · 장부 거래 · 주문의 적립 표시를 남기지 않는다(`earn.ts:260-272`). 그래서 나중 연결이 첫 적립이 되는데, 아래를 **모두** 만족할 때만이다.
+
+1. 입력한 번호가 정규화를 통과한다. `link-customer-order.ts:195-203`
+2. 주문에 `metadata.receipt_no` 가 있다. 없으면 고객만 바뀌고 **적립은 하지 않는다**. `link-customer-order.ts:223` · `link-customer-order.ts:511-513`
+   - 이 값을 주문에 쓰는 곳은 POS 결제(`api/admin/pos/orders/[id]/tenders/route.ts:1774-1780`)와 Xendit webhook(`api/hooks/payment/xendit/route.ts:805-817`)이다. **Admin · 온라인 주문에는 없어서**, 번호 없이 결제된 뒤 이 연결 함수로 번호를 붙여도 적립되지 않는다.
+   - POS 주문도 이 값이 지워지는 결함이 진단돼 있다 (`m1/M1-1212-K-report.md`).
+3. "늦은 연결"(주문 조회 화면에서 연결 · 또는 주문 생성 10분 초과)이면 **주문 생성일이 오늘(WIB)** 이고 매니저 PIN 이 맞아야 한다. `link-customer-order.ts:229-295`
+4. 연결 가능 시간이 안 끝났다: 주문의 최신 스냅샷 `link_open_until` 이 지났으면 거절(409). 스냅샷이나 값이 없으면 이 검사는 통과한다. `link-customer-order.ts:298-329`
+   - 시한 = 결제일의 마감 시각(값이 안 넘어오면 22:00 WIB · 이미 지난 뒤의 결제면 23:59). `modules/register_session/lifecycle.ts:514-532`
+5. 적립 기능이 켜져 있다. `earn.ts:197-208`
 
 ---
 
@@ -143,3 +207,4 @@
 - 2026-11-18: 입구 A(PIN 없음) + 입구 B(PIN 필수) + 나중 연결 "같은 날" 제한 · PIN 서버 기록 · Admin 조회 (`ledger/decision-cd-ask-phone-20261118.md`).
 - 2026-11-25: 적립 조건 = paid ∧ confirmed · 실패 시 "결제 실패" 메시지 (`ledger/decision-cd-pos-sync-flow-20261125.md:12`).
 - 2026-11-26 22:03: Re-enter A→B 이동 Kyu "응 동의" → M0-1126-P (`ledger/decision-kyu-4q-20261126.md:8`).
+- 2026-12-12 20:38: 전화번호 없는 고객은 모든 경로에서 적립 없음 (Kyu 결정 ⑤ A · `ledger/decision-kyu-answers-20261212-2038.md` · storeport #552 `c1f8413`).
