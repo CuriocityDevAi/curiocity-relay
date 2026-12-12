@@ -14,13 +14,13 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { ensureBaseSeed } from "../../integration-tests/pos/helpers";
 
-// M0-1212-A: 시험 상품 사진. sim-boot-storeport.sh 가 SIM_SEED_IMG_DIR 로 img/ 경로를 넘긴다.
+// M0-1212-A/B: 시험 상품 사진(실제 사진 · CC0 · 출처 seed/img/SOURCES.md). sim-boot-storeport.sh 가 SIM_SEED_IMG_DIR 로 img/ 경로를 넘긴다.
 //   data URI 로 박아 출처(https 상시 주소 · 로컬 sim-try) 무관하게 열리게 한다.
 function seedImage(slug: string): { thumbnail: string; images: { url: string }[] } {
   const dir = process.env.SIM_SEED_IMG_DIR;
   if (!dir) throw new Error("[idr-seed] SIM_SEED_IMG_DIR 미설정");
-  const svg = fs.readFileSync(path.join(dir, `${slug}.svg`));
-  const url = `data:image/svg+xml;base64,${svg.toString("base64")}`;
+  const img = fs.readFileSync(path.join(dir, `${slug}.jpg`));
+  const url = `data:image/jpeg;base64,${img.toString("base64")}`;
   return { thumbnail: url, images: [{ url }] };
 }
 

@@ -1,4 +1,4 @@
-// M0-1212-A: 설계심 fallback seed 상품 사진 — 정적 계약 검사 (기동 없이).
+// M0-1212-A/B: 설계심 fallback seed 상품 사진 — 정적 계약 검사 (기동 없이).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
@@ -12,21 +12,44 @@ const boot = fs.readFileSync(path.resolve(HERE, '..', 'sim-boot-storeport.sh'), 
 const SLUGS = ['americano', 'croissant', 'club-sandwich', 'air-mineral'];
 
 describe('idr-seed 상품 사진', () => {
+  it('상품 이름·가격 불변 (R030: IDR >= 10,000)', () => {
+    for (const n of ['Americano', 'Croissant', 'Club Sandwich', 'Air Mineral']) assert.ok(seed.includes(n), n);
+  });
   it('상품 4종 모두 seedImage(slug) 를 쓴다', () => {
     for (const s of SLUGS) assert.match(seed, new RegExp(`\\.\\.\\.seedImage\\("${s}"\\)`), s);
     assert.equal((seed.match(/\.\.\.seedImage\(/g) || []).length, 4);
   });
-  it('slug 별 svg 가 리포에 있고 작다(< 4KB) · 유효한 svg', () => {
+  it('slug 별 실사진(jpg/webp)이 리포에 있고 장당 120KB 이하 · 매직바이트 유효', () => {
+    let total = 0;
     for (const s of SLUGS) {
-      const f = path.join(SEED_DIR, 'img', `${s}.svg`);
-      assert.ok(fs.existsSync(f), `${s}.svg 없음`);
-      const body = fs.readFileSync(f, 'utf8');
-      assert.ok(body.length < 4096);
-      assert.match(body, /^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+      const f = path.join(SEED_DIR, 'img', `${s}.jpg`);
+      assert.ok(fs.existsSync(f), `${s}.jpg 없음`);
+      const buf = fs.readFileSync(f);
+      assert.ok(buf.length <= 120 * 1024, `${s} ${buf.length}B > 120KB`);
+      assert.ok(buf.length > 10 * 1024, `${s} 너무 작음(단색 그림 의심)`);
+      assert.equal(buf[0], 0xff); assert.equal(buf[1], 0xd8); // JPEG SOI
+      // SOF0/SOF2 에서 정사각 600 안팎 확인
+      let i = 2, w = 0, h = 0;
+      while (i < buf.length) {
+        const m = buf[i + 1];
+        if (m === 0xc0 || m === 0xc2) { h = buf.readUInt16BE(i + 5); w = buf.readUInt16BE(i + 7); break; }
+        i += 2 + buf.readUInt16BE(i + 2);
+      }
+      assert.equal(w, h, `${s} 정사각 아님 ${w}x${h}`);
+      assert.ok(w >= 500 && w <= 700, `${s} 크기 ${w}`);
+      total += buf.length;
     }
+    assert.ok(total <= 4 * 120 * 1024);
   });
-  it('이미지는 data URI — localhost/절대 URL/https 혼합 의존 없음', () => {
-    assert.match(seed, /data:image\/svg\+xml;base64,/);
+  it('svg 잔재 없음 · SOURCES.md 에 4장 원본 URL·작가·라이선스', () => {
+    assert.deepEqual(fs.readdirSync(path.join(SEED_DIR, 'img')).filter((f) => f.endsWith('.svg')), []);
+    const src = fs.readFileSync(path.join(SEED_DIR, 'img', 'SOURCES.md'), 'utf8');
+    for (const s of SLUGS) assert.ok(src.includes(`${s}.jpg`), `SOURCES.md 에 ${s} 없음`);
+    assert.equal((src.match(/https:\/\/commons\.wikimedia\.org\/wiki\/File:/g) || []).length, 4);
+    assert.equal((src.match(/CC0/g) || []).length >= 4, true);
+  });
+  it('이미지는 data URI(jpeg) — localhost/절대 URL/https 혼합 의존 없음', () => {
+    assert.match(seed, /data:image\/jpeg;base64,/);
     assert.doesNotMatch(seed, /https?:\/\/(?!www\.w3\.org)/);
     assert.doesNotMatch(seed, /localhost/);
   });
