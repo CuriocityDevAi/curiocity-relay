@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-12T16:39:42Z",
+  "ts": "2026-12-12T16:45:17Z",
   "uptime": {
-    "uptime_secs": 179274,
-    "load_1": 3.86,
-    "load_5": 4.35,
-    "load_15": 3.64
+    "uptime_secs": 179609,
+    "load_1": 1.99,
+    "load_5": 3.37,
+    "load_15": 3.45
   },
   "memory": {
-    "free_pct": 45,
+    "free_pct": 56,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -31,21 +31,11 @@
         "head_ref": "",
         "event_name": "push",
         "started_at": "2026-12-12T16:26:07Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "M0-1212-K",
-        "event_name": "pull_request",
-        "pr": "352",
-        "started_at": "2026-12-12T16:34:40Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 144,
+    "latency_ms": 217,
     "reachable": true
   },
   "netspeed": {
