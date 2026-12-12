@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>응답 도착 — 전후 화면</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1c1c1a}
+button{font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<!-- 시안 정적 사본: 브라우저(Playwright)로 열어 스크린샷을 찍어 그림으로 대조할 것. 원본 = Reply.dc.html -->
+<div style="width: 1320px; height: 940px; box-sizing: border-box; padding: 24px 28px; background: #f4f4f1; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 12px">
+    <div style="font-size: 18px; font-weight: 700">말풍선</div>
+    <div style="font-size: 13px; padding: 6px 12px; border-radius: 999px; background: #fff3c4; border: 1px solid #c79a00; color: #5c4500; font-weight: 600">확인해줘 2</div>
+    <div style="font-size: 13px; color: #55544e">자유 테스트를 계속하다가 여기로 돌아오면 돼요. 답은 말풍선 밑에 쌓여요.</div>
+    <div style="flex-grow: 1"></div>
+    <button style="font-size: 13px; padding: 7px 12px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">말풍선 켜짐</button>
+  </div>
+
+  <div style="display: flex; gap: 16px; flex-grow: 1; min-height: 0">
+    <div style="flex: 1.25 1 0; background: #fff; border: 1px solid #d6d5ce; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <div style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #b3261e; color: #fff; font-weight: 700">틀림</div>
+        <div style="font-size: 13px; font-weight: 700">단계 17 · 손님 화면 · 본인 확인 · Current balance 박스</div>
+        <div style="flex-grow: 1"></div>
+        <div style="font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #fff3c4; color: #5c4500; font-weight: 700">확인해줘</div>
+      </div>
+      <div style="font-size: 14px; line-height: 1.5">"Rp 0 으로 보여. 쌓여야 하는 포인트가 나오지 않는 문제가 있음."</div>
+      <div style="font-size: 13px"><span style="font-weight: 700; color: #1f5c2e">정답</span> · [Kyu 가 적은 기대값]</div>
+
+      <div style="border: 2px solid #1f3fae; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <div style="font-size: 13px; font-weight: 700; color: #1f3fae">응답 1</div>
+          <div style="font-size: 12px; color: #55544e">고침 · 기계가 같은 경로를 다시 걸음 · 17단계 모두 통과</div>
+        </div>
+        <div style="font-size: 13px; line-height: 1.5"><span style="font-weight: 700">원인 한 줄</span> · [진단 결과가 여기에 한 줄로]</div>
+        <div style="display: flex; gap: 14px; align-items: stretch">
+          <div style="flex: 1 1 0; background: #fffdf5; border: 1px solid #e2e1da; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+            <div style="font-size: 12px; font-weight: 700; color: #8f1d17">고치기 전</div>
+            <div style="font-size: 15px; font-weight: 700">Is this you?</div>
+            <div style="background: #fbe9a6; border-radius: 8px; padding: 10px; outline: 2px solid #b3261e"><div style="font-size: 11px; color: #5c4500">Current balance</div><div style="font-size: 20px; font-weight: 700">Rp 0</div></div>
+          </div>
+          <div style="display: flex; align-items: center; font-size: 20px; color: #55544e">→</div>
+          <div style="flex: 1 1 0; background: #fffdf5; border: 1px solid #e2e1da; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+            <div style="font-size: 12px; font-weight: 700; color: #1f5c2e">고친 뒤 · 정답과 일치</div>
+            <div style="font-size: 15px; font-weight: 700">Is this you?</div>
+            <div style="background: #fbe9a6; border-radius: 8px; padding: 10px; outline: 2px solid #2f6b3a"><div style="font-size: 11px; color: #5c4500">Current balance</div><div style="font-size: 20px; font-weight: 700">[기대값]</div></div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center">
+          <button style="font-size: 14px; padding: 10px 16px; border: 1px solid #234f2b; border-radius: 8px; background: #2f6b3a; color: #fff; font-weight: 700">✓ 맞아 — 통과 정답지로 올리기</button>
+          <button style="font-size: 14px; padding: 10px 16px; border: 1px solid #8f1d17; border-radius: 8px; background: #fff; color: #8f1d17; font-weight: 700">✕ 아직 틀림 — 말 더하기</button>
+          <div style="flex-grow: 1"></div>
+          <button style="font-size: 13px; padding: 8px 12px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">이 경로 직접 다시 걷기</button>
+        </div>
+        <div style="font-size: 12px; color: #55544e; line-height: 1.5">✓ 를 누르면 이 경로가 통과 정답지가 되고, 앞으로 PR 마다 자동으로 다시 걸어요. 다시 걸어서 승인할 필요가 없어요. ✕ 를 누르면 응답 2가 아래에 쌓여요.</div>
+      </div>
+    </div>
+
+    <div style="flex: 1 1 0; display: flex; flex-direction: column; gap: 16px">
+      <div style="background: #fff; border: 1px solid #d6d5ce; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <div style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #1f3fae; color: #fff; font-weight: 700">화면 바꾸기</div>
+          <div style="font-size: 13px; font-weight: 700">[화면 제안을 요청한 말풍선의 대상]</div>
+          <div style="flex-grow: 1"></div>
+          <div style="font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #fff3c4; color: #5c4500; font-weight: 700">확인해줘</div>
+        </div>
+        <div style="font-size: 14px; line-height: 1.5; color: #55544e">[Kyu 가 적은 바꾸고 싶은 점]</div>
+        <div style="display: flex; gap: 12px">
+          <div style="flex: 1 1 0; border: 1px solid #c9c8c1; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px">
+            <div style="font-size: 13px; font-weight: 700">제안 1</div>
+            <div style="height: 96px; border-radius: 8px; background: #ecebe6; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #55544e">눌러볼 수 있는 시안</div>
+            <div style="display: flex; gap: 6px"><button style="flex: 1 1 0; font-size: 13px; padding: 8px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">눌러보기</button><button style="flex: 1 1 0; font-size: 13px; padding: 8px; border: 1px solid #16307f; border-radius: 8px; background: #1f3fae; color: #fff; font-weight: 700">이걸로</button></div>
+          </div>
+          <div style="flex: 1 1 0; border: 1px solid #c9c8c1; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px">
+            <div style="font-size: 13px; font-weight: 700">제안 2</div>
+            <div style="height: 96px; border-radius: 8px; background: #ecebe6; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #55544e">눌러볼 수 있는 시안</div>
+            <div style="display: flex; gap: 6px"><button style="flex: 1 1 0; font-size: 13px; padding: 8px; border: 1px solid #c9c8c1; border-radius: 8px; background: #fff; color: #1c1c1a">눌러보기</button><button style="flex: 1 1 0; font-size: 13px; padding: 8px; border: 1px solid #16307f; border-radius: 8px; background: #1f3fae; color: #fff; font-weight: 700">이걸로</button></div>
+          </div>
+        </div>
+        <div style="font-size: 12px; color: #55544e; line-height: 1.5">시안 위에서도 Shift+클릭으로 말풍선을 달 수 있어요. "이걸로"를 고르면 실제 구현으로 넘어가고, 구현 뒤에는 왼쪽처럼 전후 화면으로 확인해요.</div>
+      </div>
+
+      <div style="background: #fff; border: 1px solid #d6d5ce; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <div style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #55544e; color: #fff; font-weight: 700">설계심 도구</div>
+          <div style="font-size: 13px; font-weight: 700">단계 19 · 손님 화면 · 본인 확인</div>
+          <div style="flex-grow: 1"></div>
+          <div style="font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #ecebe6; color: #55544e; font-weight: 700">작업 중</div>
+        </div>
+        <div style="font-size: 14px; line-height: 1.5">"정확하게 노란색 박스로 Current balance 라고 표기된 박스를 선택하고싶었는데, 안됐음."</div>
+        <div style="font-size: 12px; color: #55544e; line-height: 1.5">도구 문제는 제품 정답지에 섞지 않아요. 고쳐지면 "다시 해보기" 버튼만 생겨요.</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
