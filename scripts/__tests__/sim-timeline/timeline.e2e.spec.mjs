@@ -1,5 +1,7 @@
 // M3-1212-B — 설계심 타임라인: 실제 POS 조작 1번 = 단계 1개 · 설계심 조작 = 단계 0개.
 // 사전: sim-boot-storeport.sh(fallback_seed) + assemble + serve.mjs 가 SIM_PORT 에 떠 있어야 한다.
+// 실행: SIM_PORT=<포트> npx playwright test -c scripts/__tests__/sim-timeline (@playwright/test 필요).
+// 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 //   보내기 시험이 채널에 쓰므로 SIM_CHANNEL=off 또는 시험용 SIM_CHANNEL_REPO/DIR 로 띄울 것.
 import { test, expect } from '@playwright/test';
 
