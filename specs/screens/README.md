@@ -18,6 +18,7 @@ Kyu 17:14 원문:
 | [pos-payment-flow.md](./pos-payment-flow.md) | POS 로그인(LG) · Sell · Cart · Checkout · Cash/Card/QRIS · 나눠결제 · Payment successful + 공용 `POS-HDR-PHONE` 6상태 |
 | [pos-order-detail.md](./pos-order-detail.md) | POS Orders → 주문 상세(결제 완료 뒤 Link customer · V4-7 Phone entry) |
 | [customer-display.md](./customer-display.md) | 손님 화면(CD) 대기 · Order list · QRIS QR · 키패드 · First visit · Confirm · Earned · Failed · Skipped · Payment complete · 영수증 full/mini · 좌측 패널 |
+| [simulator.md](./simulator.md) | 설계심 — 종료 3버튼 · 실패 저장 · 말풍선 달기 · 대상 고르기 · 경로 목록 |
 
 ## ID 체계
 

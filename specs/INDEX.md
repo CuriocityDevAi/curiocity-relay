@@ -34,6 +34,7 @@
 | [screens/pos-order-detail.md](./screens/pos-order-detail.md) | POS Orders → 주문 상세 (결제 완료 뒤 Link customer · V4-7 Phone entry) |
 | [screens/customer-display.md](./screens/customer-display.md) | 손님 화면(CD) 대기 · Order list · QRIS QR · 키패드 · First visit · Confirm · Earned · Failed · Skipped · Payment complete · 영수증 full/mini · 좌측 패널 |
 | [screens/ci-watch.md](./screens/ci-watch.md) | 감시 화면 ci-watch — 머리줄 · 허브 큐 · CI 큐 표 · **진행 중 9단계 띠** · 오늘 완료 · 주의 |
+| [screens/simulator.md](./screens/simulator.md) | 설계심 — 종료 3버튼 · 실패로 종료 팝업 · 말풍선 달기(종류 3 · 정답) · 대상 고르기 · 경로 목록 |
 | [screens/README.md](./screens/README.md) | 화면 명세서 작성 규약 (ID 체계 · 갱신 절차 · 보존 테스트) |
 
 ## 결정 기록 (날짜별)
