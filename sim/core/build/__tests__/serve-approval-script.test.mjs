@@ -23,10 +23,10 @@ const made = new Set();
 
 const step = (n, testid, extra = {}) => ({ n, app: 'main', kind: 'click', testid, screen: 'main.' + testid, ...extra });
 const WALK = [step(1, 'start'), step(2, 'pay'), step(3, null, { selector: '[role="button"]:contains("Yes")' })];
-const value = (expected, over = {}) => ({ key: 'total', testid: 'total', app: 'main', label_ko: '합계', assert_type: 'exact', expected, visible: true, ...over });
-const answers = (amount = 'Rp 10', over = {}) => ({
+const value = (expected, more = {}) => ({ key: 'total', testid: 'total', app: 'main', label_ko: '합계', assert_type: 'exact', expected, visible: true, ...more });
+const answers = (amount = 'Rp 10', more = {}) => ({
   version: 1, path_id: 'MODEL-1', payment_mode: 'sandbox', locked_at: new Date().toISOString(),
-  steps: [{ n: 2, values: [value(amount)] }, { n: 3, values: [value(amount), value('', { testid: 'receipt', assert_type: 'visible' })] }], ...over,
+  steps: [{ n: 2, values: [value(amount)] }, { n: 3, values: [value(amount), value('', { testid: 'receipt', assert_type: 'visible' })] }], ...more,
 });
 async function post(url, body) {
   const r = await fetch(BASE + url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sim-token': TOKEN }, body: JSON.stringify(body) });
@@ -34,7 +34,7 @@ async function post(url, body) {
   if (reply.path_id) made.add(reply.path_id);
   return { status: r.status, ...reply };
 }
-const approve = (trace = WALK, expectedValues = answers(), over = {}) => post('/sim/approvals', { at: new Date().toISOString(), pathId: 'MODEL-1', version: 'code', trace, expectedValues, ...over });
+const approve = (trace = WALK, expectedValues = answers(), more = {}) => post('/sim/approvals', { at: new Date().toISOString(), pathId: 'MODEL-1', version: 'code', trace, expectedValues, ...more });
 const asked = async (id) => (await (await fetch(`${BASE}/sim/expected/${id}`)).json()).expected;
 
 let proc;
