@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-12T19:48:37.096Z",
+  "built_at": "2026-12-12T22:26:06.171Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T19:48:36.687Z"
+      "fetched_at": "2026-12-12T22:26:05.819Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T19:48:36.843Z"
+      "fetched_at": "2026-12-12T22:26:05.962Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6112,6 +6112,7 @@
                 "apps/commerce-core/src/modules/pin_audit/**",
                 "apps/commerce-core/src/admin/routes/manager-pin/**",
                 "apps/commerce-core/src/lib/link-customer-order.ts",
+                "apps/commerce-core/src/lib/order-lock.ts",
                 "apps/commerce-core/src/lib/fulfillment-cancel.ts",
                 "apps/commerce-core/src/workflows/pos-void/**",
                 "apps/commerce-core/src/workflows/_shared/**",
@@ -6259,6 +6260,7 @@
                 "apps/commerce-core/src/modules/register_session/lifecycle.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/order-snapshot.unit.spec.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/m0-1129-k-payment-locked.unit.spec.ts",
+                "apps/commerce-core/src/modules/register_session/__tests__/m2-1213-a-loyalty-off-auto-release.unit.spec.ts",
                 "apps/commerce-core/src/api/admin/pos/loyalty/sessions/snapshots/**",
                 "apps/commerce-core/src/api/admin/pos/registers/[id]/next-customer/route.ts",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/ask-phone-on-display/**",
@@ -6279,6 +6281,7 @@
                 "apps/commerce-core/integration-tests/pos/cd-parallel-pay.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-m0-1129-c-race.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-occupancy-server.spec.ts",
+                "apps/commerce-core/integration-tests/pos/loyalty-off-cd-auto-release.spec.ts",
                 "apps/commerce-core/integration-tests/pos/short-order-num.spec.ts",
                 "apps/commerce-core/integration-tests/loyalty/cd-snapshot-skip.spec.ts",
                 "apps/commerce-core/integration-tests/loyalty/cd-phone-partial.spec.ts",
@@ -6993,7 +6996,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T19:48:37.096Z"
+      "fetched_at": "2026-12-12T22:26:06.171Z"
     }
   ],
   "rollup": {
