@@ -141,7 +141,7 @@ test('안쪽 박스 선택 → 틀림 + 정답 → 실패로 종료 → 실패 �
   await expect(page.locator('.bc-screen')).toHaveText('번호 확인'); // 팝오버·타임라인과 같은 이름
   const numbers = await page.locator('.tl-box-step-n').allTextContents();
   expect(numbers.filter((n, i) => numbers.indexOf(n) !== i)).toEqual([]); // 같은 단계가 두 번 나오지 않는다
-  await expect(tid(page, 'end-note')).toContainText('말풍선이 1개 달려 있어 기본값이 "실패로 종료"예요');
+  await expect(tid(page, 'end-note')).toContainText('틀림 말풍선이 1개 있어 통과로 끝낼 수 없어요');
   await expect(tid(page, 'tl-flow')).toHaveText(/^판매 → 장바구니 → .*번호 입력 → (첫 방문 확인 → )?번호 확인 · 합계 /);
   await expect(tid(page, 'end-fail', 'default')).toBeVisible();
   await expect.poll(async () => (await shellState(page, 'bubbleShots'))[1]?.url).toBeTruthy();
@@ -360,6 +360,7 @@ test('화면 바꾸기·도구 말풍선만 있으면 지금처럼 통과할 수
 
 test('⌘A 로 승인을 걸어 둔 뒤 틀림을 달면 대기가 풀린다', async ({ page }) => {
   await oneStep(page);
+  await page.evaluate(() => document.activeElement?.blur()); // 방금 누른 앱 화면에서 포커스를 셸로
   await page.keyboard.press('Meta+a');
   expect(await shellState(page, 'armed')).toBe('approve');
   await addBubble(page, { text: '늦게 발견', on: detail() });
