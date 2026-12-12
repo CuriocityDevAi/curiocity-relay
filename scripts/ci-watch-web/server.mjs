@@ -16,6 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { renderLayout, spinnerChar } from '../watch/ci-watch-render.mjs';
+import { applyServerFetchDefault, getGhTruth } from '../watch/gh-truth.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TAILSCALE_IP = '100.82.115.70';
@@ -100,8 +101,23 @@ async function gitRefresh() {
 }
 
 // 시작 시 즉시 1회 + 30초 주기 갱신
-gitRefresh();
-setInterval(gitRefresh, GIT_REFRESH_MS);
+let _gitRefreshP = gitRefresh();
+setInterval(() => { _gitRefreshP = gitRefresh(); }, GIT_REFRESH_MS);
+
+// M1-1212-I: gitRefresh(30초)와 collectData(60초)가 같은 clone 에서 동시에 fetch 하면 한쪽이
+// "cannot lock ref" 로 실패한다 → 진행 중인 gitRefresh 를 먼저 기다린다 (최대 10초 · 화면 응답 보호).
+async function waitGitRefresh(maxMs = 10_000) {
+  let timer;
+  const cap = new Promise(r => { timer = setTimeout(r, maxMs); });
+  await Promise.race([_gitRefreshP.catch(() => {}), cap]);
+  clearTimeout(timer);
+}
+
+// M1-1212-I: 서버는 r 키가 없다 → GitHub 사본을 60초마다 다시 받는다 (터미널 tower 기본은 끔 그대로).
+const GH_FETCH_SEC = applyServerFetchDefault();
+console.log(`[ci-watch-web] GitHub 자동 fetch 간격 TOWER_GH_FETCH_SEC=${GH_FETCH_SEC}`);
+
+const isoOrNull = (ms) => (ms ? new Date(ms).toISOString() : null);
 
 const { collectData, buildSearchIndex, searchIndex: searchPrompts } = await import(join(HERE, '..', 'tower.mjs'));
 
@@ -352,9 +368,13 @@ async function getState() {
   const now = Date.now();
   if (cachedState && now - cachedAt < CACHE_MS) return cachedState;
   try {
+    await waitGitRefresh();
     const data = await collectData({ fullMode: false, skipNotify: true });
     cachedState = deepStripAnsi(data);
     cachedState._fetchedAt = new Date().toISOString();
+    // M1-1212-I: _fetchedAt 은 "화면 계산 시각"일 뿐 — GitHub 를 실제로 받은 시각은 ghFetch.okAt 으로 대조.
+    const { ok, okAt, attemptAt } = getGhTruth().fetch;
+    cachedState.ghFetch = { ok, okAt: isoOrNull(okAt), attemptAt: isoOrNull(attemptAt) };
     cachedAt = now;
 
     // M2-1128-D: 타임라인 · 클레임 수 · 큐 상한 — RELAY_DIR 에서 직접 읽음

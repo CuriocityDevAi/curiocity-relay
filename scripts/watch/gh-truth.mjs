@@ -15,6 +15,8 @@
 //   4. 머리 한 줄 "데이터 출처: GitHub · 기준 HH:MM WIB".
 //   5. (M1-1211-J) 화면 새로고침은 로컬 사본만 · heartbeat 나이는 "사본을 받은 시각" 기준.
 //   6. (M1-1212-D) fetch = tower 기동 직후 1회 + r 키(10초 중복 무시)뿐 · 자동 주기 기본 끔(TOWER_GH_FETCH_SEC 로 켬)
+//      (M1-1212-I) 단, 마지막 fetch 가 실패했으면 60초 간격으로 성공할 때까지 재시도.
+//      헤드리스 ci-watch-web 은 r 키가 없으므로 기본 60초 주기(applyServerFetchDefault).
 //      Air(러너 호스트)에서는 Air 러너 상태 1차 출처 = 로컬 ~/.hub-runner/status-wt/all.json(실시간).
 //
 // 순수 함수(judge*/compute*/render*)는 단위 테스트 대상 · IO 는 refreshGhTruth 하나에 모음.
@@ -274,12 +276,34 @@ const _st = {
   imacJson: null,
   claims: [],
   inflight: null,
+  retrying: false,
 };
 
 export const DEFAULT_FETCH_SEC = 0;     // 자동 주기 fetch 기본 끔 — 기동 1회 + r 키만
 export const MIN_FETCH_SEC = 60;       // 환경변수로 켜도 이보다 자주 받지 않는다.
 export const MANUAL_DEDUPE_MS = 10_000; // r 키: 마지막 fetch 10초 안이면 무시.
 export const BOOT_WAIT_MS = 5_000;      // 기동 fetch 최대 대기 — 넘으면 "확인 불가" 로 그림.
+export const SERVER_FETCH_SEC = 60;     // ci-watch-web(헤드리스) 기본 자동 주기.
+// 60초 타이머로 부르는 서버는 호출 간격이 몇 초씩 흔들린다 — 59.9초에 온 호출을 건너뛰면 실제 주기가 120초가 된다.
+export const TICK_SLACK_MS = 5_000;
+
+/** 서버 전용: TOWER_GH_FETCH_SEC 가 비어 있을 때만 60 으로 채운다 ('0' = 명시적 끔은 존중). */
+export function applyServerFetchDefault(env = process.env) {
+  if (!String(env.TOWER_GH_FETCH_SEC ?? '').trim()) env.TOWER_GH_FETCH_SEC = String(SERVER_FETCH_SEC);
+  return env.TOWER_GH_FETCH_SEC;
+}
+
+/** 다음 자동 fetch 까지의 간격(ms) · 0 = 자동 없음. 마지막 fetch 가 실패면 주기 설정과 무관하게 60초. */
+export function nextAutoFetchMs(lastOk, env = process.env) {
+  return lastOk === false ? MIN_FETCH_SEC * 1000 : fetchIntervalMs(env);
+}
+
+/** 진행 중 fetch 를 최대 ms 만 기다린다 — 넘으면 지금 사본을 돌려주고 fetch 는 뒤에서 계속. */
+function waitAtMost(promise, ms) {
+  let timer;
+  const cap = new Promise((res) => { timer = setTimeout(() => res(getGhTruth()), ms); });
+  return Promise.race([promise, cap]).finally(() => clearTimeout(timer));
+}
 
 /** TOWER_GH_FETCH_SEC → 자동 fetch 간격(ms). 없거나 숫자가 아니거나 0 이하면 0(끔) · 켜면 하한 60초. */
 export function fetchIntervalMs(env = process.env) {
@@ -337,17 +361,19 @@ async function readClaimsAsync(repoRoot) {
  * tower 의 유일한 git fetch 지점. 타이머 없음 — tower tick 이 부를 때만(= 실행 중일 때만).
  * 첫 호출(기동) = 무조건 1회 · 최대 5초 기다림(넘기면 ok=false → "확인 불가"로 첫 화면).
  * 그 뒤에는 자동 fetch 없음(TOWER_GH_FETCH_SEC 로 켠 경우만 그 간격) — 메모리 사본만 돌려준다.
+ * 예외(M1-1212-I): 마지막 fetch 가 실패면 60초마다 재시도. 화면이 멈추지 않게 5초만 기다리고 나머지는 뒤에서.
  * manual(r 키)=true 면 마지막 시도로부터 10초만 지나면 즉시 1회.
  * 실패해도 throw 하지 않음 (fetch.ok=false 로 기록 → 화면 "확인 불가").
  */
 export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = false, fetchRefs = gitFetchRefs } = {}) {
-  if (_st.inflight) return _st.inflight;
+  if (_st.inflight) return _st.retrying && !manual ? waitAtMost(_st.inflight, BOOT_WAIT_MS) : _st.inflight;
   const boot = !_st.fetch.attemptAt;
   if (!boot) {
-    const autoMs = fetchIntervalMs();
+    const autoMs = nextAutoFetchMs(_st.fetch.ok);
     const gap = nowMs - _st.fetch.attemptAt;
-    if (manual ? gap < MANUAL_DEDUPE_MS : (autoMs <= 0 || gap < autoMs)) return getGhTruth();
+    if (manual ? gap < MANUAL_DEDUPE_MS : (autoMs <= 0 || gap < autoMs - TICK_SLACK_MS)) return getGhTruth();
   }
+  _st.retrying = !boot && !manual && _st.fetch.ok === false;
   _st.fetch.attemptAt = nowMs;
   _st.inflight = (async () => {
     let ok = false;
@@ -375,7 +401,7 @@ export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = fa
     _st.claims = claims;
     return getGhTruth();
   })().finally(() => { _st.inflight = null; });
-  return _st.inflight;
+  return _st.retrying ? waitAtMost(_st.inflight, BOOT_WAIT_MS) : _st.inflight;
 }
 
 /** 마지막 refresh 결과 (동기 · IO 없음). */

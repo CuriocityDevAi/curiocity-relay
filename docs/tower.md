@@ -114,9 +114,11 @@ node scripts/tower.mjs --once --req=R018                   # 요구 상세
 
 - 머리 둘째 줄(M1-1212-D): `데이터: GitHub 12초 전 (r=새로) · Air 러너 로컬 실시간` · 60초 넘으면 노랑 · 확인 불가면 `데이터: GitHub 확인 불가(마지막 성공 HH:MM) (r=새로)`. 나이는 화면 tick(3초)마다 다시 계산.
 - fetch = `git fetch origin main runner-status ci-watch-state` 한 번에 (`scripts/watch/gh-truth.mjs` `refreshGhTruth` · tower 의 유일한 git fetch).
-- **fetch 시점 = tower 를 연 직후 1회 + `r` 키뿐.** 기동 fetch 는 최대 5초 기다리고, 실패/지연이면 "확인 불가" 로 첫 화면을 그림. `r` 은 즉시 1회 (마지막 시도 10초 안이면 무시). 자동 주기 fetch 는 **기본 끔** — 켜려면 `TOWER_GH_FETCH_SEC=<초>` (하한 60). 화면 3초 갱신은 로컬 사본만 다시 그림. `gh` API 조회(대기열·클라우드·최근 CI)도 같은 규칙(기동 1회 + `r`).
+- **fetch 시점 = tower 를 연 직후 1회 + `r` 키뿐.** 기동 fetch 는 최대 5초 기다리고, 실패/지연이면 "확인 불가" 로 첫 화면을 그림. `r` 은 즉시 1회 (마지막 시도 10초 안이면 무시). 자동 주기 fetch 는 **기본 끔** — 켜려면 `TOWER_GH_FETCH_SEC=<초>` (하한 60). **예외(M1-1212-I): 마지막 fetch 가 실패면 설정과 무관하게 약 60초마다 성공할 때까지 재시도** (화면은 최대 5초만 기다림). 화면 3초 갱신은 로컬 사본만 다시 그림. `gh` API 조회(대기열·클라우드·최근 CI)도 같은 규칙(기동 1회 + `r`).
 - **Air(러너 호스트)에서 실행하면** Air 러너 상태 1차 출처 = 로컬 `~/.hub-runner/status-wt/all.json`(실시간). Air 판별 = 호스트명이 `AIR` 로 시작 또는 all.json 의 러너 pid 가 살아 있고 `at` 10분 안. 다른 기기(MBP — `tower` 명령이 ssh 로 Air 에서 실행하면 Air 판정)는 GitHub 사본.
-- 시간당 GitHub 호출 = Kyu 가 tower 를 연 횟수 + `r` 누른 횟수뿐 (켜 두기만 하면 0회).
+- 시간당 GitHub 호출 = Kyu 가 tower 를 연 횟수 + `r` 누른 횟수뿐 (켜 두기만 하면 0회 · fetch 실패 중에는 재시도 분당 1회).
+- **ci-watch-web(iMac 서버 · 헤드리스)** 은 `r` 키가 없으므로 `TOWER_GH_FETCH_SEC` 가 비어 있으면 60 으로 채운다(`0` 으로 주면 끔) — `gh` API 조회도 옛 주기(30초~5분)로 다시 돈다. 같은 clone 에서 도는 30초 `gitRefresh` 가 끝난 뒤 fetch 한다(ref 잠금 충돌 방지).
+  state.json(`ci-watch-state` 브랜치)의 `ghFetch: {ok, okAt, attemptAt}` = GitHub 를 실제로 받은 기록. `_fetchedAt` 은 화면 계산 시각일 뿐이라 신선도 근거로 쓰지 않는다.
 - heartbeat 임계(Air 10분 · iMac 12분)의 나이 = **사본을 받은 시각 − heartbeat 시각** → 사본이 묵어도 나이에 섞이지 않아 오판 없음. 화면의 "heartbeat N분전" 도 같은 기준.
 - 테스트: `node --test scripts/__tests__/tower-gh-truth.test.mjs` (가짜 all.json · heartbeat · claims).
 
