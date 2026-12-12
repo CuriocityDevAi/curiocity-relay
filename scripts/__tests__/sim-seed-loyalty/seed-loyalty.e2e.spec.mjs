@@ -3,11 +3,18 @@
 // 주문·결제는 POS 앱이 쓰는 같은 API, 번호 입력·확인은 실제 손님 화면 UI.
 // 손님 2명: 현금→시험용 QR, 시험용 QR→현금 (두 수단 모두 적립·잔액 확인).
 //
-// 사전(🔴 상시 서버 8094~8098 금지 · 이 테스트는 주문을 만든다):
-//   bash scripts/sim-boot-storeport.sh --port 8093            (fallback_seed)
-//   node sim/core/build/assemble.mjs apps/meros-pos-cd        (SIM_OUT 분리)
-//   SIM_PORT=8190 SIM_STOREPORT_PORT=8093 SIM_CHANNEL=off SIM_INBOX=<임시> node sim/core/build/serve.mjs
-// 실행: SIM_PORT=8190 SIM_STOREPORT_PORT=8093 [SHOT_DIR=<dir>] npx playwright test <이 파일>
+// 사전(🔴 상시 서버 8094~8098 금지 · 이 테스트는 주문을 만든다 · 리포 루트에서):
+//   npm install --no-save --no-package-lock @playwright/test && npx playwright install chromium
+//   SIM_APP_ID=meros-pos-cd bash scripts/sim-boot-storeport.sh --port 8093 &    (fallback_seed · READY 까지 대기)
+//     ~/.curiocity/dev-db.env 가 있는 기기는 개발 DB 복사 모드가 돼 seed 를 타지 않는다.
+//   export SIM_CD_DIST="$HOME/.hub-runner/sim-build/storeport-cd-dist/meros-pos-cd/cd/<sha7>"   (손님 화면 빌드 · index.html 있는 폴더)
+//   export SIM_PORT=8190 SIM_STOREPORT_PORT=8093 SIM_CHANNEL=off SIM_INBOX="$(mktemp -d)" SIM_OUT="$(mktemp -d)/out"
+//   node sim/core/build/assemble.mjs apps/meros-pos-cd
+//   node sim/core/build/serve.mjs &
+// 실행: npx playwright test -c scripts/__tests__/sim-seed-loyalty/playwright.config.mjs  (SHOT_DIR=<dir> 선택)
+//
+// ⚠ 알려진 제품 결함(진단 M1-1212-K): 번호를 확인해도 적립이 전화 손님에게 안 옮겨질 때가 있다.
+//   그때는 "[제품 결함 후보]" 메시지로 실패한다. 재시도로 덮지 않는다 (retries: 0).
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
@@ -65,6 +72,36 @@ async function pay(request, tender) {
   return orderId;
 }
 
+// 장부 확인: 방금 결제한 "그 주문"의 적립 거래(reference_id=earn:<주문 id>)가 이 전화 손님 계좌에 있어야 한다.
+// 화면 금액만 보면 옛 미확인 주문이 남은 DB 에서 거짓 통과할 수 있다.
+async function expectOrderEarnedByPhone(request, orderId, phone) {
+  const e164 = `+62${phone.slice(1)}`;
+  const { order } = await api(request, 'GET', `/admin/orders/${orderId}?fields=id,customer_id,metadata`);
+  const { customer } = await api(request, 'GET', `/admin/customers/${order.customer_id}?fields=id,metadata`);
+  let entries = [];
+  if (customer.metadata?.phone_e164 === e164) {
+    const { store_credit_accounts: accounts } = await api(request, 'GET',
+      `/admin/store-credit-accounts?customer_id=${customer.id}`);
+    for (const account of accounts) {
+      const { transactions } = await api(request, 'GET',
+        `/admin/store-credit-accounts/${account.id}/transactions?limit=100`);
+      entries.push(...transactions.filter((t) => t.reference_id === `earn:${orderId}`));
+    }
+  }
+  if (entries.length === 1 && Number(entries[0].amount) === 320) return;
+  const detail = JSON.stringify({
+    order_id: orderId,
+    order_on_phone_customer: customer.metadata?.phone_e164 === e164,
+    receipt_no: order.metadata?.receipt_no ?? null,
+    loyalty_earn: order.metadata?.loyalty_earn ?? null,
+    ledger_entries: entries.map((t) => Number(t.amount)),
+  });
+  const kind = order.metadata?.receipt_no
+    ? '[적립 누락 · 원인 미상]'
+    : '[제품 결함 후보 M1-1212-K · receipt_no 유실]';
+  throw new Error(`${kind} 이 주문의 적립 +320 이 전화 손님 장부에 없음: ${detail}`);
+}
+
 // 손님 화면: 번호 입력 → 확인 화면 → Yes → 적립 화면. 확인·적립 화면의 값을 돌려준다.
 async function enterPhone(page, phone, shot) {
   await expect(page.getByTestId('keypad-panel')).toBeVisible();
@@ -109,6 +146,7 @@ for (const [name, first, second] of [['cash-then-qr', 'cash', 'qr'], ['qr-then-c
       results.push(await enterPhone(page, phone, async (id) => {
         if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}-order${n}-${id}.png` });
       }));
+      await expectOrderEarnedByPhone(request, orders.at(-1), phone);
     }
     console.log(JSON.stringify({ name, phone_last4: phone.slice(-4), orders, results }));
     expect(results[0].earned).toContain('Rp 320');
