@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const PORT = Number(process.env.SIM_PORT ?? 8295), FRESH = Number(process.env.FRESH_PORT ?? 0);
+if (!FRESH || FRESH === PORT) throw new Error('FRESH_PORT 가 필요해요 — 걸은 DB 에서 다시 돌리면 "새 DB 에서 초록" 이 증명되지 않아요');
 const CHANNEL = process.env.SIM_CHANNEL_DIR, INBOX = process.env.SIM_INBOX, LOGS = process.env.LOG_DIR;
 const GREENS = Number(process.env.GREENS ?? 1), BUSY = Number(process.env.BUSY_GREENS ?? 0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -116,7 +117,7 @@ async function replay(id, port, busy) {
 async function withBrokenReceipt(run) {
   const bad = `<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid="receipt-totals"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = 'IDR 99,000'; }, 20);</script>`;
   const proxy = http.createServer((req, res) => {
-    const up = http.request({ host: '127.0.0.1', port: FRESH || PORT, path: req.url, method: req.method, headers: { ...req.headers, 'accept-encoding': 'identity' } }, (r) => {
+    const up = http.request({ host: '127.0.0.1', port: FRESH, path: req.url, method: req.method, headers: { ...req.headers, 'accept-encoding': 'identity' } }, (r) => {
       if (!/text\/html/.test(r.headers['content-type'] ?? '') || req.url.split('?')[0] === '/') { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
       const chunks = [];
       r.on('data', (c) => chunks.push(c));
@@ -184,16 +185,16 @@ for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phon
     await page.goto('about:blank');
     for (const busy of [...Array(GREENS).fill(false), ...Array(BUSY).fill(true)]) {
       await test.step(busy ? '새 DB · 바쁨' : '새 DB', async () => {
-        await open(page, FRESH || PORT); // 앞 손님 비우기 (되풀이할 때)
+        await open(page, FRESH); // 앞 손님 비우기 (되풀이할 때)
         await page.goto('about:blank');
-        const got = await replay(reply.path_id, FRESH || PORT, busy);
+        const got = await replay(reply.path_id, FRESH, busy);
         expect(got.code, got.out).toBe(0);
         expect(got.out).toMatch(/1 passed/);
       });
     }
     if (how === 'cash') {
       await test.step('영수증 합계가 틀리면 빨강', async () => {
-        await open(page, FRESH || PORT);
+        await open(page, FRESH);
         await page.goto('about:blank');
         const got = await withBrokenReceipt((port) => replay(reply.path_id, port, false));
         expect(got.code, got.out).toBe(1);
