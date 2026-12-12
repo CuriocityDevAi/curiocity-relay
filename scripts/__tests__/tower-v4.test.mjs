@@ -447,15 +447,16 @@ describe('Air 메모리 한 줄 (M1-1212-H)', () => {
       assert.ok(displayWidth(ls[i]) < W);
     }
   });
-  it('색: 정상=흐림 · 노랑(warn/사용90%+) · 빨강(critical/스왑1GB+)', () => {
+  it('색: 정상=흐림(사용량이 높아도) · 노랑(warn/스왑0.5GB+/읽기 실패) · 빨강(critical)', () => {
     const color = (mem) => lineOf(mem).find((l) => stripAnsi(l).includes('Air 메모리'));
     assert.doesNotMatch(color(MEM({})), /\x1b\[3[13]m/);
     assert.match(color(MEM({ pressure: 'warn' })), /\x1b\[33m/);
-    assert.match(color(MEM({ used_gb: 14.6 })), /\x1b\[33m/);
-    assert.match(color(MEM({ swap_used_gb: 1.3 })), /\x1b\[31m/);
+    assert.doesNotMatch(color(MEM({ used_gb: 15.9 })), /\x1b\[3[13]m/);
+    assert.match(color(MEM({ swap_used_gb: 1.3 })), /\x1b\[33m/);
+    assert.match(color(MEM({ pressure: null })), /\x1b\[33m.*메모리 읽기 실패/);
     assert.match(color(MEM({ pressure: 'critical' })), /\x1b\[31m/);
   });
-  it('mem 이 없으면(all.json 없음) 줄이 안 생김', () => {
+  it('all.json 이 없으면(model.mem 없음) 줄이 안 생김', () => {
     assert.equal(renderMain(model(), { W: 130 }).some((l) => stripAnsi(l).includes('Air 메모리')), false);
   });
   it('계획 어긋남 N 이 문제 섹션에 노랑으로 표시', () => {

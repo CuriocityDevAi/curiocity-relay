@@ -59,15 +59,17 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 - **머리**: `updated_at` 이 마지막 queue 커밋보다 오래되면 `계획 갱신 안 됨 N분`(N = 마지막 갱신 뒤 지난 시간).
 - **러너**: main 의 러너 버전과 다르면 `→ vX 대기(허브 사용 중|곧 설치)` 또는 `→ vX 막힘(시험 실패)`. 막힘 = `events/runner-selfupdate-blocked-*` 최신 기록의 파일 해시가 지금 main 러너 파일과 같을 때.
 
-### Air 메모리 한 줄 · 경보 · 계획 어긋남 (v1.52 · M1-1212-H)
+### Air 메모리 한 줄 · 경보 · 계획 어긋남 (v1.52 · M1-1212-H · 메모리 기준 교체 v1.53 · M0-1212-H)
 
 **메모리 한 줄**(머리 바로 아래) — `Air 메모리 14.6/16GB · 압박 normal · 스왑 0GB · 오늘 최고 15.9GB · 설계심 3G m1 1G`
 - 출처 = all.json `mem`·`mem_peak_today`(러너가 2분마다 갱신 · MBP 에서도 GitHub 사본으로 보임). `scripts/watch/mem-watch.mjs`.
-- 색: **노랑** = 압박 warn 또는 사용 90%+ · **빨강** = 압박 critical 또는 스왑 1GB+ · 그 외 흐림. all.json 에 mem 이 없으면 줄이 없다.
+- 색: **노랑** = 커널 압박 warn 또는 스왑 0.5GB+ 또는 읽기 실패 · **빨강** = 커널 압박 critical · 그 외 흐림. **사용량은 색에 영향 없음**(macOS 는 남는 메모리를 캐시로 채워 늘 높다).
+- all.json 은 있는데 압박·스왑 값이 없거나 10분 넘게 낡았으면 `Air 메모리 읽기 실패 — …`. 압박 = `sysctl kern.memorystatus_vm_pressure_level`(1 정상·2 주의·4 위험).
 - 설계심·허브별 사용량은 Air 에서 tower 를 열 때만(tmux `hub-*` pane 하위 프로세스 RSS 합 · 명령줄에 sim-always-on/curiocity-live 가 든 프로세스 = 설계심). MBP 에서는 생략.
 
 **메모리 텔레그램 경보** — `scripts/peer-watch.mjs` 가 5분마다(`--target imac` = Air 에서 도는 실행) 현재 메모리를 직접 재서 판정.
-- warn/critical 이 **10분 넘게** 이어지면 `[Air] 메모리 빠듯 — 15.2/16GB · 스왑 1.3GB · 설계심 재배포·허브 실행이 느려질 수 있음` 1건. 같은 수준은 1시간에 1번(warn→critical 로 바뀌면 바로). 정상이 5분 이어지면 회복 1건.
+- 노랑 기준(압박 warn·스왑 0.5GB+)이 **10분 넘게** 이어지면 1건, 빨강(압박 critical)은 바로 1건. 이어지는 동안 되풀이 없음 · 정상이 10분 이어지면 `메모리 풀림` 1건. 문구 = 무엇이 얼마 · 지금 도는 것(허브·설계심) · 할 수 있는 것.
+- 문턱 0.5GB 의 근거: mem-log 325줄(11-27~12-12)에서 지난 일의 잔여 스왑은 0.48GB 이하, 실제로 밀려난 때는 1.63GB 이상. 압축 메모리 급증은 정상일 때도 35초에 +1.5GB 가 나와 쓰지 않는다.
 - 상태 파일 `~/.peer-watch/mem-alert.json`(보낸 뒤에만 갱신 → 발송 실패는 다음 5분에 재시도). 토큰은 기존 `~/.peer-watch/telegram.env`.
 - **왜 `--target imac` 에서만?** 이 실행이 "Air 가 iMac 을 감시하는" 쪽이라 Air 로컬 사실(러너 막힘 events · 메모리)을 볼 수 있는 유일한 실행이다. iMac 의 `--target air` 실행은 Air 사실을 못 보고, 두 기기에서 같은 경보가 중복되는 것도 막는다.
 

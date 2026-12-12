@@ -208,7 +208,7 @@ function headLines(m, W) {
     else lines.push(last >= 0 ? `  ${p}` : p);
   }
   if (m.versionNote) lines.push(`  ${m.versionNote.trim()}`);
-  // M1-1212-H: Air 메모리 한 줄 — 노랑 = 압박 warn 또는 사용 90%+ · 빨강 = critical 또는 스왑 1GB+
+  // M1-1212-H: Air 메모리 한 줄 — 노랑 = 압박 warn · 스왑 0.5GB+ · 읽기 실패 / 빨강 = 압박 critical (사용량은 색에 영향 없음)
   if (m.mem) lines.push(paint(`  ${m.mem.text}`, m.mem.level === 'critical' ? C.red : m.mem.level === 'warn' ? C.yellow : C.dim));
   return lines;
 }

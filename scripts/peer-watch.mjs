@@ -17,8 +17,8 @@
 //     TELEGRAM_CHAT_ID=...
 // 러너 설치 막힘(M1-1212-G): Air(--target imac)에서 --repo-dir 의 events/runner-selfupdate-blocked-* 를 같이 보고
 //   새 막힘이면 텔레그램 1건(같은 시험·같은 버전은 하루 1번). 러너가 아니라 여기서 보내는 이유 = 막힌 러너는 옛 코드라서.
-// Air 메모리 경보(M1-1212-H): warn(압박 warn·사용 90%+)/critical(압박 critical·스왑 1GB+) 이 10분 넘게 이어지면 텔레그램 1건
-//   (같은 수준은 1시간에 1번 · 정상이 5분 이어지면 회복 1건). 판정 = scripts/watch/mem-watch.mjs · 상태 = ~/.peer-watch/mem-alert.json.
+// Air 메모리 경보(M1-1212-H · M0-1212-H): warn(커널 압박 warn·스왑 0.5GB+) 10분 지속 또는 critical(커널 압박 critical) 즉시 → 텔레그램 1건
+//   (이어지는 동안 되풀이 없음 · 나빠지면 1건 더 · 정상이 10분 이어지면 풀림 1건 · 사용량 GB 는 판정에 안 씀). 판정 = scripts/watch/mem-watch.mjs · 상태 = ~/.peer-watch/mem-alert.json.
 //   🔴 토큰·chat id 는 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
 //
 // 왜 막힘·메모리 경보가 `--target imac` 에서만 도나(R0-1212-H nit): `--target imac` 은 "Air 가 iMac 을 감시하는" 실행이다.
@@ -335,22 +335,37 @@ export async function checkRunnerBlocked({ repoDir, dryRun, now = new Date() }) 
   return push;
 }
 
-// ── Air 메모리 경보 (M1-1212-H) ──────────────────────────────────────────
+// ── 이 기기 메모리 경보 (M1-1212-H · 기준 교체 M0-1212-H) ─────────────────
 const MEM_STATE_FILE = () => join(homedir(), '.peer-watch', 'mem-alert.json');
+const RUNNER_FRESH_MS = 10 * 60_000;
 
-/** 결과: 'none' | 'dry-run:alert' | 'dry-run:recover' | sendTelegram 결과. 보낸 뒤에만 상태를 저장(실패하면 다음 5분에 재시도). */
-export async function checkAirMemory({ dryRun, now = new Date(), mem, stateFile = MEM_STATE_FILE() } = {}) {
+/** 지금 도는 것 — 이 기기의 러너 기록(all.json)과 설계심 상시 서버 state. 못 읽으면 null(모름). */
+export function readRunning({ home = homedir(), now = new Date() } = {}) {
+  const json = (...p) => { try { return JSON.parse(readFileSync(join(home, '.hub-runner', ...p), 'utf8')); } catch { return null; } };
+  const all = json('status-wt', 'all.json');
+  const sim = json('sim-always-on', 'state.json');
+  const fresh = all?.hubs && now - Date.parse(all.at) < RUNNER_FRESH_MS;
+  return {
+    hubs: fresh ? Object.keys(all.hubs).filter((h) => all.hubs[h]?.current) : null,
+    sim: sim ? !!sim.live?.slot : null,
+  };
+}
+
+/** 결과: 'none' | 'read-failed' | 'dry-run:alert' | 'dry-run:recover' | sendTelegram 결과. 보낸 뒤에만 상태를 저장(실패하면 다음 5분에 재시도). */
+export async function checkLocalMemory({ device, dryRun, now = new Date(), mem, stateFile = MEM_STATE_FILE(), running, send = sendTelegram } = {}) {
   mem = mem === undefined ? await sampleMem() : mem;
   const level = memLevel(mem);
+  const log = (o) => console.log(JSON.stringify({ at: now.toISOString(), ...o }));
+  if (!level) { log({ action: 'mem-read-failed', read_error: mem?.read_error ?? null }); return 'read-failed'; } // 화면 표시는 tower
   let state = {};
   try { state = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* 처음 */ }
   const { action, state: next } = decideMemAlert(state, level, now.getTime());
   const save = () => { mkdirSync(dirname(stateFile), { recursive: true }); writeFileSync(stateFile, JSON.stringify(next) + '\n'); };
-  if (action === 'none') { if (!dryRun && level) save(); return 'none'; }
+  if (action === 'none') { if (!dryRun) save(); return 'none'; }
   if (dryRun) return `dry-run:${action}`;
-  const push = await sendTelegram(action === 'alert' ? memAlertMessage(mem) : memRecoverMessage(mem));
+  const push = await send(action === 'alert' ? memAlertMessage(mem, { device, running: running ?? readRunning({ now }) }) : memRecoverMessage(mem, { device }));
   if (push === 'sent') save();
-  console.log(JSON.stringify({ at: now.toISOString(), action: `mem-${action}`, level, used_gb: mem.used_gb, swap_gb: mem.swap_used_gb ?? 0, push }));
+  log({ action: `mem-${action}`, level, pressure: mem.pressure, used_gb: mem.used_gb, swap_gb: mem.swap_used_gb, push });
   return push;
 }
 
@@ -431,7 +446,7 @@ async function main(argv) {
     try { await checkRunnerBlocked({ repoDir, dryRun }); } catch (e) { console.error(`[peer-watch] 러너 막힘 확인 실패: ${e.message}`); }
   }
   if (target === 'imac' && !TEST) {
-    try { await checkAirMemory({ dryRun }); } catch (e) { console.error(`[peer-watch] 메모리 확인 실패: ${e.message}`); }
+    try { await checkLocalMemory({ device: TARGETS.air.short, dryRun }); } catch (e) { console.error(`[peer-watch] 메모리 확인 실패: ${e.message}`); }
   }
   return (await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun })).code;
 }
