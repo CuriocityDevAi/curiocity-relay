@@ -26,7 +26,7 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 
 ## v1.50 — 개편 4판: 오케 계획 · 허브 큐 중심 (M1-1212-E)
 
-위 → 아래: **머리 + 기준** · **Kyu 할 일** · **허브 큐** · **바뀐 순서** · **CI 큐** · **보관함**.
+위 → 아래: **머리 + 기준** · **문제**(있을 때만 · v1.51) · **Kyu 할 일** · **허브 큐** · **바뀐 순서** · **CI 큐** · **보관함**.
 
 | 키 | 하는 일 |
 |---|---|
@@ -38,7 +38,7 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 | 보관함 `p` | 먼저 꺼내 줘 → 미배정 맨 앞 ◌ + 바뀐 순서 1줄 |
 | 보관함 `x` | 닫기 제안 기록 |
 
-예전 요구 목록·주의 구역은 없어졌다. 경보는 머리 `■문제 N` 에 세고, 맨 위 섹션에서 Enter 를 누르면 목록이 나온다.
+예전 요구 목록·주의 구역은 없어졌다. 경보는 머리 `■문제 N` 에 세고 **문제** 섹션에 한 건당 한 줄(무엇 · 어디 · 언제 · 풀 사람)로 나온다. 첫 화면은 3건, Enter 를 누르면 전부. 0건이면 섹션이 없다.
 
 ### 허브 큐 읽는 법
 
@@ -49,6 +49,16 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 - 모델 = claim note `model=` (실제 실행 모델) → 없으면 all.json.
 - 허브가 비었는데 발부된 칩이 60초 넘게 남으면 그 칩이 빨강.
 
+### 낡은 계획 드러내기 (v1.51 · M1-1212-G · `scripts/watch/plan-freshness.mjs`)
+
+plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 본다(네트워크 없음 · `r` 로 받은 사본 기준).
+
+- **바뀐 순서**: 24시간 안에 생긴 `queue/<hub>/<ID>.md` 는 plan.json 에 없어도 "새로 → 바로 발부" 로 나온다. 인용 = `원장 대사:` 의 첫 Kyu 따옴표. 오케가 같은 ID 를 적었으면 오케 줄만.
+- **Kyu 할 일**: `req_ids` 가 모두 닫힌 요구(완료·대체됨·폐기·동결)면 숨긴다. `req_ids` 가 비어 있으면 자동으로 안 숨겨지므로 오케가 지운다.
+- **오케 보유**: `waiting_for` 의 ID 가 모두 done/머지면 노랑 + "조건 이미 충족 — 오케 갱신 필요". "머지" 라고 적은 줄은 relay 머지 기록만 인정하고, Kyu·실기를 같이 기다리는 줄은 판단하지 않는다.
+- **머리**: `updated_at` 이 마지막 queue 커밋보다 오래되면 `계획 갱신 안 됨 N분`(N = 마지막 갱신 뒤 지난 시간).
+- **러너**: main 의 러너 버전과 다르면 `→ vX 대기(허브 사용 중|곧 설치)` 또는 `→ vX 막힘(시험 실패)`. 막힘 = `events/runner-selfupdate-blocked-*` 최신 기록의 파일 해시가 지금 main 러너 파일과 같을 때.
+
 ### plan.json — 오케 계획 파일 (`ledger/plan.json`)
 
 오케가 고치고 main 에 올린다. tower 는 작업 폴더 사본과 `origin/main` 사본 중 `updated_at` 이 최신인 쪽을 읽는다. 스키마가 틀리면 `■문제` 에 뜬다.
@@ -58,7 +68,7 @@ node ~/projects/curiocity-relay/scripts/ci-watch.mjs  # 옛 이름 · 그대로 
 | `updated_at` | 고친 시각(ISO) — **고칠 때마다 갱신** |
 | `basis` | `{ text, kyu_quote, at }` — 지금 순서를 정한 원칙 한 줄과 그 근거 |
 | `held[]` | 발부 전 일감 `{ id?, title, hub, order, waiting_for, urgent_at?, req_ids[], kyu_quote, expected_min? }` · `hub` = `m0`~`m3` `r0` `oke`(오케 직접) `unassigned`(미배정) |
-| `changes[]` | 실제로 움직인 일감 `{ at, hub, item, from, to, kind, kyu_quote }` · `item` = held 의 `title` 또는 프롬프트 ID · `from`/`to` = 대기 줄 순서 숫자(└ 지금은 안 셈) 또는 글(`새로` · `바로 발부`) · `kind` = `new` `up` `down` `dispatch` · 한 번에 바꾼 것은 같은 `at` |
+| `changes[]` | 실제로 움직인 일감 `{ at, hub, item, from, to, kind, kyu_quote }` · `item` = held 의 `title` 또는 프롬프트 ID · `from`/`to` = 대기 줄 순서 숫자(└ 지금은 안 셈) 또는 글(`새로` · `바로 발부`) · `kind` = `new` `up` `down` `dispatch` (`reorder` 는 숫자를 보고 up/down 으로 읽음) · 한 번에 바꾼 것은 같은 `at` |
 | `kyu_todo[]` | `{ kind: "실기"\|"결정", title, what, how, req_ids, kyu_quote, status? }` — Kyu 가 안 하면 멈춘 것만 · `status` = 상세의 "결과·상태" |
 | `next[]` (선택) | 보관함 ★ 다음 꺼낼 후보 `{ order, title, req_ids[], waiting_for, size }` |
 | `close_proposals[]` · `applied_requests[]` | `p`/`x` 반영 기록 — 손으로 고치지 않는다 |
@@ -83,7 +93,7 @@ node scripts/tower.mjs --plan-apply
 ```bash
 node scripts/tower.mjs --once --width=112                  # 네트워크 없음
 node scripts/tower.mjs --once --live --width=130           # GitHub 1회 조회
-node scripts/tower.mjs --once --detail=hubs                # head·todo·hubs·changes·ci·archive
+node scripts/tower.mjs --once --detail=hubs                # head·problems·todo·hubs·changes·ci·archive
 node scripts/tower.mjs --once --req=R018                   # 요구 상세
 ```
 

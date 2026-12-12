@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 export const PLAN_REL = 'ledger/plan.json';
 export const PLAN_HUBS = ['m0', 'm1', 'm2', 'm3', 'r0', 'oke', 'unassigned'];
 export const HUB_KO = { oke: '오케', unassigned: '미배정' };
-export const CHANGE_KINDS = ['new', 'up', 'down', 'dispatch'];
+export const CHANGE_KINDS = ['new', 'up', 'down', 'dispatch', 'reorder']; // reorder = 읽을 때 from/to 로 up·down 을 정한다
 export const TRACE_TTL_MS = 60 * 60_000; // 칩 옆 움직임 흔적 1시간
 
 export const hubKo = (hub) => HUB_KO[hub] || hub;
@@ -55,6 +55,14 @@ export function validatePlan(p) {
   return errs;
 }
 
+// 오케가 손으로 적으면 `"1번째"` · `kind: reorder` 로도 온다 → 숫자와 up/down 으로 맞춘다.
+function normalizeChange(c) {
+  const num = (v) => (/^\d+번째$/.test(v) ? parseInt(v, 10) : v);
+  const out = { ...c, from: num(c.from), to: num(c.to) };
+  if (c.kind === 'reorder') out.kind = out.to < out.from ? 'up' : 'down';
+  return out;
+}
+
 function normalize(p) {
   const out = { ...emptyPlan(), ...p };
   for (const k of ['held', 'changes', 'kyu_todo', 'next', 'close_proposals', 'applied_requests']) if (!Array.isArray(out[k])) out[k] = [];
@@ -63,7 +71,7 @@ function normalize(p) {
     ...h, hub: PLAN_HUBS.includes(h.hub) ? h.hub : 'unassigned', req_ids: Array.isArray(h.req_ids) ? h.req_ids : [],
     order: Number.isFinite(h.order) ? h.order : 999,
   }));
-  out.changes = out.changes.filter((c) => isStr(c?.item) && isIso(c?.at));
+  out.changes = out.changes.filter((c) => isStr(c?.item) && isIso(c?.at)).map(normalizeChange);
   out.kyu_todo = out.kyu_todo.filter((t) => isStr(t?.title));
   return out;
 }

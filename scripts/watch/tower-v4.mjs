@@ -1,7 +1,7 @@
 // scripts/watch/tower-v4.mjs  M1-1212-E — tower 개편 4판 화면 (순수 함수 · IO 없음)
 // 정본 = ledger/decision-tower-v4-20261212.md · 화면 명세 = specs/screens/tower.md "4판"
 //
-// 섹션: 머리(문제·기준) · Kyu 할 일 · 허브 큐 · 바뀐 순서 · CI 큐 · 보관함
+// 섹션: 머리(기준) · 문제(있을 때만) · Kyu 할 일 · 허브 큐 · 바뀐 순서 · CI 큐 · 보관함
 // 모든 표 줄은 row() 를 거친다 — 한글 2칸 · 고정 폭 열 · 넘치면 … · 숫자 오른쪽 정렬.
 
 import { displayWidth, padEndWidth, padStartWidth, truncateAnsiWidth, truncateWidth, wrapWidth } from './text-width.mjs';
@@ -10,11 +10,14 @@ import { formatHubStuckReason } from './pipeline-view.mjs';
 import { hubKo, moveText, rebuildOrders, splitIssued, traceOf } from './plan.mjs';
 import { OLD_DAYS } from './archive.mjs';
 
-export const SECTIONS = ['head', 'todo', 'hubs', 'changes', 'ci', 'archive'];
+export const SECTIONS = ['head', 'problems', 'todo', 'hubs', 'changes', 'ci', 'archive'];
+/** 문제가 0 이면 문제 섹션은 화면에도 커서 이동에도 없다. */
+export const visibleSections = (m) => SECTIONS.filter((s) => s !== 'problems' || m.problems.length);
 export const HUBS = ['m0', 'm1', 'm2', 'm3', 'r0'];
 export const PICKUP_RED_SEC = 60;  // 허브가 비었는데 발부된 칩이 이보다 오래 남으면 빨강 (11-25 규칙)
 export const HELD_MAX = 2;         // 오케 보유 칩은 허브당 2개 + `+N`
 const TODO_MAX = 5;
+const PROBLEMS_MAX = 3;
 const CHANGES_MAX = 3;
 const CHANGES_WINDOW_MS = 24 * 60 * 60_000;
 
@@ -121,12 +124,14 @@ function issuedChip(x, maxW) {
   return { t: `[${x.id}${name}${tail}]`, c: x.stuck || x.urgentAt ? C.red : C.yellow };
 }
 
+const MET_TXT = '조건 이미 충족 — 오케 갱신 필요';
+
 /** 오케 보유(발부 전) — 점선 테두리 ┊◌ … ┊. 기다리는 것은 줄이지 않는다. */
 function heldChip(x, maxW) {
   const tail = `${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`;
-  const wait = waitTxt(x.waiting_for);
+  const wait = `${waitTxt(x.waiting_for)}${x.met ? ` · ${MET_TXT}` : ''}`;
   const room = Math.max(12, Math.min(34, maxW - displayWidth(wait + tail) - 5));
-  return { t: `┊◌ ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.urgent_at ? C.red : C.dim };
+  return { t: `┊◌ ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.met ? C.yellow : x.urgent_at ? C.red : C.dim };
 }
 
 /** 칩을 폭 w 안에서 이어 붙이고 넘치면 다음 줄. 칩 하나가 한 줄보다 길면 그 칩만 줄바꿈. */
@@ -193,9 +198,15 @@ function headLines(m, W) {
     paint(`●진행 ${n.run}`, n.run ? C.green : C.dim), paint(`◌오케 보유 ${n.held}`, n.held ? C.cyan : C.dim),
     paint(`◆Kyu 할 일 ${n.todo}`, n.todo ? C.yellow : C.dim), paint(`■문제 ${n.bad}`, n.bad ? C.red : C.dim), m.runnerStr,
   ];
+  if (m.planStaleMin != null) parts.push(paint(`계획 갱신 안 됨 ${m.planStaleMin}분`, C.yellow));
   const src = paint(m.sourceLine, m.sourceWarn ? C.yellow : C.dim);
-  const one = parts.join('  ');
-  const lines = displayWidth(`${one}  ${src}`) < W ? [`${one}  ${src}`] : [one, `  ${src}`];
+  // 넘치는 조각은 자르지 않고 다음 줄로 — 막힘·계획 낡음 표시가 좁은 화면에서 사라지지 않게
+  const lines = [];
+  for (const p of [...parts, src]) {
+    const last = lines.length - 1;
+    if (last >= 0 && displayWidth(`${lines[last]}  ${p}`) < W) lines[last] += `  ${p}`;
+    else lines.push(last >= 0 ? `  ${p}` : p);
+  }
   if (m.versionNote) lines.push(`  ${m.versionNote.trim()}`);
   return lines;
 }
@@ -204,6 +215,23 @@ function basisLine(m) {
   const b = m.plan.basis;
   if (!b) return `  기준: (오케 계획 없음 — ledger/plan.json)`;
   return `  기준: ${b.text} — Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`;
+}
+
+const problemWhatW = (W) => W - 1 - 2 - 2 - 14 - 11 - 7 - 2 * 4;
+
+/** 문제 표 한 줄 — 무엇 · 어디 · 언제 · 풀 사람. 상세(wrap)는 긴 "무엇" 을 아랫줄로 잇는다. */
+function problemRows(p, W, { wrap = false } = {}) {
+  const ww = problemWhatW(W);
+  const what = wrap ? wrapWidth(p.msg, ww) : [p.msg];
+  const when = p.atMs ? `${fmtMD(new Date(p.atMs).toISOString())} ${fmtHM(p.atMs)}` : '지금';
+  const c = p.level === 'yellow' ? C.yellow : C.red;
+  return what.map((t, i) => row(i ? [['', 2], [t, ww]] : [['■', 2, { c }], [t, ww], [p.where || '-', 14], [when, 11], [p.who || '오케', 7]]));
+}
+
+function problemLines(m, W) {
+  const out = m.problems.slice(0, PROBLEMS_MAX).flatMap((p) => problemRows(p, W));
+  if (m.problems.length > PROBLEMS_MAX) out.push(paint(`  +${m.problems.length - PROBLEMS_MAX}  (Enter 로 모두 보기)`, C.dim));
+  return out;
 }
 
 function todoLines(m, W) {
@@ -253,6 +281,7 @@ export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = 
     const lines = [...headLines(m, W)];
     const basis = padEndWidth(truncateWidth(basisLine(m), W - 1), W - 1);
     lines.push(sel === 'head' ? paint(basis, BAND) : paint(basis, C.dim));
+    if (m.problems.length) lines.push(title(`문제 (${m.problems.length})`, W, sel === 'problems'), ...problemLines(m, W));
     lines.push(title(`Kyu 할 일 (${m.plan.kyu_todo.length})`, W, sel === 'todo'), ...todoLines(m, W));
     lines.push(title(hubTitle(m), W, sel === 'hubs', '평균대기'), ...m.hubs.flatMap((h) => hubLines(h, W, frame)));
     lines.push(title(ch.length ? `바뀐 순서 (${recentChanges(m).length})` : '바뀐 순서 (하루 안에 움직인 일감 없음)', W, sel === 'changes'), ...ch);
@@ -268,9 +297,9 @@ export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = 
 
 // ── 상세 화면 ────────────────────────────────────────────────────────────────
 
-const field = (name, text, W) => {
+const field = (name, text, W, c = '') => {
   const ls = wrapWidth(text || '—', W - 1 - 18);
-  return ls.map((l, i) => `      ${paint(padEndWidth(i ? '' : name, 10), C.dim)}  ${l}`);
+  return ls.map((l, i) => `      ${paint(padEndWidth(i ? '' : name, 10), C.dim)}  ${paint(l, c)}`);
 };
 
 function headDetail(m, W) {
@@ -278,10 +307,16 @@ function headDetail(m, W) {
   const out = [title('지금 기준', W, true)];
   if (b) out.push(...para(b.text, W, 2), ...para(`Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`, W, 2, C.dim), paint(`  오케 계획 갱신 ${fmtMD(m.plan.updated_at)} ${fmtHM(m.plan.updated_at)}`, C.dim));
   else out.push('  오케 계획 없음 (ledger/plan.json)');
-  out.push('', title(`문제 (${m.problems.length})`, W, false));
-  if (!m.problems.length) out.push(paint('  없음', C.dim));
-  for (const p of m.problems) out.push(...para(`■ ${p.msg}`, W, 2, p.level === 'yellow' ? C.yellow : C.red));
+  if (m.planStaleMin != null) out.push(paint(`  마지막 발부(${fmtMD(m.queueAt)} ${fmtHM(m.queueAt)}) 뒤로 계획을 안 고침 — ${m.planStaleMin}분째`, C.yellow));
   return out;
+}
+
+function problemsDetail(m, W) {
+  const out = [title(`문제 (${m.problems.length})`, W, true)];
+  if (!m.problems.length) return [...out, paint('  없음', C.dim)];
+  const ww = problemWhatW(W);
+  out.push(row([['', 2], ['무엇', ww, { c: C.dim }], ['어디', 14, { c: C.dim }], ['언제(WIB)', 11, { c: C.dim }], ['풀 사람', 7, { c: C.dim }]]));
+  return [...out, ...m.problems.flatMap((p) => problemRows(p, W, { wrap: true }))];
 }
 
 function todoDetail(m, W) {
@@ -314,6 +349,7 @@ function hubsDetail(m, W, frame) {
     for (const x of h.held) {
       out.push(line('◌ 보유', x.id || '—', `${x.title}${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`, x.expected_min, C.cyan));
       if (x.waiting_for) out.push(...field('기다림', `⟵ ${x.waiting_for}`, W));
+      if (x.met) out.push(...field('', MET_TXT, W, C.yellow));
       if (x.req_ids.length) out.push(...field('요구', x.req_ids.join(' '), W));
       if (x.kyu_quote) out.push(...field('Kyu 원문', `"${x.kyu_quote}"`, W));
     }
@@ -427,7 +463,7 @@ export function renderDetail(m, st, { W = 120, frame = 0 } = {}) {
   let cursorLine = null;
   if (st.view === 'req') lines = reqDetail(m, st.reqId, W);
   else if (st.sec === 'archive') ({ lines, cursorLine } = archiveDetail(m, W, st));
-  else lines = { head: headDetail, todo: todoDetail, hubs: hubsDetail, changes: changesDetail, ci: ciDetail }[st.sec](m, W, frame);
+  else lines = { head: headDetail, problems: problemsDetail, todo: todoDetail, hubs: hubsDetail, changes: changesDetail, ci: ciDetail }[st.sec](m, W, frame);
   return { lines: lines.map((l) => truncateAnsiWidth(l, W - 1)), cursorLine };
 }
 
@@ -474,9 +510,10 @@ export function applyKey(st, key, m) {
   if (key === 'r' || key === 'R') return go({}, 'refresh');
 
   if (st.view === 'main') {
-    const i = SECTIONS.indexOf(st.sec);
-    if (UP.has(key)) return go({ sec: SECTIONS[Math.max(0, i - 1)] });
-    if (DOWN.has(key)) return go({ sec: SECTIONS[Math.min(SECTIONS.length - 1, i + 1)] });
+    const secs = visibleSections(m);
+    const i = secs.indexOf(st.sec); // 고른 문제 섹션이 사라지면 -1 → 맨 위로
+    if (UP.has(key)) return go({ sec: secs[Math.max(0, i - 1)] });
+    if (DOWN.has(key)) return go({ sec: secs[Math.min(secs.length - 1, i + 1)] });
     if (ENTER.has(key)) return go({ view: 'detail', scroll: 0, row: 0, tab: 0 });
     if (key === '/') return go({}, 'search');
     return { state: st, action: null };
