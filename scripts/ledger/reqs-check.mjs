@@ -20,8 +20,10 @@ const DEFAULT_REPO_ROOT = resolve(HERE, '..', '..');
 
 export const CATS = new Set(['설계심','POS','손님화면','storeport','Admin','러너·CI','방법론','기타']);
 export const PRIORITIES = new Set(['P0','P1','P2','P3']);
-export const STATES = new Set([null, '실기', '완료', '보류', '대체됨']);
-export const EVENT_TYPES = new Set(['add','priority','edit','remention','hold','resume','supersede','wait']);
+export const STATES = new Set([null, '실기', '완료', '보류', '대체됨', '폐기', '동결']);
+// 닫힘 = 발부 대상 아님 · wait_reason 불필요 (state_manual 이 null 이 아니면 이미 미발부 규칙 비대상)
+export const CLOSED_STATES = new Set(['완료', '대체됨', '폐기', '동결']);
+export const EVENT_TYPES = new Set(['add','priority','edit','remention','hold','resume','supersede','wait','state']);
 export const WAIT_CODES = new Set(['Kyu','결과','순서','보류']);
 export const ORIGINS = new Set(['kyu','설계심']);
 
@@ -257,6 +259,10 @@ export function validateLedger({
         violations.push(`${where} hold 이벤트 state_manual='보류' 필요`);
       if (typeof e.resume_when !== 'string' || !e.resume_when.length)
         violations.push(`${where} hold 이벤트 resume_when 필수`);
+    }
+    if (e.type === 'state') {
+      if (typeof e.to !== 'string' || !STATES.has(e.to) || e.to === null)
+        violations.push(`${where} state 이벤트 to 필수 (${[...STATES].filter(Boolean).join('|')}) got=${JSON.stringify(e.to)}`);
     }
     if (e.type === 'resume') {
       if (e.state_manual !== null)
