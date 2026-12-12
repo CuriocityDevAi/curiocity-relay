@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-12T19:49:36Z",
+  "ts": "2026-12-12T19:55:28Z",
   "uptime": {
-    "uptime_secs": 190668,
-    "load_1": 7.87,
-    "load_5": 8.5,
-    "load_15": 5.81
+    "uptime_secs": 191020,
+    "load_1": 5.11,
+    "load_5": 8.65,
+    "load_15": 7.08
   },
   "memory": {
-    "free_pct": 62,
+    "free_pct": 46,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 82,
-    "runner_work_free_gb": 82
+    "root_free_gb": 81,
+    "runner_work_free_gb": 81
   },
   "thermal": {
     "throttled": false,
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -41,22 +41,12 @@
         "head_ref": "M0-1212-K",
         "event_name": "pull_request",
         "pr": "352",
-        "started_at": "2026-12-12T19:44:39Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "actionlint",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "workflow-lint",
-        "head_ref": "M0-1212-K",
-        "event_name": "pull_request",
-        "pr": "352",
-        "started_at": "2026-12-12T19:49:22Z"
+        "started_at": "2026-12-12T19:53:25Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 106,
+    "latency_ms": 105,
     "reachable": true
   },
   "netspeed": {
