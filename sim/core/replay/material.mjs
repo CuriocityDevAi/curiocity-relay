@@ -195,15 +195,16 @@ export function replayGaps({ replay, steps }) {
   if (!start?.register) out.push('시작할 때 계산대가 열려 있었는지 모름');
   if (!start?.login || Object.keys(start.login).length === 0) out.push('시작할 때 로그인 상태를 모름');
   const list = steps ?? [];
-  if (!CUSTOMERS.includes(customer?.state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');
-  else if (customer.state === 'none' && list.some((s) => s.private === 'phone')) out.push('번호를 넣었는데 손님 상태가 없음');
   const at = (bad) => list.filter(bad).map((s) => s.n).join(', ');
+  const lookup = at((s) => s.lookup);
+  // 손님 상태를 답해도 다시 걸을 수 없으니 그것은 묻지 않는다.
+  if (lookup) out.push(`이 경로는 재생 불가 — ${lookup}단계에서 손님을 찾았는데, 번호는 남기지 않고 새 DB 에는 그 손님이 없음`);
+  else if (!CUSTOMERS.includes(customer?.state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');
+  else if (customer.state === 'none' && list.some((s) => s.private === 'phone')) out.push('번호를 넣었는데 손님 상태가 없음');
   const noWait = at((s) => !(s.wait_for?.length > 0));
   if (noWait) out.push(`${noWait}단계 뒤에 무엇이 보일 때까지 기다릴지 모름`);
   const noValue = at((s) => s.kind === 'input' && s.value == null);
   if (noValue) out.push(`${noValue}단계에 입력한 값이 없음`);
-  const lookup = at((s) => s.lookup);
-  if (lookup) out.push(`이 경로는 재생 불가 — ${lookup}단계에서 손님을 찾았는데, 번호는 남기지 않고 새 DB 에는 그 손님이 없음`);
   const lost = at((s) => !s.testid && !s.private && s.selector?.includes(HIDDEN));
   if (lost) out.push(`이 경로는 재생 불가 — ${lost}단계에서 누른 것은 번호가 든 글자로만 찾을 수 있는데 번호를 가렸음`);
   const typed = at((s) => s.private === 'unknown' && s.kind === 'input');

@@ -242,6 +242,7 @@ test('손님 찾기 칸에 친 번호 뒤 8자리: 승인은 이유를 말하고
   expect(reply.error, JSON.stringify(reply)).toBe('replay_incomplete');
   await expect(tid(page, 'ap-toast')).toContainText('이 경로는 재생 불가');
   await expect(tid(page, 'ap-toast')).toContainText('손님을 찾았는데');
+  await expect(tid(page, 'ap-customer'), '답해도 승인할 수 없는 것은 묻지 않는다').toHaveCount(0);
   if (LOGS) await page.screenshot({ path: path.join(LOGS, 'lookup-reject.png') });
   expect(fs.existsSync(path.join(CHANNEL, 'paths')) ? fs.readdirSync(path.join(CHANNEL, 'paths')).length : 0).toBe(before);
   expect(everywhere()).toEqual([]);

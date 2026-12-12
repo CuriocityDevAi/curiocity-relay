@@ -409,7 +409,7 @@ const scrubTrace = (trace) => hideTyped(scrubSteps(trace, PRIVATE_RULES), typedS
 function scrubBody(body) {
   if (!body || typeof body !== 'object') return body;
   const rest = hideTyped(scrubJson({ ...body, trace: undefined }), typedSecrets(body.trace, PRIVATE_RULES));
-  return { ...rest, ...(Array.isArray(body.trace) ? { trace: scrubTrace(body.trace) } : { trace: body.trace }) };
+  return { ...rest, at: body.at, trace: Array.isArray(body.trace) ? scrubTrace(body.trace) : body.trace };
 }
 
 // 재생 재료 중 서버가 아는 것: 시드 지문 · 지역 · 통화 · 계산대 · 로그인. 선언(replay)이 없는 앱은 null.
@@ -1103,7 +1103,7 @@ const server = http.createServer(async (req, res) => {
         const gaps = replayGaps({ replay, steps: scrubbedTrace });
         if (gaps.length) {
           sendJson(res, 400, {
-            ok: false, error: 'replay_incomplete', gaps, ask_customer: !replay.customer.state,
+            ok: false, error: 'replay_incomplete', gaps, ask_customer: !replay.customer.state && !scrubbedTrace.some((s) => s.lookup),
             note: '나중에 다시 걸을 재료가 빠져 저장하지 않았어요 — ' + gaps.join(' · '),
           });
           return;
