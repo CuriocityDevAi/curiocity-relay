@@ -751,12 +751,12 @@ function replayTo(upToN) {
 async function sendToOke() {
   if (state.sendState === 'sending') return; // 중복 호출 차단
 
-  // 쓰던 말풍선이 있으면 먼저 단다.
-  saveBubble();
+  // 쓰던·고치던 말풍선이 있으면 먼저 저장한다.
+  flushDrafts();
 
   // 전송 대상: 아직 sent=false 이고 sentBubbleIds 에 없는 것만
   const sentIds = state.sentBubbleIds; // 답을 기다리는 사이 경로가 끝나면 새 묶음으로 바뀐다
-  const toSend = walkRecord().bubbles.filter((b) => !b.sent && !sentIds.has(b.id));
+  const toSend = walkRecord().bubbles.filter((b) => isUnsent(b, sentIds));
   if (toSend.length === 0) {
     state.armed = null;
     _showSendToast('보낼 말풍선 없음 — 먼저 말풍선을 추가해 줘.');
@@ -781,10 +781,14 @@ async function sendToOke() {
     pathId: state.pathId,
   };
 
+  const seqs = toSend.map((b) => b.edit_seq ?? 0);
   const r = await postJson('/sim/inbox', payload);
   // 말풍선 자체를 고친다 — 그 사이 경로를 끝냈어도 같은 말풍선이다.
-  if (r && r.ok !== false && r.pushed !== false) markSent(toSend, r);
-  else for (const b of toSend) b.send_failed = true;
+  if (r && r.ok !== false && r.pushed !== false) markSent(toSend, seqs, r);
+  else {
+    keepChannelIds(toSend, r);
+    for (const b of toSend) b.send_failed = true;
+  }
   if (state.sentBubbleIds !== sentIds) return;
   if (r && r.ok !== false) {
     if (r.pushed === false) {
@@ -794,7 +798,7 @@ async function sendToOke() {
       return;
     }
     // 성공
-    for (const b of toSend) sentIds.add(b.id);
+    for (const b of toSend) if (b.sent) sentIds.add(b.id);
     state.sendState = 'sent';
     state.sendSentAt = now;
     // 오케 확인 polling 시작
@@ -808,9 +812,19 @@ async function sendToOke() {
   render();
 }
 
-function markSent(bubbles, r) {
-  for (const b of bubbles) Object.assign(b, { sent: true, dirty: false, send_failed: false, channel_id: r.bubble_ids?.[b.id] ?? null });
+// 저장소 번호는 push 가 실패해도 기억한다 — 다시 보낼 때 새 말풍선이 아니라 같은 말풍선의 새 판이 된다.
+function keepChannelIds(bubbles, r) {
+  for (const b of bubbles) b.channel_id = r?.bubble_ids?.[b.id] ?? b.channel_id ?? null;
 }
+// seqs = 보낼 때의 수정 횟수. 답을 기다리는 사이 고쳤으면 "보냄"이 아니다.
+function markSent(bubbles, seqs, r) {
+  keepChannelIds(bubbles, r);
+  bubbles.forEach((b, i) => {
+    const edited = (b.edit_seq ?? 0) !== seqs[i];
+    Object.assign(b, { sent: !edited, dirty: edited, send_failed: false });
+  });
+}
+const isUnsent = (b, sentIds) => !b.sent && (b.dirty || !sentIds.has(b.id));
 
 // 오케 확인 주기 폴링. 확인 파일은 저장소가 붙인 번호로 생기므로 channelIds(화면 번호 → 저장소 번호) 로 묻는다.
 function _startAckPoll(bubbleIds, channelIds = {}) {
@@ -878,12 +892,13 @@ function _lastHistoryUnsentBubbles() {
   const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
   const last = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
   if (!last) return [];
-  return (last.bubbles || []).filter((b) => isJudged(b) && !b.sent && !state.sentBubbleIds.has(b.id));
+  return (last.bubbles || []).filter((b) => isJudged(b) && isUnsent(b, state.sentBubbleIds));
 }
 
 // [이 경로 승인] 클릭 진입점 — 미보냄 있으면 확인창, 없으면 바로 openApprovalPanel.
 function openUnsentApproveConfirm() {
-  saveBubble(); // 쓰던 말풍선이 있으면 먼저 단다
+  flushDrafts(); // 쓰던·고치던 말풍선을 먼저 저장한다
+  if (passBlocked()) { state.armed = null; render(); return; } // 버튼이 꺼져 있으면 단축키·Enter 도 꺼진다
   if (state.steps.length > 0 && !pendingRecord()) endPath({ save: true, savedAs: '미승인' });
   const unsent = _lastHistoryUnsentBubbles();
   if (unsent.length === 0) {
@@ -899,7 +914,7 @@ async function _sendHistoryBubblesForApprove(pick = () => true) {
   const histList = state.pathHistory?.[state.pathId];
   const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
   if (!lastHist) return { ok: false, error: '기록 없음' };
-  const toSend = (lastHist.bubbles || []).filter((b) => pick(b) && !b.sent && !state.sentBubbleIds.has(b.id));
+  const toSend = (lastHist.bubbles || []).filter((b) => pick(b) && isUnsent(b, state.sentBubbleIds));
   if (toSend.length === 0) return { ok: true };
   if (state.sendState === 'sending') return { ok: false, error: STILL_SENDING };
   const now = new Date().toISOString();
@@ -912,13 +927,15 @@ async function _sendHistoryBubblesForApprove(pick = () => true) {
     step: 0,
     pathId: state.pathId,
   };
+  const seqs = toSend.map((b) => b.edit_seq ?? 0);
   const r = await postJson('/sim/inbox', payload);
   if (r && r.ok !== false && r.pushed !== false) {
-    for (const b of toSend) state.sentBubbleIds.add(b.id);
-    markSent(toSend, r);
+    markSent(toSend, seqs, r);
+    for (const b of toSend) if (b.sent) state.sentBubbleIds.add(b.id);
     _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
     return { ok: true };
   }
+  keepChannelIds(toSend, r);
   if (r && r.pushed === false) return { ok: false, error: '채널 push 실패' };
   return { ok: false, error: (r && r.error) ? String(r.error).slice(0, 80) : '네트워크 오류' };
 }
@@ -1003,7 +1020,7 @@ function _ensureApprovalPanel() {
 
 async function openApprovalPanel() {
   const panel = _ensureApprovalPanel();
-  if (lastHistoryHasBubbles()) { state.armed = null; render(); return; }
+  if (lastHistoryHasBubbles() || wrongCount(currentWalk().bubbles)) { state.armed = null; render(); return; }
   panel.open = true;
   panel.rowChecks = {};
   panel.showAuto = false;
@@ -1060,7 +1077,7 @@ async function confirmApproval() {
   const verdict = approvalVerdict();
   if (verdict.exceptions.some((ex) => !panel.rowChecks[ex.id])) return; // 안 답한 예외가 있으면 승인 불가
   // 확인 패널에서 올 때 말풍선 남아 있으면 안 됨 (open 시점 체크하지만 재확인).
-  if (lastHistoryHasBubbles()) {
+  if (lastHistoryHasBubbles() || wrongCount(currentWalk().bubbles)) {
     panel.toast = '말풍선이 남아있어요 — 전부 해결한 뒤 승인하세요';
     render();
     return;
@@ -1390,7 +1407,7 @@ function clearSel() { state.sel = []; resetDraft(); render(); }
 // M0-1130-AJ / M0-1201-A v3 REQ 5: 말풍선 수정·삭제.
 //   - 수정 = 같은 자리 인라인 textarea 편집 · ⌘Enter 저장 · Esc 취소.
 //   - 삭제 = 5초 되돌리기 토스트 (실제 제거 후에도 복원 가능).
-//   - 보낸 뒤 수정 = dirty=true (목록 "다시 보냄" 표시) · 다음 송신 때 재포함.
+//   - 보낸 뒤 글·종류·정답·첨부를 고치면 "안 보냄(수정됨)" · 다시 보내면 저장소에 같은 번호의 새 판.
 let __undoTimer = null;
 function deleteBubble(id) {
   const idx = walkRecord().bubbles.findIndex((b) => b.id === id);
@@ -1421,6 +1438,9 @@ function beginEditBubble(id) {
   if (!b) return;
   state.editingBubbleId = id;
   state.editDraft = b.text;
+  state.editKind = kindOf(b);
+  state.editExpected = b.expected ?? '';
+  state.editFiles = [...(b.attachments ?? [])];
   render();
   setTimeout(() => {
     const el = document.getElementById('bubble-edit-ta-' + id);
@@ -1428,6 +1448,9 @@ function beginEditBubble(id) {
   }, 0);
 }
 function cancelEditBubble() {
+  // 고치는 중에 붙인 첨부는 취소하면 되돌린다.
+  const b = walkRecord().bubbles.find((x) => x.id === state.editingBubbleId);
+  if (b) b.attachments = state.editFiles;
   state.editingBubbleId = null;
   state.editDraft = '';
   render();
@@ -1439,18 +1462,28 @@ function commitEditBubble() {
   if (!b) { cancelEditBubble(); return; }
   const trimmed = String(state.editDraft || '').trim();
   if (!trimmed && !b.attachments?.length) { deleteBubble(id); return; }
-  if (trimmed !== b.text) {
-    if (b.sent) {
-      // M0-1207-G: 보낸 뒤 수정 → revisions 에 이전 텍스트 기록.
-      if (!b.revisions) b.revisions = [];
-      b.revisions.push({ text: b.text, at: new Date().toISOString() });
-      b.dirty = true;
+  const kind = state.editKind;
+  const expected = kind === 'tool' ? null : state.editExpected.trim() || null;
+  const fileIds = (list) => (list ?? []).map((a) => a.id).join();
+  if (trimmed !== b.text || kind !== kindOf(b) || expected !== (b.expected ?? null) || fileIds(b.attachments) !== fileIds(state.editFiles)) {
+    if (b.sent || b.channel_id) {
+      // 저장소에 있는 말풍선을 고치면 다시 보내야 한다. 옛 값은 revisions 에 남긴다.
+      (b.revisions ??= []).push({ text: b.text, kind: kindOf(b), expected: b.expected ?? null, at: new Date().toISOString() });
+      Object.assign(b, { sent: false, dirty: true, send_failed: false });
+      state.sentBubbleIds.delete(b.id);
+      state.ackBubbleIds.delete(b.id);
     }
-    b.text = trimmed;
+    b.edit_seq = (b.edit_seq ?? 0) + 1;
+    Object.assign(b, { text: trimmed, kind, expected, want_proposal: kind === 'change' });
   }
   state.editingBubbleId = null;
   state.editDraft = '';
   render();
+}
+// 보내기·종료 버튼은 화면에 쓰여 있는 최신 글로 — 고치던 것과 쓰던 것을 먼저 저장한다.
+function flushDrafts() {
+  if (state.editingBubbleId != null) commitEditBubble();
+  saveBubble();
 }
 function pinFocusBubbleStep(b) {
   // 말풍선 줄 클릭 = 그 단계로 점프 (화면 핀 강조).
@@ -1498,6 +1531,8 @@ document.addEventListener('keydown', (e) => {
     } else if (e.target.id && e.target.id.startsWith('bubble-edit-ta-')) {
       state.editDraft = e.target.value;
       commitEditBubble();
+    } else if (e.target.id && e.target.id.startsWith('bubble-edit-expected-')) {
+      commitEditBubble();
     }
     return;
   }
@@ -1511,7 +1546,7 @@ document.addEventListener('keydown', (e) => {
   if (mod && (e.key === 'a' || e.key === 'A')) {
     e.preventDefault();
     // M0-1206-E §[REQ 4]: 말풍선 남은 경로는 ⌘A 로도 승인 차단.
-    if (lastHistoryHasBubbles()) return;
+    if (passBlocked() || lastHistoryHasBubbles()) return;
     state.armed = 'approve'; render(); return;
   }
   // M0-1130-AJ REQ 5: 입력칸 밖에서 C = 선택한 대상의 말풍선 입력칸 열기 (Figma 관례).
@@ -1701,6 +1736,7 @@ function render() {
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음' };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
 
+  if (state.armed === 'approve' && passBlocked()) state.armed = null; // 그 사이 틀림이 달렸으면 대기도 푼다
   if (state.armed) {
     slots.armed.replaceChildren(h('div', { class: 'armed', role: 'status' },
       state.armed === 'send' ? 'Enter = 오케에게 보내기 · Esc = 취소' : 'Enter = 이 경로 승인 · Esc = 취소'));

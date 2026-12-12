@@ -160,6 +160,17 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
     assert.deepEqual([saved.bubbles[0].kind, saved.bubbles[0].expected, saved.bubbles[0].want_proposal], ['wrong', null, false]);
   });
 
+  it('틀림 말풍선은 보냈든 안 보냈든 승인 거절 (M3-1212-H) · 보낸 바꾸기·도구는 통과', async () => {
+    const approve = (b) => request(TEST_PORT, 'POST', '/sim/approvals', {
+      headers: { 'x-sim-token': FIXED_TOKEN }, body: { pathId: 'P-wrong', trace: [], bubbles: [{ id: 1, text: 't', targets: [], ...b }] },
+    });
+    for (const b of [{ kind: 'wrong', sent: true }, { kind: 'wrong', sent: false }, { sent: true }, { kind: 'change', sent: false }]) {
+      const r = await approve(b);
+      assert.deepEqual([r.status, JSON.parse(r.body).error], [400, 'bubbles_present'], JSON.stringify(b));
+    }
+    for (const b of [{ kind: 'change', sent: true }, { kind: 'tool', sent: false }]) assert.equal((await approve(b)).status, 200, JSON.stringify(b));
+  });
+
   it('⑥ POST /sim/expected/:pathId/bump 토큰 없음 → 403', async () => {
     const r = await request(TEST_PORT, 'POST', '/sim/expected/P-x/bump', {
       body: { steps: [] },

@@ -10,6 +10,13 @@ const isJudged = (b) => kindOf(b) !== 'tool';
 
 const mapScreens = () => (Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : []);
 
+const wrongCount = (bubbles) => bubbles.filter((b) => kindOf(b) === 'wrong').length;
+// 통과로 끝낼 수 없는 경로: 걸은 단계가 없거나, 틀림 말풍선이 하나라도 있다 (보냄·안 보냄 무관 · Kyu 12-12 "막기").
+function passBlocked() {
+  const { steps, bubbles } = currentWalk();
+  return steps.length === 0 || wrongCount(bubbles) > 0;
+}
+
 // ─────────────────── 대상 이름 ───────────────────
 function targetLabel(t) {
   if (!t) return '';
@@ -119,6 +126,21 @@ function resizeSelection(by) {
   if (last && last.kind !== 'screen') frameRefs[last.app]?.iframe?.contentWindow.postMessage({ type: 'sim:resize-sel', by }, '*');
 }
 
+// 단 뒤에 고치는 칸: 종류와 정답.
+function renderEditIntent(b) {
+  return [
+    h('div', { class: 'bp-kinds', role: 'group', 'aria-label': '종류' }, Object.entries(BUBBLE_KINDS).map(([kind, label]) => h('button', {
+      class: 'bp-kind ' + kind + (state.editKind === kind ? ' on' : ''), 'data-testid-edit-kind': kind, 'aria-pressed': String(state.editKind === kind),
+      onClick: (e) => { e.stopPropagation(); state.editKind = kind; render(); },
+    }, label))),
+    state.editKind === 'tool' ? null : h('textarea', {
+      id: 'bubble-edit-expected-' + b.id, class: 'bc-edit-ta', 'data-testid-edit-expected': String(b.id), value: state.editExpected,
+      placeholder: '여기 뭐가 나와야 해? (정답)', 'aria-label': '나와야 하는 값',
+      onInput: (e) => { state.editExpected = e.target.value; },
+    }),
+  ];
+}
+
 // ─────────────────── 지금 다루는 경로 (M3-1212-G) ───────────────────
 // 경로는 늘 하나다: 끝냈지만 아직 안 정한 경로가 있으면 그것, 없으면 걷는 중인 경로.
 // 단계와 말풍선을 읽고 쓰는 곳은 모두 walkRecord() 를 거친다 — 목록이 둘이면 말풍선이 한쪽에서 빠진다.
@@ -213,11 +235,13 @@ function renderEndButtons() {
   const walk = currentWalk();
   const none = walk.steps.length === 0;
   const fail = walk.bubbles.some(isJudged);
+  const wrong = wrongCount(walk.bubbles);
   const btn = (cls, label, attrs) => h('button', { class: 'end-btn ' + cls, disabled: none, ...(none ? { title: '걸은 단계가 없어요' } : {}), ...attrs }, label);
   return [
     btn(fail ? 'muted' : 'pass', '통과로 종료', {
       [walk.pending ? 'data-testid-timeline-approve' : 'data-testid-end-path']: walk.pending ? '1' : 'end-path-btn',
       'data-unsent-count': String(walk.bubbles.filter((b) => isJudged(b) && !b.sent).length),
+      ...(wrong && !none ? { disabled: true, title: '틀림 말풍선이 있어 통과로 끝낼 수 없어요' } : {}),
       onClick: () => openUnsentApproveConfirm(),
     }),
     btn(fail ? 'fail' : '', '실패로 종료', { 'data-testid-end-fail': fail ? 'default' : '1', onClick: () => openFailPanel() }),
@@ -230,8 +254,12 @@ function renderEndButtons() {
 
 // 늘 한 줄을 차지한다 — 말풍선을 달 때 화면이 아래로 밀리지 않게.
 function renderEndNote() {
-  const n = currentWalk().bubbles.filter(isJudged).length;
-  return h('div', { class: 'end-note' + (n ? ' on' : ''), 'data-testid-end-note': String(n) }, n
+  const { bubbles } = currentWalk();
+  const n = bubbles.filter(isJudged).length;
+  const wrong = wrongCount(bubbles);
+  return h('div', { class: 'end-note' + (n ? ' on' : ''), 'data-testid-end-note': String(n) }, wrong
+    ? '틀림 말풍선이 ' + wrong + '개 있어 통과로 끝낼 수 없어요. [실패로 종료]를 누르거나 틀림 말풍선을 삭제하세요.'
+    : n
     ? '말풍선이 ' + n + '개 달려 있어 기본값이 "실패로 종료"예요. 실패 경로는 정답지에 넣지 않아요.'
     : '틀린 곳이 있으면 Shift + 클릭으로 짚은 뒤 "실패로 종료"를 눌러요.');
 }
@@ -244,7 +272,7 @@ function resetSendState() {
 
 // ─────────────────── 실패로 종료 팝업 ───────────────────
 function openFailPanel() {
-  saveBubble(); // 쓰던 말풍선이 있으면 먼저 단다
+  flushDrafts();
   const walk = currentWalk();
   if (walk.steps.length === 0) return;
   state.failPanel = { showAuto: false, submitting: false, error: null, proposal: walk.bubbles.some((b) => kindOf(b) === 'change') };
@@ -394,13 +422,16 @@ function dropWalk() {
   remountFrames();
 }
 
+// 한 번이라도 저장소에 올라간 말풍선 — 화면에서 지워도 오케에게는 남는다.
+const onChannel = (b) => !!(b.sent || b.channel_id);
+
 // 버리기 — 말풍선이 있으면 몇 개가 같이 사라지는지 먼저 묻는다.
 function discardPath() {
-  saveBubble(); // 쓰던 말풍선도 세어서 묻는다
+  flushDrafts(); // 쓰던 말풍선도 세어서 묻는다
   const walk = currentWalk();
   if (walk.steps.length === 0) return;
   const n = walk.bubbles.length;
-  const sent = walk.bubbles.filter((b) => b.sent).length;
+  const sent = walk.bubbles.filter(onChannel).length;
   const lines = [
     walk.pending ? '이 경로를 버릴까?' : '이번 기록을 지우고 처음부터 다시 할까?',
     n ? '말풍선 ' + n + '개도 함께 버려요.' + (sent ? ' (오케에게 보낸 ' + sent + '개는 오케에게 남아요)' : '') + ' 남기려면 [취소]를 누르고 [실패로 종료]를 눌러 주세요.' : null,

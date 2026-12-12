@@ -144,6 +144,9 @@ const state = {
   // R060: [선택된 액션만/전체] 토글 · localStorage 저장.
   showSelectedOnly: false,
   editingBubbleId: null,
+  editKind: 'wrong',
+  editExpected: '',
+  editFiles: [],
   editDraft: '',
   undoBubble: null,
   // V-1 (M3-1202-D): 지도 노드 💬 클릭으로 열리는 말풍선 사이드 패널의 대상 스텝.

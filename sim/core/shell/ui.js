@@ -146,7 +146,7 @@ function renderSentBubbles() {
       : sb.failed ? '저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'
       : sb.items.length === 0 ? '아직 보낸 말풍선이 없어요'
       : sb.items.map((b) => h('div', { class: 'sb-item', 'data-testid-sent-bubble': b.id }, [
-          h('div', { class: 'sb-meta' }, when(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '')),
+          h('div', { class: 'sb-meta' }, when(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '') + (b.revision > 1 ? ' · 고친 ' + b.revision + '판' : '')),
           b.text ? h('div', {}, b.text) : null,
           b.expected ? h('div', { class: 'sb-meta' }, '나와야 하는 값 · ' + b.expected) : null,
           renderAttachments(b.attachments),
@@ -164,7 +164,7 @@ function renderBubbleSidePanel(stepN) {
     const statusText = b.send_failed
       ? '못 보냄 — 채널 push 실패'
       : b.dirty
-      ? '수정됨 — 다시 보내기 필요'
+      ? '안 보냄(수정됨)'
       : b.summarized ? '정리됨' : b.sent ? '오케에게 보냄' : '아직 안 보냄';
     const statusColor = b.send_failed ? '#8A2E2E' : b.dirty ? '#8A4300' : '#5E5E59';
     const isEditing = state.editingBubbleId === b.id;
@@ -208,6 +208,7 @@ function renderBubbleSidePanel(stepN) {
               value: state.editDraft,
               onInput: (e) => { state.editDraft = e.target.value; },
             }),
+            ...renderEditIntent(b),
             h('div', { class: 'bei-row' }, [
               h('button', {
                 class: 'bei-save',
@@ -269,7 +270,7 @@ function renderUndoToast() {
   if (!u) return h('div', {});
   const remain = Math.max(0, 5 - Math.round((Date.now() - u.at) / 1000));
   return h('div', { class: 'undo-toast', 'data-testid-undo-toast': 'undo-toast' }, [
-    h('span', {}, '말풍선 삭제됨 · ' + remain + '초 안에 되돌리기 가능'),
+    h('span', {}, '말풍선 삭제됨' + (onChannel(u.bubble) ? ' (오케에게 보낸 것은 오케에게 남아요)' : '') + ' · ' + remain + '초 안에 되돌리기 가능'),
     h('button', { 'data-testid-undo': 'undo-btn', onClick: () => undoDelete() }, '되돌리기'),
   ]);
 }
