@@ -167,7 +167,7 @@ test('설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달
   expect(await steps(page)).toHaveLength(0);
 });
 
-test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0 · 승인 저장', async ({ page }) => {
+test('통과로 종료 → 그 단계가 그대로 승인 대기로 · 확인 팝업이 바로 열림 · 새 단계 0 · 승인 저장', async ({ page }) => {
   await card().click();
   await settle(page);
   await page.locator('[data-testid-end-path]').click();
@@ -177,7 +177,6 @@ test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0
 
   // 승인 회귀 — 말풍선 없는 경로는 서버가 받아 준다.
   const approved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
-  await page.locator('[data-testid-timeline-approve]').click();
   await page.getByRole('button', { name: /전체 승인/ }).click();
   const res = await approved;
   expect(res.status()).toBe(200);
