@@ -214,7 +214,9 @@ export function checkAcks(ids) {
   const acked = [];
   for (const id of ids) {
     if (typeof id !== 'string' || !/^[\w\-]+$/.test(id)) continue;
-    const p = path.join(CHANNEL_DIR, 'acks', id + '.json');
+    // 고친 판은 옛 확인을 물려받지 않는다 — acks/<id>.v<n>.json 이 있어야 확인.
+    const revision = bubbleRevisions(id).at(-1)?.revision ?? 1;
+    const p = path.join(CHANNEL_DIR, 'acks', id + (revision > 1 ? `.v${revision}` : '') + '.json');
     if (fs.existsSync(p)) acked.push(id);
   }
   return { acked };
@@ -531,9 +533,12 @@ function attachmentFileName(i, name) {
 export function listBubbles(limit = 30) {
   const dir = path.join(CHANNEL_DIR, bubbleSubdir());
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => /^BB-.*\.json$/.test(f))
-    .map((f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } })
-    .filter(Boolean)
+  const latest = new Map(); // 같은 번호는 가장 높은 판 하나
+  for (const f of fs.readdirSync(dir).filter((x) => /^BB-.*\.json$/.test(x))) {
+    const b = readJson(path.join(dir, f));
+    if (b && !((latest.get(b.id)?.revision ?? 1) > (b.revision ?? 1))) latest.set(b.id, b);
+  }
+  return [...latest.values()]
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     .slice(0, limit);
 }
@@ -546,22 +551,40 @@ export function bubbleFilePath(bubbleId, file) {
   return abs.startsWith(dir + path.sep) && fs.existsSync(abs) ? abs : null;
 }
 
+// 한 말풍선의 모든 판 (처음 판이 앞).
+function bubbleRevisions(id) {
+  if (!/^BB-[\w-]+$/.test(id ?? '')) return [];
+  const dir = path.join(CHANNEL_DIR, bubbleSubdir());
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => f === id + '.json' || (f.startsWith(id + '.v') && /\.v\d+\.json$/.test(f)))
+    .map((f) => readJson(path.join(dir, f))).filter(Boolean)
+    .sort((a, b) => (a.revision ?? 1) - (b.revision ?? 1));
+}
+
 const bubbleSubdir = () => ((process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' ? path.join('bubbles', '_test') : 'bubbles');
 
 // 말풍선 파일(+첨부)을 쓰고 git add 한다. 커밋은 부른 쪽이 한다.
 async function writeBubble(bubbleRecord, files = []) {
-  const bubble_id = makeBubbleId();
   const subdir = bubbleSubdir();
   fs.mkdirSync(path.join(CHANNEL_DIR, subdir), { recursive: true });
+  // record.id 가 있고 저장소에도 있으면 같은 말풍선의 새 판 — 옛 파일은 그대로 두고 <id>.v<n>.json 을 더한다.
+  const prev = bubbleRevisions(bubbleRecord.id);
+  const bubble_id = prev.length ? bubbleRecord.id : makeBubbleId();
+  const revision = prev.length ? Math.max(...prev.map((r) => r.revision ?? 1)) + 1 : 1;
+  const mark = revision > 1 ? `v${revision}-` : '';
 
-  const attachments = files.map((f, i) => ({ name: f.name, type: f.type, file: attachmentFileName(i, f.name) }));
+  const attachments = files.map((f, i) => ({ name: f.name, type: f.type, file: mark + attachmentFileName(i, f.name) }));
   const filesRel = path.join(subdir, 'files', bubble_id);
   if (files.length > 0) {
     fs.mkdirSync(path.join(CHANNEL_DIR, filesRel), { recursive: true });
     files.forEach((f, i) => fs.copyFileSync(f.path, path.join(CHANNEL_DIR, filesRel, attachments[i].file)));
   }
-  const record = { ...bubbleRecord, id: bubble_id, ...(files.length > 0 ? { attachments } : {}) };
-  const relFile = path.join(subdir, bubble_id + '.json');
+  const record = {
+    ...bubbleRecord, id: bubble_id, ...(files.length > 0 ? { attachments } : {}),
+    // at 은 처음 단 때 그대로 (목록 순서) · edited_at 이 이번 판의 시각
+    ...(revision > 1 ? { at: prev[0].at, revision, edited_at: bubbleRecord.at } : {}),
+  };
+  const relFile = path.join(subdir, bubble_id + (revision > 1 ? `.v${revision}` : '') + '.json');
   fs.writeFileSync(path.join(CHANNEL_DIR, relFile), JSON.stringify(record, null, 2));
   await git(['add', relFile], CHANNEL_DIR);
   if (files.length > 0) await git(['add', '-f', filesRel], CHANNEL_DIR);

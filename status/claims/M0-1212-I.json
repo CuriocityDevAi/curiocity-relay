@@ -1,0 +1,7 @@
+{
+  "id": "M0-1212-I",
+  "hub": "m0",
+  "state": "done",
+  "at": "2026-12-12T15:35:50.862Z",
+  "note": "runner-v8.11.10 cmux-split · 리포트 확인 m0/M0-1212-I-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1212-I.log · report_src=isolated"
+}

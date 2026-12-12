@@ -981,6 +981,7 @@ const server = http.createServer(async (req, res) => {
         let allPushed = true;
         for (const b of newBubbles) {
           const record = {
+            ...(b.channel_id ? { id: b.channel_id } : {}), // 이미 저장소에 있는 말풍선 = 새 판
             at: body.at ?? new Date().toISOString(),
             app: APP_ID,
             screen: null,
@@ -1023,12 +1024,14 @@ const server = http.createServer(async (req, res) => {
     if (!_tokenOk(req)) { _reject403(res); return; }
     const body = await readBody(req);
     // v-lite R3 §[REQ 2]: 말풍선이 있는 경로는 서버가 거절 (화면에서 막혔더라도 우회 요청 대비).
-    //   이미 오케에게 보낸 말풍선은 막지 않는다 (M0-1207-R · 화면 규칙과 같게).
+    //   틀림 말풍선은 보냈든 안 보냈든 거절 (Kyu 12-12 "막기").
+    //   화면 바꾸기는 이미 오케에게 보낸 것이면 막지 않는다 (M0-1207-R · 화면 규칙과 같게).
     //   설계심 도구 문제 말풍선은 제품 판정과 무관하므로 막지 않는다 (M3-1212-E).
-    const incomingBubbles = Array.isArray(body?.bubbles) ? body.bubbles.filter((b) => !b?.sent && bubbleIntent(b).kind !== 'tool') : [];
-    if (incomingBubbles.length > 0) {
+    const blocking = (Array.isArray(body?.bubbles) ? body.bubbles : [])
+      .filter((b) => { const { kind } = bubbleIntent(b); return kind === 'wrong' || (kind === 'change' && !b?.sent); });
+    if (blocking.length > 0) {
       res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-      res.end(JSON.stringify({ ok: false, error: 'bubbles_present', note: '말풍선이 있는 경로는 변경 건으로 보내세요' }));
+      res.end(JSON.stringify({ ok: false, error: 'bubbles_present', note: '틀림 말풍선이나 안 보낸 말풍선이 있는 경로는 통과로 끝낼 수 없어요' }));
       return;
     }
     // v-lite R3 §[REQ 1]: scrub 된 trace 를 저장 + Playwright 대본 생성.
@@ -1158,8 +1161,9 @@ const server = http.createServer(async (req, res) => {
         id: b.channel_id ?? null, kind, expected, want_proposal, step: b.step ?? null, where: b.where ?? null, screen_id: b.screen_id ?? null,
         now: typeof b.now === 'string' ? b.now.slice(0, 240) : null, text: b.text ?? '', targets: b.targets ?? [], shot: b.shot ?? null,
       };
-      if (b.channel_id) return { entry };
+      if (b.channel_id && b.sent) return { entry };
       const record = {
+        ...(b.channel_id ? { id: b.channel_id } : {}), // 보낸 뒤 고쳤거나 못 올린 말풍선 = 새 판
         at, app: APP_ID, screen: null, testid: b.targets ?? [], step_id: b.step != null ? String(b.step) : null, path_id: pathId,
         version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: null,
         kind, expected, want_proposal,
@@ -1377,7 +1381,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (method === 'GET' && urlPath === '/sim/bubbles') {
     const bubbles = (SIM_CHANNEL_ON ? channelListBubbles() : []).map((b) => ({
-      id: b.id, at: b.at, text: b.text, step_id: b.step_id, ...bubbleIntent(b),
+      id: b.id, at: b.at, revision: b.revision ?? 1, text: b.text, step_id: b.step_id, ...bubbleIntent(b),
       attachments: (b.attachments ?? []).map((a) => ({
         id: b.id + '/' + a.file, name: a.name, type: a.type,
         url: `/sim/bubble-files/${b.id}/${encodeURIComponent(a.file)}`,

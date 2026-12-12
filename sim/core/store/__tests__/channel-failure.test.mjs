@@ -84,3 +84,21 @@ it('되돌린 정답지: 오답지에 보이고 비교 기준·대본에서 빠�
   assert.deepEqual([json('paths', 'P1', 'expected.v1.json').steps, json('paths', 'P1', 'expected.v1.json').void.note], [['old'], '무효']);
   assert.equal(git(bare, 'log', '--diff-filter=D', '--oneline', 'main'), '');
 });
+
+it('같은 번호로 다시 저장 = 새 판 (M3-1212-H) · 옛 파일 보존 · 읽을 때는 1개 · 옛 확인은 물려받지 않음', async () => {
+  const first = await channel.saveBubble({ at: '2026-12-12T04:00:00Z', text: '처음' });
+  const id = first.bubble_id;
+  const old = fs.readFileSync(file('bubbles', id + '.json'), 'utf8');
+  fs.mkdirSync(file('acks'), { recursive: true });
+  fs.writeFileSync(file('acks', id + '.json'), '{}');
+  assert.deepEqual(channel.checkAcks([id]).acked, [id]);
+  const again = await channel.saveBubble({ id, at: '2026-12-12T05:00:00Z', text: '고침' });
+  assert.deepEqual([again.bubble_id, again.pushed], [id, true]);
+  assert.equal(fs.readFileSync(file('bubbles', id + '.json'), 'utf8'), old);
+  const v2 = json('bubbles', id + '.v2.json');
+  assert.deepEqual([v2.id, v2.revision, v2.at, v2.edited_at], [id, 2, '2026-12-12T04:00:00Z', '2026-12-12T05:00:00Z']);
+  assert.deepEqual(channel.listBubbles(Infinity).filter((b) => b.id === id).map((b) => b.text), ['고침']);
+  assert.deepEqual(channel.checkAcks([id]).acked, []);
+  fs.writeFileSync(file('acks', id + '.v2.json'), '{}');
+  assert.deepEqual(channel.checkAcks([id]).acked, [id]);
+});

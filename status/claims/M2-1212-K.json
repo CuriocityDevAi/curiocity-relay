@@ -1,0 +1,7 @@
+{
+  "id": "M2-1212-K",
+  "hub": "m2",
+  "state": "done",
+  "at": "2026-12-12T16:01:40.527Z",
+  "note": "runner-v8.11.10 cmux-split · 리포트 확인 m2/M2-1212-K-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1212-K.log · report_src=isolated"
+}

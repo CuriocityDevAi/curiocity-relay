@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-12T14:08:56.621Z",
+  "built_at": "2026-12-12T17:34:04.521Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T14:08:56.251Z"
+      "fetched_at": "2026-12-12T17:34:04.016Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T14:08:56.402Z"
+      "fetched_at": "2026-12-12T17:34:04.186Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6179,6 +6179,7 @@
                 "apps/commerce-core/src/lib/find-customers-by-phone.ts",
                 "apps/commerce-core/src/lib/__tests__/find-customers-by-phone.unit.spec.ts",
                 "apps/commerce-core/src/lib/loyalty/earn.ts",
+                "apps/commerce-core/src/lib/order-metadata/**",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/customer/**",
                 "apps/commerce-core/src/api/admin/pos/orders/[id]/loyalty-info/**",
                 "apps/commerce-core/src/api/admin/pos/loyalty/sessions/snapshots/[id]/link-phone/**",
@@ -6914,13 +6915,15 @@
                 "apps/customer-display/app/cd-sync.tsx",
                 "apps/customer-display/src/lib/cd-screen-selector.ts",
                 "apps/customer-display/src/lib/__tests__/cd-screen-selector.test.ts",
+                "apps/customer-display/src/lib/__tests__/loyalty-off.test.ts",
                 "apps/customer-display/src/screens/OrderListScreen.tsx",
                 "apps/customer-display/src/screens/PhoneFlowScreen.tsx",
                 "apps/customer-display/src/components/cd-sync/**",
                 "apps/customer-display/src/types/cd-sync-contract.ts",
                 "apps/customer-display/e2e/cd-sync-flow.spec.ts",
                 "apps/customer-display/e2e/cd-pos-sync-v2.spec.ts",
-                "apps/customer-display/e2e/cd-pos-sync-v4-phone-entry-ok.spec.ts"
+                "apps/customer-display/e2e/cd-pos-sync-v4-phone-entry-ok.spec.ts",
+                "apps/customer-display/e2e/m1-1212-n-loyalty-off.spec.ts"
               ],
               "status": "live"
             },
@@ -6989,7 +6992,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-12T14:08:56.621Z"
+      "fetched_at": "2026-12-12T17:34:04.521Z"
     }
   ],
   "rollup": {
