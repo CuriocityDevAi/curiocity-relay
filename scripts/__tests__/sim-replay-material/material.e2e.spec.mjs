@@ -18,6 +18,7 @@ const GREENS = Number(process.env.GREENS ?? 1), BUSY = Number(process.env.BUSY_G
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const tid = (page, name, value) => page.locator(value === undefined ? `[data-testid-${name}]` : `[data-testid-${name}="${value}"]`);
 // 손님 화면은 08 이 이미 적혀 있다. 시험용 가짜 번호 — 매번 새 번호라야 "처음 온 손님"이다.
+const GUEST = '0813' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), GUEST_NAME = 'Sim Lookup ' + String.fromCharCode(...Array.from({ length: 6 }, () => 97 + Math.floor(Math.random() * 26)));
 const DIGITS = '12' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
 
 test.beforeAll(() => {
@@ -49,13 +50,31 @@ async function toCheckout(pos) {
   await pos.getByTestId('cart-pay').click();
 }
 
+const KEYS = { cash50: ['5', '00', '00'], cash95: ['9', '5', '00', '0'] }; // 금액을 달리 친 두 길
+async function payCash({ pos }, keys, shown) {
+  await toCheckout(pos);
+  await pos.getByTestId('checkout-pay-cash').click();
+  await pos.getByTestId('cash-other-amount').click();
+  for (const k of keys) await pos.getByTestId('numpad-key-' + k).click();
+  await expect(pos.getByTestId('cash-received-amount')).toContainText(shown);
+  await pos.getByTestId('cash-process').click();
+  await expect(pos.getByTestId('receipt-card')).toBeVisible();
+}
+
 const WALKS = {
-  async cash(page, { pos }) {
-    await toCheckout(pos);
+  cash50: (page, screens) => payCash(screens, KEYS.cash50, /50[.,]000/),
+  cash95: (page, screens) => payCash(screens, KEYS.cash95, /95[.,]000/),
+  // 리뷰(R0-1213-N)가 걸은 길 — testid 가 없는 글자 칸에 손님 번호 뒤 8자리를 친다.
+  async lookup(page, { pos }) {
+    await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first().click();
+    await pos.getByTestId('product-detail-add-to-cart').click();
+    await pos.getByText('Add Customer', { exact: true }).click();
+    await pos.getByPlaceholder('Search customers...').pressSequentially(GUEST.slice(-8), { delay: 60 });
+    await pos.getByText(GUEST_NAME).first().click();
+    await pos.getByText('Select Customer', { exact: true }).click();
+    await pos.getByTestId('cart-pay').click();
     await pos.getByTestId('checkout-pay-cash').click();
-    await pos.getByTestId('cash-other-amount').click();
-    for (const k of ['7', '5', '00', '0']) await pos.getByTestId('numpad-key-' + k).click();
-    await expect(pos.getByTestId('cash-received-amount')).toContainText(/75[.,]000/);
+    await pos.getByTestId('cash-quick-exact').click();
     await pos.getByTestId('cash-process').click();
     await expect(pos.getByTestId('receipt-card')).toBeVisible();
   },
@@ -90,13 +109,12 @@ async function approve(page) {
   return (await saved).json();
 }
 
-const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && !/\.git(\/|$)/.test(d.parentPath)).map((d) => path.join(d.parentPath, d.name));
+const filesUnder = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && !/\.git(\/|$)/.test(d.parentPath)).map((d) => path.join(d.parentPath, d.name)) : []);
 /** 누른 번호가 파일에 남았는지: 이어진 숫자 · 구분 기호로 나뉜 숫자 · "key-숫자" 가 이어진 흔적. */
-function leaks(files) {
-  const want = DIGITS.slice(2);
+function leaks(files, want = DIGITS.slice(2)) {
   return files.filter((f) => {
     const text = fs.readFileSync(f, 'utf8');
-    return text.replace(/(\d)[\s-]+(?=\d)/g, '$1').includes(want) || [...text.matchAll(/(?<!numpad-)key-(\d)/g)].length > 0;
+    return text.replace(/(\d)[\s().-]+(?=\d)/g, '$1').includes(want) || [...text.matchAll(/(?<!numpad-)key-(\d)/g)].length > 0;
   });
 }
 
@@ -134,13 +152,13 @@ async function withBrokenReceipt(run) {
   try { return await run(proxy.address().port); } finally { proxy.closeAllConnections(); proxy.close(); }
 }
 
-for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phone: DIGITS.length }, 'first_visit']]) {
+for (const [how, slots, customer] of [['cash50', {}, 'none'], ['cash95', {}, 'none'], ['qrisPhone', { phone: DIGITS.length }, 'first_visit']]) {
   test(`${how}: 승인 → 재료가 남고 번호는 없다 → 저장된 파일만으로 새 DB 에서 초록`, async ({ page }) => {
     test.setTimeout(420_000 + (GREENS + BUSY * 3) * 60_000);
     await WALKS[how](page, await open(page, PORT));
     await finish(page);
 
-    if (how === 'cash') {
+    if (how === 'cash50') {
       // 재료 하나(시드 지문)를 지우면 거절하고 이유를 팝업에 보여 준다. 되돌리면 승인된다.
       await page.route('**/sim/approvals', async (route) => {
         const body = route.request().postDataJSON();
@@ -178,7 +196,7 @@ for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phon
       customer: { state: customer }, private_slots: slots,
     });
     expect(trace.filter((s) => !(s.wait_for?.length > 0))).toEqual([]);
-    if (how === 'cash') expect(trace.map((s) => s.testid).filter((t) => /^numpad-key/.test(t))).toEqual(['numpad-key-7', 'numpad-key-5', 'numpad-key-00', 'numpad-key-0']);
+    if (KEYS[how]) expect(trace.map((s) => s.testid).filter((t) => /^numpad-key/.test(t))).toEqual(KEYS[how].map((k) => 'numpad-key-' + k));
     else expect(trace.filter((s) => s.private === 'phone').map((s) => s.testid)).toEqual(Array(DIGITS.length).fill('key-•'));
     expect(leaks([...filesUnder(CHANNEL), ...filesUnder(INBOX), reply.spec_path])).toEqual([]);
 
@@ -192,7 +210,7 @@ for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phon
         expect(got.out).toMatch(/1 passed/);
       });
     }
-    if (how === 'cash') {
+    if (how === 'cash50') {
       await test.step('영수증 합계가 틀리면 빨강', async () => {
         await open(page, FRESH);
         await page.goto('about:blank');
@@ -203,3 +221,41 @@ for (const [how, slots, customer] of [['cash', {}, 'none'], ['qrisPhone', { phon
     }
   });
 }
+
+test('손님 찾기 칸에 친 번호 뒤 8자리: 승인은 이유를 말하고 거절 · 실패 저장은 가리고 저장 · 어느 파일에도 안 남는다', async ({ page }) => {
+  test.setTimeout(300_000);
+  const made = await page.request.post(`http://127.0.0.1:${PORT}/admin/customers`, { data: { email: GUEST_NAME.replace(/ /g, '.').toLowerCase() + '@example.com', first_name: GUEST_NAME, phone: '+62' + GUEST.slice(1) } });
+  expect(made.ok(), String(made.status())).toBe(true);
+  const before = fs.existsSync(path.join(CHANNEL, 'paths')) ? fs.readdirSync(path.join(CHANNEL, 'paths')).length : 0;
+  await WALKS.lookup(page, await open(page, PORT));
+  const walked = await page.evaluate(() => JSON.parse(JSON.stringify(window.__shell_state__.steps)));
+  const typed = walked.filter((s) => s.kind === 'input');
+  expect(typed.map((s) => s.value), '시험이 정말 그 칸에 쳤는지').toEqual([GUEST.slice(-8)]);
+  const everywhere = () => leaks([...filesUnder(CHANNEL), ...filesUnder(INBOX), ...filesUnder(path.join(ROOT, 'sim/verify/approved'))], GUEST.slice(-8));
+
+  await page.waitForTimeout(4500);
+  await tid(page, 'end-path').first().click();
+  await expect(page.locator('.ap-loading')).toHaveCount(0);
+  // 시험 DB 에서는 손님을 고르면 POS 가 서버 오류를 한 번 띄운다 — 번호가 새는지와 무관하니 사람처럼 "이게 맞아요"로 넘긴다.
+  for (const ok of await page.locator('[data-testid-ap-ex-ok]').all()) await ok.click();
+  const reply = await approve(page);
+  expect(reply.error, JSON.stringify(reply)).toBe('replay_incomplete');
+  await expect(tid(page, 'ap-toast')).toContainText('이 경로는 재생 불가');
+  await expect(tid(page, 'ap-toast')).toContainText('손님을 찾았는데');
+  if (LOGS) await page.screenshot({ path: path.join(LOGS, 'lookup-reject.png') });
+  expect(fs.existsSync(path.join(CHANNEL, 'paths')) ? fs.readdirSync(path.join(CHANNEL, 'paths')).length : 0).toBe(before);
+  expect(everywhere()).toEqual([]);
+
+  // 같은 걸음을 실패로 저장 — 셸이 보내는 것과 같은 모양으로, 말풍선 글 · 짚은 값에도 번호가 든 채 보낸다.
+  const failed = await page.evaluate(async ([steps, tail]) => {
+    const cfg = await (await fetch('/sim-config.json')).json();
+    const r = await fetch('/sim/failures', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sim-token': cfg.session_token },
+      body: JSON.stringify({ trace: steps, flow: '손님 찾기 ' + tail, bubbles: [{ id: 1, step: 1, kind: 'wrong', text: '이 번호 ' + tail + ' 가 안 나와', now: tail, targets: [{ testid: 'cart-pay', text: tail }] }] }) });
+    return r.json();
+  }, [walked, GUEST.slice(-8)]);
+  expect(failed.ok, JSON.stringify(failed)).toBe(true);
+  const trace = fs.readFileSync(path.join(CHANNEL, 'fails', failed.case_id, 'trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  expect(trace.filter((s) => s.kind === 'input').map((s) => [s.value, s.private])).toEqual([['•'.repeat(8), 'phone']]);
+  if (LOGS) fs.cpSync(path.join(CHANNEL, 'fails', failed.case_id), path.join(LOGS, 'lookup-fail'), { recursive: true });
+  expect(everywhere()).toEqual([]);
+});

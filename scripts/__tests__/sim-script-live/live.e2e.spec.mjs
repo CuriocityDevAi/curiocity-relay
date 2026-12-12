@@ -78,6 +78,7 @@ async function walk(page, { pos, cd }) {
   await pos.getByTestId('product-detail-add-to-cart').click();
   await pos.getByTestId('cart-pay').click();
   await pos.getByTestId('checkout-pay-qris').click();
+  await expect(cd.getByTestId('qris-amount'), '앞 시험의 QR 이 손님 화면에 끼어들었다 — 새 DB 에서 돌릴 것').toBeHidden();
   await pos.getByTestId('qris-generate-btn').click();
   await expect(cd.getByTestId('qris-amount')).toBeVisible();
   await page.waitForTimeout(3500);
