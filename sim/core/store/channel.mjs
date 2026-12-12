@@ -489,9 +489,42 @@ export async function bumpExpected(pathId, next) {
   });
 }
 
-export async function saveBubble(bubbleRecord) {
-  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
+// 첨부 파일 이름 — 폴더를 벗어나거나 겹치지 않게 순번을 붙인다.
+function attachmentFileName(i, name) {
+  const safe = path.basename(String(name || 'file')).normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^\.+/, '').slice(-80) || 'file';
+  return `${i + 1}-${safe}`;
+}
 
+/**
+ * 저장소에 있는 말풍선을 최신순으로 읽는다 (새로고침 뒤 다시 보기용 · 네트워크 안 씀).
+ * attachments[].file 은 readBubbleFile 로 읽을 이름이다.
+ */
+export function listBubbles(limit = 30) {
+  const dir = path.join(CHANNEL_DIR, bubbleSubdir());
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => /^BB-.*\.json$/.test(f))
+    .map((f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } })
+    .filter(Boolean)
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .slice(0, limit);
+}
+
+/** 말풍선 첨부 파일의 절대 경로. 저장소 밖을 가리키거나 없으면 null. */
+export function bubbleFilePath(bubbleId, file) {
+  if (!/^BB-[\w-]+$/.test(bubbleId)) return null;
+  const dir = path.join(CHANNEL_DIR, bubbleSubdir(), 'files', bubbleId);
+  const abs = path.resolve(dir, file);
+  return abs.startsWith(dir + path.sep) && fs.existsSync(abs) ? abs : null;
+}
+
+const bubbleSubdir = () => ((process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' ? path.join('bubbles', '_test') : 'bubbles');
+
+/**
+ * 말풍선 1건을 채널 저장소에 커밋·push 한다.
+ * @param {object} bubbleRecord
+ * @param {{name:string, type:string, path:string}[]} [files] 같이 저장할 첨부 (bubbles/files/<id>/)
+ */
+export async function saveBubble(bubbleRecord, files = []) {
   return enqueue(async () => {
     if (!(await ensureClone())) {
       return { bubble_id: null, pushed: false, error: 'clone failed' };
@@ -499,16 +532,23 @@ export async function saveBubble(bubbleRecord) {
 
     const bubble_id = makeBubbleId();
     const screen = String(bubbleRecord.screen ?? bubbleRecord.step_id ?? bubbleRecord.path_id ?? 'unknown');
-    const subdir = isTest ? path.join('bubbles', '_test') : 'bubbles';
+    const subdir = bubbleSubdir();
     const bubbleDir = path.join(CHANNEL_DIR, subdir);
     fs.mkdirSync(bubbleDir, { recursive: true });
 
-    const record = { ...bubbleRecord, id: bubble_id };
+    const attachments = files.map((f, i) => ({ name: f.name, type: f.type, file: attachmentFileName(i, f.name) }));
+    const filesRel = path.join(subdir, 'files', bubble_id);
+    if (files.length > 0) {
+      fs.mkdirSync(path.join(CHANNEL_DIR, filesRel), { recursive: true });
+      files.forEach((f, i) => fs.copyFileSync(f.path, path.join(CHANNEL_DIR, filesRel, attachments[i].file)));
+    }
+    const record = { ...bubbleRecord, id: bubble_id, ...(files.length > 0 ? { attachments } : {}) };
     const relFile = path.join(subdir, bubble_id + '.json');
     const absFile = path.join(CHANNEL_DIR, relFile);
     fs.writeFileSync(absFile, JSON.stringify(record, null, 2));
 
     await git(['add', relFile], CHANNEL_DIR);
+    if (files.length > 0) await git(['add', '-f', filesRel], CHANNEL_DIR);
 
     const statusR = await git(['status', '--porcelain'], CHANNEL_DIR);
     if (!statusR.stdout) {

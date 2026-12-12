@@ -91,178 +91,95 @@ function renderNewChangeModal() {
   ]);
 }
 
-// M0-1207-P §B: 확인 패널.
-//   [이 경로 승인] 클릭 시 열림 — 수집된 값 ✓/✕ 확인 후 [최종 승인].
-//   assert_type 쉬운 말: exact → "정확히 같아야 함", numeric_fuzzy → "숫자 모양만 (매번 바뀜)",
-//     visible → "보이기만 하면 됨". (A4: 쉬운 말 매핑은 코어 · 앱 이름 없음.)
-function _assertTypeEasy(t) {
-  if (t === 'exact') return '정확히 같아야 함';
-  if (t === 'numeric_fuzzy') return '숫자 모양만 (매번 바뀜)';
-  if (t === 'visible') return '보이기만 하면 됨';
-  return t || '';
-}
-
-// expectedPrior 안의 같은 key 값을 찾아 (있으면) 반환 — Q1 분기 체크용.
-function _priorValueFor(expectedPrior, candidate) {
-  if (!expectedPrior || !Array.isArray(expectedPrior.steps)) return null;
-  for (const st of expectedPrior.steps) {
-    if (!Array.isArray(st.values)) continue;
-    for (const v of st.values) {
-      if (v.key === candidate.key) return v;
-    }
-  }
-  return null;
+// 승인 패널 (M0-1207-P §B → M3-1212-C).
+//   기계가 통과시킨 값은 접힌 한 줄, 사람에게는 예외만 사진과 함께 묻는다. 예외가 없으면 [전체 승인] 한 번.
+function renderException(ex, panel) {
+  const mark = panel.rowChecks[ex.id] ?? null;
+  const steps = '단계 ' + ex.stepN + (ex.to !== ex.stepN ? '~' + ex.to : '');
+  const photos = exceptionPhotos(ex);
+  const answer = (value, label, cls) => h('button', {
+    class: cls + (mark === value ? ' on' : ''),
+    ['data-testid-ap-ex-' + (value === '✓' ? 'ok' : 'ng')]: ex.id,
+    'aria-pressed': String(mark === value),
+    onClick: () => toggleApprovalRow(ex.id, value),
+  }, value + ' ' + label);
+  return h('div', {
+    class: 'ap-ex' + (mark === '✓' ? ' ok' : mark === '✕' ? ' ng' : ''),
+    'data-testid-ap-ex': ex.kind,
+  }, [
+    h('div', { class: 'ap-ex-photos' }, photos.length === 0
+      ? h('div', { class: 'ap-ex-nophoto' }, '사진 없음')
+      : photos.map((p) => h('button', {
+          class: 'ap-ex-photo', 'data-testid-ap-ex-photo': p.app, 'aria-label': laneLabel(p.app) + ' 사진 크게 보기',
+          onClick: () => { state.zoom = { url: p.url, type: 'image/jpeg', name: laneLabel(p.app) + ' · 단계 ' + p.stepN }; render(); },
+        }, [h('img', { src: p.url, alt: '' }), h('span', {}, laneLabel(p.app))]))),
+    h('div', { class: 'ap-ex-body' }, [
+      h('div', { class: 'ap-ex-title' }, ex.title),
+      h('div', { class: 'ap-ex-detail', 'data-testid-ap-ex-detail': '1' }, ex.detail),
+      h('div', { class: 'ap-ex-step' }, steps + ' · ' + ex.apps.map(laneLabel).join(' ↔ ')),
+      h('div', { class: 'ap-ex-actions' }, [
+        answer('✓', '이게 맞아요', 'ap-row-ok'),
+        answer('✕', '틀렸어요', 'ap-row-ng'),
+        mark === '✕' ? h('button', {
+          class: 'ap-row-bubble-btn', 'data-testid-ap-ex-bubble': ex.id, onClick: () => bubbleFromException(ex),
+        }, '말풍선으로 알리기') : null,
+      ]),
+    ]),
+  ]);
 }
 
 function renderApprovalPanel() {
   const panel = state.approvalPanel;
   if (!panel || !panel.open) return null;
-  const rows = typeof _collectApprovalRows === 'function' ? _collectApprovalRows() : [];
-  const total = rows.length;
-  const confirmed = rows.filter((r) => panel.rowChecks[_rowKey(r)] === '✓').length;
-  const allOk = total > 0 && confirmed === total;
-
-  // 단계로 묶기.
-  const groups = {};
-  for (const r of rows) {
-    const key = r.stepN;
-    if (!groups[key]) groups[key] = { stepN: r.stepN, screen: r.screenName, rows: [] };
-    groups[key].rows.push(r);
-  }
-  const groupKeys = Object.keys(groups).map((n) => parseInt(n, 10)).sort((a, b) => a - b);
-
-  // 각 row 렌더.
-  function renderRow(r) {
-    const key = _rowKey(r);
-    const mark = panel.rowChecks[key] || null;
-    const appLabel = typeof laneLabel === 'function' ? laneLabel(r.app) : (r.app || '');
-    const assertEasy = _assertTypeEasy(r.candidate.assert_type);
-    const prior = _priorValueFor(panel.expectedPrior, r.candidate);
-    const priorDiffers = !!(prior && (prior.expected || '') !== (r.value.text || ''));
-    // 시각 값 — assert_type 별 어떻게 보여줄지.
-    const displayValue = r.candidate.assert_type === 'visible'
-      ? (r.value.visible ? '(보임)' : '(안 보임)')
-      : (r.value.text || '(빈 값)');
-    return h('div', {
-      class: 'ap-row' + (mark === '✓' ? ' ok' : mark === '✕' ? ' ng' : ''),
-      'data-testid-ap-row': key,
-    }, [
-      h('div', { class: 'ap-row-checks' }, [
-        h('button', {
-          class: 'ap-row-ok' + (mark === '✓' ? ' on' : ''),
-          'data-testid-ap-row-ok': key,
-          'aria-pressed': String(mark === '✓'),
-          title: '정답으로 저장',
-          onClick: () => toggleApprovalRow(key, '✓'),
-        }, '✓'),
-        h('button', {
-          class: 'ap-row-ng' + (mark === '✕' ? ' on' : ''),
-          'data-testid-ap-row-ng': key,
-          'aria-pressed': String(mark === '✕'),
-          title: '틀렸어 — 말풍선으로 설명',
-          onClick: () => toggleApprovalRow(key, '✕'),
-        }, '✕'),
-      ]),
-      h('div', { class: 'ap-row-name' }, [
-        h('span', { class: 'ap-row-label' }, r.candidate.label_ko || r.candidate.testid),
-        h('span', { class: 'ap-row-app' }, appLabel),
-      ]),
-      h('div', { class: 'ap-row-value', 'data-testid-ap-row-value': key }, displayValue),
-      h('div', { class: 'ap-row-assert' }, assertEasy),
-      mark === '✕' ? h('button', {
-        class: 'ap-row-bubble-btn',
-        'data-testid-ap-row-bubble': key,
-        title: '이 값 틀렸어 — 말풍선으로 설명',
-        onClick: () => bubbleFromApprovalRow(r),
-      }, '💬 말풍선') : null,
-      priorDiffers ? h('div', { class: 'ap-row-bump' }, [
-        h('div', { class: 'ap-row-bump-text' },
-          '정답 ' + (prior.expected || '(없음)') + ' → 이번 ' + (r.value.text || '(없음)')),
-        h('button', {
-          class: 'ap-row-bump-yes',
-          'data-testid-ap-row-bump': key,
-          title: '새 값을 정답으로 갱신 (v' + (panel.expectedPrior?.version || 1) + '→v' + ((panel.expectedPrior?.version || 1) + 1) + ')',
-          onClick: async () => {
-            // 이 row 만 정답 값으로 바꿔 bump — 간단: 전체 rows 묶음 + 이 row 반영.
-            const nextSteps = {};
-            for (const rr of rows) {
-              const g = nextSteps[rr.stepN] || { n: rr.stepN, screen: rr.screenName, values: [] };
-              g.values.push({
-                key: rr.candidate.key,
-                testid: rr.candidate.testid,
-                app: rr.app,
-                label_ko: rr.candidate.label_ko,
-                assert_type: rr.candidate.assert_type,
-                expected: rr.value.text || '',
-                visible: rr.value.visible,
-              });
-              nextSteps[rr.stepN] = g;
-            }
-            const nowIso = new Date().toISOString();
-            const next = {
-              path_id: state.pathId,
-              app_id: state.config?.id || null,
-              locked_at: nowIso,
-              payment_mode: 'sandbox',
-              db: 'dev-copy@' + nowIso,
-              steps: Object.values(nextSteps).sort((a, b) => a.n - b.n),
-            };
-            const res = await bumpExpectedFromPanel(next);
-            panel.toast = res && res.ok ? ('정답지 갱신 ✓ v' + (res.from ?? '?') + '→v' + (res.to ?? '?'))
-              : ('정답지 갱신 실패' + (res && res.error ? (': ' + res.error) : ''));
-            // 성공 시 패널의 expectedPrior 도 갱신 (자동 반영).
-            if (res && res.ok) {
-              panel.expectedPrior = { ...next, version: res.to };
-            }
-            render();
-          },
-        }, '정답 갱신 (v→v+1)'),
-        h('button', {
-          class: 'ap-row-bump-no',
-          'data-testid-ap-row-bump-no': key,
-          title: '아니, 버그야 — 말풍선으로 설명',
-          onClick: () => bubbleFromApprovalRow(r),
-        }, '아니, 버그야 → 💬 말풍선'),
-      ]) : null,
-    ].filter(Boolean));
-  }
-
+  const { auto, exceptions, notes, priorComparable } = approvalVerdict();
+  const eye = auto.filter((a) => a.eye); // 비교할 기준이 없어 사람이 한 번 봐야 하는 값
+  const matched = auto.filter((a) => !a.eye);
+  const left = exceptions.filter((ex) => !panel.rowChecks[ex.id]).length;
+  const wrong = exceptions.filter((ex) => panel.rowChecks[ex.id] === '✕').length;
+  const ready = !panel.loading && left === 0 && !panel.submitting;
+  const range = (a) => '단계 ' + a.from + (a.to !== a.from ? '~' + a.to + (a.count ? ' 동일' : '') : '');
   return h('div', {
     class: 'ap-backdrop',
     'data-testid-ap-backdrop': '1',
     onClick: (e) => { if (e.target === e.currentTarget) closeApprovalPanel(); },
   }, [
-    h('div', { class: 'ap-modal', role: 'dialog', 'aria-label': '정답 값 확인' }, [
+    h('div', { class: 'ap-modal', role: 'dialog', 'aria-label': '경로 승인' }, [
       h('div', { class: 'ap-head' }, [
-        h('div', { class: 'ap-title' }, '정답 값 확인'),
-        h('div', { class: 'ap-progress', 'data-testid-ap-progress': '1' }, total + '개 중 ' + confirmed + '개 확인'),
-        h('button', {
-          class: 'ap-close',
-          'data-testid-ap-close': '1',
-          onClick: () => closeApprovalPanel(),
-        }, '✕'),
+        h('div', { class: 'ap-title' }, '경로 승인'),
+        h('div', { class: 'ap-progress', 'data-testid-ap-progress': '1' },
+          exceptions.length === 0 ? (eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
+        h('button', { class: 'ap-close', 'data-testid-ap-close': '1', 'aria-label': '닫기', onClick: () => closeApprovalPanel() }, '✕'),
       ]),
-      panel.loading ? h('div', { class: 'ap-loading' }, '정답지 조회 중…') : null,
+      panel.loading ? h('div', { class: 'ap-loading' }, '저번 승인과 비교하는 중…') : null,
       panel.toast ? h('div', { class: 'ap-toast', 'data-testid-ap-toast': '1' }, panel.toast) : null,
-      total === 0
-        ? h('div', { class: 'ap-empty' }, '이 경로에서 확인할 후보 값이 없어요 — 바로 승인해도 됩니다')
-        : h('div', { class: 'ap-groups' },
-            groupKeys.map((n) => h('div', { class: 'ap-group' }, [
-              h('div', { class: 'ap-group-head' }, '단계 ' + n + ' · ' + (groups[n].screen || '')),
-              h('div', { class: 'ap-group-rows' }, groups[n].rows.map(renderRow)),
-            ]))),
+      !panel.loading && eye.length ? h('div', { class: 'ap-first', 'data-testid-ap-first': '1' },
+        (panel.expectedPrior ? '경로가 바뀐 승인' : '첫 승인') + ' — 비교할 기준이 없어요. 아래 값을 한 번 눈으로 확인해 주세요') : null,
+      h('div', { class: 'ap-groups' }, [
+        ...exceptions.map((ex) => renderException(ex, panel)),
+        h('button', {
+          class: 'ap-auto', 'data-testid-ap-auto': String(auto.length), 'aria-expanded': String(panel.showAuto),
+          disabled: auto.length === 0,
+          onClick: () => { panel.showAuto = !panel.showAuto; render(); },
+        }, (auto.length === 0 ? '이 경로에는 자동으로 확인할 값이 없었어요' : [matched.length ? '자동 확인 ' + matched.length + '건 일치 ✓' : '', eye.length ? '눈으로 볼 값 ' + eye.length + '건' : ''].filter(Boolean).join(' · '))
+          + (priorComparable ? ' · 저번 승인과도 비교함' : '') + (auto.length ? (panel.showAuto ? '  접기' : '  펼치기') : '')),
+        panel.showAuto ? h('div', { class: 'ap-auto-list', 'data-testid-ap-auto-list': '1' }, [...eye, ...matched].map((a) =>
+          h('div', a.eye ? { class: 'ap-eye', 'data-testid-ap-eye': a.label } : {}, a.label + ' ' + a.text + ' · ' + range(a) + (a.eye ? ' · 확인해 주세요' : ' ✓')))) : null,
+        notes.length ? h('button', {
+          class: 'ap-auto ap-notes', 'data-testid-ap-notes': String(notes.length), 'aria-expanded': String(panel.showNotes),
+          onClick: () => { panel.showNotes = !panel.showNotes; render(); },
+        }, '참고 ' + notes.length + '건 · 잠깐 달랐다가 맞았어요' + (panel.showNotes ? '  접기' : '  펼치기')) : null,
+        notes.length && panel.showNotes ? h('div', { class: 'ap-auto-list', 'data-testid-ap-notes-list': '1' }, notes.map((x) =>
+          h('div', {}, x.label + ' · ' + x.text + ' · ' + range(x)))) : null,
+      ]),
       h('div', { class: 'ap-foot' }, [
+        h('button', { class: 'ap-cancel', 'data-testid-ap-cancel': '1', onClick: () => closeApprovalPanel() }, '취소'),
         h('button', {
-          class: 'ap-cancel',
-          'data-testid-ap-cancel': '1',
-          onClick: () => closeApprovalPanel(),
-        }, '취소'),
-        h('button', {
-          class: 'ap-approve' + ((allOk || total === 0) && !panel.submitting ? '' : ' disabled'),
+          class: 'ap-approve' + (ready ? '' : ' disabled'),
           'data-testid-ap-approve': '1',
-          disabled: (!(allOk || total === 0)) || panel.submitting,
+          disabled: !ready,
+          title: wrong ? '틀렸다고 한 값은 정답지에 넣지 않아요' : '',
           onClick: () => confirmApproval(),
-        }, panel.submitting ? '보내는 중…' : '최종 승인'),
+        }, panel.submitting ? '저장하는 중…' : wrong ? '틀린 ' + wrong + '건 빼고 승인' : eye.length && !panel.loading ? '확인하고 전체 승인' : exceptions.length ? '승인' : '전체 승인'),
       ]),
     ]),
   ]);
@@ -1072,7 +989,7 @@ function renderSendStateBar() {
     return h('div', {
       class: 'tl-send-bar tl-send-sent',
       'data-testid-send-state': 'sent',
-    }, (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + '보냄 ✓ ' + sentAtWib);
+    }, (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + '보냄 ✓ ' + sentAtWib + ' · 오케 작업 중');
   }
   if (ss === 'failed') {
     return h('div', {
@@ -1092,7 +1009,25 @@ function renderSendStateBar() {
 }
 
 // 화면 단위 한 레인 렌더 (M0-1207-B).
-function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic) {
+//   evidence = { marks, changes, screens } — 예외 빨간 점 · 바뀐 값 · 넘어간 화면 (M3-1212-C)
+function renderStepNotes(app, ns, allSteps, screens, evidence) {
+  const marks = ns.flatMap((n) => evidence.marks?.[n] ?? []);
+  const changes = ns.flatMap((n) => evidence.changes?.[n] ?? []);
+  const n = ns[ns.length - 1];
+  const step = allSteps.find((s) => s.n === n);
+  const after = screenNameAfterStep(screens, step, evidence);
+  return [
+    marks.length ? h('span', { class: 'tl-alert-dot', role: 'img', 'aria-label': '확인 필요', title: marks.join('\n'), 'data-testid-tl-alert': String(n) }) : null,
+    after && after !== timelineScreenName(screens, step) ? h('span', { class: 'tl-change screen', 'data-testid-tl-change': 'screen:' + n }, '→ ' + after) : null,
+    ...changes.map((c) => h('span', {
+      class: 'tl-change' + (c.from != null ? ' value' : ''),
+      'data-testid-tl-change': (c.from != null ? 'value:' : 'first:') + n,
+      title: c.from != null ? c.label + ' ' + c.from + ' → ' + c.to : c.label + ' 처음 보임',
+    }, c.label + (c.from != null ? ' ' + c.from + ' → ' : ' ') + c.to)),
+  ].filter(Boolean);
+}
+
+function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic, evidence) {
   const lbl = app.label || app.id;
   const otherApps = lanes.map((a) => a.id).filter((id) => id !== app.id);
   const groups = groupStepsByScreen(allSteps, app.id, screens);
@@ -1144,6 +1079,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic)
           h('span', { class: 'tl-box-step-n' }, rng),
           h('span', { class: 'tl-box-step-btn' }, btnText),
           hasBubRow ? h('span', { class: 'tl-box-step-dot', title: '말풍선' }, '●') : null,
+          ...renderStepNotes(app.id, ns, allSteps, screens, evidence),
         ].filter(Boolean));
       }
       // 일반 step — data-testid-timeline-chip: 기존 테스트 호환.
@@ -1177,6 +1113,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic)
             render();
           },
         }, '●') : null,
+        ...renderStepNotes(app.id, [s.n], allSteps, screens, evidence),
       ].filter(Boolean));
     });
 
@@ -1291,6 +1228,18 @@ function _resolveScreenObj(screens, step) {
     if (best) return best;
   }
   return null;
+}
+
+// 이 단계를 누른 뒤 넘어간 화면 이름. 안 넘어갔으면 null.
+//   한 주소를 여러 화면이 같이 쓰기도 해서, 지도가 이 버튼의 도착 화면(goes_to)을 알면 그것을 믿는다.
+function screenNameAfterStep(screens, step, evidence) {
+  const path = step && evidence.screens?.[step.n]?.[step.app];
+  if (!path || path === step.path) return null;
+  const byPath = _resolveScreenObj(screens, { app: step.app, screen: path });
+  if (!byPath) return null; // 지도에 없는 주소(상품 상세 등)로는 이름을 지어내지 않는다
+  const goesTo = findActionForStep(screens, step)?.action.goes_to;
+  const s = screens.find((x) => x.id === goesTo) ?? byPath;
+  return s.name || s.id;
 }
 
 // 화면 id → YAML name 조회.
@@ -1511,6 +1460,15 @@ function restoreTimelineScroll(saved) {
   });
 }
 
+// 흐름 글 요약 한 줄 — 첫 레인이 지나온 화면과 마지막 합계.
+function renderFlowLine(steps, screens, evidence) {
+  const main = state.appIds[0];
+  const names = steps.filter((s) => s.app === main)
+    .flatMap((s) => [timelineScreenName(screens, s), screenNameAfterStep(screens, s, evidence)]);
+  const text = steps.length ? flowSummary({ screens: names, values: evidence.values ?? {}, steps, spec: state.expectedCandidates }) : '';
+  return h('div', { class: 'tl-flow', 'data-testid-tl-flow': '1', title: text }, text);
+}
+
 function renderTimeline() {
   const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
 
@@ -1640,9 +1598,7 @@ function renderTimeline() {
         'data-unsent-count': String(unsentCount),
         title: '이 경로의 값을 확인하고 정답지로 저장해요',
         onClick: () => {
-          if (typeof openUnsentApproveConfirm === 'function') openUnsentApproveConfirm();
-          else if (typeof openApprovalPanel === 'function') openApprovalPanel();
-          else if (typeof approvePath === 'function') approvePath();
+          openUnsentApproveConfirm();
         },
       }, '이 경로 승인'),
       h('button', {
@@ -1685,10 +1641,25 @@ function renderTimeline() {
   // changePick 바로 아래에 드롭다운 메뉴 — position:relative 랩퍼로 placement.
   const changePickWrap = h('div', { class: 'timeline-change-pick-wrap' },
     changeMenu ? [changePick, changeMenu] : [changePick]);
+  const displaySteps = isPending ? lastHist.steps : state.steps;
+  const evidence = (isPending ? lastHist.evidence : null)
+    ?? { marks: state.stepMarks, changes: state.stepChanges, screens: state.stepScreenAfter, values: state.stepCandidateValues };
+  const bubbleBtns = [
+    h('button', {
+      class: 'bubble-toggle' + (state.bubblesVisible ? ' on' : ''),
+      'data-testid-bubble-toggle': state.bubblesVisible ? 'on' : 'off',
+      'aria-pressed': String(state.bubblesVisible),
+      title: '화면의 말풍선 표식과 목록을 보이거나 숨겨요 (말풍선은 지워지지 않아요)',
+      onClick: () => setBubblesVisible(!state.bubblesVisible),
+    }, state.bubblesVisible ? '말풍선 켜짐' : '말풍선 꺼짐'),
+    h('button', { class: 'bubble-toggle', 'data-testid-sent-bubbles-open': '1', onClick: () => openSentBubbles() }, '보낸 말풍선'),
+  ];
+  // 요약은 머리줄 빈 자리에 — 줄을 더하면 프레임이 아래로 밀린다.
   const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
   const head = h('div', { class: 'map-head timeline-head' }, [
     headLeft,
-    h('div', { class: 'map-head-right timeline-head-right' }, [...headRightBtns, collapseBtn]),
+    renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence),
+    h('div', { class: 'map-head-right timeline-head-right' }, [...bubbleBtns, ...headRightBtns, collapseBtn]),
   ]);
 
   if (!state.mapOpen) {
@@ -1703,8 +1674,7 @@ function renderTimeline() {
 
   // M0-1207-A: 승인 대기 상태 → 마지막 history 칩을 그 자리에 (gray 톤).
   //   기록 중 상태 → 현재 steps 칩.
-  const displaySteps = isPending ? lastHist.steps : state.steps;
-  const displayBubs = isPending ? pendingBubs : state.bubbles;
+  const displayBubs = !state.bubblesVisible ? [] : isPending ? pendingBubs : state.bubbles;
   const isHistoric = isPending;
 
   const sendStateEl = renderSendStateBar();
@@ -1716,7 +1686,7 @@ function renderTimeline() {
   }, [
     sendStateEl,
     ...lanes.map((app) =>
-      renderTimelineBoxLane(app, lanes, displaySteps, screens, displayBubs, isHistoric)
+      renderTimelineBoxLane(app, lanes, displaySteps, screens, displayBubs, isHistoric, evidence)
     ),
   ].filter(Boolean));
 
@@ -2282,6 +2252,7 @@ function renderBubbleCardSection(displayBubs) {
                 class: 'bc-edit-ta',
                 'data-testid-bubble-edit-input': 'edit-input-' + b.id,
                 value: state.editDraft,
+                onPaste: (e) => attachFromPaste(e, (b.attachments ??= [])),
                 onInput: (e) => { state.editDraft = e.target.value; },
               }),
               h('div', { class: 'bc-edit-row' }, [
@@ -2298,6 +2269,7 @@ function renderBubbleCardSection(displayBubs) {
               ]),
             ])
           : h('div', { class: 'bc-text', 'data-testid-bc-text': 'text-' + b.id }, b.text),
+        renderAttachments(b.attachments, b.sent ? null : (id) => removeAttachment(b.attachments, id)),
         h('div', { class: 'bc-actions' }, [
           h('button', {
             class: 'bc-edit-btn',

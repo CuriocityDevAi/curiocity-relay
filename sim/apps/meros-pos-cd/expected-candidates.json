@@ -8,7 +8,8 @@
       "exact": "정확히 같아야 함",
       "numeric_fuzzy": "숫자 모양만 (매번 바뀜)",
       "visible": "보이기만 하면 됨"
-    }
+    },
+    "note_match": "value_type amount = 숫자만 비교 · visible_with = 그 값이 보일 때 같이 보여야 함 · headline = 흐름 요약의 합계 · match_groups = 화면끼리 같아야 하는 값 (M3-1212-C)"
   },
   "candidates": [
     {
@@ -16,35 +17,42 @@
       "testid": "checkout-grand-total",
       "app": "pos",
       "label_ko": "합계",
-      "assert_type": "exact"
+      "assert_type": "exact",
+      "value_type": "amount",
+      "headline": true
     },
     {
       "key": "cd_cart_grand_value",
       "testid": "cart-grand-value",
       "app": "cd",
       "label_ko": "손님 화면 합계",
-      "assert_type": "exact"
+      "assert_type": "exact",
+      "value_type": "amount"
     },
     {
       "key": "pos_qris_summary",
       "testid": "qris-summary",
       "app": "pos",
       "label_ko": "QRIS 금액",
-      "assert_type": "exact"
+      "assert_type": "exact",
+      "value_type": "amount",
+      "headline": true
     },
     {
       "key": "pos_qris_qr_svg",
       "testid": "qris-qr-svg",
       "app": "pos",
       "label_ko": "QR 그림",
-      "assert_type": "visible"
+      "assert_type": "visible",
+      "visible_with": "pos_qris_summary"
     },
     {
       "key": "cd_qris_amount",
       "testid": "qris-amount",
       "app": "cd",
       "label_ko": "손님 화면 QRIS",
-      "assert_type": "exact"
+      "assert_type": "exact",
+      "value_type": "amount"
     },
     {
       "key": "cd_payment_complete_method",
@@ -73,6 +81,22 @@
       "app": "pos",
       "label_ko": "영수증",
       "assert_type": "visible"
+    }
+  ],
+  "match_groups": [
+    {
+      "label": "합계",
+      "keys": [
+        "pos_checkout_grand_total",
+        "cd_cart_grand_value"
+      ]
+    },
+    {
+      "label": "QRIS 금액",
+      "keys": [
+        "pos_qris_summary",
+        "cd_qris_amount"
+      ]
     }
   ]
 }

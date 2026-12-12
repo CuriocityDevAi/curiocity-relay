@@ -198,6 +198,38 @@
     return xhr;
   };
 
+  // ── 화면에 뜬 오류 문구 (M3-1212-C) ────────────────────────────────────────
+  // 앱 구조를 모르므로 모양(role·class·testid)과 글자(오류 코드·오류 낱말)로만 고른다.
+  const ERROR_CODE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:not_configured|not_found|failed|error|invalid|denied|unavailable|forbidden|timeout|unreachable)\b|\bUnmatched Route\b/;
+  const ERROR_WORD = /\b(?:error|fail(?:ed|ure)?|denied|declined|invalid|unable|cannot|(?:ca|could|did|does|is)n['’]t|not (?:found|available|configured|allowed))\b|실패|오류/i;
+  const ERROR_CLASS = /(?:^|[\s:_-])(?:error|danger|destructive)(?:$|[\s_-])/i;
+
+  // 화면 안(가로)에 크기를 갖고 그려져 있는가. 사진용 복제본은 화면 왼쪽 밖에 있어 제외된다.
+  function isOnScreen(el) {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth;
+  }
+
+  function collectAlerts() {
+    const found = [];
+    const add = (raw) => {
+      const text = String(raw ?? '').replace(/[\uE000-\uF8FF]/g, '').replace(/\s+/g, ' ').trim()
+        .replace(/\+?\d(?:[\s-]?\d){6,}/g, '•••').slice(0, 160);
+      if (text.length >= 3) found.push(text);
+    };
+    for (const el of document.querySelectorAll('[role="alert"],[data-testid*="error" i],[class*="error" i],[class*="danger" i],[class*="destructive" i]')) {
+      if (el.closest('button,a[href],[role="button"]') || !isOnScreen(el)) continue; // "삭제" 같은 빨간 버튼은 오류가 아니다
+      const text = el.innerText || '';
+      const cls = typeof el.className === 'string' ? el.className : '';
+      const banner = ERROR_CLASS.test(cls) && /(?:^|\s)bg-/.test(cls) && cls.split(/\s+/).some((c) => /^bg-/.test(c) && ERROR_CLASS.test(c));
+      const named = /error/i.test(el.dataset.testid ?? '');
+      if (banner || named || ERROR_WORD.test(text) || ERROR_CODE.test(text)) add(text);
+    }
+    for (const line of (document.body.innerText || '').split('\n')) if (ERROR_CODE.test(line)) add(line);
+    const uniq = [...new Set(found)];
+    return uniq.filter((t) => !uniq.some((o) => o !== t && t.includes(o))).slice(0, 5);
+  }
+
   // ── sim:res 수신 ───────────────────────────────────────────────────────────
   window.addEventListener('message', (ev) => {
     const msg = ev.data;
@@ -250,22 +282,18 @@
       const values = {};
       for (const tid of ids) {
         if (typeof tid !== 'string' || !tid) continue;
+        values[tid] = { text: '', visible: false };
         try {
-          const el = document.querySelector('[data-testid="' + CSS.escape(tid) + '"]');
-          if (el) {
-            const rect = el.getBoundingClientRect();
-            const visible = rect.width > 0 && rect.height > 0;
-            // innerText 는 rendered text — label 로 쓰기 좋음. 길이 제한 240자.
-            const text = ((el.innerText || el.textContent || '') + '').trim().slice(0, 240);
-            values[tid] = { text, visible };
-          } else {
-            values[tid] = { text: '', visible: false };
-          }
-        } catch (_) {
-          values[tid] = { text: '', visible: false };
-        }
+          // 지나간 화면이 숨은 채 남아 같은 testid 가 여럿일 수 있다 — 지금 보이는 것을 읽는다.
+          const all = [...document.querySelectorAll('[data-testid="' + CSS.escape(tid) + '"]')];
+          const el = all.find(isOnScreen) ?? all[0];
+          // innerText 는 rendered text — label 로 쓰기 좋음. 길이 제한 240자.
+          if (el) values[tid] = { text: ((el.innerText || el.textContent || '') + '').trim().slice(0, 240), visible: isOnScreen(el) };
+        } catch (_) { /* 못 읽음 = 안 보임 */ }
       }
-      toParent({ type: 'sim:candidate-values', app: APP, requestId: msg.requestId, values });
+      let alerts = [];
+      try { alerts = collectAlerts(); } catch (_) { /* 문구 수집 실패가 값 응답을 막지 않게 */ }
+      toParent({ type: 'sim:candidate-values', app: APP, requestId: msg.requestId, values, alerts, screen: location.pathname });
       return;
     }
 
@@ -279,7 +307,7 @@
       }
       const _W = window.innerWidth || 600;
       const _H = window.innerHeight || 800;
-      const targetW = 480;
+      const targetW = Math.min(1200, Math.max(240, Number(msg.width) || 480));
       const targetH = Math.round(_H * targetW / _W);
       var _clone = document.body.cloneNode(true);
       _clone.querySelectorAll('img[src]').forEach(function (img) {

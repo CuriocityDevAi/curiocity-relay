@@ -1,7 +1,7 @@
-// M0-1207-P · 정답 값 확인 패널 자기 검증.
-//   A  패널이 [이 경로 승인] 클릭으로 열린다.
-//   B  각 row 에 ✓/✕ 토글 · 전부 ✓ 전에는 [최종 승인] 비활성.
-//   C  전부 ✓ 후 [최종 승인] → POST /sim/approvals (토큰 헤더 자동 포함) → expectedValues 포함.
+// M0-1207-P · 경로 승인 패널 자기 검증 (M3-1212-C: 자동 판정 · 예외만 질문).
+//   A  이상 없는 값은 접힌 한 줄 · 펼치면 보인다.
+//   B  예외가 있으면 답하기 전에는 [승인] 비활성.
+//   C  예외 없음 → [전체 승인] 한 번 → POST /sim/approvals (토큰 헤더 자동 포함) → expectedValues 포함.
 //   D  말풍선 absent-ask — 해결된 말풍선에 안내 → [정답지에 추가] → state.bubbleAbsentAsk 기록.
 //
 //   사전: node sim/core/build/serve.mjs 가 SIM_PORT 에 떠 있어야 한다.
@@ -49,42 +49,36 @@ async function stageApproval(page) {
   await page.waitForTimeout(100);
 }
 
-test('A — [이 경로 승인] 클릭 → 패널 열림 · progress N 중 0 확인', async ({ page }) => {
+test('A — 이상 없는 값은 "자동 확인 N건" 한 줄 · 펼치면 보인다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitShellReady(page);
   await stageApproval(page);
-  // approvalPanel 을 코드로 열기 — 버튼 jsdom 영역은 A4 호환 테스트로 간소화.
   await page.evaluate(() => window.__shell_open_approval__());
   await expect(page.locator('[data-testid-ap-backdrop="1"]')).toBeVisible({ timeout: 4000 });
-  const progress = page.locator('[data-testid-ap-progress="1"]');
-  const text = await progress.textContent();
-  expect(text).toMatch(/\d+개 중 0개 확인/);
+  await expect(page.locator('[data-testid-ap-progress="1"]')).toHaveText('이상 없음');
+  const auto = page.locator('[data-testid-ap-auto="2"]');
+  await expect(auto).toContainText('자동 확인 2건 일치');
+  await expect(page.locator('[data-testid-ap-auto-list]')).toHaveCount(0);
+  await auto.click();
+  await expect(page.locator('[data-testid-ap-auto-list]')).toContainText('Rp 50.000');
 });
 
-test('B — 각 row ✓ 토글 · 전부 ✓ 전에는 [최종 승인] 비활성', async ({ page }) => {
+test('B — 예외는 답해야 승인할 수 있다', async ({ page }) => {
   await waitShellReady(page);
   await stageApproval(page);
-  await page.evaluate(() => window.__shell_open_approval__());
-
+  await page.evaluate(() => {
+    const st = window.__shell_state__;
+    st.stepAlerts = { 2: [{ app: st.config.apps[0].id, text: 'some_not_configured' }] };
+    window.__shell_open_approval__();
+  });
   const approve = page.locator('[data-testid-ap-approve="1"]');
-  await expect(approve).toBeVisible();
+  await expect(page.locator('[data-testid-ap-ex]')).toHaveCount(1);
   await expect(approve).toBeDisabled();
-
-  // 첫 row 만 ✓ → 여전히 disabled (후보 2개 가정).
-  const firstOk = page.locator('[data-testid-ap-row-ok]').first();
-  await firstOk.click();
-  await expect(approve).toBeDisabled();
-
-  // 두 번째 row 도 ✓ → enabled.
-  const allOk = page.locator('[data-testid-ap-row-ok]');
-  const count = await allOk.count();
-  for (let i = 1; i < count; i++) {
-    await allOk.nth(i).click();
-  }
+  await page.locator('[data-testid-ap-ex-ok]').click();
   await expect(approve).toBeEnabled();
 });
 
-test('C — 전부 ✓ 후 [최종 승인] → expectedValues 포함 POST', async ({ page }) => {
+test('C — 예외 없음 → [전체 승인] 한 번 → expectedValues 포함 POST', async ({ page }) => {
   await waitShellReady(page);
   await stageApproval(page);
   // 네트워크 가로채기: /sim/approvals 호출 본문 저장.
@@ -100,9 +94,6 @@ test('C — 전부 ✓ 후 [최종 승인] → expectedValues 포함 POST', asyn
   });
 
   await page.evaluate(() => window.__shell_open_approval__());
-  const okBtns = page.locator('[data-testid-ap-row-ok]');
-  const count = await okBtns.count();
-  for (let i = 0; i < count; i++) await okBtns.nth(i).click();
   await page.locator('[data-testid-ap-approve="1"]').click();
   // 응답 수신 후 패널 자동 닫힘.
   await expect(page.locator('[data-testid-ap-backdrop="1"]')).toHaveCount(0, { timeout: 4000 });

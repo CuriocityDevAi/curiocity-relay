@@ -16,6 +16,9 @@
 //   proxy 는 그 토큰을 읽어 `/admin/*` 경로에 Authorization: Bearer 를 심는다.
 //   storeport 코드는 수정하지 않는다 (파일 주인 범위 밖).
 //
+// 응답 훅(M3-1212-C): transform({method,path,headers,body,status,json}) 이 {status,json} 을 주면
+//   그 응답으로 바꿔 보낸다 (null = 그대로). JSON 응답에만 부른다.
+//
 // 사용:
 //   const proxy = createHttpProxy({ forwardTo: '127.0.0.1:8093', adminTokenFile, onRecord });
 //   await proxy.forward({ method, path, query, headers, body, res });
@@ -50,7 +53,7 @@ function readAdminToken(file) {
   }
 }
 
-export function createHttpProxy({ forwardTo, onRecord, adminTokenFile } = {}) {
+export function createHttpProxy({ forwardTo, onRecord, adminTokenFile, transform = null } = {}) {
   if (!forwardTo || typeof forwardTo !== 'string') {
     throw new Error('[http-proxy] forwardTo (host:port) 필수');
   }
@@ -70,6 +73,10 @@ export function createHttpProxy({ forwardTo, onRecord, adminTokenFile } = {}) {
       : (typeof body === 'string' || Buffer.isBuffer(body)) ? body : JSON.stringify(body);
 
     const fwdHeaders = pickForwardHeaders(headers);
+    if (transform) { // 본문을 읽고 바꿔야 하므로 압축·304 응답을 받지 않는다
+      delete fwdHeaders['accept-encoding'];
+      delete fwdHeaders['if-none-match'];
+    }
     if (payload != null) {
       const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(payload, 'utf8');
       fwdHeaders['content-length'] = String(buf.length);
@@ -91,14 +98,24 @@ export function createHttpProxy({ forwardTo, onRecord, adminTokenFile } = {}) {
         (upstreamRes) => {
           const chunks = [];
           upstreamRes.on('data', (c) => chunks.push(c));
-          upstreamRes.on('end', () => {
-            const buf = Buffer.concat(chunks);
-            const status = upstreamRes.statusCode ?? 502;
+          upstreamRes.on('end', async () => {
+            let buf = Buffer.concat(chunks);
+            let status = upstreamRes.statusCode ?? 502;
             const resHeaders = { ...upstreamRes.headers };
             for (const k of Object.keys(resHeaders)) {
               if (HOP_BY_HOP.has(k.toLowerCase())) delete resHeaders[k];
             }
             resHeaders['access-control-allow-origin'] = '*';
+            if (transform && String(upstreamRes.headers['content-type'] ?? '').includes('json')) {
+              try {
+                const next = await transform({ method, path, headers, body, status, json: JSON.parse(buf.toString('utf8')) });
+                if (next) {
+                  status = next.status;
+                  buf = Buffer.from(JSON.stringify(next.json), 'utf8');
+                  delete resHeaders.etag;
+                }
+              } catch (e) { console.warn('[http-proxy] transform 실패 — 원래 응답 그대로:', e?.message || e); }
+            }
             if (res && !res.headersSent) {
               res.writeHead(status, resHeaders);
               res.end(buf);
