@@ -5,6 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isArchiveExcluded } from './closed-states.mjs';
 
 const SECTION_VERDICT = [
   [/이미 됨/, '이미 됨'], [/실기 대기/, '실기 대기'], [/살아 있음/, '살아 있음'], [/낡음/, '낡음 후보'], [/판단 불가/, '판단 불가'],
@@ -46,11 +47,13 @@ export function buildArchive({ reqs = [], audit = new Map(), plan, inProgressReq
   const heldReqs = new Set(plan.held.flatMap((h) => h.req_ids));
   const closing = new Set(plan.close_proposals.map((c) => c.req_id));
   const star = new Map();
-  [...plan.next].sort((a, b) => a.order - b.order).forEach((n) => (n.req_ids || []).forEach((id) => star.set(id, n)));
+  // 결정 대기(◆ Kyu 할 일) 중인 요구는 꺼낼 후보(★)가 아니다 — Kyu 할 일에만 표시.
+  const deciding = new Set((plan.kyu_todo || []).filter((t) => t.kind === '결정').flatMap((t) => t.req_ids || []));
+  [...plan.next].sort((a, b) => a.order - b.order).forEach((n) => (n.req_ids || []).forEach((id) => { if (!deciding.has(id)) star.set(id, n); }));
   const rows = [];
   for (const r of reqs) {
     const a = audit.get(r.id) || null;
-    if (r.state_manual === '완료' || r.state_manual === '대체됨' || r.state_manual === '실기') {
+    if (isArchiveExcluded(r.state_manual)) {
       // 감사가 "살아 있음/판단 불가" 로 되돌린 것만 예외로 남긴다(원장이 감사보다 늦음).
       if (!(a && (a.verdict === '살아 있음' || a.verdict === '판단 불가'))) continue;
     } else if (a && a.verdict !== '살아 있음' && a.verdict !== '판단 불가') continue;

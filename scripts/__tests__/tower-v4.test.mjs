@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { displayWidth, pinColumns, stripAnsi, wrapWidth } from '../watch/text-width.mjs';
 import { appendRequest, applyRequests, applyRequestsToFile, emptyPlan, makeRequest, parseExpectedMin, readPlan, readRequests, rebuildOrders, splitIssued, traceOf, validatePlan } from '../watch/plan.mjs';
 import { buildArchive, parseAudit } from '../watch/archive.mjs';
+import { CLOSED_STATES, isClosed, isArchiveExcluded } from '../watch/closed-states.mjs';
 import { SECTIONS, applyKey, buildHubs, buildRunning, elapsedLevel, initialState, renderDetail, renderMain, renderScreen, row, splitKeys } from '../watch/tower-v4.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -193,6 +194,22 @@ describe('보관함', () => {
     const ls = renderDetail(model(), st, { W: 130 }).lines;
     assert.match(ls.find((l) => l.includes('R018')), /\x1b\[33m {1}12일/);
     assert.doesNotMatch(ls.find((l) => l.includes('R025')), /\x1b\[33m +3일/);
+  });
+  it('감사 없이 reqs 에 폐기·동결이 있어도 보관함에 안 나옴 (닫힘 = #249 체커와 같은 값)', () => {
+    const reqs = [...REQS, req('R090', { state_manual: '폐기' }), req('R091', { state_manual: '동결' }), req('R092', { state_manual: '대체됨' })];
+    const ids = buildArchive({ reqs, audit: AUDIT, plan: PLAN, nowMs: NOW }).rows.map((r) => r.id);
+    for (const id of ['R090', 'R091', 'R092']) assert.ok(!ids.includes(id), id);
+    assert.ok(ids.includes('R018'));
+  });
+  it('요구 목록(reqs-view) 도 같은 닫힘 목록을 쓴다', () => {
+    assert.deepEqual([...CLOSED_STATES].sort(), ['대체됨', '완료', '동결', '폐기'].sort());
+    for (const st of CLOSED_STATES) assert.ok(isClosed(st) && isArchiveExcluded(st), st);
+    assert.ok(isArchiveExcluded('실기') && !isClosed('실기'));
+  });
+  it('결정 대기(◆) 요구는 ★ 후보가 아님', () => {
+    const plan = { ...PLAN, kyu_todo: [...PLAN.kyu_todo, { kind: '결정', title: '답 필요', what: '', how: '', req_ids: ['R018'], kyu_quote: '' }] };
+    const r = buildArchive({ reqs: REQS, audit: AUDIT, plan, nowMs: NOW }).rows.find((x) => x.id === 'R018');
+    assert.equal(r.star, null);
   });
   it('요구 상세: 판정·근거 파일:줄·묶음·Kyu 원문', () => {
     const t = plain(renderDetail(model(), { ...initialState(), view: 'req', sec: 'archive', reqId: 'R018' }, { W: 112 }).lines).join('\n');

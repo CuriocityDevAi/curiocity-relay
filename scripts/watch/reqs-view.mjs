@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { isClosed } from './closed-states.mjs';
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth, truncateAnsiWidth } from './text-width.mjs';
 
 const C = {
@@ -94,7 +95,7 @@ export function computeShownReqsCount(data, filterWaiting = false, promptsByReqI
       return computeAutoReqState(r, linked) === '실기 대기';
     }).length;
   }
-  const active = data.reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
+  const active = data.reqs.filter(r => !isClosed(r.state_manual));
   return Math.min(active.length, REQS_DEFAULT_ROWS);
 }
 
@@ -681,7 +682,7 @@ export function renderReqsSection({
     linkedPrIds: data.linkedPrIds || new Set(),
     mergedPrIds: new Set(), nowMs,
   });
-  const activeReqs = reqs.filter(r => r.state_manual !== '완료' && r.state_manual !== '대체됨');
+  const activeReqs = reqs.filter(r => !isClosed(r.state_manual));
   const sorted = sortReqs(activeReqs, issuedIds, promptsByReqId);
   // filterWaiting=true: 실기 대기만, 최근 끝난 것 먼저, 행 제한 없음. false: 기본 8줄.
   const shownAll = filterWaiting
