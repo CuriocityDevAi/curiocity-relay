@@ -664,6 +664,7 @@ function onSelect(msg) {
   const app = msg.app;
   const items = (msg.items || []).map((it) => ({
     app, testid: it.testid, name: it.name, rect: it.rect, text: it.text, kind: it.kind || 'el',
+    label: it.label, value: it.value, view: it.view, within: it.within, css: it.css, wider: it.wider, narrower: it.narrower,
   }));
   // M3-1212-B: bridge 는 늘 그 앱의 "지금 선택 전체" 를 보낸다 — 토글하지 않고 그대로 바꾼다.
   //   (토글하면 두 번째 대상을 고를 때 첫 대상이 빠지고, 프레임 안 Esc 해제가 안 먹는다.)
@@ -773,16 +774,7 @@ async function sendToOke() {
     trace: state.steps,
     selection: [],
     bubble: null,
-    bubbles: toSend.map((b) => ({
-      id: b.id,
-      step: b.step,
-      text: b.text,
-      targets: b.targets,
-      sent: false,
-      dirty: !!b.dirty,
-      revisions: b.revisions ?? [],
-      attachments: b.attachments ?? [],
-    })),
+    bubbles: toSend.map((b) => ({ ...bubblePayload(b), sent: false })),
     step: state.currentStep,
     pathId: state.pathId,
   };
@@ -798,7 +790,7 @@ async function sendToOke() {
     }
     // 성공
     for (const b of toSend) state.sentBubbleIds.add(b.id);
-    state.bubbles = state.bubbles.map((b) => (toSend.some((t) => t.id === b.id) ? { ...b, sent: true, dirty: false, send_failed: false } : b));
+    state.bubbles = state.bubbles.map((b) => (toSend.some((t) => t.id === b.id) ? { ...b, sent: true, dirty: false, send_failed: false, channel_id: r.bubble_ids?.[b.id] ?? null } : b));
     state.sendState = 'sent';
     state.sendSentAt = now;
     // 오케 확인 polling 시작
@@ -868,7 +860,7 @@ function lastHistoryHasBubbles() {
   const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
   if (!Array.isArray(histList) || histList.length === 0) return false;
   const last = histList[histList.length - 1];
-  return Array.isArray(last?.bubbles) && last.bubbles.some((b) => !b.sent);
+  return Array.isArray(last?.bubbles) && last.bubbles.some((b) => isJudged(b) && !b.sent); // 도구 문제는 통과를 막지 않는다 (M3-1212-E)
 }
 
 // ─────────────────────── M0-1207-R: 미보냄 말풍선 확인창 ────────────────────
@@ -879,11 +871,12 @@ function _lastHistoryUnsentBubbles() {
   const histList = state.pathHistory && state.pathId ? state.pathHistory[state.pathId] : null;
   const last = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
   if (!last) return [];
-  return (last.bubbles || []).filter((b) => !b.sent && !state.sentBubbleIds.has(b.id));
+  return (last.bubbles || []).filter((b) => isJudged(b) && !b.sent && !state.sentBubbleIds.has(b.id));
 }
 
 // [이 경로 승인] 클릭 진입점 — 미보냄 있으면 확인창, 없으면 바로 openApprovalPanel.
 function openUnsentApproveConfirm() {
+  adoptLateBubbles();
   const unsent = _lastHistoryUnsentBubbles();
   if (unsent.length === 0) {
     openApprovalPanel();
@@ -894,11 +887,11 @@ function openUnsentApproveConfirm() {
 }
 
 // 역사 말풍선 → /sim/inbox 직접 전송 (endPath 뒤 state.bubbles 비어 있어서 별도 경로).
-async function _sendHistoryBubblesForApprove() {
+async function _sendHistoryBubblesForApprove(pick = () => true) {
   const histList = state.pathHistory?.[state.pathId];
   const lastHist = Array.isArray(histList) && histList.length > 0 ? histList[histList.length - 1] : null;
   if (!lastHist) return { ok: false, error: '기록 없음' };
-  const toSend = (lastHist.bubbles || []).filter((b) => !b.sent && !state.sentBubbleIds.has(b.id));
+  const toSend = (lastHist.bubbles || []).filter((b) => pick(b) && !b.sent && !state.sentBubbleIds.has(b.id));
   if (toSend.length === 0) return { ok: true };
   const now = new Date().toISOString();
   const payload = {
@@ -906,11 +899,7 @@ async function _sendHistoryBubblesForApprove() {
     trace: lastHist.steps || [],
     selection: [],
     bubble: null,
-    bubbles: toSend.map((b) => ({
-      id: b.id, step: b.step, text: b.text, targets: b.targets,
-      sent: false, dirty: !!b.dirty, revisions: b.revisions ?? [],
-      attachments: b.attachments ?? [],
-    })),
+    bubbles: toSend.map((b) => ({ ...bubblePayload(b), sent: false })),
     step: 0,
     pathId: state.pathId,
   };
@@ -918,7 +907,7 @@ async function _sendHistoryBubblesForApprove() {
   if (r && r.ok !== false && r.pushed !== false) {
     for (const b of toSend) state.sentBubbleIds.add(b.id);
     lastHist.bubbles = lastHist.bubbles.map((b) =>
-      toSend.some((t) => t.id === b.id) ? { ...b, sent: true, dirty: false } : b
+      toSend.some((t) => t.id === b.id) ? { ...b, sent: true, dirty: false, channel_id: r.bubble_ids?.[b.id] ?? null } : b
     );
     _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
     return { ok: true };
@@ -1115,6 +1104,14 @@ async function confirmApproval() {
   }
   panel.submitting = true;
   render();
+  // 도구 문제 말풍선은 통과를 막지 않는 대신 여기서 같이 보낸다 — 승인하면 기록이 비워져 사라지기 때문.
+  const tools = await _sendHistoryBubblesForApprove((b) => !isJudged(b));
+  if (!tools.ok) {
+    panel.submitting = false;
+    panel.toast = '설계심 도구 문제 말풍선을 못 보냈어요 (' + tools.error + ') — 다시 눌러 주세요';
+    render();
+    return;
+  }
   const saved = await _submitApproval(expectedValues);
   panel.submitting = false;
   panel.open = !saved; // 실패하면 열어 둔 채 이유를 보여 준다
@@ -1129,20 +1126,13 @@ async function _submitApproval(expectedValues) {
     pathId: state.pathId,
     version: state.propVer === 0 ? 'code' : 'v' + state.propVer,
     trace: hist.steps,
-    bubbles: (hist.bubbles ?? []).map((b) => ({
-      id: b.id, step: b.step, text: b.text, targets: b.targets, sent: !!b.sent,
-    })),
+    bubbles: (hist.bubbles ?? []).map(bubblePayload),
+    flow: flowText(hist.steps, mapScreens(), hist.evidence ?? {}, hist.bubbles),
     expectedValues,
   };
   const r = await postJson('/sim/approvals', payload);
   if (r && r.ok !== false) {
-    if (state.pathHistory && state.pathId && Array.isArray(state.pathHistory[state.pathId])) {
-      state.pathHistory[state.pathId].pop();
-      if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
-    }
-    state.approved = false;
-    state.pathEnded = false;
-    state.armed = null;
+    dropEndedPath();
     const channelMsg = r.channel_saved === true ? '저장소 저장 ✓' : r.channel_saved === false ? '저장소 대기 중' : '';
     const expectedMsg = r.expected_saved === true ? ' · 정답지 저장 ✓' : r.expected_saved === false ? ' · 정답지 대기 중' : '';
     _showPathToast('승인됨 · 테스트 대본 저장' + (channelMsg ? ' · ' + channelMsg : '') + expectedMsg);
@@ -1180,12 +1170,7 @@ function dismissAbsentAssertForBubble(bubble) {
 
 // M0-1207-A: 경로 버리기 (승인 대기 → 줄 비움 + 토스트).
 function discardPath() {
-  if (state.pathHistory && state.pathId && Array.isArray(state.pathHistory[state.pathId])) {
-    state.pathHistory[state.pathId].pop();
-    if (state.pathHistory[state.pathId].length === 0) delete state.pathHistory[state.pathId];
-  }
-  state.pathEnded = false;
-  state.approved = false;
+  dropEndedPath();
   _showPathToast('버림');
 }
 
@@ -1221,13 +1206,7 @@ function resetPath() {
   if (state._resolvedScreenByApp) state._resolvedScreenByApp = {};
   // R077 · M0-1207-O: 초기화 때 sentBubbleIds · sendState 도 비워야 새 경로의 말풍선 id 1번이
   //   "이미 보냄"으로 걸러지는 버그 방지. bubble id 는 경로마다 1 부터 다시 매겨짐.
-  state.sentBubbleIds = new Set();
-  state.ackBubbleIds = new Set();
-  state.sendState = 'idle';
-  state.sendSentAt = null;
-  state.sendSentCount = 0;
-  state.sendError = null;
-  if (state._ackPollTimer) { clearInterval(state._ackPollTimer); state._ackPollTimer = null; }
+  resetSendState();
   state._pendingSelShot = null;
   for (const app of selectedApps()) {
     const ref = frameRefs[app.id];
@@ -1317,7 +1296,7 @@ async function _saveWebpShot(bubbleId, dataUrl, w, h) {
       img.onerror = () => resolve(dataUrl);
       img.src = dataUrl;
     });
-    const r = await postJson('/sim/bubble-shots', { bubbleId, dataUrl: webpDataUrl, w, h });
+    const r = await postJson('/sim/bubble-shots', { bubbleId: Date.now().toString(36) + '-' + bubbleId, dataUrl: webpDataUrl, w, h });
     if (r && r.ok && r.url) {
       if (!state.bubbleShots) state.bubbleShots = {};
       state.bubbleShots[bubbleId] = { url: r.url, w: w || 480, h: h || 640 };
@@ -1353,12 +1332,18 @@ function saveBubble() {
   if (!text && state.draftAttachments.length === 0) return;
   // 승인 대기 중에 단 말풍선은 끝낸 경로의 말풍선과 나란히 보이므로 번호가 겹치면 안 된다.
   const id = [...state.bubbles, ...pendingBubblesForCards()].reduce((m, b) => Math.max(m, b.id), 0) + 1;
-  const targets = state.sel.slice();
+  const targets = state.sel.map(({ wider, narrower, ...t }) => t);
+  delete state.bubbleShots[id]; // 앞 경로의 같은 번호 사진
   state.bubbles.push({
     id,
     step: state.currentStep || 1,
     targets,
+    where: whereOf(targets),
+    screen_id: targetScreenId(targets[0]),
     text,
+    kind: state.draftKind,
+    expected: state.draftKind === 'tool' ? null : state.draftExpected.trim() || null,
+    want_proposal: state.draftKind === 'change',
     attachments: state.draftAttachments,
     sent: false,
     summarized: false,
@@ -1373,8 +1358,7 @@ function saveBubble() {
   }
   state._pendingSelShot = null;
   state.sel = [];
-  state.draft = '';
-  state.draftAttachments = [];
+  resetDraft();
   if (!state.bubblesVisible) setBubblesVisible(true); // 방금 단 말풍선이 안 보이면 사라진 줄 안다
   render();
 }
@@ -1424,7 +1408,8 @@ async function openSentBubbles() {
   render();
 }
 
-function clearSel() { state.sel = []; state.draft = ''; state.draftAttachments = []; render(); }
+function resetDraft() { Object.assign(state, { draft: '', draftAttachments: [], draftKind: 'wrong', draftExpected: '' }); }
+function clearSel() { state.sel = []; resetDraft(); render(); }
 
 // M0-1130-AJ / M0-1201-A v3 REQ 5: 말풍선 수정·삭제.
 //   - 수정 = 같은 자리 인라인 textarea 편집 · ⌘Enter 저장 · Esc 취소.
@@ -1500,12 +1485,16 @@ function pinFocusBubbleStep(b) {
 // ─────────────────────────── 키보드 단축키 ─────────────────────────────────
 // 크게 보기·보낸 말풍선은 다시 그리면서 포커스가 root 밖으로 빠질 수 있어 문서에서 먼저 받는다.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || (!state.zoom && !state.sentBubbles)) return;
+  if (e.key !== 'Escape' || (!state.zoom && !state.sentBubbles && !state.failPanel && !state.pathList)) return;
   e.stopPropagation();
-  if (state.zoom) state.zoom = null; else state.sentBubbles = null;
+  if (state.zoom) state.zoom = null;
+  else if (state.failPanel) { closeFailPanel(); return; }
+  else if (state.pathList) state.pathList = null;
+  else state.sentBubbles = null;
   render();
 }, true);
-root.addEventListener('keydown', (e) => {
+// 누른 버튼이 다시 그려지면 포커스가 body 로 빠진다 — root 가 아니라 문서에서 받는다.
+document.addEventListener('keydown', (e) => {
   const tag = e.target.tagName || '';
   const typing = tag === 'TEXTAREA' || tag === 'INPUT';
   const mod = e.metaKey || e.ctrlKey;
@@ -1517,8 +1506,10 @@ root.addEventListener('keydown', (e) => {
     // V-1: 말풍선 사이드 패널 열려 있으면 그것만 닫기.
     if (state.bubbleSidePanelStep != null) { state.bubbleSidePanelStep = null; render(); return; }
     // 팝오버 input 포커스 중이면 팝오버만 닫기.
-    if (e.target && e.target.id === 'draft-popover') { clearSel(); return; }
-    state.armed = null; state.sel = []; state.pathOpen = false; state.propOpen = false; render(); return;
+    if (e.target?.id === 'draft-popover' || e.target?.id === 'draft-expected') { clearSel(); return; }
+    state.armed = null; state.pathOpen = false; state.propOpen = false;
+    if (state.sel.length > 0) clearSel(); else render();
+    return;
   }
   // M0-1130-AJ / M0-1201-A v3 REQ 5: 입력칸에서 ⌘Enter = 말풍선 달기 (draft · 팝오버 · 인라인 수정).
   if (typing && mod && e.key === 'Enter') {
@@ -1526,10 +1517,17 @@ root.addEventListener('keydown', (e) => {
     if (e.target.id === 'draft' || e.target.id === 'draft-popover') {
       state.draft = e.target.value;
       saveBubble();
+    } else if (e.target.id === 'draft-expected') {
+      saveBubble();
     } else if (e.target.id && e.target.id.startsWith('bubble-edit-ta-')) {
       state.editDraft = e.target.value;
       commitEditBubble();
     }
+    return;
+  }
+  if (e.altKey && state.sel.length > 0 && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    resizeSelection(e.key === 'ArrowUp' ? 1 : -1);
     return;
   }
   if (typing) return;
@@ -1545,8 +1543,7 @@ root.addEventListener('keydown', (e) => {
     e.preventDefault();
     render();
     setTimeout(() => {
-      const ta = document.getElementById('draft');
-      if (ta) ta.focus();
+      document.getElementById('draft-popover')?.focus();
     }, 0);
     return;
   }
@@ -1688,6 +1685,7 @@ function ensureShell() {
     hint: mk('hint'),
     map: mk('map'),
     frames: mk('frames'),
+    bubblePanel: mk('bubble-panel'), // M3-1212-E: 말풍선 달기 칸 (화면들 오른쪽)
     steps: mk('steps'),
     summary: mk('summary'),
     undo: mk('undo'),
@@ -1704,7 +1702,7 @@ function ensureShell() {
     shellSlots.endSuggest,
     shellSlots.hint,
     shellSlots.map,
-    shellSlots.frames,
+    h('div', { class: 'stage-row' }, [shellSlots.frames, shellSlots.bubblePanel]),
     shellSlots.bubbleCards,
     shellSlots.steps,
     shellSlots.summary,
@@ -1817,7 +1815,7 @@ function render() {
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [경로 초기화] = 기록 버리고 처음부터 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 기록 버리고 처음부터 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
@@ -1855,6 +1853,7 @@ function render() {
   attachCrossLaneScrollListeners();
 
   renderFramesInto(slots.frames);
+  renderBubblePanel(slots.bubblePanel);
 
   // V-1: "단계 기록" 영역 제거. steps 슬롯은 지도 노드 💬 아이콘으로 열리는 말풍선 사이드 패널 자리.
   if (state.bubbleSidePanelStep != null) {
@@ -1879,7 +1878,7 @@ function render() {
   }
   // M0-1207-G: 썸네일 크게 보기 라이트박스.
   const lightboxEl = (typeof renderBubbleLightbox === 'function') ? renderBubbleLightbox() : null;
-  slots.lightbox.replaceChildren(...[lightboxEl, renderSentBubbles(), renderZoom()].filter(Boolean));
+  slots.lightbox.replaceChildren(...[lightboxEl, renderSentBubbles(), renderFailPanel(), renderPathList(), renderZoom()].filter(Boolean));
 
   // R066: 미매핑 카드 스택 (우하단 고정).
   const cardStackEl = renderUnmappedCardStack();
@@ -2192,13 +2191,10 @@ async function advanceSimClock(ms) {
   if (r?.ok === false) console.warn('[shell] clock advance failed', r);
 }
 
-// M0-1130-AH G3: 선택된 부품 바로 옆에 이름표 오버레이.
+// M0-1130-AH G3 · M3-1212-F: 선택된 부품 바로 아래에 "선택됨: <이름>" 한 줄.
 // iframe 내부에 그릴 수 없으므로 frame-body 안 (프레임 좌표계) 에 그린다.
 // 선택된 아이템의 rect (iframe 내부 좌표) 에 stage transform scale 을 반영해 변환.
 function renderNameLabelsInFrames() {
-  // M3-1212-B: 다시 그려도 쓰던 입력칸의 포커스·커서를 지킨다 (안 지키면 글자·Esc 가 엉뚱한 곳으로 간다).
-  const typingEl = document.activeElement?.id === 'draft-popover' ? document.activeElement : null;
-  const caret = typingEl ? [typingEl.selectionStart, typingEl.selectionEnd] : null;
   for (const appId of state.appIds) {
     const ref = frameRefs[appId];
     if (!ref) continue;
@@ -2206,41 +2202,27 @@ function renderNameLabelsInFrames() {
     if (!body) continue;
     // 기존 라벨/팝오버 정리
     body.querySelectorAll('.name-label').forEach((n) => n.remove());
-    body.querySelectorAll('.bubble-popover').forEach((n) => n.remove());
     const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert');
     if (myItems.length === 0) continue;
-    const d = state.device[appId];
-    const sf = state.shellFit || 1.0;
-    const visW = Math.round(state.frame[appId].w * sf);
-    const visH = Math.round(state.frame[appId].h * sf);
-    const bodyW = Math.max(100, visW);
-    const bodyH = Math.max(100, visH - 34);
-    const k = Math.min(bodyW / d.w, bodyH / d.h);
+    const { k } = _computeFrameScale(appId);
     myItems.forEach((it, i) => {
-      const info = nameOf(it.app, it.testid);
+      const info = it.testid && !it.label ? nameOf(it.app, it.testid) : { ko: targetLabel(it), code: '', where: '', missing: false };
       const r = it.rect || { x: 0, y: 0, w: 0, h: 0 };
       // frame-body 안 좌표 = rect * k.
-      const left = Math.round((r.x + r.w) * k + 4);
-      const top  = Math.max(2, Math.round(r.y * k - 2));
       const label = h('div', {
         class: 'name-label' + (info.missing ? ' missing' : ''),
-        'data-testid-label': it.testid,
-        style: { left: left + 'px', top: top + 'px' },
+        'data-testid-label': it.testid ?? it.label,
+        title: [info.code, info.where].filter(Boolean).join(' · '),
       }, [
         myItems.length > 1 ? h('span', { class: 'num' }, String(i + 1)) : null,
-        h('span', { class: 'ko' }, info.ko),
-        h('span', { class: 'code' }, info.code || it.testid),
-        h('span', { class: 'where' }, info.where),
+        '선택됨: ' + info.ko + (it.wider ? ' (패널 전체가 아니라 이 박스만)' : ''),
       ]);
       body.appendChild(label);
+      // 박스 바로 아래, 프레임 밖으로 나가면 안쪽으로 당긴다.
+      const inside = (v, max) => Math.max(2, Math.min(Math.round(v), max - 2)) + 'px';
+      label.style.left = inside(r.x * k, body.clientWidth - label.offsetWidth);
+      label.style.top = inside((r.y + r.h) * k + 6, body.clientHeight - label.offsetHeight);
     });
-  }
-  // M0-1201-A v3 REQ 4: 말풍선 팝오버 — 마지막 선택 아이템 옆 · 프레임 밖으로 안 넘치게.
-  //   [화면 전체] 가 포함되면 그 프레임 머리 바로 아래에 띄움.
-  renderBubblePopover();
-  if (caret) {
-    const ta = document.getElementById('draft-popover');
-    if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(caret[0], caret[1]); }
   }
   // M0-1206-D §6-④: [컴포넌트 보기] 팝업이 열렸을 때 실제 iframe 위에 빨간 박스.
   renderUnmappedPopupBoxInFrames();

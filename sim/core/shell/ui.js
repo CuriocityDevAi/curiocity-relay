@@ -95,89 +95,6 @@ function renderPropPopover() {
 }
 
 // M0-1201-A v3: 부품 옆 팝오버.
-function renderBubblePopover() {
-  // 어느 프레임을 anchor 로 할지 결정.
-  // 우선순위: 마지막 선택 아이템이 el/role (rect 있음) 이면 그 프레임, 아니면 화면 전체 대상 프레임.
-  // M3-1212-B: 선택이 비면 포커스 표시를 풀어, 다음 말풍선도 입력칸에 바로 포커스가 간다
-  //   (안 풀면 두 번째 말풍선 글자가 앱 프레임으로 들어간다).
-  if (state.sel.length === 0) { window.__popover_focused__ = false; return; }
-  const last = state.sel[state.sel.length - 1];
-  const anchorApp = last.app;
-  const ref = frameRefs[anchorApp];
-  if (!ref) return;
-  const body = ref.section.querySelector('.frame-body');
-  if (!body) return;
-  const bodyRect = body.getBoundingClientRect();
-  const POPW = 260;
-  const POPMARGIN = 6;
-  // 좌/상 기본값.
-  let left = 10, top = 34;
-  if (last.kind === 'screen') {
-    // 프레임 머리 아래.
-    left = Math.max(POPMARGIN, Math.round((bodyRect.width - POPW) / 2));
-    top = 8;
-  } else if (last.rect) {
-    const d = state.device[anchorApp];
-    const sf = state.shellFit || 1.0;
-    const visW = Math.round(state.frame[anchorApp].w * sf);
-    const visH = Math.round(state.frame[anchorApp].h * sf);
-    const bodyW = Math.max(100, visW);
-    const bodyH = Math.max(100, visH - 34);
-    const k = Math.min(bodyW / d.w, bodyH / d.h);
-    left = Math.round((last.rect.x + last.rect.w) * k + 10);
-    top  = Math.max(2, Math.round(last.rect.y * k + last.rect.h * k + 6));
-    // 프레임 밖으로 안 넘치게.
-    if (left + POPW > bodyRect.width - POPMARGIN) left = Math.max(POPMARGIN, bodyRect.width - POPW - POPMARGIN);
-    if (top > bodyRect.height - 100) top = Math.max(2, bodyRect.height - 100);
-  }
-  const n = state.currentStep || '-';
-  const info = last.kind === 'screen'
-    ? { ko: laneLabel(last.app) + ' 화면 전체' }
-    : nameOf(last.app, last.testid);
-  const pop = h('div', {
-    class: 'bubble-popover',
-    'data-testid-bubble-popover': 'bubble-popover',
-    style: { left: left + 'px', top: top + 'px' },
-  }, [
-    h('div', { class: 'bp-title' }, '말풍선 · ' + (info.ko || last.testid) + ' · ' + n + '단계'),
-    renderAttachments(state.draftAttachments, (id) => removeAttachment(state.draftAttachments, id)),
-    h('textarea', {
-      id: 'draft-popover',
-      'data-testid-bubble-popover-input': 'bubble-popover-input',
-      placeholder: '이 부분이 어떻게 되어야 하는지 편하게 적어 줘 · 사진이나 파일은 붙여넣기',
-      onPaste: (e) => attachFromPaste(e, state.draftAttachments),
-      value: state.draft,
-      onInput: (e) => { state.draft = e.target.value; },
-    }),
-    h('div', { class: 'bp-row' }, [
-      h('span', { class: 'bp-hint' }, '⌘Enter 달기 · Esc 닫기'),
-      h('span', { style: 'display:flex;gap:4px' }, [
-        h('button', {
-          class: 'bp-cancel',
-          'data-testid-bubble-popover-cancel': 'bubble-popover-cancel',
-          onClick: () => clearSel(),
-        }, '닫기'),
-        h('button', {
-          class: 'bp-save',
-          'data-testid-bubble-popover-save': 'bubble-popover-save',
-          onClick: () => saveBubble(),
-        }, '달기'),
-      ]),
-    ]),
-  ]);
-  // body 에 붙임. 포커스는 선택 전환 때마다 넣어 "바로 쓸 수 있게".
-  const bodyEl = ref.section.querySelector('.frame-body');
-  bodyEl.appendChild(pop);
-  // 포커스는 처음 열릴 때 1회만 (매 render 마다 steal 하면 UX 깨짐).
-  if (state.sel.length > 0 && !document.activeElement?.id?.startsWith?.('draft')) {
-    const ta = document.getElementById('draft-popover');
-    if (ta && !window.__popover_focused__) {
-      ta.focus();
-      window.__popover_focused__ = true;
-    }
-  }
-}
-
 // M3-1212-C: 첨부 썸네일 줄. onRemove 가 있으면 올렸을 때 x 가 나온다.
 function renderAttachments(list, onRemove) {
   if (!list?.length) return null;
@@ -231,6 +148,7 @@ function renderSentBubbles() {
       : sb.items.map((b) => h('div', { class: 'sb-item', 'data-testid-sent-bubble': b.id }, [
           h('div', { class: 'sb-meta' }, when(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '')),
           b.text ? h('div', {}, b.text) : null,
+          b.expected ? h('div', { class: 'sb-meta' }, '나와야 하는 값 · ' + b.expected) : null,
           renderAttachments(b.attachments),
         ]))),
   ]));
@@ -263,7 +181,7 @@ function renderBubbleSidePanel(stepN) {
     }, [
       h('div', { style: 'display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap' }, [
         h('span', { style: 'font-size:11px;color:' + statusColor },
-          '#' + b.id + ' · ' + (b.targets || []).map((t) => (t.name || t.testid)).join(', ') + ' · ' + statusText),
+          '#' + b.id + ' · ' + (b.targets || []).map(targetLabel).join(', ') + ' · ' + statusText),
         h('span', { 'data-no-jump': '1', style: 'display:flex;gap:4px' }, [
           b.send_failed ? h('button', {
             'data-testid-bubble-retry': 'retry-' + b.id,
@@ -308,7 +226,7 @@ function renderBubbleSidePanel(stepN) {
     ]);
   });
   if (!rows.length) rows.push(h('div', { style: 'font-size:13px;color:#5E5E59' },
-    '이 단계엔 말풍선이 없어. 프레임에서 Shift + 클릭으로 대상을 고르고 부품 옆 팝오버에서 적으면 돼.'));
+    '이 단계엔 말풍선이 없어. 프레임에서 Shift + 클릭으로 대상을 고르고 오른쪽 칸에서 적으면 돼.'));
   return h('section', {
     class: 'bubble-side-panel',
     'data-testid-bubble-side-panel': 'side-panel-' + stepN,

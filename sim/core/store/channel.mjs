@@ -234,6 +234,23 @@ function checkPathContent(files) {
   return { ok: true };
 }
 
+async function keepFailedPath(absDir, safePathId) {
+  const old = readJson(path.join(absDir, 'path.json'));
+  if (old?.status !== 'failed') return;
+  const id = `${safePathId}-${String(old.failed_at ?? old.approved_at ?? '').replace(/\D/g, '').slice(0, 14) || 'old'}`;
+  const relDir = path.join(failsSubdir(), id);
+  const dest = path.join(CHANNEL_DIR, relDir);
+  if (fs.existsSync(dest)) return;
+  fs.mkdirSync(dest, { recursive: true });
+  const all = listBubbles(Infinity);
+  const bubbles = (old.bubble_ids ?? []).map((b) => all.find((x) => x.id === b)).filter(Boolean);
+  fs.writeFileSync(path.join(dest, 'case.json'), JSON.stringify({ ...old, id, path_id: old.id, at: old.failed_at ?? old.approved_at, state: old.fail_state ?? 'sent', bubbles }, null, 2));
+  for (const f of ['trace.jsonl', 'expected.json']) {
+    if (fs.existsSync(path.join(absDir, f))) fs.copyFileSync(path.join(absDir, f), path.join(dest, f));
+  }
+  await git(['add', relDir], CHANNEL_DIR);
+}
+
 /**
  * 승인된 경로를 채널 저장소 paths/<path_id>/ 에 커밋·push 한다.
  *
@@ -250,6 +267,9 @@ export async function savePath({ pathId, pathJson, traceSteps, specContent, appr
     const relDir = isTest ? `paths/_test/${safePathId}` : `paths/${safePathId}`;
     const absDir = path.join(CHANNEL_DIR, relDir);
     fs.mkdirSync(absDir, { recursive: true });
+
+    // M3-1212-E: 실패로 되돌린 기록 위에 새 승인이 오면 실패 기록을 fails/ 로 옮겨 적고 나서 덮는다 (오답지에서 사라지지 않게).
+    await keepFailedPath(absDir, safePathId);
 
     const pathJsonStr = JSON.stringify(pathJson ?? {}, null, 2);
     const traceArr = Array.isArray(traceSteps) ? traceSteps : [];
@@ -316,6 +336,7 @@ export async function loadApprovedSpecs(outDir) {
       if (name === '_test' || name.startsWith('.')) continue;
       const specSrc = path.join(pathsDir, name, 'spec.mjs');
       if (!fs.existsSync(specSrc)) continue;
+      if (readJson(path.join(pathsDir, name, 'path.json'))?.status === 'failed') continue; // 실패로 되돌린 경로는 정답 대본이 아니다
       fs.copyFileSync(specSrc, path.join(outDir, name + '.spec.mjs'));
       count++;
     }
@@ -367,8 +388,16 @@ export async function saveExpected({ pathId, expected }) {
     const absDir = path.join(CHANNEL_DIR, relDir);
     fs.mkdirSync(absDir, { recursive: true });
 
-    const content = JSON.stringify(expected ?? {}, null, 2);
     const relFile = `${relDir}/expected.json`;
+    // 무효로 표시된 정답지는 expected.v<n>.json 으로 남기고 다음 번호로 저장한다.
+    const old = readJson(path.join(CHANNEL_DIR, relFile));
+    if (old?.void) {
+      const archive = `${relDir}/expected.v${old.version ?? 1}.json`;
+      if (!fs.existsSync(path.join(CHANNEL_DIR, archive))) fs.copyFileSync(path.join(CHANNEL_DIR, relFile), path.join(CHANNEL_DIR, archive));
+      await git(['add', archive], CHANNEL_DIR);
+      expected = { ...expected, version: (old.version ?? 1) + 1 };
+    }
+    const content = JSON.stringify(expected ?? {}, null, 2);
 
     const check = checkPathContent([{ rel: relFile, content }]);
     if (!check.ok) return { path_id: pathId, pushed: false, error: check.error };
@@ -405,8 +434,8 @@ export function loadExpected(pathId) {
   const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
   const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
   const fp = path.join(CHANNEL_DIR, relDir, 'expected.json');
-  if (!fs.existsSync(fp)) return null;
-  try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch { return null; }
+  const data = readJson(fp);
+  return data?.void ? null : data; // 무효 정답지는 비교 기준이 아니다
 }
 
 /**
@@ -519,6 +548,43 @@ export function bubbleFilePath(bubbleId, file) {
 
 const bubbleSubdir = () => ((process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' ? path.join('bubbles', '_test') : 'bubbles');
 
+// 말풍선 파일(+첨부)을 쓰고 git add 한다. 커밋은 부른 쪽이 한다.
+async function writeBubble(bubbleRecord, files = []) {
+  const bubble_id = makeBubbleId();
+  const subdir = bubbleSubdir();
+  fs.mkdirSync(path.join(CHANNEL_DIR, subdir), { recursive: true });
+
+  const attachments = files.map((f, i) => ({ name: f.name, type: f.type, file: attachmentFileName(i, f.name) }));
+  const filesRel = path.join(subdir, 'files', bubble_id);
+  if (files.length > 0) {
+    fs.mkdirSync(path.join(CHANNEL_DIR, filesRel), { recursive: true });
+    files.forEach((f, i) => fs.copyFileSync(f.path, path.join(CHANNEL_DIR, filesRel, attachments[i].file)));
+  }
+  const record = { ...bubbleRecord, id: bubble_id, ...(files.length > 0 ? { attachments } : {}) };
+  const relFile = path.join(subdir, bubble_id + '.json');
+  fs.writeFileSync(path.join(CHANNEL_DIR, relFile), JSON.stringify(record, null, 2));
+  await git(['add', relFile], CHANNEL_DIR);
+  if (files.length > 0) await git(['add', '-f', filesRel], CHANNEL_DIR);
+  return bubble_id;
+}
+
+// 스테이지된 것을 커밋하고 올린다. 못 올려도 로컬 커밋은 남아 다음 저장·기동 때 다시 올라간다.
+async function commitAndPush(message) {
+  const statusR = await git(['status', '--porcelain'], CHANNEL_DIR);
+  if (!statusR.stdout) return { pushed: false, note: 'nothing to commit' };
+  const commitR = await git(['commit', '-m', message], CHANNEL_DIR);
+  if (commitR.code !== 0) {
+    console.error('[channel] commit 실패:', commitR.stderr);
+    return { pushed: false, error: 'commit failed' };
+  }
+  const pushResult = await tryPush();
+  if (!pushResult.ok) {
+    console.warn('[channel] push 실패 — 로컬 커밋 보존, 다음 저장 시 재시도');
+    return { pushed: false, error: pushResult.error };
+  }
+  return { pushed: true };
+}
+
 /**
  * 말풍선 1건을 채널 저장소에 커밋·push 한다.
  * @param {object} bubbleRecord
@@ -526,48 +592,91 @@ const bubbleSubdir = () => ((process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' 
  */
 export async function saveBubble(bubbleRecord, files = []) {
   return enqueue(async () => {
-    if (!(await ensureClone())) {
-      return { bubble_id: null, pushed: false, error: 'clone failed' };
-    }
-
-    const bubble_id = makeBubbleId();
+    if (!(await ensureClone())) return { bubble_id: null, pushed: false, error: 'clone failed' };
     const screen = String(bubbleRecord.screen ?? bubbleRecord.step_id ?? bubbleRecord.path_id ?? 'unknown');
-    const subdir = bubbleSubdir();
-    const bubbleDir = path.join(CHANNEL_DIR, subdir);
-    fs.mkdirSync(bubbleDir, { recursive: true });
-
-    const attachments = files.map((f, i) => ({ name: f.name, type: f.type, file: attachmentFileName(i, f.name) }));
-    const filesRel = path.join(subdir, 'files', bubble_id);
-    if (files.length > 0) {
-      fs.mkdirSync(path.join(CHANNEL_DIR, filesRel), { recursive: true });
-      files.forEach((f, i) => fs.copyFileSync(f.path, path.join(CHANNEL_DIR, filesRel, attachments[i].file)));
-    }
-    const record = { ...bubbleRecord, id: bubble_id, ...(files.length > 0 ? { attachments } : {}) };
-    const relFile = path.join(subdir, bubble_id + '.json');
-    const absFile = path.join(CHANNEL_DIR, relFile);
-    fs.writeFileSync(absFile, JSON.stringify(record, null, 2));
-
-    await git(['add', relFile], CHANNEL_DIR);
-    if (files.length > 0) await git(['add', '-f', filesRel], CHANNEL_DIR);
-
-    const statusR = await git(['status', '--porcelain'], CHANNEL_DIR);
-    if (!statusR.stdout) {
-      return { bubble_id, pushed: false, note: 'nothing to commit' };
-    }
-
-    const msg = `bubble: ${bubble_id} ${screen}`;
-    const commitR = await git(['commit', '-m', msg], CHANNEL_DIR);
-    if (commitR.code !== 0) {
-      console.error('[channel] commit 실패:', commitR.stderr);
-      return { bubble_id, pushed: false, error: 'commit failed' };
-    }
-
-    // 이전에 쌓인 커밋도 함께 push (재시도)
-    const pushResult = await tryPush();
-    if (!pushResult.ok) {
-      console.warn('[channel] push 실패 — 로컬 커밋 보존, 다음 저장 시 재시도');
-      return { bubble_id, pushed: false, error: pushResult.error };
-    }
-    return { bubble_id, pushed: true };
+    const bubble_id = await writeBubble(bubbleRecord, files);
+    return { bubble_id, ...(await commitAndPush(`bubble: ${bubble_id} ${screen}`)) };
   });
 }
+
+// ─────────────────── M3-1212-E: 실패 케이스 · 경로 목록 ───────────────────
+const isTestChannel = () => (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
+const failsSubdir = () => (isTestChannel() ? path.join('fails', '_test') : 'fails');
+const pathsSubdir = () => (isTestChannel() ? path.join('paths', '_test') : 'paths');
+const SAFE_ID = /^[\w-]{1,80}$/;
+
+function readJson(abs) {
+  try { return JSON.parse(fs.readFileSync(abs, 'utf8')); } catch { return null; }
+}
+function readTrace(abs) {
+  try { return fs.readFileSync(abs, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
+}
+
+/**
+ * 실패로 종료한 경로를 fails/<FC-id>/ 에 저장한다 (정답지 paths/ 는 건드리지 않는다).
+ * 아직 안 보낸 말풍선도 bubbles/ 에 같이 넣어 커밋 1건으로 올린다.
+ *
+ * @param {{ caseJson:object, traceSteps:object[], bubbles:{ entry:object, record?:object, files?:object[] }[] }} opts
+ *   entry = case.json 에 들어갈 말풍선 · record 가 있으면 새 말풍선이라 bubbles/ 에도 저장하고 그 id 를 entry.id 로 쓴다
+ * @returns {Promise<{case_id:string|null, pushed:boolean, error?:string}>}
+ */
+export async function saveFailure({ caseJson, traceSteps, bubbles }) {
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { case_id: null, pushed: false, error: 'clone failed' };
+    const case_id = makeBubbleId().replace(/^BB-/, 'FC-');
+    const entries = [];
+    for (const { entry, record, files } of bubbles) {
+      const id = record ? await writeBubble({ ...record, ...(entry.kind === 'tool' ? {} : { fail_case_id: case_id }) }, files) : entry.id;
+      if (entry.kind !== 'tool') entries.push({ ...entry, id }); // 설계심 도구 문제는 제품 실패 케이스에 넣지 않는다
+    }
+    const relDir = path.join(failsSubdir(), case_id);
+    fs.mkdirSync(path.join(CHANNEL_DIR, relDir), { recursive: true });
+    fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'case.json'), JSON.stringify({ id: case_id, ...caseJson, bubbles: entries }, null, 2));
+    fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'trace.jsonl'), traceSteps.map((s) => JSON.stringify(s) + '\n').join(''));
+    await git(['add', relDir], CHANNEL_DIR);
+    const done = await commitAndPush(`fail: ${case_id} 말풍선 ${entries.length}`);
+    return { case_id: done.error === 'commit failed' ? null : case_id, ...done };
+  });
+}
+
+/** 정답지(approved)와 오답지(failed) 목록 — 최신순 · 네트워크 안 씀. */
+export function listPaths() {
+  const dirs = (sub) => {
+    const abs = path.join(CHANNEL_DIR, sub);
+    return fs.existsSync(abs) ? fs.readdirSync(abs).filter((n) => SAFE_ID.test(n) && n !== '_test') : [];
+  };
+  const bubbles = listBubbles(Infinity);
+  const approved = [], failed = [];
+  for (const id of dirs(pathsSubdir())) {
+    const p = readJson(path.join(CHANNEL_DIR, pathsSubdir(), id, 'path.json'));
+    if (!p) continue;
+    const bad = p.status === 'failed';
+    (bad ? failed : approved).push({
+      id, kind: 'path', at: (bad && p.failed_at) || p.approved_at, flow: p.flow ?? null, name: p.name ?? id, steps: p.step_count ?? null,
+      bubbles: (p.bubble_ids ?? []).filter((b) => bubbles.some((x) => x.id === b)).length,
+      state: bad ? p.fail_state ?? 'sent' : 'approved',
+    });
+  }
+  for (const id of dirs(failsSubdir())) {
+    const c = readJson(path.join(CHANNEL_DIR, failsSubdir(), id, 'case.json'));
+    if (c) failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent' });
+  }
+  const newest = (a, b) => String(b.at).localeCompare(String(a.at));
+  return { approved: approved.sort(newest), failed: failed.sort(newest) };
+}
+
+/** 목록 한 줄의 걸은 순서 + 말풍선 (읽기 전용 다시 보기). */
+export function loadPathRecord(kind, id) {
+  if (!SAFE_ID.test(id) || id === '_test') return null;
+  const dir = path.join(CHANNEL_DIR, kind === 'case' ? failsSubdir() : pathsSubdir(), id);
+  const meta = readJson(path.join(dir, kind === 'case' ? 'case.json' : 'path.json'));
+  if (!meta) return null;
+  const all = listBubbles(Infinity);
+  return {
+    meta, trace: readTrace(path.join(dir, 'trace.jsonl')),
+    bubbles: kind === 'case' ? (meta.bubbles ?? []).map((b) => ({ ...b, attachments: all.find((x) => x.id === b.id)?.attachments })) : (meta.bubble_ids ?? []).map((b) => all.find((x) => x.id === b)).filter(Boolean),
+  };
+}
+
+/** 이 경로의 정답지가 실패로 되돌려졌으면 참. */
+export const isFailedPath = (pathId) => readJson(path.join(CHANNEL_DIR, pathsSubdir(), String(pathId), 'path.json'))?.status === 'failed';

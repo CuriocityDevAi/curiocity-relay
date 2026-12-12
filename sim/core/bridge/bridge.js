@@ -26,10 +26,9 @@
   // M0-1207-P §D2: 색 토큰 1벌 — raw hex 를 bridge 안에 흩뿌리지 않는다.
   //   Kyu 의 "COLOR 규칙 · raw hex 금지" 유지 — 바꿀 때 한 곳만 바꾼다.
   const COLOR = {
-    SELECT_BORDER: '#FFD600',           // 선택 outline · drag rect · 오버레이 테두리 (노랑 포인트)
-    SELECT_FILL:   'rgba(255,214,0,0.12)',
-    SHADOW_INNER:  'rgba(0,0,0,0.3)',
-    SHADOW_OUTER:  'rgba(0,0,0,0.5)',
+    SELECT_BORDER: '#FFD600',           // drag rect · 오버레이 테두리 (노랑 포인트)
+    PICK_BORDER:   '#1F3FAE',           // 고른 박스 테두리 (시안 Main 의 파랑)
+    PICK_HALO:     '#fff',              // 테두리 바깥 흰 띠 — 파란·어두운 바탕에서도 보이게
     PATCH_BG:      'rgba(255,253,200,0.95)', // text/insert cover 배경 (연한 노랑)
     HIDE_BG:       'rgba(240,240,240,0.95)', // hide 패치 커버 (회색)
     HIGHLIGHT_BG:  'rgba(255,253,100,0.4)',  // highlight 패치 (반투명 노랑)
@@ -268,9 +267,15 @@
 
     // R057 · M0-1207-O: 화면 전환 감지 시 셸이 보내는 선택 초기화 메시지.
     if (msg.type === 'sim:clear-sel') {
-      selectedItems.forEach(({ outline }) => outline.remove());
-      selectedItems.clear();
+      clearPicks();
       emitSelect();
+      return;
+    }
+
+    // M3-1212-E: 말풍선 칸의 [넓히기]/[좁히기] — 마지막에 고른 대상을 한 겹 바깥/안으로.
+    if (msg.type === 'sim:resize-sel') {
+      const last = picks[picks.length - 1];
+      if (last && setDepth(last, last.depth + (msg.by > 0 ? 1 : -1))) emitSelect();
       return;
     }
 
@@ -406,13 +411,15 @@
     return tagged && !tagged.querySelector(INTERACTIVE) ? tagged : null;
   }
 
+  // 전화번호 같은 긴 숫자열은 기록에 남기지 않는다.
+  const maskLongDigits = (t) => t.replace(/\+?\d(?:[\s-]?\d){6,}/g, '•••');
+
   // 사람이 읽는 이름 — aria-label → 첫 글자 줄 → placeholder. 입력값은 쓰지 않는다.
   function getLabel(el) {
     const raw = el.getAttribute('aria-label')
       || (el.innerText ?? '').replace(/[\uE000-\uF8FF]/g, '').split('\n').map((s) => s.trim()).find(Boolean)
       || el.getAttribute('placeholder') || el.getAttribute('alt') || '';
-    // 전화번호 같은 긴 숫자열은 이름에 남기지 않는다.
-    return raw.trim().replace(/\+?\d(?:[\s-]?\d){6,}/g, '•••').slice(0, 40);
+    return maskLongDigits(raw.trim()).slice(0, 40);
   }
 
   // 가까운 것부터 조상 testid 전부 — 셸이 액션 지도에 있는 첫 testid 를 고른다.
@@ -626,21 +633,79 @@
     return div;
   })();
 
-  const selectedItems = new Map(); // testid/key → {el, rect, outline, text}
+  // M3-1212-E: 고른 대상. chain = 안쪽 → 바깥쪽 의미 있는 요소들, depth = 그중 지금 고른 것.
+  const picks = []; // [{ chain: Element[], depth, start, outline }]
 
-  function findSelectableAncestor(el) {
-    let cur = el;
-    while (cur && cur !== document.documentElement) {
-      if (cur.dataset?.testid) return cur;
-      cur = cur.parentElement;
+  const PICK_SMALL_LINES = 3;     // 글자가 이 줄 수 이하인 박스는 "작은 박스" — 안의 글자 대신 박스를 고른다
+  const PICK_MAX_AREA = 0.95;     // 화면을 거의 덮는 요소는 [화면 전체] 버튼의 몫
+
+  const textLines = (el) => (el.innerText ?? el.textContent ?? '').replace(/[-]/g, '')
+    .split('\n').map((t) => t.trim()).filter(Boolean);
+  const hasOwnText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  const seeThrough = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
+
+  // 눈에 박스로 보이는 요소 — 테두리·그림자가 있거나 바탕색이 둘레와 다르다.
+  function isBox(el) {
+    const cs = getComputedStyle(el);
+    if (cs.boxShadow !== 'none') return true;
+    if (['Top', 'Right', 'Bottom', 'Left'].some((k) => parseFloat(cs['border' + k + 'Width']) > 0
+      && cs['border' + k + 'Style'] !== 'none' && !seeThrough(cs['border' + k + 'Color']))) return true;
+    if (seeThrough(cs.backgroundColor)) return false;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const bg = getComputedStyle(p).backgroundColor;
+      if (!seeThrough(bg)) return bg !== cs.backgroundColor;
     }
-    // fallback: role
-    cur = el;
-    while (cur && cur !== document.documentElement) {
-      if (cur.getAttribute('role')) return cur;
-      cur = cur.parentElement;
+    return true;
+  }
+
+  function pickChain(from) {
+    const root = document.documentElement;
+    const chain = [];
+    const inButton = from.closest(INTERACTIVE); // 버튼 안의 글자·그림은 버튼이 대표한다
+    const rectOf = (el) => el.getBoundingClientRect();
+    for (let el = inButton ?? from; el && el !== document.body && el !== root; el = el.parentElement) {
+      const r = rectOf(el);
+      if (r.width < 1 || r.height < 1) continue;
+      if (chain.length && r.width * r.height >= PICK_MAX_AREA * innerWidth * innerHeight) break;
+      const leaf = el === from && (hasOwnText(el) || el.matches('img,svg,canvas,input,textarea'));
+      if (!leaf && !el.dataset?.testid && !el.matches(INTERACTIVE) && !isBox(el)) continue;
+      // 크기가 같은 껍데기는 같은 대상이다 — testid 가 있는 쪽을 남긴다.
+      const prev = chain[chain.length - 1];
+      if (prev) {
+        const q = rectOf(prev);
+        if (Math.abs(q.x - r.x) + Math.abs(q.y - r.y) + Math.abs(q.width - r.width) + Math.abs(q.height - r.height) < 4) {
+          if (!prev.dataset?.testid && el.dataset?.testid) chain[chain.length - 1] = el;
+          continue;
+        }
+      }
+      chain.push(el);
     }
-    return el;
+    if (!chain.length) chain.push(inButton ?? from);
+    // 글자를 눌렀는데 바로 바깥이 작은 박스면 처음부터 그 박스를 고른다.
+    const outer = chain[1];
+    const start = !inButton && outer && hasOwnText(chain[0]) && textLines(outer).length <= PICK_SMALL_LINES && isBox(outer) ? 1 : 0;
+    return { chain, start };
+  }
+
+  function setDepth(pick, depth) {
+    if (depth < 0 || depth >= pick.chain.length) return false;
+    pick.outline?.remove();
+    pick.depth = depth;
+    pick.outline = addOutline(pick.chain[depth]);
+    return true;
+  }
+  function addPick(chain, start) {
+    const pick = { chain, start, depth: start, outline: null };
+    setDepth(pick, start);
+    picks.push(pick);
+  }
+  function dropPick(pick) {
+    pick.outline.remove();
+    picks.splice(picks.indexOf(pick), 1);
+  }
+  function clearPicks() {
+    picks.forEach((p) => p.outline.remove());
+    picks.length = 0;
   }
 
   function getItemRect(el) {
@@ -648,24 +713,44 @@
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   }
 
+  function frameScale() {
+    try { return (window.frameElement.getBoundingClientRect().width / window.innerWidth) || 1; } catch { return 1; }
+  }
+
   function addOutline(el) {
     const rect = getItemRect(el);
     const div = document.createElement('div');
-    // R086 · M0-1207-O: 굵은 테두리(3px) + 외부 그림자 + 반투명 채움 → 주황 배경에서도 식별 가능.
-    //   M0-1207-P §D2: raw hex → COLOR 토큰.
-    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:3px solid ${COLOR.SELECT_BORDER};outline-offset:-2px;box-shadow:0 0 0 2px ${COLOR.SHADOW_OUTER},inset 0 0 0 1px ${COLOR.SHADOW_INNER};background:${COLOR.SELECT_FILL};pointer-events:none;z-index:1000000;box-sizing:border-box;`;
+    // 화면은 셸에서 축소돼 보인다 — 눈에 보이는 굵기가 3px 이 되게 그만큼 키운다.
+    const px = 1 / Math.min(1, frameScale());
+    div.style.cssText = `position:fixed;left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;outline:${3 * px}px solid ${COLOR.PICK_BORDER};outline-offset:${px}px;box-shadow:0 0 0 ${5.5 * px}px ${COLOR.PICK_HALO};pointer-events:none;z-index:1000000;box-sizing:border-box;`;
     overlayEl.appendChild(div);
     return div;
   }
 
+  // 고른 대상을 사람과 AI 가 다시 찾을 수 있게 적는다. testid 가 없으면 화면 글자(label) + 위치(within · css · rect).
+  function describePick({ chain, depth }) {
+    const el = chain[depth];
+    const testid = el.dataset?.testid ?? null;
+    const lines = textLines(el).map(maskLongDigits);
+    const label = maskLongDigits((el.getAttribute('aria-label') || lines[0] || el.getAttribute('placeholder') || el.getAttribute('alt') || '').trim()).slice(0, 40);
+    return {
+      testid,
+      name: testid ? getName(testid) : null,
+      label,
+      // 이름표 + 값으로 된 박스면 값만, 한 줄이면 그 줄.
+      value: (lines.length > 1 ? lines.slice(1) : lines).join(' ').slice(0, 120),
+      text: lines.join(' ').slice(0, 120),
+      rect: getItemRect(el),
+      view: { w: window.innerWidth, h: window.innerHeight },
+      within: getTestidChain(el.parentElement ?? el),
+      css: testid ? null : getCssPath(el),
+      wider: depth < chain.length - 1,
+      narrower: depth > 0,
+    };
+  }
+
   function emitSelect() {
-    const items = [...selectedItems.values()].map(({ el, testid }) => {
-      const rect = getItemRect(el);
-      const text = el.textContent?.trim().slice(0, 80) ?? '';
-      const name = testid ? getName(testid) : null;
-      return { testid, name, rect, text };
-    });
-    toParent({ type: 'sim:select', app: APP, items });
+    toParent({ type: 'sim:select', app: APP, items: picks.map(describePick) });
   }
 
   // 포인터 이벤트는 onGestureEvent 가 골라서 넘겨준다 (앱에는 이미 막힌 상태).
@@ -674,18 +759,11 @@
   simGesture.click = (ev) => {
     if (dragged) { dragged = false; return; } // 끌기 끝에 따라오는 click 은 선택이 아니다
 
-    const target = findSelectableAncestor(ev.target);
-    const testid = target.dataset?.testid ?? `__role_${target.getAttribute('role') ?? 'el'}_${Math.random().toString(36).slice(2, 6)}`;
-    const key = target.dataset?.testid ?? testid;
-
-    if (selectedItems.has(key)) {
-      const item = selectedItems.get(key);
-      item.outline.remove();
-      selectedItems.delete(key);
-    } else {
-      const outline = addOutline(target);
-      selectedItems.set(key, { el: target, testid: target.dataset?.testid ?? null, outline });
-    }
+    const { chain, start } = pickChain(ev.target);
+    // 같은 자리를 다시 누르면 한 겹 바깥으로. 맨 바깥이면 선택 해제.
+    const again = picks.find((p) => p.chain[0] === chain[0] || p.chain[p.depth] === chain[start]);
+    if (!again) addPick(chain, start);
+    else if (!setDepth(again, again.depth + 1)) dropPick(again);
     emitSelect();
   };
 
@@ -733,11 +811,7 @@
     all.forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.left >= selBox.x && r.right <= selBox.x2 && r.top >= selBox.y && r.bottom <= selBox.y2) {
-        const key = el.dataset.testid;
-        if (!selectedItems.has(key)) {
-          const outline = addOutline(el);
-          selectedItems.set(key, { el, testid: key, outline });
-        }
+        if (!picks.some((p) => p.chain[p.depth] === el)) addPick([el], 0);
       }
     });
     emitSelect();
@@ -745,10 +819,9 @@
 
   // Esc 전체 해제
   window.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Escape' || selectedItems.size === 0) return;
+    if (ev.key !== 'Escape' || picks.length === 0) return;
     ev.stopImmediatePropagation(); // 선택 해제는 설계심 조작 — 앱의 Esc(모달 닫기)로 새지 않게
-    selectedItems.forEach(({ outline }) => outline.remove());
-    selectedItems.clear();
+    clearPicks();
     emitSelect();
   }, true);
 
