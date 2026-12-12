@@ -2,10 +2,12 @@
 // 사전: 시험 DB 백엔드 + 설계심(시험용 QR 켬)이 SIM_PORT 에 · 채널은 빈 시험 저장소(SIM_CHANNEL_DIR — 지난 승인이 있으면 그것과 비교해 묻는다). 실채널 금지.
 // 실행: SIM_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> npx playwright test -c scripts/__tests__/sim-script-live
 //   ⚠ 새로 띄운 백엔드에서 다른 시험보다 나중에 돌릴 것 — 빨강을 만든 재생이 안 낸 QR 을 손님 화면에 남긴다(앞에 남은 것이 있으면 승인한 걸음에 섞인다).
+//   GREENS=10 BUSY_GREENS=3 을 주면 정상 재생을 그만큼 되풀이한다(거짓 빨강 확인).
 //   LOG_DIR 이 있으면 대본 실행 로그와 화면 사진을 남긴다.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +15,17 @@ import { fileURLToPath } from 'node:url';
 const PORT = Number(process.env.SIM_PORT ?? 8196);
 const CHANNEL = process.env.SIM_CHANNEL_DIR;
 const LOGS = process.env.LOG_DIR;
+const GREENS = Number(process.env.GREENS ?? 1), BUSY = Number(process.env.BUSY_GREENS ?? 0); // 정상 재생 횟수 · CPU 를 꽉 채운 채 정상 재생하는 횟수
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const tid = (page, name) => page.locator(`[data-testid-${name}]`);
 
 // 앱 화면을 일부러 깨는 법 — 설계심과 대본은 그대로 두고 앱 HTML 에만 끼워 넣는다.
 const BREAKS = {
   none: '',
+  busy: '',
   amount: `<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid="qris-amount"]')) if (el.textContent !== 'Rp 35.000') el.textContent = 'Rp 35.000'; }, 20);</script>`,
+  // 결제 수단이 맞게(QRIS) 떴다가 1초 뒤 Cash 로 바뀐다
+  late: `<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid="payment-complete-method"]')) if (/QRIS/.test(el.textContent)) { el.__at ??= Date.now(); if (Date.now() - el.__at >= 1000) el.textContent = el.textContent.replace('QRIS', 'Cash'); } }, 50);</script>`,
   button: '<style>[data-testid="qris-simulate-btn"]{display:none!important}</style>',
 };
 let breakWith = '';
@@ -82,15 +88,19 @@ async function walk(page, { pos, cd }) {
 async function replay(id, how) {
   breakWith = BREAKS[how];
   const p = spawn('npx', ['--no-install', 'playwright', 'test', '-c', 'sim/verify/approved', id], { cwd: ROOT, env: { ...process.env, SIM_PORT: String(proxy.address().port) } });
+  const hogs = how === 'busy' ? Array.from({ length: os.cpus().length * 2 }, () => spawn(process.execPath, ['-e', 'for (;;) {}'])) : [];
   let out = '';
   p.stdout.on('data', (d) => { out += d; });
   p.stderr.on('data', (d) => { out += d; });
   const code = await new Promise((r) => p.on('close', r));
-  if (LOGS) fs.writeFileSync(path.join(LOGS, `replay-${how}.log`), `${out}\nexit ${code}\n`);
+  const load = os.loadavg()[0].toFixed(0);
+  for (const h of hogs) h.kill('SIGKILL');
+  if (LOGS) fs.appendFileSync(path.join(LOGS, `replay-${how}.log`), `${out}\n부하 ${load} · exit ${code}\n`);
   return { code, out };
 }
 
-test('걷고 승인 → 대본 초록 → 금액을 깨면 빨강 → 버튼을 없애면 빨강', async ({ page }) => {
+test('걷고 승인 → 대본 초록 → 결제 수단이 1초 뒤 바뀌면 빨강 → 금액을 깨면 빨강 → 버튼을 없애면 빨강', async ({ page }) => {
+  test.setTimeout(300_000 + (GREENS + BUSY * 3) * 45_000);
   // 앞 시험이 안 끝낸 QR 이 손님 화면에 떠 있으면 한 번 결제해서 비운다 — 남의 화면에서 시작한 걸음은 다시 재생할 수 없다.
   let screens = await open(page);
   if (await screens.cd.getByTestId('qris-amount').isVisible()) { await walk(page, screens); screens = await open(page); }
@@ -117,7 +127,9 @@ test('걷고 승인 → 대본 초록 → 금액을 깨면 빨강 → 버튼을 
   expect(fs.readFileSync(path.join(dir, 'spec.mjs'), 'utf8')).toBe(fs.readFileSync(reply.spec_path, 'utf8'));
   if (LOGS) for (const f of ['spec.mjs', 'expected.json', 'trace.jsonl', 'path.json']) fs.copyFileSync(path.join(dir, f), path.join(LOGS, f));
 
-  for (const [how, code, where] of [['none', 0, /1 passed/], ['amount', 1, /35\.000/], ['button', 1, /qris-simulate-btn/]]) {
+  for (const [how, code, where] of [...Array(GREENS).fill(['none', 0, /1 passed/]), ...Array(BUSY).fill(['busy', 0, /1 passed/]),
+    // 결제까지 끝나는 것을 먼저 — amount · button 은 안 낸 QR 을 남긴다.
+    ['late', 1, /맞게 떴다가 바뀐 값[^\n]*QRIS[\s\S]*Cash/], ['amount', 1, /35\.000/], ['button', 1, /qris-simulate-btn/]]) {
     await test.step(how, async () => {
       await open(page); // 앞 손님 비우기
       await page.goto('about:blank');
