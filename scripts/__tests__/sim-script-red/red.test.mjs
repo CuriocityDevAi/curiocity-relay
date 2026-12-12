@@ -102,8 +102,11 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(here, '.run-')); // 대본이 @playwright/test 를 찾을 수 있게 리포 안에 둔다
   const { text } = buildCheckedScript({ walked: 4, pathId: 'red', steps, expected });
   // 빨강을 기다리는 시간만 줄인다 — 나머지는 승인 때 만들어지는 대본 그대로.
-  const quick = text.replace('STEP_MS = 60000', 'STEP_MS = 8000').replace('STEP_MS = 15000', 'STEP_MS = 4000');
-  assert.notEqual(quick, text);
+  let quick = text;
+  for (const [was, now] of [['FIRST_STEP_MS = 60000', 'FIRST_STEP_MS = 8000'], ['const STEP_MS = 45000', 'const STEP_MS = 4000'], ['GONE_MS = 10000', 'GONE_MS = 4000']]) {
+    assert.ok(quick.includes(was), was);
+    quick = quick.replace(was, now);
+  }
   fs.writeFileSync(path.join(dir, 'red.spec.mjs'), quick);
   server = http.createServer((req, res) => {
     const page = { '/': shell, '/pos': pos, '/cd': cd }[req.url];

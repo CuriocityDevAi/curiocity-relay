@@ -7,6 +7,8 @@
 //   2. 걸은 단계 수 = 대본의 동작 수 · 정답 값 수 = 대본의 검사 수. 다르면 대본을 만들지 않고 오류를 던진다.
 //   3. 맞게 떴다가 나중에 틀려지는 것도 빨강 — 다음 동작 직전에 한 번, 마지막 단계 뒤에는 END_WATCH_MS 동안 계속 본다.
 //      한계: 그 시간보다 늦게 생기는 문제와, 값이 그냥 사라지는 것은 못 잡는다.
+//   4. 바쁜 컴퓨터에서 멀쩡한 화면을 빨강으로 만들지 않는다 — "나타나기를 기다리는" 시간만 넉넉히(45초) 준다.
+//      대가: 진짜 빨강이 그만큼 늦게 나온다(초록은 느려지지 않는다). 제품을 재는 시간(WATCH_MS · END_WATCH_MS · GONE_MS)은 늘리지 않는다.
 //
 // 한 경로:
 //   node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <trace.jsonl> --out <dir> [--expected <expected.json>] [--approved-at <iso>]
@@ -24,7 +26,8 @@ import { pathToFileURL } from 'url';
 export const GENERATOR_VERSION = 3;
 
 const FIRST_STEP_MS = 60_000; // 첫 단계는 앱이 뜨는 시간까지 기다린다
-const STEP_MS = 15_000;
+const STEP_MS = 45_000; // 나타나기를 기다리는 시간 — CPU 가 꽉 차면 서버가 주문을 저장하는 데 11초쯤 걸린다
+const GONE_MS = 10_000; // "보이면 안 되는 것"이 사라지기까지 봐주는 시간 — 길게 주면 오래 떠 있던 오류도 초록이 된다
 const WATCH_MS = 1_000;
 // 마지막 단계 뒤에 지켜보는 시간. 설계심이 값을 "자리 잡음"으로 보는 시간(3초)과 같고, 손님 화면이 처음으로 돌아가는 10초보다 짧다.
 const END_WATCH_MS = 3_000;
@@ -142,7 +145,7 @@ function checkLine(v, stepApp) {
   if (!app || !v.testid) throw new Error(`정답 값 "${v.label_ko ?? v.key ?? '?'}" 에 화면 이름(app·testid)이 없음`);
   const target = byTestid(app, v.testid);
   const text = (arg) => `expect(${target}.first()).toHaveText(${arg}, { useInnerText: true })`;
-  if (v.visible === false || v.assert_type === 'absent') return `expect(${target}).toHaveCount(0)`;
+  if (v.visible === false || v.assert_type === 'absent') return `expect(${target}).toHaveCount(0, { timeout: GONE_MS })`;
   switch (v.assert_type) {
     case 'exact':
       if (v.value_type !== 'amount' && String(v.expected ?? '').length < 240) return text(jsString(v.expected));
@@ -291,6 +294,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     `// 단계 ${steps.length} · 검사 ${checks}`,
     '// 다시 만들기: node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --expected <json> --out sim/verify/approved',
     `// 한계: 마지막 단계 뒤 ${END_WATCH_MS / 1000}초 동안만 지켜본다 — 그보다 늦게 바뀌거나 뜨는 문제, 확인한 값이 그냥 사라지는 것은 못 잡는다.`,
+    `// 나타나기를 ${STEP_MS / 1000}초까지 기다린다(바쁜 컴퓨터의 거짓 빨강 방지) — 대신 진짜 빨강이 그만큼 늦게 나온다. 초록은 느려지지 않는다.`,
     ...(expected ? ['// Xendit 테스트 모드 + 웹훅 통로 필요'] : []),
     '',
     "import { test, expect } from '@playwright/test';",
@@ -298,6 +302,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     `const BASE = \`http://127.0.0.1:\${process.env.SIM_PORT ?? '${Number(port) || 8095}'}\`;`,
     `const FIRST_STEP_MS = ${FIRST_STEP_MS};`,
     `const STEP_MS = ${STEP_MS};`,
+    `const GONE_MS = ${GONE_MS};`,
     `const WATCH_MS = ${WATCH_MS};`,
     `const END_WATCH_MS = ${END_WATCH_MS};`,
     HELPERS,

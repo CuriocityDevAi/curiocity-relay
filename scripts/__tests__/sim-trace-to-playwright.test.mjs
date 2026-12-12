@@ -65,8 +65,8 @@ describe('검사 줄', () => {
     ['regex', { assert_type: 'regex', expected: '^Rp' }, "toHaveText(new RegExp('^Rp', 'u')"],
     ['visible', { assert_type: 'visible', visible: true }, '.toBeVisible()'],
     ['truthy', { assert_type: 'truthy' }, '.toBeVisible()'],
-    ['absent', { assert_type: 'absent' }, '.toHaveCount(0)'],
-    ['visible:false 는 형식과 무관하게 "안 보여야 함"', { assert_type: 'exact', expected: 'A', visible: false }, '.toHaveCount(0)'],
+    ['absent', { assert_type: 'absent' }, '.toHaveCount(0, { timeout: GONE_MS })'],
+    ['visible:false 는 형식과 무관하게 "안 보여야 함"', { assert_type: 'exact', expected: 'A', visible: false }, '.toHaveCount(0, { timeout: GONE_MS })'],
   ];
   for (const [name, v, want] of cases) test(name, () => assert.ok(oneValue(v).includes(want), oneValue(v)));
   const patternOf = (v) => new RegExp(/new RegExp\('(.*?)', 'u'\)/.exec(oneValue(v))[1].replaceAll('\\\\', '\\'), 'u');
@@ -217,4 +217,14 @@ test('오답지의 기대값 = "이 값이 나와야 고쳐진 것" · 가장 �
   const got = readFailConditions(root, 'FC-1');
   assert.deepEqual(got.map((c) => [c.bubble_id, c.step, c.expected]), [['BB-1', 3, 'Rp 1.000'], ['BB-2', 4, 'Rp 5.000']]);
   assert.deepEqual([got[0].case_id, got[0].targets, got[0].now], ['FC-1', [{ app: 'cd', testid: 'balance' }], 'Rp 0']);
+});
+
+test('기다리는 시간만 45초 — 제품을 재는 시간과 "보이면 안 되는 것"은 그대로', () => {
+  const { text } = script({ expected: { steps: [{ n: 1, values: [{ testid: 'x', app: 'pos', visible: false }] }], target_absent: [] } });
+  const times = Object.fromEntries([...text.matchAll(/^const (\w+_MS) = (\d+);$/gm)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(times, { FIRST_STEP_MS: 60_000, STEP_MS: 45_000, GONE_MS: 10_000, WATCH_MS: 1_000, END_WATCH_MS: 3_000 });
+  assert.doesNotMatch(text, /toHaveCount\(0\)/); // 시간을 안 적으면 설정의 45초를 따라가 느슨해진다
+  assert.match(text, /^\/\/ 나타나기를 45초까지 기다린다.*진짜 빨강이 그만큼 늦게/m);
+  const config = fs.readFileSync(path.join(here, '../../sim/verify/approved/playwright.config.mjs'), 'utf8');
+  assert.match(config, /expect: \{ timeout: 45_000 \}/);
 });
