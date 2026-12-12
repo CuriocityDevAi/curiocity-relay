@@ -12,8 +12,8 @@
 import { execFileSync } from 'node:child_process';
 
 // 0.5GB 의 근거 = mem-log 325줄(2026-11-27~12-12): 지나간 일의 잔여 스왑은 0.48GB 이하, 실제로 밀려난 때는 1.63GB 이상 · 그 사이 값 없음.
-// ⚠ 이 기록의 스왑은 전부 러너가 MBP 에 있던 시절 것이다(ledger/ci-watch-audit-20261204.md). Air(12-11~)는 스왑이 계속 0 이라
-//   Air 에서 맞는 문턱인지는 검증되지 않았다 — Air 에서 스왑이 생긴 기록이 쌓이면 다시 본다.
+// ⚠ 이 기록의 스왑은 전부 러너가 MBP 에 있던 시절 것이다(ledger/ci-watch-audit-20261204.md). Air 에서는 2026-12-12 23:30 WIB 무렵 처음 1.3GB 가 생겼고
+//   메모리가 넉넉해진 뒤에도 1.1GB 가 남았다 — "잔여는 0.48GB 이하" 는 Air 에 안 맞는다. 그래서 처음 켜질 때 이미 있던 양은 기준선으로 뺀다(base).
 export const SWAP_WARN_GB = 0.5;
 export const SWAP_MORE_GB = 4;              // 마지막 문자 뒤 최저 스왑보다 이만큼 늘면 1통 더 (같은 15일 기록: 2GB 면 20통 · 4GB 9통 · 6GB 5통)
 export const SUSTAIN_MS = 10 * 60_000;      // warn 은 이 시간 넘게 이어져야 알린다 (critical 은 바로)

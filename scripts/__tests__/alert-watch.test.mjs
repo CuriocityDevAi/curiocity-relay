@@ -97,6 +97,23 @@ describe('readAlertBeat (러너가 all.json 에 싣는 값)', () => {
   });
 });
 
+// iMac 이 실제로 치는 명령 그대로: 가짜 gh(PATH) + fetch 가로채기 + 임시 HOME
+test('peer-watch --target air: 러너 보고는 정상인데 경보 장치가 40분째 멈춤 → 문자 1통 · 다음 실행 0통 · 이슈 안 만듦', () => {
+  const root = mkdtempSync(join(tmpdir(), 'awcli-')); const home = join(root, 'home'); mkdirSync(join(home, '.peer-watch'), { recursive: true });
+  writeFileSync(join(home, '.peer-watch/telegram.env'), 'TELEGRAM_BOT_TOKEN=fake-bot-token-for-unit-test\nTELEGRAM_CHAT_ID=900000001\n');
+  const at = iso(Date.now() - MIN);
+  writeFileSync(join(root, 'all.json'), JSON.stringify({ at, mem: MEM, hubs: {}, alert_watch: { at: iso(Date.now() - 41 * MIN), send_fail: null } }));
+  writeFileSync(join(root, 'gh'), `#!/bin/sh\necho "$*" >> '${root}/gh.log'\ncase "$*" in *contents/all.json*) cat '${root}/all.json' ;; "api "*) echo '${at}' ;; "issue list"*) echo '[]' ;; *) exit 1 ;; esac\n`);
+  chmodSync(join(root, 'gh'), 0o755);
+  writeFileSync(join(root, 'fetch.mjs'), `import { appendFileSync } from 'node:fs'; globalThis.fetch = async (u, o) => { appendFileSync('${root}/sent', JSON.parse(o.body).text.split('\\n')[0] + '\\n'); return { ok: true, json: async () => ({}) }; };`);
+  for (let i = 0; i < 2; i++) {
+    const r = spawnSync(process.execPath, ['--import', join(root, 'fetch.mjs'), new URL('../peer-watch.mjs', import.meta.url).pathname, '--target', 'air'], { encoding: 'utf8', env: { PATH: `${root}:/usr/bin:/bin`, HOME: home } });
+    assert.equal(r.status, 0, r.stderr); assert.ok(!(r.stdout + r.stderr).includes('fake-bot-token'));
+  }
+  assert.equal(readFileSync(join(root, 'sent'), 'utf8'), 'Air 메모리 경보 장치가 멈췄거나 기록을 못 남기고 있어요 — Air 가 위험해져도 문자가 안 갈 수 있어요\n');
+  assert.ok(!readFileSync(join(root, 'gh.log'), 'utf8').includes('issue create'));
+});
+
 describe('답 없는 서버', () => {
   test('설치 스크립트가 넣는 설정 그대로 git fetch 가 30초 안에 끝난다', async () => {
     const script = readFileSync(new URL('../peer-watch-install.sh', import.meta.url), 'utf8');

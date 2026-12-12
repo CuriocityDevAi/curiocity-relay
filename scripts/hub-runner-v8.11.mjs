@@ -199,10 +199,10 @@ import {
   pickCreatedWorkspace,
 } from './lib/cmux-hubs.mjs';
 import { shouldRecoverStartedClaim } from './lib/recovery.mjs';
+import { readAlertBeat } from './lib/alert-beat.mjs';
 import { waitForLandingAwake } from './lib/land-detect-v2.mjs';
 import { decideCloseAction, PANE_CLOSE_MAX_ATTEMPTS } from './lib/pane-close.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
-import { readAlertBeat } from './lib/alert-beat.mjs';
 // M0-1119-I: CI 건강 조회(백그라운드) + suspect_done 기록.
 import { fetchCiHealth } from './lib/ci-health.mjs';
 import { maybeStartCiFetch, getLatestCi } from './lib/ci-background.mjs';
