@@ -70,7 +70,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.51';
+const CI_WATCH_VERSION = '1.52';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
