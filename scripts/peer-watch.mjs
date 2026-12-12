@@ -17,7 +17,13 @@
 //     TELEGRAM_CHAT_ID=...
 // 러너 설치 막힘(M1-1212-G): Air(--target imac)에서 --repo-dir 의 events/runner-selfupdate-blocked-* 를 같이 보고
 //   새 막힘이면 텔레그램 1건(같은 시험·같은 버전은 하루 1번). 러너가 아니라 여기서 보내는 이유 = 막힌 러너는 옛 코드라서.
+// Air 메모리 경보(M1-1212-H): warn(압박 warn·사용 90%+)/critical(압박 critical·스왑 1GB+) 이 10분 넘게 이어지면 텔레그램 1건
+//   (같은 수준은 1시간에 1번 · 정상이 5분 이어지면 회복 1건). 판정 = scripts/watch/mem-watch.mjs · 상태 = ~/.peer-watch/mem-alert.json.
 //   🔴 토큰·chat id 는 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
+//
+// 왜 막힘·메모리 경보가 `--target imac` 에서만 도나(R0-1212-H nit): `--target imac` 은 "Air 가 iMac 을 감시하는" 실행이다.
+//   막힘 이벤트(--repo-dir 의 events/)와 메모리(sampleMem)는 둘 다 Air 로컬 사실이라 Air 에서 도는 이 실행에서만 볼 수 있다.
+//   iMac 에서 도는 `--target air` 는 Air 의 사실을 볼 수 없고(원격) 자기 기기 사실은 이 경보의 대상이 아니다. 두 기기에서 같은 경보를 중복 발송하지 않으려는 의도적 배치.
 //
 // 사용법:
 //   node scripts/peer-watch.mjs --target imac|air [--repo-dir DIR] [--sync] [--dry-run]
@@ -35,6 +41,8 @@ import { appendFileSync, chmodSync, mkdirSync, existsSync, readdirSync, readFile
 import { dirname, join } from 'node:path';
 import { hostname, homedir } from 'node:os';
 import { latestBlockedEventName, parseBlockedEvent } from './lib/self-update.mjs';
+import { sampleMem } from './lib/mem-sample.mjs';
+import { decideMemAlert, memAlertMessage, memLevel, memRecoverMessage } from './watch/mem-watch.mjs';
 
 const REPO = process.env.PEER_WATCH_REPO || 'CuriocityDevAi/curiocity-relay';
 const TEST = process.env.PEER_WATCH_TEST === '1';
@@ -327,6 +335,25 @@ export async function checkRunnerBlocked({ repoDir, dryRun, now = new Date() }) 
   return push;
 }
 
+// ── Air 메모리 경보 (M1-1212-H) ──────────────────────────────────────────
+const MEM_STATE_FILE = () => join(homedir(), '.peer-watch', 'mem-alert.json');
+
+/** 결과: 'none' | 'dry-run:alert' | 'dry-run:recover' | sendTelegram 결과. 보낸 뒤에만 상태를 저장(실패하면 다음 5분에 재시도). */
+export async function checkAirMemory({ dryRun, now = new Date(), mem, stateFile = MEM_STATE_FILE() } = {}) {
+  mem = mem === undefined ? await sampleMem() : mem;
+  const level = memLevel(mem);
+  let state = {};
+  try { state = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* 처음 */ }
+  const { action, state: next } = decideMemAlert(state, level, now.getTime());
+  const save = () => { mkdirSync(dirname(stateFile), { recursive: true }); writeFileSync(stateFile, JSON.stringify(next) + '\n'); };
+  if (action === 'none') { if (!dryRun && level) save(); return 'none'; }
+  if (dryRun) return `dry-run:${action}`;
+  const push = await sendTelegram(action === 'alert' ? memAlertMessage(mem) : memRecoverMessage(mem));
+  if (push === 'sent') save();
+  console.log(JSON.stringify({ at: now.toISOString(), action: `mem-${action}`, level, used_gb: mem.used_gb, swap_gb: mem.swap_used_gb ?? 0, push }));
+  return push;
+}
+
 // ── selftest (네트워크 없음) ───────────────────────────────────────────────
 // --sync 경로 검증: 로컬 bare repo(=origin) + 얕은 clone · 경쟁 push 1회 끼워 재시도 확인 (네트워크 없음)
 function selftestSync() {
@@ -402,6 +429,9 @@ async function main(argv) {
   const dryRun = argv.includes('--dry-run');
   if (target === 'imac' && repoDir && !TEST) {
     try { await checkRunnerBlocked({ repoDir, dryRun }); } catch (e) { console.error(`[peer-watch] 러너 막힘 확인 실패: ${e.message}`); }
+  }
+  if (target === 'imac' && !TEST) {
+    try { await checkAirMemory({ dryRun }); } catch (e) { console.error(`[peer-watch] 메모리 확인 실패: ${e.message}`); }
   }
   return (await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun })).code;
 }

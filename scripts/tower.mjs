@@ -59,6 +59,8 @@ import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _Q
 import { collectReqsData, renderUnifiedReqRow, SPINNER_WAIT_STEPS } from './watch/reqs-view.mjs';
 // v1.50 (M1-1212-E): 개편 4판 — 계획 파일 · 보관함 · 화면.
 import { appendRequest, applyRequests, applyRequestsToFile, makeRequest, parseExpectedMin, readPlan, readRequests } from './watch/plan.mjs';
+import { memLine, sampleGroupRss } from './watch/mem-watch.mjs';
+import { driftProblem } from './watch/plan-drift-core.mjs';
 import { hideClosedTodos, markMetConditions, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote } from './watch/plan-freshness.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
@@ -68,7 +70,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.51';
+const CI_WATCH_VERSION = '1.52';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -2164,6 +2166,8 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     imacJudge,
     sourceLine,
     sourceLineWarn,
+    planDrift: gh.planDrift ?? null, // M1-1212-H: runner-status plan-drift.json (plan-drift.mjs 가 5분마다 기록)
+    localAir: localAir.isAir,        // M1-1212-H: Air 에서만 허브별 메모리 합산(ps) 의미 있음
     _ghInterval: ghInterval,
     _ghAgeStr: ghAgeStr,
     _rateLimitWarn: rateLimitWarn,
@@ -2247,6 +2251,7 @@ function buildV4Model(data) {
     ...[...(data.runnerAlerts || []), ...(data.ciAlerts || [])].map(toProblem),
     ...hubs.filter(h => h.issued.some(x => x.stuck)).map(h => ({ msg: `${h.hub} 비어 있는데 발부된 일감을 안 가져감 — 러너 확인`, where: `${h.hub} 허브`, level: 'red' })),
     ...errors.map(e => ({ msg: `오케 계획 파일: ${e}`, where: 'plan.json', level: 'yellow' })),
+    ...(driftProblem(data.planDrift, nowMs) ? [driftProblem(data.planDrift, nowMs)] : []), // 계획 어긋남 N (M1-1212-H)
     ...(data.reqsData?.ok === false ? [{ msg: `요구 ${data.reqsData.reason}`, where: '요구 원장', level: 'yellow' }] : []),
     ...[...new Set((data.pipelinePrompts || []).map(c => c.unregisteredRepo).filter(Boolean))].map(n => ({ msg: `미등록 리포 ${n} — runner-config.json ci_watch.search_repos 에 추가 필요`, where: 'runner-config', level: 'yellow' })),
   ];
@@ -2270,6 +2275,7 @@ function buildV4Model(data) {
     nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr,
     sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
     planStaleMin: planStaleMin(plan, facts.queueAt, nowMs), queueAt: facts.queueAt,
+    mem: memLine(data.allJson?.mem, { peak: data.allJson?.mem_peak_today, parts: data.localAir ? sampleGroupRss() : [] }),
     plan, hubs, archive, problems, titles, promptsByReqId, ciData: data,
   };
 }

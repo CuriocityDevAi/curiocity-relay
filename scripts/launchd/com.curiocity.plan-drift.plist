@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M1-1212-H (결정 규약 5): 5분마다 계획(plan.json) ↔ 사실 대조. 토큰 0 · LLM 호출 없음.
+     스크립트 = peer-watch 전용 clone(~/.peer-watch-relay · 항상 origin/main) · 사실 읽기 = 러너 폴더의 origin/* (git fetch 만, 파일은 안 건드림).
+     결과 = ~/.hub-runner/status-wt/plan-drift.json → runner-status 브랜치 push. 같은 어긋남이 30분 넘으면 텔레그램 1번.
+     설치: scripts/plan-drift-install.sh (설치 = 파일 복사 + plutil 검사까지 · load 는 --load 를 줄 때만). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.plan-drift</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>D="$HOME/.peer-watch-relay"; echo "[$(date -u +%FT%TZ)] tick"; /opt/homebrew/bin/node "$D/scripts/plan-drift.mjs" --repo-dir "$HOME/projects/curiocity-relay"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/plan-drift.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/plan-drift.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

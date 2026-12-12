@@ -14,6 +14,8 @@ import { appendRequest, applyRequests, applyRequestsToFile, emptyPlan, makeReque
 import { buildArchive, parseAudit } from '../watch/archive.mjs';
 import { CLOSED_STATES, isClosed, isArchiveExcluded } from '../watch/closed-states.mjs';
 import { firstKyuQuote, hideClosedTodos, markMetConditions, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote } from '../watch/plan-freshness.mjs';
+import { memLine } from '../watch/mem-watch.mjs';
+import { driftProblem } from '../watch/plan-drift-core.mjs';
 import { SECTIONS, visibleSections, applyKey, buildHubs, buildRunning, elapsedLevel, initialState, renderDetail, renderMain, renderScreen, row, splitKeys } from '../watch/tower-v4.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -429,5 +431,36 @@ describe('낡은 계획 감지 (M1-1212-G)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'reorder-'));
     const r = readPlan(dir, { gitShow: () => JSON.stringify({ ...PLAN, changes: [{ at: at(1), hub: 'm1', item: 'A', from: '1번째', to: '2번째', kind: 'reorder' }] }) });
     assert.deepEqual(r.errors, []); assert.deepEqual([r.plan.changes[0].from, r.plan.changes[0].to, r.plan.changes[0].kind], [1, 2, 'down']);
+  });
+});
+
+// M1-1212-H — Air 메모리 한 줄 · 계획 어긋남 문제 줄
+describe('Air 메모리 한 줄 (M1-1212-H)', () => {
+  const MEM = (o) => ({ total_gb: 16, used_gb: 12.5, swap_used_gb: 0, pressure: 'normal', ...o });
+  const lineOf = (mem, W = 130) => renderMain(model({ extra: { mem: memLine(mem, { peak: { used_gb: 12.6 }, parts: [{ name: '설계심', mb: 2048 }] }) } }), { W });
+  it('머리 바로 아래 한 줄 · 폭 112/130/160 모두 잘리지 않음', () => {
+    for (const W of WIDTHS) {
+      const ls = lineOf(MEM({}), W);
+      const i = ls.findIndex((l) => stripAnsi(l).includes('Air 메모리'));
+      assert.ok(i > 0 && i < 6, `W=${W} 위치 ${i}`);
+      assert.match(stripAnsi(ls[i]), /Air 메모리 12\.5\/16GB · 압박 normal · 스왑 0GB · 오늘 최고 12\.6GB · 설계심 2G/);
+      assert.ok(displayWidth(ls[i]) < W);
+    }
+  });
+  it('색: 정상=흐림 · 노랑(warn/사용90%+) · 빨강(critical/스왑1GB+)', () => {
+    const color = (mem) => lineOf(mem).find((l) => stripAnsi(l).includes('Air 메모리'));
+    assert.doesNotMatch(color(MEM({})), /\x1b\[3[13]m/);
+    assert.match(color(MEM({ pressure: 'warn' })), /\x1b\[33m/);
+    assert.match(color(MEM({ used_gb: 14.6 })), /\x1b\[33m/);
+    assert.match(color(MEM({ swap_used_gb: 1.3 })), /\x1b\[31m/);
+    assert.match(color(MEM({ pressure: 'critical' })), /\x1b\[31m/);
+  });
+  it('mem 이 없으면(all.json 없음) 줄이 안 생김', () => {
+    assert.equal(renderMain(model(), { W: 130 }).some((l) => stripAnsi(l).includes('Air 메모리')), false);
+  });
+  it('계획 어긋남 N 이 문제 섹션에 노랑으로 표시', () => {
+    const p = driftProblem({ at: new Date(NOW).toISOString(), items: [{ msg: '보유 줄 기다림 끝남' }, { msg: 'b' }] }, NOW);
+    const t = plain(renderMain(model({ problems: [p] }), { W: 130 })).join('\n');
+    assert.match(t, /문제 \(1\)/); assert.match(t, /계획 어긋남 2 — 보유 줄 기다림 끝남 외/);
   });
 });

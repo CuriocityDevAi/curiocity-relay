@@ -59,6 +59,24 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 - **머리**: `updated_at` 이 마지막 queue 커밋보다 오래되면 `계획 갱신 안 됨 N분`(N = 마지막 갱신 뒤 지난 시간).
 - **러너**: main 의 러너 버전과 다르면 `→ vX 대기(허브 사용 중|곧 설치)` 또는 `→ vX 막힘(시험 실패)`. 막힘 = `events/runner-selfupdate-blocked-*` 최신 기록의 파일 해시가 지금 main 러너 파일과 같을 때.
 
+### Air 메모리 한 줄 · 경보 · 계획 어긋남 (v1.52 · M1-1212-H)
+
+**메모리 한 줄**(머리 바로 아래) — `Air 메모리 14.6/16GB · 압박 normal · 스왑 0GB · 오늘 최고 15.9GB · 설계심 3G m1 1G`
+- 출처 = all.json `mem`·`mem_peak_today`(러너가 2분마다 갱신 · MBP 에서도 GitHub 사본으로 보임). `scripts/watch/mem-watch.mjs`.
+- 색: **노랑** = 압박 warn 또는 사용 90%+ · **빨강** = 압박 critical 또는 스왑 1GB+ · 그 외 흐림. all.json 에 mem 이 없으면 줄이 없다.
+- 설계심·허브별 사용량은 Air 에서 tower 를 열 때만(tmux `hub-*` pane 하위 프로세스 RSS 합 · 명령줄에 sim-always-on/curiocity-live 가 든 프로세스 = 설계심). MBP 에서는 생략.
+
+**메모리 텔레그램 경보** — `scripts/peer-watch.mjs` 가 5분마다(`--target imac` = Air 에서 도는 실행) 현재 메모리를 직접 재서 판정.
+- warn/critical 이 **10분 넘게** 이어지면 `[Air] 메모리 빠듯 — 15.2/16GB · 스왑 1.3GB · 설계심 재배포·허브 실행이 느려질 수 있음` 1건. 같은 수준은 1시간에 1번(warn→critical 로 바뀌면 바로). 정상이 5분 이어지면 회복 1건.
+- 상태 파일 `~/.peer-watch/mem-alert.json`(보낸 뒤에만 갱신 → 발송 실패는 다음 5분에 재시도). 토큰은 기존 `~/.peer-watch/telegram.env`.
+- **왜 `--target imac` 에서만?** 이 실행이 "Air 가 iMac 을 감시하는" 쪽이라 Air 로컬 사실(러너 막힘 events · 메모리)을 볼 수 있는 유일한 실행이다. iMac 의 `--target air` 실행은 Air 사실을 못 보고, 두 기기에서 같은 경보가 중복되는 것도 막는다.
+
+**계획 어긋남**(규약 5) — `scripts/plan-drift.mjs` (launchd `com.curiocity.plan-drift` · 5분 · 토큰 0 · 설치 `scripts/plan-drift-install.sh`).
+- `origin/main:ledger/plan.json` 을 사실과 대조: ① 계획 마지막 수정 뒤에 발부된 queue 인데 "바뀐 순서"에 줄 없음 ② 오케 보유·다음 줄의 `waiting_for` 가 이미 끝남(claim done · 머지) ③ Kyu 할 일의 요구가 원장에서 모두 닫힘 ④ plan.json 이 마지막 queue 커밋보다 오래됨.
+- 결과 → runner-status 브랜치 `plan-drift.json`(`{at,count,items:[{key,kind,id,msg,first_seen}]}`) — 오케가 감시 때 읽는다. 같은 어긋남이 **30분 넘게** 그대로면 텔레그램 1번(같은 건 다시 안 보냄 · `~/.peer-watch/plan-drift.json`).
+- tower: 문제 섹션에 노랑 `계획 어긋남 N — …`. 파일이 20분 넘게 안 갱신되면(스크립트 멈춤) 표시하지 않는다. tower 는 같은 fetch 에서 읽기만 한다(추가 fetch 없음).
+- 시험: `node scripts/plan-drift.mjs --no-fetch --dry-run` (파일·push·텔레그램 전부 안 함).
+
 ### plan.json — 오케 계획 파일 (`ledger/plan.json`)
 
 오케가 고치고 main 에 올린다. tower 는 작업 폴더 사본과 `origin/main` 사본 중 `updated_at` 이 최신인 쪽을 읽는다. 스키마가 틀리면 `■문제` 에 뜬다.

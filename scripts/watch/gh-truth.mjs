@@ -302,7 +302,7 @@ async function gitShowJsonAsync(repoRoot, ref, path) {
   } catch { return null; }
 }
 
-async function readClaimsAsync(repoRoot) {
+export async function readClaimsAsync(repoRoot) {
   try {
     const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'ls-tree', '--name-only', 'origin/main', 'status/claims/'], {
       timeout: 10_000, maxBuffer: 8 * 1024 * 1024,
@@ -363,12 +363,14 @@ export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = fa
     } catch { ok = false; }
     _st.fetch.ok = ok;
     if (ok) _st.fetch.okAt = nowMs;
-    const [rs, cws, imac, claims] = await Promise.all([
+    const [rs, cws, imac, claims, drift] = await Promise.all([
       gitShowJsonAsync(repoRoot, 'origin/runner-status', 'all.json'),
       gitShowJsonAsync(repoRoot, 'origin/ci-watch-state', 'state.json'),
       gitShowJsonAsync(repoRoot, 'origin/main', 'status/ci-box/imac.json'),
       readClaimsAsync(repoRoot),
+      gitShowJsonAsync(repoRoot, 'origin/runner-status', 'plan-drift.json'), // M1-1212-H: 같은 fetch 에서 읽기만
     ]);
+    _st.planDrift = drift;
     _st.runnerStatus = rs;
     _st.ciWatchState = cws;
     _st.imacJson = imac;
@@ -385,10 +387,11 @@ export function getGhTruth() {
     allJson: pickGhAllJson(_st.runnerStatus, _st.ciWatchState),
     imacJson: _st.imacJson,
     claims: _st.claims,
+    planDrift: _st.planDrift ?? null,
   };
 }
 
 /** 테스트용 상태 주입/초기화. */
 export function _setGhTruthForTest(partial) {
-  Object.assign(_st, { fetch: { ok: null, okAt: null, attemptAt: null }, runnerStatus: null, ciWatchState: null, imacJson: null, claims: [] }, partial || {});
+  Object.assign(_st, { fetch: { ok: null, okAt: null, attemptAt: null }, runnerStatus: null, ciWatchState: null, imacJson: null, claims: [], planDrift: null }, partial || {});
 }
