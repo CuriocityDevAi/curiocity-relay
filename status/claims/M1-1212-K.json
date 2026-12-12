@@ -1,7 +1,7 @@
 {
   "id": "M1-1212-K",
   "hub": "m1",
-  "state": "started",
-  "at": "2026-12-12T11:16:19.532Z",
-  "note": "runner-v8.11.10 · cmux-split · model=sonnet · source=queue-line · expected_min=35 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1212-K.log"
+  "state": "done",
+  "at": "2026-12-12T11:32:57.291Z",
+  "note": "runner-v8.11.10 cmux-split · 리포트 확인 m1/M1-1212-K-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1212-K.log · report_src=isolated"
 }
