@@ -236,6 +236,10 @@ const state = {
   shotExceptions: new Set(),  // 사진을 이미 부탁한 예외 id
   standinOff: false,
   // 말풍선 첨부 · 보이기
+  draftKind: 'wrong',         // M3-1212-E: wrong | change | tool
+  draftExpected: '',          // "여기 뭐가 나와야 해?" — 비면 null 로 저장
+  failPanel: null,            // 실패로 종료 팝업 { showAuto, submitting, error, proposal }
+  pathList: null,             // 경로 목록 { tab, loading, approved, failed, detail }
   draftAttachments: [],       // [{ id, name, type, url }]
   bubblesVisible: true,
   zoom: null,                 // { url, name, type } 크게 보기

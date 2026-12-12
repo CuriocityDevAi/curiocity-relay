@@ -44,6 +44,10 @@ import {
   checkAcks as channelCheckAcks,
   savePath as channelSavePath,
   loadApprovedSpecs as channelLoadApprovedSpecs,
+  saveFailure as channelSaveFailure,
+  listPaths as channelListPaths,
+  loadPathRecord as channelLoadPathRecord,
+  isFailedPath as channelIsFailedPath,
   flushPending as channelFlushPending,
   saveExpected as channelSaveExpected,
   loadExpected as channelLoadExpected,
@@ -428,6 +432,29 @@ function scrubTraceForApproval(trace) {
   return { trace: out, warnings };
 }
 
+// M3-1212-E: 실패 케이스의 걸은 순서 — 다시 걸을 수 있게 입력값을 남기되 개인정보·비밀번호는 가린다.
+//   승인 기록은 숫자를 전부 0 으로 바꾸지만, 실패 재현에는 수량·금액이 필요하다.
+const PRIVATE_FIELD = /pin|passw|phone|email|tel\b|otp|secret/i;
+function scrubTraceForFailure(trace) {
+  return (Array.isArray(trace) ? trace : []).map((s, i) => {
+    const v = s?.value == null ? null : String(s.value);
+    const hide = v != null && (PRIVATE_FIELD.test([s.testid, s.selector, s.label, s.name].join(' ')) || v.includes('@') || (v.match(/\d/g) ?? []).length >= 8);
+    return {
+      n: s?.n ?? i + 1, app: s?.app ?? null, kind: s?.kind ?? 'click', selector: s?.selector ?? null, testid: s?.testid ?? null,
+      label: s?.label ?? null, name: s?.name ?? null, value: hide ? '•••' : v, ...(hide ? { value_hidden: true } : {}), screen: s?.screen ?? null,
+    };
+  });
+}
+
+// 말풍선 종류 · 정답 · 제안 여부. 옛 말풍선(kind 없음)은 틀림으로 읽는다.
+const BUBBLE_KINDS = new Set(['wrong', 'change', 'tool']);
+function bubbleIntent(b) {
+  const kind = BUBBLE_KINDS.has(b?.kind) ? b.kind : 'wrong';
+  const expected = typeof b?.expected === 'string' && b.expected.trim() ? b.expected.trim() : null;
+  return { kind, expected, want_proposal: typeof b?.want_proposal === 'boolean' ? b.want_proposal : kind === 'change' };
+}
+const attachmentFiles = (b) => (Array.isArray(b?.attachments) ? b.attachments : []).map((a) => attachmentMeta(a?.id)).filter(Boolean);
+
 // v-lite R3 §[REQ 3·4]: 변경 건 (change items) 뼈대.
 //   디렉토리: sim/apps/<app>/changes/<CH-id>/
 //     meta.json              { id, title, created_at, status: 'in_progress'|'archived', active }
@@ -778,6 +805,7 @@ const server = http.createServer(async (req, res) => {
         if (!f.endsWith('.json')) continue;
         const data = safeReadJson(path.join(approvalsDir, f));
         if (!data || !data.pathId || !Array.isArray(data.trace)) continue;
+        if (SIM_CHANNEL_ON && channelIsFailedPath(data.pathId)) continue; // 실패로 되돌린 경로는 비교 기준이 아니다
         // 파일명 = ISO 타임스탬프 → 오름차순 sort → 마지막이 최신.
         approvedTraces[data.pathId] = data.trace
           .map(s => ({ app: s.app, testid: s.testid }))
@@ -965,8 +993,9 @@ const server = http.createServer(async (req, res) => {
             text: b.text ?? '',
             screenshot: null,
             chain_from_bubble_id: null,
+            ...bubbleIntent(b),
           };
-          const files = (Array.isArray(b.attachments) ? b.attachments : []).map((a) => attachmentMeta(a?.id)).filter(Boolean);
+          const files = attachmentFiles(b);
           const r = await channelSaveBubble(record, files).catch(e => {
             console.error('[serve] channel.saveBubble 오류:', e);
             return { pushed: false, error: String(e) };
@@ -995,7 +1024,8 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     // v-lite R3 §[REQ 2]: 말풍선이 있는 경로는 서버가 거절 (화면에서 막혔더라도 우회 요청 대비).
     //   이미 오케에게 보낸 말풍선은 막지 않는다 (M0-1207-R · 화면 규칙과 같게).
-    const incomingBubbles = Array.isArray(body?.bubbles) ? body.bubbles.filter((b) => !b?.sent) : [];
+    //   설계심 도구 문제 말풍선은 제품 판정과 무관하므로 막지 않는다 (M3-1212-E).
+    const incomingBubbles = Array.isArray(body?.bubbles) ? body.bubbles.filter((b) => !b?.sent && bubbleIntent(b).kind !== 'tool') : [];
     if (incomingBubbles.length > 0) {
       res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ ok: false, error: 'bubbles_present', note: '말풍선이 있는 경로는 변경 건으로 보내세요' }));
@@ -1060,6 +1090,8 @@ const server = http.createServer(async (req, res) => {
           approved_at: approvedAt,
           version: versions,
           step_count: scrubbedTrace.length,
+          flow: typeof body?.flow === 'string' ? body.flow.slice(0, 300) : null,
+          bubble_ids: (Array.isArray(body?.bubbles) ? body.bubbles : []).map((b) => b?.channel_id).filter(Boolean),
         };
         const approvalEntry = { at: approvedAt, kind: 'final', code: versions };
         channelResult = await channelSavePath({
@@ -1099,6 +1131,62 @@ const server = http.createServer(async (req, res) => {
       channel_saved: channelResult.pushed,
       expected_saved: expectedResult?.pushed ?? null,
     }));
+    return;
+  }
+  // M3-1212-E: 실패로 종료 → 실패 케이스 저장. 정답지(paths/·expected)에는 쓰지 않는다.
+  if (method === 'POST' && urlPath === '/sim/failures') {
+    if (!_tokenOk(req)) { _reject403(res); return; }
+    const body = await readBody(req);
+    const trace = scrubTraceForFailure(body?.trace);
+    const bubbles = (Array.isArray(body?.bubbles) ? body.bubbles : []).map((b) => ({ ...b, ...bubbleIntent(b) }));
+    if (trace.length === 0 || !bubbles.some((b) => b.kind !== 'tool')) {
+      sendJson(res, 400, { ok: false, error: '틀린 곳을 짚은 말풍선이 있어야 실패로 저장할 수 있어요' });
+      return;
+    }
+    const at = body.at ?? new Date().toISOString();
+    const pathId = typeof body.pathId === 'string' ? body.pathId : null;
+    const caseJson = {
+      status: 'failed', state: 'sent', at, app: APP_ID, path_id: pathId,
+      name: inferPathName(trace, pathId), flow: typeof body.flow === 'string' ? body.flow.slice(0, 300) : null,
+      version: getVersionShas(), config: { lanes: SELECTED_LANES }, step_count: trace.length,
+      want_proposal: body.want_proposal === true,
+      auto: (Array.isArray(body.auto) ? body.auto : []).slice(0, 200),
+    };
+    const rows = bubbles.map((b) => {
+      const { kind, expected, want_proposal } = b;
+      const entry = {
+        id: b.channel_id ?? null, kind, expected, want_proposal, step: b.step ?? null, where: b.where ?? null, screen_id: b.screen_id ?? null,
+        now: typeof b.now === 'string' ? b.now.slice(0, 240) : null, text: b.text ?? '', targets: b.targets ?? [], shot: b.shot ?? null,
+      };
+      if (b.channel_id) return { entry };
+      const record = {
+        at, app: APP_ID, screen: null, testid: b.targets ?? [], step_id: b.step != null ? String(b.step) : null, path_id: pathId,
+        version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: null,
+        kind, expected, want_proposal,
+      };
+      return { entry, record, files: attachmentFiles(b) };
+    });
+    // 채널이 막혀도 걸은 기록은 이 컴퓨터에 남긴다.
+    const dir = path.join(INBOX_DIR, 'failures');
+    fs.mkdirSync(dir, { recursive: true });
+    const fp = path.join(dir, new Date().toISOString().replace(/[:.]/g, '-') + '.json');
+    fs.writeFileSync(fp, JSON.stringify({ ...caseJson, trace, bubbles: rows.map((r) => r.entry) }, null, 2));
+    if (!SIM_CHANNEL_ON) { sendJson(res, 200, { ok: true, case_id: null, pushed: null, file: fp }); return; }
+    const saved = await channelSaveFailure({ caseJson, traceSteps: trace, bubbles: rows })
+      .catch((e) => ({ case_id: null, error: String(e?.message || e) }));
+    if (!saved.case_id) { sendJson(res, 500, { ok: false, error: saved.error ?? '저장 실패', file: fp }); return; }
+    sendJson(res, 200, { ok: true, ...saved, file: fp });
+    return;
+  }
+  // M3-1212-E: 경로 목록 (정답지 / 오답지) 과 한 건 다시 보기.
+  if (method === 'GET' && urlPath === '/sim/paths') {
+    sendJson(res, 200, { ok: true, ...(SIM_CHANNEL_ON ? channelListPaths() : { approved: [], failed: [] }) });
+    return;
+  }
+  if (method === 'GET' && /^\/sim\/paths\/(path|case)\/[\w-]+$/.test(urlPath)) {
+    const [, , , kind, id] = urlPath.split('/');
+    const rec = SIM_CHANNEL_ON ? channelLoadPathRecord(kind, id) : null;
+    sendJson(res, rec ? 200 : 404, rec ? { ok: true, ...rec } : { ok: false, error: 'not_found' });
     return;
   }
   // GET /sim/expected/:pathId
@@ -1289,7 +1377,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (method === 'GET' && urlPath === '/sim/bubbles') {
     const bubbles = (SIM_CHANNEL_ON ? channelListBubbles() : []).map((b) => ({
-      id: b.id, at: b.at, text: b.text, step_id: b.step_id,
+      id: b.id, at: b.at, text: b.text, step_id: b.step_id, ...bubbleIntent(b),
       attachments: (b.attachments ?? []).map((a) => ({
         id: b.id + '/' + a.file, name: a.name, type: a.type,
         url: `/sim/bubble-files/${b.id}/${encodeURIComponent(a.file)}`,
@@ -1398,8 +1486,8 @@ const server = http.createServer(async (req, res) => {
       if (_serveShellIndex(res, f)) return;
     } else if (f && serveFile(res, f)) return;
   }
-  // Shell JS assets — app.js + R-0 분할 파일(judge.js · state.js · renderer.js · ui.js).
-  if (/^\/(?:app|judge|state|renderer|ui)\.js$/.test(urlPath)) {
+  // Shell JS assets — app.js + R-0 분할 파일(judge.js · state.js · renderer.js · ui.js · flow.js).
+  if (/^\/(?:app|judge|state|renderer|ui|flow)\.js$/.test(urlPath)) {
     if (serveFile(res, path.join(OUT_DIR, 'shell', urlPath.slice(1)))) return;
   }
 
