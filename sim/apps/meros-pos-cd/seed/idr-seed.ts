@@ -14,19 +14,32 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { ensureBaseSeed } from "../../integration-tests/pos/helpers";
 
-// M0-1212-A: 시험 상품 사진. sim-boot-storeport.sh 가 SIM_SEED_IMG_DIR 로 img/ 경로를 넘긴다.
+// M0-1212-A/B: 시험 상품 사진(실제 사진 · CC0 · 출처 seed/img/SOURCES.md). sim-boot-storeport.sh 가 SIM_SEED_IMG_DIR 로 img/ 경로를 넘긴다.
 //   data URI 로 박아 출처(https 상시 주소 · 로컬 sim-try) 무관하게 열리게 한다.
 function seedImage(slug: string): { thumbnail: string; images: { url: string }[] } {
   const dir = process.env.SIM_SEED_IMG_DIR;
   if (!dir) throw new Error("[idr-seed] SIM_SEED_IMG_DIR 미설정");
-  const svg = fs.readFileSync(path.join(dir, `${slug}.svg`));
-  const url = `data:image/svg+xml;base64,${svg.toString("base64")}`;
+  const img = fs.readFileSync(path.join(dir, `${slug}.jpg`));
+  const url = `data:image/jpeg;base64,${img.toString("base64")}`;
   return { thumbnail: url, images: [{ url }] };
 }
 
 export default async function idrSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   logger.info("[idr-seed] start · IDR 매장형 상품 4종 seed");
+
+  // M0-1212-B: 실사진 data URI(~수십 KB)는 image.url btree 인덱스 한도(~2.7KB)를 넘는다.
+  //   이 seed 는 fallback_seed(깨끗한 시험 DB)에서만 실행되므로 url 인덱스만 제거한다 (개발 DB 무관).
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as {
+    raw: (sql: string) => Promise<{ rows: { indexname: string }[] }>;
+  };
+  const idx = await pg.raw(
+    `select indexname from pg_indexes where schemaname = 'public' and tablename = 'image' and indexdef ilike '%(url%'`,
+  );
+  for (const r of idx.rows) {
+    await pg.raw(`drop index if exists "public"."${r.indexname}"`);
+    logger.info(`[idr-seed] drop index ${r.indexname} (data URI 이미지용 · 시험 DB 한정)`);
+  }
 
   const base = await ensureBaseSeed(container);
   logger.info(
