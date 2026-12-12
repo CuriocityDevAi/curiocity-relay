@@ -17,7 +17,14 @@ import { execFileSync } from 'node:child_process';
 export const SWAP_WARN_GB = 0.5;
 export const SWAP_MORE_GB = 4;              // 마지막 문자 뒤 최저 스왑보다 이만큼 늘면 1통 더 (같은 15일 기록: 2GB 면 20통 · 4GB 9통 · 6GB 5통)
 export const SUSTAIN_MS = 10 * 60_000;      // warn 은 이 시간 넘게 이어져야 알린다 (critical 은 바로)
-export const RECOVER_QUIET_MS = 10 * 60_000; // 정상이 이만큼 이어지고 + 최근 1시간의 위험 비율이 RECOVER_SHARE 이하여야 풀림
+export const RECOVER_QUIET_MS = 30 * 60_000; // 정상이 이만큼 이어지고 + 최근 1시간의 위험 비율이 RECOVER_SHARE 이하여야 풀림
+// 되풀이 규칙(M0-1213-A). 받는 사람이 여행 중이라 "하루 종일 위험한데 1통" 이 가장 나쁘고, 그다음이 하루 수십 통이다.
+export const CRIT_REPEAT_MS = 2 * 3600_000;  // 위험이 이어지면 이 간격으로 다시 (첫 문자를 놓쳐도 2시간 안에 또 온다)
+export const WARN_REPEAT_MS = 6 * 3600_000;  // 주의가 이어지면 이 간격으로 다시
+export const CLEAR_MS = 30 * 60_000;         // 그 단계가 이만큼 없었으면 "풀린 것" → 다시 오면 새로 알린다
+export const SAME_GAP_MS = 60 * 60_000;      // 새로 온 것이라도 같은 단계 문자 사이는 최소 이만큼 (짧게 되풀이될 때 문자 폭탄 방지)
+export const DAY_CAP = 12;                   // 24시간에 이만큼 보냈으면 그 뒤는 "위험" 만, CRIT_REPEAT_MS 간격으로 (위험은 상한 때문에 조용해지지 않는다)
+export const BLIND_REPEAT_MS = 12 * 3600_000; // 경보 장치 고장(못 읽음 · 멈춤)이 이어지면 이 간격으로 다시
 export const READ_FAIL_MS = 30 * 60_000;    // 읽기 실패가 이만큼 이어지면 1통
 export const SAMPLE_STALE_MS = 10 * 60_000; // 값이 이만큼 낡았으면 읽기 실패로 친다
 // 오락가락: 최근 1시간에 압박 주의가 6번(5분 간격 = 30분어치) 이상이고 절반 이상이면 1통.
@@ -78,13 +85,15 @@ export function memLine(mem, { device = 'Air', peak = null, parts = [], refMs = 
 
 // ── 문자 ─────────────────────────────────────────────────────────────────
 // 모든 문자 = 5줄: 무슨 일 · 숫자와 변화 · 급한 정도 · 지금 도는 것 · 할 일. 받는 사람은 휴대폰에서 이 문자만 본다.
-const PRESSURE_STEP = { normal: '정상', warn: '주의(정상→주의→위험 중 가운데)', critical: '위험(가장 높은 단계)' };
-const swapText = (n) => (Number.isFinite(n) ? `${g1(n)}GB` : '못 읽음');
-const spanText = (ms) => {
+const SIGNAL = { normal: '메모리 부족 신호 없음', warn: '메모리 부족 신호: 주의(3단계 중 2)', critical: '메모리 부족 신호: 위험(3단계 중 3)' };
+export const signalText = (mem) => SIGNAL[mem?.pressure] || '메모리 부족 신호 못 읽음';
+const PART_KO = { 압박: '메모리 부족 신호', 스왑: '스왑(디스크를 빌려 쓴 양)' };
+export const swapText = (n) => (Number.isFinite(n) ? `${g1(n)}GB` : '못 읽음');
+export const spanText = (ms) => {
   const m = Math.max(1, Math.round(ms / 60_000));
   return m < 90 ? `${m}분` : m < 48 * 60 ? `${Math.round(m / 60)}시간` : `${Math.round(m / 1440)}일`;
 };
-const clock = (ms) => { const d = new Date(ms + 7 * 3600_000).toISOString(); return `${d.slice(5, 10)} ${d.slice(11, 16)} WIB`; };
+export const clock = (ms) => { const d = new Date(ms + 7 * 3600_000).toISOString(); return `${d.slice(5, 10)} ${d.slice(11, 16)} WIB`; };
 const usedText = (mem) => `실제 사용 ${Number.isFinite(mem.used_gb) ? `${g1(mem.used_gb)}/${g1(mem.total_gb)}GB` : '못 읽음'}`;
 
 /** "스왑 0.6GB → 4.9GB · 40분 사이" — 비교할 값이 없거나 그대로면 지금 값만 */
@@ -100,7 +109,12 @@ export function runningText({ hubs = null, sim = null } = {}) {
   return `${h} · 설계심 ${sim == null ? '확인 안 됨' : sim ? '켜짐' : '꺼짐'}`;
 }
 
-const ASK = (line) => `이 봇에 답장하거나 오케 창에 "${line}"`;
+export const ASK = (line) => `이 봇에 답장하거나 오케 창에 "${line}"`;
+export const fiveLines = ([what, facts, urgency, todo], running) => [what, `숫자: ${facts.join(' · ')}`, `급한 정도: ${urgency}`, `지금 도는 것: ${runningText(running)}`, `할 일: ${todo}`].join('\n');
+
+export const UNSAVED_NOTE = '참고: 상태를 저장하지 못해 같은 문자가 반복될 수 있어요(디스크가 가득 찼을 수 있어요)';
+/** 발송이 막혀 있던 동안 지나간 위험 — 보내려던 문자를 그대로 붙여 늦게라도 보낸다 */
+export const lateMessage = (unsent, mem) => `늦게 도착한 문자예요 — ${clock(unsent.at)} 에 보내려다 실패했어요. 지금은 ${signalText(mem)}\n${unsent.text}`;
 
 /**
  * 문자 문구. kind = swap-start | swap-more | pressure-warn | pressure-critical | pressure-flap | recover | read-fail | read-recover
@@ -108,17 +122,20 @@ const ASK = (line) => `이 봇에 답장하거나 오케 창에 "${line}"`;
  */
 export function memMessage(kind, mem, { device, running, info = {}, nowMs }) {
   const change = () => swapChange(mem, info.from, nowMs);
-  const press = () => `압박 ${PRESSURE_STEP[mem.pressure] || '못 읽음'}`;
+  const press = () => signalText(mem);
   const pause = ASK(`${device} 새 일감 잠시 멈춰`);
   const stop = ASK(`${device} 허브 하나 멈춰`);
+  const noNeed = `아무것도 안 해도 돼요. 미리 줄이려면 ${pause}`;
   const T = {
     'swap-start': () => {
       const big = mem.swap_used_gb >= SWAP_MORE_GB;
       return [
-        `${device} 가 메모리가 모자라 디스크를 빌려 쓰기 시작했어요`,
+        info.already ? `${device} 가 지금 디스크를 ${swapText(mem.swap_used_gb)} 빌려 쓴 상태예요(언제부터인지는 몰라요)`
+          : big ? `${device} 가 메모리가 모자라 디스크를 빌려 쓰기 시작했어요`
+            : `${device} 가 메모리가 잠깐 모자라 디스크를 조금 빌려 썼어요 — 급하지 않아요`,
         [change(), press(), usedText(mem)],
         big ? '곧 느려짐 — 빌려 쓴 양이 이미 커요' : `지켜보면 됨 — 아직 조금이에요. ${SWAP_MORE_GB}GB 더 늘면 다시 알려 드려요`,
-        big ? pause : `지금은 없음. 미리 줄이려면 ${pause}`,
+        big ? pause : noNeed,
       ];
     },
     'swap-more': () => [
@@ -128,81 +145,107 @@ export function memMessage(kind, mem, { device, running, info = {}, nowMs }) {
       pause,
     ],
     'pressure-warn': () => [
-      `${device} 메모리가 모자라 macOS 가 앱들에 "메모리를 줄여라"고 요청하는 중이에요`,
+      info.again ? `${device} 메모리가 계속 모자라요 — 느려질 수 있어요` : `${device} 메모리가 모자라기 시작했어요 — 곧 느려질 수 있어요`,
       [`${press()} ${spanText(nowMs - (info.pressureSince ?? nowMs))}째`, change(), usedText(mem)],
       '곧 느려짐 — 더 나빠지면 바로 다시 알려 드려요',
       pause,
     ],
     'pressure-critical': () => [
-      `${device} 메모리가 거의 바닥났어요 — 허브나 설계심이 멈추거나 꺼질 수 있어요`,
-      [press(), change(), usedText(mem)],
+      `${device} 메모리가 ${info.again ? '아직도 ' : ''}거의 바닥났어요 — 허브나 설계심이 멈추거나 꺼질 수 있어요`,
+      [info.again ? `${press()} · 첫 문자 뒤 ${spanText(nowMs - info.critFirst)}` : press(), change(), usedText(mem)],
       '지금 조치 — 그냥 두면 하던 일이 끊길 수 있어요',
       stop,
     ],
-    'pressure-flap': () => [
-      `${device} 메모리가 모자랐다 괜찮았다를 되풀이하고 있어요`,
-      [`최근 ${spanText(info.flap?.spanMs ?? WINDOW_MS)} 동안 ${info.flap?.n ?? '?'}번 재서 ${info.flap?.bad ?? '?'}번이 압박 주의 이상`, `지금 압박 ${PRESSURE_KO[mem.pressure] || '못 읽음'}`, change(), usedText(mem)],
-      '지켜보면 됨 — 일이 더 들어오면 느려질 수 있어요',
-      `지금은 없음. 미리 줄이려면 ${pause}`,
-    ],
+    'pressure-flap': () => {
+      const { n = 0, bad = 0, spanMs = WINDOW_MS } = info.flap || {};
+      return [
+        `${device} 메모리가 모자랐다 괜찮았다를 되풀이하고 있어요`,
+        [`최근 ${spanText(spanMs)} 중 ${bad / n >= 0.7 ? '대부분' : '절반쯤'} 메모리가 모자랐어요(${n}번 확인 중 ${bad}번)`, `지금 ${press()}`, change(), usedText(mem)],
+        '지켜보면 됨 — 일이 더 들어오면 느려질 수 있어요',
+        noNeed,
+      ];
+    },
     recover: () => [
       `${device} 메모리가 다시 넉넉해졌어요`,
-      [`스왑 ${Number.isFinite(info.high) && swapText(info.high) !== swapText(mem.swap_used_gb) ? `최고 ${swapText(info.high)} → ` : ''}${swapText(mem.swap_used_gb)}`, press(), usedText(mem), `시작부터 ${spanText(nowMs - (info.openedAt ?? nowMs))} 걸림`],
+      [`스왑(디스크를 빌려 쓴 양) ${Number.isFinite(info.high) && swapText(info.high) !== swapText(mem.swap_used_gb) ? `최고 ${swapText(info.high)} → ` : ''}${swapText(mem.swap_used_gb)}`, press(), usedText(mem), `시작부터 ${spanText(nowMs - (info.openedAt ?? nowMs))} 걸림`],
       '끝난 일 — 지켜볼 것 없음',
       `없음. 일감을 멈춰 뒀다면 ${ASK(`${device} 일감 다시 시작`)}`,
     ],
-    'read-fail': () => [
-      `${device} 경보 장치가 메모리를 못 읽고 있어요 — 위험해도 문자가 안 갈 수 있어요`,
-      [`${spanText(nowMs - (info.since ?? nowMs))}째 못 읽음: ${(info.missing || []).join('·') || '이유 모름'}`,
-        info.last ? `마지막으로 읽은 값(${clock(info.last.at)}) 스왑 ${swapText(info.last.swap_used_gb)} · 압박 ${PRESSURE_KO[info.last.pressure]} · ${usedText(info.last)}` : '이전에 읽은 값 없음'],
-      '지금 조치 — 메모리가 위험한지 알 수 없는 상태예요. 다시 읽히면 알려 드려요',
-      ASK(`${device} 메모리 경보가 값을 못 읽어, 고쳐줘`),
-    ],
+    'read-fail': () => {
+      const names = (info.missing || []).map((m) => PART_KO[m] || m).join('·') || '이유 모름';
+      const last = info.last && (info.last.pressure === 'normal' && info.last.swap_used_gb < SWAP_WARN_GB ? '정상' : `${signalText(info.last)} · 스왑 ${swapText(info.last.swap_used_gb)}`);
+      return [
+        `${device} 경보 장치가 메모리를 못 읽고 있어요 — 위험해도 문자가 안 갈 수 있어요`,
+        [info.flap ? `최근 ${spanText(info.flap.spanMs)} 동안 ${info.flap.n}번 중 ${info.flap.bad}번 확인 실패: ${names}` : `${spanText(nowMs - (info.since ?? nowMs))}째 확인 못 하는 값: ${names}`,
+          last ? `마지막 확인(${clock(info.last.at)})에는 ${last}` : '이전에 확인한 값 없음'],
+        '지금 조치 — 메모리가 위험한지 알 수 없는 상태예요. 다시 읽히면 알려 드려요',
+        ASK(`${device} 메모리 경보가 값을 못 읽어, 고쳐줘`),
+      ];
+    },
     'read-recover': () => [
       `${device} 경보 장치가 메모리를 다시 읽기 시작했어요 — 위험하면 다시 문자가 가요`,
-      [`${spanText(nowMs - (info.since ?? nowMs))} 동안 못 읽었음`, `지금 스왑 ${swapText(mem.swap_used_gb)}`, press(), usedText(mem)],
+      [`${spanText(nowMs - (info.since ?? nowMs))} 동안 못 읽었음`, `지금 스왑(디스크를 빌려 쓴 양) ${swapText(mem.swap_used_gb)}`, press(), usedText(mem)],
       memLevel(mem) === 'normal' ? '끝난 일 — 지금 메모리는 정상' : '지켜보면 됨 — 지금 값이 정상이 아니라서, 이어지면 따로 알려 드려요',
-      '없음',
+      '아무것도 안 해도 돼요',
     ],
   };
-  const [what, facts, urgency, todo] = T[kind]();
-  return [what, `숫자: ${facts.join(' · ')}`, `급한 정도: ${urgency}`, `지금 도는 것: ${runningText(running)}`, `할 일: ${todo}`].join('\n');
+  return fiveLines(T[kind](), running);
 }
 
 // ── 판정 (상태는 호출 사이에 파일로 이어진다 — peer-watch 가 5분마다 새 프로세스로 부름) ─────────
 const RANK = { warn: 1, critical: 2 };
 const FRESH = {
   rule: STATE_RULE,
-  since: null,        // 등급이 warn 이상으로 이어진 시작
+  since: null,        // 나쁨(압박 주의 이상 또는 기준선 위의 스왑)이 이어진 시작
   pressureSince: null, // 그중 커널 압박이 warn 이상으로 이어진 시작
   calmSince: null,
   openedAt: null,     // 문자를 보낸 "한 번의 일" 의 시작 (null = 열린 일 없음)
-  told: null,         // 이번에 이미 알린 압박 등급 null|warn|critical — 1시간 동안 그 등급이 없으면 한 단계 내려가 다시 알릴 수 있다
-  warnAt: null, critAt: null,
+  told: null,         // 이번에 이미 알린 압박 등급 null|warn|critical — CLEAR_MS 동안 그 등급이 없으면 한 단계 내려간다
+  warnAt: null, critAt: null,       // 그 등급을 마지막으로 본 때
+  warnSent: null, critSent: null,   // 그 등급 문자를 마지막으로 보낸 때
+  critFirst: null,    // 이어지는 위험의 첫 문자
   low: null,          // { gb, at } 마지막 문자 뒤 최저 스왑(열린 일이 없으면 마지막 정상 때의 스왑)
   high: null,
-  hist: [],           // 최근 1시간 [ms, 등급 나쁨 0|1, 압박 나쁨 0|1|null(못 읽음)]
+  base: 0,            // 장치가 처음 켜질 때 이미 있던 스왑 — 이만큼은 "새로 빌려 썼다" 로 안 친다. 줄면 따라 내려간다
+  already: false,     // 처음 켜질 때 스왑이 이미 컸다(언제부터인지 모름)
+  hist: [],           // 최근 1시간 [ms, 나쁨 0|1, 압박 나쁨 0|1|null(못 읽음)]
+  sent: [],           // 최근 24시간에 보낸 때
 };
+const r2 = (n) => Math.round(n * 100) / 100;
+const DAY_MS = 24 * 3600_000;
+
+/** 저장된 시각이 지금보다 미래면(시계가 앞섰다 돌아옴) 지금으로 — 아니면 그 시각이 올 때까지 조용해진다 */
+const clampTimes = (s, keys, nowMs) => { for (const k of keys) if (s[k] != null) s[k] = Number.isFinite(s[k]) ? Math.min(s[k], nowMs) : null; return s; };
 
 /**
  * 압박·스왑 경보. mem 이 null 이거나 등급을 모르면 판단 보류(읽기 실패 문자는 decideReadAlert 담당).
+ * canSave=false(상태를 저장할 수 없음): 이어진 시간을 잴 수 없으므로 주의·스왑을 기다리지 않고 판정하고, 처음 보는 스왑도 기준선으로 넘기지 않는다.
  * @returns {{ kind: null|string, state, observed, info }} 보낸 뒤에 state 를 저장, 보내기 실패면 observed(관측만 반영 · 알린 표시 없음)를 저장 → 다음에 다시 시도.
  */
-export function decideMemAlert(prev, mem, nowMs) {
-  const s = { ...FRESH, ...(prev?.rule === STATE_RULE ? prev : {}) };
+export function decideMemAlert(prev, mem, nowMs, { canSave = true } = {}) {
+  const first = prev?.rule !== STATE_RULE;
+  const s = clampTimes({ ...FRESH, ...(first ? {} : prev) }, ['since', 'pressureSince', 'calmSince', 'openedAt', 'warnAt', 'critAt', 'warnSent', 'critSent', 'critFirst'], nowMs);
   const level = memLevel(mem);
-  if (!level) return { kind: null, state: s, observed: s, info: {} };
-  const bad = level !== 'normal';
+  if (!level) return { kind: null, state: first ? prev : s, observed: first ? prev : s, info: {} };
   const p = RANK[mem.pressure] || 0;
   const open = s.openedAt != null;
   const pKnown = !!PRESSURE_KO[mem.pressure];
   const swap = Number.isFinite(mem.swap_used_gb) ? mem.swap_used_gb : null;
 
-  s.hist = [...s.hist.filter(([t]) => nowMs - t <= WINDOW_MS), [nowMs, +bad, pKnown ? +(p > 0) : null]];
+  if (first && swap >= SWAP_WARN_GB) {
+    if (canSave && swap < SWAP_MORE_GB) s.base = swap; else s.already = true;
+  }
+  if (swap != null) s.base = swap < SWAP_WARN_GB ? 0 : Math.min(s.base, swap);
+  const swapBad = swap != null && swap >= SWAP_WARN_GB && r2(swap - s.base) >= SWAP_WARN_GB;
+  if (swap != null && !swapBad) s.already = false;
+  const bad = p > 0 || swapBad;
+
+  s.sent = s.sent.filter((t) => t <= nowMs && nowMs - t < DAY_MS);
+  s.hist = [...s.hist.filter(([t]) => t <= nowMs && nowMs - t <= WINDOW_MS), [nowMs, +bad, pKnown ? +(p > 0) : null]];
   if (p >= 1) s.warnAt = nowMs;
   if (p === 2) s.critAt = nowMs;
-  if (s.told === 'critical' && nowMs - s.critAt >= WINDOW_MS) s.told = 'warn';
-  if (s.told === 'warn' && nowMs - s.warnAt >= WINDOW_MS) s.told = null;
+  if (s.told === 'critical' && nowMs - s.critAt >= CLEAR_MS) s.told = 'warn';
+  if (s.told === 'warn' && nowMs - s.warnAt >= CLEAR_MS) s.told = null;
   s.since = bad ? s.since ?? nowMs : null;
   s.calmSince = bad ? null : s.calmSince ?? nowMs;
   if (pKnown) s.pressureSince = p ? s.pressureSince ?? nowMs : null;
@@ -213,40 +256,68 @@ export function decideMemAlert(prev, mem, nowMs) {
 
   const seen = s.hist.filter((h) => h[2] != null);
   const nBad = seen.filter((h) => h[2]).length;
-  const held = (t) => t != null && nowMs - t >= SUSTAIN_MS;
+  const held = (t, ms = canSave ? SUSTAIN_MS : 0) => t != null && nowMs - t >= ms;
+  const passed = (t, ms) => t == null || nowMs - t >= ms;
+  const capped = s.sent.length >= DAY_CAP;
+  const critDue = p === 2 && passed(s.critSent, s.told === 'critical' || capped ? CRIT_REPEAT_MS : SAME_GAP_MS);
+  const warnDue = s.told === 'critical' ? false : passed(s.warnSent, s.told ? WARN_REPEAT_MS : SAME_GAP_MS);
   let kind = null;
-  if (p === 2 && s.told !== 'critical') kind = 'pressure-critical';
-  else if (open && swap != null && Math.round((swap - s.low.gb) * 100) / 100 >= SWAP_MORE_GB) kind = 'swap-more';
-  else if (!s.told && held(s.pressureSince)) kind = 'pressure-warn';
-  else if (!open && held(s.since)) kind = swap >= SWAP_WARN_GB ? 'swap-start' : 'pressure-warn';
-  else if (!s.told && nBad >= FLAP_MIN_BAD && nBad / seen.length >= FLAP_SHARE) kind = 'pressure-flap';
-  else if (open && held(s.calmSince) && s.hist.filter((h) => h[1]).length / s.hist.length <= RECOVER_SHARE) kind = 'recover';
+  if (critDue) kind = 'pressure-critical';
+  else if (open && swap != null && r2(swap - s.low.gb) >= SWAP_MORE_GB) kind = 'swap-more';
+  else if (p && warnDue && held(s.pressureSince)) kind = 'pressure-warn';
+  else if (!open && swapBad && held(s.since)) kind = 'swap-start';
+  else if (p && warnDue && nBad >= FLAP_MIN_BAD && nBad / seen.length >= FLAP_SHARE) kind = 'pressure-flap';
+  else if (open && held(s.calmSince, RECOVER_QUIET_MS) && s.hist.filter((h) => h[1]).length / s.hist.length <= RECOVER_SHARE) kind = 'recover';
 
-  const info = { from: s.low, high: s.high, pressureSince: s.pressureSince, openedAt: s.openedAt };
-  if (!kind) return { kind, state: s, observed: s, info };
+  const info = { from: s.low, high: s.high, pressureSince: s.pressureSince, openedAt: s.openedAt, already: s.already };
+  if (kind === 'recover') {
+    const { hist, low, base, warnSent, critSent, sent } = s;
+    const closed = { ...FRESH, hist, low, base, warnSent, critSent, sent };
+    return capped ? { kind: null, state: closed, observed: closed, info } : { kind, observed: s, info, state: { ...closed, sent: [...sent, nowMs] } };
+  }
+  if (!kind || (capped && kind !== 'pressure-critical')) return { kind: null, state: s, observed: s, info };
   if (kind === 'pressure-flap') info.flap = { n: seen.length, bad: nBad, spanMs: nowMs - seen[0][0] };
-  if (kind === 'recover') return { kind, observed: s, info, state: { ...FRESH, hist: s.hist, low: s.low } };
-  const told = p === 2 ? 'critical' : s.told ?? (p === 1 || kind === 'pressure-flap' ? 'warn' : null);
-  return {
-    kind, observed: s, info,
-    state: { ...s, told, openedAt: s.openedAt ?? s.since ?? nowMs, low: swap != null ? { gb: swap, at: nowMs } : s.low, high: Math.max(s.high ?? 0, swap ?? 0) },
-  };
+  const told = p === 2 && kind === 'pressure-critical' ? 'critical' : s.told ?? (kind === 'pressure-warn' || kind === 'pressure-flap' ? 'warn' : null);
+  const state = { ...s, told, openedAt: s.openedAt ?? s.since ?? nowMs, low: swap != null ? { gb: swap, at: nowMs } : s.low, high: Math.max(s.high ?? 0, swap ?? 0), sent: [...s.sent, nowMs] };
+  if (kind === 'pressure-critical') {
+    info.again = s.told === 'critical';
+    state.critSent = state.warnSent = nowMs;
+    state.critFirst = info.again ? s.critFirst ?? s.critSent : nowMs;
+    info.critFirst = state.critFirst;
+  } else if (kind === 'pressure-warn' || kind === 'pressure-flap') {
+    info.again = s.told === 'warn';
+    state.warnSent = nowMs;
+  }
+  return { kind, observed: s, info, state };
 }
 
 /**
- * 읽기 실패 경보 — 압박·스왑 중 하나라도 30분 이어서 못 읽으면 1통, 다시 다 읽히면 1통 뒤 초기화.
- * state = { since: ms|null, alerted: bool, last: 마지막으로 다 읽힌 값 }
+ * 읽기 실패 경보 — 압박·스왑 중 하나라도 30분 이어서 못 읽거나, 읽혔다 안 읽혔다 하며 최근 1시간의 절반 이상 못 읽으면 1통(이어지면 12시간마다).
+ * 10분 이어서 다 읽히면 1통 뒤 초기화.
+ * state = { since: ms|null, okSince, sentAt: ms|null(알린 때), last: 마지막으로 다 읽힌 값, hist: [[ms, 못 읽음 0|1]…] }
  */
 export function decideReadAlert(prev, mem, nowMs) {
-  const s = { since: null, alerted: false, last: null, ...prev };
+  const s = clampTimes({ since: null, okSince: null, sentAt: null, last: null, hist: [], ...prev }, ['since', 'okSince', 'sentAt'], nowMs);
   const missing = unreadParts(mem, nowMs);
+  s.hist = [...s.hist.filter(([t]) => t <= nowMs && nowMs - t <= WINDOW_MS), [nowMs, +!!missing.length]];
   if (!missing.length) {
-    const ok = { since: null, alerted: false, last: { at: nowMs, swap_used_gb: mem.swap_used_gb, pressure: mem.pressure, used_gb: mem.used_gb, total_gb: mem.total_gb } };
-    return { kind: s.alerted ? 'read-recover' : null, state: ok, observed: s.alerted ? s : ok, info: { since: s.since } };
+    s.last = { at: nowMs, swap_used_gb: mem.swap_used_gb, pressure: mem.pressure, used_gb: mem.used_gb, total_gb: mem.total_gb };
+    s.okSince = s.okSince ?? nowMs;
+    const info = { since: s.since };
+    if (s.sentAt == null) { const ok = { ...s, since: null }; return { kind: null, state: ok, observed: ok, info }; }
+    if (nowMs - s.okSince < SUSTAIN_MS) return { kind: null, state: s, observed: s, info };
+    return { kind: 'read-recover', state: { ...s, since: null, sentAt: null, hist: [] }, observed: s, info };
   }
+  s.okSince = null;
   s.since = s.since ?? nowMs;
-  const kind = !s.alerted && nowMs - s.since >= READ_FAIL_MS ? 'read-fail' : null;
-  return { kind, state: kind ? { ...s, alerted: true } : s, observed: s, info: { since: s.since, last: s.last, missing } };
+  const i = s.hist.findIndex((h) => h[1]);
+  const broken = s.hist.slice(i).some((h) => !h[1]);       // 중간에 읽힌 적이 있다 = 이어진 실패가 아님
+  const bad = s.hist.filter((h) => h[1]).length;
+  const flapping = broken && bad >= FLAP_MIN_BAD && bad / s.hist.length >= FLAP_SHARE;
+  const due = s.sentAt == null ? nowMs - s.since >= READ_FAIL_MS || flapping : nowMs - s.sentAt >= BLIND_REPEAT_MS;
+  const info = { since: s.since, last: s.last, missing };
+  if (due && flapping) info.flap = { n: s.hist.length, bad, spanMs: nowMs - s.hist[0][0] };
+  return { kind: due ? 'read-fail' : null, state: due ? { ...s, sentAt: nowMs } : s, observed: s, info };
 }
 
 // ── 설계심·허브별 대략 사용량 (Air 에서만 · 실패하면 빈 배열) ─────────────────────

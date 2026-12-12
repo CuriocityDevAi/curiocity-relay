@@ -202,6 +202,7 @@ import { shouldRecoverStartedClaim } from './lib/recovery.mjs';
 import { waitForLandingAwake } from './lib/land-detect-v2.mjs';
 import { decideCloseAction, PANE_CLOSE_MAX_ATTEMPTS } from './lib/pane-close.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
+import { readAlertBeat } from './lib/alert-beat.mjs';
 // M0-1119-I: CI 건강 조회(백그라운드) + suspect_done 기록.
 import { fetchCiHealth } from './lib/ci-health.mjs';
 import { maybeStartCiFetch, getLatestCi } from './lib/ci-background.mjs';
@@ -327,8 +328,9 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
 // M1-1212-E (v8.11.9): queue 머리 `예상: N분` → started claim note `expected_min=N` · all.json hubs[hub].expected_min (tower 표시용).
 // M1-1212-G (v8.11.10): paste-send selftest 로케일 고정 — launchd(LANG 없음)에서 /bin/sh 가 한글을 버려 self-update 가 막히던 오판정.
-// M0-1212-H (v8.11.11): mem-sample 압박 = 커널 등급(sysctl) · 읽기 실패를 null 로 표시 · used_gb = 캐시 뺀 실제 사용(M0-1212-J · 옛 값은 used_with_cache_gb) — lib 변경을 러너가 집어가도록 버전만 올림.
-const RUNNER_VERSION = 'v8.11.11';
+// M0-1212-H (v8.11.13): mem-sample 압박 = 커널 등급(sysctl) · 읽기 실패를 null 로 표시 · used_gb = 캐시 뺀 실제 사용(M0-1212-J · 옛 값은 used_with_cache_gb) — lib 변경을 러너가 집어가도록 버전만 올림.
+// M0-1213-A (v8.11.13): all.json alert_watch = 메모리 경보 장치의 마지막 실행 시각 · 발송 실패 (iMac 이 확인). v8.11.12 는 #263.
+const RUNNER_VERSION = 'v8.11.13';
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -4997,6 +4999,8 @@ function writeHeartbeat(config) {
     // M2-1118-J: 메모리 샘플.
     mem: lastMemSample ?? null,
     mem_peak_today: memPeakToday.date ? memPeakToday : null,
+    // M0-1213-A: 메모리 경보 장치(peer-watch)의 마지막 실행 시각 · 발송 실패 — iMac 이 낡았는지 본다.
+    alert_watch: readAlertBeat(),
     // M0-1119-I: CI 건강 (백그라운드 결과 · 없으면 null).
     ci: getLatestCi() || null,
     // M0-1119-T: gh-runner-watchdog 이 2회 연속 실패 뒤에만 세팅. 조치 중이면 null.
