@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-12T16:50:51Z",
+  "ts": "2026-12-12T16:56:25Z",
   "uptime": {
-    "uptime_secs": 179943,
-    "load_1": 5.46,
-    "load_5": 5.31,
-    "load_15": 4.48
+    "uptime_secs": 180277,
+    "load_1": 4.25,
+    "load_5": 4.98,
+    "load_15": 4.59
   },
   "memory": {
-    "free_pct": 60,
+    "free_pct": 51,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -21,8 +21,18 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 2,
     "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac-pos",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "M2-1212-L",
+        "event_name": "pull_request",
+        "pr": "559",
+        "started_at": "2026-12-12T16:51:49Z"
+      },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
         "job": "playwright",
@@ -36,7 +46,7 @@
     ]
   },
   "github": {
-    "latency_ms": 250,
+    "latency_ms": 128,
     "reachable": true
   },
   "netspeed": {
