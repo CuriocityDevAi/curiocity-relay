@@ -1395,8 +1395,8 @@ const server = http.createServer(async (req, res) => {
       if (_serveShellIndex(res, f)) return;
     } else if (f && serveFile(res, f)) return;
   }
-  // Shell JS assets — app.js + R-0 분할 파일(state.js · renderer.js · ui.js).
-  if (/^\/(?:app|state|renderer|ui)\.js$/.test(urlPath)) {
+  // Shell JS assets — app.js + R-0 분할 파일(judge.js · state.js · renderer.js · ui.js).
+  if (/^\/(?:app|judge|state|renderer|ui)\.js$/.test(urlPath)) {
     if (serveFile(res, path.join(OUT_DIR, 'shell', urlPath.slice(1)))) return;
   }
 

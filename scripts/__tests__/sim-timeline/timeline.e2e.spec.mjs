@@ -178,7 +178,7 @@ test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0
   // 승인 회귀 — 말풍선 없는 경로는 서버가 받아 준다.
   const approved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
   await page.locator('[data-testid-timeline-approve]').click();
-  await page.getByRole('button', { name: /최종 승인/ }).click();
+  await page.getByRole('button', { name: /전체 승인/ }).click();
   const res = await approved;
   expect(res.status()).toBe(200);
   expect(res.request().postDataJSON().trace).toHaveLength(1);

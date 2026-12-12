@@ -149,11 +149,14 @@ function judgeWalk({ steps = [], values = {}, alerts = {}, spec = null, prior = 
     for (const st of prior.steps ?? []) {
       for (const v of st.values ?? []) (before[v.key] ??= []).push(v);
     }
+    // 빨리 지나가면 값 몇 개는 안 읽힌다. 같은 금액이 저번 기록 어디에든 있으면 처음 보는 금액이 아니다.
+    const knownAmounts = Object.entries(before).filter(([key]) => byKey[key]?.value_type === 'amount')
+      .flatMap(([, vs]) => vs.map((v) => parseAmount(v.expected)));
     const flagged = new Set([...exceptions.values()].flatMap((e) => e.covers));
     for (const r of rows) {
       const c = r.candidate, id = r.stepN + '#' + c.key;
       if (c.assert_type !== 'exact' || flagged.has(id) || skipped.has(id)) continue;
-      const known = (before[c.key] ?? []).map((v) => normalizeValue(c, v.expected));
+      const known = before[c.key]?.map((v) => normalizeValue(c, v.expected)) ?? (c.value_type === 'amount' ? knownAmounts : []);
       const now = normalizeValue(c, r.value.text);
       if (known.includes(now)) continue;
       raise('new:' + c.key + ':' + now, r.stepN, {
@@ -165,7 +168,7 @@ function judgeWalk({ steps = [], values = {}, alerts = {}, spec = null, prior = 
     const lastN = steps[steps.length - 1]?.n ?? 0;
     for (const key of Object.keys(before)) {
       const c = byKey[key];
-      if (!c || seenKeys.has(key) || exceptions.has('missing:' + key)) continue;
+      if (c?.assert_type !== 'visible' || seenKeys.has(key) || exceptions.has('missing:' + key)) continue;
       raise('missing:' + key, lastN, {
         kind: 'missing', apps: [c.app], cand: c, title: c.label_ko + '이(가) 안 보여요', detail: '저번 승인 때는 보였어요',
       });

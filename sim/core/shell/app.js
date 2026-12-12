@@ -487,6 +487,7 @@ function onUi(msg) {
     name: msg.name,
     value: msg.value,
     screen: resolvedScreen,
+    path: msg.screen || null, // 누를 때의 주소 — 누른 뒤 화면이 넘어갔는지 비교용
     viewport: vw,
     serverState: null,
     t: msg.t || Date.now(),
@@ -1491,13 +1492,18 @@ function pinFocusBubbleStep(b) {
 }
 
 // ─────────────────────────── 키보드 단축키 ─────────────────────────────────
+// 크게 보기·보낸 말풍선은 다시 그리면서 포커스가 root 밖으로 빠질 수 있어 문서에서 먼저 받는다.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || (!state.zoom && !state.sentBubbles)) return;
+  e.stopPropagation();
+  if (state.zoom) state.zoom = null; else state.sentBubbles = null;
+  render();
+}, true);
 root.addEventListener('keydown', (e) => {
   const tag = e.target.tagName || '';
   const typing = tag === 'TEXTAREA' || tag === 'INPUT';
   const mod = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape') {
-    if (state.zoom) { state.zoom = null; render(); return; }
-    if (state.sentBubbles) { state.sentBubbles = null; render(); return; }
     // M0-1201-A v3: 인라인 편집 중이면 먼저 편집만 취소.
     if (state.editingBubbleId != null) { cancelEditBubble(); return; }
     // V-1: EVENT 선택 메뉴 열려 있으면 그것만 닫기.
@@ -1788,18 +1794,6 @@ function render() {
       ...buildBadges,
     ]),
     h('div', { class: 'hdr-right' }, [
-      h('button', {
-        class: 'bubble-toggle' + (state.bubblesVisible ? ' on' : ''),
-        'data-testid-bubble-toggle': state.bubblesVisible ? 'on' : 'off',
-        'aria-pressed': String(state.bubblesVisible),
-        title: '화면의 말풍선 표식과 목록을 보이거나 숨겨요 (말풍선은 지워지지 않아요)',
-        onClick: () => setBubblesVisible(!state.bubblesVisible),
-      }, state.bubblesVisible ? '말풍선 켜짐' : '말풍선 꺼짐'),
-      h('button', {
-        class: 'bubble-toggle',
-        'data-testid-sent-bubbles-open': '1',
-        onClick: () => openSentBubbles(),
-      }, '보낸 말풍선'),
       h('button', {
         class: 'send-btn' + (sendOn ? ' on' : '') + (state.armed === 'send' ? ' ring-send' : '') + (state.sendState === 'sending' ? ' disabled' : ''),
         id: 'btn-send',

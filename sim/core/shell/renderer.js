@@ -1004,16 +1004,11 @@ function renderStepNotes(app, ns, allSteps, screens, evidence) {
   const marks = ns.flatMap((n) => evidence.marks?.[n] ?? []);
   const changes = ns.flatMap((n) => evidence.changes?.[n] ?? []);
   const n = ns[ns.length - 1];
-  const nameAt = (k) => {
-    const path = evidence.screens?.[k]?.[app];
-    return path ? _resolveScreenObj(screens, { app, screen: path })?.name ?? null : null;
-  };
-  const before = nameAt(ns[0] - 1), after = nameAt(n);
   const step = allSteps.find((s) => s.n === n);
-  const here = before ?? timelineScreenName(screens, { app, screen: step?.screen });
+  const after = screenNameAfterStep(screens, step, evidence);
   return [
     marks.length ? h('span', { class: 'tl-alert-dot', role: 'img', 'aria-label': '확인 필요', title: marks.join('\n'), 'data-testid-tl-alert': String(n) }) : null,
-    after && after !== here ? h('span', { class: 'tl-change screen', 'data-testid-tl-change': 'screen:' + n }, '→ ' + after) : null,
+    after && after !== timelineScreenName(screens, step) ? h('span', { class: 'tl-change screen', 'data-testid-tl-change': 'screen:' + n }, '→ ' + after) : null,
     ...changes.map((c) => h('span', {
       class: 'tl-change' + (c.from != null ? ' value' : ''),
       'data-testid-tl-change': (c.from != null ? 'value:' : 'first:') + n,
@@ -1223,6 +1218,18 @@ function _resolveScreenObj(screens, step) {
     if (best) return best;
   }
   return null;
+}
+
+// 이 단계를 누른 뒤 넘어간 화면 이름. 안 넘어갔으면 null.
+//   한 주소를 여러 화면이 같이 쓰기도 해서, 지도가 이 버튼의 도착 화면(goes_to)을 알면 그것을 믿는다.
+function screenNameAfterStep(screens, step, evidence) {
+  const path = step && evidence.screens?.[step.n]?.[step.app];
+  if (!path || path === step.path) return null;
+  const byPath = _resolveScreenObj(screens, { app: step.app, screen: path });
+  if (!byPath) return null; // 지도에 없는 주소(상품 상세 등)로는 이름을 지어내지 않는다
+  const goesTo = findActionForStep(screens, step)?.action.goes_to;
+  const s = screens.find((x) => x.id === goesTo) ?? byPath;
+  return s.name || s.id;
 }
 
 // 화면 id → YAML name 조회.
@@ -1443,18 +1450,13 @@ function restoreTimelineScroll(saved) {
   });
 }
 
-// 흐름 글 요약 한 줄 — 첫 레인이 지나온 화면과 마지막 합계. 자리를 늘 차지해 프레임이 밀리지 않는다.
+// 흐름 글 요약 한 줄 — 첫 레인이 지나온 화면과 마지막 합계.
 function renderFlowLine(steps, screens, evidence) {
   const main = state.appIds[0];
-  const names = steps.flatMap((s) => {
-    const after = evidence.screens?.[s.n]?.[main];
-    return [
-      s.app === main ? timelineScreenName(screens, s) : null,
-      after ? _resolveScreenObj(screens, { app: main, screen: after })?.name ?? null : null,
-    ];
-  });
+  const names = steps.filter((s) => s.app === main)
+    .flatMap((s) => [timelineScreenName(screens, s), screenNameAfterStep(screens, s, evidence)]);
   const text = steps.length ? flowSummary({ screens: names, values: evidence.values ?? {}, steps, spec: state.expectedCandidates }) : '';
-  return h('div', { class: 'tl-flow', 'data-testid-tl-flow': '1' }, text || '아직 걸은 단계가 없어요');
+  return h('div', { class: 'tl-flow', 'data-testid-tl-flow': '1', title: text }, text);
 }
 
 function renderTimeline() {
@@ -1629,10 +1631,25 @@ function renderTimeline() {
   // changePick 바로 아래에 드롭다운 메뉴 — position:relative 랩퍼로 placement.
   const changePickWrap = h('div', { class: 'timeline-change-pick-wrap' },
     changeMenu ? [changePick, changeMenu] : [changePick]);
+  const displaySteps = isPending ? lastHist.steps : state.steps;
+  const evidence = (isPending ? lastHist.evidence : null)
+    ?? { marks: state.stepMarks, changes: state.stepChanges, screens: state.stepScreenAfter, values: state.stepCandidateValues };
+  const bubbleBtns = [
+    h('button', {
+      class: 'bubble-toggle' + (state.bubblesVisible ? ' on' : ''),
+      'data-testid-bubble-toggle': state.bubblesVisible ? 'on' : 'off',
+      'aria-pressed': String(state.bubblesVisible),
+      title: '화면의 말풍선 표식과 목록을 보이거나 숨겨요 (말풍선은 지워지지 않아요)',
+      onClick: () => setBubblesVisible(!state.bubblesVisible),
+    }, state.bubblesVisible ? '말풍선 켜짐' : '말풍선 꺼짐'),
+    h('button', { class: 'bubble-toggle', 'data-testid-sent-bubbles-open': '1', onClick: () => openSentBubbles() }, '보낸 말풍선'),
+  ];
+  // 요약은 머리줄 빈 자리에 — 줄을 더하면 프레임이 아래로 밀린다.
   const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
   const head = h('div', { class: 'map-head timeline-head' }, [
     headLeft,
-    h('div', { class: 'map-head-right timeline-head-right' }, [...headRightBtns, collapseBtn]),
+    renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence),
+    h('div', { class: 'map-head-right timeline-head-right' }, [...bubbleBtns, ...headRightBtns, collapseBtn]),
   ]);
 
   if (!state.mapOpen) {
@@ -1647,10 +1664,7 @@ function renderTimeline() {
 
   // M0-1207-A: 승인 대기 상태 → 마지막 history 칩을 그 자리에 (gray 톤).
   //   기록 중 상태 → 현재 steps 칩.
-  const displaySteps = isPending ? lastHist.steps : state.steps;
   const displayBubs = !state.bubblesVisible ? [] : isPending ? pendingBubs : state.bubbles;
-  const evidence = (isPending ? lastHist.evidence : null)
-    ?? { marks: state.stepMarks, changes: state.stepChanges, screens: state.stepScreenAfter, values: state.stepCandidateValues };
   const isHistoric = isPending;
 
   const sendStateEl = renderSendStateBar();
@@ -1670,7 +1684,7 @@ function renderTimeline() {
     class: 'map-wrap timeline-wrap',
     'aria-label': '타임라인 · 펼침',
     'data-testid-timeline-wrap': '1',
-  }, [head, renderFlowLine(displaySteps, screens, evidence), rows]);
+  }, [head, rows]);
   // v-lite R3 §[REQ 3]: 변경 건 만들기 모달 · 토스트 는 renderMap 리턴 안에 포함.
   const modal = renderNewChangeModal();
   const toast = renderChangeToast();

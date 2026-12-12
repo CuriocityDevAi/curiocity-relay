@@ -78,6 +78,13 @@ describe('자동 판정', () => {
     const same = ctx.walkKeyOf(s);
     assert.equal(judge({ steps: s, values, spec, prior: sheet(same, 'Rp 32,000') }).exceptions[0].kind, 'new');
     assert.deepEqual(judge({ steps: s, values, spec, prior: sheet(same, '35.000') }).exceptions, []);
+    // 저번엔 빨리 지나가 B 만 기록됐어도, 같은 금액이면 묻지 않는다.
+    const onlyB = { walk: same, steps: [{ n: 1, values: [{ key: 'b_total', expected: 'Rp 35.000' }] }] };
+    assert.deepEqual(judge({ steps: s, values, spec, prior: onlyB }).exceptions, []);
+    // 보여야 할 것이 사라지면 묻는다.
+    const hadPic = { walk: same, steps: [{ n: 1, values: [{ key: 'a_pic', expected: '' }, { key: 'a_total', expected: 'Rp 35.000' }] }] };
+    const gone = judge({ steps: s, values: { 1: { 'a:a-total': val('Rp 35.000', 0, 900) } }, spec, prior: hadPic });
+    assert.deepEqual(gone.exceptions.map((e) => e.id), ['missing:a_pic']);
     const other = judge({ steps: s, values, spec, prior: sheet('다른 길', 'Rp 32,000') });
     assert.deepEqual([other.exceptions.length, other.priorComparable], [0, false]);
   });
