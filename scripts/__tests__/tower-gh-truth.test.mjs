@@ -17,6 +17,7 @@ import {
   claimOriginMs, computeBlockedClaimAlerts, renderSourceLine, fmtWib,
   refreshGhTruth, _setGhTruthForTest, fetchIntervalMs, STATUS_REFS,
   readLocalAir, sourceLineIsWarn, fmtAge, MANUAL_DEDUPE_MS, BOOT_WAIT_MS,
+  applyServerFetchDefault, nextAutoFetchMs,
 } from '../watch/gh-truth.mjs';
 import { renderLayout, buildMachineState } from '../watch/ci-watch-render.mjs';
 import { computeRunnerAlerts } from '../watch/runner-alerts.mjs';
@@ -429,5 +430,108 @@ describe('M1-1212-D · 기동 즉시 fetch + r 즉시 · 자동 끔 · Air 로�
     assert.match(src, /ghDataFetchedAt === 0 \|\| \(ghInterval > 0/);
     assert.match(src, /r 지금 GitHub 에서 새로/);
     assert.match(src, /KEY_REFRESH_COOLDOWN_MS = 10_000/);
+  });
+});
+
+describe('M1-1212-I · fetch 실패 뒤 60초 재시도 · 서버 기본 60초', () => {
+  // 실제 git: origin 이 없다가(기동 실패) 생기면(복구) 재시도로 받아 온다.
+  function makeRepos(tmp) {
+    const src = join(tmp, 'src'); const origin = join(tmp, 'origin.git'); const clone = join(tmp, 'clone');
+    const git = (...a) => execFileSync('git', a, { stdio: 'pipe' });
+    git('init', '-q', '-b', 'main', src);
+    const commit = (branch, file, obj) => {
+      if (branch !== 'main') git('-C', src, 'checkout', '-q', '--orphan', branch);
+      mkdirSync(join(src, file, '..'), { recursive: true });
+      writeFileSync(join(src, file), JSON.stringify(obj));
+      git('-C', src, 'add', '-A');
+      git('-C', src, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', branch);
+    };
+    commit('main', 'status/ci-box/imac.json', { ts: iso(1), runners: { listener_count: 4 } });
+    commit('runner-status', 'all.json', { at: iso(1), pid: 1, runner: 'v8.11.10' });
+    commit('ci-watch-state', 'state.json', { allJson: { at: iso(95), pid: 2, runner: 'v8.11.7' } });
+    git('init', '-q', clone);
+    git('-C', clone, 'remote', 'add', 'origin', origin);
+    return { clone, recover: () => git('clone', '-q', '--bare', src, origin) };
+  }
+  const withEnv = async (val, fn) => {
+    const prev = process.env.TOWER_GH_FETCH_SEC;
+    if (val === undefined) delete process.env.TOWER_GH_FETCH_SEC; else process.env.TOWER_GH_FETCH_SEC = val;
+    _setGhTruthForTest();
+    try { await fn(); } finally {
+      if (prev === undefined) delete process.env.TOWER_GH_FETCH_SEC; else process.env.TOWER_GH_FETCH_SEC = prev;
+      _setGhTruthForTest();
+    }
+  };
+
+  it('기동 실패 → 60초 뒤 재시도 성공 → airJudge ok · iMac online (자동 주기 끔에서도)', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'm1212i-'));
+    try {
+      await withEnv(undefined, async () => {
+        const { clone, recover } = makeRepos(tmp);
+        const at = async (sec) => {
+          const nowMs = NOW + sec * 1000;
+          const t = await refreshGhTruth(clone, { nowMs });
+          return { t, air: judgeAirRunner({ ghAllJson: t.allJson, fetch: t.fetch, nowMs }), imac: judgeImacCi({ imacJson: t.imacJson, fetch: t.fetch, nowMs }) };
+        };
+        assert.equal((await at(0)).air.state, 'unknown');
+        recover();
+        assert.equal((await at(30)).air.state, 'unknown', '60초 전에는 재시도 안 함');
+        const r = await at(60);
+        assert.equal(r.t.fetch.ok, true); assert.equal(r.t.fetch.okAt, NOW + 60_000);
+        assert.equal(r.air.state, 'ok'); assert.equal(r.air.version, 'v8.11.10');
+        assert.equal(r.imac.state, 'online');
+      });
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  });
+
+  it('계속 실패면 분당 1회 · 성공하면 터미널은 다시 자동 fetch 없음', async () => {
+    await withEnv(undefined, async () => {
+      let calls = 0; let fail = true;
+      const fetchRefs = async () => { calls += 1; if (fail) throw new Error('x'); };
+      const run = async (from, to) => { for (let s = from; s < to; s += 10) await refreshGhTruth('/no-such', { nowMs: NOW + s * 1000, fetchRefs }); };
+      await run(0, 600); assert.equal(calls, 10);
+      fail = false;
+      await run(600, 4200); assert.equal(calls, 11, '성공 1회 뒤 멈춤');
+    });
+  });
+
+  it('서버 60초 타이머가 조금 일찍 와도(59초) 건너뛰지 않는다', async () => {
+    await withEnv('60', async () => {
+      let calls = 0;
+      for (let i = 0; i < 10; i++) await refreshGhTruth('/no-such', { nowMs: NOW + i * 59_000, fetchRefs: async () => { calls += 1; } });
+      assert.equal(calls, 10);
+    });
+  });
+
+  it('재시도가 느려도 화면은 5초만 기다리고 · 끝나면 결과가 반영된다', async () => {
+    await withEnv(undefined, async () => {
+      await refreshGhTruth('/no-such', { nowMs: NOW, fetchRefs: async () => { throw new Error('x'); } });
+      let done; const slow = () => new Promise((r) => { done = r; });
+      const t0 = Date.now();
+      const t = await refreshGhTruth('/no-such', { nowMs: NOW + 60_000, fetchRefs: slow });
+      assert.ok(Date.now() - t0 < 6500); assert.equal(t.fetch.ok, false);
+      const next = refreshGhTruth('/no-such', { nowMs: NOW + 66_000, fetchRefs: slow });
+      done();
+      assert.equal((await next).fetch.ok, true);
+    });
+  });
+
+  it('기본값: 서버 60 · 터미널 0 · 사용자가 준 값(0 포함)은 그대로', () => {
+    const env = {}; applyServerFetchDefault(env);
+    assert.equal(env.TOWER_GH_FETCH_SEC, '60'); assert.equal(fetchIntervalMs(env), 60_000);
+    assert.equal(applyServerFetchDefault({ TOWER_GH_FETCH_SEC: '' }), '60');
+    assert.equal(applyServerFetchDefault({ TOWER_GH_FETCH_SEC: '0' }), '0');
+    assert.equal(applyServerFetchDefault({ TOWER_GH_FETCH_SEC: '300' }), '300');
+    assert.equal(fetchIntervalMs({}), 0);
+    assert.equal(nextAutoFetchMs(true, {}), 0); assert.equal(nextAutoFetchMs(false, {}), 60_000);
+    assert.equal(nextAutoFetchMs(false, { TOWER_GH_FETCH_SEC: '600' }), 60_000);
+  });
+
+  it('server.mjs: tower import 전에 기본값 적용 · state 에 ghFetch 기록 · tower.mjs 는 기본값을 안 건드림', () => {
+    const src = readFileSync(new URL('../ci-watch-web/server.mjs', import.meta.url), 'utf8');
+    const a = src.indexOf('= applyServerFetchDefault()'); const b = src.indexOf("'tower.mjs'))");
+    assert.ok(a > 0 && b > a);
+    assert.match(src, /cachedState\.ghFetch = \{ ok, okAt: .*attemptAt: /);
+    assert.doesNotMatch(readFileSync(new URL('../tower.mjs', import.meta.url), 'utf8'), /applyServerFetchDefault/);
   });
 });
