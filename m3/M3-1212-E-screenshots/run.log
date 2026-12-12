@@ -53,6 +53,17 @@ M3-1212-F 돌려 본 로그 (시험 DB 백엔드 storeport@062e467 :8091 · 빈 
 ℹ pass 104
 ℹ fail 0
 
+== 옛 셸 e2e (M3-1212-F 코드 :8396) — 아래 M3-1212-E 때 main(8199) 결과와 묶음마다 같은 수
+vlite-m0-1207-a: 2 failed 3 passed (1.2m)
+vlite-m0-1207-b: 5 passed (6.4s)
+vlite-m0-1207-g: 6 passed (7.1s)
+vlite-m0-1207-o-r077: 3 passed (4.4s)
+vlite-m0-1207-p: 1 failed 3 passed (13.2s)
+vlite-m0-1207-r: 6 passed (3.8s)
+vlite-r1b: 1 failed 2 passed (12.6s)
+vlite-r3: 2 failed 3 passed (1.1m)
+vlite: 4 passed (2.4s)
+
 == sim-charter-check
 CHARTER_VIOLATIONS: 0 36 0 0 0 TOTAL:36 MODE:report
 
