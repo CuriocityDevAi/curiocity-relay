@@ -313,9 +313,9 @@ function _serveShellIndex(res, filePath) {
   return true;
 }
 
-function serveLaneIndex(res, filePath, laneId) {
+function serveLaneIndex(res, filePath, laneId, headScript = '') {
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return false;
-  const inject = buildBootstrapScript(laneId);
+  const inject = headScript + (buildBootstrapScript(laneId) ?? '');
   if (!inject) return serveFile(res, filePath);
   let html = fs.readFileSync(filePath, 'utf8');
   if (html.includes('</head>')) {
@@ -527,6 +527,12 @@ function findLaneByMountPath(urlPath) {
   return null;
 }
 
+// M3-1212-B: `/<laneId>` (끝 슬래시 없음) → `/<laneId>/`. 레인 경로가 아니면 null.
+//   슬래시가 없으면 레인 정적 경로에 안 걸려 앱이 엉뚱한 라우트("Unmatched Route")를 그린다.
+function laneSlashRedirect(urlPath) {
+  return LANE_IDS.some((id) => urlPath === '/' + id) ? urlPath + '/' : null;
+}
+
 // ── 버전 정보 수집 (승인 path.json 용) ──────────────────────────────────────
 function getVersionShas() {
   let relaySha7 = null;
@@ -577,6 +583,14 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': '*',
     });
+    res.end();
+    return;
+  }
+
+  // M3-1212-B: 레인 경로에 끝 슬래시를 붙인다. 브라우저에 영구 캐시되지 않게 302.
+  const slashTarget = laneSlashRedirect(urlPath);
+  if (slashTarget && (method === 'GET' || method === 'HEAD')) {
+    res.writeHead(302, { Location: slashTarget + (qs ? '?' + qs : '') });
     res.end();
     return;
   }
@@ -1327,7 +1341,13 @@ const server = http.createServer(async (req, res) => {
     const prefix = '/' + id + '/';
     if (urlPath.startsWith(prefix)) {
       const idx = path.join(OUT_DIR, id, 'index.html');
-      if (serveLaneIndex(res, idx, id)) return;
+      // M3-1212-B: mountPath 로 빌드된 앱은 `/<laneId>/` 로 열면 라우터가 "Unmatched Route" 를 그린다.
+      //   앱이 뜨기 전에 주소만 mountPath 로 바꾼다. HTTP 리다이렉트 금지 — 상시 서버 헬스가 이 경로의 200 을 본다.
+      const mp = LANE_BY_ID[id]?.mountPath;
+      const fixUrl = mp && mp !== prefix
+        ? `<script>history.replaceState(null,'',${JSON.stringify(mp)}+location.pathname.slice(${prefix.length})+location.search+location.hash)</script>`
+        : '';
+      if (serveLaneIndex(res, idx, id, fixUrl)) return;
     }
   }
   const propMatch = urlPath.match(/^\/proposals\/([^/]+)\/([^/]+)(?:\/|$)/);

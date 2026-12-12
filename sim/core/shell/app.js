@@ -155,7 +155,7 @@ function humanizeTestid(tid) {
 // M0-1207-B: 미매핑 버튼은 팝업 없이 조용히 자동 등록 (REQ 6).
 //   visibleText → aria-label → testid 자연어화 순으로 라벨 결정.
 function updateUnmappedCards(step) {
-  if (!step.testid || !state.actionMap) return;
+  if (!step.testid || step.mapTestid || !state.actionMap) return;
   const key = (step.app || '') + ':' + step.testid;
   if (state.testidToScreenId && state.testidToScreenId.has(key)) return; // 이미 매핑됨
   const nat = state.nonActionIndex ? state.nonActionIndex.get(step.app) : null;
@@ -166,7 +166,7 @@ function updateUnmappedCards(step) {
   const capture = state.pendingCapture[step.app];
   const label = (capture?.testid === step.testid && capture?.visibleText)
     ? capture.visibleText
-    : humanizeTestid(step.testid);
+    : (step.label || humanizeTestid(step.testid));
 
   // addTempAction 에 맞는 임시 card 객체 생성
   const tempCard = {
@@ -437,12 +437,35 @@ function resolveScreenIdForStep(screens, step) {
   return null;
 }
 
+// M3-1212-B: 눌린 요소의 조상 testid 중 액션 지도에 있는 가장 가까운 것.
+//   상품 카드처럼 testid 가 상품마다 다른 요소를 지도의 액션(목록 testid)에 잇는다.
+function _mapTestidFor(msg, screens) {
+  const chain = Array.isArray(msg.testids) ? msg.testids : [];
+  return chain.find((tid) => findActionForStep(screens, { app: msg.app, testid: tid })) ?? null;
+}
+
+// 같은 칸에 이어서 입력 = 단계 1개. 마지막 값만 남긴다.
+function _mergeInputStep(msg) {
+  if (msg.kind !== 'input') return false;
+  const last = state.steps[state.steps.length - 1];
+  if (!last || last.kind !== 'input' || last.app !== msg.app || last.selector !== msg.selector) return false;
+  last.value = msg.value;
+  last.t = msg.t || Date.now();
+  _requestCandidateValuesForStep(last.n);
+  return true;
+}
+
 function onUi(msg) {
+  // M3-1212-B: 이름 붙일 수 없는 이벤트로 빈 단계("—")를 만들지 않는다.
+  if (!msg.testid && !msg.label && msg.kind !== 'click') return;
+  if (_mergeInputStep(msg)) return;
   // R057 · M0-1207-O: 화면이 바뀌면 선택 박스 즉시 해제.
   //   손님 화면(CD)처럼 URL 변화 없이 state 로 화면이 전환되는 경우,
   //   testid 기반 resolveScreenIdForStep 으로 추적해 URL 비교 대신 사용.
   const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
-  const resolvedId = resolveScreenIdForStep(screens, { app: msg.app, testid: msg.testid })
+  const mapTestid = _mapTestidFor(msg, screens);
+  const resolvedId = resolveScreenIdForStep(screens, { app: msg.app, testid: mapTestid ?? msg.testid })
+    || _resolveScreenObj(screens, { app: msg.app, screen: msg.screen })?.id
     || msg.screen;
   const prevResolved = state._resolvedScreenByApp ? state._resolvedScreenByApp[msg.app] : undefined;
   if (!state._resolvedScreenByApp) state._resolvedScreenByApp = {};
@@ -462,6 +485,8 @@ function onUi(msg) {
     kind: msg.kind,
     selector: msg.selector,
     testid: msg.testid,
+    mapTestid,
+    label: msg.label || null,
     name: msg.name,
     value: msg.value,
     screen: resolvedScreen,
@@ -521,18 +546,28 @@ async function fetchServerState() {
   return s ?? null;
 }
 
+// bridge 안에 선택 테두리가 남아 있는 앱. 셸에서 선택이 비면 render() 가 bridge 도 비운다.
+const _bridgeSelApps = new Set();
+function syncBridgeSelection() {
+  for (const appId of [..._bridgeSelApps]) {
+    if (state.sel.some((it) => it.app === appId && it.kind !== 'screen')) continue;
+    _bridgeSelApps.delete(appId);
+    _sendClearSel(appId);
+  }
+}
+
 function onSelect(msg) {
   const app = msg.app;
   const items = (msg.items || []).map((it) => ({
     app, testid: it.testid, name: it.name, rect: it.rect, text: it.text, kind: it.kind || 'el',
   }));
-  const next = state.sel.slice();
-  for (const it of items) {
-    const idx = next.findIndex((x) => x.app === it.app && x.testid === it.testid);
-    if (idx >= 0) next.splice(idx, 1);
-    else next.push(it);
-  }
+  // M3-1212-B: bridge 는 늘 그 앱의 "지금 선택 전체" 를 보낸다 — 토글하지 않고 그대로 바꾼다.
+  //   (토글하면 두 번째 대상을 고를 때 첫 대상이 빠지고, 프레임 안 Esc 해제가 안 먹는다.)
+  const isBridgeItem = (it) => it.app === app && it.kind !== 'screen';
+  if (items.length === 0 && !state.sel.some(isBridgeItem)) return;
+  const next = state.sel.filter((it) => !isBridgeItem(it)).concat(items);
   state.sel = next;
+  _bridgeSelApps[items.length > 0 ? 'add' : 'delete'](app);
   // R084 · M0-1207-O: 선택 순간에 스샷을 찍어 state._pendingSelShot 에 보관.
   //   saveBubble 이 호출될 때 이 사진을 사용(저장 순간이 아닌 선택 순간 화면 보존).
   if (next.length > 0) {
@@ -1599,6 +1634,8 @@ function ensureShell() {
 
 function render() {
   const slots = ensureShell();
+  syncBridgeSelection();
+  const timelineScroll = captureTimelineScroll();
   const stepBubs = state.bubbles.filter((b) => b.step === (state.currentStep || 0));
   const unsent = state.bubbles.filter((b) => !b.sent).length;
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음' };
@@ -1728,6 +1765,7 @@ function render() {
   //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 오케 요약 → 되돌리기 토스트.
   //   하단 "단계 기록" (renderSteps) 은 V-1 에서 제거 · 기능은 지도 노드로 이관.
   slots.map.replaceChildren(renderMap());
+  restoreTimelineScroll(timelineScroll);
   scheduleCrossLaneSVG();
   attachCrossLaneScrollListeners();
 
@@ -2073,6 +2111,9 @@ async function advanceSimClock(ms) {
 // iframe 내부에 그릴 수 없으므로 frame-body 안 (프레임 좌표계) 에 그린다.
 // 선택된 아이템의 rect (iframe 내부 좌표) 에 stage transform scale 을 반영해 변환.
 function renderNameLabelsInFrames() {
+  // M3-1212-B: 다시 그려도 쓰던 입력칸의 포커스·커서를 지킨다 (안 지키면 글자·Esc 가 엉뚱한 곳으로 간다).
+  const typingEl = document.activeElement?.id === 'draft-popover' ? document.activeElement : null;
+  const caret = typingEl ? [typingEl.selectionStart, typingEl.selectionEnd] : null;
   for (const appId of state.appIds) {
     const ref = frameRefs[appId];
     if (!ref) continue;
@@ -2112,6 +2153,10 @@ function renderNameLabelsInFrames() {
   // M0-1201-A v3 REQ 4: 말풍선 팝오버 — 마지막 선택 아이템 옆 · 프레임 밖으로 안 넘치게.
   //   [화면 전체] 가 포함되면 그 프레임 머리 바로 아래에 띄움.
   renderBubblePopover();
+  if (caret) {
+    const ta = document.getElementById('draft-popover');
+    if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(caret[0], caret[1]); }
+  }
   // M0-1206-D §6-④: [컴포넌트 보기] 팝업이 열렸을 때 실제 iframe 위에 빨간 박스.
   renderUnmappedPopupBoxInFrames();
 }

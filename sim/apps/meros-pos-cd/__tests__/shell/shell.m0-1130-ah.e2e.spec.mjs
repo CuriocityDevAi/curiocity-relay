@@ -104,11 +104,14 @@ test.describe('M0-1130-AH — 갭 4건 수정', () => {
     await expect(label).toContainText('상품 목록 패널');
     await expect(label).toContainText('ProductList');
 
-    // 미등록 testid 추가
+    // 미등록 testid 추가 — bridge 는 늘 "지금 선택 전체" 를 보낸다 (M3-1212-B).
     await page.evaluate(() => {
       window.postMessage({
         type: 'sim:select', app: 'pos',
-        items: [{ testid: 'this-testid-not-in-names-table', name: null, rect: { x: 400, y: 100, w: 120, h: 40 } }],
+        items: [
+          { testid: 'product-list', name: null, rect: { x: 20, y: 20, w: 100, h: 60 } },
+          { testid: 'this-testid-not-in-names-table', name: null, rect: { x: 400, y: 100, w: 120, h: 40 } },
+        ],
       }, '*');
     });
     await page.waitForFunction(() => window.__shell_state__?.sel?.length === 2);
