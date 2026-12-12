@@ -36,6 +36,7 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
+import { createStandin } from './standin.mjs';
 import {
   saveBubble as channelSaveBubble,
   checkAcks as channelCheckAcks,
@@ -167,11 +168,23 @@ function recordProxy(entry) {
 }
 
 // ── 진짜 백엔드로 가는 프록시 (매니페스트가 가리키는 어디든) ────────────────
-const proxy = createHttpProxy({
-  forwardTo: `${STOREPORT_HOST}:${STOREPORT_PORT}`,
-  adminTokenFile: ADMIN_TOKEN_FILE,
-  onRecord: recordProxy,
-});
+// M3-1212-C: 외부 결제 키가 없는 시험 백엔드용 대역 — 매니페스트 standin 선언이 있을 때만 · <off_env>=off 로 끔.
+const STANDIN_DECL = CONFIG.standin && (process.env[CONFIG.standin.off_env] ?? '').trim().toLowerCase() !== 'off'
+  ? CONFIG.standin : null;
+const standin = STANDIN_DECL ? createStandin({
+  decl: STANDIN_DECL,
+  storeFile: path.join(INBOX_DIR, 'standin.json'),
+  upstream: async ({ method, path: p, headers, body = null }) => {
+    const r = await rawProxy.forward({ method, path: p, query: {}, headers, body });
+    let json = null;
+    try { json = JSON.parse(r.body.toString('utf8')); } catch { /* JSON 아님 */ }
+    return { status: r.status, json };
+  },
+}) : null;
+const proxyOptions = { forwardTo: `${STOREPORT_HOST}:${STOREPORT_PORT}`, adminTokenFile: ADMIN_TOKEN_FILE, onRecord: recordProxy };
+const rawProxy = createHttpProxy(proxyOptions);
+const proxy = standin ? createHttpProxy({ ...proxyOptions, transform: standin.after }) : rawProxy;
+console.log(`[serve] 외부 결제 대역: ${standin ? '켜짐 (키 없을 때만 동작)' : '꺼짐'}`);
 console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'} · 선택=${SELECTED_LANES.join(',') || '(없음)'} · 꺼짐=${OFF_LANES.join(',') || '(없음)'}`);
 console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT} · intercept=${JSON.stringify(INTERCEPT_PREFIXES)}`);
 if (ADMIN_TOKEN_FILE) {
@@ -1218,6 +1231,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (method === 'GET' && urlPath === '/sim/standin') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(standin ? standin.status() : { enabled: false, label: null, active: false }));
+    return;
+  }
+
   if (method === 'GET' && urlPath === '/sim/bubble-acks') {
     const rawIds = typeof query.ids === 'string' ? query.ids : '';
     const ids = rawIds.split(',').map(s => s.trim()).filter(Boolean);
@@ -1279,6 +1298,13 @@ const server = http.createServer(async (req, res) => {
   );
   if (isForwarded) {
     const body = await readBody(req);
+    const stood = standin ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
+    if (stood) {
+      recordProxy({ method, path: urlPath, query, status: stood.status, standin: true });
+      res.writeHead(stood.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(stood.json));
+      return;
+    }
     await proxy.forward({ method, path: urlPath, query, headers: req.headers, body, res });
     return;
   }

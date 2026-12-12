@@ -160,6 +160,88 @@
     "PAY-PHONE-REENTER-01":         "번호 재입력",
     "PAY-PHONE-ASKAGAIN-01":        "번호 재묻기"
   },
+  "standin": {
+    "label": "시험용 QR · 실제 결제 아님",
+    "off_env": "SIM_QR_STANDIN",
+    "expires_min": 15,
+    "ref_prefix": "simqr_",
+    "qr_prefix": "SIM TEST QR - NOT A PAYMENT",
+    "trigger": {
+      "method": "POST",
+      "path": "/admin/pos/orders/:id/tenders",
+      "body": {"provider_id": "pp_xendit_qris_default"},
+      "error": "xendit_not_configured"
+    },
+    "amount": {"body_field": "amount", "path": "/admin/pos/orders/:id/quote", "field": "grand_total"},
+    "created": {
+      "ok": true,
+      "order_id": "${order_id}",
+      "provider_id": "pp_xendit_qris_default",
+      "method": "qris",
+      "amount": "${amount}",
+      "pending": true,
+      "at": "${at}",
+      "qris_receipt_id": null,
+      "reference_no": "${ref}",
+      "reference_id": "${ref}",
+      "payment_collection_id": "pc_${ref}",
+      "payment_session_id": "ps_${ref}",
+      "payment_request_id": "${ref}",
+      "qr_string": "${qr}",
+      "expires_at": "${expires_at}",
+      "test_mode": true,
+      "is_complete": false,
+      "converted": false,
+      "receipt_id": null,
+      "receipt_no": null
+    },
+    "routes": [
+      {
+        "role": "status",
+        "method": "GET",
+        "path": "/admin/pos/orders/:id/qris-status",
+        "ref_field": "payment_request_id",
+        "reply": {"ok": true, "order_id": "${order_id}", "status": "${state}", "payment_request_id": "${ref}", "qr_string": "${qr}", "expires_at": "${expires_at}", "test_mode": true, "receipt_id": "${receipt_id}", "receipt_no": "${receipt_no}"}
+      },
+      {
+        "role": "pending",
+        "method": "GET",
+        "path": "/admin/pos/orders/:id/qris-pending",
+        "reply": {"ok": true, "order_id": "${order_id}", "status": "pending", "qr_string": "${qr}", "payment_collection_id": "pc_${ref}", "payment_session_id": "ps_${ref}", "payment_request_id": "${ref}", "expires_at": "${expires_at}", "amount": "${amount}"}
+      },
+      {
+        "role": "settle",
+        "method": "POST",
+        "path": "/admin/pos/orders/:id/qris-simulate",
+        "ref_field": "payment_request_id",
+        "reply": {"ok": true, "status": "PENDING", "payment_request_id": "${ref}", "amount": "${amount}"}
+      },
+      {
+        "role": "renew",
+        "method": "POST",
+        "path": "/admin/pos/orders/:id/qris-regenerate",
+        "ref_field": "previous_payment_request_id",
+        "reply": {"ok": true, "order_id": "${order_id}", "qr_string": "${qr}", "expires_at": "${expires_at}", "payment_request_id": "${ref}", "payment_collection_id": "pc_${ref}"}
+      },
+      {
+        "role": "cancel",
+        "method": "POST",
+        "path": "/admin/pos/orders/:id/qris-cancel",
+        "reply": {"ok": true, "order_id": "${order_id}", "status": "expired", "canceled": [{"session_id": "ps_${ref}", "payment_request_id": "${ref}", "xendit_status": "CANCELED"}]}
+      }
+    ],
+    "settle_as": {
+      "provider_id": "pp_edc_manual_default",
+      "input": {"bank": "SIM-TEST-QR", "approval_code": "000000", "card_last4": "0000"}
+    },
+    "rewrite": {
+      "marker": "SIM-TEST-QR",
+      "set": {"method": "qris", "provider_id": "pp_xendit_qris_default"},
+      "drop": ["bank", "approval_code", "card_last4"],
+      "order_id_fields": ["order_id", "id"],
+      "order_fields": {"payment_method": {"from": "card", "to": "qris"}}
+    }
+  },
   "end_path": {
     "return_screen": "1"
   },
