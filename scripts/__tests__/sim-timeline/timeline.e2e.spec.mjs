@@ -167,7 +167,7 @@ test('설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달
   expect(await steps(page)).toHaveLength(0);
 });
 
-test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0 · 승인 저장', async ({ page }) => {
+test('통과로 종료 → 그 단계가 그대로 승인 대기로 · 확인 팝업이 바로 열림 · 새 단계 0 · 승인 저장', async ({ page }) => {
   await card().click();
   await settle(page);
   await page.locator('[data-testid-end-path]').click();
@@ -177,7 +177,6 @@ test('경로 종료 → 그 단계가 그대로 승인 대기로 · 새 단계 0
 
   // 승인 회귀 — 말풍선 없는 경로는 서버가 받아 준다.
   const approved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
-  await page.locator('[data-testid-timeline-approve]').click();
   await page.getByRole('button', { name: /전체 승인/ }).click();
   const res = await approved;
   expect(res.status()).toBe(200);
@@ -199,8 +198,8 @@ test('단계가 많아도 프레임 top 불변 · 레인 안에서 스크롤 · 
   await settle(page);
   expect(await steps(page)).toHaveLength(13);
   expect(await framesTop(page)).toBe(top);
-  const lane = page.locator('[data-testid-timeline-chips="pos:live"]');
-  const m = await lane.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, st: el.scrollTop }));
+  const card13 = page.locator('[data-testid-timeline-chips="pos:live"] .tl-box-rows').last(); // 레인째가 아니라 카드 안에서 스크롤 (M3-1212-F)
+  const m = await card13.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, st: el.scrollTop }));
   expect(m.sh).toBeGreaterThan(m.ch);
   expect(m.st + m.ch).toBeGreaterThanOrEqual(m.sh - 2);
   await expect(page.locator('[data-testid-tl-step="pos:13"]')).toBeInViewport();

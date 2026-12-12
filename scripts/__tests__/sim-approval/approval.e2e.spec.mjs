@@ -51,7 +51,6 @@ async function toQris() {
 async function finishAndOpenPanel(page) {
   await page.waitForTimeout(4500);
   await tid(page, 'end-path').first().click();
-  await tid(page, 'timeline-approve').first().click();
   await expect(tid(page, 'ap-backdrop')).toBeVisible();
   await expect(page.locator('.ap-loading')).toHaveCount(0);
 }

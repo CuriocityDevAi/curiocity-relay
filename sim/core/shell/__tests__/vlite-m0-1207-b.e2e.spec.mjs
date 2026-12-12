@@ -180,11 +180,11 @@ test('C — 말풍선 → 오렌지 박스+뱃지+● · 화면 전환 → 노�
   const orangeBox = page.locator(`[data-lane-app="${app0}"] .tl-box.has-bubble`);
   await expect(orangeBox.first()).toBeVisible({ timeout: 5000 });
 
-  // "말풍선 N" 뱃지.
+  // "틀림 N" 뱃지 (M3-1212-E: 종류 없는 옛 말풍선 = 틀림).
   const badge = page.locator(`[data-lane-app="${app0}"] .tl-box-bubble-badge`);
   await expect(badge.first()).toBeVisible();
   const badgeText = await badge.first().textContent();
-  expect(badgeText).toMatch(/말풍선\s*\d+/);
+  expect(badgeText).toMatch(/틀림\s*\d+/);
 
   // ● 도트.
   const dot = page.locator(`[data-lane-app="${app0}"] .tl-box-step-dot`);
