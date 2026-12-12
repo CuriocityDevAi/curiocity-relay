@@ -66,7 +66,7 @@ export const scrubSteps = (steps, rules) => (Array.isArray(steps) ? steps : []).
 /** 경로 비교용 지문(셸 walkKeyOf)에서 누른 숫자를 지운다 — judge.js maskKeyDigits 와 같은 규칙. */
 export const maskKeyDigits = (t) => String(t ?? '').replace(/(key-)\d+/g, '$1' + HIDDEN);
 
-/** 정답지에서 개인정보를 지운다. 보이기만 하면 되는 값은 글자를 안 견주므로 글자도 남기지 않는다(영수증 전체 글). */
+/** 정답지에서 개인정보를 지운다. 보이기만 하면 되는 값은 글자를 안 견주므로 글자도 남기지 않는다. */
 export function scrubExpected(expected) {
   const out = scrubJson(expected);
   return {

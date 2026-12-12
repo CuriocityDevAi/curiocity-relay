@@ -26,7 +26,7 @@ test('글 속의 번호만 가리고 금액 · 시각 · 지문은 건드리지 
 });
 
 test('정답지: 경로 지문에서 누른 숫자를 지우고 · 보이기만 하면 되는 칸의 글자는 남기지 않는다', () => {
-  const e = scrubExpected({ walk: 'b:key-1>b:key-2>a:go', steps: [{ n: 1, values: [{ assert_type: 'visible', expected: '영수증 전체 글' }, { assert_type: 'exact', expected: 'Rp 1' }] }] });
+  const e = scrubExpected({ walk: 'b:key-1>b:key-2>a:go', steps: [{ n: 1, values: [{ assert_type: 'visible', expected: '긴 글 전체' }, { assert_type: 'exact', expected: 'Rp 1' }] }] });
   assert.equal(e.walk, 'b:key-•>b:key-•>a:go');
   assert.deepEqual(e.steps[0].values.map((v) => v.expected), ['', 'Rp 1']);
 });
