@@ -171,6 +171,21 @@ Order 상세는 [pos-order-detail.md](./pos-order-detail.md), 손님 화면은 [
 
 ---
 
+## 적립 꺼짐 (`POS-LOYALTY-OFF`)
+
+- 결정: Kyu 12-12 17:31 "너 말이 맞아. 적립이 꺼진 매장에서는 번호 입력 요청 자체를 안띄우는게 맞아." (`queue/m2/M2-1212-F.md` · `R093`)
+- 상태: **승인됨 · 미구현** · 상세 대사표 = [`plans/loyalty-off-no-phone-20261212.md`](../../plans/loyalty-off-no-phone-20261212.md)
+- 지금 스위치는 매장별이 아니라 **브랜드 공통**(`loyalty_settings.enabled`).
+
+| 대상 요소 | 꺼짐일 때 |
+|---|---|
+| `POS-HDR-PHONE` (7화면) | 칸을 숨김. 11-26 "우측상단에 그 버튼을 상시로"는 켜짐일 때만 |
+| `POS-RESET-CD` | 그대로 둠 |
+| `SUCC-LINK-CUSTOMER` | 숨김 — **결정 대기**(Q2) |
+| 적립금 **사용** 화면 | **결정 대기**(Q1) |
+
+---
+
 ## 충돌·미결 목록 (POS)
 
 > Kyu 답이 필요한 항목. **본 문서에서 답을 쓰지 말 것**. 발부 시점에 Kyu 질문 후보로.

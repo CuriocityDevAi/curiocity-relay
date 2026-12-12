@@ -51,6 +51,22 @@
 | `CD-THANKYOU` | 우 2/3 · confirmed/skipped 5초 뒤 (thanks-only 상태 · `remaining_ms` ≤5000) | **12-02 Kyu 결정** "Points earned 5초 뒤 이름·포인트 가림 · 감사합니다 5초 · 그 뒤 Welcome/다음 카트" (`decision-cd-thankyou-20261202.md`) · Q-결정 Q1·Q2·Q3 (`decision-cd-thankyou-q-20261202.md`) | 감사합니다 전용 화면 · 이름·포인트 가림 · 5초 표시 · 그 뒤 Welcome(또는 다음 카트 · 서버 released 신호로만). EarnedPanel·SkippedPanel 의 `remaining_ms` ≤5000 → thanks-only 분기. 타이밍: earned/skipped 5초(full) → thanks 5초 → Welcome. Q1: 감사합니다 중 Ask Phone → phone/confirmed_at 리셋 · entering 재진입(in_progress 재진입). | storeport `1fc037c0` (M2-1202-I · R3 · #528) `EarnedPanel.tsx` testID `earned-thanks-only` · `SkippedPanel.tsx` testID `skipped-thanks-only` · `PhoneFlowScreen` `panelRemainingMs` prop · `index.tsx` `earnedThanksOnly`·`skippedThanksOnly` 5s 타이머. | **일치** (storeport #528 R3) |
 | `CD-FORCE-RELEASE` | 서버 — 캐셔 초기화 아이콘 즉시 해제 | **11-29 규칙 6** "초기화 아이콘: 상태 무관 즉시 초기화(캐셔 강제 수단). 주문 자체는 건드리지 않음" `[cd-occ]` | `POST /admin/pos/registers/:id/release-cd` → 현재 occupying paid snapshot 에 `cd_released_at=now`. 주문 자체(link_open_until 등) 는 건드리지 않음. | 신설 예정 (M0-1129-F · `apps/commerce-core/src/api/admin/pos/registers/[id]/release-cd/route.ts`). | **새로 필요** (M0-1129-F) |
 
+## 적립 꺼짐 (`CD-LOYALTY-OFF`)
+
+- 결정: Kyu 12-12 17:31 "너 말이 맞아. 적립이 꺼진 매장에서는 번호 입력 요청 자체를 안띄우는게 맞아." (`queue/m2/M2-1212-F.md` · `R093`)
+- 상태: **승인됨 · 미구현** · 상세 대사표 = [`plans/loyalty-off-no-phone-20261212.md`](../../plans/loyalty-off-no-phone-20261212.md)
+- 지금 스위치는 매장별이 아니라 **브랜드 공통**(`loyalty_settings.enabled`).
+
+| 대상 요소 | 꺼짐일 때 |
+|---|---|
+| `CD-ENTER-PHONE-BTN` (주문내역 · QRIS) | 버튼을 그리지 않음 (11-29 "QRIS 를 고르는 순간부터 활성"은 켜짐일 때만) |
+| `CD-RECEIPT-FULL` → 키패드 | 키패드로 넘어가지 않음 (11-25 17:23 "3초 후 ENTER PHONE"은 켜짐일 때만) |
+| 결제 완료 뒤 | 영수증 + Payment complete → 10초 뒤 최초 화면 (오케 기본값 · 12-02 "10초"와 같은 길이) |
+| `CD-KEYPAD` · First visit · `CD-CONFIRM` · `CD-EARNED` · `CD-FAILED` · `CD-SKIPPED` | 도달하지 않음 |
+| 진행 중에 설정을 끈 경우 | **결정 대기**(Q3 · 권장 = 주문 화면으로 즉시 복귀) |
+
+켜짐일 때 위 요소는 모두 기존 그대로.
+
 ## 충돌·미결 목록 (CD)
 
 ### ~~충돌 1~~ → 오케 결정(11-26) · relay 계약서 v1.3 폐기됨

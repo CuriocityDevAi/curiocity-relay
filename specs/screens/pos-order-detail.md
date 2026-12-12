@@ -16,6 +16,20 @@
 | `ORDER-HAND-OVER` | 상세 하단 Hand over 버튼 (takeaway paid 전용) | 11-24 11:03 승인 범위 · **11-29 규칙 1** "Handover 를 눌러도 손님 화면이 진행 중이면 그대로 두고 끝나는 순간 초기화" `[cd-occ]` (`decision-cd-occupancy-20261129.md`) | 누르면 `fulfillOrder` + `POST /admin/pos/orders/:id/request-cd-release` 병렬 호출 → 상세에서 나와도 CD 는 서버 판정대로 (진행 중이면 유지 · 끝나면 자동 초기화). 주문 자체는 fulfilled 로 전이. | `fork/app/orders/[orderId].tsx:769` `handOver.mutateAsync` + `770-771` `setPosScreenHint({ pos_screen: 'handover' })` **(M1-1129-G 로 request-cd-release 호출 추가 예정)** | **갱신 필요** (M1-1129-G) |
 | `ORDER-PHONE-ENTRY` | **Link customer 오른쪽** (V4-7) | 11-26 15:40 "Link Customer 오른쪽에 **Phone Entry** 라는 버튼을 넣는거야. 그러면 아직 새로운 주문이 들어오기전이라면 phone entry 의 버튼이 생기는거고, 새로운 주문이 들어와버리면 phone entry 버튼은 사라저벼리는거지" + 15:53 "응 그렇게 하자" · "결제가 완료된 건들은 여기서 고객에게 전화번호 입력기회를 주는거고" (`decision-cd-pos-sync-v4-20261126.md:12-14`) | 버튼 `Phone entry` · Link customer 바로 **오른쪽** · 조건 = ① 가장 최근 결제 주문 · ② 새 장바구니 시작 전 · ③ 번호 미확인 · ④ 영업 마감 전 (`link_open_until > now`) · **PIN 없음** · 누르면 CD 에 그 주문 영수증(좌 1/3) + 키패드(우 2/3) 열림. 서버 거절: `no_snapshot` · `not_paid` · `phone_already_linked` · `link_window_closed` · `not_latest_paid` · `new_cart_started` · `phone_entry_busy`(다른 snapshot 가 phone_entry_open 중). 엔드포인트 `POST /admin/pos/orders/:id/phone-entry` → `{ eligible, snapshot, reason? }` (storeport v1.4 §4 · `docs/contracts/cd-sync-contract-v1.4.md:89-144`) | `fork/app/orders/[orderId].tsx` (#276 Phone entry 추가 · 6eb28bd) · 서버 = storeport M0-1126-M 보존 테스트 (663e260 `feat(commerce-core): V4-7/V4-8 보존 테스트 + phone-entry 판정·열기 원자화`) | **일치** (fork #276 머지 완료 · 6eb28bd · 2026-11-26 · storeport v1.4 §4 머지 완료) |
 
+## 적립 꺼짐 (`ORDER-LOYALTY-OFF`)
+
+- 결정: Kyu 12-12 17:31 "너 말이 맞아. 적립이 꺼진 매장에서는 번호 입력 요청 자체를 안띄우는게 맞아." (`queue/m2/M2-1212-F.md` · `R093`)
+- 상태: **승인됨 · 미구현** · 상세 대사표 = [`plans/loyalty-off-no-phone-20261212.md`](../../plans/loyalty-off-no-phone-20261212.md)
+- 지금 스위치는 매장별이 아니라 **브랜드 공통**(`loyalty_settings.enabled`).
+
+| 대상 요소 | 꺼짐일 때 |
+|---|---|
+| `ORDER-PHONE-ENTRY` | 숨김 |
+| `ORDER-LINK-CUSTOMER` 의 "손님 화면" 선택지 | 숨김 |
+| `ORDER-LINK-CUSTOMER` 버튼 · 캐셔 직접 입력 | **결정 대기**(Q2 · 권장 = 유지) |
+
+---
+
 ## 충돌·미결
 
 ### 충돌 1 (POS-LINK-CUSTOMER 이중과의 관계)
