@@ -15,6 +15,8 @@
 // 폰 알림(M1-1211-H): alert·recover 때 텔레그램 봇으로 발송. 설정 = 로컬 ~/.peer-watch/telegram.env (600 · 없으면 생략)
 //     TELEGRAM_BOT_TOKEN=...
 //     TELEGRAM_CHAT_ID=...
+// 러너 설치 막힘(M1-1212-G): Air(--target imac)에서 --repo-dir 의 events/runner-selfupdate-blocked-* 를 같이 보고
+//   새 막힘이면 텔레그램 1건(같은 시험·같은 버전은 하루 1번). 러너가 아니라 여기서 보내는 이유 = 막힌 러너는 옛 코드라서.
 //   🔴 토큰·chat id 는 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
 //
 // 사용법:
@@ -29,9 +31,10 @@
 // 종료코드: 0 정상(경보·발송 실패 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패/--test-push 미발송/--telegram-setup 실패
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hostname, homedir } from 'node:os';
+import { latestBlockedEventName, parseBlockedEvent } from './lib/self-update.mjs';
 
 const REPO = process.env.PEER_WATCH_REPO || 'CuriocityDevAi/curiocity-relay';
 const TEST = process.env.PEER_WATCH_TEST === '1';
@@ -294,6 +297,36 @@ export async function runOnce({ target, repoDir, sync, dryRun, now = new Date() 
   return { action, code: 0, entry };
 }
 
+// ── 러너 새 버전 설치 막힘 ─────────────────────────────────────────────────
+const BLOCKED_FRESH_MS = 60 * 60_000;      // 러너는 막혀 있는 동안 10분마다 기록 → 1시간 넘게 없으면 지난 일
+const BLOCKED_REPEAT_MS = 24 * 60 * 60_000;
+
+export function blockedMessage(ev) {
+  return `[Air] 러너 새 버전 설치가 시험 실패로 막힘 — ${ev.test} · 옛 버전 ${ev.version} 로 계속 동작 중`;
+}
+
+/** 결과: null(알릴 것 없음) | 'dry-run' | sendTelegram 결과. 보낸 것만 기억하므로 실패하면 다음 5분에 다시 시도. */
+export async function checkRunnerBlocked({ repoDir, dryRun, now = new Date() }) {
+  const dir = join(repoDir, 'events');
+  const name = existsSync(dir) ? latestBlockedEventName(readdirSync(dir)) : null;
+  const ev = name && parseBlockedEvent(name, readFileSync(join(dir, name), 'utf8'));
+  if (!ev || now - ev.atMs > BLOCKED_FRESH_MS) return null;
+  const memoFile = join(homedir(), '.peer-watch', 'runner-blocked.json');
+  const key = `${ev.version}|${ev.test}`;
+  try {
+    const memo = JSON.parse(readFileSync(memoFile, 'utf8'));
+    if (memo.key === key && now - Date.parse(memo.at) < BLOCKED_REPEAT_MS) return null;
+  } catch { /* 처음 */ }
+  if (dryRun) return 'dry-run';
+  const push = await sendTelegram(blockedMessage(ev));
+  if (push === 'sent') {
+    mkdirSync(dirname(memoFile), { recursive: true });
+    writeFileSync(memoFile, JSON.stringify({ key, at: now.toISOString() }) + '\n');
+  }
+  console.log(JSON.stringify({ at: now.toISOString(), action: 'runner-blocked', test: ev.test, version: ev.version, push }));
+  return push;
+}
+
 // ── selftest (네트워크 없음) ───────────────────────────────────────────────
 // --sync 경로 검증: 로컬 bare repo(=origin) + 얕은 clone · 경쟁 push 1회 끼워 재시도 확인 (네트워크 없음)
 function selftestSync() {
@@ -366,7 +399,11 @@ async function main(argv) {
     if (argv.includes('--sync')) { console.error(`repo-dir 없음: ${repoDir}`); return 1; }
     mkdirSync(repoDir, { recursive: true });
   }
-  return (await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun: argv.includes('--dry-run') })).code;
+  const dryRun = argv.includes('--dry-run');
+  if (target === 'imac' && repoDir && !TEST) {
+    try { await checkRunnerBlocked({ repoDir, dryRun }); } catch (e) { console.error(`[peer-watch] 러너 막힘 확인 실패: ${e.message}`); }
+  }
+  return (await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun })).code;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));
