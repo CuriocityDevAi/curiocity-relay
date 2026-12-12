@@ -126,6 +126,16 @@ const regex = (source) => {
   return `new RegExp(${jsString(source)}, 'u')`;
 };
 
+/**
+ * 서로 다른 확인 값의 가짓수. 같은 값이 여러 단계에 이어지면 한 번만 센다 —
+ * 금액이 다음 화면까지 잠깐 남는지는 걸을 때마다 달라서, 검사 수로 견주면 멀쩡한 승인도 "줄었다"가 된다.
+ */
+export function countDistinct(raw) {
+  const { stepMap, absent } = parseExpected(raw);
+  const values = [...stepMap.values()].flat().map((v) => [v.app, v.testid, v.visible === false, textPattern(v) ?? v.assert_type]);
+  return new Set([...values, ...absent.map((t) => [t.app, t.testid, 'absent'])].map((x) => JSON.stringify(x))).size;
+}
+
 // 정답 값 하나 → 검사 한 줄. 모르는 형식은 주석으로 넘기지 않고 오류를 낸다.
 function checkLine(v, stepApp) {
   const app = v.app || stepApp;

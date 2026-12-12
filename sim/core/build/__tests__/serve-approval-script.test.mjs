@@ -127,16 +127,20 @@ test('같은 길 = 같은 id · 다른 길 = 다른 id (앞 정답지를 덮지 
   assert.ok(read(first.path_id, 'spec.mjs').includes("toHaveText('Rp 11'"));
 });
 
-test('같은 길을 다시 승인할 때 검사가 줄면 한 번 묻고, 그 수를 확인해 주면 저장한다', async () => {
+test('같은 길을 다시 승인할 때 확인하는 값이 줄면 한 번 묻고, 그 수를 확인해 주면 저장한다 · 이어진 같은 값이 덜 찍힌 것은 묻지 않는다', async () => {
   const kept = read(first.path_id, 'expected.json');
   const fewer = () => answers('Rp 11', { steps: [{ n: 2, values: [value('Rp 11')] }] });
-  for (const more of [{}, { confirm_checks: 2 }]) {
+  for (const more of [{}, { confirm_values: 2 }]) {
     const r = await approve(WALK, fewer(), more);
-    assert.deepEqual([r.status, r.ok, r.error, r.checks], [409, false, 'fewer_checks', 1]);
-    assert.match(r.note, /3개 → 1개/);
+    assert.deepEqual([r.status, r.ok, r.error, r.values], [409, false, 'fewer_values', 1]);
+    assert.match(r.note, /2가지 → 1가지/);
     assert.equal(read(first.path_id, 'expected.json'), kept);
   }
-  assert.deepEqual((await approve(WALK, fewer(), { confirm_checks: 1 })).script, { steps: 3, checks: 1 });
+  assert.deepEqual((await approve(WALK, fewer(), { confirm_values: 1 })).script, { steps: 3, checks: 1 });
+  const carried = answers('Rp 11');
+  assert.deepEqual((await approve(WALK, carried)).script, { steps: 3, checks: 3 });
+  carried.steps[1].values.shift(); // 2단계와 같은 'Rp 11' 이 3단계에는 안 찍혔다
+  assert.deepEqual((await approve(WALK, carried)).script, { steps: 3, checks: 2 });
   assert.equal((await approve(WALK, answers('Rp 11'))).ok, true);
 });
 

@@ -62,7 +62,24 @@ async function approve(page) {
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
 }
 
+async function payByQris(page) {
+  await open(page, ON);
+  await toQris();
+  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  await page.waitForTimeout(3500);
+  await pos.getByTestId('qris-simulate-btn').click();
+  await expect(cd.getByTestId('payment-complete-method')).toContainText(/QRIS/);
+}
+
+// 앞 시험이 안 낸 QR 이 손님 화면에 남아 있으면 그 값까지 정답에 섞인다(검사 수가 걸을 때마다 달라진다) — 한 번 결제해 비운다.
+async function clearLeftover(page) {
+  await open(page, ON);
+  if (await cd.getByTestId('qris-amount').isVisible()) { await payByQris(page); await page.waitForTimeout(3000); }
+}
+
 test('크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 확인 → 같은 경로 두 번째는 [전체 승인] 한 번', async ({ page }) => {
+  test.setTimeout(180_000);
+  await clearLeftover(page);
   await open(page, ON);
   await toQris();
   await expect(cd.getByTestId('qris-amount')).toBeVisible();
@@ -104,11 +121,11 @@ test('크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 
   await approve(page);
 });
 
-// 앞 시험이 저장한 것을 덮지 않는 짧은 길 — 빠뜨린 것을 서버가 알아채면 그 이유가 팝업에 글로 보여야 한다.
-test('빠뜨린 채 승인하면 팝업에 이유가 보인다 · 다 보내면 단계 수와 검사 수 · 검사가 줄면 한 번 묻는다', async ({ page }) => {
-  await open(page, ON);
-  await toQris();
-  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+// 빠뜨린 것을 서버가 알아채면 그 이유가 팝업에 글로 보여야 한다.
+test('빠뜨린 채 승인하면 팝업에 이유가 보인다 · 다 보내면 단계 수와 검사 수 · 확인하는 값이 줄면 한 번 묻는다', async ({ page }) => {
+  test.setTimeout(180_000);
+  await clearLeftover(page);
+  await payByQris(page);
   await finishAndOpenPanel(page);
   await expect(tid(page, 'ap-ex')).toHaveCount(0);
 
@@ -148,17 +165,17 @@ test('빠뜨린 채 승인하면 팝업에 이유가 보인다 · 다 보내면 
   await expect(tid(page, 'path-toast')).toContainText(`대본 단계 ${steps} · 검사 ${checks}개`);
   await shot(page, 'approved-counts');
 
-  // 같은 길을 다시 — 정답 값이 하나 빠지면 먼저 묻고, 한 번 더 누르면 저장한다.
-  await open(page, ON);
-  await toQris();
-  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  // 같은 길을 다시 — 단계마다 하나만 남기고 정답 값이 빠지면 먼저 묻고, 한 번 더 누르면 저장한다.
+  await payByQris(page);
   await finishAndOpenPanel(page);
-  change = (b) => { b.expectedValues.steps.at(-1).values.pop(); };
+  change = (b) => { for (const x of b.expectedValues.steps) x.values.length = 1; };
   await tid(page, 'ap-approve').click();
-  await expect(toast).toHaveText(`저번 승인보다 검사가 줄어요 (${checks}개 → ${checks - 1}개). 그래도 승인하려면 한 번 더 눌러 주세요`);
-  await shot(page, 'fewer-checks');
+  await expect(toast).toHaveText(/^저번 승인보다 확인하는 값이 줄어요 \(\d+가지 → \d+가지\)\. 그래도 승인하려면 한 번 더 눌러 주세요$/);
+  expect(reply).toMatchObject({ status: 409, ok: false });
+  await shot(page, 'fewer-values');
   await tid(page, 'ap-approve').click();
-  await expect(tid(page, 'path-toast')).toContainText(`대본 단계 ${steps} · 검사 ${checks - 1}개`);
+  await expect(tid(page, 'path-toast')).toContainText(`대본 단계 ${steps} · 검사 ${count(sent)}개`);
+  expect(count(sent)).toBeLessThan(checks);
 });
 
 test('B1: POS 금액이 사라진 뒤 손님 화면에 다른 금액 → "비교 못 함" 예외 1건 + 사진 2장', async ({ page }) => {

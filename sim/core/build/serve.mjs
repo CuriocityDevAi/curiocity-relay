@@ -53,7 +53,7 @@ import {
   loadExpected as channelLoadExpected,
   bumpExpected as channelBumpExpected,
 } from '../store/channel.mjs';
-import { buildCheckedScript, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
+import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -1079,12 +1079,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 같은 길을 다시 승인하는데 검사가 줄면 한 번 묻는다 — 조용히 헐거워지지 않게.
+    // 같은 길을 다시 승인하는데 확인하는 값이 줄면 한 번 묻는다 — 조용히 헐거워지지 않게.
     const before = SIM_CHANNEL_ON && !channelIsFailedPath(pathId) ? channelLoadExpected(pathId) : null;
-    const had = before ? countExpected(before) : 0;
-    const { checks } = script.counts;
-    if (checks < had && body.confirm_checks !== checks) {
-      sendJson(res, 409, { ok: false, error: 'fewer_checks', checks, note: `저번 승인보다 검사가 줄어요 (${had}개 → ${checks}개). 그래도 승인하려면 한 번 더 눌러 주세요` });
+    const had = before ? countDistinct(before) : 0;
+    const now = countDistinct(expected);
+    if (now < had && body.confirm_values !== now) {
+      sendJson(res, 409, { ok: false, error: 'fewer_values', values: now, note: `저번 승인보다 확인하는 값이 줄어요 (${had}가지 → ${now}가지). 그래도 승인하려면 한 번 더 눌러 주세요` });
       return;
     }
 

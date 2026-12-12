@@ -9,7 +9,8 @@ const JUDGE_FLICKER_MS = 400;
 
 // "Rp 32,000.00" = "IDR 32.000" = 32000. 금액이 없으면 null.
 function parseAmount(text) {
-  const m = String(text ?? '').match(/[-−]?\s*\d[\d.,  ]*/);
+  // "#10 · IDR 32,000" 의 10 은 주문 번호지 금액이 아니다.
+  const m = String(text ?? '').replace(/#\s*\d+/g, ' ').match(/[-−]?\s*\d[\d.,  ]*/);
   if (!m) return null;
   const raw = m[0].replace(/[\s ]/g, '').replace('−', '-').replace(/[.,]+$/, '');
   // 마지막 구분자 뒤가 1~2자리면 소수점, 아니면 전부 천 단위 구분자.

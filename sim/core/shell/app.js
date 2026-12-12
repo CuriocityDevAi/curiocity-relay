@@ -1028,7 +1028,7 @@ async function openApprovalPanel() {
   panel.showAuto = false;
   panel.showNotes = false;
   panel.expectedPrior = null;
-  panel.fewerChecks = undefined;
+  panel.fewerValues = undefined;
   panel.loading = true;
   panel.toast = null;
   render();
@@ -1140,13 +1140,13 @@ async function confirmApproval() {
     render();
     return;
   }
-  const saved = await _submitApproval(expectedValues, panel.fewerChecks);
+  const saved = await _submitApproval(expectedValues, panel.fewerValues);
   panel.submitting = false;
   panel.open = !saved; // 실패하면 열어 둔 채 이유를 보여 준다
   render();
 }
 
-async function _submitApproval(expectedValues, fewerChecks) {
+async function _submitApproval(expectedValues, fewerValues) {
   const hist = _lastApprovalHist();
   if (!hist) return false;
   const payload = {
@@ -1157,7 +1157,7 @@ async function _submitApproval(expectedValues, fewerChecks) {
     bubbles: (hist.bubbles ?? []).map(bubblePayload),
     flow: flowText(hist.steps, mapScreens(), hist.evidence ?? {}, hist.bubbles),
     expectedValues,
-    confirm_checks: fewerChecks, // 검사가 줄어든다고 물은 뒤 다시 눌렀으면 그때 보여 준 검사 수
+    confirm_values: fewerValues, // 확인하는 값이 줄어든다고 물은 뒤 다시 눌렀으면 그때 보여 준 가짓수
   };
   const r = await postJson('/sim/approvals', payload);
   if (r && r.ok !== false) {
@@ -1172,8 +1172,8 @@ async function _submitApproval(expectedValues, fewerChecks) {
     return true;
   }
   const panel = _ensureApprovalPanel();
-  panel.fewerChecks = r?.error === 'fewer_checks' ? r.checks : undefined;
-  panel.toast = panel.fewerChecks !== undefined ? r.note : '승인 실패: ' + (r?.note || r?.error || '서버 응답 없음');
+  panel.fewerValues = r?.error === 'fewer_values' ? r.values : undefined;
+  panel.toast = panel.fewerValues !== undefined ? r.note : '승인 실패: ' + (r?.note || r?.error || '서버 응답 없음');
   return false;
 }
 
