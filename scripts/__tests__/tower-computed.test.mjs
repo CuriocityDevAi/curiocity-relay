@@ -1,15 +1,16 @@
 // M2-1213-AA — 보유 조건 풀기 · Kyu 할 일 계산 · 낡은 손 기록 숨김 · CI 거짓 경보
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { conditionsOf, evalHeld, heldPrRefs, prRefsIn, resolveHeld, reviewsByPr, waitingOnErrors } from '../watch/held-conditions.mjs';
-import { computeKyuTodo, kyuCheckItems, pairKyuEvents, parseKyuEvents } from '../watch/kyu-todo.mjs';
-import { buildPrQuery, getPrTruth, parsePrResponse, refreshPrTruth } from '../watch/pr-truth.mjs';
+import { conditionsOf, evalHeld, heldPrRefs, prRefsIn, reportVerdict, resolveHeld, reviewsByPr, waitingOnErrors } from '../watch/held-conditions.mjs';
+import { DEPLOY_WAIT, computeKyuTodo, handWait, kyuCheckItems, pairKyuEvents, parseKyuEvents } from '../watch/kyu-todo.mjs';
+import { buildPrQuery, getPrTruth, ghErrorReason, parsePrResponse, refreshPrTruth } from '../watch/pr-truth.mjs';
 import { handAgeMin, hideStaleHand, mergeQueueAdds, trustChangeTimes } from '../watch/plan-freshness.mjs';
 import { applyRequests, emptyPlan, readPlan } from '../watch/plan.mjs';
 import { buildHubs, initialState, renderDetail, renderMain } from '../watch/tower-v4.mjs';
+import { EXPORT_MAX_BYTES, buildExport, scrub, writeExport } from '../watch/tower-export.mjs';
 import { stripAnsi } from '../watch/text-width.mjs';
 import { ciLogLeaking, computeCiSummaryAlerts } from '../tower.mjs';
 
@@ -139,17 +140,17 @@ const OLD_PLAN = {
 };
 const read = (p) => readPlan(mkdtempSync(join(tmpdir(), 'plan-')), { gitShow: () => JSON.stringify(p) });
 
-function screen(ageMin, { todoPrUnknown = null, ciLogLeak = false } = {}) {
+function screen(ageMin, { todoPrUnknown = null, ciLogLeak = false, ...over } = {}) {
   const { plan: hand, hidden } = hideStaleHand(read(OLD_PLAN).plan, ageMin);
   const plan = resolveHeld(hand, facts());
   plan.kyu_todo = computeKyuTodo({ handTodo: plan.kyu_todo, merged: [], nowMs: NOW });
   const m = {
     nowMs: NOW, timeHM: '17:30', version: '1.54', runnerStr: '', sourceLine: '', plan, hubs: buildHubs({ plan, nowMs: NOW }), problems: [], titles: new Map(), promptsByReqId: new Map(),
-    archive: { rows: [], cats: [] }, hand: { ageMin, hidden }, todoPrUnknown, ciLogLeak,
+    archive: { rows: [], cats: [] }, hand: { ageMin, hidden }, todoPrUnknown, ciLogLeak, ...over,
     ciData: { allJson: { ci_runners: [] }, runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } }, cloudData: { realCount: 0 }, lastCiByRepo: [] },
   };
   const d = (sec) => renderDetail(m, { ...initialState(), view: 'detail', sec }, { W: 130 }).lines;
-  return { main: renderMain(m, { W: 130 }).map(stripAnsi).join('\n'), detail: ['head', 'todo', 'hubs', 'changes', 'ci'].flatMap(d).map(stripAnsi).join('\n') };
+  return { m, main: renderMain(m, { W: 130 }).map(stripAnsi).join('\n'), detail: ['head', 'todo', 'hubs', 'changes', 'ci'].flatMap(d).map(stripAnsi).join('\n') };
 }
 
 describe('낡은 손 기록 숨김 (D)', () => {
@@ -245,5 +246,82 @@ describe('blocker 2 — 안 풀린 조건을 "풀림" 이라 하지 않는다', 
     assert.deepEqual(['R0-1213-AM', 'M1-1213-Y', 'M1-1213-B', 'M9-1213-Z'].map((id) => task(id)), ['met', 'met', 'pending', 'unknown']);
     assert.equal(task('M1-1213-B', { mergedIds: new Set(['M1-1213-B']) }), 'met', '머지된 PR 이 있으면 풀림');
     assert.equal(st({ waiting_on: [{ pr: 'relay#1' }] }), 'pending', '닫히기만 한 PR');
+  });
+});
+
+describe('조회 실패가 다른 자리로 새지 않는다', () => {
+  it('실패 이유를 짧은 말로 · 원문은 싣지 않는다', async () => {
+    assert.deepEqual(['error connecting to api.github.com', 'API rate limit exceeded', '{"errors":[{"type":"RATE_LIMITED"}]}', 'timeout', 'ENOENT ', 'HTTP 401: Bad credentials', '?'].map(ghErrorReason),
+      ['네트워크 끊김', '조회 한도 초과', '조회 한도 초과', '응답 없음', 'gh 명령 없음', '로그인 필요', '조회 실패']);
+    await refreshPrTruth([], { query: async () => ({ errors: [{ type: 'RATE_LIMITED' }] }) });
+    assert.deepEqual([getPrTruth().ok, getPrTruth().error], [false, '조회 한도 초과']);
+  });
+  it('CI 큐 · 문제 · 진행도 0 대신 모름', () => {
+    const { main, detail } = screen(5, { ghUnknown: '네트워크 끊김', ciUnknown: '네트워크 끊김', runUnknown: '러너 확인 불가' });
+    for (const w of ['●진행 ?', '■문제 ?', 'CI 큐 (모름)', '대기열을 모름(네트워크 끊김)']) assert.ok(main.includes(w), w);
+    assert.doesNotMatch(main + detail, /SH 0/);
+  });
+  it('일감 상태 · 머지 기록도 조회가 실패했으면 "없음" 이라 하지 않는다', () => {
+    const o = { mergedKnown: false, tasksKnown: false };
+    for (const w of ['M9-1213-Z 가 끝나면', 'M9-1213-Z 가 머지되면', 'M3-1213-S 가 끝나면']) assert.equal(text(w, o).state, 'unknown', w);
+    assert.equal(text('M0-1213-R 이 머지되면', o).state, 'met');
+  });
+  it('리포트 첫 줄 판정 — 실제 줄들', () => {
+    const cases = { changes: ['M1-1213-K(리뷰) · fork #355 CHANGES · storeport #568 APPROVE(머지는 보류)', '# M3-1213-A — 완료 · CHANGES · blocker 1'], approve: ['M1-1213-H(리뷰) · fork #354 · **APPROVE** · blocker 0'],
+      landed: ['M2-1213-AD · 착지 · PR #280', 'M1-1213-X · relay #271 · blocker 닫음 · 새 head a1'], open: ['M2 · relay #274 · blocker 못 닫음', '부분 완료 — PR #267', 'M1 · 착지 못 함', 'APPROVE 대기'], null: ['M2-1213-Y · 완료 · storeport PR #578', '', null] };
+    for (const [want, ls] of Object.entries(cases)) for (const l of ls) assert.equal(String(reportVerdict(l)), want, String(l));
+  });
+  it('단순한 글만 풀고, 다른 말이 섞이면 글 조건이 남는다', () => {
+    assert.equal(text('storeport #576 가 머지되면(같은 파일)').state, 'met');
+    for (const w of ['storeport #576 머지되고 하루 지나면', 'storeport #576 과 다음 일감이 끝나면', 'storeport #576 머지(CI 초록이면)', '손님 화면이 storeport #576 뒤 조용하면']) assert.equal(text(w).state, 'text', w);
+  });
+});
+
+describe('Kyu 할 일 — 지금 / 조건 대기', () => {
+  const t = (title, status, kind = '실기') => ({ kind, title, status, what: '', how: '', req_ids: [] });
+  it('적힌 글로 지금인지 알 수 있을 때만 지금 · 모르면 대기', () => { // NOW = 17:30 WIB
+    assert.equal(handWait(t('a', '지금 가능'), NOW), null); assert.equal(handWait(t('a', '17:20 WIB 이후 가능'), NOW), null); assert.equal(handWait(t('a', '오케가 물음', '결정'), NOW), null);
+    assert.equal(handWait(t('a', '17:53 WIB 이후 가능'), NOW), '17:53 WIB 이후 가능'); assert.equal(handWait(t('[대기 · 설계심이 켜진 뒤] a', '지금 가능'), NOW), '설계심이 켜진 뒤');
+    assert.equal(handWait(t('a', '개발 서버 배포 뒤'), NOW), '개발 서버 배포 뒤'); assert.match(handWait(t('a'), NOW), /안 적힘/);
+  });
+  it('머지된 PR 의 실기는 배포를 모르므로 대기 · 오케가 부탁했거나 "지금 가능" 이면 지금', () => {
+    const merged = [pr('storeport#1', BODY), pr('storeport#2', BODY)];
+    const run = (events, handTodo = []) => computeKyuTodo({ events: parseKyuEvents(jsonl(...events)).events, merged, handTodo, nowMs: NOW, facts: facts() }).map((x) => [x.prs?.[0] || x.title, x.wait]);
+    assert.deepEqual(run([]), [['storeport#1', DEPLOY_WAIT], ['storeport#2', DEPLOY_WAIT]]);
+    assert.deepEqual(run([ev('check_request', 'C1', { prs: ['storeport#2'] })]), [['storeport#2', null], ['storeport#1', DEPLOY_WAIT]]);
+    assert.deepEqual(run([], [t('손 storeport #1', '지금 가능')]), [['손 storeport #1', null], ['storeport#2', DEPLOY_WAIT]]);
+    assert.deepEqual(run([ev('ask', 'Q1', { waiting_for: '빈 허브가 생기면' }), ev('ask', 'Q2', { waiting_for: 'storeport #576 머지되면' })]).slice(0, 2), [['Q2 제목', null], ['Q1 제목', '빈 허브가 생기면']]);
+  });
+  it('맨 위 숫자는 지금 할 수 있는 것만 · 대기는 무엇을 기다리는지와 함께', () => {
+    const { m } = screen(5);
+    m.plan.kyu_todo = [{ ...t('지금 일', '지금 가능'), wait: null }, { ...t('[대기 · 배포 뒤] 나중 일'), wait: '배포 뒤' }];
+    const ls = renderMain(m, { W: 130 }).map(stripAnsi).join('\n');
+    assert.match(ls, /◆Kyu 할 일 1 /); assert.match(ls, /Kyu 할 일 \(1\) · 조건 대기 1/); assert.match(ls, /◇실기 +나중 일 +⟵ 배포 뒤/);
+  });
+});
+
+describe('내보내기 (--export)', () => {
+  it('화면과 같은 숫자 · 구역 · 출처와 나이 · 모름의 이유', () => {
+    const { m, main } = screen(5, { todoPrUnknown: 'GitHub 확인 불가(네트워크 끊김)' });
+    const d = buildExport(m);
+    assert.deepEqual(Object.keys(d), ['schema', 'generated_at', 'tower_version', 'unknown', 'shortened', 'head', 'hubs', 'held', 'kyu_todo', 'problems', 'sources']);
+    assert.ok(main.includes(`◆Kyu 할 일 ${d.head.kyu_now.text} `)); assert.equal(d.head.kyu_now.unknown.length, 1); assert.deepEqual(d.unknown, ['GitHub 확인 불가(네트워크 끊김)']);
+    assert.deepEqual([d.held.released.map((h) => h.title), d.held.waiting.map((h) => h.state)], [['옛 꼴 보유'], ['text']]); assert.equal(d.sources.held.age_min, 5);
+  });
+  it('낡은 손 기록의 내용은 파일에도 없다', () => {
+    const s = JSON.stringify(buildExport(screen(61).m));
+    for (const w of ['기준 글', '옛 꼴 보유', '손 할 일', '기다리는 보유']) assert.ok(!s.includes(w), w);
+    assert.equal(buildExport(screen(61).m).head.held.text, '?');
+  });
+  it('연락처 · 토큰은 가린다 · 날짜와 PR 번호는 그대로', () => {
+    for (const x of ['+62 812-3456-7890', '081234567890', 'a.b@mail.com', `ghp_${'a'.repeat(36)}`, `123456789:${'A'.repeat(35)}`]) assert.equal(scrub(`x ${x}`), 'x [가림]', x);
+    const keep = '2026-12-13T18:00 storeport #579 · a020d33de805631acde982834d5d8a5142cf8415'; assert.equal(scrub(keep), keep);
+  });
+  it('넘치면 글만 줄이고 항목 수는 지킨다 · 50KB 안쪽 · 반쯤 쓴 파일을 남기지 않는다', () => {
+    const { m } = screen(5);
+    m.problems = Array.from({ length: 100 }, (_, i) => ({ msg: `${i} ${'긴글'.repeat(300)}`, level: 'red' }));
+    const d = buildExport(m); assert.equal(d.problems.length, 100); assert.equal(d.shortened, true);
+    const dir = mkdtempSync(join(tmpdir(), 'exp-')); const bytes = writeExport(join(dir, 't.json'), d);
+    assert.ok(bytes <= EXPORT_MAX_BYTES + 1); assert.deepEqual(readdirSync(dir), ['t.json']); assert.equal(JSON.parse(readFileSync(join(dir, 't.json'), 'utf8')).schema, 'tower-export/1');
   });
 });

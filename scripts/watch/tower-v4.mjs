@@ -17,6 +17,7 @@ export const HUBS = ['m0', 'm1', 'm2', 'm3', 'r0'];
 export const PICKUP_RED_SEC = 60;  // 허브가 비었는데 발부된 칩이 이보다 오래 남으면 빨강 (11-25 규칙)
 export const HELD_MAX = 2;         // 오케 보유 칩은 허브당 2개 + `+N`
 const TODO_MAX = 5;
+const TODO_WAIT_MAX = 3;           // 조건 대기는 첫 화면에 3줄까지
 const PROBLEMS_MAX = 3;
 const CHANGES_MAX = 3;
 const CHANGES_WINDOW_MS = 24 * 60 * 60_000;
@@ -133,7 +134,7 @@ const staleLine = (m, what, indent = 2) => paint(`${' '.repeat(indent)}${what}: 
 
 const KIND_TXT = { human: '사람 조건', text: '글 조건' };
 /** 보유가 기다리는 것 — 기계가 푼 상태가 있으면 그 상태, 사람·글 조건은 적힌 글 그대로. */
-function waitOf(x) {
+export function waitOf(x) {
   if (!x.cond || x.cond.state === 'none') return x.waiting_for || '';
   const { state, label, estimated } = x.cond;
   if (KIND_TXT[state] && /^(사람|글) 조건$/.test(label)) return `${KIND_TXT[state]}: ${x.waiting_for || (x.waiting_on || []).map((c) => c.human).filter(Boolean).join(' · ')}`;
@@ -141,13 +142,16 @@ function waitOf(x) {
 }
 const metTxt = (x) => (x.cond?.estimated ? '풀림(추정) — 발부할 차례' : MET_TXT);
 
+/** 추정으로 푼 것은 원래 글도 같이 — 추정이 틀렸는지 읽는 사람이 알 수 있게. */
+const metWhy = (x) => [x.cond?.label, (!x.cond?.label || x.cond.estimated) && x.waiting_for && (x.cond?.label ? `원래 글: ${x.waiting_for}` : x.waiting_for)].filter(Boolean).join(' · ');
+
 /** 기다리던 것이 끝난 보유 — 허브 칩에서 빼서 맨 위에 따로. */
 function metLines(m, W) {
   const met = m.hubs.flatMap((h) => h.held.filter((x) => x.met).map((x) => ({ hub: h.hub, x })));
   if (!met.length) return [];
   const flex = W - 1 - 2 - 9 - 24 - 4;
   const tw = Math.floor(flex * 0.55);
-  return met.map(({ hub, x }) => row([[LABEL[hub] || hub, 9, { c: C.bold }], [metTxt(x), 24, { c: C.green }], [x.title, tw], [x.cond?.label || x.waiting_for || '', flex - tw, { c: C.dim }]]));
+  return met.map(({ hub, x }) => row([[LABEL[hub] || hub, 9, { c: C.bold }], [metTxt(x), 24, { c: C.green }], [x.title, tw], [metWhy(x), flex - tw, { c: C.dim }]]));
 }
 
 /** 보유 N = 풀림 a · 기다림 b · 확인 불가 c · 사람 조건 d · 글 조건 e */
@@ -222,14 +226,34 @@ function hubLines(h, W, frame, { full = false } = {}) {
 
 // ── 섹션(첫 화면) ────────────────────────────────────────────────────────────
 
-const todoIcon = (t) => `◆${t.kind}`;
+const todoIcon = (t) => `${t.wait ? '◇' : '◆'}${t.kind}`;
+/** `[대기 · …]` 꼬리표는 "⟵" 칸으로 옮겨 보이므로 제목에서 뺀다. */
+export const todoName = (t) => (t.wait ? t.title.replace(/^\s*\[대기[^\]]*\]\s*/, '') : t.title);
+
+/** 아는 수 + 모르는 이유들 → `7` · `7+?` · `?`. 모르는 것을 0 이라고 쓰지 않는다. */
+const countTxt = (n, unknown) => (unknown.length ? (n ? `${n}+?` : '?') : String(n));
+
+/** 머리 숫자 — 화면과 내보내기(tower-export.mjs)가 함께 쓰는 하나. { n, unknown: 이유[], text } */
+export function headCounts(m) {
+  const mk = (n, ...why) => { const unknown = why.filter(Boolean); return { n, unknown, text: countTxt(n, unknown) }; };
+  const hidden = m.hand?.hidden ? `손 기록이 낡아서 숨김(${handTag(m)})` : null;
+  const todo = m.plan.kyu_todo;
+  return {
+    running: mk(m.hubs.filter((h) => h.running).length, m.runUnknown),
+    held: mk(m.hubs.reduce((s, h) => s + h.held.length, 0), hidden),
+    todoNow: mk(todo.filter((t) => !t.wait).length, m.todoPrUnknown && `머지된 PR 의 확인 항목: ${m.todoPrUnknown}`, hidden, m.todoEventsUnknown),
+    todoWait: mk(todo.filter((t) => t.wait).length, m.todoPrUnknown && `머지된 PR 의 확인 항목: ${m.todoPrUnknown}`, hidden),
+    problems: mk(m.problems.length, m.ghUnknown && `CI · main CI 문제: GitHub 확인 불가(${m.ghUnknown})`),
+  };
+}
 
 function headLines(m, W) {
-  const n = { run: m.hubs.filter((h) => h.running).length, held: m.hubs.reduce((s, h) => s + h.held.length, 0), todo: m.plan.kyu_todo.length, bad: m.problems.length };
+  const n = headCounts(m);
+  const num = (x, c) => (x.unknown.length ? C.yellow : x.n ? c : C.dim);
   const parts = [
     paint(`tower v${m.version}`, C.bold), m.timeHM,
-    paint(`●진행 ${n.run}`, n.run ? C.green : C.dim), paint(`◌오케 보유 ${m.hand?.hidden ? '?' : n.held}`, n.held ? C.cyan : C.dim),
-    paint(`◆Kyu 할 일 ${n.todo}`, n.todo ? C.yellow : C.dim), paint(`■문제 ${n.bad}`, n.bad ? C.red : C.dim), m.runnerStr,
+    paint(`●진행 ${n.running.text}`, num(n.running, C.green)), paint(`◌오케 보유 ${n.held.text}`, num(n.held, C.cyan)),
+    paint(`◆Kyu 할 일 ${n.todoNow.text}`, num(n.todoNow, C.yellow)), paint(`■문제 ${n.problems.text}`, m.problems.length ? C.red : num(n.problems)), m.runnerStr,
   ];
   for (const d of m.deviceLines || []) parts.push(paint(d.text, d.stale ? C.red : C.dim)); // M2-1212-I: "R0 = iMac 1분 전 · 메모리 …"
   if (m.planStaleMin != null) parts.push(paint(`계획 갱신 안 됨 ${m.planStaleMin}분`, C.yellow));
@@ -275,25 +299,33 @@ function problemLines(m, W) {
 function todoNotes(m) {
   return [
     ...(m.todoPrUnknown ? [paint(`  머지된 PR 의 확인 항목: ${m.todoPrUnknown}`, C.yellow)] : []),
+    ...(m.todoEventsUnknown ? [paint(`  ${m.todoEventsUnknown}`, C.yellow)] : []),
     ...(m.hand?.hidden ? [staleLine(m, '오케가 손으로 적은 할 일')] : []),
   ];
 }
 
-/** 제목 옆 — 계산 a · 손 기록 b(N분 전) */
+/** 제목 옆 — (지금 할 수 있는 것) · 조건 대기 N · 계산 a · 손 기록 b(N분 전) */
 function todoTitle(m) {
   const hand = m.plan.kyu_todo.filter((t) => t.src === '손 기록').length;
   const calc = m.plan.kyu_todo.filter((t) => t.src === '계산').length;
-  return `Kyu 할 일 (${m.plan.kyu_todo.length})${m.hand ? ` · 계산 ${calc}${hand ? ` · ${handTag(m).replace('손 기록', `손 기록 ${hand}`)}` : ''}` : ''}`;
+  const n = headCounts(m);
+  const wait = n.todoWait.n || n.todoWait.unknown.length ? ` · 조건 대기 ${n.todoWait.text}` : '';
+  return `Kyu 할 일 (${n.todoNow.text})${wait}${m.hand ? ` · 계산 ${countTxt(calc, m.todoPrUnknown ? [1] : [])}${hand ? ` · ${handTag(m).replace('손 기록', `손 기록 ${hand}`)}` : ''}` : ''}`;
 }
 
 function todoLines(m, W) {
   const list = m.plan.kyu_todo;
   const notes = todoNotes(m);
-  if (!list.length) return notes.length ? notes : [paint('  없음 — Kyu 가 막고 있는 일 없음', C.dim)];
+  if (!list.length) return notes.length ? [paint('  지금 할 수 있는 일: 모름', C.yellow), ...notes] : [paint('  없음 — Kyu 가 막고 있는 일 없음', C.dim)];
+  const now = list.filter((t) => !t.wait);
+  const wait = list.filter((t) => t.wait);
   const flex = W - 1 - 2 - 6 - 4;
   const tw = Math.floor(flex * 0.45);
-  const out = list.slice(0, TODO_MAX).map((t) => row([[todoIcon(t), 6, { c: C.yellow }], [`${t.src === '손 기록' ? '(손 기록) ' : ''}${t.title}`, tw], [t.how || t.what || '', flex - tw, { c: C.dim }]]));
-  if (list.length > TODO_MAX) out.push(paint(`  +${list.length - TODO_MAX}  (Enter 로 모두 보기)`, C.dim));
+  const line = (t) => row([[todoIcon(t), 6, { c: t.wait ? C.dim : C.yellow }], [`${t.src === '손 기록' ? '(손 기록) ' : ''}${todoName(t)}`, tw], [t.wait ? `⟵ ${t.wait}` : t.how || t.what || '', flex - tw, { c: C.dim }]]);
+  const more = (n) => (n > 0 ? [paint(`  +${n}  (Enter 로 모두 보기)`, C.dim)] : []);
+  const out = [...now.slice(0, TODO_MAX).map(line), ...more(now.length - TODO_MAX)];
+  if (!now.length) out.push(paint(`  지금 할 수 있는 일: ${headCounts(m).todoNow.unknown.length ? '모름' : '없음'}`, headCounts(m).todoNow.unknown.length ? C.yellow : C.dim));
+  if (wait.length) out.push(paint(`  조건 대기 ${headCounts(m).todoWait.text} — 아직 안 해도 됨 (맨 위 숫자에 안 셈)`, C.dim), ...wait.slice(0, TODO_WAIT_MAX).map(line), ...more(wait.length - TODO_WAIT_MAX));
   return [...out, ...notes];
 }
 
@@ -337,6 +369,7 @@ function archiveTitle(m) {
 export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = '', notice = '' } = {}) {
   const build = (ciFolded) => {
     const ci = renderCiQueueLines({ ...m.ciData, spinnerFrame: frame, terminalWidth: W });
+    if (m.ciUnknown) ci.splice(0, ci.length, '─ CI 큐 (모름) ', paint(`  GitHub 조회 실패로 대기열을 모름(${m.ciUnknown}) — r 로 새로`, C.yellow));
     const ciTitle = ci[0].replace(/\x1b\[[0-9;]*m/g, '').replace(/^─ /, '').replace(/ ─+$/, '');
     const ch = changeLines(m, W);
     const lines = [...headLines(m, W)];
@@ -382,9 +415,10 @@ function problemsDetail(m, W) {
 }
 
 function todoDetail(m, W) {
-  const out = [title(`${todoTitle(m)} — Kyu 가 안 하면 멈춘 것만`, W, true), ...todoNotes(m)];
+  const out = [title(`${todoTitle(m)} — 지금 할 수 있는 것부터`, W, true), ...todoNotes(m)];
   m.plan.kyu_todo.forEach((t, i) => {
-    out.push('', row([[String(i + 1), 2, { right: true }], [todoIcon(t), 6, { c: C.yellow }], [t.title, W - 1 - 2 - 12, { c: C.bold }]]));
+    out.push('', row([[String(i + 1), 2, { right: true }], [todoIcon(t), 6, { c: t.wait ? C.dim : C.yellow }], [todoName(t), W - 1 - 2 - 12, { c: C.bold }]]));
+    out.push(...field('언제', t.wait ? `조건 대기 ⟵ ${t.wait}` : '지금 할 수 있음', W, t.wait ? '' : C.green));
     if (t.src) out.push(...field('출처', t.src === '손 기록' ? handTag(m) || t.src : '계산 (PR 본문 · kyu-events.jsonl)', W));
     out.push(...field('무엇을', t.what, W));
     if (t.status) out.push(...field('결과·상태', t.status, W));
@@ -451,6 +485,7 @@ function changesDetail(m, W) {
 
 const ciDetail = (m, W, frame) => {
   const d = { ...m.ciData, spinnerFrame: frame, terminalWidth: W };
+  if (m.ciUnknown) return [title('CI 큐 (모름)', W, true), paint(`  GitHub 조회 실패로 대기열과 오늘 통계를 모름(${m.ciUnknown}) — r 로 새로`, C.yellow)];
   if (m.ciLogLeak) return [...renderCiQueueLines(d), paint('  오늘 통계: CI 기록이 빠져서 숨김', C.yellow)];
   return [...renderCiQueueLines(d), ...renderCiTodayLines(d)];
 };

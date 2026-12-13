@@ -63,9 +63,11 @@ import { memLine, sampleGroupRss } from './watch/mem-watch.mjs';
 import { driftProblem } from './watch/plan-drift-core.mjs';
 import { handAgeMin, hideClosedTodos, hideStaleHand, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote, trustChangeTimes } from './watch/plan-freshness.mjs';
 // v1.54 (M2-1213-AA): 보유 조건 · Kyu 할 일을 계산 · 낡은 손 기록 숨김.
-import { PR_TRUST_MIN, heldPrRefs, resolveHeld, reviewsByPr } from './watch/held-conditions.mjs';
+import { PR_TRUST_MIN, heldPrRefs, heldTaskIds, resolveHeld, reviewsByPr } from './watch/held-conditions.mjs';
 import { computeKyuTodo } from './watch/kyu-todo.mjs';
 import { getPrTruth, refreshPrTruth } from './watch/pr-truth.mjs';
+import { gitCatFileBatch } from './watch/sources-git.mjs';
+import { buildExport, writeExport } from './watch/tower-export.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
@@ -458,11 +460,11 @@ async function fetchQueuedForRepo(repo) {
     });
   }
 
-  return { queued, cloudInProgress };
+  return { queued, cloudInProgress, ok: !!qData && !!ipData };
 }
 
 async function fetchGhQueueAndCloud() {
-  const results = await Promise.all(REPOS.map(r => fetchQueuedForRepo(r).catch(() => ({ queued: [], cloudInProgress: [] }))));
+  const results = await Promise.all(REPOS.map(r => fetchQueuedForRepo(r).catch(() => ({ queued: [], cloudInProgress: [], ok: false }))));
   const heavy = { queued: [] };
   const light = { queued: [] };
   const cloudInProgress = [];
@@ -477,7 +479,7 @@ async function fetchGhQueueAndCloud() {
 
   // M0-1127-F: 리포별 main 최신 CI 상태 (실패·시작실패·미실행 경보용) — 같은 주기에 얹음
   const mainCiStatus = await fetchMainCiStatusAll().catch(() => ({}));
-  return { heavy, light, cloudInProgress, mainCiStatus };
+  return { heavy, light, cloudInProgress, mainCiStatus, ok: results.every(r => r.ok) };
 }
 
 /**
@@ -2163,6 +2165,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     cloudTodayCount,
     cloudLimit,
     lastCiByRepo,
+    ghQueueOk: ghDataFetchedAt > 0 ? cachedGhData.ok !== false : null, // null = 아직 조회 안 함 · false = 하나라도 실패(대기열 0 을 믿을 수 없음)
     ciLogLeak: ciLogLeaking(Object.values(readLastCiFromJsonl(dateStr)).map(r => r.completed_at), lastCiByRepo.map(r => r.completed_at), dateStr),
     countdownSec: Math.round(ghInterval / 1000),
     hubReportStatus: computeHubReportStatus(allJson),
@@ -2248,7 +2251,7 @@ function buildV4Model(data) {
   plan = hideClosedTodos(plan, data.reqsData?.reqs || []);
   const pr = getPrTruth();
   const prAgeMin = pr.atMs ? Math.floor((nowMs - pr.atMs) / 60_000) : null;
-  plan.kyu_todo = computeKyuTodo({ events: facts.kyuEvents.events, merged: pr.merged, handTodo: plan.kyu_todo, nowMs });
+  const prFresh = prAgeMin != null && prAgeMin <= PR_TRUST_MIN;
 
   const queueIds = new Set();
   const running = {};
@@ -2272,10 +2275,28 @@ function buildV4Model(data) {
   }
   const mergedIds = new Set([...facts.mergedIds, ...(pr.merged || []).flatMap(p => p.title.match(/[A-Z]\d-\d{4}-[A-Z]+/g) || [])]);
   const live = [...QUEUE_HUBS.flatMap(h => (running[h] ? [{ ...running[h], running: true }] : [])), ...QUEUE_HUBS.flatMap(h => issued[h])];
-  plan = resolveHeld(plan, {
-    nowMs, prAtMs: pr.atMs, prs: pr.prs, mergedIds, reviews: reviewsByPr(live),
+  // M2-1213-AE: 일감이 끝났어도 리포트 첫 줄이 APPROVE·착지일 때만 풀림. 리포트는 origin/main 에서 읽는다.
+  const reportLines = new Map();
+  const readReports = ids => {
+    const want = ids.filter(id => isDone(id) && !reportLines.has(id));
+    const path = id => `${id.slice(0, 2).toLowerCase()}/${id}-report.md`;
+    const texts = gitCatFileBatch(REPO_ROOT, want.map(path));
+    for (const id of want) reportLines.set(id, (texts.get(path(id)) || '').split('\n').find(l => l.trim()) || null);
+  };
+  const ghFetch = getGhTruth().fetch;
+  const relayFresh = !!ghFetch.okAt && nowMs - ghFetch.okAt <= PR_TRUST_MIN * 60_000;
+  const heldFacts = {
+    nowMs, prAtMs: pr.atMs, prError: pr.error, prs: pr.prs, mergedIds, reviews: reviewsByPr(live), mergedKnown: relayFresh && prFresh, tasksKnown: relayFresh || !!data.localAir,
     taskState: id => (isDone(id) ? 'done' : (claims.get(id) || readClaimFile(id))?.state || (queueIds.has(id) ? 'queued' : null)),
-  });
+    reportLine: id => { readReports([id]); return reportLines.get(id) ?? null; },
+  };
+  readReports(heldTaskIds([...plan.held, ...basePlan.next])); // 한 번에 읽는다
+  plan = resolveHeld(plan, heldFacts);
+  plan.kyu_todo = computeKyuTodo({ events: facts.kyuEvents.events, merged: pr.merged, handTodo: plan.kyu_todo, nowMs, facts: heldFacts });
+  // plan-drift.mjs 는 리포트 판정을 안 읽어 CHANGES 로 끝난 일감도 "끝남" 이라 한다 → 여기서 안 풀린 것은 뺀다
+  const reallyMet = new Set(resolveHeld({ held: [...basePlan.held, ...basePlan.next] }, heldFacts).held.filter(h => h.met).map(h => h.title));
+  const drift = data.planDrift?.items ? { ...data.planDrift, items: data.planDrift.items.filter(i => !/^(held|next)_met$/.test(i.kind) || [...reallyMet].some(t => i.key.endsWith(`:${t}`))) } : data.planDrift;
+  const ghUnknown = data.ghQueueOk === true ? null : data.ghQueueOk === false ? (pr.error || '조회 실패') : '아직 조회 안 함';
   const hubs = buildHubs({ plan, running, issued, queueIds, waitStats: data.hubWaitStats || {}, nowMs });
 
   const promptsByReqId = data.promptsByReqId instanceof Map ? data.promptsByReqId : new Map();
@@ -2291,7 +2312,8 @@ function buildV4Model(data) {
     // 꼴 오류는 몇 건이든 한 줄 — 해당 항목은 readPlan 이 이미 화면에서 뺐다
     ...(errors.length ? [{ msg: `오케 계획 파일 꼴 오류 ${errors.length}건${basePlan.invalidCount ? ` · 항목 ${basePlan.invalidCount}개 숨김` : ''} — ${errors[0]}`, where: 'plan.json', level: 'yellow' }] : []),
     ...(facts.kyuEvents.bad.length ? [{ msg: `kyu-events.jsonl 못 읽은 줄 ${facts.kyuEvents.bad.length}개 — ${facts.kyuEvents.bad.slice(0, 5).join(', ')}번째 줄`, where: 'kyu-events', level: 'yellow' }] : []),
-    ...(driftProblem(data.planDrift, nowMs) ? [driftProblem(data.planDrift, nowMs)] : []), // 계획 어긋남 N (M1-1212-H)
+    ...(driftProblem(drift, nowMs) ? [driftProblem(drift, nowMs)] : []), // 계획 어긋남 N (M1-1212-H)
+    ...(ghUnknown ? [{ msg: `GitHub 확인 불가(${ghUnknown}) — CI 대기열과 main CI 문제는 모름`, where: 'GitHub', level: 'yellow' }] : []),
     ...(data.ciLogLeak ? [{ msg: '오늘 CI 기록이 빠짐(GitHub 보다 30분 넘게 뒤처짐) — 오늘 처리 · 평균대기 숫자를 숨김', where: 'CI', level: 'yellow' }] : []),
     ...(data.reqsData?.ok === false ? [{ msg: `요구 ${data.reqsData.reason}`, where: '요구 원장', level: 'yellow' }] : []),
     ...[...new Set((data.pipelinePrompts || []).map(c => c.unregisteredRepo).filter(Boolean))].map(n => ({ msg: `미등록 리포 ${n} — runner-config.json ci_watch.search_repos 에 추가 필요`, where: 'runner-config', level: 'yellow' })),
@@ -2316,7 +2338,10 @@ function buildV4Model(data) {
     nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr, deviceLines: data.deviceLines || [],
     sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
     hand: { ageMin: handAge, hidden: handHidden },
-    todoPrUnknown: !pr.merged ? 'GitHub 확인 불가 — r 로 새로' : prAgeMin > PR_TRUST_MIN ? `${prAgeMin}분 전 조회 — r 로 새로` : null,
+    prAtMs: pr.atMs, planAt: facts.planAt || basePlan.updated_at || null, relayAtMs: ghFetch.okAt, localAir: !!data.localAir, runnerAtMs: data.airJudge?.atMs ?? null,
+    ghUnknown, ciUnknown: ghUnknown, runUnknown: data.airJudge?.state === 'unknown' ? data.airJudge.label : null,
+    todoEventsUnknown: facts.kyuEvents.bad.length ? `kyu-events.jsonl 에 못 읽은 줄 ${facts.kyuEvents.bad.length}개 — 빠진 할 일이 있을 수 있음` : null,
+    todoPrUnknown: !pr.merged ? `GitHub 확인 불가(${pr.error || '아직 조회 안 함'}) — r 로 새로` : prAgeMin > PR_TRUST_MIN ? `${prAgeMin}분 전 조회 — r 로 새로` : null,
     planStaleMin: planStaleMin({ updated_at: facts.planAt || basePlan.updated_at }, facts.queueAt, nowMs), queueAt: facts.queueAt,
     // all.json 자체가 없으면 줄 없음(다른 줄이 알림) · 있는데 메모리 값이 없거나 낡았으면 "메모리 읽기 실패"
     mem: data.allJson ? memLine(data.allJson.mem, {
@@ -2838,6 +2863,20 @@ if (process.argv.includes('--plan-apply')) {
   // 오케 worktree 에서 실행: p/x 요청을 ledger/plan.json 에 옮긴다 (커밋은 오케가).
   const n = applyRequestsToFile(REPO_ROOT);
   process.stdout.write(`plan.json 반영 ${n}건 · ${join(REPO_ROOT, 'ledger', 'plan.json')}\n`);
+  process.exit(0);
+}
+// v1.54 (M2-1213-AE): 화면 없이 1회 계산 → JSON 하나. 실패하면 파일을 안 바꾸고 종료 코드 1.
+if (process.argv.includes('--export')) {
+  const file = process.argv[process.argv.indexOf('--export') + 1];
+  try {
+    if (!file || file.startsWith('--')) throw new Error('쓸 파일이 없음 — node scripts/tower.mjs --export <파일> [--offline]');
+    const data = await collectData({ skipNotify: true, withPrTruth: true, offline: process.argv.includes('--offline') });
+    const bytes = writeExport(resolve(file), buildExport(buildV4Model(data)));
+    process.stdout.write(`tower 내보내기 ${bytes}바이트 · ${resolve(file)}\n`);
+  } catch (e) {
+    process.stderr.write(`[tower:export] 실패: ${e.message}\n`);
+    process.exit(1);
+  }
   process.exit(0);
 }
 if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
