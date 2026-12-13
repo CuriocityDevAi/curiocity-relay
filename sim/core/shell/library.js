@@ -146,7 +146,7 @@ const CHECK_WORDS = { visible: '보이면 통과', truthy: '보이면 통과', a
 const focusSoon = (id) => setTimeout(() => document.getElementById(id)?.focus(), 0);
 const libError = (text) => (text ? h('div', { class: 'unsent-confirm-error', role: 'alert', 'data-testid-path-edit-error': '1' }, text) : null);
 
-// 고치는 칸은 늘 여러 줄 칸이다 — 한 줄 칸(<input>)은 영수증 합계 같은 값의 줄바꿈을 말없이 지운다 (M3-1213-Z).
+// 고치는 칸은 늘 여러 줄 칸이다 — 한 줄 칸(<input>)은 여러 줄인 값의 줄바꿈을 말없이 지운다 (M3-1213-Z).
 // Enter = 한 줄 값(oneLine)이면 저장, 줄바꿈이 있는 값이면 줄바꿈. ⌘/Ctrl+Enter = 늘 저장.
 function editField(edit, name, { cls = '', oneLine = false, save, ...attrs }) {
   const many = () => edit[name].includes('\n');
