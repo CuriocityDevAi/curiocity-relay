@@ -1,0 +1,228 @@
+// M0-1213-AA (D5) — 응답 화면: 응답 0 · 1 · 2개 · 사진 없음 · 빨강 · ✕ 저장 · 새로고침 뒤 유지 · 받아 오기가 답 없음일 때.
+// 실행: npx playwright test -c scripts/__tests__/sim-flow2-reply (스스로 새 DB · 빈 채널로 한 벌 띄운다). SHOT_DIR 를 주면 화면과 시안을 찍는다.
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { lastInboxWrite } from '../../ds-core.mjs';
+
+const CHANNEL = process.env.SIM_CHANNEL_DIR, INBOX = process.env.SIM_INBOX, SHOTS = process.env.SHOT_DIR;
+const MOCK = path.resolve(import.meta.dirname, '../../../sim/design/flow-20261212');
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
+const card = (page) => page.frameLocator('#frame-pos').locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
+const tid = (root, name, value) => root.locator(value === undefined ? `[data-testid-${name}]` : `[data-testid-${name}="${value}"]`);
+const shot = (target, name) => (SHOTS ? target.screenshot({ path: path.join(SHOTS, name + '.png') }) : null);
+const verdict = (bb, n) => { try { return JSON.parse(fs.readFileSync(path.join(CHANNEL, 'verdicts', `${bb}-${n}.json`), 'utf8')); } catch { return null; } };
+
+// 오케가 다른 컴퓨터에서 채널에 올린 것처럼.
+function okeAdds(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oke-'));
+  try {
+    git(dir, 'clone', '-q', git(CHANNEL, 'remote', 'get-url', 'origin'), 'c');
+    const c = path.join(dir, 'c');
+    for (const [rel, data] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(c, rel)), { recursive: true });
+      fs.writeFileSync(path.join(c, rel), Buffer.isBuffer(data) ? data : JSON.stringify(data));
+    }
+    git(c, 'add', '-A');
+    git(c, '-c', 'user.name=oke', '-c', 'user.email=oke@test', 'commit', '-qm', 'oke');
+    git(c, 'push', '-q', 'origin', 'HEAD');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+let seq = 0;
+const newId = () => 'BB-20261213-12' + String(++seq).padStart(2, '0') + '-' + Math.random().toString(16).slice(2, 6).padEnd(4, '0');
+const bubble = (id, more = {}) => ({ id, at: new Date().toISOString(), step: 17, where: '손님 화면 · 번호 확인 · Current balance 박스', targets: [{ app: 'cd', testid: null, label: 'Current balance' }], kind: 'wrong', text: 'Rp 0 으로 보여. 쌓여야 하는 포인트가 나오지 않는 문제가 있음.', expected: 'Rp 2.800', ...more });
+const reply = (id, n, more = {}) => ({ bubble: id, n, at: new Date().toISOString(), cause: '적립 포인트를 읽기 전에 화면을 먼저 그림', case_id: 'FC-20261213-1201-ef01', step: 17, steps: 17, color: 'green', compare: 'same', expected: 'Rp 2.800', seen: 'Rp 2.800', why: null, before: null, after: null, code: { pos: 'abcdef1', cd: 'abcdef1', server: 'abcdef1' }, ...more });
+const RED = { color: 'red', compare: 'different', seen: 'Rp 0' };
+
+let errors, photo;
+const open = async (page) => {
+  await page.goto('/');
+  await card(page).waitFor({ timeout: 45_000 });
+  await page.waitForTimeout(1500);
+};
+const count = (page) => tid(page, 'reply-count');
+const openPanel = async (page) => { await count(page).click(); await expect(tid(page, 'reply-panel')).toBeVisible(); };
+
+test.beforeAll(() => { if (!CHANNEL || /curiocity-live/.test(CHANNEL)) throw new Error('SIM_CHANNEL_DIR = 시험 채널 clone 이 필요합니다'); });
+test.beforeEach(({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => d.accept()); });
+test.afterEach(() => { expect(errors.filter((m) => /is not defined|is not a function|Cannot read/.test(m))).toEqual([]); });
+
+test('응답 0개 — 머리줄도 말풍선 밑도 1차 화면 그대로', async ({ page }) => {
+  const id = newId();
+  okeAdds({ [`bubbles/${id}.json`]: bubble(id) });
+  await open(page);
+  await page.evaluate(() => checkUpdates());
+  await expect(count(page)).toHaveCount(0);
+  await page.evaluate(() => openSentBubbles());
+  await expect(tid(page, 'sent-bubble', id)).toBeVisible();
+  await expect(tid(page, 'replies')).toHaveCount(0);
+  await shot(page, '0-none');
+});
+
+test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 → ✓ 는 남기기만 한다', async ({ page }) => {
+  await open(page);
+  photo = await page.locator('#frame-cd').screenshot();
+  const frameTop = () => page.locator('#frame-pos').evaluate((f) => Math.round(f.getBoundingClientRect().top));
+  const top = await frameTop();
+  const id = newId();
+  okeAdds({ [`bubbles/${id}.json`]: bubble(id), [`replies/${id}/1.json`]: reply(id, 1, { before: '1-before.png', after: '1-after.png' }), [`replies/${id}/1-before.png`]: photo, [`replies/${id}/1-after.png`]: photo });
+  await page.evaluate(() => checkUpdates());
+  await expect(count(page)).toHaveText('확인해줘 1');
+  expect(await frameTop()).toBe(top); // 앱 화면이 밀리지 않는다
+  await shot(page, '1-header');
+  await openPanel(page);
+  const one = tid(page, 'reply-card', id);
+  await expect(tid(one, 'reply-state')).toHaveText('확인해줘');
+  await expect(tid(one, 'reply-result')).toHaveText('고침 · 기계가 같은 경로를 다시 걸음 · 17단계 모두 통과');
+  await expect(one.getByText('적립 포인트를 읽기 전에 화면을 먼저 그림')).toBeVisible();
+  for (const w of ['before', 'after']) await expect.poll(() => tid(one, 'reply-photo', w).locator('img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
+  await shot(page, '1-panel');
+
+  // 사진 크게 보기 → Esc 는 사진만 닫는다
+  await tid(one, 'reply-photo', 'after').locator('button').click();
+  await expect(tid(page, 'zoom')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'zoom')).toHaveCount(0);
+  await expect(tid(page, 'reply-panel')).toBeVisible();
+
+  // ✕ — 빈 글은 안 보내진다 · 쓰는 중에 다시 그려져도 글과 커서가 남는다
+  await tid(one, 'reply-no').click();
+  await expect(one.locator('textarea')).toBeFocused();
+  await tid(one, 'reply-no-send').click();
+  await expect(tid(one, 'reply-error')).toContainText('한 줄 적어 주세요');
+  await one.locator('textarea').pressSequentially('아직 Rp 0 c');
+  await page.evaluate(() => window.render());
+  await expect(one.locator('textarea')).toBeFocused();
+  await expect(one.locator('textarea')).toHaveValue('아직 Rp 0 c');
+  await shot(page, '1-no-typing');
+  const used = lastInboxWrite(INBOX);
+  await page.waitForTimeout(1100);
+  await tid(one, 'reply-no-send').click();
+  await expect(tid(one, 'reply-verdict', 'no')).toContainText('아직 Rp 0 c');
+  expect(verdict(id, 1)).toMatchObject({ bubble: id, n: 1, ok: false, text: '아직 Rp 0 c' });
+  expect(lastInboxWrite(INBOX)).toBeGreaterThan(used); // Kyu 가 답만 눌러도 안 꺼진다
+  await expect(count(page)).toHaveCount(0);
+
+  await open(page);
+  await page.evaluate(() => checkUpdates());
+  await page.evaluate(() => openSentBubbles());
+  await expect(tid(tid(page, 'sent-bubble', id), 'reply-verdict', 'no')).toContainText('아직 Rp 0 c');
+  await page.keyboard.press('Escape');
+
+  okeAdds({ [`replies/${id}/2.json`]: reply(id, 2, { cause: '포인트가 온 뒤에 다시 그리게 고침', before: '2-before.png', after: '2-after.png' }), [`replies/${id}/2-before.png`]: photo, [`replies/${id}/2-after.png`]: photo });
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  await expect(tid(one, 'reply')).toHaveCount(2);
+  await expect(tid(one, 'reply-ok')).toHaveCount(1); // 마지막 응답에만
+  await shot(page, '2-panel');
+  await tid(one, 'reply-ok').click();
+  await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올리는 중');
+  await expect(tid(one, 'reply-state')).toHaveText('해결됨');
+  expect(verdict(id, 2)).toMatchObject({ ok: true, text: null });
+  expect(fs.existsSync(path.join(CHANNEL, 'paths'))).toBe(false); // 정답지로 올리는 것은 D6
+  await shot(page, '2-after-ok');
+});
+
+test('빨강 · 사진 없음 · 사람이 봐야 함 · 도구 문제', async ({ page }) => {
+  const red = newId(), human = newId(), working = newId(), tool = newId();
+  okeAdds({
+    [`bubbles/${red}.json`]: bubble(red), [`replies/${red}/1.json`]: reply(red, 1, RED),
+    [`bubbles/${human}.json`]: bubble(human, { kind: 'change', expected: '이름이 한 줄로' }), [`replies/${human}/1.json`]: reply(human, 1, { color: 'human', compare: 'human', why: '정답이 금액이 아니라 규칙 글이라 기계가 견줄 수 없음' }),
+    [`bubbles/${working}.json`]: bubble(working, { kind: 'tool', step: 19, where: '손님 화면 · 번호 확인', text: '박스를 선택하고 싶었는데 안 됐음.', expected: null }), [`acks/${working}.json`]: { at: 'x' },
+    [`bubbles/${tool}.json`]: bubble(tool, { kind: 'tool', step: 18, where: '손님 화면 · 번호 확인', text: '좁히기가 안 눌림.', expected: null }), [`replies/${tool}/1.json`]: reply(tool, 1, { cause: '버튼이 가려져 있었음', color: null, compare: null, case_id: null, step: null, steps: null, seen: null, code: null, why: '설계심 도구 문제라 다시 걷지 않음' }),
+  });
+  await open(page);
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  const r = tid(page, 'reply-card', red);
+  await expect(tid(r, 'reply-ok')).toBeDisabled();
+  await expect(tid(r, 'reply-result', 'bad')).toContainText('정답과 다름');
+  await expect(tid(r, 'reply-photo', 'before-none')).toContainText('사진 없음');
+  await expect(tid(r, 'reply-photo', 'after-none')).toContainText('지금 값 · Rp 0');
+  const m = tid(page, 'reply-card', human);
+  await expect(tid(m, 'reply-result', 'ask')).toContainText('사람이 봐야 함');
+  await expect(tid(m, 'reply-ok')).toHaveText('✓ 맞아');
+  await expect(tid(tid(page, 'reply-card', working), 'reply-state')).toHaveText('작업 중');
+  await shot(page, '3-red-human-tool');
+  // 도구 문제는 [다시 해보기]만 → 누르면 걷던 화면으로 → 해 본 뒤에 답한다
+  const t = tid(page, 'reply-card', tool);
+  await expect(tid(t, 'reply-ok')).toHaveCount(0);
+  const before = await count(page).textContent();
+  await tid(t, 'reply-retry').click();
+  await expect(tid(page, 'reply-panel')).toHaveCount(0);
+  await openPanel(page);
+  await tid(t, 'reply-ok').click();
+  await expect(tid(t, 'reply-verdict', 'ok')).toContainText('이제 돼요');
+  expect(Number((await count(page).textContent()).match(/\d+/)[0])).toBe(Number(before.match(/\d+/)[0]) - 1);
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'reply-panel')).toHaveCount(0);
+});
+
+test('좁은 자리 — 걷던 길의 말풍선 카드와 옆 칸에서도 넘치지 않는다 · 버튼을 눌러도 걷던 단계가 안 바뀐다', async ({ page }) => {
+  await open(page);
+  await card(page).click();
+  await expect.poll(() => page.evaluate(() => window.__shell_state__.steps.length)).toBe(1);
+  const id = newId();
+  okeAdds({ [`bubbles/${id}.json`]: bubble(id), [`replies/${id}/1.json`]: reply(id, 1) });
+  await page.evaluate((bb) => {
+    window.__shell_state__.bubbles.push({ id: 1, step: 1, text: 'x', targets: [], kind: 'wrong', sent: true, channel_id: bb });
+    return checkUpdates();
+  }, id);
+  await page.evaluate(() => { window.__shell_state__.currentStep = 1; window.render(); });
+  const spots = tid(page, 'replies', id);
+  await expect(spots.first()).toBeVisible();
+  for (const el of await spots.all()) expect(await el.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
+  await shot(page, '4-narrow');
+  await tid(spots.first(), 'reply-no').click();
+  await expect(spots.first().locator('textarea')).toBeFocused();
+  expect(await page.evaluate(() => window.__shell_state__.steps.length)).toBe(1);
+  // [이 경로 직접 다시 걷기] = 물어본 뒤 처음부터
+  await tid(spots.first(), 'reply-walk').click();
+  await expect.poll(() => page.evaluate(() => window.__shell_state__.steps.length)).toBe(0);
+});
+
+test('받아 오기가 "답 없음"이어도 멈추지 않고, 몇 분째인지 보이고, 이어지면 새 답이 온다', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await expect.poll(() => page.evaluate(() => _updateAsking)).toBe(false);
+  let dead = true, asked = 0;
+  await page.route('**/sim/updates', (route) => { asked += 1; return dead ? undefined : route.continue(); });
+  for (let i = 0; i < 8; i++) { await page.clock.runFor(30_000); await page.waitForTimeout(100); }
+  expect(asked).toBeGreaterThan(2);
+  await expect(tid(page, 'reply-late')).toHaveText(/^받아 오지 못함 [2-4]분$/);
+  await shot(page, '5-late');
+  const id = newId();
+  okeAdds({ [`bubbles/${id}.json`]: bubble(id), [`replies/${id}/1.json`]: reply(id, 1) });
+  dead = false;
+  await page.clock.runFor(26_000); // 걸려 있던 요청을 놓는다
+  await tid(page, 'reply-late').click();
+  await expect(tid(page, 'reply-late')).toHaveCount(0);
+  await openPanel(page);
+  await expect(tid(page, 'reply-card', id)).toBeVisible();
+});
+
+test('저장이 안 되면 이유가 보이고 다시 누를 수 있다', async ({ page }) => {
+  const id = newId();
+  okeAdds({ [`bubbles/${id}.json`]: bubble(id), [`replies/${id}/1.json`]: reply(id, 1) });
+  await open(page);
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  const one = tid(page, 'reply-card', id);
+  await page.route('**/sim/verdicts/**', (route) => route.abort());
+  await tid(one, 'reply-ok').click();
+  await expect(tid(one, 'reply-error')).toContainText('저장하지 못했어요');
+  await page.unroute('**/sim/verdicts/**');
+  await tid(one, 'reply-ok').click();
+  await expect(tid(one, 'reply-verdict', 'ok')).toBeVisible();
+});
+
+test('시안 사진 (나란히 보기용)', async ({ page }) => {
+  test.skip(!SHOTS, 'SHOT_DIR 를 줄 때만');
+  for (const n of ['Reply', 'Main']) {
+    await page.goto(pathToFileURL(path.join(MOCK, n + '.static.html')).href);
+    await shot(page, 'mock-' + n);
+  }
+});

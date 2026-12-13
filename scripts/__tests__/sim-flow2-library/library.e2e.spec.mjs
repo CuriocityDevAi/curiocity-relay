@@ -3,9 +3,12 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { lastInboxWrite } from '../../ds-core.mjs';
 import { selectPaths } from '../../../sim/core/replay/select.mjs';
+import { walkAndApprove } from '../sim-replay/walks.mjs';
 
 const CHANNEL = process.env.SIM_CHANNEL_DIR, INBOX = process.env.SIM_INBOX, SHOTS = process.env.SHOT_DIR;
 const git = (...a) => execFileSync('git', ['-c', 'user.name=oke', '-c', 'user.email=oke@test', ...a], { cwd: CHANNEL, stdio: 'pipe' }).toString().trim();
@@ -417,4 +420,96 @@ test('폰: 주소로 열면 폰 폭으로 그려져 읽을 수 있다 · 목록�
   await tid(page, 'path-list-close').click();
   await expect.poll(width).toBe(shell);
   await context.close();
+});
+
+// ─────────────────── M3-1213-Z (D7b 뒤처리) ───────────────────
+const readAt = (rel) => JSON.parse(fs.readFileSync(at(rel), 'utf8'));
+const LINES = 'Subtotal\nIDR 32,000\nTOTAL\nIDR 32,000';
+
+test('여러 줄 값: 줄바꿈 그대로 · 한 줄로 안 붙어 보인다 · Enter 는 줄바꿈, ⌘Enter 는 저장 · 말풍선 글도', async ({ page }) => {
+  await seedAnswers(page, [{ n: 3, values: [SUM, { key: 'pos_receipt_totals', app: 'pos', testid: 'receipt-totals', label_ko: '영수증 합계', assert_type: 'exact', visible: true, expected: LINES }] }]);
+  const value = answer(page, 1).locator('[data-testid-path-answer-value]'), input = tid(page, 'path-answer-input');
+  const edit = () => answer(page, 1).locator('[data-testid-path-answer-edit]').click();
+  expect(await value.evaluate((el) => el.innerText)).toBe(LINES);
+  await edit();
+  await expect(input).toHaveValue(LINES);
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveCount(0);
+  await edit();
+  await shot(page, 'lines-1-edit');
+  await input.press('ControlOrMeta+End');
+  await input.press('Backspace');
+  await input.pressSequentially('5');
+  await tid(page, 'path-answer-save').click();
+  await expect(tid(page, 'path-note')).toHaveText('고쳤어요 · 정답 v1 → v2');
+  const next = LINES.replace(/0$/, '5');
+  expect(readAt('paths/P-val/expected.json').steps[0].values[1].expected).toBe(next);
+  expect(checksOf().spec).toContain(next.replaceAll('\n', '\\n'));
+  await edit();
+  await input.press('ControlOrMeta+End');
+  await input.press('Enter');
+  await input.pressSequentially('Cash');
+  await expect(input).toHaveValue(next + '\nCash');
+  await input.press('ControlOrMeta+Enter');
+  await expect(tid(page, 'path-note')).toHaveText('고쳤어요 · 정답 v2 → v3');
+  expect(readAt('paths/P-val/expected.json').steps[0].values[1].expected).toBe(next + '\nCash');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await value.evaluate((el) => el.innerText)).toBe(next + '\nCash');
+  await value.scrollIntoViewIfNeeded();
+  await shot(page, 'lines-2-phone');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  const two = { ...B[5], text: '첫 줄\n둘째 줄', expected: LINES };
+  put(`bubbles/${B[5].id}.json`, two);
+  put('fails/FC-solved/case.json', { ...readAt('fails/FC-solved/case.json'), bubbles: [two] });
+  git('add', '-A'); git('commit', '-qm', 'lines'); git('push', '-q', 'origin', 'HEAD');
+  await open(page);
+  await failedTab(page);
+  await tid(page, 'path-row', 'FC-solved').click();
+  await tid(page, 'path-bubble-edit', B[5].id).click();
+  await tid(page, 'path-bubble-text').press('ControlOrMeta+End');
+  await tid(page, 'path-bubble-text').pressSequentially('!');
+  await tid(page, 'path-bubble-save').click();
+  await expect(tid(page, 'path-note')).toContainText('고쳤어요');
+  expect(readAt('fails/FC-solved/case.json').bubbles[0]).toMatchObject({ text: '첫 줄\n둘째 줄!', expected: LINES });
+});
+
+test('진짜 앱 한 바퀴: 현금 길 승인 → 영수증 합계를 지웠다 다시 쳐서 저장 → 재생기가 초록', async ({ page }) => {
+  test.skip(!process.env.SIM_OWN_BOOTSTRAP, '스스로 띄운 한 벌에서만 — 남의 DB 를 비우지 않는다');
+  test.setTimeout(600_000);
+  const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+  execFileSync('node', [path.join(ROOT, 'scripts/sim-replay-reset.mjs'), process.env.SIM_OWN_BOOTSTRAP]);
+  const { reply } = await walkAndApprove(page, `http://127.0.0.1:${process.env.SIM_PORT}`, 'cash');
+  expect(reply.ok, JSON.stringify(reply)).toBe(true);
+  const id = reply.path_id, expected = () => readAt(`paths/${id}/expected.json`);
+  const totals = () => expected().steps.flatMap((s) => s.values).filter((v) => v.testid === 'receipt-totals').map((v) => v.expected);
+  const was = totals();
+  expect(was[0]).toContain('\n');
+  await open(page);
+  await tid(page, 'path-row', id).click();
+  const line = tid(page, 'path-answer').filter({ hasText: '영수증 합계' }).first(), input = tid(page, 'path-answer-input');
+  const retype = async (last) => {
+    await line.locator('[data-testid-path-answer-edit]').click();
+    await input.press('ControlOrMeta+End');
+    await input.press('Backspace');
+    await input.pressSequentially(last);
+  };
+  await retype('0'); // 지웠다 다시 치면 = 같은 값 → 저장할 것이 없다
+  await tid(page, 'path-answer-save').click();
+  await expect(tid(page, 'path-edit-error')).toContainText('바뀐 것이 없어요');
+  await tid(page, 'path-answer-cancel').click();
+  await retype('5');
+  await tid(page, 'path-answer-save').click();
+  await expect(tid(page, 'path-note')).toContainText('v1 → v2');
+  expect(totals()[0]).toBe(was[0].replace(/0$/, '5'));
+  await retype('0');
+  await tid(page, 'path-answer-save').click();
+  await expect(tid(page, 'path-note')).toContainText('v2 → v3');
+  expect(totals()).toEqual(was);
+  await shot(page, 'loop-after-edit');
+
+  const out = test.info().outputPath('run');
+  const { stdout } = await promisify(execFile)('bash', ['scripts/sim-replay.sh', '--channel', CHANNEL, '--out', out, '--paths', id], { cwd: ROOT, maxBuffer: 1 << 26 });
+  console.log(stdout.split('\n').filter((l) => /^결과|^\| /.test(l)).join('\n'));
+  expect(JSON.parse(fs.readFileSync(path.join(out, 'result.json'), 'utf8')).rows[0]).toMatchObject({ id, color: 'green' });
 });

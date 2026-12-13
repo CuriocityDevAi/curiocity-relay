@@ -1,1 +1,59 @@
 /* 응답 화면 (D5) — 이 화면만 쓰는 모양. 색은 index.html :root 의 변수를 쓴다. */
+:root { --rp-check-bg:#FFF3C4; --rp-check-border:#C79A00; --rp-check-fg:#5C4500; --rp-shot-bg:#FFFDF5; }
+.rp-count { font-size:13px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--rp-check-bg); border:1px solid var(--rp-check-border); color:var(--rp-check-fg); white-space:nowrap; }
+.rp-late { font-size:12px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--flow-wrong-bg); border:1px solid var(--flow-wrong); color:var(--flow-wrong-fg); white-space:nowrap; }
+/* 머리줄이 두 줄로 접혀 앱 화면이 밀리지 않게 — 제목과 같은 말을 되풀이하는 칸을 비킨다 (시안에는 없는 칸). */
+.hdr:has(.rp-count, .rp-late) .brand-sub { display:none; }
+
+.rp-modal { width:1264px; max-width:calc(100vw - 32px); background:var(--flow-muted-bg); }
+.rp-cols { display:flex; align-items:flex-start; gap:16px; padding:16px 18px; overflow:auto; min-height:0; }
+.rp-col { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:16px; }
+.rp-col:first-child { flex-grow:1.25; }
+.rp-card { background:var(--surface); border:1px solid var(--tl-box-border); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; gap:12px; font-size:13px; overflow-wrap:anywhere; }
+.rp-kind { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--flow-wrong); color:var(--surface); white-space:nowrap; }
+.rp-kind.change { background:var(--flow-pick); } .rp-kind.tool { background:var(--flow-sub); }
+.rp-where { flex:1 1 0; min-width:0; }
+.rp-state { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; background:var(--tl-box-head-bg); color:var(--flow-sub); white-space:nowrap; }
+.rp-state.check { background:var(--rp-check-bg); color:var(--rp-check-fg); } .rp-state.solved { background:var(--flow-want-bg); color:var(--flow-want); }
+.rp-quote { font-size:14px; line-height:1.5; white-space:pre-wrap; }
+
+/* 말풍선 밑 — 옆 칸처럼 좁은 자리에도 들어가므로 자기 폭을 보고 접는다. */
+.rp { container-type:inline-size; cursor:default; text-align:left; white-space:normal; }
+.rp-stack { display:flex; flex-direction:column; gap:10px; }
+.rp-reply { border:1px solid var(--color-border); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:12px; font-size:13px; line-height:1.5; color:var(--color-fg); background:var(--surface); overflow-wrap:anywhere; }
+.rp-reply.waiting { border:2px solid var(--flow-pick); }
+.rp-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.rp-card > .rp-head { flex-wrap:nowrap; }
+.rp-n { color:var(--flow-pick); }
+.rp-result { font-size:12px; color:var(--flow-sub); }
+.rp-result.ok { color:var(--flow-want); } .rp-result.bad { color:var(--flow-wrong-fg); } .rp-result.ask { color:var(--flow-change); }
+.rp-photos { display:flex; gap:14px; align-items:stretch; }
+.rp-side { flex:1 1 0; min-width:0; box-sizing:border-box; background:var(--rp-shot-bg); border:1px solid var(--tl-box-border); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+.rp-cap { font-size:12px; font-weight:700; color:var(--flow-sub); }
+.rp-side.ok .rp-cap { color:var(--flow-want); } .rp-side.bad .rp-cap { color:var(--flow-wrong-fg); } .rp-side.ask .rp-cap { color:var(--flow-change); }
+.rp-shot { display:block; width:100%; padding:0; border:2px solid var(--color-border); border-radius:8px; overflow:hidden; background:var(--surface); cursor:zoom-in; }
+.rp-side.ok .rp-shot { border-color:var(--flow-want-border); } .rp-side.bad .rp-shot { border-color:var(--flow-wrong); }
+.rp-shot img { display:block; width:100%; max-height:320px; object-fit:contain; }
+.rp-noshot { flex:1 1 auto; min-height:64px; display:flex; align-items:center; justify-content:center; border-radius:8px; background:var(--tl-box-head-bg); font-size:12px; color:var(--flow-sub); }
+.rp-value { font-weight:700; }
+.rp-arrow { display:flex; align-items:center; font-size:20px; color:var(--flow-sub); }
+.rp-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; } .rp-gap { flex:1 1 0; }
+.rp-btn { font-size:14px; font-weight:700; padding:10px 16px; border:1px solid var(--color-border); border-radius:8px; background:var(--surface); color:var(--color-fg); }
+.rp-btn.yes { background:var(--flow-want-border); border-color:var(--flow-want); color:var(--surface); }
+.rp-btn.no { border-color:var(--flow-wrong-fg); color:var(--flow-wrong-fg); }
+.rp-btn.small { font-size:13px; font-weight:400; padding:8px 12px; }
+.rp-btn:disabled { opacity:.45; cursor:not-allowed; }
+.rp-more { display:flex; gap:10px; align-items:flex-end; }
+.rp-text { flex:1 1 0; min-width:0; box-sizing:border-box; font-size:14px; line-height:1.5; padding:8px 10px; border:1px solid var(--color-border); border-radius:8px; resize:vertical; }
+.rp-note { font-size:12px; color:var(--flow-sub); }
+.rp-error { font-size:13px; font-weight:600; color:var(--flow-wrong-fg); }
+.rp-done { padding:10px 12px; border-radius:8px; background:var(--flow-want-bg); color:var(--flow-want); } .rp-done.no { background:var(--flow-wrong-bg); color:var(--flow-wrong-fg); }
+.rp-said { color:var(--color-fg); white-space:pre-wrap; }
+@container (max-width:460px) {
+  .rp-reply { padding:10px; gap:8px; }
+  .rp-photos, .rp-more { flex-direction:column; align-items:stretch; gap:8px; }
+  .rp-more .rp-text { flex:none; width:100%; }
+  .rp-arrow { justify-content:center; transform:rotate(90deg); }
+  .rp-btn { flex:1 1 100%; font-size:13px; padding:8px 10px; } .rp-gap { display:none; }
+}
+@media (max-width:1000px) { .rp-cols { flex-direction:column; align-items:stretch; } .rp-col { flex:none; } }

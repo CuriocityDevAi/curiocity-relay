@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { hasPhone, hidePhones } from '../replay/material.mjs';
+import { hidePhones } from '../replay/material.mjs';
 
 /** 모양이 틀려서 올리지 않음. 글 한 줄이 이유다. */
 export class Refusal extends Error {}
@@ -20,10 +20,11 @@ const PHOTO_MAX = 5 * 1024 * 1024, HTML_MAX = 10 * 1024 * 1024;
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 // ── 글 · 번호 ────────────────────────────────────────────────────────────────
-// 같이 쓰는 hasPhone 은 글자에 붙은 숫자를 id 로 보고 넘긴다. 여기는 올라가기 전 마지막 문이라, 검사용 사본을 고르게 편 뒤에 묻는다. 올리는 글은 안 바꾼다.
+// 같이 쓰는 hidePhones 는 글자에 붙은 숫자를 id 로 보고 넘긴다. 여기는 올라가기 전 마지막 문이라, 검사용 사본을 고르게 편 뒤에 묻는다. 올리는 글은 안 바꾼다.
 const ENTITY = { __proto__: null, nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', ndash: '-', mdash: '-', hyphen: '-', dash: '-', minus: '-', shy: '', zwnj: '', zwj: '', period: '.', lpar: '(', rpar: ')', plus: '+', sol: '/', lowbar: '_', comma: ',', middot: '·' };
 const charOf = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
 const flatten = (text) => String(text)
+  .replace(/%(20|2[89bde])/gi, (_, hex) => charOf(parseInt(hex, 16))) // 주소 글자: 공백 ( ) + - .
   .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));?/gi, (_, hex, dec) => charOf(hex ? parseInt(hex, 16) : Number(dec)))
   .replace(/&([a-z]+);/gi, (t, name) => ENTITY[name.toLowerCase()] ?? t)
   .normalize('NFKC').replace(/[\p{Cf}\ufe0f\u20e3]/gu, '') // 전각 → 보통 글자 · 폭 없는 글자 빼기
@@ -34,11 +35,27 @@ const flatten = (text) => String(text)
   .replace(/(?<=\p{L})(?<![a-z])(?=\d)|(?<=\d)(?=\p{L})/giu, ' ')
   .replace(/(?<=[a-z])(?=(?:62|0)[ ().-]{0,3}8|8\d\d(?:[ .-]?\d{3,5}){2})/gi, ' ') // WA0812… (v8-20261213 같은 판 이름은 아니다)
   .replace(/(?<=\d[.,-])(?<!(?<!\d)0\.)(?=(?:62|0)8\d{6})/g, ' ') // 1.08… · 번호,번호 (0.08… 은 소수)
+  .replace(/(?<=\d[.,])(?<!(?<![\d-])20\d\d[.,])(?=(?:62|0)8\d{1,2}[ .-]\d{3,4}[ .-]?\d{3,5}|8\d\d[ -]\d{4}[ -]\d{3,5})/g, ' ') // 1.0812-… · 이름,2,0812 …
   .replace(/(?<=\d{4}[.,])(?<!(?<![\d-])20\d\d[.,])(?=\d)/g, ' '); // 번호,2 (2026.08.12 는 날짜)
+
+// 나란히 쓴 금액 · 시각 · 날짜는 숫자만 이으면 번호처럼 보인다 (8.000 - 12.000 · 08.00 - 21.00). 번호로 잡힌 자리 전체가 아래 꼴일 때만 놓아준다.
+//   번호를 같은 꼴로 적은 것과 가르려고, 금액은 00 으로 끝나거나 앞자리가 서로 같아야 하고(82.325 - 82.300), 시각을 셋 이상 잇거나 뒤에 수량을 붙이려면 첫 시각이 정각 · 반이어야 한다(0800 · 0830 으로 시작하는 휴대폰은 없다).
+const SEP = '[\\s()\\-\\u2010-\\u2015]{1,3}', MM = '(?:0[1-9]|1[0-2])', DD = '(?:0[1-9]|[12]\\d|3[01])', HOUR = '(?:[01]?\\d|2[0-4])[.:]';
+const TIME = `${HOUR}[0-5]\\d`, ROUND = `[1-9]\\d{0,2}(?:[.,]\\d{3})*[.,]\\d00`;
+const SURE = `(?:${ROUND}|202\\d(?:-${MM}-|\\.${MM}\\.)${DD}|${DD}(?:-${MM}-|\\.${MM}\\.)202\\d|${HOUR}[03]0)(?![.,:]?\\d)`;
+const ORDINARY = new RegExp(`(?<![\\d+]|\\d[.,:-])(?:${SURE}(?:${SEP}(?:${SURE}|${TIME}(?![.,:]?\\d)))*(?:[\\s(]{1,2}\\d{1,2}(?![\\s().\\-\\u2010-\\u2015]{0,3}\\d))?|${TIME}${SEP}${TIME}|([1-9]\\d{0,2})[.,]\\d{3}${SEP}\\1[.,]\\d{3})(?![.,:]?\\d)`, 'g');
+/** hidePhones 와 같되 금액 · 시각 · 날짜만으로 된 자리는 되돌린다. hidePhones 는 숫자 하나를 • 하나로 바꾸므로 자리가 그대로다. */
+function hide(text) {
+  const raw = String(text), hidden = hidePhones(raw);
+  if (hidden === raw) return raw;
+  const fine = [...raw.matchAll(ORDINARY)].map((m) => [m.index, m.index + m[0].length]);
+  if (!fine.length) return hidden;
+  return hidden.replace(/•(?:[\s().\-‐-―]{0,3}•)*/g, (t, at) => (fine.some(([from, to]) => from <= at && at + t.length <= to) ? raw.slice(at, at + t.length) : t));
+}
 /** 번호가 있으면 가린 글, 없으면 그대로. 오류 글을 찍기 전에 부른다. */
 export function maskPhones(text) {
-  const once = hidePhones(text), flat = flatten(once); // 원래 글도 먼저 본다 — 같이 쓰는 검사가 잡는 것은 여기서도 늘 잡힌다
-  return hasPhone(flat) ? hidePhones(flat) : once;
+  const once = hide(text), flat = flatten(once), hidden = hide(flat); // 원래 글도 먼저 본다 — 편 글에서만 사라지는 번호가 없게
+  return hidden === flat ? once : hidden;
 }
 function noPhone(what, text) {
   const masked = maskPhones(text);

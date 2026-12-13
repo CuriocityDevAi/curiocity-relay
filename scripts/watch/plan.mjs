@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { waitingOnErrors } from './held-conditions.mjs';
 
 export const PLAN_REL = 'ledger/plan.json';
 export const PLAN_HUBS = ['m0', 'm1', 'm2', 'm3', 'r0', 'oke', 'unassigned'];
@@ -41,6 +42,7 @@ export function validatePlan(p) {
     if (!Array.isArray(h?.req_ids)) errs.push(`held[${i}].req_ids 배열 필요`);
     if (h?.urgent_at != null && !isIso(h.urgent_at)) errs.push(`held[${i}].urgent_at ISO 시각`);
     if (h?.expected_min != null && !(h.expected_min > 0)) errs.push(`held[${i}].expected_min 양수`);
+    for (const e of waitingOnErrors(h?.waiting_on)) errs.push(`held[${i}].${e}`);
   });
   (Array.isArray(p.changes) ? p.changes : []).forEach((c, i) => {
     if (!isIso(c?.at)) errs.push(`changes[${i}].at ISO 시각`);
@@ -76,6 +78,15 @@ function normalize(p) {
   return out;
 }
 
+/** 꼴이 틀린 항목은 화면에서 뺀다(고치지 않고 숨김 · M2-1213-AA). 파일에 다시 쓰는 applyRequests 는 이 길을 타지 않는다. */
+function dropInvalid(p, errs) {
+  const bad = new Set(errs.map((e) => /^(held|changes|kyu_todo)\[\d+\]/.exec(e)?.[0]).filter(Boolean));
+  const out = { ...p, invalidCount: bad.size };
+  for (const k of ['held', 'changes', 'kyu_todo']) if (Array.isArray(p?.[k])) out[k] = p[k].filter((_, i) => !bad.has(`${k}[${i}]`));
+  if (errs.some((e) => e.startsWith('basis'))) out.basis = null;
+  return out;
+}
+
 const parse = (text) => { try { return { plan: JSON.parse(text) }; } catch (e) { return { error: `plan.json 읽기 실패: ${e.message}` }; } };
 
 /**
@@ -94,7 +105,8 @@ export function readPlan(repoRoot, { gitShow = defaultGitShow } = {}) {
   if (g) { const r = parse(g); if (r.plan) cands.push(r.plan); }
   if (!cands.length) return { plan: emptyPlan(), errors: errors.length ? errors : ['plan.json 없음 — 오케 계획 미작성'] };
   cands.sort((a, b) => (Date.parse(b?.updated_at) || 0) - (Date.parse(a?.updated_at) || 0));
-  return { plan: normalize(cands[0]), errors: [...errors, ...validatePlan(cands[0])] };
+  const bad = validatePlan(cands[0]);
+  return { plan: normalize(dropInvalid(cands[0], bad)), errors: [...errors, ...bad] };
 }
 
 function defaultGitShow(repoRoot) {

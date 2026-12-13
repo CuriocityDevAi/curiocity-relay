@@ -9,6 +9,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { latestBlockedEventName, parseBlockedEvent, parseInstallTarget, sha256 } from '../lib/self-update.mjs';
 import { isClosed } from './closed-states.mjs';
+import { resolveHeld } from './held-conditions.mjs';
+import { KYU_EVENTS_REL, parseKyuEvents } from './kyu-todo.mjs';
+import { PLAN_REL } from './plan.mjs';
 import { gitCatFileBatch } from './sources-git.mjs';
 
 const QUEUE_RE = /^queue\/(m[0-3]|r0)\/([A-Z]\d-\d{4}-[A-Z]+)\.md$/;
@@ -32,6 +35,12 @@ export function firstKyuQuote(text) {
 function shallowShas(repoRoot, git) {
   const p = git(['rev-parse', '--git-path', 'shallow']).trim();
   try { return new Set(readFileSync(resolve(repoRoot, p), 'utf8').split('\n').filter(Boolean)); } catch { return new Set(); }
+}
+
+/** plan.json 을 마지막으로 고친 커밋 시각. 얕은 clone 의 끝 커밋이면 진짜 시각을 모르므로 null. */
+function planCommitAt(git, shallow) {
+  const [sha, iso] = git(['log', '-1', '--format=%H %cI', REF, '--', PLAN_REL]).trim().split(' ');
+  return iso && !shallow.has(sha) ? iso : null;
 }
 
 let _cache = { key: '', facts: null };
@@ -68,7 +77,8 @@ export function readRelayFacts(repoRoot, { git = gitRead(repoRoot) } = {}) {
   const ev = latestBlockedEventName(git(['ls-tree', '--name-only', REF, 'events/']).split('\n'));
   const blocked = ev ? parseBlockedEvent(ev, git(['show', `${REF}:events/${ev}`])) : null;
 
-  const facts = { queueAdds, queueAt: git(['log', '-1', '--format=%cI', REF, '--', 'queue/']).trim() || null, mergedIds, runner, blocked };
+  const facts = { queueAdds, queueAt: git(['log', '-1', '--format=%cI', REF, '--', 'queue/']).trim() || null, mergedIds, runner, blocked,
+    planAt: planCommitAt(git, shallow), kyuEvents: parseKyuEvents(git(['show', `${REF}:${KYU_EVENTS_REL}`])) };
   _cache = { key, facts };
   return facts;
 }
@@ -89,16 +99,35 @@ export function hideClosedTodos(plan, reqs) {
 }
 
 /**
- * 오케 보유가 기다리는 ID 가 모두 끝났으면 met=true.
- * "머지" 를 기다리면 머지된 것만 인정. Kyu 의 행동도 같이 기다리는 줄은 ID 만으로 판단할 수 없어 건드리지 않는다.
+ * 오케 보유가 기다리는 조건이 모두 끝났으면 met=true (계획 대조 스크립트용 · PR 조회 없음).
+ * 판정 규칙은 tower 화면과 같은 held-conditions.mjs 하나를 쓴다.
  */
 export function markMetConditions(plan, { isDone, mergedIds }) {
-  const met = (w) => {
-    const ids = String(w || '').match(ID_RE);
-    if (!ids || /Kyu|실기/i.test(w)) return false;
-    return ids.every((id) => mergedIds.has(id) || (!w.includes('머지') && isDone(id)));
-  };
-  return { ...plan, held: plan.held.map((h) => (met(h.waiting_for) ? { ...h, met: true } : h)) };
+  return resolveHeld(plan, { nowMs: 0, taskState: (id) => (isDone(id) ? 'done' : null), mergedIds });
+}
+
+export const HAND_HIDE_MIN = 60; // 손 기록은 이보다 오래되면 내용을 보이지 않는다
+
+/** 손 기록의 나이(분). 커밋 시각이 1차 — 손으로 적은 updated_at 은 미래이거나 안 고쳐질 수 있다. 모르면 null. */
+export function handAgeMin(plan, planAt, nowMs) {
+  const ms = Date.parse(planAt || '') || Date.parse(plan.updated_at || '');
+  return Number.isFinite(ms) && ms <= nowMs + 60_000 ? Math.max(0, Math.floor((nowMs - ms) / 60_000)) : null;
+}
+
+/** 낡았거나 나이를 모르는 손 기록은 비운다. Kyu 의 p·x 요청과 queue 에서 계산한 줄은 이 뒤에 합쳐지므로 남는다. */
+export function hideStaleHand(plan, ageMin) {
+  if (ageMin != null && ageMin <= HAND_HIDE_MIN) return { plan, hidden: false };
+  return { plan: { ...plan, basis: null, held: [], changes: [], kyu_todo: [], next: [] }, hidden: true };
+}
+
+/** 손으로 적은 변경 시각 → 발부는 queue 커밋 시각으로 바꾸고, 아직 오지 않은 시각은 지금으로 당긴다. */
+export function trustChangeTimes(plan, queueAdds, nowMs) {
+  const at = new Map(queueAdds.map((q) => [q.id, q.at]));
+  return { ...plan, changes: plan.changes.map((c) => {
+    if (c.auto) return c;
+    if ((c.kind === 'dispatch' || c.kind === 'new') && at.has(c.item)) return { ...c, at: at.get(c.item) };
+    return Date.parse(c.at) > nowMs ? { ...c, at: new Date(nowMs).toISOString() } : c;
+  }) };
 }
 
 /** 마지막 queue 커밋 뒤로 plan.json 을 안 고쳤으면 갱신 안 된 분, 아니면 null. */

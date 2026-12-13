@@ -233,6 +233,21 @@ const CHECK_WORDS = { visible: '보이면 통과', truthy: '보이면 통과', a
 const focusSoon = (id) => setTimeout(() => document.getElementById(id)?.focus(), 0);
 const libError = (text) => (text ? h('div', { class: 'unsent-confirm-error', role: 'alert', 'data-testid-path-edit-error': '1' }, text) : null);
 
+// 고치는 칸은 늘 여러 줄 칸이다 — 한 줄 칸(<input>)은 영수증 합계 같은 값의 줄바꿈을 말없이 지운다 (M3-1213-Z).
+// Enter = 한 줄 값(oneLine)이면 저장, 줄바꿈이 있는 값이면 줄바꿈. ⌘/Ctrl+Enter = 늘 저장.
+function editField(edit, name, { cls = '', oneLine = false, save, ...attrs }) {
+  const many = () => edit[name].includes('\n');
+  return h('textarea', {
+    ...attrs, class: 'pl-input ' + cls, rows: String(edit[name].split('\n').length), value: edit[name], disabled: edit.busy, autocomplete: 'off',
+    onInput: (e) => { edit[name] = e.target.value; e.target.rows = edit[name].split('\n').length; },
+    onKeydown: (e) => {
+      if (e.key !== 'Enter' || e.isComposing || !(e.metaKey || e.ctrlKey || (oneLine && !e.shiftKey && !many()))) return;
+      e.preventDefault();
+      save();
+    },
+  });
+}
+
 // 정답지 — 단계별 정답 값 (고치기 · 빼기)
 function renderAnswers(row, answers) {
   const url = '/sim/paths/path/' + encodeURIComponent(row.id) + '/answers/edit';
@@ -243,10 +258,8 @@ function renderAnswers(row, answers) {
     return h('div', { class: 'pl-answer', 'data-testid-path-answer': String(i) }, [
       h('div', { class: 'pl-a-step' }, bySteps(v)),
       h('div', { class: 'pl-a-item' }, v.label + ' · ' + laneLabel(v.app)),
-      edit ? h('input', {
-        id: 'pl-answer-input', class: 'pl-input want', type: 'text', value: edit.value, 'aria-label': v.label + ' 정답 값', disabled: edit.busy, autocomplete: 'off', 'data-testid-path-answer-input': '1',
-        onInput: (e) => { edit.value = e.target.value; },
-        onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) save(); },
+      edit ? editField(edit, 'value', {
+        id: 'pl-answer-input', cls: 'want', oneLine: true, save, 'aria-label': v.label + ' 정답 값', 'data-testid-path-answer-input': '1',
       }) : h('div', { class: 'pl-a-value', 'data-testid-path-answer-value': '1' }, CHECK_WORDS[v.check] ?? v.value),
       answers.void ? null : h('div', { class: 'pl-a-acts' }, edit ? [
         h('button', { class: 'pl-btn go', disabled: edit.busy, 'data-testid-path-answer-save': '1', onClick: save }, edit.busy ? '저장 중…' : '저장'),
@@ -271,7 +284,8 @@ function renderAnswers(row, answers) {
 // 오답지 — 말풍선 글 · 나와야 하는 값 · 종류
 function renderBubbleForm(b, edit) {
   const field = (id, label, node) => h('div', { class: 'pl-field' }, [h('label', { for: id, class: id === 'pl-b-expected' ? 'want' : '' }, label), node]);
-  const input = (id, name, cls) => h('input', { id, class: 'pl-input ' + cls, type: 'text', value: edit[name], disabled: edit.busy, autocomplete: 'off', ['data-testid-path-bubble-' + name]: '1', onInput: (e) => { edit[name] = e.target.value; } });
+  const save = () => saveEdit('/sim/paths/bubble/' + b.id + '/edit', { text: edit.text, expected: edit.expected, kind: edit.kind, revision: edit.revision }, '고쳤어요 · 오케에게 새 판으로 보냈어요');
+  const input = (id, name, cls) => editField(edit, name, { id, cls, save, ['data-testid-path-bubble-' + name]: '1' });
   return h('div', { class: 'pl-form', 'data-testid-path-bubble-form': b.id }, [
     h('div', { class: 'pl-form-head' }, [b.step ? '단계 ' + b.step : null, b.where || whereOf(b.targets)].filter(Boolean).join(' · ')),
     field('pl-b-text', '무엇이 이상해', input('pl-b-text', 'text', '')),
@@ -281,7 +295,7 @@ function renderBubbleForm(b, edit) {
     libError(edit.error),
     h('div', { class: 'pl-form-acts' }, [
       h('button', { class: 'pl-btn', disabled: edit.busy, 'data-testid-path-bubble-cancel': '1', onClick: () => { libEdit = null; render(); } }, '취소'),
-      h('button', { class: 'pl-btn go', disabled: edit.busy, 'data-testid-path-bubble-save': '1', onClick: () => saveEdit('/sim/paths/bubble/' + b.id + '/edit', { text: edit.text, expected: edit.expected, kind: edit.kind, revision: edit.revision }, '고쳤어요 · 오케에게 새 판으로 보냈어요') }, edit.busy ? '저장 중…' : '고친 내용 저장'),
+      h('button', { class: 'pl-btn go', disabled: edit.busy, 'data-testid-path-bubble-save': '1', onClick: save }, edit.busy ? '저장 중…' : '고친 내용 저장'),
     ]),
   ]);
 }
@@ -350,7 +364,7 @@ function renderPathDetail({ row, loading, rec }) {
 // 정답지 줄: 자동 테스트에 쓰는 중 · 마지막 실행
 function runLine(row) {
   const run = row.last_run;
-  const last = !run ? '마지막 실행 기록 없음' : '마지막 실행 ' + (run.result === 'pass' ? '통과' : '실패') + ' · ' + whenWib(run.at) + (run.before_change ? ' (정답을 고치기 전)' : '');
+  const last = !run ? '이 컴퓨터에서는 아직 안 돌려 봄' : '마지막 실행 ' + (run.result === 'pass' ? '통과' : '실패') + ' · ' + whenWib(run.at) + (run.before_change ? ' (정답을 고치기 전)' : '');
   return (row.tested ? '자동 테스트에 쓰는 중 · ' : '') + last;
 }
 
