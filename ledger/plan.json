@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T23:05:00+07:00",
+ "updated_at": "2026-12-13T23:20:00+07:00",
  "basis": {
   "text": "19:48 틱 — **머지 3건**: relay #277(명령 정리 · cmds · air status · c040c65 · M0-1213-Z APPROVE) · #279(설계심 D4 답 올리는 명령 · 58f6e8b · M2-1213-AG APPROVE) · #281(설계심 D7a 목록 지우기 · 614dd72 · M3-1213-W APPROVE). 발부: M3-1213-X(D7b 목록 고치기 + D7a nit) · M0-1213-AB(D4 번호 검사 뒤처리). Kyu 에게 맥북프로 설치 1단계(미리 보기) 안내. 19:32 틱 — **relay #280 머지(설계심 D13 · R0-1213-AT APPROVE)**. 설계심 묶음 B 셋 모두 착지: D5 응답 화면(#282 · M0-1213-AA) → 리뷰 R0-1213-AV · D7a 목록 지우기(#281 · M2-1213-AF) → 리뷰 M3-1213-W · D2 오답지 재료(#283 · M3-1213-V) → 리뷰 R0-1213-AU. #579 옛 시험 맞춤 착지(M1-1213-AD · head 95d1cc1 · 정상 손님이 막힌 것 없음 · 기대값 안 바꿈) → 3번째 리뷰 R0-1213-AW(서버에 직접 요청해야 하는 길은 blocker 아님 · 남은 길 표로). M0 = #277 재확인 중. 19:16 틱 — relay #274 재리뷰 CHANGES(R0-1213-AS · 앞 blocker 2개 닫힘 · 새 blocker: 내보낸 파일에 CI 큐 · 바뀐 순서 · 보관함이 없음 = Kyu '가감하지 않고 그대로'와 다름 · #275",
   "kyu_quote": "응 빨간색 변하는거 넣어줘 그리고 각 항목을 눌렀을때 자세히 상세화면 보여주고 스와이프 하면 전 화면으로 가는 기능이 있어야해",
@@ -222,7 +222,7 @@
    "title": "storeport #582 머지(손님 화면 Earn 카드 숨김 · 5초 유지)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:00 에 12분째) · 초록이면 머지 · #583 은 그 뒤 차례",
+   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:17 에 32분째) · 초록이면 머지 · #583 은 그 뒤 차례",
    "req_ids": [],
    "kyu_quote": "5. 가(카드를 숨긴다)",
    "wait_kind": "task",
@@ -242,7 +242,7 @@
    "title": "storeport #583 머지(마감 직전 결제 손님 여유)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:00 에 12분째) · 초록이면 머지 · #583 은 그 뒤 차례",
+   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:17 에 32분째) · 초록이면 머지 · #583 은 그 뒤 차례",
    "req_ids": [],
    "kyu_quote": "6. 여유를 준다",
    "wait_kind": "task",
@@ -262,11 +262,11 @@
    "title": "storeport #584 머지(떠난 주문은 다시 띄워도 PIN) → relay #293(명세서)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "R0-1213-BC 리뷰 APPROVE + CI 초록이면",
+   "waiting_for": "리뷰 CHANGES(QR 결제 대기 주문이 둘 겹치면 떠난 주문에 PIN 없이 쌓임) — M0-1213-AK 가 고치고 재리뷰 APPROVE + CI 초록이면",
    "req_ids": [],
    "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음",
    "wait_kind": "task",
-   "after": "R0-1213-BC 리뷰(storeport #584)"
+   "after": "M0-1213-AK(#584 blocker 고침)"
   },
   {
    "title": "예약 주문: 잔금 받을 때 손님 화면에 다시 뜨게 + 떠 있는 동안 10분 · 다른 날 규칙 없이 PIN 없이 할지",
@@ -286,7 +286,7 @@
    "req_ids": [],
    "kyu_quote": "",
    "wait_kind": "task",
-   "after": "R0-1213-BC 리뷰(storeport #584)"
+   "after": "M0-1213-AK(#584 blocker 고침)"
   },
   {
    "title": "relay #291 머지(설계심 D8 제안 쌓기)",
@@ -302,11 +302,11 @@
    "title": "relay #294 머지(설계심 서버가 깨진 주소에 꺼지지 않게)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "R0 가 비면 리뷰(R0-1213-BC 뒤)",
+   "waiting_for": "R0-1213-BD 리뷰 APPROVE 면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "R0 리뷰(relay #294)"
+   "after": "R0-1213-BD 리뷰(relay #294)"
   },
   {
    "title": "맥북프로 · Air 에서 설치 줄을 한 번 더 돌려 hub live 넣기",
@@ -366,15 +366,6 @@
    "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지."
   },
   {
-   "at": "2026-12-13T20:35:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AG · relay #286 리뷰 — 설계심 D7b",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
    "at": "2026-12-13T20:50:00+07:00",
    "hub": "m1",
    "item": "relay #284 되돌아옴 — 고치기 전에도 맞았는데 \"고쳐짐\"으로 적는 길(M0-1213-AC 리뷰 CHANGES)",
@@ -391,15 +382,6 @@
    "to": "발부",
    "kind": "up",
    "kyu_quote": "5. 가(카드를 숨긴다)"
-  },
-  {
-   "at": "2026-12-13T20:50:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AH · #284 blocker + [화면 전체] 말풍선 금액 빨강 고치기",
-   "from": "대기",
-   "to": "발부(AG 뒤)",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
   },
   {
    "at": "2026-12-13T21:05:00+07:00",
@@ -683,6 +665,26 @@
    "to": "발부",
    "kind": "dispatch",
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "origin": "review"
+  },
+  {
+   "at": "2026-12-13T23:20:00+07:00",
+   "hub": "m0",
+   "item": "storeport #584 되돌아옴 — QR 결제 대기 주문이 둘 겹치면 떠난 주문에 PIN 없이 쌓임(R0-1213-BC) → M0-1213-AK",
+   "from": "리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-13T23:20:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BD · relay #294 리뷰(설계심 서버 깨진 주소)",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "",
    "origin": "review"
   }
  ],
