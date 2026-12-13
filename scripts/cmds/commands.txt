@@ -14,6 +14,7 @@ hub m1     | mbp air               | M1 화면 보기
 hub m2     | mbp air               | M2 화면 보기
 hub m3     | mbp air               | M3 화면 보기
 hub r0     | mbp air               | R0 화면 보기
+hub live   | mbp air               | 허브에 끼어들기: hub live m1 (치는 글자가 들어감)
 tower      | mbp air imac          | 전체 작업 현황판
 ds on      | mbp air telegram      | 설계심 켜기 (보통 2~3분)
 ds off     | mbp air telegram      | 설계심 끄기
