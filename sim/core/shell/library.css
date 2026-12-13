@@ -38,7 +38,8 @@
 @media (max-width:820px) {
   .ap-modal.pl-modal { padding:12px; }
   .pl-left { flex:1 1 0; max-width:none; }
-  .pl-right, .has-detail .pl-left { display:none; }
+  .pl-right, .has-detail .pl-left, .has-detail .pl-search, .has-detail .pl-search-label { display:none; }
+  .has-detail .pl-head .end-btn { margin-left:auto; }
   .has-detail .pl-right { display:block; padding:12px; }
   .pl-back { display:inline-block; }
   .pl-detail-head { flex-wrap:wrap; }

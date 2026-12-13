@@ -69,13 +69,18 @@ const whenWib = (at) => { if (!at) return '—'; const d = jakarta(at); return `
 // 흐름 요약이 없는 옛 기록은 화면 id 를 이름으로 바꿔 보여 준다.
 const rowFlow = (row) => row.flow || String(row.name ?? row.id).split(' → ').map((id) => mapScreens().find((s) => s.id === id)?.name ?? id).join(' → ');
 
-// 찾기 = 친 낱말이 모두 들어 있는 줄. 날짜는 12-13 · 12/13 · 12.13 · 2026-12-13 · 12월 13일 모두 된다.
+// 찾기 = 친 낱말이 모두 들어 있는 줄. 날짜는 12-13 · 12/13 · 12.13 · 2026-12-13 · 12월 13일 모두 된다 (12월 1일이 12월 11일에 걸리지 않게 수로 견준다).
+const SEARCH_DATE = /^(?:(\d{4})[-/.])?(\d{1,2})[-/.월](\d{1,2})일?$/;
 function rowMatches(row, query) {
   const plain = (t) => String(t ?? '').normalize('NFC').toLowerCase();
   const d = row.at ? jakarta(row.at) : null;
-  const dates = d ? [`${d.year}-${d.month}-${d.day}`, `${d.month}/${d.day}`, `${d.month}.${d.day}`, `${+d.month}-${+d.day}`, `${+d.month}/${+d.day}`, `${+d.month}.${+d.day}`, `${+d.month}월 ${+d.day}일`, `${d.hour}:${d.minute}`] : [];
-  const text = plain([rowFlow(row), row.name, row.words, ...dates].join('\n'));
-  return plain(query).split(/\s+/).filter(Boolean).every((w) => text.includes(w));
+  const text = plain([rowFlow(row), row.name, row.words].join('\n'));
+  const when = d ? `${d.year}-${d.month}-${d.day} ${+d.month}월 ${+d.day}일 ${d.hour}:${d.minute}` : '';
+  return plain(query).replace(/(\d월)\s+(?=\d)/g, '$1').split(/\s+/).filter(Boolean).every((w) => {
+    if (text.includes(w)) return true;
+    const m = SEARCH_DATE.exec(w);
+    return m ? !!d && (!m[1] || m[1] === d.year) && +m[2] === +d.month && +m[3] === +d.day : when.includes(w);
+  });
 }
 
 // 저장소 말풍선(옛 모양 포함)을 화면용으로.
@@ -118,7 +123,7 @@ function renderPathRow(row, list) {
     h('span', { class: 'pl-pills' }, [
       failed && row.wrong ? h('span', { class: 'pl-state wrong' }, '틀림 ' + row.wrong) : null,
       h('span', { class: 'pl-state ' + (failed ? row.state : 'pass'), 'data-testid-path-state': failed ? row.state : 'approved' }, failed ? FAIL_STATES[row.state] ?? row.state : '통과 확정'),
-      row.replay_gaps?.length ? h('span', { class: 'pl-meta', 'data-testid-path-no-replay': row.id, title: row.replay_gaps.join(' · ') }, '재생 불가 · 다시 승인 필요') : null,
+      row.replay_gaps?.length ? h('span', { class: 'pl-meta', 'data-testid-path-no-replay': row.id, title: row.replay_gaps.join(' · ') }, failed ? '재생 불가' : '재생 불가 · 다시 승인 필요') : null,
     ]),
   ]);
 }

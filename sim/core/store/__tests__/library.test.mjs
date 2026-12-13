@@ -15,7 +15,7 @@ const has = (...p) => fs.existsSync(at(...p));
 const put = (rel, data) => { fs.mkdirSync(path.dirname(at(rel)), { recursive: true }); fs.writeFileSync(at(rel), JSON.stringify(data)); };
 const json = (...p) => JSON.parse(fs.readFileSync(at(...p), 'utf8'));
 const remote = () => git(bare, 'ls-tree', '-r', '--name-only', 'main').split('\n');
-const TRACE = [{ n: 1, app: 'pos', testid: 'pay', label: 'Checkout' }, { n: 2, app: 'cd', label: '7', private: 'phone' }];
+const TRACE = [{ n: 1, app: 'a', testid: 'pay', label: 'Buy now' }, { n: 2, app: 'b', label: '7', private: 'phone' }];
 let channel, lib, selectPaths;
 
 before(async () => {
@@ -114,7 +114,7 @@ it('말풍선 하나만 지우면 경로는 남고 그 말풍선만 빠진다 ·
 
 it('찾을 글 = 말풍선 · 정답 · 버튼. 가린 번호 자리는 안 들어간다', async () => {
   const { id } = await fail('포인트가 안 나와');
-  assert.deepEqual(row(id).words.split('\n'), ['포인트가 안 나와', 'Rp 10', 'Checkout']);
+  assert.deepEqual(row(id).words.split('\n'), ['포인트가 안 나와', 'Rp 10', 'Buy now']);
 });
 
 it('이상한 번호로는 아무것도 안 지운다', async () => {
