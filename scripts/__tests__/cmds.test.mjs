@@ -102,6 +102,54 @@ test('설치: 자리 안 적음 · 파일 못 받음 · 표시 줄 깨짐 = 아�
   assert.equal(fs.readFileSync(rc, 'utf8'), '# >>> curiocity cmds >>>\nalias a=b\n');
 });
 
+// hub live — 끼어들기 (M1-1213-AJ)
+const LIVE_MSG = '끼어드는 중 — 치는 글자가 허브에 들어갑니다 · 나가기 Ctrl-b 다음 d';
+function fakes(host) {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'hostname'), `#!/bin/sh\necho ${host}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(d, 'ssh'), '#!/bin/sh\necho "SSH $*"\n', { mode: 0o755 });
+  return { PATH: `${d}:${process.env.PATH}`, AIR_HOST: 'air' };
+}
+test('hub live: 틀린 · 빠진 허브 이름 = 쓸 수 있는 이름 한 줄 · 접속 안 함', () => {
+  for (const a of [['m9'], [], ['m1', 'x'], ['all']]) {
+    const r = sh([CMDS, 'hub', 'live', ...a], { ...fakes('mbp'), CMDS_PLACE: 'mbp' });
+    assert.equal(r.status, 2, a.join(' '));
+    assert.equal(r.stdout, '쓰는 법: hub live <허브> — 쓸 수 있는 허브: m0 m1 m2 m3 r0\n');
+  }
+});
+test('hub live: 맥북프로 = ssh 로 Air · Air = ssh 없이 바로 · 다른 자리 = 안 먹음', () => {
+  for (const h of ['m0', 'm1', 'm2', 'm3', 'r0']) {
+    const r = sh([CMDS, 'Hub', 'LIVE', h.toUpperCase()], { ...fakes('mbp'), CMDS_PLACE: 'mbp' });
+    assert.equal(r.status, 0, r.stderr); assert.ok(r.stdout.startsWith(`${LIVE_MSG}\nSSH -o ConnectTimeout=10 -t air `), r.stdout);
+    assert.ok(r.stdout.includes(`exec /opt/homebrew/bin/tmux -u attach -t '=hub-${h}'`)); assert.doesNotMatch(r.stdout, /attach -r/); assert.ok(r.stdout.includes('export TERM=xterm-256color; '));
+  }
+  assert.match(sh([CMDS, 'hub', 'live', 'm1'], { CMDS_PLACE: 'air', CMDS_DRY: '1' }).stdout, /RUN hub_live m1 @air/);
+  for (const p of ['imac', 'telegram']) { const r = sh([CMDS, 'hub', 'live', 'm1'], { CMDS_PLACE: p, CMDS_DRY: '1' }); assert.equal(r.status, 2); assert.doesNotMatch(r.stdout, /RUN/); }
+});
+// 진짜 tmux — 따로 띄운 시험용 서버(TMUX_TMPDIR)의 hub-m1 에만 붙는다. 실제 허브 세션 무접촉.
+const TM = '/opt/homebrew/bin/tmux';
+test('hub live: 시험용 tmux 세션에 끼어들면 친 글자가 들어가고 Ctrl-b d 로 나와도 세션이 남는다', { skip: !(fs.existsSync(TM) && fs.existsSync('/usr/bin/expect')) }, () => {
+  const d = fs.mkdtempSync('/tmp/hl-'), got = path.join(d, 'got');
+  const env = { ...process.env, TMUX_TMPDIR: d, TERM: 'unknown-term', LANG: 'C', LC_ALL: 'C', CMDS_PLACE: 'air' };
+  delete env.TMUX;
+  const tm = (...a) => spawnSync(TM, a, { env, encoding: 'utf8' });
+  try {
+    assert.equal(tm('-f', '/dev/null', 'new-session', '-d', '-s', 'hub-m1', `cat > ${got}`).status, 0);
+    // 기다리는 동안에도 화면 출력을 계속 읽어야 tmux 가 멈추지 않는다 (sleep 대신 expect timeout)
+    const x = `proc drain {s} { global timeout; set timeout $s; expect { timeout {} eof {} -re . { exp_continue -continue_timer } } }\nspawn -noecho bash ${CMDS} hub live m1\ndrain 3\nsend "typed-by-live\\r"\ndrain 2\nsend "\\002"\ndrain 1\nsend "d"\nset timeout 10\nexpect { eof {} timeout { exit 7 } }\n`;
+    const r = spawnSync('expect', ['-c', x], { env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(fs.readFileSync(got, 'utf8'), /typed-by-live/, r.stdout);
+    assert.ok(r.stdout.split(LIVE_MSG).length >= 3, '시작 줄 + 허브 화면 안의 같은 줄'); assert.match(r.stdout, /detached/);
+    assert.equal(tm('has-session', '-t', '=hub-m1').status, 0);
+    // 보기(hub m1)도 모르는 TERM 창에서 "세션 없음" 이라고 하지 않는다
+    const v = spawnSync('expect', ['-c', `set timeout 3\nspawn -noecho bash ${CMDS} hub m1\nexpect timeout {} eof {exit 7}`], { env, encoding: 'utf8', timeout: 30000 });
+    assert.equal(v.status, 0, v.stdout); assert.doesNotMatch(v.stdout, /없음|unsuitable/);
+    // sh() 는 바깥 TMUX 를 물려받으므로 여기선 쓰지 않는다 (진짜 서버로 감)
+    const no = spawnSync('bash', [CMDS, 'hub', 'live', 'm2'], { env, encoding: 'utf8', input: '' }); assert.equal(no.status, 1); assert.match(no.stdout, /tmux 세션 hub-m2 없음/);
+  } finally { tm('kill-server'); fs.rmSync(d, { recursive: true, force: true }); }
+});
+
 // air status — 가짜 명령으로 정상 / 전부 나쁨 / 전부 못 읽음
 function air(kind, args) {
   const h = tmp(), b = path.join(h, 'bin'); fs.mkdirSync(b); fs.mkdirSync(path.join(h, '.hub-runner'));

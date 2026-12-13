@@ -12,8 +12,8 @@ PREVIEW=""
 case "${2:-}" in "") ;; --preview) PREVIEW=1 ;; *) echo "모르는 옵션: $2 — 바꾼 것 없음 (쓸 수 있는 것: --preview)"; exit 2 ;; esac
 BASE="${CMDS_BASE:-https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts}"
 D="${HOME:?}/.curiocity-cmds"; RC="$HOME/.zshrc"
-FILES="cmds/cmds.sh cmds/commands.txt air-status.sh hubview.sh hubs-peek.sh"
-OLD="airstat air-sleep air-awake mbp-sleep mbp-awake hubs hubview hv"   # 새 이름이 정해진 것만
+FILES="cmds/cmds.sh cmds/commands.txt air-status.sh hubview.sh hubview-live.sh hubs-peek.sh"
+OLD="airstat air-sleep air-awake mbp-sleep mbp-awake hubs hubview hv hubview-live"   # 새 이름이 정해진 것만
 BEGIN_MARK='# >>> curiocity cmds >>>'; END_MARK='# <<< curiocity cmds <<<'
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cmds.XXXXXX"); trap 'rm -rf "${TMP:?}"' EXIT
 
@@ -139,7 +139,7 @@ for f in "$D"/bin/*; do
   t=$(basename "$f")
   if grep -qE "^[[:space:]]*(alias[[:space:]]+$t=|(function[[:space:]]+)?$t[[:space:]]*\(\))" "$RC"; then echo "참고: ~/.zshrc 에 원래 있던 '$t' 가 먼저 실행됩니다(그대로 둠)."; fi
 done
-KEPT=$(grep -oE '^[[:space:]]*(alias[[:space:]]+)?(hubview-live|hubs-live|hvl)(=|[[:space:]]*\(\))' "$RC" | grep -oE 'hubview-live|hubs-live|hvl' | sort -u | tr '\n' ' ' || true)
-[[ -n "$KEPT" ]] && echo "끼어들기 명령은 새 이름이 아직 없어 그대로 뒀습니다: $KEPT"
+KEPT=$(grep -oE '^[[:space:]]*(alias[[:space:]]+)?(hubs-live|hvl)(=|[[:space:]]*\(\))' "$RC" | grep -oE 'hubs-live|hvl' | sort -u | tr '\n' ' ' || true)
+[[ -n "$KEPT" ]] && echo "옛 끼어들기 명령은 그대로 뒀습니다(새 이름: hub live m1): $KEPT"
 echo "설치 끝. 새 터미널 창에서도 먹습니다."; echo
 CMDS_PLACE="$PLACE" bash "$D/scripts/cmds/cmds.sh" cmds
