@@ -8,6 +8,7 @@
 //
 // 정답 값 고치기 · 빼기 = expected.json 을 다음 판으로 바꾸고 옛 판은 expected.v<n>.json 으로 남긴다.
 //   바뀐 기록은 approvals.jsonl 에 한 줄씩 쌓는다 — expected.json 은 다시 승인하면 통째로 바뀐다.
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -112,6 +113,15 @@ export function deletePath(kind, id) {
     const saved = rec.meta.state ?? rec.meta.fail_state ?? 'sent';
     const touched = cancelled(id, kind, saved === 'solved' ? saved : rowState(ids, saved), ids);
     return [...touched, ...remove([place, ...ids.filter((b) => !kept.has(b)).flatMap(bubblePlaces)])];
+  });
+}
+
+/** 지금은 없는 번호가 예전에 있었으면 지운 때, 처음부터 없었으면 null. 못 읽으면 던진다. */
+export function deletedAt(id) {
+  if (!ID.test(id)) return Promise.resolve(null);
+  const files = Object.values(KINDS).map(({ top, file }) => channelRel(top, id, file));
+  return new Promise((resolve, reject) => {
+    execFile('git', ['log', '-1', '--diff-filter=D', '--format=%cI', 'HEAD', '--', ...files], { cwd: path.dirname(channelFile('.git')) }, (err, out) => (err ? reject(err) : resolve(out.trim() || null)));
   });
 }
 

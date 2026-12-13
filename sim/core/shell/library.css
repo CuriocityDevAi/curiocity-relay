@@ -32,6 +32,11 @@
 .pl-del { flex:0 0 auto; padding:8px 12px; border:1px solid var(--flow-wrong-fg); border-radius:8px; background:var(--surface); color:var(--flow-wrong-fg); font-size:13px; font-weight:700; white-space:nowrap; }
 .pl-del.thin { font-weight:400; }
 .pl-acts, .pl-form-acts { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.pl-id { overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; }
+.pl-row .pl-id { user-select:none; -webkit-user-select:none; }
+.pl-copy-self { flex:1 0 100%; font-size:12px; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+.pl-link-miss { display:flex; flex-direction:column; align-items:flex-start; gap:14px; }
+.pl-old { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; background:var(--tl-box-bg); color:var(--flow-sub); }
 .pl-acts .pl-del { margin-left:auto; }
 .pl-form-acts { justify-content:flex-end; }
 .pl-btn { flex:0 0 auto; padding:8px 12px; border:1px solid var(--tl-box-border); border-radius:8px; background:var(--surface); color:var(--color-fg); font-size:13px; white-space:nowrap; }
@@ -60,6 +65,7 @@
 .pl-meta.bad, .pl-run-why { color:var(--flow-wrong-fg); }
 .pl-bubble { display:flex; flex-direction:column; gap:6px; }
 .pl-confirm-what { font-size:13px; line-height:1.5; max-height:6em; overflow:auto; overflow-wrap:anywhere; }
+html.pl-phone, html.pl-phone body { overflow:hidden; }
 /* 좁은 화면(폰) — 목록과 자세히를 한 번에 하나씩 */
 @media (max-width:820px) {
   .ap-modal.pl-modal { padding:12px; }

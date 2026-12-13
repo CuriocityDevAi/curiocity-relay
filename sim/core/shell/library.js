@@ -1,4 +1,4 @@
-// sim/core/shell/library.js — 경로 목록: 정답지 / 오답지 (D7a 찾기 · 지우기 · D7b 고치기 · 빼기 · 바뀐 기록).
+// sim/core/shell/library.js — 경로 목록: 정답지 / 오답지 (D7a 찾기 · 지우기 · D7b 고치기 · 빼기 · 바뀐 기록) · 주소로 케이스 하나 열기 (M3-1213-Y).
 // 화면 정본 = sim/design/flow-20261212/Library.dc.html · 자리 이름과 쓰는 법 = plans/sim-flow2-contract.md 2절
 
 const FAIL_STATES = { sent: '보냄', fixing: '고치는 중', check: '확인해줘', solved: '해결됨' };
@@ -7,14 +7,100 @@ const FAIL_STATES = { sent: '보냄', fixing: '고치는 중', check: '확인해
 let libQuery = '', libConfirm = null, libNote = null;
 // 고치는 중인 것 하나 { key: 'answer:<줄>'|'bubble:<번호>', …적은 글, busy, error } · 바뀐 기록을 펼쳤나 · 확인창 때문에 미룬 새로 읽기
 let libEdit = null, libHistory = false, libMissed = false;
+// 주소(/?case=<번호>)로 연 케이스 { id, found, why: 못 연 이유 'none'|'deleted'|'broken', at: 지운 때 } · 주소 복사를 누른 뒤 { id, ok }
+let libLink = null, libCopied = null, libLinkWaits = false;
 
-async function openPathList() {
+async function openPathList(link = null) {
   state.pathList = { tab: state.pathList?.tab ?? 'approved', loading: true, approved: [], failed: [], detail: null };
-  libQuery = ''; libConfirm = null; libNote = null; libEdit = null; libHistory = false; libMissed = false;
+  libQuery = ''; libConfirm = null; libNote = null; libEdit = null; libHistory = false; libMissed = false; libLink = link; libCopied = null;
   render();
   await loadPathList();
+  if (link) await findLinked();
   render();
 }
+
+// ── 케이스 하나를 주소로 열기 (M3-1213-Y) — 번호는 저장소의 폴더 이름(FC-… · 정답지 번호) 그대로다.
+const caseUrl = (id) => location.origin + '/?case=' + encodeURIComponent(id);
+const linkedId = () => new URLSearchParams(location.search).get('case')?.trim() || null;
+async function findLinked() {
+  const link = libLink, list = state.pathList;
+  if (!link || !list) return;
+  if (list.broken) { link.why = 'broken'; return; }
+  const row = [...list.failed, ...list.approved].find((x) => x.id === link.id);
+  if (row) {
+    list.tab = row.state === 'approved' ? 'approved' : 'failed';
+    Object.assign(link, { found: true, why: null });
+    await openPathDetail(row);
+    return;
+  }
+  const r = /^[\w-]{1,80}$/.test(link.id) ? await getJson('/sim/paths/gone/' + link.id) : { ok: true };
+  Object.assign(link, { why: !r?.ok ? 'broken' : r.deleted_at ? 'deleted' : 'none', at: r?.deleted_at });
+}
+// 폰: 셸은 폭 1440 으로 그려져 글씨가 깨알만 하다. 주소로 연 동안만 폰 폭으로 그리고, 목록을 닫으면 되돌린다.
+const viewportTag = document.querySelector('meta[name=viewport]'), shellViewport = viewportTag?.content;
+const phoneWidth = (on) => {
+  const want = on ? 'width=device-width, initial-scale=1, minimum-scale=1' : shellViewport;
+  document.documentElement.classList.toggle('pl-phone', on); // 뒤에 깔린 넓은 셸 때문에 화면이 도로 축소되지 않게
+  if (viewportTag && viewportTag.content !== want) viewportTag.content = want;
+};
+// 그 케이스를 떠나면(목록으로 · 다른 줄 · 닫기) 주소에서도 뗀다 — 새로고침해도 다시 튀어나오지 않게.
+function followLink() {
+  const list = state.pathList;
+  if (!list && !libLinkWaits) phoneWidth(false);
+  if (!libLink || (list && (libLink.found ? list.detail?.row.id === libLink.id : !list.detail))) return;
+  libLink = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('case');
+  history.replaceState(history.state, '', url);
+}
+const LINK_WHY = {
+  none: () => '이 번호의 케이스가 없어요 — 번호가 잘못 적혔거나 아직 저장되지 않았어요',
+  deleted: (at) => '지워진 케이스예요 — ' + whenWib(at) + ' 에 지웠어요',
+  broken: () => '저장소를 못 읽어서 케이스를 못 열었어요 — 잠시 뒤 다시 열어 주세요',
+};
+const toListButton = () => h('button', { class: 'pl-btn go', 'data-testid-path-link-list': '1', onClick: () => { libLink.found = true; state.pathList.detail = null; render(); } }, '목록 보기');
+const renderLinkMiss = () => (!libLink.why ? h('div', { class: 'ap-loading' }, '케이스를 여는 중…') : h('div', { class: 'pl-link-miss', role: 'status', 'data-testid-path-link-miss': libLink.why }, [
+  h('div', { class: 'pl-detail-title' }, LINK_WHY[libLink.why](libLink.at)),
+  h('div', { class: 'pl-meta pl-id' }, '찾은 번호 · ' + libLink.id),
+  toListButton(),
+]));
+
+async function copyCaseUrl(id) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(caseUrl(id)); } catch { ok = false; } // 권한이 없거나 https 가 아님
+  libCopied = { id, ok };
+  render();
+}
+// 케이스 번호 · 상태 · 주소 복사
+function renderCaseId(row, failed) {
+  const copied = libCopied?.id === row.id ? libCopied : null;
+  return h('div', { class: 'pl-acts' }, [
+    failed ? h('span', { class: 'pl-state ' + row.state, 'data-testid-path-detail-state': row.state }, FAIL_STATES[row.state] ?? row.state) : null,
+    h('span', { class: 'pl-meta pl-id', 'data-testid-path-id': '1' }, row.id),
+    h('button', { class: 'pl-btn', 'data-testid-path-copy': '1', onClick: () => copyCaseUrl(row.id) }, copied?.ok ? '복사했어요' : '주소 복사'),
+    copied && !copied.ok ? h('div', { class: 'pl-copy-self', 'data-testid-path-copy-self': '1' }, '복사가 막혀 있어요 — 길게 눌러 직접 복사해 주세요: ' + caseUrl(row.id)) : null,
+  ]);
+}
+// 다시 걸을 재료가 없는 옛 기록 — 보는 것은 되지만 기계가 다시 걷지는 못한다.
+function oldCaseWhy(row, rec) {
+  const gaps = row.replay_gaps ?? (rec.meta.replay ? [] : ['시작 상태를 저장하지 않은 옛 기록']);
+  if (!gaps.length) return null;
+  return '기계가 이 길을 다시 걷지는 못해요 (' + gaps.join(' · ') + '). ' + (rec.trace.length ? '걸은 순서와 말풍선은 그대로 볼 수 있어요' : '걸은 순서도 남아 있지 않아요');
+}
+// 셸이 다 뜬 뒤에 연다 (화면 이름 · 레인 목록이 그때 생긴다).
+function openLinkedCase() {
+  if (!linkedId()) return;
+  libLinkWaits = true;
+  if (screen.width <= 820) phoneWidth(true);
+  const wait = setInterval(() => {
+    if (!window.__shell_ready__) return;
+    clearInterval(wait);
+    libLinkWaits = false;
+    openPathList({ id: linkedId() });
+  }, 50);
+}
+openLinkedCase();
+
 // 목록을 다시 읽는다. 보이는 것이 바뀌었으면 true · 못 읽었으면 null.
 async function loadPathList() {
   const list = state.pathList;
@@ -126,6 +212,7 @@ const SEARCH_DATE = /^(?:(\d{4})[-/.])?(\d{1,2})[-/.월](\d{1,2})일?$/;
 function rowMatches(row, query) {
   const plain = (t) => String(t ?? '').normalize('NFC').toLowerCase();
   const d = row.at ? jakarta(row.at) : null;
+  if (plain(query).trim() === plain(row.id)) return true; // 번호는 통째로 쳤을 때만 — 번호 속 날짜가 날짜 찾기에 걸리지 않게
   const text = plain([rowFlow(row), row.name, row.words].join('\n'));
   const when = d ? `${d.year}-${d.month}-${d.day} ${+d.month}월 ${+d.day}일 ${d.hour}:${d.minute}` : '';
   return plain(query).replace(/(\d월)\s+(?=\d)/g, '$1').split(/\s+/).filter(Boolean).every((w) => {
@@ -229,12 +316,16 @@ function renderPathDetail({ row, loading, rec }) {
     h('button', { class: 'pl-del', 'data-testid-path-delete': row.id, onClick: () => { libNote = null; libConfirm = { kind: 'path', row }; render(); } }, '지우기'),
   ]);
   const why = failed ? h('div', { id: 'pl-promote-why', class: 'pl-meta', 'data-testid-path-promote-why': '1' }, '[정답지로 옮기기]는 아직 못 눌러요 — 오케의 답에 ✓ 를 누르면 정답지로 올라가는 기능이 들어온 뒤에 켜져요') : null;
-  if (!rec) return h('div', { class: 'pl-detail' }, [head, acts, h('div', { class: 'ap-loading' }, '이 기록을 못 읽었어요')]);
+  const caseId = renderCaseId(row, failed);
+  if (!rec) return h('div', { class: 'pl-detail' }, [head, caseId, acts, h('div', { class: 'ap-loading' }, '이 기록을 못 읽었어요 — 잠시 뒤 다시 열어 주세요')]);
+  const old = oldCaseWhy(row, rec);
   const bubbles = rec.bubbles.map(fromChannel).map((b) => ({ ...b, screen_id: b.screen_id ?? targetScreenId(b.targets[0], false) }));
   const lanes = selectedApps();
   const run = row.last_run;
   return h('div', { class: 'pl-detail', 'data-testid-path-detail': row.id }, [
-    head, acts, why,
+    head, caseId,
+    old ? h('div', { class: 'pl-old', 'data-testid-path-old': '1' }, [h('span', {}, old), libLink ? toListButton() : null]) : null,
+    acts, why,
     libHistory ? renderHistory(rec) : null,
     h('div', { class: 'fp-sub' }, whenWib(row.at) + ' · 단계 ' + rec.trace.length + '개'),
     !failed && run?.result === 'fail' ? h('div', { class: 'pl-run-why', 'data-testid-path-run-why': '1' }, '마지막 실행 실패 · ' + (run.why || '이유를 못 읽음') + (run.before_change ? ' (정답을 고치기 전 실행)' : '')) : null,
@@ -269,6 +360,7 @@ function renderPathRow(row, list) {
   return h('button', { class: 'pl-row' + (on ? ' on' : ''), 'data-testid-path-row': row.id, onClick: () => openPathDetail(row) }, [
     h('span', { class: 'pl-flow' }, rowFlow(row)),
     h('span', { class: 'pl-meta' }, whenWib(row.at) + ' · 말풍선 ' + row.bubbles),
+    h('span', { class: 'pl-meta pl-id' }, row.id),
     failed || !(row.tested || row.last_run) ? null : h('span', { class: 'pl-meta' + (row.last_run?.result === 'fail' ? ' bad' : ''), 'data-testid-path-run': row.last_run?.result ?? 'none' }, runLine(row)),
     h('span', { class: 'pl-pills' }, [
       failed && row.wrong ? h('span', { class: 'pl-state wrong' }, '틀림 ' + row.wrong) : null,
@@ -313,12 +405,14 @@ function renderDeleteConfirm() {
 }
 
 function renderPathList() {
+  followLink();
   const list = state.pathList;
   if (!list) return null;
+  const missing = !!libLink && !list.detail;
   const close = () => { state.pathList = null; libConfirm = null; libEdit = null; render(); };
   const tab = (id, label) => h('button', {
     class: 'pl-tab ' + id + (list.tab === id ? ' on' : ''), role: 'tab', 'aria-selected': String(list.tab === id), 'data-testid-path-tab': id,
-    onClick: () => { list.tab = id; list.detail = null; libEdit = null; render(); },
+    onClick: () => { list.tab = id; list.detail = null; libEdit = null; if (libLink) libLink.found = true; render(); },
   }, label + (list.loading ? '' : ' ' + list[id].length));
   const rows = h('div', { class: 'pl-rows' }, pathRowNodes(list));
   // 치는 동안 render() 를 부르면 한글 조합이 끊긴다 — 줄만 갈아 끼운다.
@@ -327,7 +421,7 @@ function renderPathList() {
     onInput: (e) => { libQuery = e.target.value; rows.replaceChildren(...pathRowNodes(list)); },
   });
   return h('div', { class: 'ap-backdrop', 'data-testid-path-list': '1', onClick: (e) => { if (e.target === e.currentTarget) close(); } }, [
-    h('div', { class: 'ap-modal pl-modal' + (list.detail ? ' has-detail' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': '경로 목록' }, [
+    h('div', { class: 'ap-modal pl-modal' + (list.detail || missing ? ' has-detail' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': '경로 목록' }, [
       h('div', { class: 'pl-head' }, [
         h('div', { class: 'pl-title' }, '경로 목록'),
         libNote ? h('div', { class: 'pl-note', role: 'status', 'data-testid-path-note': '1' }, libNote) : null,
@@ -337,7 +431,7 @@ function renderPathList() {
       ]),
       h('div', { class: 'pl-cols' }, [
         h('div', { class: 'pl-left' }, [h('div', { class: 'pl-tabs', role: 'tablist' }, [tab('approved', '정답지'), tab('failed', '오답지')]), rows]),
-        h('div', { class: 'pl-right' }, list.detail ? renderPathDetail(list.detail) : h('div', { class: 'pl-pick' }, '왼쪽에서 경로를 누르면 걸은 순서와 말풍선이 보여요')),
+        h('div', { class: 'pl-right' }, list.detail ? renderPathDetail(list.detail) : missing ? renderLinkMiss() : h('div', { class: 'pl-pick' }, '왼쪽에서 경로를 누르면 걸은 순서와 말풍선이 보여요')),
       ]),
     ]),
     renderDeleteConfirm(),
@@ -360,6 +454,7 @@ registerPart({
     if (!state.pathList || state.pathList.loading || libConfirm) return false;
     const changed = await loadPathList();
     if (changed === null) throw new Error('경로 목록을 못 읽음');
+    if (libLink?.why) { const was = libLink.why; await findLinked(); if (libLink?.why !== was) return true; } // 방금 받아 온 것에 그 케이스가 있을 수 있다
     return (await reloadDetail()) || changed;
   },
 });

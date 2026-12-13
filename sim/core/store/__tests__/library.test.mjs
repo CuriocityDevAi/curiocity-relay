@@ -257,3 +257,13 @@ it('말풍선 고치기: 새 판이 생기고 옛 판은 남는다 · 케이스�
   assert.deepEqual(lib.bubbleHistory([one])[one].map((x) => [x.revision, x.text]), [[2, '고친 글'], [1, '원래 글']]);
   for (const bad of [{ text: '', expected: '' }, { kind: 'x' }, { id: 'BB-nope' }]) assert.equal((await lib.editBubble({ ...edit, revision: 2, text: '또', ...bad })).ok, false);
 });
+
+it('주소로 열 때: 지워진 번호와 처음부터 없는 번호를 구분한다 (M3-1213-Y)', async () => {
+  const { id } = await fail('지울 케이스');
+  await approve('GONE-path');
+  assert.equal(await lib.deletedAt(id), null); // 아직 있다
+  await lib.deletePath('case', id);
+  await lib.deletePath('path', 'GONE-path');
+  for (const x of [id, 'GONE-path']) assert.ok(Math.abs(Date.parse(await lib.deletedAt(x)) - Date.now()) < 60_000, x);
+  for (const x of ['FC-20990101-0000-zzzz', '../x', '_test']) assert.equal(await lib.deletedAt(x), null);
+});

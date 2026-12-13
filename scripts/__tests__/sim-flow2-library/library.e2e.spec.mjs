@@ -299,3 +299,122 @@ test('같이 쓰는 말풍선: 확인창이 말한다 · 다른 탭에서 지운
   await expect(tid(other, 'path-row', 'FC-sent')).toHaveCount(0);
   await expect(tid(other, 'path-confirm')).toHaveCount(0);
 });
+
+// ── M3-1213-Y: 케이스 하나를 주소로 열기 (/?case=<번호>) ──
+const miss = (page, why) => tid(page, 'path-link-miss', why);
+
+test('주소로 열기: 그 케이스의 길 · 말풍선 · 나와야 하는 값 · 상태 · 번호가 보이고 목록으로 나오면 주소에서도 빠진다', async ({ page }) => {
+  for (const [id, state] of [['FC-sent', '보냄'], ['FC-fixing', '고치는 중'], ['FC-check', '확인해줘'], ['FC-solved', '해결됨']]) {
+    await page.goto('/?case=' + id);
+    await expect(tid(page, 'path-detail', id)).toBeVisible();
+    await expect(tid(page, 'path-detail-state')).toHaveText(state);
+    await expect(tid(page, 'path-id')).toHaveText(id);
+  }
+  await page.goto('/?case=FC-sent');
+  const detail = tid(page, 'path-detail', 'FC-sent');
+  for (const text of ['판매 → 장바구니 → 결제 수단', 'Croissant', 'Checkout', '포인트가 안 나와', 'Rp 2.800']) await expect(detail).toContainText(text);
+  await expect(tid(page, 'path-row', 'FC-sent')).toHaveClass(/ on/);
+  await shot(page, 'link-1-found');
+  await page.reload();
+  await expect(detail).toBeVisible();
+  await tid(page, 'path-row', 'FC-check').click();
+  await expect(tid(page, 'path-detail', 'FC-check')).toBeVisible();
+  expect(new URL(page.url()).search).toBe('');
+  await page.goto('/?case=P-one'); // 정답지도 같은 꼴
+  await expect(tid(page, 'path-detail', 'P-one')).toBeVisible();
+  await tid(page, 'path-list-close').click();
+  await expect(tid(page, 'path-list')).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test('주소로 열기: 없는 번호 · 지워진 케이스 · 못 읽음 · 옛 케이스는 까닭 한 줄과 [목록 보기]', async ({ page }) => {
+  const toList = async () => {
+    await tid(page, 'path-link-list').click();
+    await expect(tid(page, 'path-link-list')).toHaveCount(0);
+    await expect(tid(page, 'path-row').first()).toBeVisible();
+    expect(new URL(page.url()).search).toBe('');
+  };
+  for (const id of ['FC-nope', '../x y', '<b>']) {
+    await page.goto('/?case=' + encodeURIComponent(id));
+    await expect(miss(page, 'none')).toContainText('이 번호의 케이스가 없어요');
+    await expect(miss(page, 'none')).toContainText(id);
+  }
+  await shot(page, 'link-2-none');
+  await toList();
+
+  await page.goto('/?case=FC-fixing');
+  await tid(page, 'path-delete').click();
+  await tid(page, 'path-confirm-ok').click();
+  await expect(tid(page, 'path-note')).toHaveText('지웠어요');
+  await page.goto('/?case=FC-fixing');
+  await expect(miss(page, 'deleted')).toContainText(/지워진 케이스예요 — \d\d-\d\d \d\d:\d\d 에 지웠어요/);
+  await shot(page, 'link-3-deleted');
+  await toList();
+
+  await page.route('**/sim/paths', (r) => r.fulfill({ status: 500, json: { ok: false } }));
+  await page.goto('/?case=FC-sent');
+  await expect(miss(page, 'broken')).toContainText('잠시 뒤 다시');
+  await page.unroute('**/sim/paths');
+
+  await page.goto('/?case=FC-sent'); // 시드에 replay 가 없다 = 옛 케이스
+  await expect(tid(page, 'path-old')).toContainText('다시 걷지는 못해요');
+  await expect(tid(page, 'path-detail')).toContainText('포인트가 안 나와');
+  await toList();
+  put('fails/FC-bare/case.json', { id: 'FC-bare', at: '2026-12-01T03:00:00Z', bubbles: [] }); // 걸은 순서도 말풍선도 없음
+  await page.goto('/?case=FC-bare');
+  await expect(tid(page, 'path-old')).toContainText('걸은 순서도 남아 있지 않아요');
+  await shot(page, 'link-4-old');
+});
+
+test('주소로 열기: 없던 케이스가 나중에 도착하면 저절로 열린다', async ({ page }) => {
+  await page.goto('/?case=FC-late');
+  await expect(miss(page, 'none')).toBeVisible();
+  put('fails/FC-late/case.json', { id: 'FC-late', state: 'sent', at: '2026-12-13T03:00:00Z', flow: '판매', bubbles: [B[1]] });
+  git('add', '-A'); git('commit', '-qm', 'late'); git('push', '-q', 'origin', 'HEAD');
+  await page.evaluate(() => checkUpdates());
+  await expect(tid(page, 'path-detail', 'FC-late')).toBeVisible();
+});
+
+test('주소 복사: 누르면 이 케이스의 주소가 복사되고 그 주소로 다시 열린다 · 막히면 주소를 보여 준다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await failedTab(page);
+  await tid(page, 'path-row', 'FC-check').click();
+  await tid(page, 'path-copy').click();
+  await expect(tid(page, 'path-copy')).toHaveText('복사했어요');
+  const url = await page.evaluate(() => navigator.clipboard.readText());
+  expect(url).toBe(new URL('/?case=FC-check', page.url()).href);
+  await page.goto(url);
+  await expect(tid(page, 'path-detail', 'FC-check')).toBeVisible();
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('막힘')); });
+  await tid(page, 'path-copy').click();
+  await expect(tid(page, 'path-copy-self')).toContainText(url);
+});
+
+test('폰: 주소로 열면 폰 폭으로 그려져 읽을 수 있다 · 목록을 닫으면 셸 폭으로 돌아온다', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const width = () => page.evaluate(() => window.innerWidth);
+  await page.goto('/');
+  await expect(tid(page, 'path-list-open')).toBeVisible();
+  const shell = await width();
+  expect(shell).toBeGreaterThan(1000);
+  await page.goto('/?case=FC-sent');
+  await expect(tid(page, 'path-detail', 'FC-sent')).toBeVisible();
+  await expect.poll(width).toBe(390);
+  await expect(tid(page, 'path-copy')).toBeInViewport();
+  const box = await tid(page, 'path-list').locator('.pl-modal').boundingBox();
+  expect(box.x >= 0 && box.x + box.width <= 390).toBe(true);
+  await shot(page, 'link-5-phone-found');
+  await page.getByText('Rp 2.800').scrollIntoViewIfNeeded();
+  await shot(page, 'link-6-phone-bubble');
+  await tid(page, 'path-back').click();
+  await expect(tid(page, 'path-row', 'FC-sent')).toBeVisible();
+  await shot(page, 'link-7-phone-list');
+  await page.goto('/?case=FC-nope');
+  await expect(tid(page, 'path-link-list')).toBeInViewport();
+  await shot(page, 'link-8-phone-none');
+  await tid(page, 'path-link-list').click();
+  await tid(page, 'path-list-close').click();
+  await expect.poll(width).toBe(shell);
+  await context.close();
+});
