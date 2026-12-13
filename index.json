@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T05:51:11.393Z",
+  "built_at": "2026-12-13T06:23:16.331Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T05:51:11.005Z"
+      "fetched_at": "2026-12-13T06:23:15.883Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T05:51:11.162Z"
+      "fetched_at": "2026-12-13T06:23:16.074Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6329,6 +6329,7 @@
                 "apps/commerce-core/src/api/admin/pos/customer-flow/route.ts",
                 "apps/commerce-core/src/api/admin/pos/customer-flow/__tests__/route.unit.spec.ts",
                 "apps/commerce-core/integration-tests/loyalty/loyalty-off-no-phone.spec.ts",
+                "apps/commerce-core/integration-tests/loyalty/m2-1213-p-returning-customer.spec.ts",
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261125000001.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/customer-flow-dto.unit.spec.ts",
                 "apps/commerce-core/src/modules/customer_display_settings/__tests__/display-config-pb1.unit.spec.ts"
@@ -7002,7 +7003,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T05:51:11.393Z"
+      "fetched_at": "2026-12-13T06:23:16.331Z"
     }
   ],
   "rollup": {
