@@ -101,14 +101,14 @@ async function pickProposal(id, n) {
     const item = ppItem(id);
     if (item) Object.assign(item, { pick: { bubble: id, n, at: new Date().toISOString() }, state: 'picked' });
   } else ui.error = '저장하지 못했어요 · ' + (done?.error ?? '서버 응답 없음');
-  await loadProposals().catch(() => {}); // 못 읽어도 다음 받기 때 온다
+  await Promise.all([loadProposals(), loadMerges()]).catch(() => {}); // 못 읽어도 다음 받기 때 온다. loadMerges = merge.js — 고르자마자 부딪히는지 보인다
   render();
 }
 
 // ── 그리기 ──────────────────────────────────────────────────────────────────
 const ppAct = (fn) => (e) => { e.stopPropagation(); fn(); };
 const ppPickButton = (item, n) => {
-  const picked = item.pick?.n === n;
+  const picked = item.pick?.n === n && !(String(item.proposals.find((p) => p.n === n)?.at) > String(item.pick.at)); // 고른 뒤 바뀐 시안은 다시 고를 수 있다
   return h('button', { class: 'pp-btn pick', disabled: picked || !!ppUiOf(item.bubble.id).busy, 'data-testid-pp-pick': String(n), onClick: ppAct(() => pickProposal(item.bubble.id, n)) }, picked ? '✓ 골랐어요' : '이걸로');
 };
 function ppSaveNote(id) {

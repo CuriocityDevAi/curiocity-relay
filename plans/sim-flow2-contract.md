@@ -136,7 +136,15 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 올린 제안을 고치면 `meta.json` 의 `at` 도 새로 적는다 — 보고 있던 Kyu 에게 "이 제안이 바뀌었어요"가 이것으로 뜬다.
 
 **합본** `merges/<id>/meta.json`: `{ "id", "at", "base": { "code", "at" }, "from": [{ "bubble", "n" }] }`
-`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } }] }` · `sent.json`: `{ "at" }`
+`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } 또는 "both", "at", "between": [{ "bubble", "n", "at" }], "asked" }] }` · `sent.json`: `{ "at" }`
+- `choice` = `"both"` 는 "둘 다 살려서 다시 그려줘"다. 오케는 `between` 의 한 말풍선에 새 제안을 올리되 `--on-top-of` 로 다른 쪽을 밑에 깐다.
+- 답은 합본보다 먼저 온다: 아직 안 보낸 합본이 없으면 설계심이 번호 `MG-<날짜>-<시각>-<글자 넷>` 을 만든다. 오케는 합본을 그 번호로 올린다(`sim-reply.mjs merge --id`).
+- `asked` = 무엇을 보고 답했는지의 지문. 지금 고른 시안과 다르면 그 답은 없는 것이고 다시 묻는다. **답은 파일을 직접 읽지 말고 `store/merges.mjs` 의 `mergeBoard()` 로 읽는다** (D11).
+
+**부딪힘 · 낡음 (D10)** `mergeBoard({ <앱>: <지금 떠 있는 sha> })` → `{ items, conflicts }`. 저장하지 않고 매번 계산한다.
+- 부딪힘 = 고른 제안 둘 이상이 같은 `app` + `testid` 를 바꿈. 화면 이름이 달라도 부품이 같으면 묻는다. 한 제안이 다른 고른 제안을 `on_top_of` 로 밑에 깔았으면 이미 품고 있으므로 안 묻는다.
+- 낡음 = 고른 시안이 거둬짐(`gone`) · 고른 뒤 시안이 바뀜(`proposal`) · 밑에 깐 시안이 바뀌거나 다른 것으로 바꿔 고름(`under`) · `base.code` 가 지금 떠 있는 코드와 다름(`code`). 기준 코드를 모르면 낡음이 아니라 `unsure` 로 알린다.
+- 해결됨(마지막 응답이 ✓)이 된 말풍선은 빠진다.
 
 **실패 케이스** `fails/<FC>/case.json` 에 D2 가 더할 것 (D3 가 읽는 모양):
 `replay: { seed, start, customer, fake_phone }` — `paths/<id>/path.json` 의 `replay` 와 같은 모양 · `bubbles[].targets: [{ app, testid, … }]` — 정답을 견줄 자리는 target 이 하나일 때 그 `app` · `testid`.
