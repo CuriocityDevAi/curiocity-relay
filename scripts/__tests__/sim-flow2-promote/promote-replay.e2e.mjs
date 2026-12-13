@@ -21,7 +21,7 @@ const replay = (name, ...args) => {
 try {
   fs.cpSync(path.join(ROOT, 'scripts/__tests__/sim-flow2-fail-case/examples/fails', FC), path.join(channel, 'fails', FC), { recursive: true });
   put(`bubbles/${BB}.json`, { id: BB, at: '2026-12-13T05:00:00Z', kind: 'wrong' });
-  put(`replies/${BB}/1.json`, { bubble: BB, n: 1, cause: '원인', case_id: FC, step: 8, steps: 9, color: 'green', compare: 'same', expected: 'Rp 18.000', seen: 'IDR 18,000', why: null, before: null, after: null, code: null });
+  put(`replies/${BB}/1.json`, { bubble: BB, n: 1, cause: '원인', case_id: FC, step: 8, steps: 9, color: 'green', compare: 'same', expected: 'Rp 18.000', seen: 'IDR 18,000', why: null, outcome: 'fixed', before: null, after: null, code: null });
   for (const a of [['add', '-A'], ['commit', '-qm', 'oke'], ['push', '-q', 'origin', 'HEAD:main']]) execFileSync('git', ['-C', channel, ...a]);
   const done = await approveReply({ bubble: BB, n: 1 });
   assert.ok(done.path_id, JSON.stringify(done));

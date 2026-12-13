@@ -2,8 +2,10 @@
 // scripts/sim-reply.mjs — M1-1213-Y (D4): 오케가 설계심 채널에 답 · 화면 제안 · 합본을 올린다. 검사와 올리기 = sim/core/store/outbox.mjs
 const USAGE = `쓰는 법 (맨 끝에 --dry-run 을 붙이면 검사만 하고 안 올린다)
 
-  답    node scripts/sim-reply.mjs reply --bubble <BB-…> --n 1 --cause "<원인 한 줄>" --result <재생 기록>/result.json --before <고치기 전 사진>
-        고친 뒤 사진은 재생이 찍은 것을 쓴다 (바꾸려면 --after <사진>)
+  답    node scripts/sim-reply.mjs reply --bubble <BB-…> --n 1 --cause "<원인 한 줄>" --result <재생 기록>/result.json
+        판정(고쳐짐 · 재현 안 됨 · 안 고쳐짐 · 사람이 봐야 함)과 전 · 후 사진은 재생 결과에서 읽는다 (사진을 바꾸려면 --before <사진> · --after <사진>)
+        재생을 --before 없이 걸었으면 "고치기 전과 견주지 않음"으로 올라간다
+        안 고쳐짐(빨강)은 거절한다. 그래도 Kyu 에게 보여야 하면 --post-not-fixed
         재생을 안 했으면 --result 대신  --no-replay "<이유>" [--case <FC-…>] [--code pos=<sha>]
   제안  node scripts/sim-reply.mjs proposal --bubble <BB-…> --n 1 --title "<제목>" --html <시안.html>
           --code pos=<sha> --base-at <기준 코드의 시각> --change pos,<화면>,<부품 testid> [--change …] [--on-top-of <BB-…>/<n>]
@@ -23,6 +25,10 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { makeMerge, makeProposal, makeReply, maskPhones, publish, Refusal, replayOf } from '../sim/core/store/outbox.mjs';
+import { judgedOf } from '../sim/core/store/judged.mjs';
+
+// 화면(shell/reply.js JUDGED)의 딱지와 같은 말
+const JUDGED = { fixed: '고쳐짐', not_reproduced: '재현 안 됨 — ✓ 가 막힌다', not_fixed: '안 고쳐짐 — ✓ 가 막힌다', human: '사람이 봐야 함 — ✓ 를 누르면 한 번 더 묻는다', none: '고치기 전과 견주지 않음 — ✓ 를 누르면 한 번 더 묻는다' };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
@@ -31,7 +37,7 @@ class Misuse extends Error {}
 const one = { type: 'string' }, many = { type: 'string', multiple: true };
 const COMMON = { app: one, code: many, 'dry-run': { type: 'boolean' } };
 const KINDS = {
-  reply: { need: ['bubble', 'n', 'cause'], options: { bubble: one, n: one, cause: one, result: one, before: one, after: one, 'no-replay': one, case: one } },
+  reply: { need: ['bubble', 'n', 'cause'], options: { bubble: one, n: one, cause: one, result: one, before: one, after: one, 'no-replay': one, case: one, 'post-not-fixed': { type: 'boolean' } } },
   proposal: { need: ['bubble', 'n', 'title', 'html', 'code', 'base-at', 'change'], options: { bubble: one, n: one, title: one, html: one, 'base-at': one, change: many, 'on-top-of': one } },
   merge: { need: ['id', 'html', 'code', 'base-at', 'from'], options: { id: one, html: one, 'base-at': one, from: many } },
 };
@@ -46,13 +52,13 @@ function change(v) {
 
 function replyInput(v) {
   if (!!v.result === (v['no-replay'] !== undefined)) throw new Misuse('--result 와 --no-replay 중 하나만 써야 함');
-  const common = { bubble: v.bubble, n: Number(v.n), cause: v.cause, before: v.before, after: v.after };
+  const common = { bubble: v.bubble, n: Number(v.n), cause: v.cause, before: v.before, after: v.after, notFixedOk: v['post-not-fixed'] };
   if (!v.result) return { ...common, replay: { color: null, why: v['no-replay'], case_id: v.case, code: v.code && codes(v.code) } };
   if (v.case || v.code) throw new Misuse('--result 를 쓰면 케이스와 코드는 그 파일에서 읽음 — --case · --code 를 빼야 함');
   let result;
   try { result = JSON.parse(fs.readFileSync(v.result, 'utf8')); } catch { throw new Refusal('재생 결과 파일을 읽을 수 없음'); }
-  const { replay, shot } = replayOf(result, v.bubble);
-  return { ...common, replay, after: v.after ?? shot };
+  const { replay, shot, beforeShot } = replayOf(result, v.bubble);
+  return { ...common, replay, before: v.before ?? beforeShot, after: v.after ?? shot };
 }
 
 async function main([kind, ...argv]) {
@@ -71,12 +77,14 @@ async function main([kind, ...argv]) {
   const rules = { lanes: [...new Set([...Object.keys(config.build_sources), 'server'])], apps: config.apps.map((a) => a.id) };
 
   const base = { code: codes(v.code), at: v['base-at'] };
-  const item = kind === 'reply' ? await makeReply(replyInput(v), rules)
+  const answer = kind === 'reply' ? replyInput(v) : null;
+  const item = answer ? await makeReply(answer, rules)
     : kind === 'proposal' ? await makeProposal({ bubble: v.bubble, n: Number(v.n), title: v.title, html: v.html, base, changes: v.change.map(change), onTopOf: v['on-top-of'] ? ref(v['on-top-of']) : null }, rules)
       : await makeMerge({ id: v.id, html: v.html, base, from: v.from.map(ref) }, rules);
   const done = await publish(item, { repo: REPO, test: (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1', dryRun: v['dry-run'] });
   console.log(`${done.pushed ? `올림 · ${item.what} · 커밋 ${done.commit.slice(0, 9)}` : `검사 통과 · 안 올림 (--dry-run) · ${item.what}`}\n${done.files.map((f) => '  ' + f).join('\n')}`);
-  if (kind === 'reply' && !v.before) console.log('참고: 고치기 전 사진 없이 올림 — 화면에는 고친 뒤 사진만 보인다');
+  if (answer) console.log(`Kyu 화면의 판정: ${JUDGED[judgedOf(answer.replay)]}`);
+  if (answer && !answer.before) console.log('참고: 고치기 전 사진 없이 올림 — 화면에는 고친 뒤 사진만 보인다');
   return 0;
 }
 

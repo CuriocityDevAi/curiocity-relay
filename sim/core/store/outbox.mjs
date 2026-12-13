@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { hidePhones } from '../replay/material.mjs';
+import { judgedOf, OUTCOMES } from './judged.mjs';
 
 /** 모양이 틀려서 올리지 않음. 글 한 줄이 이유다. */
 export class Refusal extends Error {}
@@ -170,7 +171,8 @@ async function page(what, file, readPhoto) {
 /**
  * 재생기가 남긴 result.json 에서 이 말풍선의 줄을 꺼낸다.
  * color 는 길 전체의 색이다 — 이 말풍선은 맞아도 같은 길의 다른 자리가 틀렸으면 빨강이고, 그 이유를 why 에 적는다.
- * @returns {{ replay: object, shot: string|null }} shot = 그 단계의 사진
+ * outcome · before_run 은 고치기 전 코드로도 걸었을 때(--before)만 있다. 길 전체가 아니라 이 말풍선의 것이다.
+ * @returns {{ replay: object, shot: string|null, beforeShot: string|null }} shot · beforeShot = 고친 뒤 · 고치기 전의 그 단계 사진
  */
 export function replayOf(result, bubble) {
   if (!Array.isArray(result?.rows) || !result.shas) refuse('재생 결과 파일의 모양이 아님 (rows · shas 가 있어야 함)');
@@ -179,13 +181,35 @@ export function replayOf(result, bubble) {
   if (hits.length !== 1) refuse(hits.length ? `재생 결과에 ${bubble} 이(가) ${hits.length}번 나옴` : `재생 결과에 ${bubble} 이(가) 없음 — 걷지 못한 길이면 --no-replay "<이유>"`);
   const [{ row, b }] = hits;
   const elsewhere = row.color !== 'green' && b.compare === 'same' ? `이 자리는 맞지만 같은 길의 다른 곳에 걸림: ${[row.at, row.got].filter(Boolean).join(' · ')}` : null;
+  const short = (s) => s?.replace(/\s+/g, ' ').slice(0, 300) ?? null, was = b.before_run ?? null;
+  // 재생기는 기계가 못 견준 자리에도 "이 자리는 맞지만"이라고 적는다 (M0-1213-AJ nit 1)
+  const outcomeWhy = b.compare === 'human' ? b.outcome_why?.replace(/^이 자리는 맞지만 /, '이 자리는 기계가 견주지 못했고, ') : b.outcome_why;
   return {
-    replay: { case_id: row.id, step: b.step ?? null, steps: row.steps ?? null, color: row.color, compare: b.compare, expected: b.expected ?? null, seen: b.seen ?? null, why: (b.why ?? elsewhere)?.replace(/\s+/g, ' ').slice(0, 300) ?? null, code: result.shas },
-    shot: b.shot ?? null,
+    replay: { case_id: row.id, step: b.step ?? null, steps: row.steps ?? null, color: row.color, compare: b.compare, expected: b.expected ?? null, seen: b.seen ?? null, why: short(b.why ?? elsewhere), code: result.shas,
+      outcome: b.outcome ?? null, outcome_why: short(outcomeWhy), before_run: was && { compare: was.compare, seen: was.seen ?? null, why: short(was.why) } },
+    shot: b.shot ?? null, beforeShot: was?.shot ?? null,
   };
 }
 
 const PAIRS = { green: ['same'], red: ['different', 'lost', 'same', 'human'], human: ['human', 'same'] };
+// 판정이 이 자리의 전 · 후 비교와 맞는지. 화면은 판정만 보고 ✓ 를 바로 받으므로, 맞지 않는 "고쳐짐"이 올라가면 안 된다.
+const OUTCOME_NEEDS = { fixed: { now: ['same'], was: ['different'] }, not_reproduced: { now: ['same'], was: ['same'] }, human: { now: ['same', 'human'], was: ['same', 'different', 'human', 'lost'] }, not_fixed: { now: ['different', 'lost', 'same', 'human'], was: ['same', 'different', 'human', 'lost'] } };
+function checkOutcome({ color, compare, outcome = null, outcome_why = null, before_run: was = null }, free) {
+  if (outcome === null) {
+    if (outcome_why != null || was) refuse('판정이 없는데 고치기 전 실행이 있음');
+    return { outcome, outcome_why: null, before_run: null };
+  }
+  if (!OUTCOMES.includes(outcome)) refuse(`모르는 판정: ${outcome} (${OUTCOMES.join(' · ')})`);
+  if (!was) refuse('판정이 있으면 고치기 전 실행(before_run)도 있어야 함');
+  const need = OUTCOME_NEEDS[outcome];
+  if ((color === 'red') !== (outcome === 'not_fixed') || !need.now.includes(compare) || !need.was.includes(was.compare)) refuse(`판정이 전 · 후 비교와 안 맞음: ${outcome} 인데 고치기 전 ${was.compare} · 고친 뒤 ${compare}(${color})`);
+  if (['not_reproduced', 'human'].includes(outcome) && !outcome_why) refuse(`${outcome} 이면 판정 이유가 있어야 함`);
+  return {
+    outcome, outcome_why: outcome_why == null ? null : line('판정 이유', outcome_why),
+    before_run: { compare: was.compare, seen: free('고치기 전 값', was.seen), why: was.why == null ? null : line('고치기 전 이유', was.why) },
+  };
+}
+
 function checkReplay(r, lanes) {
   const color = r.color ?? null, compare = r.compare ?? null;
   const why = r.why == null ? null : line('이유', r.why);
@@ -194,8 +218,9 @@ function checkReplay(r, lanes) {
   if (caseId !== null && !ID.test(caseId)) refuse('실패 케이스 번호 모양이 아님');
   if (color === null) {
     if (compare !== null) refuse('재생을 안 했는데 정답 비교가 있음');
+    if (r.outcome != null) refuse('재생을 안 했는데 판정이 있음');
     if (!why) refuse('재생을 안 했으면 이유가 있어야 함');
-    return { case_id: caseId, step: null, steps: null, color, compare, expected: free('나와야 하는 값', r.expected), seen: null, why, code: r.code ? codeOf(r.code, lanes) : null };
+    return { case_id: caseId, step: null, steps: null, color, compare, expected: free('나와야 하는 값', r.expected), seen: null, why, ...checkOutcome({}, free), code: r.code ? codeOf(r.code, lanes) : null };
   }
   if (!Object.hasOwn(PAIRS, color)) refuse(`모르는 색: ${color} (green · red · human)`);
   if (!PAIRS[color].includes(compare)) refuse(`색과 정답 비교가 안 맞음: ${color} 인데 ${compare}`);
@@ -204,16 +229,17 @@ function checkReplay(r, lanes) {
   if (r.step != null && (!Number.isInteger(r.step) || r.step < 1 || r.step > r.steps)) refuse(`단계가 길 밖임: ${r.step} / ${r.steps}`);
   if (color === 'green' && (r.step == null || !r.seen || !r.expected)) refuse('초록이면 단계 · 나와야 하는 값 · 본 값이 다 있어야 함');
   if (color !== 'green' && compare !== 'different' && !why) refuse(`${color} · ${compare} 이면 이유가 있어야 함`);
-  return { case_id: caseId, step: r.step ?? null, steps: r.steps, color, compare, expected: free('나와야 하는 값', r.expected), seen: free('본 값', r.seen), why, code: codeOf(r.code, lanes) };
+  return { case_id: caseId, step: r.step ?? null, steps: r.steps, color, compare, expected: free('나와야 하는 값', r.expected), seen: free('본 값', r.seen), why, ...checkOutcome({ ...r, color, compare }, free), code: codeOf(r.code, lanes) };
 }
 
 // ── 3종: 검사해서 올릴 것을 만든다 → { what, guard(ch), files: [자리, 내용][] } ─────
 const pretty = (o) => JSON.stringify(o, null, 2) + '\n';
 
-/** 말풍선에 대한 답. replay = replayOf 의 것 또는 { color:null, why }. before · after = 사진 파일. */
-export async function makeReply({ bubble, n, cause, replay, before, after }, { lanes, readPhoto = readPhotoText, now = new Date() }) {
+/** 말풍선에 대한 답. replay = replayOf 의 것 또는 { color:null, why }. before · after = 사진 파일. 안 고쳐진 답은 notFixedOk 일 때만. */
+export async function makeReply({ bubble, n, cause, replay, before, after, notFixedOk = false }, { lanes, readPhoto = readPhotoText, now = new Date() }) {
   bubbleId(bubble); number(n);
   const text = line('원인', cause), r = checkReplay(replay ?? {}, lanes);
+  if (judgedOf(r) === 'not_fixed' && !notFixedOk) refuse(`안 고쳐졌으므로 답으로 올리지 않음 — ${r.outcome_why ?? r.why ?? `나와야 하는 값 ${r.expected} · 본 값 ${r.seen}`} (그래도 올리려면 --post-not-fixed)`);
   if (['green', 'human'].includes(r.color) && !after) refuse('재생했으면 고친 뒤 사진이 있어야 함');
   const shots = { before: await photo('고치기 전 사진', before, readPhoto), after: await photo('고친 뒤 사진', after, readPhoto) };
   const name = (k) => (shots[k] ? `${n}-${k}.${shots[k].type}` : null);

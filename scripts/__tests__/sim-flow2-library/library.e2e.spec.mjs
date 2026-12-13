@@ -475,7 +475,7 @@ test('여러 줄 값: 줄바꿈 그대로 · 한 줄로 안 붙어 보인다 · 
 });
 
 test('응답 화면(D5)과 같이: ✓ 하면 목록이 해결됨 · 찾기 · 지우기 · 지운 뒤 응답도 없다', async ({ page }) => {
-  put(`replies/${B[4].id}/1.json`, { bubble: B[4].id, n: 1, at: '2026-12-13T04:00:00Z', cause: '글자 폭을 고침', step: 2, steps: 2, color: 'green', compare: 'same', expected: 'Rp 2.800', seen: 'Rp 2.800', why: null, before: null, after: null });
+  put(`replies/${B[4].id}/1.json`, { bubble: B[4].id, n: 1, at: '2026-12-13T04:00:00Z', cause: '글자 폭을 고침', step: 2, steps: 2, color: 'green', compare: 'same', expected: 'Rp 2.800', seen: 'Rp 2.800', why: null, outcome: 'fixed', before: null, after: null });
   git('add', '-A'); git('commit', '-qm', 'reply'); git('push', '-q', 'origin', 'HEAD');
   await page.goto('/');
   await expect(tid(page, 'reply-count')).toHaveText('확인해줘 1');

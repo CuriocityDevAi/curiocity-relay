@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { lastInboxWrite } from '../../ds-core.mjs';
 
@@ -28,7 +28,13 @@ function okeAdds(files) {
     }
     git(c, 'add', '-A');
     git(c, '-c', 'user.name=oke', '-c', 'user.email=oke@test', 'commit', '-qm', 'oke');
-    git(c, 'push', '-q', 'origin', 'HEAD');
+    // 받은 뒤 올리기 전에 설계심이 먼저 올렸으면 거절된다 — 다시 받아 그 위에 올린다
+    for (let i = 1; ; i++) {
+      try { git(c, 'push', '-q', 'origin', 'HEAD'); break; } catch (e) {
+        if (i === 5 || !/rejected|fetch first|cannot lock ref/.test(String(e.stderr))) throw e;
+        git(c, '-c', 'user.name=oke', '-c', 'user.email=oke@test', 'pull', '-q', '--rebase');
+      }
+    }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 let seq = 0;
@@ -43,6 +49,8 @@ const open = async (page) => {
   await card(page).waitFor({ timeout: 45_000 });
   await page.waitForTimeout(1500);
 };
+/** ✓ 를 누르고, 까닭을 보이며 한 번 더 물으면 그래도 누른다. */
+const okAnyway = async (root) => { await tid(root, 'reply-ok').click(); await tid(root, 'reply-sure-ok').click(); };
 const count = (page) => tid(page, 'reply-count');
 const openPanel = async (page) => { await count(page).click(); await expect(tid(page, 'reply-panel')).toBeVisible(); };
 
@@ -125,7 +133,7 @@ test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 �
   await expect(tid(one, 'reply')).toHaveCount(2);
   await expect(tid(one, 'reply-ok')).toHaveCount(1); // 마지막 응답에만
   await shot(page, '2-panel');
-  await tid(one, 'reply-ok').click();
+  await okAnyway(one);
   await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지에는 없어요 · 실패로 저장한 경로를 찾을 수 없어요');
   await expect(tid(one, 'reply-state')).toHaveText('해결됨');
   expect(verdict(id, 2)).toMatchObject({ ok: true, text: null });
@@ -202,7 +210,7 @@ test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 
   await openPanel(page);
   await expect(tid(one, 'reply-no-outcome')).toContainText('고치기 전과 견주지 않음');
   await shot(page, '6-before-ok');
-  await tid(one, 'reply-ok').click();
+  await okAnyway(one);
   await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
   await shot(page, '6-promoted');
   expect(paths('approved')).toHaveLength(1);
@@ -230,7 +238,7 @@ test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 
   expect((await inList('failed')).join()).toContain('확인해줘');
 
   await openPanel(page);
-  await tid(one, 'reply-ok').click();
+  await okAnyway(one);
   await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
   expect([paths('approved').length, paths('withdrawn').length]).toEqual([1, 0]);
 
@@ -318,20 +326,131 @@ test('폰 — 케이스를 주소로 열기와 응답 창이 폭을 두고 다�
   await context.close();
 });
 
-test('고치기 전과 견준 결과(outcome): 재현 안 됨은 ✓ 가 막힘 · 고쳐짐은 안내가 없음 · 모르면 한 번 더 묻는다', async ({ page }) => {
+const WAS = { compare: 'different', seen: 'IDR 17,000', why: null };
+const JUDGED = { // 판정 → [답에 더할 칸, 딱지, ✓ 를 누르면 묻는 글(없으면 바로 · false 면 막힘), 그래도 누르면 정답지로 가나]
+  fixed: [{ outcome: 'fixed', outcome_why: null, before_run: WAS }, '고쳐짐', null, true],
+  not_reproduced: [{ outcome: 'not_reproduced', outcome_why: '고치기 전 코드에서도 정답이 나옴', before_run: { ...WAS, compare: 'same', seen: 'IDR 18,000' } }, '재현 안 됨', false],
+  not_fixed: [{ color: 'red', compare: 'different', seen: 'IDR 17,000', outcome: 'not_fixed', outcome_why: null, before_run: WAS }, '안 고쳐짐', false],
+  human: [{ color: 'human', compare: 'human', seen: null, why: '정답이 금액이 아니라 규칙 글', outcome: 'human', outcome_why: '정답이 금액이 아니라 규칙 글', before_run: { compare: 'human', seen: null, why: '규칙 글' } }, '사람이 봐야 함', '기계가 확인하지 못했어요', false],
+  none: [{}, '견주지 않음', '고치기 전과 견주지 않았어요', true],
+};
+
+test('판정 넷과 "견주지 않음": 딱지 · 전/후 · ✓ 는 고쳐짐이면 바로, 안 고쳐짐 · 재현 안 됨은 막힘, 나머지는 까닭을 보이고 한 번 더', async ({ page }) => {
   await open(page);
   photo ??= await page.locator('#frame-cd').screenshot();
-  const never = failedCase({ outcome: 'not_reproduced' }), fixed = failedCase({ outcome: 'fixed' }), maybe = failedCase({ outcome: 'human' });
+  const ids = Object.fromEntries(Object.entries(JUDGED).map(([k, [more]]) => [k, failedCase(more)])), of = (k) => tid(page, 'reply-card', ids[k]);
   await page.evaluate(() => checkUpdates());
   await openPanel(page);
-  const of = (id) => tid(page, 'reply-card', id);
-  await expect(tid(of(never), 'reply-ok')).toBeDisabled();
-  await expect(tid(of(never), 'reply-result', 'bad')).toContainText('재현 안 됨');
-  await expect(tid(of(fixed), 'reply-ok')).toBeEnabled();
-  await expect(tid(of(fixed), 'reply-no-outcome')).toHaveCount(0);
-  await tid(of(maybe), 'reply-ok').click();
-  await expect(tid(of(maybe), 'reply-sure')).toContainText('그래도 정답지로 올릴까요?');
-  await shot(page, '7-outcome');
+  for (const [k, [more, name]] of Object.entries(JUDGED)) {
+    await expect(tid(of(k), 'reply-judged'), k).toHaveText(name);
+    await expect(tid(of(k), 'reply-judged')).toHaveAttribute('data-testid-reply-judged', k);
+    if (more.before_run?.seen) await expect(tid(of(k), 'reply-photo', 'before')).toContainText('그때 값 · ' + more.before_run.seen);
+    const [a, b] = await Promise.all(['before', 'after'].map((w) => tid(of(k), 'reply-photo', w).boundingBox()));
+    expect([a.y, a.x < b.x], k).toEqual([b.y, true]); // 나란히
+    await expect(tid(of(k), 'reply-why')).toHaveCount(k === 'human' ? 1 : 0); // 같은 이유를 두 번 적지 않는다
+    await shot(of(k), '7-judged-' + k);
+  }
+  await expect(tid(of('not_reproduced'), 'reply-judged-note')).toHaveText('고치기 전에도 맞았어요');
+  await expect(tid(of('human'), 'reply-judged-note')).toHaveText('기계가 확인하지 못했어요 · 사진을 보고 판단해 주세요');
+  await expect(tid(of('none'), 'reply-no-outcome')).toContainText('고치기 전과 견주지 않음');
+  const colors = await Promise.all(Object.keys(JUDGED).map((k) => tid(of(k), 'reply-judged').evaluate((e) => getComputedStyle(e).color + getComputedStyle(e).backgroundColor)));
+  expect(new Set(colors).size).toBe(5);
+
+  await expect(tid(of('human'), 'reply-rule')).toHaveText('나와야 하는 것 · Rp 18.000');
+  for (const k of Object.keys(JUDGED)) { // 앞 시험의 카드도 창에 있으므로 카드마다 센다
+    await expect(tid(of(k), 'reply-rule'), k).toHaveCount(k === 'human' ? 1 : 0);
+    await expect(tid(of(k), 'reply-blocked'), k).toHaveCount(JUDGED[k][2] === false ? 1 : 0);
+  }
+  for (const [k, why] of [['not_fixed', '빨강이라 ✓ 는 누를 수 없어요'], ['not_reproduced', '고쳐졌다고 볼 수 없어요']]) {
+    await expect(tid(of(k), 'reply-ok'), k).toBeDisabled();
+    for (const text of [why, '돌려보내기', '새로 보내기']) await expect(tid(of(k), 'reply-blocked')).toContainText(text);
+    // 화면을 거치지 않고 "한 번 더 물었다"고 보내도 저장 쪽이 막는다
+    const had = paths('approved').length, sent = await page.evaluate((id) => postJson('/sim/verdicts/' + id + '/1', { ok: true, confirmed: true }), ids[k]);
+    expect([sent.ok, sent.error, verdict(ids[k], 1), paths('approved').length], k).toEqual([false, expect.stringContaining('✓ 로 남길 수 없어요'), null, had]);
+  }
+  for (const [k, [, , ask, up]] of Object.entries(JUDGED)) {
+    if (ask === false) continue;
+    await tid(of(k), 'reply-ok').click();
+    if (ask) {
+      await expect(tid(of(k), 'reply-sure')).toContainText(ask);
+      expect(verdict(ids[k], 1), k).toBe(null);
+      await shot(of(k), '7-sure-' + k);
+      await tid(of(k), 'reply-sure-ok').click();
+    }
+    await expect(tid(of(k), 'reply-verdict', 'ok')).toContainText(up ? '정답지로 올렸어요' : '정답지에는 없어요');
+    expect(verdict(ids[k], 1)?.confirmed ?? false, k).toBe(!!ask);
+  }
+});
+
+test('폰 폭 390 — 다섯 판정의 딱지 · 이유 · 사진이 넘치지 않고 읽힌다', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await open(page);
+  photo ??= await page.locator('#frame-cd').screenshot();
+  const ids = Object.entries(JUDGED).map(([k, [more]]) => [k, failedCase(more)]);
+  await page.evaluate(() => checkUpdates());
+  await count(page).tap();
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(390);
+  for (const [k, id] of ids) {
+    const card = tid(page, 'reply-card', id);
+    await expect(tid(card, 'reply-judged')).toBeVisible();
+    expect(await card.evaluate((c) => [c.scrollWidth - c.clientWidth, c.getBoundingClientRect().right <= innerWidth, parseFloat(getComputedStyle(c.querySelector('.rp-judged')).fontSize) >= 13]), k).toEqual([0, true, true]);
+    if (JUDGED[k][2]) { await tid(card, 'reply-ok').tap(); await expect(tid(card, 'reply-sure')).toBeVisible(); }
+    if (JUDGED[k][2] === false) { await expect(tid(card, 'reply-ok')).toBeDisabled(); await expect(tid(card, 'reply-blocked')).toContainText('새로 보내기'); await tid(card, 'reply-blocked').scrollIntoViewIfNeeded(); await shot(page, '8-phone-blocked-' + k); }
+    if (k === 'human') { await tid(card, 'reply-rule').scrollIntoViewIfNeeded(); await shot(page, '8-phone-rule'); }
+    await shot(card, '8-phone-judged-' + k);
+  }
+  await context.close();
+});
+
+// 끝까지 한 바퀴: 재생기가 실제 앱에서 남긴 결과 → 올리는 명령 → 화면 → ✓. 재생은 따로 먼저 돌린다(한 벌만 돌 수 있다) — ROUND_DIR = 그 기록 폴더.
+//   bash scripts/sim-replay.sh --channel <예시 케이스> --case FC-example-change,FC-example-qris --before 695c795 --break-before change --out $ROUND_DIR/mix
+//        같은 것에 --case FC-example-change --break change --out $ROUND_DIR/notfixed
+test('한 바퀴: 실제 재생 결과 → sim-reply → 딱지와 실제 사진 → ✓', async ({ page }) => {
+  const dir = process.env.ROUND_DIR;
+  test.skip(!dir, 'ROUND_DIR 를 줄 때만');
+  const fails = path.resolve(EXAMPLE, '..'), files = {};
+  for (const fc of ['FC-example-change', 'FC-example-qris']) {
+    const meta = JSON.parse(fs.readFileSync(path.join(fails, fc, 'case.json'), 'utf8'));
+    for (const f of ['case.json', 'trace.jsonl']) files[`fails/${fc}/${f}`] = fs.readFileSync(path.join(fails, fc, f));
+    for (const b of meta.bubbles) files[`bubbles/${b.id}.json`] = { ...b, at: new Date().toISOString() };
+  }
+  okeAdds(files);
+  // 시험은 버그를 흉내 냈으므로(--break-before) 명령이 거절한다. 거절을 본 뒤, 그 표시만 지운 사본으로 잇는다.
+  const resultAt = (name, keep) => {
+    const r = JSON.parse(fs.readFileSync(path.join(dir, name, 'result.json'), 'utf8')), f = path.join(os.tmpdir(), `round-${process.pid}-${name}-${keep}.json`);
+    fs.writeFileSync(f, JSON.stringify(keep ? r : { ...r, broken: null }));
+    return f;
+  };
+  const send = (bb, n, result, ...more) => spawnSync(process.execPath, ['scripts/sim-reply.mjs', 'reply', '--bubble', bb, '--n', String(n), '--cause', '거스름돈에서 1,000 을 한 번 더 뺌', '--result', result, ...more],
+    { cwd: path.resolve(import.meta.dirname, '../../..'), encoding: 'utf8', env: { ...process.env, SIM_CHANNEL_TEST: '', SIM_CHANNEL_REPO: git(CHANNEL, 'remote', 'get-url', 'origin') } });
+  const CHANGE = 'BB-example-change-1', QRIS = 'BB-example-qris-1', RULE = 'BB-example-qris-2';
+  expect(send(CHANGE, 1, resultAt('mix', true)).stderr).toContain('일부러 망가뜨린');
+  const bad = send(CHANGE, 1, resultAt('notfixed'));
+  expect([bad.status, bad.stderr]).toEqual([1, expect.stringContaining('안 고쳐졌으므로')]);
+  for (const [bb, n, result, ...more] of [[CHANGE, 1, resultAt('notfixed'), '--post-not-fixed'], [CHANGE, 2, resultAt('mix')], [QRIS, 1, resultAt('mix')], [RULE, 1, resultAt('mix')]]) {
+    const r = send(bb, n, result, ...more);
+    console.log(`  sim-reply ${bb} ${n} → ${r.status}\n${(r.stdout + r.stderr).trim().split('\n').map((l) => '    ' + l).join('\n')}`);
+    expect(r.status).toBe(0);
+  }
+  await open(page);
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  const judged = (bb, n) => tid(tid(tid(page, 'reply-card', bb), 'reply', String(n)), 'reply-judged');
+  for (const [bb, n, name] of [[CHANGE, 1, '안 고쳐짐'], [CHANGE, 2, '고쳐짐'], [QRIS, 1, '재현 안 됨'], [RULE, 1, '사람이 봐야 함']]) {
+    await expect(judged(bb, n)).toHaveText(name);
+    for (const w of ['before', 'after']) await expect.poll(() => tid(tid(tid(page, 'reply-card', bb), 'reply', String(n)), 'reply-photo', w).locator('img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
+    await shot(tid(tid(page, 'reply-card', bb), 'reply', String(n)), `10-round-${bb}-${n}`);
+  }
+  await shot(page, '10-round-panel');
+  const one = tid(page, 'reply-card', CHANGE), before = paths('approved').length;
+  await tid(one, 'reply-ok').click();
+  await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
+  expect(paths('approved').length).toBeGreaterThanOrEqual(Math.max(1, before));
+  await shot(one, '10-round-ok');
+  await expect(tid(tid(page, 'reply-card', QRIS), 'reply-ok')).toBeDisabled();
+  await expect(tid(tid(page, 'reply-card', QRIS), 'reply-blocked')).toContainText('고쳐졌다고 볼 수 없어요');
+  await shot(tid(page, 'reply-card', QRIS), '10-round-qris-blocked');
 });
 
 test('폰 — "확인해줘"가 손가락 크기 · 창은 폰 폭 · ✓/✕ 는 44px 이상 · 사진이 앞에 · 닫으면 원래 화면', async ({ browser, baseURL }) => {
@@ -417,10 +536,10 @@ test('저장이 안 되면 이유가 보이고 다시 누를 수 있다', async 
   await openPanel(page);
   const one = tid(page, 'reply-card', id);
   await page.route('**/sim/verdicts/**', (route) => route.abort());
-  await tid(one, 'reply-ok').click();
+  await okAnyway(one);
   await expect(tid(one, 'reply-error')).toContainText('저장하지 못했어요');
   await page.unroute('**/sim/verdicts/**');
-  await tid(one, 'reply-ok').click();
+  await tid(one, 'reply-sure-ok').click();
   await expect(tid(one, 'reply-verdict', 'ok')).toBeVisible();
 });
 
