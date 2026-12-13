@@ -1,1 +1,24 @@
-/* 합쳐서 보내기 (D10 · D11) — 이 화면만 쓰는 모양. 색은 index.html :root 의 변수를 쓴다. */
+/* 고른 시안 합치기 (D10 · D11) — 이 화면만 쓰는 모양. 색은 index.html :root · reply.css 의 변수, 버튼과 카드는 proposal.css 의 것을 쓴다. */
+.mg-modal { width:1100px; max-width:calc(100vw - 32px); background:var(--flow-muted-bg); }
+.mg-cols { display:flex; align-items:stretch; gap:16px; padding:16px 18px; min-height:0; overflow:hidden; }
+.mg-col { flex:1 1 0; min-width:0; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:14px; }
+.mg-box { flex:none; box-sizing:border-box; background:var(--surface); border:1px solid var(--tl-box-border); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; gap:10px; font-size:13px; overflow-wrap:anywhere; }
+.mg-col > .mg-box:only-child { flex:1 0 auto; }
+.mg-box.ask { border:2px solid var(--flow-wrong); padding:15px 17px; }
+.mg-card { border:1px solid var(--color-border); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+.mg-no { flex:1 1 0; min-width:0; } .mg-side { font-size:12px; }
+.mg-text, .mg-what { font-size:13px; line-height:1.5; } .mg-text { white-space:pre-wrap; color:var(--flow-sub); }
+.mg-pick { display:flex; align-items:center; gap:10px; font-size:13px; } .mg-pick > span { flex:1 1 0; min-width:0; } .mg-pick .pp-btn { padding:4px 10px; font-size:12px; }
+.mg-chip { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; background:var(--tl-box-head-bg); color:var(--flow-sub); }
+.mg-chip.picked { background:var(--flow-want-bg); color:var(--flow-want); } .mg-chip.ask { background:var(--rp-check-bg); color:var(--rp-check-fg); } .mg-chip.stale { background:var(--rp-ask-bg); color:var(--rp-ask-fg); }
+.mg-link { display:flex; align-items:center; gap:8px; padding:0 4px; }
+.mg-link::before, .mg-link::after { content:''; flex:1 1 0; height:1px; background:var(--color-border); }
+.mg-link span { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--tl-box-head-bg); color:var(--flow-sub); }
+.mg-link.on::before, .mg-link.on::after { background:var(--flow-wrong); } .mg-link.on span { background:var(--flow-wrong-bg); color:var(--flow-wrong-fg); }
+.mg-foot { margin-top:auto; }
+.mg-acts { display:flex; flex-wrap:wrap; gap:8px; }
+.pp-btn.mg-on { opacity:1; background:var(--flow-want-bg); border-color:var(--flow-want-border); color:var(--flow-want); font-weight:700; }
+@media (max-width:900px) {
+  .mg-cols { flex-direction:column; overflow:auto; padding:12px; } .mg-col { flex:none; overflow:visible; }
+  .mg-modal .fp-head { flex-wrap:wrap; } .mg-modal .fp-sub { order:1; flex-basis:100%; }
+}

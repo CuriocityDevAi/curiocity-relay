@@ -127,7 +127,7 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 - 안 고쳐짐은 올리는 명령이 거절한다. 그래도 올리려면 `--post-not-fixed`.
 
 **제안** `proposals/<BB>/<n>/meta.json`: `{ "bubble", "n", "at", "title", "base": { "code": { "pos": "<sha>" }, "at" }, "changes": [{ "app": "pos", "screen": "<화면 id>", "testid": "<부품>" }], "on_top_of": { "bubble", "n" } 또는 null }`
-`changes` 의 `app` + `testid` 가 같으면 D10 이 "부딪힘"으로 본다.
+`testid` 는 앱의 부품 목록(`names/<앱>.json`)에 있는 이름 그대로 적는다. 화면 전체는 `(screen)`. 올리는 명령이 testid 모양이 아닌 글("결제 버튼")은 거절하고 `[data-testid="…"]` 는 안의 이름만 남긴다. `screen` 은 화면 지도의 id 나 이름이다. 겹침은 아래 "부딪힘 · 낡음".
 
 **고른 제안** `picks/<BB>.json`: `{ "bubble", "n", "at", "by": "kyu" }` — 다시 고르면 덮어쓴다 (앞의 것은 채널 git 기록에).
 읽기는 `store/proposals.mjs` 의 `listProposals()` → `[{ bubble, proposals: [meta…], pick, state }]`. `state` = `choosing`(고르는 중 · 파일 없음) · `picked`(고름). 고른 제안이 바꾸는 화면 · 부품 = `proposals.find((p) => p.n === pick.n).changes`.
@@ -136,7 +136,17 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 올린 제안을 고치면 `meta.json` 의 `at` 도 새로 적는다 — 보고 있던 Kyu 에게 "이 제안이 바뀌었어요"가 이것으로 뜬다.
 
 **합본** `merges/<id>/meta.json`: `{ "id", "at", "base": { "code", "at" }, "from": [{ "bubble", "n" }] }`
-`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } }] }` · `sent.json`: `{ "at" }`
+`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } 또는 "both", "at", "between": [{ "bubble", "n", "at" }], "asked" }] }` · `sent.json`: `{ "at" }`
+- `choice` = `"both"` 는 "둘 다 살려서 다시 그려줘"다. 오케는 `between` 의 한 말풍선에 새 제안을 올리되 `--on-top-of` 로 다른 쪽을 밑에 깐다.
+- 답은 합본보다 먼저 온다: 아직 안 보낸 합본이 없으면 설계심이 번호 `MG-<날짜>-<시각>-<글자 넷>` 을 만든다. 오케는 합본을 그 번호로 올린다(`sim-reply.mjs merge --id`).
+- `asked` = 무엇을 보고 답했는지의 지문. 지금 고른 시안과 다르면 그 답은 없는 것이고 다시 묻는다. **답은 파일을 직접 읽지 말고 `store/merges.mjs` 의 `mergeBoard()` 로 읽는다** (D11).
+
+**부딪힘 · 낡음 (D10)** `mergeBoard({ <앱>: <지금 떠 있는 sha> }, ctx.appId)` → `{ items, conflicts }`. `appId` 를 빼면 부품 목록 없이 견주므로 물음이 달라진다. 저장하지 않고 매번 계산한다.
+- 부딪힘의 까닭 = `conflicts[].overlap`: `same` 같은 부품(선택자 · 대소문자 · 한글 이름으로 적어도 · 화면이 달라도) · `inside` 하나가 다른 하나 안에 있음 · `screen` 한쪽이 같은 화면의 화면 전체 · `unsure` 같은 화면인데 안팎을 모름. 규칙 = `store/parts.mjs`. 화면 지도에는 따로 있어도 같이 보이는 화면은 앱의 `sim.config.json` `screens_together` 에 묶어 적고 같은 화면으로 본다 — 새 화면을 지도에 넣으면 여기에도 넣는다(안 넣으면 단위 시험이 빨강). **모르면 묻는다.**
+- 안팎은 말풍선의 `targets[].within`(짚은 부품의 바깥 testid 들)에서 안다. 두 부품 다 짚인 적이 있고 서로 밖이면 안 묻는다. 둘 다 목록에 없는 이름이면 그래도 묻는다.
+- `same` 은 시안 여럿을 한 번에, 나머지는 시안 둘씩 묻는다. 어느 시안이 무엇을 바꾸는지 = `sides[].parts`. `answers.json` 의 답에도 `overlap` · `between[].parts` 가 있다. `same` 이 아니면 `testid` 하나만 보고 쓰지 않는다 (D11). 한 제안이 다른 고른 제안을 `on_top_of` 로 밑에 깔았으면 이미 품고 있으므로 안 묻는다.
+- 낡음 = 고른 시안이 거둬짐(`gone`) · 고른 뒤 시안이 바뀜(`proposal`) · 밑에 깐 시안이 바뀌거나 다른 것으로 바꿔 고름(`under`) · `base.code` 가 지금 떠 있는 코드와 다름(`code`). 기준 코드를 모르면 낡음이 아니라 `unsure` 로 알린다.
+- 해결됨(마지막 응답이 ✓)이 된 말풍선은 빠진다.
 
 **실패 케이스** `fails/<FC>/case.json` 에 D2 가 더할 것 (D3 가 읽는 모양):
 `replay: { seed, start, customer, fake_phone }` — `paths/<id>/path.json` 의 `replay` 와 같은 모양 · `bubbles[].targets: [{ app, testid, … }]` — 정답을 견줄 자리는 target 이 하나일 때 그 `app` · `testid`.

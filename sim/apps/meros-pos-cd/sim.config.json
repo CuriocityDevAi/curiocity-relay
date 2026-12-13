@@ -55,6 +55,35 @@
       ]
     }
   ],
+  "screens_together": {
+    "_note": "M1-1214-L · 화면 지도에는 따로 적혀 있지만 실제로는 한 화면에 같이 보이는 것. 시안 합치기가 이 안의 화면들을 같은 화면으로 보고 묻는다(store/parts.mjs). 확실하지 않으면 묶는다. 화면 지도의 화면은 groups 나 alone 에 꼭 있어야 한다(sim/core/store/__tests__/parts.test.mjs). at = 근거 줄 · POS = agilo-medusa-pos-fork · CD = storeport/apps/customer-display",
+    "groups": [
+      { "screens": ["pos.sell", "pos.cart", "pos.initial"], "why": "폭 768 이상은 장바구니 칸이 판매 화면 오른쪽 · 좁으면 아래에서 올라오는 창 · 아래 탭 줄은 늘 보임", "at": "POS app/(tabs)/sell.tsx:421-446 · app/(tabs)/_layout.tsx:21" },
+      { "screens": ["pos.orders", "pos.order_detail", "pos.initial"], "why": "주문 상세는 주문 목록 위에 뜨는 창 · 아래 탭 줄", "at": "POS app/_layout.tsx:120-123 · app/orders/[orderId].tsx:687 · app/(tabs)/_layout.tsx:21" },
+      { "screens": ["pos.settings", "pos.initial"], "why": "아래 탭 줄", "at": "POS app/(tabs)/_layout.tsx:21" },
+      { "screens": ["pos.success", "pos.order_detail"], "why": "결제 완료 위에 주문 상세 창이 뜸 · 같은 영수증 카드", "at": "POS app/checkout/success/[orderId].tsx:265 · app/orders/[orderId].tsx:687,954" },
+      { "screens": ["pos.tender.qris", "pos.order_detail"], "why": "QRIS 결제 위에 주문 상세 창이 뜸", "at": "POS app/checkout/tender-qris/[draftOrderId].tsx:231" },
+      { "screens": ["pos.tender.cash", "pos.tender.qris", "pos.tender.split"], "why": "현금 결제 화면 안에 수단 탭과 QRIS 칸 · 나눠 결제 화면 안에 현금 칸과 QRIS 버튼", "at": "POS app/checkout/tender-cash/[draftOrderId].tsx:460,490,497 · app/checkout/split-tender/[draftOrderId].tsx:840,975" },
+      { "screens": ["cd.keypad", "cd.first_visit", "cd.confirm", "cd.payment_complete", "cd.earned", "cd.skipped", "cd.failed", "cd.thankyou", "cd.receipt_mini", "cd.receipt_full"], "why": "모두 phone-flow-screen 한 틀 안 · 왼쪽 1/3 결제 칸 + 오른쪽 2/3 · 결제 뒤 영수증도 이 틀로 그림", "at": "CD src/screens/PhoneFlowScreen.tsx:196-232 · app/index.tsx:788-818" }
+    ],
+    "alone": {
+      "pos.checkout": "결제 수단 화면이 전체를 덮음 · POS app/_layout.tsx:92",
+      "cd.welcome": "CD app/index.tsx:836",
+      "cd.order_list": "CD app/index.tsx:754",
+      "cd.qris_full": "CD app/index.tsx:772"
+    },
+    "shared_parts": [
+      { "app": "pos", "testids": ["cd-preview-*", "offline-banner", "splash-receipt-anim", "meros-logo-wordmark"], "screens": "*", "why": "모든 화면 위에 뜸 (손님 화면 미리보기 · 오프라인 띠 · 시작 그림)", "at": "POS app/_layout.tsx:84,196,198" },
+      { "app": "pos", "testids": ["POS-HDR-PHONE", "cd-phone-status*", "cd-confirm-for-customer", "reset-customer-display"], "screens": ["pos.cart", "pos.checkout", "pos.tender.cash", "pos.tender.qris", "pos.tender.split", "pos.success", "pos.order_detail"], "why": "오른쪽 위 손님 번호 칸", "at": "POS components/cart/CartSheet.tsx:94 · app/checkout/[draftOrderId].tsx:356 · tender-cash:425 · tender-qris:487 · split-tender:614 · success:314 · components/orders/LateLinkCustomerSheet.tsx:291" },
+      { "app": "pos", "testids": ["checkout-split-hint"], "screens": ["pos.checkout"], "why": "지도에는 나눠 결제에 있지만 결제 수단 화면에 그려짐", "at": "POS app/checkout/[draftOrderId].tsx:499" },
+      { "app": "pos", "testids": ["payment-slip-card", "slip-*"], "screens": ["pos.success", "pos.tender.split"], "why": "같은 전표 카드", "at": "POS components/payment/SuccessReceiptAnim.tsx:279 · app/checkout/split-tender/[draftOrderId].tsx:1047" },
+      { "app": "pos", "testids": ["product-detail-add-to-cart"], "screens": ["pos.sell", "pos.order_detail"], "why": "상품 상세 창은 판매와 주문 상세 위에 뜸", "at": "POS app/(tabs)/sell.tsx:144 · app/orders/[orderId].tsx:469" },
+      { "app": "cd", "testids": ["late-notice*", "splash-text"], "screens": "*", "why": "모든 화면 위에 뜸 (늦은 적립 알림 · 시작 그림)", "at": "CD app/index.tsx:939 · app/_layout.tsx:169" },
+      { "app": "cd", "testids": ["event-bar", "globe-button", "lang-*"], "screens": ["cd.welcome", "cd.order_list", "cd.keypad", "cd.confirm", "cd.qris_full", "cd.earned", "cd.receipt_full"], "why": "위쪽 행사 띠 · 언어 버튼", "at": "CD src/screens/{Main:74,80 · Cart:70,293 · Keypad:161,338 · Consent:37,171 · Qris:171,361 · Done:100,276 · Receipt:204,442}" },
+      { "app": "cd", "testids": ["CD-CHIP-ORDERNUM", "pos-chip-badge"], "screens": ["cd.order_list", "cd.keypad", "cd.qris_full"], "why": "구석의 주문 번호 칩", "at": "CD src/screens/{OrderList:63 · Cart:71 · Keypad:162 · Qris:172}" },
+      { "app": "cd", "testids": ["attached-customer-*"], "screens": ["cd.order_list", "cd.qris_full", "cd.keypad"], "why": "붙은 손님 카드 · 띠", "at": "CD src/screens/{OrderList:169 · Qris:270 · PhoneFlow:227}" }
+    ]
+  },
   "intercept": ["/admin/", "/customer-display/", "/store/", "/auth/"],
   "seed": "seed/default.json",
   "model": "model/machine.js",
