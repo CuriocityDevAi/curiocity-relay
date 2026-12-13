@@ -45,3 +45,48 @@
 - 자동 머지 0건: relay #263 은 R0 APPROVE 지만 러너 자체 PR 이고 본문에 self-update preflight status=0 로그가 없음(체크박스만) · #261 CHANGES · #268~#270 R0 승인 없음(메인 오케가 리뷰 진행 중)
 - 보고만 2건: ① storeport heavy 러너가 iMac 1대뿐이라 main CI 가 1시간 대기 — 용량 판단(메인 오케/Kyu) ② blocked claim 2건(M1-1213-B · M2-1213-B) 9시간째 주의 칸에 남음 — 후속 C 일감으로 넘어간 것으로 보이며 정리는 메인 오케 몫
 - 참고: 이 실행 환경은 GitHub 커넥터로 커밋 · Actions/check-runs API 는 403 이라 CI 판정은 ci-summary 코멘트·iMac 보고·state.json 으로 함
+
+## 오후 (16:45 WIB · 예약 작업)
+
+### 1차 출처 요약
+- claims(오늘 WIB): done m* 81(+ 다른 날짜 ID 1 = 82) · r0 36 · started 1(R0-1213-AK 09:36Z · opus) · blocked 4(M1-1213-B · M2-1213-B · M3-1213-J 05:35Z · M2-1213-S 06:35Z · 전부 timeout 60m) + 어제 M2-1212-J
+- runner-status all.json: 09:41:22Z · **v8.11.13**(오전 v8.11.10 → 오늘 올라감) · last_error null · git_state ahead/behind 0 · mem 6.8/16GB normal(오늘 최고 12.58) · err_tail = gh-watchdog "partial skip: mac-heavy in_progress not empty"(정상 동작)
+- events/runner-selfupdate-blocked-*: 오늘 0 (마지막 12-12 02:58Z) · relay 열린 PR 0(오전의 #261·#263·#268~#270 전부 정리됨)
+- iMac ci-box: heartbeat 커밋 09:37:54Z health=ok · imac.json 09:36:02Z listener 4 · worker 2(storeport heavy = #579 heavy-mac-pos · fork heavy = #360 playwright) · 메모리 여유 55% · 디스크 55GB
+- CI 러너(Air 의 GitHub 조회 09:39:41Z): iMac 4대 online(heavy 2 busy) · MBP 4대 offline(정상) · heavy 대기 3(storeport main 15분 · #579 · fork master e2e) · cloud 0
+- status/ci/2026-12-13.jsonl: **여전히 4줄**(12-12 17:19Z 이후 안 쌓임) — 오전 #5 그대로
+- PR: storeport 오늘 열린 #579(M3-1213-Q · 제품) · fork #360(M1-1213-T · 제품 · R0 APPROVE · ci-summary "⏳ CI running" · e2e case1 ✓ 5m50s) · 오래된 개발환경 PR fork #336(R0 APPROVE · ci-summary ❌ playwright) · #317(R0 없음 · ❌ e2e)
+- 기본 브랜치·e2e: storeport rehearsal-dispatch ✓ 09:29Z · fork e2e-cd-pos 마지막 실행 cancelled 09:29Z(새 실행이 대체) · #360 실서버 e2e ✓ · 24시간+ 실패·공백 없음(Actions API 403 으로 기본 브랜치 직접 조회는 미검증)
+
+### 원자료
+- ci-watch-state state.json: _fetched 09:41:34Z(수 분 내 · 신선) · tower **v1.53**(오전 v1.52) · sourceLine "GitHub 3초 전 · Air 러너 갱신 16:41 WIB" · localAir false
+
+### 대조표
+| # | 항목 | 1차 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 1 (R0-1213-AK) | claimStarted 1 | 일치 | — |
+| 2 | 허브별 상태 | m0~m3 쉼 · r0 AK · queue 대기 0 | hubPending 전부 [] · r0 AK | 일치 | — |
+| 3 | 오늘 완료 | m* 82 (+ r0 36) | 완료 82 | 일치 | collect-view 가 프롬프트 허브만 셈 |
+| 4 | 막힘 | blocked 4 + 어제 1 | 러너 경보 claim_blocked 5 | 일치 | — |
+| 5 | 오늘 CI 잡 | jsonl 4줄에서 멈춤 · 실제 오늘 잡 수십 건 | Air today mac-heavy 9 · tower iMac 오늘 잡 2 | **불일치** | `scripts/hub-runner-v8.11.mjs` `resetRunnerOwnedDirty()` 가 safePull 마다 커밋 전 append 된 status/ci/*.jsonl 을 `git checkout HEAD` 로 되돌림 → 자동 발부 M1-1213-V |
+| 6 | iMac heartbeat | 09:37:54Z ok | iMac online · hb 5분 | 일치 | — |
+| 7 | Air 러너 응답·버전 | 09:41:22Z · v8.11.13 | runner v8.11.13 · hb 0분 | 일치 | — |
+| 8 | 러너 경보 | last_error null · selfupdate 막힘 0 | 경보 = blocked claim 5 만 | 일치 | — |
+| 9 | CI 러너 기계별 | iMac 4 online · MBP 4 offline | 같은 값 | 일치 | — |
+| 10 | heavy 대기 | storeport main · #579 · fork master e2e | queued 3 · "heavy 대기 18분 (storeportmain)" | 일치 | — |
+| 11 | fork heavy 러너가 돌리는 잡 | Air GitHub 조회(09:39Z) = fork:master e2e case1 (1분째) | runState = #360 playwright(10분째) · 같은 state 의 busyJobMap = master e2e | **불일치** | `scripts/tower.mjs` W9(1937줄~) 가 imac.json(09:36Z · 최대 ~7분 묵음) 의 runners.current 를 신선도 확인 없이 우선 주입 — 같은 러너가 두 잡을 동시에 도는 것처럼 보임 |
+| 12 | 원자료 신선도·버전 | state.json 수 분 내 · v1.53 | v1.53 | 일치 | — |
+| 13 | 기본 브랜치 CI·e2e | 실패·공백 없음(직접 조회 미검증) | 실패 표시 없음 | 일치 | — |
+
+일치 11 / 불일치 2
+
+### 말이 안 되는 조합
+- fork heavy 러너 1대가 #360 playwright 와 fork master e2e 를 동시에 "실행 중" (#11) — 그러면서 master e2e 는 대기 목록에도 있음
+- 오늘 CI 잡이 수십 건인데 tower iMac "오늘 잡 2" (#5)
+
+### 자동 수리
+- 자동 발부 M1-1213-V (opus · 러너 수정): CI 기록 jsonl 이 safePull 마다 되돌려지는 문제 — 대조표 #5 (오전에 m1 이 바빠 보류했던 건)
+- 발부 보류 1건: 대조표 #11 (tower W9 imac.json 신선도) — 담당 m1 이 M1-1213-V 를 받음(한 허브 = 진행 중 1개) → 다음 실행에서 m1 비면 발부
+- 자동 머지 0건: 개발환경 PR 중 조건 충족 없음 — fork #336 R0 APPROVE 지만 ci-summary ❌(playwright · 12-03) · fork #317 R0 없음 · ❌ · relay 열린 PR 0 · 오늘 제품 PR(#579 · #360)은 대상 아님
+- 보고만 1건: blocked claim 4건(M1-1213-B · M2-1213-B · M3-1213-J · M2-1213-S) + M2-1212-J 가 주의 칸에 계속 남음 — 후속 알파벳으로 넘어간 것으로 보이며 정리는 메인 오케 몫
+- 참고: 이 실행 환경은 GitHub 커넥터로 커밋 · Actions/check-runs API 는 403 이라 CI 판정은 ci-summary 코멘트·iMac 보고·runner-status·state.json 으로 함
