@@ -30,8 +30,8 @@ function oke(files, clear = []) {
 }
 let seq = 0, sha, errors;
 const newId = () => 'BB-20261214-03' + String(++seq).padStart(2, '0') + '-' + Math.random().toString(16).slice(2, 6).padEnd(4, '0');
-const bubble = (id, text) => ({ [`bubbles/${id}.json`]: { id, at: new Date(Date.UTC(2026, 11, 13, 5, seq)).toISOString(), step: 1, where: 'POS · 장바구니 · 결제 버튼', targets: [{ app: 'pos', testid: 'pay-btn' }], kind: 'change', text, expected: null } });
-const proposal = (id, n, title, { testid = 'pay-btn', screen = 'cart', code = sha, at = new Date().toISOString() } = {}) => ({
+const bubble = (id, text, target = {}) => ({ [`bubbles/${id}.json`]: { id, at: new Date(Date.UTC(2026, 11, 13, 5, seq)).toISOString(), step: 1, where: 'POS · 장바구니 · 결제 버튼', targets: [{ app: 'pos', testid: 'cart-pay', ...target }], kind: 'change', text, expected: null } });
+const proposal = (id, n, title, { testid = 'cart-pay', screen = 'cart', code = sha, at = new Date().toISOString() } = {}) => ({
   [`proposals/${id}/${n}/index.html`]: `<!doctype html><html><head><title>시안</title></head><body><h1>${title}</h1></body></html>`,
   [`proposals/${id}/${n}/meta.json`]: { bubble: id, n, at, title, base: { code: { pos: code }, at: '2026-12-13T05:00:00Z' }, changes: [{ app: 'pos', screen, testid }], on_top_of: null },
 });
@@ -57,7 +57,7 @@ test.afterEach(() => { expect(errors.filter((m) => /is not defined|is not a func
 test('같은 부품을 바꾼 시안 2개를 고르면 바로 "골라줘" · 버튼 3개 → 고르면 남고, 바꿔 고를 수 있다', async ({ page }) => {
   const a = newId(), b = newId(), c = newId();
   oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '결제 버튼을 아래로'), ...bubble(c, '글씨를 크게'),
-    ...proposal(a, 1, '버튼을 조금 크게'), ...proposal(a, 2, '버튼을 두 배로'), ...proposal(b, 1, '버튼을 아래 전체 폭으로'), ...proposal(c, 1, '글씨 18', { testid: 'cart-title' }), ...proposal(c, 2, '글씨 20', { testid: 'cart-title' }) });
+    ...proposal(a, 1, '버튼을 조금 크게'), ...proposal(a, 2, '버튼을 두 배로'), ...proposal(b, 1, '버튼을 아래 전체 폭으로'), ...proposal(c, 1, '글씨 18', { testid: 'cart-items' }), ...proposal(c, 2, '글씨 20', { testid: 'cart-items' }) });
   await open(page);
   await expect(tid(page, 'mg-count')).toHaveCount(0); // 고른 것이 없으면 합칠 것도 없다
   await tid(page, 'pp-count').click();
@@ -96,7 +96,7 @@ test('같은 부품을 바꾼 시안 2개를 고르면 바로 "골라줘" · 버
   await tid(box, 'mg-answer', '1').click();
   await expect(tid(box, 'mg-ask')).toHaveText('답했어요');
   expect(fs.statSync(use).mtimeMs).toBeGreaterThan(before); // 고르는 동안 서버가 안 꺼진다
-  expect(answers()).toMatchObject([{ app: 'pos', testid: 'pay-btn', choice: { bubble: b, n: 1 } }]);
+  expect(answers()).toMatchObject([{ app: 'pos', testid: 'cart-pay', choice: { bubble: b, n: 1 } }]);
   await expect(tid(page, 'mg-count')).toHaveText('고른 시안 2');
 
   await open(page);
@@ -112,7 +112,7 @@ test('같은 부품을 바꾼 시안 2개를 고르면 바로 "골라줘" · 버
 
 test('다른 부품을 바꾼 시안끼리는 안 묻는다 · 창에서 시안을 눌러볼 수 있다', async ({ page }) => {
   const a = newId(), b = newId();
-  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '로고를 작게'), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '로고를 반으로', { testid: 'logo', screen: 'home' }), ...picked(a, 1), ...picked(b, 1) });
+  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '로고를 작게'), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '로고를 반으로', { testid: 'meros-logo-wordmark', screen: 'pos.initial' }), ...picked(a, 1), ...picked(b, 1) });
   await open(page);
   await expect(tid(page, 'mg-count')).toHaveText('고른 시안 2');
   await tid(page, 'mg-count').click();
@@ -128,7 +128,7 @@ test('다른 부품을 바꾼 시안끼리는 안 묻는다 · 창에서 시안�
 
 test('답한 뒤 시안이 바뀌면 "낡음"이 붙고 다시 묻는다 · 다른 코드 위에 그린 시안도 "낡음"', async ({ page }) => {
   const a = newId(), b = newId(), c = newId();
-  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '결제 버튼을 아래로'), ...bubble(c, '로고를 작게'), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '버튼을 아래로'), ...proposal(c, 1, '로고를 반으로', { testid: 'logo', code: 'abcdef1' }), ...picked(a, 1), ...picked(b, 1), ...picked(c, 1) });
+  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '결제 버튼을 아래로'), ...bubble(c, '로고를 작게'), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '버튼을 아래로'), ...proposal(c, 1, '로고를 반으로', { testid: 'meros-logo-wordmark', screen: 'pos.initial', code: 'abcdef1' }), ...picked(a, 1), ...picked(b, 1), ...picked(c, 1) });
   await open(page);
   await tid(page, 'mg-count').click();
   const panel = tid(page, 'mg-panel'), box = tid(panel, 'mg-conflict');
@@ -151,6 +151,47 @@ test('답한 뒤 시안이 바뀌면 "낡음"이 붙고 다시 묻는다 · 다�
   await tid(page, 'mg-count').click();
   await expect(tid(tid(panel, 'mg-item', b), 'mg-stale')).toHaveCount(0);
   await expect(tid(box, 'mg-ask')).toHaveText('골라줘');
+});
+
+// M1-1214-I (relay #300 리뷰 blocker 1 · 2 · nit 1 · 5)
+test('바깥 칸과 그 안의 버튼 · 화면 전체도 묻는다 · 거둬진 시안의 카드가 남는다 · 다 보지 못했으면 머리줄에 보인다', async ({ page }) => {
+  const a = newId(), b = newId(), c = newId(), d = newId();
+  oke({ ...bubble(a, '장바구니 칸을 빼줘', { testid: 'cart-sheet', within: [] }), ...bubble(b, '결제 버튼을 더 크게', { within: ['cart-bottom-bar', 'cart-sheet'] }),
+    ...proposal(a, 1, '칸 없이', { testid: 'cart-sheet' }), ...proposal(b, 1, '버튼을 두 배로'), ...picked(a, 1), ...picked(b, 1) });
+  await open(page);
+  await expect(tid(page, 'mg-count')).toHaveText('부딪힘 1');
+  await tid(page, 'mg-count').click();
+  const panel = tid(page, 'mg-panel'), box = tid(panel, 'mg-conflict');
+  await expect(tid(box, 'mg-why', 'inside')).toContainText('안에 있어서');
+  await expect(tid(panel, 'mg-link', 'asking')).toHaveText('한쪽이 다른 쪽 안에 있어요');
+  await expect(tid(panel, 'mg-clear')).toHaveCount(0);
+  await shot(page, '7-inside-1440');
+  await tid(box, 'mg-answer', '1').click();
+  await expect(tid(box, 'mg-ask')).toHaveText('답했어요');
+  expect(answers()).toMatchObject([{ app: 'pos', overlap: 'inside', choice: { bubble: b, n: 1 } }]);
+
+  // 화면 전체를 바꾼 시안이 더해지면 둘 다와 묻는다
+  oke({ ...bubble(c, '화면을 새로', { testid: '(screen)' }), ...proposal(c, 1, '새 화면', { testid: '(screen)' }), ...picked(c, 1) });
+  await got(page);
+  await expect(box).toHaveCount(3);
+  await expect(tid(panel, 'mg-why', 'screen')).toHaveCount(2);
+  await expect(tid(panel, 'mg-why', 'screen').first()).toContainText('화면 전체');
+  expect(await fits(panel.locator('.mg-modal'))).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await fits(panel.locator('.mg-modal'))).toEqual([]);
+  await shot(page, '8-screen-390');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // 하나뿐이던 제안이 거둬져도 아무 말 없이 사라지지 않는다 · 목록에 없는 이름은 못 봤다고 한다
+  oke({ ...bubble(d, '제목을 크게'), ...proposal(d, 1, '큰 제목', { testid: 'checkout-titel', screen: 'pos.checkout' }), ...picked(d, 1) }, [`proposals/${c}`, `proposals/${a}`]);
+  await got(page);
+  await expect(tid(tid(panel, 'mg-item', c), 'mg-stale', 'gone')).toHaveText('낡음');
+  await expect(tid(panel, 'mg-item', c)).toContainText('거둬졌어요');
+  await expect(tid(panel, 'mg-clear')).toContainText('다 보지 못했어요');
+  await shot(page, '9-gone-1440');
+  await tid(page, 'mg-close').click();
+  await expect(tid(page, 'mg-count')).toHaveText('고른 시안 4 · 못 봄 1');
+  expect(await page.evaluate(() => { const top = (s) => document.querySelector(s).getBoundingClientRect(), a = top('.brand, .hdr > *'), b = top('[data-testid-mg-count]'); return b.top < a.bottom; })).toBe(true); // 머리줄이 접히지 않는다
 });
 
 test('시안 사진 (나란히 보기용)', async ({ page }) => {
