@@ -152,7 +152,7 @@ registerPart({
   header: () => {
     const n = mgPicked().length, ask = mgAsking().length;
     if (!n) return null;
-    return h('button', { class: 'pp-count' + (ask ? ' on' : ''), 'data-testid-mg-count': String(ask), onClick: () => { mgOpen = true; render(); } }, ask ? '부딪힘 골라줘 ' + ask : '고른 시안 ' + n);
+    return h('button', { class: 'pp-count' + (ask ? ' on' : ''), 'data-testid-mg-count': String(ask), onClick: () => { mgOpen = true; render(); } }, ask ? '부딪힘 ' + ask : '고른 시안 ' + n);
   },
   overlay: renderMergePanel,
   escape: () => {

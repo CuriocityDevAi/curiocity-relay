@@ -64,7 +64,8 @@ test('같은 부품을 바꾼 시안 2개를 고르면 바로 "골라줘" · 버
   await tid(tid(page, 'pp-item', a), 'pp-pick', '2').click();
   await expect(tid(page, 'mg-count')).toHaveText('고른 시안 1');
   await tid(tid(page, 'pp-item', b), 'pp-pick', '1').click();
-  await expect(tid(page, 'mg-count')).toHaveText('부딪힘 골라줘 1'); // 30초를 기다리지 않는다
+  await expect(tid(page, 'mg-count')).toHaveText('부딪힘 1'); // 30초를 기다리지 않는다
+  expect(await page.evaluate(() => { const top = (s) => document.querySelector(s).getBoundingClientRect(), a = top('.brand, .hdr > *'), b = top('[data-testid-mg-count]'); return b.top < a.bottom; })).toBe(true); // 머리줄이 두 줄로 접혀 앱 화면이 밀리지 않는다
   await tid(page, 'pp-panel-close').click();
 
   await tid(page, 'mg-count').click();
