@@ -12,7 +12,7 @@
 | Re-enter A→B 교체 | **A 에 남은 적립분 전부 회수 + B 적립** · 멱등 · 한 트랜잭션은 아님 · 앞선 환불의 몫을 B 에서 차감하는 것은 **Kyu 결정이 아닌 코드 동작**(D1 에 따름) | 11-18 (`ledger/decision-cd-ask-phone-20261118.md:13`) · 11-26 (`ledger/decision-kyu-4q-20261126.md:8`) · 구현됨(M0-1126-P · 현행 동작과 차이 §3.3) |
 | Re-enter 취소/건너뜀 | **A 그대로** (회수 없음) | 11-18 + #459 ⑤⑥ 보존 |
 | 나중 연결 (Order 상세) | **매니저 4자리 PIN** 필수 · PIN 사용 서버 기록 → Admin 조회 | 11-18 (`ledger/decision-cd-ask-phone-20261118.md:5`) |
-| 입구 A (결제완료) | **PIN 없음** · 상태 칸 ① Ask phone · ⑤ Ask again · V4-7 Phone entry | 11-18 + 11-24 11:03 (`ledger/decision-pos-ui-approval-20261124.md:7`) |
+| 입구 A (결제완료) | 손님 화면을 **떠난 적 없는** 주문은 **PIN 없음** · 상태 칸 ① Ask phone · ⑤ Ask again · V4-7 Phone entry. **한 번 떠난 주문은 다시 띄워도 매니저 PIN**(§5.1) | 11-18 + 11-24 11:03 (`ledger/decision-pos-ui-approval-20261124.md:7`) · 12-13 15:57 · 22:22 (`ledger/decision-kyu-answers-20261213-1132.md`) |
 | 적립 대상 금액 | 실제로 낸 돈(= store credit 사용분 제외) · Admin 설정 | 11-15 (`ledger/decision-loyalty-20261114.md:38`) |
 | 적립금 사용 | **결제수단** (bapenda 자카르타 기준) · 전액/부분 모두 · 1회 최대 100%(Admin) | 11-15 (`ledger/decision-loyalty-20261114.md:35-37`) |
 | PB1 세금 | **원래 총액에 부과** (store credit 전 금액) | 11-15 (`ledger/decision-loyalty-20261114.md:36`) — 상세 → [tax-pb1.md](./tax-pb1.md) |
@@ -32,7 +32,7 @@
 | 5 | **번호 없이** 결제 → **1개만 반품** → 주문에 번호 붙이기 | **320** | 출고(Hand over) 전 주문은 `/refund` 일부 환불만 해도 취소 상태가 되어(`lib/loyalty/recover-rule.ts:76-80`) 버튼이 안 보일 수 있다(코드 읽기 · POS 미확인). QR 주문으로 하지 않는다 |
 | 6 | 번호 확인하고 **나눠 내기**(현금 일부 → 나머지 QR) | **640 한 번만** (1,280 이 아님) | 두 배 적립은 타이밍 문제라 손으로는 거의 재현되지 않는다. 한 번 640 이면 통과 |
 
-- 4 · 5 는 **같은 날** 주문만 된다. 주문 조회 화면에서 붙이거나 주문을 만든 지 10분이 넘었으면 **매니저 PIN** 을 묻는다(`lib/link-customer-order.ts:363-434`).
+- 4 · 5 는 **같은 날** 주문만 된다. 주문 조회 화면에서 붙이거나 주문을 만든 지 10분이 넘었거나 **손님 화면을 한 번이라도 떠난 주문**(§5.1)이면 **매니저 PIN** 을 묻는다(`lib/link-customer-order.ts` `linkUnderLock`).
 - 1 ~ 5 의 숫자는 storeport `13c076c` 의 함수를 가짜 DB 로 실행해 낸 값이다(§2.4). **POS · 손님 화면 실기는 아직 없음.**
 
 ---
@@ -153,7 +153,8 @@ Kyu 2026-12-12 21:46 WIB (`ledger/decision-kyu-answers-20261212-2038.md`)
 2. **결제 완료**로 판정된다. 다음 중 하나: 주문에 `metadata.receipt_no` 가 있다 · 판매/잔금 영수증 행이 있다 · (환불 기록이 없고) capture 금액이 청구액 이상이다 · 예약 주문은 capture 금액이 있으면 된다. `link-customer-order.ts:190-229` · `link-customer-order.ts:643-649`
    - 영수증 번호가 없는 Admin · 온라인 주문도 capture 금액이 청구액 이상이면 해당한다(#553).
    - 주문 metadata 동시 저장으로 `receipt_no` · 적립 표시가 지워지던 문제는 #553 이 키 단위 저장으로 고쳤다. `lib/order-metadata/patch-order-metadata.ts:37-65`
-3. "늦은 연결"(주문 조회 화면에서 연결 · 또는 결제 완료 주문이 생성 10분 초과)이면 **주문 생성일이 오늘(WIB)** 이고 매니저 PIN 이 맞아야 한다. `link-customer-order.ts:363-434`
+3. "늦은 연결"(주문 조회 화면에서 연결 · 또는 결제 완료 주문이 생성 10분 초과)이면 **주문 생성일이 오늘(WIB)** 이고 매니저 PIN 이 맞아야 한다. `link-customer-order.ts` `linkUnderLock`
+   - 손님 화면을 떠난 주문은 10분 안이라도, 다시 띄웠더라도 매니저 PIN 이 맞아야 한다(§5.1).
 4. 연결 가능 시간이 안 끝났다: 결제 완료 주문의 최신 스냅샷 `link_open_until` 이 지났으면 거절(409). 스냅샷이나 값이 없으면 이 검사는 통과한다. `link-customer-order.ts:436-468`
    - 시한 = 결제일의 마감 시각(값이 안 넘어오면 22:00 WIB · 이미 지난 뒤의 결제면 23:59). `modules/register_session/lifecycle.ts:534-553`
 5. 이 주문의 적립이 장부에 이미 남아 있지 않다. 남아 있으면 손님만 바뀌고 `earn_skipped_reason`(`already_earned` · `already_earned_by_other_customer`)을 돌려준다. 번호 변경으로 회수가 끝난 적립은 세지 않는다. `link-customer-order.ts:249-279` · `link-customer-order.ts:647-650`
@@ -323,12 +324,21 @@ Kyu 2026-12-12 21:46 WIB (`ledger/decision-kyu-answers-20261212-2038.md`)
 ### 5.1 입구 A — 결제 완료 직후
 
 - 위치: Payment successful 화면 상단 상태 칸 (①·⑤) + V4-7 Phone entry 칩.
-- **PIN 없음**.
+- 손님 화면을 **떠난 적 없는** 주문: **PIN 없음**.
+- **한 번 떠난 주문: 다시 띄워도 매니저 PIN** (Kyu 12-13 15:57 "1. 가" · 22:22 "이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음" · `ledger/decision-kyu-answers-20261213-1132.md` · storeport #579 머지 · 다시 띄운 주문은 storeport #584 **머지 뒤**).
+  - "떠남" = 초기화 · Hand over · 다음 손님 · 적립/건너뜀 화면 10초가 끝남. 건너뛴 손님이 10초 뒤 마음을 바꾼 경우도 해당한다.
+  - `Ask again` · `Phone entry` 로 화면을 **여는 것은 PIN 없이** 된다(V4-7 그대로). 번호를 붙여 적립하는 순간 PIN 을 묻는다. 손님이 직접 확인해도, 캐셔가 `That's me` 를 눌러도 같다.
+  - PIN 으로 쌓으면 손님 화면에 "누구 앞 · 몇 포인트 · 잔액" 이 보인다.
+  - 앞 손님이 화면을 쓰는 동안 결제돼 **화면에 오른 적이 없는** 주문은 처음 띄울 때 PIN 없이 된다(구현 선택 · Kyu 원문 아님).
+- **예약 주문**(선금 뒤 잔금 전): 다시 열어 손님 화면에 **떠 있는 동안은 PIN 없음** (Kyu 12-13 22:22 "2. 가" · storeport #584).
+  - 주문을 만든 지 10분이 넘으면 다른 주문처럼 PIN 이 필요하고, 다른 날 주문은 붙일 수 없다.
+  - `Phone entry` 로만 다시 띄우면 PIN 이 필요하다(구현 선택).
+  - Hand over 한 예약 주문은 다시 열어도 손님 화면에 올라오지 않아 PIN 이 필요하다(현행 동작).
 - 근거: 11-18 (`ledger/decision-cd-ask-phone-20261118.md:10`) + 11-24 11:03 (`ledger/decision-pos-ui-approval-20261124.md:7`).
 
 ### 5.2 입구 B — Orders → 주문 상세 Link customer
 
-- 위치: 주문 상세 하단 `Link customer` 버튼 (옆 Phone entry 는 PIN 없음 — V4-7).
+- 위치: 주문 상세 하단 `Link customer` 버튼 (옆 Phone entry 는 PIN 없이 열린다 — V4-7 · 떠난 주문이면 적립할 때 PIN §5.1).
 - **매니저 4자리 PIN 필수**.
 - 사용 범위: 추후 Order 를 찾아 번호를 다는 경우 (= "나중 연결") → **같은 날** 주문만.
 - PIN 사용 기록: 서버 저장 → Admin "Manager PIN" 화면 (날짜별 · 기능 · 주문번호 · 금액 · 시각 · 캐시어 조회) · `ledger/decision-cd-ask-phone-20261118.md:5,13,16`.
@@ -393,6 +403,7 @@ Kyu 2026-12-12 21:46 WIB (`ledger/decision-kyu-answers-20261212-2038.md`)
 - 2026-11-26 22:03: Re-enter A→B 이동 Kyu "응 동의" → M0-1126-P (`ledger/decision-kyu-4q-20261126.md:8`).
 - 2026-12-12 20:38: 전화번호 없는 고객은 모든 경로에서 적립 없음 (Kyu 결정 ⑤ A · `ledger/decision-kyu-answers-20261212-2038.md` · storeport #552 `c1f8413`).
 - 2026-12-12 21:46: 캐셔 직접 연결 = 확인으로 인정(Kyu "인정") · 사후 리뷰 R0-1212-T 6건 반영 · 코드 기준 storeport `372f77a`(#553 · #554) · 환불 · 회수 부분은 storeport #557 머지 뒤 갱신 (M1-1212-O).
+- 2026-12-13 22:22: 한 번 떠난 주문은 다시 띄워도 매니저 PIN · 예약 주문은 화면에 떠 있으면 PIN 없음 (Kyu · M0-1213-AH).
 - 2026-12-12: 환불 · 회수 절을 storeport `82e6c28`(#557 · 받은 돈 대비 돌려준 돈 비율)로 갱신 · 예시 표 · 알려진 한계 추가 · 번호 연결 `파일:줄` 갱신 (M1-1212-P).
 - 2026-12-13: Kyu 가 하지 않은 말을 Kyu 결정으로 적은 것을 바로잡음(일부 환불 · 취소 · 환불 주문 차단 → 결정 대기) · Kyu 원문 인용을 원장과 대조 · 회수 식에 덜 돌려준 돈 추가 · §8 구현 상태 갱신 (M1-1213-A · R0-1213-C).
 - 2026-12-13: 밤사이 머지(storeport #558 · #559 · #560 · #561 · #562 · meros-pos #351)와 진단 M2-1213-D 반영 · `파일:줄` 을 storeport `13c076c` 로 다시 맞춤 · 결정 대기 D1~D8 · Kyu 실기 기대값 표 · 재리뷰(M0-1213-B) nit 6건 (M1-1213-F).
