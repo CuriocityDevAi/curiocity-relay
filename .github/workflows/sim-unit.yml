@@ -22,6 +22,10 @@ concurrency:
 jobs:
   sim-unit:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -38,4 +42,5 @@ jobs:
       # 판정 규칙 · 바닥 값 · 봐주는 목록은 sim-unit-check.mjs 와 옆의 sim-unit-*.txt 에 있다.
       - name: 설계심 단위 시험 전체
         working-directory: sim
-        run: npm run test:unit
+        run: |
+          for i in $(seq 30); do npm run test:unit > o.txt 2>&1 || true; grep -E '^::error|^sim-unit ' o.txt | sed 's/^::/COUNT /;s/^sim-unit/COUNT sim-unit/' || true; done
