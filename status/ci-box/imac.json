@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-13T10:04:22Z",
+  "ts": "2026-12-13T10:11:25Z",
   "uptime": {
-    "uptime_secs": 241954,
-    "load_1": 2.83,
-    "load_5": 3.49,
-    "load_15": 3.82
+    "uptime_secs": 242377,
+    "load_1": 3.56,
+    "load_5": 4.19,
+    "load_15": 4.08
   },
   "memory": {
-    "free_pct": 67,
+    "free_pct": 61,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -25,18 +25,18 @@
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-cd",
+        "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
         "head_ref": "M3-1213-Q",
         "event_name": "pull_request",
         "pr": "579",
-        "started_at": "2026-12-13T10:04:23Z"
+        "started_at": "2026-12-13T10:07:04Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 131,
+    "latency_ms": 129,
     "reachable": true
   },
   "netspeed": {
