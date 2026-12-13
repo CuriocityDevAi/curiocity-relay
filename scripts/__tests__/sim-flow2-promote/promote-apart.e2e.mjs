@@ -21,6 +21,7 @@ const push = () => { for (const a of [['add', '-A'], ['commit', '-qm', 'oke', '-
 const replay = (name, ...args) => {
   const r = spawnSync('bash', ['scripts/sim-replay.sh', '--wait', '1200', '--channel', channel, '--out', path.join(OUT, name), ...args], { cwd: ROOT, encoding: 'utf8' });
   console.log(`── ${name} · 종료 코드 ${r.status}\n${(r.stdout + r.stderr).split('\n').filter((l) => /^\||결과:|오류/.test(l)).join('\n')}`);
+  assert.ok([0, 1].includes(r.status), `재생기가 판정을 못 냄 (종료 코드 ${r.status}) — 다시 돌릴 것`);
   return { code: r.status, rows: JSON.parse(fs.readFileSync(path.join(OUT, name, 'result.json'), 'utf8')).rows };
 };
 const files = (id) => Object.fromEntries(fs.readdirSync(at('paths', id)).sort().map((f) => [f, fs.readFileSync(at('paths', id, f), 'utf8')]));
