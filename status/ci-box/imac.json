@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-13T07:51:17Z",
+  "ts": "2026-12-13T07:58:01Z",
   "uptime": {
-    "uptime_secs": 233969,
-    "load_1": 3.94,
-    "load_5": 5.22,
-    "load_15": 4.79
+    "uptime_secs": 234373,
+    "load_1": 6.1,
+    "load_5": 5.82,
+    "load_15": 5.15
   },
   "memory": {
-    "free_pct": 51,
+    "free_pct": 47,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 59,
-    "runner_work_free_gb": 59
+    "root_free_gb": 58,
+    "runner_work_free_gb": 58
   },
   "thermal": {
     "throttled": false,
@@ -28,24 +28,23 @@
         "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "M1-1213-Q",
-        "event_name": "pull_request",
-        "pr": "576",
-        "started_at": "2026-12-13T07:48:31Z"
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-13T07:56:13Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
+        "workflow": "e2e-cd-pos",
         "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-13T07:47:22Z"
+        "event_name": "repository_dispatch",
+        "started_at": "2026-12-13T07:55:14Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 130,
+    "latency_ms": 104,
     "reachable": true
   },
   "netspeed": {
