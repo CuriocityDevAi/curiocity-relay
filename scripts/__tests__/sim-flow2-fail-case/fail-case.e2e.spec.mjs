@@ -108,22 +108,45 @@ test('그림을 짚어도 읽기가 던지지 않는다 · 치는 중간의 번�
   expect(dot).toBe('136,136,136');
 });
 
-test('읽기: 멈춘 틀린 값만 "멈춤"으로 적는다 — 요청이 안 끝났거나 값이 계속 바뀌면 아니다', async ({ page }) => {
+test('읽기: 1초마다 묻는 앱 — 답이 늦어도 그대로 있는 값은 "멈춤" · 안 끝난 요청이나 계속 바뀌는 값은 아니다', async ({ page }) => {
+  test.setTimeout(240_000);
   process.env.SIM_CASE_DIR = test.info().outputPath('looked');
   fs.mkdirSync(process.env.SIM_CASE_DIR);
-  await page.setContent(`<iframe id="frame-pos" srcdoc='<p data-testid="wrong">IDR 17,000</p><p data-testid="right">IDR 18,000</p><p data-testid="moving">IDR 17,000</p><script>let n = 0; setInterval(() => { document.querySelector("[data-testid=moving]").textContent = ++n % 2 ? "IDR 0" : "IDR 17,000"; }, 1000)</script>'></iframe>`);
-  const see = async (testid, sending = new Set()) => {
+  const sending = new Set(); // 재생 대본이 세는 방식 그대로 (select.mjs)
+  page.on('request', (r) => { if (['xhr', 'fetch'].includes(r.resourceType())) sending.add(r); });
+  for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => { sending.delete(r); });
+  let late = 0;
+  await page.route('http://sim.test/**', async (route) => {
+    const at = new URL(route.request().url()).pathname;
+    if (at === '/never') return; // 답이 안 온다
+    if (at === '/poll') await new Promise((r) => setTimeout(r, late));
+    const html = { '/': '<iframe id="frame-pos" src="/pos"></iframe>', '/pos': `<p data-testid="wrong">IDR 17,000</p><p data-testid="right">IDR 18,000</p><p data-testid="moving">IDR 17,000</p><p data-testid="gone-wrong">IDR 18,000</p><script>
+      let n = 0; const $ = (id) => document.querySelector('[data-testid=' + id + ']');
+      setInterval(() => { fetch('/poll').catch(() => {}); $('moving').textContent = ++n % 2 ? 'IDR 0' : 'IDR 17,000'; }, 1000);
+      addEventListener('message', (e) => { if (e.data === 'ask') fetch('/never').catch(() => {}); else setTimeout(() => { $('gone-wrong').textContent = 'IDR 17,000'; }, 1500); });</script>` }[at];
+    await route.fulfill({ contentType: html ? 'text/html' : 'application/json', body: html ?? '{}' }).catch(() => {});
+  });
+  await page.goto('http://sim.test/');
+  const tell = (what) => page.evaluate((w) => document.querySelector('iframe').contentWindow.postMessage(w, '*'), what);
+  const see = async (testid) => {
+    const began = Date.now();
     await look(page, sending, { key: testid, app: 'pos', testid, want: { value: '18000', sign: '', currency: 'IDR' }, now: 'IDR 17,000' });
     const { held, still, as_now, result } = JSON.parse(fs.readFileSync(path.join(process.env.SIM_CASE_DIR, testid + '.json'), 'utf8'));
-    return [result.verdict, held, still, as_now];
+    return [[result.verdict, held, still, as_now], Date.now() - began];
   };
-  expect(await see('wrong')).toEqual(['different', false, true, true]);
-  const asking = new Set(); // 앱이 서버에 계속 묻는다 — 한 번 멈춘 것을 봤으면 끝 순간에 묻는 중이어도 멈춘 값이다
-  setTimeout(() => asking.add('묻는 중'), 6_000);
-  expect(await see('wrong', asking)).toEqual(['different', false, true, true]);
-  expect(await see('right')).toEqual(['same', true, true, false]);
-  expect(await see('right', new Set(['안 끝난 요청']))).toEqual(['same', false, false, false]);
-  expect((await see('moving')).slice(0, 3)).toEqual(['different', false, false]);
+  for (late of [0, 200, 1_200]) {
+    const [right, ms] = await see('right');
+    expect(right, `답이 ${late}ms 늦음`).toEqual(['same', true, true, false]);
+    expect(ms, '다 바뀐 것을 가리면 더 기다리지 않는다').toBeLessThan(13_000);
+  }
+  late = 200;
+  expect((await see('wrong'))[0]).toEqual(['different', false, true, true]);
+  expect((await see('moving'))[0].slice(0, 3)).toEqual(['different', false, false]);
+  await tell('turn'); // 정답이 떴다가 1.5초 뒤 틀린 값으로 바뀌어 그대로 — 여전히 틀린 값이다
+  expect((await see('gone-wrong'))[0]).toEqual(['different', false, true, true]);
+  await tell('ask');
+  expect((await see('right'))[0], '안 끝난 요청이 있으면 맞아 보여도 모른다').toEqual(['same', false, false, false]);
+  expect((await see('wrong'))[0]).toEqual(['different', false, false, true]);
 });
 
 test('말풍선 값은 맞아도 길이 끊기면 빨강 · 못 간 말풍선은 "거기까지 못 감"', async () => {

@@ -90,7 +90,7 @@ export default defineConfig({ testDir: '.', testMatch: /\\.spec\\.mjs$/, timeout
 const brokenJudge = (bubbles, walked, e) => {
   const why = `판정하다 멈춤 — ${e.message}`;
   return { ms: walked.ms, shot: null, color: walked.color === 'green' ? 'human' : 'red', at: walked.at ?? '판정', want: walked.want ?? null, got: walked.got ?? why,
-    bubbles: bubbles.map(({ key, looks, want, ...b }) => ({ ...b, compare: 'human', seen: null, shot: null, why })) };
+    bubbles: bubbles.map(({ key, looks, want, picked, ...b }) => ({ ...b, compare: 'human', seen: null, shot: null, why })) };
 };
 
 /** 실패 케이스를 걷는 도구가 남긴 기록에는 번호가 그대로 있다 — 폴더는 지우고 글은 가린다. 케이스의 사진은 cases/ 에 따로 있다. */
@@ -172,6 +172,9 @@ export function exitCodeOf(rows, strict) {
   return rows.some((r) => r.color === 'human' || (r.outcome && r.outcome !== 'fixed')) ? 3 : 0;
 }
 
+/** 화면은 안 건드리고 서버 답만 늦추는 망가뜨림인가. */
+export const slowOnly = (b) => typeof b !== 'string' && !b.html;
+
 async function main(argv) {
   const began = Date.now(), say = (s) => console.log(`[${((Date.now() - began) / 1000).toFixed(0).padStart(3)}초] ${s}`);
   const args = parseArgs(argv), config = loadConfig(args.app), rules = config.replay;
@@ -215,7 +218,7 @@ async function main(argv) {
         try { stack = await orCancel(booting); } catch (e) { if (cancel.signal.aborted) await booting.then((s) => s.stop(), () => {}); throw e; }
         bootMs += Date.now() - bootAt;
         say(`${label}준비됨 (${((Date.now() - bootAt) / 1000).toFixed(0)}초) · 설계심 포트 ${stack.simPort}`);
-        if (breakName) { proxy = await breakProxy(stack.simPort, rules.breaks[breakName]); say(`⚠ ${label}일부러 망가뜨림: ${breakName} — 빨강이 나와야 정상`); }
+        if (breakName) { proxy = await breakProxy(stack.simPort, rules.breaks[breakName]); say(`⚠ ${label}일부러 망가뜨림: ${breakName}${slowOnly(rules.breaks[breakName]) ? ' — 서버 답만 늦춤(값은 그대로라 빨강이 정상은 아님)' : ' — 빨강이 나와야 정상'}`); }
         const got = await walkPaths({ stack, paths: ready, dir: to, modules, port: proxy?.port, signal: cancel.signal, onRow: (r) => say(`${label}${LABEL[r.color]} · ${r.id} · ${r.name} · ${(r.total_ms / 1000).toFixed(0)}초`) });
         proxy?.close();
         await stack.stop();

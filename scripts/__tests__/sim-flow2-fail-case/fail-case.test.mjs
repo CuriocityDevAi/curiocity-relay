@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addLooks, caseTable, checkOf, compareAmount, hideTyped, judgeCase, outcomeTable, readingOf, selectCases, wantedAmount, withBefore } from '../../../sim/core/replay/fail-case.mjs';
-import { beforeShas, exitCodeOf, parseArgs, table, walkPaths } from '../../../sim/core/replay/run.mjs';
+import { addLooks, caseTable, checkOf, compareAmount, hideTyped, judgeCase, outcomeTable, readingOf, selectCases, settleWatch, wantedAmount, withBefore } from '../../../sim/core/replay/fail-case.mjs';
+import { beforeShas, exitCodeOf, parseArgs, slowOnly, table, walkPaths } from '../../../sim/core/replay/run.mjs';
 import { ROOT } from '../../../sim/core/replay/stack.mjs';
 
 const EXAMPLES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'examples');
@@ -130,7 +130,8 @@ test('전 · 후: 전 빨강 → 후 초록만 고쳐짐 · 둘 다 초록은 �
   assert.equal(both([CUT, []], [OK, [good]]).outcome, 'human');
   assert.equal(both([CUT, [good]], [OK, [good]]).outcome, 'not_reproduced');
   assert.equal(both([OK, [{ texts: [], held: false }]], [OK, [good]]).outcome, 'human');
-  assert.equal(both([OK, [{ texts: [], held: false }]], [OK, [good]], [{ ...B, now: null }]).outcome, 'fixed', '원래 안 나오던 값이면 화면에 없는 것이 그 버그다');
+  for (const now of [null, '']) assert.equal(both([OK, [{ texts: [], held: false }]], [OK, [good]], [{ ...B, now }]).outcome, 'human', '짚은 자리가 아예 없으면 틀린 값을 안 적었어도 모른다');
+  assert.equal(both([OK, [{ texts: [''], held: false }]], [OK, [good]], [{ ...B, now: '' }]).outcome, 'fixed', '자리는 있는데 비어 있던 것은 그 버그다');
   assert.equal(both([OK, [{ texts: ['Rp 32.000 Rp 35.000'], held: true }]], [OK, [good]]).outcome, 'human');
 
   const two = both([OK, [bad, good]], [OK, [good, good]], [B, { ...B, id: 'B2', key: 'bubble-2' }]);
@@ -142,9 +143,8 @@ test('전에도 정답이 떠 있었는데 화면이 늦게 안정된 것은 고
   const good = { texts: ['IDR 32,000'], held: true };
   const from = (was, b = B) => withBefore({ id: 'C', state: 'ready', ...judge([b], OK, [good]) }, { id: 'C', state: 'ready', ...judge([b], OK, [was]) });
   const late = from({ texts: ['IDR 32,000'], held: false, still: false });
-  assert.deepEqual([late.color, late.outcome, late.bubbles[0].outcome, late.before_run.color, exitCodeOf([late])], ['green', 'human', 'human', 'red', 3]);
-  assert.match(late.outcome_why, /전 화면에도 정답 금액이 떠 있었음/);
-  assert.equal(from({ texts: ['IDR 32,000'], held: false, still: true }).outcome, 'human');
+  assert.deepEqual([late.color, late.outcome, late.bubbles[0].outcome, late.before_run.color, exitCodeOf([late])], ['green', 'human', 'human', 'human', 3]);
+  assert.match(late.outcome_why, /정답 금액이 떠 있었지만 화면이 안정되지 않아/);
   // 틀린 값을 봤어도 화면이 아직 바뀌는 중이었으면 모른다 — 원래 안 나오던 값이 아직 안 뜬 것도 같다
   assert.equal(from({ texts: ['IDR 35,000'], held: false, still: false }).outcome, 'human');
   assert.equal(from({ texts: [], held: false, still: false }, { ...B, now: null }).outcome, 'human');
@@ -156,6 +156,58 @@ test('전에 본 금액이 말풍선에 적힌 틀린 값과 같을 때만 고�
   for (const t of ['IDR 35,000', 'Rp 35.000', '35000', 'Change IDR 35,000']) assert.equal(from(t), 'fixed', t);
   assert.equal(from('IDR 35,000', ''), 'human', '틀린 값을 안 적었으면 전에 본 금액이 그 버그인지 모른다');
   assert.equal(from('—', '—'), 'fixed');
+  // 설계심은 now 에 첫 줄을 빼고 적는다 — 금액이 첫 줄인 부품은 짚을 때의 글 전부와 견준다
+  const top = { ...B, now: 'Total', picked: 'IDR 35,000 Total' };
+  const first = (text) => withBefore({ id: 'C', ...judge([top], OK, [{ texts: ['IDR 32,000\nTotal'], held: true }]) }, { id: 'C', ...judge([top], OK, [{ texts: [text], held: false }]) }).outcome;
+  assert.deepEqual([first('IDR 35,000\nTotal'), first('IDR 20,000\nTotal')], ['fixed', 'human']);
+});
+
+/** 0.1초마다 한 번씩 본 것처럼 돌린다. value(ms) = 그때 뜬 글 · calls = 요청 { kind, from, to } · 요청은 to 에 끝난다 → 가린 시각(ms) 또는 null, 끝에 가려져 있는지. */
+function watched(value, calls, end = 20_000) {
+  const w = settleWatch(wantedAmount('Rp 18.000'));
+  let first = null;
+  for (let at = 100; at <= end; at += 100) {
+    for (const c of calls) if (c.to > at - 100 && c.to <= at) w.finished(c.kind, c.to);
+    w.see({ texts: [value(at)] }, new Map(calls.filter((c) => c.from <= at && c.to > at).map((c) => [c, c.kind])), at);
+    if (w.settled()) first ??= at;
+  }
+  return [first, w.settled()];
+}
+/** 1초마다 묻는 앱. 답이 ms 만큼 걸린다. */
+const polls = (ms, kind = () => 'GET /active') => Array.from({ length: 40 }, (_, i) => ({ kind: kind(i), from: i * 1000, to: i * 1000 + ms }));
+
+test('1초마다 묻는 앱: 답이 늦어도 그대로 있는 값은 다 바뀐 값이다 (M0-1213-AG blocker)', () => {
+  for (const text of ['IDR 18,000', 'IDR 17,000']) {
+    assert.deepEqual(watched(() => text, []), [2_600, true], '요청이 없으면 2.5초');
+    for (const ms of [200, 900, 1_200, 3_500]) assert.deepEqual(watched(() => text, polls(ms)), [10_100, true], `${text} · ${ms}ms`);
+  }
+  // 늦게 뜬 값은 그때부터 다시 잰다
+  assert.deepEqual(watched((at) => (at < 6_000 ? '—' : 'IDR 18,000'), polls(200)), [16_000, true]);
+});
+
+test('바뀌는 중일 수 있으면 다 바뀐 값이 아니다', () => {
+  const right = () => 'IDR 18,000', never = { kind: 'GET /snapshot', from: 0, to: 99_000 };
+  assert.deepEqual(watched(right, [never]), [null, false], '처음부터 안 끝난 요청');
+  assert.deepEqual(watched(right, [...polls(200), never]), [null, false]);
+  assert.deepEqual(watched(right, [...polls(200), { ...never, to: 12_000 }]), [14_400, true], '그 요청이 끝나고 2.5초 뒤');
+  assert.deepEqual(watched(right, polls(1_200, (i) => 'GET /order/' + i)), [null, false], '되풀이가 아니라 매번 다른 요청이 이어짐');
+  assert.deepEqual(watched((at) => (at % 2_000 < 1_000 ? 'IDR 18,000' : 'IDR 17,000'), polls(200)), [null, false], '맞았다 틀렸다 함');
+  assert.deepEqual(watched(() => 'IDR 17,000', [{ ...never, from: 5_000 }]), [2_600, false], '한 번 가렸어도 오래 안 끝나는 새 요청이 있으면 모른다');
+  assert.deepEqual(watched(() => 'IDR 17,000', [{ ...never, from: 19_000 }]), [2_600, true], '끝 순간에 막 보낸 요청은 괜찮다');
+  assert.equal(watched((at) => (at < 15_000 ? 'IDR 18,000' : 'IDR 17,000'), [])[1], true, '떴다가 틀린 값으로 바뀌어 그대로면 그 틀린 값');
+});
+
+test('후의 화면이 안정되지 않았으면 안 고쳐짐이 아니라 사람이 본다 · 다 바뀐 틀린 값은 여전히 안 고쳐짐', () => {
+  const was = { id: 'C', state: 'ready', ...judge([B], OK, [{ texts: ['IDR 35,000'], held: false }]) };
+  const now = (s, walked = OK) => { const r = withBefore({ id: 'C', state: 'ready', ...judge([B], walked, [s]) }, was); return [r.color, r.outcome, r.bubbles[0].compare, exitCodeOf([r])]; };
+  for (const t of ['IDR 32,000', 'IDR 35,000', 'IDR 0', '']) assert.deepEqual(now({ texts: [t], held: false, still: false }), ['human', 'human', 'human', 3], t);
+  for (const t of ['IDR 35,000', 'IDR 0', '']) assert.deepEqual(now({ texts: [t], held: false, still: true }), ['red', 'not_fixed', 'different', 1], t);
+  assert.deepEqual(now({ texts: ['IDR 32,000'], held: false, still: false }, CUT).slice(0, 2), ['red', 'not_fixed'], '길이 끊긴 것은 그대로 빨강');
+});
+
+test('서버 답만 늦춘 시험에는 빨강이 정상이라고 적지 않는다', () => {
+  const late_reply = { method: 'GET', path: '/x', ms: 200 };
+  assert.deepEqual([slowOnly('<script></script>'), slowOnly({ html: '<script></script>', late_reply }), slowOnly({ html: '', late_reply }), slowOnly({ late_reply })], [false, false, true, true]);
 });
 
 test('걷는 도중 취소돼도 기록에 번호가 남지 않는다', async () => {
@@ -188,13 +240,13 @@ test('--before: 이름을 적거나 SHA 만 적는다 · 안 적은 앱은 고�
   assert.throws(() => parseArgs(['--app', 'x', '--case', 'a', '--break-before', 'change']), /--before 와 같이/);
 });
 
-test('판정: 다르면 빨강 · 길이 끊겨도 빨강 · 떴다 바뀌어도 빨강 · 규칙 글은 사람 · 다 맞을 때만 초록', () => {
+test('판정: 다르면 빨강 · 길이 끊겨도 빨강 · 안정되지 않은 화면은 사람 · 규칙 글은 사람 · 다 맞을 때만 초록', () => {
   const b = B, ok = OK, cut = CUT;
   const eye = { ...b, id: 'E', key: 'bubble-2', want: null, why: '정답이 금액이 아니라 규칙 글' };
   const good = { texts: ['IDR 32,000'], held: true };
   assert.equal(judge([b], ok, [good]).color, 'green');
   assert.equal(judge([b], ok, [{ texts: ['IDR 35,000'], held: false }]).color, 'red');
-  assert.equal(judge([b], ok, [{ ...good, held: false }]).bubbles[0].why, '정답이 떴다가 바뀜');
+  assert.equal(judge([b], ok, [{ ...good, held: false, still: false }]).color, 'human');
   assert.equal(judge([b], cut, [good]).color, 'red');
   assert.deepEqual([judge([b], cut, []).color, judge([b], cut, []).bubbles[0].compare], ['red', 'lost']);
   assert.equal(judge([b], ok, []).color, 'red', '찍은 것이 없으면 초록이 아니다');
