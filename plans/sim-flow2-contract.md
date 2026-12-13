@@ -116,7 +116,9 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 **제안** `proposals/<BB>/<n>/meta.json`: `{ "bubble", "n", "at", "title", "base": { "code": { "pos": "<sha>" }, "at" }, "changes": [{ "app": "pos", "screen": "<화면 id>", "testid": "<부품>" }], "on_top_of": { "bubble", "n" } 또는 null }`
 `changes` 의 `app` + `testid` 가 같으면 D10 이 "부딪힘"으로 본다.
 
-**고른 제안** `picks/<BB>.json`: `{ "bubble", "n", "at" }` — 다시 고르면 덮어쓴다.
+**고른 제안** `picks/<BB>.json`: `{ "bubble", "n", "at", "by": "kyu" }` — 다시 고르면 덮어쓴다 (앞의 것은 채널 git 기록에).
+읽기는 `store/proposals.mjs` 의 `listProposals()` → `[{ bubble, proposals: [meta…], pick, state }]`. `state` = `choosing`(고르는 중 · 파일 없음) · `picked`(고름). 고른 제안이 바꾸는 화면 · 부품 = `proposals.find((p) => p.n === pick.n).changes`.
+시안은 `changes` 에 적힌 앱의 자리마다 뜬다. 두 앱을 같이 바꾸는 시안은 주소의 `?app=pos` · `?app=cd` 를 보고 자기 자리만 그린다. 시안 위에 단 말풍선은 `targets[].proposal = { bubble, n }` 을 가진다.
 
 **합본** `merges/<id>/meta.json`: `{ "id", "at", "base": { "code", "at" }, "from": [{ "bubble", "n" }] }`
 `answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } }] }` · `sent.json`: `{ "at" }`

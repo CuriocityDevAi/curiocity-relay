@@ -15,10 +15,9 @@ const ppWaiting = (i) => !i.pick || String(i.proposals.at(-1).at) > String(i.pic
 const ppSeeing = (id, n) => ppView?.id === id && ppView.n === n;
 
 async function loadProposals() {
-  const r = await getJson('/sim/proposals');
-  if (!r?.ok) throw new Error('제안을 못 읽음');
-  const changed = JSON.stringify(r.items) !== JSON.stringify(ppItems);
-  ppItems = r.items;
+  const { items } = await askInTime('/sim/proposals'); // reply.js — 답이 안 와도 셸의 받아 오기가 멈추지 않게 시간을 정해 둔 것
+  const changed = JSON.stringify(items) !== JSON.stringify(ppItems);
+  ppItems = items;
   return changed;
 }
 
