@@ -32,25 +32,10 @@ jobs:
         with:
           node-version: '26'
 
+      - name: 판정 스크립트 자기 시험 (돌지 않은 시험을 빨강으로 잡는지)
+        run: node --test .github/workflows/sim-unit-check.test.mjs
+
+      # 판정 규칙 · 바닥 값 · 봐주는 목록은 sim-unit-check.mjs 와 옆의 sim-unit-*.txt 에 있다.
       - name: 설계심 단위 시험 전체
         working-directory: sim
-        run: |
-          code=0
-          npm run test:unit > "$RUNNER_TEMP/unit.txt" 2>&1 || code=$?
-          cat "$RUNNER_TEMP/unit.txt"
-          # 빨강이 전부 알려진 빨강일 때만 봐준다. 읽어 낸 빨강 수가 합계와 다르면(읽기 실패 · 중단) 실패로 둔다.
-          CODE=$code OUT="$RUNNER_TEMP/unit.txt" node --input-type=commonjs - <<'JS'
-          const fs = require('node:fs');
-          if (process.env.CODE === '0') process.exit(0);
-          const out = fs.readFileSync(process.env.OUT, 'utf8');
-          const known = new Set(fs.readFileSync('../.github/workflows/sim-unit-known-red.txt', 'utf8')
-            .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')));
-          const count = (k) => Number(out.match(new RegExp(`^ℹ ${k} (\\d+)$`, 'm'))?.[1] ?? NaN);
-          const tail = out.split(/^✖ failing tests:$/m)[1] ?? '';
-          const reds = [...tail.matchAll(/^test at (.+?):\d+:\d+\n✖ (.+) \([\d.]+ms\)$/gm)].map((m) => `${m[1]} :: ${m[2]}`);
-          const fresh = reds.filter((r) => !known.has(r));
-          for (const r of reds) console.log(`::${known.has(r) ? 'warning title=알려진 빨강' : 'error title=빨강'}::${r}`);
-          const ok = reds.length > 0 && fresh.length === 0 && reds.length === count('fail') && count('cancelled') === 0;
-          console.log(ok ? `알려진 빨강 ${reds.length}개뿐 → 통과` : `실패 · 목록 밖 빨강 ${fresh.length}개 · 읽은 빨강 ${reds.length} / 합계 ${count('fail')}`);
-          process.exit(ok ? 0 : 1);
-          JS
+        run: npm run test:unit
