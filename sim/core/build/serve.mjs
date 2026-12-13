@@ -395,13 +395,32 @@ function sendPlain(req, res, status, error, note) {
     && (/^\/(\?|$)/.test(req.url) || String(req.headers.accept ?? '').includes('text/html'));
   if (!page) { sendJson(res, status, { ok: false, error, note }); return; }
   res.writeHead(status, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p>${note}</p><p><a href="/">처음으로 가기</a></p>`);
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px/1.5 system-ui,sans-serif;padding:24px"><p>${note}</p><p><a href="/" style="display:inline-block;padding:12px 0">처음으로 가기</a></p>`);
 }
-// 로그에는 손님 번호가 남지 않게: 쿼리 · 본문은 안 적고, 주소와 오류 글의 숫자는 전부 가린다.
+// 로그용 오류 요약: 이름 · 코드 · 파일 이름 · 난 자리(저장소 기준 경로:줄:칸)만.
+// 오류 글(message)은 안 적는다 — 폴더 경로 · 요청 본문 조각이 섞여 나온다(예: JSON.parse).
+function errorBrief(e) {
+  const mask = (v) => String(v).replace(/\d/g, '#').slice(0, 80);
+  const frames = String(e?.stack ?? '').replace(String(e?.message ?? ''), '').split('\n').flatMap((l) => {
+    const m = /^\s+at (?:.* \()?(?:async )?(.+?):(\d+:\d+)\)?$/.exec(l);
+    if (!m) return [];
+    if (m[1].startsWith('node:')) return [{ at: `${m[1]}:${m[2]}` }];
+    let file = m[1];
+    try { if (file.startsWith('file:')) file = fileURLToPath(file); } catch { /* 이름만 쓴다 */ }
+    const rel = path.relative(REPO_ROOT, file);
+    const ours = !rel.startsWith('..') && !path.isAbsolute(rel);
+    return [{ ours, at: `${ours ? rel : path.basename(file)}:${m[2]}` }];
+  });
+  const where = (frames.find((f) => f.ours) ?? frames[0])?.at;
+  return [
+    mask(e?.name ?? typeof e), e?.code && mask(e.code), e?.syscall && mask(e.syscall),
+    typeof e?.path === 'string' && `파일 ${mask(path.basename(e.path))}`, where && `@ ${where}`,
+  ].filter(Boolean).join(' ');
+}
+// 입구: 주소에서 소문자 낱말 칸만 남기고 나머지(번호 · id · 파일 이름)는 # 로. 쿼리 · 본문은 안 적는다.
 function failRequest(req, res, e) {
-  const mask = (v) => String(v).replace(/\d/g, '#').slice(0, 200);
-  const where = String(e?.stack ?? '').split('\n').find((l) => /^\s+at /.test(l))?.trim() ?? '';
-  console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${mask(req.url.split('?')[0])} · ${e?.name}: ${mask(e?.message)} ${where}`);
+  const entry = req.url.split('?')[0].split('/').map((s) => (/^[a-z_-]{0,30}$/.test(s) ? s : '#')).join('/').slice(0, 120);
+  console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${entry} · ${errorBrief(e)}`);
   if (res.headersSent) res.destroy();
   else sendPlain(req, res, 500, 'server_error', '처리하지 못했어요');
 }
@@ -492,7 +511,7 @@ function failureReplay(raw, trace) {
     trace.forEach((s, i) => { s.wait_for = waits[i]; });
     return replay;
   } catch (e) {
-    console.warn('[serve] 실패 케이스의 재생 재료를 못 만듦:', e?.message || e);
+    console.warn('[serve] 실패 케이스의 재생 재료를 못 만듦:', errorBrief(e));
     return null;
   }
 }
@@ -1095,7 +1114,7 @@ async function handleRequest(req, res) {
           };
           const files = attachmentFiles(b);
           const r = await channelSaveBubble(record, files).catch(e => {
-            console.error('[serve] channel.saveBubble 오류:', e);
+            console.error('[serve] channel.saveBubble 오류:', errorBrief(e));
             return { pushed: false, error: String(e) };
           });
           if (r.bubble_id && b.id != null) bubbleIds[b.id] = r.bubble_id;
@@ -1213,7 +1232,7 @@ async function handleRequest(req, res) {
         });
         expectedResult = await channelSaveExpected({ pathId, expected });
       } catch (e) {
-        console.warn('[serve] 정답지 저장 오류:', e?.message || e);
+        console.warn('[serve] 정답지 저장 오류:', errorBrief(e));
       }
       // 못 올린 것(push 대기)은 괜찮지만, 저장소에 빠짐없이 적혔는지는 다시 읽어 확인한다.
       const saved = channelLoadPathRecord('path', pathId);
