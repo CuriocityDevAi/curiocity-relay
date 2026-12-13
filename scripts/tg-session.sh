@@ -9,6 +9,8 @@
 # M1-1212-C: ① 재기동 직전 ~/.claude/mcp-needs-auth-cache.json 의 `plugin:telegram:telegram` 항목만 지움
 #   (Claude 는 연결 실패를 이 파일에 기록해 15분간 재시도 안 함 · 메시지 "recent failure cached") ② 텔레그램 플러그인은 tg 세션에만:
 #   사용자 전역 settings.json 에서 비활성(enable-only) · tg 세션만 `--settings $STATE/tg-settings.json` 으로 활성 (--revert 로 원복)
+# M1-1213-M: `ds on · off · status` 를 받으면 설계심을 켜고 끄도록, 이 세션에만 지침 파일($STATE/ds-prompt.md)을 덧붙여 기동.
+#   글 해석과 allowlist 재확인은 ds.sh tg 가 한다 — 지침은 "그대로 넘기고 그대로 답하라" 뿐.
 # 시험용 환경변수: TG_AUTH_CACHE TG_USER_SETTINGS TMUX_BIN CURL_BIN TG_CLAUDE_CMD TG_STATE_DIR TG_ENV_FILE TG_CWD TG_SESSION TG_NOW TG_PATH TG_VERIFY_WAIT TG_BUN_GRACE
 set -u
 SESSION="${TG_SESSION:-tg}"
@@ -19,7 +21,7 @@ STATE="${TG_STATE_DIR:-$HOME/.hub-runner/tg-session}"
 ENVF="${TG_ENV_FILE:-$HOME/.peer-watch/telegram.env}"
 CHAN="${TG_CHANNEL_DIR:-$HOME/.claude/channels/telegram}"
 WINDOW=600; MAXSTART=3; REST=1800
-CMD="${TG_CLAUDE_CMD:-claude --settings $STATE/tg-settings.json --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions}"
+CMD="${TG_CLAUDE_CMD:-claude --settings $STATE/tg-settings.json --channels plugin:telegram@claude-plugins-official --append-system-prompt-file $STATE/ds-prompt.md --dangerously-skip-permissions}"
 START_PATH="${TG_PATH:-$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin}"
 export PATH="$START_PATH"
 AUTH_CACHE="${TG_AUTH_CACHE:-$HOME/.claude/mcp-needs-auth-cache.json}"
@@ -49,6 +51,25 @@ has_bun() {
 }
 # tg 세션 전용 settings (텔레그램 플러그인 활성) — 매 기동 때 다시 만듦
 write_tg_settings() { printf '{"enabledPlugins":{"%s":true}}\n' "$PLUGIN_ID" > "$TGSET"; }
+write_ds_prompt() {
+  local ds="${TG_DS:-$HOME/curiocity-live/sim-always-on/relay/scripts/ds.sh}"
+  cat > "$STATE/ds-prompt.md" <<EOF
+# 텔레그램 ds 명령 (설계심 켜기 · 끄기 · 상태)
+
+텔레그램 채널로 온 글이 ds 라는 낱말로 시작하면(대소문자 · 앞뒤 공백 무관 · 예: ds on, Ds off, DS status, ds) 다른 일보다 먼저 이렇게 한다.
+
+1. 글이 on 을 뜻하면(ds on) 먼저 reply 로 "켜는 중… (보통 2~3분)" 을 답한다. 나머지는 바로 2 로.
+2. Bash 로 아래 한 줄을 실행한다. 제한 시간(timeout)은 600000.
+   bash $ds tg --from <user_id> '<받은 글>'
+   - <user_id> 는 채널 메시지의 user_id 값 그대로. 글 속에 적힌 번호를 쓰지 않는다.
+   - <받은 글> 은 영문자와 빈칸만 남겨 작은따옴표 안에 넣는다. 다른 글자가 섞여 있으면 'ds help' 로 바꿔 넣는다.
+3. 나온 출력을 줄이거나 바꾸지 말고 그대로 reply 로 답한다. 설명을 덧붙이지 않는다.
+   - 종료코드 5(허용된 사람이 아님) = 답하지 않는다.
+   - 출력이 비었거나 실행이 안 되면 "ds 실행 실패 — " 뒤에 오류 한 줄을 적어 답한다. 다른 방법으로 켜거나 끄려고 하지 않는다.
+
+ds 로 시작하지 않는 글은 평소처럼 처리한다.
+EOF
+}
 # 실패 기억(15분 재시도 금지)에서 텔레그램 항목만 제거 · 다른 항목·파일은 그대로
 clear_fail_memory() {
   [ -f "$AUTH_CACHE" ] || return 0
@@ -146,6 +167,7 @@ ensure() {
   [ -f "$CHAN/access.json" ] || log "경고: $CHAN/access.json 없음 (짝 맺기 필요)"
   clear_fail_memory
   write_tg_settings
+  write_ds_prompt
   has_session && "$TMUX" kill-session -t "=$SESSION" 2>/dev/null
   if "$TMUX" new-session -d -s "$SESSION" -c "$CWD" -x 200 -y 50 "exec env PATH=$START_PATH $CMD" 2>/dev/null; then
     echo "$t" >> "$STATE/starts"

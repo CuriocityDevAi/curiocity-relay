@@ -9,6 +9,7 @@
 #   sim-always-on.sh --status        한 줄 상태 (활성 슬롯 · sha · 마지막 재배포 · 접속 주소)
 #   sim-always-on.sh --stop          두 슬롯 모두 내림 (state 의 live 는 비움)
 #   sim-always-on.sh --serve-setup   tailscale serve (https 443 → 활성 슬롯) 설정 · 인증서 꺼져 있으면 클릭 안내
+#   (켜기·끄기·자동 종료 = scripts/ds.sh on|off|status · M1-1213-M · 꺼져 있는 동안 --daemon/--once/--deploy-now 는 아무것도 띄우지 않음)
 #   sim-always-on.sh --install       상시 전용 relay·채널 clone + launchd 2종(sim-always-on · mem-log) 설치
 #   sim-always-on.sh --uninstall     launchd 2종 제거 (clone·state 는 남김)
 #
@@ -155,14 +156,17 @@ group_alive() { pgrep -g "$1" >/dev/null 2>&1; }
 #   2) 그룹에 남은 것(빌드 node · expo · medusa 고아) TERM → 5초 → KILL
 # pid 재사용 대비: 리더 시작 시각(lstart)이 같거나, 같은 부팅(kern.boottime) 안에서 그룹이 살아 있을 때만.
 slot_stop() {
-  local slot="$1" pidf="$STATE_DIR/pids/$1.pid" pid="" started="" boot=""
+  # $2 = keep-db (ds off): 시험 DB 를 남기고 프로세스만 내린다 — ds-lib.sh ds_detach_boot
+  local slot="$1" mode="${2:-}" pidf="$STATE_DIR/pids/$1.pid" pid="" started="" boot="" sp
+  sp=$(slot_sp "$slot"); DS_WT=""
   [[ -f "$pidf" ]] && read -r pid started boot < "$pidf"
   if [[ -n "$pid" ]]; then
     local leader=false grp=false
     [[ "$(proc_start "$pid")" == "$started" ]] && leader=true
     [[ "$boot" == "$(boot_time)" ]] && group_alive "$pid" && grp=true
     if [[ "$leader" == true || "$grp" == true ]]; then
-      log "슬롯 $slot 정지 pid=$pid (그룹)"
+      log "슬롯 $slot 정지 pid=$pid (그룹)${mode:+ · $mode}"
+      [[ "$mode" == keep-db ]] && ds_detach_boot "$pid" "$sp"
       if [[ "$leader" == true ]]; then
         kill -TERM "$pid" 2>/dev/null
         local i=0
@@ -175,6 +179,10 @@ slot_stop() {
         for _ in 1 2 3; do group_alive "$pid" || break; sleep 1; done
       fi
       group_alive "$pid" && log "⚠ 슬롯 $slot 그룹 $pid 잔존: $(pgrep -g "$pid" | tr '\n' ' ')"
+      if [[ "$mode" == keep-db && -n "$DS_WT" ]]; then
+        git -C "$HOME/projects/storeport" worktree remove --force "$DS_WT" 2>/dev/null
+        rm -f "$HOME/.hub-runner/sim-boot/p$sp-admin.json" "$HOME/.hub-runner/sim-boot/p$sp-bootstrap.json"
+      fi
     fi
   fi
   rm -f "$pidf"
@@ -199,7 +207,7 @@ slot_checkout() { # slot relay_sha → echo relay dir
   echo "$wt"
 }
 
-slot_start() { # slot relay_sha storeport_sha fork_sha → 0 if healthy within timeout
+slot_start() { # slot relay_sha storeport_sha fork_sha → 0 if healthy within timeout · 2 = 도중에 ds off
   local slot="$1" sha="$2" sp_sha="${3:-}" fork_sha="${4:-}" relay sp sim slog
   sp=$(slot_sp "$slot"); sim=$(slot_sim "$slot")
   slog="$LOG_DIR/slot-$slot-$(date +%Y%m%d-%H%M%S).log"
@@ -218,6 +226,7 @@ slot_start() { # slot relay_sha storeport_sha fork_sha → 0 if healthy within t
   echo "$pid $(proc_start "$pid") $(boot_time)" > "$STATE_DIR/pids/$slot.pid"
   while (( waited < HEALTH_TIMEOUT )); do
     kill -0 "$pid" 2>/dev/null || { log "✗ 슬롯 $slot 프로세스 종료됨"; tail -5 "$slog"; return 1; }
+    ds_is_off && { log "슬롯 $slot 기동 중단 — 끄기 요청"; return 2; }
     slot_healthy "$slot" && { log "슬롯 $slot 헬스 OK ($waited s)"; return 0; }
     sleep 5; waited=$((waited + 5))
   done
@@ -328,7 +337,10 @@ tick() { # force(0|1)
   slot_stop "$slot"   # recover = 같은 슬롯 잔재 정리 · deploy = 대기 슬롯 잔재 정리
   local healthy=false strict=0
   [[ "$action" == deploy ]] && strict=1
-  slot_start "$slot" "$relay_sha" "$sp_sha" "$fork_sha" && healthy=true
+  local rc=0
+  slot_start "$slot" "$relay_sha" "$sp_sha" "$fork_sha" || rc=$?
+  (( rc == 2 )) && { slot_stop "$slot" keep-db; return 0; }   # ds off 로 멈춘 것은 실패로 적지 않는다
+  (( rc == 0 )) && healthy=true
   if [[ "$healthy" == true ]]; then
     if ! serve_point "$(slot_sim "$slot")" "$strict"; then
       [[ "$action" == deploy ]] && { log "serve 전환 실패 → 새 슬롯 내리고 이전 유지"; slot_stop "$slot"; healthy=false; }
@@ -350,17 +362,30 @@ tick() { # force(0|1)
   fi
 }
 
-with_lock() {
-  local lock="$STATE_DIR/tick.lock"
-  if ! mkdir "$lock" 2>/dev/null; then
-    local holder; holder=$(cat "$lock/pid" 2>/dev/null)
-    if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then log "다른 tick 진행 중(pid $holder) — 건너뜀"; return 0; fi
-    rm -rf "$lock"; mkdir "$lock" || return 0
-  fi
-  echo $$ > "$lock/pid"
-  "$@"; local rc=$?
-  rm -rf "$lock"; return $rc
+lock_take() { # lock_dir pid → 0 잡음 · 1 살아 있는 주인이 있음
+  # "주인 확인 → 버려진 잠금 치우기 → 새로 잡기" 를 flock 안에서 한 번에 (따로 하면 동시에 온 둘이 함께 들어간다)
+  /usr/bin/perl -e '
+    use Fcntl ":flock"; my ($d, $me) = @ARGV;
+    open(my $g, ">>", "$d.guard") or exit 2; flock($g, LOCK_EX) or exit 2;
+    if (-d $d) {
+      my $p = ""; if (open(my $f, "<", "$d/pid")) { $p = <$f> // ""; $p =~ s/\D//g; }
+      exit 1 if $p ne "" && kill(0, $p);
+      unlink "$d/pid"; rmdir $d;
+    }
+    mkdir $d or exit 2; open(my $o, ">", "$d/pid") or exit 2; print $o "$me\n"; close $o; exit 0;' "$1" "$2"
 }
+with_lock() { # 실제로 돌렸으면 LOCK_RAN=1 (다른 tick 이 잡고 있으면 건너뛰고 0)
+  local lock="$STATE_DIR/tick.lock" me
+  LOCK_RAN=0
+  me=$(exec sh -c 'echo $PPID')   # $$ 가 아니라 실제로 도는 (서브)셸 — ds.sh 가 먼저 끝나도 잠금이 유효
+  lock_take "$lock" "$me" || { log "다른 tick 진행 중(pid $(cat "$lock/pid" 2>/dev/null)) — 건너뜀"; return 0; }
+  "$@"; local rc=$?
+  LOCK_RAN=1
+  mv "$lock" "$lock.done.$me" && rm -rf "$lock.done.$me"   # 한 번에 사라지게(반쯤 지워진 잠금을 남이 보지 않도록)
+  return $rc
+}
+
+source "$HERE/ds-lib.sh"   # ds on/off · 1시간 자동 종료 (M1-1213-M)
 
 self_update_exec() { # 상시 clone 에서 돌 때만: main 이 앞서면 reset 후 자기 자신 exec (git 은 새 inode 로 쓰므로 실행 중 파일 안전)
   local base="$AO_HOME/relay"
@@ -375,15 +400,21 @@ self_update_exec() { # 상시 clone 에서 돌 때만: main 이 앞서면 reset 
 daemon() {
   log "daemon 시작 pid=$$ interval=${INTERVAL}s slots A=$A_SP/$A_SIM B=$B_SP/$B_SIM"
   trap 'log "daemon 종료 신호 — 슬롯 정리"; slot_stop A; slot_stop B; exit 0' TERM INT
+  ds_init
   local last_check=0
   while true; do
-    local now state live_slot; now=$(date +%s); state=$(read_state); live_slot=$(json_get "$state" live.slot)
-    if (( now - last_check >= INTERVAL )) || [[ -z "$live_slot" ]] || ! slot_healthy "$live_slot"; then
+    local now live_slot; now=$(date +%s)
+    ds_pending && with_lock ds_apply
+    ds_idle_check
+    ds_read; live_slot=$(ds_live_slot)
+    if [[ "$DS_WANT" == off ]]; then   # 꺼져 있는 동안: 재배포·복구 없음 · 컨트롤러 자기 갱신만
+      if (( now - last_check >= INTERVAL )); then last_check=$now; self_update_exec; fi
+    elif (( now - last_check >= INTERVAL )) || ! slot_healthy "$live_slot"; then
       with_lock tick 0
       last_check=$now
       self_update_exec
     fi
-    sleep 60 & wait $!
+    ds_sleep 60
   done
 }
 
@@ -435,7 +466,8 @@ install() {
     echo "설치: $label"
   done
   echo "로그: $STATE_DIR/ao.log · mem-log: ~/.hub-runner/mem-log/"
-  echo "다음: 첫 기동(약 1~2분) 뒤 --status · tailscale 은 기동 성공 시 자동 설정(실패 시 클릭 안내가 로그에 남음)"
+  echo "설계심은 꺼진 채 시작 — 켜기: bash $base/scripts/ds.sh on"
+  echo "다음: 켠 뒤 --status · tailscale 은 기동 성공 시 자동 설정(실패 시 클릭 안내가 로그에 남음)"
 }
 
 uninstall() {
@@ -450,8 +482,9 @@ uninstall() {
 
 case "${1:---status}" in
   --daemon) daemon ;;
-  --once) with_lock tick 0 ;;
-  --deploy-now) with_lock tick 1 ;;
+  --once|--deploy-now)
+    ds_is_off && { echo "설계심이 꺼져 있음(ds off) — 띄우지 않음 · 켜기: scripts/ds.sh on"; exit 0; }
+    with_lock tick "$([[ "$1" == --deploy-now ]] && echo 1 || echo 0)" ;;
   --status) status ;;
   --stop) with_lock stop_all ;;
   --serve-setup)

@@ -167,3 +167,10 @@ test('--enable-only: 전역 settings 에서 텔레그램만 비활성 · 다른 
     assert.equal(d.enabledPlugins['telegram@claude-plugins-official'], true);
   } finally { t.cleanup(); }
 });
+
+test('M1-1213-M: ds 지침 파일을 덧붙여 기동 · 지침은 ds.sh tg 로 넘기기', () => {
+  const src = readFileSync(SH, 'utf8');
+  assert.match(src, /--append-system-prompt-file \$STATE\/ds-prompt\.md --dangerously-skip-permissions/);
+  assert.match(src, /write_ds_prompt\n  has_session &&/);
+  assert.match(src, /bash \$ds tg --from <user_id> '<받은 글>'/);
+});
