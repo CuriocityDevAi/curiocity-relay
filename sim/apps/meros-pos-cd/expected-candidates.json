@@ -60,7 +60,8 @@
       "app": "cd",
       "label_ko": "손님 화면 QR 그림",
       "assert_type": "visible",
-      "visible_with": "cd_qris_amount"
+      "visible_with": "cd_qris_amount",
+      "no_chip": true
     },
     {
       "key": "pos_cash_change",
