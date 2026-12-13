@@ -263,7 +263,7 @@ test('순서가 같은 정답지가 있어도 손님이 다르면 따로 올리�
   const note = tid(tid(page, 'reply-card', back), 'reply-apart');
   await expect(note).toContainText('조건이 달라 따로 올렸어요');
   await expect(note).toContainText('손님 (번호를 안 넣은 손님 → 다시 온 손님)');
-  await shot(page, '6-apart');
+  await shot(tid(page, 'reply-card', back), '6-apart');
   expect(paths('approved').length - had).toBe(2);
   await open(page);
   await expect.poll(() => page.evaluate(() => replyItems.length)).toBeGreaterThan(0);
