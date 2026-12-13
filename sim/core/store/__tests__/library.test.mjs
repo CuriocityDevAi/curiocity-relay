@@ -269,7 +269,7 @@ it('주소로 열 때: 지워진 번호와 처음부터 없는 번호를 구분�
 });
 
 // ─────────────────── M3-1213-Z (D7b 뒤처리) ───────────────────
-const TOTALS = { key: 'totals', app: 'a', testid: 'totals', label_ko: '영수증 합계', assert_type: 'exact', visible: true, expected: 'Subtotal\nIDR 32,000\nTOTAL\nIDR 32,000' };
+const TOTALS = { key: 'totals', app: 'a', testid: 'totals', label_ko: '여러 줄 값', assert_type: 'exact', visible: true, expected: 'Subtotal\nIDR 32,000\nTOTAL\nIDR 32,000' };
 
 it('여러 줄 값: 한 글자만 고쳐도 줄바꿈이 저장 · 다시 읽기 · 대본에 그대로', async () => {
   await answers('LINES', [{ n: 1, values: [TOTALS] }]);
