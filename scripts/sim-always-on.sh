@@ -362,16 +362,27 @@ tick() { # force(0|1)
   fi
 }
 
-with_lock() {
-  local lock="$STATE_DIR/tick.lock"
-  if ! mkdir "$lock" 2>/dev/null; then
-    local holder; holder=$(cat "$lock/pid" 2>/dev/null)
-    if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then log "다른 tick 진행 중(pid $holder) — 건너뜀"; return 0; fi
-    rm -rf "$lock"; mkdir "$lock" || return 0
-  fi
-  echo "$(exec sh -c 'echo $PPID')" > "$lock/pid"   # $$ 가 아니라 실제로 도는 (서브)셸 — ds.sh 가 먼저 끝나도 잠금이 유효
+lock_take() { # lock_dir pid → 0 잡음 · 1 살아 있는 주인이 있음
+  # "주인 확인 → 버려진 잠금 치우기 → 새로 잡기" 를 flock 안에서 한 번에 (따로 하면 동시에 온 둘이 함께 들어간다)
+  /usr/bin/perl -e '
+    use Fcntl ":flock"; my ($d, $me) = @ARGV;
+    open(my $g, ">>", "$d.guard") or exit 2; flock($g, LOCK_EX) or exit 2;
+    if (-d $d) {
+      my $p = ""; if (open(my $f, "<", "$d/pid")) { $p = <$f> // ""; $p =~ s/\D//g; }
+      exit 1 if $p ne "" && kill(0, $p);
+      unlink "$d/pid"; rmdir $d;
+    }
+    mkdir $d or exit 2; open(my $o, ">", "$d/pid") or exit 2; print $o "$me\n"; close $o; exit 0;' "$1" "$2"
+}
+with_lock() { # 실제로 돌렸으면 LOCK_RAN=1 (다른 tick 이 잡고 있으면 건너뛰고 0)
+  local lock="$STATE_DIR/tick.lock" me
+  LOCK_RAN=0
+  me=$(exec sh -c 'echo $PPID')   # $$ 가 아니라 실제로 도는 (서브)셸 — ds.sh 가 먼저 끝나도 잠금이 유효
+  lock_take "$lock" "$me" || { log "다른 tick 진행 중(pid $(cat "$lock/pid" 2>/dev/null)) — 건너뜀"; return 0; }
   "$@"; local rc=$?
-  rm -rf "$lock"; return $rc
+  LOCK_RAN=1
+  mv "$lock" "$lock.done.$me" && rm -rf "$lock.done.$me"   # 한 번에 사라지게(반쯤 지워진 잠금을 남이 보지 않도록)
+  return $rc
 }
 
 source "$HERE/ds-lib.sh"   # ds on/off · 1시간 자동 종료 (M1-1213-M)

@@ -99,7 +99,13 @@ async function main([cmd, ...args]) {
   if (cmd === 'allowed') return isAllowed(args[0], readJson(args[1])) ? 0 : 1;
   if (cmd === 'notify') {
     const { sendTelegram } = await import('./peer-watch.mjs');
-    const r = await sendTelegram(args[0]);
+    let r = await sendTelegram(args[0]);
+    // 일시적 연결 끊김으로 경고 문자가 사라지지 않게 2번까지 더 (2026-12-13 실측: ECONNRESET 1회)
+    for (const wait of [3000, 10_000]) {
+      if (r !== 'failed') break;
+      await new Promise((ok) => setTimeout(ok, wait));
+      r = await sendTelegram(args[0]);
+    }
     console.log(r);
     return r === 'sent' ? 0 : 1;
   }

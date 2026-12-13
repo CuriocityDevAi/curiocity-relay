@@ -120,15 +120,14 @@ ds_apply() { # 잠금 안에서
   if [[ "$DS_WANT" == on ]]; then ds_start; ds_is_off && ds_pending && ds_stop; else ds_stop; fi
   return 0
 }
-with_lock_wait() { # 최대초 cmd... — 다른 tick 이 끝날 때까지 기다렸다가 실행
-  local max="$1" i=0 holder; shift
-  while [[ -d "$STATE_DIR/tick.lock" ]]; do
-    holder=$(cat "$STATE_DIR/tick.lock/pid" 2>/dev/null)
-    [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null && break
-    (( i >= max )) && return 1
-    sleep 1; i=$((i + 1))
+with_lock_wait() { # 최대초 cmd... — 다른 tick 이 끝날 때까지 기다렸다가 반드시 1번 실행
+  local t0=$SECONDS max="$1"; shift
+  while :; do
+    with_lock "$@"
+    (( LOCK_RAN )) && return 0
+    (( SECONDS - t0 >= max )) && return 1
+    sleep 1
   done
-  with_lock "$@"
 }
 
 # ── 상주 컨트롤러가 부르는 것 ────────────────────────────────────────────────

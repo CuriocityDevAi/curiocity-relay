@@ -86,6 +86,20 @@ describe('텔레그램 글 해석', () => {
   });
 });
 
+describe('문자 보내기', () => {
+  it('한 번 끊기면 다시 보냄 · 토큰은 출력에 없음', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-tg-'));
+    try {
+      fs.mkdirSync(path.join(home, '.peer-watch'));
+      fs.writeFileSync(path.join(home, '.peer-watch/telegram.env'), 'TELEGRAM_BOT_TOKEN=FAKE-TOKEN\nTELEGRAM_CHAT_ID=1\n');
+      const stub = path.join(home, 'stub.mjs');
+      fs.writeFileSync(stub, "let n=0;globalThis.fetch=async()=>{if(++n===1)throw Object.assign(new Error('x'),{cause:{code:'ECONNRESET'}});return{ok:true,json:async()=>({})}};");
+      const o = spawnSync('node', ['--import', stub, path.join(SCRIPTS, 'ds-core.mjs'), 'notify', '글'], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+      assert.equal(o.status, 0); assert.equal(o.stdout.trim(), 'sent'); assert.match(o.stderr, /ECONNRESET/); assert.doesNotMatch(o.stdout + o.stderr, /FAKE-TOKEN/);
+    } finally { fs.rmSync(home, { recursive: true }); }
+  });
+});
+
 // ── 셸 통합: 가짜 슬롯(http 2개) ─────────────────────────────────────────────
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const R = (c) => ({ relay: c.repeat(40), storeport: 'b'.repeat(40), fork: 'c'.repeat(40) });
@@ -141,6 +155,13 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
     assert.equal(a.code, 0, a.out); assert.equal(b.code, 0, b.out);
     assert.match(a.out + b.out, /떴음 · http:\/\/127\.0\.0\.1:\d+\/\n걸린 시간 .*버전 설계심 aaaaaaa/);
     assert.equal(r.starts(), 1); assert.equal(await r.up(1), true);
+  });
+  it('잠금: 동시에 12명이 와도 한 번에 한 명 · 기다린 쪽도 빠짐없이 실행 · 버려진 잠금은 치움', async () => {
+    const lock = r.f('state', 'tick.lock'); fs.mkdirSync(lock, { recursive: true }); fs.writeFileSync(path.join(lock, 'pid'), '999999');
+    const body = `SIM_AO_SOURCE_ONLY=1 source "${CTRL}"; job(){ mkdir "${r.f('crit')}" || echo OVERLAP; sleep 0.1; rmdir "${r.f('crit')}"; echo RAN; }; with_lock_wait 60 job`;
+    const outs = await Promise.all(Array.from({ length: 12 }, () => new Promise((res) => { let o = ''; const c = spawn('bash', ['-c', body, CTRL], { env: r.env }); c.stdout.on('data', (b) => { o += b; }); c.on('close', () => res(o)); })));
+    const all = outs.join('\n'); assert.doesNotMatch(all, /OVERLAP/); assert.equal(all.match(/RAN/g)?.length, 12);
+    assert.equal(fs.existsSync(lock), false);
   });
   it('이미 켜짐 → 새로 띄우지 않음', () => {
     assert.match(r.ds('on').stdout, /^이미 켜져 있음/); assert.equal(r.starts(), 1);
@@ -200,8 +221,8 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
 
 describe('컨트롤러(--daemon)와 함께', () => {
   let r;
-  // 판단 간격만 줄인다: 20초 안 쓰면 꺼짐 · 10초 전 경고
-  before(async () => { r = await rig({ SIM_DS_IDLE_SEC: '20', SIM_DS_WARN_SEC: '10' }); }); after(() => r.close());
+  // 판단 간격만 줄인다: 45초 안 쓰면 꺼짐 · 30초 전부터 경고 (기계가 바빠도 경고 구간을 건너뛰지 않게 넉넉히)
+  before(async () => { r = await rig({ SIM_DS_IDLE_SEC: '45', SIM_DS_WARN_SEC: '30' }); }); after(() => r.close());
 
   it('새로 시작 = 꺼진 채 · on 은 컨트롤러가 띄움 · 폴링만 계속 오면 경고 1통 → 꺼짐 1통 · 다시 켜지지 않음', async () => {
     r.startDaemon();
@@ -209,7 +230,7 @@ describe('컨트롤러(--daemon)와 함께', () => {
     const on = r.ds('on'); assert.equal(on.status, 0, on.stdout);
     const poll = setInterval(() => r.op(Math.floor(Date.now() / 1000), 'GET', '/customer-display/snapshots/active'), 500);
     const poke = setInterval(() => fs.writeFileSync(r.f('state', 'ds', 'req'), ''), 1000); // 1분 잠을 깨워 시험을 빠르게
-    try { await until(() => r.read('state', 'ds', 'notify.log').includes('껐어요'), 60_000, '자동 종료'); } finally { clearInterval(poll); clearInterval(poke); }
+    try { await until(() => r.read('state', 'ds', 'notify.log').includes('껐어요'), 100_000, '자동 종료'); } finally { clearInterval(poll); clearInterval(poke); }
     const msgs = r.read('state', 'ds', 'notify.log').split('---\n').filter(Boolean);
     assert.equal(msgs.length, 2); assert.match(msgs[0], /뒤\(.*\) 자동으로 꺼져요[\s\S]*ds on/); assert.match(msgs[1], /껐어요[\s\S]*ds on/);
     assert.equal(await r.up(1), false); assert.match(r.ds('status').stdout, /자동으로/);
