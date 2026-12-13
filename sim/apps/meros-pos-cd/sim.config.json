@@ -109,6 +109,7 @@
       "install_cmd":  "npm ci --no-audit --no-fund",
       "build_cmd":    "npx expo export -p web",
       "output":       "dist",
+      "routes":       "app",
       "dist_env":     "SIM_POS_DIST",
       "sha_env":      "SIM_POS_SHA"
     },
@@ -122,6 +123,7 @@
       "install_cmd":  "pnpm install --frozen-lockfile",
       "build_cmd":    "pnpm run build:web",
       "output":       "apps/customer-display/dist",
+      "routes":       "apps/customer-display/app",
       "dist_env":     "SIM_CD_DIST",
       "sha_env":      "SIM_CD_SHA",
       "badge_label":  "storeport"

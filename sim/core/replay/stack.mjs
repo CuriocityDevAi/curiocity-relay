@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildLane, cacheDirFor, isCachedBuild, loadConfig, writeSidecar } from '../../../scripts/sim-build-fork.mjs';
+import { buildLane, cacheDirFor, isCachedBuild, loadConfig, missingScreens, writeSidecar } from '../../../scripts/sim-build-fork.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 /** 시험한 앱이 아니라 시험하는 환경의 문제 — 빨강이 아니라 오류로 끝낸다. */
@@ -85,7 +85,7 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     for (const [laneId, spec] of Object.entries(config.build_sources)) {
       const mirror = home(spec.local_mirror), sha = shas[laneId];
       let dist = cacheDirFor(spec, appId, laneId, sha.slice(0, 7));
-      if (!isCachedBuild(dist)) {
+      if (!isCachedBuild(dist) || missingScreens({ spec, mirror, sha, dist }).length) {
         log(`앱 빌드 ${laneId}@${sha.slice(0, 7)} (처음 보는 SHA)`);
         const worktree = path.join(dir, 'build-' + laneId);
         git(mirror, 'update-ref', `refs/remotes/origin/${pin}`, sha);
