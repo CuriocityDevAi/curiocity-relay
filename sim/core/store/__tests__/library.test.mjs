@@ -257,3 +257,55 @@ it('말풍선 고치기: 새 판이 생기고 옛 판은 남는다 · 케이스�
   assert.deepEqual(lib.bubbleHistory([one])[one].map((x) => [x.revision, x.text]), [[2, '고친 글'], [1, '원래 글']]);
   for (const bad of [{ text: '', expected: '' }, { kind: 'x' }, { id: 'BB-nope' }]) assert.equal((await lib.editBubble({ ...edit, revision: 2, text: '또', ...bad })).ok, false);
 });
+
+// ─────────────────── M3-1213-Z (D7b 뒤처리) ───────────────────
+const TOTALS = { key: 'totals', app: 'a', testid: 'totals', label_ko: '영수증 합계', assert_type: 'exact', visible: true, expected: 'Subtotal\nIDR 32,000\nTOTAL\nIDR 32,000' };
+
+it('여러 줄 값: 한 글자만 고쳐도 줄바꿈이 저장 · 다시 읽기 · 대본에 그대로', async () => {
+  await answers('LINES', [{ n: 1, values: [TOTALS] }]);
+  const value = 'Subtotal\nIDR 32,000\nTOTAL\nIDR 35,000';
+  const url = '/sim/paths/path/LINES/answers/edit';
+  assert.equal((await call(url, { body: { version: 1, row: 0, was: TOTALS.expected, value } })).ok, true);
+  assert.equal(json('paths', 'LINES', 'expected.json').steps[0].values[0].expected, value);
+  assert.equal(lib.pathAnswers('LINES').values[0].value, value);
+  assert.ok(selectPaths(clone, { ids: ['LINES'], rules: {} })[0].spec.includes(value.replaceAll('\n', '\\n')));
+});
+
+it('잘못 친 금액은 저장하지 않는다 · 제대로 친 금액은 된다', async () => {
+  await answers('TYPO', [{ n: 1, values: [SUM] }]);
+  const save = (was, value) => lib.changeAnswer({ id: 'TYPO', version: lib.pathAnswers('TYPO').version, row: 0, was, value });
+  for (const bad of ['35rb', 'Rp 35 rb', 'Rp 35.00', 'Rp 35,0', 'Rp 35.0000', 'Rp 3.50.000', 'Rp']) assert.match((await save('Rp 32.000', bad)).error ?? '저장됨', /금액으로 읽을 수 없어요/, bad);
+  let was = 'Rp 32.000';
+  for (const good of ['Rp 35000', 'Rp 1.250.000', 'Rp 0', '-Rp 5.000', '#10 · IDR 35,000']) { assert.equal((await save(was, good)).error, undefined, good); was = good; }
+  await answers('CENTS', [{ n: 1, values: [{ ...SUM, expected: 'IDR 32,000.00' }] }]);
+  const cents = (value) => lib.changeAnswer({ id: 'CENTS', version: 1, row: 0, was: 'IDR 32,000.00', value });
+  assert.equal((await cents('IDR 35,00')).ok, false);
+  assert.equal((await cents('IDR 35,000.50')).ok, true);
+});
+
+it('실패 이유에는 정규식이 아니라 그때 정답지에 적혀 있던 값', async () => {
+  await answers('WHY', [{ n: 1, values: [SUM] }, { n: 3, values: [{ ...SUM, expected: 'Rp 0' }] }]);
+  const dir = process.env.SIM_REPLAY_DIR = path.join(tmp, 'runs-why');
+  const run = (day, at, want) => { const d = path.join(dir, `${day}T02-00-00-000Z`); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'result.json'), JSON.stringify({ at: `${day}T02:00:00Z`, boot_ms: 0, rows: [{ id: 'WHY', color: 'red', at, want, got: '"Rp 9"' }] })); };
+  const why = () => row('WHY').last_run.why;
+  run('2026-12-12', '1단계 · a sum', '/(?<![\\p{L}\\d.,]|[-−]\\s*)Rp\\s*32[.,]?000/u');
+  assert.equal(why(), '1단계 · a sum · 정답 Rp 32.000 · 나온 값 "Rp 9"');
+  assert.equal((await lib.changeAnswer({ id: 'WHY', version: 1, row: 0, was: 'Rp 32.000', value: 'Rp 35.000' })).ok, true);
+  assert.match(why(), /정답 Rp 32\.000 ·/); // 고치기 전 실행은 고치기 전 값
+  run('2099-01-01', '2단계 · a sum', '/…/u'); // 누르기 직전에 다시 본 앞 단계 값
+  assert.match(why(), /정답 Rp 35\.000 ·/);
+  run('2099-01-02', '3단계 · a sum', '/…/u');
+  assert.match(why(), /정답 Rp 0 ·/);
+  run('2099-01-03', '3단계 · a nope', '/…/u'); // 못 찾으면 식을 보이느니 뺀다
+  assert.equal(why(), '3단계 · a nope · 나온 값 "Rp 9"');
+  delete process.env.SIM_REPLAY_DIR;
+});
+
+it('말풍선만 지워도 그 단계 사진이 같이 지워진다 · 다른 말풍선 사진은 남는다', async () => {
+  const { id, bubbles: [one, two] } = await fail('사진 있는 것', '남는 것');
+  for (const b of [one, two]) put(`fails/${id}/${b}.webp`, 'x');
+  git(clone, 'add', '-A'); git(clone, 'commit', '-qm', 'setup');
+  assert.equal((await lib.deleteBubble(one)).ok, true);
+  assert.deepEqual(remote().filter((f) => f.startsWith(`fails/${id}/`) && f.endsWith('.webp')), [`fails/${id}/${two}.webp`]);
+  assert.equal(git(clone, 'status', '--porcelain'), '');
+});

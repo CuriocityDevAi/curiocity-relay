@@ -120,7 +120,9 @@ export function deleteBubble(id) {
   if (!/^BB-[\w-]{1,77}$/.test(id)) return Promise.resolve({ ok: false, pushed: false, error: '없는 말풍선이에요' });
   return changeChannel(`delete: bubble ${id}`, () => {
     const holders = records().filter((r) => bubbleIds(r.kind, r.meta).includes(id));
-    const places = bubblePlaces(id);
+    // 케이스가 들고 있는 단계 사진(channel.mjs copyPhoto)도 같이
+    const photos = holders.filter((r) => r.kind === 'case').map((r) => ['fails', r.id, id + '.webp']).filter((p) => fs.existsSync(channelFile(...p)));
+    const places = [...bubblePlaces(id), ...photos];
     if (!holders.length && !places.length) return { refuse: GONE.bubble };
     const touched = cancelled(id, 'bubble', bubbleState(id), [id]);
     for (const { kind, id: rec, meta } of holders) {
@@ -138,6 +140,16 @@ export function deleteBubble(id) {
 const hidden = (v) => v.visible === false || v.assert_type === 'absent';
 const editable = (v) => !hidden(v) && ['exact', 'numeric_fuzzy', 'regex'].includes(v.assert_type);
 const valueKey = (v) => JSON.stringify([v.app, v.testid, v.key, v.assert_type, hidden(v), v.expected]);
+
+// 잘못 친 금액 — 검사는 글자 속 마지막 금액만 보므로 "35rb" 는 35, "Rp 35.00" 은 Rp 35 로 견주게 된다. 저장하기 전에 막는다.
+const AMOUNT = /\d(?:[\d.,]*\d)?/g;
+function amountTypo(text, old) {
+  const last = (t) => { const m = [...t.matchAll(AMOUNT)].at(-1); return m && { num: m[0], unit: /^\s*\p{L}/u.test(t.slice(m.index + m[0].length)), cents: /([.,])\d{1,2}$/.exec(m[0])?.[1] }; };
+  const now = last(text), was = last(old);
+  if (!now) return true;
+  const grouped = /^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)(?:[.,]\d{1,2})?$/.test(now.num);
+  return !grouped || (now.unit && !was?.unit) || (!!now.cents && now.cents !== was?.cents);
+}
 
 /** 정답 값 표 — 이어진 단계에서 같은 값은 한 줄 (3~16 합계). at = 원래 자리들 [단계 칸, 값 칸]. */
 export function valueRows(expected) {
@@ -197,6 +209,9 @@ export function changeAnswer({ id, version, row: index, was, value, pairs = [], 
     if (from !== version || !row || row.value !== was) return { refuse: '그 사이 정답이 바뀌었어요 — 다시 보고 눌러 주세요' };
     if (edit && !row.editable) return { refuse: '보이는지만 보는 항목이라 고칠 값이 없어요' };
     if (edit && text === row.value) return { refuse: '바뀐 것이 없어요' };
+
+    const isAmount = (row.at ?? []).some(([i, j]) => old.steps[i].values[j].assert_type === 'exact' && old.steps[i].values[j].value_type === 'amount');
+    if (edit && isAmount && amountTypo(text, row.value)) return { refuse: `금액으로 읽을 수 없어요 — 지금 값 "${row.value}" 와 같은 꼴로 적어 주세요` };
 
     const next = structuredClone(old);
     const picked = new Set((row.at ?? []).map(String));
@@ -272,16 +287,30 @@ export function lastRuns(dir = process.env.SIM_REPLAY_DIR ?? path.join(os.homedi
     for (const r of run.rows) {
       if (out.has(r.id)) continue;
       const result = r.color === 'green' ? 'pass' : r.color === 'red' ? 'fail' : null;
-      if (result) out.set(r.id, { result, at: run.at, began: Date.parse(run.at) - took, why: result === 'fail' ? [r.at, r.want && `정답 ${r.want}`, r.got && `나온 값 ${r.got}`].filter(Boolean).join(' · ') : null });
+      if (result) out.set(r.id, { result, at: run.at, began: Date.parse(run.at) - took, fail: result === 'fail' ? { at: r.at, want: r.want, got: r.got } : null });
     }
   }
   return out;
 }
+// 재생기는 금액 · 숫자를 정규식으로 견주고 그 식을 "기대 값"으로 남긴다 — 사람에게는 그때 정답지에 적혀 있던 값을 보인다.
+function wantedText(id, { at, want }, began) {
+  if (!String(want ?? '').startsWith('/')) return want;
+  const [, n, app, testid] = /^(\d+)단계 · (\S+) (\S+)$/.exec(at ?? '') ?? [];
+  if (!n) return null;
+  const after = historyOf(id).find((e) => Date.parse(e.at) > began); // 그 실행 뒤 처음 바뀐 것이 고치기면 그때의 판을 들고 있다 · 다시 승인이면 모른다
+  if (after && after.type !== 'expected_edit') return null;
+  const rows = valueRows(readJson(channelFile('paths', id, after?.kept ?? 'expected.json'))).filter((v) => v.app === app && v.testid === testid && v.value && v.from <= +n);
+  return rows.filter((v) => v.to >= +n).at(-1)?.value ?? rows.at(-1)?.value ?? null; // 앞 단계 값을 누르기 직전에 다시 보다 틀리면 앞 단계의 값이다
+}
+const failWhy = (id, run) => {
+  const want = wantedText(id, run.fail, run.began);
+  return [run.fail.at, want && `정답 ${want}`, run.fail.got && `나온 값 ${run.fail.got}`].filter(Boolean).join(' · ');
+};
 function testState(row, runs) {
   const expected = readJson(channelFile('paths', row.id, 'expected.json'));
   const tested = !!expected && !expected.void && !row.replay_gaps?.length && countExpected(expected) > 0;
   const run = runs.get(row.id);
   if (!run) return { tested, last_run: null };
   const changed = Math.max(0, ...historyOf(row.id).map((e) => Date.parse(e.at) || 0));
-  return { tested, last_run: { result: run.result, at: run.at, why: run.why, before_change: run.began < changed } };
+  return { tested, last_run: { result: run.result, at: run.at, why: run.fail && failWhy(row.id, run), before_change: run.began < changed } };
 }
