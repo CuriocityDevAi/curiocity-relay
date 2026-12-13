@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T08:00:45.506Z",
+  "built_at": "2026-12-13T09:04:38.075Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T08:00:45.074Z"
+      "fetched_at": "2026-12-13T09:04:37.709Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T08:00:45.236Z"
+      "fetched_at": "2026-12-13T09:04:37.858Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6323,6 +6323,8 @@
               "files": [
                 "apps/commerce-core/src/lib/customer-flow/transitions.ts",
                 "apps/commerce-core/src/lib/customer-flow/orchestrator.ts",
+                "apps/commerce-core/src/lib/customer-flow/attached-customer.ts",
+                "apps/commerce-core/src/lib/customer-flow/settle-attached.ts",
                 "apps/commerce-core/src/lib/customer-flow/__tests__/transitions.unit.spec.ts",
                 "apps/commerce-core/src/lib/customer-flow/__tests__/orchestrator.unit.spec.ts",
                 "apps/commerce-core/src/api/customer-display/customer-flow/route.ts",
@@ -6925,6 +6927,8 @@
               "files": [
                 "apps/customer-display/app/cd-sync.tsx",
                 "apps/customer-display/src/lib/cd-screen-selector.ts",
+                "apps/customer-display/src/lib/attached-label.ts",
+                "apps/customer-display/src/lib/__tests__/attached-customer-view.test.ts",
                 "apps/customer-display/src/lib/__tests__/cd-screen-selector.test.ts",
                 "apps/customer-display/src/lib/__tests__/loyalty-off.test.ts",
                 "apps/customer-display/src/screens/OrderListScreen.tsx",
@@ -7003,7 +7007,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T08:00:45.506Z"
+      "fetched_at": "2026-12-13T09:04:38.074Z"
     }
   ],
   "rollup": {
