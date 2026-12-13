@@ -1,7 +1,7 @@
 {
   "id": "M3-1213-G",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-13T01:19:52.978Z",
-  "note": "runner-v8.11.10 · cmux-split · model=opus · source=queue-line · expected_min=55 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1213-G.log"
+  "state": "done",
+  "at": "2026-12-13T02:18:55.801Z",
+  "note": "runner-v8.11.10 cmux-split · 리포트 확인 m3/M3-1213-G-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1213-G.log · report_src=isolated"
 }
