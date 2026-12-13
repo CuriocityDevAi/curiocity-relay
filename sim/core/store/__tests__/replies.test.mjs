@@ -77,7 +77,7 @@ describe('✓ / ✕', () => {
     assert.ok(Date.parse(at));
     assert.match(remote(), new RegExp(`verdicts/${A}-1.json`));
     assert.ok(lastInboxWrite(inbox) > 0);
-    assert.equal((await ask('POST', `/sim/verdicts/${A}/1`, { ok: false, text: '아직 Rp 0' }))[0], 299);
+    assert.equal((await ask('POST', `/sim/verdicts/${A}/1`, { ok: false, text: '아직 Rp 0' }))[0], 200);
     assert.equal((await ask('POST', `/sim/verdicts/${A}/1`, { ok: true }))[0], 409);
     assert.equal(verdictFile(`${A}-1.json`).at, at);
   });
