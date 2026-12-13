@@ -266,8 +266,7 @@ function serveFile(res, filePath) {
   }
   const enc = COMPRESSIBLE.has(ext) && st.size >= 1024 ? pickEncoding(req) : null;
   if (!enc) {
-    res.writeHead(200, { ...headers, 'Content-Length': st.size });
-    fs.createReadStream(filePath).pipe(res);
+    pipeFile(res, filePath, { ...headers, 'Content-Length': st.size });
     return true;
   }
   const key = `${enc}:${filePath}:${st.mtimeMs}:${st.size}`;
@@ -377,13 +376,34 @@ function attachmentMeta(id) {
 // 첨부 내보내기. 사진만 화면에 바로 그리고, 나머지는 내려받기로만 준다(올린 HTML 이 셸에서 실행되지 않게).
 function sendAttachment(res, filePath, { name, type }) {
   const image = /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(type ?? '');
-  res.writeHead(200, {
+  pipeFile(res, filePath, {
     'Content-Type': image ? type : 'application/octet-stream',
     'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name ?? 'file')}`,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=86400',
   });
-  fs.createReadStream(filePath).pipe(res);
+}
+// 파일이 열린 뒤에 200 을 쓴다. 못 읽으면(권한 · 그새 지워짐) 그 요청만 500 — 'error' 를 안 받으면 서버가 꺼진다.
+function pipeFile(res, filePath, headers) {
+  fs.createReadStream(filePath)
+    .on('open', function () { res.writeHead(200, headers); this.pipe(res); })
+    .on('error', (e) => failRequest(res.req, res, e));
+}
+// M1-1213-AK: 주소를 못 읽으면 400, 처리 중 못 잡은 오류는 500. 화면을 연 것이면 쉬운 말 화면, 아니면 JSON.
+function sendPlain(req, res, status, error, note) {
+  const page = (req.method === 'GET' || req.method === 'HEAD')
+    && (/^\/(\?|$)/.test(req.url) || String(req.headers.accept ?? '').includes('text/html'));
+  if (!page) { sendJson(res, status, { ok: false, error, note }); return; }
+  res.writeHead(status, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p>${note}</p><p><a href="/">처음으로 가기</a></p>`);
+}
+// 로그에는 손님 번호가 남지 않게: 쿼리 · 본문은 안 적고, 주소와 오류 글의 숫자는 전부 가린다.
+function failRequest(req, res, e) {
+  const mask = (v) => String(v).replace(/\d/g, '#').slice(0, 200);
+  const where = String(e?.stack ?? '').split('\n').find((l) => /^\s+at /.test(l))?.trim() ?? '';
+  console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${mask(req.url.split('?')[0])} · ${e?.name}: ${mask(e?.message)} ${where}`);
+  if (res.headersSent) res.destroy();
+  else sendPlain(req, res, 500, 'server_error', '처리하지 못했어요');
 }
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -709,13 +729,19 @@ const ROUTE_CTX = {
   tokenOk: _tokenOk, reject403: _reject403, readBody, scrub: scrubBody, sendJson, sendAttachment, sendFile: serveFile,
 };
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const rawUrl = req.url ?? '/';
   const [urlPath, qs] = rawUrl.split('?');
   const query = {};
-  if (qs) for (const p of qs.split('&')) {
-    const eq = p.indexOf('=');
-    if (eq >= 0) query[decodeURIComponent(p.slice(0, eq))] = decodeURIComponent(p.slice(eq + 1));
+  try {
+    decodeURIComponent(urlPath); // 깨진 % 는 경로에 있어도 거절
+    if (qs) for (const p of qs.split('&')) {
+      const eq = p.indexOf('=');
+      if (eq >= 0) query[decodeURIComponent(p.slice(0, eq))] = decodeURIComponent(p.slice(eq + 1));
+    }
+  } catch {
+    sendPlain(req, res, 400, 'bad_url', '주소가 잘못됐어요');
+    return;
   }
   const method = req.method?.toUpperCase() ?? 'GET';
 
@@ -1667,6 +1693,11 @@ const server = http.createServer(async (req, res) => {
 
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not found: ' + urlPath);
+}
+
+// 마지막 그물: 요청 하나의 오류가 서버 전체를 끄지 않는다.
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((e) => failRequest(req, res, e));
 });
 
 server.listen(PORT, HOST, () => {
