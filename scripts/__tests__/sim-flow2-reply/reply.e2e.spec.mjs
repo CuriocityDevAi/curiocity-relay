@@ -252,7 +252,7 @@ test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 
 test('순서가 같은 정답지가 있어도 손님이 다르면 따로 올리고 "조건이 달라 따로 올렸어요"가 보인다 · 새로고침 뒤에도', async ({ page }) => {
   await open(page);
   photo ??= await page.locator('#frame-cd').screenshot();
-  const first = failedCase(), back = failedCase({}, { state: 'returning', by: 'screen' }), had = paths('approved').length;
+  const first = failedCase({ outcome: 'fixed' }), back = failedCase({ outcome: 'fixed' }, { state: 'returning', by: 'screen' }), had = paths('approved').length;
   await page.evaluate(() => checkUpdates());
   await openPanel(page);
   for (const id of [first, back]) {
