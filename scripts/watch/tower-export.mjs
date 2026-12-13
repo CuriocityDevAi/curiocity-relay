@@ -10,6 +10,8 @@ import { buildMachineState } from './ci-watch-render.mjs';
 import { CATEGORY, UNKNOWN, categorize, toneOf } from './export-category.mjs';
 import { ciToday } from './export-facts.mjs';
 import { PR_REPOS, prRefsIn } from './held-conditions.mjs';
+import { GROUPS, ORIGINS, countOrigins, hubTasks, idOf, originFor, originOfChange, taskOrigins } from './origin.mjs';
+import { returnsOf } from './pr-reviews.mjs';
 import { CHANGE_KINDS, MOVE_KINDS, WAIT_KINDS, moveText, waitKindOf } from './plan.mjs';
 import { HUBS, LABEL, changeGroups, changesTag, headCounts, planAtOf, recentChanges, todoName, waitOf } from './tower-v4.mjs';
 
@@ -162,12 +164,15 @@ export function prStage(p, live) {
 }
 
 function prLine(p, L, live, nowMs) {
-  const back = p.reviews.filter((r) => r.verdict === 'CHANGES');
+  const back = returnsOf(p.reviews);
   const id = ID.exec(p.branch || '')?.[0] || ID.exec(p.title)?.[0] || null;
   const { title, ...rest } = L.line({ id, title: p.title, refs: [p.ref], quote: L.quoteOf(id) });
   return { ref: p.ref, id, sim_case: L.simOf(id), title: title || p.title, pr_title: p.title, url: `${GH}/${PR_REPOS[p.repo]}/pull/${p.number}`, ...prStage(p, live), ci: p.ci || UNKNOWN, created_at: p.createdAt, updated_at: p.updatedAt,
     old: nowMs - Date.parse(p.updatedAt) > 7 * 86_400_000, returned: back.length, returned_at_least: p.commentsCut, returns: back.map((r) => ({ at: r.at, who: r.who, reason: r.reason })), ...rest };
 }
+
+/** 일감 줄의 출처 칸. origin_guess = 제목으로 추정(폰 화면은 딱지 뒤에 `?`) · origin_note = 모르는 까닭 · 적힌 값과 제목이 다름. rework = 재작업일 때만 { pr, returned(되돌아온 횟수 · 모르면 null), at_least }. */
+const originOut = (o) => ({ origin: o.origin, origin_guess: o.guess, origin_group: o.group, origin_note: o.note, rework: o.rework });
 
 // ── 첫 파일 ──────────────────────────────────────────────────────────────────
 
@@ -204,8 +209,9 @@ function changeCounts(changes) {
 const liveTasks = (m, L) => m.hubs.filter((h) => h.running).map((h) => ({ id: h.running.id, title: L.titleOf(h.running.id, h.running.title) || '' }));
 
 function changeLine(m, c, L) {
-  const id = ID.test(c.item) ? ID.exec(c.item)[0] : null;
-  return { at: c.at, hub: c.hub, id, ...L.line({ id, title: id ? m.titles?.get(id) : c.item, quote: c.kyu_quote }), move: moveText(c), kind: c.kind, kyu_quote: c.kyu_quote || null, by: c.auto ? '계산' : '손 기록' };
+  const id = idOf(c.item); // 중간에 나온 번호의 제목을 쓰면 그 일감에 이 줄의 출처가 붙는다
+  const mentions = [...new Set(c.item.match(new RegExp(ID, 'g')) || [])].filter((x) => x !== id);
+  return { at: c.at, hub: c.hub, id, mentions, ...L.line({ id, title: (id && m.titles?.get(id)) || c.item, quote: c.kyu_quote }), ...originOut(originOfChange(m, c)), move: moveText(c), kind: c.kind, kyu_quote: c.kyu_quote || null, by: c.auto ? '계산' : '손 기록' };
 }
 
 /** 화면의 구역 이름(SECTIONS) → 파일의 키. 시험이 빠짐을 잡는다. */
@@ -227,21 +233,21 @@ function buildMain(m, x) {
   const held = { released: [], waiting: [], human: [] };
   for (const h of m.hubs) for (const k of h.held) {
     const state = k.met ? 'met' : k.cond?.state || 'none';
-    held[HELD_GROUP[state] || 'waiting'].push({ id: k.id || null, hub: h.hub, state, why: waitOf(k), written: k.waiting_for || null, estimated: !!k.cond?.estimated, wait_kind: waitKindOf(k), after: k.after || null, sim_case: L.simOf(k.id), trace: traceOut(k.trace), urgent_at: k.urgent_at || null, expected_min: k.expected_min || null,
+    held[HELD_GROUP[state] || 'waiting'].push({ id: k.id || null, ...originOut(originFor(m, k)), hub: h.hub, state, why: waitOf(k), written: k.waiting_for || null, estimated: !!k.cond?.estimated, wait_kind: waitKindOf(k), after: k.after || null, sim_case: L.simOf(k.id), trace: traceOut(k.trace), urgent_at: k.urgent_at || null, expected_min: k.expected_min || null,
       req_ids: k.req_ids || [], kyu_quote: k.kyu_quote || null, ...L.line({ id: k.id, title: k.title, quote: k.kyu_quote, texts: [k.waiting_for] }) });
   }
   const todo = (t) => ({ kind: t.kind, how: t.how || null, what: t.what || null, status: t.status || null, waiting_for: t.wait || null, source: t.src || null, prs: t.prs || [], req_ids: t.req_ids || [], kyu_quote: t.kyu_quote || null,
     ...L.line({ title: todoName(t), refs: t.prs || [], quote: t.kyu_quote, texts: [t.what, t.how] }) });
   const lastDone = (hub) => {
     const c = (x.claims || []).filter((k) => k.state === 'done' && k.id && hubOf(k.id) === hub && Number.isFinite(Date.parse(k.at))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
-    return c ? { id: c.id, title: L.titleOf(c.id), at: c.at, ago_min: Math.max(0, Math.floor((m.nowMs - Date.parse(c.at)) / 60_000)) } : null;
+    return c ? { id: c.id, title: L.titleOf(c.id), ...originOut(originFor(m, { id: c.id, title: L.titleOf(c.id) || '', declared: L.queue(c.id)?.origin })), at: c.at, ago_min: Math.max(0, Math.floor((m.nowMs - Date.parse(c.at)) / 60_000)) } : null;
   };
   const running = (r, h) => {
     const q = L.queue(r.id);
     const budget = m.ciData?.allJson?.hubs?.[h.hub]?.budget_s;
     const limit = q?.limitMin || (budget ? Math.round(budget / 60) : null);
     const expected = r.expectedMin || q?.expectedMin || null;
-    return { id: r.id, sim_case: L.simOf(r.id, r.simCase), trace: traceOut(r.trace), started_at: iso(r.startMs ?? NaN), elapsed_min: r.elapsedMin, expected_min: expected, limit_min: limit, tone: toneOf(r.elapsedMin, expected, limit), model: r.model, state: r.state, level: r.level || null, reason: r.reason || null,
+    return { id: r.id, ...originOut(originFor(m, r)), sim_case: L.simOf(r.id, r.simCase), trace: traceOut(r.trace), started_at: iso(r.startMs ?? NaN), elapsed_min: r.elapsedMin, expected_min: expected, limit_min: limit, tone: toneOf(r.elapsedMin, expected, limit), model: r.model, state: r.state, level: r.level || null, reason: r.reason || null,
       kyu_quote: L.quoteOf(r.id) || null, ...L.line({ id: r.id, title: r.title, quote: L.quoteOf(r.id) }) };
   };
   const changes = recentChanges(m);
@@ -251,6 +257,7 @@ function buildMain(m, x) {
   const data = {
     head: {
       running: n.running, held: n.held, kyu_now: n.todoNow, kyu_waiting: n.todoWait, problems: n.problems, runner: m.runnerStr,
+      origins: { names: { ...Object.fromEntries(Object.entries(ORIGINS).map(([k, v]) => [k, v.name])), unknown: '모름' }, groups: GROUPS, tasks: countOrigins(taskOrigins(m)), unknown: [...n.running.unknown, ...n.held.unknown] },
       basis: basis && { text: basis.text, at: basis.at, kyu_quote: basis.kyu_quote || null }, basis_unknown: basis ? null : m.hand?.hidden ? '손 기록이 낡아서 숨김 — 오케에게 물어볼 것' : '오케 계획 없음',
       memory: m.mem ? { text: m.mem.text, level: m.mem.level || 'ok' } : null, source_line: { text: m.sourceLine, warn: !!m.sourceWarn }, version_note: m.versionNote || null, devices: m.deviceLines || [], plan_not_updated_min: m.planStaleMin ?? null, plan_updated_at: iso(Date.parse(planAtOf(m) || '')),
     },
@@ -260,13 +267,13 @@ function buildMain(m, x) {
     }),
     kyu_todo: { now: m.plan.kyu_todo.filter((t) => !t.wait).map(todo), waiting: m.plan.kyu_todo.filter((t) => t.wait).map(todo) },
     hubs: m.hubs.map((h) => ({
-      hub: h.hub, label: LABEL[h.hub] || h.hub, state: !HUBS.includes(h.hub) ? null : h.running ? '일하는 중' : m.runUnknown ? UNKNOWN : '쉬는 중', held_count: h.held.length, queue_count: h.issued.length, avg_wait_min: round1(h.avgMin),
+      hub: h.hub, label: LABEL[h.hub] || h.hub, state: !HUBS.includes(h.hub) ? null : h.running ? '일하는 중' : m.runUnknown ? UNKNOWN : '쉬는 중', held_count: h.held.length, queue_count: h.issued.length, avg_wait_min: round1(h.avgMin), by_origin: countOrigins(hubTasks(h).map((k) => originFor(m, k))),
       running: h.running && running(h.running, h), last_done: HUBS.includes(h.hub) ? lastDone(h.hub) : null,
-      issued: h.issued.map((k) => ({ id: k.id, sim_case: L.simOf(k.id, k.simCase), trace: traceOut(k.trace), wait_min: k.ageSec == null ? null : Math.floor(k.ageSec / 60), expected_min: k.expectedMin || null, urgent_at: k.urgentAt || null, not_picked_up: !!k.stuck, kyu_quote: L.quoteOf(k.id, k.quote) || null, ...L.line({ id: k.id, title: k.title, quote: L.quoteOf(k.id, k.quote) }) })),
+      issued: h.issued.map((k) => ({ id: k.id, ...originOut(originFor(m, k)), sim_case: L.simOf(k.id, k.simCase), trace: traceOut(k.trace), wait_min: k.ageSec == null ? null : Math.floor(k.ageSec / 60), expected_min: k.expectedMin || null, urgent_at: k.urgentAt || null, not_picked_up: !!k.stuck, kyu_quote: L.quoteOf(k.id, k.quote) || null, ...L.line({ id: k.id, title: k.title, quote: L.quoteOf(k.id, k.quote) }) })),
     })),
     held, held_waits: heldWaits(m),
     prs: { steps: STEPS, unknown: !f ? 'GitHub 조회 안 함' : f.prsError || null, count: f?.prs?.openTotal ?? null, open: f?.prs ? f.prs.open.map((p) => prLine(p, L, liveTasks(m, L), m.nowMs)) : null },
-    changes: { count: changes.length, note: changesTag(m).replace(/^ · /, '') || null, rows: changes.slice(0, CHANGES_FIRST).map((c) => changeLine(m, c, L)), more: Math.max(0, changes.length - CHANGES_FIRST), ...counts, by_quote: counts.by_quote.slice(0, CHANGES_FIRST), more_quotes: Math.max(0, counts.by_quote.length - CHANGES_FIRST) },
+    changes: { count: changes.length, note: changesTag(m).replace(/^ · /, '') || null, by_origin: countOrigins(changes.map((c) => originOfChange(m, c))), rows: changes.slice(0, CHANGES_FIRST).map((c) => changeLine(m, c, L)), more: Math.max(0, changes.length - CHANGES_FIRST), ...counts, by_quote: counts.by_quote.slice(0, CHANGES_FIRST), more_quotes: Math.max(0, counts.by_quote.length - CHANGES_FIRST) },
     ci: ciSection(m, x),
     archive: { count: m.archive.rows.length, next: m.archive.rows.find((r) => r.star != null)?.id || null, groups: m.archive.cats,
       rows: m.archive.rows.map((r) => ({ ...L.line({ title: r.title, quote: r.req?.text_versions?.at(-1)?.text, texts: [r.cat] }), id: r.id, star: r.star, priority: r.priority, again: r.redot, days: r.days, size: r.size, verdict: r.verdict, closing: r.closing, group: r.cat, waiting_for: r.waiting || null })).map((r) => ({ ...r, search: `${r.id} · ${r.search}` })) },
@@ -298,6 +305,9 @@ export function detailIds(m, x = {}) {
   return [...new Set([...m.hubs.flatMap((h) => [h.running?.id, ...h.issued.map((k) => k.id), ...h.held.map((k) => k.id)]), ...last, ...prs, ...recentChanges(m).map((c) => ID.exec(c.item)?.[0])].filter(Boolean))];
 }
 
+/** 허브 줄에 있는 일감이면 그 줄 그대로 — 첫 파일 · 화면과 출처가 갈리지 않게. */
+const taskOf = (m, id) => m.hubs.flatMap(hubTasks).find((k) => k.id === id);
+
 function taskDetail(id, m, x, L) {
   const q = L.queue(id);
   const ev = L.events(id);
@@ -312,7 +322,7 @@ function taskDetail(id, m, x, L) {
   const reviews = pr?.reviews || null; // 머지된 PR 의 리뷰 글은 받지 않는다 → 모름
   const hub = m.hubs.find((h) => h.hub === hubOf(id));
   return {
-    id, hub: hubOf(id), ...L.line({ id, quote: q?.quote }), sim_case: L.simOf(id), purpose: q?.purpose || null, kyu_quote: q?.quote || null, expected_min: q?.expectedMin ?? null, limit_min: q?.limitMin ?? null, state: claim?.state || UNKNOWN,
+    id, hub: hubOf(id), ...L.line({ id, quote: q?.quote }), ...originOut(originFor(m, taskOf(m, id) || { id, title: L.titleOf(id) || '', declared: q?.origin })), sim_case: L.simOf(id), purpose: q?.purpose || null, kyu_quote: q?.quote || null, expected_min: q?.expectedMin ?? null, limit_min: q?.limitMin ?? null, state: claim?.state || UNKNOWN,
     path: [
       step('발부', when('queued') || m.plan.changes.find((c) => c.item === id && c.kind === 'dispatch')?.at),
       step('시작', when('started') || (claim?.state === 'started' ? claim.at : null)),
