@@ -9,6 +9,10 @@ const USAGE = `쓰는 법 (맨 끝에 --dry-run 을 붙이면 검사만 하고 �
           --code pos=<sha> --base-at <기준 코드의 시각> --change pos,<화면>,<부품 testid> [--change …] [--on-top-of <BB-…>/<n>]
   합본  node scripts/sim-reply.mjs merge --id <합본 번호> --html <합본.html> --code pos=<sha> --base-at <시각> --from <BB-…>/<n> [--from …]
 
+올리기 전에 온전한 전화번호가 있는지 본다. 그래도 못 잡는 것이 있으니 눈으로 한 번 더 볼 것:
+  칸(<div> · <td>)이나 <br> 로 쪼갠 번호 · 스크립트에서 이어 붙이는 번호 · %20 같은 주소 글자로 나눈 번호 · 08/62/8 로 시작하지 않는 번호(집 전화 · 외국) · 사진 속 작은 글씨
+아무 설정이 없으면 실제 채널에 올라간다. 잘못 올렸으면 같은 번호로 못 고친다 — 채널 저장소에서 git revert <커밋> 하고 push (기록에는 남는다)
+
 종료 코드: 0 올림(또는 검사 통과) · 1 거절(모양이 틀림 · 아무것도 안 올림) · 2 채널에 못 닿음 · 3 명령을 잘못 씀
 환경변수: SIM_CHANNEL_REPO 채널 주소 · SIM_CHANNEL_TEST=1 이면 _test/ 밑에 올림 · --app 기본 meros-pos-cd`;
 
@@ -16,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { makeMerge, makeProposal, makeReply, publish, Refusal, replayOf } from '../sim/core/store/outbox.mjs';
+import { makeMerge, makeProposal, makeReply, maskPhones, publish, Refusal, replayOf } from '../sim/core/store/outbox.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
@@ -76,6 +80,6 @@ async function main([kind, ...argv]) {
 
 try { process.exitCode = await main(process.argv.slice(2)); } catch (e) {
   const [label, code] = e instanceof Refusal ? ['거절', 1] : e instanceof Misuse ? ['명령을 잘못 씀', 3] : ['못 올림', 2];
-  console.error(`${label}: ${e.message}${code === 3 ? '  (쓰는 법: node scripts/sim-reply.mjs --help)' : ''}`);
+  console.error(`${label}: ${maskPhones(e.message)}${code === 3 ? '  (쓰는 법: node scripts/sim-reply.mjs --help)' : ''}`);
   process.exitCode = code;
 }
