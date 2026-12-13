@@ -1,19 +1,21 @@
 // M0-1213-X (D3) — 실패 케이스: 금액 비교가 짐작으로 초록을 내지 않는지 · 재료가 모자라면 이유를 대는지.  실행: node --test scripts/__tests__/sim-flow2-fail-case/fail-case.test.mjs
 //   예시 케이스(examples/)는 D1 · D2 가 맞출 모양의 본보기다. 실제 앱으로 걷는 시험 = 옆의 fail-case.e2e.spec.mjs
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addLooks, caseTable, checkOf, compareAmount, judgeCase, selectCases, wantedAmount } from '../../../sim/core/replay/fail-case.mjs';
-import { exitCodeOf, parseArgs, table } from '../../../sim/core/replay/run.mjs';
+import { addLooks, caseTable, checkOf, compareAmount, hideTyped, judgeCase, outcomeTable, readingOf, selectCases, wantedAmount, withBefore } from '../../../sim/core/replay/fail-case.mjs';
+import { beforeShas, exitCodeOf, parseArgs, table } from '../../../sim/core/replay/run.mjs';
 import { ROOT } from '../../../sim/core/replay/stack.mjs';
 
 const EXAMPLES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'examples');
 const RULES = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/apps/meros-pos-cd/sim.config.json'), 'utf8')).replay;
 const verdict = (want, ...texts) => compareAmount(wantedAmount(want), texts).verdict;
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'fail-case-test-'));
+const made = [];
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fail-case-test-')); made.push(d); return d; };
+after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
 
 /** 예시 케이스를 고쳐 쓴 채널. */
 function channel(change, id = 'FC-example-change') {
@@ -75,15 +77,83 @@ test('예시 케이스: 다시 걸을 수 있고 말풍선 단계에서 찍는�
   assert.throws(() => addLooks(change.spec, [{ looks: true, step: 99 }]), /99단계의 끝을 못 찾음/);
 });
 
+const B = { id: 'B', key: 'bubble-1', looks: true, step: 2, app: 'pos', testid: 'sum', expected: 'Rp 32.000', now: 'IDR 35,000', want: wantedAmount('Rp 32.000') };
+const OK = { color: 'green', ms: 1 }, CUT = { color: 'red', at: '1단계', want: 'x', got: '화면에 없음', ms: 1 };
+/** 말풍선들 · 걸은 결과 · 말풍선마다 화면에서 읽은 것({ texts, picture?, held }) → 판정. */
+function judge(bubbles, walked, seen) {
+  const dir = tmp();
+  seen.forEach((s, i) => s && fs.writeFileSync(path.join(dir, `bubble-${i + 1}.json`), JSON.stringify(readingOf(bubbles[i].want, s, s.held))));
+  return judgeCase(bubbles, walked, dir);
+}
+
+test('꾸밈없는 숫자와 꾸민 금액이 같이 있으면 버리지 않고 사람이 본다 · 주문 번호(#)는 금액이 아니다', () => {
+  assert.equal(verdict('Rp 18.000', '17000 Rp 18.000'), 'human');
+  assert.equal(verdict('Rp 18.000', '17000', 'Rp 18.000'), 'human');
+  assert.equal(verdict('Rp 18.000', '18000 Rp 18.000'), 'same');
+  assert.equal(verdict('Rp 18.000', '17000 Rp 17.000'), 'different');
+  assert.equal(verdict('Rp 18.000', '#1023 Rp 18.000'), 'same');
+});
+
+test('그림을 짚은 말풍선: 던지지 않고 사람이 본다 — 값이 맞아 보여도 초록도 빨강도 아니다', () => {
+  for (const texts of [[''], ['Rp 32.000'], ['Rp 35.000']]) {
+    const r = judge([B], OK, [{ texts, picture: true, held: true }]);
+    assert.deepEqual([r.color, r.bubbles[0].compare], ['human', 'human']);
+    assert.match(r.bubbles[0].why, /그림/);
+  }
+  assert.equal(judge([B], CUT, [{ texts: [''], picture: true, held: true }]).color, 'red');
+});
+
+test('파일에 남는 글: 번호는 치는 중간 것까지 가리고 금액은 남긴다 · 비교는 가리기 전 글로 한다', () => {
+  for (const t of ['0812-9876-5432', '+62 812 9876 5432', '98765432', '+62 812 9876', '812987', '0857 1111 2222']) assert.doesNotMatch(hideTyped(t, '081298765432'), /\d{3}/, t);
+  for (const t of ['Rp 85.000.000', 'IDR 18,000', '#1023', '12,987']) assert.equal(hideTyped(t, '081298765432'), t);
+  const kept = readingOf(wantedAmount('1000000'), { texts: ['1000000'] }, true);
+  assert.equal(kept.result.verdict, 'same');
+});
+
+test('전 · 후: 전 빨강 → 후 초록만 고쳐짐 · 둘 다 초록은 재현 안 됨 · 후 빨강은 안 고쳐짐', () => {
+  const good = { texts: ['IDR 32,000'], held: true }, bad = { texts: ['IDR 35,000'], held: false };
+  const both = (was, now, bubbles = [B]) => withBefore({ id: 'C', state: 'ready', ...judge(bubbles, ...now) }, { id: 'C', state: 'ready', ...judge(bubbles, ...was) });
+  const fixed = both([OK, [bad]], [OK, [good]]);
+  assert.deepEqual([fixed.outcome, fixed.outcome_why, exitCodeOf([fixed])], ['fixed', null, 0]);
+  assert.deepEqual([fixed.before_run.color, fixed.bubbles[0].before_run.compare, fixed.bubbles[0].before_run.seen, fixed.bubbles[0].seen], ['red', 'different', 'IDR 35,000', 'IDR 32,000']);
+
+  const never = both([OK, [good]], [OK, [good]]);
+  assert.deepEqual([never.color, never.outcome, never.bubbles[0].outcome, exitCodeOf([never])], ['green', 'not_reproduced', 'not_reproduced', 3]);
+  assert.match(never.outcome_why, /고쳐졌다고 볼 수 없음/);
+
+  assert.deepEqual([both([OK, [bad]], [OK, [bad]])].map((r) => [r.outcome, exitCodeOf([r])]), [['not_fixed', 1]]);
+  assert.match(both([OK, [good]], [OK, [bad]]).outcome_why, /고친 코드에서 틀어짐/);
+  assert.equal(both([OK, [bad]], [CUT, [good]]).bubbles[0].outcome, 'not_fixed', '자리는 맞아도 고친 코드에서 길이 끊기면 안 고쳐짐');
+
+  // 전이 빨강이어도 같은 버그를 본 것이 아니면 고쳐짐이라고 하지 않는다
+  assert.equal(both([CUT, []], [OK, [good]]).outcome, 'human');
+  assert.equal(both([CUT, [good]], [OK, [good]]).outcome, 'not_reproduced');
+  assert.equal(both([OK, [{ texts: [], held: false }]], [OK, [good]]).outcome, 'human');
+  assert.equal(both([OK, [{ texts: [], held: false }]], [OK, [good]], [{ ...B, now: null }]).outcome, 'fixed', '원래 안 나오던 값이면 화면에 없는 것이 그 버그다');
+  assert.equal(both([OK, [{ texts: ['Rp 32.000 Rp 35.000'], held: true }]], [OK, [good]]).outcome, 'human');
+
+  const two = both([OK, [bad, good]], [OK, [good, good]], [B, { ...B, id: 'B2', key: 'bubble-2' }]);
+  assert.deepEqual([two.outcome, ...two.bubbles.map((b) => b.outcome)], ['not_reproduced', 'fixed', 'not_reproduced']);
+  assert.match(outcomeTable([fixed, never]), /다름 · IDR 35,000 \| 일치 · IDR 32,000 \| 고쳐짐[\s\S]*\| 재현 안 됨 \|/);
+});
+
+test('--before: 이름을 적거나 SHA 만 적는다 · 안 적은 앱은 고친 뒤와 같다 · --case 없이는 못 쓴다', () => {
+  const config = { build_sources: { pos: {}, cd: {} } }, now = { pos: 'p2', cd: 'c2' };
+  const pin = (c, given) => { const [[lane, sha]] = Object.entries(given); if (!(sha[0] === lane[0] || sha === 'both')) throw new Error('없음'); return { [lane]: sha }; };
+  assert.deepEqual(beforeShas(config, now, ['p1'], pin), { pos: 'p1', cd: 'c2' });
+  assert.deepEqual(beforeShas(config, now, ['pos=p1', 'cd=c1'], pin), { pos: 'p1', cd: 'c1' });
+  assert.throws(() => beforeShas(config, now, ['both'], pin), /여러 저장소에 있음/);
+  assert.throws(() => beforeShas(config, now, ['x1'], pin), /어느 저장소에도 없음/);
+  assert.throws(() => beforeShas(config, now, ['web=p1'], pin), /모름/);
+  assert.deepEqual(parseArgs(['--app', 'x', '--case', 'a', '--before', 'pos=1,cd=2']).before, ['pos=1', 'cd=2']);
+  assert.throws(() => parseArgs(['--app', 'x', '--before', 'abc']), /--case 와 같이/);
+  assert.throws(() => parseArgs(['--app', 'x', '--case', 'a', '--before', 'abc,def']), /--before 는/);
+  assert.throws(() => parseArgs(['--app', 'x', '--case', 'a', '--break-before', 'change']), /--before 와 같이/);
+});
+
 test('판정: 다르면 빨강 · 길이 끊겨도 빨강 · 떴다 바뀌어도 빨강 · 규칙 글은 사람 · 다 맞을 때만 초록', () => {
-  const b = { id: 'B', key: 'bubble-1', looks: true, step: 2, app: 'pos', testid: 'sum', expected: 'Rp 32.000', want: wantedAmount('Rp 32.000') };
+  const b = B, ok = OK, cut = CUT;
   const eye = { ...b, id: 'E', key: 'bubble-2', want: null, why: '정답이 금액이 아니라 규칙 글' };
-  const ok = { color: 'green', ms: 1 }, cut = { color: 'red', at: '1단계', want: 'x', got: '화면에 없음', ms: 1 };
-  const judge = (bubbles, walked, seen) => {
-    const dir = tmp();
-    seen.forEach((s, i) => s && fs.writeFileSync(path.join(dir, `bubble-${i + 1}.json`), JSON.stringify(s)));
-    return judgeCase(bubbles, walked, dir);
-  };
   const good = { texts: ['IDR 32,000'], held: true };
   assert.equal(judge([b], ok, [good]).color, 'green');
   assert.equal(judge([b], ok, [{ texts: ['IDR 35,000'], held: false }]).color, 'red');

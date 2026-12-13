@@ -1,6 +1,7 @@
 // sim/core/replay/fail-case.mjs — M0-1213-X (D3): 실패로 저장한 길(오답지)을 다시 걸어 말풍선 단계의 화면을 찍고 정답과 비교한다.
 //   초록 = 길을 끝까지 걸었고 말풍선마다 "나와야 하는 값"이 떠 있음 · 빨강 = 하나라도 다르거나 길이 끊김 ·
-//   사람이 봐야 함 = 기계가 견줄 수 없는 정답(규칙 글 · 화면 바꾸기)이 있음. 짐작해서 초록을 내지 않는다.
+//   사람이 봐야 함 = 기계가 견줄 수 없는 정답(규칙 글 · 화면 바꾸기 · 그림)이 있음. 짐작해서 초록을 내지 않는다.
+//   초록은 "지금 맞다"일 뿐이다. "고쳐서 맞아졌다"(outcome)는 고치기 전 코드로도 걸어 봐야 안다 — run.mjs 의 --before · 아래 withBefore.
 //
 // 채널의 fails/<케이스>/ 에 있어야 하는 것 (예시: scripts/__tests__/sim-flow2-fail-case/examples/fails/):
 //   trace.jsonl  승인한 길과 같은 모양 — scrubStep 을 거친 단계 + wait_for
@@ -19,16 +20,15 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SAFE_ID = /^[\w-]+$/;
 
 // ── 정답 비교 ────────────────────────────────────────────────────────────────
-const AMOUNT = /(?<![\p{L}\d.,])((?:^\s*[-−]\s*)|[-−])?(Rp\.?|IDR|USD|\$)?\s*([-−])?(\d+(?:[.,]\d+)*)(?![\p{L}\d])/gu;
-/** 글 안의 금액들 → { value:'32000', sign, currency }[]. 주문 번호(#10) · 수량처럼 짧은 숫자는 금액이 아니다. */
+const AMOUNT = /(?<![\p{L}\d.,#])((?:^\s*[-−]\s*)|[-−])?(Rp\.?|IDR|USD|\$)?\s*([-−])?(\d+(?:[.,]\d+)*)(?![\p{L}\d])/gu;
+/** 글 안의 금액들 → { value:'32000', sign, currency }[]. 주문 번호(#1023) · 수량처럼 짧은 숫자는 금액이 아니다. 꾸밈없는 숫자(17000)도 버리지 않는다. */
 export function amountsIn(text) {
-  const found = [...String(text ?? '').matchAll(AMOUNT)].map(([whole, before, unit, after, digits]) => {
+  return [...String(text ?? '').matchAll(AMOUNT)].map(([whole, before, unit, after, digits]) => {
     const [, big, cents] = /^(.*?)(?:[.,](\d{1,2}))?$/.exec(digits);
     const fraction = (cents ?? '').padEnd(2, '0');
-    return { whole, bare: !unit && !/[.,]/.test(digits), short: !unit && !/[.,]\d{3}/.test(digits) && digits.length < 4,
+    return { whole, short: !unit && !/[.,]\d{3}/.test(digits) && digits.length < 4,
       value: big.replace(/[.,]/g, '').replace(/^0+(?=\d)/, '') + (Number(fraction) ? '.' + fraction : ''), sign: before || after ? '-' : '', currency: unit ? (/^(Rp|IDR)/.test(unit) ? 'IDR' : 'USD') : null };
   }).filter((a) => !a.short);
-  return found.some((a) => !a.bare) ? found.filter((a) => !a.bare) : found;
 }
 
 /** 말풍선의 정답이 금액 하나뿐이면 그 금액, 아니면 null (규칙 글). */
@@ -65,11 +65,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 손님 번호처럼 생긴 글자. 금액(85.000.000)을 가리지 않게 점으로 나눈 꼴은 이번에 넣은 번호일 때만 본다.
 const GAP = '[\\s().\\-]{0,3}';
-const phonePatterns = () => {
-  const typed = String(process.env.SIM_REPLAY_PHONE ?? '').replace(/\D/g, '').slice(-8);
-  return [/(?<![\p{L}\d.,])(?:\+?[\s(]{0,2}62[\s()-]{0,3}0?|0)?[\s()-]{0,3}8(?:[\s()-]{0,3}\d){7,}/u, ...(typed.length === 8 ? [new RegExp([...typed].join(GAP))] : [])];
+const phonePatterns = (phone = process.env.SIM_REPLAY_PHONE) => {
+  const all = String(phone ?? '').replace(/\D/g, ''), typed = all.slice(-8), begin = all.replace(/^0/, '').slice(0, 6);
+  // 치는 중간 화면 — 넣을 번호의 앞 6자리가 보이면 거기서부터 (점으로 나눈 것은 금액일 수 있어 보지 않는다)
+  const partial = begin.length === 6 ? [new RegExp([...begin].join('[\\s()-]{0,3}') + '(?:[\\s()-]{0,3}\\d)*')] : [];
+  return [...partial, /(?<![\p{L}\d.,])(?:\+?[\s(]{0,2}62[\s()-]{0,3}0?|0)?[\s()-]{0,3}8(?:[\s()-]{0,3}\d){7,}/u, ...(typed.length === 8 ? [new RegExp([...typed].join(GAP))] : [])];
 };
 const isPhone = (text) => phonePatterns().some((re) => re.test(text));
+/** 파일 · 표에 남길 글 — 이번에 넣은 번호(치는 중간 것 포함)와 번호처럼 생긴 긴 숫자를 가린다. */
+export const hideTyped = (text, phone) => hideLongNumbers(phonePatterns(phone).reduce((t, re) => t.replace(new RegExp(re, re.flags + 'g'), (n) => n.replace(/\d/g, HIDDEN)), String(text)));
+
+/** 짚은 자리에서 읽은 것 → 파일에 남길 것. 비교는 가리기 전의 글로 하고, 글은 가려서 남긴다. 그림이 섞였으면 비교하지 않는다. */
+export const readingOf = (want, { texts, picture = false }, held) => ({ texts: texts.map((t) => hideTyped(t)), picture, held, result: want && !picture ? compareAmount(want, texts) : null });
 
 /** 번호가 보이는 자리를 덮고 찍는다. 화면 글은 바꾸지 않는다. app 이 있으면 그 화면만, 설계심이 줄여 놓은 것을 찍는 동안만 원래 크기로 펴서. */
 export async function shoot(page, file, app = null) {
@@ -89,13 +96,14 @@ export async function shoot(page, file, app = null) {
 /** n단계 뒤 짚은 자리를 읽고 찍어 둔다 — 값이 틀려도 멈추지 않는다(뒤 말풍선도 봐야 한다). 판정은 judgeCase 가 한다. */
 export async function look(page, sending, b) {
   const target = b.app && b.testid ? page.frameLocator(`iframe#frame-${b.app}`).locator(`[data-testid=${JSON.stringify(b.testid)}]:visible`) : null;
-  const read = () => (target ? target.evaluateAll((els) => els.map((el) => (/^(INPUT|TEXTAREA)$/.test(el.tagName) ? el.value : el.innerText))) : []);
+  // 그림(svg · img · canvas)에는 innerText 가 없거나 비어 있다 — 글자로 견주지 않고 그림이라고 적는다.
+  const read = () => (target ? target.evaluateAll((els) => ({ texts: els.map((el) => String((/^(INPUT|TEXTAREA)$/.test(el.tagName) ? el.value : el.innerText ?? el.textContent) ?? '')), picture: els.some((el) => !(el instanceof HTMLElement) || /^(IMG|CANVAS|VIDEO)$/.test(el.tagName)) })) : { texts: [] });
   const until = Date.now() + WAIT_MS;
   let last = null, since = Date.now(), held = false;
   while (!held && Date.now() < until) {
-    const texts = await read(), now = JSON.stringify(texts);
+    const { texts, picture } = await read(), now = JSON.stringify(texts);
     // 정답이 있으면 정답이, 없으면 무엇이든 STAY_MS 동안 그대로여야 한다. 보내는 중인 요청이 있으면 시간을 다시 잰다.
-    const settled = sending.size === 0 && (b.want ? compareAmount(b.want, texts).verdict !== 'different' : now === last);
+    const settled = sending.size === 0 && (b.want && !picture ? compareAmount(b.want, texts).verdict !== 'different' : now === last);
     if (!settled) since = Date.now();
     last = now;
     held = Date.now() - since >= STAY_MS;
@@ -103,8 +111,7 @@ export async function look(page, sending, b) {
   }
   const file = path.join(process.env.SIM_CASE_DIR, b.key);
   await shoot(page, file + '.png', b.app);
-  const texts = await read(); // 사진을 찍은 뒤의 값 — 사진과 표가 다른 말을 하지 않게
-  fs.writeFileSync(file + '.json', JSON.stringify({ texts, held }));
+  fs.writeFileSync(file + '.json', JSON.stringify(readingOf(b.want, await read(), held))); // 사진을 찍은 뒤의 값 — 사진과 표가 다른 말을 하지 않게
 }
 export const shootEnd = (page) => shoot(page, path.join(process.env.SIM_CASE_DIR, 'end.png'));
 
@@ -165,6 +172,7 @@ export function selectCases(channelDir, { ids, rules = {} }) {
 }
 
 export const COMPARE = { same: '일치', different: '다름', human: '사람이 봐야 함', lost: '거기까지 못 감' };
+const GONE = '화면에 없음';
 const shown = (texts) => hideLongNumbers(texts.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ')).slice(0, 240);
 
 /** 걸은 결과(readResult)와 찍어 둔 것 → 케이스 한 줄. 말풍선마다 { compare, seen, shot, why }. */
@@ -175,8 +183,9 @@ export function judgeCase(bubbles, walked, dir) {
     if (looks && !seen) return { ...b, compare: 'lost', seen: null, shot: null, why: `길이 ${walked.at ?? '도중'}에서 끊김` };
     const out = { ...b, seen: seen ? shown(seen.texts) : null, shot: looks ? exists(file + '.png') : end };
     if (!want) return { ...out, compare: 'human', why };
-    const { verdict, why: unsure = null } = compareAmount(want, seen.texts);
-    if (verdict === 'different') return { ...out, compare: 'different', why: seen.texts.length ? null : '화면에 없음' };
+    if (seen.picture) return { ...out, compare: 'human', why: '짚은 곳이 그림이라 글자로 견줄 수 없음' };
+    const { verdict, why: unsure = null } = seen.result;
+    if (verdict === 'different') return { ...out, compare: 'different', why: seen.texts.length ? null : GONE };
     if (!seen.held) return { ...out, compare: 'different', why: '정답이 떴다가 바뀜' };
     return { ...out, compare: verdict, why: unsure };
   });
@@ -187,6 +196,39 @@ export function judgeCase(bubbles, walked, dir) {
   if (rows.some((r) => r.compare === 'lost')) return { ...common, color: 'red', at: '말풍선 단계', want: '화면 찍기', got: '찍은 것이 없음' };
   if (eye.length) return { ...common, color: 'human', at: eye.map((r) => (r.step ? r.step + '단계' : '끝')).join(' · '), want: eye[0].expected, got: eye[0].why, shot: eye[0].shot ?? end };
   return { ...common, color: 'green', shot: rows[0].shot };
+}
+
+// ── 고치기 전과 견주기 ─────────────────────────────────────────────────────────
+export const OUTCOME = { fixed: '고쳐짐', not_reproduced: '재현 안 됨', not_fixed: '안 고쳐짐', human: '사람이 봐야 함' };
+/** 말풍선 하나의 전(b) · 후(a) → [outcome, 이유]. 전에 "다른 값이 떠 있음"을 본 것만 고쳐짐이다 — 전에 길이 끊긴 것은 같은 버그였는지 모른다. */
+function outcomeOf(a, b) {
+  if (['different', 'lost'].includes(a.compare)) return ['not_fixed', b.compare === 'same' ? '고치기 전 코드에서는 맞았음 — 고친 코드에서 틀어짐' : a.why];
+  if (a.compare === 'human') return ['human', a.why];
+  if (b.compare === 'same') return ['not_reproduced', '고치기 전 코드에서도 정답이 나옴 — 초록이지만 고쳐졌다고 볼 수 없음'];
+  if (b.compare === 'lost') return ['human', '고치기 전 코드로는 그 단계까지 못 가서 같은 버그였는지 모름'];
+  if (b.compare === 'human') return ['human', `고치기 전 화면을 기계가 못 견줌 — ${b.why}`];
+  if (b.why === GONE && a.now) return ['human', '고치기 전 화면에 짚은 자리가 없어 같은 버그였는지 모름'];
+  return ['fixed', null];
+}
+
+/** 고친 뒤 걸은 줄에 고치기 전 걸은 줄을 붙인다 → outcome · outcome_why · before_run (줄과 말풍선 둘 다). color · compare 는 고친 뒤의 것 그대로. */
+export function withBefore(after, before) {
+  const bubbles = after.bubbles.map((a, i) => {
+    const b = before.bubbles[i];
+    let [outcome, why] = outcomeOf(a, b);
+    if (after.color === 'red' && outcome !== 'not_fixed') [outcome, why] = ['not_fixed', `이 자리는 맞지만 고친 코드에서 같은 길의 다른 곳에 걸림: ${after.at}`];
+    return { ...a, outcome, outcome_why: why, before_run: { compare: b.compare, seen: b.seen, shot: b.shot, why: b.why } };
+  });
+  const worst = ['not_fixed', 'not_reproduced', 'human'].map((o) => bubbles.find((b) => b.outcome === o)).find(Boolean);
+  const why = [worst?.outcome_why, worst?.outcome === 'not_reproduced' && after.note].filter(Boolean).join(' · ') || null;
+  return { ...after, outcome: worst?.outcome ?? 'fixed', outcome_why: why, before_run: { color: before.color, at: before.at ?? null, got: before.got ?? null, shot: before.shot ?? null }, bubbles };
+}
+
+/** 고치기 전 · 후를 나란히 놓은 표. 말풍선마다 한 줄. */
+export function outcomeTable(rows) {
+  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  return ['| 케이스 | 말풍선 | 나와야 하는 값 | 고치기 전 | 고친 뒤 | 판정 | 이유 | 고치기 전 사진 | 고친 뒤 사진 |', '|---|---|---|---|---|---|---|---|---|',
+    ...rows.filter((r) => r.outcome).flatMap((r) => r.bubbles.map((b) => `| ${[r.id, b.id, b.expected, ...[b.before_run, b].map((x) => [COMPARE[x.compare], x.seen].filter(Boolean).join(' · ')), OUTCOME[b.outcome], b.outcome_why, b.before_run.shot, b.shot].map(cell).join(' | ')} |`))].join('\n');
 }
 
 /** 말풍선마다 한 줄인 표. */

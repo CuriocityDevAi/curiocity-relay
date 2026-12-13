@@ -1,12 +1,12 @@
 // M0-1213-X (D3) — 예시 케이스를 scripts/sim-replay.sh --case 로 걷는다: 안 고친 앱 → 빨강(1) · 고친 앱 → 초록(0) · 규칙 글 → 사람이 봐야 함(3) ·
-//   길이 끊기면 빨강 · 재료 없으면 재생 불가(1). "안 고친 앱" = 화면을 일부러 망가뜨린 앱(--break).
+//   전 · 후를 걸으면 고쳐짐 · 재현 안 됨 · 안 고쳐짐 · 그림을 짚은 케이스가 있어도 나머지는 돎 · 길이 끊기면 빨강 · 재료 없으면 재생 불가(1). "안 고친 앱" = 화면을 일부러 망가뜨린 앱(--break).
 // 실행: npx playwright test -c scripts/__tests__/sim-flow2-fail-case   (재생기는 한 번에 한 벌만 돈다)
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shoot } from '../../../sim/core/replay/fail-case.mjs';
+import { look, shoot } from '../../../sim/core/replay/fail-case.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const EXAMPLES = path.join(ROOT, 'scripts/__tests__/sim-flow2-fail-case/examples');
@@ -42,6 +42,59 @@ for (const [name, id, at, seen] of [['change', 'FC-example-change', /8단계 · 
     expect(fs.existsSync(rows[id].bubbles[0].shot)).toBe(true);
   });
 }
+
+// 고치기 전 코드 = 실제로 다른 POS 커밋. 거스름돈 버그는 실제로 없던 버그라 --break-before 로 흉내 낸다.
+const BEFORE = process.env.BEFORE_SHA ?? 'pos=695c795';
+
+test('전 빨강 · 후 초록 = 고쳐짐 · 그림(QR)을 짚은 케이스는 사람이 보고 나머지는 계속 돈다', async () => {
+  const dir = test.info().outputPath('channel'), svg = path.join(dir, 'fails/FC-svg/case.json');
+  fs.cpSync(EXAMPLES, dir, { recursive: true });
+  fs.cpSync(path.join(dir, 'fails/FC-example-qris'), path.dirname(svg), { recursive: true });
+  const meta = JSON.parse(fs.readFileSync(svg, 'utf8'));
+  const b = meta.bubbles.find((x) => x.targets?.[0]?.testid === 'qris-amount');
+  fs.writeFileSync(svg, JSON.stringify({ ...meta, id: 'FC-svg', bubbles: [{ ...b, targets: [{ ...b.targets[0], testid: 'qris-qr-svg' }] }] }));
+  const { code, text, rows } = await replay(['--case', 'FC-svg,FC-example-change', '--before', BEFORE, '--break-before', 'change'], dir);
+  expect(code, text).toBe(3);
+  expect(rows['FC-svg'], text).toMatchObject({ color: 'human', outcome: 'human', bubbles: [{ compare: 'human', why: expect.stringMatching(/그림/) }] });
+  const fixed = rows['FC-example-change'];
+  expect(fixed, text).toMatchObject({ color: 'green', outcome: 'fixed', before_run: { color: 'red' } });
+  expect(fixed.bubbles[0]).toMatchObject({ outcome: 'fixed', compare: 'same', seen: 'IDR 18,000', before_run: { compare: 'different', seen: 'IDR 17,000' } });
+  expect(fixed.bubbles[0].before_run.shot).not.toBe(fixed.bubbles[0].shot);
+  for (const f of [fixed.bubbles[0].before_run.shot, fixed.bubbles[0].shot]) expect(fs.existsSync(f)).toBe(true);
+});
+
+test('전 초록 · 후 초록 = 재현 안 됨(3) — 초록(0)이 아니다', async () => {
+  const { code, text, rows } = await replay(['--case', 'FC-example-change', '--before', BEFORE]);
+  expect(code, text).toBe(3);
+  expect(rows['FC-example-change'], text).toMatchObject({ color: 'green', outcome: 'not_reproduced', before_run: { color: 'green' } });
+  expect(text).toMatch(/재현 안 됨 1/);
+});
+
+test('전 빨강 · 후 빨강 = 안 고쳐짐(1)', async () => {
+  const { code, text, rows } = await replay(['--case', 'FC-example-change', '--before', BEFORE, '--break-before', 'change', '--break', 'change']);
+  expect(code, text).toBe(1);
+  expect(rows['FC-example-change'], text).toMatchObject({ color: 'red', outcome: 'not_fixed', before_run: { color: 'red' } });
+});
+
+test('그림을 짚어도 읽기가 던지지 않는다 · 치는 중간의 번호는 사진에서 덮이고 파일에는 가려서 남는다', async ({ page }) => {
+  process.env.SIM_REPLAY_PHONE = '1298765432';
+  process.env.SIM_CASE_DIR = test.info().outputPath('looked');
+  fs.mkdirSync(process.env.SIM_CASE_DIR);
+  await page.setContent(`<iframe id="frame-cd" style="width:600px;height:300px" srcdoc='<body style="margin:0;background:#fff"><svg data-testid="qr" width="50" height="50"><rect width="9" height="9"/></svg><p data-testid="half" style="margin:0;height:40px">+62 812 9876</p>'></iframe>`);
+  const want = { value: '32000', sign: '', currency: 'IDR' };
+  await look(page, new Set(), { key: 'svg', app: 'cd', testid: 'qr', want });
+  await look(page, new Set(), { key: 'half', app: 'cd', testid: 'half', want: null });
+  const read = (k) => JSON.parse(fs.readFileSync(path.join(process.env.SIM_CASE_DIR, k + '.json'), 'utf8'));
+  expect(read('svg')).toEqual({ texts: [''], picture: true, held: true, result: null });
+  expect(read('half').texts[0]).not.toMatch(/\d{3}/);
+  const at = await page.frameLocator('#frame-cd').getByTestId('half').evaluate((e) => { const r = e.getBoundingClientRect(); return [r.x + 2, r.y + r.height / 2]; });
+  const dot = await page.evaluate(async ([png, [x, y]]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d'); c.drawImage(img, 0, 0);
+    return [...c.getImageData(x + 2, y + 2, 1, 1).data].slice(0, 3).join();
+  }, [fs.readFileSync(path.join(process.env.SIM_CASE_DIR, 'half.png')).toString('base64'), at]);
+  expect(dot).toBe('136,136,136');
+});
 
 test('말풍선 값은 맞아도 길이 끊기면 빨강 · 못 간 말풍선은 "거기까지 못 감"', async () => {
   const dir = test.info().outputPath('channel'), at = (f) => path.join(dir, 'fails/FC-example-change', f);
