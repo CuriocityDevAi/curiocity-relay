@@ -106,7 +106,9 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
   "code": { "pos": "<sha>", "cd": "<sha>", "server": "<sha>" } }
 ```
 - `color`: `green` 끝까지 걸었고 정답과 같음 · `red` 다르거나 길이 끊김 · `human` 사람이 봐야 함 · `null` 재생 안 함 (도구 문제 · 재생 불가, 이유는 `why`).
+  `color` 는 **길 전체**의 색이다. 이 말풍선 자리는 맞아도 같은 길의 다른 곳이 틀렸으면 `red` + `same` 이고 이유가 `why` 에 있다. ✓ 로 정답지에 올릴 수 있는 것은 `green` 뿐이다.
 - `compare`: `same` · `different` · `human` · `lost`(거기까지 못 감) · `null`.
+- 재생을 안 했으면 `case_id` · `step` · `steps` · `seen` · `code` 도 `null` 일 수 있다.
 - `before` · `after` 는 같은 폴더의 파일 이름(webp 또는 png)이거나 `null`. 화면은 이름을 짐작하지 말고 이 칸을 읽는다.
 
 **✓ / ✕** `verdicts/<BB>-<n>.json`: `{ "bubble", "n", "at", "ok": true | false, "text": "더한 말 또는 null" }`
