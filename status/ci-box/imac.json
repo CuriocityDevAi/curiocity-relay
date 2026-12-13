@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-13T21:34:51Z",
+  "ts": "2026-12-13T21:42:51Z",
   "uptime": {
-    "uptime_secs": 283383,
-    "load_1": 2.08,
-    "load_5": 2.43,
-    "load_15": 2.24
+    "uptime_secs": 283863,
+    "load_1": 4.07,
+    "load_5": 3.46,
+    "load_15": 2.86
   },
   "memory": {
-    "free_pct": 53,
+    "free_pct": 51,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 45,
-    "runner_work_free_gb": 45
+    "root_free_gb": 44,
+    "runner_work_free_gb": 44
   },
   "thermal": {
     "throttled": false,
@@ -21,38 +21,38 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "mirror main \u2192 $HOME/ci-mirror/storeport (curiocity-mac)",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci-mirror-main",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-13T21:34:53Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "changes-filter",
+        "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "M0-1214-I",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-13T21:35:35Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "playwright",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "M3-1214-F",
         "event_name": "pull_request",
-        "pr": "586",
-        "started_at": "2026-12-13T21:35:13Z"
+        "pr": "362",
+        "started_at": "2026-12-13T21:42:52Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 103,
+    "latency_ms": 114,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 79.1,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
