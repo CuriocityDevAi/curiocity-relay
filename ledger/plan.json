@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T21:05:00+07:00",
+ "updated_at": "2026-12-13T22:35:00+07:00",
  "basis": {
   "text": "19:48 틱 — **머지 3건**: relay #277(명령 정리 · cmds · air status · c040c65 · M0-1213-Z APPROVE) · #279(설계심 D4 답 올리는 명령 · 58f6e8b · M2-1213-AG APPROVE) · #281(설계심 D7a 목록 지우기 · 614dd72 · M3-1213-W APPROVE). 발부: M3-1213-X(D7b 목록 고치기 + D7a nit) · M0-1213-AB(D4 번호 검사 뒤처리). Kyu 에게 맥북프로 설치 1단계(미리 보기) 안내. 19:32 틱 — **relay #280 머지(설계심 D13 · R0-1213-AT APPROVE)**. 설계심 묶음 B 셋 모두 착지: D5 응답 화면(#282 · M0-1213-AA) → 리뷰 R0-1213-AV · D7a 목록 지우기(#281 · M2-1213-AF) → 리뷰 M3-1213-W · D2 오답지 재료(#283 · M3-1213-V) → 리뷰 R0-1213-AU. #579 옛 시험 맞춤 착지(M1-1213-AD · head 95d1cc1 · 정상 손님이 막힌 것 없음 · 기대값 안 바꿈) → 3번째 리뷰 R0-1213-AW(서버에 직접 요청해야 하는 길은 blocker 아님 · 남은 길 표로). M0 = #277 재확인 중. 19:16 틱 — relay #274 재리뷰 CHANGES(R0-1213-AS · 앞 blocker 2개 닫힘 · 새 blocker: 내보낸 파일에 CI 큐 · 바뀐 순서 · 보관함이 없음 = Kyu '가감하지 않고 그대로'와 다름 · #275",
   "kyu_quote": "응 빨간색 변하는거 넣어줘 그리고 각 항목을 눌렀을때 자세히 상세화면 보여주고 스와이프 하면 전 화면으로 가는 기능이 있어야해",
@@ -20,51 +20,31 @@
    "title": "설계심 첫 답 올리기 — Kyu 가 응답 화면을 볼 수 있게",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "relay #282 는 머지됨 — #284(재생기 판정)가 머지되면 오케가 sim-reply 로 올림",
+   "waiting_for": "#284 머지 → 답 올리는 쪽(D4)이 고쳐짐/재현 안 됨 판정을 옮기게 고침 → 첫 답",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M1-1213-AH(#284 blocker 고침)"
-  },
-  {
-   "title": "시안 Tabs · Merge 를 relay sim/design/flow-20261212/ 에 올리기(D8 ~ D11 의 화면 정본)",
-   "hub": "oke",
-   "order": 1,
-   "waiting_for": "오케가 원본 캔버스에서 꺼내 올림",
-   "req_ids": [],
-   "kyu_quote": "이대로.",
-   "wait_kind": "oke",
-   "after": "오케: 시안 Tabs · Merge 올리기"
-  },
-  {
-   "title": "설계심 2차 D8 — 제안 쌓기",
-   "hub": "unassigned",
-   "order": 1,
-   "waiting_for": "오케가 시안 Tabs · Merge 를 relay 에 올리면",
-   "req_ids": [],
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
-   "wait_kind": "oke",
-   "after": "오케: 시안 Tabs · Merge 올리기"
+   "after": "M3-1213-ZA(#284 두 번째 고침)"
   },
   {
    "title": "설계심 2차 D9 — 옛 탭 없애기",
    "hub": "m3",
    "order": 2,
-   "waiting_for": "D8 제안 쌓기가 머지되면",
+   "waiting_for": "D8(M2-1213-AM · 발부됨)이 머지되면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "D8 제안 쌓기"
+   "after": "M2-1213-AM(D8 제안 쌓기)"
   },
   {
    "title": "설계심 2차 D10 — 합치기",
    "hub": "m2",
    "order": 2,
-   "waiting_for": "D8 제안 쌓기가 머지되면",
+   "waiting_for": "D8(M2-1213-AM · 발부됨)이 머지되면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "D8 제안 쌓기"
+   "after": "M2-1213-AM(D8 제안 쌓기)"
   },
   {
    "title": "tower 내보내는 파일을 바뀔 때만 runner-status 가지에 올리기 → 폰 화면이 그 파일을 읽게",
@@ -109,16 +89,6 @@
    "after": "Kyu: ds on → L4(길 다시 승인)"
   },
   {
-   "title": "적립 화면이 뜬 뒤 5초 동안 초기화 늦추기",
-   "hub": "m3",
-   "order": 4,
-   "waiting_for": "storeport #579 가 머지됨(21:00) — 설계심 일감이 없는 허브가 생기면",
-   "req_ids": [],
-   "kyu_quote": "2. 가",
-   "wait_kind": "free",
-   "after": "빈 허브가 생기면"
-  },
-  {
    "title": "연결은 돼 있는데 꺼진 손님 화면 iPad 를 서버가 구분 못 함(화면만의 조회 시각 · DB 구조 변경)",
    "hub": "unassigned",
    "order": 3,
@@ -137,26 +107,6 @@
    "kyu_quote": "",
    "wait_kind": "free",
    "after": "빈 허브가 생기면"
-  },
-  {
-   "title": "마감 시각 근처의 여유 시간",
-   "hub": "unassigned",
-   "order": 3,
-   "waiting_for": "storeport #579 가 머지됨(21:00) — 설계심 일감이 없는 허브가 생기면",
-   "req_ids": [],
-   "kyu_quote": "6. 여유를 준다",
-   "wait_kind": "free",
-   "after": "빈 허브가 생기면"
-  },
-  {
-   "title": "예약 주문: 잔금 전에 번호를 붙일 때 매니저 PIN",
-   "hub": "m3",
-   "order": 3,
-   "waiting_for": "Kyu 가 가(화면에 떠 있으면 PIN 없이) / 나(이대로) 를 정하면",
-   "req_ids": [],
-   "kyu_quote": "",
-   "wait_kind": "kyu",
-   "after": "Kyu: 예약 주문 PIN 결정"
   },
   {
    "title": "설계심에 가짜 주소로 걷는 배달 길",
@@ -262,188 +212,64 @@
    "title": "relay #284 머지(재생기: 고치기 전 코드로도 걷기)",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "M1-1213-AH 가 blocker 를 고치고 재리뷰 APPROVE 면",
+   "waiting_for": "재리뷰에서 두 번째로 되돌아옴(고쳤는데 빨강) — M3-1213-ZA 가 고치고 재리뷰 APPROVE 면 · 세 번째면 Kyu 에게",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M1-1213-AH(#284 blocker 고침)"
+   "after": "M3-1213-ZA(#284 두 번째 고침)"
   },
   {
    "title": "relay #286 머지(설계심 D7b 목록 고치기) → #287(케이스 주소로 열기) 리뷰",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "M3-1213-Z 가 blocker(여러 줄 값의 줄바꿈)를 고치고 재리뷰 APPROVE 면",
+   "waiting_for": "M3-1213-Z 가 blocker 닫음 — M1-1213-AI 가 #286 재리뷰 + #287 리뷰",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "M3-1213-Z(#286 blocker 고침)"
+   "after": "M1-1213-AI 재리뷰(#286 · #287)"
   },
   {
-   "title": "relay #288 머지(tower 내보내기 새 칸)",
+   "title": "storeport #582 머지(손님 화면 Earn 카드 숨김 · 5초 유지)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "R0-1213-AX 리뷰가 APPROVE 면",
+   "waiting_for": "R0-1213-AZ APPROVE(21:45) — #582 의 POS 통합 검사가 실패(22:13) · R0-1213-BB 가 원인 진단 중",
    "req_ids": [],
-   "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지.",
+   "kyu_quote": "5. 가(카드를 숨긴다)",
    "wait_kind": "task",
-   "after": "R0-1213-AX 리뷰(relay #288)"
+   "after": "R0-1213-BB(무거운 검사 실패 진단)"
   },
   {
-   "title": "떠난 주문을 Ask again / Phone entry 로 손님 화면에 다시 띄우면 PIN 없이 적립됨 — PIN 을 요구할지",
-   "hub": "unassigned",
-   "order": 2,
-   "waiting_for": "Kyu 가 정하면(R0-1213-AW 가 찾음 · 11-26 에 PIN 없음으로 정한 기능)",
+   "title": "relay #289 머지(설계심 D6 ✓ 승격)",
+   "hub": "oke",
+   "order": 1,
+   "waiting_for": "리뷰 CHANGES(✓ 가 앞 단계 값까지 바꿈 · #287 과 합치면 경로 목록 안 열림) — M2-1213-AN 이 고치고 재리뷰 APPROVE 면",
    "req_ids": [],
-   "kyu_quote": "",
-   "wait_kind": "kyu",
-   "after": "Kyu: 다시 띄운 주문의 PIN 결정"
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "wait_kind": "task",
+   "after": "M2-1213-AN(#289 blocker 2개)"
+  },
+  {
+   "title": "storeport #583 머지(마감 직전 결제 손님 여유)",
+   "hub": "oke",
+   "order": 2,
+   "waiting_for": "M2-1213-AL APPROVE(22:00) — #582 의 POS 통합 검사가 실패(22:13) · R0-1213-BB 가 원인 진단 중",
+   "req_ids": [],
+   "kyu_quote": "6. 여유를 준다",
+   "wait_kind": "task",
+   "after": "R0-1213-BB(무거운 검사 실패 진단)"
+  },
+  {
+   "title": "답 올리는 쪽(D4)과 응답 화면(D5)이 고쳐짐/재현 안 됨/사람이 봐야 함 판정을 보여 주게",
+   "hub": "m0",
+   "order": 1,
+   "waiting_for": "relay #284 가 머지되면",
+   "req_ids": [],
+   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
+   "wait_kind": "task",
+   "after": "M3-1213-ZA(#284 두 번째 고침)"
   }
  ],
  "changes": [
-  {
-   "at": "2026-12-13T18:00:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AQ",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:16:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-Y",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:16:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AA",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:16:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AR",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:32:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AB",
-   "from": "새로",
-   "to": "앞 일감 뒤",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:32:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AC",
-   "from": "새로",
-   "to": "앞 일감 뒤",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:32:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AS",
-   "from": "새로",
-   "to": "앞 일감 뒤",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:32:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AT",
-   "from": "새로",
-   "to": "앞 일감 뒤",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:50:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-Z",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:50:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-AA",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T18:50:00+07:00",
-   "hub": "m2",
-   "item": "M2-1213-AF",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T18:50:00+07:00",
-   "hub": "m2",
-   "item": "M2-1213-AG",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:50:00+07:00",
-   "hub": "m3",
-   "item": "M3-1213-V",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T19:05:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AD",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T19:05:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AE",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T19:20:00+07:00",
-   "hub": "m2",
-   "item": "M2-1213-AH",
-   "from": "새로",
-   "to": "M2-1213-AG 뒤",
-   "kind": "dispatch",
-   "kyu_quote": "타워에서 보여주는 정보를 가감하지 않고 그대로 쓰고 싶거든."
-  },
   {
    "at": "2026-12-13T19:36:00+07:00",
    "hub": "r0",
@@ -659,27 +485,153 @@
    "to": "발부",
    "kind": "dispatch",
    "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지."
+  },
+  {
+   "at": "2026-12-13T21:20:00+07:00",
+   "hub": "oke",
+   "item": "relay #288 머지(tower 내보내기 새 칸)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지."
+  },
+  {
+   "at": "2026-12-13T21:20:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AE · 손님 화면 Earn 카드 숨김 + 적립 화면 5초 초기화 늦춤",
+   "from": "보유(빈 허브 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "5. 가(카드를 숨긴다)"
+  },
+  {
+   "at": "2026-12-13T21:20:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-AY · fork #361 리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T21:35:00+07:00",
+   "hub": "oke",
+   "item": "fork #361 머지(POS 좁은 화면 버튼 줄 · 번호 없는 옛 주문 표기)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T21:35:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AF · 마감 시각 직전 결제 손님의 번호 입력 여유",
+   "from": "보유(빈 허브 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "6. 여유를 준다"
+  },
+  {
+   "at": "2026-12-13T21:35:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-AZ · storeport #582 리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T21:50:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AG · relay #284 재리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T21:50:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BA · relay #289 리뷰 — 설계심 D6",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T21:50:00+07:00",
+   "hub": "m2",
+   "item": "M2-1213-AL · storeport #583 리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "6. 여유를 준다"
+  },
+  {
+   "at": "2026-12-13T22:05:00+07:00",
+   "hub": "m2",
+   "item": "M2-1213-AM · 설계심 D8 제안 쌓기(오케가 시안 Tabs · Merge 를 relay 에 올림)",
+   "from": "보유(시안 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:05:00+07:00",
+   "hub": "m1",
+   "item": "M1-1213-AI · relay #286 재리뷰 + #287 리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:20:00+07:00",
+   "hub": "m3",
+   "item": "relay #284 두 번째 되돌아옴 — 제대로 고쳤는데 \"안 고쳐짐\"(M0-1213-AG) → M3-1213-ZA",
+   "from": "재리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:20:00+07:00",
+   "hub": "m2",
+   "item": "relay #289 되돌아옴 — ✓ 가 앞 단계 값까지 바꿈 · #287 과 합치면 경로 목록 안 열림(R0-1213-BA) → M2-1213-AN",
+   "from": "리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:25:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AH · 떠난 주문은 다시 띄워도 PIN + 예약 주문은 떠 있으면 PIN 없이",
+   "from": "보유(Kyu 결정 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음 / 2. 가"
+  },
+  {
+   "at": "2026-12-13T22:25:00+07:00",
+   "hub": "m1",
+   "item": "M1-1213-AJ · 끼어들기 명령 hub live <허브>",
+   "from": "새로",
+   "to": "발부(AI 뒤)",
+   "kind": "new",
+   "kyu_quote": "3. 응"
+  },
+  {
+   "at": "2026-12-13T22:35:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BB · storeport #582 무거운 검사 실패 진단",
+   "from": "새로",
+   "to": "바로 발부",
+   "kind": "new",
+   "kyu_quote": ""
   }
  ],
  "kyu_todo": [
-  {
-   "kind": "실기",
-   "title": "맥북프로에 새 명령 설치(cmds · air status · hub m1) — 1단계 미리 보기부터",
-   "what": "relay #277 머지됨 · 맥북프로 실물에서는 아무도 안 돌려 봄 · 설치는 ~/.zshrc 의 옛 명령 줄만 끄고 원본을 보관",
-   "status": "지금 가능",
-   "how": "맥북프로 터미널: curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp --preview → 결과를 오케에게",
-   "req_ids": [],
-   "kyu_quote": "맥북프로에서 cmds 를 치면 맥북프로에서 먹는 명령어가 나오고"
-  },
-  {
-   "kind": "실기",
-   "title": "설계심 켜기 — 폰에서 ds on → 주소 열기 → ds status → ds off",
-   "what": "relay #273 머지(17:41) · Air 가 약 11분 뒤 새 버전을 스스로 받음 · 리뷰는 가짜 서버로 확인했고 실제 폰 확인은 Kyu 가 처음",
-   "status": "17:53 WIB 이후 가능",
-   "how": "텔레그램 봇에 ds on → '떴음 · 주소' → 주소를 LTE 로 열기 → ds status → '켜짐'",
-   "req_ids": [],
-   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게."
-  },
   {
    "kind": "실기",
    "title": "[대기 · 설계심이 켜진 뒤] 설계심 L4 — 승인한 길을 다시 걸어 승인(약 5분)",
@@ -735,15 +687,6 @@
    "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해."
   },
   {
-   "kind": "결정",
-   "title": "예약 주문: 선금 뒤 다시 열어 잔금 전에 번호를 붙일 때 매니저 PIN 을 요구할지",
-   "what": "#579 로 달라진 동작 — 전에는 PIN 없이 됐고 지금은 주문이 손님 화면에 떠 있어도 PIN 을 요구(잔금을 받은 뒤 떠 있는 동안은 PIN 없이 됨)",
-   "status": "오케가 17:45 에 물음",
-   "how": "가: 화면에 떠 있으면 PIN 없이(권장 · 다른 주문과 같은 규칙) / 나: 이대로 PIN",
-   "req_ids": [],
-   "kyu_quote": "1. 가"
-  },
-  {
    "kind": "실기",
    "title": "tower 폰 화면(실제판)을 폰에서 열기",
    "what": "https://claude.ai/artifact/NS12rLuER1soqEWZnKBt7x 를 폰에서 열어 줄을 눌러 상세가 열리는지 · 오른쪽으로 밀어 돌아오는지 본다",
@@ -751,15 +694,6 @@
    "how": "https://claude.ai/artifact/NS12rLuER1soqEWZnKBt7x → 맨 아래 '측정' 칸 캡처",
    "req_ids": [],
    "kyu_quote": "디자인적인 부분보다 기술적인 부분을 주로 시도해보고, 쓸만할지 여부를판단해보자구."
-  },
-  {
-   "kind": "결정",
-   "title": "떠난 주문을 손님 화면에 다시 띄워 적립할 때 매니저 PIN 을 요구할지",
-   "what": "storeport #579 리뷰에서 나옴: 손님 화면이 초기화된 뒤 캐셔가 Ask again 이나 Phone entry 로 주문을 다시 띄우면(결제 10분 안 · 새 장바구니 없음) PIN 없이 적립된다. 포인트는 손님 화면에 보인다.",
-   "status": "오케가 21:05 에 물음",
-   "how": "가(이대로 · PIN 없음 — 손님 화면에 보이므로) / 나(다시 띄운 주문에도 PIN)",
-   "req_ids": [],
-   "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해."
   }
  ],
  "next": [
