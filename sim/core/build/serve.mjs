@@ -37,6 +37,7 @@ import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
+import { handleRoute } from './routes/index.mjs';
 import {
   saveBubble as channelSaveBubble,
   listBubbles as channelListBubbles,
@@ -459,6 +460,29 @@ function replayOf(sent, steps) {
   };
 }
 
+// 실패로 저장할 때의 재료 (M3-1213-V). 승인과 달리 모자라도 거절하지 않는다 — 무엇이 빠졌는지는 목록이 저장된 것을 보고 계산한다.
+//   단계마다 wait_for 를 채우고 path.json 의 replay 와 같은 모양을 돌려준다.
+function failureReplay(raw, trace) {
+  try {
+    const replay = replayOf(raw.replay, trace);
+    if (!replay) return null;
+    const paths = Object.fromEntries(raw.trace.map((s, i) => [s?.n ?? i + 1, s?.path]));
+    const waits = trace.map((_, i) => waitsFor(trace, i, { paths, after: raw.replay?.screens_after ?? {} }));
+    if (hasPhone(JSON.stringify([replay, waits]))) throw new Error('재료에 전화번호처럼 보이는 숫자가 있음');
+    trace.forEach((s, i) => { s.wait_for = waits[i]; });
+    return replay;
+  } catch (e) {
+    console.warn('[serve] 실패 케이스의 재생 재료를 못 만듦:', e?.message || e);
+    return null;
+  }
+}
+// 말풍선을 단 순간의 사진 파일. 번호를 가리고 찍은 것이 아니면 채널에 올리지 않는다.
+function bubblePhoto(url, guarded) {
+  const id = /^\/sim\/shots\/([\w-]+)$/.exec(url ?? '')?.[1];
+  const file = id && path.join(STORE_DIR, 'shots', id + '.webp');
+  return guarded && file && fs.existsSync(file) ? file : null;
+}
+
 // 말풍선 종류 · 정답 · 제안 여부. 옛 말풍선(kind 없음)은 틀림으로 읽는다.
 const BUBBLE_KINDS = new Set(['wrong', 'change', 'tool']);
 function bubbleIntent(b) {
@@ -679,6 +703,12 @@ function writeApprovedSpec(pathId, text) {
 }
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────
+// build/routes/ 의 주소들이 쓰는 것.
+const ROUTE_CTX = {
+  inboxDir: INBOX_DIR, storeDir: STORE_DIR, channelOn: SIM_CHANNEL_ON, appId: APP_ID,
+  tokenOk: _tokenOk, reject403: _reject403, readBody, scrub: scrubBody, sendJson, sendAttachment, sendFile: serveFile,
+};
+
 const server = http.createServer(async (req, res) => {
   const rawUrl = req.url ?? '/';
   const [urlPath, qs] = rawUrl.split('?');
@@ -1202,7 +1232,8 @@ const server = http.createServer(async (req, res) => {
   // M3-1212-E: 실패로 종료 → 실패 케이스 저장. 정답지(paths/·expected)에는 쓰지 않는다.
   if (method === 'POST' && urlPath === '/sim/failures') {
     if (!_tokenOk(req)) { _reject403(res); return; }
-    const body = scrubBody(await readBody(req)); // 실패 저장은 거절할 수 없으니 모르는 칸은 가리고 저장한다
+    const raw = await readBody(req);
+    const body = scrubBody(raw); // 실패 저장은 거절할 수 없으니 모르는 칸은 가리고 저장한다
     const trace = body?.trace ?? [];
     const bubbles = (Array.isArray(body?.bubbles) ? body.bubbles : []).map((b) => ({ ...b, ...bubbleIntent(b) }));
     if (trace.length === 0 || !bubbles.some((b) => b.kind !== 'tool')) {
@@ -1217,6 +1248,7 @@ const server = http.createServer(async (req, res) => {
       version: getVersionShas(), config: { lanes: SELECTED_LANES }, step_count: trace.length,
       want_proposal: body.want_proposal === true,
       auto: (Array.isArray(body.auto) ? body.auto : []).slice(0, 200),
+      replay: failureReplay(raw, trace),
     };
     const rows = bubbles.map((b) => {
       const { kind, expected, want_proposal } = b;
@@ -1224,14 +1256,15 @@ const server = http.createServer(async (req, res) => {
         id: b.channel_id ?? null, kind, expected, want_proposal, step: b.step ?? null, where: b.where ?? null, screen_id: b.screen_id ?? null,
         now: typeof b.now === 'string' ? b.now.slice(0, 240) : null, text: b.text ?? '', targets: b.targets ?? [], shot: b.shot ?? null,
       };
-      if (b.channel_id && b.sent) return { entry };
+      const photo = bubblePhoto(b.shot, body.shots_guarded === true);
+      if (b.channel_id && b.sent) return { entry, photo };
       const record = {
         ...(b.channel_id ? { id: b.channel_id } : {}), // 보낸 뒤 고쳤거나 못 올린 말풍선 = 새 판
         at, app: APP_ID, screen: null, testid: b.targets ?? [], step_id: b.step != null ? String(b.step) : null, path_id: pathId,
         version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: null,
         kind, expected, want_proposal,
       };
-      return { entry, record, files: attachmentFiles(b) };
+      return { entry, record, photo, files: attachmentFiles(b) };
     });
     // 채널이 막혀도 걸은 기록은 이 컴퓨터에 남긴다.
     const dir = path.join(INBOX_DIR, 'failures');
@@ -1245,17 +1278,8 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { ok: true, ...saved, file: fp });
     return;
   }
-  // M3-1212-E: 경로 목록 (정답지 / 오답지) 과 한 건 다시 보기.
-  if (method === 'GET' && urlPath === '/sim/paths') {
-    sendJson(res, 200, { ok: true, ...(SIM_CHANNEL_ON ? channelListPaths() : { approved: [], failed: [] }) });
-    return;
-  }
-  if (method === 'GET' && /^\/sim\/paths\/(path|case)\/[\w-]+$/.test(urlPath)) {
-    const [, , , kind, id] = urlPath.split('/');
-    const rec = SIM_CHANNEL_ON ? channelLoadPathRecord(kind, id) : null;
-    sendJson(res, rec ? 200 : 404, rec ? { ok: true, ...rec } : { ok: false, error: 'not_found' });
-    return;
-  }
+  // M3-1213-T: 화면별 주소 (경로 목록 · 응답 · 제안 · 합치기 · 받아 오기) 는 build/routes/ 의 주소표에.
+  if (await handleRoute({ req, res, method, urlPath, query }, ROUTE_CTX)) return;
   // GET /sim/expected/:pathId
   if (method === 'GET' && urlPath.startsWith('/sim/expected/')) {
     const pathIdRaw = urlPath.slice('/sim/expected/'.length).split('/')[0];
@@ -1571,8 +1595,8 @@ const server = http.createServer(async (req, res) => {
       if (_serveShellIndex(res, f)) return;
     } else if (f && serveFile(res, f)) return;
   }
-  // Shell JS assets — app.js + R-0 분할 파일(judge.js · state.js · renderer.js · ui.js · flow.js).
-  if (/^\/(?:app|judge|state|renderer|ui|flow)\.js$/.test(urlPath)) {
+  // 셸의 js · css — 루트(/)로 열면 ./app.js 가 /app.js 로 온다. 셸 폴더에 있는 파일만.
+  if (/^\/[a-z][a-z-]*\.(?:js|css)$/.test(urlPath)) {
     if (serveFile(res, path.join(OUT_DIR, 'shell', urlPath.slice(1)))) return;
   }
 

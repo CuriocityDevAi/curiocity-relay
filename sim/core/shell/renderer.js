@@ -1640,6 +1640,7 @@ function renderTimeline() {
     }, state.bubblesVisible ? '말풍선 켜짐' : '말풍선 꺼짐'),
     h('button', { class: 'bubble-toggle', 'data-testid-sent-bubbles-open': '1', onClick: () => openSentBubbles() }, '보낸 말풍선'),
     h('button', { class: 'bubble-toggle', 'data-testid-path-list-open': '1', onClick: () => openPathList() }, '경로 목록'),
+    ...partNodes('timelineHead'),
   ];
   // 요약은 머리줄 빈 자리에 — 줄을 더하면 프레임이 아래로 밀린다.
   const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
@@ -2314,6 +2315,7 @@ function renderBubbleCardSection(displayBubs) {
             ]),
           ]);
         })(),
+        ...underBubble(b, 'card'),
       ].filter(Boolean)),
     ]);
   });

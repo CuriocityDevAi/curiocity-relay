@@ -146,9 +146,9 @@ function makeBubbleId() {
   return `BB-${y}${mo}${d}-${h}${mi}-${rand4()}`;
 }
 
-function git(args, cwd) {
+function git(args, cwd, opts = {}) {
   return new Promise(resolve => {
-    const proc = spawn('git', args, { cwd });
+    const proc = spawn('git', args, { cwd, ...opts });
     const out = [], err = [];
     proc.stdout?.on('data', d => out.push(d));
     proc.stderr?.on('data', d => err.push(d));
@@ -176,9 +176,12 @@ async function ensureClone() {
 // push 전에 pull --rebase 로 원격 앞선 커밋을 먼저 받는다. 말풍선·경로 파일은 id 별 새 파일이라
 // 충돌은 드물다. 충돌·원격 브랜치 없음 등으로 rebase 가 실패하면 abort 하고 그대로 push 를 시도
 // (실패 시 기존처럼 pending 으로 남고 flushPending 이 다음 기동 때 재전송).
-async function pullRebase() {
+async function currentBranch() {
   const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], CHANNEL_DIR);
-  const branch = br.code === 0 && br.stdout && br.stdout !== 'HEAD' ? br.stdout : 'main';
+  return br.code === 0 && br.stdout && br.stdout !== 'HEAD' ? br.stdout : 'main';
+}
+async function pullRebase() {
+  const branch = await currentBranch();
   const r = await git(['pull', '--rebase', '--autostash', '--quiet', 'origin', branch], CHANNEL_DIR);
   if (r.code !== 0) {
     // 이 pull 이 시작한 rebase 만 되돌린다(브랜치 끝 = 우리 커밋 포함 원래 상태로 · 커밋 유실 없음).
@@ -190,6 +193,34 @@ async function pullRebase() {
     return { ok: false, error: (r.stderr || r.stdout || 'pull --rebase failed').slice(0, 300) };
   }
   return { ok: true };
+}
+
+// 저장이 쓰는 origin/<브랜치> 와 다른 이름이라 받는 중에 저장해도 서로 막지 않는다.
+const UPDATES_REF = 'refs/sim-updates/latest';
+
+/**
+ * 원격에 새로 올라온 것을 받아 온다 (아무것도 올리지 않는다 · M3-1213-T).
+ * 네트워크(fetch)는 저장 줄 밖에서 하고, 파일을 바꾸는 순간만 줄을 선다 — 느린 네트워크가 저장을 막지 않게.
+ * @returns {Promise<{ok:boolean, head:string|null, error?:string}>} head 가 바뀌었으면 새것이 있다
+ */
+export async function pullLatest() {
+  if (!fs.existsSync(path.join(CHANNEL_DIR, '.git'))) return { ok: false, head: null, error: 'no clone' };
+  const head = async () => (await git(['rev-parse', '--verify', '-q', 'HEAD'], CHANNEL_DIR)).stdout || null;
+  const fetched = await git(['-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${await currentBranch()}:${UPDATES_REF}`], CHANNEL_DIR, { timeout: 20_000 });
+  if (fetched.code !== 0) return { ok: false, head: await head(), error: (fetched.stderr || 'fetch failed').slice(0, 300) };
+  const isNew = async () => (await git(['merge-base', '--is-ancestor', UPDATES_REF, 'HEAD'], CHANNEL_DIR)).code !== 0;
+  if (!(await isNew())) return { ok: true, head: await head() };
+  return enqueue(async () => {
+    if (!(await isNew())) return { ok: true, head: await head() }; // 기다리는 사이 저장이 먼저 받았다
+    // 먼저 맞춘다 — 안 맞추면 받은 커밋까지 "못 올린 우리 기록"으로 센다 (flushPending · recoverInterrupted)
+    await git(['update-ref', `refs/remotes/origin/${await currentBranch()}`, UPDATES_REF], CHANNEL_DIR);
+    const r = await git(['rebase', '--autostash', '--quiet', UPDATES_REF], CHANNEL_DIR); // 못 올린 우리 커밋은 그 위에 다시 얹는다
+    if (r.code !== 0) {
+      await recoverInterrupted();
+      return { ok: false, head: await head(), error: (r.stderr || r.stdout || 'rebase failed').slice(0, 300) };
+    }
+    return { ok: true, head: await head() };
+  });
 }
 
 async function tryPush() {
@@ -623,13 +654,36 @@ export async function saveBubble(bubbleRecord, files = []) {
   });
 }
 
+/** 채널 안의 자리. 시험 모드(SIM_CHANNEL_TEST)면 첫 폴더 밑 _test/ 로 간다 — bubbles · paths · fails 와 같은 규칙. */
+export const channelRel = (top, ...rest) => path.join(top, ...(isTestChannel() ? ['_test'] : []), ...rest);
+export const channelFile = (top, ...rest) => path.join(CHANNEL_DIR, channelRel(top, ...rest));
+
+/**
+ * 채널을 바꾸는 일 한 번 = 커밋 1개 (store/ 의 화면별 파일이 쓴다 · M3-1213-T).
+ * write 는 channelFile 로 파일을 쓰거나 지우고, 건드린 자리(channelRel)들을 돌려준다. 안 하기로 했으면 { refuse: '이유' }.
+ * @param {string} message 커밋 글
+ * @param {() => string[]|{refuse:string}|Promise<string[]|{refuse:string}>} write
+ * @returns {Promise<{ok:boolean, pushed:boolean, error?:string, note?:string}>} ok = 이 컴퓨터에 남음 · pushed = 오케에게 감
+ */
+export async function changeChannel(message, write) {
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { ok: false, pushed: false, error: 'clone failed' };
+    const touched = await write();
+    if (!Array.isArray(touched)) return { ok: false, pushed: false, error: touched?.refuse ?? '바꾼 자리를 알려 주지 않음' };
+    const added = await git(['add', '-A', '--', ...touched], CHANNEL_DIR);
+    if (added.code !== 0) return { ok: false, pushed: false, error: added.stderr.slice(0, 300) };
+    const done = await commitAndPush(message);
+    return { ok: done.error !== 'commit failed', ...done };
+  });
+}
+
 // ─────────────────── M3-1212-E: 실패 케이스 · 경로 목록 ───────────────────
 const isTestChannel = () => (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
 const failsSubdir = () => (isTestChannel() ? path.join('fails', '_test') : 'fails');
 const pathsSubdir = () => (isTestChannel() ? path.join('paths', '_test') : 'paths');
 const SAFE_ID = /^[\w-]{1,80}$/;
 
-function readJson(abs) {
+export function readJson(abs) {
   try { return JSON.parse(fs.readFileSync(abs, 'utf8')); } catch { return null; }
 }
 function readTrace(abs) {
@@ -640,7 +694,8 @@ function readTrace(abs) {
  * 실패로 종료한 경로를 fails/<FC-id>/ 에 저장한다 (정답지 paths/ 는 건드리지 않는다).
  * 아직 안 보낸 말풍선도 bubbles/ 에 같이 넣어 커밋 1건으로 올린다.
  *
- * @param {{ caseJson:object, traceSteps:object[], bubbles:{ entry:object, record?:object, files?:object[] }[] }} opts
+ * @param {{ caseJson:object, traceSteps:object[], bubbles:{ entry:object, record?:object, files?:object[], photo?:string|null }[] }} opts
+ *   photo = 말풍선을 단 순간의 사진 파일 → fails/<FC-id>/<말풍선>.webp 로 옮기고 entry.photo 에 그 이름을 적는다 (없으면 null)
  *   entry = case.json 에 들어갈 말풍선 · record 가 있으면 새 말풍선이라 bubbles/ 에도 저장하고 그 id 를 entry.id 로 쓴다
  * @returns {Promise<{case_id:string|null, pushed:boolean, error?:string}>}
  */
@@ -649,19 +704,37 @@ export async function saveFailure({ caseJson, traceSteps, bubbles }) {
     if (!(await ensureClone())) return { case_id: null, pushed: false, error: 'clone failed' };
     const case_id = makeBubbleId().replace(/^BB-/, 'FC-');
     const entries = [];
-    for (const { entry, record, files } of bubbles) {
-      const id = record ? await writeBubble({ ...record, ...(entry.kind === 'tool' ? {} : { fail_case_id: case_id }) }, files) : entry.id;
-      if (entry.kind !== 'tool') entries.push({ ...entry, id }); // 설계심 도구 문제는 제품 실패 케이스에 넣지 않는다
-    }
     const relDir = path.join(failsSubdir(), case_id);
     fs.mkdirSync(path.join(CHANNEL_DIR, relDir), { recursive: true });
+    for (const { entry, record, files, photo } of bubbles) {
+      const id = record ? await writeBubble({ ...record, ...(entry.kind === 'tool' ? {} : { fail_case_id: case_id }) }, files) : entry.id;
+      if (entry.kind === 'tool') continue; // 설계심 도구 문제는 제품 실패 케이스에 넣지 않는다
+      entries.push({ ...entry, id, photo: copyPhoto(photo, relDir, id) });
+    }
     fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'case.json'), JSON.stringify({ id: case_id, ...caseJson, bubbles: entries }, null, 2));
     fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'trace.jsonl'), traceSteps.map((s) => JSON.stringify(s) + '\n').join(''));
-    await git(['add', relDir], CHANNEL_DIR);
+    await git(['add', '-f', relDir], CHANNEL_DIR); // 사진은 무시 목록에 걸릴 수 있다
     const done = await commitAndPush(`fail: ${case_id} 말풍선 ${entries.length}`);
     return { case_id: done.error === 'commit failed' ? null : case_id, ...done };
   });
 }
+
+// 사진을 못 옮겨도 케이스는 저장한다.
+function copyPhoto(from, relDir, id) {
+  if (!from || !SAFE_ID.test(id ?? '')) return null;
+  try { fs.copyFileSync(from, path.join(CHANNEL_DIR, relDir, id + '.webp')); return id + '.webp'; } catch { return null; }
+}
+
+// 실패 케이스를 다시 걸을 수 없는 이유 — replay/fail-case.mjs 가 걷지 않는 것과 같은 말로.
+function caseGaps(meta, id) {
+  if (!meta.replay) return ['시작 상태를 저장하지 않은 옛 기록 — 다시 걷고 실패로 저장해야 함'];
+  const steps = readTrace(path.join(CHANNEL_DIR, failsSubdir(), id, 'trace.jsonl'));
+  const gaps = replayGaps({ replay: meta.replay, steps });
+  if (meta.replay.seed?.dev_db_copy) gaps.push('개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음');
+  if (steps.some((s) => s.private === 'pin')) gaps.push('PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음');
+  return gaps;
+}
+const REVERTED = '승인했다가 실패로 되돌린 옛 기록이라 말풍선의 정답이 없음 — 다시 걷고 실패로 저장해야 함';
 
 /** 정답지(approved)와 오답지(failed) 목록 — 최신순 · 네트워크 안 씀. */
 export function listPaths() {
@@ -679,12 +752,12 @@ export function listPaths() {
       id, kind: 'path', at: (bad && p.failed_at) || p.approved_at, flow: p.flow ?? null, name: p.name ?? id, steps: p.step_count ?? null,
       bubbles: (p.bubble_ids ?? []).filter((b) => bubbles.some((x) => x.id === b)).length,
       state: bad ? p.fail_state ?? 'sent' : 'approved',
-      ...(bad ? {} : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(CHANNEL_DIR, pathsSubdir(), id, 'trace.jsonl')) : [] }) }),
+      ...(bad ? { replay_gaps: [REVERTED] } : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(CHANNEL_DIR, pathsSubdir(), id, 'trace.jsonl')) : [] }) }),
     });
   }
   for (const id of dirs(failsSubdir())) {
     const c = readJson(path.join(CHANNEL_DIR, failsSubdir(), id, 'case.json'));
-    if (c) failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent' });
+    if (c) failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent', replay_gaps: caseGaps(c, id) });
   }
   const newest = (a, b) => String(b.at).localeCompare(String(a.at));
   return { approved: approved.sort(newest), failed: failed.sort(newest) };

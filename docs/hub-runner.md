@@ -333,12 +333,12 @@ curiocity-relay/
 | 자동 생성 | launchd `com.curiocity.hubs-tmux` (로그인 직후 + 60초마다 `ensure` · 빠진 세션만 생성 · `AbandonProcessGroup`). 설치 = `scripts/hubs-tmux-install.sh` (tmux 없으면 brew install) |
 | 로그 | `~/.hub-runner/hubs-tmux.log` (ensure) · `~/.hub-runner/hubs-split.log` (러너 칸 채택/생성) |
 
-**MBP 보기** (MBP `~/bin` 에 `scripts/hubview.sh`·`hubview-live.sh`·`hubs-peek.sh`·`air-status.sh` 복사 후 alias):
+**보기** (MBP · Air 공통 · 설치와 전체 목록 = [`docs/cmds.md`](cmds.md)):
 
-- `hubview m0` … `hubview r0` — MBP cmux 칸 5개에서 하나씩. `ssh -t air tmux attach -r -t hub-m0` (읽기 전용 · 창 크기 안 바꿈). 나가기 `Ctrl-b d`. 보고 있어도 러너 투입 가능(v8.11.7 paste-buffer).
-- `hubview-live m0` — 끼어들기 가능 (키가 그 허브 클로드코드로 들어감 · 러너 투입 중엔 금지).
-- `hubs` — 5세션 한 줄 요약: `hubs 5/5 · m0 idle · m1 ⠐ M1-1211-B(claude) · …` (`-w` 5초 갱신).
-- `airstat` — "tmux 허브 세션" 섹션 (5개 OK 여부 · 칸 제목 · attach 여부).
+- `hub m0` … `hub r0` — 허브 화면 보기(읽기 전용 · 창 크기 안 바꿈). 나가기 `Ctrl-b d`. 보고 있어도 러너 투입 가능(v8.11.7 paste-buffer).
+- `hub all` — 5세션 한 줄 요약: `hubs 5/5 · m0 idle · m1 ⠐ M1-1211-B(claude) · …`
+- `air status` — 허브 5개를 포함한 Air 전체 상태.
+- 끼어들기(키가 그 허브 클로드코드로 들어감 · 러너 투입 중엔 금지)는 새 이름 미정 — MBP `hubview-live m0` · Air `hvl m0` 그대로.
 
 **재부팅/뚜껑 닫힘 복구**: Air 는 자동 로그인 → launchd 가 `hub-*` 5세션 생성 → 러너(`com.curiocity.hub-runner`)가 tick 에서 `hubs-split` 재사용 경로로 5칸 채택(`~/.hub-runner/hubs-layout.json`). 수동 복구:
 ```bash

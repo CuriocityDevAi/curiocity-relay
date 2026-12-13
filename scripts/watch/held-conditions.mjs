@@ -45,24 +45,46 @@ export function waitingOnErrors(w) {
   });
 }
 
+/**
+ * 리포트 첫 줄 → 그 일감이 어떻게 끝났나. 풀림으로 치는 것은 approve · landed 뿐.
+ * @returns {'approve'|'landed'|'changes'|'open'|null} null = 판정 글이 없음(확인 불가)
+ */
+export function reportVerdict(line) {
+  const t = String(line || '');
+  if (/CHANGES/i.test(t)) return 'changes';
+  if (/못\s*(닫|끝|고|함|했)|안\s*닫|미완|부분\s*(완료|착지|만)|막힘|timeout/i.test(t) || /(APPROVE|착지)\**\s*(대기|전|못|안|아님|불가|없)/i.test(t)) return 'open';
+  if (/APPROVE/.test(t)) return 'approve';
+  return /착지|blocker[^·]*닫음/.test(t) ? 'landed' : null;
+}
+
+// 글이 "<PR·일감>(들)이 머지되면 / 끝나면 / 뒤" 꼴뿐일 때만 기계가 풀었다고 한다. 조금이라도 다른 말이 있으면 글 조건이 남는다.
+const SIMPLE = /^(?:§[\s·,와과및]*)+(?:PR|일감)?\s*(?:이|가|을|를|은|는)?\s*(?:모두|둘 다|다)?\s*(?:머지|착지|끝|완료|PR\s*을?\s*열)?\s*(?:되면|면|나면|하면|된 뒤|난 뒤|뒤|후|이후)?에?$/;
+const MORE = /APPROVE|승인|CI|초록|없으면|있으면|\+|통과|OK|리뷰|확인|\d+\s*(개|건)/i;
+function isSimple(text) {
+  const core = text.replace(/\([^)]*\)/g, ' ').replace(new RegExp(`(?:${WORDS})?\\s*#\\d+`, 'g'), '§').replace(ID_RE, '§').replace(/\s+/g, ' ').trim();
+  return SIMPLE.test(core) && !MORE.test(text);
+}
+
 /** 보유 한 건 → 기계가 볼 조건들. */
 export function conditionsOf(h) {
   // tower 는 이런 항목을 미리 숨기지만 plan-drift.mjs 는 plan.json 을 그대로 읽는다 → 죽지 않고 확인 불가로
   if (waitingOnErrors(h.waiting_on).length) return { estimated: false, conds: [{ kind: 'invalid' }] };
   if (Array.isArray(h.waiting_on) && h.waiting_on.length) {
-    return { estimated: false, conds: h.waiting_on.map((c) => (c.pr ? { kind: 'pr', ref: normPr(c.pr) } : c.task ? { kind: 'task', id: c.task } : { kind: 'human', text: c.human })) };
+    const conds = h.waiting_on.map((c) => (c.pr ? { kind: 'pr', ref: normPr(c.pr) } : c.task ? { kind: 'task', id: c.task } : { kind: 'human', text: c.human }));
+    // 배포됐는지는 기계가 모른다 — 칸에 안 적었어도 글에 있으면 사람 조건으로 남긴다
+    if (/배포/.test(h.waiting_for || '') && !conds.some((c) => c.kind === 'human')) conds.push({ kind: 'human', text: h.waiting_for });
+    return { estimated: false, conds };
   }
   const w = String(h.waiting_for || '').trim();
   if (!w) return { estimated: false, conds: [] };
-  if (/Kyu|실기/i.test(w)) return { estimated: false, conds: [{ kind: 'human', text: w }] };
+  if (/Kyu|실기|배포/i.test(w)) return { estimated: false, conds: [{ kind: 'human', text: w }] };
   // `M1-1213-W(#579 재리뷰)` 의 괄호 속 번호는 일감 설명이지 기다리는 PR 이 아니다
   const bareText = w.replace(/([A-Z]\d-\d{4}-[A-Z]+)\s*\([^)]*#\d+[^)]*\)/g, '$1');
   const { prs, bare } = prRefsIn(bareText);
   const ids = [...new Set(bareText.match(ID_RE) || [])];
   const conds = [...prs.map((ref) => ({ kind: 'pr', ref })), ...ids.map((id) => ({ kind: 'task', id, merged: bareText.includes('머지') }))];
   if (bare) conds.push({ kind: 'bare' });
-  // ID·번호 말고 다른 조건도 글에 있으면 기계 혼자 "풀림" 이라 하지 않는다
-  if (!conds.length || /APPROVE|승인|CI|초록|없으면|있으면|\+/.test(bareText)) conds.push({ kind: 'text', text: w });
+  if (!conds.length || !isSimple(bareText)) conds.push({ kind: 'text', text: w });
   return { estimated: conds.some((c) => c.kind !== 'text'), conds };
 }
 
@@ -75,16 +97,23 @@ function evalOne(c, f) {
   if (c.kind === 'invalid') return { state: 'unknown', label: 'waiting_on 꼴 오류' };
   if (c.kind === 'bare') return { state: 'unknown', label: '#번호의 리포를 몰라 확인 불가' };
   if (c.kind === 'task') {
-    if (c.merged) return f.mergedIds?.has(c.id) ? { state: 'met', label: `${c.id} 머지됨` } : { state: 'pending', label: `${c.id} 머지 기록 없음` };
+    if (f.mergedIds?.has(c.id)) return { state: 'met', label: `${c.id} 머지됨` };
+    if (c.merged) return f.mergedKnown === false ? { state: 'unknown', label: `${c.id} 머지 확인 불가 — r 로 새로` } : { state: 'pending', label: `${c.id} 머지 기록 없음` };
     const s = f.taskState?.(c.id) || null;
-    if (s === 'done' || f.mergedIds?.has(c.id)) return { state: 'met', label: `${c.id} 착지` };
+    if (s === 'done') {
+      const v = f.reportLine ? reportVerdict(f.reportLine(c.id)) : 'landed'; // reportLine 이 없는 쪽 = plan-drift.mjs (리포트를 안 읽음)
+      if (v === 'approve' || v === 'landed') return { state: 'met', label: `${c.id} ${v === 'approve' ? 'APPROVE' : '착지'}` };
+      if (v) return { state: 'pending', label: `${c.id} ${v === 'changes' ? '리뷰 CHANGES' : '끝났지만 못 닫음'}` };
+      return { state: 'unknown', label: `${c.id} 끝남 · 리포트 판정 확인 불가` };
+    }
+    if (f.tasksKnown === false) return { state: 'unknown', label: `${c.id} 확인 불가 — r 로 새로` };
     return { state: 'pending', label: `${c.id} ${TASK_TXT[s] || '발부 기록 없음'}` };
   }
   const name = c.ref.replace('#', ' #');
   const p = f.prs?.get(c.ref);
   if (p?.state === 'MERGED') return { state: 'met', label: `${name} 머지됨` };
   const age = f.prAtMs ? Math.floor((f.nowMs - f.prAtMs) / 60_000) : null;
-  if (!p || age == null || age > PR_TRUST_MIN) return { state: 'unknown', label: `${name} 확인 불가 — r 로 새로` };
+  if (!p || age == null || age > PR_TRUST_MIN) return { state: 'unknown', label: `${name} 확인 불가${f.prError ? `(${f.prError})` : ''} — r 로 새로` };
   if (p.state === 'CLOSED') return { state: 'pending', label: `${name} 머지 없이 닫힘` };
   const review = f.reviews?.get(c.ref);
   const parts = ['열림', CI_TXT[p.ci] || 'CI 기록 없음', review ? `리뷰 ${review.running ? '중' : '대기'} ${review.id}` : p.ci === 'SUCCESS' ? '리뷰·머지 대기' : ''];
@@ -92,7 +121,8 @@ function evalOne(c, f) {
 }
 
 /**
- * @param {object} f { nowMs, prAtMs, prs: Map<ref,{state,ci}>, taskState:(id)=>string|null, mergedIds:Set, reviews: Map<ref,{id,running}> }
+ * @param {object} f { nowMs, prAtMs, prError, prs: Map<ref,{state,ci}>, taskState:(id)=>string|null, reportLine:(id)=>string|null,
+ *   mergedIds:Set, mergedKnown, tasksKnown (false = 조회 실패라 "없음" 이라 할 수 없음), reviews: Map<ref,{id,running}> }
  * @returns {{state:'met'|'pending'|'unknown'|'human'|'text'|'none', estimated:boolean, label:string}}
  */
 export function evalHeld(h, f) {
@@ -110,6 +140,9 @@ export function resolveHeld(plan, facts) {
 
 /** 조회해야 할 PR 목록. */
 export const heldPrRefs = (plan) => [...new Set(plan.held.flatMap((h) => conditionsOf(h).conds.filter((c) => c.kind === 'pr').map((c) => c.ref)))];
+
+/** 리포트 첫 줄을 읽어야 할 일감 목록. */
+export const heldTaskIds = (held) => [...new Set(held.flatMap((h) => conditionsOf(h).conds.filter((c) => c.kind === 'task').map((c) => c.id)))];
 
 /** 돌고 있거나 기다리는 리뷰 일감 → PR 별. items: [{id,title,running}] */
 export function reviewsByPr(items) {

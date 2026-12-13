@@ -32,7 +32,7 @@ set -uo pipefail
 #   SIM_AO_NO_PATH_AUGMENT=1 = 테스트 전용(보강 생략 → PATH 없음 상황 재현)
 if [[ "${SIM_AO_NO_PATH_AUGMENT:-}" != 1 ]]; then
   _nvm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)
-  PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$HOME/.local/bin:$HOME/.bun/bin${_nvm_bin:+:$_nvm_bin}:/Applications/Tailscale.app/Contents/MacOS:${PATH:-/usr/bin:/bin}"
+  PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$HOME/.local/bin:$HOME/.bun/bin${_nvm_bin:+:$_nvm_bin}:/Applications/Tailscale.app/Contents/MacOS:${PATH:-/usr/bin:/bin}:/usr/sbin:/sbin"   # /usr/sbin = sysctl · lsof (M0-1213-W: 텔레그램 세션 PATH 에 없음)
   export PATH; unset _nvm_bin
 fi
 _ts_found="${SIM_AO_TS_BIN:-$(command -v tailscale 2>/dev/null || command -v Tailscale 2>/dev/null || true)}"

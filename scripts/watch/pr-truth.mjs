@@ -31,17 +31,31 @@ export function parsePrResponse(json, refs) {
 }
 
 // 없는 번호가 섞이면 gh 는 실패 코드로 끝나지만 나머지 답은 stdout 에 있다 → 읽을 수 있으면 쓴다.
-const ghGraphql = (query) => new Promise((res) => {
-  execFile('gh', ['api', 'graphql', '-f', `query=${query}`], { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (_err, stdout) => {
-    try { res(JSON.parse(stdout)); } catch { res(null); }
+const ghGraphql = (query) => new Promise((res, rej) => {
+  execFile('gh', ['api', 'graphql', '-f', `query=${query}`], { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+    try { res(JSON.parse(stdout)); } catch { rej(new Error(err?.killed ? 'timeout' : `${err?.code || ''} ${stderr || ''}`)); }
   });
 });
 
-let _last = { prs: new Map(), merged: null, atMs: null, ok: null };
+/** gh 오류 글 → 화면에 보일 이유. 원문은 화면·파일에 싣지 않는다. */
+export function ghErrorReason(text) {
+  const t = String(text || '');
+  if (/rate.?limit|RATE_LIMITED|abuse/i.test(t)) return '조회 한도 초과';
+  if (/timeout|timed out/i.test(t)) return '응답 없음';
+  if (/ENOENT/.test(t)) return 'gh 명령 없음';
+  if (/resolve|dial tcp|no such host|error connecting|network|ENOTFOUND|ECONN/i.test(t)) return '네트워크 끊김';
+  if (/auth|401|credential/i.test(t)) return '로그인 필요';
+  return '조회 실패';
+}
+
+let _last = { prs: new Map(), merged: null, atMs: null, ok: null, error: null };
 export const getPrTruth = () => _last;
 
 export async function refreshPrTruth(refs, { query = ghGraphql, nowMs = Date.now } = {}) {
-  const r = parsePrResponse(await query(buildPrQuery(refs)).catch(() => null), refs);
-  _last = r ? { ...r, atMs: nowMs(), ok: true } : { ..._last, ok: false };
+  let json = null;
+  let why = '';
+  try { json = await query(buildPrQuery(refs)); } catch (e) { why = e?.message; }
+  const r = parsePrResponse(json, refs);
+  _last = r ? { ...r, atMs: nowMs(), ok: true, error: null } : { ..._last, ok: false, error: ghErrorReason(why || JSON.stringify(json?.errors || json?.message || '')) };
   return _last;
 }

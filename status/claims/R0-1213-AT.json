@@ -1,0 +1,7 @@
+{
+  "id": "R0-1213-AT",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-13T12:19:47.653Z",
+  "note": "runner-v8.11.13 cmux-split · 리포트 확인 r0/R0-1213-AT-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1213-AT.log · report_src=isolated"
+}

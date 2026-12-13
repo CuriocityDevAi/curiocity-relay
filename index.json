@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T10:03:03.352Z",
+  "built_at": "2026-12-13T13:23:19.413Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T10:03:02.972Z"
+      "fetched_at": "2026-12-13T13:23:18.987Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T10:03:03.122Z"
+      "fetched_at": "2026-12-13T13:23:19.137Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6088,6 +6088,7 @@
                 "apps/commerce-core/src/modules/loyalty_settings/**",
                 "apps/commerce-core/src/api/admin/pos/loyalty/**",
                 "apps/commerce-core/src/jobs/loyalty-settings-apply.ts",
+                "apps/commerce-core/integration-tests/loyalty/m2-1213-z-earn-default.spec.ts",
                 "apps/commerce-core/src/lib/loyalty/**"
               ],
               "status": "live"
@@ -7009,7 +7010,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T10:03:03.351Z"
+      "fetched_at": "2026-12-13T13:23:19.413Z"
     }
   ],
   "rollup": {

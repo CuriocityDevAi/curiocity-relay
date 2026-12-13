@@ -1,0 +1,92 @@
+{
+  "id": "FC-example-qris",
+  "status": "failed",
+  "state": "sent",
+  "at": "2026-12-13T10:33:09.868Z",
+  "app": "meros-pos-cd",
+  "path_id": "44b3fa8fff",
+  "name": "pos.sell → cd.confirm",
+  "flow": "판매 → 장바구니 → 결제 수단 → QRIS 결제 → QRIS 화면 → 번호 입력 → 첫 방문 확인 → QRIS 결제 → 결제 완료 → 번호 확인 · 합계 #1 · IDR 32,000",
+  "version": {
+    "fork": "75feda2",
+    "storeport": "b067d9b",
+    "relay": "1646ee7"
+  },
+  "step_count": 20,
+  "want_proposal": false,
+  "auto": [],
+  "replay": {
+    "schema": 1,
+    "seed": {
+      "source": "fallback_seed",
+      "dev_db_copy": false,
+      "files": [
+        "seed/idr-seed.ts",
+        "seed/img"
+      ],
+      "files_sha256": "1cfba181a7d1de16f554f0f0cf4bbe66cb342d4a5df3a1c5c0b20f73b352f151",
+      "data_sha256": "7d6c59e7774221f13aff05246a0bbdbe74f5d5c7086154d1da50d912a5b5e5a2",
+      "data_count": 4
+    },
+    "start": {
+      "region": "Test Region",
+      "currency": "idr",
+      "register": "open",
+      "login": {
+        "pos": "signed_in",
+        "cd": "signed_in"
+      }
+    },
+    "customer": {
+      "state": "first_visit",
+      "by": "screen"
+    },
+    "private_slots": {
+      "phone": 10
+    },
+    "fake_phone": {
+      "cd": "12",
+      "pos": "0812"
+    }
+  },
+  "bubbles": [
+    {
+      "id": "BB-example-qris-1",
+      "kind": "wrong",
+      "want_proposal": false,
+      "shot": null,
+      "step": 5,
+      "where": "QRIS 화면 · 금액",
+      "now": "Rp 35.000",
+      "expected": "32.000",
+      "text": "크루아상 값이랑 달라",
+      "targets": [
+        {
+          "app": "cd",
+          "testid": "qris-amount",
+          "label": null,
+          "value": "Rp 35.000"
+        }
+      ]
+    },
+    {
+      "id": "BB-example-qris-2",
+      "kind": "wrong",
+      "want_proposal": false,
+      "shot": null,
+      "step": 17,
+      "where": "첫 방문 확인",
+      "now": "",
+      "expected": "번호를 네 자리씩 끊어서 보여 줘야 함",
+      "text": "번호 읽기가 어려워",
+      "targets": [
+        {
+          "app": "cd",
+          "testid": "first-visit-panel",
+          "label": null,
+          "value": null
+        }
+      ]
+    }
+  ]
+}
