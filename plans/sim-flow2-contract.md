@@ -1,0 +1,130 @@
+# 설계심 2차 — 같이 지키는 약속 (M3-1213-T · D1)
+
+계획 = `plans/sim-flow2-20261213.md`. 이 문서는 D2 ~ D12 가 **큰 파일을 다시 열지 않고** 자기 파일만 고치게 하는 약속이다.
+경로 앞의 `sim/core/` 는 줄였다.
+
+## 1. 파일 주인
+
+| 화면 | 화면 코드 · 모양 | 서버 주소 | 저장 | 주인 |
+|---|---|---|---|---|
+| 응답 | `shell/reply.js` · `reply.css` | `build/routes/reply.mjs` | `store/replies.mjs` | D5 |
+| ✓ / ✕ | (reply.js 안) | `build/routes/verdict.mjs` | ✕ = `store/replies.mjs` · ✓ 승격 = `store/promote.mjs` | ✕ 는 D5 · ✓ 는 D6 |
+| 제안 | `shell/proposal.js` · `proposal.css` | `build/routes/proposal.mjs` | `store/proposals.mjs` | D8 |
+| 합치기 | `shell/merge.js` · `merge.css` | `build/routes/merge.mjs` | `store/merges.mjs` | D10 → D11 |
+| 경로 목록 | `shell/library.js` · `library.css` | `build/routes/library.mjs` | `store/library.mjs` | D7a → D7b |
+| 큰 파일 | `shell/{app,renderer,ui,flow,state}.js` · `index.html` | `build/serve.mjs` · `build/routes/{index,updates}.mjs` | `store/channel.mjs` | M3 만 (D2 → D9 → D12) |
+
+- D2 는 `channel.mjs` 의 `saveFailure` · `listPaths`(재료가 모자란 케이스 줄에 `replay_gaps: ['이유']`)를 고친다. D7a 는 그 값을 줄에 보이기만 한다.
+- 새 상태가 필요하면 `state.js` 를 열지 말고 자기 파일에 변수로 둔다.
+- 새 js · css 파일은 `shell/` 에 두면 서버가 준다. 불러오는 줄(`index.html`)은 M3 가 넣는다.
+
+## 2. 화면 자리 — `registerPart`
+
+```js
+registerPart({
+  id: 'reply',
+  header: () => 노드 | 노드[] | null,
+  // …쓰는 자리만 적는다
+});
+```
+
+| 이름 | 어디 · 언제 | 돌려주는 것 |
+|---|---|---|
+| `header()` | 맨 위 줄, [오케에게 보내기] 왼쪽 ("확인해줘 N") | 노드 |
+| `timelineHead()` | 타임라인 머리, [경로 목록] 오른쪽 | 노드 |
+| `banner()` | 맨 위 줄 바로 아래 띠 (노란 띠) | 노드 |
+| `underBubble({ id, bubble, place })` | 말풍선 한 장 밑. `id` = 저장소 번호 `BB-…`. 아직 안 보낸 말풍선은 안 불린다. `place` = `card` 목록 카드 · `side` 옆 칸 · `case` 실패 팝업과 다시 보기 · `sent` 보낸 말풍선 | 노드 |
+| `overlay()` | 화면을 덮는 창. 크게 보기(사진)보다는 아래 | 노드 |
+| `escape()` | Esc. 닫을 것이 있으면 닫고 `true` (다시 그리기는 셸이 한다) | 참/거짓 |
+| `paintFrame(appId, body)` | 앱 화면 칸 위에 직접 붙인다. **다시 그려도 칸이 유지되므로** 이미 붙였으면 그대로 둔다 (시안 iframe 이 매번 새로 열리지 않게) | 없음 |
+| `pausesWalk()` | 참이면 앱에서 누른 것을 단계로 적지 않는다 (시안 보는 동안) | 참/거짓 |
+| `refresh()` | 채널에 새것이 왔을 때와 화면을 처음 열었을 때. 자기 자료를 다시 읽고, 보이는 것이 바뀌었으면 `true`. 못 읽었으면 던진다 (30초 뒤 다시 불린다) | Promise<참/거짓> |
+
+- 화면을 바꾸려면 자기 변수를 고치고 `render()` 를 부른다. `refresh` 안에서는 부르지 말고 `true` 를 돌려준다 — Kyu 가 글을 쓰는 중이면 셸이 다시 그리기를 미룬다.
+- `render()` 는 자리의 노드를 매번 새로 만든다. 글을 적는 칸은 `oninput` 에서 자기 변수에 담아 두고 `render()` 를 부르지 않는다.
+- 노드는 `h(태그, 속성, 자식)`, 서버는 `getJson(주소)` · `postJson(주소, 내용)` 을 쓴다 (토큰은 저절로 붙는다).
+- 한 화면이 던진 오류는 콘솔에만 남고 나머지 화면은 계속 돈다.
+
+## 3. 서버 주소 — `build/routes/<화면>.mjs`
+
+```js
+export default [
+  { method: 'GET', path: '/sim/replies', handle: ({ query, ctx }) => ({ ok: true, replies: [] }) },
+  { method: 'POST', path: /^\/sim\/verdicts\/([\w-]+)\/(\d+)$/, handle: async ({ params, body, ctx }) => ({ ok: true }) },
+];
+```
+
+- 돌려준 값이 그대로 JSON 으로 간다. `status` 를 넣으면 그 번호로 답한다. 파일처럼 직접 답하면 `res` 를 쓰고 `undefined` 를 돌려준다 (`ctx.sendFile(res, 절대경로)` · `ctx.sendAttachment(res, 절대경로, { name, type })`).
+- `ctx` = `channelOn`(꺼져 있으면 채널을 읽지 않는다) · `inboxDir` · `storeDir` · `appId`.
+- 쓰는 요청은 **토큰 확인 · 전화번호 가리기가 저절로** 된다. 지우기도 `POST` 로 한다 (화면의 `postJson` 이 토큰을 붙인다).
+
+### "사용"으로 세기 (1시간 자동 종료)
+- 쓰는 요청이 성공하면(`ok` 가 `false` 가 아니면) 주소표가 `sim-inbox/last-use.json` 을 덮어쓴다. `ds-core.mjs` 의 `lastInboxWrite` 가 이 시각을 본다. **✓/✕ · 지우기 · 고르기는 POST 로 만들기만 하면 된다.**
+- 사람이 누른 것이 아닌 쓰기는 그 줄에 `use: false`.
+- `GET` 은 세지 않는다. 30초마다 오는 `GET /sim/updates` 도 세지 않는다.
+
+## 4. 저장 — `store/<화면>.mjs`
+
+```js
+import { changeChannel, channelFile, channelRel, readJson } from './channel.mjs';
+
+export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
+  if (fs.existsSync(channelFile('verdicts', id + '.json'))) return { refuse: '이미 답했어요' };
+  fs.mkdirSync(channelFile('verdicts'), { recursive: true });
+  fs.writeFileSync(channelFile('verdicts', id + '.json'), JSON.stringify(data, null, 2));
+  return [channelRel('verdicts', id + '.json')];       // 건드린 자리 — 지운 것도 적는다
+});
+```
+
+- `changeChannel` 한 번 = 커밋 1개. 줄 서기 · 올리기 · 부딪힘 처리는 안에서 한다. 답 `{ ok, pushed, error? }` — `ok` 인데 `pushed` 가 거짓이면 이 컴퓨터에는 남았고 다음 저장 때 올라간다.
+- `write` 안에서 `saveBubble` · `changeChannel` 을 또 부르지 않는다 (같은 줄에 서서 영원히 기다린다).
+- 번호(말풍선 · 케이스)는 주소에서 온 글자라 `/^[\w-]{1,80}$/` 로 확인한 뒤 파일 이름에 쓴다.
+- 시험은 반드시 `SIM_CHANNEL_DIR` 를 임시 폴더로 준다. 안 주면 실제 채널이 열린다.
+
+## 5. 채널 자료의 모양
+
+파일 하나는 한쪽만 쓴다. 상태는 저장하지 않고 파일이 있는지로 계산한다.
+
+| 파일 | 쓰는 쪽 |
+|---|---|
+| `replies/<BB-번호>/<n>.json` · `<n>-before.webp` · `<n>-after.webp` | 오케 (D4 명령) |
+| `verdicts/<BB-번호>-<n>.json` | 설계심 (D5 · D6) |
+| `proposals/<BB-번호>/<n>/index.html` · `meta.json` | 오케 (D4) |
+| `picks/<BB-번호>.json` | 설계심 (D8) |
+| `merges/<id>/index.html` · `meta.json` | 오케 (D4) |
+| `merges/<id>/answers.json` · `sent.json` | 설계심 (D10 · D11) |
+
+`n` 은 1 부터. 사진 이름에 `n` 이 붙는 것은 응답 2 가 응답 1 의 사진을 덮지 않게 하려는 것이다 (계획서 2절의 `before.webp` 를 고쳐 적음).
+
+**답** `replies/<BB>/<n>.json` — `color` · `compare` · `seen` · `why` 의 값은 D3 재생기(`replay/fail-case.mjs`)와 같다.
+```json
+{ "bubble": "BB-20261213-1200-abcd", "n": 1, "at": "2026-12-13T10:00:00.000Z",
+  "cause": "원인 한 줄", "case_id": "FC-20261213-1201-ef01", "step": 17, "steps": 17,
+  "color": "green", "compare": "same", "expected": "Rp 2.800", "seen": "Rp 2.800", "why": null,
+  "before": "1-before.webp", "after": "1-after.webp",
+  "code": { "pos": "<sha>", "cd": "<sha>", "server": "<sha>" } }
+```
+- `color`: `green` 끝까지 걸었고 정답과 같음 · `red` 다르거나 길이 끊김 · `human` 사람이 봐야 함 · `null` 재생 안 함 (도구 문제 · 재생 불가, 이유는 `why`).
+- `compare`: `same` · `different` · `human` · `lost`(거기까지 못 감) · `null`.
+- `before` · `after` 는 같은 폴더의 파일 이름(webp 또는 png)이거나 `null`. 화면은 이름을 짐작하지 말고 이 칸을 읽는다.
+
+**✓ / ✕** `verdicts/<BB>-<n>.json`: `{ "bubble", "n", "at", "ok": true | false, "text": "더한 말 또는 null" }`
+
+**제안** `proposals/<BB>/<n>/meta.json`: `{ "bubble", "n", "at", "title", "base": { "code": { "pos": "<sha>" }, "at" }, "changes": [{ "app": "pos", "screen": "<화면 id>", "testid": "<부품>" }], "on_top_of": { "bubble", "n" } 또는 null }`
+`changes` 의 `app` + `testid` 가 같으면 D10 이 "부딪힘"으로 본다.
+
+**고른 제안** `picks/<BB>.json`: `{ "bubble", "n", "at" }` — 다시 고르면 덮어쓴다.
+
+**합본** `merges/<id>/meta.json`: `{ "id", "at", "base": { "code", "at" }, "from": [{ "bubble", "n" }] }`
+`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } }] }` · `sent.json`: `{ "at" }`
+
+**실패 케이스** `fails/<FC>/case.json` 에 D2 가 더할 것 (D3 가 읽는 모양):
+`replay: { seed, start, customer, fake_phone }` — `paths/<id>/path.json` 의 `replay` 와 같은 모양 · `bubbles[].targets: [{ app, testid, … }]` — 정답을 견줄 자리는 target 이 하나일 때 그 `app` · `testid`.
+
+상태 계산: 보냄 → (`acks/` 확인 파일) 고치는 중 → (✓/✕ 없는 마지막 응답) 확인해줘 → (✓) 해결됨. 이름은 `library.js` 의 `FAIL_STATES` (`sent` · `fixing` · `check` · `solved`).
+
+## 6. 받아 오기
+
+- 화면이 30초마다, 그리고 탭으로 돌아올 때 `GET /sim/updates` 를 부른다. 탭이 안 보이면 쉰다.
+- 서버는 `channel.mjs` 의 `pullLatest` 로 채널을 받는다. 내려받기는 저장 줄 밖에서 하므로 네트워크가 느려도 저장이 기다리지 않는다.
+- 답의 `head` 가 바뀌면 각 화면의 `refresh()` 가 불린다.
