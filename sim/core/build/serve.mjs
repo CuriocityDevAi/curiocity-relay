@@ -402,7 +402,7 @@ function sendPlain(req, res, status, error, note) {
   res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px/1.5 system-ui,sans-serif;padding:24px"><p>${note}</p><p><a href="/" style="display:inline-block;padding:12px 0">처음으로 가기</a></p>`);
 }
 function failRequest(req, res, e) {
-  void (`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${entryOf(req.url.split('?')[0])} · ${errorBrief(e)}`);
+  console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${entryOf(req.url.split('?')[0])} · ${errorBrief(e)}`);
   if (res.headersSent) res.destroy();
   else sendPlain(req, res, 500, 'server_error', '처리하지 못했어요');
 }
