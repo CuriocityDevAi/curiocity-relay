@@ -65,10 +65,13 @@ test('응답 0개 — 머리줄도 말풍선 밑도 1차 화면 그대로', asyn
 test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 → ✓ 는 남기기만 한다', async ({ page }) => {
   await open(page);
   photo = await page.locator('#frame-cd').screenshot();
+  const frameTop = () => page.locator('#frame-pos').evaluate((f) => Math.round(f.getBoundingClientRect().top));
+  const top = await frameTop();
   const id = newId();
   okeAdds({ [`bubbles/${id}.json`]: bubble(id), [`replies/${id}/1.json`]: reply(id, 1, { before: '1-before.png', after: '1-after.png' }), [`replies/${id}/1-before.png`]: photo, [`replies/${id}/1-after.png`]: photo });
   await page.evaluate(() => checkUpdates());
   await expect(count(page)).toHaveText('확인해줘 1');
+  expect(await frameTop()).toBe(top); // 앱 화면이 밀리지 않는다
   await shot(page, '1-header');
   await openPanel(page);
   const one = tid(page, 'reply-card', id);

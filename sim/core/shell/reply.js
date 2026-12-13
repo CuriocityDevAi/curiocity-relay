@@ -43,6 +43,7 @@ async function watchReplies() {
     const r = await askInTime('/sim/updates');
     if (!r.ok) throw new Error(r.error);
     if (r.head !== replyNet.head) {
+      checkUpdates(); // 다른 화면도 지금 알게 — 여기서 먼저 받아 두면 셸은 다음 차례까지 모른다
       if (await loadReplies()) replyNet.draw = true;
       replyNet.head = r.head;
     }
