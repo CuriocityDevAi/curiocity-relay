@@ -124,14 +124,46 @@ function issuedChip(x, maxW) {
   return { t: `[${x.id}${name}${tail}]`, c: x.stuck || x.urgentAt ? C.red : C.yellow };
 }
 
-const MET_TXT = '조건 이미 충족 — 오케 갱신 필요';
+const MET_TXT = '풀림 — 발부할 차례';
+
+// ── 손 기록 표시 (M2-1213-AA) ────────────────────────────────────────────────
+// m.hand = { ageMin, hidden } — 오케가 손으로 적은 plan.json 의 나이. 낡으면 내용은 이미 비어 있고 한 줄만 보인다.
+const handTag = (m) => (m.hand ? (m.hand.ageMin == null ? '손 기록 · 나이 모름' : `손 기록 · ${m.hand.ageMin}분 전`) : '');
+const staleLine = (m, what, indent = 2) => paint(`${' '.repeat(indent)}${what}: 낡아서 숨김 — 오케에게 물어볼 것 (${handTag(m)})`, C.yellow);
+
+const KIND_TXT = { human: '사람 조건', text: '글 조건' };
+/** 보유가 기다리는 것 — 기계가 푼 상태가 있으면 그 상태, 사람·글 조건은 적힌 글 그대로. */
+function waitOf(x) {
+  if (!x.cond || x.cond.state === 'none') return x.waiting_for || '';
+  const { state, label, estimated } = x.cond;
+  if (KIND_TXT[state] && /^(사람|글) 조건$/.test(label)) return `${KIND_TXT[state]}: ${x.waiting_for || (x.waiting_on || []).map((c) => c.human).filter(Boolean).join(' · ')}`;
+  return `${label}${estimated ? ' (추정)' : ''}`;
+}
+const metTxt = (x) => (x.cond?.estimated ? '풀림(추정) — 발부할 차례' : MET_TXT);
+
+/** 기다리던 것이 끝난 보유 — 허브 칩에서 빼서 맨 위에 따로. */
+function metLines(m, W) {
+  const met = m.hubs.flatMap((h) => h.held.filter((x) => x.met).map((x) => ({ hub: h.hub, x })));
+  if (!met.length) return [];
+  const flex = W - 1 - 2 - 9 - 24 - 4;
+  const tw = Math.floor(flex * 0.55);
+  return met.map(({ hub, x }) => row([[LABEL[hub] || hub, 9, { c: C.bold }], [metTxt(x), 24, { c: C.green }], [x.title, tw], [x.cond?.label || x.waiting_for || '', flex - tw, { c: C.dim }]]));
+}
+
+/** 보유 N = 풀림 a · 기다림 b · 확인 불가 c · 사람 조건 d · 글 조건 e */
+function heldSummary(m) {
+  const held = m.hubs.flatMap((h) => h.held);
+  const n = (s) => held.filter((x) => (s === 'met' ? x.met : !x.met && (x.cond?.state || 'none') === s)).length;
+  const parts = [['met', '풀림'], ['pending', '기다림'], ['unknown', '확인 불가'], ['human', '사람 조건'], ['text', '글 조건'], ['none', '조건 없음']].map(([s, t]) => [t, n(s)]).filter(([, c]) => c);
+  return paint(`  보유 ${held.length}${parts.length ? ` = ${parts.map(([t, c]) => `${t} ${c}`).join(' · ')}` : ''}  (${handTag(m)})`, C.dim);
+}
 
 /** 오케 보유(발부 전) — 점선 테두리 ┊◌ … ┊. 기다리는 것은 줄이지 않는다. */
 function heldChip(x, maxW) {
   const tail = `${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`;
-  const wait = `${waitTxt(x.waiting_for)}${x.met ? ` · ${MET_TXT}` : ''}`;
+  const wait = waitTxt(waitOf(x));
   const room = Math.max(12, Math.min(34, maxW - displayWidth(wait + tail) - 5));
-  return { t: `┊◌ ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.met ? C.yellow : x.urgent_at ? C.red : C.dim };
+  return { t: `┊◌ ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.urgent_at ? C.red : C.dim };
 }
 
 /** 칩을 폭 w 안에서 이어 붙이고 넘치면 다음 줄. 칩 하나가 한 줄보다 길면 그 칩만 줄바꿈. */
@@ -171,9 +203,10 @@ function runCells(r, W, frame) {
 function hubLines(h, W, frame, { full = false } = {}) {
   const bodyW = W - 1 - BODY_X - 2 - AVG_W;
   const label = row([[LABEL[h.hub] || h.hub, LABEL_W, { c: C.bold }]]);
-  const held = full ? h.held : h.held.slice(0, HELD_MAX);
+  const waiting = h.held.filter((x) => !x.met); // 풀린 것은 metLines 가 맨 위에 따로 보인다
+  const held = full ? waiting : waiting.slice(0, HELD_MAX);
   const chips = [...h.issued.map((x) => issuedChip(x, bodyW)), ...held.map((x) => heldChip(x, bodyW))];
-  if (h.held.length > held.length) chips.push({ t: `+${h.held.length - held.length}`, c: C.dim });
+  if (waiting.length > held.length) chips.push({ t: `+${waiting.length - held.length}`, c: C.dim });
   const body = chips.length ? flow(chips, bodyW) : [paint('—', C.dim)];
   const avg = HUBS.includes(h.hub) ? padStartWidth(h.avgMin != null ? fmtDuration(h.avgMin) : '-', AVG_W) : '';
   const out = body.map((b, i) => (i === 0
@@ -195,7 +228,7 @@ function headLines(m, W) {
   const n = { run: m.hubs.filter((h) => h.running).length, held: m.hubs.reduce((s, h) => s + h.held.length, 0), todo: m.plan.kyu_todo.length, bad: m.problems.length };
   const parts = [
     paint(`tower v${m.version}`, C.bold), m.timeHM,
-    paint(`●진행 ${n.run}`, n.run ? C.green : C.dim), paint(`◌오케 보유 ${n.held}`, n.held ? C.cyan : C.dim),
+    paint(`●진행 ${n.run}`, n.run ? C.green : C.dim), paint(`◌오케 보유 ${m.hand?.hidden ? '?' : n.held}`, n.held ? C.cyan : C.dim),
     paint(`◆Kyu 할 일 ${n.todo}`, n.todo ? C.yellow : C.dim), paint(`■문제 ${n.bad}`, n.bad ? C.red : C.dim), m.runnerStr,
   ];
   for (const d of m.deviceLines || []) parts.push(paint(d.text, d.stale ? C.red : C.dim)); // M2-1212-I: "R0 = iMac 1분 전 · 메모리 …"
@@ -216,8 +249,9 @@ function headLines(m, W) {
 
 function basisLine(m) {
   const b = m.plan.basis;
+  if (m.hand?.hidden) return `  기준: 낡아서 숨김 — 오케에게 물어볼 것 (${handTag(m)})`;
   if (!b) return `  기준: (오케 계획 없음 — ledger/plan.json)`;
-  return `  기준: ${b.text} — Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`;
+  return `  기준${m.hand ? `(${handTag(m)})` : ''}: ${b.text} — Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`;
 }
 
 const problemWhatW = (W) => W - 1 - 2 - 2 - 14 - 11 - 7 - 2 * 4;
@@ -237,14 +271,30 @@ function problemLines(m, W) {
   return out;
 }
 
+/** 계산이 못 본 부분을 "없음" 으로 보이지 않게. */
+function todoNotes(m) {
+  return [
+    ...(m.todoPrUnknown ? [paint(`  머지된 PR 의 확인 항목: ${m.todoPrUnknown}`, C.yellow)] : []),
+    ...(m.hand?.hidden ? [staleLine(m, '오케가 손으로 적은 할 일')] : []),
+  ];
+}
+
+/** 제목 옆 — 계산 a · 손 기록 b(N분 전) */
+function todoTitle(m) {
+  const hand = m.plan.kyu_todo.filter((t) => t.src === '손 기록').length;
+  const calc = m.plan.kyu_todo.filter((t) => t.src === '계산').length;
+  return `Kyu 할 일 (${m.plan.kyu_todo.length})${m.hand ? ` · 계산 ${calc}${hand ? ` · ${handTag(m).replace('손 기록', `손 기록 ${hand}`)}` : ''}` : ''}`;
+}
+
 function todoLines(m, W) {
   const list = m.plan.kyu_todo;
-  if (!list.length) return [paint('  없음 — Kyu 가 막고 있는 일 없음', C.dim)];
+  const notes = todoNotes(m);
+  if (!list.length) return notes.length ? notes : [paint('  없음 — Kyu 가 막고 있는 일 없음', C.dim)];
   const flex = W - 1 - 2 - 6 - 4;
   const tw = Math.floor(flex * 0.45);
-  const out = list.slice(0, TODO_MAX).map((t) => row([[todoIcon(t), 6, { c: C.yellow }], [t.title, tw], [t.how || t.what || '', flex - tw, { c: C.dim }]]));
+  const out = list.slice(0, TODO_MAX).map((t) => row([[todoIcon(t), 6, { c: C.yellow }], [`${t.src === '손 기록' ? '(손 기록) ' : ''}${t.title}`, tw], [t.how || t.what || '', flex - tw, { c: C.dim }]]));
   if (list.length > TODO_MAX) out.push(paint(`  +${list.length - TODO_MAX}  (Enter 로 모두 보기)`, C.dim));
-  return out;
+  return [...out, ...notes];
 }
 
 /** 변경의 일감 이름 — ID 면 쉬운 이름을 붙인다. */
@@ -252,6 +302,14 @@ const itemName = (m, item) => (m.titles?.get(item) ? `${item} ${m.titles.get(ite
 
 const recentChanges = (m) => m.plan.changes.filter((c) => m.nowMs - Date.parse(c.at) < CHANGES_WINDOW_MS)
   .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+/** 손으로 적은 줄이 몇 개 섞였나 — 나머지는 queue 커밋에서 계산. */
+function changesTag(m) {
+  if (!m.hand) return '';
+  if (m.hand.hidden) return ' · 발부만 계산 · 손으로 적은 순서 이동은 낡아서 숨김';
+  const hand = recentChanges(m).filter((c) => !c.auto).length;
+  return hand ? ` · ${handTag(m).replace('손 기록', `손 기록 ${hand}`)}` : '';
+}
 
 function changeLines(m, W) {
   const list = recentChanges(m);
@@ -285,9 +343,9 @@ export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = 
     const basis = padEndWidth(truncateWidth(basisLine(m), W - 1), W - 1);
     lines.push(sel === 'head' ? paint(basis, BAND) : paint(basis, C.dim));
     if (m.problems.length) lines.push(title(`문제 (${m.problems.length})`, W, sel === 'problems'), ...problemLines(m, W));
-    lines.push(title(`Kyu 할 일 (${m.plan.kyu_todo.length})`, W, sel === 'todo'), ...todoLines(m, W));
-    lines.push(title(hubTitle(m), W, sel === 'hubs', '평균대기'), ...m.hubs.flatMap((h) => hubLines(h, W, frame)));
-    lines.push(title(ch.length ? `바뀐 순서 (${recentChanges(m).length})` : '바뀐 순서 (하루 안에 움직인 일감 없음)', W, sel === 'changes'), ...ch);
+    lines.push(title(todoTitle(m), W, sel === 'todo'), ...todoLines(m, W));
+    lines.push(title(hubTitle(m), W, sel === 'hubs', '평균대기'), ...(m.hand ? [m.hand.hidden ? staleLine(m, '오케 보유') : heldSummary(m)] : []), ...metLines(m, W), ...m.hubs.flatMap((h) => hubLines(h, W, frame)));
+    lines.push(title(ch.length ? `바뀐 순서 (${recentChanges(m).length})${changesTag(m)}` : '바뀐 순서 (하루 안에 움직인 일감 없음)', W, sel === 'changes'), ...ch);
     lines.push(title(ciTitle, W, sel === 'ci'), ...(ciFolded ? [] : ci.slice(1)));
     lines.push(title(archiveTitle(m), W, sel === 'archive'));
     if (notice) lines.push(paint(`  ${notice}`, C.green));
@@ -307,8 +365,9 @@ const field = (name, text, W, c = '') => {
 
 function headDetail(m, W) {
   const b = m.plan.basis;
-  const out = [title('지금 기준', W, true)];
-  if (b) out.push(...para(b.text, W, 2), ...para(`Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`, W, 2, C.dim), paint(`  오케 계획 갱신 ${fmtMD(m.plan.updated_at)} ${fmtHM(m.plan.updated_at)}`, C.dim));
+  const out = [title(`지금 기준${m.hand ? ` (${handTag(m)})` : ''}`, W, true)];
+  if (m.hand?.hidden) out.push(staleLine(m, '기준'));
+  else if (b) out.push(...para(b.text, W, 2), ...para(`Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`, W, 2, C.dim), paint(`  오케 계획 갱신 ${fmtMD(m.plan.updated_at)} ${fmtHM(m.plan.updated_at)}`, C.dim));
   else out.push('  오케 계획 없음 (ledger/plan.json)');
   if (m.planStaleMin != null) out.push(paint(`  마지막 발부(${fmtMD(m.queueAt)} ${fmtHM(m.queueAt)}) 뒤로 계획을 안 고침 — ${m.planStaleMin}분째`, C.yellow));
   return out;
@@ -323,21 +382,22 @@ function problemsDetail(m, W) {
 }
 
 function todoDetail(m, W) {
-  const out = [title(`Kyu 할 일 (${m.plan.kyu_todo.length}) — Kyu 가 안 하면 멈춘 것만`, W, true)];
+  const out = [title(`${todoTitle(m)} — Kyu 가 안 하면 멈춘 것만`, W, true), ...todoNotes(m)];
   m.plan.kyu_todo.forEach((t, i) => {
     out.push('', row([[String(i + 1), 2, { right: true }], [todoIcon(t), 6, { c: C.yellow }], [t.title, W - 1 - 2 - 12, { c: C.bold }]]));
+    if (t.src) out.push(...field('출처', t.src === '손 기록' ? handTag(m) || t.src : '계산 (PR 본문 · kyu-events.jsonl)', W));
     out.push(...field('무엇을', t.what, W));
     if (t.status) out.push(...field('결과·상태', t.status, W));
     out.push(...field('할 일', t.how, W));
     if (t.req_ids?.length) out.push(...field('요구', t.req_ids.join(' '), W));
     out.push(...field('Kyu 원문', t.kyu_quote ? `"${t.kyu_quote}"` : '—', W));
   });
-  if (!m.plan.kyu_todo.length) out.push('  없음');
+  if (!m.plan.kyu_todo.length && !todoNotes(m).length) out.push('  없음');
   return out;
 }
 
 function hubsDetail(m, W, frame) {
-  const out = [title(`${hubTitle(m)} — 실행 순서 전부`, W, true)];
+  const out = [title(`${hubTitle(m)} — 실행 순서 전부`, W, true), ...(m.hand ? [m.hand.hidden ? staleLine(m, '오케 보유') : heldSummary(m)] : [])];
   const flex = W - 1 - 2 - 2 - 9 - 12 - 8 - 8;
   for (const h of m.hubs) {
     out.push('', paint(`  ${LABEL[h.hub] || h.hub}`, C.bold));
@@ -352,7 +412,8 @@ function hubsDetail(m, W, frame) {
     for (const x of h.held) {
       out.push(line('◌ 보유', x.id || '—', `${x.title}${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`, x.expected_min, C.cyan));
       if (x.waiting_for) out.push(...field('기다림', `⟵ ${x.waiting_for}`, W));
-      if (x.met) out.push(...field('', MET_TXT, W, C.yellow));
+      if (x.cond && x.cond.state !== 'none') out.push(...field('지금', `${x.met ? `${metTxt(x)} · ` : ''}${x.cond.label}${x.cond.estimated ? ' (글에서 추정)' : ''}`, W, x.met ? C.green : ''));
+      else if (x.met) out.push(...field('', MET_TXT, W, C.green));
       if (x.req_ids.length) out.push(...field('요구', x.req_ids.join(' '), W));
       if (x.kyu_quote) out.push(...field('Kyu 원문', `"${x.kyu_quote}"`, W));
     }
@@ -390,6 +451,7 @@ function changesDetail(m, W) {
 
 const ciDetail = (m, W, frame) => {
   const d = { ...m.ciData, spinnerFrame: frame, terminalWidth: W };
+  if (m.ciLogLeak) return [...renderCiQueueLines(d), paint('  오늘 통계: CI 기록이 빠져서 숨김', C.yellow)];
   return [...renderCiQueueLines(d), ...renderCiTodayLines(d)];
 };
 

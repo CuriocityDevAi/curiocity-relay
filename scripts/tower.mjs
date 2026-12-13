@@ -61,7 +61,11 @@ import { collectReqsData, renderUnifiedReqRow, SPINNER_WAIT_STEPS } from './watc
 import { appendRequest, applyRequests, applyRequestsToFile, makeRequest, parseExpectedMin, readPlan, readRequests } from './watch/plan.mjs';
 import { memLine, sampleGroupRss } from './watch/mem-watch.mjs';
 import { driftProblem } from './watch/plan-drift-core.mjs';
-import { hideClosedTodos, markMetConditions, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote } from './watch/plan-freshness.mjs';
+import { handAgeMin, hideClosedTodos, hideStaleHand, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote, trustChangeTimes } from './watch/plan-freshness.mjs';
+// v1.54 (M2-1213-AA): 보유 조건 · Kyu 할 일을 계산 · 낡은 손 기록 숨김.
+import { PR_TRUST_MIN, heldPrRefs, resolveHeld, reviewsByPr } from './watch/held-conditions.mjs';
+import { computeKyuTodo } from './watch/kyu-todo.mjs';
+import { getPrTruth, refreshPrTruth } from './watch/pr-truth.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
@@ -70,7 +74,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.53';
+const CI_WATCH_VERSION = '1.54';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1039,16 +1043,28 @@ async function getLastCiByRepo(dateStr) {
     }
     // GH 가 더 최신이면 GH 사용
     if (ghTime && (!jsonlTime || ghTime > jsonlTime)) {
-      return { repo, completed_at: ghTime, conclusion: run.conclusion, workflow: run.workflowName || run.name, job: null, pr: null };
+      return { repo, completed_at: ghTime, conclusion: run.conclusion, workflow: run.workflowName || run.name, job: null, pr: null, as_of_ms: lastCiGhCache.get(repo)?.fetchedAt };
     }
     // JSONL 이 더 최신이거나 동일
     return { repo, completed_at: jsonlTime, conclusion: r.conclusion, workflow: r.workflow, job: r.job, pr: r.pr };
   }));
 }
 
+/**
+ * 오늘 CI 기록 파일(status/ci/<날짜>.jsonl)이 빠졌나 — GitHub 가 아는 오늘 마지막 완료가 파일의 마지막보다 30분 넘게 새것이면 true.
+ * 12-13: 러너가 pull 하며 기록 줄을 되돌려 "오늘 처리 2건 · 평균대기 0s" 로 보였다(감사 #5). 그런 숫자는 보이지 않는다.
+ */
+export function ciLogLeaking(jsonlLastIsos, ghLastIsos, dateStr) {
+  const last = (l) => Math.max(0, ...l.map((t) => Date.parse(t) || 0));
+  const gh = last(ghLastIsos.filter((t) => t && getWibDateStr(new Date(t)) === dateStr));
+  return gh > 0 && gh - last(jsonlLastIsos) > 30 * 60_000;
+}
+
 // --- CI 요약 경보: 멈춤 의심 · playwright 건너뜀 ---
 
-export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr) {
+// M2-1213-AA: ① "마지막 완료 N분 전" 의 N 은 GitHub 를 조회한 시각까지만 센다 — 켜 두기만 한 화면에서 조회는 안 하고 분만 늘던 거짓 경보.
+//             ② 러너가 지금 잡을 돌리고 있으면(running) 멈춤이 아니라 줄이 밀린 것 — 12-13 감사 #10.
+export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running = false } = {}) {
   const alerts = [];
   const heavyQueued = allJson?.ci?.data?.heavy?.queued || 0;
   const lightQueued = allJson?.ci?.data?.light?.queued || 0;
@@ -1060,10 +1076,10 @@ export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr) {
     (allJson?.ci?.data?.cloud_in_progress?.length || 0) > 0;
 
   // CI 멈춤: 활성 잡이 있는데 마지막 완료가 30분+ 이상 전
-  if (anyActive && lastCiByRepo.length > 0) {
+  if (!running && anyActive && lastCiByRepo.length > 0) {
     const completedMins = lastCiByRepo
       .filter(x => x.completed_at)
-      .map(x => Math.round((Date.now() - new Date(x.completed_at).getTime()) / 60_000));
+      .map(x => Math.round(((x.as_of_ms ?? Date.now()) - new Date(x.completed_at).getTime()) / 60_000));
     const minSinceCompleted = completedMins.length ? Math.min(...completedMins) : null;
     if (minSinceCompleted !== null && minSinceCompleted > 30) {
       alerts.push({ type: 'ci_stall', msg: `CI 멈춤 의심 (마지막 완료 ${minSinceCompleted}분 전)`, detail: `CI 멈춤 의심 (마지막 완료 ${minSinceCompleted}분 전)` });
@@ -1071,7 +1087,8 @@ export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr) {
   }
   // CI 멈춤: 큐 대기 30분+
   if (worstQueueMin >= 30) {
-    alerts.push({ type: 'ci_stall_queue', msg: `CI 멈춤 의심 (대기 ${worstQueueMin}분)`, detail: `CI 멈춤 의심 (대기 ${worstQueueMin}분)` });
+    const msg = running ? `CI 줄 밀림 — 러너는 도는 중 (가장 오래 기다린 것 ${worstQueueMin}분)` : `CI 멈춤 의심 (대기 ${worstQueueMin}분)`;
+    alerts.push({ type: 'ci_stall_queue', msg, detail: msg, ...(running ? { severity: 'yellow' } : {}) });
   }
 
   // playwright 건너뜀 → dim 안내
@@ -1811,6 +1828,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
       : (allRunnersIdle ? GH_IDLE_REFRESH_MS : GH_QUEUE_REFRESH_MS))
     : 0;
 
+  let prRefresh = null; // M2-1213-AA: 보유 PR · 머지된 제품 PR — 같은 때에 조회 1번
   if (!offline && (ghIgnoreCache || ghDataFetchedAt === 0 || (ghInterval > 0 && Date.now() - ghDataFetchedAt > ghInterval))) {
     if (ghIgnoreCache) { lastCiGhCache.clear(); busyPrPromptCache.clear(); }
     ghIgnoreCache = false;
@@ -1820,6 +1838,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
       ghDataFetchedAt = Date.now();
     } catch {}
     checkRateLimit().catch(() => {});
+    prRefresh = refreshPrTruth(heldPrRefs(readPlan(REPO_ROOT).plan));
   }
 
   // GH 캐시 나이 문자열 (회색 표시용)
@@ -1988,7 +2007,9 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   const ciAlerts = computeCiAlerts(runState);
 
   const lastCiByRepo = offline ? [] : await getLastCiByRepo(dateStr).catch(() => []);
-  const ciSummaryAlerts = computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr);
+  // 60분 넘게 같은 잡이면 그것이 멈춘 것일 수 있으므로 '도는 중' 으로 치지 않는다
+  const ciRunning = [...runState.heavy.inProgress, ...runState.light.inProgress].some(j => j.source && (j.running_min ?? 0) < 60);
+  const ciSummaryAlerts = computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running: ciRunning });
   const todayStats = allJson?.ci?.data?.today || null;
   const cloudTodayCount = allJson?.ci?.data?.cloud_today ?? null;
   const poolWaitStats = buildPoolWaitStats(dateStr);
@@ -2122,6 +2143,8 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     }
   } catch { promptsByReqId = new Map(); allPromptEntries = []; }
 
+  if (prRefresh) await prRefresh;
+
   return {
     allJson: renderAllJson,
     runState,
@@ -2140,6 +2163,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     cloudTodayCount,
     cloudLimit,
     lastCiByRepo,
+    ciLogLeak: ciLogLeaking(Object.values(readLastCiFromJsonl(dateStr)).map(r => r.completed_at), lastCiByRepo.map(r => r.completed_at), dateStr),
     countdownSec: Math.round(ghInterval / 1000),
     hubReportStatus: computeHubReportStatus(allJson),
     hubPending,
@@ -2217,9 +2241,14 @@ function buildV4Model(data) {
   const facts = readRelayFacts(REPO_ROOT);
   const claims = new Map((getGhTruth().claims || []).map(c => [c.id, c]));
   const isDone = id => (claims.get(id) || readClaimFile(id))?.state === 'done';
-  let plan = mergeQueueAdds(applyRequests(basePlan, readRequests()), facts.queueAdds);
+  // 손 기록(plan.json)이 낡았으면 내용을 비운 뒤, Kyu 의 p·x 요청과 queue 에서 계산한 줄을 얹는다.
+  const handAge = handAgeMin(basePlan, facts.planAt, nowMs);
+  const { plan: handPlan, hidden: handHidden } = hideStaleHand(basePlan, handAge);
+  let plan = trustChangeTimes(mergeQueueAdds(applyRequests(handPlan, readRequests()), facts.queueAdds), facts.queueAdds, nowMs);
   plan = hideClosedTodos(plan, data.reqsData?.reqs || []);
-  plan = markMetConditions(plan, { isDone, mergedIds: facts.mergedIds });
+  const pr = getPrTruth();
+  const prAgeMin = pr.atMs ? Math.floor((nowMs - pr.atMs) / 60_000) : null;
+  plan.kyu_todo = computeKyuTodo({ events: facts.kyuEvents.events, merged: pr.merged, handTodo: plan.kyu_todo, nowMs });
 
   const queueIds = new Set();
   const running = {};
@@ -2241,11 +2270,17 @@ function buildV4Model(data) {
     }
     issued[hub] = readIssued(hub, id, nowMs);
   }
+  const mergedIds = new Set([...facts.mergedIds, ...(pr.merged || []).flatMap(p => p.title.match(/[A-Z]\d-\d{4}-[A-Z]+/g) || [])]);
+  const live = [...QUEUE_HUBS.flatMap(h => (running[h] ? [{ ...running[h], running: true }] : [])), ...QUEUE_HUBS.flatMap(h => issued[h])];
+  plan = resolveHeld(plan, {
+    nowMs, prAtMs: pr.atMs, prs: pr.prs, mergedIds, reviews: reviewsByPr(live),
+    taskState: id => (isDone(id) ? 'done' : (claims.get(id) || readClaimFile(id))?.state || (queueIds.has(id) ? 'queued' : null)),
+  });
   const hubs = buildHubs({ plan, running, issued, queueIds, waitStats: data.hubWaitStats || {}, nowMs });
 
   const promptsByReqId = data.promptsByReqId instanceof Map ? data.promptsByReqId : new Map();
   const inProgressReqIds = new Set([...promptsByReqId].filter(([, ps]) => ps.some(p => p.claimState === 'started' && !p.isDone)).map(([id]) => id));
-  const archive = buildArchive({ reqs: data.reqsData?.reqs || [], audit: readAudit(REPO_ROOT), plan, inProgressReqIds, nowMs });
+  const archive = buildArchive({ reqs: data.reqsData?.reqs || [], audit: readAudit(REPO_ROOT), plan: { ...plan, held: [...plan.held, ...basePlan.held] }, inProgressReqIds, nowMs });
 
   // 주의 구역을 없앤 대신 문제는 머리 ■문제 N → 상세 화면에 모은다.
   const update = runnerUpdateNote(data.airJudge?.version, facts, Object.keys(running).length > 0);
@@ -2253,8 +2288,11 @@ function buildV4Model(data) {
     ...(update?.blocked ? [{ msg: `러너 새 버전 ${facts.runner.version} 설치가 시험 실패로 막힘 — ${update.blocked.test}`, where: 'Air 러너', atMs: update.blocked.atMs, level: 'red' }] : []),
     ...[...(data.runnerAlerts || []), ...(data.ciAlerts || [])].map(toProblem),
     ...hubs.filter(h => h.issued.some(x => x.stuck)).map(h => ({ msg: `${h.hub} 비어 있는데 발부된 일감을 안 가져감 — 러너 확인`, where: `${h.hub} 허브`, level: 'red' })),
-    ...errors.map(e => ({ msg: `오케 계획 파일: ${e}`, where: 'plan.json', level: 'yellow' })),
+    // 꼴 오류는 몇 건이든 한 줄 — 해당 항목은 readPlan 이 이미 화면에서 뺐다
+    ...(errors.length ? [{ msg: `오케 계획 파일 꼴 오류 ${errors.length}건${basePlan.invalidCount ? ` · 항목 ${basePlan.invalidCount}개 숨김` : ''} — ${errors[0]}`, where: 'plan.json', level: 'yellow' }] : []),
+    ...(facts.kyuEvents.bad.length ? [{ msg: `kyu-events.jsonl 못 읽은 줄 ${facts.kyuEvents.bad.length}개 — ${facts.kyuEvents.bad.slice(0, 5).join(', ')}번째 줄`, where: 'kyu-events', level: 'yellow' }] : []),
     ...(driftProblem(data.planDrift, nowMs) ? [driftProblem(data.planDrift, nowMs)] : []), // 계획 어긋남 N (M1-1212-H)
+    ...(data.ciLogLeak ? [{ msg: '오늘 CI 기록이 빠짐(GitHub 보다 30분 넘게 뒤처짐) — 오늘 처리 · 평균대기 숫자를 숨김', where: 'CI', level: 'yellow' }] : []),
     ...(data.reqsData?.ok === false ? [{ msg: `요구 ${data.reqsData.reason}`, where: '요구 원장', level: 'yellow' }] : []),
     ...[...new Set((data.pipelinePrompts || []).map(c => c.unregisteredRepo).filter(Boolean))].map(n => ({ msg: `미등록 리포 ${n} — runner-config.json ci_watch.search_repos 에 추가 필요`, where: 'runner-config', level: 'yellow' })),
   ];
@@ -2277,12 +2315,15 @@ function buildV4Model(data) {
   return {
     nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr, deviceLines: data.deviceLines || [],
     sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
-    planStaleMin: planStaleMin(plan, facts.queueAt, nowMs), queueAt: facts.queueAt,
+    hand: { ageMin: handAge, hidden: handHidden },
+    todoPrUnknown: !pr.merged ? 'GitHub 확인 불가 — r 로 새로' : prAgeMin > PR_TRUST_MIN ? `${prAgeMin}분 전 조회 — r 로 새로` : null,
+    planStaleMin: planStaleMin({ updated_at: facts.planAt || basePlan.updated_at }, facts.queueAt, nowMs), queueAt: facts.queueAt,
     // all.json 자체가 없으면 줄 없음(다른 줄이 알림) · 있는데 메모리 값이 없거나 낡았으면 "메모리 읽기 실패"
     mem: data.allJson ? memLine(data.allJson.mem, {
       peak: data.allJson.mem_peak_today, parts: data.localAir ? sampleGroupRss() : [], refMs: Date.parse(data.allJson.at) || null,
     }) : null,
-    plan, hubs, archive, problems, titles, promptsByReqId, ciData: data,
+    plan, hubs, archive, problems, titles, promptsByReqId,
+    ciLogLeak: data.ciLogLeak, ciData: data.ciLogLeak ? { ...data, poolWaitStats: {}, todayStats: null, todayMachineStats: null } : data,
   };
 }
 

@@ -1,0 +1,47 @@
+// scripts/watch/pr-truth.mjs  M2-1213-AA — 보유가 기다리는 PR 상태 + 최근 머지된 제품 PR 본문 (GitHub 조회 1번)
+//
+// 부르는 때는 tower 의 다른 GitHub 조회와 같다(켤 때 · r 키). 실패하면 옛 값을 지키고 나이를 그대로 둔다 → 화면이 "확인 불가".
+
+import { execFile } from 'node:child_process';
+import { PR_REPOS } from './held-conditions.mjs';
+
+const OWNER = 'CuriocityDevAi';
+const PRODUCT = ['storeport', 'fork'];
+
+export function buildPrQuery(refs) {
+  const one = refs.map((r, i) => {
+    const [repo, n] = r.split('#');
+    return `p${i}: repository(owner:"${OWNER}",name:"${PR_REPOS[repo]}"){pullRequest(number:${Number(n)}){state commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}`;
+  });
+  const merged = PRODUCT.map((k) => `m_${k}: repository(owner:"${OWNER}",name:"${PR_REPOS[k]}"){pullRequests(states:MERGED,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body mergedAt}}}`);
+  return `query{${[...one, ...merged].join(' ')}}`;
+}
+
+/** 응답 → { prs: Map, merged: [] } · 머지 목록을 못 받았으면 null(= 모름). */
+export function parsePrResponse(json, refs) {
+  const d = json?.data;
+  if (!d || PRODUCT.some((k) => !Array.isArray(d[`m_${k}`]?.pullRequests?.nodes))) return null;
+  const prs = new Map();
+  refs.forEach((r, i) => {
+    const p = d[`p${i}`]?.pullRequest;
+    if (p) prs.set(r, { state: p.state, ci: p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state || null });
+  });
+  const merged = PRODUCT.flatMap((k) => d[`m_${k}`].pullRequests.nodes.map((n) => ({ ref: `${k}#${n.number}`, title: n.title, body: n.body, mergedAt: n.mergedAt })));
+  return { prs, merged };
+}
+
+// 없는 번호가 섞이면 gh 는 실패 코드로 끝나지만 나머지 답은 stdout 에 있다 → 읽을 수 있으면 쓴다.
+const ghGraphql = (query) => new Promise((res) => {
+  execFile('gh', ['api', 'graphql', '-f', `query=${query}`], { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (_err, stdout) => {
+    try { res(JSON.parse(stdout)); } catch { res(null); }
+  });
+});
+
+let _last = { prs: new Map(), merged: null, atMs: null, ok: null };
+export const getPrTruth = () => _last;
+
+export async function refreshPrTruth(refs, { query = ghGraphql, nowMs = Date.now } = {}) {
+  const r = parsePrResponse(await query(buildPrQuery(refs)).catch(() => null), refs);
+  _last = r ? { ...r, atMs: nowMs(), ok: true } : { ..._last, ok: false };
+  return _last;
+}
