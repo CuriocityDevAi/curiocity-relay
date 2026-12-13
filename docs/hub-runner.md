@@ -384,6 +384,7 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
   - 생성 직후 몇 초간 `gh issue list` 가 새 이슈를 못 보여줌(실측) → 만든 번호를 `~/.peer-watch/<key>.json` 에 기억해 `gh issue view` 로도 확인.
 - **기록**: 상태가 바뀔 때만 `status/alerts/peer-watch.jsonl` 1줄 → main 에 `chore(peer-watch): …` 커밋 (전용 clone 에서 fetch·reset·append·push · 최대 3회).
 - **설치**: iMac 은 `health.sh` 갱신만(판정 스크립트는 relay clone 의 main 최신을 씀 · node 필요). Air 는 `bash scripts/peer-watch-install.sh` (전용 clone `~/.peer-watch-relay` · 로그 `~/.hub-runner/peer-watch.log` · `--status` / `--uninstall`).
+  - (M0-1213-A) 설치 스크립트가 전용 clone 에 `http.lowSpeedLimit=1` · `http.lowSpeedTime=20` 을 넣는다 — 답 없는 연결에 `git fetch` 가 매달리면 launchd 가 다음 실행을 전부 건너뛰기 때문. **이미 설치된 기기에는 다음 설치 때 들어간다.** 바로 넣으려면 Air 에서: `git -C ~/.peer-watch-relay config http.lowSpeedLimit 1 && git -C ~/.peer-watch-relay config http.lowSpeedTime 20`
 - **폰 알림(텔레그램 · M1-1211-H)**: 폰 GitHub 앱은 새 이슈 푸시를 안 보내고, 이슈 생성 계정 = 폰 앱 계정이라 자기 활동 알림도 없음 → 이슈는 기록용, 폰 알림은 텔레그램 봇. 나중에 같은 봇을 Claude Code Channels 대화에도 쓸 예정.
   - 설정 = 각 기기의 `~/.peer-watch/telegram.env` (`TELEGRAM_BOT_TOKEN=` · `TELEGRAM_CHAT_ID=` 두 줄 · 권한 600). 토큰이나 chat id 가 없으면 발송만 생략. **값은 리포·로그·커밋·PR 에 쓰지 말 것**(공개 리포 · 토큰을 아는 사람은 봇을 마음대로 씀).
   - alert → `[경보] <대상> 30분 무응답` + 마지막 보고 시각(WIB) + 이슈 링크 · recover → `[복구] <대상>` + 같은 두 줄 · hold 는 발송 안 함 · 시험 모드는 앞에 `[시험]`.

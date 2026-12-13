@@ -70,7 +70,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.52';
+const CI_WATCH_VERSION = '1.53';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -2278,7 +2278,10 @@ function buildV4Model(data) {
     nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr, deviceLines: data.deviceLines || [],
     sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
     planStaleMin: planStaleMin(plan, facts.queueAt, nowMs), queueAt: facts.queueAt,
-    mem: memLine(data.allJson?.mem, { peak: data.allJson?.mem_peak_today, parts: data.localAir ? sampleGroupRss() : [] }),
+    // all.json 자체가 없으면 줄 없음(다른 줄이 알림) · 있는데 메모리 값이 없거나 낡았으면 "메모리 읽기 실패"
+    mem: data.allJson ? memLine(data.allJson.mem, {
+      peak: data.allJson.mem_peak_today, parts: data.localAir ? sampleGroupRss() : [], refMs: Date.parse(data.allJson.at) || null,
+    }) : null,
     plan, hubs, archive, problems, titles, promptsByReqId, ciData: data,
   };
 }

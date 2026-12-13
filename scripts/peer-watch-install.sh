@@ -16,7 +16,7 @@ case "${1:-}" in
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
     rm -f "$PLIST"; echo "peer-watch 제거됨 (clone $CLONE 은 남김)"; exit 0 ;;
   --status)
-    launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E "state =|last exit code|run interval" || echo "미설치"
+    launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E "state =|last exit code|run interval" || echo "미설치 (iMac 에서는 정상 — 이 줄은 Air→iMac 감시만 봅니다)"
     tail -6 "$LOG" 2>/dev/null || true
     # 토큰·chat id 값은 출력 금지 — 줄에 값이 있는지만 본다
     has() { grep -Eq "^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" "$HOME/.peer-watch/telegram.env" 2>/dev/null; }
@@ -30,6 +30,9 @@ if [ ! -d "$CLONE/.git" ]; then
   git clone -q --depth=1 https://github.com/CuriocityDevAi/curiocity-relay.git "$CLONE"
 fi
 git -C "$CLONE" config credential.helper "!$(command -v gh) auth git-credential"
+# 답 없는 연결에 매달리면 launchd 가 다음 실행을 전부 건너뛴다(경보가 통째로 멈춤) → 20초 동안 1바이트/초도 안 오면 끊는다 (M0-1213-A)
+git -C "$CLONE" config http.lowSpeedLimit 1
+git -C "$CLONE" config http.lowSpeedTime 20
 git -C "$CLONE" fetch -q --depth=1 origin main && git -C "$CLONE" reset -q --hard origin/main
 [ -f "$CLONE/scripts/peer-watch.mjs" ] || { echo "main 에 scripts/peer-watch.mjs 없음 — PR 머지 후 다시 실행"; exit 1; }
 /opt/homebrew/bin/node "$CLONE/scripts/peer-watch.mjs" --selftest

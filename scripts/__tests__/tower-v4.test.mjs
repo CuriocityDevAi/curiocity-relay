@@ -463,26 +463,27 @@ describe('낡은 계획 감지 (M1-1212-G)', () => {
 
 // M1-1212-H — Air 메모리 한 줄 · 계획 어긋남 문제 줄
 describe('Air 메모리 한 줄 (M1-1212-H)', () => {
-  const MEM = (o) => ({ total_gb: 16, used_gb: 12.5, swap_used_gb: 0, pressure: 'normal', ...o });
-  const lineOf = (mem, W = 130) => renderMain(model({ extra: { mem: memLine(mem, { peak: { used_gb: 12.6 }, parts: [{ name: '설계심', mb: 2048 }] }) } }), { W });
+  const MEM = (o) => ({ total_gb: 16, used_gb: 6.9, used_with_cache_gb: 11.1, swap_used_gb: 0, pressure: 'normal', ...o });
+  const lineOf = (mem, W = 130) => renderMain(model({ extra: { mem: memLine(mem, { peak: { used_gb: 9.6 }, parts: [{ name: '설계심', mb: 2048 }] }) } }), { W });
   it('머리 바로 아래 한 줄 · 폭 112/130/160 모두 잘리지 않음', () => {
     for (const W of WIDTHS) {
       const ls = lineOf(MEM({}), W);
       const i = ls.findIndex((l) => stripAnsi(l).includes('Air 메모리'));
       assert.ok(i > 0 && i < 6, `W=${W} 위치 ${i}`);
-      assert.match(stripAnsi(ls[i]), /Air 메모리 12\.5\/16GB · 압박 normal · 스왑 0GB · 오늘 최고 12\.6GB · 설계심 2G/);
+      assert.match(stripAnsi(ls[i]), /Air 메모리 실사용 6\.9\/16GB \(캐시 포함 11\.1\) · 압박 normal · 스왑 0GB · 오늘 최고 9\.6GB · 설계심 2G/);
       assert.ok(displayWidth(ls[i]) < W);
     }
   });
-  it('색: 정상=흐림 · 노랑(warn/사용90%+) · 빨강(critical/스왑1GB+)', () => {
+  it('색: 정상=흐림(사용량이 높아도) · 노랑(warn/스왑0.5GB+/읽기 실패) · 빨강(critical)', () => {
     const color = (mem) => lineOf(mem).find((l) => stripAnsi(l).includes('Air 메모리'));
     assert.doesNotMatch(color(MEM({})), /\x1b\[3[13]m/);
     assert.match(color(MEM({ pressure: 'warn' })), /\x1b\[33m/);
-    assert.match(color(MEM({ used_gb: 14.6 })), /\x1b\[33m/);
-    assert.match(color(MEM({ swap_used_gb: 1.3 })), /\x1b\[31m/);
+    assert.doesNotMatch(color(MEM({ used_gb: 15.9 })), /\x1b\[3[13]m/);
+    assert.match(color(MEM({ swap_used_gb: 1.3 })), /\x1b\[33m/);
+    assert.match(color(MEM({ pressure: null })), /\x1b\[33m.*메모리 읽기 실패/);
     assert.match(color(MEM({ pressure: 'critical' })), /\x1b\[31m/);
   });
-  it('mem 이 없으면(all.json 없음) 줄이 안 생김', () => {
+  it('all.json 이 없으면(model.mem 없음) 줄이 안 생김', () => {
     assert.equal(renderMain(model(), { W: 130 }).some((l) => stripAnsi(l).includes('Air 메모리')), false);
   });
   it('계획 어긋남 N 이 문제 섹션에 노랑으로 표시', () => {

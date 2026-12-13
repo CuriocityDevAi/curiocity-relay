@@ -17,8 +17,10 @@
 //     TELEGRAM_CHAT_ID=...
 // 러너 설치 막힘(M1-1212-G): Air(--target imac)에서 --repo-dir 의 events/runner-selfupdate-blocked-* 를 같이 보고
 //   새 막힘이면 텔레그램 1건(같은 시험·같은 버전은 하루 1번). 러너가 아니라 여기서 보내는 이유 = 막힌 러너는 옛 코드라서.
-// Air 메모리 경보(M1-1212-H): warn(압박 warn·사용 90%+)/critical(압박 critical·스왑 1GB+) 이 10분 넘게 이어지면 텔레그램 1건
-//   (같은 수준은 1시간에 1번 · 정상이 5분 이어지면 회복 1건). 판정 = scripts/watch/mem-watch.mjs · 상태 = ~/.peer-watch/mem-alert.json.
+// Air 메모리 경보(M1-1212-H · M0-1212-H · M0-1212-J · M0-1213-A): 디스크를 빌려 씀(스왑)·커널 압박 주의/위험·오락가락·메모리 값을 못 읽음 → 텔레그램.
+//   조건·되풀이 규칙 표 = docs/tower.md. 사용량 GB 는 판정에 안 씀. 상태를 저장하지 못해도(디스크 가득 · 읽기 전용) 문자는 보낸다.
+//   판정·문구 = scripts/watch/mem-watch.mjs · 상태 = ~/.peer-watch/mem-alert.json.
+// Air 경보 장치 감시(M0-1213-A): iMac(--target air)이 러너 all.json 의 alert_watch 를 보고, 장치가 30분 넘게 멈췄거나 문자를 못 보내면 iMac 이 문자 1건.
 //   🔴 토큰·chat id 는 비밀(공개 리포) — 로그·jsonl·이슈에 찍지 않는다.
 //
 // 왜 막힘·메모리 경보가 `--target imac` 에서만 도나(R0-1212-H nit): `--target imac` 은 "Air 가 iMac 을 감시하는" 실행이다.
@@ -37,12 +39,14 @@
 // 종료코드: 0 정상(경보·발송 실패 여부 무관) · 2 조회 실패(상태 변화 없음) · 1 인자 오류/selftest 실패/--test-push 미발송/--telegram-setup 실패
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hostname, homedir } from 'node:os';
 import { latestBlockedEventName, parseBlockedEvent } from './lib/self-update.mjs';
+import { alertStateFile } from './lib/alert-beat.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
-import { decideMemAlert, memAlertMessage, memLevel, memRecoverMessage } from './watch/mem-watch.mjs';
+import { alertWatchMessage, decideAlertWatch } from './watch/alert-watch.mjs';
+import { decideMemAlert, decideReadAlert, lateMessage, memMessage, SAMPLE_STALE_MS, unreadParts, UNSAVED_NOTE, clampText } from './watch/mem-watch.mjs';
 
 const REPO = process.env.PEER_WATCH_REPO || 'CuriocityDevAi/curiocity-relay';
 const TEST = process.env.PEER_WATCH_TEST === '1';
@@ -154,7 +158,7 @@ export async function sendTelegram(text) {
   const { token, chatId } = readConfig();
   if (!token || !chatId) return 'no-config';
   try {
-    await telegramApi(token, 'sendMessage', { chat_id: chatId, text });
+    await telegramApi(token, 'sendMessage', { chat_id: chatId, text: clampText(text) });
     return 'sent';
   } catch (e) {
     console.error(`[peer-watch] 텔레그램 발송 실패: ${failReason(e)}`);
@@ -335,23 +339,116 @@ export async function checkRunnerBlocked({ repoDir, dryRun, now = new Date() }) 
   return push;
 }
 
-// ── Air 메모리 경보 (M1-1212-H) ──────────────────────────────────────────
-const MEM_STATE_FILE = () => join(homedir(), '.peer-watch', 'mem-alert.json');
+// ── 이 기기 메모리 경보 (M1-1212-H · 기준 교체 M0-1212-H · J) ─────────────────
+const RUNNER_FRESH_MS = 10 * 60_000;
 
-/** 결과: 'none' | 'dry-run:alert' | 'dry-run:recover' | sendTelegram 결과. 보낸 뒤에만 상태를 저장(실패하면 다음 5분에 재시도). */
-export async function checkAirMemory({ dryRun, now = new Date(), mem, stateFile = MEM_STATE_FILE() } = {}) {
+/** 지금 도는 것 — 이 기기의 러너 기록(all.json)과 설계심 상시 서버 state. 못 읽으면 null(모름). */
+export function readRunning({ home = homedir(), now = new Date() } = {}) {
+  const json = (...p) => { try { return JSON.parse(readFileSync(join(home, '.hub-runner', ...p), 'utf8')); } catch { return null; } };
+  const all = json('status-wt', 'all.json');
+  const sim = json('sim-always-on', 'state.json');
+  const fresh = all?.hubs && now - Date.parse(all.at) < RUNNER_FRESH_MS;
+  return {
+    hubs: fresh ? Object.entries(all.hubs).filter(([, v]) => v?.current).map(([hub, v]) => ({ hub, id: v.current })) : null,
+    sim: sim ? !!sim.live?.slot : null,
+  };
+}
+
+// 상태 파일: 임시 파일에 쓰고 바꿔치기 — 디스크가 가득 차도 앞 상태가 빈 파일로 망가지지 않는다.
+function readState(file) {
+  try {
+    const v = JSON.parse(readFileSync(file, 'utf8'));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+const tmpState = (file, value) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(`${file}.tmp`, JSON.stringify(value) + '\n'); };
+/** 던지지 않음. 실패 사유(코드) | null */
+function saveState(file, value) {
+  try { tmpState(file, value); renameSync(`${file}.tmp`, file); return null; } catch (e) { return e.code || e.name; }
+}
+/** 문자를 보내기 전에 저장이 될지 미리 본다(본 파일의 수정 시각은 안 건드린다 — 그 시각은 "끝까지 돌았다" 는 뜻). */
+function probeState(file, value) {
+  try { tmpState(file, value); unlinkSync(`${file}.tmp`); return null; } catch (e) { return e.code || e.name; }
+}
+/** 저장된 상태가 이상해 판정이 예외를 던지면 상태를 버리고 한 번 더. */
+function judge(decide, prev, onReset) {
+  try { return decide(prev); } catch (e) { onReset(e); return decide(undefined); }
+}
+
+/**
+ * 읽기 실패 경보와 압박·스왑 경보를 따로 판정한다(하나가 막혀도 다른 하나는 나간다).
+ * 상태 파일 = { ...압박·스왑 상태, read: 읽기 상태, unsent: 못 보낸 문자 | null }. 이 파일의 수정 시각이 "장치가 마지막으로 끝까지 돈 때" 다(lib/alert-beat.mjs).
+ * 보낸 뒤에만 "알림" 으로 저장하고, 발송 실패면 관측만 저장해 다음 5분에 다시 시도. 그 사이 위험이 지나갔으면 못 보낸 문자를 늦게라도 보낸다.
+ * 🔴 저장 실패는 문자를 막지 않는다. 저장할 수 없는 동안: 위험은 5분마다 되풀이(침묵보다 낫다) · 나머지는 매시 첫 확인에만.
+ * 결과: 보낸(보낼) 문자 [{ kind, push }] · push = 'dry-run' | sendTelegram 결과. 보낼 것 없으면 [].
+ */
+export async function checkLocalMemory({ device, dryRun, now = new Date(), mem, stateFile = alertStateFile(), running, send = sendTelegram } = {}) {
   mem = mem === undefined ? await sampleMem() : mem;
-  const level = memLevel(mem);
-  let state = {};
-  try { state = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* 처음 */ }
-  const { action, state: next } = decideMemAlert(state, level, now.getTime());
-  const save = () => { mkdirSync(dirname(stateFile), { recursive: true }); writeFileSync(stateFile, JSON.stringify(next) + '\n'); };
-  if (action === 'none') { if (!dryRun && level) save(); return 'none'; }
-  if (dryRun) return `dry-run:${action}`;
-  const push = await sendTelegram(action === 'alert' ? memAlertMessage(mem) : memRecoverMessage(mem));
-  if (push === 'sent') save();
-  console.log(JSON.stringify({ at: now.toISOString(), action: `mem-${action}`, level, used_gb: mem.used_gb, swap_gb: mem.swap_used_gb ?? 0, push }));
-  return push;
+  const nowMs = now.getTime();
+  const log = (o) => console.log(JSON.stringify({ at: now.toISOString(), ...o }));
+  const { read, unsent: savedUnsent, ...alert } = readState(stateFile);
+  let unsent = savedUnsent && typeof savedUnsent.text === 'string' ? savedUnsent : null;
+  let saveError = dryRun ? null : probeState(stateFile, { ...alert, read, unsent });
+  const canSave = !saveError;
+  const save = (next) => { if (!dryRun) saveError = saveState(stateFile, next) || saveError; };
+  const onReset = (e) => log({ action: 'mem-state-reset', error: e.message });
+  const missing = unreadParts(mem, nowMs);
+  if (missing.length) log({ action: 'mem-read-failed', missing, read_error: mem?.read_error ?? null });
+  const stale = !!mem && nowMs - Date.parse(mem.at) > SAMPLE_STALE_MS;
+  const out = [];
+  const deliver = async (kind, text) => {
+    if (dryRun) { out.push({ kind, push: 'dry-run' }); return false; }
+    const push = await send(canSave ? text : `${text}\n${UNSAVED_NOTE}`);
+    out.push({ kind, push });
+    log({ action: 'mem-alert', kind, pressure: mem?.pressure, used_gb: mem?.used_gb, swap_gb: mem?.swap_used_gb, push, save_error: saveError ?? undefined });
+    return push === 'sent';
+  };
+  const run = async (d) => {
+    if (!d.kind) return d.state;
+    // 저장이 막히면 "풀림" 을 보냈다는 표시도 못 남겨 되풀이된다 — 저장될 때까지 미룬다
+    if (!canSave && (d.kind === 'recover' || d.kind === 'read-recover')) return d.observed;
+    if (!canSave && d.kind !== 'pressure-critical' && now.getUTCMinutes() >= 5) return d.observed;
+    const text = memMessage(d.kind, mem, { device, nowMs, info: d.info, running: running ?? readRunning({ now }) });
+    const ok = await deliver(d.kind, text);
+    // "못 읽음·다시 읽힘" 이 못 보낸 위험 문자를 지우거나 덮지 않게 — 그 문자는 다음 확인에서 늦게라도 간다
+    const keep = unsent && d.kind.startsWith('read-') && !String(unsent.kind).startsWith('read-');
+    if (!dryRun && !keep) unsent = ok ? null : { since: unsent?.since ?? nowMs, at: nowMs, kind: d.kind, result: out.at(-1).push, text };
+    return ok ? d.state : d.observed;
+  };
+  const sent = Array.isArray(alert.sent) ? alert.sent : [];
+  const nextRead = await run(judge((prev) => decideReadAlert(prev, mem, nowMs, { sent }), read, onReset));
+  // 못 읽음 문자도 하루 상한에 센다
+  const counted = out.some((o) => o.push === 'sent') ? { ...alert, sent: [...sent, nowMs] } : alert;
+  save({ ...counted, read: nextRead, unsent });   // 첫 문자를 보낸 뒤 죽어도 같은 문자가 두 번 안 가게 바로 저장
+  const nextAlert = await run(judge((prev) => decideMemAlert(prev, stale ? null : mem, nowMs, { canSave }), counted, onReset));
+  let late = [];
+  if (unsent && !out.length && await deliver('late', lateMessage(unsent, mem, nextAlert?.sent))) {
+    // 늦게 간 "위험" 도 알린 것 — 아니면 다음 위험 때 간격 없이 또 시도해 하루 20통을 넘는다
+    if (unsent.kind === 'pressure-critical' && nextAlert) nextAlert.critSent = nowMs;
+    unsent = null; late = [nowMs];
+  }
+  save({ ...nextAlert, ...(late.length && { sent: [...(nextAlert?.sent ?? []), ...late] }), read: nextRead, unsent });
+  if (saveError) log({ action: 'mem-state-save-failed', error: saveError });
+  return out;
+}
+
+// ── iMac → Air 경보 장치 감시 (M0-1213-A) ─────────────────────────────────────
+function fetchAirStatus() {
+  return JSON.parse(gh(['api', `repos/${REPO}/contents/all.json?ref=runner-status`, '-H', 'Accept: application/vnd.github.raw+json']));
+}
+
+/** 결과: null(보낼 것 없음) | { kind, push }. 텔레그램만 쓴다(이슈를 만들지 않는다). */
+export async function checkAlertWatch({ device, dryRun, now = new Date(), all, stateFile = join(homedir(), '.peer-watch', 'air-alert-watch.json'), send = sendTelegram } = {}) {
+  all = all === undefined ? fetchAirStatus() : all;
+  const nowMs = now.getTime();
+  const d = decideAlertWatch(readState(stateFile), all, nowMs);
+  if (dryRun) return d.kind ? { kind: d.kind, push: 'dry-run' } : null;
+  if (!d.kind) { if (d.state !== d.observed) saveState(stateFile, d.state); return null; }
+  const text = alertWatchMessage(d.kind, all, { device, info: d.info, nowMs });
+  const push = await send(probeState(stateFile, d.observed) ? `${text}\n${UNSAVED_NOTE}` : text);
+  const saveError = push === 'sent' ? saveState(stateFile, d.state) : null;
+  console.log(JSON.stringify({ at: now.toISOString(), action: 'alert-watch', kind: d.kind, push, save_error: saveError ?? undefined }));
+  return { kind: d.kind, push };
 }
 
 // ── selftest (네트워크 없음) ───────────────────────────────────────────────
@@ -431,9 +528,14 @@ async function main(argv) {
     try { await checkRunnerBlocked({ repoDir, dryRun }); } catch (e) { console.error(`[peer-watch] 러너 막힘 확인 실패: ${e.message}`); }
   }
   if (target === 'imac' && !TEST) {
-    try { await checkAirMemory({ dryRun }); } catch (e) { console.error(`[peer-watch] 메모리 확인 실패: ${e.message}`); }
+    try { await checkLocalMemory({ device: TARGETS.air.short, dryRun }); } catch (e) { console.error(`[peer-watch] 메모리 확인 실패: ${e.message}`); }
   }
-  return (await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun })).code;
+  const r = await runOnce({ target, repoDir, sync: argv.includes('--sync'), dryRun });
+  // 'ok' 일 때만: 보고가 끊겼거나 막 돌아온 참이면 Air 가 켜지는 중이라 경보 장치 기록도 아직 낡아 있다 — 다음 5분에 본다.
+  if (target === 'air' && !TEST && r.action === 'ok') {
+    try { await checkAlertWatch({ device: TARGETS.air.short, dryRun }); } catch (e) { console.error(`[peer-watch] Air 경보 장치 확인 실패: ${(e.stderr?.toString() || e.message).split('\n')[0]}`); }
+  }
+  return r.code;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));
