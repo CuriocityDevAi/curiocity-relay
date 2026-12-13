@@ -137,7 +137,7 @@ async function answers(id, steps, more = {}) {
   await channel.saveExpected({ pathId: id, expected: { version: 1, payment_mode: 'sandbox', steps, ...more } });
 }
 const call = (url, { body = {}, inboxDir = path.join(tmp, 'inbox') } = {}) => {
-  for (const r of routes) { const m = r.method === 'POST' && r.path.exec?.(url); if (m) return r.handle({ params: m.slice(1), body, ctx: { channelOn: true, inboxDir, appId: 'meros-pos-cd' } }); }
+  for (const r of routes) { const m = r.method === 'POST' && r.path.exec?.(url); if (m) return r.handle({ params: m.slice(1), body, ctx: { channelOn: true, inboxDir, appId: 'app-x' } }); }
   throw new Error('주소 없음 ' + url);
 };
 
