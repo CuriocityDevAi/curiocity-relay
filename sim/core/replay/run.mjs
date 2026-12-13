@@ -105,6 +105,12 @@ function hideRecords({ shots, report, log, hide }) {
   if (fs.existsSync(log)) fs.writeFileSync(log, hide(fs.readFileSync(log, 'utf8')));
 }
 
+/** 걷는 도구의 자식까지 다 끝날 때까지 — 취소하면 자식이 조금 더 살아서 화면 글을 남긴다. 15초 넘게 안 끝나면 끝낸다. */
+async function groupGone(pid) {
+  const send = (sig) => { try { process.kill(-pid, sig); return true; } catch { return false; } };
+  for (const until = Date.now() + 15_000; send(0); await new Promise((r) => setTimeout(r, 50))) if (Date.now() > until) send('SIGKILL');
+}
+
 /** 준비된 길들을 떠 있는 설계심에서 하나씩 걷는다. 길마다 앞 손님을 비운다. */
 export async function walkPaths({ stack, paths, dir, modules, port = stack.simPort, onRow = () => {}, signal }) {
   const work = path.join(dir, 'specs');
@@ -125,10 +131,10 @@ export async function walkPaths({ stack, paths, dir, modules, port = stack.simPo
       const log = fs.openSync(logFile, 'w');
       const { SIM_REPLAY_PHONE: _, SIM_REPLAY_PIN: __, ...env } = process.env; // 앞에서 정해 둔 번호가 새 번호를 덮지 않게
       const child = spawn(process.execPath, [path.join(modules, '@playwright/test/cli.js'), 'test', '-c', path.join(work, 'playwright.config.mjs'), `/${p.id}.spec.mjs`],
-        { cwd: work, env: { ...env, ...fresh, ...p.env, SIM_CASE_DIR: looked, SIM_PORT: String(port), PLAYWRIGHT_JSON_OUTPUT_NAME: report }, stdio: ['ignore', log, log], signal });
+        { cwd: work, env: { ...env, ...fresh, ...p.env, SIM_CASE_DIR: looked, SIM_PORT: String(port), PLAYWRIGHT_JSON_OUTPUT_NAME: report }, stdio: ['ignore', log, log], detached: true, signal });
       fs.closeSync(log);
       child.on('error', () => { if (!child.pid) done(-1); }); // 취소도 error 로 온다 — 떠 있던 것은 끝날 때까지 기다려야 기록을 다 가린다
-      child.on('close', done);
+      child.on('close', (c) => groupGone(child.pid).then(() => done(c)));
     });
     let json = null;
     try { json = JSON.parse(fs.readFileSync(report, 'utf8')); } catch { /* 결과 파일이 없으면 readResult 가 빨강으로 센다 */ }

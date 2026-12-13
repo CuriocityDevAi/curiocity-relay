@@ -161,13 +161,14 @@ test('전에 본 금액이 말풍선에 적힌 틀린 값과 같을 때만 고�
 test('걷는 도중 취소돼도 기록에 번호가 남지 않는다', async () => {
   const dir = tmp(), modules = path.join(tmp(), 'node_modules'), cli = path.join(modules, '@playwright/test/cli.js'), phone = '081298765432';
   fs.mkdirSync(path.dirname(cli), { recursive: true });
-  // 걷는 도구 흉내: 번호가 든 글 · 사진을 남기고, 멈추라는 말을 들은 뒤에도 한 줄 더 쓴다
+  // 걷는 도구 흉내: 번호가 든 글 · 사진을 남기고, 멈추라는 말을 들은 뒤에도 한 줄 더 쓰고, 자식은 그보다 오래 살아 사진 폴더를 다시 만든다
   fs.writeFileSync(cli, `const fs = require('fs'); const n = process.env.SIM_REPLAY_PHONE; fs.mkdirSync('../shots/C', { recursive: true }); fs.writeFileSync('../shots/C/a.txt', n);
-    fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, '{"half": "' + n); process.on('SIGTERM', () => setTimeout(() => { console.log('late ' + n); process.exit(1); }, 200)); console.log('typed ' + n); setInterval(() => {}, 1000);`);
+    fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, '{"half": "' + n); require('child_process').spawn(process.execPath, ['-e', "setTimeout(() => { const fs = require('fs'); fs.mkdirSync('../shots/C', { recursive: true }); fs.writeFileSync('../shots/C/late.md', 'x'); }, 900)"], { stdio: 'ignore' }); process.on('SIGTERM', () => setTimeout(() => { console.log('late ' + n); process.exit(1); }, 200)); console.log('typed ' + n); setInterval(() => {}, 1000);`);
   const stop = new AbortController(), log = path.join(dir, 'C.log');
   const walking = walkPaths({ stack: { reset: async () => ({}) }, paths: [{ id: 'C', spec: '', steps: 1, env: { SIM_REPLAY_PHONE: phone }, bubbles: [B] }], dir, modules, port: 1, signal: stop.signal });
   const poll = setInterval(() => { if (fs.existsSync(log) && /typed/.test(fs.readFileSync(log, 'utf8'))) stop.abort(new Error('취소됨')); }, 20);
   await assert.rejects(walking, /취소됨/).finally(() => clearInterval(poll));
+  await new Promise((r) => setTimeout(r, 1200));
   assert.equal(fs.existsSync(path.join(dir, 'shots/C')), false);
   assert.match(fs.readFileSync(log, 'utf8'), /typed 0?•+\nlate 0?•+\n/);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'C.json'), 'utf8'), /\d{3}/);
