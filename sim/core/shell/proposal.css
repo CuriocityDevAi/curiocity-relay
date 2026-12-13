@@ -1,1 +1,36 @@
-/* 화면 제안 (D8) — 이 화면만 쓰는 모양. 색은 index.html :root 의 변수를 쓴다. */
+/* 화면 제안 (D8) — 이 화면만 쓰는 모양. 색은 index.html :root 와 reply.css 의 변수를 쓴다. */
+.pp-count { font-size:13px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--surface); border:1px solid var(--color-border); color:var(--flow-sub); white-space:nowrap; }
+.pp-count.on { background:var(--rp-check-bg); border-color:var(--rp-check-border); color:var(--rp-check-fg); }
+.hdr:has(.pp-count) .brand-sub { display:none; }
+
+/* 말풍선 밑 — 좁은 자리에도 들어가므로 자기 폭을 보고 접는다. */
+.pp { container-type:inline-size; cursor:default; text-align:left; white-space:normal; display:flex; flex-direction:column; gap:8px; min-width:0; }
+.pp-row { display:flex; flex-wrap:wrap; gap:10px; }
+.pp-card { flex:1 1 180px; min-width:0; box-sizing:border-box; border:1px solid var(--color-border); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; background:var(--surface); color:var(--color-fg); }
+.pp-card.seeing { border:2px solid var(--flow-pick); padding:9px; }
+.pp-head { display:flex; align-items:center; gap:6px; font-size:13px; min-width:0; }
+.pp-chip { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+.pp-chip.see { background:var(--rp-check-bg); color:var(--rp-check-fg); } .pp-chip.picked { background:var(--flow-want-bg); color:var(--flow-want); }
+.pp-thumb { min-height:64px; box-sizing:border-box; padding:8px; border-radius:8px; background:var(--tl-box-head-bg); display:flex; align-items:center; justify-content:center; text-align:center; font-size:12px; line-height:1.4; color:var(--flow-sub); overflow-wrap:anywhere; }
+.pp-acts { display:flex; gap:6px; margin-top:auto; } .pp-acts .pp-btn { flex:1 1 0; }
+.pp-btn { font-size:13px; padding:7px 12px; border:1px solid var(--color-border); border-radius:8px; background:var(--surface); color:var(--color-fg); white-space:nowrap; }
+.pp-btn.pick { background:var(--flow-pick); border-color:var(--flow-pick); color:var(--surface); font-weight:700; }
+.pp-btn.back { background:var(--color-fg); border-color:var(--color-fg); color:var(--surface); font-weight:700; }
+.pp-btn:disabled { opacity:.5; cursor:not-allowed; }
+.pp-note { font-size:12px; line-height:1.5; color:var(--flow-sub); } .pp-error { font-size:13px; font-weight:600; color:var(--flow-wrong-fg); }
+@container (max-width:200px) { .pp-acts { flex-direction:column; } }
+
+/* 보는 중 띠 · 앱 화면 위의 시안 */
+.pp-band { box-sizing:border-box; background:var(--rp-check-bg); border:1px solid var(--rp-check-border); border-radius:10px; padding:9px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.pp-band-text { font-size:13px; color:var(--rp-check-fg); } .pp-gap { flex:1 1 0; }
+.frame-stage iframe.pp-mock { position:absolute; inset:0; }
+.pp-veil { position:absolute; inset:0; z-index:3; display:flex; align-items:flex-end; justify-content:center; padding:12px; background:rgba(244,244,241,.6); }
+.pp-veil span { background:var(--surface); border:1px solid var(--color-border); border-radius:8px; padding:6px 10px; font-size:12px; color:var(--flow-sub); }
+
+/* 제안이 온 말풍선 모아 보기 */
+.pp-modal { width:1100px; max-width:calc(100vw - 32px); background:var(--flow-muted-bg); }
+.pp-list { display:flex; flex-direction:column; gap:14px; padding:16px 18px; overflow:auto; min-height:0; }
+.pp-item { flex:none; background:var(--surface); border:1px solid var(--tl-box-border); border-radius:12px; padding:16px 18px; display:flex; gap:14px; overflow-wrap:anywhere; }
+.pp-what { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:8px; } .pp-item > .pp { flex:1.3 1 0; }
+.pp-where { flex:1 1 0; min-width:0; } .pp-text { font-size:14px; line-height:1.5; color:var(--flow-sub); white-space:pre-wrap; }
+@media (max-width:900px) { .pp-item { flex-direction:column; } .pp-item > .pp { flex:none; } }
