@@ -190,7 +190,7 @@ test('바깥 칸과 그 안의 버튼 · 화면 전체도 묻는다 · 거둬진
   await expect(tid(panel, 'mg-clear')).toContainText('다 보지 못했어요');
   await shot(page, '9-gone-1440');
   await tid(page, 'mg-close').click();
-  await expect(tid(page, 'mg-count')).toHaveText('고른 시안 4 · 못 봄 1');
+  await expect(tid(page, 'mg-count')).toHaveText('확인 필요 1');
   expect(await page.evaluate(() => { const top = (s) => document.querySelector(s).getBoundingClientRect(), a = top('.brand, .hdr > *'), b = top('[data-testid-mg-count]'); return b.top < a.bottom; })).toBe(true); // 머리줄이 접히지 않는다
 });
 

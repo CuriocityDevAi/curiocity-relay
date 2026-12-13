@@ -164,7 +164,7 @@ registerPart({
   header: () => {
     const n = mgPicked().length, ask = mgAsking().length, blind = mgBlind().length;
     if (!n) return null;
-    return h('button', { class: 'pp-count' + (ask ? ' on' : ''), 'data-testid-mg-count': String(ask), onClick: () => { mgOpen = true; render(); } }, ask ? '부딪힘 ' + ask : '고른 시안 ' + n + (blind ? ' · 못 봄 ' + blind : ''));
+    return h('button', { class: 'pp-count' + (ask ? ' on' : ''), 'data-testid-mg-count': String(ask), onClick: () => { mgOpen = true; render(); } }, ask ? '부딪힘 ' + ask : blind ? '확인 필요 ' + blind : '고른 시안 ' + n); // 길면 머리줄이 접혀 앱 화면이 밀린다
   },
   overlay: renderMergePanel,
   escape: () => {
