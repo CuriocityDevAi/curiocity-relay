@@ -188,7 +188,7 @@ const answer = (page, i) => tid(page, 'path-answer', String(i));
 
 test('정답 값 고치기: v1 → v2 가 바뀐 기록에 남고 새로고침해도 그대로 · 재생 검사도 새 값 · 사용으로 센다', async ({ page }) => {
   await seedAnswers(page, [{ n: 2, values: [SUM] }, { n: 3, values: [SUM, AMOUNT, QR] }]);
-  await expect(tid(page, 'path-row', 'P-val')).toContainText('자동 테스트에 들어 있음 · 마지막 실행 실패 · 12-13 12:00');
+  await expect(tid(page, 'path-row', 'P-val')).toContainText('자동 테스트에 쓰는 중 · 마지막 실행 실패 · 12-13 12:00');
   await expect(tid(page, 'path-run-why')).toContainText('정답 Rp 32.000 · 나온 값 Rp 35.000');
   await expect(answer(page, 0)).toContainText('2~3');
   await expect(tid(page, 'path-answer')).toHaveCount(3);

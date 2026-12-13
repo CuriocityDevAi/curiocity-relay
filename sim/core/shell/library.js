@@ -270,11 +270,11 @@ function renderPathDetail({ row, loading, rec }) {
   ]);
 }
 
-// 정답지 줄: 자동 테스트에 들어 있음 · 마지막 실행
+// 정답지 줄: 자동 테스트에 쓰는 중 · 마지막 실행
 function runLine(row) {
   const run = row.last_run;
   const last = !run ? '이 컴퓨터에서는 아직 안 돌려 봄' : '마지막 실행 ' + (run.result === 'pass' ? '통과' : '실패') + ' · ' + whenWib(run.at) + (run.before_change ? ' (정답을 고치기 전)' : '');
-  return (row.tested ? '자동 테스트에 들어 있음 · ' : '') + last;
+  return (row.tested ? '자동 테스트에 쓰는 중 · ' : '') + last;
 }
 
 function renderPathRow(row, list) {
