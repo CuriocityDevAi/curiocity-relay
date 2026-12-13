@@ -28,7 +28,9 @@ export const WALKS = {
     await pos.getByTestId('cash-process').click();
     await expect(pos.getByTestId('receipt-card')).toBeVisible();
   },
-  async qrisPhone(page, { pos, cd }) {
+  // 전에 온 손님: 시드에 심어 둔 손님의 번호를 손님 화면에 넣는다.
+  returning: (page, screens) => WALKS.qrisPhone(page, screens, '12' + GUEST.phone_tail),
+  async qrisPhone(page, { pos, cd }, digits = '12' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0')) {
     await addCroissant(pos);
     await pos.getByTestId('cart-pay').click();
     await pos.getByTestId('checkout-pay-qris').click();
@@ -36,13 +38,15 @@ export const WALKS = {
     await expect(cd.getByTestId('qris-amount')).toBeVisible();
     await page.waitForTimeout(3500);
     await cd.getByTestId('qris-enter-phone-button').click();
-    for (const d of '12' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0')) await cd.getByTestId('key-' + d).click();
+    for (const d of digits) await cd.getByTestId('key-' + d).click();
     await cd.getByTestId('ok-button').click();
-    await cd.getByTestId('continue-button').click();
+    // 처음 온 손님은 [계속] · 전에 온 손님은 "Is this you?" 에서 [네]
+    const seen = cd.getByTestId('continue-button').or(cd.getByTestId('confirm-yes-button')).first();
+    await seen.click();
     await page.waitForTimeout(1500);
     await pos.getByTestId('qris-simulate-btn').click();
     await expect(pos.getByTestId('receipt-card')).toBeVisible();
-    await cd.getByTestId('confirm-yes-button').click();
+    if (digits.slice(2) !== GUEST.phone_tail) await cd.getByTestId('confirm-yes-button').click();
     await expect(cd.getByTestId('earned-panel')).toBeVisible();
   },
   async lookup(page, { pos }) {

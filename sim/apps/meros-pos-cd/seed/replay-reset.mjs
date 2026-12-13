@@ -29,6 +29,6 @@ if (!register_session_id || !device_token) throw new Error('새 계산대 · 손
 
 const { customers } = await call('GET', `/admin/customers?limit=10&q=${encodeURIComponent(guest.email)}`);
 for (const c of customers.filter((x) => x.email === guest.email)) await call('DELETE', `/admin/customers/${c.id}`);
-await call('POST', '/admin/customers', { email: guest.email, first_name: guest.name, phone: guest.phone });
+await call('POST', '/admin/customers', { email: guest.email, first_name: guest.name, phone: guest.phone, metadata: { phone_e164: guest.phone } });
 
 fs.writeFileSync(file, JSON.stringify({ ...boot, seed: { ...boot.seed, register_session_id }, cd: { ...boot.cd, device_token } }, null, 2) + '\n');

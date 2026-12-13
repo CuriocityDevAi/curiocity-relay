@@ -129,8 +129,16 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     }
     if (!seen?.seed?.data_sha256) throw new EnvError('설계심에서 새 DB 의 상품을 못 읽음\n' + tail(serveLog));
 
+    // 같은 백엔드에 설계심을 하나 더 (설정만 다르게 켜 보는 시험용). 포트를 돌려준다.
+    const addSim = async (more) => {
+      const port = freePort(rules.ports.sim, '둘째 설계심');
+      start('node', ['sim/core/build/serve.mjs'], { ...simEnv, SIM_PORT: String(port), ...more }, serveLog);
+      for (let i = 0; i < 60; i++) { if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return port; await sleep(500); }
+      throw new EnvError('둘째 설계심이 뜨지 않음\n' + tail(serveLog));
+    };
+
     return {
-      simPort, spPort, url, dir, inbox: simEnv.SIM_INBOX, start: seen, stop,
+      addSim, bootstrap, simPort, spPort, url, dir, inbox: simEnv.SIM_INBOX, start: seen, stop,
       /** 서버가 아직 멀쩡한지 — 빨강이 앱 탓인지 환경 탓인지 가른다. */
       healthy: async () => alive(backend) && alive(serve) && !!(await up())?.seed?.data_sha256,
       /** 앞 손님을 비운다 (앱이 정한 방법으로). */

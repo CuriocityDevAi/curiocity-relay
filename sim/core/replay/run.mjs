@@ -41,11 +41,14 @@ export function readResult(json, steps, exitCode) {
   const failed = (r.steps ?? []).find((s) => s.error);
   const message = plain(r.errors?.[0]?.message ?? r.error?.message ?? failed?.error?.message ?? `단계 ${steps}개 중 ${ran}개만 실행됨 (${r.status})`);
   const pick = (re) => re.exec(message)?.[1];
-  const added = [...message.matchAll(/^\s*\+\s+(?!Received)(.+)$/gm)].map((m) => m[1]).filter((x) => !/^[[\]{}],?$/.test(x)).join(' ');
-  const what = /locator\('([^\n]*)'\)/.exec(message)?.[1] ?? '';
+  const diff = (mark) => [...message.matchAll(new RegExp(`^\\${mark} {1,}(.+)$`, 'gm'))].map((m) => m[1].trim()).filter((x) => !/^(Expected|Received)\b/.test(x) && !/^[[\]{}(),]*$/.test(x)).join(' ');
+  const where = [.../(?:iframe#frame-([\w-]+))/.exec(message)?.slice(1) ?? [], /data-testid="([^"]+)"/.exec(message)?.[1]].filter(Boolean).join(' ');
+  const title = /^#(\d+)/.exec(failed?.title ?? '')?.[1];
+  const at = (failed ? (title ? `${title}단계` : failed.title) : `${ran}단계 뒤`) + (where ? ` · ${where}` : '');
   const first = message.split('\n').map((l) => l.trim()).find(Boolean);
-  const at = failed ? (/^#(\d+)/.exec(failed.title)?.[1] ? `${/^#(\d+)/.exec(failed.title)[1]}단계` : failed.title.split(' · ')[0]) : '알 수 없음';
-  return red(at, pick(/^\s*Expected[^:\n]*:\s*(.+)$/m) ?? first, pick(/^\s*Received[^:\n]*:\s*(.+)$/m) ?? (added || (what ? '못 찾음: ' + what : first)));
+  const text = /toHaveText/.test(first);
+  return red(at, (text && pick(/^- (?:unexpected )?(?!Expected)(.+)$/m) ? diff('-') : pick(/^\s*Expected[^:\n]*:\s*(.+)$/m)) || first,
+    diff('+') || pick(/^\s*Received[^:\n]*:\s*(.+)$/m) || (/not found|waiting for/.test(message) ? '화면에 없음' : first));
 }
 
 const PW_CONFIG = (inspect) => `import { defineConfig } from '@playwright/test';
@@ -79,7 +82,9 @@ export async function walkPaths({ stack, paths, dir, modules, port = stack.simPo
     if (signal?.aborted) throw signal.reason;
     let json = null;
     try { json = JSON.parse(fs.readFileSync(report, 'utf8')); } catch { /* 결과 파일이 없으면 readResult 가 빨강으로 센다 */ }
-    const row = { ...p, spec: undefined, env: undefined, ...readResult(json, p.steps, code), total_ms: Date.now() - began };
+    const result = readResult(json, p.steps, code);
+    if (result.shot && fs.existsSync(result.shot)) { const to = path.join(dir, 'shots', p.id + '.png'); fs.copyFileSync(result.shot, to); result.shot = to; }
+    const row = { ...p, spec: undefined, env: undefined, ...result, total_ms: Date.now() - began };
     if (row.color === 'red' && !(await stack.healthy())) throw new EnvError(`${p.id} 를 걷는 도중 서버가 죽음 — 로그 ${stack.dir}`);
     if (p.data && p.data !== stack.start.seed.data_sha256) row.note = '상품 · 가격 데이터가 승인 때와 다름';
     rows.push(row);

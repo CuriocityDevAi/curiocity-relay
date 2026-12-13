@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildCheckedScript, checkSaved } from '../../../scripts/sim-trace-to-playwright.mjs';
+import { buildCheckedScript, checkSaved, countExpected } from '../../../scripts/sim-trace-to-playwright.mjs';
 import { HIDDEN, replayGaps } from './material.mjs';
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -65,10 +65,19 @@ export function adaptScript(text, steps, { clean } = {}) {
   return blocks.join("  await test.step('#");
 }
 
+/** 정답지가 빠뜨린 짝을 채운다: with 가 보이던 단계에서는 see 도 보여야 한다 (예: 금액만 적히고 그 옆의 QR 은 안 적힌 정답지). */
+export function addAlsoSee(expected, pairs = []) {
+  const is = (v, t) => v.app === t.app && v.testid === t.testid && v.visible !== false && v.assert_type !== 'absent';
+  return { ...expected, steps: (expected.steps ?? []).map((s) => ({ ...s, values: [...(s.values ?? []), ...pairs
+    .filter((p) => (s.values ?? []).some((v) => is(v, p.with)) && !(s.values ?? []).some((v) => v.app === p.see.app && v.testid === p.see.testid))
+    .map((p) => ({ ...p.see, assert_type: 'visible', visible: true, expected: '', label_ko: p.see.testid }))] })) };
+}
+
 /**
  * @returns {{ id, name, state:'ready'|'unreplayable', reason?, steps?, checks?, spec?, env?, data? }[]}  실패로 저장한 길은 정답이 아니라 세지 않는다.
  */
-export function selectPaths(channelDir, { ids = null, rules = {}, clean = rules.clean, customer = rules.test_customer } = {}) {
+export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
+  const { clean, test_customer: customer, also_see: pairs } = rules;
   const dir = path.join(channelDir, 'paths');
   const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((id) => id !== '_test' && fs.existsSync(path.join(dir, id, 'path.json'))).sort() : [];
   const lost = (ids ?? []).filter((id) => !found.includes(id));
@@ -92,10 +101,12 @@ export function selectPaths(channelDir, { ids = null, rules = {}, clean = rules.
       if (gap) return no(gap);
       // 찾기 칸에 무엇을 쳤든 시험 손님의 번호 끝자리로 찾는다.
       const asked = steps.map((s) => (s.lookup ? { ...s, value: HIDDEN.repeat(phone.length) } : s));
-      const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: asked, expected, replay: meta.replay });
-      if (counts.checks === 0) return no('확인하는 값이 하나도 없음 — 초록이 아무 뜻이 없음');
+      // 정답 값이 하나도 없는 정답지는 초록이 아무 뜻이 없다 — 짝을 채우기 전에 센다.
+      if (countExpected(expected) === 0) return no('확인하는 값이 하나도 없음 — 초록이 아무 뜻이 없음');
+      const full = addAlsoSee(expected, pairs);
+      const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: asked, expected: full, replay: meta.replay });
       const spec = adaptScript(text, asked, { clean });
-      const broken = checkSaved({ walked: meta.step_count, steps: asked, expected, spec }).filter((p) => !/^정답 값/.test(p));
+      const broken = checkSaved({ walked: meta.step_count, steps: asked, expected: full, spec }).filter((p) => !/^정답 값/.test(p));
       if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
       return [{ id, name, state: 'ready', ...counts, spec, env: phone ? { SIM_REPLAY_PHONE: phone } : {}, data: meta.replay.seed.data_sha256 }];
     } catch (e) {

@@ -41,10 +41,11 @@ export async function enableLoyalty(container: ExecArgs["container"]) {
 }
 
 // M3-1213-G · 손님을 찾아 고르는 길을 다시 걸을 수 있게 가짜 손님 한 명을 심는다 (값은 sim.config.json replay.test_customer 한 곳).
+//   metadata.phone_e164 가 있어야 손님 화면이 "전에 온 손님"으로 본다 (storeport customer-flow/orchestrator.ts lookupPhone).
 async function seedTestCustomer(container: ExecArgs["container"]) {
   const config = path.join(process.env.SIM_SEED_IMG_DIR!, "../../sim.config.json");
   const { name, email, phone } = JSON.parse(fs.readFileSync(config, "utf8")).replay.test_customer;
-  await createCustomersWorkflow(container).run({ input: { customersData: [{ first_name: name, email, phone }] } });
+  await createCustomersWorkflow(container).run({ input: { customersData: [{ first_name: name, email, phone, metadata: { phone_e164: phone } }] } });
   container.resolve(ContainerRegistrationKeys.LOGGER).info(`[idr-seed] 시험 손님 ${name}`);
 }
 
