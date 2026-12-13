@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { scrubStep } from '../material.mjs';
-import { addAlsoSee, phoneFor, selectPaths } from '../select.mjs';
+import { addAlsoSee, holdsAt, INTERACTIVE, phoneFor, pressOf, sameButton, selectPaths } from '../select.mjs';
 import { exitCodeOf, parseArgs, readResult, table } from '../run.mjs';
 import { ROOT } from '../stack.mjs';
 
@@ -135,4 +135,43 @@ test('표: 이름이 같은 길은 무엇이 다른지 붙인다', () => {
   const row = (id, name, hint) => ({ id, name, hint, color: 'green' });
   const text = table([row('1', '판매', '7단계'), row('2', '판매', '9단계 · 손님 찾기'), row('3', '환불', '3단계')]);
   assert.match(text, /판매 \(7단계\)[\s\S]*판매 \(9단계 · 손님 찾기\)[\s\S]*\| 환불 \|/);
+});
+
+test('누른 것이 기록된 버튼의 안쪽이면 같은 버튼 · 옆 카드나 카드 안의 다른 버튼이면 아니다', () => {
+  // 화면 조각 흉내: testid · 버튼인지 · 부모
+  const el = (id, button, parent) => ({ id, button, parentElement: parent ?? null, getAttribute: () => id,
+    closest(sel) { for (let c = this; c; c = c.parentElement) if (sel === 'BTN' ? c.button : c.id) return c; return null; } });
+  const list = el('list', false), card = el('a_card', true, list), image = el('a_image', false, card), badge = el(null, false, image), heart = el('heart', true, image), next = el('b_image', false, el('b_card', true, list));
+  const judge = (hit, want) => { const p = pressOf(hit, 'BTN'); return sameButton(p.at, want, p) === want; };
+  assert.equal(judge(image, 'a_card'), true);
+  assert.equal(judge(badge, 'a_card'), true, '이름표 없는 안쪽');
+  assert.equal(judge(card, 'a_card'), true);
+  assert.equal(judge(next, 'a_card'), false, '옆 카드');
+  assert.equal(judge(heart, 'a_card'), false, '카드 안의 다른 버튼');
+  assert.equal(judge(image, 'list'), false, '버튼이 아닌 바깥 묶음');
+  assert.equal(judge(card, 'a_image'), false, '기록된 것의 바깥을 누름');
+  assert.equal(sameButton('a_image', 'a_card', pressOf(next, 'BTN')), 'a_image', '다른 누름의 정보는 쓰지 않는다');
+  assert.equal(sameButton('a_image', 'a_card', undefined), 'a_image');
+  const bridge = fs.readFileSync(path.join(ROOT, 'sim/core/bridge/bridge.js'), 'utf8');
+  assert.equal(new Function(/const INTERACTIVE = [\s\S]*?;/.exec(bridge)[0] + ' return INTERACTIVE;')(), INTERACTIVE);
+});
+
+test('고른 손님의 이름은 처음 나온 단계에서 계속 보이는지 본다 · 늦게 읽혔으면 손님을 정한 단계로 당긴다', () => {
+  const name = { app: 'a', testid: 'who', assert_type: 'exact', expected: 'Guest (A)', visible: true }, at = (...ns) => ({ steps: ns.map((n) => ({ n, values: [name] })) });
+  const steps = [step(1), step(2, { pick: true }), step(3), step(4), step(5)], holds = [{ app: 'a', testid: 'who', after_pick: true }];
+  const when = (e, s = steps) => [...holdsAt(e, s, holds).keys()];
+  assert.deepEqual([when(at(3)), when(at(3, 4)), when(at(4)), when(at()), when(at(4), steps.map((s) => ({ ...s, pick: undefined })))], [[3], [3], [3], [], [4]]);
+  const [p] = selectPaths(channel({ a: { values: [name, SUM] } }), { rules: { ...RULES, holds } });
+  assert.equal(p.state, 'ready', p.reason);
+  const line = /await holds\(page, .*"who".*, new RegExp\((.*), 'u'\), 'iframe#frame-a .*'\);/.exec(p.spec);
+  assert.ok(new RegExp(new Function('return ' + line[1])(), 'u').test(' Guest (A) '));
+  assert.equal(p.checks, 3);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'replay-test-')), 's.mjs');
+  fs.writeFileSync(file, p.spec);
+  assert.equal(spawnSync(process.execPath, ['--check', file]).status, 0, '만든 대본의 문법');
+});
+
+test('앞 손님 화면에서 누른 것으로 시작한 길은 재생 불가', () => {
+  const [p] = selectPaths(channel({ a: { steps: [step(1, { app: 'b', testid: 'skip' }), step(2)] } }), { rules: RULES });
+  assert.match(p.reason, /앞 손님 화면에서 누른 것/);
 });

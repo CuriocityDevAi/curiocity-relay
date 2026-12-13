@@ -27,7 +27,7 @@ async function replay(name, args, env = {}) {
   return { code, text, rows };
 }
 
-for (const how of ['cash', 'lookup', 'qrisPhone', 'returning']) {
+for (const how of ['cash', 'cashByName', 'lookup', 'qrisPhone', 'returning']) {
   test(`걷고 승인: ${how}`, async ({ page }) => {
     execFileSync('node', [path.join(ROOT, 'scripts/sim-replay-reset.mjs'), process.env.SIM_OWN_BOOTSTRAP]); // 앞 길의 번호 입력이 남으면 다음 결제가 막힌다
     const { asked, reply } = await walkAndApprove(page, URL_, how);
@@ -35,6 +35,7 @@ for (const how of ['cash', 'lookup', 'qrisPhone', 'returning']) {
     expect(reply.ok, JSON.stringify(reply)).toBe(true);
     ids[how] = reply.path_id;
     const { replay: kept } = JSON.parse(fs.readFileSync(path.join(CHANNEL, 'paths', reply.path_id, 'path.json'), 'utf8'));
+    if (how === 'cashByName') expect(fs.readFileSync(path.join(CHANNEL, 'paths', reply.path_id, 'trace.jsonl'), 'utf8').split('\n')[0]).toMatch(/"testid":"product-handle_croissant_card"/);
     if (how === 'returning') expect(kept.customer.state).toBe('returning');
     if (how === 'qrisPhone') expect(kept.customer.state).toBe('first_visit');
   });
@@ -55,10 +56,11 @@ test('멀쩡한 앱 · 새 DB: 전부 초록 · 재료 없는 옛 기록은 "재
   expect((await replay('strict', ['--strict', '--paths', '0ldrecord'])).code).toBe(1);
 });
 
-for (const [name, how, where] of [['amount', 'cash', /receipt-totals/], ['late', 'cash', /지켜보기/], ['no-qr', 'qrisPhone', /cd qris-qr-svg/], ['change', 'cash', /pos cash-change/], ['gone', 'cash', /계속 떠 있는지/], ['no-customer', 'lookup', /pos cart-customer-name/]]) {
+for (const [name, how, where] of [['amount', 'cash', /receipt-totals/], ['late', 'cash', /지켜보기/], ['no-qr', 'qrisPhone', /cd qris-qr-svg/], ['change', 'cash', /pos cash-change/], ['gone', 'cash', /계속 떠 있는지/], ['no-customer', 'lookup', /pos cart-customer-name/],
+  ['detached', 'lookup', /6단계 · pos cart-customer-name/], ['detached-slow', 'lookup', /6단계 · pos cart-customer-name/], ['inner-button', 'cashByName', /1단계/], ['wrong-card', 'cashByName', /\d단계/]]) {
   test(`망가뜨림 ${name} → 빨강`, async () => {
     const kept = fs.readFileSync(path.join(CHANNEL, 'paths', ids[how], 'expected.json'), 'utf8');
-    test.skip(name === 'no-customer' && !kept.includes('cart-customer-name'), '이 POS 에는 손님 이름표가 아직 없음 (fork #357)');
+    test.skip(how === 'lookup' && !kept.includes('cart-customer-name'), '이 POS 에는 손님 이름표가 아직 없음 (fork #357)');
     const got = await replay(name, ['--paths', ids[how], '--break', name]);
     expect(got.code, got.text).toBe(1);
     expect(got.rows[ids[how]].color).toBe('red');

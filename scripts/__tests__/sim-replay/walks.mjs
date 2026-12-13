@@ -5,8 +5,9 @@ import fs from 'node:fs';
 const tid = (page, name) => page.locator(`[data-testid-${name}]`);
 export const GUEST = JSON.parse(fs.readFileSync(new URL('../../../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8')).replay.test_customer;
 
-async function addCroissant(pos) {
-  await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first().click();
+async function addCroissant(pos, { byName } = {}) {
+  const card = pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
+  await (byName ? card.getByText(/croissant/i).first() : card).click();
   await pos.getByTestId('product-detail-add-to-cart').click();
 }
 async function payExact(pos) {
@@ -28,6 +29,11 @@ export const WALKS = {
     await page.waitForTimeout(1500); // 사람처럼 거스름돈을 보고 누른다 — 바로 누르면 설계심이 그 값을 읽지 못해 정답지에 안 남는다
     await pos.getByTestId('cash-process').click();
     await expect(pos.getByTestId('receipt-card')).toBeVisible();
+  },
+  // 사진이 아니라 이름을 누른 길 — 기록에는 상품 카드로 남는다.
+  async cashByName(page, { pos }) {
+    await addCroissant(pos, { byName: true });
+    await payExact(pos);
   },
   // 전에 온 손님: 시드에 심어 둔 손님의 번호를 손님 화면에 넣는다.
   returning: (page, screens) => WALKS.qrisPhone(page, screens, '12' + GUEST.phone_tail),

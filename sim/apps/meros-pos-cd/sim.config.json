@@ -290,12 +290,17 @@
     "also_see": [{ "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" } }],
     "customer_row": "customer-row_",
     "stays": [{ "app": "pos", "testid": "receipt-card" }],
+    "holds": [{ "app": "pos", "testid": "cart-customer-name", "after_pick": true }],
     "breaks": {
       "amount": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"qris-amount\"], [data-testid=\"receipt-totals\"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/32([.,])000/, '35$1000'); }, 20);</script>",
       "late": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"payment-complete-method\"]')) { if (el.__done || !/QRIS|Cash/.test(el.textContent)) continue; el.__at ??= Date.now(); if (Date.now() - el.__at >= 1000) { el.__done = true; el.textContent = /QRIS/.test(el.textContent) ? 'Cash' : 'QRIS'; } } }, 50);</script>",
       "no-qr": "<style>[data-testid=\"qris-qr-wrap\"]{display:none!important}</style>",
       "change": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"cash-change\"]')) if (/18[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/18([.,])000/, '17$1000'); }, 20);</script>",
       "no-customer": "<style>[data-testid=\"cart-customer-attached\"]{display:none!important}</style>",
+      "detached": "<script>const go = window.fetch; window.fetch = async (u, o) => { let cut = false; try { const b = JSON.parse(o?.body ?? 'null'); if (b && 'customer_id' in b && /draft-orders/.test(String(u?.url ?? u))) { cut = true; delete b.customer_id; o = { ...o, body: JSON.stringify(b) }; } } catch { /* JSON 이 아님 */ } return go(u, o); };</script>",
+      "detached-slow": "<script>const go = window.fetch; window.fetch = async (u, o) => { let cut = false; try { const b = JSON.parse(o?.body ?? 'null'); if (b && 'customer_id' in b && /draft-orders/.test(String(u?.url ?? u))) { cut = true; delete b.customer_id; o = { ...o, body: JSON.stringify(b) }; } } catch { /* JSON 이 아님 */ } if (cut) await new Promise((r) => setTimeout(r, 4000)); return go(u, o); };</script>",
+      "inner-button": "<script>setInterval(() => { for (const card of document.querySelectorAll('[data-testid^=\"product-handle_\"][data-testid$=\"_card\"]')) { if (card.querySelector('[data-testid=\"inner-button\"]')) continue; const b = document.createElement('div'); b.setAttribute('role', 'button'); b.dataset.testid = 'inner-button'; b.style.cssText = 'position:absolute;inset:0;z-index:9'; card.style.position = 'relative'; card.append(b); } }, 20);</script>",
+      "wrong-card": "<script>setInterval(() => { const cards = [...document.querySelectorAll('[data-testid^=\"product-handle_\"][data-testid$=\"_card\"]')]; const a = cards.find((c) => /croissant/i.test(c.dataset.testid)); const b = cards.find((c) => c !== a && !c.__was); if (!a || !b || a.__was || cards.some((c) => c.__was)) return; const [x, y] = [a.dataset.testid, b.dataset.testid]; a.__was = b.__was = true; a.dataset.testid = y; b.dataset.testid = x; }, 20);</script>",
       "gone": "<script>setInterval(() => { if (!window.__gone && document.querySelector('[data-testid=\"receipt-card\"]')) { window.__gone = true; setTimeout(() => { document.body.innerHTML = ''; }, 700); } }, 20);</script>"
     }
   },
