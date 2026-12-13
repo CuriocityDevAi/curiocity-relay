@@ -83,7 +83,7 @@ export function buildRunning({ h = null, fb = null, claim = null, queue = null, 
   else if (!h?.current && fb?.isStale) { state = '끝남 · 정리 기다림'; level = 'yellow'; }
   else if (report && !report.reportExists) { state = `리포트 기다림 ${report.waitMin}분`; level = report.waitMin >= 5 ? 'red' : 'yellow'; }
   else if (stuck?.kind === 'sleep_only') reason = stuck.text;
-  return { id, title: queue?.title || '', startMs: Number.isFinite(startMs) ? startMs : null, elapsedMin, expectedMin, model: modelFromNote(note) || h?.model || '?', state, level, reason, extra: fb?.extraCount || 0 };
+  return { id, title: queue?.title || '', simCase: queue?.simCase || null, startMs: Number.isFinite(startMs) ? startMs : null, elapsedMin, expectedMin, model: modelFromNote(note) || h?.model || '?', state, level, reason, extra: fb?.extraCount || 0 };
 }
 
 /**
@@ -396,11 +396,14 @@ const field = (name, text, W, c = '') => {
   return ls.map((l, i) => `      ${paint(padEndWidth(i ? '' : name, 10), C.dim)}  ${paint(l, c)}`);
 };
 
+/** 오케 계획을 올린 시각 = 커밋 시각. 손으로 적은 updated_at 은 미래일 수 있어 커밋을 모를 때만 쓴다. */
+export const planAtOf = (m) => m.planAt || m.plan.updated_at || null;
+
 function headDetail(m, W) {
   const b = m.plan.basis;
   const out = [title(`지금 기준${m.hand ? ` (${handTag(m)})` : ''}`, W, true)];
   if (m.hand?.hidden) out.push(staleLine(m, '기준'));
-  else if (b) out.push(...para(b.text, W, 2), ...para(`Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`, W, 2, C.dim), paint(`  오케 계획 갱신 ${fmtMD(m.plan.updated_at)} ${fmtHM(m.plan.updated_at)}`, C.dim));
+  else if (b) out.push(...para(b.text, W, 2), ...para(`Kyu ${fmtMD(b.at)} ${fmtHM(b.at)} "${b.kyu_quote}"`, W, 2, C.dim), paint(`  오케 계획 갱신 ${fmtMD(planAtOf(m))} ${fmtHM(planAtOf(m))}`, C.dim));
   else out.push('  오케 계획 없음 (ledger/plan.json)');
   if (m.planStaleMin != null) out.push(paint(`  마지막 발부(${fmtMD(m.queueAt)} ${fmtHM(m.queueAt)}) 뒤로 계획을 안 고침 — ${m.planStaleMin}분째`, C.yellow));
   return out;
@@ -437,10 +440,12 @@ function hubsDetail(m, W, frame) {
     out.push('', paint(`  ${LABEL[h.hub] || h.hub}`, C.bold));
     if (!h.running && !h.issued.length && !h.held.length) { out.push(paint('      비어 있음', C.dim)); continue; }
     if (h.running) out.push(runCells(h.running, W, frame));
+    if (h.running?.simCase) out.push(...field('설계심', `케이스 ${h.running.simCase}`, W));
     let n = 0;
     const line = (mark, id, name, exp, c) => row([[String(++n), 2, { right: true }], [mark, 9, { c }], [id, 12], [name, flex], [exp ? `${exp}분` : '?분', 8, { right: true, c: C.dim }]]);
     for (const x of h.issued) {
       out.push(line('[ ]발부', x.id, `${x.title}${urgentTxt(x.urgentAt)}${traceTxt(x.trace)}`, x.expectedMin, x.stuck ? C.red : C.yellow));
+      if (x.simCase) out.push(...field('설계심', `케이스 ${x.simCase}`, W));
       if (x.quote) out.push(...field('Kyu 원문', `"${x.quote}"`, W));
     }
     for (const x of h.held) {

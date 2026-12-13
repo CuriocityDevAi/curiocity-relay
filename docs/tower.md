@@ -123,11 +123,15 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 **모름** (M2-1213-AE) — 조회 실패 · 한도 · 끊김이나 낡은 손 기록 때문에 다 못 셌으면 숫자 대신 `?`(아는 것이 있으면 `7+?`)와 이유. 진행 · 보유 · Kyu 할 일 · 문제 · CI 큐 모두 같다.
 
 **내보내기** (M2-1213-AE · AH) — `node scripts/tower.mjs --export <폴더>/tower-export.json [--offline]` = 화면 없이 1회 계산해 파일 둘을 쓴다. 실패하면 종료 코드 1. 연락처와 토큰은 가린다.
-- `tower-export.json` (꼴 `tower-export/2` · 100KB 안쪽) = 화면의 모든 구역 + 폰 화면이 쓸 칸(분류 · 쉬운 제목 · 찾기 글 · 늦음 색 · 열린 PR 의 단계 · CI 요약). 화면에 구역을 더하면 `SECTION_KEYS` 와 파일에도 넣어야 시험이 통과한다.
+- `tower-export.json` (꼴 `tower-export/2` · 130KB 안쪽) = 화면의 모든 구역 + 폰 화면이 쓸 칸(분류 · 쉬운 제목 · 찾기 글 · 늦음 색 · 열린 PR 의 단계 · CI 요약). 화면에 구역을 더하면 `SECTION_KEYS` 와 파일에도 넣어야 시험이 통과한다.
 - `tower-export-detail.json` (같은 폴더) = 눌렀을 때만 읽는다: `tasks[번호]`(목적 · 지나온 길 · Kyu 원문 · 바로 가기) · `changes.groups`(전/후) · `archive[요구]` · `full`(첫 파일에서 잘린 줄의 온전한 글 · 같은 순서).
+- 설계심 케이스(M2-1213-AJ): 큐 파일 첫 12줄의 `설계심 케이스: <ID>` 줄 → `sim_case`(없으면 `null`). 자리 = `hubs[].running` · `hubs[].issued[]` · `held.*[]` · `prs.open[]` · 둘째 파일 `tasks[번호]`. tower 의 허브 상세와 일감 상세에도 한 줄.
+- 보유가 기다리는 까닭: `held.*[].wait_kind`(`kyu` `task` `oke` `free` `later`, 없거나 다른 값이면 `unknown`) · `after`(없으면 `null`). 묶음 = `held_waits`: `kinds`(이름표) · `by_kind`(건수) · `by_after[]`(`after` `count` `wait_kinds`). 손 기록을 숨긴 때는 둘 다 `null` + `unknown: 이유`.
+- 바뀐 순서 집계(24시간 전부): `changes.by_kind` · `by_quote[]`(`kyu_quote` · `items` 서로 다른 일감 수 · `moved` 그중 순서가 움직인 수(up · down · reorder) · `last_at`) · `no_quote`(원문 없는 일감 수). 첫 파일은 10개와 `more_quotes`, 전부는 둘째 파일 `changes.by_quote`.
+- `trace` = 1시간 안의 움직임 `{mark, at}`(화면의 `+20:05`). `head.plan_updated_at` = 계획을 올린 커밋 시각.
 - 모름: 숫자는 `null`, 고르는 값은 `"unknown"`, 구역은 `unknown: 이유`. 머리 숫자는 `head.*.text` 를 그대로 보인다(`n` 만 보이면 모름이 0 이 된다).
 - 자른 글: 그 줄에 `truncated: true` 와 `full_length: {칸: 원래 길이}`. 기준 글과 그 Kyu 원문은 자르지 않는다.
-- 올리는 때: `content_hash` 가 달라졌을 때만(시각 · 나이 · 경과는 해시에서 빠짐). 그래서 오래된 파일도 정상이고, 경과는 읽는 쪽이 `generated_at` · `started_at` 으로 다시 센다. 허브 색도 `expected_min` · `limit_min` 으로 다시 계산한다(`late` = 예상을 넘김 · `over` = 상한의 85% 이상).
+- 올리는 때: `content_hash` 가 달라졌을 때만(시각 · 나이 · 경과 · `trace` · PR 의 `updated_at` 은 해시에서 빠짐). 그래서 오래된 파일도 정상이고, 경과는 읽는 쪽이 `generated_at` · `started_at` 으로 다시 센다. 허브 색도 `expected_min` · `limit_min` 으로 다시 계산한다(`late` = 예상을 넘김 · `over` = 상한의 85% 이상).
 - 분류: 큐 파일 첫 12줄의 `분류: 설계심` 줄 → PR 의 리포와 바뀐 경로 → 글의 낱말(`category_guess: true`). 이름표는 `scripts/watch/export-category.mjs` 의 `CATEGORY` 한 곳.
 - GitHub 조회(내보낼 때만): GraphQL 10번 안팎(점수 약 3) + `ci.yml` 실행 목록. 코드 = `scripts/watch/export-facts.mjs`.
 
@@ -162,8 +166,8 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 |---|---|
 | `updated_at` | 고친 시각(ISO) — **고칠 때마다 갱신** |
 | `basis` | `{ text, kyu_quote, at }` — 지금 순서를 정한 원칙 한 줄과 그 근거 |
-| `held[]` | 발부 전 일감 `{ id?, title, hub, order, waiting_for, waiting_on?, urgent_at?, req_ids[], kyu_quote, expected_min? }` · `waiting_on` = `[{"pr":"storeport#579"},{"task":"M1-1213-W"},{"human":"Kyu 가 정하면"}]` (모두 끝나야 풀림) · `hub` = `m0`~`m3` `r0` `oke`(오케 직접) `unassigned`(미배정) |
-| `changes[]` | 실제로 움직인 일감 `{ at, hub, item, from, to, kind, kyu_quote }` · `item` = held 의 `title` 또는 프롬프트 ID · `from`/`to` = 대기 줄 순서 숫자(└ 지금은 안 셈) 또는 글(`새로` · `바로 발부`) · `kind` = `new` `up` `down` `dispatch` (`reorder` 는 숫자를 보고 up/down 으로 읽음) · 한 번에 바꾼 것은 같은 `at` |
+| `held[]` | 발부 전 일감 `{ id?, title, hub, order, waiting_for, waiting_on?, wait_kind?, after?, urgent_at?, req_ids[], kyu_quote, expected_min? }` · `waiting_on` = `[{"pr":"storeport#579"},{"task":"M1-1213-W"},{"human":"Kyu 가 정하면"}]` (모두 끝나야 풀림) · `wait_kind` = `kyu` `task` `oke` `free` `later` · `after` = 무엇이 풀리면(같은 글끼리 묶이므로 글자를 똑같이) · `hub` = `m0`~`m3` `r0` `oke`(오케 직접) `unassigned`(미배정) |
+| `changes[]` | 실제로 움직인 일감 `{ at, hub, item, from, to, kind, kyu_quote }` · `item` = held 의 `title` 또는 프롬프트 ID · `from`/`to` = 대기 줄 순서 숫자(└ 지금은 안 셈) 또는 글(`새로` · `바로 발부`) · `kind` = `new` `up` `down` `dispatch` (`reorder` 는 숫자를 보고 up/down 으로 읽고, 숫자가 아니면 그대로 둠) · 줄 수 제한 없음 · 한 번에 바꾼 것은 같은 `at` |
 | `kyu_todo[]` | `{ kind: "실기"\|"결정", title, what, how, req_ids, kyu_quote, status? }` — Kyu 가 안 하면 멈춘 것만 · `status` = 상세의 "결과·상태" |
 | `next[]` (선택) | 보관함 ★ 다음 꺼낼 후보 `{ order, title, req_ids[], waiting_for, size }` |
 | `close_proposals[]` · `applied_requests[]` | `p`/`x` 반영 기록 — 손으로 고치지 않는다 |

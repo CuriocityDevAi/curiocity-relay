@@ -10,14 +10,14 @@ import { buildMachineState } from './ci-watch-render.mjs';
 import { CATEGORY, UNKNOWN, categorize, toneOf } from './export-category.mjs';
 import { ciToday } from './export-facts.mjs';
 import { PR_REPOS, prRefsIn } from './held-conditions.mjs';
-import { moveText } from './plan.mjs';
-import { HUBS, LABEL, changeGroups, changesTag, headCounts, recentChanges, todoName, waitOf } from './tower-v4.mjs';
+import { CHANGE_KINDS, MOVE_KINDS, WAIT_KINDS, moveText, waitKindOf } from './plan.mjs';
+import { HUBS, LABEL, changeGroups, changesTag, headCounts, planAtOf, recentChanges, todoName, waitOf } from './tower-v4.mjs';
 
 export const EXPORT_SCHEMA = 'tower-export/2';
 export const DETAIL_SCHEMA = 'tower-export-detail/2';
-export const EXPORT_MAX_BYTES = 100_000;
+export const EXPORT_MAX_BYTES = 130_000; // 100KB 에서는 평소 글도 80자로 잘렸다 (M2-1213-AJ)
 export const DETAIL_MAX_BYTES = 1_500_000;
-const CHANGES_FIRST = 10; // 첫 파일에 싣는 바뀐 순서 줄 수 — 나머지는 둘째 파일
+const CHANGES_FIRST = 10; // 첫 파일에 싣는 바뀐 순서 줄 수 · Kyu 원문 수 — 나머지는 둘째 파일
 const GH = 'https://github.com/CuriocityDevAi';
 
 // relay 는 공개 저장소다 — 글에 섞여 들어온 연락처 · 토큰은 싣지 않는다.
@@ -28,7 +28,7 @@ const SECRETS = [
 export const scrub = (s) => SECRETS.reduce((t, re) => t.replace(re, '[가림]'), s);
 
 const clean = (v) => {
-  if (typeof v === 'string') return scrub(v.replace(/\x1b\[[0-9;]*m/g, '')).trim();
+  if (typeof v === 'string') return scrub(v.replace(/\x1b\[[0-9;]*m/g, '').replace(/\s*—\s*r 로 새로/g, '')).trim(); // 폰에는 r 키가 없다
   if (Array.isArray(v)) return v.map(clean);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]));
   return v === undefined ? null : v;
@@ -57,7 +57,8 @@ function fit(data, maxBytes, steps) {
   return { ...out, oversize: true };
 }
 
-const VOLATILE = /^(generated_at|sources|source_line|memory|runner|devices|content_hash|.*_min|.*ago.*)$/;
+// updated_at = 코멘트 하나에도 바뀜 · trace = 1시간 지나면 저절로 사라짐
+const VOLATILE = /^(generated_at|updated_at|trace|sources|source_line|memory|runner|devices|content_hash|.*_min|.*ago.*)$/;
 /** 시각 · 나이 · 경과를 뺀 내용의 해시 — 이 값이 달라졌을 때만 올린다 (Kyu 12-13 18:13 "바뀔 때만"). */
 export function contentHash(data) {
   const s = JSON.stringify(data, (k, v) => (VOLATILE.test(k) ? undefined : typeof v === 'string' ? v.replace(/\d+(\.\d+)?\s*(분|초|시간)/g, 'N$2') : v));
@@ -99,7 +100,7 @@ function lookup(m, x) {
       search: [id, ...all.map((r) => r.replace('#', ' #')), name, quote].filter(Boolean).join(' · '),
     };
   };
-  return { prs, byRef, queue, events, prsOf, titleOf, line, quoteOf: (id, given) => given || queue(id)?.quote || '' };
+  return { prs, byRef, queue, events, prsOf, titleOf, line, simOf: (id, given) => queue(id)?.simCase || given || null, quoteOf: (id, given) => given || queue(id)?.quote || '' };
 }
 
 // ── CI ───────────────────────────────────────────────────────────────────────
@@ -164,11 +165,41 @@ function prLine(p, L, live, nowMs) {
   const back = p.reviews.filter((r) => r.verdict === 'CHANGES');
   const id = ID.exec(p.branch || '')?.[0] || ID.exec(p.title)?.[0] || null;
   const { title, ...rest } = L.line({ id, title: p.title, refs: [p.ref], quote: L.quoteOf(id) });
-  return { ref: p.ref, id, title: title || p.title, pr_title: p.title, url: `${GH}/${PR_REPOS[p.repo]}/pull/${p.number}`, ...prStage(p, live), ci: p.ci || UNKNOWN, created_at: p.createdAt, updated_at: p.updatedAt,
+  return { ref: p.ref, id, sim_case: L.simOf(id), title: title || p.title, pr_title: p.title, url: `${GH}/${PR_REPOS[p.repo]}/pull/${p.number}`, ...prStage(p, live), ci: p.ci || UNKNOWN, created_at: p.createdAt, updated_at: p.updatedAt,
     old: nowMs - Date.parse(p.updatedAt) > 7 * 86_400_000, returned: back.length, returned_at_least: p.commentsCut, returns: back.map((r) => ({ at: r.at, who: r.who, reason: r.reason })), ...rest };
 }
 
 // ── 첫 파일 ──────────────────────────────────────────────────────────────────
+
+const traceOut = (t) => (t ? { mark: t.mark, at: iso(t.atMs) } : null);
+
+/** 보유를 까닭별 · 풀 것별로 센다. 숨긴 손 기록이면 0 이 아니라 모름. */
+function heldWaits(m) {
+  if (m.hand?.hidden) return { kinds: WAIT_KINDS, unknown: '손 기록이 낡아서 숨김', by_kind: null, by_after: null };
+  const held = m.hubs.flatMap((h) => h.held);
+  const by_kind = Object.fromEntries(Object.keys(WAIT_KINDS).map((k) => [k, held.filter((h) => waitKindOf(h) === k).length]));
+  const groups = new Map();
+  for (const h of held) {
+    const after = h.after || null;
+    const g = groups.get(after) || { after, count: 0, wait_kinds: [] };
+    g.count += 1;
+    if (!g.wait_kinds.includes(waitKindOf(h))) g.wait_kinds.push(waitKindOf(h));
+    groups.set(after, g);
+  }
+  return { kinds: WAIT_KINDS, unknown: null, by_kind, by_after: [...groups.values()].sort((a, b) => (a.after == null) - (b.after == null) || b.count - a.count) };
+}
+
+/** 하루 안의 변경 전부를 kind 별 · Kyu 원문별로 센다. items = 서로 다른 일감 수, moved = 그중 순서가 움직인 일감 수. */
+function changeCounts(changes) {
+  const items = (list) => new Set(list.map((c) => c.item)).size;
+  const byQuote = new Map();
+  for (const c of changes) if (c.kyu_quote) byQuote.set(c.kyu_quote, [...(byQuote.get(c.kyu_quote) || []), c]);
+  return {
+    by_kind: Object.fromEntries(CHANGE_KINDS.map((k) => [k, changes.filter((c) => c.kind === k).length])),
+    no_quote: items(changes.filter((c) => !c.kyu_quote)),
+    by_quote: [...byQuote].map(([kyu_quote, list]) => ({ kyu_quote, items: items(list), moved: items(list.filter((c) => MOVE_KINDS.includes(c.kind))), last_at: list[0].at })).sort((a, b) => b.items - a.items),
+  };
+}
 
 const liveTasks = (m, L) => m.hubs.filter((h) => h.running).map((h) => ({ id: h.running.id, title: L.titleOf(h.running.id, h.running.title) || '' }));
 
@@ -196,7 +227,7 @@ function buildMain(m, x) {
   const held = { released: [], waiting: [], human: [] };
   for (const h of m.hubs) for (const k of h.held) {
     const state = k.met ? 'met' : k.cond?.state || 'none';
-    held[HELD_GROUP[state] || 'waiting'].push({ id: k.id || null, hub: h.hub, state, why: waitOf(k), written: k.waiting_for || null, estimated: !!k.cond?.estimated, urgent_at: k.urgent_at || null, expected_min: k.expected_min || null,
+    held[HELD_GROUP[state] || 'waiting'].push({ id: k.id || null, hub: h.hub, state, why: waitOf(k), written: k.waiting_for || null, estimated: !!k.cond?.estimated, wait_kind: waitKindOf(k), after: k.after || null, sim_case: L.simOf(k.id), trace: traceOut(k.trace), urgent_at: k.urgent_at || null, expected_min: k.expected_min || null,
       req_ids: k.req_ids || [], kyu_quote: k.kyu_quote || null, ...L.line({ id: k.id, title: k.title, quote: k.kyu_quote, texts: [k.waiting_for] }) });
   }
   const todo = (t) => ({ kind: t.kind, how: t.how || null, what: t.what || null, status: t.status || null, waiting_for: t.wait || null, source: t.src || null, prs: t.prs || [], req_ids: t.req_ids || [], kyu_quote: t.kyu_quote || null,
@@ -210,17 +241,18 @@ function buildMain(m, x) {
     const budget = m.ciData?.allJson?.hubs?.[h.hub]?.budget_s;
     const limit = q?.limitMin || (budget ? Math.round(budget / 60) : null);
     const expected = r.expectedMin || q?.expectedMin || null;
-    return { id: r.id, started_at: iso(r.startMs ?? NaN), elapsed_min: r.elapsedMin, expected_min: expected, limit_min: limit, tone: toneOf(r.elapsedMin, expected, limit), model: r.model, state: r.state, level: r.level || null, reason: r.reason || null,
+    return { id: r.id, sim_case: L.simOf(r.id, r.simCase), trace: traceOut(r.trace), started_at: iso(r.startMs ?? NaN), elapsed_min: r.elapsedMin, expected_min: expected, limit_min: limit, tone: toneOf(r.elapsedMin, expected, limit), model: r.model, state: r.state, level: r.level || null, reason: r.reason || null,
       kyu_quote: L.quoteOf(r.id) || null, ...L.line({ id: r.id, title: r.title, quote: L.quoteOf(r.id) }) };
   };
   const changes = recentChanges(m);
+  const counts = changeCounts(changes);
   const f = x.facts;
   const basis = m.hand?.hidden ? null : m.plan.basis;
   const data = {
     head: {
       running: n.running, held: n.held, kyu_now: n.todoNow, kyu_waiting: n.todoWait, problems: n.problems, runner: m.runnerStr,
       basis: basis && { text: basis.text, at: basis.at, kyu_quote: basis.kyu_quote || null }, basis_unknown: basis ? null : m.hand?.hidden ? '손 기록이 낡아서 숨김 — 오케에게 물어볼 것' : '오케 계획 없음',
-      memory: m.mem ? { text: m.mem.text, level: m.mem.level || 'ok' } : null, source_line: { text: m.sourceLine, warn: !!m.sourceWarn }, version_note: m.versionNote || null, devices: m.deviceLines || [], plan_not_updated_min: m.planStaleMin ?? null,
+      memory: m.mem ? { text: m.mem.text, level: m.mem.level || 'ok' } : null, source_line: { text: m.sourceLine, warn: !!m.sourceWarn }, version_note: m.versionNote || null, devices: m.deviceLines || [], plan_not_updated_min: m.planStaleMin ?? null, plan_updated_at: iso(Date.parse(planAtOf(m) || '')),
     },
     problems: m.problems.map((p) => {
       const { title, ...tag } = L.line({ title: p.msg });
@@ -230,11 +262,11 @@ function buildMain(m, x) {
     hubs: m.hubs.map((h) => ({
       hub: h.hub, label: LABEL[h.hub] || h.hub, state: !HUBS.includes(h.hub) ? null : h.running ? '일하는 중' : m.runUnknown ? UNKNOWN : '쉬는 중', held_count: h.held.length, queue_count: h.issued.length, avg_wait_min: round1(h.avgMin),
       running: h.running && running(h.running, h), last_done: HUBS.includes(h.hub) ? lastDone(h.hub) : null,
-      issued: h.issued.map((k) => ({ id: k.id, wait_min: k.ageSec == null ? null : Math.floor(k.ageSec / 60), expected_min: k.expectedMin || null, urgent_at: k.urgentAt || null, not_picked_up: !!k.stuck, kyu_quote: L.quoteOf(k.id, k.quote) || null, ...L.line({ id: k.id, title: k.title, quote: L.quoteOf(k.id, k.quote) }) })),
+      issued: h.issued.map((k) => ({ id: k.id, sim_case: L.simOf(k.id, k.simCase), trace: traceOut(k.trace), wait_min: k.ageSec == null ? null : Math.floor(k.ageSec / 60), expected_min: k.expectedMin || null, urgent_at: k.urgentAt || null, not_picked_up: !!k.stuck, kyu_quote: L.quoteOf(k.id, k.quote) || null, ...L.line({ id: k.id, title: k.title, quote: L.quoteOf(k.id, k.quote) }) })),
     })),
-    held,
+    held, held_waits: heldWaits(m),
     prs: { steps: STEPS, unknown: !f ? 'GitHub 조회 안 함' : f.prsError || null, count: f?.prs?.openTotal ?? null, open: f?.prs ? f.prs.open.map((p) => prLine(p, L, liveTasks(m, L), m.nowMs)) : null },
-    changes: { count: changes.length, note: changesTag(m).replace(/^ · /, '') || null, rows: changes.slice(0, CHANGES_FIRST).map((c) => changeLine(m, c, L)), more: Math.max(0, changes.length - CHANGES_FIRST) },
+    changes: { count: changes.length, note: changesTag(m).replace(/^ · /, '') || null, rows: changes.slice(0, CHANGES_FIRST).map((c) => changeLine(m, c, L)), more: Math.max(0, changes.length - CHANGES_FIRST), ...counts, by_quote: counts.by_quote.slice(0, CHANGES_FIRST), more_quotes: Math.max(0, counts.by_quote.length - CHANGES_FIRST) },
     ci: ciSection(m, x),
     archive: { count: m.archive.rows.length, next: m.archive.rows.find((r) => r.star != null)?.id || null, groups: m.archive.cats,
       rows: m.archive.rows.map((r) => ({ ...L.line({ title: r.title, quote: r.req?.text_versions?.at(-1)?.text, texts: [r.cat] }), id: r.id, star: r.star, priority: r.priority, again: r.redot, days: r.days, size: r.size, verdict: r.verdict, closing: r.closing, group: r.cat, waiting_for: r.waiting || null })).map((r) => ({ ...r, search: `${r.id} · ${r.search}` })) },
@@ -280,7 +312,7 @@ function taskDetail(id, m, x, L) {
   const reviews = pr?.reviews || null; // 머지된 PR 의 리뷰 글은 받지 않는다 → 모름
   const hub = m.hubs.find((h) => h.hub === hubOf(id));
   return {
-    id, hub: hubOf(id), ...L.line({ id, quote: q?.quote }), purpose: q?.purpose || null, kyu_quote: q?.quote || null, expected_min: q?.expectedMin ?? null, limit_min: q?.limitMin ?? null, state: claim?.state || UNKNOWN,
+    id, hub: hubOf(id), ...L.line({ id, quote: q?.quote }), sim_case: L.simOf(id), purpose: q?.purpose || null, kyu_quote: q?.quote || null, expected_min: q?.expectedMin ?? null, limit_min: q?.limitMin ?? null, state: claim?.state || UNKNOWN,
     path: [
       step('발부', when('queued') || m.plan.changes.find((c) => c.item === id && c.kind === 'dispatch')?.at),
       step('시작', when('started') || (claim?.state === 'started' ? claim.at : null)),
@@ -302,7 +334,7 @@ export function buildDetail(m, x = {}) {
   const all = clean({
     schema: DETAIL_SCHEMA, generated_at: iso(m.nowMs), tower_version: m.version, content_hash: null, shortened: false,
     tasks: Object.fromEntries(detailIds(m, x).map((id) => [id, taskDetail(id, m, x, L)])),
-    changes: { count: recentChanges(m).length, groups: groups.map((g) => ({ at: g.at, moved: g.moved, added: g.added, rows: g.changes.map((c) => { const { search, ...row } = changeLine(m, c, L); return row.id ? row : { ...row, search }; }), before: g.before, after: g.after })) },
+    changes: { count: recentChanges(m).length, by_quote: changeCounts(recentChanges(m)).by_quote, groups: groups.map((g) => ({ at: g.at, moved: g.moved, added: g.added, rows: g.changes.map((c) => { const { search, ...row } = changeLine(m, c, L); return row.id ? row : { ...row, search }; }), before: g.before, after: g.after })) },
     titles: Object.fromEntries(m.titles || []),
     full: { held, kyu_todo, problems, hubs, prs }, // 첫 파일에서 글이 잘렸을 때(truncated) 같은 자리 · 같은 순서의 온전한 줄
     archive: Object.fromEntries(m.archive.rows.map((r) => [r.id, {

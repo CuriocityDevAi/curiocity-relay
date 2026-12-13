@@ -3,6 +3,7 @@
 // 모든 함수는 외부 상태에 의존하지 않는다 — 입력(상태 + 데이터) → 출력(새 상태 + 줄).
 
 import { readFileSync } from 'node:fs';
+import { parseQueueText } from './export-category.mjs';
 
 export const STAGE_COLS  = ['queue','hub','report','pr','ci_pending','ci_running','ci_result','review','merge'];
 export const STAGE_NAMES = ['큐',   '작업','리포트', 'PR','CI대기',    'CI실행',    'CI결과',   '리뷰',  '머지'];
@@ -54,7 +55,7 @@ export function readPromptSummary(id, findPath) {
     }
   }
 
-  return { purpose: purposeLines.join('\n').trim() || null, reqLines };
+  return { purpose: purposeLines.join('\n').trim() || null, reqLines, simCase: parseQueueText(body)?.simCase || null };
 }
 
 /**
@@ -145,6 +146,8 @@ export function buildDetailLines(item, {
     const col_ = data.column || '';
     const colIdx = stageCols.indexOf(col_);
     lines.push(`  허브: ${hub}  현재 단계: ${stageNames[colIdx] ?? col_}  경과: ${typeof data.ageMin === 'number' ? data.ageMin + '분' : '—'}`);
+    const { simCase } = readPromptSummary(data.id, findQueueFilePath);
+    if (simCase) lines.push(`  설계심 케이스: ${simCase}`);
 
     lines.push('');
     lines.push('  \x1b[1m[① 9단계 경과]\x1b[0m');
