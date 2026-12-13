@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-13T04:35:13Z",
+  "ts": "2026-12-13T04:41:55Z",
   "uptime": {
-    "uptime_secs": 222205,
-    "load_1": 4.3,
-    "load_5": 3.52,
-    "load_15": 3.24
+    "uptime_secs": 222608,
+    "load_1": 4.15,
+    "load_5": 3.76,
+    "load_15": 3.53
   },
   "memory": {
-    "free_pct": 49,
+    "free_pct": 56,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 65,
-    "runner_work_free_gb": 65
+    "root_free_gb": 66,
+    "runner_work_free_gb": 66
   },
   "thermal": {
     "throttled": false,
@@ -21,47 +21,37 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
+        "job": "heavy-mac-cd",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "M2-1213-L",
-        "event_name": "pull_request",
-        "pr": "570",
-        "started_at": "2026-12-13T04:13:05Z"
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-13T04:41:03Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
+        "workflow": "e2e-cd-pos",
         "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-13T04:33:09Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "unit-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-13T04:35:08Z"
+        "event_name": "repository_dispatch",
+        "started_at": "2026-12-13T04:41:16Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 102,
+    "latency_ms": 145,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 82.1,
+    "dl_mbps": 76.2,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true
