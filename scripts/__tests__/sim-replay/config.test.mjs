@@ -6,12 +6,12 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT } from '../../../sim/core/replay/stack.mjs';
 
-test('앱 설정: 시험 손님이 한 곳의 값으로 맞물린다 · 망가뜨림 3종이 있다', () => {
+test('앱 설정: 시험 손님이 한 곳의 값으로 맞물린다 · 망가뜨림 목록이 그대로다', () => {
   const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/apps/meros-pos-cd/sim.config.json'), 'utf8')), g = c.replay.test_customer;
   assert.deepEqual(c.private_inputs.customers, [g.name]);
   assert.equal(g.phone, '+62' + (c.replay.fake_phone.pos + g.phone_tail).slice(1));
   assert.equal('08' + c.replay.fake_phone.cd + g.phone_tail, c.replay.fake_phone.pos + g.phone_tail);
-  assert.deepEqual(Object.keys(c.replay.breaks), ['amount', 'late', 'no-qr', 'change', 'no-customer', 'gone']);
+  assert.deepEqual(Object.keys(c.replay.breaks), ['amount', 'late', 'no-qr', 'change', 'no-customer', 'detached', 'detached-slow', 'inner-button', 'wrong-card', 'gone']);
   assert.equal(c.replay.customer_row, c.private_inputs.customer_row);
   const always = [8093, 8094, 8095, 8096, 8097, 8098];
   assert.ok(![...c.replay.ports.backend, ...c.replay.ports.sim].some((p) => always.includes(p)), '상시 서버 포트를 쓰지 않는다');
