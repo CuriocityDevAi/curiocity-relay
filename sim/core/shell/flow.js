@@ -51,10 +51,58 @@ function bubblePayload(b) {
   };
 }
 
+// ─────────────────── 사진에 손님 번호가 안 찍히게 (M3-1213-V) ───────────────────
+// 실패 케이스의 사진은 채널로 올라간다. 찍기 직전의 사본에서만 숫자를 가리고 앱 화면은 건드리지 않는다.
+const SHOT_GAP = '[\\s().\\-\\u2010-\\u2015]{0,3}';
+const SHOT_PHONE = new RegExp(`(?<![\\p{L}\\d]|\\d[.,])(?:(?:\\+?${SHOT_GAP}62(?:${SHOT_GAP}0)?|0)${SHOT_GAP})?8(?:${SHOT_GAP}\\d){7,12}(?!\\d)`, 'gu');
+const isMoney = (t) => /^[1-9]\d{0,2}(?:[.,]\d{3})+$/.test(t);
+const hideShotDigits = (t) => t.replace(/\d/g, '•');
+
+function hidePhonesIn(root) {
+  const textsOf = (el) => {
+    const walker = root.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = [];
+    while (walker.nextNode()) out.push(walker.currentNode);
+    return out;
+  };
+  const hide = (nodes) => {
+    for (const m of nodes.map((t) => t.data).join('').matchAll(SHOT_PHONE)) {
+      if (isMoney(m[0])) continue;
+      let at = 0;
+      for (const t of nodes) {
+        const from = Math.max(0, m.index - at), to = Math.min(t.data.length, m.index + m[0].length - at);
+        at += t.data.length;
+        if (from < to) t.data = t.data.slice(0, from) + hideShotDigits(t.data.slice(from, to)) + t.data.slice(to);
+      }
+    }
+  };
+  for (const t of textsOf(root)) hide([t]);
+  // 번호를 조각조각 나눠 그린 칸 — 긴 덩어리까지 이어 보면 상관없는 숫자끼리 붙는다.
+  for (const el of [...root.querySelectorAll('*')].reverse()) if (el.childElementCount && el.textContent.length <= 60) hide(textsOf(el));
+  for (const el of root.querySelectorAll('input, textarea')) {
+    if (el.value.replace(/\D/g, '').length < 7 || isMoney(el.value.replace(/^\D+/, ''))) continue;
+    el.value = hideShotDigits(el.value);
+    el.setAttribute('value', el.value);
+  }
+}
+
+// 앱 화면이 다시 열리면 찍는 도구도 새것이라 고를 때마다 확인한다. 못 끼웠으면 그 사진은 채널에 올리지 않는다.
+let _shotsGuarded = true;
+function guardShots() {
+  for (const id of state.appIds) {
+    try {
+      const win = frameRefs[id]?.iframe?.contentWindow, lib = win?.htmlToImage;
+      if (!lib || lib.hidesPhones) continue;
+      win.htmlToImage = { ...lib, hidesPhones: true, toJpeg: (node, opts) => { hidePhonesIn(node); return lib.toJpeg(node, opts); } };
+      if (!win.htmlToImage.hidesPhones) _shotsGuarded = false;
+    } catch (_) { _shotsGuarded = false; }
+  }
+}
+
 // ─────────────────── 말풍선 달기 칸 (화면들 오른쪽) ───────────────────
 let _panelSig = null;
 function renderBubblePanel(slot) {
   const on = state.sel.length > 0;
+  if (on) guardShots();
   const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep]);
   const field = (id) => document.getElementById(id);
   if (sig === _panelSig) { // 쓰던 글자 조합이 끊기지 않게 칸을 다시 만들지 않는다
@@ -286,10 +334,16 @@ function closeFailPanel() {
 
 const nowValueOf = (b) => b.now ?? (b.targets ?? []).map((t) => t.value ?? t.text).filter(Boolean).join(' / ') ?? '';
 
-// 자동 확인 — 짝이 맞아 기계가 일치라고 본 값만.
+// 자동 확인 — 짝이 맞아 기계가 일치라고 본 값만. parts = 그 값이 떠 있던 화면 부품.
 function matchedValues(walk) {
-  return judgeWalk({ steps: walk.steps, values: walk.evidence.values ?? {}, alerts: walk.evidence.alerts ?? {}, spec: state.expectedCandidates })
-    .auto.filter((a) => !a.eye).map(({ label, text, from, to }) => ({ label, text, from, to }));
+  const spec = state.expectedCandidates;
+  const { auto, rows } = judgeWalk({ steps: walk.steps, values: walk.evidence.values ?? {}, alerts: walk.evidence.alerts ?? {}, spec });
+  return auto.filter((a) => !a.eye).map(({ label, text, from, to }) => {
+    const group = (spec?.match_groups ?? []).find((g) => label.startsWith(g.label + ' · '));
+    const mine = ({ stepN, candidate: c }) => stepN >= from && stepN <= to && (group ? group.keys.includes(c.key) : c.label_ko === label);
+    const parts = new Map(rows.filter(mine).map(({ app, candidate: { testid } }) => [app + ':' + testid, { app, testid }]));
+    return { label, text, from, to, parts: [...parts.values()] };
+  });
 }
 const stepRange = (a) => '단계 ' + a.from + (a.to !== a.from ? '~' + a.to + ' 동일' : '');
 
@@ -375,6 +429,7 @@ function renderFailPanel() {
 async function saveFailure() {
   const panel = state.failPanel;
   if (!panel || panel.submitting) return;
+  if (!pendingRecord()) _noteLastScreens(); // 마지막 단계 뒤에 무엇이 떠 있었는지 — 걷는 중에 바로 저장할 때
   const walk = currentWalk();
   if (state.sendState === 'sending') { panel.error = STILL_SENDING; render(); return; }
   const anyChange = walk.bubbles.some((b) => kindOf(b) === 'change');
@@ -384,6 +439,8 @@ async function saveFailure() {
   const r = await postJson('/sim/failures', {
     at: new Date().toISOString(), pathId: state.pathId, trace: walk.steps, want_proposal: panel.proposal,
     flow: flowText(walk.steps, mapScreens(), walk.evidence, walk.bubbles), auto: matchedValues(walk),
+    replay: { start: walk.evidence.replay?.start ?? null, customer_seen: walk.evidence.replay?.customer ?? null, screens_after: walk.evidence.screens ?? {} },
+    shots_guarded: _shotsGuarded,
     bubbles: walk.bubbles.filter((b) => isJudged(b) || !b.sent).map((b) => ({
       ...bubblePayload(b), where: b.where || whereOf(b.targets), screen_id: b.screen_id ?? null, now: nowValueOf(b), shot: state.bubbleShots?.[b.id]?.url ?? null,
       // 제안은 바꾸고 싶다고 한 말풍선에. 하나도 없는데 제안을 골랐으면 전부에.

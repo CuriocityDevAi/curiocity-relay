@@ -365,7 +365,7 @@ describe('문제 섹션 (M1-1212-G)', () => {
     const plan = { ...PLAN, held: PLAN.held.map((h) => (h.title === '두 번째 일감' ? { ...h, met: true } : h)) };
     const m = model({ plan, problems: PROBLEMS, extra: { planStaleMin: 42, queueAt: at(3), runnerStr: 'runner v8.11.7 → v8.11.9 막힘(시험 실패) · 1분 전' } });
     const text = [...plain(renderMain(m, { W })), ...['problems', 'head'].flatMap((sec) => ['=== ' + sec, ...plain(renderDetail(m, { ...initialState(), view: 'detail', sec }, { W }).lines)])].join('\n') + '\n';
-    for (const w of ['막힘(시험 실패) · 1분 전', '계획 갱신 안 됨 42분', '조건 이미 충족']) assert.ok(text.split('=== problems')[0].includes(w), w);
+    for (const w of ['막힘(시험 실패) · 1분 전', '계획 갱신 안 됨 42분', '풀림 — 발부할 차례']) assert.ok(text.split('=== problems')[0].includes(w), w);
     const f = join(HERE, 'fixtures/tower-v4', `problems-${W}.txt`);
     if (process.env.UPDATE_SNAPSHOT) writeFileSync(f, text);
     assert.equal(text, readFileSync(f, 'utf8'));
@@ -397,8 +397,8 @@ describe('낡은 계획 감지 (M1-1212-G)', () => {
     assert.ok(met('M3-1212-B 가 PR 을 열면')); assert.ok(met('M1-1212-E 가 머지되면')); assert.ok(met('M3-1212-B · M1-1212-E 끝나면'));
     assert.ok(!met('M3-1212-B · M3-1212-C 끝나면')); assert.ok(!met('M3-1212-B 가 머지되면'));
     assert.ok(!met('M1-1212-E 머지되고 Kyu 가 실기를 끝내면')); assert.ok(!met('토요일(12-12) 저녁')); assert.ok(!met(undefined));
-    const l = renderMain(model({ plan: { ...PLAN, held: [{ title: 'x', hub: 'm1', order: 1, req_ids: [], waiting_for: 'M3-1212-B 가 PR 을 열면', met: true }] } }), { W: 130 }).find((x) => x.includes('조건 이미 충족 — 오케 갱신 필요'));
-    assert.match(l, /\x1b\[33m┊◌/);
+    const ls = plain(renderMain(model({ plan: { ...PLAN, held: [{ title: 'x', hub: 'm1', order: 1, req_ids: [], waiting_for: 'M3-1212-B 가 PR 을 열면', met: true }] } }), { W: 130 }));
+    assert.equal(ls.filter((x) => x.includes('풀림 — 발부할 차례')).length, 1); assert.ok(!ls.some((x) => x.includes('┊◌ x')), '풀린 것은 허브 칩에서 빠진다');
   });
   it('계획이 마지막 queue 커밋보다 오래되면 나이를 낸다', () => {
     assert.equal(planStaleMin({ updated_at: at(42) }, at(3), NOW), 42);
