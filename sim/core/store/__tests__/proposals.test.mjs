@@ -17,7 +17,7 @@ const { handleRoute } = await import('../../build/routes/index.mjs');
 const { withBridge } = await import('../../build/routes/proposal.mjs');
 
 const A = 'BB-20261213-1200-aaaa', B = 'BB-20261213-1201-bbbb', NONE = 'BB-20261213-1202-cccc';
-const CHANGES = [{ app: 'pos', screen: 'checkout', testid: 'pay-btn' }];
+const CHANGES = [{ app: 'left', screen: 'checkout', testid: 'pay-btn' }];
 const put = (rel, data) => { const f = path.join(channel, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); };
 const proposal = (bubble, n) => { put(`proposals/${bubble}/${n}/index.html`, '<!doctype html><html><head><title>t</title></head><body>시안</body></html>'); put(`proposals/${bubble}/${n}/meta.json`, { bubble, n, at: '2026-12-13T06:00:00Z', title: '제목 ' + n, changes: CHANGES }); };
 const pickOf = (bubble) => JSON.parse(fs.readFileSync(path.join(channel, 'picks', bubble + '.json'), 'utf8'));
@@ -80,13 +80,13 @@ describe('제안', () => {
 
 describe('시안 페이지', () => {
   it('서버에 말을 못 거는 머리말이 붙고, bridge 가 시안의 코드보다 먼저 온다', async () => {
-    assert.equal(await ask('GET', `/sim/proposals/${A}/1/`, { query: { app: 'pos' } }), null);
+    assert.equal(await ask('GET', `/sim/proposals/${A}/1/`, { query: { app: 'left' } }), null);
     assert.equal(page.status, 200);
     const csp = page.headers['Content-Security-Policy'];
     assert.match(csp, /connect-src 'none'/);
     assert.match(csp, /sandbox/);
     assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups/);
-    assert.match(page.text, /<head><script src="\/bridge\.js" data-app="pos"><\/script><title>/);
+    assert.match(page.text, /<head><script src="\/bridge\.js" data-app="left"><\/script><title>/);
   });
   it('없는 제안 · 폴더 밖 · 이상한 앱 이름은 404', async () => {
     for (const [url, query] of [[`/sim/proposals/${A}/3/`], [`/sim/proposals/${B}/2/`], [`/sim/proposals/${A}/1/`, { app: '"><script>' }]]) assert.equal((await ask('GET', url, { query }))[0], 404, url);
