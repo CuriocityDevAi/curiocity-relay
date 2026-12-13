@@ -1,0 +1,117 @@
+#!/bin/bash
+# scripts/cmds/cmds.sh — Kyu 용 단축 명령의 단일 분기점 (M2-1213-AC · 사용법 docs/cmds.md)
+#   cmds.sh cmds | cmds.sh air status | cmds.sh hub m1 …   목록(commands.txt)에 있고 이 자리에서 먹는 것만 실행
+#   cmds.sh tg --from <user_id> '<글>'   텔레그램 글 (허용된 사람 아님 = 종료코드 5 · 이 명령이 아님 = 4)
+#   cmds.sh --check                      목록 ↔ 함수가 1:1 인지 (어긋나면 1)
+# 시험용: CMDS_PLACE · CMDS_LIST · CMDS_DRY=1(실행 대신 이름만 출력) · CMDS_ACCESS · AIR_HOST
+set -uo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIST="${CMDS_LIST:-$DIR/commands.txt}"
+AIR_HOST="${AIR_HOST:-air}"
+AIR_RELAY='curiocity-live/sim-always-on/relay'   # Air 의 상시 relay 사본(스스로 최신 main) · 홈 기준
+
+# ── 지금 자리 ──
+place() {
+  [[ -n "${CMDS_PLACE:-}" ]] && { echo "$CMDS_PLACE"; return; }
+  case "$(hostname -s | tr '[:upper:]' '[:lower:]')" in
+    air*|*macbook-air*) echo air ;;
+    imac*) echo imac ;;
+    mbp*|*macbook-pro*) echo mbp ;;
+    *) cat "$DIR/place" 2>/dev/null || echo unknown ;;   # 이름으로 모르면 설치할 때 적어 둔 값
+  esac
+}
+place_name() { case "$1" in mbp) echo 맥북프로 ;; air) echo Air ;; imac) echo iMac ;; telegram) echo 텔레그램 ;; *) echo "모르는 기기" ;; esac; }
+
+# ── 목록 ── rows → "이름<TAB>자리들<TAB>설명"
+rows() { awk -F'|' '/^[ \t]*(#|$)/{next} {for(i=1;i<=3;i++) gsub(/^[ \t]+|[ \t]+$/,"",$i); print $1"\t"$2"\t"$3}' "$LIST"; }
+rows_for() { rows | awk -F'\t' -v p="$1" 'p=="unknown" || index(" "$2" "," "p" ")'; }   # 모르는 기기 = 전부
+find_row() { rows_for "$1" | awk -F'\t' -v n="$2" '$1==n{f=1} END{exit !f}'; }
+show() { # 자리 [대상]
+  rows_for "$1" | awk -F'\t' -v t="${2:-}" -v p="$1" '
+    t!="" && $1!=t && index($1, t" ")!=1 {next}
+    p=="telegram" {print $1" — "$3; next}
+    {printf "  %-11s %s%s\n", $1, $3, (p=="unknown" ? "  ["$2"]" : "")}'
+}
+
+# ── 동작 ── 이름이 곧 목록의 이름 (빈칸 → _)
+on_air() { if [[ "$PLACE" == air || "$PLACE" == telegram ]]; then bash -c "$1"; else ssh ${2:-} "$AIR_HOST" "$1"; fi; }
+# 비밀번호는 sudo 가 직접 묻는다 — 여기서 받거나 저장하지 않는다
+lid() { # 기기이름 0|1
+  if [[ "$2" == 0 ]]; then echo "$1: 뚜껑을 닫으면 잠자게 바꿉니다."; else echo "$1: 뚜껑을 닫아도 계속 켜 둡니다. 가방에 넣을 땐 sleep 으로 돌려 두세요(발열)."; fi
+  echo "비밀번호를 물으면 $1 비밀번호를 넣으세요."
+}
+lid_cmd() { echo "sudo pmset -a disablesleep $1 && pmset -g | grep SleepDisabled"; }
+do_cmds() { echo "$(place_name "$PLACE")에서 먹는 명령"; show "$PLACE"
+  [[ "$PLACE" == unknown ]] && echo "기기 이름($(hostname -s))을 몰라 전부 보여 줍니다. [ ] 안이 먹는 자리예요."; return 0; }
+do_air_status() {
+  case "$PLACE" in
+    telegram) bash "$DIR/../air-status.sh" --local --short ;;
+    air) bash "$DIR/../air-status.sh" --local ;;
+    *) AIR_HOST="$AIR_HOST" bash "$DIR/../air-status.sh" ;;
+  esac
+}
+do_air_sleep() { lid Air 0
+  [[ "$PLACE" == air ]] || echo "⚠ 뚜껑이 닫혀 있으면 Air 가 바로 잠들어 원격으로 다시 못 깨웁니다. 그만두려면 Ctrl-C."
+  on_air "$(lid_cmd 0)" -t; }
+do_air_awake() { lid Air 1; on_air "$(lid_cmd 1)" -t; }
+do_mbp_sleep() { lid 맥북프로 0; bash -c "$(lid_cmd 0)"; }
+do_mbp_awake() { lid 맥북프로 1; bash -c "$(lid_cmd 1)"; }
+hub_env() { [[ "$PLACE" == air ]] && AIR_HOST=local; export AIR_HOST; }
+do_hub_all() { hub_env; bash "$DIR/../hubs-peek.sh"; }
+do_hub_m0() { hub_env; bash "$DIR/../hubview.sh" m0; }
+do_hub_m1() { hub_env; bash "$DIR/../hubview.sh" m1; }
+do_hub_m2() { hub_env; bash "$DIR/../hubview.sh" m2; }
+do_hub_m3() { hub_env; bash "$DIR/../hubview.sh" m3; }
+do_hub_r0() { hub_env; bash "$DIR/../hubview.sh" r0; }
+do_tower() {
+  local d
+  for d in "$HOME/projects/curiocity-relay" "$HOME/projects/curiocity-relay-web" "$HOME/.ci-box-relay"; do
+    [[ -f "$d/scripts/tower.mjs" ]] && { node "$d/scripts/tower.mjs"; return; }
+  done
+  echo "이 기기에서 tower 파일을 못 찾았습니다 (~/projects/curiocity-relay)"; return 1
+}
+do_ds_on() { echo "켜는 중… (보통 2~3분)"; on_air "bash ~/$AIR_RELAY/scripts/ds.sh on"; }
+do_ds_off() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh off"; }
+do_ds_status() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh status"; }
+
+check() { # 목록의 모든 줄 = 함수 · 모든 함수 = 목록의 줄
+  local a b d; a=$(rows | cut -f1 | tr ' ' '_' | sort); b=$(declare -F | sed -n 's/^declare -f do_//p' | sort)
+  d=$(diff <(echo "$a") <(echo "$b")) && { echo "목록 $(echo "$a" | wc -l | tr -d ' ')줄 = 함수 1:1"; return 0; }
+  echo "목록과 함수가 다름 (< 목록에만 · > 함수에만)"; echo "$d" | grep '^[<>]'; return 1
+}
+
+run() { # "<대상> [동작]"
+  local name="$1" target="${1%% *}" hint
+  if find_row "$PLACE" "$name"; then
+    [[ "${CMDS_DRY:-}" == 1 ]] && { echo "RUN ${name// /_} @$PLACE"; return 0; }
+    "do_${name// /_}"; return
+  fi
+  if [[ "$name" != "$target" ]]; then
+    if find_row unknown "$name"; then echo "'$name' 은 $(place_name "$PLACE")에서는 안 먹는 명령이에요."
+    else echo "'$name' 은 없는 명령이에요."; fi
+  fi
+  hint=$(show "$PLACE" "$target")
+  if [[ -n "$hint" ]]; then echo "$target 로 쓸 수 있는 것:"; echo "$hint"; else echo "cmds 를 치면 쓸 수 있는 명령이 나와요."; fi
+  [[ "$name" == "$target" && -n "$hint" ]] && return 0
+  return 2
+}
+norm() { printf '%s' "$*" | tr '[:upper:]' '[:lower:]' | tr -s '[:space:]' ' ' | sed -E 's/^[ \/]+//; s/[ .!?]+$//'; }
+
+cmd_tg() {
+  local from="" text
+  [[ "${1:-}" == --from ]] && { from="${2:-}"; shift 2; }
+  PLACE=telegram; text=$(norm "${1:-}")
+  rows | cut -f1 | cut -d' ' -f1 | grep -qxF -- "${text%% *}" || return 4
+  node "$DIR/../ds-core.mjs" allowed "$from" "${CMDS_ACCESS:-$HOME/.claude/channels/telegram/access.json}" \
+    || { echo "허용된 사람이 아님 — 답하지 않음" >&2; return 5; }
+  run "$text"
+}
+
+PLACE=$(place)
+case "${1:-cmds}" in
+  --check) check ;;
+  --place) echo "$PLACE" ;;
+  --targets) rows_for "$PLACE" | cut -f1 | cut -d' ' -f1 | sort -u ;;
+  tg) shift; cmd_tg "$@" ;;
+  *) run "$(norm "${@:-cmds}")" ;;
+esac
