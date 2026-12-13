@@ -3,13 +3,13 @@
 
 let mgBoard = { items: [], conflicts: [] };  // 모양 = store/merges.mjs 의 mergeBoard
 let mgOpen = false;
-const mgUi = { busy: null, error: null, at: null, later: false }; // at = 어느 물음에서 난 일인지 (app + testid)
+const mgUi = { busy: null, error: null, at: null, later: false }; // at = 어느 물음에서 난 일인지 (mgKey)
 
-const mgKey = (c) => c.app + ' ' + c.testid;
+const mgKey = (c) => [c.app, c.testid, c.screen, c.overlap, ...(c.overlap === 'same' ? [] : c.sides.map((s) => s.bubble))].join(' ');
 const mgPicked = () => mgBoard.items.filter((i) => i.pick);
 const mgAsking = () => mgBoard.conflicts.filter((c) => !c.choice);
 const mgItem = (id) => mgBoard.items.find((i) => i.bubble.id === id);
-const mgPart = (app, testid) => state.names?.[app]?.[testid]?.ko ?? testid;
+const mgPart = (app, testid) => (testid === '(screen)' ? '화면 전체' : state.names?.[app]?.[testid]?.ko ?? testid);
 
 async function loadMerges() {
   const lanes = Object.entries(state.appBuild?.lanes ?? {}).filter(([, l]) => l?.sha7).map(([id, l]) => id + '=' + l.sha7);
@@ -46,6 +46,14 @@ const MG_STALE = {
 const MG_UNSURE = {
   code: '어느 코드 위에 그렸는지 몰라서 낡았는지 견주지 못했어요',
   parts: '무엇을 바꾸는지 다 적혀 있지 않아서 부딪히는지 다 보지 못했어요',
+  names: '앱의 부품 목록에 없는 이름이 있어서 부딪히는지 다 보지 못했어요',
+};
+const mgBlind = () => mgPicked().filter((i) => i.unsure.some((k) => k !== 'code')); // 부딪히는지 다 보지 못한 시안
+// 다른 부품인데 묻는 까닭. 같은 부품(same)은 따로 적는다.
+const MG_OVERLAP = {
+  inside: { link: '한쪽이 다른 쪽 안에 있어요', why: '하나가 다른 하나 안에 있어서 서로 부딪힐 수 있어요.' },
+  screen: { link: '한쪽은 화면 전체를 바꿔요', why: '한쪽이 화면 전체라서 서로 부딪힐 수 있어요.' },
+  unsure: { link: '겹치는지 몰라서 물어요', why: '겹치는 자리인지 알 수 없어서 물어요.' },
 };
 const mgWhen = (at) => { const d = new Date(at), two = (n) => String(n).padStart(2, '0'); return Number.isNaN(+d) ? null : two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
 const mgTry = (id, p) => h('button', { class: 'pp-btn', disabled: !!state.failPanel, 'data-testid-mg-try': id, onClick: () => { mgOpen = false; openProposal(id, p); } }, '눌러보기');
@@ -76,8 +84,9 @@ function renderMergeList() {
   const rows = [];
   mgBoard.items.forEach((item, i) => {
     if (item.group && mgBoard.items[i - 1]?.group === item.group) {
-      const asking = mgAsking().some((c) => c.sides.some((s) => s.bubble === item.bubble.id));
-      rows.push(h('div', { class: 'mg-link' + (asking ? ' on' : ''), 'data-testid-mg-link': asking ? 'asking' : 'answered' }, h('span', {}, asking ? '같은 화면 · 같은 부품을 바꿔요' : '같은 부품 · 답했어요')));
+      const ask = mgAsking().find((c) => c.sides.some((s) => s.bubble === item.bubble.id)), asking = !!ask;
+      const what = ask && (MG_OVERLAP[ask.overlap]?.link ?? (ask.screens.length > 1 ? '다른 화면 · 같은 부품을 바꿔요' : '같은 화면 · 같은 부품을 바꿔요'));
+      rows.push(h('div', { class: 'mg-link' + (asking ? ' on' : ''), 'data-testid-mg-link': asking ? 'asking' : 'answered' }, h('span', {}, asking ? what : '부딪히는 곳 · 답했어요')));
     }
     rows.push(renderMergeItem(item));
   });
@@ -91,7 +100,7 @@ function renderMergeList() {
 
 function renderConflict(c, i) {
   const sides = c.sides.map((s) => ({ ...s, item: mgItem(s.bubble) })), names = sides.map((s) => '말풍선 ' + s.item.no);
-  const screen = mapScreens().find((s) => s.id === c.screen)?.name ?? c.screen;
+  const screen = c.screens.map((id) => mapScreens().find((s) => s.id === id)?.name ?? id).filter(Boolean).join(', ');
   const chose = (s) => c.choice && c.choice !== 'both' && c.choice.bubble === s.bubble, mine = mgUi.at === mgKey(c);
   const button = (on, side, text, main) => h('button', { class: 'pp-btn' + (main ? ' pick' : '') + (on ? ' mg-on' : ''), 'aria-pressed': String(!!on), disabled: !!on || !!mgUi.busy, 'data-testid-mg-answer': String(side), onClick: () => answerMerge(c, side) }, (on ? '✓ ' : '') + text);
   return h('section', { class: 'mg-box' + (c.choice ? '' : ' ask'), 'data-testid-mg-conflict': c.testid }, [
@@ -101,7 +110,9 @@ function renderConflict(c, i) {
       c.reask ? h('span', { class: 'mg-chip stale', 'data-testid-mg-reask': '1' }, '낡음') : null,
     ]),
     c.reask ? h('div', { class: 'pp-error' }, '전에 답한 뒤 시안이 바뀌어서 다시 물어요') : null,
-    h('div', { class: 'mg-what' }, [laneLabel(c.app), screen].filter(Boolean).join(' · ') + ' 의 "' + mgPart(c.app, c.testid) + '" 부분을 ' + names.join(' · ') + ' 에서 서로 다르게 바꿔요.'),
+    h('div', { class: 'mg-what', 'data-testid-mg-why': c.overlap }, [laneLabel(c.app), screen].filter(Boolean).join(' · ') + (c.overlap === 'same'
+      ? ' 의 "' + mgPart(c.app, c.testid) + '" 부분을 ' + names.join(' · ') + ' 에서 서로 다르게 바꿔요.'
+      : ' — ' + sides.map((s, k) => names[k] + ': ' + s.parts.map((t) => '"' + mgPart(c.app, t) + '"').join(', ')).join(' · ') + '. ' + MG_OVERLAP[c.overlap].why)),
     h('div', { class: 'pp-row' }, sides.map((s, k) => h('div', { class: 'pp-card', 'data-testid-mg-side': String(k) }, [
       h('b', { class: 'mg-side' }, names[k] + ' · 제안 ' + s.n),
       h('div', { class: 'pp-thumb' }, s.item.picked.title || '눌러볼 수 있는 시안'),
@@ -120,7 +131,8 @@ function renderConflict(c, i) {
 
 const MG_RULES = [
   '다른 화면을 바꾸는 시안끼리는 묻지 않고 합쳐요.',
-  '같은 부품을 바꾸면 반드시 물어요. 조용히 한쪽을 고르지 않아요.',
+  '같은 부품을 바꾸거나 한쪽이 다른 쪽 안에 있으면 반드시 물어요. 조용히 한쪽을 고르지 않아요.',
+  '같은 화면인데 겹치는지 모르면 그것도 물어요.',
   '기준 화면이 그 사이 바뀌었으면 시안에 "낡음"을 붙이고 다시 그려요.',
   '시안은 눌러보는 그림이에요. 진짜 코드를 합치는 일은 클로드 코드가 합본을 보고 한 번에 해요.',
 ];
@@ -140,7 +152,7 @@ function renderMergePanel() {
         h('div', { class: 'mg-col' }, renderMergeList()),
         h('div', { class: 'mg-col' }, [
           ...(mgBoard.conflicts.length ? mgBoard.conflicts.map(renderConflict)
-            : [h('section', { class: 'mg-box', 'data-testid-mg-clear': '1' }, [h('b', {}, '② 부딪히는 곳 없음'), h('div', { class: 'pp-note' }, mgPicked().some((i) => i.unsure.includes('parts')) ? MG_UNSURE.parts : '고른 시안이 서로 다른 부품을 바꿔요. 물을 것이 없어요.')])]),
+            : [h('section', { class: 'mg-box', 'data-testid-mg-clear': '1' }, [h('b', {}, '② 부딪히는 곳 없음'), h('div', { class: 'pp-note' }, mgBlind().length ? MG_UNSURE[mgBlind()[0].unsure.find((k) => k !== 'code')] : '고른 시안이 서로 다른 부품을 바꿔요. 물을 것이 없어요.')])]),
           h('section', { class: 'mg-box' }, [h('b', {}, '정해 둔 규칙'), ...MG_RULES.map((t) => h('div', { class: 'mg-what' }, '· ' + t))]),
         ]),
       ]),
@@ -150,9 +162,9 @@ function renderMergePanel() {
 registerPart({
   id: 'merge',
   header: () => {
-    const n = mgPicked().length, ask = mgAsking().length;
+    const n = mgPicked().length, ask = mgAsking().length, blind = mgBlind().length;
     if (!n) return null;
-    return h('button', { class: 'pp-count' + (ask ? ' on' : ''), 'data-testid-mg-count': String(ask), onClick: () => { mgOpen = true; render(); } }, ask ? '부딪힘 ' + ask : '고른 시안 ' + n);
+    return h('button', { class: 'pp-count' + (ask ? ' on' : ''), 'data-testid-mg-count': String(ask), onClick: () => { mgOpen = true; render(); } }, ask ? '부딪힘 ' + ask : '고른 시안 ' + n + (blind ? ' · 못 봄 ' + blind : ''));
   },
   overlay: renderMergePanel,
   escape: () => {

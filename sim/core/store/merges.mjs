@@ -2,14 +2,23 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { changeChannel, channelFile, channelRel, readJson } from './channel.mjs';
+import { changeChannel, channelFile, channelRel, listBubbles, readJson } from './channel.mjs';
+import { readPartBook, WHOLE } from './parts.mjs';
 import { listProposals } from './proposals.mjs';
 import { repliesOf } from './replies.mjs';
 
 const ls = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
 const letters = (hex) => hex.replace(/\d/g, (d) => 'ghijklmnop'[d]); // 숫자가 이어지면 전화번호로 보고 가려진다
 const sameSha = (a, b) => a.startsWith(b) || b.startsWith(a);        // 7자리와 40자리를 견준다
-const partsOf = (p) => p.changes.filter((c) => c?.app && c?.testid);
+// 물음 하나의 자리 — 다시 답하면 이 자리의 앞 답을 덮는다. 같은 부품이면 그 부품, 다른 부품끼리 겹치면 그 두 시안.
+const spotOf = (c) => JSON.stringify(!c.overlap || c.overlap === 'same' ? [c.app, c.testid, c.testid === WHOLE ? c.screen : null] : [c.app, 'x', ...(c.sides ?? c.between).map((s) => s.bubble).sort()]);
+
+/** 제안이 온 말풍선 + 골랐는데 제안이 하나도 안 남은 말풍선(고른 시안이 거둬짐). */
+function withGone() {
+  const all = listProposals(), have = new Set(all.map((i) => i.bubble.id));
+  const gone = listBubbles(Infinity).filter((b) => !have.has(b.id)).map((bubble) => ({ bubble, proposals: [], pick: readJson(channelFile('picks', bubble.id + '.json')), state: 'picked' }));
+  return [...all, ...gone.filter((i) => i.pick)];
+}
 
 /** 아직 안 보낸 합본 — 새것이 앞. 답이 먼저 오고 합본(meta.json)은 나중에 올 수 있다. */
 function openMerges() {
@@ -20,14 +29,18 @@ function openMerges() {
 }
 
 /**
- * ① 고른 시안과 ② 부딪히는 곳. running = 지금 떠 있는 코드 { <앱>: <sha> }.
+ * ① 고른 시안과 ② 부딪히는 곳. running = 지금 떠 있는 코드 { <앱>: <sha> } · appId = 부품 목록을 읽을 앱 폴더 (ctx.appId).
  * items      { bubble, proposals, no, pick, picked, stale, unsure, on_top_of } — 부딪히는 것끼리 붙여 놓은 순서. group 이 같으면 부딪힌다.
  *   stale  = 낡은 까닭: gone 고른 시안이 거둬짐 · proposal 고른 뒤 시안이 바뀜 · under 밑에 깐 시안이 바뀜 · code 그린 뒤 코드가 바뀜
- *   unsure = 견주지 못한 것: code 기준 코드를 모름 · parts 무엇을 바꾸는지 안 적힘
- * conflicts  { app, testid, screen, sides: [{ bubble, n, at }], asked, choice, reask } — choice 가 null 이면 물어야 한다. reask = 답한 뒤 시안이 바뀌어 다시 묻는다.
+ *   unsure = 견주지 못한 것: code 기준 코드를 모름 · parts 무엇을 바꾸는지 안 적힘 · names 앱의 부품 목록에 없는 이름
+ * conflicts  { app, testid, screen, screens: [그 시안들이 적은 화면], overlap, sides: [{ bubble, n, at, parts: [testid] }], asked, choice, reask }
+ *   overlap = 묻는 까닭: same 같은 부품 · inside 하나가 다른 하나 안에 있음 · screen 한쪽이 화면 전체 · unsure 같은 화면인데 안팎을 모름
+ *   choice 가 null 이면 물어야 한다. reask = 답한 뒤 시안이 바뀌어 다시 묻는다.
  */
-export function mergeBoard(running = {}) {
-  const all = listProposals(), byId = new Map(all.map((i) => [i.bubble.id, i]));
+export function mergeBoard(running = {}, appId = null) {
+  const book = readPartBook(appId);
+  const partsOf = (p) => p.changes.filter((c) => c?.app && c?.testid).map(book.part);
+  const all = withGone(), byId = new Map(all.map((i) => [i.bubble.id, i]));
   const find = (r) => byId.get(r?.bubble)?.proposals.find((p) => p.n === r.n) ?? null;
   // 해결됨(✓)이 된 말풍선은 이미 제품에 들어갔다
   const items = all.filter((i) => repliesOf(i.bubble.id).at(-1)?.verdict?.ok !== true)
@@ -59,25 +72,42 @@ export function mergeBoard(running = {}) {
     if (known.some((a) => !sameSha(p.base.code[a], running[a]))) item.stale.push('code');
     else if (known.length < apps.length) item.unsure.push('code');
     if (!parts.length || parts.length < p.changes.length) item.unsure.push('parts');
+    if (parts.some((c) => !c.listed)) item.unsure.push('names');
   }
 
-  // 같은 부품(앱 + testid)을 바꾼 시안들. 남의 시안을 이미 밑에 깐 것은 그 시안을 품고 있으므로 따로 묻지 않는다.
-  const touched = new Map();
-  for (const { picked: p } of items) for (const c of p ? partsOf(p) : []) {
-    const key = JSON.stringify([c.app, c.testid]);
-    if (!touched.has(key)) touched.set(key, { app: c.app, testid: c.testid, screen: c.screen ?? null, ps: new Set() });
-    touched.get(key).ps.add(p);
+  // 같은 부품을 바꾼 시안들은 한 번에 묻는다. 남의 시안을 이미 밑에 깐 것은 그 시안을 품고 있으므로 따로 묻지 않는다.
+  const chosen = items.map((i) => i.picked).filter(Boolean), ref = ({ bubble, n }) => `${bubble}/${n}`;
+  const holds = (p, q) => under.get(p.bubble).includes(ref(q));
+  const touched = new Map(), partsIn = new Map();
+  for (const p of chosen) {
+    partsIn.set(p, new Map(partsOf(p).map((c) => [c.key, c])));
+    for (const [key, c] of partsIn.get(p)) touched.set(key, { part: touched.get(key)?.part ?? c, ps: [...(touched.get(key)?.ps ?? []), p] });
   }
-  const answers = openMerges().flatMap((m) => m.answers).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  const conflicts = [...touched.values()].map(({ ps, ...part }) => {
-    const tops = [...ps].filter((p) => ![...ps].some((q) => q !== p && under.get(q.bubble).includes(`${p.bubble}/${p.n}`)));
-    const sides = (tops.length ? tops : [...ps]).map(({ bubble, n, at }) => ({ bubble, n, at })); // 서로 깔았다고 적혀 있으면 믿지 않고 묻는다
-    if (sides.length < 2) return null;
-    // 무엇을 보고 답했는지의 지문. 순서가 바뀌는 것은 다시 물을 일이 아니다.
-    const asked = letters(crypto.createHash('sha256').update(JSON.stringify([part.app, part.testid, sides.map((s) => [s.bubble, s.n, s.at]).sort()])).digest('hex').slice(0, 24));
-    const said = answers.filter((a) => a.app === part.app && a.testid === part.testid), hit = said.find((a) => a.asked === asked);
-    return { ...part, sides, asked, choice: hit?.choice ?? null, reask: !hit && said.length > 0 };
+  const side = ({ bubble, n, at }, parts) => ({ bubble, n, at, parts: parts.map((c) => c.testid) });
+  const found = [...touched.values()].map(({ part, ps }) => {
+    const tops = ps.filter((p) => !ps.some((q) => q !== p && holds(q, p)));
+    const sides = (tops.length ? tops : ps).map((p) => side(p, [part])); // 서로 깔았다고 적혀 있으면 믿지 않고 묻는다
+    return sides.length > 1 && { app: part.app, testid: part.testid, screen: part.screen, screens: [...new Set(ps.map((p) => partsIn.get(p).get(part.key).screen))], overlap: 'same', sides };
   }).filter(Boolean);
+  // 다른 부품인데 겹치는 것은 시안 둘씩 묻는다. 셋을 묶으면 서로 안 겹치는 둘까지 하나만 고르게 된다.
+  const above = book.chainsOf(listBubbles(Infinity));
+  chosen.forEach((p, i) => chosen.slice(i + 1).forEach((q) => {
+    if (holds(p, q) !== holds(q, p)) return;
+    const [mine, theirs] = [partsIn.get(p), partsIn.get(q)];
+    const pairs = [...mine.values()].flatMap((x) => [...theirs.values()].map((y) => ({ x, y, why: x.key === y.key || (theirs.has(x.key) && mine.has(y.key)) ? null : book.overlap(x, y, above) }))).filter((o) => o.why); // 두 부품 다 양쪽에 있으면 위에서 이미 묻는다
+    for (const app of new Set(pairs.map((o) => o.x.app))) {
+      const here = pairs.filter((o) => o.x.app === app), first = ['inside', 'screen', 'unsure'].map((w) => here.find((o) => o.why === w)).find(Boolean);
+      const uniq = (k) => [...new Set([first[k], ...here.map((o) => o[k])])];
+      found.push({ app, testid: first.x.testid, screen: first.x.screen, screens: [...new Set([first.x.screen, first.y.screen])], overlap: first.why, sides: [side(p, uniq('x')), side(q, uniq('y'))] });
+    }
+  }));
+  const answers = openMerges().flatMap((m) => m.answers).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const conflicts = found.map((c) => {
+    // 무엇을 보고 답했는지의 지문. 순서가 바뀌는 것은 다시 물을 일이 아니다.
+    const spot = spotOf(c), asked = letters(crypto.createHash('sha256').update(JSON.stringify([spot, c.sides.map((s) => [s.bubble, s.n, s.at, [...s.parts].sort()]).sort()])).digest('hex').slice(0, 24));
+    const said = answers.filter((a) => spotOf(a) === spot), hit = said.find((a) => a.asked === asked);
+    return { ...c, asked, choice: hit?.choice ?? null, reask: !hit && said.length > 0 };
+  });
 
   // 부딪히는 것끼리 한 무리로 붙인다
   for (const c of conflicts) {
@@ -92,9 +122,9 @@ export function mergeBoard(running = {}) {
 }
 
 /** 부딪히는 곳 하나의 답. side = 고른 쪽의 자리(0부터) 또는 'both'(둘 다 살려서 다시 그려줘). 다시 고르면 덮어쓴다 — 앞의 답은 채널의 git 기록에 남는다. */
-export function saveAnswer({ asked, side }) {
+export function saveAnswer({ asked, side, appId = null }) {
   return changeChannel('merge: 부딪히는 곳 답', () => {
-    const c = mergeBoard().conflicts.find((x) => x.asked === asked);
+    const c = mergeBoard({}, appId).conflicts.find((x) => x.asked === asked);
     if (!c) return { refuse: '그 사이 시안이 바뀌었어요 — 다시 보고 골라 주세요' };
     const choice = side === 'both' ? 'both' : c.sides[side] && { bubble: c.sides[side].bubble, n: c.sides[side].n };
     if (!choice) return { refuse: '없는 쪽이에요' };
@@ -102,9 +132,9 @@ export function saveAnswer({ asked, side }) {
     const open = openMerges()[0] ?? { id: `MG-${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}-${letters(crypto.randomBytes(2).toString('hex'))}`, answers: [] };
     const rel = channelRel('merges', open.id, 'answers.json'), file = channelFile('merges', open.id, 'answers.json');
     if (JSON.stringify(c.choice) === JSON.stringify(choice)) return [channelRel('merges')]; // 같은 것을 또 눌렀다
-    const at = now.toISOString(), rest = open.answers.filter((a) => a.app !== c.app || a.testid !== c.testid);
+    const at = now.toISOString(), rest = open.answers.filter((a) => spotOf(a) !== spotOf(c));
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ at, answers: [...rest, { app: c.app, testid: c.testid, choice, at, between: c.sides, asked }] }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ at, answers: [...rest, { app: c.app, testid: c.testid, screen: c.screen, overlap: c.overlap, choice, at, between: c.sides, asked }] }, null, 2));
     return [rel];
   });
 }

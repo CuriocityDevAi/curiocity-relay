@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { hidePhones } from '../replay/material.mjs';
 import { judgedOf, OUTCOMES } from './judged.mjs';
+import { testidOf, WHOLE } from './parts.mjs';
 
 /** 모양이 틀려서 올리지 않음. 글 한 줄이 이유다. */
 export class Refusal extends Error {}
@@ -264,9 +265,11 @@ export async function makeProposal({ bubble, n, title, html, base, changes, onTo
   if (!changes?.length) refuse('바꾸는 화면과 부품이 없음 (--change)');
   const parts = changes.map((c) => {
     if (!apps.includes(c.app)) refuse(`모르는 앱: ${c.app} (${apps.join(' · ')} 중 하나)`);
-    return { app: c.app, screen: line('화면', c.screen), testid: line('부품', c.testid) };
+    const said = line('부품', c.testid), testid = testidOf(said); // 다른 글자로 적으면 합칠 때 같은 부품인 줄 모른다
+    if (!testid) refuse(`부품은 testid 로 적어야 함: ${said} (화면 전체는 ${WHOLE})`);
+    return { app: c.app, screen: line('화면', c.screen), testid };
   });
-  if (new Set(parts.map((c) => `${c.app} ${c.testid}`)).size !== parts.length) refuse('같은 부품을 두 번 적음');
+  if (new Set(parts.map((c) => `${c.app} ${c.testid} ${c.testid === WHOLE ? c.screen : ''}`.toLowerCase())).size !== parts.length) refuse('같은 부품을 두 번 적음');
   const under = onTopOf ? pickOf('밑에 깐 제안', onTopOf) : null;
   if (under?.bubble === bubble && under.n >= n) refuse('자기 자신이나 뒤 번호의 제안 위에 그릴 수 없음');
   const json = { bubble, n, at: now.toISOString(), title: line('제목', title, { max: 80 }), base: { code: codeOf(base?.code, lanes), at: time('기준 시각', base?.at) }, changes: parts, on_top_of: under };

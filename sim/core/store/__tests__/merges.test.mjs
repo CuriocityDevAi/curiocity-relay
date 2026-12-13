@@ -20,6 +20,8 @@ const [A, B, C] = ['aaaa', 'bbbb', 'cccc'].map((x, i) => `BB-20261213-120${i}-${
 const NOW = { left: 'abcdef1', right: '1234567' };
 const PAY = { app: 'left', screen: 'checkout', testid: 'pay-btn' }, LOGO = { app: 'right', screen: 'home', testid: 'logo' }, MEMO = { app: 'left', screen: 'checkout', testid: 'memo' };
 const put = (rel, data) => { const f = path.join(channel, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); };
+// 다른 말풍선들이 화면에서 짚어 온 자리 — 결제 버튼과 메모가 서로 밖에 있는 것을 안다
+const seen = (...targets) => put('bubbles/BB-20261213-1300-seen.json', { id: 'BB-20261213-1300-seen', at: '2026-12-13T04:00:00.000Z', text: 'ㄱ', targets });
 const bubble = (id) => put(`bubbles/${id}.json`, { id, at: `2026-12-13T05:0${[A, B, C].indexOf(id)}:00.000Z`, kind: 'change', text: 'ㄱ' });
 const propose = (id, n, changes, more = {}) => {
   put(`proposals/${id}/${n}/index.html`, '<!doctype html><p>시안');
@@ -43,6 +45,7 @@ beforeEach(() => {
   fs.rmSync(inbox, { recursive: true, force: true });
   fs.mkdirSync(inbox);
   for (const id of [A, B, C]) bubble(id);
+  seen({ app: 'left', testid: 'pay-btn', within: ['root'] }, { app: 'left', testid: 'memo', within: ['root'] });
 });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -99,6 +102,77 @@ describe('부딪힘', () => {
   });
 });
 
+// M1-1214-I — 겹치는데 이름이 다른 것 (relay #300 리뷰 blocker 1 · 2). 실제 앱(meros-pos-cd)의 부품 목록 · 화면 지도로 본다.
+describe('꼭 물어야 하는 것', () => {
+  const APP = 'meros-pos-cd';
+  const of = (text) => { const [app, screen, testid] = text.split('|'); return { app, screen, testid }; };
+  /** 시안 A · B 가 이것들을 바꿀 때 묻는 까닭들 */
+  const why = (a, b, app = APP) => {
+    propose(A, 1, [a].flat().map(of)); propose(B, 1, [b].flat().map(of)); pick(A, 1); pick(B, 1);
+    return mergeBoard(NOW, app).conflicts.map((c) => c.overlap);
+  };
+  const LIST = { app: 'cd', testid: 'order-list-total', within: ['order-list-screen'] }, PAY_IN = { app: 'pos', testid: 'cart-pay', within: ['cart-bottom-bar', 'cart-sheet'] };
+  for (const [name, a, b, want] of [
+    ['화면 뿌리와 그 안의 부품', 'cd|cd.order_list|order-list-screen', 'cd|cd.order_list|order-list-total', 'inside'],
+    ['장바구니 칸 빼기와 그 안의 결제 버튼 크게', 'pos|pos.cart|cart-sheet', 'pos|pos.cart|cart-pay', 'inside'],
+    ['순서를 바꿔 골라도', 'pos|pos.cart|cart-pay', 'pos|pos.cart|cart-sheet', 'inside'],
+    ['안팎이면 화면 이름이 달라도', 'pos|pos.sell|cart-sheet', 'pos|pos.cart|cart-pay', 'inside'],
+    ['화면 전체와 같은 화면의 부품', 'pos|pos.cart|(screen)', 'pos|pos.cart|cart-pay', 'screen'],
+    ['화면 전체 — 화면을 이름으로 적어도', 'pos|장바구니|(screen)', 'pos|cart|cart-pay', 'screen'],
+    ['화면 전체 — 어느 화면인지 모르면', 'pos|몰라|(screen)', 'pos|pos.cart|cart-pay', 'screen'],
+    ['화면 전체 둘이 같은 화면', 'pos|pos.cart|(screen)', 'pos|장바구니|화면 전체', 'same'],
+    ['같은 화면인데 안팎을 모름', 'pos|pos.cart|cart-items', 'pos|pos.cart|cart-bottom-bar', 'unsure'],
+    ['선택자로 적음', 'pos|pos.cart|cart-pay', 'pos|pos.sell|[data-testid="cart-pay"]', 'same'],
+    ['대소문자가 다름', 'pos|pos.cart|cart-pay', 'pos|pos.sell|Cart-Pay', 'same'],
+    ['이름표의 한글 이름으로 적음', 'cd|cd.order_list|order-list-total', 'cd|cd.welcome|주문 합계 금액', 'same'],
+    ['무슨 부품인지 모를 글은 화면이 달라도', 'pos|pos.cart|cart-pay', 'pos|pos.sell|그 큰 버튼', 'unsure'],
+    ['목록에 없는 이름 · 같은 화면(오타)', 'pos|pos.cart|cart-pay', 'pos|pos.cart|cart-pya', 'unsure'],
+    ['목록의 한 줄과 다른 줄', 'pos|pos.sell|product-handle_a', 'pos|pos.sell|product-handle_b', 'unsure'],
+  ]) it(`묻는다: ${name}`, () => {
+    seen(LIST, PAY_IN, { app: 'pos', testid: 'product-handle_a', within: ['product-list'] }, { app: 'pos', testid: 'product-handle_b', within: ['product-list'] });
+    assert.deepEqual(why(a, b), [want]);
+  });
+  for (const [name, a, b] of [
+    ['다른 화면의 다른 부품', 'pos|pos.cart|cart-pay', 'pos|pos.checkout|checkout-title'],
+    ['화면 전체와 다른 화면의 부품', 'pos|pos.cart|(screen)', 'pos|pos.checkout|checkout-title'],
+    ['다른 화면의 화면 전체 둘', 'pos|pos.cart|(screen)', 'pos|pos.checkout|(screen)'],
+    ['다른 앱의 같은 이름', 'pos|pos.tender.qris|qris-screen', 'cd|cd.qris_full|qris-screen'],
+    ['다른 앱의 화면 전체', 'pos|pos.cart|(screen)', 'cd|cd.order_list|order-list-total'],
+    ['같은 화면인데 서로 밖에 있는 것을 앎', 'pos|pos.cart|cart-pay', 'pos|pos.cart|cart-items'],
+  ]) it(`안 묻는다: ${name}`, () => {
+    seen(PAY_IN, { app: 'pos', testid: 'cart-items', within: ['cart-sheet'] });
+    assert.deepEqual(why(a, b), []);
+    assert.deepEqual(mergeBoard(NOW, APP).items.flatMap((i) => i.unsure.filter((k) => k !== 'code')), []);
+  });
+  it('부품 목록이 없는 앱도 같은 화면이면 묻고 다른 화면이면 안 묻는다', () => {
+    assert.deepEqual([why('x|a|one', 'x|a|two', null), why('x|a|one', 'x|b|two', null)], [['unsure'], []]);
+  });
+  it('목록에 없는 이름은 안 묻더라도 "다 보지 못했어요"로 알린다', () => {
+    assert.deepEqual(why('pos|pos.cart|cart-pay', 'pos|pos.checkout|cart-pya'), []);
+    assert.deepEqual(mergeBoard(NOW, APP).items.map((i) => i.unsure.includes('names')), [false, true]);
+  });
+  it('같은 부품 물음과 안팎 물음을 따로 묻는다 — 칸까지 바꾼 쪽이 있으면 버튼만 답해서는 모자라다', () => {
+    seen(PAY_IN);
+    assert.deepEqual(why(['pos|pos.cart|cart-sheet', 'pos|pos.cart|cart-pay'], 'pos|pos.cart|cart-pay'), ['same', 'inside']);
+    assert.deepEqual(mergeBoard(NOW, APP).conflicts[1].sides.map((s) => s.parts), [['cart-sheet'], ['cart-pay']]);
+  });
+  it('바깥 칸 하나와 안의 부품 둘이면 둘씩 따로 묻고 · 답은 서로 안 덮고 · 밑에 깔면 안 묻는다', async () => {
+    seen(PAY_IN, { app: 'pos', testid: 'cart-items', within: ['cart-sheet'] });
+    propose(C, 1, [of('pos|pos.cart|cart-items')]); pick(C, 1);
+    assert.deepEqual(why('pos|pos.cart|cart-sheet', 'pos|pos.cart|cart-pay'), ['inside', 'inside']);
+    commit();
+    const pairs = () => mergeBoard(NOW, APP).conflicts.map((c) => [c.sides.map((s) => s.bubble), c.choice && c.choice.bubble]);
+    const [one, two] = mergeBoard(NOW, APP).conflicts;
+    assert.equal((await answer(one.asked, 0, { appId: APP }))[0], 200);
+    assert.equal((await answer(two.asked, 1, { appId: APP }))[0], 200);
+    assert.deepEqual(pairs(), [[[A, B], A], [[A, C], C]]);
+    assert.equal((await answer(one.asked, 1, { appId: APP }))[0], 200);
+    assert.deepEqual([pairs(), saved().answers.length], [[[[A, B], B], [[A, C], C]], 2]);
+    propose(B, 1, [of('pos|pos.cart|cart-pay')], { on_top_of: { bubble: A, n: 1 } });
+    assert.deepEqual(pairs().map(([s]) => s), [[A, C]]);
+  });
+});
+
 describe('낡음', () => {
   it('코드가 바뀌면 · 시안이 바뀌면 · 거둬지면 낡음이다', () => {
     propose(A, 1, [PAY]); propose(A, 2, [PAY]); pick(A, 1);
@@ -109,6 +183,12 @@ describe('낡음', () => {
     assert.deepEqual(stale(A), ['proposal']);
     fs.rmSync(path.join(channel, 'proposals', A, '1'), { recursive: true });
     assert.deepEqual(stale(A), ['gone']);
+  });
+  it('제안이 하나뿐이던 말풍선에서 거둬져도 카드는 남고 거둬졌다고 한다', () => {
+    propose(A, 1, [PAY]); propose(B, 1, [PAY]); pick(A, 1); pick(B, 1);
+    fs.rmSync(path.join(channel, 'proposals', A), { recursive: true });
+    const { items, conflicts } = mergeBoard(NOW);
+    assert.deepEqual([items.map((i) => [i.bubble.id, i.state, i.picked, i.stale]), conflicts], [[[A, 'picked', null, ['gone']], [B, 'picked', items[1].picked, []]], []]);
   });
   it('견줄 수 없으면 괜찮다고 하지 않고 모른다고 한다', () => {
     propose(A, 1, [PAY], { base: { code: { right: '1234567' } } }); propose(B, 1, []); pick(A, 1); pick(B, 1);

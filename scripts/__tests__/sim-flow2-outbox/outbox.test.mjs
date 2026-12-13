@@ -162,7 +162,7 @@ test('제안 · 합본: 모양이 틀리면 거절', async () => {
   const c = { app: 'pos', screen: '결제', testid: 'pay' };
   for (const [over, why] of [
     [{ title: ' ' }, /제목/], [{ html: '/no.html' }, /파일이 없음/], [{ html: file('x.html', '그냥 글') }, /html 문서가 아님/], [{ html: html('<script src="./a.js"></script>') }, /옆 파일/],
-    [{ changes: [] }, /부품이 없음/], [{ changes: [{ ...c, app: 'web' }] }, /모르는 앱/], [{ changes: [{ ...c, testid: '' }] }, /부품.*비었음/], [{ changes: [c, c] }, /두 번/],
+    [{ changes: [] }, /부품이 없음/], [{ changes: [{ ...c, app: 'web' }] }, /모르는 앱/], [{ changes: [{ ...c, testid: '' }] }, /부품.*비었음/], [{ changes: [c, c] }, /두 번/], [{ changes: [c, { ...c, testid: `[data-testid="${c.testid.toUpperCase()}"]` }] }, /두 번/], [{ changes: [{ ...c, testid: '결제 버튼' }] }, /testid 로 적어야/], [{ changes: [{ ...c, testid: '.pay > button' }] }, /testid 로 적어야/],
     [{ base: { code: {}, at: AT } }, /기준 코드/], [{ base: { code: { pos: SHA }, at: '어제' } }, /시각/], [{ n: 3, onTopOf: { bubble: B2, n: 3 } }, /자기 자신/], [{ n: 3, onTopOf: { bubble: B1, n: 1 } }, /없는 제안/],
   ]) await refused('proposal', over, why);
   for (const [over, why] of [[{ id: '../x' }, /합본 번호/], [{ id: '_test' }, /합본 번호/], [{ id: 'MG-2', from: [] }, /없음/], [{ id: 'MG-2', from: [{ bubble: B2, n: 1 }, { bubble: B2, n: 2 }] }, /둘 이상/], [{ id: 'MG-2', from: [{ bubble: B1, n: 1 }] }, /없는 제안/]]) await refused('merge', over, why);
@@ -292,4 +292,10 @@ test('명령: 올림 0 · 거절 1(한 줄) · 못 닿음 2 · 잘못 씀 3', ()
     assert.equal(forced[0], 0, forced[1]);
     assert.deepEqual([json(`replies/${B1}/4.json`).outcome, json(`replies/${B1}/4.json`).before], ['not_fixed', '4-before.png'], '고치기 전 사진은 재생 결과에서 저절로');
   }
+});
+
+test('부품 이름은 testid 만 남긴다 · 화면 전체는 화면이 다르면 둘 다 적을 수 있다 (M1-1214-I)', async () => {
+  const at = (screen, testid) => ({ app: 'pos', screen, testid });
+  const item = await makeProposal(proposal({ changes: [at('a', ' [data-testid="pay-btn"] '), at('a', '(screen)'), at('b', '(screen)')] }), rules);
+  assert.deepEqual(JSON.parse(item.files[1][1]).changes.map((c) => c.testid), ['pay-btn', '(screen)', '(screen)']);
 });
