@@ -12,17 +12,21 @@ DS_WARN="${SIM_DS_WARN_SEC:-600}"
 mkdir -p "$DS_DIR"
 
 ds_now() { echo "${SIM_DS_NOW:-$(date +%s)}"; }
-ds_boot_id() { echo "${SIM_DS_BOOT_ID:-$(sysctl -n kern.bootsessionuuid 2>/dev/null || echo unknown)}"; }
+ds_boot_id() { echo "${SIM_DS_BOOT_ID:-$(/usr/sbin/sysctl -n kern.bootsessionuuid 2>/dev/null || echo unknown)}"; }
 ds_write() { # want at since by
   local tmp="$DS_DIR/want.tmp.$$"
   echo "$1 $2 $3 $(ds_boot_id) $4" > "$tmp" && mv "$tmp" "$DS_DIR/want"
 }
 ds_read() { # → DS_WANT DS_AT DS_SINCE DS_BY · 파일 없음 = DS_WANT 빈 값(ds 도입 전 동작)
-  local boot=""
+  local boot="" cur
   DS_WANT="" DS_AT=0 DS_SINCE=0 DS_BY=""
   [[ -f "$DS_DIR/want" ]] || return 0
   read -r DS_WANT DS_AT DS_SINCE boot DS_BY < "$DS_DIR/want"
-  if [[ "$DS_WANT" == on && "$boot" != "$(ds_boot_id)" ]]; then
+  [[ "$DS_WANT" == on ]] || return 0
+  cur=$(ds_boot_id)
+  # 한쪽이라도 부팅 id 를 못 읽었으면 비교하지 않는다 — 못 읽은 것을 "재부팅"으로 보고 켜는 중인 서버를 끄던 문제(M0-1213-W)
+  if [[ "$boot" != "$cur" && "$boot" != unknown && "$cur" != unknown ]]; then
+    echo "[$(ts)] 부팅 id 바뀜($boot → $cur) — 꺼진 것으로 봄" >> "$STATE_DIR/ao.log"
     DS_WANT=off DS_AT=$(ds_now) DS_SINCE=0 DS_BY=reboot
     ds_write off "$DS_AT" 0 reboot
   fi
