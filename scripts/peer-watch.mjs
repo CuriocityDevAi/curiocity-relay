@@ -46,7 +46,7 @@ import { latestBlockedEventName, parseBlockedEvent } from './lib/self-update.mjs
 import { alertStateFile } from './lib/alert-beat.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
 import { alertWatchMessage, decideAlertWatch } from './watch/alert-watch.mjs';
-import { decideMemAlert, decideReadAlert, lateMessage, memMessage, SAMPLE_STALE_MS, unreadParts, UNSAVED_NOTE } from './watch/mem-watch.mjs';
+import { decideMemAlert, decideReadAlert, lateMessage, memMessage, SAMPLE_STALE_MS, unreadParts, UNSAVED_NOTE, clampText } from './watch/mem-watch.mjs';
 
 const REPO = process.env.PEER_WATCH_REPO || 'CuriocityDevAi/curiocity-relay';
 const TEST = process.env.PEER_WATCH_TEST === '1';
@@ -158,7 +158,7 @@ export async function sendTelegram(text) {
   const { token, chatId } = readConfig();
   if (!token || !chatId) return 'no-config';
   try {
-    await telegramApi(token, 'sendMessage', { chat_id: chatId, text });
+    await telegramApi(token, 'sendMessage', { chat_id: chatId, text: clampText(text) });
     return 'sent';
   } catch (e) {
     console.error(`[peer-watch] 텔레그램 발송 실패: ${failReason(e)}`);
@@ -405,17 +405,25 @@ export async function checkLocalMemory({ device, dryRun, now = new Date(), mem, 
   };
   const run = async (d) => {
     if (!d.kind) return d.state;
+    // 저장이 막히면 "풀림" 을 보냈다는 표시도 못 남겨 되풀이된다 — 저장될 때까지 미룬다
+    if (!canSave && (d.kind === 'recover' || d.kind === 'read-recover')) return d.observed;
     if (!canSave && d.kind !== 'pressure-critical' && now.getUTCMinutes() >= 5) return d.observed;
     const text = memMessage(d.kind, mem, { device, nowMs, info: d.info, running: running ?? readRunning({ now }) });
     const ok = await deliver(d.kind, text);
-    if (!dryRun) unsent = ok ? null : { since: unsent?.since ?? nowMs, at: nowMs, kind: d.kind, result: out.at(-1).push, text };
+    // "못 읽음·다시 읽힘" 이 못 보낸 위험 문자를 지우거나 덮지 않게 — 그 문자는 다음 확인에서 늦게라도 간다
+    const keep = unsent && d.kind.startsWith('read-') && !String(unsent.kind).startsWith('read-');
+    if (!dryRun && !keep) unsent = ok ? null : { since: unsent?.since ?? nowMs, at: nowMs, kind: d.kind, result: out.at(-1).push, text };
     return ok ? d.state : d.observed;
   };
-  const nextRead = await run(judge((prev) => decideReadAlert(prev, mem, nowMs), read, onReset));
-  save({ ...alert, read: nextRead, unsent });   // 첫 문자를 보낸 뒤 죽어도 같은 문자가 두 번 안 가게 바로 저장
-  const nextAlert = await run(judge((prev) => decideMemAlert(prev, stale ? null : mem, nowMs, { canSave }), alert, onReset));
-  if (unsent && !out.length && await deliver('late', lateMessage(unsent, mem))) unsent = null;
-  save({ ...nextAlert, read: nextRead, unsent });
+  const sent = Array.isArray(alert.sent) ? alert.sent : [];
+  const nextRead = await run(judge((prev) => decideReadAlert(prev, mem, nowMs, { sent }), read, onReset));
+  // 못 읽음 문자도 하루 상한에 센다
+  const counted = out.some((o) => o.push === 'sent') ? { ...alert, sent: [...sent, nowMs] } : alert;
+  save({ ...counted, read: nextRead, unsent });   // 첫 문자를 보낸 뒤 죽어도 같은 문자가 두 번 안 가게 바로 저장
+  const nextAlert = await run(judge((prev) => decideMemAlert(prev, stale ? null : mem, nowMs, { canSave }), counted, onReset));
+  let late = [];
+  if (unsent && !out.length && await deliver('late', lateMessage(unsent, mem))) { unsent = null; late = [nowMs]; }
+  save({ ...nextAlert, ...(late.length && { sent: [...(nextAlert?.sent ?? []), ...late] }), read: nextRead, unsent });
   if (saveError) log({ action: 'mem-state-save-failed', error: saveError });
   return out;
 }

@@ -16,7 +16,7 @@ case "${1:-}" in
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
     rm -f "$PLIST"; echo "peer-watch 제거됨 (clone $CLONE 은 남김)"; exit 0 ;;
   --status)
-    launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E "state =|last exit code|run interval" || echo "미설치"
+    launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E "state =|last exit code|run interval" || echo "미설치 (iMac 에서는 정상 — 이 줄은 Air→iMac 감시만 봅니다)"
     tail -6 "$LOG" 2>/dev/null || true
     # 토큰·chat id 값은 출력 금지 — 줄에 값이 있는지만 본다
     has() { grep -Eq "^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" "$HOME/.peer-watch/telegram.env" 2>/dev/null; }

@@ -23,7 +23,7 @@ export const CRIT_REPEAT_MS = 2 * 3600_000;  // 위험이 이어지면 이 간�
 export const WARN_REPEAT_MS = 6 * 3600_000;  // 주의가 이어지면 이 간격으로 다시
 export const CLEAR_MS = 30 * 60_000;         // 그 단계가 이만큼 없었으면 "풀린 것" → 다시 오면 새로 알린다
 export const SAME_GAP_MS = 60 * 60_000;      // 새로 온 것이라도 같은 단계 문자 사이는 최소 이만큼 (짧게 되풀이될 때 문자 폭탄 방지)
-export const DAY_CAP = 12;                   // 24시간에 이만큼 보냈으면 그 뒤는 "위험" 만, CRIT_REPEAT_MS 간격으로 (위험은 상한 때문에 조용해지지 않는다)
+export const DAY_CAP = 8;                    // 24시간에 이만큼(못 읽음 문자 포함) 보냈으면 그 뒤는 "위험" 만, CRIT_REPEAT_MS 간격으로 (위험은 상한 때문에 조용해지지 않는다)
 export const BLIND_REPEAT_MS = 12 * 3600_000; // 경보 장치 고장(못 읽음 · 멈춤)이 이어지면 이 간격으로 다시
 export const READ_FAIL_MS = 30 * 60_000;    // 읽기 실패가 이만큼 이어지면 1통
 export const SAMPLE_STALE_MS = 10 * 60_000; // 값이 이만큼 낡았으면 읽기 실패로 친다
@@ -192,6 +192,21 @@ export function memMessage(kind, mem, { device, running, info = {}, nowMs }) {
   return fiveLines(T[kind](), running);
 }
 
+// 텔레그램 한 통의 한도. JS length(UTF-16)로 재면 이모지를 2 로 세므로 늘 한도 안쪽이다.
+export const TEXT_MAX = 4096;
+export const CUT_NOTE = '(글이 길어 뒷부분을 잘랐어요)';
+const cutTo = (s, n) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '')}…`);
+/** 한도를 넘으면: 무슨 일 · 지금 도는 것(허브/ID) · 할 일을 앞으로 모으고, 나머지 세부를 뒤에서 자른 뒤 표시 한 줄. 5줄 모양이 아니면 앞을 남긴다. */
+export function clampText(text, max = TEXT_MAX) {
+  if (text.length <= max) return text;
+  const lines = text.split('\n');
+  const facts = lines.findIndex((l) => l.startsWith('숫자: '));
+  const first = facts === 1 || facts === 2 ? lines.map((l, i) => i < facts || /^(지금 도는 것|할 일): /.test(l)) : lines.map(() => false);
+  const head = lines.filter((_, i) => first[i]).map((l) => cutTo(l, 1000)).join('\n');
+  const room = max - CUT_NOTE.length - 1 - (head ? head.length + 1 : 0);
+  return [head, cutTo(lines.filter((_, i) => !first[i]).join('\n'), room), CUT_NOTE].filter(Boolean).join('\n');
+}
+
 // ── 판정 (상태는 호출 사이에 파일로 이어진다 — peer-watch 가 5분마다 새 프로세스로 부름) ─────────
 const RANK = { warn: 1, critical: 2 };
 const FRESH = {
@@ -224,7 +239,7 @@ const clampTimes = (s, keys, nowMs) => { for (const k of keys) if (s[k] != null)
  */
 export function decideMemAlert(prev, mem, nowMs, { canSave = true } = {}) {
   const first = prev?.rule !== STATE_RULE;
-  const s = clampTimes({ ...FRESH, ...(first ? {} : prev) }, ['since', 'pressureSince', 'calmSince', 'openedAt', 'warnAt', 'critAt', 'warnSent', 'critSent', 'critFirst'], nowMs);
+  const s = clampTimes({ ...FRESH, ...(first ? { sent: Array.isArray(prev?.sent) ? prev.sent : [] } : prev) }, ['since', 'pressureSince', 'calmSince', 'openedAt', 'warnAt', 'critAt', 'warnSent', 'critSent', 'critFirst'], nowMs);
   const level = memLevel(mem);
   if (!level) return { kind: null, state: first ? prev : s, observed: first ? prev : s, info: {} };
   const p = RANK[mem.pressure] || 0;
@@ -294,10 +309,13 @@ export function decideMemAlert(prev, mem, nowMs, { canSave = true } = {}) {
 /**
  * 읽기 실패 경보 — 압박·스왑 중 하나라도 30분 이어서 못 읽거나, 읽혔다 안 읽혔다 하며 최근 1시간의 절반 이상 못 읽으면 1통(이어지면 12시간마다).
  * 10분 이어서 다 읽히면 1통 뒤 초기화.
- * state = { since: ms|null, okSince, sentAt: ms|null(알린 때), last: 마지막으로 다 읽힌 값, hist: [[ms, 못 읽음 0|1]…] }
+ * 하루 상한(DAY_CAP)은 압박·스왑 문자와 같이 센다(sent = 최근에 보낸 때). 상한 뒤 "못 읽음" 은 12시간 간격만, "다시 읽힘" 은 상한 한 통 전부터 생략
+ *   (상한에 걸려 마지막으로 받은 문자가 "정상" 이 되지 않게).
+ * state = { since: ms|null, okSince, sentAt: ms|null(알린 때), failSentAt: 마지막 "못 읽음"(초기화해도 남김), last: 마지막으로 다 읽힌 값, hist: [[ms, 못 읽음 0|1]…] }
  */
-export function decideReadAlert(prev, mem, nowMs) {
-  const s = clampTimes({ since: null, okSince: null, sentAt: null, last: null, hist: [], ...prev }, ['since', 'okSince', 'sentAt'], nowMs);
+export function decideReadAlert(prev, mem, nowMs, { sent = [] } = {}) {
+  const s = clampTimes({ since: null, okSince: null, sentAt: null, failSentAt: null, last: null, hist: [], ...prev }, ['since', 'okSince', 'sentAt', 'failSentAt'], nowMs);
+  const recent = sent.filter((t) => t <= nowMs && nowMs - t < DAY_MS).length;
   const missing = unreadParts(mem, nowMs);
   s.hist = [...s.hist.filter(([t]) => t <= nowMs && nowMs - t <= WINDOW_MS), [nowMs, +!!missing.length]];
   if (!missing.length) {
@@ -306,7 +324,9 @@ export function decideReadAlert(prev, mem, nowMs) {
     const info = { since: s.since };
     if (s.sentAt == null) { const ok = { ...s, since: null }; return { kind: null, state: ok, observed: ok, info }; }
     if (nowMs - s.okSince < SUSTAIN_MS) return { kind: null, state: s, observed: s, info };
-    return { kind: 'read-recover', state: { ...s, since: null, sentAt: null, hist: [] }, observed: s, info };
+    const done = { ...s, since: null, sentAt: null, hist: [] };
+    if (recent >= DAY_CAP - 1) return { kind: null, state: done, observed: done, info };
+    return { kind: 'read-recover', state: done, observed: s, info };
   }
   s.okSince = null;
   s.since = s.since ?? nowMs;
@@ -314,10 +334,11 @@ export function decideReadAlert(prev, mem, nowMs) {
   const broken = s.hist.slice(i).some((h) => !h[1]);       // 중간에 읽힌 적이 있다 = 이어진 실패가 아님
   const bad = s.hist.filter((h) => h[1]).length;
   const flapping = broken && bad >= FLAP_MIN_BAD && bad / s.hist.length >= FLAP_SHARE;
-  const due = s.sentAt == null ? nowMs - s.since >= READ_FAIL_MS || flapping : nowMs - s.sentAt >= BLIND_REPEAT_MS;
+  const due = (s.sentAt == null ? nowMs - s.since >= READ_FAIL_MS || flapping : nowMs - s.sentAt >= BLIND_REPEAT_MS)
+    && (recent < DAY_CAP || s.failSentAt == null || nowMs - s.failSentAt >= BLIND_REPEAT_MS);
   const info = { since: s.since, last: s.last, missing };
   if (due && flapping) info.flap = { n: s.hist.length, bad, spanMs: nowMs - s.hist[0][0] };
-  return { kind: due ? 'read-fail' : null, state: due ? { ...s, sentAt: nowMs } : s, observed: s, info };
+  return { kind: due ? 'read-fail' : null, state: due ? { ...s, sentAt: nowMs, failSentAt: nowMs } : s, observed: s, info };
 }
 
 // ── 설계심·허브별 대략 사용량 (Air 에서만 · 실패하면 빈 배열) ─────────────────────

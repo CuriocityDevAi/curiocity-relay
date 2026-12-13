@@ -1,6 +1,6 @@
 // scripts/watch/alert-watch.mjs  M0-1213-A — 경보 장치를 지켜보는 판정 (순수 함수 · 네트워크 없음)
 // iMac 이 Air 러너의 all.json 을 읽어, Air 메모리 경보 장치가 멈췄거나 문자를 못 보내고 있으면 iMac 이 대신 문자를 보낸다.
-import { ASK, BLIND_REPEAT_MS, clock, fiveLines, signalText, spanText, swapText } from './mem-watch.mjs';
+import { ASK, BLIND_REPEAT_MS, clock, DAY_CAP, fiveLines, signalText, spanText, swapText } from './mem-watch.mjs';
 
 export const BEAT_STALE_MS = 30 * 60_000;   // 5분마다 남는 기록이 이만큼 없으면 멈춘 것
 export const SEND_FAIL_MS = 10 * 60_000;    // 발송 실패가 이만큼 이어지면(2번 이상 실패) 알린다
@@ -13,11 +13,13 @@ const KIND_KO = {
 /**
  * 나이는 all.json 의 기록 시각(all.at)과 비교한다 — 둘 다 Air 시계라 iMac 과 시계가 달라도 맞다.
  * 옛 러너(alert_watch 없음)거나 러너 보고 자체가 낡았으면 판단하지 않는다(후자는 "상태 보고 없음" 경보가 담당).
- * prev = { kind, at(보낸 때) } | {} . @returns {{ kind: null|'watch-stopped'|'watch-cant-send'|'watch-recover', state, observed, info }}
+ * 하루 상한: 24시간에 DAY_CAP 통 보냈으면 그 뒤 고장 문자는 12시간 간격만. "다시 정상" 은 상한 한 통 전부터 생략(마지막 문자가 "정상" 이 되지 않게).
+ * prev = { kind, at(보낸 때), since, toldAt(마지막 고장 문자), sent: [보낸 때…] } | {} . @returns {{ kind: null|'watch-stopped'|'watch-cant-send'|'watch-recover', state, observed, info }}
  */
 export function decideAlertWatch(prev, all, nowMs) {
-  const s = typeof prev?.kind === 'string' ? prev : {};
+  const s = prev && typeof prev === 'object' ? prev : {};
   const allMs = Date.parse(all?.at);
+  const sent = (Array.isArray(s.sent) ? s.sent : []).filter((t) => t <= nowMs && nowMs - t < 24 * 3600_000);
   if (!all?.alert_watch || !(Math.abs(nowMs - allMs) <= BEAT_STALE_MS)) return { kind: null, state: s, observed: s, info: {} };
   const { at, send_fail: fail } = all.alert_watch;
   const beatMs = at ? Date.parse(at) : NaN;
@@ -26,15 +28,19 @@ export function decideAlertWatch(prev, all, nowMs) {
   const kind = !(age <= BEAT_STALE_MS) ? 'watch-stopped' : fail && !(info.failMs < SEND_FAIL_MS) ? 'watch-cant-send' : null;
   if (!kind) {
     if (s.kind && fail) return { kind: null, state: s, observed: s, info }; // 막 다시 실패하기 시작 — 아직 "다시 정상" 이 아니다
-    return { kind: s.kind ? 'watch-recover' : null, state: {}, observed: s, info: { ...info, was: s } };
+    if (typeof s.kind !== 'string') return { kind: null, state: s, observed: s, info };
+    const quiet = { sent, toldAt: s.toldAt };
+    if (sent.length >= DAY_CAP - 1) return { kind: null, state: quiet, observed: s, info };
+    return { kind: 'watch-recover', state: { ...quiet, sent: [...sent, nowMs] }, observed: s, info: { ...info, was: s } };
   }
-  const told = s.kind === kind && s.at <= nowMs && nowMs - s.at < BLIND_REPEAT_MS;
-  return { kind: told ? null : kind, state: told ? s : { kind, at: nowMs, since: s.since ?? nowMs }, observed: s, info };
+  const told = (s.kind === kind && s.at <= nowMs && nowMs - s.at < BLIND_REPEAT_MS)
+    || (sent.length >= DAY_CAP && s.toldAt <= nowMs && nowMs - s.toldAt < BLIND_REPEAT_MS);
+  return { kind: told ? null : kind, state: told ? s : { kind, at: nowMs, since: s.since ?? nowMs, toldAt: nowMs, sent: [...sent, nowMs] }, observed: s, info };
 }
 
 export function alertWatchMessage(kind, all, { device, info, nowMs }) {
   const running = { hubs: all.hubs ? Object.entries(all.hubs).filter(([, v]) => v?.current).map(([hub, v]) => ({ hub, id: v.current })) : null, sim: null };
-  const mem = all.mem ? `지금 러너가 잰 값: ${signalText(all.mem)} · 스왑(디스크를 빌려 쓴 양) ${swapText(all.mem.swap_used_gb)}` : '지금 메모리 값 모름';
+  const mem = all.mem ? `지금 ${device} 에서 잰 값: ${signalText(all.mem)} · 스왑(디스크를 빌려 쓴 양) ${swapText(all.mem.swap_used_gb)}` : '지금 메모리 값 모름';
   const T = {
     'watch-stopped': () => [
       `${device} 메모리 경보 장치가 멈췄거나 기록을 못 남기고 있어요 — ${device} 가 위험해져도 문자가 안 갈 수 있어요`,
