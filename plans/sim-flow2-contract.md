@@ -116,7 +116,8 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 
 **✓ 로 올린 정답지 (D6)** `paths/<길>/` — 1차 [승인]과 같은 다섯 파일. `path.json` 에 `promoted: [{ case_id, at, by, replies: [{ bubble, n, step, seen }], code, version, prev, created }]` 가 더 있다.
 되돌리면 `status: "withdrawn"` + `expected.json` 의 `void: true` (목록과 재생에서 빠지고 파일은 남는다). 이미 있던 정답지에 값을 더한 것이면 옛 값으로 다음 판을 만든다. 같은 정답지에 ✓ 가 여럿이면 뒤의 것부터 되돌린다.
-이미 있는 정답지에서는 **짚은 단계 · 짚은 자리의 값 하나만** 바뀐다. 바로 뒤 단계에 옛 값이 이어져 있으면 바꾸지 않고 ✓ 기록의 `old_after: [단계, …]` 로 알린다.
+**같은 길** = 누른 순서와 조건이 모두 같은 것. 조건 = 손님 상태 · 시작 상태(지역 · 통화 · 계산대 · 로그인) · 시드인지 개발 DB 복사본인지 · 칸에 친 값(가린 칸 제외) · 고른 손님. 순서만 같고 조건이 다르면 이미 있는 정답지는 **건드리지 않고** `paths/<길>-c<조건>/` 에 따로 올린다. ✓ 기록의 `apart: [{ what, was, is }]` 로 무엇이 달랐는지 알리고 화면은 "조건이 달라 따로 올렸어요"를 보인다.
+같은 길의 정답지가 이미 있으면 **짚은 단계 · 짚은 자리의 값 하나만** 바뀐다. 바로 뒤 단계에 옛 값이 이어져 있으면 바꾸지 않고 ✓ 기록의 `old_after: [단계, …]` 로 알린다.
 답의 `outcome`(재생기의 `--before` 결과 · 없을 수 있다): `fixed` ✓ 가능 · `not_fixed` `not_reproduced` ✓ 막힘 · `human` 한 번 더 묻고 올림 · 없으면 "고치기 전과 견주지 않음"이라고 보인다. 올리는 명령(D4)은 아직 이 칸을 옮기지 않는다.
 
 **제안** `proposals/<BB>/<n>/meta.json`: `{ "bubble", "n", "at", "title", "base": { "code": { "pos": "<sha>" }, "at" }, "changes": [{ "app": "pos", "screen": "<화면 id>", "testid": "<부품>" }], "on_top_of": { "bubble", "n" } 또는 null }`

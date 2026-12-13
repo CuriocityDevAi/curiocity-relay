@@ -120,6 +120,94 @@ describe('✓ → 정답지', () => {
     assert.match(done.not_promoted, /정답이 여러 개/);
     assert.deepEqual(body(sheet()), body(before));
   });
+  // ── 순서만 같고 조건이 다른 길 (M3-1214-A · R0-1213-BE · M1-1213-AN 의 재현) ──
+  // 채널의 정답지 파일 전부 → { 파일: 내용 }
+  const allSheets = () => Object.fromEntries(fs.readdirSync(file('paths'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name)).sort().map((f) => [path.relative(file('paths'), f), fs.readFileSync(f, 'utf8')]));
+  const same = (before, after, except = '없음') => { for (const [f, text] of Object.entries(before)) if (!f.startsWith(except + '/')) assert.equal(after[f], text, f + ' 이 바뀜'); };
+  const added = (before, after) => [...new Set(Object.keys(after).filter((f) => !(f in before)).map((f) => f.split('/')[0]))];
+  const steps = () => fs.readFileSync(file('fails', FC, 'trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  // 두 번째 케이스 FC-b — 정답 20,000. replay · 단계만 바꾼다.
+  const second = ({ id = 'FC-b', bubble = B2, replay = (r) => r, step = (x) => x } = {}) => {
+    const c = json('fails', FC, 'case.json');
+    put(`fails/${id}/case.json`, { ...c, id, replay: replay(structuredClone(c.replay)), bubbles: [{ ...c.bubbles[0], id: bubble, expected: 'Rp 20.000' }] });
+    fs.writeFileSync(file('fails', id, 'trace.jsonl'), steps().map((x) => JSON.stringify(step(x)) + '\n').join(''));
+    put(`bubbles/${bubble}.json`, { id: bubble, at: '2026-12-13T05:00:00Z', kind: 'wrong' });
+    reply(bubble, 1, { case_id: id, expected: 'Rp 20.000', seen: 'IDR 20,000' });
+  };
+  const typed = (value) => (x) => (x.n === 6 ? { ...x, kind: 'input', value } : x);
+  const picked = (label) => (x) => (x.n === 6 ? { ...x, testid: null, selector: '[data-testid^="row-"]', label, pick: true } : x);
+  const firstCase = (step) => fs.writeFileSync(file('fails', FC, 'trace.jsonl'), steps().map((x) => JSON.stringify(step(x)) + '\n').join(''));
+
+  for (const [name, first, next, apart] of [
+    ['손님이 다름', null, { replay: (r) => ({ ...r, customer: { state: 'returning', by: 'screen' } }) }, [{ what: '손님', was: '번호를 안 넣은 손님', is: '다시 온 손님' }]],
+    ['친 값이 다름', typed('A'), { step: typed('B') }, [{ what: '6단계에 친 값', was: 'A', is: 'B' }]],
+    ['고른 손님이 다름', picked('Sim Guest'), { step: picked('Other Guest') }, [{ what: '6단계에서 고른 손님', was: 'Sim Guest', is: 'Other Guest' }]],
+    ['시작할 때 계산대가 다름', null, { replay: (r) => ({ ...r, start: { ...r.start, register: 'closed' } }) }, [{ what: '계산대', was: 'open', is: 'closed' }]],
+    ['로그인이 다름', null, { replay: (r) => ({ ...r, start: { ...r.start, login: { cd: 'signed_in', pos: 'signed_out' } } }) }, [{ what: '로그인', was: 'cd signed_in, pos signed_in', is: 'cd signed_in, pos signed_out' }]],
+  ]) {
+    it(`순서만 같고 조건이 다른 길 — ${name}: 이미 있는 정답지 파일은 한 글자도 안 바뀌고 따로 올라간다 · 되돌려도 그대로`, async () => {
+      second(next); if (first) firstCase(first);
+      reply(BB, 1); settle();
+      const a = await approveReply({ bubble: BB, n: 1 }), before = allSheets();
+      const b = await approveReply({ bubble: B2, n: 1 }), after = allSheets();
+      assert.ok(a.path_id && b.path_id?.startsWith(a.path_id + '-c'), JSON.stringify([a, b]));
+      assert.deepEqual([a.apart, b.apart, json('verdicts', `${B2}-1.json`).apart], [undefined, apart, apart]);
+      same(before, after);
+      assert.deepEqual(added(before, after), [b.path_id]);
+      const mine = json('paths', b.path_id, 'path.json');
+      assert.deepEqual([mine.replay, mine.name.endsWith(`${apart[0].what}: ${apart[0].is}`)], [json('fails', 'FC-b', 'case.json').replay, true]);
+      assert.deepEqual(json('paths', b.path_id, 'expected.json').steps.map((s) => [s.n, s.values.map((x) => x.expected)]), [[8, ['IDR 20,000']]]);
+      assert.deepEqual(listPaths().approved.map((r) => r.id).sort(), [a.path_id, b.path_id].sort());
+      assert.equal((await undoApproval({ bubble: B2, n: 1 })).path_id, b.path_id);
+      same(before, allSheets());
+      const again = await approveReply({ bubble: B2, n: 1 });
+      assert.deepEqual([again.path_id, again.apart, json('paths', b.path_id, 'path.json').status], [b.path_id, apart, 'approved']);
+      same(before, allSheets());
+    });
+  }
+  it('조건이 같은 케이스는 따로 올린 정답지에 더해진다 · 그때도 다른 정답지 파일은 그대로', async () => {
+    const returning = (r) => ({ ...r, customer: { state: 'returning', by: 'person' } });
+    second({ replay: returning }); second({ id: 'FC-c', bubble: 'BB-example-change-3', replay: returning });
+    reply(BB, 1); settle();
+    const a = await approveReply({ bubble: BB, n: 1 }), b = await approveReply({ bubble: B2, n: 1 }), before = allSheets();
+    const c = await approveReply({ bubble: 'BB-example-change-3', n: 1 }), after = allSheets();
+    assert.deepEqual([c.path_id, c.apart, added(before, after)], [b.path_id, undefined, [b.path_id]]); // 새 파일은 그 정답지의 옛 판(expected.v1.json)뿐
+    same(before, after, b.path_id);
+    // 원래 정답지에 더할 때도 따로 올린 것은 그대로
+    second({ id: 'FC-d', bubble: 'BB-example-change-4' }); settle();
+    const d = await approveReply({ bubble: 'BB-example-change-4', n: 1 });
+    assert.deepEqual([d.path_id, d.apart], [a.path_id, undefined]);
+    same(after, allSheets(), a.path_id);
+    assert.deepEqual(json('paths', a.path_id, 'expected.json').steps.map((s) => s.values.map((x) => x.expected)), [['IDR 20,000']]);
+  });
+  it('시드 지문만 다르면 같은 길 · 가린 칸의 값은 견주지 않는다', async () => {
+    second({ replay: (r) => ({ ...r, seed: { ...r.seed, data_sha256: 'f'.repeat(64) } }), step: (x) => ({ ...typed('••••')(x), ...(x.n === 6 ? { private: 'email' } : {}) }) });
+    firstCase((x) => ({ ...typed('•••••••')(x), ...(x.n === 6 ? { private: 'email' } : {}) }));
+    reply(BB, 1); settle();
+    const a = await approveReply({ bubble: BB, n: 1 }), b = await approveReply({ bubble: B2, n: 1 });
+    assert.deepEqual([!!a.path_id, b.path_id, b.apart], [true, a.path_id, undefined]);
+  });
+  it('내린 정답지와 조건이 다르면 그 자리를 덮지 않는다 · 시작 조건이 안 적힌 옛 정답지도 그대로 두고 따로 올린다', async () => {
+    second({ replay: (r) => ({ ...r, customer: { state: 'returning', by: 'screen' } }) }); reply(BB, 1); settle();
+    const a = await approveReply({ bubble: BB, n: 1 });
+    await undoApproval({ bubble: BB, n: 1 });
+    const before = allSheets(), b = await approveReply({ bubble: B2, n: 1 });
+    assert.deepEqual([b.path_id.startsWith(a.path_id + '-c'), b.apart], [true, undefined]); // 살아 있는 정답지가 없으니 "이미 있다"고 하지 않는다
+    same(before, allSheets());
+    fs.rmSync(file('paths'), { recursive: true }); fs.rmSync(file('verdicts'), { recursive: true }); settle();
+    await approvedBefore({ 8: [['cash-change', 'IDR 17,000']] });
+    const { replay, ...bare } = json('paths', PATH, 'path.json'); put(`paths/${PATH}/path.json`, bare); settle();
+    const old = allSheets(), c = await approveReply({ bubble: BB, n: 1 });
+    assert.deepEqual([c.path_id.startsWith(PATH + '-c'), c.apart[0].was], [true, '안 적힌 옛 기록']);
+    same(old, allSheets());
+    assert.equal(ready().find((p) => p.id === c.path_id).state, 'ready'); // 옛것은 못 걷지만 새것은 걷는다
+  });
+  it('금액 뒤에 다른 숫자가 있으면 금액까지만 정답으로 남긴다', async () => {
+    reply(BB, 1, { seen: 'Change IDR 18,000 Qty 2' }); settle();
+    await approveReply({ bubble: BB, n: 1 });
+    assert.equal(sheet().steps[0].values[0].expected, 'Change IDR 18,000');
+    assert.match(fs.readFileSync(file('paths', PATH, 'spec.mjs'), 'utf8'), /IDR[^\n]*18\[\.,\]\?000/);
+  });
   it('케이스 둘을 차례로 ✓ 했으면 뒤의 것부터 되돌린다 — 앞의 것을 먼저 누르면 사실대로 말하고, 뒤를 되돌리면 앞도 된다', async () => {
     reply(BB, 1);
     fs.cpSync(EXAMPLE, file('fails', 'FC-again'), { recursive: true });

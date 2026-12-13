@@ -86,7 +86,7 @@ async function sendVerdict(r, ok) {
   if (done.ok) {
     Object.assign(ui, { open: false, sure: false, text: '', later: !!done.error });
     const now = replyNow(r);
-    if (now) Object.assign(now, { verdict: { ok, text: text || null, not_promoted: done.not_promoted, old_after: done.old_after }, path_id: done.path_id ?? null });
+    if (now) Object.assign(now, { verdict: { ok, text: text || null, not_promoted: done.not_promoted, old_after: done.old_after, apart: done.apart }, path_id: done.path_id ?? null });
   } else ui.error = '저장하지 못했어요 · ' + done.error;
   // 이미 답했거나 새 응답이 와 있으면 그것을 보여 준다. 못 읽어도 다음 받기 때 온다.
   await loadReplies().catch(() => {});
@@ -151,12 +151,13 @@ function replyPhoto(r, which, label, tone, value) {
 }
 
 function replyAnswered(r, ui, tool, last) {
-  const { ok, text, not_promoted: why, old_after: old } = r.verdict;
+  const { ok, text, not_promoted: why, old_after: old, apart } = r.verdict;
   return h('div', { class: 'rp-done ' + (ok ? 'ok' : 'no'), 'data-testid-reply-verdict': ok ? 'ok' : 'no' }, [
     h('b', {}, !ok ? '✕ 아직 틀림' : tool ? '✓ 이제 돼요' : r.path_id ? '✓ 맞아 · 정답지로 올렸어요' : '✓ 맞아'),
     text ? h('div', { class: 'rp-said' }, '"' + text + '"') : null,
     ok && !tool ? h('div', { class: 'rp-note', 'data-testid-reply-promoted': r.path_id ?? '' }, r.path_id ? '이제 [경로 목록]의 정답지에 있어요. 검사할 때 기계가 이 경로를 다시 걸어요.'
       : '정답지에는 없어요' + (why ? ' · ' + why : '')) : null,
+    r.path_id && apart?.length ? h('div', { class: 'rp-note', 'data-testid-reply-apart': '1' }, '조건이 달라 따로 올렸어요. 누른 순서가 같은 정답지가 이미 있지만 ' + apart.map((d) => d.what + ' (' + d.was + ' → ' + d.is + ')').join(' · ') + ' 이 달라서 그 정답지는 그대로 두었어요.') : null,
     r.path_id && old?.length ? h('div', { class: 'rp-note', 'data-testid-reply-old-after': old.join() }, '짚은 자리만 바꿨어요. 정답지의 ' + old.join(' · ') + '단계에는 옛 값이 남아 있어요 — 그것도 틀렸으면 [경로 목록]에서 고쳐 주세요.') : null,
     ui.later ? h('div', { class: 'rp-note' }, '이 컴퓨터에 저장했어요. 오케에게는 다음 저장 때 같이 가요.') : null,
     ok && (last || r.path_id) ? h('div', { class: 'rp-actions' }, h('button', {

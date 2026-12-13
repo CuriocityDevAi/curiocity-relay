@@ -181,11 +181,11 @@ test('빨강 · 사진 없음 · 사람이 봐야 함 · 도구 문제', async (
 
 const EXAMPLE = path.resolve(import.meta.dirname, '../sim-flow2-fail-case/examples/fails/FC-example-change');
 /** 다시 걸을 수 있는 실패 케이스 하나와 그 답. */
-function failedCase(more = {}) {
+function failedCase(more = {}, customer = null) {
   const id = newId(), fc = id.replace('BB-', 'FC-'), meta = JSON.parse(fs.readFileSync(path.join(EXAMPLE, 'case.json'), 'utf8'));
   okeAdds({
     [`bubbles/${id}.json`]: bubble(id, { step: 8, where: '현금 결제 · 거스름돈', text: '50,000 받았으면 18,000 이지', expected: 'Rp 18.000', targets: meta.bubbles[0].targets }),
-    [`fails/${fc}/case.json`]: { ...meta, id: fc, bubbles: [{ ...meta.bubbles[0], id }] },
+    [`fails/${fc}/case.json`]: { ...meta, id: fc, ...(customer ? { replay: { ...meta.replay, customer } } : {}), bubbles: [{ ...meta.bubbles[0], id }] },
     [`fails/${fc}/trace.jsonl`]: fs.readFileSync(path.join(EXAMPLE, 'trace.jsonl')),
     [`replies/${id}/1.json`]: reply(id, 1, { cause: '거스름돈에서 1,000 을 한 번 더 뺌', case_id: fc, step: 8, steps: 9, expected: 'Rp 18.000', seen: 'IDR 18,000', before: '1-before.png', after: '1-after.png', ...more }),
     [`replies/${id}/1-before.png`]: photo, [`replies/${id}/1-after.png`]: photo,
@@ -249,6 +249,34 @@ test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 
 });
 
 // 케이스 주소(#287)와 응답 창이 둘 다 폰 폭을 정한다 — 서로 되돌리지 않아야 한다. 주소로 열기가 아직 없는 판에서는 건너뛴다.
+test('순서가 같은 정답지가 있어도 손님이 다르면 따로 올리고 "조건이 달라 따로 올렸어요"가 보인다 · 새로고침 뒤에도', async ({ page }) => {
+  await open(page);
+  photo ??= await page.locator('#frame-cd').screenshot();
+  const first = failedCase(), back = failedCase({}, { state: 'returning', by: 'screen' }), had = paths('approved').length;
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  for (const id of [first, back]) {
+    await tid(tid(page, 'reply-card', id), 'reply-ok').click();
+    await expect(tid(tid(page, 'reply-card', id), 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
+  }
+  await expect(tid(tid(page, 'reply-card', first), 'reply-apart')).toHaveCount(0);
+  const note = tid(tid(page, 'reply-card', back), 'reply-apart');
+  await expect(note).toContainText('조건이 달라 따로 올렸어요');
+  await expect(note).toContainText('손님 (번호를 안 넣은 손님 → 다시 온 손님)');
+  await shot(page, '6-apart');
+  expect(paths('approved').length - had).toBe(2);
+  await open(page);
+  await expect.poll(() => page.evaluate(() => replyItems.length)).toBeGreaterThan(0);
+  await page.evaluate(() => openSentBubbles());
+  const sent = tid(page, 'sent-bubble', back);
+  await expect(tid(sent, 'reply-apart')).toContainText('다시 온 손님');
+  for (const id of [back, first]) { // 다음 시험이 빈 정답지에서 시작하게 되돌린다
+    await tid(tid(page, 'sent-bubble', id), 'reply-undo').click();
+    await expect(tid(tid(page, 'sent-bubble', id), 'reply-ok')).toBeVisible();
+  }
+  expect(paths('approved').length).toBe(had);
+});
+
 test('폰 — 케이스를 주소로 열기와 응답 창이 폭을 두고 다투지 않는다', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await context.newPage();
