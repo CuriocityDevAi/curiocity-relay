@@ -63,7 +63,7 @@ import { memLine, sampleGroupRss } from './watch/mem-watch.mjs';
 import { driftProblem } from './watch/plan-drift-core.mjs';
 import { handAgeMin, hideClosedTodos, hideStaleHand, mergeQueueAdds, planStaleMin, readRelayFacts, runnerUpdateNote, trustChangeTimes } from './watch/plan-freshness.mjs';
 // v1.54 (M2-1213-AA): 보유 조건 · Kyu 할 일을 계산 · 낡은 손 기록 숨김.
-import { PR_TRUST_MIN, heldPrRefs, heldTaskIds, resolveHeld, reviewsByPr } from './watch/held-conditions.mjs';
+import { PR_TRUST_MIN, prRefsIn, heldPrRefs, heldTaskIds, resolveHeld, reviewsByPr } from './watch/held-conditions.mjs';
 import { computeKyuTodo } from './watch/kyu-todo.mjs';
 import { getPrTruth, refreshPrTruth } from './watch/pr-truth.mjs';
 import { gitCatFileBatch } from './watch/sources-git.mjs';
@@ -72,6 +72,8 @@ import { fetchExportFacts, readTypical } from './watch/export-facts.mjs';
 import { parseQueueText } from './watch/export-category.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { toLatinKeys } from './watch/hangul-keys.mjs';
+// v1.55 (M1-1213-AL): 일감의 출처(정규 · 파생) 딱지 · 요약 · 거르기(o).
+import { guessOrigin, normOrigin } from './watch/origin.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
 import {
@@ -79,7 +81,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.54';
+const CI_WATCH_VERSION = '1.55';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1740,7 +1742,7 @@ let _detailCurrentItem = null;       // push 로 덮어쓴 항목 (null = _mainD
 const KEY_REFRESH_COOLDOWN_MS = 10_000;
 
 function fmtCountdownLine(remainSec, ghAgeStr, rateLimitWarn) {
-  const keys = '↑↓ 섹션 · Enter/f 상세 · / 찾기 · q 종료';
+  const keys = '↑↓ 섹션 · Enter/f 상세 · o 정규/파생 · / 찾기 · q 종료';
   if (remainSec === null) {
     const ghPart0 = ghAgeStr ? `  \x1b[2m${ghAgeStr}\x1b[0m` : '';
     return `\x1b[2m  ${keys} · r 지금 GitHub 에서 새로\x1b[0m${ghPart0}`;
@@ -1843,7 +1845,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
       ghDataFetchedAt = Date.now();
     } catch {}
     checkRateLimit().catch(() => {});
-    if (withPrTruth) prRefresh = refreshPrTruth(heldPrRefs(readPlan(REPO_ROOT).plan));
+    if (withPrTruth) prRefresh = refreshPrTruth(heldPrRefs(readPlan(REPO_ROOT).plan), { reviewRefs: reworkPrRefs() });
   }
 
   // GH 캐시 나이 문자열 (회색 표시용)
@@ -2209,6 +2211,19 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
 
 // ── v1.50 (M1-1212-E): 4판 화면 ─────────────────────────────────────────────
 
+/** 큐 파일 머리의 `출처:` 값(키). 파일 · 줄이 없으면 null. */
+function readQueueOrigin(id) {
+  try { return parseQueueText(readFileSync(join(PATHS.queueRoot, id.slice(0, 2).toLowerCase(), `${id}.md`), 'utf8'))?.origin || null; } catch { return null; }
+}
+
+/** 되돌아온 횟수를 조회할 PR — 허브에 있는 일감과 하루 안에 바뀐 일감 · 보유 중 재작업인 것의 제목에서. */
+function reworkPrRefs() {
+  const { plan } = readPlan(REPO_ROOT);
+  const ids = new Set([...QUEUE_HUBS.flatMap(h => listHubPendingIds(h)), ...Object.values(loadStartedClaimsPerHub()).map(c => c?.id), ...readRelayFacts(REPO_ROOT).queueAdds.map(q => q.id)].filter(Boolean));
+  const titled = [...[...ids].map(id => ({ title: readQueueTitle(join(PATHS.queueRoot, id.slice(0, 2).toLowerCase(), `${id}.md`)) || '', origin: readQueueOrigin(id) })), ...plan.held, ...plan.changes.map(c => ({ title: c.item, origin: c.origin }))];
+  return [...new Set(titled.filter(t => (normOrigin(t.origin) || guessOrigin(t.title)) === 'rework').flatMap(t => prRefsIn(t.title).prs))].slice(0, 30);
+}
+
 /** 허브 큐에서 러너가 집을 순서(listQueue 와 같은 이름순)의 발부된 일감. */
 function readIssued(hub, currentId, nowMs) {
   return listHubPendingIds(hub).filter(id => id !== currentId).map(id => {
@@ -2328,10 +2343,13 @@ function buildV4Model(data) {
 
   // 바뀐 순서 화면용 — 일감 ID → 쉬운 이름 (끝나서 허브 큐에 없는 것도)
   const titles = new Map();
+  const originDecl = new Map(); // 일감 ID → 큐 파일 머리에 적힌 출처
   for (const id of new Set([...plan.changes.map(c => c.item), ...hubs.flatMap(h => [h.running?.id, ...h.issued.map(x => x.id)])])) {
     const hub = queueIds.has(id) ? extractHubFromId(id) : null;
     const t = hub && readQueueTitle(join(PATHS.queueRoot, hub, `${id}.md`));
     if (t) titles.set(id, t);
+    const o = hub && readQueueOrigin(id);
+    if (o) originDecl.set(id, o);
   }
 
   const j = data.airJudge;
@@ -2354,7 +2372,7 @@ function buildV4Model(data) {
     mem: data.allJson ? memLine(data.allJson.mem, {
       peak: data.allJson.mem_peak_today, parts: data.localAir ? sampleGroupRss() : [], refMs: Date.parse(data.allJson.at) || null,
     }) : null,
-    plan, hubs, archive, problems, titles, promptsByReqId,
+    plan, hubs, archive, problems, titles, promptsByReqId, originDecl, returned: pr.returned,
     ciLogLeak: data.ciLogLeak, ciData: data.ciLogLeak ? { ...data, poolWaitStats: {}, todayStats: null, todayMachineStats: null } : data,
   };
 }

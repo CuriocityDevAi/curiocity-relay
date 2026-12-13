@@ -1,5 +1,6 @@
 // scripts/watch/export-category.mjs  M2-1213-AH — 일감 분류 · 큐 파일 머리 읽기 · 늦음 색 (순수 함수 · IO 없음)
 
+import { normOrigin } from './origin.mjs';
 import { parseExpectedMin } from './plan.mjs';
 
 /** 분류 이름표 — 이름을 바꿀 때는 오른쪽 글만 고친다. */
@@ -53,6 +54,7 @@ export function parseQueueText(text) {
   const end = rest.findIndex((l) => /^#{1,6}\s|^\[[A-Z]+\]/.test(l));
   return {
     declared: field('분류'),
+    origin: normOrigin(field('출처')),
     simCase: simCaseOf(field('설계심 케이스')),
     title: lines.find((l) => /^# \S/.test(l))?.slice(2).trim() || null,
     purpose: (end < 0 ? rest : rest.slice(0, end)).join('\n').trim() || null,

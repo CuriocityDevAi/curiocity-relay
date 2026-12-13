@@ -8,16 +8,18 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJsonlFile } from '../lib/ci-history.mjs';
 import { PR_REPOS } from './held-conditions.mjs';
+import { REVIEW_FIELDS, reviewsOf } from './pr-reviews.mjs';
 import { ghErrorReason } from './pr-truth.mjs';
+
+export { reasonOf, verdictOf } from './pr-reviews.mjs';
 
 const OWNER = 'CuriocityDevAi';
 const KEYS = Object.keys(PR_REPOS);
 const CI_REPOS = ['storeport', 'fork'];
-const COMMENTS = 50;
 
 const BY = 'orderBy:{field:UPDATED_AT,direction:DESC}';
 const BASE = 'number title headRefName isDraft createdAt updatedAt files(first:60){nodes{path}}';
-const OPEN = `${BASE} reviews(last:20){nodes{state submittedAt body}} comments(last:${COMMENTS}){totalCount nodes{createdAt body}} commits(last:1){nodes{commit{committedDate statusCheckRollup{state}}}}`;
+const OPEN = `${BASE} ${REVIEW_FIELDS} commits(last:1){nodes{commit{committedDate statusCheckRollup{state}}}}`;
 const ROUTE = 'route:object(expression:"main:.github/scripts/route-heavy.sh"){... on Blob{text}}';
 const one = (k, inner) => `query{${k}:repository(owner:"${OWNER}",name:"${PR_REPOS[k]}"){${inner}}}`;
 
@@ -27,20 +29,6 @@ export const factsQueries = () => [
   one('storeport', ROUTE),
 ];
 export const mergeFacts = (parts) => ({ data: Object.fromEntries(KEYS.map((k) => [k, Object.assign({}, ...parts.map((p) => p?.data?.[k]).filter(Boolean))])), errors: parts.flatMap((p) => p?.errors || (p?.message ? [p.message] : [])) });
-
-/** 리뷰 코멘트의 첫 줄 → APPROVE | CHANGES | null. "blocker 닫음 · APPROVE 하지 않음" 같은 고친 쪽 글은 판정이 아니다. */
-export function verdictOf(body) {
-  const first = String(body || '').split('\n').find((l) => l.trim()) || '';
-  if (/닫음|고침|하지 않음|요청/.test(first)) return null;
-  return /(?:^|[\s·:*#])(APPROVE|CHANGES)(?=$|[\s·*(_])/.exec(first)?.[1] || null;
-}
-
-/** CHANGES 리뷰의 이유 한 줄 — blocker 제목들, 없으면 판정 다음 첫 문장. */
-export function reasonOf(body) {
-  const ls = String(body || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  const heads = ls.slice(1).map((l) => /^(?:#{1,6}\s*|\*\*|[-*]\s*|\d+[.)]\s*)+[^\wㄱ-힣]*blocker\s*[\d①-⑨]*\**\s*[—–:·.)-]+\s*(.+)$/i.exec(l)?.[1]).filter(Boolean);
-  return (heads.length ? heads.join(' / ') : ls[1] || '').replace(/\*\*|`/g, '').replace(/^#+\s*/, '') || null;
-}
 
 const toPr = (repo, n) => ({ ref: `${repo}#${n.number}`, repo, number: n.number, title: n.title, branch: n.headRefName, draft: !!n.isDraft, createdAt: n.createdAt, updatedAt: n.updatedAt, mergedAt: n.mergedAt || null,
   paths: (n.files?.nodes || []).map((f) => f.path) });
@@ -61,10 +49,7 @@ export function parseFacts(json) {
   if (!d || KEYS.some((k) => !Array.isArray(d[k]?.open?.nodes) || !Array.isArray(d[k]?.merged?.nodes))) return null;
   const open = KEYS.flatMap((k) => d[k].open.nodes.map((n) => {
     const c = n.commits?.nodes?.[0]?.commit;
-    const said = [...(n.comments?.nodes || []).map((x) => ({ at: x.createdAt, body: x.body, verdict: verdictOf(x.body) })),
-      ...(n.reviews?.nodes || []).map((x) => ({ at: x.submittedAt, body: x.body, verdict: { APPROVED: 'APPROVE', CHANGES_REQUESTED: 'CHANGES' }[x.state] || verdictOf(x.body) }))];
-    return { ...toPr(k, n), ci: c?.statusCheckRollup?.state || null, headAt: c?.committedDate || null, commentsCut: (n.comments?.totalCount || 0) > COMMENTS,
-      reviews: said.filter((x) => x.verdict).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(({ at, body, verdict }) => ({ at, verdict, who: /[MR]\d-\d{4}-[A-Z]+/.exec(body)?.[0] || null, reason: verdict === 'CHANGES' ? reasonOf(body) : null })) };
+    return { ...toPr(k, n), ci: c?.statusCheckRollup?.state || null, headAt: c?.committedDate || null, ...reviewsOf(n) };
   }));
   const limit = Number(/^CLOUD_DAILY_LIMIT=(\d+)/m.exec(d.storeport.route?.text || '')?.[1]) || null;
   return { open, openTotal: KEYS.reduce((s, k) => s + (d[k].open.totalCount ?? 0), 0), merged: KEYS.flatMap((k) => d[k].merged.nodes.map((n) => toPr(k, n))), cloudLimit: limit };
