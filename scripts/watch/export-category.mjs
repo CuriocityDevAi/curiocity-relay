@@ -39,6 +39,9 @@ export function categorize({ declared = null, prs = [], texts = [] }) {
   return { category: guess ? CATEGORY[guess] : UNKNOWN, category_guess: !!guess };
 }
 
+/** `설계심 케이스:` 줄의 값. 빈 값 · 없음 · 채우지 않은 `<ID>` 는 null. */
+const simCaseOf = (v) => { const s = String(v || '').replace(/\*\*|`/g, '').trim(); return !s || /^(없음|-|—|<.*>)$/.test(s) ? null : s; };
+
 /** 큐 파일 글 → 머리에 적힌 것들. 없는 것은 null. */
 export function parseQueueText(text) {
   if (!text) return null;
@@ -50,6 +53,7 @@ export function parseQueueText(text) {
   const end = rest.findIndex((l) => /^#{1,6}\s|^\[[A-Z]+\]/.test(l));
   return {
     declared: field('분류'),
+    simCase: simCaseOf(field('설계심 케이스')),
     title: lines.find((l) => /^# \S/.test(l))?.slice(2).trim() || null,
     purpose: (end < 0 ? rest : rest.slice(0, end)).join('\n').trim() || null,
     quote: field('원장 대사'),

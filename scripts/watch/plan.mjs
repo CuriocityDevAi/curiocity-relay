@@ -16,7 +16,11 @@ import { waitingOnErrors } from './held-conditions.mjs';
 export const PLAN_REL = 'ledger/plan.json';
 export const PLAN_HUBS = ['m0', 'm1', 'm2', 'm3', 'r0', 'oke', 'unassigned'];
 export const HUB_KO = { oke: '오케', unassigned: '미배정' };
-export const CHANGE_KINDS = ['new', 'up', 'down', 'dispatch', 'reorder']; // reorder = 읽을 때 from/to 로 up·down 을 정한다
+export const CHANGE_KINDS = ['new', 'up', 'down', 'dispatch', 'reorder']; // reorder = 읽을 때 from/to 숫자로 up·down 을 정한다
+export const MOVE_KINDS = ['up', 'down', 'reorder'];
+/** 보유가 기다리는 까닭(held[].wait_kind) — 오케가 적는다. 없거나 모르는 값은 unknown(짐작하지 않는다). */
+export const WAIT_KINDS = { kyu: 'Kyu', task: '앞 일감', oke: '오케', free: '바로 가능', later: '나중', unknown: '모름' };
+export const waitKindOf = (h) => (h?.wait_kind !== 'unknown' && Object.hasOwn(WAIT_KINDS, h?.wait_kind ?? '') ? h.wait_kind : 'unknown');
 export const TRACE_TTL_MS = 60 * 60_000; // 칩 옆 움직임 흔적 1시간
 
 export const hubKo = (hub) => HUB_KO[hub] || hub;
@@ -61,7 +65,8 @@ export function validatePlan(p) {
 function normalizeChange(c) {
   const num = (v) => (/^\d+번째$/.test(v) ? parseInt(v, 10) : v);
   const out = { ...c, from: num(c.from), to: num(c.to) };
-  if (c.kind === 'reorder') out.kind = out.to < out.from ? 'up' : 'down';
+  // 숫자가 아니면 방향을 모른다 → reorder 그대로 둔다(짐작하지 않는다)
+  if (c.kind === 'reorder' && Number.isFinite(out.from) && Number.isFinite(out.to) && out.from !== out.to) out.kind = out.to < out.from ? 'up' : 'down';
   return out;
 }
 
@@ -131,14 +136,14 @@ export function splitIssued(plan, queueIds) {
 
 const sameItem = (c, x) => c.item === x.id || c.item === x.title;
 
-/** 1시간 안의 움직임 흔적 — { mark: '+'|'↑'|'↓', at } 또는 null. */
+/** 1시간 안의 움직임 흔적 — { mark: '+'|'↑'|'↓'|'↕', atMs } 또는 null. */
 export function traceOf(changes, x, nowMs) {
   let best = null;
   for (const c of changes) {
     if (!sameItem(c, x)) continue;
     const at = Date.parse(c.at);
     if (nowMs - at >= TRACE_TTL_MS || at > nowMs + 60_000) continue;
-    if (!best || at > best.atMs) best = { atMs: at, mark: c.kind === 'up' ? '↑' : c.kind === 'down' ? '↓' : '+' };
+    if (!best || at > best.atMs) best = { atMs: at, mark: c.kind === 'up' ? '↑' : c.kind === 'down' ? '↓' : c.kind === 'reorder' ? '↕' : '+' };
   }
   return best;
 }
@@ -176,7 +181,7 @@ export function rebuildOrders(changes, orderNow, nameOf = (c) => c.item) {
     }
     for (const h of hubs) before[h] = [...(cur[h] || [])];
     out.push({ at, changes: list, hubs, before, after,
-      moved: list.filter((c) => c.kind === 'up' || c.kind === 'down').length,
+      moved: list.filter((c) => MOVE_KINDS.includes(c.kind)).length,
       added: list.filter((c) => c.kind === 'new' || c.kind === 'dispatch').length });
   }
   return out;
