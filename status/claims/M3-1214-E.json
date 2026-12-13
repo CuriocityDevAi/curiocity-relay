@@ -1,7 +1,7 @@
 {
   "id": "M3-1214-E",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-13T20:39:12.957Z",
-  "note": "runner-v8.11.13 · cmux-split · model=opus · source=queue-line · expected_min=40 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1214-E.log"
+  "state": "done",
+  "at": "2026-12-13T21:25:17.704Z",
+  "note": "runner-v8.11.13 복구 조기 착지 · pane-exit+relay-report · elapsed=46m · report_src=isolated"
 }
