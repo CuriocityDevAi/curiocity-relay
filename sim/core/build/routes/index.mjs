@@ -51,7 +51,7 @@ export async function handleRoute({ req, res, method, urlPath, query }, ctx, rou
     const { status = 200, ...json } = out;
     ctx.sendJson(res, status, json);
   } catch (e) {
-    void ('[serve]', method, entryOf(urlPath, query), '실패 —', errorBrief(e));
+    console.warn('[serve]', method, entryOf(urlPath, query), '실패 —', errorBrief(e));
     if (!res.headersSent) ctx.sendJson(res, 500, { ok: false, error: maskPaths(e?.message || e) });
     else res.destroy();
   }
