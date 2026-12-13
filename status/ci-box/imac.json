@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-13T03:03:15Z",
+  "ts": "2026-12-13T03:09:56Z",
   "uptime": {
-    "uptime_secs": 216687,
-    "load_1": 11.75,
-    "load_5": 7.77,
-    "load_15": 5.2
+    "uptime_secs": 217088,
+    "load_1": 3.25,
+    "load_5": 4.61,
+    "load_15": 4.61
   },
   "memory": {
-    "free_pct": 56,
+    "free_pct": 59,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -35,28 +35,17 @@
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
+        "job": "post",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "M3-1213-H",
-        "event_name": "pull_request",
-        "pr": "357",
-        "started_at": "2026-12-13T03:02:01Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "flow-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "M3-1213-H",
-        "event_name": "pull_request",
-        "pr": "357",
-        "started_at": "2026-12-13T03:03:19Z"
+        "workflow": "ci-summary",
+        "head_ref": "",
+        "event_name": "workflow_run",
+        "started_at": "2026-12-13T03:09:48Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 143,
+    "latency_ms": 107,
     "reachable": true
   },
   "netspeed": {
