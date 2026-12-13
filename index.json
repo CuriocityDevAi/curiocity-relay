@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T01:53:36.644Z",
+  "built_at": "2026-12-13T02:07:22.285Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T01:53:36.229Z"
+      "fetched_at": "2026-12-13T02:07:21.840Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T01:53:36.343Z"
+      "fetched_at": "2026-12-13T02:07:22.013Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6276,6 +6276,7 @@
                 "apps/commerce-core/src/types/__tests__/customer-display-types.unit.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-pos-screen-sync.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-signal-stale-seq.spec.ts",
+                "apps/commerce-core/integration-tests/pos/cd-signal-pool-and-poll.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-v3.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-v4.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-v4-next-customer.spec.ts",
@@ -6998,7 +6999,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T01:53:36.643Z"
+      "fetched_at": "2026-12-13T02:07:22.284Z"
     }
   ],
   "rollup": {
