@@ -29,6 +29,7 @@ if (!register_session_id || !device_token) throw new Error('새 계산대 · 손
 
 const { customers } = await call('GET', `/admin/customers?limit=10&q=${encodeURIComponent(guest.email)}`);
 for (const c of customers.filter((x) => x.email === guest.email)) await call('DELETE', `/admin/customers/${c.id}`);
-await call('POST', '/admin/customers', { email: guest.email, first_name: guest.name, phone: guest.phone, metadata: { phone_e164: guest.phone } });
+const { customer } = await call('POST', '/admin/customers', { email: guest.email, first_name: guest.name, phone: guest.phone, metadata: { phone_e164: guest.phone } });
 
+console.log('SIM_REPLAY_GUEST=' + customer.id); // 손님 찾기 화면에서 이 손님의 줄을 이름표로 누르게
 fs.writeFileSync(file, JSON.stringify({ ...boot, seed: { ...boot.seed, register_session_id }, cd: { ...boot.cd, device_token } }, null, 2) + '\n');

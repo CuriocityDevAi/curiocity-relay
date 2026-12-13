@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { scrubStep } from '../material.mjs';
 import { addAlsoSee, phoneFor, selectPaths } from '../select.mjs';
 import { exitCodeOf, parseArgs, readResult, table } from '../run.mjs';
 import { ROOT } from '../stack.mjs';
@@ -102,4 +103,36 @@ test('옵션을 잘못 적으면 조용히 넘어가지 않고 오류(2)', () =>
   const gone = run('--channel', '/no/such/dir');
   assert.equal(gone.status, 2);
   assert.match(gone.stderr, /초록도 빨강도 아님/);
+});
+
+test('손님 줄: 이름표가 있으면 손님 id 를 지우고 남겨 이름표로 누른다 · 시험 손님이 아니면 재생 불가', () => {
+  const rules = { customers: ['Guest A'], customer_row: 'row_' };
+  const tap = (label, ...testids) => scrubStep({ app: 'a', kind: 'click', testid: testids[0] ?? null, testids, selector: 'x', label, screen: 's' }, 1, rules);
+  const row = tap('Guest A', 'row-name_c1', 'row_c1');
+  assert.deepEqual([row.pick, row.testid], [true, null]);
+  assert.doesNotMatch(JSON.stringify(row), /c1/);
+  assert.equal(tap('Guest A').pick, true, '이름표가 없는 앱');
+  assert.equal(tap('Guest A', 'other').pick, undefined);
+  assert.equal(tap('Guest B', 'row_c2').stranger, true);
+
+  const wait = { wait_for: [{ app: 'a', testid: 'x' }] };
+  const [a, b] = selectPaths(channel({ a: { steps: [{ ...row, ...wait }] }, b: { steps: [{ ...tap('Guest B', 'row_c2'), ...wait }] } }), { rules: { ...RULES, customer_row: 'row_' } });
+  assert.equal(a.state, 'ready', a.reason);
+  assert.match(a.spec, /\[data-testid="row_' \+ process\.env\.SIM_REPLAY_GUEST \+ '"\], ' \+ ':not\(.*:text-is\("Guest A"\)'\)\.first\(\)\.click\(/);
+  assert.match(b.reason, /시험 손님이 아니라/);
+});
+
+test('스스로 사라지지 않는 것은 마지막에 떠 있었을 때만 끝까지 지켜본다 · PIN 을 누른 길은 재생 불가', () => {
+  const rules = { ...RULES, stays: [{ app: 'b', testid: 'sum' }] };
+  const [a, pin] = selectPaths(channel({ a: {}, pin: { steps: [step(1, { testid: 'key-•', private: 'pin' })] } }), { rules });
+  assert.match(a.spec, /계속 떠 있는지[\s\S]*"sum"[\s\S]*toBe\('보임'\)/);
+  assert.match(pin.reason, /PIN 을 누른 길/);
+  const [gone] = selectPaths(channel({ a: { values: [SUM, { ...SUM, testid: 'z' }].slice(1) } }), { rules });
+  assert.doesNotMatch(gone.spec, /계속 떠 있는지/);
+});
+
+test('표: 이름이 같은 길은 무엇이 다른지 붙인다', () => {
+  const row = (id, name, hint) => ({ id, name, hint, color: 'green' });
+  const text = table([row('1', '판매', '7단계'), row('2', '판매', '9단계 · 손님 찾기'), row('3', '환불', '3단계')]);
+  assert.match(text, /판매 \(7단계\)[\s\S]*판매 \(9단계 · 손님 찾기\)[\s\S]*\| 환불 \|/);
 });

@@ -11,7 +11,8 @@ test('앱 설정: 시험 손님이 한 곳의 값으로 맞물린다 · 망가�
   assert.deepEqual(c.private_inputs.customers, [g.name]);
   assert.equal(g.phone, '+62' + (c.replay.fake_phone.pos + g.phone_tail).slice(1));
   assert.equal('08' + c.replay.fake_phone.cd + g.phone_tail, c.replay.fake_phone.pos + g.phone_tail);
-  assert.deepEqual(Object.keys(c.replay.breaks), ['amount', 'late', 'no-qr']);
+  assert.deepEqual(Object.keys(c.replay.breaks), ['amount', 'late', 'no-qr', 'change', 'no-customer', 'gone']);
+  assert.equal(c.replay.customer_row, c.private_inputs.customer_row);
   const always = [8093, 8094, 8095, 8096, 8097, 8098];
   assert.ok(![...c.replay.ports.backend, ...c.replay.ports.sim].some((p) => always.includes(p)), '상시 서버 포트를 쓰지 않는다');
   execFileSync('bash', ['-n', path.join(ROOT, 'scripts/sim-replay.sh')]);

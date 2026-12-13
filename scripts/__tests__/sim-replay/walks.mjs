@@ -25,6 +25,7 @@ export const WALKS = {
     await pos.getByTestId('cash-other-amount').click();
     for (const k of ['5', '00', '00']) await pos.getByTestId('numpad-key-' + k).click();
     await expect(pos.getByTestId('cash-received-amount')).toContainText(/50[.,]000/);
+    await page.waitForTimeout(1500); // 사람처럼 거스름돈을 보고 누른다 — 바로 누르면 설계심이 그 값을 읽지 못해 정답지에 안 남는다
     await pos.getByTestId('cash-process').click();
     await expect(pos.getByTestId('receipt-card')).toBeVisible();
   },
@@ -51,10 +52,12 @@ export const WALKS = {
   },
   async lookup(page, { pos }) {
     await addCroissant(pos);
+    // 이름표는 fork #357 부터 있다 — 글자로 찾아야 앞뒤 버전 모두에서 걸을 수 있다.
     await pos.getByText('Add Customer', { exact: true }).click();
     await pos.getByPlaceholder('Search customers...').pressSequentially(GUEST.phone_tail, { delay: 60 });
     await pos.getByText(GUEST.name, { exact: true }).first().click();
     await pos.getByText('Select Customer', { exact: true }).click();
+    await page.waitForTimeout(1500); // 장바구니에 손님 이름이 뜬 것을 보고 넘어간다
     await payExact(pos);
   },
 };

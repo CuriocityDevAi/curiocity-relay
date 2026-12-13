@@ -25,13 +25,17 @@ export function phoneFor({ replay, steps, customer }) {
   return keys && keys !== phone.length ? { gap: `걸을 때 친 번호(${keys}자리)와 시험 손님의 번호(${phone.length}자리)가 달라 그 손님을 다시 부를 수 없음` } : { phone };
 }
 
+const STAY_MS = 2_500;
 const quote = (s) => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
-/** 생성기가 못 하는 두 가지를 대본 글에 더한다: 시작 때 앞 손님 화면이 비었는지 · testid 가 없는 줄은 이름으로 누르기. */
-export function adaptScript(text, steps, { clean } = {}) {
+/**
+ * 생성기가 못 하는 것을 대본 글에 더한다: 시작 때 앞 손님 화면이 비었는지 · testid 가 없는 줄은 이름으로 누르기 ·
+ * 스스로 사라지지 않는 것(stay)이 끝까지 떠 있는지.
+ */
+export function adaptScript(text, steps, { clean, row, stay = [] } = {}) {
   let out = text;
   const swap = (from, to) => {
-    if (out.split(from).length !== 2) throw new Error('대본에서 바꿀 자리를 못 찾음 — 생성기 모양이 바뀜: ' + from.slice(0, 80));
+    if (out.split(from).length !== 2) throw new Error('대본에서 바꿀 자리를 못 찾음 — 생성기 모양이 바뀜: ' + String(from).slice(0, 80));
     out = out.replace(from, () => to);
   };
   if (clean) {
@@ -44,16 +48,27 @@ export function adaptScript(text, steps, { clean } = {}) {
       '  });', '', '',
     ].join('\n'));
   }
-  // testid 가 없는 찾기 칸은 안내 글로, 시험 손님의 줄은 팝업 안의 이름으로 찾는다. 기록된 자리(CSS 순서)는 걸을 때마다 달라 견주지 않는다.
+  if (stay.length) {
+    swap(/\n\}\);\n$/, ['', '', "  await test.step('끝 · 떠 있어야 하는 것이 계속 떠 있는지', async () => {",
+      `    for (const until = Date.now() + ${STAY_MS}; Date.now() < until;) {`,
+      ...stay.map((v) => `      expect(await page.frameLocator(${quote('iframe#frame-' + v.app)}).locator(${quote(`[data-testid="${v.testid}"]:visible`)}).count() > 0 ? '보임' : '사라짐', ${quote(`${v.app} ${v.testid}`)}).toBe('보임');`),
+      '      await page.waitForTimeout(100);', '    }', '  });', '});', ''].join('\n'));
+  }
+  // testid 가 없는 찾기 칸은 안내 글로 찾는다. 시험 손님의 줄은 팝업 안에서 이름표(방금 만든 손님의 id)로, 이름표가 없는 앱이면 이름으로 찾는다.
+  // testid 없이 기록된 단계는 무엇으로 적혔는지 견주지 않는다 — CSS 순서는 걸을 때마다 다르고, 나중에 이름표가 달린 앱에서도 같은 길이다.
   const blocks = out.split("  await test.step('#");
   steps.forEach((s, i) => {
-    if (!s.pick && !(s.lookup && !s.testid)) return;
+    if (s.testid) return;
+    const named = s.pick || s.lookup;
     const n = i + 1, at = blocks.findIndex((b) => b.startsWith(`${n} · `));
     const app = `page.frameLocator(${quote('iframe#frame-' + s.app)})`;
-    const found = s.pick ? `${app}.locator('[role="dialog"]:visible').getByText(${quote(s.label)}, { exact: true }).first()` : `${app}.getByPlaceholder(${quote(s.label)}, { exact: true }).first()`;
+    const dialog = `${app}.locator('[role="dialog"]:visible')`;
+    const byTag = `'[data-testid="${row}' + process.env.SIM_REPLAY_GUEST + '"], ' + ${quote(`:not([data-testid^="${row}"], [data-testid^="${row}"] *):text-is(${JSON.stringify(s.label)})`)}`;
+    const found = s.pick ? (row ? `${dialog}.locator(${byTag}).first()` : `${dialog}.getByText(${quote(s.label)}, { exact: true }).first()`) : `${app}.getByPlaceholder(${quote(s.label)}, { exact: true }).first()`;
     let acted = 0, seen = 0;
     const block = (blocks[at] ?? '').split('\n').map((line) => {
-      const act = /^    await page\.frameLocator\(.*\.first\(\)\.(click|fill|waitFor)\((.*)$/.exec(line);
+      const act = /^    await page\.frameLocator\(.*\.first\(\)\.(click|fill|press|waitFor)\((.*)$/.exec(line);
+      if (act && !named) { if (act[1] !== 'waitFor') acted++; return line; }
       if (act) { if (act[1] !== 'waitFor') acted++; return `    await ${found}.${act[1]}(${act[2]}`; }
       const head = `    await onScreen(page, ${n}, ${quote(s.app)}, ${quote(s.selector)}, `;
       if (line.startsWith(head)) { seen++; return line.replace(head, () => `    await onScreen(page, ${n}, ${quote(s.app)}, expect.any(String), `); }
@@ -77,15 +92,15 @@ export function addAlsoSee(expected, pairs = []) {
  * @returns {{ id, name, state:'ready'|'unreplayable', reason?, steps?, checks?, spec?, env?, data? }[]}  실패로 저장한 길은 정답이 아니라 세지 않는다.
  */
 export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
-  const { clean, test_customer: customer, also_see: pairs } = rules;
+  const { clean, test_customer: customer, also_see: pairs, stays = [], customer_row: row } = rules;
   const dir = path.join(channelDir, 'paths');
   const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((id) => id !== '_test' && fs.existsSync(path.join(dir, id, 'path.json'))).sort() : [];
   const lost = (ids ?? []).filter((id) => !found.includes(id));
   if (lost.length) throw new Error(`채널에 없는 길: ${lost.join(', ')}`);
   return (ids ?? found).flatMap((id) => {
     const at = (f) => path.join(dir, id, f);
-    let name = id;
-    const no = (reason) => [{ id, name, state: 'unreplayable', reason }];
+    let name = id, hint;
+    const no = (reason) => [{ id, name, hint, state: 'unreplayable', reason }];
     try {
       const meta = readJson(at('path.json'));
       name = meta.name ?? id;
@@ -94,9 +109,11 @@ export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
       if (!meta.replay) return no('재생 재료가 없는 옛 기록 — 다시 승인 필요');
       if (!expected) return no('정답 값 파일이 없음');
       const steps = fs.readFileSync(at('trace.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+      hint = [`${steps.length}단계`, steps.some((s) => s.lookup || s.pick) && '손님 찾기', steps.some((s) => s.private === 'phone' && !s.lookup) && '번호 입력'].filter(Boolean).join(' · ');
       const gaps = replayGaps({ replay: meta.replay, steps });
       if (gaps.length) return no(gaps.join(' · '));
       if (meta.replay.seed.dev_db_copy) return no('개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음');
+      if (steps.some((s) => s.private === 'pin')) return no('PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음');
       const { phone, gap } = phoneFor({ replay: meta.replay, steps, customer });
       if (gap) return no(gap);
       // 찾기 칸에 무엇을 쳤든 시험 손님의 번호 끝자리로 찾는다.
@@ -105,10 +122,12 @@ export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
       if (countExpected(expected) === 0) return no('확인하는 값이 하나도 없음 — 초록이 아무 뜻이 없음');
       const full = addAlsoSee(expected, pairs);
       const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: asked, expected: full, replay: meta.replay });
-      const spec = adaptScript(text, asked, { clean });
+      const last = full.steps.filter((s) => s.n === steps.length).flatMap((s) => s.values);
+      const stay = stays.filter((t) => last.some((v) => v.app === t.app && v.testid === t.testid && v.visible !== false && v.assert_type !== 'absent'));
+      const spec = adaptScript(text, asked, { clean, row, stay });
       const broken = checkSaved({ walked: meta.step_count, steps: asked, expected: full, spec }).filter((p) => !/^정답 값/.test(p));
       if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
-      return [{ id, name, state: 'ready', ...counts, spec, env: phone ? { SIM_REPLAY_PHONE: phone } : {}, data: meta.replay.seed.data_sha256 }];
+      return [{ id, name, hint, state: 'ready', ...counts, spec, env: phone ? { SIM_REPLAY_PHONE: phone } : {}, data: meta.replay.seed.data_sha256 }];
     } catch (e) {
       return no('기록을 읽거나 대본으로 바꿀 수 없음 — ' + e.message);
     }

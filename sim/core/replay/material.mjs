@@ -100,8 +100,11 @@ export function scrubStep(step, n, rules) {
     value: s.value == null ? null : String(s.value), screen: s.screen ?? null,
   };
   const kind = privateKind(s, rules);
-  // 시드에 심어 둔 시험 손님의 줄을 누른 것 — testid 가 없어도 이름으로 다시 찾는다 (M3-1213-G).
-  const pick = !out.testid && out.kind === 'click' && (rules?.customers ?? []).includes(s.label);
+  // 시드에 심어 둔 시험 손님의 줄을 누른 것 (M3-1213-G). 이름표(testid)가 달린 줄이면 그 안의 손님 id 는 지운다 —
+  //   시험 손님은 길마다 새로 만들어 id 가 바뀌고, 남겨 두면 같은 길이 승인할 때마다 다른 길이 된다 (M3-1213-I).
+  const tagged = out.kind === 'click' && !!rules?.customer_row && [s.testid, ...(s.testids ?? [])].some((t) => t?.startsWith(rules.customer_row));
+  const pick = out.kind === 'click' && (!out.testid || tagged) && (rules?.customers ?? []).includes(s.label);
+  if (tagged) return { ...out, testid: null, name: null, selector: `[data-testid^="${rules.customer_row}"]`, ...(pick ? { pick: true } : { stranger: true }) };
   if (!kind) return { ...out, ...(pick ? { pick: true } : {}), ...(isDeleteKey(s, rules) ? { erases: true } : {}) };
   if (out.kind === 'input') {
     const value = kind === 'phone' || kind === 'unknown' ? out.value.replace(/[^\s+().-]/gu, HIDDEN) : HIDDEN.repeat(out.value.length);
@@ -203,6 +206,8 @@ export function replayGaps({ replay, steps }) {
   const lookups = list.filter((s) => s.lookup);
   const lostGuest = lookups.filter((s) => !list.some((x) => x.n > s.n && x.pick)).map((s) => s.n).join(', ');
   if (lostGuest) out.push(`이 경로는 재생 불가 — ${lostGuest}단계에서 손님을 찾았는데, 시험 손님을 고르지 않아 새 DB 에는 그 손님이 없음`);
+  const stranger = at((s) => s.stranger);
+  if (stranger && !lostGuest) out.push(`이 경로는 재생 불가 — ${stranger}단계에서 고른 손님은 시험 손님이 아니라 새 DB 에는 없음`);
   const whole = at((s) => !s.testid && !s.pick && s.kind !== 'input' && /^\[role="dialog"\]/.test(s.selector ?? ''));
   if (whole && !lostGuest) out.push(`이 경로는 재생 불가 — ${whole}단계에서 누른 자리가 팝업 전체로 적혀 다시 찾을 수 없음 (손님 줄이면 시험 손님을 고를 것)`);
   if (lookups.length) { /* 시험 손님 = 이미 있는 손님 */ } else if (!CUSTOMERS.includes(customer?.state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');

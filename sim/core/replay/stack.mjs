@@ -42,13 +42,21 @@ export function pinShas(config, given = {}) {
   }));
 }
 
+/** 앱은 저장소 폴더에 깔린 패키지로 굽고 돈다 — 시험할 SHA 의 잠금 파일이 그 폴더와 다르면 다른 버전으로 시험하는 것이다. */
+export function lockWarnings(config, shas) {
+  return Object.entries(config.build_sources).filter(([, s]) => s.lock).flatMap(([lane, s]) => {
+    const mirror = home(s.local_mirror), file = path.join(mirror, s.lock), hash = (...a) => { try { return git(mirror, ...a); } catch { return null; } };
+    const want = hash('rev-parse', `${shas[lane]}:${s.lock}`), have = fs.existsSync(file) ? hash('hash-object', file) : null;
+    return want === have ? [] : [`⚠ ${lane}@${shas[lane].slice(0, 7)} 의 ${s.lock} 이 ${s.local_mirror} 에 깔린 것과 다름 — 패키지는 깔려 있는 버전으로 시험함`];
+  });
+}
+
 /** @param {{ appId, shas?:object, dir:string, channelDir?:string, log?:(s:string)=>void }} o  channelDir 이 없으면 SIM_CHANNEL=off (채널에 쓰지 않음) */
 export async function bootStack({ appId, shas, dir, channelDir = null, log = () => {} }) {
   const config = loadConfig(appId), rules = config.replay;
   shas ??= pinShas(config);
   fs.mkdirSync(dir, { recursive: true });
-  const spPort = freePort(rules.ports.backend, '백엔드'), simPort = freePort(rules.ports.sim, '설계심');
-  const pin = `sim-replay-pin-${simPort}`, bootLog = path.join(dir, 'boot.log'), serveLog = path.join(dir, 'serve.log');
+  const pin = `sim-replay-pin-${process.pid}-${path.basename(dir)}`, bootLog = path.join(dir, 'boot.log'), serveLog = path.join(dir, 'serve.log');
   const procs = [], undo = [];
   const start = (cmd, args, env, file) => {
     const fd = fs.openSync(file, 'a');
@@ -90,11 +98,13 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
         const worktree = path.join(dir, 'build-' + laneId);
         git(mirror, 'update-ref', `refs/remotes/origin/${pin}`, sha);
         undo.push(() => git(mirror, 'update-ref', '-d', `refs/remotes/origin/${pin}`), () => { if (fs.existsSync(worktree)) git(mirror, 'worktree', 'remove', '--force', worktree); });
-        ({ dist } = await buildLane({ appId, laneId, port: simPort, refOverride: pin, spec: { ...spec, worktree } }));
+        ({ dist } = await buildLane({ appId, laneId, refOverride: pin, spec: { ...spec, worktree } }));
       }
       Object.assign(env, { [spec.dist_env]: dist, [spec.sha_env]: sha.slice(0, 7) });
       lanes.push({ laneId, sha7: sha.slice(0, 7), origin_sha7: sha.slice(0, 7), branch: null, stale: false, cached: true, dist });
     }
+    // 포트는 다 구운 뒤에 고른다 — 굽는 1분 사이에 다른 벌이 그 포트를 잡을 수 있다.
+    const spPort = freePort(rules.ports.backend, '백엔드'), simPort = freePort(rules.ports.sim, '설계심');
     const sidecar = writeSidecar({ port: simPort, lanes });
     undo.push(() => fs.rmSync(sidecar, { force: true }));
 
@@ -141,12 +151,12 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
       addSim, bootstrap, simPort, spPort, url, dir, inbox: simEnv.SIM_INBOX, start: seen, stop,
       /** 서버가 아직 멀쩡한지 — 빨강이 앱 탓인지 환경 탓인지 가른다. */
       healthy: async () => alive(backend) && alive(serve) && !!(await up())?.seed?.data_sha256,
-      /** 앞 손님을 비운다 (앱이 정한 방법으로). */
+      /** 앞 손님을 비운다 (앱이 정한 방법으로). 스크립트가 적은 SIM_REPLAY_이름=값 은 대본에 넘긴다. */
       reset: () => new Promise((ok, no) => {
         const p = spawn('node', [path.join(ROOT, rules.reset), bootstrap], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
-        p.on('close', (code) => (code === 0 ? ok() : no(new EnvError('앞 손님 화면을 비우지 못함 — ' + out.trim().slice(0, 400)))));
+        p.on('close', (code) => (code === 0 ? ok(Object.fromEntries([...out.matchAll(/^(SIM_REPLAY_\w+)=(\S+)$/gm)].map((m) => [m[1], m[2]]))) : no(new EnvError('앞 손님 화면을 비우지 못함 — ' + out.trim().slice(0, 400)))));
       }),
     };
   } catch (e) {

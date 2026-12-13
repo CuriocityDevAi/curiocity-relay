@@ -110,6 +110,7 @@
       "build_cmd":    "npx expo export -p web",
       "output":       "dist",
       "routes":       "app",
+      "lock":         "package-lock.json",
       "dist_env":     "SIM_POS_DIST",
       "sha_env":      "SIM_POS_SHA"
     },
@@ -124,6 +125,7 @@
       "build_cmd":    "pnpm run build:web",
       "output":       "apps/customer-display/dist",
       "routes":       "apps/customer-display/app",
+      "lock":         "pnpm-lock.yaml",
       "dist_env":     "SIM_CD_DIST",
       "sha_env":      "SIM_CD_SHA",
       "badge_label":  "storeport"
@@ -253,6 +255,7 @@
     "digit_key": "^(?:numpad-)?key-(\\d+)$",
     "delete_key": "^(?:del-button|numpad-key-delete)$",
     "customers": ["Sim Guest"],
+    "customer_row": "customer-row_",
     "keep_under": ["cash-numpad", "split-first-amount-numpad", "card-numpad", "retry-approval-numpad", "void-refund-numpad"],
     "keep_inputs": {
       "fields": ["open-shift-float"],
@@ -285,10 +288,15 @@
     "reset": "scripts/sim-replay-reset.mjs",
     "clean": { "app": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"] },
     "also_see": [{ "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" } }],
+    "customer_row": "customer-row_",
+    "stays": [{ "app": "pos", "testid": "receipt-card" }],
     "breaks": {
       "amount": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"qris-amount\"], [data-testid=\"receipt-totals\"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/32([.,])000/, '35$1000'); }, 20);</script>",
       "late": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"payment-complete-method\"]')) { if (el.__done || !/QRIS|Cash/.test(el.textContent)) continue; el.__at ??= Date.now(); if (Date.now() - el.__at >= 1000) { el.__done = true; el.textContent = /QRIS/.test(el.textContent) ? 'Cash' : 'QRIS'; } } }, 50);</script>",
-      "no-qr": "<style>[data-testid=\"qris-qr-wrap\"]{display:none!important}</style>"
+      "no-qr": "<style>[data-testid=\"qris-qr-wrap\"]{display:none!important}</style>",
+      "change": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"cash-change\"]')) if (/18[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/18([.,])000/, '17$1000'); }, 20);</script>",
+      "no-customer": "<style>[data-testid=\"cart-customer-attached\"]{display:none!important}</style>",
+      "gone": "<script>setInterval(() => { if (!window.__gone && document.querySelector('[data-testid=\"receipt-card\"]')) { window.__gone = true; setTimeout(() => { document.body.innerHTML = ''; }, 700); } }, 20);</script>"
     }
   },
   "paths": [

@@ -8,9 +8,9 @@ import { execFileSync, spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from '../../../scripts/sim-build-fork.mjs';
 import { selectPaths } from './select.mjs';
-import { bootStack, breakProxy, EnvError, findModules, pinShas } from './stack.mjs';
+import { bootStack, breakProxy, EnvError, findModules, lockWarnings, pinShas } from './stack.mjs';
 
-const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO ?? 'git@github.com:CuriocityDevAi/curiocity-sim-channel.git';
+const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
 
 export function parseArgs(argv) {
   const out = { shas: {}, strict: false };
@@ -70,12 +70,12 @@ export async function walkPaths({ stack, paths, dir, modules, port = stack.simPo
     fs.rmSync(report, { force: true });
     fs.writeFileSync(path.join(work, 'playwright.config.mjs'), PW_CONFIG(shots));
     fs.writeFileSync(path.join(work, p.id + '.spec.mjs'), p.spec);
-    await stack.reset();
+    const fresh = await stack.reset();
     const code = await new Promise((done) => {
       const log = fs.openSync(path.join(dir, p.id + '.log'), 'w');
       const { SIM_REPLAY_PHONE: _, SIM_REPLAY_PIN: __, ...env } = process.env; // 앞에서 정해 둔 번호가 새 번호를 덮지 않게
       const child = spawn(process.execPath, [path.join(modules, '@playwright/test/cli.js'), 'test', '-c', path.join(work, 'playwright.config.mjs'), `/${p.id}.spec.mjs`],
-        { cwd: work, env: { ...env, ...p.env, SIM_PORT: String(port), PLAYWRIGHT_JSON_OUTPUT_NAME: report }, stdio: ['ignore', log, log], signal });
+        { cwd: work, env: { ...env, ...fresh, ...p.env, SIM_PORT: String(port), PLAYWRIGHT_JSON_OUTPUT_NAME: report }, stdio: ['ignore', log, log], signal });
       fs.closeSync(log);
       child.on('error', () => done(-1));
       child.on('close', done);
@@ -96,9 +96,11 @@ export async function walkPaths({ stack, paths, dir, modules, port = stack.simPo
 
 const LABEL = { green: '초록', red: '빨강', unreplayable: '재생 불가' };
 export function table(rows) {
+  // 이름이 같은 길이 둘 이상이면 무엇이 다른지 붙인다.
+  const nameOf = (r) => (r.hint && rows.some((x) => x !== r && x.name === r.name) ? `${r.name} (${r.hint})` : r.name);
   const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
   return ['| 길 | 이름 | 결과 | 어디서 | 기대 값 | 본 값 / 이유 | 초 | 스샷 |', '|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${[r.id, r.name, LABEL[r.color ?? r.state], r.at ?? '', r.want ?? '', [r.got ?? r.reason, r.note].filter(Boolean).join(' · '), r.total_ms ? (r.total_ms / 1000).toFixed(0) : '', r.shot ?? ''].map(cell).join(' | ')} |`)].join('\n');
+    ...rows.map((r) => `| ${[r.id, nameOf(r), LABEL[r.color ?? r.state], r.at ?? '', r.want ?? '', [r.got ?? r.reason, r.note].filter(Boolean).join(' · '), r.total_ms ? (r.total_ms / 1000).toFixed(0) : '', r.shot ?? ''].map(cell).join(' | ')} |`)].join('\n');
 }
 
 export function exitCodeOf(rows, strict) {
@@ -123,17 +125,19 @@ async function main(argv) {
       fs.mkdirSync(channel);
       if (fs.existsSync(path.join(args.channel, 'paths'))) fs.cpSync(path.join(args.channel, 'paths'), path.join(channel, 'paths'), { recursive: true });
     } else {
-      try { execFileSync('git', ['clone', '-q', '--depth', '1', CHANNEL_REPO, channel], { stdio: ['ignore', 'ignore', 'pipe'] }); } catch (e) { throw new EnvError('채널 저장소를 못 받음 — ' + String(e.stderr).trim().split('\n').at(-1)); }
+      try { execFileSync('git', ['clone', '-q', '--depth', '1', CHANNEL_REPO, channel], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }); } catch (e) { throw new EnvError(`채널 저장소를 못 받음 (${CHANNEL_REPO}) — ${oneLine(String(e.stderr)).slice(0, 400)}`); }
     }
     let found;
     try { found = selectPaths(channel, { ids: args.ids, rules }); } catch (e) { throw new EnvError(e.message); }
     const ready = found.filter((p) => p.state === 'ready'), blocked = found.filter((p) => p.state !== 'ready');
     say(`승인된 길 ${found.length}개 · 재생할 길 ${ready.length}개 · 재생 불가 ${blocked.length}개`);
     const shas = pinShas(config, args.shas);
+    const pinned = Object.entries(shas).map(([k, v]) => `${k}@${v.slice(0, 7)}`).join(' · '), warned = lockWarnings(config, shas);
     let rows = [...blocked], bootMs = 0;
     if (ready.length) {
       fs.mkdirSync(dir, { recursive: true });
-      say(`코드 고정: ${Object.entries(shas).map(([k, v]) => `${k}@${v.slice(0, 7)}`).join(' · ')}`);
+      say(`코드 고정: ${pinned}`);
+      for (const w of warned) say(w);
       const modules = findModules(config);
       const booting = bootStack({ appId: args.app, shas, dir: path.join(tmp, 'stack'), log: say });
       booting.then((s) => { stack = s; }, () => {});
@@ -145,11 +149,12 @@ async function main(argv) {
       rows = [...await walkPaths({ stack, paths: ready, dir, modules, port: proxy?.port, signal: cancel.signal, onRow: (r) => say(`${LABEL[r.color]} · ${r.id} · ${r.name} · ${(r.total_ms / 1000).toFixed(0)}초`) }), ...blocked];
       fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ at: new Date().toISOString(), shas, broken: args.breakName ?? null, boot_ms: bootMs, rows }, null, 2));
     } else say('재생할 길 없음');
-    if (rows.length) console.log('\n' + table(rows) + '\n');
+    if (rows.length) console.log(`\n시험한 코드: ${pinned}\n\n${table(rows)}\n`);
     const count = (c) => rows.filter((r) => (r.color ?? r.state) === c).length;
     const code = exitCodeOf(rows, args.strict);
     if (blocked.length) console.log(`⚠ 재생 불가 ${blocked.length}개 — 이 길은 지켜지지 않고 있음${args.strict ? ' (--strict 라서 실패)' : ''}`);
-    console.log(`결과: 초록 ${count('green')} · 빨강 ${count('red')} · 재생 불가 ${blocked.length} · 준비 ${(bootMs / 1000).toFixed(0)}초 · 전체 ${((Date.now() - began) / 1000).toFixed(0)}초 · 종료 코드 ${code}${ready.length ? ` · 기록 ${dir}` : ''}`);
+    for (const w of ready.length ? warned : []) console.log(w);
+    console.log(`결과: ${pinned} · 초록 ${count('green')} · 빨강 ${count('red')} · 재생 불가 ${blocked.length} · 준비 ${(bootMs / 1000).toFixed(0)}초 · 전체 ${((Date.now() - began) / 1000).toFixed(0)}초 · 종료 코드 ${code}${ready.length ? ` · 기록 ${dir}` : ''}`);
     return code;
   } catch (e) {
     const logs = path.join(tmp, 'stack');
