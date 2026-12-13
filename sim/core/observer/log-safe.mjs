@@ -1,6 +1,6 @@
 // sim/core/observer/log-safe.mjs — M1-1214-C: 설계심 서버가 로그에 적어도 되는 꼴로 줄이기.
 // 로그는 리포트로 옮겨질 수 있고 리포트 저장소는 공개다 → 폴더 경로 · 사용자 이름 · 번호 · 주소의 값 · 요청 본문을 남기지 않는다.
-// 서버 로그에 오류 글(e.message) · git 글(stderr) · 주소 · 절대 경로를 그대로 찍지 말고 아래 네 함수를 쓴다.
+// 서버 로그에 오류 글(e.message) · git 글(stderr) · 주소 · 절대 경로를 그대로 찍지 말고 아래 네 함수(errorBrief · gitBrief · entryOf · shortPath)를 쓴다. 응답에 싣는 오류 글은 maskPaths.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,4 +67,12 @@ export function entryOf(urlPath, query = {}) {
 export function shortPath(p) {
   const repo = under(REPO_ROOT, p), home = HOME ? under(HOME, p) : null;
   return (repo ?? (home === null ? `…/${path.basename(p)}` : `~/${home}`)).replace(/\d{8,}/g, '#');
+}
+
+/** 응답에 싣는 오류 글 → 글은 그대로 두고 폴더 경로만 마지막 이름으로(`…/이름`). 로그에는 쓰지 않는다(본문 조각 · 번호가 남는다). 자르기 전에 부른다. */
+export function maskPaths(text) {
+  const last = (p) => `…/${path.basename(p)}`;
+  let s = String(text).replace(/(['"`])(?:file:\/\/)?(\/[^'"`\n]*\/[^'"`\n]*)\1/g, (_, q, p) => q + last(p) + q); // 따옴표 안은 빈칸이 있어도 한 경로다
+  for (const dir of [REPO_ROOT.replace(/\/$/, ''), HOME]) if (dir.length > 1) s = s.replaceAll(dir, '/…');
+  return s.replace(/(?<![\w:/.~…-])(?:file:\/\/)?\/(?:[^\s'"`/:]+\/)+[^\s'"`/:]*/g, last);
 }

@@ -7,7 +7,7 @@
 //   쓰는 요청(GET 이 아닌 것)은 셸 토큰이 있어야 하고, 성공하면 "사용"으로 센다(1시간 자동 종료가 미뤄진다). 사람이 누른 것이 아니면 use: false.
 import fs from 'fs';
 import path from 'path';
-import { entryOf, errorBrief } from '../../observer/log-safe.mjs';
+import { entryOf, errorBrief, maskPaths } from '../../observer/log-safe.mjs';
 import updates from './updates.mjs';
 import reply from './reply.mjs';
 import verdict from './verdict.mjs';
@@ -52,7 +52,7 @@ export async function handleRoute({ req, res, method, urlPath, query }, ctx, rou
     ctx.sendJson(res, status, json);
   } catch (e) {
     console.warn('[serve]', method, entryOf(urlPath, query), '실패 —', errorBrief(e));
-    if (!res.headersSent) ctx.sendJson(res, 500, { ok: false, error: String(e?.message || e) });
+    if (!res.headersSent) ctx.sendJson(res, 500, { ok: false, error: maskPaths(e?.message || e) });
     else res.destroy();
   }
   return true;

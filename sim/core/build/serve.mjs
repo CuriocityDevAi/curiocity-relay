@@ -36,7 +36,7 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
-import { entryOf, errorBrief, shortPath } from '../observer/log-safe.mjs';
+import { entryOf, errorBrief, maskPaths, shortPath } from '../observer/log-safe.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
 import { handleRoute } from './routes/index.mjs';
 import {
@@ -1097,7 +1097,7 @@ async function handleRequest(req, res) {
           const files = attachmentFiles(b);
           const r = await channelSaveBubble(record, files).catch(e => {
             console.error('[serve] channel.saveBubble 오류:', errorBrief(e));
-            return { pushed: false, error: String(e) };
+            return { pushed: false, error: maskPaths(e) };
           });
           if (r.bubble_id && b.id != null) bubbleIds[b.id] = r.bubble_id;
           if (!r.pushed) {
@@ -1300,7 +1300,7 @@ async function handleRequest(req, res) {
     fs.writeFileSync(fp, JSON.stringify({ ...caseJson, trace, bubbles: rows.map((r) => r.entry) }, null, 2));
     if (!SIM_CHANNEL_ON) { sendJson(res, 200, { ok: true, case_id: null, pushed: null, file: fp }); return; }
     const saved = await channelSaveFailure({ caseJson, traceSteps: trace, bubbles: rows })
-      .catch((e) => ({ case_id: null, error: String(e?.message || e) }));
+      .catch((e) => ({ case_id: null, error: maskPaths(e?.message || e) }));
     if (!saved.case_id) { sendJson(res, 500, { ok: false, error: saved.error ?? '저장 실패', file: fp }); return; }
     sendJson(res, 200, { ok: true, ...saved, file: fp });
     return;
@@ -1361,7 +1361,7 @@ async function handleRequest(req, res) {
       }
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-      res.end(JSON.stringify({ ok: false, error: String(e?.message || e) }));
+      res.end(JSON.stringify({ ok: false, error: maskPaths(e?.message || e) }));
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });

@@ -9,6 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { maskPaths } from '../../observer/log-safe.mjs';
 
 const SERVE_MJS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'serve.mjs');
 const REPO_ROOT = path.resolve(path.dirname(SERVE_MJS), '../../..');
@@ -30,9 +31,9 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
   const procs = [], logs = [];
 
   // 한 대 띄우기. up=false 면 스스로 꺼질 때까지 기다린다.
-  async function start(more = {}, up = true) {
+  async function start(more = {}, up = true, serve = SERVE_MJS) {
     const port = more.SIM_PORT ?? String(await freePort());
-    const proc = spawn(process.execPath, [SERVE_MJS], { env: { ...env, SIM_PORT: port, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(process.execPath, [serve], { env: { ...env, SIM_PORT: port, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
     const s = { port, log: '', send };
     procs.push(proc); logs.push(s);
     for (const out of [proc.stdout, proc.stderr]) out.on('data', (d) => { s.log += d; });
@@ -164,6 +165,56 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     const none = await start({ SIM_OUT: path.join(tmp, 'no-out') }, false);
     assert.equal(none.code, 1);
     assert.match(none.log, /출력 디렉토리 없음: ~\/no-out/);
+  });
+
+  // R0-1214-F: 되돌린 ✓ 의 대본을 이 컴퓨터에서 못 지울 때. 진짜 sim/verify/approved 를 잠그지 않게 서버 코드를 임시 폴더에 복사해 띄운다.
+  it('대본 폴더가 잠겼을 때 ✓ 되돌리기 → 200, 로그에는 오류 이름 · 파일 · 자리만', async () => {
+    const repo = path.join(tmp, 'repo'), approved = path.join(repo, 'sim/verify/approved'), dir = path.join(tmp, 'clone-undo');
+    for (const d of ['sim/core', 'scripts']) fs.cpSync(path.join(REPO_ROOT, d), path.join(repo, d), { recursive: true, filter: (p) => !/node_modules|__tests__/.test(p) });
+    fs.mkdirSync(approved, { recursive: true });
+    fs.writeFileSync(path.join(approved, 'p-undo.spec.mjs'), '');
+    git(tmp, 'clone', '-q', bare, dir);
+    const put = (rel, data) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), JSON.stringify(data)); };
+    put('paths/p-undo/path.json', { id: 'p-undo', status: 'approved', promoted: [{ case_id: 'c', replies: [{ bubble: 'BB-1', n: 1 }], version: 1, created: true }] });
+    put('paths/p-undo/expected.json', { version: 1, steps: [] });
+    put('replies/BB-1/1.json', { color: 'green', outcome: 'fixed' });
+    put('verdicts/BB-1-1.json', { bubble: 'BB-1', n: 1, ok: true });
+    git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'undo'); git(dir, 'push', '-q', 'origin', 'HEAD:main');
+    const s = await start({ SIM_CHANNEL_DIR: dir }, true, path.join(repo, 'sim/core/build/serve.mjs'));
+    await s.send('POST', '/sim/inbox', bubble); // 켤 때 도는 채널 작업이 끝난 뒤에 잠근다
+    fs.writeFileSync(path.join(approved, 'p-undo.spec.mjs'), '');
+    fs.chmodSync(approved, 0o500);
+    let r;
+    try { r = await s.send('POST', '/sim/verdicts/BB-1/1/undo'); } finally { fs.chmodSync(approved, 0o755); }
+    assert.deepEqual([r.status, JSON.parse(r.text).path_id], [200, 'p-undo'], r.text);
+    assert.match(s.log, /\[serve\] 이 컴퓨터의 대본을 못 맞춤 — Error EACCES \w+ 파일 p-undo\.spec\.mjs @ sim\/core\/build\/routes\/verdict\.mjs:\d+:\d+/);
+    for (const d of [tmp, os.homedir(), os.userInfo().username]) assert.equal(s.log.split(d).length - 1, 0, '로그에 홈 경로 · 사용자 이름이 있음');
+  });
+
+  it('응답에 싣는 오류 글 → 까닭은 남고 폴더 경로는 없다', async () => {
+    fs.chmodSync(gitDir, 0o500);
+    let locked;
+    try { locked = await main.send('POST', '/sim/paths/path/x/delete', {}); } finally { fs.chmodSync(gitDir, 0o755); }
+    assert.equal(locked.status, 500);
+    assert.match(JSON.parse(locked.text).error, /EACCES.*'…\/sim-channel\.lock'/);
+    const dir = path.join(tmp, 'clone-gone'); // 받아 온 뒤 원격이 없어짐 → git 글이 pushError 로 간다
+    git(tmp, 'clone', '-q', bare, dir);
+    git(dir, 'remote', 'set-url', 'origin', path.join(tmp, 'gone.git'));
+    const s = await start({ SIM_CHANNEL_DIR: dir });
+    const unsent = await s.send('POST', '/sim/inbox', bubble);
+    assert.match(JSON.parse(unsent.text).pushError, /'…\/gone\.git' does not appear to be a git repository/);
+    for (const said of [JSON.parse(locked.text).error, JSON.parse(unsent.text).pushError]) assert.ok(![tmp, os.homedir(), REPO_ROOT].some((d) => said.includes(d)), '오류 글에 폴더 경로가 있음');
+  });
+
+  it('maskPaths — 경로만 줄이고 주소 · 안내 글은 그대로', () => {
+    const home = os.homedir();
+    for (const [from, to] of [
+      [`EACCES: '${home}/a b/c.mjs'`, "EACCES: '…/c.mjs'"],
+      [`fatal: ${home}/x/clone/.git: no`, 'fatal: …/.git: no'],
+      ['To file:///home/who/x/bare.git', 'To …/bare.git'],
+      ["unable to access 'https://github.com/o/r.git/': 403", "unable to access 'https://github.com/o/r.git/': 403"],
+      ['새 응답 2 이 와 있어요 (refs/heads/main · 1/2)', '새 응답 2 이 와 있어요 (refs/heads/main · 1/2)'],
+    ]) assert.equal(maskPaths(from), to);
   });
 
   // 위 시험들이 낸 로그 전부 (켤 때 찍는 줄까지)
