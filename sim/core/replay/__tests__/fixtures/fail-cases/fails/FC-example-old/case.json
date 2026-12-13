@@ -1,0 +1,39 @@
+{
+  "id": "FC-example-old",
+  "status": "failed",
+  "state": "sent",
+  "at": "2026-12-13T10:32:13.389Z",
+  "app": "meros-pos-cd",
+  "path_id": "7b19865b94",
+  "name": "pos.sell → pos.tender.cash",
+  "flow": "판매 → 장바구니 → 결제 수단 → 현금 결제 → 결제 완료 · 합계 Rp 32,000",
+  "version": {
+    "fork": "75feda2",
+    "storeport": "b067d9b",
+    "relay": "1646ee7"
+  },
+  "step_count": 9,
+  "want_proposal": false,
+  "auto": [],
+  "bubbles": [
+    {
+      "id": "BB-example-old-1",
+      "kind": "wrong",
+      "want_proposal": false,
+      "shot": null,
+      "step": 8,
+      "where": "현금 결제 · 거스름돈",
+      "now": "IDR 17,000",
+      "expected": "Rp 18.000",
+      "text": "50,000 받았으면 18,000 이지",
+      "targets": [
+        {
+          "app": "pos",
+          "testid": "cash-change",
+          "label": "Change",
+          "value": "IDR 17,000"
+        }
+      ]
+    }
+  ]
+}
