@@ -56,7 +56,7 @@
     }
   ],
   "screens_together": {
-    "_note": "M1-1214-L · 화면 지도에는 따로 적혀 있지만 실제로는 한 화면에 같이 보이는 것. 시안 합치기가 이 안의 화면들을 같은 화면으로 보고 묻는다(store/parts.mjs). 확실하지 않으면 묶는다. 화면 지도의 화면은 groups 나 alone 에 꼭 있어야 한다(__tests__/parts.test.mjs). at = 근거 줄 · POS = agilo-medusa-pos-fork · CD = storeport/apps/customer-display",
+    "_note": "M1-1214-L · 화면 지도에는 따로 적혀 있지만 실제로는 한 화면에 같이 보이는 것. 시안 합치기가 이 안의 화면들을 같은 화면으로 보고 묻는다(store/parts.mjs). 확실하지 않으면 묶는다. 화면 지도의 화면은 groups 나 alone 에 꼭 있어야 한다(sim/core/store/__tests__/parts.test.mjs). at = 근거 줄 · POS = agilo-medusa-pos-fork · CD = storeport/apps/customer-display",
     "groups": [
       { "screens": ["pos.sell", "pos.cart", "pos.initial"], "why": "폭 768 이상은 장바구니 칸이 판매 화면 오른쪽 · 좁으면 아래에서 올라오는 창 · 아래 탭 줄은 늘 보임", "at": "POS app/(tabs)/sell.tsx:421-446 · app/(tabs)/_layout.tsx:21" },
       { "screens": ["pos.orders", "pos.order_detail", "pos.initial"], "why": "주문 상세는 주문 목록 위에 뜨는 창 · 아래 탭 줄", "at": "POS app/_layout.tsx:120-123 · app/orders/[orderId].tsx:687 · app/(tabs)/_layout.tsx:21" },

@@ -102,7 +102,7 @@ describe('부딪힘', () => {
   });
 });
 
-// M1-1214-I — 겹치는데 이름이 다른 것 (relay #300 리뷰 blocker 1 · 2). 지어낸 앱의 부품 목록 · 화면 지도로 본다. 진짜 앱으로 보는 것은 sim/apps/<앱>/__tests__/parts.test.mjs.
+// M1-1214-I — 겹치는데 이름이 다른 것 (relay #300 리뷰 blocker 1 · 2). 지어낸 앱의 부품 목록 · 화면 지도로 본다. 진짜 앱으로 보는 것은 scripts/__tests__/sim-flow2-merge/parts.test.mjs.
 describe('꼭 물어야 하는 것', () => {
   const APP = 'toy', home = path.join(dir, 'toy');
   before(() => {

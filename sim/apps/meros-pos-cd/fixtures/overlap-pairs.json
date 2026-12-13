@@ -1,0 +1,31 @@
+{
+  "_note": "M1-1214-L · 말풍선 기록이 없을 때 시안 둘을 같이 고르면 묻는가. <앱>|<화면>|<부품> · why = 묻는 까닭, null 이면 안 묻는다. 앞의 셋은 relay #300 재리뷰의 짝. 근거 줄은 sim.config.json 의 screens_together. 시험 = sim/core/store/__tests__/parts.test.mjs",
+  "pairs": [
+    {"a": "pos|pos.sell|(screen)", "b": "pos|pos.cart|cart-pay", "why": "screen"},
+    {"a": "cd|cd.keypad|(screen)", "b": "cd|cd.receipt_mini|left-qris", "why": "screen"},
+    {"a": "cd|cd.keypad|phone-flow-screen", "b": "cd|cd.confirm|confirm-yes-button", "why": "unsure"},
+    {"a": "pos|pos.sell|(screen)", "b": "pos|pos.cart|(screen)", "why": "screen"},
+    {"a": "pos|pos.sell|sell-top-bar", "b": "pos|pos.cart|cart-items", "why": "unsure"},
+    {"a": "pos|pos.initial|(screen)", "b": "pos|pos.settings|(screen)", "why": "screen"},
+    {"a": "pos|pos.orders|(screen)", "b": "pos|pos.order_detail|(screen)", "why": "screen"},
+    {"a": "pos|pos.success|receipt-card", "b": "pos|pos.order_detail|(screen)", "why": "screen"},
+    {"a": "pos|pos.tender.qris|(screen)", "b": "pos|pos.order_detail|(screen)", "why": "screen"},
+    {"a": "pos|pos.tender.cash|(screen)", "b": "pos|pos.tender.qris|qris-generate-btn", "why": "screen"},
+    {"a": "pos|pos.tender.split|(screen)", "b": "pos|pos.tender.cash|cash-numpad", "why": "screen"},
+    {"a": "pos|pos.checkout|(screen)", "b": "pos|pos.tender.split|checkout-split-hint", "why": "screen"},
+    {"a": "pos|pos.tender.split|(screen)", "b": "pos|pos.success|slip-title", "why": "screen"},
+    {"a": "pos|pos.checkout|(screen)", "b": "pos|pos.cart|POS-HDR-PHONE", "why": "screen"},
+    {"a": "pos|pos.checkout|(screen)", "b": "pos|pos.success|cd-phone-status-ask-again", "why": "screen"},
+    {"a": "pos|pos.checkout|(screen)", "b": "pos|pos.sell|cd-preview-window", "why": "screen"},
+    {"a": "cd|cd.confirm|(screen)", "b": "cd|cd.receipt_mini|left-receipt-mini", "why": "screen"},
+    {"a": "cd|cd.earned|earned-panel", "b": "cd|cd.receipt_mini|mini-receipt-total", "why": "unsure"},
+    {"a": "cd|cd.receipt_full|(screen)", "b": "cd|cd.payment_complete|payment-complete-panel", "why": "screen"},
+    {"a": "cd|cd.order_list|(screen)", "b": "cd|cd.qris_full|pos-chip-badge", "why": "screen"},
+    {"a": "cd|cd.qris_full|(screen)", "b": "cd|cd.welcome|event-bar", "why": "screen"},
+    {"a": "cd|cd.order_list|(screen)", "b": "cd|cd.welcome|late-notice-card", "why": "screen"},
+    {"a": "pos|pos.sell|(screen)", "b": "pos|pos.checkout|checkout-title", "why": null},
+    {"a": "pos|pos.sell|(screen)", "b": "pos|pos.orders|(screen)", "why": null},
+    {"a": "cd|cd.order_list|(screen)", "b": "cd|cd.keypad|keypad-panel", "why": null},
+    {"a": "cd|cd.welcome|(screen)", "b": "cd|cd.qris_full|qris-amount", "why": null}
+  ]
+}
