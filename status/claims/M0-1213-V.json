@@ -1,0 +1,7 @@
+{
+  "id": "M0-1213-V",
+  "hub": "m0",
+  "state": "started",
+  "at": "2026-12-13T09:04:41.809Z",
+  "note": "runner-v8.11.13 · cmux-split · model=sonnet · source=queue-line · expected_min=15 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1213-V.log"
+}
