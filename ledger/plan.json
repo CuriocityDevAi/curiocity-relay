@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-14T00:15:00+07:00",
+ "updated_at": "2026-12-14T00:20:00+07:00",
  "basis": {
   "text": "19:48 틱 — **머지 3건**: relay #277(명령 정리 · cmds · air status · c040c65 · M0-1213-Z APPROVE) · #279(설계심 D4 답 올리는 명령 · 58f6e8b · M2-1213-AG APPROVE) · #281(설계심 D7a 목록 지우기 · 614dd72 · M3-1213-W APPROVE). 발부: M3-1213-X(D7b 목록 고치기 + D7a nit) · M0-1213-AB(D4 번호 검사 뒤처리). Kyu 에게 맥북프로 설치 1단계(미리 보기) 안내. 19:32 틱 — **relay #280 머지(설계심 D13 · R0-1213-AT APPROVE)**. 설계심 묶음 B 셋 모두 착지: D5 응답 화면(#282 · M0-1213-AA) → 리뷰 R0-1213-AV · D7a 목록 지우기(#281 · M2-1213-AF) → 리뷰 M3-1213-W · D2 오답지 재료(#283 · M3-1213-V) → 리뷰 R0-1213-AU. #579 옛 시험 맞춤 착지(M1-1213-AD · head 95d1cc1 · 정상 손님이 막힌 것 없음 · 기대값 안 바꿈) → 3번째 리뷰 R0-1213-AW(서버에 직접 요청해야 하는 길은 blocker 아님 · 남은 길 표로). M0 = #277 재확인 중. 19:16 틱 — relay #274 재리뷰 CHANGES(R0-1213-AS · 앞 blocker 2개 닫힘 · 새 blocker: 내보낸 파일에 CI 큐 · 바뀐 순서 · 보관함이 없음 = Kyu '가감하지 않고 그대로'와 다름 · #275",
   "kyu_quote": "응 빨간색 변하는거 넣어줘 그리고 각 항목을 눌렀을때 자세히 상세화면 보여주고 스와이프 하면 전 화면으로 가는 기능이 있어야해",
@@ -21,7 +21,7 @@
    "title": "설계심 응답 화면 첫 시험 — Kyu 가 새로 걸어 \"틀렸다\"를 보내면 오케가 답을 올림",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "#289(M3-1214-A 고침 → 재리뷰) → #296(M0-1214-A 리뷰) 머지 → Kyu 에게 순서 안내 · Air 스왑이 늘어(0.8 → 1.71GB) 새 발부를 한 틱 멈춤",
+   "waiting_for": "#289(M3-1214-A 고침 → 재리뷰) → #296(M0-1214-A 리뷰) 머지 → Kyu 에게 순서 안내",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
@@ -232,7 +232,7 @@
    "title": "relay #289 머지(설계심 D6 ✓ 승격)",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "리뷰어 둘 다 CHANGES(같은 순서로 누른 다른 손님의 정답지에 ✓ 값이 들어감) — M3-1214-A 가 고치고 재리뷰 APPROVE 면 · 세 번째면 Kyu 에게 · Air 스왑이 늘어(0.8 → 1.71GB) 새 발부를 한 틱 멈춤",
+   "waiting_for": "리뷰어 둘 다 CHANGES(같은 순서로 누른 다른 손님의 정답지에 ✓ 값이 들어감) — M3-1214-A 가 고치고 재리뷰 APPROVE 면 · 세 번째면 Kyu 에게",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
@@ -243,7 +243,7 @@
    "title": "storeport #584 머지(떠난 주문은 다시 띄워도 PIN) → relay #293(명세서)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "M0-1213-AK 가 blocker 닫음 — 리뷰어 둘(M1 · R0) APPROVE + CI 초록이면 · Air 스왑이 늘어(0.8 → 1.71GB) 새 발부를 한 틱 멈춤",
+   "waiting_for": "M0-1213-AK 가 blocker 닫음 — 리뷰어 둘(M1 · R0) APPROVE + CI 초록이면",
    "req_ids": [],
    "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음",
    "wait_kind": "task",
@@ -309,7 +309,7 @@
    "title": "relay #296 머지(답과 응답 화면에 판정 싣기)",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "#289 머지 + M0-1214-A 리뷰 APPROVE 면 · Air 스왑이 늘어(0.8 → 1.71GB) 새 발부를 한 틱 멈춤",
+   "waiting_for": "#289 머지 + M0-1214-A 리뷰 APPROVE 면",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
@@ -552,16 +552,6 @@
   },
   {
    "at": "2026-12-13T23:05:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-AJ · relay #284 세 번째 리뷰",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
-   "origin": "rework"
-  },
-  {
-   "at": "2026-12-13T23:05:00+07:00",
    "hub": "m3",
    "item": "M3-1213-ZB · relay #291 리뷰 — 설계심 D8",
    "from": "대기",
@@ -699,6 +689,36 @@
    "kind": "down",
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "origin": "rework"
+  },
+  {
+   "at": "2026-12-14T00:20:00+07:00",
+   "hub": "m3",
+   "item": "M3-1214-A · relay #289 두 번째 고침",
+   "from": "보류(스왑)",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-14T00:20:00+07:00",
+   "hub": "m1",
+   "item": "M1-1214-A + R0-1214-A · storeport #584 재리뷰(리뷰어 둘)",
+   "from": "보류(스왑)",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-14T00:20:00+07:00",
+   "hub": "m0",
+   "item": "M0-1214-A · relay #296 리뷰",
+   "from": "보류(스왑)",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "",
+   "origin": "review"
   }
  ],
  "kyu_todo": [
