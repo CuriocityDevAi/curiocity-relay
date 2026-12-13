@@ -109,9 +109,9 @@ describe('꼭 물어야 하는 것', () => {
     const save = (rel, data) => { fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true }); fs.writeFileSync(path.join(home, rel), JSON.stringify(data)); };
     const on = (id, name, ...testids) => ({ id, name, app: id.split('.')[0], non_action_testids: testids.slice(0, 1), actions: [{ id: 'x', testids: [], children: [{ id: 'y', testids: testids.slice(1) }] }] });
     save('names/left.json', { _meta: {}, 'cart-sheet': { ko: '장바구니 칸' }, 'cart-pay': { ko: '결제 버튼' }, 'qris-screen': {}, 'product-list': {} });
-    save('names/right.json', { 'order-list-screen': {}, 'order-list-total': { ko: '주문 합계 금액' }, 'qris-screen': {} });
+    save('names/right.json', { 'order-list-screen': {}, 'order-list-total': { ko: '합친 값' }, 'qris-screen': {} });
     save('build/action-map.json', { screens: [on('left.sell', '판매', 'product-list'), on('left.cart', '장바구니', 'cart-items', 'cart-bottom-bar', 'cart-sheet', 'cart-pay'), on('left.checkout', '결제 수단', 'checkout-title'), on('left.qris', 'QR', 'qris-screen'),
-      on('right.welcome', '대기', 'main-screen'), on('right.order_list', '주문', 'order-list-screen', 'order-list-total'), on('right.qris', 'QR', 'qris-screen')] });
+      on('right.welcome', '대기', 'main-screen'), on('right.order_list', '목록', 'order-list-screen', 'order-list-total'), on('right.qris', 'QR', 'qris-screen')] });
     process.env.SIM_APP_DIR = home;
   });
   after(() => { delete process.env.SIM_APP_DIR; });
@@ -134,7 +134,7 @@ describe('꼭 물어야 하는 것', () => {
     ['같은 화면인데 안팎을 모름', 'left|left.cart|cart-items', 'left|left.cart|cart-bottom-bar', 'unsure'],
     ['선택자로 적음', 'left|left.cart|cart-pay', 'left|left.sell|[data-testid="cart-pay"]', 'same'],
     ['대소문자가 다름', 'left|left.cart|cart-pay', 'left|left.sell|Cart-Pay', 'same'],
-    ['이름표의 한글 이름으로 적음', 'right|right.order_list|order-list-total', 'right|right.welcome|주문 합계 금액', 'same'],
+    ['이름표의 한글 이름으로 적음', 'right|right.order_list|order-list-total', 'right|right.welcome|합친 값', 'same'],
     ['무슨 부품인지 모를 글은 화면이 달라도', 'left|left.cart|cart-pay', 'left|left.sell|그 큰 버튼', 'unsure'],
     ['목록에 없는 이름 · 같은 화면(오타)', 'left|left.cart|cart-pay', 'left|left.cart|cart-pya', 'unsure'],
     ['목록의 한 줄과 다른 줄', 'left|left.sell|product-handle_a', 'left|left.sell|product-handle_b', 'unsure'],
