@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-13T04:41:55Z",
+  "ts": "2026-12-13T04:48:54Z",
   "uptime": {
-    "uptime_secs": 222608,
-    "load_1": 4.15,
-    "load_5": 3.76,
-    "load_15": 3.53
+    "uptime_secs": 223027,
+    "load_1": 2.9,
+    "load_5": 3.81,
+    "load_15": 3.76
   },
   "memory": {
-    "free_pct": 56,
+    "free_pct": 44,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 3,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -30,7 +30,17 @@
         "workflow": "ci",
         "head_ref": "",
         "event_name": "push",
-        "started_at": "2026-12-13T04:41:03Z"
+        "started_at": "2026-12-13T04:48:19Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "changes-filter",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "M0-1213-O",
+        "event_name": "pull_request",
+        "pr": "573",
+        "started_at": "2026-12-13T04:48:52Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
@@ -39,19 +49,19 @@
         "workflow": "e2e-cd-pos",
         "head_ref": "",
         "event_name": "repository_dispatch",
-        "started_at": "2026-12-13T04:41:16Z"
+        "started_at": "2026-12-13T04:45:51Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 145,
+    "latency_ms": 205,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 76.2,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
