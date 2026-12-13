@@ -104,7 +104,7 @@ describe('plan.json', () => {
     // 집힌 뒤(실행 중/끝)에도 ◌ 로 되돌아가지 않는다
     assert.ok(!hubOf(model({ issued: {} }), 'm1').held.some((h) => h.id === 'M1-1212-F'));
     const text = plain(renderMain(model(), { W: 160 })).join('\n');
-    assert.match(text, /\[M1-1212-F 발부된 일감 20분 !07:10\]/);
+    assert.match(text, /\[\? M1-1212-F 발부된 일감 20분 !07:10\]/);
   });
   it('보유는 order 순서', () => assert.deepEqual(hubOf(model(), 'm1').held.map((h) => h.title), ['첫 번째 일감', '두 번째 일감', '세 번째 일감']));
   it('흔적은 1시간 뒤 사라진다 · 올림 ↑ 밀림 ↓ 새로 +', () => {
@@ -176,7 +176,7 @@ describe('허브 큐', () => {
     const m = model();
     assert.equal(hubOf(m, 'm2').issued[0].stuck, true); assert.equal(hubOf(m, 'm1').issued[0].stuck, false);
     const ls = renderMain(m, { W: 130 });
-    assert.ok(ls.some((l) => l.includes('\x1b[31m[M2-1212-C'))); assert.ok(ls.some((l) => stripAnsi(l).includes('■ m2 비어 있는데')));
+    assert.ok(ls.some((l) => l.includes('\x1b[31m[\x1b[0m') && l.includes('\x1b[31m M2-1212-C'))); assert.ok(ls.some((l) => stripAnsi(l).includes('■ m2 비어 있는데')));
     assert.equal(hubOf(model({ issued: { m2: [{ id: 'M2-1212-C', title: '', ageSec: 60 }] } }), 'm2').issued[0].stuck, false);
   });
   it('오케 보유 칩은 허브당 2개 + `+N` · 기다리는 것은 줄이지 않는다 · 오케 직접/미배정 줄', () => {
@@ -184,7 +184,7 @@ describe('허브 큐', () => {
       const t = plain(renderMain(model(), { W })).join('\n');
       assert.ok(t.includes('⟵ M3-1212-A 가 머지되고 Kyu 가 실기를 끝내면┊'), `폭 ${W}`);
       assert.ok(!t.includes('세 번째 일감')); assert.match(t, /┊ \+1/);
-      assert.match(t, /오케 직접 {2}┊◌ 원장 반영/); assert.match(t, /미배정 {5}┊◌ 허브 미정 일감/);
+      assert.match(t, /오케 직접 {2}┊◌ \? 원장 반영/); assert.match(t, /미배정 {5}┊◌ \? 허브 미정 일감/);
     }
   });
   it('멈춤 이유는 다음 줄에 풀어 쓴다', () => {
