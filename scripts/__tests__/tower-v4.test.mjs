@@ -427,6 +427,29 @@ describe('낡은 계획 감지 (M1-1212-G)', () => {
     const none = readRelayFacts(mkdtempSync(join(tmpdir(), 'nogit-')));
     assert.deepEqual([none.queueAdds, none.queueAt, none.runner, none.blocked], [[], null, null, null]);
   });
+  it('얕은 clone: 끝 커밋이 모든 큐 파일을 새것처럼 보여도 세지 않고, 파일마다 git 을 띄우지 않는다 (M0-1213-N)', () => {
+    const src = mkdtempSync(join(tmpdir(), 'full-'));
+    const g = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    g(src, 'init', '-q', '-b', 'main');
+    mkdirSync(join(src, 'queue/m1'), { recursive: true });
+    const put = (id) => writeFileSync(join(src, `queue/m1/${id}.md`), `${id}\n원장 대사: Kyu "${id} 인용"\n`);
+    for (let i = 0; i < 26; i++) put(`M1-1101-${String.fromCharCode(65 + i)}`);
+    g(src, 'add', '.'); g(src, 'commit', '-qm', '옛 일감');
+    for (const id of ['M1-1213-A', 'M1-1213-B', 'M1-1213-C']) { put(id); g(src, 'add', '.'); g(src, 'commit', '-qm', id); }
+    const dir = join(mkdtempSync(join(tmpdir(), 'shallow-')), 'c');
+    execFileSync('git', ['clone', '-q', '--depth', '3', `file://${src}`, dir], { stdio: 'ignore' }); // 끝 커밋 = M1-1213-A
+    const calls = [];
+    const git = (args) => { calls.push(args); try { return g(dir, ...args); } catch { return ''; } };
+    const f = readRelayFacts(dir, { git });
+    assert.deepEqual(f.queueAdds.map((q) => [q.id, q.quote]), [['M1-1213-C', 'M1-1213-C 인용'], ['M1-1213-B', 'M1-1213-B 인용']]);
+    assert.equal(calls.filter((c) => c[0] === 'show' && /queue\//.test(c[1])).length, 0);
+  });
+  it('첫 화면: 자료를 읽는 동안 안내 줄이 먼저 뜨고, 읽기가 터지면 이유를 보인다 (M0-1213-N)', () => {
+    const src = readFileSync(join(ROOT, 'scripts/tower.mjs'), 'utf8');
+    const boot = src.slice(src.lastIndexOf("exitIfSelfChanged('boot')"));
+    assert.ok(boot.indexOf('tower 자료 읽는 중') > 0 && boot.indexOf('tower 자료 읽는 중') < boot.indexOf('await tick('));
+    assert.match(src, /catch \(e\) \{[^}]*if \(!_lastRenderData\) renderDiff\(\[`[^`]*tower 자료 읽기 오류/);
+  });
   it('plan.json 의 "1번째 → 2번째" · reorder 를 올림/밀림으로 읽는다', () => {
     const dir = mkdtempSync(join(tmpdir(), 'reorder-'));
     const r = readPlan(dir, { gitShow: () => JSON.stringify({ ...PLAN, changes: [{ at: at(1), hub: 'm1', item: 'A', from: '1번째', to: '2번째', kind: 'reorder' }] }) });
