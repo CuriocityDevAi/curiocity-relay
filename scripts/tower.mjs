@@ -2319,6 +2319,10 @@ async function tick(fullMode) {
     data.v4 = buildV4Model(data);
     _lastRenderData = data;
     drawMain();
+  } catch (e) {
+    // 첫 화면도 못 만들었으면 빈 화면 대신 이유를 보인다 (M0-1213-N). 이미 뜬 화면은 그대로 둔다.
+    if (!_lastRenderData) renderDiff([`\x1b[31mtower 자료 읽기 오류: ${e?.message ?? e}\x1b[0m`, '  잠시 뒤 다시 읽습니다 · q 종료']);
+    throw e;
   } finally { isRendering = false; }
 }
 
@@ -3194,6 +3198,7 @@ if (_argv1 && (
 
   (async () => {
     exitIfSelfChanged('boot');
+    renderDiff(['tower 자료 읽는 중 … (보통 10초 안 · q 종료)']);
     await initFileCommitDate();
     await tick(fullMode).catch(() => {});
     startSpinnerTimer();

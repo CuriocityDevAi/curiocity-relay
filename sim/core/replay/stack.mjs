@@ -1,0 +1,196 @@
+// sim/core/replay/stack.mjs — M3-1213-G (L3): 지정한 SHA 의 앱 + 매번 새 시드 DB + 설계심 한 벌을 빈 포트에 띄우고, 어떻게 끝나든 치운다.
+//   상시 서버의 포트 · DB · 채널 · 빌드 작업 폴더를 쓰지 않는다. 재생기와 실제 앱 시험(scripts/__tests__/sim-*)이 같이 쓴다.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { buildLane, cacheDirFor, isCachedBuild, loadConfig, missingScreens, writeSidecar } from '../../../scripts/sim-build-fork.mjs';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+/** 시험한 앱이 아니라 시험하는 환경의 문제 — 빨강이 아니라 오류로 끝낸다. */
+export class EnvError extends Error {}
+
+const home = (p) => p.replace(/^~/, os.homedir());
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const busy = (port) => { try { return execFileSync('lsof', ['-ti', `:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim() !== ''; } catch { return false; } };
+
+export function freePort(list, what) {
+  const locks = path.join(process.env.TMPDIR ?? '/tmp', 'sim-boot-storeport.locks');
+  const hit = list.find((p) => !busy(p) && !['p', 'ao-p'].some((k) => fs.existsSync(path.join(locks, `${k}${p}.pid`))));
+  if (!hit) throw new EnvError(`${what} 에 쓸 빈 포트가 없음 (${list.join(' · ')})`);
+  return hit;
+}
+
+/** 앱마다 시험할 커밋을 하나로 고정한다 — 도중에 main 이 움직여도 같은 코드를 시험한다. */
+export function pinShas(config, given = {}) {
+  return Object.fromEntries(Object.entries(config.build_sources).map(([lane, spec]) => {
+    const mirror = home(spec.local_mirror), branch = spec.ref.replace(/^origin\//, '');
+    if (!fs.existsSync(path.join(mirror, '.git'))) throw new EnvError(`${lane} 저장소가 없음: ${mirror}`);
+    const want = given[lane];
+    try {
+      if (!want) git(mirror, 'fetch', '-q', 'origin', branch);
+      else if (!/^[0-9a-f]{7,40}$/.test(want)) throw new Error('SHA 모양이 아님');
+      else try { git(mirror, 'cat-file', '-e', `${want}^{commit}`); } catch { git(mirror, 'fetch', '-q', 'origin', want); }
+      return [lane, git(mirror, 'rev-parse', '--verify', `${want ?? 'FETCH_HEAD'}^{commit}`)];
+    } catch (e) {
+      throw new EnvError(`${lane} 의 ${want ? `SHA ${want}` : branch} 를 찾을 수 없음 — ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+    }
+  }));
+}
+
+/** 앱은 저장소 폴더에 깔린 패키지로 굽고 돈다 — 시험할 SHA 의 잠금 파일이 그 폴더와 다르면 다른 버전으로 시험하는 것이다. */
+export function lockWarnings(config, shas) {
+  return Object.entries(config.build_sources).filter(([, s]) => s.lock).flatMap(([lane, s]) => {
+    const mirror = home(s.local_mirror), file = path.join(mirror, s.lock), hash = (...a) => { try { return git(mirror, ...a); } catch { return null; } };
+    const want = hash('rev-parse', `${shas[lane]}:${s.lock}`), have = fs.existsSync(file) ? hash('hash-object', file) : null;
+    return want === have ? [] : [`⚠ ${lane}@${shas[lane].slice(0, 7)} 의 ${s.lock} 이 ${s.local_mirror} 에 깔린 것과 다름 — 패키지는 깔려 있는 버전으로 시험함`];
+  });
+}
+
+/** @param {{ appId, shas?:object, dir:string, channelDir?:string, log?:(s:string)=>void }} o  channelDir 이 없으면 SIM_CHANNEL=off (채널에 쓰지 않음) */
+export async function bootStack({ appId, shas, dir, channelDir = null, log = () => {} }) {
+  const config = loadConfig(appId), rules = config.replay;
+  shas ??= pinShas(config);
+  fs.mkdirSync(dir, { recursive: true });
+  const pin = `sim-replay-pin-${process.pid}-${path.basename(dir)}`, bootLog = path.join(dir, 'boot.log'), serveLog = path.join(dir, 'serve.log');
+  const procs = [], undo = [];
+  const start = (cmd, args, env, file) => {
+    const fd = fs.openSync(file, 'a');
+    const p = spawn(cmd, args, { cwd: ROOT, detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, ...env } });
+    fs.closeSync(fd);
+    p.gone = new Promise((r) => { p.on('exit', r); p.on('error', r); });
+    procs.push(p);
+    return p;
+  };
+  const alive = (p) => p.exitCode === null && p.signalCode === null;
+  const tail = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').slice(-12).join('\n') : '');
+
+  let stopping;
+  // 설계심을 먼저 내린다 — 백엔드 정리는 그 포트에 붙어 있는 프로세스를 전부 죽인다.
+  const stop = () => (stopping ??= (async () => {
+    for (const p of [...procs].reverse()) {
+      if (!alive(p)) continue;
+      try { process.kill(-p.pid, 'SIGTERM'); } catch { /* 이미 끝남 */ }
+      await Promise.race([p.gone, sleep(45_000)]);
+      if (alive(p)) { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } await p.gone; }
+    }
+    // 백엔드 스크립트가 스스로 못 치웠을 때를 위해 한 번 더 — 이번에 만든 이름만.
+    const booted = fs.existsSync(bootLog) ? fs.readFileSync(bootLog, 'utf8') : '';
+    const db = /^▶ test DB: (storeport_replay_\w+)$/m.exec(booted)?.[1];
+    if (db) undo.push(() => execFileSync('psql', ['-h', process.env.DB_HOST ?? 'localhost', '-U', process.env.DB_USERNAME ?? 'postgres', '-d', 'postgres', '-qc', `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`], { stdio: 'ignore', env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD ?? 'postgres' } }));
+    const left = [];
+    for (const f of undo.reverse()) try { f(); } catch (e) { left.push(e.message.split('\n')[0]); }
+    if (left.length) log('⚠ 못 치운 것: ' + left.join(' · '));
+  })());
+
+  try {
+    // 1) 앱 빌드 — 같은 SHA 의 결과가 있으면 그대로 쓴다. 새로 구울 때는 상시 서버와 다른 작업 폴더에서.
+    const env = {}, lanes = [];
+    for (const [laneId, spec] of Object.entries(config.build_sources)) {
+      const mirror = home(spec.local_mirror), sha = shas[laneId];
+      let dist = cacheDirFor(spec, appId, laneId, sha.slice(0, 7));
+      if (!isCachedBuild(dist) || missingScreens({ spec, mirror, sha, dist }).length) {
+        log(`앱 빌드 ${laneId}@${sha.slice(0, 7)} (처음 보는 SHA)`);
+        const worktree = path.join(dir, 'build-' + laneId);
+        git(mirror, 'update-ref', `refs/remotes/origin/${pin}`, sha);
+        undo.push(() => git(mirror, 'update-ref', '-d', `refs/remotes/origin/${pin}`), () => { if (fs.existsSync(worktree)) git(mirror, 'worktree', 'remove', '--force', worktree); });
+        ({ dist } = await buildLane({ appId, laneId, refOverride: pin, spec: { ...spec, worktree } }));
+      }
+      Object.assign(env, { [spec.dist_env]: dist, [spec.sha_env]: sha.slice(0, 7) });
+      lanes.push({ laneId, sha7: sha.slice(0, 7), origin_sha7: sha.slice(0, 7), branch: null, stale: false, cached: true, dist });
+    }
+    // 포트는 다 구운 뒤에 고른다 — 굽는 1분 사이에 다른 벌이 그 포트를 잡을 수 있다.
+    const spPort = freePort(rules.ports.backend, '백엔드'), simPort = freePort(rules.ports.sim, '설계심');
+    const sidecar = writeSidecar({ port: simPort, lanes });
+    undo.push(() => fs.rmSync(sidecar, { force: true }));
+
+    // 2) 새 DB + 백엔드
+    log(`새 DB · 백엔드 띄우기 (포트 ${spPort})`);
+    const backend = start('bash', ['scripts/sim-boot-storeport.sh', '--port', String(spPort), '--db-tag', 'replay', '--ref', shas[rules.backend_lane]], { SIM_APP_ID: appId, SIM_BOOT_POOL: '' }, bootLog);
+    const until = Date.now() + 300_000;
+    while (!new RegExp(`^READY ${spPort} `, 'm').test(fs.readFileSync(bootLog, 'utf8'))) {
+      if (!alive(backend)) throw new EnvError('백엔드가 뜨지 않음\n' + tail(bootLog));
+      if (Date.now() > until) throw new EnvError('백엔드가 300초 안에 뜨지 않음\n' + tail(bootLog));
+      await sleep(500);
+    }
+    const bootstrap = path.join(os.homedir(), '.hub-runner/sim-boot', `p${spPort}-bootstrap.json`);
+    const { mode } = JSON.parse(fs.readFileSync(bootstrap, 'utf8')).data_source;
+    if (mode !== 'fallback_seed') throw new EnvError(`시드 DB 가 아님 (${mode}) — 재생은 시드 DB 에서만 한다`);
+
+    // 3) 설계심
+    const simEnv = {
+      ...env, SIM_APP: appId, SIM_PORT: String(simPort), SIM_STOREPORT_PORT: String(spPort), SIM_OUT: path.join(dir, 'sim'), SIM_INBOX: path.join(dir, 'inbox'), SIM_STORE_DIR: path.join(dir, 'store'),
+      ...(channelDir ? { SIM_CHANNEL: 'on', SIM_CHANNEL_DIR: channelDir } : { SIM_CHANNEL: 'off' }),
+    };
+    const assembled = start('node', ['sim/core/build/assemble.mjs', 'apps/' + appId], simEnv, serveLog);
+    if (await assembled.gone !== 0) throw new EnvError('설계심 조립 실패\n' + tail(serveLog));
+    const serve = start('node', ['sim/core/build/serve.mjs'], simEnv, serveLog);
+    const url = `http://127.0.0.1:${simPort}`;
+    const up = () => fetch(url + '/sim/replay-start', { signal: AbortSignal.timeout(10_000) }).then((r) => r.json()).then((r) => r.start, () => null).catch(() => null);
+    let seen = null;
+    for (let i = 0; i < 60 && !seen?.seed?.data_sha256; i++) {
+      if (!alive(serve)) throw new EnvError('설계심이 뜨지 않음\n' + tail(serveLog));
+      await sleep(500);
+      seen = await up();
+    }
+    if (!seen?.seed?.data_sha256) throw new EnvError('설계심에서 새 DB 의 상품을 못 읽음\n' + tail(serveLog));
+
+    // 같은 백엔드에 설계심을 하나 더 (설정만 다르게 켜 보는 시험용). 포트를 돌려준다.
+    const addSim = async (more) => {
+      const port = freePort(rules.ports.sim, '둘째 설계심');
+      start('node', ['sim/core/build/serve.mjs'], { ...simEnv, SIM_PORT: String(port), ...more }, serveLog);
+      for (let i = 0; i < 60; i++) { if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return port; await sleep(500); }
+      throw new EnvError('둘째 설계심이 뜨지 않음\n' + tail(serveLog));
+    };
+
+    return {
+      addSim, bootstrap, simPort, spPort, url, dir, inbox: simEnv.SIM_INBOX, start: seen, stop,
+      /** 서버가 아직 멀쩡한지 — 빨강이 앱 탓인지 환경 탓인지 가른다. */
+      healthy: async () => alive(backend) && alive(serve) && !!(await up())?.seed?.data_sha256,
+      /** 앞 손님을 비운다 (앱이 정한 방법으로). 스크립트가 적은 SIM_REPLAY_이름=값 은 대본에 넘긴다. */
+      reset: () => new Promise((ok, no) => {
+        const p = spawn('node', [path.join(ROOT, rules.reset), bootstrap], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
+        p.on('close', (code) => (code === 0 ? ok(Object.fromEntries([...out.matchAll(/^(SIM_REPLAY_\w+)=(\S+)$/gm)].map((m) => [m[1], m[2]]))) : no(new EnvError('앞 손님 화면을 비우지 못함 — ' + out.trim().slice(0, 400)))));
+      }),
+    };
+  } catch (e) {
+    await stop();
+    throw e instanceof EnvError ? e : new EnvError(e.message);
+  }
+}
+
+/** 설계심 앞에 서서 앱 HTML 에만 조각을 끼워 넣는 통로 — 앱이 망가진 것을 흉내 낸다. late_reply = 그 요청의 답만 늦게 준다(느린 서버). */
+export async function breakProxy(port, broken) {
+  const { html: inject, late_reply: late } = typeof broken === 'string' ? { html: broken } : broken;
+  const server = http.createServer((req, res) => {
+    const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: { ...req.headers, 'accept-encoding': 'identity' } }, (r) => {
+      const at = req.url.split('?')[0];
+      if (late && req.method === late.method && new RegExp(late.path).test(at)) { setTimeout(() => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }, late.ms); return; }
+      if (!/text\/html/.test(r.headers['content-type'] ?? '') || at === '/') { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
+      const chunks = [];
+      r.on('data', (c) => chunks.push(c));
+      r.on('end', () => {
+        const { 'content-length': _, 'transfer-encoding': __, ...headers } = r.headers;
+        res.writeHead(r.statusCode, headers);
+        res.end(Buffer.concat(chunks).toString().replace('</head>', () => inject + '</head>'));
+      });
+    });
+    up.on('error', () => res.destroy());
+    req.pipe(up);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { port: server.address().port, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+/** 이 저장소에는 node_modules 가 없다 — 앱 저장소에 깔린 Playwright 를 빌려 쓴다. */
+export function findModules(config) {
+  const hit = [ROOT, ...Object.values(config.build_sources).map((s) => home(s.local_mirror))].map((d) => path.join(d, 'node_modules')).find((d) => fs.existsSync(path.join(d, '@playwright/test/cli.js')));
+  if (!hit) throw new EnvError('Playwright 가 깔린 곳을 못 찾음');
+  return hit;
+}

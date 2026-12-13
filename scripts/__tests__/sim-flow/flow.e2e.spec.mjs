@@ -1,6 +1,6 @@
 // M3-1212-E — 설계심 흐름 개편 1차: 실패로 종료 → 실패 케이스 · 정답지 미변경 / 통과로 종료 / 도구 문제 / 안쪽 박스 / 경로 목록.
 // 사전: 시험 DB 백엔드 + 설계심이 SIM_PORT 에 떠 있고, 채널은 빈 시험 저장소(SIM_CHANNEL_DIR)일 것. 실채널 금지.
-// 실행: SIM_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> npx playwright test -c scripts/__tests__/sim-flow
+// 실행: npx playwright test -c scripts/__tests__/sim-flow (스스로 새 DB 로 한 벌 띄운다) · 떠 있는 것에 돌리려면 SIM_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> npx playwright test -c scripts/__tests__/sim-flow
 // 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -493,9 +493,10 @@ async function approveAll(page, texts) {
   const { steps } = await walkNow(page);
   const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
   await tid(page, 'ap-approve').click();
-  expect((await (await saved).json()).ok).toBe(true);
+  const reply = await (await saved).json();
+  expect(reply.ok).toBe(true);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
-  const meta = read('paths', await shellState(page, 'pathId'), 'path.json');
+  const meta = read('paths', reply.path_id, 'path.json'); // 경로 id 는 걸은 내용에서 정해진다 (M3-1212-J)
   expect(meta.step_count).toBe(steps);
   expect(meta.bubble_ids.map((id) => bubbleNow(id).text).sort()).toEqual([...texts].sort());
   await holds(page, []);

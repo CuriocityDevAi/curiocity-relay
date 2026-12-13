@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,4 +100,45 @@ test('buildLane stale 계산: 성공 경로에서 distSha7 === originSha7 → st
   assert.equal(distSha7 !== originSha7, false, '같은 sha 면 stale false');
   const differentSha7 = '1234567';
   assert.equal(differentSha7 !== originSha7, true, '다른 sha 면 stale true');
+});
+
+// M3-1213-I — 처음 보는 SHA 를 연달아 구울 때. 가짜 빌드는 Metro 처럼 $TMPDIR 의 캐시에 첫 폴더의 화면 목록을 남기고 다시 쓴다.
+//   진짜 앱으로 하는 같은 시험: scripts/__tests__/sim-replay/build-twice.e2e.mjs
+function fakeLane(build) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-twice-')), repo = path.join(dir, 'repo');
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  fs.mkdirSync(path.join(repo, 'app'), { recursive: true });
+  git('init', '-q');
+  fs.writeFileSync(path.join(repo, 'build.sh'), build);
+  const commit = (name) => { fs.writeFileSync(path.join(repo, 'app', name + '.tsx'), name); git('add', '.'); git('commit', '-qm', name); git('update-ref', 'refs/remotes/origin/' + name, 'HEAD'); };
+  commit('one'); commit('two');
+  const run = (name) => mod.buildLane({ appId: 'x', laneId: 'pos', port: 0, refOverride: name, spec: { local_mirror: repo, ref: 'origin/one', worktree: path.join(dir, 'wt-' + name), dist_cache: path.join(dir, 'dist'), build_cmd: 'bash build.sh', output: 'dist', routes: 'app' } });
+  return { dir, run, saved: () => fs.readdirSync(path.join(dir, 'dist'), { recursive: true }).filter((f) => f.endsWith('index.html')) };
+}
+const LIST = `for f in app/*.tsx; do printf '"./%s":1,' "$(basename "$f")"; done`;
+
+test('새 SHA 를 연달아 2번 구워도 앞 빌드의 캐시를 안 쓴다 · 이 프로세스의 TMPDIR 은 그대로', async () => {
+  const before = process.env.TMPDIR;
+  const lane = fakeLane(`C="$TMPDIR/fake-metro-${process.pid}"; [ -f "$C" ] || { ${LIST}; } > "$C"; mkdir -p dist/_expo; cp "$C" dist/_expo/a.js; echo > dist/index.html`);
+  try {
+    for (const name of ['one', 'two']) assert.equal((await lane.run(name)).built, true);
+    assert.equal(lane.saved().length, 2);
+    assert.equal(process.env.TMPDIR, before);
+  } finally { fs.rmSync(lane.dir, { recursive: true, force: true }); fs.rmSync(path.join(os.tmpdir(), `fake-metro-${process.pid}`), { force: true }); }
+});
+
+test('빈 앱은 빌드가 "성공"해도 저장하지 않는다 · 이미 저장된 빈 앱은 다시 굽는다', async () => {
+  const lane = fakeLane(`mkdir -p dist/_expo; echo > dist/index.html; { [ -f "${'$'}{TMPDIR%/*}/ok-${process.pid}" ] && ${LIST}; } > dist/_expo/a.js; true`);
+  const ok = path.join(os.tmpdir(), `ok-${process.pid}`);
+  try {
+    await assert.rejects(lane.run('one'), /빌드가 비었음 .*화면 1개가 빠짐 \(one\.tsx\)/);
+    assert.equal(fs.existsSync(path.join(lane.dir, 'dist')), false);
+    fs.writeFileSync(ok, '');
+    const { dist } = await lane.run('two');
+    assert.equal((await lane.run('two')).cached, true);
+    fs.writeFileSync(path.join(dist, '_expo/a.js'), '"./one.tsx"');
+    const again = await lane.run('two');
+    assert.equal(again.built, true);
+    assert.match(fs.readFileSync(path.join(dist, '_expo/a.js'), 'utf8'), /two\.tsx/);
+  } finally { fs.rmSync(lane.dir, { recursive: true, force: true }); fs.rmSync(ok, { force: true }); }
 });

@@ -1,0 +1,175 @@
+// sim/core/replay/run.mjs — M3-1213-G (L3): 무인 재생기. 사용법과 종료 코드는 scripts/sim-replay.sh 머리글.
+//   초록 = 대본이 끝까지 갔고, 걸은 단계가 모두 실행됐고, 검사가 전부 맞음. 그 밖은 전부 빨강이거나 오류다.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { loadConfig } from '../../../scripts/sim-build-fork.mjs';
+import { selectPaths } from './select.mjs';
+import { bootStack, breakProxy, EnvError, findModules, lockWarnings, pinShas } from './stack.mjs';
+
+const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
+
+export function parseArgs(argv) {
+  const out = { shas: {}, strict: false };
+  const named = { '--paths': (v) => { out.ids = [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))]; }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--app': (v) => { out.app = v; }, '--sha': (v) => { const [lane, sha] = v.split('='); out.shas[lane] = sha || '(빈 값)'; } };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--strict') { out.strict = true; continue; }
+    const set = named[argv[i]], value = argv[++i];
+    if (!set) throw new EnvError(`모르는 옵션: ${argv[i - 1]}`);
+    if (!value || value.startsWith('--')) throw new EnvError(`${argv[i - 1]} 에 값이 없음`);
+    set(value);
+  }
+  if (!out.app) throw new EnvError('--app 이 없음');
+  if (out.ids?.length === 0) throw new EnvError('--paths 에 길이 없음');
+  return out;
+}
+
+const plain = (s) => String(s ?? '').replace(/\u001b\[[0-9;]*m/g, '');
+const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
+
+/** Playwright 의 JSON 결과 → { color:'green'|'red', at?, want?, got?, shot?, ms }. 초록의 조건을 하나라도 못 채우면 빨강. */
+export function readResult(json, steps, exitCode) {
+  const tests = (function walk(s) { return [...(s.specs ?? []).flatMap((x) => x.tests), ...(s.suites ?? []).flatMap(walk)]; })(json ?? {});
+  const r = tests[0]?.results?.at(-1);
+  const shot = r?.attachments?.find((a) => a.contentType === 'image/png')?.path ?? null;
+  const ran = (r?.steps ?? []).filter((s) => /^#\d+ · /.test(s.title) && !s.error).length;
+  const red = (at, want, got) => ({ color: 'red', at, want: oneLine(want).slice(0, 160), got: oneLine(got).slice(0, 160), shot, ms: r?.duration ?? 0 });
+  if (exitCode === 0 && tests.length === 1 && tests[0].results.length === 1 && r.status === 'passed' && tests[0].status === 'expected' && ran === steps && !json.errors?.length) return { color: 'green', shot, ms: r.duration };
+  if (!r) return red('시작 전', '대본 실행', plain(json?.errors?.[0]?.message ?? `결과가 없음 (exit ${exitCode})`));
+  const failed = (r.steps ?? []).find((s) => s.error);
+  const message = plain(r.errors?.[0]?.message ?? r.error?.message ?? failed?.error?.message ?? `단계 ${steps}개 중 ${ran}개만 실행됨 (${r.status})`);
+  const pick = (re) => re.exec(message)?.[1];
+  const diff = (mark) => [...message.matchAll(new RegExp(`^\\${mark} {1,}(.+)$`, 'gm'))].map((m) => m[1].trim()).filter((x) => !/^(Expected|Received)\b/.test(x) && !/^[[\]{}(),]*$/.test(x)).join(' ');
+  const where = [.../(?:iframe#frame-([\w-]+))/.exec(message)?.slice(1) ?? [], /data-testid="([^"]+)"/.exec(message)?.[1]].filter(Boolean).join(' ');
+  const title = /^#(\d+)/.exec(failed?.title ?? '')?.[1];
+  const at = (failed ? (title ? `${title}단계` : failed.title) : `${ran}단계 뒤`) + (where ? ` · ${where}` : '');
+  const first = message.split('\n').map((l) => l.trim()).find(Boolean);
+  const text = /toHaveText/.test(first);
+  return red(at, (text && pick(/^- (?:unexpected )?(?!Expected)(.+)$/m) ? diff('-') : pick(/^\s*Expected[^:\n]*:\s*(.+)$/m)) || first,
+    diff('+') || pick(/^\s*Received[^:\n]*:\s*(.+)$/m) || (/not found|waiting for/.test(message) ? '화면에 없음' : first));
+}
+
+const PW_CONFIG = (inspect) => `import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: /\\.spec\\.mjs$/, timeout: 60_000, expect: { timeout: 45_000 }, workers: 1, retries: 0, forbidOnly: true,
+  outputDir: ${JSON.stringify(inspect)}, reporter: [['json']], use: { screenshot: 'on', video: 'off', trace: 'off' } });
+`;
+
+/** 준비된 길들을 떠 있는 설계심에서 하나씩 걷는다. 길마다 앞 손님을 비운다. */
+export async function walkPaths({ stack, paths, dir, modules, port = stack.simPort, onRow = () => {}, signal }) {
+  const work = path.join(dir, 'specs');
+  fs.mkdirSync(work, { recursive: true });
+  fs.rmSync(path.join(work, 'node_modules'), { force: true });
+  fs.symlinkSync(modules, path.join(work, 'node_modules'));
+  const rows = [];
+  for (const p of paths) {
+    const began = Date.now();
+    const shots = path.join(dir, 'shots', p.id), report = path.join(dir, p.id + '.json');
+    fs.rmSync(report, { force: true });
+    fs.writeFileSync(path.join(work, 'playwright.config.mjs'), PW_CONFIG(shots));
+    fs.writeFileSync(path.join(work, p.id + '.spec.mjs'), p.spec);
+    const fresh = await stack.reset();
+    const code = await new Promise((done) => {
+      const log = fs.openSync(path.join(dir, p.id + '.log'), 'w');
+      const { SIM_REPLAY_PHONE: _, SIM_REPLAY_PIN: __, ...env } = process.env; // 앞에서 정해 둔 번호가 새 번호를 덮지 않게
+      const child = spawn(process.execPath, [path.join(modules, '@playwright/test/cli.js'), 'test', '-c', path.join(work, 'playwright.config.mjs'), `/${p.id}.spec.mjs`],
+        { cwd: work, env: { ...env, ...fresh, ...p.env, SIM_PORT: String(port), PLAYWRIGHT_JSON_OUTPUT_NAME: report }, stdio: ['ignore', log, log], signal });
+      fs.closeSync(log);
+      child.on('error', () => done(-1));
+      child.on('close', done);
+    });
+    if (signal?.aborted) throw signal.reason;
+    let json = null;
+    try { json = JSON.parse(fs.readFileSync(report, 'utf8')); } catch { /* 결과 파일이 없으면 readResult 가 빨강으로 센다 */ }
+    const result = readResult(json, p.steps, code);
+    if (result.shot && fs.existsSync(result.shot)) { const to = path.join(dir, 'shots', p.id + '.png'); fs.copyFileSync(result.shot, to); result.shot = to; }
+    const row = { ...p, spec: undefined, env: undefined, ...result, total_ms: Date.now() - began };
+    if (row.color === 'red' && !(await stack.healthy())) throw new EnvError(`${p.id} 를 걷는 도중 서버가 죽음 — 로그 ${stack.dir}`);
+    if (p.data && p.data !== stack.start.seed.data_sha256) row.note = '상품 · 가격 데이터가 승인 때와 다름';
+    rows.push(row);
+    onRow(row);
+  }
+  return rows;
+}
+
+const LABEL = { green: '초록', red: '빨강', unreplayable: '재생 불가' };
+export function table(rows) {
+  // 이름이 같은 길이 둘 이상이면 무엇이 다른지 붙인다.
+  const nameOf = (r) => (r.hint && rows.some((x) => x !== r && x.name === r.name) ? `${r.name} (${r.hint})` : r.name);
+  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
+  return ['| 길 | 이름 | 결과 | 어디서 | 기대 값 | 본 값 / 이유 | 초 | 스샷 |', '|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${[r.id, nameOf(r), LABEL[r.color ?? r.state], r.at ?? '', r.want ?? '', [r.got ?? r.reason, r.note].filter(Boolean).join(' · '), r.total_ms ? (r.total_ms / 1000).toFixed(0) : '', r.shot ?? ''].map(cell).join(' | ')} |`)].join('\n');
+}
+
+export function exitCodeOf(rows, strict) {
+  return rows.some((r) => r.state === 'ready' && r.color !== 'green') || (strict && rows.some((r) => r.state === 'unreplayable')) ? 1 : 0;
+}
+
+async function main(argv) {
+  const began = Date.now(), say = (s) => console.log(`[${((Date.now() - began) / 1000).toFixed(0).padStart(3)}초] ${s}`);
+  const args = parseArgs(argv), config = loadConfig(args.app), rules = config.replay;
+  const broken = args.breakName ? rules.breaks?.[args.breakName] : null;
+  if (args.breakName && !broken) throw new EnvError(`모르는 망가뜨림: ${args.breakName} (${Object.keys(rules.breaks ?? {}).join(' · ')})`);
+  const dir = args.out ?? path.join(os.homedir(), '.hub-runner/sim-replay', new Date().toISOString().replace(/[:.]/g, '-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-replay-'));
+  const cancel = new AbortController();
+  let stack, proxy;
+  for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(sig, () => { if (!cancel.signal.aborted) { say('취소 — 치우는 중'); cancel.abort(Object.assign(new Error('취소됨'), { exit: code })); } });
+  const orCancel = (p) => Promise.race([p, new Promise((_, no) => { if (cancel.signal.aborted) no(cancel.signal.reason); cancel.signal.addEventListener('abort', () => no(cancel.signal.reason)); })]);
+  try {
+    const channel = path.join(tmp, 'channel');
+    if (args.channel) {
+      if (!fs.existsSync(args.channel)) throw new EnvError(`채널 폴더가 없음: ${args.channel}`);
+      fs.mkdirSync(channel);
+      if (fs.existsSync(path.join(args.channel, 'paths'))) fs.cpSync(path.join(args.channel, 'paths'), path.join(channel, 'paths'), { recursive: true });
+    } else {
+      try { execFileSync('git', ['clone', '-q', '--depth', '1', CHANNEL_REPO, channel], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }); } catch (e) { throw new EnvError(`채널 저장소를 못 받음 (${CHANNEL_REPO}) — ${oneLine(String(e.stderr)).slice(0, 400)}`); }
+    }
+    let found;
+    try { found = selectPaths(channel, { ids: args.ids, rules }); } catch (e) { throw new EnvError(e.message); }
+    const ready = found.filter((p) => p.state === 'ready'), blocked = found.filter((p) => p.state !== 'ready');
+    say(`승인된 길 ${found.length}개 · 재생할 길 ${ready.length}개 · 재생 불가 ${blocked.length}개`);
+    const shas = pinShas(config, args.shas);
+    const pinned = Object.entries(shas).map(([k, v]) => `${k}@${v.slice(0, 7)}`).join(' · '), warned = lockWarnings(config, shas);
+    let rows = [...blocked], bootMs = 0;
+    if (ready.length) {
+      fs.mkdirSync(dir, { recursive: true });
+      say(`코드 고정: ${pinned}`);
+      for (const w of warned) say(w);
+      const modules = findModules(config);
+      const booting = bootStack({ appId: args.app, shas, dir: path.join(tmp, 'stack'), log: say });
+      booting.then((s) => { stack = s; }, () => {});
+      const bootAt = Date.now();
+      try { stack = await orCancel(booting); } catch (e) { if (cancel.signal.aborted) await booting.then((s) => s.stop(), () => {}); throw e; }
+      bootMs = Date.now() - bootAt;
+      say(`준비됨 (${(bootMs / 1000).toFixed(0)}초) · 설계심 포트 ${stack.simPort}`);
+      if (broken) { proxy = await breakProxy(stack.simPort, broken); say(`⚠ 일부러 망가뜨림: ${args.breakName} — 빨강이 나와야 정상`); }
+      rows = [...await walkPaths({ stack, paths: ready, dir, modules, port: proxy?.port, signal: cancel.signal, onRow: (r) => say(`${LABEL[r.color]} · ${r.id} · ${r.name} · ${(r.total_ms / 1000).toFixed(0)}초`) }), ...blocked];
+      fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ at: new Date().toISOString(), shas, broken: args.breakName ?? null, boot_ms: bootMs, rows }, null, 2));
+    } else say('재생할 길 없음');
+    if (rows.length) console.log(`\n시험한 코드: ${pinned}\n\n${table(rows)}\n`);
+    const count = (c) => rows.filter((r) => (r.color ?? r.state) === c).length;
+    const code = exitCodeOf(rows, args.strict);
+    if (blocked.length) console.log(`⚠ 재생 불가 ${blocked.length}개 — 이 길은 지켜지지 않고 있음${args.strict ? ' (--strict 라서 실패)' : ''}`);
+    for (const w of ready.length ? warned : []) console.log(w);
+    console.log(`결과: ${pinned} · 초록 ${count('green')} · 빨강 ${count('red')} · 재생 불가 ${blocked.length} · 준비 ${(bootMs / 1000).toFixed(0)}초 · 전체 ${((Date.now() - began) / 1000).toFixed(0)}초 · 종료 코드 ${code}${ready.length ? ` · 기록 ${dir}` : ''}`);
+    return code;
+  } catch (e) {
+    const logs = path.join(tmp, 'stack');
+    if (!e.exit && fs.existsSync(logs)) for (const f of ['boot.log', 'serve.log']) if (fs.existsSync(path.join(logs, f))) { fs.mkdirSync(dir, { recursive: true }); fs.copyFileSync(path.join(logs, f), path.join(dir, f)); }
+    throw e;
+  } finally {
+    proxy?.close();
+    await stack?.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main(process.argv.slice(2)).then((code) => process.exit(code), (e) => {
+    console.error(e.exit ? '취소됨 · 초록이 아님' : `✗ 오류(초록도 빨강도 아님): ${e instanceof EnvError ? e.message : e.stack}`);
+    process.exit(e.exit ?? 2);
+  });
+}

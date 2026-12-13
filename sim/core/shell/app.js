@@ -118,8 +118,10 @@ async function postJson(path, body) {
       headers,
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error('status ' + res.status);
-    return await res.json().catch(() => ({ ok: true }));
+    const reply = await res.json().catch(() => null);
+    // 거절이면 서버가 적어 보낸 이유(error · note)를 그대로 넘긴다 — 화면이 사람에게 보여 준다.
+    if (!res.ok) return { ...reply, ok: false, error: reply?.error ?? 'status ' + res.status };
+    return reply ?? { ok: false, error: '서버 답이 깨져서 저장됐는지 알 수 없어요' };
   } catch (e) {
     console.warn('[shell] POST', path, 'failed:', e.message);
     return { ok: false, error: e.message };
@@ -485,6 +487,7 @@ function onUi(msg) {
     kind: msg.kind,
     selector: msg.selector,
     testid: msg.testid,
+    testids: msg.testids ?? [], // 바깥 testid — 어느 숫자판을 눌렀는지(금액 · 손님 번호) 가르는 근거
     mapTestid,
     label: msg.label || null,
     name: msg.name,
@@ -497,6 +500,10 @@ function onUi(msg) {
     ...(afterReload ? { after_reload: true } : {}), // 새로고침으로 화면이 처음부터 다시 시작한 자리
   };
   state.steps.push(step);
+  if (step.n === 1) _askReplayStart();
+  // 손님 상태는 누른 버튼이 든 화면으로도 안다 — 빨리 누르면 화면을 읽기 전에 지나간다.
+  const who = (state.config?.replay?.customer ?? []).find((c) => c.app === msg.app && step.testids.includes(c.testid));
+  if (who) state.walkReplay.customer ??= who.state;
   // R062: testid → screenId 역인덱스로 화면 펼침.
   if (step.testid && state.testidToScreenId) {
     const sid = state.testidToScreenId.get((step.app || '') + ':' + step.testid);
@@ -528,6 +535,7 @@ function _requestCandidateValuesForStep(stepN) {
     if (!byApp[c.app]) byApp[c.app] = [];
     byApp[c.app].push(c.testid);
   }
+  for (const c of state.config?.replay?.customer ?? []) (byApp[c.app] ??= []).push(c.testid);
   for (const [appId, testids] of Object.entries(byApp)) {
     const ref = frameRefs[appId];
     if (!ref || !ref.iframe) continue;
@@ -580,6 +588,9 @@ function onStepSample(stepN, msg) {
   const now = Date.now();
   const bucket = (state.stepCandidateValues[stepN] ??= {});
   for (const [tid, v] of Object.entries(msg.values || {})) {
+    // 처음 본 화면이 답이다 — 처음 온 손님도 결제 뒤에는 "전에 온 손님" 화면을 본다.
+    const who = (state.config?.replay?.customer ?? []).find((c) => c.app === msg.app && c.testid === tid);
+    if (who) { if (v.visible) state.walkReplay.customer ??= who.state; continue; }
     const key = (msg.app || '') + ':' + tid;
     bucket[key] = mergeSample(bucket[key], v, now);
   }
@@ -618,6 +629,14 @@ function renderTimelineOnly() {
   attachCrossLaneScrollListeners();
 }
 
+// M3-1213-C: 나중에 다시 걸을 재료 — 걷기 시작한 순간의 시드 · 지역 · 계산대 · 로그인 상태.
+async function _askReplayStart() {
+  if (!state.config?.replay) return;
+  const into = state.walkReplay; // 그 사이 경로가 끝나도 이 경로의 기록에 붙는다
+  const r = await getJson('/sim/replay-start');
+  into.start = r?.start ?? null;
+}
+
 // 지금 기록의 근거(값·오류·사진)를 떼어 내고 새 기록을 시작한다.
 function takeEvidence() {
   stopStepWatch();
@@ -625,7 +644,7 @@ function takeEvidence() {
   state.runId += 1;
   Object.assign(state, {
     stepCandidateValues: {}, stepAlerts: {}, stepShots: {}, stepMarks: {}, stepChanges: {},
-    stepScreenAfter: {}, shotExceptions: new Set(), _liveSig: '',
+    stepScreenAfter: {}, walkReplay: {}, shotExceptions: new Set(), _liveSig: '',
   });
   return evidence;
 }
@@ -1026,6 +1045,9 @@ async function openApprovalPanel() {
   panel.showAuto = false;
   panel.showNotes = false;
   panel.expectedPrior = null;
+  panel.fewerValues = undefined;
+  panel.askCustomer = false;
+  panel.customer = null;
   panel.loading = true;
   panel.toast = null;
   render();
@@ -1137,13 +1159,13 @@ async function confirmApproval() {
     render();
     return;
   }
-  const saved = await _submitApproval(expectedValues);
+  const saved = await _submitApproval(expectedValues, panel.fewerValues);
   panel.submitting = false;
   panel.open = !saved; // 실패하면 열어 둔 채 이유를 보여 준다
   render();
 }
 
-async function _submitApproval(expectedValues) {
+async function _submitApproval(expectedValues, fewerValues) {
   const hist = _lastApprovalHist();
   if (!hist) return false;
   const payload = {
@@ -1154,18 +1176,29 @@ async function _submitApproval(expectedValues) {
     bubbles: (hist.bubbles ?? []).map(bubblePayload),
     flow: flowText(hist.steps, mapScreens(), hist.evidence ?? {}, hist.bubbles),
     expectedValues,
+    replay: {
+      start: hist.evidence?.replay?.start ?? null, customer_seen: hist.evidence?.replay?.customer ?? null,
+      customer_answer: _ensureApprovalPanel().customer ?? null, screens_after: hist.evidence?.screens ?? {},
+      alerts: Object.values(hist.evidence?.alerts ?? {}).flat().map((a) => ({ app: a.app, text: a.text })),
+    },
+    confirm_values: fewerValues, // 확인하는 값이 줄어든다고 물은 뒤 다시 눌렀으면 그때 보여 준 가짓수
   };
   const r = await postJson('/sim/approvals', payload);
   if (r && r.ok !== false) {
     dropWalk();
     const channelMsg = r.channel_saved === true ? '저장소 저장 ✓' : r.channel_saved === false ? '저장소 대기 중' : '';
     const expectedMsg = r.expected_saved === true ? ' · 정답지 저장 ✓' : r.expected_saved === false ? ' · 정답지 대기 중' : '';
-    _showPathToast('승인됨 · 테스트 대본 저장' + (channelMsg ? ' · ' + channelMsg : '') + expectedMsg);
+    // 정답 값이 하나 빠져도 서버는 모른다 — 이 숫자를 보고 사람이 알아챈다. 그래서 다른 알림보다 오래 띄운다.
+    const scriptMsg = r.script ? `대본 단계 ${r.script.steps} · 검사 ${r.script.checks}개` : '테스트 대본 저장';
+    _showPathToast('승인됨 · ' + scriptMsg + (channelMsg ? ' · ' + channelMsg : '') + expectedMsg, 8000);
     // 승인 후 한 번 사용된 absent 요청 기록 정리.
     state.bubbleAbsentAsk = {};
     return true;
   }
-  _ensureApprovalPanel().toast = r && r.error ? '승인 실패: ' + (r.note || r.error) : '승인 실패';
+  const panel = _ensureApprovalPanel();
+  panel.askCustomer = panel.askCustomer || !!r?.ask_customer; // 화면으로는 알 수 없어 사람에게 묻는다
+  panel.fewerValues = r?.error === 'fewer_values' ? r.values : undefined;
+  panel.toast = panel.fewerValues !== undefined ? r.note : '승인 실패: ' + (r?.note || r?.error || '서버 응답 없음');
   return false;
 }
 
@@ -1194,10 +1227,10 @@ function dismissAbsentAssertForBubble(bubble) {
 }
 
 // M0-1207-A: 경로 토스트 헬퍼.
-function _showPathToast(msg) {
+function _showPathToast(msg, ms = 3000) {
   state.pathToast = msg;
   if (state._pathToastTimer) clearTimeout(state._pathToastTimer);
-  state._pathToastTimer = setTimeout(() => { state.pathToast = null; state._pathToastTimer = null; render(); }, 3000);
+  state._pathToastTimer = setTimeout(() => { state.pathToast = null; state._pathToastTimer = null; render(); }, ms);
   render();
 }
 
@@ -1247,6 +1280,7 @@ function endPath({ save = false, savedAs = '미승인' } = {}) {
   state.endSuggest = false;
   state.pendingEndSuggest = false;
   saveBubble(); // 쓰던 말풍선이 있으면 먼저 단다
+  _noteLastScreens();
   const evidence = takeEvidence();
   // 1. 현 steps 를 history 로 이동 (경로 기록 보관)
   if (state.steps.length > 0 && state.pathId) {
@@ -1270,6 +1304,16 @@ function endPath({ save = false, savedAs = '미승인' } = {}) {
   state.screenExpanded?.clear?.();
   if (Array.isArray(state.unmappedCards)) state.unmappedCards = [];
   render();
+}
+
+// 마지막 단계를 누르자마자 끝내면 첫 표본(0.25초 뒤)이 오기 전이다 — 끝내는 순간 떠 있는 화면을 직접 적는다.
+function _noteLastScreens() {
+  const n = state.steps.at(-1)?.n;
+  if (n == null) return;
+  const screens = (state.stepScreenAfter[n] ??= {});
+  for (const id of state.appIds) {
+    try { screens[id] ??= frameRefs[id].iframe.contentWindow.location.pathname; } catch (_) { /* 다른 출처거나 아직 안 뜬 레인 */ }
+  }
 }
 
 // M0-1207-G: 말풍선 스샷 — JPEG dataUrl → WebP 변환 → /sim/bubble-shots 저장.
@@ -1593,7 +1637,7 @@ function buildWalkFingerprint(steps, excludeSet) {
   const out = [];
   for (const s of steps) {
     if (!s.testid || !s.app) continue;
-    const key = s.app + ':' + s.testid;
+    const key = s.app + ':' + maskKeyDigits(s.testid);
     if (excludeSet && excludeSet.has(key)) continue;
     if (out.length === 0 || out[out.length - 1] !== key) out.push(key);
   }

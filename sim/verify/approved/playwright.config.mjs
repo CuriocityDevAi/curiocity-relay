@@ -8,7 +8,9 @@ export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.mjs$/,
   timeout: 60_000,
-  expect: { timeout: 10_000 },
+  // 나타나기를 기다리는 시간. 바쁜 컴퓨터에서는 주문 저장에 11초쯤 걸린다 — 진짜 빨강은 그만큼 늦게 나온다.
+  // "보이면 안 되는 것" 검사는 대본이 GONE_MS 로 따로 정한다.
+  expect: { timeout: 45_000 },
   fullyParallel: false,
   workers: 1,
   retries: 0,

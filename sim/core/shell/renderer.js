@@ -154,6 +154,13 @@ function renderApprovalPanel() {
       judged ? h('div', { class: 'ap-judged', role: 'alert', 'data-testid-ap-judged': '1' }, judged + '가 달린 경로예요. 통과로 저장하면 정답지가 됩니다') : null,
       panel.loading ? h('div', { class: 'ap-loading' }, '저번 승인과 비교하는 중…') : null,
       panel.toast ? h('div', { class: 'ap-toast', 'data-testid-ap-toast': '1' }, panel.toast) : null,
+      panel.askCustomer ? h('div', { class: 'ap-ex-actions', role: 'group', 'aria-label': '번호를 넣은 손님', 'data-testid-ap-customer': '1' }, [
+        h('span', {}, '번호를 넣은 손님은?'),
+        ...[['first_visit', '처음 온 손님'], ['returning', '전에 온 손님']].map(([id, label]) => h('button', {
+          class: 'ap-row-ok' + (panel.customer === id ? ' on' : ''), 'aria-pressed': String(panel.customer === id), 'data-testid-ap-customer-pick': id,
+          onClick: () => { panel.customer = id; panel.toast = null; render(); },
+        }, label)),
+      ]) : null,
       !panel.loading && eye.length ? h('div', { class: 'ap-first', 'data-testid-ap-first': '1' },
         (panel.expectedPrior ? '경로가 바뀐 승인' : '첫 승인') + ' — 비교할 기준이 없어요. 아래 값을 한 번 눈으로 확인해 주세요') : null,
       h('div', { class: 'ap-groups' }, [

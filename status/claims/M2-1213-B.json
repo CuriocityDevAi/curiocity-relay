@@ -1,0 +1,8 @@
+{
+  "id": "M2-1213-B",
+  "hub": "m2",
+  "state": "blocked",
+  "at": "2026-12-12T19:21:19.963Z",
+  "note": "timeout 60m · runner-v8.11.10 cmux-split · pane 유지 (C-c + /exit 전송) · model=opus · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1213-B.log",
+  "blocked_by": "oke"
+}

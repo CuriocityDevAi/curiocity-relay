@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
+  globalSetup: '../own-stack.mjs', // 따로 안 주면 새 DB · 빈 채널로 한 벌 띄운다
   testMatch: /flow\.e2e\.spec\.mjs/,
   timeout: 120_000,
   expect: { timeout: 15_000 },

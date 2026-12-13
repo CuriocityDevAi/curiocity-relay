@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVE_MJS = path.join(__dirname, '..', 'serve.mjs');
 const TEST_PORT = 18100;
+// 대본을 만들 수 있는 가장 작은 걸음 — 빈 걸음은 승인되지 않는다 (M3-1212-J).
+const WALK = { trace: [{ n: 1, app: 'main', kind: 'click', testid: 'start' }], expectedValues: { steps: [] } };
 const FIXED_TOKEN = 'test-token-m0-1207-p-fixed-0001';
 
 function request(port, method, urlPath, { headers, body } = {}) {
@@ -63,6 +65,7 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
       id: 'test-app',
       apps: [{ id: 'main' }],
       forwards: { host_default: '127.0.0.1', port_default: 9999 },
+      private_inputs: { keep_inputs: { fields: ['qty'] } },
     }));
     // §A: 후보 목록 파일.
     fs.writeFileSync(path.join(appDir, 'expected-candidates.json'), JSON.stringify({
@@ -136,7 +139,7 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
   it('⑤ POST /sim/approvals 정답 토큰 → 200 (SIM_CHANNEL=off 이므로 저장 생략됨)', async () => {
     const r = await request(TEST_PORT, 'POST', '/sim/approvals', {
       headers: { 'x-sim-token': FIXED_TOKEN },
-      body: { at: new Date().toISOString(), pathId: 'P-ok', version: 'code', trace: [] },
+      body: { at: new Date().toISOString(), pathId: 'P-ok', version: 'code', ...WALK },
     });
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body);
@@ -148,21 +151,23 @@ describe('serve.mjs · approval + bump token gate (M0-1207-P)', () => {
       { n: 1, app: 'main', kind: 'input', testid: 'qty', value: '12' },
       { n: 2, app: 'main', kind: 'input', testid: 'customer-phone', value: '0812' },
       { n: 3, app: 'main', kind: 'input', testid: 'memo', value: '081234567890' },
+      { n: 4, app: 'main', kind: 'input', testid: null, selector: 'body > input', label: 'Find...', value: '55500001' }, // 뒤 8자리만
     ];
     const send = (body, token = FIXED_TOKEN) => request(TEST_PORT, 'POST', '/sim/failures', { headers: { 'x-sim-token': token }, body });
     const wrong = { id: 1, step: 2, text: '틀림', targets: [] }; // kind 없는 옛 말풍선 = 틀림
     assert.equal((await send({ trace, bubbles: [wrong] }, 'nope')).status, 403);
     assert.equal((await send({ trace, bubbles: [{ ...wrong, kind: 'tool' }] })).status, 400);
-    const r = await send({ trace, bubbles: [{ ...wrong, expected: '  ' }] });
+    const r = await send({ trace, flow: 'x 5550-0001', bubbles: [{ ...wrong, text: '틀림 55500001', now: '+62 812-5550-0001', targets: [{ testid: 't', text: '5550 0001' }], expected: '  ' }] });
     assert.equal(r.status, 200);
     const saved = JSON.parse(fs.readFileSync(JSON.parse(r.body).file, 'utf8'));
-    assert.deepEqual(saved.trace.map((s) => s.value), ['12', '•••', '•••']);
+    assert.deepEqual(saved.trace.map((s) => s.value), ['12', '••••', '••••••••••••', '••••••••']);
+    assert.ok(!/5550.?0001/.test(JSON.stringify(saved)), '흐름 글 · 말풍선 글 · 짚은 요소에도 안 남는다');
     assert.deepEqual([saved.bubbles[0].kind, saved.bubbles[0].expected, saved.bubbles[0].want_proposal], ['wrong', null, false]);
   });
 
   it('틀림 말풍선은 보냈든 안 보냈든 승인 거절 (M3-1212-H) · 보낸 바꾸기·도구는 통과', async () => {
     const approve = (b) => request(TEST_PORT, 'POST', '/sim/approvals', {
-      headers: { 'x-sim-token': FIXED_TOKEN }, body: { pathId: 'P-wrong', trace: [], bubbles: [{ id: 1, text: 't', targets: [], ...b }] },
+      headers: { 'x-sim-token': FIXED_TOKEN }, body: { pathId: 'P-wrong', ...WALK, bubbles: [{ id: 1, text: 't', targets: [], ...b }] },
     });
     for (const b of [{ kind: 'wrong', sent: true }, { kind: 'wrong', sent: false }, { sent: true }, { kind: 'change', sent: false }]) {
       const r = await approve(b);

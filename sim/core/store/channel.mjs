@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
+import { replayGaps } from '../replay/material.mjs';
 
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
 const CHANNEL_DIR = process.env.SIM_CHANNEL_DIR
@@ -678,6 +679,7 @@ export function listPaths() {
       id, kind: 'path', at: (bad && p.failed_at) || p.approved_at, flow: p.flow ?? null, name: p.name ?? id, steps: p.step_count ?? null,
       bubbles: (p.bubble_ids ?? []).filter((b) => bubbles.some((x) => x.id === b)).length,
       state: bad ? p.fail_state ?? 'sent' : 'approved',
+      ...(bad ? {} : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(CHANNEL_DIR, pathsSubdir(), id, 'trace.jsonl')) : [] }) }),
     });
   }
   for (const id of dirs(failsSubdir())) {

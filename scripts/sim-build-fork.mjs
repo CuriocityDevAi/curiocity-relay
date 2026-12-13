@@ -23,8 +23,9 @@
 // 종료 코드: 0 ok · 비 0 fail-loud.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execSync, spawnSync } from 'node:child_process';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -76,6 +77,19 @@ export function isCachedBuild(cacheDir) {
   const expo = path.join(cacheDir, '_expo');
   const bundles = path.join(cacheDir, 'bundles');
   return fs.existsSync(expo) || fs.existsSync(bundles);
+}
+
+/**
+ * 빌드에 빠진 화면 파일 — 그 SHA 의 spec.routes 폴더에 있는 화면이 번들의 화면 목록에 다 있어야 한다 (M3-1213-I).
+ * 빈 앱도 index.html 은 있고 빌드는 "성공"한다. routes 선언이 없는 앱은 확인하지 않는다.
+ */
+export function missingScreens({ spec, mirror, sha, dist }) {
+  if (!spec.routes) return [];
+  const files = execFileSync('git', ['-C', mirror, 'ls-tree', '-r', '--name-only', sha, '--', spec.routes + '/'], { encoding: 'utf8' })
+    .split('\n').map((f) => path.posix.relative(spec.routes, f)).filter((f) => /\.[jt]sx?$/.test(f) && !/\+(api|html|native-intent)\.|\.(ios|android|native|d)\./.test(f));
+  if (!files.length) throw new Error(`화면 폴더가 비었음: ${spec.routes}@${sha.slice(0, 7)}`);
+  const js = fs.readdirSync(dist, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(dist, f), 'utf8'));
+  return files.filter((f) => !js.some((t) => t.includes(`"./${f}"`)));
 }
 
 // local_mirror 가 git 저장소면 그걸 upstream 으로 삼고, 아니면 repo URL 로 clone.
@@ -139,7 +153,9 @@ export async function buildLane({ appId, laneId, spec, port, refOverride }) {
   let built  = false;
   let buildMs = 0;
   process.stderr.write(`▶ 캐시 키: sha=${originSha7} · 브랜치=${effectiveBranch}\n`);
-  if (isCachedBuild(cacheDir)) {
+  const lost = isCachedBuild(cacheDir) ? missingScreens({ spec, mirror, sha: originSha, dist: cacheDir }) : null;
+  if (lost?.length) process.stderr.write(`⚠ 저장된 빌드가 비었음(화면 ${lost.length}개 없음) — 다시 굽는다: ${cacheDir}\n`);
+  if (lost?.length === 0) {
     process.stderr.write(`⏭  dist 캐시 히트 — 빌드 생략: ${cacheDir}\n`);
     cached = true;
   } else {
@@ -173,14 +189,24 @@ export async function buildLane({ appId, laneId, spec, port, refOverride }) {
     // stdout → fd 2(stderr): 외부 $() 캡처 오염 방지(eval 혼입 버그 수정).
     process.stderr.write(`▶ ${spec.build_cmd}\n`);
     const _buildStart = Date.now();
-    sh(spec.build_cmd, { cwd: buildDir, stdio: ['ignore', 2, 2] });
+    // Metro 캐시($TMPDIR/metro-cache)는 전에 구운 폴더의 화면 경로를 기억한다 — 그 폴더가 지워졌으면 화면 없는 앱이 나온다.
+    // 그래서 빌드에만 빈 임시 폴더를 준다. 이 프로세스의 TMPDIR 은 그대로 둔다(포트 잠금이 거기 있다).
+    const buildTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-build-'));
+    try {
+      sh(spec.build_cmd, { cwd: buildDir, stdio: ['ignore', 2, 2], env: { ...process.env, TMPDIR: buildTmp } });
+    } finally {
+      fs.rmSync(buildTmp, { recursive: true, force: true, maxRetries: 5 });
+    }
     buildMs = Date.now() - _buildStart;
     process.stderr.write(`▶ 빌드 완료 (${(buildMs / 1000).toFixed(0)}초)\n`);
 
     const outSrc = path.resolve(wt, spec.output);
     if (!fs.existsSync(path.join(outSrc, 'index.html'))) {
-      throw new Error(`빌드 산출물에 index.html 이 없음: ${outSrc}`);
+      throw new Error(`빌드가 비었음 — 산출물에 index.html 이 없음: ${outSrc}`);
     }
+
+    const gone = missingScreens({ spec, mirror, sha: originSha, dist: outSrc });
+    if (gone.length) throw new Error(`빌드가 비었음 — ${laneId}@${originSha7} 의 화면 ${gone.length}개가 빠짐 (${gone.slice(0, 3).join(' · ')}) · 저장하지 않음`);
 
     // 5) 캐시로 복사(원자적 — 임시 폴더 → rename).
     const tmp = cacheDir + '.tmp';

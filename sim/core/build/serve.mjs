@@ -53,7 +53,8 @@ import {
   loadExpected as channelLoadExpected,
   bumpExpected as channelBumpExpected,
 } from '../store/channel.mjs';
-import { generate as generateApprovedSpec } from '../../../scripts/sim-trace-to-playwright.mjs';
+import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
+import { dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -173,7 +174,7 @@ fs.mkdirSync(path.join(INBOX_DIR, 'observer'), { recursive: true });
 // ── 관찰 훅 (R-α4 가 규칙 실행 담당 · 여기선 jsonl 기록까지) ─────────────────
 const OBS_LOG = path.join(INBOX_DIR, 'observer', 'http-proxy.jsonl');
 function recordProxy(entry) {
-  const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
+  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(entry) }); // 손님 번호는 로그에도 남기지 않는다
   try { fs.appendFileSync(OBS_LOG, line + '\n'); } catch { /* 기록 실패는 무시 */ }
 }
 
@@ -400,50 +401,62 @@ function safeJoin(baseDir, relPath) {
   return full;
 }
 
-// v-lite R3 §[REQ 1]: 전화번호 등 입력값 원문을 trace/대본에 남기지 않는다.
-// 숫자 → '0' (자릿수 유지) · 공백·하이픈 등 포맷은 유지.
-function _scrubValue(v) {
-  if (v == null) return v;
-  const s = String(v);
-  // 숫자가 하나도 없으면 그대로 둠 (버튼 라벨 등).
-  if (!/\d/.test(s)) return s;
-  return s.replace(/\d/g, '0');
-}
-function scrubTraceForApproval(trace) {
-  const warnings = [];
-  const out = [];
-  if (!Array.isArray(trace)) return { trace: out, warnings };
-  for (let i = 0; i < trace.length; i++) {
-    const s = trace[i] ?? {};
-    const n = s.n ?? (i + 1);
-    const kept = {
-      n,
-      app: s.app ?? null,
-      kind: s.kind ?? 'click',
-      selector: s.selector ?? null,
-      testid: s.testid ?? null,
-      name: s.name ?? null,
-      value: _scrubValue(s.value),
-      screen: s.screen ?? null,
-    };
-    if (!kept.testid) warnings.push(`step #${n} 미매핑 (testid 없음) — 대본에 '미매핑 — 수동 확인' 주석`);
-    out.push(kept);
-  }
-  return { trace: out, warnings };
+// M3-1213-C: 걸은 순서는 다시 걸을 수 있게 입력값(금액 · 수량)을 남기고 개인정보만 가린다.
+//   어느 화면이 번호 입력인지는 앱 설정의 private_inputs — 규칙은 core/replay/material.mjs.
+const PRIVATE_RULES = CONFIG.private_inputs ?? null;
+// 가린 칸에 친 숫자가 화면 글 · 흐름 글 · 메모에 또 있으면 거기서도 지운다 (M3-1213-E).
+const scrubTrace = (trace) => hideTyped(scrubSteps(trace, PRIVATE_RULES), typedSecrets(trace, PRIVATE_RULES));
+function scrubBody(body) {
+  if (!body || typeof body !== 'object') return body;
+  const rest = hideTyped(scrubJson({ ...body, trace: undefined }), typedSecrets(body.trace, PRIVATE_RULES));
+  return { ...rest, at: body.at, trace: Array.isArray(body.trace) ? scrubTrace(body.trace) : body.trace };
 }
 
-// M3-1212-E: 실패 케이스의 걸은 순서 — 다시 걸을 수 있게 입력값을 남기되 개인정보·비밀번호는 가린다.
-//   승인 기록은 숫자를 전부 0 으로 바꾸지만, 실패 재현에는 수량·금액이 필요하다.
-const PRIVATE_FIELD = /pin|passw|phone|email|tel\b|otp|secret/i;
-function scrubTraceForFailure(trace) {
-  return (Array.isArray(trace) ? trace : []).map((s, i) => {
-    const v = s?.value == null ? null : String(s.value);
-    const hide = v != null && (PRIVATE_FIELD.test([s.testid, s.selector, s.label, s.name].join(' ')) || v.includes('@') || (v.match(/\d/g) ?? []).length >= 8);
-    return {
-      n: s?.n ?? i + 1, app: s?.app ?? null, kind: s?.kind ?? 'click', selector: s?.selector ?? null, testid: s?.testid ?? null,
-      label: s?.label ?? null, name: s?.name ?? null, value: hide ? '•••' : v, ...(hide ? { value_hidden: true } : {}), screen: s?.screen ?? null,
-    };
-  });
+// 재생 재료 중 서버가 아는 것: 시드 지문 · 지역 · 통화 · 계산대 · 로그인. 선언(replay)이 없는 앱은 null.
+async function replayStart() {
+  const decl = CONFIG.replay;
+  if (!decl) return null;
+  const boot = (BOOTSTRAP_FILE && safeReadJson(BOOTSTRAP_FILE)) || {};
+  const ask = async ({ path: p, query }) => {
+    let missing = false;
+    const fill = (t) => t.replace(/\$\{([\w.]+)\}/g, (_, k) => { const v = pickPath(boot, k); if (v == null) missing = true; return v ?? ''; });
+    const q = Object.fromEntries(Object.entries(query ?? {}).map(([k, v]) => [k, fill(v)]));
+    const url = fill(p);
+    if (missing) return null;
+    const r = await rawProxy.forward({ method: 'GET', path: url, query: q });
+    try { return r.status === 200 ? JSON.parse(r.body.toString('utf8')) : null; } catch { return null; }
+  };
+  const [data, region, register] = await Promise.all([ask(decl.data), ask(decl.region), ask(decl.register)]);
+  const source = boot.data_source?.mode ?? null;
+  const devCopy = source === 'devdb_copy';
+  const items = data?.[decl.data.list];
+  const open = register?.[decl.register.list];
+  return {
+    seed: {
+      source, dev_db_copy: devCopy,
+      files: devCopy ? null : decl.seed_files, files_sha256: devCopy ? null : filesFingerprint(APP_DIR, decl.seed_files),
+      data_sha256: dataFingerprint(items, decl.data.fields), data_count: items?.length ?? 0,
+    },
+    start: {
+      region: pickPath(region, decl.region.name) ?? null, currency: pickPath(region, decl.region.currency) ?? null,
+      register: Array.isArray(open) ? (open.length ? 'open' : 'closed') : null,
+      login: Object.fromEntries(SELECTED_LANES.map((id) => [id, buildBootstrapScript(id) ? 'signed_in' : 'signed_out'])),
+    },
+  };
+}
+
+// 승인할 때 셸이 보낸 것(시작 상태 · 손님 화면)으로 재료를 묶는다. 선언이 없는 앱은 null = "재생 불가"로 읽힌다.
+function replayOf(sent, steps) {
+  if (!CONFIG.replay) return null;
+  const typed = steps.filter((s) => s.private === 'phone');
+  const seen = sent?.customer_seen ?? null;
+  const answer = sent?.customer_answer ?? null;
+  return {
+    schema: 1, seed: sent?.start?.seed ?? null, start: sent?.start?.start ?? null,
+    customer: typed.length || seen ? { state: seen ?? answer, by: seen ? 'screen' : answer ? 'person' : null } : { state: 'none' },
+    private_slots: steps.reduce((all, s) => (s.private ? { ...all, [s.private]: (all[s.private] ?? 0) + 1 } : all), {}),
+    fake_phone: CONFIG.replay.fake_phone ?? null,
+  };
 }
 
 // 말풍선 종류 · 정답 · 제안 여부. 옛 말풍선(kind 없음)은 틀림으로 읽는다.
@@ -637,6 +650,34 @@ function inferPathName(steps, fallback) {
   return `${first} → ${last}`;
 }
 
+// 승인한 경로의 id 는 걸은 내용에서 정해진다(walkPathId). 셸은 모델 경로 id 만 알므로 그 이름으로 물으면
+// 같은 모델 경로에서 가장 최근에 승인한 정답지를 준다.
+function latestExpected(id) {
+  for (const row of channelListPaths().approved) {
+    if (row.id !== id && channelLoadPathRecord('path', row.id)?.meta.model_path_id !== id) continue;
+    const expected = channelLoadExpected(row.id);
+    if (expected) return expected;
+  }
+  return channelLoadExpected(id);
+}
+
+// 금액 칸인지(value_type)는 앱의 후보 목록이 안다 — 대본이 판정과 같은 규칙으로 견주도록 정답 값에 적어 둔다.
+function withValueTypes(expected) {
+  const types = Object.fromEntries((safeReadJson(path.join(APP_DIR, 'expected-candidates.json'))?.candidates ?? []).map((c) => [c.key, c.value_type]));
+  return {
+    ...expected,
+    steps: (expected.steps ?? []).map((s) => ({ ...s, values: (s.values ?? []).map((v) => (types[v.key] ? { ...v, value_type: types[v.key] } : v)) })),
+  };
+}
+
+const APPROVED_SPEC_DIR = path.resolve(REPO_ROOT, 'sim/verify/approved');
+function writeApprovedSpec(pathId, text) {
+  fs.mkdirSync(APPROVED_SPEC_DIR, { recursive: true });
+  const fp = path.join(APPROVED_SPEC_DIR, pathId + '.spec.mjs');
+  fs.writeFileSync(fp, text);
+  return fp;
+}
+
 // ── HTTP ─────────────────────────────────────────────────────────────────────
 const server = http.createServer(async (req, res) => {
   const rawUrl = req.url ?? '/';
@@ -805,7 +846,7 @@ const server = http.createServer(async (req, res) => {
         if (!f.endsWith('.json')) continue;
         const data = safeReadJson(path.join(approvalsDir, f));
         if (!data || !data.pathId || !Array.isArray(data.trace)) continue;
-        if (SIM_CHANNEL_ON && channelIsFailedPath(data.pathId)) continue; // 실패로 되돌린 경로는 비교 기준이 아니다
+        if (SIM_CHANNEL_ON && channelIsFailedPath(data.walkId ?? data.pathId)) continue; // 실패로 되돌린 경로는 비교 기준이 아니다
         // 파일명 = ISO 타임스탬프 → 오름차순 sort → 마지막이 최신.
         approvedTraces[data.pathId] = data.trace
           .map(s => ({ app: s.app, testid: s.testid }))
@@ -959,7 +1000,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (method === 'POST' && urlPath === '/sim/inbox') {
-    const body = await readBody(req);
+    const body = scrubBody(await readBody(req));
     const iso = new Date().toISOString().replace(/[:.]/g, '-');
     const fp = path.join(INBOX_DIR, iso + '.json');
     // 기존 sim-inbox 쓰기 유지 (회귀 방지)
@@ -1019,6 +1060,12 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(resp));
     return;
   }
+  // M3-1213-C: 경로의 첫 단계에서 셸이 묻는다 — 어떤 데이터 · 어떤 상태에서 걷기 시작했는지.
+  if (method === 'GET' && urlPath === '/sim/replay-start') {
+    sendJson(res, 200, { ok: true, start: await replayStart() });
+    return;
+  }
+
   if (method === 'POST' && urlPath === '/sim/approvals') {
     // M0-1207-P §D: 토큰 필수.
     if (!_tokenOk(req)) { _reject403(res); return; }
@@ -1034,113 +1081,129 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: false, error: 'bubbles_present', note: '틀림 말풍선이나 안 보낸 말풍선이 있는 경로는 통과로 끝낼 수 없어요' }));
       return;
     }
-    // v-lite R3 §[REQ 1]: scrub 된 trace 를 저장 + Playwright 대본 생성.
     const rawTrace = Array.isArray(body?.trace) ? body.trace : [];
-    const { trace: scrubbedTrace, warnings } = scrubTraceForApproval(rawTrace);
-    const iso = new Date().toISOString().replace(/[:.]/g, '-');
-    const fp = path.join(INBOX_DIR, 'approvals', iso + '.json');
-    // 저장할 때도 scrub 된 trace 로 — 입력값 원문 디스크 남기지 않음.
-    const scrubbedBody = { ...(body ?? {}), trace: scrubbedTrace };
-    fs.writeFileSync(fp, JSON.stringify(scrubbedBody, null, 2));
+    const scrubbedTrace = scrubTrace(rawTrace);
+    const warnings = scrubbedTrace.filter((s) => !s.testid).map((s) => `step #${s.n} testid 없음 — 대본은 selector 로 찾는다`);
+    const modelPathId = typeof body?.pathId === 'string' ? body.pathId : null;
+    const pathId = walkPathId(scrubbedTrace);
+    const approvedAt = body?.at ?? new Date().toISOString();
 
-    let specResult = null;
-    const pathId = (body && typeof body.pathId === 'string') ? body.pathId : 'unknown';
-    const safePathId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    // M3-1212-J: 대본을 먼저 만들어 본다. 걸은 단계나 정답 값이 하나라도 안 옮겨지면 아무것도 저장하지 않고 거절한다.
+    let expected, script;
+    const replay = replayOf(body?.replay, scrubbedTrace);
     try {
-      const pathDir = path.join(INBOX_DIR, safePathId);
-      fs.mkdirSync(pathDir, { recursive: true });
-      const jsonlPath = path.join(pathDir, 'trace.jsonl');
-      fs.writeFileSync(
-        jsonlPath,
-        scrubbedTrace.map(s => JSON.stringify(s)).join('\n') + (scrubbedTrace.length > 0 ? '\n' : '')
-      );
-      const summary = {
-        path_id: pathId,
-        approved_at: body?.at ?? new Date().toISOString(),
-        version: body?.version ?? null,
-        step_count: scrubbedTrace.length,
-        unmapped_step_count: scrubbedTrace.filter(s => !s.testid).length,
-        warnings,
-        approval_file: fp,
-      };
-      const summaryPath = path.join(pathDir, 'summary.json');
-      fs.writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
-      const approvedOutDir = path.resolve(REPO_ROOT, 'sim/verify/approved');
-      specResult = await generateApprovedSpec({
-        pathId,
-        tracePath: jsonlPath,
-        outDir: approvedOutDir,
-        approvedAt: summary.approved_at,
-        port: PORT,
-      });
+      if (!body?.expectedValues || typeof body.expectedValues !== 'object') throw new Error('정답 값이 같이 오지 않음');
+      expected = { ...withValueTypes(scrubExpected(body.expectedValues, typedSecrets(rawTrace, PRIVATE_RULES))), path_id: pathId };
+      if (replay) {
+        // 승인할 때 떠 있던 오류 문구 — 다시 걸을 때 여기 없는 오류가 뜨면 빨강이다.
+        expected.alerts = [...new Map((body.replay?.alerts ?? []).map((a) => [a.app + a.text, hideTyped(scrubJson({ app: a.app, text: a.text }), typedSecrets(rawTrace, PRIVATE_RULES))])).values()];
+        const paths = Object.fromEntries(rawTrace.map((s, i) => [s?.n ?? i + 1, s?.path]));
+        const waits = scrubbedTrace.map((_, i) => waitsFor(scrubbedTrace, i, { paths, after: body.replay?.screens_after, expected }));
+        scrubbedTrace.forEach((s, i) => { s.wait_for = waits[i]; });
+        const gaps = replayGaps({ replay, steps: scrubbedTrace });
+        if (gaps.length) {
+          sendJson(res, 400, {
+            ok: false, error: 'replay_incomplete', gaps, ask_customer: !replay.customer.state && !scrubbedTrace.some((s) => s.lookup),
+            note: '나중에 다시 걸을 재료가 빠져 저장하지 않았어요 — ' + gaps.join(' · '),
+          });
+          return;
+        }
+      }
+      script = buildCheckedScript({ walked: rawTrace.length, pathId, approvedAt, steps: scrubbedTrace, expected, replay, port: PORT });
+      if (hasPhone(JSON.stringify([scrubbedTrace, expected, replay]) + script.text)) throw new Error('기록에 전화번호처럼 보이는 숫자가 남아 있음');
     } catch (e) {
-      console.warn('[serve] approval spec generate failed:', e?.message || e);
+      sendJson(res, 400, { ok: false, error: 'script_mismatch', note: '대본을 만들 수 없어 저장하지 않았어요 — ' + (e?.message || e) });
+      return;
     }
 
-    // ── 채널 저장소에 경로 기록 (M0-1207-C) ────────────────────────────────
+    // 같은 길을 다시 승인하는데 확인하는 값이 줄면 한 번 묻는다 — 조용히 헐거워지지 않게.
+    const before = SIM_CHANNEL_ON && !channelIsFailedPath(pathId) ? channelLoadExpected(pathId) : null;
+    const had = before ? countDistinct(before) : 0;
+    const now = countDistinct(expected);
+    if (now < had && body.confirm_values !== now) {
+      sendJson(res, 409, { ok: false, error: 'fewer_values', values: now, note: `저번 승인보다 확인하는 값이 줄어요 (${had}가지 → ${now}가지). 그래도 승인하려면 한 번 더 눌러 주세요` });
+      return;
+    }
+
+    const pathDir = path.join(INBOX_DIR, pathId);
+    fs.mkdirSync(pathDir, { recursive: true });
+    fs.writeFileSync(path.join(pathDir, 'trace.jsonl'), scrubbedTrace.map((s) => JSON.stringify(s) + '\n').join(''));
+    fs.writeFileSync(path.join(pathDir, 'expected.json'), JSON.stringify(expected, null, 2));
+    const specPath = writeApprovedSpec(pathId, script.text);
+
+    // ── 채널 저장소에 경로 · 정답 값 기록 (M0-1207-C) ──────────────────────
     let channelResult = { pushed: null };
+    let expectedResult = { pushed: null };
     if (SIM_CHANNEL_ON) {
+      const versions = getVersionShas();
       try {
-        const approvedAt = body?.at ?? new Date().toISOString();
-        const versions = getVersionShas();
-        const specContent = specResult?.specPath && fs.existsSync(specResult.specPath)
-          ? fs.readFileSync(specResult.specPath, 'utf8')
-          : '';
-        const pathJson = {
-          id: pathId,
-          name: inferPathName(scrubbedTrace, pathId),
-          status: 'approved',
-          approved_at: approvedAt,
-          version: versions,
-          step_count: scrubbedTrace.length,
-          flow: typeof body?.flow === 'string' ? body.flow.slice(0, 300) : null,
-          bubble_ids: (Array.isArray(body?.bubbles) ? body.bubbles : []).map((b) => b?.channel_id).filter(Boolean),
-        };
-        const approvalEntry = { at: approvedAt, kind: 'final', code: versions };
         channelResult = await channelSavePath({
           pathId,
-          pathJson,
+          pathJson: {
+            id: pathId,
+            model_path_id: modelPathId,
+            name: inferPathName(scrubbedTrace, pathId),
+            status: 'approved',
+            approved_at: approvedAt,
+            version: versions,
+            step_count: scrubbedTrace.length,
+            replay,
+            flow: typeof body.flow === 'string' ? scrubBody(body).flow.slice(0, 300) : null,
+            bubble_ids: (Array.isArray(body.bubbles) ? body.bubbles : []).map((b) => b?.channel_id).filter(Boolean),
+          },
           traceSteps: scrubbedTrace,
-          specContent,
-          approvalEntry,
+          specContent: script.text,
+          approvalEntry: { at: approvedAt, kind: 'final', code: versions },
         });
+        expectedResult = await channelSaveExpected({ pathId, expected });
       } catch (e) {
-        console.warn('[serve] channelSavePath 오류:', e?.message || e);
-        channelResult = { pushed: false, error: String(e?.message || e) };
+        console.warn('[serve] 정답지 저장 오류:', e?.message || e);
       }
-      if (channelResult.pushed === false) {
-        console.warn('[serve] channel path push:false — 로컬 보존');
+      // 못 올린 것(push 대기)은 괜찮지만, 저장소에 빠짐없이 적혔는지는 다시 읽어 확인한다.
+      const saved = channelLoadPathRecord('path', pathId);
+      const savedExpected = channelLoadExpected(pathId);
+      if (saved?.meta.approved_at !== approvedAt || saved.trace.length !== script.counts.steps
+        || (replay && replayGaps({ replay: saved.meta.replay, steps: saved.trace }).length > 0)
+        || savedExpected?.locked_at !== expected.locked_at || countExpected(savedExpected) !== script.counts.checks) {
+        const why = channelResult.error ?? expectedResult.error ?? '저장된 내용이 걸은 것과 다름';
+        sendJson(res, 500, { ok: false, error: 'save_incomplete', note: '저장소에 정답지가 다 적히지 않았어요 — 다시 눌러 주세요 (' + why + ')' });
+        return;
       }
+      if (channelResult.pushed === false) console.warn('[serve] channel path push:false — 로컬 보존');
     }
 
-    // expected 저장 (body.expectedValues 있으면)
-    let expectedResult = null;
-    if (SIM_CHANNEL_ON && body && body.expectedValues && typeof body.expectedValues === 'object') {
-      try {
-        expectedResult = await channelSaveExpected({ pathId, expected: body.expectedValues });
-      } catch (e) {
-        console.warn('[serve] channelSaveExpected 오류:', e?.message || e);
-        expectedResult = { pushed: false, error: String(e?.message || e) };
-      }
-    }
+    // 승인 기록은 저장이 끝난 뒤에만 남긴다 — 경로 비교 기준(approved_traces)이 이 파일을 읽는다.
+    const fp = path.join(INBOX_DIR, 'approvals', new Date().toISOString().replace(/[:.]/g, '-') + '.json');
+    fs.writeFileSync(fp, JSON.stringify({ ...scrubBody(body), walkId: pathId, trace: scrubbedTrace, expectedValues: expected, replay }, null, 2));
+    fs.writeFileSync(path.join(pathDir, 'summary.json'), JSON.stringify({
+      path_id: pathId,
+      model_path_id: modelPathId,
+      approved_at: approvedAt,
+      version: body.version ?? null,
+      step_count: scrubbedTrace.length,
+      check_count: script.counts.checks,
+      unmapped_step_count: scrubbedTrace.filter((s) => !s.testid).length,
+      warnings,
+      approval_file: fp,
+    }, null, 2));
 
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({
+    sendJson(res, 200, {
       ok: true,
       file: fp,
       path_id: pathId,
       step_count: scrubbedTrace.length,
-      spec_path: specResult?.specPath ?? null,
+      script: script.counts,
+      spec_path: specPath,
       channel_saved: channelResult.pushed,
-      expected_saved: expectedResult?.pushed ?? null,
-    }));
+      expected_saved: expectedResult.pushed,
+    });
     return;
   }
   // M3-1212-E: 실패로 종료 → 실패 케이스 저장. 정답지(paths/·expected)에는 쓰지 않는다.
   if (method === 'POST' && urlPath === '/sim/failures') {
     if (!_tokenOk(req)) { _reject403(res); return; }
-    const body = await readBody(req);
-    const trace = scrubTraceForFailure(body?.trace);
+    const body = scrubBody(await readBody(req)); // 실패 저장은 거절할 수 없으니 모르는 칸은 가리고 저장한다
+    const trace = body?.trace ?? [];
     const bubbles = (Array.isArray(body?.bubbles) ? body.bubbles : []).map((b) => ({ ...b, ...bubbleIntent(b) }));
     if (trace.length === 0 || !bubbles.some((b) => b.kind !== 'tool')) {
       sendJson(res, 400, { ok: false, error: '틀린 곳을 짚은 말풍선이 있어야 실패로 저장할 수 있어요' });
@@ -1201,7 +1264,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: false, error: 'pathId required' }));
       return;
     }
-    const data = channelLoadExpected(pathIdRaw);
+    const data = latestExpected(pathIdRaw);
     if (!data) {
       res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ ok: false, error: 'not_found' }));
@@ -1223,10 +1286,28 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const body = await readBody(req);
-    const next = (body && typeof body === 'object') ? body : {};
+    const next = withValueTypes(scrubExpected((body && typeof body === 'object') ? body : {}));
+    // 정답 값이 바뀌면 대본도 같이 바꾼다 — 옛 값을 검사하는 대본이 남지 않게.
+    const record = SIM_CHANNEL_ON ? channelLoadPathRecord('path', pathIdRaw) : null;
+    let script = null;
+    if (record && record.meta.status !== 'failed') {
+      try {
+        script = buildCheckedScript({ pathId: pathIdRaw, approvedAt: record.meta.approved_at, steps: record.trace, expected: next, replay: record.meta.replay, port: PORT });
+      } catch (e) {
+        sendJson(res, 400, { ok: false, error: 'script_mismatch', note: '대본을 만들 수 없어 저장하지 않았어요 — ' + (e?.message || e) });
+        return;
+      }
+    }
     let bumpResult;
     try {
       bumpResult = await channelBumpExpected(pathIdRaw, next);
+      if (script) {
+        writeApprovedSpec(pathIdRaw, script.text);
+        await channelSavePath({
+          pathId: pathIdRaw, pathJson: record.meta, traceSteps: record.trace, specContent: script.text,
+          approvalEntry: { at: new Date().toISOString(), kind: 'script_rebuilt', expected_version: bumpResult.to },
+        });
+      }
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({ ok: false, error: String(e?.message || e) }));
@@ -1573,8 +1654,11 @@ server.listen(PORT, HOST, () => {
 
   if (SIM_CHANNEL_ON) {
     // M0-1207-C: 채널 저장소에서 approved specs 복원 (로컬 캐시 → 정본 = channel)
-    const approvedOutDir = path.resolve(REPO_ROOT, 'sim/verify/approved');
-    channelLoadApprovedSpecs(approvedOutDir).then(r => {
+    channelLoadApprovedSpecs(APPROVED_SPEC_DIR).then(r => {
+      // 승인했다가 실패로 되돌린 경로의 대본이 이 컴퓨터에 남아 있으면 치운다 — 오답지는 대본이 아니다.
+      for (const row of channelListPaths().failed) {
+        if (row.kind === 'path') fs.rmSync(path.join(APPROVED_SPEC_DIR, row.id + '.spec.mjs'), { force: true });
+      }
       if (r.count > 0) console.log(`[serve] channel: approved spec ${r.count}개 복원`);
     }).catch(e => {
       console.warn('[serve] channel: approved spec 복원 실패 —', e?.message || e);

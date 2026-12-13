@@ -2,7 +2,7 @@
 // 사전: 같은 storeport 에 설계심 2개 — SIM_PORT = 대역 켬 · SIM_OFF_PORT = SIM_QR_STANDIN=off (둘 다 Xendit 키 없음).
 //   승인·보내기가 채널에 쓰므로 반드시 시험용 SIM_CHANNEL_REPO/DIR · SIM_STORE_DIR · SIM_INBOX 로 띄울 것.
 //   채널은 매번 빈 저장소로 — 첫 승인(비교할 기준 없음)부터 검사한다.
-// 실행: SIM_PORT=<켬> SIM_OFF_PORT=<끔> npx playwright test -c scripts/__tests__/sim-approval
+// 실행: npx playwright test -c scripts/__tests__/sim-approval (스스로 새 DB 로 한 벌 띄운다) · 떠 있는 것에 돌리려면 SIM_PORT=<켬> SIM_OFF_PORT=<끔> npx playwright test -c scripts/__tests__/sim-approval
 // 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 import { test, expect } from '@playwright/test';
 
@@ -62,7 +62,24 @@ async function approve(page) {
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
 }
 
+async function payByQris(page) {
+  await open(page, ON);
+  await toQris();
+  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  await page.waitForTimeout(3500);
+  await pos.getByTestId('qris-simulate-btn').click();
+  await expect(cd.getByTestId('payment-complete-method')).toContainText(/QRIS/);
+}
+
+// 앞 시험이 안 낸 QR 이 손님 화면에 남아 있으면 그 값까지 정답에 섞인다(검사 수가 걸을 때마다 달라진다) — 한 번 결제해 비운다.
+async function clearLeftover(page) {
+  await open(page, ON);
+  if (await cd.getByTestId('qris-amount').isVisible()) { await payByQris(page); await page.waitForTimeout(3000); }
+}
+
 test('크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 확인 → 같은 경로 두 번째는 [전체 승인] 한 번', async ({ page }) => {
+  test.setTimeout(180_000);
+  await clearLeftover(page);
   await open(page, ON);
   await toQris();
   await expect(cd.getByTestId('qris-amount')).toBeVisible();
@@ -102,6 +119,63 @@ test('크루아상 → QRIS → 완료: 예외 0 · 첫 승인은 값을 펼쳐 
   await expect(tid(page, 'ap-auto')).toContainText('저번 승인과도 비교함');
   await expect(tid(page, 'ap-approve')).toHaveText('전체 승인');
   await approve(page);
+});
+
+// 빠뜨린 것을 서버가 알아채면 그 이유가 팝업에 글로 보여야 한다.
+test('빠뜨린 채 승인하면 팝업에 이유가 보인다 · 다 보내면 단계 수와 검사 수 · 확인하는 값이 줄면 한 번 묻는다', async ({ page }) => {
+  test.setTimeout(180_000);
+  await clearLeftover(page);
+  await payByQris(page);
+  await finishAndOpenPanel(page);
+  await expect(tid(page, 'ap-ex')).toHaveCount(0);
+
+  // 화면은 그대로 두고 보내는 내용만 바꾼다 — 답은 진짜 서버가 한다.
+  let change = () => {};
+  let sent, reply;
+  await page.route('**/sim/approvals', async (route) => {
+    sent = route.request().postDataJSON();
+    change(sent);
+    const res = await route.fetch({ postData: JSON.stringify(sent) });
+    reply = { status: res.status(), ...(await res.json()) };
+    await route.fulfill({ response: res });
+  });
+  const toast = tid(page, 'ap-toast');
+  for (const [name, how, why] of [
+    ['last-step', (b) => { b.trace.pop(); }, /^승인 실패: 대본을 만들 수 없어 저장하지 않았어요 — 정답 값이 걷지 않은 단계에 붙어 있음 — \d+단계$/],
+    ['third-step', (b) => { b.trace.splice(2, 1); }, /^승인 실패: 대본을 만들 수 없어 저장하지 않았어요 — 걸은 순서가 끊김 — 3번째 줄이 4단계$/],
+    ['no-answers', (b) => { delete b.expectedValues; }, /^승인 실패: 대본을 만들 수 없어 저장하지 않았어요 — 정답 값이 같이 오지 않음$/],
+  ]) {
+    change = how;
+    await tid(page, 'ap-approve').click();
+    await expect(toast, name).toHaveText(why);
+    expect([reply.status, reply.ok]).toEqual([400, false]);
+    await shot(page, 'reject-' + name);
+  }
+
+  // 200 인데 답이 깨졌으면 "승인됨"이 아니다.
+  await page.route('**/sim/approvals', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":tr' }), { times: 1 });
+  await tid(page, 'ap-approve').click();
+  await expect(toast).toHaveText('승인 실패: 서버 답이 깨져서 저장됐는지 알 수 없어요');
+
+  change = () => {};
+  await tid(page, 'ap-approve').click();
+  await expect(tid(page, 'path-toast')).toContainText(/^승인됨 · 대본 단계 \d+ · 검사 \d+개/);
+  const count = (b) => b.expectedValues.steps.reduce((n, x) => n + x.values.length, 0);
+  const steps = sent.trace.length, checks = count(sent);
+  await expect(tid(page, 'path-toast')).toContainText(`대본 단계 ${steps} · 검사 ${checks}개`);
+  await shot(page, 'approved-counts');
+
+  // 같은 길을 다시 — 단계마다 하나만 남기고 정답 값이 빠지면 먼저 묻고, 한 번 더 누르면 저장한다.
+  await payByQris(page);
+  await finishAndOpenPanel(page);
+  change = (b) => { for (const x of b.expectedValues.steps) x.values.length = 1; };
+  await tid(page, 'ap-approve').click();
+  await expect(toast).toHaveText(/^저번 승인보다 확인하는 값이 줄어요 \(\d+가지 → \d+가지\)\. 그래도 승인하려면 한 번 더 눌러 주세요$/);
+  expect(reply).toMatchObject({ status: 409, ok: false });
+  await shot(page, 'fewer-values');
+  await tid(page, 'ap-approve').click();
+  await expect(tid(page, 'path-toast')).toContainText(`대본 단계 ${steps} · 검사 ${count(sent)}개`);
+  expect(count(sent)).toBeLessThan(checks);
 });
 
 test('B1: POS 금액이 사라진 뒤 손님 화면에 다른 금액 → "비교 못 함" 예외 1건 + 사진 2장', async ({ page }) => {

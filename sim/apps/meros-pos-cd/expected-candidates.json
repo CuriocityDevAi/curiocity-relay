@@ -55,6 +55,30 @@
       "value_type": "amount"
     },
     {
+      "key": "cd_qris_qr_svg",
+      "testid": "qris-qr-svg",
+      "app": "cd",
+      "label_ko": "손님 화면 QR 그림",
+      "assert_type": "visible",
+      "visible_with": "cd_qris_amount",
+      "no_chip": true
+    },
+    {
+      "key": "pos_cash_change",
+      "testid": "cash-change",
+      "app": "pos",
+      "label_ko": "거스름돈",
+      "assert_type": "exact",
+      "value_type": "amount"
+    },
+    {
+      "key": "pos_cart_customer_name",
+      "testid": "cart-customer-name",
+      "app": "pos",
+      "label_ko": "주문에 붙은 손님",
+      "assert_type": "exact"
+    },
+    {
       "key": "cd_payment_complete_method",
       "testid": "payment-complete-method",
       "app": "cd",
@@ -81,6 +105,14 @@
       "app": "pos",
       "label_ko": "영수증",
       "assert_type": "visible"
+    },
+    {
+      "key": "pos_receipt_totals",
+      "testid": "receipt-totals",
+      "app": "pos",
+      "label_ko": "영수증 합계",
+      "assert_type": "exact",
+      "no_chip": true
     }
   ],
   "match_groups": [
