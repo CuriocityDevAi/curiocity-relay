@@ -150,6 +150,7 @@ function renderSentBubbles() {
           b.text ? h('div', {}, b.text) : null,
           b.expected ? h('div', { class: 'sb-meta' }, '나와야 하는 값 · ' + b.expected) : null,
           renderAttachments(b.attachments),
+          ...underBubble(b, 'sent'),
         ]))),
   ]));
 }
@@ -224,6 +225,7 @@ function renderBubbleSidePanel(stepN) {
           ])
         : h('span', { style: 'font-size:14px' }, b.text),
       renderAttachments(b.attachments, b.sent ? null : (id) => removeAttachment(b.attachments, id)),
+      ...underBubble(b, 'side'),
     ]);
   });
   if (!rows.length) rows.push(h('div', { style: 'font-size:13px;color:#5E5E59' },
@@ -601,4 +603,52 @@ function renderScenarioNoRefHint() {
     'data-testid-scenario-no-ref-hint': 'no-ref-hint',
     role: 'status',
   }, '비교할 시나리오 경로가 아직 없습니다 — 시나리오 모드로 한 번 돌고 승인하면 다음부터 자동 비교됩니다');
+}
+
+// ─────────────────── 화면 끼우는 자리 (M3-1213-T) ───────────────────
+// reply.js · proposal.js · merge.js · library.js 가 registerPart 로 자기 화면을 올린다. 자리 이름과 쓰는 법 = plans/sim-flow2-contract.md 2절
+const SHELL_PARTS = [];
+const registerPart = (part) => { SHELL_PARTS.push(part); };
+
+// 자리 하나를 모든 화면에 묻는다. 한 화면이 고장 나도 걷기 · 종료 · 승인은 계속 돼야 한다.
+function askParts(slot, ...args) {
+  return SHELL_PARTS.filter((p) => p[slot]).map((p) => {
+    try { return p[slot](...args); } catch (e) { console.error('[shell] ' + p.id + '.' + slot + ' 실패', e); return null; }
+  });
+}
+const partNodes = (slot, ...args) => askParts(slot, ...args).flat().filter(Boolean);
+
+// 말풍선 한 장 밑. place = card(목록 카드) · side(옆 칸) · case(실패 팝업 · 다시 보기) · sent(보낸 말풍선)
+// 저장소 번호가 있는 말풍선만 — 답은 그 번호로 온다.
+function underBubble(b, place) {
+  const id = b.channel_id ?? (String(b.id).startsWith('BB-') ? b.id : null);
+  return id ? partNodes('underBubble', { id, bubble: b, place }) : [];
+}
+
+// ─────────────────── 오케가 올린 것 받아 오기 (M3-1213-T) ───────────────────
+const UPDATE_EVERY = 30_000;
+let _updateHead = null;   // 마지막으로 본 채널 판
+let _updateAsking = false;
+let _updateDraw = false;  // 글을 쓰는 중이라 미룬 다시 그리기
+async function checkUpdates() {
+  if (document.hidden || _updateAsking) return;
+  _updateAsking = true;
+  try {
+    const r = await getJson('/sim/updates');
+    if (r?.head && r.head !== _updateHead) {
+      const news = await Promise.all(SHELL_PARTS.filter((p) => p.refresh).map((p) => Promise.resolve().then(() => p.refresh()).catch((e) => {
+        console.error('[shell] ' + p.id + '.refresh 실패', e);
+        return 'again';
+      })));
+      if (!news.includes('again')) _updateHead = r.head; // 하나라도 못 읽었으면 다음에 다시
+      if (news.includes(true)) _updateDraw = true;
+    }
+    // 다시 그리면 쓰던 칸의 글자 조합이 끊긴다
+    if (_updateDraw && !['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)) { _updateDraw = false; render(); }
+  } finally { _updateAsking = false; }
+}
+function startUpdates() {
+  checkUpdates();
+  setInterval(checkUpdates, UPDATE_EVERY);
+  document.addEventListener('visibilitychange', checkUpdates);
 }

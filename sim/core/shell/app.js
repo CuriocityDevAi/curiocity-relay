@@ -458,7 +458,7 @@ function _mergeInputStep(msg) {
 function onUi(msg) {
   // M3-1212-B: 이름 붙일 수 없는 이벤트로 빈 단계("—")를 만들지 않는다.
   if (!msg.testid && !msg.label && msg.kind !== 'click') return;
-  if (isDeciding()) return;
+  if (isDeciding() || askParts('pausesWalk').some(Boolean)) return;
   const afterReload = resumeWalk();
   if (_mergeInputStep(msg)) return;
   // R057 · M0-1207-O: 화면이 바뀌면 선택 박스 즉시 해제.
@@ -1538,12 +1538,13 @@ function pinFocusBubbleStep(b) {
 // ─────────────────────────── 키보드 단축키 ─────────────────────────────────
 // 크게 보기·보낸 말풍선은 다시 그리면서 포커스가 root 밖으로 빠질 수 있어 문서에서 먼저 받는다.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || (!state.zoom && !state.sentBubbles && !state.failPanel && !state.pathList)) return;
-  e.stopPropagation();
+  if (e.key !== 'Escape') return;
   if (state.zoom) state.zoom = null;
-  else if (state.failPanel) { closeFailPanel(); return; }
-  else if (state.pathList) state.pathList = null;
-  else state.sentBubbles = null;
+  else if (state.failPanel) { e.stopPropagation(); closeFailPanel(); return; }
+  else if (SHELL_PARTS.some((p) => p.escape?.())) { /* 그 화면이 스스로 닫았다 */ }
+  else if (state.sentBubbles) state.sentBubbles = null;
+  else return;
+  e.stopPropagation();
   render();
 }, true);
 // 누른 버튼이 다시 그려지면 포커스가 body 로 빠진다 — root 가 아니라 문서에서 받는다.
@@ -1855,6 +1856,7 @@ function render() {
       ...buildBadges,
     ]),
     h('div', { class: 'hdr-right' }, [
+      ...partNodes('header'),
       h('button', {
         class: 'send-btn' + (sendOn ? ' on' : '') + (state.armed === 'send' ? ' ring-send' : '') + (state.sendState === 'sending' ? ' disabled' : ''),
         id: 'btn-send',
@@ -1900,6 +1902,7 @@ function render() {
   } else {
     slots.propBanner.replaceChildren();
   }
+  slots.propBanner.append(...partNodes('banner'));
 
   // M0-1201-A v3 + V-1 (M3-1202-D):
   //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 오케 요약 → 되돌리기 토스트.
@@ -1934,7 +1937,7 @@ function render() {
   }
   // M0-1207-G: 썸네일 크게 보기 라이트박스.
   const lightboxEl = (typeof renderBubbleLightbox === 'function') ? renderBubbleLightbox() : null;
-  slots.lightbox.replaceChildren(...[lightboxEl, renderSentBubbles(), renderFailPanel(), renderPathList(), renderZoom()].filter(Boolean));
+  slots.lightbox.replaceChildren(...[lightboxEl, renderSentBubbles(), renderFailPanel(), ...partNodes('overlay'), renderZoom()].filter(Boolean));
 
   // R066: 미매핑 카드 스택 (우하단 고정).
   const cardStackEl = renderUnmappedCardStack();
@@ -2096,6 +2099,7 @@ function renderFramesInto(slot) {
     if (!ref) continue;
     const body = ref.section.querySelector('.frame-body');
     if (!body) continue;
+    askParts('paintFrame', appId, body);
     const overlaySel = '.frame-status-overlay[data-overlay="' + appId + '"]';
     const existing = body.querySelector(overlaySel);
     if (state.laneLoading[appId]) {
@@ -2482,6 +2486,7 @@ window.addEventListener('resize', scheduleCrossLaneSVG, { passive: true });
 loadConfig().then(() => {
   // M0-1206-D §6-⑤: config · iframe mount · 초기 render 완료 후 사용자 입력 받기 시작.
   _markShellReady();
+  startUpdates();
 }).catch((e) => {
   // loadConfig 실패여도 오버레이는 걷어 사용자가 상황을 볼 수 있게 (에러 안내는 root 에).
   console.warn('[shell] loadConfig failed', e);

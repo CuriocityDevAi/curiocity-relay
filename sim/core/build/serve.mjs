@@ -37,6 +37,7 @@ import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
+import { handleRoute } from './routes/index.mjs';
 import {
   saveBubble as channelSaveBubble,
   listBubbles as channelListBubbles,
@@ -679,6 +680,12 @@ function writeApprovedSpec(pathId, text) {
 }
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────
+// build/routes/ 의 주소들이 쓰는 것.
+const ROUTE_CTX = {
+  inboxDir: INBOX_DIR, storeDir: STORE_DIR, channelOn: SIM_CHANNEL_ON, appId: APP_ID,
+  tokenOk: _tokenOk, reject403: _reject403, readBody, scrub: scrubBody, sendJson, sendAttachment, sendFile: serveFile,
+};
+
 const server = http.createServer(async (req, res) => {
   const rawUrl = req.url ?? '/';
   const [urlPath, qs] = rawUrl.split('?');
@@ -1245,17 +1252,8 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { ok: true, ...saved, file: fp });
     return;
   }
-  // M3-1212-E: 경로 목록 (정답지 / 오답지) 과 한 건 다시 보기.
-  if (method === 'GET' && urlPath === '/sim/paths') {
-    sendJson(res, 200, { ok: true, ...(SIM_CHANNEL_ON ? channelListPaths() : { approved: [], failed: [] }) });
-    return;
-  }
-  if (method === 'GET' && /^\/sim\/paths\/(path|case)\/[\w-]+$/.test(urlPath)) {
-    const [, , , kind, id] = urlPath.split('/');
-    const rec = SIM_CHANNEL_ON ? channelLoadPathRecord(kind, id) : null;
-    sendJson(res, rec ? 200 : 404, rec ? { ok: true, ...rec } : { ok: false, error: 'not_found' });
-    return;
-  }
+  // M3-1213-T: 화면별 주소 (경로 목록 · 응답 · 제안 · 합치기 · 받아 오기) 는 build/routes/ 의 주소표에.
+  if (await handleRoute({ req, res, method, urlPath, query }, ROUTE_CTX)) return;
   // GET /sim/expected/:pathId
   if (method === 'GET' && urlPath.startsWith('/sim/expected/')) {
     const pathIdRaw = urlPath.slice('/sim/expected/'.length).split('/')[0];
@@ -1571,8 +1569,8 @@ const server = http.createServer(async (req, res) => {
       if (_serveShellIndex(res, f)) return;
     } else if (f && serveFile(res, f)) return;
   }
-  // Shell JS assets — app.js + R-0 분할 파일(judge.js · state.js · renderer.js · ui.js · flow.js).
-  if (/^\/(?:app|judge|state|renderer|ui|flow)\.js$/.test(urlPath)) {
+  // 셸의 js · css — 루트(/)로 열면 ./app.js 가 /app.js 로 온다. 셸 폴더에 있는 파일만.
+  if (/^\/[a-z][a-z-]*\.(?:js|css)$/.test(urlPath)) {
     if (serveFile(res, path.join(OUT_DIR, 'shell', urlPath.slice(1)))) return;
   }
 

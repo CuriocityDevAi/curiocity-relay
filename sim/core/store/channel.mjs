@@ -146,9 +146,9 @@ function makeBubbleId() {
   return `BB-${y}${mo}${d}-${h}${mi}-${rand4()}`;
 }
 
-function git(args, cwd) {
+function git(args, cwd, opts = {}) {
   return new Promise(resolve => {
-    const proc = spawn('git', args, { cwd });
+    const proc = spawn('git', args, { cwd, ...opts });
     const out = [], err = [];
     proc.stdout?.on('data', d => out.push(d));
     proc.stderr?.on('data', d => err.push(d));
@@ -176,9 +176,12 @@ async function ensureClone() {
 // push 전에 pull --rebase 로 원격 앞선 커밋을 먼저 받는다. 말풍선·경로 파일은 id 별 새 파일이라
 // 충돌은 드물다. 충돌·원격 브랜치 없음 등으로 rebase 가 실패하면 abort 하고 그대로 push 를 시도
 // (실패 시 기존처럼 pending 으로 남고 flushPending 이 다음 기동 때 재전송).
-async function pullRebase() {
+async function currentBranch() {
   const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], CHANNEL_DIR);
-  const branch = br.code === 0 && br.stdout && br.stdout !== 'HEAD' ? br.stdout : 'main';
+  return br.code === 0 && br.stdout && br.stdout !== 'HEAD' ? br.stdout : 'main';
+}
+async function pullRebase() {
+  const branch = await currentBranch();
   const r = await git(['pull', '--rebase', '--autostash', '--quiet', 'origin', branch], CHANNEL_DIR);
   if (r.code !== 0) {
     // 이 pull 이 시작한 rebase 만 되돌린다(브랜치 끝 = 우리 커밋 포함 원래 상태로 · 커밋 유실 없음).
@@ -190,6 +193,34 @@ async function pullRebase() {
     return { ok: false, error: (r.stderr || r.stdout || 'pull --rebase failed').slice(0, 300) };
   }
   return { ok: true };
+}
+
+// 저장이 쓰는 origin/<브랜치> 와 다른 이름이라 받는 중에 저장해도 서로 막지 않는다.
+const UPDATES_REF = 'refs/sim-updates/latest';
+
+/**
+ * 원격에 새로 올라온 것을 받아 온다 (아무것도 올리지 않는다 · M3-1213-T).
+ * 네트워크(fetch)는 저장 줄 밖에서 하고, 파일을 바꾸는 순간만 줄을 선다 — 느린 네트워크가 저장을 막지 않게.
+ * @returns {Promise<{ok:boolean, head:string|null, error?:string}>} head 가 바뀌었으면 새것이 있다
+ */
+export async function pullLatest() {
+  if (!fs.existsSync(path.join(CHANNEL_DIR, '.git'))) return { ok: false, head: null, error: 'no clone' };
+  const head = async () => (await git(['rev-parse', '--verify', '-q', 'HEAD'], CHANNEL_DIR)).stdout || null;
+  const fetched = await git(['-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${await currentBranch()}:${UPDATES_REF}`], CHANNEL_DIR, { timeout: 20_000 });
+  if (fetched.code !== 0) return { ok: false, head: await head(), error: (fetched.stderr || 'fetch failed').slice(0, 300) };
+  const isNew = async () => (await git(['merge-base', '--is-ancestor', UPDATES_REF, 'HEAD'], CHANNEL_DIR)).code !== 0;
+  if (!(await isNew())) return { ok: true, head: await head() };
+  return enqueue(async () => {
+    if (!(await isNew())) return { ok: true, head: await head() }; // 기다리는 사이 저장이 먼저 받았다
+    // 먼저 맞춘다 — 안 맞추면 받은 커밋까지 "못 올린 우리 기록"으로 센다 (flushPending · recoverInterrupted)
+    await git(['update-ref', `refs/remotes/origin/${await currentBranch()}`, UPDATES_REF], CHANNEL_DIR);
+    const r = await git(['rebase', '--autostash', '--quiet', UPDATES_REF], CHANNEL_DIR); // 못 올린 우리 커밋은 그 위에 다시 얹는다
+    if (r.code !== 0) {
+      await recoverInterrupted();
+      return { ok: false, head: await head(), error: (r.stderr || r.stdout || 'rebase failed').slice(0, 300) };
+    }
+    return { ok: true, head: await head() };
+  });
 }
 
 async function tryPush() {
@@ -623,13 +654,36 @@ export async function saveBubble(bubbleRecord, files = []) {
   });
 }
 
+/** 채널 안의 자리. 시험 모드(SIM_CHANNEL_TEST)면 첫 폴더 밑 _test/ 로 간다 — bubbles · paths · fails 와 같은 규칙. */
+export const channelRel = (top, ...rest) => path.join(top, ...(isTestChannel() ? ['_test'] : []), ...rest);
+export const channelFile = (top, ...rest) => path.join(CHANNEL_DIR, channelRel(top, ...rest));
+
+/**
+ * 채널을 바꾸는 일 한 번 = 커밋 1개 (store/ 의 화면별 파일이 쓴다 · M3-1213-T).
+ * write 는 channelFile 로 파일을 쓰거나 지우고, 건드린 자리(channelRel)들을 돌려준다. 안 하기로 했으면 { refuse: '이유' }.
+ * @param {string} message 커밋 글
+ * @param {() => string[]|{refuse:string}|Promise<string[]|{refuse:string}>} write
+ * @returns {Promise<{ok:boolean, pushed:boolean, error?:string, note?:string}>} ok = 이 컴퓨터에 남음 · pushed = 오케에게 감
+ */
+export async function changeChannel(message, write) {
+  return enqueue(async () => {
+    if (!(await ensureClone())) return { ok: false, pushed: false, error: 'clone failed' };
+    const touched = await write();
+    if (!Array.isArray(touched)) return { ok: false, pushed: false, error: touched?.refuse ?? '바꾼 자리를 알려 주지 않음' };
+    const added = await git(['add', '-A', '--', ...touched], CHANNEL_DIR);
+    if (added.code !== 0) return { ok: false, pushed: false, error: added.stderr.slice(0, 300) };
+    const done = await commitAndPush(message);
+    return { ok: done.error !== 'commit failed', ...done };
+  });
+}
+
 // ─────────────────── M3-1212-E: 실패 케이스 · 경로 목록 ───────────────────
 const isTestChannel = () => (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
 const failsSubdir = () => (isTestChannel() ? path.join('fails', '_test') : 'fails');
 const pathsSubdir = () => (isTestChannel() ? path.join('paths', '_test') : 'paths');
 const SAFE_ID = /^[\w-]{1,80}$/;
 
-function readJson(abs) {
+export function readJson(abs) {
   try { return JSON.parse(fs.readFileSync(abs, 'utf8')); } catch { return null; }
 }
 function readTrace(abs) {

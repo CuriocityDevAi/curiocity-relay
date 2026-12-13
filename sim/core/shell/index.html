@@ -803,7 +803,7 @@
   .end-btn:disabled { opacity:0.45; cursor:not-allowed; }
   .end-note { font-size:12px; line-height:16px; height:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--flow-sub); }
   .end-note.on { color:var(--flow-wrong-fg); }
-  .fp-modal { width:680px; } .pl-modal { width:860px; }
+  .fp-modal { width:680px; }
   .fp-head { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--tl-box-border); }
   .fp-title { font-size:17px; font-weight:700; min-width:0; overflow-wrap:anywhere; }
   .fp-head .ap-close { margin-left:auto; }
@@ -828,16 +828,6 @@
   .fp-auto-sum { flex:1 1 0; min-width:0; color:var(--flow-sub); }
   .fp-radio { display:flex; gap:8px; align-items:center; }
   .fp-foot { display:flex; justify-content:flex-end; gap:10px; padding:12px 18px; border-top:1px solid var(--tl-box-border); }
-  .pl-tabs { display:flex; gap:6px; padding:10px 18px 0; }
-  .pl-tab { height:32px; padding:0 14px; border:1px solid var(--color-border); border-radius:8px; background:var(--surface); font-size:13px; }
-  .pl-tab.on { font-weight:700; background:var(--color-fg); color:var(--surface); border-color:var(--color-fg); }
-  .pl-row { flex:0 0 auto; display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:10px 12px; border:1px solid var(--tl-box-border); border-radius:8px; background:var(--surface); font-size:13px; }
-  .pl-row:hover { background:var(--tl-box-bg); }
-  .pl-flow { flex:1 1 0; min-width:0; font-weight:600; overflow-wrap:anywhere; }
-  .pl-meta { font-size:12px; color:var(--flow-sub); white-space:nowrap; }
-  .pl-state { font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
-  .pl-state.fail { background:var(--flow-wrong-bg); color:var(--flow-wrong-fg); } .pl-state.pass { background:var(--flow-want-bg); color:var(--flow-want); }
-  .pl-detail { display:flex; flex-direction:column; gap:12px; }
   .tl-box.has-bubble.has-wrong { border:2px solid var(--flow-wrong); } .tl-box.has-bubble.has-wrong .tl-box-head { background:var(--flow-wrong-bg); border-bottom-color:var(--flow-wrong); }
   .tl-box-bubble-badge.wrong { background:var(--flow-wrong); color:var(--surface); } .tl-box-bubble-badge.tool { background:var(--color-border); }
   .bc-kind { font-size:10.5px; font-weight:700; color:var(--flow-sub); } .bc-kind.wrong { color:var(--flow-wrong-fg); } .bc-kind.change { color:var(--flow-change); }
@@ -1223,6 +1213,10 @@
   .bc-lightbox-text { font-size:14px; color:var(--color-fg); }
   .bc-lightbox-close { align-self:flex-end; height:28px; padding:0 12px; border:1px solid var(--color-border); border-radius:7px; background:var(--surface); font-size:12px; cursor:pointer; }
 </style>
+<link rel="stylesheet" href="./reply.css">
+<link rel="stylesheet" href="./proposal.css">
+<link rel="stylesheet" href="./merge.css">
+<link rel="stylesheet" href="./library.css">
 </head>
 <body>
 <div id="root" class="shell-root" tabindex="0"></div>
@@ -1231,6 +1225,10 @@
 <script defer src="./renderer.js"></script>
 <script defer src="./ui.js"></script>
 <script defer src="./flow.js"></script>
+<script defer src="./reply.js"></script>
+<script defer src="./proposal.js"></script>
+<script defer src="./merge.js"></script>
+<script defer src="./library.js"></script>
 <script defer src="./app.js"></script>
 </body>
 </html>
