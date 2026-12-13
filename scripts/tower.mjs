@@ -71,6 +71,7 @@ import { buildDetail, buildExport, detailIds, writeExport } from './watch/tower-
 import { fetchExportFacts, readTypical } from './watch/export-facts.mjs';
 import { parseQueueText } from './watch/export-category.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
+import { toLatinKeys } from './watch/hangul-keys.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
 import {
@@ -3206,6 +3207,8 @@ if (_argv1 && (
     process.stdin.resume();
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', key => {
+      // M2-1213-AB: 한글 자판 상태의 단축키 — 검색 입력 칸에서는 변환하지 않는다
+      if (!_searchMode) key = toLatinKeys(key);
       // ── 상세 화면 모드 ─────────────────────────────────────────────────
       // M3-1207-I: applyDetailKey (detail-view.mjs) 를 통해 순수 함수로 처리
       if (_mainDetailActive) {
