@@ -118,6 +118,9 @@ test('읽기: 멈춘 틀린 값만 "멈춤"으로 적는다 — 요청이 안 �
     return [result.verdict, held, still, as_now];
   };
   expect(await see('wrong')).toEqual(['different', false, true, true]);
+  const asking = new Set(); // 앱이 서버에 계속 묻는다 — 한 번 멈춘 것을 봤으면 끝 순간에 묻는 중이어도 멈춘 값이다
+  setTimeout(() => asking.add('묻는 중'), 6_000);
+  expect(await see('wrong', asking)).toEqual(['different', false, true, true]);
   expect(await see('right')).toEqual(['same', true, true, false]);
   expect(await see('right', new Set(['안 끝난 요청']))).toEqual(['same', false, false, false]);
   expect((await see('moving')).slice(0, 3)).toEqual(['different', false, false]);

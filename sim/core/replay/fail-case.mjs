@@ -108,21 +108,22 @@ export async function look(page, sending, b) {
   // 그림(svg · img · canvas)에는 innerText 가 없거나 비어 있다 — 글자로 견주지 않고 그림이라고 적는다.
   const read = () => (target ? target.evaluateAll((els) => ({ texts: els.map((el) => String((/^(INPUT|TEXTAREA)$/.test(el.tagName) ? el.value : el.innerText ?? el.textContent) ?? '')), picture: els.some((el) => !(el instanceof HTMLElement) || /^(IMG|CANVAS|VIDEO)$/.test(el.tagName)) })) : { texts: [] });
   const until = Date.now() + WAIT_MS;
-  let last = null, since = Date.now(), quiet = Date.now(), held = false;
+  let last = null, since = Date.now(), quiet = Date.now(), calm = null, held = false;
   while (!held && Date.now() < until) {
     const { texts, picture } = await read(), now = JSON.stringify(texts);
     // 정답이 있으면 정답이, 없으면 무엇이든 STAY_MS 동안 그대로여야 한다. 보내는 중인 요청이 있으면 시간을 다시 잰다.
     const settled = sending.size === 0 && (b.want && !picture ? compareAmount(b.want, texts).verdict !== 'different' : now === last);
     if (!settled) since = Date.now();
     if (sending.size || now !== last) quiet = Date.now();
+    else if (Date.now() - quiet >= STAY_MS) calm = now; // 한 번이라도 멈춘 적이 있는 글 — 앱이 계속 서버에 묻고 있어 끝 순간만 보면 안 된다
     last = now;
     held = Date.now() - since >= STAY_MS;
     await sleep(100);
   }
-  const file = path.join(process.env.SIM_CASE_DIR, b.key), calm = Date.now() - quiet >= STAY_MS;
+  const file = path.join(process.env.SIM_CASE_DIR, b.key);
   await shoot(page, file + '.png', b.app);
   const seen = await read();
-  fs.writeFileSync(file + '.json', JSON.stringify(readingOf(b, seen, { held, still: calm && JSON.stringify(seen.texts) === last }))); // 사진을 찍은 뒤의 값 — 사진과 표가 다른 말을 하지 않게
+  fs.writeFileSync(file + '.json', JSON.stringify(readingOf(b, seen, { held, still: calm !== null && JSON.stringify(seen.texts) === calm }))); // 사진을 찍은 뒤의 값 — 사진과 표가 다른 말을 하지 않게
 }
 export const shootEnd = (page) => shoot(page, path.join(process.env.SIM_CASE_DIR, 'end.png'));
 
