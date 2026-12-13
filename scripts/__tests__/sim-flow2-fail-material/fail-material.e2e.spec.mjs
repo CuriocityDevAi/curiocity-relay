@@ -25,7 +25,14 @@ async function open(page) {
   pos = page.frameLocator('#frame-pos');
   cd = page.frameLocator('#frame-cd');
   await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').first().waitFor({ timeout: 60_000 });
-  await page.waitForTimeout(3000);
+  // 앞 시험의 손님이 번호를 묻는 화면에 남아 있으면 제품이 다음 결제를 막는다 — 조용할 때까지 비운다.
+  const leftovers = ['skip-button', 'continue-button', 'confirm-yes-button'].map((t) => cd.getByTestId(t));
+  for (let quiet = 0; quiet < 3;) {
+    quiet++;
+    for (const b of leftovers) if (await b.isVisible()) { await b.click(); quiet = 0; break; }
+    await page.waitForTimeout(1500);
+  }
+  await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0 }); window.render(); });
 }
 async function toCheckout() {
   await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first().click();
@@ -101,51 +108,6 @@ test('현금 길: 걷는 중에 바로 실패로 저장 → 재료가 전부 있
   expect((await failedRow(page, id)).replay_gaps).toEqual([]);
 });
 
-test('번호를 넣는 길: 번호가 글에도 사진에도 안 남는다 · 앱 화면은 그대로', async ({ page }) => {
-  await open(page);
-  // 찍는 도구가 실제로 받은 화면을 적어 둔다 — 이것이 사진의 글자다.
-  const frame = page.frames().find((f) => f.url().includes(CONFIG.apps[1].mountPath));
-  await frame.evaluate(() => {
-    const lib = window.htmlToImage;
-    window.__drawn = [];
-    window.htmlToImage = { ...lib, toJpeg: (node, o) => { window.__drawn.push(node.textContent); return lib.toJpeg(node, o); } };
-  });
-  await toCheckout();
-  await pos.getByTestId('checkout-pay-qris').click();
-  await pos.getByTestId('qris-generate-btn').click();
-  await expect(cd.getByTestId('qris-amount')).toBeVisible();
-  await page.waitForTimeout(3500);
-  await cd.getByTestId('qris-enter-phone-button').click();
-  for (const d of DIGITS) await cd.getByTestId('key-' + d).click();
-  await cd.getByTestId('ok-button').click();
-  await expect(cd.getByTestId('first-visit-panel')).toBeVisible();
-  await page.waitForTimeout(1200);
-  const bare = (t) => t.replace(/[\s().-]/g, '');
-  const before = await cd.getByTestId('first-visit-panel').innerText();
-  expect(bare(before), '이 화면에는 번호가 온전히 떠 있어야 시험이 뜻이 있다').toContain(DIGITS);
-  const seen = await frame.evaluate(() => window.__drawn.length);
-  await addBubble(page, cd.getByTestId('continue-button'), { text: '버튼이 작아', expected: '더 크게' });
-  expect(await cd.getByTestId('first-visit-panel').innerText()).toBe(before);
-  const drawn = await frame.evaluate((n) => window.__drawn.slice(n), seen);
-  expect(drawn.length).toBeGreaterThan(0);
-  for (const t of drawn) { expect(bare(t)).not.toContain(DIGITS.slice(2)); expect(t).toContain('•'); }
-  await expect.poll(() => page.evaluate(() => window.__shell_state__.bubbleShots[1]?.url)).toBeTruthy();
-  const id = await saveFail(page);
-  const { meta, steps } = readCase(id);
-  expect(meta.bubbles[0].photo).toBe(meta.bubbles[0].id + '.webp');
-  if (SHOTS) fs.copyFileSync(at('fails', id, meta.bubbles[0].photo), path.join(SHOTS, 'photo-first-visit.webp'));
-  expect(meta.replay).toMatchObject({ customer: { state: 'first_visit', by: 'screen' }, private_slots: { phone: 10 } });
-  expect(steps.filter((s) => s.private === 'phone')).toHaveLength(10);
-  expect((await failedRow(page, id)).replay_gaps).toEqual([]);
-  const texts = fs.readdirSync(CHANNEL, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && /\.jsonl?$/.test(d.name)).map((d) => path.join(d.parentPath, d.name));
-  expect(texts.length).toBeGreaterThan(2);
-  for (const f of texts) {
-    const text = fs.readFileSync(f, 'utf8');
-    expect(bare(text), f).not.toContain(DIGITS.slice(2));
-    expect(text, f).not.toMatch(/(?<!numpad-)key-\d/);
-  }
-});
-
 test('사진에서 가리는 글자: 나눠 쓴 번호 · 입력칸은 가리고 금액 · 주문 번호는 그대로', async ({ page }) => {
   await open(page);
   const out = await page.evaluate(() => {
@@ -198,4 +160,51 @@ test('옛 셸이 보낸 모양(재료 칸 없음) · 번호를 가렸는지 모�
   expect((await failedRow(page, 'FC-old')).replay_gaps).toEqual([expect.stringMatching(/^시작 상태를 저장하지 않은 옛 기록/)]);
   expect((await failedRow(page, 'old-path')).replay_gaps).toEqual([expect.stringMatching(/^승인했다가 실패로 되돌린 옛 기록/)]);
   for (const d of ['fails/FC-old', 'paths/old-path']) fs.rmSync(at(d), { recursive: true });
+});
+
+test('번호를 넣는 길: 번호가 글에도 사진에도 안 남는다 · 앱 화면은 그대로', async ({ page }) => {
+  await open(page);
+  // 찍는 도구가 실제로 받은 화면을 적어 둔다 — 이것이 사진의 글자다.
+  const frame = page.frames().find((f) => f.url().includes(CONFIG.apps[1].mountPath));
+  await frame.evaluate(() => {
+    const lib = window.htmlToImage;
+    window.__drawn = [];
+    window.htmlToImage = { ...lib, toJpeg: (node, o) => { window.__drawn.push(node.textContent); return lib.toJpeg(node, o); } };
+  });
+  await toCheckout();
+  await pos.getByTestId('checkout-pay-qris').click();
+  await pos.getByTestId('qris-generate-btn').click();
+  await expect(cd.getByTestId('qris-amount')).toBeVisible();
+  await page.waitForTimeout(3500);
+  await cd.getByTestId('qris-enter-phone-button').click();
+  for (const d of DIGITS) await cd.getByTestId('key-' + d).click();
+  const bare = (t) => t.replace(/[\s().-]/g, '');
+  const screen = () => cd.locator('body').innerText();
+  await page.waitForTimeout(800);
+  const before = await screen();
+  expect(bare(before), '이 화면에는 번호가 온전히 떠 있어야 시험이 뜻이 있다').toContain(DIGITS);
+  const seen = await frame.evaluate(() => window.__drawn.length);
+  await addBubble(page, cd.getByTestId('ok-button'), { text: '버튼이 작아', expected: '더 크게' });
+  expect(await screen()).toBe(before);
+  const drawn = await frame.evaluate((n) => window.__drawn.slice(n), seen);
+  expect(drawn.length).toBeGreaterThan(0);
+  for (const t of drawn) { expect(bare(t)).not.toContain(DIGITS.slice(2)); expect(t).toContain('•'); }
+  await expect.poll(() => page.evaluate(() => window.__shell_state__.bubbleShots[1]?.url)).toBeTruthy();
+  await cd.getByTestId('ok-button').click();
+  await expect(cd.getByTestId('first-visit-panel')).toBeVisible();
+  await page.waitForTimeout(1500);
+  const id = await saveFail(page);
+  const { meta, steps } = readCase(id);
+  expect(meta.bubbles[0].photo).toBe(meta.bubbles[0].id + '.webp');
+  if (SHOTS) fs.copyFileSync(at('fails', id, meta.bubbles[0].photo), path.join(SHOTS, 'photo-keypad.webp'));
+  expect(meta.replay).toMatchObject({ customer: { state: 'first_visit', by: 'screen' }, private_slots: { phone: 10 } });
+  expect(steps.filter((s) => s.private === 'phone')).toHaveLength(10);
+  expect((await failedRow(page, id)).replay_gaps).toEqual([]);
+  const texts = fs.readdirSync(CHANNEL, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && /\.jsonl?$/.test(d.name)).map((d) => path.join(d.parentPath, d.name));
+  expect(texts.length).toBeGreaterThan(2);
+  for (const f of texts) {
+    const text = fs.readFileSync(f, 'utf8');
+    expect(bare(text), f).not.toContain(DIGITS.slice(2));
+    expect(text, f).not.toMatch(/(?<!numpad-)key-\d/);
+  }
 });
