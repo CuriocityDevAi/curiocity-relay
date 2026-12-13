@@ -93,7 +93,7 @@ export function adaptScript(text, steps, { clean, row, stay = [], hold = new Map
     "  await page.exposeBinding('__simPress', (_, press) => { presses.push(press); });",
     `  await page.addInitScript(${quote(`{ const pressOf = ${pressOf}; addEventListener('click', (ev) => { ev.isTrusted && window.__simPress(pressOf(ev.target, ${JSON.stringify(INTERACTIVE)})); }, true); }`).replace(/\n/g, '\\n')});`,
     "  page.on('request', (r) => { ['xhr', 'fetch'].includes(r.resourceType()) && sending.add(r); });",
-    "  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => { sending.delete(r); });",
+    "  for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => { sending.delete(r); });",
     "  await page.goto(BASE + '/');", ''].join('\n'));
   swap('return s && { ...s, screen:', 'return s && { ...s, target: sameButton(s.target, target, presses.at(-1)), screen:');
   if (clean) {
