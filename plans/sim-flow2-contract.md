@@ -119,6 +119,8 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 **고른 제안** `picks/<BB>.json`: `{ "bubble", "n", "at", "by": "kyu" }` — 다시 고르면 덮어쓴다 (앞의 것은 채널 git 기록에).
 읽기는 `store/proposals.mjs` 의 `listProposals()` → `[{ bubble, proposals: [meta…], pick, state }]`. `state` = `choosing`(고르는 중 · 파일 없음) · `picked`(고름). 고른 제안이 바꾸는 화면 · 부품 = `proposals.find((p) => p.n === pick.n).changes`.
 시안은 `changes` 에 적힌 앱의 자리마다 뜬다. 두 앱을 같이 바꾸는 시안은 주소의 `?app=pos` · `?app=cd` 를 보고 자기 자리만 그린다. 시안 위에 단 말풍선은 `targets[].proposal = { bubble, n }` 을 가진다.
+시안은 갇혀 있다: 안에서 누르고 화면이 바뀌는 것(`#둘째` · `?screen=2` · 스크립트)은 되고, 설계심 주소로 보내는 요청 · 설계심 주소의 그림 · 다른 페이지로 이동 · 새 창은 안 된다. 그림은 파일 안에 넣고(`data:`), 밖에서 받는 글꼴 · 스크립트는 `build/routes/proposal.mjs` 의 `LIBS` 에 적힌 곳만 된다.
+올린 제안을 고치면 `meta.json` 의 `at` 도 새로 적는다 — 보고 있던 Kyu 에게 "이 제안이 바뀌었어요"가 이것으로 뜬다.
 
 **합본** `merges/<id>/meta.json`: `{ "id", "at", "base": { "code", "at" }, "from": [{ "bubble", "n" }] }`
 `answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } }] }` · `sent.json`: `{ "at" }`

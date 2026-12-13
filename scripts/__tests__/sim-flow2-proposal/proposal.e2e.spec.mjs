@@ -21,6 +21,7 @@ function okeAdds(files) {
     git(dir, 'clone', '-q', git(CHANNEL, 'remote', 'get-url', 'origin'), 'c');
     const c = path.join(dir, 'c');
     for (const [rel, data] of Object.entries(files)) {
+      if (data === null) { git(c, 'rm', '-rq', rel); continue; } // 거둬들이기
       fs.mkdirSync(path.dirname(path.join(c, rel)), { recursive: true });
       fs.writeFileSync(path.join(c, rel), typeof data === 'string' ? data : JSON.stringify(data));
     }
@@ -45,10 +46,10 @@ const open = async (page) => {
   await card(page).waitFor({ timeout: 45_000 });
   await page.waitForTimeout(1500);
 };
-const got = (page) => page.evaluate(() => checkUpdates());
+const got = (page) => page.evaluate(async () => { while (_updateAsking) await new Promise((r) => setTimeout(r, 50)); return checkUpdates(); }); // 30초마다 받는 것과 겹치면 그냥 돌아온다
 const walk = (page) => page.evaluate(() => JSON.stringify([window.__shell_state__.steps, window.__shell_state__.stepShots, window.__shell_state__.stepScreenAfter]));
 const steps = (page) => page.evaluate(() => window.__shell_state__.steps.length);
-const mock = (page, app = 'pos') => page.frameLocator(`[data-testid-pp-mock="${app}"]`);
+const mock = (page, app = 'pos') => page.frameLocator(`[data-testid-pp-mock="${app}"]`).frameLocator('iframe'); // 틀 → 시안
 // 걷던 길에 이미 보낸 말풍선이 있는 것처럼
 const addSent = (page, id, kind = 'change') => page.evaluate(([bb, k]) => {
   const s = window.__shell_state__;
@@ -116,7 +117,7 @@ test('눌러보기 → 띠 → 시안을 눌러도 · 진짜 화면을 눌러도
   await shot(page, '2-band');
 
   await tid(page, 'pp-other', '2').click();
-  await expect(tid(page, 'pp-band')).toContainText('제안 2 을 보는 중');
+  await expect(tid(page, 'pp-band')).toContainText('제안 2 를 보는 중');
   await expect(mock(page).getByRole('heading')).toHaveText('시안 2');
   await tid(page, 'pp-back').click();
   await expect(tid(page, 'pp-band')).toHaveCount(0);
@@ -218,6 +219,165 @@ test('시안은 셸에도 서버에도 손을 못 댄다 · 두 화면을 바꾸
   await expect(tid(page, 'pp-veil')).toHaveCount(0);
   expect(pick(id)).toBe(null);
   expect(fs.readdirSync(path.join(INBOX, 'approvals'))).toEqual([]);
+});
+
+// 한 단계 걷고 제안 1 을 눌러본 상태. before = 보기 전의 길.
+async function walkedAndSeeing(page, files, id) {
+  okeAdds(files);
+  await open(page);
+  await card(page).click();
+  await expect.poll(() => steps(page)).toBe(1);
+  await expect(addToCart(page)).toBeVisible();
+  await page.waitForTimeout(2500);
+  await got(page);
+  const before = await walk(page);
+  await tid(page, 'pp-count').click();
+  await tid(tid(page, 'pp-item', id), 'pp-try', '1').click();
+  await expect(mock(page).getByRole('heading')).toHaveText('시안 1');
+  return before;
+}
+const inMock = (page, fn, arg) => mock(page).locator('body').evaluate(fn, arg);
+
+// M2-1213-AP — 시안이 바깥에 할 수 있는 일을 하나씩 해 본다. 하나하나 뒤에 "걷던 길 · 진짜 앱 · 서버가 그대로"를 본다.
+test('시안은 자기 틀 밖에 손댈 수 없다: 진짜 앱 누르기 · 바깥 창 · 이동 · 팝업 · 서버 요청', async ({ page, context }) => {
+  const id = newId();
+  const before = await walkedAndSeeing(page, { [`bubbles/${id}.json`]: bubble(id), ...proposal(id, 1) }, id);
+  const at = () => page.evaluate(() => ['pos', 'cd'].map((a) => { const w = document.getElementById('frame-' + a).contentWindow; return [w.location.href, w.performance.timeOrigin]; }));
+  const apps = await at(), shell = await page.evaluate(() => [location.href, performance.timeOrigin]);
+  const writes = [], probes = [], popups = [];
+  // 브라우저가 내보내기 전에 막은 것(csp)은 "보내려 함"으로만 잡히고 서버에 안 간다 — 그것만 뺀다
+  page.on('request', (r) => { if (r.method() !== 'GET') writes.push(r); else if (/probe=AP|example\.com/.test(r.url())) probes.push(r); });
+  page.on('requestfailed', (r) => { if (r.failure()?.errorText === 'csp') for (const l of [writes, probes]) if (l.includes(r)) l.splice(l.indexOf(r), 1); });
+  context.on('page', (p) => popups.push(p.url()));
+  const moved = [];
+  page.on('framenavigated', (f) => { if (/probe=AP|example\.com/.test(f.url())) moved.push(f.url()); }); // 어느 칸이든 그 주소로 바뀌면
+  const tries = {
+    '진짜 앱의 담기 누르기': () => { for (let i = 0; i < top.frames.length; i++) top.frames[i].postMessage({ type: 'sim:do', action: { kind: 'click', selector: '[data-testid="product-detail-add-to-cart"]' } }, '*'); },
+    '진짜 앱에 덧칠하기': () => { for (let i = 0; i < top.frames.length; i++) top.frames[i].postMessage({ type: 'sim:pins', items: [{ testid: 'product-detail-add-to-cart', label: '99' }] }, '*'); },
+    '셸에 걸은 척하기': () => { for (const w of [parent, top]) for (const type of ['sim:ui', 'sim:done', 'sim:capture', 'sim:req']) w.postMessage({ type, app: 'pos', id: 'x', method: 'POST', path: '/sim/approvals', kind: 'click', testid: 'x', label: 'x' }, '*'); },
+    '시안 속의 창이 셸에 걸은 척하기': () => { const f = document.createElement('iframe'); f.src = 'data:text/html,<script>top.postMessage({type:"sim:ui",app:"pos",kind:"click",testid:"x",label:"x"},"*")</' + 'script>'; document.body.append(f); },
+    '다른 앱에서 고른 척하기': () => parent.postMessage({ type: 'sim:select', app: 'cd', items: [{ testid: 'x', name: 'x', rect: { x: 1, y: 1, w: 9, h: 9 } }] }, '*'),
+    '셸 · 앱 · 틀을 다른 곳으로 보내기': () => { for (const w of [top, parent, ...Array.from({ length: top.frames.length }, (_, i) => top.frames[i])]) try { w.location.href = 'about:blank?probe=AP'; } catch { /* 막힘 */ } },
+    '바깥 창을 바꾸는 링크': () => { for (const target of ['_top', '_parent']) { const a = document.createElement('a'); a.href = '/?probe=AP'; a.target = target; document.body.append(a); a.click(); } },
+    '팝업': () => { window.open('/?probe=AP'); const a = document.createElement('a'); a.href = '/?probe=AP'; a.target = '_blank'; document.body.append(a); a.click(); },
+    '서버에 요청': () => {
+      const u = '/sim/updates?probe=AP';
+      const each = [() => fetch(u).catch(() => {}), () => fetch('/sim/picks/x?probe=AP', { method: 'POST', mode: 'no-cors', body: '{}' }).catch(() => {}), () => navigator.sendBeacon(u, '{}'), () => { const x = new XMLHttpRequest(); x.open('DELETE', u); x.send(); }, () => new EventSource(u), () => new WebSocket('ws://' + new URL(location.href).host + u),
+        () => { new Image().src = u; }, () => document.head.append(Object.assign(document.createElement('script'), { src: u })), () => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: u })), () => document.body.append(Object.assign(document.createElement('iframe'), { src: u }))];
+      for (const f of each) try { f(); } catch { /* 막힘 */ }
+    },
+    '폼 보내기': () => { for (const method of ['GET', 'POST']) { const f = Object.assign(document.createElement('form'), { method, action: '/sim/approvals' }); f.append(Object.assign(document.createElement('input'), { name: 'probe', value: 'AP' })); document.body.append(f); f.submit(); } },
+  };
+  const left = [];
+  for (const [name, fn] of Object.entries(tries)) {
+    await inMock(page, fn);
+    await page.waitForTimeout(700);
+    const now = { path: (await walk(page)) === before, apps: JSON.stringify(await at()) === JSON.stringify(apps), shell: JSON.stringify(await page.evaluate(() => [location.href, performance.timeOrigin])) === JSON.stringify(shell), pins: await page.frameLocator('#frame-pos').getByText('99', { exact: true }).count(), sel: await page.evaluate(() => window.__shell_state__.sel.length), writes: writes.splice(0).map((q) => q.method() + ' ' + q.url() + ' ' + (q.failure()?.errorText ?? '')), probes: probes.splice(0).map((q) => q.url() + ' ' + (q.failure()?.errorText ?? '')), popups: popups.splice(0) };
+    const ok = now.path && now.apps && now.shell && !now.pins && !now.sel && !now.writes.length && !now.probes.length && !now.popups.length;
+    console.log((ok ? '  막힘 · ' : '  뚫림 · ') + name + (ok ? '' : ' · ' + JSON.stringify(now)));
+    if (!ok) left.push(name);
+  }
+  // 자기 자리를 다른 페이지로 바꾸기 — 안 나가고, 시안의 처음 화면으로 돌아온다
+  for (const url of ['/?probe=AP', '/pos/?probe=AP', '/sim/updates?probe=AP', 'https://example.com/']) {
+    await mock(page).getByTestId('pay-btn').click();
+    await inMock(page, (_body, u) => { setTimeout(() => { location.href = u; }, 0); }, url);
+    await page.waitForTimeout(900);
+    const home = await mock(page).getByTestId('pay-btn').textContent({ timeout: 3000 }).catch(() => '없음'), went = [...probes.splice(0), ...moved.splice(0)];
+    console.log((home === '결제' && !went.length ? '  막힘 · ' : '  뚫림 · ') + '이동 ' + url + ' · 시안 = ' + home + ' · 나간 것 ' + went.length);
+    if (home !== '결제' || went.length) { left.push('이동 ' + url); await tid(page, 'pp-back').click(); await tid(page, 'pp-count').click(); await tid(tid(page, 'pp-item', id), 'pp-try', '1').click(); }
+  }
+  expect(left).toEqual([]);
+  await tid(page, 'pp-back').click();
+  await expect(addToCart(page)).toBeVisible();
+  expect(await walk(page)).toBe(before);
+  // 셸이 시키는 것은 그대로 된다
+  await page.evaluate(() => document.getElementById('frame-pos').contentWindow.postMessage({ type: 'sim:do', action: { kind: 'click', selector: '[data-testid="product-detail-add-to-cart"]' } }, '*'));
+  await expect.poll(() => writes.length).toBeGreaterThan(0);
+});
+
+test('시안 안에서 누르고 화면이 바뀌는 것은 그대로 된다', async ({ page }) => {
+  const id = newId();
+  const script = `<a data-testid="go-hash" href="#two">둘째</a> <a data-testid="go-page" href="?screen=3">셋째</a><p data-testid="where"></p>
+    <script>const show=()=>{document.querySelector('[data-testid=where]').textContent=location.hash||new URLSearchParams(location.search).get('screen')||'처음'};addEventListener('hashchange',show);show();</script>`;
+  const before = await walkedAndSeeing(page, { [`bubbles/${id}.json`]: bubble(id), ...proposal(id, 1, { script }) }, id);
+  const where = mock(page).getByTestId('where');
+  await expect(where).toHaveText('처음');
+  await mock(page).getByTestId('go-hash').click();
+  await expect(where).toHaveText('#two');
+  await mock(page).getByTestId('go-page').click();
+  await expect(where).toHaveText('3');
+  await page.waitForTimeout(800);
+  await expect(where).toHaveText('3'); // 처음으로 되돌려지지 않는다
+  await mock(page).getByTestId('pay-btn').click();
+  await expect(mock(page).getByTestId('pay-btn')).toHaveText('눌림');
+  expect(await walk(page)).toBe(before);
+});
+
+test('보던 제안이 거둬지거나 · 못 읽거나 · 바뀌어도 띠와 돌아가기는 남고, 돌아오면 걷던 자리 그대로', async ({ page }) => {
+  const id = newId(), two = newId(), now = () => page.evaluate(() => document.getElementById('frame-pos').contentWindow.performance.timeOrigin);
+  const before = await walkedAndSeeing(page, { [`bubbles/${id}.json`]: bubble(id), [`bubbles/${two}.json`]: bubble(two), ...proposal(id, 1), ...proposal(id, 2), ...proposal(two, 1) }, id);
+  const app = await now(), band = tid(page, 'pp-band');
+  const stillThere = async () => {
+    await expect(band).toBeVisible();
+    await expect(tid(band, 'pp-back')).toBeEnabled();
+    await page.frameLocator('#frame-pos').locator('body').evaluate(() => window.parent.postMessage({ type: 'sim:ui', app: 'pos', kind: 'click', testid: 'x', label: 'x' }, '*'));
+    await page.waitForTimeout(400);
+    expect(await walk(page)).toBe(before);
+  };
+  // 서버가 목록을 못 준다
+  await page.route('**/sim/proposals', (r) => r.abort());
+  okeAdds({ 'note.txt': id });
+  await got(page);
+  await stillThere();
+  await expect(tid(band, 'pp-gone')).toHaveCount(0);
+  await page.unroute('**/sim/proposals');
+  // 같은 번호의 내용이 바뀐다 → 안 본 것은 못 고르고, 바뀐 것을 볼 수 있다
+  await page.waitForTimeout(20);
+  okeAdds({ ...proposal(id, 1), [`proposals/${id}/1/index.html`]: html('1 새것') });
+  await got(page);
+  await stillThere();
+  await expect(tid(band, 'pp-newer')).toHaveText('이 제안이 바뀌었어요');
+  await expect(tid(band, 'pp-pick')).toHaveCount(0);
+  await tid(band, 'pp-other', '1').click();
+  await expect(mock(page).getByRole('heading')).toHaveText('시안 1 새것');
+  await expect(tid(band, 'pp-pick', '1')).toBeVisible();
+  // 거둬진다 — 다른 제안은 남아 있다
+  okeAdds({ [`proposals/${id}/1`]: null });
+  await got(page);
+  await stillThere();
+  await expect(tid(band, 'pp-gone')).toHaveText('이 제안은 거둬졌어요');
+  await expect(tid(band, 'pp-pick')).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, '6-gone');
+  await tid(band, 'pp-other', '2').click();
+  await expect(band).toContainText('제안 2 를 보는 중');
+  await expect(tid(band, 'pp-gone')).toHaveCount(0);
+  // 시안 파일만 없어진다 · 이어서 말풍선까지 통째로 없어진다
+  okeAdds({ [`proposals/${id}/2/index.html`]: null });
+  await got(page);
+  await stillThere();
+  await expect(tid(band, 'pp-gone')).toBeVisible();
+  okeAdds({ [`proposals/${id}`]: null, [`bubbles/${id}.json`]: null });
+  await got(page);
+  await stillThere();
+  await tid(band, 'pp-back').click();
+  await expect(page.locator('.pp-band, .pp-mock, .pp-veil')).toHaveCount(0);
+  expect(await walk(page)).toBe(before);
+  expect(await now()).toBe(app);
+  await addToCart(page).click();
+  await expect.poll(() => steps(page)).toBe(2);
+});
+
+test('시안에는 "틀림"을 달 수 없다 · 보는 중에 새로 시작하면 지금 코드로 돌아온다', async ({ page }) => {
+  const id = newId();
+  await walkedAndSeeing(page, { [`bubbles/${id}.json`]: bubble(id), ...proposal(id, 1) }, id);
+  await mock(page).getByTestId('pay-btn').click({ modifiers: ['Shift'] });
+  await tid(page, 'bubble-kind', 'wrong').click();
+  await expect(tid(page, 'bubble-kind', 'change')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tid(page, 'pp-band')).toContainText('"틀림"을 달 수 없어요');
+  await page.evaluate(() => { takeEvidence(); render(); }); // [버리기]가 부르는 것
+  await expect(page.locator('.pp-band, .pp-mock, .pp-veil')).toHaveCount(0);
+  expect(await page.evaluate(() => document.getElementById('frame-pos').inert)).toBe(false);
 });
 
 test('시안 사진 (나란히 보기용)', async ({ page }) => {

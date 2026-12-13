@@ -5,7 +5,7 @@ const PP_SAVE_MS = 60_000;   // 저장은 채널에 올리는 것까지 기다�
 
 let ppItems = [];            // [{ bubble, proposals: [{ n, title, changes, at }], pick, state }]
 let ppPanel = false;
-let ppView = null;           // 보는 중인 제안 { id, n, lanes, tab }
+let ppView = null;           // 보는 중인 제안 { id, n, at, lanes, tab, run }
 const ppUi = new Map();      // '<BB>' → { busy, error, later }
 
 const ppItem = (id) => ppItems.find((i) => i.bubble.id === id);
@@ -27,7 +27,7 @@ function openProposal(id, p) {
   const named = [...new Set(p.changes.map((c) => c.app))].filter((a) => frameRefs[a]);
   state.sel = [];
   for (const a of state.appIds) _sendClearSel(a);
-  ppView = { id, n: p.n, lanes: named.length ? named : state.appIds.slice(0, 1), tab: ppTab() };
+  ppView = { id, n: p.n, at: p.at, lanes: named.length ? named : state.appIds.slice(0, 1), tab: ppTab(), run: state.runId };
   ppPanel = false;
   Object.assign(state, { sentBubbles: null, pathList: null });
   render();
@@ -44,17 +44,20 @@ const ppTab = () => JSON.stringify([state.changeView, state.propVer]);
 
 // 시안 위에서 고른 대상에는 어느 제안인지 적는다 — 진짜 화면의 부품과 섞이지 않게.
 function tagPicked() {
+  if (state.draftKind === 'wrong' && state.sel.some((t) => t.proposal)) state.draftKind = 'change'; // "틀림"으로 바꿔 금액을 적으면 시안의 값이 제품의 정답으로 쓰인다
   const fresh = state.sel.filter((t) => ppView.lanes.includes(t.app) && !t.proposal);
   if (!fresh.length) return;
-  if (!state.sel.some((t) => t.proposal)) state.draftKind = 'change'; // 시안의 값은 제품의 틀림이 아니다
+  state.draftKind = 'change'; // 시안의 값은 제품의 틀림이 아니다
   for (const t of fresh) Object.assign(t, { name: '제안 ' + ppView.n + ' · ' + targetLabel(t), proposal: { bubble: ppView.id, n: ppView.n } });
 }
 
 const ppMock = (app) => frameRefs[app]?.stage.querySelector('.pp-mock');
-// 시안이 셸에 할 수 있는 말은 "이것을 골랐다" 하나뿐이다. 누른 것 · 값 · 사진은 경로에 안 들어간다. (이 파일이 app.js 보다 먼저 불려서 먼저 받는다)
+// 시안이 셸에 할 수 있는 말은 "내 자리에서 이것을 골랐다" 하나뿐이다. 누른 것 · 값 · 사진은 경로에 안 들어간다. (이 파일이 app.js 보다 먼저 불려서 먼저 받는다)
+// 시안 속의 창이 바로 말을 걸 수도 있어서, 막을 곳이 아니라 들어도 되는 곳(셸 자신 · 진짜 앱)을 적는다.
 window.addEventListener('message', (ev) => {
-  if (!ev.source || ![...document.querySelectorAll('.pp-mock')].some((f) => f.contentWindow === ev.source)) return;
-  if (ev.data?.type !== 'sim:select') ev.stopImmediatePropagation();
+  if (!ev.source || ev.source === window || state.appIds.some((a) => frameRefs[a]?.iframe.contentWindow === ev.source)) return;
+  const app = state.appIds.find((a) => ppMock(a)?.contentWindow === ev.source);
+  if (!app || ev.data?.type !== 'sim:select' || ev.data.app !== app) ev.stopImmediatePropagation();
 });
 
 // 셸은 말풍선 일을 늘 진짜 앱에 시킨다. 시안을 보는 동안은 그 앱의 bridge 가 먼저 여기에 묻고, 참이면 하지 않는다.
@@ -71,7 +74,7 @@ function takeOver(app, m) {
 function paintProposal(app, body) {
   const ref = frameRefs[app], shown = !!ppView?.lanes.includes(app);
   ref.iframe.inert = !!ppView; // 안 덮인 화면도 잠근다 — 기록 없이 앱만 움직이면 걷던 길이 어긋난다
-  const src = shown ? `/sim/proposals/${ppView.id}/${ppView.n}/?app=${app}` : null, mock = ppMock(app);
+  const src = shown ? `/sim/proposals/${ppView.id}/${ppView.n}/?app=${app}&at=${encodeURIComponent(ppView.at ?? '')}` : null, mock = ppMock(app);
   if (mock && mock.getAttribute('src') !== src) mock.remove();
   if (src && !ppMock(app)) ref.stage.append(h('iframe', { class: 'pp-mock', src, sandbox: 'allow-scripts allow-forms allow-modals', title: '제안 ' + ppView.n + ' 시안', 'data-testid-pp-mock': app }));
   if (shown) try { ref.iframe.contentWindow.__sim_take_over__ = (m) => takeOver(app, m); } catch (_) { /* 다른 주소의 앱 */ }
@@ -142,17 +145,21 @@ function proposalsUnder({ id, bubble }) {
   return h('div', { class: 'pp-note', 'data-testid-pp-none': id }, '아직 제안이 없어요. 오케가 시안을 올리면 여기에 제안 1 · 제안 2 로 쌓여요.');
 }
 
+// 띠와 [지금 코드로 돌아가기]는 보는 동안 늘 있다 — 제안이 거둬지거나 바뀌어도 나갈 길이 있어야 한다 (M2-1213-AP).
 function renderProposalBand() {
-  if (ppView && ppView.tab !== ppTab()) { ppView = null; state.sel = state.sel.filter((t) => !t.proposal); }
-  const item = ppView && ppItem(ppView.id);
-  if (!item) return null;
+  if (ppView && (ppView.tab !== ppTab() || ppView.run !== state.runId)) { ppView = null; state.sel = state.sel.filter((t) => !t.proposal); } // [버리기]로 새로 시작해도 지금 코드로
+  if (!ppView) return null;
+  const item = ppItem(ppView.id), now = item?.proposals.find((p) => p.n === ppView.n), newer = now && now.at !== ppView.at;
   tagPicked();
   return h('div', { class: 'pp-band', 'data-testid-pp-band': String(ppView.n) }, [
-    h('b', { class: 'pp-band-text', role: 'status' }, '제안 ' + ppView.n + ' 을 보는 중 · 진짜 코드가 아니에요'),
+    h('b', { class: 'pp-band-text', role: 'status' }, '제안 ' + ppView.n + (/[2459]$/.test(ppView.n) ? ' 를' : ' 을') + ' 보는 중 · 진짜 코드가 아니에요'),
+    !now ? h('span', { class: 'pp-error', role: 'alert', 'data-testid-pp-gone': '1' }, '이 제안은 거둬졌어요')
+      : newer ? h('span', { class: 'pp-error', role: 'alert', 'data-testid-pp-newer': '1' }, '이 제안이 바뀌었어요') : null,
+    state.sel.some((t) => t.proposal) ? h('span', { class: 'pp-note' }, '시안에는 "틀림"을 달 수 없어요 — "화면 바꾸기"로 가요') : null,
     ppSaveNote(ppView.id),
     h('span', { class: 'pp-gap' }),
-    ...item.proposals.filter((p) => p.n !== ppView.n).map((p) => h('button', { class: 'pp-btn', 'data-testid-pp-other': String(p.n), onClick: () => openProposal(ppView.id, p) }, '제안 ' + p.n + ' 보기')),
-    ppPickButton(item, ppView.n),
+    ...(item?.proposals ?? []).filter((p) => p.n !== ppView.n || newer).map((p) => h('button', { class: 'pp-btn', 'data-testid-pp-other': String(p.n), onClick: () => openProposal(ppView.id, p) }, p.n === ppView.n ? '바뀐 것 보기' : '제안 ' + p.n + ' 보기')),
+    now && !newer ? ppPickButton(item, ppView.n) : null, // 안 본 것을 고르지 않게
     h('button', { class: 'pp-btn back', 'data-testid-pp-back': '1', onClick: closeProposal }, '지금 코드로 돌아가기'),
   ]);
 }

@@ -26,7 +26,7 @@ const remote = (rel) => execFileSync('git', ['-C', path.join(dir, 'origin.git'),
 let sent, page;
 const ask = async (method, urlPath, { body, query = {}, ...more } = {}) => {
   sent = null; page = null;
-  const res = { writeHead: (status, headers) => { page = { status, headers }; }, end: (text) => { page.text = text; } };
+  const res = { req: { headers: { host: 'sim.test:8093' } }, writeHead: (status, headers) => { page = { status, headers }; }, end: (text) => { page.text = text; } };
   const ctx = { inboxDir: inbox, channelOn: true, tokenOk: () => true, reject403: () => { sent = [403]; }, scrub: (b) => b, readBody: async () => body, sendJson: (_r, status, json) => { sent = [status, json]; }, ...more };
   const hit = await handleRoute({ req: {}, res, method, urlPath, query }, ctx);
   return hit ? sent : 'no-route';
@@ -79,13 +79,21 @@ describe('제안', () => {
 });
 
 describe('시안 페이지', () => {
-  it('서버에 말을 못 거는 머리말이 붙고, bridge 가 시안의 코드보다 먼저 온다', async () => {
+  it('틀은 시안 자신 말고는 아무 데도 못 가게 묶는다', async () => {
     assert.equal(await ask('GET', `/sim/proposals/${A}/1/`, { query: { app: 'left' } }), null);
     assert.equal(page.status, 200);
     const csp = page.headers['Content-Security-Policy'];
-    assert.match(csp, /connect-src 'none'/);
-    assert.match(csp, /sandbox/);
+    assert.ok(csp.endsWith(`frame-src sim.test:8093/sim/proposals/${A}/1/page`), csp);
+    assert.match(csp, /^sandbox .*default-src 'none'/);
     assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups/);
+    assert.ok(page.text.includes(`<iframe src="/sim/proposals/${A}/1/page?app=left"`));
+  });
+  it('시안에는 서버에 말을 못 거는 머리말이 붙고, bridge 가 시안의 코드보다 먼저 온다', async () => {
+    assert.equal(await ask('GET', `/sim/proposals/${A}/1/page`, { query: { app: 'left' } }), null);
+    const csp = page.headers['Content-Security-Policy'];
+    for (const must of [/connect-src 'none'/, /form-action 'none'/, /^sandbox /]) assert.match(csp, must);
+    assert.deepEqual(csp.match(/sim\.test:8093[^\s;]*/g), ['sim.test:8093/bridge.js']); // 설계심에서 받는 것은 이것 하나
+    assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups|https:[ ;]|\*/);
     assert.match(page.text, /<head><script src="\/bridge\.js" data-app="left"><\/script><title>/);
   });
   it('없는 제안 · 폴더 밖 · 이상한 앱 이름은 404', async () => {
