@@ -18,6 +18,7 @@ import { adaptScript, hintOf, walkable } from './select.mjs';
 const SELF = fileURLToPath(import.meta.url);
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SAFE_ID = /^[\w-]+$/;
+const WHOLE_SCREEN = '(screen)'; // 설계심의 [화면 전체] 가 적는 자리 이름 — 이런 부품은 없다
 
 // ── 정답 비교 ────────────────────────────────────────────────────────────────
 const AMOUNT = /(?<![\p{L}\d.,#])((?:^\s*[-−]\s*)|[-−])?(Rp\.?|IDR|USD|\$)?\s*([-−])?(\d+(?:[.,]\d+)*)(?![\p{L}\d])/gu;
@@ -46,6 +47,12 @@ export function compareAmount(want, texts) {
   return sameNumber.every((a) => a.sign === want.sign) ? { verdict: 'same' } : { verdict: 'human', why: '금액은 같고 +/- 만 다름' };
 }
 
+/** 전에 본 글이 말풍선에 적힌 틀린 값과 같은 금액인가 — 다르면 같은 버그를 본 것인지 모른다. 둘 다 금액이 없으면 같은 것으로 본다. */
+export function sameAmounts(now, texts) {
+  const key = (list) => [...new Set(list.map((a) => a.sign + a.value))].sort().join();
+  return key(amountsIn(now)) === key(texts.flatMap(amountsIn));
+}
+
 /** 말풍선 하나를 기계가 견줄 수 있는지 → { want } 또는 { why } (사람이 봐야 하는 이유). */
 export function checkOf(b, stepCount) {
   const targets = b.targets ?? [], t = targets[0], want = wantedAmount(b.expected);
@@ -54,6 +61,7 @@ export function checkOf(b, stepCount) {
   if (!b.expected) return { why: '나와야 하는 값을 아직 안 적음' };
   if (!want) return { why: '정답이 금액이 아니라 규칙 글' };
   if (targets.length !== 1) return { why: targets.length ? '짚은 곳이 여러 개라 어느 것이 정답 자리인지 모름' : '값의 위치가 기록에 없음' };
+  if (t.testid === WHOLE_SCREEN) return { why: '화면 전체를 짚은 말풍선이라 어느 값이 정답 자리인지 모름 — 사진을 봐야 함' };
   if (!t.app || !t.testid || t.testid.includes(HIDDEN)) return { why: '값의 위치가 기록에 없음' };
   if (amountsIn(b.now).some((a) => a.value === want.value && a.sign === want.sign)) return { why: '틀렸다고 한 값과 정답의 금액이 같음 — 글자 모양을 봐야 함' };
   return { want };
@@ -75,8 +83,9 @@ const isPhone = (text) => phonePatterns().some((re) => re.test(text));
 /** 파일 · 표에 남길 글 — 이번에 넣은 번호(치는 중간 것 포함)와 번호처럼 생긴 긴 숫자를 가린다. */
 export const hideTyped = (text, phone) => hideLongNumbers(phonePatterns(phone).reduce((t, re) => t.replace(new RegExp(re, re.flags + 'g'), (n) => n.replace(/\d/g, HIDDEN)), String(text)));
 
-/** 짚은 자리에서 읽은 것 → 파일에 남길 것. 비교는 가리기 전의 글로 하고, 글은 가려서 남긴다. 그림이 섞였으면 비교하지 않는다. */
-export const readingOf = (want, { texts, picture = false }, held) => ({ texts: texts.map((t) => hideTyped(t)), picture, held, result: want && !picture ? compareAmount(want, texts) : null });
+/** 짚은 자리에서 읽은 것 → 파일에 남길 것. 비교는 가리기 전의 글로 하고, 글은 가려서 남긴다. 그림이 섞였으면 비교하지 않는다.
+ *  held = 정답이 떠서 그대로 있었음 · still = 무엇이 떠 있었든 화면이 다 바뀌고 멈춘 뒤에 읽음 · as_now = 말풍선에 적힌 틀린 값과 같은 금액. */
+export const readingOf = ({ want, now }, { texts, picture = false }, { held, still }) => ({ texts: texts.map((t) => hideTyped(t)), picture, held, still, as_now: sameAmounts(now, texts), result: want && !picture ? compareAmount(want, texts) : null });
 
 /** 번호가 보이는 자리를 덮고 찍는다. 화면 글은 바꾸지 않는다. app 이 있으면 그 화면만, 설계심이 줄여 놓은 것을 찍는 동안만 원래 크기로 펴서. */
 export async function shoot(page, file, app = null) {
@@ -99,19 +108,21 @@ export async function look(page, sending, b) {
   // 그림(svg · img · canvas)에는 innerText 가 없거나 비어 있다 — 글자로 견주지 않고 그림이라고 적는다.
   const read = () => (target ? target.evaluateAll((els) => ({ texts: els.map((el) => String((/^(INPUT|TEXTAREA)$/.test(el.tagName) ? el.value : el.innerText ?? el.textContent) ?? '')), picture: els.some((el) => !(el instanceof HTMLElement) || /^(IMG|CANVAS|VIDEO)$/.test(el.tagName)) })) : { texts: [] });
   const until = Date.now() + WAIT_MS;
-  let last = null, since = Date.now(), held = false;
+  let last = null, since = Date.now(), quiet = Date.now(), held = false;
   while (!held && Date.now() < until) {
     const { texts, picture } = await read(), now = JSON.stringify(texts);
     // 정답이 있으면 정답이, 없으면 무엇이든 STAY_MS 동안 그대로여야 한다. 보내는 중인 요청이 있으면 시간을 다시 잰다.
     const settled = sending.size === 0 && (b.want && !picture ? compareAmount(b.want, texts).verdict !== 'different' : now === last);
     if (!settled) since = Date.now();
+    if (sending.size || now !== last) quiet = Date.now();
     last = now;
     held = Date.now() - since >= STAY_MS;
     await sleep(100);
   }
-  const file = path.join(process.env.SIM_CASE_DIR, b.key);
+  const file = path.join(process.env.SIM_CASE_DIR, b.key), calm = Date.now() - quiet >= STAY_MS;
   await shoot(page, file + '.png', b.app);
-  fs.writeFileSync(file + '.json', JSON.stringify(readingOf(b.want, await read(), held))); // 사진을 찍은 뒤의 값 — 사진과 표가 다른 말을 하지 않게
+  const seen = await read();
+  fs.writeFileSync(file + '.json', JSON.stringify(readingOf(b, seen, { held, still: calm && JSON.stringify(seen.texts) === last }))); // 사진을 찍은 뒤의 값 — 사진과 표가 다른 말을 하지 않게
 }
 export const shootEnd = (page) => shoot(page, path.join(process.env.SIM_CASE_DIR, 'end.png'));
 
@@ -121,8 +132,8 @@ export function addLooks(spec, bubbles) {
   for (const b of bubbles.filter((x) => x.looks)) {
     const at = blocks.findIndex((x) => x.startsWith(`${b.step} · `)), end = (blocks[at] ?? '').indexOf('\n  });');
     if (end < 0) throw new Error(`${b.step}단계의 끝을 못 찾음 — 생성기 모양이 바뀜`);
-    const { key, app, testid, want } = b;
-    blocks[at] = blocks[at].slice(0, end) + `\n    await look(page, sending, ${JSON.stringify({ key, app, testid, want })});` + blocks[at].slice(end);
+    const { key, app, testid, want, now } = b;
+    blocks[at] = blocks[at].slice(0, end) + `\n    await look(page, sending, ${JSON.stringify({ key, app, testid, want, now })});` + blocks[at].slice(end);
   }
   const first = "import { test, expect } from '@playwright/test';\n";
   if (!head.startsWith('//') || head.split(first).length !== 2) throw new Error('대본 머리를 못 찾음 — 생성기 모양이 바뀜');
@@ -185,8 +196,9 @@ export function judgeCase(bubbles, walked, dir) {
     if (!want) return { ...out, compare: 'human', why };
     if (seen.picture) return { ...out, compare: 'human', why: '짚은 곳이 그림이라 글자로 견줄 수 없음' };
     const { verdict, why: unsure = null } = seen.result;
-    if (verdict === 'different') return { ...out, compare: 'different', why: seen.texts.length ? null : GONE };
-    if (!seen.held) return { ...out, compare: 'different', why: '정답이 떴다가 바뀜' };
+    const read = { verdict, still: seen.still, as_now: seen.as_now }; // 이것이 고치기 전 실행일 때 outcomeOf 가 읽는다
+    if (verdict === 'different') return { ...out, compare: 'different', why: seen.texts.length ? null : GONE, read };
+    if (!seen.held) return { ...out, compare: 'different', why: '정답이 떴다가 바뀜', read };
     return { ...out, compare: verdict, why: unsure };
   });
   const bad = rows.find((r) => r.compare === 'different'), eye = rows.filter((r) => r.compare === 'human');
@@ -200,14 +212,17 @@ export function judgeCase(bubbles, walked, dir) {
 
 // ── 고치기 전과 견주기 ─────────────────────────────────────────────────────────
 export const OUTCOME = { fixed: '고쳐짐', not_reproduced: '재현 안 됨', not_fixed: '안 고쳐짐', human: '사람이 봐야 함' };
-/** 말풍선 하나의 전(b) · 후(a) → [outcome, 이유]. 전에 "다른 값이 떠 있음"을 본 것만 고쳐짐이다 — 전에 길이 끊긴 것은 같은 버그였는지 모른다. */
+/** 말풍선 하나의 전(b) · 후(a) → [outcome, 이유]. 전에 "적힌 틀린 값이 떠서 멈춰 있음"을 본 것만 고쳐짐이다 — 길이 끊겼거나 화면이 늦은 것은 같은 버그였는지 모른다. */
 function outcomeOf(a, b) {
   if (['different', 'lost'].includes(a.compare)) return ['not_fixed', b.compare === 'same' ? '고치기 전 코드에서는 맞았음 — 고친 코드에서 틀어짐' : a.why];
   if (a.compare === 'human') return ['human', a.why];
   if (b.compare === 'same') return ['not_reproduced', '고치기 전 코드에서도 정답이 나옴 — 초록이지만 고쳐졌다고 볼 수 없음'];
   if (b.compare === 'lost') return ['human', '고치기 전 코드로는 그 단계까지 못 가서 같은 버그였는지 모름'];
   if (b.compare === 'human') return ['human', `고치기 전 화면을 기계가 못 견줌 — ${b.why}`];
+  if (b.read.verdict !== 'different') return ['human', '고치기 전 화면에도 정답 금액이 떠 있었음 — 화면이 안정되지 않아 같은 버그였는지 모름'];
+  if (!b.read.still) return ['human', '고치기 전 화면이 안정되기 전에 읽은 값이라 같은 버그였는지 모름'];
   if (b.why === GONE && a.now) return ['human', '고치기 전 화면에 짚은 자리가 없어 같은 버그였는지 모름'];
+  if (!b.read.as_now) return ['human', '고치기 전 화면의 금액이 말풍선에 적힌 틀린 값과 달라 같은 버그였는지 모름'];
   return ['fixed', null];
 }
 

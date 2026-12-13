@@ -46,6 +46,18 @@ for (const [name, id, at, seen] of [['change', 'FC-example-change', /8단계 · 
 // 고치기 전 코드 = 실제로 다른 POS 커밋. 거스름돈 버그는 실제로 없던 버그라 --break-before 로 흉내 낸다.
 const BEFORE = process.env.BEFORE_SHA ?? 'pos=695c795';
 
+test('[화면 전체] 에 금액을 적은 말풍선: 고친 앱에서 빨강이 아니라 사람이 봐야 함(3) · 사진은 있다', async () => {
+  const dir = test.info().outputPath('channel'), file = path.join(dir, 'fails/FC-example-change/case.json');
+  fs.cpSync(EXAMPLES, dir, { recursive: true });
+  const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+  meta.bubbles[0] = { ...meta.bubbles[0], now: '', targets: [{ app: 'pos', testid: '(screen)', kind: 'screen' }] };
+  fs.writeFileSync(file, JSON.stringify(meta));
+  const { code, text, rows } = await replay(['--case', 'FC-example-change'], dir);
+  expect(code, text).toBe(3);
+  expect(rows['FC-example-change'], text).toMatchObject({ color: 'human', bubbles: [{ compare: 'human', why: expect.stringMatching(/화면 전체/) }] });
+  expect(sizeOf(rows['FC-example-change'].bubbles[0].shot)[0]).toBeGreaterThan(700);
+});
+
 test('전 빨강 · 후 초록 = 고쳐짐 · 그림(QR)을 짚은 케이스는 사람이 보고 나머지는 계속 돈다', async () => {
   const dir = test.info().outputPath('channel'), svg = path.join(dir, 'fails/FC-svg/case.json');
   fs.cpSync(EXAMPLES, dir, { recursive: true });
@@ -85,7 +97,7 @@ test('그림을 짚어도 읽기가 던지지 않는다 · 치는 중간의 번�
   await look(page, new Set(), { key: 'svg', app: 'cd', testid: 'qr', want });
   await look(page, new Set(), { key: 'half', app: 'cd', testid: 'half', want: null });
   const read = (k) => JSON.parse(fs.readFileSync(path.join(process.env.SIM_CASE_DIR, k + '.json'), 'utf8'));
-  expect(read('svg')).toEqual({ texts: [''], picture: true, held: true, result: null });
+  expect(read('svg')).toEqual({ texts: [''], picture: true, held: true, still: true, as_now: true, result: null });
   expect(read('half').texts[0]).not.toMatch(/\d{3}/);
   const at = await page.frameLocator('#frame-cd').getByTestId('half').evaluate((e) => { const r = e.getBoundingClientRect(); return [r.x + 2, r.y + r.height / 2]; });
   const dot = await page.evaluate(async ([png, [x, y]]) => {
@@ -94,6 +106,21 @@ test('그림을 짚어도 읽기가 던지지 않는다 · 치는 중간의 번�
     return [...c.getImageData(x + 2, y + 2, 1, 1).data].slice(0, 3).join();
   }, [fs.readFileSync(path.join(process.env.SIM_CASE_DIR, 'half.png')).toString('base64'), at]);
   expect(dot).toBe('136,136,136');
+});
+
+test('읽기: 멈춘 틀린 값만 "멈춤"으로 적는다 — 요청이 안 끝났거나 값이 계속 바뀌면 아니다', async ({ page }) => {
+  process.env.SIM_CASE_DIR = test.info().outputPath('looked');
+  fs.mkdirSync(process.env.SIM_CASE_DIR);
+  await page.setContent(`<iframe id="frame-pos" srcdoc='<p data-testid="wrong">IDR 17,000</p><p data-testid="right">IDR 18,000</p><p data-testid="moving">IDR 17,000</p><script>let n = 0; setInterval(() => { document.querySelector("[data-testid=moving]").textContent = ++n % 2 ? "IDR 0" : "IDR 17,000"; }, 1000)</script>'></iframe>`);
+  const see = async (testid, sending = new Set()) => {
+    await look(page, sending, { key: testid, app: 'pos', testid, want: { value: '18000', sign: '', currency: 'IDR' }, now: 'IDR 17,000' });
+    const { held, still, as_now, result } = JSON.parse(fs.readFileSync(path.join(process.env.SIM_CASE_DIR, testid + '.json'), 'utf8'));
+    return [result.verdict, held, still, as_now];
+  };
+  expect(await see('wrong')).toEqual(['different', false, true, true]);
+  expect(await see('right')).toEqual(['same', true, true, false]);
+  expect(await see('right', new Set(['안 끝난 요청']))).toEqual(['same', false, false, false]);
+  expect((await see('moving')).slice(0, 3)).toEqual(['different', false, false]);
 });
 
 test('말풍선 값은 맞아도 길이 끊기면 빨강 · 못 간 말풍선은 "거기까지 못 감"', async () => {

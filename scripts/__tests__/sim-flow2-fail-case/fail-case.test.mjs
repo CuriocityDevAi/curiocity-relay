@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addLooks, caseTable, checkOf, compareAmount, hideTyped, judgeCase, outcomeTable, readingOf, selectCases, wantedAmount, withBefore } from '../../../sim/core/replay/fail-case.mjs';
-import { beforeShas, exitCodeOf, parseArgs, table } from '../../../sim/core/replay/run.mjs';
+import { beforeShas, exitCodeOf, parseArgs, table, walkPaths } from '../../../sim/core/replay/run.mjs';
 import { ROOT } from '../../../sim/core/replay/stack.mjs';
 
 const EXAMPLES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'examples');
@@ -55,6 +55,7 @@ test('견줄 수 없는 말풍선은 이유를 댄다', () => {
   assert.match(why({ step: 9 }), /몇 단계/);
   assert.match(why({ targets: [] }), /위치가 기록에 없음/);
   assert.match(why({ targets: [{ app: 'pos', testid: null }] }), /위치가 기록에 없음/);
+  for (const expected of ['Rp 32.000', '32000']) assert.match(why({ expected, now: '', targets: [{ app: 'pos', testid: '(screen)' }] }), /화면 전체/);
   assert.match(why({ targets: [...b.targets, { app: 'cd', testid: 'sum' }] }), /여러 개/);
   assert.match(why({ now: 'IDR 32,000' }), /글자 모양/);
 });
@@ -79,10 +80,10 @@ test('예시 케이스: 다시 걸을 수 있고 말풍선 단계에서 찍는�
 
 const B = { id: 'B', key: 'bubble-1', looks: true, step: 2, app: 'pos', testid: 'sum', expected: 'Rp 32.000', now: 'IDR 35,000', want: wantedAmount('Rp 32.000') };
 const OK = { color: 'green', ms: 1 }, CUT = { color: 'red', at: '1단계', want: 'x', got: '화면에 없음', ms: 1 };
-/** 말풍선들 · 걸은 결과 · 말풍선마다 화면에서 읽은 것({ texts, picture?, held }) → 판정. */
+/** 말풍선들 · 걸은 결과 · 말풍선마다 화면에서 읽은 것({ texts, picture?, held, still? }) → 판정. */
 function judge(bubbles, walked, seen) {
   const dir = tmp();
-  seen.forEach((s, i) => s && fs.writeFileSync(path.join(dir, `bubble-${i + 1}.json`), JSON.stringify(readingOf(bubbles[i].want, s, s.held))));
+  seen.forEach((s, i) => s && fs.writeFileSync(path.join(dir, `bubble-${i + 1}.json`), JSON.stringify(readingOf(bubbles[i], s, { held: s.held, still: s.still ?? true }))));
   return judgeCase(bubbles, walked, dir);
 }
 
@@ -106,7 +107,7 @@ test('그림을 짚은 말풍선: 던지지 않고 사람이 본다 — 값이 �
 test('파일에 남는 글: 번호는 치는 중간 것까지 가리고 금액은 남긴다 · 비교는 가리기 전 글로 한다', () => {
   for (const t of ['0812-9876-5432', '+62 812 9876 5432', '98765432', '+62 812 9876', '812987', '0857 1111 2222']) assert.doesNotMatch(hideTyped(t, '081298765432'), /\d{3}/, t);
   for (const t of ['Rp 85.000.000', 'IDR 18,000', '#1023', '12,987']) assert.equal(hideTyped(t, '081298765432'), t);
-  const kept = readingOf(wantedAmount('1000000'), { texts: ['1000000'] }, true);
+  const kept = readingOf({ want: wantedAmount('1000000'), now: null }, { texts: ['1000000'] }, { held: true, still: true });
   assert.equal(kept.result.verdict, 'same');
 });
 
@@ -135,6 +136,41 @@ test('전 · 후: 전 빨강 → 후 초록만 고쳐짐 · 둘 다 초록은 �
   const two = both([OK, [bad, good]], [OK, [good, good]], [B, { ...B, id: 'B2', key: 'bubble-2' }]);
   assert.deepEqual([two.outcome, ...two.bubbles.map((b) => b.outcome)], ['not_reproduced', 'fixed', 'not_reproduced']);
   assert.match(outcomeTable([fixed, never]), /다름 · IDR 35,000 \| 일치 · IDR 32,000 \| 고쳐짐[\s\S]*\| 재현 안 됨 \|/);
+});
+
+test('전에도 정답이 떠 있었는데 화면이 늦게 안정된 것은 고쳐짐이 아니라 사람이 본다 (M0-1213-AC blocker)', () => {
+  const good = { texts: ['IDR 32,000'], held: true };
+  const from = (was, b = B) => withBefore({ id: 'C', state: 'ready', ...judge([b], OK, [good]) }, { id: 'C', state: 'ready', ...judge([b], OK, [was]) });
+  const late = from({ texts: ['IDR 32,000'], held: false, still: false });
+  assert.deepEqual([late.color, late.outcome, late.bubbles[0].outcome, late.before_run.color, exitCodeOf([late])], ['green', 'human', 'human', 'red', 3]);
+  assert.match(late.outcome_why, /전 화면에도 정답 금액이 떠 있었음/);
+  assert.equal(from({ texts: ['IDR 32,000'], held: false, still: true }).outcome, 'human');
+  // 틀린 값을 봤어도 화면이 아직 바뀌는 중이었으면 모른다 — 원래 안 나오던 값이 아직 안 뜬 것도 같다
+  assert.equal(from({ texts: ['IDR 35,000'], held: false, still: false }).outcome, 'human');
+  assert.equal(from({ texts: [], held: false, still: false }, { ...B, now: null }).outcome, 'human');
+});
+
+test('전에 본 금액이 말풍선에 적힌 틀린 값과 같을 때만 고쳐짐', () => {
+  const from = (text, now = B.now) => withBefore({ id: 'C', state: 'ready', ...judge([{ ...B, now }], OK, [{ texts: ['IDR 32,000'], held: true }]) }, { id: 'C', state: 'ready', ...judge([{ ...B, now }], OK, [{ texts: [text], held: false }]) }).outcome;
+  for (const t of ['', '—', 'IDR 0', 'IDR 20,000', '-IDR 35,000']) assert.equal(from(t), 'human', t);
+  for (const t of ['IDR 35,000', 'Rp 35.000', '35000', 'Change IDR 35,000']) assert.equal(from(t), 'fixed', t);
+  assert.equal(from('IDR 35,000', ''), 'human', '틀린 값을 안 적었으면 전에 본 금액이 그 버그인지 모른다');
+  assert.equal(from('—', '—'), 'fixed');
+});
+
+test('걷는 도중 취소돼도 기록에 번호가 남지 않는다', async () => {
+  const dir = tmp(), modules = path.join(tmp(), 'node_modules'), cli = path.join(modules, '@playwright/test/cli.js'), phone = '081298765432';
+  fs.mkdirSync(path.dirname(cli), { recursive: true });
+  // 걷는 도구 흉내: 번호가 든 글 · 사진을 남기고, 멈추라는 말을 들은 뒤에도 한 줄 더 쓴다
+  fs.writeFileSync(cli, `const fs = require('fs'); const n = process.env.SIM_REPLAY_PHONE; fs.mkdirSync('../shots/C', { recursive: true }); fs.writeFileSync('../shots/C/a.txt', n);
+    fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, '{"half": "' + n); process.on('SIGTERM', () => setTimeout(() => { console.log('late ' + n); process.exit(1); }, 200)); console.log('typed ' + n); setInterval(() => {}, 1000);`);
+  const stop = new AbortController(), log = path.join(dir, 'C.log');
+  const walking = walkPaths({ stack: { reset: async () => ({}) }, paths: [{ id: 'C', spec: '', steps: 1, env: { SIM_REPLAY_PHONE: phone }, bubbles: [B] }], dir, modules, port: 1, signal: stop.signal });
+  const poll = setInterval(() => { if (fs.existsSync(log) && /typed/.test(fs.readFileSync(log, 'utf8'))) stop.abort(new Error('취소됨')); }, 20);
+  await assert.rejects(walking, /취소됨/).finally(() => clearInterval(poll));
+  assert.equal(fs.existsSync(path.join(dir, 'shots/C')), false);
+  assert.match(fs.readFileSync(log, 'utf8'), /typed 0?•+\nlate 0?•+\n/);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'C.json'), 'utf8'), /\d{3}/);
 });
 
 test('--before: 이름을 적거나 SHA 만 적는다 · 안 적은 앱은 고친 뒤와 같다 · --case 없이는 못 쓴다', () => {
