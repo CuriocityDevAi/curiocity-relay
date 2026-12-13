@@ -239,6 +239,51 @@ describe('컨트롤러(--daemon)와 함께', () => {
   });
 });
 
+// M0-1213-W: 2026-12-13 16:46 실사고 — 텔레그램 세션 PATH 에는 /usr/sbin 이 없어 sysctl 을 못 찾았고, 부팅 id 를 unknown 으로 적었다.
+// 컨트롤러(launchd · /usr/sbin 있음)는 진짜 id 와 다르다고 보고 "재부팅됨"으로 꺼 버렸다. 여기서는 SIM_DS_BOOT_ID 로 가리지 않는다.
+describe('텔레그램 세션의 PATH 로 부른 ds + 컨트롤러', () => {
+  const HOME = os.homedir();
+  const TG_PATH = /^START_PATH="\$\{TG_PATH:-(.+)\}"$/m.exec(fs.readFileSync(path.join(SCRIPTS, 'tg-session.sh'), 'utf8'))[1].replaceAll('$HOME', HOME);
+  const tg = { PATH: TG_PATH };
+  let r;
+  before(async () => { r = await rig({ SIM_DS_BOOT_ID: '' }); }); after(() => r.close());
+
+  it('마지막 사용이 1시간 넘은 꺼진 상태에서 on → status → off → on 1바퀴 · 저절로 꺼지지 않음', async () => {
+    const old = Math.floor(Date.now() / 1000) - 6 * 3600;
+    r.op(old, 'POST', '/admin/draft-orders');
+    fs.mkdirSync(r.f('state', 'ds'), { recursive: true });
+    fs.writeFileSync(r.f('state', 'ds', 'want'), `off ${old + 3600} ${old} old-boot idle\n`);
+    r.startDaemon({ PATH: `${TG_PATH}:/usr/sbin:/sbin` });
+    await until(() => r.read('state', 'ds', 'daemon.pid') !== '', 10_000, '컨트롤러 시작');
+    const say = (t) => r.dsEnv(tg, 'tg', '--from', '111', t);
+    const on = say('ds on'); assert.equal(on.status, 0, on.stdout); assert.match(on.stdout, /^떴음/);
+    assert.match(say('ds status').stdout, /^켜짐/);
+    fs.writeFileSync(r.f('state', 'ds', 'req'), ''); await sleep(7000);   // 컨트롤러가 자동 종료 판단을 1번 돌게
+    assert.equal(r.want(), 'on'); assert.equal(await r.up(1), true);
+    assert.match(say('ds off').stdout, /^꺼짐/); assert.equal(await r.up(1), false);
+    const again = say('ds on'); assert.equal(again.status, 0, again.stdout); assert.equal(await r.up(1), true);
+    assert.equal(r.read('state', 'ds', 'notify.log'), ''); assert.equal(r.starts(), 2);
+  });
+  it('부팅 id 를 못 읽은 쪽이 있으면 재부팅으로 보지 않음', () => {
+    for (const [file, now] of [['unknown', 'boot-1'], ['boot-1', 'unknown']]) {
+      const t = Math.floor(Date.now() / 1000);
+      fs.writeFileSync(r.f('state', 'ds', 'want'), `on ${t} ${t} ${file} kyu\n`);
+      r.dsEnv({ SIM_DS_BOOT_ID: now }, 'status'); assert.equal(r.want(), 'on', `${file} / ${now}`);
+    }
+  });
+});
+
+describe('켜는 도중에 꺼지면 무엇이 껐는지 말함', () => {
+  let r; before(async () => { r = await rig(); }); after(() => r.close());
+  for (const [by, re] of [['idle', /자동 종료/], ['reboot', /재부팅/]]) it(by, async () => {
+    fs.writeFileSync(r.f('slow'), '25'); const n = r.starts();
+    const on = r.bg('on'); await until(() => r.starts() === n + 1, 15_000, '기동 시작');
+    fs.writeFileSync(r.f('state', 'ds', 'want'), `off ${Math.floor(Date.now() / 1000)} 0 boot-1 ${by}\n`);
+    const { code, out } = await on; r.ds('off');
+    assert.equal(code, 1); assert.match(out, re); assert.doesNotMatch(out, /ds off/);
+  });
+});
+
 describe('컨트롤러가 새 버전으로 바뀌는 순간', () => {
   let r; before(async () => { r = await rig(); }); after(() => r.close());
   it('떠 있던 서버는 끄지 않고 켜짐으로 이어받음', async () => {

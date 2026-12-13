@@ -47,7 +47,13 @@ cmd_on() {
     sleep 2; waited=$((waited + 2))
     ds_read
     if [[ "$DS_WANT" == off ]]; then
-      [[ -f "$DS_DIR/fail" ]] && echo "✗ 못 켰음 · $(cat "$DS_DIR/fail")" || echo "켜는 도중에 꺼졌음 (ds off)"
+      if [[ -f "$DS_DIR/fail" ]]; then echo "✗ 못 켰음 · $(cat "$DS_DIR/fail")"; return 1; fi
+      case "$DS_BY" in
+        kyu)    echo "켜는 도중에 꺼졌음 — ds off 를 받았음" ;;
+        idle)   echo "켜는 도중에 꺼졌음 — 자동 종료가 껐음 · 다시 켜려면 ds on" ;;
+        reboot) echo "켜는 도중에 꺼졌음 — Air 가 재부팅된 것으로 판단됨 · 다시 켜려면 ds on" ;;
+        *)      echo "켜는 도중에 꺼졌음 — 이유 기록: ${DS_BY:-없음}" ;;
+      esac
       return 1
     fi
     [[ -e "$DS_DIR/kick" ]] && continue

@@ -45,4 +45,5 @@ PR 을 revert 하면 컨트롤러가 10분 안에 전처럼 24시간 켜 두는 
 - `ds.sh` 는 컨트롤러에게 부탁하고 결과를 기다린다. 컨트롤러가 없으면 직접 켜고 끈다.
 - 끌 때 시험 DB 를 남기려고 `sim-boot-storeport.sh` 의 정리(DB drop)가 돌기 전에 그 프로세스를 먼저 내린다. 남은 DB 는 1개 약 20MB · 다음 `ds on` 은 새 DB 로 시작한다(재배포 때와 같음).
 - 텔레그램: `tg-session.sh` 가 tmux `tg` 의 Claude 세션에 지침(`~/.hub-runner/tg-session/ds-prompt.md`)을 덧붙인다 → 세션이 `ds.sh tg --from <user_id> '<글>'` 을 실행하고 출력을 그대로 답한다.
+- 재부팅 판단: 켤 때 적은 부팅 id 와 지금 id 가 다르면 꺼진 것으로 본다. 어느 한쪽이라도 못 읽었으면(`unknown`) 비교하지 않는다. 판단한 순간은 `ao.log` 에 남는다(M0-1213-W).
 - 테스트: `node --test scripts/__tests__/ds.test.mjs` (약 2분)
