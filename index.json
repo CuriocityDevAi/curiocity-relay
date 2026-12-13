@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T22:45:51.727Z",
+  "built_at": "2026-12-13T23:38:11.207Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T22:45:51.296Z"
+      "fetched_at": "2026-12-13T23:38:10.881Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T22:45:51.469Z"
+      "fetched_at": "2026-12-13T23:38:11.006Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6150,7 +6150,8 @@
               "name": "통합 테스트 실행 스크립트 (M1-1116-H)",
               "summary": "로컬과 CI 에서 pos·loyalty 통합 테스트를 한 명령으로 실행하는 단일 진입점이다.",
               "files": [
-                "apps/commerce-core/scripts/it.sh"
+                "apps/commerce-core/scripts/it.sh",
+                "apps/commerce-core/src/scripts/__tests__/it-sh-one-spec-per-run.unit.spec.ts"
               ],
               "status": "live"
             },
@@ -7020,7 +7021,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T22:45:51.727Z"
+      "fetched_at": "2026-12-13T23:38:11.206Z"
     }
   ],
   "rollup": {
