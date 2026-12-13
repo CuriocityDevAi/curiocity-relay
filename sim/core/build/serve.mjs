@@ -36,6 +36,7 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
+import { entryOf, errorBrief, shortPath } from '../observer/log-safe.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
 import { handleRoute } from './routes/index.mjs';
 import {
@@ -56,6 +57,9 @@ import {
 } from '../store/channel.mjs';
 import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
 import { dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
+
+// 못 켜지거나(포트 겹침 · 깨진 설정) 꺼지는 오류: 종료 코드 1 은 그대로, 로그에는 경로 없이 요약만.
+process.on('uncaughtException', (e) => { console.error(`[serve] 꺼짐 — ${errorBrief(e)}`); process.exit(1); });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -82,13 +86,13 @@ if (!APP_DIR) {
 }
 
 if (!fs.existsSync(APP_DIR)) {
-  console.error(`[serve] 어댑터 디렉토리 없음: ${APP_DIR}`);
+  console.error(`[serve] 어댑터 디렉토리 없음: ${shortPath(APP_DIR)}`);
   process.exit(1);
 }
 
 const configPath = path.join(APP_DIR, 'sim.config.json');
 if (!fs.existsSync(configPath)) {
-  console.error(`[serve] sim.config.json 없음: ${configPath}`);
+  console.error(`[serve] sim.config.json 없음: ${shortPath(configPath)}`);
   process.exit(1);
 }
 const CONFIG = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -164,8 +168,8 @@ function _reject403(res) {
 }
 
 if (!fs.existsSync(OUT_DIR)) {
-  console.error(`[serve] 출력 디렉토리 없음: ${OUT_DIR}`);
-  console.error(`[serve] 먼저 실행: node sim/core/build/assemble.mjs ${path.relative(REPO_ROOT, APP_DIR)}`);
+  console.error(`[serve] 출력 디렉토리 없음: ${shortPath(OUT_DIR)}`);
+  console.error(`[serve] 먼저 실행: node sim/core/build/assemble.mjs ${shortPath(APP_DIR)}`);
   process.exit(1);
 }
 fs.mkdirSync(INBOX_DIR, { recursive: true });
@@ -203,10 +207,10 @@ console.log(`[serve] 외부 결제 대역: ${standin ? '켜짐 (키 없을 때�
 console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'} · 선택=${SELECTED_LANES.join(',') || '(없음)'} · 꺼짐=${OFF_LANES.join(',') || '(없음)'}`);
 console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT} · intercept=${JSON.stringify(INTERCEPT_PREFIXES)}`);
 if (ADMIN_TOKEN_FILE) {
-  console.log(`[serve] admin-token-file: ${ADMIN_TOKEN_FILE}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/* 은 401 로 떨어질 수 있음)'}`);
+  console.log(`[serve] admin-token-file: ${shortPath(ADMIN_TOKEN_FILE)}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/* 은 401 로 떨어질 수 있음)'}`);
 }
 if (BOOTSTRAP_FILE) {
-  console.log(`[serve] bootstrap-file:   ${BOOTSTRAP_FILE}${fs.existsSync(BOOTSTRAP_FILE) ? '' : ' (missing — 앱 자체 로그인/페어링 화면으로 뜸)'}`);
+  console.log(`[serve] bootstrap-file:   ${shortPath(BOOTSTRAP_FILE)}${fs.existsSync(BOOTSTRAP_FILE) ? '' : ' (missing — 앱 자체 로그인/페어링 화면으로 뜸)'}`);
 }
 
 // ── MIME ─────────────────────────────────────────────────────────────────────
@@ -397,30 +401,8 @@ function sendPlain(req, res, status, error, note) {
   res.writeHead(status, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px/1.5 system-ui,sans-serif;padding:24px"><p>${note}</p><p><a href="/" style="display:inline-block;padding:12px 0">처음으로 가기</a></p>`);
 }
-// 로그용 오류 요약: 이름 · 코드 · 파일 이름 · 난 자리(저장소 기준 경로:줄:칸)만.
-// 오류 글(message)은 안 적는다 — 폴더 경로 · 요청 본문 조각이 섞여 나온다(예: JSON.parse).
-function errorBrief(e) {
-  const mask = (v) => String(v).replace(/\d/g, '#').slice(0, 80);
-  const frames = String(e?.stack ?? '').replace(String(e?.message ?? ''), '').split('\n').flatMap((l) => {
-    const m = /^\s+at (?:.* \()?(?:async )?(.+?):(\d+:\d+)\)?$/.exec(l);
-    if (!m) return [];
-    if (m[1].startsWith('node:')) return [{ at: `${m[1]}:${m[2]}` }];
-    let file = m[1];
-    try { if (file.startsWith('file:')) file = fileURLToPath(file); } catch { /* 이름만 쓴다 */ }
-    const rel = path.relative(REPO_ROOT, file);
-    const ours = !rel.startsWith('..') && !path.isAbsolute(rel);
-    return [{ ours, at: `${ours ? rel : path.basename(file)}:${m[2]}` }];
-  });
-  const where = (frames.find((f) => f.ours) ?? frames[0])?.at;
-  return [
-    mask(e?.name ?? typeof e), e?.code && mask(e.code), e?.syscall && mask(e.syscall),
-    typeof e?.path === 'string' && `파일 ${mask(path.basename(e.path))}`, where && `@ ${where}`,
-  ].filter(Boolean).join(' ');
-}
-// 입구: 주소에서 소문자 낱말 칸만 남기고 나머지(번호 · id · 파일 이름)는 # 로. 쿼리 · 본문은 안 적는다.
 function failRequest(req, res, e) {
-  const entry = req.url.split('?')[0].split('/').map((s) => (/^[a-z_-]{0,30}$/.test(s) ? s : '#')).join('/').slice(0, 120);
-  console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${entry} · ${errorBrief(e)}`);
+  console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${entryOf(req.url.split('?')[0])} · ${errorBrief(e)}`);
   if (res.headersSent) res.destroy();
   else sendPlain(req, res, 500, 'server_error', '처리하지 못했어요');
 }
@@ -1722,9 +1704,9 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`[serve] shell: http://${HOST}:${PORT}/`);
   console.log(`[serve] dev-host: http://${HOST}:${PORT}/dev-host.html`);
-  console.log(`[serve] inbox: ${INBOX_DIR}`);
-  console.log(`[serve] outDir: ${OUT_DIR}`);
-  console.log(`[serve] observer log: ${OBS_LOG}`);
+  console.log(`[serve] inbox: ${shortPath(INBOX_DIR)}`);
+  console.log(`[serve] outDir: ${shortPath(OUT_DIR)}`);
+  console.log(`[serve] observer log: ${shortPath(OBS_LOG)}`);
 
   if (SIM_CHANNEL_ON) {
     // M0-1207-C: 채널 저장소에서 approved specs 복원 (로컬 캐시 → 정본 = channel)
@@ -1735,7 +1717,7 @@ server.listen(PORT, HOST, () => {
       }
       if (r.count > 0) console.log(`[serve] channel: approved spec ${r.count}개 복원`);
     }).catch(e => {
-      console.warn('[serve] channel: approved spec 복원 실패 —', e?.message || e);
+      console.warn('[serve] channel: approved spec 복원 실패 —', errorBrief(e));
     });
 
     // M0-1207-D: 시작 시 대기 기록 재전송
@@ -1744,7 +1726,7 @@ server.listen(PORT, HOST, () => {
         console.log(`[serve] channel: 대기 기록 ${r.flushed}건 저장 ✓ / ${r.pending}건 계속 대기`);
       }
     }).catch(e => {
-      console.warn('[serve] channel: flushPending 오류 —', e?.message || e);
+      console.warn('[serve] channel: flushPending 오류 —', errorBrief(e));
     });
   }
 });

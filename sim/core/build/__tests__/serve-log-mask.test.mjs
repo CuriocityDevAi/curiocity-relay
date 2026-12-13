@@ -1,0 +1,138 @@
+// M1-1214-C: 설계심 서버 로그에 폴더 경로 · 사용자 이름 · 번호 · 주소의 값 · 요청 본문이 남지 않는다.
+// 실행: node --test sim/core/build/__tests__/serve-log-mask.test.mjs
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import net from 'node:net';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const SERVE_MJS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'serve.mjs');
+const REPO_ROOT = path.resolve(path.dirname(SERVE_MJS), '../../..');
+const TOKEN = 'log-mask-token';
+const PHONE = '6135550123'; // 지어낸 번호
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() === 0 }, () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'serve-logmask-')));
+  const bare = path.join(tmp, 'bare.git'), clone = path.join(tmp, 'clone'), gitDir = path.join(clone, '.git');
+  const env = {
+    PATH: process.env.PATH, HOME: tmp, SIM_HOST: '127.0.0.1', SIM_SESSION_TOKEN: TOKEN, SIM_CHANNEL_REPO: bare, SIM_CHANNEL_DIR: clone,
+    SIM_APP_DIR: path.join(tmp, 'app'), SIM_OUT: path.join(tmp, 'out'), SIM_INBOX: path.join(tmp, 'inbox'), SIM_STORE_DIR: path.join(tmp, 'store'),
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null',
+  };
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, env, stdio: 'pipe' });
+  const procs = [], logs = [];
+
+  // 한 대 띄우기. up=false 면 스스로 꺼질 때까지 기다린다.
+  async function start(more = {}, up = true) {
+    const port = more.SIM_PORT ?? String(await freePort());
+    const proc = spawn(process.execPath, [SERVE_MJS], { env: { ...env, SIM_PORT: port, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const s = { port, log: '', send };
+    procs.push(proc); logs.push(s);
+    for (const out of [proc.stdout, proc.stderr]) out.on('data', (d) => { s.log += d; });
+    if (!up) { s.code = await new Promise((r) => proc.on('close', r)); return s; }
+    for (let i = 0; ; i++) {
+      try { await send('GET', '/'); return s; } catch (e) { if (i > 80) throw e; await new Promise((r) => setTimeout(r, 100)); }
+    }
+    function send(method, urlPath, body) {
+      return new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port, path: urlPath, method, headers: { 'x-sim-token': TOKEN, 'content-type': 'application/json' }, timeout: 8000 }, (res) => {
+          let text = '';
+          res.on('data', (d) => { text += d; });
+          res.on('end', () => resolve({ status: res.statusCode, text }));
+        });
+        req.on('timeout', () => req.destroy(new Error('응답 없음')));
+        req.on('error', reject);
+        req.end(body && JSON.stringify(body));
+      });
+    }
+  }
+  const bubble = { bubbles: [{ id: 'b1', kind: 'change', text: '본문표시', targets: [] }] };
+  let main;
+
+  before(async () => {
+    fs.mkdirSync(path.join(tmp, 'app'));
+    fs.mkdirSync(path.join(tmp, 'out', 'shell'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'app', 'sim.config.json'), JSON.stringify({
+      id: 'test-app', apps: [{ id: 'main' }],
+      forwards: { host_default: '127.0.0.1', port_default: await freePort(), admin_token_file_template: '${HOME}/token-${port}' },
+    }));
+    fs.writeFileSync(path.join(tmp, 'out', 'shell', 'index.html'), '<html><head></head><body>shell</body></html>');
+    git(tmp, 'init', '-q', '--bare', '-b', 'main', bare);
+    git(tmp, 'clone', '-q', bare, clone);
+    git(clone, 'commit', '-q', '--allow-empty', '-m', 'init');
+    git(clone, 'push', '-q', 'origin', 'HEAD:main');
+    main = await start();
+    const ok = await main.send('POST', '/sim/inbox', bubble); // 켤 때 도는 채널 작업이 끝난 뒤에 저장된다 → 뒤 시험이 그 작업과 안 겹친다
+    assert.equal(JSON.parse(ok.text).pushed, true, '평소 저장이 안 됨');
+  });
+  after(() => {
+    for (const p of procs) p.kill('SIGTERM');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('채널 .git 이 잠겼을 때 지우기 → 입구 · 오류 이름 · 자리만', async () => {
+    fs.chmodSync(gitDir, 0o500);
+    try { assert.equal((await main.send('POST', `/sim/paths/path/${PHONE}/delete?phone=${PHONE}&${PHONE}=1`, { note: '본문표시' })).status, 500); } finally { fs.chmodSync(gitDir, 0o755); }
+    assert.match(main.log, /\[serve\] POST \/sim\/paths\/path\/#\/delete\?phone=#&#=# 실패 — Error EACCES mkdir 파일 sim-channel\.lock @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+  });
+
+  it('커밋 실패 → git 글 대신 종료 코드 · 까닭 · 자리', async () => {
+    const hook = path.join(gitDir, 'hooks', 'pre-commit');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, `#!/bin/sh\necho "fatal: ${clone}/x ${PHONE}: Permission denied" >&2\nexit 1\n`, { mode: 0o755 });
+    try { await main.send('POST', '/sim/inbox', bubble); } finally { fs.rmSync(hook); }
+    assert.match(main.log, /\[channel\] commit 실패: git 종료 1 · 권한 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+  });
+
+  it('받아 올 저장소가 없을 때', async () => {
+    const s = await start({ SIM_CHANNEL_REPO: path.join(tmp, `none-${PHONE}`), SIM_CHANNEL_DIR: path.join(tmp, 'clone2') });
+    await s.send('POST', '/sim/inbox', bubble);
+    assert.match(s.log, /\[channel\] clone 실패: git 종료 128 · 저장소 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+  });
+
+  it('못 켜질 때(포트 겹침 · 깨진 설정 · 없는 폴더) → 종료 코드 1, 까닭은 남는다', async () => {
+    const busy = await start({ SIM_PORT: main.port }, false);
+    assert.equal(busy.code, 1);
+    assert.match(busy.log, /EADDRINUSE/);
+    const bad = path.join(tmp, 'bad');
+    fs.mkdirSync(bad);
+    fs.writeFileSync(path.join(bad, 'sim.config.json'), `{본문표시 ${PHONE}`);
+    const broken = await start({ SIM_APP_DIR: bad }, false);
+    assert.equal(broken.code, 1);
+    assert.match(broken.log, /SyntaxError @ sim\/core\/build\/serve\.mjs:\d+:\d+/);
+    const none = await start({ SIM_OUT: path.join(tmp, 'no-out') }, false);
+    assert.equal(none.code, 1);
+    assert.match(none.log, /출력 디렉토리 없음: ~\/no-out/);
+  });
+
+  // 위 시험들이 낸 로그 전부 (켤 때 찍는 줄까지)
+  it('어느 로그에도 폴더 경로 · 8자리 넘는 숫자 · 본문이 없다', () => {
+    if (process.env.SHOW_LOG) for (const s of logs) console.log(s.log);
+    assert.match(main.log, /inbox: ~\/inbox/); // 켤 때 찍는 자리는 ~ 로 계속 보인다
+    for (const { log } of logs) {
+      assert.ok(log.length > 0);
+      for (const dir of [tmp, os.tmpdir(), os.homedir(), REPO_ROOT]) {
+        for (const d of [dir, dir.replace(/\d/g, '#')]) assert.ok(!log.includes(d), '로그에 폴더 경로가 있음');
+      }
+      assert.doesNotMatch(log, /\d{8,}|file:\/\/|\/Users\/|\/home\/|본문표시/);
+    }
+  });
+
+  // 위에서 안 걸어 본 자리와 앞으로 생길 자리: 서버 코드의 로그 줄에 오류 글 · git 글 · 주소를 그대로 넣지 않는다.
+  it('로그 줄은 가리는 함수를 거친다', () => {
+    const core = path.join(REPO_ROOT, 'sim/core');
+    const files = ['build/serve.mjs', ...['build/routes', 'store', 'observer'].flatMap((d) => fs.readdirSync(path.join(core, d)).filter((f) => f.endsWith('.mjs')).map((f) => `${d}/${f}`))];
+    const bad = files.flatMap((f) => fs.readFileSync(path.join(core, f), 'utf8').split('\n').flatMap((l, i) => {
+      const log = /console\.(?:log|info|warn|error)\((.*)/.exec(l)?.[1].replace(/(?:errorBrief|gitBrief|entryOf|shortPath)\((?:[^()]|\([^()]*\))*\)/g, '');
+      return log && /\.message|\.stack|stderr|stdout|urlPath|\.url\b|_DIR\}|_FILE\}|_LOG\}|Path\}|, (?:e|err)\)/.test(log) ? [`${f}:${i + 1}`] : [];
+    }));
+    assert.deepEqual(bad, []);
+  });
+});

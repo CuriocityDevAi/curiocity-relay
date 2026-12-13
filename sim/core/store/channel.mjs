@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
+import { gitBrief } from '../observer/log-safe.mjs';
 import { replayGaps } from '../replay/material.mjs';
 
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
@@ -166,7 +167,7 @@ async function ensureClone() {
   fs.mkdirSync(path.dirname(CHANNEL_DIR), { recursive: true });
   const r = await git(['clone', CHANNEL_REPO, CHANNEL_DIR], HOME);
   if (r.code !== 0) {
-    console.error('[channel] clone 실패:', r.stderr);
+    console.error('[channel] clone 실패:', gitBrief(r));
     return false;
   }
   return true;
@@ -334,7 +335,7 @@ export async function savePath({ pathId, pathJson, traceSteps, specContent, appr
 
     const commitR = await git(['commit', '-m', `path: ${safePathId} approved`], CHANNEL_DIR);
     if (commitR.code !== 0) {
-      console.error('[channel] path commit 실패:', commitR.stderr);
+      console.error('[channel] path commit 실패:', gitBrief(commitR));
       return { path_id: pathId, pushed: false, error: 'commit failed' };
     }
 
@@ -444,7 +445,7 @@ export async function saveExpected({ pathId, expected }) {
 
     const commitR = await git(['commit', '-m', `expected: ${safeId} v${expected?.version ?? 1}`], CHANNEL_DIR);
     if (commitR.code !== 0) {
-      console.error('[channel] expected commit 실패:', commitR.stderr);
+      console.error('[channel] expected commit 실패:', gitBrief(commitR));
       return { path_id: pathId, pushed: false, error: 'commit failed' };
     }
 
@@ -539,7 +540,7 @@ export async function bumpExpected(pathId, next) {
 
     const commitR = await git(['commit', '-m', `expected: ${safeId} bump v${fromVersion}->v${toVersion}`], CHANNEL_DIR);
     if (commitR.code !== 0) {
-      console.error('[channel] expected bump commit 실패:', commitR.stderr);
+      console.error('[channel] expected bump commit 실패:', gitBrief(commitR));
       return { path_id: pathId, pushed: false, error: 'commit failed', from: fromVersion, to: toVersion };
     }
 
@@ -629,7 +630,7 @@ async function commitAndPush(message) {
   if (!statusR.stdout) return { pushed: false, note: 'nothing to commit' };
   const commitR = await git(['commit', '-m', message], CHANNEL_DIR);
   if (commitR.code !== 0) {
-    console.error('[channel] commit 실패:', commitR.stderr);
+    console.error('[channel] commit 실패:', gitBrief(commitR));
     return { pushed: false, error: 'commit failed' };
   }
   const pushResult = await tryPush();
