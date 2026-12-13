@@ -27,6 +27,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadDeviceConfig, isDefaultDevice } from './lib/device-config.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -84,6 +85,9 @@ const at = new Date().toISOString();
 mkdirSync(CLAIMS_DIR, { recursive: true });
 const file = join(CLAIMS_DIR, `${id}.json`);
 const payload = { id, hub, state, at, note };
+// M2-1212-I: 기본 기기(Air)가 아니면 어느 기기가 쓴 claim 인지 남긴다 — 다른 기기의 러너가 복구 대상으로 오인하지 않게.
+const dev = loadDeviceConfig();
+if (dev.ok && !isDefaultDevice(dev)) payload.device = dev.device;
 if (state === 'blocked' && blockedBy) payload.blocked_by = blockedBy;
 // M1-1130-G: ci-wait claim 에 targets·since·then 등 보조 상태를 머지.
 if ((state === 'ci-wait' || state === 'ci-wait-expired') && ciWaitJson) {

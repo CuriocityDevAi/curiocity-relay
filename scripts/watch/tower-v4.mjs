@@ -198,6 +198,7 @@ function headLines(m, W) {
     paint(`●진행 ${n.run}`, n.run ? C.green : C.dim), paint(`◌오케 보유 ${n.held}`, n.held ? C.cyan : C.dim),
     paint(`◆Kyu 할 일 ${n.todo}`, n.todo ? C.yellow : C.dim), paint(`■문제 ${n.bad}`, n.bad ? C.red : C.dim), m.runnerStr,
   ];
+  for (const d of m.deviceLines || []) parts.push(paint(d.text, d.stale ? C.red : C.dim)); // M2-1212-I: "R0 = iMac 1분 전 · 메모리 …"
   if (m.planStaleMin != null) parts.push(paint(`계획 갱신 안 됨 ${m.planStaleMin}분`, C.yellow));
   const src = paint(m.sourceLine, m.sourceWarn ? C.yellow : C.dim);
   // 넘치는 조각은 자르지 않고 다음 줄로 — 막힘·계획 낡음 표시가 좁은 화면에서 사라지지 않게

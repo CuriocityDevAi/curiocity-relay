@@ -203,6 +203,8 @@ import { readAlertBeat } from './lib/alert-beat.mjs';
 import { waitForLandingAwake } from './lib/land-detect-v2.mjs';
 import { decideCloseAction, PANE_CLOSE_MAX_ATTEMPTS } from './lib/pane-close.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
+import { loadDeviceConfig, resolveHubs, applyDeviceConfig, claimDevice, parseQueueDevice, statusBranchFor } from './lib/device-config.mjs';
+import { reserveClaim, isPickable, isOwnReservation } from './lib/claim-reserve.mjs';
 // M0-1119-I: CI 건강 조회(백그라운드) + suspect_done 기록.
 import { fetchCiHealth } from './lib/ci-health.mjs';
 import { maybeStartCiFetch, getLatestCi } from './lib/ci-background.mjs';
@@ -328,6 +330,7 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M1-1105-BA(d): all.json 러너 버전 표기 버그 — 한 곳에서만 관리.
 // M1-1212-E (v8.11.9): queue 머리 `예상: N분` → started claim note `expected_min=N` · all.json hubs[hub].expected_min (tower 표시용).
 // M1-1212-G (v8.11.10): paste-send selftest 로케일 고정 — launchd(LANG 없음)에서 /bin/sh 가 한글을 버려 self-update 가 막히던 오판정.
+// M2-1212-I (v8.11.12): 기기별 허브 목록(~/.hub-runner/config.json) · 공유 허브 예약 · 화면 없는 실행 리포트 수거. 설정 없으면 이전과 같음.
 // M0-1212-H (v8.11.13): mem-sample 압박 = 커널 등급(sysctl) · 읽기 실패를 null 로 표시 · used_gb = 캐시 뺀 실제 사용(M0-1212-J · 옛 값은 used_with_cache_gb) — lib 변경을 러너가 집어가도록 버전만 올림.
 // M0-1213-A (v8.11.13): all.json alert_watch = 메모리 경보 장치의 마지막 실행 시각 · 발송 실패 (iMac 이 확인). v8.11.12 는 #263.
 const RUNNER_VERSION = 'v8.11.13';
@@ -385,6 +388,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-m1211c-stale-claim',
   // M1-1211-I (v8.11.8): queue 머리 `모델:` 을 pick·busy·all.json·claim note 전부에 반영.
   '--selftest-m1211i-model-pick',
+  // M2-1212-I (v8.11.12): 기기별 허브 목록 · 예약 경쟁 · 화면 없는 실행 한글/수거.
+  '--selftest-m1212i-device',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -465,15 +470,23 @@ const PANE_BUSY_RETRY_DIR = join(RUNNER_HOME, 'pane-busy-retry');
 const CLAIM_RETRY_QUEUE_FILE = join(RUNNER_HOME, 'claim-retry-queue.json');
 
 // v6.4: state.json 전용 경로
-const STATUS_WT_PATH = join(homedir(), '.hub-runner', 'status-wt');
-const STATUS_BRANCH = 'runner-status';
+// M2-1212-I: 기기 설정 — 기기 이름은 부팅 때 고정, 맡을 허브 목록은 매 tick 다시 읽는다(재시작 불필요).
+//   selftest 는 실기기 설정의 영향을 받지 않게 기본값으로 돈다.
+const IS_SELFTEST_ARGV = process.argv.some((a) => a.startsWith('--selftest'));
+const DEFAULT_DEV = loadDeviceConfig({ path: '', readText: () => { throw Object.assign(new Error('none'), { code: 'ENOENT' }); } });
+let deviceCfg = IS_SELFTEST_ARGV ? DEFAULT_DEV : loadDeviceConfig();
+const DEVICE = deviceCfg.ok ? deviceCfg.device : 'unconfigured'; // 깨진 설정이면 loop() 가 시작하지 않고 끝낸다
+const IS_DEFAULT_DEVICE = DEVICE === DEFAULT_DEV.device;
+// 다른 기기는 status-wt 폴더·브랜치를 따로 쓴다 (iMac 의 ci-watch-web 이 ~/.hub-runner/status-wt 를 이미 씀).
+const STATUS_WT_PATH = join(homedir(), '.hub-runner', IS_DEFAULT_DEVICE ? 'status-wt' : `status-wt-${DEVICE}`);
+const STATUS_BRANCH = statusBranchFor(DEVICE);
 const STATE_MIN_INTERVAL_MS = 60_000;
 // M2-1126-T: all.json·mem-log を status-wt(runner-status branch) に移動 →
 //   REPO_ROOT(Kyu 폴더)에 쓰지 않으므로 Kyu git pull 충돌 해소.
 // M1-1211-B ①: selftest 프로세스(self-update preflight 포함)는 실 status-wt 를 건드리지 않는다 —
 //   all.json·mem-log 를 임시 sandbox 로 돌린다. (이전: selftest 가 실 all.json 을 덮어쓰고,
 //   모듈 로드 시 mkdirSync(STATUS_WT_PATH) 로 일반 폴더를 만들어 worktree add 를 막음.)
-const IS_SELFTEST_PROC = process.argv.some((a) => a.startsWith('--selftest'));
+const IS_SELFTEST_PROC = IS_SELFTEST_ARGV;
 const STATUS_FILES_DIR = IS_SELFTEST_PROC
   ? join(tmpdir(), `hub-runner-selftest-status-${process.pid}`)
   : STATUS_WT_PATH;
@@ -693,6 +706,7 @@ const SELFTEST_M1211I_MODEL_PICK = argv.includes('--selftest-m1211i-model-pick')
 // M1-1210-A REQ3: 두 fix 각각에 대한 재현/통과 셀프테스트.
 const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
 const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
+const SELFTEST_M1212I_DEVICE = argv.includes('--selftest-m1212i-device');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -794,6 +808,7 @@ if (
   !SELFTEST_M1211C_PASTE_SEND &&
   !SELFTEST_M1211C_STALE_CLAIM &&
   !SELFTEST_M1211I_MODEL_PICK &&
+  !SELFTEST_M1212I_DEVICE &&
   !SELFTEST_M1210A_NOTE_LET &&
   !SELFTEST_M1210A_STATE_RESET
 ) {
@@ -1054,11 +1069,13 @@ function ensureStatusWorktree() {
     } else if (hasLocal) {
       git(['worktree', 'add', STATUS_WT_PATH, STATUS_BRANCH]);
     } else {
-      git(['worktree', 'add', '--orphan', '-b', STATUS_BRANCH, STATUS_WT_PATH]);
+      // M2-1212-I: `worktree add --orphan` 은 git 2.42+ 전용 — 새 기기(Apple git)에서도 되게 부모 없는 커밋을 직접 만든다.
       const initContent = JSON.stringify({ runner: RUNNER_VERSION, init: true, at: ts() }, null, 2) + '\n';
-      writeFileSync(join(STATUS_WT_PATH, 'state.json'), initContent, 'utf8');
-      execFileSync('git', ['-C', STATUS_WT_PATH, 'add', 'state.json'], { stdio: 'pipe' });
-      execFileSync('git', ['-C', STATUS_WT_PATH, 'commit', '-m', 'init: runner-status (orphan)'], { stdio: 'pipe' });
+      const pipe = (args, input) => execFileSync('git', args, { cwd: REPO_ROOT, input, stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
+      const blob = pipe(['hash-object', '-w', '--stdin'], initContent);
+      const tree = pipe(['mktree'], `100644 blob ${blob}\tstate.json\n`);
+      git(['branch', STATUS_BRANCH, pipe(['commit-tree', tree, '-m', 'init: runner-status (orphan)'], '')]);
+      git(['worktree', 'add', STATUS_WT_PATH, STATUS_BRANCH]);
     }
     _statusWtReady = statusWtIsWorktree();
     if (_statusWtReady) {
@@ -1745,7 +1762,7 @@ function releaseLock() {
 }
 
 function loadConfig() {
-  const raw = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
+  const raw = applyDeviceConfig(JSON.parse(readFileSync(CONFIG_FILE, 'utf8')), deviceCfg); // M2-1212-I
   const _displayBackend = resolveDisplayBackend(raw); // M1-1211-B ③
   // M1-1124-G: reportPath 블록 — { enabled, prompt_prefix, home }. 부재 시 기본 on.
   const rp = raw.reportPath && typeof raw.reportPath === 'object' ? raw.reportPath : {};
@@ -1768,6 +1785,7 @@ function loadConfig() {
     display_backend: _displayBackend.backend,
     cmux_bin: _displayBackend.cmux_bin,
     hubs: raw.hubs || {},
+    shared_hubs: Array.isArray(raw.shared_hubs) ? raw.shared_hubs : [], // M2-1212-I: 두 기기가 같이 볼 수 있는 허브
     run_timeout_ms: Math.max(1, Number(raw.run_timeout_min || DEFAULT_RUN_TIMEOUT_MIN)) * 60 * 1000,
     heartbeat_ms: Math.max(1, Number(raw.heartbeat_min || DEFAULT_HEARTBEAT_MIN)) * 60 * 1000,
     kyu_watch_dirs: Array.isArray(raw.kyu_watch_dirs) ? raw.kyu_watch_dirs : DEFAULT_KYU_WATCH_DIRS,
@@ -1959,7 +1977,9 @@ function listQueue(hub) {
 function pickNext(hub) {
   for (const item of listQueue(hub)) {
     const claim = readClaim(item.id);
-    if (!claim || claim.state === 'issued') return item;
+    if (!isPickable(claim, DEVICE)) continue;
+    const only = parseQueueDevice(readFileSync(item.file, 'utf8')); // M2-1212-I: `기기: imac` = 그 기기만
+    if (!only || only === DEVICE) return item;
   }
   return null;
 }
@@ -2263,7 +2283,8 @@ function buildReportPathPreamble(prefixTemplate, absPath) {
   return buildHubPreamble({
     absReportPath: absPath,
     reportPrefix: prefixTemplate,
-    worktreeRule: DEFAULT_WORKTREE_RULE,
+    // M2-1212-I: 다른 기기는 러너 폴더 위치가 다를 수 있다 — 문구 속 경로를 실제 경로로.
+    worktreeRule: IS_DEFAULT_DEVICE ? DEFAULT_WORKTREE_RULE : [DEFAULT_WORKTREE_RULE.replaceAll('~/projects/curiocity-relay', REPO_ROOT), deviceCfg.extra_rule].filter(Boolean).join(' '),
     includeWorktreeRule: true,
     includeSessionHygiene: true,  // M3-1130-T: 세션 위생 조항 추가
   });
@@ -2502,6 +2523,7 @@ function spawnClaudeBackground({ claudeBin, model, cwd, prompt, logFile, exitFil
       ...process.env,
       PATH: `${GUARD_DIR}:${process.env.PATH || ''}`,
       HUB_RUNNER_ORIG_PATH: process.env.PATH || '',
+      LANG: process.env.LANG || 'en_US.UTF-8', // launchd 에는 LANG 이 없다 — 자식 셸이 한글을 버리지 않게
       ...portEnv,
     };
     if (reportPathEnv) env.REPORT_PATH = reportPathEnv;
@@ -2521,8 +2543,11 @@ function spawnClaudeBackground({ claudeBin, model, cwd, prompt, logFile, exitFil
     }, timeoutMs);
 
     let buf = '';
+    // M2-1212-I: 청크 경계에서 잘린 한글이 깨지지 않게 스트림 디코더 사용.
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
-      buf += chunk.toString();
+      buf += chunk;
       const lines = buf.split('\n');
       buf = lines.pop() || '';
       for (const l of lines) {
@@ -3715,8 +3740,56 @@ function writeLoginRequiredPauseFile({ reason, matched, hub, id }) {
   } catch { /* noop */ }
 }
 
+// M2-1212-I: 로그인 풀림은 그 기기만의 문제 — 다른 기기는 리포의 pause 파일(전 기기 정지) 대신 로컬 파일에 쓴다.
+const LOCAL_PAUSE_PATH = join(RUNNER_HOME, 'runner-pause.json');
+// 화면 없는 실행: 화면 대신 로그의 최종 결과·오류 줄만 본다 (리뷰 본문에 나온 단어로 오판하지 않게).
+function pauseIfBgBlocked({ hub, id, logFile }) {
+  if (existsSync(RUNNER_PAUSE_PATH) || existsSync(LOCAL_PAUSE_PATH)) return;
+  let tail = '';
+  try {
+    tail = readFileSync(logFile, 'utf8').split('\n').filter((l) => /^\[(result ERROR|stderr|raw)/.test(l)).slice(-20).join('\n');
+  } catch { return; }
+  if (!tail) return;
+  const login = detectLoginExpiryInScreen(tail);
+  if (login) {
+    log(hub, `[login-expiry] ${id} · 화면 없는 실행 로그에서 감지 · ${login.reason}`);
+    if (IS_DEFAULT_DEVICE) writeLoginRequiredPauseFile({ reason: login.reason, matched: login.matched, hub, id });
+    else {
+      writeFileSync(LOCAL_PAUSE_PATH, JSON.stringify({
+        reason: 'login-required', device: DEVICE, detected_in: `${hub}/${id}`, since: ts(),
+        note: `이 기기에서 claude 재로그인 후 ${LOCAL_PAUSE_PATH} 를 지우면 풀린다.`,
+      }, null, 2) + '\n', 'utf8');
+    }
+    return;
+  }
+  const usage = detectUsageLimitInScreen(tail);
+  if (usage) {
+    log(hub, `[usage-limit] ${id} · 화면 없는 실행 로그에서 감지 · resets=${usage.resetsAt || usage.resetsText}`);
+    writeRunnerPauseFile(usage);
+  }
+}
+
+// M2-1212-I: 화면 없는 실행이 끝난 뒤 리포트 수거. 예전에는 수거 없이 done 을 찍고 격리 폴더를 지워 리포트가 사라졌다.
+//   반환 true = 최종 리포트가 relay 에 있음.
+function collectBgReport(hub, id, logFile) {
+  const iso = isolatedReportPath(hub, id);
+  if (existsSync(iso)) {
+    const res = collectIsolatedReport(hub, id, logFile);
+    if (!hasReport(hub, id)) {
+      // 수거 못 함(중간 보고 · git 오류) — blocked 처리가 격리 폴더를 지우기 전에 사본을 남긴다.
+      const keep = join(RUNNER_HOME, hub, `${id}.report.md`);
+      try { copyFileSync(iso, keep); appendLine(logFile, `[report-path] 수거 못 함(${res.source}) · 사본 ${keep}`); } catch { /* noop */ }
+      return false;
+    }
+  }
+  return hasReportAnyPath(hub, id) && isCollectedReportFinal(hub, id);
+}
+
 function readRunnerPauseFile() {
-  try { return JSON.parse(readFileSync(RUNNER_PAUSE_PATH, 'utf8')); } catch { return null; }
+  for (const f of [RUNNER_PAUSE_PATH, LOCAL_PAUSE_PATH]) {
+    try { return JSON.parse(readFileSync(f, 'utf8')); } catch { /* 없음 */ }
+  }
+  return null;
 }
 
 function clearRunnerPauseFile(reason) {
@@ -3929,6 +4002,7 @@ function findStartedClaim(hub) {
     try {
       const claim = JSON.parse(readFileSync(join(CLAIMS_DIR, f), 'utf8'));
       if (claim.state !== 'started') continue;
+      if (isOwnReservation(claim, DEVICE)) continue; // 내 예약 = 아직 세션 없음 → 투입을 막지 않는다
       const atMs = Date.parse(claim.at);
       if (atMs > latestMs) {
         latestMs = atMs;
@@ -4019,6 +4093,7 @@ async function recoverStuckStartedClaims(hubs, config) {
     if (busy.has(hub)) continue;
     const stuck = findStartedClaim(hub);
     if (!stuck) continue;
+    if (claimDevice(stuck) !== DEVICE) continue; // 다른 기기가 돌리는 일감 — 복구 대상 아님
 
     // v6.5 REQ3: origin/local claim 이 이미 done/cancelled/blocked 이면 절대 덮지 않음 (#6 수정).
     const current = readClaim(stuck.id);
@@ -4217,6 +4292,11 @@ async function recoverOrphanStartedClaimsAtStart() {
     log('orphan-recover', `스캔 예외: ${e.message}`);
     return;
   }
+  // M2-1212-I: 이 기기가 시작한 것만. 거르지 않으면 iMac 이 켜질 때 Air 의 진행 중 일감을 전부 blocked 로 닫는다.
+  decisions = decisions.filter((d) => {
+    const c = readClaim(d.id);
+    return claimDevice(c) === DEVICE && !isOwnReservation(c, DEVICE);
+  });
   if (!decisions.length) return;
   decisions.sort((a, b) => (b.atMs || 0) - (a.atMs || 0));
   if (decisions.length > ORPHAN_RECOVER_MAX_PER_BOOT) {
@@ -4337,7 +4417,7 @@ function enqueueCiWaitClaim({ id, hub, parsed, logFile }) {
 
 // 매 tick 호출. 모든 ci-wait claim 을 처리 (min-interval · expiry 가드).
 async function ciWaitTick(config) {
-  const claims = listCiWaitClaims(CLAIMS_DIR);
+  const claims = listCiWaitClaims(CLAIMS_DIR).filter((c) => claimDevice(c) === DEVICE); // M2-1212-I: 기기별 1곳만 조회
   if (claims.length === 0) return;
   const now = Date.now();
   for (const claim of claims) {
@@ -4470,6 +4550,7 @@ async function spawnClaudeForItem(item, cwd, config) {
   // M1-1207-J (v8.11.4): sim-try/sim-boot 가 기록 파일에 쓰도록 허브 ID + 기록 디렉터리 export.
   const portEnv = {
     ...(PORT_MAP[item.hub] || {}),
+    ...(item.hubCfg?.env || {}), // M2-1212-I: 기기 설정의 허브별 환경 변수
     HUB_RUNNER_HUB: item.hub,
     HUB_RUNNER_SIM_PROCS_DIR: SIM_PROCS_DIR,
   };
@@ -4772,7 +4853,9 @@ async function spawnClaudeForItem(item, cwd, config) {
     note: `runner-${RUNNER_VERSION} · bg · model=${model} · source=${modelSource}${expectedNote}${resumeNote} · 로그 ${logFile}`,
   });
   await drainClaimQueue();
-  const bgBasePrompt = readFileSync(promptFile, 'utf8');
+  const bgRaw = readFileSync(promptFile, 'utf8');
+  // M2-1212-I: 발부문에 적힌 Air 절대 경로를 이 기기의 홈으로.
+  const bgBasePrompt = IS_DEFAULT_DEVICE ? bgRaw : bgRaw.replaceAll('/Users/kyu.lee/', `${homedir()}/`);
   // M3-1130-U: 발견 메모 → 이전 리포트 요약 → preamble → 프롬프트 본문
   const bgPrompt = buildDispatchPrompt({ knowledgeMemo, prependText: resolvedResume.prependText, reportPathEnv, reportPathPrefix, basePrompt: bgBasePrompt });
   const bg = await spawnClaudeBackground({
@@ -4791,7 +4874,28 @@ async function spawnClaudeForItem(item, cwd, config) {
 }
 
 const busy = new Map();
-const hubsToRun = ALL ? ['m0', 'm1', 'm2', 'm3', 'r0'] : (hubFlag ? [hubFlag] : []);
+const BASE_HUBS = ALL ? ['m0', 'm1', 'm2', 'm3', 'r0'] : (hubFlag ? [hubFlag] : []);
+const hubsToRun = ALL ? resolveHubs(deviceCfg) : [...BASE_HUBS];
+// M2-1212-I: 매 tick 기기 설정을 다시 읽어 hubsToRun 을 제자리 갱신. 도는 중인 허브는 끝날 때까지 목록에 남긴다.
+let lastDeviceCfgErr = null;
+let allowedHubs = new Set(hubsToRun);
+function refreshDeviceHubs() {
+  if (!ALL || IS_SELFTEST_ARGV) return;
+  const next = loadDeviceConfig();
+  const err = !next.ok ? next.error : (next.device !== DEVICE ? `device 이름이 부팅 때(${DEVICE})와 다름(${next.device}) · 러너 재시작 필요` : null);
+  if (err) {
+    // 깨진 설정 → 마지막 정상값 유지. 부팅부터 깨져 있었으면 맡은 허브 0.
+    if (err !== lastDeviceCfgErr) log('device', `기기 설정 오류 · ${err} · 맡은 허브 유지: ${[...allowedHubs].join(',') || '없음'}`);
+    lastDeviceCfgErr = err;
+    return;
+  }
+  lastDeviceCfgErr = null;
+  deviceCfg = next;
+  const want = resolveHubs(next);
+  if (want.join() !== [...allowedHubs].join()) log('device', `맡은 허브 변경 · ${[...allowedHubs].join(',') || '없음'} → ${want.join(',') || '없음'}`);
+  allowedHubs = new Set(want);
+  hubsToRun.splice(0, hubsToRun.length, ...BASE_HUBS.filter((h) => allowedHubs.has(h) || busy.has(h)));
+}
 
 // M1-1117-K: Kyu 폴더 지문 캡처. stat 만 사용, 쓰기 없음.
 function captureKyuFingerprint(dirs) {
@@ -4984,6 +5088,7 @@ function writeHeartbeat(config) {
     at: ts(),
     pid: process.pid,
     runner: RUNNER_VERSION,
+    ...(deviceCfg.present ? { device: DEVICE, device_config_error: lastDeviceCfgErr } : {}), // M2-1212-I
     poll_ms: POLL_MS,
     heartbeat_ms: heartbeatMs,
     run_timeout_ms: config?.run_timeout_ms || DEFAULT_RUN_TIMEOUT_MIN * 60 * 1000,
@@ -5028,7 +5133,7 @@ function writeHeartbeat(config) {
       }
       return gitCurrent;
     })(),
-    ci_runners: (() => {
+    ci_runners: !IS_DEFAULT_DEVICE ? null : (() => {
       const now2 = Date.now();
       if (!lastCiRunners || now2 - lastCiRunnersAt >= CI_RUNNERS_MIN_INTERVAL_MS) {
         const r = collectCiRunnersSync();
@@ -5194,6 +5299,7 @@ async function tick(hubs) {
     return;
   }
   try {
+    refreshDeviceHubs(); // M2-1212-I
     // M1-1124-N REQ1·3: 매 tick 시작에 main-guard — 러너 폴더가 항상 main 인지 보증.
     //   HEAD != main · rebase/merge 진행 · unmerged 중 하나라도 있으면 즉시 복구.
     //   sleep/wake 에서 rebase 중단되어도 다음 tick 에 여기서 복구된다.
@@ -5244,14 +5350,14 @@ async function tick(hubs) {
     } catch { /* noop */ }
 
     // M0-1119-I: 백그라운드 CI 조회 요청(동시 1개 · 30s 마감 · tick 본체는 await 안 함).
-    fireCi();
+    if (IS_DEFAULT_DEVICE) fireCi(); // M2-1212-I: CI 기록은 한 기기만
     safePull();
     // M1-1207-G: gh rate-limit 갱신 (10분 간격 상한 · fire-and-forget).
     ghRefreshRateLimit().catch(() => { /* noop */ });
     const config = loadConfig();
     // M0-1119-T: ci-health 캐시 결과로 stuck 러너 자동 재시작 (fire-and-forget).
     // M1-1125-G: sleep gap 전달 → sleep-wake 경로 활성.
-    fireGhWatchdog(config, _sleepGapMs);
+    if (IS_DEFAULT_DEVICE) fireGhWatchdog(config, _sleepGapMs); // 다른 기기에서는 CI 러너를 절대 재시작하지 않는다
 
     if (config.display === 'cmux-split' && cmuxAlive(config.cmux_bin)) {
       const bootLog = join(RUNNER_HOME, 'hubs-split.log');
@@ -5279,6 +5385,7 @@ async function tick(hubs) {
 
     for (const hub of hubs) {
       if (busy.has(hub)) continue;
+      if (ALL && !IS_SELFTEST_ARGV && !allowedHubs.has(hub)) continue; // M2-1212-I: 방금 끝났고 이제 이 기기 몫이 아님
       if (mainGuardBlocked) {
         log(hub, `main-guard blocked · 다음 tick 재시도`);
         setHubDecision(hub, 'skip:main-guard-blocked');
@@ -5331,6 +5438,24 @@ async function tick(hubs) {
       if (!item) {
         setHubDecision(hub, 'skip:claim-done', { current: null });
         continue;
+      }
+      // M2-1212-I: 공유 허브는 세션을 띄우기 전에 원격 main 에 먼저 예약한다 — 두 기기 중 한 쪽만 성공.
+      if (!DRY_RUN && (config.shared_hubs.includes(hub) || !IS_DEFAULT_DEVICE)) {
+        if (!config.shared_hubs.includes(hub)) {
+          // 기본 기기(Air)가 아직 예약을 안 하는 상태 → 이쪽만 예약해도 겹침을 못 막는다.
+          log(hub, `runner-config shared_hubs 에 ${hub} 없음 · 투입 안 함`);
+          setHubDecision(hub, 'skip:hub-not-shared');
+          continue;
+        }
+        const rsv = reserveClaim({ repoRoot: REPO_ROOT, id: item.id, hub, device: DEVICE, note: `runner-${RUNNER_VERSION} 예약 · device=${DEVICE}` });
+        log(hub, `예약 · ${item.id} · won=${rsv.won} · ${rsv.reason}${rsv.owner ? ` · owner=${rsv.owner}` : ''}${rsv.error ? ` · ${rsv.error}` : ''} · tries=${rsv.tries}`);
+        safePull();
+        if (!rsv.won) { setHubDecision(hub, `skip:reserve-${rsv.reason}`); continue; }
+        if (!isOwnReservation(readClaim(item.id), DEVICE)) {
+          log(hub, `예약은 됐지만 로컬 main 에 아직 없음 · 다음 tick 투입 · ${item.id}`);
+          setHubDecision(hub, 'skip:reserve-not-pulled');
+          continue;
+        }
       }
       item.hubCfg = cfg;
       // M1-1207-F: pick 로그에 실제 모델·왕복 표시
@@ -5600,7 +5725,33 @@ async function tick(hubs) {
           }
         } else {
           const code = result.code;
-          if (result.timedOut) {
+          // M2-1212-I: 창 실행과 같은 규칙 — 최종 리포트가 있으면 종료 코드·시간 초과와 무관하게 착지.
+          const reportReady = collectBgReport(hub, item.id, logFile);
+          if (!reportReady) pauseIfBgBlocked({ hub, id: item.id, logFile });
+          if (reportReady) {
+            // M3-1130-T: 발견메모 덧붙이기
+            tryAppendKnowledgeMemo({ hub, id: item.id, cwd: cfg.cwd, queueFile: item.file, logFile }); // v8.7 Bug1: cwd → cfg.cwd
+            const ciw = tryCiWaitFromReport({ hub, id: item.id, logFile }); // M1-1130-G
+            // M3-1130-T: 리포트 첫 줄 QUESTION: → question state
+            const qLine = ciw ? null : detectQuestionClaim({ hub, id: item.id });
+            if (ciw) {
+              enqueueCiWaitClaim({ id: item.id, hub, parsed: ciw, logFile });
+            } else if (qLine) {
+              enqueueClaim({
+                id: item.id,
+                hub,
+                state: 'question',
+                note: `runner-${RUNNER_VERSION} bg exit ${code} · ${qLine.slice(0, 200)} · 로그: ${logFile}`,
+              });
+            } else {
+              enqueueClaim({
+                id: item.id,
+                hub, // M1-1121-A REQ3
+                state: 'done',
+                note: `runner-${RUNNER_VERSION} bg exit ${code}${result.timedOut ? ' · timeout 60m 이지만 최종 리포트 있음' : ''} · 리포트 확인 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
+              });
+            }
+          } else if (result.timedOut) {
             enqueueClaim({
               id: item.id,
               state: 'blocked',
@@ -5608,34 +5759,12 @@ async function tick(hubs) {
               blockedBy: 'oke',
             });
           } else if (code === 0) {
-            if (hasReportAnyPath(hub, item.id)) { // M1-1121-A REQ3: 오경로도 포함
-              // M3-1130-T: 발견메모 덧붙이기
-              tryAppendKnowledgeMemo({ hub, id: item.id, cwd: cfg.cwd, queueFile: item.file, logFile }); // v8.7 Bug1: cwd → cfg.cwd
-              // M3-1130-T: 리포트 첫 줄 QUESTION: → question state
-              const qLine = detectQuestionClaim({ hub, id: item.id });
-              if (qLine) {
-                enqueueClaim({
-                  id: item.id,
-                  hub,
-                  state: 'question',
-                  note: `runner-${RUNNER_VERSION} bg exit 0 · ${qLine.slice(0, 200)} · 로그: ${logFile}`,
-                });
-              } else {
-                enqueueClaim({
-                  id: item.id,
-                  hub, // M1-1121-A REQ3
-                  state: 'done',
-                  note: `runner-${RUNNER_VERSION} bg exit 0 · 리포트 확인 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
-                });
-              }
-            } else {
-              enqueueClaim({
-                id: item.id,
-                state: 'blocked',
-                note: `exit 0 · 리포트/claim 없음 · 미완 의심 · 리포트 기대 경로 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
-                blockedBy: 'oke',
-              });
-            }
+            enqueueClaim({
+              id: item.id,
+              state: 'blocked',
+              note: `exit 0 · 리포트/claim 없음 · 미완 의심 · 리포트 기대 경로 ${hub}/${item.id}-report.md · model=${model} · 로그: ${logFile}`,
+              blockedBy: 'oke',
+            });
           } else {
             enqueueClaim({
               id: item.id,
@@ -5670,7 +5799,7 @@ function maybeSelfUpdate(cfg) {
   // ci-watch 배포는 busy 여부와 상관없이 매 tick (심링크·래퍼 갱신 — 러너 재기동과 무관).
   // M1-1211-J: selftest(busy-wait)는 실 ~/.hub-runner/bin 에 배포하지 않는다.
   try {
-    if (!IS_SELFTEST_PROC) {
+    if (!IS_SELFTEST_PROC && IS_DEFAULT_DEVICE) {
       const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
       if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
       const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
@@ -5831,7 +5960,8 @@ function handleBootPendingAtStart(cfg) {
         // M1-1124-I: prev 부재 → fallback 버전으로 복원 (깨진 버전 반복 재기동 방지).
         const fallbackPath = join(HERE, SELF_UPDATE_FALLBACK_RUNNER);
         log('self-update', `prev 파일 부재(${prev || '없음'}) · fallback=${SELF_UPDATE_FALLBACK_RUNNER} 로 심링크 복원`);
-        if (existsSync(fallbackPath)) {
+        // M2-1212-I: v8.10 은 기기 설정을 몰라 전 허브를 집는다 → 기본 기기에서만 되돌린다.
+        if (IS_DEFAULT_DEVICE && existsSync(fallbackPath)) {
           selfUpdateEnsureSymlink({ linkPath, targetPath: fallbackPath });
           log('self-update', `fallback 심링크 적용 · ${fallbackPath}`);
         } else {
@@ -5880,6 +6010,12 @@ function confirmBootHeartbeatIfPending() {
 }
 
 async function loop() {
+  // M2-1212-I: 기기 설정이 깨져 있으면 시작하지 않는다 (launchd 가 30초마다 다시 띄우므로 고치면 저절로 이어짐).
+  if (!deviceCfg.ok) {
+    log('device', `기기 설정을 읽을 수 없어 시작 안 함 · ${deviceCfg.path} · ${deviceCfg.error}`);
+    process.exit(1);
+  }
+  if (deviceCfg.present) log('device', `device=${DEVICE} · 맡은 허브=${hubsToRun.join(',') || '없음'} · 상태 브랜치=${STATUS_BRANCH}`);
   // M1-1207-F: guard 스크립트 생성 (러너 시작 시 1회).
   try { ensureGuards(); } catch (e) { log('guard', `ensureGuards 예외: ${e.message}`); }
   const cfg = loadConfig();
@@ -9358,6 +9494,46 @@ process.stdin.resume();
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-m1210a-state-reset] FAIL · ${e.message}`);
+      process.exit(1);
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+  })();
+
+} else if (SELFTEST_M1212I_DEVICE) {
+  // M2-1212-I: 설정 없음 = 전 허브 · 화면 없는 실행에서 LANG 없이도 한글 로그/리포트가 온전한지 (네트워크·실 relay 무접촉).
+  (async () => {
+    const tmpBase = mkdtempSync(join(tmpdir(), 'runner-m1212i-'));
+    try {
+      const must = (ok, what) => { if (!ok) throw new Error(what); };
+      const viaText = (t) => loadDeviceConfig({ path: 'x', readText: () => t });
+      must(resolveHubs(DEFAULT_DEV).join() === 'm0,m1,m2,m3,r0', '설정 없음 → 전 허브');
+      must(resolveHubs(viaText('{"device":"imac","hubs_only":["r0"]}')).join() === 'r0', 'r0 만');
+      must(resolveHubs(viaText('{"hubs_except":["r0"]}')).join() === 'm0,m1,m2,m3', 'r0 빼고');
+      must(resolveHubs(viaText('{깨짐')).length === 0, '깨진 설정 → 허브 0');
+      const kr = '리뷰 결과 한글 확인 — 문제 없음';
+      const report = join(tmpBase, 'report.md');
+      const fake = join(tmpBase, 'claude');
+      // 한 바이트씩 흘려 청크 경계에서 한글이 잘리게 한다.
+      writeFileSync(fake, `#!${process.execPath}
+if (process.argv.includes('--version')) { console.log('fake'); process.exit(0); }
+const fs = require('fs');
+fs.writeFileSync(process.env.REPORT_PATH, require('child_process').execFileSync('/bin/sh', ['-c', 'printf "%s" "$KR"'], { env: { ...process.env, KR: ${JSON.stringify(kr)} } }));
+const b = Buffer.from(JSON.stringify({ type: 'result', subtype: 'ok', result: ${JSON.stringify(kr)} }) + '\\n');
+let i = 0; (function next() { if (i < b.length) process.stdout.write(b.subarray(i, ++i), () => setTimeout(next, 1)); })();
+`, 'utf8');
+      chmodSync(fake, 0o755);
+      const savedLang = process.env.LANG; delete process.env.LANG;
+      const logFile = join(tmpBase, 'x.log');
+      const res = await spawnClaudeBackground({ claudeBin: fake, model: 'fake', cwd: tmpBase, prompt: kr, logFile, exitFile: join(tmpBase, 'x.exit'), timeoutMs: 20_000, reportPathEnv: report });
+      if (savedLang !== undefined) process.env.LANG = savedLang;
+      must(res.code === 0, `가짜 세션 종료 코드 ${res.code}`);
+      must(readFileSync(report, 'utf8') === kr, '리포트 한글 깨짐');
+      must(readFileSync(logFile, 'utf8').includes(kr), '로그 한글 깨짐');
+      console.log('[selftest-m1212i-device] OK · 설정 없음/만/빼고/깨짐 · 화면 없는 실행 한글 보존');
+      process.exit(0);
+    } catch (e) {
+      console.error(`[selftest-m1212i-device] FAIL · ${e.message}`);
       process.exit(1);
     } finally {
       try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }

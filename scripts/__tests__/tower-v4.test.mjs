@@ -345,6 +345,10 @@ describe('문제 섹션 (M1-1212-G)', () => {
     // 고른 사이에 문제가 다 풀리면 ↑↓ 가 멈추지 않는다
     assert.equal(applyKey(st, '\x1b[B', model()).state.sec, 'head');
   });
+  it('다른 기기가 맡은 허브가 머리줄에 보인다 (M2-1212-I)', () => {
+    const head = plain(renderScreen(model({ extra: { deviceLines: [{ text: 'R0 = iMac 1분 전 · 메모리 5.2/16GB', stale: false }] } }), initialState(), { W: 112 })).join('\n');
+    assert.match(head, /R0 = iMac 1분 전 · 메모리 5\.2\/16GB/);
+  });
   it('첫 화면 3건 + 나머지 수 · 상세는 전부 (무엇 · 어디 · 언제 · 풀 사람) · 긴 글도 안 잘림', () => {
     const m = model({ problems: PROBLEMS });
     for (const W of WIDTHS) {
