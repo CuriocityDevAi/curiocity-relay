@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T09:04:38.075Z",
+  "built_at": "2026-12-13T09:20:49.270Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T09:04:37.709Z"
+      "fetched_at": "2026-12-13T09:20:48.913Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T09:04:37.858Z"
+      "fetched_at": "2026-12-13T09:20:49.067Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6431,6 +6431,8 @@
                 "apps/commerce-core/src/api/admin/pos/orders-list/__tests__/route.unit.spec.ts",
                 "id: pos-orders-list-ui",
                 "apps/commerce-core/src/admin/routes/pos-orders/page.tsx",
+                "apps/commerce-core/src/admin/routes/pos-orders/lib/orderNumberLabel.ts",
+                "apps/commerce-core/src/admin/routes/pos-orders/lib/__tests__/orderNumberLabel.unit.spec.ts",
                 "apps/commerce-core/src/admin/widgets/nav-hide.tsx"
               ],
               "status": "live"
@@ -7007,7 +7009,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T09:04:38.074Z"
+      "fetched_at": "2026-12-13T09:20:49.270Z"
     }
   ],
   "rollup": {
