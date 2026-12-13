@@ -43,6 +43,7 @@ const MG_STALE = {
   under: '밑에 깐 시안이 바뀌었어요 — 다시 그려야 해요',
   code: '그린 뒤 화면 코드가 바뀌었어요 — 다시 그려야 해요',
 };
+const MG_WAIT = '고른 시안이 거둬졌어요 — 새 제안을 기다리는 중'; // 남은 제안이 없어 고를 것이 없다
 const MG_UNSURE = {
   code: '어느 코드 위에 그렸는지 몰라서 낡았는지 견주지 못했어요',
   parts: '무엇을 바꾸는지 다 적혀 있지 않아서 부딪히는지 다 보지 못했어요',
@@ -75,7 +76,7 @@ function renderMergeItem(item) {
       p ? mgTry(b.id, p) : null,
     ]),
     when ? h('div', { class: 'pp-note' }, when + ' 의 코드 위에 그림' + (item.on_top_of ? ' · ' + (under ? '말풍선 ' + under.no : '다른 말풍선') + ' 의 제안 ' + item.on_top_of.n + ' 을 밑에 깔았어요' : '')) : null,
-    ...item.stale.map((k) => h('div', { class: 'pp-error' }, MG_STALE[k])),
+    ...item.stale.map((k) => h('div', { class: 'pp-error' }, k === 'gone' && !item.proposals.length ? MG_WAIT : MG_STALE[k])),
     ...item.unsure.map((k) => h('div', { class: 'pp-note', 'data-testid-mg-unsure': k }, MG_UNSURE[k])),
   ]);
 }

@@ -142,7 +142,7 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 - `asked` = 무엇을 보고 답했는지의 지문. 지금 고른 시안과 다르면 그 답은 없는 것이고 다시 묻는다. **답은 파일을 직접 읽지 말고 `store/merges.mjs` 의 `mergeBoard()` 로 읽는다** (D11).
 
 **부딪힘 · 낡음 (D10)** `mergeBoard({ <앱>: <지금 떠 있는 sha> }, ctx.appId)` → `{ items, conflicts }`. `appId` 를 빼면 부품 목록 없이 견주므로 물음이 달라진다. 저장하지 않고 매번 계산한다.
-- 부딪힘의 까닭 = `conflicts[].overlap`: `same` 같은 부품(선택자 · 대소문자 · 한글 이름으로 적어도 · 화면이 달라도) · `inside` 하나가 다른 하나 안에 있음 · `screen` 한쪽이 같은 화면의 화면 전체 · `unsure` 같은 화면인데 안팎을 모름. 규칙 = `store/parts.mjs`. **모르면 묻는다.**
+- 부딪힘의 까닭 = `conflicts[].overlap`: `same` 같은 부품(선택자 · 대소문자 · 한글 이름으로 적어도 · 화면이 달라도) · `inside` 하나가 다른 하나 안에 있음 · `screen` 한쪽이 같은 화면의 화면 전체 · `unsure` 같은 화면인데 안팎을 모름. 규칙 = `store/parts.mjs`. 화면 지도에는 따로 있어도 같이 보이는 화면은 앱의 `sim.config.json` `screens_together` 에 묶어 적고 같은 화면으로 본다 — 새 화면을 지도에 넣으면 여기에도 넣는다(안 넣으면 단위 시험이 빨강). **모르면 묻는다.**
 - 안팎은 말풍선의 `targets[].within`(짚은 부품의 바깥 testid 들)에서 안다. 두 부품 다 짚인 적이 있고 서로 밖이면 안 묻는다. 둘 다 목록에 없는 이름이면 그래도 묻는다.
 - `same` 은 시안 여럿을 한 번에, 나머지는 시안 둘씩 묻는다. 어느 시안이 무엇을 바꾸는지 = `sides[].parts`. `answers.json` 의 답에도 `overlap` · `between[].parts` 가 있다. `same` 이 아니면 `testid` 하나만 보고 쓰지 않는다 (D11). 한 제안이 다른 고른 제안을 `on_top_of` 로 밑에 깔았으면 이미 품고 있으므로 안 묻는다.
 - 낡음 = 고른 시안이 거둬짐(`gone`) · 고른 뒤 시안이 바뀜(`proposal`) · 밑에 깐 시안이 바뀌거나 다른 것으로 바꿔 고름(`under`) · `base.code` 가 지금 떠 있는 코드와 다름(`code`). 기준 코드를 모르면 낡음이 아니라 `unsure` 로 알린다.

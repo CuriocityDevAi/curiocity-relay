@@ -17,11 +17,17 @@ export function testidOf(raw) {
 }
 
 /**
- * 앱의 부품 목록. names = { <앱>: names/<앱>.json } · screens = build/action-map.json 의 screens. 둘 다 없어도 된다.
+ * 앱의 부품 목록. names = { <앱>: names/<앱>.json } · screens = build/action-map.json 의 screens · together = sim.config.json 의 screens_together. 다 없어도 된다.
  *   part(c)          변경 한 줄 → { app, testid, key, whole, vague, listed, screens, screen }. screens = 있을 수 있는 화면들(null = 어느 화면인지 모름)
  *   overlap(x, y, above)  겹치는 까닭 same · inside · screen · unsure, 안 겹치면 null. above = chainsOf 의 것
  */
-export function partBook({ names = {}, screens = [] } = {}) {
+export function partBook({ names = {}, screens = [], together = null } = {}) {
+  // 화면 지도에는 따로 적혀 있지만 실제로는 같이 보이는 화면 묶음. 묶음 표가 있는데 거기 없는 화면은 아직 안 따져 본 것이라 어디와도 같이 보인다고 본다.
+  const groups = (together?.groups ?? []).map((g) => new Set(g.screens)), reviewed = new Set([...groups.flatMap((g) => [...g]), ...Object.keys(together?.alone ?? {})]);
+  const beside = (s, t) => s === t || (together && (!reviewed.has(s) || !reviewed.has(t))) || groups.some((g) => g.has(s) && g.has(t));
+  // 여러 화면에 같이 나오는 부품(머리줄 · 떠 있는 창). 끝의 * 는 그 뒤가 무엇이든.
+  const sharedOn = (app, id) => (together?.shared_parts ?? []).filter((p) => p.app === app && p.testids.some((t) => (t.endsWith('*') ? fold(id).startsWith(fold(t.slice(0, -1))) : fold(id) === fold(t))))
+    .flatMap((p) => (p.screens === '*' ? screens.filter((s) => s.app === app).map((s) => s.id) : p.screens));
   const books = new Map();
   const bookOf = (app) => {
     if (books.has(app)) return books.get(app);
@@ -56,7 +62,7 @@ export function partBook({ names = {}, screens = [] } = {}) {
       app, testid, whole, screen: screen ?? said ?? null,
       vague: id === null,                                                          // 무슨 부품인지 알 수 없는 글
       listed: whole || !book.ids.size || (id !== null && book.ids.has(fold(id))), // 앱의 부품 목록에 있다 (목록이 없는 앱은 따지지 않는다)
-      screens: screen === null ? null : new Set([screen, ...(whole ? [] : book.on.get(fold(testid)) ?? [])]),
+      screens: screen === null ? null : new Set([screen, ...(whole ? [] : [...(book.on.get(fold(testid)) ?? []), ...sharedOn(app, testid)])]),
       key: JSON.stringify([app, fold(testid), ...(whole ? [screen ?? fold(said)] : [])]), // 화면 전체는 화면마다 다른 자리다
     };
   };
@@ -64,7 +70,7 @@ export function partBook({ names = {}, screens = [] } = {}) {
   const overlap = (x, y, above = new Map()) => {
     if (x.app !== y.app) return null;
     if (x.key === y.key) return 'same';
-    const meet = !x.screens || !y.screens || [...x.screens].some((s) => y.screens.has(s));
+    const meet = !x.screens || !y.screens || [...x.screens].some((s) => [...y.screens].some((t) => beside(s, t)));
     if (x.whole || y.whole) return meet || x.vague || y.vague ? 'screen' : null;
     const [up, down] = [above.get(x.key), above.get(y.key)];
     if (up?.has(y.key) || down?.has(x.key)) return 'inside';
@@ -94,5 +100,5 @@ export function readPartBook(appId) {
   const names = {};
   try { for (const f of fs.readdirSync(path.join(dir, 'names'))) if (f.endsWith('.json')) names[f.slice(0, -5)] = readJson(path.join(dir, 'names', f)) ?? {}; } catch { /* 이름표가 없는 앱 */ }
   const { screens } = readJson(path.join(dir, 'build/action-map.json')) ?? {};
-  return partBook({ names, screens: Array.isArray(screens) ? screens : [] });
+  return partBook({ names, screens: Array.isArray(screens) ? screens : [], together: readJson(path.join(dir, 'sim.config.json'))?.screens_together ?? null });
 }

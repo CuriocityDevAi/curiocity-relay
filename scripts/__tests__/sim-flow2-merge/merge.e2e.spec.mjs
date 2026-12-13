@@ -186,7 +186,7 @@ test('바깥 칸과 그 안의 버튼 · 화면 전체도 묻는다 · 거둬진
   oke({ ...bubble(d, '제목을 크게'), ...proposal(d, 1, '큰 제목', { testid: 'checkout-titel', screen: 'pos.checkout' }), ...picked(d, 1) }, [`proposals/${c}`, `proposals/${a}`]);
   await got(page);
   await expect(tid(tid(panel, 'mg-item', c), 'mg-stale', 'gone')).toHaveText('낡음');
-  await expect(tid(panel, 'mg-item', c)).toContainText('거둬졌어요');
+  await expect(tid(panel, 'mg-item', c)).toContainText('거둬졌어요 — 새 제안을 기다리는 중');
   await expect(tid(panel, 'mg-clear')).toContainText('다 보지 못했어요');
   await shot(page, '9-gone-1440');
   await tid(page, 'mg-close').click();
