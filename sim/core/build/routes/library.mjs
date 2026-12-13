@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { channelFile, loadPathRecord, readJson } from '../../store/channel.mjs';
-import { bubbleHistory, changeAnswer, deleteBubble, deletePath, editBubble, GONE, listLibrary, pathAnswers } from '../../store/library.mjs';
+import { bubbleHistory, changeAnswer, deleteBubble, deletedAt, deletePath, editBubble, GONE, listLibrary, pathAnswers } from '../../store/library.mjs';
 
 // 승인할 때 serve.mjs 가 이 컴퓨터에 남기는 대본 (writeApprovedSpec 과 같은 자리)
 const localSpec = (id) => fileURLToPath(new URL(`../../../verify/approved/${id}.spec.mjs`, import.meta.url));
@@ -36,6 +36,10 @@ export default [
   {
     method: 'GET', path: '/sim/paths',
     handle: ({ ctx }) => ({ ok: true, ...(ctx.channelOn ? listLibrary() : { approved: [], failed: [] }) }),
+  },
+  {
+    method: 'GET', path: /^\/sim\/paths\/gone\/([\w-]{1,80})$/,
+    handle: async ({ params: [id], ctx }) => ({ ok: true, deleted_at: ctx.channelOn ? await deletedAt(id) : null }),
   },
   {
     method: 'GET', path: /^\/sim\/paths\/(path|case)\/([\w-]+)$/,
