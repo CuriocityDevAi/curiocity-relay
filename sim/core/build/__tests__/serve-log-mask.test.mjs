@@ -40,9 +40,9 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     for (let i = 0; ; i++) {
       try { await send('GET', '/'); return s; } catch (e) { if (i > 80) throw e; await new Promise((r) => setTimeout(r, 100)); }
     }
-    function send(method, urlPath, body) {
+    function send(method, urlPath, body, timeout = 8000) {
       return new Promise((resolve, reject) => {
-        const req = http.request({ host: '127.0.0.1', port, path: urlPath, method, headers: { 'x-sim-token': TOKEN, 'content-type': 'application/json' }, timeout: 8000 }, (res) => {
+        const req = http.request({ host: '127.0.0.1', port, path: urlPath, method, headers: { 'x-sim-token': TOKEN, 'content-type': 'application/json' }, timeout }, (res) => {
           let text = '';
           res.on('data', (d) => { text += d; });
           res.on('end', () => resolve({ status: res.statusCode, text }));
@@ -54,7 +54,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     }
   }
   const bubble = { bubbles: [{ id: 'b1', kind: 'change', text: '본문표시', targets: [] }] };
-  let main;
+  let main, backend;
 
   before(async () => {
     fs.mkdirSync(path.join(tmp, 'app'));
@@ -74,6 +74,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
   });
   after(() => {
     for (const p of procs) p.kill('SIGTERM');
+    backend?.closeAllConnections(); backend?.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -95,6 +96,59 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     const s = await start({ SIM_CHANNEL_REPO: path.join(tmp, `none-${PHONE}`), SIM_CHANNEL_DIR: path.join(tmp, 'clone2') });
     await s.send('POST', '/sim/inbox', bubble);
     assert.match(s.log, /\[channel\] clone 실패: git 종료 128 · 저장소 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+  });
+
+  it('받아 올 자리에 다른 파일이 이미 있을 때', async () => {
+    const dir = path.join(tmp, 'clone3');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'x'), '');
+    const s = await start({ SIM_CHANNEL_DIR: dir });
+    await s.send('POST', '/sim/inbox', bubble);
+    assert.match(s.log, /\[channel\] clone 실패: git 종료 128 · 폴더가 이미 있고 비어 있지 않음 @ /);
+  });
+
+  // 외부 결제 대역이 켜지면 프록시가 백엔드의 JSON 을 열어 본다 → 그 길에서 백엔드가 삐끗해도 서버는 떠 있어야 한다 (M2-1214-B).
+  it('백엔드가 빈 답 · 깨진 답 · 500 · 끊김 · 답 없음 → 서버는 그대로, 다음 요청은 200', async () => {
+    const json = { 'content-type': 'application/json' };
+    const answers = {
+      empty: (res) => res.writeHead(200, json).end(),
+      broken: (res) => res.writeHead(200, json).end(`{본문표시 ${PHONE} ${tmp}`),
+      'error-json': (res) => res.writeHead(500, json).end('{"message":"x"}'),
+      'error-broken': (res) => res.writeHead(500, json).end(`<본문표시 ${PHONE}`),
+      drop: (res) => res.destroy(),
+      'cut-short': (res) => { res.writeHead(200, { ...json, 'content-length': '99' }); res.write('{"a":'); setTimeout(() => res.destroy(), 50); },
+      silent: () => {},
+      me: (res) => res.writeHead(200, json).end('{"email":"a@test.local"}'),
+      ok: (res) => res.writeHead(200, json).end('{"ok":true}'),
+    };
+    backend = http.createServer((req, res) => answers[req.url.split('?')[0].split('/')[2]](res));
+    await new Promise((r) => backend.listen(0, '127.0.0.1', r));
+    const app = path.join(tmp, 'app-standin');
+    fs.mkdirSync(app);
+    fs.writeFileSync(path.join(app, 'sim.config.json'), JSON.stringify({
+      id: 'test-app', apps: [{ id: 'main' }], intercept: ['/api'], forwards: { host_default: '127.0.0.1', port_default: backend.address().port },
+      standin: {
+        label: 't', test_db: { path: '/api/me', field: 'email', suffix: '@test.local' }, routes: [],
+        trigger: { method: 'POST', path: '/api/:id/pay', body: {}, error: 'none' },
+        rewrite: { marker: 'M', set: {}, drop: [], order_fields: {}, order_id_fields: [] },
+      },
+    }));
+    const s = await start({ SIM_APP_DIR: app });
+    assert.match(s.log, /외부 결제 대역: 켜짐/); // 꺼져 있으면 아래가 문제의 길을 안 지난다
+    const ask = async (method, name) => {
+      const r = await s.send(method, `/api/${name}/${PHONE}?phone=${PHONE}`, undefined, 1000).catch((e) => ({ status: e.message }));
+      const next = await s.send('GET', '/api/ok').catch((e) => ({ status: e.message }));
+      return [method, name, r.status, next.status];
+    };
+    const got = [];
+    for (const name of Object.keys(answers).slice(0, 7)) got.push(await ask('GET', name));
+    got.push(await ask('HEAD', 'ok'));
+    assert.deepEqual(got, [
+      ['GET', 'empty', 200, 200], ['GET', 'broken', 200, 200], ['GET', 'error-json', 500, 200], ['GET', 'error-broken', 500, 200],
+      ['GET', 'drop', 502, 200], ['GET', 'cut-short', '응답 없음', 200], ['GET', 'silent', '응답 없음', 200], ['HEAD', 'ok', 200, 200],
+    ]);
+    assert.equal(s.log.match(/\[http-proxy\] transform 실패 — 원래 응답 그대로: SyntaxError @ sim\/core\/observer\/http-proxy\.mjs:\d+:\d+/g)?.length, 4);
+    assert.doesNotMatch(s.log, /꺼짐 — /);
   });
 
   it('못 켜질 때(포트 겹침 · 깨진 설정 · 없는 폴더) → 종료 코드 1, 까닭은 남는다', async () => {
@@ -133,6 +187,23 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
       const log = /console\.(?:log|info|warn|error)\((.*)/.exec(l)?.[1].replace(/(?:errorBrief|gitBrief|entryOf|shortPath)\((?:[^()]|\([^()]*\))*\)/g, '');
       return log && /\.message|\.stack|stderr|stdout|urlPath|\.url\b|_DIR\}|_FILE\}|_LOG\}|Path\}|, (?:e|err)\)/.test(log) ? [`${f}:${i + 1}`] : [];
     }));
+    assert.deepEqual(bad, []);
+  });
+
+  // 글자만 보는 위 시험은 불러오기가 빠진 것을 못 잡는다: 쓰는 곳은 늘 불러온 곳이어야 하고, 불러온 이름은 실제로 있어야 한다.
+  it('가리는 함수를 쓰는 파일은 그 함수를 불러온다', async () => {
+    const names = Object.keys(await import('../../observer/log-safe.mjs'));
+    const core = path.join(REPO_ROOT, 'sim/core');
+    const bad = [];
+    let users = 0;
+    for (const f of fs.readdirSync(core, { recursive: true }).filter((n) => n.endsWith('.mjs') && !/__tests__|node_modules|log-safe/.test(n))) {
+      const src = fs.readFileSync(path.join(core, f), 'utf8');
+      const got = (/import \{([^}]*)\} from '[^']*\/log-safe\.mjs'/.exec(src)?.[1] ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+      const used = names.filter((n) => new RegExp(`(?<![\\w.])${n}\\(`).test(src));
+      if (used.length) users++;
+      bad.push(...used.filter((n) => !got.includes(n)).map((n) => `${f}: ${n} 을 안 불러옴`), ...got.filter((n) => !names.includes(n)).map((n) => `${f}: ${n} 은 없는 이름`));
+    }
+    assert.ok(users >= 4);
     assert.deepEqual(bad, []);
   });
 });

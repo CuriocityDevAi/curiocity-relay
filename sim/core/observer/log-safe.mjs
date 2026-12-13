@@ -40,6 +40,7 @@ export function errorBrief(e) {
 const GIT_WHY = [
   [/\.lock': File exists|another git process/i, '잠금 파일이 남음'],
   [/ENOENT/, 'git 이나 폴더 없음'],
+  [/not an empty directory/i, '폴더가 이미 있고 비어 있지 않음'],
   [/publickey|could not read Username|authentication failed|error: 403/i, '로그인 안 됨'],
   [/permission denied|insufficient permission|EACCES/i, '권한 없음'],
   [/could not resolve host|unable to access|connection|timed out/i, '연결 안 됨'],

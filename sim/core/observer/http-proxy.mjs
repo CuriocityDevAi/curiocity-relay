@@ -26,6 +26,7 @@
 import http from 'http';
 import fs from 'fs';
 import { URL } from 'url';
+import { errorBrief } from './log-safe.mjs';
 
 const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
