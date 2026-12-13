@@ -64,3 +64,15 @@ describe('B2 늦게 도착한 문자까지 쳐도 24시간 20통 이하', () => 
     assert.ok(worst <= 20, `${worst}통`);
   });
 });
+
+// M2-1213-U: 리뷰(M3-1213-L) blocker — 하루 상한에 걸리는 늦은 문자는 "지금은 … 없음" 으로 안심시키지 않는다
+describe('B3 하루 마지막 칸의 늦은 문자', () => {
+  test('7통 뒤 위험 발송 1번 실패 → 늦은 문자는 "없어도 괜찮다는 뜻이 아니에요"', async () => {
+    const got = await simulate((i) => (i < 60 ? (i % 15 < 3 ? WARN : OK) : i === 60 ? CRIT : OK), { n: 62, up: (t) => t !== 300 });
+    assert.equal(got.length, 8, got.map(([t, first]) => `${t} ${first}`).join(' / '));
+    const [, first] = got.at(-1);
+    assert.ok(first.startsWith('늦게 도착한'), first);
+    assert.ok(!first.includes('지금은'), first);
+    assert.ok(first.endsWith('오늘은 문자가 많아 이제 "위험" 만 보내요 — 문자가 없어도 괜찮다는 뜻이 아니에요'), first);
+  });
+});

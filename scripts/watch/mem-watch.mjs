@@ -114,7 +114,7 @@ export const fiveLines = ([what, facts, urgency, todo], running) => [what, `숫�
 
 export const UNSAVED_NOTE = '참고: 상태를 저장하지 못해 같은 문자가 반복될 수 있어요(디스크가 가득 찼을 수 있어요)';
 /** 발송이 막혀 있던 동안 지나간 위험 — 보내려던 문자를 그대로 붙여 늦게라도 보낸다 */
-export const lateMessage = (unsent, mem) => `늦게 도착한 문자예요 — ${clock(unsent.at)} 에 보내려다 실패했어요. 지금은 ${signalText(mem)}\n${unsent.text}`;
+export const lateMessage = (unsent, mem, sent = []) => `늦게 도착한 문자예요 — ${clock(unsent.at)} 에 보내려다 실패했어요. ${sent.length >= DAY_CAP - 1 ? '오늘은 문자가 많아 이제 "위험" 만 보내요 — 문자가 없어도 괜찮다는 뜻이 아니에요' : `지금은 ${signalText(mem)}`}\n${unsent.text}`;
 
 /**
  * 문자 문구. kind = swap-start | swap-more | pressure-warn | pressure-critical | pressure-flap | recover | read-fail | read-recover
