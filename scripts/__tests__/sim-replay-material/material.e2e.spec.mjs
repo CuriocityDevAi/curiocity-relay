@@ -1,7 +1,7 @@
 // M3-1213-C — 진짜 POS + 손님 화면에서 금액을 직접 치는 현금 결제 · 번호를 누르는 QRIS 를 걷고 승인 →
 //   저장된 파일에 재료(시드 · 시작 상태 · 손님 · 단계마다 기다릴 것 · 친 금액)가 있고 번호는 어디에도 없는지 → 그 파일만으로 새 DB 에서 초록인지.
 // 사전: 시험 DB 설계심이 SIM_PORT 에 · 아무도 안 쓴 새 시험 DB 설계심이 FRESH_PORT 에. 채널은 빈 시험 저장소. 실채널 금지.
-// 실행: SIM_PORT=<포트> FRESH_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> SIM_INBOX=<그 서버의 기록 폴더> npx playwright test -c scripts/__tests__/sim-replay-material
+// 실행: npx playwright test -c scripts/__tests__/sim-replay-material (스스로 새 DB 로 두 벌 띄운다) · 떠 있는 것에 돌리려면 SIM_PORT=<포트> FRESH_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> SIM_INBOX=<그 서버의 기록 폴더> npx playwright test -c scripts/__tests__/sim-replay-material
 //   GREENS · BUSY_GREENS = 경로마다 새 DB 에서 되풀이할 횟수 · CPU 를 꽉 채운 채 되풀이할 횟수.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';

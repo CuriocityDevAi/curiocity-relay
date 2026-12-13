@@ -2,7 +2,7 @@
 // 사전: 같은 storeport 에 설계심 2개 — SIM_PORT = 대역 켬 · SIM_OFF_PORT = SIM_QR_STANDIN=off (둘 다 Xendit 키 없음).
 //   승인·보내기가 채널에 쓰므로 반드시 시험용 SIM_CHANNEL_REPO/DIR · SIM_STORE_DIR · SIM_INBOX 로 띄울 것.
 //   채널은 매번 빈 저장소로 — 첫 승인(비교할 기준 없음)부터 검사한다.
-// 실행: SIM_PORT=<켬> SIM_OFF_PORT=<끔> npx playwright test -c scripts/__tests__/sim-approval
+// 실행: npx playwright test -c scripts/__tests__/sim-approval (스스로 새 DB 로 한 벌 띄운다) · 떠 있는 것에 돌리려면 SIM_PORT=<켬> SIM_OFF_PORT=<끔> npx playwright test -c scripts/__tests__/sim-approval
 // 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 import { test, expect } from '@playwright/test';
 

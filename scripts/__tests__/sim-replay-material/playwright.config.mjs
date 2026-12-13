@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
+  globalSetup: '../own-stack.mjs', // 따로 안 주면 새 DB · 빈 채널로 한 벌 띄운다
+  metadata: { ownStack: ['fresh'] },
   testMatch: /material\.e2e\.spec\.mjs/,
   timeout: 420_000,
   expect: { timeout: 20_000 },

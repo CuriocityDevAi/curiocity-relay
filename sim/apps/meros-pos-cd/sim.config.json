@@ -109,6 +109,8 @@
       "install_cmd":  "npm ci --no-audit --no-fund",
       "build_cmd":    "npx expo export -p web",
       "output":       "dist",
+      "routes":       "app",
+      "lock":         "package-lock.json",
       "dist_env":     "SIM_POS_DIST",
       "sha_env":      "SIM_POS_SHA"
     },
@@ -122,6 +124,8 @@
       "install_cmd":  "pnpm install --frozen-lockfile",
       "build_cmd":    "pnpm run build:web",
       "output":       "apps/customer-display/dist",
+      "routes":       "apps/customer-display/app",
+      "lock":         "pnpm-lock.yaml",
       "dist_env":     "SIM_CD_DIST",
       "sha_env":      "SIM_CD_SHA",
       "badge_label":  "storeport"
@@ -250,6 +254,8 @@
     "_note": "M3-1213-C · 어디가 번호 입력인지. POS 숫자판은 금액·번호·PIN 이 모두 같은 numpad-key-N 을 쓰므로 바깥 testid 로 가른다. 여기 없는 숫자판은 가리고 승인을 거절한다. M3-1213-E · 글자 칸도 같다: 숫자를 친 값은 keep_inputs(금액 · 수량)에 있을 때만 남는다. testid 가 없는 칸은 안내 글(labels)로 알아본다.",
     "digit_key": "^(?:numpad-)?key-(\\d+)$",
     "delete_key": "^(?:del-button|numpad-key-delete)$",
+    "customers": ["Sim Guest"],
+    "customer_row": "customer-row_",
     "keep_under": ["cash-numpad", "split-first-amount-numpad", "card-numpad", "retry-approval-numpad", "void-refund-numpad"],
     "keep_inputs": {
       "fields": ["open-shift-float"],
@@ -275,7 +281,28 @@
       { "state": "first_visit", "app": "cd", "testid": "first-visit-panel" },
       { "state": "returning", "app": "cd", "testid": "confirm-panel" }
     ],
-    "fake_phone": { "cd": "12", "pos": "0812" }
+    "fake_phone": { "cd": "12", "pos": "0812" },
+    "test_customer": { "_note": "M3-1213-G · 시드에 심는 가짜 손님. seed/idr-seed.ts 가 이 값을 읽는다. phone = +62 + pos 앞자리(0 뺌) + phone_tail", "name": "Sim Guest", "email": "sim.guest@example.com", "phone": "+6281200001234", "phone_tail": "00001234" },
+    "backend_lane": "cd",
+    "ports": { "backend": [8092, 8091, 8090, 8089], "sim": [8292, 8293, 8294, 8295] },
+    "reset": "scripts/sim-replay-reset.mjs",
+    "clean": { "app": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"] },
+    "also_see": [{ "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" } }],
+    "customer_row": "customer-row_",
+    "stays": [{ "app": "pos", "testid": "receipt-card" }],
+    "holds": [{ "app": "pos", "testid": "cart-customer-name", "after_pick": true }],
+    "breaks": {
+      "amount": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"qris-amount\"], [data-testid=\"receipt-totals\"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/32([.,])000/, '35$1000'); }, 20);</script>",
+      "late": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"payment-complete-method\"]')) { if (el.__done || !/QRIS|Cash/.test(el.textContent)) continue; el.__at ??= Date.now(); if (Date.now() - el.__at >= 1000) { el.__done = true; el.textContent = /QRIS/.test(el.textContent) ? 'Cash' : 'QRIS'; } } }, 50);</script>",
+      "no-qr": "<style>[data-testid=\"qris-qr-wrap\"]{display:none!important}</style>",
+      "change": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"cash-change\"]')) if (/18[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/18([.,])000/, '17$1000'); }, 20);</script>",
+      "no-customer": "<style>[data-testid=\"cart-customer-attached\"]{display:none!important}</style>",
+      "detached": "<script>const go = window.fetch; window.fetch = async (u, o) => { try { const b = JSON.parse(o?.body ?? 'null'); if (b && 'customer_id' in b && /draft-orders\\/[^/?]+(\\?|$)/.test(String(u?.url ?? u))) { delete b.customer_id; o = { ...o, body: JSON.stringify(b) }; } } catch { /* JSON 이 아님 */ } return go(u, o); };</script>",
+      "detached-slow": { "html": "<script>const go = window.fetch; window.fetch = async (u, o) => { try { const b = JSON.parse(o?.body ?? 'null'); if (b && 'customer_id' in b && /draft-orders\\/[^/?]+(\\?|$)/.test(String(u?.url ?? u))) { delete b.customer_id; o = { ...o, body: JSON.stringify(b) }; } } catch { /* JSON 이 아님 */ } return go(u, o); };</script>", "late_reply": { "method": "POST", "path": "/admin/draft-orders/[^/]+$", "ms": 4000 } },
+      "inner-button": "<script>setInterval(() => { for (const card of document.querySelectorAll('[data-testid^=\"product-handle_\"][data-testid$=\"_card\"]')) { if (card.querySelector('[data-testid=\"inner-button\"]')) continue; const b = document.createElement('div'); b.setAttribute('role', 'button'); b.dataset.testid = 'inner-button'; b.style.cssText = 'position:absolute;inset:0;z-index:9'; card.style.position = 'relative'; card.append(b); } }, 20);</script>",
+      "wrong-card": "<script>setInterval(() => { const cards = [...document.querySelectorAll('[data-testid^=\"product-handle_\"][data-testid$=\"_card\"]')]; const a = cards.find((c) => /croissant/i.test(c.dataset.testid)); const b = cards.find((c) => c !== a && !c.__was); if (!a || !b || a.__was || cards.some((c) => c.__was)) return; const [x, y] = [a.dataset.testid, b.dataset.testid]; a.__was = b.__was = true; a.dataset.testid = y; b.dataset.testid = x; }, 20);</script>",
+      "gone": "<script>setInterval(() => { if (!window.__gone && document.querySelector('[data-testid=\"receipt-card\"]')) { window.__gone = true; setTimeout(() => { document.body.innerHTML = ''; }, 700); } }, 20);</script>"
+    }
   },
   "paths": [
     { "id": "P-01", "title": "기본 판매 · 현금" },
