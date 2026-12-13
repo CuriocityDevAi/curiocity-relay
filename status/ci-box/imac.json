@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-13T09:21:10Z",
+  "ts": "2026-12-13T09:28:39Z",
   "uptime": {
-    "uptime_secs": 239362,
-    "load_1": 2.4,
-    "load_5": 3.38,
-    "load_15": 3.94
+    "uptime_secs": 239811,
+    "load_1": 8.75,
+    "load_5": 7.13,
+    "load_15": 5.56
   },
   "memory": {
-    "free_pct": 58,
+    "free_pct": 44,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 57,
-    "runner_work_free_gb": 57
+    "root_free_gb": 56,
+    "runner_work_free_gb": 56
   },
   "thermal": {
     "throttled": false,
@@ -21,40 +21,51 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 4,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "mirror main \u2192 $HOME/ci-mirror/storeport (curiocity-mac)",
+        "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci-mirror-main",
+        "workflow": "ci",
         "head_ref": "",
         "event_name": "push",
-        "started_at": "2026-12-13T09:21:11Z"
+        "started_at": "2026-12-13T09:26:29Z"
       },
       {
         "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "markers-and-forbidden",
+        "job": "route",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
         "head_ref": "M3-1213-Q",
         "event_name": "pull_request",
         "pr": "579",
-        "started_at": "2026-12-13T09:21:04Z"
+        "started_at": "2026-12-13T09:28:36Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
         "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "e2e-cd-pos",
-        "head_ref": "",
-        "event_name": "repository_dispatch",
-        "started_at": "2026-12-13T09:20:46Z"
+        "head_ref": "M1-1213-T",
+        "event_name": "pull_request",
+        "pr": "360",
+        "started_at": "2026-12-13T09:25:28Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "unit-tests",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "M1-1213-T",
+        "event_name": "pull_request",
+        "pr": "360",
+        "started_at": "2026-12-13T09:28:17Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 121,
+    "latency_ms": 141,
     "reachable": true
   },
   "netspeed": {
