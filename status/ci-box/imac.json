@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-13T22:12:44Z",
+  "ts": "2026-12-13T22:20:18Z",
   "uptime": {
-    "uptime_secs": 285656,
-    "load_1": 3.49,
-    "load_5": 3.05,
-    "load_15": 3.04
+    "uptime_secs": 286110,
+    "load_1": 6.84,
+    "load_5": 4.55,
+    "load_15": 3.72
   },
   "memory": {
-    "free_pct": 63,
+    "free_pct": 47,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -21,11 +21,40 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 3,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac-pos",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "M0-1214-I",
+        "event_name": "pull_request",
+        "pr": "586",
+        "started_at": "2026-12-13T22:12:49Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "playwright",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-13T22:19:24Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-light",
+        "job": "lint",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "Lint",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-13T22:19:24Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 115,
+    "latency_ms": 101,
     "reachable": true
   },
   "netspeed": {
