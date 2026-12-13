@@ -9,6 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { waitLog } from './wait-log.mjs';
 
 const SERVE_MJS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'serve.mjs');
 const freePort = () => new Promise((resolve) => {
@@ -27,6 +28,7 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
     req.on('error', reject);
     req.end(body);
   });
+  const logged = (re) => waitLog(() => log, re);
   const stillUp = async () => assert.equal((await send('/')).status, 200);
 
   before(async () => {
@@ -83,15 +85,15 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
   it('처리 중 못 잡은 오류 → 그 요청만 500', async () => {
     const r = await send('/captures', { method: 'POST', body: '{"dataUrl":"data:,AAAA","testid":{"toString":1},"note":"본문표시"}' });
     assert.equal(r.status, 500);
-    assert.match(log, /POST \/captures · TypeError @ sim\/core\/build\/serve\.mjs:\d+:\d+/); // 다시 찾을 단서는 남는다
+    await logged(/POST \/captures · TypeError @ sim\/core\/build\/serve\.mjs:\d+:\d+/); // 다시 찾을 단서는 남는다
     await stillUp();
   });
 
   it('못 읽는 파일 → 500, 로그에 번호가 남지 않음', { skip: process.getuid?.() === 0 }, async () => {
     assert.equal((await send('/6135550123.txt?phone=6135550123')).status, 500);
     await stillUp();
-    assert.match(log, /처리 못 한 오류/);
-    assert.match(log, /GET \/# · Error EACCES open 파일 ##########\.txt/);
+    await logged(/처리 못 한 오류/);
+    await logged(/GET \/# · Error EACCES open 파일 ##########\.txt/);
     assert.doesNotMatch(log, /6135550123/);
   });
 
@@ -101,7 +103,7 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
     fs.chmodSync(shell, 0); // 서버 코드 안에서 바로 던지는 오류(자리가 file:// 로 찍히는 꼴)
     try { assert.equal((await send('/')).status, 500); } finally { fs.chmodSync(shell, 0o644); }
     await stillUp();
-    assert.match(log, /GET \/ · Error EACCES open 파일 index\.html @ sim\/core\/build\/serve\.mjs:\d+:\d+/);
+    await logged(/GET \/ · Error EACCES open 파일 index\.html @ sim\/core\/build\/serve\.mjs:\d+:\d+/);
     for (const dir of [tmp, fs.realpathSync(tmp), os.homedir(), path.resolve(path.dirname(SERVE_MJS), '../../..')]) {
       for (const d of [dir, dir.replace(/\d/g, '#')]) assert.ok(!log.includes(d), '로그에 폴더 경로가 있음');
     }

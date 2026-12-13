@@ -107,7 +107,7 @@ describe('B5 · 프로세스 간 잠금', () => {
     const child = () => new Promise(res => {
       const p = spawn(process.execPath, ['-e', `import(${JSON.stringify(mod)}).then(async m=>{const r=await m.saveBubble({screen:'S',text:'p'});console.log(JSON.stringify(r))})`],
         { env: { ...cleanEnv(), SIM_CHANNEL_DIR: mine, SIM_CHANNEL_TEST: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-      let out = ''; p.stdout.on('data', d => out += d); p.on('exit', () => res(JSON.parse(out.trim().split('\n').pop())));
+      let out = ''; p.stdout.on('data', d => out += d); p.on('close', () => res(JSON.parse(out.trim().split('\n').pop())));
     });
     const [a, b] = await Promise.all([child(), child()]);
     const log = git(['log', '--format=%s', 'main'], mine);

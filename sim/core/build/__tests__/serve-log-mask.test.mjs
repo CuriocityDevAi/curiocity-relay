@@ -10,6 +10,7 @@ import os from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { maskPaths } from '../../observer/log-safe.mjs';
+import { waitLog } from './wait-log.mjs';
 
 const SERVE_MJS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'serve.mjs');
 const REPO_ROOT = path.resolve(path.dirname(SERVE_MJS), '../../..');
@@ -34,10 +35,12 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
   async function start(more = {}, up = true, serve = SERVE_MJS) {
     const port = more.SIM_PORT ?? String(await freePort());
     const proc = spawn(process.execPath, [serve], { env: { ...env, SIM_PORT: port, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const s = { port, log: '', send };
+    const s = { port, log: '', send, logged: (re) => waitLog(() => s.log, re) };
+    s.closed = new Promise((r) => proc.on('close', r)); // 꺼지고 로그도 끝까지 다 온 때
+    s.stop = () => { proc.kill('SIGTERM'); return s.closed; };
     procs.push(proc); logs.push(s);
     for (const out of [proc.stdout, proc.stderr]) out.on('data', (d) => { s.log += d; });
-    if (!up) { s.code = await new Promise((r) => proc.on('close', r)); return s; }
+    if (!up) { s.code = await s.closed; return s; }
     for (let i = 0; ; i++) {
       try { await send('GET', '/'); return s; } catch (e) { if (i > 80) throw e; await new Promise((r) => setTimeout(r, 100)); }
     }
@@ -82,7 +85,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
   it('채널 .git 이 잠겼을 때 지우기 → 입구 · 오류 이름 · 자리만', async () => {
     fs.chmodSync(gitDir, 0o500);
     try { assert.equal((await main.send('POST', `/sim/paths/path/${PHONE}/delete?phone=${PHONE}&${PHONE}=1`, { note: '본문표시' })).status, 500); } finally { fs.chmodSync(gitDir, 0o755); }
-    assert.match(main.log, /\[serve\] POST \/sim\/paths\/path\/#\/delete\?phone=#&#=# 실패 — Error EACCES mkdir 파일 sim-channel\.lock @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+    await main.logged(/\[serve\] POST \/sim\/paths\/path\/#\/delete\?phone=#&#=# 실패 — Error EACCES mkdir 파일 sim-channel\.lock @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
   });
 
   it('커밋 실패 → git 글 대신 종료 코드 · 까닭 · 자리', async () => {
@@ -90,13 +93,13 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     fs.mkdirSync(path.dirname(hook), { recursive: true });
     fs.writeFileSync(hook, `#!/bin/sh\necho "fatal: ${clone}/x ${PHONE}: Permission denied" >&2\nexit 1\n`, { mode: 0o755 });
     try { await main.send('POST', '/sim/inbox', bubble); } finally { fs.rmSync(hook); }
-    assert.match(main.log, /\[channel\] commit 실패: git 종료 1 · 권한 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+    await main.logged(/\[channel\] commit 실패: git 종료 1 · 권한 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
   });
 
   it('받아 올 저장소가 없을 때', async () => {
     const s = await start({ SIM_CHANNEL_REPO: path.join(tmp, `none-${PHONE}`), SIM_CHANNEL_DIR: path.join(tmp, 'clone2') });
     await s.send('POST', '/sim/inbox', bubble);
-    assert.match(s.log, /\[channel\] clone 실패: git 종료 128 · 저장소 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
+    await s.logged(/\[channel\] clone 실패: git 종료 128 · 저장소 없음 @ sim\/core\/store\/channel\.mjs:\d+:\d+/);
   });
 
   it('받아 올 자리에 다른 파일이 이미 있을 때', async () => {
@@ -105,7 +108,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     fs.writeFileSync(path.join(dir, 'x'), '');
     const s = await start({ SIM_CHANNEL_DIR: dir });
     await s.send('POST', '/sim/inbox', bubble);
-    assert.match(s.log, /\[channel\] clone 실패: git 종료 128 · 폴더가 이미 있고 비어 있지 않음 @ /);
+    await s.logged(/\[channel\] clone 실패: git 종료 128 · 폴더가 이미 있고 비어 있지 않음 @ /);
   });
 
   // 외부 결제 대역이 켜지면 프록시가 백엔드의 JSON 을 열어 본다 → 그 길에서 백엔드가 삐끗해도 서버는 떠 있어야 한다 (M2-1214-B).
@@ -135,7 +138,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
       },
     }));
     const s = await start({ SIM_APP_DIR: app });
-    assert.match(s.log, /외부 결제 대역: 켜짐/); // 꺼져 있으면 아래가 문제의 길을 안 지난다
+    await s.logged(/외부 결제 대역: 켜짐/); // 꺼져 있으면 아래가 문제의 길을 안 지난다
     const ask = async (method, name) => {
       const r = await s.send(method, `/api/${name}/${PHONE}?phone=${PHONE}`, undefined, 1000).catch((e) => ({ status: e.message }));
       const next = await s.send('GET', '/api/ok').catch((e) => ({ status: e.message }));
@@ -148,6 +151,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
       ['GET', 'empty', 200, 200], ['GET', 'broken', 200, 200], ['GET', 'error-json', 500, 200], ['GET', 'error-broken', 500, 200],
       ['GET', 'drop', 502, 200], ['GET', 'cut-short', '응답 없음', 200], ['GET', 'silent', '응답 없음', 200], ['HEAD', 'ok', 200, 200],
     ]);
+    await s.stop(); // 로그가 다 온 뒤에 센다
     assert.equal(s.log.match(/\[http-proxy\] transform 실패 — 원래 응답 그대로: SyntaxError @ sim\/core\/observer\/http-proxy\.mjs:\d+:\d+/g)?.length, 4);
     assert.doesNotMatch(s.log, /꺼짐 — /);
   });
@@ -187,7 +191,7 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     let r;
     try { r = await s.send('POST', '/sim/verdicts/BB-1/1/undo'); } finally { fs.chmodSync(approved, 0o755); }
     assert.deepEqual([r.status, JSON.parse(r.text).path_id], [200, 'p-undo'], r.text);
-    assert.match(s.log, /\[serve\] 이 컴퓨터의 대본을 못 맞춤 — Error EACCES \w+ 파일 p-undo\.spec\.mjs @ sim\/core\/build\/routes\/verdict\.mjs:\d+:\d+/);
+    await s.logged(/\[serve\] 이 컴퓨터의 대본을 못 맞춤 — Error EACCES \w+ 파일 p-undo\.spec\.mjs @ sim\/core\/build\/routes\/verdict\.mjs:\d+:\d+/);
     for (const d of [tmp, os.homedir(), os.userInfo().username]) assert.equal(s.log.split(d).length - 1, 0, '로그에 홈 경로 · 사용자 이름이 있음');
   });
 
@@ -218,7 +222,8 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
   });
 
   // 위 시험들이 낸 로그 전부 (켤 때 찍는 줄까지)
-  it('어느 로그에도 폴더 경로 · 8자리 넘는 숫자 · 본문이 없다', () => {
+  it('어느 로그에도 폴더 경로 · 8자리 넘는 숫자 · 본문이 없다', async () => {
+    await Promise.all(logs.map((s) => s.stop())); // 늦게 오는 줄까지 다 받고 본다
     if (process.env.SHOW_LOG) for (const s of logs) console.log(s.log);
     assert.match(main.log, /inbox: ~\/inbox/); // 켤 때 찍는 자리는 ~ 로 계속 보인다
     for (const { log } of logs) {
