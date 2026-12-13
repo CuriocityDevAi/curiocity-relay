@@ -84,7 +84,14 @@ export function readRelayFacts(repoRoot, { git = gitRead(repoRoot) } = {}) {
 }
 
 /** 새 queue 파일 → "새로 → 바로 발부" 줄. 오케가 같은 일감을 이미 적었으면 오케 줄만 남긴다. */
-export function mergeQueueAdds(plan, queueAdds) {
+export function mergeQueueAdds(rawPlan, queueAdds) {
+  // 오케가 "번호 · 제목" 으로 적은 줄도 그 번호의 줄이다(보유 제목과 글이 같으면 그대로 — 제목으로 잇는다)
+  const added = new Set(queueAdds.map((q) => q.id));
+  const heldTitles = new Set(rawPlan.held.map((h) => h.title));
+  const plan = { ...rawPlan, changes: rawPlan.changes.map((c) => {
+    const id = /^([A-Z]\d-\d{4}-[A-Z]+)(?=\s|·|$)/.exec(c.item)?.[1];
+    return id && id !== c.item && added.has(id) && !heldTitles.has(c.item) ? { ...c, item: id } : c;
+  }) };
   const written = new Set(plan.changes.filter((c) => c.kind === 'dispatch' || c.kind === 'new').map((c) => c.item));
   const auto = queueAdds
     .filter((q) => !written.has(q.id) && !plan.held.some((h) => h.id === q.id && plan.changes.some((c) => c.kind === 'dispatch' && c.item === h.title)))
@@ -120,13 +127,15 @@ export function hideStaleHand(plan, ageMin) {
   return { plan: { ...plan, basis: null, held: [], changes: [], kyu_todo: [], next: [] }, hidden: true };
 }
 
-/** 손으로 적은 변경 시각 → 발부는 queue 커밋 시각으로 바꾸고, 아직 오지 않은 시각은 지금으로 당긴다. */
-export function trustChangeTimes(plan, queueAdds, nowMs) {
+/** 손으로 적은 변경 시각 → 발부는 queue 커밋 시각으로 바꾸고, 아직 오지 않은 시각은 계획을 올린 커밋 시각(모르면 지금)으로 당긴다. */
+export function trustChangeTimes(plan, queueAdds, nowMs, planAt = null) {
+  const committed = Date.parse(planAt || '');
+  const cap = new Date(committed <= nowMs ? committed : nowMs).toISOString();
   const at = new Map(queueAdds.map((q) => [q.id, q.at]));
   return { ...plan, changes: plan.changes.map((c) => {
     if (c.auto) return c;
     if ((c.kind === 'dispatch' || c.kind === 'new') && at.has(c.item)) return { ...c, at: at.get(c.item) };
-    return Date.parse(c.at) > nowMs ? { ...c, at: new Date(nowMs).toISOString() } : c;
+    return Date.parse(c.at) > nowMs ? { ...c, at: cap } : c;
   }) };
 }
 

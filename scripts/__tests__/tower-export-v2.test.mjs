@@ -93,7 +93,7 @@ describe('분류 (C1)', () => {
     assert.deepEqual(Object.values(CATEGORY), ['설계심', 'Anchor', '고객 화면', '서버', '도구']);
   });
   it('큐 파일 머리: 분류 · 쉬운 제목 · 목적 · 원문 · 예상 · 상한', () => {
-    assert.deepEqual(parseQueueText(QUEUE), { declared: '고객 화면', title: '쉬운 제목', purpose: '폰에서 본다.\n둘째 줄.', quote: 'Kyu 12-13 "찾기 기능이야"', expectedMin: 45, limitMin: 50, repoLine: '- 리포 = **relay 만**' });
+    assert.deepEqual(parseQueueText(QUEUE), { declared: '고객 화면', simCase: null, title: '쉬운 제목', purpose: '폰에서 본다.\n둘째 줄.', quote: 'Kyu 12-13 "찾기 기능이야"', expectedMin: 45, limitMin: 50, repoLine: '- 리포 = **relay 만**' });
     assert.equal(parseQueueText(null), null); assert.deepEqual([parseQueueText('M2\n글').title, parseQueueText('M2\n글').limitMin], [null, null]);
   });
 });
@@ -161,7 +161,7 @@ describe('CI 요약 (C5)', () => {
 
 describe('크기 · 상세 · 바뀜 판단', () => {
   const big = () => { const m = model(); m.plan.held = Array.from({ length: 60 }, (_, i) => ({ title: `보유 ${i}`, hub: 'm1', req_ids: [], kyu_quote: '원문 '.repeat(400), cond: { state: 'none', label: '' } })); m.hubs = buildHubs({ plan: m.plan, nowMs: NOW }); return m; };
-  it('첫 파일은 100KB 안쪽 · 잘랐으면 표시와 원래 길이 · 온전한 글은 둘째 파일 · 기준 글은 안 자름', () => {
+  it('첫 파일은 상한 안쪽 · 잘랐으면 표시와 원래 길이 · 온전한 글은 둘째 파일 · 기준 글은 안 자름', () => {
     const m = big(); const d = buildExport(m); const t = buildDetail(m);
     assert.ok(Buffer.byteLength(JSON.stringify(d)) <= EXPORT_MAX_BYTES); assert.equal(d.held.waiting.length, 60);
     const h = d.held.waiting[0]; assert.deepEqual([d.shortened, h.truncated, h.full_length.kyu_quote, d.head.basis.text], [true, true, 1199, LONG]);

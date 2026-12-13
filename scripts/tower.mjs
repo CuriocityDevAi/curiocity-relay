@@ -2214,11 +2214,14 @@ function readIssued(hub, currentId, nowMs) {
     const file = join(PATHS.queueRoot, hub, `${id}.md`);
     let ageSec = null;
     let expectedMin = null;
+    let simCase = null;
     try {
       ageSec = Math.max(0, Math.round((nowMs - statSync(file).mtimeMs) / 1000));
-      expectedMin = parseExpectedMin(readFileSync(file, 'utf8'));
+      const text = readFileSync(file, 'utf8');
+      expectedMin = parseExpectedMin(text);
+      simCase = parseQueueText(text)?.simCase || null;
     } catch {}
-    return { id, title: readQueueTitle(file) || '', ageSec, expectedMin };
+    return { id, title: readQueueTitle(file) || '', ageSec, expectedMin, simCase };
   });
 }
 
@@ -2249,7 +2252,7 @@ function buildV4Model(data) {
   // 손 기록(plan.json)이 낡았으면 내용을 비운 뒤, Kyu 의 p·x 요청과 queue 에서 계산한 줄을 얹는다.
   const handAge = handAgeMin(basePlan, facts.planAt, nowMs);
   const { plan: handPlan, hidden: handHidden } = hideStaleHand(basePlan, handAge);
-  let plan = trustChangeTimes(mergeQueueAdds(applyRequests(handPlan, readRequests()), facts.queueAdds), facts.queueAdds, nowMs);
+  let plan = trustChangeTimes(mergeQueueAdds(applyRequests(handPlan, readRequests()), facts.queueAdds), facts.queueAdds, nowMs, facts.planAt);
   plan = hideClosedTodos(plan, data.reqsData?.reqs || []);
   const pr = getPrTruth();
   const prAgeMin = pr.atMs ? Math.floor((nowMs - pr.atMs) / 60_000) : null;
@@ -2266,10 +2269,11 @@ function buildV4Model(data) {
     if (id) {
       const file = join(PATHS.queueRoot, hub, `${id}.md`);
       let expectedMin = null;
-      try { expectedMin = parseExpectedMin(readFileSync(file, 'utf8')); } catch {}
+      let simCase = null;
+      try { const text = readFileSync(file, 'utf8'); expectedMin = parseExpectedMin(text); simCase = parseQueueText(text)?.simCase || null; } catch {}
       running[hub] = buildRunning({
         h, fb, nowMs, claim: fb?.claim || readClaimFile(id),
-        queue: { title: readQueueTitle(file) || '', expectedMin },
+        queue: { title: readQueueTitle(file) || '', expectedMin, simCase },
         report: data.hubReportStatus?.[hub] || null,
       });
     }
