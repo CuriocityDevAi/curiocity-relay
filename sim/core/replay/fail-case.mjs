@@ -2,7 +2,7 @@
 //   초록 = 길을 끝까지 걸었고 말풍선마다 "나와야 하는 값"이 떠 있음 · 빨강 = 하나라도 다르거나 길이 끊김 ·
 //   사람이 봐야 함 = 기계가 견줄 수 없는 정답(규칙 글 · 화면 바꾸기)이 있음. 짐작해서 초록을 내지 않는다.
 //
-// 채널의 fails/<케이스>/ 에 있어야 하는 것 (예시: __tests__/fixtures/fail-cases/fails/):
+// 채널의 fails/<케이스>/ 에 있어야 하는 것 (예시: scripts/__tests__/sim-flow2-fail-case/examples/fails/):
 //   trace.jsonl  승인한 길과 같은 모양 — scrubStep 을 거친 단계 + wait_for
 //   case.json    지금 저장되는 것 + replay { seed, start, customer, fake_phone } (path.json 의 replay 와 같은 모양)
 //                bubbles[] = { id, kind, step, expected, now, targets: [{ app, testid, … }] } — 정답을 견줄 자리 = 하나뿐인 target 의 app · testid

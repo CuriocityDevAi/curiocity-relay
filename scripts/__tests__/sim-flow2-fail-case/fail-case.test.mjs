@@ -1,16 +1,16 @@
-// M0-1213-X (D3) — 실패 케이스: 금액 비교가 짐작으로 초록을 내지 않는지 · 재료가 모자라면 이유를 대는지.  실행: node --test sim/core/replay/__tests__/fail-case.test.mjs
-//   예시 케이스(fixtures/fail-cases)는 D1 · D2 가 맞출 모양의 본보기다. 실제 앱으로 걷는 시험 = scripts/__tests__/sim-flow2-fail-case/
+// M0-1213-X (D3) — 실패 케이스: 금액 비교가 짐작으로 초록을 내지 않는지 · 재료가 모자라면 이유를 대는지.  실행: node --test scripts/__tests__/sim-flow2-fail-case/fail-case.test.mjs
+//   예시 케이스(examples/)는 D1 · D2 가 맞출 모양의 본보기다. 실제 앱으로 걷는 시험 = 옆의 fail-case.e2e.spec.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addLooks, caseTable, checkOf, compareAmount, judgeCase, selectCases, wantedAmount } from '../fail-case.mjs';
-import { exitCodeOf, parseArgs, table } from '../run.mjs';
-import { ROOT } from '../stack.mjs';
+import { addLooks, caseTable, checkOf, compareAmount, judgeCase, selectCases, wantedAmount } from '../../../sim/core/replay/fail-case.mjs';
+import { exitCodeOf, parseArgs, table } from '../../../sim/core/replay/run.mjs';
+import { ROOT } from '../../../sim/core/replay/stack.mjs';
 
-const EXAMPLES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/fail-cases');
+const EXAMPLES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'examples');
 const RULES = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/apps/meros-pos-cd/sim.config.json'), 'utf8')).replay;
 const verdict = (want, ...texts) => compareAmount(wantedAmount(want), texts).verdict;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'fail-case-test-'));

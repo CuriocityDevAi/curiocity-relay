@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { shoot } from '../../../sim/core/replay/fail-case.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const EXAMPLES = path.join(ROOT, 'sim/core/replay/__tests__/fixtures/fail-cases');
+const EXAMPLES = path.join(ROOT, 'scripts/__tests__/sim-flow2-fail-case/examples');
 
 async function replay(args, channel = EXAMPLES) {
   const out = test.info().outputPath('run');
