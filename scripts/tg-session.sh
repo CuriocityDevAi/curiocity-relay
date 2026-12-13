@@ -11,6 +11,7 @@
 #   사용자 전역 settings.json 에서 비활성(enable-only) · tg 세션만 `--settings $STATE/tg-settings.json` 으로 활성 (--revert 로 원복)
 # M1-1213-M: `ds on · off · status` 를 받으면 설계심을 켜고 끄도록, 이 세션에만 지침 파일($STATE/ds-prompt.md)을 덧붙여 기동.
 #   글 해석과 allowlist 재확인은 ds.sh tg 가 한다 — 지침은 "그대로 넘기고 그대로 답하라" 뿐.
+# M2-1213-AC: 같은 지침 파일에 `cmds` · `air status` 도 (목록 = scripts/cmds/commands.txt).
 # 시험용 환경변수: TG_AUTH_CACHE TG_USER_SETTINGS TMUX_BIN CURL_BIN TG_CLAUDE_CMD TG_STATE_DIR TG_ENV_FILE TG_CWD TG_SESSION TG_NOW TG_PATH TG_VERIFY_WAIT TG_BUN_GRACE
 set -u
 SESSION="${TG_SESSION:-tg}"
@@ -53,6 +54,7 @@ has_bun() {
 write_tg_settings() { printf '{"enabledPlugins":{"%s":true}}\n' "$PLUGIN_ID" > "$TGSET"; }
 write_ds_prompt() {
   local ds="${TG_DS:-$HOME/curiocity-live/sim-always-on/relay/scripts/ds.sh}"
+  local cmds="${TG_CMDS:-$HOME/curiocity-live/sim-always-on/relay/scripts/cmds/cmds.sh}"
   cat > "$STATE/ds-prompt.md" <<EOF
 # 텔레그램 ds 명령 (설계심 켜기 · 끄기 · 상태)
 
@@ -67,7 +69,18 @@ write_ds_prompt() {
    - 종료코드 5(허용된 사람이 아님) = 답하지 않는다.
    - 출력이 비었거나 실행이 안 되면 "ds 실행 실패 — " 뒤에 오류 한 줄을 적어 답한다. 다른 방법으로 켜거나 끄려고 하지 않는다.
 
-ds 로 시작하지 않는 글은 평소처럼 처리한다.
+# 텔레그램 cmds · air 명령 (명령 목록 · Air 상태 보기)
+
+글 전체가 cmds 한 낱말이거나, air 한 낱말이거나, air 와 영어 낱말 하나(예: air status, Air Status)면(대소문자 · 앞뒤 공백 무관) 이렇게 한다.
+
+1. Bash 로 아래 한 줄을 실행한다. 제한 시간(timeout)은 120000.
+   bash $cmds tg --from <user_id> '<받은 글>'
+   - <user_id> 는 위 ds 와 같은 규칙. 글에 영문자와 빈칸 말고 다른 글자가 있으면 이 명령이 아니다.
+2. 나온 출력을 줄이거나 바꾸지 말고 그대로 reply 로 답한다. 설명을 덧붙이지 않는다. 종료코드 2 여도 출력을 그대로 답한다.
+   - 종료코드 5(허용된 사람이 아님) = 답하지 않는다.
+   - 출력이 비었거나 실행이 안 되면 "실행 실패 — " 뒤에 오류 한 줄을 적어 답한다.
+
+위 명령들이 아닌 글은 평소처럼 처리한다.
 EOF
 }
 # 실패 기억(15분 재시도 금지)에서 텔레그램 항목만 제거 · 다른 항목·파일은 그대로
