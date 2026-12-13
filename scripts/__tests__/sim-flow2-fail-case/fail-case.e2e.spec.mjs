@@ -1,0 +1,81 @@
+// M0-1213-X (D3) — 예시 케이스를 scripts/sim-replay.sh --case 로 걷는다: 안 고친 앱 → 빨강(1) · 고친 앱 → 초록(0) · 규칙 글 → 사람이 봐야 함(3) ·
+//   길이 끊기면 빨강 · 재료 없으면 재생 불가(1). "안 고친 앱" = 화면을 일부러 망가뜨린 앱(--break).
+// 실행: npx playwright test -c scripts/__tests__/sim-flow2-fail-case   (재생기는 한 번에 한 벌만 돈다)
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { shoot } from '../../../sim/core/replay/fail-case.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const EXAMPLES = path.join(ROOT, 'scripts/__tests__/sim-flow2-fail-case/examples');
+
+async function replay(args, channel = EXAMPLES) {
+  const out = test.info().outputPath('run');
+  const p = spawn('bash', ['scripts/sim-replay.sh', '--channel', channel, '--out', out, ...args], { cwd: ROOT });
+  let text = '';
+  for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text += d; });
+  const code = await new Promise((r) => p.on('close', r));
+  const file = path.join(out, 'result.json');
+  return { code, text, rows: fs.existsSync(file) ? Object.fromEntries(JSON.parse(fs.readFileSync(file, 'utf8')).rows.map((r) => [r.id, r])) : {} };
+}
+const sizeOf = (png) => { const b = fs.readFileSync(png); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+
+test('고친 앱: 금액이 맞으면 초록 · 규칙 글은 사람이 봐야 함(3) · 말풍선마다 사진', async () => {
+  const { code, text, rows } = await replay(['--case', 'FC-example-change,FC-example-qris']);
+  expect(code, text).toBe(3);
+  expect(rows['FC-example-change'].color, text).toBe('green');
+  expect(rows['FC-example-change'].bubbles[0]).toMatchObject({ compare: 'same', step: 8, seen: 'IDR 18,000' });
+  expect(rows['FC-example-qris'].color).toBe('human');
+  expect(rows['FC-example-qris'].bubbles.map((b) => b.compare)).toEqual(['same', 'human']);
+  for (const b of Object.values(rows).flatMap((r) => r.bubbles)) expect(sizeOf(b.shot)[0], '앱 화면이 원래 크기로 찍혀야 한다').toBeGreaterThan(700);
+});
+
+for (const [name, id, at, seen] of [['change', 'FC-example-change', /8단계 · pos cash-change/, 'IDR 17,000'], ['amount', 'FC-example-qris', /5단계 · cd qris-amount/, 'Rp 35.000']]) {
+  test(`안 고친 앱(${name}) → 빨강 · 틀린 값이 찍힌다`, async () => {
+    const { code, text, rows } = await replay(['--case', id, '--break', name]);
+    expect(code, text).toBe(1);
+    expect(rows[id].color, text).toBe('red');
+    expect(rows[id].at).toMatch(at);
+    expect(rows[id].bubbles[0]).toMatchObject({ compare: 'different', seen });
+    expect(fs.existsSync(rows[id].bubbles[0].shot)).toBe(true);
+  });
+}
+
+test('말풍선 값은 맞아도 길이 끊기면 빨강 · 못 간 말풍선은 "거기까지 못 감"', async () => {
+  const dir = test.info().outputPath('channel'), at = (f) => path.join(dir, 'fails/FC-example-change', f);
+  fs.cpSync(EXAMPLES, dir, { recursive: true });
+  const steps = fs.readFileSync(at('trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  steps[8] = { ...steps[8], testid: 'no-such-button', selector: '[data-testid="no-such-button"]' };
+  fs.writeFileSync(at('trace.jsonl'), steps.map((s) => JSON.stringify(s) + '\n').join(''));
+  const meta = JSON.parse(fs.readFileSync(at('case.json'), 'utf8'));
+  fs.writeFileSync(at('case.json'), JSON.stringify({ ...meta, bubbles: [meta.bubbles[0], { ...meta.bubbles[0], id: 'BB-late', step: 9 }] }));
+  const { code, text, rows } = await replay(['--case', 'FC-example-change'], dir);
+  expect(code, text).toBe(1);
+  expect(rows['FC-example-change']).toMatchObject({ color: 'red', at: expect.stringMatching(/9단계/), got: expect.stringMatching(/길이 끊김/) });
+  expect(rows['FC-example-change'].bubbles.map((b) => b.compare)).toEqual(['same', 'lost']);
+});
+
+test('재료 없는 케이스는 앱을 띄우지 않고 재생 불가와 이유(1)', async () => {
+  const { code, text } = await replay(['--case', 'FC-example-old']);
+  expect(code, text).toBe(1);
+  expect(text).toMatch(/재생 불가 \|.*시작 상태를 저장하지 않은 옛 기록/);
+});
+
+test('사진: 손님 번호는 글자든 입력칸이든 덮이고 금액은 그대로 · 화면 글은 안 바뀐다', async ({ page }) => {
+  const rows = { plain: '0812-0000-1234', plus: '+62 812 0000 1234', head: '812 0000 1234', split: '<b>0812</b> <b>0000</b> <b>1234</b>', dots: '0812.9876.5432', amount: 'Rp 85.000.000', comma: 'IDR 812,000,000', hidden: '0812-****-1234' };
+  process.env.SIM_REPLAY_PHONE = '081298765432';
+  const html = Object.entries(rows).map(([id, t]) => `<p id="${id}">${t}</p>`).join('') + '<p><input id="field" value="00001234"></p><p><input id="typed" value="98765432"></p><p><input id="cash" value="85.000.000"></p>';
+  await page.setContent(`<style>body{background:#fff;margin:0}p{margin:0;height:40px;width:400px}input{width:300px}</style>${html}`);
+  const file = test.info().outputPath('shot.png');
+  await shoot(page, file);
+  const spots = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[id]')].map((e) => { const r = e.getBoundingClientRect(); return [e.id, [r.x + 2, r.y + r.height / 2]]; })));
+  expect(await page.locator('#plain').innerText()).toBe(rows.plain);
+  const covered = await page.evaluate(async ([png, at]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d'); c.drawImage(img, 0, 0);
+    return Object.entries(at).filter(([, [x, y]]) => [...c.getImageData(x, y, 1, 1).data].slice(0, 3).join() === '136,136,136').map(([id]) => id);
+  }, [fs.readFileSync(file).toString('base64'), spots]);
+  expect(covered.sort()).toEqual(['dots', 'head', 'plain', 'plus', 'split', 'typed'].sort());
+});

@@ -157,11 +157,29 @@ export function addAlsoSee(expected, pairs = []) {
     .map((p) => ({ ...p.see, assert_type: 'visible', visible: true, expected: '', label_ko: p.see.testid }))] })) };
 }
 
+/** 이름이 같은 길을 가를 때 붙이는 한마디. */
+export const hintOf = (steps) => [`${steps.length}단계`, steps.some((s) => s.lookup || s.pick) && '손님 찾기', steps.some((s) => s.private === 'phone' && !s.lookup) && '번호 입력'].filter(Boolean).join(' · ');
+
+/** 걸은 기록을 새 DB 에서 다시 걸을 수 있는지 → { reason } 또는 { asked: 대본으로 만들 단계, env }. 승인한 길과 실패 케이스가 같이 쓴다. */
+export function walkable({ replay, steps, rules }) {
+  const { clean, test_customer: customer } = rules;
+  const gaps = replayGaps({ replay, steps });
+  if (gaps.length) return { reason: gaps.join(' · ') };
+  if (replay.seed.dev_db_copy) return { reason: '개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음' };
+  if (steps.some((s) => s.private === 'pin')) return { reason: 'PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음' };
+  // 시작할 때 손님 화면은 비어 있다 — 거기서 시작한 길은 승인 뒤 앞 손님 화면에서 누른 것(Skip 등)이 끼어든 것이다.
+  if (clean && steps[0]?.app === clean.app) return { reason: '1단계가 앞 손님 화면에서 누른 것 — [버리기] 뒤에 처음부터 다시 걷고 승인 필요' };
+  const { phone, gap } = phoneFor({ replay, steps, customer });
+  if (gap) return { reason: gap };
+  // 찾기 칸에 무엇을 쳤든 시험 손님의 번호 끝자리로 찾는다.
+  return { asked: steps.map((s) => (s.lookup ? { ...s, value: HIDDEN.repeat(phone.length) } : s)), env: phone ? { SIM_REPLAY_PHONE: phone } : {} };
+}
+
 /**
  * @returns {{ id, name, state:'ready'|'unreplayable', reason?, steps?, checks?, spec?, env?, data? }[]}  실패로 저장한 길은 정답이 아니라 세지 않는다.
  */
 export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
-  const { clean, test_customer: customer, also_see: pairs, stays = [], holds = [], customer_row: row } = rules;
+  const { clean, also_see: pairs, stays = [], holds = [], customer_row: row } = rules;
   const dir = path.join(channelDir, 'paths');
   const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((id) => id !== '_test' && fs.existsSync(path.join(dir, id, 'path.json'))).sort() : [];
   const lost = (ids ?? []).filter((id) => !found.includes(id));
@@ -178,17 +196,9 @@ export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
       if (!meta.replay) return no('재생 재료가 없는 옛 기록 — 다시 승인 필요');
       if (!expected) return no('정답 값 파일이 없음');
       const steps = fs.readFileSync(at('trace.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
-      hint = [`${steps.length}단계`, steps.some((s) => s.lookup || s.pick) && '손님 찾기', steps.some((s) => s.private === 'phone' && !s.lookup) && '번호 입력'].filter(Boolean).join(' · ');
-      const gaps = replayGaps({ replay: meta.replay, steps });
-      if (gaps.length) return no(gaps.join(' · '));
-      if (meta.replay.seed.dev_db_copy) return no('개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음');
-      if (steps.some((s) => s.private === 'pin')) return no('PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음');
-      // 시작할 때 손님 화면은 비어 있다 — 거기서 시작한 길은 승인 뒤 앞 손님 화면에서 누른 것(Skip 등)이 끼어든 것이다.
-      if (clean && steps[0]?.app === clean.app) return no('1단계가 앞 손님 화면에서 누른 것 — [버리기] 뒤에 처음부터 다시 걷고 승인 필요');
-      const { phone, gap } = phoneFor({ replay: meta.replay, steps, customer });
-      if (gap) return no(gap);
-      // 찾기 칸에 무엇을 쳤든 시험 손님의 번호 끝자리로 찾는다.
-      const asked = steps.map((s) => (s.lookup ? { ...s, value: HIDDEN.repeat(phone.length) } : s));
+      hint = hintOf(steps);
+      const { reason, asked, env } = walkable({ replay: meta.replay, steps, rules });
+      if (reason) return no(reason);
       // 정답 값이 하나도 없는 정답지는 초록이 아무 뜻이 없다 — 짝을 채우기 전에 센다.
       if (countExpected(expected) === 0) return no('확인하는 값이 하나도 없음 — 초록이 아무 뜻이 없음');
       const full = addAlsoSee(expected, pairs);
@@ -198,7 +208,7 @@ export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
       const spec = adaptScript(text, asked, { clean, row, stay, hold: holdsAt(full, steps, holds) });
       const broken = checkSaved({ walked: meta.step_count, steps: asked, expected: full, spec }).filter((p) => !/^정답 값/.test(p));
       if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
-      return [{ id, name, hint, state: 'ready', ...counts, spec, env: phone ? { SIM_REPLAY_PHONE: phone } : {}, data: meta.replay.seed.data_sha256 }];
+      return [{ id, name, hint, state: 'ready', ...counts, spec, env, data: meta.replay.seed.data_sha256 }];
     } catch (e) {
       return no('기록을 읽거나 대본으로 바꿀 수 없음 — ' + e.message);
     }
