@@ -1,15 +1,23 @@
-// 채널 저장소 — 경로 목록: 상태 계산 · 찾을 글 · 지우기 (D7a · D7b 가 이어 고친다). 쓰는 법 = plans/sim-flow2-contract.md 4절
+// 채널 저장소 — 경로 목록: 상태 계산 · 찾을 글 · 지우기 (D7a) · 고치기 · 빼기 · 바뀐 기록 · 마지막 실행 (D7b). 쓰는 법 = plans/sim-flow2-contract.md 4절
 //
 // 지우기 = 지금 파일만 치운다. 채널의 옛 커밋은 그대로 둔다 (Kyu 12-13 17:28).
 //   오답지 → 그 경로의 말풍선도 같이 (다른 경로가 쓰는 말풍선은 남는다)
 //   정답지 → 경로만. 말풍선은 따로 보낸 부탁이라 남는다
 //   오케가 이미 손댄 것(고치는 중 · 확인해줘)이면 cancels/<번호>.json 에 "취소됨"을 남긴다:
 //     { id, kind: 'case'|'path'|'bubble', at, was: 'fixing'|'check', bubbles: ['BB-…'] }
+//
+// 정답 값 고치기 · 빼기 = expected.json 을 다음 판으로 바꾸고 옛 판은 expected.v<n>.json 으로 남긴다.
+//   바뀐 기록은 approvals.jsonl 에 한 줄씩 쌓는다 — expected.json 은 다시 승인하면 통째로 바뀐다.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { changeChannel, channelFile, channelRel, checkAcks, listBubbles, listPaths, readJson } from './channel.mjs';
+import { buildCheckedScript, countExpected } from '../../../scripts/sim-trace-to-playwright.mjs';
+import { hasPhone, HIDDEN } from '../replay/material.mjs';
+import { addAlsoSee } from '../replay/select.mjs';
+import { changeChannel, channelFile, channelRel, checkAcks, listBubbles, listPaths, loadPathRecord, readJson } from './channel.mjs';
 
 const ID = /^(?!_test$)[\w-]{1,80}$/;
+export const GONE = { path: '이미 지워진 경로예요', bubble: '이미 지워진 말풍선이에요' };
 const KINDS = { case: { top: 'fails', file: 'case.json' }, path: { top: 'paths', file: 'path.json' } };
 const names = (abs) => (fs.existsSync(abs) ? fs.readdirSync(abs) : []);
 const write = (abs, data) => { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, JSON.stringify(data, null, 2)); };
@@ -22,10 +30,16 @@ function bubbleState(id) {
   if (last) {
     const verdict = readJson(channelFile('verdicts', `${id}-${last}.json`));
     if (!verdict) return 'check';
-    return verdict.ok ? 'solved' : 'fixing';
+    if (!verdict.ok) return 'fixing';
+    // ✓ 를 받은 뒤 고쳐서 다시 보낸 말풍선은 해결된 것이 아니다 — 새 판을 오케가 받았는지부터 다시 센다.
+    if (!(Date.parse(latestRevision(id)?.edited_at) > Date.parse(verdict.at))) return 'solved';
   }
   return checkAcks([id]).acked.length ? 'fixing' : 'sent';
 }
+
+const revisionsOf = (id) => names(channelFile('bubbles')).filter((f) => f === id + '.json' || (f.startsWith(id + '.v') && /^\d+\.json$/.test(f.slice(id.length + 2))));
+const latestRevision = (id) => revisionsOf(id).map((f) => readJson(channelFile('bubbles', f))).filter(Boolean)
+  .reduce((a, b) => ((b.revision ?? 1) > (a?.revision ?? 0) ? b : a), null);
 
 // 경로의 상태 = Kyu 가 할 일이 있는 것 먼저. 해결됨은 말풍선이 모두 해결됐을 때만.
 function rowState(ids, saved) {
@@ -44,6 +58,8 @@ function buttonLabels(kind, id) {
 export function listLibrary() {
   const { approved, failed } = listPaths();
   const all = new Map(listBubbles(Infinity).map((b) => [b.id, b]));
+  const runs = lastRuns(), uses = new Map();
+  for (const r of records()) for (const id of new Set(bubbleIds(r.kind, r.meta))) uses.set(id, (uses.get(id) ?? 0) + 1);
   const more = (row) => {
     const meta = readJson(channelFile(KINDS[row.kind].top, row.id, KINDS[row.kind].file)) ?? {};
     const ids = bubbleIds(row.kind, meta);
@@ -52,6 +68,8 @@ export function listLibrary() {
       ...row,
       ...(row.state === 'approved' || row.state === 'solved' ? {} : { state: rowState(ids, row.state) }),
       wrong: bubbles.filter((b) => (b.kind ?? 'wrong') === 'wrong').length,
+      shared: Object.fromEntries(ids.filter((id) => uses.get(id) > 1).map((id) => [id, uses.get(id) - 1])), // 다른 경로 몇 개가 같이 쓰나
+      ...(row.state === 'approved' ? testState(row, runs) : {}),
       words: [...new Set([...bubbles.flatMap((b) => [b.text, b.expected, b.where]), ...buttonLabels(row.kind, row.id)].filter(Boolean))].join('\n'),
     };
   };
@@ -64,9 +82,8 @@ const records = () => Object.entries(KINDS).flatMap(([kind, { top, file }]) => n
 
 // 말풍선 하나에 딸린 자리 전부 — 모든 판 · 첨부 · 오케의 답 · Kyu 의 답 · 제안.
 function bubblePlaces(id) {
-  const own = (f) => f === id + '.json' || (f.startsWith(id + '.v') && /^\d+\.json$/.test(f.slice(id.length + 2)));
   return [
-    ...names(channelFile('bubbles')).filter(own).map((f) => ['bubbles', f]),
+    ...revisionsOf(id).map((f) => ['bubbles', f]),
     ...names(channelFile('verdicts')).filter((f) => f.startsWith(id + '-') && /^\d+\.json$/.test(f.slice(id.length + 1))).map((f) => ['verdicts', f]),
     ['bubbles', 'files', id], ['replies', id], ['proposals', id], ['picks', id + '.json'],
   ].filter((p) => fs.existsSync(channelFile(...p)));
@@ -87,7 +104,7 @@ export function deletePath(kind, id) {
   return changeChannel(`delete: ${kind} ${id}`, () => {
     const all = records();
     const rec = all.find((r) => r.kind === kind && r.id === id);
-    if (!rec) return { refuse: '이미 지워진 경로예요' };
+    if (!rec) return { refuse: GONE.path };
     const place = [KINDS[kind].top, id];
     if (kind === 'path' && rec.meta.status !== 'failed') return remove([place]);
     const ids = bubbleIds(kind, rec.meta).filter((b) => ID.test(b));
@@ -104,7 +121,7 @@ export function deleteBubble(id) {
   return changeChannel(`delete: bubble ${id}`, () => {
     const holders = records().filter((r) => bubbleIds(r.kind, r.meta).includes(id));
     const places = bubblePlaces(id);
-    if (!holders.length && !places.length) return { refuse: '이미 지워진 말풍선이에요' };
+    if (!holders.length && !places.length) return { refuse: GONE.bubble };
     const touched = cancelled(id, 'bubble', bubbleState(id), [id]);
     for (const { kind, id: rec, meta } of holders) {
       const { top, file } = KINDS[kind];
@@ -115,4 +132,156 @@ export function deleteBubble(id) {
     }
     return [...touched, ...remove(places)];
   });
+}
+
+// ─────────────────── D7b: 정답 값 · 바뀐 기록 · 마지막 실행 ───────────────────
+const hidden = (v) => v.visible === false || v.assert_type === 'absent';
+const editable = (v) => !hidden(v) && ['exact', 'numeric_fuzzy', 'regex'].includes(v.assert_type);
+const valueKey = (v) => JSON.stringify([v.app, v.testid, v.key, v.assert_type, hidden(v), v.expected]);
+
+/** 정답 값 표 — 이어진 단계에서 같은 값은 한 줄 (3~16 합계). at = 원래 자리들 [단계 칸, 값 칸]. */
+export function valueRows(expected) {
+  const rows = [], open = new Map();
+  const steps = (expected?.steps ?? []).map((s, i) => ({ s, i })).sort((a, b) => a.s.n - b.s.n);
+  for (const { s, i } of steps) {
+    (s.values ?? []).forEach((v, j) => {
+      const key = valueKey(v), last = open.get(key);
+      if (last && s.n - last.to <= 1) { last.to = s.n; last.at.push([i, j]); return; }
+      const row = { from: s.n, to: s.n, app: v.app, testid: v.testid, label: v.label_ko ?? v.testid, value: hidden(v) ? '' : v.expected ?? '', check: hidden(v) ? 'absent' : v.assert_type, editable: editable(v), at: [[i, j]] };
+      open.set(key, row);
+      rows.push(row);
+    });
+  }
+  (expected?.absent_asserts ?? []).forEach((a, i) => (a.targets ?? []).forEach((t, j) => {
+    rows.push({ from: null, to: null, app: t.app, testid: t.testid, label: t.label_ko ?? t.name ?? t.testid, value: '', check: 'absent', editable: false, absent: [i, j] });
+  }));
+  return rows;
+}
+
+const historyOf = (id) => {
+  let lines = [];
+  try { lines = fs.readFileSync(channelFile('paths', id, 'approvals.jsonl'), 'utf8').split('\n').filter(Boolean); } catch { return []; }
+  return lines.flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((e) => e.at && e.kind !== 'script_rebuilt')
+    .map((e) => (e.type === 'expected_edit' ? e : e.type === 'expected_bump' ? { type: 'bump', at: e.at, from: e.from, to: e.to } : { type: 'approved', at: e.at }));
+};
+
+/** 정답지의 정답 값 표 + 바뀐 기록. */
+export function pathAnswers(id) {
+  const expected = ID.test(id) ? readJson(channelFile('paths', id, 'expected.json')) : null;
+  return {
+    version: expected?.version ?? 1, void: !!expected?.void,
+    values: valueRows(expected).map(({ at, absent, ...row }) => row),
+    history: ID.test(id) ? historyOf(id).reverse() : [],
+  };
+}
+
+/**
+ * 정답 값 한 줄을 고치거나(value) 뺀다(value 없음). 걸은 단계는 그대로 · 대본은 새 값으로 다시 만든다.
+ * version · was = 화면이 보고 있던 판과 값 — 그 사이 바뀌었으면 거절한다.
+ * @param {{ id:string, version:number, row:number, was:string, value?:string, pairs?:object[], port?:number }} opts  pairs = 재생기가 저절로 채우는 짝(also_see)
+ */
+export function changeAnswer({ id, version, row: index, was, value, pairs = [], port }) {
+  const no = (error) => Promise.resolve({ ok: false, pushed: false, error });
+  const edit = value !== undefined;
+  const text = String(value ?? '').trim();
+  if (!ID.test(id)) return no(GONE.path);
+  if (edit && !text) return no('값을 적어 주세요 — 검사에서 빼려면 [빼기]를 눌러 주세요');
+  if (text.length > 200) return no('값이 너무 길어요 (200자까지)');
+  if (hasPhone(text) || (text.includes(HIDDEN) && text !== was)) return no('전화번호는 정답 값으로 남길 수 없어요');
+  return changeChannel(`expected: ${id} ${edit ? 'edit' : 'remove'}`, () => {
+    const rec = loadPathRecord('path', id), file = (f) => channelFile('paths', id, f);
+    const old = readJson(file('expected.json'));
+    if (!rec || !old) return { refuse: GONE.path };
+    if (rec.meta.status === 'failed' || old.void) return { refuse: '지금은 정답지가 아니에요 — 다시 걷고 승인해 주세요' };
+    const from = old.version ?? 1, row = valueRows(old)[index];
+    if (from !== version || !row || row.value !== was) return { refuse: '그 사이 정답이 바뀌었어요 — 다시 보고 눌러 주세요' };
+    if (edit && !row.editable) return { refuse: '보이는지만 보는 항목이라 고칠 값이 없어요' };
+    if (edit && text === row.value) return { refuse: '바뀐 것이 없어요' };
+
+    const next = structuredClone(old);
+    const picked = new Set((row.at ?? []).map(String));
+    next.steps = (next.steps ?? []).map((s, i) => ({ ...s, values: (s.values ?? []).flatMap((v, j) => (!picked.has(String([i, j])) ? [v] : edit ? [{ ...v, expected: text }] : [])) }));
+    if (row.absent) next.absent_asserts[row.absent[0]].targets.splice(row.absent[1], 1);
+    if (countExpected(next) === 0) return { refuse: '마지막 남은 값이라 뺄 수 없어요 — 확인할 것이 없는 정답지가 돼요. 필요 없으면 경로를 지워 주세요' };
+    if (!edit) {
+      const back = addAlsoSee(next, pairs).steps.some((s) => s.n >= row.from && s.n <= row.to && s.values.some((v) => v.app === row.app && v.testid === row.testid));
+      const pair = back && pairs.find((p) => p.see.app === row.app && p.see.testid === row.testid);
+      if (pair) return { refuse: `'${valueRows(old).find((r) => r.app === pair.with.app && r.testid === pair.with.testid)?.label ?? pair.with.testid}' 값과 늘 같이 보는 항목이에요 — 그 값을 먼저 빼 주세요` };
+    }
+    next.version = from + 1;
+    const at = new Date().toISOString();
+    let script;
+    try {
+      script = buildCheckedScript({ pathId: id, approvedAt: rec.meta.approved_at, steps: rec.trace, expected: next, replay: rec.meta.replay, port });
+    } catch (e) { return { refuse: '이 값으로는 검사를 만들 수 없어 저장하지 않았어요 — ' + e.message }; }
+
+    let kept = `expected.v${from}.json`;
+    for (let i = 1; fs.existsSync(file(kept)); i++) kept = `expected.v${from}-${i}.json`;
+    fs.copyFileSync(file('expected.json'), file(kept));
+    write(file('expected.json'), next);
+    fs.writeFileSync(file('spec.mjs'), script.text);
+    fs.appendFileSync(file('approvals.jsonl'), JSON.stringify({
+      type: 'expected_edit', at, from, to: next.version, what: edit ? 'edit' : 'remove', kept,
+      steps: row.from === null ? null : [row.from, row.to], app: row.app, label: row.label, check: row.check, was: row.value, now: edit ? text : null,
+    }) + '\n');
+    return [channelRel('paths', id)];
+  });
+}
+
+// ── 오답지 말풍선 고치기: 같은 번호의 새 판을 남긴다(옛 판은 그대로). 이 말풍선을 담은 케이스에도 새 글이 들어간다 — 재생기는 케이스를 읽는다.
+const KIND_IDS = ['wrong', 'change'];
+export function editBubble({ id, text, expected, kind, revision }) {
+  const no = (error) => Promise.resolve({ ok: false, pushed: false, error });
+  const words = String(text ?? '').trim(), want = String(expected ?? '').trim() || null;
+  if (!/^BB-[\w-]{1,77}$/.test(id)) return no(GONE.bubble);
+  if (!KIND_IDS.includes(kind)) return no('모르는 종류예요');
+  if (!words && !want) return no('무엇이 이상한지나 나와야 하는 값을 적어 주세요');
+  return changeChannel(`bubble: ${id} edit`, () => {
+    const old = latestRevision(id);
+    if (!old) return { refuse: GONE.bubble };
+    const from = old.revision ?? 1;
+    if (from !== revision) return { refuse: '그 사이 말풍선이 바뀌었어요 — 다시 보고 눌러 주세요' };
+    const next = { text: words, expected: want, kind };
+    if (words === (old.text ?? '') && want === (old.expected ?? null) && kind === (old.kind ?? 'wrong')) return { refuse: '바뀐 것이 없어요' };
+    const file = `${id}.v${from + 1}.json`;
+    write(channelFile('bubbles', file), { ...old, ...next, revision: from + 1, edited_at: new Date().toISOString() });
+    const touched = [channelRel('bubbles', file)];
+    for (const r of records().filter((x) => x.kind === 'case' && bubbleIds('case', x.meta).includes(id))) {
+      write(channelFile('fails', r.id, 'case.json'), { ...r.meta, bubbles: r.meta.bubbles.map((b) => (b.id === id ? { ...b, ...next } : b)) });
+      touched.push(channelRel('fails', r.id, 'case.json'));
+    }
+    return touched;
+  });
+}
+
+/** 말풍선마다 지금 판 번호와 지난 판들 (새것부터). */
+export const bubbleHistory = (ids) => Object.fromEntries(ids.filter((id) => ID.test(id)).map((id) => {
+  const all = revisionsOf(id).map((f) => readJson(channelFile('bubbles', f))).filter(Boolean).sort((a, b) => (b.revision ?? 1) - (a.revision ?? 1));
+  return [id, all.map((b) => ({ revision: b.revision ?? 1, at: b.edited_at ?? b.at, text: b.text ?? '', expected: b.expected ?? null, kind: b.kind ?? 'wrong' }))];
+}).filter(([, all]) => all.length));
+
+// 무인 재생 결과 (replay/run.mjs 가 남긴 result.json) 를 읽기만 한다. --out 으로 따로 남긴 것과 일부러 망가뜨린 것은 시험이라 세지 않는다.
+const RUN_DIR = /^\d{4}-\d\d-\d\dT[\d-]+Z$/, RUNS_TO_READ = 50;
+export function lastRuns(dir = process.env.SIM_REPLAY_DIR ?? path.join(os.homedir(), '.hub-runner/sim-replay')) {
+  const out = new Map();
+  for (const name of names(dir).filter((n) => RUN_DIR.test(n)).sort().reverse().slice(0, RUNS_TO_READ)) {
+    const run = readJson(path.join(dir, name, 'result.json'));
+    if (!run || run.broken || !Array.isArray(run.rows)) continue;
+    // 끝난 시각에서 걸린 시간을 뺀 것 = 정답지를 읽어 간 때
+    const took = (run.boot_ms ?? 0) + run.rows.reduce((sum, r) => sum + (r.total_ms ?? 0), 0);
+    for (const r of run.rows) {
+      if (out.has(r.id)) continue;
+      const result = r.color === 'green' ? 'pass' : r.color === 'red' ? 'fail' : null;
+      if (result) out.set(r.id, { result, at: run.at, began: Date.parse(run.at) - took, why: result === 'fail' ? [r.at, r.want && `정답 ${r.want}`, r.got && `나온 값 ${r.got}`].filter(Boolean).join(' · ') : null });
+    }
+  }
+  return out;
+}
+function testState(row, runs) {
+  const expected = readJson(channelFile('paths', row.id, 'expected.json'));
+  const tested = !!expected && !expected.void && !row.replay_gaps?.length && countExpected(expected) > 0;
+  const run = runs.get(row.id);
+  if (!run) return { tested, last_run: null };
+  const changed = Math.max(0, ...historyOf(row.id).map((e) => Date.parse(e.at) || 0));
+  return { tested, last_run: { result: run.result, at: run.at, why: run.why, before_change: run.began < changed } };
 }

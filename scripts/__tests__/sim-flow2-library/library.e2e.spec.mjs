@@ -1,4 +1,4 @@
-// M2-1213-AF (D7a) — 경로 목록: 찾기 · 지우기 · 실제 상태.
+// M2-1213-AF (D7a) — 경로 목록: 찾기 · 지우기 · 실제 상태. M3-1213-X (D7b) — 고치기 · 빼기 · 바뀐 기록 · 마지막 실행.
 // 실행: npx playwright test -c scripts/__tests__/sim-flow2-library (스스로 새 DB · 빈 채널로 한 벌 띄운다)
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -114,6 +114,7 @@ test('정답지를 지우면 무인 재생 목록에서도 빠진다 · 못 지�
   await page.route('**/sim/paths/path/P-one/delete', (r) => r.fulfill({ status: 500, json: { ok: false, error: '일부러' } }), { times: 1 });
   await tid(page, 'path-delete').click();
   await tid(page, 'path-confirm-ok').click();
+  await expect(tid(page, 'path-confirm')).toContainText('자동 테스트에서도 빠져요');
   await expect(tid(page, 'path-confirm-error')).toContainText('일부러');
   await expect(tid(page, 'path-row', 'P-one')).toBeVisible();
   await tid(page, 'path-confirm-ok').click();
@@ -158,4 +159,143 @@ test('열어 둔 사이 오케가 확인하면 상태가 바뀐다', async ({ pa
   git('add', '-A'); git('commit', '-qm', 'ack'); git('push', '-q', 'origin', 'HEAD');
   await page.evaluate(() => checkUpdates());
   await expect(tid(page, 'path-row', 'FC-sent')).toContainText('고치는 중');
+});
+
+// ─────────────────── M3-1213-X (D7b) ───────────────────
+const RUNS = process.env.SIM_REPLAY_DIR;
+const REPLAY = { schema: 1, seed: { source: 'fallback_seed', dev_db_copy: false, files_sha256: 'f', data_sha256: 'd' }, start: { region: 'R', currency: 'idr', register: 'open', login: { pos: 'signed_in' } }, customer: { state: 'none' }, fake_phone: {} };
+const WALK = ['product-card', 'cart-pay', 'tender-cash'].map((testid, i) => ({ n: i + 1, app: 'pos', kind: 'click', screen: 'pos.sell', testid, label: testid, wait_for: [{ app: 'pos', testid }] }));
+const SUM = { key: 'pos_checkout_grand_total', app: 'pos', testid: 'checkout-grand-total', label_ko: '합계', assert_type: 'exact', value_type: 'amount', visible: true, expected: 'Rp 32.000' };
+const AMOUNT = { key: 'cd_qris_amount', app: 'cd', testid: 'qris-amount', label_ko: '손님 화면 QRIS', assert_type: 'exact', value_type: 'amount', visible: true, expected: 'Rp 32.000' };
+const QR = { key: 'cd_qris_qr_svg', app: 'cd', testid: 'qris-qr-svg', label_ko: '손님 화면 QR 그림', assert_type: 'visible', visible: true, expected: '' };
+async function seedAnswers(page, steps) {
+  put('paths/P-val/path.json', { id: 'P-val', status: 'approved', approved_at: '2026-12-13T03:00:00Z', name: 'P-val', flow: '판매 → 결제 수단 → 현금', step_count: 3, bubble_ids: [], replay: REPLAY });
+  put('paths/P-val/trace.jsonl', WALK.map((s) => JSON.stringify(s) + '\n').join(''));
+  put('paths/P-val/expected.json', { version: 1, payment_mode: 'sandbox', steps });
+  put('paths/P-val/approvals.jsonl', JSON.stringify({ at: '2026-12-13T03:00:00Z', kind: 'final' }) + '\n');
+  fs.rmSync(RUNS, { recursive: true, force: true });
+  fs.mkdirSync(path.join(RUNS, '2026-12-13T05-00-00-000Z'), { recursive: true });
+  fs.writeFileSync(path.join(RUNS, '2026-12-13T05-00-00-000Z', 'result.json'), JSON.stringify({ at: '2026-12-13T05:00:00Z', boot_ms: 0, rows: [{ id: 'P-val', color: 'red', at: '2단계 · pos checkout-grand-total', want: 'Rp 32.000', got: 'Rp 35.000' }] }));
+  git('add', '-A'); git('commit', '-qm', 'answers'); git('push', '-q', 'origin', 'HEAD');
+  await open(page);
+  await tid(page, 'path-row', 'P-val').click();
+}
+const checksOf = () => selectPaths(CHANNEL, { ids: ['P-val'], rules: {} })[0];
+const answer = (page, i) => tid(page, 'path-answer', String(i));
+
+test('정답 값 고치기: v1 → v2 가 바뀐 기록에 남고 새로고침해도 그대로 · 재생 검사도 새 값 · 사용으로 센다', async ({ page }) => {
+  await seedAnswers(page, [{ n: 2, values: [SUM] }, { n: 3, values: [SUM, AMOUNT, QR] }]);
+  await expect(tid(page, 'path-row', 'P-val')).toContainText('자동 테스트에 쓰는 중 · 마지막 실행 실패 · 12-13 12:00');
+  await expect(tid(page, 'path-run-why')).toContainText('정답 Rp 32.000 · 나온 값 Rp 35.000');
+  await expect(answer(page, 0)).toContainText('2~3');
+  await expect(tid(page, 'path-answer')).toHaveCount(3);
+  await shot(page, 'answer-1-before');
+  const used = lastInboxWrite(INBOX);
+  await page.waitForTimeout(1100);
+  await answer(page, 0).locator('[data-testid-path-answer-edit]').click();
+  const input = tid(page, 'path-answer-input');
+  await expect(input).toBeFocused();
+  await input.fill('많이');
+  await tid(page, 'path-answer-save').click();
+  await expect(tid(page, 'path-edit-error')).toContainText('못 고쳤어요');
+  await expect(input).toHaveValue('많이');
+  await shot(page, 'answer-2-refused');
+  await input.fill('Rp 35.000');
+  await input.press('Enter');
+  await expect(tid(page, 'path-note')).toHaveText('고쳤어요 · 정답 v1 → v2');
+  await expect(answer(page, 0).locator('[data-testid-path-answer-value]')).toHaveText('Rp 35.000');
+  await expect(tid(page, 'path-row', 'P-val')).toContainText('(정답을 고치기 전)');
+  expect(lastInboxWrite(INBOX)).toBeGreaterThan(used);
+  expect(checksOf().spec).toContain('Rp 35.000');
+  expect(checksOf().state).toBe('ready');
+  await open(page);
+  await tid(page, 'path-row', 'P-val').click();
+  await tid(page, 'path-history-open').click();
+  await expect(tid(page, 'path-history')).toContainText('v1 → v2');
+  await expect(tid(page, 'path-history')).toContainText('Rp 32.000 → Rp 35.000');
+  await shot(page, 'answer-3-after');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await answer(page, 0).locator('[data-testid-path-answer-edit]').click();
+  expect(await page.evaluate(() => { const el = document.querySelector('.pl-right'); return el.scrollWidth <= el.clientWidth; })).toBe(true);
+  await shot(page, 'answer-4-phone');
+});
+
+test('값 빼기: 물어보고 · 검사에서 빠지고 · 짝과 마지막 값은 거절', async ({ page }) => {
+  await seedAnswers(page, [{ n: 3, values: [AMOUNT, QR] }]);
+  const remove = async (i) => { await answer(page, i).locator('[data-testid-path-answer-remove]').click(); await tid(page, 'path-confirm-ok').click(); };
+  expect(checksOf().checks).toBe(2);
+  await remove(1);
+  await expect(tid(page, 'path-confirm-error')).toContainText('늘 같이 보는 항목');
+  await tid(page, 'path-confirm-cancel').click();
+  await remove(0);
+  await expect(tid(page, 'path-note')).toHaveText('뺐어요');
+  await expect(tid(page, 'path-answer')).toHaveCount(1);
+  expect(checksOf().checks).toBe(1);
+  expect(checksOf().spec).not.toContain('qris-amount');
+  await remove(0);
+  await expect(tid(page, 'path-confirm-error')).toContainText('마지막 남은 값');
+  await shot(page, 'remove-last-refused');
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'path-answer')).toHaveCount(1);
+});
+
+test('오답지 말풍선 고치기: 새 판 · 바뀐 기록 · Esc 는 고치던 것만 접는다 · [정답지로 옮기기]는 이유와 함께 못 누른다', async ({ page }) => {
+  await failedTab(page);
+  await tid(page, 'path-row', 'FC-solved').click();
+  await expect(tid(page, 'path-promote')).toBeDisabled();
+  await expect(tid(page, 'path-promote-why')).toContainText('아직 못 눌러요');
+  await tid(page, 'path-bubble-edit', B[5].id).click();
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'path-bubble-form')).toHaveCount(0);
+  await expect(tid(page, 'path-detail')).toBeVisible();
+  await tid(page, 'path-bubble-edit', B[5].id).click();
+  await tid(page, 'path-bubble-expected').fill('Rp 9.900');
+  await shot(page, 'bubble-1-edit');
+  await tid(page, 'path-bubble-save').click();
+  await expect(tid(page, 'path-note')).toContainText('고쳤어요');
+  await expect(tid(page, 'path-detail')).toContainText('Rp 9.900');
+  await tid(page, 'path-history-open').click();
+  await expect(tid(page, 'path-history')).toContainText('나와야 하는 값 · Rp 2.800 → Rp 9.900');
+  expect(JSON.parse(fs.readFileSync(at('fails/FC-solved/case.json'), 'utf8')).bubbles[0].expected).toBe('Rp 9.900');
+  expect(JSON.parse(fs.readFileSync(at('bubbles', B[5].id + '.json'), 'utf8')).expected).toBe('Rp 2.800');
+});
+
+test('같이 쓰는 말풍선: 확인창이 말한다 · 다른 탭에서 지운 줄은 바로 사라진다 · 지운 길은 비교 기준에서 빠진다', async ({ page }) => {
+  put('fails/FC-check/case.json', { ...JSON.parse(fs.readFileSync(at('fails/FC-check/case.json'), 'utf8')), bubbles: [B[4], B[1]] });
+  git('add', '-A'); git('commit', '-qm', 'shared'); git('push', '-q', 'origin', 'HEAD');
+  const approvals = path.join(INBOX, 'approvals');
+  fs.mkdirSync(approvals, { recursive: true });
+  fs.writeFileSync(path.join(approvals, '2026-12-13T02-00-00-000Z.json'), JSON.stringify({ pathId: 'zz-model', walkId: 'P-one', trace: [{ app: 'pos', testid: 'cart-pay' }] }));
+  await open(page);
+  const reference = () => page.evaluate(() => Object.keys(state.approvedTraces));
+  expect(await reference()).toContain('zz-model');
+  await tid(page, 'path-row', 'P-one').click();
+  await tid(page, 'path-delete').click();
+  await tid(page, 'path-confirm-ok').click();
+  await expect(tid(page, 'path-note')).toHaveText('지웠어요');
+  await expect.poll(reference).not.toContain('zz-model');
+
+  await failedTab(page);
+  await tid(page, 'path-row', 'FC-sent').click();
+  await tid(page, 'path-delete').click();
+  await expect(tid(page, 'path-confirm')).toContainText('말풍선 1개도 같이 지워져요');
+  await expect(tid(page, 'path-confirm')).toContainText('1개는 다른 경로도 같이 써서 남아요');
+  await tid(page, 'path-confirm-cancel').click();
+  await tid(page, 'path-bubble-delete', B[1].id).click();
+  await expect(tid(page, 'path-confirm')).toContainText('다른 경로 1개도');
+  await shot(page, 'shared-confirm');
+  await tid(page, 'path-confirm-cancel').click();
+
+  const other = await page.context().newPage();
+  await open(other);
+  await failedTab(other);
+  await tid(other, 'path-row', 'FC-sent').click();
+  await tid(other, 'path-delete').click();
+  await tid(page, 'path-delete').click();
+  await tid(page, 'path-confirm-ok').click();
+  await expect(tid(page, 'path-row', 'FC-sent')).toHaveCount(0);
+  await tid(other, 'path-confirm-ok').click();
+  await expect(tid(other, 'path-note')).toContainText('이미 지워진 경로예요');
+  await expect(tid(other, 'path-row', 'FC-sent')).toHaveCount(0);
+  await expect(tid(other, 'path-confirm')).toHaveCount(0);
 });
