@@ -27,6 +27,11 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
     req.on('error', reject);
     req.end(body);
   });
+  // 로그는 다른 길(stderr 파이프)로 와서 500 응답보다 늦을 수 있다. 올 때까지 기다리고, 끝내 안 오면 빨강.
+  const logged = async (re) => {
+    for (const until = Date.now() + 5000; !re.test(log) && Date.now() < until;) await new Promise((r) => setTimeout(r, 10));
+    assert.match(log, re);
+  };
   const stillUp = async () => assert.equal((await send('/')).status, 200);
 
   before(async () => {
@@ -83,15 +88,15 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
   it('처리 중 못 잡은 오류 → 그 요청만 500', async () => {
     const r = await send('/captures', { method: 'POST', body: '{"dataUrl":"data:,AAAA","testid":{"toString":1},"note":"본문표시"}' });
     assert.equal(r.status, 500);
-    assert.match(log, /POST \/captures · TypeError @ sim\/core\/build\/serve\.mjs:\d+:\d+/); // 다시 찾을 단서는 남는다
+    await logged(/POST \/captures · TypeError @ sim\/core\/build\/serve\.mjs:\d+:\d+/); // 다시 찾을 단서는 남는다
     await stillUp();
   });
 
   it('못 읽는 파일 → 500, 로그에 번호가 남지 않음', { skip: process.getuid?.() === 0 }, async () => {
     assert.equal((await send('/6135550123.txt?phone=6135550123')).status, 500);
     await stillUp();
-    assert.match(log, /처리 못 한 오류/);
-    assert.match(log, /GET \/# · Error EACCES open 파일 ##########\.txt/);
+    await logged(/처리 못 한 오류/);
+    await logged(/GET \/# · Error EACCES open 파일 ##########\.txt/);
     assert.doesNotMatch(log, /6135550123/);
   });
 
@@ -101,7 +106,7 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
     fs.chmodSync(shell, 0); // 서버 코드 안에서 바로 던지는 오류(자리가 file:// 로 찍히는 꼴)
     try { assert.equal((await send('/')).status, 500); } finally { fs.chmodSync(shell, 0o644); }
     await stillUp();
-    assert.match(log, /GET \/ · Error EACCES open 파일 index\.html @ sim\/core\/build\/serve\.mjs:\d+:\d+/);
+    await logged(/GET \/ · Error EACCES open 파일 index\.html @ sim\/core\/build\/serve\.mjs:\d+:\d+/);
     for (const dir of [tmp, fs.realpathSync(tmp), os.homedir(), path.resolve(path.dirname(SERVE_MJS), '../../..')]) {
       for (const d of [dir, dir.replace(/\d/g, '#')]) assert.ok(!log.includes(d), '로그에 폴더 경로가 있음');
     }

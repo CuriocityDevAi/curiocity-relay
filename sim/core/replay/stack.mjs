@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -16,13 +17,27 @@ export class EnvError extends Error {}
 const home = (p) => p.replace(/^~/, os.homedir());
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const busy = (port) => { try { return execFileSync('lsof', ['-ti', `:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim() !== ''; } catch { return false; } };
+const listeners = (port) => { try { return execFileSync('lsof', ['-ti', `:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').filter(Boolean).map(Number); } catch { return []; } };
 
-export function freePort(list, what) {
+/** 상시 서버 자리 — 설정에 잘못 적혀 있어도 고르지 않는다. */
+const ALWAYS_ON = [8093, 8094, 8095, 8096, 8097, 8098];
+const GUARD = 20_000;
+/**
+ * 빈 포트를 골라 놓아줄 때까지 잡아 둔다. 서버는 고른 뒤 한참 있다 떠서, 그 사이 다른 벌이 같은 포트를 고를 수 있다.
+ * 잡는 법 = 짝 포트(+20000)를 이 프로세스가 열어 둔다. 동시에 잡아도 OS 가 하나만 주고, 프로세스가 죽으면 저절로 풀린다.
+ */
+export async function holdPort(list, what) {
   const locks = path.join(process.env.TMPDIR ?? '/tmp', 'sim-boot-storeport.locks');
-  const hit = list.find((p) => !busy(p) && !['p', 'ao-p'].some((k) => fs.existsSync(path.join(locks, `${k}${p}.pid`))));
-  if (!hit) throw new EnvError(`${what} 에 쓸 빈 포트가 없음 (${list.join(' · ')})`);
-  return hit;
+  for (const port of list) {
+    if (ALWAYS_ON.includes(port)) continue;
+    const guard = net.createServer((s) => s.destroy());
+    if (!await new Promise((r) => { guard.once('error', () => r(false)); guard.listen(port + GUARD, '127.0.0.1', () => r(true)); })) continue;
+    guard.unref();
+    // 잡은 뒤에 본다 — 먼저 보면 보고 나서 잡기까지 사이에 남의 서버가 뜰 수 있다.
+    if (!listeners(port).length && !['p', 'ao-p'].some((k) => fs.existsSync(path.join(locks, `${k}${port}.pid`)))) return { port, release: () => guard.close() };
+    guard.close();
+  }
+  throw new EnvError(`${what} 에 쓸 빈 포트가 없음 (${list.join(' · ')})`);
 }
 
 /** 앱마다 시험할 커밋을 하나로 고정한다 — 도중에 main 이 움직여도 같은 코드를 시험한다. */
@@ -66,6 +81,8 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     procs.push(p);
     return p;
   };
+  // 잡은 포트는 서버까지 다 내린 뒤(stop 의 맨 끝)에 놓는다.
+  const hold = async (list, what) => { const { port, release } = await holdPort(list, what); undo.push(release); return port; };
   const alive = (p) => p.exitCode === null && p.signalCode === null;
   const tail = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').slice(-12).join('\n') : '');
 
@@ -104,7 +121,7 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
       lanes.push({ laneId, sha7: sha.slice(0, 7), origin_sha7: sha.slice(0, 7), branch: null, stale: false, cached: true, dist });
     }
     // 포트는 다 구운 뒤에 고른다 — 굽는 1분 사이에 다른 벌이 그 포트를 잡을 수 있다.
-    const spPort = freePort(rules.ports.backend, '백엔드'), simPort = freePort(rules.ports.sim, '설계심');
+    const spPort = await hold(rules.ports.backend, '백엔드'), simPort = await hold(rules.ports.sim, '설계심');
     const sidecar = writeSidecar({ port: simPort, lanes });
     undo.push(() => fs.rmSync(sidecar, { force: true }));
 
@@ -135,15 +152,15 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     for (let i = 0; i < 60 && !seen?.seed?.data_sha256; i++) {
       if (!alive(serve)) throw new EnvError('설계심이 뜨지 않음\n' + tail(serveLog));
       await sleep(500);
-      seen = await up();
+      if (listeners(simPort).includes(serve.pid)) seen = await up(); // 답이 와도 남의 서버일 수 있다 — 내가 띄운 것이 듣고 있을 때만 믿는다
     }
     if (!seen?.seed?.data_sha256) throw new EnvError('설계심에서 새 DB 의 상품을 못 읽음\n' + tail(serveLog));
 
     // 같은 백엔드에 설계심을 하나 더 (설정만 다르게 켜 보는 시험용). 포트를 돌려준다.
     const addSim = async (more) => {
-      const port = freePort(rules.ports.sim, '둘째 설계심');
-      start('node', ['sim/core/build/serve.mjs'], { ...simEnv, SIM_PORT: String(port), ...more }, serveLog);
-      for (let i = 0; i < 60; i++) { if (await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return port; await sleep(500); }
+      const port = await hold(rules.ports.sim, '둘째 설계심');
+      const second = start('node', ['sim/core/build/serve.mjs'], { ...simEnv, SIM_PORT: String(port), ...more }, serveLog);
+      for (let i = 0; i < 60; i++) { if (listeners(port).includes(second.pid) && await fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false)) return port; await sleep(500); }
       throw new EnvError('둘째 설계심이 뜨지 않음\n' + tail(serveLog));
     };
 
