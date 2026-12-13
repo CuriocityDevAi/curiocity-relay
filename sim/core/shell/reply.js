@@ -86,7 +86,7 @@ async function sendVerdict(r, ok) {
   if (done.ok) {
     Object.assign(ui, { open: false, sure: false, text: '', later: !!done.error });
     const now = replyNow(r);
-    if (now) Object.assign(now, { verdict: { ok, text: text || null, not_promoted: done.not_promoted }, path_id: done.path_id ?? null });
+    if (now) Object.assign(now, { verdict: { ok, text: text || null, not_promoted: done.not_promoted, old_after: done.old_after }, path_id: done.path_id ?? null });
   } else ui.error = '저장하지 못했어요 · ' + done.error;
   // 이미 답했거나 새 응답이 와 있으면 그것을 보여 준다. 못 읽어도 다음 받기 때 온다.
   await loadReplies().catch(() => {});
@@ -151,14 +151,15 @@ function replyPhoto(r, which, label, tone, value) {
 }
 
 function replyAnswered(r, ui, tool, last) {
-  const { ok, text, not_promoted: why } = r.verdict;
+  const { ok, text, not_promoted: why, old_after: old } = r.verdict;
   return h('div', { class: 'rp-done ' + (ok ? 'ok' : 'no'), 'data-testid-reply-verdict': ok ? 'ok' : 'no' }, [
     h('b', {}, !ok ? '✕ 아직 틀림' : tool ? '✓ 이제 돼요' : r.path_id ? '✓ 맞아 · 정답지로 올렸어요' : '✓ 맞아'),
     text ? h('div', { class: 'rp-said' }, '"' + text + '"') : null,
     ok && !tool ? h('div', { class: 'rp-note', 'data-testid-reply-promoted': r.path_id ?? '' }, r.path_id ? '이제 [경로 목록]의 정답지에 있어요. 검사할 때 기계가 이 경로를 다시 걸어요.'
       : '정답지에는 없어요' + (why ? ' · ' + why : '')) : null,
+    r.path_id && old?.length ? h('div', { class: 'rp-note', 'data-testid-reply-old-after': old.join() }, '짚은 자리만 바꿨어요. 정답지의 ' + old.join(' · ') + '단계에는 옛 값이 남아 있어요 — 그것도 틀렸으면 [경로 목록]에서 고쳐 주세요.') : null,
     ui.later ? h('div', { class: 'rp-note' }, '이 컴퓨터에 저장했어요. 오케에게는 다음 저장 때 같이 가요.') : null,
-    ok && last ? h('div', { class: 'rp-actions' }, h('button', {
+    ok && (last || r.path_id) ? h('div', { class: 'rp-actions' }, h('button', {
       class: 'rp-btn small', disabled: !!ui.busy, 'data-testid-reply-undo': '1', onClick: (e) => { e.stopPropagation(); undoVerdict(r); },
     }, ui.busy ? '되돌리는 중…' : r.path_id ? '✓ 되돌리기 — 정답지에서 내리기' : '✓ 되돌리기')) : null,
     ui.error ? h('div', { class: 'rp-error', role: 'alert', 'data-testid-reply-error': '1' }, ui.error) : null,
@@ -271,13 +272,24 @@ function renderReplyCard(item) {
 }
 
 // 폰: 셸은 1440px 화면이 통째로 줄어 보인다(index.html 의 viewport). 응답 창이 열려 있는 동안만 폰 폭으로 펴고, 닫으면 되돌린다.
-const replyPhone = Math.min(screen.width, screen.height) <= 600, replyViewport = document.querySelector('meta[name="viewport"]'), shellViewport = replyViewport?.content;
-if (replyPhone) document.documentElement.classList.add('rp-phone');
-function fitPhone() {
-  if (!replyPhone || !replyViewport) return;
-  const want = replyPanel ? 'width=device-width, initial-scale=1, minimum-scale=1' : shellViewport;
-  if (replyViewport.content !== want) replyViewport.content = want;
-  document.documentElement.classList.toggle('rp-phone-open', replyPanel);
+// 경로 목록(library.js)도 케이스를 주소로 열면 폰 폭으로 편다(html.pl-phone). 그래서 ① 이름은 이 블록 안에만 두고(셸 파일은 맨 바깥 이름을 같이 쓴다)
+// ② 한 번 그리기가 다 끝난 뒤에 폭을 정하고 ③ 목록이 펴 둔 동안에는 응답 창을 닫아도 줄이지 않는다.
+let fitPhone = () => {};
+{
+  const root = document.documentElement, tag = document.querySelector('meta[name="viewport"]'), wide = tag?.content;
+  let mine = false; // 지금 폭을 편 것이 응답 창인가
+  const fit = () => {
+    if (replyPanel || mine) {
+      const want = replyPanel || root.classList.contains('pl-phone') ? 'width=device-width, initial-scale=1, minimum-scale=1' : wide;
+      if (tag.content !== want) tag.content = want;
+    }
+    mine = replyPanel;
+    root.classList.toggle('rp-phone-open', replyPanel);
+  };
+  if (tag && Math.min(screen.width, screen.height) <= 600) {
+    root.classList.add('rp-phone');
+    fitPhone = () => queueMicrotask(fit);
+  }
 }
 
 const closeReplyPanel = () => { replyPanel = false; render(); };

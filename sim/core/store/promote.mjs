@@ -37,14 +37,24 @@ function valueOf(b, reply) {
   return text ? { n: b.step, value: { key: t.testid, testid: t.testid, app: t.app, label_ko: hidePhones(b.where || t.label || t.testid), assert_type: 'exact', value_type: 'amount', expected: text, visible: true }, now: b.now } : null;
 }
 
-// 이미 있는 정답지에 값을 더한다. 같은 자리의 옛 값(그 단계의 값 · 틀렸다고 한 값)은 다른 단계에 이어진 것까지 새 값으로 바꾼다.
+// 짚은 단계 · 짚은 자리의 값 하나만 새 값으로 바꾼다 (없으면 더한다). 같은 글자가 다른 단계에 있어도 거기서는 맞는 값일 수 있어 건드리지 않는다.
+// 같은 자리에 정답이 여러 줄이면 "틀렸다고 한 값"인 줄. 어느 줄인지 모르면 null.
+const spot = (value) => (v) => v.app === value.app && v.testid === value.testid && v.visible !== false && v.assert_type !== 'absent';
+const sameAmount = (text, v) => { const want = wantedAmount(text); return !!want && compareAmount(want, [v.expected]).verdict === 'same'; };
 function addValue(steps, { n, value, now }) {
-  const here = (v) => v.app === value.app && v.testid === value.testid && v.visible !== false && v.assert_type !== 'absent';
-  const old = [now, ...steps.filter((s) => s.n === n).flatMap((s) => s.values ?? []).filter(here).map((v) => v.expected)].map(wantedAmount).filter(Boolean);
-  const stale = (v) => here(v) && old.some((want) => compareAmount(want, [v.expected]).verdict === 'same');
-  const out = steps.map((s) => ({ ...s, values: (s.values ?? []).flatMap((v) => (s.n === n && here(v) ? [] : [stale(v) ? { ...v, expected: value.expected } : v])) }));
-  if (!out.some((s) => s.n === n)) out.push({ n, values: [] });
-  return out.map((s) => (s.n === n ? { ...s, values: [...s.values, value] } : s)).sort((a, b) => a.n - b.n);
+  const step = steps.find((s) => s.n === n), here = (step?.values ?? []).filter(spot(value));
+  if (here.some((v) => v.assert_type === 'exact' && sameAmount(value.expected, v))) return steps; // 이미 맞는 값이다
+  const old = here.length > 1 ? here.find((v) => sameAmount(now, v)) : here[0];
+  if (here.length && !old) return null;
+  const { assert_type, value_type, expected } = value;
+  const values = old ? step.values.map((v) => (v === old ? { ...v, assert_type, value_type, expected } : v)) : [...(step?.values ?? []), value];
+  return step ? steps.map((s) => (s === step ? { ...s, values } : s)) : [...steps, { n, values }].sort((a, b) => a.n - b.n);
+}
+// 짚은 단계 바로 뒤로 끊기지 않고 "틀렸다고 한 값"이 남아 있는 단계들. 바꾸지 않고 알리기만 한다 — 다시 걸으면 여기서 빨강일 수 있다.
+function oldAfter(steps, { n, value, now }) {
+  const left = [];
+  for (let at = n + 1; steps.find((s) => s.n === at)?.values?.some((v) => spot(value)(v) && sameAmount(now, v)); at++) left.push(at);
+  return left;
 }
 
 /** 지금 정답지로 살아 있는 답 → Map('<BB>-<n>' → 길 번호). */
@@ -77,8 +87,9 @@ function keepReverted(id, old) {
 
 /** 마지막 ✓ 를 받은 답(last)의 케이스를 올린다 → { touched, path_id } 또는 { why } (안 올린 이유). */
 function promote(last, port) {
-  if (last.color !== 'green') return { why: '기계가 초록으로 확인한 길이 아니에요' };
   const rec = ID.test(last.case_id ?? '') ? loadPathRecord('case', last.case_id) : null;
+  if (rec?.meta.bubbles?.some((b) => b.kind === 'change')) return { why: '같은 경로에 "화면 바꾸기" 말풍선이 같이 있어서 기계가 이 길을 초록으로 확인할 수 없어요 — 다시 걸어서 틀린 곳만 실패로 저장하면 올릴 수 있어요' };
+  if (last.color !== 'green') return { why: '기계가 초록으로 확인한 길이 아니에요' };
   if (!rec) return { why: '실패로 저장한 경로를 찾을 수 없어요' };
   const { meta, trace } = rec, at_ = new Date().toISOString();
   const bubbles = (meta.bubbles ?? []).filter((b) => b.kind !== 'tool');
@@ -96,10 +107,13 @@ function promote(last, port) {
   const steps = trace.map((s) => (s.testid ? { ...s, name: s.name ?? s.label ?? null, label: null } : s));
   const id = walkPathId(steps), old = readJson(at(id, 'path.json')), prior = readJson(at(id, 'expected.json'));
   const merge = old?.status === 'approved' && !!prior && !prior.void;
+  const sheet = values.reduce((all, v) => all && addValue(all, v), merge ? prior.steps ?? [] : []);
+  if (!sheet) return { why: '정답지의 이 자리에 정답이 여러 개라 어느 것을 바꿀지 알 수 없어요 — 경로 목록에서 고쳐 주세요' };
+  const old_after = [...new Set(values.flatMap((v) => oldAfter(sheet, v)))].sort((a, b) => a - b);
   const version = prior ? (prior.version ?? 1) + 1 : 1;
   const expected = {
     ...(merge ? prior : { path_id: id, app_id: meta.app ?? null, payment_mode: 'sandbox' }),
-    version, locked_at: at_, steps: values.reduce(addValue, merge ? prior.steps ?? [] : []),
+    version, locked_at: at_, steps: sheet,
   };
   const replies = seen.map(({ b, reply }) => ({ bubble: b.id, n: reply.n, step: reply.step, seen: reply.seen }));
   const code = last.code ?? null;
@@ -126,7 +140,7 @@ function promote(last, port) {
   if (!merge) fs.writeFileSync(at(id, 'trace.jsonl'), steps.map((s) => JSON.stringify(s) + '\n').join(''));
   log(id, merge ? { type: 'expected_bump', kind: 'promoted', at: at_, from: prior.version ?? 1, to: version, by: BY, case_id: meta.id, replies, code }
     : { at: at_, kind: 'final', by: BY, case_id: meta.id, replies, code });
-  return { touched, path_id: id };
+  return { touched, path_id: id, ...(old_after.length ? { old_after } : {}) };
 }
 
 /** ✓ — 남기고, 초록이면 정답지로 올린다. confirmed = "기계가 확인하지 못했다"를 보고도 누름. @returns {Promise<{ok, pushed, error?, ask?, path_id?, not_promoted?}>} */
@@ -138,16 +152,17 @@ export async function approveReply({ bubble, n, text = null, confirmed = false, 
     if (gate?.refuse) return gate;
     if (gate?.ask && !confirmed) { ask = true; return { refuse: gate.ask }; }
     up = promote(last, port);
-    return { touched: up.touched, more: { by: BY, ...(gate?.ask ? { confirmed: true } : {}), ...(up.why ? { not_promoted: up.why } : {}) } };
+    return { touched: up.touched, more: { by: BY, ...(gate?.ask ? { confirmed: true } : {}), ...(up.why ? { not_promoted: up.why } : {}), ...(up.old_after ? { old_after: up.old_after } : {}) } };
   } });
-  return { ...done, ...(ask ? { ask } : {}), ...(done.ok && up.path_id ? { path_id: up.path_id } : {}), ...(done.ok && up.why ? { not_promoted: up.why } : {}) };
+  return { ...done, ...(ask ? { ask } : {}), ...(done.ok && up.path_id ? { path_id: up.path_id } : {}), ...(done.ok && up.why ? { not_promoted: up.why } : {}), ...(done.ok && up.old_after ? { old_after: up.old_after } : {}) };
 }
 
 // 올린 것을 내린다 → { touched, path_id } 또는 { refuse }.
 function withdraw(id, bubble, n, port) {
   const meta = readJson(at(id, 'path.json')), now = readJson(at(id, 'expected.json')), list = meta.promoted;
   const mine = list.findIndex((p) => p.replies.some((r) => r.bubble === bubble && r.n === n)), p = list[mine];
-  if (mine !== list.length - 1 || !now || (now.version ?? 1) !== p.version) return { refuse: '올린 뒤에 이 정답지의 값이 바뀌어서 여기서는 되돌릴 수 없어요 — 경로 목록에서 고쳐 주세요' };
+  if (mine !== list.length - 1) return { refuse: '이 ✓ 뒤에 다른 ✓ 가 같은 정답지에 값을 더했어요 — 뒤에 누른 ✓ 부터 되돌려 주세요' };
+  if (!now || (now.version ?? 1) !== p.version) return { refuse: '올린 뒤에 이 정답지의 값이 바뀌어서 여기서는 되돌릴 수 없어요 — 경로 목록에서 고쳐 주세요' };
   const when = new Date().toISOString(), rest = list.slice(0, -1), undone = [...(meta.promotions_undone ?? []), { ...p, undone_at: when, undone_by: BY }];
   const touched = [channelRel('paths', id)], entry = { kind: 'promotion_undone', by: BY, case_id: p.case_id, bubble, n };
   if (p.created) {
@@ -161,26 +176,29 @@ function withdraw(id, bubble, n, port) {
   const next = { ...before, version: p.version + 1 };
   const { text } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: loadPathRecord('path', id).trace, expected: next, replay: meta.replay, port });
   keepExpected(id, now);
-  write(at(id, 'path.json'), { ...meta, promoted: rest, promotions_undone: undone });
+  // 앞의 ✓ 가 만든 판으로 돌아왔으면 그 ✓ 도 이어서 되돌릴 수 있게 판 번호를 맞춘다. 그 사이 사람이 값을 고쳤으면 그대로 둔다(되돌리기 거절).
+  const back = rest.map((x, i) => (i === rest.length - 1 && x.version === (before.version ?? 1) ? { ...x, version: next.version } : x));
+  write(at(id, 'path.json'), { ...meta, promoted: back, promotions_undone: undone });
   write(at(id, 'expected.json'), next);
   fs.writeFileSync(at(id, 'spec.mjs'), text);
   log(id, { type: 'expected_bump', at: when, from: p.version, to: next.version, ...entry });
   return { touched, path_id: id };
 }
 
-/** 잘못 누른 ✓ 되돌리기 — 정답지에서 내리고 다시 "확인해줘"로. 누른 기록은 verdicts/undone/ 에 남는다. */
+/** 잘못 누른 ✓ 되돌리기 — 정답지에서 내리고 다시 "확인해줘"로. 새 응답이 온 뒤에도 정답지에 올라가 있으면 되돌릴 수 있다. 누른 기록은 verdicts/undone/ 에 남는다. */
 export async function undoApproval({ bubble, n, port }) {
   let path_id = null;
   const done = await changeChannel(`verdict: ${bubble} ${n} undo`, () => {
-    const last = repliesOf(bubble).at(-1), name = `${bubble}-${n}.json`;
-    if (!last || last.n !== n) return { refuse: last && n < last.n ? `새 응답 ${last.n} 이 와 있어요 — 그것을 봐 주세요` : '없는 응답이에요' };
-    if (!last.verdict?.ok) return { refuse: '✓ 를 누른 응답이 아니에요' };
+    const all = repliesOf(bubble), last = all.at(-1), name = `${bubble}-${n}.json`;
     const up = promotedReplies().get(`${bubble}-${n}`);
+    const one = all.find((x) => x.n === n);
+    if (!one || (last.n !== n && !up)) return { refuse: one ? `새 응답 ${last.n} 이 와 있어요 — 그것을 봐 주세요` : '없는 응답이에요' };
+    if (!one.verdict?.ok) return { refuse: '✓ 를 누른 응답이 아니에요' };
     const down = up ? withdraw(up, bubble, n, port) : { touched: [] };
     if (down.refuse) return down;
     path_id = down.path_id ?? null;
     const undone_at = new Date().toISOString(), kept = ['verdicts', 'undone', `${bubble}-${n}-${undone_at.replace(/\D/g, '')}.json`];
-    write(channelFile(...kept), { ...last.verdict, undone_at, undone_by: BY });
+    write(channelFile(...kept), { ...one.verdict, undone_at, undone_by: BY });
     fs.rmSync(channelFile('verdicts', name));
     return [...down.touched, channelRel('verdicts', name), channelRel(...kept)];
   });

@@ -68,19 +68,74 @@ describe('✓ → 정답지', () => {
     assert.equal((await approveReply({ bubble: B2, n: 1 })).path_id, PATH);
     assert.deepEqual([listPaths().approved.length, json('paths', PATH, 'expected.json').version, ready()[0].checks], [1, 2, 1]);
   });
-  it('1차 [승인]으로 만든 정답지가 있으면 값만 더하고, 틀렸던 값은 이어진 단계까지 바꾼다 · 되돌리면 옛 값', async () => {
+  // 1차 [승인]으로 만든 정답지. steps = { 단계: [[자리, 값], …] }
+  const v = ([testid, expected]) => ({ key: testid, app: 'pos', testid, label_ko: testid, assert_type: 'exact', value_type: 'amount', visible: true, expected });
+  const approvedBefore = async (steps) => {
     const trace = fs.readFileSync(file('fails', FC, 'trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), c = json('fails', FC, 'case.json');
-    const v = (testid, expected) => ({ key: testid, app: 'pos', testid, label_ko: testid, assert_type: 'exact', value_type: 'amount', visible: true, expected });
     await savePath({ pathId: PATH, pathJson: { id: PATH, name: 'x', status: 'approved', approved_at: '2026-12-12T01:00:00Z', step_count: 9, replay: c.replay }, traceSteps: trace, specContent: '// v1', approvalEntry: { at: '2026-12-12T01:00:00Z', kind: 'final' } });
-    await saveExpected({ pathId: PATH, expected: { version: 1, path_id: PATH, payment_mode: 'sandbox', steps: [{ n: 8, values: [v('cash-change', 'IDR 17,000'), v('cash-total', 'IDR 32,000')] }, { n: 9, values: [v('cash-change', 'IDR 17,000')] }] } });
-    reply(BB, 1); settle();
-    assert.equal((await approveReply({ bubble: BB, n: 1 })).path_id, PATH);
-    const values = () => json('paths', PATH, 'expected.json').steps.map((s) => s.values.map((x) => x.testid + ' ' + x.expected).sort());
-    assert.deepEqual(values(), [['cash-change IDR 18,000', 'cash-total IDR 32,000'], ['cash-change IDR 18,000']]);
+    await saveExpected({ pathId: PATH, expected: { version: 1, path_id: PATH, payment_mode: 'sandbox', steps: Object.entries(steps).map(([n, list]) => ({ n: Number(n), values: list.map(v) })) } });
+    return json('paths', PATH, 'expected.json');
+  };
+  const sheet = () => json('paths', PATH, 'expected.json');
+  // 판 번호와 잠근 때를 뺀 정답지 전체
+  const body = ({ version, locked_at, ...rest }) => rest;
+  const wrongNow = (now) => { const c = json('fails', FC, 'case.json'); put(`fails/${FC}/case.json`, { ...c, bubbles: [{ ...c.bubbles[0], now }] }); };
+
+  it('이미 있는 정답지: 짚은 단계의 값 하나만 바뀌고 나머지는 한 글자도 안 바뀐다 (앞 단계에 "틀렸다고 한 값"이 맞는 값으로 있어도) · 되돌리면 통째로 옛것', async () => {
+    const before = await approvedBefore({ 3: [['cash-change', 'IDR 32,000']], 4: [['cash-change', 'IDR 32,000'], ['cash-total', 'IDR 32,000']], 7: [['cash-change', 'IDR 28,000']], 8: [['cash-total', 'IDR 32,000'], ['cash-change', 'IDR 28,000'], ['cash-paid', 'IDR 50,000']], 9: [['cash-change', 'IDR 32,000']] });
+    wrongNow('IDR 32,000'); reply(BB, 1); settle();
+    const done = await approveReply({ bubble: BB, n: 1 });
+    assert.equal(done.path_id, PATH);
+    const want = structuredClone(before);
+    want.steps[3].values[1].expected = 'IDR 18,000';
+    assert.deepEqual(body(sheet()), body(want));
+    assert.deepEqual(done.old_after, [9]); // 뒤 단계에 남은 옛 값은 바꾸지 않고 알린다
+    assert.deepEqual(json('verdicts', `${BB}-1.json`).old_after, [9]);
     assert.equal(json('paths', PATH, 'path.json').approved_at, '2026-12-12T01:00:00Z');
     assert.equal((await undoApproval({ bubble: BB, n: 1 })).ok, true);
-    assert.deepEqual([values()[1], loadExpected(PATH).version, listPaths().approved.length], [['cash-change IDR 17,000'], 3, 1]);
-    assert.deepEqual([ready()[0].state, scanPaths(file('paths'))[0].stale], ['ready', []]);
+    assert.deepEqual(body(sheet()), body(before));
+    assert.deepEqual([loadExpected(PATH).version, listPaths().approved.length, ready()[0].state, scanPaths(file('paths'))[0].stale], [3, 1, 'ready', []]);
+  });
+  it('이미 있는 정답지: 이미 맞는 값이면 그대로 · 그 단계에 값이 없었으면 그 값만 더해진다', async () => {
+    const before = await approvedBefore({ 7: [['cash-change', 'IDR 17,000']], 8: [['cash-change', 'IDR 18,000']] });
+    wrongNow('IDR 17,000'); reply(BB, 1); settle();
+    const done = await approveReply({ bubble: BB, n: 1 });
+    assert.deepEqual([done.path_id, done.old_after, body(sheet())], [PATH, undefined, body(before)]);
+    fs.rmSync(file('paths', PATH), { recursive: true }); fs.rmSync(file('verdicts'), { recursive: true }); settle();
+    const bare = await approvedBefore({ 7: [['cash-change', 'IDR 17,000']], 9: [['cash-total', 'IDR 32,000']] });
+    assert.equal((await approveReply({ bubble: BB, n: 1 })).path_id, PATH);
+    const now = sheet();
+    assert.deepEqual(now.steps.filter((s) => s.n !== 8), bare.steps);
+    assert.deepEqual(now.steps.map((s) => s.n), [7, 8, 9]);
+    assert.deepEqual(now.steps[1].values.map((x) => x.testid + ' ' + x.expected), ['cash-change IDR 18,000']);
+  });
+  it('같은 자리에 정답이 여러 개(여러 줄)면 틀렸다고 한 줄만 · 어느 줄인지 모르면 안 올리고 까닭을 남긴다', async () => {
+    const before = await approvedBefore({ 8: [['cash-change', 'IDR 5,000'], ['cash-change', 'IDR 17,000']] });
+    wrongNow('IDR 17,000'); reply(BB, 1); settle();
+    assert.equal((await approveReply({ bubble: BB, n: 1 })).path_id, PATH);
+    assert.deepEqual(sheet().steps[0].values.map((x) => x.expected), ['IDR 5,000', 'IDR 18,000']);
+    assert.equal((await undoApproval({ bubble: BB, n: 1 })).ok, true);
+    wrongNow('IDR 9,000'); settle();
+    const done = await approveReply({ bubble: BB, n: 1 });
+    assert.match(done.not_promoted, /정답이 여러 개/);
+    assert.deepEqual(body(sheet()), body(before));
+  });
+  it('케이스 둘을 차례로 ✓ 했으면 뒤의 것부터 되돌린다 — 앞의 것을 먼저 누르면 사실대로 말하고, 뒤를 되돌리면 앞도 된다', async () => {
+    reply(BB, 1);
+    fs.cpSync(EXAMPLE, file('fails', 'FC-again'), { recursive: true });
+    const c = json('fails', FC, 'case.json');
+    put('fails/FC-again/case.json', { ...c, id: 'FC-again', bubbles: [{ ...c.bubbles[0], id: B2, step: 9, targets: [{ app: 'pos', testid: 'receipt-change' }] }] });
+    put(`bubbles/${B2}.json`, { id: B2, at: '2026-12-13T05:00:00Z', kind: 'wrong' });
+    reply(B2, 1, { case_id: 'FC-again', step: 9 }); settle();
+    await approveReply({ bubble: BB, n: 1 });
+    const one = sheet();
+    await approveReply({ bubble: B2, n: 1 });
+    assert.deepEqual(sheet().steps[0], one.steps[0]); // 다른 말풍선의 값은 그대로
+    assert.match((await undoApproval({ bubble: BB, n: 1 })).error, /뒤에 다른 ✓/);
+    assert.equal((await undoApproval({ bubble: B2, n: 1 })).ok, true);
+    assert.deepEqual(body(sheet()), body(one));
+    assert.equal((await undoApproval({ bubble: BB, n: 1 })).ok, true);
+    assert.equal(listPaths().approved.length, 0);
   });
   it('말풍선이 둘이면 둘 다 ✓ 한 뒤에 올라간다', async () => {
     twoBubbles(); reply(BB, 1); reply(B2, 1, { step: 9 }); settle();
@@ -124,7 +179,7 @@ describe('올리지 않는 것', () => {
   });
   it('✓ 는 남지만 안 올라가는 것: 답이 온 뒤 정답이 바뀜 · 재생 재료가 없음 · 케이스가 지워짐', async () => {
     const c = json('fails', FC, 'case.json');
-    for (const [change, why] of [[{ bubbles: [{ ...c.bubbles[0], expected: 'Rp 19.000' }] }, /정답이 바뀌었/], [{ replay: null }, /재료가 모자라/], [null, /찾을 수 없/]]) {
+    for (const [change, why] of [[{ bubbles: [{ ...c.bubbles[0], expected: 'Rp 19.000' }] }, /정답이 바뀌었/], [{ replay: null }, /재료가 모자라/], [{ bubbles: [c.bubbles[0], { ...c.bubbles[0], id: B2, kind: 'change' }] }, /"화면 바꾸기" 말풍선이 같이/], [null, /찾을 수 없/]]) {
       fs.rmSync(file('verdicts'), { recursive: true, force: true });
       if (change) put(`fails/${FC}/case.json`, { ...c, ...change }); else fs.rmSync(file('fails', FC), { recursive: true });
       reply(BB, 1); settle();
@@ -152,6 +207,16 @@ describe('✓ 되돌리기', () => {
     assert.deepEqual([ready()[0].state, json('paths', PATH, 'expected.json').version, listPaths().failed.length], ['ready', 2, 1]);
     assert.doesNotThrow(() => git('merge-base', '--is-ancestor', head, 'HEAD'));
     assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD'));
+  });
+  it('✓ 뒤에 새 응답이 와서 ✕ 를 눌러도, 먼저 올린 ✓ 를 되돌릴 수 있다 · 정답지에 없는 지난 ✓ 는 그대로 거절', async () => {
+    reply(BB, 1); settle();
+    await approveReply({ bubble: BB, n: 1 });
+    reply(BB, 2); settle();
+    await saveVerdict({ bubble: BB, n: 2, ok: false, text: '아직' });
+    assert.equal((await undoApproval({ bubble: BB, n: 1 })).path_id, PATH);
+    assert.deepEqual([listPaths().approved.length, repliesOf(BB).map((r) => r.verdict?.ok)], [0, [undefined, false]]);
+    assert.match((await undoApproval({ bubble: BB, n: 1 })).error, /새 응답 2/);
+    assert.match((await undoApproval({ bubble: BB, n: 7 })).error, /없는 응답/);
   });
   it('✕ 나 이미 값을 고친 정답지는 되돌리지 않는다', async () => {
     reply(BB, 1); settle();

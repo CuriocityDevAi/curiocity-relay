@@ -48,7 +48,7 @@ const openPanel = async (page) => { await count(page).click(); await expect(tid(
 
 test.beforeAll(() => { if (!CHANNEL || /curiocity-live/.test(CHANNEL)) throw new Error('SIM_CHANNEL_DIR = 시험 채널 clone 이 필요합니다'); });
 test.beforeEach(({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => d.accept()); });
-test.afterEach(() => { expect(errors.filter((m) => /is not defined|is not a function|Cannot read/.test(m))).toEqual([]); });
+test.afterEach(() => { expect(errors.filter((m) => /is not defined|is not a function|Cannot read|already been declared/.test(m))).toEqual([]); });
 
 test('응답 0개 — 머리줄도 말풍선 밑도 1차 화면 그대로', async ({ page }) => {
   const id = newId();
@@ -233,6 +233,60 @@ test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 
   await tid(one, 'reply-ok').click();
   await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
   expect([paths('approved').length, paths('withdrawn').length]).toEqual([1, 0]);
+
+  // ✓ 뒤에 새 응답이 와서 ✕ 를 눌러도, 정답지에 올라간 지난 ✓ 는 되돌릴 수 있다
+  okeAdds({ [`replies/${id}/2.json`]: { ...reply(id, 2), ...RED } });
+  await page.evaluate(() => checkUpdates());
+  const second = tid(one, 'reply', '2');
+  await tid(second, 'reply-no').click();
+  await second.locator('textarea').fill('아직 달라요');
+  await tid(second, 'reply-no-send').click();
+  await expect(tid(second, 'reply-verdict', 'no')).toBeVisible();
+  await shot(page, '6-undo-older');
+  await tid(tid(one, 'reply', '1'), 'reply-undo').click();
+  await expect(tid(one, 'reply-undo')).toHaveCount(0);
+  expect([paths('approved').length, paths('withdrawn').length]).toEqual([0, 1]);
+});
+
+// 케이스 주소(#287)와 응답 창이 둘 다 폰 폭을 정한다 — 서로 되돌리지 않아야 한다. 주소로 열기가 아직 없는 판에서는 건너뛴다.
+test('폰 — 케이스를 주소로 열기와 응답 창이 폭을 두고 다투지 않는다', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  const width = () => page.evaluate(() => innerWidth), again = () => page.evaluate(() => { render(); render(); });
+  await open(page);
+  photo ??= await page.locator('#frame-cd').screenshot();
+  const link = await page.evaluate(() => typeof openLinkedCase === 'function');
+  if (!link) await context.close();
+  test.skip(!link, '이 판에는 케이스 주소가 없다');
+  const id = failedCase(), caseId = JSON.parse(fs.readFileSync(path.join(CHANNEL, 'replies', id, '1.json'), 'utf8')).case_id;
+  await page.goto('/?case=' + caseId);
+  await expect(tid(page, 'path-detail', caseId)).toBeVisible();
+  await expect.poll(width).toBe(390);
+  await again();
+  expect(await width()).toBe(390);
+  await shot(page, '9-phone-case');
+  // 목록이 펴 둔 동안 응답 창을 열었다 닫아도 폰 폭 그대로
+  await page.evaluate(() => { replyPanel = true; render(); });
+  await expect(tid(page, 'reply-panel')).toBeVisible();
+  await page.evaluate(() => closeReplyPanel());
+  await expect(tid(page, 'reply-panel')).toHaveCount(0);
+  expect(await width()).toBe(390);
+  await tid(page, 'path-list-close').tap();
+  await expect.poll(width).toBeGreaterThan(1000);
+  // 응답 창이 펴 둔 동안 다시 그려도 폰 폭 그대로 · 읽던 자리도 그대로
+  await count(page).tap();
+  await expect.poll(width).toBe(390);
+  const top = () => page.locator('.rp-cols').evaluate((el) => el.scrollTop);
+  await page.locator('.rp-cols').evaluate((el) => { el.scrollTop = 120; });
+  const was = await top();
+  await again();
+  await page.waitForTimeout(300);
+  expect([await width(), await top()]).toEqual([390, was]);
+  await shot(page, '9-phone-reply');
+  await tid(page, 'reply-panel-close').tap();
+  await expect.poll(width).toBeGreaterThan(1000);
+  await context.close();
 });
 
 test('고치기 전과 견준 결과(outcome): 재현 안 됨은 ✓ 가 막힘 · 고쳐짐은 안내가 없음 · 모르면 한 번 더 묻는다', async ({ page }) => {
