@@ -101,6 +101,45 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 - tower: 문제 섹션에 노랑 `계획 어긋남 N — …`. 파일이 20분 넘게 안 갱신되면(스크립트 멈춤) 표시하지 않는다. tower 는 같은 fetch 에서 읽기만 한다(추가 fetch 없음).
 - 시험: `node scripts/plan-drift.mjs --no-fetch --dry-run` (파일·push·텔레그램 전부 안 함).
 
+### 손 기록을 계산으로 · 낡으면 숨김 (v1.54 · M2-1213-AA)
+
+결정 = [`ledger/decision-tower-computed-20261212.md`](../ledger/decision-tower-computed-20261212.md) + Kyu 12-13 17:09 "믿을 수 없는 정보는 삭제하는 게 맞다". 이 절이 위 v1.51 절과 다르면 이 절이 맞다.
+
+**보유 조건** (`scripts/watch/held-conditions.mjs`) — `waiting_on` 이 있으면 그대로, 없으면 `waiting_for` 글에서 `리포 #번호` · 일감 ID 를 읽고 "추정" 이라 표시한다.
+
+| 화면 글 | 뜻 |
+|---|---|
+| `풀림 — 발부할 차례` (허브 큐 맨 위 초록 줄) | PR 머지 · 일감 착지(claim done)가 모두 끝남. `풀림(추정)` = 글에서 읽은 것 |
+| `storeport #579 열림 · CI 도는 중 · 리뷰 중 M1-1213-W` | 아직. CI = GitHub · 리뷰 = 제목에 그 PR 번호와 "리뷰" 가 있는 발부된 일감 |
+| `사람 조건: …` | Kyu · 실기를 기다림 — 기계가 풀지 않는다 |
+| `글 조건: …` | 기계가 읽을 것이 없거나 다른 조건이 섞임 |
+| `… 확인 불가` | GitHub 조회 실패 · 60분 넘은 조회 · 리포 이름 없는 `#번호` |
+
+**Kyu 할 일** (`scripts/watch/kyu-todo.mjs`) = ① 머지 7일 안의 storeport · fork PR 중 본문에 실기 절(제목에 `실기` 또는 `Kyu 확인`)과 목록이 있고 "봤다" 기록이 없는 것 + ② `ledger/kyu-events.jsonl` 의 열린 줄 + ③ (옮기는 동안만) plan.json `kyu_todo` 중 계산이 모르는 것.
+
+**낡은 손 기록** — plan.json 을 마지막으로 고친 **커밋 시각**(`updated_at` 아님)에서 60분이 지나면 기준 · 보유 · 손 할 일 · 순서 이동 · ★후보의 내용을 숨기고 "낡아서 숨김 — 오케에게 물어볼 것" 만 보인다. queue 커밋에서 계산한 발부 줄과 Kyu 의 `p` 요청은 남는다. 꼴이 틀린 항목은 그 항목만 숨기고 문제 섹션에 1줄로 묶는다.
+
+**CI** — 러너가 잡을 돌리는 중이면 "멈춤 의심" 대신 노랑 "CI 줄 밀림". `status/ci/<날짜>.jsonl` 이 GitHub 의 오늘 마지막 완료보다 30분 넘게 뒤처지면 오늘 처리 · 평균대기를 숨긴다.
+
+**GitHub 조회** — PR 상태는 tower 를 켤 때와 `r` 키에 한 번(`scripts/watch/pr-truth.mjs`).
+
+#### 손으로 적는 것 — `ledger/kyu-events.jsonl` (덧붙이기만 · 한 줄 = 한 사건 · 첫 줄을 적을 때 만든다)
+
+| `type` | 언제 | 꼭 있어야 하는 칸 |
+|---|---|---|
+| `ask` | Kyu 에게 결정을 물음 | `at` `id` `title` (선택 `what` `how` `req_ids`) |
+| `answer` | 답을 받음 | `at` + 같은 `id` (선택 `kyu_quote`) |
+| `check_request` | 실기를 부탁함 | `at` `id` `title` (선택 `how` `prs`) — `prs` 를 적으면 그 PR 들의 자동 줄을 이 한 줄이 대신한다 |
+| `checked` | Kyu 가 봄 | `at` + 같은 `id` **또는** `prs` |
+
+```jsonl
+{"at":"2026-12-13T18:00:00+07:00","type":"check_request","id":"C-1213-1","title":"That's me 버튼","how":"번호만 넣고 기다리기 → POS 에서 누르기","prs":["storeport#576","fork#360"]}
+{"at":"2026-12-13T18:20:00+07:00","type":"checked","id":"C-1213-1","kyu_quote":"잘 된다"}
+{"at":"2026-12-13T18:21:00+07:00","type":"checked","prs":["storeport#565","storeport#561"]}
+```
+
+`prs` 는 `storeport#1` · `fork#1` · `relay#1`. 틀린 줄은 지우지 말고 바른 줄을 덧붙인다(못 읽은 줄 번호는 문제 섹션에 1줄).
+
 ### plan.json — 오케 계획 파일 (`ledger/plan.json`)
 
 오케가 고치고 main 에 올린다. tower 는 작업 폴더 사본과 `origin/main` 사본 중 `updated_at` 이 최신인 쪽을 읽는다. 스키마가 틀리면 `■문제` 에 뜬다.
@@ -109,7 +148,7 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 |---|---|
 | `updated_at` | 고친 시각(ISO) — **고칠 때마다 갱신** |
 | `basis` | `{ text, kyu_quote, at }` — 지금 순서를 정한 원칙 한 줄과 그 근거 |
-| `held[]` | 발부 전 일감 `{ id?, title, hub, order, waiting_for, urgent_at?, req_ids[], kyu_quote, expected_min? }` · `hub` = `m0`~`m3` `r0` `oke`(오케 직접) `unassigned`(미배정) |
+| `held[]` | 발부 전 일감 `{ id?, title, hub, order, waiting_for, waiting_on?, urgent_at?, req_ids[], kyu_quote, expected_min? }` · `waiting_on` = `[{"pr":"storeport#579"},{"task":"M1-1213-W"},{"human":"Kyu 가 정하면"}]` (모두 끝나야 풀림) · `hub` = `m0`~`m3` `r0` `oke`(오케 직접) `unassigned`(미배정) |
 | `changes[]` | 실제로 움직인 일감 `{ at, hub, item, from, to, kind, kyu_quote }` · `item` = held 의 `title` 또는 프롬프트 ID · `from`/`to` = 대기 줄 순서 숫자(└ 지금은 안 셈) 또는 글(`새로` · `바로 발부`) · `kind` = `new` `up` `down` `dispatch` (`reorder` 는 숫자를 보고 up/down 으로 읽음) · 한 번에 바꾼 것은 같은 `at` |
 | `kyu_todo[]` | `{ kind: "실기"\|"결정", title, what, how, req_ids, kyu_quote, status? }` — Kyu 가 안 하면 멈춘 것만 · `status` = 상세의 "결과·상태" |
 | `next[]` (선택) | 보관함 ★ 다음 꺼낼 후보 `{ order, title, req_ids[], waiting_for, size }` |

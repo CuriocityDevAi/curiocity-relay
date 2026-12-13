@@ -1,0 +1,208 @@
+// M2-1213-AA — 보유 조건 풀기 · Kyu 할 일 계산 · 낡은 손 기록 숨김 · CI 거짓 경보
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { conditionsOf, evalHeld, heldPrRefs, prRefsIn, resolveHeld, reviewsByPr, waitingOnErrors } from '../watch/held-conditions.mjs';
+import { computeKyuTodo, kyuCheckItems, pairKyuEvents, parseKyuEvents } from '../watch/kyu-todo.mjs';
+import { buildPrQuery, getPrTruth, parsePrResponse, refreshPrTruth } from '../watch/pr-truth.mjs';
+import { handAgeMin, hideStaleHand, mergeQueueAdds, trustChangeTimes } from '../watch/plan-freshness.mjs';
+import { applyRequests, emptyPlan, readPlan } from '../watch/plan.mjs';
+import { buildHubs, initialState, renderDetail, renderMain } from '../watch/tower-v4.mjs';
+import { stripAnsi } from '../watch/text-width.mjs';
+import { ciLogLeaking, computeCiSummaryAlerts } from '../tower.mjs';
+
+const NOW = Date.parse('2026-12-13T17:30:00+07:00');
+const at = (min) => new Date(NOW - min * 60_000).toISOString();
+const facts = (o = {}) => ({
+  nowMs: NOW, prAtMs: NOW, mergedIds: new Set(['M0-1213-R']), reviews: new Map(),
+  prs: new Map([['storeport#579', { state: 'OPEN', ci: 'PENDING' }], ['storeport#576', { state: 'MERGED', ci: 'SUCCESS' }], ['fork#360', { state: 'OPEN', ci: 'SUCCESS' }], ['relay#1', { state: 'CLOSED', ci: null }]]),
+  taskState: (id) => ({ 'M1-1213-W': 'done', 'M3-1213-S': 'started', 'M2-1213-B': 'blocked', 'M2-1213-Q': 'queued' }[id] || null), ...o,
+});
+const on = (...waiting_on) => evalHeld({ title: 'x', waiting_on }, facts());
+const text = (waiting_for, o) => evalHeld({ title: 'x', waiting_for }, facts(o));
+
+describe('보유 조건 풀기 (B)', () => {
+  it('waiting_on 칸: PR · 일감이 모두 끝나야 풀림 · 추정 아님', () => {
+    assert.deepEqual(on({ pr: 'storeport#576' }, { task: 'M1-1213-W' }), { state: 'met', estimated: false, label: 'storeport #576 머지됨 · M1-1213-W 착지' });
+    assert.equal(on({ pr: 'storeport#576' }, { task: 'M3-1213-S' }).state, 'pending');
+  });
+  it('아직이면 지금 상태를 보인다', () => {
+    assert.equal(on({ pr: 'storeport#579' }).label, 'storeport #579 열림 · CI 도는 중');
+    assert.equal(on({ pr: 'fork#360' }).label, 'fork #360 열림 · CI 초록 · 리뷰·머지 대기');
+    assert.equal(on({ pr: 'relay#1' }).label, 'relay #1 머지 없이 닫힘'); assert.equal(on({ pr: 'relay#1' }).state, 'pending');
+    assert.deepEqual(['M3-1213-S', 'M2-1213-B', 'M2-1213-Q', 'M9-1213-Z'].map((task) => on({ task }).label), ['M3-1213-S 진행 중', 'M2-1213-B 막힘', 'M2-1213-Q 대기 중', 'M9-1213-Z 발부 기록 없음']);
+    const reviews = reviewsByPr([{ id: 'M1-1213-W', title: 'storeport #579 재리뷰 — 떠난 주문', running: true }, { id: 'M1-1213-X', title: 'storeport #579 고치기' }]);
+    assert.equal(evalHeld({ waiting_on: [{ pr: 'storeport#579' }] }, facts({ reviews })).label, 'storeport #579 열림 · CI 도는 중 · 리뷰 중 M1-1213-W');
+  });
+  it('사람 조건은 나머지가 끝나도 풀림이 아니다', () => {
+    assert.equal(on({ task: 'M1-1213-W' }, { human: 'Kyu 가 정하면' }).state, 'human');
+    assert.equal(text('Kyu 가 러너 설정을 정하면').state, 'human'); assert.equal(text('M1-1213-W 뒤 실기 끝나면').state, 'human');
+  });
+  it('칸이 없으면 글에서 읽고 "추정" · 읽을 것이 없으면 글 조건', () => {
+    assert.deepEqual(text('storeport #576 이 머지되면(같은 파일)'), { state: 'met', estimated: true, label: 'storeport #576 머지됨' });
+    assert.equal(text('M1-1213-W 가 끝나면').state, 'met'); assert.equal(text('M0-1213-R 이 머지되면').state, 'met');
+    assert.equal(text('M1-1213-W 가 머지되면').state, 'pending', '착지만으로 머지라 하지 않는다');
+    assert.deepEqual(text('빈 허브가 생기면'), { state: 'text', estimated: false, label: '글 조건' });
+    assert.equal(text('').state, 'none'); assert.equal(text(undefined).state, 'none');
+  });
+  it('글에 다른 조건이 더 있으면 일감이 끝나도 풀림이라 하지 않는다', () => {
+    const r = text('M1-1213-W(#579 재리뷰)가 끝나고 설계심 일감이 M1 에 없으면');
+    assert.deepEqual([r.state, r.label], ['text', 'M1-1213-W 착지 · 글 조건']);
+    assert.equal(text('M1-1213-W 리뷰 APPROVE + CI 초록이면').state, 'text');
+  });
+  it('리포를 모르는 #번호 · 조회 실패 · 60분 넘은 조회 = 확인 불가 (풀림도 아님도 아님)', () => {
+    assert.equal(text('#579 가 머지되면').state, 'unknown');
+    assert.equal(text('storeport #579 머지', { prAtMs: null, prs: new Map() }).state, 'unknown');
+    assert.equal(text('storeport #579 머지', { prAtMs: NOW - 61 * 60_000 }).state, 'unknown');
+    assert.equal(text('storeport #576 머지', { prAtMs: NOW - 61 * 60_000 }).state, 'met', '머지는 되돌아가지 않는다');
+  });
+  it('글 속 번호: 리포 이름이 이어지는 동안만 그 리포', () => {
+    assert.deepEqual(prRefsIn('storeport #574 #577 · fork #358'), { prs: ['storeport#574', 'storeport#577', 'fork#358'], bare: 0 });
+    assert.deepEqual(prRefsIn('storeport 쪽은 그대로 두고 #12'), { prs: [], bare: 1 });
+    assert.deepEqual(heldPrRefs({ held: [{ waiting_on: [{ pr: 'fork#360' }] }, { waiting_for: 'storeport #579 머지' }, { waiting_for: 'Kyu 가 storeport #1 을 보면' }] }), ['fork#360', 'storeport#579']);
+  });
+  it('waiting_on 꼴 검사 · 없으면 옛 꼴로 통과', () => {
+    assert.deepEqual(waitingOnErrors(undefined), []); assert.deepEqual(waitingOnErrors([{ pr: 'storeport#1' }, { task: 'M1-0101-A' }, { human: '답' }]), []);
+    for (const bad of ['x', [{ pr: '#1' }], [{ pr: 'abc#1' }], [{ task: 'W' }], [{ human: '' }], [{}], [null], [{ pr: 'storeport#1', task: 'M1-0101-A' }]]) assert.equal(waitingOnErrors(bad).length, 1, JSON.stringify(bad));
+    assert.equal(conditionsOf({ waiting_on: [], waiting_for: 'M1-1213-W 뒤' }).estimated, true, '빈 칸이면 글을 읽는다');
+  });
+});
+
+const ev = (type, id, o = {}) => ({ at: at(30), type, id, title: `${id} 제목`, ...o });
+const jsonl = (...l) => l.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n');
+const pr = (ref, body, min = 60) => ({ ref, title: `${ref} 제목`, body, mergedAt: at(min) });
+const BODY = '## 요지\n- 설명\n## 확인 항목 (Kyu 실기)\n1. **현금**으로 결제\n   - 안쪽 줄\n2. 취소\n\n## 시험\n- 끝';
+
+describe('Kyu 할 일 계산 (C)', () => {
+  it('kyu-events: 짝이 맞으면 닫히고 열린 것만 · 다시 물으면 다시 열림 · 못 읽은 줄은 번호로', () => {
+    const { events, bad } = parseKyuEvents(jsonl(ev('ask', 'Q1'), ev('answer', 'Q1'), '', ev('ask', 'Q2'), '{깨짐', ev('ask', 'Q3', { title: '' }), { at: 'x', type: 'ask', id: 'Q4', title: 't' }, ev('check_request', 'C1', { prs: ['#1'] })));
+    assert.deepEqual(bad, [5, 6, 7, 8]);
+    assert.deepEqual(pairKyuEvents(events).open.map((e) => e.id), ['Q2']);
+    assert.deepEqual(pairKyuEvents([...events, { ...ev('ask', 'Q1'), prs: [] }]).open.map((e) => e.id), ['Q2', 'Q1']);
+    assert.deepEqual(parseKyuEvents(''), { events: [], bad: [] });
+  });
+  it('PR 본문: 실기 절의 항목만 · "실기 없음" 과 이미 체크된 줄은 제외', () => {
+    assert.deepEqual(kyuCheckItems(BODY), ['현금으로 결제', '취소']);
+    assert.deepEqual(kyuCheckItems('## 배포 뒤 Kyu 확인\n- [ ] 하나\n- [x] 둘'), ['하나']);
+    assert.deepEqual(kyuCheckItems('## 확인 항목 (기계 시험 · Kyu 실기 없음: 이유)\n- a'), []);
+    assert.deepEqual(kyuCheckItems('## 부딪히는 점 (Kyu 확인용)\n- a'), []);
+    assert.deepEqual(kyuCheckItems('## Kyu 실기\n```\n- 코드\n```\n없습니다'), []); assert.deepEqual(kyuCheckItems(null), []);
+  });
+  it('머지된 PR 의 실기 → 할 일 · "봤다" 기록 · 7일 지남 · 절 없음이면 빠짐', () => {
+    const merged = [pr('storeport#1', BODY), pr('storeport#2', BODY, 8 * 1440), pr('fork#3', '## 시험\n- x'), pr('fork#4', BODY, 10)];
+    const todo = (...l) => computeKyuTodo({ events: parseKyuEvents(jsonl(...l)).events, merged, nowMs: NOW }).map((t) => t.prs[0] || t.title);
+    assert.deepEqual(todo(), ['fork#4', 'storeport#1']);
+    assert.deepEqual(todo({ at: at(1), type: 'checked', prs: ['fork#4'] }), ['storeport#1']);
+  });
+  it('실기 요청은 같은 PR 의 자동 줄을 대신하고, 끝나면 둘 다 사라진다 · 결정이 맨 위', () => {
+    const merged = [pr('storeport#1', BODY), pr('fork#4', BODY)];
+    const run = (...l) => computeKyuTodo({ events: parseKyuEvents(jsonl(...l)).events, merged, nowMs: NOW }).map((t) => [t.kind, t.title]);
+    const reqC = ev('check_request', 'C1', { prs: ['storeport#1', 'fork#4'] });
+    assert.deepEqual(run(reqC, ev('ask', 'Q1')), [['결정', 'Q1 제목'], ['실기', 'C1 제목']]);
+    assert.deepEqual(run(reqC, ev('checked', 'C1')), []);
+    assert.deepEqual(run(reqC, { at: at(1), type: 'checked', prs: ['storeport#1', 'fork#4'] }), []);
+  });
+  it('손 기록과 다르면 계산 쪽 · 계산이 모르는 PR 이 하나라도 있으면 손 기록을 남긴다', () => {
+    const merged = [pr('storeport#1', BODY)];
+    const hand = (what) => ({ kind: '실기', title: `손 ${what}`, what });
+    const run = (events, ...h) => computeKyuTodo({ events, merged, handTodo: h, nowMs: NOW }).filter((t) => t.src === '손 기록').map((t) => t.what);
+    assert.deepEqual(run([], hand('storeport #1 머지됨'), hand('storeport #1 #9'), hand('PR 없음')), ['storeport #1 #9', 'PR 없음']);
+    assert.deepEqual(run(parseKyuEvents(jsonl({ at: at(1), type: 'checked', prs: ['storeport#1'] })).events, hand('storeport #1')), []);
+  });
+});
+
+describe('PR 조회 한 번', () => {
+  const nodes = (n) => ({ pullRequests: { nodes: n } });
+  const ok = { data: { p0: { pullRequest: { state: 'OPEN', commits: { nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }] } } }, p1: { pullRequest: null }, m_storeport: nodes([{ number: 5, title: 't', body: 'b', mergedAt: at(1) }]), m_fork: nodes([]) } };
+  it('응답 읽기 · 없는 번호는 빠지고 · 머지 목록이 없으면 null', () => {
+    assert.match(buildPrQuery(['fork#360']), /p0: repository\(owner:"CuriocityDevAi",name:"agilo-medusa-pos-fork"\)\{pullRequest\(number:360\)/);
+    const r = parsePrResponse(ok, ['storeport#1', 'fork#2']);
+    assert.deepEqual([...r.prs], [['storeport#1', { state: 'OPEN', ci: 'SUCCESS' }]]); assert.equal(r.merged[0].ref, 'storeport#5');
+    assert.equal(parsePrResponse({ data: { p0: null } }, ['storeport#1']), null); assert.equal(parsePrResponse(null, []), null);
+  });
+  it('실패하면 옛 값과 옛 시각을 지킨다', async () => {
+    await refreshPrTruth(['storeport#1', 'fork#2'], { query: async () => ok, nowMs: () => 7 });
+    await refreshPrTruth(['storeport#1'], { query: async () => { throw new Error('x'); }, nowMs: () => 99 });
+    assert.deepEqual([getPrTruth().atMs, getPrTruth().ok, getPrTruth().merged.length], [7, false, 1]);
+  });
+});
+
+const OLD_PLAN = {
+  updated_at: at(5), basis: { text: '기준 글', kyu_quote: '인용', at: at(9) },
+  held: [{ title: '옛 꼴 보유', hub: 'm1', order: 1, waiting_for: 'storeport #576 머지되면', req_ids: [], kyu_quote: '' }, { title: '기다리는 보유', hub: 'm1', order: 2, waiting_for: '빈 허브가 생기면', req_ids: [], kyu_quote: '' }],
+  changes: [{ at: at(-10), hub: 'm1', item: 'M1-1213-W', from: '새로', to: '바로 발부', kind: 'dispatch', kyu_quote: '' }, { at: at(-10), hub: 'm1', item: '기다리는 보유', from: 1, to: 2, kind: 'down', kyu_quote: '' }],
+  kyu_todo: [{ kind: '실기', title: '손 할 일', what: '', how: '', req_ids: [] }],
+};
+const read = (p) => readPlan(mkdtempSync(join(tmpdir(), 'plan-')), { gitShow: () => JSON.stringify(p) });
+
+function screen(ageMin, { todoPrUnknown = null, ciLogLeak = false } = {}) {
+  const { plan: hand, hidden } = hideStaleHand(read(OLD_PLAN).plan, ageMin);
+  const plan = resolveHeld(hand, facts());
+  plan.kyu_todo = computeKyuTodo({ handTodo: plan.kyu_todo, merged: [], nowMs: NOW });
+  const m = {
+    nowMs: NOW, timeHM: '17:30', version: '1.54', runnerStr: '', sourceLine: '', plan, hubs: buildHubs({ plan, nowMs: NOW }), problems: [], titles: new Map(), promptsByReqId: new Map(),
+    archive: { rows: [], cats: [] }, hand: { ageMin, hidden }, todoPrUnknown, ciLogLeak,
+    ciData: { allJson: { ci_runners: [] }, runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } }, cloudData: { realCount: 0 }, lastCiByRepo: [] },
+  };
+  const d = (sec) => renderDetail(m, { ...initialState(), view: 'detail', sec }, { W: 130 }).lines;
+  return { main: renderMain(m, { W: 130 }).map(stripAnsi).join('\n'), detail: ['head', 'todo', 'hubs', 'changes', 'ci'].flatMap(d).map(stripAnsi).join('\n') };
+}
+
+describe('낡은 손 기록 숨김 (D)', () => {
+  it('옛 꼴 plan.json 이 오류 없이 읽히고 항목이 그대로다', () => {
+    const r = read(OLD_PLAN);
+    assert.deepEqual(r.errors, []); assert.equal(r.plan.held.length, 2); assert.equal(r.plan.invalidCount, 0);
+  });
+  it('나이는 커밋 시각 · 없으면 updated_at · 미래 시각은 모름', () => {
+    assert.equal(handAgeMin({ updated_at: at(-9) }, at(70), NOW), 70); assert.equal(handAgeMin({ updated_at: at(5) }, null, NOW), 5);
+    assert.equal(handAgeMin({ updated_at: at(-9) }, null, NOW), null); assert.equal(handAgeMin({}, null, NOW), null);
+  });
+  it('60분까지는 보이고 "손 기록 · N분 전" · 61분부터 · 나이를 모르면 내용이 사라진다', () => {
+    const fresh = screen(60);
+    for (const w of ['기준(손 기록 · 60분 전): 기준 글', '보유 2 = 풀림 1 · 글 조건 1  (손 기록 · 60분 전)', '손 할 일', '기다리는 보유', '손 기록 1 · 60분 전']) assert.ok(fresh.main.includes(w), w);
+    assert.match(fresh.main, /m1 +풀림\(추정\) — 발부할 차례 +옛 꼴 보유 +storeport #576 머지됨/);
+    for (const s of [screen(61), screen(null)]) for (const t of [s.main, s.detail]) {
+      for (const w of ['기준 글', '옛 꼴 보유', '손 할 일', '기다리는 보유']) assert.ok(!t.includes(w), `낡았는데 보임: ${w}`);
+      assert.ok(t.includes('오케 보유: 낡아서 숨김 — 오케에게 물어볼 것'));
+    }
+    assert.ok(screen(61).main.includes('◌오케 보유 ?'));
+  });
+  it('숨겨도 Kyu 의 p 요청과 queue 에서 계산한 발부는 남는다', () => {
+    const { plan } = hideStaleHand(read(OLD_PLAN).plan, 300);
+    const out = mergeQueueAdds(applyRequests(plan, [{ id: 'pull-R1-1', action: 'pull', req_id: 'R1', title: 't', at: at(1) }]), [{ id: 'M1-1213-W', hub: 'm1', at: at(3), quote: '' }]);
+    assert.deepEqual(out.held.map((h) => h.title), ['R1 t']); assert.deepEqual(out.changes.map((c) => c.item), ['R1 t', 'M1-1213-W']);
+  });
+  it('손으로 적은 시각: 발부는 queue 커밋 시각 · 미래는 지금', () => {
+    assert.deepEqual(trustChangeTimes(read(OLD_PLAN).plan, [{ id: 'M1-1213-W', at: at(22) }], NOW).changes.map((c) => c.at), [at(22), at(0)]);
+  });
+  it('꼴이 틀린 항목만 빠지고 나머지는 남는다 · 파일에 되쓰는 길에서는 빼지 않는다', () => {
+    const bad = { ...OLD_PLAN, held: [...OLD_PLAN.held, { title: '허브 틀림', hub: 'm9', order: 1, req_ids: [] }, { title: '조건 틀림', hub: 'm1', order: 1, req_ids: [], waiting_on: [{ pr: '#1' }] }], basis: { text: '' } };
+    const r = read(bad);
+    assert.deepEqual(r.plan.held.map((h) => h.title), ['옛 꼴 보유', '기다리는 보유']); assert.equal(r.plan.invalidCount, 2); assert.equal(r.plan.basis, null);
+    assert.equal(r.errors.length, 3); assert.equal(applyRequests({ ...emptyPlan(), ...bad }, []).held.length, 4);
+  });
+  it('GitHub 를 못 봤으면 할 일 "없음" 이라 하지 않는다 · CI 기록이 빠지면 오늘 통계를 숨긴다', () => {
+    const s = screen(61, { todoPrUnknown: 'GitHub 확인 불가 — r 로 새로', ciLogLeak: true });
+    assert.ok(s.main.includes('머지된 PR 의 확인 항목: GitHub 확인 불가')); assert.ok(!s.main.includes('막고 있는 일 없음'));
+    assert.ok(s.detail.includes('오늘 통계: CI 기록이 빠져서 숨김'));
+  });
+});
+
+describe('CI 거짓 경보', () => {
+  const busy = { ci: { data: { heavy: { queued: 2, oldest_queued_min: 59 }, light: {} } } };
+  const iso = (min) => new Date(Date.now() - min * 60_000).toISOString();
+  const types = (last, o) => computeCiSummaryAlerts(busy, last, '2026-01-01', o).map((a) => a.msg);
+  it('러너가 도는 중이면 멈춤이 아니라 줄 밀림', () => {
+    assert.deepEqual(types([{ completed_at: iso(45) }], { running: true }), ['CI 줄 밀림 — 러너는 도는 중 (가장 오래 기다린 것 59분)']);
+    assert.deepEqual(types([{ completed_at: iso(45) }]), ['CI 멈춤 의심 (마지막 완료 45분 전)', 'CI 멈춤 의심 (대기 59분)']);
+  });
+  it('마지막 완료는 조회한 시각까지만 센다', () => assert.deepEqual(types([{ completed_at: iso(45), as_of_ms: Date.now() - 40 * 60_000 }]), ['CI 멈춤 의심 (대기 59분)']));
+  it('오늘 기록 파일이 GitHub 보다 30분 넘게 뒤처지면 빠진 것', () => {
+    const d = '2026-12-13';
+    assert.equal(ciLogLeaking([at(400)], [at(10)], d), true); assert.equal(ciLogLeaking([], [at(10)], d), true);
+    assert.equal(ciLogLeaking([at(20)], [at(10)], d), false); assert.equal(ciLogLeaking([], [null], d), false);
+    assert.equal(ciLogLeaking([], [at(2000)], d), false, '어제 완료는 오늘 기록과 비교하지 않는다');
+  });
+});

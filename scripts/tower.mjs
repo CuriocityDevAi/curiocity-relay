@@ -1811,7 +1811,7 @@ export function loadStartedClaimsPerHub() {
 // v1.27(M2-1128-B): 데이터 수집 → collectData() 추출 — 웹 서버와 터미널 양쪽에서 같은 함수 호출.
 // skipNotify=true 시 macOS 알림(updateRunnerAlertNotifications) 를 건너뜀 — 웹 서버 전용.
 // offline=true(--once 기본): 네트워크·git fetch 없이 디스크에 있는 사본만 읽는다.
-export async function collectData({ fullMode = false, skipNotify = false, offline = false } = {}) {
+export async function collectData({ fullMode = false, skipNotify = false, offline = false, withPrTruth = false } = {}) {
   const dateStr = getWibDateStr();
   const cloudLimit = getCloudQuota(dateStr);
 
@@ -1838,7 +1838,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
       ghDataFetchedAt = Date.now();
     } catch {}
     checkRateLimit().catch(() => {});
-    prRefresh = refreshPrTruth(heldPrRefs(readPlan(REPO_ROOT).plan));
+    if (withPrTruth) prRefresh = refreshPrTruth(heldPrRefs(readPlan(REPO_ROOT).plan));
   }
 
   // GH 캐시 나이 문자열 (회색 표시용)
@@ -2355,7 +2355,7 @@ function drawMain() {
 async function tick(fullMode) {
   isRendering = true;
   try {
-    const data = await collectData({ fullMode });
+    const data = await collectData({ fullMode, withPrTruth: true });
     nextGhRefreshMs = ghDataFetchedAt + data._ghInterval;
     data.v4 = buildV4Model(data);
     _lastRenderData = data;
@@ -2843,7 +2843,7 @@ if (process.argv.includes('--plan-apply')) {
 if (process.argv.includes('--once') || process.env.CI_WATCH_ONCE === '1') {
   process.stderr.write('[ci-watch:once] imports ok\n');
   try {
-    const data = await collectData({ skipNotify: true, offline: !process.argv.includes('--live') });
+    const data = await collectData({ skipNotify: true, withPrTruth: true, offline: !process.argv.includes('--live') });
     data.v4 = buildV4Model(data);
     const detail = _argVal('detail');
     const reqId = _argVal('req');
