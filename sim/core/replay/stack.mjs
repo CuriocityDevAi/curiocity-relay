@@ -165,11 +165,14 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
   }
 }
 
-/** 설계심 앞에 서서 앱 HTML 에만 조각을 끼워 넣는 통로 — 앱이 망가진 것을 흉내 낸다. */
-export async function breakProxy(port, inject) {
+/** 설계심 앞에 서서 앱 HTML 에만 조각을 끼워 넣는 통로 — 앱이 망가진 것을 흉내 낸다. late_reply = 그 요청의 답만 늦게 준다(느린 서버). */
+export async function breakProxy(port, broken) {
+  const { html: inject, late_reply: late } = typeof broken === 'string' ? { html: broken } : broken;
   const server = http.createServer((req, res) => {
     const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: { ...req.headers, 'accept-encoding': 'identity' } }, (r) => {
-      if (!/text\/html/.test(r.headers['content-type'] ?? '') || req.url.split('?')[0] === '/') { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
+      const at = req.url.split('?')[0];
+      if (late && req.method === late.method && new RegExp(late.path).test(at)) { setTimeout(() => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }, late.ms); return; }
+      if (!/text\/html/.test(r.headers['content-type'] ?? '') || at === '/') { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
       const chunks = [];
       r.on('data', (c) => chunks.push(c));
       r.on('end', () => {
