@@ -1,5 +1,7 @@
 # Hub Runner · 큐 자동 투입 (M1-1105-S / Y · 단일 프로세스)
 
+> **v8.11.12 (M2-1212-I)**: 기기별 허브 목록 · 공유 허브 예약 · 화면 없는 실행 리포트 수거 → [`docs/imac-hub.md`](imac-hub.md). 기기 설정 파일이 없으면 이전과 같다.
+
 > **v8.9.2 (M1-1202-D)**: 허브 멈춤 자동 이어가기 + all.json stuck/awake_s/slept_s 발행 (ci-watch 계약).
 >
 > - `kind=api_error` 가 2분 연속 유지 → pane 에 `continue`+Enter 1회. 같은 ID 최대 2회 · 3번째 감지 → claim `blocked` (note=`api_error 반복 · 마지막 오류: <첫 줄>`).

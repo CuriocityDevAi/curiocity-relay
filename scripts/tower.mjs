@@ -67,7 +67,7 @@ import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, s
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
 import {
   refreshGhTruth, getGhTruth, readLocalAir, fetchIntervalMs, sourceLineIsWarn, judgeAirRunner, judgeImacCi, applyMachineTruth,
-  computeBlockedClaimAlerts, renderSourceLine,
+  computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
 const CI_WATCH_VERSION = '1.52';
@@ -1849,7 +1849,9 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     : airJudge;
   const sourceLine = renderSourceLine({ fetch: gh.fetch, airJudge: airJudgeFinal, nowMs: truthNowMs, localAir: localAir.isAir });
   const sourceLineWarn = sourceLineIsWarn({ fetch: gh.fetch, nowMs: truthNowMs });
-  const allJsonBase = (localAir.isAir ? localAir.allJson : gh.allJson) || readAllJson();
+  // M2-1212-I: 다른 기기(iMac 등)가 맡은 허브를 얹는다.
+  const deviceView = mergeDeviceHubs((localAir.isAir ? localAir.allJson : gh.allJson) || readAllJson(), gh.devices, truthNowMs);
+  const allJsonBase = deviceView.allJson;
   const allJson = allJsonBase
     ? { ...allJsonBase, ci_runners: applyMachineTruth(allJsonBase.ci_runners, imacJudge) }
     : allJsonBase;
@@ -2164,6 +2166,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     imacPT: imacPTCount,
     airJudge: airJudgeFinal,
     imacJudge,
+    deviceLines: deviceView.lines,
     sourceLine,
     sourceLineWarn,
     planDrift: gh.planDrift ?? null, // M1-1212-H: runner-status plan-drift.json (plan-drift.mjs 가 5분마다 기록)
@@ -2272,7 +2275,7 @@ function buildV4Model(data) {
     : `runner ${ver} ${j.state === 'stale' ? `\x1b[31m응답 ${hb}\x1b[0m` : hb}`;
 
   return {
-    nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr,
+    nowMs, timeHM: fmtHM(nowMs), version: data.version, versionNote: data.versionNote, runnerStr, deviceLines: data.deviceLines || [],
     sourceLine: data.sourceLine, sourceWarn: data.sourceLineWarn,
     planStaleMin: planStaleMin(plan, facts.queueAt, nowMs), queueAt: facts.queueAt,
     mem: memLine(data.allJson?.mem, { peak: data.allJson?.mem_peak_today, parts: data.localAir ? sampleGroupRss() : [] }),

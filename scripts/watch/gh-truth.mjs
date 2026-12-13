@@ -314,6 +314,7 @@ export function fetchIntervalMs(env = process.env) {
 
 async function gitFetchRefs(repoRoot, { timeoutMs = 20_000 } = {}) {
   const refspecs = STATUS_REFS.map(b => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+  refspecs.push('+refs/heads/runner-status-*:refs/remotes/origin/runner-status-*'); // M2-1212-I: 다른 기기 러너 (없어도 오류 아님)
   await execFileAsync('git', ['-C', repoRoot, 'fetch', '--quiet', 'origin', ...refspecs], { timeout: timeoutMs });
 }
 
@@ -324,6 +325,46 @@ async function gitShowJsonAsync(repoRoot, ref, path) {
     });
     return JSON.parse(stdout);
   } catch { return null; }
+}
+
+// ── M2-1212-I: Air 말고 다른 기기에서 도는 러너 (runner-status-<기기> 브랜치) ──
+async function readDeviceStatusesAsync(repoRoot) {
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/runner-status-*'], { timeout: 10_000 });
+    const all = await Promise.all(stdout.split('\n').filter(Boolean).map((ref) => gitShowJsonAsync(repoRoot, ref, 'all.json')));
+    return all.filter((j) => j?.device && j.hubs);
+  } catch { return []; }
+}
+
+const DEVICE_LABEL = { imac: 'iMac', mbp: 'MBP', air: 'Air' };
+
+/**
+ * 다른 기기가 맡은 허브를 Air all.json 에 얹고, 머리줄용 표시를 만든다.
+ * - 응답이 살아 있으면(10분 안) 그 기기가 도는 허브, 또는 Air 가 안 맡는 허브를 그 기기 값으로 바꾼다.
+ * - 응답이 끊겼으면: Air 가 그 허브를 다시 맡았을 때는 감추고(되돌리기 뒤 남은 옛 보고), 아무도 안 맡으면 빨강.
+ * @returns {{allJson:object|null, lines:{text:string, stale:boolean}[]}}
+ */
+export function mergeDeviceHubs(allJson, devices, nowMs) {
+  const hubs = { ...(allJson?.hubs || {}) };
+  const airHubs = new Set(Object.keys(hubs));
+  const lines = [];
+  for (const d of devices || []) {
+    const label = DEVICE_LABEL[d.device] || d.device;
+    const atMs = toMs(d.at);
+    const ageMin = atMs == null ? null : Math.max(0, Math.floor((nowMs - atMs) / 60_000));
+    const stale = ageMin == null || ageMin >= AIR_HB_STALE_MIN;
+    const names = Object.keys(d.hubs).filter((h) => !stale || !airHubs.has(h));
+    if (!names.length) continue;
+    const who = `${names.map((h) => h.toUpperCase()).join('·')} = ${label}`;
+    if (stale) { lines.push({ text: `${who} 응답 없음 ${ageMin ?? '?'}분`, stale }); continue; }
+    for (const h of names) {
+      if (!airHubs.has(h) || (d.hubs[h]?.current && !hubs[h]?.current)) hubs[h] = { ...d.hubs[h], device: d.device };
+    }
+    const m = d.mem;
+    const mem = Number.isFinite(m?.used_gb) && m.total_gb ? ` · 메모리 ${m.used_gb.toFixed(1)}/${Math.round(m.total_gb)}GB` : '';
+    lines.push({ text: `${who} ${ageMin}분 전${mem}`, stale });
+  }
+  return { allJson: lines.length && allJson ? { ...allJson, hubs } : allJson, lines };
 }
 
 export async function readClaimsAsync(repoRoot) {
@@ -389,14 +430,16 @@ export async function refreshGhTruth(repoRoot, { nowMs = Date.now(), manual = fa
     } catch { ok = false; }
     _st.fetch.ok = ok;
     if (ok) _st.fetch.okAt = nowMs;
-    const [rs, cws, imac, claims, drift] = await Promise.all([
+    const [rs, cws, imac, claims, drift, devices] = await Promise.all([
       gitShowJsonAsync(repoRoot, 'origin/runner-status', 'all.json'),
       gitShowJsonAsync(repoRoot, 'origin/ci-watch-state', 'state.json'),
       gitShowJsonAsync(repoRoot, 'origin/main', 'status/ci-box/imac.json'),
       readClaimsAsync(repoRoot),
       gitShowJsonAsync(repoRoot, 'origin/runner-status', 'plan-drift.json'), // M1-1212-H: 같은 fetch 에서 읽기만
+      readDeviceStatusesAsync(repoRoot),
     ]);
     _st.planDrift = drift;
+    _st.devices = devices;
     _st.runnerStatus = rs;
     _st.ciWatchState = cws;
     _st.imacJson = imac;
@@ -414,10 +457,11 @@ export function getGhTruth() {
     imacJson: _st.imacJson,
     claims: _st.claims,
     planDrift: _st.planDrift ?? null,
+    devices: _st.devices || [],
   };
 }
 
 /** 테스트용 상태 주입/초기화. */
 export function _setGhTruthForTest(partial) {
-  Object.assign(_st, { fetch: { ok: null, okAt: null, attemptAt: null }, runnerStatus: null, ciWatchState: null, imacJson: null, claims: [], planDrift: null }, partial || {});
+  Object.assign(_st, { fetch: { ok: null, okAt: null, attemptAt: null }, runnerStatus: null, ciWatchState: null, imacJson: null, claims: [], planDrift: null, devices: [] }, partial || {});
 }

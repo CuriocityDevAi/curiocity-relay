@@ -74,6 +74,8 @@ function initSetup(tmp) {
   mkdirSync(join(cloneB, 'scripts'), { recursive: true });
   // 테스트 대상 claim.mjs 를 scripts/ 에 복사 (HERE = cloneB/scripts/ → REPO_ROOT = cloneB)
   cpSync(CLAIM_MJS_SRC, join(cloneB, 'scripts', 'claim.mjs'));
+  mkdirSync(join(cloneB, 'scripts', 'lib'), { recursive: true });
+  cpSync(join(SCRIPTS_DIR, 'lib', 'device-config.mjs'), join(cloneB, 'scripts', 'lib', 'device-config.mjs'));
   // build-hubs.mjs stub
   writeFileSync(join(cloneB, 'scripts', 'build-hubs.mjs'), '#!/usr/bin/env node\n// noop stub\n');
 
