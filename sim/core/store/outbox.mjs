@@ -26,9 +26,9 @@ const charOf = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
 const flatten = (text) => String(text)
   .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));?/gi, (_, hex, dec) => charOf(hex ? parseInt(hex, 16) : Number(dec)))
   .replace(/&([a-z]+);/gi, (t, name) => ENTITY[name.toLowerCase()] ?? t)
-  .normalize('NFKC').replace(/[\p{Cf}️⃣]/gu, '') // 전각 → 보통 글자 · 폭 없는 글자 빼기
+  .normalize('NFKC').replace(/[\p{Cf}\ufe0f\u20e3]/gu, '') // 전각 → 보통 글자 · 폭 없는 글자 빼기
   .replace(/(?<![a-z\d])(?=\d*[a-f])[\da-f]{20,}(?![a-z\d])/gi, '#') // 커밋 · 지문은 번호가 아니다
-  .replace(/−/g, '-')
+  .replace(/\u2212/g, '-')
   .replace(/(?<!\d)(?:62|0)8\d{1,3}(?:[/_·]\d{2,5}){1,3}/g, (t) => t.replace(/[/_·]/g, '-')) // 8093·8094 같은 포트 목록은 아니다
   .replace(/(?<!\d)00(?=62)/g, '+')
   .replace(/(?<=\p{L})(?<![a-z])(?=\d)|(?<=\d)(?=\p{L})/giu, ' ')
