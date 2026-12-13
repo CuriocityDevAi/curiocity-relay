@@ -40,12 +40,13 @@ const SHAPES = [
   ['탭 · 공백 들여쓰기', `\talias hubs='x'\n  hv() {\n    echo 1\n  }\n${K}`, [1, 2, 3, 4], []],
   ['if 안의 정의', `if true; then\n  alias hubs='x'\n  export K2=1\nfi\n${K}`, [2], []],
   ['여러 줄 alias 값', `alias hubs='a\nb'\n${K}`, [], [1]],
-  ['비슷한 다른 이름', `alias hubs2='x'\nhubview-live() { echo live; }\nalias airport=1\nhv=3\n${K}`, [], []],
+  ['비슷한 다른 이름', `alias hubs2='x'\nhubview-live2() { echo live; }\nalias airport=1\nhv=3\n${K}`, [], []],
   ['이스케이프된 작은따옴표 뒤 명령', `alias hubs='it'\\''s'; export K2=1\nalias hv='it'\\''s; x'\n${K}`, [2], [1]],
   ['CRLF', "export KEEP=1\r\nalias hubs='x'\r\nalias ll='ls'\r\n", [2], []],
   ['끝에 빈 줄 여러 개', `alias hubs='x'\n${K}\n\n\n`, [1], []],
   ['끝 줄바꿈 없음', `${K}alias hubs='x'`, [5], []],
   ['빈 파일', '', [], []],
+  ['옛 끼어들기 hubview-live (alias · 함수) · 다른 끼어들기 이름은 둠', `alias hubview-live='bash ~/x.sh'\nhubview-live() {\n  echo live\n}\nalias hubs-live='y'\nhvl() { echo; }\n${K}`, [1, 2, 3, 4], []],
 ];
 const listed = (out, n) => new RegExp(`^ +${n}줄: `, 'm').test(out);
 for (const [name, src, off, look] of SHAPES) {
@@ -101,6 +102,16 @@ test('원래 문법이 깨진 파일: 아무것도 안 바꿈', () => {
 test('옛 이름을 부르는 다른 줄은 바꾸지 않고 알려 준다', () => {
   const { h, rc } = newHome(), src = `alias hubs='x'\nalias h1='hubs -w'\n${K}`; fs.writeFileSync(rc, src);
   const r = run(h); assert.equal(read(rc), expected(src, [1])); assert.match(r.stdout, /옛 이름을 부르는 줄[^\n]*\n +2줄: /);
+});
+test('#277 판을 설치한 기기에 다시 설치: hubview-live 만 더 끄고 · 옛 보관 파일 그대로 · 두 번 = 그대로', () => {
+  const { h, rc } = newHome(), old = `${PRE}alias hubs='x'\nalias hubview-live='bash ~/l.sh'\n\n${ZONE}`;
+  fs.writeFileSync(rc, old); fs.writeFileSync(`${rc}.bak-cmds-20261213-220700`, 'FIRST\n');
+  const p = run(h, '--preview'); assert.match(p.stdout, /옛 이름 — [^\n]*\n +2줄: alias hubview-live=[^\n]*\n우리 구역: 이미 있음/); assert.equal(read(rc), old);
+  assert.equal(run(h).status, 0);
+  const once = old.replace('alias hubview-live', `${PRE}alias hubview-live`); assert.equal(read(rc), once);
+  assert.equal(run(h).status, 0); assert.equal(read(rc), once);
+  assert.equal(read(`${rc}.bak-cmds-20261213-220700`), 'FIRST\n'); assert.equal(baks(h).length, 2);
+  assert.ok(fs.existsSync(path.join(h, '.curiocity-cmds/scripts/hubview-live.sh')));
 });
 test('틀린 옵션: 설치하지 않고 멈춤', () => {
   const { h } = newHome(); assert.equal(run(h, '--previw').status, 2); assert.deepEqual(fs.readdirSync(h), []);
