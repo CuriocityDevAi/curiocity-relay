@@ -1,7 +1,7 @@
 {
   "id": "R0-1214-O",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-13T23:19:48.945Z",
-  "note": "runner-v8.11.13 · cmux-split · model=opus · source=queue-line · expected_min=35 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1214-O.log"
+  "state": "done",
+  "at": "2026-12-13T23:55:12.850Z",
+  "note": "runner-v8.11.13 cmux-split · 리포트 확인 r0/R0-1214-O-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1214-O.log · report_src=isolated"
 }
