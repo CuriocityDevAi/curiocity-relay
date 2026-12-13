@@ -10001,7 +10001,7 @@ process.stdin.resume();
   // 안쪽 프로세스: 끊김 → 복귀를 한 프로세스에서 돌린다(연속 실패 횟수는 메모리에만 있다).
   //   시계만 tick 마다 2분씩 밀고, safePull · pushHeartbeatIfDue · 리포트 수거 · claim 은 실제 함수 그대로.
   (async () => {
-    const { ticks, jobs, pause, originDir } = JSON.parse(process.env.HUB_RUNNER_M1213X_INNER);
+    const { ticks, jobs, pause, diverge, originDir } = JSON.parse(process.env.HUB_RUNNER_M1213X_INNER);
     const realNow = Date.now.bind(Date);
     let skew = 0;
     Date.now = () => realNow() + skew;
@@ -10009,6 +10009,7 @@ process.stdin.resume();
     let n = 1;
     const tickOnce = () => {
       skew += 2 * 60_000 + 1000;
+      mkdirSync(dirname(ci), { recursive: true }); // 파일을 지운 칸에서는 빈 폴더도 사라진다
       appendFileSync(ci, `{"id":${++n}}\n`);
       git(['add', 'status/ci']);
       const pulled = safePull();
@@ -10027,6 +10028,24 @@ process.stdin.resume();
         await runClaim({ id, state: 'done', hub: 'm1', note: 'selftest' });
       }
       if (pause === i) writeRunnerPauseFile({ resetsText: 'selftest', resetsAt: null });
+      // M1-1213-AC: 끊긴 사이 우리 쪽도 같은 파일을 고치거나 지운다(일시정지는 실제 함수로).
+      if (diverge && i === 1) {
+        const { rel, ours, text, mixed } = diverge;
+        if (rel === 'status/runner-pause.json') {
+          if (ours === 'delete') clearRunnerPauseFile('selftest');
+          else writeRunnerPauseFile({ resetsText: 'ours', resetsAt: null });
+        } else {
+          if (ours === 'delete') git(['rm', '-q', '-f', '--', rel]);
+          else { writeFileSync(join(REPO_ROOT, rel), text); git(['add', '--', rel]); }
+          git(['commit', '-m', 'selftest ours', '--', rel]);
+        }
+        if (mixed) { // 허브 리포트 커밋이 섞이면 reset --hard 대신 merge 길로 간다.
+          mkdirSync(join(REPO_ROOT, 'm1'), { recursive: true });
+          writeFileSync(join(REPO_ROOT, 'm1', 'mixed-report.md'), 'mixed\n');
+          git(['add', 'm1/mixed-report.md']);
+          git(['commit', '-m', 'selftest report', '--', 'm1/mixed-report.md']);
+        }
+      }
     }
     git(['remote', 'set-url', 'origin', originDir]);
     const after = [];
@@ -10050,7 +10069,7 @@ process.stdin.resume();
     const CI = 'status/ci/2026-12-13.jsonl';
     const ALERT = 'status/alerts/state-push-stuck.jsonl';
     const PAUSE = 'status/runner-pause.json';
-    const runCase = (name, { ticks, remoteCommits = 2, jobs = {}, pause = 0 }) => {
+    const runCase = (name, { ticks, remoteCommits = 2, jobs = {}, pause = 0, diverge = null }) => {
       const root = join(tmpBase, name.replace(/\s/g, '-'));
       const home = join(root, 'home');
       const originDir = join(root, 'origin');
@@ -10070,16 +10089,22 @@ process.stdin.resume();
       copyFileSync(SELF_SCRIPT_ABS, join(local, 'scripts', 'hub-runner-test.mjs'));
       put(local, CI, '{"id":1}\n');
       put(local, 'status/hubs.json', '{}\n');
+      if (diverge) put(local, diverge.rel, diverge.base);
       const ids = Object.values(jobs);
       for (const id of ids) put(local, `status/claims/${id}.json`, `${JSON.stringify({ id, hub: 'm1', state: 'started', at: ts() })}\n`);
       G(local, 'add', '.'); G(local, 'commit', '-qm', 'init'); G(local, 'push', '-q', 'origin', 'HEAD:main');
       // 끊긴 동안 다른 기기가 origin 에 올린 커밋 — 러너는 복귀한 뒤에야 본다.
       G(root, 'clone', '-q', originDir, other);
       for (let i = 1; i <= remoteCommits; i++) { put(other, `queue/m1/r${i}.md`, `${i}\n`); G(other, 'add', '.'); G(other, 'commit', '-qm', `remote ${i}`); }
+      if (diverge) {
+        const drop = () => { G(other, 'rm', '-q', '--', diverge.rel); G(other, 'commit', '-qm', 'theirs delete'); };
+        if (diverge.theirs === 'delete' || diverge.theirs === 'delete-then-edit') drop();
+        if (diverge.theirs !== 'delete') { put(other, diverge.rel, diverge.theirsText); G(other, 'add', '.'); G(other, 'commit', '-qm', 'theirs edit'); }
+      }
       G(other, 'push', '-q', 'origin', 'HEAD:main');
 
       const r = spawnSync(process.execPath, [join(local, 'scripts', 'hub-runner-test.mjs'), '--selftest-m1213x-outage'],
-        { cwd: local, env: { ...env, HUB_RUNNER_M1213X_INNER: JSON.stringify({ ticks, jobs, pause, originDir }) }, timeout: 50_000, maxBuffer: 64 * 1024 * 1024 });
+        { cwd: local, env: { ...env, HUB_RUNNER_M1213X_INNER: JSON.stringify({ ticks, jobs, pause, diverge, originDir }) }, timeout: 50_000, maxBuffer: 64 * 1024 * 1024 });
       const out = `${r.stdout || ''}${r.stderr || ''}`;
       const line = out.split('\n').find((l) => l.startsWith('RESULT '));
       if (r.status !== 0 || !line) throw new Error(`${name} · 안쪽 러너 종료 코드 ${r.status} · ${out.slice(-600)}`);
@@ -10090,15 +10115,26 @@ process.stdin.resume();
       want(after[0].pulled && after[0].behind === 0 && after[0].ahead === 0, `복귀 첫 tick 에 안 풀림 ${JSON.stringify(after)}`);
       want(after.every((a) => a.pulled && a.behind === 0), '복귀 뒤 pull 이 다시 막힘');
       want(existsSync(join(local, `queue/m1/r${remoteCommits}.md`)), 'origin 새 파일 미도착');
-      want(ciIds.length === lastLine && new Set(ciIds).size === lastLine, `CI 줄 ${ciIds.length}/${lastLine}`);
-      want(onOrigin(ALERT).includes('state-push-stuck'), '막힘 경보 줄이 origin 에 없음');
+      const mine = ciIds.filter((id) => typeof id === 'number'); // 다른 기기 줄은 글자 id
+      // CI 파일 자체를 한쪽이 지운 칸은 지우기 전 줄(1 · 2)을 따지지 않는다.
+      const from = diverge?.rel === CI && [diverge.ours, diverge.theirs].includes('delete') ? 3 : 1;
+      const missing = Array.from({ length: lastLine - from + 1 }, (_, i) => i + from).filter((id) => !mine.includes(id));
+      want(!missing.length && new Set(mine).size === mine.length, `CI 줄 ${mine.length}/${lastLine} · 빠짐 ${missing}`);
+      if (ticks >= 10) want(onOrigin(ALERT).includes('state-push-stuck'), '막힘 경보 줄이 origin 에 없음');
+      let result = '';
+      if (diverge) {
+        const end = onOrigin(diverge.rel);
+        const kept = [['우리', diverge.oursMark], ['저쪽', diverge.theirsMark]].filter(([, m]) => end.includes(m)).map(([w]) => w);
+        result = ` · 최종 = ${end ? `${kept.join('+') || '처음 내용'} 남음` : '지워짐'}`;
+        if (diverge.rel === PAUSE) want(diverge.ours === 'delete' ? !end : end.includes('ours'), '일시정지는 우리 쪽이 이겨야 함');
+      }
       for (const id of ids) {
         want(onOrigin(`m1/${id}-report.md`).startsWith(id), `${id} 리포트 미도착`);
         want(/"state": "done"/.test(onOrigin(`status/claims/${id}.json`)), `${id} claim done 미도착`);
       }
       if (pause) want(onOrigin(PAUSE).includes('usage-limit') && existsSync(join(local, PAUSE)), '일시정지 기록 사라짐');
       want(dirty === '', `로컬 안 깨끗함 ${dirty.slice(0, 200)}`);
-      console.log(`${T} ${bad.length ? 'NG' : 'ok'} · ${name} · 첫 tick ${JSON.stringify(after[0])} · CI ${ciIds.length}/${lastLine}${bad.length ? ` · ${bad.join(' / ')}` : ''}`);
+      console.log(`${T} ${bad.length ? 'NG' : 'ok'} · ${name} · 첫 tick ${JSON.stringify(after[0])} · CI ${mine.length}/${lastLine}${result}${bad.length ? ` · ${bad.join(' / ')}` : ''}`);
       if (bad.length) {
         fails.push(name);
         for (const l of [...new Set(out.split('\n').filter((x) => /blocked|복구 중단|침범/.test(x)).map((x) => x.replace(/^\[[^\]]*\] ?/, '')))].slice(0, 5)) console.log(`    ${l}`);
@@ -10117,8 +10153,29 @@ process.stdin.resume();
       } else {
         runCase('④⑤ 일감 2개 끝냄 + 일시정지', { ticks: 14, jobs, pause: 4 });
       }
+      // M1-1213-AC: 같은 상태 파일을 두 기기가 다르게 바꾼 뒤 복귀. 사전 점검은 실제로 막혔던 두 칸, --full 은 전체 표.
+      const P = (who) => `${JSON.stringify({ reason: 'usage-limit', resets_at: null, resets_text: who, since: who }, null, 2)}\n`;
+      const divergeCase = (label, rel, ours, theirs, mixed = false) => {
+        const body = (who) => (rel === PAUSE ? P(who) : rel.endsWith('.jsonl') ? `{"id":1}\n${who === 'base' ? '' : `{"id":"${who}"}\n`}` : `{"v":"${who}"}\n`);
+        const mark = (who) => (rel === CI && who === 'ours' ? '"id":2' : `"${who}"`);
+        const text = rel === CI ? `{"id":1}\n{"id":2}\n` : body('ours');
+        runCase(`${label} · 우리 ${ours} · 저쪽 ${theirs}${mixed ? ' · 리포트 섞임' : ''}`, { ticks: 2, diverge: { rel, ours, theirs, mixed, base: body('base'), text, theirsText: body('theirs'), oursMark: mark('ours'), theirsMark: mark('theirs') } });
+      };
+      divergeCase('일시정지', PAUSE, 'delete', 'delete-then-edit');
+      divergeCase('일시정지', PAUSE, 'delete', 'edit');
+      if (full) {
+        const files = [['일시정지', PAUSE], ['hubs.json', 'status/hubs.json'], ['CI 기록', CI], ['pipeline 기록', 'status/pipeline/2026-12-13.jsonl'], ['경보', ALERT]];
+        for (const [label, rel] of files) {
+          for (const [ours, theirs] of [['edit', 'edit'], ['delete', 'edit'], ['edit', 'delete']]) {
+            for (const mixed of [false, true]) {
+              if (rel === PAUSE && ours === 'delete' && !mixed) continue; // 위에서 돌림
+              divergeCase(label, rel, ours, theirs, mixed);
+            }
+          }
+        }
+      }
       if (fails.length) throw new Error(`${fails.length}건 · ${fails.join(' / ')}`);
-      console.log(`${T} OK · 끊김 20분 ·${full ? ' 2시간 · 100커밋 ·' : ''} 일감 2개 · 일시정지 모두 복귀 첫 tick 에 풀림`);
+      console.log(`${T} OK · 끊김 20분 ·${full ? ' 2시간 · 100커밋 ·' : ''} 일감 2개 · 일시정지 · 두 기기가 같은 상태 파일을 다르게 바꿈 모두 복귀 첫 tick 에 풀림`);
       process.exitCode = 0;
     } catch (e) {
       console.error(`${T} FAIL · ${e.message}`);
