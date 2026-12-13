@@ -47,6 +47,8 @@ export function waitingOnErrors(w) {
 
 /** 보유 한 건 → 기계가 볼 조건들. */
 export function conditionsOf(h) {
+  // tower 는 이런 항목을 미리 숨기지만 plan-drift.mjs 는 plan.json 을 그대로 읽는다 → 죽지 않고 확인 불가로
+  if (waitingOnErrors(h.waiting_on).length) return { estimated: false, conds: [{ kind: 'invalid' }] };
   if (Array.isArray(h.waiting_on) && h.waiting_on.length) {
     return { estimated: false, conds: h.waiting_on.map((c) => (c.pr ? { kind: 'pr', ref: normPr(c.pr) } : c.task ? { kind: 'task', id: c.task } : { kind: 'human', text: c.human })) };
   }
@@ -70,6 +72,7 @@ const TASK_TXT = { started: '진행 중', question: '질문 있음', blocked: '�
 function evalOne(c, f) {
   if (c.kind === 'human') return { state: 'human', label: '사람 조건' };
   if (c.kind === 'text') return { state: 'text', label: '글 조건' };
+  if (c.kind === 'invalid') return { state: 'unknown', label: 'waiting_on 꼴 오류' };
   if (c.kind === 'bare') return { state: 'unknown', label: '#번호의 리포를 몰라 확인 불가' };
   if (c.kind === 'task') {
     if (c.merged) return f.mergedIds?.has(c.id) ? { state: 'met', label: `${c.id} 머지됨` } : { state: 'pending', label: `${c.id} 머지 기록 없음` };

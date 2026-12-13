@@ -65,7 +65,9 @@ describe('보유 조건 풀기 (B)', () => {
   });
   it('waiting_on 꼴 검사 · 없으면 옛 꼴로 통과', () => {
     assert.deepEqual(waitingOnErrors(undefined), []); assert.deepEqual(waitingOnErrors([{ pr: 'storeport#1' }, { task: 'M1-0101-A' }, { human: '답' }]), []);
-    for (const bad of ['x', [{ pr: '#1' }], [{ pr: 'abc#1' }], [{ task: 'W' }], [{ human: '' }], [{}], [null], [{ pr: 'storeport#1', task: 'M1-0101-A' }]]) assert.equal(waitingOnErrors(bad).length, 1, JSON.stringify(bad));
+    for (const bad of ['x', [{ pr: '#1' }], [{ pr: 'abc#1' }], [{ task: 'W' }], [{ human: '' }], [{}], [null], [{ pr: 'storeport#1', task: 'M1-0101-A' }]]) {
+      assert.equal(waitingOnErrors(bad).length, 1, JSON.stringify(bad)); assert.equal(evalHeld({ waiting_on: bad }, facts()).state, 'unknown', '대조 스크립트가 죽지 않는다');
+    }
     assert.equal(conditionsOf({ waiting_on: [], waiting_for: 'M1-1213-W 뒤' }).estimated, true, '빈 칸이면 글을 읽는다');
   });
 });
