@@ -3,3 +3,6 @@
 
 # 흔들림: ubuntu 에서 100번 중 32번 빨강. 500 응답을 받자마자 서버 로그(stderr)를 읽는데 로그가 아직 안 온 때가 있다.
 core/build/__tests__/serve-bad-url.test.mjs :: 처리 중 못 잡은 오류 → 그 요청만 500
+
+# 흔들림: ubuntu 에서 120번 중 34번 빨강 (M0-1214-F). 위와 같은 꼴 — 500 응답을 받자마자(:84) 서버 로그를 읽는다(:85).
+core/build/__tests__/serve-log-mask.test.mjs :: 채널 .git 이 잠겼을 때 지우기 → 입구 · 오류 이름 · 자리만
