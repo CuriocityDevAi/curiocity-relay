@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// scripts/sim-reply.mjs — M1-1213-Y (D4): 오케가 설계심 채널에 답 · 화면 제안 · 합본을 올린다. 검사와 올리기 = sim/core/store/outbox.mjs
+const USAGE = `쓰는 법 (맨 끝에 --dry-run 을 붙이면 검사만 하고 안 올린다)
+
+  답    node scripts/sim-reply.mjs reply --bubble <BB-…> --n 1 --cause "<원인 한 줄>" --result <재생 기록>/result.json --before <고치기 전 사진>
+        고친 뒤 사진은 재생이 찍은 것을 쓴다 (바꾸려면 --after <사진>)
+        재생을 안 했으면 --result 대신  --no-replay "<이유>" [--case <FC-…>] [--code pos=<sha>]
+  제안  node scripts/sim-reply.mjs proposal --bubble <BB-…> --n 1 --title "<제목>" --html <시안.html>
+          --code pos=<sha> --base-at <기준 코드의 시각> --change pos,<화면>,<부품 testid> [--change …] [--on-top-of <BB-…>/<n>]
+  합본  node scripts/sim-reply.mjs merge --id <합본 번호> --html <합본.html> --code pos=<sha> --base-at <시각> --from <BB-…>/<n> [--from …]
+
+종료 코드: 0 올림(또는 검사 통과) · 1 거절(모양이 틀림 · 아무것도 안 올림) · 2 채널에 못 닿음 · 3 명령을 잘못 씀
+환경변수: SIM_CHANNEL_REPO 채널 주소 · SIM_CHANNEL_TEST=1 이면 _test/ 밑에 올림 · --app 기본 meros-pos-cd`;
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { makeMerge, makeProposal, makeReply, publish, Refusal, replayOf } from '../sim/core/store/outbox.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
+
+class Misuse extends Error {}
+const one = { type: 'string' }, many = { type: 'string', multiple: true };
+const COMMON = { app: one, code: many, 'dry-run': { type: 'boolean' } };
+const KINDS = {
+  reply: { need: ['bubble', 'n', 'cause'], options: { bubble: one, n: one, cause: one, result: one, before: one, after: one, 'no-replay': one, case: one } },
+  proposal: { need: ['bubble', 'n', 'title', 'html', 'code', 'base-at', 'change'], options: { bubble: one, n: one, title: one, html: one, 'base-at': one, change: many, 'on-top-of': one } },
+  merge: { need: ['id', 'html', 'code', 'base-at', 'from'], options: { id: one, html: one, 'base-at': one, from: many } },
+};
+
+const codes = (list) => Object.fromEntries((list ?? []).map((v) => { const i = v.indexOf('='); return i < 0 ? [v, ''] : [v.slice(0, i), v.slice(i + 1)]; }));
+const ref = (v) => { const m = /^(BB-[\w-]+)\/(\d+)$/.exec(v); if (!m) throw new Misuse(`<BB-…>/<번호> 모양이어야 함`); return { bubble: m[1], n: Number(m[2]) }; };
+function change(v) {
+  const p = v.split(',').map((s) => s.trim());
+  if (p.length !== 3) throw new Misuse('--change 는 앱,화면,부품 세 칸이어야 함');
+  return { app: p[0], screen: p[1], testid: p[2] };
+}
+
+function replyInput(v) {
+  if (!!v.result === (v['no-replay'] !== undefined)) throw new Misuse('--result 와 --no-replay 중 하나만 써야 함');
+  const common = { bubble: v.bubble, n: Number(v.n), cause: v.cause, before: v.before, after: v.after };
+  if (!v.result) return { ...common, replay: { color: null, why: v['no-replay'], case_id: v.case, code: v.code && codes(v.code) } };
+  if (v.case || v.code) throw new Misuse('--result 를 쓰면 케이스와 코드는 그 파일에서 읽음 — --case · --code 를 빼야 함');
+  let result;
+  try { result = JSON.parse(fs.readFileSync(v.result, 'utf8')); } catch { throw new Refusal('재생 결과 파일을 읽을 수 없음'); }
+  const { replay, shot } = replayOf(result, v.bubble);
+  return { ...common, replay, after: v.after ?? shot };
+}
+
+async function main([kind, ...argv]) {
+  if (!kind || ['-h', '--help', 'help'].includes(kind)) { console.log(USAGE); return kind ? 0 : 3; }
+  const spec = KINDS[kind];
+  if (!spec) throw new Misuse(`모르는 종류: ${kind} (reply · proposal · merge)`);
+  let v;
+  try { v = parseArgs({ args: argv, options: { ...COMMON, ...spec.options }, strict: true }).values; } catch (e) { throw new Misuse(e.message.split('\n')[0]); }
+  const lost = spec.need.filter((k) => v[k] === undefined);
+  if (lost.length) throw new Misuse(`빠진 것: ${lost.map((k) => '--' + k).join(' ')}`);
+
+  const app = v.app ?? 'meros-pos-cd';
+  if (!/^[\w-]+$/.test(app)) throw new Misuse('--app 모양이 아님');
+  let config;
+  try { config = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/apps', app, 'sim.config.json'), 'utf8')); } catch { throw new Misuse(`앱 설정을 읽을 수 없음: ${app}`); }
+  const rules = { lanes: [...new Set([...Object.keys(config.build_sources), 'server'])], apps: config.apps.map((a) => a.id) };
+
+  const base = { code: codes(v.code), at: v['base-at'] };
+  const item = kind === 'reply' ? await makeReply(replyInput(v), rules)
+    : kind === 'proposal' ? await makeProposal({ bubble: v.bubble, n: Number(v.n), title: v.title, html: v.html, base, changes: v.change.map(change), onTopOf: v['on-top-of'] ? ref(v['on-top-of']) : null }, rules)
+      : await makeMerge({ id: v.id, html: v.html, base, from: v.from.map(ref) }, rules);
+  const done = await publish(item, { repo: REPO, test: (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1', dryRun: v['dry-run'] });
+  console.log(`${done.pushed ? `올림 · ${item.what} · 커밋 ${done.commit.slice(0, 9)}` : `검사 통과 · 안 올림 (--dry-run) · ${item.what}`}\n${done.files.map((f) => '  ' + f).join('\n')}`);
+  if (kind === 'reply' && !v.before) console.log('참고: 고치기 전 사진 없이 올림 — 화면에는 고친 뒤 사진만 보인다');
+  return 0;
+}
+
+try { process.exitCode = await main(process.argv.slice(2)); } catch (e) {
+  const [label, code] = e instanceof Refusal ? ['거절', 1] : e instanceof Misuse ? ['명령을 잘못 씀', 3] : ['못 올림', 2];
+  console.error(`${label}: ${e.message}${code === 3 ? '  (쓰는 법: node scripts/sim-reply.mjs --help)' : ''}`);
+  process.exitCode = code;
+}
