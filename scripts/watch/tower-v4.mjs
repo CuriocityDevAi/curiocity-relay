@@ -8,6 +8,7 @@ import { displayWidth, padEndWidth, padStartWidth, truncateAnsiWidth, truncateWi
 import { fmtDuration, renderCiQueueLines, renderCiTodayLines, spinnerChar } from './ci-watch-render.mjs';
 import { formatHubStuckReason } from './pipeline-view.mjs';
 import { hubKo, moveText, rebuildOrders, splitIssued, traceOf } from './plan.mjs';
+import { FILTERS, GROUPS, TAG_LEGEND, countOrigins, countsText, filterByOrigin, originFor, originOfChange, originText, tagOf, taskOrigins } from './origin.mjs';
 import { OLD_DAYS } from './archive.mjs';
 
 export const SECTIONS = ['head', 'problems', 'todo', 'hubs', 'changes', 'ci', 'archive'];
@@ -22,7 +23,7 @@ const PROBLEMS_MAX = 3;
 const CHANGES_MAX = 3;
 const CHANGES_WINDOW_MS = 24 * 60 * 60_000;
 
-const C = { reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m', red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m' };
+const C = { reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m', red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', magenta: '\x1b[35m', cyan: '\x1b[36m' };
 const BAND = '\x1b[44;97;1m';
 const paint = (t, ...c) => { const codes = c.filter(Boolean).join(''); return codes ? codes + t + C.reset : t; };
 
@@ -49,6 +50,11 @@ function title(text, W, selected, right = '') {
   const line = left + '─'.repeat(Math.max(0, W - 1 - displayWidth(left) - displayWidth(r))) + r;
   return paint(line, selected ? BAND : C.bold);
 }
+
+/** 출처 딱지 한 칸(요 · 리 · 재2 · 판 · ?). */
+const TAG_W = 5;
+const TAG_C = { kyu: C.cyan, review: C.green, rework: C.yellow, oke: C.magenta, unknown: C.dim };
+const tagCell = (o) => [tagOf(o), TAG_W, { c: TAG_C[o.origin] }];
 
 const para = (text, W, indent, ...c) => wrapWidth(text, Math.max(10, W - indent - 1)).map((l) => ' '.repeat(indent) + paint(l, ...c));
 
@@ -95,15 +101,15 @@ export function buildHubs({ plan, running = {}, issued = {}, queueIds = new Set(
   const { held, issuedMeta } = splitIssued(plan, queueIds);
   const mk = (hub) => {
     const run = running[hub] || null;
-    if (run) run.trace = traceOf(plan.changes, run, nowMs);
+    if (run) { run.trace = traceOf(plan.changes, run, nowMs); run.origin = issuedMeta.get(run.id)?.origin ?? null; }
     const iss = (issued[hub] || []).map((x) => {
       const m = issuedMeta.get(x.id);
-      const it = { ...x, title: m?.title || x.title || '', urgentAt: m?.urgent_at || null, expectedMin: x.expectedMin || m?.expected_min || null, quote: m?.kyu_quote || '' };
+      const it = { ...x, title: m?.title || x.title || '', urgentAt: m?.urgent_at || null, expectedMin: x.expectedMin || m?.expected_min || null, quote: m?.kyu_quote || '', origin: m?.origin ?? null };
       it.trace = traceOf(plan.changes, it, nowMs);
       it.stuck = !run && x.ageSec > PICKUP_RED_SEC;
       return it;
     });
-    const hd = held.filter((h) => h.hub === hub).map((h) => ({ ...h, trace: traceOf(plan.changes, h, nowMs) }));
+    const hd = held.filter((h) => h.hub === hub).map((h) => ({ ...h, isHeld: true, trace: traceOf(plan.changes, h, nowMs) }));
     return { hub, running: run, issued: iss, held: hd, avgMin: waitStats[hub]?.avgMin ?? null };
   };
   return [...HUBS, 'oke', 'unassigned'].map(mk);
@@ -118,11 +124,12 @@ const traceTxt = (t) => (t ? ` ${t.mark}${fmtHM(t.atMs)}` : '');
 const urgentTxt = (iso) => (iso ? ` !${fmtHM(iso)}` : '');
 const waitTxt = (w) => (w ? ` ⟵ ${w}` : '');
 
-function issuedChip(x, maxW) {
+function issuedChip(x, maxW, o) {
+  const tag = tagOf(o);
   const tail = `${x.ageSec != null ? ` ${Math.floor(x.ageSec / 60)}분` : ''}${urgentTxt(x.urgentAt)}${traceTxt(x.trace)}`;
-  const room = Math.min(24, maxW - displayWidth(x.id + tail) - 3);
+  const room = Math.min(24, maxW - displayWidth(x.id + tail + tag) - 4);
   const name = room >= 6 && x.title ? ` ${truncateWidth(x.title, room)}` : '';
-  return { t: `[${x.id}${name}${tail}]`, c: x.stuck || x.urgentAt ? C.red : C.yellow };
+  return { pre: '[', tag, tagC: TAG_C[o.origin], t: `[${tag} ${x.id}${name}${tail}]`, c: x.stuck || x.urgentAt ? C.red : C.yellow };
 }
 
 const MET_TXT = '풀림 — 발부할 차례';
@@ -163,11 +170,12 @@ function heldSummary(m) {
 }
 
 /** 오케 보유(발부 전) — 점선 테두리 ┊◌ … ┊. 기다리는 것은 줄이지 않는다. */
-function heldChip(x, maxW) {
+function heldChip(x, maxW, o) {
+  const tag = tagOf(o);
   const tail = `${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`;
   const wait = waitTxt(waitOf(x));
-  const room = Math.max(12, Math.min(34, maxW - displayWidth(wait + tail) - 5));
-  return { t: `┊◌ ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.urgent_at ? C.red : C.dim };
+  const room = Math.max(12, Math.min(34, maxW - displayWidth(wait + tail + tag) - 6));
+  return { pre: '┊◌ ', tag, tagC: TAG_C[o.origin], t: `┊◌ ${tag} ${truncateWidth(x.title, room)}${tail}${wait}┊`, c: x.urgent_at ? C.red : C.dim };
 }
 
 /** 칩을 폭 w 안에서 이어 붙이고 넘치면 다음 줄. 칩 하나가 한 줄보다 길면 그 칩만 줄바꿈. */
@@ -175,11 +183,14 @@ function flow(chips, w) {
   const lines = [];
   let cur = '';
   let curW = 0;
-  for (const { t, c } of chips) {
+  // 딱지만 제 색으로 — 폭은 글 그대로라 줄바꿈 계산에 영향이 없다
+  const draw = ({ t, c, pre, tag, tagC }) => (tag ? paint(pre, c) + paint(tag, tagC) + paint(t.slice(pre.length + tag.length), c) : paint(t, c));
+  for (const chip of chips) {
+    const { t, c } = chip;
     const cw = displayWidth(t);
     if (curW && curW + 1 + cw > w) { lines.push(cur); cur = ''; curW = 0; }
     if (cw > w) { lines.push(...wrapWidth(t, w).map((l) => paint(l, c))); continue; }
-    cur += (curW ? ' ' : '') + paint(t, c);
+    cur += (curW ? ' ' : '') + draw(chip);
     curW += (curW ? 1 : 0) + cw;
   }
   if (curW) lines.push(cur);
@@ -191,33 +202,35 @@ const BODY_X = 2 + LABEL_W + 2;    // 허브 줄 본문 시작 열
 const AVG_W = 8;                   // '평균대기'
 export const LABEL = { oke: '오케 직접', unassigned: '미배정' };
 
-function runCells(r, W, frame) {
-  const fixed = BODY_X + 6 + 1 + 10 + 13 + 6 + 18 + 2 * 6; // 칸 폭 합 + 칸 사이 2칸 × 6
+function runCells(r, W, frame, o) {
+  const fixed = BODY_X + 6 + 1 + TAG_W + 10 + 13 + 6 + 18 + 2 * 7; // 칸 폭 합 + 칸 사이 2칸 × 7
   const lv = elapsedLevel(r.elapsedMin, r.expectedMin);
   const time = `${padStartWidth(String(r.elapsedMin ?? '?'), 3)} / ${padStartWidth(String(r.expectedMin ?? '?'), 3)}분`;
   const tw = Math.max(10, W - 1 - fixed);
   const tr = traceTxt(r.trace);
   return row([
-    ['└ 지금', 6, { c: C.green }], [spinnerChar(frame), 1, { c: C.green }], [r.id, 10, { c: C.bold }],
+    ['└ 지금', 6, { c: C.green }], [spinnerChar(frame), 1, { c: C.green }], tagCell(o), [r.id, 10, { c: C.bold }],
     [`${truncateWidth(r.title, tw - displayWidth(tr))}${tr}`, tw],
     [time, 13, { right: true, c: lv && C[lv] }], [r.model, 6], [r.state, 18, { c: r.level && C[r.level] }],
   ], BODY_X);
 }
 
-function hubLines(h, W, frame, { full = false } = {}) {
+function hubLines(m, h, W, frame, { full = false } = {}) {
   const bodyW = W - 1 - BODY_X - 2 - AVG_W;
   const label = row([[LABEL[h.hub] || h.hub, LABEL_W, { c: C.bold }]]);
   const waiting = h.held.filter((x) => !x.met); // 풀린 것은 metLines 가 맨 위에 따로 보인다
   const held = full ? waiting : waiting.slice(0, HELD_MAX);
-  const chips = [...h.issued.map((x) => issuedChip(x, bodyW)), ...held.map((x) => heldChip(x, bodyW))];
+  const chips = [...h.issued.map((x) => issuedChip(x, bodyW, originFor(m, x))), ...held.map((x) => heldChip(x, bodyW, originFor(m, x)))];
   if (waiting.length > held.length) chips.push({ t: `+${waiting.length - held.length}`, c: C.dim });
+  if (h.hiddenN) chips.push({ t: `가림 ${h.hiddenN}`, c: C.dim });
   const body = chips.length ? flow(chips, bodyW) : [paint('—', C.dim)];
   const avg = HUBS.includes(h.hub) ? padStartWidth(h.avgMin != null ? fmtDuration(h.avgMin) : '-', AVG_W) : '';
   const out = body.map((b, i) => (i === 0
     ? `${label}  ${padEndWidth(b, bodyW)}  ${paint(avg, C.dim)}`
     : ' '.repeat(BODY_X) + b));
-  if (h.running) {
-    out.push(runCells(h.running, W, frame));
+  if (h.runHidden) out.push(`${' '.repeat(BODY_X)}${paint(`└ 지금 ${h.running.id} 하는 중 — 거르기로 가림`, C.dim)}`);
+  else if (h.running) {
+    out.push(runCells(h.running, W, frame, originFor(m, h.running)));
     if (h.running.reason) out.push(...para(`이유: ${h.running.reason}`, W, BODY_X + 2, h.running.level ? C[h.running.level] : C.dim));
   }
   if (h.issued.some((x) => x.stuck)) out.push(' '.repeat(BODY_X) + paint(`■ ${h.hub} 비어 있는데 ${PICKUP_RED_SEC}초 넘게 안 가져감 — 러너 확인`, C.red));
@@ -247,7 +260,19 @@ export function headCounts(m) {
   };
 }
 
-function headLines(m, W) {
+/** 거르기 상태 한 줄 — 꺼져 있으면 null. */
+const filterText = (f) => (f ? `${GROUPS[f]}만 보는 중 (출처를 모르는 것도 가림) — o 로 바꾸기` : null);
+
+/** 일감 N = 정규 a(…) · 파생 b(…). 못 센 것이 있으면 그것도 적는다. */
+function originLines(m, W, f) {
+  const n = headCounts(m);
+  const miss = [n.running.unknown.length && '도는 일감 모름', n.held.unknown.length && '오케 보유 모름'].filter(Boolean);
+  const c = countOrigins(taskOrigins(m));
+  return [...para(`일감 ${c.total}${miss.length ? '+?' : ''} = ${countsText(c)}${miss.length ? ` · ${miss.join(' · ')}` : ''}${f ? '' : ' — o 로 거르기'}`, W, 2),
+    ...(f ? para(filterText(f), W, 2, C.yellow) : [])];
+}
+
+function headLines(m, W, f = null) {
   const n = headCounts(m);
   const num = (x, c) => (x.unknown.length ? C.yellow : x.n ? c : C.dim);
   const parts = [
@@ -268,7 +293,7 @@ function headLines(m, W) {
   if (m.versionNote) lines.push(`  ${m.versionNote.trim()}`);
   // M1-1212-H: Air 메모리 한 줄 — 노랑 = 압박 warn · 스왑 0.5GB+ · 읽기 실패 / 빨강 = 압박 critical (사용량은 색에 영향 없음)
   if (m.mem) lines.push(paint(`  ${m.mem.text}`, m.mem.level === 'critical' ? C.red : m.mem.level === 'warn' ? C.yellow : C.dim));
-  return lines;
+  return [...lines, ...originLines(m, W, f)];
 }
 
 function basisLine(m) {
@@ -345,10 +370,10 @@ export function changesTag(m) {
 
 function changeLines(m, W) {
   const list = recentChanges(m);
-  const flex = W - 1 - 2 - 5 - 6 - 20 - 8;
+  const flex = W - 1 - 2 - 5 - 6 - TAG_W - 20 - 10;
   const iw = Math.floor(flex * 0.5);
   const out = list.slice(0, CHANGES_MAX).map((c) => row([
-    [fmtHM(c.at), 5, { c: C.dim }], [hubKo(c.hub), 6, { c: C.bold }], [itemName(m, c.item), iw], [moveText(c), 20, { c: C.cyan }],
+    [fmtHM(c.at), 5, { c: C.dim }], [hubKo(c.hub), 6, { c: C.bold }], tagCell(originOfChange(m, c)), [itemName(m, c.item), iw], [moveText(c), 20, { c: C.cyan }],
     [c.kyu_quote ? `"${c.kyu_quote}"` : '', flex - iw, { c: C.dim }],
   ]));
   if (list.length > CHANGES_MAX) out.push(paint(`  +${list.length - CHANGES_MAX}  (Enter 로 모두 보기)`, C.dim));
@@ -366,19 +391,21 @@ function archiveTitle(m) {
 }
 
 /** 첫 화면. sel = 선택한 섹션 key. H = 화면 높이(0 = 제한 없음) — 넘치면 CI 큐를 1줄로 접는다. */
-export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = '', notice = '' } = {}) {
+export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = '', notice = '', origin = null } = {}) {
+  const v = filterByOrigin(m, origin); // 허브 줄 · 바뀐 순서만 거른다. 건수는 언제나 전체(m)
   const build = (ciFolded) => {
     const ci = renderCiQueueLines({ ...m.ciData, spinnerFrame: frame, terminalWidth: W });
     if (m.ciUnknown) ci.splice(0, ci.length, '─ CI 큐 (모름) ', paint(`  GitHub 조회 실패로 대기열을 모름(${m.ciUnknown}) — r 로 새로`, C.yellow));
     const ciTitle = ci[0].replace(/\x1b\[[0-9;]*m/g, '').replace(/^─ /, '').replace(/ ─+$/, '');
-    const ch = changeLines(m, W);
-    const lines = [...headLines(m, W)];
+    const ch = changeLines(v, W);
+    const all = recentChanges(m).length;
+    const lines = [...headLines(m, W, origin)];
     const basis = padEndWidth(truncateWidth(basisLine(m), W - 1), W - 1);
     lines.push(sel === 'head' ? paint(basis, BAND) : paint(basis, C.dim));
     if (m.problems.length) lines.push(title(`문제 (${m.problems.length})`, W, sel === 'problems'), ...problemLines(m, W));
     lines.push(title(todoTitle(m), W, sel === 'todo'), ...todoLines(m, W));
-    lines.push(title(hubTitle(m), W, sel === 'hubs', '평균대기'), ...(m.hand ? [m.hand.hidden ? staleLine(m, '오케 보유') : heldSummary(m)] : []), ...metLines(m, W), ...m.hubs.flatMap((h) => hubLines(h, W, frame)));
-    lines.push(title(ch.length ? `바뀐 순서 (${recentChanges(m).length})${changesTag(m)}` : '바뀐 순서 (하루 안에 움직인 일감 없음)', W, sel === 'changes'), ...ch);
+    lines.push(title(hubTitle(m), W, sel === 'hubs', '평균대기'), ...(m.hand ? [m.hand.hidden ? staleLine(m, '오케 보유') : heldSummary(m)] : []), ...metLines(v, W), ...v.hubs.flatMap((h) => hubLines(v, h, W, frame)));
+    lines.push(title(all ? `바뀐 순서 (${origin ? `${recentChanges(v).length}/` : ''}${all})${changesTag(m)}` : '바뀐 순서 (하루 안에 움직인 일감 없음)', W, sel === 'changes'), ...ch);
     lines.push(title(ciTitle, W, sel === 'ci'), ...(ciFolded ? [] : ci.slice(1)));
     lines.push(title(archiveTitle(m), W, sel === 'archive'));
     if (notice) lines.push(paint(`  ${notice}`, C.green));
@@ -433,23 +460,27 @@ function todoDetail(m, W) {
   return out;
 }
 
-function hubsDetail(m, W, frame) {
-  const out = [title(`${hubTitle(m)} — 실행 순서 전부`, W, true), ...(m.hand ? [m.hand.hidden ? staleLine(m, '오케 보유') : heldSummary(m)] : [])];
+function hubsDetail(all, W, frame, f) {
+  const m = filterByOrigin(all, f);
+  const from = (x) => field('출처', originText(originFor(m, x)), W);
+  const out = [title(`${hubTitle(all)} — 실행 순서 전부`, W, true), ...originLines(all, W, f), ...para(TAG_LEGEND, W, 2, C.dim), ...(m.hand ? [m.hand.hidden ? staleLine(all, '오케 보유') : heldSummary(all)] : [])];
   const flex = W - 1 - 2 - 2 - 9 - 12 - 8 - 8;
   for (const h of m.hubs) {
     out.push('', paint(`  ${LABEL[h.hub] || h.hub}`, C.bold));
-    if (!h.running && !h.issued.length && !h.held.length) { out.push(paint('      비어 있음', C.dim)); continue; }
-    if (h.running) out.push(runCells(h.running, W, frame));
-    if (h.running?.simCase) out.push(...field('설계심', `케이스 ${h.running.simCase}`, W));
+    if (h.hiddenN) out.push(paint(`      거르기로 가림 ${h.hiddenN}`, C.dim));
+    if (h.runHidden) out.push(paint(`      └ 지금 ${h.running.id} 하는 중 — 거르기로 가림`, C.dim));
+    else if (!h.running && !h.issued.length && !h.held.length && !h.hiddenN) { out.push(paint('      비어 있음', C.dim)); continue; }
+    if (h.running && !h.runHidden) out.push(runCells(h.running, W, frame, originFor(m, h.running)), ...from(h.running));
+    if (h.running?.simCase && !h.runHidden) out.push(...field('설계심', `케이스 ${h.running.simCase}`, W));
     let n = 0;
     const line = (mark, id, name, exp, c) => row([[String(++n), 2, { right: true }], [mark, 9, { c }], [id, 12], [name, flex], [exp ? `${exp}분` : '?분', 8, { right: true, c: C.dim }]]);
     for (const x of h.issued) {
-      out.push(line('[ ]발부', x.id, `${x.title}${urgentTxt(x.urgentAt)}${traceTxt(x.trace)}`, x.expectedMin, x.stuck ? C.red : C.yellow));
+      out.push(line('[ ]발부', x.id, `${x.title}${urgentTxt(x.urgentAt)}${traceTxt(x.trace)}`, x.expectedMin, x.stuck ? C.red : C.yellow), ...from(x));
       if (x.simCase) out.push(...field('설계심', `케이스 ${x.simCase}`, W));
       if (x.quote) out.push(...field('Kyu 원문', `"${x.quote}"`, W));
     }
     for (const x of h.held) {
-      out.push(line('◌ 보유', x.id || '—', `${x.title}${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`, x.expected_min, C.cyan));
+      out.push(line('◌ 보유', x.id || '—', `${x.title}${urgentTxt(x.urgent_at)}${traceTxt(x.trace)}`, x.expected_min, C.cyan), ...from(x));
       if (x.waiting_for) out.push(...field('기다림', `⟵ ${x.waiting_for}`, W));
       if (x.cond && x.cond.state !== 'none') out.push(...field('지금', `${x.met ? `${metTxt(x)} · ` : ''}${x.cond.label}${x.cond.estimated ? ' (글에서 추정)' : ''}`, W, x.met ? C.green : ''));
       else if (x.met) out.push(...field('', MET_TXT, W, C.green));
@@ -469,17 +500,19 @@ export function changeGroups(m) {
   return { nameOf, groups: rebuildOrders(recentChanges(m), now, nameOf) };
 }
 
-function changesDetail(m, W) {
+function changesDetail(m, W, frame, f) {
   const list = recentChanges(m);
-  const out = [title(`바뀐 순서 (${list.length}) — 변경마다 전 / 후`, W, true)];
+  const out = [title(`바뀐 순서 (${list.length}) — 변경마다 전 / 후`, W, true), ...para(countsText(countOrigins(list.map((c) => originOfChange(m, c)))), W, 2), ...(f ? para(filterText(f), W, 2, C.yellow) : [])];
   if (!list.length) out.push('  하루 안에 움직인 일감 없음');
   const half = Math.floor((W - 1 - 2 - 6 - 3 - 8) / 2);
   const { nameOf, groups } = changeGroups(m);
   for (const g of groups) {
+    const shown = g.changes.filter((c) => !f || originOfChange(m, c).group === f);
+    if (!shown.length) continue;
     out.push('', paint(`  ${fmtHM(g.at)}`, C.bold));
-    const quotes = [...new Set(g.changes.map((c) => c.kyu_quote).filter(Boolean))];
+    const quotes = [...new Set(shown.map((c) => c.kyu_quote).filter(Boolean))];
     for (const q of quotes) out.push(...para(`Kyu "${q}"`, W, 4, C.dim));
-    for (const c of g.changes) out.push(...para(`${hubKo(c.hub)} · ${itemName(m, c.item)} · ${moveText(c)}`, W, 4, C.cyan));
+    for (const c of shown) out.push(...para(`${hubKo(c.hub)} · [${originText(originOfChange(m, c))}] · ${itemName(m, c.item)} · ${moveText(c)}`, W, 4, C.cyan));
     out.push(row([['', 6], ['', 3], ['전 순서', half, { c: C.dim }], ['후 순서', half, { c: C.dim }]]));
     const moved = new Set(g.changes.map(nameOf));
     for (const h of g.hubs) {
@@ -574,19 +607,21 @@ export function renderDetail(m, st, { W = 120, frame = 0 } = {}) {
   let cursorLine = null;
   if (st.view === 'req') lines = reqDetail(m, st.reqId, W);
   else if (st.sec === 'archive') ({ lines, cursorLine } = archiveDetail(m, W, st));
-  else lines = { head: headDetail, problems: problemsDetail, todo: todoDetail, hubs: hubsDetail, changes: changesDetail, ci: ciDetail }[st.sec](m, W, frame);
+  else lines = { head: headDetail, problems: problemsDetail, todo: todoDetail, hubs: hubsDetail, changes: changesDetail, ci: ciDetail }[st.sec](m, W, frame, st.origin);
   return { lines: lines.map((l) => truncateAnsiWidth(l, W - 1)), cursorLine };
 }
+
+const ORIGIN_SECS = new Set(['hubs', 'changes']); // 거르기가 먹는 상세 화면
 
 function detailHelp(st) {
   if (st.view === 'req') return 'p 먼저 꺼내 줘 · x 닫기 제안 · ↑↓ 넘기기 · Esc 뒤로 · q 종료';
   if (st.sec === 'archive') return '↑↓ 고르기 · ←→ 분류 · Enter 요구 상세 · p 먼저 꺼내 줘 · x 닫기 제안 · Esc 뒤로 · q 종료';
-  return '↑↓ 넘기기 · Esc 뒤로 · r 새로 · q 종료';
+  return `${ORIGIN_SECS.has(st.sec) ? 'o 정규/파생 거르기 · ' : ''}↑↓ 넘기기 · Esc 뒤로 · r 새로 · q 종료`;
 }
 
 /** 상태에 맞는 화면 줄. H>0 이면 높이에 맞춤(제목 줄은 고정 · 상세는 스크롤). */
 export function renderScreen(m, st, { W = 120, H = 0, frame = 0, footer = '' } = {}) {
-  if (st.view === 'main') return renderMain(m, { W, H, sel: st.sec, frame, footer, notice: st.notice });
+  if (st.view === 'main') return renderMain(m, { W, H, sel: st.sec, frame, footer, notice: st.notice, origin: st.origin });
   const { lines, cursorLine } = renderDetail(m, st, { W, frame });
   const tail = [...(st.notice ? [paint(`  ${st.notice}`, C.green)] : []), paint(`  ${detailHelp(st)}`, C.dim)];
   if (!(H > 0)) return [...lines, ...tail];
@@ -600,7 +635,7 @@ export function renderScreen(m, st, { W = 120, H = 0, frame = 0, footer = '' } =
 
 // ── 키 ───────────────────────────────────────────────────────────────────────
 
-export const initialState = () => ({ view: 'main', sec: 'todo', scroll: 0, row: 0, tab: 0, reqId: null, notice: '' });
+export const initialState = () => ({ view: 'main', sec: 'todo', scroll: 0, row: 0, tab: 0, reqId: null, notice: '', origin: null });
 
 const UP = new Set(['\x1b[A', '\x1bOA', 'k']);
 const DOWN = new Set(['\x1b[B', '\x1bOB', 'j']);
@@ -619,6 +654,7 @@ export function applyKey(st, key, m) {
   const go = (patch, action = 'render', extra = {}) => ({ state: { ...st, notice: '', ...patch }, action, ...extra });
   if (key === 'q' || key === 'Q' || key === '\x03') return go({}, 'quit');
   if (key === 'r' || key === 'R') return go({}, 'refresh');
+  if ((key === 'o' || key === 'O') && (st.view === 'main' || (st.view === 'detail' && ORIGIN_SECS.has(st.sec)))) return go({ origin: FILTERS[(FILTERS.indexOf(st.origin ?? null) + 1) % FILTERS.length], scroll: 0 });
 
   if (st.view === 'main') {
     const secs = visibleSections(m);

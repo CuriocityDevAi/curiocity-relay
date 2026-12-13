@@ -93,7 +93,7 @@ describe('분류 (C1)', () => {
     assert.deepEqual(Object.values(CATEGORY), ['설계심', 'Anchor', '고객 화면', '서버', '도구']);
   });
   it('큐 파일 머리: 분류 · 쉬운 제목 · 목적 · 원문 · 예상 · 상한', () => {
-    assert.deepEqual(parseQueueText(QUEUE), { declared: '고객 화면', simCase: null, title: '쉬운 제목', purpose: '폰에서 본다.\n둘째 줄.', quote: 'Kyu 12-13 "찾기 기능이야"', expectedMin: 45, limitMin: 50, repoLine: '- 리포 = **relay 만**' });
+    assert.deepEqual(parseQueueText(QUEUE), { declared: '고객 화면', origin: null, simCase: null, title: '쉬운 제목', purpose: '폰에서 본다.\n둘째 줄.', quote: 'Kyu 12-13 "찾기 기능이야"', expectedMin: 45, limitMin: 50, repoLine: '- 리포 = **relay 만**' });
     assert.equal(parseQueueText(null), null); assert.deepEqual([parseQueueText('M2\n글').title, parseQueueText('M2\n글').limitMin], [null, null]);
   });
 });

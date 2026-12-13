@@ -53,6 +53,7 @@ export function parseQueueText(text) {
   const end = rest.findIndex((l) => /^#{1,6}\s|^\[[A-Z]+\]/.test(l));
   return {
     declared: field('분류'),
+    origin: field('출처'), // 적힌 글 그대로 — 못 읽는 값과 없는 것을 가르려고 (읽기 = origin.mjs normOrigin)
     simCase: simCaseOf(field('설계심 케이스')),
     title: lines.find((l) => /^# \S/.test(l))?.slice(2).trim() || null,
     purpose: (end < 0 ? rest : rest.slice(0, end)).join('\n').trim() || null,
