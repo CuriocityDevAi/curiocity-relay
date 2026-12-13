@@ -9,6 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { waitLog } from './wait-log.mjs';
 
 const SERVE_MJS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'serve.mjs');
 const freePort = () => new Promise((resolve) => {
@@ -27,11 +28,7 @@ describe('serve.mjs · 깨진 주소 (M1-1213-AK)', () => {
     req.on('error', reject);
     req.end(body);
   });
-  // 로그는 다른 길(stderr 파이프)로 와서 500 응답보다 늦을 수 있다. 올 때까지 기다리고, 끝내 안 오면 빨강.
-  const logged = async (re) => {
-    for (const until = Date.now() + 5000; !re.test(log) && Date.now() < until;) await new Promise((r) => setTimeout(r, 10));
-    assert.match(log, re);
-  };
+  const logged = (re) => waitLog(() => log, re);
   const stillUp = async () => assert.equal((await send('/')).status, 200);
 
   before(async () => {
