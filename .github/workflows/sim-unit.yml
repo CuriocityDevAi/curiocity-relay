@@ -1,0 +1,37 @@
+# M0-1214-D · 설계심(sim/) 단위 시험 전체를 PR 과 main push 마다 돌린다.
+# 대상: sim/**/*.test.mjs (node_modules 제외 · sim/package.json 의 test:unit).
+# 제외: 브라우저나 npm 설치가 필요한 *.spec.* 와 *.test.js.
+
+name: sim-unit
+
+on:
+  # branches 를 걸지 않는다: 바탕이 main 이 아닌 쌓은 PR 도 돌아야 한다(#296 이 그래서 안 돌았다).
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# main 은 push 가 잦다. 도는 것을 취소하면 끝까지 도는 것이 없어질 수 있어 PR 만 취소한다.
+concurrency:
+  group: sim-unit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sim-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: 설계심 단위 시험 전체
+        working-directory: sim
+        run: npm run test:unit
