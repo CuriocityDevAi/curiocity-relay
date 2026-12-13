@@ -1,7 +1,7 @@
 {
   "id": "M2-1213-AO",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-12-13T16:36:06.188Z",
-  "note": "runner-v8.11.13 · cmux-split · model=opus · source=queue-line · expected_min=50 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1213-AO.log"
+  "state": "done",
+  "at": "2026-12-13T17:00:39.939Z",
+  "note": "runner-v8.11.13 cmux-split · 리포트 확인 m2/M2-1213-AO-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1213-AO.log · report_src=isolated"
 }
