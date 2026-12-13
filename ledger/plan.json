@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T22:50:00+07:00",
+ "updated_at": "2026-12-13T23:05:00+07:00",
  "basis": {
   "text": "19:48 틱 — **머지 3건**: relay #277(명령 정리 · cmds · air status · c040c65 · M0-1213-Z APPROVE) · #279(설계심 D4 답 올리는 명령 · 58f6e8b · M2-1213-AG APPROVE) · #281(설계심 D7a 목록 지우기 · 614dd72 · M3-1213-W APPROVE). 발부: M3-1213-X(D7b 목록 고치기 + D7a nit) · M0-1213-AB(D4 번호 검사 뒤처리). Kyu 에게 맥북프로 설치 1단계(미리 보기) 안내. 19:32 틱 — **relay #280 머지(설계심 D13 · R0-1213-AT APPROVE)**. 설계심 묶음 B 셋 모두 착지: D5 응답 화면(#282 · M0-1213-AA) → 리뷰 R0-1213-AV · D7a 목록 지우기(#281 · M2-1213-AF) → 리뷰 M3-1213-W · D2 오답지 재료(#283 · M3-1213-V) → 리뷰 R0-1213-AU. #579 옛 시험 맞춤 착지(M1-1213-AD · head 95d1cc1 · 정상 손님이 막힌 것 없음 · 기대값 안 바꿈) → 3번째 리뷰 R0-1213-AW(서버에 직접 요청해야 하는 길은 blocker 아님 · 남은 길 표로). M0 = #277 재확인 중. 19:16 틱 — relay #274 재리뷰 CHANGES(R0-1213-AS · 앞 blocker 2개 닫힘 · 새 blocker: 내보낸 파일에 CI 큐 · 바뀐 순서 · 보관함이 없음 = Kyu '가감하지 않고 그대로'와 다름 · #275",
   "kyu_quote": "응 빨간색 변하는거 넣어줘 그리고 각 항목을 눌렀을때 자세히 상세화면 보여주고 스와이프 하면 전 화면으로 가는 기능이 있어야해",
@@ -24,27 +24,27 @@
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M3-1213-ZA(#284 두 번째 고침)"
+   "after": "M0-1213-AJ 세 번째 리뷰(relay #284)"
   },
   {
    "title": "설계심 2차 D9 — 옛 탭 없애기",
    "hub": "m3",
    "order": 2,
-   "waiting_for": "D8(M2-1213-AM · 발부됨)이 머지되면",
+   "waiting_for": "D8(PR #291)이 머지되면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "M2-1213-AM(D8 제안 쌓기)"
+   "after": "M3-1213-ZB 리뷰(relay #291 D8)"
   },
   {
    "title": "설계심 2차 D10 — 합치기",
    "hub": "m2",
    "order": 2,
-   "waiting_for": "D8(M2-1213-AM · 발부됨)이 머지되면",
+   "waiting_for": "D8(PR #291)이 머지되면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "M2-1213-AM(D8 제안 쌓기)"
+   "after": "M3-1213-ZB 리뷰(relay #291 D8)"
   },
   {
    "title": "tower 내보내는 파일을 바뀔 때만 runner-status 가지에 올리기 → 폰 화면이 그 파일을 읽게",
@@ -212,17 +212,17 @@
    "title": "relay #284 머지(재생기: 고치기 전 코드로도 걷기)",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "재리뷰에서 두 번째로 되돌아옴(고쳤는데 빨강) — M3-1213-ZA 가 고치고 재리뷰 APPROVE 면 · 세 번째면 Kyu 에게",
+   "waiting_for": "M3-1213-ZA 가 두 번째 blocker 를 닫음 — M0-1213-AJ 리뷰 APPROVE 면 · 또 CHANGES 면 Kyu 에게",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M3-1213-ZA(#284 두 번째 고침)"
+   "after": "M0-1213-AJ 세 번째 리뷰(relay #284)"
   },
   {
    "title": "storeport #582 머지(손님 화면 Earn 카드 숨김 · 5초 유지)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "리뷰 APPROVE — #582 의 실패는 밤 10시 정각을 걸친 시험(흔들림 · #583 이 고치는 바로 그 문제) · R0 가 다시 돌림 → 초록이면 머지",
+   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:00 에 12분째) · 초록이면 머지 · #583 은 그 뒤 차례",
    "req_ids": [],
    "kyu_quote": "5. 가(카드를 숨긴다)",
    "wait_kind": "task",
@@ -242,7 +242,7 @@
    "title": "storeport #583 머지(마감 직전 결제 손님 여유)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "리뷰 APPROVE — #582 의 실패는 밤 10시 정각을 걸친 시험(흔들림 · #583 이 고치는 바로 그 문제) · R0 가 다시 돌림 → 초록이면 머지",
+   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:00 에 12분째) · 초록이면 머지 · #583 은 그 뒤 차례",
    "req_ids": [],
    "kyu_quote": "6. 여유를 준다",
    "wait_kind": "task",
@@ -256,17 +256,7 @@
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M3-1213-ZA(#284 두 번째 고침)"
-  },
-  {
-   "title": "relay #287 머지(설계심 케이스를 주소로 열기)",
-   "hub": "oke",
-   "order": 1,
-   "waiting_for": "M1-1213-AI APPROVE — base 를 main 으로 바꾸고 main 을 합침(22:50) · 체크 초록이면 머지",
-   "req_ids": [],
-   "kyu_quote": "그걸 누르면 설계심에 저장된 테스트케이스가 보이도록 연동되었으면 좋겠어",
-   "wait_kind": "task",
-   "after": "#287 체크 초록"
+   "after": "M0-1213-AJ 세 번째 리뷰(relay #284)"
   },
   {
    "title": "storeport #584 머지(떠난 주문은 다시 띄워도 PIN) → relay #293(명세서)",
@@ -277,16 +267,6 @@
    "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음",
    "wait_kind": "task",
    "after": "R0-1213-BC 리뷰(storeport #584)"
-  },
-  {
-   "title": "relay #292 머지(hub live) → Kyu 가 맥북프로 · Air 에서 설치 줄 한 번 더",
-   "hub": "oke",
-   "order": 2,
-   "waiting_for": "M0-1213-AI 리뷰 APPROVE 면",
-   "req_ids": [],
-   "kyu_quote": "3. 응",
-   "wait_kind": "task",
-   "after": "M0-1213-AI 리뷰(relay #292)"
   },
   {
    "title": "예약 주문: 잔금 받을 때 손님 화면에 다시 뜨게 + 떠 있는 동안 10분 · 다른 날 규칙 없이 PIN 없이 할지",
@@ -307,54 +287,39 @@
    "kyu_quote": "",
    "wait_kind": "task",
    "after": "R0-1213-BC 리뷰(storeport #584)"
+  },
+  {
+   "title": "relay #291 머지(설계심 D8 제안 쌓기)",
+   "hub": "oke",
+   "order": 1,
+   "waiting_for": "M3-1213-ZB 리뷰 APPROVE 면",
+   "req_ids": [],
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "wait_kind": "task",
+   "after": "M3-1213-ZB 리뷰(relay #291 D8)"
+  },
+  {
+   "title": "relay #294 머지(설계심 서버가 깨진 주소에 꺼지지 않게)",
+   "hub": "oke",
+   "order": 2,
+   "waiting_for": "R0 가 비면 리뷰(R0-1213-BC 뒤)",
+   "req_ids": [],
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "wait_kind": "task",
+   "after": "R0 리뷰(relay #294)"
+  },
+  {
+   "title": "맥북프로 · Air 에서 설치 줄을 한 번 더 돌려 hub live 넣기",
+   "hub": "unassigned",
+   "order": 3,
+   "waiting_for": "Kyu 가 노트북을 열 때(relay #292 는 23:05 에 머지됨)",
+   "req_ids": [],
+   "kyu_quote": "3. 응",
+   "wait_kind": "kyu",
+   "after": "Kyu: 설치 줄 한 번 더"
   }
  ],
  "changes": [
-  {
-   "at": "2026-12-13T19:55:00+07:00",
-   "hub": "m3",
-   "item": "M3-1213-X",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T19:55:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-AB",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T20:10:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-AC · relay #284 리뷰 — 설계심 D3 뒤처리",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T20:10:00+07:00",
-   "hub": "m2",
-   "item": "M2-1213-AI · relay #285 리뷰 — 설계심 D4 뒤처리",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T20:10:00+07:00",
-   "hub": "m1",
-   "item": "M1-1213-AF · relay #274 재리뷰 — tower 내보내는 파일",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
   {
    "at": "2026-12-13T20:35:00+07:00",
    "hub": "oke",
@@ -669,6 +634,56 @@
    "to": "발부",
    "kind": "dispatch",
    "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #287 머지(설계심 케이스를 주소로 열기)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "그걸 누르면 설계심에 저장된 테스트케이스가 보이도록 연동되었으면 좋겠어",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #292 머지(끼어들기 명령 hub live)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "3. 응",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "m1",
+   "item": "M1-1213-AL · tower 에 일감 출처(정규/파생) 표시",
+   "from": "새로",
+   "to": "바로 발부",
+   "kind": "new",
+   "kyu_quote": "정규 : 사용자 요구 / 리뷰 · 파생 : 재작업 / 오케판단 이건 어때?",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AJ · relay #284 세 번째 리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "m3",
+   "item": "M3-1213-ZB · relay #291 리뷰 — 설계심 D8",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "origin": "review"
   }
  ],
  "kyu_todo": [
@@ -743,6 +758,15 @@
    "how": "가(잔금 때 다시 뜨게 + 떠 있으면 10분 · 날짜 상관없이 PIN 없이 · 권장) / 나(다시 뜨게만 · 10분 규칙 유지) / 다(지금 그대로)",
    "req_ids": [],
    "kyu_quote": "2. 가"
+  },
+  {
+   "kind": "실기",
+   "title": "맥북프로에서 설치 줄을 한 번 더 돌려 hub live m1 넣기",
+   "what": "끼어들기 명령 hub live 가 relay #292 로 머지됨(23:05). 설치 줄을 한 번 더 돌려야 생긴다.",
+   "status": "지금 가능(급하지 않음)",
+   "how": "맥북프로 터미널: curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh → cmds 로 hub live 줄 확인",
+   "req_ids": [],
+   "kyu_quote": "3. 응"
   }
  ],
  "next": [
