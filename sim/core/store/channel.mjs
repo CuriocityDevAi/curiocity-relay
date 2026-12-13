@@ -694,7 +694,8 @@ function readTrace(abs) {
  * 실패로 종료한 경로를 fails/<FC-id>/ 에 저장한다 (정답지 paths/ 는 건드리지 않는다).
  * 아직 안 보낸 말풍선도 bubbles/ 에 같이 넣어 커밋 1건으로 올린다.
  *
- * @param {{ caseJson:object, traceSteps:object[], bubbles:{ entry:object, record?:object, files?:object[] }[] }} opts
+ * @param {{ caseJson:object, traceSteps:object[], bubbles:{ entry:object, record?:object, files?:object[], photo?:string|null }[] }} opts
+ *   photo = 말풍선을 단 순간의 사진 파일 → fails/<FC-id>/<말풍선>.webp 로 옮기고 entry.photo 에 그 이름을 적는다 (없으면 null)
  *   entry = case.json 에 들어갈 말풍선 · record 가 있으면 새 말풍선이라 bubbles/ 에도 저장하고 그 id 를 entry.id 로 쓴다
  * @returns {Promise<{case_id:string|null, pushed:boolean, error?:string}>}
  */
@@ -703,19 +704,37 @@ export async function saveFailure({ caseJson, traceSteps, bubbles }) {
     if (!(await ensureClone())) return { case_id: null, pushed: false, error: 'clone failed' };
     const case_id = makeBubbleId().replace(/^BB-/, 'FC-');
     const entries = [];
-    for (const { entry, record, files } of bubbles) {
-      const id = record ? await writeBubble({ ...record, ...(entry.kind === 'tool' ? {} : { fail_case_id: case_id }) }, files) : entry.id;
-      if (entry.kind !== 'tool') entries.push({ ...entry, id }); // 설계심 도구 문제는 제품 실패 케이스에 넣지 않는다
-    }
     const relDir = path.join(failsSubdir(), case_id);
     fs.mkdirSync(path.join(CHANNEL_DIR, relDir), { recursive: true });
+    for (const { entry, record, files, photo } of bubbles) {
+      const id = record ? await writeBubble({ ...record, ...(entry.kind === 'tool' ? {} : { fail_case_id: case_id }) }, files) : entry.id;
+      if (entry.kind === 'tool') continue; // 설계심 도구 문제는 제품 실패 케이스에 넣지 않는다
+      entries.push({ ...entry, id, photo: copyPhoto(photo, relDir, id) });
+    }
     fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'case.json'), JSON.stringify({ id: case_id, ...caseJson, bubbles: entries }, null, 2));
     fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'trace.jsonl'), traceSteps.map((s) => JSON.stringify(s) + '\n').join(''));
-    await git(['add', relDir], CHANNEL_DIR);
+    await git(['add', '-f', relDir], CHANNEL_DIR); // 사진은 무시 목록에 걸릴 수 있다
     const done = await commitAndPush(`fail: ${case_id} 말풍선 ${entries.length}`);
     return { case_id: done.error === 'commit failed' ? null : case_id, ...done };
   });
 }
+
+// 사진을 못 옮겨도 케이스는 저장한다.
+function copyPhoto(from, relDir, id) {
+  if (!from || !SAFE_ID.test(id ?? '')) return null;
+  try { fs.copyFileSync(from, path.join(CHANNEL_DIR, relDir, id + '.webp')); return id + '.webp'; } catch { return null; }
+}
+
+// 실패 케이스를 다시 걸을 수 없는 이유 — replay/fail-case.mjs 가 걷지 않는 것과 같은 말로.
+function caseGaps(meta, id) {
+  if (!meta.replay) return ['시작 상태를 저장하지 않은 옛 기록 — 다시 걷고 실패로 저장해야 함'];
+  const steps = readTrace(path.join(CHANNEL_DIR, failsSubdir(), id, 'trace.jsonl'));
+  const gaps = replayGaps({ replay: meta.replay, steps });
+  if (meta.replay.seed?.dev_db_copy) gaps.push('개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음');
+  if (steps.some((s) => s.private === 'pin')) gaps.push('PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음');
+  return gaps;
+}
+const REVERTED = '승인했다가 실패로 되돌린 옛 기록이라 말풍선의 정답이 없음 — 다시 걷고 실패로 저장해야 함';
 
 /** 정답지(approved)와 오답지(failed) 목록 — 최신순 · 네트워크 안 씀. */
 export function listPaths() {
@@ -733,12 +752,12 @@ export function listPaths() {
       id, kind: 'path', at: (bad && p.failed_at) || p.approved_at, flow: p.flow ?? null, name: p.name ?? id, steps: p.step_count ?? null,
       bubbles: (p.bubble_ids ?? []).filter((b) => bubbles.some((x) => x.id === b)).length,
       state: bad ? p.fail_state ?? 'sent' : 'approved',
-      ...(bad ? {} : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(CHANNEL_DIR, pathsSubdir(), id, 'trace.jsonl')) : [] }) }),
+      ...(bad ? { replay_gaps: [REVERTED] } : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(CHANNEL_DIR, pathsSubdir(), id, 'trace.jsonl')) : [] }) }),
     });
   }
   for (const id of dirs(failsSubdir())) {
     const c = readJson(path.join(CHANNEL_DIR, failsSubdir(), id, 'case.json'));
-    if (c) failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent' });
+    if (c) failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent', replay_gaps: caseGaps(c, id) });
   }
   const newest = (a, b) => String(b.at).localeCompare(String(a.at));
   return { approved: approved.sort(newest), failed: failed.sort(newest) };
