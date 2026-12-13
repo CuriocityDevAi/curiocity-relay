@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T23:20:00+07:00",
+ "updated_at": "2026-12-13T23:40:00+07:00",
  "basis": {
   "text": "19:48 틱 — **머지 3건**: relay #277(명령 정리 · cmds · air status · c040c65 · M0-1213-Z APPROVE) · #279(설계심 D4 답 올리는 명령 · 58f6e8b · M2-1213-AG APPROVE) · #281(설계심 D7a 목록 지우기 · 614dd72 · M3-1213-W APPROVE). 발부: M3-1213-X(D7b 목록 고치기 + D7a nit) · M0-1213-AB(D4 번호 검사 뒤처리). Kyu 에게 맥북프로 설치 1단계(미리 보기) 안내. 19:32 틱 — **relay #280 머지(설계심 D13 · R0-1213-AT APPROVE)**. 설계심 묶음 B 셋 모두 착지: D5 응답 화면(#282 · M0-1213-AA) → 리뷰 R0-1213-AV · D7a 목록 지우기(#281 · M2-1213-AF) → 리뷰 M3-1213-W · D2 오답지 재료(#283 · M3-1213-V) → 리뷰 R0-1213-AU. #579 옛 시험 맞춤 착지(M1-1213-AD · head 95d1cc1 · 정상 손님이 막힌 것 없음 · 기대값 안 바꿈) → 3번째 리뷰 R0-1213-AW(서버에 직접 요청해야 하는 길은 blocker 아님 · 남은 길 표로). M0 = #277 재확인 중. 19:16 틱 — relay #274 재리뷰 CHANGES(R0-1213-AS · 앞 blocker 2개 닫힘 · 새 blocker: 내보낸 파일에 CI 큐 · 바뀐 순서 · 보관함이 없음 = Kyu '가감하지 않고 그대로'와 다름 · #275",
   "kyu_quote": "응 빨간색 변하는거 넣어줘 그리고 각 항목을 눌렀을때 자세히 상세화면 보여주고 스와이프 하면 전 화면으로 가는 기능이 있어야해",
@@ -17,14 +17,14 @@
    "after": "12-14 07:00 WIB 또는 '감시 꺼'"
   },
   {
-   "title": "설계심 첫 답 올리기 — Kyu 가 응답 화면을 볼 수 있게",
+   "title": "설계심 응답 화면 첫 시험 — Kyu 가 새로 걸어 \"틀렸다\"를 보내면 오케가 답을 올림",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "#284 머지 → 답 올리는 쪽(D4)이 고쳐짐/재현 안 됨 판정을 옮기게 고침 → 첫 답",
+   "waiting_for": "M2-1213-AO · #289 가 머지되면 Kyu 에게 순서를 안내(옛 실패 기록은 재생 재료가 없어 새로 걸어야 함)",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M0-1213-AJ 세 번째 리뷰(relay #284)"
+   "after": "M2-1213-AO(답과 응답 화면에 판정 싣기)"
   },
   {
    "title": "설계심 2차 D9 — 옛 탭 없애기",
@@ -209,54 +209,14 @@
    "after": "Kyu 가 Air 앞에 있을 때"
   },
   {
-   "title": "relay #284 머지(재생기: 고치기 전 코드로도 걷기)",
-   "hub": "oke",
-   "order": 1,
-   "waiting_for": "M3-1213-ZA 가 두 번째 blocker 를 닫음 — M0-1213-AJ 리뷰 APPROVE 면 · 또 CHANGES 면 Kyu 에게",
-   "req_ids": [],
-   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
-   "wait_kind": "task",
-   "after": "M0-1213-AJ 세 번째 리뷰(relay #284)"
-  },
-  {
-   "title": "storeport #582 머지(손님 화면 Earn 카드 숨김 · 5초 유지)",
-   "hub": "oke",
-   "order": 2,
-   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:17 에 32분째) · 초록이면 머지 · #583 은 그 뒤 차례",
-   "req_ids": [],
-   "kyu_quote": "5. 가(카드를 숨긴다)",
-   "wait_kind": "task",
-   "after": "storeport 무거운 CI(다시 돌림)"
-  },
-  {
    "title": "relay #289 머지(설계심 D6 ✓ 승격)",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "리뷰 CHANGES(✓ 가 앞 단계 값까지 바꿈 · #287 과 합치면 경로 목록 안 열림) — M2-1213-AN 이 고치고 재리뷰 APPROVE 면",
+   "waiting_for": "M2-1213-AN 이 blocker 2개 닫음 — 리뷰어 둘(R0 · M1)이 APPROVE 면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "M2-1213-AN(#289 blocker 2개)"
-  },
-  {
-   "title": "storeport #583 머지(마감 직전 결제 손님 여유)",
-   "hub": "oke",
-   "order": 2,
-   "waiting_for": "리뷰 APPROVE — #582 의 무거운 검사를 다시 돌리는 중(23:17 에 32분째) · 초록이면 머지 · #583 은 그 뒤 차례",
-   "req_ids": [],
-   "kyu_quote": "6. 여유를 준다",
-   "wait_kind": "task",
-   "after": "storeport 무거운 CI(다시 돌림)"
-  },
-  {
-   "title": "답 올리는 쪽(D4)과 응답 화면(D5)이 고쳐짐/재현 안 됨/사람이 봐야 함 판정을 보여 주게",
-   "hub": "m0",
-   "order": 1,
-   "waiting_for": "relay #284 가 머지되면",
-   "req_ids": [],
-   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
-   "wait_kind": "task",
-   "after": "M0-1213-AJ 세 번째 리뷰(relay #284)"
+   "after": "R0-1213-BE + M1-1213-AN 재리뷰(relay #289)"
   },
   {
    "title": "storeport #584 머지(떠난 주문은 다시 띄워도 PIN) → relay #293(명세서)",
@@ -302,11 +262,11 @@
    "title": "relay #294 머지(설계심 서버가 깨진 주소에 꺼지지 않게)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "R0-1213-BD 리뷰 APPROVE 면",
+   "waiting_for": "리뷰 CHANGES(오류 로그에 파일 경로가 통째로) — M1-1213-AM 이 고치고 재리뷰 APPROVE 면",
    "req_ids": [],
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
    "wait_kind": "task",
-   "after": "R0-1213-BD 리뷰(relay #294)"
+   "after": "M1-1213-AM(#294 로그 경로 가리기)"
   },
   {
    "title": "맥북프로 · Air 에서 설치 줄을 한 번 더 돌려 hub live 넣기",
@@ -317,18 +277,19 @@
    "kyu_quote": "3. 응",
    "wait_kind": "kyu",
    "after": "Kyu: 설치 줄 한 번 더"
+  },
+  {
+   "title": "relay #295 머지(컴퓨터 tower 에 정규/파생 표시)",
+   "hub": "oke",
+   "order": 2,
+   "waiting_for": "R0-1213-BF 리뷰 APPROVE 면",
+   "req_ids": [],
+   "kyu_quote": "정규 : 사용자 요구 / 리뷰 · 파생 : 재작업 / 오케판단 이건 어때?",
+   "wait_kind": "task",
+   "after": "R0-1213-BF 리뷰(relay #295)"
   }
  ],
  "changes": [
-  {
-   "at": "2026-12-13T20:35:00+07:00",
-   "hub": "oke",
-   "item": "relay #283 머지(설계심 D2 오답지 재료)",
-   "from": "리뷰",
-   "to": "머지됨",
-   "kind": "up",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
   {
    "at": "2026-12-13T20:35:00+07:00",
    "hub": "oke",
@@ -429,15 +390,6 @@
    "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
   },
   {
-   "at": "2026-12-13T21:05:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AX · relay #288 리뷰 — tower 내보내기 새 칸",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지."
-  },
-  {
    "at": "2026-12-13T21:20:00+07:00",
    "hub": "oke",
    "item": "relay #288 머지(tower 내보내기 새 칸)",
@@ -456,15 +408,6 @@
    "kyu_quote": "5. 가(카드를 숨긴다)"
   },
   {
-   "at": "2026-12-13T21:20:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AY · fork #361 리뷰",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
    "at": "2026-12-13T21:35:00+07:00",
    "hub": "oke",
    "item": "fork #361 머지(POS 좁은 화면 버튼 줄 · 번호 없는 옛 주문 표기)",
@@ -480,42 +423,6 @@
    "from": "보유(빈 허브 대기)",
    "to": "발부",
    "kind": "up",
-   "kyu_quote": "6. 여유를 준다"
-  },
-  {
-   "at": "2026-12-13T21:35:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AZ · storeport #582 리뷰",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T21:50:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-AG · relay #284 재리뷰",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T21:50:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-BA · relay #289 리뷰 — 설계심 D6",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
-   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
-  },
-  {
-   "at": "2026-12-13T21:50:00+07:00",
-   "hub": "m2",
-   "item": "M2-1213-AL · storeport #583 리뷰",
-   "from": "대기",
-   "to": "발부",
-   "kind": "dispatch",
    "kyu_quote": "6. 여유를 준다"
   },
   {
@@ -681,6 +588,76 @@
    "at": "2026-12-13T23:20:00+07:00",
    "hub": "r0",
    "item": "R0-1213-BD · relay #294 리뷰(설계심 서버 깨진 주소)",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "",
+   "origin": "review"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "oke",
+   "item": "relay #284 머지(재생기: 고쳐짐/재현 안 됨/안 고쳐짐 판정 · 세 번째 리뷰 통과)",
+   "from": "재리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "oke",
+   "item": "storeport #582 머지(손님 화면 Earn 카드 숨김 · 5초 유지)",
+   "from": "무거운 CI",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "5. 가(카드를 숨긴다)",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "oke",
+   "item": "storeport #583 머지(마감 직전 결제 손님 여유)",
+   "from": "무거운 CI",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "6. 여유를 준다",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "m2",
+   "item": "M2-1213-AO · 답과 응답 화면에 재생기 판정 싣기(Kyu 첫 시험 앞의 마지막 일감)",
+   "from": "보유(#284 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "m1",
+   "item": "M1-1213-AM · relay #294 로그 경로 가리기",
+   "from": "리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BE + M1-1213-AN · relay #289 재리뷰(리뷰어 둘)",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "어려운 작업은 오푸스나 패이블을 사용시켜도 될듯 해",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-13T23:40:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BF · relay #295 리뷰(tower 출처)",
    "from": "대기",
    "to": "발부",
    "kind": "dispatch",
