@@ -1,7 +1,7 @@
 {
   "id": "M3-1213-ZB",
   "hub": "m3",
-  "state": "started",
-  "at": "2026-12-13T16:03:55.255Z",
-  "note": "runner-v8.11.13 · cmux-split · model=opus · source=queue-line · expected_min=35 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1213-ZB.log"
+  "state": "done",
+  "at": "2026-12-13T16:41:05.827Z",
+  "note": "runner-v8.11.13 cmux-split · 리포트 확인 m3/M3-1213-ZB-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1213-ZB.log · report_src=isolated"
 }
