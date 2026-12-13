@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T21:35:00+07:00",
+ "updated_at": "2026-12-13T21:50:00+07:00",
  "basis": {
   "text": "19:48 틱 — **머지 3건**: relay #277(명령 정리 · cmds · air status · c040c65 · M0-1213-Z APPROVE) · #279(설계심 D4 답 올리는 명령 · 58f6e8b · M2-1213-AG APPROVE) · #281(설계심 D7a 목록 지우기 · 614dd72 · M3-1213-W APPROVE). 발부: M3-1213-X(D7b 목록 고치기 + D7a nit) · M0-1213-AB(D4 번호 검사 뒤처리). Kyu 에게 맥북프로 설치 1단계(미리 보기) 안내. 19:32 틱 — **relay #280 머지(설계심 D13 · R0-1213-AT APPROVE)**. 설계심 묶음 B 셋 모두 착지: D5 응답 화면(#282 · M0-1213-AA) → 리뷰 R0-1213-AV · D7a 목록 지우기(#281 · M2-1213-AF) → 리뷰 M3-1213-W · D2 오답지 재료(#283 · M3-1213-V) → 리뷰 R0-1213-AU. #579 옛 시험 맞춤 착지(M1-1213-AD · head 95d1cc1 · 정상 손님이 막힌 것 없음 · 기대값 안 바꿈) → 3번째 리뷰 R0-1213-AW(서버에 직접 요청해야 하는 길은 blocker 아님 · 남은 길 표로). M0 = #277 재확인 중. 19:16 틱 — relay #274 재리뷰 CHANGES(R0-1213-AS · 앞 blocker 2개 닫힘 · 새 blocker: 내보낸 파일에 CI 큐 · 바뀐 순서 · 보관함이 없음 = Kyu '가감하지 않고 그대로'와 다름 · #275",
   "kyu_quote": "응 빨간색 변하는거 넣어줘 그리고 각 항목을 눌렀을때 자세히 상세화면 보여주고 스와이프 하면 전 화면으로 가는 기능이 있어야해",
@@ -20,11 +20,11 @@
    "title": "설계심 첫 답 올리기 — Kyu 가 응답 화면을 볼 수 있게",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "relay #282 는 머지됨 — #284(재생기 판정)가 머지되면 오케가 sim-reply 로 올림",
+   "waiting_for": "#284 머지 → 답 올리는 쪽(D4)이 고쳐짐/재현 안 됨 판정을 옮기게 고침 → 첫 답",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M1-1213-AH(#284 blocker 고침)"
+   "after": "M0-1213-AG 재리뷰(relay #284)"
   },
   {
    "title": "시안 Tabs · Merge 를 relay sim/design/flow-20261212/ 에 올리기(D8 ~ D11 의 화면 정본)",
@@ -242,11 +242,11 @@
    "title": "relay #284 머지(재생기: 고치기 전 코드로도 걷기)",
    "hub": "oke",
    "order": 1,
-   "waiting_for": "M1-1213-AH 가 blocker 를 고치고 재리뷰 APPROVE 면",
+   "waiting_for": "M1-1213-AH 가 blocker 를 닫음 — M0-1213-AG 재리뷰 APPROVE 면",
    "req_ids": [],
    "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
    "wait_kind": "task",
-   "after": "M1-1213-AH(#284 blocker 고침)"
+   "after": "M0-1213-AG 재리뷰(relay #284)"
   },
   {
    "title": "relay #286 머지(설계심 D7b 목록 고치기) → #287(케이스 주소로 열기) 리뷰",
@@ -272,41 +272,44 @@
    "title": "storeport #582 머지(손님 화면 Earn 카드 숨김 · 5초 유지)",
    "hub": "oke",
    "order": 2,
-   "waiting_for": "R0-1213-AZ 리뷰 APPROVE + CI 초록이면",
+   "waiting_for": "R0-1213-AZ APPROVE(21:45) — 무거운 CI 3개가 초록이 되면 머지",
    "req_ids": [],
    "kyu_quote": "5. 가(카드를 숨긴다)",
    "wait_kind": "task",
-   "after": "R0-1213-AZ 리뷰(storeport #582)"
+   "after": "storeport #582 무거운 CI"
+  },
+  {
+   "title": "relay #289 머지(설계심 D6 ✓ 승격)",
+   "hub": "oke",
+   "order": 1,
+   "waiting_for": "R0-1213-BA 리뷰 APPROVE 면",
+   "req_ids": [],
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘.",
+   "wait_kind": "task",
+   "after": "R0-1213-BA 리뷰(relay #289)"
+  },
+  {
+   "title": "storeport #583 머지(마감 직전 결제 손님 여유)",
+   "hub": "oke",
+   "order": 2,
+   "waiting_for": "M2-1213-AL 리뷰 APPROVE + CI 초록이면",
+   "req_ids": [],
+   "kyu_quote": "6. 여유를 준다",
+   "wait_kind": "task",
+   "after": "M2-1213-AL 리뷰(storeport #583)"
+  },
+  {
+   "title": "답 올리는 쪽(D4)과 응답 화면(D5)이 고쳐짐/재현 안 됨/사람이 봐야 함 판정을 보여 주게",
+   "hub": "m0",
+   "order": 1,
+   "waiting_for": "relay #284 가 머지되면",
+   "req_ids": [],
+   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게.",
+   "wait_kind": "task",
+   "after": "M0-1213-AG 재리뷰(relay #284)"
   }
  ],
  "changes": [
-  {
-   "at": "2026-12-13T18:32:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AS",
-   "from": "새로",
-   "to": "앞 일감 뒤",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:32:00+07:00",
-   "hub": "r0",
-   "item": "R0-1213-AT",
-   "from": "새로",
-   "to": "앞 일감 뒤",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
-  {
-   "at": "2026-12-13T18:50:00+07:00",
-   "hub": "m0",
-   "item": "M0-1213-Z",
-   "from": "새로",
-   "to": "바로 발부",
-   "kind": "dispatch",
-   "kyu_quote": ""
-  },
   {
    "at": "2026-12-13T18:50:00+07:00",
    "hub": "m0",
@@ -639,6 +642,33 @@
    "to": "발부",
    "kind": "dispatch",
    "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T21:50:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AG · relay #284 재리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T21:50:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BA · relay #289 리뷰 — 설계심 D6",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T21:50:00+07:00",
+   "hub": "m2",
+   "item": "M2-1213-AL · storeport #583 리뷰",
+   "from": "대기",
+   "to": "발부",
+   "kind": "dispatch",
+   "kyu_quote": "6. 여유를 준다"
   }
  ],
  "kyu_todo": [
