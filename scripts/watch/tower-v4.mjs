@@ -83,7 +83,7 @@ export function buildRunning({ h = null, fb = null, claim = null, queue = null, 
   else if (!h?.current && fb?.isStale) { state = '끝남 · 정리 기다림'; level = 'yellow'; }
   else if (report && !report.reportExists) { state = `리포트 기다림 ${report.waitMin}분`; level = report.waitMin >= 5 ? 'red' : 'yellow'; }
   else if (stuck?.kind === 'sleep_only') reason = stuck.text;
-  return { id, title: queue?.title || '', elapsedMin, expectedMin, model: modelFromNote(note) || h?.model || '?', state, level, reason, extra: fb?.extraCount || 0 };
+  return { id, title: queue?.title || '', startMs: Number.isFinite(startMs) ? startMs : null, elapsedMin, expectedMin, model: modelFromNote(note) || h?.model || '?', state, level, reason, extra: fb?.extraCount || 0 };
 }
 
 /**
@@ -189,7 +189,7 @@ function flow(chips, w) {
 const LABEL_W = 9;                 // '오케 직접'
 const BODY_X = 2 + LABEL_W + 2;    // 허브 줄 본문 시작 열
 const AVG_W = 8;                   // '평균대기'
-const LABEL = { oke: '오케 직접', unassigned: '미배정' };
+export const LABEL = { oke: '오케 직접', unassigned: '미배정' };
 
 function runCells(r, W, frame) {
   const fixed = BODY_X + 6 + 1 + 10 + 13 + 6 + 18 + 2 * 6; // 칸 폭 합 + 칸 사이 2칸 × 6
@@ -332,11 +332,11 @@ function todoLines(m, W) {
 /** 변경의 일감 이름 — ID 면 쉬운 이름을 붙인다. */
 const itemName = (m, item) => (m.titles?.get(item) ? `${item} ${m.titles.get(item)}` : item);
 
-const recentChanges = (m) => m.plan.changes.filter((c) => m.nowMs - Date.parse(c.at) < CHANGES_WINDOW_MS)
+export const recentChanges = (m) => m.plan.changes.filter((c) => m.nowMs - Date.parse(c.at) < CHANGES_WINDOW_MS)
   .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 /** 손으로 적은 줄이 몇 개 섞였나 — 나머지는 queue 커밋에서 계산. */
-function changesTag(m) {
+export function changesTag(m) {
   if (!m.hand) return '';
   if (m.hand.hidden) return ' · 발부만 계산 · 손으로 적은 순서 이동은 낡아서 숨김';
   const hand = recentChanges(m).filter((c) => !c.auto).length;
@@ -455,16 +455,22 @@ function hubsDetail(m, W, frame) {
   return out;
 }
 
+/** 바뀐 순서의 묶음별 전/후 — 상세 화면과 내보내기가 함께 쓴다. */
+export function changeGroups(m) {
+  const now = Object.fromEntries(m.hubs.map((h) => [h.hub, orderNames(h)]));
+  // 제목으로 적힌 변경도 발부된 뒤에는 허브 줄에 ID 로 있으므로 같은 일감으로 잇는다.
+  const ids = new Map(m.plan.held.filter((h) => h.id && now[h.hub]?.includes(h.id)).map((h) => [h.title, h.id]));
+  const nameOf = (c) => ids.get(c.item) || c.item;
+  return { nameOf, groups: rebuildOrders(recentChanges(m), now, nameOf) };
+}
+
 function changesDetail(m, W) {
   const list = recentChanges(m);
   const out = [title(`바뀐 순서 (${list.length}) — 변경마다 전 / 후`, W, true)];
   if (!list.length) out.push('  하루 안에 움직인 일감 없음');
-  const now = Object.fromEntries(m.hubs.map((h) => [h.hub, orderNames(h)]));
   const half = Math.floor((W - 1 - 2 - 6 - 3 - 8) / 2);
-  // 제목으로 적힌 변경도 발부된 뒤에는 허브 줄에 ID 로 있으므로 같은 일감으로 잇는다.
-  const ids = new Map(m.plan.held.filter((h) => h.id && now[h.hub]?.includes(h.id)).map((h) => [h.title, h.id]));
-  const nameOf = (c) => ids.get(c.item) || c.item;
-  for (const g of rebuildOrders(list, now, nameOf)) {
+  const { nameOf, groups } = changeGroups(m);
+  for (const g of groups) {
     out.push('', paint(`  ${fmtHM(g.at)}`, C.bold));
     const quotes = [...new Set(g.changes.map((c) => c.kyu_quote).filter(Boolean))];
     for (const q of quotes) out.push(...para(`Kyu "${q}"`, W, 4, C.dim));

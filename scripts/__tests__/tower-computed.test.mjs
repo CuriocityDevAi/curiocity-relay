@@ -304,7 +304,7 @@ describe('내보내기 (--export)', () => {
   it('화면과 같은 숫자 · 구역 · 출처와 나이 · 모름의 이유', () => {
     const { m, main } = screen(5, { todoPrUnknown: 'GitHub 확인 불가(네트워크 끊김)' });
     const d = buildExport(m);
-    assert.deepEqual(Object.keys(d), ['schema', 'generated_at', 'tower_version', 'unknown', 'shortened', 'head', 'hubs', 'held', 'kyu_todo', 'problems', 'sources']);
+    assert.deepEqual(Object.keys(d), ['schema', 'head', 'generated_at', 'tower_version', 'content_hash', 'unknown', 'shortened', 'categories', 'detail', 'problems', 'kyu_todo', 'hubs', 'held', 'prs', 'changes', 'ci', 'archive', 'sources']);
     assert.ok(main.includes(`◆Kyu 할 일 ${d.head.kyu_now.text} `)); assert.equal(d.head.kyu_now.unknown.length, 1); assert.deepEqual(d.unknown, ['GitHub 확인 불가(네트워크 끊김)']);
     assert.deepEqual([d.held.released.map((h) => h.title), d.held.waiting.map((h) => h.state)], [['옛 꼴 보유'], ['text']]); assert.equal(d.sources.held.age_min, 5);
   });
@@ -317,11 +317,11 @@ describe('내보내기 (--export)', () => {
     for (const x of ['+62 812-3456-7890', '081234567890', 'a.b@mail.com', `ghp_${'a'.repeat(36)}`, `123456789:${'A'.repeat(35)}`]) assert.equal(scrub(`x ${x}`), 'x [가림]', x);
     const keep = '2026-12-13T18:00 storeport #579 · a020d33de805631acde982834d5d8a5142cf8415'; assert.equal(scrub(keep), keep);
   });
-  it('넘치면 글만 줄이고 항목 수는 지킨다 · 50KB 안쪽 · 반쯤 쓴 파일을 남기지 않는다', () => {
+  it('넘치면 글만 줄이고 항목 수는 지킨다 · 100KB 안쪽 · 반쯤 쓴 파일을 남기지 않는다', () => {
     const { m } = screen(5);
     m.problems = Array.from({ length: 100 }, (_, i) => ({ msg: `${i} ${'긴글'.repeat(300)}`, level: 'red' }));
-    const d = buildExport(m); assert.equal(d.problems.length, 100); assert.equal(d.shortened, true);
+    const d = buildExport(m); assert.equal(d.problems.length, 100); assert.equal(d.shortened, true); assert.deepEqual([d.problems[0].truncated, d.problems[0].full_length.msg], [true, 602]);
     const dir = mkdtempSync(join(tmpdir(), 'exp-')); const bytes = writeExport(join(dir, 't.json'), d);
-    assert.ok(bytes <= EXPORT_MAX_BYTES + 1); assert.deepEqual(readdirSync(dir), ['t.json']); assert.equal(JSON.parse(readFileSync(join(dir, 't.json'), 'utf8')).schema, 'tower-export/1');
+    assert.ok(bytes <= EXPORT_MAX_BYTES + 1); assert.deepEqual(readdirSync(dir), ['t.json']); assert.equal(JSON.parse(readFileSync(join(dir, 't.json'), 'utf8')).schema, 'tower-export/2');
   });
 });

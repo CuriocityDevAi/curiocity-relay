@@ -67,7 +67,9 @@ import { PR_TRUST_MIN, heldPrRefs, heldTaskIds, resolveHeld, reviewsByPr } from 
 import { computeKyuTodo } from './watch/kyu-todo.mjs';
 import { getPrTruth, refreshPrTruth } from './watch/pr-truth.mjs';
 import { gitCatFileBatch } from './watch/sources-git.mjs';
-import { buildExport, writeExport } from './watch/tower-export.mjs';
+import { buildDetail, buildExport, detailIds, writeExport } from './watch/tower-export.mjs';
+import { fetchExportFacts, readTypical } from './watch/export-facts.mjs';
+import { parseQueueText } from './watch/export-category.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
@@ -2352,6 +2354,21 @@ function buildV4Model(data) {
   };
 }
 
+/** 내보내기에만 필요한 1차 출처 — GitHub PR · CI 실행 목록 + origin/main 의 큐 · 파이프라인 · 리포트 파일. */
+async function readExportSources(m, { offline = false } = {}) {
+  const dateStr = getWibDateStr();
+  const facts = offline ? null : await fetchExportFacts({ sinceMs: Date.parse(`${dateStr}T00:00:00+07:00`) });
+  const base = { facts, claims: getGhTruth().claims || [], typical: readTypical(PATHS.ciJsonl), cloudExtra: getCloudQuota(dateStr) - CLOUD_DAILY_LIMIT };
+  const ids = detailIds(m, base);
+  const path = { queue: id => `queue/${id.slice(0, 2).toLowerCase()}/${id}.md`, events: id => `status/pipeline/${id}.jsonl`, report: id => `${id.slice(0, 2).toLowerCase()}/${id}-report.md` };
+  const texts = gitCatFileBatch(REPO_ROOT, ids.flatMap(id => [path.queue(id), path.events(id), path.report(id)]));
+  const jsonl = t => (t || '').split('\n').flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } });
+  return {
+    ...base, queue: new Map(ids.map(id => [id, parseQueueText(texts.get(path.queue(id)))])), events: new Map(ids.map(id => [id, jsonl(texts.get(path.events(id)))])),
+    reports: new Set(ids.filter(id => texts.get(path.report(id)))),
+  };
+}
+
 function buildFinalLines(data, { W = detectTerminalWidth(), H = (process.stdout.rows || 0) - 1 } = {}) {
   // 검색 상세(_buildDetailLines)가 쓰는 연결 맵 갱신 (M3-1207-G)
   _lastPromptsByReqId = data.v4.promptsByReqId;
@@ -2870,9 +2887,16 @@ if (process.argv.includes('--export')) {
   const file = process.argv[process.argv.indexOf('--export') + 1];
   try {
     if (!file || file.startsWith('--')) throw new Error('쓸 파일이 없음 — node scripts/tower.mjs --export <파일> [--offline]');
-    const data = await collectData({ skipNotify: true, withPrTruth: true, offline: process.argv.includes('--offline') });
-    const bytes = writeExport(resolve(file), buildExport(buildV4Model(data)));
-    process.stdout.write(`tower 내보내기 ${bytes}바이트 · ${resolve(file)}\n`);
+    const offline = process.argv.includes('--offline');
+    const data = await collectData({ skipNotify: true, withPrTruth: true, offline });
+    const m = buildV4Model(data);
+    const x = await readExportSources(m, { offline });
+    const detailFile = join(dirname(resolve(file)), 'tower-export-detail.json');
+    const [main, detail] = [buildExport(m, x), buildDetail(m, x)];
+    // 첫 파일이 둘째 파일을 가리키므로 둘째를 먼저 쓴다
+    const detailBytes = writeExport(detailFile, detail);
+    const bytes = writeExport(resolve(file), main);
+    process.stdout.write(`tower 내보내기 ${bytes}바이트 · ${resolve(file)}\ntower 상세 ${detailBytes}바이트 · ${detailFile}\n`);
   } catch (e) {
     process.stderr.write(`[tower:export] 실패: ${e.message}\n`);
     process.exit(1);
