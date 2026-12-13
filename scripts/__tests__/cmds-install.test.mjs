@@ -1,0 +1,107 @@
+// M1-1213-AA: 설치가 ~/.zshrc 에서 "옛 이름 정의 줄 + 자기 구역" 말고는 한 글자도 안 바꾸는지 — 모양별 (전부 임시 HOME)
+// 실행: node --test scripts/__tests__/cmds-install.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PRE = '# [cmds 옛 이름] ';
+const ZONE = '# >>> curiocity cmds >>>\nexport PATH="$HOME/.curiocity-cmds/bin:$PATH"\n# <<< curiocity cmds <<<\n';
+const newHome = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cmds-inst-')); return { h, rc: path.join(h, '.zshrc') }; };
+const run = (h, ...args) => spawnSync('bash', [path.join(SCRIPTS, 'cmds/install.sh'), 'mbp', ...args],
+  { env: { ...process.env, HOME: h, CMDS_BASE: `file://${SCRIPTS}` }, encoding: 'utf8', input: '' });
+const read = (f) => fs.readFileSync(f, 'utf8');
+const baks = (h) => fs.readdirSync(h).filter((f) => f.startsWith('.zshrc.bak-cmds-'));
+// 기대값 = 원본에서 off 번째 줄(1부터)만 앞에 표시를 붙이고, 끝에 빈 줄 하나와 우리 구역
+const expected = (src, off) => {
+  const l = src.split(/(?<=\n)/).map((x, i) => (off.includes(i + 1) ? PRE + x : x)).join('');
+  return (l && !l.endsWith('\n') ? `${l}\n` : l) + (l ? '\n' : '') + ZONE;
+};
+const K = 'export KEEP=1\nmyfn() {\n  echo mine\n}\n'; // 절대 꺼지면 안 되는 이웃
+
+// [모양, 원본, 주석 처리돼야 하는 줄 번호, "직접 확인" 에 나와야 하는 줄 번호]
+const SHAPES = [
+  ['리뷰① 함수 끝에 ;', `hubs() { echo x; };\n${K}`, [1], []],
+  ['리뷰② 한 줄에 함수 둘', `hubs() { echo x; }; other() { echo y; }\n${K}`, [], [1]],
+  ['리뷰③ 닫는 } 가 들여쓰기됨', `hubs() {\n  echo x\n  }\n${K}`, [], [1]],
+  ['리뷰④ alias 뒤에 다른 명령', `alias hubs='x'; export K2=1\n${K}`, [], [1]],
+  ['한 줄에 옛 alias 여러 개', `alias hubs='x'; alias hv="y"\nalias airstat=a hubview='b c'\n${K}`, [1, 2], []],
+  ['한 alias 문에 다른 이름이 섞임', `alias hubs='x' ll2='ls'\nalias ll3='ls' hv='y'\n${K}`, [], [1, 2]],
+  ['여러 줄 함수 (안에 { } · ${ } · 따옴표)', `function hubview {\n  if true; then { echo "\${1:-}}"; }; fi\n  awk '{print}' /dev/null\n}\nhv () {\n  echo 1\n}\n${K}`, [1, 2, 3, 4, 5, 6, 7], []],
+  ['&& 로 이어진 줄', `true && alias hubs='x'\nalias hv='x' && export K2=1\ntrue &&\nalias hubview='x'\n${K}`, [], [1, 2, 4]],
+  ['\\ 로 이어진 줄', `alias hubs='x' \\\n  ll2='ls'\nalias ll3='ls' \\\n  hv='y'\n${K}`, [], [1, 4]],
+  ['따옴표 안에 옛 이름이 든 다른 명령', `echo "alias hubs='x'"\nalias note='echo hubs; alias hv=1'\n${K}`, [], []],
+  ['여러 줄 따옴표 · heredoc 안의 옛 이름', `X='\nalias hubs=1\n'\ncat >/dev/null <<EOT\nalias hv='x'\nhubs() { echo; }\nEOT\n${K}`, [], [2, 5, 6]],
+  ['주석 안의 옛 이름', `# alias hubs='x'\n  # hv() { don't }\nalias gs='git' # hubs\n${K}`, [], []],
+  ['탭 · 공백 들여쓰기', `\talias hubs='x'\n  hv() {\n    echo 1\n  }\n${K}`, [1, 2, 3, 4], []],
+  ['if 안의 정의', `if true; then\n  alias hubs='x'\n  export K2=1\nfi\n${K}`, [2], []],
+  ['여러 줄 alias 값', `alias hubs='a\nb'\n${K}`, [], [1]],
+  ['비슷한 다른 이름', `alias hubs2='x'\nhubview-live() { echo live; }\nalias airport=1\nhv=3\n${K}`, [], []],
+  ['이스케이프된 작은따옴표 뒤 명령', `alias hubs='it'\\''s'; export K2=1\nalias hv='it'\\''s; x'\n${K}`, [2], [1]],
+  ['CRLF', "export KEEP=1\r\nalias hubs='x'\r\nalias ll='ls'\r\n", [2], []],
+  ['끝에 빈 줄 여러 개', `alias hubs='x'\n${K}\n\n\n`, [1], []],
+  ['끝 줄바꿈 없음', `${K}alias hubs='x'`, [5], []],
+  ['빈 파일', '', [], []],
+];
+const listed = (out, n) => new RegExp(`^ +${n}줄: `, 'm').test(out);
+for (const [name, src, off, look] of SHAPES) {
+  test(`모양: ${name}`, () => {
+    const { h, rc } = newHome(); fs.writeFileSync(rc, src);
+    const p = run(h, '--preview'); assert.equal(p.status, 0, p.stdout + p.stderr);
+    assert.equal(read(rc), src); assert.deepEqual(fs.readdirSync(h), ['.zshrc']); // 미리 보기 = 아무것도 안 바꿈
+    const r = run(h); assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(read(rc), expected(src, off));
+    const [offPart, lookPart = ''] = p.stdout.split('직접 확인하세요');
+    for (const n of off) assert.ok(listed(offPart, n), `미리 보기에 ${n}줄\n${p.stdout}`);
+    for (const n of look) assert.ok(listed(lookPart, n), `직접 확인에 ${n}줄\n${p.stdout}`);
+    if (!look.length) assert.equal(lookPart, '');
+    const once = read(rc); assert.equal(run(h).status, 0); // 두 번 설치 = 그대로
+    assert.equal(read(rc), once); assert.equal(baks(h).length, 1);
+    const undo = r.stdout.match(/되돌리기: (.*)/)[1]; // 안내한 그 한 줄을 그대로 실행
+    assert.equal(spawnSync('bash', ['-c', undo.replace(/ && exec zsh$/, '')], { env: { ...process.env, HOME: h } }).status, 0);
+    assert.equal(read(rc), src);
+  });
+}
+
+test('파일 없음: 미리 보기는 만들지 않고, 설치는 우리 구역만', () => {
+  const { h, rc } = newHome(); assert.equal(run(h, '--preview').status, 0); assert.ok(!fs.existsSync(rc));
+  assert.equal(run(h).status, 0); assert.equal(read(rc), ZONE);
+});
+test('읽기 전용: 아무것도 안 바꾸고 멈춤', () => {
+  const { h, rc } = newHome(); fs.writeFileSync(rc, "alias hubs='x'\n", { mode: 0o444 });
+  const r = run(h); assert.equal(r.status, 1); assert.match(r.stdout, /바꾼 것 없음/);
+  assert.equal(read(rc), "alias hubs='x'\n"); assert.deepEqual(fs.readdirSync(h), ['.zshrc']);
+});
+test('심볼릭 링크: 링크는 그대로 두고 원본 파일에만 · 되돌려도 링크 유지 · 끊어진 링크는 멈춤', () => {
+  const { h, rc } = newHome(), real = path.join(h, 'dot', 'zshrc'), src = `alias hubs='x'\n${K}`;
+  fs.mkdirSync(path.dirname(real)); fs.writeFileSync(real, src); fs.symlinkSync('dot/zshrc', rc);
+  const r = run(h); assert.equal(r.status, 0, r.stdout);
+  assert.ok(fs.lstatSync(rc).isSymbolicLink()); assert.equal(read(real), expected(src, [1]));
+  spawnSync('bash', ['-c', r.stdout.match(/되돌리기: (.*)/)[1].replace(/ && exec zsh$/, '')], { env: { ...process.env, HOME: h } });
+  assert.ok(fs.lstatSync(rc).isSymbolicLink()); assert.equal(read(real), src);
+  const b = newHome(); fs.symlinkSync('nope', b.rc); assert.equal(run(b.h).status, 1); assert.ok(!fs.existsSync(path.join(b.h, 'nope')));
+});
+test('다시 설치: 구역 뒤에 나중에 더한 줄 · 그 자리 그대로', () => {
+  const { h, rc } = newHome(); fs.writeFileSync(rc, K); run(h);
+  fs.appendFileSync(rc, "\n\nexport LATER=1\nalias hubs='x'\n\n"); const s = read(rc);
+  assert.equal(run(h).status, 0); assert.equal(read(rc), s.replace("alias hubs='x'", `${PRE}alias hubs='x'`));
+});
+test('표시 줄 순서가 뒤집힘: 아무것도 안 바꿈', () => {
+  const { h, rc } = newHome(), s = '# <<< curiocity cmds <<<\nexport A=1\n# >>> curiocity cmds >>>\nexport B=1\n'; fs.writeFileSync(rc, s);
+  assert.equal(run(h).status, 1); assert.equal(read(rc), s);
+});
+test('원래 문법이 깨진 파일: 아무것도 안 바꿈', () => {
+  const { h, rc } = newHome(), s = "alias hubs='x'\nif true; then\n"; fs.writeFileSync(rc, s);
+  const r = run(h); assert.equal(r.status, 1); assert.match(r.stdout, /바꾼 것 없음/); assert.equal(read(rc), s);
+});
+test('옛 이름을 부르는 다른 줄은 바꾸지 않고 알려 준다', () => {
+  const { h, rc } = newHome(), src = `alias hubs='x'\nalias h1='hubs -w'\n${K}`; fs.writeFileSync(rc, src);
+  const r = run(h); assert.equal(read(rc), expected(src, [1])); assert.match(r.stdout, /옛 이름을 부르는 줄[^\n]*\n +2줄: /);
+});
+test('틀린 옵션: 설치하지 않고 멈춤', () => {
+  const { h } = newHome(); assert.equal(run(h, '--previw').status, 2); assert.deepEqual(fs.readdirSync(h), []);
+});
