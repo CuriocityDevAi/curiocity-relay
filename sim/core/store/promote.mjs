@@ -2,9 +2,11 @@
 //
 // ✓ 한 번 = 커밋 1개: verdicts/<BB>-<n>.json + paths/<길>/ (1차 [승인]이 남기는 것과 같은 다섯 파일).
 //   정답 값 = 기계가 고친 뒤 화면에서 읽은 값(답의 seen). 짚은 자리 · 그 단계에만 붙인다.
-//   길 번호는 걸은 순서에서 정해지므로(walkPathId) 같은 길을 두 번 올려도 정답지는 하나다 — 이미 있으면 그 정답지에 값을 더하고 옛 판은 남긴다.
+//   길 번호는 걸은 순서에서 정해진다(walkPathId). 같은 순서이고 조건(손님 · 시작 상태 · 친 값 · 고른 손님)도 같을 때만 같은 길이다 —
+//   이미 있으면 그 정답지에 값을 더하고 옛 판은 남긴다. 순서만 같고 조건이 다르면 그 정답지는 건드리지 않고 `<길 번호>-c<조건>` 에 따로 올린다.
 //   path.json 의 promoted[] = 누가 · 언제 · 어느 답을 보고 올렸는지.
 // 되돌리기 = 지우지 않는다. 새로 만든 정답지는 status 'withdrawn' + 정답 void, 이미 있던 정답지는 옛 판의 값으로 다음 판을 만든다.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildCheckedScript, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
@@ -39,7 +41,10 @@ function valueOf(b, reply) {
   const [t, ...more] = b.targets ?? [], want = wantedAmount(b.expected), seen = String(reply.seen ?? '');
   const same = (text) => compareAmount(want, [text]).verdict === 'same';
   if (!want || more.length || !t?.app || !t.testid || b.step !== reply.step) return null;
-  const text = same(seen) && (seen.split(' / ').find(same) ?? seen);
+  const part = same(seen) && (seen.split(' / ').find(same) ?? seen);
+  // 금액 뒤에 다른 숫자가 있으면("IDR 18,000 Qty 2") 대본이 뒤의 것을 견주므로 금액까지만 남긴다
+  const cut = part && [...part.matchAll(/\d(?:[\d.,]*\d)?/g)].map((m) => m.index + m[0].length).find((end) => same(part.slice(0, end)));
+  const text = part && (/\d/.test(part.slice(cut)) ? part.slice(0, cut) : part);
   return text ? { n: b.step, value: { key: t.testid, testid: t.testid, app: t.app, label_ko: hidePhones(b.where || t.label || t.testid), assert_type: 'exact', value_type: 'amount', expected: text, visible: true }, now: b.now } : null;
 }
 
@@ -61,6 +66,37 @@ function oldAfter(steps, { n, value, now }) {
   const left = [];
   for (let at = n + 1; steps.find((s) => s.n === at)?.values?.some((v) => spot(value)(v) && sameAmount(now, v)); at++) left.push(at);
   return left;
+}
+
+// ── 같은 길인가 ── 누른 순서가 같아도 아래가 하나라도 다르면 화면의 값이 다를 수 있어 다른 길이다.
+// 시드의 지문은 보지 않는다 — 재생기는 언제나 지금 시드로 걷고, 다르면 표에 적는다.
+const GUEST = { none: '번호를 안 넣은 손님', first_visit: '처음 온 손님', returning: '다시 온 손님' };
+const START = { region: '지역', currency: '통화', register: '계산대', login: '로그인' };
+const flat = (v) => (v && typeof v === 'object' ? Object.keys(v).sort().map((k) => `${k} ${flat(v[k])}`).join(', ') : String(v ?? '모름'));
+function conditionsOf(replay, steps) {
+  const { customer, start, seed } = replay ?? {};
+  return [
+    { key: 'guest', what: '손님', is: GUEST[customer?.state] ?? '모름' },
+    ...Object.entries(START).map(([k, what]) => ({ key: k, what, is: flat(start?.[k]) })),
+    { key: 'db', what: '데이터', is: seed ? (seed.dev_db_copy ? '개발 DB 복사본' : '시드') : '모름' },
+    ...steps.filter((s) => s.kind === 'input').map((s) => ({ key: `typed${s.n}`, what: `${s.n}단계에 친 값`, is: s.private ? '가린 값' : String(s.value ?? '') })), // 가린 칸은 무엇을 쳤는지 모른다
+    ...steps.filter((s) => s.pick).map((s) => ({ key: `pick${s.n}`, what: `${s.n}단계에서 고른 손님`, is: String(s.label ?? '') })),
+  ];
+}
+// 다른 조건들 → [{ what, was, is }]. 순서가 같은 두 길이라 단계 번호는 서로 맞는다.
+function differs(old, now) {
+  const a = new Map(old.map((c) => [c.key, c])), b = new Map(now.map((c) => [c.key, c]));
+  return [...new Set([...a.keys(), ...b.keys()])].map((k) => ({ what: (b.get(k) ?? a.get(k)).what, was: a.get(k)?.is ?? '없음', is: b.get(k)?.is ?? '없음' })).filter((d) => d.was !== d.is);
+}
+/** 이 길을 올릴 자리 → { id, apart, beside }. apart = 순서만 같은 정답지와 다른 점들 (없으면 빈 배열) · beside = 그 정답지가 지금 살아 있다. */
+function placeFor(steps, replay) {
+  const walk = walkPathId(steps), mine = conditionsOf(replay, steps);
+  const own = `${walk}-c${crypto.createHash('sha256').update(JSON.stringify(mine.map((c) => [c.key, c.is]))).digest('hex').slice(0, 8)}`;
+  const live = (id) => readJson(at(id, 'path.json'))?.status === 'approved' && readJson(at(id, 'expected.json'))?.void !== true;
+  const old = readJson(at(walk, 'path.json'));
+  if (!old || old.status === 'failed') return { id: live(own) ? own : walk, apart: [] };
+  const apart = old.replay ? differs(conditionsOf(old.replay, loadPathRecord('path', walk)?.trace ?? []), mine) : [{ what: '시작 조건', was: '안 적힌 옛 기록', is: '적혀 있음' }];
+  return apart.length ? { id: own, apart, beside: live(walk) } : { id: walk, apart };
 }
 
 /** 지금 정답지로 살아 있는 답 → Map('<BB>-<n>' → 길 번호). */
@@ -111,7 +147,7 @@ function promote(last, port) {
 
   // 실패 케이스는 버튼 글자를 견주지 않고 걸었다(fail-case.mjs). 확인하지 않은 글자를 정답으로 삼지 않게 이름 칸으로 옮긴다.
   const steps = trace.map((s) => (s.testid ? { ...s, name: s.name ?? s.label ?? null, label: null } : s));
-  const id = walkPathId(steps), old = readJson(at(id, 'path.json')), prior = readJson(at(id, 'expected.json'));
+  const { id, apart, beside } = placeFor(steps, meta.replay), old = readJson(at(id, 'path.json')), prior = readJson(at(id, 'expected.json'));
   const merge = old?.status === 'approved' && !!prior && !prior.void;
   const sheet = values.reduce((all, v) => all && addValue(all, v), merge ? prior.steps ?? [] : []);
   if (!sheet) return { why: '정답지의 이 자리에 정답이 여러 개라 어느 것을 바꿀지 알 수 없어요 — 경로 목록에서 고쳐 주세요' };
@@ -126,14 +162,14 @@ function promote(last, port) {
   const record = { case_id: meta.id, at: at_, by: BY, replies, code, version, prev: null, created: !merge };
   const walked = merge ? loadPathRecord('path', id).trace : steps;
   const pathJson = merge ? { ...old, promoted: [...(old.promoted ?? []), record] } : {
-    id, model_path_id: meta.path_id ?? null, name: meta.name ?? id, status: 'approved', approved_at: at_,
+    id, model_path_id: meta.path_id ?? null, name: [meta.name ?? id, ...apart.map((d) => `${d.what}: ${d.is}`)].join(' · '), status: 'approved', approved_at: at_,
     version: code ?? meta.version ?? null, // 초록이 나온 코드 — 실패로 저장할 때의 코드가 아니다
     step_count: steps.length, replay: meta.replay, flow: meta.flow ?? null, bubble_ids: bubbles.map((b) => b.id), promoted: [record],
   };
   let script;
   try {
     script = buildCheckedScript({ walked: pathJson.step_count, pathId: id, approvedAt: pathJson.approved_at, steps: walked, expected, replay: pathJson.replay, port });
-    if (hasPhone(JSON.stringify([walked, expected, pathJson.replay]))) throw new Error('기록에 전화번호처럼 보이는 숫자가 남아 있음');
+    if (hasPhone(JSON.stringify([walked, expected, pathJson.replay, pathJson.name]))) throw new Error('기록에 전화번호처럼 보이는 숫자가 남아 있음');
   } catch (e) { return { why: '검사 대본을 만들 수 없어요 — ' + e.message }; }
 
   const touched = [channelRel('paths', id)];
@@ -146,10 +182,10 @@ function promote(last, port) {
   if (!merge) fs.writeFileSync(at(id, 'trace.jsonl'), steps.map((s) => JSON.stringify(s) + '\n').join(''));
   log(id, merge ? { type: 'expected_bump', kind: 'promoted', at: at_, from: prior.version ?? 1, to: version, by: BY, case_id: meta.id, replies, code }
     : { at: at_, kind: 'final', by: BY, case_id: meta.id, replies, code });
-  return { touched, path_id: id, ...(old_after.length ? { old_after } : {}) };
+  return { touched, path_id: id, ...(old_after.length ? { old_after } : {}), ...(beside && !merge ? { apart } : {}) };
 }
 
-/** ✓ — 남기고, 초록이면 정답지로 올린다. confirmed = "기계가 확인하지 못했다"를 보고도 누름. @returns {Promise<{ok, pushed, error?, ask?, path_id?, not_promoted?}>} */
+/** ✓ — 남기고, 초록이면 정답지로 올린다. confirmed = "기계가 확인하지 못했다"를 보고도 누름. @returns {Promise<{ok, pushed, error?, ask?, path_id?, not_promoted?, old_after?, apart?}>} */
 export async function approveReply({ bubble, n, text = null, confirmed = false, port }) {
   let up = {}, ask = false;
   const done = await saveVerdict({ bubble, n, ok: true, text, onOk: (last) => {
@@ -158,9 +194,9 @@ export async function approveReply({ bubble, n, text = null, confirmed = false, 
     if (gate?.refuse) return gate;
     if (gate?.ask && !confirmed) { ask = true; return { refuse: gate.ask }; }
     up = promote(last, port);
-    return { touched: up.touched, more: { by: BY, ...(gate?.ask ? { confirmed: true } : {}), ...(up.why ? { not_promoted: up.why } : {}), ...(up.old_after ? { old_after: up.old_after } : {}) } };
+    return { touched: up.touched, more: { by: BY, ...(gate?.ask ? { confirmed: true } : {}), ...(up.why ? { not_promoted: up.why } : {}), ...(up.old_after ? { old_after: up.old_after } : {}), ...(up.apart ? { apart: up.apart } : {}) } };
   } });
-  return { ...done, ...(ask ? { ask } : {}), ...(done.ok && up.path_id ? { path_id: up.path_id } : {}), ...(done.ok && up.why ? { not_promoted: up.why } : {}), ...(done.ok && up.old_after ? { old_after: up.old_after } : {}) };
+  return { ...done, ...(ask ? { ask } : {}), ...(done.ok && up.path_id ? { path_id: up.path_id } : {}), ...(done.ok && up.why ? { not_promoted: up.why } : {}), ...(done.ok && up.old_after ? { old_after: up.old_after } : {}), ...(done.ok && up.apart ? { apart: up.apart } : {}) };
 }
 
 // 올린 것을 내린다 → { touched, path_id } 또는 { refuse }.

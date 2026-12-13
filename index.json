@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T16:28:19.491Z",
+  "built_at": "2026-12-13T17:08:31.326Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T16:28:19.115Z"
+      "fetched_at": "2026-12-13T17:08:30.984Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T16:28:19.253Z"
+      "fetched_at": "2026-12-13T17:08:31.129Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6930,8 +6930,12 @@
             {
               "id": "cd-sync-flow",
               "name": "CD ↔ POS 동기화 신설계 (M1-1125-T)",
-              "summary": "payment_phase × customer_flow 두 갈래 상태 조합으로 CD 화면을 결정하는 새 흐름. 좌 1/3(결제 컨텍스트) + 우 2/3(전화번호 흐름 패널) 통일 레이아웃. OrderListScreen(품목 32px·합계 64px) · PhoneFlowScreen 래퍼 · selectCdView 순수 함수(5×7 조합) · KeypadPanel/FirstVisitPanel/ConfirmPanel/WaitingPanel/EarnedPanel/FailedPanel/LeftPaymentPanel · mock 어댑터 URL 파라미터 확장. 계약서: plans/cd-sync-contract-20261125.md.",
+              "summary": "payment_phase × customer_flow 두 갈래 상태 조합으로 CD 화면을 결정하는 새 흐름. 좌 1/3(결제 컨텍스트) + 우 2/3(전화번호 흐름 패널) 통일 레이아웃. OrderListScreen(품목 32px·합계 64px) · PhoneFlowScreen 래퍼 · selectCdView 순수 함수(5×7 조합) · KeypadPanel/FirstVisitPanel/ConfirmPanel/WaitingPanel/EarnedPanel/FailedPanel/LeftPaymentPanel · mock 어댑터 URL 파라미터 확장. M0-1213-AE — 적립 꺼짐 · 못 읽음이면 OrderListScreen 의 적립 카드 · 문구를 숨기고(꺼짐이면 주문 내역 전체 폭), 포인트 금액이 뜬 뒤 5초 안의 초기화는 useEarnedHold 가 화면만 늦춘다(서버 떠남 시각 불변). 계약서: plans/cd-sync-contract-20261125.md.",
               "files": [
+                "apps/customer-display/src/hooks/useEarnedHold.ts",
+                "apps/customer-display/src/lib/__tests__/earn-card-and-hold.test.ts",
+                "apps/customer-display/e2e/m0-1213-ae-earn-card-hold.spec.ts",
+                "apps/customer-display/screenshots/m0-1213-ae/**",
                 "apps/customer-display/app/cd-sync.tsx",
                 "apps/customer-display/src/lib/cd-screen-selector.ts",
                 "apps/customer-display/src/lib/attached-label.ts",
@@ -7014,7 +7018,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T16:28:19.490Z"
+      "fetched_at": "2026-12-13T17:08:31.326Z"
     }
   ],
   "rollup": {
