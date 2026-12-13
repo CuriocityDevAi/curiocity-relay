@@ -138,6 +138,51 @@ test('온전한 전화번호: 글 · 시안 어디에 있어도 거절 · 가린
   await makeProposal(proposal({ html: html(`0812-••••-•••• Rp 85.000.000 <svg viewBox="0 8 12 34 56 78 90"><path d="M0 8 12 34 56 78 90 12"/></svg>${[7, 8, 9, 4, 5, 6, 1, 2, 3, 0].map((k) => `<button>${k}</button>`).join('\n')}`) }), rules);
 });
 
+// M1-1213-AB — 번호 검사의 구멍. 번호는 지어낸 것(위 PHONE 과 같은 숫자)이다. [이름, 글] · where 가 html 이면 시안 글로만 넣는다.
+const P = '081234567890', WIDE = P.replace(/\d/g, (d) => String.fromCharCode(0xff10 + Number(d)));
+const LEAKS = [
+  ['뒤에 한글', `손님 ${P}이 안 나옴`], ['뒤에 한글 (나눠 씀)', `손님 ${PHONE}님`], ['앞에 한글', `번호${P} 확인`], ['앞뒤에 한글', `손님${P}님`],
+  ['앞에 영문', `WA${P}`], ['뒤에 영문', `${P}wa`], ['괄호 · 따옴표', `("${P}")`], ['쉼표로 붙은 두 번호', `${P},${P}`], ['뒤에 쉼표와 숫자', `${P},2번`], ['앞에 순번', `1.${P}`], ['마침표로 끝남', `${P}.`],
+  ['전각 숫자', `손님 ${WIDE}`], ['전각 숫자 + 한글', `${WIDE}님`], ['폭 없는 공백', '0812​3456​7890'], ['숨은 하이픈', '0812­3456­7890'],
+  ['띄어쓰기', '0812 3456 7890'], ['점', '0812.3456.7890'], ['빼기 기호', '0812−3456−7890'], ['빗금', '0812/3456/7890'], ['밑줄', '0812_3456_7890'],
+  ['+62', `+62${P.slice(1)}님`], ['62', `62${P.slice(1)}님`], ['0062', `0062${P.slice(1)}`], ['+62 (0)', `+62 (0)${P.slice(1)}`], ['앞자리 없이 8', `${P.slice(1)}님`],
+  ['9자리', `${P.slice(0, 9)}님`], ['10자리', `${P.slice(0, 10)}님`], ['11자리', `${P.slice(0, 11)}님`], ['13자리', `${P}1님`],
+];
+const HTML_LEAKS = [
+  ['줄바꿈', `손님\n${P}\n님`], ['번호 속 줄바꿈', '0812\n3456\n7890'], ['&nbsp;', '0812&nbsp;3456&nbsp;7890'], ['&#45;', '0812&#45;3456&#45;7890'], ['&#x2d;', '0812&#x2d;3456&#x2d;7890'], ['&ndash;', '0812&ndash;3456&ndash;7890'],
+  ['숫자를 글자표로', '&#48;812&#51;4567890'], ['주석으로 쪼갬', '0812<!-- -->3456<!-- -->7890'], ['<wbr>', '0812<wbr>3456<wbr>7890'], ['스크립트 속 \\n', `<script>const t = "손님\\n${P}"</script>`],
+];
+const FINE = [
+  ['가린 번호 ●', '손님 0812-●●●●-7890님'], ['가린 번호 *', '0812-****-7890이'], ['가린 번호 •', '0812••••7890님'], ['가린 번호 +62', '+62 812-••••-7890'],
+  ['금액', 'Rp 18,000'], ['금액 + 원', 'Rp 85.000.000원'], ['붙은 금액', 'Rp812.345.678원'], ['주문 번호', 'PIM-26C1042 주문'], ['대기 번호', '대기 #7번'], ['말풍선 번호', `${B1}에서`], ['케이스 번호', `${FC}의 3단계`],
+  ['날짜', '2026-12-13에'], ['날짜와 시각', '2026.08.12 12:00'], ['붙은 날짜 시각', '2026.08.12 1200'], ['시각', '2026-08-12T08:12:00Z'], ['한글 날짜', '2026년08월12일 0812'], ['커밋', 'a0812345678901b2c3d4e5f60718293a4b5c6d7e 에서'],
+];
+/** 거절 글에 번호 조각이 없다. */
+const noEcho = (why) => (e) => { assert.ok(e instanceof Refusal, e.stack); assert.match(e.message, why); assert.doesNotMatch(e.message.normalize('NFKC'), /\d{3}|\n/); return true; };
+for (const [name, text] of LEAKS) test(`번호 거절 · ${name}`, async () => {
+  await assert.rejects(makeReply(reply({ cause: text }), rules), noEcho(/전화번호/));
+  await assert.rejects(makeProposal(proposal({ html: html(text) }), rules), noEcho(/전화번호/));
+  await assert.rejects(makeReply(reply(), { ...rules, readPhoto: async () => [text] }), noEcho(/전화번호/));
+});
+for (const [name, text] of HTML_LEAKS) test(`번호 거절 · 시안 글 · ${name}`, () => assert.rejects(makeProposal(proposal({ html: html(text) }), rules), noEcho(/전화번호/)));
+for (const [name, text] of FINE) test(`번호 통과 · ${name}`, async () => {
+  assert.equal(JSON.parse((await makeReply(reply({ cause: text }), rules)).files[0][1]).cause, text, '글은 고치지 않고 그대로 올린다');
+  await makeProposal(proposal({ html: html(text) }), rules);
+});
+test('번호 거절 · 합본 번호와 기준 코드 칸', async () => {
+  for (const id of [P, `MG-${P}`, `MG${P}`, 'MG_0812_3456_7890']) await assert.rejects(makeMerge(merge({ id }), rules), noEcho(/합본 번호에 온전한 전화번호/));
+  await makeMerge(merge({ id: 'MG-20261213-1200' }), rules);
+  await assert.rejects(makeProposal(proposal({ base: { code: { pos: P }, at: AT } }), rules), noEcho(/전화번호/));
+});
+test('거절 · 명령 오류 글이 번호를 되뇌지 않는다', async () => {
+  for (const over of [{ bubble: `${P}님` }, { after: `/no/${P}님.png` }, { replay: { ...reply().replay, color: `${P}님` } }]) await assert.rejects(makeReply(reply(over), rules), noEcho(/./));
+  for (const args of [[`${P}님`], ['reply', `--${P}`], ['reply', '--bubble', B1, '--n', '9', '--cause', `${P}님`, '--no-replay', '이유']]) {
+    const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+    assert.ok([1, 3].includes(r.status)); assert.doesNotMatch(r.stdout + r.stderr, /3456|7890/);
+  }
+});
+test('모르는 색 이름이 자바스크립트 낱말이어도 거절로 끝난다', () => assert.rejects(makeReply(reply({ replay: { ...reply().replay, color: 'constructor' } }), rules), (e) => e instanceof Refusal && /모르는 색/.test(e.message)));
+
 test('사진 속 번호: 읽은 줄에 번호가 있거나 사진을 못 읽으면 거절 · 시안 안에 박힌 사진도 본다', async () => {
   const lines = (readPhoto) => ({ ...rules, readPhoto });
   await assert.rejects(makeReply(reply(), lines(async () => ['HP', PHONE])), /고친 뒤 사진에 온전한 전화번호/);
