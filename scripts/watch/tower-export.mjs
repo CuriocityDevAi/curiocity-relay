@@ -64,6 +64,7 @@ export function contentHash(data) {
   return createHash('sha256').update(s).digest('hex').slice(0, 16);
 }
 
+const round1 = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : null);
 const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 const HELD_GROUP = { met: 'released', human: 'human' }; // 나머지(기다림 · 확인 불가 · 글 조건)는 waiting
 const hubOf = (id) => id.slice(0, 2).toLowerCase();
@@ -125,7 +126,7 @@ function ciSection(m, x) {
     pool, mbp: machine(s.mbp), imac: machine(s.imac),
     cloud: { running: s.cloud?.count ?? 0, jobs: (s.cloud?.jobs || []).map((j) => ({ id: j.promptId || j.prompt_id || null, pr: j.pr || null, name: j.jobName || j.job || j.check || null, running_min: j.min ?? j.running_min ?? null })) },
     queued: queued.filter((q) => q.repo === repoOfPool(pool) && pool.endsWith(q.role)).map((q) => ({ pr: q.pr, id: q.prompt_id || null, check: q.check, queued_at: q.created_at || null, waiting_min: q.queued_min ?? null })),
-    avg_wait_min: d.poolWaitStats?.[pool]?.avgWait ?? null,
+    avg_wait_min: round1(d.poolWaitStats?.[pool]?.avgWait),
   }));
   const running = pools.flatMap((p) => [['MBP', p.mbp?.job], ['iMac', p.imac?.job], ...p.cloud.jobs.map((j) => ['클라우드', j])].filter(([, j]) => j)
     .map(([where, j]) => ({ pool: p.pool, where, ...j, typical_min: x.typical?.get(`${repoOfPool(p.pool)}|${j.name}`) ?? null })));
@@ -227,7 +228,7 @@ function buildMain(m, x) {
     }),
     kyu_todo: { now: m.plan.kyu_todo.filter((t) => !t.wait).map(todo), waiting: m.plan.kyu_todo.filter((t) => t.wait).map(todo) },
     hubs: m.hubs.map((h) => ({
-      hub: h.hub, label: LABEL[h.hub] || h.hub, state: !HUBS.includes(h.hub) ? null : h.running ? '일하는 중' : m.runUnknown ? UNKNOWN : '쉬는 중', held_count: h.held.length, queue_count: h.issued.length, avg_wait_min: h.avgMin ?? null,
+      hub: h.hub, label: LABEL[h.hub] || h.hub, state: !HUBS.includes(h.hub) ? null : h.running ? '일하는 중' : m.runUnknown ? UNKNOWN : '쉬는 중', held_count: h.held.length, queue_count: h.issued.length, avg_wait_min: round1(h.avgMin),
       running: h.running && running(h.running, h), last_done: HUBS.includes(h.hub) ? lastDone(h.hub) : null,
       issued: h.issued.map((k) => ({ id: k.id, wait_min: k.ageSec == null ? null : Math.floor(k.ageSec / 60), expected_min: k.expectedMin || null, urgent_at: k.urgentAt || null, not_picked_up: !!k.stuck, kyu_quote: L.quoteOf(k.id, k.quote) || null, ...L.line({ id: k.id, title: k.title, quote: L.quoteOf(k.id, k.quote) }) })),
     })),
