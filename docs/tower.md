@@ -133,13 +133,16 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 
 **내보내기** (M2-1213-AE · AH) — `node scripts/tower.mjs --export <폴더>/tower-export.json [--offline]` = 화면 없이 1회 계산해 파일 둘을 쓴다. 실패하면 종료 코드 1. 연락처와 토큰은 가린다.
 - `tower-export.json` (꼴 `tower-export/2` · 130KB 안쪽) = 화면의 모든 구역 + 폰 화면이 쓸 칸(분류 · 쉬운 제목 · 찾기 글 · 늦음 색 · 열린 PR 의 단계 · CI 요약). 화면에 구역을 더하면 `SECTION_KEYS` 와 파일에도 넣어야 시험이 통과한다.
-- `tower-export-detail.json` (같은 폴더) = 눌렀을 때만 읽는다: `tasks[번호]`(목적 · 지나온 길 · Kyu 원문 · 바로 가기) · `changes.groups`(전/후) · `archive[요구]` · `full`(첫 파일에서 잘린 줄의 온전한 글 · 같은 순서).
+- `tower-export-detail.json` (같은 폴더) = 눌렀을 때만 읽는다: `tasks[번호]`(목적 · 지나온 길 · Kyu 원문 · 바로 가기) · `changes.groups`(전/후) · `archive[요구]` · `full`(첫 파일에서 잘리거나 넘어온 줄의 온전한 글 · 넘기기 전 순서).
 - 설계심 케이스(M2-1213-AJ): 큐 파일 첫 12줄의 `설계심 케이스: <ID>` 줄 → `sim_case`(없으면 `null`). 자리 = `hubs[].running` · `hubs[].issued[]` · `held.*[]` · `prs.open[]` · 둘째 파일 `tasks[번호]`. tower 의 허브 상세와 일감 상세에도 한 줄.
 - 보유가 기다리는 까닭: `held.*[].wait_kind`(`kyu` `task` `oke` `free` `later`, 없거나 다른 값이면 `unknown`) · `after`(없으면 `null`). 묶음 = `held_waits`: `kinds`(이름표) · `by_kind`(건수) · `by_after[]`(`after` `count` `wait_kinds`). 손 기록을 숨긴 때는 둘 다 `null` + `unknown: 이유`.
 - 바뀐 순서 집계(24시간 전부): `changes.by_kind` · `by_quote[]`(`kyu_quote` · `items` 서로 다른 일감 수 · `moved` 그중 순서가 움직인 수(up · down · reorder) · `last_at`) · `no_quote`(원문 없는 일감 수). 첫 파일은 10개와 `more_quotes`, 전부는 둘째 파일 `changes.by_quote`.
 - `trace` = 1시간 안의 움직임 `{mark, at}`(화면의 `+20:05`). `head.plan_updated_at` = 계획을 올린 커밋 시각.
 - 모름: 숫자는 `null`, 고르는 값은 `"unknown"`, 구역은 `unknown: 이유`. 머리 숫자는 `head.*.text` 를 그대로 보인다(`n` 만 보이면 모름이 0 이 된다).
-- 자른 글: 그 줄에 `truncated: true` 와 `full_length: {칸: 원래 길이}`. 기준 글과 그 Kyu 원문은 자르지 않는다.
+- 첫 파일이 130KB 를 넘으려 할 때(M0-1214-E · `shrinkMain`): ① 열린 PR(가장 오래 안 움직인 것부터) → 보관함(맨 뒤부터) 줄을 둘째 파일로 넘김 ② 글 자르기(1000 → 150자) ③ 기다리는 보유 · 할 일의 맨 뒤 줄을 넘김 ④ 80자까지. 목록마다 10줄은 남긴다. 지금 할 일 · 문제 · 허브 · Kyu 가 풀 보유는 넘기지 않는다. 그래도 넘으면 `oversize: true`.
+- 줄 수: `rows[목록] = {total, here}`(예: `rows["prs.open"]`). `total > here` 면 나머지는 둘째 파일 `full` 의 같은 자리에 있다(PR 은 `ref`, 보관함은 `id` 로 맞춘다). **건수는 배열 길이가 아니라 `total` 로 보인다.**
+- 자른 글: 글 끝에 `…(잘림 · 원래 N자)`, 그 줄에 `truncated: true` 와 `full_length: {칸: 원래 길이}`, 파일 전체의 잘린 칸 수는 `shortened_fields`. 기준 글과 그 Kyu 원문은 자르지 않는다.
+- 찾기: 줄마다 `search_fields` 의 칸을 이어서 찾는다. `search` 에는 앞 칸에 없는 글만 있다(빈 글일 수 있다).
 - 올리는 때: `content_hash` 가 달라졌을 때만(시각 · 나이 · 경과 · `trace` · PR 의 `updated_at` 은 해시에서 빠짐). 그래서 오래된 파일도 정상이고, 경과는 읽는 쪽이 `generated_at` · `started_at` 으로 다시 센다. 허브 색도 `expected_min` · `limit_min` 으로 다시 계산한다(`late` = 예상을 넘김 · `over` = 상한의 85% 이상).
 - 분류: 큐 파일 첫 12줄의 `분류: 설계심` 줄 → PR 의 리포와 바뀐 경로 → 글의 낱말(`category_guess: true`). 이름표는 `scripts/watch/export-category.mjs` 의 `CATEGORY` 한 곳.
 - GitHub 조회(내보낼 때만): GraphQL 10번 안팎(점수 약 3) + `ci.yml` 실행 목록. 코드 = `scripts/watch/export-facts.mjs`.

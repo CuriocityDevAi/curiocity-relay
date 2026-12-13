@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildHubs, renderMain, SECTIONS } from '../watch/tower-v4.mjs';
 import { emptyPlan } from '../watch/plan.mjs';
 import { stripAnsi } from '../watch/text-width.mjs';
-import { EXPORT_MAX_BYTES, SECTION_KEYS as KEY, buildDetail, buildExport, contentHash, prStage } from '../watch/tower-export.mjs';
+import { EXPORT_MAX_BYTES, SECTION_KEYS as KEY, buildDetail, buildExport, contentHash, prStage, searchText } from '../watch/tower-export.mjs';
 import { CATEGORY, categorize, parseQueueText, toneOf } from '../watch/export-category.mjs';
 import { ciToday, cloudQuery, countCloudToday, fetchExportFacts, parseFacts, reasonOf, typicalMinutes, verdictOf } from '../watch/export-facts.mjs';
 
@@ -109,7 +109,7 @@ describe('허브 줄 tone (C3)', () => {
     const x = { queue: new Map([['M2-1213-Q', parseQueueText(QUEUE)]]), claims: [{ id: 'M1-1213-A', state: 'done', at: iso(90) }, { id: 'M1-1213-B', state: 'done', at: iso(12) }] };
     const hubs = Object.fromEntries(buildExport(m, x).hubs.map((h) => [h.hub, h]));
     const r = hubs.m2.running; assert.deepEqual([hubs.m2.state, r.title, r.tone, r.limit_min, r.category, r.started_at], ['일하는 중', '쉬운 제목', 'over', 50, '고객 화면', iso(46)]);
-    assert.deepEqual([hubs.m2.queue_count, hubs.m2.issued[0].title], [1, '다음 일']); assert.match(r.search, /M2-1213-Q.*쉬운 제목.*찾기 기능이야/);
+    assert.deepEqual([hubs.m2.queue_count, hubs.m2.issued[0].title], [1, '다음 일']); assert.match(searchText(r), /M2-1213-Q.*쉬운 제목.*찾기 기능이야/);
     assert.deepEqual([hubs.m1.state, hubs.m1.last_done.id, hubs.m1.last_done.ago_min], ['쉬는 중', 'M1-1213-B', 12]);
     assert.equal(buildExport(model({ runUnknown: '러너 확인 불가' })).hubs[0].state, 'unknown');
   });

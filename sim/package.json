@@ -1,0 +1,8 @@
+{
+  "name": "sim-unit",
+  "private": true,
+  "description": "설계심 단위 시험을 한 번에 돌리는 줄. CI(.github/workflows/sim-unit.yml)와 손이 같은 명령을 쓴다.",
+  "scripts": {
+    "test:unit": "node ../.github/workflows/sim-unit-check.mjs"
+  }
+}
