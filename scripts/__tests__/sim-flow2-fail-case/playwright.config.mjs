@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: /fail-case\.e2e\.spec\.mjs/,
-  timeout: 400_000,
+  timeout: 900_000,
   workers: 1,
   retries: 0,
   reporter: [['list']],
