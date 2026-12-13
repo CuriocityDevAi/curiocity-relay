@@ -1,7 +1,7 @@
 {
   "id": "R0-1213-V",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-13T02:39:08.938Z",
-  "note": "runner-v8.11.10 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1213-V.log"
+  "state": "done",
+  "at": "2026-12-13T03:04:45.029Z",
+  "note": "runner-v8.11.10 cmux-split · 리포트 확인 r0/R0-1213-V-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1213-V.log · report_src=isolated"
 }
