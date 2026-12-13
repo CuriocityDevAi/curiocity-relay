@@ -112,6 +112,11 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 - `before` · `after` 는 같은 폴더의 파일 이름(webp 또는 png)이거나 `null`. 화면은 이름을 짐작하지 말고 이 칸을 읽는다.
 
 **✓ / ✕** `verdicts/<BB>-<n>.json`: `{ "bubble", "n", "at", "ok": true | false, "text": "더한 말 또는 null" }`
+✓ 에는 `by` · `confirmed`(기계가 확인 못 한 것을 보고도 누름) · `not_promoted`(정답지로 안 올라간 이유)가 더 붙을 수 있다. 되돌린 ✓ 는 `verdicts/undone/<BB>-<n>-<시각>.json` 으로 옮긴다 — 없는 것과 같아서 다시 "확인해줘"가 된다.
+
+**✓ 로 올린 정답지 (D6)** `paths/<길>/` — 1차 [승인]과 같은 다섯 파일. `path.json` 에 `promoted: [{ case_id, at, by, replies: [{ bubble, n, step, seen }], code, version, prev, created }]` 가 더 있다.
+되돌리면 `status: "withdrawn"` + `expected.json` 의 `void: true` (목록과 재생에서 빠지고 파일은 남는다). 이미 있던 정답지에 값을 더한 것이면 옛 값으로 다음 판을 만든다.
+답의 `outcome`(재생기의 `--before` 결과 · 없을 수 있다): `fixed` ✓ 가능 · `not_fixed` `not_reproduced` ✓ 막힘 · `human` 한 번 더 묻고 올림 · 없으면 "고치기 전과 견주지 않음"이라고 보인다. 올리는 명령(D4)은 아직 이 칸을 옮기지 않는다.
 
 **제안** `proposals/<BB>/<n>/meta.json`: `{ "bubble", "n", "at", "title", "base": { "code": { "pos": "<sha>" }, "at" }, "changes": [{ "app": "pos", "screen": "<화면 id>", "testid": "<부품>" }], "on_top_of": { "bubble", "n" } 또는 null }`
 `changes` 의 `app` + `testid` 가 같으면 D10 이 "부딪힘"으로 본다.

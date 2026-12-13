@@ -62,7 +62,7 @@ test('응답 0개 — 머리줄도 말풍선 밑도 1차 화면 그대로', asyn
   await shot(page, '0-none');
 });
 
-test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 → ✓ 는 남기기만 한다', async ({ page }) => {
+test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 → ✓ (경로가 저장소에 없으면 이유를 말한다)', async ({ page }) => {
   await open(page);
   photo = await page.locator('#frame-cd').screenshot();
   const frameTop = () => page.locator('#frame-pos').evaluate((f) => Math.round(f.getBoundingClientRect().top));
@@ -84,6 +84,13 @@ test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 �
   // 사진 크게 보기 → Esc 는 사진만 닫는다
   await tid(one, 'reply-photo', 'after').locator('button').click();
   await expect(tid(page, 'zoom')).toBeVisible();
+  // toBeVisible 은 응답 창 뒤에 깔린 것을 못 잡는다 — 화면 한가운데를 눌렀을 때 무엇이 눌리는지로 본다
+  expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-testid-zoom] .bc-lightbox'))).toBe(true);
+  await shot(page, '1-zoom');
+  await page.mouse.click(5, 5); // 바깥을 누르면 사진만 닫힌다
+  await expect(tid(page, 'zoom')).toHaveCount(0);
+  await expect(tid(page, 'reply-panel')).toBeVisible();
+  await tid(one, 'reply-photo', 'after').locator('button').click();
   await page.keyboard.press('Escape');
   await expect(tid(page, 'zoom')).toHaveCount(0);
   await expect(tid(page, 'reply-panel')).toBeVisible();
@@ -119,10 +126,10 @@ test('응답 1개 → ✕ 한 줄 → 새로고침 뒤 유지 → 응답 2개 �
   await expect(tid(one, 'reply-ok')).toHaveCount(1); // 마지막 응답에만
   await shot(page, '2-panel');
   await tid(one, 'reply-ok').click();
-  await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올리는 중');
+  await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지에는 없어요 · 실패로 저장한 경로를 찾을 수 없어요');
   await expect(tid(one, 'reply-state')).toHaveText('해결됨');
   expect(verdict(id, 2)).toMatchObject({ ok: true, text: null });
-  expect(fs.existsSync(path.join(CHANNEL, 'paths'))).toBe(false); // 정답지로 올리는 것은 D6
+  expect(fs.existsSync(path.join(CHANNEL, 'paths'))).toBe(false);
   await shot(page, '2-after-ok');
 });
 
@@ -147,6 +154,17 @@ test('빨강 · 사진 없음 · 사람이 봐야 함 · 도구 문제', async (
   await expect(tid(m, 'reply-ok')).toHaveText('✓ 맞아');
   await expect(tid(tid(page, 'reply-card', working), 'reply-state')).toHaveText('작업 중');
   await shot(page, '3-red-human-tool');
+  // 사람이 봐야 함 → 한 번 더 묻는다 · 취소하면 아무것도 안 남는다
+  await tid(m, 'reply-ok').click();
+  await expect(tid(m, 'reply-sure')).toContainText('기계가 확인하지 못했어요');
+  await shot(m, '3-human-sure');
+  await tid(m, 'reply-sure-cancel').click();
+  await expect(tid(m, 'reply-sure')).toHaveCount(0);
+  expect(verdict(human, 1)).toBe(null);
+  await tid(m, 'reply-ok').click();
+  await tid(m, 'reply-sure-ok').click();
+  await expect(tid(m, 'reply-verdict', 'ok')).toContainText('정답지에는 없어요');
+  expect(verdict(human, 1)).toMatchObject({ ok: true, confirmed: true });
   // 도구 문제는 [다시 해보기]만 → 누르면 걷던 화면으로 → 해 본 뒤에 답한다
   const t = tid(page, 'reply-card', tool);
   await expect(tid(t, 'reply-ok')).toHaveCount(0);
@@ -159,6 +177,110 @@ test('빨강 · 사진 없음 · 사람이 봐야 함 · 도구 문제', async (
   expect(Number((await count(page).textContent()).match(/\d+/)[0])).toBe(Number(before.match(/\d+/)[0]) - 1);
   await page.keyboard.press('Escape');
   await expect(tid(page, 'reply-panel')).toHaveCount(0);
+});
+
+const EXAMPLE = path.resolve(import.meta.dirname, '../sim-flow2-fail-case/examples/fails/FC-example-change');
+/** 다시 걸을 수 있는 실패 케이스 하나와 그 답. */
+function failedCase(more = {}) {
+  const id = newId(), fc = id.replace('BB-', 'FC-'), meta = JSON.parse(fs.readFileSync(path.join(EXAMPLE, 'case.json'), 'utf8'));
+  okeAdds({
+    [`bubbles/${id}.json`]: bubble(id, { step: 8, where: '현금 결제 · 거스름돈', text: '50,000 받았으면 18,000 이지', expected: 'Rp 18.000', targets: meta.bubbles[0].targets }),
+    [`fails/${fc}/case.json`]: { ...meta, id: fc, bubbles: [{ ...meta.bubbles[0], id }] },
+    [`fails/${fc}/trace.jsonl`]: fs.readFileSync(path.join(EXAMPLE, 'trace.jsonl')),
+    [`replies/${id}/1.json`]: reply(id, 1, { cause: '거스름돈에서 1,000 을 한 번 더 뺌', case_id: fc, step: 8, steps: 9, expected: 'Rp 18.000', seen: 'IDR 18,000', before: '1-before.png', after: '1-after.png', ...more }),
+    [`replies/${id}/1-before.png`]: photo, [`replies/${id}/1-after.png`]: photo,
+  });
+  return id;
+}
+const paths = (status) => { const d = path.join(CHANNEL, 'paths'); return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => JSON.parse(fs.readFileSync(path.join(d, x, 'path.json'), 'utf8')).status === status) : []; };
+
+test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 다시 확인해줘 → 다시 ✓ 해도 하나', async ({ page }) => {
+  await open(page);
+  photo ??= await page.locator('#frame-cd').screenshot();
+  const id = failedCase(), one = tid(page, 'reply-card', id);
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  await expect(tid(one, 'reply-no-outcome')).toContainText('고치기 전과 견주지 않음');
+  await shot(page, '6-before-ok');
+  await tid(one, 'reply-ok').click();
+  await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
+  await shot(page, '6-promoted');
+  expect(paths('approved')).toHaveLength(1);
+
+  const inList = async (tab) => {
+    await page.evaluate(() => openPathList());
+    await tid(page, 'path-tab', tab).click();
+    const texts = await tid(page, 'path-row').allInnerTexts();
+    await shot(page, '6-list-' + tab);
+    await page.keyboard.press('Escape');
+    return texts;
+  };
+  await open(page);
+  await expect.poll(() => page.evaluate(() => replyItems.length)).toBeGreaterThan(0);
+  expect(await inList('approved')).toEqual([expect.stringContaining('통과 확정')]);
+  expect((await inList('failed')).join()).toContain('해결됨');
+  await page.evaluate(() => openSentBubbles());
+  const sent = tid(page, 'sent-bubble', id);
+  await expect(tid(sent, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
+  await tid(sent, 'reply-undo').click();
+  await expect(tid(sent, 'reply-ok')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect([paths('approved').length, paths('withdrawn').length]).toEqual([0, 1]);
+  expect(await inList('approved')).toEqual([]);
+  expect((await inList('failed')).join()).toContain('확인해줘');
+
+  await openPanel(page);
+  await tid(one, 'reply-ok').click();
+  await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
+  expect([paths('approved').length, paths('withdrawn').length]).toEqual([1, 0]);
+});
+
+test('고치기 전과 견준 결과(outcome): 재현 안 됨은 ✓ 가 막힘 · 고쳐짐은 안내가 없음 · 모르면 한 번 더 묻는다', async ({ page }) => {
+  await open(page);
+  photo ??= await page.locator('#frame-cd').screenshot();
+  const never = failedCase({ outcome: 'not_reproduced' }), fixed = failedCase({ outcome: 'fixed' }), maybe = failedCase({ outcome: 'human' });
+  await page.evaluate(() => checkUpdates());
+  await openPanel(page);
+  const of = (id) => tid(page, 'reply-card', id);
+  await expect(tid(of(never), 'reply-ok')).toBeDisabled();
+  await expect(tid(of(never), 'reply-result', 'bad')).toContainText('재현 안 됨');
+  await expect(tid(of(fixed), 'reply-ok')).toBeEnabled();
+  await expect(tid(of(fixed), 'reply-no-outcome')).toHaveCount(0);
+  await tid(of(maybe), 'reply-ok').click();
+  await expect(tid(of(maybe), 'reply-sure')).toContainText('그래도 정답지로 올릴까요?');
+  await shot(page, '7-outcome');
+});
+
+test('폰 — "확인해줘"가 손가락 크기 · 창은 폰 폭 · ✓/✕ 는 44px 이상 · 사진이 앞에 · 닫으면 원래 화면', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await open(page);
+  photo ??= await page.locator('#frame-cd').screenshot();
+  const id = failedCase({ outcome: 'fixed' }), one = tid(page, 'reply-card', id);
+  await page.evaluate(() => checkUpdates());
+  // 손가락에 닿는 크기 = 적힌 크기 × 화면에 줄어 보이는 비율
+  const tall = (el) => el.evaluate((e) => e.getBoundingClientRect().height * visualViewport.scale);
+  await expect(count(page)).toBeVisible();
+  expect(await page.evaluate(() => innerWidth)).toBeGreaterThan(1000);
+  expect(await tall(count(page))).toBeGreaterThanOrEqual(44);
+  await shot(page, '8-phone-shell');
+  await count(page).tap();
+  await expect(tid(one, 'reply-ok')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(390);
+  for (const b of ['reply-ok', 'reply-no', 'reply-walk']) expect(await tall(tid(one, b)), b).toBeGreaterThanOrEqual(44);
+  expect(await page.locator('.rp-modal').evaluate((m) => [m.scrollWidth - m.clientWidth, Math.round(m.getBoundingClientRect().right)])).toEqual([0, 390]);
+  expect(await page.locator('.rp-title').evaluate((t) => t.getBoundingClientRect().height)).toBeLessThan(40); // 한 글자씩 접히지 않는다
+  await one.scrollIntoViewIfNeeded();
+  await shot(page, '8-phone-panel');
+  await tid(one, 'reply-ok').scrollIntoViewIfNeeded();
+  await shot(page, '8-phone-buttons');
+  await tid(one, 'reply-photo', 'after').locator('button').tap();
+  expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-testid-zoom]'))).toBe(true);
+  await shot(page, '8-phone-zoom');
+  await tid(page, 'zoom-close').tap();
+  await tid(page, 'reply-panel-close').tap();
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBeGreaterThan(1000);
+  await context.close();
 });
 
 test('좁은 자리 — 걷던 길의 말풍선 카드와 옆 칸에서도 넘치지 않는다 · 버튼을 눌러도 걷던 단계가 안 바뀐다', async ({ page }) => {

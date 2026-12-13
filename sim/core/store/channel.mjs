@@ -370,7 +370,7 @@ export async function loadApprovedSpecs(outDir) {
       if (name === '_test' || name.startsWith('.')) continue;
       const specSrc = path.join(pathsDir, name, 'spec.mjs');
       if (!fs.existsSync(specSrc)) continue;
-      if (readJson(path.join(pathsDir, name, 'path.json'))?.status === 'failed') continue; // 실패로 되돌린 경로는 정답 대본이 아니다
+      if (['failed', 'withdrawn'].includes(readJson(path.join(pathsDir, name, 'path.json'))?.status)) continue; // 실패로 되돌렸거나 ✓ 를 되돌린 경로는 정답 대본이 아니다
       fs.copyFileSync(specSrc, path.join(outDir, name + '.spec.mjs'));
       count++;
     }
@@ -746,7 +746,7 @@ export function listPaths() {
   const approved = [], failed = [];
   for (const id of dirs(pathsSubdir())) {
     const p = readJson(path.join(CHANNEL_DIR, pathsSubdir(), id, 'path.json'));
-    if (!p) continue;
+    if (!p || p.status === 'withdrawn') continue; // withdrawn = ✓ 를 되돌려 내린 정답지 (promote.mjs) — 케이스는 오답지에 그대로 있다
     const bad = p.status === 'failed';
     (bad ? failed : approved).push({
       id, kind: 'path', at: (bad && p.failed_at) || p.approved_at, flow: p.flow ?? null, name: p.name ?? id, steps: p.step_count ?? null,
