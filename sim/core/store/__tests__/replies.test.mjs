@@ -17,7 +17,7 @@ const { handleRoute } = await import('../../build/routes/index.mjs');
 
 const A = 'BB-20261213-1200-aaaa', B = 'BB-20261213-1201-bbbb', TOOL = 'BB-20261213-1202-cccc';
 const put = (rel, data) => { const f = path.join(channel, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); };
-const reply = (bubble, n, color = 'green') => put(`replies/${bubble}/${n}.json`, { bubble, n, cause: '원인', color, compare: color === 'green' ? 'same' : 'different', before: null, after: `${n}-after.png` });
+const reply = (bubble, n, color = 'green', outcome) => put(`replies/${bubble}/${n}.json`, { bubble, n, cause: '원인', color, outcome, compare: color === 'green' ? 'same' : 'different', before: null, after: `${n}-after.png` });
 // 실제 채널처럼 오케의 파일은 이미 커밋돼 있다 (안 된 채로 두면 "또 보내기"의 빈 커밋이 실패로 보인다)
 const settle = () => { for (const a of [['add', '-A'], ['commit', '-qm', 'oke'], ['push', '-q', 'origin', 'HEAD:main']]) execFileSync('git', ['-C', channel, ...a]); };
 const verdictFile = (name) => JSON.parse(fs.readFileSync(path.join(channel, 'verdicts', name), 'utf8'));
@@ -85,8 +85,18 @@ describe('✓ / ✕', () => {
     reply(B, 2);
     settle();
     assert.match((await ask('POST', `/sim/verdicts/${B}/1`, { ok: false, text: 'x' }))[1].error, /새 응답 2/);
-    assert.equal((await ask('POST', `/sim/verdicts/${B}/2`, { ok: true }))[0], 200);
-    assert.equal(verdictFile(`${B}-2.json`).text, null);
+    // 판정(outcome)이 없는 답 = 고치기 전과 견주지 않음 → 한 번 더 묻고, 묻는 동안은 아무것도 안 남는다 (계약 5절)
+    const [status, asked] = await ask('POST', `/sim/verdicts/${B}/2`, { ok: true });
+    assert.deepEqual([status, asked.ask], [409, true]);
+    assert.equal(fs.existsSync(path.join(channel, 'verdicts', `${B}-2.json`)), false);
+    assert.equal((await ask('POST', `/sim/verdicts/${B}/2`, { ok: true, confirmed: true }))[0], 200);
+    assert.deepEqual([verdictFile(`${B}-2.json`).text, verdictFile(`${B}-2.json`).confirmed], [null, true]);
     assert.deepEqual(store.repliesOf(B).map((r) => r.verdict?.ok ?? null), [null, true]);
+  });
+  it('고쳐짐 판정이 실린 새 응답은 묻지 않고 바로 ✓ 가 남는다', async () => {
+    reply(B, 3, 'green', 'fixed');
+    settle();
+    assert.equal((await ask('POST', `/sim/verdicts/${B}/3`, { ok: true }))[0], 200);
+    assert.deepEqual([verdictFile(`${B}-3.json`).ok, 'confirmed' in verdictFile(`${B}-3.json`)], [true, false]);
   });
 });

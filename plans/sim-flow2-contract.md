@@ -112,6 +112,19 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 - `before` · `after` 는 같은 폴더의 파일 이름(webp 또는 png)이거나 `null`. 화면은 이름을 짐작하지 말고 이 칸을 읽는다.
 
 **✓ / ✕** `verdicts/<BB>-<n>.json`: `{ "bubble", "n", "at", "ok": true | false, "text": "더한 말 또는 null" }`
+✓ 에는 `by` · `confirmed`(기계가 확인 못 한 것을 보고도 누름) · `not_promoted`(정답지로 안 올라간 이유)가 더 붙을 수 있다. 되돌린 ✓ 는 `verdicts/undone/<BB>-<n>-<시각>.json` 으로 옮긴다 — 없는 것과 같아서 다시 "확인해줘"가 된다.
+
+**✓ 로 올린 정답지 (D6)** `paths/<길>/` — 1차 [승인]과 같은 다섯 파일. `path.json` 에 `promoted: [{ case_id, at, by, replies: [{ bubble, n, step, seen }], code, version, prev, created }]` 가 더 있다.
+**같은 길** = 누른 순서와 조건이 모두 같은 것. 조건 = 손님 상태 · 시작 상태(지역 · 통화 · 계산대 · 로그인) · 시드인지 개발 DB 복사본인지 · 칸에 친 값(가린 칸 제외) · 고른 손님. 순서만 같고 조건이 다르면 이미 있는 정답지는 **건드리지 않고** `paths/<길>-c<조건>/` 에 따로 올린다. ✓ 기록의 `apart: [{ what, was, is }]` 로 무엇이 달랐는지 알리고 화면은 "조건이 달라 따로 올렸어요"를 보인다.
+되돌리면 `status: "withdrawn"` + `expected.json` 의 `void: true` (목록과 재생에서 빠지고 파일은 남는다). 이미 있던 정답지에 값을 더한 것이면 옛 값으로 다음 판을 만든다. 같은 정답지에 ✓ 가 여럿이면 뒤의 것부터 되돌린다.
+이미 있는 정답지에서는 **짚은 단계 · 짚은 자리의 값 하나만** 바뀐다. 바로 뒤 단계에 옛 값이 이어져 있으면 바꾸지 않고 ✓ 기록의 `old_after: [단계, …]` 로 알린다.
+✓ 는 답의 판정(아래 "판정")을 본다: 고쳐짐 = 바로 · 안 고쳐짐 · 재현 안 됨 = **막힘**(화면의 버튼과 저장 쪽 `store/replies.mjs` 둘 다 · `confirmed` 여도) · 사람이 봐야 함 · 견주지 않음 = 까닭을 보이고 한 번 더 묻는다(`confirmed`). 정답지에는 그 뒤에도 `color` 가 `green` 인 것만 올라간다.
+
+**판정 (M2-1213-AO)** 답에 세 칸이 더 있다. 재생기를 `--before` 로 걸었을 때만 값이 있고, 옛 답에는 칸이 없다.
+`"outcome": "fixed" | "not_reproduced" | "not_fixed" | "human" | null`, `"outcome_why": "이유 또는 null"`, `"before_run": { "compare": "different", "seen": "Rp 0", "why": null } | null` (고치기 전 화면 = `before` 사진)
+- 길 전체(`color`)가 아니라 **이 말풍선 자리**의 판정이다. `color` 가 `human` 이어도 이 자리는 `fixed` · `not_reproduced` 일 수 있다. `red` 면 늘 `not_fixed` 다.
+- 화면 · ✓ 문 · 올리는 명령은 `store/judged.mjs` 의 `judgedOf` 하나로 읽는다: `red` → 안 고쳐짐 · 그다음 `outcome` · 없으면 `human` 색은 사람이 봐야 함, 나머지는 견주지 않음.
+- 안 고쳐짐은 올리는 명령이 거절한다. 그래도 올리려면 `--post-not-fixed`.
 
 **제안** `proposals/<BB>/<n>/meta.json`: `{ "bubble", "n", "at", "title", "base": { "code": { "pos": "<sha>" }, "at" }, "changes": [{ "app": "pos", "screen": "<화면 id>", "testid": "<부품>" }], "on_top_of": { "bubble", "n" } 또는 null }`
 `changes` 의 `app` + `testid` 가 같으면 D10 이 "부딪힘"으로 본다.

@@ -67,7 +67,7 @@ test('답: 약속한 모양 그대로 올라간다 · 커밋 1개 · 같은 번�
   assert.equal(commits(), n + 1);
   const { at, ...rest } = json(`replies/${B1}/1.json`);
   assert.match(at, /^\d{4}-.*Z$/);
-  assert.deepEqual(rest, { bubble: B1, n: 1, cause: '반올림을 두 번 함', case_id: FC, step: 17, steps: 17, color: 'green', compare: 'same', expected: 'Rp 2.800', seen: 'Rp 2.800', why: null, before: '1-before.png', after: '1-after.png', code: { pos: SHA, cd: SHA } });
+  assert.deepEqual(rest, { bubble: B1, n: 1, cause: '반올림을 두 번 함', case_id: FC, step: 17, steps: 17, color: 'green', compare: 'same', expected: 'Rp 2.800', seen: 'Rp 2.800', why: null, outcome: null, outcome_why: null, before_run: null, before: '1-before.png', after: '1-after.png', code: { pos: SHA, cd: SHA } });
   assert.deepEqual(show(`replies/${B1}/1-after.png`), fs.readFileSync(ok));
   await refused('reply', {}, /답 1 은\(는\) 이미 있음.*다음 번호는 2/);
   await refused('reply', { n: 3 }, /건너뜀.*2/);
@@ -80,13 +80,51 @@ test('재생 결과 읽기: 색은 길 전체 · 이 자리만 맞으면 왜 빨
   const red = replayOf(resultOf({ color: 'red', at: '9단계 · pos change', got: 'Rp 5' }), B1);
   assert.deepEqual([red.replay.color, red.replay.compare, red.shot], ['red', 'same', ok]);
   assert.match(red.replay.why, /9단계/);
-  await makeReply(reply({ replay: red.replay }), rules);
+  await makeReply(reply({ replay: red.replay, notFixedOk: true }), rules);
   for (const [row, b] of [[{ color: 'red' }, { compare: 'different', seen: 'Rp 28' }], [{ color: 'red' }, { compare: 'lost', seen: null, why: '끊김' }], [{ color: 'human' }, { compare: 'human', step: null, seen: null, why: '규칙 글' }]]) {
-    await makeReply(reply({ replay: replayOf(resultOf(row, b), B1).replay }), rules);
+    await makeReply(reply({ replay: replayOf(resultOf(row, b), B1).replay, notFixedOk: true }), rules);
   }
   assert.throws(() => replayOf({ ...resultOf(), broken: 'amount' }, B1), /망가뜨린/);
   assert.throws(() => replayOf(resultOf(), B2), /없음/);
   assert.throws(() => replayOf({ rows: [] }, B1), /모양이 아님/);
+});
+
+// 재생기의 --before 결과 — 말풍선마다 [길의 색, 말풍선 칸, 고치기 전 실행]
+const OLD = path.join(HERE, 'phone.png');
+const WITH_BEFORE = {
+  fixed: [{}, { outcome: 'fixed', outcome_why: null }, { compare: 'different', seen: 'Rp 28' }],
+  not_reproduced: [{}, { outcome: 'not_reproduced', outcome_why: '고치기 전 코드에서도 정답이 나옴' }, { compare: 'same', seen: 'Rp 2.800' }],
+  not_fixed: [{ color: 'red' }, { compare: 'different', seen: 'Rp 28', outcome: 'not_fixed', outcome_why: null }, { compare: 'different', seen: 'Rp 28' }],
+  human: [{}, { outcome: 'human', outcome_why: '고치기 전 코드로는 그 단계까지 못 감' }, { compare: 'lost', seen: null, why: '끊김' }],
+};
+const withBefore = ([row, b, was]) => resultOf({ outcome: 'fixed', outcome_why: '길 전체의 것', ...row }, { ...b, before_run: { seen: null, why: null, shot: OLD, ...was } });
+
+test('판정: 네 가지가 고치기 전 값 · 사진과 함께 답에 남는다 · 안 고쳐짐은 거절하고 까닭을 한 줄로', async () => {
+  for (const [outcome, parts] of Object.entries(WITH_BEFORE)) {
+    const { replay, shot, beforeShot } = replayOf(withBefore(parts), B1);
+    assert.deepEqual([shot, beforeShot], [ok, OLD]);
+    const made = (more) => makeReply(reply({ replay, before: ok, ...more }), rules);
+    if (outcome === 'not_fixed') await assert.rejects(made(), (e) => e instanceof Refusal && /안 고쳐졌으므로.*Rp 2\.800 · 본 값 Rp 28.*--post-not-fixed/.test(e.message) && !/\n/.test(e.message));
+    const json = JSON.parse((await made({ notFixedOk: outcome === 'not_fixed' })).files[0][1]);
+    assert.deepEqual([json.outcome, json.outcome_why, json.before_run, json.before], [outcome, parts[1].outcome_why, { compare: parts[2].compare, seen: parts[2].seen, why: parts[2].why ?? null }, '1-before.png']);
+  }
+  // 같은 길의 다른 자리를 기계가 못 견줬으면 길은 "사람이 봐야 함"이어도 이 자리는 고쳐짐이다
+  const beside = replayOf(withBefore([{ color: 'human', at: '9단계', got: '그림' }, ...WITH_BEFORE.fixed.slice(1)]), B1).replay;
+  assert.equal(JSON.parse((await makeReply(reply({ replay: beside }), rules)).files[0][1]).outcome, 'fixed');
+  // 못 견준 자리에 "맞지만"이라고 적지 않는다
+  const unread = replayOf(withBefore([{ color: 'red' }, { compare: 'human', why: '규칙 글', outcome: 'not_fixed', outcome_why: '이 자리는 맞지만 고친 코드에서 같은 길의 다른 곳에 걸림: 9단계' }, { compare: 'human', why: '규칙 글' }]), B1).replay;
+  assert.match(unread.outcome_why, /^이 자리는 기계가 견주지 못했고, 고친 코드에서/);
+});
+
+test('판정: 모르는 값 · 전 · 후 비교와 안 맞는 판정 · 번호가 든 이유와 값은 거절', async () => {
+  const good = replayOf(withBefore(WITH_BEFORE.fixed), B1).replay, was = good.before_run;
+  for (const [over, why] of [
+    [{ outcome: 'constructor' }, /모르는 판정/], [{ before_run: null }, /고치기 전 실행/], [{ outcome: null }, /판정이 없는데/],
+    [{ before_run: { ...was, compare: 'same' } }, /안 맞음: fixed 인데/], [{ before_run: { ...was, compare: 'lost' } }, /안 맞음/], [{ outcome: 'not_fixed' }, /안 맞음/], [{ outcome: 'human' }, /판정 이유가/],
+    [{ color: 'red', why: '다른 곳' }, /안 맞음/], [{ color: 'human', compare: 'human', why: '규칙 글' }, /안 맞음/],
+    [{ outcome_why: `손님 ${PHONE}` }, /전화번호/], [{ before_run: { ...was, seen: PHONE } }, /전화번호/], [{ before_run: { ...was, why: PHONE } }, /전화번호/],
+  ]) await assert.rejects(makeReply(reply({ replay: { ...good, ...over }, notFixedOk: true }), rules), (e) => { assert.ok(e instanceof Refusal, e.stack); assert.match(e.message, why); assert.doesNotMatch(e.message, /3456/); return true; });
+  await assert.rejects(makeReply(reply({ replay: { color: null, why: '도구', outcome: 'fixed' } }), rules), /재생을 안 했는데 판정/);
 });
 
 test('답: 모양이 틀리면 거절', async () => {
@@ -244,5 +282,14 @@ test('명령: 올림 0 · 거절 1(한 줄) · 못 닿음 2 · 잘못 씀 3', ()
     const out = cli(['reply', '--bubble', B1, '--n', '3', '--cause', '반올림을 두 번 함', '--before', ok, '--result', file('result.json', JSON.stringify(resultOf()))]);
     assert.equal(out[0], 0, out[1]);
     assert.equal(json(`replies/${B1}/3.json`).color, 'green');
+    assert.match(out[1], /견주지 않음/);
+    const result = withBefore(WITH_BEFORE.not_fixed);
+    result.rows[0].bubbles[0].before_run.shot = ok;
+    const red = ['reply', '--bubble', B1, '--n', '4', '--cause', '반올림을 두 번 함', '--result', file('red.json', JSON.stringify(result))], no = cli(red);
+    assert.equal(no[0], 1);
+    assert.match(no[1], /^거절: 안 고쳐졌으므로.*\n$/);
+    const forced = cli([...red, '--post-not-fixed']);
+    assert.equal(forced[0], 0, forced[1]);
+    assert.deepEqual([json(`replies/${B1}/4.json`).outcome, json(`replies/${B1}/4.json`).before], ['not_fixed', '4-before.png'], '고치기 전 사진은 재생 결과에서 저절로');
   }
 });
