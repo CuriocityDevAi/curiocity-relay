@@ -355,6 +355,35 @@ test('여러 줄 값: 줄바꿈 그대로 · 한 줄로 안 붙어 보인다 · 
   expect(readAt('fails/FC-solved/case.json').bubbles[0]).toMatchObject({ text: '첫 줄\n둘째 줄!', expected: LINES });
 });
 
+test('응답 화면(D5)과 같이: ✓ 하면 목록이 해결됨 · 찾기 · 지우기 · 지운 뒤 응답도 없다', async ({ page }) => {
+  put(`replies/${B[4].id}/1.json`, { bubble: B[4].id, n: 1, at: '2026-12-13T04:00:00Z', cause: '글자 폭을 고침', step: 2, steps: 2, color: 'green', compare: 'same', expected: 'Rp 2.800', seen: 'Rp 2.800', why: null, before: null, after: null });
+  git('add', '-A'); git('commit', '-qm', 'reply'); git('push', '-q', 'origin', 'HEAD');
+  await page.goto('/');
+  await expect(tid(page, 'reply-count')).toHaveText('확인해줘 1');
+  await tid(page, 'reply-count').click();
+  const card = tid(page, 'reply-card', B[4].id);
+  await tid(card, 'reply-ok').click();
+  await expect(tid(card, 'reply-state')).toHaveText('해결됨');
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'reply-panel')).toHaveCount(0);
+  await tid(page, 'path-list-open').click();
+  await failedTab(page);
+  await expect(tid(page, 'path-row', 'FC-check')).toContainText('해결됨');
+  await tid(page, 'path-search').fill('본인 확인');
+  expect(await rowIds(page)).toEqual(['FC-check']);
+  await tid(page, 'path-row', 'FC-check').click();
+  await expect(tid(page, 'path-detail')).toContainText('글자가 겹쳐');
+  await shot(page, 'with-reply');
+  await tid(page, 'path-delete').click();
+  await tid(page, 'path-confirm-ok').click();
+  await expect(tid(page, 'path-note')).toHaveText('지웠어요');
+  for (const gone of ['fails/FC-check', `replies/${B[4].id}`, `verdicts/${B[4].id}-1.json`]) expect(fs.existsSync(at(gone)), gone).toBe(false);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(tid(page, 'path-list-open')).toBeVisible();
+  await expect(tid(page, 'reply-count')).toHaveCount(0);
+});
+
 test('진짜 앱 한 바퀴: 현금 길 승인 → 영수증 합계를 지웠다 다시 쳐서 저장 → 재생기가 초록', async ({ page }) => {
   test.skip(!process.env.SIM_OWN_BOOTSTRAP, '스스로 띄운 한 벌에서만 — 남의 DB 를 비우지 않는다');
   test.setTimeout(600_000);
