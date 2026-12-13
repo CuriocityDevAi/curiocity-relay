@@ -50,6 +50,18 @@ test('상품 클릭 1번 → 단계 1개 · 이름은 사람 말 · 프레임 to
   expect(await framesTop(page)).toBe(top);
 });
 
+test('옛 "변경 건" 탭과 오케 정리 칸이 없다 · 보낼 말풍선 수는 [오케에게 보내기] 에 보인다', async ({ page }) => {
+  await card().click();
+  await settle(page);
+  await expect(page.locator('.timeline-head-left')).toHaveText('타임라인');
+  await expect(page.locator('.summary')).toHaveCount(0);
+  await expect(page.locator('#root')).not.toContainText(/변경 건|오케 정리/);
+  await pos.getByTestId('product-detail-add-to-cart').click({ modifiers: ['Shift'] });
+  await page.locator('#draft-popover').fill('버튼이 작아');
+  await page.locator('#draft-popover').press('ControlOrMeta+Enter');
+  await expect(page.locator('#btn-send')).toContainText('오케에게 보내기 (1)');
+});
+
 test('클릭 뒤 키 반복·Esc·단축키·글자 → 단계가 안 늘어난다 (폭주 원인)', async ({ page }) => {
   const top = await framesTop(page);
   await card().click();

@@ -261,8 +261,6 @@ async function loadConfig() {
   state.pathStatuses = Object.fromEntries(state.paths.map((p) => [p.id, p.status ?? '미확인']));
   state.proposals = cfg.proposals ?? [];
   state.approvedTraces = cfg.approved_traces ?? {};
-  // v-lite R3 §[REQ 3·4]: 활성 변경 건 — 없으면 null.
-  state.activeChange = cfg.active_change ?? null;
   // M0-1207-P §A: 앱별 정답 값 후보 목록.
   state.expectedCandidates = cfg.expected_candidates ?? null;
   // M0-1207-P §D: 토큰은 HTML 주입분이 1순위 · /sim-config.json 는 비상용 (테스트 · 복구).
@@ -621,7 +619,7 @@ function onStepSample(stepN, msg) {
 
 // 값이 바뀔 때마다 전체를 다시 그리면 쓰던 말풍선 글자 조합이 끊긴다 — 타임라인 칸만 바꾼다.
 function renderTimelineOnly() {
-  if (!shellSlots || state.newChangeOpen) return;
+  if (!shellSlots) return;
   const scroll = captureTimelineScroll();
   shellSlots.map.replaceChildren(renderMap());
   restoreTimelineScroll(scroll);
@@ -1246,33 +1244,6 @@ function remountFrames() {
   }
 }
 
-// v-lite R3 §[REQ 3]: 변경 건 생성 요청 — 409 (이미 진행 중) 면 토스트.
-async function createChange(title) {
-  const t = String(title ?? '').trim();
-  if (!t) return;
-  const r = await postJson('/sim/changes', { title: t });
-  if (r && r.ok) {
-    state.newChangeOpen = false;
-    state.newChangeTitle = '';
-    // config 다시 읽어 activeChange 반영.
-    await reloadActiveChange();
-    render();
-    return;
-  }
-  // 409 등 거절 — 토스트.
-  state.changeToast = (r && r.note) ? r.note : '변경 건 생성 실패';
-  if (state._changeToastTimer) clearTimeout(state._changeToastTimer);
-  state._changeToastTimer = setTimeout(() => { state.changeToast = null; render(); }, 3500);
-  render();
-}
-
-// v-lite R3 §[REQ 3·4]: 활성 변경 건만 다시 불러오기 (전체 config reload 를 피함).
-async function reloadActiveChange() {
-  const cfg = await getJson('/sim-config.json');
-  if (!cfg) return;
-  state.activeChange = cfg.active_change ?? null;
-}
-
 // R4 R067: 경로 종료 — steps 를 history 로 이동, 승인 활성.
 //   화면은 처리가 끝날 때(dropWalk) 처음으로 돌린다 — 종료를 취소하고 이어 걸어도 기록이 끊기지 않게 (M3-1212-G).
 function endPath({ save = false, savedAs = '미승인' } = {}) {
@@ -1743,7 +1714,6 @@ function ensureShell() {
     frames: mk('frames'),
     bubblePanel: mk('bubble-panel'), // M3-1212-E: 말풍선 달기 칸 (화면들 오른쪽)
     steps: mk('steps'),
-    summary: mk('summary'),
     undo: mk('undo'),
     cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
     switchDialog: mk('switch-dialog'),  // R4 R068
@@ -1761,7 +1731,6 @@ function ensureShell() {
     h('div', { class: 'stage-row' }, [shellSlots.frames, shellSlots.bubblePanel]),
     shellSlots.bubbleCards,
     shellSlots.steps,
-    shellSlots.summary,
     shellSlots.undo,
     shellSlots.cards,
     shellSlots.switchDialog,
@@ -1776,7 +1745,6 @@ function render() {
   syncBridgeSelection();
   const timelineScroll = captureTimelineScroll();
   const { bubbles } = walkRecord();
-  const stepBubs = bubbles.filter((b) => b.step === (state.currentStep || 0));
   const unsent = bubbles.filter((b) => !b.sent).length;
   const curPath = state.paths.find((p) => p.id === state.pathId) ?? state.paths[0] ?? { id: '—', title: '경로 없음' };
   const curPathStatus = state.pathStatuses[curPath.id] ?? '미확인';
@@ -1868,7 +1836,7 @@ function render() {
           // M0-1207-O: 미보냄 말풍선이 있으면 '보냄 ✓' 고정 금지 → 보내기 (N) 으로 돌아감.
           : (state.sendState === 'sent' && unsent === 0 ? ('보냄 ✓  ⌘O') : ('오케에게 보내기' + (unsent ? ' (' + unsent + ')' : '') + '  ⌘O'))),
       // M0-1206-E §[REQ 3]: 상단 "지금 코드 0 | 제안 N | ▾" seg · "경로 종료 후 활성화 / 이 경로 승인" 버튼 제거.
-      //   "지금 코드 ∣ 변경 건 ▾" 토글은 타임라인 머리의 하나만 남김 · 승인은 "마지막으로 종료한 경로" 줄의 [이 경로 승인] 만.
+      //   승인은 "마지막으로 종료한 경로" 줄의 [이 경로 승인] 만.
       //   ⌘A 단축키는 그 history 승인 버튼에 연결 (armed='approve' → Enter → 승인 패널).
     ]),
   ]));
@@ -1905,7 +1873,7 @@ function render() {
   slots.propBanner.append(...partNodes('banner'));
 
   // M0-1201-A v3 + V-1 (M3-1202-D):
-  //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 오케 요약 → 되돌리기 토스트.
+  //   지도 → 프레임 → (사이드 패널: 💬 아이콘 클릭으로 열림) → 되돌리기 토스트.
   //   하단 "단계 기록" (renderSteps) 은 V-1 에서 제거 · 기능은 지도 노드로 이관.
   slots.map.replaceChildren(renderMap());
   restoreTimelineScroll(timelineScroll);
@@ -1921,7 +1889,6 @@ function render() {
   } else {
     slots.steps.replaceChildren();
   }
-  slots.summary.replaceChildren(renderSummary(stepBubs));
 
   slots.undo.replaceChildren();
   if (state.undoBubble) slots.undo.appendChild(renderUndoToast());
@@ -2117,14 +2084,6 @@ function renderFramesInto(slot) {
   }
   // propVer 바뀌면 iframe src 교체 (제안 빌드로 전환).
   if (state.propVer !== state.propIframeVer) switchPropIframes();
-  // v-lite R3 §[REQ 4]: changeView 바뀌면 iframe src 교체 (시안 HTML 로 전환).
-  //   propVer 와 중복되는 상황은 없음 — propVer 는 상단 seg 삭제 (R1 보완) 후 사용 안 됨.
-  const _changeViewKey = state.changeView === 'code' ? 'code' :
-    (state.changeView && typeof state.changeView === 'object' ? state.changeView.kind + ':' + state.changeView.n : 'code');
-  if (_changeViewKey !== state._changeIframeViewKey) {
-    switchChangeIframes();
-    state._changeIframeViewKey = _changeViewKey;
-  }
   // M0-1130-AH G3: 선택 상태 → 프레임 안 이름표 오버레이 다시 그리기.
   renderNameLabelsInFrames();
 }
@@ -2165,73 +2124,6 @@ function switchPropIframes() {
   }
   state.propIframeVer = target;
   setTimeout(() => replayTo(upToN), 1500);
-}
-
-// v-lite R3 §[REQ 4]: 변경 건 보기(지금 코드 · 시안 n · 구현 n) 전환 시 iframe 교체.
-//   시안 n: 활성 변경 건의 screens/s<n>/<screenId>.html 로 교체.
-//     - 각 레인별 "현재 화면" (최근 step 의 screen) 을 확인 → 매칭되는 HTML 있으면 swap.
-//     - 매칭 없으면 base URL 로 남김 (시안에 없는 화면은 지금 코드 그대로).
-//   구현 n: 빌드 서빙은 R1·R2 의 propIframeVer 경로를 그대로 쓴다 (§[REQ 4] "기존 propIframeVer 방식 재사용").
-//     지금 라운드에서는 "빌드 없음" 비활성 처리를 담당만 — 실 전환 로직은 switchPropIframes.
-function _currentScreenFor(appId) {
-  for (let i = state.steps.length - 1; i >= 0; i--) {
-    const s = state.steps[i];
-    if (s && s.app === appId && s.screen) return s.screen;
-  }
-  return null;
-}
-function _screenIdCandidates(screen) {
-  if (!screen) return [];
-  const cands = new Set();
-  cands.add(screen);
-  const trimmed = screen.replace(/^\/+/, '').replace(/\/+$/, '');
-  if (trimmed) {
-    cands.add(trimmed);
-    cands.add(trimmed.replace(/\//g, '-'));
-    cands.add(trimmed.split('/')[0]);
-  } else if (screen === '/' ) {
-    cands.add('index');
-    cands.add('home');
-    cands.add('root');
-  }
-  return [...cands];
-}
-function _changeProposalUrlFor(appId, nIdx) {
-  const change = state.activeChange;
-  if (!change || !Array.isArray(change.screens)) return null;
-  const s = change.screens.find((x) => x.n === nIdx);
-  if (!s || !Array.isArray(s.screens) || s.screens.length === 0) return null;
-  const screen = _currentScreenFor(appId);
-  const cands = _screenIdCandidates(screen);
-  for (const c of cands) {
-    if (s.screens.includes(c)) {
-      return '/changes/' + state.config.id + '/' + change.id + '/screens/' + s.dirName + '/' + c + '.html';
-    }
-  }
-  return null;
-}
-function switchChangeIframes() {
-  const view = state.changeView;
-  // 모든 레인 기본 URL 로 되돌림.
-  const baseByApp = {};
-  for (const app of selectedApps()) baseByApp[app.id] = iframeUrlFor(app);
-  // 시안 선택 시 레인별로 매칭 HTML 이 있으면 swap.
-  if (view && typeof view === 'object' && view.kind === 'proposal' && Number.isInteger(view.n)) {
-    for (const app of selectedApps()) {
-      const url = _changeProposalUrlFor(app.id, view.n);
-      if (url) baseByApp[app.id] = url;
-    }
-  }
-  // 구현 n: R2 propIframeVer 경로 재사용 전제 — 지금 라운드에서는 iframe 교체 수행 안 함 (빌드 없음이 기본).
-  for (const appId of state.appIds) {
-    const ref = frameRefs[appId];
-    if (!ref) continue;
-    const next = baseByApp[appId];
-    const cur = ref.iframe.getAttribute('data-src');
-    if (next === cur) continue;
-    ref.iframe.setAttribute('data-src', next);
-    ref.iframe.src = next + (next.includes('?') ? '&' : '?') + '_t=' + Date.now();
-  }
 }
 
 // M0-1130-AI: 시계 빨리 감기 — 제안판 가짜 서버의 createClock 을 advance.

@@ -248,24 +248,6 @@ function renderBubbleSidePanel(stepN) {
   ]);
 }
 
-function renderSummary(_stepBubs) {
-  // V-1 (M3-1202-D): 말풍선 pane 은 사이드 패널(renderBubbleSidePanel) 로 이관.
-  //   하단 요약은 "오케 정리 · 바뀐 점" 만 남겨 둔다.
-  const oke = walkRecord().bubbles.filter((b) => b.dirty || !b.sent);
-  return h('section', { class: 'summary', 'aria-label': '이 단계 정리' }, [
-    h('div', { class: 'summary-pane' }, [
-      h('div', { style: 'font-size:12px;font-weight:700' }, '오케 정리 · 바뀐 점'),
-      h('div', {
-        'data-testid-oke-again': 'oke-again',
-        style: 'font-size:12px;color:#5E5E59',
-      }, oke.length
-        ? '[오케에게 보내기 (' + oke.length + ')] 에 다시 포함될 말풍선 ' + oke.length + '개 (수정·미송신).'
-        : '모두 보낸 상태 — 새 수정 없음.'),
-      h('div', { style: 'font-size:13px;color:#5E5E59' }, state.proposals.length ? '변경 건 ▾에서 버전을 고르면 비교가 여기에 올라와.' : '아직 변경 건 없음 — 오케가 정리하면 여기에 올라와.'),
-    ]),
-  ]);
-}
-
 // M0-1201-A v3: 되돌리기 5초 토스트.
 function renderUndoToast() {
   const u = state.undoBubble;
@@ -293,7 +275,7 @@ function renderUnmappedCardStack() {
     : null;
   const popupEl = popupCard ? renderComponentPopup(popupCard) : null;
 
-  // M0-1206-E §[REQ 6]: 기본 접힘 — "오케 정리" 패널 · 손님 화면 프레임을 덮지 않게. 뱃지만 노출.
+  // M0-1206-E §[REQ 6]: 기본 접힘 — 손님 화면 프레임을 덮지 않게. 뱃지만 노출.
   //   팝업이 열렸거나 (state.unmappedExpanded === true) 일 때만 카드 펼침.
   const expanded = !!state.unmappedExpanded || !!popupEl;
 

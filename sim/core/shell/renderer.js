@@ -1,14 +1,6 @@
 // sim/core/shell/renderer.js
 // 설계심 셸 — 맵 · 박스 · 액션 줄 그리기.
 
-// v-lite R3 §[REQ 4]: 변경 건 보기 상태 → 사람이 읽는 라벨.
-function _changeViewLabel(v) {
-  if (!v || v === 'code') return '지금 코드';
-  if (v.kind === 'proposal') return '시안 ' + v.n;
-  if (v.kind === 'impl') return '구현 ' + v.n;
-  return '지금 코드';
-}
-
 // M0-1207-R: 미보냄 말풍선 확인창.
 //   "오케에게 보낼 코멘트 N개가 있어. 지금 보낼까?"
 //   [보내고 계속] [안 보내고 계속] [취소]
@@ -44,50 +36,6 @@ function renderUnsentConfirmModal() {
         }, cfg.sending ? '보내는 중…' : '보내고 계속'),
       ]),
     ].filter(Boolean)),
-  ]);
-}
-
-// v-lite R3 §[REQ 3]: 변경 건 만들기 모달(최소).
-function renderNewChangeModal() {
-  if (!state.newChangeOpen) return null;
-  const close = () => { state.newChangeOpen = false; state.newChangeTitle = ''; render(); };
-  return h('div', {
-    class: 'change-modal-backdrop',
-    'data-testid-change-modal': '1',
-    onClick: (e) => { if (e.target === e.currentTarget) close(); },
-  }, [
-    h('div', { class: 'change-modal' }, [
-      h('div', { class: 'change-modal-head' }, '새 변경 건 만들기'),
-      h('input', {
-        type: 'text',
-        class: 'change-modal-input',
-        'data-testid-change-modal-input': '1',
-        value: state.newChangeTitle || '',
-        placeholder: '제목 (예: 품목 줄 간격 줄이기)',
-        onInput: (e) => { state.newChangeTitle = e.target.value; },
-        onKeydown: (e) => {
-          if (e.key === 'Enter' && (state.newChangeTitle || '').trim()) {
-            e.preventDefault();
-            if (typeof createChange === 'function') createChange(state.newChangeTitle);
-          } else if (e.key === 'Escape') {
-            e.preventDefault(); close();
-          }
-        },
-      }),
-      h('div', { class: 'change-modal-actions' }, [
-        h('button', {
-          class: 'change-modal-cancel',
-          'data-testid-change-modal-cancel': '1',
-          onClick: () => close(),
-        }, '취소'),
-        h('button', {
-          class: 'change-modal-ok',
-          'data-testid-change-modal-ok': '1',
-          disabled: !(state.newChangeTitle || '').trim(),
-          onClick: () => { if (typeof createChange === 'function') createChange(state.newChangeTitle); },
-        }, '만들기'),
-      ]),
-    ]),
   ]);
 }
 
@@ -193,15 +141,6 @@ function renderApprovalPanel() {
       ]),
     ]),
   ]);
-}
-
-function renderChangeToast() {
-  if (!state.changeToast) return null;
-  return h('div', {
-    class: 'change-toast',
-    'data-testid-change-toast': '1',
-    role: 'status',
-  }, state.changeToast);
 }
 
 // M0-1207-A: 경로 승인·버리기 완료 토스트.
@@ -1516,102 +1455,6 @@ function renderTimeline() {
 
   const title = h('span', { class: 'map-title timeline-title' }, '타임라인');
 
-  // §4-F · "지금 코드 ∣ 변경 건 ▾" — v-lite R3 §[REQ 4]: 활성 변경 건의 시안·구현 목록.
-  const change = state.activeChange;
-  const changeView = state.changeView;
-  const isCode = changeView === 'code';
-  const changePickBtns = [
-    h('button', {
-      class: 'timeline-base-btn' + (isCode ? ' on' : ''),
-      'data-testid-base-view': '1',
-      'aria-pressed': isCode ? 'true' : 'false',
-      title: '지금 코드 (기본값)',
-      onClick: () => {
-        if (state.changeView === 'code') return;
-        state.changeView = 'code';
-        state.changeMenuOpen = false;
-        render();
-      },
-    }, '지금 코드'),
-    h('button', {
-      class: 'timeline-change-btn' + (!isCode ? ' on' : ''),
-      'data-testid-change-pick-toggle': '1',
-      'aria-disabled': change ? 'false' : 'true',
-      'aria-expanded': String(!!state.changeMenuOpen),
-      title: change ? ('변경 건: ' + change.title) : '변경 건 없음 — [+ 변경 건 만들기] 로 시작',
-      onClick: () => {
-        if (!change) {
-          state.newChangeOpen = true;
-          render();
-          return;
-        }
-        state.changeMenuOpen = !state.changeMenuOpen;
-        render();
-      },
-    }, change
-        ? (changeView === 'code' ? '변경 건 ▾' : _changeViewLabel(changeView) + ' ▾')
-        : '변경 건 ▾'),
-  ];
-  // 활성 변경 건이 없으면 "변경 건 ▾" 클릭 자체가 모달을 연다 (위 onClick 분기 참조).
-  //   별도 [+] 버튼은 좁은 뷰포트에서 헤더 겹침을 유발 — 하나로 통합.
-  const changePick = h('div', {
-    class: 'timeline-change-pick',
-    'data-testid-change-pick': '1',
-    role: 'group',
-    'aria-label': '변경 건 보기',
-  }, changePickBtns);
-  // 드롭다운 메뉴 — change 있고 메뉴 열렸을 때만.
-  let changeMenu = null;
-  if (change && state.changeMenuOpen) {
-    const items = [
-      h('button', {
-        class: 'timeline-change-menu-item' + (isCode ? ' on' : ''),
-        'data-testid-change-menu-item': 'code',
-        onClick: () => {
-          state.changeView = 'code';
-          state.changeMenuOpen = false;
-          render();
-        },
-      }, '지금 코드'),
-    ];
-    for (const s of (change.screens || [])) {
-      const label = '시안 ' + s.n;
-      const active = !isCode && changeView.kind === 'proposal' && changeView.n === s.n;
-      items.push(h('button', {
-        class: 'timeline-change-menu-item' + (active ? ' on' : ''),
-        'data-testid-change-menu-item': 'proposal-' + s.n,
-        title: label + ' · 화면: ' + s.screens.join(', '),
-        onClick: () => {
-          state.changeView = { kind: 'proposal', n: s.n };
-          state.changeMenuOpen = false;
-          render();
-        },
-      }, label));
-    }
-    for (const i of (change.impls || [])) {
-      const label = '구현 ' + i.n;
-      const noBuild = !i.hasBuild;
-      const active = !isCode && changeView.kind === 'impl' && changeView.n === i.n;
-      items.push(h('button', {
-        class: 'timeline-change-menu-item' + (active ? ' on' : '') + (noBuild ? ' disabled' : ''),
-        'data-testid-change-menu-item': 'impl-' + i.n,
-        disabled: noBuild,
-        title: noBuild ? (label + ' — 빌드 없음') : (label + ' · ' + i.branch),
-        onClick: () => {
-          if (noBuild) return;
-          state.changeView = { kind: 'impl', n: i.n };
-          state.changeMenuOpen = false;
-          render();
-        },
-      }, noBuild ? (label + ' (빌드 없음)') : label));
-    }
-    changeMenu = h('div', {
-      class: 'timeline-change-menu',
-      'data-testid-change-menu': '1',
-      role: 'menu',
-    }, items);
-  }
-
   // M0-1207-A: 승인 대기 상태 — 마지막 history 항목에서 칩/말풍선 뽑아 화면에.
   const { pending: isPending, steps: displaySteps, bubbles: walkBubs, evidence } = currentWalk();
   // M0-1207-R: 미보냄 말풍선 수 (확인창 뱃지용).
@@ -1627,9 +1470,6 @@ function renderTimeline() {
     onClick: () => { state.mapOpen = !state.mapOpen; render(); },
   }, state.mapOpen ? '⌃ 접기' : '⌄ 펼치기');
 
-  // changePick 바로 아래에 드롭다운 메뉴 — position:relative 랩퍼로 placement.
-  const changePickWrap = h('div', { class: 'timeline-change-pick-wrap' },
-    changeMenu ? [changePick, changeMenu] : [changePick]);
   const bubbleBtns = [
     h('button', {
       class: 'bubble-toggle' + (state.bubblesVisible ? ' on' : ''),
@@ -1643,7 +1483,7 @@ function renderTimeline() {
     ...partNodes('timelineHead'),
   ];
   // 요약은 머리줄 빈 자리에 — 줄을 더하면 프레임이 아래로 밀린다.
-  const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title, changePickWrap]);
+  const headLeft = h('div', { class: 'map-head-left timeline-head-left' }, [title]);
   const head = h('div', { class: 'map-head timeline-head' }, [
     headLeft,
     renderFlowLine(displaySteps, Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [], evidence, walkBubs),
@@ -1683,16 +1523,13 @@ function renderTimeline() {
     'aria-label': '타임라인 · 펼침',
     'data-testid-timeline-wrap': '1',
   }, [head, renderEndNote(), rows]);
-  // v-lite R3 §[REQ 3]: 변경 건 만들기 모달 · 토스트 는 renderMap 리턴 안에 포함.
-  const modal = renderNewChangeModal();
-  const toast = renderChangeToast();
   const pathToast = renderPathToast();
   // M0-1207-P §B: 확인 패널 (open 일 때만).
   const approvalPanel = typeof renderApprovalPanel === 'function' ? renderApprovalPanel() : null;
   // M0-1207-R: 미보냄 확인창.
   const unsentConfirm = typeof renderUnsentConfirmModal === 'function' ? renderUnsentConfirmModal() : null;
-  if (!modal && !toast && !pathToast && !approvalPanel && !unsentConfirm) return section;
-  return h('div', { class: 'timeline-wrap-with-modal' }, [section, modal, toast, pathToast, approvalPanel, unsentConfirm].filter(Boolean));
+  if (!pathToast && !approvalPanel && !unsentConfirm) return section;
+  return h('div', { class: 'timeline-wrap-with-modal' }, [section, pathToast, approvalPanel, unsentConfirm].filter(Boolean));
 }
 
 // v-lite §1-A · 동결 코드 (삭제 금지 · 호출 안 함). 이름만 renderMap_frozen 으로 분리.

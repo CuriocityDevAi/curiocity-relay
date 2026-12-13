@@ -1,10 +1,8 @@
-// M0-1206-H · 설계심 v-lite R3 · 변경 건 구조 + 승인 경로 자기 검증.
+// M0-1206-H · 설계심 v-lite R3 · 승인 경로 + 변경 건 없음 자기 검증.
 //   §[REQ 1] 승인 → scripts/sim-trace-to-playwright.mjs 가 sim/verify/approved/<path_id>.spec.mjs 생성
 //   §[REQ 1] 전화번호 등 입력값 원문 대본·trace 어디에도 없음 (dummy 치환)
 //   §[REQ 2] 말풍선 있는 경로의 승인 POST 는 서버가 거절
-//   §[REQ 3] 변경 건 1 개 제한 — 두 번째 생성 시도 거절 + 토스트
-//   §[REQ 4] 변경 건 드롭다운 · 시안 n · 구현 n (빌드 없음 비활성) · 시안 선택 시 iframe 교체
-//   §[REQ 5] 데모 데이터 = 테스트 안에서만 임시 CH 폴더 — 테스트 후 삭제.
+//   §[REQ 3·4] 변경 건 탭은 없어졌다 (M3-1214-D · D9) — 화면에도 서버 주소에도 없어야 한다.
 //
 //   사전: node sim/core/build/serve.mjs 가 8095 에 떠 있어야 한다.
 //   A4: 어댑터 id · 레인 id 하드코딩 금지 — 전부 shell state · 디스크 스캔으로 발견.
@@ -31,24 +29,8 @@ function firstAdapterDir() {
   throw new Error('no adapter found');
 }
 const APP_DIR = firstAdapterDir();
-const CHANGES_DIR = path.join(APP_DIR, 'changes');
 const INBOX_DIR = process.env.SIM_INBOX ?? path.join(HOME, 'curiocity-live/sim-inbox');
 const APPROVED_DIR = path.join(RELAY_ROOT, 'sim/verify/approved');
-
-// 테스트에서 만든 CH 폴더 흔적을 전부 지움 (리포에 실데이터 커밋 금지).
-function cleanupTestChanges() {
-  if (!fs.existsSync(CHANGES_DIR)) return;
-  for (const name of fs.readdirSync(CHANGES_DIR)) {
-    if (name === '.gitkeep') continue;
-    if (!name.startsWith('CH-')) continue;
-    const meta = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(CHANGES_DIR, name, 'meta.json'), 'utf8')); } catch { return null; }
-    })();
-    if (meta && (meta.title || '').startsWith('TEST-R3')) {
-      fs.rmSync(path.join(CHANGES_DIR, name), { recursive: true, force: true });
-    }
-  }
-}
 
 async function waitShellReady(page) {
   await expect(page.locator('#root header.hdr')).toBeVisible({ timeout: 20_000 });
@@ -108,9 +90,6 @@ async function approvePathUi(page) {
   await btn.click();
   await page.waitForTimeout(400);
 }
-
-test.beforeAll(() => { cleanupTestChanges(); });
-test.afterAll(() => { cleanupTestChanges(); });
 
 test('REQ-1 approval generates spec and scrubs phone', async ({ page }) => {
   const PHONE = '81234567890';
@@ -177,60 +156,20 @@ test('REQ-2 bubble path approval rejected server-side', async ({ request }) => {
   expect(body.error).toBe('bubbles_present');
 });
 
-test('REQ-3 one-at-a-time — second create returns 409 + UI toast', async ({ request, page }) => {
-  cleanupTestChanges();
-  const t1 = 'TEST-R3-first-' + Date.now();
-  const r1 = await request.post(BASE + '/sim/changes', { data: { title: t1 } });
-  expect(r1.ok()).toBe(true);
-  const b1 = await r1.json();
-  expect(b1.ok).toBe(true);
-  expect(b1.id).toMatch(/^CH-/);
-  const r2 = await request.post(BASE + '/sim/changes', { data: { title: 'TEST-R3-second-' + Date.now() } });
-  expect(r2.status()).toBe(409);
-  const b2 = await r2.json();
-  expect(b2.ok).toBe(false);
-  expect(b2.error).toBe('already_in_progress');
-  const cfg = await request.get(BASE + '/sim-config.json');
-  const cfgJson = await cfg.json();
-  expect(cfgJson.active_change).not.toBeNull();
-  expect(cfgJson.active_change.id).toBe(b1.id);
-  await page.goto(BASE + '/');
-  await waitShellReady(page);
-  await page.evaluate((title) => createChange(title), 'TEST-R3-second-attempt');
-  await page.waitForTimeout(400);
-  await expect(page.locator('[data-testid-change-toast="1"]')).toBeVisible();
-  cleanupTestChanges();
+test('REQ-3 변경 건을 만들고 읽는 서버 주소가 없다', async ({ request }) => {
+  const cfg = await (await request.get(BASE + '/sim-config.json')).json();
+  expect(cfg).not.toHaveProperty('active_change');
+  const made = await request.post(BASE + '/sim/changes', { headers: { 'x-sim-token': cfg.session_token || '' }, data: { title: 'TEST-R3' } });
+  expect(made.ok()).toBe(false);
+  expect(fs.readdirSync(path.join(APP_DIR, 'changes')).filter((n) => n.startsWith('CH-'))).toEqual([]);
+  expect((await request.get(BASE + '/sim/changes')).ok()).toBe(false);
 });
 
-test('REQ-4 proposal HTML swap on dropdown pick', async ({ request, page }) => {
-  cleanupTestChanges();
-  const t = 'TEST-R3-proposal-' + Date.now();
-  const r = await request.post(BASE + '/sim/changes', { data: { title: t } });
-  expect(r.ok()).toBe(true);
-  const { id: chId } = await r.json();
-  const sellPath = path.join(CHANGES_DIR, chId, 'screens', 's1');
-  fs.mkdirSync(sellPath, { recursive: true });
-  fs.writeFileSync(path.join(sellPath, 'sell.html'),
-    '<!doctype html><title>proposal-s1-sell</title><body><div data-testid="proposal-ok">OK</div></body>');
+test('REQ-4 타임라인 머리의 변경 건 탭 · 만들기 창 · 오케 정리 칸이 없다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(BASE + '/');
   await waitShellReady(page);
-  // 레인 A 의 현재 화면 = /sell 로 만들기 위해 가짜 step 하나 주입.
-  const laneA = await page.evaluate(() => {
-    const st = window.__shell_state__;
-    const id = (st.config?.apps ?? [])[0]?.id;
-    st.steps = [{ n: 1, app: id, kind: 'click', testid: 'x', name: 'x', screen: '/sell', value: null }];
-    st.currentStep = 1;
-    if (typeof window.__shell_render__ === 'function') window.__shell_render__();
-    return id;
-  });
-  expect(laneA).toBeTruthy();
-  await page.locator('[data-testid-change-pick-toggle="1"]').click();
-  await expect(page.locator('[data-testid-change-menu="1"]')).toBeVisible();
-  await page.locator('[data-testid-change-menu-item="proposal-1"]').click();
-  await page.waitForTimeout(400);
-  const src = await page.locator('iframe#frame-' + laneA).first().getAttribute('src');
-  expect(src).toContain('/changes/');
-  expect(src).toContain('/screens/s1/sell.html');
-  cleanupTestChanges();
+  for (const name of ['base-view', 'change-pick', 'change-pick-toggle', 'change-menu', 'change-modal', 'change-toast', 'oke-again']) await expect(page.locator(`[data-testid-${name}]`), name).toHaveCount(0);
+  await expect(page.locator('.summary')).toHaveCount(0);
+  await expect(page.locator('#root')).not.toContainText(/변경 건|오케 정리/);
 });
