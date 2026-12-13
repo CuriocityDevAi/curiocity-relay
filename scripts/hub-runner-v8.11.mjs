@@ -400,6 +400,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-selfupdate-busy-wait',
   // M1-1213-V (v8.11.14): append-only jsonl 줄이 safePull 뒤에도 남는지.
   '--selftest-m1213v-append-keep',
+  // M1-1213-X: 인터넷이 오래 끊겼다 돌아와도 pull · push 가 스스로 풀리는지.
+  '--selftest-m1213x-outage',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -720,6 +722,7 @@ const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset
 const SELFTEST_M1212I_DEVICE = argv.includes('--selftest-m1212i-device');
 // M1-1213-V: append-only jsonl 이 safePull 을 거쳐도 남아 다음 heartbeat 커밋에 들어가는지.
 const SELFTEST_M1213V_APPEND_KEEP = argv.includes('--selftest-m1213v-append-keep');
+const SELFTEST_M1213X_OUTAGE = argv.includes('--selftest-m1213x-outage');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -825,7 +828,8 @@ if (
   !SELFTEST_M1212I_DEVICE &&
   !SELFTEST_M1210A_NOTE_LET &&
   !SELFTEST_M1210A_STATE_RESET &&
-  !SELFTEST_M1213V_APPEND_KEEP
+  !SELFTEST_M1213V_APPEND_KEEP &&
+  !SELFTEST_M1213X_OUTAGE
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -1239,11 +1243,14 @@ function checkFolderGuardWithConfig(config) {
 // M1-1125-E: status/pipeline/ 추가 — pipeline-log jsonl 이 out-of-scope 오인 차단.
 // M2-1126-T: status/runners/ 삭제 — all.json·mem-log が STATUS_WT_PATH に移動したため REPO_ROOT では書かない.
 // M2-1127-L: events/ 추가 — main-guard 가 쓴 events 파일이 out-of-scope 오인 차단.
-const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'events/'];
+// M1-1213-X: status/alerts/ 추가 — 러너가 직접 쓰는 막힘 경보가 외부 파일로 오인돼 pull 이 영영 막히던 것 차단.
+const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'status/alerts/', 'events/'];
 // M1-1123-E REQ2: 충돌 자동 해소 대상 — 자동 생성 파일만 여기 해당.
 const AUTO_RESOLVE_PREFIXES = ['status/', 'hubs.json', 'index'];
 // M1-1123-L REQ1: 허브가 쓰는 파일 — ahead 커밋에 있어도 'manual' 로 중단하지 않는다.
-const HUB_REPORT_PREFIXES = ['m0/', 'm1/', 'm2/', 'm3/', 'r0/', 'queue/', 'ledger/'];
+// M1-1213-X: runner-pause.json 추가 — 끊긴 동안 러너가 커밋한 일시정지도 'manual' 로 막지 않고 merge 로 올린다.
+//   RUNNER_SCOPE_PREFIXES 에 넣으면 reset --hard 에 일시정지가 사라지므로 여기 둔다.
+const HUB_REPORT_PREFIXES = ['m0/', 'm1/', 'm2/', 'm3/', 'r0/', 'queue/', 'ledger/', 'status/runner-pause.json'];
 
 function outOfScopeChanges() {
   try {
@@ -9983,6 +9990,138 @@ process.stdin.resume();
       process.exitCode = 0;
     } catch (e) {
       console.error(`[selftest-m1213v-append-keep] FAIL · ${e.message}`);
+      process.exitCode = 1;
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+    process.exit(process.exitCode);
+  })();
+
+} else if (SELFTEST_M1213X_OUTAGE && process.env.HUB_RUNNER_M1213X_INNER) {
+  // 안쪽 프로세스: 끊김 → 복귀를 한 프로세스에서 돌린다(연속 실패 횟수는 메모리에만 있다).
+  //   시계만 tick 마다 2분씩 밀고, safePull · pushHeartbeatIfDue · 리포트 수거 · claim 은 실제 함수 그대로.
+  (async () => {
+    const { ticks, jobs, pause, originDir } = JSON.parse(process.env.HUB_RUNNER_M1213X_INNER);
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    Date.now = () => realNow() + skew;
+    const ci = join(REPO_ROOT, 'status', 'ci', '2026-12-13.jsonl');
+    let n = 1;
+    const tickOnce = () => {
+      skew += 2 * 60_000 + 1000;
+      appendFileSync(ci, `{"id":${++n}}\n`);
+      git(['add', 'status/ci']);
+      const pulled = safePull();
+      pushHeartbeatIfDue();
+      return pulled;
+    };
+    git(['remote', 'set-url', 'origin', `${originDir}-unreachable`]);
+    for (let i = 1; i <= ticks; i++) {
+      tickOnce();
+      const id = jobs[i];
+      if (id) {
+        const iso = isolatedReportPath('m1', id);
+        mkdirSync(dirname(iso), { recursive: true });
+        writeFileSync(iso, `${id} · 끝\n\n쉬운 말 결론\n`);
+        collectIsolatedReport('m1', id, null);
+        await runClaim({ id, state: 'done', hub: 'm1', note: 'selftest' });
+      }
+      if (pause === i) writeRunnerPauseFile({ resetsText: 'selftest', resetsAt: null });
+    }
+    git(['remote', 'set-url', 'origin', originDir]);
+    const after = [];
+    for (let i = 0; i < 3; i++) {
+      const pulled = tickOnce();
+      git(['fetch', 'origin', 'main']);
+      after.push({ pulled, behind: Number(git(['rev-list', '--count', 'HEAD..origin/main'])), ahead: Number(git(['rev-list', '--count', 'origin/main..HEAD'])) });
+    }
+    console.log(`RESULT ${JSON.stringify({ after, lastLine: n, dirty: git(['status', '--porcelain']) })}`);
+    process.exit(0); // 예약된 claim 재시도 타이머는 버린다 — 재시도 없이도 풀려야 한다.
+  })().catch((e) => { console.error(e.stack); process.exit(1); });
+
+} else if (SELFTEST_M1213X_OUTAGE) {
+  // M1-1213-X 셀프테스트: 인터넷 끊김 → 복귀 뒤 첫 tick 에 pull · CI 기록 push 가 스스로 풀리는지.
+  //   HOME · relay · origin 전부 임시 폴더. 실 relay · 실 ~/.hub-runner · 네트워크 무접촉.
+  (() => {
+    const tmpBase = realpathSync(mkdtempSync(join(tmpdir(), 'selftest-m1213x-')));
+    const T = '[selftest-m1213x-outage]';
+    const full = argv.includes('--full'); // ②③ 은 느려서 self-update 사전 점검(60초 제한)에서는 뺀다.
+    const fails = [];
+    const CI = 'status/ci/2026-12-13.jsonl';
+    const ALERT = 'status/alerts/state-push-stuck.jsonl';
+    const PAUSE = 'status/runner-pause.json';
+    const runCase = (name, { ticks, remoteCommits = 2, jobs = {}, pause = 0 }) => {
+      const root = join(tmpBase, name.replace(/\s/g, '-'));
+      const home = join(root, 'home');
+      const originDir = join(root, 'origin');
+      const local = join(root, 'local');
+      const other = join(root, 'other');
+      mkdirSync(home, { recursive: true });
+      const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', RELAY_INBOX: '' };
+      for (const r of ['AUTHOR', 'COMMITTER']) { env[`GIT_${r}_NAME`] = 'test'; env[`GIT_${r}_EMAIL`] = 'test@test'; }
+      const G = (cwd, ...a) => execFileSync('git', a, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+      const put = (base, rel, text) => { mkdirSync(dirname(join(base, rel)), { recursive: true }); writeFileSync(join(base, rel), text); };
+      const onOrigin = (rel) => { try { return G(originDir, 'show', `main:${rel}`); } catch { return ''; } };
+      G(root, 'init', '-q', '--bare', '--initial-branch=main', originDir);
+      G(root, 'clone', '-q', originDir, local);
+      G(local, 'checkout', '-q', '-B', 'main');
+      cpSync(join(HERE, 'lib'), join(local, 'scripts', 'lib'), { recursive: true });
+      for (const f of ['claim.mjs', 'build-hubs.mjs']) copyFileSync(join(HERE, f), join(local, 'scripts', f));
+      copyFileSync(SELF_SCRIPT_ABS, join(local, 'scripts', 'hub-runner-test.mjs'));
+      put(local, CI, '{"id":1}\n');
+      put(local, 'status/hubs.json', '{}\n');
+      const ids = Object.values(jobs);
+      for (const id of ids) put(local, `status/claims/${id}.json`, `${JSON.stringify({ id, hub: 'm1', state: 'started', at: ts() })}\n`);
+      G(local, 'add', '.'); G(local, 'commit', '-qm', 'init'); G(local, 'push', '-q', 'origin', 'HEAD:main');
+      // 끊긴 동안 다른 기기가 origin 에 올린 커밋 — 러너는 복귀한 뒤에야 본다.
+      G(root, 'clone', '-q', originDir, other);
+      for (let i = 1; i <= remoteCommits; i++) { put(other, `queue/m1/r${i}.md`, `${i}\n`); G(other, 'add', '.'); G(other, 'commit', '-qm', `remote ${i}`); }
+      G(other, 'push', '-q', 'origin', 'HEAD:main');
+
+      const r = spawnSync(process.execPath, [join(local, 'scripts', 'hub-runner-test.mjs'), '--selftest-m1213x-outage'],
+        { cwd: local, env: { ...env, HUB_RUNNER_M1213X_INNER: JSON.stringify({ ticks, jobs, pause, originDir }) }, timeout: 50_000, maxBuffer: 64 * 1024 * 1024 });
+      const out = `${r.stdout || ''}${r.stderr || ''}`;
+      const line = out.split('\n').find((l) => l.startsWith('RESULT '));
+      if (r.status !== 0 || !line) throw new Error(`${name} · 안쪽 러너 종료 코드 ${r.status} · ${out.slice(-600)}`);
+      const { after, lastLine, dirty } = JSON.parse(line.slice(7));
+      const ciIds = onOrigin(CI).split('\n').filter(Boolean).map((l) => JSON.parse(l).id);
+      const bad = [];
+      const want = (ok, what) => { if (!ok) bad.push(what); };
+      want(after[0].pulled && after[0].behind === 0 && after[0].ahead === 0, `복귀 첫 tick 에 안 풀림 ${JSON.stringify(after)}`);
+      want(after.every((a) => a.pulled && a.behind === 0), '복귀 뒤 pull 이 다시 막힘');
+      want(existsSync(join(local, `queue/m1/r${remoteCommits}.md`)), 'origin 새 파일 미도착');
+      want(ciIds.length === lastLine && new Set(ciIds).size === lastLine, `CI 줄 ${ciIds.length}/${lastLine}`);
+      want(onOrigin(ALERT).includes('state-push-stuck'), '막힘 경보 줄이 origin 에 없음');
+      for (const id of ids) {
+        want(onOrigin(`m1/${id}-report.md`).startsWith(id), `${id} 리포트 미도착`);
+        want(/"state": "done"/.test(onOrigin(`status/claims/${id}.json`)), `${id} claim done 미도착`);
+      }
+      if (pause) want(onOrigin(PAUSE).includes('usage-limit') && existsSync(join(local, PAUSE)), '일시정지 기록 사라짐');
+      want(dirty === '', `로컬 안 깨끗함 ${dirty.slice(0, 200)}`);
+      console.log(`${T} ${bad.length ? 'NG' : 'ok'} · ${name} · 첫 tick ${JSON.stringify(after[0])} · CI ${ciIds.length}/${lastLine}${bad.length ? ` · ${bad.join(' / ')}` : ''}`);
+      if (bad.length) {
+        fails.push(name);
+        for (const l of [...new Set(out.split('\n').filter((x) => /blocked|복구 중단|침범/.test(x)).map((x) => x.replace(/^\[[^\]]*\] ?/, '')))].slice(0, 5)) console.log(`    ${l}`);
+      }
+    };
+    try {
+      runCase('① 끊김 20분', { ticks: 12 });
+      if (full) {
+        runCase('② 끊김 2시간', { ticks: 60 });
+        runCase('③ origin 100커밋 앞섬', { ticks: 12, remoteCommits: 100 });
+      }
+      const jobs = { 3: 'M1-9901-A', 12: 'M1-9901-B' };
+      if (full) {
+        runCase('④ 끊긴 동안 일감 2개 끝냄', { ticks: 14, jobs });
+        runCase('⑤ 끊긴 동안 사용량 한도 일시정지', { ticks: 12, pause: 4 });
+      } else {
+        runCase('④⑤ 일감 2개 끝냄 + 일시정지', { ticks: 14, jobs, pause: 4 });
+      }
+      if (fails.length) throw new Error(`${fails.length}건 · ${fails.join(' / ')}`);
+      console.log(`${T} OK · 끊김 20분 ·${full ? ' 2시간 · 100커밋 ·' : ''} 일감 2개 · 일시정지 모두 복귀 첫 tick 에 풀림`);
+      process.exitCode = 0;
+    } catch (e) {
+      console.error(`${T} FAIL · ${e.message}`);
       process.exitCode = 1;
     } finally {
       try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
