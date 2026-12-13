@@ -13,8 +13,8 @@ import { bootStack, breakProxy, EnvError, findModules, pinShas } from './stack.m
 const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO ?? 'git@github.com:CuriocityDevAi/curiocity-sim-channel.git';
 
 export function parseArgs(argv) {
-  const out = { app: process.env.SIM_APP ?? 'meros-pos-cd', shas: {}, strict: false };
-  const named = { '--paths': (v) => { out.ids = [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))]; }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--app': (v) => { out.app = v; }, '--storeport-sha': (v) => { out.shas.cd = v; }, '--fork-sha': (v) => { out.shas.pos = v; } };
+  const out = { shas: {}, strict: false };
+  const named = { '--paths': (v) => { out.ids = [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))]; }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--app': (v) => { out.app = v; }, '--sha': (v) => { const [lane, sha] = v.split('='); out.shas[lane] = sha || '(빈 값)'; } };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--strict') { out.strict = true; continue; }
     const set = named[argv[i]], value = argv[++i];
@@ -22,6 +22,7 @@ export function parseArgs(argv) {
     if (!value || value.startsWith('--')) throw new EnvError(`${argv[i - 1]} 에 값이 없음`);
     set(value);
   }
+  if (!out.app) throw new EnvError('--app 이 없음');
   if (out.ids?.length === 0) throw new EnvError('--paths 에 길이 없음');
   return out;
 }

@@ -143,7 +143,7 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
       healthy: async () => alive(backend) && alive(serve) && !!(await up())?.seed?.data_sha256,
       /** 앞 손님을 비운다 (앱이 정한 방법으로). */
       reset: () => new Promise((ok, no) => {
-        const p = spawn('node', [path.join(ROOT, 'sim/apps', appId, rules.reset), bootstrap], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+        const p = spawn('node', [path.join(ROOT, rules.reset), bootstrap], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
         p.on('close', (code) => (code === 0 ? ok() : no(new EnvError('앞 손님 화면을 비우지 못함 — ' + out.trim().slice(0, 400)))));

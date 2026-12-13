@@ -14,4 +14,13 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]] && { sed -n '2,15p' "$0"; exit 0; }
-exec node "$ROOT/sim/core/replay/run.mjs" "$@"
+# 어느 저장소가 어느 화면(레인)인지는 여기서만 안다 — 재생기 본체는 앱을 모른다.
+args=(--app "${SIM_APP:-meros-pos-cd}")
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --storeport-sha) args+=(--sha "cd=${2:-}"); shift; [[ $# -gt 0 ]] && shift ;;
+    --fork-sha) args+=(--sha "pos=${2:-}"); shift; [[ $# -gt 0 ]] && shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+exec node "$ROOT/sim/core/replay/run.mjs" "${args[@]}"

@@ -28,7 +28,7 @@ async function replay(name, args, env = {}) {
 
 for (const how of ['cash', 'lookup', 'qrisPhone', 'returning']) {
   test(`걷고 승인: ${how}`, async ({ page }) => {
-    execFileSync('node', [path.join(ROOT, 'sim/apps/meros-pos-cd/seed/replay-reset.mjs'), process.env.SIM_OWN_BOOTSTRAP]); // 앞 길의 번호 입력이 남으면 다음 결제가 막힌다
+    execFileSync('node', [path.join(ROOT, 'scripts/sim-replay-reset.mjs'), process.env.SIM_OWN_BOOTSTRAP]); // 앞 길의 번호 입력이 남으면 다음 결제가 막힌다
     const { asked, reply } = await walkAndApprove(page, URL_, how);
     expect(asked, '판정이 묻는 것이 없어야 한다').toEqual([]);
     expect(reply.ok, JSON.stringify(reply)).toBe(true);

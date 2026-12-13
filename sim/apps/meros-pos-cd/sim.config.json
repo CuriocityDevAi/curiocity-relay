@@ -280,7 +280,7 @@
     "test_customer": { "_note": "M3-1213-G · 시드에 심는 가짜 손님. seed/idr-seed.ts 가 이 값을 읽는다. phone = +62 + pos 앞자리(0 뺌) + phone_tail", "name": "Sim Guest", "email": "sim.guest@example.com", "phone": "+6281200001234", "phone_tail": "00001234" },
     "backend_lane": "cd",
     "ports": { "backend": [8092, 8091, 8090, 8089], "sim": [8292, 8293, 8294, 8295] },
-    "reset": "seed/replay-reset.mjs",
+    "reset": "scripts/sim-replay-reset.mjs",
     "clean": { "app": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"] },
     "also_see": [{ "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" } }],
     "breaks": {
