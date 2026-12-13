@@ -1,6 +1,6 @@
 # M0-1214-D · 설계심(sim/) 단위 시험 전체를 PR 과 main push 마다 돌린다.
 # 대상: sim/**/*.test.mjs (node_modules 제외 · sim/package.json 의 test:unit).
-# 제외: 브라우저나 npm 설치가 필요한 *.spec.* 와 *.test.js.
+# 제외: 브라우저가 필요한 *.spec.* · 대부분 npm 설치(vitest)가 필요한 *.test.js.
 
 name: sim-unit
 
