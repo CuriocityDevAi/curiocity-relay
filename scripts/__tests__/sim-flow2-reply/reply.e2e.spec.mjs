@@ -253,13 +253,14 @@ test('폰 — 케이스를 주소로 열기와 응답 창이 폭을 두고 다�
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  const width = () => page.evaluate(() => innerWidth), again = () => page.evaluate(() => { render(); render(); });
+  const width = () => page.evaluate(() => innerWidth), again = async () => { for (let i = 0; i < 2; i++) await page.evaluate(() => render()); };
   await open(page);
   photo ??= await page.locator('#frame-cd').screenshot();
   const link = await page.evaluate(() => typeof openLinkedCase === 'function');
   if (!link) await context.close();
   test.skip(!link, '이 판에는 케이스 주소가 없다');
-  const id = failedCase(), caseId = JSON.parse(fs.readFileSync(path.join(CHANNEL, 'replies', id, '1.json'), 'utf8')).case_id;
+  const caseId = failedCase().replace('BB-', 'FC-');
+  await page.evaluate(() => checkUpdates());
   await page.goto('/?case=' + caseId);
   await expect(tid(page, 'path-detail', caseId)).toBeVisible();
   await expect.poll(width).toBe(390);
