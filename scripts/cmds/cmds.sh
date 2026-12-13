@@ -1,6 +1,6 @@
 #!/bin/bash
 # scripts/cmds/cmds.sh — Kyu 용 단축 명령의 단일 분기점 (M2-1213-AC · 사용법 docs/cmds.md)
-#   cmds.sh cmds | cmds.sh air status | cmds.sh hub m1 …   목록(commands.txt)에 있고 이 자리에서 먹는 것만 실행
+#   cmds.sh cmds | cmds.sh air status | cmds.sh hub m1 | cmds.sh hub live m1 …   목록(commands.txt)에 있고 이 자리에서 먹는 것만 실행
 #   cmds.sh tg --from <user_id> '<글>'   텔레그램 글 (허용된 사람 아님 = 종료코드 5 · 이 명령이 아님 = 4)
 #   cmds.sh --check                      목록 ↔ 함수가 1:1 인지 (어긋나면 1)
 # 시험용: CMDS_PLACE · CMDS_LIST · CMDS_DRY=1(실행 대신 이름만 출력) · CMDS_ACCESS · AIR_HOST
@@ -63,6 +63,7 @@ do_hub_m1() { hub_env; bash "$DIR/../hubview.sh" m1; }
 do_hub_m2() { hub_env; bash "$DIR/../hubview.sh" m2; }
 do_hub_m3() { hub_env; bash "$DIR/../hubview.sh" m3; }
 do_hub_r0() { hub_env; bash "$DIR/../hubview.sh" r0; }
+do_hub_live() { hub_env; bash "$DIR/../hubview-live.sh" "${1:-}"; }   # 끼어들기 · 허브 이름 확인은 본체가
 do_tower() {
   local d
   for d in "$HOME/projects/curiocity-relay" "$HOME/projects/curiocity-relay-web" "$HOME/.ci-box-relay"; do
@@ -80,11 +81,12 @@ check() { # 목록의 모든 줄 = 함수 · 모든 함수 = 목록의 줄
   echo "목록과 함수가 다름 (< 목록에만 · > 함수에만)"; echo "$d" | grep '^[<>]'; return 1
 }
 
-run() { # "<대상> [동작]"
-  local name="$1" target="${1%% *}" hint
+run() { # "<대상> [동작]" | "hub live <허브>"
+  local name="$1" target="${1%% *}" hint arg=""
+  [[ "$name" == "hub live "* ]] && { arg="${name#hub live }"; name="hub live"; }   # 인자를 받는 유일한 명령
   if find_row "$PLACE" "$name"; then
-    [[ "${CMDS_DRY:-}" == 1 ]] && { echo "RUN ${name// /_} @$PLACE"; return 0; }
-    "do_${name// /_}"; return
+    [[ "${CMDS_DRY:-}" == 1 ]] && { echo "RUN ${name// /_}${arg:+ $arg} @$PLACE"; return 0; }
+    "do_${name// /_}" "$arg"; return
   fi
   if [[ "$name" != "$target" ]]; then
     if find_row unknown "$name"; then echo "'$name' 은 $(place_name "$PLACE")에서는 안 먹는 명령이에요."
