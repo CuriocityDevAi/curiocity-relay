@@ -10,7 +10,7 @@ import { buildMachineState } from './ci-watch-render.mjs';
 import { CATEGORY, UNKNOWN, categorize, toneOf } from './export-category.mjs';
 import { ciToday } from './export-facts.mjs';
 import { PR_REPOS, prRefsIn } from './held-conditions.mjs';
-import { GROUPS, ORIGINS, countOrigins, hubTasks, originFor, originOfChange, taskOrigins } from './origin.mjs';
+import { GROUPS, ORIGINS, countOrigins, hubTasks, idOf, originFor, originOfChange, taskOrigins } from './origin.mjs';
 import { returnsOf } from './pr-reviews.mjs';
 import { CHANGE_KINDS, MOVE_KINDS, WAIT_KINDS, moveText, waitKindOf } from './plan.mjs';
 import { HUBS, LABEL, changeGroups, changesTag, headCounts, planAtOf, recentChanges, todoName, waitOf } from './tower-v4.mjs';
@@ -171,8 +171,8 @@ function prLine(p, L, live, nowMs) {
     old: nowMs - Date.parse(p.updatedAt) > 7 * 86_400_000, returned: back.length, returned_at_least: p.commentsCut, returns: back.map((r) => ({ at: r.at, who: r.who, reason: r.reason })), ...rest };
 }
 
-/** 일감 줄의 출처 칸. rework = 재작업일 때만 { pr, returned(되돌아온 횟수 · 모르면 null), at_least }. */
-const originOut = (o) => ({ origin: o.origin, origin_guess: o.guess, origin_group: o.group, rework: o.rework });
+/** 일감 줄의 출처 칸. origin_guess = 제목으로 추정(폰 화면은 딱지 뒤에 `?`) · origin_note = 모르는 까닭 · 적힌 값과 제목이 다름. rework = 재작업일 때만 { pr, returned(되돌아온 횟수 · 모르면 null), at_least }. */
+const originOut = (o) => ({ origin: o.origin, origin_guess: o.guess, origin_group: o.group, origin_note: o.note, rework: o.rework });
 
 // ── 첫 파일 ──────────────────────────────────────────────────────────────────
 
@@ -209,8 +209,9 @@ function changeCounts(changes) {
 const liveTasks = (m, L) => m.hubs.filter((h) => h.running).map((h) => ({ id: h.running.id, title: L.titleOf(h.running.id, h.running.title) || '' }));
 
 function changeLine(m, c, L) {
-  const id = ID.test(c.item) ? ID.exec(c.item)[0] : null;
-  return { at: c.at, hub: c.hub, id, ...L.line({ id, title: id ? m.titles?.get(id) : c.item, quote: c.kyu_quote }), ...originOut(originOfChange(m, c)), move: moveText(c), kind: c.kind, kyu_quote: c.kyu_quote || null, by: c.auto ? '계산' : '손 기록' };
+  const id = idOf(c.item); // 중간에 나온 번호의 제목을 쓰면 그 일감에 이 줄의 출처가 붙는다
+  const mentions = [...new Set(c.item.match(new RegExp(ID, 'g')) || [])].filter((x) => x !== id);
+  return { at: c.at, hub: c.hub, id, mentions, ...L.line({ id, title: (id && m.titles?.get(id)) || c.item, quote: c.kyu_quote }), ...originOut(originOfChange(m, c)), move: moveText(c), kind: c.kind, kyu_quote: c.kyu_quote || null, by: c.auto ? '계산' : '손 기록' };
 }
 
 /** 화면의 구역 이름(SECTIONS) → 파일의 키. 시험이 빠짐을 잡는다. */

@@ -101,15 +101,15 @@ export function buildHubs({ plan, running = {}, issued = {}, queueIds = new Set(
   const { held, issuedMeta } = splitIssued(plan, queueIds);
   const mk = (hub) => {
     const run = running[hub] || null;
-    if (run) run.trace = traceOf(plan.changes, run, nowMs);
+    if (run) { run.trace = traceOf(plan.changes, run, nowMs); run.origin = issuedMeta.get(run.id)?.origin ?? null; }
     const iss = (issued[hub] || []).map((x) => {
       const m = issuedMeta.get(x.id);
-      const it = { ...x, title: m?.title || x.title || '', urgentAt: m?.urgent_at || null, expectedMin: x.expectedMin || m?.expected_min || null, quote: m?.kyu_quote || '' };
+      const it = { ...x, title: m?.title || x.title || '', urgentAt: m?.urgent_at || null, expectedMin: x.expectedMin || m?.expected_min || null, quote: m?.kyu_quote || '', origin: m?.origin ?? null };
       it.trace = traceOf(plan.changes, it, nowMs);
       it.stuck = !run && x.ageSec > PICKUP_RED_SEC;
       return it;
     });
-    const hd = held.filter((h) => h.hub === hub).map((h) => ({ ...h, trace: traceOf(plan.changes, h, nowMs) }));
+    const hd = held.filter((h) => h.hub === hub).map((h) => ({ ...h, isHeld: true, trace: traceOf(plan.changes, h, nowMs) }));
     return { hub, running: run, issued: iss, held: hd, avgMin: waitStats[hub]?.avgMin ?? null };
   };
   return [...HUBS, 'oke', 'unassigned'].map(mk);

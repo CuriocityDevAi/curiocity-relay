@@ -124,10 +124,12 @@ plan.json 은 손으로 적으므로 relay 의 `origin/main` 기록과 맞춰 �
 **모름** (M2-1213-AE) — 조회 실패 · 한도 · 끊김이나 낡은 손 기록 때문에 다 못 셌으면 숫자 대신 `?`(아는 것이 있으면 `7+?`)와 이유. 진행 · 보유 · Kyu 할 일 · 문제 · CI 큐 모두 같다.
 
 **일감의 출처** (v1.55 · M1-1213-AL · `scripts/watch/origin.mjs`) — Kyu 12-13 22:54 "정규 : 사용자 요구 / 리뷰 · 파생 : 재작업 / 오케판단".
-- 읽는 순서: 큐 파일 첫 12줄의 `출처: 사용자 요구 | 리뷰 | 재작업 | 오케 판단` → `plan.json` changes 의 `origin` → 제목으로 추정 → 모름. 바뀐 순서 줄은 그 줄의 `origin` 이 먼저다. 사용자 요구는 제목으로 추정하지 않는다(알 수 없음).
+- 읽는 순서: 큐 파일 첫 12줄의 `출처: 사용자 요구 | 리뷰 | 재작업 | 오케 판단`(정본) → `plan.json` 의 그 줄(`held` · `changes`)에 적힌 `origin` → 같은 일감의 `changes` 에 적힌 `origin` → 제목으로 추정 → 모름. 사용자 요구는 제목으로 추정하지 않는다(알 수 없음).
+- 보유(◌)는 제목으로 추정하지 않는다: 그 줄의 `origin` 이 없거나 이상하면 모름. 적혀 있는데 못 읽은 값도 추정으로 덮지 않고 모름으로 두며, 까닭은 `모름 N(출처 안 적힘 a · 적힌 글을 못 읽음 b)` 로 보인다.
+- 바뀐 순서 줄은 글 맨 앞에 번호가 있을 때만 그 일감의 제목 · `id` 를 쓴다. 글 중간의 번호는 파일의 `mentions` 로만 나간다.
 - 딱지: `요` 사용자 요구 · `리` 리뷰 · `재2` 재작업(숫자 = 제목에 적힌 PR 이 `CHANGES` 로 되돌아온 횟수, 조회 못 하면 숫자 없음) · `판` 오케 판단 · `?` 모름 · `리?` 처럼 뒤에 붙은 `?` 는 추정.
 - 맨 위 `일감 N = 정규 a(…) · 파생 b(…)` 은 허브 줄의 도는 것 + 발부 + 보유를 센다. 거르기를 켜도 건수는 전체이고, 가린 것은 `가림 N` 으로 남는다.
-- 파일: 일감 줄(`hubs[].running` · `issued[]` · `last_done` · `held.*[]` · 둘째 파일 `tasks[번호]`)과 `changes.rows[]` 에 `origin`(`kyu` `review` `rework` `oke` `unknown`) · `origin_guess` · `origin_group`(`regular` `derived` `unknown`) · `rework`(재작업일 때만 `{pr, returned, at_least}`). 건수 = `head.origins.tasks` · `hubs[].by_origin` · `changes.by_origin`, 이름표 = `head.origins.names` · `groups`.
+- 파일: 일감 줄(`hubs[].running` · `issued[]` · `last_done` · `held.*[]` · 둘째 파일 `tasks[번호]`)과 `changes.rows[]` 에 `origin`(`kyu` `review` `rework` `oke` `unknown`) · `origin_guess`(제목으로 추정이면 `true`) · `origin_group`(`regular` `derived` `unknown`) · `origin_note`(모르는 까닭 · 적힌 값과 제목이 어긋남 · 없으면 `null`) · `rework`(재작업일 때만 `{pr, returned, at_least}`). 건수 = `head.origins.tasks` · `hubs[].by_origin` · `changes.by_origin`, 이름표 = `head.origins.names` · `groups`.
 
 **내보내기** (M2-1213-AE · AH) — `node scripts/tower.mjs --export <폴더>/tower-export.json [--offline]` = 화면 없이 1회 계산해 파일 둘을 쓴다. 실패하면 종료 코드 1. 연락처와 토큰은 가린다.
 - `tower-export.json` (꼴 `tower-export/2` · 130KB 안쪽) = 화면의 모든 구역 + 폰 화면이 쓸 칸(분류 · 쉬운 제목 · 찾기 글 · 늦음 색 · 열린 PR 의 단계 · CI 요약). 화면에 구역을 더하면 `SECTION_KEYS` 와 파일에도 넣어야 시험이 통과한다.
