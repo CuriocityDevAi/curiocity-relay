@@ -55,6 +55,8 @@
 .rp-title { white-space:nowrap; flex:none; }
 .rp-sure { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--rp-check-border); border-radius:8px; background:var(--rp-check-bg); color:var(--rp-check-fg); }
 .rp-note { font-size:12px; color:var(--flow-sub); }
+.rp-blocked { display:flex; flex-direction:column; gap:4px; padding:10px 12px; border:1px solid var(--color-border); border-radius:8px; background:var(--flow-muted-bg); font-size:13px; }
+.rp-rule { padding:8px 12px; border-radius:8px; background:var(--rp-ask-bg); color:var(--rp-ask-fg); }
 .rp-error { font-size:13px; font-weight:600; color:var(--flow-wrong-fg); }
 .rp-done { padding:10px 12px; border-radius:8px; background:var(--flow-want-bg); color:var(--flow-want); } .rp-done.no { background:var(--flow-wrong-bg); color:var(--flow-wrong-fg); }
 .rp-said { color:var(--color-fg); white-space:pre-wrap; }

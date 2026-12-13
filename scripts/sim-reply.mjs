@@ -28,7 +28,7 @@ import { makeMerge, makeProposal, makeReply, maskPhones, publish, Refusal, repla
 import { judgedOf } from '../sim/core/store/judged.mjs';
 
 // 화면(shell/reply.js JUDGED)의 딱지와 같은 말
-const JUDGED = { fixed: '고쳐짐', not_reproduced: '재현 안 됨 — ✓ 를 누르면 한 번 더 묻는다', not_fixed: '안 고쳐짐 — ✓ 가 막힌다', human: '사람이 봐야 함 — ✓ 를 누르면 한 번 더 묻는다', none: '고치기 전과 견주지 않음 — ✓ 를 누르면 한 번 더 묻는다' };
+const JUDGED = { fixed: '고쳐짐', not_reproduced: '재현 안 됨 — ✓ 가 막힌다', not_fixed: '안 고쳐짐 — ✓ 가 막힌다', human: '사람이 봐야 함 — ✓ 를 누르면 한 번 더 묻는다', none: '고치기 전과 견주지 않음 — ✓ 를 누르면 한 번 더 묻는다' };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';

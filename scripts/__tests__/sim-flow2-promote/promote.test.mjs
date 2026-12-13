@@ -254,9 +254,28 @@ describe('올리지 않는 것', () => {
     reply(BB, 1, { color: 'red', compare: 'different' }); settle();
     assert.equal((await approveReply({ bubble: BB, n: 1 })).ok, false);
     assert.equal((await approveReply({ bubble: BB, n: 1, confirmed: true })).ok, false);
-    reply(BB, 1, { outcome: 'not_reproduced' }); settle();
-    assert.match((await approveReply({ bubble: BB, n: 1 })).error, /고치기 전/);
+    for (const color of ['green', 'human']) {
+      reply(BB, 1, { color, outcome: 'not_reproduced' }); settle();
+      for (const confirmed of [false, true]) {
+        const no = await approveReply({ bubble: BB, n: 1, confirmed });
+        assert.deepEqual([no.ok, no.ask], [false, undefined], `${color} ${confirmed}`);
+        assert.match(no.error, /고치기 전.*남길 수 없어요/);
+      }
+    }
     assert.deepEqual([fs.existsSync(file('verdicts')), fs.existsSync(file('paths')), git('status', '--porcelain')], [false, false, '']);
+  });
+  it('다섯 판정 × ✓ (확인 없이 · 확인하고) — 저장 쪽에서', async () => {
+    const WANT = { // 판정 → [답, 확인 없이, 확인하고]
+      fixed: [{ outcome: 'fixed' }, 'up', 'up'], not_fixed: [{ color: 'red', compare: 'different', outcome: 'not_fixed' }, 'no', 'no'], not_reproduced: [{ outcome: 'not_reproduced' }, 'no', 'no'],
+      human: [{ color: 'human', compare: 'human', why: '규칙 글', outcome: 'human' }, 'ask', 'ok'], none: [{ outcome: null }, 'ask', 'up'],
+    };
+    let n = 0;
+    for (const [judged, [more, ...want]] of Object.entries(WANT)) for (const [i, confirmed] of [false, true].entries()) {
+      reply(BB, ++n, more); settle();
+      const d = await approveReply({ bubble: BB, n, confirmed });
+      assert.equal(d.path_id ? 'up' : d.ok ? 'ok' : d.ask ? 'ask' : 'no', want[i], `${judged} · confirmed ${confirmed} · ${d.error ?? ''}`);
+      assert.equal(!!repliesOf(BB).at(-1).verdict, ['up', 'ok'].includes(want[i]), judged);
+    }
   });
   it('사람이 봐야 함: 확인 없이는 거절 · 확인하면 ✓ 는 남고, 정답지는 초록(고쳐졌는지만 모름)일 때만', async () => {
     reply(BB, 1, { color: 'human', compare: 'human', why: '규칙 글', outcome: null }); settle();

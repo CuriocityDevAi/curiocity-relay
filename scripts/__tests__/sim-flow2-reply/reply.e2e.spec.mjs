@@ -28,7 +28,13 @@ function okeAdds(files) {
     }
     git(c, 'add', '-A');
     git(c, '-c', 'user.name=oke', '-c', 'user.email=oke@test', 'commit', '-qm', 'oke');
-    git(c, 'push', '-q', 'origin', 'HEAD');
+    // 받은 뒤 올리기 전에 설계심이 먼저 올렸으면 거절된다 — 다시 받아 그 위에 올린다
+    for (let i = 1; ; i++) {
+      try { git(c, 'push', '-q', 'origin', 'HEAD'); break; } catch (e) {
+        if (i === 5 || !/rejected|fetch first|cannot lock ref/.test(String(e.stderr))) throw e;
+        git(c, '-c', 'user.name=oke', '-c', 'user.email=oke@test', 'pull', '-q', '--rebase');
+      }
+    }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 let seq = 0;
@@ -254,7 +260,7 @@ test('✓ → 정답지에 1줄 · 새로고침 뒤 유지 → 되돌리기 → 
 test('순서가 같은 정답지가 있어도 손님이 다르면 따로 올리고 "조건이 달라 따로 올렸어요"가 보인다 · 새로고침 뒤에도', async ({ page }) => {
   await open(page);
   photo ??= await page.locator('#frame-cd').screenshot();
-  const first = failedCase(), back = failedCase({}, { state: 'returning', by: 'screen' }), had = paths('approved').length;
+  const first = failedCase({ outcome: 'fixed' }), back = failedCase({ outcome: 'fixed' }, { state: 'returning', by: 'screen' }), had = paths('approved').length;
   await page.evaluate(() => checkUpdates());
   await openPanel(page);
   for (const id of [first, back]) {
@@ -321,15 +327,15 @@ test('폰 — 케이스를 주소로 열기와 응답 창이 폭을 두고 다�
 });
 
 const WAS = { compare: 'different', seen: 'IDR 17,000', why: null };
-const JUDGED = { // 판정 → [답에 더할 칸, 딱지, ✓ 를 누르면 묻는 글(없으면 바로), 그래도 누르면 정답지로 가나]
+const JUDGED = { // 판정 → [답에 더할 칸, 딱지, ✓ 를 누르면 묻는 글(없으면 바로 · false 면 막힘), 그래도 누르면 정답지로 가나]
   fixed: [{ outcome: 'fixed', outcome_why: null, before_run: WAS }, '고쳐짐', null, true],
-  not_reproduced: [{ outcome: 'not_reproduced', outcome_why: '고치기 전 코드에서도 정답이 나옴', before_run: { ...WAS, compare: 'same', seen: 'IDR 18,000' } }, '재현 안 됨', '고치기 전에도 맞았어요', true],
-  not_fixed: [{ color: 'red', compare: 'different', seen: 'IDR 17,000', outcome: 'not_fixed', outcome_why: null, before_run: WAS }, '안 고쳐짐'],
+  not_reproduced: [{ outcome: 'not_reproduced', outcome_why: '고치기 전 코드에서도 정답이 나옴', before_run: { ...WAS, compare: 'same', seen: 'IDR 18,000' } }, '재현 안 됨', false],
+  not_fixed: [{ color: 'red', compare: 'different', seen: 'IDR 17,000', outcome: 'not_fixed', outcome_why: null, before_run: WAS }, '안 고쳐짐', false],
   human: [{ color: 'human', compare: 'human', seen: null, why: '정답이 금액이 아니라 규칙 글', outcome: 'human', outcome_why: '정답이 금액이 아니라 규칙 글', before_run: { compare: 'human', seen: null, why: '규칙 글' } }, '사람이 봐야 함', '기계가 확인하지 못했어요', false],
   none: [{}, '견주지 않음', '고치기 전과 견주지 않았어요', true],
 };
 
-test('판정 넷과 "견주지 않음": 딱지 · 전/후 · ✓ 는 고쳐짐이면 바로, 안 고쳐짐은 막힘, 나머지는 까닭을 보이고 한 번 더', async ({ page }) => {
+test('판정 넷과 "견주지 않음": 딱지 · 전/후 · ✓ 는 고쳐짐이면 바로, 안 고쳐짐 · 재현 안 됨은 막힘, 나머지는 까닭을 보이고 한 번 더', async ({ page }) => {
   await open(page);
   photo ??= await page.locator('#frame-cd').screenshot();
   const ids = Object.fromEntries(Object.entries(JUDGED).map(([k, [more]]) => [k, failedCase(more)])), of = (k) => tid(page, 'reply-card', ids[k]);
@@ -350,9 +356,20 @@ test('판정 넷과 "견주지 않음": 딱지 · 전/후 · ✓ 는 고쳐짐�
   const colors = await Promise.all(Object.keys(JUDGED).map((k) => tid(of(k), 'reply-judged').evaluate((e) => getComputedStyle(e).color + getComputedStyle(e).backgroundColor)));
   expect(new Set(colors).size).toBe(5);
 
-  await expect(tid(of('not_fixed'), 'reply-ok')).toBeDisabled();
+  await expect(tid(of('human'), 'reply-rule')).toHaveText('나와야 하는 것 · Rp 18.000');
+  for (const k of Object.keys(JUDGED)) { // 앞 시험의 카드도 창에 있으므로 카드마다 센다
+    await expect(tid(of(k), 'reply-rule'), k).toHaveCount(k === 'human' ? 1 : 0);
+    await expect(tid(of(k), 'reply-blocked'), k).toHaveCount(JUDGED[k][2] === false ? 1 : 0);
+  }
+  for (const [k, why] of [['not_fixed', '빨강이라 ✓ 는 누를 수 없어요'], ['not_reproduced', '고쳐졌다고 볼 수 없어요']]) {
+    await expect(tid(of(k), 'reply-ok'), k).toBeDisabled();
+    for (const text of [why, '돌려보내기', '새로 보내기']) await expect(tid(of(k), 'reply-blocked')).toContainText(text);
+    // 화면을 거치지 않고 "한 번 더 물었다"고 보내도 저장 쪽이 막는다
+    const had = paths('approved').length, sent = await page.evaluate((id) => postJson('/sim/verdicts/' + id + '/1', { ok: true, confirmed: true }), ids[k]);
+    expect([sent.ok, sent.error, verdict(ids[k], 1), paths('approved').length], k).toEqual([false, expect.stringContaining('✓ 로 남길 수 없어요'), null, had]);
+  }
   for (const [k, [, , ask, up]] of Object.entries(JUDGED)) {
-    if (k === 'not_fixed') continue;
+    if (ask === false) continue;
     await tid(of(k), 'reply-ok').click();
     if (ask) {
       await expect(tid(of(k), 'reply-sure')).toContainText(ask);
@@ -379,6 +396,8 @@ test('폰 폭 390 — 다섯 판정의 딱지 · 이유 · 사진이 넘치지 �
     await expect(tid(card, 'reply-judged')).toBeVisible();
     expect(await card.evaluate((c) => [c.scrollWidth - c.clientWidth, c.getBoundingClientRect().right <= innerWidth, parseFloat(getComputedStyle(c.querySelector('.rp-judged')).fontSize) >= 13]), k).toEqual([0, true, true]);
     if (JUDGED[k][2]) { await tid(card, 'reply-ok').tap(); await expect(tid(card, 'reply-sure')).toBeVisible(); }
+    if (JUDGED[k][2] === false) { await expect(tid(card, 'reply-ok')).toBeDisabled(); await expect(tid(card, 'reply-blocked')).toContainText('새로 보내기'); await tid(card, 'reply-blocked').scrollIntoViewIfNeeded(); await shot(page, '8-phone-blocked-' + k); }
+    if (k === 'human') { await tid(card, 'reply-rule').scrollIntoViewIfNeeded(); await shot(page, '8-phone-rule'); }
     await shot(card, '8-phone-judged-' + k);
   }
   await context.close();
@@ -429,9 +448,9 @@ test('한 바퀴: 실제 재생 결과 → sim-reply → 딱지와 실제 사진
   await expect(tid(one, 'reply-verdict', 'ok')).toContainText('정답지로 올렸어요');
   expect(paths('approved').length).toBeGreaterThanOrEqual(Math.max(1, before));
   await shot(one, '10-round-ok');
-  await tid(tid(page, 'reply-card', QRIS), 'reply-ok').click();
-  await expect(tid(tid(page, 'reply-card', QRIS), 'reply-sure')).toContainText('고치기 전에도 맞았어요');
-  await shot(tid(page, 'reply-card', QRIS), '10-round-qris-sure');
+  await expect(tid(tid(page, 'reply-card', QRIS), 'reply-ok')).toBeDisabled();
+  await expect(tid(tid(page, 'reply-card', QRIS), 'reply-blocked')).toContainText('고쳐졌다고 볼 수 없어요');
+  await shot(tid(page, 'reply-card', QRIS), '10-round-qris-blocked');
 });
 
 test('폰 — "확인해줘"가 손가락 크기 · 창은 폰 폭 · ✓/✕ 는 44px 이상 · 사진이 앞에 · 닫으면 원래 화면', async ({ browser, baseURL }) => {
