@@ -11,6 +11,7 @@ import { buildCheckedScript, walkPathId } from '../../../scripts/sim-trace-to-pl
 import { compareAmount, wantedAmount } from '../replay/fail-case.mjs';
 import { hasPhone, hidePhones, replayGaps } from '../replay/material.mjs';
 import { changeChannel, channelFile, channelRel, loadPathRecord, readJson } from './channel.mjs';
+import { judgedOf } from './judged.mjs';
 import { repliesOf, saveVerdict } from './replies.mjs';
 
 const ID = /^(?!_test$)[\w-]{1,80}$/;
@@ -20,12 +21,17 @@ const write = (abs, data) => { fs.mkdirSync(path.dirname(abs), { recursive: true
 const log = (id, entry) => fs.appendFileSync(at(id, 'approvals.jsonl'), JSON.stringify(entry) + '\n');
 const isTool = (bubble) => readJson(channelFile('bubbles', bubble + '.json'))?.kind === 'tool';
 
-/** ✓ 를 누를 수 있나 → null | { refuse } | { ask }. outcome = 고치기 전 코드로도 걸어 본 결과 (없을 수 있다). */
-export function gateOf({ color, outcome }) {
-  if (color === 'red' || outcome === 'not_fixed') return { refuse: '다시 걸었을 때 빨강이라 ✓ 로 남길 수 없어요' };
-  if (outcome === 'not_reproduced') return { refuse: '고치기 전 코드에서도 맞게 나와서 고쳐졌다고 볼 수 없어요 — ✓ 로 남길 수 없어요' };
-  if (color === 'human' || (outcome && outcome !== 'fixed')) return { ask: '기계가 확인하지 못했어요 — 그래도 ✓ 로 남기려면 한 번 더 눌러 주세요' };
-  return null;
+// ✓ 를 누를 때: 고쳐짐이면 바로 · 안 고쳐짐(빨강)은 거절 · 나머지는 까닭을 보이고 한 번 더 묻는다.
+const ASK = {
+  not_reproduced: '고치기 전 코드에서도 맞게 나와서 고쳐졌다고 볼 수 없어요',
+  human: '기계가 확인하지 못했어요',
+  none: '고치기 전과 견주지 않아서 고쳐서 맞아졌는지 몰라요',
+};
+/** ✓ 를 누를 수 있나 → null | { refuse } | { ask }. 판정 = judged.mjs */
+export function gateOf(reply) {
+  const judged = judgedOf(reply);
+  if (judged === 'not_fixed') return { refuse: '다시 걸었을 때 빨강이라 ✓ 로 남길 수 없어요' };
+  return ASK[judged] ? { ask: ASK[judged] + ' — 그래도 ✓ 로 남기려면 한 번 더 눌러 주세요' } : null;
 }
 
 // 정답 값 하나. 값이 여러 조각으로 읽혔으면(' / ') 정답 금액이 든 조각.

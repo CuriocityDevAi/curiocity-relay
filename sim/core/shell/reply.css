@@ -1,5 +1,5 @@
 /* 응답 화면 (D5) — 이 화면만 쓰는 모양. 색은 index.html :root 의 변수를 쓴다. */
-:root { --rp-check-bg:#FFF3C4; --rp-check-border:#C79A00; --rp-check-fg:#5C4500; --rp-shot-bg:#FFFDF5; }
+:root { --rp-ask-bg:#FFE3BF; --rp-ask-fg:#7A3E00; --rp-check-bg:#FFF3C4; --rp-check-border:#C79A00; --rp-check-fg:#5C4500; --rp-shot-bg:#FFFDF5; }
 .rp-count { font-size:13px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--rp-check-bg); border:1px solid var(--rp-check-border); color:var(--rp-check-fg); white-space:nowrap; }
 .rp-late { font-size:12px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--flow-wrong-bg); border:1px solid var(--flow-wrong); color:var(--flow-wrong-fg); white-space:nowrap; }
 /* 머리줄이 두 줄로 접혀 앱 화면이 밀리지 않게 — 제목과 같은 말을 되풀이하는 칸을 비킨다 (시안에는 없는 칸). */
@@ -30,6 +30,10 @@
 .rp-n { color:var(--flow-pick); }
 .rp-result { font-size:12px; color:var(--flow-sub); }
 .rp-result.ok { color:var(--flow-want); } .rp-result.bad { color:var(--flow-wrong-fg); } .rp-result.ask { color:var(--flow-change); }
+.rp-judged { font-size:13px; font-weight:700; padding:3px 12px; border-radius:999px; border:1px solid currentColor; background:var(--flow-muted-bg); color:var(--flow-sub); white-space:nowrap; }
+.rp-judged.ok { background:var(--flow-want-bg); color:var(--flow-want); } .rp-judged.bad { background:var(--flow-wrong-bg); color:var(--flow-wrong-fg); } .rp-judged.ask { background:var(--rp-ask-bg); color:var(--rp-ask-fg); }
+.rp-judged.none { background:var(--surface); border-style:dashed; }
+.rp-judged-note { font-weight:600; }
 .rp-photos { display:flex; gap:14px; align-items:stretch; }
 .rp-side { flex:1 1 0; min-width:0; box-sizing:border-box; background:var(--rp-shot-bg); border:1px solid var(--tl-box-border); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; }
 .rp-cap { font-size:12px; font-weight:700; color:var(--flow-sub); }

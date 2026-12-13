@@ -119,13 +119,20 @@ function walkAgain() {
 
 // ── 그리기 ──────────────────────────────────────────────────────────────────
 const LOST_AT = (r) => (r.step ? r.step + '단계까지 못 감' : '길이 끊김');
-// 고치기 전 코드로도 걸어 본 결과(outcome)가 있으면 같이 본다: fixed 만 "고쳐짐"이다. 없으면 견주지 않은 것이다.
-const notFixed = (r) => r.color === 'red' || r.outcome === 'not_fixed' || r.outcome === 'not_reproduced';
-const unsure = (r) => !notFixed(r) && (r.color === 'human' || (!!r.outcome && r.outcome !== 'fixed'));
+// 판정 딱지. r.judged 는 서버가 정해 준다 (store/judged.mjs — 올리는 명령 · ✓ 문과 같은 규칙). note = 딱지 밑 한 줄 · sure = ✓ 를 한 번 더 물을 때의 까닭 (없으면 묻지 않는다)
+const REPLY_JUDGED = {
+  fixed: { tone: 'ok', name: '고쳐짐' },
+  not_reproduced: { tone: 'same', name: '재현 안 됨', note: '고치기 전에도 맞았어요', sure: ['고치기 전에도 맞았어요', '고치기 전 코드에서도 맞게 나와서, 이번 수정으로 고쳐졌다고 볼 수 없어요.'] },
+  not_fixed: { tone: 'bad', name: '안 고쳐짐' },
+  human: { tone: 'ask', name: '사람이 봐야 함', note: '기계가 확인하지 못했어요 · 사진을 보고 판단해 주세요', sure: ['기계가 확인하지 못했어요', '고치기 전과 고친 뒤의 사진을 직접 보고 판단해 주세요.'] },
+  none: { tone: 'none', name: '견주지 않음', sure: ['고치기 전과 견주지 않았어요', '고쳐서 맞아진 것인지 기계가 몰라요.'] },
+};
+const judgedOfReply = (r) => REPLY_JUDGED[r.judged] ?? REPLY_JUDGED.human;
+const beforeOf = (r) => ({ same: ['고치기 전 · 정답과 일치', 'same'], human: ['고치기 전 · 사람이 봐야 함', 'ask'], lost: ['고치기 전 · 여기까지 못 감', 'ask'] })[r.before_run?.compare] ?? ['고치기 전', 'bad'];
 function resultOf(r) {
-  if (r.color === 'green' && r.outcome === 'not_reproduced') return { tone: 'bad', line: '재현 안 됨 · 고치기 전 코드에서도 맞게 나옴', after: '고친 뒤 · 정답과 일치' };
-  if (r.color === 'green' && r.outcome === 'not_fixed') return { tone: 'bad', line: '기계가 다시 걸음 · 안 고쳐짐', after: '고친 뒤' };
-  if (r.color === 'green' && unsure(r)) return { tone: 'ask', line: '지금은 맞음 · 고쳐서 맞아졌는지는 사람이 봐야 함', after: '고친 뒤 · 정답과 일치' };
+  if (r.judged === 'not_reproduced') return { tone: 'same', line: '지금은 정답과 일치 · 고치기 전 코드에서도 맞게 나옴', after: '고친 뒤 · 정답과 일치' };
+  if (r.judged === 'fixed' && r.color === 'human') return { tone: 'ok', line: '고침 · 이 자리는 정답과 일치 · 같은 길의 다른 곳은 사람이 봐야 함', after: '고친 뒤 · 정답과 일치' };
+  if (r.judged === 'human' && r.color === 'green') return { tone: 'ask', line: '지금은 맞음 · 고쳐서 맞아졌는지는 사람이 봐야 함', after: '고친 뒤 · 정답과 일치' };
   if (r.color === 'green') return { tone: 'ok', line: '고침 · 기계가 같은 경로를 다시 걸음 · ' + r.steps + '단계 모두 통과', after: '고친 뒤 · 정답과 일치' };
   if (r.color === 'human') return { tone: 'ask', line: '고침 · 기계가 끝까지 걸었지만 맞는지는 사람이 봐야 함', after: r.compare === 'same' ? '고친 뒤 · 정답과 일치' : '고친 뒤 · 사람이 봐야 함' };
   if (r.color === 'red') {
@@ -195,7 +202,7 @@ function replyButtons(r, ui, tool, place) {
       onClick: act(() => { ui.tried = true; replyPanel = false; state.sentBubbles = null; render(); }),
     }, '다시 해보기'))];
   }
-  const red = tool ? r.color === 'red' : notFixed(r), green = r.color === 'green', ask = !tool && unsure(r);
+  const red = tool ? r.color === 'red' : r.judged === 'not_fixed', green = r.color === 'green', ask = tool ? null : judgedOfReply(r).sure;
   return [
     h('div', { class: 'rp-actions' }, [
       h('button', { class: 'rp-btn yes', disabled: red || !!ui.busy || !!ui.sure, 'data-testid-reply-ok': '1', onClick: act(() => { if (!ask) { sendVerdict(r, true); return; } Object.assign(ui, { sure: true, open: false, error: null }); render(); }) },
@@ -206,8 +213,8 @@ function replyButtons(r, ui, tool, place) {
       tool ? null : h('button', { class: 'rp-btn small', 'data-testid-reply-walk': '1', onClick: act(walkAgain) }, '이 경로 직접 다시 걷기'),
     ]),
     ui.sure ? h('div', { class: 'rp-sure', role: 'group', 'aria-label': '한 번 더 확인', 'data-testid-reply-sure': '1' }, [
-      h('b', {}, '기계가 확인하지 못했어요'),
-      h('div', {}, green ? '지금 값은 맞지만, 고쳐서 맞아진 것인지는 기계가 몰라요. 그래도 정답지로 올릴까요?' : '전/후 화면을 직접 보고 맞으면 남겨 주세요. 기계가 견줄 값이 없어서 정답지에는 안 올라가요.'),
+      h('b', {}, ask[0]),
+      h('div', {}, ask[1] + (green ? ' 그래도 정답지로 올릴까요?' : ' 맞으면 남겨 주세요. 기계가 초록으로 확인한 길이 아니라서 정답지에는 안 올라가요.')),
       h('div', { class: 'rp-actions' }, [
         h('button', { class: 'rp-btn yes', disabled: !!ui.busy, 'data-testid-reply-sure-ok': '1', onClick: act(() => sendVerdict(r, true)) }, green ? '그래도 올리기' : '봤어요 — 맞아'),
         h('button', { class: 'rp-btn', disabled: !!ui.busy, 'data-testid-reply-sure-cancel': '1', onClick: act(() => { ui.sure = false; render(); }) }, '취소'),
@@ -219,21 +226,24 @@ function replyButtons(r, ui, tool, place) {
     ]) : null,
     ui.busy ? h('div', { class: 'rp-note', role: 'status' }, '저장하는 중…') : null,
     ui.error ? h('div', { class: 'rp-error', role: 'alert', 'data-testid-reply-error': '1' }, ui.error) : null,
-    tool ? null : h('div', { class: 'rp-note' }, red ? (r.outcome === 'not_reproduced' ? '고치기 전 코드에서도 맞게 나와서 고쳐졌다고 볼 수 없어요. 그래서 ✓ 는 누를 수 없어요.' : '기계가 다시 걸었을 때 빨강이라 ✓ 는 누를 수 없어요.') + ' ✕ 로 본 것을 적으면 다음 응답이 아래에 쌓여요.'
+    tool ? null : h('div', { class: 'rp-note' }, red ? '기계가 다시 걸었을 때 빨강이라 ✓ 는 누를 수 없어요. ✕ 로 본 것을 적으면 다음 응답이 아래에 쌓여요.'
       : green ? '✓ 를 누르면 이 경로가 통과 정답지가 되고, 앞으로 검사할 때 기계가 다시 걸어요. 다시 걸어서 승인할 필요가 없어요. ✕ 를 누르면 응답 ' + (r.n + 1) + '가 아래에 쌓여요.'
       : '기계가 정답과 같다고 확인한 길이 아니라서 ✓ 를 눌러도 정답지에는 안 올라가요. ✕ 를 누르면 응답 ' + (r.n + 1) + '가 아래에 쌓여요.'),
   ];
 }
 
 function renderReply(r, { last, tool, place }) {
-  const ui = uiOf(r), result = resultOf(r), waiting = last && !r.verdict;
+  const ui = uiOf(r), result = resultOf(r), waiting = last && !r.verdict, judged = tool ? null : judgedOfReply(r), [beforeCap, beforeTone] = beforeOf(r);
+  // "재현 안 됨"의 이유는 딱지 밑 한 줄과 같은 말이라 되풀이하지 않는다
+  const whys = [...new Set([r.why, r.judged === 'not_reproduced' ? null : r.outcome_why])].filter(Boolean);
   return h('div', { class: 'rp-reply' + (waiting ? ' waiting' : ''), 'data-testid-reply': String(r.n), 'data-color': r.color ?? 'none' }, [
-    h('div', { class: 'rp-head' }, [h('b', { class: 'rp-n' }, '응답 ' + r.n), h('span', { class: 'rp-result ' + result.tone, 'data-testid-reply-result': result.tone }, tool && !r.color ? '고침' : result.line)]),
+    h('div', { class: 'rp-head' }, [h('b', { class: 'rp-n' }, '응답 ' + r.n), judged ? h('span', { class: 'rp-judged ' + judged.tone, 'data-testid-reply-judged': r.judged }, judged.name) : null, h('span', { class: 'rp-result ' + result.tone, 'data-testid-reply-result': result.tone }, tool && !r.color ? '고침' : result.line)]),
+    judged?.note ? h('div', { class: 'rp-judged-note', 'data-testid-reply-judged-note': '1' }, judged.note) : null,
     h('div', {}, [h('b', {}, '원인 한 줄'), ' · ' + r.cause]),
-    r.why ? h('div', { class: 'rp-note', 'data-testid-reply-why': '1' }, r.why) : null,
+    ...whys.map((w) => h('div', { class: 'rp-note', 'data-testid-reply-why': '1' }, w)),
     !tool && r.color === 'green' && !r.outcome ? h('div', { class: 'rp-note', 'data-testid-reply-no-outcome': '1' }, '고치기 전과 견주지 않음 — 지금 값이 맞다는 것만 기계가 확인했어요') : null,
     tool && !r.before && !r.after ? null : h('div', { class: 'rp-photos' }, [
-      replyPhoto(r, 'before', '고치기 전', 'bad'),
+      replyPhoto(r, 'before', beforeCap, beforeTone, r.before_run?.seen ? '그때 값 · ' + r.before_run.seen : null),
       h('div', { class: 'rp-arrow', 'aria-hidden': 'true' }, '→'),
       replyPhoto(r, 'after', result.after, result.tone, r.seen ? '지금 값 · ' + r.seen + (r.compare !== 'same' && r.expected ? ' (나와야 하는 값 · ' + r.expected + ')' : '') : null),
     ]),

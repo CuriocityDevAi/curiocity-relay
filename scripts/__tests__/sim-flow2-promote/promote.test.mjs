@@ -27,7 +27,7 @@ const json = (...p) => JSON.parse(fs.readFileSync(file(...p), 'utf8'));
 const put = (rel, data) => { fs.mkdirSync(path.dirname(file(rel)), { recursive: true }); fs.writeFileSync(file(rel), JSON.stringify(data)); };
 const settle = () => { git('add', '-A'); git('commit', '-qm', 'oke', '--allow-empty'); git('push', '-q', 'origin', 'HEAD:main'); };
 const commits = () => Number(git('rev-list', '--count', 'HEAD'));
-const reply = (bubble, n, more = {}) => put(`replies/${bubble}/${n}.json`, { bubble, n, cause: '원인', case_id: FC, step: 8, steps: 9, color: 'green', compare: 'same', expected: 'Rp 18.000', seen: 'IDR 18,000', why: null, before: null, after: `${n}-after.png`, code: { pos: 'abcdef1234', cd: 'abcdef1234', server: 'fedcba4321' }, ...more });
+const reply = (bubble, n, more = {}) => put(`replies/${bubble}/${n}.json`, { bubble, n, cause: '원인', case_id: FC, step: 8, steps: 9, color: 'green', compare: 'same', expected: 'Rp 18.000', seen: 'IDR 18,000', why: null, outcome: 'fixed', before: null, after: `${n}-after.png`, code: { pos: 'abcdef1234', cd: 'abcdef1234', server: 'fedcba4321' }, ...more });
 const ready = () => selectPaths(channel, { rules: RULES });
 const twoBubbles = () => { const c = json('fails', FC, 'case.json'); put(`fails/${FC}/case.json`, { ...c, bubbles: [...c.bubbles, { ...c.bubbles[0], id: B2, step: 9, targets: [{ app: 'pos', testid: 'receipt-change' }] }] }); put(`bubbles/${B2}.json`, { id: B2, at: '2026-12-13T05:00:00Z', kind: 'wrong' }); };
 
@@ -154,21 +154,24 @@ describe('✓ → 정답지', () => {
 });
 
 describe('올리지 않는 것', () => {
-  it('✓ 문: 빨강 · 안 고쳐짐 · 재현 안 됨은 못 누름 · 사람이 봐야 함은 한 번 더 · outcome 이 없으면 그냥', () => {
+  it('✓ 문: 고쳐짐은 바로 · 안 고쳐짐은 못 누름 · 재현 안 됨 · 사람이 봐야 함 · 견주지 않음은 한 번 더', () => {
     const is = (color, outcome) => Object.keys(gateOf({ color, outcome }) ?? {})[0] ?? null;
-    assert.deepEqual([is('green'), is('green', 'fixed'), is(null)], [null, null, null]);
-    assert.deepEqual([is('red'), is('red', 'not_fixed'), is('green', 'not_reproduced'), is('human', 'not_reproduced')], ['refuse', 'refuse', 'refuse', 'refuse']);
-    assert.deepEqual([is('human'), is('green', 'human'), is('green', '모르는 값')], ['ask', 'ask', 'ask']);
+    assert.deepEqual([is('green', 'fixed'), is('human', 'fixed')], [null, null]);
+    assert.deepEqual([is('red'), is('red', 'not_fixed'), is('red', 'fixed')], ['refuse', 'refuse', 'refuse']);
+    assert.deepEqual([is('green', 'not_reproduced'), is('human', 'not_reproduced'), is('human'), is('green', 'human'), is('green', '모르는 값'), is('green'), is(null)], Array(7).fill('ask'));
+    assert.match(gateOf({ color: 'green', outcome: 'not_reproduced' }).ask, /고치기 전 코드에서도/);
+    assert.match(gateOf({ color: 'green' }).ask, /견주지 않아서/);
   });
   it('거절은 아무것도 안 남긴다', async () => {
     reply(BB, 1, { color: 'red', compare: 'different' }); settle();
     assert.equal((await approveReply({ bubble: BB, n: 1 })).ok, false);
+    assert.equal((await approveReply({ bubble: BB, n: 1, confirmed: true })).ok, false);
     reply(BB, 1, { outcome: 'not_reproduced' }); settle();
-    assert.match((await approveReply({ bubble: BB, n: 1, confirmed: true })).error, /고치기 전/);
+    assert.match((await approveReply({ bubble: BB, n: 1 })).error, /고치기 전/);
     assert.deepEqual([fs.existsSync(file('verdicts')), fs.existsSync(file('paths')), git('status', '--porcelain')], [false, false, '']);
   });
   it('사람이 봐야 함: 확인 없이는 거절 · 확인하면 ✓ 는 남고, 정답지는 초록(고쳐졌는지만 모름)일 때만', async () => {
-    reply(BB, 1, { color: 'human', compare: 'human', why: '규칙 글' }); settle();
+    reply(BB, 1, { color: 'human', compare: 'human', why: '규칙 글', outcome: null }); settle();
     assert.deepEqual([(await approveReply({ bubble: BB, n: 1 })).ask, repliesOf(BB)[0].verdict], [true, null]);
     const done = await approveReply({ bubble: BB, n: 1, confirmed: true });
     assert.deepEqual([done.ok, done.path_id, fs.existsSync(file('paths'))], [true, undefined, false]);
