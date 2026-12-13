@@ -288,7 +288,8 @@ export function decideMemAlert(prev, mem, nowMs, { canSave = true } = {}) {
   if (kind === 'recover') {
     const { hist, low, base, warnSent, critSent, sent } = s;
     const closed = { ...FRESH, hist, low, base, warnSent, critSent, sent };
-    return capped ? { kind: null, state: closed, observed: closed, info } : { kind, observed: s, info, state: { ...closed, sent: [...sent, nowMs] } };
+    // "풀림" 도 상한 한 통 전부터 생략 — 8번째로 나가면 그 뒤 "주의" 가 상한에 막혀 마지막 문자가 "넉넉" 이 된다
+    return s.sent.length >= DAY_CAP - 1 ? { kind: null, state: closed, observed: closed, info } : { kind, observed: s, info, state: { ...closed, sent: [...sent, nowMs] } };
   }
   if (!kind || (capped && kind !== 'pressure-critical')) return { kind: null, state: s, observed: s, info };
   if (kind === 'pressure-flap') info.flap = { n: seen.length, bad: nBad, spanMs: nowMs - seen[0][0] };

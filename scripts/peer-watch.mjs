@@ -422,7 +422,11 @@ export async function checkLocalMemory({ device, dryRun, now = new Date(), mem, 
   save({ ...counted, read: nextRead, unsent });   // 첫 문자를 보낸 뒤 죽어도 같은 문자가 두 번 안 가게 바로 저장
   const nextAlert = await run(judge((prev) => decideMemAlert(prev, stale ? null : mem, nowMs, { canSave }), counted, onReset));
   let late = [];
-  if (unsent && !out.length && await deliver('late', lateMessage(unsent, mem))) { unsent = null; late = [nowMs]; }
+  if (unsent && !out.length && await deliver('late', lateMessage(unsent, mem))) {
+    // 늦게 간 "위험" 도 알린 것 — 아니면 다음 위험 때 간격 없이 또 시도해 하루 20통을 넘는다
+    if (unsent.kind === 'pressure-critical' && nextAlert) nextAlert.critSent = nowMs;
+    unsent = null; late = [nowMs];
+  }
   save({ ...nextAlert, ...(late.length && { sent: [...(nextAlert?.sent ?? []), ...late] }), read: nextRead, unsent });
   if (saveError) log({ action: 'mem-state-save-failed', error: saveError });
   return out;
