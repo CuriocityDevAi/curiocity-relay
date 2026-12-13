@@ -18,7 +18,7 @@ async function waitShellReady(page) {
   await expect(page.locator('[data-testid-timeline-wrap="1"]')).toBeVisible({ timeout: 10_000 });
 }
 
-test('상단 중복 정리 — #btn-prop · #btn-approve 비표시, 변경 건 토글 하나만', async ({ page }) => {
+test('상단 중복 정리 — #btn-prop · #btn-approve 비표시, 변경 건 토글도 없음', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(BASE + '/');
   await waitShellReady(page);
@@ -26,8 +26,8 @@ test('상단 중복 정리 — #btn-prop · #btn-approve 비표시, 변경 건 �
   await expect(page.locator('#btn-prop')).toHaveCount(0);
   await expect(page.locator('#btn-code')).toHaveCount(0);
   await expect(page.locator('#btn-approve')).toHaveCount(0);
-  // 타임라인 머리의 "지금 코드 ∣ 변경 건 ▾" 는 존재.
-  await expect(page.locator('[data-testid-change-pick-toggle="1"]')).toBeVisible();
+  // 타임라인 머리의 "지금 코드 ∣ 변경 건 ▾" 도 없다 (M3-1214-D · D9).
+  await expect(page.locator('[data-testid-change-pick-toggle="1"]')).toHaveCount(0);
   // 힌트에 "1·2·3 제안" 문구 제거.
   const hintText = await page.locator('.hint').textContent();
   expect(hintText || '').not.toContain('1·2·3 제안');

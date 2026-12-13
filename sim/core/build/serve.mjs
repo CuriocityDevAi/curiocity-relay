@@ -513,84 +513,6 @@ function bubbleIntent(b) {
 }
 const attachmentFiles = (b) => (Array.isArray(b?.attachments) ? b.attachments : []).map((a) => attachmentMeta(a?.id)).filter(Boolean);
 
-// v-lite R3 §[REQ 3·4]: 변경 건 (change items) 뼈대.
-//   디렉토리: sim/apps/<app>/changes/<CH-id>/
-//     meta.json              { id, title, created_at, status: 'in_progress'|'archived', active }
-//     screens/s<n>/<screenId>.html   (시안 n — 사람이 둠)
-//     impl/i<n>.branch.txt   (구현 n — 사람이 둠)
-//   /sim-config.json 에 active_change 블록. 진행 중 1 개 제한.
-function _changesDir() {
-  return path.join(APP_DIR, 'changes');
-}
-function _readChangeMeta(chId) {
-  const mp = path.join(_changesDir(), chId, 'meta.json');
-  return safeReadJson(mp);
-}
-function _listChangeIds() {
-  const dir = _changesDir();
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter(name => {
-    if (name.startsWith('.')) return false;
-    try { return fs.statSync(path.join(dir, name)).isDirectory(); } catch { return false; }
-  }).sort();
-}
-function _listChangeScreens(chId) {
-  const base = path.join(_changesDir(), chId, 'screens');
-  if (!fs.existsSync(base)) return [];
-  const out = [];
-  for (const name of fs.readdirSync(base).sort()) {
-    const m = name.match(/^s(\d+)$/);
-    if (!m) continue;
-    const sDir = path.join(base, name);
-    try { if (!fs.statSync(sDir).isDirectory()) continue; } catch { continue; }
-    const htmls = fs.readdirSync(sDir).filter(f => f.endsWith('.html'));
-    if (htmls.length === 0) continue;
-    out.push({
-      n: parseInt(m[1], 10),
-      dirName: name,
-      screens: htmls.map(h => h.replace(/\.html$/, '')),
-    });
-  }
-  return out.sort((a, b) => a.n - b.n);
-}
-function _listChangeImpls(chId) {
-  const base = path.join(_changesDir(), chId, 'impl');
-  if (!fs.existsSync(base)) return [];
-  const out = [];
-  for (const name of fs.readdirSync(base).sort()) {
-    const m = name.match(/^i(\d+)\.branch\.txt$/);
-    if (!m) continue;
-    const branch = fs.readFileSync(path.join(base, name), 'utf8').trim();
-    out.push({ n: parseInt(m[1], 10), branch, hasBuild: false });
-  }
-  return out.sort((a, b) => a.n - b.n);
-}
-function getActiveChangeBlock() {
-  const ids = _listChangeIds();
-  if (ids.length === 0) return null;
-  let activeId = null;
-  let inProgressIds = [];
-  for (const id of ids) {
-    const meta = _readChangeMeta(id);
-    if (!meta) continue;
-    if (meta.status === 'in_progress' || meta.status == null) {
-      inProgressIds.push(id);
-      if (meta.active || activeId == null) activeId = id;
-    }
-  }
-  if (activeId == null) return null;
-  const meta = _readChangeMeta(activeId);
-  return {
-    id: activeId,
-    title: meta?.title ?? activeId,
-    created_at: meta?.created_at ?? null,
-    status: meta?.status ?? 'in_progress',
-    screens: _listChangeScreens(activeId),
-    impls: _listChangeImpls(activeId),
-    in_progress_ids: inProgressIds,
-  };
-}
-
 // R3: captures/ 폴더 최근 200장 초과 시 오래된 것부터 삭제.
 function pruneCapturesDir(capturesRoot) {
   if (!fs.existsSync(capturesRoot)) return;
@@ -998,8 +920,6 @@ async function handleRequest(req, res) {
         }
       }
     }
-    // v-lite R3 §[REQ 3·4]: 활성 변경 건 블록 — 없으면 null.
-    const activeChange = getActiveChangeBlock();
     // M0-1207-P §A: 앱별 정답 값 후보 목록 — expected-candidates.json 있으면 그대로 전달.
     //   A4 — 코어는 앱 모름. 셸이 이 목록을 iframe 에 질의해 값 수집.
     const expectedCandidates = safeReadJson(path.join(APP_DIR, 'expected-candidates.json')) ?? null;
@@ -1016,7 +936,6 @@ async function handleRequest(req, res) {
       storeport_build: storeportBuild,
       action_map: actionMap,
       approved_traces: approvedTraces,
-      active_change: activeChange,
       expected_candidates: expectedCandidates,
       // M0-1207-P §D: 셸 밖 호출 차단용 토큰. 로컬 호스트 전용 · approvals · bump POST 에 필수.
       session_token: SIM_SESSION_TOKEN,
@@ -1366,79 +1285,6 @@ async function handleRequest(req, res) {
     }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({ ok: bumpResult.pushed, ...bumpResult }));
-    return;
-  }
-  // v-lite R3 §[REQ 3]: 변경 건 생성 — 진행 중 1 개 제한.
-  if (method === 'POST' && urlPath === '/sim/changes') {
-    const body = await readBody(req);
-    const title = (body && typeof body.title === 'string') ? body.title.trim() : '';
-    if (!title) {
-      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-      res.end(JSON.stringify({ ok: false, error: 'title_required' }));
-      return;
-    }
-    // 진행 중 1 개 제한.
-    const existing = getActiveChangeBlock();
-    if (existing && (existing.in_progress_ids || []).length > 0) {
-      res.writeHead(409, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-      res.end(JSON.stringify({ ok: false, error: 'already_in_progress', active_id: existing.id, note: '진행 중인 변경 건이 이미 있어요 — 하나만 가능' }));
-      return;
-    }
-    const now = new Date();
-    const stamp = now.toISOString().replace(/[-:T]/g, '').slice(0, 12); // YYYYMMDDhhmm
-    let chId = 'CH-' + stamp;
-    // 이미 있으면 뒤에 -A, -B 로.
-    let suffix = 0;
-    while (fs.existsSync(path.join(_changesDir(), chId))) {
-      suffix++;
-      chId = 'CH-' + stamp + '-' + String.fromCharCode(64 + suffix);
-      if (suffix > 25) break;
-    }
-    const chDir = path.join(_changesDir(), chId);
-    fs.mkdirSync(chDir, { recursive: true });
-    const meta = {
-      id: chId,
-      title,
-      created_at: now.toISOString(),
-      status: 'in_progress',
-      active: true,
-    };
-    fs.writeFileSync(path.join(chDir, 'meta.json'), JSON.stringify(meta, null, 2));
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ ok: true, id: chId, meta }));
-    return;
-  }
-  if (method === 'GET' && urlPath === '/sim/changes') {
-    const out = [];
-    for (const id of _listChangeIds()) {
-      const meta = _readChangeMeta(id);
-      if (!meta) continue;
-      out.push({
-        id,
-        title: meta.title ?? id,
-        status: meta.status ?? 'in_progress',
-        active: !!meta.active,
-        screens: _listChangeScreens(id),
-        impls: _listChangeImpls(id),
-      });
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ ok: true, changes: out }));
-    return;
-  }
-  // v-lite R3 §[REQ 4]: 시안 HTML 서빙 — /changes/<app>/<CH-id>/screens/s<n>/<screenId>.html
-  if (method === 'GET' && urlPath.startsWith('/changes/')) {
-    const m = urlPath.match(/^\/changes\/([^/]+)\/([^/]+)\/screens\/(s\d+)\/([^/?]+)$/);
-    if (m && m[1] === APP_ID) {
-      const chId = m[2].replace(/[^A-Za-z0-9_-]/g, '');
-      const sDir = m[3];
-      const fname = m[4].replace(/[^A-Za-z0-9_.-]/g, '');
-      const base = path.join(_changesDir(), chId, 'screens', sDir);
-      const f = safeJoin(base, '/' + fname);
-      if (f && serveFile(res, f)) return;
-    }
-    res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({ ok: false, error: 'not_found' }));
     return;
   }
   if (method === 'POST' && urlPath === '/sim/path-status') {

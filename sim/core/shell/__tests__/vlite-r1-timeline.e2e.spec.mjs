@@ -4,7 +4,7 @@
 //   - 타임라인 섹션(위 POS · 아래 CD) 렌더
 //   - scenario/viewSeg/맵 UI 미노출(코드는 유지 · 렌더 off)
 //   - `제안 1개` 문구 미노출(⑦)
-//   - "지금 코드 | 변경 건 ▾" 버튼 노출(§4-F)
+//   - "지금 코드 | 변경 건 ▾" 버튼 없음 (M3-1214-D · D9 가 없앰)
 
 import { test, expect } from '@playwright/test';
 
@@ -27,8 +27,8 @@ for (const vw of [393, 768, 1280]) {
     await expect(page.locator('[data-testid-map-view-seg="1"]')).toHaveCount(0);
     await expect(page.locator('[data-testid-map-lane]')).toHaveCount(0);
     await expect(page.locator('[data-testid-timeline-live="1"]')).toBeVisible();
-    await expect(page.locator('[data-testid-base-view="1"]')).toBeVisible();
-    await expect(page.locator('[data-testid-change-pick-toggle="1"]')).toBeVisible();
+    await expect(page.locator('[data-testid-base-view="1"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid-change-pick-toggle="1"]')).toHaveCount(0);
     await expect(page.locator('.timeline-title')).toHaveText('타임라인');
     // 겹침 가드 — 머리 좌/우 블록이 수평 겹치지 않음.
     const overlap = await page.evaluate(() => {
