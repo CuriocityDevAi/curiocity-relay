@@ -208,3 +208,42 @@ describe('CI 거짓 경보', () => {
     assert.equal(ciLogLeaking([], [at(2000)], d), false, '어제 완료는 오늘 기록과 비교하지 않는다');
   });
 });
+
+// ── M2-1213-AE: relay #274 리뷰(R0-1213-AN) blocker 재현 ─────────────────────
+describe('blocker 1 — 조회가 실패하면 0 이 아니라 모름', () => {
+  const unk = 'GitHub 확인 불가(네트워크 끊김)';
+  it('GitHub 실패 + 낡은 손 기록: 머리와 제목 모두 ? · 0 이라고 하지 않는다', () => {
+    const { main, detail } = screen(61, { todoPrUnknown: unk });
+    assert.match(main.split('\n').slice(0, 3).join('\n'), /◆Kyu 할 일 \?/);
+    for (const t of [main, detail]) { assert.doesNotMatch(t, /Kyu 할 일 \(?0\)?/); assert.doesNotMatch(t, /계산 0/); assert.ok(t.includes(unk)); }
+  });
+  it('GitHub 실패 + 신선한 손 기록: 아는 수 + ? · 손 기록만 낡아도 ?', () => {
+    assert.match(screen(5, { todoPrUnknown: unk }).main, /◆Kyu 할 일 (\d+\+)?\?/);
+    assert.match(screen(61).main, /◆Kyu 할 일 (\d+\+)?\?/);
+    assert.doesNotMatch(screen(5).main, /◆Kyu 할 일 [^ ]*\?/, '다 알면 ? 가 없다');
+  });
+});
+
+describe('blocker 2 — 안 풀린 조건을 "풀림" 이라 하지 않는다', () => {
+  const LINES = {
+    'M3-1213-S': 'M3-1213-S(리뷰) · relay #271 · CHANGES · blocker 1 · nit 2', 'R0-1213-AM': 'R0-1213-AM · relay #273 · APPROVE · blocker 0 · nit 3',
+    'M1-1213-Y': 'M1-1213-Y · 착지 · PR #279 · head 7940d2e', 'M1-1213-B': 'M1-1213-B · relay #274 · blocker 못 닫음 · head 0', 'M0-1212-I': 'M0-1212-I · 착지 · PR #1 · head 2',
+  };
+  const f = (o = {}) => facts({ taskState: () => 'done', reportLine: (id) => LINES[id] ?? null, prs: new Map([['storeport#552', { state: 'MERGED', ci: 'SUCCESS' }], ['relay#1', { state: 'CLOSED', ci: null }]]), ...o });
+  const st = (h, o) => evalHeld({ title: 'x', ...h }, f(o)).state;
+  const task = (id, o) => st({ waiting_on: [{ task: id }] }, o);
+  it('리뷰 결과가 CHANGES 인 일감 · "리뷰가 통과하면"', () => {
+    assert.notEqual(task('M3-1213-S'), 'met'); assert.notEqual(st({ waiting_for: 'M3-1213-S 리뷰가 통과하면' }), 'met');
+    assert.match(evalHeld({ waiting_on: [{ task: 'M3-1213-S' }] }, f()).label, /CHANGES/);
+  });
+  it('배포가 조건이면 머지만으로 풀지 않고 사람 조건', () => {
+    assert.equal(st({ waiting_for: 'storeport #552 가 개발 서버에 배포되면' }), 'human');
+    assert.equal(st({ waiting_for: '개발 서버에 배포되면', waiting_on: [{ pr: 'storeport#552' }] }), 'human');
+  });
+  it('"일감 3개(M0-1212-I →)" 처럼 일부만 아는 글', () => assert.notEqual(st({ waiting_for: '환불 회수 일감 3개(M0-1212-I →)가 끝나면' }), 'met'));
+  it('APPROVE · 착지만 풀림 · 못 닫음은 아직 · 리포트를 못 읽거나 판정이 없으면 확인 불가', () => {
+    assert.deepEqual(['R0-1213-AM', 'M1-1213-Y', 'M1-1213-B', 'M9-1213-Z'].map((id) => task(id)), ['met', 'met', 'pending', 'unknown']);
+    assert.equal(task('M1-1213-B', { mergedIds: new Set(['M1-1213-B']) }), 'met', '머지된 PR 이 있으면 풀림');
+    assert.equal(st({ waiting_on: [{ pr: 'relay#1' }] }), 'pending', '닫히기만 한 PR');
+  });
+});
