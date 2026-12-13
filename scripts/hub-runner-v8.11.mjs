@@ -1398,7 +1398,8 @@ function tryAutoMergeConflicts() {
   try {
     git(['merge', '--no-commit', '--no-ff', 'origin/main']);
   } catch (mergeErr) {
-    const mergeMsg = (mergeErr.stderr?.toString() || mergeErr.message || '').trim();
+    // M1-1213-AC: git 은 CONFLICT 를 stdout 에 쓴다 — stderr 만 보면 자동 해소로 못 들어간다.
+    const mergeMsg = `${mergeErr.stdout || ''}${mergeErr.stderr || ''}${mergeErr.message || ''}`.trim();
     if (!/conflict/i.test(mergeMsg) && !/CONFLICT/i.test(mergeMsg)) {
       try { git(['merge', '--abort']); } catch { /* noop */ }
       _resetMergeFailCount();
@@ -1423,7 +1424,10 @@ function tryAutoMergeConflicts() {
     try {
       git(['checkout', '--ours', '--', f]);
       git(['add', f]);
-    } catch { /* skip */ }
+    } catch {
+      // M1-1213-AC: 우리 쪽이 지운 파일은 --ours 사본이 없다 — 지움을 채택한다.
+      try { git(['rm', '-q', '-f', '--', f]); } catch { /* skip */ }
+    }
   }
   try {
     git(['commit', '--no-edit', '-m', `merge(runner-${RUNNER_VERSION}): auto-resolve conflict · local 버전 채택 · files=${conflicted.slice(0, 5).join(',')}`]);
