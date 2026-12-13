@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-13T20:55:09.295Z",
+  "built_at": "2026-12-13T22:32:14.612Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T20:55:08.785Z"
+      "fetched_at": "2026-12-13T22:32:14.188Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T20:55:08.958Z"
+      "fetched_at": "2026-12-13T22:32:14.387Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6204,7 +6204,9 @@
               "summary": "Medusa Admin 주문 상세 페이지에 두 위젯 추가 — (1) order-loyalty = 고객 전화번호(Customer 링크 + loyalty-info 로 phone_e164 조회) · 적립 기준 금액 × 적립률 = 적립액(계산식 그대로 · 내림) · 사용액 · 회수액 · skipped_reason 표시. (2) order-pos-timeline = 카트 생성 → 고객 식별(방법·시각) → 결제 tender 별 capture → 포인트 부여 → fulfillment → 환불·포인트 회수 마일스톤. 서버는 link-customer-order 가 order.metadata.customer_identified = {at, source, phone_masked} 를 지금부터 기록(과거 주문은 없는 단계 생략). zone=\"order.details.after\".",
               "files": [
                 "apps/commerce-core/src/admin/widgets/order-loyalty.tsx",
-                "apps/commerce-core/src/admin/widgets/order-pos-timeline.tsx"
+                "apps/commerce-core/src/admin/widgets/order-pos-timeline.tsx",
+                "apps/commerce-core/src/admin/widgets/order-qris-refund-failed.tsx",
+                "apps/commerce-core/src/lib/qris-refund-late-failures.ts"
               ],
               "status": "live"
             },
@@ -7018,7 +7020,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-13T20:55:09.294Z"
+      "fetched_at": "2026-12-13T22:32:14.612Z"
     }
   ],
   "rollup": {
