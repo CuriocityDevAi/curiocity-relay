@@ -34,7 +34,7 @@ show() { # 자리 [대상]
 }
 
 # ── 동작 ── 이름이 곧 목록의 이름 (빈칸 → _)
-on_air() { if [[ "$PLACE" == air || "$PLACE" == telegram ]]; then bash -c "$1"; else ssh ${2:-} "$AIR_HOST" "$1"; fi; }
+on_air() { if [[ "$PLACE" == air || "$PLACE" == telegram ]]; then bash -c "$1"; else ssh -o ConnectTimeout=10 ${2:-} "$AIR_HOST" "$1"; fi; }
 # 비밀번호는 sudo 가 직접 묻는다 — 여기서 받거나 저장하지 않는다
 lid() { # 기기이름 0|1
   if [[ "$2" == 0 ]]; then echo "$1: 뚜껑을 닫으면 잠자게 바꿉니다."; else echo "$1: 뚜껑을 닫아도 계속 켜 둡니다. 가방에 넣을 땐 sleep 으로 돌려 두세요(발열)."; fi

@@ -84,7 +84,7 @@ test('설치: 옛 이름만 주석 · 나머지 그대로 · 두 번 돌려도 �
   const r = install(home, 'mbp'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const s = fs.readFileSync(rc, 'utf8');
   for (const k of keep) assert.ok(s.split('\n').includes(k), k);
-  assert.match(r.stdout, /섞여 있어 그대로 둔/);
+  assert.match(r.stdout, /건드리지 않은 줄 — 직접 확인하세요/);
   for (const o of ['alias airstat', 'alias mbp-sleep', 'hv()', 'hubview()', '  echo "$1"', '}']) assert.ok(s.includes(`# [cmds 옛 이름] ${o}`), o);
   assert.match(r.stdout, /끼어들기 명령은 .*hubs-live hvl/); assert.match(r.stdout, /맥북프로에서 먹는 명령/);
   const baks = () => fs.readdirSync(home).filter((f) => f.startsWith('.zshrc.bak-cmds-')).length;

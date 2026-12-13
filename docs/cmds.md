@@ -10,7 +10,8 @@ curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main
 ```
 
 Air 는 `bash -s air`, iMac 은 `bash -s imac`. 마지막에 그 기기의 명령 목록이 나오면 정상.
-`~/.zshrc` 에서는 옛 이름 줄을 주석 처리하고 `# >>> curiocity cmds >>>` 구역만 넣는다. 원본은 `~/.zshrc.bak-cmds-<시각>`.
+바뀔 줄만 먼저 보려면 `bash -s mbp --preview` (아무것도 안 바꿈 · `exec zsh` 불필요).
+`~/.zshrc` 에서는 **문장 전체가 옛 이름 정의뿐인 줄만** 주석 처리하고 `# >>> curiocity cmds >>>` 구역만 넣는다. 애매한 줄은 건드리지 않고 "직접 확인하세요" 로 보여 준다. 원본은 `~/.zshrc.bak-cmds-<시각>`.
 
 텔레그램은 봇 세션을 다시 띄워야 먹는다 (Air 에서 한 줄):
 
@@ -18,7 +19,7 @@ Air 는 `bash -s air`, iMac 은 `bash -s imac`. 마지막에 그 기기의 명�
 bash ~/curiocity-live/sim-always-on/relay/scripts/tg-session-install.sh && tmux kill-session -t tg
 ```
 
-되돌리기: 보관해 둔 `~/.zshrc.bak-cmds-…` 를 `~/.zshrc` 로 복사한다.
+되돌리기: 설치가 출력한 "되돌리기:" 한 줄(`cp ~/.zshrc.bak-cmds-<시각> ~/.zshrc`)을 친다.
 
 ## 구조
 

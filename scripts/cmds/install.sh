@@ -2,11 +2,14 @@
 # scripts/cmds/install.sh — 단축 명령 설치 (M2-1213-AC · Kyu 가 기기마다 1번 · 다시 돌려도 됨)
 #   curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh
 #   자리 = mbp | air | imac.  sudo 안 씀 · 러너 · 봇 · 서버 안 건드림.
+#   바뀔 줄만 먼저 보기(아무것도 안 바꿈): … | bash -s mbp --preview
 # 하는 일: ~/.curiocity-cmds 에 파일을 받고, ~/.zshrc 에서 옛 이름 줄만 주석 처리한 뒤 표시 줄 사이에 PATH 한 줄을 넣는다.
 # 시험용: CMDS_BASE (file://… 가능) · HOME
 set -euo pipefail
 PLACE="${1:-}"
 case "$PLACE" in mbp|air|imac) ;; *) echo "어느 기기인지 적어 주세요: … | bash -s mbp   (또는 air · imac)"; exit 2 ;; esac
+PREVIEW=""
+case "${2:-}" in "") ;; --preview) PREVIEW=1 ;; *) echo "모르는 옵션: $2 — 바꾼 것 없음 (쓸 수 있는 것: --preview)"; exit 2 ;; esac
 BASE="${CMDS_BASE:-https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts}"
 D="${HOME:?}/.curiocity-cmds"; RC="$HOME/.zshrc"
 FILES="cmds/cmds.sh cmds/commands.txt air-status.sh hubview.sh hubs-peek.sh"
@@ -25,41 +28,113 @@ for t in $(CMDS_PLACE="$PLACE" bash "$CM" --targets); do
   printf '#!/bin/bash\nexec bash "$HOME/.curiocity-cmds/scripts/cmds/cmds.sh" %s "$@"\n' "$t" > "$TMP/new/bin/$t"; chmod +x "$TMP/new/bin/$t"
 done
 
-# 2) ~/.zshrc 새 내용 만들기 (옛 이름 = 주석 · 우리 구역 = 새로)
-touch "$RC"
-b=$(grep -cxF "$BEGIN_MARK" "$RC" || true); e=$(grep -cxF "$END_MARK" "$RC" || true)
-[[ "$b" == "$e" && "$b" -le 1 ]] || { echo "✗ ~/.zshrc 의 curiocity cmds 표시 줄이 짝이 안 맞습니다 — 바꾼 것 없음"; exit 1; }
-OLD="$OLD" B="$BEGIN_MARK" E="$END_MARK" LOG="$TMP/log" perl -e '
-  my %old = map { $_ => 1 } split / /, $ENV{OLD};
-  open my $log, ">", $ENV{LOG}; my @l = <STDIN>; my @out; my $in = 0;
-  for (my $i = 0; $i < @l; $i++) {
-    my $s = $l[$i]; (my $c = $s) =~ s/\n\z//;
-    if ($c eq $ENV{B}) { $in = 1; next } if ($c eq $ENV{E}) { $in = 0; next } next if $in;
-    if ($s =~ /^\s*alias\s/) {
-      my @n = $s =~ /(?:^|;|&&)\s*alias\s+(?:-g\s+)?([\w.-]+)=/g;
-      my @o = grep { $old{$_} } @n;
-      if (@o && @o == @n) { print $log "OLD $c\n"; push @out, "# [cmds 옛 이름] $s"; next }
-      print $log "MIX $c\n" if @o;
-    } elsif ($s =~ /^\s*(?:function\s+)?([\w.-]+)\s*(?:\(\)\s*)?\{/ && $old{$1}) {
-      my $j = $i; if ($s !~ /\}\s*(?:#.*)?$/) { $j++ while $j < @l && $l[$j] !~ /^\}/; }
-      if ($j < @l) { for ($i .. $j) { (my $x = $l[$_]) =~ s/\n\z//; print $log "OLD $x\n"; push @out, "# [cmds 옛 이름] $l[$_]" } $i = $j; next }
-    }
-    push @out, $s;
-  }
-  $out[-1] .= "\n" if @out && $out[-1] !~ /\n\z/;
-  pop @out while @out && $out[-1] =~ /^\s*$/;
-  print @out, (@out ? "\n" : ""), "$ENV{B}\n", "export PATH=\"\$HOME/.curiocity-cmds/bin:\$PATH\"\n", "$ENV{E}\n";
-' < "$RC" > "$TMP/zshrc"
-if command -v zsh >/dev/null && ! zsh -n "$TMP/zshrc" 2>"$TMP/zerr"; then echo "✗ 고친 ~/.zshrc 가 문법에 안 맞아 그만둡니다 — 바꾼 것 없음"; cat "$TMP/zerr"; exit 1; fi
+# 2) ~/.zshrc 새 내용 만들기. 원칙: 문장 전체가 옛 이름 정의뿐인 줄만 주석 처리하고, 조금이라도 애매하면 그대로 두고 알려 준다.
+stop() { echo "✗ $1 — 바꾼 것 없음"; exit 1; }
+[[ -L "$RC" && ! -e "$RC" ]] && stop "~/.zshrc 가 없는 파일을 가리키는 링크입니다"
+if [[ -e "$RC" ]]; then
+  [[ -f "$RC" && -r "$RC" && -w "$RC" ]] || stop "~/.zshrc 를 고칠 수 없습니다(읽기 전용)"
+  cat "$RC" > "$TMP/orig"
+else : > "$TMP/orig"; fi
+marks=$(tr -d '\r' < "$TMP/orig" | grep -xF -e "$BEGIN_MARK" -e "$END_MARK" || true)
+[[ -z "$marks" || "$marks" == "$BEGIN_MARK"$'\n'"$END_MARK" ]] || stop "~/.zshrc 의 curiocity cmds 표시 줄이 짝이 안 맞습니다"
+make_rc() { # $1 = 주석 처리할 옛 이름들을 건드릴지 (1|0) → $TMP/zshrc · $TMP/log
+  OLD="$OLD" TOUCH="$1" B="$BEGIN_MARK" E="$END_MARK" LOG="$TMP/log" perl -e '
+  my %old = map { $_ => 1 } split / /, $ENV{OLD}; my $names = join "|", map { quotemeta } keys %old;
+  open my $log, ">", $ENV{LOG} or die; my @l = <STDIN>;
 
-# 3) 바꿔 넣기
-if grep -q '^OLD ' "$TMP/log"; then echo "옛 이름 — 주석 처리합니다:"; sed -n 's/^OLD /  /p' "$TMP/log"; else echo "옛 이름: 없음"; fi
-if grep -q '^MIX ' "$TMP/log"; then echo "⚠ 다른 명령과 한 줄에 섞여 있어 그대로 둔 줄:"; sed -n 's/^MIX /  /p' "$TMP/log"; fi
-mkdir -p "$D"; rm -rf "${D:?}/scripts" "${D:?}/bin"; mv "$TMP/new/scripts" "$TMP/new/bin" "$D/"
-if ! cmp -s "$TMP/zshrc" "$RC"; then
-  BK="$RC.bak-cmds-$(date +%Y%m%d-%H%M%S)"; cp -p "$RC" "$BK"; cat "$TMP/zshrc" > "$RC"
-  echo "원래 ~/.zshrc 는 여기 보관: $BK"
+  # 훑기: 따옴표 안 = Q, 주석 = 없앰 → @m.  @in = 앞줄의 따옴표 · heredoc · 줄잇기 안에서 시작한 줄.  @open = 다음 줄로 이어지는 줄
+  my (@m, @in, @open, @hd); my ($st, $cont, $zone) = ("", 0, 0);
+  for my $raw (@l) {
+    (my $s = $raw) =~ s/\r?\n\z//; my $o = "";
+    if ($s eq $ENV{B} && $st eq "" && !@hd) { $zone = 1 }
+    if ($zone) { $zone = 0 if $s eq $ENV{E}; push @m, ""; push @in, 0; push @open, 0; $cont = 0; next }
+    push @in, ($st ne "" || @hd || $cont) ? 1 : 0; $cont = 0;
+    if (@hd && $st eq "") { (my $x = $s) =~ s/^\t+// if $hd[0][1]; $x = $s unless $hd[0][1]; shift @hd if $x eq $hd[0][0]; push @m, ""; push @open, 0; next }
+    while (length $s) {
+      if ($st ne "") {
+        if ($st eq "\x27") { $s =~ s/^[^\x27]*// } elsif ($st eq "\"") { $s =~ s/^(?:[^"\\]|\\.|\\\z)*// } else { $s =~ s/^(?:[^\x27\\]|\\.|\\\z)*// }
+        if ($s =~ s/^["\x27]//) { $st = ""; $o .= "Q" }
+        next;
+      }
+      if ($s =~ s/^\\\z//) { $cont = 1; $o .= "\\" }
+      elsif ($s =~ s/^\\.//) { $o .= "Q" }
+      elsif ($s =~ s/^\$\x27//) { $st = "\$" }
+      elsif ($s =~ s/^(["\x27])//) { $st = $1 }
+      elsif ($s =~ s/^\$(\{(?:[^{}]|(?1))*\})//) { $o .= "Q" }
+      elsif ($s =~ s/^\$?\(\(.*?\)\)//) { $o .= "Q" }
+      elsif ($s =~ /^#/ && $o =~ /(?:^|[\s;&|(])\z/) { $s = "" }
+      elsif ($s =~ s/^<<<//) { $o .= "<" }
+      elsif ($s =~ s/^<<(-?)\s*(["\x27\\]?)([A-Za-z_][\w.-]*)["\x27]?//) { push @hd, [$3, $1]; $o .= "<" }
+      else { $s =~ s/^(.)//; $o .= $1 }
+    }
+    push @m, $o; push @open, ($st ne "" || $cont) ? 1 : 0;
+  }
+  my $bad = ($st ne "" || @hd || $cont || !$ENV{TOUCH});   # 끝까지 짝이 안 맞으면 읽은 것을 믿지 않는다
+
+  my $A = qr/alias\s+(?:-g\s+)?[\w.-]+=[^\s;&|<>(){}`]*(?:\s+[\w.-]+=[^\s;&|<>(){}`]*)*/;
+  my $F = qr/^\s*(?:function\s+[\w.-]+|[\w.-]+\s*\(\s*\))/;
+  # $i 줄에서 시작하는 "옛 이름 정의뿐인 문장" 의 마지막 줄 번호 (아니면 -1)
+  my $end_of = sub { my ($i) = @_; my $s = $m[$i];
+    return -1 if $bad || $in[$i];
+    for (my $p = $i - 1; $p >= 0; $p--) { next if $m[$p] =~ /^\s*$/; return -1 if $m[$p] =~ /(?:&&|\|)\s*$/; last }
+    if ($s =~ /^\s*$A(?:\s*(?:;|&&)\s*$A)*\s*;?\s*$/) {
+      return -1 if $open[$i]; for ($s =~ /\s([\w.-]+)=/g) { return -1 unless $old{$_} } return $i }
+    return -1 unless $s =~ /^(\s*)(?:function\s+([\w.-]+)\s*(?:\(\s*\)\s*)?|([\w.-]+)\s*\(\s*\)\s*)(\{.*)$/;
+    my ($ind, $t) = ($1, $4); return -1 unless $old{defined $2 ? $2 : $3};
+    my $d = 0;
+    for (my $j = $i; $j < @m; $j++) {
+      if ($j > $i) { $t = $m[$j]; return -1 if !$in[$j] && $t =~ $F }
+      my $shut = $j > $i && $t =~ /^\Q$ind\E\}/;          # 괄호 세기와 들여쓰기가 같은 줄을 가리킬 때만
+      while ($t =~ /([{}])/g) { $d += $1 eq "{" ? 1 : -1; next if $d;
+        return (($j == $i || $shut) && !$open[$j] && substr($t, pos $t) =~ /^\s*;?\s*$/) ? $j : -1 }
+      return -1 if $shut;
+    }
+    return -1 };
+
+  my (@out, $seen, @rest); my @new = ("$ENV{B}\n", "export PATH=\"\$HOME/.curiocity-cmds/bin:\$PATH\"\n", "$ENV{E}\n");
+  my $say = sub { my ($k, $n) = @_; (my $c = $l[$n]) =~ s/\r?\n\z//; print $log "$k ", $n + 1, "줄: $c\n" };
+  for (my $i = 0; $i < @l; $i++) {
+    (my $c = $l[$i]) =~ s/\r?\n\z//;
+    if ($c eq $ENV{B}) { $i++ while $l[$i] !~ /^\Q$ENV{E}\E\r?$/; push @out, @new; $seen = 1; next }   # 다시 설치 = 있던 자리 그대로
+    my $j = $end_of->($i);
+    if ($j >= 0) { for ($i .. $j) { $say->("OLD", $_); push @out, "# [cmds 옛 이름] $l[$_]" } $i = $j; next }
+    my $t = $m[$i] ne "" ? $m[$i] : $in[$i] ? $c : "";
+    if ($t =~ /\balias\s(?:.*\s)?(?:$names)=/ || $t =~ /(?:^|[\s;&|{])(?:$names)\s*\(\s*\)/ || $t =~ /\bfunction\s+(?:[\w.-]+\s+)*(?:$names)(?![\w.-])/
+        || ($in[$i] && $t =~ /^\s*(?:.*\s)?(?:$names)=/)) { $say->("MIX", $i) }
+    elsif ($c !~ /^\s*#/ && $t ne "" && $c =~ /(?<![\w.\/-])(?:$names)(?![\w.=\/-])/) { push @rest, $i }
+    push @out, $l[$i];
+  }
+  $say->("USE", $_) for @rest;
+  if (!$seen) { $out[-1] .= "\n" if @out && $out[-1] !~ /\n\z/; push @out, (@out ? "\n" : ()), @new }
+  print @out;
+' < "$TMP/orig" > "$TMP/zshrc"; }
+make_rc 1
+if command -v zsh >/dev/null && ! zsh -n "$TMP/zshrc" 2>/dev/null; then
+  zsh -n "$TMP/orig" 2>"$TMP/zerr" || { cat "$TMP/zerr"; stop "~/.zshrc 가 원래부터 문법에 안 맞습니다"; }
+  make_rc 0   # 주석 처리가 문법을 깨면 옛 이름은 하나도 안 건드리고 우리 구역만
+  zsh -n "$TMP/zshrc" 2>"$TMP/zerr" || { cat "$TMP/zerr"; stop "고친 ~/.zshrc 가 문법에 안 맞습니다"; }
 fi
+
+# 3) 미리 보기 → 바꿔 넣기
+list() { sed -n "s/^$1 /  /p" "$TMP/log"; }
+echo "── ~/.zshrc 에서 바뀔 줄 ──"
+if grep -q '^OLD ' "$TMP/log"; then echo "옛 이름 — 앞에 # 을 붙여 끕니다:"; list OLD; else echo "옛 이름: 끌 줄 없음"; fi
+if [[ -n "$marks" ]]; then echo "우리 구역: 이미 있음 (그 자리에 그대로)"; else echo "더할 것: 맨 끝에 curiocity cmds 구역 3줄"; fi
+if grep -q '^MIX ' "$TMP/log"; then echo "⚠ 건드리지 않은 줄 — 직접 확인하세요 (여기 있는 옛 이름은 계속 먹습니다):"; list MIX; fi
+if grep -q '^USE ' "$TMP/log"; then echo "참고: 옛 이름을 부르는 줄 (건드리지 않음 · 위에서 끈 이름이면 새 이름으로 바꿔 주세요):"; list USE; fi
+echo "나머지 줄은 한 글자도 안 바꿉니다."
+if [[ -n "$PREVIEW" ]]; then echo; echo "미리 보기 끝 — 아무것도 안 바꿨습니다. 설치하려면 --preview 를 빼고 다시 치세요."; exit 0; fi
+echo
+mkdir -p "$D"
+if ! cmp -s "$TMP/zshrc" "$TMP/orig"; then
+  BK="$RC.bak-cmds-$(date +%Y%m%d-%H%M%S)"; [[ -e "$BK" ]] && BK="$BK-$$"
+  if [[ -e "$RC" ]]; then cp -p "$RC" "$BK"; else cp "$TMP/orig" "$BK"; fi
+  cmp -s "$TMP/orig" "$BK" || stop "원본을 보관하지 못했습니다"
+  { cat "$TMP/zshrc" > "$RC"; } && cmp -s "$TMP/zshrc" "$RC" || { cat "$BK" > "$RC"; stop "~/.zshrc 를 쓰지 못해 원본으로 되돌렸습니다"; }
+  echo "원래 ~/.zshrc 는 여기 보관: $BK"
+  echo "되돌리기: cp '$BK' ~/.zshrc && exec zsh"
+else echo "~/.zshrc 는 이미 설치된 상태라 바꾼 것 없음"; fi
+rm -rf "${D:?}/scripts" "${D:?}/bin"; mv "$TMP/new/scripts" "$TMP/new/bin" "$D/"
 for f in "$D"/bin/*; do
   t=$(basename "$f")
   if grep -qE "^[[:space:]]*(alias[[:space:]]+$t=|(function[[:space:]]+)?$t[[:space:]]*\(\))" "$RC"; then echo "참고: ~/.zshrc 에 원래 있던 '$t' 가 먼저 실행됩니다(그대로 둠)."; fi
