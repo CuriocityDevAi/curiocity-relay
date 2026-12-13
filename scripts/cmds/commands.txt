@@ -1,0 +1,20 @@
+# Kyu 용 단축 명령 목록 — 정본은 이 파일 하나 (M2-1213-AC)
+# 이름 | 먹는 자리(mbp air imac telegram) | 한 줄 설명
+# cmds.sh 가 이 파일을 읽어 분기한다: 여기 없는 명령 · 자리가 안 맞는 명령은 실행되지 않는다.
+# 줄을 더하면 cmds.sh 에 do_<대상>_<동작> 함수도 같이 (어긋나면 시험과 설치가 멈춘다).
+cmds       | mbp air imac telegram | 지금 이 자리에서 먹는 명령 보기
+air status | mbp air telegram      | Air 상태 전부 (배터리·메모리·러너 등)
+air sleep  | mbp air               | Air 뚜껑 닫으면 잠자게 (가방에 넣기 전)
+air awake  | mbp air               | Air 뚜껑 닫아도 계속 켜 두기
+mbp sleep  | mbp                   | 맥북프로 뚜껑 닫으면 잠자게
+mbp awake  | mbp                   | 맥북프로 뚜껑 닫아도 계속 켜 두기
+hub all    | mbp air               | 허브 5개가 지금 뭐 하는지 한 줄로
+hub m0     | mbp air               | M0 화면 보기 (보기만 · 나가기 Ctrl-b 다음 d)
+hub m1     | mbp air               | M1 화면 보기
+hub m2     | mbp air               | M2 화면 보기
+hub m3     | mbp air               | M3 화면 보기
+hub r0     | mbp air               | R0 화면 보기
+tower      | mbp air imac          | 전체 작업 현황판
+ds on      | mbp air telegram      | 설계심 켜기 (보통 2~3분)
+ds off     | mbp air telegram      | 설계심 끄기
+ds status  | mbp air telegram      | 설계심이 켜져 있는지 보기

@@ -1,0 +1,7 @@
+{
+  "id": "M1-1213-AF",
+  "hub": "m1",
+  "state": "done",
+  "at": "2026-12-13T13:15:32.994Z",
+  "note": "runner-v8.11.13 cmux-split · 리포트 확인 m1/M1-1213-AF-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1213-AF.log · report_src=isolated"
+}

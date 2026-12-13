@@ -1,0 +1,148 @@
+// M2-1213-AC: 명령 목록 = 실제 분기 · 자리별 cmds · 텔레그램 · 설치(임시 HOME) · air status (가짜 명령)
+// 실행: node --test scripts/__tests__/cmds.test.mjs   (Air · 봇 · 진짜 ~/.zshrc 무접촉)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseCommand } from '../ds-core.mjs';
+
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CMDS = path.join(SCRIPTS, 'cmds/cmds.sh');
+const LIST = path.join(SCRIPTS, 'cmds/commands.txt');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cmds-'));
+const sh = (args, env = {}) => spawnSync('bash', args, { env: { ...process.env, ...env }, encoding: 'utf8', input: '' });
+const rows = fs.readFileSync(LIST, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'))
+  .map((l) => { const [name, places, desc] = l.split('|').map((x) => x.trim()); return { name, places: places.split(/\s+/), desc }; });
+const PLACES = ['mbp', 'air', 'imac', 'telegram'];
+const shownIn = (out, r) => out.split('\n').some((l) => l.trim().startsWith(r.name) && l.includes(r.desc));
+
+test('목록의 모든 줄 = 함수, 모든 함수 = 목록의 줄', () => {
+  assert.equal(sh([CMDS, '--check']).status, 0);
+  const src = fs.readFileSync(CMDS, 'utf8');
+  const fns = [...src.matchAll(/^do_(\w+)\(\)/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(fns, rows.map((r) => r.name.replace(' ', '_')).sort());
+  for (const r of rows) { assert.ok(r.desc, r.name); for (const p of r.places) assert.ok(PLACES.includes(p), `${r.name}: ${p}`); }
+});
+test('어긋나면 --check 가 잡는다 (줄 추가 · 줄 삭제)', () => {
+  const d = tmp(), f = path.join(d, 'l.txt'), src = fs.readFileSync(LIST, 'utf8');
+  fs.writeFileSync(f, src + 'air fly | air | 없는 동작\n'); assert.equal(sh([CMDS, '--check'], { CMDS_LIST: f }).status, 1);
+  fs.writeFileSync(f, src.replace(/^tower.*\n/m, '')); assert.equal(sh([CMDS, '--check'], { CMDS_LIST: f }).status, 1);
+  const r = sh([CMDS, 'tower'], { CMDS_LIST: f, CMDS_PLACE: 'mbp', CMDS_DRY: '1' });
+  assert.equal(r.status, 2); assert.doesNotMatch(r.stdout, /RUN/);
+});
+test('모든 명령 × 모든 자리: 적힌 자리에서만 실행되고 cmds 에도 그만큼만 보인다', () => {
+  for (const p of PLACES) {
+    const shown = sh([CMDS, 'cmds'], { CMDS_PLACE: p }).stdout;
+    for (const r of rows) {
+      const out = sh([CMDS, ...r.name.split(' ')], { CMDS_PLACE: p, CMDS_DRY: '1' });
+      const here = r.places.includes(p);
+      assert.equal(/^RUN /.test(out.stdout), here, `${r.name} @${p}`);
+      assert.equal(out.status === 0, here);
+      assert.equal(shownIn(shown, r), here, `cmds 표시 ${r.name} @${p}`);
+    }
+  }
+});
+test('모르는 기기 = 전부 + 안내 · 대상만 = 동작 목록 · 대문자 허용', () => {
+  const u = sh([CMDS, 'cmds'], { CMDS_PLACE: 'unknown' }).stdout;
+  for (const r of rows) assert.ok(shownIn(u, r)); assert.match(u, /몰라 전부/);
+  const a = sh([CMDS, 'air'], { CMDS_PLACE: 'mbp' }); assert.equal(a.status, 0);
+  assert.match(a.stdout, /air status[\s\S]*air sleep[\s\S]*air awake/); assert.doesNotMatch(a.stdout, /tower/);
+  assert.match(sh([CMDS, 'Air', 'STATUS'], { CMDS_PLACE: 'mbp', CMDS_DRY: '1' }).stdout, /RUN air_status @mbp/);
+});
+test('기기 이름으로 자리 판단', () => {
+  const d = tmp();
+  for (const [h, p] of [['AIR-M1', 'air'], ['IMAC-M1', 'imac'], ['MBP-M1', 'mbp'], ['Youngkyus-MacBook-Pro', 'mbp'], ['weird', 'unknown']]) {
+    fs.writeFileSync(path.join(d, 'hostname'), `#!/bin/sh\necho ${h}\n`, { mode: 0o755 });
+    assert.equal(sh([CMDS, '--place'], { PATH: `${d}:${process.env.PATH}`, CMDS_PLACE: '' }).stdout.trim(), p, h);
+  }
+});
+test('텔레그램: 허용 목록 · 해석 · ds 줄은 ds.sh 해석과 같다', () => {
+  const acc = path.join(tmp(), 'access.json'); fs.writeFileSync(acc, JSON.stringify({ allowFrom: ['77'] }));
+  const tg = (from, text) => sh([CMDS, 'tg', '--from', from, text], { CMDS_ACCESS: acc, CMDS_DRY: '1' });
+  assert.match(tg('77', ' Air  Status ').stdout, /RUN air_status @telegram/);
+  assert.match(tg('77', '/cmds').stdout, /RUN cmds @telegram/);
+  const no = tg('88', 'air status'); assert.equal(no.status, 5); assert.equal(no.stdout, '');
+  assert.equal(tg('77', '오늘 뭐 했어').status, 4);
+  const s = tg('77', 'air sleep'); assert.equal(s.status, 2); assert.doesNotMatch(s.stdout, /RUN/); assert.match(s.stdout, /텔레그램에서는 안 먹는/);
+  const ds = rows.filter((r) => r.name.startsWith('ds ')).map((r) => r.name.slice(3)).sort();
+  assert.deepEqual(ds, ['off', 'on', 'status']);
+  for (const a of ds) assert.equal(parseCommand(`ds ${a}`), a);
+  const prompt = fs.readFileSync(path.join(SCRIPTS, 'tg-session.sh'), 'utf8');
+  assert.match(prompt, /bash \$cmds tg --from <user_id> '<받은 글>'/);
+});
+
+const INSTALL = path.join(SCRIPTS, 'cmds/install.sh');
+const install = (home, place) => sh([INSTALL, ...(place ? [place] : [])], { HOME: home, CMDS_BASE: `file://${SCRIPTS}` });
+test('설치: 옛 이름만 주석 · 나머지 그대로 · 두 번 돌려도 같음 · 새 이름이 먹는다', () => {
+  const home = tmp(), rc = path.join(home, '.zshrc');
+  const keep = ["alias ll='ls -l'", "alias airport='x'", "alias hubs-live='y'", 'hvl() { echo live; }', "alias gs='git status' # hubs", "alias hubs='z'; alias mine='q'"];
+  fs.writeFileSync(rc, [keep[0], "alias airstat='bash ~/bin/air-status.sh'", "alias mbp-sleep='a'; alias mbp-awake='b'", keep[1], keep[2],
+    'hv() { echo view; }', keep[3], 'hubview() {', '  echo "$1"', '}', keep[4], keep[5]].join('\n'));
+  const r = install(home, 'mbp'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const s = fs.readFileSync(rc, 'utf8');
+  for (const k of keep) assert.ok(s.split('\n').includes(k), k);
+  assert.match(r.stdout, /건드리지 않은 줄 — 직접 확인하세요/);
+  for (const o of ['alias airstat', 'alias mbp-sleep', 'hv()', 'hubview()', '  echo "$1"', '}']) assert.ok(s.includes(`# [cmds 옛 이름] ${o}`), o);
+  assert.match(r.stdout, /끼어들기 명령은 .*hubs-live hvl/); assert.match(r.stdout, /맥북프로에서 먹는 명령/);
+  const baks = () => fs.readdirSync(home).filter((f) => f.startsWith('.zshrc.bak-cmds-')).length;
+  assert.equal(baks(), 1);
+  assert.equal(install(home, 'mbp').status, 0); assert.equal(fs.readFileSync(rc, 'utf8'), s); assert.equal(baks(), 1);
+  const z = spawnSync('zsh', ['-ic', 'air status; hub m1; whence -w airstat hubview'], { env: { ...process.env, HOME: home, ZDOTDIR: home, CMDS_DRY: '1', CMDS_PLACE: 'mbp' }, encoding: 'utf8', input: '' });
+  if (!z.error) { assert.match(z.stdout, /RUN air_status @mbp\nRUN hub_m1 @mbp/); assert.match(z.stdout, /airstat: none\nhubview: none/); }
+});
+test('설치: 자리 안 적음 · 파일 못 받음 · 표시 줄 깨짐 = 아무것도 안 바꿈', () => {
+  const home = tmp(), rc = path.join(home, '.zshrc'); fs.writeFileSync(rc, "alias airstat='x'\n");
+  assert.equal(install(home).status, 2);
+  assert.equal(sh([INSTALL, 'mbp'], { HOME: home, CMDS_BASE: 'file:///nope' }).status, 1);
+  assert.equal(fs.readFileSync(rc, 'utf8'), "alias airstat='x'\n"); assert.ok(!fs.existsSync(path.join(home, '.curiocity-cmds')));
+  fs.writeFileSync(rc, '# >>> curiocity cmds >>>\nalias a=b\n'); assert.equal(install(home, 'mbp').status, 1);
+  assert.equal(fs.readFileSync(rc, 'utf8'), '# >>> curiocity cmds >>>\nalias a=b\n');
+});
+
+// air status — 가짜 명령으로 정상 / 전부 나쁨 / 전부 못 읽음
+function air(kind, args) {
+  const h = tmp(), b = path.join(h, 'bin'); fs.mkdirSync(b); fs.mkdirSync(path.join(h, '.hub-runner'));
+  const now = Math.floor(Date.now() / 1000), ok = kind === 'ok';
+  const put = (n, body) => fs.writeFileSync(path.join(b, n), `#!/bin/bash\n${kind === 'dead' ? 'exit 1' : body}\n`, { mode: 0o755 });
+  put('sysctl', `case "$2" in kern.boottime) echo "{ sec = ${now - 90000}, usec = 1 } x";; vm.loadavg) echo "{ 1.0 ${ok ? '2.5' : '40.1'} 3.0 }";; hw.ncpu) echo 8;; *level) echo ${ok ? 1 : 4};; vm.swapusage) echo "total = 9M  used = ${ok ? '512.00' : '9000.00'}M  free = 1M";; esac`);
+  put('pmset', `case "$*" in "-g batt") echo "Now drawing from '${ok ? 'AC' : 'Battery'} Power'"; echo " -InternalBattery-0 (id=1)	${ok ? '79%; AC attached; not charging' : '15%; discharging'} present: true";; "-g therm") echo "${ok ? 'Note: No thermal warning level has been recorded' : 'CPU_Speed_Limit = 60'}";; -g) echo " SleepDisabled		${ok ? 1 : 0}";; esac`);
+  put('batt', `echo "  Upper limit: ${ok ? 80 : 100}%"`);
+  put('memory_pressure', `echo "System-wide memory free percentage: ${ok ? 67 : 5}%"`);
+  put('df', `echo H; echo "/dev/x 1 1 $((${ok ? 85 : 3}*1048576)) 59% x"`);
+  put('ps', 'printf " 50.0 /a/b/node\\n 10.0 /x/My App\\n"');
+  put('pgrep', ok ? 'echo 1' : 'exit 1'); put('pg_isready', ok ? 'exit 0' : 'exit 2');
+  put('git', `echo ${now - (ok ? 30 : 7200)}`);
+  put('tmux', (ok ? ['m0', 'm1', 'm2', 'm3', 'r0'] : ['m0']).map((x) => `echo "hub-${x}|${x} idle"`).join('\n'));
+  put('tailscale', `echo '"BackendState": "${ok ? 'Running' : 'Stopped'}",'; echo '"Online": ${ok},'`);
+  if (kind !== 'dead') {
+    fs.writeFileSync(path.join(h, '.hub-runner/launchd.err.log'), '[x] 시작 · v8.11.13 · a\n');
+    const ds = path.join(h, 'curiocity-live/sim-always-on/relay/scripts'); fs.mkdirSync(ds, { recursive: true });
+    fs.writeFileSync(path.join(ds, 'ds.sh'), `echo "${ok ? '꺼짐 · 16:49부터' : '⚠ 켜져 있어야 하는데 응답이 없음'}"\n`);
+  }
+  const r = sh([path.join(SCRIPTS, 'air-status.sh'), '--local', ...args], { AIR_STATUS_PATH: b, AIR_STATUS_HOME: h });
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stderr, ''); return r.stdout.trimEnd().split('\n');
+}
+test('air status 정상: 문제 없음 · 요청한 항목 전부', () => {
+  const o = air('ok', []); assert.equal(o[1], '문제 없음'); assert.ok(!o.join('\n').includes('⚠'));
+  for (const k of ['마지막 부팅', '배터리', '발열', 'CPU', '많이 쓰는 5개: node 50.0% · My App 10.0%', '메모리', '스왑', '저장공간', '잠자기', '러너: v8.11.13', '허브 칸: 5/5', '설계심', 'Postgres', 'Tailscale']) assert.ok(o.join('\n').includes(k), k);
+});
+test('air status 문제: 맨 위에 모으고 아래 줄에도 표시 · 폰용은 문제 먼저 20줄 안', () => {
+  const o = air('bad', []), n = +o[1].match(/문제 (\d+)개/)[1]; assert.equal(n, 12);
+  assert.equal(o.slice(2, 2 + n).filter((l) => l.startsWith('  ⚠ ')).length, n); assert.equal(o[2 + n], '---');
+  assert.equal(o.slice(3 + n).filter((l) => l.startsWith('⚠ ')).length, n);
+  assert.match(o.join('\n'), /없는 칸: m1 m2 m3 r0/); assert.match(o.join('\n'), /충전 제한이 100%/);
+  for (const k of ['ok', 'bad', 'dead']) { const s = air(k, ['--short']); assert.ok(s.length <= 20, `${k} ${s.length}`); if (k !== 'ok') assert.match(s[1], /⚠ 문제/); }
+});
+test('air status 못 읽음: 정상이라고 하지 않는다', () => {
+  const o = air('dead', []).join('\n'); assert.match(o, /⚠ 문제 1[0-9]개/); assert.match(o, /배터리: 확인 못함/); assert.match(o, /메모리: 확인 못함/);
+});
+test('MBP 에서: 스크립트를 ssh 로 흘려보냄 · 안 닿으면 안내', () => {
+  const d = tmp(), f = path.join(SCRIPTS, 'air-status.sh');
+  fs.writeFileSync(path.join(d, 'ssh'), `#!/bin/bash\necho "ARGS $*"; cmp - "${f}" && echo SAME\n`, { mode: 0o755 });
+  const r = sh([f], { PATH: `${d}:${process.env.PATH}` }); assert.match(r.stdout, /ARGS .* air bash -s -- --local \nSAME/);
+  fs.writeFileSync(path.join(d, 'ssh'), '#!/bin/bash\nexit 255\n', { mode: 0o755 });
+  const x = sh([f], { PATH: `${d}:${process.env.PATH}` }); assert.equal(x.status, 1); assert.match(x.stdout, /닿지 않습니다/);
+});
