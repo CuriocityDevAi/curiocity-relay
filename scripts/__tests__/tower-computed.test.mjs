@@ -304,7 +304,7 @@ describe('내보내기 (--export)', () => {
   it('화면과 같은 숫자 · 구역 · 출처와 나이 · 모름의 이유', () => {
     const { m, main } = screen(5, { todoPrUnknown: 'GitHub 확인 불가(네트워크 끊김)' });
     const d = buildExport(m);
-    assert.deepEqual(Object.keys(d), ['schema', 'head', 'generated_at', 'tower_version', 'content_hash', 'unknown', 'shortened', 'categories', 'detail', 'problems', 'kyu_todo', 'hubs', 'held', 'held_waits', 'prs', 'changes', 'ci', 'archive', 'sources']);
+    assert.deepEqual(Object.keys(d), ['schema', 'head', 'generated_at', 'tower_version', 'content_hash', 'unknown', 'shortened', 'search_fields', 'categories', 'detail', 'problems', 'kyu_todo', 'hubs', 'held', 'held_waits', 'prs', 'changes', 'ci', 'archive', 'sources', 'shortened_fields', 'rows']);
     assert.ok(main.includes(`◆Kyu 할 일 ${d.head.kyu_now.text} `)); assert.equal(d.head.kyu_now.unknown.length, 1); assert.deepEqual(d.unknown, ['GitHub 확인 불가(네트워크 끊김)']);
     assert.deepEqual([d.held.released.map((h) => h.title), d.held.waiting.map((h) => h.state)], [['옛 꼴 보유'], ['text']]); assert.equal(d.sources.held.age_min, 5);
   });

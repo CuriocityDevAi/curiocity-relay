@@ -36,7 +36,23 @@ const clean = (v) => {
   return v === undefined ? null : v;
 };
 
-/** 긴 글을 자른다. 자른 칸이 있는 항목에는 truncated: true 와 원래 길이(full_length)를 남긴다. */
+/** 찾기는 이 칸들을 이어서 본다. `search` 에는 앞 칸들에 이미 있는 글을 다시 싣지 않는다 (M0-1214-E). */
+export const SEARCH_FIELDS = ['id', 'title', 'pr_title', 'msg', 'kyu_quote', 'search'];
+export const searchText = (row) => SEARCH_FIELDS.map((k) => row[k]).filter(Boolean).join(' · ');
+
+/** 같은 줄의 다른 칸에 그대로 있는 글을 `search` 에서 뺀다. */
+function dedupeSearch(v) {
+  if (Array.isArray(v)) return v.map(dedupeSearch);
+  if (!v || typeof v !== 'object') return v;
+  const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dedupeSearch(x)]));
+  if (typeof out.search !== 'string') return out;
+  const own = SEARCH_FIELDS.filter((k) => k !== 'search').map((k) => out[k]).filter((x) => typeof x === 'string' && x).sort((a, b) => b.length - a.length);
+  const left = own.reduce((s, x) => s.replace(` · ${x} · `, () => ' · '), ` · ${out.search} · `);
+  return { ...out, search: left.replace(/^ · /, '').replace(/ · $/, '') };
+}
+
+const cutMark = (n) => `…(잘림 · 원래 ${n}자)`;
+/** 긴 글을 자른다. 잘린 글 끝에 "잘림 · 원래 N자", 그 항목에 truncated: true 와 full_length: {칸: 원래 길이}. */
 function cut(v, max) {
   if (Array.isArray(v)) return v.map((x) => cut(x, max));
   if (!v || typeof v !== 'object') return v;
@@ -44,18 +60,70 @@ function cut(v, max) {
   const out = Object.fromEntries(Object.entries(v).map(([k, x]) => {
     if (typeof x !== 'string' || x.length <= max) return [k, cut(x, max)];
     full[k] = x.length;
-    return [k, `${x.slice(0, max - 1)}…`];
+    const mark = cutMark(x.length);
+    return [k, `${x.slice(0, max - mark.length)}${mark}`];
   }));
   return Object.keys(full).length ? { ...out, truncated: true, full_length: full } : out;
 }
+
+/** 잘린 칸 수. */
+export function countCut(v) {
+  if (!v || typeof v !== 'object') return 0;
+  const own = v.truncated === true && v.full_length ? Object.keys(v.full_length).length : 0;
+  return own + Object.entries(v).reduce((s, [k, x]) => s + (k === 'full_length' ? 0 : countCut(x)), 0);
+}
+
+const bytes = (v) => Buffer.byteLength(JSON.stringify(v));
 
 /** 상한에 들 때까지 글만 자른다. 항목은 빼지 않는다 — 그래도 넘으면 oversize: true 로 알리고 그대로 낸다. */
 function fit(data, maxBytes, steps) {
   let out = null;
   for (const max of [Infinity, ...steps]) {
     out = max === Infinity ? data : { ...cut(data, max), shortened: true };
-    if (Buffer.byteLength(JSON.stringify(out)) < maxBytes) return out;
+    if (max !== Infinity) out.shortened_fields = countCut(out);
+    if (bytes(out) < maxBytes) return out;
   }
+  return { ...out, oversize: true };
+}
+
+const LISTS = ['problems', 'kyu_todo.now', 'kyu_todo.waiting', 'held.released', 'held.waiting', 'held.human', 'prs.open', 'archive.rows'];
+const KEEP = 10; // 넘겨도 첫 파일에 남기는 줄 수 (바뀐 순서의 CHANGES_FIRST 와 같은 규칙)
+const at = (d, path) => path.split('.').reduce((v, k) => v?.[k], d);
+const put = (d, path, rows) => { const [a, b] = path.split('.'); return { ...d, [a]: { ...d[a], [b]: rows } }; };
+const stamp = (p) => Date.parse(p.updated_at) || 0;
+
+/** 넘칠 때 둘째 파일로 넘길 줄을 하나 뺀다. 열린 PR 은 가장 오래 안 움직인 것, 나머지는 맨 뒤. 남길 만큼만 남았으면 null. */
+function moveOne(d, path) {
+  const rows = at(d, path);
+  if (!rows || rows.length <= KEEP) return null;
+  const drop = path === 'prs.open' ? rows.reduce((o, p, i) => (stamp(p) < stamp(rows[o]) ? i : o), 0) : rows.length - 1;
+  return put(d, path, rows.filter((_, i) => i !== drop));
+}
+
+/**
+ * 첫 파일을 상한 안으로: 줄 넘기기(열린 PR → 보관함) → 글 자르기(150자까지) → 줄 넘기기(기다리는 보유 · 할 일) → 80자까지.
+ * 넘긴 줄은 둘째 파일 full 에 그대로 있고, rows[목록] = { total, here } 로 몇 줄이 어디 있는지 남긴다. 지금 할 일 · 문제 · 허브는 넘기지 않는다.
+ */
+export function shrinkMain(all, maxBytes = EXPORT_MAX_BYTES) {
+  const total = Object.fromEntries(LISTS.map((k) => [k, at(all, k)?.length ?? null]));
+  const finish = (d, max) => {
+    const { head, ...rest } = d;
+    const body = max === Infinity ? rest : cut(rest, max); // 머리(기준 글 · Kyu 원문)는 자르지 않는다
+    const n = countCut(body);
+    const { schema, ...more } = body;
+    return { schema, head, ...more, shortened: n > 0, shortened_fields: n, rows: Object.fromEntries(LISTS.map((k) => [k, { total: total[k], here: at(d, k)?.length ?? null }])) };
+  };
+  let d = all;
+  let out = null;
+  const fits = (max) => { out = finish(d, max); return bytes(out) < maxBytes - 1; }; // 1 = 파일 끝 줄바꿈
+  const move = (paths, max) => {
+    for (const path of paths) for (let next = moveOne(d, path); next; next = moveOne(d, path)) { d = next; if (fits(max)) return true; }
+    return false;
+  };
+  if (fits(Infinity) || move(['prs.open', 'archive.rows'], Infinity)) return out;
+  if ([1000, 800, 600, 500, 400, 300, 250, 200, 150].some(fits)) return out;
+  if (move(['held.waiting', 'kyu_todo.waiting'], 150)) return out;
+  if ([120, 100, 80].some(fits)) return out;
   return { ...out, oversize: true };
 }
 
@@ -99,7 +167,7 @@ function lookup(m, x) {
     const all = [...new Set([...own.map((p) => p.ref), ...asked])];
     return {
       title: name, ...categorize({ declared: q?.declared, prs: all.map((r) => byRef.get(r) || { repo: r.split('#')[0] }), texts: [name, q?.repoLine, ...texts, quote] }),
-      search: [id, ...all.map((r) => r.replace('#', ' #')), name, quote].filter(Boolean).join(' · '),
+      search: [id, ...all.map((r) => r.replace('#', ' #')), name, quote].map((t) => t?.trim()).filter(Boolean).join(' · '),
     };
   };
   return { prs, byRef, queue, events, prsOf, titleOf, line, simOf: (id, given) => queue(id)?.simCase || given || null, quoteOf: (id, given) => given || queue(id)?.quote || '' };
@@ -217,13 +285,8 @@ function changeLine(m, c, L) {
 /** 화면의 구역 이름(SECTIONS) → 파일의 키. 시험이 빠짐을 잡는다. */
 export const SECTION_KEYS = { head: 'head', problems: 'problems', todo: 'kyu_todo', hubs: 'hubs', changes: 'changes', ci: 'ci', archive: 'archive' };
 
-/** 4판 화면 모델 + 1차 출처(x) → 첫 화면용 객체. 상한을 넘으면 글만 자른다(자르지 않은 줄은 둘째 파일의 full). */
-export function buildExport(m, x = {}) {
-  const { head, ...rest } = buildMain(m, x);
-  const room = EXPORT_MAX_BYTES - Buffer.byteLength(JSON.stringify(head)) - 20;
-  const { schema, ...body } = fit(rest, room, [1000, 600, 400, 250, 150, 80]);
-  return { schema, head, ...body }; // 머리(기준 글 · Kyu 원문)는 자르지 않는다
-}
+/** 4판 화면 모델 + 1차 출처(x) → 첫 화면용 객체. 상한을 넘으면 shrinkMain 이 줄인다(온전한 줄은 둘째 파일의 full). */
+export const buildExport = (m, x = {}) => shrinkMain(buildMain(m, x));
 
 function buildMain(m, x) {
   const L = lookup(m, x);
@@ -289,9 +352,9 @@ function buildMain(m, x) {
     },
   };
   const unknown = [...new Set(Object.values(data.sources).flatMap((s) => s.unknown))];
-  const head = { schema: EXPORT_SCHEMA, generated_at: iso(m.nowMs), tower_version: m.version, content_hash: null, unknown, shortened: false, categories: Object.values(CATEGORY),
+  const head = { schema: EXPORT_SCHEMA, generated_at: iso(m.nowMs), tower_version: m.version, content_hash: null, unknown, shortened: false, search_fields: SEARCH_FIELDS, categories: Object.values(CATEGORY),
     detail: { file: 'tower-export-detail.json', schema: DETAIL_SCHEMA, changes: changes.length, archive: m.archive.rows.length, tasks: detailIds(m, x).length } };
-  const all = clean({ ...head, ...data });
+  const all = dedupeSearch(clean({ ...head, ...data }));
   all.content_hash = contentHash(all);
   return all;
 }
@@ -340,18 +403,18 @@ function taskDetail(id, m, x, L) {
 export function buildDetail(m, x = {}) {
   const L = lookup(m, x);
   const { groups } = changeGroups(m);
-  const { held, kyu_todo, problems, hubs, prs } = buildMain(m, x);
-  const all = clean({
+  const { held, kyu_todo, problems, hubs, prs, archive } = buildMain(m, x);
+  const all = dedupeSearch(clean({
     schema: DETAIL_SCHEMA, generated_at: iso(m.nowMs), tower_version: m.version, content_hash: null, shortened: false,
     tasks: Object.fromEntries(detailIds(m, x).map((id) => [id, taskDetail(id, m, x, L)])),
     changes: { count: recentChanges(m).length, by_quote: changeCounts(recentChanges(m)).by_quote, groups: groups.map((g) => ({ at: g.at, moved: g.moved, added: g.added, rows: g.changes.map((c) => { const { search, ...row } = changeLine(m, c, L); return row.id ? row : { ...row, search }; }), before: g.before, after: g.after })) },
     titles: Object.fromEntries(m.titles || []),
-    full: { held, kyu_todo, problems, hubs, prs }, // 첫 파일에서 글이 잘렸을 때(truncated) 같은 자리 · 같은 순서의 온전한 줄
+    full: { held, kyu_todo, problems, hubs, prs, archive: { rows: archive.rows } }, // 첫 파일에서 글이 잘렸거나(truncated) 넘어온 줄(rows 의 total > here)의 온전한 글. 순서는 넘기기 전 그대로
     archive: Object.fromEntries(m.archive.rows.map((r) => [r.id, {
       id: r.id, title: r.title, evidence: r.audit ? `${r.audit.evidence} (${r.audit.file}:${r.audit.line})` : r.req?.source || null, bundle: r.audit?.bundle || null, note: r.audit?.note || null,
       kyu_quotes: (r.req?.text_versions || []).map((v) => ({ at: v.at, text: v.text })), prompts: (m.promptsByReqId?.get(r.id) || []).map((p) => ({ id: p.id, done: !!p.isDone, prs: (p.prs || []).map((k) => `${k.abbr || ''}#${k.number}`) })), bubbles: r.req?.bubble_ids || [],
     }])),
-  });
+  }));
   all.content_hash = contentHash(all);
   return fit(all, DETAIL_MAX_BYTES, [3000, 1500, 800, 400, 200]);
 }
