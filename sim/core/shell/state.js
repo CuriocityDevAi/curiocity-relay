@@ -234,6 +234,7 @@ const state = {
   stepAlerts: {},             // n → [{ app, text }] 화면에 뜬 오류 문구
   stepShots: {},              // "<n>:<app>" → dataUrl
   stepScreenAfter: {},        // n → { app: pathname } 그 단계 뒤의 화면
+  walkReplay: {},             // 다시 걸을 재료 { start, customer } (M3-1213-C)
   stepMarks: {},              // n → [예외 설명] (타임라인 빨간 점)
   stepChanges: {},            // n → [{ app, label, from, to }] 직전과 달라진 값
   shotExceptions: new Set(),  // 사진을 이미 부탁한 예외 id

@@ -21,9 +21,10 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { pathToFileURL } from 'url';
+import { HIDDEN, OLD_RECORD, replayGaps } from '../sim/core/replay/material.mjs';
 
 // 대본 모양이 바뀌면 올린다 — 머리의 generator_version 이 이보다 낮은 대본은 --scan 이 "낡음"으로 잡는다.
-export const GENERATOR_VERSION = 3;
+export const GENERATOR_VERSION = 4;
 
 const FIRST_STEP_MS = 60_000; // 첫 단계는 앱이 뜨는 시간까지 기다린다
 const STEP_MS = 45_000; // 나타나기를 기다리는 시간 — CPU 가 꽉 차면 서버가 주문을 저장하는 데 11초쯤 걸린다
@@ -169,13 +170,36 @@ function isLeaving(v, n, appAt, stepMap) {
   return v.visible !== false && v.assert_type !== 'absent' && shownAt(n - 1) && !shownAt(n + 1);
 }
 
-function actionLine(step, idx) {
+// 가려진 번호 자리 → 시험용 가짜 번호의 몇 번째 숫자를 누를지. 지우면 한 자리 뒤로 간다.
+function privateDigits(steps) {
+  const at = new Map();
+  let pos = 0;
+  steps.forEach((s, i) => {
+    const prev = steps[i - 1];
+    if (s.private && s.kind !== 'input') {
+      if (!prev || prev.app !== s.app || !(prev.private || prev.erases)) pos = 0;
+      at.set(i, pos);
+      pos += 1;
+    } else if (s.erases) pos = Math.max(0, pos - 1);
+  });
+  return at;
+}
+const fakeDigit = (s, pos) => `fake(${jsString(s.private)}, ${jsString(s.app)}, ${pos})`;
+// 누른 것의 testid 를 나타내는 식 — 번호 자리면 가짜 숫자를 끼운다.
+const testidExpr = (s, pos) => (pos === undefined ? jsString(s.testid ?? s.selector)
+  : s.testid.split(HIDDEN).map(jsString).join(` + ${fakeDigit(s, pos)} + `));
+
+function actionLine(step, idx, pos) {
+  if (pos !== undefined) {
+    if (!step.testid?.includes(HIDDEN)) throw new Error(`${idx + 1}단계의 번호 자리를 다시 누를 방법이 기록에 없음`);
+    return `await ${frame(step.app)}.locator('[data-testid="' + ${testidExpr(step, pos)} + '"]:visible').first().click({ timeout: ${idx === 0 ? 'FIRST_STEP_MS' : 'STEP_MS'} });`;
+  }
   const target = stepTarget(step);
-  if (!target) throw new Error(`${idx + 1}단계에서 누른 것을 다시 찾을 방법이 기록에 없음`);
+  if (!target || (!step.testid && step.selector?.includes(HIDDEN))) throw new Error(`${idx + 1}단계에서 누른 것을 다시 찾을 방법이 기록에 없음`);
   const timeout = `{ timeout: ${idx === 0 ? 'FIRST_STEP_MS' : 'STEP_MS'} }`;
   const kind = step.kind ?? 'click';
   if (kind === 'click') return `await ${target}.click(${timeout});`;
-  if (kind === 'input') return `await ${target}.fill(${jsString(step.value ?? '')}, ${timeout});`;
+  if (kind === 'input') return `await ${target}.fill(${step.private ? `fakeText(${jsString(step.private)}, ${jsString(step.app)}, ${jsString(step.value)})` : jsString(step.value ?? '')}, ${timeout});`;
   if (kind === 'key') return `await ${target}.press(${jsString(step.value === ' ' ? 'Space' : step.value ?? 'Enter')}, ${timeout});`;
   throw new Error(`${idx + 1}단계의 동작 "${kind}" 을 모름`);
 }
@@ -187,16 +211,30 @@ async function waitShellReady(page) {
 }
 
 // 설계심이 이번 걸음에서 기록한 n번째 단계가 승인 때와 같은 앱 · 같은 요소 · 같은 화면인지 본다.
-async function onScreen(page, n, app, target, screen) {
+async function onScreen(page, n, app, target, screen, label = null) {
   // 주소로 적힌 화면은 매번 바뀌는 조각(숫자가 든 id)을 지우고 견준다.
   const stable = (s) => (s?.startsWith('/') ? s.replace(/[^/]*\\d[^/]*/g, '*') : s ?? null);
   await expect.poll(async () => {
     const s = await page.evaluate((i) => {
       const x = window.__shell_state__.steps[i];
-      return x ? { app: x.app, target: x.testid ?? x.selector, screen: x.screen ?? null } : null;
+      return x ? { app: x.app, target: x.testid ?? x.selector, screen: x.screen ?? null, label: x.label ?? null } : null;
     }, n - 1);
-    return s && { ...s, screen: stable(s.screen) };
-  }, { message: '#' + n + ' 걸은 화면', timeout: STEP_MS }).toEqual({ app, target, screen: stable(screen) });
+    return s && { ...s, screen: stable(s.screen), label: label === null ? null : noDigits(s.label) };
+  }, { message: '#' + n + ' 걸은 화면', timeout: STEP_MS }).toEqual({ app, target, screen: stable(screen), label });
+}
+// 버튼 글자의 숫자(주문 번호 · 남은 초)는 매번 바뀐다.
+const noDigits = (s) => String(s ?? '').replace(/\\d+/g, '#');
+
+// 승인할 때 없던 오류 문구가 걷는 동안 떴으면 빨강 (설계심이 화면마다 모은 것을 읽는다).
+async function noNewAlerts(page, known) {
+  const seen = await page.evaluate(() => Object.values(window.__shell_state__.stepAlerts).flat().map((a) => a.app + ' · ' + a.text));
+  expect(seen.map(noDigits).filter((t) => !known.includes(t)), '승인할 때 없던 오류 문구가 뜸').toEqual([]);
+}
+
+// "무엇이 보일 때까지" — 승인할 때 이 단계 뒤에 떠 있던 화면 주소가 될 때까지 기다린다 (매번 바뀌는 조각은 * 로 견준다).
+async function onPath(page, app, want) {
+  await expect.poll(() => page.frameLocator('iframe#frame-' + app).locator('html').evaluate(() => location.pathname).then((p) => p.replace(/[^/]*\\d[^/]*/g, '*')),
+    { message: app + ' 화면이 넘어가기를 기다림', timeout: STEP_MS }).toBe(want);
 }
 
 // 앞 단계에서 이어진 값 — 사라지는 것은 괜찮지만 다른 글자로 바뀌면 빨강.
@@ -221,14 +259,50 @@ async function staysRight(page, ms, kept, gone) {
 }
 `;
 
+// 가린 자리에 넣는 시험용 값. 처음 온 손님은 매번 새 번호여야 하고, 전에 온 손님은 그 DB 에 미리 있는 번호여야 한다.
+function fakeHelpers(replay) {
+  const returning = replay?.customer?.state === 'returning';
+  return `
+const FAKE_HEAD = ${JSON.stringify(replay?.fake_phone ?? {})}; // 앱마다 번호의 앞자리 (손님 화면은 08 이 이미 적혀 있다)
+const FAKE_TAIL = String(Math.floor(Math.random() * 1e10)).padStart(10, '0');
+function fakeAll(kind, app) {
+  const env = { phone: 'SIM_REPLAY_PHONE', pin: 'SIM_REPLAY_PIN' }[kind];
+  const given = process.env[env] ?? ${returning ? "(kind === 'phone' ? '' : null)" : 'null'};
+  return given || (kind === 'phone' && given === null ? (FAKE_HEAD[app] ?? '') + FAKE_TAIL : null);
+}
+function fake(kind, app, at) {
+  const all = fakeAll(kind, app);
+  expect(all, kind + ' 자리에 넣을 시험용 값이 필요함 (SIM_REPLAY_PHONE · SIM_REPLAY_PIN${returning ? ' — 전에 온 손님이라 그 DB 에 이미 있는 번호' : ''})').toBeTruthy();
+  return all[at % all.length];
+}
+// 칸에 직접 친 값: 가린 글자 자리마다 시험용 숫자를 넣는다.
+function fakeText(kind, app, shape) {
+  let at = 0;
+  return kind === 'email' ? 'sim-replay@example.com' : shape.replace(/\\u2022/g, () => fake(kind, app, at++));
+}
+`;
+}
+
+// 어떤 상태에서 시작해야 같은 길이 되는지 — 대본만 열어도 보이게 적는다.
+function startNotes(replay) {
+  if (!replay) return ['// 재생 재료 없음 — ' + OLD_RECORD];
+  const { seed = {}, start = {}, customer = {} } = replay;
+  return [
+    `// 시드: ${comment(seed?.source)} · 상품 데이터 지문 ${comment(seed?.data_sha256).slice(0, 12)} · 시드 파일 지문 ${comment(seed?.files_sha256 ?? '(개발 DB 복사본)').slice(0, 12)}`,
+    `// 시작: ${comment(start?.region)} · ${comment(start?.currency)} · 계산대 ${comment(start?.register)} · 로그인 ${comment(JSON.stringify(start?.login ?? {}))} · 손님 ${comment(customer?.state)}`,
+  ];
+}
+
 /**
  * 대본 글을 만든다 (파일은 안 쓴다). 단계나 정답 값을 하나라도 옮기지 못하면 오류를 던진다.
  * @returns {{ text:string, counts:{ steps:number, checks:number } }}
  */
-export function buildScript({ pathId, approvedAt, steps, expected, port }) {
+export function buildScript({ pathId, approvedAt, steps, expected, replay, port }) {
   if (!Array.isArray(steps) || steps.length === 0) throw new Error('걸은 단계가 없음');
   const { stepMap, absent } = parseExpected(expected ?? {});
   const isHidden = (v) => v.visible === false || v.assert_type === 'absent';
+  const digitAt = privateDigits(steps);
+  const waits = (s) => (s.wait_for ?? []).filter((w) => w.path);
   // n단계에서 확인한 값 중 계속 지켜볼 것 → staysRight 의 두 목록.
   const watched = (n, { more = [], skip = [] } = {}) => {
     const values = (stepMap.get(n) ?? []).filter((v) => !skip.includes(v));
@@ -241,15 +315,16 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
   const blocks = steps.map((s, i) => {
     const n = i + 1;
     if ((s?.n ?? n) !== n) throw new Error(`걸은 순서가 끊김 — ${n}번째 줄이 ${s.n}단계`);
-    const action = actionLine(s, i);
+    const action = actionLine(s, i, digitAt.get(i));
     const appAt = (at) => steps[at - 1]?.app;
     const values = stepMap.get(n) ?? [];
     const leaving = values.filter((v) => isLeaving(v, n, appAt, stepMap));
     const before = leaving.map((v) => checkLine(v, s.app));
     // 앞 단계에서 맞게 떴던 값을 누르기 직전에 한 번 더 본다 (이 단계를 누를 수 있게 된 뒤에 — 그 사이 바뀌었을 수 있다).
     const prev = n > 1 ? watched(n - 1, { skip: (stepMap.get(n - 1) ?? []).filter((v) => isLeaving(v, n - 1, appAt, stepMap)) }) : { count: 0 };
-    const again = prev.count ? [`    await ${stepTarget(s)}.waitFor({ timeout: STEP_MS });`, `    await staysRight(page, 0, ${prev.args});`] : [];
+    const again = prev.count ? [...(digitAt.has(i) ? [] : [`    await ${stepTarget(s)}.waitFor({ timeout: STEP_MS });`]), `    await staysRight(page, 0, ${prev.args});`] : [];
     const after = [
+      ...waits(s).map((w) => `onPath(page, ${jsString(w.app)}, ${jsString(w.path)})`),
       ...values.filter((v) => !leaving.includes(v)).map((v) => checkLine(v, s.app)),
       ...leaving.filter((v) => textPattern(v) !== null)
         .map((v) => `notChanged(page, ${byTestid(v.app || s.app, v.testid)}, ${regex(textPattern(v))}, ${jsString(v.expected)})`),
@@ -262,7 +337,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
       ...together(before),
       ...again,
       `    ${action}`,
-      `    await onScreen(page, ${n}, ${jsString(s.app)}, ${jsString(s.testid ?? s.selector)}, ${s.screen == null ? 'null' : jsString(s.screen)});`,
+      `    await onScreen(page, ${n}, ${jsString(s.app)}, ${testidExpr(s, digitAt.get(i))}, ${s.screen == null ? 'null' : jsString(s.screen)}${s.label && !s.private && (s.kind ?? 'click') === 'click' ? ', ' + jsString(s.label.replace(/\d+/g, '#')) : ''});`,
       ...together(after),
       '  });',
     ].join('\n');
@@ -273,6 +348,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
   blocks.push([
     "  await test.step('끝 · 확인한 값이 그대로인지 지켜보기', async () => {",
     `    await staysRight(page, END_WATCH_MS, ${watched(steps.length, { more: absent }).args});`,
+    ...(expected?.alerts ? [`    await noNewAlerts(page, [${expected.alerts.map((a) => jsString((a.app + ' · ' + a.text).replace(/\d+/g, '#'))).join(', ')}]);`] : []),
     '  });',
   ].join('\n'));
   if (absent.length) {
@@ -296,6 +372,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     `// 한계: 마지막 단계 뒤 ${END_WATCH_MS / 1000}초 동안만 지켜본다 — 그보다 늦게 바뀌거나 뜨는 문제, 확인한 값이 그냥 사라지는 것은 못 잡는다.`,
     `// 나타나기를 ${STEP_MS / 1000}초까지 기다린다(바쁜 컴퓨터의 거짓 빨강 방지) — 대신 진짜 빨강이 그만큼 늦게 나온다. 초록은 느려지지 않는다.`,
     ...(expected ? ['// Xendit 테스트 모드 + 웹훅 통로 필요'] : []),
+    ...startNotes(replay),
     '',
     "import { test, expect } from '@playwright/test';",
     '',
@@ -306,6 +383,7 @@ export function buildScript({ pathId, approvedAt, steps, expected, port }) {
     `const WATCH_MS = ${WATCH_MS};`,
     `const END_WATCH_MS = ${END_WATCH_MS};`,
     HELPERS,
+    ...(steps.some((s) => s.private) ? [fakeHelpers(replay)] : []),
     `test(${jsString(`${pathId} · 승인된 경로 회귀`)}, async ({ page }) => {`,
     `  test.setTimeout(FIRST_STEP_MS + ${steps.length + 2} * 3 * STEP_MS);`,
     "  await page.goto(BASE + '/');",
@@ -330,6 +408,8 @@ export function inspectScript(text) {
     steps: count(/^\s*await page\.frameLocator\(.*\.(click|fill|press)\(.*\);$/gm),
     screens: count(/^\s*await onScreen\(page, /gm),
     checks: count(/^\s*(await )?expect\(page\.frameLocator\(/gm),
+    waits: count(/^\s*onPath\(page, /gm),
+    alertChecks: count(/^\s*await noNewAlerts\(page, /gm),
     endWatches: count(/^\s*await staysRight\(page, END_WATCH_MS, /gm),
     swallows: SWALLOWS.filter((re) => re.test(code)).map(String),
   };
@@ -348,6 +428,9 @@ export function checkSaved({ walked, steps, expected, spec }) {
   if (got.steps !== steps.length) out.push(`걸은 단계 ${steps.length} ≠ 대본의 동작 ${got.steps}`);
   if (got.screens !== steps.length) out.push(`걸은 단계 ${steps.length} ≠ 대본의 화면 확인 ${got.screens}`);
   if (got.checks !== want) out.push(`정답 값 ${want} ≠ 대본의 검사 ${got.checks}`);
+  const waits = steps.reduce((sum, s) => sum + (s?.wait_for ?? []).filter((w) => w.path).length, 0);
+  if (got.waits !== waits) out.push(`화면 기다리기 ${waits} ≠ 대본의 기다리기 ${got.waits}`);
+  if (got.alertChecks !== (expected?.alerts ? 1 : 0)) out.push('새 오류 문구 검사가 대본에 없음');
   if (got.endWatches !== 1) out.push(`마지막에 지켜보는 검사가 ${got.endWatches}개 (1개여야 함)`);
   if (got.swallows.length) out.push(`실패를 삼키는 코드: ${got.swallows.join(' ')}`);
   return out;
@@ -361,12 +444,14 @@ export function buildCheckedScript({ walked, ...opts }) {
   return { text, counts };
 }
 
-export async function generate({ pathId, tracePath, outDir, approvedAt, port, expectedPath } = {}) {
+export async function generate({ pathId, tracePath, outDir, approvedAt, port, expectedPath, replay } = {}) {
   if (!pathId) throw new Error('pathId required');
   if (!tracePath) throw new Error('tracePath required');
   if (!outDir) throw new Error('outDir required');
+  const beside = path.join(path.dirname(tracePath), 'path.json'); // 재료는 걸은 순서 옆의 path.json 에 있다
+  replay ??= fs.existsSync(beside) ? readJson(beside).replay : undefined;
   const { text, counts } = buildCheckedScript({
-    pathId, approvedAt, port, steps: readJsonl(tracePath), expected: expectedPath ? readJson(expectedPath) : null,
+    pathId, approvedAt, port, replay, steps: readJsonl(tracePath), expected: expectedPath ? readJson(expectedPath) : null,
   });
   fs.mkdirSync(outDir, { recursive: true });
   const specPath = path.join(outDir, safeId(pathId) + '.spec.mjs');
@@ -388,7 +473,7 @@ export function scanPaths(pathsDir) {
       const expected = fs.existsSync(file('expected.json')) ? readJson(file('expected.json')) : null;
       const spec = fs.existsSync(file('spec.mjs')) ? fs.readFileSync(file('spec.mjs'), 'utf8') : '';
       const got = inspectScript(spec);
-      const row = { id, dir, approvedAt: meta.approved_at, status: meta.status === 'failed' || expected?.void ? 'failed' : 'approved', version: got.version, steps: got.steps, checks: got.checks, want: countExpected(expected ?? {}), stale: [] };
+      const row = { id, dir, approvedAt: meta.approved_at, status: meta.status === 'failed' || expected?.void ? 'failed' : 'approved', version: got.version, steps: got.steps, checks: got.checks, want: countExpected(expected ?? {}), stale: [], gaps: replayGaps({ replay: meta.replay, steps: readJsonl(file('trace.jsonl')) }) };
       if (row.status === 'failed') return row;
       if (got.version < GENERATOR_VERSION) row.stale.push(`생성기 v${got.version}`);
       row.stale.push(...checkSaved({ walked: meta.step_count, steps: readJsonl(file('trace.jsonl')), expected, spec }));
@@ -402,7 +487,7 @@ export function regenerateStale(pathsDir, { outDir } = {}) {
     try {
       const expectedPath = path.join(r.dir, 'expected.json');
       const { text, counts } = buildCheckedScript({
-        pathId: r.id, approvedAt: r.approvedAt, steps: readJsonl(path.join(r.dir, 'trace.jsonl')),
+        pathId: r.id, approvedAt: r.approvedAt, replay: readJson(path.join(r.dir, 'path.json')).replay, steps: readJsonl(path.join(r.dir, 'trace.jsonl')),
         expected: fs.existsSync(expectedPath) ? readJson(expectedPath) : null,
       });
       if (outDir) fs.mkdirSync(outDir, { recursive: true });
@@ -450,7 +535,7 @@ async function main() {
   if (args.scan) {
     const rows = scanPaths(args.scan);
     for (const r of rows) {
-      console.log([r.id, r.status, `생성기 v${r.version}`, `동작 ${r.steps}`, `검사 ${r.checks}/${r.want}`, r.stale.length ? '낡음: ' + r.stale.join(' · ') : r.status === 'failed' ? '대본 대상 아님' : '최신'].join(' | '));
+      console.log([r.id, r.status, `생성기 v${r.version}`, `동작 ${r.steps}`, `검사 ${r.checks}/${r.want}`, r.stale.length ? '낡음: ' + r.stale.join(' · ') : r.status === 'failed' ? '대본 대상 아님' : '최신', ...(r.status === 'failed' ? [] : [r.gaps.length ? OLD_RECORD + ' — ' + r.gaps.join(' · ') : '재료 있음'])].join(' | '));
     }
     console.log(`합계 ${rows.length} · 검사 0개 ${rows.filter((r) => r.checks === 0).length} · 낡음 ${rows.filter((r) => r.stale.length).length}`);
     if (!args.outDir && !args.inPlace) {

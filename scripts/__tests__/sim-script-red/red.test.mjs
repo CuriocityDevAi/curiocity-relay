@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const steps = [
   { n: 1, app: 'pos', kind: 'click', testid: 'product', screen: 'pos.sell' },
   { n: 2, app: 'pos', kind: 'click', testid: 'cart-pay', screen: 'pos.cart' },
-  { n: 3, app: 'pos', kind: 'click', testid: 'pay-cash', screen: 'pos.checkout' },
+  { n: 3, app: 'pos', kind: 'click', testid: 'pay-cash', screen: 'pos.checkout', label: 'Cash' },
   { n: 4, app: 'cd', kind: 'click', selector: '[role="button"]:contains("Yes")', screen: 'cd.confirm' },
 ];
 const value = (app, testid, assert_type, expected = '') => ({ app, testid, assert_type, expected, visible: true });
@@ -27,6 +27,7 @@ const expected = {
     { n: 3, values: [value('pos', 'order-no', 'numeric_fuzzy', 'Order #0012'), value('cd', 'balance', 'exact', 'Rp 1.500'), value('cd', 'cd-total', 'exact', 'Rp 32.000')] }, // cd-total = 앞 단계에서 이어지다 곧 사라진 값
     { n: 4, values: [value('pos', 'receipt', 'visible'), value('cd', 'flash', 'exact', 'Saved'), value('cd', 'left', 'exact', 'Rp 1.200')] },
   ],
+  alerts: [{ app: 'pos', text: 'Printer error 12' }], // 승인할 때도 떠 있던 오류는 괜찮다
   absent_asserts: [{ targets: [{ app: 'pos', testid: 'stuck-error' }] }],
 };
 
@@ -39,6 +40,7 @@ function screensOf(broken) {
     'pos.done': [['order-no', 'Order #' + (1000 + Math.floor(Math.random() * 9000))], ['receipt', 'Receipt']],
   };
   if (broken === 'value') screens['pos.checkout'][0][1] = 'Rp 35,000.00';
+  if (broken === 'label') screens['pos.checkout'][1][1] = 'Refund';
   if (broken === 'button') screens['pos.checkout'].pop();
   if (broken === 'order') [screens['pos.sell'][0][2], screens['pos.cart'][0][2], screens['pos.checkout'][1][2]] = ['pos.checkout', 'pos.done', 'pos.cart'];
   if (broken === 'inert') for (const items of Object.values(screens)) items.forEach((it) => { it.length = 2; });
@@ -49,10 +51,11 @@ function screensOf(broken) {
 }
 
 // 셸과 두 앱 화면 — 대본이 쓰는 것만 흉내 낸다 (단계 기록 · iframe 2개 · 지나간 화면은 숨긴 채 남는다).
-const shell = () => `<!doctype html><div id="root"><header class="hdr">sim</header></div>
+const shell = (broken) => `<!doctype html><div id="root"><header class="hdr">sim</header></div>
 <iframe id="frame-pos" src="/pos"></iframe><iframe id="frame-cd" src="/cd"></iframe>
 <script>
-window.__shell_state__ = { config: {}, steps: [] };
+window.__shell_state__ = { config: {}, steps: [], stepAlerts: { 3: [{ app: 'pos', text: 'Printer error 7' }] } };
+if (${broken === 'new-alert'}) setTimeout(() => { window.__shell_state__.stepAlerts[4] = [{ app: 'cd', text: 'Payment failed' }]; }, 1000);
 addEventListener('message', ({ data }) => {
   window.__shell_state__.steps.push(data);
   document.getElementById('frame-cd').contentWindow.postMessage(data.testid, '*');
@@ -67,7 +70,7 @@ function show(id) {
     const el = document.createElement('button');
     el.dataset.testid = testid;
     el.textContent = text;
-    el.onclick = () => { parent.postMessage({ app: 'pos', kind: 'click', testid, screen: id }, '*'); if (next) setTimeout(() => show(next), 200); };
+    el.onclick = () => { parent.postMessage({ app: 'pos', kind: 'click', testid, label: text, screen: id }, '*'); if (next) setTimeout(() => show(next), 200); };
     section.append(el);
   }
   if (${broken === 'covered'} && id === 'pos.checkout') section.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;background:#0008">Loading…</div>');
@@ -148,6 +151,8 @@ for (const [name, how, where] of [
   ['마지막 값이 맞게 떴다가 1초 뒤 틀려지고 곧 사라진다', 'late-value-1s', /맞게 떴다가 바뀐 값 Rp 1\.200[\s\S]*Rp 9\.999/],
   ['중간 단계 값이 맞게 떴다가 다음을 누르기 전에 틀려진다', 'late-before', /맞게 떴다가 바뀐 값 Rp 1\.500[\s\S]*Rp 9\.999/],
   ['보이면 안 되는 오류가 2초 뒤 잠깐 뜬다', 'late-error', /보이면 안 되는 것이 뜸 stuck-error[\s\S]*Failed/],
+  ['버튼 글자만 다르다 (Cash → Refund)', 'label', /Cash[\s\S]*Refund/],
+  ['승인할 때 없던 오류 문구가 뜬다', 'new-alert', /승인할 때 없던 오류 문구가 뜸[\s\S]*Payment failed/],
   ['다른 화면에서 눌렀다', 'screen', /pos\.cart[\s\S]*pos\.other/],
 ]) {
   test(`${name} → 빨강`, async () => {

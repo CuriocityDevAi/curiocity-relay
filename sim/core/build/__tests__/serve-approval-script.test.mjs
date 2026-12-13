@@ -85,6 +85,9 @@ test('승인 → 네 파일의 단계 수와 검사 수가 모두 같고, 대본
   assert.equal(git(bare, 'show', `main:paths/${id}/spec.mjs`), spec.trim(), '원격에도 같은 대본');
   assert.equal(fs.readFileSync(first.spec_path, 'utf8'), spec);
   assert.deepEqual([meta.id, meta.model_path_id, expected.path_id], [id, 'MODEL-1', id]);
+  // 재생 재료가 없는 기록(옛 기록 · 재료 선언이 없는 앱)은 목록에서 깨지지 않고 "재생 불가"로 읽힌다.
+  const row = (await (await fetch(BASE + '/sim/paths')).json()).approved.find((x) => x.id === id);
+  assert.deepEqual([row.steps, row.replay_gaps], [3, ['재생 재료가 없는 옛 기록']]);
 });
 
 test('어긋나면 승인 자체가 실패하고 이유가 화면용 글(note)로 온다 · 아무것도 저장하지 않는다', async () => {
