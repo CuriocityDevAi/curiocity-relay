@@ -1,0 +1,76 @@
+// M3-1213-G — 시험용 승인 3개를 만드는 걸음: 현금 · QRIS+번호 · 손님 찾기. 설계심 셸에서 사람처럼 누르고 [통과로 종료] → [승인].
+import { expect } from '@playwright/test';
+import fs from 'node:fs';
+
+const tid = (page, name) => page.locator(`[data-testid-${name}]`);
+export const GUEST = JSON.parse(fs.readFileSync(new URL('../../../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8')).replay.test_customer;
+
+async function addCroissant(pos) {
+  await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first().click();
+  await pos.getByTestId('product-detail-add-to-cart').click();
+}
+async function payExact(pos) {
+  await pos.getByTestId('cart-pay').click();
+  await pos.getByTestId('checkout-pay-cash').click();
+  await pos.getByTestId('cash-quick-exact').click();
+  await pos.getByTestId('cash-process').click();
+  await expect(pos.getByTestId('receipt-card')).toBeVisible();
+}
+
+export const WALKS = {
+  async cash(page, { pos }) {
+    await addCroissant(pos);
+    await pos.getByTestId('cart-pay').click();
+    await pos.getByTestId('checkout-pay-cash').click();
+    await pos.getByTestId('cash-other-amount').click();
+    for (const k of ['5', '00', '00']) await pos.getByTestId('numpad-key-' + k).click();
+    await expect(pos.getByTestId('cash-received-amount')).toContainText(/50[.,]000/);
+    await pos.getByTestId('cash-process').click();
+    await expect(pos.getByTestId('receipt-card')).toBeVisible();
+  },
+  async qrisPhone(page, { pos, cd }) {
+    await addCroissant(pos);
+    await pos.getByTestId('cart-pay').click();
+    await pos.getByTestId('checkout-pay-qris').click();
+    await pos.getByTestId('qris-generate-btn').click();
+    await expect(cd.getByTestId('qris-amount')).toBeVisible();
+    await page.waitForTimeout(3500);
+    await cd.getByTestId('qris-enter-phone-button').click();
+    for (const d of '12' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0')) await cd.getByTestId('key-' + d).click();
+    await cd.getByTestId('ok-button').click();
+    await cd.getByTestId('continue-button').click();
+    await page.waitForTimeout(1500);
+    await pos.getByTestId('qris-simulate-btn').click();
+    await expect(pos.getByTestId('receipt-card')).toBeVisible();
+    await cd.getByTestId('confirm-yes-button').click();
+    await expect(cd.getByTestId('earned-panel')).toBeVisible();
+  },
+  async lookup(page, { pos }) {
+    await addCroissant(pos);
+    await pos.getByText('Add Customer', { exact: true }).click();
+    await pos.getByPlaceholder('Search customers...').pressSequentially(GUEST.phone_tail, { delay: 60 });
+    await pos.getByText(GUEST.name, { exact: true }).first().click();
+    await pos.getByText('Select Customer', { exact: true }).click();
+    await payExact(pos);
+  },
+};
+
+export async function walkAndApprove(page, url, how, { shot } = {}) {
+  await page.goto(url + '/');
+  const pos = page.frameLocator('#frame-pos'), cd = page.frameLocator('#frame-cd');
+  await pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').first().waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(3000);
+  await WALKS[how](page, { pos, cd });
+  await page.waitForTimeout(4500);
+  const steps = await page.evaluate(() => JSON.parse(JSON.stringify(window.__shell_state__.steps)));
+  await tid(page, 'end-path').first().click();
+  await expect(tid(page, 'ap-backdrop')).toBeVisible();
+  await expect(page.locator('.ap-loading')).toHaveCount(0);
+  const asked = await tid(page, 'ap-ex').allInnerTexts();
+  for (const ok of await page.locator('[data-testid-ap-ex-ok]').all()) await ok.click();
+  const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
+  await tid(page, 'ap-approve').click();
+  const reply = await (await saved).json();
+  if (shot) await page.screenshot({ path: shot });
+  return { asked, reply, steps };
+}

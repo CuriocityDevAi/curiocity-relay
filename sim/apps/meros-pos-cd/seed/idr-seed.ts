@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { createCustomersWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { ensureBaseSeed } from "../../integration-tests/pos/helpers";
 
 // M0-1212-A/B: 시험 상품 사진(실제 사진 · CC0 · 출처 seed/img/SOURCES.md). sim-boot-storeport.sh 가 SIM_SEED_IMG_DIR 로 img/ 경로를 넘긴다.
@@ -38,6 +38,14 @@ export async function enableLoyalty(container: ExecArgs["container"]) {
   }
   const { earn_rate_pct, round_mode } = after.settings;
   logger.info(`[idr-seed] loyalty enabled=true rate=${earn_rate_pct}% round=${round_mode}`);
+}
+
+// M3-1213-G · 손님을 찾아 고르는 길을 다시 걸을 수 있게 가짜 손님 한 명을 심는다 (값은 sim.config.json replay.test_customer 한 곳).
+async function seedTestCustomer(container: ExecArgs["container"]) {
+  const config = path.join(process.env.SIM_SEED_IMG_DIR!, "../../sim.config.json");
+  const { name, email, phone } = JSON.parse(fs.readFileSync(config, "utf8")).replay.test_customer;
+  await createCustomersWorkflow(container).run({ input: { customersData: [{ first_name: name, email, phone }] } });
+  container.resolve(ContainerRegistrationKeys.LOGGER).info(`[idr-seed] 시험 손님 ${name}`);
 }
 
 export default async function idrSeed({ container }: ExecArgs) {
@@ -169,6 +177,7 @@ export default async function idrSeed({ container }: ExecArgs) {
   }
 
   await enableLoyalty(container);
+  await seedTestCustomer(container);
 
   logger.info("[idr-seed] done");
 }

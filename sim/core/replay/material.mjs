@@ -100,10 +100,13 @@ export function scrubStep(step, n, rules) {
     value: s.value == null ? null : String(s.value), screen: s.screen ?? null,
   };
   const kind = privateKind(s, rules);
-  if (!kind) return { ...out, ...(isDeleteKey(s, rules) ? { erases: true } : {}) };
+  // 시드에 심어 둔 시험 손님의 줄을 누른 것 — testid 가 없어도 이름으로 다시 찾는다 (M3-1213-G).
+  const pick = !out.testid && out.kind === 'click' && (rules?.customers ?? []).includes(s.label);
+  if (!kind) return { ...out, ...(pick ? { pick: true } : {}), ...(isDeleteKey(s, rules) ? { erases: true } : {}) };
   if (out.kind === 'input') {
     const value = kind === 'phone' || kind === 'unknown' ? out.value.replace(/[^\s+().-]/gu, HIDDEN) : HIDDEN.repeat(out.value.length);
-    return { ...out, label: null, value, private: kind, ...(isLookup(s, rules) ? { lookup: true } : {}) };
+    const lookup = isLookup(s, rules); // 찾기 칸의 안내 글은 설정에 적힌 글자라 남겨도 된다 — 다시 걸을 때 이것으로 칸을 찾는다
+    return { ...out, label: lookup ? s.label : null, value, private: kind, ...(lookup ? { lookup: true } : {}) };
   }
   const hide = (t) => (t == null ? null : hideDigits(t));
   return { ...out, testid: hide(out.testid), selector: hide(out.selector), name: hide(out.name), label: hide(out.label), private: kind };
@@ -196,10 +199,13 @@ export function replayGaps({ replay, steps }) {
   if (!start?.login || Object.keys(start.login).length === 0) out.push('시작할 때 로그인 상태를 모름');
   const list = steps ?? [];
   const at = (bad) => list.filter(bad).map((s) => s.n).join(', ');
-  const lookup = at((s) => s.lookup);
-  // 손님 상태를 답해도 다시 걸을 수 없으니 그것은 묻지 않는다.
-  if (lookup) out.push(`이 경로는 재생 불가 — ${lookup}단계에서 손님을 찾았는데, 번호는 남기지 않고 새 DB 에는 그 손님이 없음`);
-  else if (!CUSTOMERS.includes(customer?.state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');
+  // 손님 찾기: 새 DB 에도 있는 시험 손님을 고른 길만 다시 걸을 수 있다. 손님 상태는 답해도 소용없으니 묻지 않는다.
+  const lookups = list.filter((s) => s.lookup);
+  const lostGuest = lookups.filter((s) => !list.some((x) => x.n > s.n && x.pick)).map((s) => s.n).join(', ');
+  if (lostGuest) out.push(`이 경로는 재생 불가 — ${lostGuest}단계에서 손님을 찾았는데, 시험 손님을 고르지 않아 새 DB 에는 그 손님이 없음`);
+  const whole = at((s) => !s.testid && !s.pick && s.kind !== 'input' && /^\[role="dialog"\]/.test(s.selector ?? ''));
+  if (whole && !lostGuest) out.push(`이 경로는 재생 불가 — ${whole}단계에서 누른 자리가 팝업 전체로 적혀 다시 찾을 수 없음 (손님 줄이면 시험 손님을 고를 것)`);
+  if (lookups.length) { /* 시험 손님 = 이미 있는 손님 */ } else if (!CUSTOMERS.includes(customer?.state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');
   else if (customer.state === 'none' && list.some((s) => s.private === 'phone')) out.push('번호를 넣었는데 손님 상태가 없음');
   const noWait = at((s) => !(s.wait_for?.length > 0));
   if (noWait) out.push(`${noWait}단계 뒤에 무엇이 보일 때까지 기다릴지 모름`);

@@ -1,0 +1,105 @@
+// sim/core/replay/select.mjs — M3-1213-G (L3): 채널 사본에서 승인된 길을 읽어 "재생할 길 / 재생 불가 · 이유"로 나누고 대본을 만든다.
+//   저장된 spec.mjs 는 실행하지 않는다 — 걸은 순서와 정답 값(데이터)에서 지금 생성기로 다시 만든다.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildCheckedScript, checkSaved } from '../../../scripts/sim-trace-to-playwright.mjs';
+import { HIDDEN, replayGaps } from './material.mjs';
+
+const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const random = (len) => Array.from({ length: len }, () => Math.floor(Math.random() * 10)).join('');
+
+/** 번호 자리에 넣을 시험용 번호. 처음 온 손님 = 부를 때마다 새 번호 · 전에 온 손님과 찾기 = 시드에 심어 둔 손님의 번호. */
+export function phoneFor({ replay, steps, customer }) {
+  const typed = steps.filter((s) => s.private === 'phone');
+  if (!typed.length) return { phone: null };
+  const apps = [...new Set(typed.map((s) => s.app))];
+  if (apps.length > 1) return { gap: '번호를 두 화면에서 넣은 길은 아직 다시 걸을 수 없음' };
+  const head = replay.fake_phone?.[apps[0]] ?? '';
+  const lookup = typed.some((s) => s.lookup);
+  if (!lookup && replay.customer?.state !== 'returning') return { phone: head + random(8) };
+  if (!customer) return { gap: '시드에 심어 둔 시험 손님이 설정(replay.test_customer)에 없음' };
+  if (lookup) return typed.every((s) => s.lookup) ? { phone: customer.phone_tail } : { gap: '손님 찾기와 번호 입력이 섞인 길은 아직 다시 걸을 수 없음' };
+  const phone = head + customer.phone_tail;
+  const keys = steps.filter((s) => s.private === 'phone' && s.kind !== 'input').length - steps.filter((s) => s.erases && s.app === apps[0]).length;
+  return keys && keys !== phone.length ? { gap: `걸을 때 친 번호(${keys}자리)와 시험 손님의 번호(${phone.length}자리)가 달라 그 손님을 다시 부를 수 없음` } : { phone };
+}
+
+const quote = (s) => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+
+/** 생성기가 못 하는 두 가지를 대본 글에 더한다: 시작 때 앞 손님 화면이 비었는지 · testid 가 없는 줄은 이름으로 누르기. */
+export function adaptScript(text, steps, { clean } = {}) {
+  let out = text;
+  const swap = (from, to) => {
+    if (out.split(from).length !== 2) throw new Error('대본에서 바꿀 자리를 못 찾음 — 생성기 모양이 바뀜: ' + from.slice(0, 80));
+    out = out.replace(from, () => to);
+  };
+  if (clean) {
+    const at = (t) => `page.frameLocator(${quote('iframe#frame-' + clean.app)}).locator(${quote(`[data-testid="${t}"]:visible`)})`;
+    swap('  await waitShellReady(page);\n\n', [
+      '  await waitShellReady(page);',
+      "  await test.step('시작 · 앞 손님 화면이 비었는지', async () => {",
+      `    await expect(${at(clean.idle)}.first()).toBeVisible();`,
+      ...clean.absent.map((t) => `    await expect(${at(t)}).toHaveCount(0, { timeout: GONE_MS });`),
+      '  });', '', '',
+    ].join('\n'));
+  }
+  // testid 가 없는 찾기 칸은 안내 글로, 시험 손님의 줄은 팝업 안의 이름으로 찾는다. 기록된 자리(CSS 순서)는 걸을 때마다 달라 견주지 않는다.
+  const blocks = out.split("  await test.step('#");
+  steps.forEach((s, i) => {
+    if (!s.pick && !(s.lookup && !s.testid)) return;
+    const n = i + 1, at = blocks.findIndex((b) => b.startsWith(`${n} · `));
+    const app = `page.frameLocator(${quote('iframe#frame-' + s.app)})`;
+    const found = s.pick ? `${app}.locator('[role="dialog"]:visible').getByText(${quote(s.label)}, { exact: true }).first()` : `${app}.getByPlaceholder(${quote(s.label)}, { exact: true }).first()`;
+    let acted = 0, seen = 0;
+    const block = (blocks[at] ?? '').split('\n').map((line) => {
+      const act = /^    await page\.frameLocator\(.*\.first\(\)\.(click|fill|waitFor)\((.*)$/.exec(line);
+      if (act) { if (act[1] !== 'waitFor') acted++; return `    await ${found}.${act[1]}(${act[2]}`; }
+      const head = `    await onScreen(page, ${n}, ${quote(s.app)}, ${quote(s.selector)}, `;
+      if (line.startsWith(head)) { seen++; return line.replace(head, () => `    await onScreen(page, ${n}, ${quote(s.app)}, expect.any(String), `); }
+      return line;
+    });
+    if (acted !== 1 || seen !== 1) throw new Error(`${n}단계의 누르는 줄을 못 찾음 — 생성기 모양이 바뀜`);
+    blocks[at] = block.join('\n');
+  });
+  return blocks.join("  await test.step('#");
+}
+
+/**
+ * @returns {{ id, name, state:'ready'|'unreplayable', reason?, steps?, checks?, spec?, env?, data? }[]}  실패로 저장한 길은 정답이 아니라 세지 않는다.
+ */
+export function selectPaths(channelDir, { ids = null, rules = {}, clean = rules.clean, customer = rules.test_customer } = {}) {
+  const dir = path.join(channelDir, 'paths');
+  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((id) => id !== '_test' && fs.existsSync(path.join(dir, id, 'path.json'))).sort() : [];
+  const lost = (ids ?? []).filter((id) => !found.includes(id));
+  if (lost.length) throw new Error(`채널에 없는 길: ${lost.join(', ')}`);
+  return (ids ?? found).flatMap((id) => {
+    const at = (f) => path.join(dir, id, f);
+    let name = id;
+    const no = (reason) => [{ id, name, state: 'unreplayable', reason }];
+    try {
+      const meta = readJson(at('path.json'));
+      name = meta.name ?? id;
+      const expected = fs.existsSync(at('expected.json')) ? readJson(at('expected.json')) : null;
+      if (meta.status === 'failed' || expected?.void) return ids ? no('실패로 저장했거나 무효로 한 길') : [];
+      if (!meta.replay) return no('재생 재료가 없는 옛 기록 — 다시 승인 필요');
+      if (!expected) return no('정답 값 파일이 없음');
+      const steps = fs.readFileSync(at('trace.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+      const gaps = replayGaps({ replay: meta.replay, steps });
+      if (gaps.length) return no(gaps.join(' · '));
+      if (meta.replay.seed.dev_db_copy) return no('개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음');
+      const { phone, gap } = phoneFor({ replay: meta.replay, steps, customer });
+      if (gap) return no(gap);
+      // 찾기 칸에 무엇을 쳤든 시험 손님의 번호 끝자리로 찾는다.
+      const asked = steps.map((s) => (s.lookup ? { ...s, value: HIDDEN.repeat(phone.length) } : s));
+      const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: asked, expected, replay: meta.replay });
+      if (counts.checks === 0) return no('확인하는 값이 하나도 없음 — 초록이 아무 뜻이 없음');
+      const spec = adaptScript(text, asked, { clean });
+      const broken = checkSaved({ walked: meta.step_count, steps: asked, expected, spec }).filter((p) => !/^정답 값/.test(p));
+      if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
+      return [{ id, name, state: 'ready', ...counts, spec, env: phone ? { SIM_REPLAY_PHONE: phone } : {}, data: meta.replay.seed.data_sha256 }];
+    } catch (e) {
+      return no('기록을 읽거나 대본으로 바꿀 수 없음 — ' + e.message);
+    }
+  });
+}
