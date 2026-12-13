@@ -231,8 +231,12 @@
 
   // ── sim:res 수신 ───────────────────────────────────────────────────────────
   window.addEventListener('message', (ev) => {
+    // M2-1213-AP: 시키는 것은 이 앱을 담은 창(셸)뿐이다. 옆 칸의 시안도 이 창에 말을 걸 수 있어서, 안 보면 시안이 진짜 앱을 누른다.
+    if (ev.source !== window.parent) return;
     const msg = ev.data;
     if (!msg || typeof msg !== 'object') return;
+    // M2-1213-AM: 이 앱 위에 시안이 덮여 있으면 셸(proposal.js)이 말풍선 일을 시안으로 돌린다.
+    if (window.__sim_take_over__?.(msg)) return;
 
     if (msg.type === 'sim:res') {
       const entry = pending.get(msg.id);
