@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
+import { gitBrief, maskPaths } from '../observer/log-safe.mjs';
 import { replayGaps } from '../replay/material.mjs';
 
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
@@ -166,7 +167,7 @@ async function ensureClone() {
   fs.mkdirSync(path.dirname(CHANNEL_DIR), { recursive: true });
   const r = await git(['clone', CHANNEL_REPO, CHANNEL_DIR], HOME);
   if (r.code !== 0) {
-    console.error('[channel] clone 실패:', r.stderr);
+    console.error('[channel] clone 실패:', gitBrief(r));
     return false;
   }
   return true;
@@ -190,7 +191,7 @@ async function pullRebase() {
     if (fs.existsSync(path.join(gitDir, 'rebase-merge')) || fs.existsSync(path.join(gitDir, 'rebase-apply'))) {
       await recoverInterrupted();
     }
-    return { ok: false, error: (r.stderr || r.stdout || 'pull --rebase failed').slice(0, 300) };
+    return { ok: false, error: maskPaths(r.stderr || r.stdout || 'pull --rebase failed').slice(0, 300) };
   }
   return { ok: true };
 }
@@ -207,7 +208,7 @@ export async function pullLatest() {
   if (!fs.existsSync(path.join(CHANNEL_DIR, '.git'))) return { ok: false, head: null, error: 'no clone' };
   const head = async () => (await git(['rev-parse', '--verify', '-q', 'HEAD'], CHANNEL_DIR)).stdout || null;
   const fetched = await git(['-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${await currentBranch()}:${UPDATES_REF}`], CHANNEL_DIR, { timeout: 20_000 });
-  if (fetched.code !== 0) return { ok: false, head: await head(), error: (fetched.stderr || 'fetch failed').slice(0, 300) };
+  if (fetched.code !== 0) return { ok: false, head: await head(), error: maskPaths(fetched.stderr || 'fetch failed').slice(0, 300) };
   const isNew = async () => (await git(['merge-base', '--is-ancestor', UPDATES_REF, 'HEAD'], CHANNEL_DIR)).code !== 0;
   if (!(await isNew())) return { ok: true, head: await head() };
   return enqueue(async () => {
@@ -217,7 +218,7 @@ export async function pullLatest() {
     const r = await git(['rebase', '--autostash', '--quiet', UPDATES_REF], CHANNEL_DIR); // 못 올린 우리 커밋은 그 위에 다시 얹는다
     if (r.code !== 0) {
       await recoverInterrupted();
-      return { ok: false, head: await head(), error: (r.stderr || r.stdout || 'rebase failed').slice(0, 300) };
+      return { ok: false, head: await head(), error: maskPaths(r.stderr || r.stdout || 'rebase failed').slice(0, 300) };
     }
     return { ok: true, head: await head() };
   });
@@ -227,7 +228,7 @@ async function tryPush() {
   await pullRebase();
   const r = await git(['push', 'origin', 'HEAD'], CHANNEL_DIR);
   if (r.code === 0) return { ok: true };
-  return { ok: false, error: (r.stderr || r.stdout || 'push failed').slice(0, 300) };
+  return { ok: false, error: maskPaths(r.stderr || r.stdout || 'push failed').slice(0, 300) };
 }
 
 /**
@@ -334,7 +335,7 @@ export async function savePath({ pathId, pathJson, traceSteps, specContent, appr
 
     const commitR = await git(['commit', '-m', `path: ${safePathId} approved`], CHANNEL_DIR);
     if (commitR.code !== 0) {
-      console.error('[channel] path commit 실패:', commitR.stderr);
+      console.error('[channel] path commit 실패:', gitBrief(commitR));
       return { path_id: pathId, pushed: false, error: 'commit failed' };
     }
 
@@ -444,7 +445,7 @@ export async function saveExpected({ pathId, expected }) {
 
     const commitR = await git(['commit', '-m', `expected: ${safeId} v${expected?.version ?? 1}`], CHANNEL_DIR);
     if (commitR.code !== 0) {
-      console.error('[channel] expected commit 실패:', commitR.stderr);
+      console.error('[channel] expected commit 실패:', gitBrief(commitR));
       return { path_id: pathId, pushed: false, error: 'commit failed' };
     }
 
@@ -539,7 +540,7 @@ export async function bumpExpected(pathId, next) {
 
     const commitR = await git(['commit', '-m', `expected: ${safeId} bump v${fromVersion}->v${toVersion}`], CHANNEL_DIR);
     if (commitR.code !== 0) {
-      console.error('[channel] expected bump commit 실패:', commitR.stderr);
+      console.error('[channel] expected bump commit 실패:', gitBrief(commitR));
       return { path_id: pathId, pushed: false, error: 'commit failed', from: fromVersion, to: toVersion };
     }
 
@@ -629,7 +630,7 @@ async function commitAndPush(message) {
   if (!statusR.stdout) return { pushed: false, note: 'nothing to commit' };
   const commitR = await git(['commit', '-m', message], CHANNEL_DIR);
   if (commitR.code !== 0) {
-    console.error('[channel] commit 실패:', commitR.stderr);
+    console.error('[channel] commit 실패:', gitBrief(commitR));
     return { pushed: false, error: 'commit failed' };
   }
   const pushResult = await tryPush();
@@ -671,7 +672,7 @@ export async function changeChannel(message, write) {
     const touched = await write();
     if (!Array.isArray(touched)) return { ok: false, pushed: false, error: touched?.refuse ?? '바꾼 자리를 알려 주지 않음' };
     const added = await git(['add', '-A', '--', ...touched], CHANNEL_DIR);
-    if (added.code !== 0) return { ok: false, pushed: false, error: added.stderr.slice(0, 300) };
+    if (added.code !== 0) return { ok: false, pushed: false, error: maskPaths(added.stderr).slice(0, 300) };
     const done = await commitAndPush(message);
     return { ok: done.error !== 'commit failed', ...done };
   });

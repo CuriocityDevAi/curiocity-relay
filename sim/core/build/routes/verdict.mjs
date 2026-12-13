@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { errorBrief } from '../../observer/log-safe.mjs';
 import { channelFile, readJson } from '../../store/channel.mjs';
 import { approveReply, undoApproval } from '../../store/promote.mjs';
 import { saveVerdict } from '../../store/replies.mjs';
@@ -20,7 +21,7 @@ function answer(done) {
         fs.mkdirSync(path.dirname(local), { recursive: true });
         fs.copyFileSync(channelFile('paths', done.path_id, 'spec.mjs'), local);
       } else fs.rmSync(local, { force: true });
-    } catch (e) { console.warn('[serve] 이 컴퓨터의 대본을 못 맞춤 —', e.message); }
+    } catch (e) { console.warn('[serve] 이 컴퓨터의 대본을 못 맞춤 —', errorBrief(e)); }
   }
   return done;
 }

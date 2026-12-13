@@ -26,6 +26,7 @@
 import http from 'http';
 import fs from 'fs';
 import { URL } from 'url';
+import { errorBrief } from './log-safe.mjs';
 
 const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
@@ -114,7 +115,7 @@ export function createHttpProxy({ forwardTo, onRecord, adminTokenFile, transform
                   buf = Buffer.from(JSON.stringify(next.json), 'utf8');
                   delete resHeaders.etag;
                 }
-              } catch (e) { console.warn('[http-proxy] transform 실패 — 원래 응답 그대로:', e?.message || e); }
+              } catch (e) { console.warn('[http-proxy] transform 실패 — 원래 응답 그대로:', errorBrief(e)); }
             }
             if (res && !res.headersSent) {
               res.writeHead(status, resHeaders);
