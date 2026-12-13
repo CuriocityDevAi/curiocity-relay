@@ -9,5 +9,5 @@ H="${1:?사용: hub <m0|m1|m2|m3|r0>}"
 case "$H" in m0|m1|m2|m3|r0) ;; *) echo "hub 는 m0 m1 m2 m3 r0 중 하나"; exit 2;; esac
 AIR_HOST="${AIR_HOST:-air}"
 T=/opt/homebrew/bin/tmux
-CMD="$T has-session -t '=hub-$H' 2>/dev/null || { echo 'tmux 세션 hub-$H 없음 — Air: launchctl kickstart gui/\$(id -u)/com.curiocity.hubs-tmux'; exit 1; }; TERM=xterm-256color exec $T attach -r -t '=hub-$H'"
+CMD="export TERM=xterm-256color; $T has-session -t '=hub-$H' 2>/dev/null || { echo 'tmux 세션 hub-$H 없음 — Air: launchctl kickstart gui/\$(id -u)/com.curiocity.hubs-tmux'; exit 1; }; exec $T attach -r -t '=hub-$H'"
 if [ "$(hostname -s)" = "AIR-M1" ] || [ "$AIR_HOST" = "local" ]; then exec bash -c "$CMD"; else exec ssh -o ConnectTimeout=10 -t "$AIR_HOST" "$CMD"; fi
