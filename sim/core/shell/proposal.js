@@ -52,27 +52,21 @@ function tagPicked() {
 }
 
 const ppMock = (app) => frameRefs[app]?.stage.querySelector('.pp-mock');
-// 시안이 셸에 할 수 있는 말은 "이것을 골랐다" 하나뿐이다. 누른 것 · 값 · 사진은 경로에 안 들어간다.
+// 시안이 셸에 할 수 있는 말은 "이것을 골랐다" 하나뿐이다. 누른 것 · 값 · 사진은 경로에 안 들어간다. (이 파일이 app.js 보다 먼저 불려서 먼저 받는다)
 window.addEventListener('message', (ev) => {
   if (!ev.source || ![...document.querySelectorAll('.pp-mock')].some((f) => f.contentWindow === ev.source)) return;
   if (ev.data?.type !== 'sim:select') ev.stopImmediatePropagation();
-}, true);
+});
 
-// 셸은 말풍선 일을 늘 진짜 앱에 시킨다. 시안을 보는 동안 그 앞에서 받아 시안으로 돌린다.
-// 사진은 찍지 않는다 — 진짜 앱이 찍으면 시안에 단 말풍선에 다른 화면이 붙는다.
-const ppBound = new WeakSet();
-function redirectToMock(app) {
-  const win = frameRefs[app].iframe.contentWindow;
-  if (!win || ppBound.has(win)) return;
-  ppBound.add(win);
-  win.addEventListener('message', (ev) => {
-    const mock = ppView && ppMock(app), m = ev.data;
-    if (!mock) return;
-    const shot = m?.type === 'sim:request-shot' && !String(m.bubbleId).startsWith('__step__:');
-    if (!shot && m?.type !== 'sim:clear-sel' && m?.type !== 'sim:resize-sel') return;
-    ev.stopImmediatePropagation();
-    if (!shot) mock.contentWindow.postMessage(m, '*');
-  }, true);
+// 셸은 말풍선 일을 늘 진짜 앱에 시킨다. 시안을 보는 동안은 그 앱의 bridge 가 먼저 여기에 묻고, 참이면 하지 않는다.
+// 사진은 찍지 않는다 — 진짜 앱이 찍으면 시안에 단 말풍선에 다른 화면이 붙는다. 단계 사진(__step__)은 진짜 앱의 것이다.
+function takeOver(app, m) {
+  const mock = ppMock(app);
+  if (!mock) return false;
+  if (m.type === 'sim:request-shot') return !String(m.bubbleId).startsWith('__step__:');
+  if (m.type !== 'sim:clear-sel' && m.type !== 'sim:resize-sel') return false;
+  mock.contentWindow.postMessage(m, '*');
+  return true;
 }
 
 function paintProposal(app, body) {
@@ -81,10 +75,10 @@ function paintProposal(app, body) {
   const src = shown ? `/sim/proposals/${ppView.id}/${ppView.n}/?app=${app}` : null, mock = ppMock(app);
   if (mock && mock.getAttribute('src') !== src) mock.remove();
   if (src && !ppMock(app)) ref.stage.append(h('iframe', { class: 'pp-mock', src, sandbox: 'allow-scripts allow-forms allow-modals', title: '제안 ' + ppView.n + ' 시안', 'data-testid-pp-mock': app }));
-  if (shown) redirectToMock(app);
+  if (shown) try { ref.iframe.contentWindow.__sim_take_over__ = (m) => takeOver(app, m); } catch (_) { /* 다른 주소의 앱 */ }
   const veil = body.querySelector('.pp-veil');
   if (!ppView || shown) veil?.remove();
-  else if (!veil) body.append(h('div', { class: 'pp-veil', 'data-testid-pp-veil': app }, h('span', {}, '이 화면은 바뀌지 않는 제안이에요 · 보는 동안 잠깐 멈춰 둬요')));
+  else if (!veil) body.append(h('div', { class: 'pp-veil', 'data-testid-pp-veil': app }, h('span', {}, '이 제안에서는 안 바뀌는 화면이에요 · 보는 동안은 눌리지 않아요')));
 }
 
 // ── 이걸로 ──────────────────────────────────────────────────────────────────

@@ -233,6 +233,8 @@
   window.addEventListener('message', (ev) => {
     const msg = ev.data;
     if (!msg || typeof msg !== 'object') return;
+    // M2-1213-AM: 이 앱 위에 시안이 덮여 있으면 셸(proposal.js)이 말풍선 일을 시안으로 돌린다.
+    if (window.__sim_take_over__?.(msg)) return;
 
     if (msg.type === 'sim:res') {
       const entry = pending.get(msg.id);

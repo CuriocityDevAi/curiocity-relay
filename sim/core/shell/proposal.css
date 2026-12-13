@@ -6,7 +6,7 @@
 /* 말풍선 밑 — 좁은 자리에도 들어가므로 자기 폭을 보고 접는다. */
 .pp { container-type:inline-size; cursor:default; text-align:left; white-space:normal; display:flex; flex-direction:column; gap:8px; min-width:0; }
 .pp-row { display:flex; flex-wrap:wrap; gap:10px; }
-.pp-card { flex:1 1 180px; min-width:0; box-sizing:border-box; border:1px solid var(--color-border); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; background:var(--surface); color:var(--color-fg); }
+.pp-card { flex:1 1 130px; min-width:0; box-sizing:border-box; border:1px solid var(--color-border); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; background:var(--surface); color:var(--color-fg); }
 .pp-card.seeing { border:2px solid var(--flow-pick); padding:9px; }
 .pp-head { display:flex; align-items:center; gap:6px; font-size:13px; min-width:0; }
 .pp-chip { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
@@ -18,7 +18,7 @@
 .pp-btn.back { background:var(--color-fg); border-color:var(--color-fg); color:var(--surface); font-weight:700; }
 .pp-btn:disabled { opacity:.5; cursor:not-allowed; }
 .pp-note { font-size:12px; line-height:1.5; color:var(--flow-sub); } .pp-error { font-size:13px; font-weight:600; color:var(--flow-wrong-fg); }
-@container (max-width:200px) { .pp-acts { flex-direction:column; } }
+@container (max-width:380px) { .pp-acts { flex-direction:column; } .pp-acts .pp-btn { flex:none; } }
 
 /* 보는 중 띠 · 앱 화면 위의 시안 */
 .pp-band { box-sizing:border-box; background:var(--rp-check-bg); border:1px solid var(--rp-check-border); border-radius:10px; padding:9px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
