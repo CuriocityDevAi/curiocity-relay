@@ -11,6 +11,15 @@ const MOCK = path.resolve(import.meta.dirname, '../../../sim/design/flow-2026121
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
 const tid = (root, name, value) => root.locator(value === undefined ? `[data-testid-${name}]` : `[data-testid-${name}="${value}"]`);
 const shot = (target, name) => (SHOTS ? target.screenshot({ path: path.join(SHOTS, name + '.png') }) : null);
+// 머리줄의 [고른 시안 N] · [부딪힘 N] 을 넓은 폭과 390 에서 찍는다
+const shotHead = async (page, name) => {
+  if (!SHOTS) return;
+  await shot(page, name + '-1440');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tid(page, 'mg-count').scrollIntoViewIfNeeded();
+  await shot(page, name + '-390');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+};
 const answers = () => fs.globSync('merges/*/answers.json', { cwd: CHANNEL }).flatMap((f) => JSON.parse(fs.readFileSync(path.join(CHANNEL, f), 'utf8')).answers);
 
 function oke(files, clear = []) {
@@ -70,6 +79,7 @@ test('같은 부품을 바꾼 시안 2개를 고르면 바로 "골라줘" · 버
   await expect(tid(page, 'mg-count')).toHaveText('부딪힘 1'); // 30초를 기다리지 않는다
   expect(await page.evaluate(() => { const top = (s) => document.querySelector(s).getBoundingClientRect(), a = top('.brand, .hdr > *'), b = top('[data-testid-mg-count]'); return b.top < a.bottom; })).toBe(true); // 머리줄이 두 줄로 접혀 앱 화면이 밀리지 않는다
   await tid(page, 'pp-panel-close').click();
+  await shotHead(page, '0-head-ask');
 
   await tid(page, 'mg-count').click();
   const panel = tid(page, 'mg-panel'), box = tid(panel, 'mg-conflict');
@@ -118,6 +128,7 @@ test('다른 부품을 바꾼 시안끼리는 안 묻는다 · 창에서 시안�
   oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '제목을 작게', { testid: APART.testid }), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '제목을 반으로', APART), ...picked(a, 1), ...picked(b, 1) });
   await open(page);
   await expect(tid(page, 'mg-count')).toHaveText('고른 시안 2');
+  await shotHead(page, '0-head-picked');
   await tid(page, 'mg-count').click();
   const panel = tid(page, 'mg-panel');
   await expect(tid(panel, 'mg-clear')).toContainText('부딪히는 곳 없음');
