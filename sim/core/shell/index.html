@@ -1014,8 +1014,9 @@
   .tl-lane-historic { opacity:0.72; }
   .tl-lane-label { flex:0 0 auto; width:60px; font-size:11px; font-weight:700; color:var(--color-fg); letter-spacing:.04em; padding-top:5px; }
   .tl-boxes { flex:1 1 0%; min-width:0; height:100%; box-sizing:border-box; display:flex; align-items:flex-start; gap:4px; overflow-x:auto; overflow-y:hidden; overscroll-behavior:contain; padding:2px 0 4px; }
+  /* 폭 상한: QRIS 카드의 바뀐 값 셋(주문 번호 세 자리까지)이 한 줄에 들어가는 폭. 좁히면 한 줄 늘어 아래가 잘린다 (M3-1214-L) */
   .tl-box {
-    flex:0 0 auto; min-width:120px; max-width:320px; max-height:100%; box-sizing:border-box;
+    flex:0 0 auto; min-width:120px; max-width:420px; max-height:100%; box-sizing:border-box;
     border:1px solid var(--tl-box-border); border-radius:6px; background:var(--tl-box-bg);
     display:flex; flex-direction:column; overflow:hidden;
   }

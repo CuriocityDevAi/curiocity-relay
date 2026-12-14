@@ -39,13 +39,14 @@ export default [
     handle: ({ ctx }) => ({ ok: true, items: ctx.channelOn ? listProposals() : [] }),
   },
   {
-    // ?app=<레인> — 시안이 두 화면을 같이 담았으면 이 값을 보고 자기 자리만 그린다. 끝이 / 면 틀, page 면 시안.
-    method: 'GET', path: /^\/sim\/proposals\/([\w-]{1,80})\/(\d{1,4})\/(page)?$/,
-    handle: ({ params: [bubble, n, page], query, ctx, res }) => {
+    // ?app=<레인> — 시안이 두 화면을 같이 담았으면 이 값을 보고 자기 자리만 그린다. 끝이 / 면 틀, <레인>/page 면 시안.
+    // 레인을 주소 안에도 둔다 — 시안이 ?screen=2 로 옮겨 가면 물음표 뒤가 통째로 바뀌어 말풍선이 어느 화면 것인지 잃는다 (M3-1214-L).
+    method: 'GET', path: /^\/sim\/proposals\/([\w-]{1,80})\/(\d{1,4})\/(?:([\w-]{0,40})\/(page))?$/,
+    handle: ({ params: [bubble, n, lane, page], query, ctx, res }) => {
       const file = ctx.channelOn ? proposalPage(bubble, n) : null;
-      const app = query.app ?? '', host = res.req?.headers.host ?? '';
+      const app = (page ? lane : query.app) ?? '', host = res.req?.headers.host ?? '';
       if (!file || !/^[\w-]{0,40}$/.test(app) || !/^[\w.:[\]-]+$/.test(host)) return { status: 404, ok: false, error: 'not_found' };
-      const url = `/sim/proposals/${bubble}/${n}/page`;
+      const url = `/sim/proposals/${bubble}/${n}/${app}/page`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page ? pageCsp(host) : frameCsp(host + url), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
       res.end(page ? withBridge(fs.readFileSync(file, 'utf8'), app) : frameHtml(`${url}?app=${app}`));
       return undefined;
