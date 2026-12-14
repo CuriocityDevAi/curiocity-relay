@@ -16,5 +16,6 @@ for (const [a, b, want] of [
   ['pos|pos.checkout|checkout-title', 'pos|pos.checkout|checkout-pay-bar', 'unsure'],
   ['pos|pos.cart|cart-pay', 'pos|pos.cart|cart-items', null],
   ['pos|pos.cart|cart-pay', 'pos|pos.checkout|checkout-title', null],
+  ['pos|pos.cart|cart-pay', 'pos|pos.initial|meros-logo-wordmark', 'unsure'], // 시작 그림은 모든 화면 위에 뜬다. 화면 시험이 이것을 "안 겹치는 짝"으로 써서 빨강이었다 (M0-1214-M)
   ['pos|pos.tender.qris|qris-screen', 'cd|cd.qris_full|qris-screen', null],
 ]) test(`${a} + ${b} → ${want ?? '안 묻는다'}`, () => assert.equal(book.overlap(of(a), of(b), above), want));
