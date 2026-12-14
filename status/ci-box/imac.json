@@ -1,10 +1,10 @@
 {
-  "ts": "2026-12-14T01:27:34Z",
+  "ts": "2026-12-14T01:35:31Z",
   "uptime": {
-    "uptime_secs": 297346,
-    "load_1": 5.46,
-    "load_5": 3.13,
-    "load_15": 2.78
+    "uptime_secs": 297823,
+    "load_1": 4.53,
+    "load_5": 5.24,
+    "load_15": 4.12
   },
   "memory": {
     "free_pct": 43,
@@ -12,8 +12,8 @@
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 41,
-    "runner_work_free_gb": 40
+    "root_free_gb": 38,
+    "runner_work_free_gb": 38
   },
   "thermal": {
     "throttled": false,
@@ -21,42 +21,30 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
         "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "M0-1213-AH",
-        "event_name": "pull_request",
-        "pr": "584",
-        "started_at": "2026-12-14T00:50:48Z"
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-14T01:32:49Z"
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
         "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "e2e-cd-pos",
-        "head_ref": "M1-1214-P",
-        "event_name": "pull_request",
-        "pr": "363",
-        "started_at": "2026-12-14T01:26:20Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "unit-tests",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "M1-1214-P",
-        "event_name": "pull_request",
-        "pr": "363",
-        "started_at": "2026-12-14T01:27:17Z"
+        "head_ref": "",
+        "event_name": "repository_dispatch",
+        "started_at": "2026-12-14T01:31:57Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 164,
+    "latency_ms": 110,
     "reachable": true
   },
   "netspeed": {
