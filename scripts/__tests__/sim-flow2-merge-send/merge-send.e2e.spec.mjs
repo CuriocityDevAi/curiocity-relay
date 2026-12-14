@@ -31,7 +31,7 @@ function oke(files, clear = []) {
 let seq = 0, sha, errors;
 const now = () => new Date().toISOString();
 const newId = () => 'BB-20261214-04' + String(++seq).padStart(2, '0') + '-' + Math.random().toString(16).slice(2, 6).padEnd(4, '0');
-const bubble = (id, text) => ({ [`bubbles/${id}.json`]: { id, at: new Date(Date.UTC(2026, 11, 13, 5, seq)).toISOString(), step: 1, where: 'POS · 장바구니 · 결제 버튼', targets: [{ app: 'pos', testid: 'cart-pay' }], kind: 'change', text, expected: null } });
+const bubble = (id, text, more = {}) => ({ [`bubbles/${id}.json`]: { id, at: new Date(Date.UTC(2026, 11, 13, 5, seq)).toISOString(), step: 1, where: 'POS · 장바구니 · 결제 버튼', targets: [{ app: 'pos', testid: 'cart-pay' }], kind: 'change', text, expected: null, ...more } });
 const proposal = (id, n, title, { testid = 'cart-pay', screen = 'cart', at = now() } = {}) => ({
   [`proposals/${id}/${n}/index.html`]: `<!doctype html><html><head><title>시안</title></head><body><h1>${title}</h1></body></html>`,
   [`proposals/${id}/${n}/meta.json`]: { bubble: id, n, at, title, base: { code: { pos: sha }, at: '2026-12-13T05:00:00Z' }, changes: [{ app: 'pos', screen, testid }], on_top_of: null },
@@ -61,8 +61,9 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors.filter((m) => /is not defined|is not a function|Cannot read/.test(m))).toEqual([]); });
 
 test('답하고 → 합본이 오면 눌러보고 → 한 번에 보낸다. 고르는 중인 말풍선은 막지 않는다', async ({ page }) => {
-  const a = newId(), b = newId(), c = newId(), WORDS = { a: '결제 버튼을 더 크게\n아주 크게', b: '결제 버튼을 아래로' };
-  oke({ ...bubble(a, WORDS.a), ...bubble(b, WORDS.b), ...bubble(c, '제목을 크게'),
+  const a = newId(), b = newId(), c = newId(), on = newId(), WORDS = { a: '결제 버튼을 더 크게\n아주 크게', b: '결제 버튼을 아래로' };
+  const photo = [{ name: '이렇게.png', type: 'image/png', file: '1-이렇게.png' }];
+  oke({ ...bubble(a, WORDS.a, { attachments: photo }), [`bubbles/files/${a}/1-이렇게.png`]: '사진', ...bubble(on, '색은 파란색으로', { targets: [{ app: 'pos', testid: 'cart-pay', proposal: { bubble: a, n: 2 } }] }), ...bubble(b, WORDS.b), ...bubble(c, '제목을 크게'),
     ...proposal(a, 1, '조금 크게'), ...proposal(a, 2, '두 배로'), ...proposal(b, 1, '아래 전체 폭으로'), ...proposal(c, 1, '제목 20', { testid: 'checkout-title', screen: 'pos.checkout' }), ...picked(a, 2), ...picked(b, 1) });
   await open(page);
   await tid(page, 'mg-count').click();
@@ -117,7 +118,7 @@ test('답하고 → 합본이 오면 눌러보고 → 한 번에 보낸다. 고�
   await expect(done).toContainText('말풍선 2개를 합본 하나로 보냈어요');
   expect(fs.statSync(use).mtimeMs).toBeGreaterThan(used);
   const bundle = JSON.parse(fs.readFileSync(path.join(CHANNEL, 'merges', id, 'sent.json'), 'utf8'));
-  expect(bundle).toMatchObject({ id, page: 'index.html', base: { code: { pos: sha }, at: '2026-12-13T05:00:00Z' }, bubbles: [{ bubble: a, n: 2, text: WORDS.a }, { bubble: b, n: 1, text: WORDS.b }], answers: [{ testid: 'cart-pay', choice: { bubble: b, n: 1 } }], waiting: [{ bubble: c }] });
+  expect(bundle).toMatchObject({ id, page: 'index.html', base: { code: { pos: sha }, at: '2026-12-13T05:00:00Z' }, bubbles: [{ bubble: a, n: 2, text: WORDS.a, attachments: [{ file: `bubbles/files/${a}/1-이렇게.png` }], remarks: [{ bubble: on, text: '색은 파란색으로' }] }, { bubble: b, n: 1, text: WORDS.b, attachments: [], remarks: [] }], answers: [{ testid: 'cart-pay', choice: { bubble: b, n: 1 } }], waiting: [{ bubble: c }] });
   await expect(tid(panel, 'mg-state')).toHaveText(['보냄 ✓', '보냄 ✓', '고르는 중']);
   await expect(tid(panel, 'mg-answer', '0')).toBeDisabled();
   await shot(page, '5-sent-1440');

@@ -35,7 +35,7 @@ const board = async (query = '') => (await fetch(`${URL_}/sim/merges${query}`)).
 before(async () => {
   const app = path.join(dir, 'app'), out = path.join(dir, 'out');
   fs.mkdirSync(app); fs.mkdirSync(path.join(out, 'shell'), { recursive: true }); fs.mkdirSync(path.join(dir, 'inbox'));
-  fs.writeFileSync(path.join(app, 'sim.config.json'), JSON.stringify({ id: 'test-app', apps: [{ id: 'pos' }, { id: 'cd' }], forwards: { host_default: '127.0.0.1', port_default: 9999 } }));
+  fs.writeFileSync(path.join(app, 'sim.config.json'), JSON.stringify({ id: 'test-app', apps: [{ id: 'left' }, { id: 'right' }], forwards: { host_default: '127.0.0.1', port_default: 9999 } }));
   fs.writeFileSync(path.join(out, 'shell', 'index.html'), '<html>shell</html>');
   const env = { ...process.env, HOME: path.join(dir, 'home'), SIM_APP_DIR: app, SIM_OUT: out, SIM_PORT: String(PORT), SIM_INBOX: path.join(dir, 'inbox'), SIM_CHANNEL: 'on', SIM_CHANNEL_DIR: channel, SIM_CHANNEL_REPO: path.join(dir, 'origin.git'), GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t' };
   delete env.SIM_CHANNEL_TEST;
@@ -55,33 +55,33 @@ beforeEach(() => {
   put(`bubbles/files/${A}/1-이렇게.png`, PIC); put(`bubbles/files/${B}/1-b.png`, 'B');
   [[A, 'pay-btn'], [B, 'memo']].forEach(([id, testid], i) => {
     put(`proposals/${id}/1/index.html`, '<!doctype html><p>시안');
-    put(`proposals/${id}/1/meta.json`, { bubble: id, n: 1, at: at('06:00'), title: '제목', base: { code: { pos: OLD }, at: at('05:30') }, changes: [{ app: 'pos', screen: 's' + i, testid }], on_top_of: null });
+    put(`proposals/${id}/1/meta.json`, { bubble: id, n: 1, at: at('06:00'), title: '제목', base: { code: { left: OLD }, at: at('05:30') }, changes: [{ app: 'left', screen: 's' + i, testid }], on_top_of: null });
     put(`picks/${id}.json`, { bubble: id, n: 1, at: at('07:00'), by: 'kyu' });
   });
   put(`merges/${ID}/index.html`, '<!doctype html><p>합본');
-  put(`merges/${ID}/meta.json`, { id: ID, at: at('08:00'), base: { code: { pos: OLD }, at: at('05:30') }, from: [{ bubble: A, n: 1 }, { bubble: B, n: 1 }] });
+  put(`merges/${ID}/meta.json`, { id: ID, at: at('08:00'), base: { code: { left: OLD }, at: at('05:30') }, from: [{ bubble: A, n: 1 }, { bubble: B, n: 1 }] });
   commit();
-  runs({ pos: OLD, cd: '1234567' });
+  runs({ left: OLD, right: '1234567' });
 });
 
 describe('지금 코드는 서버가 읽는다', () => {
-  for (const [name, query] of [['주소에 코드가 없음', ''], ['주소에 옛 코드', `?pos=${OLD}`], ['다른 앱 것만', '?cd=1234567'], ['새 코드', `?pos=${NEW}`]]) it(`낡은 합본 · ${name} → 거절하고 무엇이 바뀌었는지 말한다`, async () => {
-    runs({ pos: NEW, cd: '1234567' });
+  for (const [name, query] of [['주소에 코드가 없음', ''], ['주소에 옛 코드', `?left=${OLD}`], ['다른 앱 것만', '?right=1234567'], ['새 코드', `?left=${NEW}`]]) it(`낡은 합본 · ${name} → 거절하고 무엇이 바뀌었는지 말한다`, async () => {
+    runs({ left: NEW, right: '1234567' });
     const r = await send(query);
     assert.deepEqual([r.status, r.ok, fs.existsSync(sentFile)], [409, false, false]);
-    assert.ok(r.error.includes(`pos ${OLD} → ${NEW}`), r.error);
+    assert.ok(r.error.includes(`left ${OLD} → ${NEW}`), r.error);
     assert.ok((await board(query)).blocked.some((b) => b.why === 'code' && r.error.includes(b.text))); // 화면도 같은 말
   });
   it('지금 코드를 서버도 모르면 → 거절', async () => {
-    for (const lanes of [null, { cd: '1234567' }, { pos: null }]) {
+    for (const lanes of [null, { right: '1234567' }, { left: null }]) {
       runs(lanes);
-      const r = await send(`?pos=${OLD}`);
+      const r = await send(`?left=${OLD}`);
       assert.deepEqual([r.status, fs.existsSync(sentFile)], [409, false]);
       assert.match(r.error, /지금 화면 코드를 몰라서/);
     }
   });
   it('안 낡았으면 주소에 엉뚱한 코드가 적혀 있어도 보낸다', async () => {
-    assert.equal((await send(`?pos=${NEW}`)).status, 200);
+    assert.equal((await send(`?left=${NEW}`)).status, 200);
   });
   it('원격에서 방금 바뀐 시안은 보내기 전에 받아서 본다', async () => {
     const c = path.join(dir, 'oke'), meta = path.join(c, `proposals/${A}/1/meta.json`);
@@ -99,7 +99,7 @@ describe('붙인 사진 · 파일', () => {
   it('묶음에 자리와 지문이 실린다 · 사진만 있는 말풍선도 보낸다', async () => {
     put(`bubbles/${B}.json`, { ...JSON.parse(fs.readFileSync(path.join(channel, `bubbles/${B}.json`), 'utf8')), text: '' });
     commit();
-    const r = await send(`?pos=${OLD}`);
+    const r = await send(`?left=${OLD}`);
     assert.equal(r.status, 200, r.error);
     const [a, b] = JSON.parse(execFileSync('git', ['-C', path.join(dir, 'origin.git'), 'show', `main:merges/${ID}/sent.json`]).toString()).bubbles;
     assert.deepEqual(a.attachments, [{ name: '이렇게.png', type: 'image/png', file: `bubbles/files/${A}/1-이렇게.png`, sha256: crypto.createHash('sha256').update(PIC).digest('hex') }]);
@@ -109,7 +109,7 @@ describe('붙인 사진 · 파일', () => {
   it('붙인 파일이 사라졌으면 거절하고 어느 말풍선인지 말한다', async () => {
     fs.rmSync(path.join(channel, `bubbles/files/${B}`), { recursive: true });
     commit();
-    const r = await send(`?pos=${OLD}`);
+    const r = await send(`?left=${OLD}`);
     assert.deepEqual([r.status, fs.existsSync(sentFile)], [409, false]);
     assert.match(r.error, /말풍선 2 — 붙인 파일이 사라졌어요 \(b\.png\)/);
   });
