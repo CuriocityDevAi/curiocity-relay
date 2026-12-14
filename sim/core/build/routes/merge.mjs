@@ -1,10 +1,11 @@
 // 합치기 서버 주소 (D10 · ③ 보내기 = D11). 쓰는 법 = plans/sim-flow2-contract.md 3절
 import fs from 'fs';
+import { pullLatest } from '../../store/channel.mjs';
 import { mergeBoard, mergePage, saveAnswer, sendMerge } from '../../store/merges.mjs';
 import { withBridge } from './proposal.mjs';
 
-// ?<앱>=<sha> — 화면에 지금 떠 있는 코드
-const runningOf = (query) => Object.fromEntries(Object.entries(query ?? {}).filter(([, sha]) => /^[0-9a-f]{7,40}$/.test(sha)));
+// 지금 떠 있는 코드는 서버가 스스로 읽는다. 주소에 적혀 온 ?<앱>=<sha> 는 안 본다 — 열어 둔 탭은 옛 번호를 보낸다.
+const runningOf = (ctx) => ctx.runningCode?.() ?? {};
 
 // 합본도 시안처럼 두 겹으로 가둔다. 규칙의 정본 = proposal.mjs (D8) — 여기 것이 그것과 달라지면 store/__tests__/merge-send.test.mjs 가 빨강이다.
 const SANDBOX = 'sandbox allow-scripts allow-forms allow-modals';
@@ -26,7 +27,7 @@ export default [
   {
     // 떠 있는 코드가 시안을 그린 코드와 다르면 "낡음"이다.
     method: 'GET', path: '/sim/merges',
-    handle: ({ query, ctx }) => ({ ok: true, ...(ctx.channelOn ? mergeBoard(runningOf(query), ctx.appId) : { items: [], conflicts: [] }) }),
+    handle: ({ ctx }) => ({ ok: true, ...(ctx.channelOn ? mergeBoard(runningOf(ctx), ctx.appId) : { items: [], conflicts: [] }) }),
   },
   {
     // 합본 눌러보기. ?app=<레인> — 끝이 / 면 틀, page 면 합본. 약속은 시안과 같다.
@@ -42,11 +43,12 @@ export default [
     },
   },
   {
-    // 번호와 코드는 주소로 받는다 — 본문의 긴 숫자는 가려진다.
+    // 번호는 주소로 받는다 — 본문의 긴 숫자는 가려진다. 방금 올라온 시안까지 보고 판정하려고 먼저 받는다 (못 받으면 있는 것으로 본다).
     method: 'POST', path: /^\/sim\/merges\/([\w-]{1,80})\/send$/,
-    handle: async ({ params: [id], query, ctx }) => {
+    handle: async ({ params: [id], ctx }) => {
       if (!ctx.channelOn) return { status: 503, ok: false, error: '채널이 꺼져 있어서 보내지 못해요' };
-      const done = await sendMerge({ id, running: runningOf(query), appId: ctx.appId });
+      await pullLatest();
+      const done = await sendMerge({ id, running: () => runningOf(ctx), appId: ctx.appId });
       return done.ok ? done : { status: 409, ...done };
     },
   },

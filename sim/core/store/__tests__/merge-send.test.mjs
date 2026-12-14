@@ -38,11 +38,11 @@ const ask = async (method, urlPath, { body, query = {}, ...more } = {}) => {
   let sent = null;
   page = {};
   const res = { req: { headers: { host: 'sim.test:8093' } }, writeHead: (status, headers) => Object.assign(page, { status, headers }), end: (text) => { page.text = text; } };
-  const ctx = { inboxDir: inbox, channelOn: true, tokenOk: () => true, reject403: () => { sent = [403]; }, scrub: (b) => b, readBody: async () => body, sendJson: (_r, status, json) => { sent = [status, json]; }, ...more };
+  const ctx = { inboxDir: inbox, channelOn: true, runningCode: () => NOW, tokenOk: () => true, reject403: () => { sent = [403]; }, scrub: (b) => b, readBody: async () => body, sendJson: (_r, status, json) => { sent = [status, json]; }, ...more };
   await handleRoute({ req: {}, res, method, urlPath, query }, ctx);
   return sent;
 };
-const send = (id = ID, more = {}) => ask('POST', `/sim/merges/${id}/send`, { body: {}, query: NOW, ...more });
+const send = (id = ID, more = {}) => ask('POST', `/sim/merges/${id}/send`, { body: {}, ...more });
 const answer = (side) => ask('POST', '/sim/merges/answers', { body: { asked: mergeBoard(NOW).conflicts.find((c) => !c.sent).asked, side } });
 const why = (running = NOW) => mergeBoard(running).blocked.map((b) => b.why);
 const sentFile = (id = ID) => `merges/${id}/sent.json`;
@@ -87,6 +87,26 @@ describe('보낸 묶음', () => {
     assert.equal((await send())[0], 200);
     assert.equal(read(sentFile()).bubbles[0].expected, 'Rp 2.800');
   });
+  it('고른 시안 위에 단 말풍선은 그 말풍선 밑에 실린다 — 안 고른 시안 · 해결된 것 · 빈 것은 빠진다', async () => {
+    await ready();
+    const on = (name, n, more = {}) => put(`bubbles/BB-20261213-13${name}.json`, { id: `BB-20261213-13${name}`, at: at('07:30'), kind: 'change', text: name, targets: [{ app: 'left', testid: 'pay-btn', proposal: { bubble: A, n } }], ...more });
+    on('00-blue', 2, { text: '색은 파란색으로', attachments: [{ name: 'c.png', type: 'image/png', file: '1-c.png' }] });
+    on('01-other', 1); on('02-done', 2); on('03-void', 2, { text: ' ' });
+    put('replies/BB-20261213-1302-done/1.json', { bubble: 'BB-20261213-1302-done', n: 1 });
+    put('verdicts/BB-20261213-1302-done-1.json', { bubble: 'BB-20261213-1302-done', n: 1, at: at('07:40'), ok: true });
+    commit();
+    assert.deepEqual(why(), ['files']); // 그 말풍선에 붙인 파일도 있어야 한다
+    put('bubbles/files/BB-20261213-1300-blue/1-c.png', 'C'); commit();
+    assert.equal((await send())[0], 200);
+    const [a, b] = read(sentFile()).bubbles;
+    assert.deepEqual(a.remarks.map((r) => [r.bubble, r.text, r.attachments.map((x) => x.file)]), [['BB-20261213-1300-blue', '색은 파란색으로', ['bubbles/files/BB-20261213-1300-blue/1-c.png']]]);
+    assert.deepEqual(b.remarks, []);
+  });
+  it('무엇을 바꾸는지 안 적힌 시안은 묶음에도 그렇게 적힌다', async () => {
+    propose(A, 1, []); pick(A, 1); draw([[A, 1]]); commit();
+    assert.equal((await send())[0], 200);
+    assert.deepEqual(read(sentFile()).bubbles[0].unsure, ['parts']);
+  });
   it('"둘 다 살려서"로 답하고 새 제안을 골랐으면 그 답도 실린다', async () => {
     propose(A, 1, [PAY]); propose(B, 1, [PAY]); pick(A, 1); pick(B, 1); commit();
     await answer('both');
@@ -106,6 +126,9 @@ describe('거절', () => {
     ['고른 답이 없음', 'answer', () => fs.globSync('merges/*/answers.json', { cwd: channel }).forEach((f) => fs.rmSync(file(f)))],
     ['기준 시각이 없음', 'base', () => draw([[A, 2], [B, 1]], { base: { code: NOW } })],
     ['기준 코드가 없음', 'base', () => draw([[A, 2], [B, 1]], { base: { at: at('05:40') } })],
+    ['바꾸는 앱의 기준 코드가 없음', 'base', () => draw([[A, 2], [B, 1]], { base: { code: { right: '1234567' }, at: at('05:40') } })],
+    ['합본을 그린 뒤 말풍선 글을 고침', 'edited', () => bubble(A, { text: '아니 더 작게', revision: 2, edited_at: '2099-01-02T00:00:00.000Z' })],
+    ['합본을 그린 뒤 시안 위에 말을 더함', 'edited', () => put('bubbles/BB-20261213-1300-late.json', { id: 'BB-20261213-1300-late', at: '2099-01-02T00:00:00.000Z', text: '파란색으로', targets: [{ app: 'left', testid: 'pay-btn', proposal: { bubble: A, n: 2 } }] })],
     ['고른 뒤 시안이 바뀜', 'stale', () => propose(B, 1, [PAY], { at: at('08:00') })],
     ['시안을 그린 뒤 코드가 바뀜', 'stale', () => propose(A, 2, [PAY], { base: { code: { left: 'fffffff' }, at: at('05:00') } })],
     ['합본을 그린 뒤 코드가 바뀜', 'code', () => draw([[A, 2], [B, 1]], { base: { code: { left: 'fffffff' }, at: at('05:00') } })],
@@ -134,6 +157,25 @@ describe('거절', () => {
 });
 
 describe('보낸 뒤', () => {
+  it('쓰다 끊겨 반쪽만 남은 묶음은 안 보낸 것이다 — 다시 누르면 온전하게 간다', async () => {
+    await ready();
+    put(sentFile(), '{"id": "MG-'); commit();
+    assert.deepEqual([mergeBoard(NOW).merge?.id, mergeBoard(NOW).sent], [ID, null]);
+    assert.equal((await send())[0], 200);
+    assert.equal(read(sentFile()).bubbles.length, 2);
+  });
+  it('기록을 못 하면 "보냄"이 되지 않고 다시 누를 수 있다', async () => {
+    await ready();
+    const hook = file('.git/hooks/pre-commit');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    try {
+      assert.equal((await send())[0], 409);
+      assert.deepEqual([fs.existsSync(file(sentFile())), why()], [false, []]);
+      assert.equal(execFileSync('git', ['-C', channel, 'status', '--porcelain']).toString(), ''); // 다음 저장에 딸려 가지 않는다
+    } finally { fs.rmSync(hook); }
+    assert.equal((await send())[0], 200);
+  });
   it('"보냄"이 되고 · 또 눌러도 처음 것 · 다시 안 묻고 · 구현으로 코드가 바뀌어도 낡음이 아니다', async () => {
     await ready(); await send();
     const first = read(sentFile());

@@ -56,7 +56,7 @@ export default [
 ```
 
 - 돌려준 값이 그대로 JSON 으로 간다. `status` 를 넣으면 그 번호로 답한다. 파일처럼 직접 답하면 `res` 를 쓰고 `undefined` 를 돌려준다 (`ctx.sendFile(res, 절대경로)` · `ctx.sendAttachment(res, 절대경로, { name, type })`).
-- `ctx` = `channelOn`(꺼져 있으면 채널을 읽지 않는다) · `inboxDir` · `storeDir` · `appId`.
+- `ctx` = `channelOn`(꺼져 있으면 채널을 읽지 않는다) · `inboxDir` · `storeDir` · `appId` · `runningCode()`(지금 떠 있는 앱 코드 `{ <레인>: sha }`).
 - 쓰는 요청은 **토큰 확인 · 전화번호 가리기가 저절로** 된다. 지우기도 `POST` 로 한다 (화면의 `postJson` 이 토큰을 붙인다).
 
 ### "사용"으로 세기 (1시간 자동 종료)
@@ -142,10 +142,25 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 - `asked` = 무엇을 보고 답했는지의 지문. 지금 고른 시안과 다르면 그 답은 없는 것이고 다시 묻는다. **답은 파일을 직접 읽지 말고 `store/merges.mjs` 의 `mergeBoard()` 로 읽는다** (D11).
 
 **보낸 묶음 (D11)** `merges/<id>/sent.json` — Kyu 가 [이 합본으로 구현 보내기]를 누르면 생긴다. 커밋 글 = `merge: 보냄 <id>`. **구현하는 쪽은 이 파일과 옆의 `index.html`(합본) 둘만 보면 된다.**
-`{ "id", "at": 보낸 시각, "page": "index.html", "drawn_at", "base": { "code", "at": 기준 시각 }, "bubbles": [{ "bubble", "no", "n": 고른 제안, "title", "kind", "text": 원문, "expected", "where", "targets", "added": [{ "n", "at", "text" }], "changes", "on_top_of", "base" }], "answers": [{ "app", "testid", "screen", "overlap", "choice", "at", "between", "redrawn"? }], "waiting": [{ "bubble", "no" }] }`
-- `text` 는 Kyu 가 쓴 글자 그대로(저장할 때 가린 전화번호만 •)다. `added` = 응답에 ✕ 하며 더한 말. `waiting` = 고르는 중이라 **안 보낸** 말풍선 — 구현하지 않는다.
-- `answers` 가 비어 있으면 부딪힌 곳이 없었다는 뜻이다. `redrawn: true` = "둘 다 살려서"로 답했고 새 제안이 이미 그것을 품었다.
-- 못 보내는 까닭은 `mergeBoard().blocked` 의 `why`: `page` 합본 없음 · `words` 원문 없음 · `answer` 답 없음 · `base` 기준 시각 없음 · `stale` 낡은 시안 · `code` 합본을 그린 뒤 코드가 바뀜 · `old` 합본을 그린 뒤 고른 것이 바뀜 · `left` 고른 시안이 합본에 빠짐 · `redraw` 둘 다 살린 새 제안을 기다림. 화면과 서버가 같은 것을 본다.
+`{ "id", "at": 보낸 시각, "page": "index.html", "drawn_at", "base": { "code", "at": 기준 시각 }, "bubbles": [말풍선], "answers": [{ "app", "testid", "screen", "overlap", "choice", "at", "between", "asked", "redrawn"? }], "waiting": [{ "bubble", "no" }] }`
+
+| 말풍선의 칸 | 뜻 |
+|---|---|
+| `bubble` · `no` · `at` · `edited_at` · `kind` | 번호 · 화면에 보인 순서 · 처음 단 시각 · 고친 시각(안 고쳤으면 `null`) · 종류 |
+| `text` · `expected` | Kyu 가 쓴 글자 그대로(저장할 때 가린 전화번호만 •). 사진만 붙인 말풍선은 `text` 가 빈다 — `attachments` 가 원문이다 |
+| `attachments` | 붙인 사진 · 파일 `[{ "name", "type", "file": "bubbles/files/<BB>/<파일>", "sha256" }]`. `file` 은 **채널 맨 위에서부터**의 자리. 없으면 `[]`. **꼭 열어 본다.** |
+| `remarks` | **고른 시안 위에 단 말풍선**("이건 좋은데 색은 파란색으로") `[{ "bubble", "at", "edited_at", "kind", "text", "expected", "where", "targets", "attachments" }]`. 같이 구현한다. 안 고른 제안 위에 단 것 · 해결됨 · 자기 제안이 따로 온 것은 안 실린다 |
+| `added` | 응답에 ✕ 하며 더한 말 `[{ "n", "at", "text" }]` |
+| `n` · `title` · `changes` · `on_top_of` · `base` | 고른 제안과 그것이 바꾸는 곳 · 밑에 깐 제안 · 그린 코드 |
+| `unsure` | 견주지 못한 것: `parts` 무엇을 바꾸는지 다 안 적힘 · `names` 부품 목록에 없는 이름 · `code` 제안을 그린 코드를 모름. 없으면 `[]` |
+| `targets` · `where` | 짚은 자리. `where` 는 글로 적은 자리인데 화면에서 저장한 말풍선은 늘 `null` 이다 — 자리는 `targets` 와 `changes` 로 안다 |
+
+- 붙인 파일은 복사하지 않고 자리와 지문만 싣는다(말풍선과 함께 이미 채널에 있다). 보낸 뒤 말풍선을 지워 파일이 없으면 채널의 git 기록에서 꺼내고 `sha256` 으로 맞춰 본다.
+- `waiting` = 고르는 중이라 **안 보낸** 말풍선 — 구현하지 않는다.
+- `answers` 가 비어 있고 `unsure` 에 `parts` · `names` 가 없으면 부딪힌 곳이 없었다는 뜻이다. `unsure` 가 있으면 다 보지 못한 것이다. `redrawn: true` = "둘 다 살려서"로 답했고 새 제안이 이미 그것을 품었다.
+- **낡음은 서버가 스스로 판정한다.** 보낼 때마다 채널을 한 번 받고(못 받으면 있는 것으로), 지금 떠 있는 코드를 `/sim-config.json` 의 `app_build` 와 같은 파일에서 새로 읽는다(`ctx.runningCode()`). 요청 주소에 적혀 온 코드는 안 본다. 지금 코드를 모르면 보내지 않는다.
+- 못 보내는 까닭은 `mergeBoard().blocked` 의 `why`: `page` 합본 없음 · `words` 원문 없음(글도 첨부도 없음) · `files` 붙인 파일이 사라짐 · `answer` 답 없음 · `base` 기준 시각이나 바꾸는 앱의 기준 코드가 없음 · `stale` 낡은 시안 · `code` 합본을 그린 뒤 코드가 바뀜(무엇에서 무엇으로) · `unknown` 지금 코드를 모름 · `old` 합본을 그린 뒤 고른 것이 바뀜 · `edited` 합본을 그린 뒤 글을 고치거나 시안 위에 말을 더함 · `left` 고른 시안이 합본에 빠짐 · `redraw` 둘 다 살린 새 제안을 기다림. 화면과 서버가 같은 것을 본다.
+- `sent.json` 은 다 쓴 뒤에 이름을 바꿔 놓는다. 못 읽는 `sent.json` 은 안 보낸 것으로 보고 다시 쓴다. 채널에 기록하지 못하면 거둔다.
 - 합본은 덮어쓸 수 없다. 다시 그리면 **새 번호로** 올린다 — 가장 나중에 올린 것이 보낼 차례이고 앞의 것은 밀려난다. 답은 어느 번호에 있든 읽힌다.
 - 보낸 시안은 `items[].sent` 가 붙고 낡음을 안 따진다(구현이 들어가면 코드가 바뀐다). 다음 합본에는 새로 고른 것만 넣으면 된다.
 - 합본은 `GET /sim/merges/<id>/?app=<레인>` 으로 시안처럼 가둬서 띄운다. 두 앱을 같이 바꾸면 `?app=` 을 보고 자기 자리만 그린다.
