@@ -163,7 +163,7 @@ function blockersOf(drawn, items, conflicts, running) {
     tell('left', todo.filter((i) => !inside.includes(i)), '합본에 안 들어 있어요 — 합본을 다시 그려야 해요');
     tell('words', inside.filter((i) => !hasWords(i.bubble)), '원문이 비어 있어요');
   }
-  tell('stale', items.filter((i) => i.stale.length), '낡았어요 — 시안을 다시 보고 골라 주세요');
+  tell('stale', items.filter((i) => i.stale.length), '낡았어요 — 까닭은 ① 의 카드에 있어요');
   const ask = (why, test, text) => { const at = conflicts.flatMap((c, i) => (test(c) ? [i + 1] : [])); if (at.length) add(why, '부딪히는 곳 ' + at.join(' · ') + ' — ' + text); };
   ask('answer', (c) => !c.choice, '아직 안 골랐어요');
   ask('redraw', (c) => !c.sent && c.choice === 'both', '둘 다 살린 새 제안을 기다려요');

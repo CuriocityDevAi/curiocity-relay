@@ -139,7 +139,7 @@ test('낡은 시안이 섞였거나 기준 시각이 없으면 까닭이 보이�
   const panel = tid(page, 'mg-panel'), send = tid(panel, 'mg-send');
   await expect(send).toBeEnabled();
   // 화면이 아직 모르는 사이 오케가 시안을 고쳤다 — 서버의 채널에는 이미 와 있다
-  oke(proposal(b, 1, '제목 24', { at: now() }));
+  oke(proposal(b, 1, '제목 24', { testid: 'checkout-title', screen: 'pos.checkout' }));
   git(CHANNEL, 'pull', '-q', '--rebase', 'origin', 'main');
   await send.click();
   await expect(tid(panel, 'mg-error')).toContainText('말풍선 2 — 낡았어요');
@@ -150,6 +150,8 @@ test('낡은 시안이 섞였거나 기준 시각이 없으면 까닭이 보이�
   oke({ ...picked(b, 1), ...merged(id + '2', [[a, 1], [b, 1]], { at: null }) });
   await got(page);
   await expect(tid(panel, 'mg-blocked', 'base')).toContainText('기준 시각이 없어요');
+  await expect(tid(panel, 'mg-merged')).toContainText('기준 화면 시각 없음');
+  await expect(tid(panel, 'mg-error')).toHaveCount(0); // 앞 합본에서 난 오류는 남지 않는다
   await expect(send).toBeDisabled();
   expect(sentIds()).toEqual([]);
   // 하나가 거둬져 하나만 남으면 "서로 다른 부품"이라고 하지 않는다

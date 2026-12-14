@@ -5,6 +5,7 @@
 .mg-box { flex:none; box-sizing:border-box; background:var(--surface); border:1px solid var(--tl-box-border); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; gap:10px; font-size:13px; overflow-wrap:anywhere; }
 .mg-col > .mg-box:only-child { flex:1 0 auto; }
 .mg-box.ask { border:2px solid var(--flow-wrong); padding:15px 17px; }
+.mg-box.ready { border:2px solid var(--flow-pick); padding:15px 17px; }
 .mg-card { border:1px solid var(--color-border); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
 .mg-no { flex:1 1 0; min-width:0; } .mg-side { font-size:12px; }
 .mg-text, .mg-what { font-size:13px; line-height:1.5; } .mg-text { white-space:pre-wrap; color:var(--flow-sub); }

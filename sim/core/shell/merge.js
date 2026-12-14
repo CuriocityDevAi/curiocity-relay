@@ -4,7 +4,7 @@
 let mgBoard = { items: [], conflicts: [], merge: null, blocked: [], sent: null };  // 모양 = store/merges.mjs 의 mergeBoard
 let mgOpen = false;
 let mgView = null;           // 눌러보는 중인 합본 { id, at, lanes, run }
-const mgUi = { busy: null, error: null, at: null, later: false }; // at = 어느 물음에서 난 일인지 (mgKey · 보내기는 'send')
+const mgUi = { busy: null, error: null, at: null, later: false }; // at = 어느 물음에서 난 일인지 (mgKey · 보내기는 'send <합본>')
 
 const mgKey = (c) => [c.app, c.testid, c.screen, c.overlap, ...(c.overlap === 'same' ? [] : c.sides.map((s) => s.bubble))].join(' ');
 const mgPicked = () => mgBoard.items.filter((i) => i.pick);
@@ -21,7 +21,7 @@ async function loadMerges() {
 }
 
 const answerMerge = (c, side) => mgSave(mgKey(c), '/sim/merges/answers', { asked: c.asked, side });
-const sendMerged = () => mgSave('send', '/sim/merges/' + mgBoard.merge.id + '/send?' + mgRunning(), {});
+const sendMerged = () => mgSave('send ' + mgBoard.merge.id, '/sim/merges/' + mgBoard.merge.id + '/send?' + mgRunning(), {});
 async function mgSave(at, url, body) {
   if (mgUi.busy) return;
   Object.assign(mgUi, { busy: true, error: null, later: false, at });
@@ -34,7 +34,7 @@ async function mgSave(at, url, body) {
   clearTimeout(timer);
   mgUi.busy = null;
   if (done?.ok) mgUi.later = !done.pushed;
-  else mgUi.error = (at === 'send' ? '보내지 못했어요 · ' : '저장하지 못했어요 · ') + (done?.error ?? '서버 응답 없음');
+  else mgUi.error = (at.startsWith('send ') ? '보내지 못했어요 · ' : '저장하지 못했어요 · ') + (done?.error ?? '서버 응답 없음');
   await loadMerges().catch(() => {}); // 못 읽어도 다음 받기 때 온다
   render();
 }
@@ -59,7 +59,7 @@ const MG_OVERLAP = {
   screen: { link: '한쪽은 화면 전체를 바꿔요', why: '한쪽이 화면 전체라서 서로 부딪힐 수 있어요.' },
   unsure: { link: '겹치는지 몰라서 물어요', why: '겹치는 자리인지 알 수 없어서 물어요.' },
 };
-const mgWhen = (at) => { const d = new Date(at), two = (n) => String(n).padStart(2, '0'); return Number.isNaN(+d) ? null : two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
+const mgWhen = (at) => { const d = new Date(at ?? NaN), two = (n) => String(n).padStart(2, '0'); return Number.isNaN(+d) ? null : two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
 const mgTry = (id, p) => h('button', { class: 'pp-btn', disabled: !!state.failPanel, 'data-testid-mg-try': id, onClick: () => { mgOpen = false; openProposal(id, p); } }, '눌러보기');
 
 function renderMergeItem(item) {
@@ -148,7 +148,7 @@ function mgSentBox(last) {
     h('div', { class: 'pp-head' }, [h('b', { class: 'mg-no' }, '③ 합본 시안'), h('span', { class: 'mg-chip picked' }, '보냄')]),
     h('div', { class: 'mg-what' }, (mgWhen(last.at) ?? '') + ' 에 말풍선 ' + last.bubbles.length + '개를 합본 하나로 보냈어요.'),
     items.length ? h('div', { class: 'pp-note' }, '구현이 끝나면 ' + mgNos(items) + ' 에 같은 응답이 달리고, 전후 화면으로 확인해요.') : null,
-    mgUi.at === 'send' ? mgSaveNote('보내는 중…') : null,
+    mgUi.at === 'send ' + last.id ? mgSaveNote('보내는 중…') : null,
   ]);
 }
 
@@ -159,7 +159,7 @@ function renderMerged() {
   const inside = merge ? mgIn(merge.from) : [], choosing = mgBoard.items.filter((i) => !i.pick);
   const answered = conflicts.filter((c) => c.choice && c.sides.some((s) => inside.some((i) => i.bubble.id === s.bubble)));
   const line = (on, text) => h('div', { class: 'mg-line' + (on ? ' on' : '') }, [h('b', {}, on ? '✓' : '–'), h('span', {}, text)]);
-  out.push(h('section', { class: 'mg-box', 'data-testid-mg-merged': merge?.id ?? '' }, [
+  out.push(h('section', { class: 'mg-box' + (mgReady() ? ' ready' : ''), 'data-testid-mg-merged': merge?.id ?? '' }, [
     h('div', { class: 'pp-head' }, [h('b', { class: 'mg-no' }, '③ 합본 시안'), merge ? h('span', { class: 'mg-chip picked' }, '말풍선 ' + inside.length + '개 반영') : h('span', { class: 'mg-chip' }, '기다리는 중')]),
     h('div', { class: 'pp-thumb mg-thumb' }, merge ? '고른 시안을 모두 넣은 화면 · 처음부터 끝까지 눌러볼 수 있어요' : '오케가 고른 시안을 한 화면에 그려서 올리면 여기서 눌러봐요'),
     merge ? h('button', { class: 'pp-btn', disabled: !!state.failPanel || blocked.some((b) => b.why === 'page'), 'data-testid-mg-merged-try': '1', onClick: openMerged }, '합본 눌러보기') : null,
@@ -168,13 +168,13 @@ function renderMerged() {
       ...mgTodo().filter((i) => !inside.includes(i)).map((i) => line(false, '말풍선 ' + i.no + ' · 합본에 아직 없음')),
       ...choosing.map((i) => line(false, '말풍선 ' + i.no + ' · 아직 고르는 중')),
     ]),
-    merge ? h('div', { class: 'mg-goes' }, [h('span', { class: 'pp-note' }, '클로드 코드에 가는 것'), h('span', {}, '합본 시안 파일 1개 · 말풍선 원문 ' + inside.length + '개 · ' + (answered.length ? '부딪힌 곳에서 고른 답 ' + answered.length + '개' : '부딪힌 곳 없음') + ' · 기준 화면 시각 ' + (mgWhen(merge.base?.at) ?? '없음'))]) : null,
+    merge ? h('div', { class: 'mg-goes' }, [h('b', {}, '클로드 코드에 가는 것'), h('span', {}, '합본 시안 파일 1개 · 말풍선 원문 ' + inside.length + '개 · ' + (answered.length ? '부딪힌 곳에서 고른 답 ' + answered.length + '개' : '부딪힌 곳 없음') + ' · 기준 화면 시각 ' + (mgWhen(merge.base?.at) ?? '없음'))]) : null,
     blocked.length ? h('div', { class: 'mg-blocked', 'data-testid-mg-blocked': blocked.map((b) => b.why).join(' ') }, [h('b', {}, '아직 보낼 수 없어요'), ...blocked.map((b) => h('div', { class: 'pp-error' }, b.text))]) : null,
     h('div', { class: 'mg-acts' }, [
       h('button', { class: 'pp-btn pick', disabled: !mgReady() || !!mgUi.busy, 'data-testid-mg-send': '1', onClick: sendMerged }, '이 합본으로 구현 보내기'),
       mgReady() && choosing.length ? h('button', { class: 'pp-btn', 'data-testid-mg-wait': '1', onClick: closeMerge }, mgNos(choosing) + ' 기다리기') : null,
     ]),
-    mgUi.at === 'send' ? mgSaveNote('보내는 중…') : null,
+    merge && mgUi.at === 'send ' + merge.id ? mgSaveNote('보내는 중…') : null,
     inside.length ? h('div', { class: 'pp-note' }, '구현이 끝나면 ' + mgNos(inside) + ' 에 같은 응답이 달리고, 전후 화면으로 확인해요.') : null,
   ]));
   return out;
