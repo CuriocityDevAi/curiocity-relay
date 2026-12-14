@@ -28,6 +28,9 @@ function oke(files, clear = []) {
     git(c, 'push', '-q', 'origin', 'HEAD');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
+// cart-pay(장바구니)와 정말 안 겹치는 부품: 결제 수단 화면은 전체를 덮어 장바구니와 같이 안 보인다(sim.config.json screens_together.alone).
+// 로고 · 오프라인 띠처럼 모든 화면에 뜨는 부품(shared_parts 의 "*")은 여기 쓰면 안 된다 — 그것은 묻는 것이 맞다. 짝의 규칙은 parts.test.mjs 가 지킨다.
+const APART = { testid: 'checkout-title', screen: 'pos.checkout' };
 let seq = 0, sha, errors;
 const newId = () => 'BB-20261214-03' + String(++seq).padStart(2, '0') + '-' + Math.random().toString(16).slice(2, 6).padEnd(4, '0');
 const bubble = (id, text, target = {}) => ({ [`bubbles/${id}.json`]: { id, at: new Date(Date.UTC(2026, 11, 13, 5, seq)).toISOString(), step: 1, where: 'POS · 장바구니 · 결제 버튼', targets: [{ app: 'pos', testid: 'cart-pay', ...target }], kind: 'change', text, expected: null } });
@@ -112,7 +115,7 @@ test('같은 부품을 바꾼 시안 2개를 고르면 바로 "골라줘" · 버
 
 test('다른 부품을 바꾼 시안끼리는 안 묻는다 · 창에서 시안을 눌러볼 수 있다', async ({ page }) => {
   const a = newId(), b = newId();
-  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '로고를 작게'), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '로고를 반으로', { testid: 'meros-logo-wordmark', screen: 'pos.initial' }), ...picked(a, 1), ...picked(b, 1) });
+  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '제목을 작게', { testid: APART.testid }), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '제목을 반으로', APART), ...picked(a, 1), ...picked(b, 1) });
   await open(page);
   await expect(tid(page, 'mg-count')).toHaveText('고른 시안 2');
   await tid(page, 'mg-count').click();
@@ -128,12 +131,13 @@ test('다른 부품을 바꾼 시안끼리는 안 묻는다 · 창에서 시안�
 
 test('답한 뒤 시안이 바뀌면 "낡음"이 붙고 다시 묻는다 · 다른 코드 위에 그린 시안도 "낡음"', async ({ page }) => {
   const a = newId(), b = newId(), c = newId();
-  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '결제 버튼을 아래로'), ...bubble(c, '로고를 작게'), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '버튼을 아래로'), ...proposal(c, 1, '로고를 반으로', { testid: 'meros-logo-wordmark', screen: 'pos.initial', code: 'abcdef1' }), ...picked(a, 1), ...picked(b, 1), ...picked(c, 1) });
+  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...bubble(b, '결제 버튼을 아래로'), ...bubble(c, '제목을 작게', { testid: APART.testid }), ...proposal(a, 1, '버튼을 두 배로'), ...proposal(b, 1, '버튼을 아래로'), ...proposal(c, 1, '제목을 반으로', { ...APART, code: 'abcdef1' }), ...picked(a, 1), ...picked(b, 1), ...picked(c, 1) });
   await open(page);
   await tid(page, 'mg-count').click();
   const panel = tid(page, 'mg-panel'), box = tid(panel, 'mg-conflict');
   await expect(tid(tid(panel, 'mg-item', c), 'mg-stale', 'code')).toHaveText('낡음');
   await expect(tid(panel, 'mg-stale')).toHaveCount(1);
+  await expect(box).toHaveCount(1); // 묻는 것은 a · b 뿐이다. c 는 낡았을 뿐 부딪히지 않는다
   await tid(box, 'mg-answer', '0').click();
   await expect(tid(box, 'mg-ask')).toHaveText('답했어요');
   // 오케가 고른 제안을 고쳐 올렸다
