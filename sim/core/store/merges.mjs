@@ -1,4 +1,4 @@
-// 채널 저장소 — 고른 시안 모으기 · 부딪히는 곳에서 고른 답 저장 (D10 · ③ 보내기는 D11). 쓰는 법 = plans/sim-flow2-contract.md 4절 (changeChannel · channelFile)
+// 채널 저장소 — 고른 시안 모으기 · 부딪히는 곳에서 고른 답 저장 (D10) · 합본 보내기 (D11). 쓰는 법 = plans/sim-flow2-contract.md 4절 (changeChannel · channelFile)
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -20,13 +20,26 @@ function withGone() {
   return [...all, ...gone.filter((i) => i.pick)];
 }
 
-/** 아직 안 보낸 합본 — 새것이 앞. 답이 먼저 오고 합본(meta.json)은 나중에 올 수 있다. */
-function openMerges() {
-  return ls(channelFile('merges')).filter((id) => /^[\w-]{1,80}$/.test(id) && id !== '_test' && !fs.existsSync(channelFile('merges', id, 'sent.json'))).map((id) => {
-    const saved = readJson(channelFile('merges', id, 'answers.json')), meta = readJson(channelFile('merges', id, 'meta.json'));
-    return (saved || meta) && { id, answers: saved?.answers ?? [], at: [saved?.at, meta?.at].filter(Boolean).sort().at(-1) ?? '' };
-  }).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
+const MERGE = /^[\w-]{1,80}$/;
+const exists = (id, file) => fs.existsSync(channelFile('merges', id, file));
+
+/** 합본 폴더 전부. 답이 먼저 오고 합본(index.html · meta.json)은 나중에 올 수 있다. sent = 보낸 묶음. */
+function allMerges() {
+  return ls(channelFile('merges')).filter((id) => MERGE.test(id) && id !== '_test').map((id) => {
+    const [saved, meta, sent] = ['answers.json', 'meta.json', 'sent.json'].map((f) => readJson(channelFile('merges', id, f)));
+    return { id, saved, meta, answers: saved?.answers ?? [], sent: exists(id, 'sent.json') ? sent ?? {} : null, at: [saved?.at, meta?.at].filter(Boolean).sort().at(-1) ?? '' };
+  });
 }
+/** 아직 안 보낸 합본 — 새것이 앞. */
+const openMerges = () => allMerges().filter((m) => !m.sent && (m.saved || m.meta)).sort((a, b) => b.at.localeCompare(a.at));
+/** 보낼 차례인 합본 = 마지막에 그린 것. 그것을 이미 보냈으면 없다 — 그 앞의 안 보낸 합본은 새로 그려서 밀려난 것이다. */
+function drawnMerge(all) {
+  const last = all.filter((m) => m.meta).sort((a, b) => String(b.meta.at).localeCompare(String(a.meta.at)))[0];
+  return last && !last.sent ? last : null;
+}
+
+/** 합본 파일의 절대 경로. 없으면 null. */
+export const mergePage = (id) => (MERGE.test(id) && id !== '_test' && exists(id, 'index.html') ? channelFile('merges', id, 'index.html') : null);
 
 /**
  * ① 고른 시안과 ② 부딪히는 곳. running = 지금 떠 있는 코드 { <앱>: <sha> } · appId = 부품 목록을 읽을 앱 폴더 (ctx.appId).
@@ -35,7 +48,9 @@ function openMerges() {
  *   unsure = 견주지 못한 것: code 기준 코드를 모름 · parts 무엇을 바꾸는지 안 적힘 · names 앱의 부품 목록에 없는 이름
  * conflicts  { app, testid, screen, screens: [그 시안들이 적은 화면], overlap, sides: [{ bubble, n, at, parts: [testid] }], asked, choice, reask }
  *   overlap = 묻는 까닭: same 같은 부품 · inside 하나가 다른 하나 안에 있음 · screen 한쪽이 화면 전체 · unsure 같은 화면인데 안팎을 모름
- *   choice 가 null 이면 물어야 한다. reask = 답한 뒤 시안이 바뀌어 다시 묻는다.
+ *   choice 가 null 이면 물어야 한다. reask = 답한 뒤 시안이 바뀌어 다시 묻는다. sent = 양쪽 다 이미 보냈다 (답을 못 바꾼다).
+ * merge      보낼 차례인 합본 { id, at, base, from: [{ bubble, n }] } 또는 null · sent 마지막으로 보낸 묶음 { id, at, bubbles } 또는 null
+ * blocked    지금 못 보내는 까닭 [{ why, text }] — 비어 있어야 보낼 수 있다. items[].sent = 그 시안이 들어간 보낸 묶음 { id, at }
  */
 export function mergeBoard(running = {}, appId = null) {
   const book = readPartBook(appId);
@@ -45,7 +60,8 @@ export function mergeBoard(running = {}, appId = null) {
   // 해결됨(✓)이 된 말풍선은 이미 제품에 들어갔다
   const items = all.filter((i) => repliesOf(i.bubble.id).at(-1)?.verdict?.ok !== true)
     .sort((a, b) => String(a.bubble.at).localeCompare(String(b.bubble.at)) || a.bubble.id.localeCompare(b.bubble.id))
-    .map((i, k) => ({ ...i, no: k + 1, picked: i.pick && find(i.pick), stale: [], unsure: [], on_top_of: null, group: null }));
+    .map((i, k) => ({ ...i, no: k + 1, picked: i.pick && find(i.pick), stale: [], unsure: [], on_top_of: null, group: null, sent: null }));
+  const merges = allMerges(), sentOnes = merges.filter((m) => m.sent?.bubbles).sort((a, b) => String(b.sent.at).localeCompare(String(a.sent.at)));
 
   // 밑에 깐 시안들 — 바뀐 것을 만나면 거기서 끊는다. 끊긴 아래의 시안은 이 그림에 들어 있다고 볼 수 없다.
   const below = (p) => {
@@ -73,6 +89,9 @@ export function mergeBoard(running = {}, appId = null) {
     else if (known.length < apps.length) item.unsure.push('code');
     if (!parts.length || parts.length < p.changes.length) item.unsure.push('parts');
     if (parts.some((c) => !c.listed)) item.unsure.push('names');
+    // 이미 보낸 시안은 구현이 들어가면서 코드가 바뀐다 — 낡은 것이 아니다. 보낸 뒤에 바꿔 골랐으면 안 보낸 것이다.
+    const home = sentOnes.find(({ sent }) => sent.bubbles.some((b) => b.bubble === p.bubble && b.n === p.n) && String(item.pick.at) <= String(sent.at) && String(p.at) <= String(sent.at));
+    if (home) Object.assign(item, { sent: { id: home.id, at: home.sent.at }, stale: [], unsure: [] });
   }
 
   // 같은 부품을 바꾼 시안들은 한 번에 묻는다. 남의 시안을 이미 밑에 깐 것은 그 시안을 품고 있으므로 따로 묻지 않는다.
@@ -101,13 +120,14 @@ export function mergeBoard(running = {}, appId = null) {
       found.push({ app, testid: first.x.testid, screen: first.x.screen, screens: [...new Set([first.x.screen, first.y.screen])], overlap: first.why, sides: [side(p, uniq('x')), side(q, uniq('y'))] });
     }
   }));
-  const answers = openMerges().flatMap((m) => m.answers).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const answers = merges.filter((m) => !m.sent).flatMap((m) => m.answers).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const sentAnswers = sentOnes.flatMap((m) => m.sent.answers ?? []), isSent = (s) => !!items.find((i) => i.bubble.id === s.bubble)?.sent;
   const conflicts = found.map((c) => {
     // 무엇을 보고 답했는지의 지문. 순서가 바뀌는 것은 다시 물을 일이 아니다.
     const spot = spotOf(c), asked = letters(crypto.createHash('sha256').update(JSON.stringify([spot, c.sides.map((s) => [s.bubble, s.n, s.at, [...s.parts].sort()]).sort()])).digest('hex').slice(0, 24));
-    const said = answers.filter((a) => spotOf(a) === spot), hit = said.find((a) => a.asked === asked);
-    return { ...c, asked, choice: hit?.choice ?? null, reask: !hit && said.length > 0 };
-  });
+    const sent = c.sides.every(isSent), said = (sent ? sentAnswers : answers).filter((a) => spotOf(a) === spot), hit = said.find((a) => a.asked === asked);
+    return { ...c, asked, choice: hit?.choice ?? null, choice_at: hit?.at ?? null, reask: !hit && said.length > 0, sent };
+  }).filter((c) => !c.sent || c.choice); // 이미 보낸 것끼리는 새로 묻지 않는다
 
   // 부딪히는 것끼리 한 무리로 붙인다
   for (const c of conflicts) {
@@ -118,7 +138,67 @@ export function mergeBoard(running = {}, appId = null) {
   const first = new Map(items.map((i) => [i, i.group ? items.find((x) => x.group === i.group).no : i.no]));
   const sorted = [...items].sort((a, b) => first.get(a) - first.get(b) || a.no - b.no);
   sorted.forEach((i, k) => { i.no = k + 1; });
-  return { items: sorted, conflicts };
+  const drawn = drawnMerge(merges), last = sentOnes[0];
+  return {
+    items: sorted, conflicts,
+    merge: drawn && { id: drawn.id, at: drawn.meta.at, base: drawn.meta.base ?? null, from: drawn.meta.from ?? [] },
+    blocked: blockersOf(drawn, sorted, conflicts, running),
+    sent: last ? { id: last.id, at: last.sent.at, bubbles: last.sent.bubbles.map(({ bubble, n }) => ({ bubble, n })) } : null,
+  };
+}
+
+const hasWords = (b) => [b.text, b.expected].some((t) => typeof t === 'string' && t.trim());
+
+/** 합본을 못 보내는 까닭 전부. 화면의 단추와 저장이 같은 것을 본다. 고르는 중인 말풍선은 까닭이 아니다. */
+function blockersOf(drawn, items, conflicts, running) {
+  const out = [], add = (why, text) => out.push({ why, text });
+  const meta = drawn?.meta, from = meta?.from ?? [], inside = items.filter((i) => from.some((f) => f.bubble === i.bubble.id)), todo = items.filter((i) => i.pick && !i.sent);
+  const tell = (why, list, text) => { if (list.length) add(why, '말풍선 ' + list.map((i) => i.no).join(' · ') + ' — ' + text); };
+  if (!drawn || !mergePage(drawn.id)) add('page', '합본이 아직 없어요 — 오케가 그려서 올리면 돼요');
+  if (drawn) {
+    if (Number.isNaN(Date.parse(meta.base?.at)) || !Object.keys(meta.base?.code ?? {}).length) add('base', '합본에 기준 시각이 없어요 — 합본을 다시 올려야 해요');
+    else if (Object.entries(meta.base.code).some(([app, sha]) => running[app] && !sameSha(String(sha), running[app]))) add('code', '합본을 그린 뒤 화면 코드가 바뀌었어요 — 합본을 다시 그려야 해요');
+    const changed = from.some((f) => { const i = inside.find((x) => x.bubble.id === f.bubble); return !i || i.pick?.n !== f.n || String(i.picked?.at ?? '') > String(meta.at); });
+    if (!from.length || changed || conflicts.some((c) => !c.sent && String(c.choice_at ?? '') > String(meta.at))) add('old', '합본을 그린 뒤 고른 것이 바뀌었어요 — 합본을 다시 그려야 해요');
+    tell('left', todo.filter((i) => !inside.includes(i)), '합본에 안 들어 있어요 — 합본을 다시 그려야 해요');
+    tell('words', inside.filter((i) => !hasWords(i.bubble)), '원문이 비어 있어요');
+  }
+  tell('stale', items.filter((i) => i.stale.length), '낡았어요 — 시안을 다시 보고 골라 주세요');
+  const ask = (why, test, text) => { const at = conflicts.flatMap((c, i) => (test(c) ? [i + 1] : [])); if (at.length) add(why, '부딪히는 곳 ' + at.join(' · ') + ' — ' + text); };
+  ask('answer', (c) => !c.choice, '아직 안 골랐어요');
+  ask('redraw', (c) => !c.sent && c.choice === 'both', '둘 다 살린 새 제안을 기다려요');
+  return out;
+}
+
+/** 보낸 묶음 — 구현하는 쪽이 이 파일 하나와 옆의 index.html 만 보면 되게 다 담는다. 모양 = plans/sim-flow2-contract.md 5절. */
+function bundleOf({ merge, items, conflicts }) {
+  const inside = items.filter((i) => merge.from.some((f) => f.bubble === i.bubble.id)), ids = new Set(inside.map((i) => i.bubble.id));
+  const now = conflicts.filter((c) => c.choice && c.sides.some((s) => ids.has(s.bubble))).map((c) => ({ app: c.app, testid: c.testid, screen: c.screen, overlap: c.overlap, choice: c.choice, at: c.choice_at, between: c.sides, asked: c.asked }));
+  // "둘 다 살려서"는 새 제안을 고르면 부딪힘이 사라진다. 그래도 Kyu 가 고른 답이라 같이 보낸다.
+  const both = openMerges().flatMap((m) => m.answers).filter((a) => a.choice === 'both' && a.between.every((s) => ids.has(s.bubble)) && !now.some((c) => spotOf(c) === spotOf(a)));
+  return {
+    id: merge.id, at: new Date().toISOString(), page: 'index.html', drawn_at: merge.at, base: merge.base,
+    bubbles: inside.map(({ bubble: b, no, picked: p }) => ({
+      bubble: b.id, no, n: p.n, title: p.title ?? null, at: b.at, kind: b.kind ?? null, text: b.text ?? '', expected: b.expected ?? null, where: b.where ?? null, targets: b.targets ?? b.testid ?? [],
+      added: repliesOf(b.id).filter((r) => r.verdict?.text).map((r) => ({ n: r.n, at: r.verdict.at, text: r.verdict.text })), // 응답에 ✕ 하며 더한 말
+      changes: p.changes, on_top_of: p.on_top_of ?? null, base: p.base ?? null,
+    })),
+    answers: [...now, ...both.map((a) => ({ ...a, redrawn: true }))],
+    waiting: items.filter((i) => !i.pick).map(({ bubble, no }) => ({ bubble: bubble.id, no })),
+  };
+}
+
+/** [이 합본으로 구현 보내기]. 묶음 = merges/<id>/sent.json. 하나라도 없거나 낡았으면 안 보내고 까닭을 돌려준다. 이미 보낸 것을 또 누르면 처음 것을 지킨다. */
+export function sendMerge({ id, running = {}, appId = null }) {
+  return changeChannel(`merge: 보냄 ${id}`, () => {
+    const rel = channelRel('merges', id, 'sent.json');
+    if (exists(id, 'sent.json')) return [rel];
+    const board = mergeBoard(running, appId);
+    if (board.merge && board.merge.id !== id) return { refuse: '그 사이 합본이 바뀌었어요 — 새 합본을 보고 보내 주세요' };
+    if (board.blocked.length) return { refuse: board.blocked.map((b) => b.text).join(' / ') };
+    fs.writeFileSync(channelFile('merges', id, 'sent.json'), JSON.stringify(bundleOf(board), null, 2));
+    return [rel];
+  });
 }
 
 /** 부딪히는 곳 하나의 답. side = 고른 쪽의 자리(0부터) 또는 'both'(둘 다 살려서 다시 그려줘). 다시 고르면 덮어쓴다 — 앞의 답은 채널의 git 기록에 남는다. */
@@ -126,6 +206,7 @@ export function saveAnswer({ asked, side, appId = null }) {
   return changeChannel('merge: 부딪히는 곳 답', () => {
     const c = mergeBoard({}, appId).conflicts.find((x) => x.asked === asked);
     if (!c) return { refuse: '그 사이 시안이 바뀌었어요 — 다시 보고 골라 주세요' };
+    if (c.sent) return { refuse: '이미 보낸 합본에 들어간 답이에요' };
     const choice = side === 'both' ? 'both' : c.sides[side] && { bubble: c.sides[side].bubble, n: c.sides[side].n };
     if (!choice) return { refuse: '없는 쪽이에요' };
     const now = new Date(), two = (v) => String(v).padStart(2, '0');

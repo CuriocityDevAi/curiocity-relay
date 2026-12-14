@@ -136,12 +136,21 @@ export const saveX = (id, data) => changeChannel(`verdict: ${id}`, () => {
 올린 제안을 고치면 `meta.json` 의 `at` 도 새로 적는다 — 보고 있던 Kyu 에게 "이 제안이 바뀌었어요"가 이것으로 뜬다.
 
 **합본** `merges/<id>/meta.json`: `{ "id", "at", "base": { "code", "at" }, "from": [{ "bubble", "n" }] }`
-`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } 또는 "both", "at", "between": [{ "bubble", "n", "at" }], "asked" }] }` · `sent.json`: `{ "at" }`
+`answers.json`: `{ "at", "answers": [{ "app", "testid", "choice": { "bubble", "n" } 또는 "both", "at", "between": [{ "bubble", "n", "at" }], "asked" }] }`
 - `choice` = `"both"` 는 "둘 다 살려서 다시 그려줘"다. 오케는 `between` 의 한 말풍선에 새 제안을 올리되 `--on-top-of` 로 다른 쪽을 밑에 깐다.
 - 답은 합본보다 먼저 온다: 아직 안 보낸 합본이 없으면 설계심이 번호 `MG-<날짜>-<시각>-<글자 넷>` 을 만든다. 오케는 합본을 그 번호로 올린다(`sim-reply.mjs merge --id`).
 - `asked` = 무엇을 보고 답했는지의 지문. 지금 고른 시안과 다르면 그 답은 없는 것이고 다시 묻는다. **답은 파일을 직접 읽지 말고 `store/merges.mjs` 의 `mergeBoard()` 로 읽는다** (D11).
 
-**부딪힘 · 낡음 (D10)** `mergeBoard({ <앱>: <지금 떠 있는 sha> }, ctx.appId)` → `{ items, conflicts }`. `appId` 를 빼면 부품 목록 없이 견주므로 물음이 달라진다. 저장하지 않고 매번 계산한다.
+**보낸 묶음 (D11)** `merges/<id>/sent.json` — Kyu 가 [이 합본으로 구현 보내기]를 누르면 생긴다. 커밋 글 = `merge: 보냄 <id>`. **구현하는 쪽은 이 파일과 옆의 `index.html`(합본) 둘만 보면 된다.**
+`{ "id", "at": 보낸 시각, "page": "index.html", "drawn_at", "base": { "code", "at": 기준 시각 }, "bubbles": [{ "bubble", "no", "n": 고른 제안, "title", "kind", "text": 원문, "expected", "where", "targets", "added": [{ "n", "at", "text" }], "changes", "on_top_of", "base" }], "answers": [{ "app", "testid", "screen", "overlap", "choice", "at", "between", "redrawn"? }], "waiting": [{ "bubble", "no" }] }`
+- `text` 는 Kyu 가 쓴 글자 그대로(저장할 때 가린 전화번호만 •)다. `added` = 응답에 ✕ 하며 더한 말. `waiting` = 고르는 중이라 **안 보낸** 말풍선 — 구현하지 않는다.
+- `answers` 가 비어 있으면 부딪힌 곳이 없었다는 뜻이다. `redrawn: true` = "둘 다 살려서"로 답했고 새 제안이 이미 그것을 품었다.
+- 못 보내는 까닭은 `mergeBoard().blocked` 의 `why`: `page` 합본 없음 · `words` 원문 없음 · `answer` 답 없음 · `base` 기준 시각 없음 · `stale` 낡은 시안 · `code` 합본을 그린 뒤 코드가 바뀜 · `old` 합본을 그린 뒤 고른 것이 바뀜 · `left` 고른 시안이 합본에 빠짐 · `redraw` 둘 다 살린 새 제안을 기다림. 화면과 서버가 같은 것을 본다.
+- 합본은 덮어쓸 수 없다. 다시 그리면 **새 번호로** 올린다 — 가장 나중에 올린 것이 보낼 차례이고 앞의 것은 밀려난다. 답은 어느 번호에 있든 읽힌다.
+- 보낸 시안은 `items[].sent` 가 붙고 낡음을 안 따진다(구현이 들어가면 코드가 바뀐다). 다음 합본에는 새로 고른 것만 넣으면 된다.
+- 합본은 `GET /sim/merges/<id>/?app=<레인>` 으로 시안처럼 가둬서 띄운다. 두 앱을 같이 바꾸면 `?app=` 을 보고 자기 자리만 그린다.
+
+**부딪힘 · 낡음 (D10)** `mergeBoard({ <앱>: <지금 떠 있는 sha> }, ctx.appId)` → `{ items, conflicts, merge, blocked, sent }`. `appId` 를 빼면 부품 목록 없이 견주므로 물음이 달라진다. 저장하지 않고 매번 계산한다.
 - 부딪힘의 까닭 = `conflicts[].overlap`: `same` 같은 부품(선택자 · 대소문자 · 한글 이름으로 적어도 · 화면이 달라도) · `inside` 하나가 다른 하나 안에 있음 · `screen` 한쪽이 같은 화면의 화면 전체 · `unsure` 같은 화면인데 안팎을 모름. 규칙 = `store/parts.mjs`. 화면 지도에는 따로 있어도 같이 보이는 화면은 앱의 `sim.config.json` `screens_together` 에 묶어 적고 같은 화면으로 본다 — 새 화면을 지도에 넣으면 여기에도 넣는다(안 넣으면 단위 시험이 빨강). **모르면 묻는다.**
 - 안팎은 말풍선의 `targets[].within`(짚은 부품의 바깥 testid 들)에서 안다. 두 부품 다 짚인 적이 있고 서로 밖이면 안 묻는다. 둘 다 목록에 없는 이름이면 그래도 묻는다.
 - `same` 은 시안 여럿을 한 번에, 나머지는 시안 둘씩 묻는다. 어느 시안이 무엇을 바꾸는지 = `sides[].parts`. `answers.json` 의 답에도 `overlap` · `between[].parts` 가 있다. `same` 이 아니면 `testid` 하나만 보고 쓰지 않는다 (D11). 한 제안이 다른 고른 제안을 `on_top_of` 로 밑에 깔았으면 이미 품고 있으므로 안 묻는다.
