@@ -91,7 +91,7 @@ test('답하고 → 합본이 오면 눌러보고 → 한 번에 보낸다. 고�
   await page.setViewportSize(wide);
 
   // 눌러보기 — 진짜 앱 위에 덮이고, 누른 것은 걷던 길에 안 들어간다
-  const steps = () => page.evaluate(() => state.trace?.length ?? state.steps?.length ?? 0), before = await steps();
+  const steps = () => page.evaluate(() => state.steps.length), before = await steps();
   await tid(box, 'mg-merged-try').click();
   await expect(panel).toHaveCount(0);
   await expect(tid(page, 'mg-band')).toContainText('합본을 보는 중 · 진짜 코드가 아니에요');
