@@ -168,7 +168,7 @@ function renderMerged() {
       ...mgTodo().filter((i) => !inside.includes(i)).map((i) => line(false, '말풍선 ' + i.no + ' · 합본에 아직 없음')),
       ...choosing.map((i) => line(false, '말풍선 ' + i.no + ' · 아직 고르는 중')),
     ]),
-    merge ? h('div', { class: 'mg-goes' }, [h('b', {}, '클로드 코드에 가는 것'), h('span', {}, '합본 시안 파일 1개 · 말풍선 원문 ' + inside.length + '개 · ' + (answered.length ? '부딪힌 곳에서 고른 답 ' + answered.length + '개' : '부딪힌 곳 없음') + ' · 기준 화면 시각 ' + (mgWhen(merge.base?.at) ?? '없음'))]) : null,
+    merge ? h('div', { class: 'mg-goes' }, [h('b', {}, '클로드 코드에 가는 것'), h('span', {}, '합본 시안 파일 1개 · 말풍선 원문 ' + inside.length + '개 · ' + (answered.length ? '부딪힌 곳에서 고른 답 ' + answered.length + '개' : conflicts.some((c) => !c.choice) ? '부딪힌 곳의 답은 아직' : '부딪힌 곳 없음') + ' · 기준 화면 시각 ' + (mgWhen(merge.base?.at) ?? '없음'))]) : null,
     blocked.length ? h('div', { class: 'mg-blocked', 'data-testid-mg-blocked': blocked.map((b) => b.why).join(' ') }, [h('b', {}, '아직 보낼 수 없어요'), ...blocked.map((b) => h('div', { class: 'pp-error' }, b.text))]) : null,
     h('div', { class: 'mg-acts' }, [
       h('button', { class: 'pp-btn pick', disabled: !mgReady() || !!mgUi.busy, 'data-testid-mg-send': '1', onClick: sendMerged }, '이 합본으로 구현 보내기'),
