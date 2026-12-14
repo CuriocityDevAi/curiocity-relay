@@ -49,3 +49,47 @@
 - 자동 머지 0건: 개발 환경 PR 중 R0 APPROVE + CI 초록인 것 없음(fork #336 은 ci ❌ 12-03 · #317 R0 없음 · relay #271 R0 판정 없음)
 - 보고만: ① storeport #588 은 제품 PR 이라 CI 재실행·머지는 메인 오케 몫(M0-1214-P 고침 뒤 다시 돌리면 됨) ② 지난 날 blocked claim 5건 주의 칸 잔존 — 메인 오케 정리
 - 참고: Actions/check-runs API 403 → CI 판정은 ci-summary 코멘트 · iMac 보고 · runner-status · state.json 으로 함
+
+## 오후 (16:41 WIB · 예약 작업)
+
+### 1차 출처 요약
+- claims: 오전 이후 새 claim = **M0-1214-P done 05:28Z** 1건뿐(→ m* 63) · started 미해결 0 · 새 blocked 0 · 그 뒤 4시간 허브 전부 쉼(큐 비어 있음)
+- runner-status all.json: at 09:41:21Z(브랜치 커밋 09:41:21Z · 신선) · v8.11.13 · pid 72716(오전과 같음 · 재시작 없음) · last_error null · git_state 깨끗 · mem 10.17/16GB normal · 스왑 2.05GB
+- err_tail: `status/ci/2026-12-14.jsonl` 되돌림 3회 더(05:05 · 05:10 · 05:52Z) — #5 증상 계속 · 06:48Z runner-status push 1회 "cannot lock ref" 거절(곧바로 다음 회차 성공 · 일시적 경합)
+- self-update: 04:53~05:23Z "보류 · busy=1"(M0-1214-P 작업 중이라 정상 보류) · events/runner-selfupdate-blocked 오늘 0 · alert 이슈 0
+- iMac ci-box: heartbeat 커밋 09:40:13Z health=ok · 7~8분 간격 끊김 없음
+- PR:
+  - storeport **#590**(M0-1214-P · head `930f358` · CI 파일 3개만 · ci-summary ✅ all green 05:08Z · heavy-cloud ⏭ iMac 배차) · **R0 리뷰 없음** · 리포트상 클라우드 실측(실행 49216154261) 결과 미검증
+  - storeport #588 · #584(제품) 변동 없음 · fork 새 PR 없음(#363 03:56Z 머지 뒤) · relay #271 · #290 · #293 · #305 · #306 변동 없음
+- 기본 브랜치·e2e: 직접 조회 403(미검증) · 실패 징후 없음
+
+### 원자료
+- state.json 커밋 09:41:15Z(신선) · claimsDoneToday 63 · pipelinePrompts [] · runnerAlerts claim_blocked 7 · ciAlerts [] · cloudData.realCount 0 · ci.today mac-heavy 2(성공률 0) · light 3 · cloud 0 · 러너 8대 online idle
+
+### 대조표
+| # | 항목 | 1차 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 0 | 0 | 일치 | — |
+| 2 | 허브별 상태 | 5허브 쉼 · 마지막 M0-1214-P 05:28Z | current 전부 null · m0 last 05:28Z | 일치 | — |
+| 3 | 오늘 완료 | m* 63 | 63 | 일치 | — |
+| 4 | 막힘 | 오늘 2 + 지난 날 5 | claim_blocked 7 | 일치 | 오전과 같음(정리는 메인 오케) |
+| 5 | 오늘 CI 잡 | #590 PR 체크 + M0-1214-P 클라우드 실측 등 오전보다 늘어남 | mac-heavy 2 · light 3(오전과 같은 숫자) | **불일치** | 오전 #5 와 같음 — jsonl 되돌림 · relay #271 보류 중 |
+| 6 | 클라우드 사용 | M0-1214-P 리포트: 오늘 배차 7 + 실측 1 = 8건 | cloud_today 0 · realCount 0 · $0 | **불일치** | #5 와 같은 원인 |
+| 7 | iMac heartbeat | 09:40:13Z ok | online | 일치 | — |
+| 8 | Air 러너 응답·버전 | 09:41:21Z · v8.11.13 | 09:41:21Z · v8.11.13 | 일치 | — |
+| 9 | 러너 경보 | last_error null · selfupdate 막힘 0 | blocked 7 만 | 일치 | — |
+| 10 | storeport PR CI | #590 초록 · #588 빨강 그대로(제품 · 재실행 전) | ciAlerts 없음 | 일치(경보 없는 게 맞음 · #588 은 머지 대기 아님) | — |
+| 11 | CI 러너 기계별 | iMac 4 online idle | 8대 online idle | 일치 | MBP 표기 4대는 Air 러너가 보는 GitHub 러너 목록 이름(옛 라벨) — 기능 영향 없음 |
+| 12 | 원자료 신선도 | state.json 26초 전 | — | 일치 | — |
+| 13 | 기본 브랜치·e2e | 실패 징후 없음(403 · 미검증) | 실패 표시 없음 | 일치 | — |
+
+일치 11 / 불일치 2
+
+### 말이 안 되는 조합
+- 클라우드가 오늘 8번 돌았는데(M0-1214-P 실측 기록) tower 는 0건 · $0 — 하루 클라우드 한도 판단을 tower 로 하면 틀림 (#6)
+
+### 자동 수리
+- 자동 발부 **R0-1214-U** (sonnet · storeport #590 리뷰): 오전 자동 발부한 고침(#590)이 CI 초록인데 R0 리뷰가 없음 → 규칙대로 리뷰 먼저. 핵심 확인 = 클라우드 실측 실행이 55분 안에 끝났는지(cancelled 면 CHANGES)
+- 자동 머지 0건: #590 은 R0 판정 뒤 다음 실행에서 머지 판단
+- 발부 안 함: #5·#6 = relay #271 진행 중(메인 오케 보류 그대로)
+- 보고만: storeport #588 은 #590 머지 뒤 CI 재실행 필요(제품 PR · 메인 오케 몫)
