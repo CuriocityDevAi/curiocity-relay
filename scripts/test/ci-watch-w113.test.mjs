@@ -6,7 +6,7 @@
 //   W5-off:    ci_runners 에 존재하지만 offline → OFF 표시 (? 아님)
 //   W5-norunner: ci_runners 에 없고 partial=false → OFF 표시
 //   W10-4lines: renderLayout — MBP M1 오늘 / iMAC M1 오늘 / 클라우드 오늘 / 전체 오늘 4줄
-//   W10-cloud-넘김: 클라우드 오늘 줄에 넘김 X/Y 포함
+//   W10-cloud: 클라우드 오늘 줄에 쓴 건수/한도 포함
 //   W10-전체-jobs: 전체 오늘 잡 = summaryJobs
 //   W10-일관성: 오늘 처리(잡) 행 클라우드 칸 == 클라우드 오늘 잡 값 (동일 집계 함수)
 //   W10-전체PR: 전체 PR ≤ MBP PR + iMAC PR + 클라우드 PR (중복 제거 원칙)
@@ -53,7 +53,7 @@ function makeLayoutData(overrides = {}) {
   return {
     allJson: makeAllJson(),
     runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } },
-    cloudData:   { realCount: 24, limit: 5, totalMin: 15, last3: [] },
+    cloudData:   { realCount: 24, quotaCount: 2, limit: 8, limitState: 'live', totalMin: 15, last3: [] },
     runnerAlerts: [],
     ciAlerts:    [],
     ciDimAlerts: [],
@@ -173,16 +173,16 @@ test('W10-iMAC줄: PR · PT · 잡 값 포함', () => {
   assert.ok(foundLine.includes('잡 57'), `잡 57 없음: "${foundLine}"`);
 });
 
-test('W10-cloud줄(M2-1126-S): PR · PT · 잡 · 넘김 폐지 표시 (cloud>0 → 위반 경고)', () => {
-  const lines = renderLayout(makeLayoutData({ cloudPR: 8, cloudPT: 6, cloudTodayCount: 3, cloudLimit: 5 }));
-  const foundLine = lines.map(l => stripAnsi(l)).find(l => l.includes('클라우드 오늘'));
-  assert.ok(foundLine, '클라우드 오늘 줄 없음');
+test('W10-cloud줄(M1-1215-A): PR · PT · 잡 · 쓴 건수/한도 표시 · 한도 안이면 경고 없음', () => {
+  const lines = renderLayout(makeLayoutData({ cloudPR: 8, cloudPT: 6 }));
+  const rawLine = lines.find(l => stripAnsi(l).includes('클라우드 오늘'));
+  assert.ok(rawLine, '클라우드 오늘 줄 없음');
+  const foundLine = stripAnsi(rawLine);
   assert.ok(foundLine.includes('PR 8'),  `PR 8 없음: "${foundLine}"`);
   assert.ok(foundLine.includes('PT 6'),  `PT 6 없음: "${foundLine}"`);
   assert.ok(foundLine.includes('잡 24'), `잡 24 없음: "${foundLine}"`);
-  // M2-1126-S: "넘김 X/Y" 는 폐지. cloud>0 이면 "넘김 폐지 위반" 경고.
-  assert.ok(/넘김\s*폐지/.test(foundLine), `넘김 폐지 라벨 없음: "${foundLine}"`);
-  assert.ok(foundLine.includes('위반'), `cloud>0 인데 위반 라벨 없음: "${foundLine}"`);
+  assert.ok(foundLine.includes('2/8건 heavy-cloud'), `센 것과 건수 없음: "${foundLine}"`);
+  assert.ok(!rawLine.includes('\x1b[31m'), `한도 안인데 빨강: "${rawLine.slice(0, 160)}"`);
 });
 
 test('W10-전체줄(v1.15): 세 줄 PR·PT·잡 단순 합 (summary* 는 고유 참고용)', () => {
@@ -200,33 +200,10 @@ test('W10-전체줄(v1.15): 세 줄 PR·PT·잡 단순 합 (summary* 는 고유 
     `(고유 PR 15) 참고 괄호 없음: "${foundLine}"`);
 });
 
-test('W10-넘김폐지위반(M2-1126-S): 클라우드 잡>0 → 빨강 위반 경고', () => {
-  // M2-1126-S 넘김 폐지: 한도 소진 개념 없음. 클라우드 잡이 생겼다는 것 자체가 위반.
-  const lines = renderLayout(makeLayoutData({
-    cloudData: { realCount: 3, limit: 5, totalMin: 2, last3: [] },
-    cloudTodayCount: 3, cloudLimit: 5,
-  }));
-  const rawLine = lines.find(l => stripAnsi(l).includes('클라우드 오늘'));
-  assert.ok(rawLine, '클라우드 오늘 줄 없음');
-  assert.ok(rawLine.includes('\x1b[31m'), `클라우드 잡>0 인데 빨강 없음: "${rawLine.slice(0, 160)}"`);
-  assert.ok(stripAnsi(rawLine).includes('위반'), `위반 라벨 없음`);
-});
-
-test('W10-정상(M2-1126-S): 클라우드 잡 0 → 녹색 "넘김 폐지"', () => {
-  const lines = renderLayout(makeLayoutData({
-    cloudData: { realCount: 0, limit: 5, totalMin: 0, last3: [] },
-    cloudTodayCount: 0, cloudLimit: 5,
-  }));
-  const rawLine = lines.find(l => stripAnsi(l).includes('클라우드 오늘'));
-  assert.ok(rawLine, '클라우드 오늘 줄 없음');
-  assert.ok(!rawLine.includes('\x1b[31m'), `클라우드 잡=0 인데 빨강 있음: "${rawLine.slice(0, 160)}"`);
-  assert.ok(/넘김\s*폐지/.test(stripAnsi(rawLine)), `넘김 폐지 라벨 없음`);
-});
-
 // ─── W10 일관성: 오늘 처리(잡) 클라우드 칸 == 클라우드 오늘 잡 값 ────────────
 
 test('W10-일관성: cloudData.realCount 가 오늘 처리(잡) 클라우드 칸과 클라우드 오늘 줄에 동일 등장', () => {
-  const data = makeLayoutData({ cloudData: { realCount: 24, limit: 5, totalMin: 15, last3: [] } });
+  const data = makeLayoutData({ cloudData: { realCount: 24, quotaCount: 2, limit: 8, limitState: 'live', totalMin: 15, last3: [] } });
   const lines = renderLayout(data);
   const text = stripAnsi(lines.join('\n'));
 
@@ -251,8 +228,8 @@ test('W10-전체PR(v1.15): 전체 PR = mbpPR + imacPR + cloudPR (단순 합 · K
 
 test('W10-no-duplicate: 오늘 완료 섹션 이후 단독 PR·PT·잡 줄 없음 (전체 오늘로 통합)', () => {
   const lines = renderLayout(makeLayoutData({ summaryPR: 15, summaryPT: 12, summaryJobs: 112 }));
-  const doneIdx = lines.findIndex(l => stripAnsi(l).includes('오늘 완료'));
-  assert.ok(doneIdx >= 0, '오늘 완료 섹션 없음');
+  const doneIdx = lines.findIndex(l => stripAnsi(l).includes('오늘 CI잡'));
+  assert.ok(doneIdx >= 0, '오늘 CI잡 섹션 없음');
 
   // 오늘 완료 이후 줄 중 "전체 오늘" 없이 단독으로 "PR 15 · PT 12 · 잡 112" 패턴 없어야 함
   const afterDone = lines.slice(doneIdx + 1).map(l => stripAnsi(l));
