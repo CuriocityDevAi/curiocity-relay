@@ -49,3 +49,52 @@
   2. 클라우드 실측에서 실패한 시험 1건 `loyalty/m2-1213-p-returning-customer.spec.ts`(기대 320 · 받은 값 null) — 흔들리는 시험인지 제품 결함인지 모름 → 메인 오케가 조사 일감 판단
   3. storeport #588 은 #590 머지 뒤 CI 다시 돌려야 함(제품 PR)
 - 참고: Actions/check-runs API 403 → CI 판정은 ci-summary 코멘트 · 리포트 · runner-status · state.json 으로 함
+
+## 오후 (16:41 WIB · 예약 작업)
+
+### 1차 출처 요약
+- claims(오늘 WIB): done 1 = **M1-1215-A**(started 04:45Z → done 05:01Z) · started 미해결 0 · 오늘 blocked 0 · 그 뒤 약 4시간 40분 허브 전부 쉼(큐 비어 있음)
+- runner-status all.json: at 09:41:28Z(신선) · v8.11.13 · pid 72716(오전과 같음) · last_error null · git_state 깨끗 · mem 8.02/16GB normal · 스왑 1.96GB
+- err_tail: 오전 이후 `status/ci/*.jsonl` 되돌림 새로 없음(CI 활동이 거의 없었음) · self-update 보류 1회(04:52Z · busy=1 · 정상)
+- events/runner-selfupdate-blocked-*: 오늘 0 · 열린 alert 이슈 0(relay · storeport)
+- iMac ci-box: heartbeat 커밋 09:38:21Z health=ok · 오전 이후 최대 간격 6.3분 · listener 4 · worker 0 · 메모리 여유 45% · 디스크 73GB · tailscale up · postgres alive
+- PR: 오늘 머지 0 · 새 PR 1
+  - relay **#307**(M1-1215-A · head `8d8a577b` · tower 5파일만 · 체크 3개 success · 리뷰 0) · w112 + w113 시험을 이 작업이 직접 돌림 → 28 통과 / 0 실패. 전체 시험 비교는 시간 초과로 미검증
+  - storeport #590(R0 APPROVE · CI 초록 · Kyu 확인 대기) · #588 · #584 · relay #271 · #290 · #293 · #305 · #306 · fork #336 · #317 변동 없음
+- 기본 브랜치: storeport main 12-14 00:55Z(#589) · fork master 12-14 03:56Z(#363) 그대로
+- 실서버 e2e: 이 작업의 기록으로 확인되는 마지막 성공 = 12-13 #360 → 공백 계속. storeport · fork 의 체크 API 는 403 이라 직접 확인은 미검증
+
+### 원자료
+- state.json 커밋 09:41:17Z(신선) · tower v1.55(main 과 같음) · pipelinePrompts [] · claimsDoneToday 1 · runnerAlerts claim_blocked 2 · ciAlerts [] · cloudLimit 5 · ciLogLeak true · GitHub 조회 ok
+
+### 대조표
+| # | 항목 | 1차 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 0 | 0 | 일치 | — |
+| 2 | 허브별 상태 | 5허브 쉼 · 마지막 M1-1215-A 05:01Z | current 전부 null · m1 05:01Z | 일치 | — |
+| 3 | 오늘 완료 | 1 | 1 | 일치 | — |
+| 4 | 막힘 | 오늘 0 · 최근 48시간 2(M2-1214-K · M3-1214-D · timeout 60m) | claim_blocked 2 | 일치 | 오전 4 → 48시간 지난 2건 빠짐 |
+| 5 | 오늘 CI 잡 | storeport · fork PR 활동 0(Actions 직접 조회 403) | 0 | 일치 | relay #307 의 체크 3개는 이 칸 집계 대상이 아님 |
+| 6 | 클라우드 규칙 · 한도 | CLOUD_DAILY_LIMIT=8 · 넘김 켜짐 | 화면 "넘김 폐지" · cloudLimit 5 | **불일치** | 진행 중 relay #307 (머지 전이라 그대로) |
+| 7 | iMac heartbeat | 09:38:21Z ok(3분) | online | 일치 | — |
+| 8 | Air 러너 응답·버전 | 09:41:28Z · v8.11.13 | ok · v8.11.13 · 1분 | 일치 | — |
+| 9 | 러너 경보 | last_error null · selfupdate 막힘 0 | blocked 2 만 | 일치 | — |
+| 10 | storeport PR CI | #590 초록 · #588 빨강(재실행 전) | ciAlerts 없음 | 일치 | 오전과 같은 기준 |
+| 11 | CI 러너 기계별 | iMac listener 4 · worker 0 | iMac 4대 online idle · MBP 4대 "꺼짐(정상)" | 일치 | — |
+| 12 | 원자료 신선도 | state.json 1분 내 | — | 일치 | — |
+| 13 | 기본 브랜치·e2e | 24시간+ 실행 공백 · 확인된 실패 없음 | 마지막 CI storeport 12-14 13:44Z(runner-watch) · fork 12-14 04:07Z ✓ | 일치 | 🔴 공백 자체는 따로 보고 |
+
+일치 12 / 불일치 1
+
+### 말이 안 되는 조합
+- 새로 생긴 것 없음
+
+### 자동 수리
+- 자동 발부 **R0-1215-A** (sonnet · relay #307 리뷰): 오전 자동 발부한 고침이 CI 초록인데 R0 리뷰가 없음 → 규칙대로 리뷰 먼저. 핵심 확인 = 한도 읽기가 실패해도 다른 화면 값이 깨지지 않는지
+- 자동 머지 0건: #307 은 R0 판정 뒤 다음 실행에서 판단 · storeport #590 은 클라우드 최악 비용이 오르므로(하루 $1.68 → $2.64) 오전과 같이 Kyu 확인 대기
+- 발부 안 함: relay #271 = 메인 오케가 "Kyu 가 Air 앞에 있을 때"로 보류
+- 보고만:
+  1. 🔴 실서버 e2e 공백 계속(실패 아님 · 돌 일이 없었음)
+  2. storeport #590 머지 여부(비용) = Kyu
+  3. 클라우드 실측에서 실패한 시험 1건 `loyalty/m2-1213-p-returning-customer.spec.ts` 조사 = 메인 오케
+  4. storeport #588 은 #590 머지 뒤 CI 재실행(제품 PR)
