@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 2 — 시안 1 + 은행 글자 배지</title>
+<style>
+/* 토큰 정의 — POS fork 0c9770f tailwind.config.js 의 시맨틱 토큰을 이름 그대로 옮긴 것.
+   아래 규칙들은 이 변수만 쓴다(raw 색 없음). */
+:root{
+  --surface:#FFFFFF; --surface-muted:#F2F2F0;
+  --ink:#0E1B18; --ink-muted:#6F6F6F; --ink-subtle:#B5B5B5; --ink-disabled:#C8C8C8;
+  --line:#E3E3E3; --selected:#3F3F3F; --on-selected:#FFFFFF; --on-ink:#FFFFFF;
+  --danger:#C62828; --info:#1D4ED8; --info-soft:#DBEAFE;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--surface);color:var(--ink);font-family:"Noto Sans",system-ui,sans-serif;font-weight:500}
+.note{margin:0;padding:10px 24px;background:var(--surface-muted);border-bottom:1px solid var(--line);font-size:13px;line-height:19px;color:var(--ink-muted)}
+.note b{color:var(--ink)}
+.note p{margin:0}
+.screen{padding:20px 24px 32px;max-width:1194px;margin:0 auto}
+.title{font-size:24px;line-height:40px;margin:0}
+.summary{font-size:14px;color:var(--ink-muted);margin:0 0 20px}
+.tabs{display:flex;gap:12px;margin-bottom:20px}
+.chip{flex:1;min-height:58px;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;
+  font:inherit;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0 8px}
+.chip.on{border-color:var(--selected);background:var(--selected);color:var(--on-selected);font-weight:600}
+.chip .check{display:none;width:18px;height:18px}
+.chip.on .check{display:inline-block}
+.panel{display:flex;flex-direction:column;gap:20px}
+.edc{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.muted{font-size:14px;color:var(--ink-muted)}
+.big{font-size:24px;line-height:40px}
+.xs{font-size:12px;color:var(--ink-subtle)}
+.row{display:flex;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.field.card{flex:2}.field.appr{flex:1}
+.box{border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:18px;letter-spacing:3px;color:var(--ink-subtle);
+  display:flex;gap:10px;align-items:center;min-height:52px;white-space:nowrap;overflow:hidden}
+.field.on .box{border-color:var(--ink)}
+.field.err .box{border-color:var(--danger)}
+.box .d{color:var(--ink)} .box .mask{color:var(--ink-muted);letter-spacing:2px}
+.err-t{font-size:12px;color:var(--danger)}
+.hint{font-size:12px;color:var(--ink-muted)}
+/* 발급 은행: 큰 표시(자동) 또는 버튼(모를 때 · 바꿀 때) */
+.bank{display:flex;flex-direction:column;gap:8px}
+.found{display:none;align-items:center;gap:16px;border:2px solid var(--selected);border-radius:12px;padding:12px 16px;cursor:pointer;min-height:72px}
+.found.show{display:flex}
+.found .name{font-size:28px;font-weight:700;line-height:36px}
+.found .why{font-size:12px;color:var(--info);background:var(--info-soft);border-radius:999px;padding:2px 10px}
+.found .why.manual{color:var(--ink-muted);background:var(--surface-muted)}
+.found .chg{margin-left:auto;font-size:14px;color:var(--ink-muted);border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--surface)}
+.banks{display:none;gap:12px}
+.banks.show{display:flex}
+.banks .chip{font-size:20px}
+.wait{font-size:14px;color:var(--ink-subtle);border:1px dashed var(--line);border-radius:12px;padding:16px;display:none}
+.wait.show{display:block}
+.unk{display:none;font-size:13px;color:var(--ink-muted)}
+.unk.show{display:block}
+/* 글자 배지(시안 2) — 로고 파일 대신 은행 이름 글자 */
+.logo{display:none;align-items:center;justify-content:center;border-radius:8px;background:var(--ink);color:var(--on-ink);font-weight:700;letter-spacing:0}
+body.badges .logo{display:inline-flex}
+.chip .logo{width:30px;height:30px;font-size:11px}
+.chip.on .logo{background:var(--on-selected);color:var(--selected)}
+.found .logo{width:52px;height:52px;font-size:16px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{height:56px;border:0;border-radius:16px;background:var(--surface-muted);color:var(--ink);font:inherit;font-size:24px;cursor:pointer}
+.confirm{min-height:58px;border:0;border-radius:12px;background:var(--surface-muted);color:var(--ink-disabled);font:inherit;font-size:18px;margin-top:8px}
+.confirm.ready{background:var(--ink);color:var(--on-ink)}
+.saved{font-size:12px;color:var(--ink-muted)}
+.saved code{color:var(--ink)}
+/* 상태 예시 3개 */
+.states{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+.states h2{font-size:16px;margin:0 0 4px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.st{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.st .cap{font-size:13px;color:var(--ink)}
+.st .cap span{color:var(--ink-muted)}
+.st .box{font-size:15px;padding:10px 12px;min-height:44px;letter-spacing:2px}
+.st .found{min-height:56px;padding:8px 12px}
+.st .found .name{font-size:22px}
+.st .found .chg{display:none}
+.st .banks{flex-wrap:wrap;gap:6px}
+.st .banks .chip{min-height:44px;font-size:14px;flex:1 1 30%}
+.st .chip .logo{width:22px;height:22px;font-size:9px}
+.st .found .logo{width:40px;height:40px;font-size:13px}
+/* iPad 세로(834): 큰 버튼 다섯 개 한 줄 그대로 · 상태 예시는 한 줄에 하나 */
+@media (max-width:900px){
+  .banks .chip{font-size:18px} .screen{padding:16px 20px 28px}
+  .grid{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body class="badges">
+<div class="note">
+<p><b>시안 2 · 시안 1 과 같은 칸 + 은행 글자 배지(로고 파일 대신)</b></p>
+<p><b>카드번호 전체를 받지 않는 이유:</b> 전체 번호를 받으면 매장 iPad · 우리 서버가 카드 보안 규정(PCI DSS) 대상이 되어 보안 심사 · 암호화 의무가 생긴다. 그래서 승인 전표에 찍힌 모양 그대로 <b>앞 6자리(또는 8자리) + 뒤 4자리</b>만 받는다 — 가운데 ••• 는 자동.</p>
+<p>캐셔는 전표 숫자를 <b>왼쪽부터 그대로</b> 앱 숫자패드로 누르면 된다(키보드 없음). 앞 6자리가 들어가는 순간 공개 BIN 목록(CC BY 4.0 · 239개)으로 발급 은행이 정해져 크게 보인다. 목록에 없으면 은행 버튼이 바로 뜬다. 자동으로 정해진 은행도 눌러서 바꿀 수 있다. 서버로 가는 값은 지금과 같다(<code>bank</code> · <code>card_last4</code>) — 앞자리는 은행 고르기에만 쓴다. 시안 1 과 다른 점은 은행 이름 앞 글자 배지뿐 — 로고 이미지는 저작권 때문에 넣지 않고, 브랜드 색도 토큰에 없어 흑백으로 그렸다.</p>
+</div>
+
+<div class="screen">
+  <p class="title">Payment</p>
+  <p class="summary">Order #12 · Rp 32,000 · Takeaway</p>
+
+  <div class="tabs" aria-label="Payment method">
+    <button class="chip">Cash</button>
+    <button class="chip on">Card</button>
+    <button class="chip">QRIS</button>
+  </div>
+
+  <div class="panel" id="live" data-testid="card-tender-panel">
+    <div class="edc" data-testid="card-edc-instructions">
+      <span class="muted">Charge on the EDC terminal</span>
+      <span class="big">Charge Rp 32,000 on the EDC terminal</span>
+      <span class="xs">Enter the card details after the terminal prints the approval slip.</span>
+    </div>
+    <div class="row">
+      <div class="field card" data-f="card" data-testid="card-number-field">
+        <span class="muted">Card number <span class="xs">first 6–8 + last 4, as on the slip</span></span>
+        <div class="box" data-testid="card-number-input"></div>
+        <span class="err-t" style="display:none">Enter first 6 + last 4 (or first 8 + last 4).</span>
+      </div>
+      <div class="field appr" data-f="appr" data-testid="card-approval-field">
+        <span class="muted">Approval code</span>
+        <div class="box" data-testid="card-approval-input">------</div>
+      </div>
+    </div>
+    <div class="bank" data-testid="card-bank">
+      <span class="muted">Issuing bank</span>
+      <div class="wait">Shows here after the first 6 digits.</div>
+      <div class="found" role="button" data-testid="card-bank-detected"><span class="logo"></span><span class="name"></span><span class="why"></span><span class="chg">Change</span></div>
+      <span class="unk">Not in the bank list — tap the bank.</span>
+      <div class="banks" role="radiogroup" aria-label="Issuing bank" data-testid="card-bank-options">
+        <button class="chip" role="radio" aria-checked="false" data-bank="BCA" data-testid="card-bank-option-bca"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BCA</span>BCA</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BNI" data-testid="card-bank-option-bni"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BNI</span>BNI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Mandiri" data-testid="card-bank-option-mandiri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">MDR</span>Mandiri</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BRI" data-testid="card-bank-option-bri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BRI</span>BRI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Others" data-testid="card-bank-option-others"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">•••</span>Others</button>
+      </div>
+      <span class="saved">서버로 가는 값 <code>bank = "<span class="saved-bank">—</span>"</code> · <code>card_last4 = "<span class="saved-last4">—</span>"</code> (지금 계약 그대로)</span>
+    </div>
+
+    <div class="pad" data-testid="card-numpad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <span></span><button>0</button><button>⌫</button>
+    </div>
+    <button class="confirm" data-testid="card-confirm">Confirm payment</button>
+  </div>
+
+  <div class="states" data-testid="states">
+    <h2>상태 예시 (같은 칸 · 세 가지 모습)</h2>
+    <p class="hint" style="margin:0 0 12px">앞자리는 공개 목록에 실제로 있는 번호 · 뒤 4자리는 가짜.</p>
+    <div class="grid">
+      <div class="st" id="st-auto" data-state="auto"><div class="cap">① 자동 인식됨 <span>— 455633 → BCA</span></div><div class="row">
+      <div class="field card" data-f="card" data-testid="card-number-field">
+        <span class="muted">Card number <span class="xs">first 6–8 + last 4, as on the slip</span></span>
+        <div class="box" data-testid="card-number-input"></div>
+        <span class="err-t" style="display:none">Enter first 6 + last 4 (or first 8 + last 4).</span>
+      </div>
+      <div class="field appr" data-f="appr" data-testid="card-approval-field">
+        <span class="muted">Approval code</span>
+        <div class="box" data-testid="card-approval-input">------</div>
+      </div>
+    </div>
+    <div class="bank" data-testid="card-bank">
+      <span class="muted">Issuing bank</span>
+      <div class="wait">Shows here after the first 6 digits.</div>
+      <div class="found" role="button" data-testid="card-bank-detected"><span class="logo"></span><span class="name"></span><span class="why"></span><span class="chg">Change</span></div>
+      <span class="unk">Not in the bank list — tap the bank.</span>
+      <div class="banks" role="radiogroup" aria-label="Issuing bank" data-testid="card-bank-options">
+        <button class="chip" role="radio" aria-checked="false" data-bank="BCA" data-testid="card-bank-option-bca"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BCA</span>BCA</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BNI" data-testid="card-bank-option-bni"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BNI</span>BNI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Mandiri" data-testid="card-bank-option-mandiri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">MDR</span>Mandiri</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BRI" data-testid="card-bank-option-bri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BRI</span>BRI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Others" data-testid="card-bank-option-others"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">•••</span>Others</button>
+      </div>
+      <span class="saved">서버로 가는 값 <code>bank = "<span class="saved-bank">—</span>"</code> · <code>card_last4 = "<span class="saved-last4">—</span>"</code> (지금 계약 그대로)</span>
+    </div>
+</div>
+      <div class="st" id="st-unknown" data-state="unknown"><div class="cap">② 목록에 없음 → 버튼 <span>— 421405 (다른 은행)</span></div><div class="row">
+      <div class="field card" data-f="card" data-testid="card-number-field">
+        <span class="muted">Card number <span class="xs">first 6–8 + last 4, as on the slip</span></span>
+        <div class="box" data-testid="card-number-input"></div>
+        <span class="err-t" style="display:none">Enter first 6 + last 4 (or first 8 + last 4).</span>
+      </div>
+      <div class="field appr" data-f="appr" data-testid="card-approval-field">
+        <span class="muted">Approval code</span>
+        <div class="box" data-testid="card-approval-input">------</div>
+      </div>
+    </div>
+    <div class="bank" data-testid="card-bank">
+      <span class="muted">Issuing bank</span>
+      <div class="wait">Shows here after the first 6 digits.</div>
+      <div class="found" role="button" data-testid="card-bank-detected"><span class="logo"></span><span class="name"></span><span class="why"></span><span class="chg">Change</span></div>
+      <span class="unk">Not in the bank list — tap the bank.</span>
+      <div class="banks" role="radiogroup" aria-label="Issuing bank" data-testid="card-bank-options">
+        <button class="chip" role="radio" aria-checked="false" data-bank="BCA" data-testid="card-bank-option-bca"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BCA</span>BCA</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BNI" data-testid="card-bank-option-bni"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BNI</span>BNI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Mandiri" data-testid="card-bank-option-mandiri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">MDR</span>Mandiri</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BRI" data-testid="card-bank-option-bri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BRI</span>BRI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Others" data-testid="card-bank-option-others"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">•••</span>Others</button>
+      </div>
+      <span class="saved">서버로 가는 값 <code>bank = "<span class="saved-bank">—</span>"</code> · <code>card_last4 = "<span class="saved-last4">—</span>"</code> (지금 계약 그대로)</span>
+    </div>
+</div>
+      <div class="st" id="st-changed" data-state="changed"><div class="cap">③ 캐셔가 바꿈 <span>— 자동 BNI → Mandiri</span></div><div class="row">
+      <div class="field card" data-f="card" data-testid="card-number-field">
+        <span class="muted">Card number <span class="xs">first 6–8 + last 4, as on the slip</span></span>
+        <div class="box" data-testid="card-number-input"></div>
+        <span class="err-t" style="display:none">Enter first 6 + last 4 (or first 8 + last 4).</span>
+      </div>
+      <div class="field appr" data-f="appr" data-testid="card-approval-field">
+        <span class="muted">Approval code</span>
+        <div class="box" data-testid="card-approval-input">------</div>
+      </div>
+    </div>
+    <div class="bank" data-testid="card-bank">
+      <span class="muted">Issuing bank</span>
+      <div class="wait">Shows here after the first 6 digits.</div>
+      <div class="found" role="button" data-testid="card-bank-detected"><span class="logo"></span><span class="name"></span><span class="why"></span><span class="chg">Change</span></div>
+      <span class="unk">Not in the bank list — tap the bank.</span>
+      <div class="banks" role="radiogroup" aria-label="Issuing bank" data-testid="card-bank-options">
+        <button class="chip" role="radio" aria-checked="false" data-bank="BCA" data-testid="card-bank-option-bca"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BCA</span>BCA</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BNI" data-testid="card-bank-option-bni"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BNI</span>BNI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Mandiri" data-testid="card-bank-option-mandiri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">MDR</span>Mandiri</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BRI" data-testid="card-bank-option-bri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">BRI</span>BRI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Others" data-testid="card-bank-option-others"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg><span class="logo">•••</span>Others</button>
+      </div>
+      <span class="saved">서버로 가는 값 <code>bank = "<span class="saved-bank">—</span>"</code> · <code>card_last4 = "<span class="saved-last4">—</span>"</code> (지금 계약 그대로)</span>
+    </div>
+</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 공개 BIN 목록에서 뽑은 4개 은행 앞 6자리(venelinkochev/bin-list-data + iannuttall/binlist-data · 둘 다 CC BY 4.0).
+// 앞자리만 있다(카드번호 아님). 운영 전 매입 은행 목록으로 다시 맞춘다.
+var BIN={"100264":"BCA","101104":"BNI","188860":"BCA","188880":"BCA","194634":"BNI","194684":"BNI","222938":"BNI","222945":"BNI","356280":"BCA","356510":"BRI","370136":"BNI","379565":"BCA","379991":"BNI","400376":"Mandiri","400378":"Mandiri","400385":"Mandiri","400479":"Mandiri","400481":"Mandiri","403423":"BNI","403547":"BNI","405577":"BRI","405651":"Mandiri","406482":"BRI","407357":"BRI","407662":"BNI","409766":"Mandiri","409873":"Mandiri","410504":"BNI","410505":"BNI","410506":"BNI","413718":"Mandiri","413719":"Mandiri","414931":"Mandiri","415016":"Mandiri","415017":"Mandiri","415018":"Mandiri","415030":"Mandiri","415031":"Mandiri","415032":"Mandiri","416230":"Mandiri","416231":"Mandiri","416232":"Mandiri","418154":"BRI","420183":"BNI","421057":"Mandiri","421195":"Mandiri","421197":"Mandiri","421313":"Mandiri","421440":"BNI","421441":"BNI","425945":"Mandiri","426097":"BNI","426098":"BNI","430427":"BRI","431657":"BCA","432803":"BRI","433683":"BRI","434075":"Mandiri","435965":"BRI","435972":"BRI","436502":"BRI","436583":"BNI","437527":"Mandiri","437528":"Mandiri","437529":"Mandiri","439059":"BNI","439062":"BNI","445076":"Mandiri","445377":"BCA","445855":"Mandiri","447242":"BCA","448731":"BNI","450183":"Mandiri","450184":"Mandiri","450185":"Mandiri","450679":"BNI","450702":"BNI","451249":"BNI","451348":"BCA","455632":"BCA","455633":"BCA","457512":"BNI","461662":"Mandiri","461663":"Mandiri","461699":"Mandiri","461700":"Mandiri","463199":"Mandiri","466573":"BNI","466574":"BNI","467840":"Mandiri","468740":"BRI","468748":"Mandiri","468749":"Mandiri","469151":"BCA","471293":"BNI","472646":"BCA","472647":"BCA","477377":"BCA","479929":"Mandiri","479930":"Mandiri","479931":"Mandiri","483545":"BCA","483795":"Mandiri","483796":"Mandiri","486682":"Mandiri","489594":"Mandiri","489764":"Mandiri","490283":"Mandiri","490284":"Mandiri","490821":"BNI","510055":"BNI","510142":"BNI","510458":"BRI","510472":"BNI","510663":"BNI","512003":"BCA","512676":"Mandiri","512724":"Mandiri","513458":"BCA","513718":"BNI","515291":"BCA","516919":"BNI","517643":"BNI","517678":"BNI","517863":"BNI","517885":"BNI","517892":"BNI","518446":"BNI","518646":"BNI","518679":"BNI","518828":"BRI","518856":"BRI","519730":"BNI","519893":"BNI","520111":"BNI","520358":"BCA","521083":"BNI","521983":"BNI","522028":"BNI","522184":"BRI","522505":"BNI","522615":"BNI","522787":"BNI","522990":"BCA","523026":"BNI","523239":"BNI","523456":"BNI","524069":"BNI","524125":"BNI","524325":"Mandiri","524327":"BNI","524390":"BNI","524495":"BNI","524511":"BNI","524559":"BNI","524609":"BNI","524638":"BRI","524654":"BRI","525744":"BNI","525748":"BNI","525916":"BNI","525992":"BNI","526051":"BCA","526415":"BNI","526417":"BNI","526422":"BNI","526423":"BNI","526426":"BNI","526427":"BNI","526428":"BNI","526431":"BNI","526434":"BNI","526436":"BNI","526442":"BNI","526443":"BNI","526458":"BNI","526461":"BNI","526463":"BNI","526466":"BNI","526472":"BNI","526473":"BNI","526475":"BNI","526476":"BNI","526477":"BNI","526482":"BNI","526496":"BNI","526497":"BNI","526499":"BNI","526921":"BNI","528721":"BNI","529343":"Mandiri","529609":"BNI","529721":"BNI","529734":"BNI","529737":"BNI","529756":"BNI","529806":"BNI","530456":"BCA","530795":"BCA","531571":"BNI","531857":"BNI","532525":"BNI","532659":"BRI","532668":"BNI","532727":"BNI","536021":"BNI","536184":"BNI","536279":"Mandiri","536756":"BNI","537176":"BNI","537793":"Mandiri","537847":"BNI","537941":"BCA","538116":"Mandiri","538833":"BNI","540465":"BNI","540559":"BCA","540912":"BCA","541322":"BCA","542640":"BNI","542643":"BCA","543248":"BCA","545528":"BCA","547143":"Mandiri","547582":"BRI","548415":"BNI","548988":"BNI","550001":"Mandiri","552002":"BRI","553479":"BRI","555596":"BCA","555602":"BNI","555730":"BNI","555859":"BNI","557338":"Mandiri","557577":"BNI","559730":"BNI","603298":"Mandiri","603494":"Mandiri"};
+var BANKS=['BCA','BNI','Mandiri','BRI','Others'];
+function lookup(d){if(d.length<6)return null;for(var n=Math.min(8,d.length);n>=6;n--){if(BIN[d.slice(0,n)])return BIN[d.slice(0,n)];}return '';}
+// 전표 숫자를 왼쪽부터: 10자리 = 앞 6 + 뒤 4 · 12자리 = 앞 8 + 뒤 4
+function split(d){var n=d.length;if(n<=6)return [d,''];if(n<=10)return [d.slice(0,6),d.slice(6)];if(n===11)return [d.slice(0,7),d.slice(7)];return [d.slice(0,8),d.slice(8)];}
+function Card(root){
+  var s={card:'',appr:'',active:'card',manual:null,open:false};
+  var q=function(sel){return root.querySelector(sel);};
+  function draw(){
+    var p=split(s.card),front=p[0],back=p[1],n=s.card.length;
+    var box=q('[data-testid="card-number-input"]');
+    box.innerHTML='';
+    var add=function(t,c){var e=document.createElement('span');e.className=c;e.textContent=t;box.appendChild(e);};
+    if(!n){add('Card number on the slip','');}
+    else{add(front+'-'.repeat(Math.max(0,6-front.length)),'d');add('••••••','mask');add(back?back+'-'.repeat(4-back.length):'----',back?'d':'');}
+    var bad=n>0&&n!==10&&n!==12&&s.active!=='card';
+    q('.field.card').classList.toggle('err',bad);q('.err-t').style.display=bad?'block':'none';
+    var a=q('[data-testid="card-approval-input"]');a.textContent=s.appr||'------';a.style.color=s.appr?'var(--ink)':'';
+    q('.field.card').classList.toggle('on',s.active==='card');q('.field.appr').classList.toggle('on',s.active==='appr');
+    var auto=lookup(s.card),bank=s.manual||auto||null;
+    var showFound=!!bank&&!s.open, showChips=n>=6&&(s.open||!bank);
+    q('.wait').classList.toggle('show',n<6&&!s.manual);
+    q('.found').classList.toggle('show',showFound);
+    q('.banks').classList.toggle('show',showChips);
+    q('.unk').classList.toggle('show',n>=6&&auto===''&&!s.manual);
+    if(bank){q('.found .name').textContent=bank;q('.found .logo').textContent=badge(bank);
+      var w=q('.found .why');w.textContent=s.manual?'Changed by cashier':'Auto · from card number';w.classList.toggle('manual',!!s.manual);}
+    root.querySelectorAll('.banks .chip').forEach(function(c){var on=c.dataset.bank===bank;c.classList.toggle('on',on);c.setAttribute('aria-checked',on?'true':'false');});
+    q('.saved-bank').textContent=bank||'—';q('.saved-last4').textContent=n===10||n===12?s.card.slice(-4):'—';
+    var c=root.querySelector('.confirm')||document.querySelector('#live .confirm');
+    if(root.id==='live')c.classList.toggle('ready',!!bank&&(n===10||n===12)&&s.appr.length===6);
+  }
+  function key(t){var f=s.active,max=f==='card'?12:6;
+    if(t==='⌫'){s[f]=s[f].slice(0,-1);if(f==='card'){s.manual=null;s.open=false;}}
+    else if(s[f].length<max){s[f]+=t;if(f==='card'){s.manual=null;s.open=false;}}
+    draw();}
+  root.querySelectorAll('.field').forEach(function(e){e.addEventListener('click',function(){s.active=e.dataset.f;draw();});});
+  root.querySelector('.found').addEventListener('click',function(){s.open=true;draw();});
+  root.querySelectorAll('.banks .chip').forEach(function(b){b.addEventListener('click',function(){s.manual=b.dataset.bank;s.open=false;draw();});});
+  return {s:s,draw:draw,key:key};
+}
+function badge(b){return b==='Mandiri'?'MDR':b==='Others'?'•••':b;}
+// 칸 모양 한 벌(실제 화면 · 상태 예시가 같이 씀)
+var live=Card(document.getElementById('live'));
+document.querySelectorAll('#live .pad button').forEach(function(k){k.addEventListener('click',function(){live.key(k.textContent);});});
+// 보이는 첫 상태: 전표에서 앞 6 + 뒤 4 를 넣어 BCA 가 자동으로 정해진 모습
+live.s.card='4556331234';live.s.active='appr';live.draw();
+var A=Card(document.getElementById('st-auto'));A.s.card='4556331234';A.s.active='';A.draw();
+var U=Card(document.getElementById('st-unknown'));U.s.card='4214055678';U.s.active='';U.draw();
+var C=Card(document.getElementById('st-changed'));C.s.card='4105054321';C.s.active='';C.s.manual='Mandiri';C.draw();
+</script>
+</body>
+</html>
