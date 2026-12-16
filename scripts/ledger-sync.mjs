@@ -22,7 +22,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { alertsMarkdown, checkPlan, healthOf, latestDoneMs, parseCond, readClaimsDir } from './ledger-check.mjs';
+import { createHash } from 'node:crypto';
+import { alertsMarkdown, checkPlan, healthOf, latestDoneMs, parseCond, planHealthOf, readClaimsDir } from './ledger-check.mjs';
 
 export const OWNER = 'CuriocityDevAi';
 export const REPO_ALIAS = { storeport: 'storeport', fork: 'agilo-medusa-pos-fork', relay: 'curiocity-relay' };
@@ -61,6 +62,8 @@ const short = (s, n = 60) => { const t = String(s || '').replace(/\s+/g, ' ').tr
 
 /**
  * 순수 함수 — 끝난 항목을 닫은 새 plan 과 닫은 목록.
+ * 🔴 checkPlan 오류가 있는 항목(id 없음 · 모르는 조건 · then 이 바르지 않음 · 중복 id …)은 건드리지 않는다 — 경고(health ·
+ *    ledger-alerts.md)로만 남는다. 오케가 main 에 바로 올린 원장은 PR 검사기를 거치지 않으므로 여기서 막는다(M0-1217-C blocker).
  * @returns {{ plan: object, closed: {list:string, id:string, title:string, conds:string[], advanced:boolean}[] }}
  */
 export function syncPlan(plan, facts, { nowIso }) {
@@ -68,19 +71,22 @@ export function syncPlan(plan, facts, { nowIso }) {
   const closed = [];
   const todo = Array.isArray(out.kyu_todo) ? out.kyu_todo : [];
   const held = Array.isArray(out.held) ? out.held : [];
+  const { bad } = checkPlan(plan);
   const doneTodo = new Set();
-  out.kyu_todo = todo.filter((t) => {
-    if (!isResolved(t, facts)) return true;
+  out.kyu_todo = todo.filter((t, i) => {
+    if (bad.kyu_todo.has(i) || !isResolved(t, facts)) return true;
     closed.push({ list: 'kyu_todo', id: t.id ?? null, title: t.title, conds: t.resolves_when, advanced: false });
     if (t.id) doneTodo.add(t.id);
     return false;
   });
-  out.held = held.flatMap((h) => {
+  out.held = held.flatMap((h, i) => {
+    if (bad.held.has(i)) return [h];
     const byRef = h?.ref && doneTodo.has(h.ref);
     if (!byRef && !isResolved(h, facts)) return [h];
     const conds = byRef ? [`ref:${h.ref}`] : h.resolves_when;
-    if (h.then && typeof h.then === 'object' && !byRef) {
+    if (h.then && typeof h.then === 'object') {
       const { then, ...rest } = h;
+      if (byRef) delete rest.ref; // 가리키던 Kyu 할 일은 끝났다 — 다음 단계는 자기 조건으로(M0-1217-C nit 3)
       closed.push({ list: 'held', id: h.id ?? null, title: h.title, conds, advanced: true });
       return [{ ...rest, ...then }];
     }
@@ -100,11 +106,16 @@ export function syncPlan(plan, facts, { nowIso }) {
   return { plan: out, closed };
 }
 
-/** plan + health → 새 plan · 경고 md. 같은 입력이면 같은 결과. */
+/** plan + health → 새 plan(health 칸 · stale_min 없음) · 경고 md(stale_min 포함). 같은 입력이면 같은 결과. */
 export function withHealth(plan, claims) {
   const res = checkPlan(plan, { latestDoneAtMs: latestDoneMs(claims) });
   const health = healthOf(res);
-  return { plan: { ...plan, health }, health, alerts: alertsMarkdown(health, { planUpdatedAt: plan.updated_at ?? null }) };
+  return { plan: { ...plan, health: planHealthOf(health) }, health, alerts: alertsMarkdown(health, { planUpdatedAt: plan.updated_at ?? null }) };
+}
+
+/** 지금 도는 이 스크립트의 sha256 앞 12자 — 옛 사본이 도는지 last.json 으로 알 수 있게(M0-1217-C nit 5). */
+export function scriptSha() {
+  try { return createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex').slice(0, 12); } catch { return null; }
 }
 
 // ── 사실 읽기 (IO) ─────────────────────────────────────────────────────────
@@ -126,8 +137,8 @@ export function realFacts({ workDir, ghBin = 'gh', channelDir = null, ensureChan
       }
       return prCache.get(key);
     },
-    claimDone(id) {
-      try { const c = JSON.parse(readFileSync(join(workDir, 'status/claims', `${id}.json`), 'utf8')); return c.state === 'done' || c.status === 'done'; } catch { return false; }
+    claimDone(id) { // state 만 본다(status 키는 무시 · M0-1217-C nit 4)
+      try { const c = JSON.parse(readFileSync(join(workDir, 'status/claims', `${id}.json`), 'utf8')); return c.state === 'done'; } catch { return false; }
     },
     channelPathApprovedAfter(iso) {
       const d = channel(); if (!d) return null;
@@ -191,7 +202,8 @@ export function runOnce(o) {
   const now = o.now ?? (() => new Date());
   const log = o.log ?? ((s) => console.log(`[${new Date().toISOString()}] ${s}`));
   mkdirSync(stateDir, { recursive: true });
-  const finish = (r) => { try { writeFileSync(join(stateDir, 'last.json'), `${JSON.stringify({ at: now().toISOString(), ...r }, null, 2)}\n`); } catch { /* 상태 파일은 덤 */ } return r; };
+  const sha = scriptSha();
+  const finish = (r) => { try { writeFileSync(join(stateDir, 'last.json'), `${JSON.stringify({ at: now().toISOString(), script: fileURLToPath(import.meta.url), script_sha: sha, ...r }, null, 2)}\n`); } catch { /* 상태 파일은 덤 */ } return r; };
 
   if (existsSync(join(stateDir, 'OFF'))) { log('OFF — 아무것도 안 함 (켜려면 ds sync on)'); return finish({ result: 'off' }); }
   const lock = takeLock(stateDir);
@@ -208,26 +220,28 @@ export function runOnce(o) {
       const facts = realFacts({ workDir, ghBin: o.ghBin ?? 'gh', ensureChannel: () => ensureClone(channelDir, channelRemote) });
       const nowIso = now().toISOString();
       const { plan: synced, closed } = syncPlan(before, facts, { nowIso });
-      const { plan: after, alerts } = withHealth(synced, readClaimsDir(join(workDir, 'status/claims')));
+      const { plan: withH, health, alerts } = withHealth(synced, readClaimsDir(join(workDir, 'status/claims')));
+      // 닫은 것이 없으면 plan.json 은 쓰지 않는다 — 경고(stale_min 포함)는 경고 파일에만(M0-1217-C nit 1)
+      const after = closed.length ? withH : before;
       for (const c of closed) log(`${c.advanced ? '다음 단계' : '닫음'}: ${c.id} ${short(c.title, 50)} ← ${c.conds.join(' · ')}`);
       if (o.dryRun) return finish({ result: 'dry-run', closed });
       const alertsPath = join(workDir, ALERTS_REL);
       const oldAlerts = existsSync(alertsPath) ? readFileSync(alertsPath, 'utf8') : null;
       const planChanged = JSON.stringify(after) !== JSON.stringify(before);
-      if (!planChanged && oldAlerts === alerts) { log(`변화 없음 · health ${after.health.ok ? 'ok' : `경고 ${after.health.mismatches.length}`}`); return finish({ result: 'no-change', closed: [] }); }
+      if (!planChanged && oldAlerts === alerts) { log(`변화 없음 · health ${health.ok ? 'ok' : `경고 ${health.mismatches.length}`}`); return finish({ result: 'no-change', closed: [] }); }
       if (planChanged) writeFileSync(planPath, `${JSON.stringify(after, null, indentOf(raw))}\n`);
       if (oldAlerts !== alerts) writeFileSync(alertsPath, alerts);
       git(workDir, ['add', PLAN_REL, ALERTS_REL]);
       const ids = closed.map((c) => c.id).filter(Boolean);
-      const msg = `ledger-sync: ${closed.length ? `${closed.length}개 닫음 (${ids.join(' ')})` : '닫은 것 없음'} · health ${after.health.ok ? 'ok' : `경고 ${after.health.mismatches.length}`}`;
+      const msg = `ledger-sync: ${closed.length ? `${closed.length}개 닫음 (${ids.join(' ')})` : '닫은 것 없음'} · health ${health.ok ? 'ok' : `경고 ${health.mismatches.length}`}`;
       git(workDir, ['-c', 'user.name=ledger-sync', '-c', 'user.email=ledger-sync@users.noreply.github.com', 'commit', '-q', '-m', msg]);
-      const sha = git(workDir, ['rev-parse', '--short', 'HEAD']).trim();
-      if (o.push === false) { log(`커밋 ${sha} (push 안 함) · ${msg}`); return finish({ result: 'committed', closed, commit: sha, tries }); }
+      const head = git(workDir, ['rev-parse', '--short', 'HEAD']).trim();
+      if (o.push === false) { log(`커밋 ${head} (push 안 함) · ${msg}`); return finish({ result: 'committed', closed, commit: head, tries }); }
       try {
         o.beforePush?.(tries); // 시험용: push 직전에 누가 main 을 앞지르는 상황 흉내
         git(workDir, ['push', '-q', 'origin', 'HEAD:main'], { timeout: 60_000 });
-        log(`push ${sha} · ${msg}`);
-        return finish({ result: 'committed', closed, commit: sha, tries });
+        log(`push ${head} · ${msg}`);
+        return finish({ result: 'committed', closed, commit: head, tries });
       } catch (e) {
         log(`push 실패(${tries}/${MAX_TRIES}) — 다시 받아 처음부터: ${short(e.stderr || e.message, 120)}`);
       }

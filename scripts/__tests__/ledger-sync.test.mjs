@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { runOnce, syncPlan, evalCond, isResolved, indentOf } from '../ledger-sync.mjs';
+import { runOnce, syncPlan, evalCond, isResolved, indentOf, realFacts } from '../ledger-sync.mjs';
+import { validatePlan } from '../watch/plan.mjs';
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const ID = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
@@ -66,6 +67,51 @@ describe('조건 판정 (순수)', () => {
     assert.equal(plan.updated_at, '2026-12-17T04:00:00.000Z');
     assert.equal(plan.basis.at, p.basis.at, 'basis.at 은 오케 손 기록 시각 그대로');
   });
+  it('H-09 (M0-1217-C blocker): then 에 resolves_when 이 없는 held 는 건드리지 않는다 — 두 회차 지나도 단계가 남음', () => {
+    const p = basePlan();
+    p.held[0].then = { wait_kind: 'free', after: '빈 허브' }; // 끝 조건 빠뜨림
+    const f = { ...facts, claimDone: (id) => id === 'M9-1217-Z' };
+    const r1 = syncPlan(p, f, { nowIso: '2026-12-17T04:00:00.000Z' });
+    assert.equal(r1.closed.some((c) => c.id === 'H-1217-01'), false, '1회차: 손대지 않음');
+    const r2 = syncPlan(r1.plan, f, { nowIso: '2026-12-17T04:10:00.000Z' });
+    const h1 = r2.plan.held.find((h) => h.id === 'H-1217-01');
+    assert.ok(h1, '2회차: 아직 남아 있음');
+    assert.deepEqual(h1.then, { wait_kind: 'free', after: '빈 허브' }, '다음 단계도 그대로');
+    assert.deepEqual(h1.resolves_when, ['claim:M9-1217-Z:done']);
+  });
+  it('검사 오류 항목(id 없음 · 모르는 조건 · 중복 id)은 조건이 맞아도 닫지 않는다', () => {
+    const p = basePlan();
+    delete p.kyu_todo[0].id; // id 없음 + 머지됨
+    p.held[0].resolves_when = ['claim:M9-1217-Z:done', '엉터리'];
+    p.kyu_todo.push({ id: 'K-1217-02', kind: '결정', title: '중복', req_ids: [], resolves_when: ['file-exists:x/y.md'] });
+    const f = { ...facts, claimDone: () => true, fileExists: () => true };
+    const { closed } = syncPlan(p, f, { nowIso: '2026-12-17T04:00:00.000Z' });
+    assert.deepEqual(closed, []);
+  });
+  it('nit 3: ref 로 닫히는 held 도 then 이 있으면 다음 단계로 (ref 는 뗀다)', () => {
+    const p = basePlan();
+    p.held[2].then = { wait_kind: 'oke', after: 'Kyu 실기 뒤 오케 정리', resolves_when: ['manual'] };
+    const { plan, closed } = syncPlan(p, facts, { nowIso: '2026-12-17T04:00:00.000Z' });
+    assert.deepEqual(closed.map((c) => [c.id, c.advanced]), [['K-1217-01', false], ['H-1217-03', true]]);
+    const h3 = plan.held.find((h) => h.id === 'H-1217-03');
+    assert.equal(h3.wait_kind, 'oke'); assert.equal(h3.ref, undefined); assert.deepEqual(h3.resolves_when, ['manual']);
+  });
+  it('nit 2: 닫은 뒤 plan 이 tower validatePlan 에서 changes 오류를 늘리지 않는다 (kind=close)', () => {
+    const { plan } = syncPlan(basePlan(), facts, { nowIso: '2026-12-17T04:00:00.000Z' });
+    assert.equal(plan.changes[0].kind, 'close');
+    assert.deepEqual(validatePlan(plan).filter((e) => e.startsWith('changes')), []);
+  });
+  it('nit 4: claim 은 state 만 본다 — state:started + status:done 은 닫지 않음', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-claim-'));
+    try {
+      fs.mkdirSync(path.join(d, 'status/claims'), { recursive: true });
+      fs.writeFileSync(path.join(d, 'status/claims/A1-0101-A.json'), JSON.stringify({ id: 'A1-0101-A', state: 'started', status: 'done' }));
+      fs.writeFileSync(path.join(d, 'status/claims/A1-0101-B.json'), JSON.stringify({ id: 'A1-0101-B', state: 'done' }));
+      const f = realFacts({ workDir: d });
+      assert.equal(f.claimDone('A1-0101-A'), false);
+      assert.equal(f.claimDone('A1-0101-B'), true);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
   it('들여쓰기는 원래 파일을 따른다', () => { assert.equal(indentOf('{\n "a": 1}'), 1); assert.equal(indentOf('{\n  "a": 1}'), 2); });
 });
 
@@ -106,11 +152,12 @@ describe('끝에서 끝까지 — 가짜 relay 사본', () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it('⓪ 처음 돌기: 닫을 것 없음 → health 칸 · 경고 파일만 한 번 커밋', () => {
+  it('⓪ 처음 돌기: 닫을 것 없음 → 경고 파일만 한 번 커밋 (plan.json 은 그대로)', () => {
+    const before = git(origin, 'rev-parse', 'main:ledger/plan.json');
     const r = runOnce(opts('0-처음'));
     assert.equal(r.result, 'committed');
     assert.deepEqual(r.closed, []);
-    assert.equal(typeof originPlan().health.ok, 'boolean');
+    assert.equal(git(origin, 'rev-parse', 'main:ledger/plan.json'), before);
     assert.match(git(origin, 'log', '-1', '--format=%s', 'main'), /^ledger-sync: 닫은 것 없음/);
   });
 
@@ -132,6 +179,19 @@ describe('끝에서 끝까지 — 가짜 relay 사본', () => {
     assert.equal(r.result, 'committed');
     assert.deepEqual(r.closed.map((c) => c.id), ['H-1217-01']);
     assert.deepEqual(originPlan().held.map((h) => h.id), ['H-1217-02']);
+  });
+
+  it('nit 1: 닫을 것 없이 claim done 만 2개 들어옴 → plan.json 커밋 0 (stale_min 은 경고 파일에만)', () => {
+    const planBlob = git(origin, 'rev-parse', 'main:ledger/plan.json');
+    const head0 = originHead();
+    seedPush('status/claims/M9-1217-X.json', JSON.stringify({ id: 'M9-1217-X', hub: 'm9', state: 'done', at: '2026-12-17T07:30:00.000Z' }), 'claim(m9): X done');
+    runOnce(opts('n1-a'));
+    seedPush('status/claims/M9-1217-Y.json', JSON.stringify({ id: 'M9-1217-Y', hub: 'm9', state: 'done', at: '2026-12-17T08:30:00.000Z' }), 'claim(m9): Y done');
+    runOnce(opts('n1-b'));
+    assert.equal(git(origin, 'rev-parse', 'main:ledger/plan.json'), planBlob, 'plan.json 블롭 그대로');
+    assert.equal(git(origin, 'log', '--format=%H', `${head0}..main`, '--', 'ledger/plan.json'), '', 'plan.json 을 바꾼 커밋 0');
+    assert.match(git(origin, 'show', 'main:ledger/ledger-alerts.md'), /손 기록 낡음: \d+분/);
+    assert.equal(originPlan().health?.stale_min, undefined, 'plan.json health 에 stale_min 없음');
   });
 
   it('③ 한 번 더 돌려도 커밋이 생기지 않음(멱등)', () => {

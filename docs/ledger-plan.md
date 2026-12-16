@@ -39,22 +39,25 @@ TOWER 의 "지금 내가 할 일"(kyu_todo)과 "Kyu 가 풀 것"(held 중 `wait_
 
 ## 닫힘 규칙 (ledger-sync)
 
-- `kyu_todo` 항목: 조건이 전부 충족되면 **목록에서 뺀다**(기존 `status` 칸은 사람 글이라 덮지 않는다). 그 id 를 `ref` 로 가리키는 held 도 같이 뺀다.
+- 🔴 **검사 오류 항목은 sync 가 건드리지 않는다** — id 없음 · 모르는 조건 · `then` 이 바르지 않음 · 중복 id · ref 없는 `wait_kind=kyu` 인 항목은 조건이 맞아도 닫지도 넘기지도 않고 `ledger/ledger-alerts.md` 경고로만 남긴다(오케가 main 에 바로 올린 원장은 PR 검사기를 거치지 않으므로 · M0-1217-C blocker).
+- `kyu_todo` 항목: 조건이 전부 충족되면 **목록에서 뺀다**(기존 `status` 칸은 사람 글이라 덮지 않는다). 그 id 를 `ref` 로 가리키는 held 도 같이 뺀다 — 그 held 에 `then` 이 있으면 빼지 않고 다음 단계로(`ref` 는 뗀다).
 - `held` 항목: `then` 이 있으면 다음 단계로 갈아 끼우고, 없으면 뺀다.
+- `claim:<ID>:done` 은 claim 파일의 `state` 만 본다(`status` 키는 무시).
 - 닫을 때마다 `changes` 맨 앞에 한 줄: `{ kind: "close", origin: "ledger-sync", item: "<id> 닫힘 — <제목> (조건 충족: …)" }`.
 - 무엇이든 닫으면 `updated_at` 을 지금으로. **`basis.at` 은 건드리지 않는다** — 오케 손 기록 시각이라 낡음 경고의 기준이다(기계가 올리면 "오케가 잊음"이 묻힌다).
+- **닫은 것이 없으면 plan.json 은 쓰지 않는다** — 경고가 바뀌었으면 `ledger/ledger-alerts.md` 만 커밋.
 - 결과가 같으면 커밋하지 않는다(멱등). 커밋 메시지 `ledger-sync: N개 닫음 (id …) · health …`. push 가 앞질러지면 다시 받아 처음부터 다시 계산(최대 3번) — 오케 손 기록을 덮지 않는다.
 - 작업은 전용 clone(`~/.hub-runner/ledger-sync/relay`)에서만. 러너 폴더는 건드리지 않는다.
 
 ## health 칸 · 경고 파일
 
-`plan.json` 맨 끝 `health`:
+`plan.json` 맨 끝 `health` (무엇이든 닫는 회차에만 갱신):
 
 ```json
-"health": { "ok": true, "stale_min": 12, "mismatches": [] }
+"health": { "ok": true, "mismatches": [] }
 ```
 
-- `stale_min` = 가장 최근 claim done 시각 − `basis.at`(분 · 음수면 0). **120분 넘으면 경고.**
+- `stale_min`(손 기록 낡음) = 가장 최근 claim done 시각 − `basis.at`(분 · 음수면 0) — **경고 파일에만** 쓴다(plan.json 에 두면 claim done 마다 plan.json 커밋이 생김). **120분 넘으면 경고.**
 - `mismatches` = 검사기 오류 + 경고 문장. 시각을 넣지 않아 입력이 같으면 같은 값(멱등).
 - 같은 내용을 `ledger/ledger-alerts.md` 에 사람이 읽을 글로.
 - TOWER 는 `health.ok=false` 면 경고 줄을 띄우면 된다(이번 일감에서 TOWER 쪽은 안 고침).
@@ -67,6 +70,7 @@ TOWER 의 "지금 내가 할 일"(kyu_todo)과 "Kyu 가 풀 것"(held 중 `wait_
 | kyu_todo · held 마다 `id` · 꼴 · 중복 없음 | 빨강 | 경고 |
 | `resolves_when` 있음 · 아는 꼴 · `manual` 단독 | 빨강 | 경고 |
 | held 에 `wait_kind=kyu` 가 kyu_todo 와 따로 있음(ref 없음 · ref 가 없는 id) | 빨강 | 경고 |
+| held `then` 이 바름(`resolves_when` 있음 · kyu 금지 · kyu+ref 면 `then.wait_kind` 필요) | 빨강 | 경고 |
 | 손 기록 낡음 > 120분 | 경고 | 경고 |
 
 로컬: `node scripts/ledger-check.mjs --mode pr` (종료코드 1 = 오류).
@@ -75,7 +79,7 @@ TOWER 의 "지금 내가 할 일"(kyu_todo)과 "Kyu 가 풀 것"(held 중 `wait_
 
 ```bash
 bash scripts/ledger-sync-install.sh --load   # 설치 + 시작 (머지 뒤 오케가 1번)
-ds sync status                               # 켜짐/꺼짐 · 마지막 회차 · 로그 끝
+ds sync status                               # 켜짐/꺼짐 · 마지막 회차(last.json 에 script_sha · 옛 사본이 도는지 확인) · 로그 끝
 ds sync off                                  # 끄기 = OFF 파일 ~/.hub-runner/ledger-sync/OFF (재부팅 뒤에도 꺼진 채)
 ds sync on                                   # 다시 켜기
 bash scripts/ledger-sync-install.sh --remove # launchd 에서 내리기

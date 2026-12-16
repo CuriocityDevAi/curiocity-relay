@@ -49,7 +49,7 @@ export function latestDoneMs(claims) {
   let best = null;
   for (const c of claims || []) {
     const t = Date.parse(c?.at);
-    if ((c?.state === 'done' || c?.status === 'done') && Number.isFinite(t) && (best == null || t > best)) best = t;
+    if (c?.state === 'done' && Number.isFinite(t) && (best == null || t > best)) best = t;
   }
   return best;
 }
@@ -63,18 +63,21 @@ export function readClaimsDir(dir) {
 
 /**
  * 검사 (순수 함수).
- * @returns {{ errors: string[], warnings: string[], stale_min: number|null }}
+ * bad = 오류가 하나라도 있는 항목의 자리(목록별 index) — ledger-sync 는 이 항목을 건드리지 않는다(경고만).
+ * @returns {{ errors: string[], warnings: string[], stale_min: number|null, bad: { kyu_todo: Set<number>, held: Set<number> } }}
  */
 export function checkPlan(plan, { latestDoneAtMs = null } = {}) {
   const errors = [];
   const warnings = [];
-  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return { errors: ['plan.json 이 객체가 아님'], warnings, stale_min: null };
+  const bad = { kyu_todo: new Set(), held: new Set() };
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return { errors: ['plan.json 이 객체가 아님'], warnings, stale_min: null, bad };
   const todo = Array.isArray(plan.kyu_todo) ? plan.kyu_todo : (errors.push('kyu_todo: 배열 필요'), []);
   const held = Array.isArray(plan.held) ? plan.held : (errors.push('held: 배열 필요'), []);
   const seen = new Map();
   const todoIds = new Set(todo.map((t) => t?.id).filter(Boolean));
   const each = (list, name, prefix) => list.forEach((x, i) => {
     const where = `${name}[${i}]${x?.id ? ` ${x.id}` : ''}`;
+    const n0 = errors.length;
     if (!x?.id) errors.push(`${where}: id 없음 (예 ${prefix}-1217-01)`);
     else if (!ID_FORMAT.test(x.id) || x.id[0] !== prefix) errors.push(`${where}: id 꼴은 ${prefix}-MMDD-NN`);
     if (x?.id) { if (seen.has(x.id)) errors.push(`${where}: id 중복 (${seen.get(x.id)} 와 같음)`); else seen.set(x.id, `${name}[${i}]`); }
@@ -89,15 +92,19 @@ export function checkPlan(plan, { latestDoneAtMs = null } = {}) {
       if (name !== 'held') errors.push(`${where}: then 은 held 에만`);
       else if (!t || typeof t !== 'object' || !Array.isArray(t.resolves_when) || !t.resolves_when.length || t.resolves_when.some((c) => !parseCond(c))) errors.push(`${where}: then.resolves_when 이 바르지 않음`);
       else if (t.wait_kind === 'kyu') errors.push(`${where}: then.wait_kind=kyu 금지 — Kyu 할 일은 kyu_todo 에`);
+      else if (x?.wait_kind === 'kyu' && !t.wait_kind) errors.push(`${where}: then.wait_kind 필요 — 없으면 다음 단계가 wait_kind=kyu 로 남음`);
     }
+    if (errors.length > n0) bad[name].add(i);
   });
   each(todo, 'kyu_todo', 'K');
   each(held, 'held', 'H');
   held.forEach((h, i) => {
     if (h?.wait_kind !== 'kyu') return;
     const where = `held[${i}]${h?.id ? ` ${h.id}` : ''}`;
+    const n0 = errors.length;
     if (!h.ref) errors.push(`${where}: wait_kind=kyu 가 held 에 따로 있음 — kyu_todo 로 옮기거나 ref 로 kyu_todo id 를 가리킬 것`);
     else if (!todoIds.has(h.ref)) errors.push(`${where}: ref ${h.ref} 가 kyu_todo 에 없음`);
+    if (errors.length > n0) bad.held.add(i);
   });
   let stale_min = null;
   const handAt = Date.parse(plan.basis?.at ?? plan.updated_at);
@@ -105,14 +112,23 @@ export function checkPlan(plan, { latestDoneAtMs = null } = {}) {
     stale_min = Math.max(0, Math.round((latestDoneAtMs - handAt) / 60_000));
     if (stale_min > STALE_LIMIT_MIN) warnings.push(`오케 손 기록(basis.at)이 가장 최근 claim done 보다 ${stale_min}분 낡음 (한도 ${STALE_LIMIT_MIN}분)`);
   } else if (!Number.isFinite(handAt)) warnings.push('basis.at · updated_at 이 없어 낡음을 잴 수 없음');
-  return { errors, warnings, stale_min };
+  // 중복 id 는 앞 항목에도 표시(둘 중 어느 쪽이 맞는지 기계는 모른다 → 둘 다 손대지 않음)
+  const idCount = new Map();
+  for (const x of [...todo, ...held]) if (x?.id) idCount.set(x.id, (idCount.get(x.id) ?? 0) + 1);
+  for (const [name, list] of [['kyu_todo', todo], ['held', held]]) list.forEach((x, i) => { if (idCount.get(x?.id) > 1) bad[name].add(i); });
+  return { errors, warnings, stale_min, bad };
 }
 
-/** plan.health 칸 (tower 가 읽음). 입력이 같으면 결과도 같다(시각 없음 → 멱등). */
+/**
+ * health (tower 가 읽음). 입력이 같으면 결과도 같다(시각 없음 → 멱등).
+ * stale_min 은 경고 파일에만 쓴다 — plan.json 에 넣으면 claim done 마다 plan.json 이 바뀐다(M0-1217-C nit 1).
+ */
 export function healthOf(res) {
   const mismatches = [...res.errors, ...res.warnings];
   return { ok: mismatches.length === 0, stale_min: res.stale_min, mismatches };
 }
+/** plan.json 에 넣는 health — stale_min 을 뺀다. */
+export const planHealthOf = ({ ok, mismatches }) => ({ ok, mismatches });
 
 /** ledger/ledger-alerts.md 본문 (결정적). */
 export function alertsMarkdown(health, { planUpdatedAt = null } = {}) {

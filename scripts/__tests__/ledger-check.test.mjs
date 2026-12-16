@@ -55,6 +55,18 @@ describe('checkPlan', () => {
     assert.equal(stale.stale_min, 121); assert.match(stale.warnings[0], /121분 낡음/); assert.deepEqual(stale.errors, []);
     assert.equal(checkPlan(plan(), { latestDoneAtMs: at(-5) }).stale_min, 0);
   });
+  it('bad = 오류 있는 항목 자리 (ledger-sync 가 건드리지 않을 것) · 중복 id 는 양쪽 다', () => {
+    const r = checkPlan(plan({
+      kyu_todo: [todo('K-1217-01'), todo(undefined), todo('K-1217-03', ['엉터리']), todo('K-1217-01')],
+      held: [held('H-1217-01'), held('H-1217-02', ['manual'], { then: { wait_kind: 'free' } }), held('H-1217-03', ['manual'], { wait_kind: 'kyu', ref: 'K-1217-01', then: { resolves_when: ['manual'] } })],
+    }));
+    assert.deepEqual([...r.bad.kyu_todo].sort(), [0, 1, 2, 3]);
+    assert.deepEqual([...r.bad.held].sort(), [1, 2]);
+    assert.match(r.errors.join('\n'), /then.wait_kind 필요/);
+  });
+  it('latestDoneMs 는 state 만 본다 (status:done 무시)', () => {
+    assert.equal(latestDoneMs([{ state: 'started', status: 'done', at: '2026-12-17T09:00:00Z' }]), null);
+  });
   it('latestDoneMs 는 done 만 · 시각 없는 것은 무시', () => {
     assert.equal(latestDoneMs([{ state: 'done', at: '2026-12-17T01:00:00Z' }, { state: 'started', at: '2026-12-17T09:00:00Z' }, { state: 'done' }]), Date.parse('2026-12-17T01:00:00Z'));
   });
