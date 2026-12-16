@@ -201,6 +201,7 @@ import {
 import { shouldRecoverStartedClaim } from './lib/recovery.mjs';
 import { readAlertBeat } from './lib/alert-beat.mjs';
 import { waitForLandingAwake } from './lib/land-detect-v2.mjs';
+import { killJobProcessGroups } from './lib/job-procs.mjs';
 import { decideCloseAction, PANE_CLOSE_MAX_ATTEMPTS } from './lib/pane-close.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
 import { loadDeviceConfig, resolveHubs, applyDeviceConfig, claimDevice, parseQueueDevice, statusBranchFor } from './lib/device-config.mjs';
@@ -1831,6 +1832,30 @@ export function resolveItemModel(queueText, hubCfg, globalCfg) {
 //   (1) 파일 hub 필드가 호출 hub 와 일치해야 함 (파일명 신뢰 금지).
 //   (2) sp_port/sim_port 가 SIM_PROCS_PROTECTED_PORTS(8094/8095) 면 skip.
 //   (3) pid 가 살아있을 때만 kill — alive 체크 후 TERM → 2s 대기 → KILL.
+// M2-1217-A (b): 일감 종료 뒤 정리 한 곳.
+export async function cleanupAfterJobEnd({ hub, id, timedOut = false, log = () => {}, simOpts = {}, jobOpts = null }) {
+  try {
+    await cleanupSimProcsAsync(hub, { log, ...simOpts });
+  } catch (e) {
+    log(`sim-procs 정리 실패: ${(e.message || '').slice(0, 120)}`);
+  }
+  // M2-1217-A (b): 끊김(60분 상한) 때는 그 일감이 띄운 실행기까지 프로세스 그룹 단위로 끈다.
+  //   종전에는 pane 에 Ctrl-C 만 보내고 sim-procs 기록 pid 만 정리해, run.sh · 재생기 ·
+  //   화면 서버 같은 고아가 살아 남아 다음 일감의 포트를 막았다(handoff-20261214 7절).
+  let jobProcs = null;
+  if (timedOut && id) {
+    try {
+      jobProcs = await killJobProcessGroups({ hub, id, ...(jobOpts || {}) });
+      if (jobProcs.groups.length || jobProcs.skipped.length) {
+        log(`끊김 정리 · ${id} · 그룹 ${jobProcs.groups.length}개(${jobProcs.groups.join(',')}) · pid ${jobProcs.pids.length}개 · TERM ${jobProcs.term.length} · KILL ${jobProcs.kill.length} · 건너뜀 ${jobProcs.skipped.length}`);
+      }
+    } catch (e) {
+      log(`끊김 정리 실패: ${(e.message || '').slice(0, 120)}`);
+    }
+  }
+  return { jobProcs };
+}
+
 export async function cleanupSimProcsAsync(hub, opts = {}) {
   const dir = opts.dir || SIM_PROCS_DIR;
   const log = typeof opts.log === 'function' ? opts.log : () => {};
@@ -4553,6 +4578,8 @@ async function spawnClaudeForItem(item, cwd, config) {
     ...(item.hubCfg?.env || {}), // M2-1212-I: 기기 설정의 허브별 환경 변수
     HUB_RUNNER_HUB: item.hub,
     HUB_RUNNER_SIM_PROCS_DIR: SIM_PROCS_DIR,
+    // M2-1217-A (b): 일감 표시 — 끊김 때 이 일감의 후손 프로세스를 찾는 열쇠(lib/job-procs.mjs).
+    HUB_RUNNER_JOB: item.id,
   };
   const displayRaw = item.hubCfg?.display || config.display;
   const display = normalizeDisplay(displayRaw);
@@ -5519,11 +5546,7 @@ async function tick(hubs) {
 
         // M1-1207-J (v8.11.4): 허브 프롬프트 종료(done/blocked/timeout 전부) 때 그 허브
         // 기록만 읽어 설계심/storeport 프로세스 정리. 다른 허브·Kyu 포트는 가드로 skip.
-        try {
-          await cleanupSimProcsAsync(hub, { log: (m) => log(hub, m) });
-        } catch (e) {
-          log(hub, `sim-procs 정리 실패: ${(e.message || '').slice(0, 120)}`);
-        }
+        await cleanupAfterJobEnd({ hub, id: item.id, timedOut: !!result.timedOut, log: (m) => log(hub, m) });
 
         safePull();
         const logFile = join(RUNNER_HOME, hub, `${item.id}.log`);
