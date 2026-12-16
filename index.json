@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-16T09:43:58.926Z",
+  "built_at": "2026-12-16T20:06:40.874Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-16T09:43:58.492Z"
+      "fetched_at": "2026-12-16T20:06:40.370Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-16T09:43:58.641Z"
+      "fetched_at": "2026-12-16T20:06:40.546Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6264,6 +6264,7 @@
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261127000001.ts",
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261129000001.ts",
                 "apps/commerce-core/src/modules/register_session/migrations/Migration20261213000001.ts",
+                "apps/commerce-core/src/modules/register_session/migrations/Migration20261213000002.ts",
                 "apps/commerce-core/src/modules/register_session/lifecycle.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/order-snapshot.unit.spec.ts",
                 "apps/commerce-core/src/modules/register_session/__tests__/m0-1129-k-payment-locked.unit.spec.ts",
@@ -6323,15 +6324,18 @@
             {
               "id": "customer-display-customer-flow",
               "name": "손님화면↔POS 동기화 계약 (M0-1125-R · CD ↔ POS sync)",
-              "summary": "CD ↔ POS 동기화 계약 §1~§3 서버 구현. 손님 진행 상태 9종(none/entering/first_visit/confirming/confirmed/skipped/unconfirmed) · 결제 단계 5종(building/tendering/paid/failed/cancelled) · tender(remaining·qr_string) · receipt(#437 full) 을 snapshot DTO 에 싣는다. 9종 행동(start_entry·submit_phone·continue_first_visit·change_number·confirm·skip·confirm_timeout·link_phone·reset) 을 POST /customer-display/customer-flow (CD) · POST /admin/pos/customer-flow (POS) 에서 접수 → 전이표(lib/customer-flow/transitions.ts) 로 허용/거부 판정 → 거부시 200 {ok:false, reason:'invalid_transition'}. 적립 규칙(§3): paid AND confirmed 일 때 1회 적립(멱등 order_id) · 둘 중 나중 이벤트에서 처리 · 실패/취소/미확인은 적립 없음. 적립 subscriber 는 customer_flow_state='confirmed' 만 통과(기존 customer_id 가드 뒤에 가드 추가). PB1 라벨: display-config 가 `pb1_pct > 0` 이면 라벨 \"PB1\" + rate=pb1_pct 로 승격(실제 적용 세율과 동일 소스) — CD 하드코딩 fallback \"11%\" 미노출. 정본 curiocity-relay/plans/cd-sync-contract-20261125.md. M2-1212-J (R093) — 적립 꺼짐(브랜드 공통)이면 번호 흐름을 여는 요청을 `loyalty_disabled` 로 거절(customer-flow · phone-entry · ask-phone-on-display · link-phone · 번호 입력 PATCH)하고 닫는 요청(cancel_entry · reset · skip)과 캐셔 직접 연결은 유지. 입력 도중 꺼지면 응답의 state 는 none. M3-1213-Q — 손님 화면에서 떠난 주문(hasLeftCustomerDisplay)에 번호를 붙이려면 10분 안이라도 매니저 PIN 필수(403 manager_pin_required). 그렇게 쌓인 포인트는 snapshots/active 응답의 late_points_notice(가린 번호 · 포인트 · 잔액)로 손님 화면에 10초 보이고, 화면이 그린 뒤 POST /customer-display/late-notices/:id/shown 으로 알린다. 보이지 못하면 order.metadata.late_points_notice.shown_at = null.",
+              "summary": "CD ↔ POS 동기화 계약 §1~§3 서버 구현. 손님 진행 상태 9종(none/entering/first_visit/confirming/confirmed/skipped/unconfirmed) · 결제 단계 5종(building/tendering/paid/failed/cancelled) · tender(remaining·qr_string) · receipt(#437 full) 을 snapshot DTO 에 싣는다. 9종 행동(start_entry·submit_phone·continue_first_visit·change_number·confirm·skip·confirm_timeout·link_phone·reset) 을 POST /customer-display/customer-flow (CD) · POST /admin/pos/customer-flow (POS) 에서 접수 → 전이표(lib/customer-flow/transitions.ts) 로 허용/거부 판정 → 거부시 200 {ok:false, reason:'invalid_transition'}. 적립 규칙(§3): paid AND confirmed 일 때 1회 적립(멱등 order_id) · 둘 중 나중 이벤트에서 처리 · 실패/취소/미확인은 적립 없음. 적립 subscriber 는 customer_flow_state='confirmed' 만 통과(기존 customer_id 가드 뒤에 가드 추가). PB1 라벨: display-config 가 `pb1_pct > 0` 이면 라벨 \"PB1\" + rate=pb1_pct 로 승격(실제 적용 세율과 동일 소스) — CD 하드코딩 fallback \"11%\" 미노출. 정본 curiocity-relay/plans/cd-sync-contract-20261125.md. M2-1212-J (R093) — 적립 꺼짐(브랜드 공통)이면 번호 흐름을 여는 요청을 `loyalty_disabled` 로 거절(customer-flow · phone-entry · ask-phone-on-display · link-phone · 번호 입력 PATCH)하고 닫는 요청(cancel_entry · reset · skip)과 캐셔 직접 연결은 유지. 입력 도중 꺼지면 응답의 state 는 none. M3-1213-Q — 손님 화면에서 떠난 주문(hasLeftCustomerDisplay)에 번호를 붙이려면 10분 안이라도 매니저 PIN 필수(403 manager_pin_required). 그렇게 쌓인 포인트는 snapshots/active 응답의 late_points_notice(가린 번호 · 포인트 · 잔액)로 손님 화면에 10초 보이고, 화면이 그린 뒤 POST /customer-display/late-notices/:id/shown 으로 알린다. 보이지 못하면 order.metadata.late_points_notice.shown_at = null. M0-1214-B — 결제된 주문이 화면을 떠나면 order_snapshot.left_display_at 에 적고 지우지 않는다. 다시 띄워도 번호 연결에 PIN 필수. PIN 판정은 lib/customer-flow/link-pin.ts 하나. M2-1214-K — Kyu 2026-12-14 06:27 규칙: ① 화면에 아직 안 뜬 주문에 바로 붙이면 PIN ② PIN 으로 쌓은 포인트를 옮기면 PIN ③ 나눠 내는 중에는 이미 받은 포인트를 옮길 때만 PIN(떠 있고 떠난 적 없으면 없음) ④ 화면에 못 뜬 주문도 Hand over 하면 떠난 것. 잔금이 남은 예약 주문은 다시 열면 화면에 다시 뜨고(upsertSnapshotForRegister 의 reopen_left), 떠 있는 동안 첫 번호는 10분 · 날짜와 상관없이 PIN 없음(이미 쌓인 포인트를 옮기면 PIN). M2-1214-O — 손님 화면 기록이 없는 주문(계산대 번호 없이 결제 · 계산대를 닫은 동안 결제)은 매장에 짝지어진 손님 화면이 있으면(hasCustomerDisplay · 주문을 만든 뒤 짝을 끊은 것 포함) 아직 안 뜬 주문으로 보아 ① 처럼 PIN, 없는 매장은 전과 같다.",
               "files": [
                 "apps/commerce-core/src/lib/customer-flow/transitions.ts",
                 "apps/commerce-core/src/lib/customer-flow/orchestrator.ts",
                 "apps/commerce-core/src/lib/customer-flow/attached-customer.ts",
                 "apps/commerce-core/src/lib/customer-flow/settle-attached.ts",
                 "apps/commerce-core/src/lib/customer-flow/late-points-notice.ts",
+                "apps/commerce-core/src/lib/customer-flow/link-pin.ts",
+                "apps/commerce-core/src/lib/customer-flow/__tests__/link-pin-sequences.unit.spec.ts",
                 "apps/commerce-core/src/api/customer-display/late-notices/[id]/shown/route.ts",
                 "apps/commerce-core/integration-tests/loyalty/m3-1213-q-left-display-pin.spec.ts",
+                "apps/commerce-core/integration-tests/loyalty/m0-1213-ah-reopened-pin.spec.ts",
                 "apps/customer-display/src/components/cd-sync/LatePointsNotice.tsx",
                 "apps/commerce-core/src/lib/customer-flow/__tests__/transitions.unit.spec.ts",
                 "apps/commerce-core/src/lib/customer-flow/__tests__/orchestrator.unit.spec.ts",
@@ -7021,7 +7025,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-16T09:43:58.925Z"
+      "fetched_at": "2026-12-16T20:06:40.874Z"
     }
   ],
   "rollup": {
