@@ -1,10 +1,10 @@
 {
-  "ts": "2026-12-16T16:49:22Z",
+  "ts": "2026-12-16T16:54:53Z",
   "uptime": {
-    "uptime_secs": 525456,
-    "load_1": 1.52,
-    "load_5": 1.95,
-    "load_15": 1.63
+    "uptime_secs": 525787,
+    "load_1": 1.08,
+    "load_5": 1.43,
+    "load_15": 1.48
   },
   "memory": {
     "free_pct": 47,
@@ -25,14 +25,14 @@
     "current": []
   },
   "github": {
-    "latency_ms": 113,
+    "latency_ms": 125,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 74.1,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
