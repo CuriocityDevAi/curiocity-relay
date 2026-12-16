@@ -68,6 +68,21 @@ export function isCountableJob(record) {
   return true;
 }
 
+/** M1-1215-A: 하루 한도에 세는 잡 — storeport route-heavy.sh 규칙 (heavy-cloud · 건너뜀 제외 · 러너를 못 받고 취소된 것 제외). */
+export function isQuotaJob(r) {
+  return r.job === 'heavy-cloud' && r.conclusion !== 'skipped' && (r.conclusion !== 'cancelled' || !!r.runner_name);
+}
+
+/** M1-1215-A: 클라우드 `쓴 건수/한도` 글자. 빨강은 한도를 넘었을 때만. */
+export function fmtCloudQuota(cd) {
+  const used = cd?.quotaCount ?? cd?.realCount ?? 0;
+  const limit = cd?.limit ?? null;
+  if (limit == null) return { text: `${used}건(한도 모름)`, over: false };
+  const mark = cd.limitState === 'last' ? '(한도는 지난 값)' : '';
+  const over = used > limit;
+  return { text: over ? `⚠ ${used}/${limit}건 한도 넘음${mark}` : `${used}/${limit}건${mark}`, over };
+}
+
 /**
  * v1.15: 집계 일관성 자가검사 — "조용히 틀린 숫자 금지" (Kyu 신뢰 회복 조건).
  * 위반 1건당 사람이 읽을 수 있는 메시지 1줄 반환. 위반 없으면 [].
@@ -186,7 +201,7 @@ function fmtQueueRow(label, queueItems) {
  */
 export function renderCompact(data) {
   const { allJson, runState, cloudData, runnerAlerts, ciAlerts, ciDimAlerts,
-          timeStr, fullMode, todayStats, cloudTodayCount, cloudLimit, lastCiByRepo,
+          timeStr, fullMode, todayStats, lastCiByRepo,
           countdownSec, hubReportStatus } = data;
   const W = 100;
   const hr = '─'.repeat(W - 1);
@@ -277,14 +292,9 @@ export function renderCompact(data) {
   }
   lines.push(hr);
 
-  const cd = cloudData || { realCount: 0, limit: 5, totalMin: 0, last3: [] };
-  // M2-1126-S: 넘김 폐지 — 클라우드 잡 수는 정상이면 0. 0 아니면 "몰래 생긴 잡" 빨간 경고.
-  if (cd.realCount === 0) {
-    lines.push(`  ${col('cloud 잡 오늘', C.bold)}  ${col('0건 · 넘김 폐지 (zero-cloud)', C.green)}`);
-  } else {
-    lines.push(`  ${col('cloud 잡 오늘', C.bold)}  ${col(`⚠ ${cd.realCount}건 — 몰래 생긴 클라우드 잡 (zero-cloud 위반)`, C.red, C.bold)}`);
-    lines.push(`    ${col('총', C.red)} ${cd.totalMin.toFixed(1)}분  (넘김 폐지 이후 클라우드 러너 사용 시 위반)`);
-  }
+  const cd = cloudData || { realCount: 0, quotaCount: 0, limit: null, totalMin: 0, last3: [] };
+  const quota = fmtCloudQuota(cd);
+  lines.push(`  ${col('cloud 잡 오늘', C.bold)}  ${quota.over ? col(quota.text, C.red, C.bold) : quota.text} heavy-cloud`);
   if (cd.last3 && cd.last3.length) {
     for (const j of cd.last3.slice(0, 3)) {
       const res = j.conclusion === 'success' ? col('✓', C.green) : j.conclusion === 'skipped' ? col('-', C.dim) : col('✗', C.red);
@@ -312,11 +322,6 @@ export function renderCompact(data) {
       const sc = typeof cl.success_rate === 'number' && cl.success_rate < 70 ? C.red
         : typeof cl.success_rate === 'number' && cl.success_rate < 90 ? C.yellow : '';
       lines.push(`  ${'cloud(경로포함)'.padEnd(14)}  ${String(cl.jobs).padStart(3)}잡  실행${ar}분  ${sc}성공${sr}%${C.reset}`);
-    }
-    // M2-1126-S: 넘김 폐지 — "넘기기 한도" 표시 제거. 클라우드 >0 이면 위의 cd.realCount 블록이 경고를 띄움.
-    if (cloudTodayCount !== null && cloudTodayCount > 0) {
-      const costStr = todayStats.cloud_cost_est_usd != null ? `  $${todayStats.cloud_cost_est_usd.toFixed(2)}` : '';
-      lines.push(`  ${col('클라우드 잡 (넘김 폐지)', C.red, C.bold)}  ${col(`⚠ ${cloudTodayCount}건${costStr} — 과금 대상 (GitHub Settings → Billing → Actions 지출 한도 $0 권장)`, C.red)}`);
     }
     lines.push(hr);
   }
@@ -878,7 +883,7 @@ export function renderCiTodayLines(data) {
     }
   }
 
-  const cd = cloudData || { realCount: 0, limit: 5, totalMin: 0, last3: [] };
+  const cd = cloudData || { realCount: 0, quotaCount: 0, limit: null, totalMin: 0, last3: [] };
 
   // v1.15: 4줄 — MBP / iMAC / 클라우드 / 전체. 전체 = **세 줄 단순 합** (Kyu 확정).
   // 중복 제거 고유 수는 쓰지 않음 (summaryPR/PT/Jobs 는 참고용 "고유 N" 괄호로만 노출).
@@ -908,14 +913,12 @@ export function renderCiTodayLines(data) {
     lines.push(fmtRow('MBP M1 오늘', mbpPRv, mbpPTv, mbpJobs));
     lines.push(fmtRow('iMAC M1 오늘', imacPRv, imacPTv, imacJobs));
 
-    // M2-1126-S: 넘김 폐지 — "넘김 X/Y" 제거. 잡 0 이 정상, >0 이면 빨강 경고.
-    const cloudAbnormal = cloudJobs > 0;
+    // M1-1215-A: 한도에 세는 것은 heavy-cloud 만 — 뒤의 PR·PT·잡은 클라우드 전체.
     const cloudLabel = padEndWidth('클라우드 오늘', LBL_W);
-    const cloudTail = cloudAbnormal
-      ? col(` ⚠ 넘김 폐지 위반 (${cloudJobs}잡 발생)`, C.red, C.bold)
-      : col(` · 넘김 폐지`, C.green);
+    const q = fmtCloudQuota(cd);
     lines.push(
-      col(`  ${cloudLabel}  PR ${cloudPRv} · PT ${cloudPTv} · 잡 ${cloudJobs}`, C.dim) + cloudTail,
+      col(`  ${cloudLabel}  `, C.dim) + (q.over ? col(q.text, C.red, C.bold) : q.text)
+      + col(` heavy-cloud · PR ${cloudPRv} · PT ${cloudPTv} · 잡 ${cloudJobs}`, C.dim),
     );
 
     // 전체 오늘 — 세 줄 합. (고유 N) 은 회색 참고 표기 (옵션).

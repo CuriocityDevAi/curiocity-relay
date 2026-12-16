@@ -441,17 +441,26 @@ test('[넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 
 test('1440×900: QRIS 한 바퀴를 걸어도 타임라인 카드 위·아래가 안 잘리고 안쪽 스크롤도 없다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await toConfirm(page);
-  const boxes = await page.locator('.tl-lane').evaluateAll((lanes) => lanes.flatMap((lane) => {
+  const measure = (order) => page.locator('.tl-lane').evaluateAll((lanes, no) => lanes.flatMap((lane) => {
+    // 주문 번호는 DB 에 쌓인 주문 수에 따라 달라진다 — 글자만 바꿔 긴 번호도 잰다
+    if (no) for (const el of lane.querySelectorAll('.tl-change')) el.textContent = el.textContent.replace(/#\d+/, '#' + no);
     const view = lane.querySelector('.tl-boxes').getBoundingClientRect();
     return [...lane.querySelectorAll('.tl-box')].map((el) => {
       const r = el.getBoundingClientRect();
       const rows = el.querySelector('.tl-box-rows');
-      return { name: el.querySelector('.tl-box-name').textContent, above: view.top - r.top, below: r.bottom - view.bottom, hidden: rows.scrollHeight - rows.clientHeight };
+      return { no, text: el.textContent, name: el.querySelector('.tl-box-name').textContent, above: view.top - r.top, below: r.bottom - view.bottom, hidden: rows.scrollHeight - rows.clientHeight };
     });
-  }));
+  }), order);
+  const boxes = await measure(null);
   await shot(page, 'impl-timeline-1440x900');
   expect(boxes.length).toBeGreaterThanOrEqual(4);
-  expect(boxes.filter((b) => b.above > 0 || b.below > 0 || b.hidden > 1)).toEqual([]);
+  const cut = (list) => list.filter((b) => b.above > 0 || b.below > 0 || b.hidden > 1);
+  expect(cut(boxes)).toEqual([]);
+  for (const no of ['2', '42', '888']) {
+    const long = await measure(no);
+    expect(long.some((b) => b.text.includes('#' + no))).toBe(true);
+    expect(cut(long)).toEqual([]);
+  }
 });
 
 // ─────────────── M3-1212-G: 상태 표 — {경로 상태 6} × {동작 9} (PR #259 리뷰 R0-1212-P) ───────────────

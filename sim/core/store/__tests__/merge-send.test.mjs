@@ -201,8 +201,10 @@ describe('합본 눌러보기', () => {
   it('시안과 똑같이 가둔다 — 규칙이 proposal.mjs 와 달라지면 빨강', async () => {
     await ready();
     for (const last of ['', 'page']) {
-      assert.equal(await ask('GET', `/sim/proposals/${A}/2/${last}`, { query: { app: 'left' } }), null);
-      const want = JSON.stringify(page.headers).replaceAll(`/sim/proposals/${A}/2/`, '/X/');
+      // #306(M3-1214-L) 뒤로 시안은 레인을 주소에 둔다(<레인>/page) · 합본은 아직 ?app 방식 — 그 한 칸만 맞춰 비교한다.
+      // 합본도 레인을 주소로 옮기면(M2-1216-A nit 1) 아래 두 replaceAll 의 '/left' 를 지운다.
+      assert.equal(await ask('GET', `/sim/proposals/${A}/2/${last && `left/${last}`}`, { query: { app: 'left' } }), null);
+      const want = JSON.stringify(page.headers).replaceAll(`/sim/proposals/${A}/2/left/`, '/X/').replaceAll(`/sim/proposals/${A}/2/`, '/X/');
       assert.equal(await ask('GET', `/sim/merges/${ID}/${last}`, { query: { app: 'left' } }), null);
       assert.equal(JSON.stringify(page.headers).replaceAll(`/sim/merges/${ID}/`, '/X/'), want);
     }

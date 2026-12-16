@@ -39,8 +39,8 @@ function closeProposal() {
   if (!state.sel.length && !state.draft.trim()) resetDraft();
   render();
 }
-// 옛 "변경 건" 탭(D9 가 없앤다)이 화면을 바꾸면 이쪽이 비킨다.
-const ppTab = () => JSON.stringify([state.changeView, state.propVer]);
+// 앱 화면이 다른 빌드로 바뀌면 이쪽이 비킨다.
+const ppTab = () => state.propVer;
 
 // 시안 위에서 고른 대상에는 어느 제안인지 적는다 — 진짜 화면의 부품과 섞이지 않게.
 function tagPicked() {

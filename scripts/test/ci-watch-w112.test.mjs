@@ -5,19 +5,26 @@
 //   W2보완-2: isMarkerJob — 'markers-and-forbidden' 는 마커
 //   W2보완-3: isCountableJob — changes-filter/markers-and-forbidden 는 카운트 제외
 //   W10-1: renderLayout — '클라우드 오늘' 줄 등장 (폭 100)
-//   W10-2: renderLayout — PR N · PT M · 잡 K · 넘김 X/Y 형태 (폭 100)
+//   W10-2: renderLayout — 쓴 건수/한도 · PR · PT · 잡 (폭 100)
 //   W10-3: renderLayout — 동일 형태 (폭 140)
-//   W10-4: renderLayout — 넘김 소진(overflowUsed >= limit) → 빨강 코드 포함
-//   W10-5: renderLayout — 넘김 미소진 → 빨강 코드 없음
+//   M1-1215-A 칸: 0건 · 2/8 · 8/8 · 9/8(빨강) · 한도 못 읽음(지난 값 / 모름)
+//   M1-1215-A 값: 세는 잡 규칙 · 한도 응답 읽기 · 마지막 값 + extra
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   isMarkerJob,
   isCountableJob,
   renderLayout,
+  renderCompact,
 } from '../watch/ci-watch-render.mjs';
+import * as render from '../watch/ci-watch-render.mjs';
+import * as facts from '../watch/export-facts.mjs';
 import { stripAnsi } from '../watch/text-width.mjs';
 
 // ─── 공통 헬퍼 ───────────────────────────────────────────────────────────────
@@ -41,7 +48,7 @@ function makeLayoutData(overrides = {}) {
   return {
     allJson,
     runState: { heavy: { inProgress: [], queued: [] }, light: { inProgress: [], queued: [] } },
-    cloudData:   { realCount: 18, limit: 5, totalMin: 12, last3: [] },
+    cloudData:   { realCount: 18, quotaCount: 2, limit: 8, limitState: 'live', totalMin: 12, last3: [] },
     runnerAlerts: [],
     ciAlerts:    [],
     ciDimAlerts: [],
@@ -49,7 +56,7 @@ function makeLayoutData(overrides = {}) {
     fullMode:    false,
     todayStats:  null,
     cloudTodayCount: 3,
-    cloudLimit:  5,
+    cloudLimit:  8,
     lastCiByRepo: [],
     countdownSec: 30,
     hubReportStatus: {},
@@ -96,16 +103,16 @@ test('W10-1: renderLayout — "클라우드 오늘" 줄 등장 (폭 100)', () =>
     `클라우드 오늘 줄 미등장\n...${text.slice(-600)}`);
 });
 
-// ─── W10-2 (M2-1126-S): PR · PT · 잡 · 넘김 폐지 형태 (폭 100) ──────────────
+// ─── W10-2 (M1-1215-A): 쓴 건수/한도 · PR · PT · 잡 (폭 100) ────────────────
 
-test('W10-2 (M2-1126-S): renderLayout — PR 3 · PT 4 · 잡 18 · 넘김 폐지 라벨 (폭 100)', () => {
+test('W10-2 (M1-1215-A): renderLayout — PR 3 · PT 4 · 잡 18 · 2/8건 (폭 100)', () => {
   const lines = renderLayout(makeLayoutData({ terminalWidth: 100, cloudPR: 3, cloudPT: 4 }));
   const foundLine = lines.map(l => stripAnsi(l)).find(l => l.includes('클라우드 오늘'));
   assert.ok(foundLine, '클라우드 오늘 줄 없음');
   assert.ok(foundLine.includes('PR 3'),  `PR 3 없음: "${foundLine}"`);
   assert.ok(foundLine.includes('PT 4'),  `PT 4 없음: "${foundLine}"`);
   assert.ok(foundLine.includes('잡 18'), `잡 18 없음: "${foundLine}"`);
-  assert.ok(/넘김\s*폐지/.test(foundLine), `넘김 폐지 라벨 없음: "${foundLine}"`);
+  assert.ok(foundLine.includes('2/8건'), `2/8건 없음: "${foundLine}"`);
 });
 
 // ─── W10-3: 동일 형태 폭 140 ─────────────────────────────────────────────────
@@ -118,39 +125,65 @@ test('W10-3: renderLayout — 클라우드 오늘 줄 등장 (폭 140)', () => {
     `PR/PT/잡 없음 (폭 140): "${foundLine}"`);
 });
 
-// ─── W10-4 (M2-1126-S): 클라우드 잡>0 → 빨강 위반 ─────────────────────────
+// ─── M1-1215-A: 한도 칸 ─────────────────────────────────────────────────────
 
-test('W10-4 (M2-1126-S): 클라우드 잡>0 → 빨강 위반 경고', () => {
-  // 넘김 폐지: 한도 소진 개념 없음. 클라우드 잡이 생겼다는 것 자체가 위반.
-  const lines = renderLayout(makeLayoutData({
-    cloudData: { realCount: 3, limit: 5, totalMin: 2, last3: [] },
-    cloudTodayCount: 3,
-    cloudLimit: 5,
-    cloudPR: 2,
-    cloudPT: 3,
-  }));
-  const rawLine = lines.find(l => stripAnsi(l).includes('클라우드 오늘'));
-  assert.ok(rawLine, '클라우드 오늘 줄 없음');
-  assert.ok(rawLine.includes('\x1b[31m'),
-    `클라우드 잡>0 인데 빨강 코드 없음: "${rawLine.slice(0, 160)}"`);
-  assert.ok(stripAnsi(rawLine).includes('위반'),
-    `위반 라벨 없음: "${stripAnsi(rawLine)}"`);
+const OLD_WORDS = /넘김|zero-cloud|위반|지출 한도/;
+const CELLS = [
+  { name: '0건',                 used: 0, limit: 8,    state: 'live',    want: '0/8건',          red: false },
+  { name: '한도 안 (2/8)',       used: 2, limit: 8,    state: 'live',    want: '2/8건',          red: false },
+  { name: '한도와 같음 (8/8)',   used: 8, limit: 8,    state: 'live',    want: '8/8건',          red: false },
+  { name: '한도 넘음 (9/8)',     used: 9, limit: 8,    state: 'live',    want: '9/8건 한도 넘음', red: true },
+  { name: '못 읽음 · 지난 값',   used: 2, limit: 8,    state: 'last',    want: '2/8건(한도는 지난 값)', red: false },
+  { name: '못 읽음 · 값 없음',   used: 9, limit: null, state: 'unknown', want: '9건(한도 모름)', red: false },
+];
+
+for (const c of CELLS) {
+  test(`M1-1215-A 칸: ${c.name}`, () => {
+    const data = makeLayoutData({
+      cloudData: { realCount: c.used, quotaCount: c.used, limit: c.limit, limitState: c.state, totalMin: 0, last3: [] },
+      cloudTodayCount: c.used, cloudLimit: c.limit,
+    });
+    for (const [label, lines] of [['renderLayout', renderLayout(data)], ['renderCompact', renderCompact(data)]]) {
+      const plain = lines.map(l => stripAnsi(l));
+      const i = plain.findIndex(l => /클라우드 오늘|cloud 잡 오늘/.test(l));
+      assert.ok(i >= 0, `${label}: 클라우드 줄 없음`);
+      assert.ok(plain[i].includes(c.want), `${label}: "${c.want}" 없음: "${plain[i]}"`);
+      assert.equal(lines[i].includes('\x1b[31m'), c.red, `${label}: 빨강 여부: "${plain[i]}"`);
+      assert.ok(!OLD_WORDS.test(plain.join('\n')), `${label}: 옛 문구가 남음: "${plain.find(l => OLD_WORDS.test(l))}"`);
+    }
+  });
+}
+
+test('M1-1215-A 건수: 한도에 세는 잡 = heavy-cloud · 건너뜀 제외 · 러너 받은 취소는 포함', () => {
+  const recs = [
+    { job: 'heavy-cloud', conclusion: 'success',   runner_name: 'GitHub Actions 1' },
+    { job: 'heavy-cloud', conclusion: 'failure',   runner_name: 'GitHub Actions 2' },
+    { job: 'heavy-cloud', conclusion: 'cancelled', runner_name: 'GitHub Actions 3' },
+    { job: 'heavy-cloud', conclusion: 'cancelled', runner_name: null },
+    { job: 'heavy-cloud', conclusion: 'skipped',   runner_name: null },
+    { job: 'some-ubuntu-job', conclusion: 'success', runner_name: 'GitHub Actions 4' },
+  ];
+  assert.equal(recs.filter(r => render.isQuotaJob(r)).length, 3);
 });
 
-// ─── W10-5 (M2-1126-S): 클라우드 잡 0 → 녹색 넘김 폐지 라벨 ─────────────────
+test('M1-1215-A 값: 응답 하나에서 rate 잔여와 CLOUD_DAILY_LIMIT 를 읽는다', () => {
+  const out = 'HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 4940\r\n\r\n#!/bin/bash\nCLOUD_DAILY_LIMIT=8\n';
+  assert.deepEqual(facts.parseRouteResponse(out), { remaining: 4940, limit: 8 });
+  assert.deepEqual(facts.parseRouteResponse('HTTP/2.0 404 Not Found\r\nX-Ratelimit-Remaining: 10\r\n\r\n{}'), { remaining: 10, limit: null });
+});
 
-test('W10-5 (M2-1126-S): 클라우드 잡 0 → 녹색 넘김 폐지 라벨', () => {
-  const lines = renderLayout(makeLayoutData({
-    cloudData: { realCount: 0, limit: 5, totalMin: 0, last3: [] },
-    cloudTodayCount: 0,
-    cloudLimit: 5,
-    cloudPR: 0,
-    cloudPT: 0,
-  }));
-  const rawLine = lines.find(l => stripAnsi(l).includes('클라우드 오늘'));
-  assert.ok(rawLine, '클라우드 오늘 줄 없음');
-  assert.ok(!rawLine.includes('\x1b[31m'),
-    `클라우드 잡=0 인데 빨강 코드 있음: "${rawLine.slice(0, 160)}"`);
-  assert.ok(/넘김\s*폐지/.test(stripAnsi(rawLine)),
-    `넘김 폐지 라벨 없음: "${stripAnsi(rawLine)}"`);
+test('M1-1215-A 값: 지금 읽음 = live · 못 읽으면 지난 값 · 아무것도 없으면 모름 · extra 더함', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cloud-limit-'));
+  try {
+    const path = join(dir, 'sub', 'cloud-limit.json');
+    const nowMs = Date.parse('2026-12-15T05:00:00Z');
+    assert.deepEqual(facts.resolveCloudLimit({ path, nowMs, readOk: false, extra: 5 }), { limit: null, limitState: 'unknown' });
+    facts.saveCloudLimit(8, { path, nowMs });
+    assert.deepEqual(facts.resolveCloudLimit({ path, nowMs, readOk: true, extra: 0 }), { limit: 8, limitState: 'live' });
+    assert.deepEqual(facts.resolveCloudLimit({ path, nowMs, readOk: true, extra: 5 }), { limit: 13, limitState: 'live' });
+    assert.deepEqual(facts.resolveCloudLimit({ path, nowMs, readOk: false, extra: 0 }), { limit: 8, limitState: 'last' });
+    assert.deepEqual(facts.resolveCloudLimit({ path, nowMs: nowMs + 25 * 3600_000, readOk: true, extra: 0 }), { limit: 8, limitState: 'last' });
+    facts.saveCloudLimit(null, { path, nowMs }); // 못 읽은 값은 덮어쓰지 않는다
+    assert.equal(facts.resolveCloudLimit({ path, nowMs, readOk: false, extra: 0 }).limit, 8);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
