@@ -1720,8 +1720,14 @@ function ensureShell() {
     scenarioMatch: mk('scenario-match'), // R-γ2
     bubbleCards: mk('bubble-cards'),    // M0-1207-G: 말풍선 카드 목록
     lightbox: mk('lightbox'),           // M0-1207-G: 썸네일 크게 보기
+    sidebar: mk('sidebar'),             // M3-1217-B: 왼쪽 사이드바 (sidebar.js) — 밀어내기
+    bubblePopover: mk('bubble-popover'), // M3-1217-B: 떠 있는 말풍선 팝업 자리 (일감 B 가 채운다 · 지금은 빈 슬롯)
   };
+  // M3-1217-B: [사이드바 | 본문] 두 칸. 본문 안 순서는 예전 그대로.
+  root.classList.add('sim-layout');
   root.replaceChildren(
+    shellSlots.sidebar,
+    h('div', { class: 'sim-main', 'data-testid-sim-main': '1' }, [
     shellSlots.armed,
     shellSlots.header,
     shellSlots.propBanner,
@@ -1736,6 +1742,8 @@ function ensureShell() {
     shellSlots.switchDialog,
     shellSlots.scenarioMatch,
     shellSlots.lightbox,
+    ]),
+    shellSlots.bubblePopover,
   );
   return shellSlots;
 }
@@ -1882,6 +1890,7 @@ function render() {
 
   renderFramesInto(slots.frames);
   renderBubblePanel(slots.bubblePanel);
+  renderSidebarInto(slots.sidebar);
 
   // V-1: "단계 기록" 영역 제거. steps 슬롯은 지도 노드 💬 아이콘으로 열리는 말풍선 사이드 패널 자리.
   if (state.bubbleSidePanelStep != null) {

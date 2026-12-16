@@ -368,10 +368,11 @@ function runLine(row) {
   return (row.tested ? '자동 테스트에 쓰는 중 · ' : '') + last;
 }
 
-function renderPathRow(row, list) {
+// 경로 한 줄 — 모달 목록과 사이드바 경로 칸(sidebar.js)이 같이 쓴다. pick = 줄을 눌렀을 때.
+function renderPathRow(row, list, pick = openPathDetail) {
   const failed = row.state !== 'approved';
   const on = list.detail?.row.kind === row.kind && list.detail.row.id === row.id;
-  return h('button', { class: 'pl-row' + (on ? ' on' : ''), 'data-testid-path-row': row.id, onClick: () => openPathDetail(row) }, [
+  return h('button', { class: 'pl-row' + (on ? ' on' : ''), 'data-testid-path-row': row.id, onClick: () => pick(row) }, [
     h('span', { class: 'pl-flow' }, rowFlow(row)),
     h('span', { class: 'pl-meta' }, whenWib(row.at) + ' · 말풍선 ' + row.bubbles),
     h('span', { class: 'pl-meta pl-id' }, row.id),
@@ -384,13 +385,31 @@ function renderPathRow(row, list) {
   ]);
 }
 
-function pathRowNodes(list) {
-  const all = list[list.tab];
+// 목록 줄들 — 모달(탭 하나 · 찾는 글)과 사이드바(두 탭 다 · tab: 'all')가 같이 쓴다.
+function pathRowNodes(list, { tab = list.tab, query = libQuery, pick = openPathDetail } = {}) {
+  const all = tab === 'all' ? [...list.failed, ...list.approved] : list[tab];
   if (list.loading) return ['불러오는 중…'];
   if (list.broken) return ['저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'];
-  if (all.length === 0) return [list.tab === 'approved' ? '아직 통과로 확정한 경로가 없어요' : '아직 실패로 저장한 경로가 없어요'];
-  const rows = all.filter((row) => rowMatches(row, libQuery));
-  return rows.length ? rows.map((row) => renderPathRow(row, list)) : [h('div', { 'data-testid-path-none': '1' }, '찾는 경로가 없어요 — 다른 탭에도 있는지 봐 주세요')];
+  if (all.length === 0) return [tab === 'approved' ? '아직 통과로 확정한 경로가 없어요' : tab === 'failed' ? '아직 실패로 저장한 경로가 없어요' : '아직 저장한 경로가 없어요'];
+  const rows = all.filter((row) => rowMatches(row, query));
+  return rows.length ? rows.map((row) => renderPathRow(row, list, pick)) : [h('div', { 'data-testid-path-none': '1' }, '찾는 경로가 없어요 — 다른 탭에도 있는지 봐 주세요')];
+}
+
+// 상태별 개수 — [{ state, label, n }] (통과 확정 · 보냄 · 고치는 중 · 확인해줘 · 해결됨 순, 0 은 뺀다)
+function pathStateCounts(list) {
+  const n = (st) => list.failed.filter((r) => r.state === st).length;
+  return [{ state: 'approved', label: '통과 확정', n: list.approved.length }, ...Object.keys(FAIL_STATES).map((st) => ({ state: st, label: FAIL_STATES[st], n: n(st) }))].filter((c) => c.n > 0);
+}
+
+// 사이드바에서 길 하나 열기 = 모달 목록을 열고 그 길의 자세히를 연다 (머리줄 [경로 목록] → 줄 누르기와 같은 결과).
+async function openPathFromSidebar(row) {
+  await openPathList();
+  const list = state.pathList;
+  if (!list) return;
+  list.tab = row.state === 'approved' ? 'approved' : 'failed';
+  const fresh = list[list.tab].find((x) => x.kind === row.kind && x.id === row.id);
+  if (fresh) await openPathDetail(fresh);
+  else { libNote = LIB_GONE; render(); }
 }
 
 function renderDeleteConfirm() {
