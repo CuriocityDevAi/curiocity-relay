@@ -60,6 +60,30 @@ const MG_OVERLAP = {
   unsure: { link: '겹치는지 몰라서 물어요', why: '겹치는 자리인지 알 수 없어서 물어요.' },
 };
 const mgWhen = (at) => { const d = new Date(at ?? NaN), two = (n) => String(n).padStart(2, '0'); return Number.isNaN(+d) ? null : two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
+// 시안 위에 단 말풍선 (items[].remarks — 서버가 보내는 묶음에 싣는 것 그대로). 글은 원문 그대로 두고, 길면 접어 두었다가 펼친다.
+const mgUnfolded = new Set();
+const MG_LONG = 160;
+// 서버가 막는 것과 같은 잣대 (store/merges.mjs blockersOf 'edited') — 합본을 그린 뒤에 달거나 고친 말은 그 합본에 안 실린다.
+const mgSaidAt = (r) => String(r.edited_at ?? r.at ?? '');
+function mgLate(item, r) {
+  if (item.sent) return mgSaidAt(r) > String(item.sent.at ?? '') ? '보낸 뒤에 단 말 — 보낸 합본에 없음' : null;
+  const m = mgBoard.merge;
+  if (!m || !m.from.some((f) => f.bubble === item.bubble.id) || mgSaidAt(r) <= String(m.at ?? '')) return null;
+  return (r.edited_at ? '합본 뒤에 고친 말' : '합본 뒤에 단 말') + ' — 이 합본에 안 실림';
+}
+function renderRemark(item, r) {
+  const text = typeof r.text === 'string' && r.text.trim() ? r.text : null, files = Array.isArray(r.attachments) ? r.attachments : [];
+  const long = !!text && (text.length > MG_LONG || text.split('\n').length > 3), open = mgUnfolded.has(r.id), late = mgLate(item, r);
+  return h('div', { class: 'mg-remark' + (late ? ' late' : ''), 'data-testid-mg-remark': r.id }, [
+    late ? h('span', { class: 'mg-chip stale', 'data-testid-mg-remark-late': r.id }, late) : null,
+    text ? h('div', { class: 'mg-remark-text' + (long && !open ? ' folded' : ''), 'data-testid-mg-remark-text': r.id }, text) : null,
+    long ? h('button', { class: 'mg-more', 'data-testid-mg-remark-more': r.id, onClick: () => { if (open) mgUnfolded.delete(r.id); else mgUnfolded.add(r.id); render(); } }, open ? '접기' : '펼치기') : null,
+    typeof r.expected === 'string' && r.expected.trim() ? h('div', { class: 'mg-remark-text' }, '바라는 것 · ' + r.expected) : null,
+    ...files.map((a) => h('div', { class: 'mg-remark-file', 'data-testid-mg-remark-file': r.id }, '📎 ' + (a?.name ?? a?.file ?? '이름 없음'))),
+  ]);
+}
+const mgRemarks = (item) => (Array.isArray(item.remarks) ? item.remarks : []);
+
 const mgTry = (id, p) => h('button', { class: 'pp-btn', disabled: !!state.failPanel, 'data-testid-mg-try': id, onClick: () => { mgOpen = false; openProposal(id, p); } }, '눌러보기');
 
 function renderMergeItem(item) {
@@ -69,6 +93,7 @@ function renderMergeItem(item) {
     h('div', { class: 'pp-head' }, [
       h('span', { class: 'rp-kind ' + kindOf(b) }, REPLY_KINDS[kindOf(b)]),
       h('b', { class: 'mg-no' }, '말풍선 ' + item.no),
+      mgRemarks(item).length ? h('span', { class: 'mg-chip', 'data-testid-mg-remark-count': String(mgRemarks(item).length) }, '시안 위 말 ' + mgRemarks(item).length) : null,
       item.stale.length ? h('span', { class: 'mg-chip stale', 'data-testid-mg-stale': item.stale.join(' ') }, '낡음') : null,
       h('span', { class: 'mg-chip' + (item.pick ? ' picked' : ''), 'data-testid-mg-state': item.state }, item.sent ? '보냄 ✓' : item.pick ? '고름 ✓' : '고르는 중'),
     ]),
@@ -78,6 +103,7 @@ function renderMergeItem(item) {
       h('span', {}, !item.pick ? item.proposals.map((x) => '제안 ' + x.n).join(' · ') + ' 중 아직 안 고름' : '제안 ' + item.pick.n + (p?.title ? ' · ' + p.title : '')),
       p ? mgTry(b.id, p) : null,
     ]),
+    mgRemarks(item).length ? h('div', { class: 'mg-remarks' }, [h('div', { class: 'pp-note' }, '고른 시안 위에 단 말 · 합본과 같이 가요'), ...mgRemarks(item).map((r) => renderRemark(item, r))]) : null,
     when ? h('div', { class: 'pp-note' }, when + ' 의 코드 위에 그림' + (item.on_top_of ? ' · ' + (under ? '말풍선 ' + under.no : '다른 말풍선') + ' 의 제안 ' + item.on_top_of.n + ' 을 밑에 깔았어요' : '')) : null,
     ...item.stale.map((k) => h('div', { class: 'pp-error' }, k === 'gone' && !item.proposals.length ? MG_WAIT : MG_STALE[k])),
     ...item.unsure.map((k) => h('div', { class: 'pp-note', 'data-testid-mg-unsure': k }, MG_UNSURE[k])),
@@ -140,6 +166,7 @@ const mgSaveNote = (busy) => (mgUi.busy ? h('div', { class: 'pp-note', role: 'st
 const mgNos = (items) => '말풍선 ' + items.map((i) => i.no).join(' · ');
 const mgIn = (from) => mgBoard.items.filter((i) => from.some((f) => f.bubble === i.bubble.id));
 const mgTodo = () => mgBoard.items.filter((i) => i.pick && !i.sent);
+const mgCarried = (inside) => inside.reduce((n, i) => n + mgRemarks(i).filter((r) => !mgLate(i, r)).length, 0);
 const mgReady = () => !!mgBoard.merge && !mgBoard.blocked.length;
 
 function mgSentBox(last) {
@@ -168,7 +195,7 @@ function renderMerged() {
       ...mgTodo().filter((i) => !inside.includes(i)).map((i) => line(false, '말풍선 ' + i.no + ' · 합본에 아직 없음')),
       ...choosing.map((i) => line(false, '말풍선 ' + i.no + ' · 아직 고르는 중')),
     ]),
-    merge ? h('div', { class: 'mg-goes' }, [h('b', {}, '클로드 코드에 가는 것'), h('span', {}, '합본 시안 파일 1개 · 말풍선 원문 ' + inside.length + '개 · ' + (answered.length ? '부딪힌 곳에서 고른 답 ' + answered.length + '개' : conflicts.some((c) => !c.choice) ? '부딪힌 곳의 답은 아직' : '부딪힌 곳 없음') + ' · 기준 화면 시각 ' + (mgWhen(merge.base?.at) ?? '없음'))]) : null,
+    merge ? h('div', { class: 'mg-goes' }, [h('b', {}, '클로드 코드에 가는 것'), h('span', {}, '합본 시안 파일 1개 · 말풍선 원문 ' + inside.length + '개 · ' + (mgCarried(inside) ? '시안 위에 단 말 ' + mgCarried(inside) + '개 · ' : '') + (answered.length ? '부딪힌 곳에서 고른 답 ' + answered.length + '개' : conflicts.some((c) => !c.choice) ? '부딪힌 곳의 답은 아직' : '부딪힌 곳 없음') + ' · 기준 화면 시각 ' + (mgWhen(merge.base?.at) ?? '없음'))]) : null,
     blocked.length ? h('div', { class: 'mg-blocked', 'data-testid-mg-blocked': blocked.map((b) => b.why).join(' ') }, [h('b', {}, '아직 보낼 수 없어요'), ...blocked.map((b) => h('div', { class: 'pp-error' }, b.text))]) : null,
     h('div', { class: 'mg-acts' }, [
       h('button', { class: 'pp-btn pick', disabled: !mgReady() || !!mgUi.busy, 'data-testid-mg-send': '1', onClick: sendMerged }, '이 합본으로 구현 보내기'),

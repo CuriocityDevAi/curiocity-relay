@@ -161,6 +161,59 @@ test('낡은 시안이 섞였거나 기준 시각이 없으면 까닭이 보이�
   await expect(tid(panel, 'mg-clear')).toContainText('남은 시안이 하나라');
 });
 
+test('시안 위에 단 말풍선(글 · 사진만)이 합치기 창에 보이고, 보낸 묶음의 remarks 와 같다 · 합본 뒤에 단 말은 따로 보인다 (M3-1216-A)', async ({ page }) => {
+  const a = newId(), said = newId(), pic = newId(), late = newId(), id = 'MG-20261216-0100-remarks';
+  const LONG = '이건 좋은데 색은 파란색으로\n' + '글자도 조금 더 굵게 해 주세요. '.repeat(12) + '\n마지막 줄까지 그대로';
+  const on = { targets: [{ app: 'pos', testid: 'cart-pay', proposal: { bubble: a, n: 1 } }] };
+  oke({ ...bubble(a, '결제 버튼을 더 크게'), ...proposal(a, 1, '두 배로'), ...picked(a, 1),
+    ...bubble(said, LONG, on), ...bubble(pic, '', { ...on, attachments: [{ name: '파랑.png', type: 'image/png', file: '1-파랑.png' }] }), [`bubbles/files/${pic}/1-파랑.png`]: '사진' });
+  oke(merged(id, [[a, 1]])); // 합본은 두 말 뒤에 그렸다
+  await open(page);
+  await tid(page, 'mg-count').click();
+  const panel = tid(page, 'mg-panel'), card = tid(panel, 'mg-item', a), send = tid(panel, 'mg-send');
+  await expect(tid(card, 'mg-remark-count')).toHaveText('시안 위 말 2');
+  await expect(tid(card, 'mg-remark')).toHaveCount(2);
+  await expect(tid(card, 'mg-remark-text', said)).toHaveText(LONG); // 줄이지 않고 원문 그대로
+  await expect(tid(card, 'mg-remark-file', pic)).toHaveText(['📎 파랑.png']);
+  await expect(tid(card, 'mg-remark-late')).toHaveCount(0);
+  await expect(tid(panel, 'mg-merged').locator('.mg-goes')).toContainText('시안 위에 단 말 2개');
+  const more = tid(card, 'mg-remark-more', said);
+  await expect(more).toHaveText('펼치기');
+  await more.click();
+  await expect(more).toHaveText('접기');
+  expect(await fits(panel.locator('.mg-modal'))).toEqual([]);
+  await shot(page, 'M3-1216-A-remarks-1440');
+  await page.setViewportSize(narrow);
+  expect(await fits(panel.locator('.mg-modal'))).toEqual([]);
+  await card.scrollIntoViewIfNeeded();
+  await shot(page, 'M3-1216-A-remarks-390');
+  await page.setViewportSize(wide);
+
+  // 합본을 그린 뒤에 단 말 — 서버가 막고, 창에도 "이 합본에 안 실림"으로 보인다
+  oke(bubble(late, '아 그리고 테두리도', { ...on, at: new Date(Date.now() + 60_000).toISOString() }));
+  await got(page);
+  await expect(tid(card, 'mg-remark-count')).toHaveText('시안 위 말 3');
+  await expect(tid(card, 'mg-remark-late', late)).toHaveText('합본 뒤에 단 말 — 이 합본에 안 실림');
+  await expect(tid(card, 'mg-remark-late')).toHaveCount(1);
+  await expect(tid(panel, 'mg-blocked', 'edited')).toContainText('시안 위에 말을 더했어요');
+  await expect(send).toBeDisabled();
+  await shot(page, 'M3-1216-A-late-1440');
+  oke({}, [`bubbles/${late}.json`]);
+  await got(page);
+  await expect(tid(card, 'mg-remark')).toHaveCount(2);
+  await expect(send).toBeEnabled();
+
+  await send.click();
+  await expect(tid(panel, 'mg-sent', id)).toContainText('보냄');
+  const sent = JSON.parse(fs.readFileSync(path.join(CHANNEL, 'merges', id, 'sent.json'), 'utf8')).bubbles[0].remarks;
+  expect(sent.map((r) => r.bubble).sort()).toEqual([said, pic].sort());
+  for (const r of sent) { // 본 것 = 보낸 것
+    if (r.text) await expect(tid(card, 'mg-remark-text', r.bubble)).toHaveText(r.text);
+    else await expect(tid(card, 'mg-remark-text', r.bubble)).toHaveCount(0);
+    await expect(tid(card, 'mg-remark-file', r.bubble)).toHaveText(r.attachments.map((x) => '📎 ' + x.name));
+  }
+});
+
 test('시안 사진 (나란히 보기용)', async ({ page }) => {
   test.skip(!SHOTS, 'SHOT_DIR 를 줄 때만');
   const src = fs.readFileSync(MOCK, 'utf8');

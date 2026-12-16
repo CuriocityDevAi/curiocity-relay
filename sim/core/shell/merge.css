@@ -23,6 +23,12 @@
 .mg-line { display:flex; gap:8px; color:var(--flow-sub); } .mg-line.on { color:inherit; } .mg-line.on b { color:var(--flow-want); }
 .mg-goes { display:flex; flex-direction:column; gap:4px; background:var(--flow-muted-bg); border-radius:8px; padding:10px 12px; line-height:1.5; }
 .mg-blocked { display:flex; flex-direction:column; gap:4px; }
+.mg-remarks { display:flex; flex-direction:column; gap:6px; border-left:3px solid var(--color-border); padding-left:10px; }
+.mg-remark { display:flex; flex-direction:column; align-items:flex-start; gap:4px; } .mg-remark.late { opacity:.85; }
+.mg-remark-text { font-size:13px; line-height:1.5; white-space:pre-wrap; } .mg-remark-text.folded { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.mg-remark-file { font-size:12px; color:var(--flow-sub); }
+.mg-more { border:none; background:none; padding:0; font:inherit; font-size:12px; font-weight:700; color:var(--flow-want); cursor:pointer; }
+.mg-remark .mg-chip { white-space:normal; }
 .frame-stage iframe.mg-mock { position:absolute; inset:0; }
 @media (max-width:1100px) {
   .mg-cols { flex-direction:column; overflow:auto; padding:12px; } .mg-col { flex:none; overflow:visible; }
