@@ -7,15 +7,20 @@
  *   node extract.mjs [--date YYYY-MM-DD] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
  *   node extract.mjs --date 2026-11-27
  *   node extract.mjs --since 2026-11-25 --until 2026-11-28
+ *
+ * M1-1217-F: 기기별 — 이 기기(device-config 의 device · 없으면 air) 가 집은 일감만 세고
+ *   air = status/tokens/<date>.jsonl · 그 밖 = status/tokens/<date>.<device>.jsonl 에 쓴다 (scripts/token-meter/device.mjs).
+ *   시험용 env: TOKEN_METER_RELAY_ROOT (리포 뿌리) · TOKEN_METER_SKIP_CCUSAGE=1 (npx ccusage 안 부름).
  */
 
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { localDevice, tokensFileName, claimOnDevice, hasLocalEvidence } from './device.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RELAY_ROOT = path.resolve(__dirname, '..', '..');
+const RELAY_ROOT = process.env.TOKEN_METER_RELAY_ROOT || path.resolve(__dirname, '..', '..');
 const CLAIMS_DIR = path.join(RELAY_ROOT, 'status', 'claims');
 const TOKENS_DIR = path.join(RELAY_ROOT, 'status', 'tokens');
 const RUNNER_LOG_ROOT = path.join(process.env.HOME, '.hub-runner');
@@ -89,6 +94,7 @@ function classifyPromptType(promptPath, hub) {
 }
 
 function readCcusageSessions(since, until) {
+  if (process.env.TOKEN_METER_SKIP_CCUSAGE === '1') return {};
   try {
     const untilArg = until ? `--until ${until}` : '';
     const raw = execSync(
@@ -210,7 +216,7 @@ function idToDate(id) {
   return `2026-${mmdd.slice(0, 2)}-${mmdd.slice(2, 4)}`;
 }
 
-async function processDate(dateStr, ccusageSessions) {
+async function processDate(dateStr, ccusageSessions, device) {
   const mmdd = dateStr.replace(/-/g, '').slice(4); // "1127"
   const pattern = new RegExp(`[A-Z][0-9]+-${mmdd}-`);
 
@@ -224,6 +230,8 @@ async function processDate(dateStr, ccusageSessions) {
 
   for (const fname of claimFiles) {
     const claim = JSON.parse(fs.readFileSync(path.join(CLAIMS_DIR, fname), 'utf8'));
+    // M1-1217-F: 다른 기기가 집은 일감은 그 기기의 측정기가 센다.
+    if (!claimOnDevice(claim, device)) continue;
     const id = claim.id;
     const hub = claim.hub;
 
@@ -332,9 +340,9 @@ async function processDate(dateStr, ccusageSessions) {
   return records;
 }
 
-function writeDateJsonl(dateStr, records) {
+function writeDateJsonl(dateStr, records, device) {
   if (!fs.existsSync(TOKENS_DIR)) fs.mkdirSync(TOKENS_DIR, { recursive: true });
-  const outPath = path.join(TOKENS_DIR, `${dateStr}.jsonl`);
+  const outPath = path.join(TOKENS_DIR, tokensFileName(dateStr, device));
   const lines = records.map(r => JSON.stringify(r)).join('\n');
   fs.writeFileSync(outPath, lines + '\n');
   console.log(`[${dateStr}] wrote ${records.length} records → ${outPath}`);
@@ -355,7 +363,13 @@ if (!since) {
 }
 if (!until) until = since;
 
-console.log(`token-meter/extract: ${since} ~ ${until}`);
+// M1-1217-F: 기기 이름은 device-config 한 곳에서. 깨졌으면 아무것도 쓰지 않는다.
+const device = localDevice();
+if (!device) {
+  console.error('token-meter/extract: ~/.hub-runner/config.json 을 읽지 못함 — 이 기기 이름을 몰라 쓰지 않음');
+  process.exit(0);
+}
+console.log(`token-meter/extract: ${since} ~ ${until} · device=${device}`);
 
 // Load ccusage sessions for the range (single call, keyed by uuid)
 const ccusageSessions = readCcusageSessions(since, until);
@@ -373,18 +387,24 @@ while (cur <= end) {
 const ccusageAvailable = Object.keys(ccusageSessions).length > 0;
 
 for (const dateStr of dates) {
-  const records = await processDate(dateStr, ccusageSessions);
+  const records = (await processDate(dateStr, ccusageSessions, device)).map((r) => ({ ...r, device }));
   if (records.length === 0) continue;
+
+  // M1-1217-F: 가리킨 로그가 하나도 이 기기에 없음 = 허브가 돌지 않는 기기 → 덮지 않는다.
+  if (!hasLocalEvidence(records)) {
+    console.log(`[${dateStr}] 일감 ${records.length}건의 로그가 이 기기에 없음 (device=${device}) — 허브가 도는 기기가 아님 · 쓰지 않음`);
+    continue;
+  }
 
   // If ccusage returned 0 sessions (possible transient failure), preserve
   // existing file rather than overwriting with potentially degraded data.
   if (!ccusageAvailable) {
-    const outPath = path.join(TOKENS_DIR, `${dateStr}.jsonl`);
+    const outPath = path.join(TOKENS_DIR, tokensFileName(dateStr, device));
     if (fs.existsSync(outPath)) {
       console.log(`[${dateStr}] ccusage=0 sessions, keeping existing file`);
       continue;
     }
   }
 
-  writeDateJsonl(dateStr, records);
+  writeDateJsonl(dateStr, records, device);
 }

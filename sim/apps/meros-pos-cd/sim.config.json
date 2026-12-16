@@ -316,7 +316,7 @@
     "ports": { "backend": [8092, 8091, 8090, 8089], "sim": [8392, 8393, 8394, 8395, 8396, 8397] },
     "reset": "scripts/sim-replay-reset.mjs",
     "clean": { "app": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"] },
-    "also_see": [{ "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" } }],
+    "also_see": [{ "_note": "M2-1217-G · after = 그 버튼을 누른 단계부터만 요구 (Generate QR 전 금액 화면엔 QR 이 아직 없음)", "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" }, "after": { "app": "pos", "testid": "qris-generate-btn" } }],
     "customer_row": "customer-row_",
     "stays": [{ "app": "pos", "testid": "receipt-card" }],
     "holds": [{ "app": "pos", "testid": "cart-customer-name", "after_pick": true }],

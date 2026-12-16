@@ -58,6 +58,29 @@ test('parseModelLine: 알 수 없는 값 → null', () => {
   assert.equal(parseModelLine('모델: gpt-4'), null);
 });
 
+// ── M2-1217-A (c): 모델 이름 fable · 알 수 없는 이름 처리 ─────────────────────
+
+const { resolveItemModel } = await import('../hub-runner-v8.11.mjs');
+
+test('parseModelLine: 모델: fable → fable', () => {
+  assert.equal(parseModelLine('M2-1217-A\n모델: fable\n왕복: 120'), 'fable');
+  assert.equal(parseModelLine('model: Fable'), 'fable');
+});
+
+test('resolveItemModel: 머리 줄 fable → fable 로 실행 (허브 기본 무시)', () => {
+  assert.deepEqual(resolveItemModel('M2-1217-A\n모델: fable\n', { model: 'sonnet' }, { model: 'opus' }), { model: 'fable', source: 'queue-line' });
+});
+
+test('resolveItemModel: 알 수 없는 이름 → 허브 기본으로 돌리되 출처에 표시', () => {
+  const got = resolveItemModel('M2-1217-Z\n모델: gpt-4\n', { model: 'sonnet' }, { model: 'opus' });
+  assert.equal(got.model, 'sonnet');
+  assert.equal(got.source, 'queue-unknown:gpt-4');
+});
+
+test('resolveItemModel: 머리 줄 없음 → 종전대로 hub-default', () => {
+  assert.deepEqual(resolveItemModel('M2-1217-Y\n본문\n', {}, { model: 'opus' }), { model: 'opus', source: 'hub-default' });
+});
+
 // ── REQ 4: 포트 배정표 (docs/ports.md) ───────────────────────────────────────
 
 test('docs/ports.md 존재', () => {

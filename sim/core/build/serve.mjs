@@ -647,8 +647,10 @@ function writeApprovedSpec(pathId, text) {
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────
 // build/routes/ 의 주소들이 쓰는 것.
+// 지금 떠 있는 앱 코드 { <레인>: sha } — 부를 때마다 빌드 사이드카를 새로 읽는다. 모르는 레인은 빠진다.
+const runningCode = () => Object.fromEntries(Object.entries(safeReadJson(path.join(HOME, '.hub-runner', 'sim-build', `p${PORT}-fork.json`))?.lanes ?? {}).flatMap(([id, l]) => (l?.sha7 ? [[id, l.sha7]] : [])));
 const ROUTE_CTX = {
-  inboxDir: INBOX_DIR, storeDir: STORE_DIR, channelOn: SIM_CHANNEL_ON, appId: APP_ID,
+  inboxDir: INBOX_DIR, storeDir: STORE_DIR, channelOn: SIM_CHANNEL_ON, appId: APP_ID, runningCode,
   tokenOk: _tokenOk, reject403: _reject403, readBody, scrub: scrubBody, sendJson, sendAttachment, sendFile: serveFile,
 };
 

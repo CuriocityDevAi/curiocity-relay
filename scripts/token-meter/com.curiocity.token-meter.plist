@@ -3,6 +3,7 @@
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- M1-1217-F: Air(AIR-M1) 에 설치 · iMac(IMAC-M1) 은 예비 허브를 돌릴 때만 · 맥북프로(MBP-M1) 에는 설치하지 않는다. -->
   <key>Label</key>
   <string>com.curiocity.token-meter</string>
 

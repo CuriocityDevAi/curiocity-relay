@@ -229,7 +229,7 @@ export function changeAnswer({ id, version, row: index, was, value, pairs = [], 
     if (row.absent) next.absent_asserts[row.absent[0]].targets.splice(row.absent[1], 1);
     if (countExpected(next) === 0) return { refuse: '마지막 남은 값이라 뺄 수 없어요 — 확인할 것이 없는 정답지가 돼요. 필요 없으면 경로를 지워 주세요' };
     if (!edit) {
-      const back = addAlsoSee(next, pairs).steps.some((s) => s.n >= row.from && s.n <= row.to && s.values.some((v) => v.app === row.app && v.testid === row.testid));
+      const back = addAlsoSee(next, pairs, rec.trace).steps.some((s) => s.n >= row.from && s.n <= row.to && s.values.some((v) => v.app === row.app && v.testid === row.testid));
       const pair = back && pairs.find((p) => p.see.app === row.app && p.see.testid === row.testid);
       if (pair) return { refuse: `'${valueRows(old).find((r) => r.app === pair.with.app && r.testid === pair.with.testid)?.label ?? pair.with.testid}' 값과 늘 같이 보는 항목이에요 — 그 값을 먼저 빼 주세요` };
     }

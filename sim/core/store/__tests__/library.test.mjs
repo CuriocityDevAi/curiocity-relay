@@ -187,6 +187,20 @@ it('뺀 값은 재생 대본의 검사에서 빠진다 · 마지막 값은 거�
   assert.equal(checks().state, 'ready');
 });
 
+it('after 가 붙은 짝: 버튼을 누르기 전 단계의 짝 항목은 뺄 수 있고 · 누른 단계부터는 먼저 뺄 수 없다', async () => {
+  // WALK = 1 sell · 2 cart · 3 pay — 짝은 3단계(pay)를 누른 때부터만 저절로 채워진다
+  const LATER = [{ ...PAIRS[0], after: { app: 'a', testid: 'pay' } }];
+  await answers('EARLY', [{ n: 2, values: [SUM, QR] }]);
+  await answers('LATE', [{ n: 3, values: [SUM, QR] }]);
+  // after 없는 짝이면 2단계라도 거절 — after 짝이면 2단계에는 다시 채우지 않으니 뺄 수 있다
+  assert.match((await lib.changeAnswer({ id: 'EARLY', version: 1, row: 1, was: '', pairs: PAIRS })).error, /합계/);
+  assert.equal((await lib.changeAnswer({ id: 'EARLY', version: 1, row: 1, was: '', pairs: LATER })).ok, true);
+  assert.deepEqual(lib.pathAnswers('EARLY').values.map((v) => v.testid), ['sum']);
+  // 누른 단계(3)에서는 after 짝도 다시 채우므로 거절
+  assert.match((await lib.changeAnswer({ id: 'LATE', version: 1, row: 1, was: '', pairs: LATER })).error, /합계/);
+  assert.equal(lib.pathAnswers('LATE').values.length, 2);
+});
+
 it('마지막 실행: 가장 새것 · 망가뜨린 것과 따로 남긴 것은 안 센다 · 고치기 전 실행은 표시', async () => {
   await answers('RUN', [{ n: 1, values: [SUM] }]);
   const dir = path.join(tmp, 'runs');
