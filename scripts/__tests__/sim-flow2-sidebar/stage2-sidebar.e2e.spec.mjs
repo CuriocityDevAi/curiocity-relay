@@ -100,8 +100,8 @@ test('사이드바 경로 목록: 상태별 개수 · 길 하나를 열면 모�
   await expect(sec).toBeVisible();
   await expect(tid(page, 'sb-path-count', 'approved')).toHaveText(/통과 확정 2/);
   await expect(tid(page, 'sb-path-count', 'sent')).toHaveText(/보냄 1/);
-  await expect(sec.locator('[data-testid-path-row]')).toHaveCount(3);
-  await sec.locator('[data-testid-path-row="FC-sent"]').click();
+  await expect(sec.locator('[data-testid-sb-path-row]')).toHaveCount(3);
+  await sec.locator('[data-testid-sb-path-row="FC-sent"]').click();
   await expect(tid(page, 'path-list')).toBeVisible(); // 모달이 그 길의 자세히를 연다
   await expect(tid(page, 'path-detail')).toContainText('포인트가 안 나와');
   await expect(tid(page, 'path-tab', 'failed')).toHaveAttribute('aria-selected', 'true');
@@ -118,7 +118,7 @@ test('사이드바 경로 목록: 상태별 개수 · 길 하나를 열면 모�
 
 test('사이드바 보낸 말풍선 칸 · 제안 · 접수 상태 빈 자리', async ({ page }) => {
   const sec = tid(page, 'sidebar-section', 'sent');
-  await expect(sec.locator(`[data-testid-sent-bubble="${BUB.id}"]`)).toContainText('포인트가 안 나와');
+  await expect(sec.locator(`[data-testid-sb-sent-bubble="${BUB.id}"]`)).toContainText('포인트가 안 나와');
   await expect(tid(page, 'sidebar-section', 'proposals')).toBeVisible();
   await expect(tid(page, 'sidebar-section', 'intake')).toBeVisible();
   expect(await page.evaluate(() => typeof window.sidebarSection)).toBe('function');

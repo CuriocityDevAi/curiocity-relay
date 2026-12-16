@@ -70,13 +70,13 @@ function renderSidebarPaths() {
     counts.length ? h('div', { class: 'sbar-counts' }, counts.map((c) => h('span', {
       class: 'sbar-count', 'data-testid-sb-path-count': c.state,
     }, [h('span', { class: 'sbar-dot ' + c.state }), c.label + ' ' + c.n]))) : null,
-    h('div', { class: 'sbar-rows sbar-paths' }, pathRowNodes(list, { tab: 'all', query: '', pick: openPathFromSidebar })),
+    h('div', { class: 'sbar-rows sbar-paths' }, pathRowNodes(list, { tab: 'all', query: '', pick: openPathFromSidebar, tid: 'sb-path-row' })),
   ];
 }
 
 // ── 칸 ②: 보낸 말풍선 — 모달과 같은 목록 줄 (ui.js sentBubbleNodes).
 function renderSidebarSent() {
-  return h('div', { class: 'sb-list sbar-rows' }, sentBubbleNodes(sbSent));
+  return h('div', { class: 'sb-list sbar-rows' }, sentBubbleNodes(sbSent, 'sb-sent-bubble'));
 }
 
 const sectionCount = (id) => (id === 'paths' && !sbPaths.loading && !sbPaths.broken ? sbPaths.approved.length + sbPaths.failed.length
@@ -117,6 +117,25 @@ function renderSidebarInto(slot) {
   body.replaceChildren(...SIDEBAR_SECTIONS.map(renderSidebarSection));
   body.scrollTop = scroll;
   root.classList.toggle('sbar-closed', !sbOpen);
+  watchFramesWidth();
+}
+
+// 두 앱 화면 칸(.frames) 폭이 창 크기와 상관없이 바뀔 때(사이드바 열고 닫기 · 말풍선 칸이 나타나고 사라짐 —
+// 빈 안내 칸이 이제 폭을 먹지 않으므로) 배율(shellFit)을 다시 맞춘다. 배율은 창 resize 만 듣는다.
+let sbFramesObs = null, sbFramesEl = null, sbFramesW = 0;
+function watchFramesWidth() {
+  if (typeof ResizeObserver !== 'function') return;
+  const el = document.querySelector('.frames');
+  if (!el || el === sbFramesEl) return;
+  sbFramesObs?.disconnect();
+  sbFramesEl = el; sbFramesW = el.getBoundingClientRect().width;
+  sbFramesObs = new ResizeObserver(() => {
+    const w = el.getBoundingClientRect().width;
+    if (Math.abs(w - sbFramesW) < 1) return;
+    sbFramesW = w;
+    window.dispatchEvent(new Event('resize'));
+  });
+  sbFramesObs.observe(el);
 }
 
 // ── 읽기 — 처음 한 번 · 채널이 바뀌면(ui.js checkUpdates → refresh) 다시.

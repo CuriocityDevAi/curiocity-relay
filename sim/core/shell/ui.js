@@ -146,12 +146,13 @@ function renderSentBubbles() {
 }
 
 // 보낸 말풍선 목록 줄들 — 모달(renderSentBubbles)과 사이드바 보낸 말풍선 칸(sidebar.js)이 같이 쓴다.
-function sentBubbleNodes(sb) {
+// tid: 모달과 사이드바에 같은 줄이 함께 떠도 testid 가 겹치지 않게 (사이드바 = sb-sent-bubble).
+function sentBubbleNodes(sb, tid = 'sent-bubble') {
   const when = (at) => new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Jakarta', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   return sb.loading ? '불러오는 중…'
     : sb.failed ? '저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'
     : sb.items.length === 0 ? '아직 보낸 말풍선이 없어요'
-    : sb.items.map((b) => h('div', { class: 'sb-item', 'data-testid-sent-bubble': b.id }, [
+    : sb.items.map((b) => h('div', { class: 'sb-item', ['data-testid-' + tid]: b.id }, [
         h('div', { class: 'sb-meta' }, when(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '') + (b.revision > 1 ? ' · 고친 ' + b.revision + '판' : '')),
         b.text ? h('div', {}, b.text) : null,
         b.expected ? h('div', { class: 'sb-meta' }, '나와야 하는 값 · ' + b.expected) : null,

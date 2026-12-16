@@ -369,10 +369,10 @@ function runLine(row) {
 }
 
 // 경로 한 줄 — 모달 목록과 사이드바 경로 칸(sidebar.js)이 같이 쓴다. pick = 줄을 눌렀을 때.
-function renderPathRow(row, list, pick = openPathDetail) {
+function renderPathRow(row, list, pick = openPathDetail, tid = 'path-row') {
   const failed = row.state !== 'approved';
   const on = list.detail?.row.kind === row.kind && list.detail.row.id === row.id;
-  return h('button', { class: 'pl-row' + (on ? ' on' : ''), 'data-testid-path-row': row.id, onClick: () => pick(row) }, [
+  return h('button', { class: 'pl-row' + (on ? ' on' : ''), ['data-testid-' + tid]: row.id, onClick: () => pick(row) }, [
     h('span', { class: 'pl-flow' }, rowFlow(row)),
     h('span', { class: 'pl-meta' }, whenWib(row.at) + ' · 말풍선 ' + row.bubbles),
     h('span', { class: 'pl-meta pl-id' }, row.id),
@@ -386,13 +386,13 @@ function renderPathRow(row, list, pick = openPathDetail) {
 }
 
 // 목록 줄들 — 모달(탭 하나 · 찾는 글)과 사이드바(두 탭 다 · tab: 'all')가 같이 쓴다.
-function pathRowNodes(list, { tab = list.tab, query = libQuery, pick = openPathDetail } = {}) {
+function pathRowNodes(list, { tab = list.tab, query = libQuery, pick = openPathDetail, tid = 'path-row' } = {}) {
   const all = tab === 'all' ? [...list.failed, ...list.approved] : list[tab];
   if (list.loading) return ['불러오는 중…'];
   if (list.broken) return ['저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'];
   if (all.length === 0) return [tab === 'approved' ? '아직 통과로 확정한 경로가 없어요' : tab === 'failed' ? '아직 실패로 저장한 경로가 없어요' : '아직 저장한 경로가 없어요'];
   const rows = all.filter((row) => rowMatches(row, query));
-  return rows.length ? rows.map((row) => renderPathRow(row, list, pick)) : [h('div', { 'data-testid-path-none': '1' }, '찾는 경로가 없어요 — 다른 탭에도 있는지 봐 주세요')];
+  return rows.length ? rows.map((row) => renderPathRow(row, list, pick, tid)) : [h('div', { 'data-testid-path-none': '1' }, '찾는 경로가 없어요 — 다른 탭에도 있는지 봐 주세요')];
 }
 
 // 상태별 개수 — [{ state, label, n }] (통과 확정 · 보냄 · 고치는 중 · 확인해줘 · 해결됨 순, 0 은 뺀다)
