@@ -105,9 +105,9 @@
         "claim:M2-1217-A:done"
       ],
       "then": {
-        "wait_kind": "free",
-        "after": "빈 허브가 생기면",
-        "waiting_for": "빈 허브가 생기면 (기다리던 것이 풀림 · ledger-sync)",
+        "wait_kind": "oke",
+        "after": "오케: M2-1217-A PR 머지 확인 뒤 빈 허브에",
+        "waiting_for": "오케: M2-1217-A PR 머지 확인 뒤 빈 허브에 (기다리던 것이 풀림 · ledger-sync)",
         "resolves_when": [
           "manual"
         ]
@@ -321,9 +321,9 @@
         "claim:M3-1217-C:done"
       ],
       "then": {
-        "wait_kind": "free",
-        "after": "빈 허브가 생기면",
-        "waiting_for": "빈 허브가 생기면 (기다리던 것이 풀림 · ledger-sync)",
+        "wait_kind": "oke",
+        "after": "오케: M3-1217-C PR 머지 확인 뒤 빈 허브에",
+        "waiting_for": "오케: M3-1217-C PR 머지 확인 뒤 빈 허브에 (기다리던 것이 풀림 · ledger-sync)",
         "resolves_when": [
           "manual"
         ]
