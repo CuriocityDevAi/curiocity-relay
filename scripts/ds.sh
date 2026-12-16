@@ -4,8 +4,11 @@
 #   ds.sh off      프로세스만 내림 (시험 DB · 기록 · 채널 저장소 그대로)
 #   ds.sh status   켜짐/꺼짐 · 마지막 사용 · 자동 종료까지 남은 시간 · 메모리 · 버전
 #   ds.sh tg --from <user_id> '<글>'   텔레그램 글 해석 → 실행 (allowlist 밖 = 종료코드 5 · ds 명령 아님 = 4)
+#   ds.sh watch on|off|status   설계심 채널 감시 장치 켜기 · 끄기(재부팅 뒤에도 꺼짐) · 상태 — launchd 까지 없애기 = sim-channel-watch-install.sh --remove
 # 시험용: SIM_AO_* (sim-always-on.sh) · SIM_DS_NOTIFY=off(문자 대신 파일) · SIM_DS_IDLE_SEC · SIM_DS_WARN_SEC · SIM_DS_ACCESS
 set -uo pipefail
+# 감시 장치는 설계심 서버와 따로 — 서버 쪽 설정을 읽기 전에 넘긴다(꺼져 있어도 · Air 밖에서도 끌 수 있게)
+[[ "${1:-}" == watch ]] && exec node "$(cd "$(dirname "$0")" && pwd)/sim-channel-watch.mjs" "${2:-status}"
 SELF="$(cd "$(dirname "$0")" && pwd)/ds.sh"
 SIM_AO_SOURCE_ONLY=1 source "$(dirname "$SELF")/sim-always-on.sh"
 WAIT="${SIM_DS_WAIT:-570}"   # Claude 세션의 명령 상한(10분) 안에서 끝낸다
@@ -134,5 +137,5 @@ cmd_tg() {
 case "${1:-}" in
   on|off|status) "cmd_$1" ;;
   tg) shift; cmd_tg "$@" ;;
-  *) sed -n '2,7p' "$SELF"; exit 2 ;;
+  *) sed -n '2,8p' "$SELF"; exit 2 ;;
 esac

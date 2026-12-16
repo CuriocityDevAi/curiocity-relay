@@ -144,6 +144,7 @@ test('T5: runOnce — stuck 판정시 execFn 호출 + jsonl 기록 + state 기�
   });
   const now = 1_000_000;
   const res = await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: env.root,
     runnerPaths: env.runnerPaths,
@@ -172,11 +173,11 @@ test('T6: runOnce — cooldown 30분 안이면 execFn 호출 안 함', async () 
   });
   // First restart at t=1_000_000.
   const t0 = 1_000_000;
-  await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
+  await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
   assert.equal(env.execCalls.length, 1);
   // Second invocation within 30m — must skip.
   const t1 = t0 + 10 * 60_000;
-  const res = await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
+  const res = await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
   assert.equal(env.execCalls.length, 1, 'cooldown blocked a second exec');
   const heavy = res.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(heavy.action, 'skip');
@@ -190,9 +191,9 @@ test('T7: runOnce — cooldown 지나고 stuck 여전 → consec=1 · 재시도'
     heavy: { queued: 3, oldest_queued_min: 20, in_progress: [] },
   });
   const t0 = 1_000_000;
-  await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
+  await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
   const t1 = t0 + DEFAULT_COOLDOWN_MS + 1;
-  await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
+  await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
   assert.equal(env.execCalls.length, 2, '2 restart attempts across cooldowns');
   const state = JSON.parse(readFileSync(env.stateFile, 'utf8'));
   assert.equal(state.consecutiveFailures['mac-heavy'], 1);
@@ -205,11 +206,11 @@ test('T8: runOnce — 2회 연속 실패 → max-failures · alert · 이후 exe
     heavy: { queued: 3, oldest_queued_min: 20, oldest_queued_pr: 'repo:#1', in_progress: [] },
   });
   const t0 = 1_000_000;
-  await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
+  await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
   const t1 = t0 + DEFAULT_COOLDOWN_MS + 1;
-  await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
+  await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
   const t2 = t1 + DEFAULT_COOLDOWN_MS + 1;
-  const res = await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t2 });
+  const res = await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t2 });
   // After 2 consecutive failures (first restart didn't fix, second didn't either),
   // the third tick (cooldown elapsed) must NOT exec.
   assert.equal(env.execCalls.length, 2, 'third attempt blocked by max-failures');
@@ -232,9 +233,9 @@ test('T9: runOnce — execFn throw 시 consec 증가 · 2회 exec 실패 → ale
   let calls = 0;
   const failingExec = async () => { calls++; throw new Error('svc.sh not found'); };
   const t0 = 1_000_000;
-  await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: failingExec, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
+  await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: failingExec, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
   const t1 = t0 + DEFAULT_COOLDOWN_MS + 1;
-  const res = await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: failingExec, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
+  const res = await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: failingExec, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t1 });
   assert.equal(calls, 2, '2 exec attempts');
   const state = JSON.parse(readFileSync(env.stateFile, 'utf8'));
   assert.equal(state.consecutiveFailures['mac-heavy'], 2);
@@ -251,7 +252,7 @@ test('T10: runOnce — stuck 아니면 execFn 호출 안 함 (in_progress 보호
     heavy: { queued: 3, oldest_queued_min: 20, in_progress: [{ job: 'x' }] },
   });
   const t0 = 1_000_000;
-  const res = await runOnce({ ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
+  const res = await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t0 });
   assert.equal(env.execCalls.length, 0, 'job-running protection');
   const heavy = res.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(heavy.action, 'skip');
@@ -266,11 +267,11 @@ test('T11: runOnce — 재시작 후 다음 회차 not stuck → consec/alerted/
   });
   // Force 2 failures to get into alerted state.
   let t = 1_000_000;
-  await runOnce({ ciData: stuckCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
+  await runOnce({ device: 'imac', ciData: stuckCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
   t += DEFAULT_COOLDOWN_MS + 1;
-  await runOnce({ ciData: stuckCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
+  await runOnce({ device: 'imac', ciData: stuckCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
   t += DEFAULT_COOLDOWN_MS + 1;
-  await runOnce({ ciData: stuckCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
+  await runOnce({ device: 'imac', ciData: stuckCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
   let state = JSON.parse(readFileSync(env.stateFile, 'utf8'));
   assert.equal(state.alerted['mac-heavy'], true);
   // Recovery: not stuck next tick.
@@ -278,7 +279,7 @@ test('T11: runOnce — 재시작 후 다음 회차 not stuck → consec/alerted/
     heavy: { queued: 0, oldest_queued_min: null, in_progress: [{ job: 'x' }] },
   });
   t += 60_000;
-  const res = await runOnce({ ciData: okCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
+  const res = await runOnce({ device: 'imac', ciData: okCi, repoRoot: env.root, runnerPaths: env.runnerPaths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: t });
   state = JSON.parse(readFileSync(env.stateFile, 'utf8'));
   assert.equal(state.consecutiveFailures['mac-heavy'], 0);
   assert.equal(state.alerted['mac-heavy'], false);
@@ -293,7 +294,7 @@ test('T12: runOnce — runnerPaths 가 execFn 에 그대로 전달', async () =>
     light: { queued: 2, oldest_queued_min: 15, oldest_queued_pr: 'repo:#5', in_progress: [] },
   });
   const paths = { 'mac-light': '/custom/path/svc.sh' };
-  const res = await runOnce({ ciData, repoRoot: env.root, runnerPaths: paths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: 1_000_000 });
+  const res = await runOnce({ device: 'imac', ciData, repoRoot: env.root, runnerPaths: paths, stateFile: env.stateFile, execFn: env.execFn, workerCheckFn: env.workerCheckFn, recordFn: env.recordFn, now: 1_000_000 });
   assert.equal(env.execCalls.length, 1);
   assert.equal(env.execCalls[0].svc, '/custom/path/svc.sh');
   const light = res.actions.find((a) => a.kind === 'mac-light');
@@ -318,6 +319,7 @@ test('T14: runOnce — ci.partial=true → 재시작 skip · exec 0', async () =
     partial: true,
   };
   const res = await runOnce({
+    device: 'imac',
     ciData, repoRoot: env.root, runnerPaths: env.runnerPaths,
     stateFile: env.stateFile, execFn: env.execFn,
     workerCheckFn: env.workerCheckFn, recordFn: env.recordFn,
@@ -339,6 +341,7 @@ test('T15: runOnce — repos_failed 하나라도 있으면 skip · exec 0', asyn
     repos_failed: [{ repo: 'storeport', error: '500 rate limit' }],
   };
   const res = await runOnce({
+    device: 'imac',
     ciData, repoRoot: env.root, runnerPaths: env.runnerPaths,
     stateFile: env.stateFile, execFn: env.execFn,
     workerCheckFn: env.workerCheckFn, recordFn: env.recordFn,
@@ -359,6 +362,7 @@ test('T16: runOnce — ci.at 이 6분보다 오래됨 → skip · exec 0', async
     at: atOld,
   };
   const res = await runOnce({
+    device: 'imac',
     ciData, repoRoot: env.root, runnerPaths: env.runnerPaths,
     stateFile: env.stateFile, execFn: env.execFn,
     workerCheckFn: env.workerCheckFn, recordFn: env.recordFn,
@@ -377,6 +381,7 @@ test('T16: runOnce — ci.at 이 6분보다 오래됨 → skip · exec 0', async
     at: atFresh,
   };
   await runOnce({
+    device: 'imac',
     ciData: ciData2, repoRoot: env2.root, runnerPaths: env2.runnerPaths,
     stateFile: env2.stateFile, execFn: env2.execFn,
     workerCheckFn: env2.workerCheckFn, recordFn: env2.recordFn,
@@ -399,6 +404,7 @@ test('T17: runOnce — stop 직전 Runner.Worker alive → skip · exec 0 · 기
     return true;
   };
   const res = await runOnce({
+    device: 'imac',
     ciData, repoRoot: env.root, runnerPaths: env.runnerPaths,
     stateFile: env.stateFile, execFn: env.execFn,
     workerCheckFn, recordFn: env.recordFn,
@@ -448,8 +454,9 @@ test('T20: DEFAULT_RUNNER_PATHS 에 fork-heavy · fork-light 포함 (storeport 2
   assert.ok('mac-light' in DEFAULT_RUNNER_PATHS, 'mac-light 존재');
   assert.ok('fork-heavy' in DEFAULT_RUNNER_PATHS, 'fork-heavy 추가됨');
   assert.ok('fork-light' in DEFAULT_RUNNER_PATHS, 'fork-light 추가됨');
-  assert.ok(DEFAULT_RUNNER_PATHS['fork-heavy'].includes('actions-runner-fork'), 'fork-heavy 경로 확인');
-  assert.ok(DEFAULT_RUNNER_PATHS['fork-light'].includes('actions-runner-fork-light'), 'fork-light 경로 확인');
+  // M1-1217-F: iMac ci-box 폴더 (setup.sh _runner_dir 규칙).
+  assert.ok(DEFAULT_RUNNER_PATHS['fork-heavy'].includes('actions-runner-ci-box-fork-heavy'), 'fork-heavy 경로 확인');
+  assert.ok(DEFAULT_RUNNER_PATHS['fork-light'].includes('actions-runner-ci-box-fork-light'), 'fork-light 경로 확인');
 });
 
 test('T21: sleepGapMs>0 + kickstartFn → offline 러너 kickstart · online 러너 skip', async () => {
@@ -478,6 +485,7 @@ test('T21: sleepGapMs>0 + kickstartFn → offline 러너 kickstart · online 러
   ciData.at = new Date(1_000_000).toISOString();
 
   const res = await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     runnerPaths,
@@ -524,6 +532,7 @@ test('T22: sleepGapMs>0 · Runner.Worker alive → kickstart skip (busy 러너 �
   ciData.at = new Date(1_000_000).toISOString();
 
   const res = await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     runnerPaths,
@@ -572,6 +581,7 @@ test('T23: data-partial + GH offline (minOfflineTicks=1) + in_progress=0 + no Wo
   };
 
   const res = await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     runnerPaths,
@@ -613,6 +623,7 @@ test('T24: data-partial · fetchRunnerStatusesFn 미주입 → 기존 동작(전
 
   // fetchRunnerStatusesFn 미전달 → 기존 skip-all 동작
   const res = await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     runnerPaths,
@@ -643,6 +654,7 @@ test('T25: checkLaunchdRegisteredFn → false → 모든 경로에서 skip(launc
     light: { queued: 0, in_progress: [] },
   });
   const res = await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     stateFile,
@@ -684,6 +696,7 @@ test('T26: 이전 false → 이번 true → warn "등록됨" 1회 · 감시 재�
 
   // 1st tick: not registered → skip, log "미등록"
   await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     stateFile,
@@ -703,6 +716,7 @@ test('T26: 이전 false → 이번 true → warn "등록됨" 1회 · 감시 재�
 
   // 2nd tick (same stateFile): now registered
   await runOnce({
+    device: 'imac',
     ciData,
     repoRoot: root,
     stateFile,
@@ -747,7 +761,7 @@ test('T28: partialOfflineTicks — offline tick 1 → unstable skip; tick 2 → 
   };
 
   // Tick 1: offline → unstable (ticks=1 < 2)
-  const r1 = await runOnce({ ...common, now: 1_000_000 });
+  const r1 = await runOnce({ device: 'imac', ...common, now: 1_000_000 });
   assert.equal(execCalls.length, 0, 'tick 1: unstable → no restart');
   const a1 = r1.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(a1.action, 'skip');
@@ -755,7 +769,7 @@ test('T28: partialOfflineTicks — offline tick 1 → unstable skip; tick 2 → 
   assert.equal(a1.offline_ticks, 1);
 
   // Tick 2: offline again (same stateFile) → stable → restart
-  const r2 = await runOnce({ ...common, now: 1_060_000 });
+  const r2 = await runOnce({ device: 'imac', ...common, now: 1_060_000 });
   assert.equal(execCalls.length, 1, 'tick 2: stable offline → restart');
   const a2 = r2.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(a2.action, 'restart');
@@ -793,20 +807,20 @@ test('T29: consecutivePartialFailures — 통상 경로 경유 후 리셋 안 �
   };
 
   // Tick 1: partial exec fails → consecutivePartialFailures = 1, lastPartialRestartAt set
-  await runOnce({ ...partialOpts, now: 1_000_000 });
+  await runOnce({ device: 'imac', ...partialOpts, now: 1_000_000 });
   assert.ok(errors.some((e) => e.includes('exec 실패')), 'exec 실패 warn');
 
   // Tick 2: normal (non-partial) data — consecutivePartialFailures must NOT reset
-  await runOnce({ ...normalOpts, now: 1_030_000 });
+  await runOnce({ device: 'imac', ...normalOpts, now: 1_030_000 });
 
   // Tick 3: partial again, within backoff (1 failure → cooldown×2^1=120s, elapsed=50s) → skip
-  const r3 = await runOnce({ ...partialOpts, now: 1_050_000 });
+  const r3 = await runOnce({ device: 'imac', ...partialOpts, now: 1_050_000 });
   const a3 = r3.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(a3.action, 'skip', 'within backoff cooldown → skip');
   assert.equal(a3.reason, 'cooldown');
 
   // Tick 4: after backoff elapsed (>120s since tick1) → should retry
-  const r4 = await runOnce({ ...partialOpts, now: 1_125_000 });
+  const r4 = await runOnce({ device: 'imac', ...partialOpts, now: 1_125_000 });
   const a4 = r4.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(a4.action, 'restart', 'backoff elapsed → retry');
   assert.equal(a4.result.ok, false, 'exec still fails');
@@ -832,15 +846,168 @@ test('T30: consecutivePartialFailures maxFailures → max-failures skip', async 
   };
 
   // Fail 1
-  await runOnce({ ...opts, now: 1_000_000 });
+  await runOnce({ device: 'imac', ...opts, now: 1_000_000 });
   // Fail 2 (after backoff: 1×1s=1s, so 2s elapsed is enough)
-  await runOnce({ ...opts, now: 1_002_000 });
+  await runOnce({ device: 'imac', ...opts, now: 1_002_000 });
   // Should now hit max-failures
-  const r3 = await runOnce({ ...opts, now: 1_010_000 });
+  const r3 = await runOnce({ device: 'imac', ...opts, now: 1_010_000 });
   const a3 = r3.actions.find((a) => a.kind === 'mac-heavy');
   assert.equal(a3.action, 'skip', 'after maxFailures → skip');
   assert.equal(a3.reason, 'max-failures');
   assert.equal(a3.failures, 2);
+});
+
+// ---- M1-1217-F: 장비 배치(Air=허브 · iMac=CI 러너 4대 · MBP=개인용) 에 맞춘 감시 ----
+//   T31 기본 감시 러너 = iMac ci-box 4대 (GitHub 이름 · launchd 레이블 · svc.sh 경로) · 맥북 이름 없음.
+//   T32 CI_RUNNER_DEVICE = 'imac'.
+//   T33 device=air → stuck · offline · sleep-wake 어떤 경로도 exec/kickstart 0 · 경보 0.
+//   T34 device=imac 인데 svc.sh 가 없는 러너 → runner-not-installed skip · 실패 카운트 0 · 경보 0 (3틱).
+//   T35 GH 목록에 옛 맥북 러너(offline)만 꺼져 있고 iMac 4대 online → wake kickstart 0.
+//   T36 기기 이름은 device-config 에서 읽는다: 설정 파일 air/imac/깨짐 → 각각 skip/동작/skip.
+import {
+  DEFAULT_RUNNER_GH_NAMES,
+  DEFAULT_RUNNER_LAUNCHD_LABELS,
+  CI_RUNNER_DEVICE,
+} from '../lib/gh-runner-watchdog.mjs';
+import { writeFileSync as _wf } from 'node:fs';
+
+const IMAC_GH = {
+  'mac-heavy': { repo: 'CuriocityDevAi/storeport', name: 'ci-box-storeport-heavy-imac' },
+  'mac-light': { repo: 'CuriocityDevAi/storeport', name: 'ci-box-storeport-light-imac' },
+  'fork-heavy': { repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: 'ci-box-fork-heavy-imac' },
+  'fork-light': { repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: 'ci-box-fork-light-imac' },
+};
+// 2026-12-17 gh api 실측 목록 모양 (이름 · 상태만).
+const GH_LIVE = {
+  'CuriocityDevAi/storeport': [
+    { name: 'ci-box-storeport-heavy-imac', status: 'online', busy: false },
+    { name: 'ci-box-storeport-light-imac', status: 'online', busy: false },
+    { name: 'Youngkyus-MacBook-Pro-M1', status: 'offline', busy: false },
+    { name: 'curiocity-mac-light', status: 'offline', busy: false },
+  ],
+  'CuriocityDevAi/agilo-medusa-pos-fork': [
+    { name: 'ci-box-fork-heavy-imac', status: 'online', busy: false },
+    { name: 'ci-box-fork-light-imac', status: 'online', busy: false },
+    { name: 'curiocity-mac-fork', status: 'offline', busy: false },
+    { name: 'curiocity-mac-fork-light', status: 'offline', busy: false },
+  ],
+};
+
+function stuckHeavyCi(now) {
+  return makeCiData({
+    at: new Date(now).toISOString(),
+    heavy: { queued: 2, queued_prs: ['#1'], oldest_queued_min: 30, oldest_queued_pr: '#1', in_progress: [] },
+  });
+}
+
+test('T31: 기본 감시 러너 = iMac ci-box 4대 · 맥북 이름 없음', () => {
+  assert.deepEqual(Object.keys(DEFAULT_RUNNER_GH_NAMES).sort(), ['fork-heavy', 'fork-light', 'mac-heavy', 'mac-light']);
+  assert.deepEqual(DEFAULT_RUNNER_GH_NAMES, IMAC_GH);
+  for (const [kind, gh] of Object.entries(DEFAULT_RUNNER_GH_NAMES)) {
+    assert.equal(DEFAULT_RUNNER_LAUNCHD_LABELS[kind], `actions.runner.${gh.repo.replace('/', '-')}.${gh.name}`, `${kind} launchd 레이블 = setup.sh _plist_label 규칙`);
+  }
+  assert.deepEqual(DEFAULT_RUNNER_PATHS, {
+    'mac-heavy': '~/actions-runner-ci-box-sp-heavy/svc.sh',
+    'mac-light': '~/actions-runner-ci-box-sp-light/svc.sh',
+    'fork-heavy': '~/actions-runner-ci-box-fork-heavy/svc.sh',
+    'fork-light': '~/actions-runner-ci-box-fork-light/svc.sh',
+  });
+  const all = JSON.stringify([DEFAULT_RUNNER_GH_NAMES, DEFAULT_RUNNER_LAUNCHD_LABELS, DEFAULT_RUNNER_PATHS]);
+  assert.ok(!/MacBook|Youngkyus|curiocity-mac-fork"|curiocity-mac-light"/.test(all), '옛 맥북 러너 이름이 기본값에 남지 않음');
+});
+
+test('T32: CI_RUNNER_DEVICE = imac', () => {
+  assert.equal(CI_RUNNER_DEVICE, 'imac');
+});
+
+test('T33: device=air → exec · kickstart 0 · 경보 0 (stuck · wake · partial 모두)', async () => {
+  _resetGhRunnerWatchdog();
+  const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-air-'));
+  const stateFile = join(root, '.cache', 'st.json');
+  const execd = [], kicked = [];
+  const t0 = 10_000_000;
+  for (const [i, ci] of [stuckHeavyCi(t0), stuckHeavyCi(t0 + 31 * 60_000), { ...stuckHeavyCi(t0 + 62 * 60_000), partial: true }].entries()) {
+    const now = t0 + i * 31 * 60_000;
+    const res = await runOnce({
+      device: 'air',
+      ciData: ci, repoRoot: root, stateFile, sleepGapMs: 600_000, now, minOfflineTicks: 1,
+      fetchRunnerStatusesFn: async (repo) => GH_LIVE[repo].map((r) => ({ ...r, status: 'offline' })),
+      kickstartFn: async (l) => { kicked.push(l); },
+      execFn: async (s) => { execd.push(s); throw new Error('svc.sh not found'); },
+      workerCheckFn: async () => false,
+      recordFn: () => {},
+    });
+    assert.equal(res.alert, null, `tick ${i} 경보 없음`);
+    assert.ok(res.actions.length > 0 && res.actions.every((a) => a.action === 'skip' && a.reason === 'not-ci-device'), `tick ${i} 전부 not-ci-device skip`);
+  }
+  assert.equal(execd.length, 0, 'Air 에서 svc.sh 호출 0');
+  assert.equal(kicked.length, 0, 'Air 에서 kickstart 0');
+  assert.equal(existsSync(stateFile), false, 'Air 에서는 상태 파일도 안 만든다');
+});
+
+test('T34: device=imac · svc.sh 없음 → runner-not-installed skip · 실패/경보 0 (3틱)', async () => {
+  _resetGhRunnerWatchdog();
+  const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-noinst-'));
+  const stateFile = join(root, '.cache', 'st.json');
+  let execs = 0;
+  let res;
+  for (let i = 0; i < 3; i++) {
+    const now = 20_000_000 + i * 31 * 60_000;
+    res = await runOnce({
+      device: 'imac',
+      ciData: stuckHeavyCi(now), repoRoot: root, stateFile, now,
+      runnerInstalledFn: () => false,
+      execFn: async () => { execs++; throw new Error('svc.sh not found'); },
+      workerCheckFn: async () => false,
+      recordFn: () => {},
+    });
+  }
+  assert.equal(execs, 0);
+  assert.equal(res.alert, null);
+  const heavy = res.actions.find((a) => a.kind === 'mac-heavy');
+  assert.equal(heavy.reason, 'runner-not-installed');
+  const st = JSON.parse(readFileSync(stateFile, 'utf8'));
+  assert.equal(st.consecutiveFailures['mac-heavy'] || 0, 0);
+});
+
+test('T35: 옛 맥북 러너 offline · iMac 4대 online → wake kickstart 0 (기본 목록)', async () => {
+  _resetGhRunnerWatchdog();
+  const root = mkdtempSync(join(tmpdir(), 'gh-watchdog-live-'));
+  const kicked = [];
+  const res = await runOnce({
+    device: 'imac',
+    ciData: makeCiData({ at: new Date(30_000_000).toISOString() }), repoRoot: root,
+    stateFile: join(root, '.cache', 'st.json'), sleepGapMs: 600_000, now: 30_000_000,
+    runnerInstalledFn: () => true,
+    fetchRunnerStatusesFn: async (repo) => GH_LIVE[repo],
+    kickstartFn: async (l) => { kicked.push(l); },
+    execFn: async () => {}, workerCheckFn: async () => false, recordFn: () => {},
+  });
+  assert.equal(kicked.length, 0, `kickstart 0 (실제: ${kicked.join(',')})`);
+  assert.equal(res.actions.filter((a) => a.event === 'wake' && a.reason === 'wake-online').length, 4);
+});
+
+test('T36: 기기 이름은 device-config 에서 — air/imac/깨짐', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gh-watchdog-devcfg-'));
+  const cases = [
+    ['{"device":"air"}', 'not-ci-device'],
+    ['{"device":"imac","hubs_only":["r0"]}', 'no-stuck-or-ok'],
+    ['{not json', 'not-ci-device'],
+  ];
+  for (const [i, [text, expect]] of cases.entries()) {
+    _resetGhRunnerWatchdog();
+    const p = join(dir, `c${i}.json`);
+    _wf(p, text);
+    const res = await runOnce({
+      deviceConfigPath: p,
+      ciData: makeCiData({ at: new Date(40_000_000).toISOString() }), repoRoot: dir,
+      stateFile: join(dir, `st${i}.json`), now: 40_000_000,
+      runnerInstalledFn: () => true,
+      execFn: async () => {}, workerCheckFn: async () => false, recordFn: () => {},
+    });
+    const notCi = res.actions.every((a) => a.reason === 'not-ci-device');
+    assert.equal(notCi, expect === 'not-ci-device', `case ${i} (${text})`);
+  }
 });
 
 // ---- selftest 진입점 (hub-runner --selftest-watchdog-fork-wake 에서 호출) ----
@@ -876,6 +1043,7 @@ export async function runSelftest() {
     const stateFile = pjoin(root, '.cache', 'st.json');
     const kicked = [];
     await runOnce({
+      device: 'imac',
       ciData: null,
       repoRoot: root, stateFile,
       sleepGapMs: 60_000,
@@ -902,6 +1070,7 @@ export async function runSelftest() {
     const stateFile = pjoin(root, '.cache', 'st.json');
     const kicked = [];
     await runOnce({
+      device: 'imac',
       ciData: null,
       repoRoot: root, stateFile,
       sleepGapMs: 60_000,
@@ -928,6 +1097,7 @@ export async function runSelftest() {
     const execd = [];
     const ciData = { partial: true, heavy: { queued: 1, oldest_queued_min: 10, in_progress: [] }, light: { queued: 0, in_progress: [] } };
     await runOnce({
+      device: 'imac',
       ciData,
       repoRoot: root, stateFile,
       runnerPaths: { 'mac-heavy': '/svc-h' },

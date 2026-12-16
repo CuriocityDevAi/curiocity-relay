@@ -23,32 +23,32 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } fr
 import { dirname, join } from 'node:path';
 import { homedir, userInfo } from 'node:os';
 import { isThrottled as ghRateIsThrottled, noteRateLimitHit } from './gh-rate-guard.mjs';
+import { loadDeviceConfig, deviceConfigPath } from './device-config.mjs';
 
 const execFileAsync = promisify(execFile);
 
 export const DEFAULT_STUCK_THRESHOLD_MIN = 8;
 export const DEFAULT_COOLDOWN_MS = 30 * 60_000;
-// storeport 2대 + fork 2대
-export const DEFAULT_RUNNER_PATHS = {
-  'mac-heavy': '~/actions-runner/svc.sh',
-  'mac-light': '~/actions-runner-light/svc.sh',
-  'fork-heavy': '~/actions-runner-fork/svc.sh',
-  'fork-light': '~/actions-runner-fork-light/svc.sh',
+// M1-1217-F: 12-10 장비 배치 — CI 러너 4대는 iMac(IMAC-M1) 에만 있다. 허브(Air · AIR-M1) 에는 러너가 없고
+// 맥북프로(MBP-M1) 는 개인용이라 옛 러너(Youngkyus-MacBook-Pro-M1 · curiocity-mac-*) 는 감시하지 않는다.
+// 이름 규칙은 scripts/ci-box/setup.sh · lib/runner.sh 를 따른다:
+//   폴더 = ~/actions-runner-ci-box-<slot> · GitHub 이름 = ci-box-<repo>-<heavy|light>-<shorthost>
+//   launchd 레이블 = actions.runner.<org>-<repo>.<GitHub 이름>
+// 러너가 사는 기기 이름 — device-config 의 device 값과 같은 표기(짧은 이름).
+export const CI_RUNNER_DEVICE = 'imac';
+const CI_RUNNER_SLOTS = {
+  'mac-heavy': { slot: 'sp-heavy', repo: 'CuriocityDevAi/storeport', name: `ci-box-storeport-heavy-${CI_RUNNER_DEVICE}` },
+  'mac-light': { slot: 'sp-light', repo: 'CuriocityDevAi/storeport', name: `ci-box-storeport-light-${CI_RUNNER_DEVICE}` },
+  'fork-heavy': { slot: 'fork-heavy', repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: `ci-box-fork-heavy-${CI_RUNNER_DEVICE}` },
+  'fork-light': { slot: 'fork-light', repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: `ci-box-fork-light-${CI_RUNNER_DEVICE}` },
 };
+const mapSlots = (fn) => Object.fromEntries(Object.entries(CI_RUNNER_SLOTS).map(([k, v]) => [k, fn(v)]));
+// storeport 2대 + fork 2대 (iMac ci-box)
+export const DEFAULT_RUNNER_PATHS = mapSlots((v) => `~/actions-runner-ci-box-${v.slot}/svc.sh`);
 // launchd 서비스 레이블 — launchctl kickstart -k gui/<uid>/<label> 에 사용.
-export const DEFAULT_RUNNER_LAUNCHD_LABELS = {
-  'mac-heavy': 'actions.runner.CuriocityDevAi-storeport.Youngkyus-MacBook-Pro-M1',
-  'mac-light': 'actions.runner.CuriocityDevAi-storeport.curiocity-mac-light',
-  'fork-heavy': 'actions.runner.CuriocityDevAi-agilo-medusa-pos-fork.curiocity-mac-fork',
-  'fork-light': 'actions.runner.CuriocityDevAi-agilo-medusa-pos-fork.curiocity-mac-fork-light',
-};
+export const DEFAULT_RUNNER_LAUNCHD_LABELS = mapSlots((v) => `actions.runner.${v.repo.replace('/', '-')}.${v.name}`);
 // GitHub Actions runner 이름 + 소속 repo — GH API 조회용.
-export const DEFAULT_RUNNER_GH_NAMES = {
-  'mac-heavy': { repo: 'CuriocityDevAi/storeport', name: 'Youngkyus-MacBook-Pro-M1' },
-  'mac-light': { repo: 'CuriocityDevAi/storeport', name: 'curiocity-mac-light' },
-  'fork-heavy': { repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: 'curiocity-mac-fork' },
-  'fork-light': { repo: 'CuriocityDevAi/agilo-medusa-pos-fork', name: 'curiocity-mac-fork-light' },
-};
+export const DEFAULT_RUNNER_GH_NAMES = mapSlots((v) => ({ repo: v.repo, name: v.name }));
 export const DEFAULT_MAX_FAILURES = 2;
 // M2-1203-R: require this many consecutive offline GH-API ticks before partial-but-safe restart.
 // Prevents transient offline states (~44 s gaps) from triggering spurious svc.sh calls.
@@ -73,6 +73,15 @@ export function getLatestAlert() {
 
 export function _resetGhRunnerWatchdog() {
   latestAlert = null;
+  _notCiWarned = false;
+}
+
+let _notCiWarned = false;
+
+// 이 기기 이름 — device-config 한 곳에서만 읽는다. 깨졌으면 null (안전측: 감시 안 함).
+function localDevice(path) {
+  const dev = loadDeviceConfig(path ? { path } : { path: deviceConfigPath() });
+  return dev.ok ? dev.device : null;
 }
 
 // M2-1203-R: exported for unit tests.
@@ -327,6 +336,11 @@ function defaultExec(svcPath, timeoutMs) {
 //   · minOfflineTicks: GH offline 판정이 이 횟수 이상 연속되어야 partial 재시작 허용 (M2-1203-R).
 //   · now: injectable clock.
 //   · warn(msg): injectable logger.
+//   · device: 이 기기 이름 (M1-1217-F). 없으면 device-config(~/.hub-runner/config.json) 의 device 를 읽는다
+//     (deviceConfigPath 로 경로 덮기 가능). CI_RUNNER_DEVICE 가 아니면 아무것도 하지 않는다 — 러너는
+//     svc.sh · launchctl 로 "이 기기에서" 재시작되므로 다른 기기의 감시는 거짓 경보만 낸다. 설정이 깨졌으면 안전측(안 함).
+//   · runnerInstalledFn(svcPath): 러너 폴더가 이 기기에 있는가. 기본 = svc.sh 존재 확인 (execFn 주입 시 true).
+//     없으면 그 러너는 runner-not-installed skip — 실패·경보로 세지 않는다.
 export async function runOnce(opts = {}) {
   const repoRoot = opts.repoRoot;
   if (!repoRoot) throw new Error('gh-runner-watchdog.runOnce: repoRoot required');
@@ -354,14 +368,37 @@ export async function runOnce(opts = {}) {
   const now = opts.now ?? Date.now();
   const warn = opts.warn || (() => {});
 
+  // M1-1217-F: CI 러너가 사는 기기에서만 감시한다.
+  const device = opts.device !== undefined ? opts.device : localDevice(opts.deviceConfigPath);
+  if (device !== CI_RUNNER_DEVICE) {
+    if (!_notCiWarned) {
+      _notCiWarned = true;
+      warn(`[gh-runner-watchdog] 이 기기(${device ?? '설정 깨짐'}) 는 CI 러너 기기(${CI_RUNNER_DEVICE}) 가 아님 — 감시 안 함`);
+    }
+    latestAlert = null;
+    return {
+      actions: Object.keys(runnerPaths).filter((k) => runnerPaths[k]).map((kind) => ({ kind, action: 'skip', reason: 'not-ci-device' })),
+      alert: null,
+    };
+  }
+  const runnerInstalledFn = opts.runnerInstalledFn || (opts.execFn ? () => true : (svc) => existsSync(expandHome(svc)));
+  const installed = new Set();
+  for (const kind of Object.keys(runnerPaths)) {
+    if (!runnerPaths[kind]) continue;
+    let ok;
+    try { ok = !!runnerInstalledFn(runnerPaths[kind]); } catch { ok = false; }
+    if (ok) installed.add(kind);
+  }
+
   const state = readState(stateFile);
   const actions = [];
 
   // M0-1127-D: launchd 등록 여부 사전 체크 — 꺼진 맥북 러너는 조용히 건너뜀.
   // checkLaunchdRegisteredFn 미주입 시 전부 활성으로 간주 (기존 동작 유지).
-  const launchdEnabled = new Set(Object.keys(runnerPaths));
+  const launchdEnabled = new Set(Object.keys(runnerPaths).filter((k) => installed.has(k)));
+  const skipReason = (kind) => (installed.has(kind) ? 'launchd-disabled' : 'runner-not-installed');
   if (checkLaunchdRegisteredFn) {
-    for (const kind of Object.keys(runnerPaths)) {
+    for (const kind of launchdEnabled) {
       if (!runnerPaths[kind]) continue;
       const label = runnerLabels[kind];
       if (!label) continue;
@@ -408,7 +445,7 @@ export async function runOnce(opts = {}) {
       const svc = runnerPaths[kind];
       if (!svc) continue;
       if (!launchdEnabled.has(kind)) {
-        actions.push({ kind, action: 'skip', reason: 'launchd-disabled', event: 'wake' });
+        actions.push({ kind, action: 'skip', reason: skipReason(kind), event: 'wake' });
         continue;
       }
       const label = runnerLabels[kind];
@@ -476,7 +513,7 @@ export async function runOnce(opts = {}) {
         const svc = runnerPaths[kind];
         if (!svc) continue;
         if (!launchdEnabled.has(kind)) {
-          actions.push({ kind, action: 'skip', reason: 'launchd-disabled' });
+          actions.push({ kind, action: 'skip', reason: skipReason(kind) });
           continue;
         }
 
@@ -584,7 +621,7 @@ export async function runOnce(opts = {}) {
     const svc = runnerPaths[kind];
     if (!svc) continue;
     if (!launchdEnabled.has(kind)) {
-      actions.push({ kind, action: 'skip', reason: 'launchd-disabled' });
+      actions.push({ kind, action: 'skip', reason: skipReason(kind) });
       continue;
     }
 
