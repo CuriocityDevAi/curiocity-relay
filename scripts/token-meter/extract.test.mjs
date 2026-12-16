@@ -231,6 +231,121 @@ console.log('\n[4] ccusage=0 sessions: existing file is preserved');
 }
 
 // ---------------------------------------------------------------------------
+// M1-1217-F: 기기별로 나뉜다 (Air = <날짜>.jsonl · iMac = <날짜>.imac.jsonl)
+//   [5] device.mjs 순수 함수 — 파일 이름 · 일감 기기 · 로그 없는 기기 판정 · 기기 이름은 device-config 에서
+//   [6] extract.mjs 끝까지 — air 설정: air 일감만 · device 필드 · imac 일감 안 섞임
+//   [7] extract.mjs 끝까지 — imac 설정: imac 파일에만 씀 · air 파일 안 건드림
+//   [8] extract.mjs 끝까지 — 허브 로그가 없는 기기(설정 없는 MBP 가 air 로 여겨짐) → 기존 air 파일 안 덮음
+// ---------------------------------------------------------------------------
+const dev = await import('./device.mjs').catch((e) => ({ _err: e }));
+console.log('\n[5] device.mjs');
+if (dev._err) {
+  assert(false, `device.mjs import: ${dev._err.message}`);
+} else {
+  assert(dev.tokensFileName('2026-12-17', 'air') === '2026-12-17.jsonl', 'air → <날짜>.jsonl (지금 이름 그대로)');
+  assert(dev.tokensFileName('2026-12-17', 'imac') === '2026-12-17.imac.jsonl', 'imac → <날짜>.imac.jsonl');
+  assert(dev.claimOnDevice({ id: 'x' }, 'air') === true, 'device 없는 일감 = air');
+  assert(dev.claimOnDevice({ id: 'x', device: 'imac' }, 'air') === false, 'imac 일감은 air 가 안 셈');
+  assert(dev.claimOnDevice({ id: 'x', device: 'imac' }, 'imac') === true, 'imac 일감은 imac 이 셈');
+  assert(dev.hasLocalEvidence([{ note: 'log-not-found' }, { note: 'log-not-found' }]) === false, '전부 log-not-found → 이 기기 기록 아님');
+  assert(dev.hasLocalEvidence([{ note: 'log-not-found' }, { input: 5 }]) === true, '하나라도 측정 → 씀');
+  assert(dev.hasLocalEvidence([{ note: 'oke-cloud: 측정 불가' }]) === true, '로그 없는 오케 기록만 → 씀(판정 대상 아님)');
+  assert(dev.localDevice({ path: 'x', readText: () => '{"device":"imac","hubs_only":["r0"]}' }) === 'imac', 'device-config 의 device 를 읽음');
+  assert(dev.localDevice({ path: 'x', readText: () => { throw Object.assign(new Error('no'), { code: 'ENOENT' }); } }) === 'air', '설정 없음 → air');
+  assert(dev.localDevice({ path: 'x', readText: () => '{broken' }) === null, '설정 깨짐 → null');
+}
+
+function e2eFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'token-meter-dev-'));
+  const home = path.join(root, 'home');
+  const claimsDir = path.join(root, 'status', 'claims');
+  fs.mkdirSync(claimsDir, { recursive: true });
+  fs.mkdirSync(path.join(root, 'status', 'tokens'), { recursive: true });
+  const date = '2026-01-15';
+  const startedAt = `${date}T05:00:00.000Z`;
+  const doneAt = `${date}T05:05:00.000Z`;
+  const logA = path.join(home, '.hub-runner', 't0', 'T0-0115-A.log');
+  const logB = path.join(home, '.hub-runner', 't0', 'T0-0115-B.log');
+  fs.writeFileSync(path.join(claimsDir, 'T0-0115-A.json'), JSON.stringify({ id: 'T0-0115-A', hub: 't0', state: 'done', at: doneAt, note: `runner · 로그: ${logA}` }));
+  fs.writeFileSync(path.join(claimsDir, 'T0-0115-B.json'), JSON.stringify({ id: 'T0-0115-B', hub: 't0', state: 'done', at: doneAt, device: 'imac', note: `runner · 로그: ${logB}` }));
+  const cfg = (d) => {
+    const p = path.join(root, `cfg-${d}.json`);
+    fs.writeFileSync(p, JSON.stringify(d === 'air' ? { device: 'air' } : { device: d, hubs_only: ['r0'] }));
+    return p;
+  };
+  // 로그 + 세션 하나를 "이 기기" HOME 에 깐다.
+  const plant = (logPath) => {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.writeFileSync(logPath, ['# log', `started_at: ${startedAt}`, 'hub: t0', 'cwd: /fake/cwd', 'model: claude-sonnet-4-6', '--- stream ---'].join('\n'));
+    const sd = path.join(home, '.claude', 'projects', '-fake-cwd');
+    fs.mkdirSync(sd, { recursive: true });
+    const sf = path.join(sd, 'bbbb0000-0000-0000-0000-000000000000.jsonl');
+    fs.writeFileSync(sf, JSON.stringify({ type: 'assistant', timestamp: `${date}T05:00:01.000Z`, message: { model: 'claude-sonnet-4-6', usage: { input_tokens: 100, output_tokens: 50 }, content: [] } }) + '\n');
+    const sec = Math.floor(new Date(doneAt).getTime() / 1000);
+    fs.utimesSync(sf, sec, sec);
+  };
+  const run = (cfgPath) => {
+    try {
+      const out = execSync(`node '${path.join(__dirname, 'extract.mjs')}' --date ${date}`, {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, HOME: home, TOKEN_METER_RELAY_ROOT: root, TOKEN_METER_SKIP_CCUSAGE: '1', HUB_RUNNER_DEVICE_CONFIG: cfgPath },
+      });
+      return { code: 0, out };
+    } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; }
+  };
+  const read = (name) => {
+    const p = path.join(root, 'status', 'tokens', name);
+    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : null;
+  };
+  return { root, date, logA, logB, cfg, plant, run, read };
+}
+
+console.log('\n[6] extract.mjs · air 설정 → air 일감만 · device 필드');
+{
+  const f = e2eFixture();
+  try {
+    f.plant(f.logA);
+    const r = f.run(f.cfg('air'));
+    const recs = f.read(`${f.date}.jsonl`) || [];
+    assert(r.code === 0, `exit 0 (실제 ${r.code})`);
+    assert(recs.length === 1 && recs[0].id === 'T0-0115-A', `air 파일 = A 1건 (실제 ${recs.map((x) => x.id).join(',')})`);
+    assert(recs[0]?.device === 'air', 'record.device = air');
+    assert(recs[0]?.input === 100, 'A 측정됨 (input=100)');
+    assert(f.read(`${f.date}.imac.jsonl`) === null, 'air 실행은 imac 파일을 안 만든다');
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+}
+
+console.log('\n[7] extract.mjs · imac 설정 → imac 파일에만 · air 파일 그대로');
+{
+  const f = e2eFixture();
+  try {
+    f.plant(f.logB);
+    const airPath = path.join(f.root, 'status', 'tokens', `${f.date}.jsonl`);
+    const airBefore = JSON.stringify({ id: 'T0-0115-A', hub: 't0', device: 'air', input: 999 });
+    fs.writeFileSync(airPath, airBefore + '\n');
+    const r = f.run(f.cfg('imac'));
+    const recs = f.read(`${f.date}.imac.jsonl`) || [];
+    assert(r.code === 0, `exit 0 (실제 ${r.code})`);
+    assert(recs.length === 1 && recs[0].id === 'T0-0115-B' && recs[0].device === 'imac', `imac 파일 = B 1건 device=imac (실제 ${JSON.stringify(recs.map((x) => [x.id, x.device]))})`);
+    assert(fs.readFileSync(airPath, 'utf8').trim() === airBefore, 'air 파일 내용 그대로');
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+}
+
+console.log('\n[8] extract.mjs · 허브 로그가 없는 기기(설정 없는 MBP) → 기존 air 파일 안 덮음');
+{
+  const f = e2eFixture();
+  try {
+    const airPath = path.join(f.root, 'status', 'tokens', `${f.date}.jsonl`);
+    const airBefore = JSON.stringify({ id: 'T0-0115-A', hub: 't0', device: 'air', input: 999 });
+    fs.writeFileSync(airPath, airBefore + '\n');
+    const r = f.run(path.join(f.root, 'no-such-config.json')); // 설정 없음 = air 로 여겨짐 · 로그 없음
+    assert(r.code === 0, `exit 0 (실제 ${r.code})`);
+    assert(fs.readFileSync(airPath, 'utf8').trim() === airBefore, 'log-not-found 로 덮지 않음');
+    assert(/로그가 이 기기에 없음/.test(r.out), `까닭을 남김 (출력: ${r.out.trim().split('\n').slice(-2).join(' | ')})`);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+}
+
+// ---------------------------------------------------------------------------
 // Summary
 // ---------------------------------------------------------------------------
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
