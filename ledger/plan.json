@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T06:40:00+07:00",
+  "updated_at": "2026-12-17T06:57:00+07:00",
   "basis": {
-    "text": "12-17 06:40 WIB 틱 — 착지: M0-1217-F(23:18Z done · 06:15 틱이 놓침 · storeport PR #598 head 4000af2 · 교대 advisory lock · 기록 없는 현금 main 18/20 → 가지 0 · 3회 · 이연 −1) · M2-1217-L(relay #320 새 head 2dfb399 · apply 예외 때 비우기 풀고 옛 코드로 계속 · 가드 끄면 빨강 확인 · 시험 11/11 · 러너 관련 49/49 · CI 3개 초록 · 이연 +4) · M1-1217-J(storeport PR #599 · 가벼운 검사 markers-and-forbidden 에 anchor 시험 12개 · 8초 · 깨면 4개 빨강 확인 · 이연 0). 머지: 없음(R0-1217-N 진행 중 · O·P·Q 대기 · #320 재리뷰 전). 비우기 모드: 아님(#320 재리뷰 대기). 발부: R0-1217-NA(#320 재리뷰 · 파일 이름 순으로 N 바로 뒤 · O 앞) · R0-1217-R(storeport #599 첫 리뷰 · Q 뒤) · R0-1217-S(storeport #598 첫 리뷰 · R 뒤) · M1-1217-K(회수 도중 죽음 → 포인트 두 번 빠짐 막기 · held free order 4 · loyalty/recover.ts). 진행: M2-1217-M(23:27Z~ · fork #365) · M3-1217-D(23:22Z~) · R0-1217-N(23:22Z~). 러너: runner-v8.11.13 그대로 · runner-status all.json pid 18689(전 기록 72716 → 바뀜 · 재기동은 됐으나 버전 같음 · self-update 23:31Z '보류 busy=3') · M0 빈 허브(held free 없음 · 손님 화면 1·2 는 M3-1217-D 의 service.ts 뒤).",
-    "kyu_quote": "난 좀 쉴게 자동작업 진행해줘.",
-    "at": "2026-12-17T06:40:00+07:00"
+    "text": "12-17 06:57 WIB 틱 — 착지: M3-1217-D(storeport PR #600 head c6a9e82 · 손님 화면 포인트 0 덮임 · 네 곳 DB 한 문장 합치기 · 억지 겹치기 main 60/60 → 가지 0/60 · 이연 0 · 상한 안에 착지) · M2-1217-M(23:43Z done · fork PR #365 새 head 36d6816 · iMac bash 3.2 빈 배열 unbound 고침 · 재생 불가만 있으면 중립 · 코멘트 작성자 필터 · 어설션 22/26→26/26 · Air 재생 현금·QRIS 둘 다 초록 · PR CI 초록 · 이연 +4). 머지: 없음(R0-1217-N 진행 중 23:22Z~ · relay #322 리뷰 아직 없음 · NA·O·P·Q·R·S 대기). 비우기 모드: 아님(#320 재리뷰 NA 대기). 발부: R0-1217-T(fork #365 재리뷰 · R0 큐 S 뒤) · R0-1217-U(storeport #600 첫 리뷰 · T 뒤) · kyu_todo 에 #600 실기 [대기] 추가. 진행: M1-1217-K(23:39Z~) · R0-1217-N(23:22Z~). 빈 허브: M0 · M2 · M3(held free 없음 — 설계심 2단계 B 는 #322 머지 뒤 — 손님 화면 1·2 는 M3-1217-D service.ts 뒤 · tower 내보내기는 러너 머지 뒤 · token-meter 는 오케 결정 대기). 러너: runner-v8.11.13 · pid 18689 기준.",
+    "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
+    "at": "2026-12-17T06:57:00+07:00"
   },
   "held": [
     {
@@ -21,22 +21,22 @@
       "title": "손님 화면에 쌓인 포인트가 0 으로 덮이는 것 · 영수증 내용이 지워지는 것(register_session/service.ts:1717 · m1/M1-1214-N-report.md)",
       "hub": "m3",
       "order": 1,
-      "waiting_for": "storeport #596 머지됨(35a2bc0 · 12-17 06:15) · #584 머지됨 → M3-1217-D 발부(M1-1214-N 4절 네 곳 합치기 · service.ts 는 patchSnapshotReceiptByOrder · markSnapshotPaid 두 함수만 · M0-1217-F 와 다른 함수) → 새 PR → R0 리뷰",
+      "waiting_for": "M3-1217-D 착지(00:0xZ): storeport PR #600(head c6a9e82 · 네 곳을 DB 한 문장 합치기 · 억지 겹치기 main 60/60 덮임 → 가지 0/60 · loyalty 418 · 단위 1138 초록 · heavy CI 진행 중 · 이연 0) → R0-1217-U 첫 리뷰(R0 큐 T 뒤) → APPROVE + CI 초록이면 오케 머지 → 개발 서버 배포 뒤 Kyu 실기",
       "req_ids": [],
       "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해",
       "wait_kind": "task",
-      "after": "M3-1217-D",
+      "after": "R0-1217-U",
       "origin": "oke"
     },
     {
       "title": "손님 화면 1·2 — 결제 전 입력 중 화면 지키기 + 결제 전 Reset · 꺼진 손님 화면 30초 뒤 결제 버튼 풀기(m3/M3-1214-H-report.md 고칠 계획 2·3·4)",
       "hub": "unassigned",
       "order": 1,
-      "waiting_for": "storeport #596 머지됨(35a2bc0) · 같은 service.ts 를 M0-1217-F(마감 Void) · M3-1217-D(영수증 합치기)가 고치는 중 → 둘 중 하나가 머지되면 빈 허브에 발부(파일 주인 하나)",
+      "waiting_for": "storeport #596 머지됨(35a2bc0) · 같은 service.ts 를 M0-1217-F(#598 · 마감 Void) · M3-1217-D(#600 · 영수증 합치기)가 PR 로 올림 → 둘 중 하나가 머지되면 빈 허브에 발부(파일 주인 하나)",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "wait_kind": "task",
-      "after": "M3-1217-D 뒤(같은 service.ts)",
+      "after": "storeport #598 또는 #600 머지 뒤(같은 service.ts)",
       "origin": "kyu"
     },
     {
@@ -67,11 +67,11 @@
       "title": "설계심 L5/L6 — 승인한 길을 PR 마다 자동 재생",
       "hub": "m2",
       "order": 2,
-      "waiting_for": "M2-1217-M 진행 중(23:27Z~ · fork #365 iMac bash 3.2 빈 배열 고침) → 착지 시 R0 재리뷰(R0 큐 뒤) → APPROVE 면 fork 시크릿 SIM_CHANNEL_TOKEN · iMac 사본 2개 확인(kyu_todo) 뒤 오케 머지",
+      "waiting_for": "M2-1217-M 착지(23:43Z): fork #365 새 head 36d6816(bash 3.2 빈 배열 고침 · 재생 불가만이면 중립 · 작성자 필터 · 어설션 26/26 · Air 재생 현금·QRIS 초록 · CI 초록 · 이연 +4) → R0-1217-T 재리뷰(R0 큐 S 뒤) → APPROVE 면 fork 시크릿 SIM_CHANNEL_TOKEN · iMac 사본 2개 확인(kyu_todo) 뒤 오케 머지",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M2-1217-M",
+      "after": "R0-1217-T",
       "origin": "oke"
     },
     {
@@ -219,6 +219,26 @@
     }
   ],
   "changes": [
+    {
+      "at": "2026-12-17T06:57:00+07:00",
+      "hub": "m3",
+      "item": "M3-1217-D 착지 · storeport #600(손님 화면 포인트 0 덮임 고침) → R0-1217-U 첫 리뷰 발부(R0 큐 T 뒤) · M3 빈 자리 held free 없음(설계심 2단계 B 는 #322 머지 뒤)",
+      "from": "진행",
+      "to": "착지 · 리뷰 발부",
+      "kind": "dispatch",
+      "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해",
+      "origin": "kyu"
+    },
+    {
+      "at": "2026-12-17T06:57:00+07:00",
+      "hub": "m2",
+      "item": "M2-1217-M 착지 · fork #365 고침(bash 3.2 빈 배열 blocker · nit 1·4) → R0-1217-T 재리뷰 발부(R0 큐 S 뒤) · M2 빈 자리 held free 없음",
+      "from": "진행",
+      "to": "착지 · 재리뷰 발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "review"
+    },
     {
       "at": "2026-12-17T06:15:00+07:00",
       "hub": "m1",
@@ -1444,6 +1464,15 @@
       "how": "POS iPad 에서 주문 A 를 손님 화면에 띄움 → 손님 화면 iPad 에서 번호를 몇 자리 누름 → POS 에서 주문 B 로 바꿈 → 손님 화면에 'The order has changed' 안내 + 키패드 잠김이면 정상 · Continue 누르면 빈 키패드로 열림 · 숫자가 그대로 남아 OK 가 눌리면 비정상",
       "req_ids": [],
       "kyu_quote": ""
+    },
+    {
+      "kind": "실기",
+      "title": "[대기 · 오케가 배포 확인 뒤 알림] QR 로 결제한 손님 화면에 적립 포인트가 0 이 아니라 제대로 보이는지(storeport #600)",
+      "what": "storeport #600(리뷰 중 · 아직 머지 안 됨). 전에는 QR 손님 약 40명 중 1명꼴로 포인트는 쌓였는데 손님 화면(MEROS Customer iPad)에는 0 ('Payment complete' 만)으로 보였다. 결제 처리와 적립이 같은 영수증 칸을 서로 덮어써서였다. 고친 뒤에는 매번 'Points earned!' 와 쌓인 포인트(예: 32,000 원어치 = 320)가 보여야 한다. 영수증 번호와 결제 수단(QRIS)도 그대로 남아야 한다",
+      "status": "#600 머지 · 개발 서버 배포 뒤",
+      "how": "iPad 2대(POS · 손님 화면) 페어링 상태에서: ① POS 에 상품 담기 → 손님 화면에서 전화번호 넣고 확인 ② POS 에서 QRIS 결제(테스트) 완료 ③ 손님 화면에 'Points earned!' 와 포인트 숫자가 보이면 정상(0 이거나 'Payment complete' 만 보이면 비정상) ④ 영수증(또는 Admin 주문)에 결제 수단이 QRIS 로 적혀 있으면 정상(Cash 면 비정상) ⑤ 같은 손님으로 2~3번 반복 · 비정상이면 몇 번째에 어떻게 보였는지 오케에게",
+      "req_ids": [],
+      "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해"
     }
   ],
   "next": [
