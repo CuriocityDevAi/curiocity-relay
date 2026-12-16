@@ -1,10 +1,11 @@
 /* 고른 시안 합치기 (D10 · D11) — 이 화면만 쓰는 모양. 색은 index.html :root · reply.css 의 변수, 버튼과 카드는 proposal.css 의 것을 쓴다. */
-.mg-modal { width:1100px; max-width:calc(100vw - 32px); background:var(--flow-muted-bg); }
+.mg-modal { width:1320px; max-width:calc(100vw - 32px); background:var(--flow-muted-bg); }
 .mg-cols { display:flex; align-items:stretch; gap:16px; padding:16px 18px; min-height:0; overflow:hidden; }
 .mg-col { flex:1 1 0; min-width:0; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:14px; }
 .mg-box { flex:none; box-sizing:border-box; background:var(--surface); border:1px solid var(--tl-box-border); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; gap:10px; font-size:13px; overflow-wrap:anywhere; }
 .mg-col > .mg-box:only-child { flex:1 0 auto; }
 .mg-box.ask { border:2px solid var(--flow-wrong); padding:15px 17px; }
+.mg-box.ready { border:2px solid var(--flow-pick); padding:15px 17px; }
 .mg-card { border:1px solid var(--color-border); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
 .mg-no { flex:1 1 0; min-width:0; } .mg-side { font-size:12px; }
 .mg-text, .mg-what { font-size:13px; line-height:1.5; } .mg-text { white-space:pre-wrap; color:var(--flow-sub); }
@@ -18,7 +19,18 @@
 .mg-foot { margin-top:auto; }
 .mg-acts { display:flex; flex-wrap:wrap; gap:8px; }
 .pp-btn.mg-on { opacity:1; background:var(--flow-want-bg); border-color:var(--flow-want-border); color:var(--flow-want); font-weight:700; }
-@media (max-width:900px) {
+.mg-thumb { min-height:96px; } .mg-lines { display:flex; flex-direction:column; gap:6px; }
+.mg-line { display:flex; gap:8px; color:var(--flow-sub); } .mg-line.on { color:inherit; } .mg-line.on b { color:var(--flow-want); }
+.mg-goes { display:flex; flex-direction:column; gap:4px; background:var(--flow-muted-bg); border-radius:8px; padding:10px 12px; line-height:1.5; }
+.mg-blocked { display:flex; flex-direction:column; gap:4px; }
+.mg-remarks { display:flex; flex-direction:column; gap:6px; border-left:3px solid var(--color-border); padding-left:10px; }
+.mg-remark { display:flex; flex-direction:column; align-items:flex-start; gap:4px; } .mg-remark.late { opacity:.85; }
+.mg-remark-text { font-size:13px; line-height:1.5; white-space:pre-wrap; } .mg-remark-text.folded { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.mg-remark-file { font-size:12px; color:var(--flow-sub); }
+.mg-more { border:none; background:none; padding:0; font:inherit; font-size:12px; font-weight:700; color:var(--flow-want); cursor:pointer; }
+.mg-remark .mg-chip { white-space:normal; }
+.frame-stage iframe.mg-mock { position:absolute; inset:0; }
+@media (max-width:1100px) {
   .mg-cols { flex-direction:column; overflow:auto; padding:12px; } .mg-col { flex:none; overflow:visible; }
   .mg-modal .fp-head { flex-wrap:wrap; } .mg-modal .fp-sub { order:1; flex-basis:100%; }
 }

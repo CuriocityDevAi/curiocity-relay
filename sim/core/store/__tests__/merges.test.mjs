@@ -258,9 +258,9 @@ describe('답', () => {
     assert.deepEqual([merges(), lastInboxWrite(inbox)], [[], 0]);
     assert.deepEqual(await ask('GET', '/sim/merges', { channelOn: false }), [200, { ok: true, items: [], conflicts: [] }]);
   });
-  it('화면이 보낸 코드 번호로 낡음을 본다', async () => {
+  it('서버가 읽은 코드로 낡음을 본다 — 주소에 적힌 번호는 안 본다', async () => {
     two();
-    const got = async (query) => (await ask('GET', '/sim/merges', { query }))[1].items[0].stale;
-    assert.deepEqual([await got({ left: 'abcdef1' }), await got({ left: 'fffffff' }), await got({ left: '<x>' })], [[], ['code'], []]);
+    const got = async (left, query) => (await ask('GET', '/sim/merges', { query, runningCode: () => ({ left }) }))[1].items[0].stale;
+    assert.deepEqual([await got('abcdef1', { left: 'fffffff' }), await got('fffffff', { left: 'abcdef1' }), await got('fffffff')], [[], ['code'], ['code']]);
   });
 });
