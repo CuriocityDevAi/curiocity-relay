@@ -1,0 +1,340 @@
+#!/usr/bin/env node
+// scripts/sim-channel-watch.mjs — M1-1216-C · 설계심 채널 감시 장치 1단계.
+// 채널(curiocity-sim-channel)에 새로 들어온 실패 케이스(fails/FC-…) · 말풍선(bubbles/BB-…)을 찾아
+// relay queue/<허브>/<ID>.md 정형 일감으로 바꿔 쉬는 허브에 넣는다. 토큰 0 · LLM 호출 없음.
+//
+// 끄는 법 (셋 중 아무거나 — 꺼져 있으면 pull 도 쓰기도 안 함):
+//   ① ds watch off                     (= 아래 OFF 파일을 만든다)
+//   ② touch ~/.hub-runner/sim-watch/OFF
+//   ③ launchctl unload ~/Library/LaunchAgents/com.curiocity.sim-channel-watch.plist
+//
+// CLI:
+//   node sim-channel-watch.mjs run        한 번 돌기 (launchd 가 2분마다)
+//   node sim-channel-watch.mjs on|off|status
+//
+// 환경변수 (시험용으로 바꿀 수 있음):
+//   SIM_WATCH_HOME          상태 폴더 (기본 ~/.hub-runner/sim-watch) — state.json · OFF · lock · channel/ · relay/ (감시 장치 전용 clone)
+//   SIM_WATCH_CHANNEL_REPO  채널 주소 (기본 GitHub curiocity-sim-channel)
+//   SIM_WATCH_RELAY_REPO    relay 주소 (기본 GitHub curiocity-relay)
+//   SIM_WATCH_NOW           지금 시각(ms) · SIM_WATCH_LAUNCHD=skip (status 가 launchctl 을 안 봄)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TPL = path.join(HERE, 'sim-watch-templates');
+export const LABEL = 'com.curiocity.sim-channel-watch';
+export const PER_RUN = 3;
+export const PER_HOUR = 6;
+export const EXCLUDED_HUBS = new Set(['r0']); // R0 = 리뷰 전용
+// 오케가 손으로 이미 발부한 것(M1-1216-B) — 처음 켤 때 채널에 없어도 반드시 '본 것'
+export const ALREADY_ISSUED = ['FC-20261217-0231-c268', 'BB-20261217-0231-5e5e'];
+const HOUR = 3600_000;
+
+export function config(env = process.env) {
+  const home = env.SIM_WATCH_HOME ?? path.join(os.homedir(), '.hub-runner', 'sim-watch');
+  return {
+    home,
+    off: path.join(home, 'OFF'),
+    state: path.join(home, 'state.json'),
+    lock: path.join(home, 'lock'),
+    channelDir: path.join(home, 'channel'),
+    relayDir: path.join(home, 'relay'),
+    channelRepo: env.SIM_WATCH_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git',
+    relayRepo: env.SIM_WATCH_RELAY_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-relay.git',
+    now: () => (env.SIM_WATCH_NOW ? Number(env.SIM_WATCH_NOW) : Date.now()),
+    launchd: env.SIM_WATCH_LAUNCHD !== 'skip',
+  };
+}
+
+// ── 순수 함수 ────────────────────────────────────────────────────────────────
+const readJson = (f, dflt = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return dflt; } };
+const ID_RE = /^(FC|BB)-\d{8}-\d{4}-[0-9a-z]+$/i;
+
+/** 채널 체크아웃에서 실패 케이스 · 말풍선을 읽는다. _test/ 는 뺀다. */
+export function scanChannel(dir) {
+  const fails = [], bubbles = [];
+  let names = [];
+  try { names = fs.readdirSync(path.join(dir, 'fails')); } catch { /* 없음 */ }
+  for (const n of names) {
+    if (!ID_RE.test(n)) continue;
+    const c = readJson(path.join(dir, 'fails', n, 'case.json'));
+    if (c) fails.push({ ...c, id: c.id ?? n, _path: `fails/${n}/case.json` });
+  }
+  try { names = fs.readdirSync(path.join(dir, 'bubbles')); } catch { names = []; }
+  for (const n of names) {
+    if (!n.endsWith('.json') || !ID_RE.test(n.slice(0, -5))) continue;
+    const b = readJson(path.join(dir, 'bubbles', n));
+    if (b) bubbles.push({ ...b, id: b.id ?? n.slice(0, -5), _path: `bubbles/${n}` });
+  }
+  return { fails, bubbles };
+}
+
+/** 새 항목 = 일감 1건씩. kind: fail-proposal | fail-issue | bubble */
+export function newItems({ fails, bubbles }, seen) {
+  const items = [], taken = new Set();
+  const byId = Object.fromEntries(bubbles.map((b) => [b.id, b]));
+  for (const c of fails) {
+    if (seen[c.id]) continue;
+    const bs = (c.bubbles ?? []).map((x) => ({ ...(byId[x.id] ?? {}), ...x }));
+    for (const b of bs) taken.add(b.id);
+    const want = Boolean(c.want_proposal ?? bs.some((b) => b.want_proposal));
+    items.push({ key: c.id, kind: want ? 'fail-proposal' : 'fail-issue', fc: c, bubbles: bs, at: c.at ?? '', paths: [c._path, ...bs.map((b) => byId[b.id]?._path).filter(Boolean)] });
+  }
+  for (const b of bubbles) {
+    if (seen[b.id] || taken.has(b.id)) continue;
+    const fc = b.fail_case_id ? fails.find((c) => c.id === b.fail_case_id) ?? { id: b.fail_case_id } : null;
+    const kind = fc ? (b.want_proposal ? 'fail-proposal' : 'fail-issue') : 'bubble';
+    items.push({ key: b.id, kind, fc, bubbles: [b], at: b.at ?? '', paths: [b._path] });
+  }
+  return items.sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.key.localeCompare(b.key));
+}
+
+/** 모든 FC · BB id (처음 켤 때 '본 것' 표시용) */
+export function allIds({ fails, bubbles }) {
+  const ids = new Set(ALREADY_ISSUED);
+  for (const c of fails) { ids.add(c.id); for (const b of c.bubbles ?? []) ids.add(b.id); }
+  for (const b of bubbles) ids.add(b.id);
+  return [...ids];
+}
+
+/** 쉬는 허브(current 없음) 중 큐 최단 → 없으면 (큐 + 돌고 있는 1) 최단. R0 제외. 같으면 이름 순. */
+export function pickHub(status, pending) {
+  const hubs = new Set([...Object.keys(status?.hubs ?? {}), ...Object.keys(pending)].filter((h) => /^[a-z]\d+$/.test(h) && !EXCLUDED_HUBS.has(h)));
+  const rows = [...hubs].map((h) => ({ h, busy: Boolean(status?.hubs?.[h]?.current), q: pending[h] ?? 0 }));
+  if (!rows.length) return null;
+  const idle = rows.filter((r) => !r.busy && r.q === 0);
+  const pool = idle.length ? idle : rows;
+  pool.sort((a, b) => (a.q + a.busy) - (b.q + b.busy) || a.h.localeCompare(b.h));
+  return pool[0].h;
+}
+
+const lettersToN = (s) => [...s].reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+const nToLetters = (n) => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+/** used = 이미 쓰인 이름들(파일명 등) → 그 날의 다음 알파벳 ID (A…Z 다음 AA…) */
+export function nextId(hub, mmdd, used) {
+  const pre = `${hub.toUpperCase()}-${mmdd}-`;
+  let max = 0;
+  for (const u of used) {
+    const m = new RegExp(`^${pre}([A-Z]+)(?![A-Za-z])`).exec(u);
+    if (m) max = Math.max(max, lettersToN(m[1]));
+  }
+  return pre + nToLetters(max + 1);
+}
+
+export function mmddWIB(ms) {
+  const d = new Date(ms + 7 * HOUR); // Air · Kyu = WIB(+07) — 큐 ID 날짜 규칙과 같게
+  return String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
+}
+export function stampWIB(ms) {
+  if (!Number.isFinite(ms)) return '시각 모름'; // 채널 파일의 at 이 깨져 있어도 한 차례 전체가 멈추지 않게
+  const d = new Date(ms + 7 * HOUR).toISOString();
+  return `${d.slice(0, 10)} ${d.slice(11, 16)} WIB`;
+}
+
+let maskPhones = (t) => String(t).replace(/(\+?62|0)8[\d\s.-]{7,}\d/g, '[전화번호 가림]');
+try { ({ maskPhones } = await import('../sim/core/store/outbox.mjs')); } catch { /* 위의 단순 가림으로 */ }
+const quote = (t) => maskPhones(String(t)).split('\n').map((l) => `> ${l}`).join('\n');
+const KIND_LABEL = { 'fail-proposal': '실패 케이스 · 화면 제안 받기', 'fail-issue': '실패 케이스 · 이슈만', bubble: '말풍선만' };
+
+/** 일감 본문 (머리 + 종류별 몸 + 상시 조항) */
+export function renderTask({ id, hub, item, commit, tplDir = TPL }) {
+  const t = (n) => fs.readFileSync(path.join(tplDir, n), 'utf8');
+  const bs = item.bubbles;
+  const quotes = bs.map((b, i) => {
+    const parts = [`**말풍선 ${i + 1}** \`${b.id}\`${b.where ? ` · ${maskPhones(b.where)}` : ''}${b.step ?? b.step_id ? ` · 단계 ${b.step ?? b.step_id}` : ''}`];
+    if (b.text) parts.push(quote(b.text));
+    if (b.expected) parts.push(`바라는 것:\n${quote(b.expected)}`);
+    return parts.join('\n\n');
+  }).join('\n\n') || '> (말풍선 글 없음 — 채널 파일을 직접 볼 것)';
+  const fc = item.fc;
+  const facts = [
+    fc ? `- 실패 케이스: \`${fc.id}\`${fc.name ? ` · ${fc.name}` : ''}${fc.flow ? ` · ${maskPhones(fc.flow)}` : ''}` : null,
+    fc?.version ? `- 케이스가 띄운 코드: ${Object.entries(fc.version).map(([k, v]) => `${k}@\`${v}\``).join(' · ')}` : null,
+    `- 채널 파일: ${item.paths.map((p) => `\`${p}\``).join(' · ')}`,
+    ...bs.map((b) => {
+      const tg = (b.targets ?? b.testid ?? []).map((x) => (typeof x === 'string' ? x : `${x.app ?? ''}:${x.testid ?? ''}`)).filter(Boolean);
+      return `- \`${b.id}\`: 종류 ${b.kind ?? '-'} · 화면 ${b.screen_id ?? b.screen ?? '-'} · 길 ${b.path_id ?? fc?.path_id ?? '-'}${tg.length ? ` · 가리킨 부품 ${tg.map((x) => `\`${x}\``).join(' ')}` : ''}`;
+    }),
+  ].filter(Boolean).join('\n');
+  const what = fc ? `실패 케이스 ${fc.id}${bs.length ? ` 말풍선 ${bs.length}개` : ''}` : `말풍선 ${bs[0]?.id}`;
+  const where = bs.map((b) => b.where).filter(Boolean).map(maskPhones).join(' / ') || (fc?.name ?? '화면 정보 없음');
+  const vars = {
+    ID: id, HUB: hub, COMMIT: commit || '?', AT_UTC: Number.isFinite(Date.parse(item.at)) ? `${new Date(Date.parse(item.at)).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '시각 없음',
+    WHEN: Number.isFinite(Date.parse(item.at)) ? stampWIB(Date.parse(item.at)).slice(5, 10) : '(시각 모름)', WHAT: what, KIND_LABEL: KIND_LABEL[item.kind], WHERE: where,
+    TITLE_REF: fc ? `실패 케이스 ${fc.id}` : `말풍선 ${bs[0]?.id}`, BUBBLE_ID: bs[0]?.id ?? '<BB-…>', QUOTES: quotes, FACTS: facts,
+  };
+  const body = t('head.md') + t(item.kind === 'fail-proposal' ? 'fail-proposal.md' : 'diagnose.md') + '\n' + t('tail.md');
+  return body.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
+}
+
+/** 상한 — 이번에 낼 수 있는 건수와 막힌 까닭 */
+export function capacity(issued, now) {
+  const lastHour = issued.filter((x) => now - Date.parse(x.at) < HOUR).length;
+  const n = Math.max(0, Math.min(PER_RUN, PER_HOUR - lastHour));
+  return { n, lastHour };
+}
+
+// ── 상태 · 잠금 ──────────────────────────────────────────────────────────────
+export function loadState(cfg) { return readJson(cfg.state); }
+function saveState(cfg, st) {
+  fs.mkdirSync(cfg.home, { recursive: true });
+  fs.writeFileSync(`${cfg.state}.tmp`, JSON.stringify(st, null, 2));
+  fs.renameSync(`${cfg.state}.tmp`, cfg.state);
+}
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+function takeLock(cfg) {
+  fs.mkdirSync(cfg.home, { recursive: true });
+  for (let i = 0; i < 2; i++) {
+    try { fs.mkdirSync(cfg.lock); fs.writeFileSync(path.join(cfg.lock, 'pid'), String(process.pid)); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const pid = Number(fs.readFileSync(path.join(cfg.lock, 'pid'), 'utf8').trim() || 0);
+    const age = Date.now() - fs.statSync(cfg.lock).mtimeMs;
+    if (pid && alive(pid) && age < 15 * 60_000) return false; // 겹쳐 돈 두 번째 실행 = 그냥 끝남
+    fs.rmSync(cfg.lock, { recursive: true, force: true }); // 죽은 실행이 남긴 잠금
+  }
+  return false;
+}
+const dropLock = (cfg) => fs.rmSync(cfg.lock, { recursive: true, force: true });
+
+// ── git ─────────────────────────────────────────────────────────────────────
+const BOT = ['-c', 'user.name=sim-watch-bot', '-c', 'user.email=sim-watch-bot@curiocity.local'];
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...BOT, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+function freshClone(repo, dir, branches) {
+  if (!fs.existsSync(path.join(dir, '.git'))) execFileSync('git', ['clone', '-q', repo, dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+  git(dir, 'fetch', '-q', 'origin', ...branches.map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`));
+  const main = branches[0];
+  git(dir, 'checkout', '-q', '-B', main, `origin/${main}`);
+  git(dir, 'reset', '-q', '--hard', `origin/${main}`);
+  git(dir, 'clean', '-qfd');
+}
+const defaultBranch = (repo) => {
+  try { return /ref: refs\/heads\/(\S+)\s+HEAD/.exec(execFileSync('git', ['ls-remote', '--symref', repo, 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }))?.[1] ?? 'main'; } catch { return 'main'; }
+};
+function addedIn(dir, p) { try { return git(dir, 'log', '--diff-filter=A', '--format=%h', '-1', '--', p) || git(dir, 'log', '--format=%h', '-1', '--', p); } catch { return ''; } }
+
+function pendingQueues(relay) {
+  const out = {};
+  let hubs = [];
+  try { hubs = fs.readdirSync(path.join(relay, 'queue')).filter((h) => /^[a-z]\d+$/.test(h)); } catch { /* 없음 */ }
+  for (const h of hubs) {
+    out[h] = fs.readdirSync(path.join(relay, 'queue', h)).filter((f) => f.endsWith('.md')).filter((f) => {
+      const c = readJson(path.join(relay, 'status', 'claims', f.replace(/\.md$/, '.json')));
+      return !c || c.state === 'issued'; // 러너 pickNext 와 같은 판정
+    }).length;
+  }
+  return out;
+}
+function usedNames(relay, hub) {
+  const ls = (d) => { try { return fs.readdirSync(path.join(relay, d)); } catch { return []; } };
+  return [...ls(`queue/${hub}`), ...ls('status/claims'), ...ls(hub)];
+}
+function remoteLogged(relay) {
+  try { return new Set(fs.readFileSync(path.join(relay, 'ledger', 'sim-watch-log.md'), 'utf8').match(/(FC|BB)-\d{8}-\d{4}-[0-9a-z]+/gi) ?? []); } catch { return new Set(); }
+}
+const LOG_HEAD = '# 설계심 채널 감시 장치 접수 기록 (scripts/sim-channel-watch.mjs 가 자동으로 씀)\n\n| 시각 | 채널 항목 | 종류 | 만든 일감 | 허브 | 채널 커밋 |\n|---|---|---|---|---|---|\n';
+const ALERT_HEAD = '# 설계심 채널 감시 장치 경고 (scripts/sim-channel-watch.mjs 가 자동으로 씀)\n\n';
+const append = (f, head, line) => { fs.mkdirSync(path.dirname(f), { recursive: true }); if (!fs.existsSync(f)) fs.writeFileSync(f, head); fs.appendFileSync(f, line + '\n'); };
+
+// ── 한 번 돌기 ───────────────────────────────────────────────────────────────
+export function run(cfg = config(), say = console.log) {
+  if (fs.existsSync(cfg.off)) { say('꺼져 있음(OFF) — 아무것도 안 함'); return { status: 'off' }; }
+  if (!takeLock(cfg)) { say('다른 실행이 도는 중 — 그냥 끝남'); return { status: 'locked' }; }
+  try {
+    const now = cfg.now();
+    let st = loadState(cfg);
+    freshClone(cfg.channelRepo, cfg.channelDir, [defaultBranch(cfg.channelRepo)]);
+    const scan = scanChannel(cfg.channelDir);
+    if (!st) { // 처음 켜기 = 지금까지 들어온 것을 모두 '본 것'으로 (옛것을 쏟아내지 않기)
+      const seen = Object.fromEntries(allIds(scan).map((id) => [id, { at: new Date(now).toISOString(), baseline: true }]));
+      st = { initialized_at: new Date(now).toISOString(), seen, issued: [], last_run_at: new Date(now).toISOString(), last_task: null, alerted: {} };
+      saveState(cfg, st);
+      say(`처음 켜짐 — 채널의 ${Object.keys(seen).length}개를 '본 것'으로 표시 · 일감 0건`);
+      return { status: 'init', seen: Object.keys(seen).length };
+    }
+    const items0 = newItems(scan, st.seen);
+    st.last_run_at = new Date(now).toISOString();
+    if (!items0.length) { saveState(cfg, st); say('새 항목 없음'); return { status: 'idle', made: [] }; }
+
+    freshClone(cfg.relayRepo, cfg.relayDir, ['main', 'runner-status']);
+    const logged = remoteLogged(cfg.relayDir); // 상태 파일이 사라져도 relay 기록으로 두 번 안 냄
+    const items = items0.filter((it) => !logged.has(it.key));
+    for (const it of items0) if (logged.has(it.key)) st.seen[it.key] = { at: st.last_run_at, from: 'relay-log' };
+    let status = null;
+    try { status = JSON.parse(git(cfg.relayDir, 'show', 'origin/runner-status:all.json')); } catch { /* 없으면 큐 길이로만 */ }
+    const pending = pendingQueues(cfg.relayDir);
+    const { n, lastHour } = capacity(st.issued, now);
+    const take = items.slice(0, n);
+    const left = items.length - take.length;
+    const made = [];
+    for (const it of take) {
+      const hub = pickHub(status, pending);
+      if (!hub) { say('허브를 못 고름(runner-status · queue 없음)'); break; }
+      const id = nextId(hub, mmddWIB(now), usedNames(cfg.relayDir, hub));
+      const commit = addedIn(cfg.channelDir, it.paths[0]);
+      fs.mkdirSync(path.join(cfg.relayDir, 'queue', hub), { recursive: true });
+      fs.writeFileSync(path.join(cfg.relayDir, 'queue', hub, `${id}.md`), renderTask({ id, hub, item: it, commit }));
+      append(path.join(cfg.relayDir, 'ledger', 'sim-watch-log.md'), LOG_HEAD, `| ${stampWIB(now)} | ${it.key} | ${KIND_LABEL[it.kind]} | ${id} | ${hub} | \`${commit || '?'}\` |`);
+      pending[hub] = (pending[hub] ?? 0) + 1;
+      if (status?.hubs?.[hub]) status.hubs[hub].current ??= '(방금 발부)';
+      made.push({ key: it.key, id, hub, kind: it.kind, ids: [it.key, ...it.bubbles.map((b) => b.id)] });
+    }
+    let alert = null;
+    if (left > 0) {
+      const why = take.length < PER_RUN && lastHour + take.length >= PER_HOUR ? `시간당 ${PER_HOUR}건 상한` : `한 번에 ${PER_RUN}건 상한`;
+      const bucket = `${why}@${new Date(now).toISOString().slice(0, 13)}`;
+      if (!st.alerted?.[bucket]) {
+        alert = `- ${stampWIB(now)} · ${why}에 걸려 멈춤 · 이번에 ${made.length}건 냄 · 남은 ${left}건(다음 차례에 이어서): ${items.slice(take.length).map((x) => x.key).join(', ')}`;
+        append(path.join(cfg.relayDir, 'ledger', 'sim-watch-alerts.md'), ALERT_HEAD, alert);
+        st.alerted = { ...(st.alerted ?? {}), [bucket]: st.last_run_at };
+      }
+    }
+    if (made.length || alert) {
+      if (fs.existsSync(cfg.off)) { say('도는 중에 꺼짐(OFF) — 올리지 않음'); return { status: 'off' }; }
+      git(cfg.relayDir, 'add', 'queue', 'ledger');
+      git(cfg.relayDir, 'commit', '-q', '-m', made.length ? `queue: 설계심 채널 감시 · ${made.map((m) => `${m.id}(${m.key})`).join(' · ')}` : 'ledger: sim-watch 상한 경고');
+      git(cfg.relayDir, 'push', '-q', 'origin', 'HEAD:main'); // 실패하면 throw → 상태를 안 적으니 다음 차례에 다시
+    }
+    // 일감 커밋이 올라간 뒤에만 '본 것' 기록 (짝지음)
+    for (const m of made) {
+      for (const id of m.ids) st.seen[id] = { at: st.last_run_at, task: m.id, hub: m.hub };
+      st.issued.push({ at: st.last_run_at, key: m.key, task: m.id, hub: m.hub });
+      st.last_task = m.id;
+    }
+    st.issued = st.issued.filter((x) => now - Date.parse(x.at) < 24 * HOUR);
+    saveState(cfg, st);
+    for (const m of made) say(`일감 ${m.id} → ${m.hub} · ${m.key} · ${KIND_LABEL[m.kind]}`);
+    if (alert) say(`경고: ${alert}`);
+    return { status: 'ran', made, left };
+  } finally { dropLock(cfg); }
+}
+
+// ── on · off · status ──────────────────────────────────────────────────────
+export function status(cfg = config()) {
+  const st = loadState(cfg), now = cfg.now();
+  const lines = [fs.existsSync(cfg.off) ? '감시 장치: 꺼짐 (OFF 파일 있음 · 켜려면 ds watch on)' : '감시 장치: 켜짐'];
+  if (cfg.launchd) {
+    let loaded = false;
+    try { execFileSync('launchctl', ['print', `gui/${process.getuid()}/${LABEL}`], { stdio: 'ignore' }); loaded = true; } catch { /* 없음 */ }
+    lines.push(`launchd 항목: ${loaded ? '올라가 있음' : '안 올라가 있음(2분 주기 실행 없음)'}`);
+  }
+  if (!st) { lines.push('아직 한 번도 안 돎'); return lines.join('\n'); }
+  const ago = (iso) => `${Math.round((now - Date.parse(iso)) / 60000)}분 전`;
+  lines.push(`마지막 실행: ${stampWIB(Date.parse(st.last_run_at))} (${ago(st.last_run_at)})`);
+  lines.push(`마지막 만든 일감: ${st.last_task ?? '없음'}`);
+  lines.push(`지난 1시간 만든 일감: ${capacity(st.issued ?? [], now).lastHour}건 (상한 ${PER_HOUR}건/시 · ${PER_RUN}건/회)`);
+  return lines.join('\n');
+}
+
+export function main([cmd] = [], cfg = config()) {
+  if (cmd === 'run') { try { run(cfg); return 0; } catch (e) { console.error(`실패: ${String(e.stderr || e.message).split('\n')[0]}`); return 1; } }
+  if (cmd === 'off') { fs.mkdirSync(cfg.home, { recursive: true }); fs.writeFileSync(cfg.off, `ds watch off ${new Date(cfg.now()).toISOString()}\n`); console.log('감시 장치 꺼짐 — 채널 pull · 일감 쓰기 모두 멈춤 (켜려면 ds watch on)'); return 0; }
+  if (cmd === 'on') { fs.rmSync(cfg.off, { force: true }); console.log('감시 장치 켜짐 — 다음 차례(2분 안)부터 돎'); console.log(status(cfg)); return 0; }
+  if (cmd === 'status') { console.log(status(cfg)); return 0; }
+  console.error('사용: sim-channel-watch.mjs run|on|off|status');
+  return 2;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  process.exitCode = main(process.argv.slice(2));
+}
