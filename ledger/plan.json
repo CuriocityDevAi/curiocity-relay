@@ -1,7 +1,7 @@
 {
   "updated_at": "2026-12-17T06:40:00+07:00",
   "basis": {
-    "text": "12-17 06:40 WIB 틱 — 착지: M2-1217-L(relay #320 새 head 2dfb399 · apply 예외 때 비우기 풀고 옛 코드로 계속 · 가드 끄면 빨강 확인 · 시험 11/11 · 러너 관련 49/49 · CI 3개 초록 · 이연 +4) · M1-1217-J(storeport PR #599 · 가벼운 검사 markers-and-forbidden 에 anchor 시험 12개 · 8초 · 깨면 4개 빨강 확인 · 이연 0). 머지: 없음(R0-1217-N 진행 중 · O·P·Q 대기 · #320 재리뷰 전). 비우기 모드: 아님(#320 재리뷰 대기). 발부: R0-1217-NA(#320 재리뷰 · 파일 이름 순으로 N 바로 뒤 · O 앞) · R0-1217-R(storeport #599 첫 리뷰 · Q 뒤) · M1-1217-K(회수 도중 죽음 → 포인트 두 번 빠짐 막기 · held free order 4 · loyalty/recover.ts). 진행: M0-1217-F(22:58Z~ · storeport PR #598 23:16Z 열림 · claim done 아직) · M2-1217-M(23:27Z~ · fork #365) · M3-1217-D(23:22Z~) · R0-1217-N(23:22Z~). 러너: claim runner-v8.11.13 그대로 · pid 미표시(#320 머지 전).",
+    "text": "12-17 06:40 WIB 틱 — 착지: M0-1217-F(23:18Z done · 06:15 틱이 놓침 · storeport PR #598 head 4000af2 · 교대 advisory lock · 기록 없는 현금 main 18/20 → 가지 0 · 3회 · 이연 −1) · M2-1217-L(relay #320 새 head 2dfb399 · apply 예외 때 비우기 풀고 옛 코드로 계속 · 가드 끄면 빨강 확인 · 시험 11/11 · 러너 관련 49/49 · CI 3개 초록 · 이연 +4) · M1-1217-J(storeport PR #599 · 가벼운 검사 markers-and-forbidden 에 anchor 시험 12개 · 8초 · 깨면 4개 빨강 확인 · 이연 0). 머지: 없음(R0-1217-N 진행 중 · O·P·Q 대기 · #320 재리뷰 전). 비우기 모드: 아님(#320 재리뷰 대기). 발부: R0-1217-NA(#320 재리뷰 · 파일 이름 순으로 N 바로 뒤 · O 앞) · R0-1217-R(storeport #599 첫 리뷰 · Q 뒤) · R0-1217-S(storeport #598 첫 리뷰 · R 뒤) · M1-1217-K(회수 도중 죽음 → 포인트 두 번 빠짐 막기 · held free order 4 · loyalty/recover.ts). 진행: M2-1217-M(23:27Z~ · fork #365) · M3-1217-D(23:22Z~) · R0-1217-N(23:22Z~). 러너: runner-v8.11.13 그대로 · runner-status all.json pid 18689(전 기록 72716 → 바뀜 · 재기동은 됐으나 버전 같음 · self-update 23:31Z '보류 busy=3') · M0 빈 허브(held free 없음 · 손님 화면 1·2 는 M3-1217-D 의 service.ts 뒤).",
     "kyu_quote": "난 좀 쉴게 자동작업 진행해줘.",
     "at": "2026-12-17T06:40:00+07:00"
   },
@@ -10,11 +10,11 @@
       "title": "마감 단추와 Void 를 거의 동시에 누르면 현금이 기록 없이 나갈 수 있음(전부터 · m0/M0-1214-N-report.md nit)",
       "hub": "m0",
       "order": 3,
-      "waiting_for": "M0-1217-F 진행 중(22:58Z~ · 60분 상한 23:58Z) — 새 PR → R0 리뷰",
+      "waiting_for": "M0-1217-F 착지(23:18Z): storeport PR #598(head 4000af2 · 교대 advisory lock · 기록 없는 현금 main 18/20 → 0) → R0-1217-S 리뷰(R0 큐 R 뒤) → APPROVE + CI 초록이면 오케 머지 · Kyu 실기 없음(기계 시험이 정본)",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M0-1217-F",
+      "after": "R0-1217-S",
       "origin": "review"
     },
     {
@@ -1306,6 +1306,16 @@
       "kind": "dispatch",
       "kyu_quote": "",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T06:40:00+07:00",
+      "hub": "r0",
+      "item": "R0-1217-S storeport #598(마감 · Void 겹침 advisory lock) 첫 리뷰 — R 뒤",
+      "from": "held",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "review"
     }
   ],
   "kyu_todo": [
