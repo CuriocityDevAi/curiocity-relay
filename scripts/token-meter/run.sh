@@ -2,6 +2,9 @@
 # token-meter/run.sh
 # launchd 에서 30분마다 실행. 작업 clone = ~/projects/curiocity-relay-tokens
 # 절대 러너 폴더(~/projects/curiocity-relay)를 건드리지 않는다.
+# M1-1217-F 설치 기기: Air(AIR-M1 · 허브가 도는 곳) 필수 · iMac(IMAC-M1) 은 예비 허브를 돌릴 때만 · 맥북프로(MBP-M1) 는 설치하지 않는다.
+#   기기 이름은 ~/.hub-runner/config.json 의 device (없으면 air) → air = status/tokens/<날짜>.jsonl · imac = <날짜>.imac.jsonl.
+#   허브 로그가 없는 기기에서 돌면 extract.mjs 가 아무것도 쓰지 않는다(덮어쓰기 방지).
 set -euo pipefail
 
 RELAY_TOKENS="$HOME/projects/curiocity-relay-tokens"
