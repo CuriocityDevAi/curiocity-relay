@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>설계심 2단계 화면 시안 (M2-1216-B)</title>
+<style>
+  :root { --bg:#F6F6F2; --surface:#fff; --line:#DADAD5; --fg:#1C1C1A; --mute:#8A8A85; --blue:#1F4FB8; --orange:#C76A00; --green:#1C7F3A; --red:#B3261E; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 -apple-system, "Apple SD Gothic Neo", sans-serif; background:#E9E9E4; color:var(--fg); padding:24px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .note { color:var(--mute); margin:0 0 20px; }
+  h2 { font-size:14px; margin:28px 0 8px; }
+  .scene { position:relative; width:1180px; height:560px; background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; }
+  .side { width:250px; flex:none; background:#FBFBF8; border-right:1px solid var(--line); padding:10px; overflow:hidden; }
+  .side h3 { font-size:12px; margin:12px 0 4px; color:var(--mute); display:flex; justify-content:space-between; }
+  .side .row { padding:4px 6px; border-radius:6px; display:flex; gap:6px; align-items:center; }
+  .side .row:hover { background:#EFEFEA; }
+  .dot { width:8px; height:8px; border-radius:50%; flex:none; }
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .hdr { height:40px; display:flex; align-items:center; gap:8px; padding:0 10px; border-bottom:1px solid var(--line); background:var(--surface); }
+  .burger { width:28px; height:28px; border:1px solid var(--line); border-radius:6px; display:grid; place-items:center; background:var(--surface); }
+  .badge { padding:2px 8px; border-radius:6px; background:#EFEFEA; font-size:11px; }
+  .send { margin-left:auto; padding:5px 12px; border-radius:7px; background:var(--blue); color:#fff; }
+  .tl { padding:6px 10px; border-bottom:1px solid var(--line); background:var(--surface); }
+  .lane { display:flex; gap:6px; align-items:center; margin:4px 0; }
+  .lane b { width:40px; font-size:11px; color:var(--mute); }
+  .box { border:1px solid var(--line); border-radius:7px; padding:3px 8px; background:#fff; display:flex; gap:4px; align-items:center; }
+  .chip { border:1px solid #E3E3DE; border-radius:5px; padding:1px 6px; font-size:11px; background:#FAFAF6; }
+  .sel { outline:2px solid var(--blue); outline-offset:1px; background:#EAF0FC; }
+  .cnt { font-size:11px; color:var(--orange); }
+  .stage { flex:1; display:flex; gap:10px; padding:10px; }
+  .frame { flex:1; border:1px solid var(--line); border-radius:8px; background:#fff; display:grid; place-items:center; color:var(--mute); }
+  .frame.cd { flex:.6; }
+  .fold { padding:6px 12px; border-top:1px solid var(--line); background:var(--surface); color:var(--mute); }
+  .pop { position:absolute; width:330px; background:#fff; border:1px solid #BDBDB8; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); padding:10px; }
+  .pop .ph { display:flex; justify-content:space-between; font-weight:600; margin-bottom:6px; cursor:move; }
+  .pop .fld { border:1px solid var(--line); border-radius:6px; height:44px; margin:3px 0 8px; background:#FAFAF6; }
+  .kinds span { border:1px solid var(--line); border-radius:6px; padding:1px 6px; margin-right:4px; font-size:11px; }
+  .kinds span.on { background:#FFF1E0; border-color:var(--orange); }
+  .marquee { position:absolute; border:1.5px dashed var(--blue); background:rgba(31,79,184,.06); }
+  .tip { font-size:11px; color:var(--blue); margin-top:4px; }
+  .callout { position:absolute; background:#FFFBE6; border:1px solid #E8D28A; border-radius:6px; padding:3px 7px; font-size:11px; }
+</style>
+</head>
+<body>
+<h1>설계심 2단계 화면 시안 — 사이드바 · 떠 있는 팝업 · 타임라인 선택 · 진짜 상태</h1>
+<p class="note">정적 그림 (동작 없음). 계획서: sim-stage2-plan-20261217.md · M2-1216-B · 2026-12-17</p>
+
+<!-- 1. 사이드바 열림 -->
+<h2>① 사이드바 열림 (기본 · ⌘\ 로 닫기)</h2>
+<div class="scene">
+  <aside class="side">
+    <div style="display:flex;gap:8px;align-items:center"><span class="burger">≡</span><b>설계심</b></div>
+    <h3>경로 목록 <span>12</span></h3>
+    <div class="row"><span class="dot" style="background:var(--green)"></span>확인됨 4</div>
+    <div class="row"><span class="dot" style="background:var(--blue)"></span>걸어 봄 3</div>
+    <div class="row"><span class="dot" style="background:#BDBDB8"></span>미확인 5</div>
+    <div class="row" style="background:#EAF0FC">▸ 53ca02d292 · 카드 결제</div>
+    <h3>보낸 말풍선 <span>7</span></h3>
+    <div class="row"><span class="dot" style="background:var(--orange)"></span>BB-…ae3d · 아직 아무도 안 봄 · 6분째</div>
+    <div class="row"><span class="dot" style="background:var(--blue)"></span>FC-…c268 · 작업 중 · M1-1216-B</div>
+    <div class="row"><span class="dot" style="background:var(--green)"></span>BB-…5e5e · 답 옴 · 제안 2개</div>
+    <h3>제안 <span>2</span></h3>
+    <div class="row">5e5e → 제안 1 · 제안 2</div>
+    <div class="row" style="padding-left:20px">↳ 되물음 ae3d (제안 2 위)</div>
+    <h3>접수 상태</h3>
+    <div class="row"><span class="dot" style="background:var(--green)"></span>감시 장치 · 2분 전</div>
+  </aside>
+  <div class="main">
+    <div class="hdr"><span class="badge">구성: POS + 손님 화면</span><span class="badge">POS fork@a1b2c3d</span><span class="send">오케에게 보내기 (2) ⌘O</span></div>
+    <div class="tl">
+      <div class="lane"><b>POS</b><span class="box">결제화면 <span class="cnt">💬2</span><span class="chip">카드</span></span><span class="box">카드화면 <span class="chip">BIN 입력</span><span class="chip">확인</span></span><span class="box">영수증</span></div>
+      <div class="lane"><b>손님</b><span class="box">대기</span><span class="box">금액표시 <span class="cnt">💬1</span></span></div>
+    </div>
+    <div class="stage"><div class="frame">POS 화면</div><div class="frame cd">손님 화면</div></div>
+    <div class="fold">▸ 말풍선 3개 (접힘 · 누르면 펼침)</div>
+  </div>
+</div>
+
+<!-- 2. 사이드바 닫힘 -->
+<h2>② 사이드바 닫힘 — 두 화면이 폭 전체 · 오른쪽 "말풍선 달기" 칸 없음</h2>
+<div class="scene">
+  <div class="main">
+    <div class="hdr"><span class="burger">≡</span><span class="badge">구성: POS + 손님 화면</span><span class="send">오케에게 보내기 (2) ⌘O</span></div>
+    <div class="tl">
+      <div class="lane"><b>POS</b><span class="box">결제화면 <span class="cnt">💬2</span></span><span class="box">카드화면</span><span class="box">영수증</span></div>
+      <div class="lane"><b>손님</b><span class="box">대기</span><span class="box">금액표시 <span class="cnt">💬1</span></span></div>
+    </div>
+    <div class="stage"><div class="frame">POS 화면 (넓어짐)</div><div class="frame cd">손님 화면</div></div>
+    <div class="fold">▾ 말풍선 3개 — ① 결제화면 · 금액이 두 번 · 틀림 ② …</div>
+  </div>
+</div>
+
+<!-- 3. 떠 있는 팝업 -->
+<h2>③ 떠 있는 말풍선 팝업 — 본문은 밀리지 않음 · 머리 끌기 · Esc 닫기</h2>
+<div class="scene">
+  <div class="main">
+    <div class="hdr"><span class="burger">≡</span><span class="send">오케에게 보내기 (2) ⌘O</span></div>
+    <div class="tl"><div class="lane"><b>POS</b><span class="box">결제화면</span><span class="box">카드화면</span></div></div>
+    <div class="stage"><div class="frame" style="position:relative">POS 화면<div style="position:absolute;left:40px;top:170px;width:260px;height:34px;outline:2px solid var(--orange)"></div></div><div class="frame cd">손님 화면</div></div>
+    <div class="fold">▸ 말풍선 3개</div>
+  </div>
+  <div class="pop" style="left:330px;top:240px">
+    <div class="ph"><span>말풍선 · 제안 2 위에 다는 말</span><span>⠿ ✕</span></div>
+    <div style="font-size:11px;color:var(--mute)">대상: POS · 카드화면 · 455633 박스 — 보내면 이걸 바탕으로 다시 제안해요</div>
+    <div class="kinds" style="margin:6px 0"><span>값·동작이 틀림</span><span class="on">화면을 바꾸고 싶음</span><span>도구 문제</span></div>
+    무엇이 이상해?<div class="fld"></div>
+    이렇게 됐어야 함 (기대 동작)<div class="fld"></div>
+    <div style="display:flex;justify-content:space-between;font-size:11px"><span>⌘V 사진</span><span>[닫기 Esc] <b>[달기 ⌘Enter]</b></span></div>
+  </div>
+</div>
+
+<!-- 4. 타임라인 선택 -->
+<h2>④ 타임라인 선택 — Shift+클릭(박스=화면 · 칩=액션) · Shift+드래그(레인 걸침)</h2>
+<div class="scene">
+  <div class="main">
+    <div class="hdr"><span class="burger">≡</span><span class="send">오케에게 보내기 (2) ⌘O</span></div>
+    <div class="tl" style="position:relative;padding-bottom:22px">
+      <div class="lane"><b>POS</b><span class="box sel">결제화면 <span class="chip">카드</span></span><span class="box">카드화면 <span class="chip sel">BIN 입력</span><span class="chip">확인</span></span><span class="box">영수증</span></div>
+      <div class="lane"><b>손님</b><span class="box">대기</span><span class="box sel">금액표시</span></div>
+      <div class="marquee" style="left:46px;top:2px;width:330px;height:58px"></div>
+      <div class="tip">3개 고름 (POS 2 · 손님 1) · Shift+클릭 더 고르기 · Enter = 말풍선 · Esc = 해제</div>
+    </div>
+    <div class="stage"><div class="frame">POS 화면</div><div class="frame cd">손님 화면</div></div>
+  </div>
+  <div class="pop" style="left:420px;top:120px">
+    <div class="ph"><span>말풍선</span><span>⠿ ✕</span></div>
+    <div style="font-size:11px;color:var(--mute)">대상: POS · 결제화면 + POS · 카드화면 · BIN 입력 + 손님 · 금액표시</div>
+    무엇이 이상해?<div class="fld"></div>
+    이렇게 됐어야 함 (기대 동작)<div class="fld" style="height:30px"></div>
+  </div>
+  <div class="callout" style="left:20px;top:470px">실패 저장 창에서 말풍선이 0개여도 [+ 여기서 바로 쓰기] → 이 팝업 + "단계 고르기" 드롭다운</div>
+</div>
+</body>
+</html>
