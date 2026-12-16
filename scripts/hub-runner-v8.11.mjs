@@ -185,7 +185,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseModelLine } from './lib/parse-model-line.mjs';
+import { parseModelLine, parseModelLineDetail } from './lib/parse-model-line.mjs';
 import { parseExpectedMin } from './lib/parse-expected-line.mjs';
 import { evaluateIdleNoLanding, extractErrorLine, evaluateAutoContinue } from './lib/detect-stuck.mjs';
 import { hasApiErrorInTail, shouldSendContinue } from './lib/enter-check.mjs';
@@ -1811,13 +1811,16 @@ export function parseMaxTurns(text) {
 export { parseModelLine };
 
 // M1-1211-I (v8.11.8): 실행 모델 결정 단일 함수.
-//   queue 머리 `모델: opus|sonnet|haiku` → 그것 · 없으면 허브 설정(hubs.<hub>.model) → 전역 기본.
+//   queue 머리 `모델: opus|sonnet|haiku|fable` → 그것 · 없으면 허브 설정(hubs.<hub>.model) → 전역 기본.
+//   M2-1217-A (c): 모르는 이름이면 허브 기본으로 돌리되 source=`queue-unknown:<값>` 으로 started note 에 남긴다.
 //   pick(busy·all.json·done/blocked note) 과 spawn(started note·claude --model) 이 같은 함수를 써서
 //   "started 는 opus · done note·all.json 은 sonnet" 불일치(M2-1211-E·F)를 없앤다.
 export function resolveItemModel(queueText, hubCfg, globalCfg) {
-  const parsed = parseModelLine(String(queueText || ''));
+  const { model: parsed, unknown } = parseModelLineDetail(String(queueText || ''));
   if (parsed) return { model: parsed, source: 'queue-line' };
-  return { model: hubCfg?.model || globalCfg?.model || 'opus', source: 'hub-default' };
+  const fallback = hubCfg?.model || globalCfg?.model || 'opus';
+  if (unknown) return { model: fallback, source: `queue-unknown:${unknown}` };
+  return { model: fallback, source: 'hub-default' };
 }
 
 // M1-1207-J (v8.11.4): 설계심/storeport 프로세스 정리.
@@ -9209,6 +9212,8 @@ process.stdin.resume();
       ['M2-1211-Y\n왕복: 80\n본문\n', hubSonnet, 'sonnet', 'hub-default'],
       ['M0-1211-Z\n본문\n', {}, 'opus', 'hub-default'],
       ['M2-1211-W\nmodel: OPUS\n', hubSonnet, 'opus', 'queue-line'],
+      ['M2-1217-A\n모델: fable\n', hubSonnet, 'fable', 'queue-line'],
+      ['M2-1217-Z\n모델: gpt-4\n', hubSonnet, 'sonnet', 'queue-unknown:gpt-4'],
     ];
     for (const [text, hubCfg, want, wantSrc] of cases) {
       const got = resolveItemModel(text, hubCfg, glob);
