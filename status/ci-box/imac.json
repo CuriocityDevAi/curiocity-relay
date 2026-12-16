@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-16T21:55:13Z",
+  "ts": "2026-12-16T22:00:23Z",
   "uptime": {
-    "uptime_secs": 543807,
-    "load_1": 2.12,
-    "load_5": 2.14,
-    "load_15": 2.31
+    "uptime_secs": 544117,
+    "load_1": 4.02,
+    "load_5": 2.7,
+    "load_15": 2.47
   },
   "memory": {
-    "free_pct": 57,
+    "free_pct": 60,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 85,
-    "runner_work_free_gb": 85
+    "root_free_gb": 86,
+    "runner_work_free_gb": 86
   },
   "thermal": {
     "throttled": false,
@@ -21,16 +21,26 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 2,
     "current": [
       {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "markers-and-forbidden",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
+        "head_ref": "M1-1214-M",
+        "event_name": "pull_request",
+        "pr": "588",
+        "started_at": "2026-12-16T22:00:36Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "e2e-cd-pos",
         "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-16T21:51:55Z"
+        "event_name": "repository_dispatch",
+        "started_at": "2026-12-16T21:59:30Z"
       }
     ]
   },
@@ -39,10 +49,10 @@
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 78.4,
+    "dl_mbps": 80.9,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true
