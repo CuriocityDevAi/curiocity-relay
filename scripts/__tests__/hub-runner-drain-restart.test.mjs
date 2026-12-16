@@ -185,6 +185,73 @@ test('(b) 재기동 실패(심링크 오류)면 비우기를 풀고 일감 집�
   assert.equal(w.statuses.at(-1), null);
 });
 
+// M2-1217-L (리뷰 blocker 1): apply 가 예외를 던져도(EACCES · 디스크 가득 등) 비우기가 풀려야 한다.
+//   옛 코드: applied=true 를 먼저 세운 뒤 throw → 이후 tick 은 늘 'applied' · isDraining() 영원히 true → 모든 허브 멈춤.
+test('(b) 재기동 중 예외(apply throw)면 비우기를 풀고 다음 tick 에 일감 집기 재개', () => {
+  const w = makeWorld();
+  const logs = [];
+  w.queue.push({ hub: 'm1', id: 'M1-RUN' });
+  w.dispatch(['m1']);
+  w.update = { newSha: 'fffffff', target: 'hub-runner-v8.11.mjs' };
+  // apply 를 throw 하도록 주입 (selfUpdateWritePending 의 writeFileSync EACCES 흉내)
+  const d = createSelfUpdateDrainer({
+    now: () => w.clock,
+    runTimeoutMs: RUN_TIMEOUT_MS,
+    busyHubs: () => [...w.busy.entries()].map(([hub, b]) => ({ hub, id: b.id, startedAt: b.startedAt })),
+    pendingClaims: () => 0,
+    detect: () => ({ changed: true, ...w.update }),
+    preflight: () => ({ ok: true }),
+    forceTimeout: () => {},
+    apply: () => { throw new Error('EACCES writePending'); },
+    onStatus: (st) => { w.statuses.push(st); },
+    log: (m) => logs.push(m),
+  });
+  w.drainer = d;
+  assert.equal(d.poll().action, 'wait');
+  assert.equal(d.isDraining(), true);
+  w.queue.push({ hub: 'm1', id: 'M1-NEXT' });
+  w.clock += 5 * MIN; w.finish('m1');
+  let r;
+  assert.doesNotThrow(() => { r = d.tick(); }, 'apply 예외가 판정기 밖으로 새면 안 됨');
+  assert.equal(r.action, 'apply-failed');
+  assert.equal(r.reason, 'apply-throw');
+  assert.equal(d.isDraining(), false);
+  assert.equal(w.statuses.at(-1), null, '비우기 해제 공개');
+  assert.ok(logs.some((m) => /apply-throw/.test(m) && /EACCES/.test(m)), '로그 1줄');
+  // 1h · 2h 뒤에도 갇히지 않음 · 다음 tick 에 집기 재개
+  w.clock += 60 * MIN;
+  assert.equal(d.tick().action, 'none');
+  assert.equal(d.isDraining(), false);
+  w.clock += 60 * MIN;
+  assert.equal(d.tick().action, 'none');
+  assert.deepEqual(w.dispatch(['m1']), ['M1-NEXT']);
+});
+
+// M2-1217-L (리뷰 nit 2): preflight 가 계속 실패하는 같은 sha 는 다시 돌리지 않는다 · 새 sha 면 다시 시도.
+test('(b) preflight 실패 sha 는 재시도 안 함 · 일감 집기는 계속 · 새 sha 오면 다시 preflight', () => {
+  let preflightRuns = 0;
+  let detected = { changed: true, newSha: '1111111', fileSha: 'aaaaaaaaaaaa' };
+  const d = createSelfUpdateDrainer({
+    now: () => 0,
+    runTimeoutMs: RUN_TIMEOUT_MS,
+    busyHubs: () => [],
+    pendingClaims: () => 0,
+    detect: () => detected,
+    preflight: () => { preflightRuns++; return detected.fileSha === 'aaaaaaaaaaaa' ? { ok: false, stage: 'selftest' } : { ok: true }; },
+    forceTimeout: () => {},
+    apply: () => ({ applied: true }),
+  });
+  assert.equal(d.poll().action, 'preflight-failed');
+  assert.equal(d.isDraining(), false);
+  assert.deepEqual(d.poll(), { action: 'none', reason: 'preflight-blocked-sha' });
+  assert.deepEqual(d.poll(), { action: 'none', reason: 'preflight-blocked-sha' });
+  assert.equal(preflightRuns, 1, '같은 sha 는 preflight 1번만');
+  assert.equal(d.isDraining(), false);
+  detected = { changed: true, newSha: '2222222', fileSha: 'bbbbbbbbbbbb' };
+  assert.equal(d.poll().action, 'apply');
+  assert.equal(preflightRuns, 2);
+});
+
 // ── (c) 갱신이 없으면 동작 변화 없음 ─────────────────────────────────────────
 test('(c) 갱신 없음 → 비우기 없음 · 일감 집기 그대로 · claim 형식 그대로(started 만 pid 덧붙음)', () => {
   const w = makeWorld();
@@ -236,7 +303,7 @@ test('(d) 비우는 중 all.json 에 draining·since·waiting_for·new_sha · �
 // ── 러너 본체 배선 확인 (소스 판정) ─────────────────────────────────────────
 test('배선: tick 허브 루프가 pickNext 전에 비우기를 보고 · 옛 "모두 쉴 때만" 보류는 없어짐 · all.json 에 필드', () => {
   const src = fs.readFileSync(RUNNER, 'utf8');
-  const gate = src.indexOf("setHubDecision(hub, 'skip:self-update-draining')");
+  const gate = src.indexOf('if (selfUpdateDrainGate(hub)) continue;');
   const pick = src.indexOf('const item = pickNext(hub);');
   assert.ok(gate > 0 && pick > gate, 'draining 가드가 pickNext 앞에 있어야 함');
   assert.equal(src.includes("log('self-update', `보류 · busy=${busy.size}"), false, '옛 busy 보류 경로 제거');
@@ -254,6 +321,18 @@ test('러너 셀프테스트 --selftest-selfupdate-busy-wait (임시 HOME) 통�
   });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /OK · busy 중 비우기 · 끝난 뒤 apply/);
+});
+
+// M2-1217-L (리뷰 nit 1): 소스 위치가 아니라 동작으로 — 러너 본체의 실제 가드(isSelfUpdateDraining → selfUpdateDrainGate)를
+//   비우는 중 상태로 돌려 pickNext 까지 가지 않는지 · apply 예외 뒤 다시 집는지 본다.
+test('배선(동작): 러너 셀프테스트 --selftest-selfupdate-drain-gate (임시 HOME) 통과', () => {
+  const r = spawnSync(process.execPath, [RUNNER, '--selftest-selfupdate-drain-gate'], {
+    env: { ...process.env, HOME: TMP_HOME },
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /OK · 비우는 중 pickNext 앞에서 건너뜀 · apply 예외면 집기 재개/);
 });
 
 test.after(() => { try { fs.rmSync(TMP_HOME, { recursive: true, force: true }); } catch { /* noop */ } });

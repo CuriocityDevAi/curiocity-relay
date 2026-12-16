@@ -628,6 +628,7 @@ const SELFTEST_REPORT_PATH_OFF = argv.includes('--selftest-report-path-off');
 const SELFTEST_SELFUPDATE_DETECT = argv.includes('--selftest-selfupdate-detect');
 const SELFTEST_SELFUPDATE_PREFLIGHT = argv.includes('--selftest-selfupdate-preflight');
 const SELFTEST_SELFUPDATE_BUSY_WAIT = argv.includes('--selftest-selfupdate-busy-wait');
+const SELFTEST_SELFUPDATE_DRAIN_GATE = argv.includes('--selftest-selfupdate-drain-gate'); // M2-1217-L
 const SELFTEST_SELFUPDATE_ROLLBACK = argv.includes('--selftest-selfupdate-rollback');
 const SELFTEST_SELFUPDATE_CIWATCH = argv.includes('--selftest-selfupdate-ciwatch');
 // v8.1+ 신규 셀프테스트 (M1-1124-I)
@@ -755,6 +756,7 @@ if (
   !SELFTEST_SELFUPDATE_DETECT &&
   !SELFTEST_SELFUPDATE_PREFLIGHT &&
   !SELFTEST_SELFUPDATE_BUSY_WAIT &&
+  !SELFTEST_SELFUPDATE_DRAIN_GATE &&
   !SELFTEST_SELFUPDATE_ROLLBACK &&
   !SELFTEST_SELFUPDATE_CIWATCH &&
   !SELFTEST_SELFUPDATE_LOOP_GUARD &&
@@ -1852,6 +1854,9 @@ export function claimNoteWithPid(state, note, pid = process.pid) {
 export function createSelfUpdateDrainer(deps) {
   let drain = null;
   let applied = false;
+  // M2-1217-L (리뷰 nit 2): preflight 가 실패한 sha — 같은 sha 면 preflight(동기 수십 초 · events push) 를 다시 돌리지 않는다.
+  //   origin 이 새 sha 로 바뀌면 다시 시도. 프로세스 메모리만 (재기동 뒤 1회 재시도는 허용).
+  let preflightFailedSha = null;
   const snapshotWaiting = () => deps.busyHubs().map((b) => b.hub);
   const publish = () => { try { deps.onStatus?.(drain ? statusOf() : null); } catch { /* noop */ } };
   const statusOf = () => ({
@@ -1872,10 +1877,16 @@ export function createSelfUpdateDrainer(deps) {
     if (busyList.length === 0 && pending === 0) {
       deps.log?.(`비우기 끝 · 재기동 · new_sha=${drain.newSha || '?'} · 걸린 시간=${Math.round((deps.now() - drain.since) / 1000)}s`);
       applied = true;
-      const res = deps.apply(drain);
+      let res;
+      try {
+        res = deps.apply(drain);
+      } catch (e) {
+        // M2-1217-L: apply 예외(writePending EACCES · 디스크 가득 등)도 applied:false 와 같게 — 안 그러면 비우기에 영원히 갇힌다.
+        res = { applied: false, reason: 'apply-throw', error: e?.message || String(e) };
+      }
       if (res && res.applied === false) {
         // 심링크 교체 실패 등 — 비우기를 풀고 다음 감지 때 다시 시도 (러너는 옛 코드로 계속 돈다).
-        deps.log?.(`재기동 실패(${res.reason || '?'}) · 비우기 해제 · 일감 집기 재개`);
+        deps.log?.(`재기동 실패(${res.reason || '?'}${res.error ? `: ${res.error}` : ''}) · 비우기 해제 · 일감 집기 재개`);
         drain = null;
         applied = false;
         publish();
@@ -1904,8 +1915,14 @@ export function createSelfUpdateDrainer(deps) {
       if (drain) return settle();
       const d = deps.detect();
       if (!d || !d.changed) return { action: 'none', reason: d?.reason || 'up-to-date' };
+      const shaKey = d.fileSha || d.newSha || null;
+      if (shaKey && shaKey === preflightFailedSha) return { action: 'none', reason: 'preflight-blocked-sha' };
       const pre = deps.preflight ? deps.preflight(d) : { ok: true };
-      if (!pre.ok) return { action: 'preflight-failed', stage: pre.stage };
+      if (!pre.ok) {
+        preflightFailedSha = shaKey;
+        deps.log?.(`preflight 실패 · stage=${pre.stage || '?'} · sha=${shaKey || '?'} · 같은 sha 는 다시 시도 안 함`);
+        return { action: 'preflight-failed', stage: pre.stage };
+      }
       drain = {
         since: deps.now(),
         newSha: d.newSha || null,
@@ -5518,10 +5535,7 @@ async function tick(hubs) {
         continue;
       }
       // M2-1217-I: 러너 새 코드 감지 → 비우는 중. 새 일감은 집지 않는다 (큐 파일은 그대로 · 재기동 뒤 집음).
-      if (isSelfUpdateDraining()) {
-        setHubDecision(hub, 'skip:self-update-draining');
-        continue;
-      }
+      if (selfUpdateDrainGate(hub)) continue;
       const cfg = config.hubs[hub];
       if (!cfg?.cwd) {
         log(hub, `runner-config 에 cwd 없음 · skip`);
@@ -6064,6 +6078,14 @@ function getSelfUpdateDrainer(cfg) {
 // M2-1217-I: 비우는 중이면 새 일감을 집지 않는다 (tick 의 허브 루프가 본다).
 function isSelfUpdateDraining() {
   return !!selfUpdateDrainer?.isDraining();
+}
+
+// M2-1217-L: tick 허브 루프의 비우기 가드 (pickNext 앞). 건너뛰면 true + 허브 결정 기록.
+//   --selftest-selfupdate-drain-gate 가 이 함수를 실제 판정기 상태로 돌려 동작을 확인한다.
+function selfUpdateDrainGate(hub) {
+  if (!isSelfUpdateDraining()) return false;
+  setHubDecision(hub, 'skip:self-update-draining');
+  return true;
 }
 
 function maybeSelfUpdate(cfg) {
@@ -8080,6 +8102,51 @@ process.stdin.resume();
     } catch (e) {
       console.error(`[selftest-selfupdate-busy-wait] FAIL · ${e.message}`);
       process.exit(1);
+    }
+  })();
+
+} else if (SELFTEST_SELFUPDATE_DRAIN_GATE) {
+  // M2-1217-L: 러너 본체 배선 동작 확인 — 실제 selfUpdateDrainer 전역 · isSelfUpdateDraining · selfUpdateDrainGate 를
+  //   tick 허브 루프와 같은 순서(가드 → pickNext)로 돌린다. 가짜 detect/apply 만 주입 (실 relay/~/.hub-runner 무접촉).
+  (() => {
+    const fail = (m) => { console.error(`[selftest-selfupdate-drain-gate] FAIL · ${m}`); process.exit(1); };
+    try {
+      const fakeBusy = new Map([['m1', { id: 'FAKE-RUN', startedAt: Date.now() }]]);
+      let applyMode = 'throw';
+      const picked = [];
+      const loop = (hubs) => {
+        for (const hub of hubs) {
+          if (fakeBusy.has(hub)) continue;
+          if (selfUpdateDrainGate(hub)) continue;
+          picked.push(hub); // = pickNext 도달
+        }
+      };
+      selfUpdateDrainer = createSelfUpdateDrainer({
+        now: () => Date.now(),
+        runTimeoutMs: 3600_000,
+        busyHubs: () => [...fakeBusy.entries()].map(([hub, b]) => ({ hub, ...b })),
+        pendingClaims: () => 0,
+        detect: () => ({ changed: true, newSha: 'abc1234', target: 'hub-runner-v8.11.mjs' }),
+        preflight: () => ({ ok: true }),
+        forceTimeout: () => {},
+        apply: () => { if (applyMode === 'throw') throw new Error('EACCES (selftest)'); return { applied: true }; },
+      });
+      loop(['m2']);
+      if (picked.join() !== 'm2') fail(`비우기 전 집기 안 됨 · picked=${picked}`);
+      picked.length = 0;
+      if (selfUpdateDrainer.poll().action !== 'wait') fail('비우기 시작 안 됨');
+      loop(['m2', 'm3']);
+      if (picked.length) fail(`비우는 중 pickNext 도달 · picked=${picked}`);
+      if (hubDecisions.get('m2')?.lastDecision !== 'skip:self-update-draining') fail('허브 결정 skip:self-update-draining 아님');
+      fakeBusy.delete('m1');
+      const r = selfUpdateDrainer.tick();
+      if (r.action !== 'apply-failed' || r.reason !== 'apply-throw') fail(`apply 예외 해제 안 됨 · ${JSON.stringify(r)}`);
+      loop(['m2']);
+      if (picked.join() !== 'm2') fail(`apply 예외 뒤 집기 재개 안 됨 · picked=${picked}`);
+      console.log('[selftest-selfupdate-drain-gate] OK · 비우는 중 pickNext 앞에서 건너뜀 · apply 예외면 집기 재개');
+      process.exit(0);
+    } catch (e) {
+      fail(e.message);
     }
   })();
 
