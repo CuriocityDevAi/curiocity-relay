@@ -1,1 +1,1072 @@
-__PLAN__
+{
+ "updated_at": "2026-12-17T04:40:00+07:00",
+ "basis": {
+  "text": "12-17 04:40 WIB 틱 — 착지: R0-1217-C(relay #311 · #313 · #271 모두 APPROVE · 머지 순서 #313 → #311 → #271 하나씩 · 매번 러너 새 코드 확인) · R0-1217-D(#309 APPROVE) · M1-1217-D(fork #364 PIN 까닭 4곳) · R0-1217-E(storeport #594 CHANGES blocker 2). 머지: relay #313(5e7d82d · 러너 fable) · relay #309(ba6594d · 설계심 채널 감시 장치 · Air 설치 필요). 발부: R0-1217-G(fork #364 리뷰 · R0 큐 F → G) · M1-1217-F(token-meter · watchdog · 기기 라벨 · M1-1217-E 는 자리표시만 올라가 폐기) · M0-1217-D(#594 B1·B2 고침 · M0 큐 C 뒤). 진행: M0-1217-C · M2-1217-E · M3-1217-B · M1-1217-F. 대기: #311 은 러너가 #313 으로 다시 뜬 것 확인 뒤 · #595 는 R0-1217-F 리뷰 뒤.",
+  "kyu_quote": "난 좀 쉴게 자동작업 진행해줘.",
+  "at": "2026-12-17T04:40:00+07:00"
+ },
+ "held": [
+  {
+   "title": "🔴 storeport 전 허브 push·CI 막힘 — external-refs upstream STALE(43일>42일). 3곳은 날짜 갱신 준비(M2 로컬 fc42d61), narisolutions-medusa-pos 1곳은 따라갈 버그 수정 2개(퍼센트 할인 반올림 · 결제 기록 이중 탭) 때문에 못 올림",
+   "hub": "r0",
+   "order": 1,
+   "waiting_for": "M2-1217-D 가 C안(실제로 따라간 뒤 날짜 갱신)으로 storeport #595 올림(훅 통과) → R0-1217-F 첫 리뷰(R0 큐 C→D→E→F) → APPROVE + CI 초록이면 머지 → main STALE 풀림",
+   "req_ids": [],
+   "kyu_quote": "기존에 되던게 안되거나 하면 안됨",
+   "wait_kind": "task",
+   "after": "R0-1217-F",
+   "origin": "oke"
+  },
+  {
+   "title": "storeport #588(잠긴 동안 Skip 구멍) 재리뷰 · #594(iMac 꺼지면 가벼운 CI 클라우드) 첫 리뷰 발부",
+   "hub": "m0",
+   "order": 1,
+   "waiting_for": "M0-1217-B 가 #588 재리뷰 APPROVE(blocker 0 · head 6a1530d) — CI 는 markers-and-forbidden(upstream STALE)만 빨강이라 머지 대기 · #594 는 R0-1217-E 큐 · 둘 다 #595 머지로 STALE 풀린 뒤 CI 다시 → 머지",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "task",
+   "after": "#595 머지 → CI 초록",
+   "origin": "oke"
+  },
+  {
+   "title": "마감 단추와 Void 를 거의 동시에 누르면 현금이 기록 없이 나갈 수 있음(전부터 · m0/M0-1214-N-report.md nit)",
+   "hub": "unassigned",
+   "order": 3,
+   "waiting_for": "빈 허브가 생기면",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "free",
+   "after": "빈 허브가 생기면",
+   "origin": "review"
+  },
+  {
+   "title": "손님 화면에 쌓인 포인트가 0 으로 덮이는 것 · 영수증 내용이 지워지는 것(register_session/service.ts:1717 · m1/M1-1214-N-report.md)",
+   "hub": "unassigned",
+   "order": 1,
+   "waiting_for": "#584 머지됨(12-17) · M0-1216-B 와 같은 service.ts 라 그 뒤",
+   "req_ids": [],
+   "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해",
+   "wait_kind": "free",
+   "after": "M0-1216-B 뒤",
+   "origin": "oke"
+  },
+  {
+   "title": "손님 화면 1·2 — 결제 전 입력 중 화면 지키기 + 결제 전 Reset · 꺼진 손님 화면 30초 뒤 결제 버튼 풀기(m3/M3-1214-H-report.md 고칠 계획 2·3·4)",
+   "hub": "unassigned",
+   "order": 1,
+   "waiting_for": "#584 머지됨(12-17) · M0-1216-B 와 같은 service.ts 라 그 뒤",
+   "req_ids": [],
+   "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
+   "wait_kind": "free",
+   "after": "M0-1216-B 뒤",
+   "origin": "kyu"
+  },
+  {
+   "title": "tower 내보내는 파일을 바뀔 때만 runner-status 가지에 올리기 → 폰 화면이 그 파일을 읽게",
+   "hub": "unassigned",
+   "order": 2,
+   "waiting_for": "M2-1217-A(러너 고치기) 가 머지되면 — Kyu 05:08 여행 중 진행 해도 됨",
+   "req_ids": [],
+   "kyu_quote": "토큰이 안들어가고 추가 과금이 되지 않으면 '가' 야",
+   "wait_kind": "task",
+   "after": "M2-1217-A 러너 고치기 뒤",
+   "origin": "kyu"
+  },
+  {
+   "title": "타임라인에서 POS 단계와 그때의 손님 화면을 선으로 잇기",
+   "hub": "oke",
+   "order": 2,
+   "waiting_for": "오케가 선 잇기 시안 1장을 만들어 Kyu 가 승인하면(D12 · 묶음 D)",
+   "req_ids": [
+    "R071"
+   ],
+   "kyu_quote": "3. 오케이.",
+   "wait_kind": "oke",
+   "after": "오케: 선 잇기 시안 1장 → Kyu 승인",
+   "origin": "kyu"
+  },
+  {
+   "title": "설계심 L5/L6 — 승인한 길을 PR 마다 자동 재생",
+   "hub": "m2",
+   "order": 2,
+   "waiting_for": "M2-1217-E 진행 중(L5 · D14 · fork PR 마다 자동 재생) · L6(D15 · storeport)은 D14 를 며칠 본 뒤",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "task",
+   "after": "M2-1217-E",
+   "origin": "oke"
+  },
+  {
+   "title": "설계심에 가짜 주소로 걷는 배달 길",
+   "hub": "unassigned",
+   "order": 3,
+   "waiting_for": "설계심 2차 묶음 C 가 끝나면(D16)",
+   "req_ids": [],
+   "kyu_quote": "20. 남긴다.",
+   "wait_kind": "task",
+   "after": "설계심 2차 묶음 C 가 끝나면",
+   "origin": "kyu"
+  },
+  {
+   "title": "적립 회수 도중 서버가 죽으면 다음 회수 때 포인트가 한 번 더 빠질 수 있음(드묾)",
+   "hub": "unassigned",
+   "order": 4,
+   "waiting_for": "빈 허브가 생기면",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "free",
+   "after": "빈 허브가 생기면",
+   "origin": "oke"
+  },
+  {
+   "title": "러너가 모델 이름 fable 을 알게 + Fable 재시험",
+   "hub": "m2",
+   "order": 2,
+   "waiting_for": "relay #313 머지됨(5e7d82d · 12-17 04:3x) → 러너가 모든 허브가 쉴 때 새 코드로 다시 뜨면 리뷰 1건을 `모델: fable` 로 내 재시험",
+   "req_ids": [],
+   "kyu_quote": "리뷰 하나로 시험해봐.",
+   "wait_kind": "task",
+   "after": "러너 self-update 확인",
+   "origin": "kyu"
+  },
+  {
+   "title": "token-meter · watchdog · 기기 라벨을 새 장비 배치에 맞추기",
+   "hub": "m1",
+   "order": 5,
+   "waiting_for": "M1-1217-F 진행(어긋남 표 → 범위 안 고침 · relay PR) · M1-1217-E 는 자리표시만 올라가 폐기",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "task",
+   "after": "M1-1217-F",
+   "origin": "oke"
+  },
+  {
+   "title": "iMac 전체가 꺼지면 CI 가 아무 검사도 시작하지 않음(가벼운 러너 예비)",
+   "hub": "m0",
+   "order": 4,
+   "waiting_for": "R0-1217-E 첫 리뷰 CHANGES blocker 2(B1 iMac 꺼진 동안 동시 넘김이 하루 8건을 1~2건 넘김 · B2 넘김 실패 때 원래 실행만 취소돼 iMac 이 돌아와도 안 풀림) → M0-1217-D 고침(M0 큐 C 뒤) → 재리뷰 · CI 는 upstream STALE 로 빨강(#595 머지 뒤 다시)",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "task",
+   "after": "M0-1217-D",
+   "origin": "oke"
+  },
+  {
+   "title": "이미 잘못 남은/빼앗긴 포인트 정리 — 건수 세기",
+   "hub": "unassigned",
+   "order": 5,
+   "waiting_for": "매장이 MEROS 를 쓰기 시작하기 전(2027-01) · Kyu 가 숫자를 보고 확인",
+   "req_ids": [],
+   "kyu_quote": "7. 해당없음. (아직 개발기야. 운영기 안갔으니까 걱정말아도 됨)",
+   "wait_kind": "later",
+   "after": "2027-01",
+   "origin": "kyu"
+  },
+  {
+   "title": "실제 Xendit QR 환불 확인(테스트 모드 1회)",
+   "hub": "unassigned",
+   "order": 5,
+   "waiting_for": "2027-01 이후",
+   "req_ids": [],
+   "kyu_quote": "15. 내년 1월 이후에 하자.",
+   "wait_kind": "later",
+   "after": "2027-01",
+   "origin": "kyu"
+  },
+  {
+   "title": "relay #311(끊긴 일감 프로세스 정리) → #271(러너 CI 기록 · v8.11.14) 머지 — R0-1217-C 셋 다 APPROVE · 하나씩",
+   "hub": "oke",
+   "order": 5,
+   "waiting_for": "R0-1217-C 권장 순서 #313(머지됨) → #311 → #271 · 매번 러너 로그에서 새 버전 기동과 pull true 를 확인한 뒤 다음 · #271 은 pull 경로를 바꾸므로 마지막 · nit: 8094/8095 포트 보호 · 되돌리는 법에 \"kickstart 는 러너가 안 뜰 때만\"",
+   "req_ids": [],
+   "kyu_quote": "일단, tower 에 정보가 정확한지 확인해줘.",
+   "wait_kind": "task",
+   "after": "러너가 #313 코드로 다시 뜬 것 확인",
+   "origin": "kyu"
+  },
+  {
+   "title": "POS 앱: 떠난 주문에 PIN 이 필요할 때 캐셔에게 까닭이 보이게(4곳 · fork 만)",
+   "hub": "m1",
+   "order": 3,
+   "waiting_for": "M1-1217-D 착지 · fork #364(c290fd6) → R0-1217-G 첫 리뷰(R0 큐 E → F → G) · APPROVE 면 머지 → Kyu iPad 실기 · 서버 phone-entry PIN 전달은 storeport 후속",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "task",
+   "after": "R0-1217-G",
+   "origin": "oke"
+  },
+  {
+   "title": "맥북프로 · Air 에서 설치 줄을 한 번 더 돌려 hub live 넣기",
+   "hub": "unassigned",
+   "order": 3,
+   "waiting_for": "Kyu 가 노트북을 열 때(relay #292 는 23:05 에 머지됨)",
+   "req_ids": [],
+   "kyu_quote": "3. 응",
+   "wait_kind": "kyu",
+   "after": "Kyu: 설치 줄 한 번 더",
+   "origin": "kyu"
+  },
+  {
+   "title": "경로 목록에서 따로 올라간 정답지가 원래 것과 구분되게(번호 끝만 다름)",
+   "hub": "unassigned",
+   "order": 2,
+   "waiting_for": "#296 머지됨 · 빈 허브가 생기면",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "free",
+   "after": "빈 허브가 생기면",
+   "origin": "oke"
+  },
+  {
+   "title": "설계심 2단계 화면(일감 A~G · 계획서 docs/plans/sim-stage2-plan-20261217.md · Kyu 승인 \"권고대로\")",
+   "hub": "m3",
+   "order": 1,
+   "waiting_for": "relay #305 머지됨(12-17 04:08) → 일감 A(사이드바 껍데기 + 오른쪽 \"말풍선 달기\" 안내 칸 없애기) M3-1217-B 발부 · B(떠 있는 팝업 + 승인 뒤 [버리기]→\"새 길 시작\" 이름)는 A 와 relay #314 머지 뒤",
+   "req_ids": [],
+   "kyu_quote": "이 박스는 없에줬으면해. 그래야 공간 낭비를 안하거든.",
+   "wait_kind": "task",
+   "after": "M3-1217-B",
+   "origin": "kyu"
+  },
+  {
+   "title": "relay #309 머지됨(ba6594d · 설계심 채널 감시 장치) → Air 에 설치 필요",
+   "hub": "oke",
+   "order": 1,
+   "waiting_for": "오케가 Air 설치 일감을 냄(scripts/sim-channel-watch-install.sh · 끄는 법 ①ds watch off ②OFF 파일 ③--remove) · R0-1217-D nit 3(다시 켜기 안내 2 · 참고 1)은 후속",
+   "req_ids": [],
+   "kyu_quote": "너 말대로 오케의 상황을 계속 알려주는 장치가 있어야해.",
+   "wait_kind": "oke",
+   "after": "오케: Air 설치 일감",
+   "origin": "kyu"
+  },
+  {
+   "title": "relay #314(시안 위 말풍선만 남은 길도 [버리기]) · #316(원장 자동 동기화) 리뷰 — M0-1217-C 가 리뷰 중",
+   "hub": "m0",
+   "order": 1,
+   "waiting_for": "M0-1217-C 리뷰 · #316 은 main plan.json 과 충돌 가능(머지 전 맞추기) · 머지 뒤 Air 에 ledger-sync 설치(scripts/ledger-sync-install.sh --load)",
+   "req_ids": [],
+   "kyu_quote": "tower 에서 오케스트레이터에서 kyu 가 풀것과 지금 내가 할일이 맞지않으니 신뢰도가 떨어지는거지.",
+   "wait_kind": "task",
+   "after": "M0-1217-C",
+   "origin": "oke"
+  },
+  {
+   "title": "#595 후속: 장바구니 할인 호출처에 통화(IDR) 전달 — 이것이 없으면 POS 화면 단가는 여전히 10,493.25 · soldDiscountPerUnit · cashChange · subtotal · anchor 시험 CI 편입",
+   "hub": "unassigned",
+   "order": 3,
+   "waiting_for": "storeport #595 머지 뒤 · 빈 허브가 생기면",
+   "req_ids": [],
+   "kyu_quote": "",
+   "wait_kind": "task",
+   "after": "#595 머지",
+   "origin": "oke"
+  }
+ ],
+ "changes": [
+  {
+   "at": "2026-12-17T04:45:00+07:00",
+   "hub": "r0",
+   "item": "R0-1217-E · storeport #594 첫 리뷰 CHANGES blocker 2(동시 넘김 8건 초과 · 넘김 실패 때 실행만 취소) → M0-1217-D 고침 발부",
+   "from": "리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "B. 응.",
+   "origin": "review"
+  },
+  {
+   "at": "2026-12-17T04:45:00+07:00",
+   "hub": "oke",
+   "item": "M1-1217-E 큐 파일이 자리표시만 올라가 러너가 20초 만에 \"수행 불가\"로 끝냄(오케 실수) → 같은 내용을 M1-1217-F 로 다시 냄 · E 는 폐기 표시",
+   "from": "발부",
+   "to": "폐기 → 재발부",
+   "kind": "down",
+   "kyu_quote": "",
+   "origin": "rework"
+  },
+  {
+   "at": "2026-12-17T04:40:00+07:00",
+   "hub": "oke",
+   "item": "relay #313 머지(러너가 모델: fable 을 받음 · R0-1217-C APPROVE · 5e7d82d)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "리뷰 하나로 시험해봐.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:40:00+07:00",
+   "hub": "oke",
+   "item": "relay #309 머지(설계심 채널 감시 장치 · R0-1217-D APPROVE · ba6594d) → Air 설치 필요",
+   "from": "재리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "너 말대로 오케의 상황을 계속 알려주는 장치가 있어야해.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:40:00+07:00",
+   "hub": "oke",
+   "item": "relay #311 · #271 은 R0-1217-C APPROVE 지만 권장 순서대로 하나씩 — 러너가 #313 으로 다시 뜬 것 확인 뒤",
+   "from": "리뷰",
+   "to": "머지 순서 대기",
+   "kind": "move",
+   "kyu_quote": "",
+   "origin": "review"
+  },
+  {
+   "at": "2026-12-17T04:40:00+07:00",
+   "hub": "m1",
+   "item": "M1-1217-D 착지 · fork #364 떠난 주문 PIN 까닭 4곳 → R0-1217-G 리뷰 발부",
+   "from": "진행",
+   "to": "착지 · 리뷰 발부",
+   "kind": "dispatch",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:40:00+07:00",
+   "hub": "m1",
+   "item": "M1-1217-E 발부 · token-meter · watchdog · 기기 라벨을 지금 장비 배치에 맞추기",
+   "from": "held(free)",
+   "to": "발부",
+   "kind": "new",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:20:00+07:00",
+   "hub": "m0",
+   "item": "M0-1217-B 착지 · storeport #588 재리뷰 APPROVE blocker 0 · CI 는 STALE 로만 빨강 → 머지 대기",
+   "from": "리뷰",
+   "to": "STALE 대기",
+   "kind": "land",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:20:00+07:00",
+   "hub": "m0",
+   "item": "M0-1217-C 발부 · relay #316 · #314 첫 리뷰",
+   "from": "새로",
+   "to": "발부",
+   "kind": "new",
+   "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:20:00+07:00",
+   "hub": "oke",
+   "item": "은행 칸 시안 고르기를 held(kyu) → kyu_todo 로 옮김(Kyu 할 일 한 곳)",
+   "from": "held",
+   "to": "kyu_todo",
+   "kind": "move",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "oke",
+   "item": "relay #305 머지(설계심 D11 합본 보내기 · R0-1217-B APPROVE blocker 0 · 3e1ef05)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m3",
+   "item": "M3-1217-A 착지 · relay #314 시안 위 말풍선만 남은 길도 [버리기] · 리뷰 대기",
+   "from": "진행",
+   "to": "착지(리뷰 대기)",
+   "kind": "land",
+   "kyu_quote": "설계심 현재 상태에서 초기화를 시킬 일반적 방법은 없음.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m1",
+   "item": "M1-1217-B 올림 · 은행 칸 시안 2개 설계심 \"제안 골라줘\" — Kyu 고르기 대기",
+   "from": "진행",
+   "to": "Kyu 고르기",
+   "kind": "land",
+   "kyu_quote": "1. 응 2. 공개 목록으로. 3. 응",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m1",
+   "item": "M1-1217-C 착지 · relay #316 원장 자동 동기화 · CI 초록 · 리뷰 대기",
+   "from": "진행",
+   "to": "착지(리뷰 대기)",
+   "kind": "land",
+   "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m2",
+   "item": "M2-1217-D 착지 · storeport #595 POS 원본 수정 2개 따라감 + 4곳 last_rebase · 훅 통과",
+   "from": "진행",
+   "to": "착지(리뷰 대기)",
+   "kind": "land",
+   "kyu_quote": "기존에 되던게 안되거나 하면 안됨",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m3",
+   "item": "M3-1217-B 발부 · 설계심 2단계 일감 A(사이드바 + 오른쪽 안내 칸 없애기)",
+   "from": "계획 승인",
+   "to": "발부",
+   "kind": "new",
+   "kyu_quote": "이 박스는 없에줬으면해. 그래야 공간 낭비를 안하거든.",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "r0",
+   "item": "R0-1217-F 발부 · storeport #595 첫 리뷰",
+   "from": "새로",
+   "to": "발부(큐)",
+   "kind": "new",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m2",
+   "item": "M2-1217-E 발부 · 설계심 L5(fork PR 마다 자동 재생 · D14)",
+   "from": "held(free)",
+   "to": "발부",
+   "kind": "new",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T04:15:00+07:00",
+   "hub": "m1",
+   "item": "M1-1217-D 발부 · POS 떠난 주문 PIN 까닭 4곳(fork)",
+   "from": "held(free)",
+   "to": "발부",
+   "kind": "new",
+   "kyu_quote": "",
+   "origin": "oke"
+  },
+  {
+   "at": "2026-12-17T03:44:00+07:00",
+   "hub": "m0",
+   "item": "M0-1217-A 착지 · storeport #594(iMac 꺼지면 가벼운 CI 를 클라우드로) · 시험 26/26 · CI 는 upstream STALE 로 빨강",
+   "from": "진행",
+   "to": "착지(CI 빨강)",
+   "kind": "land",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T03:44:00+07:00",
+   "hub": "m1",
+   "item": "M1-1217-A 착지 · storeport #588 잠긴 동안 Skip 이 잠금 풀던 길 막음 · e2e 307 통과 · CI 는 STALE 로 빨강",
+   "from": "진행",
+   "to": "착지(재리뷰 대기)",
+   "kind": "land",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T03:44:00+07:00",
+   "hub": "m2",
+   "item": "M2-1217-B 막힘 · storeport upstream STALE 4곳 중 narisolutions-medusa-pos 에 따라갈 수정 있어 못 풂 · PR 없음",
+   "from": "진행",
+   "to": "막힘(오케 결정)",
+   "kind": "block",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T03:44:00+07:00",
+   "hub": "m2",
+   "item": "M2-1217-C 착지 · relay #309 blocker 2건 고침(e7d61d6) → R0-1217-D 재리뷰 발부",
+   "from": "진행",
+   "to": "착지 · 재리뷰 발부",
+   "kind": "dispatch",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T03:14:00+07:00",
+   "hub": "oke",
+   "item": "Kyu 설계심 L4 승인 2건(길 5d94d2010f · df5b9bb95c) → 자동 재생(L5/L6)이 돌 정답지 생김",
+   "from": "Kyu 대기",
+   "to": "승인됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T03:08:00+07:00",
+   "hub": "oke",
+   "item": "Kyu 결정 05:08 — A 러너 고치기 여행 중 진행(→ M2-1217-A) · B iMac 꺼지면 가벼운 CI 클라우드로(→ M0-1217-A) · 설계심 초기화 고장(→ M3-1217-A)",
+   "from": "Kyu 결정 대기",
+   "to": "정해짐 · 발부",
+   "kind": "dispatch",
+   "origin": "kyu",
+   "kyu_quote": "A. 해도 됨. B. 응."
+  },
+  {
+   "at": "2026-12-17T03:01:00+07:00",
+   "hub": "oke",
+   "item": "Kyu 결정 05:01 — 카드 앞6+뒤4 한 칸 · 공개 BIN 목록(→ M1-1217-B) · #588 잠금은 Continue 로만(→ M1-1217-A)",
+   "from": "Kyu 결정 대기",
+   "to": "정해짐 · 발부",
+   "kind": "dispatch",
+   "origin": "kyu",
+   "kyu_quote": "1. 응 2. 공개 목록으로. 3. 응"
+  },
+  {
+   "at": "2026-12-17T02:57:00+07:00",
+   "hub": "oke",
+   "item": "storeport #584 머지(떠난 주문은 다시 띄워도 PIN · 76ed551)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음"
+  },
+  {
+   "at": "2026-12-17T02:57:00+07:00",
+   "hub": "oke",
+   "item": "relay #293 머지(PIN 규칙 명세)",
+   "from": "대기(#584 뒤)",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T02:57:00+07:00",
+   "hub": "oke",
+   "item": "relay #306 머지(설계심 작은 고장 셋 · 타임라인 카드 등)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "review",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-17T02:56:00+07:00",
+   "hub": "oke",
+   "item": "relay #309 설계심 채널 감시 장치 PR(오케 상황을 계속 알림) → R0-1217-A 리뷰",
+   "from": "없음",
+   "to": "리뷰",
+   "kind": "new",
+   "origin": "kyu",
+   "kyu_quote": "너 말대로 오케의 상황을 계속 알려주는 장치가 있어야해."
+  },
+  {
+   "at": "2026-12-17T00:54:00+07:00",
+   "hub": "m1",
+   "item": "은행 칸 시안 2개 올림(M1-1216-B) → Kyu 가 둘 다 마음에 안 듦 · 말풍선으로 다시 요청",
+   "from": "시안",
+   "to": "다시 제안",
+   "kind": "down",
+   "origin": "kyu",
+   "kyu_quote": "카드번호를 전체를 넣게 해"
+  },
+  {
+   "at": "2026-12-16T20:00:00+07:00",
+   "hub": "m1",
+   "item": "진단(M1-1216-A): Hand over 회귀 확인 → M0-1216-B 가 고침(service.ts)",
+   "from": "의심",
+   "to": "확인됨",
+   "kind": "up",
+   "origin": "rework",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-16T19:27:00+07:00",
+   "hub": "oke",
+   "item": "storeport #590 머지(heavy-cloud 시간 초과 해소 · 35→55분 · 시험 110개 넘으면 iMac)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T09:00:00+07:00",
+   "hub": "oke",
+   "item": "자동 작업 마감(한국 11시) — 틱 멈춤 · 인수인계 파일 남김",
+   "from": "15분 틱",
+   "to": "멈춤",
+   "kind": "down",
+   "origin": "kyu",
+   "kyu_quote": "앞으로 2시간 더 자동작업을 진행해줘 한국시간 11시까지 진행해줘"
+  },
+  {
+   "at": "2026-12-14T08:43:00+07:00",
+   "hub": "oke",
+   "item": "storeport #584 — 리뷰가 갈림(R0 승인 · M0 수정 요청) → 기록 없는 주문은 Kyu 의 ① 과 같은 경우로 보고 고침",
+   "from": "리뷰",
+   "to": "재작업",
+   "kind": "down",
+   "origin": "review",
+   "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다"
+  },
+  {
+   "at": "2026-12-14T07:54:00+07:00",
+   "hub": "oke",
+   "item": "storeport #589 머지(서랍 기록 1·2·3)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다"
+  },
+  {
+   "at": "2026-12-14T07:54:00+07:00",
+   "hub": "oke",
+   "item": "relay #304 머지(합치기 화면 시험 5/5)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "review",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T07:38:00+07:00",
+   "hub": "m2",
+   "item": "storeport #584 PIN 규칙 — 60분 상한에 끊김(커밋은 올라옴 · 리포트 없음) → 마무리 일감",
+   "from": "진행",
+   "to": "끊김 → 재발부",
+   "kind": "down",
+   "origin": "rework",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T07:22:00+07:00",
+   "hub": "oke",
+   "item": "자동 작업을 한국 11시(자카르타 09:00)까지 2시간 더",
+   "from": "07:00 까지",
+   "to": "09:00 WIB 까지",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "앞으로 2시간 더 자동작업을 진행해줘 한국시간 11시까지 진행해줘"
+  },
+  {
+   "at": "2026-12-14T07:22:00+07:00",
+   "hub": "m1",
+   "item": "진단: QR 손님 포인트가 손님 화면에서 0 으로 덮이는 제품 고장 확인 → #584 뒤에 고침",
+   "from": "의심",
+   "to": "확인됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T06:50:00+07:00",
+   "hub": "oke",
+   "item": "relay #300 머지(설계심 D10 시안 합치기 ①②)",
+   "from": "리뷰(3번째 · 둘)",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "승인된 시안이 여러개면, 그들을 합쳐서 클로드코드에게 전달하는게 아주아주 중요할것같아."
+  },
+  {
+   "at": "2026-12-14T06:35:00+07:00",
+   "hub": "oke",
+   "item": "storeport #587 머지(통합 시험 명령 it.sh 고침)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T06:30:00+07:00",
+   "hub": "oke",
+   "item": "Kyu 결정 10개(PIN 4 · B · 서랍 3 · 손님 화면 2) — 모두 권고대로",
+   "from": "Kyu 결정 대기",
+   "to": "정해짐",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다"
+  },
+  {
+   "at": "2026-12-14T06:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #302 머지(설계심 D9 옛 변경 건 탭 없앰)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "이대로 해줘."
+  },
+  {
+   "at": "2026-12-14T06:05:00+07:00",
+   "hub": "oke",
+   "item": "storeport #586 머지(현금+카드 Void 영수증 합계)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": "영수증은 하나만 정본이 있어야하고"
+  },
+  {
+   "at": "2026-12-14T05:35:00+07:00",
+   "hub": "m3",
+   "item": "진단: 앞 손님이 누른 번호가 뒷 주문에 붙을 수 있음 → 바로 고침(M1-1214-M)",
+   "from": "모름",
+   "to": "찾음",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T05:05:00+07:00",
+   "hub": "oke",
+   "item": "끊긴 일감이 남긴 재생 실행기가 설계심 화면 시험 차례를 두 시간 넘게 쥐고 있었음 → 끄기로 결정",
+   "from": "원인 모름",
+   "to": "원인 찾음",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T05:05:00+07:00",
+   "hub": "oke",
+   "item": "fork #362 머지(POS 에 QR 환불 실패 표시)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T04:50:00+07:00",
+   "hub": "oke",
+   "item": "relay #303 머지(CI 알려진 빨강 목록 비움)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "review",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T04:20:00+07:00",
+   "hub": "oke",
+   "item": "relay #301 머지(흔들리는 설계심 시험 고침)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "review",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T04:20:00+07:00",
+   "hub": "oke",
+   "item": "storeport #585 머지(QR 환불 늦은 실패가 Admin 에 보임)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T04:05:00+07:00",
+   "hub": "r0",
+   "item": "합쳐진 main 에서 Kyu 첫 설계심 시험 순서 10단계 모두 됨 — 안내를 노트북 기준으로 고침",
+   "from": "확인 중",
+   "to": "확인됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게."
+  },
+  {
+   "at": "2026-12-14T03:35:00+07:00",
+   "hub": "m3",
+   "item": "설계심 D9 — 60분 상한에 끊겨 아무것도 안 남음 → 다시 냄",
+   "from": "진행",
+   "to": "끊김 → 재발부",
+   "kind": "down",
+   "origin": "rework",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T03:20:00+07:00",
+   "hub": "oke",
+   "item": "relay #298 머지(CI 가 설계심 단위 시험 전부 돌림)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "review",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T03:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #299 머지(tower 내보내기 파일 줄이기)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "review",
+   "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지."
+  },
+  {
+   "at": "2026-12-14T02:35:00+07:00",
+   "hub": "oke",
+   "item": "relay #291 머지(설계심 D8 시안 제안)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "이대로 해줘."
+  },
+  {
+   "at": "2026-12-14T02:35:00+07:00",
+   "hub": "oke",
+   "item": "relay #297 머지(설계심 로그 경로 가리기 · 서버 안 꺼짐)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "oke",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-14T02:20:00+07:00",
+   "hub": "oke",
+   "item": "storeport #584 — 세 번째 리뷰에서 한 명 CHANGES → 발부 멈추고 Kyu 결정 ④ 대기",
+   "from": "리뷰",
+   "to": "Kyu 결정 대기",
+   "kind": "down",
+   "origin": "review",
+   "kyu_quote": "아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음"
+  },
+  {
+   "at": "2026-12-14T02:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #296 머지(설계심 판정 싣기) — Kyu 첫 설계심 시험 가능",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "origin": "kyu",
+   "kyu_quote": "너가 나에게 설계심 테스트 가능하다고 하면, 내가 테스트해볼게."
+  },
+  {
+   "at": "2026-12-13T21:20:00+07:00",
+   "hub": "oke",
+   "item": "relay #288 머지(tower 내보내기 새 칸)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "최대한 tower 를 자동화 해야해. 그래야 tower 을 믿고 볼수있지."
+  },
+  {
+   "at": "2026-12-13T21:20:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AE · 손님 화면 Earn 카드 숨김 + 적립 화면 5초 초기화 늦춤",
+   "from": "보유(빈 허브 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "5. 가(카드를 숨긴다)"
+  },
+  {
+   "at": "2026-12-13T21:35:00+07:00",
+   "hub": "oke",
+   "item": "fork #361 머지(POS 좁은 화면 버튼 줄 · 번호 없는 옛 주문 표기)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T21:35:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AF · 마감 시각 직전 결제 손님의 번호 입력 여유",
+   "from": "보유(빈 허브 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "6. 여유를 준다"
+  },
+  {
+   "at": "2026-12-13T22:05:00+07:00",
+   "hub": "m2",
+   "item": "M2-1213-AM · 설계심 D8 제안 쌓기(오케가 시안 Tabs · Merge 를 relay 에 올림)",
+   "from": "보유(시안 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:20:00+07:00",
+   "hub": "m3",
+   "item": "relay #284 두 번째 되돌아옴 — 제대로 고쳤는데 \"안 고쳐짐\"(M0-1213-AG) → M3-1213-ZA",
+   "from": "재리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:20:00+07:00",
+   "hub": "m2",
+   "item": "relay #289 되돌아옴 — ✓ 가 앞 단계 값까지 바꿈 · #287 과 합치면 경로 목록 안 열림(R0-1213-BA) → M2-1213-AN",
+   "from": "리뷰",
+   "to": "고침 필요",
+   "kind": "down",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:25:00+07:00",
+   "hub": "m0",
+   "item": "M0-1213-AH · 떠난 주문은 다시 띄워도 PIN + 예약 주문은 떠 있으면 PIN 없이",
+   "from": "보유(Kyu 결정 대기)",
+   "to": "발부",
+   "kind": "up",
+   "kyu_quote": "1. 아까 이 경우에는 무조건 관리자 비번이 필요하다고 의사결정 했음 / 2. 가"
+  },
+  {
+   "at": "2026-12-13T22:25:00+07:00",
+   "hub": "m1",
+   "item": "M1-1213-AJ · 끼어들기 명령 hub live <허브>",
+   "from": "새로",
+   "to": "발부(AI 뒤)",
+   "kind": "new",
+   "kyu_quote": "3. 응"
+  },
+  {
+   "at": "2026-12-13T22:35:00+07:00",
+   "hub": "r0",
+   "item": "R0-1213-BB · storeport #582 무거운 검사 실패 진단",
+   "from": "새로",
+   "to": "바로 발부",
+   "kind": "new",
+   "kyu_quote": ""
+  },
+  {
+   "at": "2026-12-13T22:50:00+07:00",
+   "hub": "oke",
+   "item": "relay #286 머지(설계심 D7b 정답지 값 고치기)",
+   "from": "재리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T22:50:00+07:00",
+   "hub": "m1",
+   "item": "M1-1213-AK · 설계심 서버가 깨진 주소에 꺼지는 것",
+   "from": "새로",
+   "to": "바로 발부",
+   "kind": "new",
+   "kyu_quote": "순서를 바꿀수 있으면 설계심 먼저 진행해줘."
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #287 머지(설계심 케이스를 주소로 열기)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "그걸 누르면 설계심에 저장된 테스트케이스가 보이도록 연동되었으면 좋겠어",
+   "origin": "kyu"
+  },
+  {
+   "at": "2026-12-13T23:05:00+07:00",
+   "hub": "oke",
+   "item": "relay #292 머지(끼어들기 명령 hub live)",
+   "from": "리뷰",
+   "to": "머지됨",
+   "kind": "up",
+   "kyu_quote": "3. 응",
+   "origin": "kyu"
+  }
+ ],
+ "kyu_todo": [
+  {
+   "kind": "결정",
+   "title": "카드 결제 은행 칸 시안 고르기 — 설계심 \"제안 골라줘\"에서 [이걸로] 한 번",
+   "what": "POS 카드 결제 때 승인 전표 모양 그대로 앞 6~8자리 + 뒤 4자리를 한 칸에 넣으면(455633 •••••• 1234 · 앱 숫자패드) 공개 BIN 목록으로 발급 은행(BCA·BNI·Mandiri·BRI)을 자동으로 크게 보여 주고, 모르는 번호면 은행 버튼으로 고르는 화면. 시안 1 = 그 화면 · 시안 2 = 같은 화면 + 은행 글자 배지. 공개 목록은 국내 GPN 데빗 카드가 거의 없어 그때는 버튼으로 고름",
+   "status": "지금 가능(M1-1217-B 가 올림 · 12-17 03:47)",
+   "how": "Air 설계심(http://air-m1:8095) 머리줄 \"제안 골라줘\" → 말풍선 BB-20261217-0254-ae3d 아래 제안 1 · 2 를 [눌러보기]로 본 뒤 마음에 드는 쪽 [이걸로] · 어제 말풍선 BB-20261217-0231-5e5e 도 \"고르는 중\"이라 고르거나 버리기",
+   "req_ids": [],
+   "kyu_quote": "1. 응 2. 공개 목록으로. 3. 응"
+  },
+  {
+   "kind": "실기",
+   "title": "[대기 · 오케가 설계심 재기동 확인 뒤 알림] 설계심 합본 보내기(relay #305 머지됨 04:08)",
+   "what": "설계심에서 오케가 올린 합본을 [눌러보기] 하고 [이 합본으로 구현 보내기] 한 번으로 보내는 기능 · 보내면 카드가 \"보냄 ✓\" · 고르는 중인 말풍선이 있어도 보낼 수 있음",
+   "status": "상시 설계심이 새 코드로 다시 켜진 뒤",
+   "how": "Air 설계심(http://air-m1:8095) → 합본 카드가 있으면 [눌러보기] → [이 합본으로 구현 보내기] → \"보냄 ✓\" 가 뜨면 정상 · \"아직 보낼 수 없어요\"가 뜨면 그 까닭 문구를 오케에게",
+   "req_ids": [],
+   "kyu_quote": "권고대로"
+  },
+  {
+   "kind": "실기",
+   "title": "[대기 · 오케가 배포 확인 뒤 알림] POS That's me 버튼 — 손님이 번호만 넣고 확인을 안 누를 때 캐셔가 대신 확인",
+   "what": "storeport #576 · fork #360 머지됨 · 실제 iPad 2대로는 아직 아무도 안 봄",
+   "status": "개발 서버 배포 뒤",
+   "how": "오케가 배포 확인 뒤 단계별로 안내",
+   "req_ids": [],
+   "kyu_quote": "아 시안은 (가) 로 할게."
+  },
+  {
+   "kind": "실기",
+   "title": "[대기 · 오케가 배포 확인 뒤 알림] 주문 번호가 칩 · 손님 화면 · 영수증 · 환불 창에서 같은지",
+   "what": "storeport #574 #577 · fork #358 #359 머지됨 · 배포 전에 열린 주문을 모두 결제/취소하고 계산대를 닫아야 함(서버 먼저)",
+   "status": "개발 서버 배포 뒤",
+   "how": "주문 2개를 만들고 두 번째를 먼저 결제 → 번호 비교(QRIS · 환불 영수증도)",
+   "req_ids": [],
+   "kyu_quote": "영수증은 하나만 정본이 있어야하고"
+  },
+  {
+   "kind": "실기",
+   "title": "[대기 · 오케가 배포 확인 뒤 알림] Admin 주문 목록에 #7 · PIM-26C1042 표기",
+   "what": "storeport #577 머지됨 · 화면 글자가 바뀜",
+   "status": "개발 서버 배포 뒤",
+   "how": "Admin › POS orders 목록",
+   "req_ids": [],
+   "kyu_quote": ""
+  },
+  {
+   "kind": "실기",
+   "title": "[대기 · 오케가 배포 확인 뒤 알림] 포인트 — 기존 손님 320 · 캐셔가 붙인 손님도 손님 화면에 누구 앞 몇 포인트",
+   "what": "storeport #564 #572 #576 머지됨 · 적립 기준은 '세금 빼고'(M2-1213-Z 가 코드 기본값도 맞추는 중)",
+   "status": "개발 서버 배포 뒤",
+   "how": "오케가 단계별로 안내",
+   "req_ids": [],
+   "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해."
+  },
+  {
+   "kind": "실기",
+   "title": "맥북프로에서 설치 줄을 한 번 더 돌려 hub live m1 넣기",
+   "what": "끼어들기 명령 hub live 가 relay #292 로 머지됨(23:05). 설치 줄을 한 번 더 돌려야 생긴다.",
+   "status": "지금 가능(급하지 않음)",
+   "how": "맥북프로 터미널: curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh → cmds 로 hub live 줄 확인",
+   "req_ids": [],
+   "kyu_quote": "3. 응"
+  }
+ ],
+ "next": [
+  {
+   "order": 1,
+   "title": "방법론 v2.0 남은 것",
+   "req_ids": [
+    "R045"
+   ],
+   "waiting_for": "설계심 2차 화면 뒤(Kyu 17:01 — 설계심 먼저)",
+   "size": "M"
+  },
+  {
+   "order": 2,
+   "title": "CareAgent WhatsApp 발신",
+   "req_ids": [
+    "R053"
+   ],
+   "waiting_for": "Meta 검토 결과가 나오면",
+   "size": "S"
+  }
+ ],
+ "close_proposals": [],
+ "applied_requests": []
+}
