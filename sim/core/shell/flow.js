@@ -5,12 +5,14 @@ const BUBBLE_KINDS = { wrong: '값·동작이 틀림', change: '화면을 바꾸
 const ASK_LATER = '오케가 되물을 예정';
 // kind 가 없는 옛 말풍선은 틀림으로 읽는다.
 const kindOf = (b) => (BUBBLE_KINDS[b?.kind] ? b.kind : 'wrong');
-// 경로의 실패 판정에 들어가는 말풍선 — 설계심 도구 문제는 제품과 무관하다.
-const isJudged = (b) => kindOf(b) !== 'tool';
+// 시안(제안) 위에 단 말풍선 — 제안에 대한 말이지 이번 경로의 실패가 아니다 (M3-1217-A).
+const onProposal = (b) => Array.isArray(b?.targets) && b.targets.length > 0 && b.targets.every((t) => t?.proposal);
+// 경로의 실패 판정에 들어가는 말풍선 — 설계심 도구 문제는 제품과 무관하다 · 시안 위 말풍선도 빠진다.
+const isJudged = (b) => kindOf(b) !== 'tool' && !onProposal(b);
 
 const mapScreens = () => (Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : []);
 
-const wrongCount = (bubbles) => bubbles.filter((b) => kindOf(b) === 'wrong').length;
+const wrongCount = (bubbles) => bubbles.filter((b) => isJudged(b) && kindOf(b) === 'wrong').length;
 // 통과로 끝낼 수 없는 경로: 걸은 단계가 없거나, 틀림 말풍선이 하나라도 있다 (보냄·안 보냄 무관 · Kyu 12-12 "막기").
 function passBlocked() {
   const { steps, bubbles } = currentWalk();
@@ -294,6 +296,8 @@ function renderEndButtons() {
     }),
     btn(fail ? 'fail' : '', '실패로 종료', { 'data-testid-end-fail': fail ? 'default' : '1', onClick: () => openFailPanel() }),
     btn('', '버리기', {
+      // 걷지 않고 말풍선만 남은 경로(시안 위 말풍선 등)도 언제나 비울 수 있다 (M3-1217-A).
+      ...(none && walk.bubbles.length ? { disabled: false, title: '화면의 말풍선 기록을 비워요 · 보낸 말풍선은 오케에게 남아요' } : {}),
       [walk.pending ? 'data-testid-timeline-discard' : 'data-testid-reset-path']: walk.pending ? '1' : 'reset-path-btn',
       onClick: () => discardPath(),
     }),
@@ -309,6 +313,8 @@ function renderEndNote() {
     ? '틀림 말풍선이 ' + wrong + '개 있어 통과로 끝낼 수 없어요. [실패로 종료]를 누르거나 틀림 말풍선을 삭제하세요.'
     : n
     ? '말풍선이 ' + n + '개 달려 있어 기본값이 "실패로 종료"예요. 실패 경로는 정답지에 넣지 않아요.'
+    : bubbles.some(onProposal)
+    ? '시안에 단 말풍선은 제안에 대한 말이라 이번 경로의 실패로 치지 않아요. [버리기]는 화면 기록만 비워요 (보낸 말풍선은 오케에게 남아요).'
     : '틀린 곳이 있으면 Shift + 클릭으로 짚은 뒤 "실패로 종료"를 눌러요.');
 }
 
@@ -487,7 +493,7 @@ const onChannel = (b) => !!(b.sent || b.channel_id);
 function discardPath() {
   flushDrafts(); // 쓰던 말풍선도 세어서 묻는다
   const walk = currentWalk();
-  if (walk.steps.length === 0) return;
+  if (walk.steps.length === 0 && walk.bubbles.length === 0) return; // 걷지 않았어도 말풍선이 남았으면 비울 수 있다 (M3-1217-A)
   const n = walk.bubbles.length;
   const sent = walk.bubbles.filter(onChannel).length;
   const lines = [
