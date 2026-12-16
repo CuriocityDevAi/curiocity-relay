@@ -3,7 +3,9 @@
 <!-- M1-1216-C: 2분마다 설계심 채널을 보고 새 실패 케이스 · 말풍선을 relay 큐 일감으로 바꾼다. 토큰 0 · LLM 호출 없음.
      스크립트 = peer-watch 전용 clone(~/.peer-watch-relay · 항상 origin/main) · 채널/relay 읽고 쓰기 = ~/.hub-runner/sim-watch/ 아래 감시 장치 전용 clone
      (러너 폴더 · 설계심 서버의 채널 체크아웃은 건드리지 않음).
-     끄는 법: ① ds watch off ② touch ~/.hub-runner/sim-watch/OFF ③ launchctl unload ~/Library/LaunchAgents/com.curiocity.sim-channel-watch.plist
+     끄는 법(셋 다 재부팅 뒤에도 꺼진 채 · ①② 먼저): ① ds watch off ② touch ~/.hub-runner/sim-watch/OFF
+       ③ sim-channel-watch-install.sh 를 remove 옵션(대시 두 개 + remove)으로 실행 = 내리고 plist 삭제 · 또는 launchctl unload -w 이 plist
+       ✖ -w 없는 launchctl unload 는 plist 가 남아 재부팅 때 다시 켜짐
      설치: scripts/sim-channel-watch-install.sh (설치 = 파일 복사 + plutil 검사까지 · load 는 --load 를 줄 때만). -->
 <plist version="1.0">
 <dict>

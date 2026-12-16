@@ -3,10 +3,11 @@
 // 채널(curiocity-sim-channel)에 새로 들어온 실패 케이스(fails/FC-…) · 말풍선(bubbles/BB-…)을 찾아
 // relay queue/<허브>/<ID>.md 정형 일감으로 바꿔 쉬는 허브에 넣는다. 토큰 0 · LLM 호출 없음.
 //
-// 끄는 법 (셋 중 아무거나 — 꺼져 있으면 pull 도 쓰기도 안 함):
-//   ① ds watch off                     (= 아래 OFF 파일을 만든다)
+// 끄는 법 (셋 다 재부팅 뒤에도 꺼진 채 — 꺼져 있으면 pull 도 쓰기도 안 함 · ①② 먼저):
+//   ① ds watch off                     (= 아래 OFF 파일을 만든다 · 파일이라 재부팅에도 남음)
 //   ② touch ~/.hub-runner/sim-watch/OFF
-//   ③ launchctl unload ~/Library/LaunchAgents/com.curiocity.sim-channel-watch.plist
+//   ③ bash scripts/sim-channel-watch-install.sh --remove   (launchd 에서 내리고 plist 삭제 · 또는 launchctl unload -w <plist>)
+//   ✖ -w 없는 `launchctl unload <plist>` 는 plist 가 남아 재로그인·재부팅 때 다시 켜지므로 쓰지 않는다(R0-1217-A B2)
 //
 // CLI:
 //   node sim-channel-watch.mjs run        한 번 돌기 (launchd 가 2분마다)
@@ -92,6 +93,9 @@ export function newItems({ fails, bubbles }, seen) {
   return items.sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.key.localeCompare(b.key));
 }
 
+/** 한 항목의 id 전부 (key 먼저 · 딸린 말풍선 · 중복 없음) */
+export const itemIds = (it) => [...new Set([it.key, ...it.bubbles.map((b) => b.id).filter(Boolean)])];
+
 /** 모든 FC · BB id (처음 켤 때 '본 것' 표시용) */
 export function allIds({ fails, bubbles }) {
   const ids = new Set(ALREADY_ISSUED);
@@ -136,6 +140,7 @@ export function stampWIB(ms) {
 
 let maskPhones = (t) => String(t).replace(/(\+?62|0)8[\d\s.-]{7,}\d/g, '[전화번호 가림]');
 try { ({ maskPhones } = await import('../sim/core/store/outbox.mjs')); } catch { /* 위의 단순 가림으로 */ }
+{ const m0 = maskPhones; maskPhones = (t) => m0(String(t)).replace(/(\+?82[\s.-]?|0)1[016789][\s.-]?\d{3,4}[\s.-]?\d{4}/g, '[전화번호 가림]'); } // 한국형 010-… 도(nit 5)
 const quote = (t) => maskPhones(String(t)).split('\n').map((l) => `> ${l}`).join('\n');
 const KIND_LABEL = { 'fail-proposal': '실패 케이스 · 화면 제안 받기', 'fail-issue': '실패 케이스 · 이슈만', bubble: '말풍선만' };
 
@@ -178,9 +183,11 @@ export function capacity(issued, now) {
 }
 
 // ── 상태 · 잠금 ──────────────────────────────────────────────────────────────
-export function loadState(cfg) { return readJson(cfg.state); }
+// 상태 파일이 날아가도 직전 사본(.bak)으로 이어감 — 없으면 init 이 채널 전부를 baseline 으로 잡아 그 사이 새 항목이 유실됨(R0-1217-A nit 1)
+export function loadState(cfg) { return readJson(cfg.state) ?? readJson(`${cfg.state}.bak`); }
 function saveState(cfg, st) {
   fs.mkdirSync(cfg.home, { recursive: true });
+  if (fs.existsSync(cfg.state)) fs.copyFileSync(cfg.state, `${cfg.state}.bak`);
   fs.writeFileSync(`${cfg.state}.tmp`, JSON.stringify(st, null, 2));
   fs.renameSync(`${cfg.state}.tmp`, cfg.state);
 }
@@ -189,9 +196,10 @@ function takeLock(cfg) {
   fs.mkdirSync(cfg.home, { recursive: true });
   for (let i = 0; i < 2; i++) {
     try { fs.mkdirSync(cfg.lock); fs.writeFileSync(path.join(cfg.lock, 'pid'), String(process.pid)); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    const pid = Number(fs.readFileSync(path.join(cfg.lock, 'pid'), 'utf8').trim() || 0);
-    const age = Date.now() - fs.statSync(cfg.lock).mtimeMs;
-    if (pid && alive(pid) && age < 15 * 60_000) return false; // 겹쳐 돈 두 번째 실행 = 그냥 끝남
+    let pid = null, age = 0;
+    try { pid = Number(fs.readFileSync(path.join(cfg.lock, 'pid'), 'utf8').trim()) || null; } catch { /* mkdir 직후 · pid 쓰기 전 */ }
+    try { age = Date.now() - fs.statSync(cfg.lock).mtimeMs; } catch { continue; } // 그새 지워짐 → 다시 시도
+    if (age < 15 * 60_000 && (pid ? alive(pid) : true)) return false; // 겹쳐 돈 두 번째 실행 = 그냥 끝남 (pid 를 못 읽으면 나이만으로)
     fs.rmSync(cfg.lock, { recursive: true, force: true }); // 죽은 실행이 남긴 잠금
   }
   return false;
@@ -258,9 +266,10 @@ export function run(cfg = config(), say = console.log) {
     if (!items0.length) { saveState(cfg, st); say('새 항목 없음'); return { status: 'idle', made: [] }; }
 
     freshClone(cfg.relayRepo, cfg.relayDir, ['main', 'runner-status']);
-    const logged = remoteLogged(cfg.relayDir); // 상태 파일이 사라져도 relay 기록으로 두 번 안 냄
+    const logged = remoteLogged(cfg.relayDir); // 상태 파일이 사라져도(push 뒤 · 저장 전에 죽어도) relay 기록으로 두 번 안 냄
     const items = items0.filter((it) => !logged.has(it.key));
-    for (const it of items0) if (logged.has(it.key)) st.seen[it.key] = { at: st.last_run_at, from: 'relay-log' };
+    // 이미 나간 항목은 딸린 말풍선 id 까지 모두 '본 것' — FC 만 넣으면 다음 차례에 그 말풍선이 따로 새 일감이 됨(R0-1217-A B1)
+    for (const it of items0) if (logged.has(it.key)) for (const id of itemIds(it)) st.seen[id] = { at: st.last_run_at, from: 'relay-log' };
     let status = null;
     try { status = JSON.parse(git(cfg.relayDir, 'show', 'origin/runner-status:all.json')); } catch { /* 없으면 큐 길이로만 */ }
     const pending = pendingQueues(cfg.relayDir);
@@ -275,10 +284,11 @@ export function run(cfg = config(), say = console.log) {
       const commit = addedIn(cfg.channelDir, it.paths[0]);
       fs.mkdirSync(path.join(cfg.relayDir, 'queue', hub), { recursive: true });
       fs.writeFileSync(path.join(cfg.relayDir, 'queue', hub, `${id}.md`), renderTask({ id, hub, item: it, commit }));
-      append(path.join(cfg.relayDir, 'ledger', 'sim-watch-log.md'), LOG_HEAD, `| ${stampWIB(now)} | ${it.key} | ${KIND_LABEL[it.kind]} | ${id} | ${hub} | \`${commit || '?'}\` |`);
+      const extra = itemIds(it).slice(1); // 로그에도 말풍선 id 를 적어 다음 차례 remoteLogged 가 읽게
+      append(path.join(cfg.relayDir, 'ledger', 'sim-watch-log.md'), LOG_HEAD, `| ${stampWIB(now)} | ${it.key}${extra.length ? ` (${extra.join(', ')})` : ''} | ${KIND_LABEL[it.kind]} | ${id} | ${hub} | \`${commit || '?'}\` |`);
       pending[hub] = (pending[hub] ?? 0) + 1;
       if (status?.hubs?.[hub]) status.hubs[hub].current ??= '(방금 발부)';
-      made.push({ key: it.key, id, hub, kind: it.kind, ids: [it.key, ...it.bubbles.map((b) => b.id)] });
+      made.push({ key: it.key, id, hub, kind: it.kind, ids: itemIds(it) });
     }
     let alert = null;
     if (left > 0) {
@@ -329,7 +339,7 @@ export function status(cfg = config()) {
 
 export function main([cmd] = [], cfg = config()) {
   if (cmd === 'run') { try { run(cfg); return 0; } catch (e) { console.error(`실패: ${String(e.stderr || e.message).split('\n')[0]}`); return 1; } }
-  if (cmd === 'off') { fs.mkdirSync(cfg.home, { recursive: true }); fs.writeFileSync(cfg.off, `ds watch off ${new Date(cfg.now()).toISOString()}\n`); console.log('감시 장치 꺼짐 — 채널 pull · 일감 쓰기 모두 멈춤 (켜려면 ds watch on)'); return 0; }
+  if (cmd === 'off') { fs.mkdirSync(cfg.home, { recursive: true }); fs.writeFileSync(cfg.off, `ds watch off ${new Date(cfg.now()).toISOString()}\n`); console.log('감시 장치 꺼짐 — 채널 pull · 일감 쓰기 모두 멈춤 · 재부팅 뒤에도 꺼진 채 (켜려면 ds watch on · launchd 항목까지 없애려면 sim-channel-watch-install.sh --remove)'); return 0; }
   if (cmd === 'on') { fs.rmSync(cfg.off, { force: true }); console.log('감시 장치 켜짐 — 다음 차례(2분 안)부터 돎'); console.log(status(cfg)); return 0; }
   if (cmd === 'status') { console.log(status(cfg)); return 0; }
   console.error('사용: sim-channel-watch.mjs run|on|off|status');
