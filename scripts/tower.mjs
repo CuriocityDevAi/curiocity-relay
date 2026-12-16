@@ -40,7 +40,7 @@ import { AlertNotifier } from './watch/alert-notify.mjs';
 import { pinColumns, truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
   isMarkerJob,
-  isCountableJob,
+  isCountableJob, isQuotaJob,
   filterFreshUnclaimed,
   buildRunnerRows,
   classifyMachine,
@@ -68,7 +68,7 @@ import { computeKyuTodo } from './watch/kyu-todo.mjs';
 import { getPrTruth, refreshPrTruth } from './watch/pr-truth.mjs';
 import { gitCatFileBatch } from './watch/sources-git.mjs';
 import { buildDetail, buildExport, detailIds, writeExport } from './watch/tower-export.mjs';
-import { fetchExportFacts, readTypical } from './watch/export-facts.mjs';
+import { ROUTE_ENDPOINT, fetchExportFacts, parseRouteResponse, readTypical, resolveCloudLimit, saveCloudLimit } from './watch/export-facts.mjs';
 import { parseQueueText } from './watch/export-category.mjs';
 import { buildArchive, readAudit } from './watch/archive.mjs';
 import { toLatinKeys } from './watch/hangul-keys.mjs';
@@ -81,7 +81,8 @@ import {
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
-const CI_WATCH_VERSION = '1.55';
+// v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
+const CI_WATCH_VERSION = '1.56';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -109,7 +110,6 @@ const LOCAL_REFRESH_MS = 3_000;              // 화면 갱신 · 로컬 전용 �
 const GH_QUEUE_REFRESH_MS = 30_000;          // GitHub 대기열+클라우드 조회 간격
 const GH_IDLE_REFRESH_MS = 5 * 60_000;       // (M1-1212-D 이후 자동 주기를 켠 경우에만 쓰임)
 const RATE_LIMIT_SLOW_THRESHOLD = 500;        // rate_limit 잔여 < 500 → GH_IDLE_REFRESH_MS
-const CLOUD_DAILY_LIMIT = 5;
 const CI_LAST_CACHE_MS = 120_000;             // gh run list 캐시 — 자동 끔이면 r 키 전까지 유지 (ghCacheMs)
 // M1-1212-D: GitHub 호출은 기동 1회 + r 키뿐. TOWER_GH_FETCH_SEC 를 켠 경우만 자동 주기.
 const ghCacheMs = (baseMs) => (fetchIntervalMs() > 0 ? baseMs : Infinity);
@@ -304,11 +304,11 @@ async function ghApi(endpoint) {
   return JSON.parse(stdout);
 }
 
-function getCloudQuota(dateStr) {
+function getCloudExtra(dateStr) {
   const p = join(PATHS.cloudQuota, `${dateStr}.json`);
-  if (!existsSync(p)) return CLOUD_DAILY_LIMIT;
-  try { return CLOUD_DAILY_LIMIT + (JSON.parse(readFileSync(p, 'utf8')).extra || 0); }
-  catch { return CLOUD_DAILY_LIMIT; }
+  if (!existsSync(p)) return 0;
+  try { return JSON.parse(readFileSync(p, 'utf8')).extra || 0; }
+  catch { return 0; }
 }
 
 const prPromptCache = new Map();
@@ -662,13 +662,21 @@ function normalizeRun(run) {
 }
 
 // rate_limit 잔여량 확인 (1분 캐시)
+// M1-1215-A: `rate_limit` 호출 1번을 route-heavy.sh 읽기 1번으로 바꿈 — 남은 호출 수는 응답 머리글에 있다(호출 수 그대로).
+let cloudLimitReadOk = false;
 async function checkRateLimit() {
   if (Date.now() - rateLimitCheckedAt < 60_000) return;
+  let out = '';
   try {
-    const data = await ghApi('rate_limit');
-    rateLimitRemaining = data?.resources?.core?.remaining ?? Infinity;
-    rateLimitCheckedAt = Date.now();
-  } catch {}
+    ({ stdout: out } = await execFileAsync(
+      'gh', ['api', '-i', ROUTE_ENDPOINT, '-H', 'Accept: application/vnd.github.raw'],
+      { timeout: 10_000, maxBuffer: 4 * 1024 * 1024 },
+    ));
+  } catch (e) { out = e?.stdout || ''; } // 404 · 403 에도 머리글은 온다
+  const { remaining, limit } = parseRouteResponse(out);
+  cloudLimitReadOk = limit != null;
+  saveCloudLimit(limit);
+  if (remaining != null) { rateLimitRemaining = remaining; rateLimitCheckedAt = Date.now(); }
 }
 
 // v1.25(M0-1127-I): sources-local.readAllJson 를 그대로 재사용 — 두 위치 중 at 최신 선택.
@@ -1117,14 +1125,15 @@ export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running
 /**
  * status/ci/<date>.jsonl 에서 실제 검사 잡(마커 제외)만 집계
  */
-export function readRealCloudData(dateStr, limit) {
+export function readRealCloudData(dateStr, limit, limitState = 'unknown') {
   const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
-  if (!existsSync(jsonlPath)) return { realCount: 0, limit, totalMin: 0, last3: [] };
+  if (!existsSync(jsonlPath)) return { realCount: 0, quotaCount: 0, limit, limitState, totalMin: 0, last3: [] };
 
   // isCountableJob: 마커·skipped·cancelled 모두 제외 (W2 단일 집계 함수)
-  const records = readJsonlFile(jsonlPath).filter(r =>
-    r.runner_kind === 'cloud' && isCountableJob(r),
-  );
+  const all = readJsonlFile(jsonlPath);
+  const records = all.filter(r => r.runner_kind === 'cloud' && isCountableJob(r));
+  // M1-1215-A: 한도에 세는 것은 따로 (route-heavy.sh 규칙)
+  const quotaCount = all.filter(isQuotaJob).length;
 
   const totalMin = records.reduce((s, r) => s + (r.run_min || 0), 0);
   const last3 = records.slice(-3).reverse().map(r => ({
@@ -1133,7 +1142,7 @@ export function readRealCloudData(dateStr, limit) {
     run_min: r.run_min || 0,
   }));
 
-  return { realCount: records.length, limit, totalMin, last3 };
+  return { realCount: records.length, quotaCount, limit, limitState, totalMin, last3 };
 }
 
 /** CI 풀별 오늘 평균대기 (JSONL wait_min 집계) */
@@ -1820,7 +1829,6 @@ export function loadStartedClaimsPerHub() {
 // offline=true(--once 기본): 네트워크·git fetch 없이 디스크에 있는 사본만 읽는다.
 export async function collectData({ fullMode = false, skipNotify = false, offline = false, withPrTruth = false } = {}) {
   const dateStr = getWibDateStr();
-  const cloudLimit = getCloudQuota(dateStr);
 
   // === 1. 로컬 러너 상태 (3초마다 · GitHub 호출 없음) ===
   const localStates = readAllLocalRunnerStates();
@@ -1840,11 +1848,10 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     if (ghIgnoreCache) { lastCiGhCache.clear(); busyPrPromptCache.clear(); }
     ghIgnoreCache = false;
     try {
-      const freshData = await fetchGhQueueAndCloud();
+      const [freshData] = await Promise.all([fetchGhQueueAndCloud(), checkRateLimit().catch(() => {})]);
       cachedGhData = { ...freshData, fetchedAt: Date.now() };
       ghDataFetchedAt = Date.now();
     } catch {}
-    checkRateLimit().catch(() => {});
     if (withPrTruth) prRefresh = refreshPrTruth(heldPrRefs(readPlan(REPO_ROOT).plan), { reviewRefs: reworkPrRefs() });
   }
 
@@ -1881,7 +1888,8 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   const allJson = allJsonBase
     ? { ...allJsonBase, ci_runners: applyMachineTruth(allJsonBase.ci_runners, imacJudge) }
     : allJsonBase;
-  const cloudData = readRealCloudData(dateStr, cloudLimit);
+  const { limit: cloudLimit, limitState } = resolveCloudLimit({ readOk: cloudLimitReadOk, extra: getCloudExtra(dateStr) });
+  const cloudData = readRealCloudData(dateStr, cloudLimit, limitState);
   const rawUnclaimed = scanUnclaimedIds();
   const freshUnclaimed = filterFreshUnclaimed(rawUnclaimed);
 
@@ -2381,7 +2389,8 @@ function buildV4Model(data) {
 async function readExportSources(m, { offline = false } = {}) {
   const dateStr = getWibDateStr();
   const facts = offline ? null : await fetchExportFacts({ sinceMs: Date.parse(`${dateStr}T00:00:00+07:00`) });
-  const base = { facts, claims: getGhTruth().claims || [], typical: readTypical(PATHS.ciJsonl), cloudExtra: getCloudQuota(dateStr) - CLOUD_DAILY_LIMIT };
+  saveCloudLimit(facts?.prs?.cloudLimit);
+  const base = { facts, claims: getGhTruth().claims || [], typical: readTypical(PATHS.ciJsonl), cloudExtra: getCloudExtra(dateStr) };
   const ids = detailIds(m, base);
   const path = { queue: id => `queue/${id.slice(0, 2).toLowerCase()}/${id}.md`, events: id => `status/pipeline/${id}.jsonl`, report: id => `${id.slice(0, 2).toLowerCase()}/${id}-report.md` };
   const texts = gitCatFileBatch(REPO_ROOT, ids.flatMap(id => [path.queue(id), path.events(id), path.report(id)]));
