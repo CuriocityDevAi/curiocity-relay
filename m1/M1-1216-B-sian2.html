@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 2 — 큰 버튼 + 카드 앞자리로 자동 고르기</title>
+<style>
+/* 토큰 정의 — POS fork 0c9770f tailwind.config.js 의 시맨틱 토큰을 이름 그대로 옮긴 것.
+   아래 규칙들은 이 변수만 쓴다(raw 색 없음). */
+:root{
+  --surface:#FFFFFF; --surface-muted:#F2F2F0;
+  --ink:#0E1B18; --ink-muted:#6F6F6F; --ink-subtle:#B5B5B5; --ink-disabled:#C8C8C8;
+  --line:#E3E3E3; --selected:#3F3F3F; --on-selected:#FFFFFF; --on-ink:#FFFFFF;
+  --danger:#C62828; --info:#1D4ED8; --info-soft:#DBEAFE;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--surface);color:var(--ink);font-family:"Noto Sans",system-ui,sans-serif;font-weight:500}
+.note{margin:0;padding:10px 24px;background:var(--surface-muted);border-bottom:1px solid var(--line);font-size:13px;line-height:18px;color:var(--ink-muted)}
+.note b{color:var(--ink)}
+.screen{padding:20px 24px 32px;max-width:1194px;margin:0 auto}
+.title{font-size:24px;line-height:40px;margin:0}
+.summary{font-size:14px;color:var(--ink-muted);margin:0 0 20px}
+.tabs{display:flex;gap:12px;margin-bottom:20px}
+.chip{flex:1;min-height:58px;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;
+  font:inherit;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0 8px}
+.chip.on{border-color:var(--selected);background:var(--selected);color:var(--on-selected);font-weight:600}
+.chip .check{display:none;width:18px;height:18px}
+.chip.on .check{display:inline-block}
+.panel{display:flex;flex-direction:column;gap:20px}
+.edc{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.muted{font-size:14px;color:var(--ink-muted)}
+.big{font-size:24px;line-height:40px}
+.xs{font-size:12px;color:var(--ink-subtle)}
+.banks{display:flex;gap:12px}
+.banks .chip{font-size:20px}
+.row{display:flex;gap:12px}
+.field{flex:1;display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.box{border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:18px;letter-spacing:6px;color:var(--ink-subtle)}
+.field.on .box{border-color:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{height:56px;border:0;border-radius:16px;background:var(--surface-muted);color:var(--ink);font:inherit;font-size:24px}
+.confirm{min-height:58px;border:0;border-radius:12px;background:var(--surface-muted);color:var(--ink-disabled);font:inherit;font-size:18px;margin-top:8px}
+.confirm.ready{background:var(--ink);color:var(--on-ink)}
+.saved{font-size:12px;color:var(--ink-muted)}
+.saved code{color:var(--ink)}
+.binrow{display:flex;gap:12px;align-items:flex-end}
+.binrow .field{flex:2}
+.hint{font-size:12px;color:var(--ink-muted)}
+.auto{display:none;font-size:12px;color:var(--info);background:var(--info-soft);border-radius:999px;padding:2px 10px}
+.auto.show{display:inline-block}
+.opt{font-size:12px;color:var(--ink-subtle)}
+.tbl{border-collapse:collapse;font-size:12px;color:var(--ink-muted)}
+.tbl td,.tbl th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.box.filled{color:var(--ink)}
+/* iPad 세로(834): 버튼 다섯 개가 한 줄에 그대로 — 글자만 조금 작게 */
+@media (max-width:900px){ .banks .chip{font-size:18px} .screen{padding:16px 20px 28px} }
+</style>
+</head>
+<body>
+<p class="note"><b>시안 2 · 시안 1 + 카드 앞자리(BIN)로 자동 고르기</b> — 승인 전표에 찍힌 카드 앞 6~8자리를 앱 안 숫자패드로 넣으면 은행 버튼이 자동으로 골라진다(표에 없으면 Others). 자동으로 골라진 뒤에도 버튼을 눌러 바꿀 수 있다. 앞자리 칸은 <b>선택 사항</b> — 비워도 은행 버튼만 누르면 결제된다. 앞자리는 고르기에만 쓰고 서버에 보내지 않는다(서버 계약 그대로). <b>BIN 표: 아래 작은 예시 표로 시작 · 실제 값은 매입사(EDC 은행) BIN 목록으로 확인 필요.</b></p>
+
+<div class="screen">
+  <p class="title">Payment</p>
+  <p class="summary">Order #12 · Rp 32,000 · Takeaway</p>
+
+  <div class="tabs" aria-label="Payment method">
+    <button class="chip">Cash</button>
+    <button class="chip on">Card</button>
+    <button class="chip">QRIS</button>
+  </div>
+
+  <div class="panel" data-testid="card-tender-panel">
+    <div class="edc" data-testid="card-edc-instructions">
+      <span class="muted">Charge on the EDC terminal</span>
+      <span class="big">Charge Rp 32,000 on the EDC terminal</span>
+      <span class="xs">Enter the card details after the terminal prints the approval slip.</span>
+    </div>
+
+    <div class="binrow">
+      <div class="field on" data-f="bin" data-testid="card-bin-field">
+        <span class="muted">Card first 6–8 digits <span class="opt">(optional)</span></span>
+        <div class="box" id="bin" data-testid="card-bin-input">--------</div>
+      </div>
+      <span class="hint" style="flex:3">From the approval slip. Picks the bank for you — you can still change it below.</span>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="muted">Issuing bank <span class="auto" id="auto" data-testid="card-bank-auto">Auto · from card number</span></span>
+      <div class="banks" role="radiogroup" aria-label="Issuing bank" data-testid="card-bank-options">
+        <!-- 새 testid 제안: card-bank-option-<bca|bni|mandiri|bri|others> -->
+        <button class="chip" role="radio" aria-checked="false" data-bank="BCA" data-testid="card-bank-option-bca"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>BCA</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BNI" data-testid="card-bank-option-bni"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>BNI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Mandiri" data-testid="card-bank-option-mandiri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>Mandiri</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="BRI" data-testid="card-bank-option-bri"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>BRI</button>
+        <button class="chip" role="radio" aria-checked="false" data-bank="Others" data-testid="card-bank-option-others"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>Others</button>
+      </div>
+      <span class="saved">저장되는 값 <code>input.bank = "<span id="saved">—</span>"</code> (서버 계약 그대로 · 글자 한 칸)</span>
+    </div>
+
+    <div class="row">
+      <div class="field" data-f="approval"><span class="muted">Approval code</span><div class="box" id="approval">------</div></div>
+      <div class="field" data-f="last4"><span class="muted">Card last 4</span><div class="box" id="last4">----</div></div>
+    </div>
+
+    <div class="pad" data-testid="card-numpad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <span></span><button>0</button><button>⌫</button>
+    </div>
+
+    <button class="confirm" data-testid="card-confirm">Confirm payment</button>
+
+    <div>
+      <span class="hint">BIN 표 (작게 시작 · <b>예시 값</b> — 실제 운영 전 매입사 BIN 목록으로 바꿈) · 아무 줄을 눌러 넣어 보기</span>
+      <table class="tbl" id="tbl"><tr><th>앞자리</th><th>은행</th></tr></table>
+    </div>
+  </div>
+</div>
+
+<script>
+// 예시 BIN 표 — 공개된 앞 6자리 꼴의 예시일 뿐(실제 은행 확인 전). 앞자리가 긴 것부터 맞춘다.
+var BIN={'455633':'BCA','410505':'BCA','461700':'BNI','524169':'BNI','437527':'Mandiri','413718':'Mandiri','436502':'BRI','522184':'BRI'};
+var len={bin:8,approval:6,last4:4}, ph={bin:'--------',approval:'------',last4:'----'};
+var val={bin:'',approval:'',last4:''}, active='bin', manual=false;
+var chips=document.querySelectorAll('.banks .chip');
+function pick(bank,auto){chips.forEach(function(o){var on=o.dataset.bank===bank;o.classList.toggle('on',on);o.setAttribute('aria-checked',on?'true':'false');});
+  document.getElementById('saved').textContent=bank||'—';document.getElementById('auto').classList.toggle('show',!!auto&&!!bank);}
+function lookup(){var d=val.bin;if(d.length<6)return null;for(var n=Math.min(8,d.length);n>=6;n--){if(BIN[d.slice(0,n)])return BIN[d.slice(0,n)];}return 'Others';}
+function draw(){['bin','approval','last4'].forEach(function(f){var b=document.getElementById(f);b.textContent=val[f]||ph[f];b.classList.toggle('filled',!!val[f]);});
+  document.querySelectorAll('.field').forEach(function(e){e.classList.toggle('on',e.dataset.f===active);});
+  if(!manual){var b=lookup();pick(b,true);}
+  var ready=val.approval.length===6&&val.last4.length===4&&document.querySelector('.banks .chip.on');
+  document.querySelector('.confirm').classList.toggle('ready',!!ready);}
+document.querySelectorAll('.field').forEach(function(e){e.addEventListener('click',function(){active=e.dataset.f;draw();});});
+document.querySelectorAll('.pad button').forEach(function(k){k.addEventListener('click',function(){var t=k.textContent;
+  if(t==='⌫'){val[active]=val[active].slice(0,-1);if(active==='bin')manual=false;}
+  else if(val[active].length<len[active]){val[active]+=t;if(active==='bin')manual=false;
+    if(val[active].length===len[active]){active=active==='bin'?'approval':active==='approval'?'last4':active;}}
+  draw();});});
+chips.forEach(function(b){b.addEventListener('click',function(){manual=true;pick(b.dataset.bank,false);draw();});});
+var tbl=document.getElementById('tbl');Object.keys(BIN).forEach(function(k){var r=tbl.insertRow();r.insertCell().textContent=k;r.insertCell().textContent=BIN[k];r.style.cursor='pointer';
+  r.addEventListener('click',function(){val.bin=k;manual=false;active='approval';draw();});});
+var r=tbl.insertRow();r.insertCell().textContent='그 밖';r.insertCell().textContent='Others';
+// 보이는 첫 상태: 전표에서 앞 6자리를 넣어 BCA 가 자동으로 골라진 모습
+val.bin='455633';active='approval';draw();
+</script>
+</body>
+</html>
