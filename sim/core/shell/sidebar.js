@@ -46,7 +46,7 @@ function setSidebarOpen(on) {
   sbOpen = !!on;
   try { window.localStorage.setItem(SIDEBAR_KEY, sbOpen ? '1' : '0'); } catch (_) {}
   render();
-  // 본문 폭이 바뀌었다 — 두 앱 화면 배율(shellFit)을 다시 맞춘다. 폭 바뀜 애니메이션이 끝난 뒤 한 번 더.
+  // 본문 폭이 바뀌었다 — 두 앱 화면 배율(shellFit)을 다시 맞춘다. 그림이 늦게 잡히는 브라우저를 위해 한 번 더.
   const refit = () => window.dispatchEvent(new Event('resize'));
   refit();
   setTimeout(refit, 220);

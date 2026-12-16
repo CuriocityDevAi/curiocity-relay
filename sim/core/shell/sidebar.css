@@ -10,7 +10,7 @@
 .sbar {
   position:sticky; top:0; height:100vh; flex:0 0 260px; width:260px; box-sizing:border-box;
   background:#FBFBF8; border-right:1px solid var(--color-border); display:flex; flex-direction:column;
-  overflow:hidden; transition:flex-basis .18s ease, width .18s ease;
+  overflow:hidden;
 }
 .sbar:not(.open) { flex-basis:0; width:0; border-right:0; }
 .sbar-top { flex:none; height:48px; display:flex; align-items:center; padding:0 12px 0 52px; font-size:13px; letter-spacing:.04em; white-space:nowrap; }
