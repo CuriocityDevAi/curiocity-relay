@@ -149,10 +149,16 @@ export function adaptScript(text, steps, { clean, row, stay = [], hold = new Map
   return blocks.join("  await test.step('#");
 }
 
-/** 정답지가 빠뜨린 짝을 채운다: with 가 보이던 단계에서는 see 도 보여야 한다 (예: 금액만 적히고 그 옆의 QR 은 안 적힌 정답지). */
-export function addAlsoSee(expected, pairs = []) {
+/**
+ * 정답지가 빠뜨린 짝을 채운다: with 가 보이던 단계에서는 see 도 보여야 한다 (예: 합계만 적히고 그 옆의 그림은 안 적힌 정답지).
+ * after = 그 버튼을 누른 단계부터만 (예: 그림을 만드는 버튼을 누르기 전 단계의 합계 화면에는 그림이 아직 없다 · M2-1217-G).
+ *   steps(걸은 기록)를 안 주면 after 가 붙은 짝은 채우지 않는다 — 누른 때를 모르면 요구하지 않는다.
+ */
+export function addAlsoSee(expected, pairs = [], steps = []) {
   const is = (v, t) => v.app === t.app && v.testid === t.testid && v.visible !== false && v.assert_type !== 'absent';
+  const pressedBy = (a, n) => steps.some((t, i) => (t.n ?? i + 1) <= n && t.app === a.app && t.testid === a.testid);
   return { ...expected, steps: (expected.steps ?? []).map((s) => ({ ...s, values: [...(s.values ?? []), ...pairs
+    .filter((p) => !p.after || pressedBy(p.after, s.n))
     .filter((p) => (s.values ?? []).some((v) => is(v, p.with)) && !(s.values ?? []).some((v) => v.app === p.see.app && v.testid === p.see.testid))
     .map((p) => ({ ...p.see, assert_type: 'visible', visible: true, expected: '', label_ko: p.see.testid }))] })) };
 }
@@ -201,7 +207,7 @@ export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
       if (reason) return no(reason);
       // 정답 값이 하나도 없는 정답지는 초록이 아무 뜻이 없다 — 짝을 채우기 전에 센다.
       if (countExpected(expected) === 0) return no('확인하는 값이 하나도 없음 — 초록이 아무 뜻이 없음');
-      const full = addAlsoSee(expected, pairs);
+      const full = addAlsoSee(expected, pairs, steps);
       const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: asked, expected: full, replay: meta.replay });
       const last = full.steps.filter((s) => s.n === steps.length).flatMap((s) => s.values);
       const stay = stays.filter((t) => last.some((v) => v.app === t.app && v.testid === t.testid && v.visible !== false && v.assert_type !== 'absent'));
