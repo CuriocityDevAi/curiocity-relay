@@ -311,6 +311,9 @@ test('시안 안에서 누르고 화면이 바뀌는 것은 그대로 된다', a
   await mock(page).getByTestId('pay-btn').click();
   await expect(mock(page).getByTestId('pay-btn')).toHaveText('눌림');
   expect(await walk(page)).toBe(before);
+  // 옮겨 간 화면에서도 Shift+클릭 말풍선이 달린다 (M3-1214-L)
+  await mock(page).getByTestId('pay-btn').click({ modifiers: ['Shift'] });
+  await expect(tid(page, 'bubble-target')).toContainText('제안 1 · ');
 });
 
 test('보던 제안이 거둬지거나 · 못 읽거나 · 바뀌어도 띠와 돌아가기는 남고, 돌아오면 걷던 자리 그대로', async ({ page }) => {
