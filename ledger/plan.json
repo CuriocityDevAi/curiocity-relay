@@ -1,20 +1,20 @@
 {
-  "updated_at": "2026-12-17T05:20:00+07:00",
+  "updated_at": "2026-12-17T05:35:00+07:00",
   "basis": {
-    "text": "12-17 05:20 WIB 틱 — 착지: M0-1217-C(relay #316 CHANGES blocker 1 · #314 APPROVE) · M0-1217-D(storeport #594 B1·B2 고침 · 25ec868) · M2-1217-F(#309 설계심 채널 감시 Air 설치 켜짐) · M2-1217-G(relay #318 재생기 QRIS 헛빨강 고침) · R0-1217-G(fork #364 APPROVE) · R0-1217-H(relay #317 APPROVE). 머지: relay #314(f677f99) · relay #317(322a3ac) · fork #364(9c5fa3b). 끊김: M3-1217-B 60분 상한(22:13Z · 가지에 커밋 911144733 만 · PR·리포트 없음). 발부: M1-1217-I(#316 고침 · M1 큐 G→H 뒤) · M2-1217-H(token-meter Air 설치 · 소급 · runner_paths 낡은 줄 PR) · M3-1217-C(일감 A 이어 마무리 · PR) · R0-1217-I(storeport #594 재리뷰) · R0-1217-J(relay #318 첫 리뷰). 진행: M0-1217-E(22:00Z~) · M1-1217-G(21:53Z~). 대기: #311 — 러너 pid 72716 그대로 · self-update 보류 busy=3(22:08Z) · #313 이 RUNNER_VERSION 을 안 올려 claim 버전 줄로는 재기동을 알 수 없음(pid 로 판단).",
+    "text": "12-17 05:35 WIB 틱 — 착지: R0-1217-I(storeport #594 APPROVE blocker 0) · R0-1217-J(relay #318 APPROVE blocker 0 · charter 빨강) · M2-1217-H(Air token-meter 켜짐 · 소급 · relay #319) · M2-1217-I(relay #320 러너 비우고 다시 뜨기). 머지: 없음 — #594 CI heavy-mac 둘 iMac 대기(queued) · #588 heavy-mac-pos 도는 중(M1-1217-G 진행) · #318 charter 빨강. 발부: R0-1217-K(storeport #596 Hand over 첫 리뷰) · R0-1217-L(relay #320 + #319 리뷰) · M2-1217-J(#318 charter 고침). 진행: M0-1217-E(22:00Z~ · PR #596 열림 · CI 대기) · M1-1217-G(21:53Z~) · M3-1217-C(22:16Z~). 러너 pid 72716 그대로 — #311 · #271 은 #320 머지와 비우기 틈 뒤.",
     "kyu_quote": "난 좀 쉴게 자동작업 진행해줘.",
-    "at": "2026-12-17T05:20:00+07:00"
+    "at": "2026-12-17T05:35:00+07:00"
   },
   "held": [
     {
-      "title": "storeport #588(잠긴 동안 Skip 구멍) 재리뷰 · #594(iMac 꺼지면 가벼운 CI 클라우드) 첫 리뷰 발부",
-      "hub": "m1",
+      "title": "storeport #588(잠긴 동안 Skip 구멍) · #594(iMac 꺼지면 가벼운 CI 클라우드) 머지 대기 — 둘 다 리뷰 통과, CI 기다림",
+      "hub": "oke",
       "order": 1,
-      "waiting_for": "#588: M1-1217-G(main 받기 + CI) 진행 중(21:53Z~) → ci-summary 초록 · mergeable 이면 오케 머지 · #594: M0-1217-D 고침 착지(head 25ec868 · 시험 36/36) → R0-1217-I 재리뷰",
+      "waiting_for": "#588: M1-1217-G(main 받기 + CI) 진행 중(21:53Z~) · 22:32Z heavy-mac-pos 도는 중(heavy-mac-cd 초록) → ci-summary 초록 · mergeable 이면 오케 머지 · #594: R0-1217-I APPROVE blocker 0(head 25ec868) · 22:32Z heavy-mac-cd · heavy-mac-pos 가 iMac 줄에서 대기(queued) → 초록 · mergeable 이면 오케 머지 · 머지 뒤 light-cloud-fallback dry_run=true 1회",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M1-1217-G · R0-1217-I",
+      "after": "CI 초록(#588 · #594)",
       "origin": "oke"
     },
     {
@@ -32,22 +32,22 @@
       "title": "손님 화면에 쌓인 포인트가 0 으로 덮이는 것 · 영수증 내용이 지워지는 것(register_session/service.ts:1717 · m1/M1-1214-N-report.md)",
       "hub": "unassigned",
       "order": 1,
-      "waiting_for": "M0-1216-B 커밋을 M0-1217-E 가 PR 로 올림(M0 큐 C → D → E) → 리뷰 · 머지 뒤 같은 service.ts 를 이어 고침",
+      "waiting_for": "M0-1217-E 가 storeport PR #596(가지 M0-1216-B · head 45a119c · main 20a1933 에 맞춤 · 충돌 없음) 을 엶 → R0-1217-K 첫 리뷰(R0 큐 맨 앞) → 머지 뒤 같은 service.ts 를 이어 고침",
       "req_ids": [],
       "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해",
       "wait_kind": "free",
-      "after": "M0-1217-E PR 머지 뒤",
+      "after": "storeport #596 머지 뒤",
       "origin": "oke"
     },
     {
       "title": "손님 화면 1·2 — 결제 전 입력 중 화면 지키기 + 결제 전 Reset · 꺼진 손님 화면 30초 뒤 결제 버튼 풀기(m3/M3-1214-H-report.md 고칠 계획 2·3·4)",
       "hub": "unassigned",
       "order": 1,
-      "waiting_for": "M0-1216-B 커밋을 M0-1217-E 가 PR 로 올림(M0 큐 C → D → E) → 리뷰 · 머지 뒤 같은 service.ts 를 이어 고침",
+      "waiting_for": "M0-1217-E 가 storeport PR #596(가지 M0-1216-B · head 45a119c · main 20a1933 에 맞춤 · 충돌 없음) 을 엶 → R0-1217-K 첫 리뷰(R0 큐 맨 앞) → 머지 뒤 같은 service.ts 를 이어 고침",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "wait_kind": "free",
-      "after": "M0-1217-E PR 머지 뒤",
+      "after": "storeport #596 머지 뒤",
       "origin": "kyu"
     },
     {
@@ -78,11 +78,11 @@
       "title": "설계심 L5/L6 — 승인한 길을 PR 마다 자동 재생",
       "hub": "m2",
       "order": 2,
-      "waiting_for": "M2-1217-G 착지 · relay #318(ce0920f · also_see 짝에 after 조건 · QRIS 초록 · 망가뜨리면 빨강) → R0-1217-J 첫 리뷰 → 머지 뒤 fork #365 리뷰 · #365 실행 전 fork 시크릿 SIM_CHANNEL_TOKEN(없음) · iMac 사본 2개 확인 필요(kyu_todo 대기 항목)",
+      "waiting_for": "R0-1217-J: relay #318 APPROVE blocker 0(head ce0920f · QRIS 헛빨강 사라짐 · 망가뜨리면 빨강) 이나 CI charter 빨강(위반 41→44 · 새 시험이 core 안에서 앱 이름 사용 · 리뷰어 '머지 전에 고쳐야') → M2-1217-J 이름 고침 → charter 초록이면 오케 머지 → fork #365 리뷰(R0) · #365 실행 전 fork 시크릿 SIM_CHANNEL_TOKEN(없음) · iMac 사본 2개 확인 필요(kyu_todo 대기 항목)",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "R0-1217-J",
+      "after": "M2-1217-J",
       "origin": "oke"
     },
     {
@@ -111,33 +111,33 @@
       "title": "러너가 모델 이름 fable 을 알게 + Fable 재시험",
       "hub": "m2",
       "order": 2,
-      "waiting_for": "relay #313 머지됨(5e7d82d) · 러너는 아직 옛 코드(pid 72716 · 22:08Z self-update 보류 busy=3) — self-update 는 모든 허브가 쉴 때만(hub-runner-v8.11.mjs:5814). #313 이 RUNNER_VERSION 을 v8.11.13 그대로 둬 claim 버전 줄로는 재기동을 알 수 없음 → runner-status 가지 all.json 의 pid 가 바뀌면 재기동 · 그 뒤 리뷰 1건을 `모델: fable` 로",
+      "waiting_for": "relay #313 머지됨(5e7d82d) · 러너는 아직 옛 코드(pid 72716 · 22:33Z all.json 그대로). 구조 고침 relay #320(M2-1217-I · 비우고 다시 뜨기 · 버전 v8.11.13+<scripts sha>) → R0-1217-L 리뷰 → 머지 순서 #311 → #320 → 오케가 비우기 틈 한 번 → 재기동 확인(all.json runner 끝 sha · pid) → 리뷰 1건을 `모델: fable` 로",
       "req_ids": [],
       "kyu_quote": "리뷰 하나로 시험해봐.",
       "wait_kind": "task",
-      "after": "러너 self-update 확인",
+      "after": "relay #320 머지 + 비우기 틈",
       "origin": "kyu"
     },
     {
       "title": "token-meter · watchdog · 기기 라벨을 새 장비 배치에 맞추기",
       "hub": "m2",
       "order": 5,
-      "waiting_for": "relay #317 머지됨(322a3ac · 12-17 05:11) → M2-1217-H(Air 설치 · 12-11~16 소급 · status/runner-config.json 의 낡은 runner_paths 덮어쓰기 줄 PR · 맥북프로 내리기 명령은 리포트에) · iMac watchdog 운영 방식(iMac 엔 허브 러너 없음 · R0-1217-H nit 1)은 후속 결정",
+      "waiting_for": "M2-1217-H 착지(22:20Z): Air token-meter 설치 켜짐 · 12-16 10건 실제 숫자(a7c3f3e7) · 12-11~16 소급 log-not-found 149→0(edeeeb03) · runner_paths 낡은 블록 삭제 relay #319 → R0-1217-L 리뷰 → 머지 · 맥북프로 측정기 끄기는 kyu_todo(급하지 않음) · iMac watchdog 운영 방식(iMac 엔 허브 러너 없음 · R0-1217-H nit 1)은 후속 결정",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M2-1217-H",
+      "after": "R0-1217-L(#319)",
       "origin": "oke"
     },
     {
       "title": "iMac 전체가 꺼지면 CI 가 아무 검사도 시작하지 않음(가벼운 러너 예비)",
-      "hub": "r0",
+      "hub": "oke",
       "order": 4,
-      "waiting_for": "M0-1217-D 착지(head 25ec868 · B1 PR 1개=2건 예약 · B2 띄운 뒤 취소 · 시험 36/36) → R0-1217-I 재리뷰 → APPROVE + CI 초록이면 머지",
+      "waiting_for": "R0-1217-I APPROVE blocker 0(storeport #594 · head 25ec868 · B1 하루 8건 지켜짐 · B2 실패 때 원래 실행 남김) → CI heavy-mac 둘 iMac 대기 중(22:32Z queued) → 초록이면 오케 머지",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "R0-1217-I",
+      "after": "#594 CI 초록",
       "origin": "oke"
     },
     {
@@ -166,11 +166,11 @@
       "title": "relay #311(끊긴 일감 프로세스 정리) → #271(러너 CI 기록 · v8.11.14) 머지 — R0-1217-C 셋 다 APPROVE · 하나씩",
       "hub": "oke",
       "order": 5,
-      "waiting_for": "05:20 틱: 러너 pid 72716 그대로(runner-status all.json 22:12Z) · 22:08Z 'self-update 보류 busy=3'. 조건 = busy 0 · claimQueue 0 · 처리 중 아님(hub-runner-v8.11.mjs:5814 · 10분마다 확인). #313 이 버전 줄을 안 올려 claim 은 재기동 뒤에도 v8.11.13 → pid 변화로 판단. 재기동 확인되면 #311(head 091ec533662f) → 다음 틱 #271",
+      "waiting_for": "05:35 틱: 러너 pid 72716 그대로(all.json 22:33Z). 구조 고침 relay #320(M2-1217-I · 새 코드 감지 시 새 일감 멈춤 → 돌던 일감 끝나면 재기동 · 상한 60분 · 시험 8/8 · #311 겹침 0줄 · #271 2줄) → R0-1217-L 리뷰 → 순서: #311(head 091ec533662f) → #320 → 오케가 비우기 틈 한 번(옛 러너는 #320 을 모든 허브 쉴 때만 받음) → all.json runner 끝 sha · pid 확인 → #271 rebase(RUNNER_VERSION_BASE 'v8.11.14' · preflight 세 줄) 후 머지. 그 전까지 #311 · #271 머지 금지(오케 결정)",
       "req_ids": [],
       "kyu_quote": "일단, tower 에 정보가 정확한지 확인해줘.",
       "wait_kind": "task",
-      "after": "러너 pid 변화(#313 코드로 재기동) 확인",
+      "after": "R0-1217-L → #320 머지 → 비우기 틈",
       "origin": "kyu"
     },
     {
@@ -1088,6 +1088,66 @@
       "kind": "new",
       "kyu_quote": "",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T05:35:00+07:00",
+      "hub": "r0",
+      "item": "R0-1217-I 착지 · storeport #594 APPROVE blocker 0(head 25ec868) — CI heavy-mac 둘 iMac 대기로 이번 틱 머지 못 함",
+      "from": "리뷰",
+      "to": "CI 대기",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T05:35:00+07:00",
+      "hub": "r0",
+      "item": "R0-1217-J 착지 · relay #318 APPROVE blocker 0 · CI charter 빨강(41→44) → 머지 보류 · M2-1217-J 이름 고침 발부",
+      "from": "리뷰",
+      "to": "고침 발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T05:35:00+07:00",
+      "hub": "m2",
+      "item": "M2-1217-H 착지 · Air token-meter 켜짐 · 12-11~16 소급 · relay #319(runner_paths 낡은 블록 삭제)",
+      "from": "진행",
+      "to": "착지 · 리뷰 발부",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T05:35:00+07:00",
+      "hub": "m2",
+      "item": "M2-1217-I 착지 · relay #320 러너 비우고 다시 뜨기(시험 8/8 · #311 겹침 0 · #271 2줄)",
+      "from": "진행",
+      "to": "착지 · 리뷰 발부",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T05:35:00+07:00",
+      "hub": "r0",
+      "item": "R0-1217-K storeport #596(입력 중 Hand over 손님 화면 유지 · M0-1217-E 가 올림) 첫 리뷰 · R0-1217-L relay #320 + #319 첫 리뷰",
+      "from": "착지",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T05:35:00+07:00",
+      "hub": "m2",
+      "item": "M2-1217-J relay #318 charter 빨강 고침(시험 앱 이름 → 일반 이름 · nit 2·3)",
+      "from": "리뷰",
+      "to": "발부",
+      "kind": "new",
+      "kyu_quote": "",
+      "origin": "review"
     }
   ],
   "kyu_todo": [
@@ -1187,6 +1247,15 @@
       "what": "설계심에서 승인한 길을 POS 앱 PR 마다 iMac 에서 자동으로 다시 걸어 보는 장치(fork #365)가 돌려면, iMac heavy 러너가 비공개 설계심 채널 저장소를 읽을 수 있어야 하고 iMac 에 POS·storeport 사본이 있어야 한다. 지금 fork 저장소 시크릿에는 채널 읽기 토큰(SIM_CHANNEL_TOKEN)이 없다(M2-1217-G 확인). 러너의 git 로그인으로 이미 읽힐 수도 있어 필요 없을 수도 있음(미검증)",
       "status": "relay #318(재생기 고침) 리뷰 · 머지 뒤",
       "how": "오케가 #318 머지 뒤 단계별로 안내 — ① GitHub 에서 채널 저장소 읽기 전용 토큰 만들기 → agilo-medusa-pos-fork › Settings › Secrets and variables › Actions › New repository secret 이름 SIM_CHANNEL_TOKEN ② iMac 터미널: ls -d ~/projects/pos-m3/node_modules ~/projects/storeport — 둘 다 경로가 나오면 정상 · 'No such file' 이면 그 줄을 오케에게",
+      "req_ids": [],
+      "kyu_quote": ""
+    },
+    {
+      "kind": "실기",
+      "title": "맥북프로의 토큰 측정기 끄기(급하지 않음 · 맥북프로를 열 때)",
+      "what": "토큰 사용량을 세는 측정기(token-meter)를 이제 Air 에 설치해 Air 가 대신 센다(12-17 M2-1217-H · 12-11~16 빠진 기록도 되살림). 맥북프로에 예전 측정기가 아직 켜져 있으면 쓸모없이 돈다(#317 덕에 덮어쓰지는 않음). 안 꺼도 고장은 없다",
+      "status": "지금 가능(급하지 않음 · 맥북프로를 열 때)",
+      "how": "맥북프로 터미널에 세 줄을 차례로 붙여 넣기: ① launchctl bootout gui/$(id -u)/com.curiocity.token-meter ② mv ~/Library/LaunchAgents/com.curiocity.token-meter.plist ~/Library/LaunchAgents/com.curiocity.token-meter.plist.off ③ launchctl list | grep token-meter || echo token-meter-off → 마지막에 token-meter-off 가 찍히면 정상. 첫 줄이 'No such process' 라고 해도 이미 꺼져 있다는 뜻이라 괜찮다",
       "req_ids": [],
       "kyu_quote": ""
     }
