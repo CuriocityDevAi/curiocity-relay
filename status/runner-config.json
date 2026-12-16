@@ -16,11 +16,7 @@
     "note": "M0-1119-T · Mac 수면 복귀 후 self-hosted runner 자동 재시작. stuck_threshold_min 분 이상 queued · 0 in_progress 면 svc.sh stop && start. cooldown_ms/max_failures 생략 가능 (기본 30분/2회).",
     "stuck_threshold_min": 8,
     "cooldown_ms": 1800000,
-    "max_failures": 2,
-    "runner_paths": {
-      "mac-heavy": "~/actions-runner/svc.sh",
-      "mac-light": "~/actions-runner-light/svc.sh"
-    }
+    "max_failures": 2
   },
   "ci_watch": {
     "search_repos": [
