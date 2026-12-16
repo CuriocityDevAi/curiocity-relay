@@ -4,9 +4,12 @@
 #   ds.sh off      프로세스만 내림 (시험 DB · 기록 · 채널 저장소 그대로)
 #   ds.sh status   켜짐/꺼짐 · 마지막 사용 · 자동 종료까지 남은 시간 · 메모리 · 버전
 #   ds.sh tg --from <user_id> '<글>'   텔레그램 글 해석 → 실행 (allowlist 밖 = 종료코드 5 · ds 명령 아님 = 4)
+#   ds.sh sync on|off|status   원장 자동 동기화(ledger-sync · M1-1217-C) 켜기 · 끄기 · 상태 — 설계심 서버와 무관
 # 시험용: SIM_AO_* (sim-always-on.sh) · SIM_DS_NOTIFY=off(문자 대신 파일) · SIM_DS_IDLE_SEC · SIM_DS_WARN_SEC · SIM_DS_ACCESS
 set -uo pipefail
 SELF="$(cd "$(dirname "$0")" && pwd)/ds.sh"
+# M1-1217-C: ds sync … 은 설계심 설정을 읽지 않고 바로 넘긴다
+if [[ "${1:-}" == sync ]]; then exec bash "$(dirname "$SELF")/ledger-sync-install.sh" "${2:-status}"; fi
 SIM_AO_SOURCE_ONLY=1 source "$(dirname "$SELF")/sim-always-on.sh"
 WAIT="${SIM_DS_WAIT:-570}"   # Claude 세션의 명령 상한(10분) 안에서 끝낸다
 
