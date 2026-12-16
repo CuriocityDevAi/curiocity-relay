@@ -50,38 +50,38 @@ test('대본: 시작 때 앞 손님 화면을 보고 · 금액이 보이면 그 
   assert.equal(addAlsoSee({ steps: [{ n: 1, values: [{ ...SUM, visible: false }] }] }, RULES.also_see).steps[0].values.length, 1);
 });
 
-test('M2-1217-G · after 가 붙은 짝: Generate QR 전 단계에는 QR 을 요구하지 않고 · 누른 단계부터는 요구한다', () => {
-  const AMT = { app: 'cd', testid: 'qris-amount', assert_type: 'exact', expected: 'Rp 32.000', visible: true };
-  const PAIRS = [{ with: { app: 'cd', testid: 'qris-amount' }, see: { app: 'cd', testid: 'qris-qr-svg' }, after: { app: 'pos', testid: 'qris-generate-btn' } }];
-  const walked = [step(1, { app: 'pos', testid: 'checkout-pay-qris' }), step(2, { app: 'pos', testid: 'qris-generate-btn' }), step(3, { app: 'pos', testid: 'qris-simulate-btn' })];
+test('M2-1217-G · after 가 붙은 짝: 버튼을 누르기 전 단계에는 짝을 요구하지 않고 · 누른 단계부터는 요구한다', () => {
+  const AMT = { app: 'b', testid: 'sum', assert_type: 'exact', expected: 'Rp 32.000', visible: true };
+  const PAIRS = [{ with: { app: 'b', testid: 'sum' }, see: { app: 'b', testid: 'qr' }, after: { app: 'a', testid: 't2' } }];
+  const walked = [step(1), step(2), step(3)];
   const exp = { steps: [{ n: 1, values: [AMT] }, { n: 2, values: [AMT] }, { n: 3, values: [AMT] }] };
-  const qr = (out) => out.steps.map((s) => s.values.some((v) => v.testid === 'qris-qr-svg' && v.assert_type === 'visible'));
-  // 전 단계(1) = 금액만 보이고 QR 은 아직 — 요구 안 함 · 누른 단계(2) 와 그 뒤(3) = 요구함
+  const qr = (out) => out.steps.map((s) => s.values.some((v) => v.testid === 'qr' && v.assert_type === 'visible'));
+  // 전 단계(1) = 합계만 보이고 짝은 아직 — 요구 안 함 · 누른 단계(2) 와 그 뒤(3) = 요구함
   assert.deepEqual(qr(addAlsoSee(exp, PAIRS, walked)), [false, true, true]);
   // 누른 적이 없는 길 · 걸은 기록을 모를 때 = after 짝은 채우지 않음
-  assert.deepEqual(qr(addAlsoSee(exp, PAIRS, walked.filter((t) => t.testid !== 'qris-generate-btn'))), [false, false, false]);
+  assert.deepEqual(qr(addAlsoSee(exp, PAIRS, walked.filter((t) => t.testid !== 't2'))), [false, false, false]);
   assert.deepEqual(qr(addAlsoSee(exp, PAIRS)), [false, false, false]);
   // after 가 없는 짝은 예전처럼 모든 단계에서 요구 (다른 항목의 보호는 그대로)
   const plain = PAIRS.map(({ after, ...p }) => p);
   assert.deepEqual(qr(addAlsoSee(exp, plain, walked)), [true, true, true]);
   // 다른 앱의 같은 이름 버튼은 누른 것으로 치지 않음
-  assert.deepEqual(qr(addAlsoSee(exp, PAIRS, walked.map((t) => ({ ...t, app: 'cd' })))), [false, false, false]);
+  assert.deepEqual(qr(addAlsoSee(exp, PAIRS, walked.map((t) => ({ ...t, app: 'b' })))), [false, false, false]);
 });
 
-test('M2-1217-G · 대본: QRIS 길 모양(4단계 금액만 · 5단계 Generate QR)에서 4단계에는 QR 을 요구하지 않는다', () => {
+test('M2-1217-G · 대본: 1단계 합계만 · 2단계에서 버튼을 누르는 길이면 1단계에는 짝을 요구하지 않는다', () => {
   const rules = { ...RULES, also_see: [{ with: { app: 'b', testid: 'sum' }, see: { app: 'b', testid: 'qr' }, after: { app: 'a', testid: 't2' } }] };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-test-'));
-  const d = path.join(dir, 'paths', 'qris');
+  const d = path.join(dir, 'paths', 'later');
   fs.mkdirSync(d, { recursive: true });
   const steps = [step(1), step(2), step(3)];
-  fs.writeFileSync(path.join(d, 'path.json'), JSON.stringify({ id: 'qris', name: 'qris', status: 'approved', step_count: 3, replay: REPLAY }));
+  fs.writeFileSync(path.join(d, 'path.json'), JSON.stringify({ id: 'later', name: 'later', status: 'approved', step_count: 3, replay: REPLAY }));
   fs.writeFileSync(path.join(d, 'trace.jsonl'), steps.map((s) => JSON.stringify(s) + '\n').join(''));
   fs.writeFileSync(path.join(d, 'expected.json'), JSON.stringify({ steps: [{ n: 1, values: [SUM] }, { n: 2, values: [SUM] }], alerts: [] }));
   const [p] = selectPaths(dir, { rules });
   assert.equal(p.state, 'ready', p.reason);
   const qrIn = (n) => /\[data-testid="qr"\]/.test(p.spec.split("await test.step('#")[n] ?? '');
-  assert.equal(qrIn(1), false, '1단계(누르기 전)에 QR 요구가 붙음');
-  assert.equal(qrIn(2), true, '2단계(누른 단계)에 QR 요구가 없음');
+  assert.equal(qrIn(1), false, '1단계(누르기 전)에 짝 요구가 붙음');
+  assert.equal(qrIn(2), true, '2단계(누른 단계)에 짝 요구가 없음');
   assert.equal(p.checks, 3);
 });
 

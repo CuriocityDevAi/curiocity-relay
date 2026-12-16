@@ -150,8 +150,8 @@ export function adaptScript(text, steps, { clean, row, stay = [], hold = new Map
 }
 
 /**
- * 정답지가 빠뜨린 짝을 채운다: with 가 보이던 단계에서는 see 도 보여야 한다 (예: 금액만 적히고 그 옆의 QR 은 안 적힌 정답지).
- * after = 그 버튼을 누른 단계부터만 (예: 'Generate QR' 전 단계의 금액 화면에는 QR 이 아직 없다 · M2-1217-G).
+ * 정답지가 빠뜨린 짝을 채운다: with 가 보이던 단계에서는 see 도 보여야 한다 (예: 합계만 적히고 그 옆의 그림은 안 적힌 정답지).
+ * after = 그 버튼을 누른 단계부터만 (예: 그림을 만드는 버튼을 누르기 전 단계의 합계 화면에는 그림이 아직 없다 · M2-1217-G).
  *   steps(걸은 기록)를 안 주면 after 가 붙은 짝은 채우지 않는다 — 누른 때를 모르면 요구하지 않는다.
  */
 export function addAlsoSee(expected, pairs = [], steps = []) {
