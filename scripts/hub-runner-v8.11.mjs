@@ -333,7 +333,10 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M2-1212-I (v8.11.12): 기기별 허브 목록(~/.hub-runner/config.json) · 공유 허브 예약 · 화면 없는 실행 리포트 수거. 설정 없으면 이전과 같음.
 // M0-1212-H (v8.11.13): mem-sample 압박 = 커널 등급(sysctl) · 읽기 실패를 null 로 표시 · used_gb = 캐시 뺀 실제 사용(M0-1212-J · 옛 값은 used_with_cache_gb) — lib 변경을 러너가 집어가도록 버전만 올림.
 // M0-1213-A (v8.11.13): all.json alert_watch = 메모리 경보 장치의 마지막 실행 시각 · 발송 실패 (iMac 이 확인). v8.11.12 는 #263.
-const RUNNER_VERSION = 'v8.11.13';
+// M2-1217-I: 버전 = 기본 번호 + relay 의 scripts/ 마지막 커밋 짧은 sha (기동 때 git 으로 읽음 · 실패하면 +unknown).
+//   claim·heartbeat 커밋은 scripts/ 를 안 건드리므로 머지가 있을 때만 바뀐다 → claim note·all.json 으로 재기동 여부를 바로 본다.
+const RUNNER_VERSION_BASE = 'v8.11.13';
+const RUNNER_VERSION = computeRunnerVersion(RUNNER_VERSION_BASE, REPO_ROOT);
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
 const SELF_UPDATE_FALLBACK_RUNNER = 'hub-runner-v8.10.mjs';
@@ -390,6 +393,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-m1211i-model-pick',
   // M2-1212-I (v8.11.12): 기기별 허브 목록 · 예약 경쟁 · 화면 없는 실행 한글/수거.
   '--selftest-m1212i-device',
+  // M2-1217-I: 비우고 다시 뜨기 판정기 (busy 중 apply 안 함 · 비운 뒤 apply).
+  '--selftest-selfupdate-busy-wait',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -1810,6 +1815,115 @@ export function parseMaxTurns(text) {
 
 export { parseModelLine };
 
+// M2-1217-I: 러너 버전 문자열 — `<base>+<sha7>` · git 을 못 읽으면 `<base>+unknown`.
+//   sha = repoRoot 의 HEAD 에서 scripts/ 를 마지막으로 바꾼 커밋 (claim/heartbeat 커밋엔 안 바뀜).
+export function computeRunnerVersion(base, repoRoot, run = execFileSync) {
+  try {
+    const out = run('git', ['-C', repoRoot, 'log', '-1', '--format=%H', 'HEAD', '--', 'scripts'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).toString().trim();
+    if (/^[0-9a-f]{7,40}$/.test(out)) return `${base}+${out.slice(0, 7)}`;
+  } catch { /* noop */ }
+  return `${base}+unknown`;
+}
+
+// M2-1217-I: all.json 용 비우기 필드. 비우는 중이 아니면 { draining: false } 만.
+export function selfUpdateDrainFields(status) {
+  if (!status) return { draining: false };
+  return { draining: true, drain: { ...status } };
+}
+
+// M2-1217-I: started claim note 에 러너 pid 를 붙인다 (다른 상태 note 는 그대로).
+export function claimNoteWithPid(state, note, pid = process.pid) {
+  if (state !== 'started') return note;
+  const base = note || '';
+  if (/(^|·\s*)pid=\d+/.test(base)) return base;
+  return base ? `${base} · pid=${pid}` : `pid=${pid}`;
+}
+
+// M2-1217-I: 자기 갱신 "비우고 다시 뜨기" 판정기.
+//   갱신 감지 → 새 일감 집기 중단(큐 파일은 그대로) → 돌던 일감이 모두 끝나면 apply(재기동).
+//   상한 = run_timeout_ms (일감 실행 상한과 같은 값) — 지나면 남은 일감을 timeout 처리(forceTimeout) 뒤 apply.
+//   부수효과는 전부 deps 로 받는다 → 러너 본체와 시험이 같은 코드를 쓴다.
+//   deps: now() · runTimeoutMs · busyHubs() → [{hub,id,startedAt}] · pendingClaims() → number
+//         detect() → { changed, newSha, fileSha, target, reason } · preflight(detected) → { ok, stage }
+//         forceTimeout(entry, drain) · apply(drain) · onStatus(drain|null) · log(msg)
+export function createSelfUpdateDrainer(deps) {
+  let drain = null;
+  let applied = false;
+  const snapshotWaiting = () => deps.busyHubs().map((b) => b.hub);
+  const publish = () => { try { deps.onStatus?.(drain ? statusOf() : null); } catch { /* noop */ } };
+  const statusOf = () => ({
+    since: new Date(drain.since).toISOString(),
+    waiting_for: [...drain.waitingFor],
+    new_sha: drain.newSha || null,
+    file_sha: drain.fileSha || null,
+    target: drain.target || null,
+    forced: drain.forced || false,
+  });
+  function settle() {
+    if (!drain || applied) return { action: applied ? 'applied' : 'none' };
+    const busyList = deps.busyHubs();
+    const waiting = busyList.map((b) => b.hub);
+    const changedWaiting = waiting.join(',') !== drain.waitingFor.join(',');
+    drain.waitingFor = waiting;
+    const pending = deps.pendingClaims();
+    if (busyList.length === 0 && pending === 0) {
+      deps.log?.(`비우기 끝 · 재기동 · new_sha=${drain.newSha || '?'} · 걸린 시간=${Math.round((deps.now() - drain.since) / 1000)}s`);
+      applied = true;
+      const res = deps.apply(drain);
+      if (res && res.applied === false) {
+        // 심링크 교체 실패 등 — 비우기를 풀고 다음 감지 때 다시 시도 (러너는 옛 코드로 계속 돈다).
+        deps.log?.(`재기동 실패(${res.reason || '?'}) · 비우기 해제 · 일감 집기 재개`);
+        drain = null;
+        applied = false;
+        publish();
+        return { action: 'apply-failed', reason: res.reason || null };
+      }
+      return { action: 'apply' };
+    }
+    if (deps.now() - drain.since >= deps.runTimeoutMs && busyList.length > 0) {
+      deps.log?.(`비우기 상한 ${Math.round(deps.runTimeoutMs / 60000)}m 초과 · 남은 일감 timeout 처리 · ${busyList.map((b) => `${b.hub}:${b.id}`).join(',')}`);
+      drain.forced = true;
+      for (const b of busyList) {
+        try { deps.forceTimeout(b, drain); } catch (e) { deps.log?.(`forceTimeout 예외 ${b.hub}: ${e.message}`); }
+      }
+      publish();
+      return { action: 'force', forced: busyList.map((b) => b.hub) };
+    }
+    if (changedWaiting) publish();
+    return { action: 'wait', waiting_for: waiting, pending };
+  }
+  return {
+    // apply 뒤 exit 까지(2초) 도 집기 중단을 유지한다.
+    isDraining: () => drain != null,
+    status: () => (drain ? statusOf() : null),
+    // 갱신 감지 기회 (쿨다운 지난 tick 에서만) — 이미 비우는 중이면 감지 생략하고 settle 만.
+    poll() {
+      if (drain) return settle();
+      const d = deps.detect();
+      if (!d || !d.changed) return { action: 'none', reason: d?.reason || 'up-to-date' };
+      const pre = deps.preflight ? deps.preflight(d) : { ok: true };
+      if (!pre.ok) return { action: 'preflight-failed', stage: pre.stage };
+      drain = {
+        since: deps.now(),
+        newSha: d.newSha || null,
+        fileSha: d.fileSha || null,
+        target: d.target || null,
+        detected: d,
+        waitingFor: snapshotWaiting(),
+        forced: false,
+      };
+      deps.log?.(`갱신 감지 · 새 일감 집기 중단 · new_sha=${drain.newSha || '?'} · waiting_for=[${drain.waitingFor.join(',')}]`);
+      publish();
+      return settle();
+    },
+    // 매 tick (쿨다운 무관) — 비우는 중일 때만 의미.
+    tick() { return drain ? settle() : { action: 'none' }; },
+  };
+}
+
 // M1-1211-I (v8.11.8): 실행 모델 결정 단일 함수.
 //   queue 머리 `모델: opus|sonnet|haiku|fable` → 그것 · 없으면 허브 설정(hubs.<hub>.model) → 전역 기본.
 //   M2-1217-A (c): 모르는 이름이면 허브 기본으로 돌리되 source=`queue-unknown:<값>` 으로 started note 에 남긴다.
@@ -2060,6 +2174,7 @@ async function runClaim(op) {
   //   claim done push 가 매번 실패 → 이번 fix 로 해소.
   const { id, state, blockedBy, hub: claimHub } = op;
   let { note } = op;
+  note = claimNoteWithPid(state, note); // M2-1217-I: started note 에 pid (버전은 note 앞 runner-<ver> 에 이미 있음)
   log('claim', `${id} → ${state}${note ? ` · ${note.slice(0, 80)}` : ''}`);
   // M1-1121-A REQ3: claim done 처리 때 오경로 리포트 이동.
   // M1-1124-G shim: 정상 경로에도 queue/ 에도 없으면 wrong-branch 회수를 1회 시도.
@@ -5091,6 +5206,8 @@ function writeHeartbeat(config) {
     at: ts(),
     pid: process.pid,
     runner: RUNNER_VERSION,
+    // M2-1217-I: 자기 갱신 비우기 상태 — 비우는 중이면 since·waiting_for·new_sha 공개, 다시 뜨면 draining=false·drain 없음.
+    ...selfUpdateDrainFields(selfUpdateDrainStatus),
     ...(deviceCfg.present ? { device: DEVICE, device_config_error: lastDeviceCfgErr } : {}), // M2-1212-I
     poll_ms: POLL_MS,
     heartbeat_ms: heartbeatMs,
@@ -5398,6 +5515,11 @@ async function tick(hubs) {
         const p = readRunnerPauseFile();
         log(hub, `runner-pause 중 · reason=${p?.reason || '?'} · resets_at=${p?.resets_at || '?'} · skip`);
         setHubDecision(hub, 'skip:runner-paused');
+        continue;
+      }
+      // M2-1217-I: 러너 새 코드 감지 → 비우는 중. 새 일감은 집지 않는다 (큐 파일은 그대로 · 재기동 뒤 집음).
+      if (isSelfUpdateDraining()) {
+        setHubDecision(hub, 'skip:self-update-draining');
         continue;
       }
       const cfg = config.hubs[hub];
@@ -5792,52 +5914,52 @@ async function tick(hubs) {
 }
 
 // M1-1124-L REQ1: self-update tick — ci-watch 배포(심링크·래퍼)는 busy 여부와 무관하게 매 tick 수행.
-// 러너 본체 심링크 교체·exit 는 기존처럼 idle 때만.
-function maybeSelfUpdate(cfg) {
-  if (!cfg.self_update_enabled) return { tried: false, reason: 'disabled' };
-  // M1-1211-J: --dry-run 은 실행 링크를 절대 바꾸지 않는다 (12-11 20:53 테스트가 링크를 worktree 로 바꿈).
-  if (DRY_RUN) return { tried: false, reason: 'dry-run' };
-  if (Date.now() < nextSelfUpdateAt) return { tried: false, reason: 'cooldown' };
-  nextSelfUpdateAt = Date.now() + cfg.self_update_poll_ms;
-  // ci-watch 배포는 busy 여부와 상관없이 매 tick (심링크·래퍼 갱신 — 러너 재기동과 무관).
-  // M1-1211-J: selftest(busy-wait)는 실 ~/.hub-runner/bin 에 배포하지 않는다.
+// M2-1217-I: 러너 본체 갱신 = "비우고 다시 뜨기". 옛 "모두 쉴 때만 · 10분마다 재확인" 경로를 대체한다.
+//   쿨다운(poll) tick 에서 origin/main 감지 → preflight 통과 → 비우기 시작(새 일감 집기 중단 · 큐 파일은 그대로)
+//   → 매 tick 돌던 일감이 다 끝났는지 확인 → 끝나면 심링크 교체 + exit(0) → launchd 재기동.
+//   비우기 상한 = run_timeout_ms (기존 일감 실행 상한) — 지나면 남은 일감 claim 을 기존 timeout 과 같은 blocked(oke) 로 닫고 재기동.
+let selfUpdateDrainer = null;
+let selfUpdateDrainStatus = null; // all.json 공개용 (null = 비우는 중 아님)
+
+function selfUpdateGitShortSha(ref) {
   try {
-    if (!IS_SELFTEST_PROC && IS_DEFAULT_DEVICE) {
-      const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
-      if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
-      const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
-      if (wrap.changed) log('self-update', `ci-watch.sh 래퍼 배포`);
-    }
-  } catch (e) {
-    log('self-update', `ci-watch 배포 예외: ${e.message}`);
-  }
-  if (busy.size > 0 || claimQueue.length > 0 || processingClaim) {
-    log('self-update', `보류 · busy=${busy.size} claimQueue=${claimQueue.length} processing=${processingClaim}`);
-    return { tried: false, reason: 'busy' };
-  }
-  // origin/main 과의 차이 감지.
+    const out = git(['log', '-1', '--format=%H', ref, '--', 'scripts']).toString().trim();
+    return /^[0-9a-f]{7,40}$/.test(out) ? out.slice(0, 7) : null;
+  } catch { return null; }
+}
+
+function selfUpdateDetectForDrain() {
   let diff;
   try {
     diff = selfUpdateDetect({ repoRoot: REPO_ROOT, selfScriptPath: SELF_SCRIPT_ABS, selfBootSha: SELF_BOOT_SHA });
   } catch (e) {
     log('self-update', `detect 예외: ${e.message}`);
-    return { tried: false, reason: 'detect-error' };
+    return { changed: false, reason: 'detect-error' };
   }
-  if (!diff.changed) return { tried: false, reason: diff.reason };
+  if (!diff.changed) return { changed: false, reason: diff.reason };
   // M1-1124-I: 롤백 후 무한 루프 방지 — 차단된 sha 는 origin/main 이 새 sha 로 바뀌기 전까지 재시도 안 함.
-  {
-    const blocked = selfUpdateReadBlockedSha(RUNNER_HOME);
-    if (blocked && blocked.sha === diff.originSha) {
-      log('self-update', `blocked sha · target=${diff.originTargetName} sha=${diff.originSha?.slice(0, 12)} · origin/main 이 새 sha 로 바뀌면 재시도`);
-      return { tried: false, reason: 'blocked-sha' };
-    }
+  const blocked = selfUpdateReadBlockedSha(RUNNER_HOME);
+  if (blocked && blocked.sha === diff.originSha) {
+    log('self-update', `blocked sha · target=${diff.originTargetName} sha=${diff.originSha?.slice(0, 12)} · origin/main 이 새 sha 로 바뀌면 재시도`);
+    return { changed: false, reason: 'blocked-sha' };
   }
   log('self-update', `변화 감지 · target=${diff.originTargetName} renamed=${diff.renamed} bytesDiffer=${diff.bytesDiffer}`);
-  const nextRunnerPath = diff.diskPath;
-  if (!existsSync(nextRunnerPath)) {
-    log('self-update', `disk target 부재: ${nextRunnerPath} · safePull 대기`);
-    return { tried: false, reason: 'disk-target-missing' };
+  if (!existsSync(diff.diskPath)) {
+    log('self-update', `disk target 부재: ${diff.diskPath} · safePull 대기`);
+    return { changed: false, reason: 'disk-target-missing' };
   }
+  return {
+    changed: true,
+    diff,
+    target: diff.originTargetName,
+    fileSha: diff.originSha ? diff.originSha.slice(0, 12) : null,
+    newSha: selfUpdateGitShortSha('origin/main'),
+  };
+}
+
+function selfUpdatePreflightForDrain(cfg, detected) {
+  const diff = detected.diff;
+  const nextRunnerPath = diff.diskPath;
   // preflight.
   const pre = selfUpdateRunPreflight({
     nodeBin: process.execPath,
@@ -5867,8 +5989,14 @@ function maybeSelfUpdate(cfg) {
     } catch (e) {
       log('self-update', `blocked event 쓰기 예외: ${e.message}`);
     }
-    return { tried: true, applied: false, reason: `preflight-failed:${pre.stage}` };
+    return { ok: false, stage: pre.stage };
   }
+  return { ok: true };
+}
+
+function selfUpdateApply(drain) {
+  const diff = drain.detected.diff;
+  const nextRunnerPath = diff.diskPath;
   // 심링크 교체.
   const binDirAbs = selfUpdateBinDir(RUNNER_HOME);
   const linkPath = join(binDirAbs, SELF_UPDATE_RUNNER_SYMLINK);
@@ -5894,6 +6022,79 @@ function maybeSelfUpdate(cfg) {
   try { releaseLock(); } catch { /* noop */ }
   setTimeout(() => process.exit(0), 2000).unref?.();
   return { tried: true, applied: true };
+}
+
+// M2-1217-I: 비우기 상한 초과 — 기존 timeout 과 같은 처리(blocked · blockedBy=oke · 창은 그대로 둠).
+function selfUpdateForceTimeout(entry, drain) {
+  const logFile = join(RUNNER_HOME, entry.hub, `${entry.id}.log`);
+  const elapsedM = Math.round((Date.now() - (entry.startedAt || Date.now())) / 60000);
+  enqueueClaim({
+    id: entry.id,
+    hub: entry.hub,
+    state: 'blocked',
+    note: `timeout ${Math.round((loadedConfigForDrain?.run_timeout_ms || DEFAULT_RUN_TIMEOUT_MIN * 60_000) / 60000)}m · self-update 비우기 상한 · new_sha=${drain.newSha || '?'} · elapsed=${elapsedM}m · runner-${RUNNER_VERSION} · pane 유지 · 로그: ${logFile}`,
+    blockedBy: 'oke',
+  });
+  busy.delete(entry.hub);
+  try { drainClaimQueue(); } catch { /* noop */ }
+}
+
+let loadedConfigForDrain = null;
+function getSelfUpdateDrainer(cfg) {
+  loadedConfigForDrain = cfg;
+  if (selfUpdateDrainer) return selfUpdateDrainer;
+  selfUpdateDrainer = createSelfUpdateDrainer({
+    now: () => Date.now(),
+    runTimeoutMs: cfg.run_timeout_ms,
+    busyHubs: () => [...busy.entries()].map(([hub, b]) => ({ hub, id: b.id, startedAt: b.startedAt })),
+    pendingClaims: () => claimQueue.length + (processingClaim ? 1 : 0),
+    detect: () => selfUpdateDetectForDrain(),
+    preflight: (d) => selfUpdatePreflightForDrain(cfg, d),
+    forceTimeout: (entry, drain) => selfUpdateForceTimeout(entry, drain),
+    apply: (drain) => selfUpdateApply(drain),
+    onStatus: (st) => {
+      selfUpdateDrainStatus = st;
+      try { writeHeartbeat(cfg); } catch { /* noop */ }
+    },
+    log: (m) => log('self-update', m),
+  });
+  return selfUpdateDrainer;
+}
+
+// M2-1217-I: 비우는 중이면 새 일감을 집지 않는다 (tick 의 허브 루프가 본다).
+function isSelfUpdateDraining() {
+  return !!selfUpdateDrainer?.isDraining();
+}
+
+function maybeSelfUpdate(cfg) {
+  if (!cfg.self_update_enabled) return { tried: false, reason: 'disabled' };
+  // M1-1211-J: --dry-run 은 실행 링크를 절대 바꾸지 않는다 (12-11 20:53 테스트가 링크를 worktree 로 바꿈).
+  if (DRY_RUN) return { tried: false, reason: 'dry-run' };
+  const drainer = getSelfUpdateDrainer(cfg);
+  // 비우는 중이면 쿨다운 무관하게 매 tick 끝났는지 본다.
+  if (drainer.isDraining()) {
+    const r = drainer.tick();
+    return { tried: r.action === 'apply', applied: r.action === 'apply', reason: r.action === 'apply' ? 'applied' : `draining:${r.action}` };
+  }
+  if (Date.now() < nextSelfUpdateAt) return { tried: false, reason: 'cooldown' };
+  nextSelfUpdateAt = Date.now() + cfg.self_update_poll_ms;
+  // ci-watch 배포는 busy 여부와 상관없이 매 tick (심링크·래퍼 갱신 — 러너 재기동과 무관).
+  // M1-1211-J: selftest(busy-wait)는 실 ~/.hub-runner/bin 에 배포하지 않는다.
+  try {
+    if (!IS_SELFTEST_PROC && IS_DEFAULT_DEVICE) {
+      const dep = selfUpdateDeployCiWatch({ repoRoot: REPO_ROOT, runnerHome: RUNNER_HOME });
+      if (dep.changed) log('self-update', `ci-watch 배포 갱신`);
+      const wrap = selfUpdateDeployCiWatchWrapper({ runnerHome: RUNNER_HOME });
+      if (wrap.changed) log('self-update', `ci-watch.sh 래퍼 배포`);
+    }
+  } catch (e) {
+    log('self-update', `ci-watch 배포 예외: ${e.message}`);
+  }
+  const r = drainer.poll();
+  if (r.action === 'none') return { tried: false, reason: r.reason };
+  if (r.action === 'preflight-failed') return { tried: true, applied: false, reason: `preflight-failed:${r.stage}` };
+  if (r.action === 'apply') return { tried: true, applied: true };
+  return { tried: false, reason: 'busy', draining: true };
 }
 
 // M1-1124-H: boot 시 pending 처리 — rollback 혹은 confirm watchdog 세팅.
@@ -7847,25 +8048,34 @@ process.stdin.resume();
   })();
 
 } else if (SELFTEST_SELFUPDATE_BUSY_WAIT) {
-  // ③ busy map 비어있지 않으면 maybeSelfUpdate 가 "busy" 로 보류하는지 확인.
+  // ③ M2-1217-I: busy 중 갱신 감지 → 재기동 보류가 아니라 "비우기" 시작 · 일감이 끝나야 apply.
+  //   실 relay/~/.hub-runner 를 건드리지 않도록 가짜 detect/apply 로 판정기만 돌린다.
   (() => {
     try {
-      const cfg = {
-        self_update_enabled: true,
-        self_update_poll_ms: 1000,
-        self_update_preflight: DEFAULT_SELF_UPDATE_PREFLIGHT,
-        self_update_boot_health_ms: 180000,
-      };
-      // busy 에 더미 삽입.
-      busy.set('m1', { id: 'FAKE-1', startedAt: Date.now(), model: 'opus' });
-      nextSelfUpdateAt = 0;
-      const r = maybeSelfUpdate(cfg);
-      busy.delete('m1');
-      if (r.tried || r.reason !== 'busy') {
-        console.error(`[selftest-selfupdate-busy-wait] FAIL · 보류 안됨 · ${JSON.stringify(r)}`);
+      const fakeBusy = new Map([['m1', { id: 'FAKE-1', startedAt: Date.now() }]]);
+      let applied = 0;
+      const d = createSelfUpdateDrainer({
+        now: () => Date.now(),
+        runTimeoutMs: 3600_000,
+        busyHubs: () => [...fakeBusy.entries()].map(([hub, b]) => ({ hub, ...b })),
+        pendingClaims: () => 0,
+        detect: () => ({ changed: true, newSha: 'abc1234', target: 'hub-runner-v8.11.mjs' }),
+        preflight: () => ({ ok: true }),
+        forceTimeout: () => {},
+        apply: () => { applied++; return { applied: true }; },
+      });
+      const r = d.poll();
+      if (r.action !== 'wait' || applied !== 0 || !d.isDraining()) {
+        console.error(`[selftest-selfupdate-busy-wait] FAIL · busy 중 apply 됨 · ${JSON.stringify(r)}`);
         process.exit(1);
       }
-      console.log('[selftest-selfupdate-busy-wait] OK · busy 상태에서 self-update 보류');
+      fakeBusy.delete('m1');
+      const r2 = d.tick();
+      if (r2.action !== 'apply' || applied !== 1) {
+        console.error(`[selftest-selfupdate-busy-wait] FAIL · 비운 뒤 apply 안 됨 · ${JSON.stringify(r2)}`);
+        process.exit(1);
+      }
+      console.log('[selftest-selfupdate-busy-wait] OK · busy 중 비우기 · 끝난 뒤 apply');
       process.exit(0);
     } catch (e) {
       console.error(`[selftest-selfupdate-busy-wait] FAIL · ${e.message}`);
