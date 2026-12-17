@@ -13,9 +13,10 @@
 //
 // 사용법:
 //   node scripts/ledger-sync.mjs [--work-dir DIR] [--remote URL] [--state-dir DIR] [--channel-dir DIR] [--channel-remote URL]
-//                                [--gh PATH] [--no-push] [--dry-run]
+//                                [--gh PATH] [--no-push] [--dry-run] [--help|-h]
 //   --dry-run : 닫힐 항목만 출력 (파일 · 커밋 · push 없음)
-// 종료코드: 0 정상(닫음 · 변화 없음 · OFF 포함) · 1 실패(clone/push 3번 실패 · plan.json 못 읽음)
+//   --help/-h : 사용법만 (실행 0) · 모르는 옵션 · 값 빠진 옵션 = 한 줄 오류 + 사용법 · 종료 2 · 실행 0 (M2-1217-AI)
+// 종료코드: 0 정상(닫음 · 변화 없음 · OFF 포함) · 1 실패(clone/push 3번 실패 · plan.json 못 읽음) · 2 인자 오류
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -253,12 +254,38 @@ export function runOnce(o) {
   } finally { rmSync(lock, { recursive: true, force: true }); }
 }
 
+// M2-1217-AI: 아는 옵션 표 — 여기 없는 말은 실행하지 않는다(--help 를 못 알아듣고 진짜 동기화를 돌린 사고 · H-1217-04)
+export const USAGE = `사용법: node scripts/ledger-sync.mjs [--work-dir DIR] [--remote URL] [--state-dir DIR] [--channel-dir DIR] [--channel-remote URL]
+                                    [--gh PATH] [--no-push] [--dry-run] [--help|-h]
+  --dry-run : 닫힐 항목만 출력 (파일 · 커밋 · push 없음)
+  --help    : 이 사용법만 출력 (아무것도 안 함)
+끄기 ds sync off · 켜기 ds sync on · 상태 ds sync status
+종료코드: 0 정상 · 1 실패 · 2 모르는 옵션/값 빠짐 (아무것도 안 함)`;
+const VALUE_OPTS = { '--work-dir': 'workDir', '--remote': 'remote', '--state-dir': 'stateDir', '--channel-dir': 'channelDir', '--channel-remote': 'channelRemote', '--gh': 'ghBin' };
+const FLAG_OPTS = { '--no-push': 'noPush', '--dry-run': 'dryRun', '--help': 'help', '-h': 'help' };
+
+/** argv → { opts } | { help: true } | { error } — 모르는 옵션 · 값 빠진 옵션 = error (실행 안 함). */
+export function parseArgs(argv) {
+  const opts = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (FLAG_OPTS[a]) { opts[FLAG_OPTS[a]] = true; continue; }
+    if (VALUE_OPTS[a]) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('-')) return { error: `${a} 에 값이 없음` };
+      opts[VALUE_OPTS[a]] = v; i += 1; continue;
+    }
+    return { error: `모르는 옵션: ${a}` };
+  }
+  return opts.help ? { help: true } : { opts };
+}
+
 function main(argv) {
-  const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-  const r = runOnce({
-    workDir: arg('--work-dir'), remote: arg('--remote'), stateDir: arg('--state-dir'), channelDir: arg('--channel-dir'),
-    channelRemote: arg('--channel-remote'), ghBin: arg('--gh') ?? process.env.LEDGER_SYNC_GH, push: !argv.includes('--no-push'), dryRun: argv.includes('--dry-run'),
-  });
+  const p = parseArgs(argv);
+  if (p.help) { console.log(USAGE); return 0; }
+  if (p.error) { console.error(`ledger-sync: ${p.error} — 아무것도 안 함`); console.error(USAGE); return 2; }
+  const { noPush, dryRun, ghBin, ...rest } = p.opts;
+  const r = runOnce({ ...rest, ghBin: ghBin ?? process.env.LEDGER_SYNC_GH, push: !noPush, dryRun: !!dryRun });
   return r.result === 'error' ? 1 : 0;
 }
 

@@ -83,6 +83,15 @@ ds_watch() {
 do_ds_watch_on() { ds_watch on; }
 do_ds_watch_off() { ds_watch off; }
 do_ds_watch_status() { ds_watch status; }
+# 원장 자동 동기화 (M2-1217-AI) — ledger-sync 도 Air 의 ~/.peer-watch-relay 사본에서 돈다 · ds.sh sync 로 넘김 · 없으면 한 줄 안내 + 종료 1
+ds_sync() {
+  local f="$HOME/.peer-watch-relay/scripts/ds.sh"
+  [[ -f "$f" ]] || { echo "원장 자동 동기화가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/ledger-sync-install.sh --load"; return 1; }
+  bash "$f" sync "$1"
+}
+do_ds_sync_on() { ds_sync on; }
+do_ds_sync_off() { ds_sync off; }
+do_ds_sync_status() { ds_sync status; }
 
 check() { # 목록의 모든 줄 = 함수 · 모든 함수 = 목록의 줄
   local a b d; a=$(rows | cut -f1 | tr ' ' '_' | sort); b=$(declare -F | sed -n 's/^declare -f do_//p' | sort)
