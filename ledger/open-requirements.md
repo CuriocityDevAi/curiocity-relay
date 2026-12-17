@@ -6,6 +6,28 @@
 **세션 교체 규약(11-09)**: 오케 세션·클로드코드 허브 세션은 **매일 새로**. 마감 시 `ledger/handoff-<날짜>.md`(당일 스냅샷) 작성. 새 세션 첫 줄: `CurioCity 오케. relay ledger/open-requirements.md · work-queue.md · 최신 handoff 읽고 현황판부터.` **최신 handoff: `ledger/handoff-20261211.md`** (그 전 handoff-20261202) (11-13 05:40 WIB 정본 · 세부 = handoff-20261112.md · handoff-20261113-night.md)
 **상태판**: https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE · 자동 투입: `queue/<hub>/<ID>.md` → Kyu Mac hub-runner(v6.5 가동 · v6.6 = M2-1105-AC).
 
+## 🔴 12-17 12:22 WIB Kyu — 설계심 개선 최우선
+> 앞으로는 설계심 개선을 최우선으로 진행해줘. 왜냐면 설계심에 잘 개발되면 pos와 고객화면 말고도 다른 인접 어플리케이션 전부 개발속도가 빨라질것으로 기대하거든
+
+| 원문 요지 | 소유 | 문서화 | 구현 | 실기 |
+|---|---|---|---|---|
+| 설계심 개선 최우선 — 설계심 일감은 두 글자 우선 ID 로 각 허브 큐 맨 앞 · 비는 허브는 설계심 2단계 남은 일감(D · G · G') → 설계심 품질 바탕(e2e "⌘A 승인" 흔들림 1/9 · #322 CI e2e 잡 없음 등) 순 · R0 는 설계심 PR 리뷰 우선(예외 storeport #610 손님 돈) | 오케 | plan.json `priority` · handoff-20261217 0절 상시 규칙 | 12:35 발부 C M2-1217-AE · D M3-1217-MA · E M0-1217-PA · F M1-1217-TA | — |
+| (a) 타임라인에서 화면 · 액션 Shift 선택 말풍선 (12-17 원문 "화면이 존재하지않지만, 프로세스흐름상 … shift + 클릭이나 shift+드레그로 …") | M2 · M3 | docs/plans/sim-stage2-plan-20261217.md 4(a) | C M2-1217-AE · D M3-1217-MA 발부 | 착지 뒤 |
+| (d) 진짜 상태 (12-17 원문 "오케의 상황을 계속 알려주는 장치가 있어야해 …") | M0 · M1 | 같은 계획서 4(d) | E M0-1217-PA · F M1-1217-TA 발부 | 착지 · F 설치 뒤 |
+
+### 12-17 12:24 WIB Kyu — 설계심 범용화
+> 응 다른 앱들도 설계심에서 쓸수 있도록 범용적으로 설계해야해 체크해줘 특히 앞으로 careagent, wing, 그리고 todoboss앱 까지도 다 붙일거야
+
+### 12-17 12:32 WIB Kyu — 순서 승인 · Todoboss 모바일 조건
+> 1. 권고대로 따름 2. 응 조건으로 넣어줘 다양할수록 좋아
+
+| 원문 요지 | 소유 | 문서화 | 구현 | 실기 |
+|---|---|---|---|---|
+| 설계심 범용화 — CareAgent · Wing · Todoboss 도 붙일 수 있게 · U1~U14 일감 표 = [진단 4절](../docs/plans/sim-generalization-diagnosis-20261217.md) | M0 · M2 → 전 허브 | docs/plans/sim-generalization-diagnosis-20261217.md · plan.json held "설계심 범용화 U1~U14" | U1 M0-1217-PB · U2 M2-1217-AF 발부 · U3~U14 대기 | — |
+| 진행 중 2단계 일감에 범용 5항(intake app · 모든 레인 · whereOf 레인 3 · 레인 사진 · 앱 이름 금지) | M0 · M1 · M2 · M3 · R0 | 진단 5 · 6절(리뷰 체크리스트) | PA · MA · AE · TA 모두 이미 시작 → 네 PR 리뷰 때 진단 6절 체크리스트로 판정 | — |
+| 순서(12:32 "권고대로 따름"): 2단계 C·D·E·F → U1·U2 → G(+G') → U3~ → U8 두 번째 앱 시범 = Todoboss web-admin | 오케 | plan.json priority · held · 진단 4절 | 발부 중 | — |
+| Todoboss 모바일 기술 선택 조건(12:32 "응 조건으로 넣어줘") — 웹으로도 내보낼 수 있는 스택(예 RN/Expo web export)이어야 설계심에서 띄울 수 있다 · 순수 네이티브는 Maestro 등 후순위 · 덧말 "다양할수록 좋아" = 설계심이 붙일 수 있는 앱 종류(웹 · 대화 · 이벤트 · 모바일 웹 내보내기 등)가 넓을수록 좋다 | 오케 · Todoboss | 진단 3절 · U2 [REQ] 7 · 11 | U2 M2-1217-AF 계획서 | — |
+
 ## 12-11 Kyu 원문 (오케 창 · Air 허브 이전일)
 | 원문 요지 | 소유 | 문서화 | 구현 | 실기 |
 |---|---|---|---|---|
