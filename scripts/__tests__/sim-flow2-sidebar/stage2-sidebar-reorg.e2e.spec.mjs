@@ -93,6 +93,16 @@ test('② 접기 → 새로고침 → 접힌 채로 · 기억 없으면 경로 �
   await page.keyboard.press(' ');
   await expect(tid(page, 'sb-fold', 'paths')).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => [localStorage.getItem('sim.sidebar.fold.active'), localStorage.getItem('sim.sidebar.fold.paths')])).toEqual(['1', '1']);
+  // 키를 누르는 사이에 사이드바가 다시 그려져도 먹는다 (#348 리뷰 BB blocker 1) — keydown → render() → keyup.
+  // Space 는 <button> 이 keyup 에서 click 으로 바꾸므로, 그 사이 단추가 새로 생기면 사라지던 것.
+  for (const [key, exp] of [[' ', 'true'], [' ', 'false'], ['Enter', 'true'], ['Enter', 'false']]) {
+    await tid(page, 'sb-fold', 'paths').focus();
+    await page.keyboard.down(key);
+    await page.evaluate(() => window.render());
+    await page.keyboard.up(key);
+    await expect(tid(page, 'sb-fold', 'paths'), `${JSON.stringify(key)} + 다시 그리기 → ${exp}`).toHaveAttribute('aria-expanded', exp);
+  }
+  await expect(tid(page, 'sb-fold', 'paths')).toBeFocused(); // 다시 그려도 포커스는 그 칸 머리에
 });
 
 test('③ 줄 30개씩 — 사이드바는 창 높이를 안 넘고 칸 안에서 스크롤 · 바닥 줄 보임', async ({ page }) => {

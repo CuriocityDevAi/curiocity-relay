@@ -249,10 +249,23 @@ function renderSidebarFoot() {
 // app.js render() 가 부른다. slot = ensureShell 의 sidebar 슬롯.
 // [≡] 와 겉 aside 는 한 번만 만들고 속성만 바꾼다 — 다시 그릴 때마다 단추가 바뀌면 누르던 포커스 · 자리가 흔들린다.
 let sbEls = null;
+// 키보드로 쓰는 사이드바 단추 — 칸 접기 · 진행 중 줄 · 경로 줄 · 지난 제안.
+const SB_KEY_BUTTONS = ['data-testid-sb-fold', 'data-testid-sb-active-row', 'data-testid-sb-path-row', 'data-testid-pp-past'];
 function renderSidebarInto(slot) {
   if (!sbEls || !slot.contains(sbEls.aside)) {
     const toggle = h('button', { class: 'sbar-toggle', type: 'button', 'data-testid-sidebar-toggle': '1', 'aria-controls': 'sim-sidebar', onClick: toggleSidebar }, '≡');
     const body = h('div', { class: 'sbar-body' });
+    // 칸 머리 · 줄 단추의 Enter/Space 는 keydown 에서 바로 누른다 (M1-1217-AG · #348 리뷰 BB blocker 1).
+    // <button> 은 Space 를 keyup 에서야 click 으로 바꾸는데, 그것도 keydown 을 받은 그 노드에서만이다 — 그 사이 render() 가
+    // 단추를 새로 만들면 누른 것이 사라진다. body 는 한 번만 만들므로 여기 하나 걸어 두면 다시 그려도 늘 먹는다.
+    body.addEventListener('keydown', (e) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+      const btn = e.target instanceof Element ? e.target.closest('button') : null;
+      if (!btn || !body.contains(btn) || !SB_KEY_BUTTONS.some((a) => btn.hasAttribute(a))) return;
+      e.preventDefault(); // 브라우저 기본 처리(keyup 의 click · Enter 의 click)는 막는다 — 두 번 누르지 않게
+      if (!e.repeat && !btn.disabled) btn.click();
+    });
     const foot = h('div', { class: 'sbar-foot-slot' });
     const aside = h('aside', { id: 'sim-sidebar', class: 'sbar', 'data-testid-sidebar': '1', 'aria-label': '사이드바' }, [h('div', { class: 'sbar-top' }, h('b', {}, '설계심')), body, foot]);
     slot.replaceChildren(toggle, aside);
@@ -269,9 +282,9 @@ function renderSidebarInto(slot) {
   if (sbOpen) aside.removeAttribute('aria-hidden'); else aside.setAttribute('aria-hidden', 'true');
   // 칸마다 안에서 스크롤한다 — 다시 그려도 칸별 스크롤 자리를 지킨다.
   const scroll = new Map([...body.querySelectorAll('[data-testid-sb-sec-body]')].map((el) => [el.getAttribute('data-testid-sb-sec-body'), el.scrollTop]));
-  // 다시 그리면 단추가 새로 생긴다 — 키보드로 쓰던 단추(접기 · 줄)에 포커스를 돌려준다 (Enter/Space 가 다음 그리기에 끊기지 않게).
-  const FOCUSABLE = ['data-testid-sb-fold', 'data-testid-sb-active-row', 'data-testid-sb-path-row', 'data-testid-pp-past'];
-  const had = aside.contains(document.activeElement) ? FOCUSABLE.find((a) => document.activeElement.hasAttribute(a)) : null;
+  // 다시 그리면 단추가 새로 생긴다 — 키보드로 쓰던 단추(접기 · 줄)에 포커스만 돌려준다 (Tab 자리 유지).
+  // 누른 키가 끊기지 않는 것은 위 body keydown 몫이다 (포커스를 옮겨도 keyup 의 click 은 새 노드로 가지 않는다).
+  const had = aside.contains(document.activeElement) ? SB_KEY_BUTTONS.find((a) => document.activeElement.hasAttribute(a)) : null;
   const hadVal = had ? document.activeElement.getAttribute(had) : null;
   body.replaceChildren(...sidebarOrdered().map(renderSidebarSection).filter(Boolean));
   if (had) [...body.querySelectorAll(`[${had}]`)].find((el) => el.getAttribute(had) === hadVal)?.focus({ preventScroll: true });
