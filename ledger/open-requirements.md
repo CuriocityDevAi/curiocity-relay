@@ -6,6 +6,15 @@
 **세션 교체 규약(11-09)**: 오케 세션·클로드코드 허브 세션은 **매일 새로**. 마감 시 `ledger/handoff-<날짜>.md`(당일 스냅샷) 작성. 새 세션 첫 줄: `CurioCity 오케. relay ledger/open-requirements.md · work-queue.md · 최신 handoff 읽고 현황판부터.` **최신 handoff: `ledger/handoff-20261211.md`** (그 전 handoff-20261202) (11-13 05:40 WIB 정본 · 세부 = handoff-20261112.md · handoff-20261113-night.md)
 **상태판**: https://claude.ai/artifact/Fpm1UFYvxX4mzCJYHtnBGE · 자동 투입: `queue/<hub>/<ID>.md` → Kyu Mac hub-runner(v6.5 가동 · v6.6 = M2-1105-AC).
 
+## 🔴 12-17 12:22 WIB Kyu — 설계심 개선 최우선
+> 앞으로는 설계심 개선을 최우선으로 진행해줘. 왜냐면 설계심에 잘 개발되면 pos와 고객화면 말고도 다른 인접 어플리케이션 전부 개발속도가 빨라질것으로 기대하거든
+
+| 원문 요지 | 소유 | 문서화 | 구현 | 실기 |
+|---|---|---|---|---|
+| 설계심 개선 최우선 — 설계심 일감은 두 글자 우선 ID 로 각 허브 큐 맨 앞 · 비는 허브는 설계심 2단계 남은 일감(D · G · G') → 설계심 품질 바탕(e2e "⌘A 승인" 흔들림 1/9 · #322 CI e2e 잡 없음 등) 순 · R0 는 설계심 PR 리뷰 우선(예외 storeport #610 손님 돈) | 오케 | plan.json `priority` · handoff-20261217 0절 상시 규칙 | 12:35 발부 C M2-1217-AE · D M3-1217-MA · E M0-1217-PA · F M1-1217-TA | — |
+| (a) 타임라인에서 화면 · 액션 Shift 선택 말풍선 (12-17 원문 "화면이 존재하지않지만, 프로세스흐름상 … shift + 클릭이나 shift+드레그로 …") | M2 · M3 | docs/plans/sim-stage2-plan-20261217.md 4(a) | C M2-1217-AE · D M3-1217-MA 발부 | 착지 뒤 |
+| (d) 진짜 상태 (12-17 원문 "오케의 상황을 계속 알려주는 장치가 있어야해 …") | M0 · M1 | 같은 계획서 4(d) | E M0-1217-PA · F M1-1217-TA 발부 | 착지 · F 설치 뒤 |
+
 ## 12-11 Kyu 원문 (오케 창 · Air 허브 이전일)
 | 원문 요지 | 소유 | 문서화 | 구현 | 실기 |
 |---|---|---|---|---|
