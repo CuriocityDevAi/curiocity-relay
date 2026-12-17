@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T14:00:00.000Z",
+  "updated_at": "2026-12-17T14:08:00.000Z",
   "basis": {
-    "text": "12-17 20:5x WIB 틱(13:55Z · Kyu '2시간 설계심 사용성' 자동 틱 재개 · 끝 22:45 WIB 무렵) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · current = M1-1217-AD · M2-1217-AO(13:44Z 시작). 12:46Z 이후 done 1 = M0-1217-PBB(시험 말풍선 · 결함 아님) · M3-1217-T 13:03Z 60분 끊김(blocked · #346 새 커밋 0). storeport #613 머지(squash 89901d9 · heavy-mac-pos/cd 초록 · commerce-core 배포 success 13:46:58Z) → K-1217-01 ③ Display busy · H-1217-18 닫음. 발부 3: M3-1217-U(#346 다시) · M0-1217-X(시험 말풍선 → _test/) · M0-1217-Y(머리줄 안내 짧게). 백로그 docs/plans/sim-usability-backlog-20261217.md(H-1217-25). R0 = 빔(착지 리뷰 대기용).",
+    "text": "12-17 21:0x WIB 틱(14:08Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · ci-health 13:57Z(살아 있음) · current = M1-1217-AD · M2-1217-AO(13:44Z 시작 · 상한 14:44Z) · M0-1217-X · M3-1217-U(13:50Z 시작 · 상한 14:50Z). 13:44Z 이후 done 0 → 착지 0 · 리뷰 발부 0 · 머지 0. #346 head 0a34aef17(13:50:59Z · M3-1217-T 몫 중간 push 2커밋 · U 착지 전). 60분 넘긴 허브 없음. 새 발부 0(M0~M3 모두 진행 중 · M0 큐 Y 대기 · 백로그 6 Kyu 결정 · 7·8·12 #346 머지 대기 · 9·10·11 AD·AO 머지 대기). R0 = 빔(착지 리뷰 대기용).\n\n12-17 20:5x WIB 틱(13:55Z · Kyu '2시간 설계심 사용성' 자동 틱 재개 · 끝 22:45 WIB 무렵) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · current = M1-1217-AD · M2-1217-AO(13:44Z 시작). 12:46Z 이후 done 1 = M0-1217-PBB(시험 말풍선 · 결함 아님) · M3-1217-T 13:03Z 60분 끊김(blocked · #346 새 커밋 0). storeport #613 머지(squash 89901d9 · heavy-mac-pos/cd 초록 · commerce-core 배포 success 13:46:58Z) → K-1217-01 ③ Display busy · H-1217-18 닫음. 발부 3: M3-1217-U(#346 다시) · M0-1217-X(시험 말풍선 → _test/) · M0-1217-Y(머리줄 안내 짧게). 백로그 docs/plans/sim-usability-backlog-20261217.md(H-1217-25). R0 = 빔(착지 리뷰 대기용).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T19:48:00+07:00"
+    "at": "2026-12-17T14:08:00.000Z"
   },
   "held": [
     {
