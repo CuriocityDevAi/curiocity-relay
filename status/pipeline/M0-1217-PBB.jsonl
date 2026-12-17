@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T13:36:58.920Z","id":"M0-1217-PBB","hub":"m0","event":"queued","model":"opus"}
+{"ts":"2026-12-17T13:37:02.726Z","id":"M0-1217-PBB","hub":"?","event":"started"}
+{"ts":"2026-12-17T13:40:19.184Z","id":"M0-1217-PBB","hub":"m0","event":"report"}
+{"ts":"2026-12-17T13:40:19.184Z","id":"M0-1217-PBB","hub":"m0","event":"done"}
