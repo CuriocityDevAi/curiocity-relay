@@ -9,6 +9,17 @@ const tid = (page, name, value) => page.locator(value === undefined ? `[data-tes
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const popover = (page) => tid(page, 'bubble-popover');
 const shell = (page, fn) => page.evaluate(fn);
+// M3-1217-OA · 범용 2항 — 레인은 설정에서 읽는다. 그리는 레인 = 서버가 고른 레인(selected_lanes) · 없으면 config.apps 전부 (app.js loadConfig 와 같은 규칙).
+// 걷는 레인 = 설정의 첫 레인. 상품 카드 · 건너뛰기 단추는 이 시험이 걷는 시나리오(크루아상 담기)일 뿐 · 레인 이름은 박지 않는다.
+let LANES = [];
+async function readLanes(page) {
+  const cfg = await (await page.request.get('/sim-config.json')).json();
+  const all = (cfg.config?.apps ?? []).map((a) => a.id);
+  const sel = Array.isArray(cfg.selected_lanes) && cfg.selected_lanes.length ? all.filter((id) => cfg.selected_lanes.includes(id)) : all;
+  expect(sel.length, '설정 config.apps 레인').toBeGreaterThan(0);
+  return sel;
+}
+const frameOf = (page, id) => page.frameLocator(`#frame-${id}`);
 let pos, errors = [];
 const card = () => pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
 
@@ -19,11 +30,14 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => { localStorage.removeItem('sim.bubbleList.open'); localStorage.removeItem('__shell_walk__'); });
   await page.reload();
-  pos = page.frameLocator('#frame-pos');
+  LANES = await readLanes(page);
+  pos = frameOf(page, LANES[0]);
   await card().waitFor({ timeout: 45_000 });
   await page.waitForTimeout(1500);
-  const skip = page.frameLocator('#frame-cd').getByTestId('skip-button');
-  if (await skip.isVisible()) { await skip.click(); await page.waitForTimeout(2500); }
+  for (const id of LANES.slice(1)) { // 다른 레인의 첫 안내 화면 건너뛰기 (있는 레인만)
+    const skip = frameOf(page, id).getByTestId('skip-button');
+    if (await skip.isVisible()) { await skip.click(); await page.waitForTimeout(2500); }
+  }
   await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0, pathHistory: [] }); window.render(); });
 });
 test.afterEach(() => expect(errors.filter((m) => /is not defined|is not a function|Cannot read/.test(m))).toEqual([]));
@@ -40,6 +54,27 @@ async function walkAndFail(page) {
   await tid(page, 'end-fail').click();
   await expect(tid(page, 'fail-panel')).toBeVisible();
   return steps;
+}
+// 걸은 단계의 레인 — 단계 기록에서 읽는다 (설정 레인 중 하나여야 함)
+async function appOfStep(page, n) {
+  const app = await page.evaluate((k) => window.__shell_state__.steps.find((s) => s.n === k)?.app, n);
+  expect(LANES).toContain(app);
+  return app;
+}
+// 설정의 모든 레인 — 프레임이 하나씩 · 보이고 · 화면(뷰포트) 안
+async function everyLaneOnScreen(page, width, height) {
+  const drawn = await page.locator('iframe[data-app]').evaluateAll((els) => els.map((e) => e.dataset.app));
+  expect([...drawn].sort(), '그려진 레인 = 설정 레인').toEqual([...LANES].sort());
+  for (const id of LANES) {
+    const f = page.locator(`#frame-${id}`);
+    await expect(f, `레인 ${id} 프레임`).toBeVisible();
+    const r = await f.boundingBox();
+    expect(r.width, `레인 ${id} 폭`).toBeGreaterThan(0);
+    expect(r.x, `레인 ${id} 왼쪽`).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width, `레인 ${id} 오른쪽`).toBeLessThanOrEqual(width);
+    expect(r.y, `레인 ${id} 위`).toBeGreaterThanOrEqual(0);
+    expect(r.y, `레인 ${id} 위쪽이 화면 안`).toBeLessThan(height);
+  }
 }
 // 팝업이 실패 창 위에 떠 있다 — 팝업 가운데를 눌렀을 때 맞는 것이 팝업 안
 const popoverOnTop = (page) => popover(page).evaluate((el) => {
@@ -65,7 +100,7 @@ test('말풍선 0개로 실패 창 → [+ 여기서 바로 쓰기] → 단계 �
   await expect(tid(page, 'fail-panel')).toBeVisible(); // 실패 창은 그대로
   const sel = await shell(page, () => window.__shell_state__.sel);
   expect(sel).toHaveLength(1);
-  expect(sel[0]).toMatchObject({ kind: 'tl-action', step: steps, app: 'pos' });
+  expect(sel[0]).toMatchObject({ kind: 'tl-action', step: steps, app: await appOfStep(page, steps) });
   expect(Object.keys(sel[0]).sort()).toEqual(['action_id', 'app', 'kind', 'screen_id', 'step', 'testid']);
 
   // 단계 1 로 바꾸기 — 대상이 바뀐다
@@ -99,7 +134,7 @@ test('말풍선 0개로 실패 창 → [+ 여기서 바로 쓰기] → 단계 �
   expect(body.bubbles[0].text).toBe('여기서 바로 쓴 말');
   expect(body.bubbles[0].expected).toBe('상품 상세가 떠야 함');
   expect(body.bubbles[0].step).toBe(1);
-  expect(body.bubbles[0].targets[0]).toMatchObject({ kind: 'tl-action', step: 1, app: 'pos' });
+  expect(body.bubbles[0].targets[0]).toMatchObject({ kind: 'tl-action', step: 1, app: await appOfStep(page, 1) });
   await expect(tid(page, 'fail-panel')).toHaveCount(0, { timeout: 30_000 });
 
   // 채널에 실린 실패 케이스 — 그 말풍선 대상에 kind:'tl-action'
@@ -132,13 +167,14 @@ test('바로 쓰기를 닫으면(취소) 말풍선이 안 생기고 저장 단�
 });
 
 for (const width of [1024, 1440]) {
-  test(`${width} · 실패 창 + 단계 고르기 + 팝업 — 가로 넘침 0 · 팝업이 화면 안`, async ({ page }) => {
+  test(`${width} · 설정의 모든 레인이 보임 · 실패 창 + 단계 고르기 + 팝업 — 가로 넘침 0 · 팝업이 화면 안`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.reload();
-    pos = page.frameLocator('#frame-pos');
+    pos = frameOf(page, LANES[0]);
     await card().waitFor({ timeout: 45_000 });
     await page.waitForTimeout(1500);
     await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0, pathHistory: [] }); window.render(); });
+    await everyLaneOnScreen(page, width, 900);
     await walkAndFail(page);
     const scroll = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(await scroll()).toBe(0);

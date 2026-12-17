@@ -116,3 +116,95 @@ describe('저장 뒤 맞춤', () => {
     assert.equal(panel.direct, null);
   });
 });
+
+// M3-1217-OA · 범용 2항 — 레인 수에 묶이지 않는다. 레인 3개 · 붙은 앱 설정 전부로도.
+const LANES3 = ['till', 'kitchen', 'board'];
+const SCREENS3 = [
+  { id: 'k-queue', app: 'kitchen', name: '주문 대기', actions: [{ id: 'act-start', label: '조리 시작', testids: ['k-start'] }] },
+  { id: 'b-list', app: 'board', name: '번호판', actions: [{ id: 'act-call', label: '번호 부르기', testids: ['b-call'] }] },
+  { id: 't-cart', app: 'till', name: '계산대', actions: [{ id: 'act-pay', label: '결제', testids: ['t-pay'] }] },
+];
+const STEPS3 = [
+  { n: 1, app: 'till', testid: 't-pay', screen: 't-cart' },
+  { n: 2, app: 'kitchen', testid: 'k-start', screen: 'k-queue' },
+  { n: 3, app: 'board', testid: 'b-call', screen: 'b-list' },
+  { n: 4, app: 'kitchen', testid: 'k-unknown', label: '완료', screen: 'k-queue' },
+];
+function loadWith(screens) {
+  const r = load();
+  r.state.actionMap = { screens };
+  return r;
+}
+
+describe('레인 3개 (범용 2항)', () => {
+  it('단계마다 그 레인 · 그 화면 · 그 조작으로 대상이 된다 — 레인 이름을 박지 않음', () => {
+    const { ctx } = loadWith(SCREENS3);
+    const choices = plain(ctx.failDirectChoices(STEPS3, SCREENS3));
+    assert.deepEqual(choices.map((c) => c.target.app), ['till', 'kitchen', 'board', 'kitchen']);
+    assert.deepEqual(new Set(choices.map((c) => c.target.app)), new Set(LANES3));
+    assert.deepEqual(choices.map((c) => c.target.action_id), ['act-pay', 'act-start', 'act-call', null]);
+    assert.deepEqual(choices.map((c) => c.label), ['단계 1 · 계산대 · 결제', '단계 2 · 주문 대기 · 조리 시작', '단계 3 · 번호판 · 번호 부르기', '단계 4 · 주문 대기 · 완료']);
+  });
+  it('세 번째 레인 단계를 고르면 그 레인 사진(단계:레인)을 쓰고 · 다른 레인 사진은 안 쓴다', () => {
+    const { ctx, state } = loadWith(SCREENS3);
+    const walk = { steps: STEPS3, bubbles: [], evidence: { shots: { '3:board': 'data:board', '3:till': 'data:till' } } };
+    ctx.failDirectPick({}, walk, 3);
+    assert.equal(state.sel[0].app, 'board');
+    assert.deepEqual(plain(state._pendingSelShot), { appId: 'board', dataUrl: 'data:board', w: null, h: null });
+    ctx.failDirectPick({}, walk, 2);
+    assert.equal(state._pendingSelShot, null); // 2:kitchen 사진 없음 — 다른 레인 사진으로 채우지 않는다
+  });
+  it('저장 뒤 맞춤 — 세 번째 레인 이름이 자리 이름 앞에 붙는다', () => {
+    const { ctx, state } = loadWith(SCREENS3);
+    ctx.laneLabel = (app) => ({ till: '계산대 앱', kitchen: '주방 앱', board: '번호판 앱' })[app];
+    const panel = {};
+    const walk = { steps: STEPS3, bubbles: [], evidence: { shots: {} } };
+    ctx.failDirectPick(panel, walk, 3);
+    walk.bubbles.push({ id: 1, step: 4, screen_id: 'k-queue', where: 'x', targets: [plain(state.sel[0])] });
+    state.sel = [];
+    ctx.failDirectSync(panel, walk);
+    assert.equal(walk.bubbles[0].step, 3);
+    assert.equal(walk.bubbles[0].screen_id, 'b-list');
+    assert.equal(walk.bubbles[0].where, '번호판 앱 · 번호판 · 번호 부르기');
+  });
+});
+
+describe('실제 앱 설정의 레인으로 (sim/apps/*/sim.config.json 전부)', () => {
+  // 앱 이름은 박지 않는다 — 붙은 앱마다 그 설정의 레인 목록으로 돈다. 레인이 늘어난 앱이 붙어도 그대로 돈다.
+  const root = new URL('../../../apps/', import.meta.url);
+  const configs = fs.readdirSync(root).map((d) => new URL(d + '/sim.config.json', root)).filter((u) => fs.existsSync(u));
+  it('설정이 하나 이상 있다', () => assert.ok(configs.length > 0));
+  for (const u of configs) {
+    const cfg = JSON.parse(fs.readFileSync(u, 'utf8'));
+    it(cfg.id + ' — 레인마다 한 단계씩 걸으면 대상 레인 = 설정 레인 목록', () => {
+      const lanes = (cfg.apps ?? []).map((a) => a.id);
+      assert.ok(lanes.length >= 1);
+      const steps = lanes.map((app, i) => ({ n: i + 1, app, testid: 't' + i, screen: 's' + i }));
+      const { ctx } = loadWith([]);
+      assert.deepEqual(ctx.failDirectChoices(steps, []).map((c) => c.target.app), lanes);
+    });
+  }
+});
+
+describe('실패 창 첫 그림 (nit 1)', () => {
+  // flow.js 의 renderFailPanel 만 떼어 올린다 — 카드(renderBubbleCase)가 그려질 때 이미 고른 단계로 맞춰져 있어야 한다.
+  const src = fs.readFileSync(new URL('../flow.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('function renderFailPanel()'), src.indexOf('\n}\n', src.indexOf('function renderFailPanel()')) + 2);
+  it('저장 직후 첫 그림의 카드가 고른 단계(1)로 보인다 — 이전 단계(3) 아님', () => {
+    const { ctx, state } = load();
+    vm.runInContext(fn, ctx);
+    const seen = [];
+    Object.assign(ctx, {
+      currentWalk: () => walk, isJudged: () => true, kindOf: () => 'wrong', matchedValues: () => [], stepRange: () => '',
+      shotUrlOf: () => null, closeFailPanel: () => {}, saveFailure: () => {},
+      renderBubbleCase: (b) => { seen.push(b.step); return null; },
+    });
+    const walk = walkOf();
+    state.failPanel = {};
+    ctx.failDirectPick(state.failPanel, walk, 1);
+    walk.bubbles.push({ id: 1, step: 3, screen_id: 'r-wait', where: 'r-ok', targets: [plain(state.sel[0])] }); // saveBubble 흉내
+    state.sel = [];
+    ctx.renderFailPanel();
+    assert.deepEqual(seen, [1]);
+  });
+});

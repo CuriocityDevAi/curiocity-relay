@@ -524,6 +524,7 @@ function renderFailPanel() {
   const panel = state.failPanel;
   if (!panel) return null;
   const walk = currentWalk();
+  failDirectSync(panel, walk); // 바로 쓴 말풍선을 고른 단계로 먼저 맞춘다 — 카드(renderBubbleCase)가 첫 그림부터 고른 단계로 보이게 (M3-1217-OA · nit 1)
   const judged = walk.bubbles.filter(isJudged);
   const wrong = judged.filter((b) => kindOf(b) === 'wrong').length;
   const matched = matchedValues(walk);
