@@ -1,0 +1,7 @@
+{
+  "id": "M0-1217-K",
+  "hub": "m0",
+  "state": "started",
+  "at": "2026-12-17T01:42:26.474Z",
+  "note": "runner-v8.11.13+cf7b4f1 · cmux-split · model=opus · source=queue-line · expected_min=30 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1217-K.log · pid=65270"
+}
