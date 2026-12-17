@@ -4,10 +4,13 @@
 //
 // 왜 MSW 가 아니라 HTTP 서버인가: 앱은 다른 프로세스(wrangler dev → workerd)로 돈다. MSW 는 같은 node 프로세스의
 // fetch 만 가로채므로 닿지 않는다. 앱이 읽는 "바깥 API 주소" 환경 변수를 이 서버로 돌리는 것이 유일하게 프로세스 · 런타임과 무관한 길.
+// 단 env 주소 바꾸기는 앱이 env 를 읽을 때만 지켜 준다. 앱이 주소를 코드에 박으면 guard 가 막는다 — node 앱만(preload) ·
+// workerd 는 Miniflare API 로 띄울 때만(workerdOutbound). 막는 장치가 하나도 안 붙으면 verdict 가 "막는 장치 없음" 빨강.
 import http from 'node:http';
 import { readFakes, blockedHosts } from './config.mjs';
 import { createWhatsappFake } from './whatsapp.mjs';
 import { createLlmFake } from './llm.mjs';
+import { workerdOutbound } from './guard.mjs';
 
 /** serves 값 → 가짜 만들기. 새 가짜 종류는 여기 한 줄 + 파일 하나. */
 export const DEFAULT_HANDLERS = Object.freeze({ whatsapp_cloud: createWhatsappFake, llm_table: createLlmFake });
@@ -62,7 +65,9 @@ export async function startFakes(opts = {}) {
   const log = [];
   const problems = [];
   const leaks = [];
+  const guards = [];
   let seq = 0;
+  const leakEntry = (leak) => ({ fake: null, kind: 'leak', url: String(leak.url ?? ''), host: String(leak.host ?? ''), method: String(leak.method ?? ''), via: String(leak.via ?? '') });
   const add = (list, entry) => { const e = { seq: ++seq, ...entry }; log.push(e); if (list) list.push(e); return e; };
 
   const servers = [];
@@ -113,7 +118,13 @@ export async function startFakes(opts = {}) {
       if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/leak') {
         let leak = {};
         try { leak = JSON.parse(text); } catch { /* 빈 기록도 새는 길로 센다 */ }
-        add(leaks, { fake: null, kind: 'leak', url: String(leak.url ?? ''), host: String(leak.host ?? ''), method: String(leak.method ?? '') });
+        add(leaks, leakEntry(leak));
+        res.writeHead(204); res.end(); return;
+      }
+      if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/guard') {
+        let g = {};
+        try { g = JSON.parse(text); } catch { /* 모양이 틀려도 붙은 것으로 센다 */ }
+        guards.push({ runtime: String(g.runtime ?? '?'), ways: Array.isArray(g.ways) ? g.ways.map(String) : [] });
         res.writeHead(204); res.end(); return;
       }
       res.writeHead(404); res.end();
@@ -122,6 +133,7 @@ export async function startFakes(opts = {}) {
     const cport = await listen(control, host);
     env.SIM_FAKES_BLOCK = blockedHosts(fakes).join(',');
     env.SIM_FAKES_LEAK_URL = `http://${host}:${cport}/leak`;
+    env.SIM_FAKES_GUARD_URL = `http://${host}:${cport}/guard`;
   } catch (err) {
     await Promise.all(servers.map((s) => new Promise((r) => (s.listening ? s.close(() => r()) : r()))));
     throw err;
@@ -133,12 +145,30 @@ export async function startFakes(opts = {}) {
     fakes: api,
     hosts: blockedHosts(fakes),
     /** 앱 프로세스 밖(이 프로세스)에서 새는 길을 알릴 때 */
-    reportLeak: (leak) => add(leaks, { fake: null, kind: 'leak', url: String(leak.url), host: String(leak.host), method: String(leak.method || '') }),
+    reportLeak: (leak) => add(leaks, leakEntry(leak)),
+    /** 이 프로세스 안에서 막는 장치를 붙였을 때 알린다(예: installGuard). 붙은 장치가 0 이면 verdict 빨강. */
+    attachGuard: (g = {}) => { guards.push({ runtime: String(g.runtime ?? 'node'), ways: Array.isArray(g.ways) ? g.ways.map(String) : [] }); },
+    /** workerd 앱을 Miniflare API 로 띄울 때 `outboundService` 로 넘길 함수(붙은 장치로 센다). wrangler dev CLI 에는 넣을 곳이 없다. */
+    workerdOutbound(opts = {}) {
+      guards.push({ runtime: 'workerd', ways: ['workerd.outbound'] });
+      return workerdOutbound({ hosts: blockedHosts(fakes), onLeak: (leak) => { add(leaks, leakEntry(leak)); }, forward: opts.forward });
+    },
+    guards: () => guards.map((g) => structuredClone(g)),
     log: () => log.map((e) => structuredClone(e)),
     problems: () => problems.map((e) => structuredClone(e)),
     leaks: () => leaks.map((e) => structuredClone(e)),
-    /** 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있으면 red */
-    verdict: () => ({ red: leaks.length > 0 || problems.length > 0, leaks: leaks.length, problems: problems.length }),
+    /**
+     * 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있거나, 막을 호스트가 있는데 막는 장치가 하나도 안 붙었으면 red.
+     * (예: wrangler dev 로 돈 workerd 앱 — 앱이 주소를 코드에 박으면 막을 수 없으므로 모르고 지나가지 않게 빨강)
+     */
+    verdict: () => {
+      const unguarded = blockedHosts(fakes).length > 0 && guards.length === 0;
+      const reasons = [];
+      if (leaks.length) reasons.push(`새는 길 ${leaks.length}`);
+      if (problems.length) reasons.push(`문제 ${problems.length}`);
+      if (unguarded) reasons.push('막는 장치 없음');
+      return { red: reasons.length > 0, leaks: leaks.length, problems: problems.length, guards: guards.length, unguarded, reasons };
+    },
     async close() {
       if (closed) return;
       closed = true;

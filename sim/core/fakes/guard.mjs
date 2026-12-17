@@ -1,5 +1,10 @@
 // M3-1218-A · U10 · 새는 길 막기. 가로챌 목록에 든 진짜 호스트로 나가는 요청은 보내지 않고 막은 뒤 기록한다(빨강).
-// 같은 프로세스의 fetch 를 감싼다. 앱(다른 프로세스)이 node 라면 `node --import <이 폴더>/guard-preload.mjs` 로 같은 막기를 건다.
+// 막는 범위(사실대로 · M3-1218-C):
+//   - node 앱: `node --import <이 폴더>/guard-preload.mjs` 로 fetch(여기) + http/https/net/tls(guard-node.mjs) 를 막는다.
+//   - workerd 앱: Miniflare API 로 띄우면 workerdOutbound() 를 outboundService 로 넘겨 막는다(실측 miniflare 3.20250718).
+//     `wrangler dev` CLI(3.114)는 나가는 요청 가로채기 옵션이 없어 막지 못한다 → 막는 장치가 하나도 안 붙으면 hub verdict 가 빨강.
+//   - 모든 런타임: env 주소 바꾸기(hub)는 앱이 env 를 읽을 때만 지켜 준다.
+//   - 호스트 이름으로만 맞춘다(IP 직접 · 별칭은 못 잡음).
 import { matchesHost } from './config.mjs';
 
 /** 막힌 요청을 알리는 오류. 앱 쪽에서는 네트워크 실패처럼 보인다(진짜로 나가지 않는다). */
@@ -27,10 +32,24 @@ export function guardFetch(inner, { hosts, onLeak = () => {} }) {
     if (host) {
       const method = (init?.method || input?.method || 'GET').toUpperCase();
       // 알림이 닿은 뒤에 던진다(기록이 앱 오류보다 늦게 도착하지 않게). 알림 실패가 막기를 풀면 안 된다.
-      try { await onLeak({ url: String(url), host, method }); } catch { /* 그래도 막는다 */ }
+      try { await onLeak({ url: String(url), host, method, via: 'fetch' }); } catch { /* 그래도 막는다 */ }
       throw new LeakBlocked(url, host);
     }
     return inner(input, init);
+  };
+}
+
+/**
+ * workerd(Miniflare) 의 outboundService 로 넘길 함수. 워커 안의 모든 fetch 가 여기로 온다.
+ * 막을 호스트면 알리고 599 를 돌려준다(진짜로 나가지 않음). 아니면 forward(기본 이 프로세스의 fetch)로 보낸다.
+ */
+export function workerdOutbound({ hosts, onLeak = () => {}, forward = (req) => fetch(req) }) {
+  const list = (hosts || []).map((h) => String(h).toLowerCase());
+  return async function outbound(request) {
+    const host = matchesHost(request.url, list);
+    if (!host) return forward(request);
+    try { await onLeak({ url: String(request.url), host, method: String(request.method || 'GET').toUpperCase(), via: 'workerd.outbound' }); } catch { /* 그래도 막는다 */ }
+    return new Response(JSON.stringify({ error: 'LeakBlocked', host }), { status: 599, headers: { 'content-type': 'application/json' } });
   };
 }
 

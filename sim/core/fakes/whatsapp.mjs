@@ -6,6 +6,13 @@
 import crypto from 'node:crypto';
 
 const TEST_MARK = /시험|test|sim/i;
+/**
+ * 시험 번호 무늬: 국가 번호(1~3자리) 바로 뒤가 000 (예 +62 000 0000 0001). 실번호는 이 자리에 0 이 셋 오지 않는다.
+ * 표시("(시험 번호)")만 붙인 실번호를 걸러 내려고 표시와 무늬를 둘 다 본다(M3-1218-C nit 1).
+ */
+export const TEST_NUMBER = /^\d{1,3}000\d{4,}$/;
+/** 참가자 주소가 시험 번호인가: 표시 + 무늬 둘 다. */
+export const isTestNumber = (address) => TEST_MARK.test(String(address ?? '')) && TEST_NUMBER.test(digitsOf(address));
 
 /** "+62 000 0000 0001 (시험 번호)" → "6200000000001" */
 export const digitsOf = (address) => String(address ?? '').replace(/\(.*?\)/g, '').replace(/\D/g, '');
@@ -26,6 +33,7 @@ export function channelOf(lanes, fakeName) {
     if (!TEST_MARK.test(String(p.address))) throw new Error(`레인 ${lane.id}: 참가자 ${p.id} 번호가 시험 번호로 표시되지 않았다(실번호 의심 · 띄우지 않음)`);
     const n = digitsOf(p.address);
     if (!n) throw new Error(`레인 ${lane.id}: 참가자 ${p.id} 번호를 못 읽었다`);
+    if (!TEST_NUMBER.test(n)) throw new Error(`레인 ${lane.id}: 참가자 ${p.id} 번호 ${n} 가 시험 번호 무늬(국가번호 뒤 000)가 아니다(표시만 붙인 실번호 의심 · 띄우지 않음)`);
     byNumber.set(n, p.id);
   }
   return { lane, appId: app[0].id, byNumber, threads: lane.chat.channel.threads || 'one', inbound: lane.chat.channel.inbound || null };

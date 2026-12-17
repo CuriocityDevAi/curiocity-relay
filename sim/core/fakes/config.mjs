@@ -6,7 +6,8 @@
 export const INJECT_KINDS = Object.freeze(['env_base_url']);
 /**
  * 가짜 칸의 kind. 앱은 다른 프로세스(예: wrangler dev · workerd)로 돌아 같은 프로세스 가로채기(MSW)가 닿지 않는다.
- * 그래서 어느 kind 든 실제 구현은 "작은 HTTP 서버 + 주소 주입" 이다. 견본의 "msw" 는 옛 이름으로 받아 같은 길로 보낸다.
+ * 그래서 어느 kind 든 실제 구현은 "작은 HTTP 서버 + 주소 주입" 이다. 견본의 "msw" 는 옛 이름으로 받아 같은 길로 보낸다
+ * (이름과 달리 MSW 를 쓰지 않는다 · 새 설정은 "http" 를 쓴다).
  */
 export const FAKE_KINDS = Object.freeze(['http', 'msw']);
 
@@ -22,11 +23,21 @@ export function hostOf(pattern) {
   return /^[a-z0-9.-]+$/.test(host) && host.includes('.') ? host : null;
 }
 
+/**
+ * 이 호스트 이름이 가로챌 호스트(또는 그 아래 호스트)인가. 이름으로만 맞춘다:
+ * IP 를 바로 쓰거나 목록에 없는 별칭(CNAME 등)으로 가는 요청은 걸리지 않는다(막는 범위의 한계 · 문서화).
+ */
+export function matchesHostName(host, hosts) {
+  const h = String(host ?? '').toLowerCase().replace(/\.$/, '');
+  if (!h) return null;
+  return hosts.find((x) => h === x || h.endsWith(`.${x}`)) || null;
+}
+
 /** 이 URL 이 가로챌 호스트(또는 그 아래 호스트)로 가는가. */
 export function matchesHost(url, hosts) {
   let h;
-  try { h = new URL(String(url)).hostname.toLowerCase(); } catch { return null; }
-  return hosts.find((x) => h === x || h.endsWith(`.${x}`)) || null;
+  try { h = new URL(String(url)).hostname; } catch { return null; }
+  return matchesHostName(h, hosts);
 }
 
 /**
