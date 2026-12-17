@@ -251,9 +251,17 @@ export function appIndex({ fails, bubbles }) {
   }
   return out;
 }
-/** 채널 체크아웃에서 intake 하나 읽기: 새 자리 → 옛 평평한 자리. 옛 자리만 answered 면(고치기 전 sim-reply 가 씀) 그것 — answered 는 끝이라 이긴다 */
+/**
+ * 채널 체크아웃에서 intake 하나 읽기 — 서버(sim/core/store/channel.mjs pickIntake)와 같은 규칙 (M0-1217-S · 같은 표로 시험):
+ * 옛 평평한 자리 기록의 앱 이름표(app_id → app)가 이 앱과 다르면 버림(이름표 없으면 읽음) → 한 쪽만 answered 면 그것
+ * (answered 는 끝 · 고치기 전 sim-reply 가 옛 자리에 씀) → 그 밖에는 새 자리 → 옛 자리 → null.
+ */
 export function readIntake(dir, app, id, test = false) {
-  const cur = readJson(path.join(dir, intakeRel(app, id, test))), old = readJson(path.join(dir, intakeOldRel(id, test)));
+  const rec = (j) => (j && typeof j === 'object' && !Array.isArray(j) ? j : null);
+  const cur = rec(readJson(path.join(dir, intakeRel(app, id, test))));
+  let old = rec(readJson(path.join(dir, intakeOldRel(id, test))));
+  const tag = old?.app_id ?? old?.app;
+  if (app && old && tag != null && tag !== app) old = null;
   return old?.state === 'answered' && cur?.state !== 'answered' ? old : cur ?? old;
 }
 const CLAIM_TO = { started: 'working', blocked: 'blocked', done: 'answered' };
