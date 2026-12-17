@@ -159,26 +159,39 @@ function sbActiveRows(now = Date.now()) {
 
 // 줄을 누르면: 제안이 달린 말풍선(또는 그 되물음)이면 제안 창의 그 말풍선 · 아니면 보낸 말풍선 창의 그 말풍선(답 카드도 그 밑에).
 // 새 화면은 만들지 않는다 — 머리줄 [제안] · 타임라인 [보낸 말풍선] 이 여는 창 그대로.
-function openActiveRow(row) {
-  const flash = (sel) => {
-    let tries = 0;
-    const go = () => {
-      const el = document.querySelector(sel);
-      if (!el) { if (++tries < 40) setTimeout(go, 50); return; }
-      el.scrollIntoView({ block: 'nearest' });
-      el.classList.add('sbar-flash');
-      setTimeout(() => el.classList.remove('sbar-flash'), 1600);
-    };
-    go();
+// 반짝임 (M1-1217-AF): 대상(창 종류 · id)과 만료 시각을 sbFlash 에 두고, 그 창을 그리는 쪽(ui.js renderSentBubbles ·
+//   proposal.js 제안 창)이 sbFlashClass() 로 class 를 붙인다 — 창이 불러오는 중이든 · 폴링으로 다시 그리든 살아남는다.
+//   (예전: 그린 노드에 class 를 직접 붙임 → 다시 그리면 새 노드로 바뀌어 사라지고, 2초 안에 못 찾으면 포기했다.)
+const SB_FLASH_MS = 1600;
+let sbFlash = null; // { pane: 'sent' | 'pp', id, until }
+function sbFlashClass(pane, id) {
+  return sbFlash && sbFlash.pane === pane && sbFlash.id === id && Date.now() < sbFlash.until ? ' sbar-flash' : '';
+}
+function sbStartFlash(pane, id, sel) {
+  const f = { pane, id, until: Date.now() + SB_FLASH_MS };
+  sbFlash = f;
+  // 만료 시각은 창이 다 그려진 뒤부터 센다 (불러오는 동안 지나가지 않게) · 처음 보일 때 한 번만 화면 안으로 굴린다.
+  let shown = false;
+  const tick = () => {
+    if (sbFlash !== f) return;
+    const el = document.querySelector(sel);
+    if (el && !shown) { shown = true; f.until = Date.now() + SB_FLASH_MS; el.scrollIntoView({ block: 'nearest' }); }
+    if (Date.now() >= f.until) { sbFlash = null; render(); return; }
+    setTimeout(tick, 50);
   };
+  // 창이 너무 오래 안 뜨면(저장소 느림) 10초 뒤 포기 — 그 사이 다시 그리는 쪽이 class 를 붙여 둔다.
+  f.until = Date.now() + 10_000;
+  tick();
+}
+function openActiveRow(row) {
   if (row.parent && typeof ppPanel !== 'undefined') {
+    sbStartFlash('pp', row.parent, `[data-testid-pp-item="${CSS.escape(row.parent)}"]`);
     ppPanel = true;
     render();
-    flash(`[data-testid-pp-item="${CSS.escape(row.parent)}"]`);
     return;
   }
+  sbStartFlash('sent', row.id, `[data-testid-sent-bubble="${CSS.escape(row.id)}"]`);
   openSentBubbles();
-  flash(`[data-testid-sent-bubble="${CSS.escape(row.id)}"]`);
 }
 
 function renderSidebarActive() {

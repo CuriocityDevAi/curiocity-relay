@@ -92,7 +92,7 @@ test('intake 있음: received → 일감 ID · working → 작업 중 · 감시 
   await expect(bar(page)).toHaveAttribute('data-testid-send-state', 'received');
   await expect(bar(page)).toHaveText('접수됨 · M1-1217-A (m1)');
   await expect(tid(page, 'intake-watch', 'ok')).toContainText('감시 장치 🟢');
-  await expect(active(page).locator(`[data-intake-id="${id}"]`)).toContainText('M1-1217-A');
+  await expect(active(page).locator(`[data-intake-id="${id}"]`)).toContainText('접수됨 · M1-1217-A');
   await shot(page, 'intake-received-1440');
 
   const now = await page.evaluate(() => Date.now());

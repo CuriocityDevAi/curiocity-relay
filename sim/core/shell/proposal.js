@@ -243,7 +243,7 @@ function renderProposalPanel() {
       ]),
       h('div', { class: 'pp-list' }, items.map((item) => {
         const b = item.bubble, waiting = ppWaiting(item);
-        return h('div', { class: 'pp-item', 'data-testid-pp-item': b.id }, [
+        return h('div', { class: 'pp-item' + sbFlashClass('pp', b.id), 'data-testid-pp-item': b.id }, [
           h('div', { class: 'pp-what' }, [
             h('div', { class: 'pp-head' }, [
               h('span', { class: 'rp-kind ' + kindOf(b) }, REPLY_KINDS[kindOf(b)]),

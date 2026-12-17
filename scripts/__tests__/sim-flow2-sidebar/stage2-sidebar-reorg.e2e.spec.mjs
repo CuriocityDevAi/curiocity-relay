@@ -137,11 +137,26 @@ test('④ 진행 중 줄 클릭 → 보낸 말풍선 창의 그 말풍선 · 제
   await expect(tid(page, 'sent-bubbles')).toBeVisible();
   await expect(tid(page, 'sent-bubble', bubble(1).id)).toBeVisible();
   await expect(tid(page, 'sent-bubble', bubble(1).id)).toHaveClass(/sbar-flash/);
+  // 다시 그려도(폴링 · 다시 읽기) 반짝임이 살아남는다 — 그리는 쪽이 class 를 붙인다 (M1-1217-AF)
+  expect(await page.evaluate((id) => { window.render(); return document.querySelector(`[data-testid-sent-bubble="${id}"]`)?.className; }, bubble(1).id)).toMatch(/sbar-flash/);
+  await expect(tid(page, 'sent-bubble', bubble(1).id)).not.toHaveClass(/sbar-flash/, { timeout: 5000 }); // 만료되면 꺼짐
   await page.keyboard.press('Escape');
   await expect(tid(page, 'sent-bubbles')).toHaveCount(0);
   await tid(page, 'sb-active-row', P).click();
   await expect(tid(page, 'pp-panel')).toBeVisible();
   await expect(tid(page, 'pp-item', P)).toBeVisible();
+  await expect(tid(page, 'pp-item', P)).toHaveClass(/sbar-flash/);
+  expect(await page.evaluate((id) => { window.render(); return document.querySelector(`[data-testid-pp-item="${id}"]`)?.className; }, P)).toMatch(/sbar-flash/);
+});
+
+test('④-2 저장소가 느려도(2.5초) 진행 중 줄을 누른 말풍선이 창이 뜬 뒤 반짝인다', async ({ page }) => {
+  await ready(page);
+  await page.unroute('**/sim/bubbles');
+  await page.route('**/sim/bubbles', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.fulfill({ json: { ok: true, bubbles: data.bubbles } }); });
+  await tid(page, 'sb-active-row', bubble(2).id).click();
+  await expect(tid(page, 'sent-bubble', bubble(2).id)).toBeVisible({ timeout: 10_000 });
+  await expect(tid(page, 'sent-bubble', bubble(2).id)).toHaveClass(/sbar-flash/);
+  await expect(tid(page, 'sent-bubble', bubble(1).id)).not.toHaveClass(/sbar-flash/);
 });
 
 test('⑤ answered 만 있으면 진행 중 칸 숨김 · 답이 오면 칸에서 빠진다', async ({ page }) => {
