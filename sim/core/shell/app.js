@@ -801,6 +801,8 @@ async function sendToOke() {
     step: state.currentStep,
     pathId: state.pathId,
   };
+  const asTest = sendAsTest();
+  if (asTest) payload.test = true;
 
   const seqs = toSend.map((b) => b.edit_seq ?? 0);
   const r = await postJson('/sim/inbox', payload);
@@ -822,6 +824,13 @@ async function sendToOke() {
     for (const b of toSend) if (b.sent) sentIds.add(b.id);
     state.sendState = 'sent';
     state.sendSentAt = now;
+    if (asTest) {
+      // 시험 말풍선은 감시 장치가 접수하지 않으므로 접수 폴링을 돌리지 않는다 ("접수 안 됨" 오경보 방지)
+      sentAsTest(toSend);
+      _showSendToast(SEND_TEST_TOAST);
+      render();
+      return;
+    }
     // 접수 기록 폴링 시작 (감시 장치가 채널에 남긴 intake/ 만 본다 · 지어내지 않음)
     intakePoll(toSend.map((b) => b.id), r.bubble_ids, now, Object.fromEntries(toSend.map((b) => [b.id, b.text ?? ''])));
     // 토스트
@@ -846,6 +855,16 @@ function markSent(bubbles, seqs, r) {
   });
 }
 const isUnsent = (b, sentIds) => !b.sent && (b.dirty || !sentIds.has(b.id));
+
+// M0-1217-X: "시험으로 보내기 (일감 안 만듦)" — 켜면 이번에 보내는 말풍선 전부가 채널 _test/ 자리로 간다(감시 장치가 안 집음).
+//   기본 꺼짐 · 보내기가 성공하면 다시 꺼짐(다음 보내기에 남지 않게 — 진짜 신고가 실수로 시험으로 가는 것 막기).
+//   실패하면 켜진 채 둔다 — [다시 보내기] 가 진짜 신고로 바뀌어 일감이 생기지 않게.
+const SEND_TEST_TOAST = '시험 말풍선으로 보냈어요 · 일감 안 만듦';
+const sendAsTest = () => state.sendAsTest === true;
+function sentAsTest(bubbles) {
+  for (const b of bubbles) if (b.sent) b.test = true; // 화면 기록에 남김 (상태 문구 · 사이드바 표시는 후속)
+  state.sendAsTest = false;
+}
 
 // 접수 기록 폴링 (M0-1217-PA · 계획서 4(d)) — 옛 _startAckPoll(15초×12 = 3분에 끝) 대신.
 // 화면 번호 → 저장소 번호(channelIds)로 /sim/intake 에 묻는다. 답(answered)이 안 온 것이 있으면 60초마다 계속,
@@ -946,12 +965,15 @@ async function _sendHistoryBubblesForApprove(pick = () => true) {
     step: 0,
     pathId: state.pathId,
   };
+  const asTest = sendAsTest();
+  if (asTest) payload.test = true;
   const seqs = toSend.map((b) => b.edit_seq ?? 0);
   const r = await postJson('/sim/inbox', payload);
   if (r && r.ok !== false && r.pushed !== false) {
     markSent(toSend, seqs, r);
     for (const b of toSend) if (b.sent) state.sentBubbleIds.add(b.id);
-    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 접수되면 여기에 표시돼.');
+    if (asTest) sentAsTest(toSend);
+    _showSendToast(asTest ? SEND_TEST_TOAST : '말풍선 ' + toSend.length + '개를 오케에게 보냈어. 접수되면 여기에 표시돼.');
     return { ok: true };
   }
   keepChannelIds(toSend, r);
@@ -1836,6 +1858,22 @@ function render() {
     ]),
     h('div', { class: 'hdr-right' }, [
       ...partNodes('header'),
+      // M0-1217-X: 보내기 단추 바로 왼쪽 · ⌘O → Enter 로 보내도 같은 체크를 따른다
+      h('label', {
+        class: 'send-test' + (sendAsTest() ? ' on' : ''),
+        'data-testid-send-test': '1',
+        title: '켜면 이번에 보내는 말풍선 전부가 시험 칸(_test/)으로 가서 일감이 생기지 않아요 · 보내고 나면 다시 꺼져요',
+        style: 'display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;cursor:pointer;color:' + (sendAsTest() ? '#8A5A00' : '#6A6A65'),
+      }, [
+        h('input', {
+          type: 'checkbox',
+          'data-testid-send-test-box': '1',
+          checked: sendAsTest(),
+          disabled: state.sendState === 'sending',
+          onChange: (e) => { state.sendAsTest = e.target.checked === true; render(); },
+        }),
+        '시험으로 보내기 (일감 안 만듦)',
+      ]),
       h('button', {
         class: 'send-btn' + (sendOn ? ' on' : '') + (state.armed === 'send' ? ' ring-send' : '') + (state.sendState === 'sending' ? ' disabled' : ''),
         id: 'btn-send',

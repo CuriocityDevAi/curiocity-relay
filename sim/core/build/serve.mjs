@@ -998,6 +998,8 @@ async function handleRequest(req, res) {
       if (body.bubble && typeof body.bubble === 'string' && body.bubble.trim()) {
         newBubbles.push({ text: body.bubble.trim(), step: body.step, targets: [] });
       }
+      // M0-1217-X: 화면의 "시험으로 보내기" = 본문 test: true → 이번에 보내는 말풍선 전부 채널 _test/ 자리 (감시 장치가 일감으로 안 집음)
+      const saveOpts = body.test === true ? { test: true } : {};
       if (newBubbles.length > 0) {
         const laneIds = LANE_IDS;
         let allPushed = true;
@@ -1021,7 +1023,7 @@ async function handleRequest(req, res) {
             ...bubbleIntent(b),
           };
           const files = attachmentFiles(b);
-          const r = await channelSaveBubble(record, files).catch(e => {
+          const r = await channelSaveBubble(record, files, saveOpts).catch(e => {
             console.error('[serve] channel.saveBubble 오류:', errorBrief(e));
             return { pushed: false, error: maskPaths(e) };
           });

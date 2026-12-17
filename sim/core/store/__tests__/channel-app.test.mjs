@@ -138,3 +138,43 @@ describe('채널 앱 자리 (U1)', () => {
     assert.throws(() => m.setChannelApp('_test'));
   });
 });
+
+// M0-1217-X: 설계심 "시험으로 보내기" — 호출 단위 test 옵션 (환경변수 SIM_CHANNEL_TEST 없이)
+describe('saveBubble(…, { test: true }) — 시험 말풍선 자리', () => {
+  it('새 자리(스위치 켜짐): bubbles/<app>/_test/ 에 쓰고 기록에 test: true · 기본은 bubbles/<app>/', async () => {
+    process.env.SIM_CHANNEL_LAYOUT = 'app';
+    const t = await m.saveBubble({ text: 'X 시험 새', at: '2026-12-17T09:00:00Z' }, [], { test: true });
+    assert.equal(t.pushed, true);
+    assert.ok(fs.existsSync(at('bubbles', 'app-a', '_test', t.bubble_id + '.json')));
+    assert.ok(!fs.existsSync(at('bubbles', 'app-a', t.bubble_id + '.json')));
+    assert.equal(read(path.join('bubbles', 'app-a', '_test', t.bubble_id + '.json')).test, true);
+    const d = await m.saveBubble({ text: 'X 진짜 새', at: '2026-12-17T09:01:00Z' });
+    assert.ok(fs.existsSync(at('bubbles', 'app-a', d.bubble_id + '.json')));
+    assert.equal(read(path.join('bubbles', 'app-a', d.bubble_id + '.json')).test, undefined);
+  });
+
+  it('옛 자리(스위치 꺼짐): bubbles/_test/ 에 쓰고 · 기본은 bubbles/ 최상위', async () => {
+    const t = await m.saveBubble({ text: 'X 시험 옛', at: '2026-12-17T09:02:00Z' }, [], { test: true });
+    assert.ok(fs.existsSync(at('bubbles', '_test', t.bubble_id + '.json')));
+    assert.ok(!fs.existsSync(at('bubbles', t.bubble_id + '.json')));
+    const d = await m.saveBubble({ text: 'X 진짜 옛', at: '2026-12-17T09:03:00Z' });
+    assert.ok(fs.existsSync(at('bubbles', d.bubble_id + '.json')));
+    assert.match(git(['log', '-2', '--format=%s'], ch), new RegExp(`bubble \\(test\\): ${t.bubble_id}`));
+  });
+
+  it('앱을 안 정해도 test 옵션은 bubbles/_test/ · 같은 시험 말풍선의 새 판도 _test/ 에', async () => {
+    m.setChannelApp(null);
+    const t = await m.saveBubble({ text: 'X 시험 앱없음', at: '2026-12-17T09:04:00Z' }, [], { test: true });
+    assert.ok(fs.existsSync(at('bubbles', '_test', t.bubble_id + '.json')));
+    const v2 = await m.saveBubble({ id: t.bubble_id, text: 'X 시험 고침', at: '2026-12-17T09:05:00Z' }, [], { test: true });
+    assert.equal(v2.bubble_id, t.bubble_id);
+    assert.equal(read(path.join('bubbles', '_test', t.bubble_id + '.v2.json')).revision, 2);
+  });
+
+  it('test 옵션이 없으면 SIM_CHANNEL_TEST=1 동작은 예전 그대로', async () => {
+    process.env.SIM_CHANNEL_TEST = '1';
+    const r = await m.saveBubble({ text: 'X 환경변수', at: '2026-12-17T09:06:00Z' });
+    assert.ok(fs.existsSync(at('bubbles', '_test', r.bubble_id + '.json')));
+    assert.equal(read(path.join('bubbles', '_test', r.bubble_id + '.json')).test, undefined);
+  });
+});
