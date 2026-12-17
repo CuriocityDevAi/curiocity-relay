@@ -12,7 +12,7 @@ function load({ stored = null, width = 1440 } = {}) {
     document: { addEventListener: () => {} },
     registerPart: (p) => parts.push(p),
   });
-  vm.runInContext(fs.readFileSync(new URL('../sidebar.js', import.meta.url), 'utf8') + '\n;globalThis.__t = { sbOpen, SIDEBAR_SECTIONS, sidebarSection };', ctx);
+  vm.runInContext(fs.readFileSync(new URL('../sidebar.js', import.meta.url), 'utf8') + '\n;globalThis.__t = { sbOpen, SIDEBAR_SECTIONS, sidebarSection, framesFit };', ctx);
   return { ctx, t: ctx.__t, parts };
 }
 
@@ -55,4 +55,20 @@ describe('칸 등록 sidebarSection', () => {
     assert.equal(parts.length, 1);
     assert.equal(typeof parts[0].refresh, 'function');
   });
+});
+
+// M3-1217-G (#322 리뷰 B1): 배율 셈이 프레임 최소 폭 · 테두리 · gap 까지 넣는다.
+describe('두 화면 배율 framesFit', () => {
+  const { t } = load();
+  const used = (fr, f, gap = 12) => fr.reduce((a, x) => a + Math.max(x.min, Math.round(x.w * f)) + x.edge, 0) + (fr.length - 1) * gap;
+  const two = [{ w: 1180, min: 300, edge: 2 }, { w: 390, min: 300, edge: 2 }];
+  it('넉넉하면 1', () => assert.equal(t.framesFit(two, 2000), 1));
+  it('1024 · 사이드바 열림(칸 732)에서 최소 폭 300 을 넣어도 칸 안에 든다 — 예전 셈은 12px 넘쳤다', () => {
+    const old = 732 / (1180 + 390 + 12);
+    assert.ok(used(two, old) > 732, '예전 셈은 넘친다');
+    const f = t.framesFit(two, 732);
+    assert.ok(used(two, f) <= 732);
+    assert.ok(used(two, f + 0.01) > 732, '가장 큰 배율');
+  });
+  it('아무리 줄여도 안 들어가면 0.3 에서 멈춘다', () => assert.equal(t.framesFit(two, 400), 0.3));
 });
