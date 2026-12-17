@@ -1716,7 +1716,6 @@ function ensureShell() {
     hint: mk('hint'),
     map: mk('map'),
     frames: mk('frames'),
-    bubblePanel: mk('bubble-panel'), // M3-1212-E: 말풍선 달기 칸 (화면들 오른쪽)
     steps: mk('steps'),
     undo: mk('undo'),
     cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
@@ -1725,7 +1724,7 @@ function ensureShell() {
     bubbleCards: mk('bubble-cards'),    // M0-1207-G: 말풍선 카드 목록
     lightbox: mk('lightbox'),           // M0-1207-G: 썸네일 크게 보기
     sidebar: mk('sidebar'),             // M3-1217-B: 왼쪽 사이드바 (sidebar.js) — 밀어내기
-    bubblePopover: mk('bubble-popover'), // M3-1217-B: 떠 있는 말풍선 팝업 자리 (일감 B 가 채운다 · 지금은 빈 슬롯)
+    bubblePopover: mk('bubble-popover'), // M3-1217-I: 떠 있는 말풍선 팝업 (flow.js renderBubblePopover)
   };
   // M3-1217-B: [사이드바 | 본문] 두 칸. 본문 안 순서는 예전 그대로.
   root.classList.add('sim-layout');
@@ -1738,7 +1737,7 @@ function ensureShell() {
     shellSlots.endSuggest,
     shellSlots.hint,
     shellSlots.map,
-    h('div', { class: 'stage-row' }, [shellSlots.frames, shellSlots.bubblePanel]),
+    h('div', { class: 'stage-row' }, [shellSlots.frames]), // M3-1217-I: 말풍선 칸은 떠 있는 팝업(bubblePopover)으로 — 화면을 밀지 않는다
     shellSlots.bubbleCards,
     shellSlots.steps,
     shellSlots.undo,
@@ -1854,7 +1853,7 @@ function render() {
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 기록 버리고 처음부터 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 이번 기록 지우고 처음부터 (승인·실패 저장 뒤엔 [새 길 시작] = 앱 화면만 처음으로 · 승인한 길과 보낸 말풍선은 남음) · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
@@ -1893,7 +1892,7 @@ function render() {
   attachCrossLaneScrollListeners();
 
   renderFramesInto(slots.frames);
-  renderBubblePanel(slots.bubblePanel);
+  renderBubblePopover(slots.bubblePopover);
   renderSidebarInto(slots.sidebar);
 
   // V-1: "단계 기록" 영역 제거. steps 슬롯은 지도 노드 💬 아이콘으로 열리는 말풍선 사이드 패널 자리.
@@ -1908,7 +1907,7 @@ function render() {
 
   // M0-1207-G: 말풍선 카드 목록 (frames 아래).
   const bubbleCardEl = state.bubblesVisible
-    ? renderBubbleCardSection(bubbles)
+    ? renderBubbleListFold(bubbles) // M3-1217-I: 접히는 "▸ 말풍선 N개" 줄
     : null;
   if (bubbleCardEl) {
     slots.bubbleCards.replaceChildren(bubbleCardEl);
