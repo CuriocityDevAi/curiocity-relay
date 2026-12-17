@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-17T05:07:44.273Z",
+  "built_at": "2026-12-17T05:16:46.676Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T05:07:43.855Z"
+      "fetched_at": "2026-12-17T05:16:46.166Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T05:07:43.998Z"
+      "fetched_at": "2026-12-17T05:16:46.310Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6826,7 +6826,9 @@
                 ".nvmrc",
                 ".dockerignore",
                 "LICENSE",
-                "railway.json"
+                "railway.json",
+                ".npmrc",
+                "scripts/react-types-hoist.test.mjs"
               ],
               "status": "live"
             },
@@ -7032,7 +7034,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T05:07:44.273Z"
+      "fetched_at": "2026-12-17T05:16:46.676Z"
     }
   ],
   "rollup": {
