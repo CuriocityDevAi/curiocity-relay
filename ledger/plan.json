@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-12-17T21:45:00.000Z",
+  "updated_at": "2026-12-17T22:12:00.000Z",
   "basis": {
-    "text": "12-18 04:4x WIB 틱(21:45Z) — 러너 pid 72838 · v8.11.14+6cdab37 · last_error 없음. 21:14Z 이후 done: R0-1217-BC(#349 APPROVE) · M2-1217-AR(U9 → #352). 머지 1: #349 update-branch(head 791c68b6b · CI 3/3 · 바닥 481) 뒤 squash 53ef5ff7f → K-1217-03 ⑯ · H-1217-24 닫음. 발부 1: R0-1217-BD(#352 U9 첫 판정 · 범용 5항). 진행 중(21:14Z 시작 · 상한 22:14Z): M0-1217-AA(U3 · #353 열림) · M1-1217-AG(#348 고침) · M3-1217-W(#351 리뷰) → 다음 M3-1217-X. M2 빔(U4~U6 = U3 머지 뒤 · U10 · U11 = U9 머지 뒤 · 백로그 9 = #348 머지 뒤). || 이전: 12-17 22:5x WIB 틱(15:58Z) — ⏸ 자동 틱 멈춤(설계심 사용성 2시간 끝 · 재개 = Kyu 새 지시 · K-1217-21 · K-1217-23 · 백로그 6번 (가)/(나) 답). 15:40Z 이후 done: R0-1217-BA(#350 APPROVE) · M1-1217-AF(#348 고침). 머지 1: #350 update-branch(head 5b2eedb08 · CI 3/3) 뒤 squash 9e5d50430 → K-1217-03 ⑭. 발부 1: R0-1217-BB(#348 재리뷰 · 두 번째 판정). 진행 중: M2-1217-AQ(#349 고침) · M0-1217-Z(#351 · 백로그 7·8·12). 남은 머지 순서: #348(BB 뒤) → #349(AQ 착지 · 재리뷰 뒤) → #351(Z 착지 · 리뷰 뒤) · 늦은 쪽 main 맞춤 · floor CI 실측. || 이전: 12-17 22:4x WIB 틱(15:40Z) — 러너 v8.11.14+6cdab37(claims 정상 수거). 14:53Z 이후 done: M3-1217-V(#349 CHANGES) · M1-1217-AE(#347 APPROVE · sim-flow 103 통과) · M2-1217-AP 리뷰 올림(#348 CHANGES · claim done 아직) · R0-1217-AZ 리뷰 올림(#346 APPROVE · claim done 아직 · 마지막 sim-flow 도는 중) · R0-1217-BA(#350) 아직 시작 전(R0 AZ 뒤). 머지 2: #346 squash 11041994e · #347 main 합침(head a10aad7c3 · CI 3/3) 뒤 squash 074a5e0dc. 발부 3: M1-1217-AF(#348 고침) · M2-1217-AQ(#349 고침) · M0-1217-Z(백로그 7·8·12). 남은 머지 순서: #350(BA 판정 뒤) → #348(AF 고침 · 재리뷰 뒤) → #349(AQ 고침 · 재리뷰 뒤) · 늦은 쪽 update-branch · sim-unit-floor.txt CI 실측. || 이전: 12-17 21:5x WIB 틱(14:53Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · 5허브 current 없음(14:53Z). 13:44Z 이후 done 5(60분 끊김 0): M3-1217-U → relay #346 head 0a34aef17(popover 6/6 ×3) · M0-1217-X → #347 head 107053717 · M1-1217-AD → #348 head 4022613fb · M2-1217-AO → #349 head 42c26966a · M0-1217-Y → #350 head e72edd13b — 다섯 PR CI 3/3 초록 · main 과 충돌 없음(서로는 sim-unit-floor.txt 등 겹침 → 늦게 머지되는 쪽 main 맞춤 · floor 는 CI 실측). 리뷰 발부 5(만든 허브 아닌 허브 · 범용 5항): R0-1217-AZ(#346 두 번째 판정) · R0-1217-BA(#350 · AZ 뒤) · M1-1217-AE(#347) · M2-1217-AP(#348) · M3-1217-V(#349). 머지 0(APPROVE 없음). 새 구현 발부 0(7·8·12 = #346 머지 뒤 · 9·10·11 = #348·#349 머지 뒤 · 6 = Kyu 결정). M0 = 빔.\n\n12-17 21:0x WIB 틱(14:08Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · ci-health 13:57Z(살아 있음) · current = M1-1217-AD · M2-1217-AO(13:44Z 시작 · 상한 14:44Z) · M0-1217-X · M3-1217-U(13:50Z 시작 · 상한 14:50Z). 13:44Z 이후 done 0 → 착지 0 · 리뷰 발부 0 · 머지 0. #346 head 0a34aef17(13:50:59Z · M3-1217-T 몫 중간 push 2커밋 · U 착지 전). 60분 넘긴 허브 없음. 새 발부 0(M0~M3 모두 진행 중 · M0 큐 Y 대기 · 백로그 6 Kyu 결정 · 7·8·12 #346 머지 대기 · 9·10·11 AD·AO 머지 대기). R0 = 빔(착지 리뷰 대기용).\n\n12-17 20:5x WIB 틱(13:55Z · Kyu '2시간 설계심 사용성' 자동 틱 재개 · 끝 22:45 WIB 무렵) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · current = M1-1217-AD · M2-1217-AO(13:44Z 시작). 12:46Z 이후 done 1 = M0-1217-PBB(시험 말풍선 · 결함 아님) · M3-1217-T 13:03Z 60분 끊김(blocked · #346 새 커밋 0). storeport #613 머지(squash 89901d9 · heavy-mac-pos/cd 초록 · commerce-core 배포 success 13:46:58Z) → K-1217-01 ③ Display busy · H-1217-18 닫음. 발부 3: M3-1217-U(#346 다시) · M0-1217-X(시험 말풍선 → _test/) · M0-1217-Y(머리줄 안내 짧게). 백로그 docs/plans/sim-usability-backlog-20261217.md(H-1217-25). R0 = 빔(착지 리뷰 대기용).",
+    "text": "12-18 05:1x WIB 틱(22:12Z) — 착지 2: M0-1217-AA(U3 → #353) · M3-1217-X(러너 B → #354). 머지 2(앞 틱): #351 · #352. 발부 4: M1-1218-A(#353 리뷰) · R0-1218-A(#354 보안 리뷰 · BE 뒤) · M2-1218-A(U11 이벤트 레인) · M3-1218-A(U10 가짜 WhatsApp). 진행 중: R0-1217-BE(#348 세 번째 판정) · M0-1217-AB(창 크기 · 접기). || 이전: 12-18 04:4x WIB 틱(21:45Z) — 러너 pid 72838 · v8.11.14+6cdab37 · last_error 없음. 21:14Z 이후 done: R0-1217-BC(#349 APPROVE) · M2-1217-AR(U9 → #352). 머지 1: #349 update-branch(head 791c68b6b · CI 3/3 · 바닥 481) 뒤 squash 53ef5ff7f → K-1217-03 ⑯ · H-1217-24 닫음. 발부 1: R0-1217-BD(#352 U9 첫 판정 · 범용 5항). 진행 중(21:14Z 시작 · 상한 22:14Z): M0-1217-AA(U3 · #353 열림) · M1-1217-AG(#348 고침) · M3-1217-W(#351 리뷰) → 다음 M3-1217-X. M2 빔(U4~U6 = U3 머지 뒤 · U10 · U11 = U9 머지 뒤 · 백로그 9 = #348 머지 뒤). || 이전: 12-17 22:5x WIB 틱(15:58Z) — ⏸ 자동 틱 멈춤(설계심 사용성 2시간 끝 · 재개 = Kyu 새 지시 · K-1217-21 · K-1217-23 · 백로그 6번 (가)/(나) 답). 15:40Z 이후 done: R0-1217-BA(#350 APPROVE) · M1-1217-AF(#348 고침). 머지 1: #350 update-branch(head 5b2eedb08 · CI 3/3) 뒤 squash 9e5d50430 → K-1217-03 ⑭. 발부 1: R0-1217-BB(#348 재리뷰 · 두 번째 판정). 진행 중: M2-1217-AQ(#349 고침) · M0-1217-Z(#351 · 백로그 7·8·12). 남은 머지 순서: #348(BB 뒤) → #349(AQ 착지 · 재리뷰 뒤) → #351(Z 착지 · 리뷰 뒤) · 늦은 쪽 main 맞춤 · floor CI 실측. || 이전: 12-17 22:4x WIB 틱(15:40Z) — 러너 v8.11.14+6cdab37(claims 정상 수거). 14:53Z 이후 done: M3-1217-V(#349 CHANGES) · M1-1217-AE(#347 APPROVE · sim-flow 103 통과) · M2-1217-AP 리뷰 올림(#348 CHANGES · claim done 아직) · R0-1217-AZ 리뷰 올림(#346 APPROVE · claim done 아직 · 마지막 sim-flow 도는 중) · R0-1217-BA(#350) 아직 시작 전(R0 AZ 뒤). 머지 2: #346 squash 11041994e · #347 main 합침(head a10aad7c3 · CI 3/3) 뒤 squash 074a5e0dc. 발부 3: M1-1217-AF(#348 고침) · M2-1217-AQ(#349 고침) · M0-1217-Z(백로그 7·8·12). 남은 머지 순서: #350(BA 판정 뒤) → #348(AF 고침 · 재리뷰 뒤) → #349(AQ 고침 · 재리뷰 뒤) · 늦은 쪽 update-branch · sim-unit-floor.txt CI 실측. || 이전: 12-17 21:5x WIB 틱(14:53Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · 5허브 current 없음(14:53Z). 13:44Z 이후 done 5(60분 끊김 0): M3-1217-U → relay #346 head 0a34aef17(popover 6/6 ×3) · M0-1217-X → #347 head 107053717 · M1-1217-AD → #348 head 4022613fb · M2-1217-AO → #349 head 42c26966a · M0-1217-Y → #350 head e72edd13b — 다섯 PR CI 3/3 초록 · main 과 충돌 없음(서로는 sim-unit-floor.txt 등 겹침 → 늦게 머지되는 쪽 main 맞춤 · floor 는 CI 실측). 리뷰 발부 5(만든 허브 아닌 허브 · 범용 5항): R0-1217-AZ(#346 두 번째 판정) · R0-1217-BA(#350 · AZ 뒤) · M1-1217-AE(#347) · M2-1217-AP(#348) · M3-1217-V(#349). 머지 0(APPROVE 없음). 새 구현 발부 0(7·8·12 = #346 머지 뒤 · 9·10·11 = #348·#349 머지 뒤 · 6 = Kyu 결정). M0 = 빔.\n\n12-17 21:0x WIB 틱(14:08Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · ci-health 13:57Z(살아 있음) · current = M1-1217-AD · M2-1217-AO(13:44Z 시작 · 상한 14:44Z) · M0-1217-X · M3-1217-U(13:50Z 시작 · 상한 14:50Z). 13:44Z 이후 done 0 → 착지 0 · 리뷰 발부 0 · 머지 0. #346 head 0a34aef17(13:50:59Z · M3-1217-T 몫 중간 push 2커밋 · U 착지 전). 60분 넘긴 허브 없음. 새 발부 0(M0~M3 모두 진행 중 · M0 큐 Y 대기 · 백로그 6 Kyu 결정 · 7·8·12 #346 머지 대기 · 9·10·11 AD·AO 머지 대기). R0 = 빔(착지 리뷰 대기용).\n\n12-17 20:5x WIB 틱(13:55Z · Kyu '2시간 설계심 사용성' 자동 틱 재개 · 끝 22:45 WIB 무렵) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · current = M1-1217-AD · M2-1217-AO(13:44Z 시작). 12:46Z 이후 done 1 = M0-1217-PBB(시험 말풍선 · 결함 아님) · M3-1217-T 13:03Z 60분 끊김(blocked · #346 새 커밋 0). storeport #613 머지(squash 89901d9 · heavy-mac-pos/cd 초록 · commerce-core 배포 success 13:46:58Z) → K-1217-01 ③ Display busy · H-1217-18 닫음. 발부 3: M3-1217-U(#346 다시) · M0-1217-X(시험 말풍선 → _test/) · M0-1217-Y(머리줄 안내 짧게). 백로그 docs/plans/sim-usability-backlog-20261217.md(H-1217-25). R0 = 빔(착지 리뷰 대기용).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
     "at": "2026-12-17T21:45:00.000Z"
   },
@@ -11,11 +11,11 @@
       "title": "설계심 범용화 U1~U14(다른 앱 붙이기 · 진단 docs/plans/sim-generalization-diagnosis-20261217.md)",
       "hub": "m0",
       "order": 1,
-      "waiting_for": "(04:5x) **U9 머지**(relay #352 · a097a887a) → U10 · U11 발부 가능(빈 허브 M1 · M2) · U3 = M0-1217-AA 진행 중 → U4~U6 · 이전: (12-18 04:07 WIB) Kyu U2 승인 '권고대로'(Q1~Q8 권장안 · Q5 todoboss 리포 접근 허락) → relay #335 머지 7bd78ca36 · **U3 = M0-1217-AA** · **U9 = M2-1217-AR** 발부(나란히) · 다음 = U3 머지 뒤 U4 · U5 · U6 / U9 뒤 U10 · U11 · 이전: U1 = **M0-1217-PB** 발부(채널 앱별 분리 · M0 큐 PA 뒤 · E(M0-1217-PA) 머지 뒤 가지) · U2 = **M2-1217-AF** 발부(어댑터 계약 v3 계획서 · 코드 없음 · M2 큐 AE 뒤 · Kyu 승인 뒤 U3~) · 나머지 대기. 순서(Kyu 12:32 승인): 2단계 C·D·E·F → U1·U2 → G(+G') → U3 → U4·U5·U6 → U7 → U8(두 번째 앱 시범 Todoboss web-admin) → U9 → U10·U11 → U12 → U13 → U14 · U5 에 사이드바 자동 닫힘 기준(레인 수·폭 합) 코드 포함 · Todoboss 모바일 = 웹 내보내기 스택 조건(순수 네이티브 = Maestro 후순위) · (14:05) U1 = M0-1217-PB 착지 → relay **#334 draft**(head 25b44270f · 앱 이름표 · 앱별 자리 스위치 꺼 둠 · 이관 스크립트 사본 117개 시험 · E 머지 뒤 오케가 rebase(floor = 두 쪽 합) → draft 해제 → 리뷰 M0 아닌 허브) · U2 = M2-1217-AF 착지 → relay **#335**(계획서 + 스키마 초안 · 견본 6개 6/6 · 코드 0) → **Kyu 승인 요청 kyu_todo K-1217-21**(Q1~Q8 · 오케 권장안 있음) · (15:2x) E 머지 → 오케가 #334 main 맞춤(c45c0753d · floor 385 7cfb13c13) · draft 해제 → **M2-1217-AJB** 리뷰(M2 큐 맨 앞) · U3~ 는 Kyu U2(#335) 답 뒤 · (16:2x) **U1 = relay #334 머지**(M2-1217-AJB APPROVE blocker 0 nit 6 · 오케 main 합침 · floor 434 CI 실측 · squash 19d26b637) → K-1217-24 지금 가능 · nit 2·4·5 = **M0-1217-S**(M0 큐 · 서버/감시 장치 readIntake 같은 규칙 · 새 자리 시험 · 옛 자리 app 거름) · nit 3·6 이연(U3 몫 · 실채널 이관은 U3 뒤) · U3~ 는 Kyu U2(#335) 답 뒤 · (12-18 04:4x) U3 M0-1217-AA 진행 중(#353 열림 · 착지 전) · U9 M2-1217-AR 착지 → #352 → R0-1217-BD 리뷰 · U4~U6 = U3 머지 뒤 · U10 · U11 = U9 머지 뒤",
+      "waiting_for": "(12-18 05:1x) U3 착지 relay #353 → **M1-1218-A** 리뷰 → 머지 뒤 U4~U6 · **U10 = M3-1218-A** · **U11 = M2-1218-A** 발부 · 이전: (04:5x) **U9 머지**(relay #352 · a097a887a) → U10 · U11 발부 가능(빈 허브 M1 · M2) · U3 = M0-1217-AA 진행 중 → U4~U6 · 이전: (12-18 04:07 WIB) Kyu U2 승인 '권고대로'(Q1~Q8 권장안 · Q5 todoboss 리포 접근 허락) → relay #335 머지 7bd78ca36 · **U3 = M0-1217-AA** · **U9 = M2-1217-AR** 발부(나란히) · 다음 = U3 머지 뒤 U4 · U5 · U6 / U9 뒤 U10 · U11 · 이전: U1 = **M0-1217-PB** 발부(채널 앱별 분리 · M0 큐 PA 뒤 · E(M0-1217-PA) 머지 뒤 가지) · U2 = **M2-1217-AF** 발부(어댑터 계약 v3 계획서 · 코드 없음 · M2 큐 AE 뒤 · Kyu 승인 뒤 U3~) · 나머지 대기. 순서(Kyu 12:32 승인): 2단계 C·D·E·F → U1·U2 → G(+G') → U3 → U4·U5·U6 → U7 → U8(두 번째 앱 시범 Todoboss web-admin) → U9 → U10·U11 → U12 → U13 → U14 · U5 에 사이드바 자동 닫힘 기준(레인 수·폭 합) 코드 포함 · Todoboss 모바일 = 웹 내보내기 스택 조건(순수 네이티브 = Maestro 후순위) · (14:05) U1 = M0-1217-PB 착지 → relay **#334 draft**(head 25b44270f · 앱 이름표 · 앱별 자리 스위치 꺼 둠 · 이관 스크립트 사본 117개 시험 · E 머지 뒤 오케가 rebase(floor = 두 쪽 합) → draft 해제 → 리뷰 M0 아닌 허브) · U2 = M2-1217-AF 착지 → relay **#335**(계획서 + 스키마 초안 · 견본 6개 6/6 · 코드 0) → **Kyu 승인 요청 kyu_todo K-1217-21**(Q1~Q8 · 오케 권장안 있음) · (15:2x) E 머지 → 오케가 #334 main 맞춤(c45c0753d · floor 385 7cfb13c13) · draft 해제 → **M2-1217-AJB** 리뷰(M2 큐 맨 앞) · U3~ 는 Kyu U2(#335) 답 뒤 · (16:2x) **U1 = relay #334 머지**(M2-1217-AJB APPROVE blocker 0 nit 6 · 오케 main 합침 · floor 434 CI 실측 · squash 19d26b637) → K-1217-24 지금 가능 · nit 2·4·5 = **M0-1217-S**(M0 큐 · 서버/감시 장치 readIntake 같은 규칙 · 새 자리 시험 · 옛 자리 app 거름) · nit 3·6 이연(U3 몫 · 실채널 이관은 U3 뒤) · U3~ 는 Kyu U2(#335) 답 뒤 · (12-18 04:4x) U3 M0-1217-AA 진행 중(#353 열림 · 착지 전) · U9 M2-1217-AR 착지 → #352 → R0-1217-BD 리뷰 · U4~U6 = U3 머지 뒤 · U10 · U11 = U9 머지 뒤",
       "req_ids": [],
       "kyu_quote": "응 다른 앱들도 설계심에서 쓸수 있도록 범용적으로 설계해야해 체크해줘 특히 앞으로 careagent, wing, 그리고 todoboss앱 까지도 다 붙일거야",
       "wait_kind": "task",
-      "after": "M0-1217-AA(U3)",
+      "after": "M1-1218-A(U3 리뷰) · M2-1218-A(U11) · M3-1218-A(U10)",
       "origin": "kyu",
       "resolves_when": [
         "manual"
@@ -343,7 +343,7 @@
       "title": "relay 설계심 화면 시험(103개) PR 마다 자동 — Mac relay 용 self-hosted 러너 (B) + 막는 설정 5가지(Kyu 12-18 06:07 JST '3. 권고대로' · 이전 K-1217-23)",
       "hub": "m3",
       "order": 2,
-      "waiting_for": "M3-1217-X(워크플로 sim-e2e.yml · 설치 스크립트 · 가드 점검 · docs/sim-e2e-runner.md · PR 까지만 · 실제 등록 금지) 착지 → 리뷰(M3 아닌 쉬는 허브) → 머지 → Kyu 단계 K-1218-01(전용 macOS 사용자 · Actions 외부 기여자 승인 설정 확인 · 등록 · 서비스 켜기) → 변수 SIM_E2E_ENABLED=1 로 켬",
+      "waiting_for": "(05:1x) M3-1217-X 착지 relay #354(꺼 둔 채) → **R0-1218-A** 보안 리뷰 → 머지 → Kyu K-1218-01 · 이전: M3-1217-X(워크플로 sim-e2e.yml · 설치 스크립트 · 가드 점검 · docs/sim-e2e-runner.md · PR 까지만 · 실제 등록 금지) 착지 → 리뷰(M3 아닌 쉬는 허브) → 머지 → Kyu 단계 K-1218-01(전용 macOS 사용자 · Actions 외부 기여자 승인 설정 확인 · 등록 · 서비스 켜기) → 변수 SIM_E2E_ENABLED=1 로 켬",
       "resolves_when": [
         "manual"
       ]
@@ -2737,6 +2737,46 @@
       "kind": "close",
       "kyu_quote": "",
       "origin": "review"
+    },
+    {
+      "at": "2026-12-17T22:12:00.000Z",
+      "hub": "m1",
+      "item": "M1-1218-A 발부 — 설계심 #353 U3 리뷰",
+      "from": "대기",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T22:12:00.000Z",
+      "hub": "r0",
+      "item": "R0-1218-A 발부 — 설계심 #354 러너 보안 리뷰",
+      "from": "대기",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T22:12:00.000Z",
+      "hub": "m2",
+      "item": "M2-1218-A 발부 — 설계심 U11 이벤트 레인",
+      "from": "대기",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "kyu"
+    },
+    {
+      "at": "2026-12-17T22:12:00.000Z",
+      "hub": "m3",
+      "item": "M3-1218-A 발부 — 설계심 U10 가짜 WhatsApp 통로",
+      "from": "대기",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "kyu"
     }
   ],
   "kyu_todo": [
