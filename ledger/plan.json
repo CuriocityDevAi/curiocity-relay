@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T10:50:00.000Z",
+  "updated_at": "2026-12-17T11:25:00.000Z",
   "basis": {
-    "text": "12-17 17:3x WIB 틱(10:4xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false(10:39Z). 10:12Z 이후 done 3(60분 넘긴 허브 없음): M0-1217-U = relay #341 APPROVE(blocker 0 nit 4 · 범용 5항 통과 3/해당 없음 2) → **#341 머지**(squash 110c7c50b · floor 안 건드림 · CI 3/3) · R0-1217-AV = relay #343 APPROVE(blocker 0 nit 4) → **#343 머지**(squash 375a22894 · tower v1.57) · M2-1217-AN → relay **#344**(head 1bb0a306c · 가림 판정 · 레인 경로 시험 모든 레인 · CI 3/3) → **R0-1217-AW** 리뷰(설계심 · 범용 5항). 손님 화면 2 사슬: **fork #368 머지**(squash b1c379e · 필수 체크 통과) → fork #366 master 다시 맞춤(update-branch · 옛 head 3273c20) → fork e2e 초록 대기(iMac · fork 체크 403 이라 머지 시도로 확인) · storeport #609 체크 전부 초록 · clean. M1-1217-AC done → relay **#345**(head 373da7960) → **M0-1217-V** 리뷰(범용 5항). 진행 중 M3-1217-S(10:19Z~ · 상한 11:19Z) · R0-1217-AW · M0-1217-V. M1 · M2 비움(Kyu 결정 대기 · 사용자 체감 결함 없음 — 쌓기 금지). Kyu U2(#335) · K-1217-23 답 대기 — U3~ · 러너 등록 발부 금지.",
+    "text": "12-17 18:2x WIB 틱(11:2xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false(11:19Z) · 5허브 current 없음. 10:4xZ 이후 done 3(60분 넘긴 허브 없음): R0-1217-AW = relay #344 APPROVE(blocker 0 nit 5) → main 합침(update-branch 846e05fbb · CI 3/3) → **#344 머지**(squash e3a8368d0) · M0-1217-V = relay #345 APPROVE(blocker 0 nit 2) → main 합침(4818cfbfe · CI 3/3) → **#345 머지**(squash 09ba87aef) · floor 466 안 건드림(두 PR 모두 e2e · serve.mjs 만) · M3-1217-S → relay **#346**(head 3f7b4f834 · 말풍선 창 자리) → **R0-1217-AX** 리뷰(#325 nit 4·5 겹침 판정 포함). 손님 화면 2 사슬 끝: **fork #366 MCP 머지**(squash b3ad5a9 · clean) → **storeport #609 머지**(squash 129a530 · 체크 전부 초록) → commerce-core Railway success 11:23Z → kyu_todo **K-1217-25** 손님 화면 2 실기 → H-1217-18 = **M0-1217-W** 발부. Kyu U2(#335) · K-1217-23 답 대기 — U3~ · 러너 등록 발부 금지.",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T15:45:00+07:00"
+    "at": "2026-12-17T11:25:00.000Z"
   },
   "held": [
     {
@@ -41,7 +41,7 @@
       "title": "손님 화면 1·2 — 결제 전 입력 중 화면 지키기 + 결제 전 Reset · 꺼진 손님 화면 30초 뒤 결제 버튼 풀기(m3/M3-1214-H-report.md 고칠 계획 2·3·4)",
       "hub": "m0",
       "order": 1,
-      "waiting_for": "손님 화면 1 = storeport #602 머지됨(65434d9) → Kyu 실기(kyu_todo · 지금 가능) · 손님 화면 2 = **M0-1217-J 착지**(04:53Z · storeport **#609** head 44cd625 + POS fork **#366** head db2af49 · main 빨강 2 → 가지 0) → **R0-1217-AG** 리뷰(11:51 발부 · R0 큐 AF 뒤) → 두 PR 머지 → 개발 서버 배포 확인 → Kyu 실기(iPad 와이파이 끄고 30초) · (12:12) R0-1217-AG 05:05Z 시작(상한 06:05Z) · #609 heavy-mac 2개 + fork e2e 트리거는 iMac 줄 대기 · (12:45) R0-1217-AG = #609 · fork #366 둘 다 APPROVE blocker 0 nit 4(nit 3 결제 전 입력 경우 시험 · 결제 잠금 스위치 켜기 전 cd_unresponsive 예외) · fork #366 체크 sim-replay 중립 '러너 설정 필요' · #609 heavy-mac-cd · heavy-mac-pos + fork e2e 트리거가 iMac 줄 대기(04:48Z~) → 초록 뒤 두 PR 머지 → 배포 확인 → Kyu 실기 등록 + held order 3 후속을 M0 큐로(설계심 PA · PB 뒤) · (12:54) #609 heavy-mac-pos iMac 에서 도는 중(05:37Z~) · heavy-mac-cd 그 뒤 대기 → 아직 머지 못 함 · fork #366 ci-summary(04:53Z)에 e2e-cd-pos case 1 ❌ — #609 짝 트리거(05:37Z) 재실행 결과는 fork 체크를 못 읽어 미확인 · 머지 전에 확인 필요 · (13:15) #609 heavy-mac-pos 아직 도는 중(05:37Z~) · heavy-mac-cd queued · fork #366 ci-summary 04:53Z ❌ 그대로(새 결과 없음) → 머지 보류 유지 · (14:05) #609 heavy-mac-cd 여전히 queued(04:50Z~ · 129분+) — iMac heavy 한 대가 #610 옛 head b208290(CHANGES 2번째 · M1-1217-V 가 새 head 를 낼 것) heavy-mac-pos 를 06:19Z 부터 돌림 · 작업자가 그 run(49987312825) 취소를 시도했으나 auto mode 가 막음 · fork #366 e2e-cd-pos case 1 은 R0-1217-AO REQ 6 이 gh 로 확인 · 손님 화면 2 실기 안내 초안은 handoff 0절 14:05 줄 · (14:30) **#609 heavy-mac-cd · heavy-mac-pos 둘 다 초록** · R0-1217-AO REQ 6 = fork #366 **e2e-cd-pos case 1 빨강**(run 49977421746 attempt 2 · `m3-1129-c-handover` · `m3-1213-j-same-number` 2건 · `helpers/hand-over.ts:17` Hand over 해제 응답 state in_progress(기대 released) · 05:37Z #609 짝 트리거는 fork master db6d202 에서 돌았고 같은 실패 · fork master 는 12-16 22:55Z 부터 계속 빨강 = #366 만의 원인 아님) → 머지 조건(fork e2e case 1 초록) 미충족 → **머지 보류** · 원인 진단 + 고침 **M2-1217-AJ** 발부(M2 큐 AI 뒤) · (15:01) M2-1217-AJ 착지: fork e2e case 1 빨강 = storeport 45a119c(#596 · 11-29 규칙 1 · Hand over 가 진행 중이면 in_progress)에 낡은 시험 helper — 진짜 버그 아님 · #588 무관 · 고침 fork **#368**(a8ce779) → **M0-1217-R** 리뷰 → #368 머지 → #366 · #609 e2e 재실행 초록 확인 → 두 PR 머지 → 배포 → 손님 화면 2 실기 → H-1217-18 M0 큐 · fork assertions 빨강(#367 몫)은 M3-1217-Q · (15:2x) M0-1217-R = fork #368 APPROVE(blocker 0 nit 3 · e2e case 1 초록) → 머지 시도 405(필수 체크 assertions 빨강 = #367 TENDER-CARD-* 미등록) → M3-1217-Q 를 **M2-1217-AK** 로 옮김(M2 큐 AJB 뒤) → AK 머지 → #368 머지 → #366 master 맞춤 · e2e 재실행 → #609 · #366 머지 · (16:4x) M2-1217-AK 착지 → fork **#369**(head f63583a · assertions ❌ 3→0) → **M0-1217-T** 리뷰(짧게) → APPROVE 면 #369 머지 → #368 머지 → #366 master 맞춤 · e2e 재실행 → #609 · #366 머지 · (17:3x) **fork #368 머지**(b1c379e) → fork #366 update-branch(master b1c379e 위로) → fork e2e 초록 뒤 #366 + storeport #609(체크 전부 초록 · clean) 머지 → 배포 → 손님 화면 2 실기(14:05 초안) → H-1217-18 M0 큐",
+      "waiting_for": "손님 화면 1 = storeport #602 머지 → Kyu 실기 K-1217-01 · 손님 화면 2 = storeport #609 + fork #366 **머지 끝**(12-17 18:2x · 129a530 · b3ad5a9 · 배포 success 11:23Z) → Kyu 실기 K-1217-25 · 후속 = H-1217-18(M0-1217-W)",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "wait_kind": "ci",
@@ -269,11 +269,11 @@
       "title": "손님 화면 1 후속(R0-1217-AC nit 3) — ① 실제 POS 는 register 만 보내 거절이 invalid_transition 으로 끝나 B 캐셔에게 '다른 손님 입력 중' 안내가 안 뜸(서버가 phone_entry_busy 로 답하거나 POS 가 snapshot_id 를 보내게) ② lifecycle.ts '10분 TTL 안전망' 주석은 iPad 조회가 끊겼을 때만 맞음(켜져 있으면 Reset 이 푸는 길) ③ 거절 뒤 풀리는 경우 y1~y5 를 m0-1217-i 시험으로",
       "hub": "m0",
       "order": 3,
-      "waiting_for": "(12-17 17:1x) 남은 사슬: fork #369 머지(af58b20) 끝 → fork #368 update-branch(head 75b7c47) · 필수 체크 4개 iMac 줄 대기 → #368 머지 → fork #366 master 다시 맞춤 · e2e-cd-pos case 1 초록 확인(fork 체크는 오케 403 → 못 읽으면 쉬는 허브에 gh pr checks 366) → storeport #609 + fork #366 머지 → commerce-core 배포 확인 → K 손님 화면 2 실기(handoff 14:05 초안) → 이 항목 M0 큐. M0-1217-J(손님 화면 2) 착지 → storeport #609 · fork #366 리뷰(R0-1217-AG) → 머지 뒤 발부 — 같은 service.ts · POS 결제 화면이라 순차",
+      "waiting_for": "(12-17 18:2x) 앞선 조건 풀림 — fork #366 머지(b3ad5a9) · storeport #609 머지(129a530) · commerce-core 배포 success 11:23Z · K-1217-25 실기 등록 → **M0-1217-W** 발부(M0 큐 · 서버 phone_entry_busy 응답 · lifecycle 주석 · y1~y5 시험) → 착지 → 리뷰(M0 아닌 허브) → 머지",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "wait_kind": "task",
-      "after": "M0-1217-J",
+      "after": "M0-1217-W",
       "origin": "review",
       "resolves_when": [
         "manual"
@@ -320,6 +320,21 @@
       "wait_kind": "task",
       "after": "M2-1217-AL",
       "origin": "oke",
+      "resolves_when": [
+        "manual"
+      ]
+    },
+    {
+      "id": "H-1217-22",
+      "title": "설계심 말풍선 창 자리 — 고른 대상 옆 다른 대상을 덜 가리는 쪽에 뜨게(relay #346 · M3-1217-S · #340 nit 1)",
+      "hub": "r0",
+      "order": 1,
+      "waiting_for": "M3-1217-S 착지(11:00Z · relay #346 head 3f7b4f834 · 새 e2e 4/4 ×3 · sim-flow 103 · 바닥 466 그대로) → **R0-1217-AX** 리뷰(범용 5항 · #325 nit 4·5 겹침 판정 — 겹치면 의견만 받고 머지는 Kyu K-1217-03 실기 뒤) → 머지 → K-1217-03 에 '창 띄운 채 옆 카드 Shift+클릭 → 대상 2개' 덧붙임",
+      "req_ids": [],
+      "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
+      "wait_kind": "task",
+      "after": "R0-1217-AX",
+      "origin": "review",
       "resolves_when": [
         "manual"
       ]
@@ -2616,6 +2631,19 @@
       "what": "storeport #602 머지됨(12-17 10:50 WIB · 65434d9). 손님 A 가 결제 전에 손님 화면(MEROS Customer iPad)에서 전화번호를 넣는 중에, 캐셔가 POS(iPad)에서 다른 손님 B 의 장바구니로 결제 화면에 가거나 B 주문에서 Ask phone(번호 입력 시작)을 눌러도 손님 화면은 A 의 번호 키패드에 그대로 남아야 한다. 전에는 화면이 B 로 넘어가 A 가 넣던 번호가 B 주문에 붙을 수 있었다. 그동안 B 의 결제 버튼은 잠기고 옆에 Reset 이 보인다. 주의: 리뷰 결과 지금 POS 는 B 에서 Ask phone 을 눌렀을 때 '다른 손님 입력 중' 안내 문구를 못 띄울 수 있다(서버가 다른 이름의 거절을 돌려줌 · 다음 PR 에서 고침) — 안내 없이 아무 일도 안 일어나는 것도 이번엔 정상",
       "status": "지금 가능 — 개발 서버 배포 확인(storeport main 65434d9 · commerce-core Railway success 12-17 10:51 WIB)",
       "how": "iPad 2대(POS · 손님 화면) 페어링 상태에서: ① POS 카트 #1(손님 A)에 상품 담기 → 손님 화면에 번호 입력 화면이 뜨면 손님 화면에서 번호를 몇 자리만 넣고 멈춘다(OK 누르지 않기) ② POS 에서 카트 #2(손님 B)를 열어 상품 담고 Checkout(결제 화면)으로 간다 → 손님 화면이 A 키패드(넣던 숫자 그대로)에 남아 있고, B 의 결제 버튼이 잠겨 있고 옆에 Reset 이 보이면 정상 · 손님 화면이 B 로 넘어가거나 숫자가 지워지면 비정상 ③ B 주문에서 Ask phone 을 누른다 → 손님 화면이 그대로 A 키패드면 정상('Display busy / Other order … entering' 안내가 뜨거나 아무 안내 없이 그대로인 것 둘 다 정상) · 손님 화면이 B 키패드로 바뀌면 비정상 ④ 카트 #1 로 돌아가 A 를 결제한다 → 손님 화면이 여전히 A 키패드(넣던 숫자 그대로)면 정상 · B 로 넘어가면 비정상 ⑤ 손님 화면에서 A 번호를 마저 넣고 OK(또는 Skip) → 손님 화면이 B 로 넘어가고 B 결제 버튼이 풀리면 정상 ⑥ (따로 한 번) ①~② 상태에서 B 결제 버튼 옆 Reset 을 누르면 A 가 넣던 숫자가 지워지고 B 결제 버튼이 바로 풀리면 정상. 참고: 손님 화면 iPad 가 켜져 있으면 A 입력은 시간이 지나도 저절로 끝나지 않는다 — 푸는 길은 손님의 OK · Skip 또는 캐셔의 Reset. 비정상이면 몇 번째 단계에서 어떻게 보였는지 오케에게",
+      "req_ids": [],
+      "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
+      "resolves_when": [
+        "manual"
+      ]
+    },
+    {
+      "id": "K-1217-25",
+      "kind": "실기",
+      "title": "손님 화면 2 — 손님 화면 iPad 가 꺼지거나 끊기면 30초 뒤 다음 손님 결제가 풀리는지(storeport #609 · POS fork #366 머지됨)",
+      "what": "storeport #609(squash 129a530) · POS fork #366(squash b3ad5a9) 12-17 18:2x WIB 머지. 손님 A 가 손님 화면(MEROS Customer iPad)에서 번호를 넣는 중에 그 iPad 가 꺼지거나 와이파이가 끊기면, 전에는 POS(캐셔 iPad)의 다음 주문 결제 버튼이 계속 잠겨 가게가 멈췄다(Reset 을 눌러야 풀림). 이제 서버가 손님 화면의 조회만 '살아 있음'으로 세어 30초 조용하면 다음 주문 결제 버튼만 풀고 POS 결제 화면에 'Customer display not responding' 을 띄운다. 앞 손님 번호 입력은 닫지 않는다(Kyu 12-14 결정 '가').",
+      "status": "서버 배포됨(commerce-core Railway success 12-17 18:23 WIB) · POS 앱이 fork master b3ad5a9 이상이어야 문구 · 버튼 풀림이 보임 — POS 앱이 개발 iPad 에 어떻게 새로 깔리는지 오케 확인 전이면 POS 앱을 최신으로 다시 연 뒤",
+      "how": "① POS iPad 와 손님 화면 iPad 를 평소처럼 연결(POS 앱은 최신으로 다시 열기) ② POS 에서 주문 A 결제 화면 → Ask phone 으로 손님 화면에 번호 키패드 띄움(번호는 넣지 않음) ③ POS 에서 새 주문 B 를 담아 결제 화면으로 가면 결제 버튼이 잠겨 있음(정상) ④ 손님 화면 iPad 설정에서 와이파이 끄고 30초 넘게 기다림 → POS 주문 B 결제 버튼이 풀리고 'Customer display not responding' 이 보이면 정상 ⑤ 손님 화면 와이파이를 다시 켜면 그 문구가 사라지고 B 결제 버튼이 다시 잠기면 정상 ⑥ 와이파이를 켠 채로는 30초가 지나도 B 가 계속 잠겨 있어야 정상. 비정상: 와이파이를 끄고 1분이 지나도 B 가 잠겨 있음 · 켜져 있는데 30초 뒤 풀림 · A 가 넣던 번호가 B 에 붙음 · 'Customer display not responding' 이 안 보임(POS 앱이 옛 것일 수 있음 — 오케에게)",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "resolves_when": [
