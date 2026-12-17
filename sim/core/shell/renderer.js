@@ -991,6 +991,116 @@ function placeBubbles(groups, appId, allSteps, bubbles) {
   return out;
 }
 
+// ─────────────────── 타임라인 선택 (M2-1217-AE · 설계심 2단계 C) ───────────────────
+// 박스 머리 Shift+클릭 = 화면 단위 대상 · 칩 Shift+클릭 = 액션 단위 대상 · Shift+드래그 = 사각형 안 박스·칩 모두.
+// 대상 모양은 계획서 4(a) 그대로 — tl-screen {kind,app,screen_id,steps} · tl-action {kind,app,screen_id,step,action_id,testid}.
+// 앱 화면(iframe) 대상과 같은 state.sel 에 섞인다. 화면에서 고른 표시는 data-tl-sel · 자리 찾기는 data-tl-key.
+function tlKey(t) {
+  if (t?.kind === 'tl-screen') return 's:' + t.app + ':' + t.screen_id + ':' + (t.steps ?? []).join(',');
+  if (t?.kind === 'tl-action') return 'a:' + t.app + ':' + t.step;
+  return null;
+}
+const tlSelected = (t) => state.sel.some((x) => tlKey(x) === tlKey(t));
+function tlScreenTarget(app, grp) {
+  return { kind: 'tl-screen', app, screen_id: grp.screenId, steps: grp.steps.map((s) => s.n) };
+}
+function tlActionTarget(app, screenId, step, screens) {
+  return {
+    kind: 'tl-action', app, screen_id: screenId, step: step.n,
+    action_id: findActionForStep(screens, step)?.action.id ?? null, testid: step.testid ?? null,
+    name: buttonLabelForStep(screens, step) || undefined,
+  };
+}
+// add = 사각형(더하기만) · 아니면 토글(다시 Shift+클릭 = 빼기).
+function toggleTimelineTargets(targets, add = false) {
+  for (const t of targets) {
+    const i = state.sel.findIndex((x) => tlKey(x) === tlKey(t));
+    if (i < 0) state.sel.push(t);
+    else if (!add) state.sel.splice(i, 1);
+  }
+  render();
+}
+function tlTargetOf(el) {
+  try { return JSON.parse(el.dataset.tlTarget); } catch (_) { return null; }
+}
+// 사각형 겹침 — 두 사각형이 조금이라도 겹치면 참.
+function rectsOverlap(a, b) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+// 사각형 안 박스 머리 · 칩 (rows = .timeline-rows) — 박스 머리는 화면 단위, 칩은 액션 단위.
+function timelineTargetsInRect(root, rect) {
+  return [...root.querySelectorAll('[data-tl-target]')]
+    .filter((el) => rectsOverlap(rect, el.getBoundingClientRect()))
+    .map(tlTargetOf).filter(Boolean);
+}
+// Shift+클릭 처리 — Shift 없는 클릭은 지금 동작 그대로 (아무것도 안 함).
+let _tlSuppressClick = false;
+function onTimelineShiftClick(e) {
+  if (!e.shiftKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (_tlSuppressClick) { _tlSuppressClick = false; return; } // 방금 끈 사각형의 끝 클릭
+  const t = tlTargetOf(e.currentTarget);
+  if (t) toggleTimelineTargets([t]);
+}
+// Shift+드래그 사각형 — 타임라인 rows 위에서만 시작한다 (앱 화면 안 드래그는 bridge 몫 · 다른 문서).
+const TL_DRAG_MIN = 4;
+function onTimelinePointerDown(e) {
+  if (!e.shiftKey || e.button !== 0) return;
+  e.preventDefault(); // Shift+클릭이 글자를 긁어 고르지 않게
+  const root = e.currentTarget;
+  const x0 = e.clientX, y0 = e.clientY;
+  let box = null;
+  const rectOf = (m) => ({ left: Math.min(x0, m.clientX), top: Math.min(y0, m.clientY), right: Math.max(x0, m.clientX), bottom: Math.max(y0, m.clientY) });
+  const move = (m) => {
+    const r = rectOf(m);
+    if (!box && r.right - r.left < TL_DRAG_MIN && r.bottom - r.top < TL_DRAG_MIN) return;
+    if (!box) { box = h('div', { class: 'tl-sel-rect', 'data-testid-tl-sel-rect': '1' }); document.body.appendChild(box); }
+    Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: (r.right - r.left) + 'px', height: (r.bottom - r.top) + 'px' });
+  };
+  const up = (m) => {
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('pointerup', up, true);
+    if (!box) return;
+    box.remove();
+    _tlSuppressClick = true;
+    setTimeout(() => { _tlSuppressClick = false; }, 0); // 끝 클릭이 안 오는 경우(다른 요소에서 놓음)
+    const live = document.querySelector('.timeline-rows') ?? root;
+    const hits = timelineTargetsInRect(live, rectOf(m));
+    if (hits.length) toggleTimelineTargets(hits, true);
+  };
+  document.addEventListener('pointermove', move, true);
+  document.addEventListener('pointerup', up, true);
+}
+// 박스 머리 💬N — 그 화면에 달린 말풍선 (그 screen_id 대상 + 그 화면 단계 칩 · 같은 말풍선은 한 번만).
+function boxBubbleCount(appId, grp, bubbles) {
+  const ns = new Set(grp.steps.map((s) => s.n));
+  const mine = new Set(grp.bubbles);
+  for (const b of bubbles) {
+    if (ns.has(b.step) && (!b.screen_id || b.screen_id === grp.screenId) && ((b.targets ?? [])[0]?.app ?? appId) === appId) mine.add(b);
+    for (const t of b.targets ?? []) {
+      if (t?.app !== appId) continue;
+      if (t.kind === 'tl-screen' && t.screen_id === grp.screenId && (t.steps ?? []).some((n) => ns.has(n))) mine.add(b);
+      if (t.kind === 'tl-action' && ns.has(t.step)) mine.add(b);
+    }
+  }
+  return mine.size;
+}
+// 힌트 줄 — 타임라인 대상을 골랐을 때만.
+function renderTimelineSelHint() {
+  const n = state.sel.length;
+  if (!state.sel.some((t) => tlKey(t))) return null;
+  return h('div', { class: 'tl-sel-hint', 'data-testid-tl-sel-hint': String(n) }, n + '개 고름 · Shift+클릭 더 고르기 · Enter=말풍선 · Esc=해제');
+}
+// Enter = 말풍선 칸으로 (입력칸 밖 · 타임라인 대상을 골랐을 때만 · 승인/보내기 대기 중이면 그쪽이 먼저).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || state.armed) return;
+  if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable) return;
+  if (!state.sel.some((t) => tlKey(t))) return;
+  const input = document.getElementById('draft-popover');
+  if (input) { e.preventDefault(); input.focus(); }
+});
+
 function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic, evidence) {
   const lbl = app.label || app.id;
   const otherApps = lanes.map((a) => a.id).filter((id) => id !== app.id);
@@ -1032,8 +1142,13 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
         const btnText = (it.group?.name || '숫자 키') + ' (' + ns.length + '자리)';
         const hasBubRow = it.steps.some(bubbledHere);
         // data-testid-timeline-chip-batch: 기존 테스트 호환 (chip 기반 → box 기반 전환 후 연속성 보장).
+        const tlAct = tlActionTarget(app.id, grp.screenId, it.steps[0], screens);
         return h('div', {
           class: 'tl-box-step tl-box-step-numpad' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
+          'data-tl-target': JSON.stringify(tlAct),
+          'data-tl-key': tlKey(tlAct),
+          'data-tl-sel': tlSelected(tlAct) ? '1' : undefined,
+          onClick: onTimelineShiftClick,
           'data-testid-tl-step': app.id + ':' + rng,
           'data-testid-timeline-chip-batch': app.id + ':' + ns.join(','),
           'data-step-range': rng,
@@ -1052,8 +1167,13 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
       const s = it.step;
       const btnLabel = buttonLabelForStep(screens, s);
       const hasBubRow = bubbledHere(s);
+      const tlAct = tlActionTarget(app.id, grp.screenId, s, screens);
       return h('div', {
         class: 'tl-box-step' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
+        'data-tl-target': JSON.stringify(tlAct),
+        'data-tl-key': tlKey(tlAct),
+        'data-tl-sel': tlSelected(tlAct) ? '1' : undefined,
+        onClick: onTimelineShiftClick,
         'data-testid-tl-step': app.id + ':' + s.n,
         'data-testid-timeline-chip': app.id + ':' + s.n,
         'data-step-n': String(s.n),
@@ -1090,12 +1210,21 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
       if (count(kind)) headChildren.push(h('span', { class: 'tl-box-bubble-badge ' + kind, 'data-testid-tl-box-bubble': app.id + ':' + grp.screenId, 'data-kind': kind }, label + count(kind)));
     }
 
+    const boxN = boxBubbleCount(app.id, grp, bubbles);
+    if (boxN) headChildren.push(h('span', { class: 'tl-box-count', 'data-testid-tl-box-count': app.id + ':' + grp.screenId, title: '이 화면에 달린 말풍선' }, '💬' + boxN));
+    const tlScr = tlScreenTarget(app.id, grp);
+    const scrSel = tlSelected(tlScr);
     boxEls.push(h('div', {
       class: 'tl-box' + (hasBub ? ' has-bubble' : '') + (wrongN ? ' has-wrong' : '') + (historic ? ' tl-box-historic' : ''),
       'data-testid-tl-box': app.id + ':' + gi,
       'data-screen-id': grp.screenId,
+      'data-tl-sel': scrSel ? '1' : undefined,
     }, [
-      h('div', { class: 'tl-box-head' }, headChildren),
+      h('div', {
+        class: 'tl-box-head', 'data-testid-tl-box-head': app.id + ':' + gi, title: 'Shift+클릭 = 이 화면에 말풍선',
+        'data-tl-target': JSON.stringify(tlScr), 'data-tl-key': tlKey(tlScr), 'data-tl-sel': scrSel ? '1' : undefined,
+        onClick: onTimelineShiftClick,
+      }, headChildren),
       h('div', { class: 'tl-box-rows' }, rowEls.length > 0 ? rowEls : [h('div', { class: 'tl-box-step' }, [h('span', { class: 'tl-box-step-btn', title: '누르지 않고 지나간 화면이라 단계 번호가 없어요' }, '화면 표시')])]),
     ]));
 
@@ -1511,6 +1640,7 @@ function renderTimeline() {
     'data-testid-timeline-live': isPending ? undefined : '1',
     'data-testid-timeline-history': isPending ? '1' : undefined,
     'data-bubble-block': isPending ? (unsentCount > 0 ? '1' : '0') : undefined,
+    onPointerDown: onTimelinePointerDown,
   }, [
     sendStateEl,
     ...lanes.map((app) =>
@@ -1522,7 +1652,7 @@ function renderTimeline() {
     class: 'map-wrap timeline-wrap',
     'aria-label': '타임라인 · 펼침',
     'data-testid-timeline-wrap': '1',
-  }, [head, renderEndNote(), rows]);
+  }, [head, renderEndNote(), rows, renderTimelineSelHint()].filter(Boolean));
   const pathToast = renderPathToast();
   // M0-1207-P §B: 확인 패널 (open 일 때만).
   const approvalPanel = typeof renderApprovalPanel === 'function' ? renderApprovalPanel() : null;
