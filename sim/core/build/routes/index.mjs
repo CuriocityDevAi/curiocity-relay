@@ -14,8 +14,9 @@ import verdict from './verdict.mjs';
 import proposal from './proposal.mjs';
 import merge from './merge.mjs';
 import library from './library.mjs';
+import intake from './intake.mjs';
 
-const ROUTES = [...updates, ...reply, ...verdict, ...proposal, ...merge, ...library];
+const ROUTES = [...updates, ...reply, ...verdict, ...proposal, ...merge, ...library, ...intake];
 
 export function matchRoute(routes, method, urlPath) {
   for (const route of routes) {
