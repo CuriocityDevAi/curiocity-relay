@@ -21,9 +21,9 @@
  *   SIM_APP                어댑터 id (sim/apps/<SIM_APP> 로 해석; SIM_APP_DIR 보다 낮은 우선)
  *   SIM_OUT                outDir 기본: ~/curiocity-live/sim-out/<adapter-id>
  *   SIM_PORT               설계심 셸 포트 기본: 8095
- *   SIM_STOREPORT_HOST     백엔드 host 기본: config.forwards.host_default
- *   SIM_STOREPORT_PORT     백엔드 port 기본: config.forwards.port_default
- *   SIM_ADMIN_TOKEN_FILE   admin JWT 사이드카 경로. 기본: config.forwards.admin_token_file_template
+ *   <backends[].host_env>  백엔드마다 host (manifest.json v3 · 없으면 config.forwards.host_env) · 기본 host_default
+ *   <backends[].port_env>  백엔드마다 port · 기본 port_default (이름 없으면 SIM_BACKEND_<NAME>_HOST/_PORT)
+ *   <auth.token_file_env>  인증 토큰 사이드카 경로 · 기본 auth.token_file_template
  *   SIM_BOOTSTRAP_FILE     부트스트랩 사이드카. 기본: config.bootstrap.sidecar_template
  *   SIM_CHANNEL            "off" → 채널 저장 비활성 (기본: on)
  */
@@ -36,6 +36,7 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
+import { backendAddress, loadAdapterManifest, routeBackend } from '../replay/adapter-manifest.mjs';
 import { entryOf, errorBrief, maskPaths, shortPath } from '../observer/log-safe.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
 import { handleRoute } from './routes/index.mjs';
@@ -102,7 +103,6 @@ const APP_ID = CONFIG.id;
 channelSetApp(APP_ID, CONFIG.channel); // M0-1217-PB U1: 채널 자리 = <종류>/<설정 id>/ (쓰기는 SIM_CHANNEL_LAYOUT=app 일 때만)
 const LANE_IDS = Array.isArray(CONFIG.apps) ? CONFIG.apps.map((a) => a.id) : [];
 const LANE_BY_ID = Object.fromEntries((CONFIG.apps ?? []).map((a) => [a.id, a]));
-const INTERCEPT_PREFIXES = Array.isArray(CONFIG.intercept) ? CONFIG.intercept.map((s) => s.replace(/\/$/, '')) : [];
 
 // R-α5a · M0-1201-P: SIM_LANES env 로 선택된 레인만 셸이 그리도록 알려준다.
 // 미지정 = 전체 레인(앱 매니페스트의 lanes 전부).
@@ -122,17 +122,17 @@ function expandTemplate(tpl, vars) {
 // ── 포트 / 백엔드 설정 ──────────────────────────────────────────────────────
 const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
 const HOST = process.env.SIM_HOST ?? '127.0.0.1';
-const fwd = CONFIG.forwards ?? {};
-const STOREPORT_HOST = process.env[fwd.host_env ?? 'SIM_STOREPORT_HOST'] ?? fwd.host_default ?? '127.0.0.1';
-const STOREPORT_PORT = parseInt(process.env[fwd.port_env ?? 'SIM_STOREPORT_PORT'] ?? String(fwd.port_default ?? 8093));
-const ADMIN_TOKEN_FILE = process.env[fwd.admin_token_file_env ?? 'SIM_ADMIN_TOKEN_FILE']
-  ?? expandTemplate(fwd.admin_token_file_template ?? '', { HOME, port: STOREPORT_PORT });
+// M0-1217-AA (U3): 백엔드 0~N — manifest.json(v3) backends[] · 없으면 sim.config.json forwards · intercept(v2). 이름 · 포트 · 경로는 전부 선언에서.
+const ADAPTER = loadAdapterManifest(APP_DIR, CONFIG);
+const BACKENDS = ADAPTER.backends.map((b) => backendAddress(b, process.env, { HOME }));
+const PRIMARY = BACKENDS[0] ?? null; // 시계 · 재생 재료 · 대역(standin) · 부트스트랩 사이드카가 쓰는 첫 백엔드
+const PRIMARY_PORT = PRIMARY?.port;
 
 // 부트스트랩 사이드카 (매니페스트 bootstrap 블록) — 선언 없으면 주입 생략.
 const BOOTSTRAP = CONFIG.bootstrap ?? null;
 const BOOTSTRAP_FILE = BOOTSTRAP
   ? (process.env[BOOTSTRAP.sidecar_env ?? 'SIM_BOOTSTRAP_FILE']
-      ?? expandTemplate(BOOTSTRAP.sidecar_template ?? '', { HOME, port: STOREPORT_PORT }))
+      ?? expandTemplate(BOOTSTRAP.sidecar_template ?? '', { HOME, port: PRIMARY_PORT }))
   : null;
 
 const OUT_DIR = process.env.SIM_OUT
@@ -190,8 +190,10 @@ function recordProxy(entry) {
 // M3-1212-C: 외부 결제 키가 없는 시험 백엔드용 대역 — 매니페스트 standin 선언이 있을 때만 · <off_env>=off 로 끔.
 const STANDIN_DECL = CONFIG.standin && (process.env[CONFIG.standin.off_env] ?? '').trim().toLowerCase() !== 'off'
   ? CONFIG.standin : null;
-const proxyOptions = { forwardTo: `${STOREPORT_HOST}:${STOREPORT_PORT}`, adminTokenFile: ADMIN_TOKEN_FILE, onRecord: recordProxy };
-const rawProxy = createHttpProxy(proxyOptions);
+const proxyOptionsOf = (b) => ({ forwardTo: `${b.host}:${b.port}`, adminTokenFile: b.tokenFile ?? '', onRecord: recordProxy });
+const rawProxies = Object.fromEntries(BACKENDS.map((b) => [b.name, createHttpProxy(proxyOptionsOf(b))]));
+const noBackend = { forward: async ({ res }) => { if (res) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error":"no_backend"}'); } return { status: 502, body: Buffer.from('') }; } };
+const rawProxy = PRIMARY ? rawProxies[PRIMARY.name] : noBackend;
 const standinUpstream = async ({ method, path: p, headers, body = null }) => {
   const r = await rawProxy.forward({ method, path: p, query: {}, headers, body });
   let json = null;
@@ -205,12 +207,14 @@ const standin = testDb.ok ? createStandin({
   storeFile: path.join(INBOX_DIR, 'standin.json'),
   upstream: standinUpstream,
 }) : null;
-const proxy = standin ? createHttpProxy({ ...proxyOptions, transform: standin.after }) : rawProxy;
+const proxy = standin ? createHttpProxy({ ...proxyOptionsOf(PRIMARY), transform: standin.after }) : rawProxy;
+const proxies = { ...rawProxies, ...(PRIMARY ? { [PRIMARY.name]: proxy } : {}) };
 console.log(`[serve] 외부 결제 대역: ${standin ? '켜짐 (키 없을 때만 동작)' : '꺼짐'} — ${testDb.why}`);
 console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'} · 선택=${SELECTED_LANES.join(',') || '(없음)'} · 꺼짐=${OFF_LANES.join(',') || '(없음)'}`);
-console.log(`[serve] proxy → http://${STOREPORT_HOST}:${STOREPORT_PORT} · intercept=${JSON.stringify(INTERCEPT_PREFIXES)}`);
-if (ADMIN_TOKEN_FILE) {
-  console.log(`[serve] admin-token-file: ${shortPath(ADMIN_TOKEN_FILE)}${fs.existsSync(ADMIN_TOKEN_FILE) ? '' : ' (missing — /admin/* 은 401 로 떨어질 수 있음)'}`);
+console.log(`[serve] 매니페스트 ${ADAPTER.contract} · 백엔드 ${BACKENDS.length}개`);
+for (const b of BACKENDS) {
+  console.log(`[serve] proxy ${b.name} → http://${b.host}:${b.port} · intercept=${JSON.stringify(b.prefixes)}`);
+  if (b.tokenFile) console.log(`[serve] ${b.name} token-file: ${shortPath(b.tokenFile)}${fs.existsSync(b.tokenFile) ? '' : ' (missing — 인증 경로는 401 로 떨어질 수 있음)'}`);
 }
 if (BOOTSTRAP_FILE) {
   console.log(`[serve] bootstrap-file:   ${shortPath(BOOTSTRAP_FILE)}${fs.existsSync(BOOTSTRAP_FILE) ? '' : ' (missing — 앱 자체 로그인/페어링 화면으로 뜸)'}`);
@@ -1450,19 +1454,17 @@ async function handleRequest(req, res) {
   }
 
   // ── 매니페스트가 가리키는 접두는 백엔드로 포워드 ────────────────────────
-  const isForwarded = INTERCEPT_PREFIXES.some((p) =>
-    urlPath === p || urlPath.startsWith(p + '/') || urlPath.startsWith(p + '?')
-  );
-  if (isForwarded) {
+  const target = routeBackend(BACKENDS, urlPath);
+  if (target) {
     const body = await readBody(req);
-    const stood = standin ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
+    const stood = standin && target === PRIMARY ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
     if (stood) {
       recordProxy({ method, path: urlPath, query, status: stood.status, standin: true });
       res.writeHead(stood.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(stood.json));
       return;
     }
-    await proxy.forward({ method, path: urlPath, query, headers: req.headers, body, res });
+    await proxies[target.name].forward({ method, path: urlPath, query, headers: req.headers, body, res });
     return;
   }
 
