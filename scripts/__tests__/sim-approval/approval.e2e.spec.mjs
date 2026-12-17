@@ -299,7 +299,7 @@ test('말풍선 첨부: 붙여넣기 → 썸네일 → 크게 → 삭제 → 저
   const reply = await (await sent).json();
   expect(reply.ok).toBe(true);
   expect(Object.values(reply.bubble_ids)).toHaveLength(1);
-  await expect(page.getByText(/오케 작업 중/).first()).toBeVisible();
+  await expect(page.getByText(/접수 기다리는 중/).first()).toBeVisible(); // M0-1217-PA: 거짓 "오케 작업 중" 삭제 · intake 없으면 접수 기다리는 중
   await expect(page.locator('body')).not.toContainText(/예상 시간|분 뒤|약 \d+분/);
   await shot(page, 'after-sent-working');
 

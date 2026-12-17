@@ -919,26 +919,20 @@ function renderSendStateBar() {
     }, '보내는 중… ' + state.sendSentCount + '개');
   }
   if (ss === 'sent') {
-    const ackCount = state.sendSentCount > 0
-      ? [...(state.ackBubbleIds || new Set())].length
-      : 0;
-    const allAcked = state.sendSentCount > 0 && ackCount >= state.sendSentCount;
-    // M0-1207-O: UTC ISO → WIB(UTC+7) HH:MM 변환.
-    const sentAtWib = state.sendSentAt
-      ? new Date(state.sendSentAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })
-      : '';
+    // M0-1217-PA: 보낸 뒤 상태는 감시 장치의 접수 기록(intake/)만 보고 정한다 (intake.js intakeLabel 사다리).
+    //   기록이 없으면 "접수 기다리는 중" → 6분 뒤 "아직 아무도 안 봄". "작업 중"은 intake.state==='working' 일 때만.
+    const now = Date.now();
+    const lab = (typeof intakeBarLabel === 'function' ? intakeBarLabel(now) : null)
+      ?? (typeof intakeLabel === 'function' ? intakeLabel(null, state.sendSentAt, null, now) : { state: 'waiting', text: '보냄 ✓ · 접수 기다리는 중', dot: 'grey' });
     // 미보냄 말풍선이 있으면 "보내기 (N)" 으로 돌려놓는다 (보냄 ✓ 고정 금지).
     const unsent = walkRecord().bubbles.filter((b) => !b.sent && !state.sentBubbleIds?.has(b.id));
-    if (allAcked) {
-      return h('div', {
-        class: 'tl-send-bar tl-send-oked',
-        'data-testid-send-state': 'oke-confirmed',
-      }, (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + '오케 확인 ✓ ' + sentAtWib);
-    }
     return h('div', {
-      class: 'tl-send-bar tl-send-sent',
-      'data-testid-send-state': 'sent',
-    }, (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + '보냄 ✓ ' + sentAtWib + ' · 오케 작업 중');
+      class: 'tl-send-bar tl-send-intake tl-intake-' + lab.dot,
+      'data-testid-send-state': lab.state,
+    }, [
+      h('span', { class: 'intake-dot intake-' + lab.dot + (lab.pulse ? ' intake-pulse' : '') }),
+      (unsent.length > 0 ? '보내기 (' + unsent.length + ') • ' : '') + lab.text,
+    ]);
   }
   if (ss === 'failed') {
     return h('div', {

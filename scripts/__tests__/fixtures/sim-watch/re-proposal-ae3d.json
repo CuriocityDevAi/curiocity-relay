@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-16T19:54:40.285Z",
+  "app": "meros-pos-cd",
+  "screen": null,
+  "testid": [
+    {
+      "app": "pos",
+      "testid": "card-bin-input",
+      "name": "제안 2 · 입력 칸",
+      "rect": {
+        "x": 24,
+        "y": 395,
+        "w": 453.59375,
+        "h": 47
+      },
+      "text": "000000",
+      "kind": "el",
+      "label": "000000",
+      "value": "000000",
+      "view": {
+        "w": 1194,
+        "h": 834
+      },
+      "within": [
+        "card-bin-field",
+        "card-tender-panel"
+      ],
+      "css": null,
+      "proposal": {
+        "bubble": "BB-20261217-0231-5e5e",
+        "n": 2
+      }
+    }
+  ],
+  "step_id": "1",
+  "path_id": "53ca02d292",
+  "version": {},
+  "config": {
+    "lanes": [
+      "pos",
+      "cd"
+    ]
+  },
+  "trace_id": null,
+  "text": "여기 칸 모양이 이상해.",
+  "screenshot": null,
+  "chain_from_bubble_id": null,
+  "kind": "change",
+  "expected": "칸을 하나로 합쳐 줘.\n안 되면 지금처럼 버튼으로.",
+  "want_proposal": true,
+  "id": "BB-20261217-0254-ae3d"
+}

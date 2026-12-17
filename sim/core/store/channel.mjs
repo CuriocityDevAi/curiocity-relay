@@ -259,6 +259,27 @@ export function checkAcks(ids) {
   return { acked };
 }
 
+/**
+ * M0-1217-PA (설계심 2단계 E): 감시 장치가 남긴 접수 기록 intake/<id>.json · intake/_watch.json 을 읽는다.
+ * 화면은 이것만 보고 상태를 보인다 — 파일이 없으면 null (지어내지 않는다). 깨진 json 도 null (던지지 않음).
+ * 시험 모드(SIM_CHANNEL_TEST)면 intake/_test/ 를 읽는다 (channelFile 규칙 그대로).
+ * @param {string[]} ids 저장소 번호 (BB-… · FC-…)
+ * @returns {{ items: Record<string, object|null>, watch: {at:string|null, ok:boolean|null, version:string|null}|null }}
+ */
+export function readIntake(ids) {
+  const items = {};
+  for (const id of Array.isArray(ids) ? ids : []) {
+    if (typeof id !== 'string' || !SAFE_ID.test(id) || id.startsWith('_')) continue;
+    const j = readJson(channelFile('intake', id + '.json'));
+    items[id] = j && typeof j === 'object' && !Array.isArray(j) ? j : null;
+  }
+  const w = readJson(channelFile('intake', '_watch.json'));
+  const watch = w && typeof w === 'object' && !Array.isArray(w)
+    ? { at: typeof w.at === 'string' ? w.at : null, ok: typeof w.ok === 'boolean' ? w.ok : null, version: w.version == null ? null : String(w.version).slice(0, 80) }
+    : null;
+  return { items, watch };
+}
+
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tiff']);
 const PATH_SIZE_WARN = 200 * 1024; // 200 KB
 
