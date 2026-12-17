@@ -226,26 +226,33 @@ function shellControlBoxes(pop) {
 // 창 자리 후보 하나의 값 — 가리는 대상마다 '가린 몫(0~1)'을 더한다. 고른 대상에 가까운 것일수록 무겁게(다음에 고를 것은 대개 바로 옆).
 //   고른 대상 자체를 가리면 크게 깎는다 — 창은 대상 '옆'에 있어야 한다.
 const POP_SHELL_W = 10;  // 셸 단추 하나를 다 덮으면 10 — 셸 값은 ② 단계에서만 견준다(비슷함 0.5 = 단추 5%)
-function popoverSpotCost(spot, w, hgt, box, others, picked, shell = []) {
+// M0-1217-AB · 값을 [가까운 몫, 먼 몫] 둘로 나눠 돌려준다 — 고른 대상 · 바로 옆(틈 POP_NEAR_D 이내) 대상이 가까운 몫, 나머지가 먼 몫.
+//   자리 고르기는 가까운 몫 → 머리줄 영역 → 먼 몫 → 셸 단추 순으로 견준다(placePopover).
+const POP_NEAR_D = 48;
+function popoverSpotCosts(spot, w, hgt, box, others, picked, shell = []) {
   const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
   const r = { left: spot.left, top: spot.top, right: spot.left + w, bottom: spot.top + hgt };
-  let cost = 0;
+  let near = 0, far = 0;
   for (const o of others) {
     const cover = area(r, o) / ((o.right - o.left) * (o.bottom - o.top));
     if (!cover) continue;
     const holds = o.left <= box.left && o.top <= box.top && o.right >= box.right && o.bottom >= box.bottom; // 대상을 품은 바깥 상자(목록 등)
     const d = Math.max(0, o.left - box.right, box.left - o.right) + Math.max(0, o.top - box.bottom, box.top - o.bottom);
-    cost += cover * (holds ? 1 : 1 + 12 * Math.exp(-d / 30)); // 바로 옆(틈 몇 px) ≈ 13배 · 200px 넘게 떨어지면 ≈ 1배
+    const c = cover * (holds ? 1 : 1 + 12 * Math.exp(-d / 30)); // 바로 옆(틈 몇 px) ≈ 13배 · 200px 넘게 떨어지면 ≈ 1배
+    if (!holds && d <= POP_NEAR_D) near += c; else far += c;
   }
-  for (const p of picked) cost += 10 * area(r, p) / Math.max(1, (p.right - p.left) * (p.bottom - p.top));
-  for (const c of shell) cost += POP_SHELL_W * area(r, c) / Math.max(1, (c.right - c.left) * (c.bottom - c.top));
-  return cost;
+  for (const p of picked) near += 10 * area(r, p) / Math.max(1, (p.right - p.left) * (p.bottom - p.top));
+  for (const c of shell) far += POP_SHELL_W * area(r, c) / Math.max(1, (c.right - c.left) * (c.bottom - c.top));
+  return [near, far];
+}
+function popoverSpotCost(spot, w, hgt, box, others, picked, shell = []) {
+  const [near, far] = popoverSpotCosts(spot, w, hgt, box, others, picked, shell);
+  return near + far;
 }
 // M0-1217-AB · 셸 머리줄 영역 — 지도(타임라인) 칸 위에 놓인 칸들(머리 · 제안 띠 · 끝내기 권유 · 안내 줄 …)을 다 합친 상자.
 //   단추 이름을 하나하나 적지 않고 영역째 피한다 — 머리줄에 단추가 새로 생겨도(#350 '? 전체 안내' 처럼) 창이 덮지 않게.
 //   펼친 전체 안내처럼 떠 있는 자식도 들어가도록 칸 안 요소를 다 본다. 화면 밖(스크롤로 올라감)이면 없음.
 const POP_HEAD_FENCE = '[data-slot="map"]';
-const POP_HEAD_W = 6;      // 머리줄을 덮는 자리의 ① 감점 (바로 옆 대상 하나를 다 가리면 ≈13 · 먼 대상 하나 ≈1)
 const POP_HEAD_REACH = 48; // 머리줄 높이에서 시작해 이만큼 안쪽으로 내려오는 셸 단추까지 머리줄로 친다
 function shellHeadBand() {
   const main = document.querySelector('[data-testid-sim-main]');
@@ -293,18 +300,19 @@ function placePopover(el) {
     const spots = beside.length ? beside : all;
     const picked = state.sel.map(targetBox).filter(Boolean);
     const others = pickableBoxes(), shell = shellControlBoxes(el);
-    // 단계로 고른다 — ① 고를 대상을 덜 가리는 자리(값이 비슷하면 다 남김) ①' 그중 머리줄 영역을 안 덮는 자리가 있으면 그것만(M0-1217-AB)
-    //   ② 그중 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
+    // 단계로 고른다 — ① 고른 대상 · 바로 옆 대상을 덜 가리는 자리 ①' 그중 머리줄 영역을 안 덮는 자리가 있으면 그것만(M0-1217-AB)
+    //   ①'' 그중 먼 대상을 덜 가리는 자리 ② 그중 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …). 각 단계는 '비슷하면 다 남김'.
     //   비슷함 = 가장 낮은 값 + 작은 차이 이내 — 앱 화면이 조금 달라도 자리가 판마다 튀지 않게(R0-1217-AX blocker 1).
     //   셸 단추보다 옆 대상을 먼저 지킨다: 창을 띄운 채 옆 대상을 더 고르는 것이 이 창의 할 일이다.
     const near = (c, min) => c <= min + Math.max(POP_TIE_ABS, POP_TIE_REL * min);
-    // 머리줄 영역을 덮는 자리는 ① 값에 한 몫을 더한다 — 먼 대상 몇 개를 조금 가리는 것보다는 무겁고, 바로 옆 대상을 가리는 것보다는 가볍다.
-    const pick = spots.map((s) => popoverSpotCost(s, w, hgt, box, others, picked) + (onHead(s) ? POP_HEAD_W : 0));
-    const pickMin = Math.min(...pick);
-    const good = spots.map((s, i) => near(pick[i], pickMin));
-    const clear = spots.map((s, i) => good[i] && !onHead(s));
-    const keep = clear.some(Boolean) ? clear : good;
-    const ok = spots.map((s, i) => (keep[i] ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
+    //   머리줄 영역은 바로 옆 대상보다 가볍고 먼 대상보다 무겁다 — 창을 띄운 채 옆을 더 고르는 일이 먼저 · 셸 머리줄(? 전체 안내 등)이 그다음.
+    const costs = spots.map((s) => popoverSpotCosts(s, w, hgt, box, others, picked));
+    const narrow = (alive, val) => { const min = Math.min(...alive.map((a, i) => (a ? val(i) : Infinity))); return alive.map((a, i) => a && near(val(i), min)); };
+    let alive = narrow(spots.map(() => true), (i) => costs[i][0]);
+    const clear = alive.map((a, i) => a && !onHead(spots[i]));
+    if (clear.some(Boolean)) alive = clear;
+    alive = narrow(alive, (i) => costs[i][1]);
+    const ok = spots.map((s, i) => (alive[i] ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
     const shellMin = Math.min(...ok);
     ({ left, top } = spots[ok.findIndex((c) => near(c, shellMin))]);
   }
