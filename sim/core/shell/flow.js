@@ -241,10 +241,40 @@ function popoverSpotCost(spot, w, hgt, box, others, picked, shell = []) {
   for (const c of shell) cost += POP_SHELL_W * area(r, c) / Math.max(1, (c.right - c.left) * (c.bottom - c.top));
   return cost;
 }
+// M0-1217-AB · 셸 머리줄 영역 — 지도(타임라인) 칸 위에 놓인 칸들(머리 · 제안 띠 · 끝내기 권유 · 안내 줄 …)을 다 합친 상자.
+//   단추 이름을 하나하나 적지 않고 영역째 피한다 — 머리줄에 단추가 새로 생겨도(#350 '? 전체 안내' 처럼) 창이 덮지 않게.
+//   펼친 전체 안내처럼 떠 있는 자식도 들어가도록 칸 안 요소를 다 본다. 화면 밖(스크롤로 올라감)이면 없음.
+const POP_HEAD_FENCE = '[data-slot="map"]';
+const POP_HEAD_W = 6;      // 머리줄을 덮는 자리의 ① 감점 (바로 옆 대상 하나를 다 가리면 ≈13 · 먼 대상 하나 ≈1)
+const POP_HEAD_REACH = 48; // 머리줄 높이에서 시작해 이만큼 안쪽으로 내려오는 셸 단추까지 머리줄로 친다
+function shellHeadBand() {
+  const main = document.querySelector('[data-testid-sim-main]');
+  const fence = main?.querySelector(':scope > ' + POP_HEAD_FENCE);
+  if (!main || !fence) return null;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let band = null;
+  for (const slot of main.children) {
+    if (slot === fence) break;
+    for (const el of [slot, ...slot.querySelectorAll('*')]) {
+      const b = popClip(el.getBoundingClientRect(), { left: 0, top: 0, right: vw, bottom: vh });
+      if (!b) continue;
+      band = band ? { left: Math.min(band.left, b.left), top: Math.min(band.top, b.top), right: Math.max(band.right, b.right), bottom: Math.max(band.bottom, b.bottom) } : b;
+    }
+  }
+  if (!band) return null;
+  // 머리줄은 화면 가로 한 줄 전체로 친다 — 본문 밖에 떠 있는 셸 단추(사이드바 [≡] 등)가 머리줄 높이에 걸쳐 있으면 그 아래까지 늘린다.
+  for (const c of shellControlBoxes(document.querySelector('[data-testid-bubble-popover]'))) {
+    if (c.top < band.bottom && c.bottom <= band.bottom + POP_HEAD_REACH) band.bottom = Math.max(band.bottom, c.bottom);
+  }
+  return { left: 0, top: band.top, right: vw, bottom: band.bottom };
+}
 function placePopover(el) {
   const w = el.offsetWidth, hgt = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
   const clampX = (x) => Math.max(POP_GAP, Math.min(x, vw - w - POP_GAP));
   const clampY = (y) => Math.max(POP_GAP, Math.min(y, vh - hgt - POP_GAP));
+  // 머리줄 영역(shellHeadBand)과 겹치는 자리인가 — 겹치면 그 아래로 내린 자리를 후보로 하나 더 낸다.
+  const head = shellHeadBand();
+  const onHead = (s) => !!head && s.left < head.right && s.left + w > head.left && s.top < head.bottom && s.top + hgt > head.top;
   let left, top;
   if (_popDragged) ({ left, top } = _popDragged);
   else {
@@ -254,20 +284,27 @@ function placePopover(el) {
     const sides = right + w <= vw - POP_GAP ? [right, leftSide] : [leftSide, right];
     const rows = [box.bottom + POP_GAP, box.top - POP_GAP - hgt, box.top, box.bottom - hgt];
     // 줄마다 끝에 대상 옆 그대로 화면 맨 아래 · 맨 위로 민 후보 — 바로 옆이 막혔을 때 세로로 비켜 선다(R0-1217-AX nit 2). 창은 늘 대상 옆 세로 띠에 있다.
-    const all = sides.flatMap((x) => [...rows, vh, 0].map((y) => ({ left: clampX(x), top: clampY(y) })))
-      .filter((s, i, a) => a.findIndex((o) => o.left === s.left && o.top === s.top) === i);
+    const base = sides.flatMap((x) => [...rows, vh, 0].map((y) => ({ left: clampX(x), top: clampY(y) })));
+    // 머리줄 아래로 내린 자리는 뒤에 붙인다 — 머리줄과 상관없는 화면에서는 예전 자리 순서 그대로.
+    const below = base.filter(onHead).map((s) => ({ left: s.left, top: clampY(head.bottom + POP_GAP) }));
+    const all = [...base, ...below].filter((s, i, a) => a.findIndex((o) => o.left === s.left && o.top === s.top) === i);
     // 화면 가장자리에 밀려 대상 줄(세로 띠) 위로 올라온 자리는 '옆'이 아니다 — 옆에 설 자리가 하나라도 있으면 뺀다.
     const beside = all.filter((s) => s.left >= box.right || s.left + w <= box.left);
     const spots = beside.length ? beside : all;
     const picked = state.sel.map(targetBox).filter(Boolean);
     const others = pickableBoxes(), shell = shellControlBoxes(el);
-    // 두 단계로 고른다 — ① 고를 대상을 덜 가리는 자리(값이 비슷하면 다 남김) ② 그중 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
+    // 단계로 고른다 — ① 고를 대상을 덜 가리는 자리(값이 비슷하면 다 남김) ①' 그중 머리줄 영역을 안 덮는 자리가 있으면 그것만(M0-1217-AB)
+    //   ② 그중 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
     //   비슷함 = 가장 낮은 값 + 작은 차이 이내 — 앱 화면이 조금 달라도 자리가 판마다 튀지 않게(R0-1217-AX blocker 1).
     //   셸 단추보다 옆 대상을 먼저 지킨다: 창을 띄운 채 옆 대상을 더 고르는 것이 이 창의 할 일이다.
     const near = (c, min) => c <= min + Math.max(POP_TIE_ABS, POP_TIE_REL * min);
-    const pick = spots.map((s) => popoverSpotCost(s, w, hgt, box, others, picked));
+    // 머리줄 영역을 덮는 자리는 ① 값에 한 몫을 더한다 — 먼 대상 몇 개를 조금 가리는 것보다는 무겁고, 바로 옆 대상을 가리는 것보다는 가볍다.
+    const pick = spots.map((s) => popoverSpotCost(s, w, hgt, box, others, picked) + (onHead(s) ? POP_HEAD_W : 0));
     const pickMin = Math.min(...pick);
-    const ok = spots.map((s, i) => (near(pick[i], pickMin) ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
+    const good = spots.map((s, i) => near(pick[i], pickMin));
+    const clear = spots.map((s, i) => good[i] && !onHead(s));
+    const keep = clear.some(Boolean) ? clear : good;
+    const ok = spots.map((s, i) => (keep[i] ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
     const shellMin = Math.min(...ok);
     ({ left, top } = spots[ok.findIndex((c) => near(c, shellMin))]);
   }
@@ -356,6 +393,49 @@ function dragHandle(el) {
   };
 }
 
+// M0-1217-AB · 창 접기 — [접기] 를 누르면 창이 한 줄(대상 · 쓴 글 첫 줄 · [펼치기])로 줄어 손님 화면을 거의 안 가린다.
+//   접힘 여부는 이 브라우저에 기억해 창을 다시 열 때도 그대로(설정 키 하나). 창은 떠 있는 채 · 자리 규칙은 placePopover 그대로.
+//   Enter · Space 는 keydown 에서 바로 처리 — <button> 은 Space 를 keyup 에 click 으로 바꾸므로 그 사이 다시 그리기가 돌면 눌림이 사라진다(R0-1217-BB).
+const POP_FOLDED = 'sim.bubblePopover.folded';
+function popFolded() { try { return window.localStorage.getItem(POP_FOLDED) === '1'; } catch (_) { return false; } }
+let _popFoldKeyAt = -1e9;
+function togglePopFold() {
+  try { window.localStorage.setItem(POP_FOLDED, popFolded() ? '0' : '1'); } catch (_) { /* 저장 못 해도 이번 화면만 */ }
+  render();
+  document.querySelector('[data-testid-bubble-popover-fold]')?.focus({ preventScroll: true });
+}
+function popFoldButton(folded) {
+  return h('button', {
+    type: 'button', class: 'bp-fold', 'data-testid-bubble-popover-fold': folded ? 'unfold' : 'fold', 'aria-expanded': String(!folded),
+    title: folded ? '펼치기 — 창을 원래대로' : '접기 — 창을 한 줄로 줄여 화면을 덜 가리기',
+    onKeyDown: (e) => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      _popFoldKeyAt = performance.now();
+      togglePopFold();
+    },
+    onClick: (e) => {
+      if (e.detail === 0 && performance.now() - _popFoldKeyAt < 1000) return; // 방금 keydown 으로 처리한 키보드 click
+      togglePopFold();
+    },
+  }, folded ? '펼치기' : '접기');
+}
+// 접힌 창에서도 ⌘Enter = 말풍선 달기 (글칸이 없어 app.js 의 입력칸 단축키가 안 받는다). Esc 는 app.js 가 그대로 닫는다.
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.key !== 'Enter' || !_popWasOn || !popFolded() || !state.sel.length) return;
+  const tag = e.target?.tagName || '';
+  if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+  e.preventDefault();
+  saveBubble();
+}, true);
+// 창 폭 — CSS 변수 --bubble-pop-w 가 기본값(popover.css). 설정 bubble_popover_width(px) 가 있으면 그 값.
+function popWidthOverride() {
+  const n = Number(state.config?.bubble_popover_width);
+  return Number.isFinite(n) && n >= 200 ? n + 'px' : null;
+}
+
 function renderBubblePopover(slot) {
   if (state.sel.length > 0 && capSelection()) queueMicrotask(render); // 다른 그림(타임라인 표시 등)도 담긴 대상으로 다시
   const on = state.sel.length > 0;
@@ -372,10 +452,11 @@ function renderBubblePopover(slot) {
   followPopover(on);
   if (on) guardShots();
   const crossLanes = on ? crossOriginLanes() : [];
-  const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep, !!state.failPanel, _selDropped.size, crossLanes]);
+  const folded = on && popFolded();
+  const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep, !!state.failPanel, _selDropped.size, crossLanes, folded]);
   const field = (id) => document.getElementById(id);
   if (sig === _panelSig) { // 쓰던 글자 조합이 끊기지 않게 칸을 다시 만들지 않는다
-    if (on && field('draft-popover').value !== state.draft) field('draft-popover').value = state.draft;
+    if (on && field('draft-popover') && field('draft-popover').value !== state.draft) field('draft-popover').value = state.draft;
     return;
   }
   _panelSig = sig;
@@ -387,14 +468,38 @@ function renderBubblePopover(slot) {
     slot.replaceChildren();
     return;
   }
+  const popClass = 'bubble-panel bubble-popover' + (state.failPanel ? ' above-modal' : '');
+  if (folded) {
+    const first = (state.draft.split('\n').find((l) => l.trim()) ?? '').trim();
+    const pop = h('aside', { class: popClass + ' folded', 'data-testid-bubble-popover': 'bubble-popover', 'data-folded': '1', role: 'dialog', 'aria-label': '말풍선 달기 (접힘)' }, [
+      h('div', { class: 'bp-handle bp-fold-line', 'data-testid-bubble-popover-handle': '1', title: '끌어서 옮기기' }, [
+        h('span', { class: 'bp-fold-target', 'data-testid-bubble-target': '1' }, whereOf(state.sel)),
+        h('span', { class: 'bp-fold-draft', 'data-testid-bubble-popover-first-line': '1' }, first || '(쓴 글 없음)'),
+        popFoldButton(true),
+      ]),
+    ]);
+    const wv = popWidthOverride();
+    if (wv) pop.style.setProperty('--bubble-pop-w', wv);
+    pop.querySelector('.bp-handle').addEventListener('pointerdown', dragHandle(pop));
+    slot.replaceChildren(pop);
+    placePopover(pop);
+    if (inPanel || !window.__popover_focused__) {
+      pop.querySelector('.bp-fold').focus({ preventScroll: true });
+      window.__popover_focused__ = true;
+    }
+    return;
+  }
   const last = state.sel[state.sel.length - 1];
   const grow = (by, label, key, can) => h('button', {
     class: 'bp-grow', disabled: !can, title: key, ['data-testid-bubble-' + (by > 0 ? 'wider' : 'narrower')]: '1', onClick: () => resizeSelection(by),
   }, label);
   const pop = h('aside', {
-    class: 'bubble-panel bubble-popover' + (state.failPanel ? ' above-modal' : ''), 'data-testid-bubble-popover': 'bubble-popover', role: 'dialog', 'aria-label': '말풍선 달기',
+    class: popClass, 'data-testid-bubble-popover': 'bubble-popover', role: 'dialog', 'aria-label': '말풍선 달기',
   }, [
-    h('div', { class: 'bp-title bp-handle', 'data-testid-bubble-popover-handle': '1', title: '끌어서 옮기기' }, [h('span', {}, '말풍선 달기'), h('span', { class: 'bp-grip', 'aria-hidden': 'true' }, '⠿')]),
+    h('div', { class: 'bp-title bp-handle', 'data-testid-bubble-popover-handle': '1', title: '끌어서 옮기기' }, [
+      h('span', {}, '말풍선 달기'),
+      h('span', { class: 'bp-head-tools' }, [popFoldButton(false), h('span', { class: 'bp-grip', 'aria-hidden': 'true' }, '⠿')]),
+    ]),
     typeof proposalPopoverHead === 'function' ? proposalPopoverHead(state.sel) : null, // 시안 위 말풍선 머리 (proposal.js · M0-1217-RA)
     h('div', { class: 'bp-target' }, [
       h('span', { class: 'bp-sub', 'data-testid-bubble-target': '1' }, '대상: ' + whereOf(state.sel)),
@@ -433,10 +538,14 @@ function renderBubblePopover(slot) {
       ]),
     ]),
   ]);
+  const wv = popWidthOverride();
+  if (wv) pop.style.setProperty('--bubble-pop-w', wv);
   pop.querySelector('.bp-handle').addEventListener('pointerdown', dragHandle(pop));
   slot.replaceChildren(pop);
   placePopover(pop);
-  if (typing && field(typing.id)) {
+  if (inPanel && active?.matches?.('[data-testid-bubble-popover-fold]')) {
+    pop.querySelector('.bp-fold').focus({ preventScroll: true }); // [펼치기] 를 눌러 펼친 뒤엔 [접기] 에 포커스
+  } else if (typing && field(typing.id)) {
     field(typing.id).focus({ preventScroll: true });
     field(typing.id).setSelectionRange(...typing.at);
   } else if (inPanel || !window.__popover_focused__) {
