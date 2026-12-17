@@ -252,24 +252,30 @@ function renderBubblePopover(slot) {
 // ─────────────────── 접히는 말풍선 줄 (M3-1217-I) ───────────────────
 // 단 말풍선 카드 목록은 두 화면 아래 "▸ 말풍선 N개" 로 접어 둔다 (기본 접힘 · 열림 여부는 이 브라우저에 기억).
 // 방금 말풍선을 달면 펼친다 — 접힌 채면 사라진 줄 안다.
+// 그 펼침은 이 화면에서만(_bubbleListShown) — 저장된 선택(sim.bubbleList.open)은 사용자가 줄을 누를 때만 바꾼다.
+// 예전에는 펼치면서 '1' 을 저장까지 해서, 사용자가 접어 둔 선택이 새로고침 뒤에 풀렸다 (M2-1217-AC · #325 리뷰 nit 3).
 const BUBBLE_LIST_OPEN = 'sim.bubbleList.open';
 let _bubbleListCount = null;
+let _bubbleListShown = false;
 function bubbleListOpen() { try { return window.localStorage.getItem(BUBBLE_LIST_OPEN) === '1'; } catch (_) { return false; } }
+const bubbleListVisible = () => _bubbleListShown || bubbleListOpen();
 function renderBubbleListFold(bubbles) {
   const section = renderBubbleCardSection(bubbles);
   const n = section ? bubbles.length : 0;
   const grew = _bubbleListCount != null && n > _bubbleListCount;
   _bubbleListCount = n;
-  if (!section) return null;
-  if (grew && !bubbleListOpen()) try { window.localStorage.setItem(BUBBLE_LIST_OPEN, '1'); } catch (_) {}
+  if (!section) { _bubbleListShown = false; return null; } // 줄이 사라지면(새 길) 이번 펼침도 끝
+  if (grew && !bubbleListOpen()) _bubbleListShown = true;
   // 열고 닫기는 누른 순간 바로 적는다 — toggle 이벤트는 늦게 와서, 그 사이 다시 그린 줄이 옛 값으로 열린다.
+  // 보이는 대로 뒤집는다 — 펼쳐 보인 채에서 누르면 접힌다.
   const flip = (e) => {
     e.preventDefault();
-    const open = !bubbleListOpen();
+    const open = !bubbleListVisible();
+    _bubbleListShown = false;
     try { window.localStorage.setItem(BUBBLE_LIST_OPEN, open ? '1' : '0'); } catch (_) {}
     fold.open = open;
   };
-  const fold = h('details', { class: 'bubble-fold', 'data-testid-bubble-list': String(n), ...(bubbleListOpen() ? { open: true } : {}) }, [
+  const fold = h('details', { class: 'bubble-fold', 'data-testid-bubble-list': String(n), ...(bubbleListVisible() ? { open: true } : {}) }, [
     h('summary', { class: 'bubble-fold-sum', 'data-testid-bubble-list-toggle': '1', onClick: flip }, '말풍선 ' + n + '개'),
     section,
   ]);
