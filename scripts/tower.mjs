@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록) · 1.47 M3-1207-H(자동 상태 판정 — 실기 대기 auto·집계·그룹 정렬 · f=실기 대기만 토글) · 1.48 M3-1207-M(STEP 실기 대기 표기 · 머리 손/자동 나눔 · f 화면 최근 끝난 것 먼저) · 1.49 M1-1211-I(상태 판정 1차 출처 GitHub — runner-status·ci-watch-state fetch · iMac=main ci-box heartbeat · MBP 러너 꺼짐=정상 · blocked claim ■주의(48h) · 머리 데이터 출처 줄 · 확인 불가 시 응답 없음 단정 금지) · 1.50 M1-1212-E(개편 4판 — 머리+기준 · Kyu 할 일 · 허브 큐(발부/오케 보유/미배정) · 바뀐 순서 · CI 큐 · 보관함 · 섹션 커서+상세 · ledger/plan.json · 열 고정 출력. 예전 요구 목록·주의 구역·끝난 옛 일감 줄 삭제)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록) · 1.47 M3-1207-H(자동 상태 판정 — 실기 대기 auto·집계·그룹 정렬 · f=실기 대기만 토글) · 1.48 M3-1207-M(STEP 실기 대기 표기 · 머리 손/자동 나눔 · f 화면 최근 끝난 것 먼저) · 1.49 M1-1211-I(상태 판정 1차 출처 GitHub — runner-status·ci-watch-state fetch · iMac=main ci-box heartbeat · MBP 러너 꺼짐=정상 · blocked claim ■주의(48h) · 머리 데이터 출처 줄 · 확인 불가 시 응답 없음 단정 금지) · 1.50 M1-1212-E(개편 4판 — 머리+기준 · Kyu 할 일 · 허브 큐(발부/오케 보유/미배정) · 바뀐 순서 · CI 큐 · 보관함 · 섹션 커서+상세 · ledger/plan.json · 열 고정 출력. 예전 요구 목록·주의 구역·끝난 옛 일감 줄 삭제) · 1.57 M1-1217-AB(ci-summary 워크플로·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 최근 1건 빨강 → 주의 한 줄)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,7 +39,7 @@ import {
 import { AlertNotifier } from './watch/alert-notify.mjs';
 import { pinColumns, truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
-  isMarkerJob,
+  isMarkerJob, isMarkerRecord,
   isCountableJob, isQuotaJob,
   filterFreshUnclaimed,
   buildRunnerRows,
@@ -82,7 +82,8 @@ import {
 } from './watch/gh-truth.mjs';
 
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
-const CI_WATCH_VERSION = '1.56';
+// v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
+const CI_WATCH_VERSION = '1.57';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -834,7 +835,7 @@ function computeTodayPRCount(dateStr) {
     const records = readJsonlFile(p);
     const prSet = new Set();
     for (const r of records) {
-      if (isMarkerJob(r.job, r.repo)) continue;
+      if (isMarkerRecord(r)) continue;
       const pr = String(r.pr || '');
       if (!pr || pr === '-' || pr === '0') continue;
       prSet.add(`${r.repo}:${pr}`);
@@ -865,16 +866,12 @@ function computeTodayPTCount(dateStr) {
   } catch { return 0; }
 }
 
-// W7: 오늘 잡 수 (marker·skipped·cancelled 제외 · W2 기준)
+// W7: 오늘 잡 수 (isCountableJob — marker·skipped·cancelled·neutral 제외)
 function computeTodayJobCount(dateStr) {
   const p = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
   if (!existsSync(p)) return 0;
   try {
-    return readJsonlFile(p).filter(r =>
-      !isMarkerJob(r.job, r.repo) &&
-      r.conclusion !== 'skipped' &&
-      r.conclusion !== 'cancelled',
-    ).length;
+    return readJsonlFile(p).filter(isCountableJob).length;
   } catch { return 0; }
 }
 
@@ -886,8 +883,7 @@ function buildMachineRecentStats(dateStr) {
     const records = readJsonlFile(p);
     const latest = {};
     for (const r of records) {
-      if (isMarkerJob(r.job, r.repo)) continue;
-      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      if (!isCountableJob(r)) continue;
       if (!r.completed_at) continue;
       const kind = classifyMachine(r.runner_name);
       if (kind !== 'mbp' && kind !== 'imac') continue;
@@ -913,8 +909,7 @@ export function computeCloudTodayPRStats(dateStr) {
     const prSet = new Set();
     for (const r of records) {
       if (r.runner_kind !== 'cloud') continue;
-      if (isMarkerJob(r.job, r.repo)) continue;
-      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      if (!isCountableJob(r)) continue;
       const pr = r.pr;
       if (!pr || pr === '-' || pr === 0 || pr === '0') continue;
       prSet.add(`${r.repo}:${pr}`);
@@ -996,14 +991,14 @@ export function computeMachineTodayPRStats(dateStr, machineKind) {
 
 const lastCiGhCache = new Map(); // repo → { data, fetchedAt }
 
-function readLastCiFromJsonl(dateStr) {
+export function readLastCiFromJsonl(dateStr) {
   const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
   if (!existsSync(jsonlPath)) return {};
   try {
     const records = readJsonlFile(jsonlPath);
     const byRepo = {};
     for (const r of records) {
-      if (!r.completed_at || !r.repo || isMarkerJob(r.job, r.repo)) continue;
+      if (!r.completed_at || !r.repo || isMarkerRecord(r)) continue;
       if (!byRepo[r.repo] || r.completed_at > byRepo[r.repo].completed_at) {
         byRepo[r.repo] = r;
       }
@@ -1122,6 +1117,36 @@ export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running
   return alerts;
 }
 
+// --- M1-1217-AB: 실서버 e2e 빨강 경보 ---
+
+const E2E_JOB = 'e2e · case 1 (실서버)';
+
+/** 오늘(없으면 어제) 가장 최근에 끝난 실서버 e2e 1건이 빨강이면 경보 1개. 취소·건너뜀·neutral 은 판정에서 뺀다. */
+export function computeE2eRedAlert(dateStr, nowMs = Date.now()) {
+  const yesterday = new Date(Date.parse(`${dateStr}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  for (const day of [dateStr, yesterday]) {
+    const p = join(PATHS.ciJsonl, `${day}.jsonl`);
+    if (!existsSync(p)) continue;
+    let last = null;
+    try {
+      for (const r of readJsonlFile(p)) {
+        if (r.job !== E2E_JOB || !String(r.workflow || '').startsWith('e2e-cd-pos') || !r.completed_at) continue;
+        if (['cancelled', 'skipped', 'neutral'].includes(r.conclusion)) continue;
+        if (!last || r.completed_at > last.completed_at) last = r;
+      }
+    } catch { continue; }
+    if (!last) continue;
+    if (last.conclusion !== 'failure' && last.conclusion !== 'timed_out') return [];
+    const ref = String(last.workflow).split('storeport/')[1] || '';
+    const sha = /^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : null;
+    const who = last.pr ? `#${last.pr}` : (sha || ref || 'PR 모름');
+    const ago = Math.max(0, Math.round((nowMs - Date.parse(last.completed_at)) / 60_000));
+    const msg = `실서버 e2e 빨강 · ${who} · ${ago}분 전 — 손님 화면 PR 머지 전 확인`;
+    return [{ type: 'e2e_red', msg, detail: msg }];
+  }
+  return [];
+}
+
 /**
  * status/ci/<date>.jsonl 에서 실제 검사 잡(마커 제외)만 집계
  */
@@ -1129,7 +1154,7 @@ export function readRealCloudData(dateStr, limit, limitState = 'unknown') {
   const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
   if (!existsSync(jsonlPath)) return { realCount: 0, quotaCount: 0, limit, limitState, totalMin: 0, last3: [] };
 
-  // isCountableJob: 마커·skipped·cancelled 모두 제외 (W2 단일 집계 함수)
+  // isCountableJob: 마커·skipped·cancelled·neutral 모두 제외 (W2 단일 집계 함수)
   const all = readJsonlFile(jsonlPath);
   const records = all.filter(r => r.runner_kind === 'cloud' && isCountableJob(r));
   // M1-1215-A: 한도에 세는 것은 따로 (route-heavy.sh 규칙)
@@ -1153,6 +1178,7 @@ function buildPoolWaitStats(dateStr) {
     const records = readJsonlFile(jsonlPath);
     const pools = {};
     for (const r of records) {
+      if (isMarkerRecord(r)) continue;
       const repo = (r.repo || '').includes('fork') ? 'fork' : 'storeport';
       const wf = (r.workflow || '').toLowerCase();
       const role = (wf.includes('light') || wf.includes('feature-map') || wf.includes('check')) ? 'light' : 'heavy';
@@ -1209,8 +1235,7 @@ function buildTodayMachineStats(dateStr) {
     const records = readJsonlFile(jsonlPath);
     const stats = { mbp: { count: 0, totalRun: 0 }, imac: { count: 0, totalRun: 0 } };
     for (const r of records) {
-      if (isMarkerJob(r.job, r.repo)) continue;
-      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      if (!isCountableJob(r)) continue;
       const kind = classifyMachine(r.runner_name);
       if (kind === 'mbp' || kind === 'imac') {
         stats[kind].count++;
@@ -1237,8 +1262,7 @@ function buildTodayPoolMachineStats(dateStr) {
       'fork-light':      { mbp: 0, imac: 0, cloud: 0 },
     };
     for (const r of records) {
-      if (isMarkerJob(r.job, r.repo)) continue;
-      if (r.conclusion === 'skipped' || r.conclusion === 'cancelled') continue;
+      if (!isCountableJob(r)) continue;
       const machineKind = classifyMachine(r.runner_name);
       if (machineKind === 'mbp' || machineKind === 'imac') {
         const { repo, role } = classifyRunner(r.runner_name);
@@ -2166,7 +2190,8 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     pipelinePrompts,
     claimsDoneToday,
     cloudData,
-    runnerAlerts,
+    // e2e 경보는 알림(_alertNotifier) 뒤에 붙인다 — 화면 표시만. 웹 주의 칸은 runnerAlerts 만 읽는다.
+    runnerAlerts: [...runnerAlerts, ...computeE2eRedAlert(dateStr)],
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
