@@ -1,0 +1,17 @@
+/* sim/core/shell/intake.css — 보낸 뒤 진짜 상태 (M0-1217-PA · 설계심 2단계 일감 E). 색은 기존 토큰만. */
+.intake-dot { display:inline-block; width:8px; height:8px; border-radius:50%; flex:none; margin-right:6px; vertical-align:middle; background:var(--chip-unvisited-border); }
+.intake-dot.intake-grey { background:var(--chip-unvisited-border); }
+.intake-dot.intake-orange { background:var(--chip-expected-border); }
+.intake-dot.intake-red { background:var(--chip-failed-border); }
+.intake-dot.intake-blue { background:var(--color-accent); }
+.intake-dot.intake-green { background:var(--chip-walked-bg); }
+.intake-dot.intake-pulse { animation:intake-pulse 1.4s ease-in-out infinite; }
+@keyframes intake-pulse { 0%, 100% { opacity:1; } 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .intake-dot.intake-pulse { animation:none; } }
+.sbar-row > .intake-dot { margin-top:4px; margin-right:0; }
+
+.tl-send-intake.tl-intake-grey { background:var(--chip-unvisited-bg); color:var(--ink-sub); border:1px solid var(--chip-unvisited-border); }
+.tl-send-intake.tl-intake-orange { background:var(--chip-expected-bg); color:var(--chip-expected-fg); border:1px solid var(--chip-expected-border); }
+.tl-send-intake.tl-intake-red { background:var(--chip-failed-bg); color:var(--chip-failed-fg); border:1px solid var(--chip-failed-border); }
+.tl-send-intake.tl-intake-blue { background:var(--surface); color:var(--color-accent); border:1px solid var(--color-accent); }
+.tl-send-intake.tl-intake-green { background:var(--tl-send-sent-bg); color:var(--tl-send-sent-fg); border:1px solid var(--tl-send-sent-border); }

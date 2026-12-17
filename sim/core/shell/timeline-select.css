@@ -1,0 +1,23 @@
+/* M2-1217-AE · 설계심 2단계 일감 C — 타임라인에서 화면(박스 머리) · 액션(칩)을 Shift+클릭 · Shift+드래그로 골라 말풍선 달기.
+   계획서 docs/plans/sim-stage2-plan-20261217.md 3-4 · 색은 index.html :root 의 의미 변수만 (raw hex · rgba 금지). */
+.tl-box-head[data-tl-target], .tl-box-step[data-tl-target] { cursor:pointer; }
+.timeline-rows .tl-box[data-tl-sel] { border:2px solid var(--color-accent); }
+.timeline-rows .tl-box[data-tl-sel] > .tl-box-head[data-tl-sel] { background:var(--color-accent); color:var(--surface); }
+.tl-box-head[data-tl-sel] .tl-box-name { color:var(--surface); }
+.timeline-rows .tl-box-step[data-tl-sel] { outline:2px solid var(--color-accent); outline-offset:-2px; background:var(--chip-expected-bg); }
+.tl-box-count { margin-left:auto; font-size:11px; font-weight:700; color:var(--color-fg); white-space:nowrap; }
+.tl-box-head[data-tl-sel] .tl-box-count { color:var(--surface); }
+
+/* Shift+드래그 사각형 — 화면 흐름 밖(fixed) · 누르기를 가로채지 않는다 */
+.tl-sel-rect {
+  position:fixed; z-index:140; pointer-events:none;
+  border:1px dashed var(--color-accent); background:var(--chip-expected-bg); opacity:0.5;
+}
+
+/* 힌트 줄 — 타임라인 위 오른쪽에 얹는다 (줄을 더하지 않아 아래가 밀리지 않음) */
+.timeline-wrap { position:relative; }
+.tl-sel-hint {
+  position:absolute; right:12px; bottom:6px; z-index:5; pointer-events:none;
+  padding:3px 10px; border-radius:999px; font-size:11.5px; font-weight:600;
+  background:var(--color-accent); color:var(--surface); white-space:nowrap;
+}

@@ -35,7 +35,7 @@ const board = async (query = '') => (await fetch(`${URL_}/sim/merges${query}`)).
 before(async () => {
   const app = path.join(dir, 'app'), out = path.join(dir, 'out');
   fs.mkdirSync(app); fs.mkdirSync(path.join(out, 'shell'), { recursive: true }); fs.mkdirSync(path.join(dir, 'inbox'));
-  fs.writeFileSync(path.join(app, 'sim.config.json'), JSON.stringify({ id: 'test-app', apps: [{ id: 'left' }, { id: 'right' }], forwards: { host_default: '127.0.0.1', port_default: 9999 } }));
+  fs.writeFileSync(path.join(app, 'sim.config.json'), JSON.stringify({ id: 'test-app', channel: { legacy_flat: true }, apps: [{ id: 'left' }, { id: 'right' }], forwards: { host_default: '127.0.0.1', port_default: 9999 } }));
   fs.writeFileSync(path.join(out, 'shell', 'index.html'), '<html>shell</html>');
   const env = { ...process.env, HOME: path.join(dir, 'home'), SIM_APP_DIR: app, SIM_OUT: out, SIM_PORT: String(PORT), SIM_INBOX: path.join(dir, 'inbox'), SIM_CHANNEL: 'on', SIM_CHANNEL_DIR: channel, SIM_CHANNEL_REPO: path.join(dir, 'origin.git'), GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t' };
   delete env.SIM_CHANNEL_TEST;

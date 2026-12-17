@@ -676,7 +676,7 @@ async function fetchServerState() {
 const _bridgeSelApps = new Set();
 function syncBridgeSelection() {
   for (const appId of [..._bridgeSelApps]) {
-    if (state.sel.some((it) => it.app === appId && it.kind !== 'screen')) continue;
+    if (state.sel.some((it) => it.app === appId && it.kind !== 'screen' && !isTimelineTarget(it))) continue;
     _bridgeSelApps.delete(appId);
     _sendClearSel(appId);
   }
@@ -690,7 +690,7 @@ function onSelect(msg) {
   }));
   // M3-1212-B: bridge 는 늘 그 앱의 "지금 선택 전체" 를 보낸다 — 토글하지 않고 그대로 바꾼다.
   //   (토글하면 두 번째 대상을 고를 때 첫 대상이 빠지고, 프레임 안 Esc 해제가 안 먹는다.)
-  const isBridgeItem = (it) => it.app === app && it.kind !== 'screen';
+  const isBridgeItem = (it) => it.app === app && it.kind !== 'screen' && !isTimelineTarget(it); // 타임라인 대상은 bridge 것이 아니다
   if (items.length === 0 && !state.sel.some(isBridgeItem)) return;
   const next = state.sel.filter((it) => !isBridgeItem(it)).concat(items);
   state.sel = next;
@@ -822,10 +822,10 @@ async function sendToOke() {
     for (const b of toSend) if (b.sent) sentIds.add(b.id);
     state.sendState = 'sent';
     state.sendSentAt = now;
-    // 오케 확인 polling 시작
-    _startAckPoll(toSend.map((b) => b.id), r.bubble_ids);
+    // 접수 기록 폴링 시작 (감시 장치가 채널에 남긴 intake/ 만 본다 · 지어내지 않음)
+    intakePoll(toSend.map((b) => b.id), r.bubble_ids, now, Object.fromEntries(toSend.map((b) => [b.id, b.text ?? ''])));
     // 토스트
-    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
+    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 접수되면 여기에 표시돼.');
   } else {
     state.sendState = 'failed';
     state.sendError = (r && r.error) ? String(r.error).slice(0, 80) : '네트워크 오류';
@@ -847,34 +847,32 @@ function markSent(bubbles, seqs, r) {
 }
 const isUnsent = (b, sentIds) => !b.sent && (b.dirty || !sentIds.has(b.id));
 
-// 오케 확인 주기 폴링. 확인 파일은 저장소가 붙인 번호로 생기므로 channelIds(화면 번호 → 저장소 번호) 로 묻는다.
-function _startAckPoll(bubbleIds, channelIds = {}) {
-  const asked = Object.fromEntries(bubbleIds.map((id) => [channelIds?.[id] ?? id, id]));
-  if (state._ackPollTimer) clearInterval(state._ackPollTimer);
-  let attempts = 0;
-  state._ackPollTimer = setInterval(async () => {
-    attempts++;
-    if (attempts > 12) {
-      clearInterval(state._ackPollTimer);
-      state._ackPollTimer = null;
-      return;
-    }
-    try {
-      const r = await getJson('/sim/bubble-acks?ids=' + Object.keys(asked).join(','));
-      if (r && Array.isArray(r.acked)) {
-        let changed = false;
-        for (const ackedId of r.acked) {
-          const id = asked[ackedId];
-          if (!state.ackBubbleIds.has(id)) { state.ackBubbleIds.add(id); changed = true; }
-        }
-        if (changed) render();
-        if (bubbleIds.every((id) => state.ackBubbleIds.has(id))) {
-          clearInterval(state._ackPollTimer);
-          state._ackPollTimer = null;
-        }
-      }
-    } catch (_) {}
-  }, 15_000);
+// 접수 기록 폴링 (M0-1217-PA · 계획서 4(d)) — 옛 _startAckPoll(15초×12 = 3분에 끝) 대신.
+// 화면 번호 → 저장소 번호(channelIds)로 /sim/intake 에 묻는다. 답(answered)이 안 온 것이 있으면 60초마다 계속,
+// 탭이 안 보이면(document.hidden) 멈췄다가 보이면 바로 한 번 묻고 다시 돈다. 모두 답이 오면 멈춘다.
+// 타이머는 state._ackPollTimer 자리를 그대로 쓴다 — 새 길로 넘어갈 때(flow.js) 같이 지워진다.
+const INTAKE_POLL_MS = 60_000;
+function intakePoll(bubbleIds, channelIds = {}, sentAt = new Date().toISOString(), texts = {}) {
+  intakeTrack(bubbleIds, channelIds, sentAt, texts);
+  const stop = () => { if (state._ackPollTimer) { clearInterval(state._ackPollTimer); state._ackPollTimer = null; } };
+  const tick = async () => {
+    if (document.hidden) { stop(); return; }
+    try { await intakeRefresh(); } catch (_) {}
+    render(); // 바뀐 것이 없어도 "N분째" · 6분 넘김을 다시 그린다
+    if (!intakePending().length) stop();
+  };
+  stop();
+  state._ackPollTimer = setInterval(tick, INTAKE_POLL_MS);
+  if (!intakePoll.watching) {
+    intakePoll.watching = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || !intakePending().length) return;
+      stop();
+      state._ackPollTimer = setInterval(tick, INTAKE_POLL_MS);
+      tick();
+    });
+  }
+  tick();
 }
 
 // 보내기 성공 토스트 (3초).
@@ -953,7 +951,7 @@ async function _sendHistoryBubblesForApprove(pick = () => true) {
   if (r && r.ok !== false && r.pushed !== false) {
     markSent(toSend, seqs, r);
     for (const b of toSend) if (b.sent) state.sentBubbleIds.add(b.id);
-    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
+    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 접수되면 여기에 표시돼.');
     return { ok: true };
   }
   keepChannelIds(toSend, r);
@@ -1348,7 +1346,7 @@ function saveBubble() {
   delete state.bubbleShots[id]; // 앞 경로의 같은 번호 사진
   walk.bubbles.push({
     id,
-    step: state.currentStep || walk.steps.length || 1,
+    step: timelineTargetStep(targets) ?? (state.currentStep || walk.steps.length || 1), // 타임라인 대상 = 그 단계 (M2-1217-AE)
     targets,
     where: whereOf(targets),
     screen_id: targetScreenId(targets[0]),
@@ -1363,7 +1361,9 @@ function saveBubble() {
   });
   // R084 · M0-1207-O: 선택 순간 스샷이 있으면 그걸 사용 (저장 순간 재촬영 금지).
   const pendingShot = state._pendingSelShot;
-  if (pendingShot && pendingShot.dataUrl) {
+  if (attachTimelineShot(id, targets)) {
+    // 타임라인 대상 = 그 단계의 __step__ 사진 (앱 화면을 찍지 않는다 · 사진이 없으면 사진 없이 · M2-1217-AE)
+  } else if (pendingShot && pendingShot.dataUrl) {
     _saveWebpShot(id, pendingShot.dataUrl, pendingShot.w, pendingShot.h);
   } else {
     _requestBubbleShotsFor(id, targets);
@@ -2155,7 +2155,7 @@ function renderNameLabelsInFrames() {
     if (!body) continue;
     // 기존 라벨/팝오버 정리
     body.querySelectorAll('.name-label').forEach((n) => n.remove());
-    const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert');
+    const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert' && !isTimelineTarget(x));
     if (myItems.length === 0) continue;
     const { k } = _computeFrameScale(appId);
     const taken = _readableRects(ref.iframe, k);

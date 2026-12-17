@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T07:56:13.497Z","id":"M2-1217-AJA","hub":"m2","event":"queued","model":"opus"}
+{"ts":"2026-12-17T07:56:14.750Z","id":"M2-1217-AJA","hub":"?","event":"started"}
+{"ts":"2026-12-17T08:05:08.399Z","id":"M2-1217-AJA","hub":"m2","event":"report"}
+{"ts":"2026-12-17T08:05:08.399Z","id":"M2-1217-AJA","hub":"m2","event":"done"}

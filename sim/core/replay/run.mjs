@@ -195,7 +195,7 @@ async function main(argv) {
       try { execFileSync('git', ['clone', '-q', '--depth', '1', CHANNEL_REPO, channel], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }); } catch (e) { throw new EnvError(`채널 저장소를 못 받음 (${CHANNEL_REPO}) — ${oneLine(String(e.stderr)).slice(0, 400)}`); }
     }
     let found;
-    try { found = args.cases ? selectCases(channel, { ids: args.cases, rules }) : selectPaths(channel, { ids: args.ids, rules }); } catch (e) { throw new EnvError(e.message); }
+    try { found = args.cases ? selectCases(channel, { ids: args.cases, rules, app: config.id }) : selectPaths(channel, { ids: args.ids, rules, app: config.id, legacyFlat: config.channel?.legacy_flat === true }); } catch (e) { throw new EnvError(e.message); }
     const ready = found.filter((p) => p.state === 'ready'), blocked = found.filter((p) => p.state !== 'ready');
     say(`${args.cases ? '실패 케이스' : '승인된 길'} ${found.length}개 · 재생할 길 ${ready.length}개 · 재생 불가 ${blocked.length}개`);
     const shas = pinShas(config, args.shas);

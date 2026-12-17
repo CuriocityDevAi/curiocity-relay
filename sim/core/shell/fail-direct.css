@@ -1,0 +1,8 @@
+/* M3-1217-MA · 설계심 2단계 일감 D — 실패 저장 창에서 바로 쓰기 (fail-direct.js) */
+.fd-box { display:flex; flex-direction:column; gap:8px; padding:10px 12px; border:1px dashed var(--chip-expected-border); border-radius:8px; }
+.fd-box.more { border:none; padding:0; align-items:flex-start; }
+.fd-write { align-self:flex-start; padding:8px 14px; border-radius:8px; border:1px solid var(--chip-expected-border); background:#fff; font:inherit; font-weight:600; cursor:pointer; }
+.fd-write.small { padding:4px 10px; font-size:12px; font-weight:500; }
+.fd-write:disabled { opacity:.5; cursor:default; }
+.fd-pick { display:flex; flex-direction:column; gap:4px; max-width:100%; }
+.fd-pick select { max-width:100%; padding:6px 8px; border-radius:6px; border:1px solid var(--chip-expected-border); font:inherit; }

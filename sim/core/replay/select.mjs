@@ -182,16 +182,41 @@ export function walkable({ replay, steps, rules }) {
 }
 
 /**
- * @returns {{ id, name, state:'ready'|'unreplayable', reason?, steps?, checks?, spec?, env?, data? }[]}  실패로 저장한 길은 정답이 아니라 세지 않는다.
+ * M0-1217-PB (U1): 채널의 길 폴더 — 새 자리 paths/<app>/<id>/ + 옛 자리 paths/<id>/ (같은 id 면 새 자리).
+ * 옛 자리 길은 path.json 의 app_id 가 있으면 그 앱 것 · 없으면 legacy_flat 을 선언한 어댑터 것. app 을 안 주면 예전처럼 옛 자리 전부.
+ * @returns {{ mine: Map<string,string>, others: Map<string,string> }} id → 폴더 · others = 다른 앱 길 id → 그 앱
  */
-export function selectPaths(channelDir, { ids = null, rules = {} } = {}) {
+export function pathDirs(channelDir, { app = null, legacyFlat = false } = {}) {
+  const mine = new Map(), others = new Map();
+  const scan = (dir, legacy) => {
+    if (!fs.existsSync(dir)) return;
+    for (const id of fs.readdirSync(dir)) {
+      if (id === '_test' || id.startsWith('.') || mine.has(id) || !fs.existsSync(path.join(dir, id, 'path.json'))) continue;
+      let owner = app;
+      if (legacy && app) { try { owner = readJson(path.join(dir, id, 'path.json')).app_id ?? (legacyFlat ? app : null); } catch { owner = legacyFlat ? app : null; } }
+      if (owner === app) mine.set(id, path.join(dir, id)); else others.set(id, owner ?? '앱 모름');
+    }
+  };
+  if (app) scan(path.join(channelDir, 'paths', app), false);
+  scan(path.join(channelDir, 'paths'), true);
+  for (const id of mine.keys()) others.delete(id);
+  return { mine, others };
+}
+
+/**
+ * @returns {{ id, name, state:'ready'|'unreplayable', reason?, steps?, checks?, spec?, env?, data? }[]}  실패로 저장한 길은 정답이 아니라 세지 않는다.
+ *   app 을 주면 그 어댑터의 길만 (다른 앱 길은 목록에서 빠지고 · ids 로 콕 집으면 "다른 앱 길" 오류).
+ */
+export function selectPaths(channelDir, { ids = null, rules = {}, app = null, legacyFlat = false } = {}) {
   const { clean, also_see: pairs, stays = [], holds = [], customer_row: row } = rules;
-  const dir = path.join(channelDir, 'paths');
-  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((id) => id !== '_test' && fs.existsSync(path.join(dir, id, 'path.json'))).sort() : [];
-  const lost = (ids ?? []).filter((id) => !found.includes(id));
+  const { mine, others } = pathDirs(channelDir, { app, legacyFlat });
+  const found = [...mine.keys()].sort();
+  const foreign = (ids ?? []).filter((id) => !mine.has(id) && others.has(id));
+  if (foreign.length) throw new Error(`다른 앱 길: ${foreign.map((id) => `${id}(${others.get(id)})`).join(', ')} — 이 어댑터(${app})의 길이 아님`);
+  const lost = (ids ?? []).filter((id) => !mine.has(id));
   if (lost.length) throw new Error(`채널에 없는 길: ${lost.join(', ')}`);
   return (ids ?? found).flatMap((id) => {
-    const at = (f) => path.join(dir, id, f);
+    const at = (f) => path.join(mine.get(id), f);
     let name = id, hint;
     const no = (reason) => [{ id, name, hint, state: 'unreplayable', reason }];
     try {
