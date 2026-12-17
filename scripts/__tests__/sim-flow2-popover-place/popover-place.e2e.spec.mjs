@@ -47,10 +47,26 @@ async function expectInside(page, before) {
   expect(r.scroll, '가로 넘침 0').toBe(0);
   if (before != null) expect(r.row, '화면 줄이 밀리지 않음').toBe(before);
 }
+// 창이 설계심 셸 자기 단추(막대 단추 · 레인 머리줄 기기 선택 · [화면 전체] …)를 덮지 않는다 (R0-1217-AX nit 2).
+//   이름 · 레인 수를 박지 않고 셸 문서의 조작 요소를 다 본다 — 가운데 점이 창에 가리면 덮은 것. 타임라인 박스·칩은 대상이라 pickTwo 가 따로 본다.
+const coveredShell = (page) => page.evaluate(() => {
+  const pop = document.querySelector('[data-testid-bubble-popover]');
+  const out = [];
+  for (const el of document.querySelectorAll('button,select,input,textarea,a[href],summary,[role="button"],[role="tab"]')) {
+    if (pop.contains(el) || el.closest('[data-tl-key]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    if (document.elementFromPoint(x, y)?.closest('[data-testid-bubble-popover]')) out.push((el.textContent.trim() || el.tagName).slice(0, 20));
+  }
+  return out;
+});
+const popAt = (page) => page.evaluate(() => { const r = document.querySelector('[data-testid-bubble-popover]').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
 const rowTop = (page) => page.evaluate(() => { const r = document.querySelector('.stage-row')?.getBoundingClientRect(); return r ? Math.round(r.top) : null; });
 
 // 첫 대상 Shift+클릭 → 창 뜸 → 다음 대상이 창에 안 가림 → 다음 대상 Shift+클릭 → 대상 2개 → Esc 로 풀림.
-async function pickTwo(page, first, next, what) {
+async function pickTwo(page, first, next, what, { shell = true } = {}) {
   const before = await rowTop(page);
   await first.click({ modifiers: ['Shift'] });
   await expect.poll(() => sel(page), `${what}: 첫 대상`).toHaveLength(1);
@@ -58,12 +74,21 @@ async function pickTwo(page, first, next, what) {
   await page.waitForTimeout(250); // 창 자리가 잡히고 나서 본다
   await expectInside(page, before);
   expect(await coverAt(page, await next.boundingBox()), `${what}: 바로 옆 대상이 말풍선 창에 가리면 안 된다`).toBe('free');
+  if (shell) expect(await coveredShell(page), `${what}: 창이 설계심 셸 단추를 덮으면 안 된다`).toEqual([]);
+  const at = await popAt(page);
   await next.click({ modifiers: ['Shift'], timeout: 5_000 });
   await expect.poll(() => sel(page), `${what}: 창을 띄운 채 옆 대상을 더 골랐다`).toHaveLength(2);
   await expect(popover(page)).toBeVisible();
   await expectInside(page, before);
   await page.keyboard.press('Escape');
   await expect.poll(() => sel(page)).toHaveLength(0);
+  await expect(popover(page)).toHaveCount(0);
+  // 같은 화면 · 같은 대상이면 늘 같은 자리 (R0-1217-AX blocker 1 · nit 5)
+  await first.click({ modifiers: ['Shift'] });
+  await expect(popover(page)).toBeVisible();
+  await page.waitForTimeout(250);
+  expect(await popAt(page), `${what}: 다시 열면 같은 자리`).toEqual(at);
+  await page.keyboard.press('Escape');
   await expect(popover(page)).toHaveCount(0);
 }
 
@@ -192,8 +217,10 @@ test.describe('이 앱 설정 (own-stack)', () => {
         const next = await markNext(page, lane.id, picked);
         expect(next, `${lane.id} 화면에서 ${aName} 바로 옆 고를 거리`).not.toBeNull();
         const b = f.locator('[data-pp-pick="b"]');
-        await pickTwo(page, a, b, `${lane.id} ${aName} → ${next.b}`);
-        await pickTwo(page, b, a, `${lane.id} ${next.b} → ${aName}`);
+        // 1024×768 은 창(≈380×420)이 셸 머리 · 레인 머리줄을 다 비켜 설 높이가 없다 — 셸 단추 확인은 넓은 화면에서만(감점은 둘 다 한다).
+        const shell = vp.height >= 900;
+        await pickTwo(page, a, b, `${lane.id} ${aName} → ${next.b}`, { shell });
+        await pickTwo(page, b, a, `${lane.id} ${next.b} → ${aName}`, { shell });
         done.push(`${lane.id}:${aName}${next.side ? '↔' : '↕'}${next.b}`);
         if (lane === lanes[0]) { await a.click({ modifiers: ['Shift'] }); await expect(popover(page)).toBeVisible(); await page.waitForTimeout(250); await shot(page, `app-${lane.id}-${vp.width}`); await page.keyboard.press('Escape'); }
       }
@@ -202,7 +229,9 @@ test.describe('이 앱 설정 (own-stack)', () => {
     });
   }
 
-  test('타임라인 · 모든 레인: 칩 → 옆 칩 · 레인 박스 → 다음 레인 박스를 창을 띄운 채 Shift+클릭 → 대상 2개', async ({ page }) => {
+  // 회귀 지킴 — 타임라인 칩 · 박스는 예전 자리 규칙(오른쪽 아래)으로도 옆 대상을 안 가린다(R0-1217-AX nit 1: main 으로 되돌려도 초록).
+  //   자리 규칙 판정은 위 앱 화면 시험이 한다. 여기는 가로 넘침 0 · 화면 안 · 셸 단추 안 덮음 · 다시 열면 같은 자리 · 더 고르기가 그대로인지만 지킨다.
+  test('회귀 지킴(가로 넘침 · 화면 안) · 타임라인 · 모든 레인: 칩 → 옆 칩 · 레인 박스 → 다음 레인 박스를 창을 띄운 채 Shift+클릭 → 대상 2개', async ({ page }) => {
     await timelineAllLanes(page, lanes, 'app');
     await walkAllLanes(page, lanes);
     await chip(page, `${lanes[0].id}:1`).click({ modifiers: ['Shift'] });
@@ -231,7 +260,8 @@ test.describe('sample-toy 설정', () => {
   });
   test.afterAll(() => { srv?.kill('SIGTERM'); if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); });
 
-  test('sample-toy · 타임라인 · 모든 레인: 창을 띄운 채 옆 대상 Shift+클릭 → 대상 2개', async ({ page }) => {
+  // 회귀 지킴 — 위 타임라인 시험과 같은 까닭(main 으로 되돌려도 초록). 다른 앱 설정 · 레인 수에서도 깨지지 않는지만 본다.
+  test('회귀 지킴(가로 넘침 · 화면 안) · sample-toy · 타임라인 · 모든 레인: 창을 띄운 채 옆 대상 Shift+클릭 → 대상 2개', async ({ page }) => {
     errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(base + '/');
