@@ -72,7 +72,7 @@ test('대화 레인 · 3명 말 순서 · 넘김 구분선 · 보기 · 가로 �
   expect(seq.indexOf('divider')).toBe(messages.indexOf(h));
 
   // 가로 스크롤 0 — 페이지 · 레인 상자 전부
-  const over = await page.evaluate(() => {
+  const wide = await page.evaluate(() => {
     const bad = [];
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth) bad.push('page');
     for (const n of document.querySelectorAll('[data-lane-id], .sim-chat, .sim-chat-list, .sim-chat-row')) {
@@ -80,7 +80,7 @@ test('대화 레인 · 3명 말 순서 · 넘김 구분선 · 보기 · 가로 �
     }
     return bad;
   });
-  expect(over).toEqual([]);
+  expect(wide).toEqual([]);
 
   if (SHOT) await page.screenshot({ path: SHOT, fullPage: true });
 
