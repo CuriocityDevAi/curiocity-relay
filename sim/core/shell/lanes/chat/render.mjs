@@ -108,7 +108,9 @@ export function createChatLane(lane, { document: doc = globalThis.document, mess
     list.replaceChildren(...(rows.length
       ? rows.map((r) => rowNode(doc, r, settings.bubble))
       : [el(doc, 'div', { class: 'sim-chat-empty', 'data-chat-empty': '1', text: '아직 말이 없습니다' })]));
+    // 최근 말이 보이게 맨 아래로(붙은 뒤에야 높이가 생기므로 다음 그림 때 한 번 더)
     list.scrollTop = list.scrollHeight;
+    if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
   }
 
   const api = {
