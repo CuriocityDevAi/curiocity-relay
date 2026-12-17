@@ -5,13 +5,18 @@
 //   - intakeLabel  : 상태 사다리 (순수 함수 · 시험 = __tests__/intake-status.test.mjs)
 //   - watchLabel   : 감시 장치가 살아 있는지 (_watch.json 마지막 시각)
 //   - intakeTrack · intakeRefresh : 보낸 말풍선 기억 · 서버에 묻기 (폴링 주기는 app.js intakePoll 이 쥔다)
-//   - 사이드바 '접수 상태' 칸 = sidebarSection('intake', …) 로만 채운다 (sidebar.js 는 건드리지 않음)
+//   - 사이드바 맨 아래 '접수 상태' 한 줄 = sidebarSection('intake', …) 로만 채운다 (말풍선별 줄은 sidebar.js '진행 중' 칸)
 
 const INTAKE_UNSEEN_MS = 6 * 60_000;  // 감시 주기 2분 × 2회 놓침 + 채널 여유 + 화면 폴링 1분 (계획서 4(d))
 const INTAKE_WATCH_STALE_MS = 35 * 60_000; // 감시 장치(#330)는 값이 같으면 _watch.json 을 30분마다만 새로 씀 → 30분 + 여유 5분 (앱 무관)
+// 감시 장치가 처음 돈 시각 (M2-1217-AO) = 채널에 intake/_watch.json 이 처음 커밋된 시각(실측 · 채널 git log).
+//   감시 장치 프로그램이 이 시각 전에는 어디에도 없었으므로 어느 채널 · 어느 앱에나 맞는 아래 경계다(앱 이름 없음).
+//   이보다 먼저 보낸 말풍선은 접수 기록이 생길 수 없다 → "아직 아무도 안 봄" 대신 "이전 기록 · 상태 기록 없음"(회색).
+//   감시 장치가 since 를 쓰면 그것이 먼저다(intakeLabelOf · watch.since ?? 이 상수) — 나중에 감시를 시작한 채널도 그 시각을 따른다.
+const INTAKE_WATCH_SINCE = '2026-12-17T07:05:45Z';
 
 // 사다리 상태 이름 → 보내기 상태 줄 · 사이드바 줄의 data-testid 값.
-const INTAKE_STATES = ['sending', 'waiting', 'unseen', 'watch-stopped', 'acked', 'received', 'working', 'blocked', 'answered'];
+const INTAKE_STATES = ['sending', 'waiting', 'unseen', 'watch-stopped', 'acked', 'received', 'working', 'blocked', 'answered', 'legacy'];
 
 const intakeMs = (iso) => {
   const t = typeof iso === 'number' ? iso : Date.parse(iso ?? '');
@@ -29,10 +34,11 @@ const intakeWho = (intake) => [intake?.task, intake?.hub ? '(' + intake.hub + ')
 /**
  * 상태 사다리. intake = 채널 intake/<id>.json (없으면 null) · sentAt = 보낸 시각(ISO · 없으면 보내는 중)
  * watchAt = intake/_watch.json 의 at (없으면 null) · now = ms.
+ * watchSince = 감시 장치가 처음 돈 시각 (기본 INTAKE_WATCH_SINCE · null = 모름 → 옛 말풍선 구분 없이 지금 사다리).
  * @returns {{ state: string, text: string, dot: 'grey'|'orange'|'red'|'blue'|'green', pulse?: boolean }}
  * 🔴 intake 가 없으면 "작업 중" · "오케 확인" 을 절대 돌려주지 않는다.
  */
-function intakeLabel(intake, sentAt, watchAt, now) {
+function intakeLabel(intake, sentAt, watchAt, now, watchSince = INTAKE_WATCH_SINCE) {
   const sent = intakeMs(sentAt);
   const who = intakeWho(intake);
   const st = intake && typeof intake === 'object' ? intake.state : null;
@@ -46,6 +52,9 @@ function intakeLabel(intake, sentAt, watchAt, now) {
   if (sent == null) return { state: 'sending', text: '보내는 중…', dot: 'grey' };
   // 옛 확인 파일(acks/) — 누가 봤다는 기록이지만 접수 기록은 아님. "오케 확인 · 작업 중" 이라 말하지 않는다.
   if (st === 'acked') return { state: 'acked', text: '보냄 ✓ ' + intakeHHMM(sentAt) + ' · 옛 확인 파일 있음 (접수 기록은 아직 없음)', dot: 'blue' };
+  // 감시 장치가 생기기 전에 보낸 것 — 기록이 없는 것이 정상이다. 방치로 보이지 않게 회색 (같은 시각은 감시 장치가 있던 때).
+  const since = intakeMs(watchSince);
+  if (!st && since != null && sent < since) return { state: 'legacy', text: '이전 기록 · 상태 기록 없음', dot: 'grey' };
   const watch = intakeMs(watchAt);
   if (watch != null && now - watch > INTAKE_WATCH_STALE_MS) {
     return { state: 'watch-stopped', text: '감시 장치가 멈춰 있어요 — 오케가 직접 봐야 해요', dot: 'red' };
@@ -66,7 +75,7 @@ function watchLabel(watch, now) {
 }
 
 // 여러 말풍선을 한 번에 보냈으면 줄에는 가장 늦은(손이 가야 하는) 것을 보인다.
-const INTAKE_RANK = { blocked: 0, 'watch-stopped': 1, unseen: 2, sending: 3, waiting: 3, acked: 4, received: 5, working: 6, answered: 7 };
+const INTAKE_RANK = { blocked: 0, 'watch-stopped': 1, unseen: 2, sending: 3, waiting: 3, acked: 4, received: 5, working: 6, answered: 7, legacy: 8 };
 function intakeWorst(labels) {
   return labels.reduce((a, b) => (a == null || (INTAKE_RANK[b.state] ?? 9) < (INTAKE_RANK[a.state] ?? 9) ? b : a), null);
 }
@@ -91,7 +100,7 @@ function intakeOf(id) {
 }
 function intakeLabelOf(id, now) {
   const t = intakeStore.tracked.get(id);
-  return intakeLabel(intakeOf(id), t?.sentAt ?? null, intakeStore.watch?.at ?? null, now);
+  return intakeLabel(intakeOf(id), t?.sentAt ?? null, intakeStore.watch?.at ?? null, now, intakeStore.watch?.since ?? INTAKE_WATCH_SINCE);
 }
 // 답이 다 온 묶음은 더 물을 것이 없다.
 const intakePending = () => [...intakeStore.tracked.keys()].filter((id) => intakeOf(id)?.state !== 'answered');
@@ -118,31 +127,17 @@ async function intakeRefresh(fetchJson = (typeof getJson === 'function' ? getJso
   return before !== JSON.stringify([intakeStore.items, [...intakeStore.acked], intakeStore.watch]);
 }
 
-// ── 사이드바 '접수 상태' 칸 — 감시 장치 한 줄 + 보낸 말풍선마다 한 줄(점 · 문구 · 일감 ID).
+// ── 사이드바 맨 아래 '접수 상태' 한 줄 (M1-1217-AD) — 감시 장치 점 · 문구만. 보낸 말풍선마다의 줄은 사이드바 '진행 중' 칸(sidebar.js)이
+// 이 파일의 사다리(intakeLabelOf · intakeLabel)로 그린다 — 답이 온 것은 빠진다.
 function intakeDot(lab) {
   return h('span', { class: 'sbar-dot intake-dot intake-' + lab.dot + (lab.pulse ? ' intake-pulse' : '') });
 }
 function renderIntakeSection() {
-  const now = Date.now();
-  const w = watchLabel(intakeStore.watch, now);
-  const watchRow = h('div', { class: 'sbar-row intake-watch', 'data-testid-intake-watch': w.state, title: intakeStore.watch?.version ? '판 ' + intakeStore.watch.version : '' }, [
+  const w = watchLabel(intakeStore.watch, Date.now());
+  return [h('div', { class: 'sbar-row intake-watch', 'data-testid-intake-watch': w.state, title: intakeStore.watch?.version ? '판 ' + intakeStore.watch.version : '' }, [
     intakeDot(w),
     h('span', { class: 'sbar-row-main' }, h('span', { class: 'sbar-row-t' }, intakeStore.fetched ? w.text : '감시 장치 — 아직 안 물어봄')),
-  ]);
-  const ids = [...intakeStore.tracked.keys()].reverse().slice(0, 10);
-  const rows = ids.map((id) => {
-    const t = intakeStore.tracked.get(id);
-    const lab = intakeLabelOf(id, now);
-    const rec = intakeOf(id);
-    return h('div', { class: 'sbar-row intake-row', 'data-testid-intake-row': lab.state, 'data-intake-id': t.channelId, title: t.channelId }, [
-      intakeDot(lab),
-      h('span', { class: 'sbar-row-main' }, [
-        h('span', { class: 'sbar-row-t' }, lab.text),
-        h('span', { class: 'sbar-row-m' }, [rec?.task ? '일감 ' + rec.task : null, t.text ? String(t.text).slice(0, 40) : null].filter(Boolean).join(' · ') || t.channelId),
-      ]),
-    ]);
-  });
-  return [watchRow, rows.length ? h('div', { class: 'sbar-rows' }, rows) : h('div', { class: 'sbar-empty' }, '이번에 보낸 말풍선이 없어요')];
+  ])];
 }
 
 if (typeof sidebarSection === 'function') sidebarSection('intake', renderIntakeSection, '접수 상태');

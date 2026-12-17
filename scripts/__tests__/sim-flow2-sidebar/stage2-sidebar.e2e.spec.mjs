@@ -98,6 +98,8 @@ test('창이 1280 보다 좁으면 처음엔 닫힘 (기억 없을 때)', async 
 test('사이드바 경로 목록: 상태별 개수 · 길 하나를 열면 모달과 같은 자세히', async ({ page }) => {
   const sec = tid(page, 'sidebar-section', 'paths');
   await expect(sec).toBeVisible();
+  await expect(tid(page, 'sb-fold', 'paths')).toHaveAttribute('aria-expanded', 'false'); // M1-1217-AD: 기억이 없으면 경로 목록은 접힘
+  await tid(page, 'sb-fold', 'paths').click();
   await expect(tid(page, 'sb-path-count', 'approved')).toHaveText(/통과 확정 2/);
   await expect(tid(page, 'sb-path-count', 'sent')).toHaveText(/보냄 1/);
   await expect(sec.locator('[data-testid-sb-path-row]')).toHaveCount(3);
@@ -116,9 +118,9 @@ test('사이드바 경로 목록: 상태별 개수 · 길 하나를 열면 모�
   expect(await tid(page, 'path-detail').innerText()).toBe(fromSidebar);
 });
 
-test('사이드바 보낸 말풍선 칸 · 제안 · 접수 상태 빈 자리', async ({ page }) => {
-  const sec = tid(page, 'sidebar-section', 'sent');
-  await expect(sec.locator(`[data-testid-sb-sent-bubble="${BUB.id}"]`)).toContainText('포인트가 안 나와');
+test('사이드바 진행 중 칸(답 안 온 보낸 말풍선) · 제안 · 맨 아래 접수 상태 줄', async ({ page }) => {
+  const sec = tid(page, 'sidebar-section', 'active');
+  await expect(sec.locator(`[data-testid-sb-active-row="${BUB.id}"]`)).toContainText('포인트가 안 나와');
   await expect(tid(page, 'sidebar-section', 'proposals')).toBeVisible();
   await expect(tid(page, 'sidebar-section', 'intake')).toBeVisible();
   expect(await page.evaluate(() => typeof window.sidebarSection)).toBe('function');

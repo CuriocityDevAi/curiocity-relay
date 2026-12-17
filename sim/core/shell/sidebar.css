@@ -20,7 +20,11 @@
 }
 .sbar:not(.open) { flex-basis:0; width:0; border-right:0; }
 .sbar-top { flex:none; height:48px; display:flex; align-items:center; padding:0 12px 0 52px; font-size:13px; letter-spacing:.04em; white-space:nowrap; }
-.sbar-body { flex:1 1 auto; overflow:auto; padding:0 10px 16px; width:260px; box-sizing:border-box; }
+.sbar-body { flex:1 1 auto; min-height:0; overflow:hidden; padding:0 10px 8px; width:260px; box-sizing:border-box; display:flex; flex-direction:column; }
+/* M1-1217-AD: 맨 아래 접수 상태 한 줄 — 칸이 아니라 늘 보이는 바닥 줄 (칸이 길어져도 밀려나지 않는다). */
+.sbar-foot-slot { flex:none; width:260px; box-sizing:border-box; padding:6px 10px 10px; border-top:1px solid #EAEAE5; background:#FBFBF8; }
+.sbar-foot .sbar-row { border:0; background:none; padding:2px 4px; }
+.sbar-foot .sbar-row-t { white-space:nowrap; }
 
 /* [≡] — 열림 · 닫힘 모두 같은 자리 (왼쪽 위 고정). */
 .sbar-toggle {
@@ -31,10 +35,25 @@
 .sbar-toggle:hover { background:#EFEFEA; }
 .sbar-toggle:focus-visible { outline:2px solid var(--color-accent); outline-offset:2px; }
 
-.sbar-sec { padding:6px 0 10px; border-top:1px solid #EAEAE5; }
+.sbar-sec { padding:4px 0 8px; border-top:1px solid #EAEAE5; }
 .sbar-sec:first-child { border-top:0; }
-.sbar-h { font-size:12px; font-weight:600; color:var(--ink-sub); margin:6px 2px; display:flex; justify-content:space-between; }
+/* M1-1217-AD 칸 높이 상한: 사이드바 높이(100vh)를 펼친 칸들이 나눠 쓴다 (flex · 내용이 많은 칸이 더 줄어듦) + 칸 하나는 본문 칸의 60% 까지 ·
+   칸 안 overflow:auto. 접힌 칸은 머리줄만. 그래서 줄이 30개여도 사이드바는 창 높이를 넘지 않고 바닥 줄(접수 상태)은 늘 보인다. */
+.sbar-sec { flex:0 1 auto; min-height:0; max-height:60%; overflow:hidden; display:flex; flex-direction:column; }
+/* 펼친 칸은 머리줄 + 본문 최소(48px) 아래로는 안 줄어든다 · 칸 밖으로 넘치지 않아(overflow:hidden) 다음 칸과 겹치지 않는다. */
+.sbar-sec:not(.folded) { min-height:96px; }
+.sbar-sec.folded { flex:none; padding-bottom:2px; }
+.sbar-sec-body { flex:1 1 auto; min-height:48px; overflow:auto; overscroll-behavior:contain; }
+.sbar-h { font-size:12px; font-weight:600; color:var(--ink-sub); margin:4px 0; flex:none; }
+.sbar-fold { width:100%; display:flex; align-items:center; gap:6px; padding:4px 2px; border:0; border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; text-align:left; }
+.sbar-fold:hover { background:#F0F0EB; }
+.sbar-fold:focus-visible { outline:2px solid var(--color-accent); outline-offset:1px; }
+.sbar-caret { width:10px; flex:none; font-size:10px; }
+.sbar-title { flex:1 1 auto; }
 .sbar-n { font-weight:500; }
+.sbar-flash { outline:2px solid var(--color-accent); outline-offset:2px; transition:outline-color .3s; }
+.pp-past-toggle { margin-top:6px; width:100%; text-align:left; padding:4px 6px; border:1px dashed #D8D8D2; border-radius:6px; background:none; color:var(--ink-sub); font:inherit; font-size:12px; cursor:pointer; }
+.pp-past-toggle:hover { background:#F3F3EE; }
 .sbar-empty { font-size:12px; color:var(--ink-sub); padding:2px 4px; line-height:1.5; }
 .sbar-counts { display:flex; flex-wrap:wrap; gap:4px 10px; padding:0 4px 6px; font-size:12px; }
 .sbar-count { display:inline-flex; align-items:center; gap:5px; }
@@ -44,7 +63,7 @@
 .sbar-dot.fixing, .sbar-dot.check { background:#1F4FB8; }
 .sbar-rows { display:flex; flex-direction:column; gap:6px; font-size:12px; }
 
-/* 경로 줄 · 보낸 말풍선 줄 — 사이드바 것만의 요약 줄 (모달 줄을 다시 쓰지 않는다 · #322 리뷰 B2). */
+/* 경로 줄 · 진행 중 줄 — 사이드바 것만의 요약 줄 (모달 줄을 다시 쓰지 않는다 · #322 리뷰 B2). */
 .sbar-row { display:flex; align-items:flex-start; gap:7px; width:100%; box-sizing:border-box; text-align:left; padding:6px 8px;
   border:1px solid #E6E6E0; border-radius:7px; background:var(--surface); color:var(--color-fg); font:inherit; font-size:12px; }
 button.sbar-row { cursor:pointer; }

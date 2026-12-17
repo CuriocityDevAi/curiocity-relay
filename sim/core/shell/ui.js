@@ -144,7 +144,7 @@ function renderSentBubbles() {
     h('div', { class: 'sb-list' }, sb.loading ? '불러오는 중…'
       : sb.failed ? '저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'
       : sb.items.length === 0 ? '아직 보낸 말풍선이 없어요'
-      : sb.items.map((b) => h('div', { class: 'sb-item', 'data-testid-sent-bubble': b.id }, [
+      : sb.items.map((b) => h('div', { class: 'sb-item' + sbFlashClass('sent', b.id), 'data-testid-sent-bubble': b.id }, [
           h('div', { class: 'sb-meta' }, sentWhen(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '') + (b.revision > 1 ? ' · 고친 ' + b.revision + '판' : '')),
           b.text ? h('div', {}, b.text) : null,
           b.expected ? h('div', { class: 'sb-meta' }, '나와야 하는 값 · ' + b.expected) : null,
