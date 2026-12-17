@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!-- M2-1218-A · 이벤트 레인 시험 화면. 설정은 ?config= (견본 manifest 또는 {lane, events} 픽스처) · 이벤트는 ?events= (없으면 출처마다 1줄씩 만든다). -->
+<html lang="ko">
+<head><meta charset="utf-8"><title>events lane harness</title>
+<style>body{margin:0;background:#ddd}#stage{display:flex;flex-wrap:wrap;gap:8px;padding:8px}.lane-box{border:1px solid #999;background:#fff;display:flex;flex-direction:column;max-width:100%}.lane-box h2{font:600 13px system-ui;margin:0;padding:4px 8px;background:#eee}.lane-body{flex:1;min-height:0}.lane-none{font:12px system-ui;color:#777;padding:8px}</style>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module">
+import { laneMaker } from '/sim/core/shell/lanes/index.mjs';
+const q = new URLSearchParams(location.search);
+const cfg = await (await fetch(q.get('config'))).json();
+const fromFile = q.get('events') ? (await (await fetch(q.get('events'))).json()).events : null;
+const manifest = cfg.manifest ?? (cfg.lane ? { lanes: [cfg.lane] } : cfg);
+const sizes = cfg.config?.lanes ?? {};
+// 이벤트 파일이 없으면 각 events 레인의 출처마다 1줄씩(시각은 거꾸로 넣어 정렬을 본다).
+const made = (lane) => lane.events.sources.map((s, i, all) => ({
+  at: new Date(Date.UTC(2026, 11, 18, 1, 0, all.length - i)).toISOString(), source: s.name, name: `${s.name}-e${i}`,
+  summary: `${s.kind} 한 줄`, body: { seq: i, phone: '+620000000099' },
+}));
+const stage = document.getElementById('stage');
+window.__lanes = {}; window.__events = {};
+// 설정의 "모든 레인" 을 돈다 — 레인 수 · 종류를 가정하지 않는다.
+for (const lane of manifest.lanes) {
+  const f = sizes[lane.id]?.frameDefault ?? { w: sizes[lane.id]?.min_width ?? 360, h: 560 };
+  const box = document.createElement('section');
+  box.className = 'lane-box'; box.dataset.laneId = lane.id; box.dataset.laneKind = lane.kind;
+  box.style.width = f.w + 'px'; box.style.height = (f.h ?? 560) + 'px';
+  const title = document.createElement('h2'); title.textContent = lane.label; box.append(title);
+  const body = document.createElement('div'); body.className = 'lane-body'; box.append(body);
+  const make = laneMaker(lane.kind);
+  if (make) {
+    const events = lane.kind === 'events' ? (fromFile ?? made(lane)) : [];
+    if (lane.kind === 'events') window.__events[lane.id] = events;
+    const l = make(lane, { document, events, messages: [] });
+    body.append(l.mount());
+    window.__lanes[lane.id] = l;
+  } else {
+    const n = document.createElement('div'); n.className = 'lane-none'; n.dataset.laneNone = lane.kind;
+    n.textContent = `이 종류(${lane.kind}) 그리는 모듈은 아직 없음`; body.append(n);
+  }
+  stage.append(box);
+}
+window.__ready = true;
+</script>
+</body>
+</html>
