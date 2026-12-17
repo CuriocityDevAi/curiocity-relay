@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T12:05:00.000Z",
+  "updated_at": "2026-12-17T12:48:00.000Z",
   "basis": {
-    "text": "12-17 19:0x WIB 틱(12:0xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false(12:00Z) · 5허브 current 없음. 11:2xZ 이후 done 2(60분 넘긴 허브 없음 — 둘 다 11:25Z 시작 · 11:56Z done): **R0-1217-AX = relay #346 CHANGES 1번째**(blocker 1: 기존 말풍선 창 시험 sim-flow2-popover 가 이 PR 에서 3번 중 2번 빨강 · main 3/3 초록 · 창 자리가 판마다 달라짐 · nit 5 · 범용 5항 통과 3/해당 없음 2 · #325 nit 4·5 겹침 없음) → **M3-1217-T** 고침(만든 허브 · 같은 PR · 자리 안정 + 셸 단추 감점 + nit 1) · M0-1217-W → storeport **#613**(head 5df9224 · 서버가 다른 주문 입력 중이면 start_entry 를 phone_entry_busy 로 답해 POS 'Display busy' 안내 · POS PR 없음 · m0-1217-i 13/13 ×10 · 빠른 CI 초록 · heavy-mac-cd · heavy-mac-pos · fork e2e 트리거 queued) → **R0-1217-AY** 리뷰(M0 아닌 쉬는 허브 · 짧게). 머지 없음. Kyu U2(#335) · K-1217-23 답 대기 — U3~ · 러너 등록 발부 금지.",
+    "text": "12-17 19:4x WIB 틱(12:46Z 기준 · 자동 틱 멈춤) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · current = M3-1217-T 하나. 12:0xZ 이후 done 1: **R0-1217-AY = storeport #613 APPROVE**(blocker 0 nit 2) → heavy-mac-pos 도는 중 · heavy-mac-cd queued → **머지 보류**. M3-1217-T(relay #346 고침) 12:03Z~ 진행 중 · 상한 13:03Z · 착지 전 → 재리뷰 발부 없음. **자동 틱 멈춤** — 재개 조건: Kyu U2(K-1217-21) / K-1217-23 답 또는 새 지시 · 남은 것(#613 머지 → 배포 → K-1217-01 한 줄 · M3-1217-T 착지 → 재리뷰 → #346 머지)은 handoff 0절 ⏸ 줄이 정본 · 다음 오케 세션 몫.",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T11:25:00.000Z"
+    "at": "2026-12-17T19:48:00+07:00"
   },
   "held": [
     {
@@ -269,11 +269,11 @@
       "title": "손님 화면 1 후속(R0-1217-AC nit 3) — ① 실제 POS 는 register 만 보내 거절이 invalid_transition 으로 끝나 B 캐셔에게 '다른 손님 입력 중' 안내가 안 뜸(서버가 phone_entry_busy 로 답하거나 POS 가 snapshot_id 를 보내게) ② lifecycle.ts '10분 TTL 안전망' 주석은 iPad 조회가 끊겼을 때만 맞음(켜져 있으면 Reset 이 푸는 길) ③ 거절 뒤 풀리는 경우 y1~y5 를 m0-1217-i 시험으로",
       "hub": "m0",
       "order": 3,
-      "waiting_for": "(12-17 18:2x) 앞선 조건 풀림 — fork #366 머지(b3ad5a9) · storeport #609 머지(129a530) · commerce-core 배포 success 11:23Z · K-1217-25 실기 등록 → **M0-1217-W** 발부(M0 큐 · 서버 phone_entry_busy 응답 · lifecycle 주석 · y1~y5 시험) → 착지 → 리뷰(M0 아닌 허브) → 머지 · (19:0x) M0-1217-W 착지 → storeport **#613**(head 5df9224 · POS PR 없음 · 13/13 ×10 · heavy-mac 2 · fork e2e queued) → **R0-1217-AY** 리뷰 → heavy 초록 뒤 머지 → 배포 → K-1217-01 에 'B 에서 Ask phone → Display busy 안내' 한 줄",
+      "waiting_for": "(12-17 18:2x) 앞선 조건 풀림 — fork #366 머지(b3ad5a9) · storeport #609 머지(129a530) · commerce-core 배포 success 11:23Z · K-1217-25 실기 등록 → **M0-1217-W** 발부(M0 큐 · 서버 phone_entry_busy 응답 · lifecycle 주석 · y1~y5 시험) → 착지 → 리뷰(M0 아닌 허브) → 머지 · (19:0x) M0-1217-W 착지 → storeport **#613**(head 5df9224 · POS PR 없음 · 13/13 ×10 · heavy-mac 2 · fork e2e queued) → **R0-1217-AY** 리뷰 → heavy 초록 뒤 머지 → 배포 → K-1217-01 에 'B 에서 Ask phone → Display busy 안내' 한 줄 · (19:4x) **R0-1217-AY APPROVE**(blocker 0 nit 2) · heavy-mac-pos 도는 중 · heavy-mac-cd queued → 머지 보류 · 자동 틱 멈춤 — 다음 오케 세션이 초록 확인 뒤 머지",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "wait_kind": "task",
-      "after": "R0-1217-AY",
+      "after": "storeport #613 heavy CI",
       "origin": "review",
       "resolves_when": [
         "manual"
@@ -329,7 +329,7 @@
       "title": "설계심 말풍선 창 자리 — 고른 대상 옆 다른 대상을 덜 가리는 쪽에 뜨게(relay #346 · M3-1217-S · #340 nit 1)",
       "hub": "m3",
       "order": 1,
-      "waiting_for": "M3-1217-S 착지(11:00Z · relay #346 head 3f7b4f834 · 새 e2e 4/4 ×3 · sim-flow 103 · 바닥 466 그대로) → **R0-1217-AX** 리뷰(범용 5항 · #325 nit 4·5 겹침 판정 — 겹치면 의견만 받고 머지는 Kyu K-1217-03 실기 뒤) → 머지 → K-1217-03 에 '창 띄운 채 옆 카드 Shift+클릭 → 대상 2개' 덧붙임 · (19:0x) R0-1217-AX = #346 **CHANGES 1번째**(blocker 1 기존 sim-flow2-popover 3번 중 2번 빨강 · 창 자리 판마다 다름 · nit 5 · nit 4·5 겹침 없음) → **M3-1217-T** 고침(같은 PR) → 재리뷰(M3 아닌 쉬는 허브 · 두 번째 판정) → 머지 → K-1217-03 덧붙임",
+      "waiting_for": "M3-1217-S 착지(11:00Z · relay #346 head 3f7b4f834 · 새 e2e 4/4 ×3 · sim-flow 103 · 바닥 466 그대로) → **R0-1217-AX** 리뷰(범용 5항 · #325 nit 4·5 겹침 판정 — 겹치면 의견만 받고 머지는 Kyu K-1217-03 실기 뒤) → 머지 → K-1217-03 에 '창 띄운 채 옆 카드 Shift+클릭 → 대상 2개' 덧붙임 · (19:0x) R0-1217-AX = #346 **CHANGES 1번째**(blocker 1 기존 sim-flow2-popover 3번 중 2번 빨강 · 창 자리 판마다 다름 · nit 5 · nit 4·5 겹침 없음) → **M3-1217-T** 고침(같은 PR) → 재리뷰(M3 아닌 쉬는 허브 · 두 번째 판정) → 머지 → K-1217-03 덧붙임 · (19:4x) M3-1217-T 진행 중(12:03Z~ · 상한 13:03Z) · 자동 틱 멈춤 — 착지 뒤 재리뷰 발부는 다음 오케 세션",
       "req_ids": [],
       "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
       "wait_kind": "task",
@@ -2625,6 +2625,26 @@
       "item": "storeport #613(M0-1217-W · H-1217-18) → R0-1217-AY 리뷰",
       "from": "착지",
       "to": "발부",
+      "kind": "same",
+      "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T19:48:00+07:00",
+      "hub": "r0",
+      "item": "storeport #613 — R0-1217-AY APPROVE(blocker 0 nit 2) · heavy-mac 도는 중이라 머지 보류",
+      "from": "리뷰",
+      "to": "머지 대기",
+      "kind": "same",
+      "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T19:48:00+07:00",
+      "hub": "oke",
+      "item": "자동 틱 멈춤 — 재개 조건 Kyu U2(K-1217-21)/K-1217-23 답 또는 새 지시 · 남은 것 handoff 0절",
+      "from": "틱",
+      "to": "멈춤",
       "kind": "same",
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "origin": "oke"
