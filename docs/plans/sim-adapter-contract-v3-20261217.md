@@ -25,6 +25,10 @@
 
 ---
 
+### 0-2. Kyu 답 (12-18 06:07 JST "2. 권고대로" · 전부 권장안 · 정본 `ledger/decision-kyu-answers-20261218.md`)
+- Q1 나눠 씀(`backend_from`) · Q2 처음엔 commerce-core 관리 화면 · Q3 대화 레인 1개 + 참가자 3명 · Q4 정해진 가짜 답 · Q5 U8 이 코드에서 읽음 + Kyu 가 허브의 todoboss 리포 접근 허락(허락됨) · Q6 웹 내보내기만 · Q7 `clock.adapter: none` → 시간 건너뛰기 회색 · Q8 `web | chat | events | native`.
+- 승인 뒤 발부: U3 = M0-1217-AA · U9 = M2-1217-AR(나란히).
+
 ## 1. 역할 정리 — `manifest.yaml` 과 `sim.config.json`
 
 ### 1-1. 지금 각 파일이 들고 있는 것 (main 실측)
@@ -197,13 +201,13 @@ v3 표지: manifest `contract: "sim-adapter/3"` · config `contract: "sim-config
 
 | ID | v3 기준 범위 | 파일 주인(겹침 막기) | 크기 | 기댐 |
 |---|---|---|---|---|
-| U3 | `stack.mjs` 가 `boot.steps[]` · `backends[]` 를 읽음(5절 표) · `serve.mjs:121-126` 백엔드 N · v2/v3 둘 다 읽기 | `sim/core/replay/stack.mjs` · `sim/core/build/serve.mjs` · `specs/sim/manifest.schema.json`(v3 편입) · meros 어댑터에 `manifest.json` 추가 | 45분 | U2 승인 |
+| U3 (M0-1217-AA 발부) | `stack.mjs` 가 `boot.steps[]` · `backends[]` 를 읽음(5절 표) · `serve.mjs:121-126` 백엔드 N · v2/v3 둘 다 읽기 | `sim/core/replay/stack.mjs` · `sim/core/build/serve.mjs` · `specs/sim/manifest.schema.json`(v3 편입) · meros 어댑터에 `manifest.json` 추가 | 45분 | U2 승인 |
 | U4 | `select.mjs` → `replay.fill` · `pickers` · `states` · `fixtures`(6절 표) | `sim/core/replay/select.mjs` · meros `sim.config.json` | 45분 | U3 |
 | U5 | 배지 · 문구 → `lanes{}.short_label` · 사이드바 닫힘 = 레인 `min_width` 합 | `sim/core/shell/**`(sidebar.js 주인) | 35분 | U3 |
 | U6 | action-map `app` enum → `lane` 문자열 + 검사 스크립트가 레인 id 확인(8절) | `specs/sim/action-map.schema.json` · `scripts/sim-schema-check.sh` | 20분 | U3(나란히 가능) |
 | U7 | `sim-replay --sha <레인>=<sha>` · 재사용 워크플로 | `scripts/sim-replay*` · `.github/workflows/` 새 파일 | 45분 | U1 · U3 |
 | U8 | **Todoboss web-admin 시범** — 견본 `TODO(Kyu)` 채움 · cookie 로그인(4절) 구현 · 코어 바꾼 줄 수 측정 | `sim/apps/todoboss-web-admin/**` · `sim/core/observer/http-proxy.mjs`(cookie · header) | 45분 | U7 · Q5 |
-| U9 | chat 레인 화면(chatscope · 2절 · participants · bubble · views) | `sim/core/shell/lanes/chat/**` 새 폴더 | 45분 | U2 승인 |
+| U9 (M2-1217-AR 발부) | chat 레인 화면(chatscope · 2절 · participants · bubble · views) | `sim/core/shell/lanes/chat/**` 새 폴더 | 45분 | U2 승인 |
 | U10 | `fakes[]` MSW · fake_whatsapp 통로 | `sim/core/fakes/**` 새 폴더 | 45분 | U9 |
 | U11 | events 레인 화면 · sources(webhook · queue · outbox · clock) | `sim/core/shell/lanes/events/**` 새 폴더 | 40분 | U9 |
 | U12 | `kind: composition` · `backend_from` · `clock_group` | `sim/core/build/serve.mjs` · `sim/core/compose/**` 새 폴더 | 45분 | U8 · U11 |
