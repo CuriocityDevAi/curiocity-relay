@@ -2,6 +2,8 @@
 // scripts/sim-channel-watch.mjs — M1-1216-C · 설계심 채널 감시 장치 1단계.
 // 채널(curiocity-sim-channel)에 새로 들어온 실패 케이스(fails/FC-…) · 말풍선(bubbles/BB-…)을 찾아
 // relay queue/<허브>/<ID>.md 정형 일감으로 바꿔 쉬는 허브에 넣는다. 토큰 0 · LLM 호출 없음.
+// 2단계(M1-1217-TA): 채널에 intake/<id>.json(접수 → 작업 중/막힘 → 답 옴)과 intake/_watch.json(살아 있음)을 남긴다.
+//   설계심 화면(M0-1217-PA)은 이 파일만 읽는다. 답 · 제안의 answered 는 scripts/sim-reply.mjs 가 쓴다.
 //
 // 끄는 법 (셋 다 재부팅 뒤에도 꺼진 채 — 꺼져 있으면 pull 도 쓰기도 안 함 · ①② 먼저):
 //   ① ds watch off                     (= 아래 OFF 파일을 만든다 · 파일이라 재부팅에도 남음)
@@ -11,6 +13,7 @@
 //
 // CLI:
 //   node sim-channel-watch.mjs run        한 번 돌기 (launchd 가 2분마다)
+//   node sim-channel-watch.mjs run --dry-run   한 번 돌되 채널 · relay 에 push 안 함 · 상태 안 남김 (SIM_WATCH_HOME 을 따로 주면 설치본과 안 겹침)
 //   node sim-channel-watch.mjs on|off|status
 //
 // 환경변수 (시험용으로 바꿀 수 있음):
@@ -47,6 +50,7 @@ export function config(env = process.env) {
     relayRepo: env.SIM_WATCH_RELAY_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-relay.git',
     now: () => (env.SIM_WATCH_NOW ? Number(env.SIM_WATCH_NOW) : Date.now()),
     launchd: env.SIM_WATCH_LAUNCHD !== 'skip',
+    dryRun: false, // run --dry-run: 채널 · relay 에 push 안 함 · 상태 안 남김 (읽기 · 로그만)
   };
 }
 
@@ -182,10 +186,69 @@ export function capacity(issued, now) {
   return { n, lastHour };
 }
 
+// ── 2단계: 채널 intake/ ──────────────────────────────────────────────────────
+// 한 항목 = 한 파일 intake/<FC-… 또는 BB-…>.json (덮어씀) · 시험(_test/)이면 intake/_test/<id>.json — 채널의 다른 폴더와 같은 규칙
+export const INTAKE_STATES = ['received', 'working', 'blocked', 'answered'];
+export const WATCH_EVERY = 30 * 60_000; // _watch.json 은 값이 바뀌었거나 30분 지났을 때만 커밋
+export const intakeRel = (id, test = false) => path.join('intake', ...(test ? ['_test'] : []), `${id}.json`);
+const CLAIM_TO = { started: 'working', blocked: 'blocked', done: 'answered' };
+
+/**
+ * prev(채널에 있는 것 · 없으면 null) 에 patch({state, task?, hub?, answer?}) 를 얹은 새 intake.
+ * 바뀐 것이 없으면 null(= 커밋 안 함). answered 는 끝 — 감시 장치가 뒤로 돌리지 않는다(force 는 sim-reply 의 새 답).
+ */
+export function intakeNext(prev, { id, state, task, hub, answer, at }, { force = false } = {}) {
+  if (!INTAKE_STATES.includes(state)) throw new Error(`모르는 intake 상태: ${state}`);
+  if (prev?.state === 'answered' && !force) return null;
+  const next = {
+    id,
+    task: task ?? prev?.task ?? null,
+    hub: hub ?? prev?.hub ?? null,
+    state,
+    at: { ...(prev?.at ?? {}) },
+    answer: answer ?? (state === 'answered' ? prev?.answer ?? null : null),
+  };
+  if (prev?.state !== state || !next.at[state]) next.at[state] = at;
+  const out = normIntake(next);
+  return prev && JSON.stringify(normIntake(prev)) === JSON.stringify(out) ? null : out;
+}
+/** 키 순서를 고정한 모양 (같은 값 = 같은 글자 → 커밋 안 함) */
+export const normIntake = (o) => ({
+  id: o.id, task: o.task ?? null, hub: o.hub ?? null, state: o.state,
+  at: Object.fromEntries(INTAKE_STATES.filter((k) => o.at?.[k]).map((k) => [k, o.at[k]])),
+  answer: o.answer ? { kind: o.answer.kind ?? null, ref: o.answer.ref ?? null } : null,
+});
+export const intakeBody = (o) => JSON.stringify(o, null, 2) + '\n';
+export const intakeMsg = (o) => `intake: ${o.id} ${o.state} ${o.task ?? '-'}`;
+
+/** relay claim 상태 → intake 상태 (모르는 값 · issued 는 null) */
+export function claimToIntake(claim) {
+  return CLAIM_TO[claim?.state] ?? null;
+}
+/** relay 리포트 자리 (러너 규칙: <허브>/<일감>-report.md · claim 에 report 가 있으면 그것) */
+export const reportRef = (claim, task, hub) => claim?.report ?? `${hub ?? String(task).slice(0, 2).toLowerCase()}/${task}-report.md`;
+
+/** _watch.json 을 다시 쓸까 — 값(at 뺀 것)이 바뀌었거나 30분 지남 */
+export function watchDue(prev, next, now) {
+  if (!prev) return true;
+  if (prev.ok !== next.ok || prev.version !== next.version) return true;
+  const last = Date.parse(prev.at);
+  return !Number.isFinite(last) || now - last >= WATCH_EVERY;
+}
+
+let VERSION = null;
+export function watchVersion() {
+  if (VERSION) return VERSION;
+  let sha = '';
+  try { sha = execFileSync('git', ['-C', HERE, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* git 밖 */ }
+  return (VERSION = `stage2${sha ? `@${sha}` : ''}`);
+}
+
 // ── 상태 · 잠금 ──────────────────────────────────────────────────────────────
 // 상태 파일이 날아가도 직전 사본(.bak)으로 이어감 — 없으면 init 이 채널 전부를 baseline 으로 잡아 그 사이 새 항목이 유실됨(R0-1217-A nit 1)
 export function loadState(cfg) { return readJson(cfg.state) ?? readJson(`${cfg.state}.bak`); }
 function saveState(cfg, st) {
+  if (cfg.dryRun) return; // 시험 돌기 — 상태를 안 남김
   fs.mkdirSync(cfg.home, { recursive: true });
   if (fs.existsSync(cfg.state)) fs.copyFileSync(cfg.state, `${cfg.state}.bak`);
   fs.writeFileSync(`${cfg.state}.tmp`, JSON.stringify(st, null, 2));
@@ -246,78 +309,186 @@ const ALERT_HEAD = '# 설계심 채널 감시 장치 경고 (scripts/sim-channel
 const append = (f, head, line) => { fs.mkdirSync(path.dirname(f), { recursive: true }); if (!fs.existsSync(f)) fs.writeFileSync(f, head); fs.appendFileSync(f, line + '\n'); };
 
 // ── 한 번 돌기 ───────────────────────────────────────────────────────────────
+const push = (cfg, dir, say, ...a) => { if (cfg.dryRun) { say(`(dry-run) ${path.basename(dir)} push 안 함`); return; } git(dir, 'push', '-q', 'origin', ...a); };
+
 export function run(cfg = config(), say = console.log) {
   if (fs.existsSync(cfg.off)) { say('꺼져 있음(OFF) — 아무것도 안 함'); return { status: 'off' }; }
   if (!takeLock(cfg)) { say('다른 실행이 도는 중 — 그냥 끝남'); return { status: 'locked' }; }
   try {
-    const now = cfg.now();
+    const now = cfg.now(), nowIso = new Date(now).toISOString();
     let st = loadState(cfg);
-    freshClone(cfg.channelRepo, cfg.channelDir, [defaultBranch(cfg.channelRepo)]);
+    const chBranch = defaultBranch(cfg.channelRepo);
+    freshClone(cfg.channelRepo, cfg.channelDir, [chBranch]);
     const scan = scanChannel(cfg.channelDir);
-    if (!st) { // 처음 켜기 = 지금까지 들어온 것을 모두 '본 것'으로 (옛것을 쏟아내지 않기)
-      const seen = Object.fromEntries(allIds(scan).map((id) => [id, { at: new Date(now).toISOString(), baseline: true }]));
-      st = { initialized_at: new Date(now).toISOString(), seen, issued: [], last_run_at: new Date(now).toISOString(), last_task: null, alerted: {} };
+    if (!st) { // 처음 켜기 = 지금까지 들어온 것을 모두 '본 것'으로 (옛것을 쏟아내지 않기 · intake 도 소급 안 함)
+      const seen = Object.fromEntries(allIds(scan).map((id) => [id, { at: nowIso, baseline: true }]));
+      st = { initialized_at: nowIso, seen, issued: [], last_run_at: nowIso, last_task: null, alerted: {}, intake: {} };
       saveState(cfg, st);
       say(`처음 켜짐 — 채널의 ${Object.keys(seen).length}개를 '본 것'으로 표시 · 일감 0건`);
+      channelSync(cfg, st, { now, ok: true, branch: chBranch, say });
       return { status: 'init', seen: Object.keys(seen).length };
     }
-    const items0 = newItems(scan, st.seen);
-    st.last_run_at = new Date(now).toISOString();
-    if (!items0.length) { saveState(cfg, st); say('새 항목 없음'); return { status: 'idle', made: [] }; }
+    st.last_run_at = nowIso;
+    let relayReady = false;
+    const relay = () => { if (!relayReady) { freshClone(cfg.relayRepo, cfg.relayDir, ['main', 'runner-status']); relayReady = true; } return cfg.relayDir; };
 
-    freshClone(cfg.relayRepo, cfg.relayDir, ['main', 'runner-status']);
-    const logged = remoteLogged(cfg.relayDir); // 상태 파일이 사라져도(push 뒤 · 저장 전에 죽어도) relay 기록으로 두 번 안 냄
-    const items = items0.filter((it) => !logged.has(it.key));
-    // 이미 나간 항목은 딸린 말풍선 id 까지 모두 '본 것' — FC 만 넣으면 다음 차례에 그 말풍선이 따로 새 일감이 됨(R0-1217-A B1)
-    for (const it of items0) if (logged.has(it.key)) for (const id of itemIds(it)) st.seen[id] = { at: st.last_run_at, from: 'relay-log' };
-    let status = null;
-    try { status = JSON.parse(git(cfg.relayDir, 'show', 'origin/runner-status:all.json')); } catch { /* 없으면 큐 길이로만 */ }
-    const pending = pendingQueues(cfg.relayDir);
-    const { n, lastHour } = capacity(st.issued, now);
-    const take = items.slice(0, n);
-    const left = items.length - take.length;
-    const made = [];
-    for (const it of take) {
-      const hub = pickHub(status, pending);
-      if (!hub) { say('허브를 못 고름(runner-status · queue 없음)'); break; }
-      const id = nextId(hub, mmddWIB(now), usedNames(cfg.relayDir, hub));
-      const commit = addedIn(cfg.channelDir, it.paths[0]);
-      fs.mkdirSync(path.join(cfg.relayDir, 'queue', hub), { recursive: true });
-      fs.writeFileSync(path.join(cfg.relayDir, 'queue', hub, `${id}.md`), renderTask({ id, hub, item: it, commit }));
-      const extra = itemIds(it).slice(1); // 로그에도 말풍선 id 를 적어 다음 차례 remoteLogged 가 읽게
-      append(path.join(cfg.relayDir, 'ledger', 'sim-watch-log.md'), LOG_HEAD, `| ${stampWIB(now)} | ${it.key}${extra.length ? ` (${extra.join(', ')})` : ''} | ${KIND_LABEL[it.kind]} | ${id} | ${hub} | \`${commit || '?'}\` |`);
-      pending[hub] = (pending[hub] ?? 0) + 1;
-      if (status?.hubs?.[hub]) status.hubs[hub].current ??= '(방금 발부)';
-      made.push({ key: it.key, id, hub, kind: it.kind, ids: itemIds(it) });
+    let made = [], left = 0, alert = null, relayErr = null;
+    const items0 = newItems(scan, st.seen);
+    if (items0.length) {
+      try { ({ made, left, alert } = issue(cfg, st, items0, relay, now, say)); } catch (e) { relayErr = e; }
     }
-    let alert = null;
-    if (left > 0) {
-      const why = take.length < PER_RUN && lastHour + take.length >= PER_HOUR ? `시간당 ${PER_HOUR}건 상한` : `한 번에 ${PER_RUN}건 상한`;
-      const bucket = `${why}@${new Date(now).toISOString().slice(0, 13)}`;
-      if (!st.alerted?.[bucket]) {
-        alert = `- ${stampWIB(now)} · ${why}에 걸려 멈춤 · 이번에 ${made.length}건 냄 · 남은 ${left}건(다음 차례에 이어서): ${items.slice(take.length).map((x) => x.key).join(', ')}`;
-        append(path.join(cfg.relayDir, 'ledger', 'sim-watch-alerts.md'), ALERT_HEAD, alert);
-        st.alerted = { ...(st.alerted ?? {}), [bucket]: st.last_run_at };
+    if (!relayErr) {
+      // 일감 커밋이 올라간 뒤에만 '본 것' 기록 (짝지음) · 같은 차례에 채널 intake received
+      st.intake ??= migrateIntake(st, relay, say); // 1단계 상태에서 처음 올라온 판: 진행 중인 자기 일감만 이어 봄(소급 안 함)
+      for (const m of made) {
+        for (const id of m.ids) {
+          st.seen[id] = { at: nowIso, task: m.id, hub: m.hub };
+          st.intake[id] = { task: m.id, hub: m.hub, state: 'received', at: { received: nowIso }, answer: null };
+        }
+        st.issued.push({ at: nowIso, key: m.key, task: m.id, hub: m.hub });
+        st.last_task = m.id;
       }
+      try { followClaims(st, relay, nowIso); } catch (e) { say(`claim 읽기 실패 — 다음 차례에: ${String(e.stderr || e.message).split('\n')[0]}`); }
+      st.issued = st.issued.filter((x) => now - Date.parse(x.at) < 24 * HOUR);
+      for (const [id, r] of Object.entries(st.intake)) if (r.state === 'answered' && now - Date.parse(r.at?.answered ?? 0) > 7 * 24 * HOUR) delete st.intake[id];
+      saveState(cfg, st);
     }
-    if (made.length || alert) {
-      if (fs.existsSync(cfg.off)) { say('도는 중에 꺼짐(OFF) — 올리지 않음'); return { status: 'off' }; }
-      git(cfg.relayDir, 'add', 'queue', 'ledger');
-      git(cfg.relayDir, 'commit', '-q', '-m', made.length ? `queue: 설계심 채널 감시 · ${made.map((m) => `${m.id}(${m.key})`).join(' · ')}` : 'ledger: sim-watch 상한 경고');
-      git(cfg.relayDir, 'push', '-q', 'origin', 'HEAD:main'); // 실패하면 throw → 상태를 안 적으니 다음 차례에 다시
-    }
-    // 일감 커밋이 올라간 뒤에만 '본 것' 기록 (짝지음)
-    for (const m of made) {
-      for (const id of m.ids) st.seen[id] = { at: st.last_run_at, task: m.id, hub: m.hub };
-      st.issued.push({ at: st.last_run_at, key: m.key, task: m.id, hub: m.hub });
-      st.last_task = m.id;
-    }
-    st.issued = st.issued.filter((x) => now - Date.parse(x.at) < 24 * HOUR);
-    saveState(cfg, st);
+    if (fs.existsSync(cfg.off)) { say('도는 중에 꺼짐(OFF) — 채널에 안 씀'); if (relayErr) throw relayErr; return { status: 'off' }; }
+    let chErr = null;
+    try { channelSync(cfg, st, { now, ok: !relayErr, branch: chBranch, say }); } catch (e) { chErr = e; }
+    if (chErr) channelAlert(cfg, st, relay, now, chErr, say);
+    if (relayErr) throw relayErr; // relay 일감 push 실패 = 1단계와 같이 다음 차례에 다시
     for (const m of made) say(`일감 ${m.id} → ${m.hub} · ${m.key} · ${KIND_LABEL[m.kind]}`);
     if (alert) say(`경고: ${alert}`);
-    return { status: 'ran', made, left };
+    if (!items0.length) { say('새 항목 없음'); return { status: 'idle', made: [], channel: !chErr }; }
+    return { status: 'ran', made, left, channel: !chErr };
   } finally { dropLock(cfg); }
+}
+
+/** 새 항목 → relay 일감 (1단계 그대로) · push 실패면 throw */
+function issue(cfg, st, items0, relay, now, say) {
+  relay();
+  const logged = remoteLogged(cfg.relayDir); // 상태 파일이 사라져도(push 뒤 · 저장 전에 죽어도) relay 기록으로 두 번 안 냄
+  const items = items0.filter((it) => !logged.has(it.key));
+  // 이미 나간 항목은 딸린 말풍선 id 까지 모두 '본 것' — FC 만 넣으면 다음 차례에 그 말풍선이 따로 새 일감이 됨(R0-1217-A B1)
+  for (const it of items0) if (logged.has(it.key)) for (const id of itemIds(it)) st.seen[id] = { at: st.last_run_at, from: 'relay-log' };
+  let status = null;
+  try { status = JSON.parse(git(cfg.relayDir, 'show', 'origin/runner-status:all.json')); } catch { /* 없으면 큐 길이로만 */ }
+  const pending = pendingQueues(cfg.relayDir);
+  const { n, lastHour } = capacity(st.issued, now);
+  const take = items.slice(0, n);
+  const left = items.length - take.length;
+  const made = [];
+  for (const it of take) {
+    const hub = pickHub(status, pending);
+    if (!hub) { say('허브를 못 고름(runner-status · queue 없음)'); break; }
+    const id = nextId(hub, mmddWIB(now), usedNames(cfg.relayDir, hub));
+    const commit = addedIn(cfg.channelDir, it.paths[0]);
+    fs.mkdirSync(path.join(cfg.relayDir, 'queue', hub), { recursive: true });
+    fs.writeFileSync(path.join(cfg.relayDir, 'queue', hub, `${id}.md`), renderTask({ id, hub, item: it, commit }));
+    const extra = itemIds(it).slice(1); // 로그에도 말풍선 id 를 적어 다음 차례 remoteLogged 가 읽게
+    append(path.join(cfg.relayDir, 'ledger', 'sim-watch-log.md'), LOG_HEAD, `| ${stampWIB(now)} | ${it.key}${extra.length ? ` (${extra.join(', ')})` : ''} | ${KIND_LABEL[it.kind]} | ${id} | ${hub} | \`${commit || '?'}\` |`);
+    pending[hub] = (pending[hub] ?? 0) + 1;
+    if (status?.hubs?.[hub]) status.hubs[hub].current ??= '(방금 발부)';
+    made.push({ key: it.key, id, hub, kind: it.kind, ids: itemIds(it) });
+  }
+  let alert = null;
+  if (left > 0) {
+    const why = take.length < PER_RUN && lastHour + take.length >= PER_HOUR ? `시간당 ${PER_HOUR}건 상한` : `한 번에 ${PER_RUN}건 상한`;
+    const bucket = `${why}@${new Date(now).toISOString().slice(0, 13)}`;
+    if (!st.alerted?.[bucket]) {
+      alert = `- ${stampWIB(now)} · ${why}에 걸려 멈춤 · 이번에 ${made.length}건 냄 · 남은 ${left}건(다음 차례에 이어서): ${items.slice(take.length).map((x) => x.key).join(', ')}`;
+      append(path.join(cfg.relayDir, 'ledger', 'sim-watch-alerts.md'), ALERT_HEAD, alert);
+      st.alerted = { ...(st.alerted ?? {}), [bucket]: st.last_run_at };
+    }
+  }
+  if (made.length || alert) {
+    if (fs.existsSync(cfg.off)) { say('도는 중에 꺼짐(OFF) — 올리지 않음'); return { made: [], left, alert: null }; }
+    git(cfg.relayDir, 'add', 'queue', 'ledger');
+    git(cfg.relayDir, 'commit', '-q', '-m', made.length ? `queue: 설계심 채널 감시 · ${made.map((m) => `${m.id}(${m.key})`).join(' · ')}` : 'ledger: sim-watch 상한 경고');
+    push(cfg, cfg.relayDir, say, 'HEAD:main'); // 실패하면 throw → 상태를 안 적으니 다음 차례에 다시
+  }
+  return { made, left, alert };
+}
+
+/** 1단계 상태 → 2단계: 옛 항목은 intake 를 만들지 않는다. 아직 끝나지 않은 자기 일감(state.issued)만 이어 본다(state:null = 아직 안 씀). */
+function migrateIntake(st, relay, say) {
+  const out = {};
+  const open = (st.issued ?? []).filter((x) => x.task);
+  if (!open.length) return out;
+  const dir = relay();
+  for (const x of open) {
+    const claim = readJson(path.join(dir, 'status', 'claims', `${x.task}.json`));
+    if (claim?.state === 'done') continue; // 이미 끝난 옛 일감 = 소급 안 함
+    for (const [id, v] of Object.entries(st.seen)) if (v?.task === x.task) out[id] = { task: x.task, hub: x.hub, state: null, at: {}, answer: null };
+  }
+  say(`2단계 처음 — 진행 중인 자기 일감 ${new Set(Object.values(out).map((r) => r.task)).size}건만 이어 봄 · 옛 항목 intake 소급 없음`);
+  return out;
+}
+
+/** 자기가 만든 일감의 relay claim → working · blocked · answered(report). 바뀐 것만. */
+function followClaims(st, relay, nowIso) {
+  const live = Object.values(st.intake).filter((r) => r.state !== 'answered' && r.task);
+  if (!live.length) return;
+  const dir = relay();
+  const claims = {};
+  for (const r of live) {
+    const claim = (claims[r.task] ??= readJson(path.join(dir, 'status', 'claims', `${r.task}.json`)));
+    const s = claimToIntake(claim);
+    if (!s || s === r.state) continue;
+    r.state = s;
+    r.at = { ...(r.at ?? {}), [s]: nowIso };
+    if (s === 'answered') r.answer = { kind: 'report', ref: reportRef(claim, r.task, r.hub) };
+  }
+}
+
+/** 채널 intake/ 를 st.intake 에 맞춘다 (바뀐 것만 커밋 · 한 번 push) + _watch.json(값 바뀜 · 30분) */
+export function channelSync(cfg, st, { now, ok, branch = 'main', say = () => {} }) {
+  const dir = cfg.channelDir, nowIso = new Date(now).toISOString();
+  const wrote = [];
+  const put = (rel, body, msg) => {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), body);
+    git(dir, 'add', '-f', '--', rel);
+    git(dir, 'commit', '-q', '-m', msg);
+    wrote.push(msg);
+  };
+  for (const [id, r] of Object.entries(st.intake ?? {})) {
+    if (!r.state) continue;
+    const prev = readJson(path.join(dir, intakeRel(id)));
+    if (prev?.state === 'answered' && r.state !== 'answered') { r.state = 'answered'; r.at = { ...(r.at ?? {}), ...(prev.at ?? {}) }; continue; } // sim-reply 가 먼저 답함 → 더 안 봄
+    const next = intakeNext(prev, { id, state: r.state, task: r.task, hub: r.hub, answer: r.answer, at: r.at?.[r.state] ?? nowIso });
+    if (next) put(intakeRel(id), intakeBody(next), intakeMsg(next));
+  }
+  const wRel = path.join('intake', '_watch.json');
+  const wNext = { at: nowIso, ok, version: watchVersion() };
+  if (watchDue(readJson(path.join(dir, wRel)), wNext, now)) put(wRel, JSON.stringify(wNext, null, 2) + '\n', `intake: _watch ${ok ? 'ok' : 'fail'} ${wNext.version}`);
+  if (!wrote.length) return { wrote };
+  try { push(cfg, dir, say, `HEAD:${branch}`); } catch {
+    try { git(dir, 'pull', '-q', '--rebase', 'origin', branch); } // 설계심 서버 · sim-reply 가 그새 올림 — 파일이 달라 충돌은 드묾
+    catch (e) { try { git(dir, 'rebase', '--abort'); } catch { /* 진행 중 아님 */ } throw e; } // 같은 intake 를 동시에 씀 → 다음 차례에 새로 받아 다시 견줌
+    push(cfg, dir, say, `HEAD:${branch}`);
+  }
+  saveState(cfg, st);
+  for (const w of wrote) say(`채널 ${w}`);
+  return { wrote };
+}
+
+/** 채널 push 실패 — relay 일감은 그대로 · 경고 기록에 한 줄(시간당 1번) · 다음 차례에 다시 (채널 clone 은 다음 차례에 원격으로 되돌려짐) */
+function channelAlert(cfg, st, relay, now, err, say) {
+  const why = String(err.stderr || err.message).split('\n')[0].slice(0, 200);
+  say(`채널 intake 못 씀 — 다음 차례에 다시: ${why}`);
+  const bucket = `channel@${new Date(now).toISOString().slice(0, 13)}`;
+  if (st.alerted?.[bucket]) return;
+  try {
+    const dir = relay();
+    append(path.join(dir, 'ledger', 'sim-watch-alerts.md'), ALERT_HEAD, `- ${stampWIB(now)} · 채널 intake 쓰기 실패(relay 일감은 그대로 · 다음 차례에 다시): ${why}`);
+    git(dir, 'add', 'ledger');
+    git(dir, 'commit', '-q', '-m', 'ledger: sim-watch 채널 intake 쓰기 실패');
+    push(cfg, dir, say, 'HEAD:main');
+    st.alerted = { ...(st.alerted ?? {}), [bucket]: new Date(now).toISOString() };
+    saveState(cfg, st);
+  } catch (e) { say(`경고 기록도 못 올림: ${String(e.stderr || e.message).split('\n')[0]}`); }
 }
 
 // ── on · off · status ──────────────────────────────────────────────────────
@@ -337,12 +508,13 @@ export function status(cfg = config()) {
   return lines.join('\n');
 }
 
-export function main([cmd] = [], cfg = config()) {
-  if (cmd === 'run') { try { run(cfg); return 0; } catch (e) { console.error(`실패: ${String(e.stderr || e.message).split('\n')[0]}`); return 1; } }
+export function main([cmd, ...rest] = [], cfg = config()) {
+  const dry = cmd === '--dry-run' || rest.includes('--dry-run');
+  if (cmd === 'run' || cmd === '--dry-run') { try { run(dry ? { ...cfg, dryRun: true } : cfg); return 0; } catch (e) { console.error(`실패: ${String(e.stderr || e.message).split('\n')[0]}`); return 1; } }
   if (cmd === 'off') { fs.mkdirSync(cfg.home, { recursive: true }); fs.writeFileSync(cfg.off, `ds watch off ${new Date(cfg.now()).toISOString()}\n`); console.log('감시 장치 꺼짐 — 채널 pull · 일감 쓰기 모두 멈춤 · 재부팅 뒤에도 꺼진 채 (켜려면 ds watch on · launchd 항목까지 없애려면 sim-channel-watch-install.sh --remove)'); return 0; }
   if (cmd === 'on') { fs.rmSync(cfg.off, { force: true }); console.log('감시 장치 켜짐 — 다음 차례(2분 안)부터 돎'); console.log(status(cfg)); return 0; }
   if (cmd === 'status') { console.log(status(cfg)); return 0; }
-  console.error('사용: sim-channel-watch.mjs run|on|off|status');
+  console.error('사용: sim-channel-watch.mjs run [--dry-run]|on|off|status');
   return 2;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {

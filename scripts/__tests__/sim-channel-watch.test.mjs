@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { allIds, capacity, config, main, mmddWIB, newItems, nextId, pickHub, renderTask, run, scanChannel, status } from '../sim-channel-watch.mjs';
+import { allIds, capacity, claimToIntake, config, intakeNext, main, mmddWIB, newItems, nextId, pickHub, renderTask, reportRef, run, scanChannel, status, watchDue } from '../sim-channel-watch.mjs';
 
 const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = Date.parse('2026-12-17T03:00:00Z'); // WIB 10:00 · 12-17
@@ -28,7 +28,7 @@ function mkChannel(root) {
   fs.writeFileSync(path.join(wt, 'CHANNEL.md'), '# 가짜 채널\n'); git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', 'init'); git(wt, 'push', '-q', 'origin', 'main');
   return { bare, wt, put: (files, msg) => {
     for (const [p, v] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(wt, p)), { recursive: true }); fs.writeFileSync(path.join(wt, p), typeof v === 'string' ? v : JSON.stringify(v, null, 2)); }
-    git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', msg); git(wt, 'push', '-q', 'origin', 'main');
+    git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', msg); git(wt, 'pull', '-q', '--rebase', 'origin', 'main'); git(wt, 'push', '-q', 'origin', 'main'); // 2단계: 감시 장치도 채널에 씀
   } };
 }
 const addFail = (ch, id, bb, want, at) => { const c = fcCase(id, bb, want, at); ch.put({ [`fails/${id}/case.json`]: c, [`bubbles/${bb}.json`]: { ...c.bubbles[0], fail_case_id: id, at: c.at } }, `fail: ${id} 말풍선 1`); };
@@ -411,5 +411,199 @@ describe('scan · allIds', () => {
     const s = scanChannel(root);
     assert.deepEqual(s.bubbles.map((b) => b.id), ['BB-20261217-0100-aaaa']);
     assert.ok(allIds(s).includes(C268));
+  });
+});
+
+// ── 2단계 (M1-1217-TA): 채널 intake/ ──────────────────────────────────────────
+const chJson = (t, rel) => { try { return JSON.parse(git(t.ch.bare, 'show', `main:${rel}`)); } catch { return null; } };
+const chLog = (t) => git(t.ch.bare, 'log', '--format=%s', 'main').split('\n').filter(Boolean);
+const intakeCommits = (t) => chLog(t).filter((m) => m.startsWith('intake: ') && !m.startsWith('intake: _watch'));
+const watchCommits = (t) => chLog(t).filter((m) => m.startsWith('intake: _watch'));
+function setClaim(rl, task, state, extra = {}) {
+  rl.pull();
+  fs.writeFileSync(path.join(rl.wt, 'status', 'claims', `${task}.json`), JSON.stringify({ id: task, hub: task.slice(0, 2).toLowerCase(), state, at: '2026-12-17T03:05:00Z', ...extra }));
+  git(rl.wt, 'add', '-A'); git(rl.wt, 'commit', '-q', '-m', `claim ${task} ${state}`); git(rl.wt, 'push', '-q', 'origin', 'main');
+}
+
+describe('intake 순수 함수', () => {
+  const AT = '2026-12-17T03:00:00.000Z';
+  it('처음이면 새로 · 같은 값이면 null(커밋 안 함) · 키 순서가 달라도 같은 값', () => {
+    const a = intakeNext(null, { id: 'BB-1', state: 'received', task: 'M0-1217-A', hub: 'm0', at: AT });
+    assert.deepEqual(a, { id: 'BB-1', task: 'M0-1217-A', hub: 'm0', state: 'received', at: { received: AT }, answer: null });
+    assert.equal(intakeNext(a, { id: 'BB-1', state: 'received', at: '2026-12-17T04:00:00Z' }), null);
+    const shuffled = { answer: null, state: 'received', at: { received: AT }, hub: 'm0', task: 'M0-1217-A', id: 'BB-1' };
+    assert.equal(intakeNext(shuffled, { id: 'BB-1', state: 'received', task: 'M0-1217-A', hub: 'm0', at: AT }), null);
+  });
+  it('상태가 바뀌면 앞 시각을 남기고 새 시각을 더함 · answered 는 감시 장치가 뒤로 안 돌림', () => {
+    const a = intakeNext(null, { id: 'BB-1', state: 'received', task: 'T', hub: 'm0', at: 'r' });
+    const b = intakeNext(a, { id: 'BB-1', state: 'working', at: 'w' });
+    assert.deepEqual([b.state, b.at, b.task], ['working', { received: 'r', working: 'w' }, 'T']);
+    const c = intakeNext(b, { id: 'BB-1', state: 'answered', at: 'a', answer: { kind: 'reply', ref: 'replies/BB-1/1.json' } });
+    assert.equal(intakeNext(c, { id: 'BB-1', state: 'working', at: 'x' }), null);
+    assert.equal(intakeNext(c, { id: 'BB-1', state: 'answered', at: 'y', answer: { kind: 'report', ref: 'm0/T-report.md' } }), null);
+    assert.equal(intakeNext(c, { id: 'BB-1', state: 'answered', at: 'y', answer: { kind: 'proposal', ref: 'proposals/BB-1/1' } }, { force: true }).answer.kind, 'proposal');
+    assert.throws(() => intakeNext(null, { id: 'x', state: 'nope', at: 'a' }));
+  });
+  it('claim → intake: started→working · blocked→blocked · done→answered · issued/없음→null · 리포트 자리', () => {
+    assert.deepEqual(['started', 'blocked', 'done', 'issued', undefined].map((state) => claimToIntake(state ? { state } : null)), ['working', 'blocked', 'answered', null, null]);
+    assert.equal(reportRef({ state: 'done' }, 'M2-1217-A', 'm2'), 'm2/M2-1217-A-report.md');
+  });
+  it('_watch.json: 값이 바뀌었거나 30분 지났을 때만', () => {
+    const now = Date.parse(AT), prev = { at: AT, ok: true, version: 'v' };
+    assert.equal(watchDue(null, prev, now), true);
+    assert.equal(watchDue(prev, { ...prev }, now + 29 * 60_000), false);
+    assert.equal(watchDue(prev, { ...prev }, now + 30 * 60_000), true);
+    assert.equal(watchDue(prev, { ...prev, ok: false }, now + 60_000), true);
+    assert.equal(watchDue(prev, { ...prev, version: 'w' }, now + 60_000), true);
+  });
+});
+
+describe('2단계 — 채널 intake 쓰기 (임시 bare 채널 · 임시 relay)', () => {
+  let t;
+  beforeEach(() => { t = setup(); run(t.cfg(), quiet); });
+
+  it('received 는 relay 일감 push 와 같은 차례에 (FC 와 딸린 말풍선 각각) · 커밋 메시지 intake: <id> <state> <task>', () => {
+    const FC = 'FC-20261217-1001-aaaa', BB = 'BB-20261217-1001-bbbb';
+    addFail(t.ch, FC, BB, true);
+    const r = run(t.cfg(NOW + 60_000), quiet);
+    assert.equal(r.made.length, 1);
+    assert.equal(queued(t.rl).length, 1, 'relay 일감 1건');
+    const task = r.made[0].id, hub = r.made[0].hub;
+    for (const id of [FC, BB]) {
+      assert.deepEqual(chJson(t, `intake/${id}.json`), { id, task, hub, state: 'received', at: { received: new Date(NOW + 60_000).toISOString() }, answer: null });
+      assert.ok(intakeCommits(t).includes(`intake: ${id} received ${task}`));
+    }
+    assert.equal(r.channel, true);
+  });
+
+  it('relay push 가 실패하면 received 를 안 씀 · 다음 차례에 둘 다', () => {
+    const BB = 'BB-20261217-1002-cccc';
+    addBubble(t.ch, BB);
+    fs.renameSync(t.rl.bare, `${t.rl.bare}.x`); // relay 못 닿음
+    assert.throws(() => run(t.cfg(NOW + 60_000), quiet));
+    assert.equal(chJson(t, `intake/${BB}.json`), null);
+    fs.renameSync(`${t.rl.bare}.x`, t.rl.bare);
+    const r = run(t.cfg(NOW + 120_000), quiet);
+    assert.equal(r.made.length, 1);
+    assert.equal(chJson(t, `intake/${BB}.json`).state, 'received');
+  });
+
+  it('채널 push 가 실패하면 relay 일감은 그대로 · 경고 한 줄 · 다음 차례에 received 를 다시 씀', () => {
+    const BB = 'BB-20261217-1003-dddd';
+    addBubble(t.ch, BB);
+    fs.writeFileSync(path.join(t.ch.bare, 'hooks', 'pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const r = run(t.cfg(NOW + 60_000), quiet);
+    assert.equal(r.made.length, 1);
+    assert.equal(r.channel, false);
+    assert.equal(queued(t.rl).length, 1, 'relay 일감은 그대로');
+    assert.match(fs.readFileSync(path.join(t.rl.wt, 'ledger', 'sim-watch-alerts.md'), 'utf8'), /채널 intake 쓰기 실패/);
+    fs.rmSync(path.join(t.ch.bare, 'hooks', 'pre-receive'));
+    const r2 = run(t.cfg(NOW + 120_000), quiet);
+    assert.deepEqual(r2.made, []);
+    assert.equal(chJson(t, `intake/${BB}.json`).task, r.made[0].id);
+    assert.equal(queued(t.rl).length, 1, '일감 중복 0');
+  });
+
+  it('claim started → working · blocked → blocked · done → answered(report) · 같은 값이면 커밋 안 함', () => {
+    const BB = 'BB-20261217-1004-eeee';
+    addBubble(t.ch, BB);
+    const { id: task, hub } = run(t.cfg(NOW + 60_000), quiet).made[0];
+    const n0 = intakeCommits(t).length;
+    run(t.cfg(NOW + 120_000), quiet);
+    assert.equal(intakeCommits(t).length, n0, '바뀐 것 없음 → 커밋 0');
+    setClaim(t.rl, task, 'started');
+    run(t.cfg(NOW + 180_000), quiet);
+    assert.equal(chJson(t, `intake/${BB}.json`).state, 'working');
+    run(t.cfg(NOW + 240_000), quiet);
+    assert.equal(intakeCommits(t).length, n0 + 1, 'working 두 번째 차례 → 커밋 0');
+    setClaim(t.rl, task, 'blocked');
+    run(t.cfg(NOW + 300_000), quiet);
+    assert.equal(chJson(t, `intake/${BB}.json`).state, 'blocked');
+    setClaim(t.rl, task, 'done');
+    run(t.cfg(NOW + 360_000), quiet);
+    const got = chJson(t, `intake/${BB}.json`);
+    assert.equal(got.state, 'answered');
+    assert.deepEqual(got.answer, { kind: 'report', ref: `${hub}/${task}-report.md` });
+    assert.deepEqual(Object.keys(got.at), ['received', 'working', 'blocked', 'answered']);
+    run(t.cfg(NOW + 420_000), quiet);
+    assert.equal(intakeCommits(t).length, n0 + 3);
+    assert.deepEqual(intakeCommits(t).slice(0, 3), [`intake: ${BB} answered ${task}`, `intake: ${BB} blocked ${task}`, `intake: ${BB} working ${task}`]);
+  });
+
+  it('sim-reply 가 먼저 answered 를 썼으면 감시 장치가 덮어쓰지 않는다', () => {
+    const BB = 'BB-20261217-1005-ffff';
+    addBubble(t.ch, BB);
+    const { id: task } = run(t.cfg(NOW + 60_000), quiet).made[0];
+    const ans = { id: BB, task, hub: 'm0', state: 'answered', at: { received: 'r', answered: 'a' }, answer: { kind: 'reply', ref: `replies/${BB}/1.json` } };
+    git(t.ch.wt, 'fetch', '-q', 'origin'); git(t.ch.wt, 'reset', '-q', '--hard', 'origin/main');
+    t.ch.put({ [`intake/${BB}.json`]: ans }, `intake: ${BB} answered ${task}`);
+    setClaim(t.rl, task, 'started');
+    run(t.cfg(NOW + 120_000), quiet);
+    setClaim(t.rl, task, 'done');
+    run(t.cfg(NOW + 180_000), quiet);
+    assert.deepEqual(chJson(t, `intake/${BB}.json`), ans);
+  });
+
+  it('_watch.json: 처음 쓰고 · 값이 같으면 30분 안엔 커밋 안 함 · 30분 지나면 다시', () => {
+    const w0 = chJson(t, 'intake/_watch.json');
+    assert.equal(w0.ok, true);
+    assert.match(w0.version, /^stage2/);
+    assert.equal(watchCommits(t).length, 1, '처음 켤 때 1번');
+    for (let i = 1; i <= 14; i++) run(t.cfg(NOW + i * 120_000), quiet); // 28분
+    assert.equal(watchCommits(t).length, 1, '2분마다 커밋이 쌓이지 않음');
+    run(t.cfg(NOW + 30 * 60_000), quiet);
+    assert.equal(watchCommits(t).length, 2);
+    assert.equal(chJson(t, 'intake/_watch.json').at, new Date(NOW + 30 * 60_000).toISOString());
+  });
+
+  it('OFF 면 채널에 아무것도 안 씀(intake · _watch 모두)', () => {
+    addBubble(t.ch, 'BB-20261217-1006-gggg');
+    const before = chLog(t).length;
+    fs.writeFileSync(t.cfg().off, 'off');
+    assert.equal(run(t.cfg(NOW + 31 * 60_000), quiet).status, 'off');
+    assert.equal(chLog(t).length, before);
+    assert.deepEqual(queued(t.rl), []);
+  });
+
+  it('dry-run 은 채널 · relay 에 push 안 함 · 상태 안 남김', () => {
+    addBubble(t.ch, 'BB-20261217-1007-hhhh');
+    const before = [chLog(t).length, relayCommits(t.rl)], st0 = fs.readFileSync(t.cfg().state, 'utf8');
+    const r = run({ ...t.cfg(NOW + 31 * 60_000), dryRun: true }, quiet);
+    assert.equal(r.made.length, 1);
+    assert.deepEqual([chLog(t).length, relayCommits(t.rl)], before);
+    assert.equal(fs.readFileSync(t.cfg().state, 'utf8'), st0);
+  });
+});
+
+describe('2단계 — 소급 안 함', () => {
+  it('처음 켤 때 채널의 옛 항목은 intake 를 만들지 않는다 (_watch 만)', () => {
+    const t = setup();
+    addFail(t.ch, 'FC-20261217-0800-old1', 'BB-20261217-0800-old2', true);
+    addBubble(t.ch, 'BB-20261217-0801-old3');
+    assert.equal(run(t.cfg(), quiet).status, 'init');
+    assert.deepEqual(intakeCommits(t), []);
+    assert.equal(watchCommits(t).length, 1);
+    run(t.cfg(NOW + 120_000), quiet);
+    assert.deepEqual(intakeCommits(t), []);
+  });
+  it('1단계 상태에서 올라온 판: 옛 항목은 안 씀 · 아직 진행 중인 자기 일감만 claim 대로 · 끝난 옛 일감은 안 씀', () => {
+    const t = setup();
+    run(t.cfg(), quiet);
+    addBubble(t.ch, 'BB-20261217-0802-live');
+    addBubble(t.ch, 'BB-20261217-0803-gone');
+    const made = run(t.cfg(NOW + 60_000), quiet).made;
+    // 1단계 상태로 되돌림: intake 없음 · 채널에서도 intake/ 지움
+    const stFile = t.cfg().state, st = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+    delete st.intake; fs.writeFileSync(stFile, JSON.stringify(st)); fs.rmSync(`${stFile}.bak`, { force: true });
+    git(t.ch.wt, 'pull', '-q', '--rebase', 'origin', 'main'); git(t.ch.wt, 'rm', '-rq', 'intake'); git(t.ch.wt, 'commit', '-q', '-m', 'reset'); git(t.ch.wt, 'push', '-q', 'origin', 'main');
+    const live = made.find((m) => m.key.endsWith('live')).id, gone = made.find((m) => m.key.endsWith('gone')).id;
+    setClaim(t.rl, gone, 'done');
+    run(t.cfg(NOW + 120_000), quiet);
+    assert.equal(chJson(t, 'intake/BB-20261217-0802-live.json'), null, '아직 claim 없음 = received 를 소급해 쓰지 않음');
+    assert.equal(chJson(t, 'intake/BB-20261217-0803-gone.json'), null, '끝난 옛 일감 = 안 씀');
+    setClaim(t.rl, live, 'started');
+    run(t.cfg(NOW + 180_000), quiet);
+    assert.equal(chJson(t, 'intake/BB-20261217-0802-live.json').state, 'working');
+    assert.equal(chJson(t, 'intake/BB-20261217-0803-gone.json'), null);
   });
 });
