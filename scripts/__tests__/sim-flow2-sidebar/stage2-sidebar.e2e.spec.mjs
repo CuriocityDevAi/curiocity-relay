@@ -128,22 +128,20 @@ test('사이드바 보낸 말풍선 칸 · 제안 · 접수 상태 빈 자리', 
 });
 
 // ── M3-1217-G (#322 리뷰 B1 · N1 · N2) — 두 화면이 본문 폭 안에 들어온다
-// 가로 넘침 = 문서가 창보다 넓은 몫 · 프레임이 .frames 칸 오른쪽 · 말풍선 칸 왼쪽을 넘는 몫 (px, 0 이어야 한다)
+// 가로 넘침 = 문서가 창보다 넓은 몫 · 프레임이 .frames 칸 오른쪽을 넘는 몫 (px, 0 이어야 한다)
+// M2-1217-AC (#325 리뷰 nit 2): 예전 "말풍선 칸 왼쪽을 넘는 몫(intoPanel)" 은 뺐다 — 말풍선 칸이 떠 있는 팝업(position:fixed)이 된 뒤로
+// 흐름 안 칸이 없어 늘 0(건너뜀)이었다. 대신 아래 시험이 "팝업이 두 화면 폭 · 자리를 바꾸지 않고 사이드바를 덮지 않음" 을 직접 잰다.
 const overflow = (page) => page.evaluate(() => {
   const frames = document.querySelector('.frames').getBoundingClientRect();
   const secs = [...document.querySelectorAll('.frames > section.frame')].map((s) => s.getBoundingClientRect());
-  // M3-1217-I: 말풍선 칸이 떠 있는 팝업(position:fixed)이 되면 화면 위에 겹쳐 뜨는 게 맞다 — 흐름 안 칸일 때만 "칸 왼쪽에서 멈춤" 을 잰다.
-  const el = document.querySelector('aside.bubble-panel:not(.empty)');
-  const panel = el && getComputedStyle(el).position !== 'fixed' ? el.getBoundingClientRect() : null;
   const right = Math.max(...secs.map((r) => r.right));
   return {
     page: document.documentElement.scrollWidth - window.innerWidth,
     framesRight: Math.max(0, Math.round(frames.right - window.innerWidth)),
     inFrames: Math.max(0, Math.round(right - frames.right)),
-    intoPanel: panel && panel.width > 0 ? Math.max(0, Math.round(right - panel.left)) : 0,
   };
 });
-const NONE = { page: 0, framesRight: 0, inFrames: 0, intoPanel: 0 };
+const NONE = { page: 0, framesRight: 0, inFrames: 0 };
 
 for (const width of [1024, 1440]) {
   test(`${width} · 사이드바 열림 · 닫힘 모두 가로 넘침 0`, async ({ page }) => {
@@ -160,17 +158,35 @@ for (const width of [1024, 1440]) {
   });
 }
 
-test('1440 · 열림 · Shift+클릭으로 대상을 고르면 두 화면이 말풍선 칸 왼쪽에서 멈춘다 (칸 폭을 지켜보는 장치)', async ({ page }) => {
+// M2-1217-AC (#325 리뷰 nit 2): 예전 "두 화면이 말풍선 칸 왼쪽에서 멈춘다" 는 흐름 안 말풍선 칸을 재던 시험이라 팝업이 된 뒤 늘 건너뛰었다.
+// 지금 화면에 맞게 — 사이드바가 열린 채 대상을 고르면 팝업은 떠 있고(position:fixed) · 두 화면 폭 · 화면 줄 자리는 그대로 ·
+// 팝업은 사이드바 오른쪽에 뜬다(사이드바 줄을 덮지 않음) · 팝업 자리를 누르면 팝업이 눌린다(앱 화면이 위에 있지 않다).
+// (사이드바 열림/닫힘 × 1024/1440 "밀지 않음" 은 sim-flow2-popover 가 보고, 여기서는 사이드바와의 관계만 본다.)
+const frameLayout = (page) => page.evaluate(() => {
+  const row = document.querySelector('.stage-row').getBoundingClientRect();
+  const frames = [...document.querySelectorAll('section.frame:not(.frame-off)')].map((s) => { const r = s.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; });
+  return { top: Math.round(row.top), left: Math.round(row.left), width: Math.round(row.width), frames };
+});
+
+test('1440 · 열림 · Shift+클릭으로 대상을 고르면 팝업은 떠 있고 두 화면 폭 · 자리 그대로 · 사이드바를 덮지 않는다', async ({ page }) => {
   const card = page.frameLocator('#frame-pos').locator('[data-testid^="product-handle_"][data-testid$="_card"]').first();
   await card.waitFor({ timeout: 45_000 });
   await expect(sidebar(page)).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(400);
+  const before = await frameLayout(page);
   await card.click({ modifiers: ['Shift'] });
   await expect(tid(page, 'bubble-target')).toBeVisible();
+  const pop = tid(page, 'bubble-popover');
+  await expect(pop).toBeVisible();
+  expect(await pop.evaluate((e) => getComputedStyle(e).position)).toBe('fixed');
   await expect.poll(() => overflow(page)).toEqual(NONE);
-  // 말풍선 칸 왼쪽 끝 바로 안쪽을 누르면 칸이 눌린다 (손님 화면이 위에 있지 않다)
+  expect(await frameLayout(page), '두 화면 폭 · 자리 그대로').toEqual(before);
+  const [pb, sb] = await Promise.all([pop.boundingBox(), sidebar(page).boundingBox()]);
+  expect(pb.x, '팝업은 사이드바 오른쪽').toBeGreaterThanOrEqual(sb.x + sb.width - 1);
+  // 팝업 왼쪽 끝 바로 안쪽을 누르면 팝업이 눌린다 (손님 화면이 위에 있지 않다)
   const hit = await page.evaluate(() => {
-    const r = document.querySelector('aside.bubble-panel').getBoundingClientRect();
-    return document.elementFromPoint(r.left + 4, r.top + Math.min(60, r.height / 2))?.closest('aside.bubble-panel') != null;
+    const r = document.querySelector('[data-testid-bubble-popover]').getBoundingClientRect();
+    return document.elementFromPoint(r.left + 4, r.top + Math.min(60, r.height / 2))?.closest('[data-testid-bubble-popover]') != null;
   });
   expect(hit).toBe(true);
   await shot(page, 'open-1440-target');
