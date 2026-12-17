@@ -125,13 +125,30 @@ function guardShots() {
 let _panelSig = null;
 let _popWasOn = false;
 let _popDragged = null;   // { left, top } — 이번 열림 동안 끈 자리
-let _escSnap = null;      // Esc · [닫기] 를 누른 순간 쓰던 글
-let _keptDraft = null;    // 닫으며 남긴 글 — 다음에 열 때 되살린다 (state.draft 에 두면 대상 없는 말풍선이 저장된다)
+let _escSnap = null;      // Esc · [닫기] 를 누른 순간 쓰던 글 { key, snap }
+// 닫으며 남긴 글 — 같은 단계 · 같은 대상 묶음을 다시 고르면 되살린다 (M0-1217-Z · 백로그 7 · #325 nit 4).
+//   다른 단계 · 다른 대상이면 빈 칸 — 남긴 글은 버리지 않고 원래 묶음으로 돌아오면 되살아난다.
+//   (state.draft 에 두면 대상 없는 말풍선이 저장된다)
+let _keptDraft = new Map(); // 묶음 열쇠 → 쓰던 글
+const POP_KEPT_MAX = 20;    // 남겨 두는 묶음 수 — 넘으면 가장 오래된 것부터 버린다
+
+// 대상 하나의 열쇠 — 같은 것을 다시 고르면 같은 값 (좌표는 화면 크기 · 스크롤에 따라 바뀌니 쓰지 않는다).
+function popTargetKey(t) {
+  if (isTimelineTarget(t)) return tlKey(t);
+  return [t?.app, t?.kind, t?.testid ?? '', t?.css ?? '', t?.label ?? '', (t?.within ?? []).join('>')].join('|');
+}
+// 묶음 열쇠 = 단계 + 대상들(순서 무관).
+const popDraftKey = (sel) => JSON.stringify([state.currentStep ?? null, sel.map(popTargetKey).sort()]);
+function keepDraft(k) {
+  _keptDraft.delete(k.key);
+  _keptDraft.set(k.key, k.snap);
+  while (_keptDraft.size > POP_KEPT_MAX) _keptDraft.delete(_keptDraft.keys().next().value);
+}
 
 function snapDraft() {
   const v = (id) => document.getElementById(id)?.value;
   const snap = { draft: v('draft-popover') ?? state.draft, draftKind: state.draftKind, draftExpected: v('draft-expected') ?? state.draftExpected, draftAttachments: state.draftAttachments };
-  return snap.draft.trim() || snap.draftExpected.trim() || snap.draftAttachments.length ? snap : null;
+  return snap.draft.trim() || snap.draftExpected.trim() || snap.draftAttachments.length ? { key: popDraftKey(state.sel), snap } : null;
 }
 function closePopoverKeepDraft() {
   _escSnap = snapDraft();
@@ -257,6 +274,63 @@ function placePopover(el) {
   el.style.left = Math.round(clampX(left)) + 'px';
   el.style.top = Math.round(clampY(top)) + 'px';
 }
+// 창이 열려 있는 동안 창 크기 바꾸기 · 스크롤(레인 줄 안 스크롤 포함) 때 자리를 다시 잡는다 (M0-1217-Z · 백로그 8 · #325 nit 5).
+//   같은 프레임에 여러 번 와도 한 번만(requestAnimationFrame) · 창을 닫으면 구독을 푼다. 자리 규칙은 placePopover 그대로.
+let _popFollowOff = null;
+function followPopover(on) {
+  if (on && !_popFollowOff) {
+    let raf = 0;
+    const kick = (e) => {
+      if (e?.target?.closest?.('[data-testid-bubble-popover]')) return; // 창 안 글칸 스크롤은 자리와 무관
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const el = document.querySelector('[data-testid-bubble-popover]');
+        if (el && state.sel.length) placePopover(el);
+      });
+    };
+    window.addEventListener('resize', kick);
+    document.addEventListener('scroll', kick, { capture: true, passive: true });
+    _popFollowOff = () => {
+      window.removeEventListener('resize', kick);
+      document.removeEventListener('scroll', kick, { capture: true });
+      if (raf) cancelAnimationFrame(raf);
+    };
+  } else if (!on && _popFollowOff) {
+    _popFollowOff();
+    _popFollowOff = null;
+  }
+}
+
+// 한 번에 담는 대상 상한 (M0-1217-Z · 백로그 12 · #346 nit 3) — 설정 bubble_max_targets 가 있으면 그것 · 없으면 기본값.
+//   넘으면 먼저 고른 것부터 상한만큼 담고, 창 '대상' 줄 아래에 'N개 중 M개만 담음' 을 적는다(조용히 빠지지 않게).
+const POP_SEL_MAX_DEFAULT = 20;
+function popSelMax() {
+  const n = Number(state.config?.bubble_max_targets);
+  return Number.isInteger(n) && n > 0 ? n : POP_SEL_MAX_DEFAULT;
+}
+let _selDropped = new Set(); // 이번 열림 동안 상한에 걸려 빠진 대상 열쇠
+function capSelection() {
+  const max = popSelMax();
+  for (const t of state.sel) _selDropped.delete(popTargetKey(t));
+  if (state.sel.length <= max) return false;
+  for (const t of state.sel.slice(max)) _selDropped.add(popTargetKey(t));
+  state.sel = state.sel.slice(0, max);
+  return true;
+}
+// 안을 못 보는 화면(다른 출처)의 레인 — 그 안 부분은 고를 수 없고 [화면 전체]만 된다 (#346 nit 4).
+function crossOriginLanes() {
+  const out = [];
+  for (const [app, ref] of Object.entries(frameRefs)) {
+    const iframe = ref?.iframe;
+    if (!iframe?.isConnected) continue;
+    let doc = null;
+    try { doc = iframe.contentDocument; } catch (_) { /* 다른 출처 */ }
+    if (!doc?.body) out.push(app);
+  }
+  return out;
+}
+
 // 머리줄 끌기 — pointer capture 라 앱 화면(iframe) 위를 지나가도 놓치지 않는다.
 function dragHandle(el) {
   return (e) => {
@@ -283,16 +357,22 @@ function dragHandle(el) {
 }
 
 function renderBubblePopover(slot) {
+  if (state.sel.length > 0 && capSelection()) queueMicrotask(render); // 다른 그림(타임라인 표시 등)도 담긴 대상으로 다시
   const on = state.sel.length > 0;
-  if (on && !_popWasOn && _keptDraft) { // 지난번 Esc 로 닫으며 남긴 글
-    if (!state.draft && !state.draftExpected && !state.draftAttachments.length) Object.assign(state, _keptDraft);
-    _keptDraft = null;
+  if (on) { // 지난번 Esc 로 닫으며 남긴 글 — 같은 단계 · 같은 대상 묶음이고 칸이 비었을 때만
+    const k = popDraftKey(state.sel);
+    if (_keptDraft.has(k) && !state.draft && !state.draftExpected && !state.draftAttachments.length) {
+      Object.assign(state, _keptDraft.get(k));
+      _keptDraft.delete(k);
+    }
   }
-  if (!on && _popWasOn) { _popDragged = null; if (_escSnap) _keptDraft = _escSnap; }
+  if (!on && _popWasOn) { _popDragged = null; _selDropped = new Set(); if (_escSnap) keepDraft(_escSnap); }
   _escSnap = null;
   _popWasOn = on;
+  followPopover(on);
   if (on) guardShots();
-  const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep, !!state.failPanel]);
+  const crossLanes = on ? crossOriginLanes() : [];
+  const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep, !!state.failPanel, _selDropped.size, crossLanes]);
   const field = (id) => document.getElementById(id);
   if (sig === _panelSig) { // 쓰던 글자 조합이 끊기지 않게 칸을 다시 만들지 않는다
     if (on && field('draft-popover').value !== state.draft) field('draft-popover').value = state.draft;
@@ -320,6 +400,10 @@ function renderBubblePopover(slot) {
       h('span', { class: 'bp-sub', 'data-testid-bubble-target': '1' }, '대상: ' + whereOf(state.sel)),
       last.kind === 'screen' || isTimelineTarget(last) ? null : h('span', { class: 'bp-grows' }, [grow(1, '넓히기', '⌥↑', last.wider), grow(-1, '좁히기', '⌥↓', last.narrower)]),
     ]),
+    _selDropped.size ? h('div', { class: 'bp-sub bp-cap', 'data-testid-bubble-target-cap': '1', role: 'status' },
+      `${state.sel.length + _selDropped.size}개 중 ${state.sel.length}개만 담음 (한 번에 ${popSelMax()}개까지)`) : null,
+    crossLanes.length ? h('div', { class: 'bp-sub bp-cross', 'data-testid-bubble-cross-origin': crossLanes.join(' ') },
+      `${crossLanes.map(laneLabel).join(', ')} 화면은 안의 부분을 고를 수 없어요 — [화면 전체] · 타임라인으로 골라 주세요.`) : null,
     h('div', { class: 'bp-label', id: 'bp-kind-label' }, '종류'),
     h('div', { class: 'bp-kinds', role: 'group', 'aria-labelledby': 'bp-kind-label' }, Object.entries(BUBBLE_KINDS).map(([kind, label]) => h('button', {
       class: 'bp-kind ' + kind + (state.draftKind === kind ? ' on' : ''), 'data-testid-bubble-kind': kind, 'aria-pressed': String(state.draftKind === kind),
@@ -739,7 +823,7 @@ const STILL_SENDING = '말풍선을 보내는 중이에요. 잠시 뒤 다시 �
 // how = 'decided'(승인·실패 저장 — 다음 단추는 [새 길 시작]) | 'discarded'(버리기)
 function dropWalk(how = 'decided') {
   state.lastDecided = how === 'discarded' ? null : how;
-  _keptDraft = null;
+  _keptDraft = new Map();
   if (!pendingRecord()) endPath();
   popRecord();
   state.bubbles = [];
