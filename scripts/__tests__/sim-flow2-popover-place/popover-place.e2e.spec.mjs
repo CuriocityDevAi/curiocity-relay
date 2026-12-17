@@ -217,8 +217,9 @@ test.describe('이 앱 설정 (own-stack)', () => {
         const next = await markNext(page, lane.id, picked);
         expect(next, `${lane.id} 화면에서 ${aName} 바로 옆 고를 거리`).not.toBeNull();
         const b = f.locator('[data-pp-pick="b"]');
-        // 1024×768 은 창(≈380×420)이 셸 머리 · 레인 머리줄을 다 비켜 설 높이가 없다 — 셸 단추 확인은 넓은 화면에서만(감점은 둘 다 한다).
-        const shell = vp.height >= 900;
+        // 앱 화면 대상은 셸 단추 확인을 하지 않는다 — 첫 줄 카드처럼 옆 대상(아래) · 셸 머리(위) 중 하나는 덮을 수밖에 없는 화면이 있고,
+        //   그때는 옆 대상을 먼저 지킨다(자리 규칙 ①). 셸 단추 감점(②)은 화면 모양이 늘 같은 타임라인 시험이 본다.
+        const shell = false;
         await pickTwo(page, a, b, `${lane.id} ${aName} → ${next.b}`, { shell });
         await pickTwo(page, b, a, `${lane.id} ${next.b} → ${aName}`, { shell });
         done.push(`${lane.id}:${aName}${next.side ? '↔' : '↕'}${next.b}`);

@@ -208,7 +208,7 @@ function shellControlBoxes(pop) {
 }
 // 창 자리 후보 하나의 값 — 가리는 대상마다 '가린 몫(0~1)'을 더한다. 고른 대상에 가까운 것일수록 무겁게(다음에 고를 것은 대개 바로 옆).
 //   고른 대상 자체를 가리면 크게 깎는다 — 창은 대상 '옆'에 있어야 한다.
-const POP_SHELL_W = 30;  // 셸 단추 하나를 다 덮으면 — 고른 대상 바로 옆 대상(≈13)보다 무겁게: 셸 단추는 창 아래 깔리면 손댈 길이 없다
+const POP_SHELL_W = 10;  // 셸 단추 하나를 다 덮으면 10 — 셸 값은 ② 단계에서만 견준다(비슷함 0.5 = 단추 5%)
 function popoverSpotCost(spot, w, hgt, box, others, picked, shell = []) {
   const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
   const r = { left: spot.left, top: spot.top, right: spot.left + w, bottom: spot.top + hgt };
@@ -236,20 +236,23 @@ function placePopover(el) {
     const right = box.right + POP_GAP, leftSide = box.left - POP_GAP - w;
     const sides = right + w <= vw - POP_GAP ? [right, leftSide] : [leftSide, right];
     const rows = [box.bottom + POP_GAP, box.top - POP_GAP - hgt, box.top, box.bottom - hgt];
-    // 그 뒤에 화면 끝(오른쪽 끝 · 왼쪽 끝 × 맨 아래 · 맨 위) 후보 — 대상 바로 옆이 모두 막혔을 때 빈 곳으로 비켜 선다(R0-1217-AX nit 2).
-    const near = sides.flatMap((x) => rows.map((y) => ({ left: clampX(x), top: clampY(y) })));
-    const far = [vw, 0].flatMap((x) => [...rows, vh, 0].map((y) => ({ left: clampX(x), top: clampY(y) })))
-      .concat(sides.flatMap((x) => [vh, 0].map((y) => ({ left: clampX(x), top: clampY(y) }))));
-    const all = near.concat(far.filter((f) => !near.some((n) => n.left === f.left && n.top === f.top)));
+    // 줄마다 끝에 대상 옆 그대로 화면 맨 아래 · 맨 위로 민 후보 — 바로 옆이 막혔을 때 세로로 비켜 선다(R0-1217-AX nit 2). 창은 늘 대상 옆 세로 띠에 있다.
+    const all = sides.flatMap((x) => [...rows, vh, 0].map((y) => ({ left: clampX(x), top: clampY(y) })))
+      .filter((s, i, a) => a.findIndex((o) => o.left === s.left && o.top === s.top) === i);
     // 화면 가장자리에 밀려 대상 줄(세로 띠) 위로 올라온 자리는 '옆'이 아니다 — 옆에 설 자리가 하나라도 있으면 뺀다.
     const beside = all.filter((s) => s.left >= box.right || s.left + w <= box.left);
     const spots = beside.length ? beside : all;
     const picked = state.sel.map(targetBox).filter(Boolean);
     const others = pickableBoxes(), shell = shellControlBoxes(el);
-    const costs = spots.map((s) => popoverSpotCost(s, w, hgt, box, others, picked, shell));
-    // 값이 비슷하면(가장 낮은 값 + 작은 차이 이내) 앞 후보 = 예전 자리(아래 → …)를 고른다 — 앱 화면이 조금 달라도 자리가 판마다 튀지 않게(R0-1217-AX blocker 1).
-    const min = Math.min(...costs);
-    ({ left, top } = spots[costs.findIndex((c) => c <= min + Math.max(POP_TIE_ABS, POP_TIE_REL * min))]);
+    // 두 단계로 고른다 — ① 고를 대상을 덜 가리는 자리(값이 비슷하면 다 남김) ② 그중 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
+    //   비슷함 = 가장 낮은 값 + 작은 차이 이내 — 앱 화면이 조금 달라도 자리가 판마다 튀지 않게(R0-1217-AX blocker 1).
+    //   셸 단추보다 옆 대상을 먼저 지킨다: 창을 띄운 채 옆 대상을 더 고르는 것이 이 창의 할 일이다.
+    const near = (c, min) => c <= min + Math.max(POP_TIE_ABS, POP_TIE_REL * min);
+    const pick = spots.map((s) => popoverSpotCost(s, w, hgt, box, others, picked));
+    const pickMin = Math.min(...pick);
+    const ok = spots.map((s, i) => (near(pick[i], pickMin) ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
+    const shellMin = Math.min(...ok);
+    ({ left, top } = spots[ok.findIndex((c) => near(c, shellMin))]);
   }
   el.style.left = Math.round(clampX(left)) + 'px';
   el.style.top = Math.round(clampY(top)) + 'px';
