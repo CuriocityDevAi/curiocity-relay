@@ -2,6 +2,6 @@
   "id": "M3-1217-U",
   "hub": "m3",
   "state": "started",
-  "at": "2026-12-17T13:50:13.541Z",
+  "at": "2026-12-17T13:50:52.622Z",
   "note": "runner-v8.11.14+6cdab37 · cmux-split · model=opus · source=queue-line · expected_min=40 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1217-U.log · pid=72838"
 }
