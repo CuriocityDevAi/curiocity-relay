@@ -8,6 +8,8 @@
 //                       Air 상시 = https://github.com/CuriocityDevAi/curiocity-sim-channel.git)
 //   GIT_AUTHOR_* / GIT_COMMITTER_*  커밋 작성자 (git 이 env 로 읽음 · Air 상시 = sim-air-bot)
 //   SIM_CHANNEL_TEST    "1" → bubbles/_test/ · paths/_test/ 에 저장 (기본: bubbles/ · paths/)
+//   SIM_CHANNEL_LAYOUT  "app" → 새 기록을 <종류>/<앱>/[_test/]… 에 쓴다 (기본 꺼짐 = 옛 평평한 자리 · M0-1217-PB U1)
+//                       읽기는 스위치와 상관없이 새 자리 + 옛 자리를 함께 읽는다 (같은 것이 두 자리에 있으면 새 자리).
 
 import fs from 'fs';
 import path from 'path';
@@ -248,9 +250,11 @@ export function checkAcks(ids) {
   for (const id of ids) {
     if (typeof id !== 'string' || !/^[\w\-]+$/.test(id)) continue;
     // 고친 판은 옛 확인을 물려받지 않는다 — acks/<id>.v<n>.json 이 있어야 확인.
+    // 감시 장치가 쓰는 acks/ 는 시험 모드와 상관없이 맨 위 자리 (예전 그대로) · 앱 자리 acks/<앱>/ 도 함께 본다.
     const revision = bubbleRevisions(id).at(-1)?.revision ?? 1;
-    const p = path.join(CHANNEL_DIR, 'acks', id + (revision > 1 ? `.v${revision}` : '') + '.json');
-    if (fs.existsSync(p)) acked.push(id);
+    const name = id + (revision > 1 ? `.v${revision}` : '') + '.json';
+    const p = [...(CHANNEL_APP.id ? [path.join(CHANNEL_DIR, 'acks', CHANNEL_APP.id, name)] : []), path.join(CHANNEL_DIR, 'acks', name)].find((f) => fs.existsSync(f));
+    if (p) acked.push(id);
   }
   return { acked };
 }
@@ -273,13 +277,13 @@ async function keepFailedPath(absDir, safePathId) {
   const old = readJson(path.join(absDir, 'path.json'));
   if (old?.status !== 'failed') return;
   const id = `${safePathId}-${String(old.failed_at ?? old.approved_at ?? '').replace(/\D/g, '').slice(0, 14) || 'old'}`;
-  const relDir = path.join(failsSubdir(), id);
+  const relDir = channelRel('fails', id);
   const dest = path.join(CHANNEL_DIR, relDir);
   if (fs.existsSync(dest)) return;
   fs.mkdirSync(dest, { recursive: true });
   const all = listBubbles(Infinity);
   const bubbles = (old.bubble_ids ?? []).map((b) => all.find((x) => x.id === b)).filter(Boolean);
-  fs.writeFileSync(path.join(dest, 'case.json'), JSON.stringify({ ...old, id, path_id: old.id, at: old.failed_at ?? old.approved_at, state: old.fail_state ?? 'sent', bubbles }, null, 2));
+  fs.writeFileSync(path.join(dest, 'case.json'), JSON.stringify(withApp({ ...old, id, path_id: old.id, at: old.failed_at ?? old.approved_at, state: old.fail_state ?? 'sent', bubbles }), null, 2));
   for (const f of ['trace.jsonl', 'expected.json']) {
     if (fs.existsSync(path.join(absDir, f))) fs.copyFileSync(path.join(absDir, f), path.join(dest, f));
   }
@@ -293,20 +297,18 @@ async function keepFailedPath(absDir, safePathId) {
  * @returns {Promise<{path_id:string, pushed:boolean, error?:string, note?:string}>}
  */
 export async function savePath({ pathId, pathJson, traceSteps, specContent, approvalEntry }) {
-  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
-
   return enqueue(async () => {
     if (!(await ensureClone())) return { path_id: pathId, pushed: false, error: 'clone failed' };
 
     const safePathId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
-    const relDir = isTest ? `paths/_test/${safePathId}` : `paths/${safePathId}`;
+    const relDir = channelRel('paths', safePathId);
     const absDir = path.join(CHANNEL_DIR, relDir);
     fs.mkdirSync(absDir, { recursive: true });
 
     // M3-1212-E: 실패로 되돌린 기록 위에 새 승인이 오면 실패 기록을 fails/ 로 옮겨 적고 나서 덮는다 (오답지에서 사라지지 않게).
     await keepFailedPath(absDir, safePathId);
 
-    const pathJsonStr = JSON.stringify(pathJson ?? {}, null, 2);
+    const pathJsonStr = JSON.stringify(withApp(pathJson ?? {}), null, 2);
     const traceArr = Array.isArray(traceSteps) ? traceSteps : [];
     const traceStr = traceArr.map(s => JSON.stringify(s)).join('\n') + (traceArr.length > 0 ? '\n' : '');
     const specStr = specContent ?? '';
@@ -362,16 +364,16 @@ export async function loadApprovedSpecs(outDir) {
     // pull 최신 (ff-only · 실패 시 로컬 그대로)
     await git(['pull', '--ff-only', 'origin', 'main'], CHANNEL_DIR).catch(() => {});
 
-    const pathsDir = path.join(CHANNEL_DIR, 'paths');
-    if (!fs.existsSync(pathsDir)) return { count: 0 };
+    // _test/ 는 건너뛴다 (시험 모드와 상관없이 정답 대본은 진짜 자리에서만) · 새 자리 + 옛 자리 · 다른 앱 것 제외
+    const records = ownRecords('paths', 'path.json', { test: false, need: 'spec.mjs' });
+    if (records.length === 0) return { count: 0 };
 
     fs.mkdirSync(outDir, { recursive: true });
     let count = 0;
-    for (const name of fs.readdirSync(pathsDir).sort()) {
-      if (name === '_test' || name.startsWith('.')) continue;
-      const specSrc = path.join(pathsDir, name, 'spec.mjs');
+    for (const { id: name, abs, meta } of records.sort((a, b) => a.id.localeCompare(b.id))) {
+      const specSrc = path.join(abs, 'spec.mjs');
       if (!fs.existsSync(specSrc)) continue;
-      if (['failed', 'withdrawn'].includes(readJson(path.join(pathsDir, name, 'path.json'))?.status)) continue; // 실패로 되돌렸거나 ✓ 를 되돌린 경로는 정답 대본이 아니다
+      if (['failed', 'withdrawn'].includes(meta?.status)) continue; // 실패로 되돌렸거나 ✓ 를 되돌린 경로는 정답 대본이 아니다
       fs.copyFileSync(specSrc, path.join(outDir, name + '.spec.mjs'));
       count++;
     }
@@ -413,13 +415,11 @@ export async function flushPending() {
  * @returns {Promise<{path_id:string, pushed:boolean, error?:string, note?:string}>}
  */
 export async function saveExpected({ pathId, expected }) {
-  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
-
   return enqueue(async () => {
     if (!(await ensureClone())) return { path_id: pathId, pushed: false, error: 'clone failed' };
 
     const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
-    const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
+    const relDir = channelRel('paths', safeId);
     const absDir = path.join(CHANNEL_DIR, relDir);
     fs.mkdirSync(absDir, { recursive: true });
 
@@ -432,7 +432,7 @@ export async function saveExpected({ pathId, expected }) {
       await git(['add', archive], CHANNEL_DIR);
       expected = { ...expected, version: (old.version ?? 1) + 1 };
     }
-    const content = JSON.stringify(expected ?? {}, null, 2);
+    const content = JSON.stringify(withApp(expected ?? {}), null, 2);
 
     const check = checkPathContent([{ rel: relFile, content }]);
     if (!check.ok) return { path_id: pathId, pushed: false, error: check.error };
@@ -465,10 +465,8 @@ export async function saveExpected({ pathId, expected }) {
  * @returns {object|null}
  */
 export function loadExpected(pathId) {
-  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
   const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
-  const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
-  const fp = path.join(CHANNEL_DIR, relDir, 'expected.json');
+  const fp = channelFile('paths', safeId, 'expected.json');
   const data = readJson(fp);
   return data?.void ? null : data; // 무효 정답지는 비교 기준이 아니다
 }
@@ -482,13 +480,11 @@ export function loadExpected(pathId) {
  * @returns {Promise<{path_id:string, pushed:boolean, from?:number, to?:number, error?:string, note?:string}>}
  */
 export async function bumpExpected(pathId, next) {
-  const isTest = (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
-
   return enqueue(async () => {
     if (!(await ensureClone())) return { path_id: pathId, pushed: false, error: 'clone failed' };
 
     const safeId = String(pathId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
-    const relDir = isTest ? `paths/_test/${safeId}` : `paths/${safeId}`;
+    const relDir = channelRel('paths', safeId);
     const absDir = path.join(CHANNEL_DIR, relDir);
     fs.mkdirSync(absDir, { recursive: true });
 
@@ -512,7 +508,7 @@ export async function bumpExpected(pathId, next) {
     }
 
     const toVersion = fromVersion + 1;
-    const newExpected = { ...next, version: toVersion };
+    const newExpected = withApp({ ...next, version: toVersion });
     const newContent = JSON.stringify(newExpected, null, 2);
 
     const check = checkPathContent([{ rel: `${relDir}/expected.json`, content: newContent }]);
@@ -564,12 +560,12 @@ function attachmentFileName(i, name) {
  * attachments[].file 은 readBubbleFile 로 읽을 이름이다.
  */
 export function listBubbles(limit = 30) {
-  const dir = path.join(CHANNEL_DIR, bubbleSubdir());
-  if (!fs.existsSync(dir)) return [];
-  const latest = new Map(); // 같은 번호는 가장 높은 판 하나
-  for (const f of fs.readdirSync(dir).filter((x) => /^BB-.*\.json$/.test(x))) {
-    const b = readJson(path.join(dir, f));
-    if (b && !((latest.get(b.id)?.revision ?? 1) > (b.revision ?? 1))) latest.set(b.id, b);
+  const latest = new Map(); // 같은 번호는 가장 높은 판 하나 · 같은 판이면 새 자리 것 (옛 자리부터 읽는다)
+  for (const { abs: dir, legacy } of readPlaces('bubbles').reverse()) {
+    for (const f of fs.readdirSync(dir).filter((x) => /^BB-.*\.json$/.test(x))) {
+      const b = readJson(path.join(dir, f));
+      if (b && ownedBy(b, legacy) && !((latest.get(b.id)?.revision ?? 1) > (b.revision ?? 1))) latest.set(b.id, b);
+    }
   }
   return [...latest.values()]
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
@@ -579,7 +575,7 @@ export function listBubbles(limit = 30) {
 /** 말풍선 첨부 파일의 절대 경로. 저장소 밖을 가리키거나 없으면 null. */
 export function bubbleFilePath(bubbleId, file) {
   if (!/^BB-[\w-]+$/.test(bubbleId)) return null;
-  const dir = path.join(CHANNEL_DIR, bubbleSubdir(), 'files', bubbleId);
+  const dir = channelFile('bubbles', 'files', bubbleId);
   const abs = path.resolve(dir, file);
   return abs.startsWith(dir + path.sep) && fs.existsSync(abs) ? abs : null;
 }
@@ -587,21 +583,26 @@ export function bubbleFilePath(bubbleId, file) {
 // 한 말풍선의 모든 판 (처음 판이 앞).
 function bubbleRevisions(id) {
   if (!/^BB-[\w-]+$/.test(id ?? '')) return [];
-  const dir = path.join(CHANNEL_DIR, bubbleSubdir());
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => f === id + '.json' || (f.startsWith(id + '.v') && /\.v\d+\.json$/.test(f)))
-    .map((f) => readJson(path.join(dir, f))).filter(Boolean)
-    .sort((a, b) => (a.revision ?? 1) - (b.revision ?? 1));
+  const byRev = new Map(); // 같은 판이 두 자리에 있으면 새 자리 것
+  for (const { abs: dir, legacy } of readPlaces('bubbles').reverse()) {
+    for (const f of fs.readdirSync(dir).filter((x) => x === id + '.json' || (x.startsWith(id + '.v') && /\.v\d+\.json$/.test(x)))) {
+      const r = readJson(path.join(dir, f));
+      if (r && ownedBy(r, legacy)) byRev.set(r.revision ?? 1, r);
+    }
+  }
+  return [...byRev.values()].sort((a, b) => (a.revision ?? 1) - (b.revision ?? 1));
 }
 
-const bubbleSubdir = () => ((process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' ? path.join('bubbles', '_test') : 'bubbles');
+// 이 말풍선이 쓰일 자리 — 이미 있는 말풍선의 새 판은 처음 판이 있는 자리에 (옛 자리 기록은 이관 스크립트가 옮긴다).
+const bubbleSubdir = (id) => channelRel('bubbles', ...(id ? [id + '.json'] : []));
+const bubbleDirOf = (id) => (id ? path.dirname(bubbleSubdir(id)) : bubbleSubdir());
 
 // 말풍선 파일(+첨부)을 쓰고 git add 한다. 커밋은 부른 쪽이 한다.
 async function writeBubble(bubbleRecord, files = []) {
-  const subdir = bubbleSubdir();
-  fs.mkdirSync(path.join(CHANNEL_DIR, subdir), { recursive: true });
   // record.id 가 있고 저장소에도 있으면 같은 말풍선의 새 판 — 옛 파일은 그대로 두고 <id>.v<n>.json 을 더한다.
   const prev = bubbleRevisions(bubbleRecord.id);
+  const subdir = bubbleDirOf(prev.length ? bubbleRecord.id : null);
+  fs.mkdirSync(path.join(CHANNEL_DIR, subdir), { recursive: true });
   const bubble_id = prev.length ? bubbleRecord.id : makeBubbleId();
   const revision = prev.length ? Math.max(...prev.map((r) => r.revision ?? 1)) + 1 : 1;
   const mark = revision > 1 ? `v${revision}-` : '';
@@ -613,7 +614,7 @@ async function writeBubble(bubbleRecord, files = []) {
     files.forEach((f, i) => fs.copyFileSync(f.path, path.join(CHANNEL_DIR, filesRel, attachments[i].file)));
   }
   const record = {
-    ...bubbleRecord, id: bubble_id, ...(files.length > 0 ? { attachments } : {}),
+    ...withApp(bubbleRecord), id: bubble_id, ...(files.length > 0 ? { attachments } : {}),
     // at 은 처음 단 때 그대로 (목록 순서) · edited_at 이 이번 판의 시각
     ...(revision > 1 ? { at: prev[0].at, revision, edited_at: bubbleRecord.at } : {}),
   };
@@ -655,8 +656,75 @@ export async function saveBubble(bubbleRecord, files = []) {
   });
 }
 
-/** 채널 안의 자리. 시험 모드(SIM_CHANNEL_TEST)면 첫 폴더 밑 _test/ 로 간다 — bubbles · paths · fails 와 같은 규칙. */
-export const channelRel = (top, ...rest) => path.join(top, ...(isTestChannel() ? ['_test'] : []), ...rest);
+// ─────────────────── M0-1217-PB (설계심 범용화 U1): 채널 자리를 앱별로 ───────────────────
+// 새 자리 = <종류>/<앱>/[_test/]…  ·  옛 자리 = <종류>/[_test/]…  (앱 = setChannelApp 으로 정한 어댑터 id · 코어에 앱 이름 없음)
+// 쓰기: SIM_CHANNEL_LAYOUT=app 일 때만 새 자리 (기본 꺼짐 — 감시 장치 · sim-reply 가 아직 옛 자리만 읽는다).
+// 읽기: 새 자리 + 옛 자리. 옛 자리 기록은 app_id 가 있으면 그 앱 것 · 없으면 legacy_flat 을 선언한 어댑터 것.
+const CHANNEL_APP = { id: null, legacyFlat: false };
+
+/**
+ * 이 서버(또는 시험)가 쓰는 어댑터를 정한다. 서버 = 설정의 id · 설정의 channel.legacy_flat.
+ * 안 부르면(id 없음) 예전과 똑같이 옛 자리만 쓰고 읽는다.
+ * @param {string|null} id 어댑터 id
+ * @param {{legacy_flat?:boolean}} [opts] 설정의 channel 칸 그대로
+ */
+export function setChannelApp(id, opts = {}) {
+  if (id != null && !(typeof id === 'string' && SAFE_ID.test(id) && !id.startsWith('_'))) throw new Error(`채널 앱 id 가 맞지 않음: ${id}`);
+  CHANNEL_APP.id = id ?? null;
+  CHANNEL_APP.legacyFlat = opts?.legacy_flat === true;
+}
+export const channelApp = () => ({ ...CHANNEL_APP });
+const appLayout = () => Boolean(CHANNEL_APP.id) && (process.env.SIM_CHANNEL_LAYOUT ?? '').trim() === 'app';
+const testPart = (test = isTestChannel()) => (test ? ['_test'] : []);
+const newRel = (top, rest, test) => path.join(top, CHANNEL_APP.id, ...testPart(test), ...rest);
+const oldRel = (top, rest, test) => path.join(top, ...testPart(test), ...rest);
+const has = (rel) => fs.existsSync(path.join(CHANNEL_DIR, rel));
+
+/** 기록에 앱 칸을 더한다 (앱을 정했을 때만 · 이미 있으면 그대로 · 스위치와 상관없이). */
+export const withApp = (rec) => (CHANNEL_APP.id && rec && typeof rec === 'object' && !Array.isArray(rec) && rec.app_id == null ? { ...rec, app_id: CHANNEL_APP.id } : rec);
+
+/** 옛 자리(legacy) 에서 읽은 기록이 이 앱 것인가. 새 자리 것은 언제나 이 앱 것. */
+export const ownedBy = (rec, legacy) => !legacy || !CHANNEL_APP.id || (rec?.app_id != null ? rec.app_id === CHANNEL_APP.id : CHANNEL_APP.legacyFlat);
+
+/** 읽을 자리 목록 (있는 폴더만 · 새 자리가 앞). */
+function readPlaces(top, { test } = {}) {
+  const rels = CHANNEL_APP.id ? [[newRel(top, [], test), false], [oldRel(top, [], test), true]] : [[oldRel(top, [], test), true]];
+  return rels.filter(([rel]) => has(rel)).map(([rel, legacy]) => ({ rel, abs: path.join(CHANNEL_DIR, rel), legacy }));
+}
+
+/** <종류>/ 아래 기록 폴더들 (id/<meta>) — 새 자리 우선 · 중복 없이 · 다른 앱 것 제외. */
+function ownRecords(top, metaFile, opts) {
+  const seen = new Map();
+  for (const { abs, legacy } of readPlaces(top, opts)) {
+    for (const id of fs.readdirSync(abs)) {
+      if (!SAFE_ID.test(id) || id.startsWith('_') || seen.has(id)) continue;
+      const meta = readJson(path.join(abs, id, metaFile));
+      // 기록 파일이 없는 폴더(= 다른 앱의 자리 등)는 기록이 아니다 · need 를 주면 그 파일이 있는 폴더는 기록 파일 없이도 (예전 loadApprovedSpecs)
+      if (meta ? !ownedBy(meta, legacy) : !(opts?.need && fs.existsSync(path.join(abs, id, opts.need)) && ownedBy({}, legacy))) continue;
+      seen.set(id, { id, abs: path.join(abs, id), meta, legacy });
+    }
+  }
+  return [...seen.values()];
+}
+
+/**
+ * 채널 안의 자리. 시험 모드(SIM_CHANNEL_TEST)면 _test/ 밑으로 간다 — bubbles · paths · fails 와 같은 규칙.
+ * 앱을 정했으면: 이미 있는 것(파일 · 또는 첫 칸의 기록 폴더)은 그 자리(새 자리 우선 · 다음 옛 자리) ·
+ * 없는 것은 쓰는 자리(스위치 켜짐 = <top>/<app>/[_test/]… · 꺼짐 = 옛 자리). 읽기와 쓰기가 같은 자리를 가리킨다.
+ */
+export const channelRel = (top, ...rest) => {
+  if (!CHANNEL_APP.id) return oldRel(top, rest);
+  const fresh = newRel(top, rest), old = oldRel(top, rest);
+  if (rest.length) {
+    if (has(fresh)) return fresh;
+    if (has(old)) return old;
+    if (rest.length > 1) {
+      if (has(newRel(top, rest.slice(0, 1)))) return fresh;
+      if (has(oldRel(top, rest.slice(0, 1)))) return old;
+    }
+  }
+  return appLayout() ? fresh : old;
+};
 export const channelFile = (top, ...rest) => path.join(CHANNEL_DIR, channelRel(top, ...rest));
 
 /**
@@ -680,8 +748,6 @@ export async function changeChannel(message, write) {
 
 // ─────────────────── M3-1212-E: 실패 케이스 · 경로 목록 ───────────────────
 const isTestChannel = () => (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1';
-const failsSubdir = () => (isTestChannel() ? path.join('fails', '_test') : 'fails');
-const pathsSubdir = () => (isTestChannel() ? path.join('paths', '_test') : 'paths');
 const SAFE_ID = /^[\w-]{1,80}$/;
 
 export function readJson(abs) {
@@ -705,14 +771,14 @@ export async function saveFailure({ caseJson, traceSteps, bubbles }) {
     if (!(await ensureClone())) return { case_id: null, pushed: false, error: 'clone failed' };
     const case_id = makeBubbleId().replace(/^BB-/, 'FC-');
     const entries = [];
-    const relDir = path.join(failsSubdir(), case_id);
+    const relDir = channelRel('fails', case_id);
     fs.mkdirSync(path.join(CHANNEL_DIR, relDir), { recursive: true });
     for (const { entry, record, files, photo } of bubbles) {
       const id = record ? await writeBubble({ ...record, ...(entry.kind === 'tool' ? {} : { fail_case_id: case_id }) }, files) : entry.id;
       if (entry.kind === 'tool') continue; // 설계심 도구 문제는 제품 실패 케이스에 넣지 않는다
       entries.push({ ...entry, id, photo: copyPhoto(photo, relDir, id) });
     }
-    fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'case.json'), JSON.stringify({ id: case_id, ...caseJson, bubbles: entries }, null, 2));
+    fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'case.json'), JSON.stringify(withApp({ id: case_id, ...caseJson, bubbles: entries }), null, 2));
     fs.writeFileSync(path.join(CHANNEL_DIR, relDir, 'trace.jsonl'), traceSteps.map((s) => JSON.stringify(s) + '\n').join(''));
     await git(['add', '-f', relDir], CHANNEL_DIR); // 사진은 무시 목록에 걸릴 수 있다
     const done = await commitAndPush(`fail: ${case_id} 말풍선 ${entries.length}`);
@@ -729,7 +795,7 @@ function copyPhoto(from, relDir, id) {
 // 실패 케이스를 다시 걸을 수 없는 이유 — replay/fail-case.mjs 가 걷지 않는 것과 같은 말로.
 function caseGaps(meta, id) {
   if (!meta.replay) return ['시작 상태를 저장하지 않은 옛 기록 — 다시 걷고 실패로 저장해야 함'];
-  const steps = readTrace(path.join(CHANNEL_DIR, failsSubdir(), id, 'trace.jsonl'));
+  const steps = readTrace(channelFile('fails', id, 'trace.jsonl'));
   const gaps = replayGaps({ replay: meta.replay, steps });
   if (meta.replay.seed?.dev_db_copy) gaps.push('개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음');
   if (steps.some((s) => s.private === 'pin')) gaps.push('PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음');
@@ -739,26 +805,20 @@ const REVERTED = '승인했다가 실패로 되돌린 옛 기록이라 말풍선
 
 /** 정답지(approved)와 오답지(failed) 목록 — 최신순 · 네트워크 안 씀. */
 export function listPaths() {
-  const dirs = (sub) => {
-    const abs = path.join(CHANNEL_DIR, sub);
-    return fs.existsSync(abs) ? fs.readdirSync(abs).filter((n) => SAFE_ID.test(n) && n !== '_test') : [];
-  };
   const bubbles = listBubbles(Infinity);
   const approved = [], failed = [];
-  for (const id of dirs(pathsSubdir())) {
-    const p = readJson(path.join(CHANNEL_DIR, pathsSubdir(), id, 'path.json'));
-    if (!p || p.status === 'withdrawn') continue; // withdrawn = ✓ 를 되돌려 내린 정답지 (promote.mjs) — 케이스는 오답지에 그대로 있다
+  for (const { id, abs, meta: p } of ownRecords('paths', 'path.json')) {
+    if (p.status === 'withdrawn') continue; // withdrawn = ✓ 를 되돌려 내린 정답지 (promote.mjs) — 케이스는 오답지에 그대로 있다
     const bad = p.status === 'failed';
     (bad ? failed : approved).push({
       id, kind: 'path', at: (bad && p.failed_at) || p.approved_at, flow: p.flow ?? null, name: p.name ?? id, steps: p.step_count ?? null,
       bubbles: (p.bubble_ids ?? []).filter((b) => bubbles.some((x) => x.id === b)).length,
       state: bad ? p.fail_state ?? 'sent' : 'approved',
-      ...(bad ? { replay_gaps: [REVERTED] } : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(CHANNEL_DIR, pathsSubdir(), id, 'trace.jsonl')) : [] }) }),
+      ...(bad ? { replay_gaps: [REVERTED] } : { replay_gaps: replayGaps({ replay: p.replay, steps: p.replay ? readTrace(path.join(abs, 'trace.jsonl')) : [] }) }),
     });
   }
-  for (const id of dirs(failsSubdir())) {
-    const c = readJson(path.join(CHANNEL_DIR, failsSubdir(), id, 'case.json'));
-    if (c) failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent', replay_gaps: caseGaps(c, id) });
+  for (const { id, meta: c } of ownRecords('fails', 'case.json')) {
+    failed.push({ id, kind: 'case', at: c.at, flow: c.flow ?? null, name: c.name ?? id, steps: c.step_count ?? null, bubbles: c.bubbles?.length ?? 0, state: c.state ?? 'sent', replay_gaps: caseGaps(c, id) });
   }
   const newest = (a, b) => String(b.at).localeCompare(String(a.at));
   return { approved: approved.sort(newest), failed: failed.sort(newest) };
@@ -767,9 +827,9 @@ export function listPaths() {
 /** 목록 한 줄의 걸은 순서 + 말풍선 (읽기 전용 다시 보기). */
 export function loadPathRecord(kind, id) {
   if (!SAFE_ID.test(id) || id === '_test') return null;
-  const dir = path.join(CHANNEL_DIR, kind === 'case' ? failsSubdir() : pathsSubdir(), id);
+  const dir = channelFile(kind === 'case' ? 'fails' : 'paths', id);
   const meta = readJson(path.join(dir, kind === 'case' ? 'case.json' : 'path.json'));
-  if (!meta) return null;
+  if (!meta || !ownedBy(meta, !dir.startsWith(path.join(CHANNEL_DIR, kind === 'case' ? 'fails' : 'paths', String(CHANNEL_APP.id)) + path.sep))) return null;
   const all = listBubbles(Infinity);
   return {
     meta, trace: readTrace(path.join(dir, 'trace.jsonl')),
@@ -778,4 +838,4 @@ export function loadPathRecord(kind, id) {
 }
 
 /** 이 경로의 정답지가 실패로 되돌려졌으면 참. */
-export const isFailedPath = (pathId) => readJson(path.join(CHANNEL_DIR, pathsSubdir(), String(pathId), 'path.json'))?.status === 'failed';
+export const isFailedPath = (pathId) => readJson(channelFile('paths', String(pathId), 'path.json'))?.status === 'failed';
