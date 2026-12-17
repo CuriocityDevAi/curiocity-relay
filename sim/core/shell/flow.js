@@ -120,7 +120,7 @@ function guardShots() {
 }
 
 // ─────────────────── 떠 있는 말풍선 팝업 (M3-1217-I · 계획서 3-3) ───────────────────
-// 화면 흐름 밖(position:fixed)에 떠서 두 앱 화면을 밀지 않는다. 고른 대상 오른쪽 아래에 뜨고, 머리줄을 끌면 옮겨진다.
+// 화면 흐름 밖(position:fixed)에 떠서 두 앱 화면을 밀지 않는다. 고른 대상 옆(다른 대상을 덜 가리는 쪽 · M3-1217-S)에 뜨고, 머리줄을 끌면 옮겨진다.
 // 끈 자리는 이번 열림 동안만 기억한다 (다른 대상에서 엉뚱한 곳에 뜨지 않게). 바깥 클릭으로 닫지 않는다 — Shift+클릭으로 대상을 더 고르니까.
 let _panelSig = null;
 let _popWasOn = false;
@@ -156,6 +156,74 @@ function targetBox(t) {
   return { left: f.left + t.rect.x * k, top: f.top + t.rect.y * k, right: f.left + (t.rect.x + t.rect.w) * k, bottom: f.top + (t.rect.y + t.rect.h) * k };
 }
 const POP_GAP = 8;
+const POP_TIE_ABS = 0.5, POP_TIE_REL = 0.15; // 자리 값이 이만큼 안쪽이면 '비슷함' — 예전 자리를 고른다
+// M3-1217-S · 창 자리는 '고를 수 있는 다른 대상'을 덜 가리는 쪽으로 — 창을 띄운 채 옆 대상을 Shift+클릭 해 더 고를 수 있게(계획서 3-3).
+//   고를 수 있는 대상 = 타임라인 박스·칩(data-tl-key) + 앱 화면(iframe) 안 후보 요소(testid · 조작 요소 · 글자 · 그림). 레인 수 · 레인 이름은 보지 않는다 — 있는 화면을 다 돈다.
+//   안을 못 보는 화면(다른 출처)은 화면 전체를 대상 하나로 친다.
+const POP_PICKABLE = '[data-testid],button,a[href],input,textarea,select,summary,[role="button"],[role="link"],[role="tab"],[role="checkbox"],[role="radio"],[role="option"]';
+const POP_PICKABLE_MAX = 4000; // 한 화면에서 보는 요소 상한 — 자리 고르기가 느려지지 않게
+// bridge 는 testid · 조작 요소뿐 아니라 글자 · 그림 상자도 고른다 — 제 글자를 가진 요소 · 그림도 대상으로 친다.
+const popPickable = (el) => el.matches(POP_PICKABLE) || el.tagName === 'IMG' || el.tagName === 'svg'
+  || [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+function popClip(r, c) {
+  const b = c ? { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) } : r;
+  return b.right - b.left >= 1 && b.bottom - b.top >= 1 ? b : null;
+}
+function pickableBoxes() {
+  const out = [];
+  const add = (r, clip) => { const b = popClip(r, clip); if (b) out.push(b); };
+  for (const el of document.querySelectorAll('[data-tl-key]')) add(el.getBoundingClientRect(), { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
+  for (const ref of Object.values(frameRefs)) {
+    const iframe = ref?.iframe;
+    const f = iframe?.getBoundingClientRect();
+    if (!f || f.width < 1 || f.height < 1) continue;
+    let doc = null, win = null;
+    try { doc = iframe.contentDocument; win = iframe.contentWindow; } catch (_) { /* 다른 출처 */ }
+    if (!doc?.body || !win) { add(f); continue; }
+    const k = f.width / (win.innerWidth || f.width); // 앱 화면이 줄여 그려져도 화면 좌표로
+    const whole = 0.95 * (win.innerWidth || 1) * (win.innerHeight || 1); // 화면을 거의 덮는 요소는 [화면 전체] 몫 (bridge PICK_MAX_AREA 와 같은 선)
+    let n = 0;
+    for (const el of doc.body.querySelectorAll('*')) {
+      if (++n > POP_PICKABLE_MAX) break;
+      if (!popPickable(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || r.width * r.height >= whole) continue;
+      add({ left: f.left + r.left * k, top: f.top + r.top * k, right: f.left + r.right * k, bottom: f.top + r.bottom * k }, f);
+    }
+  }
+  // 모으는 순서를 화면 좌표 순으로 고정 — 같은 화면이면 늘 같은 값이 나온다(R0-1217-AX nit 5).
+  return out.sort((a, b) => a.top - b.top || a.left - b.left || a.bottom - b.bottom || a.right - b.right);
+}
+// 설계심 셸 자기 단추(막대 단추 · 레인 머리줄 기기 선택 · [화면 전체] …) — 창이 덮으면 셸을 못 쓰니 감점한다(R0-1217-AX nit 2).
+//   이름 · 레인 수를 보지 않고 모양(조작 요소)으로만 찾는다. 타임라인 박스·칩(data-tl-key)은 위에서 대상으로 따로 센다 · 창 자신은 뺀다.
+const POP_SHELL_CTL = 'button,select,input,textarea,a[href],summary,[role="button"],[role="tab"]';
+function shellControlBoxes(pop) {
+  const vw = window.innerWidth, vh = window.innerHeight, out = [];
+  for (const el of document.querySelectorAll(POP_SHELL_CTL)) {
+    if (pop?.contains(el) || el.closest('[data-tl-key]')) continue;
+    const b = popClip(el.getBoundingClientRect(), { left: 0, top: 0, right: vw, bottom: vh });
+    if (b) out.push(b);
+  }
+  return out.sort((a, b) => a.top - b.top || a.left - b.left || a.bottom - b.bottom || a.right - b.right);
+}
+// 창 자리 후보 하나의 값 — 가리는 대상마다 '가린 몫(0~1)'을 더한다. 고른 대상에 가까운 것일수록 무겁게(다음에 고를 것은 대개 바로 옆).
+//   고른 대상 자체를 가리면 크게 깎는다 — 창은 대상 '옆'에 있어야 한다.
+const POP_SHELL_W = 10;  // 셸 단추 하나를 다 덮으면 10 — 셸 값은 ② 단계에서만 견준다(비슷함 0.5 = 단추 5%)
+function popoverSpotCost(spot, w, hgt, box, others, picked, shell = []) {
+  const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const r = { left: spot.left, top: spot.top, right: spot.left + w, bottom: spot.top + hgt };
+  let cost = 0;
+  for (const o of others) {
+    const cover = area(r, o) / ((o.right - o.left) * (o.bottom - o.top));
+    if (!cover) continue;
+    const holds = o.left <= box.left && o.top <= box.top && o.right >= box.right && o.bottom >= box.bottom; // 대상을 품은 바깥 상자(목록 등)
+    const d = Math.max(0, o.left - box.right, box.left - o.right) + Math.max(0, o.top - box.bottom, box.top - o.bottom);
+    cost += cover * (holds ? 1 : 1 + 12 * Math.exp(-d / 30)); // 바로 옆(틈 몇 px) ≈ 13배 · 200px 넘게 떨어지면 ≈ 1배
+  }
+  for (const p of picked) cost += 10 * area(r, p) / Math.max(1, (p.right - p.left) * (p.bottom - p.top));
+  for (const c of shell) cost += POP_SHELL_W * area(r, c) / Math.max(1, (c.right - c.left) * (c.bottom - c.top));
+  return cost;
+}
 function placePopover(el) {
   const w = el.offsetWidth, hgt = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
   const clampX = (x) => Math.max(POP_GAP, Math.min(x, vw - w - POP_GAP));
@@ -164,8 +232,27 @@ function placePopover(el) {
   if (_popDragged) ({ left, top } = _popDragged);
   else {
     const box = targetBox(state.sel[state.sel.length - 1]) ?? { left: vw / 2, top: 80, right: vw / 2, bottom: 80 };
-    left = box.right + POP_GAP + w <= vw - POP_GAP ? box.right + POP_GAP : box.left - POP_GAP - w; // 오른쪽에 자리가 없으면 왼쪽
-    top = box.bottom + POP_GAP; // 아래가 모자라면 clampY 가 화면 안쪽으로 올린다 (대상 옆은 그대로)
+    // 후보 = 대상 오른쪽 · 왼쪽 × (아래 · 위 · 윗줄 맞춤 · 아랫줄 맞춤). 첫 후보가 예전 자리(오른쪽 아래 · 자리 없으면 왼쪽 아래) — 값이 같으면 예전 자리.
+    const right = box.right + POP_GAP, leftSide = box.left - POP_GAP - w;
+    const sides = right + w <= vw - POP_GAP ? [right, leftSide] : [leftSide, right];
+    const rows = [box.bottom + POP_GAP, box.top - POP_GAP - hgt, box.top, box.bottom - hgt];
+    // 줄마다 끝에 대상 옆 그대로 화면 맨 아래 · 맨 위로 민 후보 — 바로 옆이 막혔을 때 세로로 비켜 선다(R0-1217-AX nit 2). 창은 늘 대상 옆 세로 띠에 있다.
+    const all = sides.flatMap((x) => [...rows, vh, 0].map((y) => ({ left: clampX(x), top: clampY(y) })))
+      .filter((s, i, a) => a.findIndex((o) => o.left === s.left && o.top === s.top) === i);
+    // 화면 가장자리에 밀려 대상 줄(세로 띠) 위로 올라온 자리는 '옆'이 아니다 — 옆에 설 자리가 하나라도 있으면 뺀다.
+    const beside = all.filter((s) => s.left >= box.right || s.left + w <= box.left);
+    const spots = beside.length ? beside : all;
+    const picked = state.sel.map(targetBox).filter(Boolean);
+    const others = pickableBoxes(), shell = shellControlBoxes(el);
+    // 두 단계로 고른다 — ① 고를 대상을 덜 가리는 자리(값이 비슷하면 다 남김) ② 그중 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
+    //   비슷함 = 가장 낮은 값 + 작은 차이 이내 — 앱 화면이 조금 달라도 자리가 판마다 튀지 않게(R0-1217-AX blocker 1).
+    //   셸 단추보다 옆 대상을 먼저 지킨다: 창을 띄운 채 옆 대상을 더 고르는 것이 이 창의 할 일이다.
+    const near = (c, min) => c <= min + Math.max(POP_TIE_ABS, POP_TIE_REL * min);
+    const pick = spots.map((s) => popoverSpotCost(s, w, hgt, box, others, picked));
+    const pickMin = Math.min(...pick);
+    const ok = spots.map((s, i) => (near(pick[i], pickMin) ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
+    const shellMin = Math.min(...ok);
+    ({ left, top } = spots[ok.findIndex((c) => near(c, shellMin))]);
   }
   el.style.left = Math.round(clampX(left)) + 'px';
   el.style.top = Math.round(clampY(top)) + 'px';
