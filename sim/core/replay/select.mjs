@@ -191,8 +191,8 @@ export function hintOf(steps, rules = {}) {
  *   규칙은 설정 replay 의 선언에서: fill(칸마다 시험 값 · 재생 불가 글) · clean(시작 때 비어 있어야 하는 레인) · fixtures(시드에 심은 값).
  */
 export function walkable({ replay, steps, rules }) {
-  const { clean, fill, fixtures, declared } = replayRules(rules);
-  const gaps = replayGaps({ replay, steps });
+  const { clean, fill, fixtures, declared, states } = replayRules(rules);
+  const gaps = replayGaps({ replay, steps, states: states.length ? [...new Set(states.map((s) => s.state))] : null });
   if (gaps.length) return { reason: gaps.join(' · ') };
   if (replay.seed.dev_db_copy) return { reason: '개발 DB 복사본에서 걸은 길 — 시드 DB 에 그 상품이 없음' };
   for (const f of fill) if (f.unreplayable && steps.some((s) => s.private === f.slot)) return { reason: say(f.unreplayable) };
