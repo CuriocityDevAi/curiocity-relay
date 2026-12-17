@@ -5,6 +5,7 @@ const PORT = parseInt(process.env.SIM_PORT ?? '8197', 10);
 
 export default defineConfig({
   testDir: '.',
+  globalSetup: '../own-stack.mjs', // 따로 안 주면 새 DB · 빈 채널로 한 벌 띄운다 (실채널 · 상시 서버에 안 쓴다)
   testMatch: /timeline\.e2e\.spec\.mjs/,
   timeout: 90_000,
   expect: { timeout: 10_000 },

@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { runOnce, syncPlan, evalCond, isResolved, indentOf, realFacts } from '../ledger-sync.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { runOnce, syncPlan, evalCond, isResolved, indentOf, realFacts, parseArgs } from '../ledger-sync.mjs';
 import { validatePlan } from '../watch/plan.mjs';
 import { checkPlan, healthOf } from '../ledger-check.mjs';
 
@@ -278,5 +278,64 @@ describe('ds sync on|off|status (OFF 파일 · 설계심 설정 안 읽음)', ()
       assert.equal(fs.existsSync(path.join(st, 'OFF')), false);
       assert.doesNotMatch(ds(st, 'status'), /^꺼짐/);
     } finally { fs.rmSync(st, { recursive: true, force: true }); }
+  });
+});
+
+// M2-1217-AI: 인자 파싱 — --help 를 못 알아듣고 진짜 동기화를 돌린 사고(H-1217-04 · d75027ae) 재발 방지
+//   모르는 말 · 값 빠진 옵션 = 실행 0(가짜 원격 커밋 0 · state 폴더 안 생김) · 아는 옵션은 그대로 돈다(대조군)
+describe('CLI 인자 — 모르는 말은 실행하지 않는다', () => {
+  const SCRIPT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../ledger-sync.mjs');
+  let tmp; let origin; let gh;
+  const cli = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, HOME: tmp, LEDGER_SYNC_GH: gh } });
+  const commits = () => Number(git(origin, 'rev-list', '--count', 'main'));
+  before(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-sync-cli-'));
+    origin = path.join(tmp, 'origin.git');
+    const seed = path.join(tmp, 'seed');
+    gh = path.join(tmp, 'gh');
+    fs.writeFileSync(gh, '#!/bin/bash\necho OPEN\n', { mode: 0o755 });
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    execFileSync('git', ['init', '-q', '-b', 'main', seed]);
+    fs.mkdirSync(path.join(seed, 'ledger'), { recursive: true });
+    fs.mkdirSync(path.join(seed, 'status/claims'), { recursive: true });
+    fs.writeFileSync(path.join(seed, 'ledger/plan.json'), `${JSON.stringify(basePlan(), null, 1)}\n`);
+    fs.writeFileSync(path.join(seed, 'status/claims/.keep'), '');
+    git(seed, 'add', '.'); git(seed, ...ID, 'commit', '-q', '-m', 'seed');
+    git(seed, 'remote', 'add', 'origin', origin); git(seed, 'push', '-q', 'origin', 'main');
+  });
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const base = (sd) => ['--remote', origin, '--state-dir', sd, '--channel-remote', path.join(tmp, 'no-channel.git')];
+
+  it('parseArgs: 아는 옵션 · help · 모르는 옵션 · 값 빠짐', () => {
+    assert.deepEqual(parseArgs(['--remote', 'r', '--no-push', '--dry-run', '--gh', 'g']), { opts: { remote: 'r', noPush: true, dryRun: true, ghBin: 'g' } });
+    assert.deepEqual(parseArgs([]), { opts: {} });
+    assert.deepEqual(parseArgs(['--remote', 'r', '-h']), { help: true });
+    assert.match(parseArgs(['--dryrun']).error, /모르는 옵션: --dryrun/);
+    assert.match(parseArgs(['--state-dir']).error, /--state-dir 에 값이 없음/);
+    assert.match(parseArgs(['--state-dir', '--no-push']).error, /--state-dir 에 값이 없음/);
+  });
+  for (const [name, extra, code] of [
+    ['--help', ['--help'], 0], ['-h', ['-h'], 0], ['--help 만(기본 경로 · HOME=임시)', null, 0],
+    ['모르는 옵션 --dryrun', ['--dryrun'], 2], ['오타 --hepl', ['--hepl'], 2], ['값 빠짐 (맨 끝 --gh)', ['--gh'], 2], ['값 자리에 옵션 (--work-dir --no-push)', ['--work-dir', '--no-push'], 2],
+  ]) {
+    it(`${name} → 종료 ${code} · 가짜 원격 커밋 0 · state 폴더 안 생김`, () => {
+      const sd = path.join(tmp, `state-${name.replace(/\W+/g, '_')}`);
+      const n = commits();
+      const r = cli(extra ? [...base(sd), ...extra] : ['--help']);
+      assert.equal(r.status, code, r.stderr);
+      if (code === 0) { assert.match(r.stdout, /^사용법: node scripts\/ledger-sync\.mjs/); assert.equal(r.stderr, ''); }
+      else { assert.match(r.stderr, /^ledger-sync: .* — 아무것도 안 함\n사용법:/); assert.equal(r.stdout, ''); }
+      assert.equal(commits(), n, '가짜 원격에 커밋 0');
+      assert.equal(fs.existsSync(sd), false, 'state 폴더 안 생김');
+      assert.equal(fs.existsSync(path.join(tmp, '.hub-runner')), false, '기본 state 폴더도 안 생김');
+    });
+  }
+  it('대조군: 아는 옵션만이면 지금처럼 돈다 (--no-push · state 생김 · 원격 커밋 0)', () => {
+    const sd = path.join(tmp, 'state-ok'); const n = commits();
+    const r = cli([...base(sd), '--no-push']);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    assert.equal(fs.existsSync(path.join(sd, 'last.json')), true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(sd, 'last.json'), 'utf8')).result, 'committed');
+    assert.equal(commits(), n, '--no-push 라 원격은 그대로');
   });
 });

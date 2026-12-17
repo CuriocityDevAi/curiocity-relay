@@ -55,6 +55,7 @@ import {
   saveExpected as channelSaveExpected,
   loadExpected as channelLoadExpected,
   bumpExpected as channelBumpExpected,
+  setChannelApp as channelSetApp,
 } from '../store/channel.mjs';
 import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
 import { dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
@@ -98,6 +99,7 @@ if (!fs.existsSync(configPath)) {
 }
 const CONFIG = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 const APP_ID = CONFIG.id;
+channelSetApp(APP_ID, CONFIG.channel); // M0-1217-PB U1: 채널 자리 = <종류>/<설정 id>/ (쓰기는 SIM_CHANNEL_LAYOUT=app 일 때만)
 const LANE_IDS = Array.isArray(CONFIG.apps) ? CONFIG.apps.map((a) => a.id) : [];
 const LANE_BY_ID = Object.fromEntries((CONFIG.apps ?? []).map((a) => [a.id, a]));
 const INTERCEPT_PREFIXES = Array.isArray(CONFIG.intercept) ? CONFIG.intercept.map((s) => s.replace(/\/$/, '')) : [];

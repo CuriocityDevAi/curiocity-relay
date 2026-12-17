@@ -676,7 +676,7 @@ async function fetchServerState() {
 const _bridgeSelApps = new Set();
 function syncBridgeSelection() {
   for (const appId of [..._bridgeSelApps]) {
-    if (state.sel.some((it) => it.app === appId && it.kind !== 'screen')) continue;
+    if (state.sel.some((it) => it.app === appId && it.kind !== 'screen' && !isTimelineTarget(it))) continue;
     _bridgeSelApps.delete(appId);
     _sendClearSel(appId);
   }
@@ -690,7 +690,7 @@ function onSelect(msg) {
   }));
   // M3-1212-B: bridge 는 늘 그 앱의 "지금 선택 전체" 를 보낸다 — 토글하지 않고 그대로 바꾼다.
   //   (토글하면 두 번째 대상을 고를 때 첫 대상이 빠지고, 프레임 안 Esc 해제가 안 먹는다.)
-  const isBridgeItem = (it) => it.app === app && it.kind !== 'screen';
+  const isBridgeItem = (it) => it.app === app && it.kind !== 'screen' && !isTimelineTarget(it); // 타임라인 대상은 bridge 것이 아니다
   if (items.length === 0 && !state.sel.some(isBridgeItem)) return;
   const next = state.sel.filter((it) => !isBridgeItem(it)).concat(items);
   state.sel = next;
@@ -1346,7 +1346,7 @@ function saveBubble() {
   delete state.bubbleShots[id]; // 앞 경로의 같은 번호 사진
   walk.bubbles.push({
     id,
-    step: state.currentStep || walk.steps.length || 1,
+    step: timelineTargetStep(targets) ?? (state.currentStep || walk.steps.length || 1), // 타임라인 대상 = 그 단계 (M2-1217-AE)
     targets,
     where: whereOf(targets),
     screen_id: targetScreenId(targets[0]),
@@ -1361,7 +1361,9 @@ function saveBubble() {
   });
   // R084 · M0-1207-O: 선택 순간 스샷이 있으면 그걸 사용 (저장 순간 재촬영 금지).
   const pendingShot = state._pendingSelShot;
-  if (pendingShot && pendingShot.dataUrl) {
+  if (attachTimelineShot(id, targets)) {
+    // 타임라인 대상 = 그 단계의 __step__ 사진 (앱 화면을 찍지 않는다 · 사진이 없으면 사진 없이 · M2-1217-AE)
+  } else if (pendingShot && pendingShot.dataUrl) {
     _saveWebpShot(id, pendingShot.dataUrl, pendingShot.w, pendingShot.h);
   } else {
     _requestBubbleShotsFor(id, targets);
@@ -2153,7 +2155,7 @@ function renderNameLabelsInFrames() {
     if (!body) continue;
     // 기존 라벨/팝오버 정리
     body.querySelectorAll('.name-label').forEach((n) => n.remove());
-    const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert');
+    const myItems = state.sel.filter((x) => x.app === appId && x.kind !== 'screen' && x.kind !== 'insert' && !isTimelineTarget(x));
     if (myItems.length === 0) continue;
     const { k } = _computeFrameScale(appId);
     const taken = _readableRects(ref.iframe, k);

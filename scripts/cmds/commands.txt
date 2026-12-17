@@ -22,3 +22,6 @@ ds status  | mbp air telegram      | 설계심이 켜져 있는지 보기
 ds watch on     | air                   | 설계심 말풍선 감시 장치 켜기 (2분마다 말풍선을 일감으로)
 ds watch off    | air                   | 설계심 말풍선 감시 장치 끄기 (재부팅 뒤에도 꺼진 채)
 ds watch status | air                   | 설계심 말풍선 감시 장치가 켜져 있는지 보기
+ds sync on      | air telegram          | 원장 자동 동기화 켜기 (10분마다 끝난 일을 원장에서 닫음)
+ds sync off     | air telegram          | 원장 자동 동기화 끄기 (다음 회차부터 아무것도 안 함)
+ds sync status  | air telegram          | 원장 자동 동기화가 켜져 있는지 · 마지막 결과 보기

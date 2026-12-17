@@ -27,3 +27,11 @@ bash ~/curiocity-live/sim-always-on/relay/scripts/tg-session-install.sh && tmux 
 - 자리 판단 = 기기 이름(`AIR…` `IMAC…` `MBP…`) → 모르면 설치 때 적은 값 → 그것도 없으면 전부 보여 줌
 - `air status` 본체 = `scripts/air-status.sh` (읽기 전용 · MBP 에서는 ssh 로 흘려보내 실행)
 - 명령을 더할 때: 목록에 한 줄 + `cmds.sh` 에 `do_<대상>_<동작>` 함수. 어긋나면 `cmds.sh --check` 와 시험이 실패한다
+
+## 원장 자동 동기화 끄고 켜기 — `ds sync` (M2-1217-AI)
+
+- `ds sync off` — 원장 자동 동기화 끄기 (다음 10분 회차부터 아무것도 안 함 · 재부팅 뒤에도 꺼진 채) · Air · 텔레그램
+- `ds sync on` — 다시 켜기 (launchd 에 안 올라가 있으면 `--load` 하라고 알려 줌) · Air · 텔레그램
+- `ds sync status` — 켜짐/꺼짐 · 마지막 결과 · Air · 텔레그램
+
+본체는 Air 의 `~/.peer-watch-relay/scripts/ds.sh sync <on|off|status>` (→ `ledger-sync-install.sh`). 그 사본이 없는 기기에서는 설치 안내 한 줄만 찍고 끝난다(종료 1).

@@ -20,15 +20,24 @@ function passBlocked() {
 }
 
 // ─────────────────── 대상 이름 ───────────────────
+// 타임라인 대상 (M2-1217-AE) — 화면 박스 = tl-screen · 박스 안 액션 칩 = tl-action (계획서 4(a)).
+const isTimelineTarget = (t) => t?.kind === 'tl-screen' || t?.kind === 'tl-action';
+function timelineTargetScreenName(t) {
+  const s = mapScreens().find((x) => x.id === t.screen_id);
+  return s ? (s.name || s.id) : (timelineScreenName(mapScreens(), { app: t.app, screen: t.screen_id }) || t.screen_id || '이름 없는 화면');
+}
 function targetLabel(t) {
   if (!t) return '';
   if (t.kind === 'screen') return '화면 전체';
+  if (t.kind === 'tl-screen') return timelineTargetScreenName(t);
+  if (t.kind === 'tl-action') return t.name || timelineActionLabel(mapScreens(), { app: t.app, testid: t.testid }) || timelineHumanizeTestid(t.testid) || '이름 없는 액션';
   const known = t.testid ? state.names[t.app]?.[t.testid]?.ko : null;
   return t.name || known || (t.label ? t.label + ' 박스' : null) || t.testid || '이름 없는 부분';
 }
 // 고른 요소를 감싼 testid 로 어느 화면인지 찾는다 — 주소가 안 바뀌는 앱도 맞게.
 function targetScreenId(t, live = true) {
   if (!t) return null;
+  if (isTimelineTarget(t)) return t.screen_id ?? null;
   for (const testid of [t.testid, ...(t.within ?? [])]) {
     const id = testid && resolveScreenIdForStep(mapScreens(), { app: t.app, testid });
     if (id) return id;
@@ -40,6 +49,16 @@ function targetScreenId(t, live = true) {
 function whereOf(targets) {
   const t = (targets ?? [])[0];
   if (!t) return '';
+  const apps = [...new Set(targets.map((x) => x.app))];
+  if (apps.length > 1 || targets.some(isTimelineTarget)) {
+    // 레인별로 묶는다 — "POS · 결제화면 + 손님 · 금액표시". 화면 단위 대상은 화면 이름만, 그 밖의 대상은 이름을 뒤에 붙인다.
+    return apps.map((app) => {
+      const mine = targets.filter((x) => x.app === app);
+      const screens = [...new Set(mine.map((x) => (x.kind === 'tl-screen' ? timelineTargetScreenName(x) : mapScreens().find((s) => s.id === targetScreenId(x))?.name)).filter(Boolean))];
+      const names = mine.filter((x) => x.kind !== 'tl-screen').map(targetLabel);
+      return [laneLabel(app), screens.join(', '), names.join(', ')].filter(Boolean).join(' · ');
+    }).join(' + ');
+  }
   const screen = mapScreens().find((s) => s.id === targetScreenId(t));
   return [laneLabel(t.app), screen?.name, (targets.length > 1 ? targets.map(targetLabel).join(', ') : targetLabel(t))].filter(Boolean).join(' · ');
 }
@@ -125,6 +144,10 @@ document.addEventListener('keydown', (e) => {
 
 // 고른 대상의 화면 좌표 — 앱 화면 안 좌표(rect)를 iframe 자리로 옮긴다. 화면 전체면 그 프레임.
 function targetBox(t) {
+  if (isTimelineTarget(t)) { // 타임라인 박스·칩 옆
+    const el = document.querySelector('[data-tl-key="' + CSS.escape(tlKey(t)) + '"]');
+    return el ? el.getBoundingClientRect() : null;
+  }
   const iframe = frameRefs[t?.app]?.iframe;
   const f = iframe?.getBoundingClientRect();
   if (!f) return null;
@@ -208,7 +231,7 @@ function renderBubblePopover(slot) {
     typeof proposalPopoverHead === 'function' ? proposalPopoverHead(state.sel) : null, // 시안 위 말풍선 머리 (proposal.js · M0-1217-RA)
     h('div', { class: 'bp-target' }, [
       h('span', { class: 'bp-sub', 'data-testid-bubble-target': '1' }, '대상: ' + whereOf(state.sel)),
-      last.kind === 'screen' ? null : h('span', { class: 'bp-grows' }, [grow(1, '넓히기', '⌥↑', last.wider), grow(-1, '좁히기', '⌥↓', last.narrower)]),
+      last.kind === 'screen' || isTimelineTarget(last) ? null : h('span', { class: 'bp-grows' }, [grow(1, '넓히기', '⌥↑', last.wider), grow(-1, '좁히기', '⌥↓', last.narrower)]),
     ]),
     h('div', { class: 'bp-label', id: 'bp-kind-label' }, '종류'),
     h('div', { class: 'bp-kinds', role: 'group', 'aria-labelledby': 'bp-kind-label' }, Object.entries(BUBBLE_KINDS).map(([kind, label]) => h('button', {
@@ -225,7 +248,8 @@ function renderBubblePopover(slot) {
     ...(state.draftKind === 'tool' ? [h('div', { class: 'bp-sub' }, '설계심 도구 문제는 이 경로의 통과·실패와 정답지에 영향을 주지 않아요.')] : [
       h('label', { class: 'bp-label expected', for: 'draft-expected' }, '이렇게 됐어야 함'),
       h('textarea', {
-        id: 'draft-expected', class: 'bp-expected', 'data-testid-bubble-expected': '1', value: state.draftExpected, placeholder: '금액 또는 규칙 한 줄',
+        id: 'draft-expected', class: 'bp-expected', 'data-testid-bubble-expected': '1', value: state.draftExpected,
+        placeholder: state.sel.some(isTimelineTarget) ? '다음 화면은 ~ 가 떠야 함' : '금액 또는 규칙 한 줄',
         onInput: (e) => { state.draftExpected = e.target.value; },
       }),
       h('div', { class: 'bp-sub' }, '비워도 돼요. 비우면 오케가 명세서에서 찾아 "이게 맞아?" 하고 되물어요. 적은 값은 고친 뒤 자동 테스트의 정답이 돼요.'),
@@ -283,9 +307,33 @@ function renderBubbleListFold(bubbles) {
   return fold;
 }
 
+// 타임라인 대상 말풍선의 단계 · 사진 (M2-1217-AE) — 앱 화면 사진을 찍지 않고 그 단계의 __step__ 사진을 붙인다.
+//   단계 = 첫 타임라인 대상의 단계 (화면 단위면 그 화면의 첫 단계) · 사진이 없으면 null (사진 없이 저장 · 막지 않음).
+function timelineTargetStep(targets) {
+  const t = (targets ?? []).find(isTimelineTarget);
+  if (!t) return null;
+  return t.kind === 'tl-action' ? t.step ?? null : (t.steps ?? [])[0] ?? null;
+}
+function timelineStepShot(targets) {
+  const shots = currentWalk().evidence?.shots ?? state.stepShots ?? {};
+  for (const t of (targets ?? []).filter(isTimelineTarget)) {
+    for (const n of (t.kind === 'tl-action' && !t.steps?.length) ? [t.step] : (t.steps ?? [])) {
+      if (shots[n + ':' + t.app]) return shots[n + ':' + t.app];
+    }
+  }
+  return null;
+}
+// saveBubble 이 부른다 — 타임라인 대상이면 단계 사진을 붙이고 true (사진이 없어도 true · 앱 화면은 찍지 않는다).
+function attachTimelineShot(bubbleId, targets) {
+  if (!(targets ?? []).some(isTimelineTarget)) return false;
+  const url = timelineStepShot(targets);
+  if (url) _saveWebpShot(bubbleId, url);
+  return true;
+}
+
 function resizeSelection(by) {
   const last = state.sel[state.sel.length - 1];
-  if (last && last.kind !== 'screen') frameRefs[last.app]?.iframe?.contentWindow.postMessage({ type: 'sim:resize-sel', by }, '*');
+  if (last && last.kind !== 'screen' && !isTimelineTarget(last)) frameRefs[last.app]?.iframe?.contentWindow.postMessage({ type: 'sim:resize-sel', by }, '*');
 }
 
 // 단 뒤에 고치는 칸: 종류와 정답.
@@ -525,6 +573,7 @@ function renderFailPanel() {
   const panel = state.failPanel;
   if (!panel) return null;
   const walk = currentWalk();
+  failDirectSync(panel, walk); // 바로 쓴 말풍선을 고른 단계로 먼저 맞춘다 — 카드(renderBubbleCase)가 첫 그림부터 고른 단계로 보이게 (M3-1217-OA · nit 1)
   const judged = walk.bubbles.filter(isJudged);
   const wrong = judged.filter((b) => kindOf(b) === 'wrong').length;
   const matched = matchedValues(walk);
@@ -541,8 +590,9 @@ function renderFailPanel() {
       ]),
       h('div', { class: 'fp-body' }, [
         h('div', { class: 'fp-sub' }, '이 경로는 정답지에 넣지 않아요. 걸은 순서와 입력값은 그대로 저장되고, 고친 뒤 기계가 같은 경로를 다시 걸어서 아래 정답과 비교해요.'),
-        judged.length === 0 ? h('div', { class: 'fp-empty', 'data-testid-fp-empty': '1' }, '무엇이 틀렸는지 짚은 말풍선이 없어요. 취소한 뒤 화면에서 틀린 곳을 Shift + 클릭해 말풍선을 달아 주세요.') : null,
+        // 말풍선이 없으면 막지 않고 여기서 바로 쓴다 — 걸은 단계를 골라 떠 있는 팝업으로 (M3-1217-MA · fail-direct.js)
         ...judged.map((b) => renderBubbleCase(b, shotUrlOf(b, walk))),
+        renderFailDirect(panel, walk, judged.length > 0),
         h('div', { class: 'fp-auto' }, [
           h('b', { class: 'fp-want' }, matched.length ? '자동 확인 ' + matched.length + '건 일치' : '자동으로 확인한 값 없음'),
           matched.length ? h('span', { class: 'fp-auto-sum' }, matched[0].label + ' ' + matched[0].text + ' · ' + stepRange(matched[0])) : null,

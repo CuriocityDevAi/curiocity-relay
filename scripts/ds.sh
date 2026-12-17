@@ -132,7 +132,9 @@ cmd_tg() {
   [[ "$cmd" == none ]] && return 4
   node "$DS_CORE" allowed "$from" "${SIM_DS_ACCESS:-$HOME/.claude/channels/telegram/access.json}" || { echo "허용된 사람이 아님 — 답하지 않음" >&2; return 5; }
   case "$cmd" in
-    help) echo "쓸 수 있는 말은 세 가지예요: ds on (켜기) · ds off (끄기) · ds status (지금 상태)" ;;
+    help) echo "쓸 수 있는 말은 세 가지예요: ds on (켜기) · ds off (끄기) · ds status (지금 상태)"
+          echo "원장 자동 동기화: ds sync off (끄기) · ds sync on (켜기) · ds sync status (상태)" ;;
+    sync-*) bash "$SELF" sync "${cmd#sync-}" ;;   # M2-1217-AL: 터미널 'ds.sh sync' 와 같은 길(ledger-sync-install.sh)
     *) "cmd_$cmd" ;;
   esac
 }

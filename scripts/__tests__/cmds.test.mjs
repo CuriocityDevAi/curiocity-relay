@@ -67,7 +67,7 @@ test('텔레그램: 허용 목록 · 해석 · ds 줄은 ds.sh 해석과 같다'
   const no = tg('88', 'air status'); assert.equal(no.status, 5); assert.equal(no.stdout, '');
   assert.equal(tg('77', '오늘 뭐 했어').status, 4);
   const s = tg('77', 'air sleep'); assert.equal(s.status, 2); assert.doesNotMatch(s.stdout, /RUN/); assert.match(s.stdout, /텔레그램에서는 안 먹는/);
-  const ds = rows.filter((r) => r.name.startsWith('ds ') && !r.name.startsWith('ds watch')).map((r) => r.name.slice(3)).sort();
+  const ds = rows.filter((r) => r.name.startsWith('ds ') && !r.name.startsWith('ds watch') && !r.name.startsWith('ds sync')).map((r) => r.name.slice(3)).sort();
   assert.deepEqual(ds, ['off', 'on', 'status']);
   for (const a of ds) assert.equal(parseCommand(`ds ${a}`), a);
   const prompt = fs.readFileSync(path.join(SCRIPTS, 'tg-session.sh'), 'utf8');
@@ -96,6 +96,48 @@ test('ds watch: ds.sh 가 없으면 설치 안내 한 줄 · 종료 1 · 다른 
   const m = sh([CMDS, 'ds', 'watch', 'off'], { HOME: home, CMDS_PLACE: 'mbp' });
   assert.equal(m.status, 2); assert.match(m.stdout, /맥북프로에서는 안 먹는/);
   assert.match(fs.readFileSync(path.join(SCRIPTS, 'sim-channel-watch-install.sh'), 'utf8'), /상태 ds watch status/);
+});
+
+// M2-1217-AI: ds sync on|off|status → ~/.peer-watch-relay/scripts/ds.sh sync <인자> (HOME=임시 · 가짜 ds.sh · 진짜 ledger-sync 무접촉)
+//   AG 리포트 발견 2: PATH 의 ds(cmds.sh)가 sync 를 몰라 plist · 로그의 "끄기 ds sync off" 가 안 먹던 것
+const fakeDs = (home, log) => {
+  const d = path.join(home, '.peer-watch-relay/scripts'); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'ds.sh'), `echo "$*" >> "${log}"\necho "가짜: $*"\n[ "$2" = status ] && exit 3\nexit 0\n`);
+};
+test('ds sync: Air 에서 가짜 ds.sh 에 sync <인자>를 그대로 넘긴다 · 종료 코드도 그대로', () => {
+  const home = tmp(), log = path.join(home, 'args.log'); fakeDs(home, log);
+  for (const a of ['off', 'on', 'status']) {
+    const r = sh([CMDS, 'ds', 'sync', a], { HOME: home, CMDS_PLACE: 'air' });
+    assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(r.stdout, `가짜: sync ${a}\n`, a);
+  }
+  assert.equal(fs.readFileSync(log, 'utf8'), 'sync off\nsync on\nsync status\n');
+  assert.match(sh([CMDS, 'DS', 'Sync', 'OFF'], { HOME: home, CMDS_PLACE: 'air' }).stdout, /가짜: sync off/);
+});
+test('ds sync: 텔레그램(tg 분기)도 같은 길 · 허용 밖 = 안 넘김', () => {
+  const home = tmp(), log = path.join(home, 'args.log'); fakeDs(home, log);
+  const acc = path.join(home, 'access.json'); fs.writeFileSync(acc, JSON.stringify({ allowFrom: ['77'] }));
+  const tg = (from, text) => sh([CMDS, 'tg', '--from', from, text], { HOME: home, CMDS_ACCESS: acc });
+  for (const a of ['off', 'on', 'status']) {
+    const r = tg('77', `ds sync ${a}`); assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(r.stdout, `가짜: sync ${a}\n`);
+  }
+  assert.equal(tg('77', ' DS  Sync Off. ').stdout, '가짜: sync off\n');
+  assert.equal(tg('88', 'ds sync off').status, 5);
+  assert.equal(fs.readFileSync(log, 'utf8'), 'sync off\nsync on\nsync status\nsync off\n', '허용 밖 글은 ds.sh 까지 안 감');
+});
+test('ds sync: ds.sh 가 없으면 설치 안내 한 줄 · 종료 1 · 맥북프로 = 안 먹음', () => {
+  const home = tmp();
+  for (const a of ['off', 'on', 'status']) {
+    const r = sh([CMDS, 'ds', 'sync', a], { HOME: home, CMDS_PLACE: 'air' });
+    assert.equal(r.status, 1, a);
+    assert.equal(r.stdout, '원장 자동 동기화가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/ledger-sync-install.sh --load\n');
+  }
+  const m = sh([CMDS, 'ds', 'sync', 'off'], { HOME: home, CMDS_PLACE: 'mbp' });
+  assert.equal(m.status, 2); assert.match(m.stdout, /맥북프로에서는 안 먹는/);
+});
+test('ds sync: 안내 문구(설치 스크립트 · ledger-sync · ds.sh)의 "ds sync off" 가 가리키는 길이 실제로 있다', () => {
+  for (const f of ['ledger-sync-install.sh', 'ledger-sync.mjs']) assert.match(fs.readFileSync(path.join(SCRIPTS, f), 'utf8'), /ds sync off/, f);
+  assert.match(fs.readFileSync(path.join(SCRIPTS, 'ds.sh'), 'utf8'), /"\$\{1:-\}" == sync \]\]; then exec bash "\$\(dirname "\$SELF"\)\/ledger-sync-install\.sh"/);
+  for (const a of ['on', 'off', 'status']) assert.ok(rows.some((r) => r.name === `ds sync ${a}` && r.places.includes('air') && r.places.includes('telegram')), a);
 });
 
 const INSTALL = path.join(SCRIPTS, 'cmds/install.sh');
