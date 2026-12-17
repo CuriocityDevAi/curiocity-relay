@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T10:20:00+07:00",
+  "updated_at": "2026-12-17T10:27:00+07:00",
   "basis": {
-    "text": "12-17 10:20 WIB 틱 — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 03:06Z). 착지: M0-1217-M(storeport #602 고침 · head 28c8605 · 결제 전 입력 중이면 다른 주문 start_entry 거절 · 시나리오 X 7/7 ×10) · M2-1217-T(storeport #605 판정 APPROVE blocker 0 nit 3 · ② 주장 확인: main 미리보기 640 · 실제 320 → NET 손님 현금 320 덜 받음). 머지: storeport #605(squash 1abf75d) · relay #323(squash f4af5bd · R0-1217-AB APPROVE blocker 0 nit 3). 발부: M2-1217-AA(우선 · 환불 미리보기 = 실제 회수) · R0-1217-AC(#602 재리뷰 · R0 큐 AB 뒤) · M0-1217-N(품질 바탕 · 경로 목록 따로 올라간 정답지 구분). 진행 중(02:49Z~ · 상한 03:49Z): M1-1217-P · M3-1217-I. 보류: M0-1217-J(#602 머지 뒤) · #316 고침(Kyu (가)/(나) 대기).",
+    "text": "12-17 10:27 WIB 틱 — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 03:27Z). 03:10Z 이후 done 0건 — 착지 없음 · 머지 없음 · 발부 없음(5허브 모두 일하는 중 · 비는 허브 없음). 진행 중: M1-1217-P(02:49Z~ · 상한 03:49Z · storeport #606 이미 열림 head 88a843f · heavy-cloud 도는 중) · M3-1217-I(02:49Z~ · 상한 03:49Z · PR 아직 없음) · M0-1217-N · M2-1217-AA · R0-1217-AC(#602 재리뷰) — 셋 다 03:10Z~ · 상한 04:10Z. 보류: M0-1217-J(#602 머지 뒤) · #316 고침(Kyu (가)/(나) 대기).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T10:20:00+07:00"
+    "at": "2026-12-17T10:27:00+07:00"
   },
   "held": [
     {
