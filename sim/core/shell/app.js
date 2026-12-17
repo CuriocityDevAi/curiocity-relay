@@ -36,6 +36,9 @@ function _markShellReady() {
 _installLoadingOverlay();
 
 // ─────────────────────────── 유틸 ─────────────────────────────────────────
+// M0-1217-Y: 머리줄 안내 — 한 줄엔 HINT_SHORT 만 · [? 전체 안내] 를 누르면 HINT_FULL 을 ' · ' 로 나눠 한 줄에 하나씩.
+const HINT_SHORT = ['클릭 = 조작', 'Shift + 클릭 = 말풍선 대상', 'Esc = 선택 해제'];
+const HINT_FULL = '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 이번 기록 지우고 처음부터 (승인·실패 저장 뒤엔 [새 길 시작] = 앱 화면만 처음으로 · 승인한 길과 보낸 말풍선은 남음) · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경';
 function h(tag, attrs = {}, children = []) {
   const el = document.createElement(tag);
   for (const k of Object.keys(attrs)) {
@@ -1528,6 +1531,8 @@ document.addEventListener('keydown', (e) => {
   const typing = tag === 'TEXTAREA' || tag === 'INPUT';
   const mod = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape') {
+    // M0-1217-Y: 전체 안내가 펼쳐져 있으면 그것만 닫는다.
+    if (state.hintOpen) { state.hintOpen = false; render(); document.getElementById('hint-more')?.focus(); return; }
     // M0-1201-A v3: 인라인 편집 중이면 먼저 편집만 취소.
     if (state.editingBubbleId != null) { cancelEditBubble(); return; }
     // V-1: EVENT 선택 메뉴 열려 있으면 그것만 닫기.
@@ -1852,8 +1857,20 @@ function render() {
     ]),
   ]));
 
-  slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 이번 기록 지우고 처음부터 (승인·실패 저장 뒤엔 [새 길 시작] = 앱 화면만 처음으로 · 승인한 길과 보낸 말풍선은 남음) · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+  // M0-1217-Y: 안내 한 줄 = 자주 쓰는 3개 + [? 전체 안내] (잘리지 않음) · 전체 문구는 펼친 목록(한 줄에 하나)으로.
+  const hintToggle = h('button', {
+    type: 'button', class: 'hint-more', id: 'hint-more', 'aria-expanded': state.hintOpen ? 'true' : 'false', 'aria-controls': 'hint-full',
+    'data-testid-hint-toggle': '1',
+    onClick: () => { state.hintOpen = !state.hintOpen; render(); document.getElementById('hint-more')?.focus(); },
+  }, '? 전체 안내');
+  slots.hint.replaceChildren(h('div', { class: 'hint', 'data-testid-hint': '1' }, [
+    h('div', { class: 'hint-line', 'data-testid-hint-line': '1' }, [
+      h('span', { class: 'hint-short', 'data-testid-hint-short': '1' }, HINT_SHORT.join(' · ')),
+      hintToggle,
+    ]),
+    state.hintOpen ? h('ul', { class: 'hint-full', id: 'hint-full', 'data-testid-hint-full': '1' },
+      HINT_FULL.split(' · ').map((t) => h('li', {}, t))) : null,
+  ]));
 
   // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
