@@ -34,22 +34,23 @@ function okeAdds(files) {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 // 채널에 저장된 말풍선 (번호로)
-function savedBubble(id) {
+function savedFile(rel) {
   git(CHANNEL, 'pull', '-q', '--ff-only').toString();
   const hits = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     if (e.name === '.git') continue;
     const f = path.join(d, e.name);
-    if (e.isDirectory()) walk(f); else if (e.name === id + '.json') hits.push(f);
+    if (e.isDirectory()) walk(f); else if (f.endsWith(path.sep + rel)) hits.push(f);
   } };
   walk(CHANNEL);
   return hits.length ? JSON.parse(fs.readFileSync(hits[0], 'utf8')) : null;
 }
+const savedBubble = (id) => savedFile(id + '.json');
 
 const PARENT = 'BB-20261217-1500-' + Math.random().toString(16).slice(2, 6).padEnd(4, '0');
 const html = (n) => `<!doctype html><html><body style="margin:0;font:20px system-ui;background:#f6f1ff"><h1 style="padding:16px">시안 ${n}</h1>
 <button data-testid="target-btn" style="margin:16px;padding:24px 48px;font-size:24px">단추</button></body></html>`;
-let lane, lanes, errors, intake;
+let lane, lanes, errors, intake, appId;
 // 레인마다 따로 부모 말풍선 — 그 레인을 바꾸는 제안 1 · 2 가 달린다 (레인 수는 설정에서 · M1-1217-AC).
 const laneParent = (i) => PARENT.replace('-1500-', `-15${String(i).padStart(2, '0')}-`); // i ≥ 1 · 시각 칸만 다르다
 
@@ -58,16 +59,19 @@ test.beforeAll(async ({ request }) => {
   const cfg = await (await request.get('/sim-config.json')).json();
   const apps = cfg.apps ?? cfg.adapter?.apps ?? cfg.config?.apps;
   lanes = (apps ?? []).filter((a) => a?.id);
+  // 오케는 앱 자리(<종류>/<어댑터 id>/…)에 올린다 — 옛 평평한 자리는 legacy_flat 앱만 읽는다 (견본 앱은 안 읽음 · M1-1217-AC).
+  appId = cfg.config?.id ?? cfg.id ?? cfg.adapter?.id;
+  if (!appId) throw new Error('sim-config.json 에 어댑터 id 가 없음');
   lane = lanes[0];
   if (!lane?.id) throw new Error('sim-config.json 에 레인이 없음');
   const at = new Date().toISOString();
   const family = (parent, l) => {
     const prop = (n) => ({
-      [`proposals/${parent}/${n}/index.html`]: html(n),
-      [`proposals/${parent}/${n}/meta.json`]: { bubble: parent, n, at, title: '시안 ' + n, base: { code: {}, at }, changes: [{ app: l.id, screen: 's', testid: 'target-btn' }], on_top_of: null },
+      [`proposals/${appId}/${parent}/${n}/index.html`]: html(n),
+      [`proposals/${appId}/${parent}/${n}/meta.json`]: { bubble: parent, n, at, title: '시안 ' + n, base: { code: {}, at }, changes: [{ app: l.id, screen: 's', testid: 'target-btn' }], on_top_of: null },
     });
     return {
-      [`bubbles/${parent}.json`]: { id: parent, at, step_id: '1', targets: [{ app: l.id, testid: 'target-btn' }], testid: [{ app: l.id, testid: 'target-btn' }], kind: 'change', want_proposal: true, text: '부모 말풍선 — 단추를 바꾸고 싶어', expected: null },
+      [`bubbles/${appId}/${parent}.json`]: { id: parent, app_id: appId, at, step_id: '1', targets: [{ app: l.id, testid: 'target-btn' }], testid: [{ app: l.id, testid: 'target-btn' }], kind: 'change', want_proposal: true, text: '부모 말풍선 — 단추를 바꾸고 싶어', expected: null },
       ...prop(1), ...prop(2),
     };
   };
@@ -225,8 +229,8 @@ test('[실패로 종료] 길에서도 시안 위 말풍선에 on_proposal · cha
   expect(onTop?.targets?.[0]).toMatchObject({ app: lane.id, proposal: { bubble: PARENT, n: 2 } });
 
   // 채널: 케이스에 실린 말풍선 번호 → bubbles/<id>.json
-  git(CHANNEL, 'pull', '-q', '--ff-only');
-  const kase = JSON.parse(fs.readFileSync(path.join(CHANNEL, 'fails', reply.case_id, 'case.json'), 'utf8'));
+  const kase = savedFile(path.join(reply.case_id, 'case.json')); // fails/<case>/ 또는 fails/<앱>/<case>/
+  expect(kase?.bubbles?.length).toBe(2);
   const idOf = (text) => kase.bubbles.find((b) => b.text === text)?.id;
   const rec = savedBubble(idOf('실패 길 — 제안 2 는 단추를 왼쪽으로'));
   expect(rec).toMatchObject({ on_proposal: { bubble: PARENT, n: 2 }, chain_from_bubble_id: PARENT, fail_case_id: reply.case_id });
