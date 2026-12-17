@@ -393,6 +393,23 @@ function pathRowNodes(list) {
   return rows.length ? rows.map((row) => renderPathRow(row, list)) : [h('div', { 'data-testid-path-none': '1' }, '찾는 경로가 없어요 — 다른 탭에도 있는지 봐 주세요')];
 }
 
+// 상태별 개수 — [{ state, label, n }] (통과 확정 · 보냄 · 고치는 중 · 확인해줘 · 해결됨 순, 0 은 뺀다)
+function pathStateCounts(list) {
+  const n = (st) => list.failed.filter((r) => r.state === st).length;
+  return [{ state: 'approved', label: '통과 확정', n: list.approved.length }, ...Object.keys(FAIL_STATES).map((st) => ({ state: st, label: FAIL_STATES[st], n: n(st) }))].filter((c) => c.n > 0);
+}
+
+// 사이드바에서 길 하나 열기 = 모달 목록을 열고 그 길의 자세히를 연다 (머리줄 [경로 목록] → 줄 누르기와 같은 결과).
+async function openPathFromSidebar(row) {
+  await openPathList();
+  const list = state.pathList;
+  if (!list) return;
+  list.tab = row.state === 'approved' ? 'approved' : 'failed';
+  const fresh = list[list.tab].find((x) => x.kind === row.kind && x.id === row.id);
+  if (fresh) await openPathDetail(fresh);
+  else { libNote = LIB_GONE; render(); }
+}
+
 function renderDeleteConfirm() {
   const ask = libConfirm;
   if (!ask) return null;

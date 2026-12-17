@@ -1,0 +1,55 @@
+/* sim/core/shell/sidebar.css — 왼쪽 사이드바 (M3-1217-B · 설계심 2단계 일감 A).
+   시안 docs/plans/sim-stage2-wire-20261217.html ① 열림 · ② 닫힘. 밀어내기: [사이드바 260px | 본문]. */
+
+/* 셸 바탕: 예전 .shell-root(세로 한 줄)를 [사이드바 | 본문] 가로 두 칸으로. 본문 안쪽은 예전 그대로. */
+.shell-root.sim-layout { max-width:none; margin:0; padding:0; flex-direction:row; align-items:flex-start; gap:0; }
+.sim-main { flex:1 1 0; min-width:0; max-width:1440px; margin:0 auto; padding:8px 16px 10px; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; }
+/* M3-1217-G (#322 리뷰 B2): 사이드바만큼 좁아진 본문에서 머리줄이 2~3줄로 접혔다 펴졌다 하면(응답 칩이 생기거나 부제가 숨을 때)
+   그 밑 두 앱 화면이 위아래로 움직인다. 머리줄은 늘 한 줄 — 배지가 좁아지며 말줄임(…), 오른쪽 단추는 줄지 않는다. */
+.shell-root.sim-layout .hdr { flex-wrap:nowrap; }
+.shell-root.sim-layout .hdr-left { flex-wrap:nowrap; overflow:hidden; }
+.shell-root.sim-layout .hdr-left > :not(.brand) { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shell-root.sim-layout .hdr-right { flex:none; flex-wrap:nowrap; }
+/* 닫히면 [≡] 가 본문 왼쪽 위에 남는다 — 머리줄이 그 밑으로 들어가지 않게 비켜 준다. */
+.shell-root.sbar-closed .sim-main { padding-left:52px; }
+
+.sbar {
+  position:sticky; top:0; height:100vh; flex:0 0 260px; width:260px; box-sizing:border-box;
+  background:#FBFBF8; border-right:1px solid var(--color-border); display:flex; flex-direction:column;
+  overflow:hidden;
+}
+.sbar:not(.open) { flex-basis:0; width:0; border-right:0; }
+.sbar-top { flex:none; height:48px; display:flex; align-items:center; padding:0 12px 0 52px; font-size:13px; letter-spacing:.04em; white-space:nowrap; }
+.sbar-body { flex:1 1 auto; overflow:auto; padding:0 10px 16px; width:260px; box-sizing:border-box; }
+
+/* [≡] — 열림 · 닫힘 모두 같은 자리 (왼쪽 위 고정). */
+.sbar-toggle {
+  position:fixed; top:10px; left:12px; z-index:120; width:30px; height:30px; box-sizing:border-box;
+  border:1px solid var(--color-border); border-radius:7px; background:var(--surface); color:var(--color-fg);
+  font-size:17px; line-height:1; display:grid; place-items:center; cursor:pointer; padding:0;
+}
+.sbar-toggle:hover { background:#EFEFEA; }
+.sbar-toggle:focus-visible { outline:2px solid var(--color-accent); outline-offset:2px; }
+
+.sbar-sec { padding:6px 0 10px; border-top:1px solid #EAEAE5; }
+.sbar-sec:first-child { border-top:0; }
+.sbar-h { font-size:12px; font-weight:600; color:var(--ink-sub); margin:6px 2px; display:flex; justify-content:space-between; }
+.sbar-n { font-weight:500; }
+.sbar-empty { font-size:12px; color:var(--ink-sub); padding:2px 4px; line-height:1.5; }
+.sbar-counts { display:flex; flex-wrap:wrap; gap:4px 10px; padding:0 4px 6px; font-size:12px; }
+.sbar-count { display:inline-flex; align-items:center; gap:5px; }
+.sbar-dot { width:8px; height:8px; border-radius:50%; flex:none; background:#BDBDB8; }
+.sbar-dot.approved, .sbar-dot.solved { background:#1C7F3A; }
+.sbar-dot.sent { background:#C76A00; }
+.sbar-dot.fixing, .sbar-dot.check { background:#1F4FB8; }
+.sbar-rows { display:flex; flex-direction:column; gap:6px; font-size:12px; }
+
+/* 경로 줄 · 보낸 말풍선 줄 — 사이드바 것만의 요약 줄 (모달 줄을 다시 쓰지 않는다 · #322 리뷰 B2). */
+.sbar-row { display:flex; align-items:flex-start; gap:7px; width:100%; box-sizing:border-box; text-align:left; padding:6px 8px;
+  border:1px solid #E6E6E0; border-radius:7px; background:var(--surface); color:var(--color-fg); font:inherit; font-size:12px; }
+button.sbar-row { cursor:pointer; }
+button.sbar-row:hover { background:#F3F3EE; }
+.sbar-row > .sbar-dot { margin-top:4px; }
+.sbar-row-main { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto; }
+.sbar-row-t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sbar-row-m { color:var(--ink-sub); font-size:11px; }
