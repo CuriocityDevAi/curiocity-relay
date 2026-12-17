@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-17T00:14:27.450Z",
+  "built_at": "2026-12-17T00:25:19.349Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T00:14:27.192Z"
+      "fetched_at": "2026-12-17T00:25:18.795Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T00:14:27.281Z"
+      "fetched_at": "2026-12-17T00:25:18.941Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6002,7 +6002,8 @@
               "summary": "개점·수금·마감·Z 리포트를 담는 매장 세션 원장을 백엔드에 두고 자정 넘김을 차단한다.",
               "files": [
                 "apps/commerce-core/src/api/admin/register-sessions/**",
-                "apps/commerce-core/src/modules/register_session/**"
+                "apps/commerce-core/src/modules/register_session/**",
+                "apps/commerce-core/integration-tests/pos/m0-1217-f-close-void-race.spec.ts"
               ],
               "status": "live"
             },
@@ -7029,7 +7030,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T00:14:27.449Z"
+      "fetched_at": "2026-12-17T00:25:19.348Z"
     }
   ],
   "rollup": {
