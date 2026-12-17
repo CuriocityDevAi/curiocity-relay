@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-12-17T08:45:00.000Z",
+  "updated_at": "2026-12-17T08:50:00.000Z",
   "basis": {
-    "text": "12-17 15:22 WIB 틱(08:2xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false(08:23Z) · 일하는 중 M1-1217-X · M3-1217-P. 08:00Z 이후 done 4(60분 넘긴 허브 없음): R0-1217-AQA = relay #331(E) **APPROVE**(두 번째 판정 · blocker 0 nit 4) → **#331 머지**(427365c1c · main sim-unit 초록 370) → **G = M0-1217-RA** 발부 · U1 #334 오케 main 맞춤(floor 385 = CI 실측) · draft 해제 → **M2-1217-AJB** 리뷰 · K-1217-24 접수 상태 실기 등록(U1 머지 뒤 알림) · M2-1217-AJA = #333(C) 고침(레인 3개 + 모든 앱 설정 시험 · 376) → 오케 main 맞춤(index.html css 두 줄 · floor 403 = CI 실측 · head d358cbdce) → **R0-1217-AS** 재리뷰 · M0-1217-R = fork #368 **APPROVE**(망가뜨리기 4/4 · e2e case 1 초록) → 머지 시도 **405 필수 체크 assertions 빨강**(#367 TENDER-CARD-* 미등록) → M3-1217-Q 를 **M2-1217-AK** 로 옮김 · R0-1217-AR = relay #338 **CHANGES 1번째**(텔레그램 ds sync) → **M2-1217-AL**. storeport #610 heavy 둘 초록 → **머지 ce99b19** · commerce-core success 08:25:53Z. Kyu U2(#335) · K-1217-23 답 대기 — U3~ · 러너 등록 발부 금지. · (15:4x 덧붙임) M1-1217-X = relay #332(D) APPROVE → 오케 main 합침 · floor 386(CI 실측) → **#332 머지**(c38aa95b6 · main sim-unit 초록) · M1-1217-Y = storeport #612 **CHANGES 1번째**(그날 마지막 main 커밋이 양보로 건너뛰면 heavy 무검증 · 경보 없음) → **M0-1217-QA**(RA 뒤 · 주기 잡이 force_main_heavy 로 다시 띄움). M1 빔 · M3 = P.",
+    "text": "12-17 15:22 WIB 틱(08:2xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false(08:23Z) · 일하는 중 M1-1217-X · M3-1217-P. 08:00Z 이후 done 4(60분 넘긴 허브 없음): R0-1217-AQA = relay #331(E) **APPROVE**(두 번째 판정 · blocker 0 nit 4) → **#331 머지**(427365c1c · main sim-unit 초록 370) → **G = M0-1217-RA** 발부 · U1 #334 오케 main 맞춤(floor 385 = CI 실측) · draft 해제 → **M2-1217-AJB** 리뷰 · K-1217-24 접수 상태 실기 등록(U1 머지 뒤 알림) · M2-1217-AJA = #333(C) 고침(레인 3개 + 모든 앱 설정 시험 · 376) → 오케 main 맞춤(index.html css 두 줄 · floor 403 = CI 실측 · head d358cbdce) → **R0-1217-AS** 재리뷰 · M0-1217-R = fork #368 **APPROVE**(망가뜨리기 4/4 · e2e case 1 초록) → 머지 시도 **405 필수 체크 assertions 빨강**(#367 TENDER-CARD-* 미등록) → M3-1217-Q 를 **M2-1217-AK** 로 옮김 · R0-1217-AR = relay #338 **CHANGES 1번째**(텔레그램 ds sync) → **M2-1217-AL**. storeport #610 heavy 둘 초록 → **머지 ce99b19** · commerce-core success 08:25:53Z. Kyu U2(#335) · K-1217-23 답 대기 — U3~ · 러너 등록 발부 금지. · (15:4x 덧붙임) M1-1217-X = relay #332(D) APPROVE → 오케 main 합침 · floor 386(CI 실측) → **#332 머지**(c38aa95b6 · main sim-unit 초록) · M1-1217-Y = storeport #612 **CHANGES 1번째**(그날 마지막 main 커밋이 양보로 건너뛰면 heavy 무검증 · 경보 없음) → **M0-1217-QA**(RA 뒤 · 주기 잡이 force_main_heavy 로 다시 띄움). M1 빔 · M3 = P. · M1 빈 자리 → **M1-1217-Z**(설계심 품질 바탕 · main sim-timeline #5 빨강 진단 · 고침 · C 함수면 계획만).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
     "at": "2026-12-17T15:45:00+07:00"
   },
@@ -2552,6 +2552,16 @@
       "to": "발부",
       "kind": "up",
       "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:50:00+07:00",
+      "hub": "m1",
+      "item": "설계심 품질 바탕 sim-timeline #5 main 빨강 → M1-1217-Z",
+      "from": "이연",
+      "to": "발부",
+      "kind": "up",
+      "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
       "origin": "oke"
     }
   ],
