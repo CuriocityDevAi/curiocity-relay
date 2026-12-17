@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curiocity.dev/sim/sim.config.v3.schema.json",
+  "title": "sim.config v3 (초안 · M2-1217-AF · Kyu 승인 전)",
+  "description": "셸이 '어떻게 보이고' · 재생기가 '어떻게 다시 걷는가' · 앱 업무 지식(번호 칸 · 손님 · 대신 QR)을 선언. 코어는 규칙만 실행하고 낱말을 모른다(A4). 띄우는 법 · 레인 종류 · 백엔드는 manifest v3 쪽 — 여기서 같은 칸을 다시 적지 않는다(한 칸 = 한 집).",
+  "type": "object",
+  "required": ["contract", "id", "brand_title", "lanes"],
+  "additionalProperties": false,
+  "properties": {
+    "contract": { "const": "sim-config/3" },
+    "$comment": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "manifest.id 와 같아야 함(check.mjs 가 확인)." },
+    "title": { "type": "string" },
+    "brand_title": { "type": "string" },
+    "lanes": {
+      "type": "object", "minProperties": 1,
+      "description": "키 = manifest lanes[].id. 셸 표시만(크기 틀 · 기본 프레임). 레인 종류 · URL 은 manifest.",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "short_label": { "type": "string", "description": "배지 · 말풍선 머리에 쓰는 짧은 이름(U5 · 코어 문구의 'POS' · '손님' 대신)." },
+          "frameDefault": { "$ref": "#/$defs/size" },
+          "presets": { "type": "array", "items": { "type": "object", "required": ["name", "w", "h"], "properties": { "name": { "type": "string" }, "w": { "type": "integer" }, "h": { "type": "integer" }, "note": { "type": "string" } } } },
+          "min_width": { "type": "integer", "description": "사이드바 자동 닫힘 계산(레인 폭 합 · 범용 5항 (2))." }
+        }
+      }
+    },
+    "screens_together": { "type": "object", "description": "M1-1214-L 형식 그대로. 단 shared_parts[].app → lane 으로 이름만 바꿈(값은 레인 id)." },
+    "cell_labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "paths": { "type": "array", "items": { "type": "object", "required": ["id", "title"] } },
+    "spec": { "type": "string" },
+    "seed": { "type": "string" },
+    "model": { "type": "string", "description": "옛 손 상태 기계(B1 위반 · 이행 중). v3 에서는 선택." },
+    "standin": { "type": "object", "description": "대신 QR(시험 결제) 선언 — 형식 그대로. 업무 선언이므로 config 쪽." },
+    "end_path": { "type": "object" },
+    "intake": {
+      "type": "object", "additionalProperties": false,
+      "description": "범용 5항 (1) · intake 자리 <top>/<app>/<id>.json · app = 이 파일의 id.",
+      "properties": { "default_app": { "type": "string" } }
+    },
+    "private_inputs": { "$ref": "#/$defs/private_inputs" },
+    "replay": { "$ref": "#/$defs/replay" }
+  },
+  "$defs": {
+    "size": { "type": "object", "required": ["w", "h"], "properties": { "w": { "type": "integer" }, "h": { "type": "integer" } } },
+    "lane_testid": {
+      "type": "object", "required": ["lane", "testid"], "additionalProperties": false,
+      "properties": { "lane": { "type": "string" }, "testid": { "type": "string" }, "after_pick": { "type": "boolean" } }
+    },
+    "private_inputs": {
+      "type": "object",
+      "description": "어디가 사적 입력 칸인지(가리기 · 승인 거절). 지금 private_inputs 형식 그대로 + slots[].kind 는 자유 문자열(코어는 이름 비해석).",
+      "properties": {
+        "slots": { "type": "array", "items": { "type": "object", "required": ["kind"], "properties": { "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } } } }
+      }
+    },
+    "replay": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "seed_files": { "type": "array", "items": { "type": "string" } },
+        "data": { "type": "object" }, "region": { "type": "object" }, "register": { "type": "object" },
+        "sim_ports": { "type": "array", "items": { "type": "integer" }, "description": "지금 replay.ports.sim. 백엔드 포트는 manifest backends[].replay_ports 로." },
+        "reset": { "type": "string" },
+        "states": {
+          "type": "array", "description": "지금 replay.customer(state 판별). 이름 자유 — 코어는 '이 표지가 보이면 이 상태' 만 안다.",
+          "items": { "type": "object", "required": ["state", "lane", "testid"], "additionalProperties": false, "properties": { "state": { "type": "string" }, "lane": { "type": "string" }, "testid": { "type": "string" } } }
+        },
+        "fixtures": { "type": "object", "additionalProperties": { "type": "object" }, "description": "시드에 심는 시험 대상(지금 replay.test_customer). 이름 자유." },
+        "fill": {
+          "type": "array", "description": "U4 · 사적 입력 칸을 재생 때 무엇으로 채우나. 지금 select.mjs:12-25 phoneFor 의 업무 로직을 선언으로.",
+          "items": {
+            "type": "object", "required": ["slot"], "additionalProperties": false,
+            "properties": {
+              "slot": { "type": "string", "description": "private_inputs.slots[].kind." },
+              "prefix_by_lane": { "type": "object", "additionalProperties": { "type": "string" }, "description": "지금 replay.fake_phone." },
+              "fresh": { "type": "object", "additionalProperties": false, "properties": { "digits": { "type": "integer", "minimum": 1 } }, "description": "새 사람 상태일 때 앞자리 + 무작위 N 자리." },
+              "known": {
+                "type": "object", "additionalProperties": false,
+                "description": "states 의 이 상태(예 returning) 이거나 lookup 단계면 fixture 값을 쓴다.",
+                "properties": { "when_state": { "type": "string" }, "fixture": { "type": "string" }, "field": { "type": "string" }, "with_prefix": { "type": "boolean" } }
+              },
+              "env": { "type": "string", "pattern": "^SIM_[A-Z0-9_]+$", "description": "대본에 넘길 환경 변수 이름(지금 SIM_REPLAY_PHONE)." },
+              "single_lane_only": { "type": "string", "description": "한 길에서 둘 이상 레인에 친 경우 재생 불가 사유 문구." },
+              "length_must_match": { "type": "boolean" },
+              "unreplayable": { "type": "string", "description": "이 칸을 친 길은 재생 불가 — 사유 문구(지금 select.mjs:175 PIN)." }
+            }
+          }
+        },
+        "pickers": {
+          "type": "array", "description": "U4 · 목록에서 시험 대상 줄 고르기(지금 customer_row · SIM_REPLAY_GUEST · select.mjs:135).",
+          "items": { "type": "object", "required": ["row_prefix", "fixture"], "additionalProperties": false, "properties": { "row_prefix": { "type": "string" }, "fixture": { "type": "string" }, "id_env": { "type": "string", "pattern": "^SIM_[A-Z0-9_]+$" }, "fallback": { "enum": ["label", "none"] } } }
+        },
+        "clean": {
+          "type": "object", "required": ["lane", "idle"], "additionalProperties": false,
+          "properties": { "lane": { "type": "string" }, "idle": { "type": "string" }, "absent": { "type": "array", "items": { "type": "string" } }, "first_step_reason": { "type": "string" } }
+        },
+        "also_see": { "type": "array", "items": { "type": "object", "required": ["with", "see"], "properties": { "with": { "$ref": "#/$defs/lane_testid" }, "see": { "$ref": "#/$defs/lane_testid" } } } },
+        "stays": { "type": "array", "items": { "$ref": "#/$defs/lane_testid" } },
+        "holds": { "type": "array", "items": { "$ref": "#/$defs/lane_testid" } },
+        "breaks": { "type": "object" }
+      }
+    }
+  }
+}

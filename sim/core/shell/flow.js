@@ -536,7 +536,7 @@ const walkRecord = () => pendingRecord() ?? state;
 // 경로 기록의 근거 이름 → 걷는 중일 때의 state 이름
 const EVIDENCE = {
   values: 'stepCandidateValues', alerts: 'stepAlerts', shots: 'stepShots',
-  marks: 'stepMarks', changes: 'stepChanges', screens: 'stepScreenAfter', replay: 'walkReplay',
+  marks: 'stepMarks', changes: 'stepChanges', screens: 'stepScreenAfter', lanes: 'stepLaneScreen', replay: 'walkReplay',
 };
 const liveEvidence = () => Object.fromEntries(Object.entries(EVIDENCE).map(([name, key]) => [name, state[key]]));
 

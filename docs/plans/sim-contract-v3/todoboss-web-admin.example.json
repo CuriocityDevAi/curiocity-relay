@@ -1,0 +1,76 @@
+{
+  "$comment": "M2-1217-AF · Todoboss 관리자 웹 견본(두 번째 앱 시범 = U8). 로그인 = cookie(예상). 리포 · 스택 · 경로는 TODO(Kyu).",
+  "manifest": {
+    "contract": "sim-adapter/3",
+    "kind": "adapter",
+    "id": "todoboss-web-admin",
+    "title": "Todoboss 관리자 웹 (설계심 어댑터 견본)",
+    "lanes": [
+      {
+        "id": "admin", "kind": "web", "label": "Todoboss 관리자", "backend": "api",
+        "web": {
+          "url": "/admin-web/",
+          "viewport": { "w": 1440, "h": 900, "device": "desktop" },
+          "bridge": { "mode": "same_origin", "testid_attr": "data-testid" },
+          "source": { "build": "admin", "mount_path": "/admin-web/" }
+        }
+      },
+      {
+        "id": "inbox", "kind": "events", "label": "들어온 주문 · 생산 이벤트", "optional": true,
+        "events": {
+          "sources": [
+            { "name": "commerce-order", "kind": "queue", "backend": "api", "match": "commerce.order.*.v1" },
+            { "name": "production-ready", "kind": "outbox", "backend": "api", "match": "TODO(Kyu) — 생산 완료 이벤트 이름" },
+            { "name": "clock", "kind": "clock" }
+          ],
+          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이벤트" }, { "key": "ref", "label": "주문 번호" }] }
+        }
+      }
+    ],
+    "backends": [
+      { "name": "api", "host_env": "SIM_TODOBOSS_HOST", "host_default": "127.0.0.1", "port_env": "SIM_TODOBOSS_PORT", "port_default": 8301, "replay_ports": [8302, 8303, 8304], "health": { "path": "TODO(Kyu) — 건강 확인 경로" }, "proxy_prefixes": ["/api"] }
+    ],
+    "boot": {
+      "steps": [
+        {
+          "name": "todoboss", "backend": "api", "ref_from": "admin",
+          "cmd": "TODO(Kyu) — Todoboss 리포의 한 줄 기동 명령(포트 ${port} · 일회성 DB ${db_tag})",
+          "ready_signal": "READY ${port} ",
+          "locks_dir": "sim-boot-todoboss.locks", "lock_files": ["p${port}.pid"],
+          "db": { "engine": "postgres", "log_pattern": "^▶ test DB: (todoboss_${db_tag}_\\w+)$", "name_template": "todoboss_${db_tag}_${port}_${ts}", "drop_on_teardown": true },
+          "sidecars": [{ "name": "bootstrap", "path": "${HOME}/.hub-runner/sim-boot/todoboss-p${port}-bootstrap.json", "mode": "0600", "lifetime": "teardown-with-boot" }],
+          "require": [{ "sidecar": "bootstrap", "path": "data_source.mode", "equals": "fallback_seed", "when": "replay" }]
+        }
+      ],
+      "teardown": { "on": ["SIGINT", "SIGTERM", "EXIT"] }
+    },
+    "bootstrap": {
+      "sidecar": "${HOME}/.hub-runner/sim-boot/todoboss-p${port}-bootstrap.json",
+      "lanes": {
+        "admin": {
+          "storage": "cookie",
+          "cookie": { "path": "/", "http_only": true, "same_site": "Lax" },
+          "keys": { "TODO_session_cookie_name": { "from": "sidecar", "path": "admin.session" } },
+          "login": { "backend": "api", "method": "POST", "path": "TODO(Kyu) — 로그인 경로", "body": { "email": "sim-admin@sim.local", "password": "${sidecar.admin.password}" }, "take": "set_cookie" }
+        }
+      }
+    },
+    "clock": { "adapter": "http", "backend": "api", "api": { "advance": "TODO(Kyu) — Todoboss 시계 주입점(A2) 유무", "reset": "TODO(Kyu)", "now": "TODO(Kyu)" } },
+    "observe": [{ "kind": "http_proxy", "backend": "api" }, { "kind": "dom_testid", "lane": "admin" }, { "kind": "event_bus", "lane": "inbox" }],
+    "build_sources": {
+      "admin": { "repo": "TODO(Kyu) — Todoboss 리포 주소", "ref": "origin/main", "install_cmd": "TODO(Kyu)", "build_cmd": "TODO(Kyu)", "output": "dist", "export": "web_dist", "dist_env": "SIM_TODOBOSS_ADMIN_DIST", "sha_env": "SIM_TODOBOSS_ADMIN_SHA", "badge_label": "todoboss" }
+    },
+    "external_callbacks": [],
+    "flows": [{ "path": "flow/order-to-production.yaml", "scope": "TODO(Kyu) — 주문 들어옴 → 약속 → 생산 → 완료" }]
+  },
+  "config": {
+    "contract": "sim-config/3",
+    "id": "todoboss-web-admin",
+    "brand_title": "설계심 · Todoboss 관리자",
+    "lanes": {
+      "admin": { "short_label": "관리자", "frameDefault": { "w": 1100, "h": 700 }, "presets": [{ "name": "데스크톱", "w": 1440, "h": 900 }, { "name": "노트북", "w": 1280, "h": 800 }], "min_width": 1024 },
+      "inbox": { "short_label": "이벤트", "min_width": 320 }
+    },
+    "intake": { "default_app": "todoboss-web-admin" }
+  }
+}

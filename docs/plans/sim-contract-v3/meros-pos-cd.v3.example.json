@@ -1,0 +1,1014 @@
+{
+  "manifest": {
+    "contract": "sim-adapter/3",
+    "kind": "adapter",
+    "id": "meros-pos-cd",
+    "title": "Meros POS · CD (설계심 어댑터)",
+    "$comment": "M2-1217-AF · 지금 main 의 sim/apps/meros-pos-cd/{manifest.yaml, sim.config.json} 을 v3 로 옮긴 견본. lanes · backends · bootstrap · build_sources · config 반쪽은 check.mjs convertV2 가 main 설정에서 만든 결과와 칸마다 같음(check 로 확인). 나머지는 manifest.yaml 에서 손으로 옮김.",
+    "lanes": [
+      {
+        "id": "pos",
+        "kind": "web",
+        "label": "POS",
+        "backend": "app",
+        "web": {
+          "url": "/pos/",
+          "viewport": {
+            "w": 1194,
+            "h": 834
+          },
+          "bridge": {
+            "mode": "same_origin",
+            "testid_attr": "data-testid",
+            "rewrite_hosts": [
+              "api.meros.id",
+              "admin.meros.id",
+              "admin.meros.co.id",
+              "api.meros.co.id"
+            ],
+            "preload_set": [
+              {
+                "key": "meros.secureStorage.v1.medusaUrl",
+                "value": "https://api.meros.id"
+              },
+              {
+                "key": "meros.secureStorage.v1.userEmail",
+                "value": "demo@meros.id"
+              }
+            ]
+          },
+          "source": {
+            "build": "pos"
+          }
+        }
+      },
+      {
+        "id": "cd",
+        "kind": "web",
+        "label": "손님 화면",
+        "backend": "app",
+        "web": {
+          "url": "/customer-display-web/",
+          "viewport": {
+            "w": 820,
+            "h": 1180
+          },
+          "bridge": {
+            "mode": "same_origin",
+            "testid_attr": "data-testid",
+            "rewrite_hosts": [
+              "api.meros.id",
+              "admin.meros.id",
+              "admin.meros.co.id",
+              "api.meros.co.id"
+            ],
+            "preload_set": [
+              {
+                "key": "meros.secureStorage.v1.medusaUrl",
+                "value": "https://api.meros.id"
+              },
+              {
+                "key": "meros.secureStorage.v1.userEmail",
+                "value": "demo@meros.id"
+              }
+            ],
+            "url_rewrite": "legacy_customer_display"
+          },
+          "source": {
+            "build": "cd",
+            "mount_path": "/customer-display-web/"
+          }
+        }
+      }
+    ],
+    "backends": [
+      {
+        "name": "app",
+        "host_env": "SIM_STOREPORT_HOST",
+        "host_default": "127.0.0.1",
+        "port_env": "SIM_STOREPORT_PORT",
+        "port_default": 8093,
+        "health": {
+          "path": "/health"
+        },
+        "proxy_prefixes": [
+          "/admin/",
+          "/customer-display/",
+          "/store/",
+          "/auth/"
+        ],
+        "replay_ports": [
+          8092,
+          8091,
+          8090,
+          8089
+        ],
+        "auth": {
+          "header": "Authorization",
+          "value": {
+            "from": "sidecar",
+            "file": "admin-token",
+            "path": "token",
+            "format": "Bearer ${value}"
+          },
+          "prefixes": [
+            "/admin"
+          ],
+          "token_file_env": "SIM_ADMIN_TOKEN_FILE",
+          "token_file_template": "${HOME}/.hub-runner/sim-boot/p${port}-admin.json"
+        }
+      }
+    ],
+    "boot": {
+      "steps": [
+        {
+          "name": "storeport",
+          "backend": "app",
+          "cmd": "bash scripts/sim-boot-storeport.sh --port ${port} --db-tag sim --ref ${ref:-origin/main}",
+          "ready_signal": "READY ${port} ${sha7}",
+          "ref_from": "cd",
+          "cold_time_sec": 180,
+          "concurrency_limit": 3,
+          "ready_timeout_sec": 300,
+          "env": {
+            "SIM_BOOT_POOL": ""
+          },
+          "env_exported": [
+            "SIM_CLOCK_MODE=tick"
+          ],
+          "locks_dir": "sim-boot-storeport.locks",
+          "lock_files": [
+            "p${port}.pid",
+            "ao-p${port}.pid"
+          ],
+          "db": {
+            "engine": "postgres",
+            "log_pattern": "^▶ test DB: (storeport_replay_\\w+)$",
+            "name_template": "storeport_${db_tag}_${port}_${ts}",
+            "drop_on_teardown": true
+          },
+          "sidecars": [
+            {
+              "name": "admin-token",
+              "path": "${HOME}/.hub-runner/sim-boot/p${port}-admin.json",
+              "mode": "0600",
+              "lifetime": "teardown-with-boot"
+            },
+            {
+              "name": "bootstrap",
+              "path": "${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json",
+              "mode": "0600",
+              "lifetime": "teardown-with-boot"
+            }
+          ],
+          "require": [
+            {
+              "sidecar": "bootstrap",
+              "path": "data_source.mode",
+              "equals": "fallback_seed",
+              "when": "replay",
+              "message": "시드 DB 가 아님 — 재생은 시드 DB 에서만 한다"
+            }
+          ]
+        }
+      ],
+      "teardown": {
+        "on": [
+          "SIGINT",
+          "SIGTERM",
+          "EXIT"
+        ]
+      },
+      "seed": {
+        "cmd": "true"
+      }
+    },
+    "bootstrap": {
+      "sidecar": "${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json",
+      "sidecar_env": "SIM_BOOTSTRAP_FILE",
+      "lanes": {
+        "pos": {
+          "storage": "localStorage",
+          "prefix": "meros.secureStorage.v1.",
+          "keys": {
+            "apiKey": {
+              "from": "sidecar",
+              "path": "admin.token"
+            },
+            "userEmail": {
+              "from": "sidecar",
+              "path": "admin.email"
+            },
+            "medusaUrl": {
+              "from": "literal",
+              "value": "https://api.meros.id"
+            },
+            "sales_channel_id": {
+              "from": "sidecar",
+              "path": "seed.sales_channel_id"
+            },
+            "stock_location_id": {
+              "from": "sidecar",
+              "path": "seed.stock_location_id"
+            },
+            "region_id": {
+              "from": "sidecar",
+              "path": "seed.region_id"
+            },
+            "register_session_id": {
+              "from": "sidecar",
+              "path": "seed.register_session_id"
+            }
+          }
+        },
+        "cd": {
+          "storage": "localStorage",
+          "prefix": "",
+          "keys": {
+            "cd_device_token": {
+              "from": "sidecar",
+              "path": "cd.device_token"
+            }
+          }
+        }
+      }
+    },
+    "clock": {
+      "adapter": "http",
+      "backend": "app",
+      "api": {
+        "advance": "POST /admin/sim-clock {action:\"advance\", ms:number}",
+        "reset": "POST /admin/sim-clock {action:\"reset\"}",
+        "now": "GET /admin/sim-clock"
+      },
+      "requires_env": "SIM_CLOCK_MODE=tick",
+      "auth": "admin"
+    },
+    "observe": [
+      {
+        "kind": "http_proxy",
+        "backend": "app"
+      }
+    ],
+    "build_sources": {
+      "pos": {
+        "repo": "https://github.com/CuriocityDevAi/agilo-medusa-pos-fork.git",
+        "local_mirror": "~/projects/pos-m3",
+        "ref": "origin/master",
+        "worktree": "~/.hub-runner/sim-build/fork",
+        "dist_cache": "~/.hub-runner/sim-build/fork-dist",
+        "install_cmd": "npm ci --no-audit --no-fund",
+        "build_cmd": "npx expo export -p web",
+        "output": "dist",
+        "routes": "app",
+        "lock": "package-lock.json",
+        "dist_env": "SIM_POS_DIST",
+        "sha_env": "SIM_POS_SHA",
+        "dist_default": "~/curiocity-live/M1-1130-S/dist"
+      },
+      "cd": {
+        "repo": "https://github.com/CuriocityDevAi/storeport.git",
+        "local_mirror": "~/projects/storeport",
+        "ref": "origin/main",
+        "worktree": "~/.hub-runner/sim-build/storeport-cd",
+        "dist_cache": "~/.hub-runner/sim-build/storeport-cd-dist",
+        "build_cwd": "apps/customer-display",
+        "install_cmd": "pnpm install --frozen-lockfile",
+        "build_cmd": "pnpm run build:web",
+        "output": "apps/customer-display/dist",
+        "routes": "apps/customer-display/app",
+        "lock": "pnpm-lock.yaml",
+        "dist_env": "SIM_CD_DIST",
+        "sha_env": "SIM_CD_SHA",
+        "badge_label": "storeport",
+        "dist_default": "~/curiocity-live/G-S1-1130N/apps/customer-display/dist"
+      }
+    },
+    "data_source": {
+      "$comment": "manifest.yaml data_source 블록 그대로(형식 변경 없음 · 견본에서는 줄임)",
+      "select": {
+        "rule": "env_file_exists_then_devdb_copy_else_fallback_seed"
+      }
+    },
+    "app_fixtures": {
+      "region": {
+        "pick_by": "currency_code",
+        "value": "idr",
+        "fail_if_missing": true
+      }
+    },
+    "external_callbacks": [
+      {
+        "name": "xendit-payment",
+        "path": "/hooks/payment/xendit"
+      }
+    ],
+    "flows": [
+      {
+        "path": "flow/pos-cd-sync.yaml",
+        "scope": "POS·CD 2 레인 거래 흐름"
+      }
+    ],
+    "names": [
+      "names/pos.json",
+      "names/cd.json"
+    ],
+    "action_map": {
+      "source": "action-map/pos-cd.yaml",
+      "build": "build/action-map.json",
+      "generator": "scripts/build-action-map.mjs"
+    },
+    "ui": {
+      "display_sha": true
+    }
+  },
+  "config": {
+    "contract": "sim-config/3",
+    "id": "meros-pos-cd",
+    "title": "MEROS · POS ↔ 손님 화면",
+    "brand_title": "설계심 · MEROS · POS ↔ 손님 화면",
+    "lanes": {
+      "pos": {
+        "short_label": "POS",
+        "frameDefault": {
+          "w": 820,
+          "h": 500
+        },
+        "presets": [
+          {
+            "name": "iPad Pro 11 가로",
+            "w": 1194,
+            "h": 834,
+            "note": "근거: agilo-fork 기준 가로 POS 주 사용 기기 (추정 — 코드 내 명시 없음)"
+          },
+          {
+            "name": "iPad 10.2 가로",
+            "w": 1080,
+            "h": 810,
+            "note": "추정"
+          }
+        ]
+      },
+      "cd": {
+        "short_label": "손님 화면",
+        "frameDefault": {
+          "w": 520,
+          "h": 500
+        },
+        "presets": [
+          {
+            "name": "iPad 세로 (normal bp)",
+            "w": 820,
+            "h": 1180,
+            "note": "근거: apps/customer-display/src/hooks/useLayout.ts:17 normal 600-1032px portrait iPad full"
+          },
+          {
+            "name": "iPad 가로 (wide bp)",
+            "w": 1194,
+            "h": 834,
+            "note": "근거: useLayout.ts:16 wide >=1033 landscape iPad full"
+          },
+          {
+            "name": "태블릿 세로 1280",
+            "w": 800,
+            "h": 1280,
+            "note": "CONTRACT v2 §1 기본값 (추정)"
+          }
+        ]
+      }
+    },
+    "screens_together": {
+      "_note": "M1-1214-L · 화면 지도에는 따로 적혀 있지만 실제로는 한 화면에 같이 보이는 것. 시안 합치기가 이 안의 화면들을 같은 화면으로 보고 묻는다(store/parts.mjs). 확실하지 않으면 묶는다. 화면 지도의 화면은 groups 나 alone 에 꼭 있어야 한다(sim/core/store/__tests__/parts.test.mjs). at = 근거 줄 · POS = agilo-medusa-pos-fork · CD = storeport/apps/customer-display",
+      "groups": [
+        {
+          "screens": [
+            "pos.sell",
+            "pos.cart",
+            "pos.initial"
+          ],
+          "why": "폭 768 이상은 장바구니 칸이 판매 화면 오른쪽 · 좁으면 아래에서 올라오는 창 · 아래 탭 줄은 늘 보임",
+          "at": "POS app/(tabs)/sell.tsx:421-446 · app/(tabs)/_layout.tsx:21"
+        },
+        {
+          "screens": [
+            "pos.orders",
+            "pos.order_detail",
+            "pos.initial"
+          ],
+          "why": "주문 상세는 주문 목록 위에 뜨는 창 · 아래 탭 줄",
+          "at": "POS app/_layout.tsx:120-123 · app/orders/[orderId].tsx:687 · app/(tabs)/_layout.tsx:21"
+        },
+        {
+          "screens": [
+            "pos.settings",
+            "pos.initial"
+          ],
+          "why": "아래 탭 줄",
+          "at": "POS app/(tabs)/_layout.tsx:21"
+        },
+        {
+          "screens": [
+            "pos.success",
+            "pos.order_detail"
+          ],
+          "why": "결제 완료 위에 주문 상세 창이 뜸 · 같은 영수증 카드",
+          "at": "POS app/checkout/success/[orderId].tsx:265 · app/orders/[orderId].tsx:687,954"
+        },
+        {
+          "screens": [
+            "pos.tender.qris",
+            "pos.order_detail"
+          ],
+          "why": "QRIS 결제 위에 주문 상세 창이 뜸",
+          "at": "POS app/checkout/tender-qris/[draftOrderId].tsx:231"
+        },
+        {
+          "screens": [
+            "pos.tender.cash",
+            "pos.tender.qris",
+            "pos.tender.split"
+          ],
+          "why": "현금 결제 화면 안에 수단 탭과 QRIS 칸 · 나눠 결제 화면 안에 현금 칸과 QRIS 버튼",
+          "at": "POS app/checkout/tender-cash/[draftOrderId].tsx:460,490,497 · app/checkout/split-tender/[draftOrderId].tsx:840,975"
+        },
+        {
+          "screens": [
+            "cd.keypad",
+            "cd.first_visit",
+            "cd.confirm",
+            "cd.payment_complete",
+            "cd.earned",
+            "cd.skipped",
+            "cd.failed",
+            "cd.thankyou",
+            "cd.receipt_mini",
+            "cd.receipt_full"
+          ],
+          "why": "모두 phone-flow-screen 한 틀 안 · 왼쪽 1/3 결제 칸 + 오른쪽 2/3 · 결제 뒤 영수증도 이 틀로 그림",
+          "at": "CD src/screens/PhoneFlowScreen.tsx:196-232 · app/index.tsx:788-818"
+        }
+      ],
+      "alone": {
+        "pos.checkout": "결제 수단 화면이 전체를 덮음 · POS app/_layout.tsx:92",
+        "cd.welcome": "CD app/index.tsx:836",
+        "cd.order_list": "CD app/index.tsx:754",
+        "cd.qris_full": "CD app/index.tsx:772"
+      },
+      "shared_parts": [
+        {
+          "lane": "pos",
+          "testids": [
+            "cd-preview-*",
+            "offline-banner",
+            "splash-receipt-anim",
+            "meros-logo-wordmark"
+          ],
+          "screens": "*",
+          "why": "모든 화면 위에 뜸 (손님 화면 미리보기 · 오프라인 띠 · 시작 그림)",
+          "at": "POS app/_layout.tsx:84,196,198"
+        },
+        {
+          "lane": "pos",
+          "testids": [
+            "POS-HDR-PHONE",
+            "cd-phone-status*",
+            "cd-confirm-for-customer",
+            "reset-customer-display"
+          ],
+          "screens": [
+            "pos.cart",
+            "pos.checkout",
+            "pos.tender.cash",
+            "pos.tender.qris",
+            "pos.tender.split",
+            "pos.success",
+            "pos.order_detail"
+          ],
+          "why": "오른쪽 위 손님 번호 칸",
+          "at": "POS components/cart/CartSheet.tsx:94 · app/checkout/[draftOrderId].tsx:356 · tender-cash:425 · tender-qris:487 · split-tender:614 · success:314 · components/orders/LateLinkCustomerSheet.tsx:291"
+        },
+        {
+          "lane": "pos",
+          "testids": [
+            "checkout-split-hint"
+          ],
+          "screens": [
+            "pos.checkout"
+          ],
+          "why": "지도에는 나눠 결제에 있지만 결제 수단 화면에 그려짐",
+          "at": "POS app/checkout/[draftOrderId].tsx:499"
+        },
+        {
+          "lane": "pos",
+          "testids": [
+            "payment-slip-card",
+            "slip-*"
+          ],
+          "screens": [
+            "pos.success",
+            "pos.tender.split"
+          ],
+          "why": "같은 전표 카드",
+          "at": "POS components/payment/SuccessReceiptAnim.tsx:279 · app/checkout/split-tender/[draftOrderId].tsx:1047"
+        },
+        {
+          "lane": "pos",
+          "testids": [
+            "product-detail-add-to-cart"
+          ],
+          "screens": [
+            "pos.sell",
+            "pos.order_detail"
+          ],
+          "why": "상품 상세 창은 판매와 주문 상세 위에 뜸",
+          "at": "POS app/(tabs)/sell.tsx:144 · app/orders/[orderId].tsx:469"
+        },
+        {
+          "lane": "cd",
+          "testids": [
+            "late-notice*",
+            "splash-text"
+          ],
+          "screens": "*",
+          "why": "모든 화면 위에 뜸 (늦은 적립 알림 · 시작 그림)",
+          "at": "CD app/index.tsx:939 · app/_layout.tsx:169"
+        },
+        {
+          "lane": "cd",
+          "testids": [
+            "event-bar",
+            "globe-button",
+            "lang-*"
+          ],
+          "screens": [
+            "cd.welcome",
+            "cd.order_list",
+            "cd.keypad",
+            "cd.confirm",
+            "cd.qris_full",
+            "cd.earned",
+            "cd.receipt_full"
+          ],
+          "why": "위쪽 행사 띠 · 언어 버튼",
+          "at": "CD src/screens/{Main:74,80 · Cart:70,293 · Keypad:161,338 · Consent:37,171 · Qris:171,361 · Done:100,276 · Receipt:204,442}"
+        },
+        {
+          "lane": "cd",
+          "testids": [
+            "CD-CHIP-ORDERNUM",
+            "pos-chip-badge"
+          ],
+          "screens": [
+            "cd.order_list",
+            "cd.keypad",
+            "cd.qris_full"
+          ],
+          "why": "구석의 주문 번호 칩",
+          "at": "CD src/screens/{OrderList:63 · Cart:71 · Keypad:162 · Qris:172}"
+        },
+        {
+          "lane": "cd",
+          "testids": [
+            "attached-customer-*"
+          ],
+          "screens": [
+            "cd.order_list",
+            "cd.qris_full",
+            "cd.keypad"
+          ],
+          "why": "붙은 손님 카드 · 띠",
+          "at": "CD src/screens/{OrderList:169 · Qris:270 · PhoneFlow:227}"
+        }
+      ]
+    },
+    "cell_labels": {
+      "PAY-BUILD-02": "결제 준비 (미정)",
+      "PAY-PHONE-WAIT-01": "번호 입력 대기",
+      "PAY-PHONE-CONF-PAID-01": "번호 확인 (결제 후)",
+      "PAY-PHONE-EARN-PRE-BUG-01": "적립 준비",
+      "PAY-OCC-TIMEOUT-DEL-01": "무입력 20초",
+      "PAY-OCC-RESET-ICON-01": "리셋 아이콘",
+      "PAY-OCC-HANDOVER-PROG-01": "Hand over 진행",
+      "PAY-OCC-HANDOVER-FIN-01": "Hand over 완료",
+      "PAY-OCC-CHIP-HANDOVER-01": "칩 Hand over",
+      "PAY-OCC-CHIP-OTHER-01": "다른 고객 칩",
+      "PAY-OCC-NEXT-CART-LOCK-01": "다음 주문 잠금",
+      "PAY-OCC-NEXT-CART-UNLOCK-01": "다음 주문 해제",
+      "PAY-PAID-CASE1-01": "결제 완료 1",
+      "PAY-PAID-CASE2-01": "결제 완료 2",
+      "PAY-PAID-CONF-01": "결제 후 번호 확인",
+      "PAY-PAID-SKIP-01": "결제 후 건너뛰기",
+      "PAY-PAID-FAIL-01": "결제 실패",
+      "PAY-PAID-RECEIPT-01": "영수증",
+      "PAY-MISC-NEXT-CUST-DEL-01": "다음 손님",
+      "PAY-PHONE-REENTER-01": "번호 재입력",
+      "PAY-PHONE-ASKAGAIN-01": "번호 재묻기"
+    },
+    "paths": [
+      {
+        "id": "P-01",
+        "title": "기본 판매 · 현금"
+      },
+      {
+        "id": "P-02",
+        "title": "기본 판매 · QRIS"
+      },
+      {
+        "id": "P-03",
+        "title": "기본 판매 + 번호 입력(확인)"
+      },
+      {
+        "id": "P-04",
+        "title": "번호 입력 → No thanks"
+      },
+      {
+        "id": "P-05",
+        "title": "번호 입력 → 시간 초과"
+      },
+      {
+        "id": "P-06",
+        "title": "QRIS 대기 → 취소 → 현금"
+      }
+    ],
+    "spec": "specs/flows/pos-cd-sync.yaml",
+    "seed": "seed/default.json",
+    "model": "model/machine.js",
+    "standin": {
+      "label": "시험용 QR · 실제 결제 아님",
+      "off_env": "SIM_QR_STANDIN",
+      "test_db": {
+        "path": "/admin/users/me",
+        "field": "user.email",
+        "suffix": "@sim.local"
+      },
+      "expires_min": 15,
+      "ref_prefix": "simqr_",
+      "qr_prefix": "SIM TEST QR - NOT A PAYMENT",
+      "trigger": {
+        "method": "POST",
+        "path": "/admin/pos/orders/:id/tenders",
+        "body": {
+          "provider_id": "pp_xendit_qris_default"
+        },
+        "error": "xendit_not_configured"
+      },
+      "amount": {
+        "body_field": "amount",
+        "path": "/admin/pos/orders/:id/quote",
+        "field": "grand_total"
+      },
+      "created": {
+        "ok": true,
+        "order_id": "${order_id}",
+        "provider_id": "pp_xendit_qris_default",
+        "method": "qris",
+        "amount": "${amount}",
+        "pending": true,
+        "at": "${at}",
+        "qris_receipt_id": null,
+        "reference_no": "${ref}",
+        "reference_id": "${ref}",
+        "payment_collection_id": "pc_${ref}",
+        "payment_session_id": "ps_${ref}",
+        "payment_request_id": "${ref}",
+        "qr_string": "${qr}",
+        "expires_at": "${expires_at}",
+        "test_mode": true,
+        "is_complete": false,
+        "converted": false,
+        "receipt_id": null,
+        "receipt_no": null
+      },
+      "routes": [
+        {
+          "role": "status",
+          "method": "GET",
+          "path": "/admin/pos/orders/:id/qris-status",
+          "ref_field": "payment_request_id",
+          "reply": {
+            "ok": true,
+            "order_id": "${order_id}",
+            "status": "${state}",
+            "payment_request_id": "${ref}",
+            "qr_string": "${qr}",
+            "expires_at": "${expires_at}",
+            "test_mode": true,
+            "receipt_id": "${receipt_id}",
+            "receipt_no": "${receipt_no}"
+          }
+        },
+        {
+          "role": "pending",
+          "method": "GET",
+          "path": "/admin/pos/orders/:id/qris-pending",
+          "reply": {
+            "ok": true,
+            "order_id": "${order_id}",
+            "status": "pending",
+            "qr_string": "${qr}",
+            "payment_collection_id": "pc_${ref}",
+            "payment_session_id": "ps_${ref}",
+            "payment_request_id": "${ref}",
+            "expires_at": "${expires_at}",
+            "amount": "${amount}"
+          }
+        },
+        {
+          "role": "settle",
+          "method": "POST",
+          "path": "/admin/pos/orders/:id/qris-simulate",
+          "ref_field": "payment_request_id",
+          "reply": {
+            "ok": true,
+            "status": "PENDING",
+            "payment_request_id": "${ref}",
+            "amount": "${amount}"
+          }
+        },
+        {
+          "role": "renew",
+          "method": "POST",
+          "path": "/admin/pos/orders/:id/qris-regenerate",
+          "ref_field": "previous_payment_request_id",
+          "reply": {
+            "ok": true,
+            "order_id": "${order_id}",
+            "qr_string": "${qr}",
+            "expires_at": "${expires_at}",
+            "payment_request_id": "${ref}",
+            "payment_collection_id": "pc_${ref}"
+          }
+        },
+        {
+          "role": "cancel",
+          "method": "POST",
+          "path": "/admin/pos/orders/:id/qris-cancel",
+          "reply": {
+            "ok": true,
+            "order_id": "${order_id}",
+            "status": "expired",
+            "canceled": [
+              {
+                "session_id": "ps_${ref}",
+                "payment_request_id": "${ref}",
+                "xendit_status": "CANCELED"
+              }
+            ]
+          }
+        }
+      ],
+      "settle_as": {
+        "provider_id": "pp_edc_manual_default",
+        "input": {
+          "bank": "SIM-TEST-QR",
+          "approval_code": "000000",
+          "card_last4": "0000"
+        }
+      },
+      "rewrite": {
+        "marker": "SIM-TEST-QR",
+        "set": {
+          "method": "qris",
+          "provider_id": "pp_xendit_qris_default"
+        },
+        "drop": [
+          "bank",
+          "approval_code",
+          "card_last4"
+        ],
+        "order_id_fields": [
+          "order_id",
+          "id"
+        ],
+        "order_fields": {
+          "payment_method": {
+            "from": "card",
+            "to": "qris"
+          }
+        }
+      }
+    },
+    "end_path": {
+      "return_screen": "1"
+    },
+    "intake": {
+      "default_app": "meros-pos-cd"
+    },
+    "private_inputs": {
+      "_note": "M3-1213-C · 어디가 번호 입력인지. POS 숫자판은 금액·번호·PIN 이 모두 같은 numpad-key-N 을 쓰므로 바깥 testid 로 가른다. 여기 없는 숫자판은 가리고 승인을 거절한다. M3-1213-E · 글자 칸도 같다: 숫자를 친 값은 keep_inputs(금액 · 수량)에 있을 때만 남는다. testid 가 없는 칸은 안내 글(labels)로 알아본다.",
+      "digit_key": "^(?:numpad-)?key-(\\d+)$",
+      "delete_key": "^(?:del-button|numpad-key-delete)$",
+      "customers": [
+        "Sim Guest"
+      ],
+      "customer_row": "customer-row_",
+      "keep_under": [
+        "cash-numpad",
+        "split-first-amount-numpad",
+        "card-numpad",
+        "retry-approval-numpad",
+        "void-refund-numpad"
+      ],
+      "keep_inputs": {
+        "fields": [
+          "open-shift-float"
+        ],
+        "labels": [
+          "Opening float (IDR)",
+          "Counted amount (IDR)",
+          "Pickup amount (IDR)"
+        ]
+      },
+      "slots": [
+        {
+          "kind": "phone",
+          "labels": [
+            "Search customers..."
+          ],
+          "lookup_labels": [
+            "Search customers..."
+          ],
+          "under": [
+            "keypad-panel",
+            "keypad-screen",
+            "add-customer-phone-numpad",
+            "link-customer-numpad",
+            "link-customer-sheet",
+            "customer-link-numpad",
+            "customer-link-sheet",
+            "late-link-phone"
+          ],
+          "fields": [
+            "delivery-phone",
+            "fulfill-contact"
+          ]
+        },
+        {
+          "kind": "pin",
+          "under": [
+            "numeric-keypad"
+          ]
+        }
+      ]
+    },
+    "replay": {
+      "seed_files": [
+        "seed/idr-seed.ts",
+        "seed/img"
+      ],
+      "data": {
+        "path": "/admin/products",
+        "query": {
+          "limit": "200",
+          "fields": "title,status,variants.sku,variants.title,variants.prices.amount,variants.prices.currency_code"
+        },
+        "list": "products",
+        "fields": [
+          "title",
+          "status",
+          "variants[].sku",
+          "variants[].title",
+          "variants[].prices[].amount",
+          "variants[].prices[].currency_code"
+        ]
+      },
+      "region": {
+        "path": "/admin/regions/${seed.region_id}",
+        "name": "region.name",
+        "currency": "region.currency_code"
+      },
+      "register": {
+        "path": "/admin/register-sessions",
+        "query": {
+          "stock_location_id": "${seed.stock_location_id}",
+          "status": "open"
+        },
+        "list": "register_sessions"
+      },
+      "sim_ports": [
+        8392,
+        8393,
+        8394,
+        8395,
+        8396,
+        8397
+      ],
+      "reset": "scripts/sim-replay-reset.mjs",
+      "states": [
+        {
+          "lane": "cd",
+          "state": "first_visit",
+          "testid": "first-visit-panel"
+        },
+        {
+          "lane": "cd",
+          "state": "returning",
+          "testid": "confirm-panel"
+        }
+      ],
+      "fixtures": {
+        "test_customer": {
+          "_note": "M3-1213-G · 시드에 심는 가짜 손님. seed/idr-seed.ts 가 이 값을 읽는다. phone = +62 + pos 앞자리(0 뺌) + phone_tail",
+          "name": "Sim Guest",
+          "email": "sim.guest@example.com",
+          "phone": "+6281200001234",
+          "phone_tail": "00001234"
+        }
+      },
+      "fill": [
+        {
+          "slot": "phone",
+          "prefix_by_lane": {
+            "cd": "12",
+            "pos": "0812"
+          },
+          "fresh": {
+            "digits": 8
+          },
+          "known": {
+            "when_state": "returning",
+            "fixture": "test_customer",
+            "field": "phone_tail",
+            "with_prefix": true
+          },
+          "env": "SIM_REPLAY_PHONE",
+          "single_lane_only": "번호를 두 화면에서 넣은 길은 아직 다시 걸을 수 없음",
+          "length_must_match": true
+        },
+        {
+          "slot": "pin",
+          "unreplayable": "PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음"
+        }
+      ],
+      "pickers": [
+        {
+          "row_prefix": "customer-row_",
+          "fixture": "test_customer",
+          "id_env": "SIM_REPLAY_GUEST",
+          "fallback": "label"
+        }
+      ],
+      "clean": {
+        "lane": "cd",
+        "idle": "brand-mark",
+        "absent": [
+          "qris-screen",
+          "keypad-panel",
+          "keypad-screen",
+          "confirm-panel",
+          "first-visit-panel"
+        ],
+        "first_step_reason": "1단계가 앞 손님 화면에서 누른 것 — [버리기] 뒤에 처음부터 다시 걷고 승인 필요"
+      },
+      "also_see": [
+        {
+          "_note": "M2-1217-G · after = 그 버튼을 누른 단계부터만 요구 (Generate QR 전 금액 화면엔 QR 이 아직 없음)",
+          "with": {
+            "lane": "cd",
+            "testid": "qris-amount"
+          },
+          "see": {
+            "lane": "cd",
+            "testid": "qris-qr-svg"
+          },
+          "after": {
+            "app": "pos",
+            "testid": "qris-generate-btn"
+          }
+        }
+      ],
+      "stays": [
+        {
+          "lane": "pos",
+          "testid": "receipt-card"
+        }
+      ],
+      "holds": [
+        {
+          "lane": "pos",
+          "testid": "cart-customer-name",
+          "after_pick": true
+        }
+      ],
+      "breaks": {
+        "amount": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"qris-amount\"], [data-testid=\"receipt-totals\"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/32([.,])000/, '35$1000'); }, 20);</script>",
+        "late": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"payment-complete-method\"]')) { if (el.__done || !/QRIS|Cash/.test(el.textContent)) continue; el.__at ??= Date.now(); if (Date.now() - el.__at >= 1000) { el.__done = true; el.textContent = /QRIS/.test(el.textContent) ? 'Cash' : 'QRIS'; } } }, 50);</script>",
+        "no-qr": "<style>[data-testid=\"qris-qr-wrap\"]{display:none!important}</style>",
+        "change": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"cash-change\"]')) if (/18[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/18([.,])000/, '17$1000'); }, 20);</script>",
+        "no-customer": "<style>[data-testid=\"cart-customer-attached\"]{display:none!important}</style>",
+        "detached": "<script>const go = window.fetch; window.fetch = async (u, o) => { try { const b = JSON.parse(o?.body ?? 'null'); if (b && 'customer_id' in b && /draft-orders\\/[^/?]+(\\?|$)/.test(String(u?.url ?? u))) { delete b.customer_id; o = { ...o, body: JSON.stringify(b) }; } } catch { /* JSON 이 아님 */ } return go(u, o); };</script>",
+        "detached-slow": {
+          "html": "<script>const go = window.fetch; window.fetch = async (u, o) => { try { const b = JSON.parse(o?.body ?? 'null'); if (b && 'customer_id' in b && /draft-orders\\/[^/?]+(\\?|$)/.test(String(u?.url ?? u))) { delete b.customer_id; o = { ...o, body: JSON.stringify(b) }; } } catch { /* JSON 이 아님 */ } return go(u, o); };</script>",
+          "late_reply": {
+            "method": "POST",
+            "path": "/admin/draft-orders/[^/]+$",
+            "ms": 4000
+          }
+        },
+        "inner-button": "<script>setInterval(() => { for (const card of document.querySelectorAll('[data-testid^=\"product-handle_\"][data-testid$=\"_card\"]')) { if (card.querySelector('[data-testid=\"inner-button\"]')) continue; const b = document.createElement('div'); b.setAttribute('role', 'button'); b.dataset.testid = 'inner-button'; b.style.cssText = 'position:absolute;inset:0;z-index:9'; card.style.position = 'relative'; card.append(b); } }, 20);</script>",
+        "wrong-card": "<script>setInterval(() => { const cards = [...document.querySelectorAll('[data-testid^=\"product-handle_\"][data-testid$=\"_card\"]')]; const a = cards.find((c) => /croissant/i.test(c.dataset.testid)); const b = cards.find((c) => c !== a && !c.__was); if (!a || !b || a.__was || cards.some((c) => c.__was)) return; const [x, y] = [a.dataset.testid, b.dataset.testid]; a.__was = b.__was = true; a.dataset.testid = y; b.dataset.testid = x; }, 20);</script>",
+        "gone": "<script>setInterval(() => { if (!window.__gone && document.querySelector('[data-testid=\"receipt-card\"]')) { window.__gone = true; setTimeout(() => { document.body.innerHTML = ''; }, 700); } }, 20);</script>"
+      }
+    }
+  }
+}
