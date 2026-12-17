@@ -620,11 +620,11 @@ export function bubbleFilePath(bubbleId, file) {
   return abs.startsWith(dir + path.sep) && fs.existsSync(abs) ? abs : null;
 }
 
-// 한 말풍선의 모든 판 (처음 판이 앞).
-function bubbleRevisions(id) {
+// 한 말풍선의 모든 판 (처음 판이 앞). test = true 면 _test/ 자리 (undefined = SIM_CHANNEL_TEST 따름).
+function bubbleRevisions(id, test) {
   if (!/^BB-[\w-]+$/.test(id ?? '')) return [];
   const byRev = new Map(); // 같은 판이 두 자리에 있으면 새 자리 것
-  for (const { abs: dir, legacy } of readPlaces('bubbles').reverse()) {
+  for (const { abs: dir, legacy } of readPlaces('bubbles', { test }).reverse()) {
     for (const f of fs.readdirSync(dir).filter((x) => x === id + '.json' || (x.startsWith(id + '.v') && /\.v\d+\.json$/.test(x)))) {
       const r = readJson(path.join(dir, f));
       if (r && ownedBy(r, legacy)) byRev.set(r.revision ?? 1, r);
@@ -634,14 +634,16 @@ function bubbleRevisions(id) {
 }
 
 // 이 말풍선이 쓰일 자리 — 이미 있는 말풍선의 새 판은 처음 판이 있는 자리에 (옛 자리 기록은 이관 스크립트가 옮긴다).
-const bubbleSubdir = (id) => channelRel('bubbles', ...(id ? [id + '.json'] : []));
-const bubbleDirOf = (id) => (id ? path.dirname(bubbleSubdir(id)) : bubbleSubdir());
+const bubbleSubdir = (id, test) => channelRelAt(test, 'bubbles', ...(id ? [id + '.json'] : []));
+const bubbleDirOf = (id, test) => (id ? path.dirname(bubbleSubdir(id, test)) : bubbleSubdir(null, test));
 
 // 말풍선 파일(+첨부)을 쓰고 git add 한다. 커밋은 부른 쪽이 한다.
-async function writeBubble(bubbleRecord, files = []) {
+// opts.test = true → 이 말풍선만 _test/ 자리 (M0-1217-X · 설계심 "시험으로 보내기" · 감시 장치가 일감으로 안 집는다).
+async function writeBubble(bubbleRecord, files = [], opts = {}) {
+  const test = opts?.test === true ? true : undefined; // undefined = 예전대로 SIM_CHANNEL_TEST 를 따른다
   // record.id 가 있고 저장소에도 있으면 같은 말풍선의 새 판 — 옛 파일은 그대로 두고 <id>.v<n>.json 을 더한다.
-  const prev = bubbleRevisions(bubbleRecord.id);
-  const subdir = bubbleDirOf(prev.length ? bubbleRecord.id : null);
+  const prev = bubbleRevisions(bubbleRecord.id, test);
+  const subdir = bubbleDirOf(prev.length ? bubbleRecord.id : null, test);
   fs.mkdirSync(path.join(CHANNEL_DIR, subdir), { recursive: true });
   const bubble_id = prev.length ? bubbleRecord.id : makeBubbleId();
   const revision = prev.length ? Math.max(...prev.map((r) => r.revision ?? 1)) + 1 : 1;
@@ -654,7 +656,7 @@ async function writeBubble(bubbleRecord, files = []) {
     files.forEach((f, i) => fs.copyFileSync(f.path, path.join(CHANNEL_DIR, filesRel, attachments[i].file)));
   }
   const record = {
-    ...withApp(bubbleRecord), id: bubble_id, ...(files.length > 0 ? { attachments } : {}),
+    ...withApp(bubbleRecord), id: bubble_id, ...(test ? { test: true } : {}), ...(files.length > 0 ? { attachments } : {}),
     // at 은 처음 단 때 그대로 (목록 순서) · edited_at 이 이번 판의 시각
     ...(revision > 1 ? { at: prev[0].at, revision, edited_at: bubbleRecord.at } : {}),
   };
@@ -686,13 +688,16 @@ async function commitAndPush(message) {
  * 말풍선 1건을 채널 저장소에 커밋·push 한다.
  * @param {object} bubbleRecord
  * @param {{name:string, type:string, path:string}[]} [files] 같이 저장할 첨부 (bubbles/files/<id>/)
+ * @param {{test?:boolean}} [opts] test = true → 채널 _test/ 자리에 저장 (새 자리 bubbles/<app>/_test/ · 옛 자리 bubbles/_test/)
+ *   · 기록에 test: true. 감시 장치(scripts/sim-channel-watch.mjs)는 _test/ 를 읽지 않으므로 일감이 생기지 않는다.
+ *   · 안 주면 예전 그대로 (SIM_CHANNEL_TEST=1 이면 _test/).
  */
-export async function saveBubble(bubbleRecord, files = []) {
+export async function saveBubble(bubbleRecord, files = [], opts = {}) {
   return enqueue(async () => {
     if (!(await ensureClone())) return { bubble_id: null, pushed: false, error: 'clone failed' };
     const screen = String(bubbleRecord.screen ?? bubbleRecord.step_id ?? bubbleRecord.path_id ?? 'unknown');
-    const bubble_id = await writeBubble(bubbleRecord, files);
-    return { bubble_id, ...(await commitAndPush(`bubble: ${bubble_id} ${screen}`)) };
+    const bubble_id = await writeBubble(bubbleRecord, files, opts);
+    return { bubble_id, ...(await commitAndPush(`bubble${opts?.test === true ? ' (test)' : ''}: ${bubble_id} ${screen}`)) };
   });
 }
 
@@ -752,19 +757,21 @@ function ownRecords(top, metaFile, opts) {
  * 앱을 정했으면: 이미 있는 것(파일 · 또는 첫 칸의 기록 폴더)은 그 자리(새 자리 우선 · 다음 옛 자리) ·
  * 없는 것은 쓰는 자리(스위치 켜짐 = <top>/<app>/[_test/]… · 꺼짐 = 옛 자리). 읽기와 쓰기가 같은 자리를 가리킨다.
  */
-export const channelRel = (top, ...rest) => {
-  if (!CHANNEL_APP.id) return oldRel(top, rest);
-  const fresh = newRel(top, rest), old = oldRel(top, rest);
+export const channelRel = (top, ...rest) => channelRelAt(undefined, top, ...rest);
+// test: true → 이 호출만 _test/ · undefined → SIM_CHANNEL_TEST 를 따른다 (호출 단위 옵션 · M0-1217-X).
+function channelRelAt(test, top, ...rest) {
+  if (!CHANNEL_APP.id) return oldRel(top, rest, test);
+  const fresh = newRel(top, rest, test), old = oldRel(top, rest, test);
   if (rest.length) {
     if (has(fresh)) return fresh;
     if (has(old)) return old;
     if (rest.length > 1) {
-      if (has(newRel(top, rest.slice(0, 1)))) return fresh;
-      if (has(oldRel(top, rest.slice(0, 1)))) return old;
+      if (has(newRel(top, rest.slice(0, 1), test))) return fresh;
+      if (has(oldRel(top, rest.slice(0, 1), test))) return old;
     }
   }
   return appLayout() ? fresh : old;
-};
+}
 export const channelFile = (top, ...rest) => path.join(CHANNEL_DIR, channelRel(top, ...rest));
 
 /**
