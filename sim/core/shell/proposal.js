@@ -49,10 +49,12 @@ function proposalPopoverHead(sel) {
 }
 
 // 사이드바 '제안' 칸 — sidebar.js sidebarSection 으로만 채운다.
+// M1-1217-AD: Kyu 가 고를 것(아직 [이걸로] 안 누름 · 고른 뒤 새 제안이 옴 = ppWaiting)만 펼쳐 보이고, 고른 것 · 끝난 것은 '지난 제안 N개' 한 줄로 접는다.
+let ppPastOpen = false;
 function renderProposalChain() {
   if (!ppItems.length) return null;
   const now = Date.now();
-  return h('div', { class: 'sbar-rows pp-chain' }, ppItems.slice(0, 10).map((item) => {
+  const chainItem = (item) => {
     const b = item.bubble, kids = item.reproposals ?? [];
     return h('div', { class: 'pp-chain-item', 'data-testid-pp-chain': b.id }, [
       h('button', { class: 'sbar-row pp-chain-parent', title: b.id, onClick: () => { ppPanel = true; render(); } }, h('span', { class: 'sbar-row-main' }, [
@@ -68,7 +70,15 @@ function renderProposalChain() {
         }),
       ]),
     ]);
-  }));
+  };
+  const open = ppItems.filter(ppWaiting), past = ppItems.filter((i) => !ppWaiting(i));
+  return [
+    open.length ? h('div', { class: 'sbar-rows pp-chain', 'data-testid-pp-chain-open': String(open.length) }, open.map(chainItem))
+      : h('div', { class: 'sbar-empty' }, '지금 고를 제안이 없어요'),
+    past.length ? h('button', { class: 'pp-past-toggle', type: 'button', 'aria-expanded': String(ppPastOpen), 'data-testid-pp-past': String(past.length), onClick: () => { ppPastOpen = !ppPastOpen; render(); } },
+      (ppPastOpen ? '▾ ' : '▸ ') + '지난 제안 ' + past.length + '개') : null,
+    past.length && ppPastOpen ? h('div', { class: 'sbar-rows pp-chain pp-chain-past', 'data-testid-pp-chain-past': '1' }, past.map(chainItem)) : null,
+  ];
 }
 // sidebar.js 는 이 파일보다 늦게 불린다 — 모든 스크립트가 선 뒤에 칸을 채운다.
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {

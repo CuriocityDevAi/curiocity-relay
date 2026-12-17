@@ -5,7 +5,7 @@
 //   - intakeLabel  : 상태 사다리 (순수 함수 · 시험 = __tests__/intake-status.test.mjs)
 //   - watchLabel   : 감시 장치가 살아 있는지 (_watch.json 마지막 시각)
 //   - intakeTrack · intakeRefresh : 보낸 말풍선 기억 · 서버에 묻기 (폴링 주기는 app.js intakePoll 이 쥔다)
-//   - 사이드바 '접수 상태' 칸 = sidebarSection('intake', …) 로만 채운다 (sidebar.js 는 건드리지 않음)
+//   - 사이드바 맨 아래 '접수 상태' 한 줄 = sidebarSection('intake', …) 로만 채운다 (말풍선별 줄은 sidebar.js '진행 중' 칸)
 
 const INTAKE_UNSEEN_MS = 6 * 60_000;  // 감시 주기 2분 × 2회 놓침 + 채널 여유 + 화면 폴링 1분 (계획서 4(d))
 const INTAKE_WATCH_STALE_MS = 35 * 60_000; // 감시 장치(#330)는 값이 같으면 _watch.json 을 30분마다만 새로 씀 → 30분 + 여유 5분 (앱 무관)
@@ -118,31 +118,17 @@ async function intakeRefresh(fetchJson = (typeof getJson === 'function' ? getJso
   return before !== JSON.stringify([intakeStore.items, [...intakeStore.acked], intakeStore.watch]);
 }
 
-// ── 사이드바 '접수 상태' 칸 — 감시 장치 한 줄 + 보낸 말풍선마다 한 줄(점 · 문구 · 일감 ID).
+// ── 사이드바 맨 아래 '접수 상태' 한 줄 (M1-1217-AD) — 감시 장치 점 · 문구만. 보낸 말풍선마다의 줄은 사이드바 '진행 중' 칸(sidebar.js)이
+// 이 파일의 사다리(intakeLabelOf · intakeLabel)로 그린다 — 답이 온 것은 빠진다.
 function intakeDot(lab) {
   return h('span', { class: 'sbar-dot intake-dot intake-' + lab.dot + (lab.pulse ? ' intake-pulse' : '') });
 }
 function renderIntakeSection() {
-  const now = Date.now();
-  const w = watchLabel(intakeStore.watch, now);
-  const watchRow = h('div', { class: 'sbar-row intake-watch', 'data-testid-intake-watch': w.state, title: intakeStore.watch?.version ? '판 ' + intakeStore.watch.version : '' }, [
+  const w = watchLabel(intakeStore.watch, Date.now());
+  return [h('div', { class: 'sbar-row intake-watch', 'data-testid-intake-watch': w.state, title: intakeStore.watch?.version ? '판 ' + intakeStore.watch.version : '' }, [
     intakeDot(w),
     h('span', { class: 'sbar-row-main' }, h('span', { class: 'sbar-row-t' }, intakeStore.fetched ? w.text : '감시 장치 — 아직 안 물어봄')),
-  ]);
-  const ids = [...intakeStore.tracked.keys()].reverse().slice(0, 10);
-  const rows = ids.map((id) => {
-    const t = intakeStore.tracked.get(id);
-    const lab = intakeLabelOf(id, now);
-    const rec = intakeOf(id);
-    return h('div', { class: 'sbar-row intake-row', 'data-testid-intake-row': lab.state, 'data-intake-id': t.channelId, title: t.channelId }, [
-      intakeDot(lab),
-      h('span', { class: 'sbar-row-main' }, [
-        h('span', { class: 'sbar-row-t' }, lab.text),
-        h('span', { class: 'sbar-row-m' }, [rec?.task ? '일감 ' + rec.task : null, t.text ? String(t.text).slice(0, 40) : null].filter(Boolean).join(' · ') || t.channelId),
-      ]),
-    ]);
-  });
-  return [watchRow, rows.length ? h('div', { class: 'sbar-rows' }, rows) : h('div', { class: 'sbar-empty' }, '이번에 보낸 말풍선이 없어요')];
+  ])];
 }
 
 if (typeof sidebarSection === 'function') sidebarSection('intake', renderIntakeSection, '접수 상태');
