@@ -100,12 +100,89 @@ function guardShots() {
   }
 }
 
-// ─────────────────── 말풍선 달기 칸 (화면들 오른쪽) ───────────────────
+// ─────────────────── 떠 있는 말풍선 팝업 (M3-1217-I · 계획서 3-3) ───────────────────
+// 화면 흐름 밖(position:fixed)에 떠서 두 앱 화면을 밀지 않는다. 고른 대상 오른쪽 아래에 뜨고, 머리줄을 끌면 옮겨진다.
+// 끈 자리는 이번 열림 동안만 기억한다 (다른 대상에서 엉뚱한 곳에 뜨지 않게). 바깥 클릭으로 닫지 않는다 — Shift+클릭으로 대상을 더 고르니까.
 let _panelSig = null;
-function renderBubblePanel(slot) {
+let _popWasOn = false;
+let _popDragged = null;   // { left, top } — 이번 열림 동안 끈 자리
+let _escSnap = null;      // Esc · [닫기] 를 누른 순간 쓰던 글
+let _keptDraft = null;    // 닫으며 남긴 글 — 다음에 열 때 되살린다 (state.draft 에 두면 대상 없는 말풍선이 저장된다)
+
+function snapDraft() {
+  const v = (id) => document.getElementById(id)?.value;
+  const snap = { draft: v('draft-popover') ?? state.draft, draftKind: state.draftKind, draftExpected: v('draft-expected') ?? state.draftExpected, draftAttachments: state.draftAttachments };
+  return snap.draft.trim() || snap.draftExpected.trim() || snap.draftAttachments.length ? snap : null;
+}
+function closePopoverKeepDraft() {
+  _escSnap = snapDraft();
+  clearSel();
+}
+// app.js 의 Esc 처리(clearSel → resetDraft)보다 먼저 쓰던 글을 집어 둔다 — 닫는 것은 그대로 app.js 가 한다.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.sel.length > 0 && _popWasOn) _escSnap = snapDraft();
+}, true);
+
+// 고른 대상의 화면 좌표 — 앱 화면 안 좌표(rect)를 iframe 자리로 옮긴다. 화면 전체면 그 프레임.
+function targetBox(t) {
+  const iframe = frameRefs[t?.app]?.iframe;
+  const f = iframe?.getBoundingClientRect();
+  if (!f) return null;
+  if (!t.rect) return { left: f.left, top: f.top, right: f.right, bottom: f.top + 40 };
+  const k = t.view?.w ? f.width / t.view.w : 1;
+  return { left: f.left + t.rect.x * k, top: f.top + t.rect.y * k, right: f.left + (t.rect.x + t.rect.w) * k, bottom: f.top + (t.rect.y + t.rect.h) * k };
+}
+const POP_GAP = 8;
+function placePopover(el) {
+  const w = el.offsetWidth, hgt = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  const clampX = (x) => Math.max(POP_GAP, Math.min(x, vw - w - POP_GAP));
+  const clampY = (y) => Math.max(POP_GAP, Math.min(y, vh - hgt - POP_GAP));
+  let left, top;
+  if (_popDragged) ({ left, top } = _popDragged);
+  else {
+    const box = targetBox(state.sel[state.sel.length - 1]) ?? { left: vw / 2, top: 80, right: vw / 2, bottom: 80 };
+    left = box.right + POP_GAP + w <= vw - POP_GAP ? box.right + POP_GAP : box.left - POP_GAP - w; // 오른쪽에 자리가 없으면 왼쪽
+    top = box.bottom + POP_GAP; // 아래가 모자라면 clampY 가 화면 안쪽으로 올린다 (대상 옆은 그대로)
+  }
+  el.style.left = Math.round(clampX(left)) + 'px';
+  el.style.top = Math.round(clampY(top)) + 'px';
+}
+// 머리줄 끌기 — pointer capture 라 앱 화면(iframe) 위를 지나가도 놓치지 않는다.
+function dragHandle(el) {
+  return (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY, left: el.offsetLeft, top: el.offsetTop };
+    const handle = e.currentTarget;
+    handle.setPointerCapture?.(e.pointerId);
+    el.classList.add('dragging');
+    const move = (m) => {
+      _popDragged = { left: start.left + m.clientX - start.x, top: start.top + m.clientY - start.y };
+      placePopover(el);
+    };
+    const up = () => {
+      el.classList.remove('dragging');
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+}
+
+function renderBubblePopover(slot) {
   const on = state.sel.length > 0;
+  if (on && !_popWasOn && _keptDraft) { // 지난번 Esc 로 닫으며 남긴 글
+    if (!state.draft && !state.draftExpected && !state.draftAttachments.length) Object.assign(state, _keptDraft);
+    _keptDraft = null;
+  }
+  if (!on && _popWasOn) { _popDragged = null; if (_escSnap) _keptDraft = _escSnap; }
+  _escSnap = null;
+  _popWasOn = on;
   if (on) guardShots();
-  const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep]);
+  const sig = JSON.stringify([on, state.sel, state.draftKind, state.draftAttachments, state.currentStep, !!state.failPanel]);
   const field = (id) => document.getElementById(id);
   if (sig === _panelSig) { // 쓰던 글자 조합이 끊기지 않게 칸을 다시 만들지 않는다
     if (on && field('draft-popover').value !== state.draft) field('draft-popover').value = state.draft;
@@ -117,19 +194,17 @@ function renderBubblePanel(slot) {
   const typing = active?.id === 'draft-popover' || active?.id === 'draft-expected' ? { id: active.id, at: [active.selectionStart, active.selectionEnd] } : null;
   if (!on) {
     window.__popover_focused__ = false;
-    slot.replaceChildren(h('aside', { class: 'bubble-panel empty', 'aria-label': '말풍선 달기' }, [
-      h('div', { class: 'bp-title' }, '말풍선 달기'),
-      h('div', { class: 'bp-sub' }, '화면에서 이상한 곳을 Shift + 클릭하면 여기에 적을 수 있어요.'),
-      h('div', { class: 'bp-sub' }, '같은 자리를 다시 Shift + 클릭하면 더 바깥 박스를 골라요. Shift + 드래그는 영역 선택.'),
-    ]));
+    slot.replaceChildren();
     return;
   }
   const last = state.sel[state.sel.length - 1];
   const grow = (by, label, key, can) => h('button', {
     class: 'bp-grow', disabled: !can, title: key, ['data-testid-bubble-' + (by > 0 ? 'wider' : 'narrower')]: '1', onClick: () => resizeSelection(by),
   }, label);
-  slot.replaceChildren(h('aside', { class: 'bubble-panel bubble-popover', 'data-testid-bubble-popover': 'bubble-popover', 'aria-label': '말풍선 달기' }, [
-    h('div', { class: 'bp-title' }, '말풍선 달기'),
+  const pop = h('aside', {
+    class: 'bubble-panel bubble-popover' + (state.failPanel ? ' over-modal' : ''), 'data-testid-bubble-popover': 'bubble-popover', role: 'dialog', 'aria-label': '말풍선 달기',
+  }, [
+    h('div', { class: 'bp-title bp-handle', 'data-testid-bubble-popover-handle': '1', title: '끌어서 옮기기' }, [h('span', {}, '말풍선 달기'), h('span', { class: 'bp-grip', 'aria-hidden': 'true' }, '⠿')]),
     h('div', { class: 'bp-target' }, [
       h('span', { class: 'bp-sub', 'data-testid-bubble-target': '1' }, '대상: ' + whereOf(state.sel)),
       last.kind === 'screen' ? null : h('span', { class: 'bp-grows' }, [grow(1, '넓히기', '⌥↑', last.wider), grow(-1, '좁히기', '⌥↓', last.narrower)]),
@@ -147,7 +222,7 @@ function renderBubblePanel(slot) {
     }),
     renderAttachments(state.draftAttachments, (id) => removeAttachment(state.draftAttachments, id)),
     ...(state.draftKind === 'tool' ? [h('div', { class: 'bp-sub' }, '설계심 도구 문제는 이 경로의 통과·실패와 정답지에 영향을 주지 않아요.')] : [
-      h('label', { class: 'bp-label expected', for: 'draft-expected' }, '여기 뭐가 나와야 해? (정답)'),
+      h('label', { class: 'bp-label expected', for: 'draft-expected' }, '이렇게 됐어야 함'),
       h('textarea', {
         id: 'draft-expected', class: 'bp-expected', 'data-testid-bubble-expected': '1', value: state.draftExpected, placeholder: '금액 또는 규칙 한 줄',
         onInput: (e) => { state.draftExpected = e.target.value; },
@@ -157,11 +232,14 @@ function renderBubblePanel(slot) {
     h('div', { class: 'bp-row' }, [
       h('span', { class: 'bp-sub' }, '사진 붙여넣기 ⌘V'),
       h('span', { class: 'bp-grows' }, [
-        h('button', { class: 'bp-cancel', 'data-testid-bubble-popover-cancel': 'bubble-popover-cancel', title: 'Esc', onClick: () => clearSel() }, '닫기'),
+        h('button', { class: 'bp-cancel', 'data-testid-bubble-popover-cancel': 'bubble-popover-cancel', title: 'Esc · 쓰던 글은 다음에 열 때 남아 있어요', onClick: () => closePopoverKeepDraft() }, '닫기'),
         h('button', { class: 'bp-save', 'data-testid-bubble-popover-save': 'bubble-popover-save', title: '⌘Enter', onClick: () => saveBubble() }, '말풍선 달기'),
       ]),
     ]),
-  ]));
+  ]);
+  pop.querySelector('.bp-handle').addEventListener('pointerdown', dragHandle(pop));
+  slot.replaceChildren(pop);
+  placePopover(pop);
   if (typing && field(typing.id)) {
     field(typing.id).focus({ preventScroll: true });
     field(typing.id).setSelectionRange(...typing.at);
@@ -169,6 +247,33 @@ function renderBubblePanel(slot) {
     field('draft-popover').focus({ preventScroll: true });
     window.__popover_focused__ = true;
   }
+}
+
+// ─────────────────── 접히는 말풍선 줄 (M3-1217-I) ───────────────────
+// 단 말풍선 카드 목록은 두 화면 아래 "▸ 말풍선 N개" 로 접어 둔다 (기본 접힘 · 열림 여부는 이 브라우저에 기억).
+// 방금 말풍선을 달면 펼친다 — 접힌 채면 사라진 줄 안다.
+const BUBBLE_LIST_OPEN = 'sim.bubbleList.open';
+let _bubbleListCount = null;
+function bubbleListOpen() { try { return window.localStorage.getItem(BUBBLE_LIST_OPEN) === '1'; } catch (_) { return false; } }
+function renderBubbleListFold(bubbles) {
+  const section = renderBubbleCardSection(bubbles);
+  const n = section ? bubbles.length : 0;
+  const grew = _bubbleListCount != null && n > _bubbleListCount;
+  _bubbleListCount = n;
+  if (!section) return null;
+  if (grew && !bubbleListOpen()) try { window.localStorage.setItem(BUBBLE_LIST_OPEN, '1'); } catch (_) {}
+  // 열고 닫기는 누른 순간 바로 적는다 — toggle 이벤트는 늦게 와서, 그 사이 다시 그린 줄이 옛 값으로 열린다.
+  const flip = (e) => {
+    e.preventDefault();
+    const open = !bubbleListOpen();
+    try { window.localStorage.setItem(BUBBLE_LIST_OPEN, open ? '1' : '0'); } catch (_) {}
+    fold.open = open;
+  };
+  const fold = h('details', { class: 'bubble-fold', 'data-testid-bubble-list': String(n), ...(bubbleListOpen() ? { open: true } : {}) }, [
+    h('summary', { class: 'bubble-fold-sum', 'data-testid-bubble-list-toggle': '1', onClick: flip }, '말풍선 ' + n + '개'),
+    section,
+  ]);
+  return fold;
 }
 
 function resizeSelection(by) {
@@ -295,13 +400,29 @@ function renderEndButtons() {
       onClick: () => openUnsentApproveConfirm(),
     }),
     btn(fail ? 'fail' : '', '실패로 종료', { 'data-testid-end-fail': fail ? 'default' : '1', onClick: () => openFailPanel() }),
-    btn('', '버리기', {
+    freshStart(walk) ? btn('', '새 길 시작', {
+      // 승인·실패 저장 뒤 — 지울 것이 없다. "버리기"라 하면 방금 저장한 길이 지워지는 줄 안다 (Kyu 12-17).
+      disabled: false, title: FRESH_NOTE, 'data-testid-new-path': '1', 'data-testid-reset-path': 'reset-path-btn',
+      onClick: () => startFreshPath(),
+    }) : btn('', '버리기', {
       // 걷지 않고 말풍선만 남은 경로(시안 위 말풍선 등)도 언제나 비울 수 있다 (M3-1217-A).
-      ...(none && walk.bubbles.length ? { disabled: false, title: '화면의 말풍선 기록을 비워요 · 보낸 말풍선은 오케에게 남아요' } : {}),
+      ...(none && walk.bubbles.length ? { disabled: false, title: '화면의 말풍선 기록을 비워요 · 보낸 말풍선은 오케에게 남아요' } : { title: '이번 기록(걸은 단계 · 안 보낸 말풍선)을 지우고 처음부터 · 보낸 말풍선은 오케에게 남아요' }),
       [walk.pending ? 'data-testid-timeline-discard' : 'data-testid-reset-path']: walk.pending ? '1' : 'reset-path-btn',
       onClick: () => discardPath(),
     }),
   ];
+}
+
+// ─────────────────── 승인 뒤 [새 길 시작] (M3-1217-I) ───────────────────
+// 승인·실패 저장으로 경로를 마치면 기록은 이미 비었다. 그 뒤 아무것도 안 걸었을 때 단추는 "새 길 시작" — 앱 화면만 처음으로 돌린다.
+// 걷기 시작하면(단계·말풍선이 생기면) 다시 "버리기".
+const FRESH_NOTE = '앱 화면만 처음으로 돌려요 · 승인한 길과 보낸 말풍선은 그대로 남아요';
+const freshStart = (walk) => !!state.lastDecided && walk.steps.length === 0 && walk.bubbles.length === 0;
+function startFreshPath() {
+  state.lastDecided = null;
+  remountFrames();
+  render();
+  _showPathToast('새 길 시작 · 앱 화면을 처음으로 돌렸어');
 }
 
 // 늘 한 줄을 차지한다 — 말풍선을 달 때 화면이 아래로 밀리지 않게.
@@ -315,6 +436,8 @@ function renderEndNote() {
     ? '말풍선이 ' + n + '개 달려 있어 기본값이 "실패로 종료"예요. 실패 경로는 정답지에 넣지 않아요.'
     : bubbles.some(onProposal)
     ? '시안에 단 말풍선은 제안에 대한 말이라 이번 경로의 실패로 치지 않아요. [버리기]는 화면 기록만 비워요 (보낸 말풍선은 오케에게 남아요).'
+    : freshStart(currentWalk())
+    ? '방금 경로는 저장됐어요. [새 길 시작]은 앱 화면만 처음으로 돌려요 (승인한 길과 보낸 말풍선은 남아요).'
     : '틀린 곳이 있으면 Shift + 클릭으로 짚은 뒤 "실패로 종료"를 눌러요.');
 }
 
@@ -469,7 +592,10 @@ const STILL_SENDING = '말풍선을 보내는 중이에요. 잠시 뒤 다시 �
 
 // 경로의 처리가 끝났다 (승인·실패 저장·버리기) — 기록에서 빼고, 화면을 처음으로 돌려 새로 걸을 준비.
 // 이 경로에 딸린 것(말풍선·쓰던 글·되돌리기)은 다음 경로로 넘어가지 않는다.
-function dropWalk() {
+// how = 'decided'(승인·실패 저장 — 다음 단추는 [새 길 시작]) | 'discarded'(버리기)
+function dropWalk(how = 'decided') {
+  state.lastDecided = how === 'discarded' ? null : how;
+  _keptDraft = null;
   if (!pendingRecord()) endPath();
   popRecord();
   state.bubbles = [];
@@ -501,6 +627,6 @@ function discardPath() {
     n ? '말풍선 ' + n + '개도 함께 버려요.' + (sent ? ' (오케에게 보낸 ' + sent + '개는 오케에게 남아요)' : '') + ' 남기려면 [취소]를 누르고 [실패로 종료]를 눌러 주세요.' : null,
   ].filter(Boolean);
   if ((n || !walk.pending) && !window.confirm(lines.join('\n'))) return;
-  dropWalk();
+  dropWalk('discarded');
   _showPathToast('버림');
 }

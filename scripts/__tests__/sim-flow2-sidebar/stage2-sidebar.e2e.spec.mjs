@@ -132,7 +132,9 @@ test('사이드바 보낸 말풍선 칸 · 제안 · 접수 상태 빈 자리', 
 const overflow = (page) => page.evaluate(() => {
   const frames = document.querySelector('.frames').getBoundingClientRect();
   const secs = [...document.querySelectorAll('.frames > section.frame')].map((s) => s.getBoundingClientRect());
-  const panel = document.querySelector('aside.bubble-panel:not(.empty)')?.getBoundingClientRect();
+  // M3-1217-I: 말풍선 칸이 떠 있는 팝업(position:fixed)이 되면 화면 위에 겹쳐 뜨는 게 맞다 — 흐름 안 칸일 때만 "칸 왼쪽에서 멈춤" 을 잰다.
+  const el = document.querySelector('aside.bubble-panel:not(.empty)');
+  const panel = el && getComputedStyle(el).position !== 'fixed' ? el.getBoundingClientRect() : null;
   const right = Math.max(...secs.map((r) => r.right));
   return {
     page: document.documentElement.scrollWidth - window.innerWidth,
