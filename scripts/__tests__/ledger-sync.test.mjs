@@ -112,6 +112,29 @@ describe('조건 판정 (순수)', () => {
       assert.equal(f.claimDone('A1-0101-B'), true);
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
+  it('R0-1217-Q blocker: 오케가 기다림을 바꿨는데 옛 끝 조건(이미 머지된 #596)이 남은 held 는 덮어쓰지 않는다', () => {
+    const p = basePlan();
+    p.held.push({
+      id: 'H-1217-04', title: '손님 화면에 쌓인 포인트가 0 으로 덮이는 것', hub: 'oke', order: 4, req_ids: [], wait_kind: 'oke',
+      after: 'M2-1217-O', waiting_for: 'storeport #600 리뷰(M2-1217-O) → 개발 서버 배포 → Kyu 실기',
+      resolves_when: ['pr:storeport#596:merged'],
+      then: { wait_kind: 'oke', after: '오케: storeport #596 머지 뒤 닫기 확인', waiting_for: '(기다리던 것이 풀림)', resolves_when: ['manual'] },
+    });
+    const f = { ...facts, prMerged: (r, n) => r === 'storeport' && (n === 594 || n === 596) };
+    const before = structuredClone(p.held[3]);
+    const { plan, closed } = syncPlan(p, f, { nowIso: '2026-12-17T04:00:00.000Z' });
+    assert.equal(closed.some((c) => c.id === 'H-1217-04'), false, '옛 조건이 참이어도 손대지 않음');
+    assert.deepEqual(plan.held.find((h) => h.id === 'H-1217-04'), before, '오케가 적은 after · waiting_for 그대로');
+  });
+  it('덤 3: 다음 단계로 넘길 때 옛 after · waiting_for 를 changes 줄에 남긴다', () => {
+    const p = basePlan();
+    p.held[0].waiting_for = 'M9-1217-Z 진행 중';
+    p.held[0].then = { wait_kind: 'oke', after: '오케: 머지 확인', resolves_when: ['manual'] };
+    const f = { ...facts, claimDone: (id) => id === 'M9-1217-Z' };
+    const { plan } = syncPlan(p, f, { nowIso: '2026-12-17T04:00:00.000Z' });
+    const line = plan.changes.find((c) => c.item.startsWith('H-1217-01'));
+    assert.match(line.item, /옛 after: M9-1217-Z/); assert.match(line.item, /옛 waiting_for: M9-1217-Z 진행 중/);
+  });
   it('들여쓰기는 원래 파일을 따른다', () => { assert.equal(indentOf('{\n "a": 1}'), 1); assert.equal(indentOf('{\n  "a": 1}'), 2); });
 });
 

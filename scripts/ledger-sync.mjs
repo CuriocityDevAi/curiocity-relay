@@ -87,7 +87,7 @@ export function syncPlan(plan, facts, { nowIso }) {
     if (h.then && typeof h.then === 'object') {
       const { then, ...rest } = h;
       if (byRef) delete rest.ref; // 가리키던 Kyu 할 일은 끝났다 — 다음 단계는 자기 조건으로(M0-1217-C nit 3)
-      closed.push({ list: 'held', id: h.id ?? null, title: h.title, conds, advanced: true });
+      closed.push({ list: 'held', id: h.id ?? null, title: h.title, conds, advanced: true, oldAfter: h.after ?? null, oldWaitingFor: h.waiting_for ?? null });
       return [{ ...rest, ...then }];
     }
     closed.push({ list: 'held', id: h.id ?? null, title: h.title, conds, advanced: false });
@@ -97,7 +97,7 @@ export function syncPlan(plan, facts, { nowIso }) {
     out.changes = Array.isArray(out.changes) ? out.changes : [];
     const lines = closed.map((c) => ({
       at: nowIso, hub: 'oke',
-      item: `${c.id ?? '(id 없음)'} ${c.advanced ? '다음 단계로' : '닫힘'} — ${short(c.title)} (조건 충족: ${c.conds.join(' · ')})`,
+      item: `${c.id ?? '(id 없음)'} ${c.advanced ? '다음 단계로' : '닫힘'} — ${short(c.title)} (조건 충족: ${c.conds.join(' · ')})${c.advanced ? ` · 옛 after: ${short(c.oldAfter, 80) || '없음'} · 옛 waiting_for: ${short(c.oldWaitingFor, 120) || '없음'}` : ''}`,
       from: c.list === 'kyu_todo' ? 'Kyu 할 일' : '보유', to: c.advanced ? '다음 단계' : '닫힘', kind: 'close', origin: 'ledger-sync', kyu_quote: '',
     }));
     out.changes = [...lines, ...out.changes];

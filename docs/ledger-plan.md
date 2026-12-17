@@ -69,7 +69,8 @@ TOWER 의 "지금 내가 할 일"(kyu_todo)과 "Kyu 가 풀 것"(held 중 `wait_
 | JSON 유효 | 빨강 | 경고 |
 | kyu_todo · held 마다 `id` · 꼴 · 중복 없음 | 빨강 | 경고 |
 | `resolves_when` 있음 · 아는 꼴 · `manual` 단독 | 빨강 | 경고 |
-| held 에 `wait_kind=kyu` 가 kyu_todo 와 따로 있음(ref 없음 · ref 가 없는 id) | 빨강 | 경고 |
+| held 에 `wait_kind=kyu` 가 kyu_todo 와 따로 있음(ref 없음) · held 의 `ref` 가 kyu_todo 에 없는 id(wait_kind 와 상관없이) | 빨강 | 경고 |
+| held(· `then`) 의 `pr:` · `claim:` 조건 번호(`#596` · `M0-1217-F`)가 그 항목의 `after` · `waiting_for` 글에 없음 | 빨강 | 경고 |
 | held `then` 이 바름(`resolves_when` 있음 · kyu 금지 · kyu+ref 면 `then.wait_kind` 필요) | 빨강 | 경고 |
 | 손 기록 낡음 > 120분 | 경고 | 경고 |
 
@@ -92,5 +93,7 @@ node scripts/ledger-sync.mjs --dry-run       # 닫힐 항목만 보기 (파일 �
 2. `id` 는 그날 날짜로 다음 번호(`K-1217-06` · `H-1217-22`). 이미 쓴 번호는 닫혀도 다시 쓰지 않는다.
 3. `resolves_when` 은 끝을 **사실로** 적는다: 머지될 PR · done 될 claim · 생길 리포트 파일. 정말 사람만 아는 끝이면 `["manual"]`.
 4. held 가 "앞 일 끝나면 빈 허브 대기로" 처럼 단계가 있으면 `then` 에 다음 단계를 적는다.
+4-1. **기다림을 바꾸면 `resolves_when` 도 바꾼다 — 안 바꾸면 검사가 잡는다**(조건 번호가 `after` · `waiting_for` 에 없으면 오류 · ledger-sync 는 그 항목을 건드리지 않고 경고 파일에만 · R0-1217-Q). 기계가 다음 단계로 넘길 때는 옛 `after` · `waiting_for` 를 changes 줄에 남긴다.
 5. 손으로 닫을 때(`manual`)는 항목을 빼고 `changes` 에 한 줄을 남긴다.
-6. PR 로 plan.json 을 고치면 CI 가 위 규칙을 검사한다. main 에 직접 쓸 때는 `node scripts/ledger-check.mjs` 를 한 번 돌린다.
+6. id · resolves_when 이 없는 손 기록 원장을 한꺼번에 이행할 때는 `node scripts/ledger-migrate.mjs ledger/plan.json` (제목 빠짐 0 · 기존 칸 그대로 · 낡은 규칙은 manual 로).
+7. PR 로 plan.json 을 고치면 CI 가 위 규칙을 검사한다. main 에 직접 쓸 때는 `node scripts/ledger-check.mjs` 를 한 번 돌린다.

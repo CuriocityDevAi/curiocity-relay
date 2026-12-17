@@ -64,6 +64,30 @@ describe('checkPlan', () => {
     assert.deepEqual([...r.bad.held].sort(), [1, 2]);
     assert.match(r.errors.join('\n'), /then.wait_kind 필요/);
   });
+  it('R0-1217-Q blocker: held 의 pr/claim 조건 번호가 after · waiting_for 에 없으면 오류 · bad', () => {
+    const stale = held('H-1217-01', ['pr:storeport#596:merged'], { after: 'M2-1217-O', waiting_for: 'storeport #600 리뷰 → Kyu 실기' });
+    const r = checkPlan(plan({ held: [stale] }));
+    assert.match(r.errors.join('\n'), /조건 "pr:storeport#596:merged" 의 번호가 after · waiting_for 에 없음/);
+    assert.deepEqual([...r.bad.held], [0]);
+    // 번호가 적혀 있으면 통과 · claim 도 같다
+    assert.deepEqual(checkPlan(plan({ held: [held('H-1217-01', ['pr:storeport#596:merged'], { after: 'storeport #596 머지' })] })).errors, []);
+    assert.deepEqual(checkPlan(plan({ held: [held('H-1217-01', ['claim:M0-1217-F:done'], { waiting_for: 'M0-1217-F 진행 중' })] })).errors, []);
+    assert.match(checkPlan(plan({ held: [held('H-1217-01', ['claim:M0-1217-F:done'], { after: 'M2-1217-P' })] })).errors.join('\n'), /M0-1217-F:done" 의 번호가/);
+    // 접두 일치는 아님: #59 ≠ #596 · M2-1217-A ≠ M2-1217-AB
+    assert.equal(checkPlan(plan({ held: [held('H-1217-01', ['pr:relay#59:merged'], { after: 'relay #596' })] })).errors.length, 1);
+    assert.equal(checkPlan(plan({ held: [held('H-1217-01', ['claim:M2-1217-A:done'], { after: 'M2-1217-AB 뒤' })] })).errors.length, 1);
+    // manual · file · channel 은 번호 검사 없음 · kyu_todo 도 검사 없음
+    assert.deepEqual(checkPlan(plan({ held: [held('H-1217-01', ['file-exists:a/b.md'])], kyu_todo: [todo('K-1217-01', ['pr:storeport#1:merged'])] })).errors, []);
+  });
+  it('then 의 pr/claim 조건 번호도 then.after · then.waiting_for 에 있어야', () => {
+    const h = held('H-1217-01', ['claim:M1-1217-B:done'], { after: 'M1-1217-B', then: { wait_kind: 'oke', after: '오케: 확인', resolves_when: ['pr:relay#9:merged'] } });
+    assert.match(checkPlan(plan({ held: [h] })).errors.join('\n'), /then 의 조건 "pr:relay#9:merged"/);
+  });
+  it('nit 3: ref 검사는 wait_kind 와 상관없이 모든 held 에', () => {
+    const r = checkPlan(plan({ held: [held('H-1217-01', ['manual'], { wait_kind: 'oke', ref: 'K-1217-99' })] }));
+    assert.match(r.errors.join('\n'), /ref K-1217-99 가 kyu_todo 에 없음/); assert.deepEqual([...r.bad.held], [0]);
+    assert.deepEqual(checkPlan(plan({ held: [held('H-1217-01', ['manual'], { wait_kind: 'task', ref: 'K-1217-01' })] })).errors, []);
+  });
   it('latestDoneMs 는 state 만 본다 (status:done 무시)', () => {
     assert.equal(latestDoneMs([{ state: 'started', status: 'done', at: '2026-12-17T09:00:00Z' }]), null);
   });

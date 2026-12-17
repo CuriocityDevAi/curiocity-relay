@@ -4,6 +4,8 @@
 // 무엇을 보나 (자세히: docs/ledger-plan.md)
 //   오류(PR 에서 빨강)  JSON 유효 · kyu_todo/held 항목마다 id · id 중복 · resolves_when(비지 않은 배열 · 아는 조건 꼴)
 //                       · held 에 wait_kind=kyu 가 kyu_todo 와 따로 있음(held 에는 kyu 를 두지 않거나 ref 로 kyu_todo id 만 가리킨다)
+//                       · held 의 ref 가 kyu_todo 에 없음(wait_kind 와 상관없이)
+//                       · held(· then) 의 pr/claim 조건 번호가 그 항목의 after · waiting_for 에 없음(기다림만 바꾸고 조건을 안 바꿈)
 //   경고               basis.at(오케 손 기록 시각)이 가장 최근 claim done 보다 2시간 넘게 낡음
 //
 // 사용법:
@@ -42,6 +44,23 @@ export function parseCond(s) {
     return { kind, raw: str };
   }
   return null;
+}
+
+/** 조건이 가리키는 번호(pr → "#596" · claim → "M0-1217-F") · 다른 꼴은 null. */
+export function condToken(c) {
+  const p = typeof c === 'string' ? parseCond(c) : c;
+  if (p?.kind === 'pr') return `#${p.n}`;
+  if (p?.kind === 'claim') return p.id;
+  return null;
+}
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 글에 번호가 따로 적혀 있나 — #59 는 #596 에 맞지 않고 M2-1217-A 는 M2-1217-AB 에 맞지 않는다. */
+export const mentions = (text, token) => new RegExp(`(^|[^A-Za-z0-9])${escRe(token)}(?![A-Za-z0-9])`).test(String(text ?? ''));
+/** 항목(또는 then)의 pr/claim 조건 중 번호가 after · waiting_for 어디에도 없는 것. */
+export function staleConds(x) {
+  const rw = Array.isArray(x?.resolves_when) ? x.resolves_when : [];
+  const text = `${x?.after ?? ''}\n${x?.waiting_for ?? ''}`;
+  return rw.filter((c) => { const tok = condToken(c); return tok != null && !mentions(text, tok); });
 }
 
 /** status/claims/*.json → 가장 최근 done 시각(ms) · 없으면 null. */
@@ -93,17 +112,21 @@ export function checkPlan(plan, { latestDoneAtMs = null } = {}) {
       else if (!t || typeof t !== 'object' || !Array.isArray(t.resolves_when) || !t.resolves_when.length || t.resolves_when.some((c) => !parseCond(c))) errors.push(`${where}: then.resolves_when 이 바르지 않음`);
       else if (t.wait_kind === 'kyu') errors.push(`${where}: then.wait_kind=kyu 금지 — Kyu 할 일은 kyu_todo 에`);
       else if (x?.wait_kind === 'kyu' && !t.wait_kind) errors.push(`${where}: then.wait_kind 필요 — 없으면 다음 단계가 wait_kind=kyu 로 남음`);
+      else for (const c of staleConds(t)) errors.push(`${where}: then 의 조건 "${c}" 의 번호가 then.after · then.waiting_for 에 없음`);
     }
+    // R0-1217-Q blocker: 오케가 after · waiting_for 를 새로 적고 resolves_when 을 안 바꾸면, 옛 조건이 참일 때 기계가 새 기록을 덮어쓴다.
+    // pr/claim 조건의 번호(#596 · M0-1217-F)가 그 항목의 after · waiting_for 글에 없으면 오류 → bad → ledger-sync 는 건드리지 않음.
+    if (name === 'held' && Array.isArray(rw)) for (const c of staleConds(x)) errors.push(`${where}: 조건 "${c}" 의 번호가 after · waiting_for 에 없음 — 기다림을 바꿨으면 resolves_when 도 바꿀 것`);
     if (errors.length > n0) bad[name].add(i);
   });
   each(todo, 'kyu_todo', 'K');
   each(held, 'held', 'H');
   held.forEach((h, i) => {
-    if (h?.wait_kind !== 'kyu') return;
     const where = `held[${i}]${h?.id ? ` ${h.id}` : ''}`;
     const n0 = errors.length;
-    if (!h.ref) errors.push(`${where}: wait_kind=kyu 가 held 에 따로 있음 — kyu_todo 로 옮기거나 ref 로 kyu_todo id 를 가리킬 것`);
-    else if (!todoIds.has(h.ref)) errors.push(`${where}: ref ${h.ref} 가 kyu_todo 에 없음`);
+    // ref 로 닫는 일은 wait_kind 와 상관없이 일어난다 → ref 검사도 모든 held 에(R0-1217-Q nit 3)
+    if (h?.ref != null && !todoIds.has(h.ref)) errors.push(`${where}: ref ${h.ref} 가 kyu_todo 에 없음`);
+    else if (h?.wait_kind === 'kyu' && !h.ref) errors.push(`${where}: wait_kind=kyu 가 held 에 따로 있음 — kyu_todo 로 옮기거나 ref 로 kyu_todo id 를 가리킬 것`);
     if (errors.length > n0) bad.held.add(i);
   });
   let stale_min = null;
