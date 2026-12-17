@@ -16,24 +16,34 @@ const APPS = path.join(ROOT, 'sim/apps');
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SCHEMA = readJson(path.join(ROOT, 'specs/sim/manifest.schema.json'));
 
-test('v3 manifest.json 이 있으면 v3 · 없으면 v2(manifest.yaml + sim.config.json)', () => {
-  const meros = loadAdapterManifest(path.join(APPS, 'meros-pos-cd'));
-  assert.equal(meros.contract, 'v3');
-  assert.ok(meros.backends.length >= 1 && meros.boot.steps.length >= 1);
-  // 같은 어댑터의 v2 길로 읽은 값과 백엔드 주소 · 접두가 같다 — 상시 서버가 옮겨 가도 같은 곳으로 간다.
-  const cfg = readJson(path.join(APPS, 'meros-pos-cd/sim.config.json'));
-  const v2 = fromV2(cfg, fs.readFileSync(path.join(APPS, 'meros-pos-cd/manifest.yaml'), 'utf8'));
-  const env = {};
-  assert.deepEqual(backendAddress(meros.backends[0], env, { HOME: '/h' }), backendAddress(v2.backends[0], env, { HOME: '/h' }));
-  assert.deepEqual(meros.backends[0].replay_ports, v2.backends[0].replay_ports);
-  assert.equal(meros.boot.steps[0].ref_from, v2.boot.steps[0].ref_from);
-  // v2 길의 기동 줄(db_tag 기본 sim)과 v3 기동 줄은 같은 명령으로 펼쳐진다.
-  const vars = { port: 9001, ref: 'abc1234' };
-  assert.equal(expand(meros.boot.steps[0].cmd, vars), expand(v2.boot.steps[0].cmd, vars));
-  assert.match(expand(meros.boot.steps[0].cmd, { ...vars, db_tag: 'replay' }), /--db-tag replay /);
+// v3 로 옮긴 어댑터 전부 (이름을 코어 시험에 박지 않는다 — 폴더를 돈다).
+const ADAPTERS = fs.readdirSync(APPS).filter((a) => fs.existsSync(path.join(APPS, a, 'sim.config.json')));
+const V3 = ADAPTERS.filter((a) => fs.existsSync(path.join(APPS, a, 'manifest.json')));
 
-  const toy = loadAdapterManifest(path.join(APPS, 'sample-toy'));
-  assert.ok(['v2', 'v3'].includes(toy.contract));
+test('v3 manifest.json 이 있으면 v3 · 없으면 v2(manifest.yaml + sim.config.json)', () => {
+  assert.ok(V3.length >= 1, 'v3 로 옮긴 어댑터가 하나 이상');
+  for (const app of ADAPTERS) {
+    const got = loadAdapterManifest(path.join(APPS, app));
+    assert.equal(got.contract, V3.includes(app) ? 'v3' : 'v2', app);
+  }
+  let compared = 0;
+  for (const app of V3) {
+    const v3 = loadAdapterManifest(path.join(APPS, app));
+    const cfg = readJson(path.join(APPS, app, 'sim.config.json'));
+    // 옛 forwards 가 env 이름을 선언한 어댑터(상시 서버가 그 env 로 포트를 받는 곳)만 — 견본 앱은 옛 칸 모양이 달라 비교하지 않는다.
+    if (!cfg.forwards?.port_env || !fs.existsSync(path.join(APPS, app, 'manifest.yaml'))) continue;
+    compared++;
+    // 같은 어댑터의 v2 길로 읽은 값과 백엔드 주소 · 접두 · 재생 포트 · ref 레인이 같다 — 상시 서버가 옮겨 가도 같은 곳으로 간다.
+    const v2 = fromV2(cfg, fs.readFileSync(path.join(APPS, app, 'manifest.yaml'), 'utf8'));
+    assert.deepEqual(backendAddress(v3.backends[0], {}, { HOME: '/h' }), backendAddress(v2.backends[0], {}, { HOME: '/h' }), app);
+    assert.deepEqual(v3.backends[0].replay_ports, v2.backends[0].replay_ports, app);
+    assert.equal(v3.boot.steps[0].ref_from, v2.boot.steps[0].ref_from, app);
+    // v2 길의 기동 줄(db_tag 기본)과 v3 기동 줄은 같은 명령으로 펼쳐지고, 재생은 db_tag 만 바꾼다.
+    const vars = { port: 9001, ref: 'abc1234' };
+    assert.equal(expand(v3.boot.steps[0].cmd, vars), expand(v2.boot.steps[0].cmd, vars), app);
+    assert.match(expand(v3.boot.steps[0].cmd, { ...vars, db_tag: 'replay' }), /--db-tag replay\b/, app);
+  }
+  assert.ok(compared >= 1, 'v2 와 맞대 본 어댑터가 하나 이상');
 });
 
 test('정본 스키마(specs/sim/manifest.schema.json)가 v3 manifest.json 과 v2 를 둘 다 받는다', () => {
@@ -42,7 +52,7 @@ test('정본 스키마(specs/sim/manifest.schema.json)가 v3 manifest.json 과 v
     if (!fs.existsSync(f)) continue;
     assert.deepEqual(validate(SCHEMA, readJson(f)), [], app);
   }
-  const broken = readJson(path.join(APPS, 'meros-pos-cd/manifest.json'));
+  const broken = readJson(path.join(APPS, V3[0], 'manifest.json'));
   delete broken.boot;
   assert.ok(validate(SCHEMA, broken).length > 0, 'boot 없는 v3 는 빨강');
   // v2 모양(옛 version 칸)은 v3 칸 없이도 통과해야 한다 — contract 가 없으면 v2 규칙.
@@ -78,7 +88,7 @@ test('같은 shared_id 백엔드는 한 번만 띄운다 (Q1 · backend_from 자
 });
 
 test('망가뜨리기 — boot 단계 하나를 지우면 띄우기 전에 그 백엔드 이름을 대며 빨강', () => {
-  const m = loadAdapterManifest(path.join(APPS, 'meros-pos-cd'));
+  const m = loadAdapterManifest(path.join(APPS, V3[0]));
   assert.doesNotThrow(() => planBoot(m));
   const cut = { ...m, boot: { ...m.boot, steps: m.boot.steps.slice(1) } };
   assert.throws(() => planBoot(cut), (e) => e.message.includes(`'${m.backends[0].name}'`) || e.message.includes(m.backends[0].name));

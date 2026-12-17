@@ -327,6 +327,9 @@
     "id": "meros-pos-cd",
     "title": "MEROS · POS ↔ 손님 화면",
     "brand_title": "설계심 · MEROS · POS ↔ 손님 화면",
+    "channel": {
+      "legacy_flat": true
+    },
     "lanes": {
       "pos": {
         "short_label": "POS",

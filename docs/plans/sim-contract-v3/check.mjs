@@ -190,7 +190,7 @@ export function convertV2(old, yamlText, { health = '/' } = {}) {
   };
   const st = old.screens_together && { ...old.screens_together, shared_parts: old.screens_together.shared_parts.map(mapLane) };
   const config = Object.fromEntries(Object.entries({
-    contract: 'sim-config/3', id: old.id, title: old.title, brand_title: old.brand_title,
+    contract: 'sim-config/3', id: old.id, title: old.title, brand_title: old.brand_title, channel: old.channel,
     lanes: Object.fromEntries(old.apps.map((a) => [a.id, { short_label: a.label, frameDefault: a.frameDefault, presets: a.presets }])),
     screens_together: st, cell_labels: old.cell_labels, paths: old.paths, spec: old.spec, seed: old.seed, model: old.model,
     standin: old.standin, end_path: old.end_path, intake: { default_app: old.id }, private_inputs: old.private_inputs, replay,
@@ -249,6 +249,16 @@ function main() {
       const dropped = Object.keys(old).filter((k) => !['apps', 'forwards', 'intercept', 'bootstrap', 'dist_env', 'dist_default', 'build_sources', 'preload_rewrite', 'lane_url_rewrites'].includes(k) && !(k in v3.config));
       log(!dropped.length, `이행 · 옛 config 최상위 칸 ${Object.keys(old).length}개 모두 자리 있음${dropped.length ? ' · 빠짐 ' + dropped : ''}`);
     }
+  }
+  // 7) M0-1217-AA (U3): 정본 스키마(specs/sim/manifest.schema.json)로도 — 어댑터 견본 · 실제 sim/apps/*/manifest.json
+  const canon = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/sim/manifest.schema.json'), 'utf8'));
+  for (const [f, e] of Object.entries(ex).filter(([, e]) => e.manifest.kind === 'adapter')) {
+    const errs = validate(canon, e.manifest);
+    log(!errs.length, `정본 스키마 통과 · ${f}${errs.length ? '\n     ' + errs.join('\n     ') : ''}`);
+  }
+  for (const app of fs.readdirSync(path.join(ROOT, 'sim/apps')).filter((a) => fs.existsSync(path.join(ROOT, 'sim/apps', a, 'manifest.json')))) {
+    const errs = validate(canon, JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/apps', app, 'manifest.json'), 'utf8')));
+    log(!errs.length, `정본 스키마 통과 · sim/apps/${app}/manifest.json${errs.length ? '\n     ' + errs.join('\n     ') : ''}`);
   }
   // 6) 검증기가 진짜로 잡는지 — 틀린 견본 6개는 모두 빨강이어야 한다
   const bad = {

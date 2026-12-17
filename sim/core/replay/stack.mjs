@@ -194,7 +194,7 @@ export async function bootBackends({ adapter, shas = {}, dir, db_tag, when = 're
     const [cmd, ...args] = expand(step.cmd, vars).split(/\s+/).filter(Boolean);
     log(`${who} 띄우기 (단계 ${step.name}${port ? ` · 포트 ${port}` : ''})`);
     fs.writeFileSync(file, '');
-    const p = start(cmd, args, { ...extraEnv, ...(step.env ?? {}) }, file);
+    const p = start(cmd, args, { ...extraEnv, ...Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, expand(v, vars)])) }, file);
     procs.push(p);
     if (step.db?.log_pattern && step.db.drop_on_teardown) teardown.push(() => dropDb(step.db, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''));
     for (const sc of step.sidecars ?? []) {
