@@ -13,11 +13,12 @@ function load(extra = {}) {
     h: (tag, attrs = {}, children = []) => ({ tag, attrs, children: [children].flat(Infinity).filter((c) => c != null) }),
     ...extra,
   });
-  vm.runInContext(fs.readFileSync(new URL('../intake.js', import.meta.url), 'utf8') + '\n;globalThis.__t = { intakeStore, intakePending };', ctx);
+  vm.runInContext(fs.readFileSync(new URL('../intake.js', import.meta.url), 'utf8') + '\n;globalThis.__t = { intakeStore, intakePending, INTAKE_WATCH_SINCE };', ctx);
   return { ctx, sections, store: ctx.__t.intakeStore };
 }
 const { ctx } = load();
-const T0 = Date.parse('2026-12-17T05:00:00Z'); // 12:00 WIB
+// 감시 장치 시작(INTAKE_WATCH_SINCE 07:05:45Z) 뒤 — 지금 사다리를 시험한다 (M2-1217-AO 로 05:00Z → 08:00Z)
+const T0 = Date.parse('2026-12-17T08:00:00Z'); // 15:00 WIB
 const SENT = new Date(T0).toISOString();
 const MIN = 60_000;
 const label = (intake, after, watchAt = null) => ctx.intakeLabel(intake, SENT, watchAt, T0 + after);
@@ -26,7 +27,7 @@ describe('intakeLabel — intake 없음', () => {
   it('5분59초 = 보냄 ✓ HH:MM(WIB) · 접수 기다리는 중 · 회색', () => {
     const l = label(null, 5 * MIN + 59_000);
     assert.equal(l.state, 'waiting');
-    assert.match(l.text, /^보냄 ✓ 12[.:]00 · 접수 기다리는 중$/);
+    assert.match(l.text, /^보냄 ✓ 15[.:]00 · 접수 기다리는 중$/);
     assert.equal(l.dot, 'grey');
   });
   it('6분 = 아직 아무도 안 봄 · 6분째 · 주황', () => {
@@ -143,5 +144,53 @@ describe('기억 · 묻기 · 보내기 상태 줄 몫', () => {
     assert.deepEqual(sections.map((s) => [s.id, s.title]), [['intake', '접수 상태']]);
     const nodes = sections[0].fn();
     assert.equal(nodes[0].attrs['data-testid-intake-watch'], 'none');
+  });
+});
+
+// M2-1217-AO — 감시 장치가 생기기 전에 보낸 옛 말풍선 · 되물음은 "아직 아무도 안 봄"이 아니라 "이전 기록 · 상태 기록 없음"(회색).
+describe('intakeLabel — 감시 장치 시작 전 옛 말풍선 (legacy)', () => {
+  const SINCE = '2026-12-17T07:05:45Z';
+  const since = Date.parse(SINCE);
+  const at = (ms) => new Date(ms).toISOString();
+  const NOW = since + 1063 * MIN; // Kyu 실기에서 본 "1063분째" 자리
+  it('시작 전에 보냄 · intake 없음 → 이전 기록 · 상태 기록 없음 · 회색 (몇 분째 안 셈)', () => {
+    const l = ctx.intakeLabel(null, at(since - 11 * 60 * MIN), null, NOW, SINCE);
+    assert.deepEqual({ ...l }, { state: 'legacy', text: '이전 기록 · 상태 기록 없음', dot: 'grey' });
+    // 기본값 = INTAKE_WATCH_SINCE (호출하는 쪽은 인자 4개 그대로)
+    assert.equal(ctx.intakeLabel(null, '2026-12-16T19:54:40.285Z', null, NOW).state, 'legacy');
+    assert.equal(ctx.__t.INTAKE_WATCH_SINCE, SINCE);
+    // 감시 장치가 멈춰 있어도 옛 것은 옛 것
+    assert.equal(ctx.intakeLabel(null, at(since - MIN), at(NOW - 60 * MIN), NOW, SINCE).state, 'legacy');
+    // 기록이 있으면 기록대로 (옛 것이어도 답 옴 · 접수됨)
+    assert.equal(ctx.intakeLabel({ state: 'answered' }, at(since - MIN), null, NOW, SINCE).state, 'answered');
+    assert.equal(ctx.intakeLabel({ state: 'acked' }, at(since - MIN), null, NOW, SINCE).state, 'acked');
+  });
+  it('시작 직후에 보냄 → 지금 사다리 그대로 (6분 넘으면 아직 아무도 안 봄)', () => {
+    assert.equal(ctx.intakeLabel(null, at(since + 1000), null, since + 1000 + 5 * MIN, SINCE).state, 'waiting');
+    assert.deepEqual({ ...ctx.intakeLabel(null, at(since + 1000), null, since + 1000 + 7 * MIN, SINCE) }, { state: 'unseen', text: '아직 아무도 안 봄 · 7분째', dot: 'orange' });
+  });
+  it('경계 — 시작과 같은 시각에 보냄 = 감시 장치가 있던 때 → 지금 사다리', () => {
+    assert.equal(ctx.intakeLabel(null, SINCE, null, since + 10 * MIN, SINCE).state, 'unseen');
+    assert.equal(ctx.intakeLabel(null, at(since - 1), null, since + 10 * MIN, SINCE).state, 'legacy');
+  });
+  it('시작 시각을 모름(null · 이상한 값) → 지금 동작 그대로', () => {
+    for (const unknown of [null, 'not-a-time']) {
+      const l = ctx.intakeLabel(null, at(since - 60 * MIN), null, NOW, unknown);
+      assert.equal(l.state, 'unseen');
+      assert.match(l.text, /^아직 아무도 안 봄 · \d+분째$/);
+    }
+  });
+  it('🔴 intake 가 없으면 legacy 여도 작업 중 · 오케 확인을 내지 않는다', () => {
+    const l = ctx.intakeLabel(null, at(since - MIN), null, NOW, SINCE);
+    assert.doesNotMatch(l.text, /작업 중|오케 확인/);
+  });
+  it('묶음 줄 — 옛 것과 새 것이 섞이면 손이 가야 하는 새 것이 보인다 · 화면 번호 → 기록 경로도 같은 사다리', () => {
+    const { ctx: c } = load();
+    c.intakeTrack(['old'], {}, '2026-12-16T19:54:40.285Z');
+    c.intakeTrack(['old', 'new'], {}, '2026-12-16T19:54:40.285Z');
+    c.intakeTrack(['new'], {}, at(NOW - 10 * MIN));
+    assert.equal(c.intakeLabelOf('old', NOW).state, 'legacy');
+    assert.equal(c.intakeLabelOf('new', NOW).state, 'unseen');
+    assert.equal(c.intakeWorst([c.intakeLabelOf('old', NOW), c.intakeLabelOf('new', NOW)]).state, 'unseen');
   });
 });

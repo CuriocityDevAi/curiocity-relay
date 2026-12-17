@@ -433,10 +433,16 @@ test('[넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('Escape');
   await expect.poll(picked).toEqual([]);
-  // 다음 말풍선에는 새로 고른 것만 — 쓰다 만 글은 M3-1217-I(계획서 3-3 "Esc = 닫기 · 쓰던 글은 남음")부터 다시 열면 보이는 채로 남는다
+  // 다음 말풍선에는 새로 고른 것만 — 쓰다 만 글은 M3-1217-I(계획서 3-3 "Esc = 닫기 · 쓰던 글은 남음")부터 다시 열면 보이는 채로 남는다.
+  //   M0-1217-Z(백로그 7) 부터는 같은 단계 · 같은 대상 묶음일 때만 — 마지막 Esc 때 대상은 넓힌 것이라 좁은 대상으로 열면 빈 칸 · 넓히면 되살아난다.
   await target.click({ modifiers: ['Shift'] });
   await expect.poll(picked).toEqual(first);
+  await expect(page.locator('#draft-popover')).toHaveValue('');
+  await tid(page, 'bubble-wider').click();
+  await expect.poll(picked).toEqual(wide);
   await expect(page.locator('#draft-popover')).toHaveValue('버릴 글');
+  await tid(page, 'bubble-narrower').click();
+  await expect.poll(picked).toEqual(first);
   await page.locator('#draft-popover').fill('새 말풍선');
   await tid(page, 'bubble-popover-save').click();
   await expect.poll(async () => (await shellState(page, 'bubbles')).map((b) => [b.text, b.targets.length])).toEqual([['새 말풍선', 1]]);
