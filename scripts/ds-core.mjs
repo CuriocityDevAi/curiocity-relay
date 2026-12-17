@@ -4,7 +4,7 @@
 // CLI (ds.sh · ds-lib.sh 가 부른다):
 //   node ds-core.mjs idle --log <jsonl> --inbox <dir> --watch <json> --at <sec> --now <sec> --idle <sec> --warn <sec> [--peek]
 //        → "<none|warn|off> <마지막 사용 sec> <남은 sec>"   (--peek = 기억 파일을 쓰지 않음 · 경고도 소비하지 않음)
-//   node ds-core.mjs parse '<텔레그램 글>'            → on | off | status | help | none
+//   node ds-core.mjs parse '<텔레그램 글>'            → on | off | status | sync-on | sync-off | sync-status | help | none
 //   node ds-core.mjs allowed <user_id> <access.json>  → 종료코드 0(허용) · 1(아님)
 //   node ds-core.mjs notify '<글>'                    → peer-watch 의 sendTelegram 으로 1통
 import fs from 'node:fs';
@@ -84,6 +84,9 @@ export function parseCommand(text) {
   if (!m) return 'none';
   const arg = (m[1] ?? '').trim();
   if (!arg) return 'status';
+  // M2-1217-AL: 원장 자동 동기화 — 봇은 ds… 글을 모두 ds.sh tg 로 보낸다 · 'ds sync' 만 = 상태
+  const sync = /^sync(?:\s+(\S+))?$/.exec(arg);
+  if (sync) return ['on', 'off', 'status'].includes(sync[1] ?? 'status') ? `sync-${sync[1] ?? 'status'}` : 'help';
   return ['on', 'off', 'status'].includes(arg) ? arg : 'help';
 }
 
