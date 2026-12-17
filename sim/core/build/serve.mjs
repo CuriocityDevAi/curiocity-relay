@@ -1002,8 +1002,9 @@ async function handleRequest(req, res) {
         const laneIds = LANE_IDS;
         let allPushed = true;
         for (const b of newBubbles) {
+          const chain = bubbleChain(b.targets); // 한 번만 계산 (M1-1217-AC)
           const record = {
-            on_proposal: bubbleChain(b.targets).on_proposal, // 제안 위 말풍선이면 {bubble, n} · 맨 위 (M0-1217-RA)
+            on_proposal: chain.on_proposal, // 제안 위 말풍선이면 {bubble, n} · 맨 위 (M0-1217-RA)
             ...(b.channel_id ? { id: b.channel_id } : {}), // 이미 저장소에 있는 말풍선 = 새 판
             at: body.at ?? new Date().toISOString(),
             app: APP_ID,
@@ -1016,7 +1017,7 @@ async function handleRequest(req, res) {
             trace_id: null,
             text: b.text ?? '',
             screenshot: null,
-            chain_from_bubble_id: bubbleChain(b.targets).chain_from_bubble_id,
+            chain_from_bubble_id: chain.chain_from_bubble_id,
             ...bubbleIntent(b),
           };
           const files = attachmentFiles(b);
@@ -1210,11 +1211,12 @@ async function handleRequest(req, res) {
       };
       const photo = bubblePhoto(b.shot, body.shots_guarded === true);
       if (b.channel_id && b.sent) return { entry, photo };
+      const chain = bubbleChain(b.targets); // 한 번만 계산 (M1-1217-AC)
       const record = {
-        on_proposal: bubbleChain(b.targets).on_proposal, // 제안 위 말풍선이면 {bubble, n} · 맨 위 (M0-1217-RA)
+        on_proposal: chain.on_proposal, // 제안 위 말풍선이면 {bubble, n} · 맨 위 (M0-1217-RA)
         ...(b.channel_id ? { id: b.channel_id } : {}), // 보낸 뒤 고쳤거나 못 올린 말풍선 = 새 판
         at, app: APP_ID, screen: null, testid: b.targets ?? [], step_id: b.step != null ? String(b.step) : null, path_id: pathId,
-        version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: bubbleChain(b.targets).chain_from_bubble_id,
+        version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: chain.chain_from_bubble_id,
         kind, expected, want_proposal,
       };
       return { entry, record, photo, files: attachmentFiles(b) };
