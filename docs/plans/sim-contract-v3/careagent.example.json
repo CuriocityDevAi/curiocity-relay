@@ -1,0 +1,84 @@
+{
+  "$comment": "M2-1217-AF · CareAgent(WhatsApp 3자 상담) 견본. 채택 = 대화 레인 1개 + 참가자 3명(손님 · 에이전트 · 가게 직원) + 줄기 per_pair + views 로 한 사람 눈 보기. 가짜 WhatsApp 통로 = MSW(A2 · 앱 밖 세계만). 웹훅 · outbox = events 레인.",
+  "manifest": {
+    "contract": "sim-adapter/3",
+    "kind": "adapter",
+    "id": "careagent",
+    "title": "CareAgent · WhatsApp 상담 (설계심 어댑터 견본)",
+    "lanes": [
+      {
+        "id": "talk", "kind": "chat", "label": "WhatsApp 상담", "backend": "agent",
+        "chat": {
+          "participants": [
+            { "id": "customer", "role": "human_sim", "label": "손님", "side": "left", "address": "+62 000 0000 0001 (시험 번호)" },
+            { "id": "agent", "role": "app", "label": "상담 봇", "side": "right" },
+            { "id": "staff", "role": "human_sim", "label": "가게 직원", "side": "center", "address": "+62 000 0000 0002 (시험 번호)" }
+          ],
+          "channel": {
+            "kind": "fake_whatsapp", "fake": "wa-cloud",
+            "inbound": { "backend": "agent", "method": "POST", "path": "TODO(Kyu) — CareAgent WhatsApp 웹훅 경로" },
+            "outbound_match": ["graph.facebook.com/*/messages"],
+            "threads": "per_pair"
+          },
+          "bubble": { "shape": "whatsapp", "show_time": true, "show_status": true, "rich": ["text", "button", "list", "link_preview", "template"] },
+          "views": [{ "id": "as-customer", "as": "customer", "label": "손님 눈" }, { "id": "as-staff", "as": "staff", "label": "직원 눈" }]
+        },
+        "snapshot": { "format": "png+text", "last_n": 8, "mask": ["address"] }
+      },
+      {
+        "id": "hooks", "kind": "events", "label": "웹훅 · 링크 · 귀속 이벤트",
+        "events": {
+          "sources": [
+            { "name": "wa-in", "kind": "webhook_in", "backend": "agent", "callback": "wa-webhook" },
+            { "name": "wa-out", "kind": "webhook_out", "match": "graph.facebook.com" },
+            { "name": "link-issued", "kind": "outbox", "backend": "agent", "match": "link.issued.v1" },
+            { "name": "order-attributed", "kind": "queue", "backend": "agent", "match": "order.attributed_to_dialog.v1" },
+            { "name": "pickup-notice", "kind": "webhook_out", "match": "TODO(Kyu) — 픽업 완료 알림이 CareAgent 로 오는 길" }
+          ],
+          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이벤트" }, { "key": "dialog_id", "label": "대화" }, { "key": "summary", "label": "요약" }], "time": "sim_clock" }
+        },
+        "snapshot": { "format": "png+json", "last_n": 12 }
+      }
+    ],
+    "backends": [
+      { "name": "agent", "host_env": "SIM_CAREAGENT_HOST", "host_default": "127.0.0.1", "port_env": "SIM_CAREAGENT_PORT", "port_default": 8787, "replay_ports": [8788, 8789, 8790], "health": { "path": "TODO(Kyu) — 건강 확인 경로" } }
+    ],
+    "boot": {
+      "steps": [{
+        "name": "careagent", "backend": "agent", "ref_from": "agent",
+        "cmd": "pnpm --filter care-agent exec wrangler dev --local --port ${port} --persist-to ${run_dir}/wrangler",
+        "ready_signal": "Ready on",
+        "db": { "engine": "d1_local", "drop_on_teardown": true },
+        "env": { "WHATSAPP_API_BASE_URL": "TODO(Kyu) — 가짜 통로로 돌릴 환경 변수 이름(주입점 A2)" }
+      }],
+      "teardown": { "on": ["SIGINT", "SIGTERM", "EXIT"] },
+      "seed": { "cmd": "TODO(Kyu) — D1 시드(link_tokens 비움 · 시험 매장 1개)" }
+    },
+    "clock": { "adapter": "http", "backend": "agent", "api": { "advance": "TODO(Kyu) — Workers 시계 주입점 유무(대화 시간 초과 · 링크 만료 시험)", "reset": "TODO(Kyu)", "now": "TODO(Kyu)" } },
+    "observe": [{ "kind": "chat_channel", "lane": "talk" }, { "kind": "event_bus", "lane": "hooks" }],
+    "fakes": [
+      { "name": "wa-cloud", "kind": "msw", "intercepts": ["graph.facebook.com"], "inject": "env_base_url", "env": "TODO(Kyu)" },
+      { "name": "llm-intent", "kind": "msw", "intercepts": ["TODO(Kyu) — 의도 파악 LLM 호스트"], "inject": "env_base_url", "env": "TODO(Kyu)" }
+    ],
+    "build_sources": {
+      "agent": { "repo": "https://github.com/CuriocityDevAi/storeport.git", "local_mirror": "${HOME}/projects/storeport", "ref": "origin/main", "build_cwd": "apps/care-agent", "install_cmd": "pnpm install --frozen-lockfile", "build_cmd": "true", "output": "apps/care-agent", "export": "server", "sha_env": "SIM_CAREAGENT_SHA" }
+    },
+    "external_callbacks": [{ "name": "wa-webhook", "path": "TODO(Kyu)", "source": "가짜 WhatsApp(MSW) — 실 Meta 아님" }],
+    "flows": [{ "path": "flow/consult-to-link.yaml", "scope": "TODO(Kyu) — 인사 → 의도 → 링크 발급 → 주문 귀속 → 직원 넘김" }]
+  },
+  "config": {
+    "contract": "sim-config/3",
+    "id": "careagent",
+    "brand_title": "설계심 · CareAgent 상담",
+    "lanes": {
+      "talk": { "short_label": "상담", "frameDefault": { "w": 420, "h": 720 }, "min_width": 360 },
+      "hooks": { "short_label": "이벤트", "min_width": 320 }
+    },
+    "intake": { "default_app": "careagent" },
+    "private_inputs": { "slots": [{ "kind": "phone" }] },
+    "replay": {
+      "fixtures": { "test_customer": { "name": "Sim Guest", "wa_number": "+62 000 0000 0001 (시험 번호)" } },
+      "fill": [{ "slot": "phone", "known": { "fixture": "test_customer", "field": "wa_number" } }]
+    }
+  }
+}

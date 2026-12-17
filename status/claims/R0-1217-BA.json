@@ -1,0 +1,7 @@
+{
+  "id": "R0-1217-BA",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-17T15:47:49.025Z",
+  "note": "runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1217-BA-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1217-BA.log · report_src=isolated"
+}

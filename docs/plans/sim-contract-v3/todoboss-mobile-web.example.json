@@ -1,0 +1,48 @@
+{
+  "$comment": "M2-1217-AF · Todoboss 모바일 견본. Kyu 12-17 12:32 확정 조건: 웹으로도 내보낼 수 있는 스택(RN/Expo web export 등)이어야 설계심에서 띄운다 → web 레인 + 모바일 viewport. 순수 네이티브는 native 레인 자리만 예약(Maestro · 후순위 · 코어 미지원).",
+  "manifest": {
+    "contract": "sim-adapter/3",
+    "kind": "adapter",
+    "id": "todoboss-mobile-web",
+    "title": "Todoboss 모바일 (웹 내보내기 · 설계심 어댑터 견본)",
+    "lanes": [
+      {
+        "id": "mobile", "kind": "web", "label": "Todoboss 모바일(웹 내보내기)", "backend": "api",
+        "web": {
+          "url": "/mobile/",
+          "viewport": { "w": 390, "h": 844, "device": "mobile" },
+          "bridge": { "mode": "same_origin", "testid_attr": "data-testid" },
+          "source": { "build": "mobile", "mount_path": "/mobile/" }
+        },
+        "snapshot": { "format": "png" }
+      },
+      { "id": "mobile-native", "kind": "native", "label": "(예약) 순수 네이티브 — 후순위", "optional": true, "native": {} }
+    ],
+    "backends": [
+      { "name": "api", "shared_id": "todoboss-api", "host_env": "SIM_TODOBOSS_HOST", "host_default": "127.0.0.1", "port_env": "SIM_TODOBOSS_PORT", "port_default": 8301, "health": { "path": "TODO(Kyu)" }, "proxy_prefixes": ["/api"] }
+    ],
+    "boot": {
+      "steps": [{ "name": "todoboss", "backend": "api", "cmd": "TODO(Kyu) — todoboss-web-admin 과 같은 부트(구성에서 backend_from 으로 나눠 씀)", "ready_signal": "READY ${port} ", "ref_from": "mobile" }]
+    },
+    "bootstrap": {
+      "lanes": {
+        "mobile": { "storage": "localStorage", "prefix": "TODO(Kyu) — RN 웹 내보내기의 저장소 키 앞자리(AsyncStorage → localStorage)", "keys": { "token": { "from": "sidecar", "path": "mobile.token" } } }
+      }
+    },
+    "observe": [{ "kind": "http_proxy", "backend": "api" }, { "kind": "dom_testid", "lane": "mobile" }],
+    "build_sources": {
+      "mobile": { "repo": "TODO(Kyu) — Todoboss 모바일 리포", "ref": "origin/main", "install_cmd": "npm ci --no-audit --no-fund", "build_cmd": "npx expo export -p web", "output": "dist", "export": "expo_web", "dist_env": "SIM_TODOBOSS_MOBILE_DIST", "sha_env": "SIM_TODOBOSS_MOBILE_SHA" }
+    },
+    "external_callbacks": [],
+    "flows": [{ "path": "flow/field-tasks.yaml", "scope": "TODO(Kyu)" }]
+  },
+  "config": {
+    "contract": "sim-config/3",
+    "id": "todoboss-mobile-web",
+    "brand_title": "설계심 · Todoboss 모바일",
+    "lanes": {
+      "mobile": { "short_label": "모바일", "frameDefault": { "w": 390, "h": 760 }, "presets": [{ "name": "iPhone 14", "w": 390, "h": 844 }, { "name": "Android 중간", "w": 412, "h": 915 }], "min_width": 360 }
+    },
+    "intake": { "default_app": "todoboss-mobile-web" }
+  }
+}
