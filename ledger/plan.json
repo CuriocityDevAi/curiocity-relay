@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T11:09:00+07:00",
+  "updated_at": "2026-12-17T11:30:00+07:00",
   "basis": {
-    "text": "12-17 11:09 WIB 틱 — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 04:08Z). 착지 2: M1-1217-Q(relay #324 APPROVE blocker 0 nit 3) → relay #324 머지(squash a530556) · M3-1217-J(storeport #606 CHANGES 1번째 · blocker 1 = 새 파일 2개 기능 지도 미등록으로 feature-map-check 빨강 · 설치 고침 자체는 실측으로 맞음) → M1-1217-R 고침(만든 허브 M1 · workspace-root 노드 2줄만 · M0-1217-J 가 같은 파일 다른 노드 1줄). M3 빈 자리 → M3-1217-K(품질 바탕 · #324 nit 1~3 + sim-unit-floor 335→337). 개발 서버 배포: storeport main 65434d9(#602) commerce-core Railway 상태 success 03:51:42Z → 손님 화면 1 · #600 QR 포인트 실기 지금 가능. 진행 중: M0-1217-J · M2-1217-AB(relay #325 리뷰) · R0-1217-AD(storeport #607 리뷰) — 03:53Z 시작 · 상한 04:53Z. 보류: #316(Kyu (가)/(나) 대기) · 손님 화면 1 후속(J 뒤).",
+    "text": "12-17 11:30 WIB 틱 — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 04:30Z). 착지 4: R0-1217-AD(storeport #607 APPROVE blocker 0 nit 2) → heavy-mac-pos 초록(04:33Z) 확인 뒤 **storeport #607 머지**(squash 131dd71 · 환불 미리보기 = 실제 회수) → 개발 서버 commerce-core Railway success 04:37:14Z → kyu_todo 환불 미리보기 실기 · M2-1217-AB(relay #325 APPROVE blocker 0 nit 5) → **relay #325 머지**(squash accc13c · 설계심 2단계 B) → kyu_todo 설계심 항목에 팝업 · [새 길 시작] 확인 덧붙임 · M3-1217-K → relay **#326** → **R0-1217-AE** 리뷰 · M1-1217-R(#606 고침 · head 016da34 · feature-map-check 초록) → **R0-1217-AF** 재리뷰(R0 큐 AE 뒤 · 쉬는 비-M1 허브 없음). 빈 자리: M3 → **M3-1217-L**(storeport #603 시험 경계값 · 재시도 · R0-1217-Z nit 1) · M1 → **M1-1217-S**(#607 리뷰 nit 1·2 · 회수 조회 실패 · 같은 ref 재시도) · M2 → **M2-1217-AC**(#325 리뷰 nit 1·2·3). 진행 중: M0-1217-J(03:53Z~ · 상한 04:53Z). 보류: #316(Kyu (가)/(나) 대기) · 손님 화면 1 후속(J 뒤) · 설계심 일감 C(Kyu 2단계 B 실기 뒤).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T11:09:00+07:00"
+    "at": "2026-12-17T11:30:00+07:00"
   },
   "held": [
     {
@@ -133,22 +133,22 @@
       "title": "경로 목록에서 따로 올라간 정답지가 원래 것과 구분되게(번호 끝만 다름)",
       "hub": "m0",
       "order": 2,
-      "waiting_for": "relay #324 머지됨(12-17 11:09 WIB · squash a530556 · M1-1217-Q APPROVE blocker 0 nit 3 · head 1625b0e 일치 · clean · CI 3/3) → Kyu 실기(설계심 재기동 뒤 · kyu_todo 설계심 사이드바 항목에 합침) · nit 1~3 + 바닥값 = M3-1217-K(11:09 발부)",
+      "waiting_for": "relay #324 머지됨(a530556) → Kyu 실기(kyu_todo 설계심 항목에 합침) · nit 1~3 + 바닥값 = M3-1217-K 착지(04:25Z · relay **#326** head e4b5d8a · CI 3/3 · 바닥 341) → **R0-1217-AE** 리뷰(11:30 발부) → 머지",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M3-1217-K · Kyu 실기",
+      "after": "R0-1217-AE",
       "origin": "oke"
     },
     {
       "title": "설계심 2단계 화면(일감 A~G · 계획서 docs/plans/sim-stage2-plan-20261217.md · Kyu 승인 \"권고대로\")",
       "hub": "m3",
       "order": 1,
-      "waiting_for": "일감 A = relay #322 머지(09:47 · 9e24dc5) · Kyu 사이드바 실기 kyu_todo → 일감 B = M3-1217-I · 60분 상한에 끊김(03:49Z · blocked oke) 이지만 relay **#325** 는 본문까지 완성(head a3b226b · 새 e2e 5/5 ×3 · 기존 시험 기대 3곳 고침 · 선택지 7개) → **M2-1217-AB** 리뷰(10:50 발부 · M3 아닌 M2 · PR 본문이 리포트 역할) → 머지 → Kyu 팝업 · 새 길 시작 실기 → 일감 C~",
+      "waiting_for": "일감 A = relay #322 머지(09:47 · 9e24dc5) · 일감 B = relay **#325 머지됨**(11:38 WIB · squash accc13c · M2-1217-AB APPROVE blocker 0 nit 5 · head a3b226b 일치 · clean · CI 3/3) → Kyu 팝업 · [새 길 시작] 실기(kyu_todo 설계심 항목에 합침) · nit 1·2·3 = **M2-1217-AC**(11:30 발부) · nit 4 · 5(팝업 자리 · Esc 뒤 글)는 Kyu 실기 뒤 → 일감 C~",
       "req_ids": [],
       "kyu_quote": "이 박스는 없에줬으면해. 그래야 공간 낭비를 안하거든.",
       "wait_kind": "task",
-      "after": "M2-1217-AB",
+      "after": "Kyu 2단계 B 실기 · M2-1217-AC",
       "origin": "kyu"
     },
     {
@@ -177,22 +177,22 @@
       "title": "적립 회수 후속(R0-1217-V nit) — 현금을 덜 돌려준 환불(NET) 회수 도중 죽으면 다음 회수가 그만큼 더 걷음(예 59) · 미리보기가 priorRecoverWrites 를 안 씀",
       "hub": "m2",
       "order": 5,
-      "waiting_for": "① = storeport #605 머지(10:10 · 1abf75d). ② = M2-1217-AA 착지(03:39Z · storeport **#607** head 7fda483 · 미리보기 640 → 320 = 실제 · NET 도중 죽음 319 → 160 · 평소 260/160 그대로 · 망가뜨리기 잡음 · heavy-mac-cd · heavy-mac-pos 진행 중) → **R0-1217-AD** 리뷰(10:50 발부 · M2 아닌 R0 · 우선) → 머지 → Kyu 알림(개발 서버만 · 실제 손님 피해 없음)",
+      "waiting_for": "① = storeport #605 머지(10:10 · 1abf75d). ② = storeport **#607 머지됨**(11:33 WIB · squash 131dd71 · R0-1217-AD APPROVE blocker 0 nit 2 · head 7fda483 일치 · clean · heavy-mac-pos 초록) · 개발 서버 commerce-core Railway success 04:37:14Z → Kyu 환불 미리보기 실기(kyu_todo · 평소 NET 환불 숫자 확인만 · 도중 죽음 경우는 시험으로 판정) · nit 1·2 = **M1-1217-S**(11:30 발부)",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "R0-1217-AD",
+      "after": "M1-1217-S · Kyu 실기",
       "origin": "review"
     },
     {
       "title": "storeport 새 워크트리에서 anchor typecheck 146건 헛빨강(숨은 hoist @types/react 19) 고정",
       "hub": "m1",
       "order": 5,
-      "waiting_for": "M3-1217-J = storeport #606 CHANGES 1번째(11:03 · blocker 1: 새 파일 .npmrc · scripts/react-types-hoist.test.mjs 를 docs/feature-map.yaml 에 안 적어 CI feature-map-check 빨강 · 설치 고침은 새 설치 2회 · Railway 흉내 모두 0) → **M1-1217-R** 고침(11:09 발부 · 같은 PR · workspace-root 노드 2줄만 · main 에 맞추기) → 재리뷰(M1 아닌 허브) → 머지. nit 1(새 시험 CI 묶기) · 3(cd-builder Docker .npmrc) · 5(precheck 가 feature-map-check 안 돌림)은 이연",
+      "waiting_for": "M1-1217-R 착지(04:37Z · storeport #606 head 016da34 · feature-map-check 초록 · workspace-root 노드 2줄 · heavy-cloud 진행 중) → **R0-1217-AF** 재리뷰(11:30 발부 · R0 큐 AE 뒤 · 쉬는 비-M1 허브 없음) → 머지. nit 1(새 시험 CI 묶기) · 3(cd-builder Docker .npmrc) · 5(precheck 가 feature-map-check 안 돌림)은 이연",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M1-1217-R",
+      "after": "R0-1217-AF",
       "origin": "review"
     },
     {
@@ -205,9 +205,60 @@
       "wait_kind": "task",
       "after": "M0-1217-J",
       "origin": "review"
+    },
+    {
+      "title": "storeport #603 시험 빈틈(R0-1217-Z nit 1) — 복원 장바구니 경계값(100% · 고정 금액 · 합계 0) · SDK 재시도 경로를 시험 파일에 고정",
+      "hub": "m3",
+      "order": 5,
+      "waiting_for": "**M3-1217-L** 발부(11:30 · 품질 바탕 · 시험 파일 한 개만) → PR → 리뷰(M3 아닌 허브) → 머지",
+      "req_ids": [],
+      "kyu_quote": "",
+      "wait_kind": "task",
+      "after": "M3-1217-L",
+      "origin": "review"
     }
   ],
   "changes": [
+    {
+      "at": "2026-12-17T11:30:00+07:00",
+      "hub": "oke",
+      "item": "storeport #607 머지(squash 131dd71 · R0-1217-AD APPROVE blocker 0 nit 2 · head 7fda483 일치 · clean · heavy-mac-pos 초록 04:33Z) — 환불 미리보기 = 실제 회수 · 개발 서버 commerce-core Railway success 04:37:14Z → Kyu 환불 미리보기 실기 등록",
+      "from": "리뷰",
+      "to": "머지됨",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T11:30:00+07:00",
+      "hub": "oke",
+      "item": "relay #325 머지(squash accc13c · M2-1217-AB APPROVE blocker 0 nit 5 · head a3b226b 일치 · clean · CI 3/3) — 설계심 2단계 B(말풍선 떠 있는 창 · 승인 뒤 [새 길 시작]) · Kyu 실기는 설계심 항목에 합침",
+      "from": "리뷰",
+      "to": "머지됨",
+      "kind": "up",
+      "kyu_quote": "이 박스는 없에줬으면해. 그래야 공간 낭비를 안하거든.",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T11:30:00+07:00",
+      "hub": "r0",
+      "item": "착지 M3-1217-K(relay #326) → R0-1217-AE 리뷰 · M1-1217-R(storeport #606 고침) → R0-1217-AF 재리뷰(R0 큐 AE 뒤 · 쉬는 비-M1 허브 없음)",
+      "from": "착지",
+      "to": "리뷰 발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T11:30:00+07:00",
+      "hub": "oke",
+      "item": "빈 허브 품질 바탕 3: M3-1217-L(storeport #603 시험 빈틈 · R0-1217-Z nit 1) · M1-1217-S(#607 리뷰 nit 1·2) · M2-1217-AC(#325 리뷰 nit 1·2·3)",
+      "from": "빈 허브",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
     {
       "at": "2026-12-17T11:09:00+07:00",
       "hub": "oke",
@@ -1808,10 +1859,19 @@
     },
     {
       "kind": "실기",
-      "title": "설계심 왼쪽 사이드바 · 오른쪽 말풍선 안내 칸 없어짐 + 경로 목록 '따로 올라감' 표시(relay #322 · #324 머지 · 지금 가능)",
-      "what": "Kyu 가 '화면 우측에 \"말풍선 달기 …\" 이 박스는 없에줬으면해' 라고 한 것의 첫 단계다. 설계심(POS 화면과 손님 화면을 나란히 띄워 길을 걸어 보고 말풍선을 다는 Air 의 도구) 오른쪽의 안내 칸을 없애고, 경로 목록 · 보낸 말풍선을 왼쪽 접히는 사이드바로 옮겼다. 상시 설계심이 새 코드로 다시 켜져야 보인다 · 함께 확인(relay #324 · 11:09 머지): 경로 목록의 정답지 탭에서, 조건이 달라 따로 올라간 정답지 줄에 '따로 올라감 · <무엇>: <값>'(예: 따로 올라감 · 손님: 다시 온 손님)이 보여 원래 것과 구분된다",
-      "status": "지금 가능(설계심 재기동 뒤)",
-      "how": "① 텔레그램에서 ds off 보내기 → 꺼졌다는 답 뒤 ds on 보내기 → '떴음' 답이 오면 ② 노트북 브라우저에서 https://air-m1.taild09147.ts.net/ 열기 ③ 왼쪽 위 단추(≡)를 눌러 사이드바가 열리고 닫히는지 · 닫으면 두 화면이 넓어지는지 ④ 화면 오른쪽에 '말풍선 달기 · Shift + 클릭하면 여기에 적을 수 있어요' 칸이 없는지 ⑤ 사이드바 안에 경로 목록이 있는지(머리줄에 경로 목록 단추가 따로 없음). 정상 = ③~⑤ 그대로 · 비정상 = 오른쪽 칸이 남아 있거나 · 사이드바가 안 열리거나 · 가로 스크롤이 생김 → 어느 단계에서 어떻게 보였는지 오케에게. (말풍선을 쓸 때 오른쪽 입력 칸이 잠깐 열리는 것은 다음 일감 B 에서 떠 있는 창으로 바뀐다) ⑥ (#324) 사이드바 경로 목록 → 정답지 탭 → 이름이 같고 번호 끝만 다른 줄이 있으면 그 줄 밑에 '따로 올라감 · 무엇: 값' 글이 보이면 정상 · 그런 줄이 없으면 확인할 것 없음(정상) · 글 없이 똑같은 두 줄로만 보이면 비정상",
+      "title": "환불 미리보기 금액과 실제로 돌려주는 돈이 같은지(storeport #607 · 지금 가능)",
+      "what": "storeport #607 머지됨(12-17 11:33 WIB · 131dd71). 손님이 포인트를 받은 주문을 환불할 때, 그 포인트를 이미 써 버려서 다 거둘 수 없으면 POS 가 못 거둔 만큼을 현금에서 빼고 돌려준다(NET 환불). 환불 전에 'Refund preview' 표가 '원래 결제 · 못 거둔 포인트 · 돌려줄 금액'을 보여 준다. 고친 것: 회수 도중 서버가 죽어 기록만 사라진 드문 경우, 미리보기는 640 을 빼라고 하는데 실제로는 320 만 거둬 손님이 현금 320 을 덜 받던 문제(개발 서버에서만 · 실제 손님 피해 없음). 그 '도중 죽음' 경우는 손으로 만들 수 없어 자동 시험으로 판정했고(미리보기 = 실제 = 320), 이 실기는 평소 NET 환불에서 미리보기 숫자와 실제 돌려준 돈이 같은지 — 고치면서 평소 동작이 안 바뀌었는지 — 만 본다. 만든 허브 · 리뷰는 '서버 내부 고침이라 실기 없음'이라 했으니 급하지 않다",
+      "status": "지금 가능 — 개발 서버 배포 확인(storeport main 131dd71 · commerce-core Railway success 12-17 11:37 WIB) · 급하지 않음",
+      "how": "POS iPad(개발 서버에 붙은 MEROS POS)에서: ① 손님 전화번호를 붙여 현금으로 주문 A 를 결제한다(포인트가 쌓이는 금액 · 예 32,000) ② 같은 손님으로 주문 B 를 만들고 결제 화면 'Points balance' 아래에서 쌓인 포인트를 써서 결제한다 — 포인트 사용 칸에 금액을 넣을 수 없으면 이 실기는 지금 할 수 없음 → 오케에게 '포인트 사용 칸 없음' 한마디 ③ 주문 목록(Orders)에서 주문 A 를 열고 Refund → 매니저 PIN → 'Refund preview' 표가 뜬다: 'Original payment' · 'Unrecovered points −X'(빨간 글) · 'Refund amount' ④ Refund amount 숫자를 적어 두고 Confirm → 'Refund complete' 화면 · 안내의 돌려줄 현금이 ③ 의 Refund amount 와 같으면 정상 · 다르면 비정상 ⑤ (Admin 을 열 수 있으면) 그 손님의 포인트가 음수로 크게 빠지지 않았는지. 'Refund preview' 표가 아예 안 뜨고 바로 환불되면 = 포인트를 다 거둘 수 있었다는 뜻(정상 · ② 에서 포인트를 더 써야 표가 뜸). 비정상이면 ③ 의 세 숫자와 ④ 의 숫자를 오케에게",
+      "req_ids": [],
+      "kyu_quote": ""
+    },
+    {
+      "kind": "실기",
+      "title": "설계심 왼쪽 사이드바 · 말풍선 입력 떠 있는 창 · 승인 뒤 [새 길 시작] + 경로 목록 '따로 올라감' 표시(relay #322 · #324 · #325 머지 · 지금 가능)",
+      "what": "Kyu 가 '화면 우측에 \"말풍선 달기 …\" 이 박스는 없에줬으면해' 라고 한 것의 첫 단계다. 설계심(POS 화면과 손님 화면을 나란히 띄워 길을 걸어 보고 말풍선을 다는 Air 의 도구) 오른쪽의 안내 칸을 없애고, 경로 목록 · 보낸 말풍선을 왼쪽 접히는 사이드바로 옮겼다. 상시 설계심이 새 코드로 다시 켜져야 보인다 · 함께 확인(relay #324 · 11:09 머지): 경로 목록의 정답지 탭에서, 조건이 달라 따로 올라간 정답지 줄에 '따로 올라감 · <무엇>: <값>'(예: 따로 올라감 · 손님: 다시 온 손님)이 보여 원래 것과 구분된다 · 함께 확인(relay #325 · 11:38 머지 · 설계심 2단계 B): 화면에서 Shift+클릭으로 말풍선을 달 때 입력 칸이 오른쪽에 열리며 화면을 밀던 것을, 고른 대상 바로 옆에 떠 있는 작은 창으로 바꿨다. 또 길을 승인한 뒤의 [버리기] 단추는 이름이 [새 길 시작]으로 바뀌었다 — 누르면 앱 화면만 처음으로 돌아가고 승인한 길은 경로 목록에 그대로 남는다(승인 전 · 기록 중의 [버리기]는 예전 그대로).",
+      "status": "지금 가능(설계심 재기동 뒤 · Air 에서 git pull 같은 손작업은 필요 없음 — Air 설계심이 10분마다 relay main 을 스스로 받아 새 코드로 다시 띄우고, 아래 ① 의 ds off → ds on 을 하면 그 자리에서 최신 main 으로 뜬다)",
+      "how": "① 텔레그램에서 ds off 보내기 → 꺼졌다는 답 뒤 ds on 보내기 → '떴음' 답이 오면 ② 노트북 브라우저에서 https://air-m1.taild09147.ts.net/ 열기 ③ 왼쪽 위 단추(≡)를 눌러 사이드바가 열리고 닫히는지 · 닫으면 두 화면이 넓어지는지 ④ 화면 오른쪽에 '말풍선 달기 · Shift + 클릭하면 여기에 적을 수 있어요' 칸이 없는지 ⑤ 사이드바 안에 경로 목록이 있는지(머리줄에 경로 목록 단추가 따로 없음). 정상 = ③~⑤ 그대로 · 비정상 = 오른쪽 칸이 남아 있거나 · 사이드바가 안 열리거나 · 가로 스크롤이 생김 → 어느 단계에서 어떻게 보였는지 오케에게. (말풍선을 쓸 때 오른쪽 입력 칸이 잠깐 열리는 것은 다음 일감 B 에서 떠 있는 창으로 바뀐다) ⑥ (#324) 사이드바 경로 목록 → 정답지 탭 → 이름이 같고 번호 끝만 다른 줄이 있으면 그 줄 밑에 '따로 올라감 · 무엇: 값' 글이 보이면 정상 · 그런 줄이 없으면 확인할 것 없음(정상) · 글 없이 똑같은 두 줄로만 보이면 비정상 ⑦ (#325 · 2단계 B) 같은 화면에서 POS 또는 손님 화면의 단추 하나를 Shift 를 누른 채 클릭한다 → 말풍선 입력 칸이 그 단추 바로 옆에 작은 떠 있는 창으로 뜨고, 두 앱 화면의 크기 · 자리가 그대로면 정상 · 오른쪽에 칸이 열리며 화면이 옆으로 밀리거나 좁아지면 비정상. 창 밖을 누르거나 Esc 로 닫아도 화면이 움직이지 않으면 정상 ⑧ 길을 하나 걸어 승인한다(머리줄의 승인 단추) → 승인 뒤 단추 이름이 [새 길 시작]이면 정상([버리기]로 남아 있으면 비정상) → [새 길 시작]을 누르면 두 앱 화면이 처음 화면으로 돌아가고, 사이드바 경로 목록에 방금 승인한 길이 남아 있으면 정상(목록에서 사라지면 비정상). 참고: 승인 직후 잠깐 경로 목록 수가 0 으로 보일 수 있다(알려진 작은 고장 · M2-1217-AC 가 고치는 중) — 몇 초 뒤 맞는 수가 보이면 이번엔 정상.",
       "req_ids": [],
       "kyu_quote": "이 박스는 없에줬으면해. 그래야 공간 낭비를 안하거든."
     },
