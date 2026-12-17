@@ -2,6 +2,7 @@
 // 실행: node --test sim/core/store/__tests__/library-apart.test.mjs
 import { before, after, it } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,14 +65,49 @@ it('nit 2: 빈 값 차이도 버리지 않고 "(빈 값)" — 그 하나뿐이�
   assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값:  · 손님: 다시' }).diffs, ['3단계에 친 값: (빈 값)', '손님: 다시']);
 });
 
-it('차이의 이름표는 promote.mjs 가 쓰는 <무엇> 과 같다 (어긋나면 표시가 빠진다)', () => {
-  const src = fs.readFileSync(new URL('../promote.mjs', import.meta.url), 'utf8');
-  const written = new Set([
-    ...[...src.matchAll(/what: '([^']+)'/g)].map((m) => m[1]),
-    ...[...src.matchAll(/what: `\$\{s\.n\}([^`]+)`/g)].map((m) => 'N' + m[1]),
-    ...Object.values(JSON.parse(/const START = (\{[^}]+\})/.exec(src)[1].replace(/(\w+):/g, '"$1":').replace(/'/g, '"'))),
+// M0-1217-O — #326 리뷰 nit 2: 이름표는 condition-labels.mjs 한 곳. 글 모양(정규식) 대신 promote.mjs 의 실제 조건 목록으로 대조한다.
+const ALL = { // 모든 종류의 조건이 한 번씩 나오는 길
+  replay: { customer: { state: 'first_visit' }, start: { region: 'R', currency: 'idr', register: 'open', login: { till: 'signed_in' } }, seed: { dev_db_copy: true } },
+  steps: [{ n: 1, kind: 'click' }, { n: 2, kind: 'input', value: 'a · b: c' }, { n: 3, kind: 'input', private: true, value: 'x' }, { n: 4, kind: 'input', value: '   ' }, { n: 5, pick: true, label: 'Budi' }],
+};
+it('nit 2: promote.mjs 가 실제로 쓰는 모든 <무엇> 이 apartOf 의 새 차이 시작으로 잡힌다 (이름표를 하나 더해도 여기서 잡힌다)', async () => {
+  const { conditionsOf } = await import('../promote.mjs');
+  const { WHAT } = await import('../condition-labels.mjs');
+  const made = [...conditionsOf(ALL.replay, ALL.steps), { what: WHAT.old, is: '적혀 있음' }]; // WHAT.old 는 placeFor 가 옛 기록과 견줄 때만 쓴다
+  assert.equal(new Set(made.map((c) => c.what.replace(/^\d+/, 'N'))).size, lib.APART_WHAT.length, '종류 수가 목록과 같다');
+  for (const c of made) {
+    // 앞 차이의 값 뒤에 붙어 하나로 읽히면 표시가 빠진 것이다
+    const got = lib.apartOf({ id: 'w1-c0123abcd', name: `n · 손님: 앞 · ${c.what}: v` });
+    assert.deepEqual(got?.diffs, ['손님: 앞', `${c.what}: v`], c.what);
+  }
+});
+
+it('nit 2: 이름표를 한 곳으로 옮겨도 정답지 이름 · 지문은 한 글자도 안 바뀐다', async () => {
+  const { conditionsOf } = await import('../promote.mjs');
+  const fp = (cs) => crypto.createHash('sha256').update(JSON.stringify(cs.map((c) => [c.key, c.is]))).digest('hex').slice(0, 8);
+  // 옮기기 전 코드(cd82ba6)로 잰 값
+  const all = conditionsOf(ALL.replay, ALL.steps);
+  assert.deepEqual(all.map((c) => [c.key, c.what, c.is]), [
+    ['guest', '손님', '처음 온 손님'], ['region', '지역', 'R'], ['currency', '통화', 'idr'], ['register', '계산대', 'open'], ['login', '로그인', 'till signed_in'],
+    ['db', '데이터', '개발 DB 복사본'], ['typed2', '2단계에 친 값', 'a · b: c'], ['typed3', '3단계에 친 값', '가린 값'], ['typed4', '4단계에 친 값', '   '], ['pick5', '5단계에서 고른 손님', 'Budi'],
   ]);
-  assert.deepEqual([...written].sort(), [...lib.APART_WHAT].sort());
+  assert.equal(fp(all), '76d827fd');
+  assert.deepEqual(conditionsOf(undefined, []).map((c) => c.is), ['모름', '모름', '모름', '모름', '모름', '모름']);
+  // 실제로 올라간 정답지 29148e290b-c8ba219db (promote-apart e2e 의 다시 온 손님) 의 지문
+  const EX = new URL('../../../../scripts/__tests__/sim-flow2-fail-case/examples/fails/FC-example-qris/', import.meta.url);
+  const c = JSON.parse(fs.readFileSync(new URL('case.json', EX), 'utf8'));
+  const steps = fs.readFileSync(new URL('trace.jsonl', EX), 'utf8').trim().split('\n').slice(0, 17).map((l) => JSON.parse(l))
+    .map((s) => (s.n === 17 ? { ...s, wait_for: [{ app: 'cd', testid: 'confirm-panel' }] } : s)).map((s) => (s.testid ? { ...s, name: s.name ?? s.label ?? null, label: null } : s));
+  assert.equal(fp(conditionsOf({ ...c.replay, customer: { state: 'returning', by: 'screen' } }, steps)), '8ba219db');
+});
+
+// M0-1217-O — #326 리뷰 nit 3
+it('nit 3: 공백만 친 값은 "(빈 값)" 과 다르게 "(공백만 N칸)" 으로 보인다', () => {
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값:    ' }).diffs, ['3단계에 친 값: (공백만 3칸)']);
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값:  ' }).diffs, [`3단계에 친 값: ${lib.SPACES_VALUE(1)}`]);
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값:    · 손님: 다시' }).diffs, ['3단계에 친 값: (공백만 2칸)', '손님: 다시']);
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값: ' }).diffs, ['3단계에 친 값: (빈 값)'], '빈 값은 그대로');
+  assert.notEqual(lib.SPACES_VALUE(1), lib.EMPTY_VALUE);
 });
 
 it('nit 3: 원래 정답지를 지운 뒤에도 따로 올라간 줄은 오류 없이 차이를 보인다 · 원래 줄의 same_order 는 없다', () => {

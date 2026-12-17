@@ -114,6 +114,42 @@ test('단 말풍선은 두 화면 아래 접히는 줄 "말풍선 N개" · 열�
   expect(await page.evaluate(() => localStorage.getItem('sim.bubbleList.open'))).toBe('1');
 });
 
+// M2-1217-AC (#325 리뷰 nit 3): 새로 달 때 펼쳐 보이는 것은 이번 화면에서만 — 사용자가 접어 둔 선택은 저장으로 덮지 않는다.
+test('접어 둔 말풍선 줄: 새 말풍선을 달면 펼쳐 보이지만 저장된 접힘은 그대로 · 새로고침 뒤 접힘', async ({ page }) => {
+  const add = async (text) => {
+    await card().click({ modifiers: ['Shift'] });
+    await page.locator('#draft-popover').fill(text);
+    await tid(page, 'bubble-popover-save').click();
+    await expect(popover(page)).toHaveCount(0);
+  };
+  await card().click();
+  await page.waitForTimeout(900);
+  await add('첫 말풍선');
+  const fold = tid(page, 'bubble-list');
+  await expect(fold).toHaveAttribute('open', '');
+  await tid(page, 'bubble-list-toggle').click(); // 사용자가 접는다
+  await expect(fold).not.toHaveAttribute('open', '');
+  expect(await page.evaluate(() => localStorage.getItem('sim.bubbleList.open'))).toBe('0');
+
+  await add('둘째 말풍선');
+  await expect(tid(page, 'bubble-list-toggle')).toHaveText('말풍선 2개');
+  await expect(fold, '방금 달면 펼쳐 보인다').toHaveAttribute('open', '');
+  expect(await page.evaluate(() => localStorage.getItem('sim.bubbleList.open')), '접어 둔 선택을 덮지 않는다').toBe('0');
+
+  await page.reload();
+  pos = page.frameLocator('#frame-pos');
+  await card().waitFor({ timeout: 45_000 });
+  await expect(tid(page, 'bubble-list-toggle')).toHaveText('말풍선 2개');
+  await expect(tid(page, 'bubble-list'), '새로고침 뒤 사용자가 고른 접힘').not.toHaveAttribute('open', '');
+  // 펼쳐 보인 채에서 한 번 누르면 접힌다 (보이는 대로 뒤집는다)
+  await page.evaluate(() => localStorage.setItem('sim.bubbleList.open', '0'));
+  await add('셋째 말풍선');
+  await expect(tid(page, 'bubble-list')).toHaveAttribute('open', '');
+  await tid(page, 'bubble-list-toggle').click();
+  await expect(tid(page, 'bubble-list')).not.toHaveAttribute('open', '');
+  expect(await page.evaluate(() => localStorage.getItem('sim.bubbleList.open'))).toBe('0');
+});
+
 test('승인 전 · 기록 중은 [버리기] · 승인 뒤는 [새 길 시작] (화면만 처음으로)', async ({ page }) => {
   test.setTimeout(150_000);
   const end = (page) => page.locator('.end-btn:visible');
@@ -130,6 +166,10 @@ test('승인 전 · 기록 중은 [버리기] · 승인 뒤는 [새 길 시작] 
   await tid(page, 'ap-approve').click();
   expect((await (await saved).json()).ok).toBe(true);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
+  // M2-1217-AC (#325 리뷰 nit 1): 승인 직후 사이드바 경로 목록이 바로 "통과 확정 1" — 30초 받기를 기다리지 않는다.
+  // 단추 설명이 "승인한 길은 남아요" 인데 경로 목록이 0 이면 헷갈린다. 30초보다 훨씬 짧게(5초) 본다.
+  await expect(tid(page, 'sb-path-count', 'approved'), '승인 직후 사이드바 경로 수').toHaveText(/통과 확정 1/, { timeout: 5_000 });
+  await expect(tid(page, 'sidebar-section', 'paths').locator('.sbar-n')).toHaveText('1', { timeout: 5_000 });
   await expect(end(page)).toHaveText(['통과로 종료', '실패로 종료', '새 길 시작']);
   const fresh = tid(page, 'new-path');
   await expect(fresh).toBeEnabled();

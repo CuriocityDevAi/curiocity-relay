@@ -143,6 +143,22 @@ function renderSidebarInto(slot) {
   body.scrollTop = scroll;
   root.classList.toggle('sbar-closed', !sbOpen);
   watchFramesWidth();
+  reloadPathsWhenDecided();
+}
+
+// 길을 마친 순간(승인 · 실패 저장 · 버리기 — 셸이 pathEnded 를 true 에서 false 로 내린다) 경로 목록을 바로 다시 읽는다 (M2-1217-AC · #325 리뷰 nit 1).
+// 예전에는 처음 한 번과 30초 받기(ui.js checkUpdates)에만 읽어서, 승인 직후 [새 길 시작] 설명이 "승인한 길은 남아요" 인데
+// 사이드바는 최대 30초 동안 옛 수(처음이면 경로 목록 0)를 보였다. 다시 읽는 것은 GET 두 번뿐이라 버리기 때도 그냥 읽는다.
+let sbSeenEnded = false;
+function reloadPathsWhenDecided() {
+  const ended = typeof state !== 'undefined' && !!state?.pathEnded;
+  const decided = sbSeenEnded && !ended;
+  sbSeenEnded = ended;
+  if (!decided) return;
+  loadSidebar().then((changed) => {
+    // 다시 그리면 쓰던 칸의 글자 조합이 끊긴다 — 그때는 다음 그리기 때 새 수가 보인다 (checkUpdates 와 같은 규칙).
+    if (changed && !['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)) render();
+  }).catch((e) => console.error('[shell] sidebar 다시 읽기 실패', e));
 }
 
 // 두 앱 화면 칸(.frames) 폭이 창 크기와 상관없이 바뀔 때(사이드바 열고 닫기 · 말풍선 칸이 나타나고 사라짐 —
