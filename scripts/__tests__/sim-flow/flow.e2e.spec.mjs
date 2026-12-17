@@ -308,7 +308,11 @@ async function expectBlocked(page) {
   const before = await walkNow(page);
   await expectMuted(page);
   await expect(passButton(page)).toBeDisabled();
-  await passButton(page).click({ force: true });
+  // M3-1217-P · 흔들림 1/9: 단계 값이 들어올 때마다 타임라인을 통째로 새로 그린다(app.js renderTimelineOnly).
+  //   force 클릭 도중 버튼이 바뀌면 Playwright 가 "Element is not visible" 로 바로 멈춘다(force 는 다시 안 해 봄).
+  //   다시 해 보는 범위는 이 클릭 한 줄뿐 — 요청 수 · 경로 상태 기준(posts · before)은 위에서 한 번만 잡고
+  //   아래에서 한 번만 비교하므로, 클릭이 딱 한 번이라도 막힘을 뚫으면 빨강이다.
+  await expect(() => passButton(page).click({ force: true, timeout: 2_000 })).toPass({ timeout: 10_000 });
   await passButton(page).evaluate((el) => { el.focus(); el.click(); });
   await page.keyboard.press('Enter');
   await page.evaluate(() => document.activeElement?.blur());
@@ -365,10 +369,7 @@ test('⌘A 로 승인을 걸어 둔 뒤 틀림을 달면 대기가 풀린다', a
   expect(await shellState(page, 'armed')).toBe('approve');
   await addBubble(page, { text: '늦게 발견', on: detail() });
   expect(await shellState(page, 'armed')).toBeNull();
-  // M3-1217-O · 흔들림 1/9: 단계 값이 들어올 때마다 타임라인을 통째로 새로 그린다(app.js renderTimelineOnly).
-  //   force 클릭 도중 버튼이 바뀌면 Playwright 가 "Element is not visible" 로 바로 멈춘다(force 는 다시 안 해 봄).
-  //   막힘 확인은 몇 번 해도 같으니 새로 그려진 버튼으로 다시 확인한다 — 진짜로 안 막히면 매번 빨강이다.
-  await expect(() => expectBlocked(page)).toPass({ timeout: 30_000 });
+  await expectBlocked(page); // 흔들림(타임라인 다시 그리기)은 expectBlocked 안 force 클릭 한 줄만 다시 해 본다
 });
 
 for (const kind of ['wrong', 'change']) {
