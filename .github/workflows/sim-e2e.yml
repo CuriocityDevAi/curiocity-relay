@@ -1,0 +1,150 @@
+# M3-1217-X · 설계심 화면 시험(scripts/__tests__/sim-flow · 103개)을 Mac relay 전용 러너에서 돌린다.
+# 설치 · 켜는 법: docs/sim-e2e-runner.md · 막는 설정 5가지 점검: scripts/sim-e2e-guard-check.mjs
+#
+# 막는 설정(공개 저장소라 남의 PR 이 Mac 에서 코드를 돌리지 못하게):
+#   ① 같은 저장소 가지에서 연 PR 만 (잡 if 의 head.repo.full_name == github.repository)
+#   ② pull_request_target 를 쓰지 않는다 (포크 PR 에 쓰기 권한 · 비밀이 붙는 이벤트)
+#   ③ permissions 는 contents: read 만 · 비밀(secrets) 참조 0
+#   ④ runs-on 은 sim-e2e 라벨 러너만 (전용 사용자 simci 로 도는 것)
+#   ⑤ 상시 설계심 8094/8095 를 쓰지 않는다 (시험은 own-stack 이 새 DB · 임시 포트로 한 벌 띄운다)
+# 외부 기여자 승인 필요는 저장소 설정(Settings → Actions → General)에서 지킨다 — 이 파일 밖.
+#
+# 지금은 꺼 둠: pull_request 는 저장소 변수 SIM_E2E_ENABLED 가 '1' 일 때만 돈다(러너 등록 전 대기열에 걸리지 않게).
+
+name: sim-e2e
+
+on:
+  pull_request:
+    paths:
+      - 'sim/**'
+      - 'scripts/sim-*'
+      - 'scripts/__tests__/sim-*/**'
+      - 'specs/sim/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 PR 에 새 커밋이 오면 앞 것을 취소한다 (한 대뿐인 Mac 을 붙잡지 않게).
+concurrency:
+  group: sim-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim-e2e:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SIM_E2E_ENABLED == '1')
+    runs-on: [self-hosted, sim-e2e]
+    timeout-minutes: 40
+    env:
+      SIM_E2E_FORBIDDEN_PORTS: '8094 8095'
+      SIM_E2E_APP: meros-pos-cd
+      SIM_E2E_UPSTREAM_ROOT: ${{ vars.SIM_E2E_UPSTREAM_ROOT }}
+      PLAYWRIGHT_VERSION: '1.65.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 막는 설정 5가지 점검 (scripts/sim-e2e-guard-check.mjs)
+        run: node scripts/sim-e2e-guard-check.mjs
+
+      - name: 포트 가드 (상시 설계심 포트를 쓰려 하면 멈춤)
+        run: |
+          set -euo pipefail
+          for v in SIM_PORT SIM_OFF_PORT SIM_CHANNEL_DIR FRESH_PORT; do
+            if [ -n "${!v:-}" ]; then
+              echo "::error::$v 가 미리 들어 있음 — 떠 있는 서버에 붙지 않고 새 한 벌로만 돈다"
+              exit 1
+            fi
+          done
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const bad = process.env.SIM_E2E_FORBIDDEN_PORTS.split(" ").map(Number);
+            const cfg = JSON.parse(fs.readFileSync(`sim/apps/${process.env.SIM_E2E_APP}/sim.config.json`, "utf8"));
+            const ports = Object.values(cfg.replay?.ports ?? {}).flat().map(Number);
+            const hit = ports.filter((p) => bad.includes(p));
+            if (!ports.length) { console.log("::error::replay.ports 가 비어 있음"); process.exit(1); }
+            if (hit.length) { console.log(`::error::시험 포트에 상시 설계심 포트가 섞임: ${hit.join(",")}`); process.exit(1); }
+            fs.appendFileSync(process.env.GITHUB_ENV, `SIM_E2E_PORTS=${ports.join(" ")}\n`);
+            console.log(`시험 포트(임시): ${ports.join(" ")} · 금지: ${bad.join(" ")}`);
+          '
+
+      - name: 러너 준비 확인 (앱 사본 · 도구) — 없으면 "러너 설정 필요" 로 끝냄
+        id: pre
+        run: |
+          set -uo pipefail
+          missing=""
+          for tool in node git psql pnpm lsof; do
+            command -v "$tool" >/dev/null 2>&1 || missing="$missing 도구:$tool"
+          done
+          mirrors=$(node --input-type=module -e '
+            import fs from "node:fs";
+            const cfg = JSON.parse(fs.readFileSync(`sim/apps/${process.env.SIM_E2E_APP}/sim.config.json`, "utf8"));
+            for (const [lane, s] of Object.entries(cfg.build_sources ?? {})) console.log(`${lane} ${s.local_mirror.replace(/^~/, process.env.HOME)} ${s.ref.replace(/^origin\//, "")}`);
+          ')
+          while read -r lane dir branch; do
+            [ -z "$lane" ] && continue
+            if [ ! -d "$dir/.git" ]; then missing="$missing 사본:$lane($dir)"; continue; fi
+            if [ -n "${SIM_E2E_UPSTREAM_ROOT:-}" ]; then
+              up="$SIM_E2E_UPSTREAM_ROOT/$(basename "$dir")"
+              git -C "$dir" fetch -q "$up" "+refs/remotes/origin/$branch:refs/heads/$branch" || missing="$missing 갱신:$lane"
+            fi
+            git -C "$dir" fetch -q origin "$branch" || missing="$missing fetch:$lane"
+          done <<< "$mirrors"
+          if [ -n "$missing" ]; then
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+            {
+              echo "### ⏹ sim-e2e · 러너 설정 필요 (시험 안 돌림 · 빨강 아님)"
+              echo ""
+              echo "모자란 것:$missing"
+              echo ""
+              echo "docs/sim-e2e-runner.md 의 ④ 앱 사본 만들기를 보세요."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::러너 설정 필요 —$missing"
+          else
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Playwright 깔기 (체크아웃 안에만 · 저장 안 함)
+        if: steps.pre.outputs.ready == '1'
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock --no-audit --no-fund "@playwright/test@${PLAYWRIGHT_VERSION}"
+          npx playwright install chromium
+
+      - name: 설계심 화면 시험 (sim-flow · 103개)
+        id: e2e
+        if: steps.pre.outputs.ready == '1'
+        run: |
+          set -o pipefail
+          npx playwright test -c scripts/__tests__/sim-flow 2>&1 | tee "$RUNNER_TEMP/sim-e2e.log"
+
+      - name: 결과 요약
+        if: always() && steps.pre.outputs.ready == '1'
+        run: |
+          log="$RUNNER_TEMP/sim-e2e.log"
+          {
+            echo "### sim-e2e · 설계심 화면 시험 (${{ steps.e2e.outcome }})"
+            echo ""
+            echo '```'
+            if [ -f "$log" ]; then grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$log" || tail -5 "$log"; fi
+            echo '```'
+            if [ -f "$log" ] && grep -q '✘' "$log"; then
+              echo ""
+              echo "실패:"
+              echo '```'
+              grep '✘' "$log" | head -30
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 시험 포트 정리 (이 러너 사용자 것만 · 상시 설계심 포트는 건드리지 않음)
+        if: always()
+        run: |
+          for port in ${SIM_E2E_PORTS:-}; do
+            case " $SIM_E2E_FORBIDDEN_PORTS " in *" $port "*) continue ;; esac
+            for pid in $(lsof -a -u "$(id -u)" -ti ":$port" -sTCP:LISTEN 2>/dev/null); do
+              echo "정리: 포트 $port pid $pid"
+              kill "$pid" 2>/dev/null || true
+            done
+          done
