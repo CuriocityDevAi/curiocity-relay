@@ -4,6 +4,13 @@
 
 ---
 
+## v0.8 — 2026-12-18 · M0-1217-AA (U3)
+
+- `manifest.schema.json` 에 v3(`contract: "sim-adapter/3"` · `sim/apps/<id>/manifest.json`) 편입 — 초안 `docs/plans/sim-contract-v3/manifest.v3.schema.json` 을 `#/$defs/v3` 로 옮김. `contract` 가 있으면 v3, 없으면 `#/$defs/v2`(옛 manifest.yaml 규칙 그대로). 최상위 `required` 는 두 판 공통 칸(id · title · lanes · boot · flows · external_callbacks)만 — `version` 필수는 v2 가지로 내려감. `kind: composition` 은 U12 에서 최상위 required 를 풀 때까지 정본에서 받지 않음.
+- 코어(`sim/core/replay/stack.mjs` · `sim/core/build/serve.mjs`)가 v3 `backends[]` · `boot.steps[]` 를 읽어 띄우고 경로 접두로 백엔드를 고름(N 개). v3 가 없으면 v2(`forwards` · `intercept` · `replay.ports.backend` · `replay.backend_lane` + manifest.yaml `boot.cmd` · `ready_signal`).
+
+---
+
 ## v0.7 — 2026-12-03 · M0-1203-K
 
 W-1 웹훅 선언 라운드 — 매니페스트 스키마에 `external_callbacks` 블록 추가 · **required 편입**. 동작 변화 0.

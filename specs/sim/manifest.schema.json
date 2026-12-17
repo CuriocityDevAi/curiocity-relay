@@ -2,151 +2,1732 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curiocity.dev/sim/manifest.schema.json",
   "title": "sim app manifest",
-  "description": "설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). v0.7 — M0-1203-K · external_callbacks 블록 추가 (R055 · 외부 inbound webhook 선언 필수). v0.6 — M1-1203-A · data_source · app_fixtures · proposal_run 블록 추가 (공통 스키마에 커머스 개념 금지 · Kyu 결정 12-03). v0.3 — M0-1201-L · bootstrap 블록 정식 편입. v0.2 — M0-1201-I · 두 어댑터(sample-toy · meros-pos-cd) 실증 반영.",
+  "description": "설계심에 앱 하나를 붙이는 선언 파일. v0.8 — M0-1217-AA (U3) · v3 편입: contract 칸이 있으면 #/$defs/v3 (manifest.json · backends[] · boot.steps[]), 없으면 #/$defs/v2 (manifest.yaml · 옛 칸 그대로). 최상위 required 는 두 판의 공통 칸만(옛 sim-schema-check 가 이 목록을 읽음). 설계심에 앱 하나를 붙이는 선언 파일. A5(앱 어댑터 = 선언 파일) · A4(코어는 앱을 모름). v0.7 — M0-1203-K · external_callbacks 블록 추가 (R055 · 외부 inbound webhook 선언 필수). v0.6 — M1-1203-A · data_source · app_fixtures · proposal_run 블록 추가 (공통 스키마에 커머스 개념 금지 · Kyu 결정 12-03). v0.3 — M0-1201-L · bootstrap 블록 정식 편입. v0.2 — M0-1201-I · 두 어댑터(sample-toy · meros-pos-cd) 실증 반영.",
   "type": "object",
-  "required": ["id", "title", "version", "lanes", "boot", "flows", "external_callbacks"],
-  "additionalProperties": false,
-  "properties": {
-    "id": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*$",
-      "description": "앱 식별자 (디렉토리명과 동일). A4 안전 범위: 코어는 이 문자열을 디렉토리 로드에만 사용."
-    },
-    "title": {
-      "type": "string",
-      "description": "사용자 노출 제목. 영업/브랜드 레벨. 코어는 참조만."
-    },
-    "version": {
-      "type": "string",
-      "description": "매니페스트 포맷 버전 (예 '1')."
-    },
-    "lanes": {
-      "type": "array",
-      "minItems": 1,
-      "description": "화면/통로 하나 = 레인 하나. A6: 1~N. 복수 앱 조합 시 각 앱의 lanes 가 전부 노출.",
-      "items": { "$ref": "#/$defs/lane" }
-    },
-    "boot": {
-      "$ref": "#/$defs/boot",
-      "description": "D4: 띄우기 한 명령."
-    },
-    "teardown": {
-      "$ref": "#/$defs/teardown",
-      "description": "D4: 끄기·정리 한 명령. 미지정 시 boot 프로세스 SIGTERM."
-    },
-    "seed": {
-      "$ref": "#/$defs/seed",
-      "description": "D1: 매 실행 깨끗한 시작을 위한 초기 상태 적재."
-    },
-    "bootstrap": {
-      "$ref": "#/$defs/bootstrap",
-      "description": "D1 세션 클린 스타트의 일환 — boot 직후 앱이 로그인·페어링된 상태로 시작되도록 웹 스토리지를 사전 주입. 미지정 시 앱 자체의 로그인·페어링 화면으로 진입."
-    },
-    "clock": {
-      "$ref": "#/$defs/clock",
-      "description": "D2: 시간 조종 어댑터. 모든 앱이 같은 API 로."
-    },
-    "observe": {
-      "type": "array",
-      "description": "C1: 관찰 통로 선언 (프록시·DOM 표지 등).",
-      "items": { "$ref": "#/$defs/observer" }
-    },
-    "flows": {
-      "type": "array",
-      "minItems": 1,
-      "description": "B1: 흐름 명세 파일 참조. 보통 1개.",
-      "items": {
-        "type": "object",
-        "required": ["path"],
-        "additionalProperties": false,
-        "properties": {
-          "path": { "type": "string", "description": "매니페스트 상대 경로 (예: 'flow/pos-cd-sync.yaml')." },
-          "scope": { "type": "string", "description": "사람용 메모." }
-        }
-      }
-    },
-    "names": {
-      "type": "array",
-      "description": "문제2(영어 cells 금지): 레인/버튼 공식 명칭 (한국어) 사전.",
-      "items": { "type": "string", "description": "매니페스트 상대 경로." }
-    },
-    "ui": {
-      "type": "object",
-      "description": "셸 render 메타.",
-      "additionalProperties": false,
-      "properties": {
-        "display_sha": {
-          "type": "boolean",
-          "default": true,
-          "description": "E1: 셸 상단 앱 SHA 배지."
-        }
-      }
-    },
-    "admin": {
-      "$ref": "#/$defs/admin",
-      "description": "관리자 계정 선언. seed 단계에서 발급하는 테스트 전용 관리자 토큰 출처 명세."
-    },
-    "allow_inline_code": {
-      "type": "boolean",
-      "default": false,
-      "description": "A5 예외 플래그 — 견본 앱(sample-toy) 처럼 서버·웹 레인이 매니페스트와 같은 디렉토리에 들어가는 경우만 true. H1 ② 검사가 이 플래그로 예외 처리."
-    },
-    "allow_handwritten_machine": {
-      "type": "boolean",
-      "default": false,
-      "description": "B1 예외 플래그 — R-α3 완료 뒤 금지. 본 플래그가 true 면 model/machine.js 가 수기여도 통과 (전환 기간용)."
-    },
-    "cell_labels": {
-      "type": "object",
-      "description": "A4(코어는 앱을 모른다) — 설계 칸(cell) 식별자 → 사용자 노출 라벨 사전. 코어는 공식 명칭표(names/*.json) 와 이 사전만 참조. v0.4 — M0-1201-N 에서 core/shell/app.js 의 CELL_KO_EXTRA 상수를 매니페스트로 이관.",
-      "additionalProperties": { "type": "string" }
-    },
-    "paths": {
-      "type": "array",
-      "description": "A4 — 기본 경로 리스트. 셸이 /sim-config.json 에서 paths 를 못 받으면 이 선언을 쓴다. 코어는 하드코딩된 경로 사본을 가지지 않는다. v0.4 — M0-1201-N 에서 core/shell/app.js 의 defaultPaths() 를 매니페스트로 이관.",
-      "items": {
-        "type": "object",
-        "required": ["id", "title"],
-        "additionalProperties": true,
-        "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "status": { "type": "string", "description": "초기 상태 (기본 '미확인')." }
-        }
-      }
-    },
-    "data_source": {
-      "$ref": "#/$defs/data_source",
-      "description": "데이터 출처 선언 (devdb_copy · fallback_seed · select · ephemeral_db). 코어가 읽어 어댑터 스크립트로 전달. 앱 무관 공통 칸만 — region/currency/store 금지."
-    },
-    "app_fixtures": {
-      "type": "object",
-      "description": "앱 전용 준비값. 코어가 해석하지 않는 자유 객체. region·currency·store 등 커머스/앱 전용 개념은 여기에 — 공통 스키마에 넣지 않음 (Kyu 결정 12-03).",
-      "additionalProperties": true
-    },
-    "proposal_run": {
-      "$ref": "#/$defs/proposal_run",
-      "description": "AI 제안 실행 자리 (R-β3 · sim-ai-proposal 연결 · 본 버전은 선언 자리만 · 실 구현은 sim-ai-proposal R-β3-a)."
-    },
-    "external_callbacks": {
-      "type": "array",
-      "description": "앱이 외부(결제·배송·메신저·IdP 등)로부터 받는 inbound webhook 선언. R055 · 앱 무관 공통 칸. '없음' 은 빈 배열(external_callbacks: [])으로 명시 — 선언 자체는 필수. 비어 있지 않으면 각 항목의 sim_delivery.mode 가 required.",
-      "items": { "$ref": "#/$defs/external_callback_item" }
-    }
+  "required": [
+    "id",
+    "title",
+    "lanes",
+    "boot",
+    "flows",
+    "external_callbacks"
+  ],
+  "if": {
+    "required": [
+      "contract"
+    ]
+  },
+  "then": {
+    "$ref": "#/$defs/v3"
+  },
+  "else": {
+    "$ref": "#/$defs/v2"
   },
   "$defs": {
-    "lane": {
+    "v2": {
       "type": "object",
-      "required": ["id", "kind", "label"],
+      "required": [
+        "id",
+        "title",
+        "version",
+        "lanes",
+        "boot",
+        "flows",
+        "external_callbacks"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "앱 식별자 (디렉토리명과 동일). A4 안전 범위: 코어는 이 문자열을 디렉토리 로드에만 사용."
+        },
+        "title": {
+          "type": "string",
+          "description": "사용자 노출 제목. 영업/브랜드 레벨. 코어는 참조만."
+        },
+        "version": {
+          "type": "string",
+          "description": "매니페스트 포맷 버전 (예 '1')."
+        },
+        "lanes": {
+          "type": "array",
+          "minItems": 1,
+          "description": "화면/통로 하나 = 레인 하나. A6: 1~N. 복수 앱 조합 시 각 앱의 lanes 가 전부 노출.",
+          "items": {
+            "$ref": "#/$defs/lane"
+          }
+        },
+        "boot": {
+          "$ref": "#/$defs/boot",
+          "description": "D4: 띄우기 한 명령."
+        },
+        "teardown": {
+          "$ref": "#/$defs/teardown",
+          "description": "D4: 끄기·정리 한 명령. 미지정 시 boot 프로세스 SIGTERM."
+        },
+        "seed": {
+          "$ref": "#/$defs/seed",
+          "description": "D1: 매 실행 깨끗한 시작을 위한 초기 상태 적재."
+        },
+        "bootstrap": {
+          "$ref": "#/$defs/bootstrap",
+          "description": "D1 세션 클린 스타트의 일환 — boot 직후 앱이 로그인·페어링된 상태로 시작되도록 웹 스토리지를 사전 주입. 미지정 시 앱 자체의 로그인·페어링 화면으로 진입."
+        },
+        "clock": {
+          "$ref": "#/$defs/clock",
+          "description": "D2: 시간 조종 어댑터. 모든 앱이 같은 API 로."
+        },
+        "observe": {
+          "type": "array",
+          "description": "C1: 관찰 통로 선언 (프록시·DOM 표지 등).",
+          "items": {
+            "$ref": "#/$defs/observer"
+          }
+        },
+        "flows": {
+          "type": "array",
+          "minItems": 1,
+          "description": "B1: 흐름 명세 파일 참조. 보통 1개.",
+          "items": {
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "매니페스트 상대 경로 (예: 'flow/pos-cd-sync.yaml')."
+              },
+              "scope": {
+                "type": "string",
+                "description": "사람용 메모."
+              }
+            }
+          }
+        },
+        "names": {
+          "type": "array",
+          "description": "문제2(영어 cells 금지): 레인/버튼 공식 명칭 (한국어) 사전.",
+          "items": {
+            "type": "string",
+            "description": "매니페스트 상대 경로."
+          }
+        },
+        "ui": {
+          "type": "object",
+          "description": "셸 render 메타.",
+          "additionalProperties": false,
+          "properties": {
+            "display_sha": {
+              "type": "boolean",
+              "default": true,
+              "description": "E1: 셸 상단 앱 SHA 배지."
+            }
+          }
+        },
+        "admin": {
+          "$ref": "#/$defs/admin",
+          "description": "관리자 계정 선언. seed 단계에서 발급하는 테스트 전용 관리자 토큰 출처 명세."
+        },
+        "allow_inline_code": {
+          "type": "boolean",
+          "default": false,
+          "description": "A5 예외 플래그 — 견본 앱(sample-toy) 처럼 서버·웹 레인이 매니페스트와 같은 디렉토리에 들어가는 경우만 true. H1 ② 검사가 이 플래그로 예외 처리."
+        },
+        "allow_handwritten_machine": {
+          "type": "boolean",
+          "default": false,
+          "description": "B1 예외 플래그 — R-α3 완료 뒤 금지. 본 플래그가 true 면 model/machine.js 가 수기여도 통과 (전환 기간용)."
+        },
+        "cell_labels": {
+          "type": "object",
+          "description": "A4(코어는 앱을 모른다) — 설계 칸(cell) 식별자 → 사용자 노출 라벨 사전. 코어는 공식 명칭표(names/*.json) 와 이 사전만 참조. v0.4 — M0-1201-N 에서 core/shell/app.js 의 CELL_KO_EXTRA 상수를 매니페스트로 이관.",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "paths": {
+          "type": "array",
+          "description": "A4 — 기본 경로 리스트. 셸이 /sim-config.json 에서 paths 를 못 받으면 이 선언을 쓴다. 코어는 하드코딩된 경로 사본을 가지지 않는다. v0.4 — M0-1201-N 에서 core/shell/app.js 의 defaultPaths() 를 매니페스트로 이관.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "description": "초기 상태 (기본 '미확인')."
+              }
+            }
+          }
+        },
+        "data_source": {
+          "$ref": "#/$defs/data_source",
+          "description": "데이터 출처 선언 (devdb_copy · fallback_seed · select · ephemeral_db). 코어가 읽어 어댑터 스크립트로 전달. 앱 무관 공통 칸만 — region/currency/store 금지."
+        },
+        "app_fixtures": {
+          "type": "object",
+          "description": "앱 전용 준비값. 코어가 해석하지 않는 자유 객체. region·currency·store 등 커머스/앱 전용 개념은 여기에 — 공통 스키마에 넣지 않음 (Kyu 결정 12-03).",
+          "additionalProperties": true
+        },
+        "proposal_run": {
+          "$ref": "#/$defs/proposal_run",
+          "description": "AI 제안 실행 자리 (R-β3 · sim-ai-proposal 연결 · 본 버전은 선언 자리만 · 실 구현은 sim-ai-proposal R-β3-a)."
+        },
+        "external_callbacks": {
+          "type": "array",
+          "description": "앱이 외부(결제·배송·메신저·IdP 등)로부터 받는 inbound webhook 선언. R055 · 앱 무관 공통 칸. '없음' 은 빈 배열(external_callbacks: [])으로 명시 — 선언 자체는 필수. 비어 있지 않으면 각 항목의 sim_delivery.mode 가 required.",
+          "items": {
+            "$ref": "#/$defs/external_callback_item"
+          }
+        }
+      },
+      "description": "v2 (manifest.yaml · version 칸). v3 로 옮긴 어댑터가 다 끝나면(U6 뒤) 지운다."
+    },
+    "v3": {
+      "description": "v3 (contract sim-adapter/3 · manifest.json). M0-1217-AA U3 에서 docs/plans/sim-contract-v3/manifest.v3.schema.json 초안을 정본으로 옮김. 앱을 '어떻게 띄우고 · 무엇이 레인이고 · 어느 서버와 말하는가'. 코어가 실행하는 선언. 셸 표시 · 재생 규칙 · 업무 선언은 sim.config.v3 쪽. kind=adapter 는 앱 하나, kind=composition 은 어댑터 여러 개를 한 화면에 묶는 구성(U12 · U13).",
+      "type": "object",
+      "required": [
+        "contract",
+        "kind",
+        "id",
+        "title"
+      ],
+      "properties": {
+        "contract": {
+          "const": "sim-adapter/3",
+          "description": "계약 버전. v2(지금 manifest.yaml version '1' + sim.config.json) 와 구분하는 유일한 표지."
+        },
+        "kind": {
+          "enum": [
+            "adapter",
+            "composition"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "어댑터 id = 디렉터리 이름 = 채널 <top>/<app>/ 자리 이름 = intake app 값(범용 5항 (1))."
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "adapter"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/v3/$defs/adapter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "composition"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/v3/$defs/composition"
+          }
+        }
+      ],
+      "$defs": {
+        "adapter": {
+          "type": "object",
+          "required": [
+            "contract",
+            "kind",
+            "id",
+            "title",
+            "lanes",
+            "backends",
+            "boot",
+            "flows",
+            "external_callbacks"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "contract": true,
+            "kind": true,
+            "id": true,
+            "title": true,
+            "$comment": {
+              "type": "string"
+            },
+            "lanes": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/v3/$defs/lane"
+              },
+              "description": "A6 · 레인 1~N. 순서 = 기본 배치 순서(셸이 바꿀 수 있음)."
+            },
+            "backends": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/v3/$defs/backend"
+              },
+              "description": "백엔드 0~N. 0 = 정적 화면만(드묾). 레인 · 부트 · 관찰이 name 으로 가리킨다."
+            },
+            "boot": {
+              "$ref": "#/$defs/v3/$defs/boot"
+            },
+            "bootstrap": {
+              "$ref": "#/$defs/v3/$defs/bootstrap"
+            },
+            "clock": {
+              "$ref": "#/$defs/v3/$defs/clock"
+            },
+            "observe": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/v3/$defs/observer"
+              }
+            },
+            "fakes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/v3/$defs/fake"
+              },
+              "description": "A2 · 앱 밖 세계 가짜(MSW 등 · U10). 앱 백엔드 가짜는 금지(A1)."
+            },
+            "build_sources": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/v3/$defs/build_source"
+              },
+              "description": "키 = 레인 id 또는 백엔드 name. 지금 manifest.yaml · sim.config.json 양쪽에 있던 것을 여기 하나로."
+            },
+            "data_source": {
+              "type": "object",
+              "description": "지금 v0.7 data_source 그대로(형식 변경 없음 · 이 초안은 열어 둠)."
+            },
+            "app_fixtures": {
+              "type": "object",
+              "description": "앱 전용 준비값 · 코어 비해석(v0.7 그대로)."
+            },
+            "external_callbacks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "path"
+                ]
+              },
+              "description": "v0.7 그대로(R055)."
+            },
+            "flows": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "action_map": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                },
+                "generator": {
+                  "type": "string"
+                }
+              }
+            },
+            "allow_inline_code": {
+              "type": "boolean"
+            },
+            "ui": {
+              "type": "object"
+            }
+          }
+        },
+        "composition": {
+          "type": "object",
+          "required": [
+            "contract",
+            "kind",
+            "id",
+            "title",
+            "compose"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "contract": true,
+            "kind": true,
+            "id": true,
+            "title": true,
+            "$comment": {
+              "type": "string"
+            },
+            "compose": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "required": [
+                  "adapter"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "adapter": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]*$",
+                    "description": "붙일 어댑터 id(sim/apps/<id>)."
+                  },
+                  "lanes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "A8 · 이 구성에서 켤 레인. 없으면 전부."
+                  },
+                  "backend_from": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "백엔드 나눠 쓰기: { <이 어댑터 백엔드 name>: '<다른 어댑터 id>.<백엔드 name>' } — 같은 서버를 두 번 띄우지 않는다."
+                  }
+                }
+              }
+            },
+            "lane_id": {
+              "const": "<adapter>.<lane>",
+              "description": "구성 안 레인 id 규칙 — 앱 사이 같은 레인 이름(예 shop)이 있어도 겹치지 않게."
+            },
+            "clock_group": {
+              "type": "object",
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "together",
+                    "lead"
+                  ],
+                  "description": "together = advance 를 모든 어댑터 시계에 같은 ms 로 · lead = 한 어댑터 시계를 기준으로 나머지가 따라감."
+                },
+                "lead": {
+                  "type": "string"
+                }
+              }
+            },
+            "links": {
+              "type": "array",
+              "description": "U13 · 앱 사이 선 잇기. from 단계가 관찰되면 to 단계를 기다린다(상관 키로 같은 건임을 확인).",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "from",
+                  "to",
+                  "correlate"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "$ref": "#/$defs/v3/$defs/link_end"
+                  },
+                  "to": {
+                    "$ref": "#/$defs/v3/$defs/link_end"
+                  },
+                  "correlate": {
+                    "type": "object",
+                    "required": [
+                      "key"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "양쪽에서 같은 값이어야 하는 관찰 값 이름(예 order_ref)."
+                      },
+                      "from_path": {
+                        "type": "string"
+                      },
+                      "to_path": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "within_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "flows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "link_end": {
+          "type": "object",
+          "required": [
+            "adapter"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "type": "string"
+            },
+            "lane": {
+              "type": "string"
+            },
+            "step": {
+              "type": "string",
+              "description": "흐름 명세 단계 id."
+            },
+            "event": {
+              "type": "string",
+              "description": "events 레인 줄 이름(웹훅 · 큐 · outbox)."
+            }
+          }
+        },
+        "lane": {
+          "type": "object",
+          "required": [
+            "id",
+            "kind",
+            "label"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "kind": {
+              "enum": [
+                "web",
+                "chat",
+                "events",
+                "native"
+              ],
+              "description": "web = 웹 화면(iframe) · chat = 대화창 · events = 줄 목록 · native = 순수 네이티브(자리만 예약 · Maestro · 후순위 · 코어 미지원)."
+            },
+            "label": {
+              "type": "string"
+            },
+            "backend": {
+              "type": "string",
+              "description": "이 레인이 말하는 백엔드 name(backends[].name). 관찰 프록시 · bootstrap 헤더가 이걸로 갈린다."
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "drive_required": {
+              "type": "boolean"
+            },
+            "snapshot": {
+              "$ref": "#/$defs/v3/$defs/snapshot"
+            },
+            "web": {
+              "$ref": "#/$defs/v3/$defs/web_lane"
+            },
+            "chat": {
+              "$ref": "#/$defs/v3/$defs/chat_lane"
+            },
+            "events": {
+              "$ref": "#/$defs/v3/$defs/events_lane"
+            },
+            "native": {
+              "type": "object",
+              "description": "예약. 지금은 아무 칸도 요구하지 않음 — 코어는 '아직 못 띄움' 으로 끝낸다."
+            }
+          },
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "web"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "web"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "chat"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "events"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "chat"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "chat"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "web"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "events"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "events"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "events"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "web"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "chat"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "web_lane": {
+          "type": "object",
+          "required": [
+            "url",
+            "viewport",
+            "bridge"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "iframe src. ${sim_port} · ${backend.<name>.port} · ${sha7} 자리표시. 같은 출처면 /mount/ 경로."
+            },
+            "viewport": {
+              "type": "object",
+              "required": [
+                "w",
+                "h"
+              ],
+              "properties": {
+                "w": {
+                  "type": "integer",
+                  "minimum": 100
+                },
+                "h": {
+                  "type": "integer",
+                  "minimum": 100
+                },
+                "device": {
+                  "enum": [
+                    "desktop",
+                    "tablet",
+                    "mobile"
+                  ]
+                }
+              }
+            },
+            "bridge": {
+              "type": "object",
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "same_origin",
+                    "external",
+                    "post_message"
+                  ],
+                  "description": "same_origin = 설계심 서버가 dist 를 같은 출처로 송출(지금 POS · CD) · external = 다른 출처 URL 을 그대로(지금 sample-toy) · post_message = 다른 출처지만 앱이 표지 다리를 단 경우(A3 예외 (b))."
+                },
+                "testid_attr": {
+                  "type": "string",
+                  "default": "data-testid",
+                  "description": "C3 표준 관찰 표지 속성."
+                },
+                "rewrite_hosts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "앱 안 고정 API 주소를 설계심 프록시로 돌릴 호스트(지금 preload_rewrite.hostnames_to_rewrite)."
+                },
+                "url_rewrite": {
+                  "type": "string",
+                  "description": "옛 주소 규칙 이름(지금 lane_url_rewrites)."
+                },
+                "preload_set": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "value"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "description": "사이드카가 없을 때 기본으로 넣는 localStorage 값(지금 preload_rewrite.localStorage_set)."
+                }
+              }
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "build": {
+                  "type": "string",
+                  "description": "build_sources 키."
+                },
+                "mount_path": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "chat_lane": {
+          "type": "object",
+          "required": [
+            "participants",
+            "channel",
+            "bubble"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "participants": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "role",
+                  "label",
+                  "side"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]*$"
+                  },
+                  "role": {
+                    "enum": [
+                      "human_sim",
+                      "app",
+                      "human_real"
+                    ],
+                    "description": "human_sim = 설계심 사람이 대신 치는 쪽(손님 · 직원 역) · app = 붙인 앱(봇)이 말하는 쪽 · human_real = 예약(실사람 · 쓰지 않음)."
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "side": {
+                    "enum": [
+                      "left",
+                      "right",
+                      "center"
+                    ]
+                  },
+                  "address": {
+                    "type": "string",
+                    "description": "통로 위 주소(가짜 전화번호 등). 시험값만 · 실번호 금지."
+                  }
+                }
+              }
+            },
+            "channel": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "fake_whatsapp",
+                    "fake_sms",
+                    "web_socket",
+                    "http_poll"
+                  ],
+                  "description": "A2 · 가짜는 통로(바깥 세계)만. fake_whatsapp = 앱의 WhatsApp Cloud API 호출을 가로채고(나감) · 앱 웹훅으로 손님 말을 넣는다(들어옴)."
+                },
+                "fake": {
+                  "type": "string",
+                  "description": "fakes[].name — 가로채기 장치."
+                },
+                "inbound": {
+                  "type": "object",
+                  "properties": {
+                    "backend": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "손님 말을 앱에 넣는 곳(앱 웹훅)."
+                },
+                "outbound_match": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "앱이 밖으로 보내는 호출 중 '말풍선' 으로 볼 것(호스트/경로 패턴)."
+                },
+                "threads": {
+                  "enum": [
+                    "one",
+                    "per_pair"
+                  ],
+                  "description": "one = 참가자 전부 한 줄기 · per_pair = 짝마다 따로 줄기(손님↔봇 · 봇↔직원)."
+                }
+              }
+            },
+            "bubble": {
+              "type": "object",
+              "required": [
+                "shape"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "shape": {
+                  "enum": [
+                    "whatsapp",
+                    "plain"
+                  ],
+                  "description": "말풍선 모양(U9 chatscope 테마)."
+                },
+                "show_time": {
+                  "type": "boolean"
+                },
+                "show_status": {
+                  "type": "boolean",
+                  "description": "보냄 · 받음 · 읽음 표시."
+                },
+                "rich": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "text",
+                      "button",
+                      "list",
+                      "image",
+                      "link_preview",
+                      "template"
+                    ]
+                  },
+                  "description": "그릴 줄 아는 말풍선 종류. 모르는 종류는 원문 JSON 접힘으로."
+                }
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "as"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "as": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "같은 대화를 한 참가자 눈으로 본 보기(나중에 레인을 나눌 때 · 지금은 선택)."
+            }
+          }
+        },
+        "events_lane": {
+          "type": "object",
+          "required": [
+            "sources",
+            "row"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "webhook_in",
+                      "webhook_out",
+                      "queue",
+                      "outbox",
+                      "clock",
+                      "http_log"
+                    ],
+                    "description": "webhook_in = 밖에서 앱으로 온 콜백 · webhook_out = 앱이 밖으로 쏜 것 · queue/outbox = 메시지 · clock = 시계 advance · http_log = 관찰 프록시 줄."
+                  },
+                  "backend": {
+                    "type": "string"
+                  },
+                  "match": {
+                    "type": "string",
+                    "description": "경로 · 토픽 · 이벤트 이름 패턴."
+                  },
+                  "callback": {
+                    "type": "string",
+                    "description": "external_callbacks[].name 연결."
+                  }
+                }
+              }
+            },
+            "row": {
+              "type": "object",
+              "required": [
+                "columns"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "label"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "time": {
+                  "enum": [
+                    "sim_clock",
+                    "wall"
+                  ],
+                  "default": "sim_clock"
+                },
+                "collapse_body": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          }
+        },
+        "snapshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "레인이 자기 단계 사진을 내놓는 계약(진단 5절 (4)). 기본값은 kind 로 정해짐: web = 화면 사진(png) · chat = 대화창 사진(최근 말풍선 N 개 png + 글) · events = 줄 그림(최근 줄 N 개 png + JSON). 코어는 lane.snapshot(step) 하나만 부른다.",
+          "properties": {
+            "format": {
+              "enum": [
+                "png",
+                "png+text",
+                "png+json"
+              ]
+            },
+            "last_n": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "mask": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "사진에서 가릴 표지(개인정보 · 번호 칸)."
+            }
+          }
+        },
+        "backend": {
+          "type": "object",
+          "required": [
+            "name",
+            "host_env",
+            "host_default",
+            "port_env",
+            "port_default",
+            "health"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "host_env": {
+              "type": "string",
+              "pattern": "^SIM_[A-Z0-9_]+$"
+            },
+            "host_default": {
+              "type": "string"
+            },
+            "port_env": {
+              "type": "string",
+              "pattern": "^SIM_[A-Z0-9_]+$"
+            },
+            "port_default": {
+              "type": "integer"
+            },
+            "replay_ports": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "재생 한 벌이 고를 빈 포트 후보(지금 replay.ports.backend)."
+            },
+            "health": {
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "method": {
+                  "enum": [
+                    "GET",
+                    "HEAD"
+                  ],
+                  "default": "GET"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "expect_status": {
+                  "type": "integer",
+                  "default": 200
+                },
+                "timeout_sec": {
+                  "type": "integer"
+                }
+              }
+            },
+            "proxy_prefixes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "관찰 프록시가 이 백엔드로 넘길 경로(지금 intercept · observe.match)."
+            },
+            "auth": {
+              "type": "object",
+              "required": [
+                "header",
+                "value"
+              ],
+              "additionalProperties": false,
+              "description": "관찰 프록시가 이 백엔드로 가는 요청에 붙이는 헤더(지금 forwards.admin_token_file_* + http-proxy 의 Bearer 주입). 레인 bootstrap 의 storage=header 와 달리 레인 무관.",
+              "properties": {
+                "header": {
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/$defs/v3/$defs/value_from"
+                },
+                "prefixes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "token_file_env": {
+                  "type": "string"
+                },
+                "token_file_template": {
+                  "type": "string"
+                }
+              }
+            },
+            "shared_id": {
+              "type": "string",
+              "description": "같은 서버를 쓰는 다른 어댑터와 맞출 이름(예 commerce-core). 구성에서 backend_from 으로 합침."
+            }
+          }
+        },
+        "boot": {
+          "type": "object",
+          "required": [
+            "steps"
+          ],
+          "additionalProperties": false,
+          "description": "재생 · 상시 서버가 같은 선언으로 띄움(U3). 지금 stack.mjs 의 storeport 전용 줄이 여기 칸이 된다.",
+          "properties": {
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "cmd",
+                  "ready_signal"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "backend": {
+                    "type": "string",
+                    "description": "이 단계가 띄우는 백엔드 name(포트를 여기서 받음)."
+                  },
+                  "cmd": {
+                    "type": "string",
+                    "description": "자리표시: ${port} ${db_tag} ${ref} ${repo} ${app_dir}. db_tag = 'sim' | 'replay'."
+                  },
+                  "ready_signal": {
+                    "type": "string",
+                    "description": "로그 줄 정규식 앞부분(예 'READY ${port} ')."
+                  },
+                  "ready_timeout_sec": {
+                    "type": "integer",
+                    "default": 300
+                  },
+                  "cold_time_sec": {
+                    "type": "integer"
+                  },
+                  "concurrency_limit": {
+                    "type": "integer"
+                  },
+                  "ref_from": {
+                    "type": "string",
+                    "description": "--ref 에 넣을 SHA 를 어느 build_sources 키(레인)에서 가져오나(지금 replay.backend_lane)."
+                  },
+                  "env": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "env_exported": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "locks_dir": {
+                    "type": "string",
+                    "description": "포트 잠금 폴더 이름(TMPDIR 아래). 지금 stack.mjs:30 의 'sim-boot-storeport.locks'."
+                  },
+                  "lock_files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "포트가 쓰이는 중임을 뜻하는 잠금 파일 이름 틀(예 'p${port}.pid')."
+                  },
+                  "db": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "engine": {
+                        "enum": [
+                          "postgres",
+                          "sqlite",
+                          "d1_local",
+                          "none"
+                        ]
+                      },
+                      "log_pattern": {
+                        "type": "string",
+                        "description": "부트 로그에서 이번에 만든 DB 이름을 찾는 정규식(지금 stack.mjs:100)."
+                      },
+                      "name_template": {
+                        "type": "string"
+                      },
+                      "drop_on_teardown": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "sidecars": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "path"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "mode": {
+                          "type": "string"
+                        },
+                        "lifetime": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "require": {
+                    "type": "array",
+                    "description": "띄운 뒤 확인(재생 전용 등). 지금 stack.mjs:137-139 의 '시드 DB 여야 함'.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "sidecar",
+                        "path",
+                        "equals"
+                      ],
+                      "properties": {
+                        "sidecar": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "equals": {},
+                        "when": {
+                          "enum": [
+                            "always",
+                            "replay",
+                            "live"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "teardown": {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "SIGINT",
+                      "SIGTERM",
+                      "EXIT"
+                    ]
+                  }
+                },
+                "cmd": {
+                  "type": "string"
+                },
+                "grace_sec": {
+                  "type": "integer"
+                }
+              }
+            },
+            "seed": {
+              "type": "object",
+              "properties": {
+                "cmd": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "bootstrap": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "로그인 · 매장 고르기 같은 시작 상태를 넣는 방식(D1). 레인마다 storage 를 고른다.",
+          "properties": {
+            "sidecar": {
+              "type": "string",
+              "description": "부트가 남긴 JSON 경로 틀 · ${sidecar.<path>} 로 값 참조."
+            },
+            "sidecar_env": {
+              "type": "string"
+            },
+            "lanes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "storage",
+                  "keys"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "localStorage",
+                      "cookie",
+                      "header"
+                    ],
+                    "description": "localStorage = 페이지 송출 직전 preload 스크립트(지금 방식) · cookie = 관찰 프록시가 첫 응답에 Set-Cookie(httpOnly 가능) · header = 관찰 프록시가 해당 백엔드 요청마다 헤더 주입(지금 admin Bearer 주입의 일반화)."
+                  },
+                  "prefix": {
+                    "type": "string"
+                  },
+                  "cookie": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "http_only": {
+                        "type": "boolean"
+                      },
+                      "same_site": {
+                        "enum": [
+                          "Lax",
+                          "Strict",
+                          "None"
+                        ]
+                      }
+                    }
+                  },
+                  "header": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "backend": {
+                        "type": "string"
+                      },
+                      "prefixes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "keys": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/$defs/v3/$defs/value_from"
+                    }
+                  },
+                  "login": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "sidecar 에 값이 없을 때 설계심이 시험 계정으로 직접 로그인해 쿠키/토큰을 얻는 길(실계정 금지).",
+                    "properties": {
+                      "backend": {
+                        "type": "string"
+                      },
+                      "method": {
+                        "enum": [
+                          "POST"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "object"
+                      },
+                      "take": {
+                        "enum": [
+                          "set_cookie",
+                          "json_token"
+                        ]
+                      },
+                      "token_path": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "storage": {
+                          "const": "header"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "header"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "value_from": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "from",
+                "path"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "const": "sidecar"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string",
+                  "description": "기본 사이드카가 아닌 다른 사이드카(boot.steps[].sidecars[].name)."
+                },
+                "format": {
+                  "type": "string",
+                  "description": "예 'Bearer ${value}'."
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "from",
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "const": "literal"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "from",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "const": "env"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^SIM_[A-Z0-9_]+$"
+                }
+              }
+            }
+          ]
+        },
+        "clock": {
+          "type": "object",
+          "required": [
+            "adapter"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "enum": [
+                "http",
+                "ws",
+                "ipc",
+                "none"
+              ]
+            },
+            "backend": {
+              "type": "string"
+            },
+            "api": {
+              "type": "object",
+              "properties": {
+                "advance": {
+                  "type": "string"
+                },
+                "reset": {
+                  "type": "string"
+                },
+                "now": {
+                  "type": "string"
+                }
+              }
+            },
+            "requires_env": {
+              "type": "string"
+            },
+            "auth": {
+              "type": "string"
+            }
+          }
+        },
+        "observer": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "http_proxy",
+                "dom_testid",
+                "chat_channel",
+                "event_bus"
+              ],
+              "description": "v0.7 의 wa_channel → chat_channel 로 이름만 일반화."
+            },
+            "backend": {
+              "type": "string"
+            },
+            "lane": {
+              "type": "string"
+            }
+          }
+        },
+        "fake": {
+          "type": "object",
+          "required": [
+            "name",
+            "kind",
+            "intercepts"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "msw",
+                "proxy_stub"
+              ]
+            },
+            "intercepts": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              },
+              "description": "가로챌 바깥 호스트(예 graph.facebook.com · api.midtrans.com)."
+            },
+            "inject": {
+              "enum": [
+                "env_base_url",
+                "node_preload",
+                "service_worker"
+              ],
+              "description": "A2 · 앱이 이미 가진 주입점으로만. env_base_url = 앱의 API base URL 환경 변수를 가짜로."
+            },
+            "env": {
+              "type": "string",
+              "description": "inject=env_base_url 일 때 바꿀 앱 환경 변수 이름."
+            }
+          }
+        },
+        "build_source": {
+          "type": "object",
+          "required": [
+            "repo",
+            "ref",
+            "build_cmd",
+            "output"
+          ],
+          "properties": {
+            "repo": {
+              "type": "string"
+            },
+            "local_mirror": {
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            },
+            "worktree": {
+              "type": "string"
+            },
+            "dist_cache": {
+              "type": "string"
+            },
+            "build_cwd": {
+              "type": "string"
+            },
+            "install_cmd": {
+              "type": "string"
+            },
+            "build_cmd": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "routes": {
+              "type": "string"
+            },
+            "lock": {
+              "type": "string"
+            },
+            "dist_env": {
+              "type": "string"
+            },
+            "sha_env": {
+              "type": "string"
+            },
+            "badge_label": {
+              "type": "string"
+            },
+            "dist_default": {
+              "type": "string",
+              "description": "지금 sim.config.json dist_default."
+            },
+            "export": {
+              "enum": [
+                "web_dist",
+                "expo_web",
+                "next_static",
+                "server"
+              ],
+              "description": "expo_web = RN/Expo 웹 내보내기(Todoboss 모바일 조건) · server = 정적 dist 없이 서버가 화면을 냄(Next.js SSR 등)."
+            }
+          }
+        }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
         "kind": {
           "type": "string",
-          "enum": ["web", "wa", "events", "bg"],
+          "enum": [
+            "web",
+            "wa",
+            "events",
+            "bg"
+          ],
           "description": "A7: 화면 없는 앱도 붙음. web=iframe/HTML · wa=WhatsApp 대화창 · events=이벤트 목록 · bg=백그라운드 작업."
         },
-        "label": { "type": "string", "description": "한국어 라벨." },
+        "label": {
+          "type": "string",
+          "description": "한국어 라벨."
+        },
         "mount": {
           "type": "object",
           "additionalProperties": false,
@@ -160,12 +1741,26 @@
               "description": "셸 프레임 크기 프리셋. 현재 sim.config.json 의 presets 와 동형.",
               "items": {
                 "type": "object",
-                "required": ["name", "w", "h"],
+                "required": [
+                  "name",
+                  "w",
+                  "h"
+                ],
                 "properties": {
-                  "name": { "type": "string" },
-                  "w": { "type": "integer", "minimum": 100 },
-                  "h": { "type": "integer", "minimum": 100 },
-                  "note": { "type": "string" }
+                  "name": {
+                    "type": "string"
+                  },
+                  "w": {
+                    "type": "integer",
+                    "minimum": 100
+                  },
+                  "h": {
+                    "type": "integer",
+                    "minimum": 100
+                  },
+                  "note": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -185,7 +1780,9 @@
     },
     "boot": {
       "type": "object",
-      "required": ["cmd"],
+      "required": [
+        "cmd"
+      ],
       "additionalProperties": false,
       "properties": {
         "cmd": {
@@ -196,23 +1793,39 @@
           "type": "string",
           "description": "stdout 에서 매칭할 패턴 (예: 'READY ${port} ${sha7}')."
         },
-        "cold_time_sec": { "type": "integer", "minimum": 1, "default": 60 },
-        "concurrency_limit": { "type": "integer", "minimum": 1, "default": 3 },
+        "cold_time_sec": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 60
+        },
+        "concurrency_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3
+        },
         "env_exported": {
           "type": "array",
           "description": "boot 이 앱 프로세스에 주입하는 환경변수 목록 (KEY=VALUE 형식). 코어가 observe/clock 등 다른 선언과 연계할 때 참조.",
-          "items": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*=.+$" }
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z_][A-Z0-9_]*=.+$"
+          }
         },
         "sidecars": {
           "type": "array",
           "description": "boot 단계에서 작성되는 사이드카 파일 목록. 각 사이드카는 런타임 데이터(토큰·seed ID 등)를 담으며 teardown 시 삭제.",
-          "items": { "$ref": "#/$defs/sidecar_decl" }
+          "items": {
+            "$ref": "#/$defs/sidecar_decl"
+          }
         }
       }
     },
     "sidecar_decl": {
       "type": "object",
-      "required": ["name", "path"],
+      "required": [
+        "name",
+        "path"
+      ],
       "additionalProperties": false,
       "description": "boot 단계에서 발급되는 런타임 사이드카 파일 선언.",
       "properties": {
@@ -232,7 +1845,10 @@
         },
         "lifetime": {
           "type": "string",
-          "enum": ["teardown-with-boot", "persistent"],
+          "enum": [
+            "teardown-with-boot",
+            "persistent"
+          ],
           "description": "teardown-with-boot: boot 종료 시 삭제. persistent: 명시적 삭제 전까지 유지."
         }
       }
@@ -243,23 +1859,46 @@
       "properties": {
         "on": {
           "type": "array",
-          "items": { "type": "string", "enum": ["SIGINT", "SIGTERM", "EXIT"] },
-          "default": ["SIGINT", "SIGTERM", "EXIT"]
+          "items": {
+            "type": "string",
+            "enum": [
+              "SIGINT",
+              "SIGTERM",
+              "EXIT"
+            ]
+          },
+          "default": [
+            "SIGINT",
+            "SIGTERM",
+            "EXIT"
+          ]
         },
-        "cmd": { "type": "string", "description": "미지정 시 boot 프로세스 SIGTERM 만." }
+        "cmd": {
+          "type": "string",
+          "description": "미지정 시 boot 프로세스 SIGTERM 만."
+        }
       }
     },
     "seed": {
       "type": "object",
-      "required": ["cmd"],
+      "required": [
+        "cmd"
+      ],
       "additionalProperties": false,
       "properties": {
-        "cmd": { "type": "string", "description": "D1: 초기 상태 적재 명령." }
+        "cmd": {
+          "type": "string",
+          "description": "D1: 초기 상태 적재 명령."
+        }
       }
     },
     "admin": {
       "type": "object",
-      "required": ["provider", "email_template", "token_file"],
+      "required": [
+        "provider",
+        "email_template",
+        "token_file"
+      ],
       "additionalProperties": false,
       "description": "테스트 전용 관리자 계정 선언. seed 단계에서 발급하며 운영 계정·DB 와 무관.",
       "properties": {
@@ -279,7 +1918,10 @@
     },
     "bootstrap": {
       "type": "object",
-      "required": ["sidecar", "lanes"],
+      "required": [
+        "sidecar",
+        "lanes"
+      ],
       "additionalProperties": false,
       "description": "런타임 사이드카 JSON(A1·A3: boot 단계에서 진짜 API 로 취득한 값만 허용)을 각 레인의 웹 스토리지에 사전 주입해 앱이 로그인·페어링된 상태로 시작되게 한다. A4: 어떤 키·어떤 값인지는 전부 이 선언에 있어야 하며 코어는 이 선언을 읽어야 하고 상수로 베끼지 말 것 — R-α4 에서 처리.",
       "properties": {
@@ -293,20 +1935,28 @@
           "minProperties": 1,
           "additionalProperties": false,
           "patternProperties": {
-            "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/bootstrap_lane" }
+            "^[a-z][a-z0-9-]*$": {
+              "$ref": "#/$defs/bootstrap_lane"
+            }
           }
         }
       }
     },
     "bootstrap_lane": {
       "type": "object",
-      "required": ["storage", "prefix", "keys"],
+      "required": [
+        "storage",
+        "prefix",
+        "keys"
+      ],
       "additionalProperties": false,
       "description": "한 레인에 주입할 스토리지 종류·키 선언. 모든 값은 사이드카(진짜 API 취득)에서 오거나 고정 설정 리터럴이어야 한다 — A1·A3.",
       "properties": {
         "storage": {
           "type": "string",
-          "enum": ["localStorage"],
+          "enum": [
+            "localStorage"
+          ],
           "description": "주입할 웹 스토리지 종류. 현재 web 레인 전용 (향후 sessionStorage 등 확장 가능)."
         },
         "prefix": {
@@ -325,23 +1975,42 @@
     },
     "clock": {
       "type": "object",
-      "required": ["adapter", "api"],
+      "required": [
+        "adapter",
+        "api"
+      ],
       "additionalProperties": false,
       "description": "D2: 모든 앱 공통 인터페이스 (advance · reset · now).",
       "properties": {
         "adapter": {
           "type": "string",
-          "enum": ["http", "ws", "ipc", "none"],
+          "enum": [
+            "http",
+            "ws",
+            "ipc",
+            "none"
+          ],
           "description": "통신 방식. none 이면 시계 조종 불가."
         },
         "api": {
           "type": "object",
-          "required": ["advance", "reset", "now"],
+          "required": [
+            "advance",
+            "reset",
+            "now"
+          ],
           "additionalProperties": false,
           "properties": {
-            "advance": { "type": "string", "description": "예: 'POST /admin/__sim/clock/advance {ms:number}'" },
-            "reset":   { "type": "string" },
-            "now":     { "type": "string" }
+            "advance": {
+              "type": "string",
+              "description": "예: 'POST /admin/__sim/clock/advance {ms:number}'"
+            },
+            "reset": {
+              "type": "string"
+            },
+            "now": {
+              "type": "string"
+            }
           }
         },
         "requires_env": {
@@ -356,31 +2025,58 @@
     },
     "observer": {
       "type": "object",
-      "required": ["kind"],
+      "required": [
+        "kind"
+      ],
       "additionalProperties": false,
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["http_proxy", "dom_testid", "wa_channel", "event_bus"]
+          "enum": [
+            "http_proxy",
+            "dom_testid",
+            "wa_channel",
+            "event_bus"
+          ]
         },
-        "on": { "type": "integer", "description": "http_proxy 가 리슨할 포트." },
-        "forward_to": { "type": "string", "description": "http_proxy 가 넘길 백엔드 URL." },
-        "admin_token_file": { "type": "string", "description": "http_proxy 가 /admin/* 에 Bearer 토큰을 심을 때 읽을 파일 경로." },
-        "lane": { "type": "string", "description": "dom_testid: 어느 레인." },
+        "on": {
+          "type": "integer",
+          "description": "http_proxy 가 리슨할 포트."
+        },
+        "forward_to": {
+          "type": "string",
+          "description": "http_proxy 가 넘길 백엔드 URL."
+        },
+        "admin_token_file": {
+          "type": "string",
+          "description": "http_proxy 가 /admin/* 에 Bearer 토큰을 심을 때 읽을 파일 경로."
+        },
+        "lane": {
+          "type": "string",
+          "description": "dom_testid: 어느 레인."
+        },
         "match": {
           "type": "array",
           "description": "관찰할 요청·testid 목록. 자세한 스키마는 flow.schema 의 observe[] 참조.",
-          "items": { "type": "object" }
+          "items": {
+            "type": "object"
+          }
         },
         "testids": {
           "type": "array",
           "description": "dom_testid: 관찰할 data-testid 목록.",
           "items": {
             "type": "object",
-            "required": ["id"],
+            "required": [
+              "id"
+            ],
             "properties": {
-              "id": { "type": "string" },
-              "step_hint": { "type": "string" }
+              "id": {
+                "type": "string"
+              },
+              "step_hint": {
+                "type": "string"
+              }
             }
           }
         }
@@ -406,12 +2102,16 @@
             },
             "dumper": {
               "type": "string",
-              "enum": ["pg_dump_auto"],
+              "enum": [
+                "pg_dump_auto"
+              ],
               "description": "pg_dump 서버-메이저 자동 감지 (M2-1202-G). 로컬 하위면 compat_filters 적용."
             },
             "assert_counts": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "복원 후 행 수 단언할 테이블 목록 (앱이 선언). 행 수 ≠ 원본 → fail-loud."
             },
             "compat_filters": {
@@ -421,11 +2121,19 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "from": { "type": "string", "description": "서버 버전 조건 (예: '>= 17')." },
-                  "to":   { "type": "string", "description": "로컬 버전 조건 (예: '<= 16')." },
+                  "from": {
+                    "type": "string",
+                    "description": "서버 버전 조건 (예: '>= 17')."
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "로컬 버전 조건 (예: '<= 16')."
+                  },
                   "remove_sql_prefix": {
                     "type": "array",
-                    "items": { "type": "string" },
+                    "items": {
+                      "type": "string"
+                    },
                     "description": "dump SQL 에서 제거할 문 접두사 목록 (예: 'SET transaction_timeout')."
                   }
                 }
@@ -455,7 +2163,9 @@
           "properties": {
             "rule": {
               "type": "string",
-              "enum": ["env_file_exists_then_devdb_copy_else_fallback_seed"],
+              "enum": [
+                "env_file_exists_then_devdb_copy_else_fallback_seed"
+              ],
               "description": "현재 지원 규칙 1종: env_file 존재 시 devdb_copy, 없으면 fallback_seed."
             }
           }
@@ -471,7 +2181,9 @@
             },
             "teardown": {
               "type": "string",
-              "enum": ["drop"],
+              "enum": [
+                "drop"
+              ],
               "description": "종료 시 처리. drop: DB 삭제."
             }
           }
@@ -485,7 +2197,9 @@
       "properties": {
         "mode": {
           "type": "string",
-          "enum": ["worktree"],
+          "enum": [
+            "worktree"
+          ],
           "description": "worktree: 제안 브랜치를 worktree 로 기동 (overlay/preview_url 폐기)."
         },
         "base_cmd": {
@@ -518,7 +2232,13 @@
     },
     "external_callback_item": {
       "type": "object",
-      "required": ["name", "source", "path", "verification", "sim_delivery"],
+      "required": [
+        "name",
+        "source",
+        "path",
+        "verification",
+        "sim_delivery"
+      ],
       "additionalProperties": false,
       "description": "외부 inbound webhook 1건 선언. R055.",
       "properties": {
@@ -535,20 +2255,33 @@
           "type": "string",
           "description": "핸들러 경로 (앱 기준 상대 · 슬래시 시작 · 예: '/hooks/payment/xendit')."
         },
-        "verification": { "$ref": "#/$defs/ext_callback_verification" },
-        "sim_delivery": { "$ref": "#/$defs/ext_callback_sim_delivery" },
-        "retry_policy": { "$ref": "#/$defs/ext_callback_retry_policy" }
+        "verification": {
+          "$ref": "#/$defs/ext_callback_verification"
+        },
+        "sim_delivery": {
+          "$ref": "#/$defs/ext_callback_sim_delivery"
+        },
+        "retry_policy": {
+          "$ref": "#/$defs/ext_callback_retry_policy"
+        }
       }
     },
     "ext_callback_verification": {
       "type": "object",
-      "required": ["kind"],
+      "required": [
+        "kind"
+      ],
       "additionalProperties": false,
       "description": "서명/토큰 검증 방식 선언.",
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["shared_token", "hmac_sha256", "mtls", "none"],
+          "enum": [
+            "shared_token",
+            "hmac_sha256",
+            "mtls",
+            "none"
+          ],
           "description": "검증 방식. none = 공개 webhook (데모용 외엔 금지)."
         },
         "header": {
@@ -563,13 +2296,20 @@
     },
     "ext_callback_sim_delivery": {
       "type": "object",
-      "required": ["mode"],
+      "required": [
+        "mode"
+      ],
       "additionalProperties": false,
       "description": "설계심 전달 방식. mode 비면 sim-schema-check 등록 차단.",
       "properties": {
         "mode": {
           "type": "string",
-          "enum": ["worker_fanout", "relay_shim", "tunnel_direct", "none"],
+          "enum": [
+            "worker_fanout",
+            "relay_shim",
+            "tunnel_direct",
+            "none"
+          ],
           "description": "전달 방식. worker_fanout=CF Worker fanout · relay_shim=Railway shim · tunnel_direct=수동 URL 변경 · none=설계심 전달 없음(선언 의사 명시)."
         },
         "public_url_env": {
@@ -593,7 +2333,11 @@
       "properties": {
         "strategy": {
           "type": "string",
-          "enum": ["exponential_backoff", "fixed", "none"],
+          "enum": [
+            "exponential_backoff",
+            "fixed",
+            "none"
+          ],
           "description": "재시도 전략."
         },
         "max_attempts": {
