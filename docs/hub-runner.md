@@ -413,3 +413,55 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
   - 시험: `tmux kill-session -t tg` → 1~2분 뒤 자동 복귀 + 폰 알림 → 봇에 `hi` 보내 답이 오는지 확인. (B 머지 후엔 `tg-session-install.sh` 를 다시 실행해야 새 스크립트가 적용됨)
 - **시험 모드**: `PEER_WATCH_TEST=1 node scripts/peer-watch.mjs --target imac --repo-dir <임시폴더>` — 임계 1분 · 제목 `[시험]` · 별도 표식(운영 경보와 안 섞임) · main push 안 함. `PEER_WATCH_THRESHOLD_MIN=N` 으로 임계 직접 지정. 오프라인 selftest: `node scripts/peer-watch.mjs --selftest`.
 - **한계**: 두 기기가 **동시에** 죽거나 둘 다 인터넷이 끊기면 아무도 못 알림. GitHub 자체 장애 시에도 알림 없음(판정이 GitHub 조회·이슈에 의존).
+
+## 자기 갱신: 비우고 다시 뜨기 (M2-1217-I)
+
+**왜**: 예전에는 "모든 허브가 쉴 때만 · 10분마다 재확인" 일 때만 새 코드로 다시 떴다. 허브 큐를 늘 쌓아 두고 운영하니 그런 순간이 거의 오지 않아, 머지된 고침(#313)이 반영되지 않았다(12-17 22:08Z 로그 `self-update 보류 · busy=3`).
+
+**흐름** (`maybeSelfUpdate` · 판정기 `createSelfUpdateDrainer`):
+
+1. 10분(`selfUpdate.poll_minutes`)마다 origin/main 의 러너 파일과 지금 도는 파일을 비교한다(감지 방식은 예전 그대로: 파일 바이트 · 설치 대상 이름).
+2. 달라졌으면 preflight 셀프테스트를 **바로** 돌린다. 실패하면 예전처럼 `events/` 에 blocked 기록 · 비우기 안 함 · 일감은 계속 집는다.
+3. 통과하면 **비우기 시작**: 새 일감 집기를 멈춘다(허브 결정 = `skip:self-update-draining`). 큐에 새로 들어온 파일은 지우거나 옮기지 않는다 — 다시 뜬 뒤 집는다.
+4. 매 tick(쿨다운 무관) 돌던 일감과 claim push 대기열이 비었는지 본다. 비면 심링크 교체 → `pending` 기록 → `exit(0)` → launchd 가 새 코드로 다시 띄운다(재기동 뒤 3분 건강 확인·실패 시 되돌림은 예전과 같음).
+5. **상한** = `run_timeout_ms`(일감 실행 상한과 같은 값 · 기본 60분 · 새 상수 없음). 비우기 시작부터 상한이 지나도 남은 일감이 있으면, 기존 시간 초과와 같은 처리 — claim `blocked`(blocked_by=`oke`) · note `timeout 60m · self-update 비우기 상한 …` · 창은 그대로 둠 — 를 하고 claim push 가 끝나면 다시 뜬다.
+6. 심링크 교체가 실패하면 비우기를 풀고 일감 집기를 다시 시작한다(옛 코드로 계속 돔 · 다음 감지 때 재시도).
+
+**runner-status(`all.json`) 필드**:
+
+| 필드 | 뜻 |
+|---|---|
+| `runner` | 버전 문자열 `v8.11.13+<sha7>` — 아래 참조 |
+| `pid` | 러너 프로세스 번호. 바뀌었으면 다시 뜬 것 |
+| `draining` | `true` = 새 코드를 감지해 비우는 중(새 일감 안 집음). 평소·다시 뜬 뒤 = `false` |
+| `drain.since` | 비우기 시작 시각(ISO) |
+| `drain.waiting_for` | 아직 끝나기를 기다리는 허브 목록 |
+| `drain.new_sha` | 감지한 origin/main 의 `scripts/` 마지막 커밋 짧은 sha (= 다시 뜬 뒤 버전 끝자리) |
+| `drain.file_sha` · `drain.target` | 새 러너 파일 sha256 앞 12자 · 설치 대상 파일 이름 |
+| `drain.forced` | 상한이 지나 남은 일감을 timeout 처리했으면 `true` |
+
+`drain` 은 비우는 중에만 있다. 감지 즉시·기다리는 허브가 바뀔 때 heartbeat 를 바로 쓴다.
+
+**버전 문자열**: `RUNNER_VERSION = v8.11.13+<sha7>`. sha7 = 러너 기동 때 relay 체크아웃 HEAD 에서 `scripts/` 를 마지막으로 바꾼 커밋(`git log -1 --format=%H HEAD -- scripts`). claim·heartbeat 커밋은 `scripts/` 를 안 건드리므로 머지가 있을 때만 바뀐다. git 을 못 읽으면 `+unknown`. started claim note 는 `runner-<버전> · … · pid=<n>` 으로 끝난다 → claim 한 줄로 "새 코드로 다시 떴나" 를 본다.
+
+**주의**: 감지는 여전히 러너 파일 바이트 기준이다. `scripts/lib/*.mjs` 만 바꾼 PR 은 러너 파일에 한 줄(주석)이라도 바꿔야 반영된다(예전 관례 그대로).
+
+**옛 러너로 되돌리는 법** (Air 에 SSH 로 그대로):
+
+```sh
+git -C ~/projects/curiocity-relay fetch origin
+git -C ~/projects/curiocity-relay worktree add --detach ~/projects/curiocity-relay-wts/revert-M2-1217-I origin/main
+cd ~/projects/curiocity-relay-wts/revert-M2-1217-I
+git switch -c revert-M2-1217-I
+git revert --no-edit $(git log origin/main -1 --format=%H --grep='M2-1217-I' -- scripts/hub-runner-v8.11.mjs)
+git push -u origin revert-M2-1217-I
+gh pr create --fill --base main
+```
+
+PR 을 머지하면 이 (비우기) 러너가 바뀐 파일을 감지해 일감을 비운 뒤 옛 코드로 다시 뜬다. 바로 내려야 하면 머지 뒤 `launchctl kickstart -k gui/$(id -u)/com.curiocity.hub-runner` (도는 tmux 허브 창은 살아 있고 재기동 복구가 이어받는다). 확인 1줄:
+
+```sh
+grep -E '"(runner|pid|draining)"' ~/.hub-runner/status-wt/all.json
+```
+
+`runner` 끝 sha 가 되돌림 커밋으로 바뀌고 `draining` 이 없으면(옛 러너는 이 필드를 안 씀) 되돌려진 것이다.
