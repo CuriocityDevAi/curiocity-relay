@@ -1,0 +1,149 @@
+// M3-1218-A · U10 · 가짜 통로 공통 틀. 설정 fakes[] 마다 작은 HTTP 서버를 127.0.0.1 빈 포트에 띄우고,
+// 앱에 줄 환경 변수(env_base_url)와 새는 길 막기 환경 변수를 만들어 준다. 기록은 주입받은 시계 · 번호로만 찍어
+// 같은 입력이면 매번 같은 기록이 나온다(포트 · 실제 시각은 기록에 넣지 않는다).
+//
+// 왜 MSW 가 아니라 HTTP 서버인가: 앱은 다른 프로세스(wrangler dev → workerd)로 돈다. MSW 는 같은 node 프로세스의
+// fetch 만 가로채므로 닿지 않는다. 앱이 읽는 "바깥 API 주소" 환경 변수를 이 서버로 돌리는 것이 유일하게 프로세스 · 런타임과 무관한 길.
+import http from 'node:http';
+import { readFakes, blockedHosts } from './config.mjs';
+import { createWhatsappFake } from './whatsapp.mjs';
+import { createLlmFake } from './llm.mjs';
+
+/** serves 값 → 가짜 만들기. 새 가짜 종류는 여기 한 줄 + 파일 하나. */
+export const DEFAULT_HANDLERS = Object.freeze({ whatsapp_cloud: createWhatsappFake, llm_table: createLlmFake });
+
+/** 설계심 시계 기본: 시작 시각에서 부를 때마다 1초씩(재생이 늘 같게). */
+export function steppingClock(startIso = '2026-01-01T00:00:00.000Z', stepMs = 1000) {
+  let t = Date.parse(startIso);
+  return () => { const v = new Date(t).toISOString(); t += stepMs; return v; };
+}
+
+/** 앞붙이 · 번호 기본: prefix-0001, prefix-0002 … (앞붙이마다 따로 셈) */
+export function counterIds() {
+  const n = new Map();
+  return (prefix) => { const k = (n.get(prefix) || 0) + 1; n.set(prefix, k); return `${prefix}-${String(k).padStart(4, '0')}`; };
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function listen(server, host) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, host, () => resolve(server.address().port));
+  });
+}
+
+/**
+ * 가짜 통로를 띄운다.
+ * @param opts.manifest  { fakes[], lanes[] } (manifest v3 모양) — 또는 opts.fakes · opts.lanes 따로
+ * @param opts.now       () => 시각 글 (기본 steppingClock)
+ * @param opts.nextId    (prefix) => id (기본 counterIds)
+ * @param opts.handlers  serves → 만들기 (기본 DEFAULT_HANDLERS)
+ * @param opts.servesByName serves 칸이 없을 때 name → serves 대응(설정 쪽 보충 · 코어에 앱 이름 0)
+ * @returns { env, fakes{name→api}, log(), problems(), leaks(), close() }
+ */
+export async function startFakes(opts = {}) {
+  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes };
+  const { fakes, problems: cfg } = readFakes(src.fakes || []);
+  if (cfg.length) throw new Error(`가짜 설정이 틀렸다 — 띄우지 않음\n  ${cfg.join('\n  ')}`);
+  const host = opts.host || '127.0.0.1';
+  const now = opts.now || steppingClock();
+  const nextId = opts.nextId || counterIds();
+  const handlers = { ...DEFAULT_HANDLERS, ...(opts.handlers || {}) };
+  const servesOf = opts.servesByName || {};
+
+  const log = [];
+  const problems = [];
+  const leaks = [];
+  let seq = 0;
+  const add = (list, entry) => { const e = { seq: ++seq, ...entry }; log.push(e); if (list) list.push(e); return e; };
+
+  const servers = [];
+  const api = {};
+  const env = {};
+  try {
+    for (const f of fakes) {
+      const serves = f.serves || servesOf[f.name];
+      const make = serves && handlers[serves];
+      if (!make) throw new Error(`가짜 ${f.name}: serves(${JSON.stringify(serves ?? null)}) 에 맞는 만들기가 없다 · 아는 것: ${Object.keys(handlers).join(', ')}`);
+      const ctx = {
+        lanes: src.lanes || [],
+        now,
+        nextId,
+        record: (e) => add(null, { fake: f.name, ...e }),
+        fail: (e) => add(problems, { fake: f.name, kind: 'error', ...e }),
+      };
+      const fake = make(f, ctx);
+      const server = http.createServer(async (req, res) => {
+        let out;
+        try {
+          const text = await readBody(req);
+          let json = null;
+          if (text) { try { json = JSON.parse(text); } catch { json = null; } }
+          const path = new URL(req.url, 'http://x').pathname;
+          out = fake.handle({ method: req.method, path, headers: req.headers, text, json });
+          if (!out) {
+            ctx.fail({ reason: '모르는 길', method: req.method, path });
+            out = { status: 404, body: { error: 'sim fake: 모르는 길' } };
+          }
+        } catch (err) {
+          ctx.fail({ reason: '가짜 안 오류', message: String(err?.message || err) });
+          out = { status: 500, body: { error: 'sim fake: 안 오류' } };
+        }
+        res.writeHead(out.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(out.body));
+      });
+      servers.push(server);
+      const port = await listen(server, host);
+      const base = `http://${host}:${port}`;
+      env[f.env] = base;
+      api[f.name] = { ...fake, baseUrl: base };
+    }
+
+    // 새는 길 알림 받는 곳(다른 프로세스의 guard-preload 가 POST)
+    const control = http.createServer(async (req, res) => {
+      const text = await readBody(req).catch(() => '');
+      if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/leak') {
+        let leak = {};
+        try { leak = JSON.parse(text); } catch { /* 빈 기록도 새는 길로 센다 */ }
+        add(leaks, { fake: null, kind: 'leak', url: String(leak.url ?? ''), host: String(leak.host ?? ''), method: String(leak.method ?? '') });
+        res.writeHead(204); res.end(); return;
+      }
+      res.writeHead(404); res.end();
+    });
+    servers.push(control);
+    const cport = await listen(control, host);
+    env.SIM_FAKES_BLOCK = blockedHosts(fakes).join(',');
+    env.SIM_FAKES_LEAK_URL = `http://${host}:${cport}/leak`;
+  } catch (err) {
+    await Promise.all(servers.map((s) => new Promise((r) => (s.listening ? s.close(() => r()) : r()))));
+    throw err;
+  }
+
+  let closed = false;
+  return {
+    env,
+    fakes: api,
+    hosts: blockedHosts(fakes),
+    /** 앱 프로세스 밖(이 프로세스)에서 새는 길을 알릴 때 */
+    reportLeak: (leak) => add(leaks, { fake: null, kind: 'leak', url: String(leak.url), host: String(leak.host), method: String(leak.method || '') }),
+    log: () => log.map((e) => structuredClone(e)),
+    problems: () => problems.map((e) => structuredClone(e)),
+    leaks: () => leaks.map((e) => structuredClone(e)),
+    /** 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있으면 red */
+    verdict: () => ({ red: leaks.length > 0 || problems.length > 0, leaks: leaks.length, problems: problems.length }),
+    async close() {
+      if (closed) return;
+      closed = true;
+      for (const s of servers) s.closeAllConnections?.();
+      await Promise.all(servers.map((s) => new Promise((r) => (s.listening ? s.close(() => r()) : r()))));
+    },
+  };
+}
