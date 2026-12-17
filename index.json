@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-17T11:13:40.797Z",
+  "built_at": "2026-12-17T11:33:46.507Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T11:13:40.430Z"
+      "fetched_at": "2026-12-17T11:33:46.081Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T11:13:40.610Z"
+      "fetched_at": "2026-12-17T11:33:46.243Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6295,6 +6295,7 @@
                 "apps/commerce-core/integration-tests/pos/cd-occupancy-server.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m0-1216-b-handover-during-entry.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m0-1217-i-pre-pay-entry-guard.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1217-j-cd-offline-unlock.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m3-1217-d-receipt-merge.spec.ts",
                 "apps/commerce-core/integration-tests/pos/loyalty-off-cd-auto-release.spec.ts",
                 "apps/commerce-core/integration-tests/pos/short-order-num.spec.ts",
@@ -7034,7 +7035,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T11:13:40.797Z"
+      "fetched_at": "2026-12-17T11:33:46.507Z"
     }
   ],
   "rollup": {
