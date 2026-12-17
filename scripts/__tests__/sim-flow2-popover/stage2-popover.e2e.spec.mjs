@@ -60,11 +60,14 @@ test('Shift+클릭 → 대상 옆 떠 있는 팝업 · 밀지 않음 · 머리�
   const hb = await handle.boundingBox();
   await page.mouse.move(hb.x + 30, hb.y + hb.height / 2);
   await page.mouse.down();
-  await page.mouse.move(hb.x - 170, hb.y + hb.height / 2 - 120, { steps: 8 });
+  // 빈 쪽으로 끈다 — 창이 화면 위쪽에 떠 있으면(위로 120 끌 자리 없음) 아래로. 확인 강도(세로 60 넘게 옮겨짐)는 같다 (M3-1217-T · R0-1217-AX blocker 1).
+  const up = b.y - 120 >= 8;
+  await page.mouse.move(hb.x - 170, hb.y + hb.height / 2 + (up ? -120 : 120), { steps: 8 });
   await page.mouse.up();
   const moved = await box(page);
   expect(moved.x).toBeLessThan(b.x - 100);
-  expect(moved.y).toBeLessThan(b.y - 60);
+  if (up) expect(moved.y).toBeLessThan(b.y - 60);
+  else expect(moved.y).toBeGreaterThan(b.y + 60);
   await tid(page, 'bubble-kind', 'change').click();
   const kept = await box(page);
   expect([kept.x, kept.y]).toEqual([moved.x, moved.y]);

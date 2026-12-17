@@ -412,6 +412,18 @@ describe('scan · allIds', () => {
     assert.deepEqual(s.bubbles.map((b) => b.id), ['BB-20261217-0100-aaaa']);
     assert.ok(allIds(s).includes(C268));
   });
+
+  // M0-1217-X: 설계심 "시험으로 보내기" 가 쓰는 두 자리(옛 bubbles/_test/ · 새 bubbles/<app>/_test/) → 일감 0건
+  it('시험 말풍선(_test/ 옛 자리 · 새 자리) → newItems 0건', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'simwatch-scan-test-'));
+    fs.mkdirSync(path.join(root, 'bubbles', '_test'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'bubbles', 'app-x', '_test'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'bubbles', '_test', 'BB-20261217-2036-aaaa.json'), JSON.stringify({ ...bubble('BB-20261217-2036-aaaa'), test: true }));
+    fs.writeFileSync(path.join(root, 'bubbles', 'app-x', '_test', 'BB-20261217-2036-bbbb.json'), JSON.stringify({ ...bubble('BB-20261217-2036-bbbb'), app_id: 'app-x', test: true }));
+    const s = scanChannel(root);
+    assert.equal(s.bubbles.length, 0);
+    assert.equal(newItems(s, {}).length, 0);
+  });
 });
 
 // ── 2단계 (M1-1217-TA): 채널 intake/ ──────────────────────────────────────────
