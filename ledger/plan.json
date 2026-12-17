@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T08:05:00+07:00",
+  "updated_at": "2026-12-17T08:35:00+07:00",
   "basis": {
-    "text": "12-17 08:05 WIB 틱 — 러너: pid 65270 · runner-v8.11.13+cf7b4f1 · 01:01Z last_tick 정상 · stuck 없음. 착지: M1-1217-L(storeport #599 새 head 80996ca · 시험 0개면 빨강 · CI 초록 · 재리뷰 준비됨) · M1-1217-M(relay #316 새 head fa2ccaa · 오케 기록 덮어쓰기 막기 + scripts/ledger-migrate.mjs · 시험 53/53 · dry-run 넘어감 2 · 닫힘 0). 머지: 없음(R0-1217-V storeport #601 리뷰 진행 중). 발부: R0-1217-W(relay #316 재리뷰 2 · R0 큐 V 뒤 · 세 번째 판정) · M0-1217-K(storeport #599 재리뷰 · M0 큐 I 뒤). 진행 중: M0-1217-I · M2-1217-P(→Q) · M3-1217-G · R0-1217-V(모두 00:47~00:50Z 시작 · 상한 01:47~01:50Z). M1 은 쉼 — held 중 바로 낼 수 있는 일감 없음(tower runner-status 내보내기는 #271/#316 과 러너·tower 파일 겹침으로 보류). 보류: M0-1217-J(손님 화면 1 머지 뒤) · ledger-sync Air 설치(#316 머지 뒤) · 설계심 2단계 B(#322 머지 뒤) · Fable 시험(#271 재리뷰).",
+    "text": "12-17 08:35 WIB 틱 — 러너: pid 65270 · runner-v8.11.13+cf7b4f1 · 01:22Z 정상 · last_error 없음 · draining false. 착지: M2-1217-P(fork #365 새 head ffdba56 · set +e 로 진짜 빨강이 PR 을 막음 · 어설션 33/33 · CI 초록) · M2-1217-Q(relay #271 main rebase · head 2f1873f · v8.11.14 · 시험 18/18 · preflight 37/37) · R0-1217-V(storeport #601 APPROVE blocker 0 nit 3). 머지: storeport #601(squash 0abef93 · head 1f9aa9a 일치 · clean · 체크 7/7 초록). 발부: M1-1217-N(fork #365 재리뷰 3 · 세 번째 판정) · R0-1217-X(relay #271 재리뷰 · 모델 fable · R0 큐 W 뒤) · M2-1217-R(새로고침 복원 장바구니 · 주문 할인 IDR 정수 원 · 품질 바탕). 진행 중: M0-1217-I(→K) · M3-1217-G · R0-1217-W(01:20Z~ · relay #316 세 번째 판정). 보류: M0-1217-J(손님 화면 1 머지 뒤) · ledger-sync Air 설치(#316 머지 뒤) · 설계심 2단계 B(#322 머지 뒤).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T07:52:00+07:00"
+    "at": "2026-12-17T08:35:00+07:00"
   },
   "held": [
     {
@@ -56,11 +56,11 @@
       "title": "설계심 L5/L6 — 승인한 길을 PR 마다 자동 재생",
       "hub": "m2",
       "order": 2,
-      "waiting_for": "M2-1217-P 진행 중(00:47Z~ · fork #365 재고침 · CHANGES 2번째) → 재리뷰(M2 아닌 허브) → 또 CHANGES 면 발부 말고 Kyu 에게",
+      "waiting_for": "M2-1217-P 착지(01:05Z · fork #365 새 head ffdba56 · set +e · 어설션 33/33 · CI 초록) → M1-1217-N 재리뷰 3(세 번째 판정 · 08:35 발부) → APPROVE 면 오케 머지 · 또 CHANGES 면 발부 말고 Kyu 에게",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M2-1217-P",
+      "after": "M1-1217-N",
       "origin": "oke"
     },
     {
@@ -75,25 +75,14 @@
       "origin": "kyu"
     },
     {
-      "title": "적립 회수 도중 서버가 죽으면 다음 회수 때 포인트가 한 번 더 빠질 수 있음(드묾)",
-      "hub": "m1",
-      "order": 4,
-      "waiting_for": "M1-1217-K 60분 끊김(00:39Z blocked · 리포트 없음) · storeport PR #601(head 1f9aa9a · PR 본문 실측 표 완성) → R0-1217-V 리뷰(R0 큐 · 00:49Z 발부) → APPROVE + main-ci-green 이면 오케 머지",
-      "req_ids": [],
-      "kyu_quote": "",
-      "wait_kind": "task",
-      "after": "R0-1217-V",
-      "origin": "oke"
-    },
-    {
       "title": "러너가 모델 이름 fable 을 알게 + Fable 재시험",
       "hub": "m2",
       "order": 2,
-      "waiting_for": "새 러너 재기동 확인됨(12-17 07:42 · pid 65270 · v8.11.13+cf7b4f1) → 다음 도구류 리뷰 1건(예: relay #271 재리뷰)을 `모델: fable` 로 — 돈 걸린 리뷰(#601)는 opus 유지",
+      "waiting_for": "R0-1217-X(relay #271 재리뷰 · 모델: fable · R0 큐 W 뒤 · 08:35 발부) → started claim note 의 model=fable 과 리포트 품질 확인",
       "req_ids": [],
       "kyu_quote": "리뷰 하나로 시험해봐.",
       "wait_kind": "task",
-      "after": "M2-1217-Q 착지 → #271 재리뷰를 fable 로",
+      "after": "R0-1217-X",
       "origin": "kyu"
     },
     {
@@ -133,11 +122,11 @@
       "title": "relay #271(러너 CI 기록 · v8.11.14) main rebase + 재리뷰 — #311 · #320 은 머지됨",
       "hub": "m2",
       "order": 5,
-      "waiting_for": "M2-1217-Q(M2 큐 P 뒤 · main rebase + 충돌 2곳 + drain-gate preflight + 재리뷰 준비됨 코멘트) → 재리뷰(fable 시험 겸) → 머지(v8.11.14) → 러너 한 번 더 비우고 다시 뜸",
+      "waiting_for": "M2-1217-Q 착지(01:10Z · head 2f1873f · v8.11.14 · 시험 18/18 · preflight 37/37 · CI 초록) → R0-1217-X 재리뷰(모델 fable · R0 큐 W 뒤) → 머지 → 러너가 도는 일감 끝낸 뒤 스스로 v8.11.14 로 갈아탐(runner-status runner 값 확인)",
       "req_ids": [],
       "kyu_quote": "일단, tower 에 정보가 정확한지 확인해줘.",
       "wait_kind": "task",
-      "after": "M2-1217-Q",
+      "after": "R0-1217-X",
       "origin": "kyu"
     },
     {
@@ -186,17 +175,48 @@
     },
     {
       "title": "#595 후속: 장바구니 할인 호출처에 통화(IDR) 전달 — 이것이 없으면 POS 화면 단가는 여전히 10,493.25 · soldDiscountPerUnit · cashChange · subtotal · anchor 시험 CI 편입",
-      "hub": "m1",
+      "hub": "m2",
       "order": 3,
-      "waiting_for": "M1-1217-L 착지(00:52Z · storeport #599 head 80996ca · 시험 0개면 빨강 · CI 초록) → M0-1217-K 재리뷰(M0 큐 I 뒤) → APPROVE + main-ci-green 이면 오케 머지",
+      "waiting_for": "#597 머지됨 · 남은 조각(새로고침 복원 장바구니 통화 · 주문 할인 orderDiscountAmount 소수) = M2-1217-R(08:35 발부) → PR → 리뷰(M2 아닌 허브) → 머지 · anchor 시험 CI 편입은 storeport #599 = M0-1217-K 재리뷰(M0 큐 I 뒤)",
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "M0-1217-K",
+      "after": "M2-1217-R · M0-1217-K",
       "origin": "oke"
+    },
+    {
+      "title": "적립 회수 후속(R0-1217-V nit) — 현금을 덜 돌려준 환불(NET) 회수 도중 죽으면 다음 회수가 그만큼 더 걷음(예 59) · 미리보기가 priorRecoverWrites 를 안 씀",
+      "hub": "unassigned",
+      "order": 5,
+      "waiting_for": "storeport #601 머지됨(0abef93 · main 보다 엄격히 나음 159→59) · 고치려면 회수 장부 줄에 withheld 를 적거나 write-ahead 로 다시 설계 — 빈 허브 · 크기 판단 뒤",
+      "req_ids": [],
+      "kyu_quote": "",
+      "wait_kind": "task",
+      "after": "빈 허브",
+      "origin": "review"
     }
   ],
   "changes": [
+    {
+      "at": "2026-12-17T08:35:00+07:00",
+      "hub": "m1",
+      "item": "M2-1217-P 착지(fork #365 ffdba56) → M1-1217-N 재리뷰 3 발부(만든 M2 · 앞 리뷰어 R0 · M0 아닌 M1) · M2-1217-Q 착지(relay #271 2f1873f) → R0-1217-X 재리뷰(모델 fable · R0 큐 W 뒤 · M1·M2 가 작성자라 R0) · M2 빈 자리에 M2-1217-R(복원 장바구니 · 주문 할인 IDR 정수 원)",
+      "from": "착지",
+      "to": "재리뷰 · 새 일감 발부",
+      "kind": "dispatch",
+      "kyu_quote": "리뷰 하나로 시험해봐.",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T08:35:00+07:00",
+      "hub": "oke",
+      "item": "storeport #601 머지(squash 0abef93 · R0-1217-V APPROVE blocker 0 nit 3 · head 1f9aa9a 일치 · clean · 체크 7/7) — 회수 도중 죽어도 포인트 두 번 안 빠짐 · 남은 드문 경우(NET 환불 +59)는 held 후속",
+      "from": "리뷰",
+      "to": "머지됨",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "review"
+    },
     {
       "at": "2026-12-17T07:10:00+07:00",
       "hub": "r0",
