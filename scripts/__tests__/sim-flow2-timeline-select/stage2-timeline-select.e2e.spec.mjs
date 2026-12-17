@@ -13,21 +13,23 @@ let errors = [];
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
 
 // 두 레인을 걸은 경로를 지도에 있는 화면 · 버튼으로 만든다 — POS 화면 하나에 단계 3개 · 손님 화면에 단계 1개.
+// 레인 id 는 설정(config.apps)에서 읽는다 — A = 첫 레인 · B = 둘째 레인 (앱 이름을 시험에 박지 않는다 · M0-1217-PBA nit 1).
+let A, B;
 async function walkTwoLanes(page) {
-  return page.evaluate((dot) => {
+  return page.evaluate(([dot, A, B]) => {
     const st = window.__shell_state__;
     const screens = st.actionMap.screens;
     const tids = (s) => { const out = []; const walk = (as) => as.forEach((a) => { (a.testids ?? []).forEach((t) => out.push(t)); walk(a.children ?? []); }); walk(s.actions ?? []); return out; };
-    const posScr = screens.find((s) => s.app === 'pos' && tids(s).length >= 3);
-    const cdScr = screens.find((s) => s.app === 'cd' && s.name);
+    const posScr = screens.find((s) => s.app === A && tids(s).length >= 3);
+    const cdScr = screens.find((s) => s.app === B && s.name);
     const pt = tids(posScr);
     const step = (n, app, scr, testid) => ({ n, app, screen: scr.id, testid, testids: [testid], label: testid, t: Date.now() });
-    st.steps = [step(1, 'pos', posScr, pt[0]), step(2, 'pos', posScr, pt[1]), step(3, 'pos', posScr, pt[2]), step(4, 'cd', cdScr, 'cd-' + 'tap')];
+    st.steps = [step(1, A, posScr, pt[0]), step(2, A, posScr, pt[1]), step(3, A, posScr, pt[2]), step(4, B, cdScr, B + '-tap')];
     st.currentStep = 4;
-    st.stepShots = { '2:pos': dot };
+    st.stepShots = { ['2:' + A]: dot };
     window.render();
-    return { pos: posScr.name, cd: cdScr.name, posId: posScr.id, cdId: cdScr.id, posLane: window.laneLabel('pos'), cdLane: window.laneLabel('cd') };
-  }, DOT);
+    return { pos: posScr.name, cd: cdScr.name, posId: posScr.id, cdId: cdScr.id, posLane: window.laneLabel(A), cdLane: window.laneLabel(B) };
+  }, [DOT, A, B]);
 }
 const boxHead = (page, app) => page.locator(`[data-testid-timeline-row="${app}:live"] .tl-box-head`).first();
 const chip = (page, app, n) => tid(page, 'tl-step', `${app}:${n}`);
@@ -39,9 +41,10 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => { localStorage.removeItem('__shell_walk__'); });
   await page.reload();
-  await page.frameLocator('#frame-pos').locator('[data-testid^="product-handle_"]').first().waitFor({ timeout: 45_000 });
+  [A, B] = await page.waitForFunction(() => { const ids = (window.__shell_state__?.config?.apps ?? []).map((a) => a.id); return ids.length >= 2 && ids; }).then((h) => h.jsonValue());
+  await page.frameLocator(`#frame-${A}`).locator('[data-testid^="product-handle_"]').first().waitFor({ timeout: 45_000 });
   await page.waitForTimeout(1500);
-  const skip = page.frameLocator('#frame-cd').getByTestId('skip-button');
+  const skip = page.frameLocator(`#frame-${B}`).getByTestId('skip-button');
   if (await skip.isVisible()) { await skip.click(); await page.waitForTimeout(2500); }
   await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0, pathHistory: [], sel: [] }); window.render(); });
 });
@@ -50,37 +53,37 @@ test.afterEach(() => expect(errors.filter((m) => /is not defined|is not a functi
 test('박스 머리 Shift+클릭 = 화면 이름 · 칩 Shift+클릭 = 액션 이름 · 다시 = 빼기 · Shift 없는 클릭은 대상 안 생김', async ({ page }) => {
   const names = await walkTwoLanes(page);
   // Shift 없는 클릭 — 지금 동작 그대로 (대상 없음 · 팝업 없음)
-  await boxHead(page, 'pos').click();
-  await chip(page, 'pos', 2).click();
+  await boxHead(page, A).click();
+  await chip(page, A, 2).click();
   expect(await sel(page)).toEqual([]);
   await expect(popover(page)).toHaveCount(0);
 
-  await boxHead(page, 'pos').click({ modifiers: ['Shift'] });
+  await boxHead(page, A).click({ modifiers: ['Shift'] });
   await expect(popover(page)).toBeVisible();
   await expect(tid(page, 'bubble-target')).toHaveText('대상: ' + names.posLane + ' · ' + names.pos);
-  await expect(boxHead(page, 'pos')).toHaveAttribute('data-tl-sel', '1');
+  await expect(boxHead(page, A)).toHaveAttribute('data-tl-sel', '1');
   const [t] = await sel(page);
-  expect(t).toMatchObject({ kind: 'tl-screen', app: 'pos', screen_id: names.posId, steps: [1, 2, 3] });
+  expect(t).toMatchObject({ kind: 'tl-screen', app: A, screen_id: names.posId, steps: [1, 2, 3] });
   // 넓히기/좁히기 숨김 · 기대 동작 칸 placeholder
   await expect(tid(page, 'bubble-wider')).toHaveCount(0);
   await expect(page.locator('#draft-expected')).toHaveAttribute('placeholder', '다음 화면은 ~ 가 떠야 함');
   await expect(tid(page, 'tl-sel-hint')).toHaveText('1개 고름 · Shift+클릭 더 고르기 · Enter=말풍선 · Esc=해제');
 
   // 칩 Shift+클릭 → 액션 단위 대상 추가 · 대상 문구에 액션 이름
-  const chipLabel = (await chip(page, 'pos', 2).locator('.tl-box-step-btn').textContent()).trim();
-  await chip(page, 'pos', 2).click({ modifiers: ['Shift'] });
-  await expect(chip(page, 'pos', 2)).toHaveAttribute('data-tl-sel', '1');
+  const chipLabel = (await chip(page, A, 2).locator('.tl-box-step-btn').textContent()).trim();
+  await chip(page, A, 2).click({ modifiers: ['Shift'] });
+  await expect(chip(page, A, 2)).toHaveAttribute('data-tl-sel', '1');
   const two = await sel(page);
   expect(two).toHaveLength(2);
-  expect(two[1]).toMatchObject({ kind: 'tl-action', app: 'pos', screen_id: names.posId, step: 2 });
+  expect(two[1]).toMatchObject({ kind: 'tl-action', app: A, screen_id: names.posId, step: 2 });
   expect(two[1].testid).toBeTruthy();
   await expect(tid(page, 'bubble-target')).toContainText(chipLabel);
   await shot(page, 'tl-chip-selected-1440');
 
   // 다시 Shift+클릭 = 빼기
-  await boxHead(page, 'pos').click({ modifiers: ['Shift'] });
+  await boxHead(page, A).click({ modifiers: ['Shift'] });
   expect((await sel(page)).map((x) => x.kind)).toEqual(['tl-action']);
-  await expect(boxHead(page, 'pos')).not.toHaveAttribute('data-tl-sel', '1');
+  await expect(boxHead(page, A)).not.toHaveAttribute('data-tl-sel', '1');
   await expect(tid(page, 'bubble-target')).toHaveText(new RegExp('^대상: ' + names.posLane + ' · ' + names.pos + ' · '));
   // Esc = 해제
   await page.keyboard.press('Escape');
@@ -90,8 +93,8 @@ test('박스 머리 Shift+클릭 = 화면 이름 · 칩 Shift+클릭 = 액션 �
 
 test('POS 박스 + 손님 박스 → 말풍선 1개 · 보낸 targets 2개 서로 다른 app · 단계 사진 · 박스 머리 💬1', async ({ page }) => {
   const names = await walkTwoLanes(page);
-  await boxHead(page, 'pos').click({ modifiers: ['Shift'] });
-  await boxHead(page, 'cd').click({ modifiers: ['Shift'] });
+  await boxHead(page, A).click({ modifiers: ['Shift'] });
+  await boxHead(page, B).click({ modifiers: ['Shift'] });
   await expect(tid(page, 'bubble-target')).toHaveText('대상: ' + names.posLane + ' · ' + names.pos + ' + ' + names.cdLane + ' · ' + names.cd);
   await expect(tid(page, 'tl-sel-hint')).toHaveAttribute('data-testid-tl-sel-hint', '2');
   await shot(page, 'tl-two-lanes-popover-1440');
@@ -104,15 +107,15 @@ test('POS 박스 + 손님 박스 → 말풍선 1개 · 보낸 targets 2개 서�
   const bubs = await page.evaluate(() => window.__shell_state__.bubbles);
   expect(bubs).toHaveLength(1);
   expect(bubs[0]).toMatchObject({ step: 1, screen_id: names.posId });
-  expect(bubs[0].targets.map((t) => [t.kind, t.app])).toEqual([['tl-screen', 'pos'], ['tl-screen', 'cd']]);
+  expect(bubs[0].targets.map((t) => [t.kind, t.app])).toEqual([['tl-screen', A], ['tl-screen', B]]);
   // 단계 사진 (2:pos) 이 붙는다 — 앱 화면 사진이 아니라
   await expect.poll(() => page.evaluate((id) => window.__shell_state__.bubbleShots[id]?.url ?? null, bubs[0].id)).toMatch(/\/sim\/shots\//);
   // 붙은 사진 = 1×1 단계 사진 그대로 (앱 화면을 새로 찍었다면 화면 크기다)
   const size = await page.evaluate((id) => new Promise((ok) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok(null); i.src = window.__shell_state__.bubbleShots[id].url; }), bubs[0].id);
   expect(size).toEqual([1, 1]);
   // 박스 머리 💬1 — POS · 손님 둘 다 (같은 말풍선 한 번만)
-  await expect(tid(page, 'tl-box-count', 'pos:' + names.posId)).toHaveText('💬1');
-  await expect(tid(page, 'tl-box-count', 'cd:' + names.cdId)).toHaveText('💬1');
+  await expect(tid(page, 'tl-box-count', A + ':' + names.posId)).toHaveText('💬1');
+  await expect(tid(page, 'tl-box-count', B + ':' + names.cdId)).toHaveText('💬1');
   await shot(page, 'tl-box-count-1440');
 
   // 보내기 → payload targets 2개 · 서로 다른 app · kind · steps 가 실린다
@@ -128,8 +131,8 @@ test('POS 박스 + 손님 박스 → 말풍선 1개 · 보낸 targets 2개 서�
 
 test('Shift+드래그 사각형 = 안에 든 칩 모두 (레인 걸침) · 1024 · 1440 가로 스크롤 0', async ({ page }) => {
   await walkTwoLanes(page);
-  const a = await chip(page, 'pos', 1).boundingBox();
-  const c = await chip(page, 'pos', 3).boundingBox();
+  const a = await chip(page, A, 1).boundingBox();
+  const c = await chip(page, A, 3).boundingBox();
   const inRect = await page.evaluate(([x0, y0, x1, y1]) => [...document.querySelectorAll('.tl-box-step[data-tl-target]')]
     .filter((el) => { const r = el.getBoundingClientRect(); return r.left < x1 && x0 < r.right && r.top < y1 && y0 < r.bottom; }).length,
   [a.x + 4, a.y + 2, c.x + c.width - 4, c.y + c.height - 2]);
@@ -148,7 +151,7 @@ test('Shift+드래그 사각형 = 안에 든 칩 모두 (레인 걸침) · 1024 
 
   // 레인 걸침 — POS 칩에서 손님 박스까지
   await page.keyboard.press('Escape');
-  const cdBox = await page.locator('[data-testid-timeline-row="cd:live"] .tl-box').first().boundingBox();
+  const cdBox = await page.locator(`[data-testid-timeline-row="${B}:live"] .tl-box`).first().boundingBox();
   await page.keyboard.down('Shift');
   await page.mouse.move(Math.min(a.x, cdBox.x) + 2, a.y + 2);
   await page.mouse.down();
@@ -156,7 +159,7 @@ test('Shift+드래그 사각형 = 안에 든 칩 모두 (레인 걸침) · 1024 
   await page.mouse.up();
   await page.keyboard.up('Shift');
   const apps = new Set((await sel(page)).map((t) => t.app));
-  expect([...apps].sort()).toEqual(['cd', 'pos']);
+  expect([...apps].sort()).toEqual([A, B].sort());
 
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });

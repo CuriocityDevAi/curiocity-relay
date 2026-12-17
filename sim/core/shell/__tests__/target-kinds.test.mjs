@@ -11,19 +11,21 @@ const SCREENS = [
   { id: 's-two', app: 'lane-a', name: '둘째 화면', actions: [{ id: 'act-two', label: '단추 둘', testids: ['btn-two'] }] },
   { id: 's-three', app: 'lane-b', name: '셋째 화면', actions: [] },
 ];
-function load() {
+// laneLabel 은 진짜 state.js 의 것을 그대로 떼어 쓴다 — 레인 라벨은 설정(config.apps[].label)에서 읽는다.
+const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const LANE_LABEL_SRC = src('state.js').match(/function laneLabel\(appId\) \{[\s\S]*?\n\}/)[0];
+const BASE_CONFIG = { apps: [{ id: 'lane-a', label: '레인A' }, { id: 'lane-b', label: '레인B' }] };
+function load(screens = SCREENS, config = BASE_CONFIG) {
   const ctx = vm.createContext({
     window: { localStorage: { getItem: () => null, setItem: () => {} } },
     document: { addEventListener: () => {}, querySelector: () => null },
-    state: { actionMap: { screens: SCREENS }, names: {}, sel: [], stepShots: {}, currentScreenByApp: {} },
-    laneLabel: (app) => ({ 'lane-a': '레인A', 'lane-b': '레인B' }[app] ?? app),
+    state: { actionMap: { screens }, config, names: {}, sel: [], stepShots: {}, currentScreenByApp: {} },
     resolveScreenIdForStep: () => null,
-    _resolveScreenObj: (screens, step) => screens.find((s) => s.id === step.screen) ?? null,
+    _resolveScreenObj: (all, step) => all.find((s) => s.id === step.screen) ?? null,
     flowSummary: () => '',
     registerPart: () => {},
   });
-  const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-  vm.runInContext(src('renderer.js') + '\n' + src('flow.js') + '\n;globalThis.__t = { isTimelineTarget, timelineTargetStep };', ctx);
+  vm.runInContext(LANE_LABEL_SRC + '\n' + src('renderer.js') + '\n' + src('flow.js') + '\n;globalThis.__t = { isTimelineTarget, timelineTargetStep, timelineStepShot, tlActionTarget };', ctx);
   return ctx;
 }
 const ctx = load();
@@ -98,5 +100,84 @@ describe('타임라인 선택 도움 함수 (renderer.js)', () => {
     const b3 = { id: 3, step: 9, screen_id: 's-three', targets: [scr('lane-b', 's-three', [9])] };
     assert.equal(ctx.boxBubbleCount('lane-a', { ...grp, bubbles: [b1] }, [b1, b2, b3]), 2);
     assert.equal(ctx.boxBubbleCount('lane-a', grp, []), 0);
+  });
+});
+
+// M2-1217-AJA (M0-1217-PBA blocker) — 레인 3개 이상인 앱(뒤에 붙을 앱들)에서도 맞는지.
+//   같은 단언을 (1) 이름 없는 레인 3개 (2) sim/apps 의 모든 앱 설정(견본 앱 포함)의 레인 + 셋째 레인 으로 돈다.
+//   레인 id · 라벨은 설정에서 읽는다 — 앱 이름은 시험에 적지 않는다(헌장 A4).
+const APPS_DIR = new URL('../../../apps/', import.meta.url);
+const APP_CONFIGS = fs.readdirSync(APPS_DIR, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && fs.existsSync(new URL(d.name + '/sim.config.json', APPS_DIR)))
+  .map((d) => JSON.parse(fs.readFileSync(new URL(d.name + '/sim.config.json', APPS_DIR), 'utf8')));
+const THIRD = { id: 'lane-c', label: '셋째 레인' };
+const LAYOUTS = [
+  { name: '이름 없는 레인 3개', apps: [...BASE_CONFIG.apps, THIRD] },
+  ...APP_CONFIGS.map((cfg) => ({ name: cfg.id + ' 설정 레인 2개 + 셋째 레인', apps: [...cfg.apps.slice(0, 2).map(({ id, label }) => ({ id, label })), THIRD] })),
+];
+it('앱 설정이 2개 이상 있다 (견본 앱 + 실제 앱) · 모두 레인 2개 이상', () => {
+  assert.ok(APP_CONFIGS.length >= 2, String(APP_CONFIGS.length));
+  for (const cfg of APP_CONFIGS) assert.ok(cfg.apps.length >= 2, cfg.id);
+});
+for (const layout of LAYOUTS) {
+  const lanes = layout.apps;
+  const screens = lanes.flatMap((l, i) => [
+    { id: 'sc-' + i, app: l.id, name: '화면 ' + (i + 1), actions: [{ id: 'ac-' + i, label: '단추 ' + (i + 1), testids: ['btn-' + i] }] },
+  ]);
+  const c = load(screens, { apps: lanes });
+  describe('레인 3개 — ' + layout.name, () => {
+    it('설정의 레인이 3개다', () => assert.equal(lanes.length, 3));
+    it('targetLabel = 레인마다 그 화면 · 액션 이름', () => {
+      lanes.forEach((l, i) => {
+        assert.equal(c.targetLabel(scr(l.id, 'sc-' + i)), '화면 ' + (i + 1));
+        assert.equal(c.targetLabel(act(l.id, 'sc-' + i, i + 1, 'btn-' + i)), '단추 ' + (i + 1));
+      });
+    });
+    it('laneLabel = 설정의 label', () => {
+      lanes.forEach((l) => assert.equal(c.laneLabel(l.id), l.label));
+    });
+    it('whereOf = 3토막 · 레인 순서대로 · 각 토막 머리 = 레인 라벨', () => {
+      const ts = lanes.map((l, i) => scr(l.id, 'sc-' + i, [i + 1]));
+      const out = c.whereOf(ts);
+      const parts = out.split(' + ');
+      assert.equal(parts.length, 3);
+      lanes.forEach((l, i) => assert.equal(parts[i], l.label + ' · 화면 ' + (i + 1)));
+      // 셋째 레인만 액션 · 나머지는 화면 — 셋째 토막에 액션 이름이 붙는다
+      const mixed = c.whereOf([ts[0], ts[1], act(lanes[2].id, 'sc-2', 3, 'btn-2')]);
+      assert.equal(mixed.split(' + ')[2], lanes[2].label + ' · 화면 3 · 단추 3');
+    });
+    it('boxBubbleCount = 레인마다 1 (세 레인을 묶은 말풍선 하나) · 다른 레인 말풍선은 안 셈', () => {
+      const all = { id: 1, step: 1, screen_id: 'sc-0', targets: lanes.map((l, i) => scr(l.id, 'sc-' + i, [i + 1])) };
+      const onlyThird = { id: 2, step: 3, screen_id: 'sc-2', targets: [act(lanes[2].id, 'sc-2', 3, 'btn-2')] };
+      lanes.forEach((l, i) => {
+        const grp = { screenId: 'sc-' + i, steps: [{ n: i + 1 }], bubbles: [] };
+        assert.equal(c.boxBubbleCount(l.id, grp, [all]), 1, l.id);
+        assert.equal(c.boxBubbleCount(l.id, grp, [all, onlyThird]), i === 2 ? 2 : 1, l.id + ' + 셋째만');
+      });
+    });
+    it('단계 사진 = 셋째 레인 키(n:app)로도 찾는다', () => {
+      c.state.stepShots = { ['3:' + lanes[2].id]: 'shot-3' };
+      c.currentWalk = () => ({});
+      assert.equal(c.__t.timelineStepShot([act(lanes[2].id, 'sc-2', 3, 'btn-2')]), 'shot-3');
+    });
+  });
+}
+
+// M2-1217-AJA (M0-1217-PBA nit 3) — 숫자 키 묶음 칩은 묶음의 모든 단계를 대상으로 잡는다.
+describe('숫자 키 묶음 칩 tl-action = 묶음 단계 전부', () => {
+  const batch = [{ n: 5 }, { n: 6 }, { n: 7 }];
+  const t = ctx.__t.tlActionTarget('lane-a', 's-one', batch[0], SCREENS, batch);
+  it('step = 첫 단계 · steps = 묶음 전부 · 하나짜리는 steps 없음', () => {
+    assert.equal(t.step, 5);
+    assert.deepEqual([...t.steps], [5, 6, 7]);
+    assert.equal(ctx.__t.tlActionTarget('lane-a', 's-one', batch[0], SCREENS, [batch[0]]).steps, undefined);
+    assert.equal(ctx.__t.tlActionTarget('lane-a', 's-one', batch[0], SCREENS).steps, undefined);
+  });
+  it('박스 💬N · 단계 사진이 묶음 뒤쪽 단계에서도 잡힌다', () => {
+    const grp = { screenId: 's-one', steps: [{ n: 7 }], bubbles: [] };
+    assert.equal(ctx.boxBubbleCount('lane-a', grp, [{ id: 9, step: 5, screen_id: 's-one', targets: [t] }]), 1);
+    ctx.state.stepShots = { '7:lane-a': 'shot-7' };
+    ctx.currentWalk = () => ({});
+    assert.equal(ctx.__t.timelineStepShot([t]), 'shot-7');
   });
 });

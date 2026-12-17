@@ -316,7 +316,7 @@ function timelineTargetStep(targets) {
 function timelineStepShot(targets) {
   const shots = currentWalk().evidence?.shots ?? state.stepShots ?? {};
   for (const t of (targets ?? []).filter(isTimelineTarget)) {
-    for (const n of t.kind === 'tl-action' ? [t.step] : (t.steps ?? [])) {
+    for (const n of (t.kind === 'tl-action' && !t.steps?.length) ? [t.step] : (t.steps ?? [])) {
       if (shots[n + ':' + t.app]) return shots[n + ':' + t.app];
     }
   }

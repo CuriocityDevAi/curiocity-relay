@@ -1004,13 +1004,17 @@ const tlSelected = (t) => state.sel.some((x) => tlKey(x) === tlKey(t));
 function tlScreenTarget(app, grp) {
   return { kind: 'tl-screen', app, screen_id: grp.screenId, steps: grp.steps.map((s) => s.n) };
 }
-function tlActionTarget(app, screenId, step, screens) {
+// batch = 숫자 키 묶음 칩의 모든 단계 — 있으면 steps 에 전부 싣는다 (step = 첫 단계 · M0-1217-PBA nit 3).
+function tlActionTarget(app, screenId, step, screens, batch) {
   return {
     kind: 'tl-action', app, screen_id: screenId, step: step.n,
+    ...(batch?.length > 1 ? { steps: batch.map((s) => s.n) } : {}),
     action_id: findActionForStep(screens, step)?.action.id ?? null, testid: step.testid ?? null,
     name: buttonLabelForStep(screens, step) || undefined,
   };
 }
+// tl-action 이 가리키는 단계 모두 — 묶음 칩이면 steps · 아니면 step 하나.
+const tlActionSteps = (t) => (t.steps?.length ? t.steps : [t.step]);
 // add = 사각형(더하기만) · 아니면 토글(다시 Shift+클릭 = 빼기).
 function toggleTimelineTargets(targets, add = false) {
   for (const t of targets) {
@@ -1081,7 +1085,7 @@ function boxBubbleCount(appId, grp, bubbles) {
     for (const t of b.targets ?? []) {
       if (t?.app !== appId) continue;
       if (t.kind === 'tl-screen' && t.screen_id === grp.screenId && (t.steps ?? []).some((n) => ns.has(n))) mine.add(b);
-      if (t.kind === 'tl-action' && ns.has(t.step)) mine.add(b);
+      if (t.kind === 'tl-action' && tlActionSteps(t).some((n) => ns.has(n))) mine.add(b);
     }
   }
   return mine.size;
@@ -1142,7 +1146,7 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
         const btnText = (it.group?.name || '숫자 키') + ' (' + ns.length + '자리)';
         const hasBubRow = it.steps.some(bubbledHere);
         // data-testid-timeline-chip-batch: 기존 테스트 호환 (chip 기반 → box 기반 전환 후 연속성 보장).
-        const tlAct = tlActionTarget(app.id, grp.screenId, it.steps[0], screens);
+        const tlAct = tlActionTarget(app.id, grp.screenId, it.steps[0], screens, it.steps);
         return h('div', {
           class: 'tl-box-step tl-box-step-numpad' + (hasBubRow ? ' has-bubble' : '') + (historic ? ' historic' : ''),
           'data-tl-target': JSON.stringify(tlAct),
