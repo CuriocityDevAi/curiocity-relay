@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { eventRows, eventsSettings, rowText, makeMasker, SOURCE_KINDS, KIND_MARK, MASK } from '../model.mjs';
+import { eventRows, eventsSettings, rowText, makeMasker, maskText, phoneLike, SOURCE_KINDS, KIND_MARK, MASK } from '../model.mjs';
 import { eventsSnapshot } from '../snapshot.mjs';
 import { laneMaker } from '../../index.mjs';
 
@@ -14,6 +14,7 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const { lane, events } = readJson(path.join(HERE, 'fixtures/six-sources.json'));
 const kindOf = Object.fromEntries(lane.events.sources.map((s) => [s.name, s.kind]));
 // 가려야 할 가짜 값(픽스처에서 꺼냄 · 시험에 따로 박지 않는다)
+const seven = readJson(path.join(HERE, 'fixtures/review-seven.json'));
 const SECRETS = ['+620000000001', '가짜 주소 1', 'fake-token-abc', 'Bearer fake-xyz', '+62 0000 0000 02', '가릴 메모'];
 
 function fakeCanvas() {
@@ -160,6 +161,65 @@ describe('이벤트 레인 · 가림(주소 · 전화번호 · 토큰)', () => {
     const m = makeMasker(['extra']);
     assert.deepEqual(m({ phone_number: '1', access_token: 'a', extra: 'e', n: 3, list: ['+1 555 000 1111'], auth: 'Bearer q', keep: 'hello' }),
       { phone_number: MASK, access_token: MASK, extra: MASK, n: 3, list: [MASK], auth: MASK, keep: 'hello' });
+  });
+});
+
+describe('이벤트 레인 · 가림 고침 1차(M1-1218-B 리뷰 7꼴 × 줄 글 · 펼친 원본 · 사진 JSON · 사진 png 글)', () => {
+  const four = (rows, shot, drawn) => ({
+    '줄 글': rows.map(rowText).join('\n') + rows.map((r) => r.text).join('\n'),
+    '펼친 원본': rows.map((r) => JSON.stringify(r.raw, null, 2)).join('\n'),
+    '사진 JSON': JSON.stringify(shot.json),
+    '사진 png 글': drawn.join('\n'),
+  });
+
+  it('7꼴 모두 네 곳 어디에도 가짜 비밀값이 없다', () => {
+    const { rows } = eventRows(lane, seven.events);
+    assert.equal(rows.length, 7);
+    const c = fakeCanvas();
+    const shot = eventsSnapshot({ ...lane, snapshot: { format: 'png+json', last_n: 7 } }, seven.events, { makeCanvas: c.make });
+    assert.equal(shot.count, 7);
+    for (const [where, text] of Object.entries(four(rows, shot, c.drawn))) {
+      for (const x of seven.secrets) assert.ok(!text.includes(x), `${where} 에 보임: ${x}`);
+      assert.ok(text.includes(MASK), `${where} 에 가림 표지 없음`);
+    }
+  });
+
+  it('꼴마다 가린 모양(그 부분만 가림 · 낱말은 남김)', () => {
+    const raw = Object.fromEntries(eventRows(lane, seven.events).rows.map((r) => [r.name, r.raw]));
+    assert.equal(raw.f1.summary, `paid by ${MASK}`);
+    assert.equal(raw.f2.body.memo, `손님에게 ${MASK} 로 연락함`);
+    assert.equal(raw.f3.body.msg, `call ${MASK} now`);
+    assert.equal(raw.f4.body.to, MASK);
+    assert.deepEqual(raw.f5.body.raw_headers, [['Authorization', MASK], ['Accept', 'json']]);
+    assert.equal(raw.f6.body.headers['X-Auth'], MASK);
+    assert.equal(raw.f7.summary, `Authorization: Bearer ${MASK}`);
+    assert.equal(raw.f7.body.line, `Authorization: Bearer ${MASK}`);
+  });
+
+  it('금액 · 시각(epoch) · 주문 번호 · 천 단위 금액은 가리지 않는다', () => {
+    const { rows } = eventRows(lane, seven.events);
+    const all = JSON.stringify(rows.map((r) => r.raw)) + rows.map(rowText).join('\n');
+    for (const x of seven.keep) assert.ok(all.includes(x), `남아야 함: ${x}`);
+  });
+
+  it('번호 규칙 — 9자리 이상 · + 로 시작하면 늘 · 금액 · epoch · 날짜 · 식별자 뒤는 둔다 · 애매하면 가림', () => {
+    for (const x of ['+62 812 3456 7890', '081234567890', '0812-3456-7890', '6281234567890', '(021) 555-01234', '8123456789']) assert.ok(phoneLike(x), x);
+    for (const x of ['10493000', '10.493.000', '10,493,000.50', '10493000.50', '1765000000', '1765000000000', '2026-12-18 10', '12345']) assert.ok(!phoneLike(x), x);
+    assert.equal(maskText('주문 #1234567890 · ORD-1234567890 · x_1234567890'), '주문 #1234567890 · ORD-1234567890 · x_1234567890');
+    assert.equal(maskText('2026-12-18 10:00:00 에 0812 3456 7890 로'), `2026-12-18 10:00:00 에 ${MASK} 로`);
+    assert.equal(maskText('token=abc · Cookie: s=1 · basic dXNlcg=='), `token=${MASK} · Cookie: ${MASK} · basic ${MASK}`);
+  });
+
+  it('숫자 값 — 9자리 이상 정수는 칸 이름이 시각 · 금액 · 번호 꼴일 때만 남긴다', () => {
+    const m = makeMasker();
+    assert.deepEqual(m({ to: 6281234567890, at: 1765000000000, sent_at: 1765000000000, amount: 1049300000, order_id: 123456789012, qty: 3, n: 12345678, list: [6281234567890] }),
+      { to: MASK, at: 1765000000000, sent_at: 1765000000000, amount: 1049300000, order_id: 123456789012, qty: 3, n: 12345678, list: [MASK] });
+  });
+
+  it('가림 이름 — auth · credential · session 계열 칸 · [이름, 값] 짝 헤더', () => {
+    const m = makeMasker();
+    assert.deepEqual(m({ 'X-Auth': 'a', credentials: { u: 'x' }, session_id: 's', hdr: [['Cookie', 'c=1'], ['X-Session', 'q'], ['Accept', 'json'], ['Accept', null]] }),
+      { 'X-Auth': MASK, credentials: MASK, session_id: MASK, hdr: [['Cookie', MASK], ['X-Session', MASK], ['Accept', 'json'], ['Accept', null]] });
   });
 });
 

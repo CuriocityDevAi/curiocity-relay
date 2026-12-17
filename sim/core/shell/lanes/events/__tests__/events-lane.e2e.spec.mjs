@@ -23,6 +23,8 @@ const EXAMPLES = fs.readdirSync(path.join(ROOT, PLANS)).filter((f) => f.endsWith
   .map((f) => ({ file: `${PLANS}/${f}`, cfg: readJson(`${PLANS}/${f}`) }))
   .filter(({ cfg }) => (cfg.manifest?.lanes ?? []).some((l) => l.kind === 'events'));
 const fx = readJson(FIXTURE);
+const SEVEN = '/sim/core/shell/lanes/events/__tests__/fixtures/review-seven.json';
+const seven = readJson(SEVEN);
 const SECRETS = ['+620000000001', '가짜 주소 1', 'fake-token-abc', 'Bearer fake-xyz', '+62 0000 0000 02', '가릴 메모', '+620000000099'];
 
 let server;
@@ -144,6 +146,44 @@ test('출처 6종 · 거르기 · 펼침(가림) · 회색 줄 · 가로 스크�
   const shot = await page.evaluate((id) => window.__lanes[id].snapshot(null), l.id);
   expect(shot.count).toBe(l.snapshot.last_n);
   for (const x of SECRETS) expect(JSON.stringify(shot.json)).not.toContain(x);
+});
+
+test('가림 고침 1차 — 리뷰 7꼴 × 줄 글 · 펼친 원본 · 사진 JSON · 사진 png 글', async ({ page }) => {
+  await open(page, FIXTURE, SEVEN);
+  const l = fx.lane;
+  const lane = page.locator(`[data-events-lane="${l.id}"]`);
+  const rows = lane.locator('[data-events-row]');
+  await expect(rows).toHaveCount(seven.events.length);
+  for (let i = 0; i < seven.events.length; i += 1) await rows.nth(i).locator('.sim-events-toggle').click();
+  await expect(lane.locator('[data-events-raw]')).toHaveCount(seven.events.length);
+  const lineText = (await rows.evaluateAll((ns) => ns.map((n) => {
+    const c = n.cloneNode(true); c.querySelectorAll('[data-events-raw]').forEach((x) => x.remove()); return c.textContent;
+  }))).join('\n');
+  const rawText = (await lane.locator('[data-events-raw]').allTextContents()).join('\n');
+  // 사진 — 진짜 캔버스에 그리되 fillText 글을 받아 적는다(png 안의 글)
+  const shot = await page.evaluate(async ({ laneCfg, events }) => {
+    const { eventsSnapshot } = await import('/sim/core/shell/lanes/events/snapshot.mjs');
+    const drawn = [];
+    const makeCanvas = (w, h) => {
+      const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const g = c.getContext('2d'); const ft = g.fillText.bind(g);
+      g.fillText = (t, ...a) => { drawn.push(t); return ft(t, ...a); };
+      return c;
+    };
+    const s = eventsSnapshot({ ...laneCfg, snapshot: { format: 'png+json', last_n: events.length } }, events, { makeCanvas });
+    return { json: JSON.stringify(s.json), drawn: drawn.join('\n'), pngLen: s.png.length, count: s.count };
+  }, { laneCfg: l, events: seven.events });
+  expect(shot.count).toBe(seven.events.length);
+  expect(shot.pngLen).toBeGreaterThan(1000);
+  const places = { '줄 글': lineText, '펼친 원본': rawText, '사진 JSON': shot.json, '사진 png 글': shot.drawn };
+  for (const [where, text] of Object.entries(places)) {
+    for (const x of seven.secrets) expect(text, `${where}: ${x}`).not.toContain(x);
+    expect(text, where).toContain('•••');
+  }
+  // 금액 · 시각 · 주문 번호는 남는다(펼친 원본)
+  for (const x of seven.keep.filter((k) => k !== '10.493.000')) expect(rawText).toContain(x);
+  expect(lineText).toContain('10.493.000');
+  expect(await wideOnes(page)).toEqual([]);
 });
 
 test('빈 목록은 "아직 없음"', async ({ page }) => {

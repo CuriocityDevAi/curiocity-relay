@@ -18,11 +18,57 @@ export const KIND_MARK = Object.freeze({
 
 export const MASK = '•••';
 
-/** 늘 가리는 칸 이름(주소 · 전화번호 · 토큰 · 비밀). 설정 snapshot.mask 의 칸 이름이 여기에 더해진다. */
-const ALWAYS_MASK = /(address|phone|msisdn|wa_?id|token|secret|password|passwd|authorization|cookie|api[_-]?key|signature)/i;
-/** 칸 이름과 상관없이 값 생김새로 가리는 것: 전화번호 꼴 · Bearer 토큰. */
-const PHONE_LIKE = /^\+?\d[\d\s().-]{7,}\d$/;
-const BEARER_LIKE = /^bearer\s+\S+/i;
+/** 늘 가리는 칸 이름(주소 · 전화번호 · 토큰 · 비밀 · 인증 · 세션). 설정 snapshot.mask 의 칸 이름이 여기에 더해진다.
+ *  주소는 칸 이름으로만 잡는다(alamat · street 같은 다른 이름 · 글 속 주소는 설정 snapshot.mask 에 칸 이름을 더해 가린다). */
+const ALWAYS_MASK = /(address|phone|msisdn|wa_?id|token|secret|password|passwd|auth|credential|session|cookie|api[_-]?key|signature)/i;
+/** 값 전체가 Bearer · Basic 토큰이면 통째로 가린다. */
+const BEARER_LIKE = /^(bearer|basic)\s+\S+/i;
+/** 글 안의 Bearer · Basic 토큰 → 토큰 부분만 가림("Bearer •••"). */
+const BEARER_IN = /\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=:-]+/gi;
+/** 글 안의 "가림이름: 값" · "가림이름=값" → 값만 가림(예 "Authorization: xyz" · "token=abc"). */
+const NAMED_IN = new RegExp(`(${ALWAYS_MASK.source}[\\w-]*)(\\s*[:=]\\s*)(?!(?:bearer|basic)\\s)("[^"]*"|[^\\s,;&]+)`, 'gi');
+/** 글 안의 번호 후보: 앞이 글자 · # · _ · - · / 가 아니고(주문 번호 · 식별자 제외), 숫자로 끝나고 뒤가 글자 · : 가 아님(시각 제외). */
+const NUMBER_IN = /(?<![\w#/-])\+?\d[\d\s().-]{7,}\d(?![\w:])/g;
+/** 긴 정수(9자리 이상)를 그대로 두는 칸 이름(시각 · 금액 · 개수 · 번호). 그 밖의 칸 · 이름 없는 값이면 가린다(애매하면 가림). */
+const NUMBER_OK_KEY = /(^|[_-])(at|ts|time|timestamp|date|epoch|ms|amount|total|subtotal|price|cost|fee|qty|quantity|count|seq|step|id|no|ref|duration|size|version)$|_(at|id|ms|no)$/i;
+const MIN_PHONE_DIGITS = 9;
+
+/** 9자리 이상 숫자 덩어리가 전화번호로 보여 가릴 것인가. 금액(천 단위 구분 · 소수 둘째 자리) · 시각(epoch 초/ms · 2000~2100년) · 날짜는 둔다. */
+export function phoneLike(chunk) {
+  const s = String(chunk).trim();
+  const digits = s.replace(/\D/g, '');
+  if (digits.length < MIN_PHONE_DIGITS || digits.length > 15) return false;
+  if (s.startsWith('+')) return true; // + 로 시작하면 늘 번호
+  if (/^\d{1,3}([.,]\d{3})+([.,]\d{1,2})?$/.test(s)) return false; // 10.493.000 · 10,493,000.50
+  if (/^\d+[.,]\d{1,2}$/.test(s)) return false; // 10493000.50
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return false; // 날짜
+  if (/^\d+$/.test(s) && isEpoch(Number(s))) return false;
+  return true;
+}
+const EPOCH_LO_S = 946684800; // 2000-01-01
+const EPOCH_HI_S = 4102444800; // 2100-01-01
+function isEpoch(n) {
+  const d = String(Math.trunc(Math.abs(n))).length;
+  if (d === 10) return n >= EPOCH_LO_S && n < EPOCH_HI_S;
+  if (d === 13) return n >= EPOCH_LO_S * 1000 && n < EPOCH_HI_S * 1000;
+  return false;
+}
+
+/** 글 한 줄 가리기 — 번호 꼴 · Bearer/Basic · "가림이름: 값" 부분만 바꾼다. */
+export function maskText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  return text
+    .replace(BEARER_IN, (_, w, sp) => `${w}${sp}${MASK}`)
+    .replace(NAMED_IN, (m, name, _inner, sep) => `${name}${sep}${MASK}`)
+    .replace(NUMBER_IN, (m) => (phoneLike(m) ? MASK : m));
+}
+
+/** 숫자 값 가리기 — 9자리 이상 정수는 칸 이름이 시각 · 금액 · 번호 꼴이 아니면 가린다. */
+function numberHit(n, key) {
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return false;
+  if (String(Math.abs(n)).length < MIN_PHONE_DIGITS) return false;
+  return !(key != null && NUMBER_OK_KEY.test(String(key)));
+}
 
 /** 레인 한 칸(또는 events 칸만)을 받아 events 설정을 꺼낸다. 필수 칸이 없으면 바로 알린다(조용히 빈 화면 금지). */
 export function eventsSettings(lane) {
@@ -71,13 +117,20 @@ export function eventTime(ev, time = 'sim_clock') {
 export function makeMasker(extra = []) {
   const keys = new Set((Array.isArray(extra) ? extra : []).map((k) => String(k).toLowerCase()));
   const keyHit = (k) => ALWAYS_MASK.test(k) || keys.has(String(k).toLowerCase());
-  const valueHit = (v) => typeof v === 'string' && (PHONE_LIKE.test(v.trim()) || BEARER_LIKE.test(v.trim()));
   const walk = (v, key = null) => {
     if (key != null && keyHit(key) && v != null && typeof v !== 'object') return MASK;
     if (key != null && keyHit(key) && v != null && typeof v === 'object') return Array.isArray(v) ? v.map(() => MASK) : MASK;
+    // [이름, 값] 짝(헤더 튜플) — 이름이 가림 이름이면 값을 가린다
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && keyHit(v[0])) return [v[0], v[1] == null ? v[1] : MASK];
     if (Array.isArray(v)) return v.map((x) => walk(x));
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
-    return valueHit(v) ? MASK : v;
+    if (typeof v === 'number') return numberHit(v, key) ? MASK : v;
+    if (typeof v === 'string') {
+      const t = v.trim();
+      if (BEARER_LIKE.test(t) || (/^\+?[\d\s().-]+$/.test(t) && phoneLike(t))) return MASK; // 값 전체가 토큰 · 번호
+      return maskText(v);
+    }
+    return v;
   };
   return walk;
 }
@@ -124,7 +177,7 @@ export function eventRows(lane, events, { sources = null, step = null, mask = []
       if (c.key === 'at') return { key: c.key, label: c.label, value: timeLabel(at) };
       return { key: c.key, label: c.label, value: show(cellValue(masked, c.key)) };
     });
-    const base = { at, time: timeLabel(at), seq: i, source: e.source ?? null, name: e.name ?? null, cells, raw: masked };
+    const base = { at, time: timeLabel(at), seq: i, source: e.source ?? null, name: masked.name ?? null, cells, raw: masked };
     if (!src) return { ...base, type: 'unknown', source_kind: null, text: `설정에 없는 출처 (${e.source ?? '출처 없음'})` };
     if (!SOURCE_KINDS.includes(src.kind)) return { ...base, type: 'unknown', source_kind: src.kind, text: `모르는 출처 종류 (${src.kind})` };
     return { ...base, type: 'event', source_kind: src.kind, mark: KIND_MARK[src.kind], text: show(masked.summary ?? masked.name ?? '') };

@@ -1,0 +1,14 @@
+{
+  "$comment": "M2-1218-C · M1-1218-B 리뷰가 넣어 본 가림 깨짐 7꼴(번호 · 토큰은 가짜 시험값) + 가리면 안 되는 값(금액 · epoch · 주문 번호). six-sources.json 의 레인 출처를 쓴다.",
+  "secrets": ["6280000000077", "ZmFrZTpmYWtl", "fake-auth-777", "fake-bearer-777"],
+  "keep": ["10493000", "1765000000000", "ORD-1234567890", "10.493.000"],
+  "events": [
+    { "at": "2026-12-18T02:00:01Z", "source": "out", "name": "f1", "summary": "paid by +6280000000077", "body": { "amount": 10493000, "order_no": "ORD-1234567890" } },
+    { "at": "2026-12-18T02:00:02Z", "source": "cb-in", "name": "f2", "summary": "메모", "body": { "memo": "손님에게 +6280000000077 로 연락함" } },
+    { "at": "2026-12-18T02:00:03Z", "source": "call-out", "name": "f3", "summary": "보냄", "body": { "msg": "call +6280000000077 now" } },
+    { "at": "2026-12-18T02:00:04Z", "source": "call-out", "name": "f4", "summary": "합계 10.493.000", "body": { "to": 6280000000077, "sent_at": 1765000000000 } },
+    { "at": "2026-12-18T02:00:05Z", "source": "proxy", "name": "f5", "summary": "튜플 헤더", "body": { "raw_headers": [["Authorization", "Basic ZmFrZTpmYWtl"], ["Accept", "json"]] } },
+    { "at": "2026-12-18T02:00:06Z", "source": "proxy", "name": "f6", "summary": "auth 계열 헤더", "body": { "headers": { "X-Auth": "fake-auth-777" } } },
+    { "at": "2026-12-18T02:00:07Z", "source": "cb-in", "name": "f7", "summary": "Authorization: Bearer fake-bearer-777", "body": { "line": "Authorization: Bearer fake-bearer-777" } }
+  ]
+}
