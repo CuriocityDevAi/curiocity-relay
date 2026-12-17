@@ -1,12 +1,14 @@
 #!/bin/bash
-# scripts/sim-e2e-runner-uninstall.sh · sim-e2e 전용 러너 지우기 (M3-1217-X)
+# scripts/sim-e2e-runner-uninstall.sh · sim-e2e 전용 러너 지우기 (M3-1217-X · M3-1218-B)
 #
 # 쉬운 말:
 #   scripts/sim-e2e-runner-install.sh 로 깐 러너를 서비스에서 내리고, GitHub 에서 등록을 풀고,
 #   ~/actions-runner-relay-sim 폴더를 지운다. 다른 폴더(상시 설계심 · hub-runner)는 건드리지 않는다.
 #
 # Usage:
-#   RUNNER_TOKEN=<지우기 토큰> bash scripts/sim-e2e-runner-uninstall.sh
+#   read -rs RUNNER_TOKEN && export RUNNER_TOKEN      (토큰을 명령줄에 쓰지 않는다 · zsh 기록에 남음)
+#   bash scripts/sim-e2e-runner-uninstall.sh
+#   unset RUNNER_TOKEN
 #   bash scripts/sim-e2e-runner-uninstall.sh --dry-run    (할 일만 출력)
 #   bash scripts/sim-e2e-runner-uninstall.sh --help
 #

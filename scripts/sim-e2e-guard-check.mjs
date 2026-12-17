@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/sim-e2e-guard-check.mjs — M3-1217-X
+// scripts/sim-e2e-guard-check.mjs — M3-1217-X · M3-1218-B
 //
 // 쉬운 말:
 //   relay 는 공개 저장소다. Mac 에서 도는 sim-e2e 워크플로가 남의 PR 코드를 돌리지 않게 막는 설정 5가지가
@@ -17,7 +17,7 @@
 //   (덤) pull_request 는 vars.SIM_E2E_ENABLED == '1' 로만 켜짐 — 5가지 밖 · 빠지면 경고만.
 //
 // 이 점검은 같은 저장소 실수를 막는 것이다. 포크 PR 은 이 파일 · 워크플로를 지우거나 고칠 수 있으므로
-// 포크를 막는 진짜 경계는 저장소 설정 "모든 외부 기여자 승인" 하나다 — gh api 읽기로 따로 본다(docs/sim-e2e-runner.md ②).
+// 포크를 막는 진짜 경계는 저장소 설정 "모든 외부 기여자 승인" 하나다 — gh api 읽기로 따로 본다(docs/sim-e2e-runner.md 단계 ①).
 //
 // 사용법: node scripts/sim-e2e-guard-check.mjs [워크플로 경로]   (기본 .github/workflows/sim-e2e.yml)
 //         같은 폴더의 다른 *.yml · *.yaml 도 ④ 로 함께 본다.

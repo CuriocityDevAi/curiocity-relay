@@ -7,7 +7,8 @@
 #   ③ permissions 는 contents: read 만 · 비밀(secrets) 참조 0
 #   ④ runs-on 은 sim-e2e 라벨 러너만 (전용 사용자 simci 로 도는 것)
 #   ⑤ 상시 설계심 8094/8095 를 쓰지 않는다 (시험은 own-stack 이 새 DB · 임시 포트로 한 벌 띄운다)
-# 외부 기여자 승인 필요는 저장소 설정(Settings → Actions → General)에서 지킨다 — 이 파일 밖.
+# 포크 PR 은 이 파일을 고쳐서 돌 수 있다 — 포크를 막는 진짜 경계는 저장소 설정 "모든 외부 기여자 승인"
+# (Settings → Actions → General) 하나다. 위 ① 은 같은 저장소 실수 방지용. docs/sim-e2e-runner.md 단계 ①.
 #
 # 지금은 꺼 둠: pull_request 는 저장소 변수 SIM_E2E_ENABLED 가 '1' 일 때만 돈다(러너 등록 전 대기열에 걸리지 않게).
 
@@ -98,7 +99,7 @@ jobs:
               echo ""
               echo "모자란 것:$missing"
               echo ""
-              echo "docs/sim-e2e-runner.md 의 ④ 앱 사본 만들기를 보세요."
+              echo "docs/sim-e2e-runner.md 의 단계 ⑤-4 앱 사본 만들기를 보세요."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::notice::러너 설정 필요 —$missing"
           else

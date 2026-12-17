@@ -1,5 +1,5 @@
 #!/bin/bash
-# scripts/sim-e2e-runner-install.sh · relay 설계심 화면 시험(sim-e2e) 전용 self-hosted 러너 설치 (M3-1217-X)
+# scripts/sim-e2e-runner-install.sh · relay 설계심 화면 시험(sim-e2e) 전용 self-hosted 러너 설치 (M3-1217-X · M3-1218-B)
 #
 # 쉬운 말:
 #   설계심을 고치는 PR 마다 화면 시험을 Mac 에서 자동으로 돌릴 GitHub 러너를 깐다.
@@ -7,12 +7,14 @@
 #   Kyu 본 계정 · 관리자 계정 · 비밀(ssh 키 · gh 토큰)이 있는 계정이면 아무것도 하지 않고 멈춘다.
 #
 # Usage:
-#   RUNNER_TOKEN=<등록 토큰> bash scripts/sim-e2e-runner-install.sh
+#   read -rs RUNNER_TOKEN && export RUNNER_TOKEN      (토큰을 명령줄에 쓰지 않는다 · zsh 기록에 남음)
+#   bash scripts/sim-e2e-runner-install.sh
+#   unset RUNNER_TOKEN
 #   bash scripts/sim-e2e-runner-install.sh --dry-run     (할 일만 출력 · 아무것도 받거나 바꾸지 않음)
 #   bash scripts/sim-e2e-runner-install.sh --help
 #
 # 등록 토큰은 환경 변수 RUNNER_TOKEN 으로만 받는다(인자 · 파일 안 받음 · 화면에 안 찍음 · 1시간 유효).
-# 서비스 켜기(svc.sh)는 이 스크립트가 하지 않는다 — docs/sim-e2e-runner.md ⑤.
+# 서비스 켜기(svc.sh)는 이 스크립트가 하지 않는다 — docs/sim-e2e-runner.md 단계 ⑥.
 #
 # 산출:
 #   ~/actions-runner-relay-sim/            (공식 actions/runner · 상시 설계심 · hub-runner 와 다른 폴더)
@@ -82,7 +84,7 @@ if [[ -f "$RUNNER_DIR/.runner" ]]; then
 fi
 [[ -z "$WANT_SHA" ]] && STOPS+=("RUNNER_VERSION=$RUNNER_VERSION ($PKG_ARCH) 의 SHA-256 을 RUNNER_SHA256 으로 같이 줘야 한다")
 if [[ $DRY_RUN -eq 0 && -z "${RUNNER_TOKEN:-}" ]]; then
-  STOPS+=("RUNNER_TOKEN 환경 변수가 비어 있음 — docs/sim-e2e-runner.md ③")
+  STOPS+=("RUNNER_TOKEN 환경 변수가 비어 있음 — read -rs RUNNER_TOKEN && export RUNNER_TOKEN 뒤 다시 · docs/sim-e2e-runner.md 단계 ④ · ⑤-3")
 fi
 
 say "사용자: $ME (관리자: ${IS_ADMIN:-모름}) · 기기: $HOST_NAME · 아키텍처: $PKG_ARCH"
@@ -120,4 +122,4 @@ rm -f "$TARBALL"
 
 ./config.sh --url "$REPO_URL" --labels "$LABEL" --name "$RUNNER_NAME" --work _work --unattended --token "$RUNNER_TOKEN"
 unset RUNNER_TOKEN
-say "등록 끝 · 다음 = 서비스 켜기 (docs/sim-e2e-runner.md ⑤)"
+say "등록 끝 · 다음 = 서비스 켜기 (docs/sim-e2e-runner.md 단계 ⑥) · 이 터미널에서 unset RUNNER_TOKEN"
