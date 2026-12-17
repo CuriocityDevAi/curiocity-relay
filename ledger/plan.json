@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T13:20:00+07:00",
+  "updated_at": "2026-12-17T13:40:00+07:00",
   "basis": {
-    "text": "12-17 13:15 WIB 틱(06:15Z 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 06:15Z). 착지 4(05:56Z 이후 done · 06:17Z M3-1217-MA 포함): **R0-1217-AL = relay #330(설계심 F) CHANGES 1번째** blocker 2(B1 intake 에 app 필드 · 앱별 자리 없음 · B2 _watch.json 이 relay main sha 를 버전으로 써 약 5분마다 커밋) nit 3 → **M1-1217-UA** 고침(만든 허브 M1 · 같은 PR · 설계심 우선 ID) · M0-1217-PA(설계심 E) → relay **#331**(head cb2b54b · 단위 367 · CI 3/3 · sim-flow 35/103 미검증) → **R0-1217-AN** 리뷰(범용 5항 · 감시 장치 멈춤 문턱이 10분이라 F 30분 주기와 안 맞으면 CHANGES · sim-flow 전체) · M1-1217-U(#610 고침 · 새 head b208290 · 합계 320 · 시험 15/15) → **R0-1217-AM** 재리뷰(#610 예외로 R0 큐 AN 앞). 보류: storeport #609 + fork #366 — #609 heavy-mac-pos 05:37Z~ 아직 도는 중(38분+) · heavy-mac-cd 대기 · fork #366 ci-summary 는 여전히 04:53Z ❌(05:37Z #609 짝 결과 안 올라옴 · fork 체크 403) → 머지 못 함. #610 heavy-mac 둘 queued(05:56Z~) · iMac 줄: #609 → main e6d580e mirror → main 167eefc → #610. M3-1217-MA(설계심 D) → relay **#332**(head 62316c0 · 단위 352 · e2e 134 초록 · CI 3/3) → **M1-1217-UB** 리뷰(M1 큐 UA 뒤 · R0 가 AM · AN 을 쥐어서). 진행 중: M0-1217-PB(U1 · 06:02Z~) · M2-1217-AE(C · 상한 06:27Z · relay #333 이미 열림) · M3-1217-N(#367 고침 · 06:17Z~) · R0 = AM → AN · M1 = UA → UB. 60분 넘긴 허브 없음(AE · MA 다음 틱에 넘을 수 있음).",
+    "text": "12-17 13:36 WIB 틱(06:36Z 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 06:37Z). 06:17Z 이후: M1-1217-UA done(relay #330 고침 head c7570e3) → **M3-1217-NA** 재리뷰 · R0-1217-AM done = storeport #610 **CHANGES 2번째**(380>320 · 한 줄) → **M1-1217-V** 고침 · M2-1217-AE **60분 끊김**(06:27Z) — relay #333(head 9dd22d4) 본문 거의 완성 · 남은 시험만 → **M0-1217-PBA** 리뷰. 머지 없음: storeport #609 heavy-mac-cd 아직 queued(heavy-mac-pos 초록) · fork #366 체크 403(MCP) → 보류 · #610 heavy-mac-pos 도는 중 + CHANGES. 13:2x CI 작업자 main superseded 2개 취소 · M0-1217-Q 발부. 진행 중: M0-1217-PB(U1 · 06:02Z~ · 상한 07:02Z) · M1-1217-UB(#332 D 리뷰 · 06:35Z~) · M2-1217-AF(U2 계획서 · 06:27Z~) · M3-1217-N(#367 고침 · 06:17Z~) · R0-1217-AN(#331 E 리뷰 · 06:35Z~). 큐: M0 PBA → Q · M1 V · M2 AG · M3 NA. 60분 넘긴 허브: M2-1217-AE(끊김 처리됨).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T13:20:00+07:00"
+    "at": "2026-12-17T13:40:00+07:00"
   },
   "held": [
     {
@@ -2152,6 +2152,56 @@
       "hub": "m3",
       "item": "M3-1217-MA(설계심 D) 착지 → relay #332 → M1-1217-UB 리뷰(범용 5항 · M1 큐 UA 뒤)",
       "from": "착지",
+      "to": "리뷰 발부",
+      "kind": "dispatch",
+      "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T13:25:00+07:00",
+      "hub": "oke",
+      "item": "CI 작업자: storeport main superseded 실행 2개 취소 — 49981889931 ci-mirror-main(e6d580e) · 49984861679 ci main(167eefc · #608 시험만) · 배포 무관 · main run 결과에 기대는 장치 없음 확인 · iMac 줄에서 #609 · #610 heavy 앞을 비움",
+      "from": "대기",
+      "to": "취소",
+      "kind": "ops",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T13:25:00+07:00",
+      "hub": "m0",
+      "item": "M0-1217-Q 발부(storeport main push heavy 는 PR heavy 가 대기 중이면 skip · 상한 · route-heavy.sh · relay f35435595 · M0 큐 PB 뒤 · 지금은 PBA 뒤)",
+      "from": "없음",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T13:40:00+07:00",
+      "hub": "m1",
+      "item": "M1-1217-UA 착지(relay #330 고침 · 새 head c7570e3 · intake/<app>/ 자리 · _watch 30분 · 시험 61/61 · CI 3/3) → M3-1217-NA 재리뷰(두 번째 판정 · 범용 5항 · M3 큐 N 뒤 우선 ID)",
+      "from": "착지",
+      "to": "리뷰 발부",
+      "kind": "dispatch",
+      "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T13:40:00+07:00",
+      "hub": "r0",
+      "item": "R0-1217-AM = storeport #610 CHANGES 2번째(blocker 1: 첫 시도 조회 실패 뒤 늦은 재시도가 덜 돌려준 60 을 포인트로 또 깎음 380>320 · 한 줄 고침 toDebit 에서 withheld 빼기) → M1-1217-V 고침(만든 허브 · 같은 PR · M1 큐 UB 뒤)",
+      "from": "리뷰",
+      "to": "고침 발부",
+      "kind": "down",
+      "kyu_quote": "",
+      "origin": "review"
+    },
+    {
+      "at": "2026-12-17T13:40:00+07:00",
+      "hub": "m2",
+      "item": "M2-1217-AE(설계심 C) 60분 상한 끊김(06:27Z blocked · 리포트 없음) — relay #333 head 9dd22d4 본문은 바뀐 것 · 실측 · 선택지 · 파일 · 실기 항목까지 있고 남은 시험(fail-case · sim-timeline · sim-flow · 망가뜨리기)만 '도는 중' → M0-1217-PBA 리뷰(남은 시험 직접 · 범용 5항 · M0 큐 PB 뒤 우선 ID)",
+      "from": "끊김",
       "to": "리뷰 발부",
       "kind": "dispatch",
       "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
