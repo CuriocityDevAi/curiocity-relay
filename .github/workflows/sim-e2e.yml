@@ -84,7 +84,7 @@ jobs:
           ')
           while read -r lane dir branch; do
             [ -z "$lane" ] && continue
-            if [ ! -d "$dir/.git" ]; then missing="$missing 사본:$lane($dir)"; continue; fi
+            if [ ! -e "$dir/.git" ]; then missing="$missing 사본:$lane($dir)"; continue; fi
             if [ -n "${SIM_E2E_UPSTREAM_ROOT:-}" ]; then
               up="$SIM_E2E_UPSTREAM_ROOT/$(basename "$dir")"
               git -C "$dir" fetch -q "$up" "+refs/remotes/origin/$branch:refs/heads/$branch" || missing="$missing 갱신:$lane"
