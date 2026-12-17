@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runOnce, syncPlan, evalCond, isResolved, indentOf, realFacts } from '../ledger-sync.mjs';
 import { validatePlan } from '../watch/plan.mjs';
+import { checkPlan, healthOf } from '../ledger-check.mjs';
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const ID = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
@@ -125,6 +126,21 @@ describe('조건 판정 (순수)', () => {
     const { plan, closed } = syncPlan(p, f, { nowIso: '2026-12-17T04:00:00.000Z' });
     assert.equal(closed.some((c) => c.id === 'H-1217-04'), false, '옛 조건이 참이어도 손대지 않음');
     assert.deepEqual(plan.held.find((h) => h.id === 'H-1217-04'), before, '오케가 적은 after · waiting_for 그대로');
+  });
+  it('R0-1217-W blocker: after 를 옮겼는데 waiting_for 에 끝난 번호가 남은 held(H-16 · H-17 모양)는 다음 단계로 넘기지 않고 경고로', () => {
+    const p = basePlan();
+    p.held.push(
+      { id: 'H-1217-16', title: 'relay #316 고침', hub: 'm1', order: 1, req_ids: [], wait_kind: 'oke', after: 'R0-1217-W', waiting_for: 'M1-1217-M 착지(head fa2ccaa) → R0-1217-W 재리뷰 → 머지', resolves_when: ['claim:M1-1217-M:done'], then: { wait_kind: 'oke', after: 'R0-1217-W', resolves_when: ['manual'] } },
+      { id: 'H-1217-17', title: '뒤 일감', hub: 'm0', order: 2, req_ids: [], wait_kind: 'task', after: 'M0-1217-K', waiting_for: 'M1-1217-L 착지 → M0-1217-K 발부', resolves_when: ['claim:M1-1217-L:done'] },
+    );
+    // 끝난 것은 M1-1217-M · M1-1217-L 뿐 (다른 조건은 거짓) — 이 둘이 넘어가지 않으면 plan 은 바이트 그대로
+    const f = { ...facts, prMerged: () => false, claimDone: (id) => id === 'M1-1217-M' || id === 'M1-1217-L' };
+    const raw = JSON.stringify(p, null, 2);
+    const { plan, closed } = syncPlan(p, f, { nowIso: '2026-12-17T05:00:00.000Z' });
+    assert.deepEqual(closed, [], '닫힘 · 다음 단계로 0');
+    assert.equal(JSON.stringify(plan, null, 2), raw, 'plan 바이트 그대로');
+    const h = healthOf(checkPlan(plan));
+    for (const id of ['H-1217-16', 'H-1217-17']) assert.ok(h.mismatches.some((m) => m.includes(id)), `${id} 는 경고 파일로`);
   });
   it('덤 3: 다음 단계로 넘길 때 옛 after · waiting_for 를 changes 줄에 남긴다', () => {
     const p = basePlan();

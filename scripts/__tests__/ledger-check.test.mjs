@@ -79,6 +79,24 @@ describe('checkPlan', () => {
     // manual · file · channel 은 번호 검사 없음 · kyu_todo 도 검사 없음
     assert.deepEqual(checkPlan(plan({ held: [held('H-1217-01', ['file-exists:a/b.md'])], kyu_todo: [todo('K-1217-01', ['pr:storeport#1:merged'])] })).errors, []);
   });
+  it('R0-1217-W blocker: after 에 번호가 있으면 after 로만 판정 — waiting_for 에 남은 옛 번호로 통과시키지 않음', () => {
+    // (a) H-16 모양: after 는 이미 다음 단계(R0-1217-W) · 끝난 M1-1217-M 은 waiting_for 에 기록으로만 남음
+    const h16 = held('H-1217-16', ['claim:M1-1217-M:done'], { after: 'R0-1217-W', waiting_for: 'M1-1217-M 착지(head fa2ccaa) → R0-1217-W 재리뷰 → 머지' });
+    // (b) H-17 모양
+    const h17 = held('H-1217-17', ['claim:M1-1217-L:done'], { after: 'M0-1217-K', waiting_for: 'M1-1217-L 착지 → M0-1217-K 발부 → 리뷰' });
+    const r = checkPlan(plan({ held: [h16, h17] }));
+    assert.match(r.errors.join('\n'), /H-1217-16.*조건 "claim:M1-1217-M:done" 의 번호가/);
+    assert.match(r.errors.join('\n'), /H-1217-17.*조건 "claim:M1-1217-L:done" 의 번호가/);
+    assert.deepEqual([...r.bad.held].sort(), [0, 1]);
+    // then 도 같은 규칙
+    const t = held('H-1217-01', ['manual'], { then: { wait_kind: 'oke', after: 'R0-1217-W', waiting_for: 'M1-1217-M 착지 뒤', resolves_when: ['claim:M1-1217-M:done'] } });
+    assert.match(checkPlan(plan({ held: [t] })).errors.join('\n'), /then 의 조건 "claim:M1-1217-M:done"/);
+    // H-14 모양: after 에 번호가 없으면 waiting_for 로 판정 → 통과
+    const h14 = held('H-1217-14', ['pr:storeport#600:merged'], { after: '오케: 개발 서버 배포 확인 → Kyu 실기', waiting_for: 'storeport #600 머지 → 개발 서버 배포 확인' });
+    assert.deepEqual(checkPlan(plan({ held: [h14] })).errors, []);
+    // after 에 번호가 있고 그 번호가 조건이면 통과
+    assert.deepEqual(checkPlan(plan({ held: [held('H-1217-16', ['claim:R0-1217-W:done'], { after: 'R0-1217-W', waiting_for: 'M1-1217-M 착지 → R0-1217-W' })] })).errors, []);
+  });
   it('then 의 pr/claim 조건 번호도 then.after · then.waiting_for 에 있어야', () => {
     const h = held('H-1217-01', ['claim:M1-1217-B:done'], { after: 'M1-1217-B', then: { wait_kind: 'oke', after: '오케: 확인', resolves_when: ['pr:relay#9:merged'] } });
     assert.match(checkPlan(plan({ held: [h] })).errors.join('\n'), /then 의 조건 "pr:relay#9:merged"/);

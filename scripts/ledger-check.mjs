@@ -56,10 +56,12 @@ export function condToken(c) {
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** 글에 번호가 따로 적혀 있나 — #59 는 #596 에 맞지 않고 M2-1217-A 는 M2-1217-AB 에 맞지 않는다. */
 export const mentions = (text, token) => new RegExp(`(^|[^A-Za-z0-9])${escRe(token)}(?![A-Za-z0-9])`).test(String(text ?? ''));
-/** 항목(또는 then)의 pr/claim 조건 중 번호가 after · waiting_for 어디에도 없는 것. */
+/** 글에 일감 ID(M1-1217-M) · PR 번호(#596)가 하나라도 있나. */
+export const hasRef = (text) => /(^|[^A-Za-z0-9])([A-Z]\d-\d{4}-[A-Z]+|#\d+)(?![A-Za-z0-9])/.test(String(text ?? ''));
+/** 항목(또는 then)의 pr/claim 조건 중 번호가 기다림 글에 없는 것 — after 에 번호가 있으면 after 만 본다(waiting_for 의 옛 기록 번호로 통과시키지 않음 · R0-1217-W). */
 export function staleConds(x) {
   const rw = Array.isArray(x?.resolves_when) ? x.resolves_when : [];
-  const text = `${x?.after ?? ''}\n${x?.waiting_for ?? ''}`;
+  const text = hasRef(x?.after) ? String(x.after) : `${x?.after ?? ''}\n${x?.waiting_for ?? ''}`;
   return rw.filter((c) => { const tok = condToken(c); return tok != null && !mentions(text, tok); });
 }
 
