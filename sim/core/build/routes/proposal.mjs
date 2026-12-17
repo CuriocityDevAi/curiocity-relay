@@ -1,6 +1,8 @@
 // 화면 제안 서버 주소 (D8). 쓰는 법 = plans/sim-flow2-contract.md 3절
 import fs from 'fs';
 import { listProposals, proposalPage, savePick } from '../../store/proposals.mjs';
+import { listBubbles } from '../../store/channel.mjs';
+import { withReproposals } from '../bubble-chain.mjs';
 
 // 시안은 오케가 올린 남의 페이지다. 두 겹으로 가둔다 (M2-1213-AP).
 //   안쪽(시안) — 셸과 다른 출처(sandbox). 설계심 주소로 아무것도 못 보낸다: 요청 · 폼 · 그림 주소까지. 서버가 모든 출처에 열려 있어서 여기서 막는다.
@@ -36,7 +38,8 @@ export function withBridge(html, app) {
 export default [
   {
     method: 'GET', path: '/sim/proposals',
-    handle: ({ ctx }) => ({ ok: true, items: ctx.channelOn ? listProposals() : [] }),
+    // reproposals = 그 제안 위에 단 되물음 말풍선 (사이드바 제안 줄기 · M0-1217-RA)
+    handle: ({ ctx }) => ({ ok: true, items: ctx.channelOn ? withReproposals(listProposals(), listBubbles(Infinity)) : [] }),
   },
   {
     // ?app=<레인> — 시안이 두 화면을 같이 담았으면 이 값을 보고 자기 자리만 그린다. 끝이 / 면 틀, <레인>/page 면 시안.
