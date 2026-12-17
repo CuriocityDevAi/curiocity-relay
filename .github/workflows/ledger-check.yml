@@ -1,0 +1,46 @@
+# M1-1217-C · 원장(ledger/plan.json) 검사 — "Kyu 가 할 일"은 한 곳에만 · 항목마다 id · 끝나는 조건(resolves_when).
+# PR: 오류면 빨강 · main push: 빨강 대신 ::warning (경고 파일 ledger/ledger-alerts.md 와 plan.json health 칸은 Air 의 ledger-sync 가 씀).
+# 공개 리포라 비공개 리포 조회 없이 파일만 읽는다.
+
+name: ledger-check
+
+on:
+  pull_request:
+    paths:
+      - 'ledger/plan.json'
+      - 'scripts/ledger-*.mjs'
+      - 'scripts/ledger-sync-install.sh'
+      - 'scripts/__tests__/ledger-*.test.mjs'
+      - '.github/workflows/ledger-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ledger/plan.json'
+      - 'scripts/ledger-*.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ledger-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ledger-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: 검사기 · 동기화 시험 (가짜 relay · gh 흉내)
+        run: node --test scripts/__tests__/ledger-check.test.mjs scripts/__tests__/ledger-sync.test.mjs
+
+      - name: 원장 검사
+        run: node scripts/ledger-check.mjs --mode ${{ github.event_name == 'pull_request' && 'pr' || 'main' }}

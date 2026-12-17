@@ -76,7 +76,7 @@ describe('바뀐 순서', () => {
     const { changes: c } = buildExport(m); const t = buildDetail(m);
     assert.deepEqual([plan.changes.length, c.count, c.rows.length + c.more, t.changes.groups.reduce((n, g) => n + g.rows.length, 0)], [125, 125, 125, 125]);
     assert.match(renderMain(m, { W: 160 }).map(stripAnsi).join('\n'), /바뀐 순서 \(125\)/);
-    assert.deepEqual(c.by_kind, { new: 1, up: 2, down: 1, dispatch: 120, reorder: 1 }); assert.equal(c.no_quote, 120);
+    assert.deepEqual(c.by_kind, { new: 1, up: 2, down: 1, dispatch: 120, reorder: 1, close: 0 }); assert.equal(c.no_quote, 120);
     assert.deepEqual(c.by_quote.map((q) => [q.kyu_quote, q.items, q.moved]), [['먼저', 2, 1], ['나중에', 2, 2]]);
   });
   it('원문이 많으면 첫 파일은 10개 + 나머지 수, 둘째 파일은 전부', () => {
