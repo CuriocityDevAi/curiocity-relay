@@ -16,7 +16,7 @@ import { waitingOnErrors } from './held-conditions.mjs';
 export const PLAN_REL = 'ledger/plan.json';
 export const PLAN_HUBS = ['m0', 'm1', 'm2', 'm3', 'r0', 'oke', 'unassigned'];
 export const HUB_KO = { oke: '오케', unassigned: '미배정' };
-export const CHANGE_KINDS = ['new', 'up', 'down', 'dispatch', 'reorder']; // reorder = 읽을 때 from/to 숫자로 up·down 을 정한다
+export const CHANGE_KINDS = ['new', 'up', 'down', 'dispatch', 'reorder', 'close']; // close = ledger-sync 가 끝난 항목을 닫음(M1-1217-I) · reorder = 읽을 때 from/to 숫자로 up·down 을 정한다
 export const MOVE_KINDS = ['up', 'down', 'reorder'];
 /** 보유가 기다리는 까닭(held[].wait_kind) — 오케가 적는다. 없거나 모르는 값은 unknown(짐작하지 않는다). */
 export const WAIT_KINDS = { kyu: 'Kyu', task: '앞 일감', oke: '오케', free: '바로 가능', later: '나중', unknown: '모름' };
