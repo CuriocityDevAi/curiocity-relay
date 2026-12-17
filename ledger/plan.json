@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T13:40:00+07:00",
+  "updated_at": "2026-12-17T06:40:27.182Z",
   "basis": {
     "text": "12-17 13:36 WIB 틱(06:36Z 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 06:37Z). 06:17Z 이후: M1-1217-UA done(relay #330 고침 head c7570e3) → **M3-1217-NA** 재리뷰 · R0-1217-AM done = storeport #610 **CHANGES 2번째**(380>320 · 한 줄) → **M1-1217-V** 고침 · M2-1217-AE **60분 끊김**(06:27Z) — relay #333(head 9dd22d4) 본문 거의 완성 · 남은 시험만 → **M0-1217-PBA** 리뷰. 머지 없음: storeport #609 heavy-mac-cd 아직 queued(heavy-mac-pos 초록) · fork #366 체크 403(MCP) → 보류 · #610 heavy-mac-pos 도는 중 + CHANGES. 13:2x CI 작업자 main superseded 2개 취소 · M0-1217-Q 발부. 진행 중: M0-1217-PB(U1 · 06:02Z~ · 상한 07:02Z) · M1-1217-UB(#332 D 리뷰 · 06:35Z~) · M2-1217-AF(U2 계획서 · 06:27Z~) · M3-1217-N(#367 고침 · 06:17Z~) · R0-1217-AN(#331 E 리뷰 · 06:35Z~). 큐: M0 PBA → Q · M1 V · M2 AG · M3 NA. 60분 넘긴 허브: M2-1217-AE(끊김 처리됨).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
@@ -56,23 +56,15 @@
       "title": "tower 내보내는 파일을 바뀔 때만 runner-status 가지에 올리기 → 폰 화면이 그 파일을 읽게",
       "hub": "unassigned",
       "order": 2,
-      "waiting_for": "M2-1217-A(러너 고치기) 가 머지되면 — Kyu 05:08 여행 중 진행 해도 됨",
+      "waiting_for": "오케: M2-1217-A PR 머지 확인 뒤 빈 허브에 발부 (기다리던 것이 풀림 · ledger-sync)",
       "req_ids": [],
       "kyu_quote": "토큰이 안들어가고 추가 과금이 되지 않으면 '가' 야",
-      "wait_kind": "task",
-      "after": "M2-1217-A 러너 고치기 뒤",
+      "wait_kind": "oke",
+      "after": "오케: M2-1217-A PR 머지 확인 뒤 빈 허브에 발부",
       "origin": "kyu",
       "resolves_when": [
-        "claim:M2-1217-A:done"
-      ],
-      "then": {
-        "wait_kind": "oke",
-        "after": "오케: M2-1217-A PR 머지 확인 뒤 빈 허브에 발부",
-        "waiting_for": "오케: M2-1217-A PR 머지 확인 뒤 빈 허브에 발부 (기다리던 것이 풀림 · ledger-sync)",
-        "resolves_when": [
-          "manual"
-        ]
-      }
+        "manual"
+      ]
     },
     {
       "id": "H-1217-05",
@@ -319,6 +311,16 @@
     }
   ],
   "changes": [
+    {
+      "at": "2026-12-17T06:40:27.182Z",
+      "hub": "oke",
+      "item": "H-1217-04 다음 단계로 — tower 내보내는 파일을 바뀔 때만 runner-status 가지에 올리기 → 폰 화면이 그 파일을 읽게 (조건 충족: claim:M2-1217-A:done) · 옛 after: M2-1217-A 러너 고치기 뒤 · 옛 waiting_for: M2-1217-A(러너 고치기) 가 머지되면 — Kyu 05:08 여행 중 진행 해도 됨",
+      "from": "보유",
+      "to": "다음 단계",
+      "kind": "close",
+      "origin": "ledger-sync",
+      "kyu_quote": ""
+    },
     {
       "at": "2026-12-17T12:12:00+07:00",
       "hub": "m1",
@@ -2498,5 +2500,9 @@
     "at": "2026-12-17T12:22:00+07:00",
     "kyu_quote_1224": "응 다른 앱들도 설계심에서 쓸수 있도록 범용적으로 설계해야해 체크해줘 특히 앞으로 careagent, wing, 그리고 todoboss앱 까지도 다 붙일거야",
     "kyu_quote_1232": "1. 권고대로 따름 2. 응 조건으로 넣어줘 다양할수록 좋아"
+  },
+  "health": {
+    "ok": true,
+    "mismatches": []
   }
 }
