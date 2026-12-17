@@ -22,10 +22,13 @@ export const envOf = (app) => (ownStackApp(app) ? { port: 'SIM_PORT', channel: '
 /**
  * 앱 설정별 project. 앱마다 다른 것은 데이터로만 준다 (시험 몸통에는 앱 이름 · 레인 이름을 박지 않는다).
  *   ready = 첫 레인이 다 떴다고 볼 testid 고르개 · walk = 첫 레인에서 실제로 누를 차례 (없으면 단계를 지도에서 만들어 넣는다)
+ *   reset = walk 앞에 보이는 동안 누르는 것(차례마다 최대 5번 · 앞 회차 상태 지우기 · 없으면 건너뜀)
  */
 export function appProjects({ fallbackPort = 8196, viewport = { width: 1440, height: 1000 } } = {}) {
   const apps = [
-    { app: 'meros-pos-cd', ready: '[data-testid^="product-handle_"]', walk: [{ css: '[data-testid^="product-handle_"][data-testid$="_card"]', text: 'croissant' }, { testid: 'product-detail-add-to-cart' }] },
+    { app: 'meros-pos-cd', ready: '[data-testid^="product-handle_"]', walk: [{ css: '[data-testid^="product-handle_"][data-testid$="_card"]', text: 'croissant' }, { testid: 'product-detail-add-to-cart' }],
+      // reset = walk 앞에 (보이면) 누를 것 — 앞 회차가 남긴 장바구니를 비워 다른 레인이 처음 화면에서 시작하게 (M2-1217-AQ)
+      reset: [{ css: '[data-testid^="chip-waiting-order_"]' }, { testid: 'quantity-trash' }] },
     // 견본 앱 — 레인은 바깥 주소(externalUrl)라 누른 것이 단계로 잡히지 않는다 · 지도(action_map)도 없다 → walk 없음
     { app: 'sample-toy', ready: '[data-testid]', walk: null },
   ];

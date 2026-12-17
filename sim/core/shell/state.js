@@ -221,6 +221,7 @@ const state = {
   stepAlerts: {},             // n → [{ app, text }] 화면에 뜬 오류 문구
   stepShots: {},              // "<n>:<app>" → dataUrl
   stepScreenAfter: {},        // n → { app: pathname } 그 단계 뒤의 화면
+  stepLaneScreen: {},         // n → { app: 지도 화면 id } 그 단계 뒤 레인마다 떠 있던 화면 (M2-1217-AO · 동작 없는 레인 박스)
   walkReplay: {},             // 다시 걸을 재료 { start, customer } (M3-1213-C)
   stepMarks: {},              // n → [예외 설명] (타임라인 빨간 점)
   stepChanges: {},            // n → [{ app, label, from, to }] 직전과 달라진 값
