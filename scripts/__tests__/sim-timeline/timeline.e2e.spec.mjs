@@ -6,7 +6,17 @@
 import { test, expect } from '@playwright/test';
 
 const APP_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'click'];
+// M1-1217-Z · 레인은 설정에서 읽는다 (Todoboss · CareAgent · Wing 도 같은 시험 모양). 그리는 레인 = 서버가 고른 레인(selected_lanes) ·
+// 없으면 config.apps 전부 (app.js loadConfig 와 같은 규칙). 걷는 레인 = 그 첫 레인. 상품 카드 · 화면 이름은 이 시험이 걷는 시나리오일 뿐.
+let LANE; // { id, label }
 let pos;
+async function readLane(page) {
+  const cfg = await (await page.request.get('/sim-config.json')).json();
+  const all = cfg.config?.apps ?? [];
+  const lanes = Array.isArray(cfg.selected_lanes) && cfg.selected_lanes.length ? all.filter((a) => cfg.selected_lanes.includes(a.id)) : all;
+  expect(lanes.length, '설정 config.apps 레인').toBeGreaterThan(0);
+  return { id: lanes[0].id, label: lanes[0].label };
+}
 
 const steps = (page) => page.evaluate(() => window.__shell_state__.steps.map((s) => ({ ...s, serverState: null })));
 const sel = (page) => page.evaluate(() => window.__shell_state__.sel.map((s) => s.testid));
@@ -27,7 +37,8 @@ const appEvents = () => posBody().evaluate(() => window.__app_events__);
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  pos = page.frameLocator('#frame-pos');
+  LANE ??= await readLane(page);
+  pos = page.frameLocator(`#frame-${LANE.id}`);
   await card().waitFor({ timeout: 45_000 });
   await expect.poll(() => page.evaluate(() => Object.values(window.__shell_state__.laneStatus).filter(Boolean).length)).toBe(0);
   await settle(page);
@@ -42,7 +53,7 @@ test('상품 클릭 1번 → 단계 1개 · 이름은 사람 말 · 프레임 to
 
   const got = await steps(page);
   expect(got).toHaveLength(1);
-  expect(got[0]).toMatchObject({ n: 1, app: 'pos', kind: 'click', screen: 'pos.sell' });
+  expect(got[0]).toMatchObject({ n: 1, app: LANE.id, kind: 'click', screen: `${LANE.id}.sell` });
   const rows = page.locator('[data-testid-timeline-live] .tl-box-step-btn');
   await expect(rows).toHaveCount(1);
   await expect(rows).toHaveText(/^Add product · \S/);
@@ -87,13 +98,26 @@ test('입력칸에 여러 글자 → 클릭 1 + 입력 1 · 마지막 값만', a
   await expect(page.locator('[data-testid-timeline-live] .tl-box-step-btn').filter({ hasText: /^—?$/ })).toHaveCount(0);
 });
 
+// M1-1217-Z · 2단계 B(#325)부터 Shift+클릭 하면 말풍선 창이 '고른 대상 오른쪽 아래'에 떠 있다(flow.js placePopover).
+//   예전처럼 왼쪽 카드 → 오른쪽 카드 순으로 고르면 두 번째 클릭이 그 창에 떨어져 대상이 1개에 멈췄다(시험이 낡음 · 앱 고장 아님).
+//   그래서 오른쪽 → 왼쪽 순으로 고르고, 다음 대상이 창에 가리지 않았는지를 먼저 단언한다.
+const coveredBy = (page, loc) => loc.boundingBox().then((b) => page.evaluate(([x, y]) => {
+  const e = document.elementFromPoint(x, y);
+  return e?.tagName === 'IFRAME' ? null : (e?.closest('[data-testid-bubble-popover]') ? 'bubble-popover' : e?.tagName ?? 'nothing');
+}, [b.x + b.width / 2, b.y + b.height / 2]));
+
 test('Shift+클릭 → 단계 0 · 앱에 이벤트 전달 0 · 대상은 쌓이고 Esc 로 풀린다', async ({ page }) => {
   await watchApp();
   const top = await framesTop(page);
-  await card(0).click({ modifiers: ['Shift'] });
-  await expect.poll(() => sel(page)).toHaveLength(1);
   await card(1).click({ modifiers: ['Shift'] });
+  await expect.poll(() => sel(page)).toHaveLength(1);
+  await expect(page.locator('[data-testid-bubble-popover]')).toBeVisible(); // 떠 있는 말풍선 창
+  expect(await appEvents(), '첫 Shift+클릭부터 앱에 새면 안 된다').toEqual([]);
+  expect(await coveredBy(page, card(0)), '다음 대상(왼쪽 카드)이 말풍선 창에 가리면 안 된다').toBeNull();
+  await card(0).click({ modifiers: ['Shift'] });
   await expect.poll(() => sel(page)).toHaveLength(2);
+  expect(await sel(page)).toEqual([await card(1).getAttribute('data-testid'), await card(0).getAttribute('data-testid')]);
+  await expect(page.locator('[data-testid-bubble-target]')).toContainText(`대상: ${LANE.label}`); // 레인 이름은 설정의 label
   await settle(page);
   expect(await steps(page)).toHaveLength(0);
   expect(await appEvents()).toEqual([]);
@@ -103,7 +127,9 @@ test('Shift+클릭 → 단계 0 · 앱에 이벤트 전달 0 · 대상은 쌓이
   await expect(page.locator('#draft-popover')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect.poll(() => sel(page)).toHaveLength(0);
+  await expect(page.locator('[data-testid-bubble-popover]')).toHaveCount(0); // 창도 닫힌다
   expect(await steps(page)).toHaveLength(0);
+  expect(await appEvents()).toEqual([]);
 
   // 같은 앱 조작은 바로 다시 된다.
   await card(0).click();
@@ -153,10 +179,10 @@ test('설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달
   const top = await framesTop(page);
   await watchApp();
 
-  await page.locator('#btn-screen-pos').click();
-  await page.locator('#btn-screen-pos').click();
-  await page.locator('#preset-pos').selectOption('1');
-  await page.locator('#preset-pos').selectOption('0');
+  await page.locator(`#btn-screen-${LANE.id}`).click();
+  await page.locator(`#btn-screen-${LANE.id}`).click();
+  await page.locator(`#preset-${LANE.id}`).selectOption('1');
+  await page.locator(`#preset-${LANE.id}`).selectOption('0');
   // 말풍선 2개 연속 — 두 번째도 입력칸에 바로 포커스가 가야 글자가 POS 로 새지 않는다.
   for (const text of ['first note', 'second note']) {
     await pos.getByTestId('product-detail-add-to-cart').click({ modifiers: ['Shift'] });
@@ -210,11 +236,11 @@ test('단계가 많아도 프레임 top 불변 · 레인 안에서 스크롤 · 
   await settle(page);
   expect(await steps(page)).toHaveLength(13);
   expect(await framesTop(page)).toBe(top);
-  const card13 = page.locator('[data-testid-timeline-chips="pos:live"] .tl-box-rows').last(); // 레인째가 아니라 카드 안에서 스크롤 (M3-1212-F)
+  const card13 = page.locator(`[data-testid-timeline-chips="${LANE.id}:live"] .tl-box-rows`).last(); // 레인째가 아니라 카드 안에서 스크롤 (M3-1212-F)
   const m = await card13.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, st: el.scrollTop }));
   expect(m.sh).toBeGreaterThan(m.ch);
   expect(m.st + m.ch).toBeGreaterThanOrEqual(m.sh - 2);
-  await expect(page.locator('[data-testid-tl-step="pos:13"]')).toBeInViewport();
+  await expect(page.locator(`[data-testid-tl-step="${LANE.id}:13"]`)).toBeInViewport();
 });
 
 test('/cd → /cd/ · /pos → /pos/ (쿼리 유지) · 화면이 제대로 뜬다', async ({ page, request }) => {
