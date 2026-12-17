@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-17T04:56:28.583Z",
+  "built_at": "2026-12-17T05:07:44.273Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T04:56:28.148Z"
+      "fetched_at": "2026-12-17T05:07:43.855Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T04:56:28.375Z"
+      "fetched_at": "2026-12-17T05:07:43.998Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -7032,7 +7032,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T04:56:28.583Z"
+      "fetched_at": "2026-12-17T05:07:44.273Z"
     }
   ],
   "rollup": {
