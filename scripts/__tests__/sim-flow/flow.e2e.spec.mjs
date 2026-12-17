@@ -429,10 +429,10 @@ test('[넓히기]/[좁히기]를 마우스로 누른 뒤에도 ⌥↑↓ · Esc 
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('Escape');
   await expect.poll(picked).toEqual([]);
-  // 다음 말풍선에는 새로 고른 것만, 쓰다 만 글도 없이
+  // 다음 말풍선에는 새로 고른 것만 — 쓰다 만 글은 M3-1217-I(계획서 3-3 "Esc = 닫기 · 쓰던 글은 남음")부터 다시 열면 보이는 채로 남는다
   await target.click({ modifiers: ['Shift'] });
   await expect.poll(picked).toEqual(first);
-  await expect(page.locator('#draft-popover')).toHaveValue('');
+  await expect(page.locator('#draft-popover')).toHaveValue('버릴 글');
   await page.locator('#draft-popover').fill('새 말풍선');
   await tid(page, 'bubble-popover-save').click();
   await expect.poll(async () => (await shellState(page, 'bubbles')).map((b) => [b.text, b.targets.length])).toEqual([['새 말풍선', 1]]);
@@ -618,7 +618,12 @@ const ACTIONS = {
       await oneStep(page);
       await holds(page, []); // 다음 경로로 안 넘어간다
     },
-    done: async (page) => { await expect(discardButton(page)).toBeDisabled(); await holds(page, []); },
+    // M3-1217-I: 승인·실패 저장 뒤 비울 것이 없으면 단추는 [새 길 시작](앱 화면만 처음으로) — 버린 뒤는 꺼진 [버리기] 그대로
+    done: async (page, state) => {
+      if (state === '버림') await expect(discardButton(page)).toBeDisabled();
+      else { await expect(discardButton(page)).toHaveCount(0); await tid(page, 'new-path').click(); await ready(page); await expect(discardButton(page)).toBeDisabled(); }
+      await holds(page, []);
+    },
   },
   '새로고침': {
     open: async (page) => { await page.reload(); await ready(page); expect((await holds(page, [OLD])).steps).toBe(1); await finish(page, [OLD]); },
@@ -662,7 +667,7 @@ for (const state of Object.keys(STATES)) {
     test(`상태 표 · ${state} × ${action}`, async ({ page }) => {
       await STATES[state](page);
       if (state === '끝냄(팝업 열림)') await POPUP[action](page);
-      else await ACTIONS[action][/^(걷는|끝냄|틀림|보낸)/.test(state) ? 'open' : 'done'](page);
+      else await ACTIONS[action][/^(걷는|끝냄|틀림|보낸)/.test(state) ? 'open' : 'done'](page, state);
     });
   }
 }
