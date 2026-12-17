@@ -530,7 +530,6 @@ function onUi(msg) {
 function _requestCandidateValuesForStep(stepN) {
   const cands = Array.isArray(state.expectedCandidates?.candidates)
     ? state.expectedCandidates.candidates : [];
-  if (cands.length === 0) return;
   const byApp = {};
   for (const c of cands) {
     if (!c || typeof c !== 'object' || !c.testid || !c.app) continue;
@@ -538,6 +537,12 @@ function _requestCandidateValuesForStep(stepN) {
     byApp[c.app].push(c.testid);
   }
   for (const c of state.config?.replay?.customer ?? []) (byApp[c.app] ??= []).push(c.testid);
+  // M2-1217-AO: 모든 레인에 "지금 어느 화면인가"도 묻는다 — 지도의 화면 표식(non_action_testids)이 보이는지.
+  //   주소가 안 바뀌는 레인(손님 화면 등)도 다른 레인을 누른 뒤 화면이 바뀌면 타임라인에 박스가 선다.
+  for (const [appId, tids] of Object.entries(_laneScreenMarkers())) {
+    const list = (byApp[appId] ??= []);
+    for (const t of tids) if (!list.includes(t)) list.push(t);
+  }
   for (const [appId, testids] of Object.entries(byApp)) {
     const ref = frameRefs[appId];
     if (!ref || !ref.iframe) continue;
@@ -585,6 +590,33 @@ function _requestStepShots(stepN, appIds) {
   }
 }
 
+// ── M2-1217-AO: 레인마다 그 단계 뒤에 떠 있던 화면 (지도 화면 id) ──
+// 레인 · 앱 이름을 모른다 — 지도(state.actionMap.screens)의 app · non_action_testids · paths 만 본다.
+function _laneScreenMarkers() {
+  const out = {};
+  for (const s of state.actionMap?.screens ?? []) {
+    if (!s?.app || !state.appIds.includes(s.app)) continue;
+    for (const t of s.non_action_testids ?? []) if (typeof t === 'string' && t) (out[s.app] ??= []).includes(t) || out[s.app].push(t);
+  }
+  return out;
+}
+function _markerOnly(app, tid) {
+  if (!(_laneScreenMarkers()[app] ?? []).includes(tid)) return false;
+  return !(state.expectedCandidates?.candidates ?? []).some((c) => c?.app === app && c?.testid === tid);
+}
+// 표식이 가장 많이 보이는 화면 → 없으면 주소로 고른 화면 → 없으면 null (지도에 없는 화면 이름은 짓지 않는다)
+function _laneScreenOf(msg) {
+  const screens = (state.actionMap?.screens ?? []).filter((s) => s?.app === msg.app);
+  let best = null, bestN = 0;
+  for (const s of screens) {
+    const n = (s.non_action_testids ?? []).filter((t) => msg.values?.[t]?.visible).length;
+    if (n > bestN) { best = s; bestN = n; }
+  }
+  if (best) return best.id;
+  if (msg.screen && typeof _resolveScreenObj === 'function') return _resolveScreenObj(screens, { app: msg.app, screen: msg.screen })?.id ?? null;
+  return null;
+}
+
 function onStepSample(stepN, msg) {
   if (!Number.isFinite(stepN)) return;
   const now = Date.now();
@@ -593,14 +625,19 @@ function onStepSample(stepN, msg) {
     // 처음 본 화면이 답이다 — 처음 온 손님도 결제 뒤에는 "전에 온 손님" 화면을 본다.
     const who = (state.config?.replay?.customer ?? []).find((c) => c.app === msg.app && c.testid === tid);
     if (who) { if (v.visible) state.walkReplay.customer ??= who.state; continue; }
+    if (_markerOnly(msg.app, tid)) continue; // 화면 표식으로만 물은 것 — 값 후보가 아니다
     const key = (msg.app || '') + ':' + tid;
     bucket[key] = mergeSample(bucket[key], v, now);
   }
   const alerts = (state.stepAlerts[stepN] ??= []);
-  for (const text of msg.alerts || []) {
+  // 화면 표식만 물은 레인(값 후보가 없는 레인)의 오류 문구는 예전처럼 받지 않는다 (M2-1217-AO · 판정 범위 그대로)
+  const valueLane = (state.expectedCandidates?.candidates ?? []).some((c) => c?.app === msg.app) || (state.config?.replay?.customer ?? []).some((c) => c.app === msg.app);
+  for (const text of valueLane ? msg.alerts || [] : []) {
     if (!alerts.some((a) => a.app === msg.app && a.text === text)) alerts.push({ app: msg.app, text });
   }
   if (msg.screen) (state.stepScreenAfter[stepN] ??= {})[msg.app] = msg.screen;
+  const laneScreen = _laneScreenOf(msg);
+  if (laneScreen) (state.stepLaneScreen[stepN] ??= {})[msg.app] = laneScreen;
 
   const live = judgeWalk({ steps: state.steps, values: state.stepCandidateValues, alerts: state.stepAlerts, spec: state.expectedCandidates });
   for (const ex of live.exceptions) {
@@ -613,7 +650,7 @@ function onStepSample(stepN, msg) {
   const marks = {};
   for (const ex of live.exceptions) for (let n = ex.stepN; n <= ex.to; n++) (marks[n] ??= []).push(ex.title + ' — ' + ex.detail);
   const changes = valueChanges({ steps: state.steps, values: state.stepCandidateValues, spec: state.expectedCandidates });
-  const sig = JSON.stringify([marks, changes, state.stepScreenAfter]);
+  const sig = JSON.stringify([marks, changes, state.stepScreenAfter, state.stepLaneScreen]);
   if (sig === state._liveSig) return;
   state._liveSig = sig;
   state.stepMarks = marks;
@@ -646,7 +683,7 @@ function takeEvidence() {
   state.runId += 1;
   Object.assign(state, {
     stepCandidateValues: {}, stepAlerts: {}, stepShots: {}, stepMarks: {}, stepChanges: {},
-    stepScreenAfter: {}, walkReplay: {}, shotExceptions: new Set(), _liveSig: '',
+    stepScreenAfter: {}, stepLaneScreen: {}, walkReplay: {}, shotExceptions: new Set(), _liveSig: '',
   });
   return evidence;
 }

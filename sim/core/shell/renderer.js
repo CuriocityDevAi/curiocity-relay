@@ -831,6 +831,36 @@ function groupStepsByScreen(allSteps, app, screens) {
   return groups;
 }
 
+// M2-1217-AO: 동작이 없는 레인도 화면이 바뀌면 박스를 세운다.
+//   laneScreens = 근거 lanes (n → { app: 지도 화면 id }) — 단계 n 뒤 레인마다 떠 있던 화면 (app.js _laneScreenOf).
+//   다른 레인의 단계 n 뒤에 이 레인 화면이 직전과 달라졌으면 { screenId, steps: [], at: n, by: 그 레인 } 박스를 끼운다.
+//   직전 화면을 모르면(이 레인 화면을 처음 알게 됨) first — "바뀜"이라 단정하지 않고 "떠 있던 화면"으로 적는다.
+//   이 레인을 누른 단계 뒤의 화면은 이 레인 것이라 끼우지 않는다(다음 단계 · '→ 화면' 표시가 이미 보인다).
+//   그 화면에서 이 레인을 이어 누르면 같은 박스에 칩이 붙는다. 근거가 없으면 groupStepsByScreen 그대로.
+//   레인 이름 · 수를 모른다 — 단계의 app 과 근거만 본다.
+function laneScreenGroups(allSteps, app, screens, laneScreens) {
+  if (!laneScreens || typeof laneScreens !== 'object' || !Object.keys(laneScreens).length) return groupStepsByScreen(allSteps, app, screens);
+  const sc = Array.isArray(screens) ? screens : [];
+  const groups = [];
+  let cur = null; // 직전 단계 뒤 이 레인의 화면 (모르면 null)
+  for (const s of [...allSteps].sort((x, y) => x.n - y.n)) {
+    const after = laneScreens[s.n]?.[app] ?? null;
+    const last = groups[groups.length - 1] ?? null;
+    if (s.app === app) {
+      const sid = (sc.length > 0 ? _resolveScreenObj(sc, s)?.id : null) ?? (s.screen || '__unknown__'); // groupStepsByScreen 과 같은 규칙
+      if (last && last.screenId === sid) last.steps.push(s);
+      else groups.push({ screenId: sid, steps: [s] });
+      cur = after ?? sid;
+      continue;
+    }
+    if (after && after !== cur && !(last && last.screenId === after && cur == null)) {
+      groups.push({ screenId: after, steps: [], at: s.n, by: s.app, passive: true, first: cur == null }); // first = 처음 알게 된 화면 (바뀐 것인지는 모름)
+    }
+    if (after) cur = after;
+  }
+  return groups;
+}
+
 // step 에서 사람용 버튼 라벨 조회.
 //   action map 에 있으면 label, 숫자패드 그룹이면 그룹명, 없으면 visibleText(pendingCapture) → testid 자연어화.
 function buttonLabelForStep(screens, step) {
@@ -1102,7 +1132,7 @@ document.addEventListener('keydown', (e) => {
 function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic, evidence) {
   const lbl = app.label || app.id;
   const otherApps = lanes.map((a) => a.id).filter((id) => id !== app.id);
-  const groups = placeBubbles(groupStepsByScreen(allSteps, app.id, screens), app.id, allSteps, bubbles);
+  const groups = placeBubbles(laneScreenGroups(allSteps, app.id, screens, evidence?.lanes), app.id, allSteps, bubbles);
 
   if (groups.length === 0) {
     return h('div', {
@@ -1212,9 +1242,11 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
     if (boxN) headChildren.push(h('span', { class: 'tl-box-count', 'data-testid-tl-box-count': app.id + ':' + grp.screenId, title: '이 화면에 달린 말풍선' }, '💬' + boxN));
     const tlScr = tlScreenTarget(app.id, grp);
     const scrSel = tlSelected(tlScr);
+    const passiveBox = grp.passive && grp.steps.length === 0;
     boxEls.push(h('div', {
-      class: 'tl-box' + (hasBub ? ' has-bubble' : '') + (wrongN ? ' has-wrong' : '') + (historic ? ' tl-box-historic' : ''),
+      class: 'tl-box' + (hasBub ? ' has-bubble' : '') + (wrongN ? ' has-wrong' : '') + (historic ? ' tl-box-historic' : '') + (passiveBox ? ' tl-box-passive' : ''),
       'data-testid-tl-box': app.id + ':' + gi,
+      'data-testid-tl-box-passive': passiveBox ? app.id + ':' + grp.at : undefined,
       'data-screen-id': grp.screenId,
       'data-tl-sel': scrSel ? '1' : undefined,
     }, [
@@ -1223,7 +1255,9 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
         'data-tl-target': JSON.stringify(tlScr), 'data-tl-key': tlKey(tlScr), 'data-tl-sel': scrSel ? '1' : undefined,
         onClick: onTimelineShiftClick,
       }, headChildren),
-      h('div', { class: 'tl-box-rows' }, rowEls.length > 0 ? rowEls : [h('div', { class: 'tl-box-step' }, [h('span', { class: 'tl-box-step-btn', title: '누르지 않고 지나간 화면이라 단계 번호가 없어요' }, '화면 표시')])]),
+      h('div', { class: 'tl-box-rows' }, rowEls.length > 0 ? rowEls
+        : grp.passive ? [renderPassiveRow(app.id, grp)]
+          : [h('div', { class: 'tl-box-step' }, [h('span', { class: 'tl-box-step-btn', title: '누르지 않고 지나간 화면이라 단계 번호가 없어요' }, '화면 표시')])]),
     ]));
 
     if (gi < groups.length - 1) {
@@ -1241,6 +1275,20 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
       class: 'tl-boxes',
       'data-testid-timeline-chips': app.id + (historic ? ':history' : ':live'),
     }, boxEls),
+  ]);
+}
+
+// M2-1217-AO: 동작 없는 박스의 한 줄 — 누른 칩은 없고 "몇 번 단계(어느 레인) 뒤에 바뀜"만.
+//   번호는 .tl-box-step-n 이 아닌 따로 둔다 — 같은 단계 번호가 누른 칩과 두 번 세지지 않게.
+function renderPassiveRow(appId, grp) {
+  const by = typeof laneLabel === 'function' ? laneLabel(grp.by) : grp.by;
+  const kind = grp.first ? 'first' : 'change';
+  return h('div', {
+    class: 'tl-box-passive-row', 'data-testid-tl-passive-step': appId + ':' + grp.at, 'data-passive-kind': kind,
+    title: grp.first ? by + ' 단계 ' + grp.at + ' 뒤에 이 화면이 떠 있었어요 (이 레인은 누르지 않음)' : by + ' 단계 ' + grp.at + ' 뒤에 이 화면으로 바뀌었어요 (이 레인은 누르지 않음)',
+  }, [
+    h('span', { class: 'tl-box-passive-n' }, String(grp.at)),
+    h('span', { class: 'tl-box-passive-by' }, grp.first ? by + ' 누른 뒤 떠 있던 화면' : by + ' 누른 뒤 바뀜'),
   ]);
 }
 
