@@ -18,8 +18,62 @@ async function loadProposals() {
   const { items } = await askInTime('/sim/proposals'); // reply.js — 답이 안 와도 셸의 받아 오기가 멈추지 않게 시간을 정해 둔 것
   const changed = JSON.stringify(items) !== JSON.stringify(ppItems);
   ppItems = items;
+  return (await loadChainIntake().catch(() => false)) || changed;
+}
+
+// ── 제안 줄기 (M0-1217-RA · 계획서 4절 (e)) ──────────────────────────────────
+// 부모 말풍선 → 제안 1 · 제안 2 → 되물음 k. 되물음의 상태는 감시 장치의 접수 기록(GET /sim/intake)을
+// intake.js intakeLabel 사다리로만 읽는다 — 여기서 상태 문구를 짓지 않는다.
+let ppIntake = { items: {}, acked: [], watch: null };
+async function loadChainIntake() {
+  const ids = [...new Set(ppItems.flatMap((i) => (i.reproposals ?? []).map((r) => r.id)))];
+  if (!ids.length || typeof getJson !== 'function') return false;
+  const r = await getJson('/sim/intake?ids=' + ids.map(encodeURIComponent).join(','));
+  if (!r || r.ok === false) return false;
+  const next = { items: r.items ?? {}, acked: Array.isArray(r.acked) ? r.acked : [], watch: r.watch ?? null };
+  const changed = JSON.stringify(next) !== JSON.stringify(ppIntake);
+  ppIntake = next;
   return changed;
 }
+function chainLabel(r, now = Date.now()) {
+  if (typeof intakeLabel !== 'function') return null;
+  const rec = ppIntake.items[r.id] ?? (ppIntake.acked.includes(r.id) ? { state: 'acked' } : null);
+  return intakeLabel(rec, r.at, ppIntake.watch?.at ?? null, now);
+}
+
+// 말풍선 팝업 머리 한 줄 — 시안 위에서 고른 대상이면 어느 제안 위의 말인지 (flow.js renderBubblePopover 가 부른다).
+function proposalPopoverHead(sel) {
+  const p = (sel ?? []).find((t) => t.proposal)?.proposal;
+  if (!p) return null;
+  return h('div', { class: 'pp-pop-head', role: 'note', 'data-testid-pp-pop-head': String(p.n) }, '제안 ' + p.n + ' 위에 다는 말 — 보내면 이걸 바탕으로 다시 제안해요');
+}
+
+// 사이드바 '제안' 칸 — sidebar.js sidebarSection 으로만 채운다.
+function renderProposalChain() {
+  if (!ppItems.length) return null;
+  const now = Date.now();
+  return h('div', { class: 'sbar-rows pp-chain' }, ppItems.slice(0, 10).map((item) => {
+    const b = item.bubble, kids = item.reproposals ?? [];
+    return h('div', { class: 'pp-chain-item', 'data-testid-pp-chain': b.id }, [
+      h('button', { class: 'sbar-row pp-chain-parent', title: b.id, onClick: () => { ppPanel = true; render(); } }, h('span', { class: 'sbar-row-main' }, [
+        h('span', { class: 'sbar-row-t' }, b.text ? String(b.text).slice(0, 40) : b.id),
+        h('span', { class: 'sbar-row-m' }, b.where || whereOf(b.targets ?? b.testid ?? [])),
+      ])),
+      h('div', { class: 'pp-chain-line', 'data-testid-pp-chain-line': b.id }, [
+        h('span', { class: 'pp-chain-props' }, item.proposals.map((p) => '제안 ' + p.n + (item.pick?.n === p.n ? ' ✓' : '')).join(' · ')),
+        ...kids.map((r, k) => {
+          const lab = chainLabel(r, now);
+          return h('span', { class: 'pp-chain-kid', title: r.id + (r.text ? ' · ' + r.text : ''), 'data-testid-pp-chain-kid': String(r.n), 'data-intake-state': lab?.state ?? '' },
+            '→ 되물음 ' + (k + 1) + ' (제안 ' + r.n + ')' + (lab ? ' · ' + lab.text : ''));
+        }),
+      ]),
+    ]);
+  }));
+}
+// sidebar.js 는 이 파일보다 늦게 불린다 — 모든 스크립트가 선 뒤에 칸을 채운다.
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
+  if (typeof sidebarSection === 'function') sidebarSection('proposals', renderProposalChain, '제안');
+});
 
 // ── 눌러보기 ────────────────────────────────────────────────────────────────
 // 시안은 진짜 앱 위에 덮는다. 앱은 그대로 살아 있어서 [지금 코드로 돌아가기]를 누르면 걷던 자리가 그대로다.

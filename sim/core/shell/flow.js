@@ -228,6 +228,7 @@ function renderBubblePopover(slot) {
     class: 'bubble-panel bubble-popover' + (state.failPanel ? ' above-modal' : ''), 'data-testid-bubble-popover': 'bubble-popover', role: 'dialog', 'aria-label': '말풍선 달기',
   }, [
     h('div', { class: 'bp-title bp-handle', 'data-testid-bubble-popover-handle': '1', title: '끌어서 옮기기' }, [h('span', {}, '말풍선 달기'), h('span', { class: 'bp-grip', 'aria-hidden': 'true' }, '⠿')]),
+    typeof proposalPopoverHead === 'function' ? proposalPopoverHead(state.sel) : null, // 시안 위 말풍선 머리 (proposal.js · M0-1217-RA)
     h('div', { class: 'bp-target' }, [
       h('span', { class: 'bp-sub', 'data-testid-bubble-target': '1' }, '대상: ' + whereOf(state.sel)),
       last.kind === 'screen' || isTimelineTarget(last) ? null : h('span', { class: 'bp-grows' }, [grow(1, '넓히기', '⌥↑', last.wider), grow(-1, '좁히기', '⌥↓', last.narrower)]),

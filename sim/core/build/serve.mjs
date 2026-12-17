@@ -39,6 +39,7 @@ import { createHttpProxy } from '../observer/http-proxy.mjs';
 import { entryOf, errorBrief, maskPaths, shortPath } from '../observer/log-safe.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
 import { handleRoute } from './routes/index.mjs';
+import { bubbleChain } from './bubble-chain.mjs';
 import {
   saveBubble as channelSaveBubble,
   listBubbles as channelListBubbles,
@@ -1002,6 +1003,7 @@ async function handleRequest(req, res) {
         let allPushed = true;
         for (const b of newBubbles) {
           const record = {
+            on_proposal: bubbleChain(b.targets).on_proposal, // 제안 위 말풍선이면 {bubble, n} · 맨 위 (M0-1217-RA)
             ...(b.channel_id ? { id: b.channel_id } : {}), // 이미 저장소에 있는 말풍선 = 새 판
             at: body.at ?? new Date().toISOString(),
             app: APP_ID,
@@ -1014,7 +1016,7 @@ async function handleRequest(req, res) {
             trace_id: null,
             text: b.text ?? '',
             screenshot: null,
-            chain_from_bubble_id: null,
+            chain_from_bubble_id: bubbleChain(b.targets).chain_from_bubble_id,
             ...bubbleIntent(b),
           };
           const files = attachmentFiles(b);
@@ -1209,9 +1211,10 @@ async function handleRequest(req, res) {
       const photo = bubblePhoto(b.shot, body.shots_guarded === true);
       if (b.channel_id && b.sent) return { entry, photo };
       const record = {
+        on_proposal: bubbleChain(b.targets).on_proposal, // 제안 위 말풍선이면 {bubble, n} · 맨 위 (M0-1217-RA)
         ...(b.channel_id ? { id: b.channel_id } : {}), // 보낸 뒤 고쳤거나 못 올린 말풍선 = 새 판
         at, app: APP_ID, screen: null, testid: b.targets ?? [], step_id: b.step != null ? String(b.step) : null, path_id: pathId,
-        version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: null,
+        version: {}, config: { lanes: LANE_IDS }, trace_id: null, text: b.text ?? '', screenshot: null, chain_from_bubble_id: bubbleChain(b.targets).chain_from_bubble_id,
         kind, expected, want_proposal,
       };
       return { entry, record, photo, files: attachmentFiles(b) };
