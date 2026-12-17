@@ -398,6 +398,8 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-m1212i-device',
   // M2-1217-I: 비우고 다시 뜨기 판정기 (busy 중 apply 안 함 · 비운 뒤 apply).
   '--selftest-selfupdate-busy-wait',
+  // M2-1217-Q (R0-1217-NA nit 5): 러너 본체 비우기 가드(pickNext 앞 건너뜀 · apply 예외면 집기 재개).
+  '--selftest-selfupdate-drain-gate',
   // M1-1213-V (v8.11.14): append-only jsonl 줄이 safePull 뒤에도 남는지.
   '--selftest-m1213v-append-keep',
   // M1-1213-X: 인터넷이 오래 끊겼다 돌아와도 pull · push 가 스스로 풀리는지.
@@ -1951,6 +1953,56 @@ export function claimNoteWithPid(state, note, pid = process.pid) {
 //   deps: now() · runTimeoutMs · busyHubs() → [{hub,id,startedAt}] · pendingClaims() → number
 //         detect() → { changed, newSha, fileSha, target, reason } · preflight(detected) → { ok, stage }
 //         forceTimeout(entry, drain) · apply(drain) · onStatus(drain|null) · log(msg)
+// M2-1217-Q (R0-1217-NA nit 7): preflight 실패가 "일시"인지 — 시간 초과/신호로 끝남(status=? · spawnSync status null)
+//   또는 네트워크 오류 문구. 진짜 실패(node --check 문법 오류 · 셀프테스트 exit 1)는 false.
+const TRANSIENT_PREFLIGHT_RE = /\b(ETIMEDOUT|ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b|Could not resolve host|socket hang up|timed out/i;
+export function isTransientPreflightFailure(pre) {
+  if (!pre || pre.ok) return false;
+  const last = (pre.log || []).slice(-1)[0] || '';
+  if (/→ status=\?/.test(last)) return true;
+  return TRANSIENT_PREFLIGHT_RE.test(`${last}\n${pre.stderr || ''}`);
+}
+
+// M2-1217-Q (R0-1217-NA nit 6): 심링크를 바꾼 뒤 pending 기록이 던지면 심링크를 옛 대상으로 되돌린다.
+//   안 그러면 pending 없이 새 코드로 다시 떠서 "재기동 실패 → 롤백" 안전망이 사라진다.
+//   되돌리기까지 실패하면 pending 을 한 번 더 써 본다 (어느 쪽이든 다음 기동 때 롤백 판정이 가능하게).
+export function selfUpdateSwapAndRecord({ ensureSymlink, writePending, linkPath, nextPath, prevAbs, payload, log = () => {} }) {
+  let s;
+  try {
+    s = ensureSymlink({ linkPath, targetPath: nextPath });
+    log(`심링크 ${s.changed ? '갱신' : '동일'} · ${linkPath} → ${nextPath} · prev=${s.prev || '(none)'}`);
+  } catch (e) {
+    log(`심링크 갱신 예외: ${e.message} · 중단 (재기동 안 함)`);
+    return { tried: true, applied: false, reason: 'symlink-error' };
+  }
+  try {
+    writePending(payload);
+    return { tried: true, applied: true };
+  } catch (e) {
+    const back = s?.prev || prevAbs;
+    log(`pending 기록 예외: ${e.message} · 심링크 되돌림 시도 → ${back}`);
+    if (s?.changed && back) {
+      try {
+        ensureSymlink({ linkPath, targetPath: back });
+        log(`심링크 되돌림 · ${linkPath} → ${back} · 재기동 안 함`);
+        return { tried: true, applied: false, reason: 'pending-write-error', reverted: true, error: e.message };
+      } catch (re) {
+        log(`심링크 되돌림 예외: ${re.message} · pending 재기록 시도`);
+      }
+    } else if (!s?.changed) {
+      return { tried: true, applied: false, reason: 'pending-write-error', reverted: true, error: e.message };
+    }
+    try {
+      writePending(payload);
+      log('pending 재기록 성공 · 재기동 진행');
+      return { tried: true, applied: true, pendingRetried: true };
+    } catch (we) {
+      log(`pending 재기록 예외: ${we.message}`);
+      return { tried: true, applied: false, reason: 'pending-write-error', reverted: false, error: e.message };
+    }
+  }
+}
+
 export function createSelfUpdateDrainer(deps) {
   let drain = null;
   let applied = false;
@@ -2019,6 +2071,11 @@ export function createSelfUpdateDrainer(deps) {
       if (shaKey && shaKey === preflightFailedSha) return { action: 'none', reason: 'preflight-blocked-sha' };
       const pre = deps.preflight ? deps.preflight(d) : { ok: true };
       if (!pre.ok) {
+        // M2-1217-Q (R0-1217-NA nit 7): 일시 실패(시간 초과 · 네트워크)는 sha 를 기억하지 않는다 → 다음 감지 때 다시 시도.
+        if (pre.transient) {
+          deps.log?.(`preflight 일시 실패 · stage=${pre.stage || '?'} · sha=${shaKey || '?'} · 다음 감지 때 다시 시도`);
+          return { action: 'preflight-failed', stage: pre.stage, transient: true };
+        }
         preflightFailedSha = shaKey;
         deps.log?.(`preflight 실패 · stage=${pre.stage || '?'} · sha=${shaKey || '?'} · 같은 sha 는 다시 시도 안 함`);
         return { action: 'preflight-failed', stage: pre.stage };
@@ -6103,6 +6160,10 @@ function selfUpdatePreflightForDrain(cfg, detected) {
     selftests: cfg.self_update_preflight,
   });
   for (const line of pre.log) log('self-update', line);
+  // M2-1217-Q (nit 7): 일시 실패는 blocked event 를 남기지 않고 다음 감지 때 다시 시도.
+  if (!pre.ok && isTransientPreflightFailure(pre)) {
+    return { ok: false, stage: pre.stage, transient: true };
+  }
   if (!pre.ok) {
     try {
       const f = selfUpdateWriteBlocked({
@@ -6133,26 +6194,27 @@ function selfUpdatePreflightForDrain(cfg, detected) {
 function selfUpdateApply(drain) {
   const diff = drain.detected.diff;
   const nextRunnerPath = diff.diskPath;
-  // 심링크 교체.
+  // 심링크 교체 → writePending (M2-1217-Q nit 6: pending 실패면 심링크 되돌림).
   const binDirAbs = selfUpdateBinDir(RUNNER_HOME);
   const linkPath = join(binDirAbs, SELF_UPDATE_RUNNER_SYMLINK);
   const prevAbs = SELF_SCRIPT_ABS;
-  try {
-    const s = selfUpdateEnsureSymlink({ linkPath, targetPath: nextRunnerPath });
-    log('self-update', `심링크 ${s.changed ? '갱신' : '동일'} · ${linkPath} → ${nextRunnerPath} · prev=${s.prev || '(none)'}`);
-  } catch (e) {
-    log('self-update', `심링크 갱신 예외: ${e.message} · 중단 (재기동 안 함)`);
-    return { tried: true, applied: false, reason: 'symlink-error' };
-  }
-  // writePending → exit → launchd 재기동.
-  selfUpdateWritePending(RUNNER_HOME, {
-    prev_abs: prevAbs,
-    next_abs: nextRunnerPath,
-    origin_sha: diff.originSha,
-    origin_target: diff.originTargetName,
-    recorded_at: new Date().toISOString(),
-    boot_count: 0,
+  const r = selfUpdateSwapAndRecord({
+    ensureSymlink: selfUpdateEnsureSymlink,
+    writePending: (payload) => selfUpdateWritePending(RUNNER_HOME, payload),
+    linkPath,
+    nextPath: nextRunnerPath,
+    prevAbs,
+    payload: {
+      prev_abs: prevAbs,
+      next_abs: nextRunnerPath,
+      origin_sha: diff.originSha,
+      origin_target: diff.originTargetName,
+      recorded_at: new Date().toISOString(),
+      boot_count: 0,
+    },
+    log: (m) => log('self-update', m),
   });
+  if (!r.applied) return r;
   log('self-update', `pending 기록 · prev=${basename(prevAbs)} next=${basename(nextRunnerPath)} · 2 초 뒤 exit(0)`);
   // 깔끔한 종료 — releaseLock 은 loop finally 에서 처리하지만 tick 밖이므로 수동으로.
   try { releaseLock(); } catch { /* noop */ }
