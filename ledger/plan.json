@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-17T07:47:00.000Z",
+  "updated_at": "2026-12-17T08:10:00.000Z",
   "basis": {
-    "text": "12-17 14:39 WIB 틱(07:4xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · draining false · last_error 없음(runner-status 07:42Z). 07:20Z 이후 done 5(60분 넘긴 허브 없음): R0-1217-AP = relay #336(G') APPROVE → **#336 머지**(squash a26971b) · M0-1217-PBA = relay #333(C) **CHANGES 1번째**(범용 3항 · whereOf 레인 3개 + sample-toy 시험 없음 · 코드는 맞음) → **M2-1217-AJA** 고침(M2 큐 AJ 바로 뒤) · M3-1217-O → relay **#337**(⌘A 흔들림 시험 고침 · n2 CI 조사) → **M1-1217-W** 리뷰 · M2-1217-AI → relay **#338**(ledger-sync --help 실행 0 · ds sync) → **R0-1217-AR** 리뷰 · M1-1217-V(storeport #610 새 head 0c36a99 · 320/320) → **R0-1217-AQ** 재리뷰 세 번째 판정(R0 큐 맨 앞 · #610 예외). M2-1217-AJ 는 07:27Z 이미 시작 → #588 용의자 한 줄은 큐 파일에 안 넣음(handoff 기록). M0-1217-PAA(E 고침) 07:43Z 착지 → relay #331 새 head b77b44b(문턱 35분 · 34/36분 경계 · floor 370 · CI 3/3) → **R0-1217-AQA** 재리뷰(두 번째 판정 · R0 큐 AQ 뒤 AR 앞 · 설계심 우선). 진행 중: M0-1217-Q(07:43Z~ 상한 08:43Z) · M1-1217-W(07:44Z~) · R0-1217-AQ(07:44Z~) · M2-1217-AJ(07:27Z~ 08:27Z) → AJA · M3-1217-OA(D 고침 · 07:34Z~ 08:34Z). Kyu U2(#335) 답 대기 — U3~ 발부 금지.",
+    "text": "12-17 15:01 WIB 틱(08:0xZ 기준) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · claim 정상(최근 08:00Z) · ci-box heartbeat ok 07:58Z. 07:44Z 이후 done 5(60분 넘긴 허브 없음): M3-1217-OA → relay #332(D) 새 head 7890d8d7e(모든 레인 시험 · CI 3/3) → **M1-1217-X** 재리뷰 두 번째 판정(설계심 우선) · M0-1217-Q → storeport **#612**(main push heavy 는 PR heavy 대기 중이면 건너뜀 · 12시간 안전판) → **M1-1217-Y** 리뷰(X 뒤) · R0-1217-AQ = storeport #610 **APPROVE**(세 번째 판정 · blocker 0 nit 2 · 320/320) → heavy-mac-pos 도는 중 · heavy-mac-cd queued → 초록 뒤 머지 · M2-1217-AJ = fork e2e case 1 빨강 원인 = storeport 45a119c(#596 · Kyu 11-29 규칙 1 되살림 · 서버 맞음 · 시험 helper 낡음 · #588 은 마지막 초록 2a26633 = #588 head 라 무관) → 고침 POS fork **#368**(a8ce779 · e2e 4파일) → **M0-1217-R** 리뷰 → #368 머지 → #366 · #609 e2e 재실행 초록 → 두 PR 머지 · M1-1217-W = relay #337 **CHANGES 1번째**(toPass 가 한 번 새는 회귀를 가림) → **M3-1217-P** 고침(A안 · expectBlocked 로 범위 넓힘) · K-1217-23 '지금 가능(답만)' · 곁가지: fork master assertions 빨강(#367 TENDER-CARD-* map 미등록) → **M3-1217-Q**(P 뒤). 진행 중: R0-1217-AQA(#331 E 재리뷰 07:54Z~ 상한 08:54Z) → AR · M2-1217-AJA(#333 C 고침 07:56Z~ 상한 08:56Z). Kyu U2(#335) 답 대기 — U3~ 발부 금지.",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
-    "at": "2026-12-17T14:39:00+07:00"
+    "at": "2026-12-17T15:10:00+07:00"
   },
   "held": [
     {
@@ -41,11 +41,11 @@
       "title": "손님 화면 1·2 — 결제 전 입력 중 화면 지키기 + 결제 전 Reset · 꺼진 손님 화면 30초 뒤 결제 버튼 풀기(m3/M3-1214-H-report.md 고칠 계획 2·3·4)",
       "hub": "m0",
       "order": 1,
-      "waiting_for": "손님 화면 1 = storeport #602 머지됨(65434d9) → Kyu 실기(kyu_todo · 지금 가능) · 손님 화면 2 = **M0-1217-J 착지**(04:53Z · storeport **#609** head 44cd625 + POS fork **#366** head db2af49 · main 빨강 2 → 가지 0) → **R0-1217-AG** 리뷰(11:51 발부 · R0 큐 AF 뒤) → 두 PR 머지 → 개발 서버 배포 확인 → Kyu 실기(iPad 와이파이 끄고 30초) · (12:12) R0-1217-AG 05:05Z 시작(상한 06:05Z) · #609 heavy-mac 2개 + fork e2e 트리거는 iMac 줄 대기 · (12:45) R0-1217-AG = #609 · fork #366 둘 다 APPROVE blocker 0 nit 4(nit 3 결제 전 입력 경우 시험 · 결제 잠금 스위치 켜기 전 cd_unresponsive 예외) · fork #366 체크 sim-replay 중립 '러너 설정 필요' · #609 heavy-mac-cd · heavy-mac-pos + fork e2e 트리거가 iMac 줄 대기(04:48Z~) → 초록 뒤 두 PR 머지 → 배포 확인 → Kyu 실기 등록 + held order 3 후속을 M0 큐로(설계심 PA · PB 뒤) · (12:54) #609 heavy-mac-pos iMac 에서 도는 중(05:37Z~) · heavy-mac-cd 그 뒤 대기 → 아직 머지 못 함 · fork #366 ci-summary(04:53Z)에 e2e-cd-pos case 1 ❌ — #609 짝 트리거(05:37Z) 재실행 결과는 fork 체크를 못 읽어 미확인 · 머지 전에 확인 필요 · (13:15) #609 heavy-mac-pos 아직 도는 중(05:37Z~) · heavy-mac-cd queued · fork #366 ci-summary 04:53Z ❌ 그대로(새 결과 없음) → 머지 보류 유지 · (14:05) #609 heavy-mac-cd 여전히 queued(04:50Z~ · 129분+) — iMac heavy 한 대가 #610 옛 head b208290(CHANGES 2번째 · M1-1217-V 가 새 head 를 낼 것) heavy-mac-pos 를 06:19Z 부터 돌림 · 작업자가 그 run(49987312825) 취소를 시도했으나 auto mode 가 막음 · fork #366 e2e-cd-pos case 1 은 R0-1217-AO REQ 6 이 gh 로 확인 · 손님 화면 2 실기 안내 초안은 handoff 0절 14:05 줄 · (14:30) **#609 heavy-mac-cd · heavy-mac-pos 둘 다 초록** · R0-1217-AO REQ 6 = fork #366 **e2e-cd-pos case 1 빨강**(run 49977421746 attempt 2 · `m3-1129-c-handover` · `m3-1213-j-same-number` 2건 · `helpers/hand-over.ts:17` Hand over 해제 응답 state in_progress(기대 released) · 05:37Z #609 짝 트리거는 fork master db6d202 에서 돌았고 같은 실패 · fork master 는 12-16 22:55Z 부터 계속 빨강 = #366 만의 원인 아님) → 머지 조건(fork e2e case 1 초록) 미충족 → **머지 보류** · 원인 진단 + 고침 **M2-1217-AJ** 발부(M2 큐 AI 뒤)",
+      "waiting_for": "손님 화면 1 = storeport #602 머지됨(65434d9) → Kyu 실기(kyu_todo · 지금 가능) · 손님 화면 2 = **M0-1217-J 착지**(04:53Z · storeport **#609** head 44cd625 + POS fork **#366** head db2af49 · main 빨강 2 → 가지 0) → **R0-1217-AG** 리뷰(11:51 발부 · R0 큐 AF 뒤) → 두 PR 머지 → 개발 서버 배포 확인 → Kyu 실기(iPad 와이파이 끄고 30초) · (12:12) R0-1217-AG 05:05Z 시작(상한 06:05Z) · #609 heavy-mac 2개 + fork e2e 트리거는 iMac 줄 대기 · (12:45) R0-1217-AG = #609 · fork #366 둘 다 APPROVE blocker 0 nit 4(nit 3 결제 전 입력 경우 시험 · 결제 잠금 스위치 켜기 전 cd_unresponsive 예외) · fork #366 체크 sim-replay 중립 '러너 설정 필요' · #609 heavy-mac-cd · heavy-mac-pos + fork e2e 트리거가 iMac 줄 대기(04:48Z~) → 초록 뒤 두 PR 머지 → 배포 확인 → Kyu 실기 등록 + held order 3 후속을 M0 큐로(설계심 PA · PB 뒤) · (12:54) #609 heavy-mac-pos iMac 에서 도는 중(05:37Z~) · heavy-mac-cd 그 뒤 대기 → 아직 머지 못 함 · fork #366 ci-summary(04:53Z)에 e2e-cd-pos case 1 ❌ — #609 짝 트리거(05:37Z) 재실행 결과는 fork 체크를 못 읽어 미확인 · 머지 전에 확인 필요 · (13:15) #609 heavy-mac-pos 아직 도는 중(05:37Z~) · heavy-mac-cd queued · fork #366 ci-summary 04:53Z ❌ 그대로(새 결과 없음) → 머지 보류 유지 · (14:05) #609 heavy-mac-cd 여전히 queued(04:50Z~ · 129분+) — iMac heavy 한 대가 #610 옛 head b208290(CHANGES 2번째 · M1-1217-V 가 새 head 를 낼 것) heavy-mac-pos 를 06:19Z 부터 돌림 · 작업자가 그 run(49987312825) 취소를 시도했으나 auto mode 가 막음 · fork #366 e2e-cd-pos case 1 은 R0-1217-AO REQ 6 이 gh 로 확인 · 손님 화면 2 실기 안내 초안은 handoff 0절 14:05 줄 · (14:30) **#609 heavy-mac-cd · heavy-mac-pos 둘 다 초록** · R0-1217-AO REQ 6 = fork #366 **e2e-cd-pos case 1 빨강**(run 49977421746 attempt 2 · `m3-1129-c-handover` · `m3-1213-j-same-number` 2건 · `helpers/hand-over.ts:17` Hand over 해제 응답 state in_progress(기대 released) · 05:37Z #609 짝 트리거는 fork master db6d202 에서 돌았고 같은 실패 · fork master 는 12-16 22:55Z 부터 계속 빨강 = #366 만의 원인 아님) → 머지 조건(fork e2e case 1 초록) 미충족 → **머지 보류** · 원인 진단 + 고침 **M2-1217-AJ** 발부(M2 큐 AI 뒤) · (15:01) M2-1217-AJ 착지: fork e2e case 1 빨강 = storeport 45a119c(#596 · 11-29 규칙 1 · Hand over 가 진행 중이면 in_progress)에 낡은 시험 helper — 진짜 버그 아님 · #588 무관 · 고침 fork **#368**(a8ce779) → **M0-1217-R** 리뷰 → #368 머지 → #366 · #609 e2e 재실행 초록 확인 → 두 PR 머지 → 배포 → 손님 화면 2 실기 → H-1217-18 M0 큐 · fork assertions 빨강(#367 몫)은 M3-1217-Q",
       "req_ids": [],
       "kyu_quote": "너가 나에게 물어본 질문들에 대해서 나의 답은 : 너의 권고를 따른다",
       "wait_kind": "ci",
-      "after": "M2-1217-AJ",
+      "after": "M0-1217-R",
       "origin": "kyu",
       "resolves_when": [
         "manual"
@@ -209,11 +209,11 @@
       "title": "설계심 2단계 화면(일감 A~G · 계획서 docs/plans/sim-stage2-plan-20261217.md · Kyu 승인 \"권고대로\")",
       "hub": "m3",
       "order": 1,
-      "waiting_for": "일감 A = relay #322 머지 · B = relay #325 머지(accc13c) · 12:35 발부(Kyu 12:22 '설계심 개선 최우선' · 'C 는 B 실기 뒤' 묶음 풂 — C · E 는 A·B 머지로 의존 풀림): C = **M2-1217-AE**(타임라인 선택 · M2 큐 맨 앞 · relay #327 머지 뒤 main 에 맞추고 flow.js) · D = **M3-1217-MA**(실패 창 바로 쓰기 · M3 큐 M 바로 뒤 · flow.js renderFailPanel 만 · #327 머지 뒤) · E = **M0-1217-PA**(진짜 상태 · M0 큐 P 바로 뒤 · renderer.js renderSendStateBar 만 · intake 없으면 '아직 아무도 안 봄'이 정직한 값) · F = **M1-1217-TA**(감시 장치 2단계 intake 쓰기 · M1 큐 T 바로 뒤) · 겹침: flow.js(C 타임라인 대상 함수 ↔ D renderFailPanel) · renderer.js(C renderTimeline* ↔ E renderSendStateBar) · index.html 1줄 · sim-unit-floor.txt — 늦게 머지되는 쪽이 main 에 맞춤 · 남은 것: G(제안 위 말풍선 · 화면) = E 머지 뒤 · G'(re-proposal 종류 · 템플릿 · M1) = F 머지 뒤 · nit 4 · 5 는 Kyu B 실기 뒤 · (12:4x) 범용 5항 반영: AE · TA · MA · PA 모두 이미 시작(MA 05:32Z · PA 05:34Z) → 네 PR 리뷰 발부 때 진단 6절 '리뷰 체크리스트 범용 5항' 붙임(F 의 intake app 필드 없으면 CHANGES) · G' 발부 때 범용 5항 (5) · (12:54) F(M1-1217-TA) 착지 → relay **#330**(head c0dcd06 · 시험 53/53 · CI 3/3 · clean) → **R0-1217-AL** 리뷰(진단 6절 범용 5항 · intake app 필드 없으면 CHANGES · 05:5xZ 시작) · C(AE) · D(MA) · E(PA) 진행 중 · (13:15) F = R0-1217-AL **CHANGES 1번째**(B1 app 필드 · 앱별 자리 · B2 _watch 5분마다 커밋) → **M1-1217-UA** 고침 · E(M0-1217-PA) 착지 → relay **#331**(head cb2b54b) → **R0-1217-AN** 리뷰(범용 5항 · 멈춤 문턱 10분 → 35분 · sim-flow 전체) · C(AE) · D(MA) 진행 중 · D(M3-1217-MA) 착지 → relay **#332**(head 62316c0) → **M1-1217-UB** 리뷰(M1 큐 UA 뒤 · 범용 5항) · (14:05) **F = relay #330 머지**(M3-1217-NA APPROVE · squash 19d20c82e · scripts 만 → main sim-unit 대상 아님 · 리뷰 시험 61/61 · 138/138) → **G' = M2-1217-AH** 발부(re-proposal 종류 · 템플릿 · 범용 5항) · **E = R0-1217-AN CHANGES 1번째**(B1 `INTAKE_WATCH_STALE_MS` 10분 → 35분 · 34/36분 경계 · sim-flow 103/103 · nit 5) → **M0-1217-PAA** 고침(M0 큐 PBA 뒤) · C(#333) = M0-1217-PBA 리뷰 중 · D(#332) = M1-1217-UB 리뷰 중 · G = E 머지 뒤 · (14:30) D = M1-1217-UB **relay #332 CHANGES 1번째**(blocker 1 = 범용 2항 · 시험이 설정의 모든 레인을 안 돎 · 고칠 곳 시험 3곳 · nit 6) → **M3-1217-OA** 고침(만든 허브 · 같은 PR · M3 큐 O 바로 뒤 우선 ID) · G' = M2-1217-AH 착지 → relay **#336**(head 890bc89b3 · re-proposal 분류 · 시험 69/69 · charter 36 = main · CI 3/3 · clean) → **R0-1217-AP** 리뷰(범용 5항 · 설계심 우선) · E 고침 M0-1217-PAA 는 M0 큐 PBA 뒤 대기(아직 안 집힘) · C(#333) 리뷰 M0-1217-PBA 06:46Z~ 진행 중 · (14:39) G' = relay **#336 머지**(squash a26971b · R0-1217-AP APPROVE blocker 0 nit 3) · C = relay #333 M0-1217-PBA **CHANGES 1번째**(범용 3항 · 레인 3개 + sample-toy 시험) → **M2-1217-AJA** 고침 · D 고침 M3-1217-OA 진행 · E 고침 M0-1217-PAA 진행 · 남은 것: C · D · E 머지 → G(E 머지 뒤) · (14:46) E 고침 M0-1217-PAA 착지(#331 head b77b44b · 문턱 35분) → **R0-1217-AQA** 재리뷰 두 번째 판정 → 머지 → U1 #334 rebase(floor 두 쪽 합) · draft 해제 → 리뷰 · G 발부 · Kyu 접수 상태 실기",
+      "waiting_for": "일감 A = relay #322 머지 · B = relay #325 머지(accc13c) · 12:35 발부(Kyu 12:22 '설계심 개선 최우선' · 'C 는 B 실기 뒤' 묶음 풂 — C · E 는 A·B 머지로 의존 풀림): C = **M2-1217-AE**(타임라인 선택 · M2 큐 맨 앞 · relay #327 머지 뒤 main 에 맞추고 flow.js) · D = **M3-1217-MA**(실패 창 바로 쓰기 · M3 큐 M 바로 뒤 · flow.js renderFailPanel 만 · #327 머지 뒤) · E = **M0-1217-PA**(진짜 상태 · M0 큐 P 바로 뒤 · renderer.js renderSendStateBar 만 · intake 없으면 '아직 아무도 안 봄'이 정직한 값) · F = **M1-1217-TA**(감시 장치 2단계 intake 쓰기 · M1 큐 T 바로 뒤) · 겹침: flow.js(C 타임라인 대상 함수 ↔ D renderFailPanel) · renderer.js(C renderTimeline* ↔ E renderSendStateBar) · index.html 1줄 · sim-unit-floor.txt — 늦게 머지되는 쪽이 main 에 맞춤 · 남은 것: G(제안 위 말풍선 · 화면) = E 머지 뒤 · G'(re-proposal 종류 · 템플릿 · M1) = F 머지 뒤 · nit 4 · 5 는 Kyu B 실기 뒤 · (12:4x) 범용 5항 반영: AE · TA · MA · PA 모두 이미 시작(MA 05:32Z · PA 05:34Z) → 네 PR 리뷰 발부 때 진단 6절 '리뷰 체크리스트 범용 5항' 붙임(F 의 intake app 필드 없으면 CHANGES) · G' 발부 때 범용 5항 (5) · (12:54) F(M1-1217-TA) 착지 → relay **#330**(head c0dcd06 · 시험 53/53 · CI 3/3 · clean) → **R0-1217-AL** 리뷰(진단 6절 범용 5항 · intake app 필드 없으면 CHANGES · 05:5xZ 시작) · C(AE) · D(MA) · E(PA) 진행 중 · (13:15) F = R0-1217-AL **CHANGES 1번째**(B1 app 필드 · 앱별 자리 · B2 _watch 5분마다 커밋) → **M1-1217-UA** 고침 · E(M0-1217-PA) 착지 → relay **#331**(head cb2b54b) → **R0-1217-AN** 리뷰(범용 5항 · 멈춤 문턱 10분 → 35분 · sim-flow 전체) · C(AE) · D(MA) 진행 중 · D(M3-1217-MA) 착지 → relay **#332**(head 62316c0) → **M1-1217-UB** 리뷰(M1 큐 UA 뒤 · 범용 5항) · (14:05) **F = relay #330 머지**(M3-1217-NA APPROVE · squash 19d20c82e · scripts 만 → main sim-unit 대상 아님 · 리뷰 시험 61/61 · 138/138) → **G' = M2-1217-AH** 발부(re-proposal 종류 · 템플릿 · 범용 5항) · **E = R0-1217-AN CHANGES 1번째**(B1 `INTAKE_WATCH_STALE_MS` 10분 → 35분 · 34/36분 경계 · sim-flow 103/103 · nit 5) → **M0-1217-PAA** 고침(M0 큐 PBA 뒤) · C(#333) = M0-1217-PBA 리뷰 중 · D(#332) = M1-1217-UB 리뷰 중 · G = E 머지 뒤 · (14:30) D = M1-1217-UB **relay #332 CHANGES 1번째**(blocker 1 = 범용 2항 · 시험이 설정의 모든 레인을 안 돎 · 고칠 곳 시험 3곳 · nit 6) → **M3-1217-OA** 고침(만든 허브 · 같은 PR · M3 큐 O 바로 뒤 우선 ID) · G' = M2-1217-AH 착지 → relay **#336**(head 890bc89b3 · re-proposal 분류 · 시험 69/69 · charter 36 = main · CI 3/3 · clean) → **R0-1217-AP** 리뷰(범용 5항 · 설계심 우선) · E 고침 M0-1217-PAA 는 M0 큐 PBA 뒤 대기(아직 안 집힘) · C(#333) 리뷰 M0-1217-PBA 06:46Z~ 진행 중 · (14:39) G' = relay **#336 머지**(squash a26971b · R0-1217-AP APPROVE blocker 0 nit 3) · C = relay #333 M0-1217-PBA **CHANGES 1번째**(범용 3항 · 레인 3개 + sample-toy 시험) → **M2-1217-AJA** 고침 · D 고침 M3-1217-OA 진행 · E 고침 M0-1217-PAA 진행 · 남은 것: C · D · E 머지 → G(E 머지 뒤) · (14:46) E 고침 M0-1217-PAA 착지(#331 head b77b44b · 문턱 35분) → **R0-1217-AQA** 재리뷰 두 번째 판정 → 머지 → U1 #334 rebase(floor 두 쪽 합) · draft 해제 → 리뷰 · G 발부 · Kyu 접수 상태 실기 · (15:01) D(M3-1217-OA) 착지 → #332 새 head 7890d8d7e → **M1-1217-X** 재리뷰 · C 고침 M2-1217-AJA 진행 중 · E 재리뷰 R0-1217-AQA 진행 중 · 품질 바탕 #337 = M1-1217-W CHANGES → **M3-1217-P**",
       "req_ids": [],
       "kyu_quote": "이 박스는 없에줬으면해. 그래야 공간 낭비를 안하거든.",
       "wait_kind": "task",
-      "after": "M0-1217-PAA · M0-1217-PBA · M3-1217-OA · R0-1217-AP",
+      "after": "R0-1217-AQA · M2-1217-AJA · M1-1217-X · M3-1217-P",
       "origin": "kyu",
       "resolves_when": [
         "manual"
@@ -258,7 +258,7 @@
       "req_ids": [],
       "kyu_quote": "",
       "wait_kind": "task",
-      "after": "R0-1217-AQ",
+      "after": "storeport #610 heavy 초록 → 머지",
       "origin": "review",
       "resolves_when": [
         "manual"
@@ -299,7 +299,7 @@
       "title": "카드 결제 은행 칸 구현(시안 2 · 승인 전표 모양 한 칸 앞 6~8 + 뒤 4 → 공개 BIN 목록으로 발급 은행 자동 + 글자 배지 · 모르면 버튼 · 카드번호 전체 금지) — 화면 명세 + POS CardTenderPanel + BIN 데이터",
       "hub": "m3",
       "order": 1,
-      "waiting_for": "Kyu 12-17 12:03 WIB '시안 2로 해줘' → **M3-1217-M** 발부(M3 큐 · relay 명세 PR + fork PR · 설계심 채택 기록도 [이걸로] 와 같은 서버 길로) → 리뷰(M3 아닌 쉬는 허브) → 두 PR 머지 → 개발 서버 배포 확인 → Kyu 실기(POS Card 결제 칸에 4556331234 → BCA 자동) · (12:45) M3-1217-M 착지 → relay **#329**(명세 · head 781ca5a) + fork **#367**(head 76b7ac9 · BIN 196 · CI 초록 · 카드번호 전체 안 받음 · 앞자리 서버로 안 감) → **R0-1217-AK** 리뷰(R0 큐 AJ 뒤 · 쉬는 비-M3 허브 R0 뿐) · 설계심 채택 기록(POST /sim/picks n 2)은 설계심 서버 502 로 미검증 → Kyu [이걸로] 요청 · (12:54) R0-1217-AK = relay #329 APPROVE · fork #367 **CHANGES 1번째**(blocker: 나라 = ID 행끼리만 비교해 두 목록이 다른 발급사를 말하는 앞자리 89개가 남음 · 예 414931 Wells Fargo → Mandiri · 카드번호 안전 · 서버 값은 통과) → **M3-1217-N** 고침(같은 PR 두 개 · M3 큐 설계심 MA 뒤) → 재리뷰(M3 아닌 허브) → #329 · #367 같이 머지 · (14:05) M3-1217-N 착지(fork #367 head 8691845 · relay #329 head c6d6e6f8a · 두 목록이 다르게 말하는 앞자리 모두 뺌 196 → 107 · 빼낸 132 까닭 파일 · build-bin-table --check SAME · 62/62 · 21/21 · CI 초록) → **R0-1217-AO** 재리뷰(두 번째 판정 · R0 큐) → 둘 다 APPROVE 면 #329 · #367 함께 머지 · (14:30) R0-1217-AO = fork #367 · relay #329 **둘 다 APPROVE**(blocker 0 nit 3 · 지난 blocker 풀림 1/1 · head 일치 · clean · CI 초록) → **fork #367 머지**(squash 5cebd5b) · **relay #329 머지**(squash fb1d4e5) → Kyu 실기 K-1217-22 등록(POS 앱(fork)이 개발 기기에 어떻게 깔리는지 오케 확인 뒤 알림 · K-1217-07 등과 같은 대기)",
+      "waiting_for": "Kyu 12-17 12:03 WIB '시안 2로 해줘' → **M3-1217-M** 발부(M3 큐 · relay 명세 PR + fork PR · 설계심 채택 기록도 [이걸로] 와 같은 서버 길로) → 리뷰(M3 아닌 쉬는 허브) → 두 PR 머지 → 개발 서버 배포 확인 → Kyu 실기(POS Card 결제 칸에 4556331234 → BCA 자동) · (12:45) M3-1217-M 착지 → relay **#329**(명세 · head 781ca5a) + fork **#367**(head 76b7ac9 · BIN 196 · CI 초록 · 카드번호 전체 안 받음 · 앞자리 서버로 안 감) → **R0-1217-AK** 리뷰(R0 큐 AJ 뒤 · 쉬는 비-M3 허브 R0 뿐) · 설계심 채택 기록(POST /sim/picks n 2)은 설계심 서버 502 로 미검증 → Kyu [이걸로] 요청 · (12:54) R0-1217-AK = relay #329 APPROVE · fork #367 **CHANGES 1번째**(blocker: 나라 = ID 행끼리만 비교해 두 목록이 다른 발급사를 말하는 앞자리 89개가 남음 · 예 414931 Wells Fargo → Mandiri · 카드번호 안전 · 서버 값은 통과) → **M3-1217-N** 고침(같은 PR 두 개 · M3 큐 설계심 MA 뒤) → 재리뷰(M3 아닌 허브) → #329 · #367 같이 머지 · (14:05) M3-1217-N 착지(fork #367 head 8691845 · relay #329 head c6d6e6f8a · 두 목록이 다르게 말하는 앞자리 모두 뺌 196 → 107 · 빼낸 132 까닭 파일 · build-bin-table --check SAME · 62/62 · 21/21 · CI 초록) → **R0-1217-AO** 재리뷰(두 번째 판정 · R0 큐) → 둘 다 APPROVE 면 #329 · #367 함께 머지 · (14:30) R0-1217-AO = fork #367 · relay #329 **둘 다 APPROVE**(blocker 0 nit 3 · 지난 blocker 풀림 1/1 · head 일치 · clean · CI 초록) → **fork #367 머지**(squash 5cebd5b) · **relay #329 머지**(squash fb1d4e5) → Kyu 실기 K-1217-22 등록(POS 앱(fork)이 개발 기기에 어떻게 깔리는지 오케 확인 뒤 알림 · K-1217-07 등과 같은 대기) · (15:01) #367 머지 뒤 fork master assertions 빨강(TENDER-CARD-NUMBER · BANK-AUTO · BANK-PICK map 미등록) → **M3-1217-Q** 등록 고침(새 fork PR)",
       "req_ids": [],
       "kyu_quote": "시안 2로 해줘",
       "wait_kind": "task",
@@ -2393,6 +2393,66 @@
       "kind": "status",
       "kyu_quote": "",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:10:00+07:00",
+      "hub": "m2",
+      "item": "M2-1217-AJ 착지 — fork e2e case 1 빨강 원인 storeport 45a119c(#596 · 11-29 규칙 1) · 시험 helper 낡음 · 고침 fork #368 → M0-1217-R 리뷰",
+      "from": "진단",
+      "to": "리뷰",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:10:00+07:00",
+      "hub": "m3",
+      "item": "M3-1217-OA 착지(relay #332 D 고침 · 새 head 7890d8d7e) → M1-1217-X 재리뷰 두 번째 판정",
+      "from": "고침",
+      "to": "리뷰",
+      "kind": "status",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:10:00+07:00",
+      "hub": "m0",
+      "item": "M0-1217-Q 착지(storeport #612 · main heavy 양보) → M1-1217-Y 리뷰",
+      "from": "진행",
+      "to": "리뷰",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:10:00+07:00",
+      "hub": "r0",
+      "item": "R0-1217-AQ = storeport #610 APPROVE(세 번째 판정) → heavy 초록 뒤 머지",
+      "from": "리뷰",
+      "to": "머지 대기",
+      "kind": "status",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:10:00+07:00",
+      "hub": "m1",
+      "item": "M1-1217-W = relay #337 CHANGES 1번째(toPass 가림) → M3-1217-P 고침 · K-1217-23 지금 가능",
+      "from": "리뷰",
+      "to": "고침",
+      "kind": "status",
+      "kyu_quote": "",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-17T15:10:00+07:00",
+      "hub": "m3",
+      "item": "fork master assertions 빨강(#367 TENDER-CARD-* map) → M3-1217-Q",
+      "from": "보유",
+      "to": "발부",
+      "kind": "up",
+      "kyu_quote": "",
+      "origin": "oke"
     }
   ],
   "kyu_todo": [
@@ -2465,7 +2525,7 @@
       "id": "K-1217-05",
       "kind": "실기",
       "title": "손님이 번호를 넣는 중에 캐셔가 Hand over 를 눌러도 손님 화면이 안 지워지는지(storeport #596)",
-      "what": "storeport #596 머지됨(12-17 06:15 · 35a2bc0). 전에는 손님이 손님 화면(MEROS Customer iPad)에 전화번호를 넣는 중에 캐셔가 POS(iPad)에서 Hand over 를 누르면 입력 중이던 번호 화면이 지워지는 회귀가 있었다. 이제 번호가 그대로 남고, 확인 → 적립 → 감사 화면이 차례로 나온 뒤 다음 손님으로 넘어간다. 그동안 POS 의 다음 카트(카트 #2) 결제 버튼은 잠겨 있어야 한다",
+      "what": "storeport #596 머지됨(12-17 06:15 · 35a2bc0). 전에는 손님이 손님 화면(MEROS Customer iPad)에 전화번호를 넣는 중에 캐셔가 POS(iPad)에서 Hand over 를 누르면 입력 중이던 번호 화면이 지워지는 회귀가 있었다. 이제 번호가 그대로 남고, 확인 → 적립 → 감사 화면이 차례로 나온 뒤 다음 손님으로 넘어간다. 그동안 POS 의 다음 카트(카트 #2) 결제 버튼은 잠겨 있어야 한다 · (15:01) POS 자동 시험(M2-1217-AJ)이 이 동작을 확인: Hand over 응답이 '진행 중'이고 흐름이 끝나면 손님 화면이 풀림(최대 약 10초) — 시험만 낡았던 것이고 서버 동작은 그대로라 실기 그대로 진행 가능",
       "status": "지금 가능 — 개발 서버 배포 확인(storeport main 131dd71 · commerce-core Railway success 12-17 11:37 WIB)",
       "how": "iPad 2대(POS · 손님 화면) 페어링 상태에서: ① POS 카트 #1 에 상품 담기 → 손님 화면에 번호 입력 화면이 뜨면 손님 화면에서 번호를 몇 자리 넣는 중에 ② POS 에서 Hand over 누르기 → 손님 화면의 번호가 그대로 남아 있으면 정상(지워지면 비정상) ③ 손님 화면에서 나머지 번호 → OK → '적립' 화면 약 5초 → '감사합니다' 약 5초 → 다음 카트 화면 ④ ②~③ 동안 POS 카트 #2 를 열어 결제 버튼이 잠겨 있으면 정상(눌리면 비정상) · 비정상이면 몇 번째 단계에서 어떻게 보였는지 오케에게",
       "req_ids": [],
@@ -2685,10 +2745,10 @@
     {
       "id": "K-1217-23",
       "kind": "결정",
-      "title": "[대기 · M1-1217-W 리뷰 의견 뒤 알림] 설계심 화면 시험(103개)을 PR 마다 자동으로 돌릴지 — Mac 에 relay 용 러너 등록 허락(relay #337 n2)",
+      "title": "설계심 화면 시험(103개)을 PR 마다 자동으로 돌릴지 — Mac 에 relay 용 러너 등록 허락(relay #337 n2)",
       "what": "설계심을 고치는 PR 마다 화면 시험 103개(약 15분)를 지금은 리뷰 허브가 손으로 돌린다. GitHub CI 는 단위 시험만 돈다. CI 가 화면 시험까지 돌리려면 POS · 손님 화면 앱 코드(비공개 저장소)가 필요해서 두 길이 있다: B(권장) = 이미 쓰는 Mac 러너처럼 relay 저장소용 self-hosted 러너를 Mac 에 하나 더 등록해 설계심 PR 만 돌림 · A = GitHub 클라우드에서 돌리되 비공개 저장소를 읽는 토큰을 넣고 시험 환경을 옮김. 주의: relay 는 공개 저장소라 남이 연 PR 이 Mac 에서 돌지 않게 막는 설정이 꼭 필요하다(리뷰 허브가 이 점을 확인 중).",
-      "status": "리뷰 의견 뒤",
-      "how": "오케가 M1-1217-W 리뷰 의견을 받으면 '(B) 등록 허락 / (A) 토큰 / 지금은 안 함' 중 하나로 답만 하면 된다 — 지금은 할 일 없음.",
+      "status": "지금 가능(답만)",
+      "how": "리뷰 허브(M1-1217-W) 의견 요지: ① B(Mac 에 relay 용 self-hosted 러너) + C 에 동의. ② 빠진 위험 — relay 는 공개 저장소라 남이 연 PR 이 Mac 에서 임의 코드를 돌릴 수 있다 → 같은 저장소 가지 PR 만 돌게(head.repo == repository) · 외부 기여자 PR 은 승인 필수 · pull_request_target 금지 · 비밀 없는 전용 사용자로 러너 실행 · 상시 설계심 8094/8095 와 안 겹치게 임시 포트만. ③ 오케 권장 = 위 다섯 가지 막는 설정을 넣는 조건으로 B. 답: '(B) 등록 허락' / '(A) 토큰' / '지금은 안 함' 중 하나",
       "req_ids": [],
       "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘",
       "resolves_when": [
