@@ -260,18 +260,37 @@ export function checkAcks(ids) {
 }
 
 /**
+ * 접수 기록 하나 고르기 — 새 자리(intake/<app>/<id>.json) 기록 cur · 옛 평평한 자리(intake/<id>.json) 기록 old.
+ * 감시 장치(scripts/sim-channel-watch.mjs readIntake)와 같은 규칙이다 (M0-1217-S · 두 쪽을 같은 표로 시험한다):
+ *  1. 옛 자리 기록에 앱 이름표(app_id → app)가 있고 지금 앱과 다르면 버린다 (다른 앱 것 · 이름표 없으면 읽음).
+ *  2. 한 쪽만 answered 면 answered (answered 는 끝 · 고치기 전 sim-reply 가 옛 자리에 씀).
+ *  3. 그 밖에는 새 자리 우선 → 옛 자리 → null.
+ * @param {object|null} cur @param {object|null} old @param {string|null} app 지금 앱 (null = 앱을 안 정함 · 거르지 않음)
+ */
+export function pickIntake(cur, old, app) {
+  const rec = (j) => (j && typeof j === 'object' && !Array.isArray(j) ? j : null);
+  cur = rec(cur);
+  old = rec(old);
+  const tag = old?.app_id ?? old?.app;
+  if (app && old && tag != null && tag !== app) old = null;
+  return old?.state === 'answered' && cur?.state !== 'answered' ? old : cur ?? old;
+}
+
+/**
  * M0-1217-PA (설계심 2단계 E): 감시 장치가 남긴 접수 기록 intake/<id>.json · intake/_watch.json 을 읽는다.
  * 화면은 이것만 보고 상태를 보인다 — 파일이 없으면 null (지어내지 않는다). 깨진 json 도 null (던지지 않음).
- * 시험 모드(SIM_CHANNEL_TEST)면 intake/_test/ 를 읽는다 (channelFile 규칙 그대로).
+ * 앱을 정했으면 새 자리 intake/<app>/<id>.json 과 옛 자리를 둘 다 읽어 pickIntake 로 고른다 (M0-1217-S).
+ * 시험 모드(SIM_CHANNEL_TEST)면 _test/ 를 읽는다 (newRel · oldRel 규칙 그대로).
  * @param {string[]} ids 저장소 번호 (BB-… · FC-…)
  * @returns {{ items: Record<string, object|null>, watch: {at:string|null, ok:boolean|null, version:string|null}|null }}
  */
 export function readIntake(ids) {
   const items = {};
+  const at = (rel) => readJson(path.join(CHANNEL_DIR, rel));
   for (const id of Array.isArray(ids) ? ids : []) {
     if (typeof id !== 'string' || !SAFE_ID.test(id) || id.startsWith('_')) continue;
-    const j = readJson(channelFile('intake', id + '.json'));
-    items[id] = j && typeof j === 'object' && !Array.isArray(j) ? j : null;
+    const file = [id + '.json'];
+    items[id] = pickIntake(CHANNEL_APP.id ? at(newRel('intake', file)) : null, at(oldRel('intake', file)), CHANNEL_APP.id);
   }
   const w = readJson(channelFile('intake', '_watch.json'));
   const watch = w && typeof w === 'object' && !Array.isArray(w)
