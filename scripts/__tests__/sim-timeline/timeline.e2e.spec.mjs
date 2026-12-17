@@ -1,9 +1,10 @@
-// M3-1212-B — 설계심 타임라인: 실제 POS 조작 1번 = 단계 1개 · 설계심 조작 = 단계 0개.
+// M3-1212-B — 설계심 타임라인: 실제 앱(레인) 조작 1번 = 단계 1개 · 설계심 조작 = 단계 0개.
 // 사전: sim-boot-storeport.sh(fallback_seed) + assemble + serve.mjs 가 SIM_PORT 에 떠 있어야 한다.
 // 실행: SIM_PORT=<포트> npx playwright test -c scripts/__tests__/sim-timeline (@playwright/test 필요).
 // 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 //   보내기 시험이 채널에 쓰므로 SIM_CHANNEL=off 또는 시험용 SIM_CHANNEL_REPO/DIR 로 띄울 것.
 import { test, expect } from '@playwright/test';
+import { drawnLanes, topAt, insideTop } from './lanes.mjs';
 
 const APP_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'click'];
 // M1-1217-Z · 레인은 설정에서 읽는다 (Todoboss · CareAgent · Wing 도 같은 시험 모양). 그리는 레인 = 서버가 고른 레인(selected_lanes) ·
@@ -11,9 +12,7 @@ const APP_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchst
 let LANE; // { id, label }
 let pos;
 async function readLane(page) {
-  const cfg = await (await page.request.get('/sim-config.json')).json();
-  const all = cfg.config?.apps ?? [];
-  const lanes = Array.isArray(cfg.selected_lanes) && cfg.selected_lanes.length ? all.filter((a) => cfg.selected_lanes.includes(a.id)) : all;
+  const lanes = drawnLanes(await (await page.request.get('/sim-config.json')).json()); // M2-1217-AN · 규칙은 lanes.mjs 한 곳
   expect(lanes.length, '설정 config.apps 레인').toBeGreaterThan(0);
   return { id: lanes[0].id, label: lanes[0].label };
 }
@@ -101,10 +100,26 @@ test('입력칸에 여러 글자 → 클릭 1 + 입력 1 · 마지막 값만', a
 // M1-1217-Z · 2단계 B(#325)부터 Shift+클릭 하면 말풍선 창이 '고른 대상 오른쪽 아래'에 떠 있다(flow.js placePopover).
 //   예전처럼 왼쪽 카드 → 오른쪽 카드 순으로 고르면 두 번째 클릭이 그 창에 떨어져 대상이 1개에 멈췄다(시험이 낡음 · 앱 고장 아님).
 //   그래서 오른쪽 → 왼쪽 순으로 고르고, 다음 대상이 창에 가리지 않았는지를 먼저 단언한다.
-const coveredBy = (page, loc) => loc.boundingBox().then((b) => page.evaluate(([x, y]) => {
-  const e = document.elementFromPoint(x, y);
-  return e?.tagName === 'IFRAME' ? null : (e?.closest('[data-testid-bubble-popover]') ? 'bubble-popover' : e?.tagName ?? 'nothing');
-}, [b.x + b.width / 2, b.y + b.height / 2]));
+// M2-1217-AN · 맨 위가 iframe 이면 그 iframe 이 대상 레인 것인지 본다 — 다른 레인 iframe 이 덮어도 '안 가림'이던 구멍(#340 리뷰 nit 2).
+//   대상 레인 iframe 이 맞으면 그 안에서도 한 번 더 본다 (앱 안 덮개).
+const coveredBy = async (page, loc) => {
+  const el = await loc.elementHandle();
+  const frameEl = await (await el.ownerFrame()).frameElement();
+  const b = await loc.boundingBox();
+  return (await page.evaluate(topAt, [b.x + b.width / 2, b.y + b.height / 2, frameEl])) ?? el.evaluate(insideTop);
+};
+
+test('가림 판정: 다른 레인 iframe 이 대상을 덮으면 가림이다', async ({ page }) => {
+  const others = (await page.locator('iframe[id^="frame-"]').evaluateAll((fs) => fs.map((f) => f.id))).filter((id) => id !== `frame-${LANE.id}`);
+  test.skip(others.length === 0, '그리는 레인이 1개뿐 — 덮을 다른 레인이 없다');
+  expect(await coveredBy(page, card(0)), '덮기 전').toBeNull();
+  const b = await card(0).boundingBox();
+  // 레인 칸이 transform 을 가질 수 있어 body 로 옮겨서 화면 좌표 그대로 덮는다 (옮기면 그 iframe 은 다시 로드된다 · 이 시험만 쓴다).
+  await page.locator(`#${others[0]}`).evaluate((f, r) => Object.assign(document.body.appendChild(f).style, {
+    position: 'fixed', left: `${r.x - 10}px`, top: `${r.y - 10}px`, width: `${r.width + 20}px`, height: `${r.height + 20}px`, zIndex: '2147483647',
+  }), b);
+  expect(await coveredBy(page, card(0)), '다른 레인 iframe 이 덮음').toBe(`iframe#${others[0]}`);
+});
 
 test('Shift+클릭 → 단계 0 · 앱에 이벤트 전달 0 · 대상은 쌓이고 Esc 로 풀린다', async ({ page }) => {
   await watchApp();
@@ -183,7 +198,7 @@ test('설계심 자체 조작(화면 전체·기기 크기·말풍선 입력/달
   await page.locator(`#btn-screen-${LANE.id}`).click();
   await page.locator(`#preset-${LANE.id}`).selectOption('1');
   await page.locator(`#preset-${LANE.id}`).selectOption('0');
-  // 말풍선 2개 연속 — 두 번째도 입력칸에 바로 포커스가 가야 글자가 POS 로 새지 않는다.
+  // 말풍선 2개 연속 — 두 번째도 입력칸에 바로 포커스가 가야 글자가 앱(레인)으로 새지 않는다.
   for (const text of ['first note', 'second note']) {
     await pos.getByTestId('product-detail-add-to-cart').click({ modifiers: ['Shift'] });
     await expect(page.locator('#draft-popover')).toBeFocused();
@@ -243,19 +258,4 @@ test('단계가 많아도 프레임 top 불변 · 레인 안에서 스크롤 · 
   await expect(page.locator(`[data-testid-tl-step="${LANE.id}:13"]`)).toBeInViewport();
 });
 
-test('/cd → /cd/ · /pos → /pos/ (쿼리 유지) · 화면이 제대로 뜬다', async ({ page, request }) => {
-  for (const [from, to] of [['/cd', '/cd/'], ['/pos', '/pos/'], ['/pos?x=1', '/pos/?x=1']]) {
-    const r = await request.get(from, { maxRedirects: 0 });
-    expect(r.status()).toBe(302);
-    expect(r.headers().location).toBe(to);
-  }
-  // 상시 서버 헬스 체크(sim-always-on.sh)가 리다이렉트 없이 200 을 요구한다.
-  for (const p of ['/cd/', '/pos/']) expect((await request.get(p, { maxRedirects: 0 })).status()).toBe(200);
-  await page.goto('/cd');
-  // 손님 화면은 그때 주문 상태에 따라 다르다 — 앱 화면이 그려졌고 라우트 오류가 아닌지만 본다.
-  await expect(page.locator('[data-testid$="-screen"]').first()).toBeVisible({ timeout: 20_000 });
-  expect(new URL(page.url()).pathname).toBe('/customer-display-web/');
-  await expect(page.locator('body')).not.toContainText('Unmatched Route');
-  await page.goto('/pos');
-  await expect(page.locator('[data-testid^="product-handle_"]').first()).toBeVisible({ timeout: 45_000 });
-});
+// 레인 경로 · 리다이렉트 · 화면 확인은 lanes.e2e.spec.mjs (설정의 모든 레인을 돈다 · M2-1217-AN).
