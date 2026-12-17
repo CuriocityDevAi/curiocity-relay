@@ -225,6 +225,9 @@ test('정답 값 고치기: v1 → v2 가 바뀐 기록에 남고 새로고침�
 
 test('값 빼기: 물어보고 · 검사에서 빠지고 · 짝과 마지막 값은 거절', async ({ page }) => {
   await seedAnswers(page, [{ n: 3, values: [AMOUNT, QR] }]);
+  // M3-1217-H · #318 뒤로 QR 짝은 Generate QR 을 누른 단계부터만 저절로 채워진다 — 짝 거절을 보려면 진짜 QRIS 길처럼 3단계에서 그 버튼을 눌러야 한다 (현금 길 WALK 로는 짝이 안 붙어 뺄 수 있는 게 맞다).
+  put('paths/P-val/trace.jsonl', ['product-card', 'cart-pay', 'qris-generate-btn'].map((testid, i) => JSON.stringify({ ...WALK[i], testid, label: testid, wait_for: [{ app: 'pos', testid }] }) + '\n').join(''));
+  git('add', '-A'); git('commit', '-qm', 'qris walk'); git('push', '-q', 'origin', 'HEAD');
   const remove = async (i) => { await answer(page, i).locator('[data-testid-path-answer-remove]').click(); await tid(page, 'path-confirm-ok').click(); };
   expect(checksOf().checks).toBe(2);
   await remove(1);
