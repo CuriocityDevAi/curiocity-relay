@@ -540,8 +540,9 @@ function renderFailPanel() {
       ]),
       h('div', { class: 'fp-body' }, [
         h('div', { class: 'fp-sub' }, '이 경로는 정답지에 넣지 않아요. 걸은 순서와 입력값은 그대로 저장되고, 고친 뒤 기계가 같은 경로를 다시 걸어서 아래 정답과 비교해요.'),
-        judged.length === 0 ? h('div', { class: 'fp-empty', 'data-testid-fp-empty': '1' }, '무엇이 틀렸는지 짚은 말풍선이 없어요. 취소한 뒤 화면에서 틀린 곳을 Shift + 클릭해 말풍선을 달아 주세요.') : null,
+        // 말풍선이 없으면 막지 않고 여기서 바로 쓴다 — 걸은 단계를 골라 떠 있는 팝업으로 (M3-1217-MA · fail-direct.js)
         ...judged.map((b) => renderBubbleCase(b, shotUrlOf(b, walk))),
+        renderFailDirect(panel, walk, judged.length > 0),
         h('div', { class: 'fp-auto' }, [
           h('b', { class: 'fp-want' }, matched.length ? '자동 확인 ' + matched.length + '건 일치' : '자동으로 확인한 값 없음'),
           matched.length ? h('span', { class: 'fp-auto-sum' }, matched[0].label + ' ' + matched[0].text + ' · ' + stepRange(matched[0])) : null,

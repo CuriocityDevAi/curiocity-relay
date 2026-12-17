@@ -1,0 +1,155 @@
+// M3-1217-MA · 설계심 2단계 일감 D — 말풍선이 없어도 실패 저장 창에서 바로 쓰기 (계획서 docs/plans/sim-stage2-plan-20261217.md 4(a)-라 · 8절).
+// 실행: npx playwright test -c scripts/__tests__/sim-flow2-fail-direct (스스로 새 DB · 빈 채널로 한 벌 띄운다)
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SHOTS = process.env.SHOT_DIR;
+const tid = (page, name, value) => page.locator(value === undefined ? `[data-testid-${name}]` : `[data-testid-${name}="${value}"]`);
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
+const popover = (page) => tid(page, 'bubble-popover');
+const shell = (page, fn) => page.evaluate(fn);
+let pos, errors = [];
+const card = () => pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
+
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/');
+  await page.evaluate(() => { localStorage.removeItem('sim.bubbleList.open'); localStorage.removeItem('__shell_walk__'); });
+  await page.reload();
+  pos = page.frameLocator('#frame-pos');
+  await card().waitFor({ timeout: 45_000 });
+  await page.waitForTimeout(1500);
+  const skip = page.frameLocator('#frame-cd').getByTestId('skip-button');
+  if (await skip.isVisible()) { await skip.click(); await page.waitForTimeout(2500); }
+  await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0, pathHistory: [] }); window.render(); });
+});
+test.afterEach(() => expect(errors.filter((m) => /is not defined|is not a function|Cannot read/.test(m))).toEqual([]));
+
+// 말풍선 없이 두 단계 걷고 [실패로 종료]
+async function walkAndFail(page) {
+  await card().click();
+  await page.waitForTimeout(900);
+  await pos.getByTestId('product-detail-add-to-cart').click();
+  await page.waitForTimeout(900);
+  const steps = await shell(page, () => window.__shell_state__.steps.length);
+  expect(steps).toBeGreaterThanOrEqual(2);
+  expect(await shell(page, () => window.__shell_state__.bubbles.length)).toBe(0);
+  await tid(page, 'end-fail').click();
+  await expect(tid(page, 'fail-panel')).toBeVisible();
+  return steps;
+}
+// 팝업이 실패 창 위에 떠 있다 — 팝업 가운데를 눌렀을 때 맞는 것이 팝업 안
+const popoverOnTop = (page) => popover(page).evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+});
+
+test('말풍선 0개로 실패 창 → [+ 여기서 바로 쓰기] → 단계 고르고 글 → 저장 단추 켜짐 · 보낸 payload 에 tl-action 대상', async ({ page }) => {
+  const steps = await walkAndFail(page);
+  const write = tid(page, 'fp-write', 'first');
+  await expect(write).toHaveText('+ 여기서 바로 쓰기');
+  await expect(tid(page, 'fp-empty')).toBeVisible();
+  await expect(tid(page, 'fp-save')).toBeDisabled();
+  await shot(page, 'fail-direct-button-1440');
+
+  await write.click();
+  const pick = tid(page, 'fp-step');
+  await expect(pick).toBeVisible();
+  await expect(pick.locator('option')).toHaveCount(steps);
+  await expect(pick).toHaveValue(String(steps)); // 기본 = 마지막 단계
+  await expect(popover(page)).toBeVisible();
+  expect(await popoverOnTop(page)).toBe(true);
+  await expect(tid(page, 'fail-panel')).toBeVisible(); // 실패 창은 그대로
+  const sel = await shell(page, () => window.__shell_state__.sel);
+  expect(sel).toHaveLength(1);
+  expect(sel[0]).toMatchObject({ kind: 'tl-action', step: steps, app: 'pos' });
+  expect(Object.keys(sel[0]).sort()).toEqual(['action_id', 'app', 'kind', 'screen_id', 'step', 'testid']);
+
+  // 단계 1 로 바꾸기 — 대상이 바뀐다
+  await pick.selectOption('1');
+  await expect.poll(() => shell(page, () => window.__shell_state__.sel[0]?.step)).toBe(1);
+  await expect(popover(page)).toBeVisible();
+  await expect(tid(page, 'fp-step')).toHaveValue('1');
+  await page.locator('#draft-popover').fill('여기서 바로 쓴 말');
+  await page.locator('#draft-expected').fill('상품 상세가 떠야 함');
+  await shot(page, 'fail-direct-popover-1440');
+  await tid(page, 'bubble-popover-save').click();
+
+  // 말풍선 1개 · 실패 창 다시 그려져 저장 단추 켜짐 · 고르기 칸 접힘 · 더 달기 단추
+  await expect(popover(page)).toHaveCount(0);
+  await expect(tid(page, 'fail-panel')).toBeVisible();
+  await expect(page.locator('[data-testid-fp-card]')).toHaveCount(1);
+  await expect(tid(page, 'fp-save')).toBeEnabled();
+  await expect(tid(page, 'fp-step')).toHaveCount(0);
+  await expect(tid(page, 'fp-empty')).toHaveCount(0);
+  await expect(tid(page, 'fp-write', 'more')).toBeVisible();
+  await expect(page.locator('[data-testid-fp-card]')).toContainText('단계 1');
+  const b = await shell(page, () => window.__shell_state__.bubbles[0]);
+  expect(b.step).toBe(1);
+  expect(b.targets[0].kind).toBe('tl-action');
+  await shot(page, 'fail-direct-saved-1440');
+
+  const req = page.waitForRequest((r) => r.url().endsWith('/sim/failures') && r.method() === 'POST');
+  await tid(page, 'fp-save').click();
+  const body = (await req).postDataJSON();
+  expect(body.bubbles).toHaveLength(1);
+  expect(body.bubbles[0].text).toBe('여기서 바로 쓴 말');
+  expect(body.bubbles[0].expected).toBe('상품 상세가 떠야 함');
+  expect(body.bubbles[0].step).toBe(1);
+  expect(body.bubbles[0].targets[0]).toMatchObject({ kind: 'tl-action', step: 1, app: 'pos' });
+  await expect(tid(page, 'fail-panel')).toHaveCount(0, { timeout: 30_000 });
+
+  // 채널에 실린 실패 케이스 — 그 말풍선 대상에 kind:'tl-action'
+  const CHANNEL = process.env.SIM_CHANNEL_DIR;
+  if (CHANNEL && fs.existsSync(path.join(CHANNEL, 'fails'))) {
+    const cases = fs.readdirSync(path.join(CHANNEL, 'fails')).map((id) => JSON.parse(fs.readFileSync(path.join(CHANNEL, 'fails', id, 'case.json'), 'utf8')));
+    const mine = cases.find((c) => (c.bubbles ?? []).some((x) => x.text === '여기서 바로 쓴 말'));
+    expect(mine, '채널 fails/*/case.json').toBeTruthy();
+    expect(mine.bubbles.find((x) => x.text === '여기서 바로 쓴 말').targets[0].kind).toBe('tl-action');
+  }
+});
+
+test('바로 쓰기를 닫으면(취소) 말풍선이 안 생기고 저장 단추는 꺼진 채', async ({ page }) => {
+  await walkAndFail(page);
+  await tid(page, 'fp-write', 'first').click();
+  await expect(popover(page)).toBeVisible();
+  await page.locator('#draft-popover').fill('안 달 말');
+  await tid(page, 'bubble-popover-cancel').click();
+  await expect(popover(page)).toHaveCount(0);
+  await expect(tid(page, 'fail-panel')).toBeVisible();
+  expect(await shell(page, () => window.__shell_state__.bubbles.length)).toBe(0);
+  await expect(page.locator('[data-testid-fp-card]')).toHaveCount(0);
+  await expect(tid(page, 'fp-save')).toBeDisabled();
+  await expect(tid(page, 'fp-step')).toHaveCount(0);
+  await expect(tid(page, 'fp-write', 'first')).toBeVisible();
+  // 실패 창 [취소] 도 그대로 — 걷던 경로는 남는다
+  await tid(page, 'fp-cancel').click();
+  await expect(tid(page, 'fail-panel')).toHaveCount(0);
+  expect(await shell(page, () => window.__shell_state__.steps.length)).toBeGreaterThanOrEqual(2);
+});
+
+for (const width of [1024, 1440]) {
+  test(`${width} · 실패 창 + 단계 고르기 + 팝업 — 가로 넘침 0 · 팝업이 화면 안`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    pos = page.frameLocator('#frame-pos');
+    await card().waitFor({ timeout: 45_000 });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0, pathHistory: [] }); window.render(); });
+    await walkAndFail(page);
+    const scroll = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(await scroll()).toBe(0);
+    await tid(page, 'fp-write', 'first').click();
+    await expect(popover(page)).toBeVisible();
+    await expect(tid(page, 'fp-step')).toBeVisible();
+    expect(await scroll()).toBe(0);
+    const b = await popover(page).boundingBox();
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(width);
+    expect(await popoverOnTop(page)).toBe(true);
+    await shot(page, `fail-direct-pick-${width}`);
+  });
+}
