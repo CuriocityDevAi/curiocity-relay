@@ -259,6 +259,7 @@ export const USAGE = `사용법: node scripts/ledger-sync.mjs [--work-dir DIR] [
                                     [--gh PATH] [--no-push] [--dry-run] [--help|-h]
   --dry-run : 닫힐 항목만 출력 (파일 · 커밋 · push 없음)
   --help    : 이 사용법만 출력 (아무것도 안 함)
+  값은 띄어 쓴다: --remote URL (--remote=URL 꼴은 모르는 옵션으로 거절)
 끄기 ds sync off · 켜기 ds sync on · 상태 ds sync status
 종료코드: 0 정상 · 1 실패 · 2 모르는 옵션/값 빠짐 (아무것도 안 함)`;
 const VALUE_OPTS = { '--work-dir': 'workDir', '--remote': 'remote', '--state-dir': 'stateDir', '--channel-dir': 'channelDir', '--channel-remote': 'channelRemote', '--gh': 'ghBin' };
