@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { scrubStep } from '../material.mjs';
-import { addAlsoSee, holdsAt, INTERACTIVE, phoneFor, pressOf, sameButton, selectPaths } from '../select.mjs';
+import { addAlsoSee, fillFor, holdsAt, INTERACTIVE, pressOf, sameButton, selectPaths } from '../select.mjs';
+import { replayRules } from '../declared.mjs';
 import { exitCodeOf, parseArgs, readResult, table } from '../run.mjs';
 import { ROOT } from '../stack.mjs';
 
@@ -100,12 +101,14 @@ test('손님 찾기: 시험 손님을 고른 길은 안내 글과 이름으로 �
 
 test('번호: 처음 온 손님은 매번 새 번호 · 전에 온 손님은 심어 둔 번호 · 자릿수가 다르면 재생 불가', () => {
   const keys = (n, app = 'b') => Array.from({ length: n }, (_, i) => step(i + 1, { app, testid: 'key-•', private: 'phone' }));
-  const ask = (state, steps) => phoneFor({ replay: { ...REPLAY, customer: { state } }, steps, customer: RULES.test_customer });
-  const first = new Set(Array.from({ length: 20 }, () => ask('first_visit', keys(10)).phone));
+  // 옛 설정(v2 칸 이름)이 코어가 쓰는 선언(fill)으로 바뀐 것으로 묻는다 — 예전 phoneFor 와 같은 답이어야 한다.
+  const { fill: [fill], fixtures } = replayRules(RULES);
+  const ask = (state, steps) => fillFor({ replay: { ...REPLAY, customer: { state } }, steps, fill, fixtures });
+  const first = new Set(Array.from({ length: 20 }, () => ask('first_visit', keys(10)).value));
   assert.ok(first.size > 15 && [...first].every((p) => /^12\d{8}$/.test(p)));
-  assert.equal(ask('returning', keys(10)).phone, '1200001234');
-  assert.equal(ask('returning', keys(12, 'a')).phone, '081200001234');
-  assert.equal(ask('returning', [...keys(11), step(12, { app: 'b', testid: 'del', erases: true })]).phone, '1200001234');
+  assert.equal(ask('returning', keys(10)).value, '1200001234');
+  assert.equal(ask('returning', keys(12, 'a')).value, '081200001234');
+  assert.equal(ask('returning', [...keys(11), step(12, { app: 'b', testid: 'del', erases: true })]).value, '1200001234');
   assert.match(ask('returning', keys(9)).gap, /9자리/);
   assert.match(ask('first_visit', [...keys(1), ...keys(1, 'a')]).gap, /두 화면/);
 });
@@ -193,7 +196,7 @@ test('누른 것이 기록된 버튼의 안쪽이면 같은 버튼 · 옆 카드
 
 test('고른 손님의 이름은 처음 나온 단계에서 계속 보이는지 본다 · 늦게 읽혔으면 손님을 정한 단계로 당긴다', () => {
   const name = { app: 'a', testid: 'who', assert_type: 'exact', expected: 'Guest (A)', visible: true }, at = (...ns) => ({ steps: ns.map((n) => ({ n, values: [name] })) });
-  const steps = [step(1), step(2, { pick: true }), step(3), step(4), step(5)], holds = [{ app: 'a', testid: 'who', after_pick: true }];
+  const steps = [step(1), step(2, { pick: true }), step(3), step(4), step(5)], holds = [{ lane: 'a', testid: 'who', after_pick: true }];
   const when = (e, s = steps) => [...holdsAt(e, s, holds).keys()];
   assert.deepEqual([when(at(3)), when(at(3, 4)), when(at(4)), when(at()), when(at(4), steps.map((s) => ({ ...s, pick: undefined })))], [[3], [3], [3], [], [4]]);
   const [p] = selectPaths(channel({ a: { values: [name, SUM] } }), { rules: { ...RULES, holds } });

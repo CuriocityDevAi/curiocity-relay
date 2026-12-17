@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { buildCheckedScript, checkSaved } from '../../../scripts/sim-trace-to-playwright.mjs';
 import { HIDDEN, hideLongNumbers, hidePhones } from './material.mjs';
 import { adaptScript, hintOf, walkable } from './select.mjs';
+import { replayRules } from './declared.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -188,14 +189,14 @@ export function selectCases(channelDir, { ids, rules = {} }) {
       if (!meta.replay) return no('시작 상태를 저장하지 않은 옛 기록 — 다시 걷고 실패로 저장해야 함');
       if (!meta.bubbles?.length) return no('틀린 곳을 짚은 말풍선이 없음');
       const steps = fs.readFileSync(at(id, 'fails', 'trace.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
-      hint = hintOf(steps);
+      hint = hintOf(steps, rules);
       const { reason, asked, env } = walkable({ replay: meta.replay, steps, rules });
       if (reason) return no(reason);
-      const { clean, customer_row: row } = rules;
+      const { clean, pickers } = replayRules(rules);
       // 고친 뒤에는 버튼 글자가 달라졌을 수 있다 — 이름표로 찾는 단계는 글자를 견주지 않는다.
       const walk = asked.map((s) => (s.testid ? { ...s, label: null } : s));
       const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.at, steps: walk, expected: null, replay: meta.replay });
-      const plain = adaptScript(text, walk, { clean, row });
+      const plain = adaptScript(text, walk, { clean, picker: pickers[0] });
       const broken = checkSaved({ walked: meta.step_count, steps: walk, expected: null, spec: plain }).filter((p) => !/^정답 값/.test(p)); // 시작 화면 확인이 검사로 세어진다 (selectPaths 와 같음)
       if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
       const bubbles = meta.bubbles.map((b, i) => {
