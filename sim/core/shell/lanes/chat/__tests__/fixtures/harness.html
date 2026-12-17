@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- M2-1217-AR · 대화 레인 시험 화면. 설정 · 말 목록은 쿼리(?config=&messages=)로 받는다. -->
+<html lang="ko">
+<head><meta charset="utf-8"><title>chat lane harness</title>
+<style>body{margin:0;background:#ddd}#stage{display:flex;gap:8px;padding:8px}.lane-box{border:1px solid #999;background:#fff;display:flex;flex-direction:column}.lane-box h2{font:600 13px system-ui;margin:0;padding:4px 8px;background:#eee}.lane-body{flex:1;min-height:0}.lane-none{font:12px system-ui;color:#777;padding:8px}</style>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module">
+import { laneMaker } from '/sim/core/shell/lanes/index.mjs';
+const q = new URLSearchParams(location.search);
+const cfg = await (await fetch(q.get('config'))).json();
+const { messages } = await (await fetch(q.get('messages'))).json();
+const manifest = cfg.manifest ?? cfg;
+const sizes = cfg.config?.lanes ?? {};
+const stage = document.getElementById('stage');
+window.__lanes = {};
+// 설정의 "모든 레인" 을 돈다 — 레인 수 · 종류를 가정하지 않는다.
+for (const lane of manifest.lanes) {
+  const f = sizes[lane.id]?.frameDefault ?? { w: sizes[lane.id]?.min_width ?? 360, h: 720 };
+  const box = document.createElement('section');
+  box.className = 'lane-box'; box.dataset.laneId = lane.id; box.dataset.laneKind = lane.kind;
+  box.style.width = f.w + 'px'; box.style.height = (f.h ?? 720) + 'px';
+  const title = document.createElement('h2'); title.textContent = lane.label; box.append(title);
+  const body = document.createElement('div'); body.className = 'lane-body'; box.append(body);
+  const make = laneMaker(lane.kind);
+  if (make) {
+    const l = make(lane, { document, messages });
+    body.append(l.mount());
+    window.__lanes[lane.id] = l;
+  } else {
+    const n = document.createElement('div'); n.className = 'lane-none'; n.dataset.laneNone = lane.kind;
+    n.textContent = `이 종류(${lane.kind}) 그리는 모듈은 아직 없음`; body.append(n);
+  }
+  stage.append(box);
+}
+window.__ready = true;
+</script>
+</body>
+</html>
