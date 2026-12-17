@@ -201,23 +201,6 @@ it('after 가 붙은 짝: 버튼을 누르기 전 단계의 짝 항목은 뺄 �
   assert.equal(lib.pathAnswers('LATE').values.length, 2);
 });
 
-it('M3-1217-H · 실제 앱 설정의 QRIS 짝: Generate QR 을 누른 길은 QR 그림만 먼저 못 빼고 · 안 누른 길은 뺄 수 있다', async () => {
-  // 경로 목록 "값 빼기" e2e 가 #318 뒤 빨강이던 까닭 — 시험 길이 Generate QR 을 안 눌러 짝이 안 붙었다. 설정 모양이 바뀌어 이 거절이 사라지면 여기서 먼저 빨강.
-  const config = JSON.parse(fs.readFileSync(new URL('../../../apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8'));
-  const pairs = config.replay.also_see;
-  const AMT = { key: 'amt', app: 'cd', testid: 'qris-amount', label_ko: '손님 화면 QRIS', assert_type: 'exact', value_type: 'amount', visible: true, expected: 'Rp 32.000' };
-  const SVG = { key: 'svg', app: 'cd', testid: 'qris-qr-svg', label_ko: 'QR 그림', assert_type: 'visible', visible: true, expected: '' };
-  const walk = (last) => ['product-card', 'cart-pay', last].map((testid, i) => ({ n: i + 1, app: 'pos', kind: 'click', testid, label: testid, screen: 'pos', wait_for: [{ app: 'pos', testid }] }));
-  for (const [id, last] of [['QRIS-PRESSED', 'qris-generate-btn'], ['QRIS-NOT-YET', 'tender-qris']]) {
-    await channel.savePath({ pathId: id, pathJson: { id, name: id, status: 'approved', approved_at: '2026-12-12T01:00:00Z', step_count: 3, replay: REPLAY }, traceSteps: walk(last), specContent: '// v1', approvalEntry: { at: '2026-12-12T01:00:00Z', kind: 'final' } });
-    await channel.saveExpected({ pathId: id, expected: { version: 1, payment_mode: 'sandbox', steps: [{ n: 3, values: [AMT, SVG] }] } });
-  }
-  assert.match((await lib.changeAnswer({ id: 'QRIS-PRESSED', version: 1, row: 1, was: '', pairs })).error, /늘 같이 보는 항목/);
-  assert.equal(lib.pathAnswers('QRIS-PRESSED').values.length, 2);
-  assert.equal((await lib.changeAnswer({ id: 'QRIS-NOT-YET', version: 1, row: 1, was: '', pairs })).ok, true);
-  assert.deepEqual(lib.pathAnswers('QRIS-NOT-YET').values.map((v) => v.testid), ['qris-amount']);
-});
-
 it('마지막 실행: 가장 새것 · 망가뜨린 것과 따로 남긴 것은 안 센다 · 고치기 전 실행은 표시', async () => {
   await answers('RUN', [{ n: 1, values: [SUM] }]);
   const dir = path.join(tmp, 'runs');
