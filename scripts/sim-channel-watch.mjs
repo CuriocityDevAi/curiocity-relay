@@ -80,7 +80,21 @@ export function scanChannel(dir) {
   return { fails, bubbles };
 }
 
-/** 새 항목 = 일감 1건씩. kind: fail-proposal | fail-issue | bubble */
+/**
+ * 말풍선이 제안(시안) 위에 달렸으면 {bubble, n} · 아니면 null.
+ * 새 모양 = 말풍선의 on_proposal · 옛 모양 = 가리킨 부품 testid[] / targets[] 중 하나의 proposal (M2-1217-AH).
+ */
+export function proposalOf(b) {
+  const ok = (p) => (p && typeof p === 'object' && (p.bubble || p.n != null) ? { bubble: p.bubble ?? null, n: p.n ?? null } : null);
+  if (ok(b?.on_proposal)) return ok(b.on_proposal);
+  for (const x of [...(Array.isArray(b?.testid) ? b.testid : []), ...(Array.isArray(b?.targets) ? b.targets : [])]) {
+    if (ok(x?.proposal)) return ok(x.proposal);
+  }
+  return null;
+}
+
+/** 새 항목 = 일감 1건씩. kind: fail-proposal | fail-issue | re-proposal | bubble
+ *  우선순위: 실패 케이스에 묶임(fail-proposal · fail-issue) > 제안 위 말풍선(re-proposal) > 말풍선만(bubble) */
 export function newItems({ fails, bubbles }, seen) {
   const items = [], taken = new Set();
   const byId = Object.fromEntries(bubbles.map((b) => [b.id, b]));
@@ -94,7 +108,7 @@ export function newItems({ fails, bubbles }, seen) {
   for (const b of bubbles) {
     if (seen[b.id] || taken.has(b.id)) continue;
     const fc = b.fail_case_id ? fails.find((c) => c.id === b.fail_case_id) ?? { id: b.fail_case_id } : null;
-    const kind = fc ? (b.want_proposal ? 'fail-proposal' : 'fail-issue') : 'bubble';
+    const kind = fc ? (b.want_proposal ? 'fail-proposal' : 'fail-issue') : proposalOf(b) ? 're-proposal' : 'bubble';
     items.push({ key: b.id, kind, fc, bubbles: [b], at: b.at ?? '', paths: [b._path] });
   }
   return items.sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.key.localeCompare(b.key));
@@ -149,7 +163,23 @@ let maskPhones = (t) => String(t).replace(/(\+?62|0)8[\d\s.-]{7,}\d/g, '[전화�
 try { ({ maskPhones } = await import('../sim/core/store/outbox.mjs')); } catch { /* 위의 단순 가림으로 */ }
 { const m0 = maskPhones; maskPhones = (t) => m0(String(t)).replace(/(\+?82[\s.-]?|0)1[016789][\s.-]?\d{3,4}[\s.-]?\d{4}/g, '[전화번호 가림]'); } // 한국형 010-… 도(nit 5)
 const quote = (t) => maskPhones(String(t)).split('\n').map((l) => `> ${l}`).join('\n');
-const KIND_LABEL = { 'fail-proposal': '실패 케이스 · 화면 제안 받기', 'fail-issue': '실패 케이스 · 이슈만', bubble: '말풍선만' };
+const KIND_LABEL = { 'fail-proposal': '실패 케이스 · 화면 제안 받기', 'fail-issue': '실패 케이스 · 이슈만', 're-proposal': '제안 위 말풍선 · 다시 제안', bubble: '말풍선만' };
+const TPL_OF = { 'fail-proposal': 'fail-proposal.md', 're-proposal': 're-proposal.md' }; // 나머지 = diagnose.md
+
+/** re-proposal 템플릿 값: 부모 말풍선(chain_from_bubble_id → on_proposal.bubble) · 제안 번호 · 시안 경로(채널 안 상대 경로) · 새 말 원문 */
+function reProposalVars(b) {
+  const p = proposalOf(b) ?? {};
+  const parent = b?.chain_from_bubble_id || p.bubble || null;
+  const n = p.n ?? null;
+  const ok = (x) => typeof x === 'string' && ID_RE.test(x);
+  return {
+    PARENT_ID: ok(parent) ? parent : '(모름)',
+    PROPOSAL_N: n != null && /^\d+$/.test(String(n)) ? String(n) : '(모름)',
+    SIAN_PATH: ok(p.bubble) && n != null && /^\d+$/.test(String(n)) ? `proposals/${p.bubble}/${n}/index.html` : '(모름)',
+    ON_TOP_OF: ok(p.bubble) && n != null ? `${p.bubble}/${n}` : '(모름)',
+    NEW_TEXT: b?.text || b?.expected ? [b.text ? quote(b.text) : null, b.expected ? `바라는 것:\n${quote(b.expected)}` : null].filter(Boolean).join('\n\n') : '> (글 없음 — 채널 파일을 직접 볼 것)',
+  };
+}
 
 /** 일감 본문 (머리 + 종류별 몸 + 상시 조항) */
 export function renderTask({ id, hub, item, commit, tplDir = TPL }) {
@@ -177,8 +207,9 @@ export function renderTask({ id, hub, item, commit, tplDir = TPL }) {
     ID: id, HUB: hub, COMMIT: commit || '?', AT_UTC: Number.isFinite(Date.parse(item.at)) ? `${new Date(Date.parse(item.at)).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '시각 없음',
     WHEN: Number.isFinite(Date.parse(item.at)) ? stampWIB(Date.parse(item.at)).slice(5, 10) : '(시각 모름)', WHAT: what, KIND_LABEL: KIND_LABEL[item.kind], WHERE: where,
     TITLE_REF: fc ? `실패 케이스 ${fc.id}` : `말풍선 ${bs[0]?.id}`, BUBBLE_ID: bs[0]?.id ?? '<BB-…>', QUOTES: quotes, FACTS: facts,
+    ...reProposalVars(bs[0]),
   };
-  const body = t('head.md') + t(item.kind === 'fail-proposal' ? 'fail-proposal.md' : 'diagnose.md') + '\n' + t('tail.md');
+  const body = t('head.md') + t(TPL_OF[item.kind] ?? 'diagnose.md') + '\n' + t('tail.md');
   return body.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
 

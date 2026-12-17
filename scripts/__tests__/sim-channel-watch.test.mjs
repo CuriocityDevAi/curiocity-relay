@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { allIds, appIndex, capacity, channelSync, claimToIntake, config, intakeNext, itemApp, safeApp, watchVersion, WATCH_EVERY, main, mmddWIB, newItems, nextId, pickHub, renderTask, reportRef, run, scanChannel, status, watchDue } from '../sim-channel-watch.mjs';
+import { allIds, appIndex, proposalOf, capacity, channelSync, claimToIntake, config, intakeNext, itemApp, safeApp, watchVersion, WATCH_EVERY, main, mmddWIB, newItems, nextId, pickHub, renderTask, reportRef, run, scanChannel, status, watchDue } from '../sim-channel-watch.mjs';
 
 const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = Date.parse('2026-12-17T03:00:00Z'); // WIB 10:00 · 12-17
@@ -729,5 +729,107 @@ describe('nit 고침 (R0-1217-AL)', () => {
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).intake).length, 2, '6일: 남김');
     run(t.cfg(NOW + 8 * 24 * 3600_000), quiet);
     assert.deepEqual(JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).intake, {}, '8일: 정리');
+  });
+});
+
+// ── M2-1217-AH: 제안(시안) 위 말풍선 → re-proposal 일감 ─────────────────────────
+describe('re-proposal — 제안 위 말풍선은 "다시 제안" 일감 (M2-1217-AH)', () => {
+  const AE3D = JSON.parse(fs.readFileSync(path.join(SCRIPTS, '__tests__', 'fixtures', 'sim-watch', 're-proposal-ae3d.json'), 'utf8'));
+  const scanOf = (fails, bubbles) => ({ fails: fails.map((c) => ({ ...c, _path: `fails/${c.id}/case.json` })), bubbles: bubbles.map((b) => ({ ...b, _path: `bubbles/${b.id}.json` })) });
+  const APP_NAMES = /meros|todoboss|careagent|care-agent|\bwing\b|storeport|soopsok/i;
+  const tpl = fs.readFileSync(path.join(SCRIPTS, 'sim-watch-templates', 're-proposal.md'), 'utf8');
+
+  it('ae3d 모양 그대로(옛 모양 testid[].proposal) → re-proposal · 실패 케이스 없음', () => {
+    assert.deepEqual(proposalOf(AE3D), { bubble: B5E5E, n: 2 });
+    const [it] = newItems(scanOf([], [AE3D]), {});
+    assert.equal(it.kind, 're-proposal');
+    assert.equal(it.key, 'BB-20261217-0254-ae3d');
+  });
+
+  it('새 모양 on_proposal → re-proposal · chain_from_bubble_id 가 부모로 먼저', () => {
+    const b = bubble('BB-20261217-1301-np01', { on_proposal: { bubble: 'BB-20261217-1300-pa01', n: 1 }, chain_from_bubble_id: 'BB-20261217-1299-ch01' });
+    assert.deepEqual(proposalOf(b), { bubble: 'BB-20261217-1300-pa01', n: 1 });
+    const [it] = newItems(scanOf([], [b]), {});
+    assert.equal(it.kind, 're-proposal');
+    const md = renderTask({ id: 'M2-1217-Z', hub: 'm2', item: it, commit: 'c0ffee1' });
+    assert.match(md, /부모 말풍선: `BB-20261217-1299-ch01`/);
+    assert.match(md, /`proposals\/BB-20261217-1300-pa01\/1\/index\.html`/);
+    assert.match(md, /--on-top-of BB-20261217-1300-pa01\/1/);
+  });
+
+  it('제안 없는 말풍선 → 여전히 bubble (targets[] 문자열 · proposal 빈 값도)', () => {
+    for (const extra of [{}, { testid: ['cd-earned-points'] }, { targets: [{ app: 'x', testid: 'y' }] }, { on_proposal: null }, { on_proposal: {} }]) {
+      const [it] = newItems(scanOf([], [bubble('BB-20261217-1302-nb01', extra)]), {});
+      assert.equal(it.kind, 'bubble', JSON.stringify(extra));
+    }
+  });
+
+  it('실패 케이스에 묶인 말풍선은 제안 위여도 기존 분류(fail-proposal · fail-issue)', () => {
+    const P = { on_proposal: { bubble: B5E5E, n: 1 } };
+    for (const want of [true, false]) {
+      const c = fcCase('FC-20261217-1303-fc01', 'BB-20261217-1303-fb01', want);
+      // ① FC 의 bubbles[] 로 묶임
+      const [a] = newItems(scanOf([c], [{ ...c.bubbles[0], ...P }]), {});
+      assert.equal(a.kind, want ? 'fail-proposal' : 'fail-issue');
+      // ② 말풍선의 fail_case_id 로 묶임 (FC 는 이미 본 것)
+      const b = { ...bubble('BB-20261217-1304-fb02', { ...P, fail_case_id: c.id }), want_proposal: want };
+      const items = newItems(scanOf([c], [b]), { [c.id]: { at: 'x' } });
+      assert.deepEqual(items.map((x) => [x.key, x.kind]), [['BB-20261217-1304-fb02', want ? 'fail-proposal' : 'fail-issue']]);
+    }
+  });
+
+  it('렌더된 일감: 부모 id · 제안 번호 · 시안 경로 · 새 말 원문 · 올리는 법 · 앱 이름 없음', () => {
+    const [it] = newItems(scanOf([], [AE3D]), {});
+    const md = renderTask({ id: 'M2-1217-Y', hub: 'm2', item: it, commit: 'abc1234' });
+    const tail = fs.readFileSync(path.join(SCRIPTS, 'sim-watch-templates', 'tail.md'), 'utf8');
+    assert.match(md, /^M2-1217-Y\n모델: opus\n분류: 설계심\n/);
+    for (const h of ['## 고정 머리', '## 목적(쉬운 말)', '## [REQ]', '## [DOC]', '## [BUILD]', '## [REPORT]', '## 상시 조항']) assert.ok(md.includes(h), h);
+    assert.ok(md.endsWith(tail));
+    assert.doesNotMatch(md, /\{\{\w+\}\}/, '빈 자리 없음');
+    assert.match(md, /종류 = 제안 위 말풍선 · 다시 제안/);
+    assert.match(md, /시안 2개 다시 올리기/);
+    assert.match(md, /부모 말풍선: `BB-20261217-0231-5e5e`/, 'chain_from_bubble_id 가 null → on_proposal(옛 모양 proposal).bubble');
+    assert.match(md, /고른 제안 번호: 2/);
+    assert.match(md, /`proposals\/BB-20261217-0231-5e5e\/2\/index\.html`/);
+    assert.match(md, /## 새 말풍선 원문\(그대로 인용\)\n> 여기 칸 모양이 이상해\.\n\n바라는 것:\n> 칸을 하나로 합쳐 줘\.\n> 안 되면 지금처럼 버튼으로\./);
+    assert.match(md, /--bubble BB-20261217-0254-ae3d --n 1 --on-top-of BB-20261217-0231-5e5e\/2/);
+    assert.match(md, /fail-proposal 일감과 같은 올리는 법/);
+    assert.doesNotMatch(md, APP_NAMES, '앱 이름 없음 (기록의 app 값은 본문에 안 넣음)');
+  });
+
+  it('모르는 값은 "(모름)"', () => {
+    const b = bubble('BB-20261217-1305-un01', { on_proposal: { n: 3 }, text: '' });
+    const [it] = newItems(scanOf([], [b]), {});
+    assert.equal(it.kind, 're-proposal');
+    const md = renderTask({ id: 'M2-1217-X', hub: 'm2', item: it, commit: 'x' });
+    assert.match(md, /부모 말풍선: `\(모름\)`/);
+    assert.match(md, /고른 제안 번호: 3/);
+    assert.match(md, /시안\(채널 안 상대 경로\): `\(모름\)`/);
+  });
+
+  it('범용: 템플릿에 앱 이름 · POS API 경로 · 업무 용어가 없다', () => {
+    assert.doesNotMatch(tpl, APP_NAMES);
+    assert.doesNotMatch(tpl, /\/(admin|store|pos)\/|\bpos\b|\bPOS\b/, 'POS · API 경로 없음');
+    assert.doesNotMatch(tpl, /결제|손님|고객|매장|은행|주문|포인트/, '업무 용어 없음');
+  });
+
+  it('intake: re-proposal 일감도 intake/<app>/<id>.json · app 필드 (기존 길) · 이미 본 ae3d 는 다시 안 나감', () => {
+    const t = setup();
+    t.ch.put({ [`bubbles/${AE3D.id}.json`]: AE3D }, 'bubble: ae3d (이미 본 것)');
+    const r0 = run(t.cfg(), quiet);
+    assert.equal(r0.status, 'init');
+    const NEW = 'BB-20261217-1306-rp01', NEW2 = 'BB-20261217-1307-rp02';
+    t.ch.put({ [`bubbles/${NEW}.json`]: { ...AE3D, id: NEW, at: '2026-12-17T02:40:00Z' } }, `bubble: ${NEW}`);
+    addBubble(t.ch, NEW2, { app_id: 'app-t', on_proposal: { bubble: B5E5E, n: 1 } });
+    const r = run(t.cfg(NOW + 60_000), quiet);
+    assert.deepEqual(r.made.map((m) => [m.key, m.kind, m.app]), [[NEW2, 're-proposal', 'app-t'], [NEW, 're-proposal', AB]], '시각 순');
+    assert.ok(!r.made.some((m) => m.key === AE3D.id), 'ae3d 소급 안 함');
+    assert.equal(chJson(t, `intake/${AB}/${NEW}.json`).app, AB);
+    assert.equal(chJson(t, `intake/${AB}/${NEW}.json`).state, 'received');
+    assert.equal(chJson(t, `intake/app-t/${NEW2}.json`).app, 'app-t');
+    assert.equal(chJson(t, `intake/${NEW}.json`), null, '평평한 자리에는 안 씀');
+    const files = queued(t.rl);
+    assert.equal(files.length, 2);
+    for (const f of files) assert.match(fs.readFileSync(path.join(t.rl.wt, 'queue', f), 'utf8'), /제안 위 말풍선 · 다시 제안/);
   });
 });
