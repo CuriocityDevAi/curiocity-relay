@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-17T10:55:37Z",
+  "ts": "2026-12-17T11:01:15Z",
   "uptime": {
-    "uptime_secs": 590630,
-    "load_1": 2.22,
-    "load_5": 3.38,
-    "load_15": 3.93
+    "uptime_secs": 590968,
+    "load_1": 2.76,
+    "load_5": 2.88,
+    "load_15": 3.48
   },
   "memory": {
-    "free_pct": 58,
+    "free_pct": 53,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
@@ -28,14 +28,15 @@
         "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-17T10:49:11Z"
+        "head_ref": "M0-1217-J",
+        "event_name": "pull_request",
+        "pr": "366",
+        "started_at": "2026-12-17T10:57:16Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 118,
+    "latency_ms": 117,
     "reachable": true
   },
   "netspeed": {
