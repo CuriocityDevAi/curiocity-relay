@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M1-1217-C: 10분마다 원장(ledger/plan.json) 자동 동기화 — 끝난 Kyu 할 일 · 보유를 기계가 닫는다. 토큰 0 · LLM 호출 없음.
+     스크립트 = peer-watch 전용 clone(~/.peer-watch-relay · 항상 origin/main) · 작업 = 전용 clone(~/.hub-runner/ledger-sync/relay) 에서 커밋 → relay main push.
+     러너 폴더(~/projects/curiocity-relay)는 건드리지 않는다. 끄기 = ds sync off (OFF 파일) · 상태 = ds sync status.
+     설치: scripts/ledger-sync-install.sh (설치 = 파일 복사 + plutil 검사까지 · load 는 --load 를 줄 때만). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.ledger-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>D="$HOME/.peer-watch-relay"; /opt/homebrew/bin/node "$D/scripts/ledger-sync.mjs"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>600</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/ledger-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/ledger-sync.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

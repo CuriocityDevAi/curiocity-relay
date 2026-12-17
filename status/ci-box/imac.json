@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-17T05:31:18Z",
+  "ts": "2026-12-17T07:29:05Z",
   "uptime": {
-    "uptime_secs": 571171,
-    "load_1": 3.2,
-    "load_5": 4.0,
-    "load_15": 3.77
+    "uptime_secs": 578238,
+    "load_1": 2.29,
+    "load_5": 2.63,
+    "load_15": 2.32
   },
   "memory": {
-    "free_pct": 54,
+    "free_pct": 43,
     "swap_used_mb": 0.0,
     "swap_free_mb": 0.0
   },
   "disk": {
-    "root_free_gb": 76,
-    "runner_work_free_gb": 76
+    "root_free_gb": 73,
+    "runner_work_free_gb": 73
   },
   "thermal": {
     "throttled": false,
@@ -21,38 +21,29 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
         "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-17T05:20:06Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "M3-1217-M",
+        "head_ref": "M1-1217-S",
         "event_name": "pull_request",
-        "pr": "367",
-        "started_at": "2026-12-17T05:24:11Z"
+        "pr": "610",
+        "started_at": "2026-12-17T07:25:02Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 102,
+    "latency_ms": 108,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 78.6,
+    "dl_mbps": 79.0,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true

@@ -13,6 +13,7 @@ import { buildCheckedScript, walkPathId } from '../../../scripts/sim-trace-to-pl
 import { compareAmount, wantedAmount } from '../replay/fail-case.mjs';
 import { hasPhone, hidePhones, replayGaps } from '../replay/material.mjs';
 import { changeChannel, channelFile, channelRel, loadPathRecord, readJson } from './channel.mjs';
+import { GUEST, START, WHAT } from './condition-labels.mjs';
 import { judgedOf } from './judged.mjs';
 import { repliesOf, saveVerdict } from './replies.mjs';
 
@@ -70,17 +71,17 @@ function oldAfter(steps, { n, value, now }) {
 
 // ── 같은 길인가 ── 누른 순서가 같아도 아래가 하나라도 다르면 화면의 값이 다를 수 있어 다른 길이다.
 // 시드의 지문은 보지 않는다 — 재생기는 언제나 지금 시드로 걷고, 다르면 표에 적는다.
-const GUEST = { none: '번호를 안 넣은 손님', first_visit: '처음 온 손님', returning: '다시 온 손님' };
-const START = { region: '지역', currency: '통화', register: '계산대', login: '로그인' };
+// 이름표(<무엇>) 글자 = condition-labels.mjs (경로 목록 library.mjs 와 같이 쓴다).
 const flat = (v) => (v && typeof v === 'object' ? Object.keys(v).sort().map((k) => `${k} ${flat(v[k])}`).join(', ') : String(v ?? '모름'));
-function conditionsOf(replay, steps) {
+/** 이 길의 조건들 → [{ key, what, is }]. 지문 = key · is (what 은 이름에만). 시험용으로 내보낸다. */
+export function conditionsOf(replay, steps) {
   const { customer, start, seed } = replay ?? {};
   return [
-    { key: 'guest', what: '손님', is: GUEST[customer?.state] ?? '모름' },
+    { key: 'guest', what: WHAT.guest, is: GUEST[customer?.state] ?? '모름' },
     ...Object.entries(START).map(([k, what]) => ({ key: k, what, is: flat(start?.[k]) })),
-    { key: 'db', what: '데이터', is: seed ? (seed.dev_db_copy ? '개발 DB 복사본' : '시드') : '모름' },
-    ...steps.filter((s) => s.kind === 'input').map((s) => ({ key: `typed${s.n}`, what: `${s.n}단계에 친 값`, is: s.private ? '가린 값' : String(s.value ?? '') })), // 가린 칸은 무엇을 쳤는지 모른다
-    ...steps.filter((s) => s.pick).map((s) => ({ key: `pick${s.n}`, what: `${s.n}단계에서 고른 손님`, is: String(s.label ?? '') })),
+    { key: 'db', what: WHAT.db, is: seed ? (seed.dev_db_copy ? '개발 DB 복사본' : '시드') : '모름' },
+    ...steps.filter((s) => s.kind === 'input').map((s) => ({ key: `typed${s.n}`, what: WHAT.typed(s.n), is: s.private ? '가린 값' : String(s.value ?? '') })), // 가린 칸은 무엇을 쳤는지 모른다
+    ...steps.filter((s) => s.pick).map((s) => ({ key: `pick${s.n}`, what: WHAT.pick(s.n), is: String(s.label ?? '') })),
   ];
 }
 // 다른 조건들 → [{ what, was, is }]. 순서가 같은 두 길이라 단계 번호는 서로 맞는다.
@@ -95,7 +96,7 @@ function placeFor(steps, replay) {
   const live = (id) => readJson(at(id, 'path.json'))?.status === 'approved' && readJson(at(id, 'expected.json'))?.void !== true;
   const old = readJson(at(walk, 'path.json'));
   if (!old || old.status === 'failed') return { id: live(own) ? own : walk, apart: [] };
-  const apart = old.replay ? differs(conditionsOf(old.replay, loadPathRecord('path', walk)?.trace ?? []), mine) : [{ what: '시작 조건', was: '안 적힌 옛 기록', is: '적혀 있음' }];
+  const apart = old.replay ? differs(conditionsOf(old.replay, loadPathRecord('path', walk)?.trace ?? []), mine) : [{ what: WHAT.old, was: '안 적힌 옛 기록', is: '적혀 있음' }];
   return apart.length ? { id: own, apart, beside: live(walk) } : { id: walk, apart };
 }
 
