@@ -48,3 +48,40 @@ it('listLibrary: 따로 올라간 줄에 apart · 원래 줄에 same_order · �
     assert.equal(rows[id].same_order, undefined, id);
   }
 });
+
+// M3-1217-K — #324 리뷰 nit 1~3
+it('nit 1: 친 값 안의 " · " · ": " 는 값의 일부 — 차이 글이 끝까지 나오고 다른 차이에 붙지 않는다', () => {
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값: x · y' }).diffs, ['3단계에 친 값: x · y']);
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값: a: b · c · 손님: 다시 온 손님' }).diffs,
+    ['3단계에 친 값: a: b · c', '손님: 다시 온 손님']);
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 손님: 다시 · 2단계에 친 값: p · q · r · 데이터: 시드' }).diffs,
+    ['손님: 다시', '2단계에 친 값: p · q · r', '데이터: 시드']);
+});
+
+it('nit 2: 빈 값 차이도 버리지 않고 "(빈 값)" — 그 하나뿐이어도 따로 올라감이다', () => {
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값: ' }), { of: 'w1', diffs: [`3단계에 친 값: ${lib.EMPTY_VALUE}`] });
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값:' }).diffs, ['3단계에 친 값: (빈 값)']);
+  assert.deepEqual(lib.apartOf({ id: 'w1-c0123abcd', name: 'n · 3단계에 친 값:  · 손님: 다시' }).diffs, ['3단계에 친 값: (빈 값)', '손님: 다시']);
+});
+
+it('차이의 이름표는 promote.mjs 가 쓰는 <무엇> 과 같다 (어긋나면 표시가 빠진다)', () => {
+  const src = fs.readFileSync(new URL('../promote.mjs', import.meta.url), 'utf8');
+  const written = new Set([
+    ...[...src.matchAll(/what: '([^']+)'/g)].map((m) => m[1]),
+    ...[...src.matchAll(/what: `\$\{s\.n\}([^`]+)`/g)].map((m) => 'N' + m[1]),
+    ...Object.values(JSON.parse(/const START = (\{[^}]+\})/.exec(src)[1].replace(/(\w+):/g, '"$1":').replace(/'/g, '"'))),
+  ]);
+  assert.deepEqual([...written].sort(), [...lib.APART_WHAT].sort());
+});
+
+it('nit 3: 원래 정답지를 지운 뒤에도 따로 올라간 줄은 오류 없이 차이를 보인다 · 원래 줄의 same_order 는 없다', () => {
+  path_('w5', '처음 온 손님');
+  path_('w5-c0123abcd', 'a → b · 3단계에 친 값: x · y');
+  path_('w5-c9999ffff', 'a → b · 3단계에 친 값: ');
+  assert.equal(Object.fromEntries(lib.listLibrary().approved.map((r) => [r.id, r])).w5.same_order, 2);
+  fs.rmSync(path.join(tmp, 'clone', 'paths', 'w5'), { recursive: true }); // 지운 뒤의 채널 모양 (화면에서 지우기는 e2e 가 본다)
+  const rows = Object.fromEntries(lib.listLibrary().approved.map((r) => [r.id, r]));
+  assert.equal(rows.w5, undefined);
+  assert.deepEqual(rows['w5-c0123abcd'].apart, { of: 'w5', diffs: ['3단계에 친 값: x · y'] });
+  assert.deepEqual(rows['w5-c9999ffff'].apart, { of: 'w5', diffs: ['3단계에 친 값: (빈 값)'] });
+});
