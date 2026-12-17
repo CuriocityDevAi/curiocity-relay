@@ -202,7 +202,7 @@ function renderBubblePopover(slot) {
     class: 'bp-grow', disabled: !can, title: key, ['data-testid-bubble-' + (by > 0 ? 'wider' : 'narrower')]: '1', onClick: () => resizeSelection(by),
   }, label);
   const pop = h('aside', {
-    class: 'bubble-panel bubble-popover' + (state.failPanel ? ' over-modal' : ''), 'data-testid-bubble-popover': 'bubble-popover', role: 'dialog', 'aria-label': '말풍선 달기',
+    class: 'bubble-panel bubble-popover' + (state.failPanel ? ' above-modal' : ''), 'data-testid-bubble-popover': 'bubble-popover', role: 'dialog', 'aria-label': '말풍선 달기',
   }, [
     h('div', { class: 'bp-title bp-handle', 'data-testid-bubble-popover-handle': '1', title: '끌어서 옮기기' }, [h('span', {}, '말풍선 달기'), h('span', { class: 'bp-grip', 'aria-hidden': 'true' }, '⠿')]),
     h('div', { class: 'bp-target' }, [
