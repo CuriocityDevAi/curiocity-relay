@@ -74,7 +74,24 @@ export function listLibrary() {
       words: [...new Set([...bubbles.flatMap((b) => [b.text, b.expected, b.where]), ...buttonLabels(row.kind, row.id)].filter(Boolean))].join('\n'),
     };
   };
-  return { approved: approved.map(more), failed: failed.map(more) };
+  return { approved: withApart(approved.map(more)), failed: failed.map(more) };
+}
+
+// 따로 올라간 정답지 (promote.mjs): 순서만 같고 조건이 달라 `<길 번호>-c<조건 8자>` 에 올라가고,
+// 이름 끝에 " · <무엇>: <값>" 으로 다른 점이 붙는다. 목록에서 원래 것과 구분되게 그 차이를 따로 내준다.
+//   apart = { of: 원래 길 번호, diffs: ['<무엇>: <값>', …] } · same_order = 이 정답지와 순서만 같은 따로 올라간 정답지 수
+// 이름에 차이가 안 적힌 옛 기록은 건드리지 않는다.
+const APART_ID = /^([\w-]+)-c[0-9a-f]{8}$/;
+export function apartOf(row) {
+  const of = APART_ID.exec(row.id)?.[1];
+  const diffs = of ? String(row.name ?? '').split(' · ').slice(1).filter((d) => /^[^:]+: ./.test(d)) : [];
+  return diffs.length ? { of, diffs } : null;
+}
+function withApart(rows) {
+  const marked = rows.map((row) => { const apart = apartOf(row); return apart ? { ...row, apart } : row; });
+  const count = new Map();
+  for (const r of marked) if (r.apart) count.set(r.apart.of, (count.get(r.apart.of) ?? 0) + 1);
+  return marked.map((r) => (count.has(r.id) ? { ...r, same_order: count.get(r.id) } : r));
 }
 
 // 정답지 · 오답지의 모든 기록 (목록에 안 보이는 것은 없다).
