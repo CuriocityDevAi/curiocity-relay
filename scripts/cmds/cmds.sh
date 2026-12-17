@@ -30,7 +30,7 @@ show() { # 자리 [대상]
   rows_for "$1" | awk -F'\t' -v t="${2:-}" -v p="$1" '
     t!="" && $1!=t && index($1, t" ")!=1 {next}
     p=="telegram" {print $1" — "$3; next}
-    {printf "  %-11s %s%s\n", $1, $3, (p=="unknown" ? "  ["$2"]" : "")}'
+    {printf "  %-15s %s%s\n", $1, $3, (p=="unknown" ? "  ["$2"]" : "")}'
 }
 
 # ── 동작 ── 이름이 곧 목록의 이름 (빈칸 → _)
@@ -74,6 +74,15 @@ do_tower() {
 do_ds_on() { echo "켜는 중… (보통 2~3분)"; on_air "bash ~/$AIR_RELAY/scripts/ds.sh on"; }
 do_ds_off() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh off"; }
 do_ds_status() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh status"; }
+# 설계심 채널 감시 장치 (M2-1217-K) — 감시 장치는 Air 의 ~/.peer-watch-relay 사본에서 돈다 · 없으면 한 줄 안내 + 종료 1
+ds_watch() {
+  local f="$HOME/.peer-watch-relay/scripts/ds.sh"
+  [[ -f "$f" ]] || { echo "감시 장치가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/sim-channel-watch-install.sh --load"; return 1; }
+  bash "$f" watch "$1"
+}
+do_ds_watch_on() { ds_watch on; }
+do_ds_watch_off() { ds_watch off; }
+do_ds_watch_status() { ds_watch status; }
 
 check() { # 목록의 모든 줄 = 함수 · 모든 함수 = 목록의 줄
   local a b d; a=$(rows | cut -f1 | tr ' ' '_' | sort); b=$(declare -F | sed -n 's/^declare -f do_//p' | sort)

@@ -1,0 +1,7 @@
+{
+  "id": "R0-1217-V",
+  "hub": "r0",
+  "state": "started",
+  "at": "2026-12-17T00:50:14.974Z",
+  "note": "runner-v8.11.13+cf7b4f1 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1217-V.log · pid=65270"
+}

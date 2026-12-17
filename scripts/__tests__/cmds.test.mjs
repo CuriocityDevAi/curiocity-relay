@@ -23,7 +23,7 @@ test('목록의 모든 줄 = 함수, 모든 함수 = 목록의 줄', () => {
   assert.equal(sh([CMDS, '--check']).status, 0);
   const src = fs.readFileSync(CMDS, 'utf8');
   const fns = [...src.matchAll(/^do_(\w+)\(\)/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(fns, rows.map((r) => r.name.replace(' ', '_')).sort());
+  assert.deepEqual(fns, rows.map((r) => r.name.replaceAll(' ', '_')).sort());
   for (const r of rows) { assert.ok(r.desc, r.name); for (const p of r.places) assert.ok(PLACES.includes(p), `${r.name}: ${p}`); }
 });
 test('어긋나면 --check 가 잡는다 (줄 추가 · 줄 삭제)', () => {
@@ -67,11 +67,35 @@ test('텔레그램: 허용 목록 · 해석 · ds 줄은 ds.sh 해석과 같다'
   const no = tg('88', 'air status'); assert.equal(no.status, 5); assert.equal(no.stdout, '');
   assert.equal(tg('77', '오늘 뭐 했어').status, 4);
   const s = tg('77', 'air sleep'); assert.equal(s.status, 2); assert.doesNotMatch(s.stdout, /RUN/); assert.match(s.stdout, /텔레그램에서는 안 먹는/);
-  const ds = rows.filter((r) => r.name.startsWith('ds ')).map((r) => r.name.slice(3)).sort();
+  const ds = rows.filter((r) => r.name.startsWith('ds ') && !r.name.startsWith('ds watch')).map((r) => r.name.slice(3)).sort();
   assert.deepEqual(ds, ['off', 'on', 'status']);
   for (const a of ds) assert.equal(parseCommand(`ds ${a}`), a);
   const prompt = fs.readFileSync(path.join(SCRIPTS, 'tg-session.sh'), 'utf8');
   assert.match(prompt, /bash \$cmds tg --from <user_id> '<받은 글>'/);
+});
+
+// M2-1217-K: ds watch on|off|status → ~/.peer-watch-relay/scripts/ds.sh watch <인자> (HOME=임시 · 가짜 ds.sh · 진짜 감시 장치 무접촉)
+test('ds watch: 가짜 ds.sh 에 인자를 그대로 넘긴다 · 종료 코드도 그대로', () => {
+  const home = tmp(), d = path.join(home, '.peer-watch-relay/scripts'), log = path.join(home, 'args.log');
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'ds.sh'), `echo "$*" >> "${log}"\necho "가짜: $*"\n[ "$2" = status ] && exit 3\nexit 0\n`);
+  for (const a of ['off', 'on', 'status']) {
+    const r = sh([CMDS, 'ds', 'watch', a], { HOME: home, CMDS_PLACE: 'air' });
+    assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(r.stdout, `가짜: watch ${a}\n`, a);
+  }
+  assert.equal(fs.readFileSync(log, 'utf8'), 'watch off\nwatch on\nwatch status\n');
+  assert.match(sh([CMDS, 'DS', 'Watch', 'Status'], { HOME: home, CMDS_PLACE: 'air' }).stdout, /가짜: watch status/);
+});
+test('ds watch: ds.sh 가 없으면 설치 안내 한 줄 · 종료 1 · 다른 자리 = 안 먹음', () => {
+  const home = tmp();
+  for (const a of ['off', 'on', 'status']) {
+    const r = sh([CMDS, 'ds', 'watch', a], { HOME: home, CMDS_PLACE: 'air' });
+    assert.equal(r.status, 1, a);
+    assert.equal(r.stdout, '감시 장치가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/sim-channel-watch-install.sh --load\n');
+  }
+  const m = sh([CMDS, 'ds', 'watch', 'off'], { HOME: home, CMDS_PLACE: 'mbp' });
+  assert.equal(m.status, 2); assert.match(m.stdout, /맥북프로에서는 안 먹는/);
+  assert.match(fs.readFileSync(path.join(SCRIPTS, 'sim-channel-watch-install.sh'), 'utf8'), /상태 ds watch status/);
 });
 
 const INSTALL = path.join(SCRIPTS, 'cmds/install.sh');
