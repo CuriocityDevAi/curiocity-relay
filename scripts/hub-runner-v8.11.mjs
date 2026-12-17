@@ -168,6 +168,7 @@ import {
   appendFileSync,
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -336,7 +337,8 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M0-1213-A (v8.11.13): all.json alert_watch = 메모리 경보 장치의 마지막 실행 시각 · 발송 실패 (iMac 이 확인). v8.11.12 는 #263.
 // M2-1217-I: 버전 = 기본 번호 + relay 의 scripts/ 마지막 커밋 짧은 sha (기동 때 git 으로 읽음 · 실패하면 +unknown).
 //   claim·heartbeat 커밋은 scripts/ 를 안 건드리므로 머지가 있을 때만 바뀐다 → claim note·all.json 으로 재기동 여부를 바로 본다.
-const RUNNER_VERSION_BASE = 'v8.11.13';
+// M1-1213-V (v8.11.14): safePull 이 아직 안 올라간 append-only jsonl(status/ci · status/pipeline) 줄을 지우지 않는다.
+const RUNNER_VERSION_BASE = 'v8.11.14';
 const RUNNER_VERSION = computeRunnerVersion(RUNNER_VERSION_BASE, REPO_ROOT);
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
@@ -396,6 +398,12 @@ const DEFAULT_SELF_UPDATE_PREFLIGHT = [
   '--selftest-m1212i-device',
   // M2-1217-I: 비우고 다시 뜨기 판정기 (busy 중 apply 안 함 · 비운 뒤 apply).
   '--selftest-selfupdate-busy-wait',
+  // M2-1217-Q (R0-1217-NA nit 5): 러너 본체 비우기 가드(pickNext 앞 건너뜀 · apply 예외면 집기 재개).
+  '--selftest-selfupdate-drain-gate',
+  // M1-1213-V (v8.11.14): append-only jsonl 줄이 safePull 뒤에도 남는지.
+  '--selftest-m1213v-append-keep',
+  // M1-1213-X: 인터넷이 오래 끊겼다 돌아와도 pull · push 가 스스로 풀리는지.
+  '--selftest-m1213x-outage',
 ];
 // 심링크 자체 경로 — M1-1124-H install 가 ProgramArguments 에 꽂는 파일.
 const SELF_SCRIPT_URL = import.meta.url;
@@ -714,6 +722,9 @@ const SELFTEST_M1211I_MODEL_PICK = argv.includes('--selftest-m1211i-model-pick')
 const SELFTEST_M1210A_NOTE_LET = argv.includes('--selftest-m1210a-note-let');
 const SELFTEST_M1210A_STATE_RESET = argv.includes('--selftest-m1210a-state-reset');
 const SELFTEST_M1212I_DEVICE = argv.includes('--selftest-m1212i-device');
+// M1-1213-V: append-only jsonl 이 safePull 을 거쳐도 남아 다음 heartbeat 커밋에 들어가는지.
+const SELFTEST_M1213V_APPEND_KEEP = argv.includes('--selftest-m1213v-append-keep');
+const SELFTEST_M1213X_OUTAGE = argv.includes('--selftest-m1213x-outage');
 const hubFlag = (() => {
   const i = argv.indexOf('--hub');
   return i >= 0 ? argv[i + 1] : null;
@@ -818,7 +829,9 @@ if (
   !SELFTEST_M1211I_MODEL_PICK &&
   !SELFTEST_M1212I_DEVICE &&
   !SELFTEST_M1210A_NOTE_LET &&
-  !SELFTEST_M1210A_STATE_RESET
+  !SELFTEST_M1210A_STATE_RESET &&
+  !SELFTEST_M1213V_APPEND_KEEP &&
+  !SELFTEST_M1213X_OUTAGE
 ) {
   console.error(
     'Usage: node scripts/hub-runner-v8.4.mjs --all [--once] [--dry-run] | --hub <id> | --status | --init-split | --selftest-* (see docs/hub-runner.md).',
@@ -1232,11 +1245,14 @@ function checkFolderGuardWithConfig(config) {
 // M1-1125-E: status/pipeline/ 추가 — pipeline-log jsonl 이 out-of-scope 오인 차단.
 // M2-1126-T: status/runners/ 삭제 — all.json·mem-log が STATUS_WT_PATH に移動したため REPO_ROOT では書かない.
 // M2-1127-L: events/ 추가 — main-guard 가 쓴 events 파일이 out-of-scope 오인 차단.
-const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'events/'];
+// M1-1213-X: status/alerts/ 추가 — 러너가 직접 쓰는 막힘 경보가 외부 파일로 오인돼 pull 이 영영 막히던 것 차단.
+const RUNNER_SCOPE_PREFIXES = ['status/claims/', 'status/runners/', 'status/hubs.json', 'status/ci/', 'status/ci-wait/', 'status/pipeline/', 'status/alerts/', 'events/'];
 // M1-1123-E REQ2: 충돌 자동 해소 대상 — 자동 생성 파일만 여기 해당.
 const AUTO_RESOLVE_PREFIXES = ['status/', 'hubs.json', 'index'];
 // M1-1123-L REQ1: 허브가 쓰는 파일 — ahead 커밋에 있어도 'manual' 로 중단하지 않는다.
-const HUB_REPORT_PREFIXES = ['m0/', 'm1/', 'm2/', 'm3/', 'r0/', 'queue/', 'ledger/'];
+// M1-1213-X: runner-pause.json 추가 — 끊긴 동안 러너가 커밋한 일시정지도 'manual' 로 막지 않고 merge 로 올린다.
+//   RUNNER_SCOPE_PREFIXES 에 넣으면 reset --hard 에 일시정지가 사라지므로 여기 둔다.
+const HUB_REPORT_PREFIXES = ['m0/', 'm1/', 'm2/', 'm3/', 'r0/', 'queue/', 'ledger/', 'status/runner-pause.json'];
 
 function outOfScopeChanges() {
   try {
@@ -1384,7 +1400,8 @@ function tryAutoMergeConflicts() {
   try {
     git(['merge', '--no-commit', '--no-ff', 'origin/main']);
   } catch (mergeErr) {
-    const mergeMsg = (mergeErr.stderr?.toString() || mergeErr.message || '').trim();
+    // M1-1213-AC: git 은 CONFLICT 를 stdout 에 쓴다 — stderr 만 보면 자동 해소로 못 들어간다.
+    const mergeMsg = `${mergeErr.stdout || ''}${mergeErr.stderr || ''}${mergeErr.message || ''}`.trim();
     if (!/conflict/i.test(mergeMsg) && !/CONFLICT/i.test(mergeMsg)) {
       try { git(['merge', '--abort']); } catch { /* noop */ }
       _resetMergeFailCount();
@@ -1409,7 +1426,10 @@ function tryAutoMergeConflicts() {
     try {
       git(['checkout', '--ours', '--', f]);
       git(['add', f]);
-    } catch { /* skip */ }
+    } catch {
+      // M1-1213-AC: 우리 쪽이 지운 파일은 --ours 사본이 없다 — 지움을 채택한다.
+      try { git(['rm', '-q', '-f', '--', f]); } catch { /* skip */ }
+    }
   }
   try {
     git(['commit', '--no-edit', '-m', `merge(runner-${RUNNER_VERSION}): auto-resolve conflict · local 버전 채택 · files=${conflicted.slice(0, 5).join(',')}`]);
@@ -1477,7 +1497,9 @@ const RUNNER_STATE_BACKUP_HOME = join(RUNNER_HOME, 'state-backup');
 //   러너 자신만 쓰는 파일이라 origin 쪽으로 덮어써도 안전. 안전망으로 ${RUNNER_HOME}/state-backup/<ts>/ 에 복제.
 //   untracked (?? prefix) 는 건드리지 않는다 — 기존 quarantineStray 경로가 담당.
 //   unmerged (U) 상태는 safePull 뒷단 로직(autoRecoverDivergence · tryAutoMergeConflicts) 에 맡긴다.
+//   M1-1213-V: 덧붙이기 전용 jsonl 은 예외 — 늘어난 줄을 appendTails 로 돌려주고 safePull 이 pull 뒤 다시 붙인다.
 function resetRunnerOwnedDirty() {
+  let appendTails = [];
   try {
     try {
       execFileSync('git', ['update-index', '--refresh'], {
@@ -1487,7 +1509,6 @@ function resetRunnerOwnedDirty() {
     const porc = execFileSync('git', ['status', '--porcelain=v1', '-uno'], {
       cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'],
     }).toString();
-    if (!porc.trim()) return { cleaned: [] };
     const candidates = [];
     for (const line of porc.split('\n')) {
       if (!line) continue;
@@ -1501,21 +1522,29 @@ function resetRunnerOwnedDirty() {
       if (!RUNNER_SCOPE_PREFIXES.some((p) => path.startsWith(p))) continue;
       candidates.push(path);
     }
-    if (candidates.length === 0) return { cleaned: [] };
+    appendTails = collectAppendOnlyTails(candidates);
+    if (candidates.length === 0) return { cleaned: [], appendTails };
     const tsTag = new Date().toISOString().replace(/[:.]/g, '').slice(0, 15);
     const backupDir = join(RUNNER_STATE_BACKUP_HOME, tsTag);
     try { mkdirSync(backupDir, { recursive: true }); } catch { /* noop */ }
     const cleaned = [];
     for (const rel of candidates) {
       const abs = join(REPO_ROOT, rel);
+      let backedUp = false;
       try {
         if (existsSync(abs)) {
           const bkPath = join(backupDir, rel);
           try { mkdirSync(dirname(bkPath), { recursive: true }); } catch { /* noop */ }
-          try { copyFileSync(abs, bkPath); } catch { /* noop */ }
+          try { copyFileSync(abs, bkPath); backedUp = true; } catch { /* noop */ }
         }
       } catch { /* noop · 백업 실패는 치명적이지 않음 */ }
       try {
+        // M1-1213-V: HEAD 에 없는 새 jsonl(자정 뒤 첫 줄)은 checkout 할 원본이 없다 — 백업·줄 확보 뒤 index 에서 내린다.
+        if (readBlobText('HEAD', rel) === null && backedUp && appendTails.some((t) => t.rel === rel)) {
+          execFileSync('git', ['rm', '-q', '-f', '--', rel], { cwd: REPO_ROOT, stdio: 'pipe' });
+          cleaned.push(rel);
+          continue;
+        }
         execFileSync('git', ['checkout', 'HEAD', '--', rel], {
           cwd: REPO_ROOT, stdio: 'pipe',
         });
@@ -1527,10 +1556,73 @@ function resetRunnerOwnedDirty() {
     if (cleaned.length > 0) {
       log('git', `runner-owned 상태 ${cleaned.length}건 origin 기준 복귀 · backup=${backupDir} · files=${cleaned.slice(0, 5).join(',')}${cleaned.length > 5 ? '…' : ''}`);
     }
-    return { cleaned, backupDir };
+    return { cleaned, backupDir, appendTails };
   } catch (e) {
     log('git', `resetRunnerOwnedDirty 예외: ${(e.message || '').split('\n')[0]}`);
-    return { cleaned: [] };
+    return { cleaned: [], appendTails };
+  }
+}
+
+// M1-1213-V: 덧붙이기 전용 기록 = 러너 소유 경로의 .jsonl (status/ci · status/pipeline …).
+const isAppendOnlyRecord = (rel) => rel.endsWith('.jsonl') && RUNNER_SCOPE_PREFIXES.some((p) => rel.startsWith(p));
+
+// 해당 커밋의 파일 내용 그대로(trim 없음). 없으면 null.
+function readBlobText(ref, rel) {
+  try {
+    return execFileSync('git', ['show', `${ref}:${rel}`], {
+      cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
+    }).toString();
+  } catch { return null; }
+}
+
+// 아직 origin 에 안 올라간, 줄이 늘기만 한 jsonl 의 늘어난 줄. 중간이 바뀐 파일은 제외(종전대로 되돌림).
+//   기준점은 origin/main 과의 merge-base — push 못 한 커밋에 실린 줄도 autoRecoverDivergence 의
+//   reset --hard 에 사라지므로 함께 확보한다.
+function collectAppendOnlyTails(dirtyPaths) {
+  let base = 'HEAD';
+  let aheadPaths = [];
+  try {
+    base = git(['merge-base', 'HEAD', 'origin/main']);
+    aheadPaths = git(['diff', '--name-only', base, 'HEAD']).split('\n').filter(Boolean);
+  } catch { base = 'HEAD'; }
+  const tails = [];
+  for (const rel of new Set([...dirtyPaths, ...aheadPaths])) {
+    if (!isAppendOnlyRecord(rel)) continue;
+    try {
+      const abs = join(REPO_ROOT, rel);
+      if (!existsSync(abs)) continue;
+      const local = readFileSync(abs, 'utf8');
+      for (const ref of new Set([base, 'HEAD'])) {
+        let before = readBlobText(ref, rel) ?? '';
+        if (before && !before.endsWith('\n')) before += '\n';
+        if (!local.startsWith(before)) continue;
+        const lines = local.slice(before.length).split('\n').filter((l) => l.trim());
+        if (lines.length) tails.push({ rel, lines });
+        break;
+      }
+    } catch (e) {
+      log('git', `append-only 줄 확보 실패 · ${rel} · ${(e.message || '').split('\n')[0]}`);
+    }
+  }
+  return tails;
+}
+
+// pull 뒤 파일에 없는 줄만 다시 붙이고 stage — 다음 heartbeat/claim 커밋에 실린다.
+function restoreAppendOnlyTails(tails) {
+  for (const { rel, lines } of tails) {
+    try {
+      const abs = join(REPO_ROOT, rel);
+      const cur = existsSync(abs) ? readFileSync(abs, 'utf8') : '';
+      const have = new Set(cur.split('\n'));
+      const missing = lines.filter((l) => !have.has(l));
+      if (!missing.length) continue;
+      mkdirSync(dirname(abs), { recursive: true });
+      appendFileSync(abs, `${cur && !cur.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
+      log('git', `append-only 기록 ${missing.length}줄 보존 · ${rel}`);
+      git(['add', '--', rel]);
+    } catch (e) {
+      log('git', `append-only 되붙이기 실패 · ${rel} · ${lines.length}줄 · ${(e.message || '').split('\n')[0]} · 백업=${RUNNER_STATE_BACKUP_HOME}`);
+    }
   }
 }
 
@@ -1583,7 +1675,16 @@ function safePull() {
   ensureCoreFileModeDisabled();
   // M1-1210-A REQ2: 러너 소유 상태 파일(status/ci/* · status/hubs.json 등) 로컬 modified 를
   //   origin 기준으로 되돌린다. autoRecoverDivergence 전에 돌려야 wrong-state 으로 ahead 가 섞인 사고가 방지됨.
-  try { resetRunnerOwnedDirty(); } catch (e) { log('git', `resetRunnerOwnedDirty 호출 예외: ${e.message.split('\n')[0]}`); }
+  //   M1-1213-V: 덧붙인 jsonl 줄은 들고 있다가 pull 이 어떻게 끝나든(성공·실패·중단) 다시 붙인다.
+  const { appendTails } = resetRunnerOwnedDirty();
+  try {
+    return pullOriginMain();
+  } finally {
+    restoreAppendOnlyTails(appendTails);
+  }
+}
+
+function pullOriginMain() {
   // v6.4: 먼저 자기 기록 분기 자동 복구
   try {
     const recovery = autoRecoverDivergence();
@@ -1852,6 +1953,56 @@ export function claimNoteWithPid(state, note, pid = process.pid) {
 //   deps: now() · runTimeoutMs · busyHubs() → [{hub,id,startedAt}] · pendingClaims() → number
 //         detect() → { changed, newSha, fileSha, target, reason } · preflight(detected) → { ok, stage }
 //         forceTimeout(entry, drain) · apply(drain) · onStatus(drain|null) · log(msg)
+// M2-1217-Q (R0-1217-NA nit 7): preflight 실패가 "일시"인지 — 시간 초과/신호로 끝남(status=? · spawnSync status null)
+//   또는 네트워크 오류 문구. 진짜 실패(node --check 문법 오류 · 셀프테스트 exit 1)는 false.
+const TRANSIENT_PREFLIGHT_RE = /\b(ETIMEDOUT|ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b|Could not resolve host|socket hang up|timed out/i;
+export function isTransientPreflightFailure(pre) {
+  if (!pre || pre.ok) return false;
+  const last = (pre.log || []).slice(-1)[0] || '';
+  if (/→ status=\?/.test(last)) return true;
+  return TRANSIENT_PREFLIGHT_RE.test(`${last}\n${pre.stderr || ''}`);
+}
+
+// M2-1217-Q (R0-1217-NA nit 6): 심링크를 바꾼 뒤 pending 기록이 던지면 심링크를 옛 대상으로 되돌린다.
+//   안 그러면 pending 없이 새 코드로 다시 떠서 "재기동 실패 → 롤백" 안전망이 사라진다.
+//   되돌리기까지 실패하면 pending 을 한 번 더 써 본다 (어느 쪽이든 다음 기동 때 롤백 판정이 가능하게).
+export function selfUpdateSwapAndRecord({ ensureSymlink, writePending, linkPath, nextPath, prevAbs, payload, log = () => {} }) {
+  let s;
+  try {
+    s = ensureSymlink({ linkPath, targetPath: nextPath });
+    log(`심링크 ${s.changed ? '갱신' : '동일'} · ${linkPath} → ${nextPath} · prev=${s.prev || '(none)'}`);
+  } catch (e) {
+    log(`심링크 갱신 예외: ${e.message} · 중단 (재기동 안 함)`);
+    return { tried: true, applied: false, reason: 'symlink-error' };
+  }
+  try {
+    writePending(payload);
+    return { tried: true, applied: true };
+  } catch (e) {
+    const back = s?.prev || prevAbs;
+    log(`pending 기록 예외: ${e.message} · 심링크 되돌림 시도 → ${back}`);
+    if (s?.changed && back) {
+      try {
+        ensureSymlink({ linkPath, targetPath: back });
+        log(`심링크 되돌림 · ${linkPath} → ${back} · 재기동 안 함`);
+        return { tried: true, applied: false, reason: 'pending-write-error', reverted: true, error: e.message };
+      } catch (re) {
+        log(`심링크 되돌림 예외: ${re.message} · pending 재기록 시도`);
+      }
+    } else if (!s?.changed) {
+      return { tried: true, applied: false, reason: 'pending-write-error', reverted: true, error: e.message };
+    }
+    try {
+      writePending(payload);
+      log('pending 재기록 성공 · 재기동 진행');
+      return { tried: true, applied: true, pendingRetried: true };
+    } catch (we) {
+      log(`pending 재기록 예외: ${we.message}`);
+      return { tried: true, applied: false, reason: 'pending-write-error', reverted: false, error: e.message };
+    }
+  }
+}
+
 export function createSelfUpdateDrainer(deps) {
   let drain = null;
   let applied = false;
@@ -1920,6 +2071,11 @@ export function createSelfUpdateDrainer(deps) {
       if (shaKey && shaKey === preflightFailedSha) return { action: 'none', reason: 'preflight-blocked-sha' };
       const pre = deps.preflight ? deps.preflight(d) : { ok: true };
       if (!pre.ok) {
+        // M2-1217-Q (R0-1217-NA nit 7): 일시 실패(시간 초과 · 네트워크)는 sha 를 기억하지 않는다 → 다음 감지 때 다시 시도.
+        if (pre.transient) {
+          deps.log?.(`preflight 일시 실패 · stage=${pre.stage || '?'} · sha=${shaKey || '?'} · 다음 감지 때 다시 시도`);
+          return { action: 'preflight-failed', stage: pre.stage, transient: true };
+        }
         preflightFailedSha = shaKey;
         deps.log?.(`preflight 실패 · stage=${pre.stage || '?'} · sha=${shaKey || '?'} · 같은 sha 는 다시 시도 안 함`);
         return { action: 'preflight-failed', stage: pre.stage };
@@ -6004,6 +6160,10 @@ function selfUpdatePreflightForDrain(cfg, detected) {
     selftests: cfg.self_update_preflight,
   });
   for (const line of pre.log) log('self-update', line);
+  // M2-1217-Q (nit 7): 일시 실패는 blocked event 를 남기지 않고 다음 감지 때 다시 시도.
+  if (!pre.ok && isTransientPreflightFailure(pre)) {
+    return { ok: false, stage: pre.stage, transient: true };
+  }
   if (!pre.ok) {
     try {
       const f = selfUpdateWriteBlocked({
@@ -6034,26 +6194,27 @@ function selfUpdatePreflightForDrain(cfg, detected) {
 function selfUpdateApply(drain) {
   const diff = drain.detected.diff;
   const nextRunnerPath = diff.diskPath;
-  // 심링크 교체.
+  // 심링크 교체 → writePending (M2-1217-Q nit 6: pending 실패면 심링크 되돌림).
   const binDirAbs = selfUpdateBinDir(RUNNER_HOME);
   const linkPath = join(binDirAbs, SELF_UPDATE_RUNNER_SYMLINK);
   const prevAbs = SELF_SCRIPT_ABS;
-  try {
-    const s = selfUpdateEnsureSymlink({ linkPath, targetPath: nextRunnerPath });
-    log('self-update', `심링크 ${s.changed ? '갱신' : '동일'} · ${linkPath} → ${nextRunnerPath} · prev=${s.prev || '(none)'}`);
-  } catch (e) {
-    log('self-update', `심링크 갱신 예외: ${e.message} · 중단 (재기동 안 함)`);
-    return { tried: true, applied: false, reason: 'symlink-error' };
-  }
-  // writePending → exit → launchd 재기동.
-  selfUpdateWritePending(RUNNER_HOME, {
-    prev_abs: prevAbs,
-    next_abs: nextRunnerPath,
-    origin_sha: diff.originSha,
-    origin_target: diff.originTargetName,
-    recorded_at: new Date().toISOString(),
-    boot_count: 0,
+  const r = selfUpdateSwapAndRecord({
+    ensureSymlink: selfUpdateEnsureSymlink,
+    writePending: (payload) => selfUpdateWritePending(RUNNER_HOME, payload),
+    linkPath,
+    nextPath: nextRunnerPath,
+    prevAbs,
+    payload: {
+      prev_abs: prevAbs,
+      next_abs: nextRunnerPath,
+      origin_sha: diff.originSha,
+      origin_target: diff.originTargetName,
+      recorded_at: new Date().toISOString(),
+      boot_count: 0,
+    },
+    log: (m) => log('self-update', m),
   });
+  if (!r.applied) return r;
   log('self-update', `pending 기록 · prev=${basename(prevAbs)} next=${basename(nextRunnerPath)} · 2 초 뒤 exit(0)`);
   // 깔끔한 종료 — releaseLock 은 loop finally 에서 처리하지만 tick 밖이므로 수동으로.
   try { releaseLock(); } catch { /* noop */ }
@@ -9803,6 +9964,292 @@ process.stdin.resume();
     } finally {
       try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
     }
+  })();
+
+} else if (SELFTEST_M1213V_APPEND_KEEP && process.env.HUB_RUNNER_M1213V_INNER === '1') {
+  // 안쪽 프로세스: 임시 relay 안의 러너 사본 — 실제 safePull() · pushHeartbeatIfDue() 를 그대로 부른다.
+  safePull();
+  if (process.env.HUB_RUNNER_M1213V_STEP === 'push') pushHeartbeatIfDue();
+  process.exit(0);
+
+} else if (SELFTEST_M1213V_APPEND_KEEP) {
+  // M1-1213-V 셀프테스트: 로컬 append → safePull → 줄이 그대로 → 다음 heartbeat 커밋으로 origin 도착.
+  //   HOME · relay · origin 전부 임시 폴더. 실 relay · 실 ~/.hub-runner · 네트워크 무접촉.
+  (() => {
+    const tmpBase = realpathSync(mkdtempSync(join(tmpdir(), 'selftest-m1213v-')));
+    const fails = [];
+    const check = (ok, what) => { console.log(`[selftest-m1213v-append-keep] ${ok ? 'ok' : 'NG'} · ${what}`); if (!ok) fails.push(what); };
+    try {
+      const home = join(tmpBase, 'home');
+      const originDir = join(tmpBase, 'origin');
+      const local = join(tmpBase, 'local');
+      const other = join(tmpBase, 'other');
+      mkdirSync(home, { recursive: true });
+      const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+      for (const r of ['AUTHOR', 'COMMITTER']) { env[`GIT_${r}_NAME`] = 'test'; env[`GIT_${r}_EMAIL`] = 'test@test'; }
+      const G = (cwd, ...a) => execFileSync('git', a, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+      const CI = 'status/ci/2026-12-13.jsonl';
+      const NEWDAY = 'status/ci/2026-12-14.jsonl';
+      const PIPE = 'status/pipeline/T-1.jsonl';
+      const STALE = 'status/ci/rewritten.jsonl';
+      const L = (id) => `{"id":${id}}\n`;
+      const put = (root, rel, text) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
+      const get = (rel) => (existsSync(join(local, rel)) ? readFileSync(join(local, rel), 'utf8') : '');
+      const onOrigin = (rel) => { try { return G(originDir, 'show', `main:${rel}`); } catch { return ''; } };
+      const times = (text, id) => text.split('\n').filter((l) => l === L(id).trim()).length;
+      const all = (text, ids) => ids.every((id) => times(text, id) === 1);
+      const run = (step) => {
+        const r = spawnSync(process.execPath, [join(local, 'scripts', 'hub-runner-test.mjs'), '--selftest-m1213v-append-keep'],
+          { cwd: local, env: { ...env, HUB_RUNNER_M1213V_INNER: '1', HUB_RUNNER_M1213V_STEP: step }, timeout: 60_000 });
+        const out = `${r.stdout || ''}${r.stderr || ''}`;
+        for (const line of out.split('\n').filter((l) => /runner-owned|append-only|실패|예외|복구/.test(l))) console.log(`    ${line.replaceAll(tmpBase, '<tmp>')}`);
+        if (r.status !== 0) throw new Error(`안쪽 러너 종료 코드 ${r.status} · ${out.slice(-400)}`);
+      };
+      const remote = (rel, text) => { G(other, 'pull', '-q', 'origin', 'main'); put(other, rel, text); G(other, 'add', '.'); G(other, 'commit', '-qm', `remote ${rel}`); G(other, 'push', '-q', 'origin', 'HEAD:main'); };
+
+      mkdirSync(originDir, { recursive: true });
+      G(originDir, 'init', '-q', '--bare', '--initial-branch=main');
+      G(tmpBase, 'clone', '-q', originDir, local);
+      G(local, 'checkout', '-q', '-B', 'main');
+      cpSync(join(HERE, 'lib'), join(local, 'scripts', 'lib'), { recursive: true });
+      copyFileSync(SELF_SCRIPT_ABS, join(local, 'scripts', 'hub-runner-test.mjs'));
+      put(local, CI, L(1)); put(local, PIPE, L(1)); put(local, STALE, L(1)); put(local, 'status/hubs.json', '{"v":0}\n');
+      G(local, 'add', '.'); G(local, 'commit', '-qm', 'init'); G(local, 'push', '-q', 'origin', 'HEAD:main');
+      G(tmpBase, 'clone', '-q', originDir, other);
+
+      // ① 2줄 append(1줄은 heartbeat 처럼 stage 된 상태) + 다른 파일은 덮어쓰기 + origin 은 앞서 있음.
+      appendFileSync(join(local, CI), L(2)); G(local, 'add', 'status/ci'); appendFileSync(join(local, CI), L(3));
+      appendFileSync(join(local, PIPE), L(2));
+      put(local, NEWDAY, L(10)); G(local, 'add', NEWDAY); // 자정 뒤 첫 줄 = HEAD 에 없는 새 파일
+      put(local, STALE, L(99)); put(local, 'status/hubs.json', '{"v":2}\n');
+      remote('queue/m1/x.md', 'x\n');
+      remote(CI, L(1) + L(50)); // 같은 파일에 origin 쪽 줄도 늘어난 경우
+      remote('status/hubs.json', '{"v":1}\n');
+      run('pull');
+      check(existsSync(join(local, 'queue/m1/x.md')), '① pull 이 실제로 됨 (origin 새 파일 도착)');
+      check(all(get(CI), [1, 2, 3, 50]), '① ci 2줄 보존 + origin 줄 합쳐짐 · 중복 없음');
+      check(all(get(PIPE), [1, 2]), '① pipeline 1줄 보존');
+      check(all(get(NEWDAY), [10]), '① 새 날짜 파일 보존');
+      check(get('status/hubs.json') === '{"v":1}\n', '① hubs.json 은 종전대로 origin 값');
+      check(get(STALE) === L(1), '① 덮어쓴 jsonl(append 아님)은 종전대로 되돌림');
+
+      // ② 되풀이해도 그대로 · origin 이 또 움직여도 pull 이 막히지 않는다.
+      remote('queue/m1/y.md', 'y\n');
+      run('pull'); run('pull');
+      check(existsSync(join(local, 'queue/m1/y.md')) && all(get(CI), [1, 2, 3, 50]), '② pull 2회 더 · 줄 유지 · 중복 없음');
+
+      // ③ 다음 heartbeat 가 커밋 + push.
+      run('push');
+      check(all(onOrigin(CI), [1, 2, 3, 50]) && all(onOrigin(NEWDAY), [10]), '③ heartbeat 커밋으로 origin 도착 (ci)');
+      check(all(onOrigin(PIPE), [1, 2]), '③ heartbeat 커밋으로 origin 도착 (pipeline)');
+      check(G(local, 'status', '--porcelain') === '' && G(local, 'rev-parse', 'HEAD') === G(originDir, 'rev-parse', 'main'), '③ 로컬 깨끗 · ahead 0');
+
+      // ④ push 못 한 러너 커밋에 실린 줄 — autoRecoverDivergence 의 reset --hard 를 거쳐도 남는다.
+      appendFileSync(join(local, CI), L(4)); G(local, 'add', CI); G(local, 'commit', '-qm', 'claim: push 실패로 남은 커밋');
+      appendFileSync(join(local, CI), L(5));
+      remote('queue/m1/z.md', 'z\n');
+      run('push');
+      check(existsSync(join(local, 'queue/m1/z.md')) && all(onOrigin(CI), [1, 2, 3, 4, 5, 50]), '④ 안 밀린 커밋의 줄까지 origin 도착');
+
+      if (fails.length) throw new Error(`${fails.length}건 · ${fails.join(' / ')}`);
+      console.log('[selftest-m1213v-append-keep] OK · append 줄이 safePull 뒤에도 남고 heartbeat 커밋으로 올라감');
+      process.exitCode = 0;
+    } catch (e) {
+      console.error(`[selftest-m1213v-append-keep] FAIL · ${e.message}`);
+      process.exitCode = 1;
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+    process.exit(process.exitCode);
+  })();
+
+} else if (SELFTEST_M1213X_OUTAGE && process.env.HUB_RUNNER_M1213X_INNER) {
+  // 안쪽 프로세스: 끊김 → 복귀를 한 프로세스에서 돌린다(연속 실패 횟수는 메모리에만 있다).
+  //   시계만 tick 마다 2분씩 밀고, safePull · pushHeartbeatIfDue · 리포트 수거 · claim 은 실제 함수 그대로.
+  (async () => {
+    const { ticks, jobs, pause, diverge, originDir } = JSON.parse(process.env.HUB_RUNNER_M1213X_INNER);
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    Date.now = () => realNow() + skew;
+    const ci = join(REPO_ROOT, 'status', 'ci', '2026-12-13.jsonl');
+    let n = 1;
+    const tickOnce = () => {
+      skew += 2 * 60_000 + 1000;
+      mkdirSync(dirname(ci), { recursive: true }); // 파일을 지운 칸에서는 빈 폴더도 사라진다
+      appendFileSync(ci, `{"id":${++n}}\n`);
+      git(['add', 'status/ci']);
+      const pulled = safePull();
+      pushHeartbeatIfDue();
+      return pulled;
+    };
+    git(['remote', 'set-url', 'origin', `${originDir}-unreachable`]);
+    for (let i = 1; i <= ticks; i++) {
+      tickOnce();
+      const id = jobs[i];
+      if (id) {
+        const iso = isolatedReportPath('m1', id);
+        mkdirSync(dirname(iso), { recursive: true });
+        writeFileSync(iso, `${id} · 끝\n\n쉬운 말 결론\n`);
+        collectIsolatedReport('m1', id, null);
+        await runClaim({ id, state: 'done', hub: 'm1', note: 'selftest' });
+      }
+      if (pause === i) writeRunnerPauseFile({ resetsText: 'selftest', resetsAt: null });
+      // M1-1213-AC: 끊긴 사이 우리 쪽도 같은 파일을 고치거나 지운다(일시정지는 실제 함수로).
+      if (diverge && i === 1) {
+        const { rel, ours, text, mixed } = diverge;
+        if (rel === 'status/runner-pause.json') {
+          if (ours === 'delete') clearRunnerPauseFile('selftest');
+          else writeRunnerPauseFile({ resetsText: 'ours', resetsAt: null });
+        } else {
+          if (ours === 'delete') git(['rm', '-q', '-f', '--', rel]);
+          else { writeFileSync(join(REPO_ROOT, rel), text); git(['add', '--', rel]); }
+          git(['commit', '-m', 'selftest ours', '--', rel]);
+        }
+        if (mixed) { // 허브 리포트 커밋이 섞이면 reset --hard 대신 merge 길로 간다.
+          mkdirSync(join(REPO_ROOT, 'm1'), { recursive: true });
+          writeFileSync(join(REPO_ROOT, 'm1', 'mixed-report.md'), 'mixed\n');
+          git(['add', 'm1/mixed-report.md']);
+          git(['commit', '-m', 'selftest report', '--', 'm1/mixed-report.md']);
+        }
+      }
+    }
+    git(['remote', 'set-url', 'origin', originDir]);
+    const after = [];
+    for (let i = 0; i < 3; i++) {
+      const pulled = tickOnce();
+      git(['fetch', 'origin', 'main']);
+      after.push({ pulled, behind: Number(git(['rev-list', '--count', 'HEAD..origin/main'])), ahead: Number(git(['rev-list', '--count', 'origin/main..HEAD'])) });
+    }
+    console.log(`RESULT ${JSON.stringify({ after, lastLine: n, dirty: git(['status', '--porcelain']) })}`);
+    process.exit(0); // 예약된 claim 재시도 타이머는 버린다 — 재시도 없이도 풀려야 한다.
+  })().catch((e) => { console.error(e.stack); process.exit(1); });
+
+} else if (SELFTEST_M1213X_OUTAGE) {
+  // M1-1213-X 셀프테스트: 인터넷 끊김 → 복귀 뒤 첫 tick 에 pull · CI 기록 push 가 스스로 풀리는지.
+  //   HOME · relay · origin 전부 임시 폴더. 실 relay · 실 ~/.hub-runner · 네트워크 무접촉.
+  (() => {
+    const tmpBase = realpathSync(mkdtempSync(join(tmpdir(), 'selftest-m1213x-')));
+    const T = '[selftest-m1213x-outage]';
+    const full = argv.includes('--full'); // ②③ 은 느려서 self-update 사전 점검(60초 제한)에서는 뺀다.
+    const fails = [];
+    const CI = 'status/ci/2026-12-13.jsonl';
+    const ALERT = 'status/alerts/state-push-stuck.jsonl';
+    const PAUSE = 'status/runner-pause.json';
+    const runCase = (name, { ticks, remoteCommits = 2, jobs = {}, pause = 0, diverge = null }) => {
+      const root = join(tmpBase, name.replace(/\s/g, '-'));
+      const home = join(root, 'home');
+      const originDir = join(root, 'origin');
+      const local = join(root, 'local');
+      const other = join(root, 'other');
+      mkdirSync(home, { recursive: true });
+      const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', RELAY_INBOX: '' };
+      for (const r of ['AUTHOR', 'COMMITTER']) { env[`GIT_${r}_NAME`] = 'test'; env[`GIT_${r}_EMAIL`] = 'test@test'; }
+      const G = (cwd, ...a) => execFileSync('git', a, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+      const put = (base, rel, text) => { mkdirSync(dirname(join(base, rel)), { recursive: true }); writeFileSync(join(base, rel), text); };
+      const onOrigin = (rel) => { try { return G(originDir, 'show', `main:${rel}`); } catch { return ''; } };
+      G(root, 'init', '-q', '--bare', '--initial-branch=main', originDir);
+      G(root, 'clone', '-q', originDir, local);
+      G(local, 'checkout', '-q', '-B', 'main');
+      cpSync(join(HERE, 'lib'), join(local, 'scripts', 'lib'), { recursive: true });
+      for (const f of ['claim.mjs', 'build-hubs.mjs']) copyFileSync(join(HERE, f), join(local, 'scripts', f));
+      copyFileSync(SELF_SCRIPT_ABS, join(local, 'scripts', 'hub-runner-test.mjs'));
+      put(local, CI, '{"id":1}\n');
+      put(local, 'status/hubs.json', '{}\n');
+      if (diverge) put(local, diverge.rel, diverge.base);
+      const ids = Object.values(jobs);
+      for (const id of ids) put(local, `status/claims/${id}.json`, `${JSON.stringify({ id, hub: 'm1', state: 'started', at: ts() })}\n`);
+      G(local, 'add', '.'); G(local, 'commit', '-qm', 'init'); G(local, 'push', '-q', 'origin', 'HEAD:main');
+      // 끊긴 동안 다른 기기가 origin 에 올린 커밋 — 러너는 복귀한 뒤에야 본다.
+      G(root, 'clone', '-q', originDir, other);
+      for (let i = 1; i <= remoteCommits; i++) { put(other, `queue/m1/r${i}.md`, `${i}\n`); G(other, 'add', '.'); G(other, 'commit', '-qm', `remote ${i}`); }
+      if (diverge) {
+        const drop = () => { G(other, 'rm', '-q', '--', diverge.rel); G(other, 'commit', '-qm', 'theirs delete'); };
+        if (diverge.theirs === 'delete' || diverge.theirs === 'delete-then-edit') drop();
+        if (diverge.theirs !== 'delete') { put(other, diverge.rel, diverge.theirsText); G(other, 'add', '.'); G(other, 'commit', '-qm', 'theirs edit'); }
+      }
+      G(other, 'push', '-q', 'origin', 'HEAD:main');
+
+      const r = spawnSync(process.execPath, [join(local, 'scripts', 'hub-runner-test.mjs'), '--selftest-m1213x-outage'],
+        { cwd: local, env: { ...env, HUB_RUNNER_M1213X_INNER: JSON.stringify({ ticks, jobs, pause, diverge, originDir }) }, timeout: 50_000, maxBuffer: 64 * 1024 * 1024 });
+      const out = `${r.stdout || ''}${r.stderr || ''}`;
+      const line = out.split('\n').find((l) => l.startsWith('RESULT '));
+      if (r.status !== 0 || !line) throw new Error(`${name} · 안쪽 러너 종료 코드 ${r.status} · ${out.slice(-600)}`);
+      const { after, lastLine, dirty } = JSON.parse(line.slice(7));
+      const ciIds = onOrigin(CI).split('\n').filter(Boolean).map((l) => JSON.parse(l).id);
+      const bad = [];
+      const want = (ok, what) => { if (!ok) bad.push(what); };
+      want(after[0].pulled && after[0].behind === 0 && after[0].ahead === 0, `복귀 첫 tick 에 안 풀림 ${JSON.stringify(after)}`);
+      want(after.every((a) => a.pulled && a.behind === 0), '복귀 뒤 pull 이 다시 막힘');
+      want(existsSync(join(local, `queue/m1/r${remoteCommits}.md`)), 'origin 새 파일 미도착');
+      const mine = ciIds.filter((id) => typeof id === 'number'); // 다른 기기 줄은 글자 id
+      // CI 파일 자체를 한쪽이 지운 칸은 지우기 전 줄(1 · 2)을 따지지 않는다.
+      const from = diverge?.rel === CI && [diverge.ours, diverge.theirs].includes('delete') ? 3 : 1;
+      const missing = Array.from({ length: lastLine - from + 1 }, (_, i) => i + from).filter((id) => !mine.includes(id));
+      want(!missing.length && new Set(mine).size === mine.length, `CI 줄 ${mine.length}/${lastLine} · 빠짐 ${missing}`);
+      if (ticks >= 10) want(onOrigin(ALERT).includes('state-push-stuck'), '막힘 경보 줄이 origin 에 없음');
+      let result = '';
+      if (diverge) {
+        const end = onOrigin(diverge.rel);
+        const kept = [['우리', diverge.oursMark], ['저쪽', diverge.theirsMark]].filter(([, m]) => end.includes(m)).map(([w]) => w);
+        result = ` · 최종 = ${end ? `${kept.join('+') || '처음 내용'} 남음` : '지워짐'}`;
+        if (diverge.rel === PAUSE) want(diverge.ours === 'delete' ? !end : end.includes('ours'), '일시정지는 우리 쪽이 이겨야 함');
+      }
+      for (const id of ids) {
+        want(onOrigin(`m1/${id}-report.md`).startsWith(id), `${id} 리포트 미도착`);
+        want(/"state": "done"/.test(onOrigin(`status/claims/${id}.json`)), `${id} claim done 미도착`);
+      }
+      if (pause) want(onOrigin(PAUSE).includes('usage-limit') && existsSync(join(local, PAUSE)), '일시정지 기록 사라짐');
+      want(dirty === '', `로컬 안 깨끗함 ${dirty.slice(0, 200)}`);
+      console.log(`${T} ${bad.length ? 'NG' : 'ok'} · ${name} · 첫 tick ${JSON.stringify(after[0])} · CI ${mine.length}/${lastLine}${result}${bad.length ? ` · ${bad.join(' / ')}` : ''}`);
+      if (bad.length) {
+        fails.push(name);
+        for (const l of [...new Set(out.split('\n').filter((x) => /blocked|복구 중단|침범/.test(x)).map((x) => x.replace(/^\[[^\]]*\] ?/, '')))].slice(0, 5)) console.log(`    ${l}`);
+      }
+    };
+    try {
+      runCase('① 끊김 20분', { ticks: 12 });
+      if (full) {
+        runCase('② 끊김 2시간', { ticks: 60 });
+        runCase('③ origin 100커밋 앞섬', { ticks: 12, remoteCommits: 100 });
+      }
+      const jobs = { 3: 'M1-9901-A', 12: 'M1-9901-B' };
+      if (full) {
+        runCase('④ 끊긴 동안 일감 2개 끝냄', { ticks: 14, jobs });
+        runCase('⑤ 끊긴 동안 사용량 한도 일시정지', { ticks: 12, pause: 4 });
+      } else {
+        runCase('④⑤ 일감 2개 끝냄 + 일시정지', { ticks: 14, jobs, pause: 4 });
+      }
+      // M1-1213-AC: 같은 상태 파일을 두 기기가 다르게 바꾼 뒤 복귀. 사전 점검은 실제로 막혔던 두 칸, --full 은 전체 표.
+      const P = (who) => `${JSON.stringify({ reason: 'usage-limit', resets_at: null, resets_text: who, since: who }, null, 2)}\n`;
+      const divergeCase = (label, rel, ours, theirs, mixed = false) => {
+        const body = (who) => (rel === PAUSE ? P(who) : rel.endsWith('.jsonl') ? `{"id":1}\n${who === 'base' ? '' : `{"id":"${who}"}\n`}` : `{"v":"${who}"}\n`);
+        const mark = (who) => (rel === CI && who === 'ours' ? '"id":2' : `"${who}"`);
+        const text = rel === CI ? `{"id":1}\n{"id":2}\n` : body('ours');
+        runCase(`${label} · 우리 ${ours} · 저쪽 ${theirs}${mixed ? ' · 리포트 섞임' : ''}`, { ticks: 2, diverge: { rel, ours, theirs, mixed, base: body('base'), text, theirsText: body('theirs'), oursMark: mark('ours'), theirsMark: mark('theirs') } });
+      };
+      divergeCase('일시정지', PAUSE, 'delete', 'delete-then-edit');
+      divergeCase('일시정지', PAUSE, 'delete', 'edit');
+      if (full) {
+        const files = [['일시정지', PAUSE], ['hubs.json', 'status/hubs.json'], ['CI 기록', CI], ['pipeline 기록', 'status/pipeline/2026-12-13.jsonl'], ['경보', ALERT]];
+        for (const [label, rel] of files) {
+          for (const [ours, theirs] of [['edit', 'edit'], ['delete', 'edit'], ['edit', 'delete']]) {
+            for (const mixed of [false, true]) {
+              if (rel === PAUSE && ours === 'delete' && !mixed) continue; // 위에서 돌림
+              divergeCase(label, rel, ours, theirs, mixed);
+            }
+          }
+        }
+      }
+      if (fails.length) throw new Error(`${fails.length}건 · ${fails.join(' / ')}`);
+      console.log(`${T} OK · 끊김 20분 ·${full ? ' 2시간 · 100커밋 ·' : ''} 일감 2개 · 일시정지 · 두 기기가 같은 상태 파일을 다르게 바꿈 모두 복귀 첫 tick 에 풀림`);
+      process.exitCode = 0;
+    } catch (e) {
+      console.error(`${T} FAIL · ${e.message}`);
+      process.exitCode = 1;
+    } finally {
+      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* noop */ }
+    }
+    process.exit(process.exitCode);
   })();
 
 } else if (SELFTEST_M1212I_DEVICE) {
