@@ -331,13 +331,17 @@ function installShellFitWatcher() {
   const apply = () => {
     const container = document.querySelector('.frames');
     if (!container) return;
-    const avail = Math.max(300, container.getBoundingClientRect().width);
-    let want = 0;
+    const avail = Math.max(300, container.clientWidth);
     const ids = state.appIds.length > 0 ? state.appIds : Object.keys(state.frame);
-    for (const id of ids) want += (state.frame[id]?.w ?? 640);
-    want += Math.max(0, ids.length - 1) * 12;
-    const fit = want > avail ? Math.max(0.3, avail / want) : 1.0;
-    if (Math.abs(state.shellFit - fit) > 0.01) {
+    // M3-1217-G: 프레임 겉(CSS 최소 폭 · 테두리)까지 셈에 넣는다 (sidebar.js framesFit) — 사이드바로 좁아진 1024 에서 넘치지 않게.
+    const frames = ids.map((id) => {
+      const sec = frameRefs[id]?.section, cs = sec ? getComputedStyle(sec) : null;
+      const px = (v) => parseFloat(v) || 0;
+      return { w: state.frame[id]?.w ?? 640, min: cs ? px(cs.minWidth) : 300, edge: cs && cs.boxSizing !== 'border-box' ? px(cs.borderLeftWidth) + px(cs.borderRightWidth) : 2 };
+    });
+    const gap = parseFloat(getComputedStyle(container).columnGap) || 12;
+    const fit = framesFit(frames, avail, gap);
+    if (Math.abs(state.shellFit - fit) > 0.005) {
       state.shellFit = fit;
       for (const app of selectedApps()) applyFrameSize(app.id);
       // M0-1206-D §6-④: shellFit 가 바뀌면 stage scale 이 달라지므로 [컴포넌트 보기]
@@ -1712,7 +1716,6 @@ function ensureShell() {
     hint: mk('hint'),
     map: mk('map'),
     frames: mk('frames'),
-    bubblePanel: mk('bubble-panel'), // M3-1212-E: 말풍선 달기 칸 (화면들 오른쪽)
     steps: mk('steps'),
     undo: mk('undo'),
     cards: mk('cards'), // R066: 미매핑 카드 스택 (position:fixed 우하단)
@@ -1720,15 +1723,21 @@ function ensureShell() {
     scenarioMatch: mk('scenario-match'), // R-γ2
     bubbleCards: mk('bubble-cards'),    // M0-1207-G: 말풍선 카드 목록
     lightbox: mk('lightbox'),           // M0-1207-G: 썸네일 크게 보기
+    sidebar: mk('sidebar'),             // M3-1217-B: 왼쪽 사이드바 (sidebar.js) — 밀어내기
+    bubblePopover: mk('bubble-popover'), // M3-1217-I: 떠 있는 말풍선 팝업 (flow.js renderBubblePopover)
   };
+  // M3-1217-B: [사이드바 | 본문] 두 칸. 본문 안 순서는 예전 그대로.
+  root.classList.add('sim-layout');
   root.replaceChildren(
+    shellSlots.sidebar,
+    h('div', { class: 'sim-main', 'data-testid-sim-main': '1' }, [
     shellSlots.armed,
     shellSlots.header,
     shellSlots.propBanner,
     shellSlots.endSuggest,
     shellSlots.hint,
     shellSlots.map,
-    h('div', { class: 'stage-row' }, [shellSlots.frames, shellSlots.bubblePanel]),
+    h('div', { class: 'stage-row' }, [shellSlots.frames]), // M3-1217-I: 말풍선 칸은 떠 있는 팝업(bubblePopover)으로 — 화면을 밀지 않는다
     shellSlots.bubbleCards,
     shellSlots.steps,
     shellSlots.undo,
@@ -1736,6 +1745,8 @@ function ensureShell() {
     shellSlots.switchDialog,
     shellSlots.scenarioMatch,
     shellSlots.lightbox,
+    ]),
+    shellSlots.bubblePopover,
   );
   return shellSlots;
 }
@@ -1842,7 +1853,7 @@ function render() {
   ]));
 
   slots.hint.replaceChildren(h('div', { class: 'hint' },
-    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 기록 버리고 처음부터 · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
+    '클릭 = 실제 조작 · Shift + 클릭 = 말풍선 대상 선택 · Shift + 드래그 = 영역 선택 · [화면 전체] = 화면 단위 · 단계 사이 ＋ (Shift + 클릭) = 새 단계 · Esc = 선택 해제 · [버리기] = 이번 기록 지우고 처음부터 (승인·실패 저장 뒤엔 [새 길 시작] = 앱 화면만 처음으로 · 승인한 길과 보낸 말풍선은 남음) · 단축키: ⌘O 보내기(Enter) · ⌘A 승인(Enter) · C 말풍선 입력칸 포커스 · ⌘Enter 말풍선 달기 · 프레임 오른쪽 아래 손잡이 = 크기 조절 · 기기 프리셋으로 해상도 변경'));
 
   // M0-1130-AH G4 · M0-1130-AI · M0-1201-B: 제안 전환 띠 — propVer > 0 일 때만.
   //   띠는 제안 id 를 그대로 보여 준다 ("제안 P-1130-1718 보는 중 · 지금 코드와 다른 단계 n개").
@@ -1881,7 +1892,8 @@ function render() {
   attachCrossLaneScrollListeners();
 
   renderFramesInto(slots.frames);
-  renderBubblePanel(slots.bubblePanel);
+  renderBubblePopover(slots.bubblePopover);
+  renderSidebarInto(slots.sidebar);
 
   // V-1: "단계 기록" 영역 제거. steps 슬롯은 지도 노드 💬 아이콘으로 열리는 말풍선 사이드 패널 자리.
   if (state.bubbleSidePanelStep != null) {
@@ -1895,7 +1907,7 @@ function render() {
 
   // M0-1207-G: 말풍선 카드 목록 (frames 아래).
   const bubbleCardEl = state.bubblesVisible
-    ? renderBubbleCardSection(bubbles)
+    ? renderBubbleListFold(bubbles) // M3-1217-I: 접히는 "▸ 말풍선 N개" 줄
     : null;
   if (bubbleCardEl) {
     slots.bubbleCards.replaceChildren(bubbleCardEl);

@@ -21,6 +21,8 @@ const {
   computeRunnerVersion,
   claimNoteWithPid,
   selfUpdateDrainFields,
+  isTransientPreflightFailure,
+  selfUpdateSwapAndRecord,
 } = await import('../hub-runner-v8.11.mjs');
 
 const MIN = 60_000;
@@ -333,6 +335,110 @@ test('배선(동작): 러너 셀프테스트 --selftest-selfupdate-drain-gate (�
   });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /OK · 비우는 중 pickNext 앞에서 건너뜀 · apply 예외면 집기 재개/);
+});
+
+
+// ── M2-1217-Q (R0-1217-NA nit 5 · 6 · 7) ─────────────────────────────────────
+test('nit 5: preflight 셀프테스트 목록에 drain-gate · busy-wait · m1213v-append-keep 이 모두 있다', () => {
+  const src = fs.readFileSync(RUNNER, 'utf8');
+  const a = src.indexOf('const DEFAULT_SELF_UPDATE_PREFLIGHT = [');
+  const b = src.indexOf('];', a);
+  const list = src.slice(a, b);
+  for (const f of ['--selftest-selfupdate-drain-gate', '--selftest-selfupdate-busy-wait', '--selftest-m1213v-append-keep']) {
+    assert.ok(list.includes(`'${f}'`), `${f} 가 preflight 목록에 없음`);
+  }
+  assert.match(src, /const RUNNER_VERSION_BASE = 'v8\.11\.14';/);
+});
+
+test('nit 7: 일시 실패(시간 초과 · 네트워크)는 sha 를 기억하지 않고 다음 감지 때 다시 preflight', () => {
+  assert.equal(isTransientPreflightFailure({ ok: false, stage: 'selftest:x', log: ['selftest x → status=? '] }), true);
+  assert.equal(isTransientPreflightFailure({ ok: false, stage: 'selftest:x', log: ['selftest x → status=1 '], stderr: 'fatal: unable to access: Could not resolve host: github.com' }), true);
+  assert.equal(isTransientPreflightFailure({ ok: false, stage: 'selftest:x', log: ['selftest x → status=1 FAIL · 줄 없음'], stderr: 'AssertionError' }), false);
+  assert.equal(isTransientPreflightFailure({ ok: false, stage: 'node-check', log: ['node --check a.mjs → status=1'], stderr: 'SyntaxError' }), false);
+  assert.equal(isTransientPreflightFailure({ ok: true, log: [] }), false);
+
+  let runs = 0;
+  let transient = true;
+  const d = createSelfUpdateDrainer({
+    now: () => 0,
+    runTimeoutMs: RUN_TIMEOUT_MS,
+    busyHubs: () => [],
+    pendingClaims: () => 0,
+    detect: () => ({ changed: true, newSha: '1111111', fileSha: 'aaaaaaaaaaaa' }),
+    preflight: () => { runs++; return transient ? { ok: false, stage: 'selftest:x', transient: true } : { ok: true }; },
+    forceTimeout: () => {},
+    apply: () => ({ applied: true }),
+  });
+  assert.deepEqual(d.poll(), { action: 'preflight-failed', stage: 'selftest:x', transient: true });
+  assert.equal(d.poll().action, 'preflight-failed', '같은 sha 라도 일시 실패면 다시 preflight');
+  assert.equal(runs, 2);
+  transient = false;
+  assert.equal(d.poll().action, 'apply', '네트워크 돌아오면 같은 sha 로 진행');
+  assert.equal(runs, 3);
+});
+
+test('nit 6: 심링크 바꾼 뒤 pending 기록이 던지면 심링크를 옛 대상으로 되돌리고 재기동 안 함', () => {
+  const dir = fs.mkdtempSync(path.join(TMP_HOME, 'swap-'));
+  const link = path.join(dir, 'hub-runner.mjs');
+  const oldT = path.join(dir, 'old.mjs');
+  const newT = path.join(dir, 'new.mjs');
+  fs.writeFileSync(oldT, '');
+  fs.writeFileSync(newT, '');
+  fs.symlinkSync(oldT, link);
+  const ensureSymlink = ({ linkPath, targetPath }) => {
+    const prev = fs.readlinkSync(linkPath);
+    if (prev === targetPath) return { changed: false, prev };
+    fs.rmSync(linkPath);
+    fs.symlinkSync(targetPath, linkPath);
+    return { changed: true, prev };
+  };
+  const base = { ensureSymlink, linkPath: link, nextPath: newT, prevAbs: oldT, payload: { x: 1 } };
+
+  // (a) pending 실패 → 되돌림
+  let r = selfUpdateSwapAndRecord({ ...base, writePending: () => { throw new Error('EACCES'); } });
+  assert.equal(r.applied, false);
+  assert.equal(r.reason, 'pending-write-error');
+  assert.equal(r.reverted, true);
+  assert.equal(fs.readlinkSync(link), oldT, '심링크가 옛 대상으로 돌아와야 함');
+
+  // (b) 정상 → 새 대상 + pending 1회
+  let writes = 0;
+  r = selfUpdateSwapAndRecord({ ...base, writePending: () => { writes++; } });
+  assert.equal(r.applied, true);
+  assert.equal(writes, 1);
+  assert.equal(fs.readlinkSync(link), newT);
+
+  // (c) 되돌리기도 실패 → pending 재기록 성공이면 재기동 진행 (다음 기동 롤백 안전망 유지)
+  fs.rmSync(link); fs.symlinkSync(oldT, link);
+  let n = 0;
+  let calls = 0;
+  r = selfUpdateSwapAndRecord({
+    ...base,
+    ensureSymlink: (a) => { calls++; if (calls === 2) throw new Error('EPERM revert'); return ensureSymlink(a); },
+    writePending: () => { n++; if (n === 1) throw new Error('EIO once'); },
+  });
+  assert.equal(r.applied, true);
+  assert.equal(r.pendingRetried, true);
+  assert.equal(n, 2);
+
+  // (d) 심링크 교체 자체 실패 → symlink-error (pending 안 씀)
+  let pw = 0;
+  r = selfUpdateSwapAndRecord({ ...base, ensureSymlink: () => { throw new Error('ENOENT'); }, writePending: () => { pw++; } });
+  assert.equal(r.reason, 'symlink-error');
+  assert.equal(pw, 0);
+});
+
+test('nit 6 배선: selfUpdateApply 가 selfUpdateSwapAndRecord 를 쓰고 · preflight 일시 실패는 blocked event 없이 돌아간다', () => {
+  const src = fs.readFileSync(RUNNER, 'utf8');
+  const a = src.indexOf('function selfUpdateApply(drain) {');
+  const body = src.slice(a, src.indexOf('\n}\n', a));
+  assert.ok(body.includes('selfUpdateSwapAndRecord({'), 'selfUpdateApply → selfUpdateSwapAndRecord');
+  assert.ok(body.includes('if (!r.applied) return r;'));
+  const p = src.indexOf('function selfUpdatePreflightForDrain(');
+  const pbody = src.slice(p, src.indexOf('\n}\n', p));
+  const t = pbody.indexOf('isTransientPreflightFailure(pre)');
+  const w = pbody.indexOf('selfUpdateWriteBlocked(');
+  assert.ok(t > 0 && w > t, '일시 실패 판정이 blocked event 쓰기보다 앞');
 });
 
 test.after(() => { try { fs.rmSync(TMP_HOME, { recursive: true, force: true }); } catch { /* noop */ } });

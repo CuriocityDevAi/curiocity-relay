@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-17T00:43:37.807Z",
+  "built_at": "2026-12-17T05:16:46.676Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T00:43:37.436Z"
+      "fetched_at": "2026-12-17T05:16:46.166Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T00:43:37.566Z"
+      "fetched_at": "2026-12-17T05:16:46.310Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6294,6 +6294,7 @@
                 "apps/commerce-core/integration-tests/pos/cd-pos-sync-m0-1129-c-race.spec.ts",
                 "apps/commerce-core/integration-tests/pos/cd-occupancy-server.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m0-1216-b-handover-during-entry.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1217-i-pre-pay-entry-guard.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m3-1217-d-receipt-merge.spec.ts",
                 "apps/commerce-core/integration-tests/pos/loyalty-off-cd-auto-release.spec.ts",
                 "apps/commerce-core/integration-tests/pos/short-order-num.spec.ts",
@@ -6825,7 +6826,9 @@
                 ".nvmrc",
                 ".dockerignore",
                 "LICENSE",
-                "railway.json"
+                "railway.json",
+                ".npmrc",
+                "scripts/react-types-hoist.test.mjs"
               ],
               "status": "live"
             },
@@ -7031,7 +7034,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-17T00:43:37.807Z"
+      "fetched_at": "2026-12-17T05:16:46.676Z"
     }
   ],
   "rollup": {

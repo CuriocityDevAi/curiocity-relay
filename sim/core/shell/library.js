@@ -205,7 +205,10 @@ async function deleteConfirmed() {
 const jakarta = (at) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at)).map((p) => [p.type, p.value]));
 const whenWib = (at) => { if (!at) return '—'; const d = jakarta(at); return `${d.month}-${d.day} ${d.hour}:${d.minute}`; };
 // 흐름 요약이 없는 옛 기록은 화면 id 를 이름으로 바꿔 보여 준다.
-const rowFlow = (row) => row.flow || String(row.name ?? row.id).split(' → ').map((id) => mapScreens().find((s) => s.id === id)?.name ?? id).join(' → ');
+const rowFlow = (row) => row.flow || String((row.apart ? String(row.name).split(' · ')[0] : row.name) ?? row.id).split(' → ').map((id) => mapScreens().find((s) => s.id === id)?.name ?? id).join(' → ');
+
+// 순서는 같고 조건이 달라 따로 올라간 정답지 · 그런 정답지가 딸린 원래 정답지를 한눈에 구분하는 한 줄 (없으면 null).
+const apartLine = (row) => (row.apart ? '따로 올라감 · ' + row.apart.diffs.join(' · ') : row.same_order ? '같은 순서 정답지 ' + row.same_order + '개 더 · 조건이 달라 따로 올라감' : null);
 
 // 찾기 = 친 낱말이 모두 들어 있는 줄. 날짜는 12-13 · 12/13 · 12.13 · 2026-12-13 · 12월 13일 모두 된다 (12월 1일이 12월 11일에 걸리지 않게 수로 견준다).
 const SEARCH_DATE = /^(?:(\d{4})[-/.])?(\d{1,2})[-/.월](\d{1,2})일?$/;
@@ -213,7 +216,7 @@ function rowMatches(row, query) {
   const plain = (t) => String(t ?? '').normalize('NFC').toLowerCase();
   const d = row.at ? jakarta(row.at) : null;
   if (plain(query).trim() === plain(row.id)) return true; // 번호는 통째로 쳤을 때만 — 번호 속 날짜가 날짜 찾기에 걸리지 않게
-  const text = plain([rowFlow(row), row.name, row.words].join('\n'));
+  const text = plain([rowFlow(row), row.name, apartLine(row), row.words].join('\n'));
   const when = d ? `${d.year}-${d.month}-${d.day} ${+d.month}월 ${+d.day}일 ${d.hour}:${d.minute}` : '';
   return plain(query).replace(/(\d월)\s+(?=\d)/g, '$1').split(/\s+/).filter(Boolean).every((w) => {
     if (text.includes(w)) return true;
@@ -373,6 +376,7 @@ function renderPathRow(row, list) {
   const on = list.detail?.row.kind === row.kind && list.detail.row.id === row.id;
   return h('button', { class: 'pl-row' + (on ? ' on' : ''), 'data-testid-path-row': row.id, onClick: () => openPathDetail(row) }, [
     h('span', { class: 'pl-flow' }, rowFlow(row)),
+    apartLine(row) ? h('span', { class: 'pl-meta pl-apart', style: { overflowWrap: 'anywhere', color: 'var(--color-fg)' }, 'data-testid-path-apart': row.apart ? 'own' : 'base' }, apartLine(row)) : null,
     h('span', { class: 'pl-meta' }, whenWib(row.at) + ' · 말풍선 ' + row.bubbles),
     h('span', { class: 'pl-meta pl-id' }, row.id),
     failed || !(row.tested || row.last_run) ? null : h('span', { class: 'pl-meta' + (row.last_run?.result === 'fail' ? ' bad' : ''), 'data-testid-path-run': row.last_run?.result ?? 'none' }, runLine(row)),
@@ -391,6 +395,23 @@ function pathRowNodes(list) {
   if (all.length === 0) return [list.tab === 'approved' ? '아직 통과로 확정한 경로가 없어요' : '아직 실패로 저장한 경로가 없어요'];
   const rows = all.filter((row) => rowMatches(row, libQuery));
   return rows.length ? rows.map((row) => renderPathRow(row, list)) : [h('div', { 'data-testid-path-none': '1' }, '찾는 경로가 없어요 — 다른 탭에도 있는지 봐 주세요')];
+}
+
+// 상태별 개수 — [{ state, label, n }] (통과 확정 · 보냄 · 고치는 중 · 확인해줘 · 해결됨 순, 0 은 뺀다)
+function pathStateCounts(list) {
+  const n = (st) => list.failed.filter((r) => r.state === st).length;
+  return [{ state: 'approved', label: '통과 확정', n: list.approved.length }, ...Object.keys(FAIL_STATES).map((st) => ({ state: st, label: FAIL_STATES[st], n: n(st) }))].filter((c) => c.n > 0);
+}
+
+// 사이드바에서 길 하나 열기 = 모달 목록을 열고 그 길의 자세히를 연다 (머리줄 [경로 목록] → 줄 누르기와 같은 결과).
+async function openPathFromSidebar(row) {
+  await openPathList();
+  const list = state.pathList;
+  if (!list) return;
+  list.tab = row.state === 'approved' ? 'approved' : 'failed';
+  const fresh = list[list.tab].find((x) => x.kind === row.kind && x.id === row.id);
+  if (fresh) await openPathDetail(fresh);
+  else { libNote = LIB_GONE; render(); }
 }
 
 function renderDeleteConfirm() {

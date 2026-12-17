@@ -133,7 +133,6 @@ function renderSentBubbles() {
   const sb = state.sentBubbles;
   if (!sb) return null;
   const close = () => { state.sentBubbles = null; render(); };
-  const when = (at) => new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Jakarta', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   return h('div', {
     class: 'ap-backdrop', 'data-testid-sent-bubbles': '1',
     onClick: (e) => { if (e.target === e.currentTarget) close(); },
@@ -146,7 +145,7 @@ function renderSentBubbles() {
       : sb.failed ? '저장소를 못 읽었어요 — 잠시 뒤 다시 열어 주세요'
       : sb.items.length === 0 ? '아직 보낸 말풍선이 없어요'
       : sb.items.map((b) => h('div', { class: 'sb-item', 'data-testid-sent-bubble': b.id }, [
-          h('div', { class: 'sb-meta' }, when(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '') + (b.revision > 1 ? ' · 고친 ' + b.revision + '판' : '')),
+          h('div', { class: 'sb-meta' }, sentWhen(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '') + (b.revision > 1 ? ' · 고친 ' + b.revision + '판' : '')),
           b.text ? h('div', {}, b.text) : null,
           b.expected ? h('div', { class: 'sb-meta' }, '나와야 하는 값 · ' + b.expected) : null,
           renderAttachments(b.attachments),
@@ -154,6 +153,9 @@ function renderSentBubbles() {
         ]))),
   ]));
 }
+
+// 보낸 시각 — 모달과 사이드바 보낸 말풍선 칸(sidebar.js · 요약만 그린다)이 같이 쓴다.
+const sentWhen = (at) => new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Jakarta', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 // V-1 (M3-1202-D): 지도 노드 💬 아이콘 클릭으로 열리는 말풍선 사이드 패널.
 //   하단 "단계 기록" 이 가지고 있던 말풍선 달기·수정·삭제·되돌리기 UI 를 이 패널 안으로 옮김.
