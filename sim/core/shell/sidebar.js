@@ -62,21 +62,46 @@ document.addEventListener('keydown', (e) => {
   toggleSidebar();
 }, true);
 
-// ── 칸 ①: 경로 목록 — 상태별 개수 + 목록. 줄을 누르면 모달 목록이 그 길의 자세히를 연다 (library.js 연결 · 되돌리기 그대로).
+// ── 칸 ①: 경로 목록 — 상태별 개수 + 요약 줄. 줄을 누르면 모달 목록이 그 길의 자세히를 연다 (library.js 연결 · 되돌리기 그대로).
+// 사이드바 줄은 자기 testid(sb-*)와 자기 요약 글자만 그린다 — 모달 줄(renderPathRow)을 다시 쓰면 줄 안 testid(path-state …)와
+// 글자가 두 벌이 되어 기존 시험이 엉뚱한 것을 센다 (#322 리뷰 B2).
 function renderSidebarPaths() {
   const list = sbPaths;
-  const counts = list.loading || list.broken ? [] : pathStateCounts(list);
+  if (list.loading) return h('div', { class: 'sbar-empty' }, '불러오는 중…');
+  if (list.broken) return h('div', { class: 'sbar-empty' }, '저장소를 못 읽었어요');
+  const counts = pathStateCounts(list);
+  const rows = [...list.failed, ...list.approved];
   return [
     counts.length ? h('div', { class: 'sbar-counts' }, counts.map((c) => h('span', {
       class: 'sbar-count', 'data-testid-sb-path-count': c.state,
     }, [h('span', { class: 'sbar-dot ' + c.state }), c.label + ' ' + c.n]))) : null,
-    h('div', { class: 'sbar-rows sbar-paths' }, pathRowNodes(list, { tab: 'all', query: '', pick: openPathFromSidebar, tid: 'sb-path-row' })),
+    rows.length ? h('div', { class: 'sbar-rows' }, rows.map(sidebarPathRow)) : h('div', { class: 'sbar-empty' }, '아직 저장한 경로가 없어요'),
   ];
 }
 
-// ── 칸 ②: 보낸 말풍선 — 모달과 같은 목록 줄 (ui.js sentBubbleNodes).
+function sidebarPathRow(row) {
+  const st = row.state === 'approved' ? 'approved' : row.state;
+  return h('button', { class: 'sbar-row', type: 'button', 'data-testid-sb-path-row': row.id, 'data-sb-state': st, title: row.id, onClick: () => openPathFromSidebar(row) }, [
+    h('span', { class: 'sbar-dot ' + st }),
+    h('span', { class: 'sbar-row-main' }, [
+      h('span', { class: 'sbar-row-t' }, rowFlow(row)),
+      h('span', { class: 'sbar-row-m' }, whenWib(row.at) + ' · ' + (st === 'approved' ? '통과' : FAIL_STATES[st] ?? st)),
+    ]),
+  ]);
+}
+
+// ── 칸 ②: 보낸 말풍선 — 요약 줄만 (시각 · 단계 · 글 한 줄). 나와야 하는 값 · 사진 · 제안 · 답 카드는 모달(보낸 말풍선)에서 본다.
 function renderSidebarSent() {
-  return h('div', { class: 'sb-list sbar-rows' }, sentBubbleNodes(sbSent, 'sb-sent-bubble'));
+  const sb = sbSent;
+  if (sb.loading) return h('div', { class: 'sbar-empty' }, '불러오는 중…');
+  if (sb.failed) return h('div', { class: 'sbar-empty' }, '저장소를 못 읽었어요');
+  if (!sb.items.length) return h('div', { class: 'sbar-empty' }, '아직 보낸 말풍선이 없어요');
+  return h('div', { class: 'sbar-rows' }, sb.items.map((b) => h('div', { class: 'sbar-row sbar-sent', 'data-testid-sb-sent-bubble': b.id, title: b.id }, [
+    h('span', { class: 'sbar-row-main' }, [
+      h('span', { class: 'sbar-row-m' }, sentWhen(b.at) + (b.step_id ? ' · ' + b.step_id + '단계' : '')),
+      h('span', { class: 'sbar-row-t' }, b.text || '(글 없음)'),
+    ]),
+  ])));
 }
 
 const sectionCount = (id) => (id === 'paths' && !sbPaths.loading && !sbPaths.broken ? sbPaths.approved.length + sbPaths.failed.length
@@ -136,6 +161,18 @@ function watchFramesWidth() {
     window.dispatchEvent(new Event('resize'));
   });
   sbFramesObs.observe(el);
+}
+
+// 두 앱 화면 배율 — 프레임마다 { w: 원래 폭, min: CSS 최소 폭, edge: 테두리 몫 } 을 받아
+// Σ max(min, round(w·fit)) + Σ edge + gap ≤ avail 이 되는 가장 큰 fit (0.3 ~ 1).
+// 예전 셈(Σw + gap 만)은 최소 폭 · 테두리를 빼먹어 사이드바로 좁아진 1024 에서 12px 넘쳤다 (#322 리뷰 B1). app.js installShellFitWatcher 가 쓴다.
+function framesFit(frames, avail, gap = 12) {
+  const need = (f) => frames.reduce((a, x) => a + Math.max(x.min ?? 0, Math.round(x.w * f)) + (x.edge ?? 0), 0) + Math.max(0, frames.length - 1) * gap;
+  if (need(1) <= avail) return 1;
+  let lo = 0.3, hi = 1;
+  if (need(lo) > avail) return lo;
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (need(mid) <= avail) lo = mid; else hi = mid; }
+  return Math.floor(lo * 1000) / 1000;
 }
 
 // ── 읽기 — 처음 한 번 · 채널이 바뀌면(ui.js checkUpdates → refresh) 다시.

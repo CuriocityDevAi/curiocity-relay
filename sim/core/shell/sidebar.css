@@ -4,6 +4,12 @@
 /* 셸 바탕: 예전 .shell-root(세로 한 줄)를 [사이드바 | 본문] 가로 두 칸으로. 본문 안쪽은 예전 그대로. */
 .shell-root.sim-layout { max-width:none; margin:0; padding:0; flex-direction:row; align-items:flex-start; gap:0; }
 .sim-main { flex:1 1 0; min-width:0; max-width:1440px; margin:0 auto; padding:8px 16px 10px; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; }
+/* M3-1217-G (#322 리뷰 B2): 사이드바만큼 좁아진 본문에서 머리줄이 2~3줄로 접혔다 펴졌다 하면(응답 칩이 생기거나 부제가 숨을 때)
+   그 밑 두 앱 화면이 위아래로 움직인다. 머리줄은 늘 한 줄 — 배지가 좁아지며 말줄임(…), 오른쪽 단추는 줄지 않는다. */
+.shell-root.sim-layout .hdr { flex-wrap:nowrap; }
+.shell-root.sim-layout .hdr-left { flex-wrap:nowrap; overflow:hidden; }
+.shell-root.sim-layout .hdr-left > :not(.brand) { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shell-root.sim-layout .hdr-right { flex:none; flex-wrap:nowrap; }
 /* 닫히면 [≡] 가 본문 왼쪽 위에 남는다 — 머리줄이 그 밑으로 들어가지 않게 비켜 준다. */
 .shell-root.sbar-closed .sim-main { padding-left:52px; }
 
@@ -38,8 +44,12 @@
 .sbar-dot.fixing, .sbar-dot.check { background:#1F4FB8; }
 .sbar-rows { display:flex; flex-direction:column; gap:6px; font-size:12px; }
 
-/* 경로 줄 · 보낸 말풍선 줄은 모달과 같은 것을 좁은 칸에 맞춰 줄인다. */
-.sbar-paths .pl-row { padding:7px 8px; gap:3px; font-size:12px; border-radius:7px; }
-.sbar-paths .pl-row .pl-id { display:none; }
-.sbar .sb-list { padding:0; gap:6px; font-size:12px; overflow:visible; }
-.sbar .sb-item { gap:3px; padding-bottom:6px; }
+/* 경로 줄 · 보낸 말풍선 줄 — 사이드바 것만의 요약 줄 (모달 줄을 다시 쓰지 않는다 · #322 리뷰 B2). */
+.sbar-row { display:flex; align-items:flex-start; gap:7px; width:100%; box-sizing:border-box; text-align:left; padding:6px 8px;
+  border:1px solid #E6E6E0; border-radius:7px; background:var(--surface); color:var(--color-fg); font:inherit; font-size:12px; }
+button.sbar-row { cursor:pointer; }
+button.sbar-row:hover { background:#F3F3EE; }
+.sbar-row > .sbar-dot { margin-top:4px; }
+.sbar-row-main { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto; }
+.sbar-row-t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sbar-row-m { color:var(--ink-sub); font-size:11px; }

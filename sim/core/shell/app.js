@@ -331,13 +331,17 @@ function installShellFitWatcher() {
   const apply = () => {
     const container = document.querySelector('.frames');
     if (!container) return;
-    const avail = Math.max(300, container.getBoundingClientRect().width);
-    let want = 0;
+    const avail = Math.max(300, container.clientWidth);
     const ids = state.appIds.length > 0 ? state.appIds : Object.keys(state.frame);
-    for (const id of ids) want += (state.frame[id]?.w ?? 640);
-    want += Math.max(0, ids.length - 1) * 12;
-    const fit = want > avail ? Math.max(0.3, avail / want) : 1.0;
-    if (Math.abs(state.shellFit - fit) > 0.01) {
+    // M3-1217-G: 프레임 겉(CSS 최소 폭 · 테두리)까지 셈에 넣는다 (sidebar.js framesFit) — 사이드바로 좁아진 1024 에서 넘치지 않게.
+    const frames = ids.map((id) => {
+      const sec = frameRefs[id]?.section, cs = sec ? getComputedStyle(sec) : null;
+      const px = (v) => parseFloat(v) || 0;
+      return { w: state.frame[id]?.w ?? 640, min: cs ? px(cs.minWidth) : 300, edge: cs && cs.boxSizing !== 'border-box' ? px(cs.borderLeftWidth) + px(cs.borderRightWidth) : 2 };
+    });
+    const gap = parseFloat(getComputedStyle(container).columnGap) || 12;
+    const fit = framesFit(frames, avail, gap);
+    if (Math.abs(state.shellFit - fit) > 0.005) {
       state.shellFit = fit;
       for (const app of selectedApps()) applyFrameSize(app.id);
       // M0-1206-D §6-④: shellFit 가 바뀌면 stage scale 이 달라지므로 [컴포넌트 보기]

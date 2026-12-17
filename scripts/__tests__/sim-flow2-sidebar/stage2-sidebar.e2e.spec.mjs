@@ -126,3 +126,50 @@ test('사이드바 보낸 말풍선 칸 · 제안 · 접수 상태 빈 자리', 
   await page.evaluate(() => window.sidebarSection('intake', () => { const d = document.createElement('div'); d.setAttribute('data-testid-intake-probe', '1'); d.textContent = '감시 장치 · 시험'; return d; }));
   await expect(tid(page, 'sidebar-section', 'intake').locator('[data-testid-intake-probe]')).toHaveText('감시 장치 · 시험');
 });
+
+// ── M3-1217-G (#322 리뷰 B1 · N1 · N2) — 두 화면이 본문 폭 안에 들어온다
+// 가로 넘침 = 문서가 창보다 넓은 몫 · 프레임이 .frames 칸 오른쪽 · 말풍선 칸 왼쪽을 넘는 몫 (px, 0 이어야 한다)
+const overflow = (page) => page.evaluate(() => {
+  const frames = document.querySelector('.frames').getBoundingClientRect();
+  const secs = [...document.querySelectorAll('.frames > section.frame')].map((s) => s.getBoundingClientRect());
+  const panel = document.querySelector('aside.bubble-panel:not(.empty)')?.getBoundingClientRect();
+  const right = Math.max(...secs.map((r) => r.right));
+  return {
+    page: document.documentElement.scrollWidth - window.innerWidth,
+    framesRight: Math.max(0, Math.round(frames.right - window.innerWidth)),
+    inFrames: Math.max(0, Math.round(right - frames.right)),
+    intoPanel: panel && panel.width > 0 ? Math.max(0, Math.round(right - panel.left)) : 0,
+  };
+});
+const NONE = { page: 0, framesRight: 0, inFrames: 0, intoPanel: 0 };
+
+for (const width of [1024, 1440]) {
+  test(`${width} · 사이드바 열림 · 닫힘 모두 가로 넘침 0`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    await expect(page.locator('iframe').first()).toBeVisible();
+    for (const open of [true, false, true]) {
+      if ((await sidebar(page).getAttribute('aria-expanded')) !== String(open)) await toggle(page).click();
+      await expect(sidebar(page)).toHaveAttribute('aria-expanded', String(open));
+      await expect.poll(() => overflow(page), { message: `${width} · ${open ? '열림' : '닫힘'}` }).toEqual(NONE);
+      // 머리줄은 한 줄 — 접혔다 펴졌다 하면 그 밑 앱 화면이 위아래로 밀린다 (sim-flow2-reply "앱 화면이 밀리지 않는다")
+      expect(await page.locator('.hdr').evaluate((e) => e.getBoundingClientRect().height)).toBeLessThan(50);
+    }
+  });
+}
+
+test('1440 · 열림 · Shift+클릭으로 대상을 고르면 두 화면이 말풍선 칸 왼쪽에서 멈춘다 (칸 폭을 지켜보는 장치)', async ({ page }) => {
+  const card = page.frameLocator('#frame-pos').locator('[data-testid^="product-handle_"][data-testid$="_card"]').first();
+  await card.waitFor({ timeout: 45_000 });
+  await expect(sidebar(page)).toHaveAttribute('aria-expanded', 'true');
+  await card.click({ modifiers: ['Shift'] });
+  await expect(tid(page, 'bubble-target')).toBeVisible();
+  await expect.poll(() => overflow(page)).toEqual(NONE);
+  // 말풍선 칸 왼쪽 끝 바로 안쪽을 누르면 칸이 눌린다 (손님 화면이 위에 있지 않다)
+  const hit = await page.evaluate(() => {
+    const r = document.querySelector('aside.bubble-panel').getBoundingClientRect();
+    return document.elementFromPoint(r.left + 4, r.top + Math.min(60, r.height / 2))?.closest('aside.bubble-panel') != null;
+  });
+  expect(hit).toBe(true);
+  await shot(page, 'open-1440-target');
+});
