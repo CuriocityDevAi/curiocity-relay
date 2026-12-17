@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T21:30:00.000Z",
+  "updated_at": "2026-12-17T21:25:00.000Z",
   "basis": {
     "text": "12-17 22:5x WIB 틱(15:58Z) — ⏸ 자동 틱 멈춤(설계심 사용성 2시간 끝 · 재개 = Kyu 새 지시 · K-1217-21 · K-1217-23 · 백로그 6번 (가)/(나) 답). 15:40Z 이후 done: R0-1217-BA(#350 APPROVE) · M1-1217-AF(#348 고침). 머지 1: #350 update-branch(head 5b2eedb08 · CI 3/3) 뒤 squash 9e5d50430 → K-1217-03 ⑭. 발부 1: R0-1217-BB(#348 재리뷰 · 두 번째 판정). 진행 중: M2-1217-AQ(#349 고침) · M0-1217-Z(#351 · 백로그 7·8·12). 남은 머지 순서: #348(BB 뒤) → #349(AQ 착지 · 재리뷰 뒤) → #351(Z 착지 · 리뷰 뒤) · 늦은 쪽 main 맞춤 · floor CI 실측. || 이전: 12-17 22:4x WIB 틱(15:40Z) — 러너 v8.11.14+6cdab37(claims 정상 수거). 14:53Z 이후 done: M3-1217-V(#349 CHANGES) · M1-1217-AE(#347 APPROVE · sim-flow 103 통과) · M2-1217-AP 리뷰 올림(#348 CHANGES · claim done 아직) · R0-1217-AZ 리뷰 올림(#346 APPROVE · claim done 아직 · 마지막 sim-flow 도는 중) · R0-1217-BA(#350) 아직 시작 전(R0 AZ 뒤). 머지 2: #346 squash 11041994e · #347 main 합침(head a10aad7c3 · CI 3/3) 뒤 squash 074a5e0dc. 발부 3: M1-1217-AF(#348 고침) · M2-1217-AQ(#349 고침) · M0-1217-Z(백로그 7·8·12). 남은 머지 순서: #350(BA 판정 뒤) → #348(AF 고침 · 재리뷰 뒤) → #349(AQ 고침 · 재리뷰 뒤) · 늦은 쪽 update-branch · sim-unit-floor.txt CI 실측. || 이전: 12-17 21:5x WIB 틱(14:53Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · 5허브 current 없음(14:53Z). 13:44Z 이후 done 5(60분 끊김 0): M3-1217-U → relay #346 head 0a34aef17(popover 6/6 ×3) · M0-1217-X → #347 head 107053717 · M1-1217-AD → #348 head 4022613fb · M2-1217-AO → #349 head 42c26966a · M0-1217-Y → #350 head e72edd13b — 다섯 PR CI 3/3 초록 · main 과 충돌 없음(서로는 sim-unit-floor.txt 등 겹침 → 늦게 머지되는 쪽 main 맞춤 · floor 는 CI 실측). 리뷰 발부 5(만든 허브 아닌 허브 · 범용 5항): R0-1217-AZ(#346 두 번째 판정) · R0-1217-BA(#350 · AZ 뒤) · M1-1217-AE(#347) · M2-1217-AP(#348) · M3-1217-V(#349). 머지 0(APPROVE 없음). 새 구현 발부 0(7·8·12 = #346 머지 뒤 · 9·10·11 = #348·#349 머지 뒤 · 6 = Kyu 결정). M0 = 빔.\n\n12-17 21:0x WIB 틱(14:08Z) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · ci-health 13:57Z(살아 있음) · current = M1-1217-AD · M2-1217-AO(13:44Z 시작 · 상한 14:44Z) · M0-1217-X · M3-1217-U(13:50Z 시작 · 상한 14:50Z). 13:44Z 이후 done 0 → 착지 0 · 리뷰 발부 0 · 머지 0. #346 head 0a34aef17(13:50:59Z · M3-1217-T 몫 중간 push 2커밋 · U 착지 전). 60분 넘긴 허브 없음. 새 발부 0(M0~M3 모두 진행 중 · M0 큐 Y 대기 · 백로그 6 Kyu 결정 · 7·8·12 #346 머지 대기 · 9·10·11 AD·AO 머지 대기). R0 = 빔(착지 리뷰 대기용).\n\n12-17 20:5x WIB 틱(13:55Z · Kyu '2시간 설계심 사용성' 자동 틱 재개 · 끝 22:45 WIB 무렵) — 러너: pid 72838 · runner-v8.11.14+6cdab37 · last_error 없음 · draining false · current = M1-1217-AD · M2-1217-AO(13:44Z 시작). 12:46Z 이후 done 1 = M0-1217-PBB(시험 말풍선 · 결함 아님) · M3-1217-T 13:03Z 60분 끊김(blocked · #346 새 커밋 0). storeport #613 머지(squash 89901d9 · heavy-mac-pos/cd 초록 · commerce-core 배포 success 13:46:58Z) → K-1217-01 ③ Display busy · H-1217-18 닫음. 발부 3: M3-1217-U(#346 다시) · M0-1217-X(시험 말풍선 → _test/) · M0-1217-Y(머리줄 안내 짧게). 백로그 docs/plans/sim-usability-backlog-20261217.md(H-1217-25). R0 = 빔(착지 리뷰 대기용).",
     "kyu_quote": "항상 이 2개가 맞아떨어지도록 같이 관리하도록 해줘.",
@@ -172,22 +172,6 @@
       "resolves_when": [
         "manual"
       ]
-    },
-    {
-      "id": "H-1217-12",
-      "title": "맥북프로 · Air 에서 설치 줄을 한 번 더 돌려 hub live 넣기",
-      "hub": "unassigned",
-      "order": 3,
-      "waiting_for": "Kyu 가 노트북을 열 때(relay #292 는 23:05 에 머지됨)",
-      "req_ids": [],
-      "kyu_quote": "3. 응",
-      "wait_kind": "kyu",
-      "after": "Kyu: 설치 줄 한 번 더",
-      "origin": "kyu",
-      "resolves_when": [
-        "manual"
-      ],
-      "ref": "K-1217-11"
     },
     {
       "id": "H-1217-13",
@@ -2738,6 +2722,16 @@
       "kind": "up",
       "kyu_quote": "1. 권고대로 2. 권고대로 3. 권고대로",
       "origin": "ledger/decision-kyu-answers-20261218.md"
+    },
+    {
+      "at": "2026-12-17T21:25:00.000Z",
+      "hub": "oke",
+      "item": "K-1217-11 닫힘 — 맥북프로 설치 줄 다시 돌려 hub live 넣기 (Kyu 가 TOWER 에서 12-16 20:09Z 완료 체크 · 옛 제목 키 hb2gxr7 라 오케가 못 읽던 것) · 같은 일 held H-1217-12(wait_kind kyu) 도 뺌 — TOWER 1218-A 통합으로 Kyu 할 일 = kyu_todo 한 칸",
+      "from": "Kyu 할 일",
+      "to": "닫음",
+      "kind": "close",
+      "kyu_quote": "tower에서 지금 내가 할일과 오캐스트레이터 의 kyu 가 할일이 너무 많이 데이터 차이가 나고 있어",
+      "origin": "kyu"
     }
   ],
   "kyu_todo": [
@@ -2880,19 +2874,6 @@
       "how": "오케가 단계별로 안내",
       "req_ids": [],
       "kyu_quote": "캐셔가 직접 붙이는 경우에 고객화면에 고객앞으로 쌓인 포인트가 적립된 화면은 보여야해.",
-      "resolves_when": [
-        "manual"
-      ]
-    },
-    {
-      "id": "K-1217-11",
-      "kind": "실기",
-      "title": "맥북프로에서 설치 줄을 한 번 더 돌려 hub live m1 넣기",
-      "what": "끼어들기 명령 hub live 가 relay #292 로 머지됨(23:05). 설치 줄을 한 번 더 돌려야 생긴다.",
-      "status": "지금 가능(급하지 않음)",
-      "how": "맥북프로 터미널: curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh → cmds 로 hub live 줄 확인",
-      "req_ids": [],
-      "kyu_quote": "3. 응",
       "resolves_when": [
         "manual"
       ]
