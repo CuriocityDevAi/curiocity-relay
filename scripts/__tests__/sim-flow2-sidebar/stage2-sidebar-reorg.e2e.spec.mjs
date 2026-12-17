@@ -161,6 +161,8 @@ test('④ 진행 중 줄 클릭 → 보낸 말풍선 창의 그 말풍선 · 제
 
 test('④-2 저장소가 느려도(2.5초) 진행 중 줄을 누른 말풍선이 창이 뜬 뒤 반짝인다', async ({ page }) => {
   await ready(page);
+  // 첫 읽기가 끝나 줄이 선 뒤에 느린 저장소로 바꾼다 — ready() 는 감시 점만 기다려서, 첫 읽기가 덜 끝난 채 바꾸면 줄이 안 설 수 있다 (M1-1217-AG · ×10 중 1번).
+  await expect(tid(page, 'sb-active-row', bubble(2).id)).toBeVisible();
   await page.unroute('**/sim/bubbles');
   await page.route('**/sim/bubbles', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.fulfill({ json: { ok: true, bubbles: data.bubbles } }); });
   await tid(page, 'sb-active-row', bubble(2).id).click();
