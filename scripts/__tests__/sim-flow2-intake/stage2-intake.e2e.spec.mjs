@@ -12,6 +12,8 @@ let pos, errors = [], intake;
 const card = () => pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
 const bar = (page) => tid(page, 'send-state');
 const section = (page) => tid(page, 'sidebar-section', 'intake');
+// M1-1217-AD: 말풍선마다의 줄은 사이드바 '진행 중' 칸으로 옮겼다 (접수 상태는 맨 아래 한 줄 · 감시 장치만).
+const active = (page) => tid(page, 'sidebar-section', 'active');
 
 test.beforeEach(async ({ page }) => {
   errors = [];
@@ -55,7 +57,7 @@ async function sendOne(page, text) {
 test('intake 없음: 보낸 직후 "접수 기다리는 중" → 6분 "아직 아무도 안 봄" · 어디에도 "오케 작업 중" 없음 · 사이드바 접수 상태 칸', async ({ page }) => {
   // 사이드바 '접수 상태' 칸 — 보내기 전에도 감시 장치 한 줄 (기록이 없으면 회색 "기록 없음")
   await expect(section(page)).toBeVisible();
-  await expect(section(page).locator('h3')).toContainText('접수 상태');
+  await expect(section(page)).toHaveAttribute('aria-label', '접수 상태');
   await expect(tid(page, 'intake-watch', 'none')).toHaveText('감시 장치 기록 없음');
 
   const id = await sendOne(page, '접수 시험');
@@ -64,7 +66,7 @@ test('intake 없음: 보낸 직후 "접수 기다리는 중" → 6분 "아직 �
   await expect(page.locator('body')).not.toContainText('오케 작업 중');
   await expect(page.locator('body')).not.toContainText('오케 확인');
   await expect(tid(page, 'send-toast')).toBeVisible(); // 보내기 성공 토스트는 그대로
-  const row = section(page).locator(`[data-intake-id="${id}"]`);
+  const row = active(page).locator(`[data-intake-id="${id}"]`);
   await expect(row).toHaveAttribute('data-testid-intake-row', 'waiting');
   await shot(page, 'intake-sent-1440');
 
@@ -90,7 +92,7 @@ test('intake 있음: received → 일감 ID · working → 작업 중 · 감시 
   await expect(bar(page)).toHaveAttribute('data-testid-send-state', 'received');
   await expect(bar(page)).toHaveText('접수됨 · M1-1217-A (m1)');
   await expect(tid(page, 'intake-watch', 'ok')).toContainText('감시 장치 🟢');
-  await expect(section(page).locator(`[data-intake-id="${id}"]`)).toContainText('일감 M1-1217-A');
+  await expect(active(page).locator(`[data-intake-id="${id}"]`)).toContainText('접수됨 · M1-1217-A');
   await shot(page, 'intake-received-1440');
 
   const now = await page.evaluate(() => Date.now());
