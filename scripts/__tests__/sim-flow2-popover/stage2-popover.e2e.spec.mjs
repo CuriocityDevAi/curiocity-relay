@@ -39,13 +39,13 @@ test('Shift+클릭 → 대상 옆 떠 있는 팝업 · 밀지 않음 · 머리�
   await card().click({ modifiers: ['Shift'] });
   await expect(popover(page)).toBeVisible();
   await expect(page.locator('#draft-popover')).toBeFocused();
-  const b = await box(page);
-  expect(b.pos).toBe('fixed');
+  // 밀지 않음 — 화면 줄 위치 · 두 화면 폭 그대로 · 가로 넘침 0
+  expect(await layout(page), '밀지 않음').toEqual(before);
   // 오른쪽 말풍선 칸 없음 — 화면 줄 안에 말풍선 칸이 없다
   await expect(page.locator('.stage-row aside.bubble-panel')).toHaveCount(0);
   await expect(page.locator('.stage-row [data-testid-bubble-popover]')).toHaveCount(0);
-  // 밀지 않음 — 화면 줄 위치 · 두 화면 폭 그대로 · 가로 넘침 0
-  expect(await layout(page)).toEqual(before);
+  const b = await box(page);
+  expect(b.pos).toBe('fixed');
   // 대상 옆 — 고른 카드의 오른쪽 아래 근처 (화면 안)
   const target = await card().boundingBox();
   expect(b.x).toBeGreaterThanOrEqual(8);
