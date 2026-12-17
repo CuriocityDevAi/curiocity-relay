@@ -104,15 +104,26 @@ test('끝낸 경로(기록)에도 남는다 — 근거 lanes 가 기록에 묶�
 test('실제로 걸은 경로 — 첫 레인만 눌렀는데 다른 레인 화면이 바뀌면 그 줄에 박스가 선다 (근거는 레인이 스스로 알린 화면)', async ({ page }) => {
   test.skip(!META.walk, '이 앱 설정은 누른 것이 단계로 잡히지 않는다(바깥 주소 레인) — 위 시험이 같은 그리기를 본다');
   const lane = frameOf(page, LANES[0]);
+  // M2-1217-AQ · 앞 회차가 남긴 상태(기다리는 주문 등) 지우기 — 안 지우면 다른 레인이 이미 바뀐 화면에서 시작해 "바뀜"이 안 생기고,
+  //   지도를 따라 더 걷다가 덮개에 막힌다(되풀이 2·3회차 빨강 · M3-1217-V blocker). 설정의 reset 차례를 보이는 동안 누르고, 그 누름은 단계에서 지운다(걸은 단계 = walk 부터).
+  for (const r of META.reset ?? []) {
+    const el = r.testid ? lane.getByTestId(r.testid).first() : lane.locator(r.css).first();
+    for (let k = 0; k < 5 && (await el.isVisible().catch(() => false)); k++) { await el.click({ timeout: 5_000 }); await page.waitForTimeout(1200); }
+  }
+  await page.evaluate(() => { window.takeEvidence(); Object.assign(window.__shell_state__, { steps: [], currentStep: 0, pathHistory: [], sel: [] }); window.render(); });
   for (const w of META.walk) {
     const el = w.testid ? lane.getByTestId(w.testid) : lane.locator(w.css).filter({ hasText: new RegExp(w.text, 'i') }).first();
-    await el.click();
+    await el.click({ timeout: 15_000 }); // 정한 차례가 안 눌리면 150초 매달리지 않고 바로 빨강
     await page.waitForTimeout(900);
   }
   // 다른 레인 화면이 "바뀔" 때까지 지도를 따라 첫 레인을 앞으로 (지금 화면의 버튼 중 아직 안 간 같은 레인 화면으로 가는 것 · 최대 4번)
   const others0 = LANES.slice(1);
   const changedBox = page.locator(others0.map((id) => `[data-testid-timeline-row="${id}:live"] [data-passive-kind="change"]`).join(','));
-  for (let i = 0; i < 4 && !(await changedBox.count()); i++) {
+  // M2-1217-AQ · 바뀜 박스는 조금 늦게 그려진다 — 매 걸음 전에 잠깐(3초) 기다린다. 안 기다리면 이미 바뀐 뒤에도 한 걸음 더 가서
+  //   상품 상세 덮개를 열고, 다음 click 이 그 덮개에 막혀 시험 시간(150초)을 다 쓴다(M3-1217-V blocker).
+  const changedSoon = () => changedBox.first().waitFor({ state: 'attached', timeout: 3_000 }).then(() => true, () => false);
+  const extra = [];
+  for (let i = 0; i < 4 && !(await changedSoon()); i++) {
     const next = await page.evaluate((A) => {
       const st = window.__shell_state__, screens = st.actionMap.screens;
       const laneSeen = Object.values(st.stepLaneScreen ?? {}).map((m) => m?.[A]).filter(Boolean);
@@ -124,7 +135,8 @@ test('실제로 걸은 경로 — 첫 레인만 눌렀는데 다른 레인 화�
     }, LANES[0]);
     if (!next) break;
     let clicked = false;
-    for (const t of next) { const el = lane.getByTestId(t).first(); if (await el.isVisible().catch(() => false)) { await el.click(); clicked = true; break; } }
+    // 누르기는 5초까지만 — 덮개 등에 막히면 더 걷지 않고 멈춘다(아래 단계 수 · 바뀜 박스 어설션이 그대로 판정 · 약하게 만들지 않음)
+    for (const t of next) { const el = lane.getByTestId(t).first(); if (await el.isVisible().catch(() => false)) { clicked = await el.click({ timeout: 5_000 }).then(() => true, () => false); extra.push(t + (clicked ? '' : ' (막힘)')); break; } }
     if (!clicked) break;
     await page.waitForTimeout(1500);
   }
@@ -146,7 +158,7 @@ test('실제로 걸은 경로 — 첫 레인만 눌렀는데 다른 레인 화�
   }
   // 이 앱 걸음에서 다른 레인 화면이 실제로 바뀌었다면 "바뀜" 박스 (바뀐 적이 없으면 처음 본 화면 박스만)
   const changes = await changedBox.count();
-  test.info().annotations.push({ type: 'passive', description: `걸음 ${steps.length}단계 · 바뀜 박스 ${changes}개 · 동작 없는 박스 ${await passive.count()}개` });
+  test.info().annotations.push({ type: 'passive', description: `걸음 ${steps.length}단계 · 지도 따라 더 누른 것 [${extra.join(', ')}] · 바뀜 박스 ${changes}개 · 동작 없는 박스 ${await passive.count()}개` });
   if (META.expectChange !== false) expect(changes, '첫 레인만 눌렀는데 다른 레인 화면이 바뀐 박스').toBeGreaterThan(0);
   const lanesWithBox = await page.evaluate((others) => others.filter((id) => document.querySelector(`[data-testid-timeline-row="${id}:live"] .tl-box`)), others);
   for (const id of lanesWithBox) await expect(row(page, id).locator('.tl-row-empty')).toHaveCount(0);
