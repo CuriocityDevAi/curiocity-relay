@@ -8,7 +8,7 @@
 //   - 사이드바 '접수 상태' 칸 = sidebarSection('intake', …) 로만 채운다 (sidebar.js 는 건드리지 않음)
 
 const INTAKE_UNSEEN_MS = 6 * 60_000;  // 감시 주기 2분 × 2회 놓침 + 채널 여유 + 화면 폴링 1분 (계획서 4(d))
-const INTAKE_WATCH_STALE_MS = 10 * 60_000; // 2분 주기 × 5회 연속 무소식
+const INTAKE_WATCH_STALE_MS = 35 * 60_000; // 감시 장치(#330)는 값이 같으면 _watch.json 을 30분마다만 새로 씀 → 30분 + 여유 5분 (앱 무관)
 
 // 사다리 상태 이름 → 보내기 상태 줄 · 사이드바 줄의 data-testid 값.
 const INTAKE_STATES = ['sending', 'waiting', 'unseen', 'watch-stopped', 'acked', 'received', 'working', 'blocked', 'answered'];

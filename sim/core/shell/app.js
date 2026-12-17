@@ -825,7 +825,7 @@ async function sendToOke() {
     // 접수 기록 폴링 시작 (감시 장치가 채널에 남긴 intake/ 만 본다 · 지어내지 않음)
     intakePoll(toSend.map((b) => b.id), r.bubble_ids, now, Object.fromEntries(toSend.map((b) => [b.id, b.text ?? ''])));
     // 토스트
-    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
+    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 접수되면 여기에 표시돼.');
   } else {
     state.sendState = 'failed';
     state.sendError = (r && r.error) ? String(r.error).slice(0, 80) : '네트워크 오류';
@@ -951,7 +951,7 @@ async function _sendHistoryBubblesForApprove(pick = () => true) {
   if (r && r.ok !== false && r.pushed !== false) {
     markSent(toSend, seqs, r);
     for (const b of toSend) if (b.sent) state.sentBubbleIds.add(b.id);
-    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 오케가 확인하면 여기에 표시돼.');
+    _showSendToast('말풍선 ' + toSend.length + '개를 오케에게 보냈어. 접수되면 여기에 표시돼.');
     return { ok: true };
   }
   keepChannelIds(toSend, r);

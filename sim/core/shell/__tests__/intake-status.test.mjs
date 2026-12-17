@@ -37,13 +37,20 @@ describe('intakeLabel — intake 없음', () => {
   it('보낸 시각이 없으면 보내는 중', () => {
     assert.equal(ctx.intakeLabel(null, null, null, T0).state, 'sending');
   });
-  it('감시 장치 기록이 10분 넘게 안 바뀜 = 멈춤 · 빨강 (10분 딱은 아직 아님)', () => {
-    const stale = new Date(T0 - 10 * MIN - 1).toISOString();
-    const l = label(null, 0, stale);
+  // 감시 장치(scripts/sim-channel-watch.mjs · #330)는 값이 같으면 _watch.json 을 30분마다만 새로 쓴다 → 문턱 35분.
+  it('감시 장치 기록이 35분 넘게 안 바뀜 = 멈춤 · 빨강 (34분 = 정상 · 35분 딱도 아직 아님 · 36분 = 멈춤)', () => {
+    const l = label(null, 0, new Date(T0 - 36 * MIN).toISOString());
     assert.equal(l.state, 'watch-stopped');
     assert.equal(l.text, '감시 장치가 멈춰 있어요 — 오케가 직접 봐야 해요');
     assert.equal(l.dot, 'red');
-    assert.equal(label(null, 0, new Date(T0 - 10 * MIN).toISOString()).state, 'waiting');
+    assert.equal(label(null, 0, new Date(T0 - 35 * MIN - 1).toISOString()).state, 'watch-stopped');
+    assert.equal(label(null, 0, new Date(T0 - 34 * MIN).toISOString()).state, 'waiting');
+    assert.equal(label(null, 0, new Date(T0 - 35 * MIN).toISOString()).state, 'waiting');
+  });
+  it('감시 장치가 30분 주기로 멀쩡히 돌면 그 사이 어느 때도 빨강이 아니다 (31분 = 주기 + 1분 늦음)', () => {
+    for (const m of [0, 10, 20, 29, 30, 31]) {
+      assert.notEqual(label(null, 0, new Date(T0 - m * MIN).toISOString()).state, 'watch-stopped', m + '분 전 기록');
+    }
   });
   it('감시 장치 기록이 아예 없으면 멈춤이라 단정하지 않는다', () => {
     assert.equal(label(null, 2 * MIN, null).state, 'waiting');
@@ -97,10 +104,11 @@ describe('intakeLabel — intake 있음 (감시 장치 기록 그대로)', () =>
 });
 
 describe('watchLabel — 사이드바 감시 장치 한 줄', () => {
-  it('없음 = 회색 기록 없음 · 3분 전 = 🟢 · 11분 전 = 🔴 멈춤 · ok:false = 오류', () => {
+  it('없음 = 회색 기록 없음 · 3분 전 = 🟢 · 34분 전 = 🟢 · 36분 전 = 🔴 멈춤 · ok:false = 오류', () => {
     assert.deepEqual({ ...ctx.watchLabel(null, T0) }, { state: 'none', text: '감시 장치 기록 없음', dot: 'grey' });
     assert.equal(ctx.watchLabel({ at: new Date(T0 - 3 * MIN).toISOString(), ok: true }, T0).text, '감시 장치 🟢 3분 전');
-    assert.equal(ctx.watchLabel({ at: new Date(T0 - 11 * MIN).toISOString(), ok: true }, T0).state, 'stopped');
+    assert.equal(ctx.watchLabel({ at: new Date(T0 - 34 * MIN).toISOString(), ok: true }, T0).text, '감시 장치 🟢 34분 전');
+    assert.equal(ctx.watchLabel({ at: new Date(T0 - 36 * MIN).toISOString(), ok: true }, T0).state, 'stopped');
     assert.equal(ctx.watchLabel({ at: new Date(T0 - MIN).toISOString(), ok: false }, T0).state, 'error');
   });
 });
