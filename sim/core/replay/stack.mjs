@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { expand, loadAdapterManifest, pick, planBoot, readyPattern } from './adapter-manifest.mjs';
 import { buildLane, cacheDirFor, isCachedBuild, loadConfig, missingScreens, writeSidecar } from '../../../scripts/sim-build-fork.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -26,15 +27,16 @@ const GUARD = 20_000;
  * 빈 포트를 골라 놓아줄 때까지 잡아 둔다. 서버는 고른 뒤 한참 있다 떠서, 그 사이 다른 벌이 같은 포트를 고를 수 있다.
  * 잡는 법 = 짝 포트(+20000)를 이 프로세스가 열어 둔다. 동시에 잡아도 OS 가 하나만 주고, 프로세스가 죽으면 저절로 풀린다.
  */
-export async function holdPort(list, what) {
-  const locks = path.join(process.env.TMPDIR ?? '/tmp', 'sim-boot-storeport.locks');
+export async function holdPort(list, what, { locksDir = null, lockFiles = [] } = {}) {
+  // 잠금 폴더 · 파일 이름은 어댑터 boot 단계 선언(locks_dir · lock_files)에서 온다 — 없으면 잠금 파일은 보지 않는다.
+  const locks = locksDir ? path.join(process.env.TMPDIR ?? '/tmp', locksDir) : null;
   for (const port of list) {
     if (ALWAYS_ON.includes(port)) continue;
     const guard = net.createServer((s) => s.destroy());
     if (!await new Promise((r) => { guard.once('error', () => r(false)); guard.listen(port + GUARD, '127.0.0.1', () => r(true)); })) continue;
     guard.unref();
     // 잡은 뒤에 본다 — 먼저 보면 보고 나서 잡기까지 사이에 남의 서버가 뜰 수 있다.
-    if (!listeners(port).length && !['p', 'ao-p'].some((k) => fs.existsSync(path.join(locks, `${k}${port}.pid`)))) return { port, release: () => guard.close() };
+    if (!listeners(port).length && !(locks && lockFiles.some((t) => fs.existsSync(path.join(locks, expand(t, { port })))))) return { port, release: () => guard.close() };
     guard.close();
   }
   throw new EnvError(`${what} 에 쓸 빈 포트가 없음 (${list.join(' · ')})`);
@@ -71,8 +73,9 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
   const config = loadConfig(appId), rules = config.replay;
   shas ??= pinShas(config);
   fs.mkdirSync(dir, { recursive: true });
-  const pin = `sim-replay-pin-${process.pid}-${path.basename(dir)}`, bootLog = path.join(dir, 'boot.log'), serveLog = path.join(dir, 'serve.log');
-  const procs = [], undo = [];
+  const pin = `sim-replay-pin-${process.pid}-${path.basename(dir)}`, serveLog = path.join(dir, 'serve.log');
+  const procs = [], undo = [], teardown = [];
+  const adapter = loadAdapterManifest(path.join(ROOT, 'sim/apps', appId), config);
   const start = (cmd, args, env, file) => {
     const fd = fs.openSync(file, 'a');
     const p = spawn(cmd, args, { cwd: ROOT, detached: true, stdio: ['ignore', fd, fd], env: { ...process.env, ...env } });
@@ -82,7 +85,7 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     return p;
   };
   // 잡은 포트는 서버까지 다 내린 뒤(stop 의 맨 끝)에 놓는다.
-  const hold = async (list, what) => { const { port, release } = await holdPort(list, what); undo.push(release); return port; };
+  const hold = async (list, what, locks) => { const { port, release } = await holdPort(list, what, locks); undo.push(release); return port; };
   const alive = (p) => p.exitCode === null && p.signalCode === null;
   const tail = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').slice(-12).join('\n') : '');
 
@@ -95,10 +98,8 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
       await Promise.race([p.gone, sleep(45_000)]);
       if (alive(p)) { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } await p.gone; }
     }
-    // 백엔드 스크립트가 스스로 못 치웠을 때를 위해 한 번 더 — 이번에 만든 이름만.
-    const booted = fs.existsSync(bootLog) ? fs.readFileSync(bootLog, 'utf8') : '';
-    const db = /^▶ test DB: (storeport_replay_\w+)$/m.exec(booted)?.[1];
-    if (db) undo.push(() => execFileSync('psql', ['-h', process.env.DB_HOST ?? 'localhost', '-U', process.env.DB_USERNAME ?? 'postgres', '-d', 'postgres', '-qc', `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`], { stdio: 'ignore', env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD ?? 'postgres' } }));
+    // 백엔드 스크립트가 스스로 못 치웠을 때를 위해 한 번 더 — 이번에 만든 이름만(boot 단계 db.log_pattern).
+    for (const f of teardown.splice(0)) undo.push(f);
     const left = [];
     for (const f of undo.reverse()) try { f(); } catch (e) { left.push(e.message.split('\n')[0]); }
     if (left.length) log('⚠ 못 치운 것: ' + left.join(' · '));
@@ -121,26 +122,16 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
       lanes.push({ laneId, sha7: sha.slice(0, 7), origin_sha7: sha.slice(0, 7), branch: null, stale: false, cached: true, dist });
     }
     // 포트는 다 구운 뒤에 고른다 — 굽는 1분 사이에 다른 벌이 그 포트를 잡을 수 있다.
-    const spPort = await hold(rules.ports.backend, '백엔드'), simPort = await hold(rules.ports.sim, '설계심');
+    // 2) 백엔드 0~N — 어댑터 선언(boot.steps · backends) 순서대로. 앱 이름 · 스크립트 경로 · DB 이름 모양은 전부 선언에서.
+    const backends = await bootBackends({ adapter, shas, dir, db_tag: 'replay', when: 'replay', env: { SIM_APP_ID: appId }, start, hold, alive, tail, teardown, log });
+    const simPort = await hold(rules.ports.sim, '설계심');
     const sidecar = writeSidecar({ port: simPort, lanes });
     undo.push(() => fs.rmSync(sidecar, { force: true }));
-
-    // 2) 새 DB + 백엔드
-    log(`새 DB · 백엔드 띄우기 (포트 ${spPort})`);
-    const backend = start('bash', ['scripts/sim-boot-storeport.sh', '--port', String(spPort), '--db-tag', 'replay', '--ref', shas[rules.backend_lane]], { SIM_APP_ID: appId, SIM_BOOT_POOL: '' }, bootLog);
-    const until = Date.now() + 300_000;
-    while (!new RegExp(`^READY ${spPort} `, 'm').test(fs.readFileSync(bootLog, 'utf8'))) {
-      if (!alive(backend)) throw new EnvError('백엔드가 뜨지 않음\n' + tail(bootLog));
-      if (Date.now() > until) throw new EnvError('백엔드가 300초 안에 뜨지 않음\n' + tail(bootLog));
-      await sleep(500);
-    }
-    const bootstrap = path.join(os.homedir(), '.hub-runner/sim-boot', `p${spPort}-bootstrap.json`);
-    const { mode } = JSON.parse(fs.readFileSync(bootstrap, 'utf8')).data_source;
-    if (mode !== 'fallback_seed') throw new EnvError(`시드 DB 가 아님 (${mode}) — 재생은 시드 DB 에서만 한다`);
+    const first = backends.list[0] ?? null, spPort = first?.port ?? null, bootstrap = backends.sidecars.bootstrap ?? null;
 
     // 3) 설계심
     const simEnv = {
-      ...env, SIM_APP: appId, SIM_PORT: String(simPort), SIM_STOREPORT_PORT: String(spPort), SIM_OUT: path.join(dir, 'sim'), SIM_INBOX: path.join(dir, 'inbox'), SIM_STORE_DIR: path.join(dir, 'store'),
+      ...env, SIM_APP: appId, SIM_PORT: String(simPort), ...backends.env, SIM_OUT: path.join(dir, 'sim'), SIM_INBOX: path.join(dir, 'inbox'), SIM_STORE_DIR: path.join(dir, 'store'),
       ...(channelDir ? { SIM_CHANNEL: 'on', SIM_CHANNEL_DIR: channelDir } : { SIM_CHANNEL: 'off' }),
     };
     const assembled = start('node', ['sim/core/build/assemble.mjs', 'apps/' + appId], simEnv, serveLog);
@@ -167,7 +158,8 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     return {
       addSim, bootstrap, simPort, spPort, url, dir, inbox: simEnv.SIM_INBOX, start: seen, stop,
       /** 서버가 아직 멀쩡한지 — 빨강이 앱 탓인지 환경 탓인지 가른다. */
-      healthy: async () => alive(backend) && alive(serve) && !!(await up())?.seed?.data_sha256,
+      ports: backends.ports, sidecars: backends.sidecars,
+      healthy: async () => backends.procs.every(alive) && alive(serve) && !!(await up())?.seed?.data_sha256,
       /** 앞 손님을 비운다 (앱이 정한 방법으로). 스크립트가 적은 SIM_REPLAY_이름=값 은 대본에 넘긴다. */
       reset: () => new Promise((ok, no) => {
         const p = spawn('node', [path.join(ROOT, rules.reset), bootstrap], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -180,6 +172,72 @@ export async function bootStack({ appId, shas, dir, channelDir = null, log = () 
     await stop();
     throw e instanceof EnvError ? e : new EnvError(e.message);
   }
+}
+
+/**
+ * 어댑터 선언대로 백엔드를 띄운다 (계획서 5절): 포트 잡기(replay_ports) → cmd → ready_signal 대기 → 건강 확인 → require 확인.
+ * 어느 단계 · 어느 백엔드가 안 떴는지 한 줄로 말하고 EnvError 로 끝낸다. 같은 shared_id 백엔드는 한 번만 띄워 포트를 나눠 쓴다.
+ * @returns {{ list:{name,port}[], ports:Record<string,number>, env:Record<string,string>, sidecars:Record<string,string>, procs:object[] }}
+ */
+export async function bootBackends({ adapter, shas = {}, dir, db_tag, when = 'replay', env: extraEnv = {}, start, hold, alive, tail, teardown = [], log = () => {}, root = ROOT }) {
+  let plan;
+  try { plan = planBoot(adapter); } catch (e) { throw new EnvError(`어댑터 boot 선언 오류 — ${e.message}`); }
+  const byName = Object.fromEntries(adapter.backends.map((b) => [b.name, b]));
+  const ports = {}, env = {}, sidecars = {}, procs = [], list = [];
+  for (const [i, step] of plan.steps.entries()) {
+    const b = step.backend ? byName[step.backend] : null;
+    const who = b ? `백엔드 '${b.name}'` : `단계 '${step.name}'`;
+    const port = b ? await hold(b.replay_ports ?? [], `${who}`, { locksDir: step.locks_dir, lockFiles: step.lock_files ?? [] }) : null;
+    const vars = { port, db_tag, ref: step.ref_from ? shas[step.ref_from] : undefined, repo: root, HOME: os.homedir() };
+    const file = path.join(dir, i === 0 ? 'boot.log' : `boot-${step.name}.log`);
+    // 셸 없이 띄운다 — 자리표시 값(포트 · SHA)만 끼우고 공백으로 나눈다.
+    const [cmd, ...args] = expand(step.cmd, vars).split(/\s+/).filter(Boolean);
+    log(`${who} 띄우기 (단계 ${step.name}${port ? ` · 포트 ${port}` : ''})`);
+    fs.writeFileSync(file, '');
+    const p = start(cmd, args, { ...extraEnv, ...(step.env ?? {}) }, file);
+    procs.push(p);
+    if (step.db?.log_pattern && step.db.drop_on_teardown) teardown.push(() => dropDb(step.db, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''));
+    for (const sc of step.sidecars ?? []) {
+      sidecars[sc.name] = expand(sc.path, vars);
+      if (sc.lifetime === 'teardown-with-boot') teardown.push(() => fs.rmSync(sidecars[sc.name], { force: true }));
+    }
+    const ready = readyPattern(step.ready_signal, vars), limit = (step.ready_timeout_sec ?? 300) * 1000, until = Date.now() + limit;
+    while (!ready.test(fs.readFileSync(file, 'utf8'))) {
+      if (!alive(p)) throw new EnvError(`${who} 가 뜨지 않음 (단계 ${step.name} · 프로세스 끝남)\n` + tail(file));
+      if (Date.now() > until) throw new EnvError(`${who} 가 ${limit / 1000}초 안에 뜨지 않음 (단계 ${step.name})\n` + tail(file));
+      await sleep(200);
+    }
+    if (b?.health?.path) {
+      const want = b.health.expect_status ?? 200, url = `http://${b.host_default ?? '127.0.0.1'}:${port}${b.health.path}`;
+      const got = await fetch(url, { method: b.health.method ?? 'GET', signal: AbortSignal.timeout((b.health.timeout_sec ?? 10) * 1000) }).then((r) => r.status, (e) => e.message);
+      if (got !== want) throw new EnvError(`${who} 가 건강 확인에 답하지 않음 (${b.health.path} → ${got} · 기대 ${want})`);
+    }
+    for (const r of step.require ?? []) {
+      if ((r.when ?? 'always') !== 'always' && r.when !== when) continue;
+      let have;
+      try { have = pick(JSON.parse(fs.readFileSync(sidecars[r.sidecar], 'utf8')), r.path); } catch (e) { throw new EnvError(`${who} 의 사이드카 '${r.sidecar}' 를 못 읽음 — ${e.message.split('\n')[0]}`); }
+      if (JSON.stringify(have) !== JSON.stringify(r.equals)) throw new EnvError(`${r.message ?? `${who} 의 ${r.sidecar}.${r.path} 가 ${JSON.stringify(r.equals)} 아님`} (${JSON.stringify(have)})`);
+    }
+    if (b) {
+      ports[b.name] = port;
+      list.push({ name: b.name, port });
+      if (b.port_env) env[b.port_env] = String(port);
+    }
+  }
+  // 나눠 쓰는 백엔드(같은 shared_id) — 주인 포트를 그대로.
+  for (const [name, ownerName] of Object.entries(plan.alias)) {
+    ports[name] = ports[ownerName];
+    if (byName[name].port_env) env[byName[name].port_env] = String(ports[ownerName]);
+  }
+  return { list, ports, env, sidecars, procs };
+}
+
+/** 이번 부트가 만든 DB 만 지운다 — 이름은 부트 로그에서 db.log_pattern 으로 찾은 것. */
+function dropDb(db, bootLog) {
+  const name = new RegExp(db.log_pattern, 'm').exec(bootLog)?.[1];
+  if (!name || !/^\w+$/.test(name)) return;
+  if ((db.engine ?? 'postgres') !== 'postgres') return;
+  execFileSync('psql', ['-h', process.env.DB_HOST ?? 'localhost', '-U', process.env.DB_USERNAME ?? 'postgres', '-d', 'postgres', '-qc', `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`], { stdio: 'ignore', env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD ?? 'postgres' } });
 }
 
 /** 설계심 앞에 서서 앱 HTML 에만 조각을 끼워 넣는 통로 — 앱이 망가진 것을 흉내 낸다. late_reply = 그 요청의 답만 늦게 준다(느린 서버). */
