@@ -431,7 +431,7 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 
 | 필드 | 뜻 |
 |---|---|
-| `runner` | 버전 문자열 `v8.11.13+<sha7>` — 아래 참조 |
+| `runner` | 버전 문자열 `v8.11.14+<sha7>` — 아래 참조 |
 | `pid` | 러너 프로세스 번호. 바뀌었으면 다시 뜬 것 |
 | `draining` | `true` = 새 코드를 감지해 비우는 중(새 일감 안 집음). 평소·다시 뜬 뒤 = `false` |
 | `drain.since` | 비우기 시작 시각(ISO) |
@@ -442,7 +442,7 @@ launchctl kickstart -k gui/$(id -u)/com.curiocity.hubs-tmux   # 빠진 세션 �
 
 `drain` 은 비우는 중에만 있다. 감지 즉시·기다리는 허브가 바뀔 때 heartbeat 를 바로 쓴다.
 
-**버전 문자열**: `RUNNER_VERSION = v8.11.13+<sha7>`. sha7 = 러너 기동 때 relay 체크아웃 HEAD 에서 `scripts/` 를 마지막으로 바꾼 커밋(`git log -1 --format=%H HEAD -- scripts`). claim·heartbeat 커밋은 `scripts/` 를 안 건드리므로 머지가 있을 때만 바뀐다. git 을 못 읽으면 `+unknown`. started claim note 는 `runner-<버전> · … · pid=<n>` 으로 끝난다 → claim 한 줄로 "새 코드로 다시 떴나" 를 본다.
+**버전 문자열**: `RUNNER_VERSION = v8.11.14+<sha7>`. sha7 = 러너 기동 때 relay 체크아웃 HEAD 에서 `scripts/` 를 마지막으로 바꾼 커밋(`git log -1 --format=%H HEAD -- scripts`). claim·heartbeat 커밋은 `scripts/` 를 안 건드리므로 머지가 있을 때만 바뀐다. git 을 못 읽으면 `+unknown`. started claim note 는 `runner-<버전> · … · pid=<n>` 으로 끝난다 → claim 한 줄로 "새 코드로 다시 떴나" 를 본다.
 
 **주의**: 감지는 여전히 러너 파일 바이트 기준이다. `scripts/lib/*.mjs` 만 바꾼 PR 은 러너 파일에 한 줄(주석)이라도 바꿔야 반영된다(예전 관례 그대로).
 
