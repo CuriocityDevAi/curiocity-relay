@@ -15,8 +15,12 @@ const put = (rel, data) => { fs.mkdirSync(path.dirname(at(rel)), { recursive: tr
 const TRACE = [{ n: 1, app: 'pos', screen: 'sell', testid: 'x', label: 'Croissant' }, { n: 2, app: 'pos', screen: 'cart', testid: 'cart-pay', label: 'Checkout' }].map((s) => JSON.stringify(s) + '\n').join('');
 const WHEN = '2026-12-14T06:12:00Z', FLOW = '판매 → 장바구니 → 손님 확인';
 const BASE = '29148e290b', OWN = '29148e290b-c8ba219db', OLD = 'P-old', OLD_C = 'f00d000001-c00000000';
+const BASE2 = 'abcdef0001', DOT = 'abcdef0001-c11111111', EMPTY = 'abcdef0001-c22222222'; // M3-1217-K: 값 속 " · " · 빈 값
 const PATHS = [
   [BASE, '처음 온 손님', FLOW],
+  [BASE2, '처음 온 손님', '판매 → 카드'],
+  [DOT, 'pos.sell → pos.card · 3단계에 친 값: x · y', '판매 → 카드'],
+  [EMPTY, 'pos.sell → pos.card · 3단계에 친 값: ', '판매 → 카드'],
   [OWN, 'pos.sell → cd.confirm · 손님: 다시 온 손님', FLOW], // 같은 순서 · 같은 시각 · 번호 끝만 다르다
   [OLD, OLD, '판매 → 현금'], // 옛 기록
   [OLD_C, OLD_C, '판매 → QR'], // 번호 끝은 -c… 지만 이름에 차이가 안 적힌 옛 기록
@@ -26,7 +30,7 @@ test.beforeAll(() => { if (!CHANNEL || /curiocity-live|projects\/curiocity-sim-c
 test.beforeEach(async ({ page }) => {
   for (const d of ['paths', 'fails', 'bubbles', 'acks', 'replies', 'verdicts', 'cancels']) fs.rmSync(at(d), { recursive: true, force: true });
   for (const [id, name, flow] of PATHS) {
-    put(`paths/${id}/path.json`, { id, model_path_id: id === OWN ? BASE : null, status: 'approved', approved_at: WHEN, name, flow, step_count: 2, bubble_ids: [] });
+    put(`paths/${id}/path.json`, { id, model_path_id: id === OWN ? BASE : [DOT, EMPTY].includes(id) ? BASE2 : null, status: 'approved', approved_at: WHEN, name, flow, step_count: 2, bubble_ids: [] });
     put(`paths/${id}/trace.jsonl`, TRACE);
     put(`paths/${id}/expected.json`, { version: 1, steps: [] });
   }
@@ -65,7 +69,7 @@ test('찾기: 차이 글로 찾으면 따로 올라간 줄 하나만 걸린다',
   await tid(page, 'path-search').fill('다시 온 손님');
   await expect.poll(() => visibleIds(page)).toEqual([OWN]);
   await shot(page, 'apart-2-search');
-  await tid(page, 'path-search').fill('같은 순서 정답지');
+  await tid(page, 'path-search').fill('같은 순서 정답지 1개');
   await expect.poll(() => visibleIds(page)).toEqual([BASE]);
   await tid(page, 'path-search').fill('');
   await expect(tid(page, 'path-row')).toHaveCount(PATHS.length);
@@ -81,4 +85,27 @@ test('1024 · 390 폭에서 줄 글이 넘치지 않는다', async ({ page }) =>
     expect(over, `${w}px 에서 넘친 글`).toEqual([]);
     await shot(page, `apart-3-list-${w}`);
   }
+});
+
+// M3-1217-K — #324 리뷰 nit 1~3
+test('값 속 " · " 는 끝까지 · 빈 값은 (빈 값) · 원래 것을 지워도 두 줄이 오류 없이 남는다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const apart = (id) => tid(page, 'path-row', id).locator('[data-testid-path-apart]');
+  await expect(apart(DOT)).toHaveText('따로 올라감 · 3단계에 친 값: x · y');
+  await expect(apart(EMPTY)).toHaveText('따로 올라감 · 3단계에 친 값: (빈 값)');
+  await expect(apart(BASE2)).toHaveText('같은 순서 정답지 2개 더 · 조건이 달라 따로 올라감');
+  await shot(page, 'apart-4-dot-empty');
+  await tid(page, 'path-row', BASE2).click();
+  await tid(page, 'path-delete').click();
+  await tid(page, 'path-confirm-ok').click();
+  await expect(tid(page, 'path-row', BASE2)).toHaveCount(0);
+  await page.reload();
+  await tid(page, 'path-list-open').click();
+  await expect(tid(page, 'path-row')).toHaveCount(PATHS.length - 1);
+  await expect(apart(DOT)).toHaveText('따로 올라감 · 3단계에 친 값: x · y');
+  await expect(apart(EMPTY)).toHaveText('따로 올라감 · 3단계에 친 값: (빈 값)');
+  await expect(tid(page, 'path-row', DOT).locator('.pl-flow')).toHaveText('판매 → 카드');
+  await shot(page, 'apart-5-base-deleted');
+  expect(errors).toEqual([]);
 });

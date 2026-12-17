@@ -81,11 +81,22 @@ export function listLibrary() {
 // 이름 끝에 " · <무엇>: <값>" 으로 다른 점이 붙는다. 목록에서 원래 것과 구분되게 그 차이를 따로 내준다.
 //   apart = { of: 원래 길 번호, diffs: ['<무엇>: <값>', …] } · same_order = 이 정답지와 순서만 같은 따로 올라간 정답지 수
 // 이름에 차이가 안 적힌 옛 기록은 건드리지 않는다.
+// <무엇> 은 promote.mjs 가 쓰는 이름표만 차이의 시작으로 본다 — 친 값 안에 " · " 나 ": " 가 있어도 그 값은 앞 차이에 이어 붙는다.
+// 빈 값(`3단계에 친 값: `)은 버리지 않고 "(빈 값)" 으로 보인다.
+export const APART_WHAT = ['손님', '지역', '통화', '계산대', '로그인', '데이터', '시작 조건', 'N단계에 친 값', 'N단계에서 고른 손님'];
 const APART_ID = /^([\w-]+)-c[0-9a-f]{8}$/;
+const DIFF_START = new RegExp(`^(${APART_WHAT.map((w) => w.replace('N', '\\d+')).join('|')}):(?: |$)`);
+export const EMPTY_VALUE = '(빈 값)';
 export function apartOf(row) {
   const of = APART_ID.exec(row.id)?.[1];
-  const diffs = of ? String(row.name ?? '').split(' · ').slice(1).filter((d) => /^[^:]+: ./.test(d)) : [];
-  return diffs.length ? { of, diffs } : null;
+  if (!of) return null;
+  const diffs = []; // [무엇, 값]
+  for (const part of String(row.name ?? '').split(' · ').slice(1)) {
+    const start = DIFF_START.exec(part);
+    if (start) diffs.push([start[1], part.slice(start[0].length)]);
+    else if (diffs.length) diffs[diffs.length - 1][1] += ' · ' + part;
+  }
+  return diffs.length ? { of, diffs: diffs.map(([what, is]) => `${what}: ${is.trim() ? is : EMPTY_VALUE}`) } : null;
 }
 function withApart(rows) {
   const marked = rows.map((row) => { const apart = apartOf(row); return apart ? { ...row, apart } : row; });
