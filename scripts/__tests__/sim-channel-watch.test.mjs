@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { allIds, capacity, claimToIntake, config, intakeNext, main, mmddWIB, newItems, nextId, pickHub, renderTask, reportRef, run, scanChannel, status, watchDue } from '../sim-channel-watch.mjs';
+import { allIds, appIndex, capacity, channelSync, claimToIntake, config, intakeNext, itemApp, safeApp, watchVersion, WATCH_EVERY, main, mmddWIB, newItems, nextId, pickHub, renderTask, reportRef, run, scanChannel, status, watchDue } from '../sim-channel-watch.mjs';
 
 const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = Date.parse('2026-12-17T03:00:00Z'); // WIB 10:00 · 12-17
@@ -415,6 +415,7 @@ describe('scan · allIds', () => {
 });
 
 // ── 2단계 (M1-1217-TA): 채널 intake/ ──────────────────────────────────────────
+const AB = 'meros-pos-cd', DF = '_unknown'; // addBubble 시험 자료의 app · 이름표 없는 레코드(addFail)의 기본값
 const chJson = (t, rel) => { try { return JSON.parse(git(t.ch.bare, 'show', `main:${rel}`)); } catch { return null; } };
 const chLog = (t) => git(t.ch.bare, 'log', '--format=%s', 'main').split('\n').filter(Boolean);
 const intakeCommits = (t) => chLog(t).filter((m) => m.startsWith('intake: ') && !m.startsWith('intake: _watch'));
@@ -429,7 +430,7 @@ describe('intake 순수 함수', () => {
   const AT = '2026-12-17T03:00:00.000Z';
   it('처음이면 새로 · 같은 값이면 null(커밋 안 함) · 키 순서가 달라도 같은 값', () => {
     const a = intakeNext(null, { id: 'BB-1', state: 'received', task: 'M0-1217-A', hub: 'm0', at: AT });
-    assert.deepEqual(a, { id: 'BB-1', task: 'M0-1217-A', hub: 'm0', state: 'received', at: { received: AT }, answer: null });
+    assert.deepEqual(a, { id: 'BB-1', app: null, task: 'M0-1217-A', hub: 'm0', state: 'received', at: { received: AT }, answer: null });
     assert.equal(intakeNext(a, { id: 'BB-1', state: 'received', at: '2026-12-17T04:00:00Z' }), null);
     const shuffled = { answer: null, state: 'received', at: { received: AT }, hub: 'm0', task: 'M0-1217-A', id: 'BB-1' };
     assert.equal(intakeNext(shuffled, { id: 'BB-1', state: 'received', task: 'M0-1217-A', hub: 'm0', at: AT }), null);
@@ -470,7 +471,8 @@ describe('2단계 — 채널 intake 쓰기 (임시 bare 채널 · 임시 relay)'
     assert.equal(queued(t.rl).length, 1, 'relay 일감 1건');
     const task = r.made[0].id, hub = r.made[0].hub;
     for (const id of [FC, BB]) {
-      assert.deepEqual(chJson(t, `intake/${id}.json`), { id, task, hub, state: 'received', at: { received: new Date(NOW + 60_000).toISOString() }, answer: null });
+      assert.equal(chJson(t, `intake/${id}.json`), null, '평평한 자리에는 안 씀');
+      assert.deepEqual(chJson(t, `intake/${DF}/${id}.json`), { id, app: DF, task, hub, state: 'received', at: { received: new Date(NOW + 60_000).toISOString() }, answer: null });
       assert.ok(intakeCommits(t).includes(`intake: ${id} received ${task}`));
     }
     assert.equal(r.channel, true);
@@ -481,11 +483,11 @@ describe('2단계 — 채널 intake 쓰기 (임시 bare 채널 · 임시 relay)'
     addBubble(t.ch, BB);
     fs.renameSync(t.rl.bare, `${t.rl.bare}.x`); // relay 못 닿음
     assert.throws(() => run(t.cfg(NOW + 60_000), quiet));
-    assert.equal(chJson(t, `intake/${BB}.json`), null);
+    assert.equal(chJson(t, `intake/${AB}/${BB}.json`), null);
     fs.renameSync(`${t.rl.bare}.x`, t.rl.bare);
     const r = run(t.cfg(NOW + 120_000), quiet);
     assert.equal(r.made.length, 1);
-    assert.equal(chJson(t, `intake/${BB}.json`).state, 'received');
+    assert.equal(chJson(t, `intake/${AB}/${BB}.json`).state, 'received');
   });
 
   it('채널 push 가 실패하면 relay 일감은 그대로 · 경고 한 줄 · 다음 차례에 received 를 다시 씀', () => {
@@ -500,7 +502,7 @@ describe('2단계 — 채널 intake 쓰기 (임시 bare 채널 · 임시 relay)'
     fs.rmSync(path.join(t.ch.bare, 'hooks', 'pre-receive'));
     const r2 = run(t.cfg(NOW + 120_000), quiet);
     assert.deepEqual(r2.made, []);
-    assert.equal(chJson(t, `intake/${BB}.json`).task, r.made[0].id);
+    assert.equal(chJson(t, `intake/${AB}/${BB}.json`).task, r.made[0].id);
     assert.equal(queued(t.rl).length, 1, '일감 중복 0');
   });
 
@@ -513,15 +515,15 @@ describe('2단계 — 채널 intake 쓰기 (임시 bare 채널 · 임시 relay)'
     assert.equal(intakeCommits(t).length, n0, '바뀐 것 없음 → 커밋 0');
     setClaim(t.rl, task, 'started');
     run(t.cfg(NOW + 180_000), quiet);
-    assert.equal(chJson(t, `intake/${BB}.json`).state, 'working');
+    assert.equal(chJson(t, `intake/${AB}/${BB}.json`).state, 'working');
     run(t.cfg(NOW + 240_000), quiet);
     assert.equal(intakeCommits(t).length, n0 + 1, 'working 두 번째 차례 → 커밋 0');
     setClaim(t.rl, task, 'blocked');
     run(t.cfg(NOW + 300_000), quiet);
-    assert.equal(chJson(t, `intake/${BB}.json`).state, 'blocked');
+    assert.equal(chJson(t, `intake/${AB}/${BB}.json`).state, 'blocked');
     setClaim(t.rl, task, 'done');
     run(t.cfg(NOW + 360_000), quiet);
-    const got = chJson(t, `intake/${BB}.json`);
+    const got = chJson(t, `intake/${AB}/${BB}.json`);
     assert.equal(got.state, 'answered');
     assert.deepEqual(got.answer, { kind: 'report', ref: `${hub}/${task}-report.md` });
     assert.deepEqual(Object.keys(got.at), ['received', 'working', 'blocked', 'answered']);
@@ -541,7 +543,8 @@ describe('2단계 — 채널 intake 쓰기 (임시 bare 채널 · 임시 relay)'
     run(t.cfg(NOW + 120_000), quiet);
     setClaim(t.rl, task, 'done');
     run(t.cfg(NOW + 180_000), quiet);
-    assert.deepEqual(chJson(t, `intake/${BB}.json`), ans);
+    assert.deepEqual(chJson(t, `intake/${BB}.json`), ans, '옛 평평한 자리의 answered 를 읽음');
+    assert.deepEqual(chJson(t, `intake/${AB}/${BB}.json`), { ...ans, app: AB }, '옛 자리의 답이 새 자리로 옮겨 적힘 · report 로 덮어쓰지 않음');
   });
 
   it('_watch.json: 처음 쓰고 · 값이 같으면 30분 안엔 커밋 안 함 · 30분 지나면 다시', () => {
@@ -599,11 +602,132 @@ describe('2단계 — 소급 안 함', () => {
     const live = made.find((m) => m.key.endsWith('live')).id, gone = made.find((m) => m.key.endsWith('gone')).id;
     setClaim(t.rl, gone, 'done');
     run(t.cfg(NOW + 120_000), quiet);
-    assert.equal(chJson(t, 'intake/BB-20261217-0802-live.json'), null, '아직 claim 없음 = received 를 소급해 쓰지 않음');
-    assert.equal(chJson(t, 'intake/BB-20261217-0803-gone.json'), null, '끝난 옛 일감 = 안 씀');
+    assert.equal(chJson(t, `intake/${AB}/BB-20261217-0802-live.json`), null, '아직 claim 없음 = received 를 소급해 쓰지 않음');
+    assert.equal(chJson(t, `intake/${AB}/BB-20261217-0803-gone.json`), null, '끝난 옛 일감 = 안 씀');
     setClaim(t.rl, live, 'started');
     run(t.cfg(NOW + 180_000), quiet);
-    assert.equal(chJson(t, 'intake/BB-20261217-0802-live.json').state, 'working');
-    assert.equal(chJson(t, 'intake/BB-20261217-0803-gone.json'), null);
+    assert.equal(chJson(t, `intake/${AB}/BB-20261217-0802-live.json`).state, 'working');
+    assert.equal(chJson(t, `intake/${AB}/BB-20261217-0803-gone.json`), null);
+  });
+});
+
+// ── R0-1217-AL 고침 (M1-1217-UA) ─────────────────────────────────────────────
+describe('B1 앱 이름표 · 앱별 자리 intake/<app>/<id>.json', () => {
+  it('이름표: app_id → app → 기본값 · 폴더 이름으로 못 쓰는 값은 버림', () => {
+    assert.equal(itemApp({ key: 'BB-1', fc: null, bubbles: [{ id: 'BB-1', app_id: 'app-b', app: 'x' }] }, DF), 'app-b');
+    assert.equal(itemApp({ key: 'BB-1', fc: null, bubbles: [{ id: 'BB-1', app: 'app-a' }] }, DF), 'app-a');
+    assert.equal(itemApp({ key: 'BB-1', fc: null, bubbles: [{ id: 'BB-1' }] }, DF), DF);
+    assert.equal(itemApp({ key: 'FC-1', fc: { id: 'FC-1', app_id: 'app-c' }, bubbles: [{ id: 'BB-2', app: 'app-d' }] }, DF), 'app-c', 'FC 항목은 실패 케이스 것 먼저');
+    assert.deepEqual(['../x', '_test', '', null, 'a/b', 'ok-1'].map(safeApp), [null, null, null, null, null, 'ok-1']);
+    assert.deepEqual(appIndex({ fails: [{ id: 'FC-1', app: 'app-c', bubbles: [{ id: 'BB-2' }] }], bubbles: [{ id: 'BB-3', app_id: 'app-e' }] }), { 'BB-3': 'app-e', 'FC-1': 'app-c', 'BB-2': 'app-c' });
+    assert.equal(config({}).defaultApp, '_unknown');
+    assert.equal(config({ SIM_WATCH_DEFAULT_APP: 'app-z' }).defaultApp, 'app-z');
+  });
+
+  it('app 이 다른 두 항목은 서로 다른 폴더에 · app_id 없는 레코드는 기본값 폴더에 · 레코드에 app 필드', () => {
+    const t = setup();
+    run(t.cfg(), quiet);
+    const A = 'BB-20261217-1201-aa01', B = 'BB-20261217-1202-bb02', N = 'BB-20261217-1203-cc03';
+    addBubble(t.ch, A, { app: 'app-a' });
+    addBubble(t.ch, B, { app_id: 'app-b', app: 'app-a' });
+    addBubble(t.ch, N, { app: undefined });
+    const r = run(t.cfg(NOW + 60_000), quiet);
+    assert.equal(r.made.length, 3);
+    assert.equal(chJson(t, `intake/app-a/${A}.json`).app, 'app-a');
+    assert.equal(chJson(t, `intake/app-b/${B}.json`).app, 'app-b');
+    assert.equal(chJson(t, `intake/app-a/${B}.json`), null, 'app_id 가 app 보다 먼저');
+    assert.equal(chJson(t, `intake/${DF}/${N}.json`).app, DF);
+    for (const id of [A, B, N]) assert.equal(chJson(t, `intake/${id}.json`), null, '평평한 자리에는 안 씀');
+    assert.equal(chJson(t, 'intake/_watch.json').ok, true, '_watch.json 은 앱 폴더 밖 그대로');
+  });
+
+  it('옛 평평한 자리의 기록을 읽어 이어 씀 (task · hub · 앞 시각 유지)', () => {
+    const t = setup();
+    run(t.cfg(), quiet);
+    const BB = 'BB-20261217-1204-dd04';
+    addBubble(t.ch, BB, { app: 'app-a' });
+    const { id: task } = run(t.cfg(NOW + 60_000), quiet).made[0];
+    // 고치기 전 모양으로 되돌림: 새 자리를 지우고 옛 자리에 working(앞 시각 old) · st 의 app 도 지움
+    git(t.ch.wt, 'pull', '-q', '--rebase', 'origin', 'main');
+    const cur = JSON.parse(fs.readFileSync(path.join(t.ch.wt, 'intake', 'app-a', `${BB}.json`), 'utf8'));
+    git(t.ch.wt, 'rm', '-q', `intake/app-a/${BB}.json`);
+    const { app: _drop, ...old } = { ...cur, state: 'working', at: { received: 'old-r', working: 'old-w' } };
+    t.ch.put({ [`intake/${BB}.json`]: old }, 'old flat');
+    const stFile = t.cfg().state, st = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+    delete st.intake[BB].app; fs.writeFileSync(stFile, JSON.stringify(st));
+    setClaim(t.rl, task, 'blocked');
+    run(t.cfg(NOW + 120_000), quiet);
+    const got = chJson(t, `intake/app-a/${BB}.json`);
+    assert.deepEqual([got.app, got.state, got.task, got.at.received, got.at.working], ['app-a', 'blocked', task, 'old-r', 'old-w']);
+  });
+});
+
+describe('B2 _watch.json 30분 규칙 — version = 감시 장치 스크립트의 마지막 커밋', () => {
+  const mkScripts = () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'simwatch-ver-'));
+    git(d, 'init', '-q', '-b', 'main');
+    for (const f of ['sim-channel-watch.mjs', 'sim-reply.mjs', 'other.md']) fs.writeFileSync(path.join(d, f), `${f} 1\n`);
+    git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'init');
+    const commit = (f, body) => { fs.writeFileSync(path.join(d, f), body); git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', `edit ${f}`); };
+    return { d, commit };
+  };
+
+  it('relay main sha 만 바뀌면 version 그대로 · 스크립트가 바뀌면 바뀜', () => {
+    const r = mkScripts();
+    const v0 = watchVersion(r.d);
+    r.commit('other.md', 'x\n'); // 다른 일감 커밋 = relay main sha 가 바뀜
+    assert.notEqual(git(r.d, 'rev-parse', '--short', 'HEAD'), v0.split('@')[1]);
+    assert.equal(watchVersion(r.d), v0);
+    r.commit('sim-reply.mjs', 'changed\n');
+    assert.notEqual(watchVersion(r.d), v0);
+  });
+
+  it('relay main 이 5분마다 움직여도 30분 안엔 _watch 커밋 0 · 30분 지나면 1 · 스크립트가 바뀌면 바로 1', () => {
+    const t = setup(), r = mkScripts();
+    run(t.cfg(), quiet); // 처음 켤 때 _watch 1번 (실제 스크립트 version)
+    const st = { intake: {} }, sync = (min) => channelSync(t.cfg(NOW + min * 60_000), st, { now: NOW + min * 60_000, ok: true, version: watchVersion(r.d) });
+    sync(0); // 시험 version 으로 맞춤
+    const n0 = watchCommits(t).length;
+    for (let m = 5; m < 30; m += 5) { r.commit('other.md', `relay ${m}\n`); sync(m); }
+    assert.equal(watchCommits(t).length, n0, '30분 안: relay sha 가 5번 바뀌어도 커밋 0');
+    sync(WATCH_EVERY / 60_000);
+    assert.equal(watchCommits(t).length, n0 + 1, '30분 지남: 1');
+    r.commit('sim-channel-watch.mjs', 'v2\n');
+    sync(WATCH_EVERY / 60_000 + 1);
+    assert.equal(watchCommits(t).length, n0 + 2, '스크립트가 바뀜: 바로 1');
+  });
+});
+
+describe('nit 고침 (R0-1217-AL)', () => {
+  it('nit 1: relay push 가 실패한 차례엔 상한 경고를 "보냈음"으로 남기지 않음 → 다음 차례에 경고가 올라감', () => {
+    const t = setup();
+    run(t.cfg(), quiet);
+    for (let i = 0; i < 4; i++) addBubble(t.ch, `BB-20261217-13${10 + i}-n${i}n${i}`);
+    const hook = path.join(t.rl.bare, 'hooks', 'pre-receive');
+    fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    assert.throws(() => run(t.cfg(NOW + 60_000), quiet));
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).alerted ?? {}), [], 'push 실패 → alerted 안 바뀜');
+    fs.rmSync(hook);
+    const r = run(t.cfg(NOW + 120_000), quiet);
+    assert.equal(r.made.length, 3);
+    t.rl.pull();
+    assert.match(fs.readFileSync(path.join(t.rl.wt, 'ledger', 'sim-watch-alerts.md'), 'utf8'), /한 번에 3건 상한에 걸려 멈춤/);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).alerted).length, 1);
+  });
+
+  it('nit 2: working · blocked 도 마지막 상태가 7일 묵으면 st.intake 에서 정리', () => {
+    const t = setup();
+    run(t.cfg(), quiet);
+    const W = 'BB-20261217-1401-ww01', K = 'BB-20261217-1402-kk02';
+    addBubble(t.ch, W); addBubble(t.ch, K);
+    const made = run(t.cfg(NOW + 60_000), quiet).made;
+    setClaim(t.rl, made[0].id, 'started'); setClaim(t.rl, made[1].id, 'blocked');
+    run(t.cfg(NOW + 120_000), quiet);
+    const st1 = JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).intake;
+    assert.deepEqual([st1[W].state, st1[K].state], ['working', 'blocked']);
+    run(t.cfg(NOW + 6 * 24 * 3600_000), quiet);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).intake).length, 2, '6일: 남김');
+    run(t.cfg(NOW + 8 * 24 * 3600_000), quiet);
+    assert.deepEqual(JSON.parse(fs.readFileSync(t.cfg().state, 'utf8')).intake, {}, '8일: 정리');
   });
 });

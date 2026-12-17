@@ -2,7 +2,7 @@
 // scripts/sim-channel-watch.mjs — M1-1216-C · 설계심 채널 감시 장치 1단계.
 // 채널(curiocity-sim-channel)에 새로 들어온 실패 케이스(fails/FC-…) · 말풍선(bubbles/BB-…)을 찾아
 // relay queue/<허브>/<ID>.md 정형 일감으로 바꿔 쉬는 허브에 넣는다. 토큰 0 · LLM 호출 없음.
-// 2단계(M1-1217-TA): 채널에 intake/<id>.json(접수 → 작업 중/막힘 → 답 옴)과 intake/_watch.json(살아 있음)을 남긴다.
+// 2단계(M1-1217-TA · M1-1217-UA): 채널에 intake/<app>/<id>.json(접수 → 작업 중/막힘 → 답 옴)과 intake/_watch.json(살아 있음)을 남긴다.
 //   설계심 화면(M0-1217-PA)은 이 파일만 읽는다. 답 · 제안의 answered 는 scripts/sim-reply.mjs 가 쓴다.
 //
 // 끄는 법 (셋 다 재부팅 뒤에도 꺼진 채 — 꺼져 있으면 pull 도 쓰기도 안 함 · ①② 먼저):
@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +51,8 @@ export function config(env = process.env) {
     relayRepo: env.SIM_WATCH_RELAY_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-relay.git',
     now: () => (env.SIM_WATCH_NOW ? Number(env.SIM_WATCH_NOW) : Date.now()),
     launchd: env.SIM_WATCH_LAUNCHD !== 'skip',
+    // 채널 레코드에 app_id · app 이 없을 때 쓰는 앱 이름표 (코드에 앱 이름을 박지 않음 · '_' 로 시작 = 앱이 아닌 자리)
+    defaultApp: safeApp(env.SIM_WATCH_DEFAULT_APP) ?? '_unknown',
     dryRun: false, // run --dry-run: 채널 · relay 에 push 안 함 · 상태 안 남김 (읽기 · 로그만)
   };
 }
@@ -187,21 +190,53 @@ export function capacity(issued, now) {
 }
 
 // ── 2단계: 채널 intake/ ──────────────────────────────────────────────────────
-// 한 항목 = 한 파일 intake/<FC-… 또는 BB-…>.json (덮어씀) · 시험(_test/)이면 intake/_test/<id>.json — 채널의 다른 폴더와 같은 규칙
+// 한 항목 = 한 파일 intake/<app>/<FC-… 또는 BB-…>.json (덮어씀) · 시험(_test/)이면 intake/_test/<app>/<id>.json — 채널의 다른 폴더와 같은 규칙
+// 앱마다 폴더를 나눠 여러 앱(설계심을 쓰는 앱 전부)이 한 채널을 같이 써도 섞이지 않게 한다(R0-1217-AL B1).
+// intake/_watch.json 은 앱과 무관한 감시 장치 한 대의 기록이라 앱 폴더 밖 그대로.
+// 읽을 때는 옛 평평한 자리 intake/<id>.json 도 본다(intakeOldRel) — 쓸 때는 새 자리만.
 export const INTAKE_STATES = ['received', 'working', 'blocked', 'answered'];
 export const WATCH_EVERY = 30 * 60_000; // _watch.json 은 값이 바뀌었거나 30분 지났을 때만 커밋
-export const intakeRel = (id, test = false) => path.join('intake', ...(test ? ['_test'] : []), `${id}.json`);
+export const INTAKE_KEEP = 7 * 24 * HOUR; // 마지막 상태가 이만큼 묵은 항목은 st.intake 에서 정리(채널 파일은 그대로)
+export const intakeRel = (app, id, test = false) => path.join('intake', ...(test ? ['_test'] : []), app, `${id}.json`);
+export const intakeOldRel = (id, test = false) => path.join('intake', ...(test ? ['_test'] : []), `${id}.json`);
+/** 폴더 이름으로 써도 되는 앱 이름만 (아니면 null) */
+export function safeApp(a) { return typeof a === 'string' && /^[A-Za-z0-9][\w.-]*$/.test(a) && !a.includes('..') ? a : null; }
+/** 채널 레코드의 앱 이름표: app_id → app → null */
+export const appOf = (rec) => safeApp(rec?.app_id) ?? safeApp(rec?.app);
+/** 한 항목(일감 1건)의 앱: 항목의 주인 레코드 먼저(FC 면 실패 케이스 · 아니면 말풍선) → 딸린 것 → 기본값 */
+export function itemApp(it, dflt) {
+  const recs = it.fc && it.key === it.fc.id ? [it.fc, ...it.bubbles] : [...it.bubbles, it.fc];
+  for (const r of recs) { const a = appOf(r); if (a) return a; }
+  return dflt;
+}
+/** 채널의 FC · BB id → 앱 (딸린 말풍선은 자기 것 → 실패 케이스 것) */
+export function appIndex({ fails, bubbles }) {
+  const out = {};
+  for (const b of bubbles) if (appOf(b)) out[b.id] = appOf(b);
+  for (const c of fails) {
+    const a = appOf(c) ?? (c.bubbles ?? []).map((b) => out[b.id] ?? appOf(b)).find(Boolean);
+    if (a) out[c.id] = a;
+    for (const b of c.bubbles ?? []) if (!out[b.id] && (appOf(b) ?? a)) out[b.id] = appOf(b) ?? a;
+  }
+  return out;
+}
+/** 채널 체크아웃에서 intake 하나 읽기: 새 자리 → 옛 평평한 자리. 옛 자리만 answered 면(고치기 전 sim-reply 가 씀) 그것 — answered 는 끝이라 이긴다 */
+export function readIntake(dir, app, id, test = false) {
+  const cur = readJson(path.join(dir, intakeRel(app, id, test))), old = readJson(path.join(dir, intakeOldRel(id, test)));
+  return old?.state === 'answered' && cur?.state !== 'answered' ? old : cur ?? old;
+}
 const CLAIM_TO = { started: 'working', blocked: 'blocked', done: 'answered' };
 
 /**
  * prev(채널에 있는 것 · 없으면 null) 에 patch({state, task?, hub?, answer?}) 를 얹은 새 intake.
  * 바뀐 것이 없으면 null(= 커밋 안 함). answered 는 끝 — 감시 장치가 뒤로 돌리지 않는다(force 는 sim-reply 의 새 답).
  */
-export function intakeNext(prev, { id, state, task, hub, answer, at }, { force = false } = {}) {
+export function intakeNext(prev, { id, app, state, task, hub, answer, at }, { force = false } = {}) {
   if (!INTAKE_STATES.includes(state)) throw new Error(`모르는 intake 상태: ${state}`);
   if (prev?.state === 'answered' && !force) return null;
   const next = {
     id,
+    app: app ?? prev?.app ?? null,
     task: task ?? prev?.task ?? null,
     hub: hub ?? prev?.hub ?? null,
     state,
@@ -214,7 +249,7 @@ export function intakeNext(prev, { id, state, task, hub, answer, at }, { force =
 }
 /** 키 순서를 고정한 모양 (같은 값 = 같은 글자 → 커밋 안 함) */
 export const normIntake = (o) => ({
-  id: o.id, task: o.task ?? null, hub: o.hub ?? null, state: o.state,
+  id: o.id, app: o.app ?? null, task: o.task ?? null, hub: o.hub ?? null, state: o.state,
   at: Object.fromEntries(INTAKE_STATES.filter((k) => o.at?.[k]).map((k) => [k, o.at[k]])),
   answer: o.answer ? { kind: o.answer.kind ?? null, ref: o.answer.ref ?? null } : null,
 });
@@ -236,12 +271,21 @@ export function watchDue(prev, next, now) {
   return !Number.isFinite(last) || now - last >= WATCH_EVERY;
 }
 
-let VERSION = null;
-export function watchVersion() {
-  if (VERSION) return VERSION;
-  let sha = '';
-  try { sha = execFileSync('git', ['-C', HERE, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* git 밖 */ }
-  return (VERSION = `stage2${sha ? `@${sha}` : ''}`);
+/**
+ * _watch.json 의 version = 감시 장치 스크립트 자체의 마지막 커밋 (R0-1217-AL B2).
+ * 설치 clone 의 HEAD(relay main sha)는 몇 분마다 바뀌어 30분 규칙을 깨뜨렸다 — 두 스크립트가 바뀔 때만 바뀌는 값을 쓴다.
+ * git 밖이면 두 파일 내용 해시.
+ */
+export const WATCH_FILES = ['sim-channel-watch.mjs', 'sim-reply.mjs'];
+export function watchVersion(dir = HERE) { // 한 차례에 한 번(channelSync 기본값) · git log 하나라 가볍다
+  let v = '';
+  try { v = execFileSync('git', ['-C', dir, 'log', '-1', '--format=%h', '--', ...WATCH_FILES], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* git 밖 */ }
+  if (!v) {
+    const h = createHash('sha256');
+    for (const f of WATCH_FILES) { try { h.update(fs.readFileSync(path.join(dir, f))); } catch { /* 없음 */ } }
+    v = `h${h.digest('hex').slice(0, 9)}`;
+  }
+  return `stage2@${v}`;
 }
 
 // ── 상태 · 잠금 ──────────────────────────────────────────────────────────────
@@ -340,17 +384,20 @@ export function run(cfg = config(), say = console.log) {
     if (!relayErr) {
       // 일감 커밋이 올라간 뒤에만 '본 것' 기록 (짝지음) · 같은 차례에 채널 intake received
       st.intake ??= migrateIntake(st, relay, say); // 1단계 상태에서 처음 올라온 판: 진행 중인 자기 일감만 이어 봄(소급 안 함)
+      const apps = appIndex(scan); // 이름표 없이 남은 항목(1단계 · B1 고치기 전 상태)은 채널 레코드에서 채움
+      for (const [id, r] of Object.entries(st.intake)) r.app ??= apps[id] ?? cfg.defaultApp;
       for (const m of made) {
         for (const id of m.ids) {
           st.seen[id] = { at: nowIso, task: m.id, hub: m.hub };
-          st.intake[id] = { task: m.id, hub: m.hub, state: 'received', at: { received: nowIso }, answer: null };
+          st.intake[id] = { app: m.app, task: m.id, hub: m.hub, state: 'received', at: { received: nowIso }, answer: null };
         }
         st.issued.push({ at: nowIso, key: m.key, task: m.id, hub: m.hub });
         st.last_task = m.id;
       }
       try { followClaims(st, relay, nowIso); } catch (e) { say(`claim 읽기 실패 — 다음 차례에: ${String(e.stderr || e.message).split('\n')[0]}`); }
       st.issued = st.issued.filter((x) => now - Date.parse(x.at) < 24 * HOUR);
-      for (const [id, r] of Object.entries(st.intake)) if (r.state === 'answered' && now - Date.parse(r.at?.answered ?? 0) > 7 * 24 * HOUR) delete st.intake[id];
+      // 마지막 상태가 7일 묵으면 정리 — answered 뿐 아니라 받고 멈춘 received · working · blocked 도 (R0-1217-AL nit 2) · state:null(이어 보는 중)은 시각이 없어 남김
+      for (const [id, r] of Object.entries(st.intake)) if (r.state && now - Date.parse(r.at?.[r.state] ?? 0) > INTAKE_KEEP) delete st.intake[id];
       saveState(cfg, st);
     }
     if (fs.existsSync(cfg.off)) { say('도는 중에 꺼짐(OFF) — 채널에 안 씀'); if (relayErr) throw relayErr; return { status: 'off' }; }
@@ -390,16 +437,16 @@ function issue(cfg, st, items0, relay, now, say) {
     append(path.join(cfg.relayDir, 'ledger', 'sim-watch-log.md'), LOG_HEAD, `| ${stampWIB(now)} | ${it.key}${extra.length ? ` (${extra.join(', ')})` : ''} | ${KIND_LABEL[it.kind]} | ${id} | ${hub} | \`${commit || '?'}\` |`);
     pending[hub] = (pending[hub] ?? 0) + 1;
     if (status?.hubs?.[hub]) status.hubs[hub].current ??= '(방금 발부)';
-    made.push({ key: it.key, id, hub, kind: it.kind, ids: itemIds(it) });
+    made.push({ key: it.key, id, hub, kind: it.kind, ids: itemIds(it), app: itemApp(it, cfg.defaultApp) });
   }
-  let alert = null;
+  let alert = null, alertBucket = null;
   if (left > 0) {
     const why = take.length < PER_RUN && lastHour + take.length >= PER_HOUR ? `시간당 ${PER_HOUR}건 상한` : `한 번에 ${PER_RUN}건 상한`;
     const bucket = `${why}@${new Date(now).toISOString().slice(0, 13)}`;
     if (!st.alerted?.[bucket]) {
       alert = `- ${stampWIB(now)} · ${why}에 걸려 멈춤 · 이번에 ${made.length}건 냄 · 남은 ${left}건(다음 차례에 이어서): ${items.slice(take.length).map((x) => x.key).join(', ')}`;
       append(path.join(cfg.relayDir, 'ledger', 'sim-watch-alerts.md'), ALERT_HEAD, alert);
-      st.alerted = { ...(st.alerted ?? {}), [bucket]: st.last_run_at };
+      alertBucket = bucket; // '보냈음'은 push 가 된 뒤에만 (R0-1217-AL nit 1)
     }
   }
   if (made.length || alert) {
@@ -408,6 +455,7 @@ function issue(cfg, st, items0, relay, now, say) {
     git(cfg.relayDir, 'commit', '-q', '-m', made.length ? `queue: 설계심 채널 감시 · ${made.map((m) => `${m.id}(${m.key})`).join(' · ')}` : 'ledger: sim-watch 상한 경고');
     push(cfg, cfg.relayDir, say, 'HEAD:main'); // 실패하면 throw → 상태를 안 적으니 다음 차례에 다시
   }
+  if (alertBucket) st.alerted = { ...(st.alerted ?? {}), [alertBucket]: st.last_run_at };
   return { made, left, alert };
 }
 
@@ -443,7 +491,7 @@ function followClaims(st, relay, nowIso) {
 }
 
 /** 채널 intake/ 를 st.intake 에 맞춘다 (바뀐 것만 커밋 · 한 번 push) + _watch.json(값 바뀜 · 30분) */
-export function channelSync(cfg, st, { now, ok, branch = 'main', say = () => {} }) {
+export function channelSync(cfg, st, { now, ok, branch = 'main', say = () => {}, version = watchVersion() }) {
   const dir = cfg.channelDir, nowIso = new Date(now).toISOString();
   const wrote = [];
   const put = (rel, body, msg) => {
@@ -455,13 +503,19 @@ export function channelSync(cfg, st, { now, ok, branch = 'main', say = () => {} 
   };
   for (const [id, r] of Object.entries(st.intake ?? {})) {
     if (!r.state) continue;
-    const prev = readJson(path.join(dir, intakeRel(id)));
-    if (prev?.state === 'answered' && r.state !== 'answered') { r.state = 'answered'; r.at = { ...(r.at ?? {}), ...(prev.at ?? {}) }; continue; } // sim-reply 가 먼저 답함 → 더 안 봄
-    const next = intakeNext(prev, { id, state: r.state, task: r.task, hub: r.hub, answer: r.answer, at: r.at?.[r.state] ?? nowIso });
-    if (next) put(intakeRel(id), intakeBody(next), intakeMsg(next));
+    const app = r.app ?? cfg.defaultApp;
+    const prev = readIntake(dir, app, id);
+    if (prev?.state === 'answered' && r.state !== 'answered') { // sim-reply 가 먼저 답함 → 더 안 봄
+      r.state = 'answered'; r.at = { ...(r.at ?? {}), ...(prev.at ?? {}) };
+      const here = readJson(path.join(dir, intakeRel(app, id)));
+      if (here?.state !== 'answered') { const moved = normIntake({ ...prev, app }); put(intakeRel(app, id), intakeBody(moved), intakeMsg(moved)); } // 옛 자리의 답을 새 자리로 옮겨 적음
+      continue;
+    }
+    const next = intakeNext(prev, { id, app, state: r.state, task: r.task, hub: r.hub, answer: r.answer, at: r.at?.[r.state] ?? nowIso });
+    if (next) put(intakeRel(app, id), intakeBody(next), intakeMsg(next));
   }
   const wRel = path.join('intake', '_watch.json');
-  const wNext = { at: nowIso, ok, version: watchVersion() };
+  const wNext = { at: nowIso, ok, version };
   if (watchDue(readJson(path.join(dir, wRel)), wNext, now)) put(wRel, JSON.stringify(wNext, null, 2) + '\n', `intake: _watch ${ok ? 'ok' : 'fail'} ${wNext.version}`);
   if (!wrote.length) return { wrote };
   try { push(cfg, dir, say, `HEAD:${branch}`); } catch {

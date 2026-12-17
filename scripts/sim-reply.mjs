@@ -17,7 +17,7 @@ const USAGE = `쓰는 법 (맨 끝에 --dry-run 을 붙이면 검사만 하고 �
 나란히 쓴 금액 · 시각 · 날짜는 통과한다 (Rp 8.000 - 12.000 · 08.00 - 21.00). 그래도 번호로 잘못 걸리면 사이에 → 나 ~ 를 쓴다 (Rp 82.950 → 83.125)
 아무 설정이 없으면 실제 채널에 올라간다. 잘못 올렸으면 같은 번호로 못 고친다 — 채널 저장소에서 git revert <커밋> 하고 push (기록에는 남는다)
 
-답 · 제안이 올라가면 그 말풍선의 intake/<BB-…>.json 을 "답 옴"(answered)으로 적는다 (설계심 화면의 상태 줄 · M1-1217-TA).
+답 · 제안이 올라가면 그 말풍선의 intake/<앱>/<BB-…>.json(앱 = --app) 을 "답 옴"(answered)으로 적는다 (설계심 화면의 상태 줄 · M1-1217-TA).
   intake 를 못 적어도 답은 이미 올라간 것이라 종료 코드는 0 — 경고 줄만 나온다. 합본(merge)은 intake 를 안 건드린다.
 
 종료 코드: 0 올림(또는 검사 통과) · 1 거절(모양이 틀림 · 아무것도 안 올림) · 2 채널에 못 닿음 · 3 명령을 잘못 씀
@@ -65,15 +65,20 @@ function replyInput(v) {
   return { ...common, replay, before: v.before ?? beforeShot, after: v.after ?? shot };
 }
 
-/** 답 · 제안이 올라간 뒤 그 말풍선의 intake 를 answered 로 (없던 항목이면 새로 · task · hub 는 있으면 남김) — publish 와 같은 길로 올린다 */
-function intakeAnswered(id, answer, now = () => new Date().toISOString()) {
+/**
+ * 답 · 제안이 올라간 뒤 그 말풍선의 intake 를 answered 로 (없던 항목이면 새로 · task · hub 는 있으면 남김) — publish 와 같은 길로 올린다.
+ * 자리 = intake/<app>/<id>.json (app = --app · 감시 장치와 같은 규칙) · 앞 기록은 새 자리 → 옛 평평한 자리 intake/<id>.json 순으로 읽는다.
+ */
+function intakeAnswered(app, id, answer, now = () => new Date().toISOString()) {
   const item = {
     what: `intake: ${id} answered -`,
-    files: [[['intake', `${id}.json`], '']],
+    files: [[['intake', app, `${id}.json`], '']],
     guard(ch) {
       let prev = null;
-      try { prev = JSON.parse(fs.readFileSync(ch.at('intake', `${id}.json`), 'utf8')); } catch { /* 없던 항목(손 발부 등) */ }
-      const next = intakeNext(prev, { id, state: 'answered', answer, at: now() }, { force: true });
+      for (const p of [[app, `${id}.json`], [`${id}.json`]]) {
+        try { prev = JSON.parse(fs.readFileSync(ch.at('intake', ...p), 'utf8')); break; } catch { /* 없음 → 다음 자리 · 둘 다 없으면 없던 항목(손 발부 등) */ }
+      }
+      const next = intakeNext(prev, { id, app, state: 'answered', answer, at: now() }, { force: true });
       if (!next) throw new Refusal('같은 답이 이미 intake 에 적혀 있음');
       item.files[0][1] = intakeBody(next);
       item.what = intakeMsg(next);
@@ -95,7 +100,7 @@ async function main([kind, ...argv]) {
   if (!/^[\w-]+$/.test(app)) throw new Misuse('--app 모양이 아님');
   let config;
   try { config = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/apps', app, 'sim.config.json'), 'utf8')); } catch { throw new Misuse(`앱 설정을 읽을 수 없음: ${app}`); }
-  const rules = { lanes: [...new Set([...Object.keys(config.build_sources), 'server'])], apps: config.apps.map((a) => a.id) };
+  const rules = { lanes: [...new Set([...Object.keys(config.build_sources ?? {}), 'server'])], apps: (config.apps ?? []).map((a) => a.id) };
 
   const base = { code: codes(v.code), at: v['base-at'] };
   const answer = kind === 'reply' ? replyInput(v) : null;
@@ -107,7 +112,7 @@ async function main([kind, ...argv]) {
   if (done.pushed && kind !== 'merge') {
     const answerRef = { kind: kind === 'reply' ? 'reply' : 'proposal', ref: kind === 'reply' ? done.files[0] : path.dirname(done.files[0]) };
     try {
-      const got = await publish(intakeAnswered(v.bubble, answerRef), { repo: REPO, test: (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' });
+      const got = await publish(intakeAnswered(app, v.bubble, answerRef), { repo: REPO, test: (process.env.SIM_CHANNEL_TEST ?? '').trim() === '1' });
       console.log(`  ${got.files[0]} → 답 옴 (${answerRef.kind})`);
     } catch (e) { console.log(`경고: intake 를 "답 옴"으로 못 적음 — 답은 올라감 · 화면 상태 줄만 늦음: ${maskPhones(String(e.message).split('\n')[0])}`); }
   }
