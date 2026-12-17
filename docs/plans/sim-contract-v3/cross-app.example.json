@@ -1,0 +1,24 @@
+{
+  "$comment": "M2-1217-AF · 다앱 교차 견본(U12 구성 · U13 선 잇기). 한 길 = Wing 주문 → Todoboss 생산 → MEROS 픽업 → CareAgent 알림. 시계는 함께(together). commerce-core 는 Wing 과 MEROS 가 나눠 씀(질문 Q1 권장안).",
+  "manifest": {
+    "contract": "sim-adapter/3",
+    "kind": "composition",
+    "id": "order-to-pickup",
+    "title": "주문부터 픽업까지 (Wing → Todoboss → MEROS → CareAgent)",
+    "compose": [
+      { "adapter": "wing", "lanes": ["shop", "hooks"], "backend_from": { "commerce": "meros-pos-cd.app" } },
+      { "adapter": "todoboss-web-admin", "lanes": ["admin", "inbox"] },
+      { "adapter": "meros-pos-cd", "lanes": ["pos"] },
+      { "adapter": "careagent", "lanes": ["talk", "hooks"] }
+    ],
+    "lane_id": "<adapter>.<lane>",
+    "clock_group": { "mode": "together" },
+    "links": [
+      { "id": "L1", "from": { "adapter": "wing", "lane": "hooks", "event": "order-placed" }, "to": { "adapter": "todoboss-web-admin", "lane": "inbox", "event": "commerce-order" }, "correlate": { "key": "order_ref", "from_path": "data.order_id", "to_path": "external_ref" }, "within_ms": 10000 },
+      { "id": "L2", "from": { "adapter": "todoboss-web-admin", "lane": "inbox", "event": "production-ready" }, "to": { "adapter": "meros-pos-cd", "lane": "pos", "step": "TODO(Kyu) — POS 픽업 조회 단계 id" }, "correlate": { "key": "order_ref" } },
+      { "id": "L3", "from": { "adapter": "meros-pos-cd", "lane": "pos", "step": "TODO(Kyu) — 픽업 완료 단계 id" }, "to": { "adapter": "careagent", "lane": "hooks", "event": "pickup-notice" }, "correlate": { "key": "order_ref" } },
+      { "id": "L0", "from": { "adapter": "careagent", "lane": "hooks", "event": "link-issued" }, "to": { "adapter": "wing", "lane": "shop", "step": "TODO(Kyu) — 링크 열기 단계 id" }, "correlate": { "key": "link_token" } }
+    ],
+    "flows": [{ "path": "flow/order-to-pickup.yaml" }]
+  }
+}

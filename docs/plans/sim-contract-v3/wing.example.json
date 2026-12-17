@@ -1,0 +1,86 @@
+{
+  "$comment": "M2-1217-AF · Wing(픽업 예약 이커머스) 견본 — 손님 화면(모바일 웹) + 가게 화면 + 이벤트 줄. 모르는 칸 = TODO(Kyu). 백엔드 commerce 는 MEROS 와 같은 commerce-core 를 나눠 쓰는 안(권장 · 질문 Q1).",
+  "manifest": {
+    "contract": "sim-adapter/3",
+    "kind": "adapter",
+    "id": "wing",
+    "title": "Wing · 픽업 예약 주문 (설계심 어댑터 견본)",
+    "lanes": [
+      {
+        "id": "shop", "kind": "web", "label": "손님 쇼핑 화면", "backend": "storefront", "optional": true,
+        "web": {
+          "url": "http://127.0.0.1:${backend.storefront.port}/",
+          "viewport": { "w": 390, "h": 844, "device": "mobile" },
+          "bridge": { "mode": "external", "testid_attr": "data-testid" }
+        },
+        "snapshot": { "format": "png", "mask": ["checkout-phone", "checkout-email"] }
+      },
+      {
+        "id": "staff", "kind": "web", "label": "가게 주문 화면", "backend": "commerce", "optional": true,
+        "web": {
+          "url": "TODO(Kyu) — Wing 가게 화면이 따로 있나, commerce-core 관리자(/app)를 쓰나(질문 Q2)",
+          "viewport": { "w": 1280, "h": 800, "device": "desktop" },
+          "bridge": { "mode": "external", "testid_attr": "data-testid" }
+        }
+      },
+      {
+        "id": "hooks", "kind": "events", "label": "결제 · 주문 이벤트", "optional": true,
+        "events": {
+          "sources": [
+            { "name": "payment-callback", "kind": "webhook_in", "backend": "commerce", "callback": "midtrans-payment" },
+            { "name": "order-placed", "kind": "outbox", "backend": "commerce", "match": "commerce.order.placed.v1" },
+            { "name": "order-attributed", "kind": "outbox", "backend": "commerce", "match": "order.attributed_to_dialog.v1" }
+          ],
+          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "source", "label": "출처" }, { "key": "name", "label": "이벤트" }, { "key": "summary", "label": "요약" }], "time": "sim_clock" }
+        }
+      }
+    ],
+    "backends": [
+      { "name": "storefront", "host_env": "SIM_WING_HOST", "host_default": "127.0.0.1", "port_env": "SIM_WING_PORT", "port_default": 8201, "replay_ports": [8202, 8203, 8204], "health": { "path": "/" } },
+      { "name": "commerce", "shared_id": "commerce-core", "host_env": "SIM_COMMERCE_HOST", "host_default": "127.0.0.1", "port_env": "SIM_COMMERCE_PORT", "port_default": 8093, "health": { "path": "/health" }, "proxy_prefixes": ["/store", "/admin", "/auth", "/hooks"] }
+    ],
+    "boot": {
+      "steps": [
+        { "name": "commerce", "backend": "commerce", "cmd": "TODO(Kyu) — 나눠 쓰면 meros-pos-cd 의 부트를 재사용(구성 backend_from) · 따로면 Wing 전용 commerce-core 부트", "ready_signal": "READY ${port} ", "ref_from": "commerce" },
+        { "name": "storefront", "backend": "storefront", "cmd": "pnpm --filter wing exec next start -p ${port}", "ready_signal": "Ready", "ref_from": "shop", "env": { "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "http://127.0.0.1:${backend.commerce.port}" } }
+      ],
+      "teardown": { "on": ["SIGINT", "SIGTERM", "EXIT"] }
+    },
+    "bootstrap": {
+      "lanes": {
+        "shop": { "storage": "cookie", "cookie": { "path": "/", "http_only": false, "same_site": "Lax" }, "keys": { "_medusa_region": { "from": "literal", "value": "TODO(Kyu) — 손님 시작 지역 · 시드 region id" } } },
+        "staff": { "storage": "header", "header": { "backend": "commerce", "prefixes": ["/admin"] }, "keys": { "Authorization": { "from": "sidecar", "path": "admin.token", "format": "Bearer ${value}" } } }
+      }
+    },
+    "clock": { "adapter": "http", "backend": "commerce", "api": { "advance": "POST /admin/sim-clock {action:\"advance\", ms:number}", "reset": "POST /admin/sim-clock {action:\"reset\"}", "now": "GET /admin/sim-clock" }, "requires_env": "SIM_CLOCK_MODE=tick" },
+    "observe": [{ "kind": "http_proxy", "backend": "commerce" }, { "kind": "dom_testid", "lane": "shop" }, { "kind": "event_bus", "lane": "hooks" }],
+    "fakes": [{ "name": "pg-midtrans", "kind": "msw", "intercepts": ["api.sandbox.midtrans.com", "app.sandbox.midtrans.com"], "inject": "env_base_url", "env": "TODO(Kyu) — commerce-core Midtrans provider 의 base URL 환경 변수 이름" }],
+    "build_sources": {
+      "shop": { "repo": "https://github.com/CuriocityDevAi/storeport.git", "local_mirror": "${HOME}/projects/storeport", "ref": "origin/main", "build_cwd": "apps/wing", "install_cmd": "pnpm install --frozen-lockfile", "build_cmd": "pnpm --filter wing build", "output": "apps/wing/.next", "export": "server", "sha_env": "SIM_WING_SHA" },
+      "commerce": { "repo": "https://github.com/CuriocityDevAi/storeport.git", "ref": "origin/main", "build_cwd": "apps/commerce-core", "build_cmd": "true", "output": "apps/commerce-core", "export": "server" }
+    },
+    "external_callbacks": [{ "name": "midtrans-payment", "path": "/hooks/payment/midtrans", "source": "midtrans sandbox" }],
+    "flows": [{ "path": "flow/pickup-preorder.yaml", "scope": "TODO(Kyu) — 링크 열기 → 담기 → 픽업 시간 → 결제 → 주문 확인" }]
+  },
+  "config": {
+    "contract": "sim-config/3",
+    "id": "wing",
+    "brand_title": "설계심 · Wing 픽업 예약",
+    "lanes": {
+      "shop": { "short_label": "손님", "frameDefault": { "w": 390, "h": 760 }, "presets": [{ "name": "모바일 세로", "w": 390, "h": 844 }, { "name": "작은 모바일", "w": 360, "h": 740 }], "min_width": 360 },
+      "staff": { "short_label": "가게", "frameDefault": { "w": 900, "h": 600 }, "presets": [{ "name": "노트북", "w": 1280, "h": 800 }] },
+      "hooks": { "short_label": "이벤트", "min_width": 320 }
+    },
+    "intake": { "default_app": "wing" },
+    "private_inputs": { "slots": [{ "kind": "phone", "fields": ["checkout-phone"] }, { "kind": "email", "fields": ["checkout-email"] }] },
+    "replay": {
+      "sim_ports": [8402, 8403, 8404],
+      "fixtures": { "test_customer": { "name": "Sim Guest", "email": "sim.guest@example.com", "phone_tail": "00001234" } },
+      "fill": [
+        { "slot": "phone", "prefix_by_lane": { "shop": "0812" }, "fresh": { "digits": 8 }, "env": "SIM_REPLAY_PHONE" },
+        { "slot": "email", "unreplayable": "TODO(Kyu) — 메일 칸은 시험 메일 주소로 채울지" }
+      ],
+      "clean": { "lane": "shop", "idle": "TODO(Kyu) — 빈 장바구니 표지 testid" }
+    }
+  }
+}
