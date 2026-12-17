@@ -1,7 +1,7 @@
 {
   "id": "R0-1217-AV",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-17T10:19:05.919Z",
-  "note": "runner-v8.11.14+6cdab37 · cmux-split · model=opus · source=queue-line · expected_min=25 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1217-AV.log · pid=72838"
+  "state": "done",
+  "at": "2026-12-17T10:23:12.737Z",
+  "note": "runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1217-AV-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1217-AV.log · report_src=isolated"
 }

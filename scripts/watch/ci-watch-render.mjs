@@ -60,12 +60,23 @@ export function isMarkerJob(jobName, repo) {
   return false;
 }
 
+/**
+ * M1-1217-AB: 기록 한 줄 통째의 마커 판정 — 잡 이름 + 워크플로 이름.
+ * ci-summary 워크플로의 잡(`post`)은 PR 에 요약 글을 쓰는 일이라 잡 이름만으로는 못 거른다.
+ */
+export function isMarkerRecord(record) {
+  if (!record) return false;
+  if (String(record.workflow || '').toLowerCase().startsWith('ci-summary')) return true;
+  return isMarkerJob(record.job, record.repo);
+}
+
+/** 돌지 않은 결과 — 잡 수에서 뺀다 (neutral = 러너 설정 때문에 재생하지 않은 것 등). */
+const NOT_RUN = new Set(['skipped', 'cancelled', 'neutral']);
+
 export function isCountableJob(record) {
   if (!record) return false;
-  if (isMarkerJob(record.job, record.repo)) return false;
-  const c = record.conclusion;
-  if (c === 'skipped' || c === 'cancelled') return false;
-  return true;
+  if (isMarkerRecord(record)) return false;
+  return !NOT_RUN.has(record.conclusion);
 }
 
 /** M1-1215-A: 하루 한도에 세는 잡 — storeport route-heavy.sh 규칙 (heavy-cloud · 건너뜀 제외 · 러너를 못 받고 취소된 것 제외). */
@@ -116,7 +127,7 @@ export function checkAggregateInvariants(nums) {
  * JSONL 레코드 배열에서 실제 검사 잡만 카운트
  */
 export function countRealCloud(records) {
-  return records.filter(r => r.runner_kind === 'cloud' && !isMarkerJob(r.job, r.repo)).length;
+  return records.filter(r => r.runner_kind === 'cloud' && !isMarkerRecord(r)).length;
 }
 
 /**
