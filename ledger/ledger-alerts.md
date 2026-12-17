@@ -1,5 +1,5 @@
 # 원장 경고 (scripts/ledger-sync.mjs 가 자동으로 씀 · 손으로 고치지 말 것)
 
-plan.json updated_at: 2026-12-17T10:30:00.000Z · 손 기록 낡음: 108분
+plan.json updated_at: 2026-12-17T10:50:00.000Z · 손 기록 낡음: 138분
 
-경고 없음.
+- 오케 손 기록(basis.at)이 가장 최근 claim done 보다 138분 낡음 (한도 120분)
