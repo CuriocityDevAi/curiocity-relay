@@ -118,9 +118,9 @@ function renderApprovalPanel() {
           exceptions.length === 0 ? (empty ? '확인할 값 없음' : eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : judged ? '자동 확인은 이상 없음' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
         h('button', { class: 'ap-close', 'data-testid-ap-close': '1', 'aria-label': '닫기', onClick: () => closeApprovalPanel() }, '✕'),
       ]),
+      judged ? h('div', { class: 'ap-judged', role: 'alert', 'data-testid-ap-judged': '1' }, judged + '가 달린 경로예요. 통과로 저장하면 정답지가 됩니다') : null,
       empty ? h('div', { class: 'ap-first', role: 'alert', 'data-testid-ap-empty': '1' }, '확인할 값이 없어 정답지로 쓸 수 없어요. ' + (wrong || judged ? '틀린 곳은 말풍선으로 남겨 주세요.' : '보통은 [버리기]예요.')) : null,
       short ? h('div', { class: 'ap-short', 'data-testid-ap-short': '1' }, '이 길은 ' + short + '까지 가지 않았어요') : null,
-      judged ? h('div', { class: 'ap-judged', role: 'alert', 'data-testid-ap-judged': '1' }, judged + '가 달린 경로예요. 통과로 저장하면 정답지가 됩니다') : null,
       panel.loading ? h('div', { class: 'ap-loading' }, '저번 승인과 비교하는 중…') : null,
       panel.toast ? h('div', { class: 'ap-toast', 'data-testid-ap-toast': '1' }, panel.toast) : null,
       panel.askCustomer ? h('div', { class: 'ap-ex-actions', role: 'group', 'aria-label': '번호를 넣은 손님', 'data-testid-ap-customer': '1' }, [
