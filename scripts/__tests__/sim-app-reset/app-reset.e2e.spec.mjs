@@ -3,6 +3,8 @@
 // 실행: npx playwright test -c scripts/__tests__/sim-app-reset   (스스로 새 DB 로 한 벌 띄운다)
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const SHOTS = process.env.SHOT_DIR;
 const CONFIG = JSON.parse(fs.readFileSync(new URL('../../../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8'));
@@ -56,6 +58,7 @@ const ENDS = {
 };
 
 test.beforeEach(async ({ page }) => {
+  execFileSync('node', [fileURLToPath(new URL('../../../' + CONFIG.replay.reset, import.meta.url)), SIDECAR]); // 앞 시험(망가뜨림 등)이 일부러 남긴 주문을 치운다
   page.on('dialog', (d) => d.accept());
   await page.goto('/');
   await atStart(page); // 손님 화면이 다 뜨기 전에 담으면 첫 주문 소식을 놓친다 — 사람은 다 뜬 것을 보고 누른다
