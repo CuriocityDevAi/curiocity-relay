@@ -175,7 +175,7 @@ describe('레인 종류 → 그리는 모듈', () => {
   it('chat 은 대화 레인 · 아직 없는 종류는 null', () => {
     assert.deepEqual([...LANE_KINDS], ['web', 'chat', 'events', 'native']);
     assert.equal(typeof laneMaker('chat'), 'function');
-    for (const k of ['web', 'events', 'native', 'nope', 'constructor']) assert.equal(laneMaker(k), null, k);
+    for (const k of ['web', 'native', 'nope', 'constructor']) assert.equal(laneMaker(k), null, k);
   });
 
   it('견본 설정 전부의 chat 레인이 설정 읽기를 통과한다(앱 수 · 레인 수 무관)', () => {

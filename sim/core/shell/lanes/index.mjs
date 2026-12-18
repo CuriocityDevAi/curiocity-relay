@@ -3,12 +3,14 @@
 // 계약 v3 레인 종류 = web | chat | events | native. 아직 없는 종류는 null → 셸이 지금처럼(또는 "아직 못 띄움") 처리.
 
 import { createChatLane } from './chat/render.mjs';
+import { createEventsLane } from './events/render.mjs'; // U11 · events 레인
 
 export const LANE_KINDS = Object.freeze(['web', 'chat', 'events', 'native']);
 
 const MAKERS = Object.freeze({
   chat: createChatLane,
-  // web: 지금 셸(iframe)이 그린다 · events: U11 · native: 예약(코어 미지원)
+  events: createEventsLane,
+  // web: 지금 셸(iframe)이 그린다 · native: 예약(코어 미지원)
 });
 
 /** 레인 종류 → (lane, opts) => { kind, mount, update, snapshot } 만들기 · 없으면 null. */

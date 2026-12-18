@@ -16,7 +16,7 @@ function load({ stored = null, width = 1440, withIntake = false } = {}) {
   const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   vm.runInContext(src('sidebar.js') + (withIntake ? '\n' + src('intake.js') : '')
     + '\n;globalThis.__t = { sbOpen, SIDEBAR_SECTIONS, SIDEBAR_ORDER, sidebarSection, sidebarOrdered, sidebarFoldedOf, framesFit, '
-    + (withIntake ? 'sbActiveRows, intakeTrack, intakeStore, setSent: (items, intake) => { sbSent = { loading: false, items }; sbIntake = { items: intake, acked: [], watch: null }; } ' : '') + '};', ctx);
+    + (withIntake ? 'sbActiveRows, sbLegacyRows, renderSidebarActive, intakeTrack, intakeStore, setSent: (items, intake) => { sbSent = { loading: false, items }; sbIntake = { items: intake, acked: [], watch: null }; } ' : '') + '};', ctx);
   return { ctx, t: ctx.__t, parts };
 }
 
@@ -78,6 +78,11 @@ describe('칸 접기 기억 (M1-1217-AD)', () => {
     assert.equal(t.sidebarFoldedOf('paths', '0'), false);
     assert.equal(t.sidebarFoldedOf('proposals', '1'), true);
   });
+  it('이전 기록 줄(active.legacy)도 기본 접힘 · 기억이 먼저 (M2-1218-E)', () => {
+    assert.equal(t.sidebarFoldedOf('active.legacy', null), true);
+    assert.equal(t.sidebarFoldedOf('active.legacy', '0'), false);
+    assert.equal(t.sidebarFoldedOf('active.legacy', '1'), true);
+  });
 });
 
 describe('진행 중 칸 줄 (M1-1217-AD)', () => {
@@ -105,6 +110,44 @@ describe('진행 중 칸 줄 (M1-1217-AD)', () => {
     t.setSent([{ id: 'BB-a', at: '2026-12-17T09:59:00Z', text: '보냄' }], {});
     const rows = t.sbActiveRows(NOW);
     assert.deepEqual(JSON.parse(JSON.stringify(rows.map((r) => [r.id, r.lab.state, r.text]))), [['BB-a', 'waiting', '보냄']]);
+  });
+});
+
+describe('진행 중 칸 — 이전 기록(legacy) 접기 (M2-1218-E)', () => {
+  const NOW = Date.parse('2026-12-17T10:00:00Z');
+  const OLD = [{ id: 'BB-o1', at: '2026-12-15T09:00:00Z', text: '옛 1' }, { id: 'BB-o2', at: '2026-12-16T09:00:00Z', text: '옛 2' }];
+  const NEW = { id: 'BB-n', at: '2026-12-17T09:58:00Z', text: '새' };
+  const ids = (rows) => [...rows.map((r) => r.id)];
+  const count = (t) => t.SIDEBAR_SECTIONS.find((s) => s.id === 'active').count();
+  // 흉내 h() 가 만든 나무에서 속성이 있는 마디를 모은다.
+  const find = (n, attr) => (Array.isArray(n) ? n.flatMap((x) => find(x, attr)) : n && typeof n === 'object' ? [...(n.attrs[attr] != null ? [n] : []), ...find(n.kids, attr)] : []);
+  it('섞임 — 개수와 줄에는 새 것만 · 옛 것은 따로 최신순', () => {
+    const { t } = load({ withIntake: true });
+    t.setSent([...OLD, NEW], {});
+    assert.deepEqual(ids(t.sbActiveRows(NOW)), ['BB-n']);
+    assert.deepEqual(ids(t.sbLegacyRows(NOW)), ['BB-o2', 'BB-o1']);
+    assert.equal(count(t), 1);
+  });
+  it('옛 시각이어도 접수 기록이 있으면 진행 중', () => {
+    const { t } = load({ withIntake: true });
+    t.setSent(OLD, { 'BB-o1': { state: 'working' } });
+    assert.deepEqual(ids(t.sbActiveRows(NOW)), ['BB-o1']);
+    assert.deepEqual(ids(t.sbLegacyRows(NOW)), ['BB-o2']);
+  });
+  it('옛 것만 — 개수 0 · "지금 진행 중인 것 없음" + 접힌 한 줄 · 줄은 안 그림', () => {
+    const { t } = load({ withIntake: true });
+    t.setSent(OLD, {});
+    assert.equal(count(t), 0);
+    const out = t.renderSidebarActive();
+    assert.equal(find(out, 'data-testid-sb-active-none')[0].kids, '지금 진행 중인 것 없음');
+    const [toggle] = find(out, 'data-testid-sb-legacy');
+    assert.deepEqual([toggle.kids, toggle.attrs['aria-expanded']], ['▸ 이전 기록 2개', 'false']);
+    assert.equal(find(out, 'data-testid-sb-active-row').length, 0);
+  });
+  it('둘 다 없으면 칸을 숨긴다(null)', () => {
+    const { t } = load({ withIntake: true });
+    t.setSent([NEW], { 'BB-n': { state: 'answered' } });
+    assert.equal(t.renderSidebarActive(), null);
   });
 });
 

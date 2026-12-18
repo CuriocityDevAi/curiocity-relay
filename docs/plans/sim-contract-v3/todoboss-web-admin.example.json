@@ -19,11 +19,13 @@
         "id": "inbox", "kind": "events", "label": "들어온 주문 · 생산 이벤트", "optional": true,
         "events": {
           "sources": [
-            { "name": "commerce-order", "kind": "queue", "backend": "api", "match": "commerce.order.*.v1" },
-            { "name": "production-ready", "kind": "outbox", "backend": "api", "match": "TODO(Kyu) — 생산 완료 이벤트 이름" },
-            { "name": "clock", "kind": "clock" }
+            { "name": "commerce-order", "kind": "queue", "backend": "api", "match": "commerce.order.*.v1",
+              "show": [{ "path": "body.order_id", "kind": "id" }, "body.total.amount", "body.total.currency", "body.line_items[].sku", "body.line_items[].quantity", "body.pickup_at"] },
+            { "name": "production-ready", "kind": "outbox", "backend": "api", "match": "TODO(Kyu) — 생산 완료 이벤트 이름",
+              "show": [{ "path": "body.order_id", "kind": "id" }, "body.status"] },
+            { "name": "clock", "kind": "clock", "show": [] }
           ],
-          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이벤트" }, { "key": "ref", "label": "주문 번호" }] }
+          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이벤트" }, { "key": "order_id", "label": "주문 번호", "kind": "id" }] }
         }
       }
     ],

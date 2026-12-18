@@ -19,7 +19,7 @@ relay 는 **공개 저장소**다. 아무나 포크해서 PR 을 열 수 있다.
 | 막는 설정 | 어디서 지키나 |
 | --- | --- |
 | ① 같은 저장소 가지에서 연 PR 만 돈다 | 워크플로 잡 `if:` 를 `\|\|` 로 나눈 갈래마다 `head.repo.full_name == github.repository` 를 `&&` 로 품음(또는 손으로 돌리기 갈래) · 가드 점검 ① · 같은 저장소 실수 방지용(포크는 지울 수 있음) |
-| ② 외부 기여자 PR 은 승인해야 돈다 · `pull_request_target` 금지 | 저장소 설정(아래 단계 ①) · 포크를 막는 유일한 경계 · 워크플로에 모든 워크플로 파일에 `pull_request_target` 없음 · 아는 이벤트만(가드 점검 ②) |
+| ② 외부 기여자 PR 은 승인해야 돈다 · `pull_request_target` 금지 | 저장소 설정(아래 단계 ①) · 포크를 막는 유일한 경계 · 모든 워크플로 파일에 `pull_request_target` 없음 · 아는 이벤트만(가드 점검 ②) |
 | ③ 권한은 읽기만 · 비밀 없음 | 워크플로 `permissions: contents: read` 만 · `secrets` 낱말 0(대소문자 무시) · `${{ }}` 식은 아는 것 3개만(가드 점검 ③) · 체크아웃 `persist-credentials: false` |
 | ④ 비밀 없는 전용 사용자로만 러너 | `runs-on: [self-hosted, sim-e2e]` · 다른 워크플로 파일은 GitHub 호스트(`ubuntu-*` · `windows-*`)에서만 돎(가드 점검 ④) · 설치 스크립트가 본 계정 · 관리자 · 비밀 파일 있는 계정이면 멈춤 · 본 계정 비밀 파일 잠금(아래 단계 ③) |
 | ⑤ 상시 설계심 8094/8095 와 안 겹침 | 포트 가드 단계 · 시험은 own-stack 이 새 DB · 임시 포트(백엔드 8089~8092 · 설계심 8392~8397)로 한 벌 띄움 · 단계(steps) 전체를 지문으로 잠금(가드 점검 ⑤) |
@@ -30,21 +30,48 @@ relay 는 **공개 저장소**다. 아무나 포크해서 PR 을 열 수 있다.
 node scripts/sim-e2e-guard-check.mjs
 ```
 
+러너가 꺼져 있어도 GitHub 호스트 CI(`sim-charter.yml` 의 `dup-gate` 잡)가 모든 PR 에서 이 점검과 그 시험을 돌린다. 다른 워크플로에 `self-hosted` 를 실수로 넣은 PR 도 여기서 빨강이 된다.
+
 가드 점검은 **아는 모양만 통과시키고 모르는 모양이면 빨강**이다. 속임수가 아닌 평범한 수정도 빨강이 될 수 있다.
 
 - 모르는 모양(앵커 · 따옴표 키 · `{ }` 잡 · 줄을 이어 쓴 `if` 등)이면 줄 번호와 함께 알려 준다. 다른 워크플로들처럼 평범하게 풀어 쓴다.
 - `sim-e2e.yml` 의 단계(steps)를 일부러 고쳤으면 새 지문을 찍어 준다. 바뀐 단계를 사람이 읽고 확인한 뒤 `scripts/sim-e2e-guard-check.mjs` 의 `STEPS_SHA256` 을 그 값으로 바꾼다.
 
-## 지금 저장소 설정 (12-18 읽기만 · 오케가 바꾸지 않음)
+## 지금 저장소 설정 (12-19 05:13 WIB 읽기만)
 
-- Actions 켜짐 · 기본 토큰 권한 `read` · PR 승인 권한 없음 — 그대로 좋다.
-- **외부 기여자 승인: `first_time_contributors`(처음 오는 사람만 승인)** — 이것을 **모든 외부 기여자 승인**으로 바꿔야 한다(아래 단계 ①).
+- 외부 기여자 승인: **`all_external_contributors`(모든 외부 기여자 승인)** — Kyu 가 바꿨고 읽어서 확인했다. 단계 ① 은 끝났다.
+- 기본 토큰 권한 `read` · PR 승인 권한 없음 — 그대로 좋다.
+- 등록된 러너 0대.
 
 ## Kyu 단계 (처음 하는 사람 기준)
 
 명령 블록은 그대로 복사해 붙인다. 설명은 블록 밖에 있다. **순서를 지킨다** — 저장소 설정(①)과 비밀 파일 잠금(③)이 러너 등록(⑤)보다 먼저다. 러너가 등록되는 순간부터 포크 PR 이 이 러너를 노릴 수 있기 때문이다.
 
-### ① GitHub 저장소 설정 바꾸기 · 확인 (웹 · 먼저)
+### 노트북에서 할 때 (Air 앞에 없을 때)
+
+노트북 Finder → 이동 → 서버에 연결 → `vnc://100.104.181.76` → **Kyu 본 계정(`kyu.lee`)** 으로 들어간다. "확인"은 12-19 에 Air 설정을 읽었거나 Apple 문서에서 본 것이고, 화면 공유로 실제로 해 본 단계는 없다.
+
+| 단계 | 노트북에서 되나 |
+| --- | --- |
+| ② 사용자 만들기 | 될 것으로 봄 · `kyu.lee` 는 관리자다(확인). 관리자 암호 창이 화면 공유에서 입력되는지는 미확인 |
+| ③ 비밀 파일 잠그기 | 된다 · `kyu.lee` 화면의 터미널에 명령만 붙인다 |
+| ④ 등록 토큰 | 된다 · 노트북 터미널에 이 저장소 관리자로 `gh` 로그인이 있으면 노트북에서 바로 받는다(노트북 로그인 여부 미확인). 그러면 토큰이 노트북 클립보드에 있어 ⑤ 에 붙이기 쉽다 |
+| ⑤ 설치 (`simci` 화면) | **미확인** · `simci` 화면으로 넘어가야 한다(아래 "사용자 전환"). 넘어가지면 나머지는 터미널 붙여넣기다 |
+| ⑥ 서비스 켜기 (`simci` 화면) | **미확인** · ⑤ 와 같은 화면에서 이어서 한다. `simci` 는 로그아웃하지 않고 `kyu.lee` 로 전환만 해서 돌아온다 |
+| ⑦ 확인 · 켜기 | 된다 · 웹은 노트북 브라우저에서, ③-1 찾기는 `kyu.lee` 화면 터미널에서 한다 |
+
+**사용자 전환(⑤ · ⑥)**
+
+- 빠른 사용자 전환은 Air 에 켜져 있다(확인). `kyu.lee` 로 화면 공유에 들어간 뒤 오른쪽 위 사용자 메뉴에서 `simci` 를 고른다. 화면 공유 안에서 이 전환이 되는지는 Apple 문서에서 찾지 못했고, 전환해도 화면이 본 계정에 머문다는 [사용자 글](https://discussions.apple.com/thread/254769702)이 있다 — **미확인**. 안 되면 ⑤ · ⑥ 은 Air 앞에서 한다(①~④ 까지만 해 두어도 러너가 없어 위험 없음).
+- 처음부터 `simci` 이름으로 화면 공유에 들어가는 길은 지금 막혀 있다. 허용 명단에 관리자 그룹만 있고(확인) `simci` 는 일반 사용자다. 이것을 풀려고 `simci` 를 관리자로 만들지 않는다.
+
+**본 계정의 허브 러너가 멈추지 않나**
+
+- **전환**은 괜찮다. Apple 문서에 [뒤로 물러난 로그인 세션도 계속 돈다](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPMultipleUsers/Concepts/FastUserSwitching.html)고 되어 있다(오래된 문서 · 이 Air 에서 실제 전환은 미확인). 전환 뒤 허브가 살아 있는지 한 번 본다.
+- 🔴 **`kyu.lee` 를 로그아웃하지 않는다.** 허브 러너 · 상시 설계심 · Postgres 가 모두 `kyu.lee` 로그인에 매인 LaunchAgent 다(확인). 로그아웃하면 셋 다 멈추고, 화면 시험도 Postgres 가 없어 못 돈다.
+- Air 재부팅 뒤에는 `kyu.lee` 가 자동 로그인된다(확인). `simci` 는 자동으로 안 되므로 ⑥ 의 "한 번 다시 로그인"에도 같은 전환이 필요하다.
+
+### ① GitHub 저장소 설정 바꾸기 · 확인 (웹 · 먼저 · 12-19 끝남)
 
 1. https://github.com/CuriocityDevAi/curiocity-relay/settings/actions 를 연다.
 2. **Fork pull request workflows from outside collaborators** 에서 **Require approval for all outside collaborators** 를 고르고 **Save**.
@@ -71,17 +98,19 @@ Kyu 본 계정 홈(`/Users/kyu.lee`)은 다른 사용자도 읽을 수 있는 �
 1. 다른 사용자가 읽을 수 있는 비밀 파일을 찾는다(1분쯤 걸린다 · 12-18 이 Mac 에서 62초). 나오는 경로를 본다. 깊이 제한은 없다. 이미 남이 못 들어가는 폴더(700)와 `node_modules` · `.git` 은 건너뛰고, 비밀이 없는 본보기 파일(`.env.template` · `.env.example`)은 뺀다. `simci` 도 macOS 기본 그룹 `staff` 에 들어가므로 그룹 읽기 권한도 같이 본다.
 
 ```bash
-/usr/bin/find ~ -type d \( -name node_modules -o -name .git -o ! -perm +011 \) -prune -o -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) ! -name .env.template ! -name .env.example -perm +044 -print
+/usr/bin/find ~ -type d \( -name node_modules -o -name .git -o ! -perm +011 \) -prune -o -type f \( -name '.env*' -o -name '*.env' -o -name '*.pem' -o -name '*.key' \) ! -name .env.template ! -name .env.example -perm +044 -print
 ```
 
-2. 찾은 파일을 본인만 읽게 바꾸고, 허브 · 설정 · Claude · 상시 설계심(`~/curiocity-live`) 폴더를 본인 전용으로 닫는다. 폴더를 통째로 닫으면 그 안에 나중에 생기는 `.env` 도 `simci` 가 못 읽는다. 허브 러너 · 상시 설계심 · 감시 장치 · Claude 는 모두 Kyu 본 계정으로 돌므로 그대로 돈다(12-18 프로세스 주인과 LaunchAgent 를 읽어 확인 · 실제로 닫아 보지는 않음).
+2. 찾은 파일을 본인만 읽게 바꾸고, 허브 · 설정 · Claude · 상시 설계심(`~/curiocity-live`) 폴더를 본인 전용으로 닫는다. 홈 바로 아래 `~/.zshrc` 와 그 백업 파일도 다른 사용자가 읽을 수 있어 같이 잠근다(12-19 이름 · 권한만 봄 · 안에 비밀이 있는지는 열어 보지 않아 모름). 폴더를 통째로 닫으면 그 안에 나중에 생기는 `.env` 도 `simci` 가 못 읽는다. 허브 러너 · 상시 설계심 · 감시 장치 · Claude 는 모두 Kyu 본 계정으로 돌므로 그대로 돈다(12-18 프로세스 주인과 LaunchAgent 를 읽어 확인 · 실제로 닫아 보지는 않음).
 
 ```bash
-/usr/bin/find ~ -type d \( -name node_modules -o -name .git -o ! -perm +011 \) -prune -o -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) ! -name .env.template ! -name .env.example -perm +044 -exec chmod go-rwx {} +
+/usr/bin/find ~ -type d \( -name node_modules -o -name .git -o ! -perm +011 \) -prune -o -type f \( -name '.env*' -o -name '*.env' -o -name '*.pem' -o -name '*.key' \) ! -name .env.template ! -name .env.example -perm +044 -exec chmod go-rwx {} +
 chmod 700 ~/.hub-runner ~/.config ~/.claude ~/curiocity-live
+chmod go-rwx ~/.zshrc*
+ls -l ~/.zshrc*
 ```
 
-3. 1번 명령을 다시 돌려 **아무것도 안 나오는지** 본다. 나중에 `.env` 를 새로 만들면 다시 열려 있을 수 있으니, 켜기 직전(⑦)에 한 번 더 돌린다.
+3. 2번의 마지막 줄에 나온 `.zshrc` 파일이 모두 `-rw-------` 인지 보고, 1번 명령을 다시 돌려 **아무것도 안 나오는지** 본다. 나중에 `.env` 를 새로 만들면 다시 열려 있을 수 있으니, 켜기 직전(⑦)에 한 번 더 돌린다.
 
 ### ④ 등록 토큰 받기 (1시간 유효)
 
@@ -204,4 +233,4 @@ unset RUNNER_TOKEN
 - 허브 창의 시험과 같은 시각에 돌 때 임시 포트 다툼 — own-stack 의 포트 잡기(짝 포트 +20000)가 사용자가 달라도 막는지.
 - Xendit 시험 키 없이 103개가 다 도는지(QRIS 꺼짐).
 - `simci` 에서 Postgres 역할 `postgres` 로 붙는지(⑤-5 · `pg_hba.conf` 가 localhost 암호 접속을 받는지).
-- ③ 의 찾기 명령은 이름(`.env*` · `*.pem` · `*.key`)으로만 찾는다 — 다른 이름의 비밀 파일은 못 본다.
+- ③ 의 찾기 명령은 이름(`.env*` · `*.env` · `*.pem` · `*.key`)으로만 찾는다 — 다른 이름의 비밀 파일은 못 본다.
