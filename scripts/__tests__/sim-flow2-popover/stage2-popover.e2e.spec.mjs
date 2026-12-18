@@ -174,6 +174,9 @@ test('승인 전 · 기록 중은 [버리기] · 승인 뒤는 [새 길 시작] 
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
   // M2-1217-AC (#325 리뷰 nit 1): 승인 직후 사이드바 경로 목록이 바로 "통과 확정 1" — 30초 받기를 기다리지 않는다.
   // 단추 설명이 "승인한 길은 남아요" 인데 경로 목록이 0 이면 헷갈린다. 30초보다 훨씬 짧게(5초) 본다.
+  // 경로 목록 칸은 처음에 접혀 있다(#348) — 머리줄을 눌러 펼치고 본다 (M0-1218-B · main 에서도 빨강이던 것).
+  const pathsFold = tid(page, 'sb-fold', 'paths');
+  if ((await pathsFold.getAttribute('aria-expanded')) === 'false') await pathsFold.click();
   await expect(tid(page, 'sb-path-count', 'approved'), '승인 직후 사이드바 경로 수').toHaveText(/통과 확정 1/, { timeout: 5_000 });
   await expect(tid(page, 'sidebar-section', 'paths').locator('.sbar-n')).toHaveText('1', { timeout: 5_000 });
   await expect(end(page)).toHaveText(['통과로 종료', '실패로 종료', '새 길 시작']);
