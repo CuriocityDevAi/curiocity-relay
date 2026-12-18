@@ -307,20 +307,38 @@
     "data": { "path": "/admin/products", "query": { "limit": "200", "fields": "title,status,variants.sku,variants.title,variants.prices.amount,variants.prices.currency_code" }, "list": "products", "fields": ["title", "status", "variants[].sku", "variants[].title", "variants[].prices[].amount", "variants[].prices[].currency_code"] },
     "region": { "path": "/admin/regions/${seed.region_id}", "name": "region.name", "currency": "region.currency_code" },
     "register": { "path": "/admin/register-sessions", "query": { "stock_location_id": "${seed.stock_location_id}", "status": "open" }, "list": "register_sessions" },
+    "_v2_mirror": "M2-1218-B (U4) · customer · fake_phone 은 옛(v2) 이름의 거울 — 셸(sim/core/shell/app.js · U5 몫) 과 serve.mjs 가 아직 이 이름을 읽는다. 값은 states · fill[phone].prefix_by_lane 과 같아야 한다(scripts/__tests__/sim-replay/config.test.mjs). U5 뒤 지운다.",
     "customer": [
       { "state": "first_visit", "app": "cd", "testid": "first-visit-panel" },
       { "state": "returning", "app": "cd", "testid": "confirm-panel" }
     ],
     "fake_phone": { "cd": "12", "pos": "0812" },
-    "test_customer": { "_note": "M3-1213-G · 시드에 심는 가짜 손님. seed/idr-seed.ts 가 이 값을 읽는다. phone = +62 + pos 앞자리(0 뺌) + phone_tail", "name": "Sim Guest", "email": "sim.guest@example.com", "phone": "+6281200001234", "phone_tail": "00001234" },
+    "states": [
+      { "state": "first_visit", "lane": "cd", "testid": "first-visit-panel" },
+      { "state": "returning", "lane": "cd", "testid": "confirm-panel" }
+    ],
+    "fixtures": {
+      "test_customer": { "_note": "M3-1213-G · 시드에 심는 가짜 손님. seed/idr-seed.ts 가 이 값을 읽는다. phone = +62 + pos 앞자리(0 뺌) + phone_tail", "name": "Sim Guest", "email": "sim.guest@example.com", "phone": "+6281200001234", "phone_tail": "00001234" }
+    },
+    "fill": [
+      {
+        "slot": "phone", "prefix_by_lane": { "cd": "12", "pos": "0812" }, "fresh": { "digits": 8 }, "env": "SIM_REPLAY_PHONE", "hint": "번호 입력",
+        "known": { "when_state": "returning", "fixture": "test_customer", "field": "phone_tail", "with_prefix": true, "missing": "시드에 심어 둔 시험 손님이 설정(replay.fixtures.test_customer)에 없음" },
+        "single_lane_only": "번호를 두 화면에서 넣은 길은 아직 다시 걸을 수 없음",
+        "lookup_mixed": "손님 찾기와 번호 입력이 섞인 길은 아직 다시 걸을 수 없음",
+        "length_must_match": "걸을 때 친 번호({typed}자리)와 시험 손님의 번호({want}자리)가 달라 그 손님을 다시 부를 수 없음"
+      },
+      { "slot": "email", "fresh": { "digits": 6, "suffix": "@example.com" } },
+      { "slot": "pin", "unreplayable": "PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음" }
+    ],
+    "pickers": [{ "row_prefix": "customer-row_", "fixture": "test_customer", "id_env": "SIM_REPLAY_GUEST", "fallback": "label", "hint": "손님 찾기" }],
     "backend_lane": "cd",
     "ports": { "backend": [8092, 8091, 8090, 8089], "sim": [8392, 8393, 8394, 8395, 8396, 8397] },
     "reset": "scripts/sim-replay-reset.mjs",
-    "clean": { "app": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"] },
+    "clean": { "lane": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"], "first_step_reason": "1단계가 앞 손님 화면에서 누른 것 — [버리기] 뒤에 처음부터 다시 걷고 승인 필요" },
     "also_see": [{ "_note": "M2-1217-G · after = 그 버튼을 누른 단계부터만 요구 (Generate QR 전 금액 화면엔 QR 이 아직 없음)", "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" }, "after": { "app": "pos", "testid": "qris-generate-btn" } }],
-    "customer_row": "customer-row_",
-    "stays": [{ "app": "pos", "testid": "receipt-card" }],
-    "holds": [{ "app": "pos", "testid": "cart-customer-name", "after_pick": true }],
+    "stays": [{ "lane": "pos", "testid": "receipt-card" }],
+    "holds": [{ "lane": "pos", "testid": "cart-customer-name", "after_pick": true }],
     "breaks": {
       "amount": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"qris-amount\"], [data-testid=\"receipt-totals\"] *')) if (!el.children.length && /32[.,]000/.test(el.textContent)) el.textContent = el.textContent.replace(/32([.,])000/, '35$1000'); }, 20);</script>",
       "late": "<script>setInterval(() => { for (const el of document.querySelectorAll('[data-testid=\"payment-complete-method\"]')) { if (el.__done || !/QRIS|Cash/.test(el.textContent)) continue; el.__at ??= Date.now(); if (Date.now() - el.__at >= 1000) { el.__done = true; el.textContent = /QRIS/.test(el.textContent) ? 'Cash' : 'QRIS'; } } }, 50);</script>",

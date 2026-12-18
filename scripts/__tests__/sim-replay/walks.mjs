@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import fs from 'node:fs';
 
 const tid = (page, name) => page.locator(`[data-testid-${name}]`);
-export const GUEST = JSON.parse(fs.readFileSync(new URL('../../../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8')).replay.test_customer;
+export const GUEST = JSON.parse(fs.readFileSync(new URL('../../../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8')).replay.fixtures.test_customer;
 
 async function addCroissant(pos, { byName } = {}) {
   const card = pos.locator('[data-testid^="product-handle_"][data-testid$="_card"]').filter({ hasText: /croissant/i }).first();
