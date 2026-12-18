@@ -1,6 +1,6 @@
 # 설계심 화면 시험 자동 러너 (sim-e2e) · Kyu 단계 안내
 
-> M3-1217-X · M3-1218-B(보안 리뷰 R0-1218-A 고침) · K-1217-23 (B) · K-1218-01. 설계심을 고치는 PR 마다 화면 시험 103개(`scripts/__tests__/sim-flow`)를 Air 에서 자동으로 돌린다.
+> M3-1217-X · M3-1218-B · M3-1218-D(보안 리뷰 R0-1218-A · R0-1218-C 고침) · K-1217-23 (B) · K-1218-01. 설계심을 고치는 PR 마다 화면 시험 103개(`scripts/__tests__/sim-flow`)를 Air 에서 자동으로 돌린다.
 > 워크플로 `.github/workflows/sim-e2e.yml` · 설치 `scripts/sim-e2e-runner-install.sh` · 지우기 `scripts/sim-e2e-runner-uninstall.sh` · 막는 설정 점검 `scripts/sim-e2e-guard-check.mjs`.
 
 ## 왜 막는 설정이 필요한가
@@ -19,16 +19,21 @@ relay 는 **공개 저장소**다. 아무나 포크해서 PR 을 열 수 있다.
 | 막는 설정 | 어디서 지키나 |
 | --- | --- |
 | ① 같은 저장소 가지에서 연 PR 만 돈다 | 워크플로 잡 `if:` 를 `\|\|` 로 나눈 갈래마다 `head.repo.full_name == github.repository` 를 `&&` 로 품음(또는 손으로 돌리기 갈래) · 가드 점검 ① · 같은 저장소 실수 방지용(포크는 지울 수 있음) |
-| ② 외부 기여자 PR 은 승인해야 돈다 · `pull_request_target` 금지 | 저장소 설정(아래 단계 ①) · 포크를 막는 유일한 경계 · 워크플로에 `pull_request_target` 없음(가드 점검 ②) |
-| ③ 권한은 읽기만 · 비밀 없음 | 워크플로 `permissions: contents: read` 만 · `secrets` 낱말 0(`toJSON(secrets)` 포함 · 가드 점검 ③) · 체크아웃 `persist-credentials: false` |
-| ④ 비밀 없는 전용 사용자로만 러너 | `runs-on: [self-hosted, sim-e2e]` · 다른 워크플로 파일은 `self-hosted` · `sim-e2e` · `macOS` · `ARM64` 라벨을 쓰지 않음(가드 점검 ④) · 설치 스크립트가 본 계정 · 관리자 · 비밀 파일 있는 계정이면 멈춤 · 본 계정 비밀 파일 잠금(아래 단계 ③) |
-| ⑤ 상시 설계심 8094/8095 와 안 겹침 | 포트 가드 단계 · 시험은 own-stack 이 새 DB · 임시 포트(백엔드 8089~8092 · 설계심 8392~8397)로 한 벌 띄움(가드 점검 ⑤) |
+| ② 외부 기여자 PR 은 승인해야 돈다 · `pull_request_target` 금지 | 저장소 설정(아래 단계 ①) · 포크를 막는 유일한 경계 · 워크플로에 모든 워크플로 파일에 `pull_request_target` 없음 · 아는 이벤트만(가드 점검 ②) |
+| ③ 권한은 읽기만 · 비밀 없음 | 워크플로 `permissions: contents: read` 만 · `secrets` 낱말 0(대소문자 무시) · `${{ }}` 식은 아는 것 3개만(가드 점검 ③) · 체크아웃 `persist-credentials: false` |
+| ④ 비밀 없는 전용 사용자로만 러너 | `runs-on: [self-hosted, sim-e2e]` · 다른 워크플로 파일은 GitHub 호스트(`ubuntu-*` · `windows-*`)에서만 돎(가드 점검 ④) · 설치 스크립트가 본 계정 · 관리자 · 비밀 파일 있는 계정이면 멈춤 · 본 계정 비밀 파일 잠금(아래 단계 ③) |
+| ⑤ 상시 설계심 8094/8095 와 안 겹침 | 포트 가드 단계 · 시험은 own-stack 이 새 DB · 임시 포트(백엔드 8089~8092 · 설계심 8392~8397)로 한 벌 띄움 · 단계(steps) 전체를 지문으로 잠금(가드 점검 ⑤) |
 
 가드 점검은 이렇게 돌린다. 다섯 줄 모두 ✓ 이고 `가드 점검 5/5` 이 나와야 한다.
 
 ```bash
 node scripts/sim-e2e-guard-check.mjs
 ```
+
+가드 점검은 **아는 모양만 통과시키고 모르는 모양이면 빨강**이다. 속임수가 아닌 평범한 수정도 빨강이 될 수 있다.
+
+- 모르는 모양(앵커 · 따옴표 키 · `{ }` 잡 · 줄을 이어 쓴 `if` 등)이면 줄 번호와 함께 알려 준다. 다른 워크플로들처럼 평범하게 풀어 쓴다.
+- `sim-e2e.yml` 의 단계(steps)를 일부러 고쳤으면 새 지문을 찍어 준다. 바뀐 단계를 사람이 읽고 확인한 뒤 `scripts/sim-e2e-guard-check.mjs` 의 `STEPS_SHA256` 을 그 값으로 바꾼다.
 
 ## 지금 저장소 설정 (12-18 읽기만 · 오케가 바꾸지 않음)
 
@@ -61,19 +66,19 @@ gh api repos/CuriocityDevAi/curiocity-relay/actions/permissions/fork-pr-contribu
 
 ### ③ Kyu 본 계정의 비밀 파일 잠그기 (Kyu 본 계정 터미널 · 러너 등록 전)
 
-Kyu 본 계정 홈(`/Users/kyu.lee`)은 다른 사용자도 읽을 수 있는 권한(755)이다. `~/.ssh` · gh 토큰 파일은 본인만 읽을 수 있지만, 그 밖의 파일은 `simci` 에서 읽힌다. 12-18 리뷰에서 `~/projects/storeport/apps/commerce-core/.env` 가 다른 사용자 읽기 가능으로 확인됐다. 홈 자체는 열어 둔다 — 워크플로가 `~/projects/pos-m3` · `~/projects/storeport` 사본을 읽어 와야 하기 때문이다.
+Kyu 본 계정 홈(`/Users/kyu.lee`)은 다른 사용자도 읽을 수 있는 권한(755)이다. `~/.ssh` · gh 토큰 파일은 본인만 읽을 수 있지만, 그 밖의 파일은 `simci` 에서 읽힌다. 12-18 에 `~/projects/storeport/apps/commerce-core/.env` 와 `~/curiocity-live/storeport-wts/hub-m2/apps/commerce-core/.env` 두 개가 다른 사용자 읽기 가능으로 확인됐다. 홈 자체는 열어 둔다 — 워크플로가 `~/projects/pos-m3` · `~/projects/storeport` 사본을 읽어 와야 하기 때문이다.
 
-1. 다른 사용자가 읽을 수 있는 비밀 파일을 찾는다(1분쯤 걸린다). 나오는 경로를 본다.
+1. 다른 사용자가 읽을 수 있는 비밀 파일을 찾는다(1분쯤 걸린다 · 12-18 이 Mac 에서 62초). 나오는 경로를 본다. 깊이 제한은 없다. 이미 남이 못 들어가는 폴더(700)와 `node_modules` · `.git` 은 건너뛰고, 비밀이 없는 본보기 파일(`.env.template` · `.env.example`)은 뺀다. `simci` 도 macOS 기본 그룹 `staff` 에 들어가므로 그룹 읽기 권한도 같이 본다.
 
 ```bash
-find ~ -maxdepth 5 \( -name node_modules -o -name Library -o -name .Trash -o -name .git \) -prune -o \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) -perm -o+r -print 2>/dev/null
+/usr/bin/find ~ -type d \( -name node_modules -o -name .git -o ! -perm +011 \) -prune -o -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) ! -name .env.template ! -name .env.example -perm +044 -print
 ```
 
-2. 찾은 파일을 본인만 읽게 바꾸고, 허브 · 설정 · Claude 폴더를 본인 전용으로 닫는다. 허브와 Claude 는 Kyu 본 계정으로 돌므로 그대로 돈다.
+2. 찾은 파일을 본인만 읽게 바꾸고, 허브 · 설정 · Claude · 상시 설계심(`~/curiocity-live`) 폴더를 본인 전용으로 닫는다. 폴더를 통째로 닫으면 그 안에 나중에 생기는 `.env` 도 `simci` 가 못 읽는다. 허브 러너 · 상시 설계심 · 감시 장치 · Claude 는 모두 Kyu 본 계정으로 돌므로 그대로 돈다(12-18 프로세스 주인과 LaunchAgent 를 읽어 확인 · 실제로 닫아 보지는 않음).
 
 ```bash
-find ~ -maxdepth 5 \( -name node_modules -o -name Library -o -name .Trash -o -name .git \) -prune -o \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) -perm -o+r -exec chmod go-rwx {} +
-chmod 700 ~/.hub-runner ~/.config ~/.claude
+/usr/bin/find ~ -type d \( -name node_modules -o -name .git -o ! -perm +011 \) -prune -o -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) ! -name .env.template ! -name .env.example -perm +044 -exec chmod go-rwx {} +
+chmod 700 ~/.hub-runner ~/.config ~/.claude ~/curiocity-live
 ```
 
 3. 1번 명령을 다시 돌려 **아무것도 안 나오는지** 본다. 나중에 `.env` 를 새로 만들면 다시 열려 있을 수 있으니, 켜기 직전(⑦)에 한 번 더 돌린다.
@@ -124,6 +129,7 @@ git -C ~/projects/pos-m3 remote set-url origin ~/projects/pos-m3
 git -C ~/projects/storeport remote set-url origin ~/projects/storeport
 ```
 
+   - `simci` 가 Kyu 소유 저장소를 읽을 때 git 이 `dubious ownership` 이라며 멈추면(미검증), 멈춤 글에 나온 경로마다 `simci` 터미널에서 `git config --global --add safe.directory <그 경로>` 를 한 번 돌린다.
    - 사본의 `origin` 을 자기 자신으로 두는 까닭: 시험은 `git fetch origin master` 로 최신을 고르는데, 토큰 없이 GitHub 에서 받을 수 없다. 대신 워크플로가 매번 Kyu 사본의 `origin/master` · `origin/main` 을 이 사본의 `master` · `main` 으로 당겨 온다(저장소 변수 `SIM_E2E_UPSTREAM_ROOT=/Users/kyu.lee/projects` · 아래 ⑦).
    - 패키지 설치: POS 는 `npm ci`, storeport 는 `pnpm install --frozen-lockfile` 를 각 사본 폴더에서 한 번 돌린다(공개 npm 이라 토큰 없음).
    - `~/.curiocity/*.env`(개발 DB · Xendit 시험 키)는 **복사하지 않는다**. 없으면 시험 상품 · QRIS 꺼짐으로 돈다.
