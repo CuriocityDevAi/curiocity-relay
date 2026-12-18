@@ -2,6 +2,7 @@
 // 계획서 docs/plans/sim-stage2-plan-20261217.md 3-3 · 8절 stage2-popover.e2e.spec.mjs
 // 실행: npx playwright test -c scripts/__tests__/sim-flow2-popover (스스로 새 DB · 빈 채널로 한 벌 띄운다)
 import { test, expect } from '@playwright/test';
+import { pressApprove } from '../press-approve.mjs';
 
 const SHOTS = process.env.SHOT_DIR;
 const tid = (page, name, value) => page.locator(value === undefined ? `[data-testid-${name}]` : `[data-testid-${name}="${value}"]`);
@@ -169,7 +170,7 @@ test('승인 전 · 기록 중은 [버리기] · 승인 뒤는 [새 길 시작] 
   await expect(tid(page, 'ap-backdrop')).toBeVisible();
   await expect(page.locator('.ap-loading')).toHaveCount(0);
   const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
-  await tid(page, 'ap-approve').click();
+  await pressApprove(page);
   expect((await (await saved).json()).ok).toBe(true);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
   // M2-1217-AC (#325 리뷰 nit 1): 승인 직후 사이드바 경로 목록이 바로 "통과 확정 1" — 30초 받기를 기다리지 않는다.

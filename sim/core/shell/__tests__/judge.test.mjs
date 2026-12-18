@@ -166,3 +166,43 @@ describe('값 모으기', () => {
     assert.equal(ctx.flowSummary({ screens: ['판매', '판매', null, '완료'], values, steps: steps(3), spec }), '판매 → 완료 · 합계 Rp 64.000');
   });
 });
+
+describe('정답지에 남을 값 (M2-1219-A)', () => {
+  const kept = (values, checks, n = 2) => { const v = ctx.judgeWalk({ steps: steps(n), values, spec }); return { v: plain(v), rows: plain(ctx.keptRows(v, checks)) }; };
+  it('확인할 값이 안 떠 있던 길 = 0개', () => assert.equal(kept({ 1: {}, 2: { 'a:a-total': { text: '', visible: false } } }).rows.length, 0));
+  it('값이 떠 있던 길 = 그 수만큼', () => assert.equal(kept({ 1: { 'a:a-total': val('Rp 10') }, 2: { 'a:a-total': val('Rp 10') } }).rows.length, 2));
+  it('보이기만 하면 되는 것도 값이다', () => assert.equal(kept({ 1: pic }, {}, 1).rows.length, 1));
+  it('"틀렸어요" 한 값은 빠진다 — 모두 빠지면 0개', () => {
+    const values = { 1: { 'a:a-total': val('Rp 10'), 'b:b-total': val('Rp 20') } };
+    const { v, rows } = kept(values, {}, 1);
+    assert.equal(rows.length, 2);
+    assert.equal(kept(values, Object.fromEntries(v.exceptions.map((e) => [e.id, '✕'])), 1).rows.length, 0);
+  });
+});
+
+describe('끝 화면에 닿았나 (M2-1219-A · 레인 3개)', () => {
+  const screens = [{ id: 'a.home', app: 'a' }, { id: 'b.mid', app: 'b' }, { id: 'c.end', app: 'c', paths: ['/end'], non_action_testids: ['c-done'] }];
+  const screenOf = (s) => screens.find((x) => x.app === s.app && (x.paths ?? []).some((p) => String(s.screen).startsWith(p)))?.id ?? null;
+  const at = (evidence, more = {}) => ctx.reachedEnd({ steps: steps(2), evidence, screens, ends: ['c.end'], screenOf, ...more });
+  it('선언이 없으면 묻지 않는다', () => { assert.equal(at({}, { ends: [] }), null); assert.equal(at({}, { ends: undefined }), null); });
+  it('중간에서 끝남', () => assert.equal(at({ lanes: { 1: { b: 'b.mid' }, 2: { a: 'a.home' } }, screens: { 2: { c: '/wait' } } }), false));
+  it('셋째 레인의 화면 · 주소 · 읽힌 값 · 누른 화면 어느 것으로든 닿은 것을 안다', () => {
+    assert.equal(at({ lanes: { 2: { c: 'c.end' } } }), true);
+    assert.equal(at({ screens: { 2: { c: '/end/123' } } }), true);
+    assert.equal(at({ values: { 1: { 'c:c-done': { ...val('x'), gone: true } } } }), true, '끝 화면이 스스로 넘어가 버린 뒤');
+    assert.equal(at({}, { steps: [{ n: 1, app: 'c', screen: 'c.end' }] }), true);
+  });
+  it('값이 안 보였던 표식은 닿은 것이 아니다', () => assert.equal(at({ values: { 1: { 'c:c-done': { text: '', visible: false } } } }), false));
+});
+
+describe('앱 설정의 끝 화면 (end_path.done)', () => {
+  const apps = new URL('../../../apps/', import.meta.url);
+  const cfgs = fs.readdirSync(apps).filter((d) => fs.existsSync(new URL(d + '/sim.config.json', apps))).map((d) => [d, JSON.parse(fs.readFileSync(new URL(d + '/sim.config.json', apps), 'utf8'))]);
+  for (const [id, cfg] of cfgs) it(id + ' — 선언했으면 이름과 화면이 있고 화면은 지도에 있다', () => {
+    const done = cfg.end_path?.done;
+    if (!done) return;
+    assert.ok(done.label && done.screens.length);
+    const maps = fs.readdirSync(new URL(id + '/action-map/', apps)).map((f) => fs.readFileSync(new URL(id + '/action-map/' + f, apps), 'utf8')).join('\n');
+    for (const s of done.screens) assert.ok(maps.includes('- id: ' + s + '\n'), s);
+  });
+});
