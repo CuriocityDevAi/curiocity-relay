@@ -1,7 +1,8 @@
 // M0-1217-AB · 말풍선 창이 손님 화면을 덜 가린다 (백로그 docs/plans/sim-usability-backlog-20261217.md 6번 · Kyu 12-18 (가))
-//   ① 기본 폭이 기준(320px) 이하 · 창 안 가로 넘침 0 · 앱 화면(레인) 가림 비율이 예전 폭(380px · main)보다 작다
+//   ① 기본 폭이 기준(320px) 이하 · 창 안 가로 넘침 0 · 실제로 놓인 자리에서 레인마다 가림 ≤ main(폭 380 · 예전 자리 · main-spot.mjs) — [화면 전체] · 앱 안 요소 (M0-1218-B)
 //   ② [접기] → 한 줄 높이 · [펼치기] → 원래 · 다시 열어도(새로고침 포함) 접힘 기억 · 접힌 채 Esc · ⌘Enter · Space/Enter 와 다시 그리기 겹침
-//   ③ 창이 머리줄 '? 전체 안내' 단추와 안 겹친다 (#350 뒤 main 회귀 · placePopover 가 머리줄 영역을 피함)
+//   ③ 창이 머리줄의 누를 수 있는 것('? 전체 안내' · '시험으로 보내기' 체크칸 · [오케에게 보내기] · 펼친 안내)과 안 겹친다
+//   ④ 접힌 채 C → 펼치고 글 칸 · 보내기 대기(⌘O) 중 접힌 채 ⌘Enter → 말풍선만 달림
 // 레인은 설정에서 읽고 모든 레인을 돈다 (레인 수 · 이름을 박지 않는다). 견본 앱(sim/apps/sample-toy)으로도 한 번 돈다.
 // 실행: npx playwright test -c scripts/__tests__/sim-flow2-popover-size (스스로 새 DB · 빈 채널로 한 벌 띄운다)
 import { test, expect } from '@playwright/test';
@@ -11,12 +12,13 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAIN_H, MAIN_W, mainSpot } from './main-spot.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHOTS = process.env.SHOT_DIR;
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const POP_W_LIMIT = 320;  // 기본 폭 기준 (popover.css --bubble-pop-w)
-const POP_W_OLD = 380;    // 예전 폭 (main · 견줌 기준)
+const COVER_EPS = 0.0005; // 가림 비교의 반올림 여유 (0.05%p)
 const FOLD_H_MAX = 44;    // 접힌 창 = 한 줄
 const FOLD_KEY = 'sim.bubblePopover.folded';
 const popover = (page) => page.locator('[data-testid-bubble-popover]');
@@ -56,35 +58,46 @@ async function expectFits(page, what) {
   expect(r.cut, `${what}: 창 안 단추 · 글칸이 창 밖으로 잘리지 않음`).toEqual([]);
   expect(r.doc, `${what}: 문서 가로 넘침 0`).toBe(0);
 }
-// 레인(앱 화면) 가림 비율 — 창과 겹치는 앱 화면 넓이 / 앱 화면 넓이 합.
-const laneCover = (page) => page.evaluate(() => {
-  const p = document.querySelector('[data-testid-bubble-popover]').getBoundingClientRect();
-  let hit = 0, all = 0;
-  for (const f of document.querySelectorAll('iframe[id^="frame-"]')) {
+// 레인(앱 화면)마다 가림 비율 — 상자 하나가 그 앱 화면 넓이의 얼마를 덮나 { 레인: 0~1 }. box 를 안 주면 지금 창.
+const laneCovers = (page, box = null) => page.evaluate((at) => {
+  const r0 = document.querySelector('[data-testid-bubble-popover]').getBoundingClientRect();
+  const p = at ? { left: at.left, top: at.top, right: at.left + at.width, bottom: at.top + at.height } : r0;
+  return Object.fromEntries([...document.querySelectorAll('iframe[id^="frame-"]')].map((f) => {
     const r = f.getBoundingClientRect();
-    all += r.width * r.height;
-    hit += Math.max(0, Math.min(p.right, r.right) - Math.max(p.left, r.left)) * Math.max(0, Math.min(p.bottom, r.bottom) - Math.max(p.top, r.top));
-  }
-  return all ? hit / all : 0;
-});
-// 같은 자리(왼쪽 위 그대로)에서 창 폭만 예전 값으로 놓고 가림 비율을 잰 뒤 되돌린다 — 폭이 줄어 덜 가리는지만 본다.
-//   (폭이 좁아지면 글이 줄바꿈돼 창이 길어지므로 실제 그려진 상자로 잰다.) 자리 규칙 변화(머리줄 피하기)의 몫은 섞지 않는다.
-async function laneCoverAtWidth(page, px) {
-  await page.evaluate((w) => { document.querySelector('[data-testid-bubble-popover]').style.setProperty('--bubble-pop-w', w + 'px'); }, px);
-  const c = await laneCover(page);
-  await page.evaluate(() => { const el = document.querySelector('[data-testid-bubble-popover]'); el.style.removeProperty('--bubble-pop-w'); window.placePopover(el); });
-  return c;
+    return [f.id.slice('frame-'.length), Math.max(0, Math.min(p.right, r.right) - Math.max(p.left, r.left)) * Math.max(0, Math.min(p.bottom, r.bottom) - Math.max(p.top, r.top)) / Math.max(1, r.width * r.height)];
+  }));
+}, box);
+const pct = (c) => Object.entries(c).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}`).join(' · ');
+// 앱 화면 안에서 Shift+클릭할 거리 — 보이는 말단 testid · 글자 요소 중 앞 · 가운데 · 끝 하나씩 (앱 이름 · testid 를 박지 않는다).
+const APP_PICKS = [0, 0.5, 0.95];
+async function markAppPicks(page, laneId) {
+  const frame = await (await page.locator(`#frame-${laneId}`).elementHandle()).contentFrame();
+  return frame.evaluate((at) => {
+    document.querySelectorAll('[data-ps-pick]').forEach((e) => e.removeAttribute('data-ps-pick'));
+    const vis = [...document.body.querySelectorAll('[data-testid],button,a[href],input,h1,h2,h3,p,span')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 24 || r.height < 12 || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || r.width * r.height > 0.25 * innerWidth * innerHeight) return false;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit && (hit === el || el.contains(hit));
+    });
+    const leaf = vis.filter((el) => !vis.some((o) => o !== el && el.contains(o)));
+    const picks = [...new Set(at.map((k) => leaf[Math.floor(leaf.length * k)]).filter(Boolean))];
+    picks.forEach((el, i) => el.setAttribute('data-ps-pick', String(i)));
+    return picks.length;
+  }, APP_PICKS);
 }
-// 머리줄의 조작 요소(#350 '? 전체 안내' 포함 · 이름을 박지 않고 안내 줄 안 단추 전부) — 창과 겹치면 그 이름.
+// 머리줄에서 누를 수 있는 것(안내 줄 단추 · 펼친 안내 · 체크칸과 그 글 · 보내기 단추) — 창과 겹치면 그 이름.
 const headOverlap = (page) => page.evaluate(() => {
   const p = document.querySelector('[data-testid-bubble-popover]').getBoundingClientRect();
+  const all = [...document.querySelectorAll('[data-testid-hint] button, [data-testid-hint] summary, [data-testid-hint] a[href], [data-testid-hint-full], [data-testid-send-test], [data-testid-send-btn], [data-slot="header"] button')];
   const out = [];
-  for (const el of document.querySelectorAll('[data-testid-hint] button, [data-testid-hint] summary, [data-testid-hint] a[href]')) {
+  for (const el of all) {
     const b = el.getBoundingClientRect();
     if (b.width < 1 || b.height < 1) continue;
     if (b.left < p.right && b.right > p.left && b.top < p.bottom && b.bottom > p.top) out.push(el.textContent.trim().slice(0, 20));
   }
-  return { out, n: document.querySelectorAll('[data-testid-hint] button').length };
+  const has = (q) => document.querySelectorAll(q).length;
+  return { out, n: Math.min(has('[data-testid-hint] button'), has('[data-testid-send-test]'), has('[data-testid-send-btn]')) };
 });
 
 // 타임라인에 레인마다 단계 3개(같은 화면)를 놓는다 — 박스 머리 · 칩이 고를 수 있는 대상이 된다 (popover-place 시험과 같은 방식).
@@ -153,38 +166,37 @@ test.describe('이 앱 설정 (own-stack)', () => {
   });
   test.afterEach(() => expect(errors.filter((m) => /is not defined|is not a function|Cannot read/.test(m))).toEqual([]));
 
-  for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }]) {
-    test(`① 기본 폭 · 모든 레인 · ${vp.width}: 폭 ≤ ${POP_W_LIMIT} · 창 안 넘침 0 · 레인 가림이 예전 폭(${POP_W_OLD})보다 작음`, async ({ page }) => {
+  for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+    test(`① 기본 폭 · 모든 레인 · ${vp.width}: 폭 ≤ ${POP_W_LIMIT} · 창 안 넘침 0 · 실제 자리의 레인 가림 ≤ main(폭 ${MAIN_W})`, async ({ page }) => {
       await page.setViewportSize(vp);
       await page.waitForTimeout(800);
-      let now = 0, old = 0, fold = 0;
-      const rows = [];
+      let spots = 0;
+      const worse = [];
       for (const lane of lanes) {
-        await page.locator(`#btn-screen-${lane.id}`).click();
-        await expect(popover(page)).toBeVisible();
-        await page.waitForTimeout(250);
-        const b = await popBox(page);
-        expect(b.width, `${lane.id}: 창 기본 폭`).toBeLessThanOrEqual(POP_W_LIMIT + 0.5);
-        await expectFits(page, `${lane.id} ${vp.width}`);
-        expect((await headOverlap(page)).out, `${lane.id} ${vp.width}: 창이 머리줄 단추를 덮으면 안 된다 ${JSON.stringify(b)}`).toEqual([]);
-        const c = await laneCover(page), c0 = await laneCoverAtWidth(page, POP_W_OLD);
-        // 접은 창(한 줄)의 가림 — 좁은 화면에서는 이것이 예전 폭보다 작아야 한다.
-        await foldBtn(page).click();
-        await expect(popover(page)).toHaveAttribute('data-folded', '1');
-        await page.waitForTimeout(150);
-        const cf = await laneCover(page);
-        await foldBtn(page).click();
-        await expect(popover(page)).not.toHaveAttribute('data-folded', '1');
-        now += c; old += c0; fold += cf;
-        rows.push(`${lane.id} ${(c * 100).toFixed(1)}% (예전 폭 ${(c0 * 100).toFixed(1)}% · 접힘 ${(cf * 100).toFixed(1)}%)`);
-        if (lane === lanes[0]) await shot(page, `size-${lane.id}-${vp.width}`);
-        await closePop(page);
+        const n = await markAppPicks(page, lane.id);
+        expect(n, `${lane.id} 화면에 Shift+클릭으로 고를 거리`).toBeGreaterThan(0);
+        for (const at of ['screen', ...Array(n).keys()]) {
+          if (at === 'screen') await page.locator(`#btn-screen-${lane.id}`).click();
+          else await page.frameLocator(`#frame-${lane.id}`).locator(`[data-ps-pick="${at}"]`).click({ modifiers: ['Shift'] });
+          await expect(popover(page)).toBeVisible();
+          await page.waitForTimeout(200);
+          const what = `${vp.width} ${lane.id} ${at === 'screen' ? '[화면 전체]' : '앱 안 ' + at}`;
+          const b = await popBox(page);
+          expect(b.width, `${what}: 창 기본 폭`).toBeLessThanOrEqual(POP_W_LIMIT + 0.5);
+          await expectFits(page, what);
+          expect((await headOverlap(page)).out, `${what}: 창이 머리줄 단추를 덮으면 안 된다 ${JSON.stringify(b)}`).toEqual([]);
+          const was = await page.evaluate(mainSpot, [MAIN_W, at === 'screen' ? MAIN_H.screen : MAIN_H.app]);
+          const now = await laneCovers(page), old = await laneCovers(page, was);
+          console.log(`  [cover] ${what}: 지금 ${pct(now)} (y=${Math.round(b.top)}) | main ${pct(old)} (${was.left},${was.top})`);
+          for (const id of Object.keys(now)) if (now[id] > old[id] + COVER_EPS) worse.push(`${what} → ${id}: ${(now[id] * 100).toFixed(2)}% > main ${(old[id] * 100).toFixed(2)}%`);
+          if (lane === lanes[0] && at === 0) await shot(page, `size-app-${lane.id}-${vp.width}`);
+          if (at === 'screen') await shot(page, `size-screen-${lane.id}-${vp.width}`);
+          await closePop(page);
+          spots++;
+        }
       }
-      console.log(`  [cover ${vp.width}] ${rows.join(' · ')}`);
-      expect(fold, '접은 창의 레인 가림 합은 예전 폭보다 작아야 한다').toBeLessThan(old);
-      // 넓은 화면은 펼친 창도 예전 폭보다 덜 가린다. 좁은 화면(1024)의 [화면 전체] 대상은 머리줄을 피하느라 창이 레인 쪽으로 내려와
-      //   펼친 채로는 예전(머리줄을 덮던 자리)보다 더 가릴 수 있다 — 그때 쓰라고 [접기]가 있다(위 줄 · PR 본문 선택지).
-      if (vp.width >= 1440) expect(now, '레인 가림 합이 예전 폭보다 작아야 한다').toBeLessThan(old);
+      expect(worse, `펼친 창이 main 보다 레인을 더 가리는 자리 (${spots} 자리 중)`).toEqual([]);
+      expect(spots, '레인마다 [화면 전체] + 앱 안 요소').toBeGreaterThanOrEqual(lanes.length * 2);
     });
   }
 
@@ -254,15 +266,51 @@ test.describe('이 앱 설정 (own-stack)', () => {
     expect(await page.evaluate(() => walkRecord().bubbles.at(-1).text)).toBe('접힌 채 보내기');
   });
 
-  test('③ 모든 레인 · 1440 · 1024: 창(펼침 · 접힘)이 머리줄 \'? 전체 안내\' 를 덮지 않음', async ({ page }) => {
-    const all = [];
-    for (const vp of [{ width: 1440, height: 1000 }, { width: 1024, height: 768 }]) {
+  for (const vp of [{ width: 1440, height: 1000 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+    test(`③ 모든 레인 · ${vp.width}: 창(펼침 · 접힘)이 머리줄의 누를 수 있는 것을 덮지 않음`, async ({ page }) => {
       await page.setViewportSize(vp);
       await page.waitForTimeout(600);
-      all.push(...await headClearAllLanes(page, lanes, `app ${vp.width}`));
+      const all = await headClearAllLanes(page, lanes, `app ${vp.width}`);
+      expect(all.length).toBe(2 * lanes.length * 5);
+    });
+  }
+
+  test('③ 전체 안내를 펼친 채: 창이 펼친 안내를 덮지 않음 · 모든 레인 [화면 전체]', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('[data-testid-hint-toggle]').click();
+    await expect(page.locator('[data-testid-hint-full]')).toBeVisible();
+    for (const lane of lanes) {
+      await page.locator(`#btn-screen-${lane.id}`).click();
+      await expect(popover(page)).toBeVisible();
+      await page.waitForTimeout(200);
+      await expect(page.locator('[data-testid-hint-full]')).toBeVisible();
+      expect((await headOverlap(page)).out, `${lane.id}: 펼친 안내`).toEqual([]);
+      await expectFits(page, `펼친 안내 ${lane.id}`);
+      await page.evaluate(() => { clearSel(); });
+      await expect(popover(page)).toHaveCount(0);
     }
-    console.log(`  [head-clear] ${all.length}건`);
-    expect(all.length).toBe(2 * 2 * lanes.length * 5);
+  });
+
+  test('④ 접힌 채 C → 펼치고 글 칸 · 보내기 대기(⌘O) 중 접힌 채 ⌘Enter → 말풍선만 달리고 오케에게 안 보냄', async ({ page }) => {
+    const lane = lanes[0];
+    await page.evaluate(() => { window.__sent = 0; window.sendToOke = () => { window.__sent++; }; });
+    await page.locator(`#btn-screen-${lane.id}`).click();
+    await foldBtn(page).click();
+    await expect(popover(page)).toHaveAttribute('data-folded', '1');
+    await page.keyboard.press('c');
+    await expect(popover(page), 'C → 펼침').not.toHaveAttribute('data-folded', '1');
+    await expect(page.locator('#draft-popover')).toBeFocused();
+    await expect(page.locator('#draft-popover'), 'c 글자가 들어가지 않음').toHaveValue('');
+    await page.keyboard.type('대기 중 달기');
+    await foldBtn(page).click();
+    await expect(popover(page)).toHaveAttribute('data-folded', '1');
+    await page.keyboard.press('Control+o');
+    expect(await page.evaluate(() => window.__shell_state__.armed), '보내기 대기').toBe('send');
+    const before = await page.evaluate(() => walkRecord().bubbles.length);
+    await page.keyboard.press('Control+Enter');
+    await expect.poll(() => page.evaluate(() => walkRecord().bubbles.length)).toBe(before + 1);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__sent), '오케에게 보내기는 안 불림').toBe(0);
   });
 });
 

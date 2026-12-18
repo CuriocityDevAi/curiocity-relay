@@ -280,7 +280,7 @@ function laneCoverOf(s, w, hgt) {
   }
   return sum;
 }
-const POP_AWAY_TIE = 80;   // 비켜 선 거리(px)가 이만큼 안쪽이면 비슷한 것으로 친다
+const POP_AWAY_W = 0.05;    // 비켜 선 거리 값 — 200px 옮김 = 셸 단추 하나를 다 덮음. 창이 대상에서 멀리 날아가지 않게
 const POP_LANE_TIE = 0.002; // 레인 가림이 이만큼(0.2%) 안쪽이면 같은 것으로 친다
 function placePopover(el) {
   const w = el.offsetWidth, hgt = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
@@ -316,7 +316,7 @@ function placePopover(el) {
     const picked = state.sel.map(targetBox).filter(Boolean);
     const others = pickableBoxes(), shell = shellControlBoxes(el);
     // 단계로 고른다(각 단계는 '비슷하면 다 남김') — ① 고른 대상 · 바로 옆 대상을 덜 가리는 자리 ② 머리줄 단추를 안 덮는 자리 ③ 앱 화면(레인)을 덜 가리는 자리(M0-1218-B)
-    //   ④ 먼 대상을 덜 가리는 자리 ⑤ 셸 단추를 덜 덮는 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
+    //   ④ 먼 대상을 덜 가리는 자리 ⑤ 셸 단추를 덜 덮고 덜 비켜 선 자리 · 또 비슷하면 앞 후보 = 예전 자리(아래 → …).
     //   비슷함 = 가장 낮은 값 + 작은 차이 이내 — 앱 화면이 조금 달라도 자리가 판마다 튀지 않게(R0-1217-AX blocker 1).
     //   셸 단추보다 옆 대상을 먼저 지킨다: 창을 띄운 채 옆 대상을 더 고르는 것이 이 창의 할 일이다.
     const near = (c, min) => c <= min + Math.max(POP_TIE_ABS, POP_TIE_REL * min);
@@ -328,11 +328,8 @@ function placePopover(el) {
     const lane = spots.map((s) => laneCoverOf(s, w, hgt));
     const laneMin = Math.min(...lane.filter((_, i) => alive[i]));
     alive = alive.map((a, i) => a && lane[i] <= laneMin + POP_LANE_TIE);
-    // 비켜 선 자리는 예전 자리로 안 될 때만 · 그중에서도 가장 덜 옮긴 쪽 — 창이 대상에서 멀리 날아가지 않게.
-    const away = spots.map((s) => s.far ?? 0), awayMin = Math.min(...away.filter((_, i) => alive[i]));
-    alive = alive.map((a, i) => a && away[i] <= (awayMin ? awayMin + POP_AWAY_TIE : 0));
     alive = narrow(alive, (i) => costs[i][1]);
-    const ok = spots.map((s, i) => (alive[i] ? popoverSpotCost(s, w, hgt, box, [], [], shell) : Infinity));
+    const ok = spots.map((s, i) => (alive[i] ? popoverSpotCost(s, w, hgt, box, [], [], shell) + (s.far ?? 0) * POP_AWAY_W : Infinity));
     const shellMin = Math.min(...ok);
     ({ left, top } = spots[ok.findIndex((c) => near(c, shellMin))]);
   }
