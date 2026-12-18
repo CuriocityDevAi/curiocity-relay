@@ -101,7 +101,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-const DEFAULT_REPOS = [
+export const DEFAULT_REPOS = [
   'CuriocityDevAi/storeport',
   'CuriocityDevAi/agilo-medusa-pos-fork',
 ];
