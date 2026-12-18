@@ -5,15 +5,20 @@
 // 왜 MSW 가 아니라 HTTP 서버인가: 앱은 다른 프로세스(wrangler dev → workerd)로 돈다. MSW 는 같은 node 프로세스의
 // fetch 만 가로채므로 닿지 않는다. 앱이 읽는 "바깥 API 주소" 환경 변수를 이 서버로 돌리는 것이 유일하게 프로세스 · 런타임과 무관한 길.
 // 단 env 주소 바꾸기는 앱이 env 를 읽을 때만 지켜 준다. 앱이 주소를 코드에 박으면 guard 가 막는다 — node 앱만(preload) ·
-// workerd 는 Miniflare API 로 띄울 때만(workerdOutbound). 설정 fake_runtimes 에 선언한 실행기마다 장치가 붙어야 verdict 초록(선언이 없으면 빨강).
+// workerd 는 Miniflare API 로 띄울 때만(workerdOutbound). 설정 fake_runtimes 에 선언한 파일 경로로 떠 있는 프로세스마다 장치가 붙어야 verdict 초록(선언이 없으면 빨강).
+import fs from 'node:fs';
 import http from 'node:http';
 import { readFakes, readRuntimes, blockedHosts } from './config.mjs';
 import { createWhatsappFake } from './whatsapp.mjs';
 import { createLlmFake } from './llm.mjs';
 import { workerdOutbound } from './guard.mjs';
+import { listProcesses, realScript, unguardedRuntimes } from './processes.mjs';
+import { envFileProblems, envProblems, packNeeded } from './credentials.mjs';
 
 /** serves 값 → 가짜 만들기. 새 가짜 종류는 여기 한 줄 + 파일 하나. */
 export const DEFAULT_HANDLERS = Object.freeze({ whatsapp_cloud: createWhatsappFake, llm_table: createLlmFake });
+/** 이 가짜를 쓰는 앱은 바깥 계정 값도 가짜로만 받아야 한다(두 번째 안전줄 · credentials.mjs). */
+export const REQUIRED_CREDENTIALS = Object.freeze({ whatsapp_cloud: ['token', 'phone_id'] });
 
 /** 설계심 시계 기본: 시작 시각에서 부를 때마다 1초씩(재생이 늘 같게). */
 export function steppingClock(startIso = '2026-01-01T00:00:00.000Z', stepMs = 1000) {
@@ -36,6 +41,8 @@ function readBody(req) {
   });
 }
 
+const realDir = (d) => { try { return fs.realpathSync.native(d); } catch { return d; } };
+
 function listen(server, host) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -43,17 +50,18 @@ function listen(server, host) {
   });
 }
 
-/** 붙은 장치 한 줄. 이름이 없으면 빈칸으로 두어 어떤 선언과도 맞지 않는다(모르는 장치를 초록으로 세지 않는다). */
-const guardEntry = (g) => ({
-  runtime: String(g?.runtime ?? ''), process: String(g?.process ?? ''), pid: Number.isInteger(g?.pid) ? g.pid : null,
+/** 붙은 장치 한 줄. process = 실제 파일 경로. 파일을 못 찾으면 빈칸으로 두어 어떤 선언과도 맞지 않는다(모르는 장치를 초록으로 세지 않는다). */
+const guardEntry = (g, root) => ({
+  runtime: String(g?.runtime ?? ''), process: realScript(g?.process, root) || '', pid: Number.isInteger(g?.pid) ? g.pid : null, at: Date.now(),
   ways: Array.isArray(g?.ways) ? g.ways.map(String) : [],
 });
-const showRuntime = (r) => `${r.runtime || '?'}(${r.process || '?'})`;
 
 /**
  * 가짜 통로를 띄운다.
  * @param opts.manifest  { fakes[], lanes[], fake_runtimes[] } (manifest v3 모양) — 또는 opts.fakes · opts.lanes · opts.fake_runtimes 따로
  *                       fake_runtimes = 막아야 할 실행기 [{ runtime, process }] (config.mjs readRuntimes)
+ * @param opts.root      앱 리포 뿌리(전체 경로) · fake_runtimes 의 상대 경로를 여기서 푼다
+ * @param opts.listProcesses () => 떠 있는 프로세스 목록 또는 null(모름) · 시험용 (기본 processes.mjs)
  * @param opts.now       () => 시각 글 (기본 steppingClock)
  * @param opts.nextId    (prefix) => id (기본 counterIds)
  * @param opts.handlers  serves → 만들기 (기본 DEFAULT_HANDLERS)
@@ -63,14 +71,22 @@ const showRuntime = (r) => `${r.runtime || '?'}(${r.process || '?'})`;
 export async function startFakes(opts = {}) {
   const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes, fake_runtimes: opts.fake_runtimes };
   const { fakes, problems: fakeProblems } = readFakes(src.fakes || []);
-  const { runtimes, problems: runtimeProblems } = readRuntimes(src.fake_runtimes);
+  const { runtimes, problems: runtimeProblems } = readRuntimes(src.fake_runtimes, { root: opts.root });
+  const servesOf = opts.servesByName || {};
+  const root = opts.root ? realDir(opts.root) : process.cwd();
+  const credentials = fakes.flatMap((f) => f.credentials);
   const cfg = [...fakeProblems, ...runtimeProblems];
+  for (const f of fakes) {
+    for (const kind of REQUIRED_CREDENTIALS[f.serves || servesOf[f.name]] || []) {
+      if (!f.credentials.some((c) => c.kind === kind)) cfg.push(`${f.name}: credentials 에 가짜 ${kind} 가 없다 — { env, kind: "${kind}", value } 로 적는다`);
+    }
+  }
+  if (runtimes && !cfg.length) cfg.push(...envFileProblems(runtimes.map((r) => r.file), root, credentials));
   if (cfg.length) throw new Error(`가짜 설정이 틀렸다 — 띄우지 않음\n  ${cfg.join('\n  ')}`);
   const host = opts.host || '127.0.0.1';
   const now = opts.now || steppingClock();
   const nextId = opts.nextId || counterIds();
   const handlers = { ...DEFAULT_HANDLERS, ...(opts.handlers || {}) };
-  const servesOf = opts.servesByName || {};
 
   const log = [];
   const problems = [];
@@ -134,13 +150,15 @@ export async function startFakes(opts = {}) {
       if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/guard') {
         let g = {};
         try { g = JSON.parse(text); } catch { /* 이름 없는 장치로 남는다(선언과 맞지 않음) */ }
-        guards.push(guardEntry(g));
+        guards.push(guardEntry(g, root));
         res.writeHead(204); res.end(); return;
       }
       res.writeHead(404); res.end();
     });
     servers.push(control);
     const cport = await listen(control, host);
+    for (const c of credentials) env[c.env] = c.value;
+    env.SIM_FAKES_CREDENTIALS = packNeeded(credentials);
     env.SIM_FAKES_BLOCK = blockedHosts(fakes).join(',');
     env.SIM_FAKES_LEAK_URL = `http://${host}:${cport}/leak`;
     env.SIM_FAKES_GUARD_URL = `http://${host}:${cport}/guard`;
@@ -152,35 +170,43 @@ export async function startFakes(opts = {}) {
   let closed = false;
   return {
     env,
+    /** 앱을 띄울 때 쓸 환경 변수 = 바탕 + 가짜 값. 바탕에 진짜 토큰처럼 보이는 값이 남으면 던진다(띄우지 않음). */
+    envFor(base = {}) {
+      const merged = { ...base, ...env };
+      const bad = envProblems(merged, credentials);
+      if (bad.length) throw new Error(`앱을 띄우지 않음 — 진짜 계정 값이 섞였다\n  ${bad.join('\n  ')}`);
+      return merged;
+    },
     fakes: api,
     hosts: blockedHosts(fakes),
     /** 앱 프로세스 밖(이 프로세스)에서 새는 길을 알릴 때 */
     reportLeak: (leak) => add(leaks, leakEntry(leak)),
-    /** 이 프로세스 안에서 막는 장치를 붙였을 때 알린다(예: installGuard) · { runtime, process, ways } */
-    attachGuard: (g) => { guards.push(guardEntry(g)); },
-    /** workerd 앱을 Miniflare API 로 띄울 때 `outboundService` 로 넘길 함수(붙은 장치로 센다). opts.process = 선언한 워커 이름. wrangler dev CLI 에는 넣을 곳이 없다. */
+    /** 이 프로세스 안에서 막는 장치를 붙였을 때 알린다(예: installGuard) · { runtime, process(파일 경로), pid(없으면 이 프로세스), ways } */
+    attachGuard: (g) => { guards.push(guardEntry({ pid: process.pid, ...g }, root)); },
+    /** workerd 앱을 Miniflare API 로 띄울 때 `outboundService` 로 넘길 함수(붙은 장치로 센다). opts.process = 선언한 워커 시작 파일 경로. Miniflare 는 이 프로세스에서 바로 띄운다(판정이 부모 pid 로 workerd 를 찾는다). wrangler dev CLI 에는 넣을 곳이 없다. */
     workerdOutbound(opts = {}) {
-      guards.push(guardEntry({ runtime: 'workerd', process: opts.process, ways: ['workerd.outbound'] }));
+      guards.push(guardEntry({ runtime: 'workerd', process: opts.process, pid: process.pid, ways: ['workerd.outbound'] }, root));
       return workerdOutbound({ hosts: blockedHosts(fakes), onLeak: (leak) => { add(leaks, leakEntry(leak)); }, forward: opts.forward });
     },
-    guards: () => guards.map((g) => structuredClone(g)),
+    guards: () => guards.map(({ at, ...g }) => structuredClone(g)),
     log: () => log.map((e) => structuredClone(e)),
     problems: () => problems.map((e) => structuredClone(e)),
     leaks: () => leaks.map((e) => structuredClone(e)),
     /**
-     * 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있거나, 막을 호스트가 있는데 선언한 실행기 중 장치가 안 붙은 것이 있으면(또는 선언이 없으면) red.
-     * 장치 개수는 판정에 쓰지 않는다. 예: wrangler dev 로 돈 workerd 앱은 CLI(node)에 장치가 몇 개 붙어도 workerd 가 비어 빨강.
+     * 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있거나, 막을 호스트가 있는데 선언한 프로그램(실제 파일 경로)으로 지금 떠 있는
+     * 프로세스 중 장치가 안 붙은 것이 있으면(또는 하나도 안 떠 있거나 · 목록을 모르거나 · 선언이 없으면) red. 앱이 떠 있는 동안 부른다.
+     * 예: wrangler dev 로 돈 workerd 앱은 CLI(node)에 장치가 몇 개 붙어도 workerd 가 비어 빨강.
      */
     verdict: () => {
       const needed = blockedHosts(fakes).length > 0;
-      const missing = needed ? (runtimes || []).filter((r) => !guards.some((g) => g.runtime === r.runtime && g.process === r.process)) : [];
+      const missing = needed && runtimes ? unguardedRuntimes({ runtimes, guards, list: (opts.listProcesses || listProcesses)(), root }) : [];
       const undeclared = needed && !runtimes;
       const unguarded = undeclared || missing.length > 0;
       const reasons = [];
       if (leaks.length) reasons.push(`새는 길 ${leaks.length}`);
       if (problems.length) reasons.push(`문제 ${problems.length}`);
       if (undeclared) reasons.push('어느 실행기인지 모름(fake_runtimes 선언 없음)');
-      if (missing.length) reasons.push(`막는 장치 없음: ${missing.map(showRuntime).join(', ')} · 붙은 것: ${[...new Set(guards.map(showRuntime))].join(', ') || '없음'}`);
+      for (const m of missing) reasons.push(`막는 장치 없음: ${m.runtime}(${m.process}) · ${m.why}${m.pids.length ? ` · pid ${m.pids.join(', ')}` : ''}`);
       return { red: reasons.length > 0, leaks: leaks.length, problems: problems.length, unguarded, missing, reasons };
     },
     async close() {

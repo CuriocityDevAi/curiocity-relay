@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakes } from '../hub.mjs';
 import { chatRows, rowText } from '../../shell/lanes/chat/model.mjs';
-import { manifest, lanes } from './fixtures/manifest.mjs';
+import { manifest, lanes, root } from './fixtures/manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.join(HERE, 'fixtures/toy-app.mjs');
@@ -34,7 +34,7 @@ const call = async (req) => (await fetch(req.url, { method: req.method, headers:
 
 /** 한 판: 손님 인사 → 버튼 → 목록 고름 → 차 고름 → 직원 부름 → 표에 없는 말 → 새는 길 시도. */
 async function scenario() {
-  const hub = await startFakes({ manifest });
+  const hub = await startFakes({ manifest, root });
   const { child, base } = await startApp({ ...hub.env, TOY_LEAK_PROBE_URL: 'https://wa-probe.sim-real.invalid/v21.0/1/messages' });
   const wa = hub.fakes.wa;
   const replies = [];

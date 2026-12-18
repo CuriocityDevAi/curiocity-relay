@@ -9,7 +9,7 @@ import { guardFetch, LeakBlocked } from '../guard.mjs';
 import { messageFromSend, channelOf, threadKey, digitsOf } from '../whatsapp.mjs';
 import { startFakes } from '../hub.mjs';
 import { chatRows, rowText } from '../../shell/lanes/chat/model.mjs';
-import { lanes, fakes, manifest } from './fixtures/manifest.mjs';
+import { lanes, fakes, manifest, root } from './fixtures/manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../../..');
@@ -88,7 +88,7 @@ test('whatsapp: 줄기는 짝마다 · 실번호 표시 없는 번호면 띄우�
 });
 
 test('hub: 이 프로세스 안에서 글 왕복 · 시험 번호 아님은 빨강 · 끝나면 포트 닫힘', async (t) => {
-  const hub = await startFakes({ manifest });
+  const hub = await startFakes({ manifest, root });
   t.after(() => hub.close());
   const wa = hub.env.TOY_WA_BASE;
   const ok = await (await post(`${wa}/v21.0/SIM/messages`, { messaging_product: 'whatsapp', to: '6200000000001', type: 'text', text: { body: 'yo' } })).json();
