@@ -220,8 +220,7 @@ test('이미 보낸 말풍선 → 실패로 종료해도 두 번 저장하지 �
     expect(ls('bubbles')).toHaveLength(count);
     const saved = lastCase();
     expect(read('bubbles', saved.bubbles[0].id + '.json').text).toBe(text);
-    await card().waitFor();
-    await page.waitForTimeout(1500);
+    await ready(page);
   }
 });
 
