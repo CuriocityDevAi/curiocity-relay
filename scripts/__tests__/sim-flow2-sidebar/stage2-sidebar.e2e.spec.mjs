@@ -13,7 +13,8 @@ const at = (...p) => path.join(CHANNEL, ...p);
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const put = (rel, data) => { fs.mkdirSync(path.dirname(at(rel)), { recursive: true }); fs.writeFileSync(at(rel), typeof data === 'string' ? data : JSON.stringify(data)); };
 const TRACE = [{ n: 1, app: 'pos', screen: 'sell', testid: 'x', label: 'Croissant' }, { n: 2, app: 'pos', screen: 'cart', testid: 'cart-pay', label: 'Checkout' }].map((s) => JSON.stringify(s) + '\n').join('');
-const BUB = { id: 'BB-20261217-0254-0001', at: '2026-12-17T02:54:00Z', step: 2, kind: 'wrong', text: '포인트가 안 나와', expected: 'Rp 2.800', targets: [{ app: 'pos', testid: 'cart-pay' }] };
+// 방금 보낸 것 — 감시 장치가 생기기 전 날짜면 '진행 중' 이 아니라 '이전 기록' 으로 접힌다 (M2-1218-E).
+const BUB = { id: 'BB-20261217-0254-0001', at: new Date(Date.now() - 60_000).toISOString(), step: 2, kind: 'wrong', text: '포인트가 안 나와', expected: 'Rp 2.800', targets: [{ app: 'pos', testid: 'cart-pay' }] };
 
 test.beforeAll(() => { if (!CHANNEL || /curiocity-live|projects\/curiocity-sim-channel/.test(CHANNEL)) throw new Error('SIM_CHANNEL_DIR = 시험 채널 clone 이 필요합니다'); });
 test.beforeEach(async ({ page }) => {
