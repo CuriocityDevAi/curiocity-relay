@@ -1081,6 +1081,23 @@ function approvalVerdict() {
   });
 }
 
+// 해결된 말풍선에서 고른 "안 보여야 함" — 이것도 자동 시험이 견주는 값이다.
+const chosenAbsents = () => Object.values(state.bubbleAbsentAsk || {}).filter((info) => info?.added && info.payload).map((info) => info.payload);
+// 지금 승인하면 정답지에 남을 값이 하나도 없나 (M2-1219-A)
+const nothingToCheck = (verdict) => keptRows(verdict, state.approvalPanel?.rowChecks).length === 0 && !chosenAbsents().some((a) => a.targets?.length);
+// 설정(end_path.done)의 끝 화면에 안 닿은 길이면 그 이름, 닿았거나 선언이 없으면 null
+function unreachedEnd() {
+  const done = state.config?.end_path?.done, hist = _lastApprovalHist(), screens = mapScreens();
+  const reached = reachedEnd({ steps: hist?.steps ?? [], evidence: hist?.evidence ?? {}, screens, ends: done?.screens, screenOf: (s) => _resolveScreenObj(screens.filter((x) => x.app === s.app), s)?.id ?? null });
+  return reached === false ? done.label : null;
+}
+// 승인 창의 [버리기] — 종료 줄의 [버리기]와 같은 길
+function discardFromApproval() {
+  if (state.approvalPanel?.submitting) return;
+  closeApprovalPanel();
+  discardPath();
+}
+
 // 예외의 사진 — 그 단계에서 관련 화면마다 한 장. 없으면 가장 가까운 앞 단계.
 function exceptionPhotos(ex) {
   const shots = _lastApprovalHist()?.evidence?.shots ?? state.stepShots;
@@ -1108,6 +1125,8 @@ async function openApprovalPanel() {
   panel.showNotes = false;
   panel.expectedPrior = null;
   panel.fewerValues = undefined;
+  panel.forceOpen = false;
+  panel.forceReason = '';
   panel.askCustomer = false;
   panel.customer = null;
   panel.loading = true;
@@ -1160,6 +1179,9 @@ async function confirmApproval() {
   if (!panel.open || panel.loading || panel.submitting) return;
   const verdict = approvalVerdict();
   if (verdict.exceptions.some((ex) => !panel.rowChecks[ex.id])) return; // 안 답한 예외가 있으면 승인 불가
+  // 견줄 값이 없는 길은 까닭을 적었을 때만 들어간다 (M2-1219-A)
+  const empty = nothingToCheck(verdict), reason = (panel.forceReason ?? '').trim();
+  if (empty && !reason) return;
   // 확인 패널에서 올 때 말풍선 남아 있으면 안 됨 (open 시점 체크하지만 재확인).
   if (lastHistoryHasBubbles() || wrongCount(currentWalk().bubbles)) {
     panel.toast = '말풍선이 남아있어요 — 전부 해결한 뒤 승인하세요';
@@ -1167,12 +1189,10 @@ async function confirmApproval() {
     return;
   }
   const rejected = verdict.exceptions.filter((ex) => panel.rowChecks[ex.id] === '✕');
-  const dropped = new Set(rejected.flatMap((ex) => ex.covers));
   // expectedValues 묶기 (R1 형식).
   const nowIso = new Date().toISOString();
   const byStep = {};
-  for (const r of verdict.rows) {
-    if (dropped.has(r.stepN + '#' + r.candidate.key)) continue;
+  for (const r of keptRows(verdict, panel.rowChecks)) {
     const s = byStep[r.stepN] || { n: r.stepN, screen: r.screenName, values: [] };
     s.values.push({
       key: r.candidate.key,
@@ -1202,12 +1222,10 @@ async function confirmApproval() {
       rejected: rejected.map((ex) => ex.title + ' — ' + ex.detail),
     },
     steps: Object.values(byStep).sort((a, b) => a.n - b.n),
+    ...(empty ? { no_values_reason: reason } : {}),
   };
   // Q2: 해결된 말풍선 → absent 단언 추가로 선택된 것 반영.
-  const absentAdds = [];
-  for (const [bid, info] of Object.entries(state.bubbleAbsentAsk || {})) {
-    if (info && info.added && info.payload) absentAdds.push(info.payload);
-  }
+  const absentAdds = chosenAbsents();
   if (absentAdds.length > 0) {
     expectedValues.absent_asserts = absentAdds;
   }
@@ -1240,7 +1258,7 @@ async function _submitApproval(expectedValues, fewerValues) {
     expectedValues,
     replay: {
       start: hist.evidence?.replay?.start ?? null, customer_seen: hist.evidence?.replay?.customer ?? null,
-      customer_answer: _ensureApprovalPanel().customer ?? null, screens_after: hist.evidence?.screens ?? {},
+      customer_answer: _ensureApprovalPanel().customer ?? null, screens_after: hist.evidence?.screens ?? {}, lane_screens: hist.evidence?.lanes ?? {},
       alerts: Object.values(hist.evidence?.alerts ?? {}).flat().map((a) => ({ app: a.app, text: a.text })),
     },
     confirm_values: fewerValues, // 확인하는 값이 줄어든다고 물은 뒤 다시 눌렀으면 그때 보여 준 가짓수

@@ -488,6 +488,12 @@ function replayOf(sent, steps) {
   };
 }
 
+// 단계 뒤 레인마다 떠 있던 지도 화면 { 단계: { 레인: 화면 id } } — 경로 목록이 안 누른 레인의 줄도 그리게 남긴다 (M2-1219-A).
+function laneScreensOf(sent, steps) {
+  const kept = steps.map((s) => [s.n, Object.entries(sent?.[s.n] ?? {}).filter(([lane, id]) => SELECTED_LANES.includes(lane) && typeof id === 'string' && /^[a-z][\w.-]{0,79}$/i.test(id) && !hasPhone(id))]);
+  return Object.fromEntries(kept.filter(([, lanes]) => lanes.length).map(([n, lanes]) => [n, Object.fromEntries(lanes)]));
+}
+
 // 실패로 저장할 때의 재료 (M3-1213-V). 승인과 달리 모자라도 거절하지 않는다 — 무엇이 빠졌는지는 목록이 저장된 것을 보고 계산한다.
 //   단계마다 wait_for 를 채우고 path.json 의 replay 와 같은 모양을 돌려준다.
 function failureReplay(raw, trace) {
@@ -1137,6 +1143,7 @@ async function handleRequest(req, res) {
             version: versions,
             step_count: scrubbedTrace.length,
             replay,
+            lane_screens: laneScreensOf(body.replay?.lane_screens, scrubbedTrace),
             flow: typeof body.flow === 'string' ? scrubBody(body).flow.slice(0, 300) : null,
             bubble_ids: (Array.isArray(body.bubbles) ? body.bubbles : []).map((b) => b?.channel_id).filter(Boolean),
           },

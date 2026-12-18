@@ -278,7 +278,8 @@
     }
   },
   "end_path": {
-    "return_screen": "1"
+    "return_screen": "1",
+    "done": { "label": "결제 완료", "screens": ["pos.success", "cd.payment_complete"] }
   },
   "private_inputs": {
     "_note": "M3-1213-C · 어디가 번호 입력인지. POS 숫자판은 금액·번호·PIN 이 모두 같은 numpad-key-N 을 쓰므로 바깥 testid 로 가른다. 여기 없는 숫자판은 가리고 승인을 거절한다. M3-1213-E · 글자 칸도 같다: 숫자를 친 값은 keep_inputs(금액 · 수량)에 있을 때만 남는다. testid 가 없는 칸은 안내 글(labels)로 알아본다.",
