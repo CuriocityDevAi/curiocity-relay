@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   globalSetup: '../own-stack.mjs', // 새 DB · 빈 채널로 한 벌 띄운다 — 떠 있는 서버 · 실채널에 쓰지 않는다
-  testMatch: /start-over\.e2e\.spec\.mjs/,
+  testMatch: /app-reset\.e2e\.spec\.mjs/,
   timeout: 150_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
