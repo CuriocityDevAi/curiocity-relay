@@ -32,6 +32,7 @@ async function addOne(page) {
   await expect(lane(page, 'cd').getByTestId(START.cd.shown)).toHaveCount(0);
   await page.waitForTimeout(2000);
 }
+const addMore = (page) => card(page).click();
 async function approve(page) {
   await tid(page, 'end-path').first().click();
   await expect(tid(page, 'ap-backdrop')).toBeVisible();
@@ -57,6 +58,7 @@ const ENDS = {
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
   await page.goto('/');
+  await atStart(page); // 손님 화면이 다 뜨기 전에 담으면 첫 주문 소식을 놓친다 — 사람은 다 뜬 것을 보고 누른다
   await card(page).waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);
 });
@@ -121,6 +123,10 @@ test('시험용 자료가 아니면 아무것도 쓰지 않고 안내한다', as
     await expect(cover(page)).toHaveCount(0);
     await expect(lane(page, 'pos').getByTestId('cart-pay')).toBeVisible(); // 그대로 남아 있다 = 열린 주문을 건드리지 않았다
   } finally { fs.writeFileSync(SIDECAR, kept); }
+  await addMore(page); // 걸은 단계가 있어야 [버리기]가 켜진다
+  await ENDS['버리기'](page);
+  await opened(page);
+  await atStart(page);
 });
 
 // 이 시험이 정말 잡는가 — 비우기를 빼면 앞 길의 것이 남는다.

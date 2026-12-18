@@ -180,4 +180,18 @@ test.describe('구성 ca+la 조합', () => {
     await expect(laFrame.getByTestId('bulb-state-display')).toHaveText('dim', { timeout: 4000 });
     await shot(page, '03-both-after-5s-dim');
   });
+
+  // M0-1219-A: 비우기 선언(replay.app_reset)이 없는 앱은 지금처럼 새로고침만 — 서버에 비우기를 묻지도, 덮개를 띄우지도 않는다.
+  test('비우기 선언 없음 → 길을 끝내면 두 레인 새로고침만', async ({ page }) => {
+    const asked = [];
+    page.on('request', (r) => { if (r.url().includes('/sim/app-reset')) asked.push(r.url()); });
+    await page.goto(BASE + '/');
+    await expect(page.frameLocator('iframe[data-app="ca"]').getByTestId('bulb-state')).toBeVisible();
+    const loads = () => page.evaluate(() => ({ ...window.__sim_iframe_loads__ }));
+    const before = await loads();
+    await page.evaluate(() => window.resetApp('새 길 시작'));
+    await expect.poll(async () => { const now = await loads(); return LANES.every((id) => now[id] > (before[id] ?? 0)); }).toBe(true);
+    await expect(page.locator('.ar-cover')).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
 });
