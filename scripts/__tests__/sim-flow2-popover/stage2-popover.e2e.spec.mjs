@@ -187,6 +187,7 @@ test('승인 전 · 기록 중은 [버리기] · 승인 뒤는 [새 길 시작] 
   await shot(page, 'after-approve-new-path');
   await fresh.click();
   await expect(end(page)).toHaveText(['통과로 종료', '실패로 종료', '버리기']); // 눌렀으면 다음은 평소대로
+  await expect(page.locator('.ar-cover')).toHaveCount(0, { timeout: 60_000 }); // M0-1219-A: 비우는 동안 덮개
   await card().waitFor({ timeout: 45_000 });
   await page.waitForTimeout(1500);
   // 다시 걷기 시작하면 [버리기]
