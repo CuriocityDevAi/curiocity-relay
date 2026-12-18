@@ -106,7 +106,7 @@ test('출처 6종 · 거르기 · 펼침(가림) · 회색 줄 · 가로 스크�
   await expect(rows).toHaveCount(fx.events.length);
 
   // 시간 순(같은 시각은 들어온 순서)
-  const want = fx.events.map((e, i) => ({ e, i })).sort((a, b) => Date.parse(a.e.at) - Date.parse(b.e.at) || a.i - b.i).map(({ e }) => e.source);
+  const want = fx.events.map((e, i) => ({ e, i })).sort((a, b) => Date.parse(a.e.at) - Date.parse(b.e.at) || a.i - b.i).map(({ e }) => (l.events.sources.some((x) => x.name === e.source) ? e.source : '•••'));
   expect(await rows.evaluateAll((ns) => ns.map((n) => n.dataset.source))).toEqual(want);
 
   // 6종 모두 보통 줄 · 모르는 종류 · 설정에 없는 출처는 회색 줄
@@ -199,4 +199,44 @@ test('빈 목록은 "아직 없음"', async ({ page }) => {
   }, fx.lane);
   expect(out.empty).toBe('아직 없음');
   expect(out.after).toBe(1);
+});
+
+test('무작위 이벤트 200개 — 선언 안 한 값이 진짜 화면 · 사진 네 곳에 0번 · 리뷰 2차 꼴은 선언 없이 전부 가림', async ({ page }) => {
+  await open(page, FIXTURE, FIXTURE);
+  const forms = readJson('/sim/core/shell/lanes/events/__tests__/fixtures/review-forms.json').forms;
+  const secrets = [];
+  let a = 7;
+  const rnd = (n) => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >> 8) % n; };
+  const val = () => {
+    const u = String(100000 + secrets.length); secrets.push(u);
+    return [`+62800${u}77`, Number(`62800${u}77`), `가짜 사람 ${u}`, `eyJ${u}.eyJx.zz`, `080${u}99 / ${u}`, [`h${u}`], { name: `k${u}` }][rnd(7)];
+  };
+  const events = Array.from({ length: 200 }, (_, i) => ({
+    at: 1765000200000 + i, source: ['s1', 's2', 'ghost'][rnd(3)], name: val(), summary: val(),
+    body: { order_id: '123456789012', who: val(), deep: { list: [val(), { x: val() }] }, form: forms[i % forms.length].value },
+  }));
+  const lane = { id: 'rnd', kind: 'events', label: 'rnd', snapshot: { format: 'png+json', last_n: 200 }, events: {
+    sources: [{ name: 's1', kind: 'queue', show: [{ path: 'body.order_id', kind: 'id' }] }, { name: 's2', kind: 'http_log' }],
+    row: { columns: [{ key: 'at', label: 't' }, { key: 'made', label: 'm', parts: ['body.order_id', 'body.who'] }] },
+  } };
+  const out = await page.evaluate(async ({ laneCfg, evs }) => {
+    const { laneMaker } = await import('/sim/core/shell/lanes/index.mjs');
+    const host = document.createElement('div'); document.body.append(host);
+    const l = laneMaker('events')(laneCfg, { document, events: evs });
+    host.append(l.mount());
+    const line = host.innerHTML;
+    for (let i = 0; i < evs.length; i += 1) host.querySelectorAll('.sim-events-toggle')[i].click();
+    const raw = [...host.querySelectorAll('[data-events-raw]')].map((n) => n.textContent);
+    const drawn = []; const proto = CanvasRenderingContext2D.prototype; const ft = proto.fillText;
+    proto.fillText = function f(t, ...r) { drawn.push(t); return ft.call(this, t, ...r); };
+    const shot = l.snapshot(null); proto.fillText = ft;
+    return { rows: raw.length, line, raw: raw.join('\n'), json: JSON.stringify(shot.json), drawn: drawn.join('\n'), count: shot.count };
+  }, { laneCfg: lane, evs: events });
+  expect(out.rows).toBe(200); expect(out.count).toBe(200);
+  for (const where of ['line', 'raw', 'json', 'drawn']) {
+    const text = out[where];
+    expect(secrets.filter((x) => text.includes(x)), where).toEqual([]);
+    for (const f of forms.filter((x) => x.kind !== 'id')) for (const x of f.hide.filter((y) => y.length > 4)) expect(text.includes(x), `${where} ${f.id} ${x}`).toBe(false);
+    expect(text, where).toContain('123456789012');
+  }
 });

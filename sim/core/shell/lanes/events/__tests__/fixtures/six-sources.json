@@ -1,24 +1,24 @@
 {
-  "$comment": "M2-1218-A · 이벤트 레인 시험용 가짜 레인 + 이벤트(출처 종류 6개 · 모르는 종류 1 · 설정에 없는 출처 1). 이름은 일부러 업무 뜻 없는 말. 번호 · 토큰은 가짜 시험값.",
+  "$comment": "M2-1218-A · 이벤트 레인 시험용 가짜 레인 + 이벤트(출처 종류 6개 · 모르는 종류 1 · 설정에 없는 출처 1). 이름은 일부러 업무 뜻 없는 말. 번호 · 토큰은 가짜 시험값. show 에 일부러 글 칸(memo · msg …)도 넣어 둘째 그물을 본다 · future 는 show 가 있어도 모르는 종류라 값 전부 가림.",
   "lane": {
     "id": "feed",
     "kind": "events",
     "label": "뒤에서 일어난 일",
     "events": {
       "sources": [
-        { "name": "cb-in", "kind": "webhook_in", "callback": "fake-callback" },
-        { "name": "call-out", "kind": "webhook_out", "match": "example.invalid" },
-        { "name": "jobs", "kind": "queue", "match": "thing.queued.v1" },
-        { "name": "out", "kind": "outbox", "match": "thing.created.v1" },
-        { "name": "tick", "kind": "clock" },
-        { "name": "proxy", "kind": "http_log" },
-        { "name": "future", "kind": "carrier_pigeon" }
+        { "name": "cb-in", "kind": "webhook_in", "callback": "fake-callback", "show": ["body.status", "body.memo", "body.line"] },
+        { "name": "call-out", "kind": "webhook_out", "match": "example.invalid", "show": ["body.msg", "body.to", "body.sent_at"] },
+        { "name": "jobs", "kind": "queue", "match": "thing.queued.v1", "show": [] },
+        { "name": "out", "kind": "outbox", "match": "thing.created.v1", "show": [{ "path": "body.id", "kind": "id" }, "body.amount", { "path": "body.order_no", "kind": "id" }] },
+        { "name": "tick", "kind": "clock", "show": [] },
+        { "name": "proxy", "kind": "http_log", "show": ["body.note", "body.raw_headers[][]", "body.headers.X-Auth"] },
+        { "name": "future", "kind": "carrier_pigeon", "show": ["summary"] }
       ],
       "row": {
         "columns": [
           { "key": "at", "label": "시각" },
           { "key": "name", "label": "이벤트" },
-          { "key": "ref", "label": "번호" },
+          { "key": "ref", "label": "번호", "kind": "id" },
           { "key": "summary", "label": "요약" }
         ],
         "time": "sim_clock"

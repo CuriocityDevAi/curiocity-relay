@@ -1,6 +1,7 @@
 // M2-1218-A · U11 · 이벤트 레인의 "무엇을 그릴지" (DOM 없음 · 순수 함수).
 // 입력 = 레인 설정(manifest lanes[] 의 kind:"events" 한 칸) + 이벤트 목록 [{ at, source, name?, summary?, body?, step?, wall_at?, ... }]
 // 출력 = 줄 목록(rows). 그리는 쪽(render.mjs) · 사진(snapshot.mjs) 이 이것만 읽는다.
+// 값은 설정이 선언한 칸(row.columns · sources[].show)만 보인다 — visibleEvent 하나가 네 곳(줄 글 · 펼친 원본 · 사진 JSON · 사진 png)을 다 맡는다.
 // 코어 코드라 앱 이름 · 업무 용어를 쓰지 않는다. 출처 이름 · 칸 라벨은 전부 설정에서 온다.
 
 /** 계약 v3 출처 종류(manifest.v3.schema.json events_lane.sources[].kind). */
@@ -18,33 +19,26 @@ export const KIND_MARK = Object.freeze({
 
 export const MASK = '•••';
 
-/** 늘 가리는 칸 이름(주소 · 전화번호 · 토큰 · 비밀 · 인증 · 세션). 설정 snapshot.mask 의 칸 이름이 여기에 더해진다.
- *  주소는 칸 이름으로만 잡는다(alamat · street 같은 다른 이름 · 글 속 주소는 설정 snapshot.mask 에 칸 이름을 더해 가린다). */
-const ALWAYS_MASK = /(address|phone|msisdn|wa_?id|token|secret|password|passwd|auth|credential|session|cookie|api[_-]?key|signature)/i;
-/** 값 전체가 Bearer · Basic 토큰이면 통째로 가린다. */
-const BEARER_LIKE = /^(bearer|basic)\s+\S+/i;
+// ── 둘째 그물 ── 보이기로 "선언한" 글 · 숫자 값에만 씌운다. 첫째 그물 = visibleEvent(선언 안 한 값은 꼴과 상관없이 •••).
+
+/** 선언했어도 늘 가리는 칸 이름(주소 · 전화번호 · 토큰 · 비밀 · 인증 · 세션). 설정 snapshot.mask 의 칸 이름이 여기에 더해진다. */
+const ALWAYS_MASK = /(address|phone|msisdn|wa_?id|token|jwt|secret|password|passwd|auth|credential|session|cookie|api[_-]?key|signature)/i;
 /** 글 안의 Bearer · Basic 토큰 → 토큰 부분만 가림("Bearer •••"). */
 const BEARER_IN = /\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=:-]+/gi;
-/** 글 안의 "가림이름: 값" · "가림이름=값" → 값만 가림(예 "Authorization: xyz" · "token=abc"). */
-const NAMED_IN = new RegExp(`(${ALWAYS_MASK.source}[\\w-]*)(\\s*[:=]\\s*)(?!(?:bearer|basic)\\s)("[^"]*"|[^\\s,;&]+)`, 'gi');
-/** 글 안의 번호 후보: 앞이 글자 · # · _ · - · / 가 아니고(주문 번호 · 식별자 제외), 숫자로 끝나고 뒤가 글자 · : 가 아님(시각 제외). */
-const NUMBER_IN = /(?<![\w#/-])\+?\d[\d\s().-]{7,}\d(?![\w:])/g;
-/** 긴 정수(9자리 이상)를 그대로 두는 칸 이름(시각 · 금액 · 개수 · 번호). 그 밖의 칸 · 이름 없는 값이면 가린다(애매하면 가림). */
-const NUMBER_OK_KEY = /(^|[_-])(at|ts|time|timestamp|date|epoch|ms|amount|total|subtotal|price|cost|fee|qty|quantity|count|seq|step|id|no|ref|duration|size|version)$|_(at|id|ms|no)$/i;
+/** 홀로 있는 JWT(eyJ 로 시작하는 토막들). */
+const JWT_IN = /(?<![A-Za-z0-9])eyJ[\w-]*(?:\.[\w-]*)*/g;
+/** 글 안의 "가림이름: 값" · "가림이름=값" · 글로 된 JSON {"가림이름":"값"} → 값만 가림. */
+const NAMED_IN = new RegExp(`(${ALWAYS_MASK.source}[\\w-]*)(\\\\*["']?\\s*[:=]\\s*)(?!(?:bearer|basic)\\s)(\\\\*"[^"]*"|'[^']*'|[^\\s,;&}]+)`, 'gi');
+/** 글 안에서 먼저 떼어 두는 것: 날짜(시각) · 천 단위 금액 · 소수 금액. 나머지 숫자 덩어리만 번호인지 본다. */
+const SAFE_IN = /(?<!\d|\d-)(?:19|20)\d{2}-[01]\d-[0-3]\d(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?)?(?!\d|-\d)|(?<![\d.,+-]|\d )[1-9]\d{0,2}(?:([.,])\d{3})(?:\1\d{3})*(?:[.,]\d{1,2})?(?![\d-]|[.,]\d| \d)|(?<![\d.,+-]|\d )[1-9]\d*\.\d{1,2}(?![\d-]|[.,]\d| \d)/g;
+/** 번호 후보: 숫자 사이에 공백 · 괄호 · 점 · 줄표가 섞인 덩어리(여는 괄호까지 같이 가린다). */
+const NUMBER_IN = /\(?\+?\d[\d\s().+-]{7,}\d/g;
 const MIN_PHONE_DIGITS = 9;
+const PHONE_HEAD = /^(?:0|62)\d{7,}$/;
+const digitsOf = (t) => t.replace(/\D/g, '');
+/** 긴 숫자를 그대로 두는 칸 이름(시각 · 금액 · 개수). 식별 번호는 설정에서 kind:"id" 로 선언한다. */
+const NUMBER_OK_KEY = /(^|[_-])(at|ts|time|timestamp|date|epoch|ms|amount|total|subtotal|price|cost|fee|qty|quantity|count|seq|duration|size)$/i;
 
-/** 9자리 이상 숫자 덩어리가 전화번호로 보여 가릴 것인가. 금액(천 단위 구분 · 소수 둘째 자리) · 시각(epoch 초/ms · 2000~2100년) · 날짜는 둔다. */
-export function phoneLike(chunk) {
-  const s = String(chunk).trim();
-  const digits = s.replace(/\D/g, '');
-  if (digits.length < MIN_PHONE_DIGITS || digits.length > 15) return false;
-  if (s.startsWith('+')) return true; // + 로 시작하면 늘 번호
-  if (/^\d{1,3}([.,]\d{3})+([.,]\d{1,2})?$/.test(s)) return false; // 10.493.000 · 10,493,000.50
-  if (/^\d+[.,]\d{1,2}$/.test(s)) return false; // 10493000.50
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return false; // 날짜
-  if (/^\d+$/.test(s) && isEpoch(Number(s))) return false;
-  return true;
-}
 const EPOCH_LO_S = 946684800; // 2000-01-01
 const EPOCH_HI_S = 4102444800; // 2100-01-01
 function isEpoch(n) {
@@ -54,20 +48,145 @@ function isEpoch(n) {
   return false;
 }
 
-/** 글 한 줄 가리기 — 번호 꼴 · Bearer/Basic · "가림이름: 값" 부분만 바꾼다. */
-export function maskText(text) {
-  if (typeof text !== 'string' || !text) return text;
-  return text
-    .replace(BEARER_IN, (_, w, sp) => `${w}${sp}${MASK}`)
-    .replace(NAMED_IN, (m, name, _inner, sep) => `${name}${sep}${MASK}`)
-    .replace(NUMBER_IN, (m) => (phoneLike(m) ? MASK : m));
+/** 날짜 · 금액을 떼어 낸 글 토막에서 번호 꼴만 가린다. 9자리 이상이면 가림(길이 상한 없음 · 애매하면 가림). */
+function maskChunks(part, before = '') {
+  return part.replace(NUMBER_IN, (m, at) => {
+    if (digitsOf(m).length < MIN_PHONE_DIGITS) return m;
+    if (/^\d+$/.test(m) && isEpoch(Number(m))) return m;
+    // 글자 · # · _ · - · / 바로 뒤면 식별 번호로 보고 첫 토막만 둔다(0 · 62 로 시작하는 번호 꼴이면 그래도 가림) · 나머지는 다시 본다
+    const prev = at > 0 ? part[at - 1] : before;
+    if (/[\w#/-]/.test(prev) && /^\d/.test(m)) {
+      const head = /^[\d.-]+/.exec(m)[0];
+      const pieces = [digitsOf(head), ...head.split(/\D+/)];
+      if (!pieces.some((p) => PHONE_HEAD.test(p))) return head + maskChunks(m.slice(head.length));
+    }
+    return MASK;
+  });
 }
 
-/** 숫자 값 가리기 — 9자리 이상 정수는 칸 이름이 시각 · 금액 · 번호 꼴이 아니면 가린다. */
-function numberHit(n, key) {
-  if (!Number.isFinite(n) || !Number.isInteger(n)) return false;
-  if (String(Math.abs(n)).length < MIN_PHONE_DIGITS) return false;
-  return !(key != null && NUMBER_OK_KEY.test(String(key)));
+function maskNumbers(text) {
+  let out = ''; let from = 0;
+  for (const m of text.matchAll(SAFE_IN)) {
+    if (/^62/.test(m[0]) && digitsOf(m[0]).length >= 11) continue; // 62.812.345.678 = 점 찍은 번호일 수 있음
+    out += maskChunks(text.slice(from, m.index), text[from - 1]) + m[0];
+    from = m.index + m[0].length;
+  }
+  return out + maskChunks(text.slice(from), text[from - 1]);
+}
+
+/** 숫자 덩어리 하나가 번호로 보여 가릴 것인가. */
+export const phoneLike = (chunk) => maskNumbers(String(chunk).trim()) !== String(chunk).trim();
+
+/** 글 한 줄 가리기 — JWT · Bearer/Basic · "가림이름: 값" · 번호 꼴 부분만 바꾼다. */
+export function maskText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  return maskNumbers(text
+    .replace(JWT_IN, MASK)
+    .replace(BEARER_IN, (_, w, sp) => `${w}${sp}${MASK}`)
+    .replace(NAMED_IN, (m, name, _inner, sep) => `${name}${sep}${MASK}`));
+}
+
+/** 선언한 값 하나에 둘째 그물. kind:"id" 는 그물을 안 씌운다 — 단 공백 없는 한 토막(64자 이하)일 때만 식별 번호로 친다. */
+function netValue(v, key, kind) {
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v !== 'string' && typeof v !== 'number') return MASK;
+  const t = String(v);
+  if (kind === 'id' && /^[\w#:./-]{1,64}$/.test(t)) return v;
+  if (/^[1-9]\d*$/.test(t) && key != null && NUMBER_OK_KEY.test(key)) return v;
+  return maskText(t) === t ? v : typeof v === 'number' ? MASK : maskText(t);
+}
+
+// ── 첫째 그물 ── 선언한 칸 길
+
+const KINDS = ['id', 'value', 'text'];
+/** 길 글 → 토막. "body.items[].sku" → ['body','items',ARR,'sku']. 배열 한 칸 = []. 통째로 보이기(*)는 없다. */
+const ARR = Symbol('[]');
+function pathSegs(path) {
+  const segs = [];
+  for (const part of String(path).split('.')) {
+    const m = /^([^[\]*]*)((?:\[\])*)$/.exec(part);
+    if (!m || (!m[1] && !m[2]) || (!m[1] && segs.length === 0)) throw new Error(`칸 길을 못 읽는다 (${JSON.stringify(path)}) — 꼴: body.items[].sku · 통째로 보이기(*)는 없다`);
+    if (m[1]) segs.push(m[1]);
+    for (let i = 0; i < m[2].length / 2; i += 1) segs.push(ARR);
+  }
+  return segs;
+}
+const asDecl = (d) => (typeof d === 'string' ? { path: d } : d);
+
+/** 선언한 칸 나무. 끝 마디의 kind 만 값이 보인다(id 선언이 하나라도 있으면 id). */
+function declTree(settings, src) {
+  const root = new Map();
+  if (!src || !Array.isArray(src.show)) return root; // 선언(show)이 없는 출처 = 값 전부 가림
+  const decls = [...settings.columns.filter((c) => !c.parts).map((c) => ({ path: c.key, kind: c.kind })), ...src.show.map(asDecl)];
+  for (const d of decls) {
+    let at = { kids: root };
+    for (const seg of pathSegs(d.path)) {
+      if (!at.kids.has(seg)) at.kids.set(seg, { kids: new Map(), kind: null });
+      at = at.kids.get(seg);
+    }
+    at.kind = d.kind === 'id' || at.kind === 'id' ? 'id' : (d.kind ?? 'value');
+  }
+  return root;
+}
+
+/** 칸 이름은 남긴다. 단 이름 자리에 자료(번호 · 긴 토큰 · 글)가 든 꼴이면 이름도 가린다. 선언한 이름은 늘 남긴다. */
+const plainKey = (k) => /^[A-Za-z_$][\w$-]{0,39}$/.test(k) && !/\d{5}/.test(k) && maskText(k) === k;
+
+/**
+ * ★ 이벤트 하나 → 보여도 되는 모양. 줄 글 · 펼친 원본 · 사진 JSON · 사진 png 가 전부 이 함수의 결과만 읽는다.
+ * 선언한 칸만 값이 남고(둘째 그물 거침) 나머지는 칸 이름 + •••. 배열 · 깊은 칸도 같다. 원본은 건드리지 않는다.
+ */
+export function visibleEvent(ev, src, settings, mask = []) {
+  const extra = new Set((Array.isArray(mask) ? mask : []).map((k) => String(k).toLowerCase()));
+  const secretName = (k) => typeof k === 'string' && (ALWAYS_MASK.test(k) || extra.has(k.toLowerCase()));
+  const known = src != null && SOURCE_KINDS.includes(src.kind);
+  const walk = (v, node, key) => {
+    if (Array.isArray(v)) {
+      const pair = v.length === 2 && secretName(v[0]); // [이름, 값] 헤더 짝
+      return v.map((x, i) => walk(x, pair && i === 1 ? null : node?.kids.get(ARR), key));
+    }
+    if (v && typeof v === 'object') {
+      const pair = [v.name, v.key, v.header].some(secretName); // {name, value} 헤더 짝
+      const out = [];
+      const used = new Set();
+      for (const [k, x] of Object.entries(v)) {
+        const kid = secretName(k) ? null : node?.kids.get(k);
+        let name = kid || plainKey(k) ? k : MASK;
+        for (let n = 2; used.has(name); n += 1) name = `${MASK} (${n})`;
+        used.add(name);
+        out.push([name, walk(x, pair && /^(value|val)$/i.test(k) ? null : kid, k)]);
+      }
+      return Object.fromEntries(out);
+    }
+    return v === undefined || !node?.kind ? MASK : netValue(v, key, node.kind);
+  };
+  const root = { kids: known ? declTree(settings, src) : new Map(), kind: null };
+  const out = walk(ev, root, null);
+  // 겉봉 칸: 시각은 진짜 시각 꼴일 때만 · 출처는 설정에 적힌 이름일 때만
+  for (const k of ['at', 'wall_at']) if (k in ev && root.kids.get(k)?.kind) out[k] = safeTime(ev[k]);
+  if (src) out.source = src.name;
+  return out;
+}
+
+const FREE_TEXT = /^(summary|message|msg|text|note|notes|memo|description|comment|content|title|subject|reason|body|caption)$/i;
+/** 설정 검사 — 막지는 않고 경고 글을 낸다: 자유 문장을 보이기로 한 칸(사람 이름 · 주소는 그물이 못 잡는다) · 선언했어도 늘 가려지는 칸. */
+export function eventsWarnings(lane) {
+  const s = eventsSettings(lane);
+  const decls = [...s.columns.filter((c) => !c.parts).map((c) => ({ path: c.key, kind: c.kind })), ...s.sources.flatMap((x) => (x.show ?? []).map(asDecl))];
+  const last = (d) => pathSegs(d.path).filter((x) => x !== ARR).at(-1);
+  const list = (f) => [...new Set(decls.filter(f).map((d) => d.path))].join(' · ');
+  const free = list((d) => d.kind === 'text' || (d.kind !== 'id' && FREE_TEXT.test(last(d))));
+  const secret = list((d) => ALWAYS_MASK.test(last(d)));
+  const out = [];
+  if (free) out.push(`경고: 자유 문장을 보이기로 했다 (${free}) — 사람 이름 · 주소는 못 가린다. 줄 칸의 parts 로 선언한 칸을 짜 맞추는 쪽을 쓴다`);
+  if (secret) out.push(`경고: 선언해도 늘 가려지는 칸 (${secret})`);
+  return out;
+}
+
+function checkDecl(d, where) {
+  if (typeof d?.path !== 'string' || !d.path) throw new Error(`${where}: 칸 길(path)이 비었다 (${JSON.stringify(d)})`);
+  if (d.kind !== undefined && !KINDS.includes(d.kind)) throw new Error(`${where}: kind 는 ${KINDS.join(' · ')} 중 하나 (${JSON.stringify(d)})`);
+  pathSegs(d.path);
 }
 
 /** 레인 한 칸(또는 events 칸만)을 받아 events 설정을 꺼낸다. 필수 칸이 없으면 바로 알린다(조용히 빈 화면 금지). */
@@ -80,11 +199,16 @@ export function eventsSettings(lane) {
     for (const k of ['name', 'kind']) {
       if (typeof s?.[k] !== 'string' || !s[k]) throw new Error(`출처 칸 ${k} 가 비었다 (${JSON.stringify(s)})`);
     }
+    if (s.show !== undefined && !Array.isArray(s.show)) throw new Error(`출처 ${s.name} 의 show 는 칸 길 목록이어야 한다`);
+    for (const d of s.show ?? []) checkDecl(asDecl(d), `출처 ${s.name} 의 show`);
   }
   const columns = Array.isArray(ev.row?.columns) ? ev.row.columns : [];
   if (!columns.length) throw new Error('이벤트 레인 설정에 row.columns 가 1개 이상 있어야 한다');
   for (const c of columns) {
     if (typeof c?.key !== 'string' || !c.key || typeof c?.label !== 'string') throw new Error(`줄 칸에 key · label 이 있어야 한다 (${JSON.stringify(c)})`);
+    if (c.parts === undefined) checkDecl({ path: c.key, kind: c.kind }, `줄 칸 ${c.key}`);
+    else if (!Array.isArray(c.parts) || !c.parts.length) throw new Error(`줄 칸 ${c.key} 의 parts 는 칸 길 목록이어야 한다`);
+    else for (const p of c.parts) checkDecl({ path: p }, `줄 칸 ${c.key} 의 parts`);
   }
   return {
     sources: ev.sources,
@@ -94,17 +218,19 @@ export function eventsSettings(lane) {
   };
 }
 
-/** 시각 → 정렬 값. 숫자(ms) · ISO 글 둘 다 받는다. 못 읽으면 null(입력 순서 유지). */
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+/** 시각 → 정렬 값. 숫자(ms) · ISO 글만 받는다. 시각 꼴이 아니면(번호 · 문장) null(입력 순서 유지 · 화면엔 •••). */
 export function timeValue(at) {
-  if (typeof at === 'number' && Number.isFinite(at)) return at;
-  if (typeof at === 'string') { const t = Date.parse(at); return Number.isNaN(t) ? null : t; }
+  if (typeof at === 'number' && Number.isFinite(at)) return Math.abs(at) < 1e8 || isEpoch(at) ? at : null;
+  if (typeof at === 'string' && ISO_TIME.test(at)) { const t = Date.parse(at); return Number.isNaN(t) ? null : t; }
   return null;
 }
+const safeTime = (at) => (at == null ? null : timeValue(at) == null ? MASK : at);
 
-/** 줄 옆 시각 글(HH:MM:SS · 설계심 시계 = UTC 로 고정해 사진이 늘 같게). */
+/** 줄 옆 시각 글(HH:MM:SS · 설계심 시계 = UTC 로 고정해 사진이 늘 같게). 시각 꼴이 아니면 •••. */
 export function timeLabel(at) {
   const t = timeValue(at);
-  if (t == null) return at == null ? '' : String(at);
+  if (t == null) return at == null ? '' : MASK;
   return new Date(t).toISOString().slice(11, 19);
 }
 
@@ -113,38 +239,19 @@ export function eventTime(ev, time = 'sim_clock') {
   return time === 'wall' ? (ev?.wall_at ?? ev?.at ?? null) : (ev?.at ?? null);
 }
 
-/** 가리기 함수 만들기 — 칸 이름(늘 가리는 것 + extra) · 값 생김새로 가린다. 원본은 건드리지 않고 새 값을 낸다. */
-export function makeMasker(extra = []) {
-  const keys = new Set((Array.isArray(extra) ? extra : []).map((k) => String(k).toLowerCase()));
-  const keyHit = (k) => ALWAYS_MASK.test(k) || keys.has(String(k).toLowerCase());
-  const walk = (v, key = null) => {
-    if (key != null && keyHit(key) && v != null && typeof v !== 'object') return MASK;
-    if (key != null && keyHit(key) && v != null && typeof v === 'object') return Array.isArray(v) ? v.map(() => MASK) : MASK;
-    // [이름, 값] 짝(헤더 튜플) — 이름이 가림 이름이면 값을 가린다
-    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && keyHit(v[0])) return [v[0], v[1] == null ? v[1] : MASK];
-    if (Array.isArray(v)) return v.map((x) => walk(x));
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
-    if (typeof v === 'number') return numberHit(v, key) ? MASK : v;
-    if (typeof v === 'string') {
-      const t = v.trim();
-      if (BEARER_LIKE.test(t) || (/^\+?[\d\s().-]+$/.test(t) && phoneLike(t))) return MASK; // 값 전체가 토큰 · 번호
-      return maskText(v);
-    }
-    return v;
-  };
-  return walk;
+/** 길을 따라 값 꺼내기(visibleEvent 결과에서만 부른다). 배열 칸([])은 값 목록. */
+function pick(v, segs) {
+  if (!segs.length) return v;
+  const [seg, ...rest] = segs;
+  if (seg === ARR) return Array.isArray(v) ? v.map((x) => pick(x, rest)).filter((x) => x !== undefined).flat(Infinity) : undefined;
+  return v && typeof v === 'object' && Object.hasOwn(v, seg) ? pick(v[seg], rest) : undefined;
 }
+/** 칸 값 — 이벤트 겉 칸이 먼저 · 없으면 body 안(body 안 값은 show 에 body.<칸> 이 있어야 보인다). */
+const cellValue = (shown, path) => pick(shown, pathSegs(path)) ?? pick(shown.body, pathSegs(path));
 
-/** 칸 값 꺼내기 — 이벤트 겉 칸이 먼저 · 없으면 body 안(한 단계 · 점 경로 a.b 도 받음). */
-function cellValue(ev, key) {
-  if (ev[key] !== undefined) return ev[key];
-  const parts = key.split('.');
-  let cur = ev.body;
-  for (const p of parts) { if (cur == null || typeof cur !== 'object') return undefined; cur = cur[p]; }
-  return cur;
-}
-
-const show = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+const show = (v) => (v == null ? '' : Array.isArray(v) && v.every((x) => x == null || typeof x !== 'object') ? v.map(show).join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+/** 짜 맞춘 칸(parts) — 선언한 칸 값들을 · 로 잇는다. 없는 칸은 건너뛴다. */
+const joined = (shown, parts) => parts.map((p) => show(cellValue(shown, p))).filter(Boolean).join(' · ');
 
 /**
  * 이벤트 목록 → 줄 목록.
@@ -158,7 +265,6 @@ export function eventRows(lane, events, { sources = null, step = null, mask = []
   const s = eventsSettings(lane);
   const byName = new Map(s.sources.map((x) => [x.name, x]));
   const only = sources == null ? null : new Set(Array.isArray(sources) ? sources : [sources]);
-  const hide = makeMasker(mask);
 
   const list = (Array.isArray(events) ? events : [])
     .map((e, i) => ({ e, i }))
@@ -170,17 +276,17 @@ export function eventRows(lane, events, { sources = null, step = null, mask = []
     .sort((a, b) => (a.t != null && b.t != null && a.t !== b.t ? a.t - b.t : a.i - b.i));
 
   const rows = list.map(({ e, i }) => {
-    const at = eventTime(e, s.time);
-    const src = byName.get(e.source);
-    const masked = hide(e);
-    const cells = s.columns.map((c) => {
-      if (c.key === 'at') return { key: c.key, label: c.label, value: timeLabel(at) };
-      return { key: c.key, label: c.label, value: show(cellValue(masked, c.key)) };
-    });
-    const base = { at, time: timeLabel(at), seq: i, source: e.source ?? null, name: masked.name ?? null, cells, raw: masked };
-    if (!src) return { ...base, type: 'unknown', source_kind: null, text: `설정에 없는 출처 (${e.source ?? '출처 없음'})` };
+    const src = byName.get(e.source) ?? null;
+    const shown = visibleEvent(e, src, s, mask); // 아래로는 e 를 보지 않는다(시각 · 순번만)
+    const at = safeTime(eventTime(e, s.time));
+    const time = timeLabel(eventTime(e, s.time));
+    const cells = s.columns.map((c) => ({ key: c.key, label: c.label, value: c.parts ? joined(shown, c.parts) : c.key === 'at' ? time : show(cellValue(shown, c.key)) }));
+    const source = src ? src.name : e.source == null ? null : MASK;
+    const base = { at, time, seq: i, source, name: shown.name ?? null, cells, raw: shown };
+    if (!src) return { ...base, type: 'unknown', source_kind: null, text: `설정에 없는 출처 (${source ?? '출처 없음'})` };
     if (!SOURCE_KINDS.includes(src.kind)) return { ...base, type: 'unknown', source_kind: src.kind, text: `모르는 출처 종류 (${src.kind})` };
-    return { ...base, type: 'event', source_kind: src.kind, mark: KIND_MARK[src.kind], text: show(masked.summary ?? masked.name ?? '') };
+    const made = s.columns.filter((c) => c.parts).map((c) => joined(shown, c.parts)).find(Boolean);
+    return { ...base, type: 'event', source_kind: src.kind, mark: KIND_MARK[src.kind], text: made ?? show(shown.summary ?? shown.name) };
   });
   return { settings: s, rows };
 }

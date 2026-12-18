@@ -1,8 +1,8 @@
 // M2-1218-A · U11 · 이벤트 레인 화면(바닐라 DOM · 설치 0 · U9 대화 레인과 같은 모양).
 // 쓰는 법: const lane = createEventsLane(laneConfig, { document }); el.append(lane.mount()); lane.update(events)
-// 한 줄 = 시각 · 출처 종류 표지 · 설정 row.columns 칸들. 줄을 누르면 원본 JSON(가린 것)을 펼친다.
+// 한 줄 = 시각 · 출처 종류 표지 · 설정 row.columns 칸들. 줄을 누르면 원본 JSON(선언한 칸만 값이 보임)을 펼친다.
 
-import { eventRows, rowText } from './model.mjs';
+import { eventRows, eventsWarnings, rowText } from './model.mjs';
 import { eventsSnapshot } from './snapshot.mjs';
 
 const STYLE_ID = 'sim-events-lane-style';
@@ -56,6 +56,7 @@ const gridOf = (n) => `repeat(${n}, minmax(0, 1fr))`;
  */
 export function createEventsLane(lane, { document: doc = globalThis.document, events = [], sources = null } = {}) {
   if (!doc) throw new Error('document 가 없다');
+  for (const w of eventsWarnings(lane)) console.warn(`이벤트 레인 ${lane?.id ?? ''} · ${w}`);
   let evs = events;
   let only = sources;
   const open = new Set(); // 펼친 줄(들어온 순번 seq)
