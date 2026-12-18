@@ -62,10 +62,13 @@ test('Shift+클릭 → 대상 옆 떠 있는 팝업 · 밀지 않음 · 머리�
   await page.mouse.down();
   // 빈 쪽으로 끈다 — 창이 화면 위쪽에 떠 있으면(위로 120 끌 자리 없음) 아래로. 확인 강도(세로 60 넘게 옮겨짐)는 같다 (M3-1217-T · R0-1217-AX blocker 1).
   const up = b.y - 120 >= 8;
-  await page.mouse.move(hb.x - 170, hb.y + hb.height / 2 + (up ? -120 : 120), { steps: 8 });
+  // 가로도 빈 쪽으로 — 창이 대상 왼쪽(화면 왼쪽 끝 가까이)에 떠 있으면 오른쪽으로 (M0-1217-AB · 자리 규칙이 왼쪽을 고를 수 있다). 확인 강도(가로 100 넘게)는 같다.
+  const leftward = b.x - 170 >= 8;
+  await page.mouse.move(hb.x + (leftward ? -170 : 170), hb.y + hb.height / 2 + (up ? -120 : 120), { steps: 8 });
   await page.mouse.up();
   const moved = await box(page);
-  expect(moved.x).toBeLessThan(b.x - 100);
+  if (leftward) expect(moved.x).toBeLessThan(b.x - 100);
+  else expect(moved.x).toBeGreaterThan(b.x + 100);
   if (up) expect(moved.y).toBeLessThan(b.y - 60);
   else expect(moved.y).toBeGreaterThan(b.y + 60);
   await tid(page, 'bubble-kind', 'change').click();
@@ -171,6 +174,9 @@ test('승인 전 · 기록 중은 [버리기] · 승인 뒤는 [새 길 시작] 
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
   // M2-1217-AC (#325 리뷰 nit 1): 승인 직후 사이드바 경로 목록이 바로 "통과 확정 1" — 30초 받기를 기다리지 않는다.
   // 단추 설명이 "승인한 길은 남아요" 인데 경로 목록이 0 이면 헷갈린다. 30초보다 훨씬 짧게(5초) 본다.
+  // 경로 목록 칸은 처음에 접혀 있다(#348) — 머리줄을 눌러 펼치고 본다 (M0-1218-B · main 에서도 빨강이던 것).
+  const pathsFold = tid(page, 'sb-fold', 'paths');
+  if ((await pathsFold.getAttribute('aria-expanded')) === 'false') await pathsFold.click();
   await expect(tid(page, 'sb-path-count', 'approved'), '승인 직후 사이드바 경로 수').toHaveText(/통과 확정 1/, { timeout: 5_000 });
   await expect(tid(page, 'sidebar-section', 'paths').locator('.sbar-n')).toHaveText('1', { timeout: 5_000 });
   await expect(end(page)).toHaveText(['통과로 종료', '실패로 종료', '새 길 시작']);

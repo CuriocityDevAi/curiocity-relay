@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { recordedState } from './declared.mjs';
 
 export const HIDDEN = '•';
 const hideDigits = (s) => String(s).replace(/\d/g, HIDDEN);
@@ -33,6 +34,15 @@ export function scrubJson(v, key = '') {
   return typeof v === 'string' ? hidePhones(v) : v;
 }
 
+// 설정(private_inputs.slots)에 없어도 이름 · 값만 보고 붙이는 칸 종류 — 위에서부터 먼저 맞는 것.
+const AUTO = [
+  ['email', (names, value) => String(value).includes('@') || /e-?mail/i.test(names)],
+  ['pin', (names) => /passw|secret|otp|\bpin\b/i.test(names)],
+  ['phone', (names, value) => /phone|whatsapp|\btel\b/i.test(names) || hasPhone(value)],
+];
+/** 자동으로 붙는 칸 종류 이름 — replay.fill 을 선언한 설정은 이것도 모두 적어야 한다(빠지면 그 칸을 친 길이 재생 불가 · declared.test.mjs). */
+export const AUTO_KINDS = AUTO.map(([kind]) => kind);
+
 /**
  * 이 단계가 개인정보 입력이면 종류('phone' · 'pin' · …), 아니면 null. 'unknown' = 무슨 칸인지 모름(가리고 승인을 거절한다).
  * 칸은 testid(바깥 것 포함)로 알아보고, testid 가 없는 칸은 안내 글(label = placeholder)이 목록과 똑같을 때만 알아본다.
@@ -50,9 +60,8 @@ export function privateKind(step, rules) {
   const slot = slots.find(listed);
   if (slot) return slot.kind;
   const names = [step.testid, step.selector, step.label, step.name].join(' ');
-  if (String(step.value).includes('@') || /e-?mail/i.test(names)) return 'email';
-  if (/passw|secret|otp|\bpin\b/i.test(names)) return 'pin';
-  if (/phone|whatsapp|\btel\b/i.test(names) || hasPhone(step.value)) return 'phone';
+  const auto = AUTO.find(([, is]) => is(names, step.value));
+  if (auto) return auto[0];
   return /\p{Nd}/u.test(step.value) && !listed(rules?.keep_inputs) ? 'unknown' : null;
 }
 const isLookup = (step, rules) => step?.kind === 'input' && (rules?.slots ?? []).some((s) => (s.lookup_labels ?? []).includes(step.label));
@@ -188,9 +197,11 @@ export function waitsFor(steps, i, { paths = {}, after = {}, expected } = {}) {
 }
 
 /** @returns {string[]} 빠진 재료의 이유 (없으면 빈 배열 = 재생할 수 있다) */
-export function replayGaps({ replay, steps }) {
+export function replayGaps({ replay, steps, states = null }) {
   if (!replay) return ['재생 재료가 없는 옛 기록'];
-  const { seed, start, customer } = replay;
+  const { seed, start } = replay;
+  const state = recordedState(replay); // M2-1218-B (U4) · v3 기록 state · v2 기록 customer.state
+
   const out = [];
   if (!seed?.source) out.push('어떤 상품 · 가격 데이터였는지(시드) 모름');
   else {
@@ -210,8 +221,9 @@ export function replayGaps({ replay, steps }) {
   if (stranger && !lostGuest) out.push(`이 경로는 재생 불가 — ${stranger}단계에서 고른 손님은 시험 손님이 아니라 새 DB 에는 없음`);
   const whole = at((s) => !s.testid && !s.pick && s.kind !== 'input' && /^\[role="dialog"\]/.test(s.selector ?? ''));
   if (whole && !lostGuest) out.push(`이 경로는 재생 불가 — ${whole}단계에서 누른 자리가 팝업 전체로 적혀 다시 찾을 수 없음 (손님 줄이면 시험 손님을 고를 것)`);
-  if (lookups.length) { /* 시험 손님 = 이미 있는 손님 */ } else if (!CUSTOMERS.includes(customer?.state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');
-  else if (customer.state === 'none' && list.some((s) => s.private === 'phone')) out.push('번호를 넣었는데 손님 상태가 없음');
+  // states = 설정 replay.states 의 상태 이름(v3) · 없으면 옛 이름 셋
+  if (lookups.length) { /* 시험 손님 = 이미 있는 손님 */ } else if (!(states ? ['none', ...states] : CUSTOMERS).includes(state)) out.push('손님이 처음 온 사람인지 전에 온 사람인지 모름');
+  else if (state === 'none' && list.some((s) => s.private === 'phone')) out.push('번호를 넣었는데 손님 상태가 없음');
   const noWait = at((s) => !(s.wait_for?.length > 0));
   if (noWait) out.push(`${noWait}단계 뒤에 무엇이 보일 때까지 기다릴지 모름`);
   const noValue = at((s) => s.kind === 'input' && s.value == null);

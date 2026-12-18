@@ -1,6 +1,7 @@
 // M1-1217-AD · 설계심 사이드바 재구성 (Kyu 12-17 22:40 JST "권고대로.")
 //   ① 칸 순서 = 제안 · 진행 중 · 경로 목록 · 접수 상태는 맨 아래 한 줄  ② 접기 기억 · 기억 없으면 경로 목록만 접힘 · 키보드
 //   ③ 줄이 많아도 사이드바가 창 높이를 안 넘고 칸 안에서 스크롤 · 바닥 줄 보임  ④ 진행 중 줄 클릭 → 보낸 말풍선 창 / 제안 창
+//   ⑦ 옛 기록(legacy)은 진행 중에서 빠지고 "이전 기록 N개" 로 접힘 (M2-1218-E)
 //   ⑤ answered 만 있으면 진행 중 칸 숨김  ⑥ 설정의 모든 레인 · 가로 스크롤 0 (1024 · 1440)
 // 앱 이름 · 레인 수를 가정하지 않는다 — 레인은 서버가 주는 /sim-config.json · 저장소 응답은 흉내(page.route)로 준다.
 // 실행: npx playwright test -c scripts/__tests__/sim-flow2-sidebar                                   (기본 앱 · own-stack)
@@ -181,6 +182,64 @@ test('⑤ answered 만 있으면 진행 중 칸 숨김 · 답이 오면 칸에�
   await expect(tid(page, 'sidebar-section', 'proposals')).toBeVisible();
   await expect(tid(page, 'sidebar-section', 'active')).toHaveCount(0);
   expect(await order(page)).toEqual(['proposals', 'paths', 'intake']);
+});
+
+// ── ⑦ M2-1218-E · "진행 중" 에는 지금 움직이는 것만 · 감시 장치가 생기기 전 것(legacy)은 "이전 기록 N개" 한 줄로 접는다.
+const oldBubble = (i) => ({ ...bubble(i), id: `BB-20261215-1000-${String(i).padStart(4, '0')}`, at: `2026-12-15T10:${String(i).padStart(2, '0')}:00Z`, text: `옛 말풍선 ${i} 번` });
+const activeN = (page) => tid(page, 'sb-fold', 'active').locator('.sbar-n');
+const legacyRows = (page) => tid(page, 'sb-legacy-rows').locator('[data-testid-sb-active-row]');
+
+test('⑦-1 옛 것만 — 진행 중 0 · "지금 진행 중인 것 없음" + 접힌 "이전 기록 N개"', async ({ page }) => {
+  data.bubbles = [1, 2, 3].map(oldBubble);
+  await ready(page);
+  await expect(tid(page, 'sb-active-none')).toHaveText('지금 진행 중인 것 없음');
+  await expect(activeN(page)).toHaveText('0');
+  await expect(tid(page, 'sb-legacy')).toHaveText(/이전 기록 3개/);
+  await expect(tid(page, 'sb-legacy')).toHaveAttribute('aria-expanded', 'false');
+  await expect(tid(page, 'sb-active-row')).toHaveCount(0);
+});
+
+test('⑦-2 섞임 — 개수 · 줄은 새 것만 · 펼침 기억 · Space/Enter · 옛 줄을 누르면 그 말풍선이 반짝', async ({ page }) => {
+  data.bubbles = [bubble(1), bubble(2), ...Array.from({ length: 27 }, (_, i) => oldBubble(i + 1))];
+  await ready(page);
+  await expect(tid(page, 'sb-legacy')).toHaveText(/이전 기록 27개/);
+  await expect(activeN(page)).toHaveText('2');
+  await expect(tid(page, 'sb-active-row')).toHaveCount(2);
+  await expect(page.locator('#sim-sidebar [data-testid-intake-row="legacy"]')).toHaveCount(0);
+  await expect(tid(page, 'sb-legacy')).toBeInViewport();
+  await shot(page, 'sidebar-legacy-folded');
+  await tid(page, 'sb-legacy').click();
+  await expect(legacyRows(page)).toHaveCount(27);
+  await expect(activeN(page)).toHaveText('2'); // 펼쳐도 개수는 진행 중인 것만
+  await expect.poll(() => sideScroll(page)).toEqual({ page: 0, sidebar: 0 });
+  await ready(page);
+  await expect(tid(page, 'sb-legacy')).toHaveAttribute('aria-expanded', 'true'); // 펼침 기억
+  await expect(legacyRows(page)).toHaveCount(27);
+  // 키를 누르는 사이 다시 그려져도 먹는다 · 포커스는 그 줄에
+  for (const [key, exp] of [[' ', 'false'], ['Enter', 'true'], ['Enter', 'false'], [' ', 'true']]) {
+    await tid(page, 'sb-legacy').focus();
+    await page.keyboard.down(key);
+    await page.evaluate(() => window.render());
+    await page.keyboard.up(key);
+    await expect(tid(page, 'sb-legacy'), `${JSON.stringify(key)} → ${exp}`).toHaveAttribute('aria-expanded', exp);
+  }
+  await expect(tid(page, 'sb-legacy')).toBeFocused();
+  const target = oldBubble(5).id;
+  await tid(page, 'sb-active-row', target).focus();
+  await page.keyboard.press('Enter');
+  await expect(tid(page, 'sent-bubble', target)).toBeVisible();
+  await expect(tid(page, 'sent-bubble', target)).toHaveClass(/sbar-flash/);
+  await page.keyboard.press('Escape');
+  await tid(page, 'sb-legacy').click();
+  await ready(page);
+  await expect(tid(page, 'sb-legacy')).toHaveAttribute('aria-expanded', 'false'); // 접힘도 기억
+});
+
+test('⑦-3 새 것만 — "이전 기록" 줄이 없다', async ({ page }) => {
+  await ready(page);
+  await expect(tid(page, 'sb-active-row')).toHaveCount(2);
+  await expect(tid(page, 'sb-legacy')).toHaveCount(0);
+  await expect(tid(page, 'sb-active-none')).toHaveCount(0);
 });
 
 const sideScroll = (page) => page.evaluate(() => ({
