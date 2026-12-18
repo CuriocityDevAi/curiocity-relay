@@ -6,11 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { selectPaths, walkable } from '../select.mjs';
-import { replayRules } from '../declared.mjs';
+import { replayRules, unknownKeys } from '../declared.mjs';
+import { AUTO_KINDS, privateKind } from '../material.mjs';
 import { ROOT } from '../stack.mjs';
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
-const SCHEMA = readJson(path.join(ROOT, 'specs/sim/replay-rules.schema.json'));
 const SEED = { source: 'fallback_seed', dev_db_copy: false, files_sha256: 'f', data_sha256: 'd' };
 
 /** 레인 · 상태 · 단계를 받아 채널 사본을 만든다. 기록은 v3 모양(state · prefix_by_lane) 또는 v2 모양(customer · fake_phone). */
@@ -44,21 +44,19 @@ test('코어(select.mjs)에는 빈 낱말만 — 칸 · 상태 · 레인 · 업�
 
 test('replay.fill 을 선언한 어댑터: 6절 칸이 v3 이름 · 스키마 칸 밖의 이름 없음 · 레인은 그 어댑터의 레인 · 가리는 칸마다 채울 법', () => {
   assert.ok(DECLARED.length >= 1, 'v3 선언을 쓰는 어댑터가 하나는 있어야 함');
-  const keys = (def) => Object.keys(SCHEMA.$defs[def].properties);
   for (const c of DECLARED) {
     const r = c.replay, lanes = lanesOf(c), at = `${c.id} replay`;
     for (const k of ['test_customer', 'customer_row']) assert.equal(r[k], undefined, `${at}.${k} 는 옛 칸 — fixtures · pickers 로`);
     if (r.clean) assert.deepEqual([typeof r.clean.lane, r.clean.app], ['string', undefined], `${at}.clean.lane`);
     for (const x of [...(r.stays ?? []), ...(r.holds ?? [])]) assert.deepEqual([typeof x.lane, x.app], ['string', undefined], `${at} stays/holds lane`);
+    assert.deepEqual(unknownKeys(r), [], `${at}: 모르는 칸 이름(오타?) — specs/sim/replay-rules.schema.json 에 없음`);
     for (const f of r.fill) {
-      assert.deepEqual(Object.keys(f).filter((k) => !keys('fill').includes(k)), [], `${at}.fill[${f.slot}]`);
-      assert.deepEqual(Object.keys(f.known ?? {}).filter((k) => !keys('known').includes(k)), [], `${at}.fill[${f.slot}].known`);
       if (f.known) assert.ok(r.fixtures?.[f.known.fixture]?.[f.known.field] != null, `${at}.fixtures.${f.known.fixture}.${f.known.field}`);
     }
-    for (const p of r.pickers ?? []) assert.deepEqual(Object.keys(p).filter((k) => !keys('picker').includes(k)), [], `${at}.pickers`);
     for (const x of r.states ?? []) assert.deepEqual(Object.keys(x).sort(), ['lane', 'state', 'testid'], `${at}.states`);
     for (const l of [r.clean?.lane, ...(r.states ?? []).map((x) => x.lane), ...(r.stays ?? []).map((x) => x.lane), ...(r.holds ?? []).map((x) => x.lane), ...r.fill.flatMap((f) => Object.keys(f.prefix_by_lane ?? {}))].filter(Boolean)) assert.ok(lanes.includes(l), `${at} 레인 ${l} 이 apps 에 없음`);
-    for (const { kind } of c.private_inputs?.slots ?? []) {
+    // 설정이 이름 붙인 칸 + 코드가 이름 · 값만 보고 스스로 붙이는 칸(email · pin …)
+    for (const kind of new Set([...(c.private_inputs?.slots ?? []).map((s) => s.kind), ...AUTO_KINDS])) {
       const f = r.fill.find((x) => x.slot === kind);
       assert.ok(f, `${c.id}: ${kind} 칸을 친 길은 재생 불가가 된다 — 왜: replay.fill 에 slot "${kind}" 줄이 없어 다시 걸을 때 무엇으로 채울지 모름`);
       assert.ok(f.unreplayable || f.fresh || f.known, `${c.id}: replay.fill[${kind}] 에 unreplayable · fresh · known 중 하나가 있어야 함`);
@@ -141,6 +139,48 @@ test('망가뜨림: 설정에서 fill 한 줄을 빼면 그 칸을 친 길은 �
   assert.equal(got.guest.state, 'unreplayable');
   assert.equal(got.guest.reason, '2단계에서 친 email 칸을 다시 걸을 때 무엇으로 채울지 설정(replay.fill)에 없음');
   assert.equal(got.plain.state, 'ready', '칸을 안 친 길은 그대로');
+});
+
+test('스스로 붙는 칸 종류(AUTO_KINDS)는 privateKind 가 실제로 붙이는 것과 같다', () => {
+  const typed = (o) => privateKind({ kind: 'input', value: 'x', ...o }, { slots: [] });
+  assert.deepEqual([typed({ value: 'a@b.c' }), typed({ name: 'otp' }), typed({ label: 'WhatsApp' })], AUTO_KINDS);
+  assert.equal(typed({ label: 'e-mail' }), 'email');
+  assert.equal(typed({ label: 'memo' }), null);
+});
+
+test('메일을 친 길: 선언한 어댑터마다 옛 규칙(v2 · 메일을 안 막음)과 같은 재생 계획 — 한 레인 · 두 레인 · 번호와 함께', () => {
+  for (const c of DECLARED) {
+    const r = c.replay, lanes = lanesOf(c), O = lanes.find((l) => l !== r.clean?.lane), S = at(O), T = at(lanes.find((l) => l !== O) ?? O);
+    const tel = r.fill.find((f) => f.fresh && f.prefix_by_lane);
+    const mail = (n, s = S) => s(n, { testid: 'mail-input', kind: 'input', value: '•••@•••', private: 'email' });
+    const dir = channel({
+      one: { steps: [S(1), mail(2), S(3)] }, two: { steps: [S(1), mail(2), mail(3, T)] },
+      ...(tel ? { both: { steps: [S(1), mail(2), S(3, { testid: 'key-•', private: tel.slot })], state: r.states.find((x) => x.state !== tel.known?.when_state).state } } : {}),
+    }, { lane: O, record: (state) => ({ customer: { state }, fake_phone: tel?.prefix_by_lane ?? {} }) });
+    const { fill, ...rest } = r;
+    // 길마다 씨앗을 새로 — 메일 칸이 무작위 수를 먼저 써도 번호끼리 견줄 수 있게 번호는 모양만 본다
+    const shape = (p) => ({ ...p, env: Object.fromEntries(Object.entries(p.env ?? {}).map(([k, v]) => [k, v.replace(/\d{8}$/, 'N')])) });
+    const now = plan(dir, r).map(shape);
+    assert.deepEqual(now.map((p) => [p.id, p.state, p.reason]), Object.keys({ both: tel, one: 1, two: 1 }).filter((k) => k !== 'both' || tel).map((id) => [id, 'ready', undefined]), c.id);
+    assert.deepEqual(now, plan(dir, { ...rest, test_customer: r.fixtures?.[tel?.known?.fixture] }).map(shape), c.id);
+    assert.equal(plan(dir, { ...r, fill: fill.filter((f) => f.slot !== 'email') }).find((p) => p.id === 'one').state, 'unreplayable', '메일 줄을 빼면 빨강');
+  }
+});
+
+test('모르는 칸 이름은 이름을 대고 알린다 · _ 로 시작하는 메모는 넘어간다', () => {
+  assert.deepEqual(unknownKeys({ fill: [{ slot: 'x', _note: '', prefix_by_lan: {}, fresh: { digit: 1 }, known: { fixtur: 'a' } }], pickers: [{ row: 'r' }] }),
+    ['fill[x].prefix_by_lan', 'fill[x].fresh.digit', 'fill[x].known.fixtur', 'pickers[0].row']);
+  assert.deepEqual(unknownKeys({}), []);
+});
+
+test('고를 줄이 둘인 앱: 기록된 줄 이름표에 맞는 pickers 의 env 를 쓴다', () => {
+  const S = at('shop');
+  const pick = (n, row, label) => S(n, { testid: null, selector: `[data-testid^="${row}"]`, label, pick: true });
+  const dir = channel({ two: { steps: [S(1), pick(2, 'member-row_', 'Test Member'), pick(3, 'item-row_', 'Test Item')] } }, { lane: 'shop' });
+  const [got] = plan(dir, { ...MAIL, pickers: [...MAIL.pickers, { row_prefix: 'item-row_', fixture: 'item', id_env: 'SIM_REPLAY_ITEM' }] });
+  assert.equal(got.state, 'ready', got.reason);
+  assert.match(got.spec, /member-row_' \+ process\.env\.SIM_REPLAY_MEMBER/);
+  assert.match(got.spec, /item-row_' \+ process\.env\.SIM_REPLAY_ITEM/);
 });
 
 test('replayRules: 반쯤 옮긴 설정도 칸마다 읽는다 · v3 기록(state · prefix_by_lane)을 v2 기록보다 먼저 본다', () => {

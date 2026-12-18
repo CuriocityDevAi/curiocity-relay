@@ -196,7 +196,7 @@ export function selectCases(channelDir, { ids, rules = {} }) {
       // 고친 뒤에는 버튼 글자가 달라졌을 수 있다 — 이름표로 찾는 단계는 글자를 견주지 않는다.
       const walk = asked.map((s) => (s.testid ? { ...s, label: null } : s));
       const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.at, steps: walk, expected: null, replay: meta.replay });
-      const plain = adaptScript(text, walk, { clean, picker: pickers[0] });
+      const plain = adaptScript(text, walk, { clean, pickers });
       const broken = checkSaved({ walked: meta.step_count, steps: walk, expected: null, spec: plain }).filter((p) => !/^정답 값/.test(p)); // 시작 화면 확인이 검사로 세어진다 (selectPaths 와 같음)
       if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
       const bubbles = meta.bubbles.map((b, i) => {

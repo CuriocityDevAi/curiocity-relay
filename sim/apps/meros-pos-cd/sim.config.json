@@ -328,6 +328,7 @@
         "lookup_mixed": "손님 찾기와 번호 입력이 섞인 길은 아직 다시 걸을 수 없음",
         "length_must_match": "걸을 때 친 번호({typed}자리)와 시험 손님의 번호({want}자리)가 달라 그 손님을 다시 부를 수 없음"
       },
+      { "slot": "email", "fresh": { "digits": 6, "suffix": "@example.com" } },
       { "slot": "pin", "unreplayable": "PIN 을 누른 길 — 새 DB 에 넣을 시험용 PIN 이 없음" }
     ],
     "pickers": [{ "row_prefix": "customer-row_", "fixture": "test_customer", "id_env": "SIM_REPLAY_GUEST", "fallback": "label", "hint": "손님 찾기" }],

@@ -3,6 +3,8 @@
 //   옛 설정(v2 칸 이름)도 읽는다 — 그때 코어에 박혀 있던 규칙을 그대로 선언으로 바꿔 준다. 어댑터 3개가 v3 로 옮겨지면(U6 끝) LEGACY 를 지운다.
 //   계획서: docs/plans/sim-adapter-contract-v3-20261217.md 6절.
 
+import fs from 'node:fs';
+
 /** v2 설정 · v2 저장 기록의 칸 이름. 이 파일 밖 코어에서 이 이름을 쓰지 않는다. */
 const LEGACY = {
   slot: 'phone', secret: 'pin', fixture: 'test_customer', field: 'phone_tail', state: 'returning',
@@ -19,6 +21,21 @@ const LEGACY = {
   },
 };
 
+const SCHEMA = new URL('../../../specs/sim/replay-rules.schema.json', import.meta.url);
+let defs;
+const warned = new Set();
+
+/** 설정 fill · pickers 에 적힌 모르는 칸 이름들(오타) — 스키마(specs/sim/replay-rules.schema.json)의 칸과 견준다. 예: 'fill[x].prefix_by_lan'. */
+export function unknownKeys(raw) {
+  defs ??= fs.existsSync(SCHEMA) ? JSON.parse(fs.readFileSync(SCHEMA, 'utf8')).$defs : null;
+  if (!defs) return [];
+  const extra = (o, props, at) => Object.keys(o ?? {}).filter((k) => !k.startsWith('_') && !(k in props)).map((k) => `${at}.${k}`);
+  return [
+    ...(raw?.fill ?? []).flatMap((f) => [...extra(f, defs.fill.properties, `fill[${f.slot}]`), ...extra(f.fresh, defs.fill.properties.fresh.properties, `fill[${f.slot}].fresh`), ...extra(f.known, defs.known.properties, `fill[${f.slot}].known`)]),
+    ...(raw?.pickers ?? []).flatMap((p, i) => extra(p, defs.picker.properties, `pickers[${i}]`)),
+  ];
+}
+
 const lane = (o) => (o && o.lane === undefined && o.app !== undefined ? (({ app, ...rest }) => ({ ...rest, lane: app }))(o) : o);
 
 /**
@@ -28,11 +45,12 @@ const lane = (o) => (o && o.lane === undefined && o.app !== undefined ? (({ app,
  */
 export function replayRules(raw = {}) {
   const r = raw ?? {};
+  for (const k of unknownKeys(r)) if (!warned.has(k)) { warned.add(k); console.warn(`⚠ 설정 replay.${k} 는 모르는 칸 이름이라 쓰이지 않음 — 오타인지 볼 것 (specs/sim/replay-rules.schema.json)`); }
   const fixtures = r.fixtures ?? (r[LEGACY.fixture] ? { [LEGACY.fixture]: r[LEGACY.fixture] } : {});
   const fill = r.fill ?? [
     {
       slot: LEGACY.slot, env: LEGACY.env, hint: LEGACY.says.typed,
-      ...(r[LEGACY.prefix] ? { prefix_by_lane: r[LEGACY.prefix] } : {}),
+      prefix_by_lane: r[LEGACY.prefix] ?? {},
       fresh: { digits: LEGACY.digits },
       known: { when_state: LEGACY.state, fixture: LEGACY.fixture, field: LEGACY.field, with_prefix: true, missing: LEGACY.says.missing },
       lookup_mixed: LEGACY.says.lookup_mixed, single_lane_only: LEGACY.says.single_lane_only, length_must_match: LEGACY.says.length,

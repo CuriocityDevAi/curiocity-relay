@@ -15,7 +15,7 @@ const say = (text, vars = {}) => String(text).replace(/\{(\w+)\}/g, (_, k) => va
 /**
  * 설정 replay.fill 의 칸 하나(slot)에 넣을 시험용 값. 걸을 때 그 칸을 친 단계 = private 이 slot 인 단계.
  *   fresh = 부를 때마다 새 값(레인 앞자리 + 무작위 숫자 + 뒷글자) · known = 기록된 상태가 when_state 이면 시드에 심어 둔 fixture 의 값.
- *   찾기 칸(lookup)에 친 길은 fixture 의 값 그대로 · 칸을 두 레인에서 쳤거나 자리 수가 다르면 재생 불가.
+ *   찾기 칸(lookup)에 친 길은 fixture 의 값 그대로 · 자리 수가 다르거나, 레인마다 앞자리가 다른 칸을 두 레인에서 쳤으면 재생 불가.
  * @returns {{ value: string|null } | { gap: string }}
  */
 export function fillFor({ replay, steps, fill, fixtures = {} }) {
@@ -23,8 +23,8 @@ export function fillFor({ replay, steps, fill, fixtures = {} }) {
   if (!typed.length) return { value: null };
   if (fill.unreplayable) return { gap: say(fill.unreplayable) };
   const lanes = [...new Set(typed.map((s) => s.app))];
-  if (lanes.length > 1) return { gap: say(fill.single_lane_only ?? `${fill.slot} 칸을 두 레인에서 넣은 길은 아직 다시 걸을 수 없음`) };
-  const head = (recordedPrefix(replay) ?? fill.prefix_by_lane ?? {})[lanes[0]] ?? '';
+  if (lanes.length > 1 && (fill.prefix_by_lane || fill.single_lane_only)) return { gap: say(fill.single_lane_only ?? `${fill.slot} 칸을 두 레인에서 넣은 길은 아직 다시 걸을 수 없음`) };
+  const head = (fill.prefix_by_lane && (recordedPrefix(replay) ?? fill.prefix_by_lane)[lanes[0]]) ?? ''; // 기록의 앞자리는 앞자리를 선언한 칸의 것
   const lookup = typed.some((s) => s.lookup), { known } = fill;
   if (!lookup && (!known || recordedState(replay) !== known.when_state)) {
     return fill.fresh ? { value: head + random(fill.fresh.digits) + (fill.fresh.suffix ?? '') } : { gap: `${fill.slot} 칸에 새로 넣을 값을 만드는 법(replay.fill[].fresh)이 설정에 없음` };
@@ -36,7 +36,7 @@ export function fillFor({ replay, steps, fill, fixtures = {} }) {
   if (lookup) return typed.every((s) => s.lookup) ? { value: tail } : { gap: say(fill.lookup_mixed ?? `찾기 칸과 ${fill.slot} 칸 입력이 섞인 길은 아직 다시 걸을 수 없음`) };
   const value = (known.with_prefix ? head : '') + tail;
   const keys = typed.filter((s) => s.kind !== 'input').length - steps.filter((s) => s.erases && s.app === lanes[0]).length;
-  const length = fill.length_must_match === true ? `걸을 때 친 ${fill.slot}({typed}자리)와 심어 둔 값({want}자리)이 달라 다시 부를 수 없음` : fill.length_must_match;
+  const length = fill.length_must_match === true ? `걸을 때 ${fill.slot} 칸에 친 것은 {typed}자리인데 심어 둔 값은 {want}자리라 다시 부를 수 없음` : fill.length_must_match;
   return length && keys && keys !== value.length ? { gap: say(length, { typed: keys, want: value.length }) } : { value };
 }
 
@@ -95,8 +95,8 @@ export function holdsAt(expected, steps, holds = []) {
  * 기록된 버튼의 안쪽을 눌러도 같은 버튼으로 보기 · 잠깐 떴다 사라지면 안 되는 값(hold)이 계속 보이는지 ·
  * 스스로 사라지지 않는 것(stay)이 끝까지 떠 있는지.
  */
-export function adaptScript(text, steps, { clean, picker = {}, stay = [], hold = new Map() } = {}) {
-  const { row_prefix: row = null, id_env: rowEnv = null } = picker;
+export function adaptScript(text, steps, { clean, pickers = [], stay = [], hold = new Map() } = {}) {
+  const pickerOf = (s) => pickers.find((p) => p.row_prefix && s.selector?.includes(`"${p.row_prefix}"`)) ?? pickers[0] ?? {}; // 고를 줄이 여럿인 앱: 기록된 줄 이름표로 가른다
   let out = text;
   const swap = (from, to) => {
     if (out.split(from).length !== 2) throw new Error('대본에서 바꿀 자리를 못 찾음 — 생성기 모양이 바뀜: ' + String(from).slice(0, 80));
@@ -144,7 +144,7 @@ export function adaptScript(text, steps, { clean, picker = {}, stay = [], hold =
   }
   steps.forEach((s, i) => {
     if (s.testid) return;
-    const named = s.pick || s.lookup;
+    const named = s.pick || s.lookup, { row_prefix: row = null, id_env: rowEnv = null } = pickerOf(s);
     const n = i + 1, at = blocks.findIndex((b) => b.startsWith(`${n} · `));
     const app = `page.frameLocator(${quote('iframe#frame-' + s.app)})`;
     const dialog = `${app}.locator('[role="dialog"]:visible')`;
@@ -268,7 +268,7 @@ export function selectPaths(channelDir, { ids = null, rules = {}, app = null, le
       const { text, counts } = buildCheckedScript({ walked: meta.step_count, pathId: id, approvedAt: meta.approved_at, steps: asked, expected: full, replay: meta.replay });
       const last = full.steps.filter((s) => s.n === steps.length).flatMap((s) => s.values);
       const stay = stays.filter((t) => last.some((v) => v.app === t.lane && v.testid === t.testid && v.visible !== false && v.assert_type !== 'absent'));
-      const spec = adaptScript(text, asked, { clean, picker: pickers[0], stay, hold: holdsAt(full, steps, holds) });
+      const spec = adaptScript(text, asked, { clean, pickers, stay, hold: holdsAt(full, steps, holds) });
       const broken = checkSaved({ walked: meta.step_count, steps: asked, expected: full, spec }).filter((p) => !/^정답 값/.test(p));
       if (broken.length) return no('대본이 걸은 것과 다름: ' + broken.join(' · '));
       return [{ id, name, hint, state: 'ready', ...counts, spec, env, data: meta.replay.seed.data_sha256 }];

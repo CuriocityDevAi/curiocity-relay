@@ -34,6 +34,15 @@ export function scrubJson(v, key = '') {
   return typeof v === 'string' ? hidePhones(v) : v;
 }
 
+// 설정(private_inputs.slots)에 없어도 이름 · 값만 보고 붙이는 칸 종류 — 위에서부터 먼저 맞는 것.
+const AUTO = [
+  ['email', (names, value) => String(value).includes('@') || /e-?mail/i.test(names)],
+  ['pin', (names) => /passw|secret|otp|\bpin\b/i.test(names)],
+  ['phone', (names, value) => /phone|whatsapp|\btel\b/i.test(names) || hasPhone(value)],
+];
+/** 자동으로 붙는 칸 종류 이름 — replay.fill 을 선언한 설정은 이것도 모두 적어야 한다(빠지면 그 칸을 친 길이 재생 불가 · declared.test.mjs). */
+export const AUTO_KINDS = AUTO.map(([kind]) => kind);
+
 /**
  * 이 단계가 개인정보 입력이면 종류('phone' · 'pin' · …), 아니면 null. 'unknown' = 무슨 칸인지 모름(가리고 승인을 거절한다).
  * 칸은 testid(바깥 것 포함)로 알아보고, testid 가 없는 칸은 안내 글(label = placeholder)이 목록과 똑같을 때만 알아본다.
@@ -51,9 +60,8 @@ export function privateKind(step, rules) {
   const slot = slots.find(listed);
   if (slot) return slot.kind;
   const names = [step.testid, step.selector, step.label, step.name].join(' ');
-  if (String(step.value).includes('@') || /e-?mail/i.test(names)) return 'email';
-  if (/passw|secret|otp|\bpin\b/i.test(names)) return 'pin';
-  if (/phone|whatsapp|\btel\b/i.test(names) || hasPhone(step.value)) return 'phone';
+  const auto = AUTO.find(([, is]) => is(names, step.value));
+  if (auto) return auto[0];
   return /\p{Nd}/u.test(step.value) && !listed(rules?.keep_inputs) ? 'unknown' : null;
 }
 const isLookup = (step, rules) => step?.kind === 'input' && (rules?.slots ?? []).some((s) => (s.lookup_labels ?? []).includes(step.label));
