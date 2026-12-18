@@ -6,6 +6,7 @@
 //   - 칸 (M1-1217-AD · Kyu 12-17 "권고대로."): 위에서부터 ① 제안 ② 진행 중 ③ 경로 목록 — 순서는 SIDEBAR_ORDER 한 곳.
 //     · 맨 아래 한 줄 = 접수 상태(감시 장치) — 칸이 아니라 늘 보이는 바닥 줄 (SIDEBAR_FOOT).
 //     · '진행 중' = 보낸 말풍선 · 되물음 중 답이 안 온 것만 (intake 상태 ≠ answered) · 비면 칸을 숨긴다 · 줄을 누르면 제안 창 / 보낸 말풍선 창.
+//     · 옛 기록(legacy — 감시 장치가 생기기 전에 보낸 것)은 '진행 중' 개수 · 줄에서 빼고 칸 맨 아래 "이전 기록 N개" 한 줄로 접는다 (M2-1218-E · 기본 접힘 · 기억).
 //     · 칸마다 머리줄(제목 + 개수)을 눌러 접기 · 펼치기 — localStorage['sim.sidebar.fold.<id>'] 기억 · 기억이 없으면 경로 목록만 접힘.
 //     · 칸마다 높이 상한 — 사이드바 높이(100vh)를 칸들이 나눠 쓰고 칸 안에서 스크롤한다 (사이드바가 아래로 늘지 않는다).
 //     다른 일감(접수 상태 · 제안 줄기 · 새 칸)은 sidebarSection(id, render, title) 로만 칸을 채운다 — 순서 · 접기 · 높이 상한이 똑같이 붙는다.
@@ -35,14 +36,15 @@ const SIDEBAR_ORDER = ['proposals', 'active', 'paths'];
 // 칸이 아니라 맨 아래 한 줄로 늘 보이는 것.
 const SIDEBAR_FOOT = 'intake';
 // 기억이 없을 때 접혀 있는 칸.
-const SIDEBAR_FOLDED_DEFAULT = new Set(['paths']);
+const SIDEBAR_LEGACY_FOLD = 'active.legacy'; // 칸 안의 접는 줄 — 칸 접기와 같은 기억 규칙을 쓴다
+const SIDEBAR_FOLDED_DEFAULT = new Set(['paths', SIDEBAR_LEGACY_FOLD]);
 const SIDEBAR_FOLD_KEY = (id) => 'sim.sidebar.fold.' + id;
 
 // 칸 목록. render() → Node | Node[] | null. 비어 있으면 빈 자리 문구(empty)를 보인다 · hideEmpty 면 칸을 숨긴다.
 // count() → 머리줄 개수 (null 이면 안 보임). 접혀도 개수는 보인다.
 const SIDEBAR_SECTIONS = [
   { id: 'proposals', title: '제안', render: null, empty: '오케가 올린 제안이 여기 모여요', count: () => (typeof ppItems !== 'undefined' && ppItems.length ? ppItems.filter(ppWaiting).length : null) },
-  { id: 'active', title: '진행 중', render: renderSidebarActive, hideEmpty: true, count: () => sbActiveRows().length || null },
+  { id: 'active', title: '진행 중', render: renderSidebarActive, hideEmpty: true, count: () => sbActiveRows().length },
   { id: 'paths', title: '경로 목록', render: renderSidebarPaths, count: () => (!sbPaths.loading && !sbPaths.broken ? sbPaths.approved.length + sbPaths.failed.length : null) },
   { id: 'intake', title: '접수 상태', render: null, empty: '감시 장치가 받았는지 여기 보여요' },
 ];
@@ -62,7 +64,7 @@ function sidebarOrdered(sections = SIDEBAR_SECTIONS) {
   return sections.filter((s) => s.id !== SIDEBAR_FOOT).sort((a, b) => rank(a) - rank(b));
 }
 
-// 접힘 여부: 기억('1' 접힘 · '0' 펼침)이 있으면 그것 · 없으면 기본(경로 목록만 접힘).
+// 접힘 여부: 기억('1' 접힘 · '0' 펼침)이 있으면 그것 · 없으면 기본(경로 목록 · 이전 기록만 접힘).
 function sidebarFoldedOf(id, stored) {
   if (stored === '1') return true;
   if (stored === '0') return false;
@@ -135,7 +137,11 @@ function sbIntakeRec(id) {
   return sbIntake.items[id] ?? intakeStore.items[id] ?? pp.items[id]
     ?? (sbIntake.acked.includes(id) || intakeStore.acked.has(id) || pp.acked.includes(id) ? { state: 'acked' } : null);
 }
-function sbActiveRows(now = Date.now()) {
+// 답이 안 온 것 전부 = 지금 움직이는 것(sbActiveRows) + 옛 기록(sbLegacyRows).
+const sbIsLegacy = (r) => r.lab.state === 'legacy';
+const sbActiveRows = (now) => sbOpenRows(now).filter((r) => !sbIsLegacy(r));
+const sbLegacyRows = (now) => sbOpenRows(now).filter(sbIsLegacy);
+function sbOpenRows(now = Date.now()) {
   if (typeof intakeLabel !== 'function') return [];
   const watchAt = (intakeStore.watch ?? sbIntake.watch)?.at ?? null;
   const pp = typeof ppItems !== 'undefined' ? ppItems : [];
@@ -194,10 +200,8 @@ function openActiveRow(row) {
   openSentBubbles();
 }
 
-function renderSidebarActive() {
-  const rows = sbActiveRows();
-  if (!rows.length) return null;
-  return h('div', { class: 'sbar-rows' }, rows.map((r) => h('button', {
+function sidebarActiveRow(r) {
+  return h('button', {
     class: 'sbar-row sbar-active', type: 'button', title: r.id + ' · ' + r.lab.text,
     'data-testid-sb-active-row': r.id, 'data-testid-intake-row': r.lab.state, 'data-intake-id': r.id, 'data-sb-kind': r.kind,
     onClick: () => openActiveRow(r),
@@ -208,7 +212,22 @@ function renderSidebarActive() {
       h('span', { class: 'sbar-row-m' }, [r.at ? sentWhen(r.at) : null, r.step ? r.step + '단계' : null, r.kind === 'reask' ? '되물음' : null].filter(Boolean).join(' · ')),
       h('span', { class: 'sbar-row-t' }, r.text ? String(r.text) : '(글 없음)'),
     ]),
-  ])));
+  ]);
+}
+const sidebarActiveRows = (rows, attrs = {}) => h('div', { class: 'sbar-rows', ...attrs }, rows.map(sidebarActiveRow));
+
+function renderSidebarActive() {
+  const active = sbActiveRows(), legacy = sbLegacyRows();
+  if (!active.length && !legacy.length) return null;
+  const folded = sidebarFolded(SIDEBAR_LEGACY_FOLD);
+  return [
+    active.length ? sidebarActiveRows(active) : h('div', { class: 'sbar-empty', 'data-testid-sb-active-none': '1' }, '지금 진행 중인 것 없음'),
+    legacy.length ? h('button', {
+      class: 'sbar-legacy-toggle', type: 'button', 'aria-expanded': String(!folded), 'aria-controls': 'sbar-legacy-rows', 'data-testid-sb-legacy': '1',
+      onClick: () => setSidebarFolded(SIDEBAR_LEGACY_FOLD, !folded),
+    }, (folded ? '▸ ' : '▾ ') + '이전 기록 ' + legacy.length + '개') : null,
+    legacy.length && !folded ? sidebarActiveRows(legacy, { id: 'sbar-legacy-rows', 'data-testid-sb-legacy-rows': '1' }) : null,
+  ];
 }
 
 function sectionNodes(sec) {
@@ -249,8 +268,8 @@ function renderSidebarFoot() {
 // app.js render() 가 부른다. slot = ensureShell 의 sidebar 슬롯.
 // [≡] 와 겉 aside 는 한 번만 만들고 속성만 바꾼다 — 다시 그릴 때마다 단추가 바뀌면 누르던 포커스 · 자리가 흔들린다.
 let sbEls = null;
-// 키보드로 쓰는 사이드바 단추 — 칸 접기 · 진행 중 줄 · 경로 줄 · 지난 제안.
-const SB_KEY_BUTTONS = ['data-testid-sb-fold', 'data-testid-sb-active-row', 'data-testid-sb-path-row', 'data-testid-pp-past'];
+// 키보드로 쓰는 사이드바 단추 — 칸 접기 · 진행 중 줄 · 이전 기록 · 경로 줄 · 지난 제안.
+const SB_KEY_BUTTONS = ['data-testid-sb-fold', 'data-testid-sb-active-row', 'data-testid-sb-legacy', 'data-testid-sb-path-row', 'data-testid-pp-past'];
 function renderSidebarInto(slot) {
   if (!sbEls || !slot.contains(sbEls.aside)) {
     const toggle = h('button', { class: 'sbar-toggle', type: 'button', 'data-testid-sidebar-toggle': '1', 'aria-controls': 'sim-sidebar', onClick: toggleSidebar }, '≡');
