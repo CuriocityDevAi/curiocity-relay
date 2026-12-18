@@ -40,6 +40,20 @@ test('지금 있는 워크플로 전부 5/5 · 경고 없음', () => {
   assert.deepEqual(failed(REAL, file(GOOD_JOB)), []);
 });
 
+test('점검기와 이 시험을 GitHub 호스트 잡이 모든 PR 에서 부른다 (M3-1219-A)', () => {
+  const doc = parseStrict(OTHERS['sim-charter.yml']);
+  assert.deepEqual({ ...doc.on.pull_request }, { branches: ['main'] }); // paths 로 거르지 않음
+  const job = doc.jobs['dup-gate'];
+  assert.equal(job['runs-on'], 'ubuntu-latest');
+  assert.equal(job.if, undefined);
+  const step = job.steps.find((s) => s.run?.includes('sim-e2e-guard-check.mjs'));
+  assert.deepEqual(step.run.trim().split('\n'), [
+    'node scripts/sim-e2e-guard-check.mjs',
+    'node --test scripts/__tests__/sim-e2e-guard-check.test.mjs',
+  ]);
+  assert.deepEqual(Object.keys(step).sort(), ['name', 'run']); // if · continue-on-error 로 끄지 않음
+});
+
 // [이름, 빨강이어야 할 번호, 고친 sim-e2e.yml, 다른 파일]
 const TRICKS = [
   ['첫 판정 1 · 같은 저장소 || always()', 1, swap(IF_REAL, `if: ${SAME} || always()`)],
