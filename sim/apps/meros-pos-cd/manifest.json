@@ -1,0 +1,323 @@
+{
+  "contract": "sim-adapter/3",
+  "kind": "adapter",
+  "id": "meros-pos-cd",
+  "title": "Meros POS · CD (설계심 어댑터)",
+  "$comment": "M0-1217-AA (U3): v3 실행 선언 · docs/plans/sim-contract-v3/meros-pos-cd.v3.example.json 에서 옮김. 코어(stack.mjs · serve.mjs)는 이 파일이 있으면 manifest.yaml 대신 이것의 backends · boot 를 읽는다. 다른 칸(lanes · bootstrap 등)은 U4~U6 이 옮겨 씀.",
+  "lanes": [
+    {
+      "id": "pos",
+      "kind": "web",
+      "label": "POS",
+      "backend": "app",
+      "web": {
+        "url": "/pos/",
+        "viewport": {
+          "w": 1194,
+          "h": 834
+        },
+        "bridge": {
+          "mode": "same_origin",
+          "testid_attr": "data-testid",
+          "rewrite_hosts": [
+            "api.meros.id",
+            "admin.meros.id",
+            "admin.meros.co.id",
+            "api.meros.co.id"
+          ],
+          "preload_set": [
+            {
+              "key": "meros.secureStorage.v1.medusaUrl",
+              "value": "https://api.meros.id"
+            },
+            {
+              "key": "meros.secureStorage.v1.userEmail",
+              "value": "demo@meros.id"
+            }
+          ]
+        },
+        "source": {
+          "build": "pos"
+        }
+      }
+    },
+    {
+      "id": "cd",
+      "kind": "web",
+      "label": "손님 화면",
+      "backend": "app",
+      "web": {
+        "url": "/customer-display-web/",
+        "viewport": {
+          "w": 820,
+          "h": 1180
+        },
+        "bridge": {
+          "mode": "same_origin",
+          "testid_attr": "data-testid",
+          "rewrite_hosts": [
+            "api.meros.id",
+            "admin.meros.id",
+            "admin.meros.co.id",
+            "api.meros.co.id"
+          ],
+          "preload_set": [
+            {
+              "key": "meros.secureStorage.v1.medusaUrl",
+              "value": "https://api.meros.id"
+            },
+            {
+              "key": "meros.secureStorage.v1.userEmail",
+              "value": "demo@meros.id"
+            }
+          ],
+          "url_rewrite": "legacy_customer_display"
+        },
+        "source": {
+          "build": "cd",
+          "mount_path": "/customer-display-web/"
+        }
+      }
+    }
+  ],
+  "backends": [
+    {
+      "name": "app",
+      "host_env": "SIM_STOREPORT_HOST",
+      "host_default": "127.0.0.1",
+      "port_env": "SIM_STOREPORT_PORT",
+      "port_default": 8093,
+      "health": {
+        "path": "/health"
+      },
+      "proxy_prefixes": [
+        "/admin/",
+        "/customer-display/",
+        "/store/",
+        "/auth/"
+      ],
+      "replay_ports": [
+        8092,
+        8091,
+        8090,
+        8089
+      ],
+      "auth": {
+        "header": "Authorization",
+        "value": {
+          "from": "sidecar",
+          "file": "admin-token",
+          "path": "token",
+          "format": "Bearer ${value}"
+        },
+        "prefixes": [
+          "/admin"
+        ],
+        "token_file_env": "SIM_ADMIN_TOKEN_FILE",
+        "token_file_template": "${HOME}/.hub-runner/sim-boot/p${port}-admin.json"
+      }
+    }
+  ],
+  "boot": {
+    "steps": [
+      {
+        "name": "storeport",
+        "backend": "app",
+        "cmd": "bash scripts/sim-boot-storeport.sh --port ${port} --db-tag ${db_tag:-sim} --ref ${ref:-origin/main}",
+        "ready_signal": "READY ${port} ${sha7}",
+        "ref_from": "cd",
+        "cold_time_sec": 180,
+        "concurrency_limit": 3,
+        "ready_timeout_sec": 300,
+        "env": {
+          "SIM_BOOT_POOL": ""
+        },
+        "env_exported": [
+          "SIM_CLOCK_MODE=tick"
+        ],
+        "locks_dir": "sim-boot-storeport.locks",
+        "lock_files": [
+          "p${port}.pid",
+          "ao-p${port}.pid"
+        ],
+        "db": {
+          "engine": "postgres",
+          "log_pattern": "^▶ test DB: (storeport_replay_\\w+)$",
+          "name_template": "storeport_${db_tag}_${port}_${ts}",
+          "drop_on_teardown": true
+        },
+        "sidecars": [
+          {
+            "name": "admin-token",
+            "path": "${HOME}/.hub-runner/sim-boot/p${port}-admin.json",
+            "mode": "0600",
+            "lifetime": "teardown-with-boot"
+          },
+          {
+            "name": "bootstrap",
+            "path": "${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json",
+            "mode": "0600",
+            "lifetime": "teardown-with-boot"
+          }
+        ],
+        "require": [
+          {
+            "sidecar": "bootstrap",
+            "path": "data_source.mode",
+            "equals": "fallback_seed",
+            "when": "replay",
+            "message": "시드 DB 가 아님 — 재생은 시드 DB 에서만 한다"
+          }
+        ]
+      }
+    ],
+    "teardown": {
+      "on": [
+        "SIGINT",
+        "SIGTERM",
+        "EXIT"
+      ]
+    },
+    "seed": {
+      "cmd": "true"
+    }
+  },
+  "bootstrap": {
+    "sidecar": "${HOME}/.hub-runner/sim-boot/p${port}-bootstrap.json",
+    "sidecar_env": "SIM_BOOTSTRAP_FILE",
+    "lanes": {
+      "pos": {
+        "storage": "localStorage",
+        "prefix": "meros.secureStorage.v1.",
+        "keys": {
+          "apiKey": {
+            "from": "sidecar",
+            "path": "admin.token"
+          },
+          "userEmail": {
+            "from": "sidecar",
+            "path": "admin.email"
+          },
+          "medusaUrl": {
+            "from": "literal",
+            "value": "https://api.meros.id"
+          },
+          "sales_channel_id": {
+            "from": "sidecar",
+            "path": "seed.sales_channel_id"
+          },
+          "stock_location_id": {
+            "from": "sidecar",
+            "path": "seed.stock_location_id"
+          },
+          "region_id": {
+            "from": "sidecar",
+            "path": "seed.region_id"
+          },
+          "register_session_id": {
+            "from": "sidecar",
+            "path": "seed.register_session_id"
+          }
+        }
+      },
+      "cd": {
+        "storage": "localStorage",
+        "prefix": "",
+        "keys": {
+          "cd_device_token": {
+            "from": "sidecar",
+            "path": "cd.device_token"
+          }
+        }
+      }
+    }
+  },
+  "clock": {
+    "adapter": "http",
+    "backend": "app",
+    "api": {
+      "advance": "POST /admin/sim-clock {action:\"advance\", ms:number}",
+      "reset": "POST /admin/sim-clock {action:\"reset\"}",
+      "now": "GET /admin/sim-clock"
+    },
+    "requires_env": "SIM_CLOCK_MODE=tick",
+    "auth": "admin"
+  },
+  "observe": [
+    {
+      "kind": "http_proxy",
+      "backend": "app"
+    }
+  ],
+  "build_sources": {
+    "pos": {
+      "repo": "https://github.com/CuriocityDevAi/agilo-medusa-pos-fork.git",
+      "local_mirror": "~/projects/pos-m3",
+      "ref": "origin/master",
+      "worktree": "~/.hub-runner/sim-build/fork",
+      "dist_cache": "~/.hub-runner/sim-build/fork-dist",
+      "install_cmd": "npm ci --no-audit --no-fund",
+      "build_cmd": "npx expo export -p web",
+      "output": "dist",
+      "routes": "app",
+      "lock": "package-lock.json",
+      "dist_env": "SIM_POS_DIST",
+      "sha_env": "SIM_POS_SHA",
+      "dist_default": "~/curiocity-live/M1-1130-S/dist"
+    },
+    "cd": {
+      "repo": "https://github.com/CuriocityDevAi/storeport.git",
+      "local_mirror": "~/projects/storeport",
+      "ref": "origin/main",
+      "worktree": "~/.hub-runner/sim-build/storeport-cd",
+      "dist_cache": "~/.hub-runner/sim-build/storeport-cd-dist",
+      "build_cwd": "apps/customer-display",
+      "install_cmd": "pnpm install --frozen-lockfile",
+      "build_cmd": "pnpm run build:web",
+      "output": "apps/customer-display/dist",
+      "routes": "apps/customer-display/app",
+      "lock": "pnpm-lock.yaml",
+      "dist_env": "SIM_CD_DIST",
+      "sha_env": "SIM_CD_SHA",
+      "badge_label": "storeport",
+      "dist_default": "~/curiocity-live/G-S1-1130N/apps/customer-display/dist"
+    }
+  },
+  "data_source": {
+    "$comment": "manifest.yaml data_source 블록 그대로(형식 변경 없음 · 견본에서는 줄임)",
+    "select": {
+      "rule": "env_file_exists_then_devdb_copy_else_fallback_seed"
+    }
+  },
+  "app_fixtures": {
+    "region": {
+      "pick_by": "currency_code",
+      "value": "idr",
+      "fail_if_missing": true
+    }
+  },
+  "external_callbacks": [
+    {
+      "name": "xendit-payment",
+      "path": "/hooks/payment/xendit"
+    }
+  ],
+  "flows": [
+    {
+      "path": "flow/pos-cd-sync.yaml",
+      "scope": "POS·CD 2 레인 거래 흐름"
+    }
+  ],
+  "names": [
+    "names/pos.json",
+    "names/cd.json"
+  ],
+  "action_map": {
+    "source": "action-map/pos-cd.yaml",
+    "build": "build/action-map.json",
+    "generator": "scripts/build-action-map.mjs"
+  },
+  "ui": {
+    "display_sha": true
+  }
+}

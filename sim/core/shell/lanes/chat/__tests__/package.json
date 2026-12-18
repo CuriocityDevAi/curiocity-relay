@@ -1,0 +1,12 @@
+{
+  "name": "chat-lane-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test -c chat-lane.playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

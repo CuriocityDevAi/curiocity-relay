@@ -1,0 +1,13 @@
+{
+  "$comment": "M2-1217-AR · 대화 레인 시험용 가짜 말 목록(정해진 가짜 답 · 진짜 LLM · 진짜 통로 0). 참가자 id 는 docs/plans/sim-contract-v3/careagent.example.json 의 talk 레인과 같다.",
+  "messages": [
+    { "at": "2026-12-17T03:00:00Z", "step": 1, "from": "customer", "to": "agent", "kind": "text", "text": "안녕하세요, 내일 받을 수 있을까요?" },
+    { "at": "2026-12-17T03:00:05Z", "step": 1, "from": "agent", "to": "customer", "kind": "button", "text": "무엇을 도와드릴까요?", "buttons": [{ "id": "b1", "title": "미리 주문" }, { "id": "b2", "title": "사람과 이야기" }], "status": "read" },
+    { "at": "2026-12-17T03:00:20Z", "step": 2, "from": "customer", "to": "agent", "kind": "text", "text": "미리 주문" },
+    { "at": "2026-12-17T03:00:22Z", "step": 2, "from": "agent", "to": "customer", "kind": "list", "text": "받을 시간을 골라 주세요", "list": { "button": "시간 보기", "sections": [{ "title": "내일", "rows": [{ "id": "s1", "title": "10:00" }, { "id": "s2", "title": "14:00" }] }] }, "status": "delivered" },
+    { "at": "2026-12-17T03:00:40Z", "step": 3, "from": "customer", "to": "agent", "kind": "text", "text": "아주아주긴낱말이끊기지않고이어지는경우에도가로로넘치지않아야한다https://example.invalid/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    { "at": "2026-12-17T03:00:45Z", "step": 3, "from": "agent", "to": ["staff"], "kind": "handoff", "text": "손님이 사람을 찾음" },
+    { "at": "2026-12-17T03:00:46Z", "step": 3, "from": "agent", "to": "staff", "kind": "text", "text": "넘겨받을 대화 1건 (시험 번호 +62 000 0000 0001 (시험 번호))" },
+    { "at": "2026-12-17T03:01:30Z", "step": 4, "from": "staff", "to": "customer", "kind": "text", "text": "직원입니다. 10시로 잡아 드릴게요." }
+  ]
+}
