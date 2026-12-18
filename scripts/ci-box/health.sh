@@ -381,6 +381,19 @@ collect_tmp() {
     echo "$result"
 }
 
+# 마지막 청소(없으면 첫 시도) 뒤 지난 시간. 도장 파일은 cleanup-tmp.sh 가 쓴다. 기록이 없으면 null.
+tmp_uncleaned_hours() {
+    local f v
+    for f in "$HOME/.ci-box-cleanup-tmp-stamp" "$HOME/.ci-box-cleanup-tmp-deferred"; do
+        v=$(cat "$f" 2>/dev/null)
+        if [[ "$v" =~ ^[1-9][0-9]{0,11}$ ]]; then
+            echo $(( ($(date +%s) - v) / 3600 ))
+            return
+        fi
+    done
+    echo null
+}
+
 # ── 판정 ──────────────────────────────────────────────────────────────────────
 
 judge_health() {
@@ -390,8 +403,9 @@ judge_health() {
     local listener_count="$4"   # "null" 이면 측정 불가 → unknown_runners 로만
     local github_latency_ms="$5"
     local extra_unknowns="${6:-}"  # 쉼표 구분 unknown_* 목록
+    local tmp_hours="${7:-null}"   # 임시 파일을 못 치운 시간
 
-    python3 - "$mem_free_pct" "$root_free_gb" "$runner_free_gb" "$listener_count" "$github_latency_ms" "$extra_unknowns" <<'PYEOF'
+    python3 - "$mem_free_pct" "$root_free_gb" "$runner_free_gb" "$listener_count" "$github_latency_ms" "$extra_unknowns" "$tmp_hours" <<'PYEOF'
 import sys, json
 def to_num(s, cast):
     return None if s == 'null' else cast(s)
@@ -402,6 +416,7 @@ runner_gb = to_num(sys.argv[3], float)
 listeners = to_num(sys.argv[4], int)
 gh_ms     = to_num(sys.argv[5], int)
 unknowns  = [u for u in sys.argv[6].split(',') if u]
+tmp_hours = to_num(sys.argv[7], int)
 
 level   = "ok"
 reasons = list(unknowns)  # unknown_* 는 추가 (bad 판정 미포함)
@@ -433,6 +448,11 @@ if listeners is not None and listeners < 4:
 if gh_ms is not None and gh_ms > 1500:
     level = "warn" if level == "ok" else level
     reasons.append(f"github_latency_{gh_ms}ms_gt_1500")
+
+# 임시 파일을 72시간 넘게 못 치움 → warn (잡이 돌면 안 지우고 알리기만 한다 · M3-1219-C)
+if tmp_hours is not None and tmp_hours >= 72:
+    level = "warn" if level == "ok" else level
+    reasons.append(f"tmp_cleanup_overdue_{tmp_hours}h_gt_72")
 
 print(json.dumps({"health": level, "reasons": reasons}))
 PYEOF
@@ -594,7 +614,7 @@ print(','.join(unknowns))
 PYEOF
     )
 
-    health_j=$(judge_health "$mem_free_pct" "$root_free_gb" "$runner_free_gb" "$listener_count" "$github_latency_ms" "${extra_unknowns:-}")
+    health_j=$(judge_health "$mem_free_pct" "$root_free_gb" "$runner_free_gb" "$listener_count" "$github_latency_ms" "${extra_unknowns:-}" "$(tmp_uncleaned_hours)")
 
     # 최종 JSON 조립 (_unknown 내부 필드 제거)
     local json

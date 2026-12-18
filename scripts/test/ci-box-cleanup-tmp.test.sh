@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# scripts/test/ci-box-cleanup-tmp.test.sh — cleanup-tmp.sh 도는 잡 보호 (M3-1218-G)
+# scripts/test/ci-box-cleanup-tmp.test.sh — cleanup-tmp.sh 도는 잡 보호 · 경고 (M3-1218-G · M3-1219-C)
 #
 # 임시 HOME · 임시 청소 폴더 · 가짜 ps/df 만 쓴다. 진짜 임시 폴더는 건드리지 않는다.
 # 실행: /bin/bash scripts/test/ci-box-cleanup-tmp.test.sh   (macOS 기본 bash 3.2 로 전부 돈다)
-#   CLEANUP_SH=<경로> 로 다른 판을 시험할 수 있다 (고치기 전 판이 빨강인지 확인용).
+# health.sh 는 네트워크 · 기계 수집 함수만 가짜로 바꾸고 나머지는 진짜 main 을 돌린다.
+#   CLEANUP_SH=<경로> · HEALTH_SH=<경로> 로 다른 판을 시험할 수 있다 (고치기 전 판이 빨강인지 확인용).
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLEANUP_SH="${CLEANUP_SH:-$SCRIPT_DIR/../ci-box/cleanup-tmp.sh}"
+HEALTH_SH="${HEALTH_SH:-$SCRIPT_DIR/../ci-box/health.sh}"
 SANDBOX=$(mktemp -d)
 trap 'rm -rf "$SANDBOX"' EXIT
 
@@ -38,8 +40,8 @@ exit 0
 PS
     cat > "$B/df" <<DF
 #!/bin/bash
-echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
-echo "/dev/disk1 1 1 \$(( \$(cat "$B/free_gb") * 1048576 )) 1% /"
+echo "Filesystem 1G-blocks Used Available Capacity Mounted on"
+echo "/dev/disk1 100 1 \$(cat "$B/free_gb") 1% /"
 DF
     chmod +x "$B/ps" "$B/df"
     echo 999999 > "$B/busy_from"
@@ -59,6 +61,27 @@ PY
 run() {
     OUT=$(env HOME="$H" PATH="$B:$PATH" CLEANUP_TMP_DIR_OVERRIDE="$T" \
         /bin/bash "$CLEANUP_SH" ${1+"$@"} 2>"$SANDBOX/$N/err")
+}
+
+# health.sh --dry-run 의 JSON 을 OUT 에 담는다 (cleanup-tmp.sh 도 진짜로 부른다)
+run_health() {
+    sed '$d' "$HEALTH_SH" > "$B/health-lib.sh"
+    cp "$CLEANUP_SH" "$B/cleanup-tmp.sh"
+    cat > "$B/health-run.sh" <<RUN
+source "$B/health-lib.sh"
+DRY_RUN=1
+collect_uptime_load() { echo '{}'; }
+collect_memory()      { echo '{"free_pct":50}'; }
+collect_thermal()     { echo '{}'; }
+collect_runners()     { echo '{"listener_count":4}'; }
+collect_github()      { echo '{"latency_ms":100}'; }
+collect_netspeed()    { echo '{}'; }
+collect_postgres()    { echo '{}'; }
+collect_tailscale()   { echo '{}'; }
+main
+RUN
+    OUT=$(env HOME="$H" PATH="$B:$PATH" CLEANUP_TMP_DIR_OVERRIDE="$T" \
+        /bin/bash "$B/health-run.sh" 2>"$SANDBOX/$N/err")
 }
 
 echo "--- 1. 도는 잡 → 미룸 ---"
@@ -85,34 +108,46 @@ ok "2-4 찌꺼기 없음" young "$(ls -A "$T")"
 run
 ok "2-5 바로 다시 → already_ran_today" already_ran_today "$(field skip_reason)"
 
-echo "--- 3. 72시간 → 안전한 것만 ---"
-fresh; busy_from 1; stamp $((73*HOUR))
-folder jest_dy $((80*HOUR)); folder idle $((80*HOUR)); folder written $((80*HOUR)); folder opened $((80*HOUR))
-# 안쪽 파일만 덮어씀: 바깥 폴더 mtime 은 80시간 전 그대로
-echo y > "$T/written/sub/file"
-exec 9<"$T/opened/sub/file"
-run
-exec 9<&-
-ok "3-1 아무도 안 쓰는 폴더 → 지움" no "$(there idle)"
-ok "3-2 시험 도구 캐시 jest_dy → 남음" yes "$(there jest_dy)"
-ok "3-3 안쪽 파일을 방금 쓴 폴더 → 남음" yes "$(there written)"
-ok "3-4 파일이 열려 있는 폴더 → 남음" yes "$(there opened)"
-ok "3-5 ran_this_tick=true" True "$(field ran_this_tick)"
-ok "3-6 도장 갱신" yes "$([[ $(cat "$H/.ci-box-cleanup-tmp-stamp") -gt $(ago $HOUR) ]] && echo yes || echo no)"
-fresh; busy_from 1; stamp $((71*HOUR)); folder idle $((80*HOUR)); run
-ok "3-7 71시간 → 아직 미룸" yes "$(there idle)"
-fresh; busy_from 1; folder idle $((80*HOUR)); run
-ok "3-8 청소 기록 없음 → 미루고 시각을 적음" yes "$(has .ci-box-cleanup-tmp-deferred)"
-ago $((73*HOUR)) > "$H/.ci-box-cleanup-tmp-deferred"; run
-ok "3-9 처음 미룬 지 73시간 → 지움" no "$(there idle)"
-ok "3-10 미룬 기록 정리" no "$(has .ci-box-cleanup-tmp-deferred)"
+echo "--- 3. 도는 잡 + 어떤 조건에서도 지운 것 0 ---"
+for CASE in "73 80" "25 14" "500 1" "none 14" "deferred 80"; do
+    HOURS=${CASE% *} FREE=${CASE#* }
+    for ARG in "" --force; do
+        fresh; busy_from 1; echo "$FREE" > "$B/free_gb"
+        case "$HOURS" in
+            none) ;;
+            deferred) ago $((73*HOUR)) > "$H/.ci-box-cleanup-tmp-deferred" ;;
+            *) stamp $((HOURS*HOUR)) ;;
+        esac
+        folder idle $((600*HOUR)); folder jest_dy $((600*HOUR)); folder readonly $((600*HOUR))
+        cat "$T/readonly/sub/file" >/dev/null
+        cp -pR "$T/idle" "$T/copied"
+        run $ARG
+        ok "3 마지막 청소 ${HOURS} · 남은 자리 ${FREE}GB ${ARG} → 4개 다 남음" "copied idle jest_dy readonly" "$(ls -A "$T" | xargs)"
+        ok "3 같은 조건 → job_running" job_running "$(field skip_reason)"
+    done
+done
 
-echo "--- 4. 자리 부족 (문턱 15GB) ---"
-fresh; busy_from 1; stamp $((25*HOUR)); echo 14 > "$B/free_gb"; folder jest_dy $((25*HOUR)); folder idle $((25*HOUR)); run
-ok "4-1 14GB → 안 쓰는 폴더 지움" no "$(there idle)"
-ok "4-2 14GB → jest_dy 남음" yes "$(there jest_dy)"
-fresh; busy_from 1; stamp $((25*HOUR)); echo 15 > "$B/free_gb"; folder idle $((25*HOUR)); run
-ok "4-3 15GB → 미룸" yes "$(there idle)"
+echo "--- 4. 경고 (health.sh) ---"
+fresh; busy_from 1; stamp $((73*HOUR)); folder old $((80*HOUR)); run_health
+ok "4-1 잡 + 73시간 → warn" warn "$(field health)"
+ok "4-2 이유" "['tmp_cleanup_overdue_73h_gt_72']" "$(field reasons)"
+ok "4-3 지운 것 없음" yes "$(there old)"
+fresh; busy_from 1; stamp $((25*HOUR)); echo 14 > "$B/free_gb"; folder old $((80*HOUR)); run_health
+ok "4-4 잡 + 14GB → bad" bad "$(field health)"
+ok "4-5 이유" yes "$([[ "$(field reasons)" == *root_disk_14gb_lt_15* ]] && echo yes || echo no)"
+ok "4-6 지운 것 없음" yes "$(there old)"
+fresh; busy_from 1; stamp $((71*HOUR)); run_health
+ok "4-7 71시간 · 80GB → ok" "ok []" "$(field health) $(field reasons)"
+fresh; stamp $((73*HOUR)); folder old $((80*HOUR)); run_health
+ok "4-8 잡 없음 + 73시간 → 치우고 ok" "ok [] no" "$(field health) $(field reasons) $(there old)"
+fresh; busy_from 1; run_health
+ok "4-9 청소 기록 없음 → 첫 시도 시각을 적음 · 아직 ok" "yes ok" "$(has .ci-box-cleanup-tmp-deferred) $(field health)"
+ago $((73*HOUR)) > "$H/.ci-box-cleanup-tmp-deferred"; run_health
+ok "4-10 첫 시도 뒤 73시간 → warn" warn "$(field health)"
+busy_from 999999; run
+ok "4-11 청소하면 첫 시도 기록 삭제" no "$(has .ci-box-cleanup-tmp-deferred)"
+fresh; stamp $((73*HOUR)); T="$T/missing"; run_health
+ok "4-12 청소 폴더를 못 찾아 73시간 → warn" warn "$(field health)"
 
 echo "--- 5. 청소 사이에 시작한 잡 ---"
 fresh; busy_from 2; stamp $((25*HOUR)); folder a $((25*HOUR)); folder b $((25*HOUR)); run
@@ -131,8 +166,12 @@ echo 'Job completed.' >> "$H/$DIAG/Worker_1.log"; run
 ok "6-2 로그가 끝난 잡 → 지움" no "$(there old)"
 fresh; stamp $((25*HOUR)); folder old $((25*HOUR)); printf '#!/bin/bash\nexit 1\n' > "$B/ps"; run
 ok "6-3 ps 실패 → 있다고 보고 미룸" yes "$(there old)"
-fresh; busy_from 1; stamp $((73*HOUR)); folder idle $((80*HOUR)); run --dry-run
-ok "6-4 --dry-run → 안 지움" yes "$(there idle)"
+fresh; stamp $((25*HOUR)); folder old $((25*HOUR)); printf '#!/bin/bash\nexit 0\n' > "$B/ps"; run
+ok "6-4 ps 가 빈 출력 → 있다고 보고 미룸" yes "$(there old)"
+fresh; stamp $((25*HOUR)); folder old $((25*HOUR)); mkdir -p "$H/$DIAG"; ln -s /nonexistent "$H/$DIAG/Worker_1.log"; run
+ok "6-5 Worker 로그를 못 읽음 → 미룸" yes "$(there old)"
+fresh; stamp $((73*HOUR)); folder idle $((80*HOUR)); run --dry-run
+ok "6-6 --dry-run → 안 지움" yes "$(there idle)"
 
 echo ""
 printf '=== 결과: PASS=%d FAIL=%d ===\n' "$PASS" "$FAIL"

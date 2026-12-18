@@ -11,20 +11,20 @@
 #
 #   건너뛰면 skip_reason 이 붙는다: already_ran_today | job_running | (TMPDIR 이상 3종)
 #
-# 도는 잡 보호 (M3-1218-G):
-#   - CI 잡이 하나라도 돌면 청소를 미루고 완료 도장을 안 찍는다 → 다음 회차(5분 뒤)가 다시 시도.
+# 도는 잡 보호 (M3-1218-G · M3-1219-C):
+#   - CI 잡이 하나라도 돌면(또는 확인에 실패하면) 청소를 미루고 완료 도장을 안 찍는다
+#     → 다음 회차(5분 뒤)가 다시 시도. 예외는 없다. 오래 밀리거나 자리가 모자라도 안 지운다.
 #   - 항목을 지우기 직전마다 다시 확인한다. 청소 중에 잡이 시작되면 거기서 멈춘다.
-#   - 예외: 마지막 청소 뒤 72시간이 넘었거나 남은 자리가 15GB 아래면 잡이 돌아도 청소한다.
-#     이때 잡이 쓰는 항목(in_use 참고)은 남긴다.
+#   - 72시간 넘게 못 치웠거나 남은 자리가 15GB 아래면 health.sh 가 imac.json 의 health · reasons 로 알린다.
 #   배경: 폴더 mtime 은 안의 파일을 덮어써도 그대로라, 쓰는 중인 jest_dy 를 지워
 #         storeport main 큰 시험이 헛빨강이 됐다 (M1-1218-F).
 #
 # 사이드이펙트:
 #   ~/.ci-box-cleanup-tmp-last.json  — 마지막 성공 정리 결과 캐시 (health.sh 도 읽음)
-#   ~/.ci-box-cleanup-tmp-deferred   — 청소 기록이 없을 때 처음 미룬 시각 (청소하면 삭제)
+#   ~/.ci-box-cleanup-tmp-deferred   — 청소 기록이 없을 때 처음 시도한 시각 (청소하면 삭제 · health.sh 도 읽음)
 #   ~/Library/Logs/ci-box-health.log — 로그 추가
 #
-# 의존: bash · python3 · du · df · find · ps · lsof · getconf(macOS)
+# 의존: bash · python3 · du · find · ps · getconf(macOS)
 #
 # TMPDIR 결정 순서 (M2-1127-R):
 #   1. CLEANUP_TMP_DIR_OVERRIDE 환경변수 (테스트 전용 · 본 운영에서는 미설정)
@@ -42,9 +42,6 @@ STAMP_FILE="$HOME/.ci-box-cleanup-tmp-stamp"
 RESULT_CACHE="$HOME/.ci-box-cleanup-tmp-last.json"
 DEFER_FILE="$HOME/.ci-box-cleanup-tmp-deferred"
 LOG_FILE="$HOME/Library/Logs/ci-box-health.log"
-
-OVERDUE_SECS=$(( 72 * 3600 ))  # 이보다 오래 못 치웠으면 잡이 돌아도 청소
-MIN_FREE_GB=15                 # health.sh 의 root_disk bad 기준(lt_15)과 같은 값
 
 # 아이맥 actions-runner 경로 목록 (collect_running_jobs 와 동일)
 RUNNER_DIRS=(
@@ -161,129 +158,41 @@ except Exception:
 " 2>/dev/null || echo "0.0"
 }
 
-# ── Worker 로그로 본 실행 중 잡의 최소 시작 epoch (없으면 0) ──────────────────
-
-get_running_job_min_start() {
-    python3 - "${RUNNER_DIRS[@]}" <<'PYEOF' 2>/dev/null || echo 1
-import sys, re, os, time
-from datetime import datetime, timezone
-
-runner_dirs = sys.argv[1:]
-min_start = 0
-
-for runner_dir in runner_dirs:
-    diag = os.path.join(runner_dir, '_diag')
-    if not os.path.isdir(diag):
-        continue
-    logs = sorted(
-        [f for f in os.listdir(diag) if f.startswith('Worker_') and f.endswith('.log')],
-        reverse=True,
-    )
-    if not logs:
-        continue
-    latest = os.path.join(diag, logs[0])
-    try:
-        age = time.time() - os.path.getmtime(latest)
-        if age > 3600:
-            continue
-    except Exception:
-        continue
-    # Job completed. 가 있으면 완료된 잡
-    try:
-        log_size = os.path.getsize(latest)
-        with open(latest, 'rb') as f:
-            f.seek(max(0, log_size - 2048))
-            tail = f.read().decode('utf-8', errors='replace')
-        if 'Job completed.' in tail:
-            continue
-    except Exception:
-        continue
-    # 시작 시각 파싱
-    try:
-        with open(latest, 'r', errors='replace') as f:
-            head = f.read(300)
-        m = re.search(r'\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}Z)', head)
-        if m:
-            dt = datetime.strptime(m.group(1), '%Y-%m-%d %H:%M:%SZ').replace(tzinfo=timezone.utc)
-            epoch = int(dt.timestamp())
-        else:
-            epoch = int(os.path.getmtime(latest))
-        if min_start == 0 or epoch < min_start:
-            min_start = epoch
-    except Exception:
-        pass
-
-print(min_start)
-PYEOF
-}
-
-# ── 도는 잡이 있는가 ──────────────────────────────────────────────────────────
+# ── 도는 잡이 있는가 (0 = 있다) ───────────────────────────────────────────────
 # Runner.Worker 프로세스는 잡이 도는 동안에만 있다. Worker 로그는 보조 신호다
 # (로그만 보면 1시간 넘게 조용한 잡을 놓친다). 확인에 실패하면 "있다"로 본다.
-# JOB_MIN_START 도 갱신한다 (0 = 로그로는 시작 시각을 모름).
-
-JOB_MIN_START=0
 
 job_running() {
     local procs
-    JOB_MIN_START=$(get_running_job_min_start)
-    [[ "$JOB_MIN_START" -gt 0 ]] && return 0
     procs=$(ps -axo comm 2>/dev/null) || return 0
-    [[ "$procs" == *Runner.Worker* ]]
+    [[ -n "$procs" ]] || return 0
+    [[ "$procs" == *Runner.Worker* ]] && return 0
+    [[ "$(worker_logs_state)" != idle ]]
 }
 
-# ── 도는 잡이 쓰는 항목인가 (0 = 쓰는 중 · 남긴다) ────────────────────────────
-#   1. 시험 도구 캐시: 잡이 끝날 때 한 번만 쓰기도 해서 이름으로 지킨다
-#   2. 안쪽 어디든 잡 시작 뒤(최소 최근 24시간) 쓰거나 읽은 파일이 있다
-#   3. 열려 있는 파일이 있다
-# 확인에 실패하면 "쓰는 중"으로 본다.
+# 러너마다 최신 Worker 로그를 보고, 끝나지 않은 잡이 하나도 없을 때만 idle 을 출력한다.
+worker_logs_state() {
+    python3 - "${RUNNER_DIRS[@]}" <<'PYEOF' 2>/dev/null
+import os, sys, time
 
-in_use() {
-    local item="$1" since="$2" open_files
-
-    case "${item##*/}" in
-        jest_*|jest-*|ts-jest*|babel-*|node-compile-cache*|v8-compile-cache*|playwright*) return 0 ;;
-    esac
-
-    python3 - "$item" "$since" <<'PYEOF' 2>/dev/null
-import os, stat, sys
-
-root, since = sys.argv[1], int(sys.argv[2])
-
-def recent(path):
-    try:
-        st = os.lstat(path)
-    except FileNotFoundError:
-        return False
-    times = [st.st_mtime]
-    # 폴더의 atime 은 du · find 도 바꾸므로 파일만 본다
-    if stat.S_ISREG(st.st_mode):
-        times.append(st.st_atime)
-    return max(times) >= since
-
-def fail(err):
-    if not isinstance(err, FileNotFoundError):
-        raise err
-
-if recent(root):
-    sys.exit(0)
-for base, dirs, files in os.walk(root, onerror=fail):
-    for name in dirs + files:
-        if recent(os.path.join(base, name)):
-            sys.exit(0)
-sys.exit(3)
+for runner_dir in sys.argv[1:]:
+    diag = os.path.join(runner_dir, '_diag')
+    if not os.path.isdir(diag):
+        continue
+    logs = [f for f in os.listdir(diag) if f.startswith('Worker_') and f.endswith('.log')]
+    if not logs:
+        continue
+    latest = os.path.join(diag, max(logs))
+    if time.time() - os.path.getmtime(latest) > 3600:
+        continue
+    with open(latest, 'rb') as f:
+        f.seek(max(0, os.path.getsize(latest) - 2048))
+        tail = f.read()
+    if b'Job completed.' not in tail:
+        sys.exit('busy')
+print('idle')
 PYEOF
-    [[ $? -eq 3 ]] || return 0
-
-    # lsof 는 경고만 있어도 1 로 끝나므로 출력이 비었는지로 실패를 가린다
-    open_files=$(lsof -n -P -u "$(id -u)" -Fn 2>/dev/null)
-    [[ -n "$open_files" ]] || return 0
-    [[ "$open_files"$'\n' == *"n$item/"* || "$open_files"$'\n' == *"n$item"$'\n'* ]]
 }
-
-# ── 남은 자리 (GB · 모르면 빈 값) ─────────────────────────────────────────────
-
-free_gb() { df -Pk "$1" 2>/dev/null | awk 'NR==2 && $4 ~ /^[0-9]+$/ {print int($4/1024/1024)}'; }
 
 # ── 파일에 적힌 epoch (없거나 숫자가 아니면 0) ────────────────────────────────
 
@@ -323,6 +232,16 @@ except Exception:
 # ── 메인 ──────────────────────────────────────────────────────────────────────
 
 main() {
+    local now_epoch now_iso last_run
+    now_epoch=$(date +%s)
+    now_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+    # 청소 기록이 없으면 처음 시도한 시각을 적는다 → health.sh 가 여기서부터 72시간을 센다
+    last_run=$(read_epoch "$STAMP_FILE")
+    if [[ "$DRY_RUN" -eq 0 ]] && [[ "$last_run" -eq 0 ]] && [[ "$(read_epoch "$DEFER_FILE")" -eq 0 ]]; then
+        echo "$now_epoch" > "$DEFER_FILE"
+    fi
+
     local tmpdir_or_skip
     tmpdir_or_skip=$(resolve_tmpdir)
     if [[ $? -ne 0 ]]; then
@@ -334,39 +253,19 @@ main() {
     fi
     local tmpdir="$tmpdir_or_skip"
 
-    local now_epoch now_iso
-    now_epoch=$(date +%s)
-    now_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
     # 현재 TMPDIR 크기 (cleanup 전)
     local current_gb
     current_gb=$(measure_gb "$tmpdir")
 
     # 하루 1회 제한
-    local last_run
-    last_run=$(read_epoch "$STAMP_FILE")
     if [[ "$FORCE" -eq 0 ]] && [[ $(( now_epoch - last_run )) -lt 86400 ]]; then
         _log "오늘 이미 실행됨 (elapsed=$(( now_epoch - last_run ))s) — 건너뜀"
         print_skip "$current_gb" 0 already_ran_today
         return 0
     fi
 
-    # 잡이 돌아도 청소해야 하는가: 72시간 넘게 못 치웠거나 남은 자리 부족
-    # 청소 기록이 없으면 처음 미룬 시각부터 센다.
-    local must_clean="" waiting_since="$last_run" disk_free
-    [[ "$waiting_since" -gt 0 ]] || waiting_since=$(read_epoch "$DEFER_FILE")
-    disk_free=$(free_gb "$tmpdir")
-    if [[ "$waiting_since" -gt 0 ]] && [[ $(( now_epoch - waiting_since )) -gt "$OVERDUE_SECS" ]]; then
-        must_clean="72시간 넘게 못 치움"
-    elif [[ -n "$disk_free" ]] && [[ "$disk_free" -lt "$MIN_FREE_GB" ]]; then
-        must_clean="남은 자리 ${disk_free}GB"
-    fi
-
-    if job_running && [[ -z "$must_clean" ]]; then
+    if job_running; then
         _log "도는 잡 있음 — 이번 회차 미룸 (도장 안 찍음)"
-        if [[ "$DRY_RUN" -eq 0 ]] && [[ "$waiting_since" -eq 0 ]]; then
-            echo "$now_epoch" > "$DEFER_FILE"
-        fi
         print_skip "$current_gb" 0 job_running
         return 0
     fi
@@ -377,7 +276,7 @@ main() {
     before_gb="$current_gb"
 
     local cutoff_24h=$(( now_epoch - 86400 ))
-    _log "cutoff_24h=$cutoff_24h job_min_start=$JOB_MIN_START must_clean=${must_clean:-no}"
+    _log "cutoff_24h=$cutoff_24h"
 
     # 삭제 대상 수집: $TMPDIR 최상위 항목
     local deleted_count=0
@@ -414,25 +313,14 @@ except Exception:
 
     _log "삭제 대상: ${#targets[@]}개"
 
-    local interrupted=0 kept_count=0 since trash
+    local interrupted=0 trash
     if [[ "${#targets[@]}" -gt 0 ]]; then
         for item in "${targets[@]}"; do
             # 지우기 직전 재확인: 그 사이 시작한 잡을 놓치지 않는다
             if job_running; then
-                if [[ -z "$must_clean" ]]; then
-                    _log "청소 중 잡 시작 — 여기서 멈춤 (도장 안 찍음)"
-                    interrupted=1
-                    break
-                fi
-                since="$cutoff_24h"
-                if [[ "$JOB_MIN_START" -gt 0 ]] && [[ "$JOB_MIN_START" -lt "$since" ]]; then
-                    since="$JOB_MIN_START"
-                fi
-                if in_use "$item" "$since"; then
-                    _log "도는 잡이 쓰는 항목 — 남김: $item"
-                    (( kept_count++ )) || true
-                    continue
-                fi
+                _log "청소 중 잡 시작 — 여기서 멈춤 (도장 안 찍음)"
+                interrupted=1
+                break
             fi
 
             if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -458,9 +346,6 @@ except Exception:
     freed_gb=$(python3 -c "print(round(max(0.0, $before_gb - $after_gb), 2))" 2>/dev/null || echo "0.0")
 
     if [[ "$interrupted" -eq 1 ]]; then
-        if [[ "$DRY_RUN" -eq 0 ]] && [[ "$waiting_since" -eq 0 ]]; then
-            echo "$now_epoch" > "$DEFER_FILE"
-        fi
         print_skip "$after_gb" "$freed_gb" job_running
         return 0
     fi
@@ -473,7 +358,7 @@ except Exception:
             "$before_gb" "$after_gb" "$freed_gb" "$now_iso" "$deleted_count" > "$RESULT_CACHE"
     fi
 
-    _log "완료: before=${before_gb}GB after=${after_gb}GB freed=${freed_gb}GB deleted=${deleted_count}개 kept=${kept_count}개"
+    _log "완료: before=${before_gb}GB after=${after_gb}GB freed=${freed_gb}GB deleted=${deleted_count}개"
 
     printf '{"current_gb":%s,"freed_gb":%s,"cleanup_at":"%s","ran_this_tick":true,"before_gb":%s,"after_gb":%s,"deleted_count":%d}\n' \
         "$after_gb" "$freed_gb" "$now_iso" "$before_gb" "$after_gb" "$deleted_count"
