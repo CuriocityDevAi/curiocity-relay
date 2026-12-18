@@ -2,6 +2,7 @@
 // 를 같은 호스트 목록으로 막고 알린다. 맨 밑 바닥으로 net.Socket.prototype.connect 도 막는다(위 길을 거치지 않고
 // 소켓을 직접 여는 라이브러리 · 미리 만든 Agent 용). 막을 때는 DNS 조회도 하지 않는다(요청이 아예 나가지 않음).
 //
+// 못 막는 곳: new Worker(코드, { eval: true }) 안 · preload 없이 띄운 자식 프로세스 · dgram(UDP).
 // 범위(사실대로): 이 node 프로세스 안만 막는다. workerd(wrangler dev) 앱에는 걸리지 않는다 → guard.mjs workerdOutbound · hub verdict 참고.
 // 호스트 이름으로만 맞춘다. IP 를 바로 쓰거나 목록에 없는 다른 이름(별칭 · CNAME)으로 가면 걸리지 않는다.
 import http from 'node:http';

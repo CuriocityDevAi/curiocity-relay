@@ -5,9 +5,9 @@
 // 왜 MSW 가 아니라 HTTP 서버인가: 앱은 다른 프로세스(wrangler dev → workerd)로 돈다. MSW 는 같은 node 프로세스의
 // fetch 만 가로채므로 닿지 않는다. 앱이 읽는 "바깥 API 주소" 환경 변수를 이 서버로 돌리는 것이 유일하게 프로세스 · 런타임과 무관한 길.
 // 단 env 주소 바꾸기는 앱이 env 를 읽을 때만 지켜 준다. 앱이 주소를 코드에 박으면 guard 가 막는다 — node 앱만(preload) ·
-// workerd 는 Miniflare API 로 띄울 때만(workerdOutbound). 막는 장치가 하나도 안 붙으면 verdict 가 "막는 장치 없음" 빨강.
+// workerd 는 Miniflare API 로 띄울 때만(workerdOutbound). 설정 fake_runtimes 에 선언한 실행기마다 장치가 붙어야 verdict 초록(선언이 없으면 빨강).
 import http from 'node:http';
-import { readFakes, blockedHosts } from './config.mjs';
+import { readFakes, readRuntimes, blockedHosts } from './config.mjs';
 import { createWhatsappFake } from './whatsapp.mjs';
 import { createLlmFake } from './llm.mjs';
 import { workerdOutbound } from './guard.mjs';
@@ -43,9 +43,17 @@ function listen(server, host) {
   });
 }
 
+/** 붙은 장치 한 줄. 이름이 없으면 빈칸으로 두어 어떤 선언과도 맞지 않는다(모르는 장치를 초록으로 세지 않는다). */
+const guardEntry = (g) => ({
+  runtime: String(g?.runtime ?? ''), process: String(g?.process ?? ''), pid: Number.isInteger(g?.pid) ? g.pid : null,
+  ways: Array.isArray(g?.ways) ? g.ways.map(String) : [],
+});
+const showRuntime = (r) => `${r.runtime || '?'}(${r.process || '?'})`;
+
 /**
  * 가짜 통로를 띄운다.
- * @param opts.manifest  { fakes[], lanes[] } (manifest v3 모양) — 또는 opts.fakes · opts.lanes 따로
+ * @param opts.manifest  { fakes[], lanes[], fake_runtimes[] } (manifest v3 모양) — 또는 opts.fakes · opts.lanes · opts.fake_runtimes 따로
+ *                       fake_runtimes = 막아야 할 실행기 [{ runtime, process }] (config.mjs readRuntimes)
  * @param opts.now       () => 시각 글 (기본 steppingClock)
  * @param opts.nextId    (prefix) => id (기본 counterIds)
  * @param opts.handlers  serves → 만들기 (기본 DEFAULT_HANDLERS)
@@ -53,8 +61,10 @@ function listen(server, host) {
  * @returns { env, fakes{name→api}, log(), problems(), leaks(), close() }
  */
 export async function startFakes(opts = {}) {
-  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes };
-  const { fakes, problems: cfg } = readFakes(src.fakes || []);
+  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes, fake_runtimes: opts.fake_runtimes };
+  const { fakes, problems: fakeProblems } = readFakes(src.fakes || []);
+  const { runtimes, problems: runtimeProblems } = readRuntimes(src.fake_runtimes);
+  const cfg = [...fakeProblems, ...runtimeProblems];
   if (cfg.length) throw new Error(`가짜 설정이 틀렸다 — 띄우지 않음\n  ${cfg.join('\n  ')}`);
   const host = opts.host || '127.0.0.1';
   const now = opts.now || steppingClock();
@@ -123,8 +133,8 @@ export async function startFakes(opts = {}) {
       }
       if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/guard') {
         let g = {};
-        try { g = JSON.parse(text); } catch { /* 모양이 틀려도 붙은 것으로 센다 */ }
-        guards.push({ runtime: String(g.runtime ?? '?'), ways: Array.isArray(g.ways) ? g.ways.map(String) : [] });
+        try { g = JSON.parse(text); } catch { /* 이름 없는 장치로 남는다(선언과 맞지 않음) */ }
+        guards.push(guardEntry(g));
         res.writeHead(204); res.end(); return;
       }
       res.writeHead(404); res.end();
@@ -146,11 +156,11 @@ export async function startFakes(opts = {}) {
     hosts: blockedHosts(fakes),
     /** 앱 프로세스 밖(이 프로세스)에서 새는 길을 알릴 때 */
     reportLeak: (leak) => add(leaks, leakEntry(leak)),
-    /** 이 프로세스 안에서 막는 장치를 붙였을 때 알린다(예: installGuard). 붙은 장치가 0 이면 verdict 빨강. */
-    attachGuard: (g = {}) => { guards.push({ runtime: String(g.runtime ?? 'node'), ways: Array.isArray(g.ways) ? g.ways.map(String) : [] }); },
-    /** workerd 앱을 Miniflare API 로 띄울 때 `outboundService` 로 넘길 함수(붙은 장치로 센다). wrangler dev CLI 에는 넣을 곳이 없다. */
+    /** 이 프로세스 안에서 막는 장치를 붙였을 때 알린다(예: installGuard) · { runtime, process, ways } */
+    attachGuard: (g) => { guards.push(guardEntry(g)); },
+    /** workerd 앱을 Miniflare API 로 띄울 때 `outboundService` 로 넘길 함수(붙은 장치로 센다). opts.process = 선언한 워커 이름. wrangler dev CLI 에는 넣을 곳이 없다. */
     workerdOutbound(opts = {}) {
-      guards.push({ runtime: 'workerd', ways: ['workerd.outbound'] });
+      guards.push(guardEntry({ runtime: 'workerd', process: opts.process, ways: ['workerd.outbound'] }));
       return workerdOutbound({ hosts: blockedHosts(fakes), onLeak: (leak) => { add(leaks, leakEntry(leak)); }, forward: opts.forward });
     },
     guards: () => guards.map((g) => structuredClone(g)),
@@ -158,16 +168,20 @@ export async function startFakes(opts = {}) {
     problems: () => problems.map((e) => structuredClone(e)),
     leaks: () => leaks.map((e) => structuredClone(e)),
     /**
-     * 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있거나, 막을 호스트가 있는데 막는 장치가 하나도 안 붙었으면 red.
-     * (예: wrangler dev 로 돈 workerd 앱 — 앱이 주소를 코드에 박으면 막을 수 없으므로 모르고 지나가지 않게 빨강)
+     * 판정: 새는 길 · 정해진 답 없음 · 모르는 길이 하나라도 있거나, 막을 호스트가 있는데 선언한 실행기 중 장치가 안 붙은 것이 있으면(또는 선언이 없으면) red.
+     * 장치 개수는 판정에 쓰지 않는다. 예: wrangler dev 로 돈 workerd 앱은 CLI(node)에 장치가 몇 개 붙어도 workerd 가 비어 빨강.
      */
     verdict: () => {
-      const unguarded = blockedHosts(fakes).length > 0 && guards.length === 0;
+      const needed = blockedHosts(fakes).length > 0;
+      const missing = needed ? (runtimes || []).filter((r) => !guards.some((g) => g.runtime === r.runtime && g.process === r.process)) : [];
+      const undeclared = needed && !runtimes;
+      const unguarded = undeclared || missing.length > 0;
       const reasons = [];
       if (leaks.length) reasons.push(`새는 길 ${leaks.length}`);
       if (problems.length) reasons.push(`문제 ${problems.length}`);
-      if (unguarded) reasons.push('막는 장치 없음');
-      return { red: reasons.length > 0, leaks: leaks.length, problems: problems.length, guards: guards.length, unguarded, reasons };
+      if (undeclared) reasons.push('어느 실행기인지 모름(fake_runtimes 선언 없음)');
+      if (missing.length) reasons.push(`막는 장치 없음: ${missing.map(showRuntime).join(', ')} · 붙은 것: ${[...new Set(guards.map(showRuntime))].join(', ') || '없음'}`);
+      return { red: reasons.length > 0, leaks: leaks.length, problems: problems.length, unguarded, missing, reasons };
     },
     async close() {
       if (closed) return;

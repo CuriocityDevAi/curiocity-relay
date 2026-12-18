@@ -79,6 +79,41 @@ export function readFakes(input) {
   return { fakes, problems };
 }
 
+/** 막는 장치를 붙일 수 있는 실행기. */
+export const RUNTIMES = Object.freeze(['node', 'workerd']);
+/** workerd 를 띄우는 node 도구. 여기에 장치가 붙어도 앱(workerd)은 막히지 않으므로 node 앱으로 선언할 수 없다. */
+const WORKERD_LAUNCHER = /^(wrangler|miniflare|workerd)(\/|\.|$)/;
+
+/**
+ * manifest `fake_runtimes[]` → 막아야 할 실행기 목록. 칸 = { runtime: node|workerd, process: 이름 }.
+ *   node 의 process = 앱을 띄운 파일 이름(processName 참고) · workerd 의 process = workerdOutbound({ process }) 에 줄 워커 이름.
+ * 이름까지 받는 이유: 실행기만 보면 다른 node 프로세스(wrangler CLI 등)에 붙은 장치가 앱 것으로 세어진다.
+ * 선언이 아예 없으면 runtimes = null(hub verdict 가 빨강) · 모양이 틀리면 problems.
+ */
+export function readRuntimes(list) {
+  if (list == null || (Array.isArray(list) && !list.length)) return { runtimes: null, problems: [] };
+  if (!Array.isArray(list)) return { runtimes: null, problems: ['fake_runtimes: 배열이 아니다'] };
+  const problems = [];
+  const runtimes = [];
+  list.forEach((r, i) => {
+    const at = `fake_runtimes[${i}]`;
+    const name = typeof r?.process === 'string' ? r.process.trim() : '';
+    if (!RUNTIMES.includes(r?.runtime)) problems.push(`${at}: runtime(${JSON.stringify(r?.runtime)}) 를 모른다 · { runtime, process } 로 적는다 · 아는 것: ${RUNTIMES.join(', ')}`);
+    else if (!name || TODO.test(name)) problems.push(`${at}: process(${JSON.stringify(r.process)}) 이름이 없다`);
+    else if (r.runtime === 'node' && WORKERD_LAUNCHER.test(name)) problems.push(`${at}: ${name} 는 workerd 를 띄우는 도구다 — 앱이 도는 실행기(workerd)를 적는다`);
+    else if (runtimes.some((x) => x.runtime === r.runtime && x.process === name)) problems.push(`${at}: ${r.runtime}(${name}) 가 두 번 나온다`);
+    else runtimes.push({ runtime: r.runtime, process: name });
+  });
+  return { runtimes, problems };
+}
+
+/** node 프로세스 이름: 띄운 파일 이름. 설치된 도구면 묶음 이름부터(예: wrangler/bin/wrangler.js) — 앱의 같은 파일 이름과 섞이지 않게. */
+export function processName(file) {
+  const s = String(file || '').replace(/\\/g, '/');
+  const inPackage = s.split('/node_modules/');
+  return (inPackage.length > 1 ? inPackage.at(-1) : s.split('/').at(-1)) || '(이름 없음)';
+}
+
 /** 모든 가짜의 가로챌 호스트(새는 길 막기 목록). */
 export function blockedHosts(fakes) {
   return [...new Set(fakes.flatMap((f) => f.hosts))].sort();

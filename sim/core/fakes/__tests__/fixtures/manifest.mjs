@@ -23,4 +23,7 @@ export const fakes = [
     ] } },
 ];
 
-export const manifest = { lanes, fakes };
+// 시험 앱은 node 프로세스 하나(toy-app.mjs)
+export const fake_runtimes = [{ runtime: 'node', process: 'toy-app.mjs' }];
+
+export const manifest = { lanes, fakes, fake_runtimes };

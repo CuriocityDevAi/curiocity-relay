@@ -1,8 +1,10 @@
 // M3-1218-A · U10 · 다른 프로세스(node 앱)에 새는 길 막기를 거는 미리 읽기. `node --import <경로>/guard-preload.mjs app.mjs`
 // SIM_FAKES_BLOCK = 쉼표로 이은 호스트 · SIM_FAKES_LEAK_URL = 막힌 요청을 알릴 가짜 통로 주소(POST JSON)
-// SIM_FAKES_GUARD_URL = "막는 장치 붙음" 을 알릴 주소(hub verdict 가 장치 0 이면 빨강).
+// SIM_FAKES_GUARD_URL = "막는 장치 붙음" 을 알릴 주소. 실행기(node) · 프로세스 이름 · pid 를 담는다.
+// wrangler CLI 에 붙으면 node(wrangler/...) 로 알린다 — hub verdict 는 이것을 workerd 앱의 장치로 세지 않는다.
 // 막는 길: fetch · http.request/get · https.request/get · net.connect/createConnection · tls.connect · net.Socket.connect.
 // workerd 앱에는 걸리지 않는다(guard.mjs 머리 주석 참고).
+import { processName } from './config.mjs';
 import { installGuard } from './guard.mjs';
 import { installNodeGuard } from './guard-node.mjs';
 
@@ -16,5 +18,5 @@ if (hosts.length) {
   const onLeak = (leak) => (report ? post(report, leak).catch(() => {}) : undefined);
   installGuard({ hosts, onLeak });
   installNodeGuard({ hosts, onLeak });
-  if (checkIn) post(checkIn, { runtime: 'node', pid: process.pid, ways: ['fetch', 'http.request', 'http.get', 'https.request', 'https.get', 'net.connect', 'net.createConnection', 'tls.connect', 'net.Socket.connect'] }).catch(() => {});
+  if (checkIn) post(checkIn, { runtime: 'node', process: processName(process.argv[1]), pid: process.pid, ways: ['fetch', 'http.request', 'http.get', 'https.request', 'https.get', 'net.connect', 'net.createConnection', 'tls.connect', 'net.Socket.connect'] }).catch(() => {});
 }

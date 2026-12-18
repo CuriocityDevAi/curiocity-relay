@@ -2,7 +2,8 @@
 // 막는 범위(사실대로 · M3-1218-C):
 //   - node 앱: `node --import <이 폴더>/guard-preload.mjs` 로 fetch(여기) + http/https/net/tls(guard-node.mjs) 를 막는다.
 //   - workerd 앱: Miniflare API 로 띄우면 workerdOutbound() 를 outboundService 로 넘겨 막는다(실측 miniflare 3.20250718).
-//     `wrangler dev` CLI(3.114)는 나가는 요청 가로채기 옵션이 없어 막지 못한다 → 막는 장치가 하나도 안 붙으면 hub verdict 가 빨강.
+//     `wrangler dev` CLI(3.114)는 나가는 요청 가로채기 옵션이 없어 막지 못한다 → 설정 fake_runtimes 에
+//     선언한 workerd 에 장치가 안 붙었으므로 hub verdict 가 빨강(CLI 인 node 에 preload 가 붙어 있어도).
 //   - 모든 런타임: env 주소 바꾸기(hub)는 앱이 env 를 읽을 때만 지켜 준다.
 //   - 호스트 이름으로만 맞춘다(IP 직접 · 별칭은 못 잡음).
 import { matchesHost } from './config.mjs';

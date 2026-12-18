@@ -1,5 +1,5 @@
 // M3-1218-A · U10 · 가짜 통로 묶음 입구.
-export { readFakes, blockedHosts, hostOf, matchesHost, matchesHostName, FAKE_KINDS, INJECT_KINDS } from './config.mjs';
+export { readFakes, readRuntimes, processName, RUNTIMES, blockedHosts, hostOf, matchesHost, matchesHostName, FAKE_KINDS, INJECT_KINDS } from './config.mjs';
 export { guardFetch, installGuard, workerdOutbound, LeakBlocked } from './guard.mjs';
 export { installNodeGuard } from './guard-node.mjs';
 export { startFakes, steppingClock, counterIds, DEFAULT_HANDLERS } from './hub.mjs';

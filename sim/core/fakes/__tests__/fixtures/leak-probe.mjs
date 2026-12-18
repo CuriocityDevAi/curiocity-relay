@@ -2,6 +2,7 @@
 // node 의 길마다 한 번씩 나가 보고 결과를 JSON 한 줄로 찍는다. 막혔으면 LeakBlocked, 안 막혔으면 ENOTFOUND(DNS 까지 감).
 import http, { request as namedHttpRequest } from 'node:http';
 import https from 'node:https';
+import http2 from 'node:http2';
 import net from 'node:net';
 import tls, { connect as namedTlsConnect } from 'node:tls';
 import { createRequire } from 'node:module';
@@ -38,6 +39,25 @@ const ways = {
   'net.Socket.connect': () => outcome(new net.Socket().connect(443, HOST)),
   'agent.createConnection': () => { const r = http.request({ host: HOST, path: '/', createConnection: undefined, agent: new http.Agent() }); r.end(); return outcome(r); },
 };
+
+/** fetch 를 거치지 않고 node 안 undici 의 기본 dispatcher 를 바로 쓴다(npm undici 의 request · Pool 과 같은 소켓 길). */
+const undici = () => globalThis[Symbol.for('undici.globalDispatcher.2')] || globalThis[Symbol.for('undici.globalDispatcher.1')];
+// 막히면 오류 이름이 길마다 다르다(http2 = ERR_SOCKET_CLOSED · WebSocket = 'error' 이벤트). 막힘의 증거는 hub 기록이고, 여기서는 열렸는지만 본다.
+Object.assign(ways, {
+  http2: () => new Promise((resolve) => {
+    const s = http2.connect(`https://${HOST}`);
+    const r = s.request({ ':path': '/' });
+    r.on('response', () => { s.destroy(); resolve('connected'); });
+    r.on('error', () => {});
+    s.on('error', () => resolve('failed'));
+  }),
+  undici: async () => { try { await undici().request({ origin: `https://${HOST}`, path: '/', method: 'GET' }); return 'connected'; } catch (e) { return e?.name === 'LeakBlocked' ? 'LeakBlocked' : String(e?.code || e?.name); } },
+  WebSocket: () => new Promise((resolve) => {
+    const w = new WebSocket(`wss://${HOST}/`);
+    w.onopen = () => { w.close(); resolve('connected'); };
+    w.onerror = () => resolve('failed');
+  }),
+});
 
 const server = http.createServer((_q, s) => { s.end('ok'); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
