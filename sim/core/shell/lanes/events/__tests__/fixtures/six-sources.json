@@ -1,0 +1,39 @@
+{
+  "$comment": "M2-1218-A · 이벤트 레인 시험용 가짜 레인 + 이벤트(출처 종류 6개 · 모르는 종류 1 · 설정에 없는 출처 1). 이름은 일부러 업무 뜻 없는 말. 번호 · 토큰은 가짜 시험값. show 에 일부러 글 칸(memo · msg …)도 넣어 둘째 그물을 본다 · future 는 show 가 있어도 모르는 종류라 값 전부 가림.",
+  "lane": {
+    "id": "feed",
+    "kind": "events",
+    "label": "뒤에서 일어난 일",
+    "events": {
+      "sources": [
+        { "name": "cb-in", "kind": "webhook_in", "callback": "fake-callback", "show": ["body.status", "body.memo", "body.line"] },
+        { "name": "call-out", "kind": "webhook_out", "match": "example.invalid", "show": ["body.msg", "body.to", "body.sent_at"] },
+        { "name": "jobs", "kind": "queue", "match": "thing.queued.v1", "show": [] },
+        { "name": "out", "kind": "outbox", "match": "thing.created.v1", "show": [{ "path": "body.id", "kind": "id" }, "body.amount", { "path": "body.order_no", "kind": "id" }] },
+        { "name": "tick", "kind": "clock", "show": [] },
+        { "name": "proxy", "kind": "http_log", "show": ["body.note", "body.raw_headers[][]", "body.headers.X-Auth"] },
+        { "name": "future", "kind": "carrier_pigeon", "show": ["summary"] }
+      ],
+      "row": {
+        "columns": [
+          { "key": "at", "label": "시각" },
+          { "key": "name", "label": "이벤트" },
+          { "key": "ref", "label": "번호", "kind": "id" },
+          { "key": "summary", "label": "요약" }
+        ],
+        "time": "sim_clock"
+      }
+    },
+    "snapshot": { "format": "png+json", "last_n": 5, "mask": ["note"] }
+  },
+  "events": [
+    { "at": "2026-12-18T01:00:03Z", "wall_at": "2026-12-18T09:00:00Z", "step": 2, "source": "out", "name": "thing.created.v1", "ref": "T-1", "summary": "만들어짐", "body": { "id": "T-1", "contact": { "phone": "+620000000001", "address": "가짜 주소 1" } } },
+    { "at": "2026-12-18T01:00:00Z", "wall_at": "2026-12-18T09:00:05Z", "step": 1, "source": "cb-in", "name": "callback", "summary": "콜백 받음", "body": { "status": "ok", "token": "fake-token-abc", "headers": { "authorization": "Bearer fake-xyz" } } },
+    { "at": "2026-12-18T01:00:00Z", "step": 1, "source": "call-out", "name": "send", "summary": "밖으로 보냄", "body": { "to": "+62 0000 0000 02", "text": "안녕" } },
+    { "at": "2026-12-18T01:00:05Z", "step": 2, "source": "jobs", "name": "thing.queued.v1", "ref": "T-1", "summary": "줄 섬" },
+    { "at": "2026-12-18T01:05:00Z", "step": 3, "source": "tick", "name": "advance", "summary": "+5분" },
+    { "at": "2026-12-18T01:05:01Z", "step": 3, "source": "proxy", "name": "GET /x", "summary": "200", "body": { "note": "가릴 메모" } },
+    { "at": "2026-12-18T01:05:02Z", "step": 3, "source": "future", "name": "coo", "summary": "모르는 종류" },
+    { "at": "2026-12-18T01:05:03Z", "step": 3, "source": "ghost", "name": "boo", "summary": "설정에 없는 출처" }
+  ]
+}

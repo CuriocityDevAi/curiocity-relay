@@ -27,11 +27,14 @@
         "id": "hooks", "kind": "events", "label": "결제 · 주문 이벤트", "optional": true,
         "events": {
           "sources": [
-            { "name": "payment-callback", "kind": "webhook_in", "backend": "commerce", "callback": "midtrans-payment" },
-            { "name": "order-placed", "kind": "outbox", "backend": "commerce", "match": "commerce.order.placed.v1" },
-            { "name": "order-attributed", "kind": "outbox", "backend": "commerce", "match": "order.attributed_to_dialog.v1" }
+            { "name": "payment-callback", "kind": "webhook_in", "backend": "commerce", "callback": "midtrans-payment",
+              "show": [{ "path": "body.order_id", "kind": "id" }, "body.transaction_status", "body.payment_type", "body.gross_amount", "body.currency"] },
+            { "name": "order-placed", "kind": "outbox", "backend": "commerce", "match": "commerce.order.placed.v1",
+              "show": [{ "path": "body.order_id", "kind": "id" }, "body.total.amount", "body.total.currency", "body.line_items[].sku", "body.line_items[].quantity", "body.pickup_at"] },
+            { "name": "order-attributed", "kind": "outbox", "backend": "commerce", "match": "order.attributed_to_dialog.v1",
+              "show": [{ "path": "body.order_id", "kind": "id" }, "body.attributed_at"] }
           ],
-          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "source", "label": "출처" }, { "key": "name", "label": "이벤트" }, { "key": "summary", "label": "요약" }], "time": "sim_clock" }
+          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "source", "label": "출처" }, { "key": "name", "label": "이벤트" }, { "key": "summary", "label": "요약", "parts": ["body.order_id", "body.transaction_status", "body.payment_type", "body.gross_amount", "body.currency", "body.total.amount", "body.total.currency"] }], "time": "sim_clock" }
         }
       }
     ],

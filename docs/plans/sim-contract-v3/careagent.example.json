@@ -29,13 +29,18 @@
         "id": "hooks", "kind": "events", "label": "웹훅 · 링크 · 귀속 이벤트",
         "events": {
           "sources": [
-            { "name": "wa-in", "kind": "webhook_in", "backend": "agent", "callback": "wa-webhook" },
-            { "name": "wa-out", "kind": "webhook_out", "match": "graph.facebook.com" },
-            { "name": "link-issued", "kind": "outbox", "backend": "agent", "match": "link.issued.v1" },
-            { "name": "order-attributed", "kind": "queue", "backend": "agent", "match": "order.attributed_to_dialog.v1" },
-            { "name": "pickup-notice", "kind": "webhook_out", "match": "TODO(Kyu) — 픽업 완료 알림이 CareAgent 로 오는 길" }
+            { "name": "wa-in", "kind": "webhook_in", "backend": "agent", "callback": "wa-webhook",
+              "show": ["body.entry[].changes[].value.messages[].type"] },
+            { "name": "wa-out", "kind": "webhook_out", "match": "graph.facebook.com",
+              "show": ["body.type", "body.template.name"] },
+            { "name": "link-issued", "kind": "outbox", "backend": "agent", "match": "link.issued.v1",
+              "show": ["body.dialog_id", "body.purpose", "body.expires_at"] },
+            { "name": "order-attributed", "kind": "queue", "backend": "agent", "match": "order.attributed_to_dialog.v1",
+              "show": ["body.dialog_id", { "path": "body.order_id", "kind": "id" }, "body.attributed_at"] },
+            { "name": "pickup-notice", "kind": "webhook_out", "match": "TODO(Kyu) — 픽업 완료 알림이 CareAgent 로 오는 길",
+              "show": [{ "path": "body.order_id", "kind": "id" }, "body.status"] }
           ],
-          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이벤트" }, { "key": "dialog_id", "label": "대화" }, { "key": "summary", "label": "요약" }], "time": "sim_clock" }
+          "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이벤트" }, { "key": "dialog_id", "label": "대화" }, { "key": "summary", "label": "요약", "parts": ["body.entry[].changes[].value.messages[].type", "body.type", "body.template.name", "body.purpose", "body.order_id", "body.status"] }], "time": "sim_clock" }
         },
         "snapshot": { "format": "png+json", "last_n": 12 }
       }
