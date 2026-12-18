@@ -17,7 +17,17 @@
 .bubble-popover.dragging .bp-handle { cursor:grabbing; }
 .bubble-popover .bp-grip { color:var(--flow-sub); font-size:14px; letter-spacing:1px; }
 /* 좁아진 폭에서 줄이 넘치지 않게 — 줄바꿈으로 받는다(가로 스크롤 0). */
-.bubble-popover .bp-target, .bubble-popover .bp-row { flex-wrap:wrap; }
+.bubble-popover .bp-row { flex-wrap:wrap; }
+/* M0-1218-B: 폭을 줄인 만큼 길어지지 않게 높이도 줄인다 — 창이 앱 화면 위쪽(머리줄 · 타임라인 자리)에 들어가야 손님 화면을 안 가린다. 글칸은 끌어서 늘릴 수 있다. */
+.bubble-panel.bubble-popover:not(.folded) { padding:8px 12px; gap:4px; }
+.bubble-panel.bubble-popover .bp-title { font-size:14px; margin:-8px -12px 0; padding:6px 12px 2px; }
+.bubble-popover .bp-target { align-items:flex-start; }
+.bubble-popover .bp-sub { font-size:11.5px; line-height:1.4; }
+.bubble-popover .bp-kinds { gap:5px; }
+.bubble-panel.bubble-popover .bp-kind { padding:3px 4px; font-size:12px; line-height:1.3; }
+.bubble-panel.bubble-popover textarea { min-height:46px; height:46px; padding:5px 8px; font-size:13px; line-height:1.35; }
+.bubble-panel.bubble-popover textarea.bp-expected { min-height:32px; height:32px; }
+.bubble-panel.bubble-popover .bp-save, .bubble-panel.bubble-popover .bp-cancel { height:28px; }
 .bubble-popover .bp-target > .bp-sub { min-width:0; overflow-wrap:anywhere; }
 .bubble-popover .bp-kinds { flex-wrap:wrap; }
 .bubble-popover .bp-kind { min-width:0; overflow-wrap:anywhere; }
