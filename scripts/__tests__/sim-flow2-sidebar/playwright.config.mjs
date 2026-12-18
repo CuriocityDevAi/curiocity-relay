@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   globalSetup: '../own-stack.mjs', // 따로 안 주면 새 DB · 빈 채널로 한 벌 띄운다
-  testMatch: /stage2-sidebar\.e2e\.spec\.mjs/,
+  testMatch: /stage2-sidebar(-reorg)?\.e2e\.spec\.mjs/,
   timeout: 120_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,

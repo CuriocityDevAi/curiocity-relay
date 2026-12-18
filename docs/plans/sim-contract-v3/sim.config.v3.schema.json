@@ -9,6 +9,7 @@
   "properties": {
     "contract": { "const": "sim-config/3" },
     "$comment": { "type": "string" },
+    "channel": { "type": "object", "description": "채널 자리 설정(M0-1217-PB U1 · 예 legacy_flat). 지금 config 칸 그대로." },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "manifest.id 와 같아야 함(check.mjs 가 확인)." },
     "title": { "type": "string" },
     "brand_title": { "type": "string" },

@@ -1,0 +1,83 @@
+{
+  "contract": "sim-adapter/3",
+  "kind": "adapter",
+  "id": "sample-toy",
+  "title": "전구 켜기/끄기 (견본 앱)",
+  "lanes": [
+    {
+      "id": "ca",
+      "kind": "web",
+      "label": "전구 조작",
+      "backend": "app",
+      "web": {
+        "url": "http://127.0.0.1:8099/bulb-ctrl.html",
+        "viewport": {
+          "w": 480,
+          "h": 400
+        },
+        "bridge": {
+          "mode": "external",
+          "testid_attr": "data-testid"
+        }
+      }
+    },
+    {
+      "id": "la",
+      "kind": "web",
+      "label": "전구 상태 표시",
+      "backend": "app",
+      "web": {
+        "url": "http://127.0.0.1:8099/bulb-log.html",
+        "viewport": {
+          "w": 480,
+          "h": 400
+        },
+        "bridge": {
+          "mode": "external",
+          "testid_attr": "data-testid"
+        }
+      }
+    }
+  ],
+  "backends": [
+    {
+      "name": "app",
+      "host_env": "SIM_BACKEND_APP_HOST",
+      "host_default": "127.0.0.1",
+      "port_env": "SIM_BACKEND_APP_PORT",
+      "port_default": 8099,
+      "health": {
+        "path": "/bulb/state"
+      },
+      "proxy_prefixes": [],
+      "replay_ports": [
+        8199,
+        8198,
+        8197,
+        8196
+      ]
+    }
+  ],
+  "boot": {
+    "steps": [
+      {
+        "name": "app",
+        "backend": "app",
+        "cmd": "node ${repo}/examples/sim-sample-bulb/server.mjs",
+        "ready_signal": "READY ${port}",
+        "ready_timeout_sec": 20,
+        "env": {
+          "SIM_CLOCK_MODE": "tick",
+          "PORT": "${port}"
+        }
+      }
+    ]
+  },
+  "flows": [
+    {
+      "path": "flow/bulb.yaml"
+    }
+  ],
+  "external_callbacks": [],
+  "$comment": "M0-1217-AA (U3): v3 실행 선언 · docs/plans/sim-contract-v3/check.mjs convertV2() 로 manifest.yaml + sim.config.json 에서 옮김. 기동은 env 칸으로(셸 없이 띄움)."
+}

@@ -5,14 +5,18 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 // 셸 스크립트는 모듈이 아니라 전역 함수 — 실제 파일을 그대로 올려 검사한다 (브라우저 것은 빈 흉내).
-function load({ stored = null, width = 1440 } = {}) {
+function load({ stored = null, width = 1440, withIntake = false } = {}) {
   const parts = [];
   const ctx = vm.createContext({
     window: { innerWidth: width, localStorage: { getItem: () => stored, setItem: () => {} } },
     document: { addEventListener: () => {} },
     registerPart: (p) => parts.push(p),
+    h: (tag, attrs, kids) => ({ tag, attrs: attrs ?? {}, kids }),
   });
-  vm.runInContext(fs.readFileSync(new URL('../sidebar.js', import.meta.url), 'utf8') + '\n;globalThis.__t = { sbOpen, SIDEBAR_SECTIONS, sidebarSection, framesFit };', ctx);
+  const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  vm.runInContext(src('sidebar.js') + (withIntake ? '\n' + src('intake.js') : '')
+    + '\n;globalThis.__t = { sbOpen, SIDEBAR_SECTIONS, SIDEBAR_ORDER, sidebarSection, sidebarOrdered, sidebarFoldedOf, framesFit, '
+    + (withIntake ? 'sbActiveRows, intakeTrack, intakeStore, setSent: (items, intake) => { sbSent = { loading: false, items }; sbIntake = { items: intake, acked: [], watch: null }; } ' : '') + '};', ctx);
   return { ctx, t: ctx.__t, parts };
 }
 
@@ -35,10 +39,18 @@ describe('사이드바 처음 열림', () => {
 });
 
 describe('칸 등록 sidebarSection', () => {
-  it('기본 칸 4개 = 경로 목록 · 보낸 말풍선 · 제안 · 접수 상태 (뒤 둘은 빈 자리)', () => {
+  it('기본 칸 = 제안 · 진행 중 · 경로 목록 (+ 맨 아래 접수 상태 줄 · 칸 아님) — M1-1217-AD', () => {
     const { t } = load();
-    assert.deepEqual([...t.SIDEBAR_SECTIONS.map((s) => s.id)], ['paths', 'sent', 'proposals', 'intake']);
+    assert.deepEqual([...t.SIDEBAR_SECTIONS.map((s) => s.id)], ['proposals', 'active', 'paths', 'intake']);
+    assert.deepEqual([...t.sidebarOrdered().map((s) => s.id)], ['proposals', 'active', 'paths']);
     assert.equal(t.SIDEBAR_SECTIONS.find((s) => s.id === 'intake').render, null);
+  });
+  it('순서는 SIDEBAR_ORDER 한 곳 — 늦게 등록해도 그 자리 · 모르는 id 는 등록 차례로 뒤에', () => {
+    const { t } = load();
+    const fn = () => null;
+    t.sidebarSection('extra', fn, '더 있음');
+    t.sidebarSection('proposals', fn, '제안');
+    assert.deepEqual([...t.sidebarOrdered().map((s) => s.id)], ['proposals', 'active', 'paths', 'extra']);
   });
   it('같은 id 면 그 칸을 채우고 · 새 id 면 맨 아래에 더한다', () => {
     const { t } = load();
@@ -54,6 +66,45 @@ describe('칸 등록 sidebarSection', () => {
     const { parts } = load();
     assert.equal(parts.length, 1);
     assert.equal(typeof parts[0].refresh, 'function');
+  });
+});
+
+describe('칸 접기 기억 (M1-1217-AD)', () => {
+  const { t } = load();
+  it('기억이 있으면 기억대로 · 없으면 경로 목록만 접힘', () => {
+    assert.equal(t.sidebarFoldedOf('paths', null), true);
+    assert.equal(t.sidebarFoldedOf('proposals', null), false);
+    assert.equal(t.sidebarFoldedOf('active', null), false);
+    assert.equal(t.sidebarFoldedOf('paths', '0'), false);
+    assert.equal(t.sidebarFoldedOf('proposals', '1'), true);
+  });
+});
+
+describe('진행 중 칸 줄 (M1-1217-AD)', () => {
+  const NOW = Date.parse('2026-12-17T10:00:00Z');
+  it('답이 온(answered) 것은 빠지고 · 나머지는 사다리 문구 그대로 · 최신순', () => {
+    const { t } = load({ withIntake: true });
+    t.setSent([
+      { id: 'BB-a', at: '2026-12-17T09:58:00Z', text: '가', step_id: 2 },
+      { id: 'BB-b', at: '2026-12-17T09:50:00Z', text: '나' },
+      { id: 'BB-c', at: '2026-12-17T09:40:00Z', text: '다' },
+    ], { 'BB-b': { state: 'answered' }, 'BB-c': { state: 'blocked', task: 'M1-X' } });
+    const rows = t.sbActiveRows(NOW);
+    assert.deepEqual(JSON.parse(JSON.stringify(rows.map((r) => [r.id, r.lab.state]))), [['BB-a', 'waiting'], ['BB-c', 'blocked']]);
+    assert.equal(rows[1].lab.text, '막힘 · M1-X — 리포트 보기');
+    assert.equal(rows[0].step, 2);
+  });
+  it('answered 만 있으면 줄 0개 (칸 숨김)', () => {
+    const { t } = load({ withIntake: true });
+    t.setSent([{ id: 'BB-b', at: '2026-12-17T09:50:00Z', text: '나' }], { 'BB-b': { state: 'answered' } });
+    assert.equal(t.sbActiveRows(NOW).length, 0);
+  });
+  it('이 화면에서 보낸 것은 저장소 목록 전에도 · intakeLabelOf 로 · 같은 번호는 한 줄', () => {
+    const { t } = load({ withIntake: true });
+    t.intakeTrack(['s1'], { s1: 'BB-a' }, '2026-12-17T09:59:00Z', { s1: '보냄' });
+    t.setSent([{ id: 'BB-a', at: '2026-12-17T09:59:00Z', text: '보냄' }], {});
+    const rows = t.sbActiveRows(NOW);
+    assert.deepEqual(JSON.parse(JSON.stringify(rows.map((r) => [r.id, r.lab.state, r.text]))), [['BB-a', 'waiting', '보냄']]);
   });
 });
 
