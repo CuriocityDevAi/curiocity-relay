@@ -91,7 +91,7 @@ export function runsFile(p, file, root) {
       if (w.startsWith('-')) break;
       if (!p.cwd && !path.isAbsolute(w)) { looksLike ||= path.basename(w).replace(/\.[^.]+$/, '') === stem; continue; }
       const real = realScript(w, p.cwd || '/');
-      if (real === file) return 'yes';
+      if (real === file || path.resolve(p.cwd || '/', w) === file) return 'yes'; // 뒤쪽 = 뜬 뒤 파일이 지워진 경우
       if (real) resolved = true;
       else if (j === i + 1 && path.basename(w).replace(/\.[^.]+$/, '') === stem) looksLike = true; // 뜬 뒤 폴더를 옮겼거나 파일이 지워짐
     }
@@ -102,12 +102,32 @@ export function runsFile(p, file, root) {
   return !p.cwd || inside(p.cwd, root) ? 'unknown' : 'no';
 }
 
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * 목록을 읽어 판정한다. 막 뜨거나 끝나는 중인 프로세스는 잠깐 안 읽히므로, "모름" 이 있으면 다시 읽어
+ * 같은 pid 가 잇달아 모름일 때만 모름으로 둔다(계속 새 모름이 나오면 마지막 것을 그대로 둔다 = 빨강).
+ * 장치 없이 떠 있는 것은 늘 마지막 목록으로 본다.
+ */
+export function judgeRuntimes({ read = listProcesses, tries = 5, waitMs = 100, ...rest }) {
+  let before = new Set();
+  for (let n = 1; ; n++) {
+    const out = unguardedRuntimes({ ...rest, list: read() });
+    const unread = out.filter((m) => m.unread);
+    if (!unread.length) return out;
+    const fresh = unread.some((m) => m.pids.some((pid) => !before.has(pid)));
+    if (!fresh || n >= tries) return out;
+    before = new Set(unread.flatMap((m) => m.pids));
+    nap(waitMs);
+  }
+}
+
 /**
  * 선언한 프로그램마다 지금 떠 있는 프로세스 전부에 장치가 붙었는지.
  * @param runtimes [{ runtime, process(선언한 글), file(실제 경로) }]
  * @param guards   [{ runtime, process(실제 경로), pid, at(알림 받은 때 ms) }]
  * @param list     listProcesses() 결과 · null = 모름
- * @returns 안 막힌 것 [{ runtime, process, why, pids }]
+ * @returns 안 막힌 것 [{ runtime, process, why, pids, unread? }]
  */
 export function unguardedRuntimes({ runtimes, guards, list, root }) {
   if (!Array.isArray(list)) return runtimes.map((r) => ({ runtime: r.runtime, process: r.process, why: '모름: 떠 있는 프로세스 목록을 읽지 못했다', pids: [] }));
@@ -117,10 +137,10 @@ export function unguardedRuntimes({ runtimes, guards, list, root }) {
   const out = [];
   for (const r of runtimes) {
     const mine = new Set(live.filter((g) => g.runtime === r.runtime && g.process === r.file).map((g) => g.pid));
-    const add = (why, pids = []) => out.push({ runtime: r.runtime, process: r.process, why, pids });
+    const add = (why, pids = [], more = {}) => out.push({ runtime: r.runtime, process: r.process, why, pids, ...more });
     const { bare, unknown, covered } = r.runtime === 'workerd' ? workerdState(list, byPid, live, mine, root) : nodeState(list, live, mine, r.file, root);
     if (bare.length) add('장치 없이 떠 있다', bare);
-    if (unknown.length) add('모름: 무엇을 돌리는지 읽지 못한 프로세스가 있다', unknown);
+    if (unknown.length) add('모름: 무엇을 돌리는지 읽지 못한 프로세스가 있다', unknown, { unread: true });
     if (!bare.length && !unknown.length && !covered) add('장치가 붙어 떠 있는 프로세스가 없다');
   }
   return out;

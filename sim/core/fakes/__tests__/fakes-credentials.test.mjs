@@ -44,11 +44,11 @@ test('앱 환경 변수: 가짜 값으로 덮고 · 다른 이름으로 남은 �
     assert.deepEqual([env.TOY_WA_TOKEN, env.TOY_WA_PHONE_ID, env.PATH], [TOKEN.value, PHONE.value, '/bin']);
     await refuses(() => hub.envFor({ OLD_TOKEN: REALISH }), /OLD_TOKEN: 진짜 접근 토큰처럼/);
     // envFor 를 안 쓰고 띄워도 미리 읽기가 앱 코드 전에 끝낸다
-    const boot = (over) => spawnSync(process.execPath, ['--import', PRELOAD, '-e', 'console.log("APP RAN")'], { env: { PATH: process.env.PATH, ...hub.env, SIM_FAKES_GUARD_URL: '', ...over }, encoding: 'utf8', timeout: 20000 });
+    const boot = (extra) => spawnSync(process.execPath, ['--import', PRELOAD, '-e', 'console.log("APP RAN")'], { env: { PATH: process.env.PATH, ...hub.env, SIM_FAKES_GUARD_URL: '', ...extra }, encoding: 'utf8', timeout: 20000 });
     assert.match(boot({}).stdout, /APP RAN/);
-    for (const over of [{ TOY_WA_TOKEN: REALISH }, { TOY_WA_TOKEN: '' }, { TOY_WA_PHONE_ID: '106540352242922' }, { OLD_TOKEN: REALISH }]) {
-      const r = boot(over);
-      assert.deepEqual([r.status, r.stdout], [78, ''], Object.keys(over)[0]);
+    for (const extra of [{ TOY_WA_TOKEN: REALISH }, { TOY_WA_TOKEN: '' }, { TOY_WA_PHONE_ID: '106540352242922' }, { OLD_TOKEN: REALISH }]) {
+      const r = boot(extra);
+      assert.deepEqual([r.status, r.stdout], [78, ''], Object.keys(extra)[0]);
       assert.match(r.stderr, /띄우지 않음/);
       assert.ok(!r.stderr.includes(REALISH), '값이 글에 샜다');
     }

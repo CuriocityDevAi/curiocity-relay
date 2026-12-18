@@ -12,7 +12,7 @@ import { readFakes, readRuntimes, blockedHosts } from './config.mjs';
 import { createWhatsappFake } from './whatsapp.mjs';
 import { createLlmFake } from './llm.mjs';
 import { workerdOutbound } from './guard.mjs';
-import { listProcesses, realScript, unguardedRuntimes } from './processes.mjs';
+import { judgeRuntimes, realScript } from './processes.mjs';
 import { envFileProblems, envProblems, packNeeded } from './credentials.mjs';
 
 /** serves 값 → 가짜 만들기. 새 가짜 종류는 여기 한 줄 + 파일 하나. */
@@ -199,7 +199,7 @@ export async function startFakes(opts = {}) {
      */
     verdict: () => {
       const needed = blockedHosts(fakes).length > 0;
-      const missing = needed && runtimes ? unguardedRuntimes({ runtimes, guards, list: (opts.listProcesses || listProcesses)(), root }) : [];
+      const missing = needed && runtimes ? judgeRuntimes({ runtimes, guards, root, read: opts.listProcesses }) : [];
       const undeclared = needed && !runtimes;
       const unguarded = undeclared || missing.length > 0;
       const reasons = [];

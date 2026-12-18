@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakes } from '../hub.mjs';
-import { etimeSec, listProcesses, realScript, unguardedRuntimes } from '../processes.mjs';
+import { etimeSec, listProcesses, judgeRuntimes, realScript, unguardedRuntimes } from '../processes.mjs';
 import { manifest } from './fixtures/manifest.mjs';
 
 const PRELOAD = fileURLToPath(new URL('../guard-preload.mjs', import.meta.url));
@@ -178,6 +178,19 @@ test('workerd: 장치를 만든 프로세스가 바로 띄운 것만 막힌 것 
   // 알림을 낸 프로세스가 끝나고 같은 pid 를 나중에 뜬 프로세스가 물려받음
   assert.deepEqual(why([N], [{ ...g(N, 70), at: 1000 }], [me, { ...app, startedAt: 60000, argText: 'node /none/x.mjs' }]), [[N.process, '모름', [70]]]);
   assert.deepEqual(why([N], [g(N, 70)], [me, app, proc(71, 1, '/bin/node', 'npm run dev')]), [], 'npm 은 앱이 아니다');
+});
+
+test('막 끝나는 중이라 잠깐 안 읽힌 프로세스는 다시 읽어 가린다 · 계속 안 읽히면 모름', () => {
+  const N = { runtime: 'node', process: 'app/server.mjs', file: '/r/app/server.mjs' };
+  const p = (pid, argText, cwd = '/r') => ({ pid, ppid: 1, startedAt: 0, exe: '/bin/node', cwd, args: null, argText });
+  const app = p(70, 'node app/server.mjs');
+  const gone = p(71, '(node)', null);
+  const judge = (...lists) => { let n = 0; const out = judgeRuntimes({ runtimes: [N], guards: [{ runtime: 'node', process: N.file, pid: 70, at: 1 }], root: '/r', waitMs: 1, read: () => lists[Math.min(n++, lists.length - 1)] }); return [out.map((m) => [m.why.split(':')[0], m.pids]), n]; };
+  assert.deepEqual(judge([app, gone], [app]), [[], 2]);
+  assert.deepEqual(judge([app, gone]), [[['모름', [71]]], 2]);
+  assert.deepEqual(judge([app, gone], [app, p(72, 'node app/server.mjs')]), [[['장치 없이 떠 있다', [72]]], 2]);
+  let pid = 100;
+  assert.equal(judgeRuntimes({ runtimes: [N], guards: [], root: '/r', waitMs: 1, read: () => [p(pid++, '(node)', null)] })[0].unread, true);
 });
 
 test('목록 읽기: 나 자신이 실제 실행 파일 · 자리와 함께 보인다 · etime', () => {
