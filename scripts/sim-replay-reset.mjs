@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const file = process.argv[2];
 const boot = JSON.parse(fs.readFileSync(file, 'utf8'));
 if (!boot.admin.email.endsWith('@sim.local') || boot.data_source.mode !== 'fallback_seed') throw new Error('시험용 시드 DB 가 아님');
-const { test_customer: guest } = JSON.parse(fs.readFileSync(new URL('../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8')).replay;
+const { test_customer: guest } = JSON.parse(fs.readFileSync(new URL('../sim/apps/meros-pos-cd/sim.config.json', import.meta.url), 'utf8')).replay.fixtures; // M2-1218-B (U4) · 옛 replay.test_customer
 
 async function call(method, path, body, auth = true) {
   const r = await fetch(`http://127.0.0.1:${boot.port}${path}`, {
