@@ -63,6 +63,7 @@ TOWER 의 "지금 내가 할 일"(kyu_todo)과 "Kyu 가 풀 것"(held 중 `wait_
 - TOWER 는 `health.ok=false` 면 경고 줄을 띄우면 된다(이번 일감에서 TOWER 쪽은 안 고침).
   - **12-18 TOWER 통합(판 1218-A)**: Kyu 할 일 = `kyu_todo` 한 칸(held 의 `wait_kind=kyu` 는 TOWER 가 안 그림 · 오케스트레이터 칸엔 "Kyu 할 일 N개 → 위 칸" 한 줄만) · 지금 가능 / 대기(기다리는 것 · 누가 풀지) 가지 표기 · 체크 = TOWER db `kyu_done/<K-id>`(done · comment · seen) · `health.ok=false` 면 빨간 경고 줄. 오케 틱이 `kyu_done` 을 읽어 done 인 K-id 를 plan.json 에서 닫는다(handoff 0절).
   - **12-18 TOWER 1218-B(Kyu 06:43 JST)**: 맨 위 칸 = 오케스트레이터 집계(열린 일 = 내가 할 일 · 내 차례 전 · 앞 일감 · 오케 · 날짜) → 누르면 분류별 집계 → 분류 누르면 목록 → 상세(체크 · 말 남기기는 1218-A 그대로 · db `kyu_done` 같은 자리). 맨 위 칸 아래 "내가 할 일 N개 바로 보기" 지름길. 되돌아오면 스크롤 · 펼침 유지.
+  - **12-19 TOWER 1219-A(Kyu 07:00 JST "응 장소별로 묶어줘.")**: `kyu_todo[].place` = `laptop`(노트북만) · `ipad2`(POS + 손님 화면 iPad) · `ipad1`(POS iPad 1대) · `machine`(Air · iMac 앞). 새 할 일을 적을 때 **꼭 넣는다** — 없으면 TOWER 가 "자리 미정"으로 묶는다. 여러 자리가 필요한 일은 지금 할 단계의 자리.
 
 ## 검사기 (`scripts/ledger-check.mjs` · CI `ledger-check`)
 

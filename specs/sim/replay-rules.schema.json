@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curiocity.dev/specs/sim/replay-rules.schema.json",
+  "title": "설계심 재생 규칙 선언 (sim.config.json replay 의 일부 · U4)",
+  "description": "M2-1218-B (U4) · 승인한 길을 다시 걸을 때 앱마다 다른 규칙 — 사적 입력 칸을 무엇으로 채울지(fill) · 목록에서 시험 대상 줄 고르기(pickers) · 시드에 심은 시험 대상(fixtures) · 상태 판별(states) · 시작 때 비어 있어야 하는 레인(clean) · 끝까지/계속 보여야 하는 값(stays · holds). 코어(sim/core/replay/select.mjs)는 slot · fixture · state · lane 이라는 빈 낱말만 안다. 옛 v2 칸 이름(fake_phone · test_customer · customer_row · customer · clean.app · stays/holds[].app)은 sim/core/replay/declared.mjs 가 이 모양으로 바꿔 읽는다. 정본 계획: docs/plans/sim-adapter-contract-v3-20261217.md 6절.",
+  "type": "object",
+  "properties": {
+    "fill": { "type": "array", "items": { "$ref": "#/$defs/fill" } },
+    "pickers": { "type": "array", "items": { "$ref": "#/$defs/picker" } },
+    "fixtures": { "type": "object", "description": "시드에 심는 시험 대상. 이름 자유.", "additionalProperties": { "type": "object" } },
+    "states": { "type": "array", "items": { "$ref": "#/$defs/state" } },
+    "clean": { "$ref": "#/$defs/clean" },
+    "stays": { "type": "array", "items": { "$ref": "#/$defs/laneTestid" } },
+    "holds": { "type": "array", "items": { "$ref": "#/$defs/laneTestid" } }
+  },
+  "$defs": {
+    "lane": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "message": { "type": "string", "minLength": 1, "description": "재생 불가 까닭 글. {typed} · {want} 자리표를 쓸 수 있다(length_must_match)." },
+    "fill": {
+      "type": "object",
+      "required": ["slot"],
+      "additionalProperties": false,
+      "properties": {
+        "slot": { "type": "string", "description": "private_inputs.slots[].kind — 걸은 기록의 단계 private 값." },
+        "unreplayable": { "$ref": "#/$defs/message", "description": "이 칸을 친 길은 다시 걸을 수 없음 — 그 까닭 글." },
+        "prefix_by_lane": { "type": "object", "propertyNames": { "$ref": "#/$defs/lane" }, "additionalProperties": { "type": "string" }, "description": "레인마다 값의 앞자리. 걸은 기록에 앞자리가 있으면 그것이 먼저." },
+        "fresh": { "type": "object", "additionalProperties": false, "properties": { "digits": { "type": "integer", "minimum": 1 }, "suffix": { "type": "string" } }, "description": "부를 때마다 새 값 = 앞자리 + 무작위 숫자 digits 자리 + suffix." },
+        "known": { "$ref": "#/$defs/known" },
+        "env": { "type": "string", "pattern": "^SIM_[A-Z0-9_]+$", "description": "대본에 값을 넘기는 환경 변수 이름." },
+        "hint": { "type": "string", "description": "이름이 같은 길을 가를 때 붙이는 한마디." },
+        "single_lane_only": { "$ref": "#/$defs/message" },
+        "lookup_mixed": { "$ref": "#/$defs/message" },
+        "length_must_match": { "oneOf": [{ "type": "boolean" }, { "$ref": "#/$defs/message" }] }
+      }
+    },
+    "known": {
+      "type": "object",
+      "required": ["when_state", "fixture", "field"],
+      "additionalProperties": false,
+      "description": "기록된 상태가 when_state 이거나 찾기 칸(lookup)에 친 길이면 fixtures[fixture][field] 를 쓴다.",
+      "properties": {
+        "when_state": { "type": "string" },
+        "fixture": { "type": "string" },
+        "field": { "type": "string" },
+        "with_prefix": { "type": "boolean" },
+        "missing": { "$ref": "#/$defs/message" }
+      }
+    },
+    "picker": {
+      "type": "object",
+      "required": ["fixture"],
+      "additionalProperties": false,
+      "properties": {
+        "row_prefix": { "type": ["string", "null"], "description": "목록 줄의 testid 앞부분. 뒤에 시드에서 만든 id 가 붙는다." },
+        "fixture": { "type": "string" },
+        "id_env": { "type": "string", "pattern": "^SIM_[A-Z0-9_]+$", "description": "재설정 스크립트가 알려 주는 시험 대상 id 의 환경 변수." },
+        "fallback": { "enum": ["label", "none"] },
+        "hint": { "type": "string" }
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": ["state", "lane", "testid"],
+      "additionalProperties": false,
+      "properties": { "state": { "type": "string" }, "lane": { "$ref": "#/$defs/lane" }, "testid": { "type": "string" } }
+    },
+    "clean": {
+      "type": "object",
+      "required": ["lane", "idle", "absent"],
+      "properties": {
+        "lane": { "$ref": "#/$defs/lane" },
+        "idle": { "type": "string" },
+        "absent": { "type": "array", "items": { "type": "string" } },
+        "first_step_reason": { "$ref": "#/$defs/message" }
+      }
+    },
+    "laneTestid": {
+      "type": "object",
+      "required": ["lane", "testid"],
+      "properties": { "lane": { "$ref": "#/$defs/lane" }, "testid": { "type": "string" }, "after_pick": { "type": "boolean" } }
+    }
+  }
+}
