@@ -786,7 +786,7 @@ function reloadFrames(onReady) {
       if (ids.every((id) => left[id]) && onReady) onReady();
     };
     f.addEventListener('load', listen);
-    f.src = src + '?_t=' + Date.now();
+    laneGo(f, src + '?_t=' + Date.now());
   }
   setTimeout(() => { if (onReady) onReady(); }, 10_000);
 }
@@ -1322,7 +1322,7 @@ function remountFrames() {
     const ref = frameRefs[app.id];
     if (!ref || !ref.iframe) continue;
     const src = ref.iframe.getAttribute('data-src') || ref.iframe.src;
-    ref.iframe.src = src + '?_t=' + Date.now();
+    laneGo(ref.iframe, src + '?_t=' + Date.now());
   }
 }
 
