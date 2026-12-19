@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-19T16:35:04.850Z",
+  "built_at": "2026-12-19T16:45:10.942Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T16:35:04.480Z"
+      "fetched_at": "2026-12-19T16:45:10.543Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T16:35:04.645Z"
+      "fetched_at": "2026-12-19T16:45:10.686Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6523,9 +6523,8 @@
               "name": "스토어프론트",
               "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다.",
               "files": [
-                "apps/wing/app/**",
-                "apps/wing/components/**",
-                "apps/wing/lib/**"
+                "apps/wing/src/**",
+                "apps/wing/e2e/**"
               ],
               "status": "planned"
             },
@@ -6787,12 +6786,19 @@
               "files": [
                 "apps/wing/package.json",
                 "apps/wing/Dockerfile",
-                "apps/wing/next.config.ts",
+                "apps/wing/next.config.js",
+                "apps/wing/next-sitemap.js",
+                "apps/wing/check-env-variables.js",
+                "apps/wing/tailwind.config.js",
+                "apps/wing/postcss.config.js",
                 "apps/wing/tsconfig.json",
-                "apps/wing/eslint.config.mjs",
-                "apps/wing/postcss.config.mjs",
-                "apps/wing/components.json",
+                "apps/wing/.eslintrc.json",
+                "apps/wing/.prettierrc.json",
+                "apps/wing/.env.template",
+                "apps/wing/LICENSE-dtc-starter",
+                "apps/wing/upstream.json",
                 "apps/wing/README.md",
+                "apps/wing/UPSTREAM.md",
                 "apps/wing/public/**",
                 "apps/wing/.dockerignore",
                 "apps/wing/.gitignore"
@@ -7035,7 +7041,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T16:35:04.849Z"
+      "fetched_at": "2026-12-19T16:45:10.942Z"
     }
   ],
   "rollup": {
