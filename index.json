@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-19T20:08:54.957Z",
+  "built_at": "2026-12-19T20:18:07.201Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T20:08:54.573Z"
+      "fetched_at": "2026-12-19T20:18:06.841Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T20:08:54.692Z"
+      "fetched_at": "2026-12-19T20:18:06.958Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6030,13 +6030,13 @@
             {
               "id": "payment-providers",
               "name": "결제 공급자",
-              "summary": "POS 결제 공급자 3종 (pp_cash · pp_edc_manual · pp_qris_xendit) 과 Midtrans 예비 자리. AbstractPaymentProvider 상속 · medusa-config.ts 의 @medusajs/medusa/payment providers 배열로 등록 (pp_cash_default · pp_edc_manual_default · pp_xendit_qris_default 로 조립). Xendit QRIS 실 호출 (M0-1105-BC) = /v3/payment_requests · webhook (/hooks/payment/xendit · x-callback-token 검증 → 401) · 상태 조회 (GET /admin/pos/orders/:id/qris-status) · 만료 재발행 (POST /admin/pos/orders/:id/qris-regenerate). 온라인 장바구니(M1-1219-K) = 결제 알림이 오면 서버가 주문 확정 · 결제 확인 전 주문 거절 · 돈만 받고 주문이 없으면 Admin 알림.",
+              "summary": "POS 결제 공급자 3종 (pp_cash · pp_edc_manual · pp_qris_xendit) 과 Midtrans 예비 자리. AbstractPaymentProvider 상속 · medusa-config.ts 의 @medusajs/medusa/payment providers 배열로 등록 (pp_cash_default · pp_edc_manual_default · pp_xendit_qris_default 로 조립). Xendit QRIS 실 호출 (M0-1105-BC) = /v3/payment_requests · webhook (/hooks/payment/xendit · x-callback-token 검증 → 401 · Medusa 기본 주소 /hooks/payment/:provider 는 404 로 닫음 M1-1219-P) · 상태 조회 (GET /admin/pos/orders/:id/qris-status) · 만료 재발행 (POST /admin/pos/orders/:id/qris-regenerate). 온라인 장바구니(M1-1219-K) = 결제 알림이 오면 서버가 주문 확정 · 결제 확인 전 주문 거절 · 돈만 받고 주문이 없으면 Admin 알림.",
               "files": [
                 "apps/commerce-core/src/modules/payment_cash/**",
                 "apps/commerce-core/src/modules/payment_edc_manual/**",
                 "apps/commerce-core/src/modules/payment_xendit/**",
                 "apps/commerce-core/src/modules/payment_midtrans/**",
-                "apps/commerce-core/src/api/hooks/payment/xendit/**",
+                "apps/commerce-core/src/api/hooks/payment/**",
                 "apps/commerce-core/src/workflows/hooks/complete-cart.ts"
               ],
               "status": "live"
@@ -7053,7 +7053,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T20:08:54.957Z"
+      "fetched_at": "2026-12-19T20:18:07.201Z"
     }
   ],
   "rollup": {
