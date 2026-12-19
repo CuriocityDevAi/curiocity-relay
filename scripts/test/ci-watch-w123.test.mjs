@@ -17,6 +17,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeMainCiAlerts,
+  fetchMainCiStatusForRepo,
   MAIN_CI_NO_RUN_MIN,
   MAIN_CI_WORKFLOWS,
   loadMainCiWorkflows,
@@ -352,4 +353,91 @@ test('W123-load-main-ci-workflows: 두 리포 모두 존재 + branch 지정됨',
   assert.ok(wf['CuriocityDevAi/agilo-medusa-pos-fork'], 'fork 엔트리 존재');
   assert.equal(wf['CuriocityDevAi/storeport'].branch, 'main');
   assert.equal(wf['CuriocityDevAi/agilo-medusa-pos-fork'].branch, 'master');
+});
+
+// ─── W123-lookup (M1-1219-F) — 커밋으로 직접 찾기 ────────────────────────────
+// 가짜 GitHub: 실제처럼 최신순 목록에서 branch · head_sha · event 로 거르고 per_page 로 자른다.
+
+const SP = 'CuriocityDevAi/storeport';
+const FORK = 'CuriocityDevAi/agilo-medusa-pos-fork';
+const SHA = '89901d9673e741a8493d7aa8777e9b4c85aa3eee';
+const iso = minAgo => new Date(nowMs - minAgo * 60_000).toISOString();
+const mkRun = (file, conclusion, { event = 'push', minAgo = 2600, sha = SHA } = {}) => ({
+  id: 1, name: file, path: `.github/workflows/${file}`, event, head_sha: sha, head_branch: null,
+  status: 'completed', conclusion,
+  created_at: iso(minAgo), run_started_at: iso(minAgo), updated_at: iso(minAgo - 17),
+});
+const scheduled = n => Array.from({ length: n }, (_, i) =>
+  mkRun('runner-watch.yml', 'success', { event: 'schedule', minAgo: 20 * (i + 1) }));
+
+function fakeGitHub({ runs = [], files = ['apps/x.ts'], fail = () => false } = {}) {
+  const calls = [];
+  const api = async endpoint => {
+    calls.push(endpoint);
+    if (fail(endpoint)) throw new Error('HTTP 502');
+    const url = new URL(endpoint, 'https://x/');
+    if (url.pathname.includes('/branches/')) {
+      return { commit: { sha: SHA, commit: { committer: { date: iso(2636) } } } };
+    }
+    if (url.pathname.endsWith('/jobs')) {
+      return { jobs: [{ name: 't', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }] };
+    }
+    if (url.pathname.includes('/commits/')) return { files: files.map(filename => ({ filename })) };
+    const q = url.searchParams;
+    const hit = runs.filter(r => (!q.get('head_sha') || r.head_sha === q.get('head_sha'))
+      && (!q.get('event') || r.event === q.get('event')));
+    return { total_count: hit.length, workflow_runs: hit.slice(0, Number(q.get('per_page') || 30)) };
+  };
+  return { api, calls };
+}
+
+async function alertsFor(repo, opts) {
+  const { api, calls } = fakeGitHub(opts);
+  const status = await fetchMainCiStatusForRepo(repo, { api });
+  return { alerts: computeMainCiAlerts({ [repo]: status }, nowMs), calls };
+}
+
+for (const n of [30, 150]) {
+  test(`W123-lookup-green-buried: 예약 실행 ${n}개가 앞에 쌓인 초록 → 경보 없음`, async () => {
+    const { alerts, calls } = await alertsFor(SP, { runs: [...scheduled(n), mkRun('ci.yml', 'success')] });
+    assert.deepEqual(alerts, []);
+    assert.equal(calls.length, n > 100 ? 3 : 2, calls.join('\n'));
+  });
+
+  test(`W123-lookup-red-buried: 예약 실행 ${n}개가 앞에 쌓인 빨강 → 실패 경보`, async () => {
+    const { alerts } = await alertsFor(SP, { runs: [...scheduled(n), mkRun('ci.yml', 'failure')] });
+    assert.deepEqual(alerts.map(a => a.type), ['main_ci_failure']);
+  });
+}
+
+test('W123-lookup-none: 주 워크플로가 정말 없음(옛 커밋 초록만) → 미실행 경보', async () => {
+  const { alerts } = await alertsFor(SP, {
+    runs: [...scheduled(30), mkRun('ci.yml', 'success', { sha: 'oldoldold' })],
+  });
+  assert.deepEqual(alerts.map(a => a.type), ['main_ci_no_run']);
+});
+
+test('W123-lookup-docs-only: docs 만 바뀐 커밋 → 조용함', async () => {
+  const { alerts } = await alertsFor(SP, { runs: scheduled(30), files: ['docs/a.md'] });
+  assert.deepEqual(alerts, []);
+});
+
+for (const [what, part, runs] of [
+  ['실행 목록', '/actions/runs?', [mkRun('ci.yml', 'success')]],
+  ['100건 넘을 때의 둘째 목록', 'event=push', [...scheduled(150), mkRun('ci.yml', 'success')]],
+  ['커밋 파일', '/commits/', []],
+]) {
+  test(`W123-lookup-failed: ${what} 조회 실패 → "실행 없음 · 머지 금지"로 단정하지 않음`, async () => {
+    const { alerts } = await alertsFor(SP, { runs, fail: e => e.includes(part) });
+    assert.deepEqual(alerts.map(a => a.type), ['main_ci_unknown']);
+    assert.equal(alerts[0].severity, 'yellow');
+    assert.doesNotMatch(alerts[0].msg, /실행 없음|머지 금지/);
+  });
+}
+
+test('W123-lookup-fork-worst: fork 워크플로 2개(CI 초록 · Lint 빨강) → 나쁜 쪽이 대표', async () => {
+  const { alerts } = await alertsFor(FORK, {
+    runs: [...scheduled(30), mkRun('ci.yml', 'success'), mkRun('lint.yml', 'failure')],
+  });
+  assert.deepEqual(alerts.map(a => a.type), ['main_ci_failure']);
 });
