@@ -183,9 +183,15 @@ export function exitCodeOf(rows, strict) {
 /** 화면은 안 건드리고 서버 답만 늦추는 망가뜨림인가. */
 export const slowOnly = (b) => typeof b !== 'string' && !b.html;
 
+/** 재생하려면 어댑터에 무엇을 굽고(build_sources) 어떻게 걷는지(replay)가 다 있어야 한다. 커밋 고정(pinShas)만 쓰는 쪽은 replay 가 없어도 된다. */
+export function needReplay(config) {
+  if (!config.build_sources || !config.replay) throw new EnvError(`어댑터 ${config.id} 는 재생할 수 없음 — sim.config.json 에 build_sources · replay 선언이 있어야 함`);
+}
+
 async function main(argv) {
   const began = Date.now(), say = (s) => console.log(`[${((Date.now() - began) / 1000).toFixed(0).padStart(3)}초] ${s}`);
   const args = parseArgs(argv), config = loadConfig(args.app), rules = config.replay;
+  needReplay(config);
   for (const b of [args.breakName, args.breakBefore]) if (b && !rules.breaks?.[b]) throw new EnvError(`모르는 망가뜨림: ${b} (${Object.keys(rules.breaks ?? {}).join(' · ')})`);
   const dir = args.out ?? path.join(os.homedir(), '.hub-runner/sim-replay', new Date().toISOString().replace(/[:.]/g, '-'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-replay-'));

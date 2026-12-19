@@ -18,7 +18,7 @@ on:
         type: string
         default: ''
       shas:
-        description: '다른 레인의 커밋: <레인>=<sha> 를 빈칸으로 이어 적는다. 안 적은 레인은 설정의 기본 가지'
+        description: '다른 레인의 커밋: <레인>=<40자 sha> 를 빈칸 · 쉼표 · 줄바꿈으로 이어 적는다. 못 읽는 꼴이면 빨강. 안 적은 레인은 설정의 기본 가지'
         type: string
         default: ''
       paths:
@@ -34,7 +34,7 @@ on:
         type: string
         default: ''
       allow_not_run:
-        description: 'true 면 환경 오류 · 지키는 길 0개일 때 경고만 하고 체크를 막지 않는다 (빨강은 언제나 막는다)'
+        description: 'true 면 환경 오류(커밋을 못 받음 포함) · 지키는 길 0개일 때 경고만 하고 체크를 막지 않는다 (빨강 · 틀린 입력은 언제나 막는다)'
         type: boolean
         default: false
     outputs:
@@ -53,8 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      result: ${{ steps.walk.outputs.result }}
-      code: ${{ steps.walk.outputs.code }}
+      result: ${{ steps.walk.outputs.result || steps.mirror.outputs.result }}
+      code: ${{ steps.walk.outputs.code || steps.mirror.outputs.code }}
     steps:
       - name: 입력 확인
         id: in
@@ -101,20 +101,34 @@ jobs:
 
       # 토큰은 이 단계에만 있다 — 앱 코드를 굽고 걷는 다음 단계에는 없다.
       - name: 레인마다 앱 커밋 받기
+        id: mirror
         env:
           APP: ${{ steps.in.outputs.app }}
           LANE: ${{ steps.in.outputs.lane }}
           SHAS: ${{ inputs.shas }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           SIM_REPO_TOKEN: ${{ github.token }}
+          ALLOW_NOT_RUN: ${{ inputs.allow_not_run }}
         run: |
-          set -euo pipefail
-          read -r -a want <<< "$SHAS" || true
-          [ -z "$LANE" ] || want+=("$LANE=$HEAD_SHA")
-          node scripts/sim-replay-mirrors.mjs "$APP" "${want[@]}" | tee "$RUNNER_TEMP/sim-shas.txt"
+          set -uo pipefail
+          # shas 는 통째로 넘긴다 — 나누고 틀린 것을 잡는 일은 스크립트가 한다(여러 줄이어도 다 읽는다).
+          code=0
+          node scripts/sim-replay-mirrors.mjs "$APP" "$SHAS" "${LANE:+$LANE=$HEAD_SHA}" > "$RUNNER_TEMP/sim-shas.txt" || code=$?
+          cat "$RUNNER_TEMP/sim-shas.txt"
+          [ "$code" != 0 ] || exit 0
+          # 2 = 커밋을 못 받음(환경 오류) → 재생 못 함. 그 밖(틀린 입력)은 allow_not_run 이어도 빨강.
+          [ "$code" = 2 ] || { echo "::error::입력이나 어댑터 설정이 틀림 — 까닭은 이 단계의 로그"; exit "$code"; }
+          { echo "code=2"; echo "result=not-run"; } >> "$GITHUB_OUTPUT"
+          echo "### 설계심 재생 · $APP · not-run (커밋을 못 받음 · 종료 코드 2)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ALLOW_NOT_RUN" = true ]; then
+            echo "::warning::앱 커밋을 못 받아 재생을 못 함 — 초록이 아님"
+            exit 0
+          fi
+          exit 2
 
       - name: 승인한 길 다시 걷기
         id: walk
+        if: steps.mirror.outputs.result == ''
         env:
           APP: ${{ steps.in.outputs.app }}
           CHANNEL_DIR: ${{ steps.in.outputs.channel_dir }}

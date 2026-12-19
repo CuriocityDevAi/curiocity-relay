@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { parseArgs } from '../run.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { needReplay, parseArgs } from '../run.mjs';
 import { pinShas } from '../stack.mjs';
 import { authEnv, fetchMirrors, mirrorPlan } from '../../../../scripts/sim-replay-mirrors.mjs';
 
@@ -40,7 +40,9 @@ test('모양이 틀린 --sha · 같은 레인 두 번은 멈춘다', () => {
 });
 
 test('재생 선언이 없는 어댑터는 무엇이 없는지 말하며 멈춘다', () => {
-  assert.throws(() => pinShas({ id: 'plain' }), /plain 는 재생할 수 없음/);
+  assert.throws(() => needReplay({ id: 'plain' }), /plain 는 재생할 수 없음/);
+  assert.throws(() => needReplay({ id: 'plain', build_sources: {} }), /plain 는 재생할 수 없음/);
+  assert.throws(() => pinShas({ id: 'plain' }), /plain 는 커밋을 고정할 수 없음/);
   assert.throws(() => mirrorPlan({ id: 'plain' }, []), /plain 는 재생할 수 없음/);
 });
 
@@ -57,4 +59,48 @@ test('토큰은 github.com 에만 붙고 저장소 설정에 남지 않는다', 
   assert.equal(authEnv('t').GIT_CONFIG_KEY_0, 'http.https://github.com/.extraheader');
   fetchMirrors(mirrorPlan({ ...config, build_sources: { aa: { ...config.build_sources.aa, local_mirror: '~/tok' } } }, [], dir), { PATH: process.env.PATH, HOME: dir, SIM_REPO_TOKEN: 'sekret' });
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'tok/.git/config'), 'utf8'), /sekret|extraheader|c2Vrc/);
+});
+
+// build-twice.e2e.mjs(진짜 앱을 굽는 시험 · CI 에서 안 돈다)가 이렇게 부른다 — 그 약속만은 CI 에서 지킨다.
+test('커밋 고정만 쓰는 쪽은 replay 선언 없이 build_sources 만으로 부를 수 있다', () => {
+  assert.deepEqual(pinShas({ build_sources: { aa: config.build_sources.aa } }, { aa: old }), { aa: old });
+});
+
+test('shas 는 빈칸 · 쉼표 · 줄바꿈 어느 것으로 이어도 다 읽는다 · 못 읽는 조각은 멈춘다', () => {
+  for (const sep of [' ', ',', '\n', ', ', '\r\n', '\n\n  ']) {
+    const plan = mirrorPlan(config, [`aa=${old}${sep}bb=${tip}${sep}cc=${old}${sep}`, ''], dir);
+    assert.deepEqual(plan.map((p) => p.want), [old, tip, old], JSON.stringify(sep));
+  }
+  assert.deepEqual(mirrorPlan(config, ['', ''], dir).map((p) => p.want), ['main', 'main', 'main']);
+  for (const bad of [`aa=${old}\nbb`, `aa=${old}\nbb= ${tip}`, `aa=${old};bb=${tip}`, `aa=${old}\n# 메모`]) assert.throws(() => mirrorPlan(config, [bad], dir), /--sha 는 <레인>=<SHA/, bad);
+  assert.throws(() => mirrorPlan(config, [`aa=${old}\naa=${tip}`], dir), /aa 레인이 두 번/);
+  assert.throws(() => mirrorPlan(config, [`bb=${old.slice(0, 8)}`], dir), /40자로 적을 것: bb=/);
+});
+
+// 워크플로의 셸을 파일에서 그대로 꺼내 돌린다. 어댑터는 toy-replay, 저장소 주소만 git 설정으로 이 시험의 임시 저장소로 돌린다.
+test('워크플로 "레인마다 앱 커밋 받기": 여러 줄을 다 읽고 · 틀린 입력은 늘 빨강 · 못 받으면 allow_not_run 대로', () => {
+  const root = path.resolve(import.meta.dirname, '../../../..');
+  const yml = fs.readFileSync(path.join(root, '.github/workflows/sim-replay-reusable.yml'), 'utf8');
+  const step = yml.split('      - name: 레인마다 앱 커밋 받기\n')[1].split(/\n\n? {6}- /)[0];
+  const shell = step.split('        run: |\n')[1].replace(/^ {10}/gm, '');
+  const sources = JSON.parse(fs.readFileSync(path.join(root, 'sim/apps/toy-replay/sim.config.json'), 'utf8')).build_sources;
+  const [one, two] = Object.keys(sources);
+  let n = 0;
+  const run = (shas, { allow = 'false', origin = path.join(dir, 'origin') } = {}) => {
+    const tmp = path.join(dir, `step-${n++}`), out = path.join(tmp, 'out');
+    fs.mkdirSync(tmp);
+    fs.writeFileSync(out, '');
+    fs.writeFileSync(path.join(tmp, '.gitconfig'), Object.values(sources).map((s) => `[url "${origin}"]\n\tinsteadOf = ${s.repo}\n`).join(''));
+    const r = spawnSync('bash', ['-c', shell], { cwd: root, encoding: 'utf8', env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: tmp, RUNNER_TEMP: tmp, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: path.join(tmp, 'sum'), APP: 'toy-replay', LANE: '', HEAD_SHA: tip, SHAS: shas, ALLOW_NOT_RUN: allow, SIM_REPO_TOKEN: '' } });
+    return { code: r.status, out: fs.readFileSync(out, 'utf8'), pins: fs.readFileSync(path.join(tmp, 'sim-shas.txt'), 'utf8').trim().split('\n'), log: r.stdout + r.stderr };
+  };
+  const good = run(`${one}=${old}\n${two}=${old}\n`);
+  assert.equal(good.code, 0, good.log);
+  assert.deepEqual([good.pins.slice(0, 2), good.out], [[`${one}=${old}`, `${two}=${old}`], '']);
+  const typo = run(`${one}=${old}\n${two}=main`, { allow: 'true' });
+  assert.deepEqual([typo.code, typo.out], [1, ''], typo.log);
+  for (const [allow, code] of [['true', 0], ['false', 2]]) {
+    const lost = run(`${one}=${old}`, { allow, origin: path.join(dir, 'nowhere') });
+    assert.deepEqual([lost.code, lost.out], [code, 'code=2\nresult=not-run\n'], lost.log);
+  }
 });

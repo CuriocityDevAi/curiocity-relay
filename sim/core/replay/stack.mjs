@@ -44,7 +44,7 @@ export async function holdPort(list, what, { locksDir = null, lockFiles = [] } =
 
 /** 앱마다 시험할 커밋을 하나로 고정한다 — 도중에 main 이 움직여도 같은 코드를 시험한다. */
 export function pinShas(config, given = {}) {
-  if (!config.build_sources || !config.replay) throw new EnvError(`어댑터 ${config.id} 는 재생할 수 없음 — sim.config.json 에 build_sources · replay 선언이 있어야 함`);
+  if (!config.build_sources) throw new EnvError(`어댑터 ${config.id} 는 커밋을 고정할 수 없음 — sim.config.json 에 build_sources 선언이 있어야 함`);
   const known = Object.keys(config.build_sources), strange = Object.keys(given).filter((lane) => !known.includes(lane));
   if (strange.length) throw new EnvError(`--sha 의 레인을 모름: ${strange.join(' · ')} (이 어댑터의 레인: ${known.join(' · ')})`);
   return Object.fromEntries(Object.entries(config.build_sources).map(([lane, spec]) => {
