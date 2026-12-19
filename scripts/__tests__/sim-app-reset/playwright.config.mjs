@@ -11,5 +11,10 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [['list']],
+  // 기록을 감는 방식은 브라우저마다 다르고 Kyu 는 Safari 로 본다 — 그 시험은 WebKit 으로도 (M2-1219-C). 처음 한 번: npx playwright install webkit
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    { name: 'webkit', use: { browserName: 'webkit' }, grep: /기록 ·|멈춤 ·/ },
+  ],
   use: { baseURL: `http://127.0.0.1:${process.env.SIM_PORT ?? 8196}`, viewport: { width: 1440, height: 1000 } },
 });
