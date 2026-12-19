@@ -176,6 +176,16 @@ test('오답지는 대본이 되지 않는다 — 실패 저장은 대본을 안
   assert.ok(fs.existsSync(path.join(SPECS, [...made].find((id) => id !== first.path_id) + '.spec.mjs')), '정답지 대본은 남는다');
 });
 
+test('단계 뒤 레인 화면은 남고(고른 레인 · 화면 id 만) · 값 없이 넣은 까닭도 정답지에 남는다 (M2-1219-A)', async () => {
+  const lane_screens = { 1: { main: 'main.home', ghost: 'x.y' }, 2: { main: '081234567890' }, 9: { main: 'main.home' } };
+  const r = await approve([step(1, 'order-only'), step(2, 'order-next')], answers('x', { steps: [], no_values_reason: '화면 순서만 본다' }), { replay: { lane_screens } });
+  assert.equal(r.status, 200, JSON.stringify(r));
+  assert.deepEqual(json(r.path_id, 'path.json').lane_screens, { 1: { main: 'main.home' } });
+  assert.equal(json(r.path_id, 'expected.json').no_values_reason, '화면 순서만 본다');
+  const listed = (await (await fetch(BASE + '/sim/paths')).json()).approved.find((x) => x.id === r.path_id);
+  assert.equal(listed.values, 0);
+});
+
 test('저장소에 못 적으면 "승인됨"이라고 하지 않는다', async () => {
   const n = approvals();
   const lock = path.join(clone, '.git/index.lock'); // git add·commit 이 실패한다

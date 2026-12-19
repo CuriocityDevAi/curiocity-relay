@@ -4,6 +4,7 @@
 # ajv-cli (npx) 또는 내장 Node.js 간이 검증기 사용.
 # W-2(M0-1203-K): external_callbacks required + sim_delivery.mode enum 검사 추가 (report 모드).
 # P-6(M2-1204-F): 앱 등록 중복 차단 — id · lanes[].label · boot.cmd 경로 · 코어 이름 · 앱 간 참조.
+# U6(M1-1219-A): 동작 지도 화면의 lane(옛 이름 app)이 그 앱 설정의 레인 id 인지 확인.
 #
 # 사용법: sim-schema-check.sh [--mode report|enforce] [--apps-dir <path>]
 
@@ -24,6 +25,7 @@ HITS_FILE="$(mktemp)"
 trap 'rm -f "$HITS_FILE"' EXIT
 
 MANIFEST_SCHEMA="$REPO_ROOT/specs/sim/manifest.schema.json"
+ACTION_MAP_SCHEMA="$REPO_ROOT/specs/sim/action-map.schema.json"
 FLOW_SCHEMA="$REPO_ROOT/specs/sim/flow.schema.json"
 SIM_APPS="${APPS_DIR_OVERRIDE:-$REPO_ROOT/sim/apps}"
 
@@ -230,6 +232,88 @@ process.exit(0);
 NODE_EOF
 }
 
+# U6: 동작 지도(action-map/*.yaml 원본 · build/action-map.json 산출물)의 레인 확인. 위반 한 건에 한 줄.
+# 레인 목록은 먼저 있는 것 하나에서: manifest.json lanes[] → sim.config.json lanes{}·apps[] → manifest.yaml lanes[].
+# 화면 · 레인을 읽지 못하면 통과가 아니라 위반이다.
+check_action_map_lanes() {
+  node - "$1" "$ACTION_MAP_SCHEMA" <<'NODE_EOF' 2>&1
+const fs = require('fs');
+const path = require('path');
+const [,, dir, schemaFile] = process.argv;
+const app = path.basename(dir);
+const errors = [];
+const at = (f) => path.join(dir, f);
+const json = (f) => {
+  if (!fs.existsSync(at(f))) return null;
+  try { return JSON.parse(fs.readFileSync(at(f), 'utf8')); }
+  catch (e) { errors.push(`앱 ${app} · ${f} · JSON 을 읽지 못함: ${e.message.split('\n')[0]}`); return null; }
+};
+
+// yaml 최상위 블록 하나에서 첫 단계 칸만 읽는다: 목록이면 [{칸: 값}] · 아니면 [] 과 keys.
+function yamlBlock(raw, name) {
+  const items = [], keys = [];
+  let inside = false, dash = -1, first = -1;
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const m = line.match(/^(\s*)(-\s+)?(?:['"]?([\w.-]+)['"]?\s*:(?:\s+(.*))?)?/);
+    const indent = m[1].length;
+    if (indent === 0 && !m[2]) { inside = m[3] === name; continue; }
+    if (!inside) continue;
+    if (first < 0) { first = indent; if (m[2]) dash = indent; }
+    if (m[2] && indent === dash) items.push({});
+    const col = indent + (m[2] ?? '').length;
+    if (dash < 0) { if (indent === first && m[3]) keys.push(m[3]); continue; }
+    const item = items[items.length - 1];
+    if (m[2] && indent === dash) item.$col = col;
+    if (m[3] && item && col === item.$col) {
+      const v = (m[4] ?? '').trim();
+      const q = v.match(/^(['"])(.*?)\1/);
+      item[m[3]] = q ? q[2] : v.replace(/\s+#.*$/, '');
+    }
+  }
+  return { items, keys };
+}
+
+const maps = [];
+const srcDir = at('action-map');
+if (fs.existsSync(srcDir)) {
+  for (const f of fs.readdirSync(srcDir).filter((n) => /\.ya?ml$/.test(n)).sort()) {
+    const raw = fs.readFileSync(path.join(srcDir, f), 'utf8');
+    maps.push({ file: `action-map/${f}`, screens: yamlBlock(raw, 'screens').items, flows: yamlBlock(raw, 'main_flows').keys });
+  }
+}
+if (fs.existsSync(at('build/action-map.json'))) {
+  const built = json('build/action-map.json');
+  if (built) maps.push({ file: 'build/action-map.json', screens: Array.isArray(built.screens) ? built.screens : [], flows: Object.keys(built.main_flows ?? {}) });
+}
+
+if (maps.length) {
+  const ids = (v) => (Array.isArray(v) ? v.map((l) => l?.id) : Object.keys(v ?? {})).filter(Boolean);
+  let lanes = ids(json('manifest.json')?.lanes);
+  if (!lanes.length) { const c = json('sim.config.json'); lanes = ids(c?.lanes); if (!lanes.length) lanes = ids(c?.apps); }
+  if (!lanes.length && fs.existsSync(at('manifest.yaml'))) lanes = ids(yamlBlock(fs.readFileSync(at('manifest.yaml'), 'utf8'), 'lanes').items);
+  const shape = new RegExp(JSON.parse(fs.readFileSync(schemaFile, 'utf8')).definitions.screen.properties.lane.pattern);
+  const have = `있는 레인: ${lanes.join(', ') || '없음'}`;
+  for (const { file, screens, flows } of maps) {
+    const bad = (what) => errors.push(`앱 ${app} · ${file} · ${what} · ${have}`);
+    if (!screens.length) bad('화면(screens)을 하나도 읽지 못함');
+    screens.forEach((s, i) => {
+      const who = `화면 ${s?.id ?? `#${i + 1}`}`;
+      const named = ['lane', 'app'].filter((k) => s?.[k] !== undefined);
+      if (!named.length) return bad(`${who} · lane 칸 없음`);
+      if (named.length === 2 && s.lane !== s.app) return bad(`${who} · lane "${s.lane}" 과 옛 칸 app "${s.app}" 이 다름`);
+      const key = named[0], value = s[key];
+      if (typeof value !== 'string' || !shape.test(value)) return bad(`${who} · ${key} "${value}" 글자 꼴이 틀림(${shape.source})`);
+      if (!lanes.includes(value)) bad(`${who} · 모르는 레인 ${key} "${value}"`);
+    });
+    for (const lane of flows) if (!lanes.includes(lane)) bad(`main_flows · 모르는 레인 "${lane}"`);
+  }
+}
+errors.forEach((e) => console.log(e));
+process.exit(errors.length ? 1 : 0);
+NODE_EOF
+}
+
 VIOLATIONS=0
 
 # --- manifest 검증 ---
@@ -252,6 +336,11 @@ for adapter_dir in "$SIM_APPS"/*/; do
     echo "  sim/apps/$adapter_id/sim.config.json: manifest.yaml 없음 (구 포맷 sim.config.json 사용 중)" >> "$HITS_FILE"
   else
     echo "  sim/apps/$adapter_id: manifest.yaml 없음" >> "$HITS_FILE"
+  fi
+
+  # U6: 동작 지도의 레인 (지도가 없는 앱은 통과)
+  if ! ERR=$(check_action_map_lanes "${adapter_dir%/}"); then
+    printf '%s\n' "${ERR:-앱 $adapter_id · 동작 지도 검사가 돌지 못함}" | sed 's/^/  /' >> "$HITS_FILE"
   fi
 
   # flow/*.yaml 검증

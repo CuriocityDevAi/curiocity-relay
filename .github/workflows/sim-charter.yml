@@ -152,3 +152,9 @@ jobs:
 
       - name: P-6 테스트 (빨강/초록 검증)
         run: node --test scripts/__tests__/test-sim-schema-dup.mjs
+
+      # M3-1219-A: Mac 러너를 막는 설정 5가지 — 꺼 둔 워크플로 대신 GitHub 호스트가 PR 마다 본다
+      - name: Mac 러너 막는 설정 점검 + 그 시험 (enforce)
+        run: |
+          node scripts/sim-e2e-guard-check.mjs
+          node --test scripts/__tests__/sim-e2e-guard-check.test.mjs

@@ -280,7 +280,7 @@ function renderAnswers(row, answers) {
     answers.values.length ? h('div', { class: 'pl-answers' }, [
       h('div', { class: 'pl-answer head' }, [h('div', { class: 'pl-a-step' }, '단계'), h('div', { class: 'pl-a-item' }, '항목'), h('div', { class: 'pl-a-value' }, '정답 값'), h('div', { class: 'pl-a-acts' })]),
       ...answers.values.map(line),
-    ]) : h('div', { class: 'fp-empty' }, '저장된 정답 값이 없어요'),
+    ]) : h('div', { class: 'fp-empty' }, '저장된 정답 값이 없어요 — 자동 시험이 견줄 것이 없는 길이에요. 필요 없으면 [지우기]를 눌러 주세요'),
   ];
 }
 
@@ -326,6 +326,7 @@ function renderPathDetail({ row, loading, rec }) {
     h('button', { class: 'end-btn pl-back', 'data-testid-path-back': '1', onClick: () => { state.pathList.detail = null; libEdit = null; render(); } }, '← 목록'),
     h('div', { class: 'pl-detail-title' }, rowFlow(row)),
     h('span', { class: 'pl-state ' + (failed ? 'wrong' : 'pass') }, failed ? '오답지' : '정답지'),
+    noValues(row),
   ]);
   const acts = h('div', { class: 'pl-acts' }, [
     failed ? h('button', { class: 'pl-btn', disabled: true, 'aria-describedby': 'pl-promote-why', 'data-testid-path-promote': '1' }, '정답지로 옮기기') : null,
@@ -347,7 +348,7 @@ function renderPathDetail({ row, loading, rec }) {
     h('div', { class: 'fp-sub' }, whenWib(row.at) + ' · 단계 ' + rec.trace.length + '개'),
     !failed && run?.result === 'fail' ? h('div', { class: 'pl-run-why', 'data-testid-path-run-why': '1' }, '마지막 실행 실패 · ' + (run.why || '이유를 못 읽음') + (run.before_change ? ' (정답을 고치기 전 실행)' : '')) : null,
     rec.meta.void_note ? h('div', { class: 'fp-empty' }, rec.meta.void_note) : null,
-    h('div', { class: 'timeline-rows' }, lanes.map((app) => renderTimelineBoxLane(app, lanes, rec.trace, mapScreens(), bubbles, false, {}))),
+    h('div', { class: 'timeline-rows' }, lanes.map((app) => renderTimelineBoxLane(app, lanes, rec.trace, mapScreens(), bubbles, false, { lanes: rec.meta.lane_screens }))),
     ...(rec.answers ? renderAnswers(row, rec.answers) : []),
     h('div', { class: 'bp-label' }, '말풍선 ' + bubbles.length),
     ...bubbles.map((b) => {
@@ -371,6 +372,9 @@ function runLine(row) {
   return (row.tested ? '자동 테스트에 쓰는 중 · ' : '') + last;
 }
 
+// 정답 값이 하나도 없는 정답지 (M2-1219-A) — 표시만 하고 지우지는 않는다.
+const noValues = (row) => (row.state === 'approved' && row.values === 0 ? h('span', { class: 'pl-state check', 'data-testid-path-no-values': row.id }, '확인할 값 없음') : null);
+
 function renderPathRow(row, list) {
   const failed = row.state !== 'approved';
   const on = list.detail?.row.kind === row.kind && list.detail.row.id === row.id;
@@ -383,6 +387,7 @@ function renderPathRow(row, list) {
     h('span', { class: 'pl-pills' }, [
       failed && row.wrong ? h('span', { class: 'pl-state wrong' }, '틀림 ' + row.wrong) : null,
       h('span', { class: 'pl-state ' + (failed ? row.state : 'pass'), 'data-testid-path-state': failed ? row.state : 'approved' }, failed ? FAIL_STATES[row.state] ?? row.state : '통과 확정'),
+      noValues(row),
       row.replay_gaps?.length ? h('span', { class: 'pl-meta', 'data-testid-path-no-replay': row.id, title: row.replay_gaps.join(' · ') }, failed ? '재생 불가' : '재생 불가 · 다시 승인 필요') : null,
     ]),
   ]);

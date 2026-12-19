@@ -278,7 +278,8 @@
     }
   },
   "end_path": {
-    "return_screen": "1"
+    "return_screen": "1",
+    "done": { "label": "결제 완료", "screens": ["pos.success", "cd.payment_complete"] }
   },
   "private_inputs": {
     "_note": "M3-1213-C · 어디가 번호 입력인지. POS 숫자판은 금액·번호·PIN 이 모두 같은 numpad-key-N 을 쓰므로 바깥 testid 로 가른다. 여기 없는 숫자판은 가리고 승인을 거절한다. M3-1213-E · 글자 칸도 같다: 숫자를 친 값은 keep_inputs(금액 · 수량)에 있을 때만 남는다. testid 가 없는 칸은 안내 글(labels)로 알아본다.",
@@ -335,6 +336,14 @@
     "backend_lane": "cd",
     "ports": { "backend": [8092, 8091, 8090, 8089], "sim": [8392, 8393, 8394, 8395, 8396, 8397] },
     "reset": "scripts/sim-replay-reset.mjs",
+    "app_reset": {
+      "_note": "M0-1219-A · 길을 끝내면 앱을 처음으로: reset 을 돌리고(새 계산대 · 새 짝) forget 의 브라우저 저장소 칸을 지운 뒤 start 화면을 확인한다. forget 근거 = POS api/hooks/draft-orders.tsx:26(담던 주문) · lib/hand-over-pending.ts:19(넘김 대기)",
+      "forget": { "pos": ["meros.secureStorage.v1.draft_order_id", "hand_over_pending_list_v1"] },
+      "start": [
+        { "lane": "pos", "shown": "product-list", "absent": ["splash-receipt-anim", "cart-pay", "cart-items", "receipt-card"] },
+        { "lane": "cd", "shown": "brand-mark", "absent": ["splash-anim", "pair-screen", "qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"] }
+      ]
+    },
     "clean": { "lane": "cd", "idle": "brand-mark", "absent": ["qris-screen", "keypad-panel", "keypad-screen", "confirm-panel", "first-visit-panel"], "first_step_reason": "1단계가 앞 손님 화면에서 누른 것 — [버리기] 뒤에 처음부터 다시 걷고 승인 필요" },
     "also_see": [{ "_note": "M2-1217-G · after = 그 버튼을 누른 단계부터만 요구 (Generate QR 전 금액 화면엔 QR 이 아직 없음)", "with": { "app": "cd", "testid": "qris-amount" }, "see": { "app": "cd", "testid": "qris-qr-svg" }, "after": { "app": "pos", "testid": "qris-generate-btn" } }],
     "stays": [{ "lane": "pos", "testid": "receipt-card" }],
