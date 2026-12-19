@@ -16,7 +16,7 @@
 # Postgres 는 다시 켜지 않는다(reload 만) — 이미 붙어 있는 접속은 끊기지 않는다.
 #
 # 종료 코드: 0 성공(dry-run 포함) · 1 사용법/환경 오류 · 2 안전 가드에 막힘 · 3 확인 실패 · 중간에 멈춤(wall 이면 되돌린 뒤)
-#            4 되돌리기가 다 안 끝남(남은 것과 손으로 칠 한 줄을 보여 줌).
+#            4 되돌리기가 다 안 끝남(남은 것과 손으로 칠 한 줄을 보여 줌) · 되돌린 뒤에도 본 계정 접속이 안 됨.
 
 set -euo pipefail
 
@@ -162,18 +162,27 @@ do_undo() {
   return 1
 }
 
-# wall 이 바꾸기 시작한 뒤 "끝" 전에 끝나면 까닭이 무엇이든(명령 실패 · Ctrl-C · 창 닫힘) 여기로 온다.
+# wall 이 바꾸기 시작한 뒤 "끝" 전에 끝나면 까닭이 무엇이든(명령 실패 · 신호 · 창 닫힘) 여기로 온다.
 WHY="중간에 실패"
+# 프로세스를 끝내는 신호 전부(KILL 은 아무도 못 잡는다 — 안내 ③-나). 하나씩 적다 빠뜨리지 않게 여기 한 곳에만 적고,
+# 시험이 이 Mac 의 신호 목록과 맞춰 본다. Ctrl-Z(TSTP)는 끝내지는 않지만 바뀐 채 멈춰 있게 하므로 무시한다.
+END_SIGS="HUP INT QUIT TRAP ABRT EMT SYS PIPE ALRM TERM XCPU XFSZ VTALRM PROF USR1 USR2"
+FAULT_SIGS="ILL FPE BUS SEGV" # bash 자신의 고장: 직접 잡으면 고장 난 자리를 끝없이 되풀이한다. EXIT trap 은 그대로 돈다
+no_signals() { trap '' $END_SIGS $FAULT_SIGS TSTP; }
 SCREEN_GONE=0
 roll_back() {
   trap - EXIT
-  trap '' HUP INT TERM PIPE # 되돌리는 동안은 또 끊기지 않게 (자식 명령도 물려받음)
+  no_signals # 되돌리는 동안은 또 끊기지 않게 (자식 명령도 물려받음)
   set +e
   if [[ $SCREEN_GONE -eq 1 ]]; then exec </dev/null >/dev/null 2>&1; SUDO=(sudo -n); fi # 물어볼 화면이 없다
   LOGGING=1
   say "$WHY — 되돌린다" >&2
-  do_undo || exit 4
-  exit 3
+  local code=3
+  do_undo || code=4
+  sleep 1 # reload 가 먹을 시간
+  say "되돌린 뒤 확인"; FAILS=0; check_owner
+  [[ $FAILS -eq 0 ]] || { say "⚠ 본 계정 접속 $FAILS 개가 안 됨 — Postgres 가 켜져 있는지부터 본다" >&2; code=4; }
+  exit $code
 }
 
 case "$CMD" in
@@ -206,7 +215,8 @@ case "$CMD" in
     [[ $FAILS -eq 0 ]] || stop "지금도 안 되는 접속이 있음 — 아무것도 안 바꿈"
 
     trap roll_back EXIT
-    trap 'WHY="Ctrl-C 또는 끄기 신호"; exit 3' INT TERM
+    trap '' TSTP
+    for s in $END_SIGS; do trap "WHY='멈추라는 신호($s)'; exit 3" "$s"; done
     trap 'WHY="창이 닫힘"; SCREEN_GONE=1; exit 3' HUP PIPE
     for f in pg_hba.conf pg_ident.conf; do [[ -e "$DATA/$f.before-sim-e2e-wall" ]] || cp -p "$DATA/$f" "$DATA/$f.before-sim-e2e-wall"; done
     rewrite "$DATA/pg_ident.conf" new_ident
@@ -224,7 +234,7 @@ case "$CMD" in
     sleep 1 # reload 가 먹을 시간
     say "바꾼 뒤 확인"; FAILS=0; check_owner; check_runner
     [[ $FAILS -eq 0 ]] || { WHY="확인 실패 $FAILS 개"; exit 3; }
-    trap '' HUP INT TERM PIPE; trap - EXIT
+    no_signals; trap - EXIT
     say "끝 · 벽이 섰다"
     ;;
   check)
@@ -240,7 +250,7 @@ case "$CMD" in
       say "dry-run 끝 · 바뀐 것 없음 · 진짜로 하려면 --apply"; exit 0
     fi
     [[ $REHEARSAL -eq 1 ]] || sudo -v || say "관리자 암호를 못 받음 — 할 수 있는 것부터 치운다" >&2
-    trap '' HUP INT TERM PIPE # 치우다 창이 닫혀도 끝까지
+    no_signals # 치우다 창이 닫혀도 끝까지
     UNDONE=0; do_undo || UNDONE=4
     FAILS=0; check_owner
     [[ $UNDONE -eq 0 ]] || exit $UNDONE

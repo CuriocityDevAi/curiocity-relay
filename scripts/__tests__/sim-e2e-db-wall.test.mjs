@@ -86,7 +86,7 @@ test('벽 바깥 macOS 사용자는 소켓으로 못 들어온다 (이 사용자
 function fakes(pg) {
   const bin = path.join(pg.dir, 'bin'), log = path.join(pg.dir, 'sudo.log'), real = (c) => run('which', [c]).out.trim();
   fs.mkdirSync(bin); fs.writeFileSync(log, '');
-  const act = `act() { case "$ACT" in fail) echo "가짜 실패" >&2; exit 1;; wait) touch "${pg.dir}/here"; sleep 2;; *) kill -"$ACT" "$(cat ${pg.dir}/pid)";; esac; }\n`;
+  const act = `act() { case "$ACT" in fail) echo "가짜 실패" >&2; exit 1;; wait) touch "${pg.dir}/here"; sleep 2;; *) for s in $ACT; do kill -"$s" "$(cat ${pg.dir}/pid)"; done;; esac; }\n`;
   const put = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${act}${body}`, { mode: 0o755 });
   put('pg_ctl', `if [[ "$1" == reload ]]; then echo x >> ${pg.dir}/reloads; n=$(grep -c x ${pg.dir}/reloads); [[ ",$AT," != *",reload$n,"* ]] || act; fi\nexec ${real('pg_ctl')} "$@"\n`);
   // 규칙 검사 = reload 바로 전 · reload 뒤 첫 접속 확인 = reload 바로 뒤
@@ -102,6 +102,10 @@ function fakes(pg) {
 }
 const six = (pg) => ['localhost', '127.0.0.1', pg.dir].flatMap((h) => ['postgres', ME].map((r) => pg.sql(h, r).code)).filter((c) => c === 0).length;
 const liveRules = (pg) => pg.sql('127.0.0.1', ME, "select count(*) from pg_hba_file_rules where 'map=sim_e2e_wall' = any(options)").out.trim();
+/** 프로세스를 끝내는 신호 = 전부 − 못 잡는 것(KILL · STOP) − 기본이 무시(CHLD …) − 잠깐 멈춤(TSTP …). 목록은 bash 가 아는 이름 그대로(EMT 처럼 node 가 모르는 것도 있다). */
+const NOT_ENDING = ['KILL', 'STOP', 'CHLD', 'CONT', 'URG', 'WINCH', 'IO', 'INFO', 'TSTP', 'TTIN', 'TTOU'];
+const FAULT = ['ILL', 'FPE', 'BUS', 'SEGV'];
+const ENDING = [...run('bash', ['-c', 'kill -l']).out.matchAll(/SIG([A-Z0-9]+)/g)].map((m) => m[1]).filter((n) => !NOT_ENDING.includes(n));
 /** 원래대로인가: 파일 2개 · 임시 파일 없음 · 본 계정 접속 6가지 · 방화벽까지 치움. */
 function assertBack(pg, f, before) {
   assert.deepEqual(pg.files(), before);
@@ -112,15 +116,34 @@ function assertBack(pg, f, before) {
 }
 
 describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 }, () => {
-  for (const sig of ['HUP', 'INT', 'TERM']) for (const at of ['before', 'reload1', 'after', 'pf']) {
+  for (const sig of ['HUP', 'INT', 'TERM', 'QUIT']) for (const at of ['before', 'reload1', 'after', 'pf']) {
     test(`${sig} · ${at}`, async (t) => {
       const pg = await tempPg(t), f = fakes(pg), before = pg.files(), r = await f.wall(at, sig);
       assert.equal(r.code, 3, r.out);
       assertBack(pg, f, before);
-      assert.match(f.log(), sig === 'HUP' ? /창이 닫힘 — 되돌린다/ : /신호 — 되돌린다/);
-      assert.match(f.log(), /벽을 치움/);
+      assert.match(f.log(), sig === 'HUP' ? /창이 닫힘 — 되돌린다/ : new RegExp(`신호\\(${sig}\\) — 되돌린다`));
+      assert.match(f.log(), /벽을 치움[\s\S]*되돌린 뒤 확인(\n.*✓ 본 계정.*){6}/);
     });
   }
+  // 신호를 하나씩 적다 빠뜨리지 않게: 이 컴퓨터의 신호 전부에서 "끝내지 않는 것"만 뺀 나머지를 다 보내 본다.
+  for (const sig of ENDING) {
+    test(`끝내는 신호 전부 · ${sig}`, async (t) => {
+      const pg = await tempPg(t), f = fakes(pg), before = pg.files(), r = await f.wall('pf', sig);
+      assert.equal(r.code, FAULT.includes(sig) ? null : 3, r.out); // 고장 신호는 되돌린 뒤 그 신호로 끝난다
+      assertBack(pg, f, before);
+      assert.match(f.log(), /되돌린다[\s\S]*벽을 치움/);
+    });
+  }
+  test('Ctrl-Z 로는 바뀐 채 멈춰 있지 않고 끝까지 간다', async (t) => {
+    const pg = await tempPg(t), f = fakes(pg), r = await f.wall('pf', 'TSTP');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /끝 · 벽이 섰다/);
+  });
+  test('되돌리는 중에 끝내는 신호가 또 와도 끝까지 치운다', async (t) => {
+    const pg = await tempPg(t), f = fakes(pg), before = pg.files(), r = await f.wall('getsin,flush', ENDING.join(' '));
+    assert.equal(r.code, 3, r.out);
+    assertBack(pg, f, before);
+  });
   for (const at of ['reload1', 'tee', 'pf', 'getsin']) {
     test(`실패 · ${at}`, async (t) => {
       const pg = await tempPg(t), f = fakes(pg), before = pg.files(), r = await f.wall(at, 'fail');
@@ -136,6 +159,14 @@ describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 },
     assert.equal(r.code, 3, r.out);
     assertBack(pg, f, before);
     assert.match(f.log(), /창이 닫힘 — 되돌린다[\s\S]*벽을 치움/);
+  });
+  for (const [key, byte, sig] of [['Ctrl-\\', '1c', 'QUIT'], ['Ctrl-C', '03', 'INT']]) test(`진짜 터미널에서 ${key} 를 눌러도 되돌리고 화면에 알려 준다`, async (t) => {
+    const pg = await tempPg(t), f = fakes(pg), before = pg.files();
+    const py = 'import os,pty,sys,time\np,fd=pty.fork()\nif p==0: os.execvp("bash",["bash"]+sys.argv[3:])\nend=time.time()+30\nwhile not os.path.exists(sys.argv[1]) and time.time()<end: time.sleep(.05)\nos.write(fd,bytes.fromhex(sys.argv[2]))\nwhile True:\n  try: d=os.read(fd,4096)\n  except OSError: break\n  if not d: break\n  os.write(1,d)\ns=os.waitpid(p,0)[1]\nsys.exit(os.WEXITSTATUS(s) if os.WIFEXITED(s) else 99)';
+    const r = await runSide('python3', ['-c', py, path.join(pg.dir, 'here'), byte, ...f.argv], { ...pg.env, ...f.env, AT: 'pf', ACT: 'wait' });
+    assert.equal(r.code, 3, r.out);
+    assertBack(pg, f, before);
+    assert.ok(r.out.includes(`신호(${sig}) — 되돌린다`), r.out);
   });
   test('되돌리다 또 실패해도 나머지를 끝까지 치우고, 남은 것과 손으로 칠 한 줄을 보여 준다', async (t) => {
     const pg = await tempPg(t), f = fakes(pg), before = pg.files(), r = await f.wall('getsin,reload2,flush', 'fail');
