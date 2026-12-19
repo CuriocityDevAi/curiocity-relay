@@ -10,6 +10,7 @@ const CSS = `
 .sim-chat{display:flex;flex-direction:column;min-width:0;max-width:100%;height:100%;overflow:hidden;font:14px/1.35 system-ui,sans-serif;box-sizing:border-box}
 .sim-chat *{box-sizing:border-box}
 .sim-chat-views{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid #ddd;background:#f7f7f7}
+.sim-chat-views[hidden]{display:none}
 .sim-chat-views button{border:1px solid #bbb;background:#fff;border-radius:12px;padding:2px 10px;font:inherit;cursor:pointer}
 .sim-chat-views button[aria-pressed="true"]{background:#2b5f8a;color:#fff;border-color:#2b5f8a}
 .sim-chat-list{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}

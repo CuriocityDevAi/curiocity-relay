@@ -22,7 +22,9 @@ function load({ stored = null, width = 1440, withIntake = false } = {}) {
 
 describe('사이드바 처음 열림', () => {
   const { ctx } = load();
-  const lanesOf = (app) => JSON.parse(fs.readFileSync(new URL(`../../../apps/${app}/sim.config.json`, import.meta.url), 'utf8')).apps.map((a) => ({ w: a.frameDefault.w, min: a.min_width }));
+  // 지금 있는 앱 설정 전부의 레인 폭 (앱 이름을 적지 않는다).
+  const APPS = new URL('../../../apps/', import.meta.url);
+  const apps = fs.readdirSync(APPS).map((d) => new URL(d + '/sim.config.json', APPS)).filter((f) => fs.existsSync(f)).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')).apps.map((x) => ({ w: x.frameDefault.w, min: x.min_width })));
   it('기억이 있으면 기억대로', () => {
     assert.equal(ctx.sidebarInitialOpen('1', 900, 1280), true);
     assert.equal(ctx.sidebarInitialOpen('0', 1920, 1280), false);
@@ -33,13 +35,15 @@ describe('사이드바 처음 열림', () => {
     assert.equal(ctx.sidebarInitialOpen('이상한 값', 1440, 1280), true);
   });
   it('지금 쓰는 두 레인 앱은 예전 기준(1280)과 같은 답', () => {
-    assert.equal(ctx.sidebarNeedWidth(lanesOf('meros-pos-cd')), 1280);
+    const wide = apps.filter((l) => l.length === 2 && l[0].w === 820 && l[1].w === 520);
+    assert.ok(wide.length >= 1);
+    for (const l of wide) assert.equal(ctx.sidebarNeedWidth(l), 1280);
   });
   it('필요한 폭 = 레인 수와 레인 폭의 합 — 레인이 늘거나 넓으면 커지고 · 좁은 앱은 작아진다', () => {
     const two = [{ w: 480 }, { w: 480 }];
     assert.ok(ctx.sidebarNeedWidth([...two, { w: 420 }]) > ctx.sidebarNeedWidth(two));
     assert.ok(ctx.sidebarNeedWidth([{ w: 900 }, { w: 480 }]) > ctx.sidebarNeedWidth(two));
-    assert.ok(ctx.sidebarNeedWidth(lanesOf('sample-toy')) < 1280);
+    for (const l of apps.filter((x) => x.reduce((n, y) => n + y.w, 0) < 1340)) assert.ok(ctx.sidebarNeedWidth(l) < 1280);
     assert.equal(ctx.sidebarNeedWidth([{ w: 999, min: 300 }, { w: 999, min: 320 }]), 260 + 32 + 12 + 620);
   });
   it('설정을 읽은 뒤 localStorage · 창 폭 · 켜진 레인과 꺼진 레인으로 정한다', () => {
