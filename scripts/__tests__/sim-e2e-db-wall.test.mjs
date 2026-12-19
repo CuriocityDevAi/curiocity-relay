@@ -152,6 +152,19 @@ describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 },
       if (sig !== 'HUP') assert.match(r.out, /되돌린 뒤 확인(\n.*✓ 본 계정.*){6}\n.*✓ 설정 파일/);
     });
   }
+  // 되돌리기 함수의 n 번째 명령 바로 앞에 신호를 하나 더 넣는다(bash 의 DEBUG trap · BASH_ENV 로 끼움) — 막 시작한 틈에 말없이 끝나면 안 된다.
+  for (const [why, act] of [['실패', 'fail'], ['신호', 'INT']]) for (const n of [1, 2, 3, 4]) {
+    test(`${why}로 되돌리기를 막 시작한 순간(명령 ${n})에 신호가 또 와도 되돌린다`, async (t) => {
+      const pg = await tempPg(t), f = fakes(pg), before = pg.files(), hook = path.join(pg.dir, 'hook');
+      fs.writeFileSync(hook, `RB=0\nset -T\ntrap '[[ "\${FUNCNAME[0]:-}" != roll_back || $((RB += 1)) -ne ${n} ]] || { echo x >> "${pg.dir}/hooked"; kill -USR1 $$; }' DEBUG\n`);
+      f.env.BASH_ENV = hook;
+      const r = await f.wall('pf', act);
+      assert.ok(fs.existsSync(path.join(pg.dir, 'hooked')), '신호를 정말 넣었다');
+      assert.equal(r.code, 3, r.out);
+      assertBack(pg, f, before);
+      assert.match(f.log(), /되돌린다[\s\S]*벽을 치움/);
+    });
+  }
   test('check · 되돌린 뒤 확인이 설정 파일의 틀린 줄을 알아챈다', async (t) => {
     const pg = await tempPg(t);
     assert.equal(pg.wall(['check']).code, 0);
