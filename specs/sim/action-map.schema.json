@@ -25,13 +25,24 @@
   "definitions": {
     "screen": {
       "type": "object",
-      "required": ["id", "number", "name", "app"],
+      "required": ["id", "number", "name"],
+      "anyOf": [{ "required": ["lane"] }, { "required": ["app"] }],
       "additionalProperties": false,
       "properties": {
         "id":        { "type": "string" },
         "number":    { "type": "string" },
         "name":      { "type": "string" },
-        "app":       { "type": "string", "enum": ["pos", "cd"] },
+        "lane": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "이 화면이 사는 레인 id. 그 앱 설정의 레인에 정말 있는지는 scripts/sim-schema-check.sh 가 본다."
+        },
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "lane 의 옛 이름(이행 기간 동안 읽음). 둘 다 적으면 같은 값이어야 한다. 셸은 아직 이 칸을 읽는다."
+        },
+        "paths":     { "type": "array", "items": { "type": "string" } },
         "spec_ref":  { "type": "string" },
         "ambient":   { "type": "string" },
         "returns_to":{ "type": "string" },
