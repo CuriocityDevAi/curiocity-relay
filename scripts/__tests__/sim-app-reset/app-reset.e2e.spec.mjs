@@ -3,6 +3,7 @@
 // 실행: npx playwright test -c scripts/__tests__/sim-app-reset   (스스로 새 DB 로 한 벌 띄운다)
 import { test as base, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { pressApprove } from '../press-approve.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -56,7 +57,7 @@ async function approve(page) {
   await expect(page.locator('.ap-loading')).toHaveCount(0);
   for (const ok of await page.locator('[data-testid-ap-ex-ok]').all()) await ok.click();
   const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
-  await tid(page, 'ap-approve').click();
+  await pressApprove(page);
   const reply = await (await saved).json();
   expect(reply.ok, JSON.stringify(reply)).toBe(true);
 }
