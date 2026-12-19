@@ -163,6 +163,25 @@ describe('대화 레인 · 단계 사진(png + 글)', () => {
     assert.ok(shot.json.every((r) => seen.has(r.at)));
   });
 
+  it('주소를 선언하지 않은 번호 · 토큰도 사진의 글 · 그림 · JSON 어디에도 안 나간다(이벤트 레인과 같은 그물)', () => {
+    const who = lane.chat.participants[0].id;
+    const secrets = ['081234567890', '+62 812-3456-7891', 'eyJhbGciOi.eyJzdWIi.c2ln', 'abc123secret'];
+    const list = [
+      { at: 1, from: who, kind: 'text', text: `번호 ${secrets[0]} · ${secrets[1]}` },
+      { at: 2, from: who, kind: 'button', text: `Bearer ${secrets[2]}`, buttons: [`전화 ${secrets[0]}`] },
+      { at: 3, from: who, kind: 'list', text: `token=${secrets[3]}`, list: { button: secrets[0], sections: [{ title: secrets[0], rows: [{ title: secrets[1], description: secrets[0] }] }] } },
+      { at: 4, from: '6281234567890', to: ['6281234567891'], kind: 'handoff', text: secrets[0] },
+      { at: secrets[0], from: '6281234567890', kind: 'text', text: '주문 2개 · 45.000' },
+    ];
+    for (const format of ['png+text', 'png+json']) {
+      const c = fakeCanvas();
+      const shot = chatSnapshot({ ...lane, chat: { ...lane.chat, bubble: { shape: 'plain' } }, snapshot: { format } }, list, { makeCanvas: c.make });
+      const out = [c.drawn.join('\n'), shot.text ?? '', JSON.stringify(shot.json ?? '')].join('\n');
+      for (const x of [...secrets, '6281234567890', '6281234567891']) assert.ok(!out.includes(x), `${format} 에 ${x}`);
+      assert.ok(out.includes('45.000'), '금액은 남는다');
+    }
+  });
+
   it('사진 함수 · 인자 이름에 화면 틀 · 앱 레인 이름이 없다(레인 무관)', () => {
     const src = fs.readFileSync(path.join(HERE, '../snapshot.mjs'), 'utf8');
     const sigs = [...src.matchAll(/(?:export\s+)?function\s+(\w+)\s*\(([^)]*)\)/g)].map((m) => `${m[1]} ${m[2]}`).join(' ');

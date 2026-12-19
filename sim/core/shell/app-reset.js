@@ -53,7 +53,7 @@ function arEnd(next, done) {
 /** 앱을 처음으로. done = 다 된 뒤 보일 한마디. */
 async function resetApp(done = null) {
   const decl = state.config?.replay?.app_reset;
-  if (!decl) { remountFrames(); if (done) _showPathToast(done); return; }
+  if (!decl) { remountFrames(); await startLanesAnew(); if (done) _showPathToast(done); return; }
   if (arState?.step === 'busy') return;
   arState = { step: 'busy', done };
   render();
@@ -63,6 +63,7 @@ async function resetApp(done = null) {
     if (!r?.ok) { arEnd({ step: r?.error === 'not_test_data' ? 'not_test_data' : 'failed', done }); return; }
     for (const key of Object.values(decl.forget ?? {}).flat()) localStorage.removeItem(key);
     remountFrames();
+    await startLanesAnew();
     const late = await arWaitStart(decl.start ?? []);
     arEnd(late.length ? { step: 'failed', done, why: late.join(' · ') + ' 이(가) 처음 화면이 아니에요' } : null, done);
   } catch (e) {
@@ -74,6 +75,7 @@ async function resetApp(done = null) {
 // 시험용 자료가 아닐 때만 — 비우지 않은 채 화면을 다시 띄운다.
 function arLeaveAsIs() {
   remountFrames();
+  startLanesAnew();
   arEnd(null);
 }
 

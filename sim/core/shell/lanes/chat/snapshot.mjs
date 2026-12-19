@@ -2,16 +2,27 @@
 // 코어는 lane.snapshot(step) 하나만 부른다 → { format, png, text, json }.
 // 사진은 화면을 찍지 않고 최근 말풍선 N 개를 캔버스에 직접 그린다(레인 종류와 무관한 모양 · 설치 0).
 
+import { MASK, maskText, timeValue } from '../events/model.mjs';
 import { chatRows, rowText } from './model.mjs';
 
 const DEFAULTS = Object.freeze({ format: 'png+text', last_n: 8 });
-const MASK = '•••';
 
-/** 가릴 표지(mask)를 글에 적용. 지금 아는 표지 = address(참가자 통로 주소). */
-function masker(settings, mask) {
-  const secrets = [];
-  if (mask.includes('address')) for (const p of settings.participants) if (p.address) secrets.push(p.address);
-  return (s) => secrets.reduce((acc, x) => acc.split(x).join(MASK), String(s ?? ''));
+/**
+ * 사진에 나가는 줄 하나를 가린다 — 글이 든 모든 칸(말 · 이름 · 버튼 · 목록 · 참가자 id)에 이벤트 레인과 같은 그물(번호 꼴 · 토큰 · "이름: 값")을 씌운다.
+ * 설정 mask 의 address = 참가자 통로 주소도 글자 그대로 찾아 가린다. 시각 칸은 진짜 시각 꼴일 때만 남긴다.
+ */
+function rowMasker(settings, mask) {
+  const secrets = mask.includes('address') ? settings.participants.map((p) => p.address).filter(Boolean) : [];
+  const hide = (v) => {
+    if (typeof v === 'string') return maskText(secrets.reduce((acc, x) => acc.split(x).join(MASK), v));
+    if (typeof v === 'number') return hide(String(v)) === String(v) ? v : MASK;
+    if (Array.isArray(v)) return v.map(hide);
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hide(x)])) : v;
+  };
+  return ({ at, time, ...row }) => {
+    const real = at == null || timeValue(at) != null;
+    return { at: real ? at : MASK, time: real ? time : MASK, ...hide(row) };
+  };
 }
 
 /** 줄 목록을 캔버스에 그린다. makeCanvas(w, h) → { getContext('2d'), toDataURL(type) }. */
@@ -46,8 +57,8 @@ function drawRows(rows, makeCanvas, { width = 420, line = 18, pad = 10 } = {}) {
 export function chatSnapshot(lane, messages, { step = null, view = null, makeCanvas = null } = {}) {
   const cfg = { ...DEFAULTS, ...(lane?.snapshot || {}) };
   const { settings, rows } = chatRows(lane, messages, { step, view });
-  const hide = masker(settings, Array.isArray(cfg.mask) ? cfg.mask : []);
-  const last = rows.slice(-cfg.last_n).map((r) => ({ ...r, text: hide(r.text), label: r.label == null ? r.label : hide(r.label) }));
+  const hide = rowMasker(settings, Array.isArray(cfg.mask) ? cfg.mask : []);
+  const last = rows.slice(-cfg.last_n).map(hide);
   const make = makeCanvas || (typeof document !== 'undefined'
     ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })
     : null);

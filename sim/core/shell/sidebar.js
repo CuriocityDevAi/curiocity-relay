@@ -1,8 +1,8 @@
 // sim/core/shell/sidebar.js — 왼쪽 사이드바 (M3-1217-B · 설계심 2단계 일감 A).
 // 계획서 docs/plans/sim-stage2-plan-20261217.md 3-1 · 3-2 · 4(c) · 시안 sim-stage2-wire-20261217.html ① ②
 //   - 폭 260px · 왼쪽 위 [≡] (닫혀도 같은 자리) · ⌘\ / Ctrl+\ 로 열고 닫기
-//   - 밀어내기: 열면 본문이 오른쪽으로 (덮지 않는다 — 덮으면 POS 화면이 가려져 Shift+클릭이 막힌다)
-//   - localStorage['sim.sidebar.open'] 기억 · 기본 열림 · 창 폭 < 1280px 이면 처음엔 닫힘
+//   - 밀어내기: 열면 본문이 오른쪽으로 (덮지 않는다 — 덮으면 앱 화면이 가려져 Shift+클릭이 막힌다)
+//   - localStorage['sim.sidebar.open'] 기억 · 기본 열림 · 창이 레인들과 나란히 서기에 좁으면 처음엔 닫힘 (sidebarNeedWidth)
 //   - 칸 (M1-1217-AD · Kyu 12-17 "권고대로."): 위에서부터 ① 제안 ② 진행 중 ③ 경로 목록 — 순서는 SIDEBAR_ORDER 한 곳.
 //     · 맨 아래 한 줄 = 접수 상태(감시 장치) — 칸이 아니라 늘 보이는 바닥 줄 (SIDEBAR_FOOT).
 //     · '진행 중' = 보낸 말풍선 · 되물음 중 답이 안 온 것만 (intake 상태 ≠ answered) · 비면 칸을 숨긴다 · 줄을 누르면 제안 창 / 보낸 말풍선 창.
@@ -12,20 +12,34 @@
 //     다른 일감(접수 상태 · 제안 줄기 · 새 칸)은 sidebarSection(id, render, title) 로만 칸을 채운다 — 순서 · 접기 · 높이 상한이 똑같이 붙는다.
 
 const SIDEBAR_KEY = 'sim.sidebar.open';
-const SIDEBAR_WIDE = 1280;
+const SIDEBAR_W = 260;      // sidebar.css .sbar
+const SIDEBAR_MAIN_PAD = 32; // sidebar.css .sim-main 좌우
+const SIDEBAR_LANE_GAP = 12; // index.html .frames
+const SIDEBAR_OFF_LANE_W = 260; // 꺼진 레인 안내 칸
+// 레인을 원래 폭의 이만큼까지 줄여도 읽힌다고 본다 — 820 + 520 두 레인이 예전 기준(창 1280)과 같은 답이 되게 맞춘 값.
+const SIDEBAR_LANE_SHRINK = 0.728;
 
-// 처음 열림 여부: 기억('1'/'0')이 있으면 그것 · 없으면 창 폭이 1280 이상일 때만 열림.
-function sidebarInitialOpen(stored, width) {
-  if (stored === '1') return true;
-  if (stored === '0') return false;
-  return width >= SIDEBAR_WIDE;
+// 사이드바를 열고도 레인이 다 읽히는 창 폭 = 사이드바 + 본문 여백 + 레인 사이 + 레인 폭의 합. lanes = [{ w, min? }] · min(설정 min_width)이 있으면 그것.
+function sidebarNeedWidth(lanes) {
+  const sum = lanes.reduce((a, l) => a + (l.min ?? l.w * SIDEBAR_LANE_SHRINK), 0);
+  return SIDEBAR_W + SIDEBAR_MAIN_PAD + SIDEBAR_LANE_GAP * Math.max(0, lanes.length - 1) + Math.ceil(sum);
 }
 
-let sbOpen = (() => {
+// 처음 열림 여부: 기억('1'/'0')이 있으면 그것 · 없으면 창 폭이 need 이상일 때만 열림.
+function sidebarInitialOpen(stored, width, need) {
+  if (stored === '1') return true;
+  if (stored === '0') return false;
+  return width >= need;
+}
+
+let sbOpen = false;
+// 설정을 읽은 뒤 · 처음 그리기 전에 한 번 (app.js loadConfig).
+function sidebarFitLanes() {
   let stored = null;
   try { stored = window.localStorage.getItem(SIDEBAR_KEY); } catch (_) {}
-  return sidebarInitialOpen(stored, window.innerWidth);
-})();
+  const on = selectedApps().map((a) => ({ w: state.frame[a.id]?.w ?? 640, min: a.min_width }));
+  sbOpen = sidebarInitialOpen(stored, window.innerWidth, sidebarNeedWidth([...on, ...offApps().map(() => ({ min: SIDEBAR_OFF_LANE_W }))]));
+}
 // 사이드바가 따로 읽어 두는 것 — 모달(state.pathList · state.sentBubbles)과 섞지 않는다 (모달을 닫아도 사이드바는 그대로).
 let sbPaths = { loading: true, approved: [], failed: [] };
 let sbSent = { loading: true, items: [] };
