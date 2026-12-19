@@ -6,7 +6,7 @@
 // 로컬 캐시는 ~/.hub-runner/ci-watch/ 에만 쓴다.
 //
 // !! tower 를 바꾸는 모든 프롬프트는 CI_WATCH_VERSION 을 올릴 것.
-// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록) · 1.47 M3-1207-H(자동 상태 판정 — 실기 대기 auto·집계·그룹 정렬 · f=실기 대기만 토글) · 1.48 M3-1207-M(STEP 실기 대기 표기 · 머리 손/자동 나눔 · f 화면 최근 끝난 것 먼저) · 1.49 M1-1211-I(상태 판정 1차 출처 GitHub — runner-status·ci-watch-state fetch · iMac=main ci-box heartbeat · MBP 러너 꺼짐=정상 · blocked claim ■주의(48h) · 머리 데이터 출처 줄 · 확인 불가 시 응답 없음 단정 금지) · 1.50 M1-1212-E(개편 4판 — 머리+기준 · Kyu 할 일 · 허브 큐(발부/오케 보유/미배정) · 바뀐 순서 · CI 큐 · 보관함 · 섹션 커서+상세 · ledger/plan.json · 열 고정 출력. 예전 요구 목록·주의 구역·끝난 옛 일감 줄 삭제) · 1.57 M1-1217-AB(ci-summary 워크플로·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 최근 1건 빨강 → 주의 한 줄) · 1.58 M1-1218-D(CI 기록 빠짐 · 멈춤 의심 판정에서 relay 를 뺌 — 기록 파일이 적는 저장소만 센다) · 1.59 M1-1219-D(iMac 이 스스로 이상 있다고 적으면 까닭을 쉬운 말로 문제 한 줄)
+// 버전 이력: 1.0 최초 · 1.1 M2-1124-A · 1.2 M2-1124-C~F · 1.3 M2-1124-H+I · 1.4 M2-1124-K · 1.5 M2-1125-S · 1.6 M2-1126-A · 1.7 M2-1126-A(machines) · 1.8 M2-1126-C(table+ghost) · 1.9 M1-1126-K(renderDiff write 주입) · 1.10 M2-1126-F(W1~W4) · 1.11 M2-1126-G(W5~W9) · 1.12 M2-1126-I(W9경로·W2보완·W10) · 1.13 M2-1126-L(cancel-on-close마커·OFF표시·4줄기계별집계) · 1.14 M2-1126-N(heavy-cloud fork-only 마커) · 1.15 M2-1126-Q(전체=세줄합·클라우드 top/bottom 단일 소스·iMAC 쉼 판정·⚠집계불일치 가드) · 1.16 M2-1126-S(넘김 폐지 · 클라우드 >0 빨간 경고 · iMac heartbeat 끊김 상단 경보) · 1.17 번호는 예약만 되고 미사용 · 1.18 M0-1127-A(진행 중 9단계 띠 복구 · err_tail [build-hubs] 필터 · 주의 섹션을 countdown 위로) · 1.19 M0-1127-B(미등록 리포 거짓 경보 · 줄 제목 첫 줄 괄호 요지) · 1.20 M2-1126-T/M0-1127-D(all.json·mem-log → status-wt) · 1.21 M2-1127-F(iMac HB 문턱 12분·origin ts 보정·WIB 경보 시각) · 1.22 M3-1127-F(all.json 두 위치 폴백 · 최신 at 선택) · 1.23 M0-1127-F(리포별 main 최신 CI 실패·시작실패·미실행 경보 · 주 워크플로: storeport ci.yml · fork CI·Lint · 기존 GH 캐시 주기에 얹음) · 1.24 M0-1127-H(fork 리포 owner CuriocityDevAi · 브랜치 master · runner-config.json 오버라이드 · docs-only paths_ignore 커밋 no_run 거짓 경보 억제) · 1.25 M0-1127-I(본체 readAllJson 도 sources-local 의 두 위치 폴백 재사용 — 러너 v8.2 legacy / v8.3 status-wt 혼재 대응 · 머리 runner·heartbeat / 허브 큐 / CI 큐 복구) · 1.26 M0-1127-K(CW-HEAD 진행/주의/오늘 세 숫자가 대응 섹션과 같은 출처임을 보존 테스트로 못박음 · 코드 변경 없음 · ci-watch-w126.test.mjs) · 1.27 M2-1128-B(collectData() 추출 export — 웹 서버와 터미널 양쪽에서 같은 함수 호출 · 화면 변경 없음) · 1.29 M2-1129-K(/ 검색 · 진행 줄 PR 표시 · # 제목) · 1.30 M2-1129-N(ci_stall 오경보 수정 — getLastCiByRepo JSONL+GH 중 최신 선택 · computeCiSummaryAlerts export · heavy-mac-pos/cd 레이블 추가) · 1.31 M1-1130-AF(진행 숫자 불일치 수정 — collectData allJson 을 buildExtendedView 에 전달해 git 재읽기로 인한 stale 불일치 제거 · PR 없는 started claim 도 진행에 포함) · 1.32 M0-1202-C(「요구」 구역 R3 — ledger/reqs.jsonl 머리 집계·오케 줄·8줄 기본·⚠놀고 있는 허브·CW-REQS) · 1.34 M0-1202-F(「요구」 구역 안 보임 수정 — spinnerTickRender/exitSearchMode 에 reqs splice 누락 · R4 computeReqAnomalies·renderHeader) · 1.35 M0-1202-G(R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기) · 1.36 M0-1202-J(ci-watch → tower 이름 변경 · 옛 명령 호환 wrapper 유지) · 1.37 M2-1203-E(/ 검색 개편 — 섞임 버그 수정·요구 검색·REQ/PRMPT/STEP/PR#/DESC 컬럼·어제이후 완료·진행 중 전부·요약줄·Tab/↑↓/Enter) · 1.38 M2-1203-F(메인 ↑↓ 전체 행 선택·반전·끝 멈춤 · Enter/d 전체화면 상세 · Esc 복귀 · 갱신 덧칠 차단 · 검색 Enter 연동 · 폭 112/130 테스트) · 1.39 M2-1203-H(범례 1줄 · 경고 한글화 · 거짓 경고 줄이기 — 큐 프롬프트 R-ref+source 경로 발부 인정·events reason PR# linkedPrIds · filterCat 항상 표시 전체/N/9) · 1.40 M1-1206-D(숫자 수리 — ✔완료=claim done·CI잡=JSONL·타임라인 done_at우선·blocked 종료처리·PR CI 마커워크플로 제외·relay 스캔추가) · 1.41 M2-1207-D(칸 8개 통합 행 · 완료/대체됨 첫 화면 숨김 · 검색 같은 포맷 · 한글 다글자 입력·NFD→NFC·q 입력 가능) · 1.42 M2-1207-E(연결 근거 원장 대사 줄만 · 스피너 모든 진행 단계·SPINNER_WAIT_STEPS · 재언급 N! · 단계 1~9) · 1.43 M2-1207-F(대표 폴백 — 없으면 가장 최근 발부 · prompt_ids union · mergePromptIdRefs export) · 1.44 M2-1207-G(PR# 출처 — 카드→리포트 첫 줄 (본문 #N 제외)) · 1.45 M2-1207-H(AlertNotifier — 의미 있는 5종 경보만 · 5분 지속·60분 재알림·깜빡임 내성 · 임시방편/근본 해결 · terminal-notifier) · 1.46 M3-1207-G(상세화면 블록선택·제자리펼침·연결버그수정·스피너초록) · 1.47 M3-1207-H(자동 상태 판정 — 실기 대기 auto·집계·그룹 정렬 · f=실기 대기만 토글) · 1.48 M3-1207-M(STEP 실기 대기 표기 · 머리 손/자동 나눔 · f 화면 최근 끝난 것 먼저) · 1.49 M1-1211-I(상태 판정 1차 출처 GitHub — runner-status·ci-watch-state fetch · iMac=main ci-box heartbeat · MBP 러너 꺼짐=정상 · blocked claim ■주의(48h) · 머리 데이터 출처 줄 · 확인 불가 시 응답 없음 단정 금지) · 1.50 M1-1212-E(개편 4판 — 머리+기준 · Kyu 할 일 · 허브 큐(발부/오케 보유/미배정) · 바뀐 순서 · CI 큐 · 보관함 · 섹션 커서+상세 · ledger/plan.json · 열 고정 출력. 예전 요구 목록·주의 구역·끝난 옛 일감 줄 삭제) · 1.57 M1-1217-AB(ci-summary 워크플로·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 최근 1건 빨강 → 주의 한 줄) · 1.58 M1-1218-D(CI 기록 빠짐 · 멈춤 의심 판정에서 relay 를 뺌 — 기록 파일이 적는 저장소만 센다) · 1.59 M1-1219-D(iMac 이 스스로 이상 있다고 적으면 까닭을 쉬운 말로 문제 한 줄) · 1.60 M1-1219-F(main CI 실행을 커밋으로 직접 찾음 — 예약 실행이 쌓여도 "실행 없음" 거짓 경보 없음 · 조회 실패는 "확인 못 함"으로 따로 표시)
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -83,10 +83,11 @@ import {
 } from './watch/gh-truth.mjs';
 
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
+// v1.60 (M1-1219-F): main CI 실행을 커밋으로 직접 찾음 · 조회 실패는 "실행 없음"으로 단정하지 않음.
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.59';
+const CI_WATCH_VERSION = '1.60';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -495,8 +496,8 @@ async function fetchGhQueueAndCloud() {
  * MAIN_CI_WORKFLOWS 에 정의된 각 리포에 대해 main 최신 커밋 + 그 커밋의 주 워크플로 run 을 반환.
  * 반환: { [fullRepo]: { commit, commitAtMs, latestRun | null } | null }
  *
- * API 호출: 리포당 2회 (branches/main + actions/runs?branch=main)
- *   - storeport + fork = 2 리포 × 2 호출 = 4 회 / 30초 주기 (M0-1127-F REQ-3)
+ * API 호출: 리포당 2회 (branches/<가지> + actions/runs?head_sha=<커밋>)
+ *   - 실행 없음이면 커밋 파일 조회 +1 · 실패면 jobs 조회 +1 · 한 커밋에 실행이 100개를 넘으면 +1
  */
 async function fetchMainCiStatusAll() {
   const workflows = loadMainCiWorkflows();
@@ -507,13 +508,13 @@ async function fetchMainCiStatusAll() {
   return Object.fromEntries(pairs);
 }
 
-async function fetchMainCiStatusForRepo(fullRepo) {
+export async function fetchMainCiStatusForRepo(fullRepo, { api = ghApi } = {}) {
   const workflows = loadMainCiWorkflows();
   const cfg = workflows[fullRepo];
   if (!cfg) return null;
 
   const branchName = cfg.branch || 'main';
-  const branch = await ghApi(`repos/${fullRepo}/branches/${branchName}`).catch(() => null);
+  const branch = await api(`repos/${fullRepo}/branches/${branchName}`).catch(() => null);
   if (!branch?.commit?.sha) return null;
   const commit = branch.commit.sha;
   const commitDateIso = branch.commit.commit?.committer?.date
@@ -521,10 +522,17 @@ async function fetchMainCiStatusForRepo(fullRepo) {
     || null;
   const commitAtMs = commitDateIso ? Date.parse(commitDateIso) : null;
 
-  // branch 의 최근 run 20건 중 ① head_sha === commit · ② cfg.paths/names 매칭
-  const runsData = await ghApi(`repos/${fullRepo}/actions/runs?branch=${encodeURIComponent(branchName)}&per_page=20`)
-    .catch(() => null);
-  const runs = runsData?.workflow_runs || [];
+  // M1-1219-F: 커밋으로 직접 찾는다. 예약 실행도 같은 커밋에 달리므로(하루 10여 개) 한 번에 100건을 받는다.
+  const runsUrl = `repos/${fullRepo}/actions/runs?head_sha=${commit}&branch=${encodeURIComponent(branchName)}&per_page=100`;
+  const runsData = await api(runsUrl).catch(() => null);
+  let lookupFailed = !Array.isArray(runsData?.workflow_runs);
+  let runs = lookupFailed ? [] : runsData.workflow_runs;
+  // 한 커밋에 100건이 넘게 쌓이면 맨 처음의 push 실행이 잘린다 → push 실행만 한 번 더 받는다.
+  if (runsData?.total_count > runs.length) {
+    const pushData = await api(`${runsUrl}&event=push`).catch(() => null);
+    if (Array.isArray(pushData?.workflow_runs)) runs = [...runs, ...pushData.workflow_runs];
+    else lookupFailed = true;
+  }
 
   // 주 워크플로 run 필터
   const wfPathSet = new Set((cfg.paths || []).map(p => p.toLowerCase()));
@@ -544,8 +552,9 @@ async function fetchMainCiStatusForRepo(fullRepo) {
   // 커밋의 변경 파일 전부가 paths_ignore 에 해당하면 commitIsPathsIgnored=true →
   // computeMainCiAlerts 가 no_run 경보를 억제한다 ("실행 없음" 거짓 경보 억제).
   let commitIsPathsIgnored = false;
-  if (!chosen && Array.isArray(cfg.paths_ignore) && cfg.paths_ignore.length > 0) {
-    const commitData = await ghApi(`repos/${fullRepo}/commits/${commit}`).catch(() => null);
+  if (!chosen && !lookupFailed && Array.isArray(cfg.paths_ignore) && cfg.paths_ignore.length > 0) {
+    const commitData = await api(`repos/${fullRepo}/commits/${commit}`).catch(() => null);
+    if (!commitData) lookupFailed = true; // docs 만 바뀐 커밋인지 알 수 없음
     const files = Array.isArray(commitData?.files)
       ? commitData.files.map(f => String(f.filename || ''))
       : null;
@@ -559,7 +568,7 @@ async function fetchMainCiStatusForRepo(fullRepo) {
   // M0-1202-E REQ2: 실패 run 이면 jobs API 로 "env 실패(체크아웃 취소·러너 오프라인)" vs "code 실패" 구분.
   if (latestRun && _isFailingConclusion(latestRun.conclusion)) {
     try {
-      const jobsData = await ghApi(`repos/${fullRepo}/actions/runs/${latestRun.runId}/jobs?per_page=100`);
+      const jobsData = await api(`repos/${fullRepo}/actions/runs/${latestRun.runId}/jobs?per_page=100`);
       const jobs = Array.isArray(jobsData?.jobs) ? jobsData.jobs : [];
       latestRun = { ...latestRun, failureKind: classifyMainCiFailure({ jobs }), jobsCount: jobs.length };
     } catch {
@@ -572,6 +581,7 @@ async function fetchMainCiStatusForRepo(fullRepo) {
     commitAtMs,
     latestRun,
     commitIsPathsIgnored,
+    lookupFailed,
   };
 }
 
@@ -774,6 +784,7 @@ export function computeImacHbAlerts(imacJson, nowMs, { thresholdMin = HB_STALE_M
  *                          (conclusion === 'failure' AND (jobs_count === 0 OR duration < 5s))
  *                          → "워크플로 파일 오류 의심"
  *   3) 미실행             — latestRun === null AND push 뒤 noRunThresholdMin 경과
+ *   4) 확인 못 함         — 3) 과 같지만 GitHub 조회가 실패(lookupFailed) → 노랑 · 머지 금지로 단정하지 않음
  *
  * 성공(success · neutral · skipped) · 현재 실행 중(status === 'in_progress'/'queued') → 경보 없음.
  *
@@ -806,6 +817,14 @@ export function computeMainCiAlerts(statusMap, nowMs, {
       // 애초에 run 이 생성되지 않는 것이 정상 — "실행 없음" 거짓 경보 억제.
       if (info.commitIsPathsIgnored === true) continue;
       if (commitAgeMin != null && commitAgeMin >= noRunThresholdMin) {
+        if (info.lookupFailed === true) {
+          alerts.push({
+            type: 'main_ci_unknown',
+            severity: 'yellow',
+            msg: `${repoShortName} main CI 확인 못 함 · ${commit7} · GitHub 조회 실패 — 다음 조회 때 다시 확인`,
+          });
+          continue;
+        }
         alerts.push({
           type: 'main_ci_no_run',
           msg: `${repoShortName} main CI 실행 없음 · ${commit7} · ${ageText} — 다음 PR 머지 금지`,
