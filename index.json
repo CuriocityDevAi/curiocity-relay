@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-19T21:18:33.577Z",
+  "built_at": "2026-12-19T21:44:41.581Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T21:18:33.221Z"
+      "fetched_at": "2026-12-19T21:44:41.274Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T21:18:33.346Z"
+      "fetched_at": "2026-12-19T21:44:41.390Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6452,6 +6452,17 @@
               "status": "live"
             },
             {
+              "id": "pickup-settings-admin",
+              "name": "픽업 설정 관리 화면",
+              "summary": "매장마다 픽업 시간·마감·쉬는 날·제품별 하루 수량을 보고 고치며, 누가 언제 바꿨는지 남긴다.",
+              "files": [
+                "apps/commerce-core/src/admin/routes/pickup/**",
+                "apps/commerce-core/src/api/admin/pickup/**",
+                "apps/commerce-core/src/workflows/pickup/save-pickup-settings.ts"
+              ],
+              "status": "live"
+            },
+            {
               "id": "pos-orders-admin",
               "name": "POS Orders 목록 UI",
               "summary": "Admin 사이드바 최상단 \"Orders\" 화면에서 주문 목록·전화번호 클릭·번호 검색·페이지네이션을 제공한다.",
@@ -7062,7 +7073,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T21:18:33.576Z"
+      "fetched_at": "2026-12-19T21:44:41.581Z"
     }
   ],
   "rollup": {
