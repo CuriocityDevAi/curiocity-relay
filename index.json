@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-19T17:35:47.414Z",
+  "built_at": "2026-12-19T17:45:54.908Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T17:35:47.010Z"
+      "fetched_at": "2026-12-19T17:45:54.283Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T17:35:47.164Z"
+      "fetched_at": "2026-12-19T17:45:54.579Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6661,7 +6661,8 @@
                 "EPIC-STATE.md",
                 "AGENTS.md",
                 "DAY-0-BOOTSTRAP.md",
-                "TESTING-SYSTEM.md"
+                "TESTING-SYSTEM.md",
+                ".claude/skills/**"
               ],
               "status": "live"
             },
@@ -7042,7 +7043,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T17:35:47.413Z"
+      "fetched_at": "2026-12-19T17:45:54.907Z"
     }
   ],
   "rollup": {
