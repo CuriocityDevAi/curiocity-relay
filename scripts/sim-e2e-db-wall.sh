@@ -68,8 +68,31 @@ rewrite() {
 }
 owner_sql() { psql -X -w -h 127.0.0.1 -p "$PORT" -U "$OWNER_ROLE" -d postgres -tAc "$1"; }
 OWNER_ROLE="${WALL_OWNER_ROLE:-$OWNER}"   # 본 계정 이름과 같은 DB 역할
-# 설정 파일 2개의 틀린 줄 수. 켜져 있는 Postgres 는 앞의 규칙을 계속 써서 접속만 보면 모른다 — 다시 켤 때 안 켜진다.
-bad_lines() { owner_sql 'select (select count(*) from pg_hba_file_rules where error is not null) + (select count(*) from pg_ident_file_mappings where error is not null)'; }
+# 설정 파일 2개의 틀린 줄 + 빠진 줄 수. 켜져 있는 Postgres 는 앞의 규칙을 계속 써서 접속만 보면 모른다 — 다시 켜면 그때 끊긴다.
+# 빠진 줄 = 본 계정이 쓰는 길(소켓 · 127.0.0.1 · ::1 × 역할)마다 파일에서 처음 맞는 줄을 찾아, 없거나 막는 줄이면 하나로 센다.
+# WALL_UP=1 이면 소켓 길의 처음 맞는 줄이 우리 줄이어야 한다(아니면 다시 켤 때 벽이 사라진다).
+WALL_UP=0
+bad_lines() {
+  local v6=""; ! pg_isready -q -h ::1 -p "$PORT" || v6=",('::1','postgres')" # IPv6 를 안 듣는 서버에는 바라지 않는다
+  owner_sql "
+    with need as (
+      select way, db, role from (values ('local','postgres'),('127.0.0.1','postgres')$v6) w(way, db), (values ('$HUB_ROLE'),('$OWNER_ROLE')) r(role)
+      union all select 'local', 'replication', '$OWNER_ROLE' where $WALL_UP = 1)
+    select (select count(*) from pg_hba_file_rules where error is not null)
+         + (select count(*) from pg_ident_file_mappings where error is not null)
+         + (select count(*) from need n where (
+             select h.auth_method <> 'reject' and case when 'map=$MAP' = any(h.options)
+               then exists (select from pg_ident_file_mappings i where i.error is null and i.map_name = '$MAP' and i.sys_name = '$OWNER' and i.pg_username = n.role)
+               else n.way <> 'local' or $WALL_UP = 0 end
+             from pg_hba_file_rules h
+             where h.error is null and (n.db = any(h.database) or (n.db <> 'replication' and 'all' = any(h.database))) and h.user_name && array['all', n.role]
+               and case when n.way = 'local' then h.type = 'local'
+                 when h.type not in ('host', 'hostnossl') then false
+                 when h.address in ('all', 'samehost', 'samenet', 'localhost') then true
+                 when h.address !~ '^[0-9a-f.:]+\$' or family(h.address::inet) <> family(n.way::inet) then false
+                 else (h.address::inet & h.netmask::inet) = (n.way::inet & h.netmask::inet) end
+             order by h.rule_number limit 1) is not true)"
+}
 pg_reload() { pg_ctl reload -s -D "$DATA"; }
 
 hba_block() {
@@ -124,8 +147,8 @@ check_owner() {
   expect_open "소켓 · 본 계정 역할" "" -h "$SOCK" -U "$OWNER_ROLE"
   expect_open "소켓 · $HUB_ROLE 역할" "" -h "$SOCK" -U "$HUB_ROLE"
   local bad; bad="$(bad_lines 2>/dev/null)" || bad="모름"
-  if [[ "$bad" == 0 ]]; then say "✓ 설정 파일 · 틀린 줄 없음"
-  else say "✗ 설정 파일 · 틀린 줄 $bad (Postgres 가 다음에 안 켜질 수 있음 · $DATA/pg_hba.conf · pg_ident.conf)"; FAILS=$((FAILS + 1)); fi
+  if [[ "$bad" == 0 ]]; then say "✓ 설정 파일 · 틀리거나 빠진 줄 없음"
+  else say "✗ 설정 파일 · 틀리거나 빠진 줄 $bad (Postgres 를 다시 켜면 안 켜지거나 접속이 끊길 수 있음 · $DATA/pg_hba.conf · pg_ident.conf)"; FAILS=$((FAILS + 1)); fi
 }
 check_runner() {
   if [[ $REHEARSAL -eq 1 ]]; then say "- $RUNNER_USER 쪽 확인은 연습이라 건너뜀"; return; fi
@@ -149,10 +172,11 @@ wall_guard() {
 SUDO=(sudo)
 do_undo() {
   local f left=()
-  LOGGING=1
-  for f in pg_hba.conf pg_ident.conf; do
-    rewrite "$DATA/$f" strip_block || left+=("$DATA/$f 안의 우리 줄")
-  done
+  LOGGING=1; WALL_UP=0
+  # hba 쪽 줄이 남았으면 그 줄이 기대는 ident 쪽도 남긴다 — ident 만 치우면 본 계정 소켓 접속이 끊긴다.
+  if rewrite "$DATA/pg_hba.conf" strip_block; then
+    rewrite "$DATA/pg_ident.conf" strip_block || left+=("$DATA/pg_ident.conf 안의 우리 줄")
+  else left+=("$DATA/pg_hba.conf 안의 우리 줄 (짝인 pg_ident.conf 도 일부러 그대로 둠)"); fi
   pg_reload || left+=("Postgres 다시 읽기(파일을 치웠어도 켜져 있는 Postgres 는 앞의 규칙을 쓸 수 있음)")
   if [[ $REHEARSAL -ne 1 ]]; then
     "${SUDO[@]}" /sbin/pfctl -q -a "$ANCHOR" -F rules || left+=("방화벽 규칙 $ANCHOR")
@@ -231,9 +255,10 @@ case "$CMD" in
     done
     rewrite "$DATA/pg_ident.conf" new_ident
     rewrite "$DATA/pg_hba.conf" new_hba
-    # 이 두 뷰는 reload 전의 파일을 읽는다 — 틀린 줄이 있으면 적용하기 전에 안다.
+    # 이 두 뷰는 reload 전의 파일을 읽는다 — 틀리거나 빠진 줄이 있으면 적용하기 전에 안다.
+    WALL_UP=1
     BAD="$(bad_lines)"
-    [[ "$BAD" == 0 ]] || { WHY="접속 규칙에 오류 $BAD 줄"; exit 3; }
+    [[ "$BAD" == 0 ]] || { WHY="접속 규칙에 틀리거나 빠진 줄 $BAD"; exit 3; }
     pg_reload
     if [[ $REHEARSAL -ne 1 ]]; then
       pf_rule "$RUNNER_UID" | sudo tee "$PF_FILE" >/dev/null
@@ -249,6 +274,7 @@ case "$CMD" in
     ;;
   check)
     wall_guard
+    WALL_UP=1 # check 는 벽이 서 있어야 할 때 돌린다
     check_owner; check_runner
     [[ $FAILS -eq 0 ]] || { say "확인 실패 $FAILS 개" >&2; exit 3; }
     say "확인 끝 · 모두 기대대로"

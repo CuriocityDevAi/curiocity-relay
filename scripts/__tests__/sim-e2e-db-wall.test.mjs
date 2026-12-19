@@ -167,14 +167,78 @@ describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 },
   }
   test('check · 되돌린 뒤 확인이 설정 파일의 틀린 줄을 알아챈다', async (t) => {
     const pg = await tempPg(t);
+    assert.equal(pg.wall(['wall', '--apply']).code, 0);
     assert.equal(pg.wall(['check']).code, 0);
     fs.appendFileSync(path.join(pg.data, 'pg_hba.conf'), '[sim-e2e-db-wall] 되돌린 뒤 확인\n');
     for (const args of [['check'], ['undo', '--apply']]) {
       const r = pg.wall(args);
       assert.equal(r.code, 3, r.out);
-      assert.match(r.out, /✗ 설정 파일 · 틀린 줄 1/);
+      assert.match(r.out, /✗ 설정 파일 · 틀리거나 빠진 줄 1 /);
     }
     assert.equal(pg.wall(['wall', '--apply']).code, 2, '이미 틀린 줄이 있으면 시작하지 않는다');
+  });
+  // 벽을 세운 뒤 파일만 망가뜨린다 — 켜져 있는 Postgres 는 앞의 규칙을 써서 접속 6가지는 그대로 ✓ 다. boots · n = 다시 켜면 켜지나 · 접속 몇 개.
+  const OURS = /# >>> sim-e2e-db-wall\n[\s\S]*?# <<< sim-e2e-db-wall\n/, HBA = 'pg_hba.conf', IDENT = 'pg_ident.conf';
+  const drop = (re) => (x) => x.split('\n').filter((l) => !re.test(l)).join('\n');
+  const BROKEN = [
+    // 리뷰 M0-1219-J 의 표 일곱 줄 (한 줄에 두 가지면 둘 다)
+    ['hba 빈 파일', HBA, () => '', 3, false],
+    ['hba 주석만', HBA, () => '# 주석\n', 3, false],
+    ['hba 우리 블록만', HBA, (x) => x.match(OURS)[0], 3, true, 2],
+    ['ident 빈 파일', IDENT, () => '', 3, true, 4],
+    ['hba 안내 글 섞임', HBA, (x) => `${x}[sim-e2e-db-wall] 되돌린 뒤 확인\n`, 3, false],
+    ['hba 바이트 중간에서 잘림', HBA, (x) => x.slice(0, x.search(/^host\s+all.*127/m) + 8), 3, false],
+    ['ident 엉뚱한 글', IDENT, () => '엉뚱한\n', 3, true, 4],
+    ['ident 틀린 정규식', IDENT, () => 'sim_e2e_wall "/(" postgres\n', 3, true, 4],
+    ['hba 파일 없음', HBA, null, 2, false],
+    ['ident 읽기 권한 없음', IDENT, 0o000, 2],
+    // 같은 갈래: 한 줄만 빠짐
+    ['hba 127.0.0.1 줄만 빠짐', HBA, drop(/^host\s.*127\.0\.0\.1/), 3, true, 4],
+    ['hba ::1 줄만 빠짐', HBA, drop(/^host\s.*::1/), 3, true, 4],
+    ['hba 우리 블록만 빠짐(벽이 사라짐)', HBA, (x) => x.replace(OURS, ''), 3, true, 6],
+    ['hba 우리 블록의 replication 줄만 빠짐', HBA, drop(/^local replication all peer map/), 3, true, 6],
+    ['hba 맨 앞에 막는 줄', HBA, (x) => `host all all all reject\n${x}`, 3, true, 2],
+    ['ident 역할 한 줄만 빠짐', IDENT, drop(/"postgres"$/), 3, true, 5],
+  ];
+  for (const [why, file, how, code, boots, n] of BROKEN) {
+    test(`check 가 망가진 설정을 잡는다 · ${why}`, async (t) => {
+      const pg = await tempPg(t), f = path.join(pg.data, file);
+      assert.equal(pg.wall(['wall', '--apply']).code, 0);
+      const good = pg.wall(['check']);
+      assert.equal(good.code, 0, good.out);
+      if (how === null) fs.rmSync(f);
+      else if (typeof how === 'number') fs.chmodSync(f, how);
+      else { const was = fs.readFileSync(f, 'utf8'), now = how(was); assert.notEqual(now, was); fs.writeFileSync(f, now); }
+      const r = pg.wall(['check']);
+      assert.equal(r.code, code, r.out);
+      if (code === 3) {
+        assert.equal(r.out.match(/✓ 본 계정/g).length, 6, '접속만 봐서는 모른다');
+        assert.match(r.out, /✗ 설정 파일 · 틀리거나 빠진 줄 \d/);
+      }
+      if (boots === undefined) return;
+      const up = run('pg_ctl', ['restart', '-w', '-D', pg.data, '-l', path.join(pg.dir, 'log')]);
+      assert.equal(up.code === 0, boots, up.out);
+      if (boots) assert.equal(six(pg), n);
+    });
+  }
+  test('멀쩡한 다른 모양의 설정은 틀렸다고 하지 않는다', async (t) => {
+    const pg = await tempPg(t);
+    fs.writeFileSync(path.join(pg.data, HBA), `local all all trust\nlocal replication all trust\nhost postgres postgres,${ME} localhost trust\nhost all all 10.0.0.0 255.0.0.0 reject\n`);
+    assert.equal(run('pg_ctl', ['reload', '-D', pg.data]).code, 0);
+    for (const args of [['wall', '--apply'], ['check'], ['undo', '--apply']]) { const r = pg.wall(args); assert.equal(r.code, 0, r.out); }
+  });
+  test('undo 가 hba 쪽을 못 치우면 짝인 ident 쪽도 남겨 본 계정 접속이 안 끊긴다', async (t) => {
+    const pg = await tempPg(t), f = fakes(pg), before = pg.files();
+    assert.equal((await f.wall('', '')).code, 0);
+    const walled = pg.files();
+    fs.rmSync(path.join(pg.dir, 'awks'));
+    const r = pg.wall(['undo', '--apply'], { ...f.env, AT: 'write1', ACT: 'fail' });
+    assert.equal(r.code, 4, r.out);
+    assert.match(r.out, /남은 것 1개:\n.*pg_hba\.conf 안의 우리 줄/);
+    assert.deepEqual(pg.files(), walled);
+    assertRestarts(pg);
+    assert.equal(pg.wall(['undo', '--apply'], f.env).code, 0);
+    assertBack(pg, f, before);
   });
   test('Ctrl-Z 로는 바뀐 채 멈춰 있지 않고 끝까지 간다', async (t) => {
     const pg = await tempPg(t), f = fakes(pg), r = await f.wall('pf', 'TSTP');
