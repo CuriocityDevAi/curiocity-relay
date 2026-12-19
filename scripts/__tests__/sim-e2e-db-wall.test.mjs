@@ -89,8 +89,10 @@ function fakes(pg) {
   const act = `act() { case "$ACT" in fail) echo "가짜 실패" >&2; exit 1;; wait) touch "${pg.dir}/here"; sleep 2;; *) for s in $ACT; do kill -"$s" "$(cat ${pg.dir}/pid)"; done;; esac; }\n`;
   const put = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${act}${body}`, { mode: 0o755 });
   put('pg_ctl', `if [[ "$1" == reload ]]; then echo x >> ${pg.dir}/reloads; n=$(grep -c x ${pg.dir}/reloads); [[ ",$AT," != *",reload$n,"* ]] || act; fi\nexec ${real('pg_ctl')} "$@"\n`);
-  // 규칙 검사 = reload 바로 전 · reload 뒤 첫 접속 확인 = reload 바로 뒤
-  put('psql', `if [[ "$AT" == before && "$*" == *pg_hba_file_rules* ]]; then act; fi\nif [[ "$AT" == after && -e ${pg.dir}/reloads && ! -e ${pg.dir}/once ]]; then touch ${pg.dir}/once; act; fi\nexec ${real('psql')} "$@"\n`);
+  // 파일을 쓴 뒤의 규칙 검사 = reload 바로 전 · reload 뒤 첫 접속 확인 = reload 바로 뒤
+  put('psql', `if [[ "$AT" == before && -e ${pg.dir}/awks && "$*" == *pg_hba_file_rules* ]]; then act; fi\nif [[ "$AT" == after && -e ${pg.dir}/reloads && ! -e ${pg.dir}/once ]]; then touch ${pg.dir}/once; act; fi\nexec ${real('psql')} "$@"\n`);
+  // wall 의 awk 첫 번째 = pg_ident.conf 를 쓰는 순간 · 두 번째 = pg_hba.conf
+  put('awk', `echo x >> ${pg.dir}/awks; n=$(grep -c x ${pg.dir}/awks); [[ "$AT" != "write$n" ]] || act\nexec ${real('awk')} "$@"\n`);
   put('sudo', `echo "$*" >> ${log}\ncase "$*" in\n  -u*--version) ;;\n  -u*) if [[ "$AT" == *getsin* ]]; then echo 1; else echo "Connection refused" >&2; exit 2; fi;;\n  tee*) cat > /dev/null; [[ "$AT" != tee ]] || act;;\n  *pfctl*-E*) [[ "$AT" != pf ]] || act;;\n  *pfctl*-F*) [[ ",$AT," != *,flush,* ]] || act;;\nesac\nexit 0\n`);
   const env = { PATH: `${bin}:${process.env.PATH}`, WALL_REHEARSAL: '0', WALL_RUNNER_USER: 'nobody' };
   const argv = ['-c', `echo $$ > ${pg.dir}/pid; exec bash "$0" wall --apply`, SCRIPT];
@@ -115,6 +117,12 @@ function assertBack(pg, f, before) {
   assert.match(f.sudo(), /pfctl -q -a \S+ -F rules\n.*rm -f \S+\.plist \S+/);
 }
 
+function assertRestarts(pg) {
+  const r = run('pg_ctl', ['restart', '-w', '-D', pg.data, '-l', path.join(pg.dir, 'log')]);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(six(pg), 6);
+}
+
 describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 }, () => {
   for (const sig of ['HUP', 'INT', 'TERM', 'QUIT']) for (const at of ['before', 'reload1', 'after', 'pf']) {
     test(`${sig} · ${at}`, async (t) => {
@@ -134,6 +142,27 @@ describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 },
       assert.match(f.log(), /되돌린다[\s\S]*벽을 치움/);
     });
   }
+  // 파일을 쓰는 순간에는 화면 출력이 그 파일로 가 있다 — 되돌리기 글이 설정 파일에 들어가면 Postgres 가 다시 안 켜진다.
+  for (const sig of ['HUP', 'INT', 'TERM', 'QUIT', 'INT TERM QUIT USR1']) for (const at of ['write1', 'write2']) {
+    test(`파일을 쓰는 순간 · ${sig} · ${at}`, async (t) => {
+      const pg = await tempPg(t), f = fakes(pg), before = pg.files(), r = await f.wall(at, sig);
+      assert.equal(r.code, 3, r.out);
+      assertBack(pg, f, before);
+      assertRestarts(pg);
+      if (sig !== 'HUP') assert.match(r.out, /되돌린 뒤 확인(\n.*✓ 본 계정.*){6}\n.*✓ 설정 파일/);
+    });
+  }
+  test('check · 되돌린 뒤 확인이 설정 파일의 틀린 줄을 알아챈다', async (t) => {
+    const pg = await tempPg(t);
+    assert.equal(pg.wall(['check']).code, 0);
+    fs.appendFileSync(path.join(pg.data, 'pg_hba.conf'), '[sim-e2e-db-wall] 되돌린 뒤 확인\n');
+    for (const args of [['check'], ['undo', '--apply']]) {
+      const r = pg.wall(args);
+      assert.equal(r.code, 3, r.out);
+      assert.match(r.out, /✗ 설정 파일 · 틀린 줄 1/);
+    }
+    assert.equal(pg.wall(['wall', '--apply']).code, 2, '이미 틀린 줄이 있으면 시작하지 않는다');
+  });
   test('Ctrl-Z 로는 바뀐 채 멈춰 있지 않고 끝까지 간다', async (t) => {
     const pg = await tempPg(t), f = fakes(pg), r = await f.wall('pf', 'TSTP');
     assert.equal(r.code, 0, r.out);
@@ -160,12 +189,13 @@ describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 },
     assertBack(pg, f, before);
     assert.match(f.log(), /창이 닫힘 — 되돌린다[\s\S]*벽을 치움/);
   });
-  for (const [key, byte, sig] of [['Ctrl-\\', '1c', 'QUIT'], ['Ctrl-C', '03', 'INT']]) test(`진짜 터미널에서 ${key} 를 눌러도 되돌리고 화면에 알려 준다`, async (t) => {
+  for (const at of ['pf', 'write1', 'write2']) for (const [key, byte, sig] of [['Ctrl-\\', '1c', 'QUIT'], ['Ctrl-C', '03', 'INT']]) test(`진짜 터미널에서 ${key} 를 눌러도 되돌리고 화면에 알려 준다 · ${at}`, async (t) => {
     const pg = await tempPg(t), f = fakes(pg), before = pg.files();
     const py = 'import os,pty,sys,time\np,fd=pty.fork()\nif p==0: os.execvp("bash",["bash"]+sys.argv[3:])\nend=time.time()+30\nwhile not os.path.exists(sys.argv[1]) and time.time()<end: time.sleep(.05)\nos.write(fd,bytes.fromhex(sys.argv[2]))\nwhile True:\n  try: d=os.read(fd,4096)\n  except OSError: break\n  if not d: break\n  os.write(1,d)\ns=os.waitpid(p,0)[1]\nsys.exit(os.WEXITSTATUS(s) if os.WIFEXITED(s) else 99)';
-    const r = await runSide('python3', ['-c', py, path.join(pg.dir, 'here'), byte, ...f.argv], { ...pg.env, ...f.env, AT: 'pf', ACT: 'wait' });
+    const r = await runSide('python3', ['-c', py, path.join(pg.dir, 'here'), byte, ...f.argv], { ...pg.env, ...f.env, AT: at, ACT: 'wait' });
     assert.equal(r.code, 3, r.out);
     assertBack(pg, f, before);
+    assertRestarts(pg);
     assert.ok(r.out.includes(`신호(${sig}) — 되돌린다`), r.out);
   });
   test('되돌리다 또 실패해도 나머지를 끝까지 치우고, 남은 것과 손으로 칠 한 줄을 보여 준다', async (t) => {
@@ -198,6 +228,52 @@ describe('중간에 멈추면 스스로 되돌린다', { skip, concurrency: 4 },
     assert.equal(pg.wall(['undo', '--apply']).code, 0);
     assert.deepEqual(pg.files(), before);
   });
+});
+
+// 아무 때나 신호 1~4개. 일꾼마다 임시 서버 하나를 쓰고, 한 번이 끝날 때마다 파일이 글자까지 원래대로(또는 벽이 다 선 채 0)인지 본다.
+// 바꾸기 시작한 뒤에 온 것만 600번 센다(WALL_FUZZ 로 바꿈). 고장 신호는 뺀다(안내 ③-나).
+test('아무 때나 신호가 여러 개 와도 설정 파일이 안 망가지고 말없이 끝나지 않는다', { skip }, async (t) => {
+  const RUNS = Number(process.env.WALL_FUZZ ?? 600), WORKERS = 8, CLOSE = ENDING.filter((n) => !FAULT.includes(n) && `SIG${n}` in os.constants.signals);
+  const bad = [], tally = { 되돌림: 0, '바꾸기 전에 끝남': 0, '벽이 섬': 0 };
+  const counted = () => tally['되돌림'] + tally['벽이 섬'] + bad.length;
+  const pick = (n) => Math.floor(Math.random() * n), nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  await Promise.all(Array.from({ length: WORKERS }, async () => {
+    const pg = await tempPg(t), f = fakes(pg), before = pg.files(), at = (n) => path.join(pg.data, n);
+    fs.writeFileSync(path.join(pg.dir, 'bin', 'sleep'), '#!/bin/bash\nexec /bin/sleep 0.05\n', { mode: 0o755 }); // reload 를 기다리는 1초만 줄인다
+    while (counted() < RUNS) {
+      fs.writeFileSync(path.join(pg.dir, 'sudo.log'), '');
+      for (const n of ['sim-e2e-wall.log', 'pg_hba.conf.before-sim-e2e-wall', 'pg_ident.conf.before-sim-e2e-wall']) fs.rmSync(at(n), { force: true });
+      const p = spawn('bash', f.argv, { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...pg.env, ...f.env, AT: '', ACT: '' } });
+      let out = '', ended = false, ready;
+      const changing = new Promise((ok) => { ready = ok; });
+      for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { out += d; if (/✓ 설정 파일/.test(out)) ready(); });
+      const end = new Promise((ok) => p.on('close', (code, signal) => { ended = true; ready(); ok({ code, signal }); }));
+      const sent = [], send = async () => {
+        if (pick(8)) { await changing; await nap(pick(pick(2) ? 150 : 700)); } else await nap(pick(900));
+        for (let k = 1 + pick(4); k > 0 && !ended; k--) {
+          const sig = CLOSE[pick(CLOSE.length)], group = pick(2) === 1;
+          try { process.kill(group ? -p.pid : p.pid, `SIG${sig}`); sent.push(group ? `${sig}(묶음)` : sig); } catch { /* 막 끝남 */ }
+          if (pick(2)) await nap(pick(6));
+        }
+      };
+      const [{ code, signal }] = await Promise.all([end, send()]);
+      const now = pg.files(), same = now.every((x, i) => x === before[i]), log = fs.existsSync(at('sim-e2e-wall.log')) ? f.log() : '', sudo = f.sudo();
+      const copies = fs.readdirSync(pg.data).filter((n) => n.endsWith('.before-sim-e2e-wall')).every((n) => fs.readFileSync(at(n), 'utf8') === before[n.startsWith('pg_hba') ? 0 : 1]);
+      const noTmp = !fs.readdirSync(pg.data).some((n) => n.endsWith('.sim-e2e-tmp')), told = /되돌린다[\s\S]*벽을 치움/.test(log);
+      let kind = null;
+      if (same && copies && noTmp && code === 3 && told && /-F rules/.test(sudo)) kind = '되돌림';
+      else if (same && noTmp && signal && !log && !/tee|pfctl/.test(sudo)) kind = '바꾸기 전에 끝남';
+      else if (!same && copies && noTmp && code === 0 && /끝 · 벽이 섰다/.test(out)) kind = '벽이 섬';
+      if (kind) tally[kind]++;
+      else bad.push({ sent, code, signal, same, copies, noTmp, told, out: out.slice(-600) });
+      // 다음 번이 깨끗한 데서 시작하게 — 망가진 것이 뒤의 셈을 흐리지 않는다
+      if (!same) { ['pg_hba.conf', 'pg_ident.conf'].forEach((n, i) => fs.writeFileSync(at(n), before[i])); run('pg_ctl', ['reload', '-s', '-D', pg.data]); }
+      for (const n of fs.readdirSync(pg.data)) if (n.endsWith('.sim-e2e-tmp')) fs.rmSync(at(n));
+    }
+    assertRestarts(pg);
+  }));
+  t.diagnostic(`신호 연습 ${counted()}번 · ${JSON.stringify(tally)} · 어긋남 ${bad.length}`);
+  assert.deepEqual(bad, []);
 });
 
 test('확인이 어긋나면 스스로 되돌린다', { skip }, async (t) => {

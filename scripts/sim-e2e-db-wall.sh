@@ -16,7 +16,7 @@
 # Postgres 는 다시 켜지 않는다(reload 만) — 이미 붙어 있는 접속은 끊기지 않는다.
 #
 # 종료 코드: 0 성공(dry-run 포함) · 1 사용법/환경 오류 · 2 안전 가드에 막힘 · 3 확인 실패 · 중간에 멈춤(wall 이면 되돌린 뒤)
-#            4 되돌리기가 다 안 끝남(남은 것과 손으로 칠 한 줄을 보여 줌) · 되돌린 뒤에도 본 계정 접속이 안 됨.
+#            4 되돌리기가 다 안 끝남(남은 것과 손으로 칠 한 줄을 보여 줌) · 되돌린 뒤에도 본 계정 확인이 어긋남.
 
 set -euo pipefail
 
@@ -68,6 +68,8 @@ rewrite() {
 }
 owner_sql() { psql -X -w -h 127.0.0.1 -p "$PORT" -U "$OWNER_ROLE" -d postgres -tAc "$1"; }
 OWNER_ROLE="${WALL_OWNER_ROLE:-$OWNER}"   # 본 계정 이름과 같은 DB 역할
+# 설정 파일 2개의 틀린 줄 수. 켜져 있는 Postgres 는 앞의 규칙을 계속 써서 접속만 보면 모른다 — 다시 켤 때 안 켜진다.
+bad_lines() { owner_sql 'select (select count(*) from pg_hba_file_rules where error is not null) + (select count(*) from pg_ident_file_mappings where error is not null)'; }
 pg_reload() { pg_ctl reload -s -D "$DATA"; }
 
 hba_block() {
@@ -121,6 +123,9 @@ check_owner() {
   expect_open "127.0.0.1 · 본 계정 방식" "$OWNER_PW" -h 127.0.0.1 -U "$OWNER_ROLE"
   expect_open "소켓 · 본 계정 역할" "" -h "$SOCK" -U "$OWNER_ROLE"
   expect_open "소켓 · $HUB_ROLE 역할" "" -h "$SOCK" -U "$HUB_ROLE"
+  local bad; bad="$(bad_lines 2>/dev/null)" || bad="모름"
+  if [[ "$bad" == 0 ]]; then say "✓ 설정 파일 · 틀린 줄 없음"
+  else say "✗ 설정 파일 · 틀린 줄 $bad (Postgres 가 다음에 안 켜질 수 있음 · $DATA/pg_hba.conf · pg_ident.conf)"; FAILS=$((FAILS + 1)); fi
 }
 check_runner() {
   if [[ $REHEARSAL -eq 1 ]]; then say "- $RUNNER_USER 쪽 확인은 연습이라 건너뜀"; return; fi
@@ -171,9 +176,9 @@ FAULT_SIGS="ILL FPE BUS SEGV" # bash 자신의 고장: 직접 잡으면 고장 �
 no_signals() { trap '' $END_SIGS $FAULT_SIGS TSTP; }
 SCREEN_GONE=0
 roll_back() {
-  trap - EXIT
-  no_signals # 되돌리는 동안은 또 끊기지 않게 (자식 명령도 물려받음)
+  no_signals; trap - EXIT # 되돌리는 동안은 또 끊기지 않게 (자식 명령도 물려받음) · 이 순서라야 사이에 온 신호도 되돌리기로 온다
   set +e
+  exec >&3 2>&4 # 파일을 쓰던 중이면 화면 출력이 그 파일로 가 있다 — 되찾지 않으면 아래 안내 글이 설정 파일에 적힌다
   if [[ $SCREEN_GONE -eq 1 ]]; then exec </dev/null >/dev/null 2>&1; SUDO=(sudo -n); fi # 물어볼 화면이 없다
   LOGGING=1
   say "$WHY — 되돌린다" >&2
@@ -181,7 +186,7 @@ roll_back() {
   do_undo || code=4
   sleep 1 # reload 가 먹을 시간
   say "되돌린 뒤 확인"; FAILS=0; check_owner
-  [[ $FAILS -eq 0 ]] || { say "⚠ 본 계정 접속 $FAILS 개가 안 됨 — Postgres 가 켜져 있는지부터 본다" >&2; code=4; }
+  [[ $FAILS -eq 0 ]] || { say "⚠ 본 계정 확인 $FAILS 개가 어긋남 — Postgres 가 켜져 있는지부터 본다" >&2; code=4; }
   exit $code
 }
 
@@ -212,17 +217,22 @@ case "$CMD" in
     # 암호 입력은 바꾸기 전에 받아 둔다 — 반쯤 바뀐 채 기다리지 않게.
     [[ $REHEARSAL -eq 1 ]] || sudo -v
     say "바꾸기 전 확인"; FAILS=0; check_owner
-    [[ $FAILS -eq 0 ]] || stop "지금도 안 되는 접속이 있음 — 아무것도 안 바꿈"
+    [[ $FAILS -eq 0 ]] || stop "지금도 어긋난 것이 있음 — 아무것도 안 바꿈"
 
-    trap roll_back EXIT
+    exec 3>&1 4>&2 # 되돌릴 때 되찾을 진짜 화면
+    # 신호는 exit 를 거치지 않고 바로 되돌린다: 다른 까닭으로 이미 끝나는 중이면 exit 는 EXIT trap 을 다시 부르지 않는다.
     trap '' TSTP
-    for s in $END_SIGS; do trap "WHY='멈추라는 신호($s)'; exit 3" "$s"; done
-    trap 'WHY="창이 닫힘"; SCREEN_GONE=1; exit 3' HUP PIPE
-    for f in pg_hba.conf pg_ident.conf; do [[ -e "$DATA/$f.before-sim-e2e-wall" ]] || cp -p "$DATA/$f" "$DATA/$f.before-sim-e2e-wall"; done
+    for s in $END_SIGS; do trap "no_signals; WHY='멈추라는 신호($s)'; roll_back" "$s"; done
+    trap 'no_signals; WHY="창이 닫힘"; SCREEN_GONE=1; roll_back' HUP PIPE
+    trap roll_back EXIT
+    # 사본도 다 쓴 뒤에만 제 이름을 준다 — 쓰다 멈춘 반쪽이 "처음 것"으로 남지 않게.
+    for f in pg_hba.conf pg_ident.conf; do
+      [[ -e "$DATA/$f.before-sim-e2e-wall" ]] || { cp -p "$DATA/$f" "$DATA/$f.sim-e2e-tmp"; mv "$DATA/$f.sim-e2e-tmp" "$DATA/$f.before-sim-e2e-wall"; }
+    done
     rewrite "$DATA/pg_ident.conf" new_ident
     rewrite "$DATA/pg_hba.conf" new_hba
     # 이 두 뷰는 reload 전의 파일을 읽는다 — 틀린 줄이 있으면 적용하기 전에 안다.
-    BAD="$(owner_sql 'select (select count(*) from pg_hba_file_rules where error is not null) + (select count(*) from pg_ident_file_mappings where error is not null)')"
+    BAD="$(bad_lines)"
     [[ "$BAD" == 0 ]] || { WHY="접속 규칙에 오류 $BAD 줄"; exit 3; }
     pg_reload
     if [[ $REHEARSAL -ne 1 ]]; then
