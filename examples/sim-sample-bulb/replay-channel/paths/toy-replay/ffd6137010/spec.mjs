@@ -1,13 +1,13 @@
 // GENERATED — 설계심 승인 경로 회귀 대본. 손으로 고치지 말 것.
 // generator_version: 4
 // path_id: ffd6137010
-// approved_at: 2026-12-19T22:53:20.439Z
+// approved_at: 2026-12-19T23:00:52.722Z
 // 단계 2 · 검사 4
 // 다시 만들기: node scripts/sim-trace-to-playwright.mjs --path-id <id> --trace <jsonl> --expected <json> --out sim/verify/approved
 // 한계: 마지막 단계 뒤 3초 동안만 지켜본다 — 그보다 늦게 바뀌거나 뜨는 문제, 확인한 값이 그냥 사라지는 것은 못 잡는다.
 // 나타나기를 45초까지 기다린다(바쁜 컴퓨터의 거짓 빨강 방지) — 대신 진짜 빨강이 그만큼 늦게 나온다. 초록은 느려지지 않는다.
 // Xendit 테스트 모드 + 웹훅 통로 필요
-// 시드: fallback_seed · 상품 데이터 지문 249991e7224c · 시드 파일 지문 ca8ef0b2be93
+// 시드: fallback_seed · 상품 데이터 지문 249991e7224c · 시드 파일 지문 96ffb54dfa70
 // 시작: none · none · 계산대 closed · 로그인 {"ca":"signed_out","la":"signed_out"} · 손님 none
 
 import { test, expect } from '@playwright/test';

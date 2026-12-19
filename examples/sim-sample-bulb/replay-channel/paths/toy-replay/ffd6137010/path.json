@@ -1,13 +1,13 @@
 {
   "id": "ffd6137010",
-  "model_path_id": "T-01",
+  "model_path_id": "bulb-walk",
   "name": "/ca/index.html",
   "status": "approved",
-  "approved_at": "2026-12-19T22:53:20.439Z",
+  "approved_at": "2026-12-19T23:00:52.722Z",
   "version": {
-    "fork": "22dd97c",
+    "fork": "7a5ebb9",
     "storeport": null,
-    "relay": "7def1aa"
+    "relay": "a1b5fb0"
   },
   "step_count": 2,
   "replay": {
@@ -18,7 +18,7 @@
       "files": [
         "sim.config.json"
       ],
-      "files_sha256": "ca8ef0b2be93f3d4452c1e395fd6d1de165dd37a3ae0550849313dc21499f19f",
+      "files_sha256": "96ffb54dfa70df6959cf8e55535792b8473a223d12db41b7a3082ae63e636e2b",
       "data_sha256": "249991e7224c04ce792bf8cfe92fc5f98f75b9f3b5fd38502d33f07755c0b959",
       "data_count": 1
     },

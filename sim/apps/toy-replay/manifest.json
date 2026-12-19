@@ -84,6 +84,10 @@
       }
     ]
   },
-  "flows": [],
+  "flows": [
+    {
+      "path": "flow/bulb.yaml"
+    }
+  ],
   "external_callbacks": []
 }

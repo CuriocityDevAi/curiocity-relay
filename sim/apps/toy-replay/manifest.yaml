@@ -49,7 +49,10 @@ observe:
       - id: "bulb-state"
         step_hint: "전구 상태 텍스트 (off/on/dim)"
 
-flows: []
-names: []
+flows:
+  - path: "flow/bulb.yaml"
+    scope: "전구 재생 흐름"
+names:
+  - "names/ko.json"
 
 external_callbacks: []    # inbound webhook 없음

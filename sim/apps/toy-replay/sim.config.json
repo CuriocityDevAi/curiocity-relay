@@ -100,15 +100,18 @@
     "fill": [
       {
         "slot": "phone",
-        "unreplayable": "phone 칸이 없는 앱"
+        "unreplayable": "번호 칸이 없는 앱"
       },
       {
         "slot": "email",
-        "unreplayable": "email 칸이 없는 앱"
+        "fresh": {
+          "digits": 6,
+          "suffix": "@example.com"
+        }
       },
       {
         "slot": "pin",
-        "unreplayable": "pin 칸이 없는 앱"
+        "unreplayable": "PIN 칸이 없는 앱"
       }
     ],
     "pickers": [],
@@ -124,7 +127,7 @@
   },
   "paths": [
     {
-      "id": "T-01",
+      "id": "bulb-walk",
       "title": "켜고 끄기"
     }
   ]

@@ -2,9 +2,9 @@
   "version": 1,
   "path_id": "ffd6137010",
   "app_id": "toy-replay",
-  "locked_at": "2026-12-19T22:53:20.436Z",
+  "locked_at": "2026-12-19T23:00:52.720Z",
   "payment_mode": "sandbox",
-  "db": "dev-copy@2026-12-19T22:53:20.436Z",
+  "db": "dev-copy@2026-12-19T23:00:52.720Z",
   "walk": "ca:toggle-btn>ca:toggle-btn",
   "checked": {
     "auto": 2,
