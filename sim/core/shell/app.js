@@ -1314,7 +1314,7 @@ function _showPathToast(msg, ms = 3000) {
   render();
 }
 
-// POS·손님 화면을 처음으로 (서버 주문은 그대로).
+// 화면만 새로고침 — 앱이 저장해 둔 것은 되살아난다. 길을 끝낼 때는 이것 말고 resetApp(app-reset.js)를 쓴다.
 function remountFrames() {
   state.currentScreenByApp = {};
   state._resolvedScreenByApp = {};

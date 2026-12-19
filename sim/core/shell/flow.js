@@ -759,7 +759,7 @@ function renderEndButtons() {
   const none = walk.steps.length === 0;
   const fail = walk.bubbles.some(isJudged);
   const wrong = wrongCount(walk.bubbles);
-  const btn = (cls, label, attrs) => h('button', { class: 'end-btn ' + cls, disabled: none, ...(none ? { title: '걸은 단계가 없어요' } : {}), ...attrs }, label);
+  const btn = (cls, label, attrs) => h('button', { class: 'end-btn ' + cls, disabled: none, ...(none ? { title: '걸은 단계가 없어요' } : {}), ...attrs, ...(appResetting() ? { disabled: true, title: '앱을 처음으로 돌리는 중이에요' } : {}) }, label);
   return [
     btn(fail ? 'muted' : 'pass', '통과로 종료', {
       [walk.pending ? 'data-testid-timeline-approve' : 'data-testid-end-path']: walk.pending ? '1' : 'end-path-btn',
@@ -788,9 +788,8 @@ const FRESH_NOTE = '앱 화면만 처음으로 돌려요 · 승인한 길과 보
 const freshStart = (walk) => !!state.lastDecided && walk.steps.length === 0 && walk.bubbles.length === 0;
 function startFreshPath() {
   state.lastDecided = null;
-  remountFrames();
+  resetApp('새 길 시작 · 앱 화면을 처음으로 돌렸어');
   render();
-  _showPathToast('새 길 시작 · 앱 화면을 처음으로 돌렸어');
 }
 
 // 늘 한 줄을 차지한다 — 말풍선을 달 때 화면이 아래로 밀리지 않게.
@@ -979,7 +978,7 @@ function dropWalk(how = 'decided') {
   state._pendingSelShot = null;
   resetDraft();
   resetSendState();
-  remountFrames();
+  resetApp();
 }
 
 // 한 번이라도 저장소에 올라간 말풍선 — 화면에서 지워도 오케에게는 남는다.

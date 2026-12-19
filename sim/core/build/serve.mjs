@@ -665,6 +665,7 @@ const runningCode = () => Object.fromEntries(Object.entries(safeReadJson(path.jo
 const ROUTE_CTX = {
   inboxDir: INBOX_DIR, storeDir: STORE_DIR, channelOn: SIM_CHANNEL_ON, appId: APP_ID, runningCode,
   tokenOk: _tokenOk, reject403: _reject403, readBody, scrub: scrubBody, sendJson, sendAttachment, sendFile: serveFile,
+  appReset: { rules: CONFIG.replay, sidecar: BOOTSTRAP_FILE, port: PRIMARY_PORT, root: REPO_ROOT }, // M0-1219-A
 };
 
 async function handleRequest(req, res) {

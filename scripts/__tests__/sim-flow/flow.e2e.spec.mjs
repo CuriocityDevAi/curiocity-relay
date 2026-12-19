@@ -221,8 +221,7 @@ test('이미 보낸 말풍선 → 실패로 종료해도 두 번 저장하지 �
     expect(ls('bubbles')).toHaveLength(count);
     const saved = lastCase();
     expect(read('bubbles', saved.bubbles[0].id + '.json').text).toBe(text);
-    await card().waitFor();
-    await page.waitForTimeout(1500);
+    await ready(page);
   }
 });
 
@@ -548,7 +547,8 @@ async function saveFail(page, texts) {
   await holds(page, []);
 }
 const discardButton = (page) => page.locator('.end-btn', { hasText: '버리기' });
-const ready = async (page) => { await card().waitFor({ timeout: 45_000 }); await page.waitForTimeout(1500); };
+// M0-1219-A: 길을 끝내면 앱을 비우는 동안 덮개가 화면을 막는다 — 사람처럼 걷힌 뒤에 누른다 (누름 검사는 iframe 밖의 덮개를 못 본다).
+const ready = async (page) => { await page.waitForTimeout(300); await expect(page.locator('.ar-cover')).toHaveCount(0, { timeout: 60_000 }); await card().waitFor({ timeout: 45_000 }); await page.waitForTimeout(1500); };
 
 const OLD = '먼저 단 틀림';
 async function send(page) {

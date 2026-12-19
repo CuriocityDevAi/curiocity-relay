@@ -1,0 +1,6 @@
+/* M0-1219-A: 앱을 처음으로 돌리는 동안 화면을 덮어 누르지 못하게 한다. */
+.ar-cover {
+  position:absolute; inset:0; z-index:6; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center;
+  padding:12px; text-align:center; font-size:14px; line-height:1.5; color:#5E5E59; background:#F4F4F1; overflow-wrap:anywhere;
+}
+.ar-cover.bad { color:#8A1F11; background:#FDF1EE; }

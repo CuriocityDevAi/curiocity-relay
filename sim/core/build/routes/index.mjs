@@ -15,8 +15,9 @@ import proposal from './proposal.mjs';
 import merge from './merge.mjs';
 import library from './library.mjs';
 import intake from './intake.mjs';
+import resetApp from './app-reset.mjs';
 
-const ROUTES = [...updates, ...reply, ...verdict, ...proposal, ...merge, ...library, ...intake];
+const ROUTES = [...updates, ...reply, ...verdict, ...proposal, ...merge, ...library, ...intake, ...resetApp];
 
 export function matchRoute(routes, method, urlPath) {
   for (const route of routes) {
