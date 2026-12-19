@@ -19,12 +19,13 @@ export const snapshot = (dir) => fs.readdirSync(dir, { recursive: true, withFile
   .filter((f) => !/\/\.(wrangler|mf)\//.test(f)).sort().map((f) => `${f} ${createHash('sha256').update(fs.readFileSync(f)).digest('hex')}`);
 export const boxes = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('sim-fakes-box-'));
 
-/** 부모 환경 변수와 홈 폴더에도 진짜 모양 값을 둔다 · 되돌리는 함수를 준다 */
+/** 부모 환경 변수와 홈 폴더에도 진짜 모양 값을 둔다 · 임시 폴더도 이 시험만의 것으로(같이 도는 시험의 자리를 세지 않게) · 되돌리는 함수를 준다 */
 export function poisonParent() {
-  const home = tempDir('sim-home-');
+  const mine = tempDir('sim-fakes-test-');
+  const home = path.join(mine, 'home');
   write(home, { '.env': `TOY_WA_TOKEN=${real('home')}\n`, '.dev.vars': `TOY_WA_TOKEN=${real('home')}\n`, '.npmrc': `//x.invalid/:_authToken=${real('home')}\n` });
-  const set = { HOME: home, TOY_WA_TOKEN: real('parent'), OTHER_SECRET: real('parent'), CLOUDFLARE_API_TOKEN: real('parent') };
+  const set = { HOME: home, TMPDIR: mine, TOY_WA_TOKEN: real('parent'), OTHER_SECRET: real('parent'), CLOUDFLARE_API_TOKEN: real('parent') };
   const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
   Object.assign(process.env, set);
-  return () => { for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v; fs.rmSync(home, { recursive: true, force: true }); };
+  return () => { for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v; fs.rmSync(mine, { recursive: true, force: true }); };
 }

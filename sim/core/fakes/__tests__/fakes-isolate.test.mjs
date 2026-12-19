@@ -24,7 +24,7 @@ before(() => { restore = poisonParent(); });
 after(() => restore());
 
 function repo(t) {
-  const root = tempDir('sim-repo-');
+  const root = tempDir('sim-fakes-test-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   write(root, {
     'apps/a/server.mjs': APP, 'apps/a/.env': `A=${real('appenv')}\n`, 'apps/a/.env.local': `A=${real('appenvlocal')}\n`, 'apps/a/.dev.vars': `A=${real('appdevvars')}\n`,

@@ -38,7 +38,7 @@ async function ask(child, port) {
 }
 
 test('진짜 wrangler dev: 그냥 띄우면 닿고 · launch 로 띄우면 진짜 모양 값 0', { timeout: 280000 }, async (t) => {
-  const root = tempDir('sim-wr-');
+  const root = tempDir('sim-fakes-test-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   let tool = process.env.SIM_WRANGLER_DIR;
   if (!tool) {
@@ -57,14 +57,15 @@ test('진짜 wrangler dev: 그냥 띄우면 닿고 · launch 로 띄우면 진�
 
   const hub = await startFakes({ manifest: { ...manifest, fake_runtimes: CASES.map((c, i) => ({ runtime: 'workerd', process: `apps/c${i}/${c[3]}` })) }, root: app });
   try {
-    const run = async (i, isolated) => {
+    const run = async (i, isolated, tries = 3) => {
       const [, , extra, , , cwd = '.'] = CASES[i];
       const port = await freePort();
       const args = [bin, 'dev', '--port', String(port), '--inspector-port', String(await freePort()), '--ip', '127.0.0.1', ...extra];
       const at = path.join('apps', `c${i}`, cwd);
       const child = isolated ? hub.launch(process.execPath, args, { cwd: at })
         : spawn(process.execPath, args, { cwd: path.join(app, at), env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-      try { return await ask(child, port); } finally { try { process.kill(-child.pid, 'SIGTERM'); } catch { /* 이미 끝남 */ } await ended(child); }
+      try { return await ask(child, port); } catch (e) { if (tries <= 1) throw e; } finally { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } await ended(child); }
+      return run(i, isolated, tries - 1); // 고른 포트를 그 사이 다른 프로그램이 가져간 경우
     };
     let next = 0;
     const jobs = CASES.flatMap((_, i) => [[i, false], [i, true]]);

@@ -6,6 +6,7 @@
 // fetch 만 가로채므로 닿지 않는다. 앱이 읽는 "바깥 API 주소" 환경 변수를 이 서버로 돌리는 것이 유일하게 프로세스 · 런타임과 무관한 길.
 // 단 env 주소 바꾸기는 앱이 env 를 읽을 때만 지켜 준다. 앱이 주소를 코드에 박으면 guard 가 막는다 — node 앱만(preload) ·
 // workerd 는 Miniflare API 로 띄울 때만(workerdOutbound). 설정 fake_runtimes 에 선언한 파일 경로로 떠 있는 프로세스마다 장치가 붙어야 verdict 초록(선언이 없으면 빨강).
+// 앱은 launch() 로 띄운다: 값 파일이 없는 임시 복사본 · 빈 환경 + 설정의 가짜 값(isolate.mjs). 장치가 못 막는 길로 나가도 진짜 계정 값이 없다.
 import fs from 'node:fs';
 import http from 'node:http';
 import { readFakes, readRuntimes, blockedHosts } from './config.mjs';
