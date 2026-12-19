@@ -459,6 +459,7 @@ function _mergeInputStep(msg) {
   if (!last || last.kind !== 'input' || last.app !== msg.app || last.selector !== msg.selector) return false;
   last.value = msg.value;
   last.t = msg.t || Date.now();
+  lanesWalkOn();
   startStepWatch(last.n);
   return true;
 }
@@ -508,6 +509,7 @@ function onUi(msg) {
     ...(afterReload ? { after_reload: true } : {}), // 새로고침으로 화면이 처음부터 다시 시작한 자리
   };
   state.steps.push(step);
+  lanesWalkOn();
   if (step.n === 1) _askReplayStart();
   // 손님 상태는 누른 버튼이 든 화면으로도 안다 — 빨리 누르면 화면을 읽기 전에 지나간다.
   const who = (state.config?.replay?.customer ?? []).find((c) => c.app === msg.app && step.testids.includes(c.testid));
@@ -765,6 +767,7 @@ function toggleScreen(app) {
 // ─────────────────────────── 스텝 점프 ────────────────────────────────────
 async function jumpToStep(n) {
   state.currentStep = n;
+  rewindLanes(n);
   state.sel = []; // R057: 단계가 바뀌면 선택 박스 즉시 해제
   render();
   const target = walkRecord().steps[n - 1];
@@ -2235,6 +2238,7 @@ function switchPropIframes() {
   // 가짜 서버 라우트 swap — base ↔ overlay. propId=null 이면 base 복귀.
   postJson('/sim/prop-version', { propId: targetProp?.id ?? null });
   const upToN = state.currentStep || 0;
+  rewindLanes(upToN);
   for (const id of webLaneIds()) state.laneLoading[id] = true;
   for (const appId of webLaneIds()) {
     const ref = frameRefs[appId];

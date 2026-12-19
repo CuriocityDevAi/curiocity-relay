@@ -31,7 +31,7 @@ function mountLane(app) {
   const slot = h('div', { class: 'lane-slot' });
   const view = h('div', { class: 'lane-view', 'data-testid-lane-view': app.id, 'data-lane-kind': laneKind(app) }, [notes, slot]);
   const said = new Map();
-  const host = { id: app.id, view, lane: null, items: [], past: lanePastRead(app.id), dirty: false };
+  const host = { id: app.id, view, lane: null, items: [], past: lanePastRead(app.id), dirty: false, back: null, seen: new WeakMap() };
   host.why = (key, text) => {
     if ((said.get(key) ?? null) === (text ?? null)) return;
     if (text) said.set(key, text); else said.delete(key);
@@ -92,8 +92,39 @@ function laneSig(x) {
 function laneShow(host) {
   if (host.past.n && laneSig(host.items[host.past.n - 1]) !== host.past.last) lanePastSet(host, 0);
   host.why('past', host.past.n ? `앞 길의 ${host.past.n}줄은 숨겼어요` : null);
-  host.dirty = true;
-  try { host.lane.update(host.items.slice(host.past.n)); host.why('draw', null); } catch (e) { host.why('draw', '그리지 못했어요 — ' + (e.message || e)); }
+  if (!host.back) { laneMark(host); host.dirty = true; } // 되돌려 보는 동안 온 것은 어느 단계의 사진에도 안 담는다
+  const back = laneBackView(host);
+  host.why('back', back.why);
+  try { if (back.rows) host.lane.rewind(back.rows); else host.lane.update(host.items.slice(host.past.n)); host.why('draw', null); } catch (e) { host.why('draw', '그리지 못했어요 — ' + (e.message || e)); }
+}
+
+// ── 단계로 되돌리기 ── 레인이 rewind(그때 떠 있던 줄)를 내놓으면 그때 모습으로, 안 내놓으면 까닭 한 줄.
+// 단계마다 그 단계가 끝날 때 떠 있던 줄의 자리 { from, to, last } 를 적어 둔다 (창을 새로 열면 없다).
+function laneMark(host) {
+  const step = walkRecord().steps.at(-1), from = host.past.n, to = host.items.length;
+  if (!step || (host.seen.get(step)?.from ?? from) !== from) return; // 새 길이 이미 시작됐으면 앞 길의 기억은 그대로
+  host.seen.set(step, { from, to, last: laneSig(host.items[to - 1]) });
+}
+function laneBackView(host) {
+  if (!host.back) return { rows: null, why: null };
+  const at = host.seen.get(host.back);
+  const known = at && (!at.to || laneSig(host.items[at.to - 1]) === at.last);
+  const later = known ? host.items.length - at.to : 0;
+  if (known && !later && at.from === host.past.n) return { rows: null, why: null }; // 그 뒤로 온 것이 없다 — 지금이 그때 모습이다
+  if (typeof host.lane.rewind !== 'function') return { rows: null, why: '이 칸은 앞 단계로 되돌리지 못해요 — 지금까지 온 것이 다 보여요' };
+  if (!known) return { rows: null, why: `${host.back.n}단계 때 어디까지 왔는지 알 수 없어요 — 지금까지 온 것이 다 보여요` };
+  return { rows: host.items.slice(at.from, at.to), why: later ? `${host.back.n}단계 때 모습이에요 — 뒤에 온 ${later}줄은 숨겼어요` : null };
+}
+const laneHosts = () => state.appIds.map((id) => frameRefs[id]?.host).filter((host) => host?.lane);
+// n단계로. 마지막 단계면 지금 모습 그대로다.
+function rewindLanes(n) {
+  const { steps } = walkRecord();
+  const back = n < steps.length ? steps[n - 1] ?? null : null;
+  for (const host of laneHosts()) if (host.back !== back) { host.back = back; laneShow(host); }
+}
+// 새 단계를 걸었다 — 되돌려 보던 레인은 지금으로 돌아온다.
+function lanesWalkOn() {
+  for (const host of laneHosts()) if (host.back) { host.back = null; laneShow(host); } else laneMark(host);
 }
 
 // [새 길 시작] — 지금까지 온 것은 앞 길의 것이다. 앱 설정이 처음 화면 확인을 이 레인에 걸었으면 못 한다고 적는다.
@@ -104,6 +135,7 @@ async function startLanesAnew() {
     if (app.feed) await lanePull(host, app);
     lanePastSet(host, host.items.length);
     host.why('pick', null);
+    host.back = null;
     laneShow(host);
     host.dirty = false;
     const asked = (state.config?.replay?.app_reset?.start ?? []).some((r) => r.lane === app.id);
@@ -134,7 +166,7 @@ function requestLaneShot(appId, { bubbleId, width, step = null }) {
 function takeChangedLanes() {
   return state.appIds.filter((id) => {
     const host = frameRefs[id]?.host;
-    if (!host?.lane || !host.dirty) return false;
+    if (!host?.lane || !host.dirty || host.back) return false;
     host.dirty = false;
     return true;
   });

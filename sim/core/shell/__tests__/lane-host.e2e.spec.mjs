@@ -137,6 +137,42 @@ test('[새 길 시작]: 앞 길의 줄은 숨기고 그 수를 적는다 · 새�
   await expect(note(page, chat.id, 'past')).toHaveCount(0);
 });
 
+// M3-1219-H 리뷰의 재현: 걷는 동안 대화 3줄 → 5줄 · 타임라인 ● → 말풍선 줄 클릭 → 1단계. 단계 값은 넣지 않고 정말 걸어서 만든다.
+test('앞 단계로 이동: 대화는 그때 줄만 · 되돌리기가 없는 레인은 까닭 · 새로 걸으면 지금으로', async ({ page }) => {
+  const rows = (a) => frame(page, a.id).locator('[data-chat-row],[data-events-row]');
+  const go = () => page.frameLocator(`#frame-${web.id}`).getByTestId('go').click();
+  const steps = () => page.evaluate(() => window.__shell_state__.steps.length);
+  const talk = [say('하나', 1), say('둘', 2), say('셋', 3)];
+  await expect(rows(chat)).toHaveCount(3);
+  await go();
+  await expect.poll(steps).toBe(1);
+  await frame(page, chat.id).locator('.frame-scr-btn').click();
+  await page.locator('[data-testid-bubble-popover-input]').fill('1단계에서 이상해요');
+  await page.evaluate(() => window.saveBubble());
+  await go();
+  await expect.poll(steps).toBe(2);
+  const now = JSON.parse(fs.readFileSync(path.join(dir, 'out/feed', chat.id + '.json'), 'utf8'));
+  feed(chat.id, [...now, ...talk.slice(0, 2)]);
+  feed(events.id, [hook('paid', 1), hook('ready', 2)]);
+  await expect(rows(chat)).toHaveCount(5);
+  await expect(rows(events)).toHaveCount(2);
+
+  await page.locator('[data-testid-timeline-bubble="1"]').click();
+  await page.locator('[data-testid-bubble^="bubble-"]').first().click({ position: { x: 8, y: 8 } });
+  await expect.poll(() => page.evaluate(() => window.__shell_state__.currentStep)).toBe(1);
+  await expect(rows(chat)).toHaveCount(3);
+  await expect(note(page, chat.id, 'back')).toContainText('1단계');
+  await expect(note(page, chat.id, 'back')).toContainText('2줄');
+  await expect(rows(events)).toHaveCount(2);
+  await expect(note(page, events.id, 'back')).toContainText('되돌리지 못해요');
+  await shot(page, 'jump-back');
+
+  await go();
+  await expect.poll(steps).toBe(3);
+  await expect(rows(chat)).toHaveCount(5);
+  for (const a of [chat, events]) await expect(note(page, a.id, 'back')).toHaveCount(0);
+});
+
 test('안 되는 것은 까닭 한 줄: 자료 끊김 · 설정 틀림 · 없는 종류 · feed 없음 — 다른 레인은 멀쩡하다', async ({ page }) => {
   fs.rmSync(path.join(dir, 'out/feed', events.id + '.json'));
   await expect(note(page, events.id, 'feed')).toContainText('자료를 못 받았어요');
