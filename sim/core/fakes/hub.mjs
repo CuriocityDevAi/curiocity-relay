@@ -17,6 +17,7 @@ import { workerdOutbound } from './guard.mjs';
 import { judgeRuntimes, realScript } from './processes.mjs';
 import { readFakeEnv } from './credentials.mjs';
 import { createBox } from './isolate.mjs';
+import { readFakeFiles } from './allow-files.mjs';
 
 /** serves 값 → 가짜 만들기. 새 가짜 종류는 여기 한 줄 + 파일 하나. */
 export const DEFAULT_HANDLERS = Object.freeze({ whatsapp_cloud: createWhatsappFake, llm_table: createLlmFake });
@@ -61,8 +62,9 @@ const guardEntry = (g, root) => ({
 
 /**
  * 가짜 통로를 띄운다.
- * @param opts.manifest  { fakes[], lanes[], fake_runtimes[], fake_env{} } (manifest v3 모양) — 또는 같은 이름으로 opts 에 따로
+ * @param opts.manifest  { fakes[], lanes[], fake_runtimes[], fake_env{}, fake_files[] } (manifest v3 모양) — 또는 같은 이름으로 opts 에 따로
  *                       fake_env = 앱에 더 줄 비밀 아닌 값 { 이름: 값 } (credentials.mjs readFakeEnv)
+ *                       fake_files = 임시 자리에 더 복사할 앱 파일 경로(코드 · 정적 파일이 아닌 것 · allow-files.mjs)
  *                       fake_runtimes = 막아야 할 실행기 [{ runtime, process }] (config.mjs readRuntimes)
  * @param opts.root      앱 리포 뿌리(전체 경로) · fake_runtimes 의 상대 경로를 여기서 푼다
  * @param opts.listProcesses () => 떠 있는 프로세스 목록 또는 null(모름) · 시험용 (기본 processes.mjs)
@@ -70,17 +72,18 @@ const guardEntry = (g, root) => ({
  * @param opts.nextId    (prefix) => id (기본 counterIds)
  * @param opts.handlers  serves → 만들기 (기본 DEFAULT_HANDLERS)
  * @param opts.servesByName serves 칸이 없을 때 name → serves 대응(설정 쪽 보충 · 코어에 앱 이름 0)
- * @returns { launch(), env, fakes{name→api}, log(), problems(), leaks(), close() } · 앱은 launch() 로만 띄운다
+ * @returns { launch(), skipped(), env, fakes{name→api}, log(), problems(), leaks(), close() } · 앱은 launch() 로만 띄운다
  */
 export async function startFakes(opts = {}) {
-  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes, fake_runtimes: opts.fake_runtimes, fake_env: opts.fake_env };
+  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes, fake_runtimes: opts.fake_runtimes, fake_env: opts.fake_env, fake_files: opts.fake_files };
   const { fakes, problems: fakeProblems } = readFakes(src.fakes || []);
   const { runtimes, problems: runtimeProblems } = readRuntimes(src.fake_runtimes, { root: opts.root });
   const servesOf = opts.servesByName || {};
   const root = opts.root ? realDir(opts.root) : process.cwd();
   const credentials = fakes.flatMap((f) => f.credentials);
   const extra = readFakeEnv(src.fake_env, [...fakes.map((f) => f.env), ...credentials.map((c) => c.env)]);
-  const cfg = [...fakeProblems, ...runtimeProblems, ...extra.problems];
+  const more = readFakeFiles(src.fake_files);
+  const cfg = [...fakeProblems, ...runtimeProblems, ...extra.problems, ...more.problems];
   for (const f of fakes) {
     const kinds = REQUIRED_CREDENTIALS[f.serves || servesOf[f.name]] || [];
     if (kinds.length && !runtimes && !runtimeProblems.length) cfg.push(`${f.name}: fake_runtimes 가 없다 — 앱이 무엇으로 도는지 [{ runtime, process }] 로 적는다`);
@@ -185,9 +188,11 @@ export async function startFakes(opts = {}) {
       if (!runtimes) throw new Error('앱을 띄우지 않음 — fake_runtimes 가 없다(앱이 무엇으로 도는지 모름)');
       const control = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith('SIM_FAKES_')));
       const values = { ...extra.values, ...Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('SIM_FAKES_'))) };
-      box ??= createBox({ root, alias: opts.root && path.resolve(opts.root), entries: runtimes.map((r) => r.file), values, control });
+      box ??= createBox({ root, alias: opts.root && path.resolve(opts.root), entries: runtimes.map((r) => r.file), files: more.rules, values, control });
       return box.launch(command, args, launchOpts);
     },
+    /** 허락한 종류가 아니라 임시 자리에 복사하지 않은 앱 파일 이름들(첫 launch 뒤). 앱이 파일을 못 찾을 때 본다 */
+    skipped: () => box?.skipped() ?? [],
     fakes: api,
     hosts: blockedHosts(fakes),
     /** 앱 프로세스 밖(이 프로세스)에서 새는 길을 알릴 때 */

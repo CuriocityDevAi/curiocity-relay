@@ -1,6 +1,6 @@
-// M3-1219-E · U10 · 앱을 진짜 값이 없는 자리에서만 띄운다.
-// 진짜 값을 찾아내지 않는다. 앱 리포를 임시 폴더에 복사하되 값 파일(.env* · .dev.vars* · .npmrc)은 처음부터 담지 않고,
-// wrangler 설정은 남길 칸(wrangler-keep.mjs) + 가짜 vars 만으로 새로 쓴다. 환경 변수도 빈 것에서 시작한다. 원래 폴더는 읽기만 한다.
+// M3-1219-E · M3-1219-K · U10 · 앱을 진짜 값이 없는 자리에서만 띄운다.
+// 설정이나 값 파일을 알아보려 하지 않는다. 앱 리포에서 허락한 종류(allow-files.mjs)와 사람이 적은 파일(fake_files)만 임시 폴더에 복사하고,
+// wrangler 설정은 띄울 때 쓰는 것만 남길 칸(wrangler-keep.mjs) + 가짜 vars 로 새로 쓴다. 환경 변수도 빈 것에서 시작한다. 원래 폴더는 읽기만 한다.
 // node_modules 도 링크로 잇지 않고 복사한다: 링크면 패키지의 실제 자리가 원래 폴더라, 제 자리 기준으로 위쪽 .env 를 읽는 패키지가 진짜 값을 본다.
 // 오류 글에는 파일 이름만 넣는다(내용 · 값은 안 넣음).
 import fs from 'node:fs';
@@ -8,64 +8,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
+import { VALUE_FILE, WRANGLER_NAMES, cleanPackage, isAllowed, isAllowedInPackage } from './allow-files.mjs';
+import { inside, readLaunch, stop } from './launch-args.mjs';
 import { keepConfig } from './wrangler-keep.mjs';
 
 /** 부모 환경에서 받는 것 전부. 나머지는 이름이 무엇이든 넘기지 않는다. */
 export const PASS_ENV = Object.freeze(['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ']);
-const VALUE_FILE = /^\.(env|dev\.vars|npmrc)/i;
 const SKIP_DIR = new Set(['.git', '.wrangler']); // .wrangler = 지난 실행이 남긴 상태
 const MAX_FILES = 300000;
-const VALUE_ARG = /^--(env-file|env-file-if-exists|var|vars|secrets-file)(=|$)/;
-
-const inside = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 const hasPart = (p, name) => p.split(path.sep).includes(name);
-const stop = (why) => { throw new Error(`앱을 띄우지 않음 — ${why}`); };
-
-const CONFIG_EXT = /\.(toml|jsonc?)$/i;
-const WRANGLER_NAMES = ['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'];
-
-/** wrangler 설정인가. 이름이 달라도(--config) 내용으로 알아본다. pkg = node_modules 안: .json 은 너무 많아 이름으로만 본다(인자로 지목하면 따로 바꾼다). */
-function isWorkerConfig(file, name = path.basename(file), pkg = false) {
-  if (!CONFIG_EXT.test(name)) return false;
-  if (/^wrangler\./i.test(name) || (!pkg && /^wrangler/i.test(name))) return true;
-  if (/^(package(-lock)?|tsconfig.*)\.json$/i.test(name) || (pkg && /\.json$/i.test(name))) return false;
-  const text = fs.readFileSync(file, 'utf8');
-  return /compatibility_date/.test(text) || (/\.toml$/i.test(name) ? /\bvars\b/.test(text) : /"vars"/.test(text) && /"(main|name)"/.test(text));
-}
-
-// 설정이나 띄울 폴더를 고르는 인자. 짧은 것은 묶어 쓰거나 값을 붙여 쓸 수 있다(-c x · -c=x · -c/x)
-const CHOOSE_LONG = /^--(config|cwd|prefix|dir)(?:=(.*))?$/s;
-const CHOOSE_SHORT = /^-[A-Za-z]*?[cC](?:=?(.*))?$/s;
-const SHELL = /^(ba|z|da|k)?sh$/;
-
-/** 인자에서 경로로 쓰일 글을 모은다 → [{ text, config: 설정으로 지목했나, chosen: 위 인자의 값인가 }] */
-function argPaths(command, args, exists) {
-  const out = [];
-  const scan = (list, shell) => list.forEach((arg, i) => {
-    const a = String(arg);
-    const long = CHOOSE_LONG.exec(a);
-    const short = !long && !shell && !a.startsWith('--') ? CHOOSE_SHORT.exec(a) : null;
-    if (long || short) {
-      const text = (long ? long[2] : short[1]) || list[i + 1];
-      if (text != null) out.push({ text: String(text), chosen: true, config: long ? long[1] === 'config' : /c/.test(a.split(/[=/.]/)[0]) });
-    }
-    const plain = a.replace(/^-[^=]*=/s, '');
-    if (!a.startsWith('-') || plain !== a) out.push({ text: plain, chosen: false, config: false });
-    // 셸에 글로 넘긴 명령(sh -c "wrangler dev --config …")은 낱말로 다시 본다
-    if (/\s/.test(a) && !exists(plain)) scan(a.split(/[\s'"`;&|()]+/).filter(Boolean), false);
-  });
-  scan(args, SHELL.test(path.basename(String(command))));
-  return out;
-}
 
 /** 값 → TOML 한 줄 값(JSON 으로 나타낼 수 있는 것만). */
 const toml = (v) => (Array.isArray(v) ? `[${v.map(toml).join(', ')}]`
   : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)} = ${toml(x)}`).join(', ')} }` : JSON.stringify(v));
 
-/** 남길 칸 + 가짜 값만 넣은 설정 글. */
-export function fakeVarsConfig(raw, values, name, fixPath) {
-  const out = keepConfig(raw, values, fixPath);
-  return /\.toml$/i.test(name) ? Object.entries(out).map(([k, v]) => `${JSON.stringify(k)} = ${toml(v)}\n`).join('') : JSON.stringify(out, null, 2);
+/** 남길 칸 + 가짜 값만 넣은 설정 글. dropped = 못 남겨 뺀 환경 { 이름: 까닭 } 을 받는 그릇 */
+export function fakeVarsConfig(raw, values, name, fixPath, dropped) {
+  const out = keepConfig(raw, values, fixPath, dropped);
+  return /toml$/i.test(name) ? Object.entries(out).map(([k, v]) => `${JSON.stringify(k)} = ${toml(v)}\n`).join('') : JSON.stringify(out, null, 2);
 }
 
 // 설정은 앱이 쓰는 wrangler 의 읽기 함수로 읽는다(글자 맞추기로 지우면 놓치는 모양이 생긴다).
@@ -77,9 +37,10 @@ require('node:fs').writeFileSync(out, JSON.stringify(rawConfig)); process.exit(0
  * 빈 자리를 만든다. 실패하면 던지고 아무것도 남기지 않는다.
  * @param opts.root   앱 리포 뿌리(실제 경로) · opts.alias 부르는 쪽이 적은 그대로의 뿌리(링크일 수 있음)
  * @param opts.entries 앱 시작 파일들(그 자리의 node_modules 도 복사한다)
+ * @param opts.files  더 복사할 파일 규칙(allow-files.mjs readFakeFiles)
  * @param opts.values 앱이 받을 값 전부 { 이름: 가짜 값 } · opts.control 막는 장치용 환경 변수
  */
-export function createBox({ root, alias, entries = [], values, control = {} }) {
+export function createBox({ root, alias, entries = [], files: extra = [], values, control = {} }) {
   const tmp = fs.realpathSync.native(os.tmpdir());
   if (inside(tmp, root)) stop('임시 폴더가 앱 리포 안이라 빈 자리를 만들 수 없다');
   // 도구들은 위쪽 폴더로도 값 파일을 찾아 올라간다
@@ -94,7 +55,9 @@ export function createBox({ root, alias, entries = [], values, control = {} }) {
   const trees = [{ src: root, dst: app }]; // 원래 자리 → 복사 자리
   const queue = [];
   const done = new Set();
-  const configs = new Map(); // 복사 자리 설정 파일 → { from, why = 아직 못 바꾼 까닭(바꿨으면 null), pkg = 패키지 안이라 지목할 때만 바꿈 }
+  const configs = new Map(); // 원래 설정 파일 → 뺀 환경 { 이름: 까닭 }. 한 번 쓴 것은 다시 쓰지 않는다(떠 있는 wrangler 가 다시 읽는다)
+  const skipped = new Set(); // 허락한 종류가 아니라 복사하지 않은 앱 파일(뿌리 기준 이름)
+  const found = new Set(); // fake_files 중 파일을 찾은 것
   let files = 0;
 
   const shown = (p) => (inside(p, root) ? path.relative(root, p) || '.' : p);
@@ -120,10 +83,23 @@ export function createBox({ root, alias, entries = [], values, control = {} }) {
       } else if (e.isFile()) copyFile(from, to);
     }
   }
-  function copyFile(from, to) {
+  /** 앱 자리의 파일은 허락한 것만. 링크면 링크 이름과 실제 파일이 둘 다 허락돼야 한다. */
+  function copyFile(from, to, link = from) {
     if (++files > MAX_FILES) stop(`복사할 파일이 ${MAX_FILES}개를 넘는다`);
-    const pkg = inPkg(from);
-    if (isWorkerConfig(from, undefined, pkg) || isWorkerConfig(from, path.basename(to), pkg)) { configs.set(to, { from, why: '아직 읽지 않음', pkg }); return; }
+    if (inPkg(link)) {
+      if (!isAllowedInPackage(path.basename(link)) || !isAllowedInPackage(path.basename(from))) return;
+    } else {
+      const names = [link, from];
+      if (names.every((p) => path.basename(p) === 'package.json')) {
+        const text = cleanPackage(fs.readFileSync(from, 'utf8'));
+        if (text) fs.writeFileSync(to, text);
+        return;
+      }
+      const rel = path.relative(root, link).split(path.sep).join('/');
+      const listed = extra.filter((r) => r.test(rel));
+      for (const r of listed) found.add(r);
+      if (!listed.length && !names.every((p) => isAllowed(path.basename(p)))) { skipped.add(rel); return; }
+    }
     fs.copyFileSync(from, to, fs.constants.COPYFILE_FICLONE);
   }
   function copyLink(from, to) {
@@ -132,7 +108,7 @@ export function createBox({ root, alias, entries = [], values, control = {} }) {
     const t = treeOf(real);
     if (!t && !inPkg(from)) return; // 리포 밖을 가리키는 링크는 패키지 자리일 때만 따라간다
     if ((t ? path.relative(t.src, real) : real).split(path.sep).some((n) => VALUE_FILE.test(n) || SKIP_DIR.has(n))) return; // 다른 이름으로 값 파일을 가리킴
-    if (fs.statSync(real).isFile() && !inPkg(real)) return copyFile(real, to);
+    if (fs.statSync(real).isFile() && !(inPkg(real) && inPkg(from))) return copyFile(real, to, from);
     reach(real);
     fs.symlinkSync(toBox(real), to);
   }
@@ -163,80 +139,61 @@ export function createBox({ root, alias, entries = [], values, control = {} }) {
   const baseEnv = () => {
     const env = {};
     for (const k of PASS_ENV) if (process.env[k] != null) env[k] = process.env[k];
-    if (env.PATH) env.PATH = env.PATH.split(path.delimiter).map((p) => (p ? move(p) : p)).join(path.delimiter);
+    if (env.PATH) env.PATH = env.PATH.split(path.delimiter).map((p) => (p ? movePath(p) : p)).join(path.delimiter);
     const t = path.join(box, 'tmp');
     return { ...env, HOME: path.join(box, 'home'), TMPDIR: t, TMP: t, TEMP: t, WRANGLER_SEND_METRICS: 'false' };
   };
 
-  function writeConfigs() {
-    for (const [to, c] of configs) {
-      if (c.why === null || c.pkg) continue;
-      if (path.extname(c.from).toLowerCase() !== path.extname(to).toLowerCase()) { c.why = '링크 이름과 실제 파일의 확장자가 달라 읽을 수 없다'; continue; }
-      let tool;
-      try { tool = createRequire(path.join(path.dirname(to), 'x.js')).resolve('wrangler'); } catch { c.why = 'wrangler 를 찾지 못해 vars 를 가짜로 바꿀 수 없다'; continue; }
-      const out = path.join(box, 'raw.json');
-      const r = spawnSync(process.execPath, ['-e', READ, tool, c.from, out], { cwd: path.join(box, 'home'), env: baseEnv(), stdio: 'ignore', timeout: 60000 });
-      let raw = null;
-      try { if (r.status === 0) raw = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { /* 아래에서 멈춤 */ }
-      fs.rmSync(out, { force: true });
-      if (!raw || typeof raw !== 'object') { c.why = 'wrangler 가 읽지 못해 vars 를 가짜로 바꿀 수 없다'; continue; }
-      if (!['name', 'main', 'compatibility_date', 'pages_build_output_dir', 'env'].some((k) => k in raw)) { c.why = 'wrangler 설정으로 보이지 않아 가짜로 바꿀 수 없다'; continue; }
-      const fixPath = (p) => {
-        const real = path.isAbsolute(p) && fs.existsSync(p) ? fs.realpathSync.native(p) : null;
-        const at = path.isAbsolute(p) ? real && toBox(real) : path.resolve(path.dirname(to), p);
-        if (!at || !inside(at, box)) throw new Error('설정에 적은 경로가 앱 리포 밖이다');
-        return path.isAbsolute(p) ? at : p;
-      };
-      try { fs.writeFileSync(to, fakeVarsConfig(raw, values, to, fixPath)); c.why = null; } catch (e) { c.why = e.message; }
-    }
+  /** 원래 설정 하나 → 같은 자리 · 같은 이름의 새로 쓴 가짜 설정. @returns 뺀 환경 { 이름: 까닭 } */
+  function writeConfig(from) {
+    if (configs.has(from)) return configs.get(from);
+    const fail = (why) => stop(`${shown(from)}: ${why}`);
+    if (!fs.statSync(from, { throwIfNoEntry: false })?.isFile() || fs.lstatSync(from).isSymbolicLink()) fail('링크로 된 설정은 쓰지 않는다 — 실제 파일을 지목한다');
+    const to = toBox(from);
+    let tool;
+    try { tool = createRequire(path.join(path.dirname(to), 'x.js')).resolve('wrangler'); } catch { fail('wrangler 를 찾지 못해 vars 를 가짜로 바꿀 수 없다'); }
+    const out = path.join(box, 'raw.json');
+    const r = spawnSync(process.execPath, ['-e', READ, tool, from, out], { cwd: path.join(box, 'home'), env: baseEnv(), stdio: 'ignore', timeout: 60000 });
+    let raw = null;
+    try { if (r.status === 0) raw = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { /* 아래에서 멈춤 */ }
+    fs.rmSync(out, { force: true });
+    if (!raw || typeof raw !== 'object') fail('wrangler 가 읽지 못해 vars 를 가짜로 바꿀 수 없다');
+    if (!['name', 'main', 'compatibility_date', 'pages_build_output_dir', 'env'].some((k) => k in raw)) fail('wrangler 설정으로 보이지 않아 가짜로 바꿀 수 없다');
+    const fixPath = (p) => {
+      const real = path.isAbsolute(p) && fs.existsSync(p) ? fs.realpathSync.native(p) : null;
+      const at = path.isAbsolute(p) ? real && toBox(real) : path.resolve(path.dirname(to), p);
+      if (!at || !inside(at, box)) throw new Error('설정에 적은 경로가 앱 리포 밖이다');
+      return path.isAbsolute(p) ? at : p;
+    };
+    const dropped = {};
+    let text;
+    try { text = fakeVarsConfig(raw, values, to, fixPath, dropped); } catch (e) { fail(e.message); }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.rmSync(to, { force: true });
+    fs.writeFileSync(to, text);
+    configs.set(from, dropped);
+    return dropped;
   }
 
-  /** 인자로 지목한 설정 → 복사 자리 설정 경로. 리포 밖이면 멈추고, 아직 안 바꾼 것이면 바꿀 목록에 올린다. */
-  function nameConfigs(command, args, cwd) {
-    const named = new Set();
-    const at = (text) => path.resolve(cwd, text);
-    for (const { text, chosen, config } of argPaths(command, args, (p) => fs.existsSync(at(p)))) {
-      const real = fs.existsSync(at(text)) ? fs.realpathSync.native(at(text)) : null;
-      const isFile = real !== null && fs.statSync(real).isFile();
-      if (!chosen && !(isFile && CONFIG_EXT.test(text))) continue;
-      const lexical = path.isAbsolute(text) ? null : at(text);
-      if (lexical ? !inside(lexical, root) : !(real ? toBox(real) : inside(at(text), root))) stop(`인자로 준 설정 · 폴더가 앱 리포 밖이다(${path.basename(text)})`);
-      if (!isFile || !CONFIG_EXT.test(text)) continue;
-      // 복사본에서 그 글이 가리킬 파일(상대 경로는 복사본의 링크를 따라간다)
-      let to = lexical ? toBox(lexical) : toBox(real);
-      const dir = fs.existsSync(path.dirname(to)) ? fs.realpathSync.native(path.dirname(to)) : null;
-      to = fs.existsSync(to) ? fs.realpathSync.native(to) : dir && path.join(dir, path.basename(to));
-      const known = to && configs.get(to);
-      if (known) known.pkg = false;
-      else if (config || isWorkerConfig(real, path.basename(text))) {
-        if (!to || !fs.existsSync(to)) stop(`${path.basename(text)}: 복사본에 없는 설정이다(리포 밖을 가리키는 링크일 수 있다)`);
-        fs.rmSync(to);
-        configs.set(to, { from: real, why: '아직 읽지 않음', pkg: false });
-      } else continue;
-      named.add(to);
-    }
-    // 지목하지 않아도 wrangler 가 위로 찾아 읽는 설정. 복사본에 담지 못한 것(밖을 가리키는 링크)이면 멈춘다
-    for (let d = cwd; inside(d, root); d = path.dirname(d)) {
-      for (const n of WRANGLER_NAMES) {
-        const from = path.join(d, n);
-        if (!fs.lstatSync(from, { throwIfNoEntry: false })) continue;
-        const c = configs.get(toBox(from));
-        if (!c) stop(`${shown(from)}: 리포 밖을 가리키는 링크라 복사본에 담지 않는다`);
-        c.pkg = false;
-      }
+  /** 이번에 wrangler 가 읽을 설정을 모두 새로 쓴다: 지목한 것, 그리고 dir 에서 뿌리까지 올라가며 찾는 것. */
+  function writeConfigs({ configs: named, dir, env, known }) {
+    const list = [...named];
+    for (let d = dir; !named.length && inside(d, root); d = path.dirname(d)) {
+      for (const n of WRANGLER_NAMES) if (fs.lstatSync(path.join(d, n), { throwIfNoEntry: false })) list.push(path.join(d, n));
       if (d === root) break;
     }
-    return named;
+    for (const from of list) {
+      const dropped = writeConfig(from);
+      // 안 쓰는 환경은 빠져도 된다. 어느 환경으로 뜨는지 모르면 멈춘다
+      const name = known ? env !== null && Object.hasOwn(dropped, env) && env : Object.keys(dropped)[0];
+      if (name) stop(`${shown(from)}: ${dropped[name]}`);
+    }
   }
 
   // 원래 자리를 가리키는 글을 복사 자리로. 뿌리를 적는 여러 모양(실제 경로 · 받은 그대로) + 다른 링크로 적은 전체 경로
   const spelled = [...new Set([root, alias])].filter(Boolean).sort((a, b) => b.length - a.length);
   const moveRoot = (s) => spelled.reduce((t, r) => t.split(r).reduce((a, b) => a + (/^([/\\:,;'"]|$)/.test(b) ? app : r) + b), s);
-  const move = (arg) => {
-    const [, head, rest] = /^(-[^=]*=)?(.*)$/s.exec(String(arg));
-    if (path.isAbsolute(rest) && fs.existsSync(rest)) { const to = toBox(fs.realpathSync.native(rest)); if (to) return (head || '') + to; }
-    return moveRoot(String(arg));
-  };
+  const movePath = (p) => (path.isAbsolute(p) && fs.existsSync(p) && toBox(fs.realpathSync.native(p))) || moveRoot(p);
 
   const signal = (sig) => { for (const c of children) { try { process.kill(-c.pid, sig); } catch { /* 이미 끝남 */ } } };
   const wipe = () => { signal('SIGKILL'); fs.rmSync(box, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
@@ -251,24 +208,25 @@ export function createBox({ root, alias, entries = [], values, control = {} }) {
     copyDir(root, app);
     for (const f of entries) want(path.dirname(f));
     drain();
+    const none = extra.find((r) => !found.has(r));
+    if (none) stop(`fake_files 에 적은 ${none.text} 를 앱 리포에서 찾지 못했다`);
+    for (const f of entries) if (!fs.existsSync(toBox(f) ?? '')) stop(`${shown(f)}: 시작 파일이 허락한 종류가 아니다 — 설정의 fake_files 에 적는다`);
   } catch (e) { wipe(); off(); throw e; }
 
   return {
     dir: box,
     root: app,
     toBox,
+    skipped: () => [...skipped].sort(),
     launch(command, args = [], { cwd = '.', stdio = ['ignore', 'pipe', 'pipe'] } = {}) {
       const at = path.resolve(root, cwd);
       const real = fs.existsSync(at) ? fs.realpathSync.native(at) : null;
       if (!real || !inside(real, root)) stop(`cwd(${cwd}) 가 앱 리포 안에 없다`);
-      const bad = args.find((a) => VALUE_ARG.test(a) || String(a).split(/[=/\\]/).some((n) => VALUE_FILE.test(n)));
-      if (bad) stop(`값을 직접 넘기는 인자는 쓸 수 없다(${/^--[a-z-]+/.exec(bad)?.[0] || '값 파일 경로'}) — 가짜 값은 설정에 적는다`);
-      want(real);
-      drain();
-      const named = nameConfigs(command, args, real);
-      writeConfigs();
-      for (const [to, { from, why }] of configs) if (why !== null && (named.has(to) || inside(toBox(real), path.dirname(to)))) stop(`${shown(from)}: ${why}`);
-      const child = spawn(move(command), args.map(move), { cwd: toBox(real), env: { ...baseEnv(), ...values, ...control }, stdio, detached: true });
+      const ready = (dir) => { want(dir); drain(); };
+      ready(real);
+      const plan = readLaunch(command, args, { cwd: real, root, toBox, ready, move: moveRoot });
+      writeConfigs(plan);
+      const child = spawn(plan.command, plan.args, { cwd: toBox(real), env: { ...baseEnv(), ...values, ...control }, stdio, detached: true });
       if (child.pid) children.add(child);
       return child;
     },

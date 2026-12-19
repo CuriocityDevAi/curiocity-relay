@@ -113,7 +113,7 @@ test('빈 자리를 못 만들거나 값을 직접 넘기려 하면 앱 코드 �
   await tries(['x.js'], { cwd: '..' }, /cwd/);
   // wrangler 설정이 있는데 vars 를 바꿀 길이 없다 · 이름이 달라도
   await tries(['apps/a/server.mjs'], { cwd: 'apps/a' }, /wrangler\.toml: wrangler 를 찾지 못해/, () => write(root, { 'apps/a/wrangler.toml': `[vars]\nA = "${real('vars')}"\n` }));
-  await tries(['x.js', '--config', 'lib/my.toml'], {}, /my\.toml: wrangler 를 찾지 못해/, () => write(root, { 'lib/my.toml': `[vars]\nA = "${real('vars')}"\n` }));
+  await tries(['node_modules/wrangler/bin/wrangler.js', 'dev', '--config', 'lib/my.toml'], {}, /my\.toml: wrangler 를 찾지 못해/, () => write(root, { 'lib/my.toml': `[vars]\nA = "${real('vars')}"\n` }));
   await tries(['x.js'], {}, /너무 넓은 폴더/, () => fs.symlinkSync(path.dirname(root), path.join(root, 'node_modules/wide')));
   assert.equal(boxes().length, mine);
 });
@@ -149,27 +149,80 @@ test('설정: 앱이 받아 쓰는 칸이 목록에 없으면 까닭과 함께 �
   assert.doesNotThrow(() => fakeVarsConfig({ name: 'w', define: {}, hyperdrive: [] }, {}, 'w.toml'));
 });
 
-test('리포 밖을 설정 · 띄울 폴더로 지목하면 적는 모양과 상관없이 멈춘다 · 밖을 가리키는 링크도 까닭이 나온다', async (t) => {
+test('설정: 안 쓰는 환경에만 있는 칸은 그 환경만 빼고 까닭을 적는다 · 맨 위 칸이면 그대로 던진다', () => {
+  const dropped = {};
+  const text = fakeVarsConfig({ name: 'w', env: { production: { define: { K: real('def') } }, dev: {} } }, { T: 'sim-fake-1' }, 'w.json', undefined, dropped);
+  assert.deepEqual(JSON.parse(text).env, { dev: { vars: { T: 'sim-fake-1' } } });
+  assert.match(dropped.production, /^define 칸/);
+  assert.throws(() => fakeVarsConfig({ name: 'w', define: { K: '1' } }, {}, 'w.json', undefined, {}), /^Error: define 칸/);
+});
+
+test('허락한 종류만 복사한다: 이름이 무엇이든 toml · json · 확장자 없는 파일은 빠지고 · fake_files 에 적은 것만 들어간다', async (t) => {
+  const root = repo(t);
+  write(root, { 'apps/a/server.mjs': 'import fs from "node:fs"; console.log(JSON.stringify(fs.readdirSync(".", { recursive: true }).sort()) + fs.readFileSync("package.json", "utf8"));',
+    'apps/a/secrets.json': real('json'), 'apps/a/prod.env': real('env'), 'apps/a/token': real('noext'), 'apps/a/x/prod-toml': real('toml'), 'apps/a/note.txt': real('txt'), 'apps/a/state/db.sqlite': real('db'), 'apps/a/run.sh': real('sh'),
+    'apps/a/src/i.ts': '', 'apps/a/pub/i.html': '', 'apps/a/pub/i.PNG': '', 'apps/a/tsconfig.json': '{}', 'apps/a/db/1.sql': '', 'apps/a/db/2.sql': '', 'apps/a/db/x.txt': '',
+    'apps/a/package.json': JSON.stringify({ name: 'a', type: 'module', config: { t: real('pkgconfig') }, scripts: { dev: 'wrangler dev', bad: `wrangler dev --var A:${real('script')}`, env: `A=${real('script')} node x.js` } }) });
+  fs.symlinkSync('secrets.json', path.join(root, 'apps/a/looks.js'));
+  fs.symlinkSync('../../node_modules/self-env/index.js', path.join(root, 'apps/a/conf.json'));
+  const hub = await start(root, { fake_files: ['apps/a/tsconfig.json', './apps/a/db/*.sql'] });
+  try {
+    const text = await output(hub.launch(process.execPath, ['server.mjs'], { cwd: 'apps/a' }));
+    assert.deepEqual(reached(text), []);
+    const [, list, pkg] = /^(\[.*?\])(\{.*)$/s.exec(text);
+    assert.deepEqual(JSON.parse(list), ['db', 'db/1.sql', 'db/2.sql', 'package.json', 'pub', 'pub/i.PNG', 'pub/i.html', 'server.mjs', 'src', 'src/i.ts', 'state', 'tsconfig.json', 'x']);
+    assert.deepEqual(JSON.parse(pkg), { name: 'a', type: 'module', scripts: { dev: 'wrangler dev' } });
+    assert.deepEqual(hub.skipped(), ['conf.json', 'db/x.txt', 'looks.js', 'note.txt', 'prod.env', 'run.sh', 'secrets.json', 'state/db.sqlite', 'token', 'x/prod-toml'].map((n) => `apps/a/${n}`));
+  } finally { await hub.close(); }
+});
+
+test('fake_files: 값 파일 · wrangler 설정 · 밖 · 넓은 별표는 못 적고, 없는 파일이면 앱 코드 전에 멈춘다', async (t) => {
+  const root = repo(t);
+  for (const bad of ['.env', 'apps/a/.dev.vars', 'apps/a/wrangler.toml', '../x.json', '/x.json', 'apps/**/*.sql', 'apps/a/*', 'conf/*.json', 'node_modules/x/y.json', 'package.json', 7]) await assert.rejects(start(root, { fake_files: [bad] }).then((h) => h.close()), /fake_files\[0\]/, String(bad));
+  const hub = await start(root, { fake_files: ['apps/a/none.json'] });
+  try { assert.throws(() => hub.launch(process.execPath, ['apps/a/server.mjs']), /none\.json 를 앱 리포에서 찾지 못했다/); } finally { await hub.close(); }
+});
+
+test('인자: 설정 · 폴더 · 값을 가리키는 것은 적는 모양과 상관없이 가짜로 잇거나 앱 코드 전에 멈춘다', async (t) => {
   const root = repo(t);
   const out = tempDir('sim-fakes-test-');
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
-  write(out, { 'my.toml': `[vars]\nA = "${real('out')}"\n`, 'w.txt': `[vars]\nA = "${real('out')}"\n` });
-  write(root, { 'apps/a/ok.mjs': 'console.log("ok");', 'apps/b/x.mjs': '', 'apps/c/x.mjs': '', 'lib/w.txt': 'name = "x"', 'node_modules/cfg/my.json': `{"name":"x","vars":{"A":"${real('pkg')}"}}` });
+  write(out, { 'my.toml': `[vars]\nA = "${real('out')}"\n`, 'state/x': real('out') });
+  write(root, { 'apps/a/ok.mjs': 'console.log("ok");', 'apps/b/x.mjs': '', 'apps/b/my.toml': real('b'), 'node_modules/cfg/my.json': `{"name":"x","vars":{"A":"${real('pkg')}"}}`, 'node_modules/wrangler/bin/wrangler.js': '',
+    'apps/s/package.json': JSON.stringify({ scripts: { a: 'wrangler dev --config ../b/my.toml', b: 'wrangler dev -c=../b/my.toml', c: `T=${real('s')} wrangler dev`, d: 'wrangler dev && x', e: 'wrangler dev "x"', f: 'wrangler dev', pref: 'sh x.sh -x', g: 'wrangler dev $X' } }) });
   fs.symlinkSync(path.join(out, 'my.toml'), path.join(root, 'apps/b/wrangler.toml'));
-  fs.symlinkSync('../../lib/w.txt', path.join(root, 'apps/c/wrangler.toml'));
   const abs = path.join(out, 'my.toml');
   const rel = path.relative(path.join(root, 'apps/a'), abs);
   const hub = await start(root);
   const refuse = (cmd, args, why, cwd = 'apps/a') => assert.throws(() => hub.launch(cmd, args, { cwd }), (e) => { assert.match(e.message, why); assert.deepEqual(reached(e.message), []); return true; }, args.join(' '));
+  const W = '../../node_modules/wrangler/bin/wrangler.js';
+  const wr = (args, why, cwd) => { refuse(process.execPath, [W, 'dev', ...args], why, cwd); refuse('wrangler', ['dev', ...args], why, cwd); };
   try {
-    for (const p of [abs, rel]) for (const args of [['--config', p], [`--config=${p}`], ['-c', p], [`-c=${p}`], [`-c${p}`], ['--x', p]]) if (args[0] !== `-c${rel}`) refuse('x', args, /리포 밖/);
-    refuse('x', ['--config', path.join(out, 'none.toml')], /리포 밖/);
-    refuse('x', ['--cwd', out], /리포 밖/);
-    refuse('sh', ['-c', `x dev --config ${abs}`], /리포 밖/);
-    refuse('x', ['--config', '../b/wrangler.toml'], /복사본에 없는 설정/);
-    refuse('x', [], /리포 밖을 가리키는 링크/, 'apps/b');
-    refuse('x', [], /확장자가 달라/, 'apps/c');
-    refuse('x', ['--config', '../../node_modules/cfg/my.json'], /my\.json: wrangler 를 찾지 못해/);
+    for (const p of [abs, rel]) {
+      for (const args of [['--config', p], [`--config=${p}`], ['-c', p], [`-c=${p}`]]) wr(args, /리포 밖/);
+      for (const args of [['--config', p], [`--config=${p}`], ['-c', p], [`-c=${p}`], [`-c${p}`], ['--x', p], [`--x=${p}`]]) refuse(process.execPath, ['ok.mjs', ...args], /리포 밖/);
+    }
+    wr(['--config', path.join(out, 'none.toml')], /리포 밖/);
+    wr(['--cwd', out], /리포 밖/);
+    wr(['--config', 'none.toml'], /찾지 못했다/);
+    wr(['--cwd', '../b', '--config', 'none.toml'], /찾지 못했다/);
+    wr(['--config', 'ok.mjs'], /설정으로 읽는 이름/);
+    wr(['--config', '../b/wrangler.toml'], /링크로 된 설정/);
+    wr([], /링크로 된 설정/, 'apps/b');
+    // --cwd 는 어디에 적혀 있든 --config 의 기준이다 · 찾았으니 바꾸려 하고, 이 리포의 wrangler 는 빈 껍데기라 거기서 멈춘다
+    for (const args of [['--cwd', '../b', '--config', 'my.toml'], ['-c', 'my.toml', '--cwd=../b']]) wr(args, /my\.toml: wrangler 를 찾지 못해/);
+    wr(['--cwd', '../../node_modules/cfg', '--config', 'my.json'], /my\.json: wrangler 를 찾지 못해/);
+    for (const a of ['--persist-to', '--persistTo', '--define', '--var', '--env-file', '--envFile']) { wr([a, 'x:1'], /값을 직접 넘기는/); refuse('npm', ['run', 'f', '--', `${a}=x:1`], /값을 직접 넘기는|pref/, 'apps/s'); }
+    for (const a of ['--remote', '--assets', '--alias', '--script-path', '-cx.toml', '--config.x', '--unknown']) wr([a, 'x'], /허락 목록에 없다/);
+    for (const c of ['sh', 'bash', '/bin/sh', 'env', 'npx', 'x']) refuse(c, ['-c', 'wrangler dev --persist x'], /쓸 수 없다|리포 밖/);
+    refuse(process.execPath, ['ok.mjs', '--config', '../b/my.toml'], /복사본에 없는 파일/);
+    refuse(process.execPath, ['ok.mjs', '--cwd', '../../node_modules/cfg', '--config', 'my.json'], /--cwd/);
+    refuse(process.execPath, ['ok.mjs', '../../node_modules/cfg/my.json'], /패키지 안 설정/);
+    for (const n of ['a', 'b', 'c', 'd', 'e', 'g']) refuse('npm', ['run', n], /스크립트 . 안에 인자/, 'apps/s');
+    refuse('npm', ['run', 'f'], /스크립트 pref 안에/, 'apps/s');
+    refuse('npm', ['run', 'none'], /그 스크립트가 없다/, 'apps/s');
+    refuse('npm', ['exec', 'wrangler'], /로만 쓸 수 있다/, 'apps/s');
+    refuse('npm', ['--prefix', out, 'run', 'f'], /로만 쓸 수 있다/, 'apps/s');
     assert.equal((await output(hub.launch(process.execPath, ['ok.mjs', '--config', 'ok.mjs', `${root}/lib`], { cwd: 'apps/a' }))).trim(), 'ok');
   } finally { await hub.close(); }
 });

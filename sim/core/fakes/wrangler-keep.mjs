@@ -48,9 +48,18 @@ function section(raw, values, fixPath) {
   return { ...pick(raw, KEEP, fixPath), vars: values };
 }
 
-/** 읽은 설정 → 남길 칸 + 가짜 vars 만 든 설정. 앱이 꼭 쓰는 칸이 빠지면 던진다. @param fixPath 경로 칸의 글 → 복사본에서 쓸 글(밖이면 던짐) */
-export function keepConfig(raw, values, fixPath = (p) => p) {
+/**
+ * 읽은 설정 → 남길 칸 + 가짜 vars 만 든 설정. 앱이 꼭 쓰는 칸이 빠지면 던진다.
+ * @param fixPath 경로 칸의 글 → 복사본에서 쓸 글(밖이면 던짐)
+ * @param dropped 주면, 그런 칸이 든 환경(env.x)은 던지지 않고 통째로 빼고 여기에 { 이름: 까닭 } 을 적는다(그 환경으로 띄울 때만 멈추게)
+ */
+export function keepConfig(raw, values, fixPath = (p) => p, dropped = null) {
   const out = section(raw, values, fixPath);
-  if (isObj(raw.env)) out.env = Object.fromEntries(Object.entries(raw.env).filter(([, e]) => isObj(e)).map(([k, e]) => [k, section(e, values, fixPath)]));
+  if (!isObj(raw.env)) return out;
+  out.env = {};
+  for (const [k, e] of Object.entries(raw.env)) {
+    if (!isObj(e)) continue;
+    try { out.env[k] = section(e, values, fixPath); } catch (err) { if (!dropped) throw err; dropped[k] = err.message; }
+  }
   return out;
 }
