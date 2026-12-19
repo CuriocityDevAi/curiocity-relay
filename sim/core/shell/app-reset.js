@@ -11,6 +11,12 @@ const AR_TEXT = {
   not_test_data: '시험용 자료가 아니라서 앱을 비우지 않았어요. 앞 길에서 담은 것이 남아 있을 수 있어요.',
 };
 
+// 레인을 다른 주소로 — 브라우저 기록에 칸을 남기지 않는다 (M2-1219-C).
+// iframe.src 를 바꾸면 기록에 about:blank 칸이 쌓이고, 앱이 [뒤로]를 부를 때 그 칸으로 떨어져 화면이 통째로 하얘진다.
+function laneGo(iframe, url) {
+  try { iframe.contentWindow.location.replace(new URL(url, location.href).href); } catch (_) { iframe.src = url; }
+}
+
 let arState = null; // null = 걸어도 된다 · { step: 'busy' | 'failed' | 'not_test_data', done, why }
 const appResetting = () => !!arState;
 const arWait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,7 +46,7 @@ async function arWaitStart(rules) {
 
 async function arBlank() {
   await Promise.all(arFrames().map(({ iframe }) => Promise.race([
-    new Promise((r) => { iframe.addEventListener('load', r, { once: true }); iframe.src = 'about:blank'; }), arWait(3000),
+    new Promise((r) => { iframe.addEventListener('load', r, { once: true }); laneGo(iframe, 'about:blank'); }), arWait(3000),
   ])));
 }
 
@@ -77,8 +83,57 @@ function arLeaveAsIs() {
   arEnd(null);
 }
 
+// 걷는 중에 앱 화면이 사라졌는가 — 흰 화면 대신 까닭과 [다시]를 보인다 (M2-1219-C).
+const DEAD_HOLD = 1500; // 이만큼 계속 비어 있어야 멈춘 것 — 화면이 바뀌는 순간을 세지 않게
+const arLanes = {};     // 레인 → { doc, drawn, since, error, dead }
+
+function arEmpty(doc) {
+  const body = doc?.body;
+  return !body || (!body.innerText.trim() && ![...body.querySelectorAll('img,svg,canvas,video,input')].some((el) => el.getClientRects().length > 0));
+}
+
+function arWatch() {
+  let changed = false;
+  for (const { id, iframe } of arFrames()) {
+    const lane = arLanes[id] ??= {};
+    let why = null;
+    try {
+      const win = iframe.contentWindow, blank = win.location.href === 'about:blank';
+      if (lane.doc !== win.document) {
+        Object.assign(lane, { doc: win.document, drawn: lane.drawn && blank, since: null, error: null });
+        win.addEventListener('error', (e) => { lane.error = String(e.message || '').slice(0, 200); });
+      }
+      const empty = arEmpty(win.document);
+      if (!empty) lane.drawn = true;
+      lane.since = empty && lane.drawn && !arState ? lane.since ?? Date.now() : null;
+      if (lane.since && Date.now() - lane.since >= DEAD_HOLD) why = blank ? '앱이 빈 페이지로 넘어갔어요' : lane.error || '앱이 아무것도 그리지 않아요';
+    } catch (_) { /* 다른 주소로 넘어가는 중 */ }
+    if (why !== (lane.dead ?? null)) { lane.dead = why; changed = true; if (why) console.error('[shell] 앱 화면이 멈춤', id, why); }
+  }
+  if (changed) render();
+}
+setInterval(arWatch, 500);
+
+function arRevive(appId) {
+  const { iframe } = frameRefs[appId];
+  arLanes[appId] = {};
+  laneGo(iframe, iframe.getAttribute('data-src') + '?_t=' + Date.now());
+  render();
+}
+
 function arPaint(appId, body) {
   const old = body.querySelector('.ar-cover');
+  const dead = arLanes[appId]?.dead;
+  if (!arState && dead) {
+    if (old?.dataset.sig === 'dead' + dead) return;
+    old?.remove();
+    const label = selectedApps().find((a) => a.id === appId)?.label || appId;
+    body.appendChild(h('div', { class: 'ar-cover bad', role: 'alert', 'data-sig': 'dead' + dead, 'data-testid-app-dead': appId }, [
+      h('div', {}, label + ' 화면이 멈췄어요 · ' + dead),
+      h('button', { class: 'end-btn', 'data-testid-app-dead-again': appId, onClick: () => arRevive(appId) }, '다시'),
+    ]));
+    return;
+  }
   if (!arState) { old?.remove(); return; }
   const { step, done, why } = arState;
   const sig = step + (why ?? '');
