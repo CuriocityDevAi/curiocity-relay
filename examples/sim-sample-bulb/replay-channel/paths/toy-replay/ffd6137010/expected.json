@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "path_id": "ffd6137010",
+  "app_id": "toy-replay",
+  "locked_at": "2026-12-19T22:53:20.436Z",
+  "payment_mode": "sandbox",
+  "db": "dev-copy@2026-12-19T22:53:20.436Z",
+  "walk": "ca:toggle-btn>ca:toggle-btn",
+  "checked": {
+    "auto": 2,
+    "accepted": [],
+    "rejected": []
+  },
+  "steps": [
+    {
+      "n": 1,
+      "screen": "/ca/index.html",
+      "values": [
+        {
+          "key": "ca_bulb",
+          "testid": "bulb-state",
+          "app": "ca",
+          "label_ko": "조작판 상태",
+          "assert_type": "exact",
+          "expected": "on",
+          "visible": true
+        },
+        {
+          "key": "la_bulb",
+          "testid": "bulb-state-display",
+          "app": "la",
+          "label_ko": "표시판 상태",
+          "assert_type": "exact",
+          "expected": "on",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "screen": "/ca/index.html",
+      "values": [
+        {
+          "key": "ca_bulb",
+          "testid": "bulb-state",
+          "app": "ca",
+          "label_ko": "조작판 상태",
+          "assert_type": "exact",
+          "expected": "off",
+          "visible": true
+        },
+        {
+          "key": "la_bulb",
+          "testid": "bulb-state-display",
+          "app": "la",
+          "label_ko": "표시판 상태",
+          "assert_type": "exact",
+          "expected": "off",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "alerts": []
+}

@@ -17,10 +17,18 @@ import { bootStack, breakProxy, EnvError, findModules, lockWarnings, pinShas } f
 
 const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
 
+/** --sha <레인>=<SHA> 하나. 모양이 틀리거나 같은 레인을 두 번 적으면 멈춘다 — 조용히 다른 커밋을 시험하지 않게. 레인 이름은 pinShas 가 어댑터 선언과 견준다. */
+function addSha(shas, v) {
+  const m = /^([^=\s]+)=([0-9a-f]{7,40})$/.exec(v);
+  if (!m) throw new EnvError(`--sha 는 <레인>=<SHA 7~40자>: '${v}'`);
+  if (Object.hasOwn(shas, m[1])) throw new EnvError(`--sha 에 ${m[1]} 레인이 두 번 있음`);
+  shas[m[1]] = m[2];
+}
+
 export function parseArgs(argv) {
   const out = { shas: {}, strict: false };
   const list = (v) => [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))];
-  const named = { '--paths': (v) => { out.ids = list(v); }, '--case': (v) => { out.cases = list(v); }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--break-before': (v) => { out.breakBefore = v; }, '--before': (v) => { out.before = list(v); }, '--app': (v) => { out.app = v; }, '--sha': (v) => { const [lane, sha] = v.split('='); out.shas[lane] = sha || '(빈 값)'; } };
+  const named = { '--paths': (v) => { out.ids = list(v); }, '--case': (v) => { out.cases = list(v); }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--break-before': (v) => { out.breakBefore = v; }, '--before': (v) => { out.before = list(v); }, '--app': (v) => { out.app = v; }, '--sha': (v) => addSha(out.shas, v) };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--strict') { out.strict = true; continue; }
     const set = named[argv[i]], value = argv[++i];

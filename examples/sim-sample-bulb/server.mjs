@@ -96,6 +96,11 @@ const server = http.createServer(async (req, res) => {
 
   if (path === '/bulb/toggle' && method === 'POST') { json(res, 200, toggle()); return }
 
+  // 재생기가 묻는 시작 재료 (M1-1219-W). 전구에는 지역 · 통화 · 계산대가 없지만 재생기가 아직 요구해 빈 뜻의 값을 준다.
+  if (path === '/__sim/replay-material' && method === 'GET') {
+    json(res, 200, { items: [{ name: 'bulb', state: 'off' }], region: { name: 'none', currency_code: 'none' }, registers: [] }); return
+  }
+
   if (path === '/__sim/clock') {
     if (!SIM_CLOCK) { res.writeHead(404); res.end('clock disabled'); return }
     if (method === 'GET') { json(res, 200, { now: virtualNow }); return }

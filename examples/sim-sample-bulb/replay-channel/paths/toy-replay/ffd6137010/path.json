@@ -1,0 +1,44 @@
+{
+  "id": "ffd6137010",
+  "model_path_id": "T-01",
+  "name": "/ca/index.html",
+  "status": "approved",
+  "approved_at": "2026-12-19T22:53:20.439Z",
+  "version": {
+    "fork": "22dd97c",
+    "storeport": null,
+    "relay": "7def1aa"
+  },
+  "step_count": 2,
+  "replay": {
+    "schema": 1,
+    "seed": {
+      "source": "fallback_seed",
+      "dev_db_copy": false,
+      "files": [
+        "sim.config.json"
+      ],
+      "files_sha256": "ca8ef0b2be93f3d4452c1e395fd6d1de165dd37a3ae0550849313dc21499f19f",
+      "data_sha256": "249991e7224c04ce792bf8cfe92fc5f98f75b9f3b5fd38502d33f07755c0b959",
+      "data_count": 1
+    },
+    "start": {
+      "region": "none",
+      "currency": "none",
+      "register": "closed",
+      "login": {
+        "ca": "signed_out",
+        "la": "signed_out"
+      }
+    },
+    "customer": {
+      "state": "none"
+    },
+    "private_slots": {},
+    "fake_phone": null
+  },
+  "lane_screens": {},
+  "flow": "알 수 없는 화면 (/ca/index.html) · 합계 off",
+  "bubble_ids": [],
+  "app_id": "toy-replay"
+}

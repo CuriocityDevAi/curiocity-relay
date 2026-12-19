@@ -1,0 +1,89 @@
+{
+  "contract": "sim-adapter/3",
+  "kind": "adapter",
+  "id": "toy-replay",
+  "title": "전구 재생 견본",
+  "lanes": [
+    {
+      "id": "ca",
+      "kind": "web",
+      "label": "전구 조작판",
+      "backend": "app",
+      "web": {
+        "url": "/ca/index.html",
+        "viewport": {
+          "w": 480,
+          "h": 400
+        },
+        "bridge": {
+          "mode": "same_origin",
+          "testid_attr": "data-testid"
+        }
+      }
+    },
+    {
+      "id": "la",
+      "kind": "web",
+      "label": "전구 표시판",
+      "backend": "app",
+      "web": {
+        "url": "/la/index.html",
+        "viewport": {
+          "w": 480,
+          "h": 400
+        },
+        "bridge": {
+          "mode": "same_origin",
+          "testid_attr": "data-testid"
+        }
+      }
+    }
+  ],
+  "backends": [
+    {
+      "name": "app",
+      "host_env": "SIM_BACKEND_APP_HOST",
+      "host_default": "127.0.0.1",
+      "port_env": "SIM_BACKEND_APP_PORT",
+      "port_default": 8299,
+      "health": {
+        "path": "/bulb/state"
+      },
+      "proxy_prefixes": [
+        "/bulb",
+        "/__sim"
+      ],
+      "replay_ports": [
+        8299,
+        8298,
+        8297,
+        8296
+      ]
+    }
+  ],
+  "boot": {
+    "steps": [
+      {
+        "name": "app",
+        "backend": "app",
+        "cmd": "node ${repo}/examples/sim-sample-bulb/replay-boot.mjs",
+        "ready_signal": "READY ${port}",
+        "ready_timeout_sec": 20,
+        "env": {
+          "SIM_CLOCK_MODE": "tick",
+          "PORT": "${port}",
+          "SIDECAR": "${HOME}/.hub-runner/sim-build/toy-replay-p${port}-bootstrap.json"
+        },
+        "sidecars": [
+          {
+            "name": "bootstrap",
+            "path": "${HOME}/.hub-runner/sim-build/toy-replay-p${port}-bootstrap.json",
+            "lifetime": "teardown-with-boot"
+          }
+        ]
+      }
+    ]
+  },
+  "flows": [],
+  "external_callbacks": []
+}
