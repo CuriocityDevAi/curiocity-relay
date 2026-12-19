@@ -37,7 +37,7 @@ async function live(t, root, declared, apps) {
   try {
     const outs = [];
     for (const a of apps) {
-      const child = spawn(process.execPath, [...(a.guard ? ['--import', PRELOAD] : []), a.file, ...(a.args || [])], { cwd: path.join(root, a.cwd || '.'), env: a.guard ? hub.envFor({ PATH: process.env.PATH }) : { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, [...(a.guard ? ['--import', PRELOAD] : []), a.file, ...(a.args || [])], { cwd: path.join(root, a.cwd || '.'), env: { PATH: process.env.PATH, ...(a.guard ? hub.env : {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
       children.push(child);
       outs.push(await new Promise((resolve, reject) => {
         let s = '';
@@ -117,7 +117,8 @@ test('떠 있는 목록을 못 읽으면 모름(빨강)', async (t) => {
 
 test('선언 없음 → 장치가 붙어도 빨강', async (t) => {
   for (const none of [undefined, []]) {
-    const hub = await startFakes({ manifest: withRuntimes(none) });
+    // 토큰이 필요 없는 가짜만 있을 때(토큰이 필요하면 아예 안 뜬다 · fakes-credentials)
+    const hub = await startFakes({ manifest: { ...withRuntimes(none), fakes: manifest.fakes.slice(1) } });
     try { assert.deepEqual(hub.verdict().reasons, ['어느 실행기인지 모름(fake_runtimes 선언 없음)']); } finally { await hub.close(); }
   }
 });
@@ -161,7 +162,7 @@ test('workerd: 장치를 만든 프로세스가 바로 띄운 것만 막힌 것 
   const wrangler = proc(50, ME, '/bin/node', 'node /r/node_modules/wrangler/bin/wrangler.js dev');
   const wd = (pid, ppid, cwd) => proc(pid, ppid, '/r/node_modules/workerd/bin/workerd', 'workerd serve -', cwd);
   const g = (o, pid) => ({ runtime: o.runtime, process: o.file, pid, at: 1e12 });
-  const why = (runtimes, guards, list) => unguardedRuntimes({ runtimes, guards, list, root }).map((m) => [m.process, m.why.split(':')[0], m.pids]);
+  const why = (runtimes, guards, list) => unguardedRuntimes({ runtimes, guards, list, roots: [root] }).map((m) => [m.process, m.why.split(':')[0], m.pids]);
   const BARE = '장치 없이 떠 있다';
   const NONE = '장치가 붙어 떠 있는 프로세스가 없다';
   assert.deepEqual(why([W], [g(W, ME)], [me, wd(60, ME)]), []);
@@ -185,12 +186,12 @@ test('막 끝나는 중이라 잠깐 안 읽힌 프로세스는 다시 읽어 �
   const p = (pid, argText, cwd = '/r') => ({ pid, ppid: 1, startedAt: 0, exe: '/bin/node', cwd, args: null, argText });
   const app = p(70, 'node app/server.mjs');
   const gone = p(71, '(node)', null);
-  const judge = (...lists) => { let n = 0; const out = judgeRuntimes({ runtimes: [N], guards: [{ runtime: 'node', process: N.file, pid: 70, at: 1 }], root: '/r', waitMs: 1, read: () => lists[Math.min(n++, lists.length - 1)] }); return [out.map((m) => [m.why.split(':')[0], m.pids]), n]; };
+  const judge = (...lists) => { let n = 0; const out = judgeRuntimes({ runtimes: [N], guards: [{ runtime: 'node', process: N.file, pid: 70, at: 1 }], roots: ['/r'], waitMs: 1, read: () => lists[Math.min(n++, lists.length - 1)] }); return [out.map((m) => [m.why.split(':')[0], m.pids]), n]; };
   assert.deepEqual(judge([app, gone], [app]), [[], 2]);
   assert.deepEqual(judge([app, gone]), [[['모름', [71]]], 2]);
   assert.deepEqual(judge([app, gone], [app, p(72, 'node app/server.mjs')]), [[['장치 없이 떠 있다', [72]]], 2]);
   let pid = 100;
-  assert.equal(judgeRuntimes({ runtimes: [N], guards: [], root: '/r', waitMs: 1, read: () => [p(pid++, '(node)', null)] })[0].unread, true);
+  assert.equal(judgeRuntimes({ runtimes: [N], guards: [], roots: ['/r'], waitMs: 1, read: () => [p(pid++, '(node)', null)] })[0].unread, true);
 });
 
 test('목록 읽기: 나 자신이 실제 실행 파일 · 자리와 함께 보인다 · etime', () => {

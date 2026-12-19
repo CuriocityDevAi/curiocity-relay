@@ -2,7 +2,6 @@
 // 글 · 버튼 · 목록 왕복 · LLM 답 있음/없음 · 새는 길 막힘 · 두 번 돌려 기록 같음 · 끝난 뒤 포트 0.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakes } from '../hub.mjs';
@@ -13,8 +12,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.join(HERE, 'fixtures/toy-app.mjs');
 const PRELOAD = path.join(HERE, '../guard-preload.mjs');
 
-function startApp(env) {
-  const child = spawn(process.execPath, ['--import', PRELOAD, APP], { env: { PATH: process.env.PATH, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+function startApp(hub) {
+  const child = hub.launch(process.execPath, ['--import', PRELOAD, APP]);
   return new Promise((resolve, reject) => {
     let out = '';
     let err = '';
@@ -34,8 +33,8 @@ const call = async (req) => (await fetch(req.url, { method: req.method, headers:
 
 /** 한 판: 손님 인사 → 버튼 → 목록 고름 → 차 고름 → 직원 부름 → 표에 없는 말 → 새는 길 시도. */
 async function scenario() {
-  const hub = await startFakes({ manifest, root });
-  const { child, base } = await startApp({ ...hub.env, TOY_LEAK_PROBE_URL: 'https://wa-probe.sim-real.invalid/v21.0/1/messages' });
+  const hub = await startFakes({ manifest: { ...manifest, fake_env: { TOY_LEAK_PROBE_URL: 'https://wa-probe.sim-real.invalid/v21.0/1/messages' } }, root });
+  const { child, base } = await startApp(hub);
   const wa = hub.fakes.wa;
   const replies = [];
   try {

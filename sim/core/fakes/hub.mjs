@@ -13,11 +13,12 @@ import { createWhatsappFake } from './whatsapp.mjs';
 import { createLlmFake } from './llm.mjs';
 import { workerdOutbound } from './guard.mjs';
 import { judgeRuntimes, realScript } from './processes.mjs';
-import { envFileProblems, envProblems, packNeeded } from './credentials.mjs';
+import { readFakeEnv } from './credentials.mjs';
+import { createBox } from './isolate.mjs';
 
 /** serves 값 → 가짜 만들기. 새 가짜 종류는 여기 한 줄 + 파일 하나. */
 export const DEFAULT_HANDLERS = Object.freeze({ whatsapp_cloud: createWhatsappFake, llm_table: createLlmFake });
-/** 이 가짜를 쓰는 앱은 바깥 계정 값도 가짜로만 받아야 한다(두 번째 안전줄 · credentials.mjs). */
+/** 이 가짜를 쓰는 앱은 바깥 계정 값도 가짜로 받아야 하고, 무엇으로 도는지(fake_runtimes)도 적어야 한다. */
 export const REQUIRED_CREDENTIALS = Object.freeze({ whatsapp_cloud: ['token', 'phone_id'] });
 
 /** 설계심 시계 기본: 시작 시각에서 부를 때마다 1초씩(재생이 늘 같게). */
@@ -58,7 +59,8 @@ const guardEntry = (g, root) => ({
 
 /**
  * 가짜 통로를 띄운다.
- * @param opts.manifest  { fakes[], lanes[], fake_runtimes[] } (manifest v3 모양) — 또는 opts.fakes · opts.lanes · opts.fake_runtimes 따로
+ * @param opts.manifest  { fakes[], lanes[], fake_runtimes[], fake_env{} } (manifest v3 모양) — 또는 같은 이름으로 opts 에 따로
+ *                       fake_env = 앱에 더 줄 비밀 아닌 값 { 이름: 값 } (credentials.mjs readFakeEnv)
  *                       fake_runtimes = 막아야 할 실행기 [{ runtime, process }] (config.mjs readRuntimes)
  * @param opts.root      앱 리포 뿌리(전체 경로) · fake_runtimes 의 상대 경로를 여기서 푼다
  * @param opts.listProcesses () => 떠 있는 프로세스 목록 또는 null(모름) · 시험용 (기본 processes.mjs)
@@ -66,22 +68,24 @@ const guardEntry = (g, root) => ({
  * @param opts.nextId    (prefix) => id (기본 counterIds)
  * @param opts.handlers  serves → 만들기 (기본 DEFAULT_HANDLERS)
  * @param opts.servesByName serves 칸이 없을 때 name → serves 대응(설정 쪽 보충 · 코어에 앱 이름 0)
- * @returns { env, fakes{name→api}, log(), problems(), leaks(), close() }
+ * @returns { launch(), env, fakes{name→api}, log(), problems(), leaks(), close() } · 앱은 launch() 로만 띄운다
  */
 export async function startFakes(opts = {}) {
-  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes, fake_runtimes: opts.fake_runtimes };
+  const src = opts.manifest || { fakes: opts.fakes, lanes: opts.lanes, fake_runtimes: opts.fake_runtimes, fake_env: opts.fake_env };
   const { fakes, problems: fakeProblems } = readFakes(src.fakes || []);
   const { runtimes, problems: runtimeProblems } = readRuntimes(src.fake_runtimes, { root: opts.root });
   const servesOf = opts.servesByName || {};
   const root = opts.root ? realDir(opts.root) : process.cwd();
   const credentials = fakes.flatMap((f) => f.credentials);
-  const cfg = [...fakeProblems, ...runtimeProblems];
+  const extra = readFakeEnv(src.fake_env, [...fakes.map((f) => f.env), ...credentials.map((c) => c.env)]);
+  const cfg = [...fakeProblems, ...runtimeProblems, ...extra.problems];
   for (const f of fakes) {
-    for (const kind of REQUIRED_CREDENTIALS[f.serves || servesOf[f.name]] || []) {
+    const kinds = REQUIRED_CREDENTIALS[f.serves || servesOf[f.name]] || [];
+    if (kinds.length && !runtimes && !runtimeProblems.length) cfg.push(`${f.name}: fake_runtimes 가 없다 — 앱이 무엇으로 도는지 [{ runtime, process }] 로 적는다`);
+    for (const kind of kinds) {
       if (!f.credentials.some((c) => c.kind === kind)) cfg.push(`${f.name}: credentials 에 가짜 ${kind} 가 없다 — { env, kind: "${kind}", value } 로 적는다`);
     }
   }
-  if (runtimes && !cfg.length) cfg.push(...envFileProblems(runtimes.map((r) => r.file), root, credentials));
   if (cfg.length) throw new Error(`가짜 설정이 틀렸다 — 띄우지 않음\n  ${cfg.join('\n  ')}`);
   const host = opts.host || '127.0.0.1';
   const now = opts.now || steppingClock();
@@ -158,7 +162,6 @@ export async function startFakes(opts = {}) {
     servers.push(control);
     const cport = await listen(control, host);
     for (const c of credentials) env[c.env] = c.value;
-    env.SIM_FAKES_CREDENTIALS = packNeeded(credentials);
     env.SIM_FAKES_BLOCK = blockedHosts(fakes).join(',');
     env.SIM_FAKES_LEAK_URL = `http://${host}:${cport}/leak`;
     env.SIM_FAKES_GUARD_URL = `http://${host}:${cport}/guard`;
@@ -168,14 +171,20 @@ export async function startFakes(opts = {}) {
   }
 
   let closed = false;
+  let box = null;
   return {
     env,
-    /** 앱을 띄울 때 쓸 환경 변수 = 바탕 + 가짜 값. 바탕에 진짜 토큰처럼 보이는 값이 남으면 던진다(띄우지 않음). */
-    envFor(base = {}) {
-      const merged = { ...base, ...env };
-      const bad = envProblems(merged, credentials);
-      if (bad.length) throw new Error(`앱을 띄우지 않음 — 진짜 계정 값이 섞였다\n  ${bad.join('\n  ')}`);
-      return merged;
+    /**
+     * 앱을 띄운다 → ChildProcess. 값 파일이 없는 임시 복사본(isolate.mjs)에서, 빈 환경 + 가짜 값만으로. 만들지 못하면 던진다.
+     * @param opts.cwd 리포 뿌리 기준 상대 경로 · opts.stdio spawn 과 같음. command · args 의 리포 경로는 복사본 경로로 바뀐다.
+     */
+    launch(command, args, launchOpts) {
+      if (closed) throw new Error('앱을 띄우지 않음 — 이미 닫았다');
+      if (!runtimes) throw new Error('앱을 띄우지 않음 — fake_runtimes 가 없다(앱이 무엇으로 도는지 모름)');
+      const control = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith('SIM_FAKES_')));
+      const values = { ...extra.values, ...Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('SIM_FAKES_'))) };
+      box ??= createBox({ root, entries: runtimes.map((r) => r.file), values, control });
+      return box.launch(command, args, launchOpts);
     },
     fakes: api,
     hosts: blockedHosts(fakes),
@@ -199,7 +208,7 @@ export async function startFakes(opts = {}) {
      */
     verdict: () => {
       const needed = blockedHosts(fakes).length > 0;
-      const missing = needed && runtimes ? judgeRuntimes({ runtimes, guards, root, read: opts.listProcesses }) : [];
+      const missing = needed && runtimes ? judgeRuntimes({ runtimes: box ? runtimes.map((r) => ({ ...r, files: [r.file, box.toBox(r.file)] })) : runtimes, guards, roots: box ? [root, box.dir] : [root], read: opts.listProcesses }) : [];
       const undeclared = needed && !runtimes;
       const unguarded = undeclared || missing.length > 0;
       const reasons = [];
@@ -212,6 +221,7 @@ export async function startFakes(opts = {}) {
     async close() {
       if (closed) return;
       closed = true;
+      await box?.close();
       for (const s of servers) s.closeAllConnections?.();
       await Promise.all(servers.map((s) => new Promise((r) => (s.listening ? s.close(() => r()) : r()))));
     },

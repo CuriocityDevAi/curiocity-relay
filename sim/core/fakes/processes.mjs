@@ -77,7 +77,7 @@ const TOOL_TITLE = /^(npm|npx|pnpm|yarn|corepack)(\s|$)/;
 const EVAL = /(^|\s)(-e|-p|-pe|--eval|--print)(\s|=|$)/;
 
 /** 이 프로세스의 인자가 선언한 파일을 가리키는가: 'yes' | 'no' | 'unknown'. 인자 중 하나라도 그 파일이면 yes(감싼 도구도 빨강 쪽으로). */
-export function runsFile(p, file, root) {
+export function runsFile(p, file, roots) {
   if (TOOL_TITLE.test(p.argText)) return 'no';
   const exact = Array.isArray(p.args);
   const words = exact ? p.args.slice(1) : p.argText.split(/\s+/).slice(1).filter(Boolean);
@@ -99,7 +99,7 @@ export function runsFile(p, file, root) {
   if (looksLike) return 'unknown';
   if (resolved || EVAL.test(exact ? words.join(' ') : p.argText)) return 'no';
   // 무엇을 돌리는지 안 보인다(제목을 바꿈 등). 우리 리포 안에서 돌거나 자리도 모르면 "모름"
-  return !p.cwd || inside(p.cwd, root) ? 'unknown' : 'no';
+  return !p.cwd || roots.some((d) => inside(p.cwd, d)) ? 'unknown' : 'no';
 }
 
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -124,21 +124,23 @@ export function judgeRuntimes({ read = listProcesses, tries = 5, waitMs = 100, .
 
 /**
  * 선언한 프로그램마다 지금 떠 있는 프로세스 전부에 장치가 붙었는지.
- * @param runtimes [{ runtime, process(선언한 글), file(실제 경로) }]
+ * @param runtimes [{ runtime, process(선언한 글), file(실제 경로), files(복사본에서 뜬 같은 파일까지 · 없으면 [file]) }]
  * @param guards   [{ runtime, process(실제 경로), pid, at(알림 받은 때 ms) }]
  * @param list     listProcesses() 결과 · null = 모름
+ * @param roots    리포 뿌리들(원래 자리 · 임시 복사본)
  * @returns 안 막힌 것 [{ runtime, process, why, pids, unread? }]
  */
-export function unguardedRuntimes({ runtimes, guards, list, root }) {
+export function unguardedRuntimes({ runtimes, guards, list, roots }) {
   if (!Array.isArray(list)) return runtimes.map((r) => ({ runtime: r.runtime, process: r.process, why: '모름: 떠 있는 프로세스 목록을 읽지 못했다', pids: [] }));
   const byPid = new Map(list.map((p) => [p.pid, p]));
   // 알림을 낸 그 프로세스가 아직 떠 있는가(같은 pid 를 나중에 뜬 다른 프로세스가 물려받은 것은 세지 않는다 · ps 는 초 단위라 2초 여유)
   const live = guards.filter((g) => { const p = byPid.get(g.pid); return p && p.startedAt != null && p.startedAt <= g.at + 2000; });
   const out = [];
   for (const r of runtimes) {
-    const mine = new Set(live.filter((g) => g.runtime === r.runtime && g.process === r.file).map((g) => g.pid));
+    const files = r.files || [r.file];
+    const mine = new Set(live.filter((g) => g.runtime === r.runtime && files.includes(g.process)).map((g) => g.pid));
     const add = (why, pids = [], more = {}) => out.push({ runtime: r.runtime, process: r.process, why, pids, ...more });
-    const { bare, unknown, covered } = r.runtime === 'workerd' ? workerdState(list, byPid, live, mine, root) : nodeState(list, live, mine, r.file, root);
+    const { bare, unknown, covered } = r.runtime === 'workerd' ? workerdState(list, byPid, live, mine, roots) : nodeState(list, live, mine, files, roots);
     if (bare.length) add('장치 없이 떠 있다', bare);
     if (unknown.length) add('모름: 무엇을 돌리는지 읽지 못한 프로세스가 있다', unknown, { unread: true });
     if (!bare.length && !unknown.length && !covered) add('장치가 붙어 떠 있는 프로세스가 없다');
@@ -146,14 +148,14 @@ export function unguardedRuntimes({ runtimes, guards, list, root }) {
   return out;
 }
 
-function nodeState(list, live, mine, file, root) {
+function nodeState(list, live, mine, files, roots) {
   const known = new Set(live.filter((g) => g.runtime === 'node').map((g) => g.pid));
   const bare = [];
   const unknown = [];
   for (const p of list) {
     if (known.has(p.pid) || !JS_RUNTIME.test(exeName(p))) continue;
-    const is = runsFile(p, file, root);
-    if (is === 'yes') bare.push(p.pid); else if (is === 'unknown') unknown.push(p.pid);
+    const is = files.map((f) => runsFile(p, f, roots));
+    if (is.includes('yes')) bare.push(p.pid); else if (is.includes('unknown')) unknown.push(p.pid);
   }
   return { bare, unknown, covered: mine.size };
 }
@@ -162,7 +164,7 @@ function nodeState(list, live, mine, file, root) {
  * workerd 는 인자에 워커 파일이 안 나온다. 장치(outboundService)를 만든 프로세스가 바로 띄운 workerd 만 막힌 것으로 보고,
  * 리포 안에서 돌거나 이 프로세스 아래에서 뜬 나머지 workerd 는 어느 워커인지 가릴 수 없어 빨강으로 둔다.
  */
-function workerdState(list, byPid, live, mine, root) {
+function workerdState(list, byPid, live, mine, roots) {
   const outbounds = live.filter((g) => g.runtime === 'workerd');
   const ours = (p) => { for (let q = p, n = 0; q && n < 64; q = byPid.get(q.ppid), n++) if (q.pid === process.pid) return true; return false; };
   const children = new Map();
@@ -175,7 +177,7 @@ function workerdState(list, byPid, live, mine, root) {
     const nth = (children.get(p.ppid) || 0) + 1;
     children.set(p.ppid, nth);
     if (nth <= slots) { if (mine.has(p.ppid)) covered++; } // 장치 수보다 많이 띄웠으면 남는 것은 안 막힌 것
-    else if (slots || (p.cwd && inside(p.cwd, root)) || ours(p)) bare.push(p.pid);
+    else if (slots || (p.cwd && roots.some((d) => inside(p.cwd, d))) || ours(p)) bare.push(p.pid);
     else if (!p.cwd) unknown.push(p.pid);
   }
   return { bare, unknown, covered };
