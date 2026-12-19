@@ -165,8 +165,7 @@ function targetBox(t) {
     const el = document.querySelector('[data-tl-key="' + CSS.escape(tlKey(t)) + '"]');
     return el ? el.getBoundingClientRect() : null;
   }
-  const iframe = frameRefs[t?.app]?.iframe;
-  const f = iframe?.getBoundingClientRect();
+  const f = laneView(frameRefs[t?.app])?.getBoundingClientRect();
   if (!f) return null;
   if (!t.rect) return { left: f.left, top: f.top, right: f.right, bottom: f.top + 40 };
   const k = t.view?.w ? f.width / t.view.w : 1;
@@ -192,7 +191,7 @@ function pickableBoxes() {
   for (const el of document.querySelectorAll('[data-tl-key]')) add(el.getBoundingClientRect(), { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
   for (const ref of Object.values(frameRefs)) {
     const iframe = ref?.iframe;
-    const f = iframe?.getBoundingClientRect();
+    const f = laneView(ref)?.getBoundingClientRect();
     if (!f || f.width < 1 || f.height < 1) continue;
     let doc = null, win = null;
     try { doc = iframe.contentDocument; win = iframe.contentWindow; } catch (_) { /* 다른 출처 */ }
@@ -274,7 +273,7 @@ function headControlBoxes(pop) {
 function laneCoverOf(s, w, hgt) {
   let sum = 0;
   for (const ref of Object.values(frameRefs)) {
-    const f = ref?.iframe?.getBoundingClientRect();
+    const f = laneView(ref)?.getBoundingClientRect();
     if (!f || f.width < 1 || f.height < 1) continue;
     sum += Math.max(0, Math.min(s.left + w, f.right) - Math.max(s.left, f.left)) * Math.max(0, Math.min(s.top + hgt, f.bottom) - Math.max(s.top, f.top)) / (f.width * f.height);
   }
@@ -299,7 +298,7 @@ function placePopover(el) {
     const head = headControlBoxes(el);
     const hits = (s) => head.filter((c) => s.left < c.right && s.left + w > c.left && s.top < c.bottom && s.top + hgt > c.top);
     // 머리줄 단추를 덮는 자리마다 비켜 선 자리를 더 낸다 — 같은 높이에서 단추 왼쪽 · 오른쪽으로, 그리고 단추 바로 아래 · 앱 화면 바로 위로. 많이 옮긴 것일수록 뒤.
-    const laneTop = Math.min(...Object.values(frameRefs).map((f) => f?.iframe?.getBoundingClientRect()).filter((f) => f?.width >= 1 && f.height >= 1).map((f) => f.top));
+    const laneTop = Math.min(...Object.values(frameRefs).map((f) => laneView(f)?.getBoundingClientRect()).filter((f) => f?.width >= 1 && f.height >= 1).map((f) => f.top));
     const moved = base.flatMap((s) => {
       const hit = hits(s);
       if (!hit.length) return [];
@@ -542,6 +541,7 @@ function renderBubblePopover(slot) {
       `${state.sel.length + _selDropped.size}개 중 ${state.sel.length}개만 담음 (한 번에 ${popSelMax()}개까지)`) : null,
     crossLanes.length ? h('div', { class: 'bp-sub bp-cross', 'data-testid-bubble-cross-origin': crossLanes.join(' ') },
       `${crossLanes.map(laneLabel).join(', ')} 화면은 안의 부분을 고를 수 없어요 — [화면 전체] · 타임라인으로 골라 주세요.`) : null,
+    unpickableLanes().length ? h('div', { class: 'bp-sub bp-cross', 'data-testid-bubble-unpickable': unpickableLanes().join(' ') }, lanePickWhy(unpickableLanes())) : null,
     h('div', { class: 'bp-label', id: 'bp-kind-label' }, '종류'),
     h('div', { class: 'bp-kinds', role: 'group', 'aria-labelledby': 'bp-kind-label' }, Object.entries(BUBBLE_KINDS).map(([kind, label]) => h('button', {
       class: 'bp-kind ' + kind + (state.draftKind === kind ? ' on' : ''), 'data-testid-bubble-kind': kind, 'aria-pressed': String(state.draftKind === kind),

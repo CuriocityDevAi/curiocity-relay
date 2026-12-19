@@ -238,7 +238,7 @@ function renderMergedBand() {
 function paintMerged(app, body) {
   const ref = frameRefs[app], shown = !!mgView?.lanes.includes(app), old = ref.stage.querySelector('.mg-mock');
   const src = shown ? `/sim/merges/${mgView.id}/?app=${app}&at=${encodeURIComponent(mgView.at ?? '')}` : null;
-  if (mgView) ref.iframe.inert = true;
+  if (mgView) laneView(ref).inert = true;
   if (old && old.getAttribute('src') !== src) old.remove();
   if (src && !ref.stage.querySelector('.mg-mock')) ref.stage.append(h('iframe', { class: 'mg-mock', src, sandbox: 'allow-scripts allow-forms allow-modals', title: '합본 시안', 'data-testid-mg-mock': app }));
   body.querySelector('.mg-veil')?.remove();

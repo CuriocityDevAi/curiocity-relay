@@ -1,0 +1,27 @@
+{
+  "_comment": "M0-1219-C 시험용 가짜 앱 — 화면 1 + 채팅 1 + 이벤트 1. feed 는 시험이 쓰는 정적 파일이다.",
+  "id": "three-lanes",
+  "title": "레인 3개 시험",
+  "apps": [
+    { "id": "front", "label": "주문판", "size": { "w": 480, "h": 400 }, "frameDefault": { "w": 480, "h": 400 } },
+    {
+      "id": "talk", "label": "상담", "kind": "chat", "frameDefault": { "w": 420, "h": 420 }, "min_width": 300, "feed": "/feed/talk.json",
+      "chat": {
+        "participants": [
+          { "id": "guest", "role": "human_sim", "label": "방문자", "side": "left" },
+          { "id": "bot", "role": "app", "label": "도우미", "side": "right" }
+        ],
+        "bubble": { "shape": "plain", "show_time": true }
+      },
+      "snapshot": { "format": "png+text", "last_n": 8 }
+    },
+    {
+      "id": "hooks", "label": "알림 줄", "kind": "events", "frameDefault": { "w": 420, "h": 420 }, "min_width": 300, "feed": "/feed/hooks.json",
+      "events": {
+        "sources": [{ "name": "in", "kind": "webhook_in", "show": ["body.status"] }],
+        "row": { "columns": [{ "key": "at", "label": "시각" }, { "key": "name", "label": "이름" }, { "key": "state", "label": "상태", "parts": ["body.status"] }] }
+      }
+    }
+  ],
+  "intercept": []
+}

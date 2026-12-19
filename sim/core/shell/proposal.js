@@ -119,7 +119,7 @@ const ppMock = (app) => frameRefs[app]?.stage.querySelector('.pp-mock');
 // 시안이 셸에 할 수 있는 말은 "내 자리에서 이것을 골랐다" 하나뿐이다. 누른 것 · 값 · 사진은 경로에 안 들어간다. (이 파일이 app.js 보다 먼저 불려서 먼저 받는다)
 // 시안 속의 창이 바로 말을 걸 수도 있어서, 막을 곳이 아니라 들어도 되는 곳(셸 자신 · 진짜 앱)을 적는다.
 window.addEventListener('message', (ev) => {
-  if (!ev.source || ev.source === window || state.appIds.some((a) => frameRefs[a]?.iframe.contentWindow === ev.source)) return;
+  if (!ev.source || ev.source === window || state.appIds.some((a) => frameRefs[a]?.iframe?.contentWindow === ev.source)) return;
   const app = state.appIds.find((a) => ppMock(a)?.contentWindow === ev.source);
   if (!app || ev.data?.type !== 'sim:select' || ev.data.app !== app) ev.stopImmediatePropagation();
 });
@@ -137,7 +137,7 @@ function takeOver(app, m) {
 
 function paintProposal(app, body) {
   const ref = frameRefs[app], shown = !!ppView?.lanes.includes(app);
-  ref.iframe.inert = !!ppView; // 안 덮인 화면도 잠근다 — 기록 없이 앱만 움직이면 걷던 길이 어긋난다
+  laneView(ref).inert = !!ppView; // 안 덮인 화면도 잠근다 — 기록 없이 앱만 움직이면 걷던 길이 어긋난다
   const src = shown ? `/sim/proposals/${ppView.id}/${ppView.n}/?app=${app}&at=${encodeURIComponent(ppView.at ?? '')}` : null, mock = ppMock(app);
   if (mock && mock.getAttribute('src') !== src) mock.remove();
   if (src && !ppMock(app)) ref.stage.append(h('iframe', { class: 'pp-mock', src, sandbox: 'allow-scripts allow-forms allow-modals', title: '제안 ' + ppView.n + ' 시안', 'data-testid-pp-mock': app }));

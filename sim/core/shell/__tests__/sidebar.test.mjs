@@ -15,26 +15,50 @@ function load({ stored = null, width = 1440, withIntake = false } = {}) {
   });
   const src = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   vm.runInContext(src('sidebar.js') + (withIntake ? '\n' + src('intake.js') : '')
-    + '\n;globalThis.__t = { sbOpen, SIDEBAR_SECTIONS, SIDEBAR_ORDER, sidebarSection, sidebarOrdered, sidebarFoldedOf, framesFit, '
+    + '\n;globalThis.__t = { SIDEBAR_SECTIONS, SIDEBAR_ORDER, sidebarSection, sidebarOrdered, sidebarFoldedOf, framesFit, '
     + (withIntake ? 'sbActiveRows, sbLegacyRows, renderSidebarActive, intakeTrack, intakeStore, setSent: (items, intake) => { sbSent = { loading: false, items }; sbIntake = { items: intake, acked: [], watch: null }; } ' : '') + '};', ctx);
   return { ctx, t: ctx.__t, parts };
 }
 
 describe('사이드바 처음 열림', () => {
   const { ctx } = load();
+  // 지금 있는 앱 설정 전부의 레인 폭 (앱 이름을 적지 않는다).
+  const APPS = new URL('../../../apps/', import.meta.url);
+  const apps = fs.readdirSync(APPS).map((d) => new URL(d + '/sim.config.json', APPS)).filter((f) => fs.existsSync(f)).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')).apps.map((x) => ({ w: x.frameDefault.w, min: x.min_width })));
   it('기억이 있으면 기억대로', () => {
-    assert.equal(ctx.sidebarInitialOpen('1', 900), true);
-    assert.equal(ctx.sidebarInitialOpen('0', 1920), false);
+    assert.equal(ctx.sidebarInitialOpen('1', 900, 1280), true);
+    assert.equal(ctx.sidebarInitialOpen('0', 1920, 1280), false);
   });
-  it('기억이 없으면 창 폭 1280 이상일 때만 열림', () => {
-    assert.equal(ctx.sidebarInitialOpen(null, 1280), true);
-    assert.equal(ctx.sidebarInitialOpen(null, 1279), false);
-    assert.equal(ctx.sidebarInitialOpen('이상한 값', 1440), true);
+  it('기억이 없으면 창 폭이 필요한 폭 이상일 때만 열림', () => {
+    assert.equal(ctx.sidebarInitialOpen(null, 1000, 1000), true);
+    assert.equal(ctx.sidebarInitialOpen(null, 999, 1000), false);
+    assert.equal(ctx.sidebarInitialOpen('이상한 값', 1440, 1280), true);
   });
-  it('파일을 올릴 때 localStorage · 창 폭을 읽는다', () => {
-    assert.equal(load({ stored: null, width: 1024 }).t.sbOpen, false);
-    assert.equal(load({ stored: '1', width: 1024 }).t.sbOpen, true);
-    assert.equal(load({ stored: null, width: 1440 }).t.sbOpen, true);
+  it('지금 쓰는 두 레인 앱은 예전 기준(1280)과 같은 답', () => {
+    const wide = apps.filter((l) => l.length === 2 && l[0].w === 820 && l[1].w === 520);
+    assert.ok(wide.length >= 1);
+    for (const l of wide) assert.equal(ctx.sidebarNeedWidth(l), 1280);
+  });
+  it('필요한 폭 = 레인 수와 레인 폭의 합 — 레인이 늘거나 넓으면 커지고 · 좁은 앱은 작아진다', () => {
+    const two = [{ w: 480 }, { w: 480 }];
+    assert.ok(ctx.sidebarNeedWidth([...two, { w: 420 }]) > ctx.sidebarNeedWidth(two));
+    assert.ok(ctx.sidebarNeedWidth([{ w: 900 }, { w: 480 }]) > ctx.sidebarNeedWidth(two));
+    for (const l of apps.filter((x) => x.reduce((n, y) => n + y.w, 0) < 1340)) assert.ok(ctx.sidebarNeedWidth(l) < 1280);
+    assert.equal(ctx.sidebarNeedWidth([{ w: 999, min: 300 }, { w: 999, min: 320 }]), 260 + 32 + 12 + 620);
+  });
+  it('설정을 읽은 뒤 localStorage · 창 폭 · 켜진 레인과 꺼진 레인으로 정한다', () => {
+    const open = (opts, lanes, off = []) => {
+      const { ctx: c } = load(opts);
+      Object.assign(c, { state: { frame: Object.fromEntries(lanes.map((w, i) => ['l' + i, { w }])) }, selectedApps: () => lanes.map((_, i) => ({ id: 'l' + i })), offApps: () => off });
+      vm.runInContext('sidebarFitLanes(); globalThis.__open = sbOpen;', c);
+      return c.__open;
+    };
+    assert.equal(open({ width: 1279 }, [820, 520]), false);
+    assert.equal(open({ width: 1280 }, [820, 520]), true);
+    assert.equal(open({ width: 1280 }, [820, 520, 420]), false);
+    assert.equal(open({ width: 1024, stored: '1' }, [820, 520]), true);
+    assert.equal(open({ width: 900 }, [820], []), true);
+    assert.equal(open({ width: 900 }, [820], [{ id: 'x' }]), false);
   });
 });
 
