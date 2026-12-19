@@ -118,7 +118,7 @@ for (const [slug, [name, end]] of Object.entries(ENDS).map((e, i) => [['pass', '
 
 // M2-1219-C — Kyu 12-19 실기: 비운 뒤 상품을 담자 POS 칸이 통째로 하얘졌다. 비우기가 브라우저 기록에 about:blank 칸을 쌓아서,
 //   앱이 [뒤로]를 부르면 그 칸으로 떨어질 수 있었다. 첫 진입 때와 기록 모양이 같아야 한다.
-test('기록 · 비워도 브라우저 기록에 칸이 늘지 않고 · 뒤로 가도 빈 페이지로 떨어지지 않는다', async ({ page }) => {
+test('기록 · 비워도 브라우저 기록에 칸이 늘지 않고 · 이어서 담아도 멈추지 않는다', async ({ page }) => {
   const size = () => page.evaluate(() => history.length);
   await addOne(page);
   const before = await size();
@@ -131,9 +131,14 @@ test('기록 · 비워도 브라우저 기록에 칸이 늘지 않고 · 뒤로 
   await expect(tid(page, 'app-dead')).toHaveCount(0);
 });
 
+const BROKEN = {
+  '시작하다 오류': (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body><div id="root"></div><script>throw new Error("boom-시작")</script></body>' }),
+  '서버가 안 받음': (r) => r.abort('connectionrefused'),
+};
+
 // 레인이 몇 개든 — 앱 화면이 사라지면 흰 화면 대신 까닭과 [다시].
 for (const id of LANES) {
-  const label = CONFIG.apps.find((a) => a.id === id).label;
+  const stopped = `${CONFIG.apps.find((a) => a.id === id).label.replace(/ ?화면$/, '')} 화면이 멈췄어요 · `;
   for (const [why, kill, text] of [
     ['빈 페이지로 넘어감', (f) => { f.contentWindow.location.href = 'about:blank'; }, '앱이 빈 페이지로 넘어갔어요'],
     ['오류로 죽어 아무것도 안 그림', (f) => { const w = f.contentWindow; w.dispatchEvent(new w.ErrorEvent('error', { message: 'boom-시험' })); w.document.body.replaceChildren(); }, 'boom-시험'],
@@ -141,12 +146,34 @@ for (const id of LANES) {
     test(`멈춤 · ${id} 가 ${why} → 까닭과 [다시] · 누르면 살아난다`, async ({ page }) => {
       await page.locator('#frame-' + id).evaluate(kill);
       const dead = tid(page, 'app-dead', id);
-      await expect(dead).toContainText(`${label} 화면이 멈췄어요 · ${text}`);
+      await expect(dead).toContainText(stopped + text);
       await expect(tid(page, 'app-dead')).toHaveCount(1); // 다른 레인은 덮지 않는다
       await shot(page, `dead-${id}-${text.startsWith('boom') ? 'error' : 'blank'}`);
       await tid(page, 'app-dead-again', id).click();
       await expect(lane(page, id).getByTestId(START[id].shown).first()).toBeVisible({ timeout: 45_000 });
       await expect(dead).toHaveCount(0);
+    });
+  }
+  // M2-1219-G — [다시]를 눌렀는데 또 못 뜨면 안내가 사라지고 흰 화면이 남았다. 몇 번을 눌러도 안내가 다시 나와야 한다.
+  for (const [why, breakIt] of Object.entries(BROKEN)) {
+    test(`멈춤 · ${id} 가 [다시] 뒤에도 ${why} → 누를 때마다 안내 · 고쳐지면 살아난다`, async ({ page }) => {
+      const frame = page.locator('#frame-' + id), dead = tid(page, 'app-dead', id);
+      const path = new URL(await frame.getAttribute('data-src'), page.url()).pathname;
+      const mine = (u) => u.pathname === path;
+      await page.route(mine, breakIt);
+      await frame.evaluate((f) => { f.contentWindow.location.href = 'about:blank'; });
+      await expect(dead).toContainText(stopped);
+      for (let i = 1; i <= 3; i++) {
+        await tid(page, 'app-dead-again', id).click();
+        await expect(tid(page, 'app-again', id), '다시 뜨는 동안도 흰 화면이 아니다').toBeVisible();
+        await expect(dead, `${i}번째 [다시] 뒤`).toContainText(stopped, { timeout: 25_000 });
+        await expect(tid(page, 'app-dead')).toHaveCount(1);
+      }
+      await shot(page, `again-${id}-${Object.keys(BROKEN).indexOf(why)}`);
+      await page.unroute(mine);
+      await tid(page, 'app-dead-again', id).click();
+      await expect(lane(page, id).getByTestId(START[id].shown).first()).toBeVisible({ timeout: 45_000 });
+      await expect(cover(page)).toHaveCount(0);
     });
   }
 }
