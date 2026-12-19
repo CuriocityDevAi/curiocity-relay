@@ -26,3 +26,4 @@ R0-1219-I(오픈소스 비교) → 설계서(문서만) → **Kyu 확정** → �
 - `complete-cart.ts` = S4 → S6 → S12 순서로 한 번에 하나.
 - Medusa 새 기술(Kyu 23:40): 올리기 시험 = M2-1219-E(머지 금지) · 공식 AI 도구 = M1-1219-L · 번역 모듈 = S9 · 검색(search-postgres)은 올린 뒤 · Cloud 전용(뜻 검색 · Medusa MCP)은 안 씀.
 - 원칙(Kyu 23:43): 모든 새 일감은 Medusa 2.17.2 에 있는 것 → 공식 예제/플러그인 → 우리 코드 순으로 확인하고 발부문에 그 결과를 적는다. 조사 = M3-1219-G. Medusa 판 올리기는 M2-1219-E 결과 뒤(Kyu "너의 판단에 동의").
+- 상담봇 설계서(Kyu 확정 대기) = https://claude.ai/artifact/Nd1zMBfux3ntDe37Jwerbj · 일감 표 = storeport #616(오픈소스 비교 R0-1219-I 뒤 고침). Kyu 가 확정하면 코드 발부 가능.
