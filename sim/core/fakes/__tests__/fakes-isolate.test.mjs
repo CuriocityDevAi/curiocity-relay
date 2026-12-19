@@ -60,6 +60,26 @@ test('node 앱: 그냥 띄우면 모든 자리의 값이 닿고 · launch 로 �
   assert.deepEqual(snapshot(root), was);
 });
 
+test('리포 경로를 링크로 적거나 · 뿌리 그대로 · = 뒤 · file:// 로 넘겨도 원래 자리가 아니라 복사본이다', async (t) => {
+  const root = repo(t);
+  const alias = path.join(tempDir('sim-fakes-test-'), 'link');
+  t.after(() => fs.rmSync(path.dirname(alias), { recursive: true, force: true }));
+  fs.symlinkSync(root, alias);
+  const other = `${alias}2`; // 설정에 준 적 없는 또 다른 링크
+  fs.symlinkSync(root, other);
+  write(root, { 'apps/a/args.mjs': 'import fs from "node:fs"; console.log(JSON.stringify([import.meta.filename, ...process.argv.slice(2)]));' });
+  const hub = await startFakes({ manifest: { ...manifest, fake_runtimes: [{ runtime: 'node', process: 'apps/a/server.mjs' }] }, root: alias });
+  try {
+    for (const r of [root, alias, other]) {
+      assert.deepEqual(reached(await output(hub.launch(process.execPath, [`${r}/apps/a/server.mjs`]))), [], r);
+      const seen = JSON.parse(await output(hub.launch(process.execPath, [`${r}/apps/a/args.mjs`, r, `--dir=${r}`, `--u=file://${r}/lib/x.mjs`, `${root}-else/x`])));
+      for (const s of seen.slice(0, 3)) assert.match(s, /sim-fakes-box-/);
+      if (r !== other) assert.match(seen[3], /sim-fakes-box-/);
+      assert.equal(seen[4], `${root}-else/x`, '이름만 비슷한 다른 폴더는 그대로');
+    }
+  } finally { await hub.close(); }
+});
+
 test('판정은 복사본에서 뜬 앱을 선언한 파일로 본다 · 장치 없이 launch 하면 빨강 · close 가 앱과 그 자식까지 끝낸다', async (t) => {
   const root = repo(t);
   write(root, { 'apps/a/server.mjs': `import { spawn } from 'node:child_process'; const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); console.log('PID ' + c.pid); setInterval(() => {}, 1000);` });

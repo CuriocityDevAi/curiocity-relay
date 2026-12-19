@@ -9,6 +9,7 @@
 // 앱은 launch() 로 띄운다: 값 파일이 없는 임시 복사본 · 빈 환경 + 설정의 가짜 값(isolate.mjs). 장치가 못 막는 길로 나가도 진짜 계정 값이 없다.
 import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { readFakes, readRuntimes, blockedHosts } from './config.mjs';
 import { createWhatsappFake } from './whatsapp.mjs';
 import { createLlmFake } from './llm.mjs';
@@ -184,7 +185,7 @@ export async function startFakes(opts = {}) {
       if (!runtimes) throw new Error('앱을 띄우지 않음 — fake_runtimes 가 없다(앱이 무엇으로 도는지 모름)');
       const control = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith('SIM_FAKES_')));
       const values = { ...extra.values, ...Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('SIM_FAKES_'))) };
-      box ??= createBox({ root, entries: runtimes.map((r) => r.file), values, control });
+      box ??= createBox({ root, alias: opts.root && path.resolve(opts.root), entries: runtimes.map((r) => r.file), values, control });
       return box.launch(command, args, launchOpts);
     },
     fakes: api,

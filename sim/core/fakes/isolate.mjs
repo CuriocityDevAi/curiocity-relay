@@ -49,11 +49,11 @@ require('node:fs').writeFileSync(out, JSON.stringify(rawConfig)); process.exit(0
 
 /**
  * 빈 자리를 만든다. 실패하면 던지고 아무것도 남기지 않는다.
- * @param opts.root   앱 리포 뿌리(실제 경로)
+ * @param opts.root   앱 리포 뿌리(실제 경로) · opts.alias 부르는 쪽이 적은 그대로의 뿌리(링크일 수 있음)
  * @param opts.entries 앱 시작 파일들(그 자리의 node_modules 도 복사한다)
  * @param opts.values 앱이 받을 값 전부 { 이름: 가짜 값 } · opts.control 막는 장치용 환경 변수
  */
-export function createBox({ root, entries = [], values, control = {} }) {
+export function createBox({ root, alias, entries = [], values, control = {} }) {
   const tmp = fs.realpathSync.native(os.tmpdir());
   if (inside(tmp, root)) stop('임시 폴더가 앱 리포 안이라 빈 자리를 만들 수 없다');
   // 도구들은 위쪽 폴더로도 값 파일을 찾아 올라간다
@@ -134,7 +134,7 @@ export function createBox({ root, entries = [], values, control = {} }) {
   const baseEnv = () => {
     const env = {};
     for (const k of PASS_ENV) if (process.env[k] != null) env[k] = process.env[k];
-    if (env.PATH) env.PATH = env.PATH.split(path.delimiter).map((p) => (p && inside(p, root) ? toBox(p) : p)).join(path.delimiter);
+    if (env.PATH) env.PATH = env.PATH.split(path.delimiter).map((p) => (p ? move(p) : p)).join(path.delimiter);
     const t = path.join(box, 'tmp');
     return { ...env, HOME: path.join(box, 'home'), TMPDIR: t, TMP: t, TEMP: t, WRANGLER_SEND_METRICS: 'false' };
   };
@@ -154,6 +154,15 @@ export function createBox({ root, entries = [], values, control = {} }) {
       c.why = null;
     }
   }
+
+  // 원래 자리를 가리키는 글을 복사 자리로. 뿌리를 적는 여러 모양(실제 경로 · 받은 그대로) + 다른 링크로 적은 전체 경로
+  const spelled = [...new Set([root, alias])].filter(Boolean).sort((a, b) => b.length - a.length);
+  const moveRoot = (s) => spelled.reduce((t, r) => t.split(r).reduce((a, b) => a + (/^([/\\:,;'"]|$)/.test(b) ? app : r) + b), s);
+  const move = (arg) => {
+    const [, head, rest] = /^(-[^=]*=)?(.*)$/s.exec(String(arg));
+    if (path.isAbsolute(rest) && fs.existsSync(rest)) { const to = toBox(fs.realpathSync.native(rest)); if (to) return (head || '') + to; }
+    return moveRoot(String(arg));
+  };
 
   const signal = (sig) => { for (const c of children) { try { process.kill(-c.pid, sig); } catch { /* 이미 끝남 */ } } };
   const wipe = () => { signal('SIGKILL'); fs.rmSync(box, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
@@ -185,7 +194,6 @@ export function createBox({ root, entries = [], values, control = {} }) {
       writeConfigs();
       const named = new Set(args.flatMap((a) => [a, String(a).replace(/^-[^=]*=/, '')]).map((a) => path.resolve(real, a)).filter((p) => inside(p, root)).map(toBox));
       for (const [to, { from, why }] of configs) if (why !== null && (named.has(to) || inside(toBox(real), path.dirname(to)))) stop(`${shown(from)}: ${why}`);
-      const move = (s) => String(s).split(root + path.sep).join(app + path.sep);
       const child = spawn(move(command), args.map(move), { cwd: toBox(real), env: { ...baseEnv(), ...values, ...control }, stdio, detached: true });
       if (child.pid) children.add(child);
       return child;
