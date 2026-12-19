@@ -352,8 +352,9 @@ const failWhy = (id, run) => {
 function testState(row, runs) {
   const expected = readJson(channelFile('paths', row.id, 'expected.json'));
   const tested = !!expected && !expected.void && !row.replay_gaps?.length && countExpected(expected) > 0;
+  const values = expected?.void ? null : valueRows(expected).length; // 0 = 확인할 값 없음 · null = 무효로 표시된 정답지
   const run = runs.get(row.id);
-  if (!run) return { tested, last_run: null };
+  if (!run) return { tested, values, last_run: null };
   const changed = Math.max(0, ...historyOf(row.id).map((e) => Date.parse(e.at) || 0));
-  return { tested, last_run: { result: run.result, at: run.at, why: run.fail && failWhy(row.id, run), before_change: run.began < changed } };
+  return { tested, values, last_run: { result: run.result, at: run.at, why: run.fail && failWhy(row.id, run), before_change: run.began < changed } };
 }

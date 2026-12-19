@@ -3,6 +3,7 @@
 // 실행: npx playwright test -c scripts/__tests__/sim-flow (스스로 새 DB 로 한 벌 띄운다) · 떠 있는 것에 돌리려면 SIM_PORT=<포트> SIM_CHANNEL_DIR=<시험 채널 clone> npx playwright test -c scripts/__tests__/sim-flow
 // 위치: 코어는 앱 이름 금지(A4) · 앱 폴더는 실행 코드 금지(A5) 라서 scripts/__tests__ 에 둔다.
 import { test, expect } from '@playwright/test';
+import { pressApprove } from '../press-approve.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -230,12 +231,17 @@ test('말풍선 없이 통과로 종료 → 기존 정답 값 확인 팝업 → 
   await tid(page, 'end-path').click();
   await expect(tid(page, 'ap-backdrop')).toBeVisible();
   await expect(page.locator('.ap-loading')).toHaveCount(0);
-  await tid(page, 'ap-approve').click();
+  // M2-1219-A: 상품만 누른 길은 확인할 값이 없다 — 승인 단추 대신 [버리기]가 기본이다
+  await expect(tid(page, 'ap-empty')).toHaveText('확인할 값이 없어 정답지로 쓸 수 없어요. 보통은 [버리기]예요.');
+  await expect(tid(page, 'ap-approve')).toHaveCount(0);
+  await expect(page.locator('.ap-foot .ap-approve')).toHaveText(['버리기']);
+  await pressApprove(page);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0, { timeout: 30_000 });
   await expect.poll(() => expectedFiles().length).toBeGreaterThan(0);
   await tid(page, 'path-list-open').click();
   await expect(tid(page, 'path-row')).toHaveCount(1);
   await expect(tid(page, 'path-row')).toContainText('통과 확정');
+  await expect(tid(page, 'path-no-values')).toHaveText('확인할 값 없음');
   await shot(page, 'impl-list-approved');
 });
 
@@ -253,7 +259,7 @@ test('도구 문제 말풍선만 있으면 통과 종료 가능 · 말풍선은 
   await tid(page, 'end-path').click();
   await expect(tid(page, 'unsent-confirm')).toHaveCount(0);
   await expect(page.locator('.ap-loading')).toHaveCount(0);
-  await tid(page, 'ap-approve').click();
+  await pressApprove(page);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0, { timeout: 30_000 });
   const added = ls('bubbles').filter((f) => f.endsWith('.json')).map((f) => read('bubbles', f)).filter((b) => b.kind === 'tool');
   expect(ls('bubbles').length).toBe(count + 1);
@@ -510,7 +516,7 @@ async function openPass(page) {
 async function approveAll(page, texts) {
   const { steps } = await walkNow(page);
   const saved = page.waitForResponse((r) => r.url().endsWith('/sim/approvals') && r.request().method() === 'POST');
-  await tid(page, 'ap-approve').click();
+  await pressApprove(page);
   const reply = await (await saved).json();
   expect(reply.ok).toBe(true);
   await expect(tid(page, 'ap-backdrop')).toHaveCount(0);
@@ -796,7 +802,7 @@ test('승인 저장 중에는 팝업이 안 닫힌다 → 그 사이 경로가 �
   await openPass(page);
   let release;
   await page.route('**/sim/approvals', async (route) => { await new Promise((r) => { release = r; }); await route.continue(); }, { times: 1 });
-  await tid(page, 'ap-approve').click();
+  await pressApprove(page);
   await expect.poll(() => !!release).toBe(true);
   await tid(page, 'ap-cancel').click();
   await expect(tid(page, 'ap-backdrop')).toBeVisible();

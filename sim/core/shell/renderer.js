@@ -76,10 +76,29 @@ function renderException(ex, panel) {
   ]);
 }
 
+// [그래도 정답지에 넣기] — 화면 순서만 보는 길. 까닭 한 줄을 적어야 눌린다.
+//   치는 동안 render() 를 부르면 한글 조합이 끊긴다 — 단추만 켜고 끈다.
+function renderForceApprove(panel, ready) {
+  const save = h('button', {
+    class: 'ap-cancel', 'data-testid-ap-force-save': '1', disabled: !ready || !panel.forceReason.trim(), onClick: () => confirmApproval(),
+  }, panel.submitting ? '저장하는 중…' : '까닭을 적고 넣기');
+  return h('div', { class: 'ap-force' }, [
+    h('label', { for: 'ap-force-reason' }, '확인할 값이 없는데도 넣는 까닭 (화면 순서만 볼 때)'),
+    h('input', {
+      id: 'ap-force-reason', type: 'text', maxlength: '200', autocomplete: 'off', value: panel.forceReason, disabled: panel.submitting, 'data-testid-ap-force-reason': '1',
+      onInput: (e) => { panel.forceReason = e.target.value; save.disabled = !ready || !panel.forceReason.trim(); },
+    }),
+    save,
+  ]);
+}
+
 function renderApprovalPanel() {
   const panel = state.approvalPanel;
   if (!panel || !panel.open) return null;
-  const { auto, exceptions, notes, priorComparable } = approvalVerdict();
+  const verdict = approvalVerdict();
+  const { auto, exceptions, notes, priorComparable } = verdict;
+  const empty = nothingToCheck(verdict); // 자동 시험이 견줄 값이 없는 길 (M2-1219-A)
+  const short = empty ? null : unreachedEnd();
   const eye = auto.filter((a) => a.eye); // 비교할 기준이 없어 사람이 한 번 봐야 하는 값
   const matched = auto.filter((a) => !a.eye);
   const left = exceptions.filter((ex) => !panel.rowChecks[ex.id]).length;
@@ -96,10 +115,12 @@ function renderApprovalPanel() {
       h('div', { class: 'ap-head' }, [
         h('div', { class: 'ap-title' }, '경로 승인'),
         h('div', { class: 'ap-progress', 'data-testid-ap-progress': '1' },
-          exceptions.length === 0 ? (eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : judged ? '자동 확인은 이상 없음' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
+          exceptions.length === 0 ? (empty ? '확인할 값 없음' : eye.length && !panel.loading ? '눈으로 볼 값 ' + eye.length + '건' : judged ? '자동 확인은 이상 없음' : '이상 없음') : '확인할 것 ' + exceptions.length + '건 · 남은 것 ' + left + '건'),
         h('button', { class: 'ap-close', 'data-testid-ap-close': '1', 'aria-label': '닫기', onClick: () => closeApprovalPanel() }, '✕'),
       ]),
       judged ? h('div', { class: 'ap-judged', role: 'alert', 'data-testid-ap-judged': '1' }, judged + '가 달린 경로예요. 통과로 저장하면 정답지가 됩니다') : null,
+      empty ? h('div', { class: 'ap-first', role: 'alert', 'data-testid-ap-empty': '1' }, '확인할 값이 없어 정답지로 쓸 수 없어요. ' + (wrong || judged ? '틀린 곳은 말풍선으로 남겨 주세요.' : '보통은 [버리기]예요.')) : null,
+      short ? h('div', { class: 'ap-short', 'data-testid-ap-short': '1' }, '이 길은 ' + short + '까지 가지 않았어요') : null,
       panel.loading ? h('div', { class: 'ap-loading' }, '저번 승인과 비교하는 중…') : null,
       panel.toast ? h('div', { class: 'ap-toast', 'data-testid-ap-toast': '1' }, panel.toast) : null,
       panel.askCustomer ? h('div', { class: 'ap-ex-actions', role: 'group', 'aria-label': '번호를 넣은 손님', 'data-testid-ap-customer': '1' }, [
@@ -128,9 +149,11 @@ function renderApprovalPanel() {
         notes.length && panel.showNotes ? h('div', { class: 'ap-auto-list', 'data-testid-ap-notes-list': '1' }, notes.map((x) =>
           h('div', {}, x.label + ' · ' + x.text + ' · ' + range(x)))) : null,
       ]),
+      empty && panel.forceOpen ? renderForceApprove(panel, ready) : null,
       h('div', { class: 'ap-foot' }, [
+        empty && !panel.forceOpen ? h('button', { class: 'ap-force-link', 'data-testid-ap-force': '1', disabled: panel.submitting, onClick: () => { panel.forceOpen = true; render(); setTimeout(() => document.getElementById('ap-force-reason')?.focus(), 0); } }, '그래도 정답지에 넣기') : null,
         h('button', { class: 'ap-cancel', 'data-testid-ap-cancel': '1', onClick: () => closeApprovalPanel() }, '취소'),
-        h('button', {
+        empty ? h('button', { class: wrong || judged ? 'ap-cancel' : 'ap-approve', 'data-testid-ap-discard': '1', disabled: panel.submitting, onClick: discardFromApproval }, '버리기') : h('button', {
           class: (judged ? 'ap-cancel' : 'ap-approve') + (ready ? '' : ' disabled'),
           'data-testid-ap-approve': '1',
           disabled: !ready,

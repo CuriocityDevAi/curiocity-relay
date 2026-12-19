@@ -65,6 +65,16 @@ it('정답지를 지우면 목록 · 무인 재생 목록 · 원격에서 빠진
   assert.ok(!has('cancels'));
 });
 
+it('정답 값이 0개인 옛 정답지는 values 0 · 값이 있으면 그 수 · 무효는 null (M2-1219-A)', async () => {
+  await approve('EMPTY');
+  await approve('HAS');
+  await channel.saveExpected({ pathId: 'HAS', expected: { version: 2, steps: [{ n: 1, values: [{ key: 't', app: 'main', testid: 't', assert_type: 'exact', expected: 'Rp 10', visible: true }] }] } });
+  assert.deepEqual([row('EMPTY').values, row('HAS').values], [0, 1]);
+  put('paths/HAS/expected.json', { version: 3, void: true, steps: [] });
+  assert.equal(row('HAS').values, null);
+  for (const id of ['EMPTY', 'HAS']) await lib.deletePath('path', id);
+});
+
 it('오답지를 지우면 그 말풍선 · 첨부 · 답도 같이 · 다른 경로가 쓰는 말풍선은 남는다', async () => {
   const [a, b] = [await fail('하나', '같이 씀'), await fail('둘')];
   const [own, shared] = a.bubbles;
