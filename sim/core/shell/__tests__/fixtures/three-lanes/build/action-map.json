@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "screens": [
+    { "id": "front.home", "number": "1", "name": "첫 화면", "lane": "front", "app": "talk", "actions": [{ "id": "front.home.go", "name": "주문", "testids": ["go"] }] },
+    { "id": "talk.main", "number": "2", "name": "대화", "lane": "talk", "actions": [] },
+    { "id": "hooks.main", "number": "3", "name": "줄 목록", "app": "hooks", "actions": [] }
+  ]
+}

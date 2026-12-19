@@ -10,6 +10,7 @@ const CSS = `
 .sim-chat{display:flex;flex-direction:column;min-width:0;max-width:100%;height:100%;overflow:hidden;font:14px/1.35 system-ui,sans-serif;box-sizing:border-box}
 .sim-chat *{box-sizing:border-box}
 .sim-chat-views{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border-bottom:1px solid #ddd;background:#f7f7f7}
+.sim-chat-views[hidden]{display:none}
 .sim-chat-views button{border:1px solid #bbb;background:#fff;border-radius:12px;padding:2px 10px;font:inherit;cursor:pointer}
 .sim-chat-views button[aria-pressed="true"]{background:#2b5f8a;color:#fff;border-color:#2b5f8a}
 .sim-chat-list{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -78,7 +79,7 @@ function rowNode(doc, row, bubble) {
 }
 
 /**
- * 대화 레인 하나. 셸은 이 객체만 다룬다 — mount() · update(messages) · setView(id) · snapshot(step).
+ * 대화 레인 하나. 셸은 이 객체만 다룬다 — mount() · update(messages) · rewind(그때의 messages) · setView(id) · snapshot(step).
  * @param lane manifest lanes[] 의 kind:"chat" 한 칸
  * @param opts.document DOM 문서(시험에서 바꿔 끼움) · opts.messages 처음 말 목록 · opts.view 처음 보기
  */
@@ -126,6 +127,7 @@ export function createChatLane(lane, { document: doc = globalThis.document, mess
       return root;
     },
     update(next) { msgs = Array.isArray(next) ? next : []; draw(); },
+    rewind(seen) { api.update(seen); }, // 앞 단계로 — 그때 떠 있던 말만 (화면은 말 목록 그대로라 이것으로 충분하다)
     setView(id) { chatRows(lane, msgs, { view: id }); current = id; draw(); },
     get view() { return current; },
     snapshot(step = null) {

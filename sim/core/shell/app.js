@@ -274,7 +274,7 @@ async function loadConfig() {
   }
   // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄). 서버가 /sim-config.json 응답에
   //   action_map 블록으로 실어 준다. 생성기(scripts/build-action-map.mjs) 가 만든 산출.
-  state.actionMap = cfg.action_map ?? null;
+  state.actionMap = mapWithLanes(cfg.action_map);
   // R062: (app:testid) → screenId 역인덱스 — onUi 에서 screenExpanded 빠른 갱신용.
   if (state.actionMap) {
     const { byApp } = buildActionIndex(state.actionMap.screens);
@@ -306,22 +306,25 @@ async function loadConfig() {
   // device = 각 앱의 원본 크기 (config apps[].size).
   // frame 초기값은 config 의 frameDefault 우선, 없으면 세로 420 캡으로 자동 축소.
   for (const app of apps) {
-    if (!app.size) continue;
-    state.device[app.id] = { w: app.size.w, h: app.size.h };
+    const size = app.size ?? (isWebLane(app) ? null : app.frameDefault ?? { w: 420, h: 420 });
+    if (!size) continue;
+    state.device[app.id] = { w: size.w, h: size.h };
     if (app.frameDefault?.w && app.frameDefault?.h) {
       state.frame[app.id] = { w: app.frameDefault.w, h: Math.min(app.frameDefault.h, 420) };
     } else {
       const maxFrameW = 820;
       const maxFrameH = 400;
-      const k = Math.min(maxFrameW / app.size.w, maxFrameH / app.size.h, 1);
+      const k = Math.min(maxFrameW / size.w, maxFrameH / size.h, 1);
       state.frame[app.id] = {
-        w: Math.round(app.size.w * k) + 2,
-        h: Math.round(app.size.h * k) + 34 + 2,
+        w: Math.round(size.w * k) + 2,
+        h: Math.round(size.h * k) + 34 + 2,
       };
     }
     state.viewport[app.id] = { ...state.frame[app.id] };
     state.laneLoading[app.id] = false;
   }
+  await loadLaneMakers(apps);
+  sidebarFitLanes();
   restoreWalk();
   render();
   armLaneStatusWatcher();
@@ -456,6 +459,7 @@ function _mergeInputStep(msg) {
   if (!last || last.kind !== 'input' || last.app !== msg.app || last.selector !== msg.selector) return false;
   last.value = msg.value;
   last.t = msg.t || Date.now();
+  lanesWalkOn();
   startStepWatch(last.n);
   return true;
 }
@@ -505,6 +509,7 @@ function onUi(msg) {
     ...(afterReload ? { after_reload: true } : {}), // 새로고침으로 화면이 처음부터 다시 시작한 자리
   };
   state.steps.push(step);
+  lanesWalkOn();
   if (step.n === 1) _askReplayStart();
   // 손님 상태는 누른 버튼이 든 화면으로도 안다 — 빨리 누르면 화면을 읽기 전에 지나간다.
   const who = (state.config?.replay?.customer ?? []).find((c) => c.app === msg.app && step.testids.includes(c.testid));
@@ -572,7 +577,10 @@ function startStepWatch(stepN) {
     const age = Date.now() - startedAt;
     _requestCandidateValuesForStep(stepN);
     _refreshStandin();
-    if (!shot && age >= STEP_SHOT_AFTER_MS) { shot = true; _requestStepShots(stepN, _lanesWorthShooting(stepN)); }
+    if (age >= STEP_SHOT_AFTER_MS) { // 글로 된 레인은 늦게 온 말도 그 단계 사진에 담는다 (앞 사진에 줄이 더 붙을 뿐이다)
+      _requestStepShots(stepN, [...(shot ? [] : _lanesWorthShooting(stepN)), ...takeChangedLanes()]);
+      shot = true;
+    }
     _watchTimer = setTimeout(tick, age < 5000 ? 500 : age < 60_000 ? 1000 : 4000);
   };
   _watchTimer = setTimeout(tick, 250);
@@ -587,9 +595,7 @@ function _lanesWorthShooting(stepN) {
 }
 function _requestStepShots(stepN, appIds) {
   for (const appId of appIds) {
-    try {
-      frameRefs[appId]?.iframe?.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId: '__step__:' + state.runId + ':' + stepN, width: 900 }, '*');
-    } catch (_) {}
+    requestLaneShot(appId, { bubbleId: '__step__:' + state.runId + ':' + stepN, width: 900, step: stepN });
   }
 }
 
@@ -741,11 +747,9 @@ function onSelect(msg) {
     const apps = [...new Set(next.map((it) => it.app).filter(Boolean))];
     const shotAppId = apps[0] || (state.appIds[0] ?? '');
     const ref = frameRefs[shotAppId];
-    if (ref && ref.iframe) {
+    if (ref?.iframe || ref?.host?.lane) {
       state._pendingSelShot = { appId: shotAppId, dataUrl: null, w: null, h: null };
-      try {
-        ref.iframe.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId: '__pending_sel__' }, '*');
-      } catch (_) {}
+      requestLaneShot(shotAppId, { bubbleId: '__pending_sel__' });
     }
   } else {
     state._pendingSelShot = null;
@@ -763,6 +767,7 @@ function toggleScreen(app) {
 // ─────────────────────────── 스텝 점프 ────────────────────────────────────
 async function jumpToStep(n) {
   state.currentStep = n;
+  rewindLanes(n);
   state.sel = []; // R057: 단계가 바뀌면 선택 박스 즉시 해제
   render();
   const target = walkRecord().steps[n - 1];
@@ -773,7 +778,7 @@ async function jumpToStep(n) {
 }
 
 function reloadFrames(onReady) {
-  const ids = state.appIds;
+  const ids = webLaneIds();
   const left = Object.fromEntries(ids.map((id) => [id, false]));
   for (const appId of ids) {
     const f = document.getElementById('frame-' + appId);
@@ -786,7 +791,7 @@ function reloadFrames(onReady) {
       if (ids.every((id) => left[id]) && onReady) onReady();
     };
     f.addEventListener('load', listen);
-    f.src = src + '?_t=' + Date.now();
+    laneGo(f, src + '?_t=' + Date.now());
   }
   setTimeout(() => { if (onReady) onReady(); }, 10_000);
 }
@@ -1322,7 +1327,7 @@ function remountFrames() {
     const ref = frameRefs[app.id];
     if (!ref || !ref.iframe) continue;
     const src = ref.iframe.getAttribute('data-src') || ref.iframe.src;
-    ref.iframe.src = src + '?_t=' + Date.now();
+    laneGo(ref.iframe, src + '?_t=' + Date.now());
   }
 }
 
@@ -1398,21 +1403,11 @@ async function _saveWebpShot(bubbleId, dataUrl, w, h) {
 function _requestBubbleShotsFor(bubbleId, targets) {
   const apps = [...new Set((targets || []).map((t) => t.app).filter(Boolean))];
   for (const appId of apps) {
-    const ref = frameRefs[appId];
-    if (!ref || !ref.iframe) continue;
-    try {
-      ref.iframe.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId }, '*');
-    } catch (_) {}
+    requestLaneShot(appId, { bubbleId });
   }
   // 타겟이 없으면 첫 번째 레인 사용
   if (apps.length === 0 && state.appIds.length > 0) {
-    const appId = state.appIds[0];
-    const ref = frameRefs[appId];
-    if (ref && ref.iframe) {
-      try {
-        ref.iframe.contentWindow.postMessage({ type: 'sim:request-shot', bubbleId }, '*');
-      } catch (_) {}
-    }
+    requestLaneShot(state.appIds[0], { bubbleId });
   }
 }
 
@@ -1778,7 +1773,7 @@ async function confirmScenarioMatch() {
 // M0-1130-AF: iframe 재어태치 금지 — 영속 슬롯 7개 안에서만 재렌더.
 let shellSlots = null;
 let framesBuilt = false;
-const frameRefs = {}; // app.id -> { section, scrBtn, iframe, stage, handle, presetSel, sizeLabel }
+const frameRefs = {}; // app.id -> { section, scrBtn, iframe(웹 레인) | host(그 밖 · lane-host.js), stage, handle, presetSel, sizeLabel }
 
 function ensureShell() {
   if (shellSlots) return shellSlots;
@@ -1862,7 +1857,7 @@ function render() {
   const dataBadgeText = state.dataSource?.label ?? null;
   const dataBadgeMode = state.dataSource?.mode ?? null;
   // M3-1203-O · 앱(POS fork) 빌드 배지 + storeport 빌드 배지.
-  // 빌드 실패면 빨간 "✗ 빌드 실패 — 옛 빌드 사용 중", 사이드카 없으면 회색 "POS 빌드 정보 없음".
+  // 빌드 실패면 빨간 "✗ 빌드 실패 — 옛 빌드 사용 중", 사이드카 없으면 회색 "<레인 이름> 빌드 정보 없음".
   const buildBadges = [];
   const appBuildLanes = state.appBuild?.lanes ?? null;
   const buildSourceIds = Object.keys(state.config?.build_sources ?? {});
@@ -1889,13 +1884,13 @@ function render() {
         : laneLabelText + ' ' + badgeLabel + '@' + info.sha7));
     }
   }
-  // 사이드카 없을 때 build_sources 선언이 있으면 회색 "POS 빌드 정보 없음".
+  // 사이드카 없을 때 build_sources 선언이 있으면 회색 "<첫 레인 이름> 빌드 정보 없음".
   if (buildSourceIds.length > 0 && buildBadges.length === 0) {
     buildBadges.push(h('div', {
       class: 'build-badge',
       'data-testid': 'shell-build-badge-no-info',
       'data-stale': 'unknown',
-    }, 'POS 빌드 정보 없음'));
+    }, laneLabel(buildSourceIds[0]) + ' 빌드 정보 없음'));
   }
   const sp = state.storeportBuild;
   if (sp && sp.sha7) {
@@ -2061,6 +2056,10 @@ function applyFrameSize(appId) {
   const visH = Math.round(f.h * sf);
   ref.section.style.width = visW + 'px';
   ref.section.style.height = visH + 'px';
+  if (ref.host) { // 글로 된 레인 — 줄이지 않고 칸을 채운다
+    if (ref.sizeLabel) ref.sizeLabel.textContent = visW + '×' + visH;
+    return;
+  }
   ref.stage.style.width = d.w + 'px';
   ref.stage.style.height = d.h + 'px';
   // M0-1130-AH: frame-head 실측 (select/button 자식 때문에 font-size 12px 만으로는 부족 — 보통 40px).
@@ -2078,7 +2077,8 @@ function renderFramesInto(slot) {
     const wrap = h('div', { class: 'frames' });
     for (const app of selectedApps()) {
       // M0-1130-AJ: CD 는 mountPath 로 열어야 expo-router baseUrl 과 맞는다.
-      const src = iframeUrlFor(app);
+      const web = isWebLane(app);
+      const src = web ? iframeUrlFor(app) : null;
       const screenSelected = state.sel.some((x) => x.app === app.id && x.testid === '(screen)');
       const scrBtn = h('button', {
         class: 'frame-scr-btn' + (screenSelected ? ' on' : ''),
@@ -2086,7 +2086,7 @@ function renderFramesInto(slot) {
         onClick: () => toggleScreen(app.id),
       }, '화면 전체');
       const presets = Array.isArray(app.presets) ? app.presets : [];
-      const presetSel = h('select', {
+      const presetSel = !web && !presets.length ? null : h('select', {
         class: 'frame-preset-sel', id: 'preset-' + app.id, title: '기기 해상도 프리셋',
         onChange: (e) => {
           const idx = Number(e.target.value);
@@ -2107,14 +2107,15 @@ function renderFramesInto(slot) {
 
       const sizeLabel = h('span', { style: 'color:#BDBDB8' }, '—');
 
-      const iframe = h('iframe', {
+      const host = web ? null : mountLane(app);
+      const iframe = host ? null : h('iframe', {
         id: 'frame-' + app.id,
         'data-app': app.id,
         'data-src': src,
         src,
         sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups',
       });
-      const stage = h('div', { class: 'frame-stage', 'data-stage': app.id }, [iframe]);
+      const stage = h('div', { class: 'frame-stage' + (host ? ' lane-stage' : ''), 'data-stage': app.id }, [iframe ?? host.view]);
       const handle = h('div', {
         class: 'resize-handle', 'data-handle': app.id,
         title: '끌어서 프레임 크기 조절',
@@ -2137,12 +2138,12 @@ function renderFramesInto(slot) {
         handle,
       ]);
       wrap.appendChild(section);
-      frameRefs[app.id] = { section, scrBtn, iframe, stage, handle, presetSel, sizeLabel };
+      frameRefs[app.id] = { section, scrBtn, iframe, host, stage, handle, presetSel, sizeLabel };
 
       installResizeHandle(app.id, handle, section);
 
       try {
-        iframe.addEventListener('load', () => {
+        iframe?.addEventListener('load', () => {
           window.__sim_iframe_loads__ = window.__sim_iframe_loads__ || {};
           window.__sim_iframe_loads__[app.id] = (window.__sim_iframe_loads__[app.id] || 0) + 1;
           if (state.laneLoading[app.id]) {
@@ -2225,9 +2226,9 @@ function switchPropIframes() {
   if (target > 0) {
     targetProp = state.proposals[target - 1];
     const builds = targetProp?.builds ?? null;
-    hasBuilds = !!builds && state.appIds.every((id) => builds[id]);
+    hasBuilds = !!builds && webLaneIds().every((id) => builds[id]);
     if (hasBuilds) {
-      for (const id of state.appIds) baseByApp[id] = builds[id];
+      for (const id of webLaneIds()) baseByApp[id] = builds[id];
     } else {
       state.propIframeVer = target;
       render();
@@ -2237,8 +2238,9 @@ function switchPropIframes() {
   // 가짜 서버 라우트 swap — base ↔ overlay. propId=null 이면 base 복귀.
   postJson('/sim/prop-version', { propId: targetProp?.id ?? null });
   const upToN = state.currentStep || 0;
-  for (const id of state.appIds) state.laneLoading[id] = true;
-  for (const appId of state.appIds) {
+  rewindLanes(upToN);
+  for (const id of webLaneIds()) state.laneLoading[id] = true;
+  for (const appId of webLaneIds()) {
     const ref = frameRefs[appId];
     if (!ref) continue;
     ref.iframe.setAttribute('data-src', baseByApp[appId]);
@@ -2475,7 +2477,7 @@ function armLaneStatusWatcher() {
     for (const appId of state.appIds) {
       try {
         const ref = frameRefs[appId];
-        if (!ref) continue;
+        if (!ref?.iframe) continue;
         const doc = ref.iframe.contentDocument;
         const bodyEl = doc && doc.body;
         const count = bodyEl ? bodyEl.querySelectorAll('*').length : 0;

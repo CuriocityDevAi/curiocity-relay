@@ -1,0 +1,139 @@
+// M0-1219-C · U5 — 레인 칸 끼우기의 순수한 부분. 실행: node --test sim/core/shell/__tests__/lane-host.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const APPS = [{ id: 'screen', label: '화면' }, { id: 'talk', label: '대화', kind: 'chat' }, { id: 'hooks', label: '이벤트', kind: 'events' }];
+function load({ apps = APPS, steps = [], frameRefs = {} } = {}) {
+  const store = new Map();
+  const sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, state: { config: { apps }, appIds: apps.map((a) => a.id) }, frameRefs, walkRecord: () => ({ steps }), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
+  vm.runInContext(fs.readFileSync(new URL('../lane-host.js', import.meta.url), 'utf8')
+    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn };', ctx);
+  return { t: ctx.__t, store };
+}
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+describe('지도의 레인 칸', () => {
+  const { t } = load();
+  const app = (s) => t.mapWithLanes({ screens: [s] }).screens[0].app;
+  it('lane 만 있으면 lane · app 만 있으면 app · 둘이 다르면 lane', () => {
+    assert.equal(app({ id: 'a', lane: 'talk' }), 'talk');
+    assert.equal(app({ id: 'a', app: 'screen' }), 'screen');
+    assert.equal(app({ id: 'a', lane: 'talk', app: 'screen' }), 'talk');
+  });
+  it('지도가 없으면 null · 받은 지도는 고치지 않고 다른 칸은 그대로 둔다', () => {
+    assert.equal(t.mapWithLanes(undefined), null);
+    const map = { main_flows: { talk: ['a'] }, screens: [{ id: 'a', lane: 'talk' }] };
+    assert.deepEqual(plain(t.mapWithLanes(map).main_flows), { talk: ['a'] });
+    assert.equal(map.screens[0].app, undefined);
+  });
+});
+
+describe('레인 종류', () => {
+  it('kind 가 없으면 웹 · 웹 아닌 레인은 줄을 못 고르고 까닭에 설정의 이름이 나온다', () => {
+    const { t } = load();
+    assert.deepEqual(plain(t.webLaneIds()), ['screen']);
+    assert.deepEqual(plain(t.unpickableLanes()), ['talk', 'hooks']);
+    assert.match(t.lanePickWhy(['talk', 'hooks']), /^대화, 이벤트 .*\[화면 전체\]/);
+  });
+  it('웹뿐인 앱은 못 고르는 레인이 없다(까닭 줄도 없다)', () => {
+    const { t } = load({ apps: APPS.slice(0, 1) });
+    assert.deepEqual(plain(t.unpickableLanes()), []);
+  });
+});
+
+describe('새 길 — 앞 길의 줄 숨기기', () => {
+  const host = (t, items) => ({ id: 'talk', items, past: t.lanePastRead('talk'), back: null, seen: new WeakMap(), whys: {}, shown: null, why(k, v) { this.whys[k] = v; }, lane: { update(x) { host.last = x; } } });
+  it('새 길 뒤에는 그 뒤에 온 것만 · 숨긴 줄 수를 적는다', () => {
+    const { t } = load();
+    const h = host(t, [{ text: 'a' }, { text: 'b' }]);
+    t.lanePastSet(h, 2);
+    h.items = [...h.items, { text: 'c' }];
+    t.laneShow(h);
+    assert.deepEqual(plain(host.last), [{ text: 'c' }]);
+    assert.match(h.whys.past, /2줄/);
+  });
+  it('받는 쪽이 목록을 비우고 새로 쌓으면 전부 새 것이다', () => {
+    const { t } = load();
+    const h = host(t, [{ text: 'a' }, { text: 'b' }]);
+    t.lanePastSet(h, 2);
+    h.items = [{ text: 'x' }, { text: 'y' }, { text: 'z' }];
+    t.laneShow(h);
+    assert.equal(host.last.length, 3);
+    assert.equal(h.whys.past, null);
+  });
+  it('창을 새로 열어도 기억하고 · 기억에 글은 안 남는다', () => {
+    const { t, store } = load();
+    const h = host(t, [{ text: '081234567890' }]);
+    t.lanePastSet(h, 1);
+    assert.equal(t.lanePastRead('talk').n, 1);
+    assert.doesNotMatch([...store.values()].join(), /0812/);
+  });
+  it('그리다 실패하면 까닭을 적는다', () => {
+    const { t } = load();
+    const h = host(t, [{ text: 'a' }]);
+    h.lane = { update() { throw new Error('못 그림'); } };
+    t.laneShow(h);
+    assert.match(h.whys.draw, /못 그림/);
+  });
+});
+
+describe('단계로 되돌리기', () => {
+  const rows = (...xs) => xs.map((text) => ({ text }));
+  // 1단계에 a · b, 2단계에 c 가 온 걷기. canRewind=false 면 되돌리기를 안 내놓는 레인.
+  function walked({ canRewind = true } = {}) {
+    const steps = [], frameRefs = {};
+    const { t } = load({ steps, frameRefs });
+    const h = { id: 'talk', items: [], past: { n: 0 }, back: null, seen: new WeakMap(), dirty: false, whys: {}, shown: [], why(k, v) { this.whys[k] = v; } };
+    h.lane = { update(x) { h.shown = plain(x); }, ...(canRewind ? { rewind(x) { h.shown = plain(x); } } : {}) };
+    frameRefs.talk = { host: h };
+    const come = (...xs) => { h.items = [...h.items, ...rows(...xs)]; t.laneShow(h); };
+    const walk = () => { steps.push({ n: steps.length + 1 }); t.lanesWalkOn(); };
+    walk(); come('a', 'b'); walk(); come('c');
+    return { t, h, steps, come, walk };
+  }
+  it('되돌리기를 내놓는 레인은 그 단계 때 줄만 · 숨긴 수를 적는다 · 그 뒤에 온 것도 숨긴다', () => {
+    const { t, h, come } = walked();
+    h.dirty = false;
+    t.rewindLanes(1);
+    assert.deepEqual(h.shown, rows('a', 'b'));
+    assert.match(h.whys.back, /^1단계.*1줄/);
+    come('d');
+    assert.deepEqual(h.shown, rows('a', 'b'));
+    assert.match(h.whys.back, /2줄/);
+    assert.equal(h.dirty, false, '되돌린 모습이 마지막 단계의 사진이 되지 않는다');
+  });
+  it('마지막 단계로 가거나 새로 걸으면 지금 모습 · 까닭이 지워진다', () => {
+    const { t, h, walk } = walked();
+    t.rewindLanes(1); t.rewindLanes(2);
+    assert.equal(h.shown.length, 3);
+    assert.equal(h.whys.back, null);
+    t.rewindLanes(1); walk();
+    assert.equal(h.shown.length, 3);
+    assert.equal(h.whys.back, null);
+    t.rewindLanes(2);
+    assert.equal(h.shown.length, 3);
+    t.rewindLanes(1);
+    assert.deepEqual(h.shown, rows('a', 'b'), '되돌렸다 다시 걸어도 1단계의 기억은 그대로');
+  });
+  it('되돌리기를 안 내놓는 레인은 다 보이고 까닭 · 그 뒤로 온 것이 없으면 까닭도 없다', () => {
+    const { t, h } = walked({ canRewind: false });
+    t.rewindLanes(1);
+    assert.equal(h.shown.length, 3);
+    assert.match(h.whys.back, /되돌리지 못해요/);
+    h.back = null; h.items = h.items.slice(0, 2);
+    t.rewindLanes(1);
+    assert.equal(h.whys.back, null);
+  });
+  it('그때를 모르면(창을 새로 열었거나 목록이 바뀌었으면) 다 보이고 까닭', () => {
+    for (const forget of [(h) => { h.seen = new WeakMap(); }, (h) => { h.items = rows('x', 'y', 'z'); }]) {
+      const { t, h } = walked();
+      forget(h);
+      t.rewindLanes(1);
+      assert.equal(h.shown.length, 3);
+      assert.match(h.whys.back, /알 수 없어요/);
+    }
+  });
+});
