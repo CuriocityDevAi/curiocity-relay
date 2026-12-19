@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-19T19:37:10.038Z",
+  "built_at": "2026-12-19T19:42:25.621Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T19:37:09.683Z"
+      "fetched_at": "2026-12-19T19:42:25.125Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T19:37:09.841Z"
+      "fetched_at": "2026-12-19T19:42:25.318Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6411,6 +6411,16 @@
                 "apps/commerce-core/src/modules/rbac/**"
               ],
               "status": "planned"
+            },
+            {
+              "id": "medusa-security-patches",
+              "name": "Medusa 공식 보안 패치",
+              "summary": "Medusa 판은 2.17.2 그대로 두고, Medusa 가 이 판용으로 낸 보안 패치 3묶음을 설치할 때마다 붙인다. 안 맞으면 설치나 빌드가 멈춘다.",
+              "files": [
+                "apps/commerce-core/patches/**",
+                "apps/commerce-core/integration-tests/pos/medusa-security-patches.spec.ts"
+              ],
+              "status": "live"
             },
             {
               "id": "todoboss-bridge",
@@ -7043,7 +7053,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T19:37:10.038Z"
+      "fetched_at": "2026-12-19T19:42:25.621Z"
     }
   ],
   "rollup": {
