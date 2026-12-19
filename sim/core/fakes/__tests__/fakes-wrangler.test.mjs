@@ -10,10 +10,11 @@ import { startFakes } from '../hub.mjs';
 import { manifest } from './fixtures/manifest.mjs';
 import { boxes, poisonParent, reached, real, snapshot, tempDir, write } from './fixtures/real-values.mjs';
 
-const WORKER = 'export default { fetch: (req, env) => Response.json(env) };';
+const WORKER = 'export default { fetch: (req, env) => Response.json({ ...env, ...(env.HD && { HD: env.HD.connectionString }) }) };';
 const base = 'compatibility_date = "2025-01-01"\n';
 const V = (tag) => `TOY_WA_TOKEN="${real(tag)}"\nOTHER="${real(tag)}"\n`;
-/** [이름, 파일들, wrangler dev 인자, 워커 시작 파일, 그냥 띄우면 닿는 꼬리표, 띄우는 자리] */
+const TOML = (name, main = 'index.js') => `name="${name}"\nmain="${main}"\n${base}`;
+/** [이름, 파일들, wrangler dev 인자(OUT = 리포 밖 폴더), 워커 시작 파일, 그냥 띄우면 닿는 꼬리표, 띄우는 자리, { stop: launch 가 멈추는 까닭, extra: 더 받는 것, nested: 리포 뿌리가 node_modules 안 }] */
 const CASES = [
   ['같은 폴더', { 'wrangler.toml': `name="a"\nmain="index.js"\n${base}`, '.dev.vars': V('devvars') }, [], 'index.js', ['devvars']],
   ['main 이 다른 폴더', { 'x/y/wrangler.toml': `name="b"\nmain="../../lib/index.js"\n${base}`, 'x/y/.dev.vars': V('devvars') }, [], 'lib/index.js', ['devvars'], 'x/y'],
@@ -21,6 +22,11 @@ const CASES = [
   ['[vars] 다르게 적은 모양', { 'wrangler.toml': `name="d"\nmain="index.js"\n${base}"v\\u0061rs"."TOY_WA_TOKEN" = """${real('vars')}"""\nvars.OTHER.deep = ["${real('vars')}"]\n` }, [], 'index.js', ['vars']],
   ['설정 파일이 다른 폴더', { 'conf/my.toml': `name="e"\nmain="../index.js"\n${base}[vars]\nB="${real('vars')}"\n`, 'conf/.dev.vars': V('devvars') }, ['--config', 'conf/my.toml'], 'index.js', ['devvars', 'vars']],
   ['json 설정 · 환경별 값 파일', { 'wrangler.jsonc': `{ // 주석\n"name":"f","main":"index.js","compatibility_date":"2025-01-01","vars":{"B":"${real('vars')}"},"env":{"dev":{}}}`, '.dev.vars.dev': V('devvarsdev') }, ['--env', 'dev'], 'index.js', ['devvarsdev']],
+  ['hyperdrive localConnectionString', { 'wrangler.toml': `${TOML('g')}[[hyperdrive]]\nbinding="HD"\nid="1"\nlocalConnectionString="postgres://u:${real('pg')}@db.invalid:5432/x"\n` }, [], 'index.js', ['pg'], '.', { stop: /wrangler\.toml: hyperdrive 칸/ }],
+  ['설정이 리포 밖', {}, ['--config', 'OUT/my.toml'], 'index.js', ['outdevvars', 'outvars'], '.', { stop: /리포 밖/ }],
+  ['설정이 node_modules 안', { 'node_modules/cfg/my.toml': `${TOML('i', '../../index.js')}[vars]\n${V('pkgvars')}` }, ['--config', 'node_modules/cfg/my.toml'], 'index.js', ['pkgvars']],
+  ['리포 뿌리가 node_modules 안', { 'wrangler.toml': `${TOML('j')}[vars]\n${V('rootvars')}` }, [], 'index.js', ['rootvars'], '.', { nested: true }],
+  ['남는 바인딩 · 빠지는 칸', { 'wrangler.toml': `${TOML('k')}account_id="${real('acc')}"\n[vars]\n${V('vars')}[[kv_namespaces]]\nbinding="KV"\nid="1"\n` }, [], 'index.js', ['vars'], '.', { extra: { KV: {} } }],
 ];
 
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -49,21 +55,31 @@ test('진짜 wrangler dev: 그냥 띄우면 닿고 · launch 로 띄우면 진�
   const restore = poisonParent(); // npm 이 끝난 뒤에(받을 때는 원래 홈을 쓴다)
   t.after(restore);
   const app = path.join(root, 'repo');
-  CASES.forEach(([, files, , main], i) => write(app, Object.fromEntries(Object.entries({ ...files, [main]: WORKER }).map(([k, v]) => [`apps/c${i}/${k}`, v]))));
-  fs.symlinkSync(path.join(tool, 'node_modules'), path.join(app, 'node_modules'));
-  const was = snapshot(path.join(app, 'apps'));
+  const nested = path.join(root, 'outer/node_modules/app'); // 뿌리 자체가 node_modules 안인 리포
+  const out = path.join(root, 'out');
+  const repoOf = (i) => (CASES[i][6]?.nested ? nested : app);
+  CASES.forEach(([, files, , main], i) => write(repoOf(i), Object.fromEntries(Object.entries({ ...files, [main]: WORKER }).map(([k, v]) => [`apps/c${i}/${k}`, v]))));
+  write(out, { 'my.toml': `name="h"\nmain="${app}/apps/c${CASES.findIndex((c) => c[2].includes('OUT/my.toml'))}/index.js"\n${base}[vars]\nB="${real('outvars')}"\n`, '.dev.vars': V('outdevvars') });
+  for (const r of [app, nested]) fs.symlinkSync(path.join(tool, 'node_modules'), path.join(r, 'node_modules'));
+  const now = () => [path.join(app, 'apps'), path.join(nested, 'apps'), out].flatMap(snapshot);
+  const was = now();
   const bin = path.join(app, 'node_modules/wrangler/bin/wrangler.js');
   const before = boxes().length;
 
-  const hub = await startFakes({ manifest: { ...manifest, fake_runtimes: CASES.map((c, i) => ({ runtime: 'workerd', process: `apps/c${i}/${c[3]}` })) }, root: app });
+  const hubs = new Map();
+  for (const r of [app, nested]) hubs.set(r, await startFakes({ manifest: { ...manifest, fake_runtimes: CASES.flatMap((c, i) => (repoOf(i) === r ? [{ runtime: 'workerd', process: `apps/c${i}/${c[3]}` }] : [])) }, root: r }));
   try {
     const run = async (i, isolated, tries = 3) => {
-      const [, , extra, , , cwd = '.'] = CASES[i];
+      const [, , extra, , , cwd = '.', { stop } = {}] = CASES[i];
+      const hub = hubs.get(repoOf(i));
       const port = await freePort();
-      const args = [bin, 'dev', '--port', String(port), '--inspector-port', String(await freePort()), '--ip', '127.0.0.1', ...extra];
+      const args = [bin, 'dev', '--port', String(port), '--inspector-port', String(await freePort()), '--ip', '127.0.0.1', ...extra.map((a) => a.replace('OUT', out))];
       const at = path.join('apps', `c${i}`, cwd);
+      if (isolated && stop) {
+        try { const c = hub.launch(process.execPath, args, { cwd: at }); try { return await ask(c, port); } finally { process.kill(-c.pid, 'SIGKILL'); } } catch (e) { return { stopped: e.message }; }
+      }
       const child = isolated ? hub.launch(process.execPath, args, { cwd: at })
-        : spawn(process.execPath, args, { cwd: path.join(app, at), env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+        : spawn(process.execPath, args, { cwd: path.join(repoOf(i), at), env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       try { return await ask(child, port); } catch (e) { if (tries <= 1) throw e; } finally { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } await ended(child); }
       return run(i, isolated, tries - 1); // 고른 포트를 그 사이 다른 프로그램이 가져간 경우
     };
@@ -71,14 +87,17 @@ test('진짜 wrangler dev: 그냥 띄우면 닿고 · launch 로 띄우면 진�
     const jobs = CASES.flatMap((_, i) => [[i, false], [i, true]]);
     const got = new Map();
     await Promise.all([1, 2, 3].map(async () => { while (next < jobs.length) { const [i, iso] = jobs[next++]; got.set(`${i}${iso}`, await run(i, iso)); } }));
-    for (const [i, [name, , , , open]] of CASES.entries()) {
+    for (const [i, [name, , , , open, , { stop, extra } = {}]] of CASES.entries()) {
       await t.test(name, () => {
         assert.deepEqual(reached(got.get(`${i}false`)), open, '그냥 띄웠을 때(시험이 눈먼 것이 아님)');
-        assert.deepEqual(reached(got.get(`${i}true`)), []);
-        assert.deepEqual(JSON.parse(got.get(`${i}true`)), { TOY_WA_BASE: hub.env.TOY_WA_BASE, TOY_WA_TOKEN: 'sim-fake-token', TOY_WA_PHONE_ID: '000000000000009', TOY_LLM_BASE: hub.env.TOY_LLM_BASE });
+        const hub = hubs.get(repoOf(i));
+        const mine = got.get(`${i}true`);
+        assert.deepEqual(reached(mine.stopped ?? mine), []);
+        if (stop) return assert.match(mine.stopped ?? '(떴다)', stop);
+        assert.deepEqual(JSON.parse(mine), { ...extra, TOY_WA_BASE: hub.env.TOY_WA_BASE, TOY_WA_TOKEN: 'sim-fake-token', TOY_WA_PHONE_ID: '000000000000009', TOY_LLM_BASE: hub.env.TOY_LLM_BASE });
       });
     }
-  } finally { await hub.close(); }
+  } finally { for (const h of hubs.values()) await h.close(); }
   assert.equal(boxes().length, before);
-  assert.deepEqual(snapshot(path.join(app, 'apps')), was);
+  assert.deepEqual(now(), was);
 });

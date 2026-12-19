@@ -92,7 +92,10 @@ test('판정은 복사본에서 뜬 앱을 선언한 파일로 본다 · 장치 
     await hub.close();
     assert.equal(v.unguarded, unguarded, JSON.stringify(v));
     if (unguarded) assert.deepEqual(v.missing[0].pids, [child.pid]);
-    for (const p of [child.pid, pid]) assert.throws(() => process.kill(p, 0), /ESRCH/);
+    // 끝낸 프로세스가 목록에서 사라지기까지 바쁜 컴퓨터에서는 잠깐 걸린다
+    const alive = () => [child.pid, pid].filter((p) => { try { process.kill(p, 0); return true; } catch { return false; } });
+    for (const until = Date.now() + 5000; alive().length && Date.now() < until;) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(alive(), []);
   }
 });
 
@@ -131,9 +134,42 @@ test('링크 · pnpm 모양: 패키지와 작업 폴더는 복사본끼리 이�
   } finally { await hub.close(); }
 });
 
-test('설정의 vars: 어느 깊이든 지우고 가짜 값만 · 나머지 칸은 그대로', () => {
-  const raw = { name: 'w', main: 'a.js', vars: { A: real('v') }, kv_namespaces: [{ binding: 'K', id: '1' }], unsafe: { bindings: [{ text: real('u') }] }, env: { dev: { vars: { B: real('e') }, routes: ['x'] } } };
+test('설정: 남길 칸만 남고 vars 는 가짜 값만 · 목록에 없는 칸은 빠진다', () => {
+  const raw = { name: 'w', main: 'a.js', vars: { A: real('v') }, kv_namespaces: [{ binding: 'K', id: '1', token: real('kv') }], account_id: real('acc'), some_new_key: { deep: real('new') }, env: { dev: { vars: { B: real('e') }, routes: ['x'], triggers: { crons: ['* * * * *'], x: real('cron') } } } };
   const json = JSON.parse(fakeVarsConfig(raw, { T: 'sim-fake-1' }, 'wrangler.jsonc'));
-  assert.deepEqual(json, { name: 'w', main: 'a.js', vars: { T: 'sim-fake-1' }, kv_namespaces: [{ binding: 'K', id: '1' }], env: { dev: { vars: { T: 'sim-fake-1' }, routes: ['x'] } } });
-  assert.equal(fakeVarsConfig(raw, { T: 'sim-fake-1' }, 'w.toml'), '"name" = "w"\n"main" = "a.js"\n"kv_namespaces" = [{ "binding" = "K", "id" = "1" }]\n"env" = { "dev" = { "routes" = ["x"], "vars" = { "T" = "sim-fake-1" } } }\n"vars" = { "T" = "sim-fake-1" }\n');
+  assert.deepEqual(json, { name: 'w', main: 'a.js', vars: { T: 'sim-fake-1' }, kv_namespaces: [{ binding: 'K', id: '1' }], env: { dev: { vars: { T: 'sim-fake-1' }, triggers: { crons: ['* * * * *'] } } } });
+  assert.equal(fakeVarsConfig(raw, { T: 'sim-fake-1' }, 'w.toml'), '"name" = "w"\n"main" = "a.js"\n"kv_namespaces" = [{ "binding" = "K", "id" = "1" }]\n"vars" = { "T" = "sim-fake-1" }\n"env" = { "dev" = { "triggers" = { "crons" = ["* * * * *"] }, "vars" = { "T" = "sim-fake-1" } } }\n');
+});
+
+test('설정: 앱이 받아 쓰는 칸이 목록에 없으면 까닭과 함께 던지고 글에 값이 없다(환경별 포함 · 모르는 이름도)', () => {
+  const bad = { hyperdrive: [{ binding: 'HD', id: '1', localConnectionString: `postgres://u:${real('pg')}@db.invalid/x` }], define: { K: `"${real('def')}"` }, build: { command: `K=${real('b')} x` }, unsafe: { bindings: [{ name: 'U', text: real('u') }] }, brand_new: [{ binding: 'N', secret: real('n') }] };
+  for (const [k, v] of Object.entries(bad)) for (const raw of [{ name: 'w', [k]: v }, { name: 'w', env: { dev: { [k]: v } } }]) {
+    assert.throws(() => fakeVarsConfig(raw, {}, 'w.toml'), (e) => { assert.match(e.message, new RegExp(`^${k} 칸`)); assert.deepEqual(reached(e.message), []); return true; });
+  }
+  assert.doesNotThrow(() => fakeVarsConfig({ name: 'w', define: {}, hyperdrive: [] }, {}, 'w.toml'));
+});
+
+test('리포 밖을 설정 · 띄울 폴더로 지목하면 적는 모양과 상관없이 멈춘다 · 밖을 가리키는 링크도 까닭이 나온다', async (t) => {
+  const root = repo(t);
+  const out = tempDir('sim-fakes-test-');
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  write(out, { 'my.toml': `[vars]\nA = "${real('out')}"\n`, 'w.txt': `[vars]\nA = "${real('out')}"\n` });
+  write(root, { 'apps/a/ok.mjs': 'console.log("ok");', 'apps/b/x.mjs': '', 'apps/c/x.mjs': '', 'lib/w.txt': 'name = "x"', 'node_modules/cfg/my.json': `{"name":"x","vars":{"A":"${real('pkg')}"}}` });
+  fs.symlinkSync(path.join(out, 'my.toml'), path.join(root, 'apps/b/wrangler.toml'));
+  fs.symlinkSync('../../lib/w.txt', path.join(root, 'apps/c/wrangler.toml'));
+  const abs = path.join(out, 'my.toml');
+  const rel = path.relative(path.join(root, 'apps/a'), abs);
+  const hub = await start(root);
+  const refuse = (cmd, args, why, cwd = 'apps/a') => assert.throws(() => hub.launch(cmd, args, { cwd }), (e) => { assert.match(e.message, why); assert.deepEqual(reached(e.message), []); return true; }, args.join(' '));
+  try {
+    for (const p of [abs, rel]) for (const args of [['--config', p], [`--config=${p}`], ['-c', p], [`-c=${p}`], [`-c${p}`], ['--x', p]]) if (args[0] !== `-c${rel}`) refuse('x', args, /리포 밖/);
+    refuse('x', ['--config', path.join(out, 'none.toml')], /리포 밖/);
+    refuse('x', ['--cwd', out], /리포 밖/);
+    refuse('sh', ['-c', `x dev --config ${abs}`], /리포 밖/);
+    refuse('x', ['--config', '../b/wrangler.toml'], /복사본에 없는 설정/);
+    refuse('x', [], /리포 밖을 가리키는 링크/, 'apps/b');
+    refuse('x', [], /확장자가 달라/, 'apps/c');
+    refuse('x', ['--config', '../../node_modules/cfg/my.json'], /my\.json: wrangler 를 찾지 못해/);
+    assert.equal((await output(hub.launch(process.execPath, ['ok.mjs', '--config', 'ok.mjs', `${root}/lib`], { cwd: 'apps/a' }))).trim(), 'ok');
+  } finally { await hub.close(); }
 });
