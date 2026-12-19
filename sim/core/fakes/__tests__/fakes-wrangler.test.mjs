@@ -1,0 +1,84 @@
+// M3-1219-E · U10 · 진짜 `wrangler dev` 로 띄운 워커가 실제로 받은 값으로 확인: 진짜 모양 값이 닿은 경우 0.
+// wrangler 는 이 리포에 없어 임시 폴더에 받아 쓰고 지운다(설치 스크립트는 안 돌림). 이미 있으면 SIM_WRANGLER_DIR=<node_modules 가 든 폴더>.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { startFakes } from '../hub.mjs';
+import { manifest } from './fixtures/manifest.mjs';
+import { boxes, poisonParent, reached, real, snapshot, tempDir, write } from './fixtures/real-values.mjs';
+
+const WORKER = 'export default { fetch: (req, env) => Response.json(env) };';
+const base = 'compatibility_date = "2025-01-01"\n';
+const V = (tag) => `TOY_WA_TOKEN="${real(tag)}"\nOTHER="${real(tag)}"\n`;
+/** [이름, 파일들, wrangler dev 인자, 워커 시작 파일, 그냥 띄우면 닿는 꼬리표, 띄우는 자리] */
+const CASES = [
+  ['같은 폴더', { 'wrangler.toml': `name="a"\nmain="index.js"\n${base}`, '.dev.vars': V('devvars') }, [], 'index.js', ['devvars']],
+  ['main 이 다른 폴더', { 'x/y/wrangler.toml': `name="b"\nmain="../../lib/index.js"\n${base}`, 'x/y/.dev.vars': V('devvars') }, [], 'lib/index.js', ['devvars'], 'x/y'],
+  ['[vars] 와 환경별 vars', { 'wrangler.toml': `name="c"\nmain="index.js"\n${base}[vars]\n${V('vars')}[env.dev.vars]\n${V('envvars')}` }, ['--env', 'dev'], 'index.js', ['envvars']],
+  ['[vars] 다르게 적은 모양', { 'wrangler.toml': `name="d"\nmain="index.js"\n${base}"v\\u0061rs"."TOY_WA_TOKEN" = """${real('vars')}"""\nvars.OTHER.deep = ["${real('vars')}"]\n` }, [], 'index.js', ['vars']],
+  ['설정 파일이 다른 폴더', { 'conf/my.toml': `name="e"\nmain="../index.js"\n${base}[vars]\nB="${real('vars')}"\n`, 'conf/.dev.vars': V('devvars') }, ['--config', 'conf/my.toml'], 'index.js', ['devvars', 'vars']],
+  ['json 설정 · 환경별 값 파일', { 'wrangler.jsonc': `{ // 주석\n"name":"f","main":"index.js","compatibility_date":"2025-01-01","vars":{"B":"${real('vars')}"},"env":{"dev":{}}}`, '.dev.vars.dev': V('devvarsdev') }, ['--env', 'dev'], 'index.js', ['devvarsdev']],
+];
+
+const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const ended = (c) => new Promise((r) => { if (c.exitCode != null || c.signalCode) r(); else c.once('exit', r); });
+
+/** 워커가 답할 때까지 물어 받은 값 글을 준다 */
+async function ask(child, port) {
+  let log = '';
+  for (const s of [child.stdout, child.stderr]) s.on('data', (c) => { log += c; });
+  for (const until = Date.now() + 60000; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) {
+    if (child.exitCode != null) break;
+    try { const r = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5000) }); if (r.ok) return await r.text(); } catch { /* 아직 */ }
+  }
+  throw new Error(`워커가 뜨지 않았다\n${log.slice(-1500)}`);
+}
+
+test('진짜 wrangler dev: 그냥 띄우면 닿고 · launch 로 띄우면 진짜 모양 값 0', { timeout: 280000 }, async (t) => {
+  const root = tempDir('sim-fakes-test-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let tool = process.env.SIM_WRANGLER_DIR;
+  if (!tool) {
+    tool = path.join(root, 'tool');
+    write(tool, { 'package.json': '{"private":true}' });
+    execFileSync('npm', ['install', 'wrangler@3.114.17', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: tool, timeout: 150000, stdio: 'ignore' });
+  }
+  const restore = poisonParent(); // npm 이 끝난 뒤에(받을 때는 원래 홈을 쓴다)
+  t.after(restore);
+  const app = path.join(root, 'repo');
+  CASES.forEach(([, files, , main], i) => write(app, Object.fromEntries(Object.entries({ ...files, [main]: WORKER }).map(([k, v]) => [`apps/c${i}/${k}`, v]))));
+  fs.symlinkSync(path.join(tool, 'node_modules'), path.join(app, 'node_modules'));
+  const was = snapshot(path.join(app, 'apps'));
+  const bin = path.join(app, 'node_modules/wrangler/bin/wrangler.js');
+  const before = boxes().length;
+
+  const hub = await startFakes({ manifest: { ...manifest, fake_runtimes: CASES.map((c, i) => ({ runtime: 'workerd', process: `apps/c${i}/${c[3]}` })) }, root: app });
+  try {
+    const run = async (i, isolated, tries = 3) => {
+      const [, , extra, , , cwd = '.'] = CASES[i];
+      const port = await freePort();
+      const args = [bin, 'dev', '--port', String(port), '--inspector-port', String(await freePort()), '--ip', '127.0.0.1', ...extra];
+      const at = path.join('apps', `c${i}`, cwd);
+      const child = isolated ? hub.launch(process.execPath, args, { cwd: at })
+        : spawn(process.execPath, args, { cwd: path.join(app, at), env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      try { return await ask(child, port); } catch (e) { if (tries <= 1) throw e; } finally { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } await ended(child); }
+      return run(i, isolated, tries - 1); // 고른 포트를 그 사이 다른 프로그램이 가져간 경우
+    };
+    let next = 0;
+    const jobs = CASES.flatMap((_, i) => [[i, false], [i, true]]);
+    const got = new Map();
+    await Promise.all([1, 2, 3].map(async () => { while (next < jobs.length) { const [i, iso] = jobs[next++]; got.set(`${i}${iso}`, await run(i, iso)); } }));
+    for (const [i, [name, , , , open]] of CASES.entries()) {
+      await t.test(name, () => {
+        assert.deepEqual(reached(got.get(`${i}false`)), open, '그냥 띄웠을 때(시험이 눈먼 것이 아님)');
+        assert.deepEqual(reached(got.get(`${i}true`)), []);
+        assert.deepEqual(JSON.parse(got.get(`${i}true`)), { TOY_WA_BASE: hub.env.TOY_WA_BASE, TOY_WA_TOKEN: 'sim-fake-token', TOY_WA_PHONE_ID: '000000000000009', TOY_LLM_BASE: hub.env.TOY_LLM_BASE });
+      });
+    }
+  } finally { await hub.close(); }
+  assert.equal(boxes().length, before);
+  assert.deepEqual(snapshot(path.join(app, 'apps')), was);
+});
