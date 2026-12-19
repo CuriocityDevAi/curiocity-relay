@@ -261,6 +261,24 @@ function judgeWalk({ steps = [], values = {}, alerts = {}, spec = null, prior = 
   };
 }
 
+// 정답지에 남을 값 = 읽은 줄에서 사람이 "틀렸어요" 한 예외의 값을 뺀 것. 0 개면 자동 시험이 견줄 것이 없다 (M2-1219-A).
+function keptRows(verdict, rowChecks = {}) {
+  const dropped = new Set(verdict.exceptions.filter((ex) => rowChecks[ex.id] === '✕').flatMap((ex) => ex.covers));
+  return verdict.rows.filter((r) => !dropped.has(r.stepN + '#' + r.candidate.key));
+}
+
+// 길이 앱 설정에 적은 끝 화면(ends = 지도 화면 id)에 한 번이라도 닿았나. 선언이 없으면 null (묻지 않는다).
+//   누른 화면 · 단계 뒤 떠 있던 화면 · 그 화면의 표식으로 읽힌 값 — 끝 화면이 스스로 넘어가 버려도 읽힌 값은 남는다.
+function reachedEnd({ steps = [], evidence = {}, screens = [], ends = [], screenOf = () => null }) {
+  if (!ends?.length) return null;
+  const isEnd = (id) => ends.includes(id);
+  const marks = screens.filter((s) => isEnd(s.id)).flatMap((s) => (s.non_action_testids ?? []).map((t) => s.app + ':' + t));
+  return steps.some((s) => isEnd(s.screen) || isEnd(screenOf(s))
+    || Object.values(evidence.lanes?.[s.n] ?? {}).some(isEnd)
+    || Object.entries(evidence.screens?.[s.n] ?? {}).some(([app, at]) => isEnd(at) || isEnd(screenOf({ app, screen: at })))
+    || marks.some((k) => evidence.values?.[s.n]?.[k]?.visible));
+}
+
 // 단계마다 직전과 달라진 값. 처음 나타난 값은 from = null.
 function valueChanges({ steps = [], values = {}, spec = null }) {
   const out = {};

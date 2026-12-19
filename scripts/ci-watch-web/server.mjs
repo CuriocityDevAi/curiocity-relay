@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { renderLayout, spinnerChar } from '../watch/ci-watch-render.mjs';
 import { applyServerFetchDefault, getGhTruth } from '../watch/gh-truth.mjs';
+import { MAX_ATTEMPTS, decideRestart, snapshotServerFiles } from './restart-check.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TAILSCALE_IP = '100.82.115.70';
@@ -40,17 +41,34 @@ const STATUS_WT_DIR = join(homedir(), '.hub-runner', 'status-wt');
 const ALL_JSON_WT_PATH = join(STATUS_WT_DIR, 'all.json');
 const GIT_REFRESH_MS = 30_000;
 
-const SERVER_FILES = ['scripts/ci-watch-web/', 'scripts/watch/', 'scripts/ci-watch.mjs'];
+// M1-1219-E: 지금 도는 코드의 내용. 첫 gitRefresh 가 파일을 바꾸기 전에 적어 둔다.
+const CODE_ROOT = join(HERE, '..', '..');
+const BOOT_FILES = snapshotServerFiles(CODE_ROOT);
+let _restartState = null;
+let _restartStopLogged = null;
+
+// 켤 때와 코드가 다르면 launchctl kickstart 로 다시 켠다. 성공하면 이 프로세스는 끝난다.
+// 살아 있으면 실패한 것이므로 다음 회차가 간격 · 상한 안에서 다시 시도한다.
+function restartIfCodeChanged() {
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+  if (uid === null) return;
+  const { action, changed, state } = decideRestart({
+    boot: BOOT_FILES, now: snapshotServerFiles(CODE_ROOT), prev: _restartState, nowMs: Date.now(),
+  });
+  _restartState = state;
+  if (action === 'stop' && _restartStopLogged !== state.key) {
+    _restartStopLogged = state.key;
+    console.error(`[ci-watch-web] 다시 켜기 ${MAX_ATTEMPTS}번 실패 — 멈춤 (코드가 또 바뀌면 다시 시도)`);
+  }
+  if (action !== 'restart') return;
+  console.log(`[ci-watch-web] 서버 코드 변경 ${changed.length}개(${changed.slice(0, 3).join(' · ')}) — 재시작 ${state.attempts}/${MAX_ATTEMPTS}`);
+  exec(`launchctl kickstart -k gui/${uid}/com.curiocity.ci-watch-web`, (err) => {
+    if (err) console.error('[ci-watch-web] launchctl kickstart 실패:', err.message);
+  });
+}
 
 async function gitRefresh() {
   if (!RELAY_DIR) return;
-
-  // HEAD SHA 기록 — reset 후 비교해 서버 파일 변경 여부 감지 (REQ 4)
-  let headBefore = null;
-  try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: RELAY_DIR, timeout: 5_000 });
-    headBefore = stdout.trim();
-  } catch {}
 
   // GIT_BRANCH 를 origin 으로 강제 동기화 (read-only clone: 커밋 절대 안 함)
   try {
@@ -62,28 +80,8 @@ async function gitRefresh() {
     console.error(`[ci-watch-web] ${GIT_BRANCH} 갱신 실패:`, e.message);
   }
 
-  // 서버 파일 변경 감지 → launchctl kickstart 로 자동 재시작
-  if (headBefore) {
-    try {
-      const { stdout: headAfterOut } = await execFileAsync('git', ['rev-parse', 'HEAD'],
-        { cwd: RELAY_DIR, timeout: 5_000 });
-      const headAfter = headAfterOut.trim();
-      if (headAfter !== headBefore) {
-        const { stdout: changed } = await execFileAsync('git', ['diff', '--name-only', headBefore, headAfter],
-          { cwd: RELAY_DIR, timeout: 5_000 });
-        const needsRestart = changed.split('\n').some(f => SERVER_FILES.some(sf => f.startsWith(sf)));
-        if (needsRestart) {
-          const uid = typeof process.getuid === 'function' ? process.getuid() : null;
-          if (uid !== null) {
-            console.log(`[ci-watch-web] 서버 파일 변경(${headBefore.slice(0,7)}→${headAfter.slice(0,7)}) — 재시작`);
-            exec(`launchctl kickstart -k gui/${uid}/com.curiocity.ci-watch-web`, (err) => {
-              if (err) console.error('[ci-watch-web] launchctl kickstart 실패:', err.message);
-            });
-          }
-        }
-      }
-    } catch {}
-  }
+  // 받기가 실패했어도 확인한다 — 지난 회차에 놓친 변경을 여기서 따라잡는다.
+  try { restartIfCodeChanged(); } catch (e) { console.error('[ci-watch-web] 재시작 판정 실패:', e.message); }
 
   // runner-status 브랜치의 all.json(MacBook 러너 데이터)을 가져와 status-wt에 씀.
   try {
