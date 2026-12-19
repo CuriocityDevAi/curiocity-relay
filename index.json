@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-19T20:18:07.201Z",
+  "built_at": "2026-12-19T20:44:13.281Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T20:18:06.841Z"
+      "fetched_at": "2026-12-19T20:44:12.885Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T20:18:06.958Z"
+      "fetched_at": "2026-12-19T20:44:13.002Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6600,6 +6600,15 @@
                 "apps/care-agent/src/handoff/**"
               ],
               "status": "planned"
+            },
+            {
+              "id": "contracts",
+              "name": "상담봇 약속",
+              "summary": "상담봇을 나눠 만드는 사람들이 주고받는 자료의 모양과 시험 대화 묶음을 한곳에 고정하고 어긋나면 거절한다.",
+              "files": [
+                "packages/careagent-contracts/**"
+              ],
+              "status": "live"
             }
           ]
         },
@@ -7053,7 +7062,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-19T20:18:07.201Z"
+      "fetched_at": "2026-12-19T20:44:13.280Z"
     }
   ],
   "rollup": {
