@@ -10,6 +10,7 @@
     "fixtures": { "type": "object", "description": "시드에 심는 시험 대상. 이름 자유.", "additionalProperties": { "type": "object" } },
     "states": { "type": "array", "items": { "$ref": "#/$defs/state" } },
     "clean": { "$ref": "#/$defs/clean" },
+    "app_reset": { "$ref": "#/$defs/appReset" },
     "stays": { "type": "array", "items": { "$ref": "#/$defs/laneTestid" } },
     "holds": { "type": "array", "items": { "$ref": "#/$defs/laneTestid" } }
   },
@@ -72,6 +73,20 @@
         "idle": { "type": "string" },
         "absent": { "type": "array", "items": { "type": "string" } },
         "first_step_reason": { "$ref": "#/$defs/message" }
+      }
+    },
+    "appReset": {
+      "type": "object",
+      "required": ["start"],
+      "additionalProperties": false,
+      "description": "M0-1219-A · 길을 끝낼 때(새 길 시작 · 버리기 · 실패 저장 · 승인) 앱을 처음 화면으로. replay.reset 이 있으면 먼저 돌린다. 이 칸이 없는 앱은 화면 새로고침만.",
+      "properties": {
+        "_note": { "type": "string" },
+        "forget": { "type": "object", "propertyNames": { "$ref": "#/$defs/lane" }, "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }, "description": "레인마다 지울 브라우저 저장소(localStorage) 칸 이름 전체." },
+        "start": {
+          "type": "array", "minItems": 1, "description": "레인마다 처음 화면 — shown 이 보이고 absent 는 없어야 걷기를 연다.",
+          "items": { "type": "object", "required": ["lane", "shown"], "additionalProperties": false, "properties": { "lane": { "$ref": "#/$defs/lane" }, "shown": { "type": "string" }, "absent": { "type": "array", "items": { "type": "string" } } } }
+        }
       }
     },
     "laneTestid": {
