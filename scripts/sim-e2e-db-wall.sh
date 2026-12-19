@@ -15,7 +15,8 @@
 # 벽은 두 겹이다: 네트워크 접속 = macOS 방화벽(pf) 규칙(simci 만 막음) · 소켓 접속 = Postgres 접속 규칙(본 계정만 통과).
 # Postgres 는 다시 켜지 않는다(reload 만) — 이미 붙어 있는 접속은 끊기지 않는다.
 #
-# 종료 코드: 0 성공(dry-run 포함) · 1 사용법/환경 오류 · 2 안전 가드에 막힘 · 3 확인 실패(wall 이면 되돌린 뒤).
+# 종료 코드: 0 성공(dry-run 포함) · 1 사용법/환경 오류 · 2 안전 가드에 막힘 · 3 확인 실패 · 중간에 멈춤(wall 이면 되돌린 뒤)
+#            4 되돌리기가 다 안 끝남(남은 것과 손으로 칠 한 줄을 보여 줌).
 
 set -euo pipefail
 
@@ -48,11 +49,23 @@ for a in "$@"; do
   esac
 done
 
-say() { echo "[sim-e2e-db-wall] $*"; }
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+LOG="$DATA/sim-e2e-wall.log"              # 되돌린 기록 — 창이 닫혀 화면이 없어도 나중에 볼 수 있게
+LOGGING=0
+# 화면이 없어져 글을 못 찍어도 하던 일은 멈추지 않는다.
+say() {
+  echo "[sim-e2e-db-wall] $*" 2>/dev/null || true
+  [[ $LOGGING -eq 0 ]] || echo "$(date '+%F %T') $*" 2>/dev/null >> "$LOG" || true
+}
 stop() { say "멈춤: $*" >&2; exit 2; }
 strip_block() { awk -v b="$BEGIN" -v e="$END" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$1"; }
-# 같은 폴더의 임시 파일에 쓴 뒤 바꿔치기 — 반쯤 쓰인 파일을 Postgres 가 읽지 않게. 권한은 원본 그대로.
-put() { local tmp="$1.sim-e2e-tmp"; cp -p "$1" "$tmp"; cat > "$tmp"; mv "$tmp" "$1"; }
+# rewrite 파일 명령… : "명령 파일" 의 출력으로 바꿔치기. 같은 폴더의 임시 파일에 다 쓴 뒤에만 바꾼다
+# (반쯤 쓰인 파일을 Postgres 가 읽지 않게 · 실패하면 원본 그대로). 권한은 원본 그대로.
+rewrite() {
+  local f="$1" tmp="$1.sim-e2e-tmp"; shift
+  if cp -p "$f" "$tmp" && "$@" "$f" > "$tmp" && mv "$tmp" "$f"; then return 0; fi
+  rm -f "$tmp"; return 1
+}
 owner_sql() { psql -X -w -h 127.0.0.1 -p "$PORT" -U "$OWNER_ROLE" -d postgres -tAc "$1"; }
 OWNER_ROLE="${WALL_OWNER_ROLE:-$OWNER}"   # 본 계정 이름과 같은 DB 역할
 pg_reload() { pg_ctl reload -s -D "$DATA"; }
@@ -69,6 +82,8 @@ ident_block() {
   [[ "$HUB_ROLE" == "$OWNER_ROLE" ]] || echo "$MAP \"$OWNER\" \"$HUB_ROLE\""
   echo "$END"
 }
+new_hba() { hba_block && strip_block "$1"; }
+new_ident() { strip_block "$1" && ident_block; }
 pf_rule() { echo "block return out quick proto tcp from any to any port $PORT user $1"; }
 pf_plist() {
   cat <<P
@@ -86,6 +101,7 @@ P
 
 # ── 확인: 본 계정이 쓰는 길은 전부 되고, simci 가 쓸 수 있는 길은 전부 막혀야 한다 ──
 FAILS=0
+OWNER_PW="${WALL_OWNER_PW:-}"             # 본 계정 역할은 지금 쓰는 방식 그대로 붙어 본다
 expect_open() { # 이름 · 암호 · psql 인자…
   local name="$1" pw="$2" out; shift 2
   if out=$(PGPASSWORD="$pw" PGCONNECT_TIMEOUT=5 psql -X -w -p "$PORT" -d postgres -tAc 'select 1' "$@" 2>&1) && [[ "$out" == 1 ]]; then say "✓ 본 계정 · $name · 됨"
@@ -101,8 +117,8 @@ expect_shut() { # 이름 · psql 인자…  (암호를 물으면 막힌 것이 �
 check_owner() {
   expect_open "localhost · $HUB_ROLE 역할" postgres -h localhost -U "$HUB_ROLE"
   expect_open "127.0.0.1 · $HUB_ROLE 역할" postgres -h 127.0.0.1 -U "$HUB_ROLE"
-  expect_open "localhost · 본 계정 역할 · 암호 없이" "" -h localhost -U "$OWNER_ROLE"
-  expect_open "127.0.0.1 · 본 계정 역할 · 암호 없이" "" -h 127.0.0.1 -U "$OWNER_ROLE"
+  expect_open "localhost · 본 계정 방식" "$OWNER_PW" -h localhost -U "$OWNER_ROLE"
+  expect_open "127.0.0.1 · 본 계정 방식" "$OWNER_PW" -h 127.0.0.1 -U "$OWNER_ROLE"
   expect_open "소켓 · 본 계정 역할" "" -h "$SOCK" -U "$OWNER_ROLE"
   expect_open "소켓 · $HUB_ROLE 역할" "" -h "$SOCK" -U "$HUB_ROLE"
 }
@@ -124,16 +140,40 @@ wall_guard() {
   [[ -w "$DATA/pg_hba.conf" && -w "$DATA/pg_ident.conf" ]] || stop "Postgres 설정 파일이 없거나 이 사용자가 못 고친다: $DATA"
 }
 
+# 벽 치우기. 하나가 실패해도 나머지를 끝까지 치우고, 남은 것이 있으면 무엇인지와 손으로 칠 한 줄을 보여 준 뒤 1 을 돌려준다.
+SUDO=(sudo)
 do_undo() {
-  local f
-  for f in pg_hba.conf pg_ident.conf; do strip_block "$DATA/$f" | put "$DATA/$f"; done
-  pg_reload
+  local f left=()
+  LOGGING=1
+  for f in pg_hba.conf pg_ident.conf; do
+    rewrite "$DATA/$f" strip_block || left+=("$DATA/$f 안의 우리 줄")
+  done
+  pg_reload || left+=("Postgres 다시 읽기(파일을 치웠어도 켜져 있는 Postgres 는 앞의 규칙을 쓸 수 있음)")
   if [[ $REHEARSAL -ne 1 ]]; then
-    # 하나가 실패해도 나머지를 계속 치우고, 남은 것은 아래에서 본다.
-    sudo /sbin/pfctl -q -a "$ANCHOR" -F rules || say "방화벽 규칙을 못 비움" >&2
-    sudo rm -f "$PF_PLIST" "$PF_FILE" || say "방화벽 파일을 못 지움" >&2
+    "${SUDO[@]}" /sbin/pfctl -q -a "$ANCHOR" -F rules || left+=("방화벽 규칙 $ANCHOR")
+    "${SUDO[@]}" rm -f "$PF_PLIST" "$PF_FILE" || left+=("방화벽 파일 $PF_PLIST · $PF_FILE")
   fi
-  say "벽을 치움 (방화벽 기능 자체는 다음 재부팅까지 켜져 있을 수 있음 · 우리 규칙은 없음)"
+  if [[ ${#left[@]} -eq 0 ]]; then
+    say "벽을 치움 (방화벽 기능 자체는 다음 재부팅까지 켜져 있을 수 있음 · 우리 규칙은 없음)"; return 0
+  fi
+  say "⚠ 다 못 치움 · 남은 것 ${#left[@]}개:" >&2
+  for f in "${left[@]}"; do say "  - $f" >&2; done
+  say "손으로 칠 한 줄: ${WALL_PGDATA:+WALL_PGDATA='$DATA' }bash '$SELF' undo --apply" >&2
+  return 1
+}
+
+# wall 이 바꾸기 시작한 뒤 "끝" 전에 끝나면 까닭이 무엇이든(명령 실패 · Ctrl-C · 창 닫힘) 여기로 온다.
+WHY="중간에 실패"
+SCREEN_GONE=0
+roll_back() {
+  trap - EXIT
+  trap '' HUP INT TERM PIPE # 되돌리는 동안은 또 끊기지 않게 (자식 명령도 물려받음)
+  set +e
+  if [[ $SCREEN_GONE -eq 1 ]]; then exec </dev/null >/dev/null 2>&1; SUDO=(sudo -n); fi # 물어볼 화면이 없다
+  LOGGING=1
+  say "$WHY — 되돌린다" >&2
+  do_undo || exit 4
+  exit 3
 }
 
 case "$CMD" in
@@ -150,9 +190,12 @@ case "$CMD" in
     if [[ $APPLY -eq 0 ]]; then
       say "할 일 1: $DATA/pg_hba.conf 맨 앞에"; hba_block
       say "할 일 2: $DATA/pg_ident.conf 끝에"; ident_block
+      say "        (고치기 전 파일을 $DATA/*.before-sim-e2e-wall 2개로 남긴다 · 이미 있으면 처음 것 그대로 · undo 뒤에도 안 지움)"
       say "할 일 3: 규칙에 오류가 없는지 보고 reload (Postgres 다시 켜기 없음)"
       say "할 일 4: (sudo) $PF_FILE · 재부팅 뒤에도 켜지게 $PF_PLIST"; pf_rule "$RUNNER_UID"
-      say "할 일 5: 본 계정은 되고 $RUNNER_USER 는 막히는지 확인 · 어긋나면 스스로 되돌림"
+      say "        (Mac 전체의 방화벽(pf) 기능이 꺼져 있으면 켠다 · 우리가 넣는 규칙은 위의 한 줄뿐)"
+      say "할 일 5: 본 계정은 되고 $RUNNER_USER 는 막히는지 확인 · 어긋나거나 중간에 멈추면 스스로 되돌림 (기록: $LOG)"
+      say "주의: 이미 선 벽에 다시 하다 실패해도 벽이 치워진다 — 러너가 등록돼 있으면 러너부터 멈춘다"
       say "dry-run 끝 · 바뀐 것 없음 · 진짜로 하려면 --apply"
       exit 0
     fi
@@ -162,13 +205,15 @@ case "$CMD" in
     say "바꾸기 전 확인"; FAILS=0; check_owner
     [[ $FAILS -eq 0 ]] || stop "지금도 안 되는 접속이 있음 — 아무것도 안 바꿈"
 
-    trap 'say "중간에 실패 — 되돌린다" >&2; trap - ERR INT TERM; do_undo; exit 3' ERR INT TERM
+    trap roll_back EXIT
+    trap 'WHY="Ctrl-C 또는 끄기 신호"; exit 3' INT TERM
+    trap 'WHY="창이 닫힘"; SCREEN_GONE=1; exit 3' HUP PIPE
     for f in pg_hba.conf pg_ident.conf; do [[ -e "$DATA/$f.before-sim-e2e-wall" ]] || cp -p "$DATA/$f" "$DATA/$f.before-sim-e2e-wall"; done
-    REST="$(strip_block "$DATA/pg_ident.conf")"; { printf '%s\n' "$REST"; ident_block; } | put "$DATA/pg_ident.conf"
-    REST="$(strip_block "$DATA/pg_hba.conf")"; { hba_block; printf '%s\n' "$REST"; } | put "$DATA/pg_hba.conf"
+    rewrite "$DATA/pg_ident.conf" new_ident
+    rewrite "$DATA/pg_hba.conf" new_hba
     # 이 두 뷰는 reload 전의 파일을 읽는다 — 틀린 줄이 있으면 적용하기 전에 안다.
     BAD="$(owner_sql 'select (select count(*) from pg_hba_file_rules where error is not null) + (select count(*) from pg_ident_file_mappings where error is not null)')"
-    [[ "$BAD" == 0 ]] || { say "접속 규칙에 오류 $BAD 줄" >&2; false; }
+    [[ "$BAD" == 0 ]] || { WHY="접속 규칙에 오류 $BAD 줄"; exit 3; }
     pg_reload
     if [[ $REHEARSAL -ne 1 ]]; then
       pf_rule "$RUNNER_UID" | sudo tee "$PF_FILE" >/dev/null
@@ -178,8 +223,8 @@ case "$CMD" in
     fi
     sleep 1 # reload 가 먹을 시간
     say "바꾼 뒤 확인"; FAILS=0; check_owner; check_runner
-    trap - ERR INT TERM
-    if [[ $FAILS -ne 0 ]]; then say "확인 실패 $FAILS 개 — 되돌린다" >&2; do_undo; exit 3; fi
+    [[ $FAILS -eq 0 ]] || { WHY="확인 실패 $FAILS 개"; exit 3; }
+    trap '' HUP INT TERM PIPE; trap - EXIT
     say "끝 · 벽이 섰다"
     ;;
   check)
@@ -194,7 +239,11 @@ case "$CMD" in
       say "할 일: 두 설정 파일에서 이 스크립트가 넣은 줄만 빼고 reload · (sudo) 방화벽 규칙과 파일 2개 지우기"
       say "dry-run 끝 · 바뀐 것 없음 · 진짜로 하려면 --apply"; exit 0
     fi
-    do_undo; FAILS=0; check_owner
+    [[ $REHEARSAL -eq 1 ]] || sudo -v || say "관리자 암호를 못 받음 — 할 수 있는 것부터 치운다" >&2
+    trap '' HUP INT TERM PIPE # 치우다 창이 닫혀도 끝까지
+    UNDONE=0; do_undo || UNDONE=4
+    FAILS=0; check_owner
+    [[ $UNDONE -eq 0 ]] || exit $UNDONE
     [[ $FAILS -eq 0 ]] || exit 3
     ;;
   own-pg)
@@ -220,12 +269,9 @@ case "$CMD" in
       echo "unix_socket_directories = ''"
     } >> "$OWN_DATA/postgresql.conf"
     touch "$RUNNER_DIR/.env"
-    REST="$(strip_block "$RUNNER_DIR/.env")"
     # PGPORT 도 넣는다: 포트를 따로 안 주는 psql 호출이 5432 로 가지 않게.
-    {
-      [[ -z "$REST" ]] || printf '%s\n' "$REST"
-      printf '%s\n' "$BEGIN" "DB_HOST=localhost" "DB_PORT=$OWN_PORT" "DB_USERNAME=postgres" "DB_PASSWORD=$PW" "PGPORT=$OWN_PORT" "$END"
-    } | put "$RUNNER_DIR/.env"
+    new_env() { strip_block "$1" && printf '%s\n' "$BEGIN" "DB_HOST=localhost" "DB_PORT=$OWN_PORT" "DB_USERNAME=postgres" "DB_PASSWORD=$PW" "PGPORT=$OWN_PORT" "$END"; }
+    rewrite "$RUNNER_DIR/.env" new_env
     chmod 600 "$RUNNER_DIR/.env"
     mkdir -p "$(dirname "$PLIST")"
     cat > "$PLIST" <<P
@@ -241,6 +287,6 @@ case "$CMD" in
 P
     say "끝 · 포트 $OWN_PORT · 아직 안 켰다(켜는 명령은 안내 ⑥)"
     ;;
-  -h|--help|"") sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|"") sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) echo "모르는 명령: $CMD (wall · check · undo · own-pg)" >&2; exit 1 ;;
 esac
