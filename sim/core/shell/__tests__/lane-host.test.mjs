@@ -8,10 +8,10 @@ const APPS = [{ id: 'screen', label: '화면' }, { id: 'talk', label: '대화', 
 function load({ apps = APPS, steps = [], frameRefs = {}, off = [], room = null } = {}) {
   const store = new Map();
   const sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
-  const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, document: { querySelector: () => (room ? { clientWidth: room } : null) }, state: { config: { apps }, appIds: apps.map((a) => a.id).filter((id) => !off.includes(id)), offLaneIds: off, frame: Object.fromEntries(apps.map((a) => [a.id, { w: 800, h: 600 }])), shellFit: 0.5 }, frameRefs, walkRecord: () => ({ steps }), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
+  const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, document: { querySelector: () => (room ? { clientWidth: room } : null) }, state: { config: { apps }, appIds: apps.map((a) => a.id).filter((id) => !off.includes(id)), offLaneIds: off, frame: Object.fromEntries(apps.map((a) => [a.id, { w: 800, h: 600 }])), shellFit: 0.5 }, frameRefs, walkRecord: () => ({ steps }), selectedApps: () => apps.filter((a) => !off.includes(a.id)), offApps: () => apps.filter((a) => off.includes(a.id)), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
   vm.runInContext(fs.readFileSync(new URL('../lane-host.js', import.meta.url), 'utf8')
-    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp, lanesWrap, laneOrderOf, laneSwapped, laneFit };', ctx);
-  return { t: ctx.__t, store };
+    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp, laneLayoutLoad, laneLayoutSave, laneSizeKeep, laneReset, lanesWrap, laneOrderOf, laneSwapped, laneFit };', ctx);
+  return { t: ctx.__t, store, ctx };
 }
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
@@ -31,6 +31,25 @@ describe('칸이 많을 때의 배치', () => {
     assert.deepEqual(plain(laneOrderOf(null, ids)), ids);
     assert.deepEqual(plain(laneOrderOf(['d', 'gone', 'a', 'c', 'a'], ids)), ['d', 'b', 'a', 'c']);
     assert.deepEqual(plain(laneOrderOf('d', ids)), ids);
+  });
+  // 기억한 크기 — 저장소 · 화면 크기를 흉내 낸다.
+  const remember = (size, off) => {
+    const apps = some(5).map((a) => ({ ...a, frameDefault: { w: 400, h: 380 } }));
+    const l = load({ apps, off }), kept = new Map([['sim.lanes.', JSON.stringify({ order: null, size })]]);
+    Object.assign(l.ctx.window, { localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, screen: { width: 1440, height: 900 } });
+    l.ctx.state.frame = Object.fromEntries(apps.map((a) => [a.id, { w: 400, h: 380 }]));
+    l.ctx.state.device = {};
+    l.t.laneLayoutLoad();
+    return { ...l, frames: l.ctx.state.frame, saved: () => JSON.parse(kept.get('sim.lanes.')).size };
+  };
+  it('꺼진 칸의 크기는 다른 칸을 바꿔 저장해도 남는다 · 설정에 없는 칸은 버린다', () => {
+    const r = remember({ l4: { w: 502, h: 442 }, l0: { w: 450, h: 400 }, gone: { w: 1, h: 1 } }, ['l4']);
+    r.t.laneSizeKeep('l1');
+    assert.deepEqual(r.saved(), { l4: { w: 502, h: 442 }, l0: { w: 450, h: 400 }, l1: { w: 400, h: 380 } });
+  });
+  it('기억한 크기가 터무니없이 크면 화면에 맞는 데까지만 · 보통 크기는 그대로 · 깨진 값은 처음 크기', () => {
+    const r = remember({ l0: { w: 99999, h: 99999 }, l1: { w: 1300, h: 1200 }, l2: { w: 'x', h: 3 } }, []);
+    assert.deepEqual(plain([r.frames.l0, r.frames.l1, r.frames.l2]), [{ w: 1442, h: 2700 }, { w: 1300, h: 1200 }, { w: 400, h: 380 }]);
   });
   it('자리 바꾸기: 둘만 바뀌고 나머지는 그대로', () => assert.deepEqual(plain(load().t.laneSwapped(['a', 'b', 'c', 'd'], 'a', 'd')), ['d', 'b', 'c', 'a']));
 });

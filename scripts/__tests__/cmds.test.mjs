@@ -280,3 +280,18 @@ test('ds <앱>: 이름과 문 번호만 넘긴다 · 앱을 안 적은 ds on 은
   assert.equal(real('ds', 'on').status, 0);
   assert.match(fs.readFileSync(log, 'utf8'), /scripts\/ds\.sh on$/m);
 });
+
+// M1-1219-BC: ds <앱> key — Air 에서 묻고 Air 에 저장한다 (가짜 ssh · 열쇠는 표시 글자)
+test('ds <앱> key: 앱 이름만 Air 로 넘기고 묻는 쪽은 Air 다 · 열쇠를 명령에 적으면 넘기지도 되읊지도 않는다', () => {
+  const d = tmp(), log = path.join(d, 'ssh.log');
+  fs.writeFileSync(path.join(d, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > "${log}"\n`, { mode: 0o755 });
+  const go = (...a) => { fs.rmSync(log, { force: true }); const r = sh([CMDS, ...a], { CMDS_PLACE: 'mbp', PATH: `${d}:${process.env.PATH}` }); return { ...r, sent: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : null }; };
+  const set = go('ds', 'some-app', 'key');
+  assert.match(set.sent, /^-t$/m); assert.match(set.sent, /scripts\/cmds\/app-key\.mjs set some-app$/m);
+  assert.match(go('ds', 'some-app', 'key', 'off').sent, /app-key\.mjs off some-app$/m);
+  assert.match(go('ds', 'some-app', 'key', 'status').sent, /app-key\.mjs status some-app$/m);
+  const typed = go('ds', 'some-app', 'key', 'sk-MARKER');
+  assert.equal(typed.status, 2); assert.equal(typed.sent, null); assert.doesNotMatch(typed.stdout + typed.stderr, /marker/i); assert.match(typed.stdout, /셸 기록에 남았어요/);
+  assert.equal(go('ds', 'app', 'key').status, 2);
+  assert.doesNotMatch(sh([CMDS, 'ds', 'some-app', 'key'], { CMDS_PLACE: 'telegram', CMDS_DRY: '1' }).stdout, /RUN/);
+});
