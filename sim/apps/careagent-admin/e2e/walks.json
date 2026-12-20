@@ -94,6 +94,25 @@
         { "see": { "text": "Hari Sabtu kami buka jam" } },
         { "shot": "trial-direct" }
       ]
+    },
+    {
+      "$comment": "서버까지 뜬 벌에서만 초록이다. 쓰는 storeport 커밋에 서버가 없으면 --only 로 뺀다. 글은 예시 6개에 없는 것.",
+      "id": "trial-own-text", "title": "예시에 없는 글을 직접 넣어도 답 · 까닭 · 비용이 나온다",
+      "steps": [
+        { "go": "/trial?app=zuvelo-cookies" },
+        { "see": { "role": "combobox", "name": "앱" }, "value": "zuvelo-cookies" },
+        { "fill": { "role": "textbox", "name": "손님 글" }, "value": "What time do you open on Sunday?" },
+        { "click": { "role": "button", "name": "넣어 보기" } },
+        { "see": { "text": "봇이 답해요" } },
+        { "see": { "text": "설정에서 봇에게 맡긴 질문이고, 답할 자료를 찾았어요." } },
+        { "see": { "text": "읽은 토큰" } },
+        { "none": { "text": "예시 질문 6개에만 답해요" } },
+        { "shot": "trial-own-text" },
+        { "fill": { "role": "textbox", "name": "손님 글" }, "value": "일요일에도 문 열어요?" },
+        { "click": { "role": "button", "name": "넣어 보기" } },
+        { "see": { "text": "사람에게 넘겨요" } },
+        { "shot": "trial-own-korean", "at": { "text": "사람에게 넘겨요" } }
+      ]
     }
   ]
 }

@@ -393,8 +393,8 @@ function archiveTitle(m) {
 /** 첫 화면. sel = 선택한 섹션 key. H = 화면 높이(0 = 제한 없음) — 넘치면 CI 큐를 1줄로 접는다. */
 export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = '', notice = '', origin = null } = {}) {
   const v = filterByOrigin(m, origin); // 허브 줄 · 바뀐 순서만 거른다. 건수는 언제나 전체(m)
-  const build = (ciFolded) => {
-    const ci = renderCiQueueLines({ ...m.ciData, spinnerFrame: frame, terminalWidth: W });
+  const build = (ciFolded, runnerLines = true) => {
+    const ci = renderCiQueueLines({ ...m.ciData, spinnerFrame: frame, terminalWidth: W, runnerLines });
     if (m.ciUnknown) ci.splice(0, ci.length, '─ CI 큐 (모름) ', paint(`  GitHub 조회 실패로 대기열을 모름(${m.ciUnknown}) — r 로 새로`, C.yellow));
     const ciTitle = ci[0].replace(/\x1b\[[0-9;]*m/g, '').replace(/^─ /, '').replace(/ ─+$/, '');
     const ch = changeLines(v, W);
@@ -413,7 +413,9 @@ export function renderMain(m, { W = 120, H = 0, sel = null, frame = 0, footer = 
     return lines.map((l) => truncateAnsiWidth(l, W - 1));
   };
   const full = build(false);
-  return H > 0 && full.length > H ? build(true) : full;
+  if (!(H > 0 && full.length > H)) return full;
+  const noRunners = build(false, false); // 좁으면 러너 줄부터 뺀다 — 표의 기계 칸은 남는다
+  return noRunners.length > H ? build(true) : noRunners;
 }
 
 // ── 상세 화면 ────────────────────────────────────────────────────────────────

@@ -1,0 +1,8 @@
+{
+  "id": "M2-1219-BK",
+  "hub": "m2",
+  "state": "blocked",
+  "at": "2026-12-20T20:09:11.801Z",
+  "note": "timeout 60m · 러너 재시작 복구 · elapsed=60m · runner-v8.11.14+6cdab37 · pane empty",
+  "blocked_by": "oke"
+}
