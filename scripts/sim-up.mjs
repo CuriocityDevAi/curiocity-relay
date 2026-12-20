@@ -9,7 +9,9 @@
 //
 // 한 컴퓨터에 한 벌만 켠다(메모리). 상시 설계심이나 다른 앱이 켜져 있으면 무엇인지 말하고 멈춘다.
 // 문 = Tailscale 이 이미 열어 둔 https 주소. 기본은 443 — 상시 설계심이 꺼져 있는 동안 그 문이 보는 포트에 선다. 이 파일은 문을 읽기만 하고 열거나 바꾸지 않는다.
-// 시험용: SIM_UP_HOME · SIM_UP_PORT(문 없이 이 포트 · 로컬 주소) · SIM_UP_IDLE_SEC · SIM_UP_TICK_SEC · SIM_UP_WAIT · SIM_UP_APPS(어댑터 폴더들) · SIM_UP_TS_BIN
+// 미리 구워야 하는 화면(설정의 build_sources · dist_env)은 켜기 전에 굽는다 — 같은 커밋으로 구워 둔 것이 있으면 그대로 쓴다. 여러 어댑터를 묶은 구성도 같은 명령으로 켠다.
+// 새로 구운 것은 $SIM_UP_HOME/.baked 에만 두고 화면마다 지금 쓰는 하나만 남긴다. 상시 설계심과 재생기가 구워 둔 것은 읽기만 한다.
+// 시험용: SIM_UP_HOME · SIM_UP_PORT(문 없이 이 포트 · 로컬 주소) · SIM_UP_IDLE_SEC · SIM_UP_TICK_SEC · SIM_UP_WAIT · SIM_UP_BAKE_SEC · SIM_UP_APPS(어댑터 폴더들) · SIM_UP_TS_BIN
 //        SIM_CHANNEL=off(채널에 안 씀) · SIM_AO_STATE · SIM_AO_HOME · SIM_BOOT_ALWAYS_ON(상시 자리 포트들)
 
 import fs from 'node:fs';
@@ -17,9 +19,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadAdapterManifest } from '../sim/core/replay/adapter-manifest.mjs';
+import { loadAdapter, planBoot } from '../sim/core/replay/adapter-manifest.mjs';
 import { ALWAYS_ON, listeners } from '../sim/core/replay/ports.mjs';
 import { lastInboxWrite } from './ds-core.mjs';
+import { buildLane, cacheDirFor, isCachedBuild, missingScreens, writeSidecar } from './sim-build-fork.mjs';
 
 const SELF = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(SELF), '..');
 const E = process.env, HOME = os.homedir();
@@ -28,7 +31,8 @@ const APPS = E.SIM_UP_APPS ?? path.join(ROOT, 'sim/apps');
 const AO_STATE = E.SIM_AO_STATE ?? path.join(HOME, '.hub-runner/sim-always-on');
 const AO_CHANNEL = path.join(E.SIM_AO_HOME ?? path.join(HOME, 'curiocity-live/sim-always-on'), 'channel');
 const NOW = path.join(UP, 'current.json'), TOUCHED = path.join(UP, 'touched');
-const IDLE = Number(E.SIM_UP_IDLE_SEC ?? 3600), TICK = Number(E.SIM_UP_TICK_SEC ?? 30), WAIT = Number(E.SIM_UP_WAIT ?? 570);
+const IDLE = Number(E.SIM_UP_IDLE_SEC ?? 3600), TICK = Number(E.SIM_UP_TICK_SEC ?? 30), WAIT = Number(E.SIM_UP_WAIT ?? 570), BAKE_MAX = Number(E.SIM_UP_BAKE_SEC ?? 1800);
+const BAKED = path.join(UP, '.baked');
 const OWN_PORT = 8390; // 문을 따로 열 때 그 문이 볼 자리 (상시 자리 8093~8098 밖)
 const REPEAT = 120;    // 초. 같은 요청이 이보다 자주 오면 사람이 아니라 화면이 저절로 보내는 것으로 본다
 
@@ -44,29 +48,89 @@ const clock = (s) => new Date(s * 1000).toLocaleTimeString('ko-KR', { hour: '2-d
 // ── 프로세스: 번호와 태어난 때가 둘 다 맞아야 우리 것이다(번호는 남에게 다시 쓰인다) ──
 const born = (pid) => { try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...E, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim().replace(/\s+/g, ' '); } catch { return ''; } };
 const ours = (p) => Boolean(p?.pid && p.born) && born(p.pid) === p.born;
+const groupAlive = (pid) => { try { process.kill(-pid, 0); return true; } catch { return false; } };
 const signal = (pid, sig) => { try { process.kill(-pid, sig); } catch { /* 이미 끝남 */ } };
 
 // ── 어댑터 ──
-/** 이 명령으로 켤 수 있는 앱들. 화면을 먼저 구워 넣어야 하는 앱(dist_env)은 아직 아니다. */
-export function startable(dir = APPS) {
-  return fs.readdirSync(dir).filter((id) => {
-    const config = readJson(path.join(dir, id, 'sim.config.json')), manifest = readJson(path.join(dir, id, 'manifest.json'));
-    return config && manifest?.boot?.steps?.length && !needsBake(config);
-  }).sort();
+/** 어댑터(구성이면 묶인 것까지)를 읽는다. 띄우는 법이 없으면 null · 잘못 적었으면 까닭을 던진다. */
+function readApp(id, dir = APPS) {
+  const at = path.join(dir, id);
+  if (!readJson(path.join(at, 'sim.config.json')) || !fs.existsSync(path.join(at, 'manifest.json'))) return null;
+  const { config, adapter, laneFrom } = loadAdapter(at), { steps } = planBoot(adapter);
+  return steps.length ? { id, dir: at, config, adapter, steps, laneFrom, title: config.title ?? id } : null;
 }
-const needsBake = (config) => Object.values(config.build_sources ?? {}).some((s) => s.dist_env);
+/** 이 명령으로 켤 수 있는 앱들. */
+export function startable(dir = APPS) {
+  return fs.readdirSync(dir).filter((id) => { try { return readApp(id, dir); } catch { return false; } }).sort();
+}
+/** 켜기 전에 구워야 하는 칸들. owner = 그 칸을 가져온 어댑터 — 구워 둔 것의 자리 이름이라 묶어도 혼자 켤 때와 같은 것을 쓴다. */
+export function toBake({ id, config, laneFrom }) {
+  return (config.apps ?? []).filter((a) => !a.externalUrl && config.build_sources?.[a.id]?.dist_env).map((a) => {
+    const from = laneFrom[a.id], spec = config.build_sources[a.id];
+    return { lane: a.id, label: a.label ?? a.id, spec, owner: JSON.stringify(from.config.build_sources?.[a.id]) === JSON.stringify(spec) ? from.id : id };
+  });
+}
+/** 셸이 그 칸에 여는 주소 (sim/core/shell/state.js iframeUrlFor 와 같은 규칙). */
+export const laneUrl = (a) => a.externalUrl || (a.mountPath ? a.mountPath.replace(/\/?$/, '/') : `/${a.id}/index.html`);
 /** 짧은 이름(sim.config.json 의 short) → 폴더 이름. 폴더 이름이 먼저다. */
 export function fullName(name, dir = APPS) {
   if (fs.existsSync(path.join(dir, name))) return name;
   return fs.readdirSync(dir).find((id) => readJson(path.join(dir, id, 'sim.config.json'))?.short === name) ?? name;
 }
+function known(id) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !fs.existsSync(path.join(APPS, id, 'sim.config.json'))) throw new Stop(`'${id}' 이라는 앱이 없어요. 켤 수 있는 앱: ${startable().join(' · ')}`, 2);
+}
 function findApp(id) {
-  const dir = path.join(APPS, id), can = `켤 수 있는 앱: ${startable().join(' · ')}`;
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !fs.existsSync(path.join(dir, 'sim.config.json'))) throw new Stop(`'${id}' 이라는 앱이 없어요. ${can}`, 2);
-  const config = readJson(path.join(dir, 'sim.config.json'));
-  if (!config) throw new Stop(`${id} 의 설정을 못 읽었어요 (sim.config.json)`, 2);
-  if (!startable().includes(id)) throw new Stop(`${id} 은 아직 이 명령으로 못 켜요. ${can}`, 2);
-  return { id, dir, config, title: config.title ?? id };
+  known(id);
+  if (!readJson(path.join(APPS, id, 'sim.config.json'))) throw new Stop(`${id} 의 설정을 못 읽었어요 (sim.config.json)`, 2);
+  let app; try { app = readApp(id); } catch (e) { throw new Stop(`${id} 의 설정이 틀렸어요 — ${e.message}`, 2); }
+  if (!app) throw new Stop(`${id} 은 아직 이 명령으로 못 켜요. 켤 수 있는 앱: ${startable().join(' · ')}`, 2);
+  return app;
+}
+
+// ── 굽기: 따로 띄운 프로세스가 한다 — 굽는 명령은 끝날 때까지 안 돌아와서, 지키는 프로세스가 직접 하면 끄라는 말을 못 듣는다 ──
+/** 굽는 동안 생기는 것의 자리. 시작 기록에 먼저 적어 두어, 어떻게 죽어도 다음 명령이 치운다. */
+const bakePlaces = (app, run) => toBake(app).map(({ lane, owner, spec }) => ({
+  lane, mirror: spec.local_mirror.replace(/^~/, HOME), worktree: path.join(run, 'bake', lane), pin: `sim-up-${process.pid}-${lane}`, store: path.join(BAKED, owner, lane),
+}));
+function clearBake({ places = [], tmp } = {}) {
+  const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { stdio: 'ignore' });
+  for (const { mirror, worktree, pin, store } of places) {
+    fs.rmSync(worktree, { recursive: true, force: true, maxRetries: 5 });
+    git(mirror, 'worktree', 'remove', '--force', '--force', worktree);
+    git(mirror, 'update-ref', '-d', `refs/remotes/origin/${pin}`);
+    if (fs.existsSync(store)) for (const f of fs.readdirSync(store)) if (f.endsWith('.tmp')) fs.rmSync(path.join(store, f), { recursive: true, force: true });
+  }
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+}
+/** `--bake <앱> <결과 파일>` — 커밋을 고정하고, 없는 것만 굽고, 옛것을 지운다. 어디까지 했는지는 결과 파일에 적는다. */
+async function bake(id, file) {
+  const app = findApp(id), { places } = readJson(NOW).bake, out = { doing: null, shas: {}, lanes: [] }, save = () => writeJson(file, out);
+  const { pinShas, lockWarnings } = await import('../sim/core/replay/stack.mjs');
+  const lanes = toBake(app), sources = app.config.build_sources;
+  try {
+    // 서버 단계가 어느 칸의 커밋을 따르면(ref_from) 그 커밋도 같이 고정한다 — 화면과 서버가 같은 코드여야 한다.
+    const names = [...new Set([...lanes.map((l) => l.lane), ...app.steps.map((s) => s.ref_from).filter((n) => sources[n])])];
+    const pinned = { id, build_sources: Object.fromEntries(names.map((n) => [n, sources[n]])) };
+    out.shas = pinShas(pinned);
+    for (const w of lockWarnings(pinned, out.shas)) console.log(w);
+    for (const { lane, label, owner, spec } of lanes) {
+      const sha = out.shas[lane], sha7 = sha.slice(0, 7), { mirror, worktree, pin, store } = places.find((p) => p.lane === lane);
+      const own = { ...spec, worktree, dist_cache: BAKED };
+      let dist = [spec, own].map((s) => cacheDirFor(s, owner, lane, sha7)).find((d) => isCachedBuild(d) && !missingScreens({ spec, mirror, sha, dist: d }).length);
+      const cached = Boolean(dist);
+      if (!cached) {
+        out.doing = { lane, label, sha7, since: sec() }; save();
+        execFileSync('git', ['-C', mirror, 'update-ref', `refs/remotes/origin/${pin}`, sha]);
+        ({ dist } = await buildLane({ appId: owner, laneId: lane, spec: own, refOverride: pin }));
+        out.doing = null;
+      }
+      out.lanes.push({ laneId: lane, sha7, origin_sha7: sha7, branch: spec.ref.replace(/^origin\//, ''), stale: false, cached, dist, dist_env: spec.dist_env, sha_env: spec.sha_env });
+      // 여기는 이 명령만 쓰고 한 번에 하나만 켠다 — 지금 커밋 말고는 쓰는 곳이 없다.
+      if (fs.existsSync(store)) for (const f of fs.readdirSync(store)) if (f !== sha7) { fs.rmSync(path.join(store, f), { recursive: true, force: true }); console.log(`옛 화면 지움: ${lane} ${f}`); }
+      save();
+    }
+  } catch (e) { out.error = `${out.doing ? `'${out.doing.label}' 화면(${out.doing.sha7}) — ` : ''}${e.message.split('\n')[0]}`; save(); throw e; }
 }
 
 // ── 문 (Tailscale 의 지금 설정을 읽기만 한다) ──
@@ -118,7 +182,9 @@ async function current() {
   const left = (c.procs ?? []).filter(ours).reverse();
   for (const p of left) signal(p.pid, 'SIGTERM');
   for (let i = 0; i < 300 && left.some(ours); i++) await sleep(150);
-  for (const p of left.filter(ours)) signal(p.pid, 'SIGKILL');
+  for (const p of left) if (ours(p) || p.pid === c.bake?.pid) signal(p.pid, 'SIGKILL');
+  clearBake(c.bake);
+  if (c.build_file) fs.rmSync(c.build_file, { force: true });
   if (readJson(NOW)?.pid === c.pid) fs.rmSync(NOW, { force: true });
   return null;
 }
@@ -173,6 +239,12 @@ async function keep(id, port, url) {
     if (p.pid) { me.procs.push({ pid: p.pid, born: born(p.pid) }); save(); }
     return p;
   };
+  /** 굽던 무리까지 다 내리고 굽느라 생긴 것을 치운다. 굽는 프로세스만 죽고 그 밑의 명령이 남아 있을 수 있다. */
+  const endBake = async () => {
+    const { pid } = me.bake ?? {};
+    if (pid) { signal(pid, 'SIGKILL'); for (let i = 0; i < 50 && groupAlive(pid); i++) await sleep(100); }
+    clearBake(me.bake);
+  };
   let leaving;
   const leave = (code, why) => (leaving ??= (async () => {
     console.log(`내리는 중 — ${why}`);
@@ -182,6 +254,7 @@ async function keep(id, port, url) {
       await Promise.race([p.gone, sleep(45_000)]);
       if (alive(p)) { signal(p.pid, 'SIGKILL'); await p.gone; }
     }
+    await endBake();
     for (const f of [...teardown, ...held].reverse()) try { f(); } catch (e) { console.log(`못 치운 것: ${e.message.split('\n')[0]}`); }
     fs.rmSync(path.join(run, 'sim'), { recursive: true, force: true });
     if (code) fs.writeFileSync(path.join(home, 'fail'), why);
@@ -196,30 +269,52 @@ async function keep(id, port, url) {
     fs.rmSync(run, { recursive: true, force: true });
     for (const d of [run, inbox, path.join(home, 'store')]) fs.mkdirSync(d, { recursive: true });
     if (listeners(port).length) throw new Stop(`포트 ${port} 를 다른 프로그램이 쓰고 있어요 — 건드리지 않았어요`);
-    const adapter = loadAdapterManifest(app.dir, app.config);
+    const { adapter } = app, screens = {}, places = bakePlaces(app, run);
+    let shas = {}, built = [];
+    if (places.length) {
+      const result = path.join(run, 'bake.json'), log = path.join(home, 'bake.log'), t0 = sec();
+      fs.rmSync(log, { force: true });
+      me.bake = { places, tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-bake-')) }; save();
+      const p = start(process.execPath, [SELF, '--bake', id, result], { TMPDIR: me.bake.tmp }, log);
+      me.bake.pid = p.pid; save();
+      for (let done = false; !done;) {
+        done = await Promise.race([p.gone.then(() => true), sleep(300).then(() => false)]);
+        const doing = done ? null : readJson(result)?.doing ?? null;
+        if (JSON.stringify(doing) !== JSON.stringify(me.baking ?? null)) { me.baking = doing; save(); }
+        if (!done && sec() - t0 > BAKE_MAX) throw new Stop(`화면을 ${span(BAKE_MAX)} 안에 못 구웠어요 · 굽는 기록: ${log}`);
+      }
+      const got = readJson(result);
+      if (p.exitCode !== 0) throw new Stop(`화면을 못 구웠어요 · ${got?.error ?? (p.signalCode ? `굽는 도중 강제로 끝남 (${p.signalCode} · 메모리가 모자랐을 수 있어요)` : tail(log, 1))}\n굽는 기록: ${log}\n${tail(log, 6)}`);
+      await endBake(); delete me.bake;
+      ({ shas, lanes: built } = got);
+      for (const l of built) Object.assign(screens, { [l.dist_env]: l.dist, ...(l.sha_env ? { [l.sha_env]: l.sha7 } : {}) });
+      save();
+      console.log(`화면 준비됨 · ${built.map((l) => `${l.laneId} ${l.sha7}${l.cached ? ' (구워 둔 것)' : ''}`).join(' · ')} · ${span(sec() - t0)}`);
+    }
     // 사람이 여는 벌은 설정의 기본 포트부터 쓴다 — 화면 주소에 그 포트가 적힌 앱이 있다.
     adapter.backends = adapter.backends.map((b) => ({ ...b, replay_ports: [...new Set([b.port_default, ...(b.replay_ports ?? [])].filter(Boolean))] }));
     const hold = async (...a) => { const h = await holdPort(...a); held.push(h.release); me.ports.push(h.port); save(); return h.port; };
-    const back = await bootBackends({ adapter, dir: run, db_tag: 'up', when: 'up', env: { SIM_APP_ID: id }, start, hold, alive, tail, teardown, log: console.log, root: ROOT });
+    const back = await bootBackends({ adapter, shas, dir: run, db_tag: 'up', when: 'up', env: { SIM_APP_ID: id }, start, hold, alive, tail, teardown, log: console.log, root: ROOT });
     me.sidecars = Object.values(back.sidecars);
     me.health = adapter.backends.filter((b) => b.health?.path && back.ports[b.name]).map((b) => ({ url: `http://${b.host_default ?? '127.0.0.1'}:${back.ports[b.name]}${b.health.path}`, method: b.health.method ?? 'GET', want: b.health.expect_status ?? 200 }));
     save();
     const env = {
-      ...back.env, SIM_APP_DIR: app.dir, SIM_PORT: String(port), SIM_HOST: '127.0.0.1', SIM_HOSTS: `${new URL(url).host} 127.0.0.1:${port} localhost:${port}`, SIM_OUT: path.join(run, 'sim'), SIM_INBOX: inbox, SIM_STORE_DIR: path.join(home, 'store'),
+      ...back.env, ...screens, SIM_APP_DIR: app.dir, SIM_PORT: String(port), SIM_HOST: '127.0.0.1', SIM_HOSTS: `${new URL(url).host} 127.0.0.1:${port} localhost:${port}`, SIM_OUT: path.join(run, 'sim'), SIM_INBOX: inbox, SIM_STORE_DIR: path.join(home, 'store'),
       ...channelEnv(),
     };
+    if (built.length) { me.build_file = writeSidecar({ port, lanes: built }); save(); teardown.push(() => fs.rmSync(me.build_file, { force: true })); } // 화면의 커밋 표시가 읽는다
     const log = path.join(run, 'serve.log');
     if (await start('node', ['sim/core/build/assemble.mjs', app.dir], env, log).gone !== 0) throw new Stop(`설계심 조립 실패\n${tail(log)}`);
     const serve = start('node', ['sim/core/build/serve.mjs'], env, log);
-    const code = (p) => fetch(`http://127.0.0.1:${port}${p}`, { redirect: 'follow', signal: AbortSignal.timeout(20_000) }).then((r) => r.status, () => 0);
+    const code = (p) => fetch(new URL(p, `http://127.0.0.1:${port}/`), { redirect: 'follow', signal: AbortSignal.timeout(20_000) }).then((r) => r.status, () => 0);
     for (let i = 0; !(listeners(port).includes(serve.pid) && await code('/') === 200); i++) {
       if (!alive(serve) || i > 60) throw new Stop(`설계심이 뜨지 않음\n${tail(log)}`);
       await sleep(500);
     }
     // 껍데기만 뜨고 앱 화면이 비어 있는 것을 "떴음" 이라고 하지 않는다.
-    for (const lane of app.config.apps ?? []) if (lane.externalUrl?.startsWith('/')) {
-      const got = await code(lane.externalUrl);
-      if (got !== 200) throw new Stop(`'${lane.label}' 화면이 답하지 않음 (${lane.externalUrl} → ${got})`);
+    for (const lane of app.config.apps ?? []) {
+      const at = laneUrl(lane), got = await code(at);
+      if (got !== 200) throw new Stop(`'${lane.label ?? lane.id}' 화면이 답하지 않음 (${at} → ${got})`);
     }
     Object.assign(me, { state: 'up', up_at: sec() }); save();
     console.log(`떴음 ${url}`);
@@ -234,6 +329,7 @@ async function keep(id, port, url) {
   } catch (e) { await leave(1, e.message); }
   await leaving;
 }
+const bakingLine = ({ baking: b }) => `화면 굽는 중 · ${b.label} (${b.sha7}) · ${span(sec() - b.since)} 지남`;
 /** 시작 기록의 show — 켠 사람이 알아야 하는 값(시험용 계정 등). 로그에는 안 남기고 화면에만 보인다. */
 const shown = (c) => (c.sidecars ?? []).flatMap((f) => readJson(f)?.show ?? []).map(({ label, value }) => `\n${label}: ${value}`).join('');
 /** 말풍선은 상시 설계심과 같은 채널 사본에 적는다. 기록마다 app_id 가 붙고 감시 장치가 그것으로 intake/<앱>/ 에 나눈다. 사본이 없는 컴퓨터에서는 올리지 않는다. */
@@ -260,7 +356,7 @@ async function on(id, number) {
     const other = alwaysOn();
     if (other) throw new Stop(`지금 ${other} 이 켜져 있어요 — 메모리가 모자랄 수 있어 멈췄어요. 먼저 끄세요: ds off`, 5);
     const door = pickDoor(number);
-    for (const step of loadAdapterManifest(app.dir, app.config).boot.steps) if (step.recipe) {
+    for (const step of app.steps) if (step.recipe) {
       const r = spawnSync('node', [path.join(ROOT, 'sim/core/boot/run.mjs'), '--recipe', path.join(app.dir, step.recipe), '--check-only'], { encoding: 'utf8' });
       if (r.status !== 0) throw new Stop(`못 켜요 · ${(r.stderr || r.stdout).trim().replace(/^✗ /, '')}`, r.status ?? 1);
       console.log(r.stdout.trim().split('\n').at(-1));
@@ -273,9 +369,11 @@ async function on(id, number) {
     child = spawn(process.execPath, [SELF, '--keep', id, String(door.port), door.url], { detached: true, stdio: ['ignore', fd, fd], env, cwd: ROOT });
     fs.closeSync(fd); child.unref();
   }
+  let told = '';
   while (sec() - t0 < WAIT) {
     await sleep(500);
     c = readJson(NOW);
+    if (c?.app === id && c.baking) { const now = `${c.baking.lane} ${Math.floor((sec() - c.baking.since) / 60)}`; if (now !== told) console.log(bakingLine(c)); told = now; }
     if (c?.app === id && c.state === 'up') {
       console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${shown(c)}`);
       return;
@@ -286,7 +384,7 @@ async function on(id, number) {
 }
 
 async function off(id) {
-  findApp(id);
+  known(id); // 켠 뒤에 설정이 틀려져도 끌 수는 있어야 한다
   const c = await current();
   if (c?.app !== id) { console.log(`이미 꺼져 있음${c ? ` · 지금 켜져 있는 것은 ${c.title} (끄기: ds ${c.app} off)` : ''}`); return; }
   try { process.kill(c.pid, 'SIGTERM'); } catch { /* 그 사이 끝남 */ }
@@ -301,7 +399,7 @@ async function off(id) {
 
 async function status(id) {
   const c = await current();
-  if (id) findApp(id);
+  if (id) known(id);
   if (!c || (id && c.app !== id)) {
     const last = id && readJson(path.join(UP, id, 'last.json'));
     console.log(`꺼짐${last ? ` · ${clock(last.at)}부터 · ${last.why.split('\n')[0]}` : ''}`);
@@ -309,7 +407,7 @@ async function status(id) {
     console.log(id ? `켜려면 ds ${id} on` : `켤 수 있는 앱: ${startable().map((a) => `ds ${a} on`).join(' · ')}`);
     return;
   }
-  if (c.state !== 'up') { console.log(`${c.title} 켜는 중 · ${span(sec() - c.since)} 지남\n${tail(path.join(UP, c.app, 'up.log'), 1)}`); return; }
+  if (c.state !== 'up') { console.log(`${c.title} 켜는 중 · ${span(sec() - c.since)} 지남\n${c.baking ? bakingLine(c) : tail(path.join(UP, c.app, 'up.log'), 1)}`); return; }
   const used = lastUse(c), left = Math.max(0, used + IDLE - sec());
   // 껍데기만 보지 않고 앱 서버의 건강 확인 주소도 본다 — 서버는 떠 있는데 DB 가 죽은 것을 "켜짐" 이라고 하지 않는다.
   const checks = [{ url: `http://127.0.0.1:${c.port}/`, method: 'GET', want: 200 }, ...(c.health ?? [])];
@@ -320,6 +418,7 @@ async function status(id) {
 
 async function main(argv) {
   if (argv[0] === '--keep') return keep(argv[1], Number(argv[2]), argv[3]);
+  if (argv[0] === '--bake') return bake(argv[1], argv[2]);
   const [a, b, c] = argv;
   if (a === 'status' && !b) return status(null);
   if (!a || !['on', 'off', 'status'].includes(b) || (c && (b !== 'on' || !/^\d{2,5}$/.test(c)))) throw new Stop('사용법: ds <앱> on | off | status', 2);

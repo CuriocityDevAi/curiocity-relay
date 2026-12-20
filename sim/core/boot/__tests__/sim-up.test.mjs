@@ -6,9 +6,9 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { doorClosed, doorOf, fullName, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
+import { doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
@@ -38,6 +38,41 @@ async function place({ apps = ['app-a'], screen = 200, sick = path.join(tmp, 'no
   const h = { env, run, port, dir, now: () => JSON.parse(fs.readFileSync(path.join(env.SIM_UP_HOME, 'current.json'), 'utf8')) };
   homes.push(h);
   return h;
+}
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const edit = (f, change) => { const v = JSON.parse(fs.readFileSync(f, 'utf8')); change(v); fs.writeFileSync(f, JSON.stringify(v)); };
+/** app-a 의 첫 칸을 미리 구워야 하는 화면으로 바꾼다. 앱 저장소 · 구운 자리 · HOME 까지 전부 임시. cmd 는 굽는 동안 더 할 일. */
+async function bakery({ cmd = 'true', ...more } = {}) {
+  const h = await place(more), home = path.dirname(h.dir), src = path.join(home, 'src'), mirror = path.join(home, 'mirror'), count = path.join(home, 'count'), tmpdir = path.join(home, 't');
+  const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  fs.mkdirSync(src); fs.mkdirSync(tmpdir); fs.writeFileSync(count, '');
+  Object.assign(h.env, { HOME: home, TMPDIR: tmpdir });
+  git(src, 'init', '-q', '-b', 'main');
+  const commit = (text) => { fs.writeFileSync(path.join(src, 'index.html'), `<html><head></head>${text}</html>`); git(src, 'add', '.'); git(src, 'commit', '-qm', text); return git(src, 'rev-parse', 'HEAD').slice(0, 7); };
+  const sha = commit('first');
+  git(home, 'clone', '-q', src, mirror);
+  const file = path.join(h.dir, 'app-a/sim.config.json');
+  edit(file, (c) => {
+    delete c.apps[0].externalUrl; c.apps[0].dist_env = 'SIM_T_DIST';
+    c.build_sources = { one: { repo: src, local_mirror: '~/mirror', ref: 'origin/main', worktree: '~/shared-wt', dist_cache: '~/shared', build_cmd: `echo $$ >> ${count} && mkdir -p out/bundles && cp index.html out/ && ${cmd}`, output: 'out', dist_env: 'SIM_T_DIST', sha_env: 'SIM_T_SHA' } };
+  });
+  edit(path.join(h.dir, 'app-a/manifest.json'), (m) => { m.backends[0].proxy_prefixes = ['/two', '/three']; }); // 첫 칸은 앱 서버가 아니라 구운 것이 답한다
+  const store = path.join(h.env.SIM_UP_HOME, '.baked/app-a/one'), ls = (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []);
+  const pids = () => fs.readFileSync(count, 'utf8').trim().split('\n').filter(Boolean).map(Number);
+  return Object.assign(h, {
+    home, sha, commit, store, pids, file, baked: () => ls(store), page: () => fetch(`http://127.0.0.1:${h.port}/one/index.html`).then((r) => r.text()),
+    baking: () => until(() => pids().length > 0),
+    /** 굽느라 생긴 것이 하나도 안 남았는지: 작업 폴더 · 고정한 이름 · 임시 폴더 · 반만 구운 것 · 굽던 명령 · 시작 기록 */
+    async clean() {
+      assert.equal(git(mirror, 'worktree', 'list').split('\n').length, 1, '작업 폴더');
+      assert.equal(git(mirror, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/sim-up-*'), '', '고정한 이름');
+      assert.deepEqual(ls(tmpdir).filter((f) => f.startsWith('sim-')), [], '임시 폴더');
+      assert.deepEqual(ls(store).filter((f) => f.endsWith('.tmp')), [], '반만 구운 것');
+      assert.ok(await until(() => !pids().some(alive), 5000), '굽던 명령');
+      assert.equal(fs.existsSync(path.join(h.env.SIM_UP_HOME, 'current.json')), false, '시작 기록');
+    },
+  });
 }
 
 // 저마다 제 자리 · 제 포트라 같이 돌린다.
@@ -169,5 +204,104 @@ test('켤 수 있는 앱: 띄우는 법을 적은 어댑터만 · 모르는 이�
   const h = await place();
   for (const bad of ['nope', '../apps', 'A B']) { const r = await h.run(bad, 'on'); assert.equal(r.code, 2, bad); assert.match(r.out, /켤 수 있는 앱: app-a/); }
   assert.equal((await h.run('app-a', 'fly')).code, 2);
+});
+
+test('미리 굽는 화면: 구워서 켠다 → 같은 커밋이면 다시 안 굽는다 → 새 커밋이면 굽고 옛것을 지운다 · 남는 것 0', { timeout: 120_000 }, async () => {
+  const h = await bakery({ cmd: 'sleep 2' }), side = path.join(h.home, '.hub-runner/sim-build', `p${h.port}-fork.json`);
+  const on = await h.run('app-a', 'on');
+  assert.equal(on.code, 0, on.out); assert.match(on.out, new RegExp(`화면 굽는 중 · one \\(${h.sha}\\) · \\d초 지남[\\s\\S]*떴음`));
+  assert.match(await h.page(), /first/);
+  assert.equal(JSON.parse(fs.readFileSync(side, 'utf8')).lanes.one.sha7, h.sha);
+  const { procs } = h.now();
+  const off = await h.run('app-a', 'off');
+  assert.equal(off.code, 0, off.out); assert.match(off.out, /남은 프로세스 0 · 남은 포트 0/);
+  assert.ok(!procs.some((p) => alive(p.pid))); assert.equal(fs.existsSync(side), false);
+  await h.clean(); assert.deepEqual(h.baked(), [h.sha]);
+
+  const again = await h.run('app-a', 'on');
+  assert.equal(again.code, 0, again.out); assert.doesNotMatch(again.out, /굽는 중/); assert.equal(h.pids().length, 1);
+  const next = h.commit('second'); // 켜져 있는 동안 새 커밋 — 지금 화면은 그대로
+  assert.match((await h.run('app-a', 'on')).out, /이미 켜져 있음/); assert.match(await h.page(), /first/); assert.deepEqual(h.baked(), [h.sha]);
+  await h.run('app-a', 'off');
+  assert.equal((await h.run('app-a', 'on')).code, 0);
+  assert.match(await h.page(), /second/); assert.deepEqual(h.baked(), [next]); assert.equal(h.pids().length, 2);
+  await h.run('app-a', 'off'); await h.clean();
+});
+
+test('남이 같은 커밋으로 구워 둔 것은 그대로 쓰고 하나도 안 지운다', { timeout: 60_000 }, async () => {
+  const h = await bakery(), shared = path.join(h.home, 'shared/app-a/one');
+  for (const name of [h.sha, 'old0000']) { fs.mkdirSync(path.join(shared, name, 'bundles'), { recursive: true }); fs.writeFileSync(path.join(shared, name, 'index.html'), '<html><head></head>shared</html>'); }
+  const on = await h.run('app-a', 'on');
+  assert.equal(on.code, 0, on.out); assert.match(await h.page(), /shared/);
+  assert.equal(h.pids().length, 0); assert.deepEqual(fs.readdirSync(shared).sort(), [h.sha, 'old0000'].sort());
+  await h.run('app-a', 'off'); await h.clean();
+});
+
+test('굽는 도중: 두 번 켜도 한 번만 굽고 · 상태에 보이고 · 끄면 남는 것 0', { timeout: 60_000 }, async () => {
+  const h = await bakery({ cmd: '(sleep 60; true)' }), both = [h.run('app-a', 'on'), h.run('app-a', 'on')];
+  assert.ok(await h.baking());
+  assert.ok(await until(async () => /켜는 중[\s\S]*화면 굽는 중 · one/.test((await h.run('app-a', 'status')).out)));
+  const off = await h.run('app-a', 'off');
+  assert.equal(off.code, 0, off.out); assert.match(off.out, /남은 프로세스 0/);
+  for (const r of await Promise.all(both)) assert.equal(r.code, 1, r.out);
+  assert.equal(h.pids().length, 1); await h.clean(); assert.deepEqual(h.baked(), []);
+});
+
+test('굽다 실패하거나 굽는 프로세스가 강제로 끝나면 까닭과 기록 자리를 말하고 남김없이 치운다', { timeout: 90_000 }, async () => {
+  const bad = await bakery({ cmd: '(echo made-up-reason >&2; exit 3)' }), r = await bad.run('app-a', 'on');
+  assert.equal(r.code, 1); assert.match(r.out, /못 켰음 · 화면을 못 구웠어요 · 'one' 화면\(\w{7}\)[\s\S]*굽는 기록: \S+bake\.log/);
+  assert.match(fs.readFileSync(/굽는 기록: (\S+)/.exec(r.out)[1], 'utf8'), /made-up-reason/);
+  await bad.clean(); assert.deepEqual(bad.baked(), []);
+
+  const h = await bakery({ cmd: '(sleep 60; true)' }), on = h.run('app-a', 'on');
+  assert.ok(await h.baking()); assert.ok(await until(() => h.now().bake?.pid));
+  process.kill(h.now().bake.pid, 'SIGKILL'); // 메모리가 모자라면 시스템이 이렇게 끝낸다
+  assert.match((await on).out, /강제로 끝남 \(SIGKILL · 메모리/);
+  await h.clean(); assert.deepEqual(h.baked(), []);
+  const slow = await bakery({ cmd: '(sleep 60; true)', SIM_UP_BAKE_SEC: '2' });
+  assert.match((await slow.run('app-a', 'on')).out, /2초 안에 못 구웠어요/); await slow.clean();
+});
+
+test('굽는 도중 지키는 프로세스가 죽어도 다음 명령이 다 치운다', { timeout: 60_000 }, async () => {
+  const h = await bakery({ cmd: '(sleep 60; true)' }), on = h.run('app-a', 'on');
+  assert.ok(await h.baking()); assert.ok(await until(() => h.now().baking));
+  process.kill(h.now().pid, 'SIGKILL'); await on;
+  assert.match((await h.run('app-a', 'status')).out, /^꺼짐/);
+  await h.clean();
+});
+
+/** app-a(구운 칸)와 app-b 를 묶은 mix. 칸 이름은 겹치지 않게 app-b 쪽을 바꾼다. */
+async function mixed({ broken = false, ...more } = {}) {
+  const h = await bakery({ apps: ['app-a', 'app-b'], ...more }), b = path.join(h.dir, 'app-b');
+  edit(path.join(b, 'sim.config.json'), (c) => { c.apps = c.apps.slice(0, 1).map((a) => ({ ...a, id: 'four', label: '넷째', externalUrl: broken ? '/three-b' : '/four' })); });
+  edit(path.join(b, 'manifest.json'), (m) => { Object.assign(m.backends[0], { proxy_prefixes: ['/four', '/three-b'], port_env: 'SIM_T_B_PORT' }); if (broken) m.boot.steps[0].cmd = m.boot.steps[0].cmd.replace('server.mjs', 'bad.mjs'); });
+  if (broken) fs.writeFileSync(path.join(b, 'bad.mjs'), fs.readFileSync(path.join(b, 'server.mjs'), 'utf8').replace("startsWith('/three') ? 200", "startsWith('/three') ? 503"));
+  fs.mkdirSync(path.join(h.dir, 'mix'));
+  fs.writeFileSync(path.join(h.dir, 'mix/sim.config.json'), JSON.stringify({ id: 'mix', title: '묶음' }));
+  fs.writeFileSync(path.join(h.dir, 'mix/manifest.json'), JSON.stringify({ contract: 'sim-adapter/3', kind: 'composition', id: 'mix', title: '묶음', primary: 'app-a.web', compose: [{ adapter: 'app-a' }, { adapter: 'app-b' }], lanes: [], boot: { steps: [] }, flows: [], external_callbacks: [] }));
+  return h;
+}
+test('묶은 앱: 묶인 앱의 화면까지 구워 칸 넷이 다 200 · 혼자 켤 때와 구운 것을 같이 쓴다 · 설정이 틀려져도 끌 수 있다', { timeout: 120_000 }, async () => {
+  const h = await mixed(), on = await h.run('mix', 'on');
+  assert.equal(on.code, 0, on.out);
+  const { config } = await fetch(`http://127.0.0.1:${h.port}/sim-config.json`).then((r) => r.json());
+  assert.equal(config.apps.length, 4);
+  for (const a of config.apps) assert.equal((await fetch(new URL(laneUrl(a), `http://127.0.0.1:${h.port}`))).status, 200, a.id);
+  assert.match(await h.page(), /first/);
+  const { procs, ports } = h.now(), file = path.join(h.dir, 'mix/manifest.json');
+  assert.equal(ports.length, 3);
+  edit(file, (m) => { m.primary = 'nope'; });
+  const off = await h.run('mix', 'off');
+  assert.equal(off.code, 0, off.out); assert.ok(!procs.some((p) => alive(p.pid))); for (const p of ports) assert.ok(await gone(p));
+  const wrong = await h.run('mix', 'on');
+  assert.equal(wrong.code, 2); assert.match(wrong.out, /mix 의 설정이 틀렸어요 — 구성 mix: primary/);
+  assert.equal((await h.run('app-a', 'on')).code, 0); assert.equal(h.pids().length, 1);
+  await h.run('app-a', 'off'); await h.clean();
+});
+
+test('묶인 앱의 칸이 안 나와도 떴다고 하지 않는다', { timeout: 60_000 }, async () => {
+  const h = await mixed({ broken: true }), on = await h.run('mix', 'on');
+  assert.equal(on.code, 1); assert.match(on.out, /'넷째' 화면이 답하지 않음 \(\/three-b → 503\)/);
+  assert.ok(await gone(h.port)); await h.clean();
 });
 });
