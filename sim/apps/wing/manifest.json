@@ -45,13 +45,19 @@
       {
         "name": "commerce",
         "backend": "commerce",
-        "cmd": "bash ${repo}/sim/apps/wing/boot.sh --port ${port} --wing-port 8387 --ref ${ref:-origin/main}",
+        "recipe": "boot.json",
         "ready_signal": "READY ${port}",
         "ready_timeout_sec": 900,
         "ref_from": "commerce",
         "sidecars": [
           { "name": "wing-boot", "path": "${HOME}/.hub-runner/sim-boot/wing-p${port}.json", "mode": "0600", "lifetime": "teardown-with-boot" }
         ]
+      },
+      {
+        "name": "bank",
+        "cmd": "node ${repo}/sim/core/fakes/pay.mjs ${repo}/sim/apps/wing/fake-pay.json 8389",
+        "ready_signal": "READY 8389",
+        "ready_timeout_sec": 20
       },
       {
         "name": "storefront",
@@ -70,6 +76,7 @@
     "rewrite": [{ "from": "backend:commerce", "to": "page_origin", "types": ["application/javascript", "text/javascript"] }],
     "routes": [{ "prefix": "/sim-pay", "to": "http://127.0.0.1:8389" }]
   },
+  "fakes": [{ "name": "bank", "kind": "payment", "intercepts": ["api.xendit.co"], "config": "fake-pay.json" }],
   "clock": { "adapter": "none" },
   "build_sources": {
     "commerce": {
