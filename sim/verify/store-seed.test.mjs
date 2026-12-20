@@ -86,7 +86,7 @@ test('손님 · 포인트: POS 설계심의 시험 손님과 같은 값 · 포�
 // ── 가짜 은행: POS QR (R0-1219-BX 의 세 가지) ──
 const pay = readJson('one-shop/fake-pay.json');
 const posBill = pay.bills.find((b) => !b.bill.cookies).bill;
-const ORDER = (session, captured = 0) => ({ order: { id: 'o1', items: [{ title: 'Croissant', quantity: 1 }], payment_collections: [{ captured_amount: captured, payment_sessions: [session] }] } });
+const ORDER = (session, captured = 0) => ({ order: { id: 'o1', items: [{ title: 'Croissant', detail: { quantity: 1 } }], payment_collections: [{ captured_amount: captured, payment_sessions: [session] }] } });
 const SESSION = { provider_id: 'pp_xendit_qris_default', amount: 35200, currency_code: 'idr', data: { payment_request_id: 'pr_1', expires_at: '2099-01-01T00:00:00Z' } };
 
 function bank(orderAnswer) {
@@ -115,6 +115,10 @@ test('POS QR: 쿠키 없이 지금 주문 번호를 먼저 묻고(key_from), 돈
     assert.deepEqual(b.asked, ['/admin/draft-orders', '/admin/orders/o1']);
     assert.match(html, /Rp\s35\.200/);
     assert.match(html, /aria-label="POS · 돈 냈어요"/);
+    // 진짜 서버는 수량을 items.detail.quantity 로만 준다(items.quantity 를 고르면 빠져 '× NaN').
+    assert.match(html, /Croissant × 1/);
+    assert.ok(!html.includes('NaN'), 'NaN');
+    assert.match(posBill.url, /items\.detail\.quantity/);
   } finally { b.done(); }
 });
 

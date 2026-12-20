@@ -10,8 +10,8 @@
     },
     { "url": "/admin/draft-orders?limit=1&order=-created_at&fields=id", "headers": { "authorization": "Bearer made-up-admin" }, "answer": { "draft_orders": [{ "id": "order_1" }] } },
     {
-      "url": "/admin/orders/order_1?fields=id,items.title,items.quantity,payment_collections.captured_amount,*payment_collections.payment_sessions", "headers": { "authorization": "Bearer made-up-admin" },
-      "answer": { "order": { "id": "order_1", "items": [{ "title": "Croissant", "quantity": 2 }],
+      "url": "/admin/orders/order_1?fields=id,items.title,items.detail.quantity,payment_collections.captured_amount,*payment_collections.payment_sessions", "headers": { "authorization": "Bearer made-up-admin" },
+      "answer": { "order": { "id": "order_1", "items": [{ "title": "Croissant", "detail": { "quantity": 2 } }],
         "payment_collections": [{ "captured_amount": 0, "payment_sessions": [
           { "provider_id": "pp_cash_default", "amount": 1, "currency_code": "idr", "data": {} },
           { "provider_id": "pp_xendit_qris_default", "amount": 70400, "currency_code": "idr", "data": { "payment_request_id": "pr_pos", "expires_at": "2099-01-01T00:00:00Z" } }
