@@ -54,6 +54,12 @@
         ]
       },
       {
+        "name": "bank",
+        "cmd": "node ${repo}/sim/core/fakes/pay.mjs ${repo}/sim/apps/wing/fake-pay.json 8389",
+        "ready_signal": "READY 8389",
+        "ready_timeout_sec": 20
+      },
+      {
         "name": "storefront",
         "backend": "storefront",
         "cmd": "node ${repo}/sim/core/front/front.mjs ${repo}/sim/apps/wing ${port}",
@@ -70,6 +76,7 @@
     "rewrite": [{ "from": "backend:commerce", "to": "page_origin", "types": ["application/javascript", "text/javascript"] }],
     "routes": [{ "prefix": "/sim-pay", "to": "http://127.0.0.1:8389" }]
   },
+  "fakes": [{ "name": "bank", "kind": "payment", "intercepts": ["api.xendit.co"], "config": "fake-pay.json" }],
   "clock": { "adapter": "none" },
   "build_sources": {
     "commerce": {

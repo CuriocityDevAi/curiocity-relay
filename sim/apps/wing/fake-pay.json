@@ -1,0 +1,33 @@
+{
+  "$comment": "가짜 은행 칸 설정. 칸 설명 = specs/sim/manifest.schema.json 의 fake_pay · 실행 = sim/core/fakes/pay.mjs. 열쇠는 여기 적지 않고 시작 명령이 적는 시작 기록(values)에서 읽는다.",
+  "path": "/sim-pay",
+  "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_WING_COMMERCE_PORT:-8386}.json",
+  "bill": {
+    "cookies": ["_medusa_cart_id", "_wing_paid_cart"],
+    "url": "${backend_url}/store/carts/${key}",
+    "headers": { "x-publishable-api-key": "${publishable_key}" },
+    "at": {
+      "payment": "cart.payment_collection.payment_sessions",
+      "where": { "provider_id": "pp_xendit_qris_default" },
+      "id": "data.payment_request_id",
+      "amount": "amount",
+      "currency": "currency_code",
+      "expires_at": "data.expires_at",
+      "items": { "list": "cart.items", "title": "product_title", "quantity": "quantity" },
+      "ordered": "cart.completed_at"
+    }
+  },
+  "notify": {
+    "url": "${backend_url}${webhook.path}",
+    "sign": { "method": "header_token", "header": "${webhook.header}", "secret": "${webhook.token}" },
+    "bodies": {
+      "paid": { "event": "payment.capture", "data": { "payment_request_id": "${id}", "status": "SUCCEEDED", "request_amount": "${amount}" } },
+      "expired": { "event": "payment_request.expiry", "data": { "payment_request_id": "${id}", "status": "EXPIRED", "request_amount": "${amount}" } },
+      "wrong": { "event": "payment.capture", "data": { "payment_request_id": "${id}", "status": "SUCCEEDED", "request_amount": "${amount}" } }
+    },
+    "wrong_by": 1000,
+    "refused_status": 400,
+    "ignored": "ignored",
+    "expired_note": { "ko": "손님 화면의 QR 은 제 시간까지 남습니다", "id": "QR pelanggan tetap sampai waktunya habis" }
+  }
+}
