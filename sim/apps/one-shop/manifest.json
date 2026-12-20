@@ -21,6 +21,7 @@
       "auth": {
         "header": "Authorization",
         "prefixes": ["/admin"],
+        "value": { "from": "sidecar", "file": "bootstrap", "path": "token", "format": "Bearer ${value}" },
         "token_file_template": "${HOME}/.hub-runner/sim-boot/wing-p${port}.json"
       }
     }
@@ -39,5 +40,6 @@
       }
     ]
   },
+  "flows": [],
   "external_callbacks": [{ "name": "xendit-payment", "path": "/hooks/payment/xendit", "source": "가짜 은행 칸 (진짜 결제사 호출 0)" }]
 }
