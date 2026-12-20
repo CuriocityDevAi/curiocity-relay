@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { doorClosed, doorOf, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
+import { doorClosed, doorOf, fullName, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
@@ -128,6 +128,19 @@ test('마지막 사용: 저절로 되풀이되는 요청은 안 센다', () => {
   assert.equal(lastUseIn([line(100, '/pay')], seen), 0);
   assert.equal(lastUseIn([line(105, '/cart', 'POST'), line(110, '/pay')], seen), 1e9 + 105);
   assert.equal(lastUseIn([line(400, '/pay')], seen), 1e9 + 400);
+});
+
+test('짧은 이름(설정의 short)으로도 켜는 앱을 찾는다 · 폴더 이름이 먼저 · 진짜 앱들의 이름은 서로 안 겹친다', async () => {
+  const h = await place({ apps: ['app-a', 'app-b'] });
+  const file = path.join(h.dir, 'app-b/sim.config.json'), short = (v) => fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), short: v }));
+  short('b');
+  assert.match((await h.run('b', 'status')).out, /ds app-b on/);
+  short('app-a');
+  assert.equal(fullName('app-a', h.dir), 'app-a'); assert.equal(fullName('nope', h.dir), 'nope');
+  const apps = path.join(ROOT, 'sim/apps'), ids = fs.readdirSync(apps);
+  const shorts = ids.map((id) => { try { return JSON.parse(fs.readFileSync(path.join(apps, id, 'sim.config.json'), 'utf8')).short; } catch { return null; } }).filter(Boolean);
+  const words = ['app', 'watch', 'sync', 'status', 'on', 'off']; // ds 가 이미 쓰는 말
+  assert.equal(new Set([...ids, ...shorts, ...words]).size, ids.length + shorts.length + words.length);
 });
 
 test('켤 수 있는 앱: 띄우는 법을 적은 어댑터만 · 모르는 이름과 이상한 이름은 멈춘다', async () => {

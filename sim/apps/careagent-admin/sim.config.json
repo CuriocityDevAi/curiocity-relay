@@ -1,0 +1,21 @@
+{
+  "id": "careagent-admin",
+  "short": "care",
+  "title": "상담봇 관리자 화면",
+  "brand_title": "설계심 · 상담봇 관리자",
+  "apps": [
+    {
+      "id": "admin-web",
+      "label": "상담봇 관리자",
+      "externalUrl": "/who",
+      "size": { "w": 390, "h": 844 },
+      "frameDefault": { "w": 390, "h": 760 },
+      "presets": [
+        { "name": "폰", "w": 390, "h": 844 },
+        { "name": "작은 폰", "w": 360, "h": 740 },
+        { "name": "컴퓨터", "w": 1280, "h": 800 }
+      ]
+    }
+  ],
+  "intercept": []
+}

@@ -147,6 +147,21 @@ test('커밋을 꺼내 굽고, 같은 커밋 · 같은 값이면 once 단계를 
   assert.equal((await s.call(['--ref', 'no-such'])).code, 6);
 });
 
+test('커밋 후보가 여럿이면 앞에서부터, 있고 needs 가 든 첫 커밋을 쓴다 · 바깥에서 고른 커밋이 이긴다', async (t) => {
+  const s = await setup(t), repo = path.join(s.home, 'repo'), git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }).trim();
+  const commit = (file) => { fs.writeFileSync(path.join(repo, file), 'x'); git('add', '.'); git('commit', '-qm', file); return git('rev-parse', '--short=7', 'HEAD'); };
+  fs.mkdirSync(repo); git('init', '-q', '-b', 'main'); const old = commit('f'); git('switch', '-qc', 'side'); const side = commit('screen'); git('switch', '-q', 'main');
+  const used = async (args, extra) => { const p = s.start(args, extra); await s.ready(p); p.kill('SIGTERM'); await p.done; return /^READY \d+ (\w+)/m.exec(p.out)[1]; };
+  const source = { repo: '~/repo', ref: ['no-such', 'main', 'side'], needs: 'screen' };
+  s.write({ ...s.recipe, source });
+  assert.equal(await used(), side);
+  const none = await s.call([], { SIM_BOOT_REF: old }); // 고른 커밋에 없으면 몰래 다른 커밋을 쓰지 않는다
+  assert.equal(none.code, 6); assert.match(none.out, /screen 가 들어 있어야 함/);
+  const now = commit('screen');
+  assert.equal(await used(), now);
+  assert.equal(await used([], { SIM_BOOT_REF: 'side' }), side);
+});
+
 test('자료 넣기는 이 컴퓨터의 서버에만 · 서버와 자료가 어긋나면 멈춘다', async (t) => {
   const url = 'http://127.0.0.1:${port.web}', data = (http) => ({ steps: [serve, { name: 'data', http }] });
   const [far, off] = await Promise.all([setup(t, data([{ url: 'https://example.com/' }])), setup(t, data([{ url, list: { name: 'have', at: 'items', on: 'code' } }, { url, each: { file: 'rows.json', join: 'have' } }]))]);

@@ -111,13 +111,15 @@ const APP_CONFIGS = fs.readdirSync(APPS_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory() && fs.existsSync(new URL(d.name + '/sim.config.json', APPS_DIR)))
   .map((d) => JSON.parse(fs.readFileSync(new URL(d.name + '/sim.config.json', APPS_DIR), 'utf8')));
 const THIRD = { id: 'lane-c', label: '셋째 레인' };
+// 레인이 하나뿐인 앱도 있다 — 모자란 만큼 이름 없는 레인으로 채워 셋을 만든다.
+const two = (apps) => [...apps.map(({ id, label }) => ({ id, label })), ...BASE_CONFIG.apps].slice(0, 2);
 const LAYOUTS = [
   { name: '이름 없는 레인 3개', apps: [...BASE_CONFIG.apps, THIRD] },
-  ...APP_CONFIGS.map((cfg) => ({ name: cfg.id + ' 설정 레인 2개 + 셋째 레인', apps: [...cfg.apps.slice(0, 2).map(({ id, label }) => ({ id, label })), THIRD] })),
+  ...APP_CONFIGS.map((cfg) => ({ name: cfg.id + ' 설정 레인 + 셋째 레인', apps: [...two(cfg.apps), THIRD] })),
 ];
-it('앱 설정이 2개 이상 있다 (견본 앱 + 실제 앱) · 모두 레인 2개 이상', () => {
+it('앱 설정이 2개 이상 있다 (견본 앱 + 실제 앱) · 모두 레인 1개 이상', () => {
   assert.ok(APP_CONFIGS.length >= 2, String(APP_CONFIGS.length));
-  for (const cfg of APP_CONFIGS) assert.ok(cfg.apps.length >= 2, cfg.id);
+  for (const cfg of APP_CONFIGS) assert.ok(cfg.apps.length >= 1, cfg.id);
 });
 for (const layout of LAYOUTS) {
   const lanes = layout.apps;

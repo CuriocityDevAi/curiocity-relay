@@ -1,0 +1,38 @@
+flow_id: careagent-admin-menu
+title: "메뉴로 화면 오가기"
+apps:
+  - careagent-admin
+version: "1"
+scope: "첫 화면 → 비용 → 흐름 그림"
+
+lanes:
+  admin-web:
+    label_ko: "상담봇 관리자"
+    states:
+      WHO:  "누가 답하나"
+      COST: "비용"
+      FLOW: "흐름 그림"
+
+steps:
+  - id: WHO
+    kind: state
+    lane: admin-web
+    is_initial: true
+    when: "첫 화면"
+    next:
+      - to: COST
+        on_event: OPEN_COST
+  - id: COST
+    kind: state
+    lane: admin-web
+    when: "메뉴에서 비용을 고른다"
+    emit: OPEN_COST
+    next:
+      - to: FLOW
+        on_event: OPEN_FLOW
+  - id: FLOW
+    kind: state
+    lane: admin-web
+    when: "메뉴에서 흐름 그림을 고른다"
+    emit: OPEN_FLOW
+    is_terminal: true

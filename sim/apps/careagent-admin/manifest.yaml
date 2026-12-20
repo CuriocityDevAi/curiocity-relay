@@ -1,0 +1,21 @@
+# 헌장 검사(sim-schema-check · 앱 겹침 검사)가 읽는 옛 모양의 거울이다. 실제로 띄울 때는 manifest.json(v3)만 쓴다.
+id: careagent-admin
+title: "상담봇 관리자 화면 (설계심 어댑터)"
+version: "1"
+lanes:
+  - id: admin-web
+    kind: web
+    label: "상담봇 관리자"
+boot:
+  # 띄우는 법은 boot.json(레시피) · manifest.json 의 boot.steps[].recipe 가 가리킨다
+  ready_signal: "READY ${port}"
+teardown:
+  on: ["SIGINT", "SIGTERM", "EXIT"]
+seed:
+  cmd: "true"
+clock:
+  adapter: none
+flows:
+  - path: "flow/menu.yaml"
+    scope: "메뉴로 화면을 오간다"
+external_callbacks: []

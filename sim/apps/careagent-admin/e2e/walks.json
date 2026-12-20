@@ -1,0 +1,40 @@
+{
+  "$comment": "상담봇 관리자 화면 걷기 (M2-1219-AL · 폰 폭 390). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/careagent-admin --url http://127.0.0.1:<포트>/ . 이 화면에는 testid 가 없어 보이는 이름으로 찾는다.",
+  "lane": "admin-web",
+  "walks": [
+    {
+      "id": "menu", "title": "메뉴 9개가 보이고 화면 둘을 오간다",
+      "steps": [
+        { "see": { "role": "heading", "name": "누가 답하나" } },
+        { "shot": "first" },
+        { "click": { "role": "button", "name": "답하는 방식" } },
+        { "see": { "role": "link" }, "count": 2 },
+        { "click": { "role": "button", "name": "지식" } },
+        { "see": { "role": "link" }, "count": 1 },
+        { "click": { "role": "button", "name": "사람이 할 일" } },
+        { "see": { "role": "link" }, "count": 2 },
+        { "click": { "role": "button", "name": "봇 운영" } },
+        { "see": { "role": "link" }, "count": 4 },
+        { "shot": "menu" },
+        { "click": { "role": "link", "name": "비용" } },
+        { "see": { "role": "heading", "name": "한눈에" } },
+        { "shot": "cost" },
+        { "click": { "role": "button", "name": "답하는 방식" } },
+        { "click": { "role": "link", "name": "흐름 그림" } },
+        { "see": { "role": "heading", "name": "흐름 그림" } },
+        { "shot": "flow" }
+      ]
+    },
+    {
+      "id": "reload", "title": "안쪽 화면 주소로 바로 열어도 그 화면이 나온다",
+      "steps": [
+        { "go": "/cost/detail" },
+        { "see": { "role": "heading", "name": "자세히" } },
+        { "see": { "text": "비싼 대화와 헛돈" } },
+        { "shot": "cost-detail" },
+        { "go": "/flow" },
+        { "see": { "role": "heading", "name": "흐름 그림" } }
+      ]
+    }
+  ]
+}
