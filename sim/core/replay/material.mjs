@@ -35,6 +35,17 @@ export function scrubJson(v, key = '') {
   if (PRIVATE_KEY.test(key) && (typeof v === 'string' || typeof v === 'number')) return hideDigits(v).replace(/[^•\s]+@\S+/g, HIDDEN.repeat(3));
   return typeof v === 'string' ? hidePhones(v) : v;
 }
+/**
+ * 기록에 남길 요청 본문. 칸 이름이 있는 JSON 만 내용을 남긴다(scrubJson 이 이름을 보고 가린다).
+ * 폼 · 글 · 깨진 JSON 은 어느 글자가 비밀인지 알 수 없다 → 종류와 길이만 (M0-1219-AX).
+ */
+export function bodyForLog(body, contentType) {
+  if (body == null) return null;
+  const type = /^[\w.+-]+\/[\w.+-]+/.exec(String(contentType ?? '').trim())?.[0].toLowerCase() ?? null; // 뒤의 boundary 등은 뺀다
+  const json = !type || /[/+]json$/.test(type); // 종류를 안 적은 객체는 프록시가 JSON 으로 보낸다
+  if (json && typeof body === 'object' && !Buffer.isBuffer(body)) return scrubJson(body);
+  return { type: type ?? 'unknown', bytes: Buffer.byteLength(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)) };
+}
 
 // 설정(private_inputs.slots)에 없어도 이름 · 값만 보고 붙이는 칸 종류 — 위에서부터 먼저 맞는 것.
 const AUTO = [

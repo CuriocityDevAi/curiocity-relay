@@ -1,7 +1,7 @@
 // M3-1213-C — 입력값은 남기고 번호만 가리는지 · 재료가 빠지면 이유를 말하는지.  실행: node --test sim/core/replay/__tests__/material.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataFingerprint, filesFingerprint, hasPhone, hideLongNumbers, hidePhones, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../material.mjs';
+import { bodyForLog, dataFingerprint, filesFingerprint, hasPhone, hideLongNumbers, hidePhones, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../material.mjs';
 import { buildCheckedScript, walkPathId } from '../../../../scripts/sim-trace-to-playwright.mjs';
 
 const RULES = { digit_key: '^(?:pad-)?key-(\\d+)$', delete_key: '^del$', keep_under: ['money'], keep_inputs: { fields: ['qty', 'float'], labels: ['Counted amount'] }, slots: [{ kind: 'phone', under: ['guest-pad'], fields: ['tel-box'], labels: ['Find guest...'], lookup_labels: ['Find guest...'] }, { kind: 'pin', under: ['plain-pad'] }] };
@@ -60,6 +60,19 @@ test('비밀번호는 글자까지 다 가린다 · 다리가 가려 보낸 칸�
   const [s] = scrubSteps([{ n: 1, app: 'a', kind: 'input', selector: 'form > input', label: 'Kata sandi', value: '•••' }]);
   assert.equal(s.private, 'pin');
   assert.equal(s.value, '•••');
+});
+
+test('요청 본문: 칸 이름이 있는 JSON 만 내용을 남기고 나머지는 종류와 길이만', () => {
+  assert.deepEqual(bodyForLog({ a: 1, password: 'x' }, 'application/json; charset=utf-8'), { a: 1, password: '•••' });
+  assert.deepEqual(bodyForLog({ a: 1 }, undefined), { a: 1 });
+  assert.equal(bodyForLog(null, 'text/plain'), null);
+  for (const [body, type, want] of [
+    ['password=가', 'application/x-www-form-urlencoded', { type: 'application/x-www-form-urlencoded', bytes: 12 }],
+    ['--b', 'Multipart/Form-Data; boundary=b', { type: 'multipart/form-data', bytes: 3 }],
+    [['a', 'b'], 'text/plain;charset=UTF-8', { type: 'text/plain', bytes: 9 }], // 서버 액션: 이름 없는 값의 목록
+    ['{"password":"x', 'application/json', { type: 'application/json', bytes: 14 }],
+    ['x', undefined, { type: 'unknown', bytes: 1 }],
+  ]) assert.deepEqual(bodyForLog(body, type), want);
 });
 
 test('정답지: 경로 지문에서 누른 숫자를 지우고 · 보이기만 하면 되는 칸의 글자는 남기지 않는다', () => {
