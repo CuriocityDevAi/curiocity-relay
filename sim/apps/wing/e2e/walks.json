@@ -1,0 +1,103 @@
+{
+  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ 와 같은 순서다. 번호와 이름은 지어낸 값.",
+  "timezone": "Asia/Jakarta",
+  "lane": "wing-shop",
+  "vars": {
+    "see_products": "Lihat produk", "tea": "Es Teh", "cart": "Keranjang", "add": "+ Keranjang", "checkout": "Lanjut ke pembayaran", "pay": "Bayar dengan QRIS",
+    "done": "Terima kasih, pembayaran Anda terkonfirmasi", "soon": "Menunggu konfirmasi"
+  },
+  "parts": {
+    "tea-in-cart": [
+      { "see": "hero-store-link", "has": "${see_products}" },
+      { "shot": "home" },
+      { "click": "hero-store-link" },
+      { "see": "product-wrapper", "count": 6 },
+      { "shot": "products" },
+      { "click": { "testid": "product-wrapper", "text": "${tea}" } },
+      { "click": { "in": "product-options", "role": "button", "name": "Lemon" } },
+      { "see": "add-product-button", "text": "${add}" },
+      { "click": "add-product-button" },
+      { "see": "nav-cart-link", "text": "${cart} (1)" },
+      { "shot": "added" },
+      { "click": "nav-cart-link" },
+      { "see": "cart-total", "text": "Rp 18.000" },
+      { "shot": "cart" }
+    ],
+    "to-checkout": [
+      { "see": "checkout-button", "has": "${checkout}" },
+      { "click": "checkout-button" },
+      { "see": "pickup-form" }
+    ],
+    "pickup-pim3": [
+      { "fill": "wing-phone", "value": "081234567890" },
+      { "fill": "wing-name", "value": "Tamu Uji" },
+      { "check": { "role": "radio", "name": "PIM 3" } },
+      { "click": "date-${day:4}" },
+      { "click": "window-13:00-15:00" }
+    ],
+    "tax-10": [
+      { "see": "pickup-tax", "text": "Rp 1.800" },
+      { "see": "pickup-total", "text": "Rp 19.800" }
+    ],
+    "pay-by-bank": [
+      { "see": "pickup-submit", "text": "${pay}" },
+      { "click": "pickup-submit" },
+      { "see": "qris-code" },
+      { "see": "qris-amount", "text": "Rp 19.800" },
+      { "shot": "qr", "at": "qris-code" },
+      { "lane": "wing-bank", "see": "bank-amount", "text": "Rp 19.800" },
+      { "lane": "wing-bank", "shot": "bank" },
+      { "lane": "wing-bank", "click": "bank-paid" },
+      { "see": "qris-done", "has": "${done}" },
+      { "see": "done-total", "has": "Rp 19.800" },
+      { "see": "done-order-number", "has": "${soon}" },
+      { "shot": "done" },
+      { "lane": "wing-bank", "see": "bank-ordered" },
+      { "lane": "wing-bank", "shot": "bank-after" }
+    ]
+  },
+  "walks": [
+    {
+      "id": "1-indonesian", "title": "인니어 한 바퀴",
+      "steps": [{ "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+    },
+    {
+      "id": "2-english", "title": "영어 한 바퀴",
+      "vars": { "see_products": "See products", "tea": "Iced Tea", "cart": "Cart", "add": "Add to cart", "checkout": "Go to checkout", "pay": "Pay with QRIS", "done": "Thank you, your payment is confirmed", "soon": "To be confirmed" },
+      "steps": [{ "click": "language-en" }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+    },
+    {
+      "id": "3-store-tax", "title": "매장을 바꾸면 세금과 합계가 바뀐다",
+      "steps": [
+        { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" },
+        { "shot": "pim3", "at": "pickup-total" },
+        { "check": { "role": "radio", "name": "Plaza Senayan" } },
+        { "see": "pickup-tax", "text": "Rp 0" },
+        { "see": "pickup-total", "text": "Rp 18.000" },
+        { "see": { "in": "date-${day:4}", "role": "radio" }, "checked": true },
+        { "shot": "plaza-senayan", "at": "pickup-total" },
+        { "check": { "role": "radio", "name": "PIM 3" } },
+        { "use": "tax-10" }
+      ]
+    },
+    {
+      "id": "4-big-order", "title": "Rp 1.000.000 이상이면 QR 대신 안내",
+      "steps": [
+        { "go": "/id/products/custom-cake" },
+        { "click": { "in": "product-options", "role": "button", "name": "Large" } },
+        { "see": "product-price", "has": "Rp 1.000.000" },
+        { "click": "add-product-button" },
+        { "see": "nav-cart-link", "text": "${cart} (1)" },
+        { "click": "nav-cart-link" },
+        { "use": "to-checkout" }, { "use": "pickup-pim3" },
+        { "shot": "pickup", "at": "pickup-total" },
+        { "click": "pickup-submit" },
+        { "see": "store-check", "has": "Pesanan ini perlu dicek toko dulu" },
+        { "none": "qris-code" },
+        { "shot": "store-check", "at": "store-check" },
+        { "lane": "wing-bank", "see": "bank-empty" },
+        { "lane": "wing-bank", "shot": "bank" }
+      ]
+    }
+  ]
+}
