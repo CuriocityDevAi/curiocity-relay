@@ -2,7 +2,8 @@
 // 2초마다 같은 주소를 다시 읽어 달라진 칸(data-part)만 바꾼다. 누르던 단추와 초점은 그대로 남는다.
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const two = (ko, id) => `${ko}<small lang="id">${id}</small>`;
+// 줄바꿈이 있어야 설계심 타임라인이 한국어 이름만 적는다.
+const two = (ko, id) => `${ko}\n<small lang="id">${id}</small>`;
 const money = (amount, currency) => esc(new Intl.NumberFormat('id-ID', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount).replace(/\s/g, ' '));
 export const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -26,6 +27,7 @@ export function verdict({ kind, status, ignored }) {
     if (status === 400) return { good: true, ko: '서버가 거절함 (정상)', id: 'Ditolak server (benar)' };
     if (ok) return { good: false, ko: '서버가 받아 버림 (이상)', id: 'Diterima server (salah)' };
   }
+  if (ok && kind === 'expired') return { good: true, ko: '서버가 받음 · 손님 화면의 QR 은 제 시간까지 남습니다', id: 'Diterima server. QR pelanggan tetap sampai waktunya habis' };
   return ok ? { good: true, ko: '서버가 받음', id: 'Diterima server' } : { good: false, ko: '서버가 받지 않음', id: 'Tidak diterima server' };
 }
 

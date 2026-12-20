@@ -75,7 +75,8 @@ test('두 번 누르면 두 번 보냈다고 보인다 — 거의 동시에 눌�
 });
 
 test('[시간 지남] 은 만료 알림을 보낸다', async () => {
-  await press('expired');
+  const r = await press('expired');
+  assert.match(r.body, /시간 지났다는 알림 1번 보냄 · 서버가 받음 · 손님 화면의 QR 은 제 시간까지 남습니다/);
   assert.deepEqual(hooks.map((h) => [h.body.event, h.body.data.status]), [['payment_request.expiry', 'EXPIRED']]);
 });
 
@@ -157,7 +158,7 @@ test('색은 이름으로만 쓴다 · 모든 단추에 한국어와 인니어�
   const { body } = await open();
   const css = /<style>([\s\S]*?)<\/style>/.exec(body)[1].replace(/:root \{[^}]*\}/, '');
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgb|hsl/i);
-  const buttons = [...body.matchAll(/<button[^>]*>([^<]+)<small lang="id">([^<]+)<\/small>/g)];
+  const buttons = [...body.matchAll(/<button[^>]*>([^<]+)\n<small lang="id">([^<]+)<\/small>/g)];
   assert.equal(buttons.length, 3);
   for (const [, ko, id] of buttons) { assert.match(ko, /[가-힣]/); assert.doesNotMatch(id, /[가-힣]/); }
 });
