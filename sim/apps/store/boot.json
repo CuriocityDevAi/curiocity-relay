@@ -1,0 +1,145 @@
+{
+  "$comment": "가게 한 벌을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). DB 하나 · commerce-core 하나(8386)에 POS 와 Wing 이 같이 붙는다. sim/apps/wing/boot.json 을 바탕으로: 상품은 POS 설계심과 같은 4개(seed/products.json) · 사진은 POS 폴더의 것을 가리킴 · 매장 둘(seed/stores.json) · 코어의 Store 이름 = Soopsok Sweets · PIM 3 에 열린 계산대와 손님 화면 짝. 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다.",
+  "need_mb": 2500,
+  "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "front": { "port": 8385, "listen": false } },
+  "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
+  "secrets": ["admin_password"],
+  "vars": {
+    "backend": "http://127.0.0.1:${port.commerce}",
+    "shop": "http://localhost:${port.front}",
+    "core": "${src}/apps/commerce-core",
+    "wing": "${src}/apps/wing",
+    "medusa": "${core}/node_modules/@medusajs/cli/cli.js",
+    "admin_email": "store-sim@example.com",
+    "hook_token": "store-sim-webhook",
+    "photos": "/id/sim-photos",
+    "store_name": "Soopsok Sweets",
+    "short_name": "SOOPSOK",
+    "pk": "pk_sim_store_made_up_local_only_000000000000000000000000000000000"
+  },
+  "env": {
+    "quiet": { "NEXT_TELEMETRY_DISABLED": "1", "MEDUSA_DISABLE_TELEMETRY": "1", "HUSKY": "0" },
+    "commerce": {
+      "NODE_ENV": "production", "DATABASE_URL": "${pg.url}", "JWT_SECRET": "store-sim-local", "COOKIE_SECRET": "store-sim-local",
+      "STORE_CORS": "${shop},http://127.0.0.1:${port.front}", "ADMIN_CORS": "${backend}", "AUTH_CORS": "${backend}",
+      "XENDIT_API_KEY": "xnd_development_fake", "XENDIT_WEBHOOK_TOKEN": "${hook_token}"
+    },
+    "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs" },
+    "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
+    "wing": {
+      "NODE_ENV": "production", "WING_OPEN": "true", "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
+      "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
+    },
+    "wing-run": {
+      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_STORE_NAME": "${store_name}", "WING_DEFAULT_LOCALE": "id-ID",
+      "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000"
+    }
+  },
+  "steps": [
+    { "name": "install", "once": true, "cwd": "${src}", "env": ["quiet"], "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "wing...", "--filter", "commerce-core..."] },
+    { "name": "commerce-build", "once": true, "cwd": "${core}", "env": ["quiet"], "run": ["pnpm", "run", "build"] },
+    { "name": "db", "postgres": { "port": "db", "database": "store_sim" } },
+    { "name": "migrate", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "db:migrate"] },
+    { "name": "products", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "exec", "./src/scripts/seed-soopsok.ts"] },
+    { "name": "admin", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "user", "-e", "${admin_email}", "-p", "${admin_password}"] },
+    {
+      "name": "commerce", "cwd": "${core}/.medusa/server", "env": ["quiet", "commerce", "fake-pay"],
+      "serve": ["node", "${medusa}", "start", "-H", "127.0.0.1", "-p", "${port.commerce}"],
+      "ready": { "url": "${backend}/health", "timeout_sec": 120 }
+    },
+    {
+      "$comment": "Wing 견본 상품 6개를 뺀다. 매장 · 픽업 수량을 넣기(stores) 전에 빼야 없는 상품의 수량이 안 남는다.",
+      "name": "old-products",
+      "http": [
+        { "method": "POST", "url": "${backend}/auth/user/emailpass", "body": { "email": "${admin_email}", "password": "${admin_password}" }, "save": { "token": "token" } },
+        { "url": "${backend}/admin/products?limit=100&fields=id,handle&handle[]=chocolate-cake-whole&handle[]=chocolate-cake-slice&handle[]=cheese-bread&handle[]=coffee-latte&handle[]=iced-tea&handle[]=custom-cake", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "old", "at": "products", "on": "handle" } },
+        { "method": "DELETE", "url": "${backend}/admin/products/${row.id}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/replaced.json", "join": "old" } }
+      ]
+    },
+    { "name": "stores", "env": ["stores"], "run": ["node", "${wing}/e2e/setup-backend.mjs"], "capture": { "new_pk": "^(pk_[A-Za-z0-9]+)$" } },
+    {
+      "$comment": "공개 키는 Wing 을 구울 때 박힌다. DB 마다 달라지면 매번 다시 구워야 하므로 늘 같은 지어낸 값으로 맞춘다.",
+      "name": "same-key", "run": ["${pg.bin}/psql", "${pg.url}", "-v", "ON_ERROR_STOP=1", "-qc", "UPDATE api_key SET token='${pk}' WHERE token='${new_pk}'"]
+    },
+    {
+      "$comment": "매장은 seed/stores.json 의 둘만. seed-soopsok.ts 가 만드는 첫 매장을 지운다 — 남겨 두면 POS 가 그 매장에 계산대를 열고 Wing 에 매장이 셋 보인다(계획서 1절 '깨진다' 2).",
+      "name": "one-store",
+      "http": [
+        { "url": "${backend}/admin/stock-locations?name=Soopsok%20Main&fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "extra_store": "stock_locations.0.id" } },
+        { "method": "DELETE", "url": "${backend}/admin/stock-locations/${extra_store}", "headers": { "authorization": "Bearer ${token}" } },
+        { "url": "${backend}/admin/stock-locations?limit=100&fields=id,name", "headers": { "authorization": "Bearer ${token}" }, "expect": { "file": "seed/stores.json", "at": "stock_locations", "on": "name", "same": { "name": "name" } } }
+      ]
+    },
+    {
+      "$comment": "가게 이름의 정본 = 코어의 Store 이름(계획서 1절). 좁은 자리용 짧은 이름도 같은 Store 에. Wing 화면은 아직 환경 변수를 읽으므로 wing-run 의 WING_STORE_NAME 에도 같은 값을 준다(일감 11b 전까지).",
+      "name": "store-name",
+      "http": [
+        { "url": "${backend}/admin/stores?fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "store_id": "stores.0.id" } },
+        { "method": "POST", "url": "${backend}/admin/stores/${store_id}", "headers": { "authorization": "Bearer ${token}" }, "body": { "name": "${store_name}", "metadata": { "short_name": "${short_name}" } } }
+      ]
+    },
+    {
+      "$comment": "POS 설계심과 같은 상품 · 같은 사진(seed/products.json). 사진은 wing-copy 가 Wing 의 공개 폴더에 놓는 POS 폴더의 파일이다 — 다섯 칸이 한 주소라 POS 도 같은 길로 읽는다.",
+      "name": "pos-products",
+      "http": [
+        { "url": "${backend}/admin/sales-channels?limit=1", "headers": { "authorization": "Bearer ${token}" }, "save": { "channel": "sales_channels.0.id" } },
+        { "url": "${backend}/admin/shipping-profiles?limit=1", "headers": { "authorization": "Bearer ${token}" }, "save": { "shipping": "shipping_profiles.0.id" } },
+        {
+          "method": "POST", "url": "${backend}/admin/products", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json" },
+          "body": {
+            "title": "${row.title}", "handle": "${row.handle}", "status": "published", "thumbnail": "${photos}/${row.photo}", "images": [{ "url": "${photos}/${row.photo}" }],
+            "sales_channels": [{ "id": "${channel}" }], "shipping_profile_id": "${shipping}", "options": [{ "title": "Size", "values": ["${row.size}"] }],
+            "variants": [{ "title": "${row.size}", "sku": "${row.sku}", "options": { "Size": "${row.size}" }, "manage_inventory": false, "prices": [{ "currency_code": "idr", "amount": "${row.price}" }] }]
+          }
+        },
+        { "url": "${backend}/admin/products?limit=100&fields=id,handle", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "pos", "at": "products", "on": "handle" } },
+        { "url": "${backend}/admin/stock-locations?name=PIM%203&fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "store_a": "stock_locations.0.id" } },
+        { "url": "${backend}/admin/stock-locations?name=Plaza%20Senayan&fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "store_b": "stock_locations.0.id" } },
+        { "method": "POST", "url": "${backend}/admin/pickup/${store_a}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json", "join": "pos" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
+        { "method": "POST", "url": "${backend}/admin/pickup/${store_b}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json", "join": "pos" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
+        { "url": "${backend}/store/products?limit=100&fields=handle,title,thumbnail", "headers": { "x-publishable-api-key": "${pk}" }, "expect": { "file": "seed/products.json", "at": "products", "on": "handle", "same": { "title": "title" } } }
+      ]
+    },
+    {
+      "$comment": "POS 가 처음부터 팔 수 있게: PIM 3 에 열린 계산대 하나 · 손님 화면 짝. 값은 시작 기록에 적어 POS · 손님 화면 칸이 읽는다(meros-pos-cd 의 bootstrap 규칙).",
+      "name": "register",
+      "http": [
+        { "url": "${backend}/admin/regions?currency_code=idr&fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "region": "regions.0.id" } },
+        { "method": "POST", "url": "${backend}/admin/register-sessions", "headers": { "authorization": "Bearer ${token}" }, "body": { "stock_location_id": "${store_a}", "sales_channel_id": "${channel}", "opening_float": 0, "opener_nickname": "sim" }, "save": { "register": "register_session.id" } },
+        { "method": "POST", "url": "${backend}/admin/pos/loyalty/sessions", "headers": { "authorization": "Bearer ${token}" }, "body": { "register_session_id": "${register}" }, "save": { "pair_code": "pair_code" } },
+        { "method": "POST", "url": "${backend}/customer-display/pair", "body": { "code": "${pair_code}" }, "save": { "device_token": "device_token" } }
+      ]
+    },
+    { "name": "wing-build", "once": true, "cwd": "${wing}", "env": ["quiet", "wing"], "run": ["node", "node_modules/next/dist/bin/next", "build"] },
+    {
+      "$comment": "떠 있는 동안 쓰는 저장분(옛 상품 번호)이 다음 DB 로 새지 않게 복사본에서 띄운다. 상품 사진은 POS 폴더의 것을 복사본에만 놓는다(저장소에 새 사진 0).",
+      "name": "wing-copy",
+      "copy": [
+        { "from": "${wing}/.next/standalone", "to": "${run}/wing", "skip": ["apps/wing/.next/cache"] },
+        { "from": "${wing}/.next/static", "to": "${run}/wing/apps/wing/.next/static" },
+        { "from": "${wing}/public", "to": "${run}/wing/apps/wing/public" },
+        { "from": "${app_dir}/../meros-pos-cd/seed/img", "to": "${run}/wing/apps/wing/public${photos}", "skip": ["SOURCES.md"] }
+      ]
+    },
+    {
+      "name": "wing", "cwd": "${run}/wing/apps/wing", "env": ["quiet", "wing", "wing-run"],
+      "serve": ["node", "server.js"], "ready": { "url": "http://127.0.0.1:${port.wing}/id", "timeout_sec": 60 }
+    }
+  ],
+  "sidecar": {
+    "$comment": "Wing 칸(가짜 은행 · 걷기)이 읽는 자리 그대로(wing-p<commerce 포트>.json). POS 칸이 읽는 admin · seed · cd 와 관찰 프록시가 /admin 에 심는 token 도 같은 파일에 둔다.",
+    "path": "${HOME}/.hub-runner/sim-boot/wing-p${port.commerce}.json",
+    "data": {
+      "port": "${port.commerce}", "wing_port": "${port.wing}", "front_port": "${port.front}", "sha7": "${sha7}",
+      "backend_url": "${backend}", "wing_url": "http://127.0.0.1:${port.wing}", "publishable_key": "${pk}",
+      "token": "${token}",
+      "admin": { "email": "${admin_email}", "password": "${admin_password}", "token": "${token}" },
+      "seed": { "sales_channel_id": "${channel}", "stock_location_id": "${store_a}", "region_id": "${region}", "register_session_id": "${register}" },
+      "cd": { "device_token": "${device_token}" },
+      "store": { "name": "${store_name}", "short_name": "${short_name}" },
+      "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
+      "database_url": "${pg.url}",
+      "show": [{ "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }]
+    }
+  }
+}

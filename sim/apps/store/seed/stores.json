@@ -1,0 +1,7 @@
+{
+  "$comment": "이 설계심에 남기는 매장 둘(지어낸 견본 · 주소와 세금은 storeport apps/wing/e2e/setup-backend.mjs 가 넣는다). register = POS 계산대를 여는 매장. 그 밖의 매장(seed-soopsok.ts 의 Soopsok Main)은 boot.json 의 one-store 단계가 지운다. 끝에 서버의 매장 목록이 이 두 줄과 같은지 본다.",
+  "rows": [
+    { "name": "PIM 3", "register": true },
+    { "name": "Plaza Senayan", "register": false }
+  ]
+}
