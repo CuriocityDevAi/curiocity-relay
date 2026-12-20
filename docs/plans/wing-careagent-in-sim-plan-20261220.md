@@ -114,62 +114,110 @@ Railway 에 올라가 있는 Wing 은 확인하지 않았다(코드로는 "준�
 - 손님이 취소하는 화면이 없다. 서버 쪽은 #648 에 있다.
 - `medusa develop` 에서 관리 화면 전체가 하얗다. 로컬에서 관리 화면을 고치는 사람은 모두 걸린다.
 
-## 5. Kyu 실기 안내 초안
+## 5. Kyu 실기 안내
 
-> **[붙인 뒤]** 표시는 일감 1 ~ 5 가 끝나야 된다. 지금은 따라 해도 안 된다.
-> 돈은 나가지 않는다. 전화번호는 지어낸 것을 쓴다. 문자도 가지 않는다.
+2026-12-20 에 자동 시험으로 ① ~ ④ 를 이 순서대로 끝까지 걸어 보고 적었다. 사진도 그때 찍은 것이다.
+돈은 나가지 않는다. 전화번호는 지어낸 것을 쓴다. 문자도 가지 않는다.
 
-### 켜기 [붙인 뒤]
+### 처음 한 번만
+
+relay #380 과 이 PR 이 main 에 들어간 뒤, 맥북의 `ds` 명령을 새로 깐다.
 
 1. 맥북에서 **터미널** 앱을 연다.
-2. `ds wing on` 을 치고 Enter 를 누른다.
-   - 정상: 잠시 뒤 "떴음" 과 주소 한 줄이 나온다.
-3. Safari 에서 그 주소를 연다. `https://air-m1.taild09147.ts.net:8443/` 이 될 예정이다.
-   - 정상: 왼쪽에 **손님 주문 화면**, 오른쪽에 **가짜 은행 앱** 이 보인다.
-   - 이상: 칸 위에 노란 막과 "연결 대기" 가 계속 보인다. 화면을 찍어 보내 주면 된다.
+2. 아래 한 줄을 붙여 넣고 Enter 를 누른다.
 
-### ① 인니어로 한 바퀴 [붙인 뒤]
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh
+   ```
 
-1. 손님 화면에서 **Lihat produk** 를 누른다. → 상품 6개가 보인다.
-2. **Iced Tea** → **Lemon** → **+ Keranjang** 을 누른다. → 위쪽이 `Keranjang (1)` 로 바뀐다.
-3. `Keranjang (1)` → **Lanjut ke pembayaran** 을 누른다. → 번호 · 이름 · 매장 · 날짜를 적는 칸이 나온다.
-4. 번호에 `081234567890`, 이름에 아무 이름이나 적는다.
-5. 매장은 **PIM 3**, 날짜는 나흘 뒤, 시간은 `13:00` 부터를 고른다. → 합계가 **Rp 19.800** 이다.
-6. **Bayar dengan QRIS** 를 누른다. → QR 과 남은 시간이 나온다. 진짜 은행 앱으로 찍지 않는다.
-7. 오른쪽 가짜 은행에서 **돈 냈어요** 를 누른다. → 손님 화면이 저절로 **Terima kasih, pembayaran Anda terkonfirmasi** 로 바뀐다.
-   - 주문 번호 · 매장 · 시간이 "Menunggu konfirmasi" 로 나오는 것은 아직 안 만든 부분이라 지금은 정상이다.
+   - 정상: 마지막에 쓸 수 있는 명령 목록이 나온다.
 
-### ② 영어로 한 바퀴 [붙인 뒤]
+### 켜기
+
+1. 터미널에 `ds wing on` 을 치고 Enter 를 누른다.
+   - 정상: "켜는 중…" 이 나오고, 1분쯤 뒤 **"떴음"** 과 주소가 나온다. Wing 코드가 바뀐 뒤 처음이면 3분쯤 걸린다.
+   - "상시 설계심이 켜져 있어요" 가 나오면 `ds off` 로 POS 설계심을 먼저 끄고 다시 친다. 한 번에 하나만 켠다.
+2. Safari 에서 그 주소(`https://air-m1.taild09147.ts.net/`)를 연다.
+   - 정상: 맨 위에 "설계심 · Wing 픽업 예약", 아래 왼쪽에 **손님 주문 화면**, 오른쪽에 **가짜 은행 앱** 이 보인다.
+   - POS 화면이 보이면 새로고침한다.
+   - 칸 위에 막과 "연결 대기" 가 계속 보이면 이상이다. 화면을 찍어 보내 주면 된다.
+3. 손님 화면이 작게 나온다. 키우려면 타임라인 오른쪽 위 **접기** 를 누르고, 손님 화면 칸의 **오른쪽 아래 빗금 손잡이** 를 아래로 끈다.
+   - 정상: [사진 00](wing-guide-20261220/00-sim.png) 처럼 보인다.
+
+### ① 인니어로 한 바퀴
+
+모두 왼쪽 손님 화면에서 한다. 은행만 오른쪽이다.
+
+| # | 할 일 | 보여야 하는 것 | 사진 |
+| --- | --- | --- | --- |
+| 1 | **Lihat produk** 를 누른다 | 정렬과 거르기가 먼저 나온다. 아래로 내리면 상품 6개 | [01](wing-guide-20261220/01-home.png) · [02](wing-guide-20261220/02-products.png) |
+| 2 | **Es Teh** 를 누른다 | 상품 화면 | |
+| 3 | **Lemon** → **+ Keranjang** 을 누른다 | 오른쪽 위가 `Keranjang (1)` 로 바뀐다 | [03](wing-guide-20261220/03-added.png) |
+| 4 | 오른쪽 위 **Keranjang (1)** 을 누른다 | 합계 **Rp 18.000**. 매장을 아직 안 골라 세금은 0 이다 | [04](wing-guide-20261220/04-cart.png) |
+| 5 | **Lanjut ke pembayaran** 을 누른다 | 번호 · 이름 · 매장 · 날짜 · 시간 칸 | |
+| 6 | Nomor WhatsApp 에 `081234567890`, Nama 에 아무 이름 | | |
+| 7 | 매장 **PIM 3**, 날짜는 **오늘부터 나흘 뒤**, 시간 **13:00 – 15:00** | 세금(Pajak) **Rp 1.800**, 합계 **Rp 19.800** | [05](wing-guide-20261220/05-pickup.png) |
+| 8 | **Bayar dengan QRIS** 를 누른다 | QR 과 남은 시간. 진짜 은행 앱으로 찍지 않는다 | [06](wing-guide-20261220/06-qr.png) |
+| 9 | 오른쪽 가짜 은행을 본다 | 같은 금액 **Rp 19.800** | [07](wing-guide-20261220/07-bank.png) |
+| 10 | 가짜 은행에서 **돈 냈어요** 를 누른다 | 손님 화면이 저절로 **Terima kasih, pembayaran Anda terkonfirmasi** 로 바뀐다 | [08](wing-guide-20261220/08-done.png) |
+
+### ② 영어로 한 바퀴
 
 1. 손님 화면 맨 위에서 **EN** 을 누른다. → 글이 영어로 바뀐다.
-2. ①의 1 ~ 7 을 다시 한다. 단추 이름은 **See products** · **Add to cart** · **Go to checkout** · **Pay with QRIS** 다.
-3. 마지막에 **Thank you, your payment is confirmed** 가 나온다.
-   - 볼 것: 인니어가 남아 있는 글. 일부는 #650 이 들어가야 바뀐다.
+2. ①을 다시 한다. 이름만 다르다: **See products** · **Iced Tea** · **Add to cart** · **Cart (1)** · **Go to checkout** · **Pay with QRIS**.
+3. 마지막에 **Thank you, your payment is confirmed** 가 나온다. → [사진 09](wing-guide-20261220/09-done-en.png)
 
-### ③ 매장을 바꾸면 세금이 바뀐다 [붙인 뒤]
+### ③ 매장을 바꾸면 세금이 바뀐다
 
-1. ①의 5 까지 한다. → 세금 **Rp 1.800**, 합계 **Rp 19.800**.
-2. 매장을 **Plaza Senayan** 으로 바꾼다. → 세금 **Rp 0**, 합계 **Rp 18.000**. 고른 날짜는 그대로다.
+1. ①의 7번까지 한다. → 세금 **Rp 1.800**, 합계 **Rp 19.800**.
+2. 매장을 **Plaza Senayan** 으로 바꾼다. → 세금 **Rp 0**, 합계 **Rp 18.000**. 고른 날짜는 그대로다. → [사진 10](wing-guide-20261220/10-tax-zero.png)
 3. 다시 **PIM 3** 을 누른다. → **Rp 19.800** 으로 돌아온다.
 
-### ④ 큰 주문 [붙인 뒤]
+### ④ 큰 주문
 
-1. 상품에서 **Custom Cake** → **Large**(Rp 1.000.000) → **+ Keranjang** 을 누른다.
-2. 결제 칸을 ①처럼 적고 단추를 누른다.
-   - 정상: QR 이 안 나오고 **Pesanan ini perlu dicek toko dulu**(매장이 먼저 확인합니다)가 나온다.
-   - 매장에 실제로 알리는 일은 아직 없다.
+③에서 담은 차가 남아 있으면 장바구니에서 휴지통 그림을 눌러 먼저 뺀다. 남아 있어도 결과는 같고 합계만 다르다.
+
+1. 상품 목록에서 **Kue Pesanan** → **Large**(Rp 1.000.000) → **+ Keranjang** 을 누른다.
+2. 장바구니로 가서 결제 칸을 ①처럼 적고 **Bayar dengan QRIS** 를 누른다.
+   - 정상: QR 이 안 나오고 **Pesanan ini perlu dicek toko dulu**(매장이 먼저 확인합니다)가 나온다. 합계는 세금을 더한 **Rp 1.100.000**. → [사진 11](wing-guide-20261220/11-store-check.png)
+   - 가짜 은행에는 "열린 QR 이 없습니다" 가 나온다.
 
 ### ⑤ 취소 — 아직 볼 수 없다
 
 손님용 취소 화면이 없다. 만들어지면 이 자리에 순서를 적는다.
 
-### 끄기 [붙인 뒤]
+### 이상한 곳을 찾으면
 
-터미널에서 `ds wing off`. 잊어도 1시간 뒤 꺼진다.
+그 자리를 **Shift + 클릭** 해서 말풍선을 적고 오른쪽 위 **오케에게 보내기** 를 누른다. Wing 에서 실제로 보내 보는 것은 아직 확인하지 않았다. 안 되면 화면을 찍어 보내 주면 된다.
 
-### 지금 바로 되는 것
+### 끄기
 
-`ds on` → `https://air-m1.taild09147.ts.net/` 에서 POS 와 손님 화면.
+터미널에서 `ds wing off`. → "꺼짐 · 남은 프로세스 0" 이 나온다. 잊어도 1시간 안 쓰면 저절로 꺼진다. POS 설계심은 그다음 `ds on` 으로 켠다.
+
+### 알려진 것
+
+걷다가 찾은 것이다. 보여도 새로 알려 주지 않아도 된다. 이 일감에서는 고치지 않았다.
+
+| # | 보이는 것 | 왜 | 고칠 곳 |
+| --- | --- | --- | --- |
+| 1 | 완료 화면의 주문 번호 · 매장 · 픽업 시간이 "Menunggu konfirmasi"(To be confirmed) | 자리만 있고 값을 아직 안 넣는다 | storeport Wing `qris/done.tsx` |
+| 2 | 상품 목록 위에 옷 거르기(Color · Size · S M L XL), 맨 아래에 Shirts · Pants 분류 | Medusa 견본 옷의 흔적. 상품은 지우는데 옵션과 분류는 남는다 | storeport `setup-backend.mjs`(시험 자료) |
+| 3 | 거르기가 폰 첫 화면을 다 차지해 상품이 아래로 밀린다 | 폰에서 펼쳐진 채 나온다 | storeport Wing 상품 목록 |
+| 4 | 인니어인데 영어로 남은 글: 상품 설명 · Flavor · Lemon | 시험 자료에 상품 이름만 두 언어로 넣었다 | relay `seed/names.json` · `boot.json` |
+| 5 | 상품 사진이 빈 네모 | 지어낸 상품에 사진이 없다 | 시험 자료 |
+| 6 | 큰 주문 안내는 나오지만 매장에 알리지는 않는다 | 아직 안 만들었다 | storeport |
+| 7 | 손님 화면이 처음에 45% 크기로 작게 뜬다 | 설계심이 칸 높이를 420 으로 묶는다(`app.js` 313줄). 설정에 760 을 적어도 안 먹는다 | relay 설계심 코어 |
+| 8 | 타임라인에 "알 수 없는 화면 (/id/store)" | Wing 화면 이름표를 아직 안 만들었다 | relay `sim/apps/wing` 설정 |
+
+### 자동으로 다시 걷기 (허브용)
+
+```bash
+SIM_UP_PORT=18395 SIM_CHANNEL=off node scripts/sim-up.mjs wing on
+node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:18395/
+SIM_UP_PORT=18395 SIM_CHANNEL=off node scripts/sim-up.mjs wing off
+```
+
+시나리오는 `sim/apps/wing/e2e/walks.json`, 걷는 코드는 코어의 `sim/core/walk/run.mjs` 다. Playwright 가 없으면 relay 맨 위 폴더에서 `npm install --no-save --no-package-lock @playwright/test@1.65.0` 을 먼저 한다.
 
 ## 6. 가장 빠른 길
 

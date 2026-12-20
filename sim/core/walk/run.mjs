@@ -15,7 +15,7 @@
 // 단계 = 아래 하나 + lane?
 //   go 주소 · click 자리 · check 자리 · fill 자리 + value · select 자리 + value
 //   see 자리 (+ text 글 전부 · has 들어 있는 글 · value 칸의 값 · checked · count 개수) · none 자리(없어야 함)
-//   shot 이름 (+ at 자리: 그 자리가 보이게 민다) — 찍을 때마다 모든 칸을 같이 본다: 보이는가 · 막이 덮였는가 · 옆으로 넘치는가
+//   shot 이름 (+ at 자리: 그 자리가 보이게 민다) — 찍을 때마다 모든 칸을 같이 본다: 보이는가 · 비었는가 · 막이 덮였는가 · 옆으로 넘치는가
 // 자리 = "testid" 또는 { testid?, role?, name?, text?, in?, first? }  (in = 감싸는 testid · role 은 name 과 같이)
 
 import fs from 'node:fs';
@@ -109,10 +109,24 @@ export async function lanesTrouble(page, config) {
     if (!await page.locator(`section.frame[data-app="${id}"]`).isVisible()) { bad.push(`'${label}' 칸이 안 보임`); continue; }
     if (await page.locator(`.frame-status-overlay[data-overlay="${id}"]`).count()) bad.push(`'${label}' 칸에 막이 덮임`);
     if (!externalUrl) continue;
-    const over = await laneFrame(page, id).locator('html').evaluate((el) => el.scrollWidth - el.clientWidth);
+    const { over, blank } = await laneFrame(page, id).locator('html').evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, blank: !el.querySelector('body')?.innerText.trim() }));
+    if (blank) bad.push(`'${label}' 칸이 비어 있음(글이 하나도 없음)`);
     if (over > 0) bad.push(`'${label}' 칸이 옆으로 ${over}px 넘침`);
   }
   return bad;
+}
+
+/** 그 칸에서 앱 화면이 실제로 보이는 네모 — 칸의 빈 바탕과 잘린 아래쪽은 뺀다. */
+async function seen(page, id) {
+  const view = await page.locator(`section.frame[data-app="${id}"] .frame-body`).boundingBox(), app = await page.locator(`[id="frame-${id}"]`).or(page.locator(`[data-stage="${id}"]`)).last().boundingBox();
+  const x = Math.max(view.x, app.x), y = Math.max(view.y, app.y);
+  return { x, y, width: Math.min(view.x + view.width, app.x + app.width) - x, height: Math.min(view.y + view.height, app.y + app.height) - y };
+}
+
+/** 글이 있어도 여는 그림이 덮고 있을 수 있다. 그림이 2초 동안 그대로일 때까지 기다린다(계속 움직이는 화면이면 20초까지만). */
+async function still(page) {
+  let was = await page.screenshot();
+  for (const t0 = Date.now(); Date.now() - t0 < WAIT;) { await page.waitForTimeout(2000); const now = await page.screenshot(); if (now.equals(was)) return; was = now; }
 }
 
 async function act(step, { page, expect, shoot }) {
@@ -122,7 +136,7 @@ async function act(step, { page, expect, shoot }) {
     await frame.goto(new URL(step.go, page.url()).href);
     return;
   }
-  if (verb === 'shot') { if (step.at) await locate(root, step.at).evaluate((el) => el.scrollIntoView({ block: 'center' })); await shoot(step); return; }
+  if (verb === 'shot') { if (step.at) await locate(root, step.at).evaluate((el) => { const r = el.getBoundingClientRect(); window.scrollBy({ top: r.top + r.height / 2 - window.innerHeight / 2, behavior: 'instant' }); }); await shoot(step); return; }
   const at = locate(root, step[verb]);
   if (verb === 'click') await at.click({ timeout: WAIT });
   else if (verb === 'check') await at.check({ timeout: WAIT });
@@ -143,7 +157,7 @@ async function act(step, { page, expect, shoot }) {
 async function walkOne(walk, { browser, expect, config, url, out }) {
   // 모든 칸이 줄어들지 않고 한 화면에 들어갈 만큼 넓게
   const width = config.apps.reduce((w, a) => w + (a.frameDefault?.w ?? a.size.w) + 60, 700), height = Math.max(...config.apps.map((a) => a.frameDefault?.h ?? a.size.h)) + 400;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 4 }); // 칸은 줄여서 보이므로 촘촘하게 찍는다
   // 칸 안의 화면은 설계심 주소와 설정에 적힌 자기 주소에만 말한다. 다른 컴퓨터에서 열면 이 컴퓨터의 다른 포트도 닿지 않는다.
   const page = await context.newPage(), home = new Set([url, ...config.apps.map((a) => a.externalUrl ?? '')].map((u) => new URL(u, url).host)), outside = new Set(), shots = [], t0 = Date.now();
   page.on('request', (r) => {
@@ -151,20 +165,20 @@ async function walkOne(walk, { browser, expect, config, url, out }) {
     let shell = false; try { shell = r.frame() === page.mainFrame(); } catch { /* 첫 화면이 뜨기 전 · 서비스 워커 */ }
     if (!shell && u.protocol.startsWith('http') && !home.has(u.host)) outside.add(u.host);
   });
-  const save = async (what, name) => { const file = `${walk.id}-${String(shots.length + 1).padStart(2, '0')}-${name}.png`; await what.screenshot({ path: path.join(out, file) }); shots.push(file); };
+  const save = async (name, clip) => { const file = `${walk.id}-${String(shots.length + 1).padStart(2, '0')}-${name}.png`; await page.screenshot({ path: path.join(out, file), ...(clip ? { clip } : { scale: 'css' }) }); shots.push(file); };
   const settled = () => expect.poll(() => lanesTrouble(page, config), { timeout: WAIT, message: '모든 칸' }).toEqual([]);
-  const shoot = async (step) => { await settled(); await save(page.locator(`[id="frame-${step.lane}"]`), step.shot); };
+  const shoot = async (step) => { await settled(); await save(step.shot, await seen(page, step.lane)); };
   let done = 0, why = null;
   try {
     await page.goto(url);
     await settled();
-    if (walk.look) await save(page, 'all');
+    if (walk.look) { await still(page); await settled(); await save('all'); }
     for (const step of walk.steps) { await act(step, { page, expect, shoot }); done += 1; }
     if (outside.size) throw new Error(`칸에서 바깥으로 나간 요청: ${[...outside].join(' · ')}`);
   } catch (e) {
     const plain = e.message.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).join(' / ');
     why = `${walk.steps[done] ? `${done + 1}번째 (${say(walk.steps[done])})` : '끝'} — ${plain}`;
-    await save(page, 'RED').catch(() => {});
+    await save('RED').catch(() => {});
   }
   await context.close();
   return { id: walk.id, title: walk.title, color: why ? 'red' : 'green', steps: walk.steps.length, done, why, shots, outside: [...outside], ms: Date.now() - t0 };
