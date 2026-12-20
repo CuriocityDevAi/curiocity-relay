@@ -483,7 +483,8 @@ export function buildMachineState(allJson, runState) {
       if (runners.every(r => r.status === 'off_expected')) return { status: 'off_expected', job: null, partial: false };
       const online = runners.some(r => r.status === 'online');
       // W5fix: 러너가 목록에 존재하고 명시적으로 offline → OFF. 단 CI 데이터 조회 실패(isPoolPartial) 시엔 ? 표시
-      if (!online) return { status: 'offline', job: null, partial: isPoolPartial };
+      // GitHub 목록(atMs)이 꺼졌다고 했으면 확정이다 — 다른 조회 실패로 ? 가 되지 않게
+      if (!online) return { status: 'offline', job: null, partial: isPoolPartial && runners.every(r => r.atMs == null) };
 
       for (const r of runners) {
         const j = r.status === 'online' ? jobOf(r) : null;

@@ -54,7 +54,9 @@ describe('CI 러너 목록', () => {
     const i = list([book(), imac(off)]);
     assert.match(imacOfflineAlerts(i)[0].msg, /iMac CI 러너 1개 꺼짐.*storeport-heavy/);
     assert.ok(renderRunnerLines(i, { paint: (t, c) => `<${c}>${t}` }).join().includes('<red>꺼짐'));
-    assert.equal(buildMachineState(all(i), null).get('storeport-heavy').imac.status, 'offline');
+    const partial = all(i);
+    partial.ci.data.partial = true; // 다른 조회가 일부 실패해도 꺼진 것은 꺼진 것
+    assert.deepEqual(buildMachineState(partial, null).get('storeport-heavy').imac, { status: 'offline', job: null, partial: false });
   });
   it('GitHub 이 답하지 않으면 화면은 뜨고 맥북을 "꺼짐" 이라고 단정하지 않는다', () => {
     const g = list(null, null);

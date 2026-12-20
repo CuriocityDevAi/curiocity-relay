@@ -2238,7 +2238,8 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     claimsDoneToday,
     cloudData,
     // e2e 경보는 알림(_alertNotifier) 뒤에 붙인다 — 화면 표시만. 웹 주의 칸은 runnerAlerts 만 읽는다.
-    runnerAlerts: [...runnerAlerts, ...imacOfflineAlerts(ghRunners), ...computeE2eRedAlert(dateStr)],
+    // iMac 꺼짐은 맨 앞 — 첫 화면은 문제를 3줄만 보인다.
+    runnerAlerts: [...imacOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr)],
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
