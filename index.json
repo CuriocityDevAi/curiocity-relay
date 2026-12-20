@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T04:22:34.173Z",
+  "built_at": "2026-12-20T04:32:44.767Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T04:22:33.779Z"
+      "fetched_at": "2026-12-20T04:32:44.383Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T04:22:33.900Z"
+      "fetched_at": "2026-12-20T04:32:44.540Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6646,6 +6646,15 @@
               "status": "live"
             },
             {
+              "id": "brain",
+              "name": "상담봇 두뇌",
+              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 코드로 정하고 내보낸다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 녹화 자료로만 돈다.",
+              "files": [
+                "apps/careagent-brain/**"
+              ],
+              "status": "live"
+            },
+            {
               "id": "inbox-chatwoot",
               "name": "상담함 시험 띄우기",
               "summary": "상담함으로 쓰는 Chatwoot 무료판을 바깥 통신을 막은 채 띄우고 로고와 나간 연결을 확인하고 봇과 주고받는 자료를 녹화한다.",
@@ -7106,7 +7115,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T04:22:34.173Z"
+      "fetched_at": "2026-12-20T04:32:44.767Z"
     }
   ],
   "rollup": {
