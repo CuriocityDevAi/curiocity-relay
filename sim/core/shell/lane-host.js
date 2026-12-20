@@ -17,6 +17,19 @@ function mapWithLanes(map) {
   return { ...map, screens: map.screens.map((s) => (s?.lane ? { ...s, app: s.lane } : s)) };
 }
 
+// 다리가 말을 걸어 온 칸들.
+const bridgedLanes = new Set();
+// 그 칸의 화면이 떴는가 (M2-1219-AW). 설정 apps[].ready_when(CSS 자리)이 있으면 그것이 보일 때, 없으면 무엇이든 보일 때.
+//   요소 수만 세면 로그인처럼 작은 화면을 "안 떴음" 으로 읽는다. 요소가 많으면 글이 없어도(어두운 대기 화면 등) 뜬 것으로 본다.
+const LANE_MARKS = 'input,button,select,textarea,img,svg,canvas,video';
+function laneUp(doc, readyWhen) {
+  const body = doc.body;
+  if (!body) return false;
+  const shows = (css) => [...doc.querySelectorAll(css)].some((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  if (readyWhen) return shows(readyWhen);
+  return body.querySelectorAll('*').length >= 5 || Boolean(body.innerText?.trim()) || shows(LANE_MARKS);
+}
+
 let laneMakerOf = () => null;
 let laneLoadError = null;
 // 웹이 아닌 레인이 있는 앱만 부른다. 못 불러오면 그 칸에 까닭이 뜬다.
