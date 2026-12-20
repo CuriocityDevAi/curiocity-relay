@@ -1,7 +1,7 @@
 # POS 와 Wing 을 한 DB 로 같이 띄우는 설계심 — 계획서 (R0-1219-BI · 2026-12-20)
 
 계획서만이다. 코드는 고치지 않았다. Air 에서 다른 포트 · 새 DB 로 실제로 띄워 보고 적었다(10절). 확인하지 못한 것은 "추측" 또는 "미검증" 이라고 적는다.
-읽은 판: relay main `4de6fb40f` · storeport main `e1bb337`. 8절의 주인 파일은 R0-1219-BK 가 storeport main `0d0aaaac` 에서 다시 확인했다(M2-1219-AX 리뷰 반영).
+읽은 판: relay main `4de6fb40f` · storeport main `e1bb337`. 8절의 주인 파일은 R0-1219-BK 가 storeport main `0d0aaaac` 에서 다시 확인했다(M2-1219-AX 리뷰 반영). R0-1219-BN 이 같은 판에서 11a 의 주인 파일과 열린 PR 과의 겹침을 다시 봤다(M3-1219-AS 리뷰 반영).
 
 ## 0. 쉬운 말 결론
 
@@ -10,7 +10,7 @@
 3. **연동 5가지 중 그대로 되는 것은 2가지다**(픽업 설정 → Wing 날짜 · 같은 손님). 주문 보이기와 케이크 수량은 반만 되고, **관리 화면에서 바꾼 이름 · 값 · 사진은 Wing 목록에 안 나온다.** 이것은 설계심이 아니라 제품이 고칠 일이다.
 4. 사진이 안 뜬 까닭은 **Wing 시험 상품에 사진이 아예 안 들어 있어서**다. 길이 막힌 것이 아니다.
 5. **가게 이름은 "Toko Uji" 가 아니라 코어에 등록된 이름(Soopsok Sweets)** 을 쓴다. 자리가 좁으면 SOOPSOK 만 쓴다. 지금 제품에는 Wing 과 영수증이 그 이름을 읽는 길이 없어 일감 11 로 만든다.
-6. 일감은 15개(설계심 8 · 제품 7). **1 · 2 · 4a 가 끝나면 `ds store on` 한 번으로 다섯 칸을 본다.** 3a 까지 끝나면 쓸 만한 크기가 된다. 헌장 예외는 필요 없다.
+6. 일감은 14개(설계심 8 · 제품 6). **1 · 2 · 4a 가 끝나면 `ds store on` 한 번으로 다섯 칸을 본다.** 3a 까지 끝나면 쓸 만한 크기가 된다. 헌장 예외는 필요 없다.
 
 ## 1. 지금 어떻게 되어 있나
 
@@ -101,7 +101,7 @@ POS 설계심은 이번에 켜지 않았다(Kyu 의 Wing 설계심이 켜져 있
 - ③의 원인: Wing 이 상품 목록을 한 번 받으면 계속 그대로 쓴다(`apps/wing/src/lib/data/products.ts` 의 `force-cache`). 서버를 다시 띄울 때까지 안 바뀌는 것으로 보인다(추측. 23초까지만 봤다). 실제 매장에서도 같을 것이다.
 - ③의 이름은 하나 더 걸린다. 두 언어 이름을 넣은 상품은 관리 화면에서 원래 이름을 바꿔도 Wing 은 번역된 이름을 보인다. 이름을 바꿀 때 번역도 바꿔야 한다.
 - ⑤의 오류 글은 `Shipping method version is required to load adjustments` 다. 요약 라우트가 아니라 라우트가 부르는 `get-customer-summary.ts` 의 주문 조회에서 난다(M2-1219-AX 가 새 DB 에서 재현).
-- 돈 표기가 섞여 있다. 목록은 `Rp 15.000`, 장바구니는 `Rp15.000,00` 이다(#385 리포트 실측).
+- 돈 표기가 섞여 있다. 목록은 `Rp 15.000`, 장바구니는 `Rp15.000,00` 이다(#385 리포트 실측). 열린 storeport #668 이 고친다.
 
 ## 3. 씨앗 하나로
 
@@ -209,7 +209,7 @@ POS 설계심의 씨앗을 바꾸면 이만큼 걸린다.
 
 ## 8. 일감
 
-하나가 30 ~ 45분이다. 15개(relay 8 · storeport 6 · POS 1). 번호 10 은 쓰지 않는다.
+하나가 30 ~ 45분이다. 14개(relay 8 · storeport 5 · POS 1). 번호 10 · 12 는 쓰지 않는다.
 
 | # | 어디 | 한 줄 | 주인 파일 | 먼저 끝나야 할 것 | 통과 기준 | 리뷰 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -225,11 +225,14 @@ POS 설계심의 씨앗을 바꾸면 이만큼 걸린다.
 | 8 | storeport | Wing 에서 산 손님의 요약 오류 500 | `apps/commerce-core/src/workflows/customer-identity/steps/get-customer-summary.ts` 와 그 시험 | 없음 | Wing 주문이 있는 손님도 200 · 합계가 맞음 · POS 로만 산 손님은 그대로 | M0 |
 | 9a | storeport | 주문 목록 API 와 관리 화면에 픽업 표시 · 날짜 | `apps/commerce-core/src/api/admin/pos/orders-list/route.ts` · `apps/commerce-core/src/admin/routes/pos-orders/page.tsx` | 없음 | Wing 주문에 픽업 날짜 · 시간대 · 매장이 나옴 · POS 주문은 그대로 | M2 |
 | 9b | POS | POS 주문 목록에 픽업 표시 | `components/orders/OrderTypeChip.tsx` · `lib/pos-order-adapter.ts` | 9a | Wing 이 적는 `pickup_date` · `pickup_window` 를 읽어 "Takeaway" 대신 픽업 날짜로 보임 (지금은 `order_type` · `pickup_at` 만 읽는다) | M2 |
-| 11a | storeport | **가게 이름(서버)**: 코어의 Store 이름을 읽는 길 하나 · 영수증과 알림도 그 이름 | 새 파일 `apps/commerce-core/src/lib/store-name.ts` · 새 파일 `apps/commerce-core/src/api/store/brand/route.ts` · 이름을 읽는 다섯 곳: `api/admin/pos/_shared/receipt-snapshot.ts` · `api/admin/pos/orders/[id]/quote/route.ts` · `api/admin/pos/orders/[id]/void/route.ts` · `lib/wing/finish-paid-order.ts` · `subscribers/order-snapshot-paid.ts` (모두 `apps/commerce-core/src/` 밑) | 없음 | Store 이름을 바꾸면 라우트 답 · 새 영수증 · Wing 결제 알림의 이름이 따라 바뀜 · 빈 이름 0 · 이미 나간 영수증은 그대로 · 코드에 가게 이름을 박지 않음 | R0 |
-| 11b | storeport | **가게 이름(Wing)**: 11a 의 길에서 읽기 · 좁으면 짧은 이름 | `apps/wing/src/wing/config/shop.ts` · `apps/wing/src/wing/i18n/request.ts` · `apps/wing/src/app/layout.tsx` · `apps/wing/src/modules/layout/templates/nav/index.tsx` | 11a | 폭이 넉넉하면 Soopsok Sweets, 폰 폭 머리에서는 SOOPSOK · 짧은 이름이 없으면 긴 이름 · 서버가 답을 못 하면 환경 변수 값으로 · 관리 화면에서 바꾸면 1분 안에 따라 바뀜 | M1 |
-| 12 | storeport | Wing 돈 표기를 하나로 | `apps/wing/src/lib/util/money.ts` | 없음 | 루피아는 목록 · 장바구니 · 결제 모두 `Rp 15.000` 모양(소수점 0) | M3 |
+| 11a | storeport | **가게 이름(서버)**: 코어의 Store 이름을 읽는 길 하나 · 영수증과 알림도 그 이름 | 새 파일 `apps/commerce-core/src/lib/store-name.ts` · 새 파일 `apps/commerce-core/src/api/store/brand/route.ts` · 이름을 읽는 여덟 곳: `api/admin/pos/_shared/receipt-snapshot.ts` · `api/admin/pos/orders/[id]/quote/route.ts` · `api/admin/pos/orders/[id]/void/route.ts` · `lib/wing/finish-paid-order.ts` · `subscribers/order-snapshot-paid.ts` · `workflows/pos-fulfill/steps/mint-sale-receipt.ts`(출고) · `workflows/pos-refund/steps/mint-receipt.ts`(환불) · `workflows/pos-return/steps/mint-receipt.ts`(반품) (모두 `apps/commerce-core/src/` 밑) | 없음 | Store 이름을 바꾸면 라우트 답 · 새 영수증(판매 · 출고 · 환불 · 반품 · Void) · Wing 결제 알림의 이름이 따라 바뀜 · 빈 이름 0 · 이미 나간 영수증은 그대로 · 코드에 가게 이름을 박지 않음 | R0 |
+| 11b | storeport | **가게 이름(Wing)**: 11a 의 길에서 읽기 · 좁으면 짧은 이름 | `apps/wing/src/wing/config/shop.ts` · `apps/wing/src/wing/i18n/request.ts` · `apps/wing/src/app/layout.tsx` · `apps/wing/src/modules/layout/templates/nav/index.tsx` · `apps/wing/src/app/[countryCode]/(checkout)/layout.tsx`(결제 화면 머리) | 11a | 폭이 넉넉하면 Soopsok Sweets, 폰 폭 머리에서는 결제 화면까지 SOOPSOK · 짧은 이름이 없으면 긴 이름 · 서버가 답을 못 하면 환경 변수 값으로 · 관리 화면에서 바꾸면 1분 안에 따라 바뀜 | M1 |
 
 - **일감 10(POS 판매와 픽업 하루 수량 잇기)은 없음(물음이 열려 있음).** 9절 1 을 권고대로 "따로" 로 정해서다. Kyu 답이 다르면 그때 낸다.
+- **일감 12(Wing 돈 표기를 하나로)는 없음 · storeport #668 이 한다.** 같은 파일 `apps/wing/src/lib/util/money.ts` 를 같은 목적으로 이미 고쳤다. #668 은 아직 열려 있으니, 머지되어야 표기가 하나가 된다.
+- 일감 7 이 고치는 `apps/wing/upstream.json` 은 열린 #627 · #650 도 고친다. 한 줄이라 기다리지 않는다. 나중에 머지되는 쪽이 main 을 합친다.
+- 마감표 글(Z 리포트 · WhatsApp 복사용)에는 "Soopsok" 이 서버(`z-report/text/route.ts` · `register-sessions/_helpers.ts`)와 POS 앱(`app/register/z-result.tsx`) 양쪽 코드에 박혀 있다. **11a 에 넣지 않는다.** 이름이 비지는 않고, 앱이 늘 이름을 보내므로 서버만 고쳐서는 안 바뀐다. 그래서 관리 화면에서 이름을 바꿔도 마감표 글은 그대로다. 두 리포를 같이 고치는 뒷일로 남긴다.
+- 일감 1 은 45분에 빠듯할 수 있다(추측). 넘칠 것 같으면 1a(읽기 · 합치기: `adapter-manifest.mjs` · `assemble.mjs` · `parts.mjs` · `manifest.schema.json`)와 1b(띄우기 · 걷기: `serve.mjs` · `run.mjs`)로 나눠 차례로 낸다. 2 와 5 는 1b 뒤다.
 - **일감 11b 는 이름을 읽어 와 글자로 보이는 것까지만 한다.** 로고 · 글씨 모양 · 색은 따로 진행 중인 Wing 디자인 일감(Kyu 22:10 · A 메종 방향 · 시안 작업 중)이 한다. 머리 파일(`nav/index.tsx`)은 디자인 일감도 고칠 것이므로 11b 를 먼저 머지하고 디자인이 그 위에서 한다.
 - 11b 가 머지되기 전에는 4a 가 설정의 `WING_STORE_NAME` 에 "Soopsok Sweets" 를 적어 둔다. 그래서 첫 판부터 "Toko Uji" 는 안 보인다.
 - 4a · 4b 는 #385 가지의 `products.json` · 사진 단계 · `sim/verify/wing-seed.test.mjs` 를 **가져와** 고쳐 쓴다. #385 의 머지를 기다리지 않는다.
@@ -250,7 +253,7 @@ POS 설계심의 씨앗을 바꾸면 이만큼 걸린다.
 
 ### 주인 파일이 겹치는 곳
 
-위 표의 주인 파일을 한 줄씩 견줬다. **동시에 도는 일감끼리 겹침 0.** 같은 파일을 차례로 고치는 곳은 2쌍이고 둘 다 "먼저 끝나야 할 것" 으로 묶여 있다.
+위 표의 주인 파일을 한 줄씩 견줬다(표 안끼리만. 열린 PR 과 겹치는 것은 위에 적은 #384 · #627 · #650 이다). **동시에 도는 일감끼리 겹침 0.** 같은 파일을 차례로 고치는 곳은 2쌍이고 둘 다 "먼저 끝나야 할 것" 으로 묶여 있다.
 
 | 파일 | 고치는 일감 | 순서 |
 | --- | --- | --- |
@@ -265,10 +268,10 @@ POS 설계심의 씨앗을 바꾸면 이만큼 걸린다.
 #384 ─┬─ 1 ─┬─ 2 ── 4a ─┬─ 4b ─┬─ 6
       │     └─ 5 ───────┘      │
       └─ 3a ── 3b ─────────────┘
-바로:  7 · 8 · 9a → 9b · 11a → 11b · 12
+바로:  7 · 8 · 9a → 9b · 11a → 11b
 ```
 
-- **지금 바로 낼 수 있는 것: 7 · 8 · 9a · 11a · 12.** #384 가 머지되면 1 · 3a. 1 이 끝나면 2 · 5 를 같이.
+- **지금 바로 낼 수 있는 것: 7 · 8 · 9a · 11a.** #384 가 머지되면 1 · 3a. 1 이 끝나면 2 · 5 를 같이.
 - 설계심 쪽 가장 긴 줄은 1 → 2 → 4a → 4b → 6 이다. 크기를 더하면 2시간 반 ~ 3시간 45분이다(리뷰 · 머지 기다리는 시간은 뺌).
 
 | 끝난 것 | Kyu 가 볼 수 있는 것 |
@@ -277,7 +280,7 @@ POS 설계심의 씨앗을 바꾸면 이만큼 걸린다.
 | **+ 4a** | `ds store on` → 다섯 칸이 한 DB 로 뜬다. 이름은 Soopsok Sweets. ② · ④ 를 직접 걸을 수 있다. 칸은 아직 작다 |
 | + 3a · 3b | 맥북에서 쓸 만한 크기가 된다. **실기는 여기서부터 권한다** |
 | + 4b · 5 · 6 | 세금 · 포인트 · 케이크 재고까지 맞고, POS QR 도 은행 칸에서 낸다. 안내대로 다섯 걸음을 걷는다 |
-| + 7 · 8 · 9a · 9b · 11a · 11b · 12 | 남은 것은 ①의 픽업 하루 수량뿐이다(따로 세기로 함). 이름은 관리 화면에서 바꾸면 Wing 과 새 영수증이 따라 바뀐다 |
+| + 7 · 8 · 9a · 9b · 11a · 11b (돈 표기는 #668) | 남은 것은 ①의 픽업 하루 수량뿐이다(따로 세기로 함). 이름은 관리 화면에서 바꾸면 Wing 과 새 영수증이 따라 바뀐다(마감표 글은 빼고) |
 
 ## 9. Kyu 에게 물은 것 — 권고대로 정함
 
