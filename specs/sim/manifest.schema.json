@@ -1698,7 +1698,6 @@
           "required": [
             "path",
             "values",
-            "bill",
             "notify"
           ],
           "additionalProperties": false,
@@ -1719,12 +1718,11 @@
             "bill": {
               "type": "object",
               "required": [
-                "cookies",
                 "url",
                 "at"
               ],
               "additionalProperties": false,
-              "description": "금액을 읽는 곳.",
+              "description": "금액을 읽는 곳. 출처가 하나일 때 여기 적는다(여럿이면 bills).",
               "properties": {
                 "cookies": {
                   "type": "array",
@@ -1734,9 +1732,33 @@
                   },
                   "description": "장바구니 · 주문 번호가 든 쿠키 이름. 앞에서부터 있는 것을 ${key} 로 쓴다."
                 },
+                "key_from": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "at"
+                  ],
+                  "additionalProperties": false,
+                  "description": "쿠키가 없는 앱: 지금 열린 주문 번호를 앱 서버에 먼저 묻는다(GET). 쿠키에서 찾으면 묻지 않는다. 404 · 빈 값은 열린 결제 없음.",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "headers": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "at": {
+                      "type": "string",
+                      "description": "답(JSON) 속 번호의 자리. 이 값을 ${key} 로 쓴다."
+                    }
+                  }
+                },
                 "url": {
                   "type": "string",
-                  "description": "앱 서버에 묻는 주소(GET). ${key} = 쿠키 값. 404 는 열린 결제 없음."
+                  "description": "앱 서버에 묻는 주소(GET). ${key} = 쿠키 또는 key_from 의 값. 404 는 열린 결제 없음."
                 },
                 "headers": {
                   "type": "object",
@@ -1804,6 +1826,45 @@
                       "type": "string",
                       "description": "답 속에서 주문이 된 뒤에만 차는 칸."
                     }
+                  }
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "cookies"
+                  ]
+                },
+                {
+                  "required": [
+                    "key_from"
+                  ]
+                }
+              ]
+            },
+            "bills": {
+              "type": "array",
+              "minItems": 1,
+              "description": "청구서 출처가 여럿일 때. 은행 칸에 적은 차례로 이름 · 금액 · 남은 시간 · 단추가 따로 나온다. 한 곳이 답하지 않아도 다른 곳은 된다. 시험 이름 끝에 차례가 붙는다(bank-paid-1 · bank-paid-2).",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "bill"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "description": "화면에 보일 출처 이름. 서로 달라야 한다."
+                  },
+                  "bill": {
+                    "$ref": "#/$defs/v3/$defs/fake_pay/properties/bill"
+                  },
+                  "notify": {
+                    "$ref": "#/$defs/v3/$defs/fake_pay/properties/notify",
+                    "description": "이 출처의 알림이 다른 서버로 갈 때만. 없으면 바깥의 notify 를 쓴다."
                   }
                 }
               }
@@ -1917,7 +1978,19 @@
                 }
               ]
             }
-          }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "bill"
+              ]
+            },
+            {
+              "required": [
+                "bills"
+              ]
+            }
+          ]
         },
         "fake": {
           "type": "object",
