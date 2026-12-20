@@ -10,7 +10,7 @@ function load({ apps = APPS, steps = [], frameRefs = {}, off = [], room = null }
   const sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
   const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, document: { querySelector: () => (room ? { clientWidth: room } : null) }, state: { config: { apps }, appIds: apps.map((a) => a.id).filter((id) => !off.includes(id)), offLaneIds: off, frame: Object.fromEntries(apps.map((a) => [a.id, { w: 800, h: 600 }])), shellFit: 0.5 }, frameRefs, walkRecord: () => ({ steps }), selectedApps: () => apps.filter((a) => !off.includes(a.id)), offApps: () => apps.filter((a) => off.includes(a.id)), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
   vm.runInContext(fs.readFileSync(new URL('../lane-host.js', import.meta.url), 'utf8')
-    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp, laneLayoutLoad, laneLayoutSave, laneSizeKeep, laneReset, lanesWrap, laneOrderOf, laneSwapped, laneFit };', ctx);
+    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp, laneLayoutLoad, laneLayoutSave, laneSizeKeep, laneReset, lanesWrap, laneOrderOf, laneSwapped, laneFit, laneBigGrow };', ctx);
   return { t: ctx.__t, store, ctx };
 }
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -50,6 +50,28 @@ describe('칸이 많을 때의 배치', () => {
   it('기억한 크기가 터무니없이 크면 화면에 맞는 데까지만 · 보통 크기는 그대로 · 깨진 값은 처음 크기', () => {
     const r = remember({ l0: { w: 99999, h: 99999 }, l1: { w: 1300, h: 1200 }, l2: { w: 'x', h: 3 } }, []);
     assert.deepEqual(plain([r.frames.l0, r.frames.l1, r.frames.l2]), [{ w: 1442, h: 2700 }, { w: 1300, h: 1200 }, { w: 400, h: 380 }]);
+  });
+  // M1-1219-BR: 설정이 big 을 단 칸(구성의 layout.big)은 첫 줄을 채우도록 1 ~ 2배로 처음 크기를 키운다 · 나머지는 제 크기.
+  const grown = (bigIds, room, size) => {
+    const apps = some(5).map((a) => ({ ...a, frameDefault: { w: 400, h: 380 }, ...(bigIds.includes(a.id) ? { big: true } : {}) }));
+    const l = load({ apps, room }), kept = new Map(size ? [['sim.lanes.', JSON.stringify({ order: null, size })]] : []);
+    Object.assign(l.ctx.window, { localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, screen: { width: 1440, height: 900 } });
+    l.ctx.state.frame = Object.fromEntries(apps.map((a) => [a.id, { w: 400, h: 380 }]));
+    l.ctx.state.device = {};
+    l.t.laneLayoutLoad();
+    return { ...l, frames: plain(l.ctx.state.frame) };
+  };
+  it('큰 칸: 둘이 첫 줄을 채우게 키우고 나머지는 그대로 · [처음대로] 도 그 크기 · 기억한 크기가 이긴다', () => {
+    const r = grown(['l0', 'l3'], 1216); // (1216 - 12 - 16) / (402 * 2) = 1.477…
+    assert.deepEqual([r.frames.l0, r.frames.l3], [{ w: 591, h: 561 }, { w: 591, h: 561 }]);
+    assert.deepEqual([r.frames.l1, r.frames.l2, r.frames.l4], [{ w: 400, h: 380 }, { w: 400, h: 380 }, { w: 400, h: 380 }]);
+    assert.deepEqual(grown(['l0'], 1216, { l0: { w: 450, h: 400 } }).frames.l0, { w: 450, h: 400 });
+  });
+  it('큰 칸 배율은 1 ~ 2 · 큰 칸이 없거나 폭을 모르면 1 (하나짜리 앱과 같음)', () => {
+    assert.equal(grown(['l0'], 9000).frames.l0.w, 800);
+    assert.equal(grown(['l0', 'l1', 'l2'], 500).frames.l0.w, 400);
+    assert.deepEqual(Object.values(grown([], 1216).frames).map((f) => f.w), [400, 400, 400, 400, 400]);
+    assert.equal(load({ apps: some(5).map((a) => ({ ...a, big: true })), room: null }).t.laneBigGrow(some(5).map((a) => ({ ...a, big: true })), 0), 1);
   });
   it('자리 바꾸기: 둘만 바뀌고 나머지는 그대로', () => assert.deepEqual(plain(load().t.laneSwapped(['a', 'b', 'c', 'd'], 'a', 'd')), ['d', 'b', 'c', 'a']));
 });

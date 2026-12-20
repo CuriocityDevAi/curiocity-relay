@@ -2,6 +2,7 @@
 //   v3 = sim/apps/<id>/manifest.json (contract "sim-adapter/3") · 있으면 이것을 쓴다.
 //   v2 = sim/apps/<id>/manifest.yaml + sim.config.json 의 forwards · intercept · replay.ports.backend · replay.backend_lane (옛 자리) · v3 가 없을 때만.
 //   구성(kind "composition") = 어댑터 여럿을 한 벌로 묶는 manifest.json (M3-1219-AV). 이름 · 서버 · 설정을 합친 모양은 아래 loadAdapter 가 만든다.
+//     구성이 더 적을 수 있는 칸 (M1-1219-BR): layout { order, big } = 칸 차례 · 처음 크게 보일 칸 · compose[].steps = 묶은 어댑터의 단계 갈아 끼우기.
 //   코어(이 파일 · stack.mjs · serve.mjs)에 앱 이름 · 포트 · 스크립트 경로 문자열을 두지 않는다 — 전부 선언에서 온다.
 
 import fs from 'node:fs';
@@ -62,7 +63,7 @@ export class ComposeError extends Error { constructor(id, why) { super(`구성 $
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const serverOf = (b) => b.shared_id ?? b.name;
 
-/** 구성이 묶는 어댑터들 [{ id, dir, lanes?, backend_from? }] — 적은 순서대로. */
+/** 구성이 묶는 어댑터들 [{ id, dir, lanes?, backend_from?, steps? }] — 적은 순서대로. */
 function membersOf(appDir, manifest) {
   const stop = (why) => { throw new ComposeError(manifest.id, why); };
   const list = manifest.compose ?? [];
@@ -76,11 +77,52 @@ function membersOf(appDir, manifest) {
   });
 }
 
+/**
+ * 구성이 묶은 어댑터 하나의 띄우는 단계를 갈아 끼운다 (M1-1219-BR). compose 한 줄의 steps = { "<단계 이름>": { 바꿀 칸 … } }.
+ *   적은 칸만 바꾸고 나머지(ready_signal 등)는 그 어댑터 것을 쓴다. 그 어댑터에 없는 단계 이름이면 까닭을 대며 멈춘다.
+ *   다른 어댑터의 단계는 건드리지 않는다 — 이 함수는 그 한 줄의 단계 목록만 받는다. 어댑터 폴더의 파일은 바뀌지 않는다.
+ */
+export function swapSteps(steps, member, stop = (why) => { throw new Error(why); }) {
+  const swap = member.steps;
+  if (swap == null) return steps;
+  if (!isMap(swap)) stop(`어댑터 '${member.id}' 의 steps 는 { 단계 이름: { 바꿀 칸 } } 모양이어야 함`);
+  for (const [name, patch] of Object.entries(swap)) {
+    if (!steps.some((s) => s.name === name)) stop(`어댑터 '${member.id}' 에 단계 '${name}' 이 없음 — ${steps.map((s) => s.name).join(' · ') || '단계 없음'} 가운데 하나`);
+    if (!isMap(patch)) stop(`어댑터 '${member.id}' 의 단계 '${name}' 을 바꿀 값이 { 칸: 값 } 모양이 아님`);
+    if ('name' in patch && patch.name !== name) stop(`어댑터 '${member.id}' 의 단계 '${name}' 의 이름은 바꾸지 않는다`);
+  }
+  return steps.map((s) => (swap[s.name] ? { ...s, ...swap[s.name] } : s));
+}
+
+/**
+ * 구성이 정한 칸 차례 · 처음 크게 보일 칸 (M1-1219-BR). layout = { order?: [칸 id …], big?: [칸 id …] }.
+ *   큰 칸이 맨 앞(적은 차례대로) · 그다음 order · 나머지는 원래 차례. 큰 칸에는 big: true 를 단다(셸이 처음 크기를 키운다).
+ *   layout 이 없으면 apps 를 그대로 돌려준다. 없는 칸 · 두 번 적은 칸은 까닭을 대며 멈춘다.
+ */
+export function layoutLanes(apps, layout, stop = (why) => { throw new Error(why); }) {
+  if (layout == null) return apps;
+  if (!isMap(layout)) stop('layout 은 { order, big } 모양이어야 함');
+  const ids = apps.map((a) => a.id), known = ids.join(' · ') || '칸 없음';
+  const list = (key) => {
+    const v = layout[key] ?? [];
+    if (!Array.isArray(v)) stop(`layout.${key} 는 칸 id 목록이어야 함`);
+    v.forEach((id, i) => {
+      if (!ids.includes(id)) stop(`layout.${key} 의 칸 '${id}' 이 구성에 없음 — ${known} 가운데 하나`);
+      if (v.indexOf(id) !== i) stop(`layout.${key} 에 칸 '${id}' 을 두 번 적음`);
+    });
+    return v;
+  };
+  const big = list('big'), order = list('order');
+  const first = [...big, ...order.filter((id) => !big.includes(id))];
+  const byId = Object.fromEntries(apps.map((a) => [a.id, a]));
+  return [...first.map((id) => (big.includes(id) ? { ...byId[id], big: true } : byId[id])), ...apps.filter((a) => !first.includes(a.id))];
+}
+
 /** 구성의 서버들과 띄우는 차례. 나눠 쓰는 서버(backend_from · 같은 shared_id)는 주인이 앞에 온다 → planBoot 가 한 번만 띄운다. */
 function composeServers(appDir, manifest) {
   const stop = (why) => { throw new ComposeError(manifest.id, why); };
   const own = { id: manifest.id, dir: appDir, backends: manifest.backends ?? [], steps: manifest.boot?.steps ?? [] };
-  const parts = [own, ...membersOf(appDir, manifest).map((m) => { const a = loadAdapterManifest(m.dir); return { ...m, backends: a.backends, steps: a.boot.steps }; })];
+  const parts = [own, ...membersOf(appDir, manifest).map((m) => { const a = loadAdapterManifest(m.dir); return { ...m, backends: a.backends, steps: swapSteps(a.boot.steps, m, stop) }; })];
   const find = (full) => { const at = full.indexOf('.'), part = parts.find((p) => p.id === full.slice(0, at)); return { part, b: part?.backends.find((x) => x.name === full.slice(at + 1)) }; };
 
   // 남의 서버를 쓰는 어댑터는 그 주인 뒤에 둔다.
@@ -155,7 +197,7 @@ export function loadAdapter(appDir, own = readJson(path.join(appDir, 'sim.config
     if (none) stop(`어댑터 '${m.id}' 에 칸 '${none}' 이 없음`);
     return [m, m.lanes ? apps.filter((a) => m.lanes.includes(a.id)) : apps];
   }), [home, own.apps ?? []]];
-  const config = { ...own, apps: picked.flatMap(([, apps]) => apps) };
+  const config = { ...own, apps: layoutLanes(picked.flatMap(([, apps]) => apps), adapter.manifest.layout, stop) };
   const laneFrom = laneTable(picked, (id, a, b) => stop(`칸 이름 '${id}' 이 겹침 (${a} · ${b})`));
 
   for (const key of BY_NAME) {
