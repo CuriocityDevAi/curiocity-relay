@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { imacOfflineAlerts, mergeRunners, parseGhRunners, renderRunnerLines, shortRunnerName } from '../watch/ci-runners.mjs';
+import { imacOfflineAlerts, mergeRunners, parseGhRunners, renderRunnerLines, shortRunnerName, stripOwnerNames } from '../watch/ci-runners.mjs';
 import { buildMachineState, renderCiQueueLines } from '../watch/ci-watch-render.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
 
@@ -16,7 +16,8 @@ const imac = (o) => gh('ci-box-storeport-heavy-imac', ['curiocity-mac', 'curioci
 const list = (sp, fork = []) => ({ byRepo: { [SP]: sp && parseGhRunners(SP, { runners: sp }, AT), [FORK]: fork && parseGhRunners(FORK, { runners: fork }, AT) } });
 // 허브 러너가 실제로 올리는 모양 — 이름이 없다
 const KIND_ONLY = [{ name: 'mac-heavy', status: 'online', busy: true }, { name: 'mac-light', status: 'online', busy: false }];
-const job = (runner, pr) => ({ runner, repo: SP, pr, job: 'heavy-mac-pos', running_min: 3 });
+// collectData 처럼 all.json 쪽 이름도 받은 자리에서 뗀다
+const job = (runner, pr) => ({ runner: shortRunnerName(runner), repo: SP, pr, job: 'heavy-mac-pos', running_min: 3 });
 const all = (g, jobs = [], at = AT) => ({ ci_runners: mergeRunners(KIND_ONLY, g), ci: { data: { at: new Date(at).toISOString(), heavy: { in_progress: jobs }, light: {} } } });
 const screen = (g, jobs, W = 120, at = AT) => renderCiQueueLines({ allJson: all(g, jobs, at), ghRunners: g, terminalWidth: W }).map(stripAnsi);
 const cell = (g, jobs, at) => buildMachineState(all(g, jobs, at), null).get('storeport-heavy').mbp;
@@ -86,6 +87,13 @@ describe('CI 러너 목록', () => {
     const g = list([book(), gh('Someones-Mac-mini', ['x'])]);
     assert.doesNotMatch(screen(g).join('\n'), /Someone/);
     assert.deepEqual(buildMachineState(all(g), null).get('storeport-heavy').unknownRunners, ['Mac-mini']);
+  });
+  it('받은 자리에서 떼도 우리가 지은 이름 · 리포 · 역할은 그대로다', () => {
+    for (const n of ['ci-box-storeport-heavy-imac', 'curiocity-mac-fork-light', 'mac-heavy', 'GitHub Actions 12']) assert.equal(shortRunnerName(n), n);
+    assert.equal(shortRunnerName('Someones-MacBookPro'), 'MacBookPro');
+    assert.equal(shortRunnerName(shortRunnerName(BOOK)), shortRunnerName(BOOK));
+    const raw = { runner: 'v8.11', ci_runners: [{ name: BOOK, busy: true }], ci: { data: { heavy: { in_progress: [{ runner: BOOK, pr: '#1', job: 'fix-imac' }] } } }, err_tail: `svc actions.runner.x.${BOOK} 실패`, n: null };
+    assert.deepEqual(stripOwnerNames(raw), { runner: 'v8.11', ci_runners: [{ name: 'MacBook-Pro-M1', busy: true }], ci: { data: { heavy: { in_progress: [{ runner: 'MacBook-Pro-M1', pr: '#1', job: 'fix-imac' }] } } }, err_tail: 'svc actions.runner.x.MacBook-Pro-M1 실패', n: null });
   });
   it('tower 는 러너 목록을 한 곳(5분 주기 함수)에서만 부른다', () => {
     const src = readFileSync(new URL('../tower.mjs', import.meta.url), 'utf8');

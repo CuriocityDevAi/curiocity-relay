@@ -77,7 +77,7 @@ import { toLatinKeys } from './watch/hangul-keys.mjs';
 import { guessOrigin, normOrigin } from './watch/origin.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
-import { imacOfflineAlerts, mergeRunners, parseGhRunners } from './watch/ci-runners.mjs';
+import { imacOfflineAlerts, mergeRunners, parseGhRunners, shortRunnerName, stripOwnerNames } from './watch/ci-runners.mjs';
 import {
   refreshGhTruth, getGhTruth, readLocalAir, fetchIntervalMs, sourceLineIsWarn, judgeAirRunner, judgeImacCi, applyMachineTruth,
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
@@ -1904,7 +1904,8 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   const dateStr = getWibDateStr();
 
   // === 1. 로컬 러너 상태 (3초마다 · GitHub 호출 없음) ===
-  const localStates = readAllLocalRunnerStates();
+  // R0-1219-CD: 러너 이름의 사람 이름은 받은 자리 3곳(여기 · all.json · parseGhRunners)에서 뗀다. 이 함수의 결과는 공개 브랜치에 올라간다.
+  const localStates = readAllLocalRunnerStates().map(s => ({ ...s, name: shortRunnerName(s.name) }));
   const allRunnersIdle = localStates.every(s => !s.running);
 
   // === 2. GitHub 대기열+클라우드 (30초 or idle 시 5분) ===
@@ -1957,7 +1958,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   const sourceLineWarn = sourceLineIsWarn({ fetch: gh.fetch, nowMs: truthNowMs });
   // M2-1212-I: 다른 기기(iMac 등)가 맡은 허브를 얹는다.
   const deviceView = mergeDeviceHubs((localAir.isAir ? localAir.allJson : gh.allJson) || readAllJson(), gh.devices, truthNowMs);
-  const allJsonBase = deviceView.allJson;
+  const allJsonBase = stripOwnerNames(deviceView.allJson);
   const ghRunners = cachedGhData.ghRunners || null; // 5분 주기에 받은 것 — 여기서 새로 부르지 않는다
   const allJson = allJsonBase
     ? { ...allJsonBase, ci_runners: mergeRunners(applyMachineTruth(allJsonBase.ci_runners, imacJudge), ghRunners) }

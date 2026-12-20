@@ -21,8 +21,25 @@ export function classifyMachine(name) {
 /** all.json 이 이름 대신 올리는 종류 이름 — 어느 기계인지 알 수 없다. */
 export const isKindOnlyName = (name) => /^mac-(heavy|light)$/.test(String(name || ''));
 
-/** 화면 · 내보내기용 이름. macOS 기본 이름("아무개s-MacBook-Pro")에서 사람 이름을 뗀다. */
-export const shortRunnerName = (name) => String(name || '?').replace(/^.*?(?=(MacBook|iMac|Mac-?mini|Mac-?Studio|Mac-?Pro)\b)/i, '');
+// 우리가 지은 이름(ci-box-…-imac · curiocity-mac-…)에는 사람 이름이 없고, 떼면 어느 기계인지 잃는다.
+const OUR_NAME = /^(ci-box|curiocity)-/i;
+
+/** macOS 기본 이름("아무개s-MacBook-Pro")에서 사람 이름을 뗀다. 두 번 떼도 같다. */
+export const shortRunnerName = (name) => (OUR_NAME.test(name || '') ? String(name)
+  : String(name || '?').replace(/^.*?(?=(MacBook|iMac|Mac-?mini|Mac-?Studio|Mac-?Pro))/i, ''));
+
+const RUNNER_KEYS = new Set(['runner', 'runner_name', 'runnerName']);
+
+/**
+ * 밖에서 받은 러너 자료(all.json 등)에서 사람 이름을 뗀다 — 받은 자리에서 한 번. 이 뒤의 자료는 공개 브랜치에 올라간다.
+ * 러너 이름 칸은 통째로, 그 밖의 글(오류 꼬리 등)은 "…-MacBook" 앞 낱말만.
+ */
+export function stripOwnerNames(v, key = '') {
+  if (typeof v === 'string') return RUNNER_KEYS.has(key) && v ? shortRunnerName(v) : v.replace(/[^\s"'`/.:,()]+-(?=MacBook)/g, '');
+  if (Array.isArray(v)) return v.map((x) => (key === 'ci_runners' && x?.name ? { ...stripOwnerNames(x), name: shortRunnerName(x.name) } : stripOwnerNames(x, key)));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, stripOwnerNames(x, k)]));
+  return v;
+}
 
 const MACHINE_LABEL = { imac: 'iMac', mbp: '맥북' };
 export const machineLabel = (name) => MACHINE_LABEL[classifyMachine(name)] || shortRunnerName(name);
@@ -44,7 +61,7 @@ export function parseGhRunners(repo, data, atMs) {
     const light = own.length ? own.some((l) => l.includes('light')) : /light/i.test(r.name);
     const online = r.status === 'online';
     return {
-      name: r.name, repo: repoName(repo), role: light ? 'light' : 'heavy', busy: online && !!r.busy, takesWork: own.length > 0, atMs,
+      name: shortRunnerName(r.name), repo: repoName(repo), role: light ? 'light' : 'heavy', busy: online && !!r.busy, takesWork: own.length > 0, atMs,
       // 늘 켜져 있어야 하는 것은 iMac 뿐 — 나머지는 꺼도 되는 기계라 빨간 표시를 하지 않는다
       status: online ? 'online' : classifyMachine(r.name) === 'imac' ? 'offline' : 'off_expected',
     };
