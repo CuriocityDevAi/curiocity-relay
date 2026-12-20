@@ -23,7 +23,7 @@
 | 씨앗 | `sim/apps/meros-pos-cd/seed/idr-seed.ts` | storeport `seed-soopsok.ts` + `apps/wing/e2e/setup-backend.mjs` + `seed/names.json` |
 | 포트 | 8094 · 8095 (바꿀 때 8096 · 8098) | 8385 ~ 8389 · 8095 |
 | 메모리 | 0.7GB (M1-1213-M 실측) · 막 켰을 때 1.9GB | 0.8GB 안팎 (10절 실측에서 같은 부품의 합) |
-| 뜨는 시간 | 45초 (12-19 기록 · 화면이 이미 구워진 때) | 1분 안팎 · 새 코드면 2분쯤 |
+| 뜨는 시간 | 45초 (12-19 기록 · 화면이 이미 구워진 때) | 약 1분 40초 (Kyu 가 켠 것의 프로세스 시각) |
 | 띄우는 코드 | `sim-boot-storeport.sh` (앱 전용 704줄) | 코어 `sim/core/boot/run.mjs` + 설정 `boot.json` |
 
 POS 설계심은 이번에 켜지 않았다(Kyu 의 Wing 설계심이 켜져 있었다). POS 쪽 숫자는 기록에서 옮긴 것이다.
@@ -79,7 +79,7 @@ POS 설계심은 이번에 켜지 않았다(Kyu 의 Wing 설계심이 켜져 있
 | # | 걸음 | 지금 결과 | 무엇을 봤나 |
 | --- | --- | --- | --- |
 | ① | POS 에서 케이크를 판다 → Wing 의 남은 수량이 준다 | **반만 된다** | 픽업 하루 수량: POS 에서 3개 팔아도 5 → 5 그대로. **지금 제품이 안 됨.** 재고를 세는 상품: POS 에서 2개 팔면 Wing 쪽이 3 → 1 이 되고, Wing 에서 2개를 담으면 거절된다 |
-| ② | Wing 에서 주문한다 → 관리 화면과 POS 에 보인다 | **보이지만 픽업인지 모른다** | 두 목록에 다 나온다. 관리 화면은 결제 방법이 "—" 이고, POS 는 "Takeaway" 로 적는다. 두 목록 어디에도 픽업 날짜가 없다 |
+| ② | Wing 에서 주문한다 → 관리 화면과 POS 에 보인다 | **보이지만 픽업인지 모른다** | 두 목록에 다 나온다. POS 는 "Takeaway" 로 적고, 두 목록 어디에도 픽업 날짜가 없다. 관리 화면의 결제 방법 칸은 "—" 다(API 로 만든 POS 주문도 같았다. 앱으로 판 주문은 미확인) |
 | ③ | 관리 화면에서 이름 · 값 · 사진을 바꾼다 → 둘 다 바뀐다 | **POS 만 된다** | POS 는 바로 바뀐다. Wing 목록은 23초 뒤에도, 다른 손님으로 열어도 옛것이다. **목록은 Rp 32.000 인데 장바구니는 Rp 35.000 을 받는다** |
 | ④ | 쉬는 날 · 하루 수량을 바꾼다 → Wing 날짜가 바뀐다 | **된다** | 12-23 을 쉬는 날로 하니 첫 날짜가 12-24 로 밀렸다. 수량 0 이면 고를 날이 없다 |
 | ⑤ | 같은 번호로 POS 와 Wing 에서 산다 → 같은 사람이다 | **된다 · 단, 손님 요약이 깨진다** | Wing 주문이 POS 의 기존 손님에게 붙고 포인트 640 이 쌓였다. 그런데 그 손님의 요약을 부르면 **오류(500)** 가 난다. POS 로만 산 손님은 정상이다 |
@@ -207,7 +207,7 @@ POS 설계심의 씨앗을 바꾸면 이만큼 걸린다.
 | 6 | relay | 연동 5가지 걷기 시험 + Kyu 안내 | `sim/apps/store/e2e/walks.json` · 안내 문서 | 3 · 4 · 5 | 되는 것은 초록. 제품이 안 되는 것은 "아직 안 됨" 으로 적고 초록으로 꾸미지 않음 | M1 |
 | 7 | storeport | Wing 상품이 관리 화면을 따라 바뀌기 | `apps/wing/src/lib/data/products.ts` | 없음 | 이름 · 값 · 사진을 바꾸면 1분 안에 Wing 목록이 바뀜 · 목록 값 = 장바구니 값 | R0 |
 | 8 | storeport | Wing 에서 산 손님의 요약 오류 500 | `api/admin/pos/customers/[id]/summary/route.ts` | 없음 | Wing 주문이 있는 손님도 200 · 합계가 맞음 | M0 |
-| 9 | storeport + POS | 주문 목록에 픽업 표시 · 날짜 · 결제 방법 | `admin/routes/pos-orders` · `api/admin/pos/orders-list` · POS `app/(tabs)/orders.tsx` | 없음 | Wing 주문이 "Takeaway" 가 아니라 픽업 날짜와 매장으로 보임. PR 둘 | M2 |
+| 9 | storeport + POS | 주문 목록에 픽업 표시 · 날짜 | `admin/routes/pos-orders` · `api/admin/pos/orders-list` · POS `app/(tabs)/orders.tsx` | 없음 | Wing 주문이 "Takeaway" 가 아니라 픽업 날짜와 매장으로 보임. PR 둘 | M2 |
 | 10 | storeport | POS 판매와 픽업 하루 수량 잇기 | `modules/pickup_slot` | **9절 물음 1** | 답에 따라 정한다. "따로" 면 이 일감은 없다 | R0 |
 
 - **동시에 낼 수 있는 것: 1 · 2 · 3 · 5 · 7 · 8 · 9.** 이어서 4 → 6.
