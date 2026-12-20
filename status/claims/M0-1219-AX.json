@@ -1,0 +1,7 @@
+{
+  "id": "M0-1219-AX",
+  "hub": "m0",
+  "state": "done",
+  "at": "2026-12-20T14:01:00.676Z",
+  "note": "runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 m0/M0-1219-AX-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1219-AX.log · report_src=isolated"
+}
