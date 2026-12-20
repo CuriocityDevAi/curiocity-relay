@@ -74,6 +74,16 @@ do_tower() {
 do_ds_on() { echo "켜는 중… (보통 2~3분)"; on_air "bash ~/$AIR_RELAY/scripts/ds.sh on"; }
 do_ds_off() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh off"; }
 do_ds_status() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh status"; }
+# 다른 앱의 설계심 (R0-1219-AV) — `ds <앱> on|off|status` · 앱 이름은 sim/apps/ 의 폴더 이름 · 이름을 여기에 적지 않는다. 인자 = run() 이 글자를 확인한 것만.
+ds_app() { # 동작 "<앱> [문 번호]"
+  local app="${2%% *}" door=""; [[ "$2" == *" "* ]] && door=" ${2#* }"
+  if [[ -z "$app" && "$1" != status ]]; then echo "앱 이름을 적어 주세요. 이름들은 ds app status 에 나와요."; return 2; fi
+  # ssh 로 들어가면 PATH 가 짧아 node · pnpm 을 못 찾는다
+  on_air "PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/sim-up.mjs${app:+ $app} $1$door"
+}
+do_ds_app_on() { ds_app on "${1:-}"; }
+do_ds_app_off() { ds_app off "${1:-}"; }
+do_ds_app_status() { ds_app status "${1:-}"; }
 # 설계심 채널 감시 장치 (M2-1217-K) — 감시 장치는 Air 의 ~/.peer-watch-relay 사본에서 돈다 · 없으면 한 줄 안내 + 종료 1
 ds_watch() {
   local f="$HOME/.peer-watch-relay/scripts/ds.sh"
@@ -99,9 +109,13 @@ check() { # 목록의 모든 줄 = 함수 · 모든 함수 = 목록의 줄
   echo "목록과 함수가 다름 (< 목록에만 · > 함수에만)"; echo "$d" | grep '^[<>]'; return 1
 }
 
-run() { # "<대상> [동작]" | "hub live <허브>"
+run() { # "<대상> [동작]" | "hub live <허브>" | "ds <앱> <동작>"
   local name="$1" target="${1%% *}" hint arg=""
-  [[ "$name" == "hub live "* ]] && { arg="${name#hub live }"; name="hub live"; }   # 인자를 받는 유일한 명령
+  [[ "$name" == "hub live "* ]] && { arg="${name#hub live }"; name="hub live"; }
+  # ds <앱> on|off|status [문 번호] — 목록에 그대로 있는 이름(ds watch on …)이 먼저
+  if [[ "$name" =~ ^ds\ ([a-z0-9][a-z0-9-]*)\ (on|off|status)(\ [0-9]{2,5})?$ ]] && ! find_row unknown "$name"; then
+    arg="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"; name="ds app ${BASH_REMATCH[2]}"
+  fi
   if find_row "$PLACE" "$name"; then
     [[ "${CMDS_DRY:-}" == 1 ]] && { echo "RUN ${name// /_}${arg:+ $arg} @$PLACE"; return 0; }
     "do_${name// /_}" "$arg"; return
