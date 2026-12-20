@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T01:01:20.491Z",
+  "built_at": "2026-12-20T01:21:33.382Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T01:01:20.089Z"
+      "fetched_at": "2026-12-20T01:21:32.827Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T01:01:20.220Z"
+      "fetched_at": "2026-12-20T01:21:33.008Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6632,6 +6632,15 @@
                 "packages/careagent-contracts/**"
               ],
               "status": "live"
+            },
+            {
+              "id": "inbox-chatwoot",
+              "name": "상담함 시험 띄우기",
+              "summary": "상담함으로 쓰는 Chatwoot 무료판을 바깥 통신을 막은 채 띄우고 로고와 나간 연결을 확인하고 봇과 주고받는 자료를 녹화한다.",
+              "files": [
+                "infra/careagent-chatwoot/**"
+              ],
+              "status": "live"
             }
           ]
         },
@@ -7085,7 +7094,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T01:01:20.491Z"
+      "fetched_at": "2026-12-20T01:21:33.382Z"
     }
   ],
   "rollup": {
