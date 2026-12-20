@@ -1,9 +1,11 @@
 {
   "$comment": "지어낸 상품의 두 언어 이름. handle 은 storeport 의 seed-soopsok.ts 와 같다.",
-  "chocolate-cake-whole": { "id-ID": "Kue Cokelat (Utuh)", "en-US": "Chocolate Cake (Whole)" },
-  "chocolate-cake-slice": { "id-ID": "Kue Cokelat (Potong)", "en-US": "Chocolate Cake (Slice)" },
-  "cheese-bread": { "id-ID": "Roti Keju", "en-US": "Cheese Bread" },
-  "coffee-latte": { "id-ID": "Kopi Latte", "en-US": "Coffee Latte" },
-  "iced-tea": { "id-ID": "Es Teh", "en-US": "Iced Tea" },
-  "custom-cake": { "id-ID": "Kue Pesanan", "en-US": "Custom Cake" }
+  "rows": [
+    {"handle": "chocolate-cake-whole", "name_id": "Kue Cokelat (Utuh)", "name_en": "Chocolate Cake (Whole)"},
+    {"handle": "chocolate-cake-slice", "name_id": "Kue Cokelat (Potong)", "name_en": "Chocolate Cake (Slice)"},
+    {"handle": "cheese-bread", "name_id": "Roti Keju", "name_en": "Cheese Bread"},
+    {"handle": "coffee-latte", "name_id": "Kopi Latte", "name_en": "Coffee Latte"},
+    {"handle": "iced-tea", "name_id": "Es Teh", "name_en": "Iced Tea"},
+    {"handle": "custom-cake", "name_id": "Kue Pesanan", "name_en": "Custom Cake"}
+  ]
 }
