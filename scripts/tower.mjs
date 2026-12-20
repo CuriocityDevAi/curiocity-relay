@@ -77,17 +77,19 @@ import { toLatinKeys } from './watch/hangul-keys.mjs';
 import { guessOrigin, normOrigin } from './watch/origin.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
+import { imacOfflineAlerts, mergeRunners, parseGhRunners } from './watch/ci-runners.mjs';
 import {
   refreshGhTruth, getGhTruth, readLocalAir, fetchIntervalMs, sourceLineIsWarn, judgeAirRunner, judgeImacCi, applyMachineTruth,
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
+// v1.61 (R0-1219-BY): CI 러너를 GitHub 목록으로 그림 — 맥북이 도는데 "꺼짐" 으로 보이던 것.
 // v1.60 (M1-1219-F): main CI 실행을 커밋으로 직접 찾음 · 조회 실패는 "실행 없음"으로 단정하지 않음.
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.60';
+const CI_WATCH_VERSION = '1.61';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -418,12 +420,13 @@ function enhanceBusyLines(lines, busyJobMap) {
   });
 }
 
-// GitHub 에서 대기열(queued) + 클라우드 실행중(in_progress) 만 조회.
+// GitHub 에서 대기열(queued) + 러너 목록만 조회.
 // 로컬 self-hosted 실행 중인 잡은 local-ci.mjs 에서 직접 읽음 → GitHub 호출 불필요.
 async function fetchQueuedForRepo(repo) {
-  const [qData, ipData] = await Promise.all([
+  const [qData, runnerData] = await Promise.all([
     ghApi(`repos/${repo}/actions/runs?status=queued&per_page=20`).catch(() => null),
-    ghApi(`repos/${repo}/actions/runs?status=in_progress&per_page=20`).catch(() => null),
+    // R0-1219-BY: 전에는 runs?status=in_progress 를 불렀는데 그 응답에는 runner 칸이 없어 늘 빈 결과였다 → 러너 목록으로 맞바꿈(호출 수 그대로)
+    ghApi(`repos/${repo}/actions/runners?per_page=100`).catch(() => null),
   ]);
 
   const queued = [];
@@ -446,50 +449,25 @@ async function fetchQueuedForRepo(repo) {
     });
   }
 
-  // W5: in_progress 중 실제 cloud(GitHub-hosted) runner 잡만 cloudInProgress 에 포함.
-  // runner null(미배정) · self-hosted runner → 대기/로컬 처리 · cloud 칸 불표시.
-  const cloudInProgress = [];
-  for (const run of ((ipData && ipData.workflow_runs) || [])) {
-    const runnerName = run.runner?.name || null;
-    // W5: runner 미배정이거나 self-hosted runner 면 cloudInProgress 에서 제외
-    if (!runnerName || classifyMachine(runnerName) !== 'cloud') continue;
-    const prNum = run.pull_requests?.[0]?.number || null;
-    const prStr = prNum ? `#${prNum}` : (run.head_branch || '-');
-    const promptId = extractPromptId(run.head_branch) || extractPromptId(run.name) || null;
-    if (prNum) cachePrPrompt(repo, String(prNum), run.head_branch);
-    cloudInProgress.push({
-      repo, prNum, pr: prStr,
-      display: `${repoShort(repo)}${prStr}`,
-      prompt_id: promptId,
-      check: run.name || '',
-      running_min: minSince(run.run_started_at || run.created_at),
-      head_branch: run.head_branch,
-      run_id: run.id,
-      light: isLightWorkflow(run.name),
-      runner: runnerName,
-    });
-  }
-
-  return { queued, cloudInProgress, ok: !!qData && !!ipData };
+  return { queued, runners: parseGhRunners(repo, runnerData, Date.now()), ok: !!qData };
 }
 
 async function fetchGhQueueAndCloud() {
-  const results = await Promise.all(REPOS.map(r => fetchQueuedForRepo(r).catch(() => ({ queued: [], cloudInProgress: [], ok: false }))));
+  const results = await Promise.all(REPOS.map(r => fetchQueuedForRepo(r).catch(() => ({ queued: [], runners: null, ok: false }))));
   const heavy = { queued: [] };
   const light = { queued: [] };
-  const cloudInProgress = [];
 
-  for (const { queued, cloudInProgress: cip } of results) {
+  for (const { queued } of results) {
     for (const q of queued) (q.light ? light : heavy).queued.push(q);
-    cloudInProgress.push(...cip);
   }
+  const ghRunners = { byRepo: Object.fromEntries(REPOS.map((r, i) => [r, results[i].runners])) };
 
   heavy.queued.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   light.queued.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
 
   // M0-1127-F: 리포별 main 최신 CI 상태 (실패·시작실패·미실행 경보용) — 같은 주기에 얹음
   const mainCiStatus = await fetchMainCiStatusAll().catch(() => ({}));
-  return { heavy, light, cloudInProgress, mainCiStatus, ok: results.every(r => r.ok) };
+  return { heavy, light, ghRunners, mainCiStatus, ok: results.every(r => r.ok) };
 }
 
 /**
@@ -1580,7 +1558,7 @@ function computeCiAlerts(runState) {
 }
 
 // GitHub 에서 가져온 대기열+클라우드 캐시 (30s or 5min 간격 갱신)
-let cachedGhData = { heavy: { queued: [] }, light: { queued: [] }, cloudInProgress: [], fetchedAt: 0 };
+let cachedGhData = { heavy: { queued: [] }, light: { queued: [] }, fetchedAt: 0 };
 let ghDataFetchedAt = 0;
 let ghIgnoreCache = false;      // r 키로 GitHub 캐시 무시
 let rateLimitRemaining = Infinity;
@@ -1980,8 +1958,9 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   // M2-1212-I: 다른 기기(iMac 등)가 맡은 허브를 얹는다.
   const deviceView = mergeDeviceHubs((localAir.isAir ? localAir.allJson : gh.allJson) || readAllJson(), gh.devices, truthNowMs);
   const allJsonBase = deviceView.allJson;
+  const ghRunners = cachedGhData.ghRunners || null; // 5분 주기에 받은 것 — 여기서 새로 부르지 않는다
   const allJson = allJsonBase
-    ? { ...allJsonBase, ci_runners: applyMachineTruth(allJsonBase.ci_runners, imacJudge) }
+    ? { ...allJsonBase, ci_runners: mergeRunners(applyMachineTruth(allJsonBase.ci_runners, imacJudge), ghRunners) }
     : allJsonBase;
   const { limit: cloudLimit, limitState } = resolveCloudLimit({ readOk: cloudLimitReadOk, extra: getCloudExtra(dateStr) });
   const cloudData = readRealCloudData(dateStr, cloudLimit, limitState);
@@ -2049,17 +2028,13 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
       source: 'local',
     }));
 
-  // 로컬 running 러너는 GitHub cloudInProgress 에서 제외 (충돌 → 로컬 우선)
-  const localRunningRunners = new Set(localStates.filter(s => s.running).map(s => s.name));
-  const cloudInProgress = (cachedGhData.cloudInProgress || []).filter(j => !localRunningRunners.has(j.runner));
-
   const runState = {
     heavy: {
-      inProgress: [...localInProgress.filter(j => !j.light), ...cloudInProgress.filter(j => !j.light)],
+      inProgress: localInProgress.filter(j => !j.light),
       queued: cachedGhData.heavy?.queued || [],
     },
     light: {
-      inProgress: [...localInProgress.filter(j => j.light), ...cloudInProgress.filter(j => j.light)],
+      inProgress: localInProgress.filter(j => j.light),
       queued: cachedGhData.light?.queued || [],
     },
   };
@@ -2258,11 +2233,12 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   return {
     allJson: renderAllJson,
     runState,
+    ghRunners,
     pipelinePrompts,
     claimsDoneToday,
     cloudData,
     // e2e 경보는 알림(_alertNotifier) 뒤에 붙인다 — 화면 표시만. 웹 주의 칸은 runnerAlerts 만 읽는다.
-    runnerAlerts: [...runnerAlerts, ...computeE2eRedAlert(dateStr)],
+    runnerAlerts: [...runnerAlerts, ...imacOfflineAlerts(ghRunners), ...computeE2eRedAlert(dateStr)],
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
