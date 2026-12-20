@@ -1,0 +1,86 @@
+{
+  "contract": "sim-adapter/3",
+  "kind": "adapter",
+  "id": "wing",
+  "title": "Wing · 픽업 예약 주문 (설계심 어댑터)",
+  "$comment": "M3-1219-AD · 계획서 docs/plans/wing-careagent-in-sim-plan-20261220.md 2절. 포트 후보가 하나씩인 까닭: 한 컴퓨터에 한 벌만 띄운다(Air 메모리 8GB). 그래서 앞단 env 에 다른 단계의 포트를 글자로 적어도 어긋나지 않는다. 8387 = Wing(앞단 뒤에 숨는 안쪽 포트).",
+  "lanes": [
+    {
+      "id": "wing-shop", "kind": "web", "label": "손님 주문 화면", "backend": "storefront",
+      "web": {
+        "url": "/id",
+        "viewport": { "w": 390, "h": 844, "device": "mobile" },
+        "bridge": { "mode": "same_origin", "testid_attr": "data-testid" }
+      }
+    },
+    {
+      "id": "wing-bank", "kind": "web", "label": "가짜 은행 앱", "backend": "storefront",
+      "web": {
+        "url": "/sim-pay",
+        "viewport": { "w": 390, "h": 400, "device": "mobile" },
+        "bridge": { "mode": "same_origin", "testid_attr": "data-testid" }
+      }
+    }
+  ],
+  "backends": [
+    {
+      "name": "storefront",
+      "host_env": "SIM_WING_HOST", "host_default": "127.0.0.1",
+      "port_env": "SIM_WING_PORT", "port_default": 8385,
+      "replay_ports": [8385],
+      "health": { "path": "/robots.txt" },
+      "proxy_prefixes": ["/id", "/_next", "/sim-pay"]
+    },
+    {
+      "name": "commerce",
+      "host_env": "SIM_WING_COMMERCE_HOST", "host_default": "127.0.0.1",
+      "port_env": "SIM_WING_COMMERCE_PORT", "port_default": 8386,
+      "replay_ports": [8386],
+      "health": { "path": "/health" },
+      "proxy_prefixes": ["/store"]
+    }
+  ],
+  "boot": {
+    "steps": [
+      {
+        "name": "commerce",
+        "backend": "commerce",
+        "cmd": "bash ${repo}/sim/apps/wing/boot.sh --port ${port} --wing-port 8387 --ref ${ref:-origin/main}",
+        "ready_signal": "READY ${port}",
+        "ready_timeout_sec": 900,
+        "ref_from": "commerce",
+        "sidecars": [
+          { "name": "wing-boot", "path": "${HOME}/.hub-runner/sim-boot/wing-p${port}.json", "mode": "0600", "lifetime": "teardown-with-boot" }
+        ]
+      },
+      {
+        "name": "storefront",
+        "backend": "storefront",
+        "cmd": "node ${repo}/sim/apps/wing/front.mjs",
+        "ready_signal": "READY ${port}",
+        "ready_timeout_sec": 20,
+        "env": {
+          "PORT": "${port}",
+          "WING_UPSTREAM": "http://127.0.0.1:8387",
+          "WING_BACKEND_URL": "http://127.0.0.1:8386",
+          "WING_BOOT_FILE": "${HOME}/.hub-runner/sim-boot/wing-p8386.json"
+        }
+      }
+    ],
+    "teardown": { "on": ["SIGINT", "SIGTERM", "EXIT"] }
+  },
+  "clock": { "adapter": "none" },
+  "build_sources": {
+    "commerce": {
+      "repo": "https://github.com/CuriocityDevAi/storeport.git",
+      "local_mirror": "${HOME}/projects/storeport",
+      "ref": "origin/main",
+      "build_cwd": "apps/wing",
+      "build_cmd": "npx next build",
+      "output": "apps/wing/.next",
+      "export": "server"
+    }
+  },
+  "external_callbacks": [{ "name": "xendit-payment", "path": "/hooks/payment/xendit", "source": "가짜 은행 칸 (진짜 결제사 호출 0)" }],
+  "flows": [{ "path": "flow/pickup.yaml", "scope": "담기 → 픽업 고르기 → QR → 가짜 은행 → 완료. 파일은 일감 5 가 만든다" }]
+}
