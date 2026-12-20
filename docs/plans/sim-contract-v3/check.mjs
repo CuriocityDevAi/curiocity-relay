@@ -107,6 +107,10 @@ export function crossCheck({ manifest: m, config: c }, adapters = {}) {
       if (s.callback) need(callbacks.includes(s.callback), `레인 ${l.id}: 줄 출처 ${s.name} 의 콜백 ${s.callback} 없음`);
     }
   }
+  if (m.front) {
+    const points = [m.front.upstream, ...(m.front.rewrite ?? []).map((r) => r.from), ...(m.front.routes ?? []).map((r) => r.to)];
+    for (const name of [m.front.backend, ...points.filter((p) => p.startsWith('backend:')).map((p) => p.slice(8))]) need(backs.includes(name), `front: 백엔드 ${name} 없음`);
+  }
   for (const s of m.boot.steps) {
     if (s.backend) need(backs.includes(s.backend), `부트 ${s.name}: 백엔드 ${s.backend} 없음`);
     if (s.ref_from) need(builds.includes(s.ref_from), `부트 ${s.name}: ref_from ${s.ref_from} 가 build_sources 에 없음`);
