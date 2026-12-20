@@ -10,7 +10,8 @@
 // 레시피 칸 (값 안의 ${이름} 은 아래 값으로 채운다 · 모르는 이름이면 멈춘다)
 //   need_mb   이만큼 메모리가 남아야 띄운다
 //   ports     { 이름: 번호 } · 첫째가 READY 에 나가는 포트 · listen: false 면 자리만 안다({ "port": N, "listen": false })
-//   source    { repo, ref } — 그 커밋을 꺼내 따로 둔 폴더에서 굽는다. 저장소 폴더는 읽기만 한다
+//   source    { repo, ref, needs? } — 그 커밋을 꺼내 따로 둔 폴더에서 굽는다. 저장소 폴더는 읽기만 한다
+//             ref 를 여럿 적으면 앞에서부터, 있고 needs(꼭 있어야 하는 경로)도 든 첫 커밋을 쓴다 · --ref 나 SIM_BOOT_REF 로 바꾼다
 //   vars      { 이름: 글자 } — 위에서 아래로 채운다
 //   env       { 묶음: { 이름: 값 } } — 명령은 바깥 환경을 물려받지 않고 적은 값만 받는다
 //   steps     차례로 돈다. 한 단계 = name + 아래 하나
@@ -204,11 +205,17 @@ async function main(argv) {
   try {
     // 커밋 꺼내기 — 마지막 커밋 하나만 남긴다.
     if (recipe.source) {
-      const repo = path.resolve(fill(recipe.source.repo, vars).replace(/^~/, HOME)), ref = opt.ref ?? recipe.source.ref;
+      const repo = path.resolve(fill(recipe.source.repo, vars).replace(/^~/, HOME)), given = opt.ref ?? process.env.SIM_BOOT_REF, refs = given ? [given] : [recipe.source.ref].flat(), { needs } = recipe.source;
       const git = async (name, ...a) => exec(name, ['git', '-C', repo, ...a]);
       await git('fetch', 'fetch', '-q', 'origin').catch(() => say('새 커밋을 못 받아 옴 — 있는 것으로 한다'));
-      await git('commit', 'rev-parse', '--verify', '-q', `${ref}^{commit}`).catch(() => { throw new Stop(6, `'${ref}' 커밋이 없음 (${repo})`); });
-      vars.sha = fs.readFileSync(logOf('commit'), 'utf8').trim(); vars.sha7 = vars.sha.slice(0, 7);
+      for (const [i, ref] of refs.entries()) {
+        const found = await git(`commit-${i}`, 'rev-parse', '--verify', '-q', `${ref}^{commit}`).then(() => fs.readFileSync(logOf(`commit-${i}`), 'utf8').trim(), () => null);
+        if (!found || (needs && !await git(`needs-${i}`, 'cat-file', '-e', `${found}:${needs}`).then(() => true, () => false))) continue;
+        vars.sha = found; vars.sha7 = found.slice(0, 7);
+        say(`커밋 ${vars.sha7} (${ref})`);
+        break;
+      }
+      if (!vars.sha) throw new Stop(6, `'${refs.join(' · ')}' 에 쓸 커밋이 없음 (${repo}${needs ? ` · ${needs} 가 들어 있어야 함` : ''})`);
       const cache = path.join(BUILD, `boot-${app}`);
       vars.src = path.join(cache, vars.sha7);
       fs.mkdirSync(cache, { recursive: true });

@@ -4,6 +4,7 @@
 //   node scripts/sim-up.mjs <이름> on [문 번호]   켜고 주소가 답할 때까지 기다린다 (켜져 있으면 사용 시각만 새로)
 //   node scripts/sim-up.mjs <이름> off            다 내린다 (말풍선 · 사진 폴더는 남는다)
 //   node scripts/sim-up.mjs <이름> status         켜짐/꺼짐 · 주소 · 마지막 사용 · 자동으로 꺼질 때
+//   <이름> = sim/apps/ 의 폴더 이름, 또는 그 sim.config.json 의 short(짧은 이름)
 //   node scripts/sim-up.mjs status                지금 켜져 있는 앱과 켤 수 있는 앱
 //
 // 한 컴퓨터에 한 벌만 켠다(메모리). 상시 설계심이나 다른 앱이 켜져 있으면 무엇인지 말하고 멈춘다.
@@ -54,6 +55,11 @@ export function startable(dir = APPS) {
   }).sort();
 }
 const needsBake = (config) => Object.values(config.build_sources ?? {}).some((s) => s.dist_env);
+/** 짧은 이름(sim.config.json 의 short) → 폴더 이름. 폴더 이름이 먼저다. */
+export function fullName(name, dir = APPS) {
+  if (fs.existsSync(path.join(dir, name))) return name;
+  return fs.readdirSync(dir).find((id) => readJson(path.join(dir, id, 'sim.config.json'))?.short === name) ?? name;
+}
 function findApp(id) {
   const dir = path.join(APPS, id), can = `켤 수 있는 앱: ${startable().join(' · ')}`;
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !fs.existsSync(path.join(dir, 'sim.config.json'))) throw new Stop(`'${id}' 이라는 앱이 없어요. ${can}`, 2);
@@ -310,6 +316,7 @@ async function main(argv) {
   const [a, b, c] = argv;
   if (a === 'status' && !b) return status(null);
   if (!a || !['on', 'off', 'status'].includes(b) || (c && (b !== 'on' || !/^\d{2,5}$/.test(c)))) throw new Stop('사용법: ds <앱> on | off | status', 2);
-  return b === 'on' ? on(a, Number(c ?? 443)) : b === 'off' ? off(a) : status(a);
+  const id = fullName(a);
+  return b === 'on' ? on(id, Number(c ?? 443)) : b === 'off' ? off(id) : status(id);
 }
 if (import.meta.main) main(process.argv.slice(2)).catch((e) => { console.log(`✗ ${e.message}`); process.exitCode = e.code > 0 ? e.code : 1; });
