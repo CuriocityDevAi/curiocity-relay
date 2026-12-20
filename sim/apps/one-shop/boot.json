@@ -15,6 +15,8 @@
     "photos": "/id/sim-photos",
     "store_name": "Soopsok Sweets",
     "short_name": "SOOPSOK",
+    "cake_sku": "SIM-CAKE-CHO",
+    "cake_stock": 3,
     "pk": "pk_sim_store_made_up_local_only_000000000000000000000000000000000"
   },
   "env": {
@@ -98,6 +100,51 @@
         { "method": "POST", "url": "${backend}/admin/pickup/${store_a}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json", "join": "pos" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
         { "method": "POST", "url": "${backend}/admin/pickup/${store_b}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json", "join": "pos" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
         { "url": "${backend}/store/products?limit=100&fields=handle,title,thumbnail", "headers": { "x-publishable-api-key": "${pk}" }, "expect": { "file": "seed/products.json", "at": "products", "on": "handle", "same": { "title": "title" } } }
+      ]
+    },
+    {
+      "$comment": "M1-1219-BP · Wing 상품 둘(seed/extras.json) — 케이크 통은 재고를 센다. 재고 수량은 매장 둘 다에 넣는다(Wing 은 고른 매장의 재고를 본다). 사진 칸은 비운다(새 사진 0). 끝에 손님이 받는 상품이 POS 4개 + 이 둘인지 본다.",
+      "name": "extras",
+      "http": [
+        {
+          "method": "POST", "url": "${backend}/admin/products", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/extras.json" },
+          "body": {
+            "title": "${row.title}", "handle": "${row.handle}", "status": "published",
+            "sales_channels": [{ "id": "${channel}" }], "shipping_profile_id": "${shipping}", "options": [{ "title": "Size", "values": ["${row.size}"] }],
+            "variants": [{ "title": "${row.size}", "sku": "${row.sku}", "options": { "Size": "${row.size}" }, "manage_inventory": "${row.count_stock}", "prices": [{ "currency_code": "idr", "amount": "${row.price}" }] }]
+          }
+        },
+        { "url": "${backend}/admin/products?limit=100&fields=id,handle&handle[]=cake-chocolate-whole&handle[]=cake-custom", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "extra", "at": "products", "on": "handle" } },
+        { "method": "POST", "url": "${backend}/admin/pickup/${store_a}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/extras.json", "join": "extra" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
+        { "method": "POST", "url": "${backend}/admin/pickup/${store_b}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/extras.json", "join": "extra" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
+        { "url": "${backend}/admin/inventory-items?sku=${cake_sku}&fields=id,sku", "headers": { "authorization": "Bearer ${token}" }, "save": { "cake_item": "inventory_items.0.id" } },
+        { "method": "POST", "url": "${backend}/admin/inventory-items/${cake_item}/location-levels", "headers": { "authorization": "Bearer ${token}" }, "body": { "location_id": "${store_a}", "stocked_quantity": "${cake_stock}" } },
+        { "method": "POST", "url": "${backend}/admin/inventory-items/${cake_item}/location-levels", "headers": { "authorization": "Bearer ${token}" }, "body": { "location_id": "${store_b}", "stocked_quantity": "${cake_stock}" } },
+        {
+          "method": "POST", "url": "${backend}/admin/translations/batch", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/names.json", "join": "extra" },
+          "body": { "create": [
+            { "reference": "product", "reference_id": "${row.id}", "locale_code": "id-ID", "translations": { "title": "${row.name_id}" } },
+            { "reference": "product", "reference_id": "${row.id}", "locale_code": "en-US", "translations": { "title": "${row.name_en}" } }
+          ] }
+        },
+        { "url": "${backend}/store/products?limit=100&fields=handle,title&handle[]=cake-chocolate-whole&handle[]=cake-custom", "headers": { "x-publishable-api-key": "${pk}", "x-medusa-locale": "id-ID" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_id" } } },
+        { "url": "${backend}/store/products?limit=100&fields=handle,title&handle[]=cake-chocolate-whole&handle[]=cake-custom", "headers": { "x-publishable-api-key": "${pk}", "x-medusa-locale": "en-US" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_en" } } }
+      ]
+    },
+    {
+      "$comment": "M1-1219-BP · POS 세금(매장별 pb1_pct)에 Wing 세금과 같은 값(seed/stores.json 의 tax). PIM 3 10% · Plaza Senayan 0%. 제품의 setup-wing.ts 도 둘이 다르면 멈춘다.",
+      "name": "pos-tax",
+      "http": [
+        { "url": "${backend}/admin/stock-locations?limit=100&fields=id,name", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "locs", "at": "stock_locations", "on": "name" } },
+        { "method": "PUT", "url": "${backend}/admin/pos/settings?location_id=${row.id}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/stores.json", "join": "locs" }, "body": { "pb1_pct": "${row.tax}" } }
+      ]
+    },
+    {
+      "$comment": "M1-1219-BP · 포인트 켜기(POS 설계심의 idr-seed.ts 와 같음) · 지어낸 손님 1명(seed/customers.json · POS 설계심의 시험 손님과 같은 번호).",
+      "name": "points-and-guest",
+      "http": [
+        { "method": "POST", "url": "${backend}/admin/pos/loyalty/settings", "headers": { "authorization": "Bearer ${token}" }, "body": { "settings": { "enabled": true }, "reason": "sim seed: points on", "apply": { "mode": "now" } } },
+        { "method": "POST", "url": "${backend}/admin/customers", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/customers.json" }, "body": { "first_name": "${row.name}", "email": "${row.email}", "phone": "${row.phone}", "metadata": { "phone_e164": "${row.phone}" } } }
       ]
     },
     {

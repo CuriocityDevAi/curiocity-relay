@@ -1,0 +1,7 @@
+{
+  "$comment": "M1-1219-BP · 일감 4b. POS 상품 4개(products.json) 위에 얹는 Wing 상품 둘. handle 은 storeport 견본(replaced.json 이 지움)과 겹치지 않게 다르게 둔다. 케이크 통은 재고를 센다(count_stock) — POS 에서 팔면 Wing 쪽 남은 수량도 준다(계획서 2절 ①). Custom Cake 는 큰 주문용이라 세지 않는다. 사진은 새로 넣지 않는다(헌장 검사가 어댑터 폴더의 그림을 센다 · 계획서 9절 물음 2). stock = 매장마다 처음 재고(count_stock 인 줄만 쓴다). 이름 · 값은 지어낸 견본이다.",
+  "rows": [
+    {"handle": "cake-chocolate-whole", "title": "Chocolate Cake (Whole)", "sku": "SIM-CAKE-CHO", "size": "Whole", "price": 350000, "per_day": 5, "count_stock": true, "stock": 3},
+    {"handle": "cake-custom", "title": "Custom Cake", "sku": "SIM-CAKE-CUS", "size": "Order", "price": 750000, "per_day": 2, "count_stock": false, "stock": 0}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "$comment": "M1-1219-BP · 지어낸 손님 1명. POS 설계심의 시험 손님(sim/apps/meros-pos-cd/sim.config.json replay.fixtures.test_customer)과 같은 값 — sim/verify/store-seed.test.mjs 가 견준다. metadata.phone_e164 가 있어야 손님 화면이 전에 온 손님으로 본다. 진짜 손님 자료 0.",
+  "rows": [
+    {"name": "Sim Guest", "email": "sim.guest@example.com", "phone": "+6281200001234"}
+  ]
+}

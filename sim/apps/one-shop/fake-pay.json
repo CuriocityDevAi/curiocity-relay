@@ -1,0 +1,56 @@
+{
+  "$comment": "M1-1219-BP · 가짜 은행 칸이 청구서 두 곳(Wing 장바구니 · POS 주문)을 같이 보인다. 칸 설명 = specs/sim/manifest.schema.json 의 fake_pay(bills) · 실행 = sim/core/fakes/pay.mjs. R0-1219-BX 의 세 가지: ① POS 의 QR 길(qris-pending)은 돈 단위를 안 주므로 돈 단위가 나오는 관리자 주문 조회를 읽는다(결제 세션의 currency_code). ② 그 길은 낸 뒤 '없음' 을 주지만 주문 조회는 낸 뒤에도 세션이 남아 빈칸이 되지 않는다 — 받은 금액(captured_amount)이 생기면 '주문이 만들어졌습니다' 로 보인다. ③ POS 는 쿠키가 없어 key_from 으로 지금 주문 번호(가장 늦게 만든 주문)를 먼저 묻는다. 열쇠는 여기 적지 않고 시작 기록(values)에서 읽는다.",
+  "path": "/sim-pay",
+  "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_STORE_PORT:-8386}.json",
+  "bills": [
+    {
+      "name": "Wing",
+      "bill": {
+        "cookies": ["_medusa_cart_id", "_wing_paid_cart"],
+        "url": "${backend_url}/store/carts/${key}",
+        "headers": { "x-publishable-api-key": "${publishable_key}" },
+        "at": {
+          "payment": "cart.payment_collection.payment_sessions",
+          "where": { "provider_id": "pp_xendit_qris_default" },
+          "id": "data.payment_request_id",
+          "amount": "amount",
+          "currency": "currency_code",
+          "expires_at": "data.expires_at",
+          "items": { "list": "cart.items", "title": "product_title", "quantity": "quantity" },
+          "ordered": "cart.completed_at"
+        }
+      }
+    },
+    {
+      "name": "POS",
+      "bill": {
+        "key_from": { "url": "${backend_url}/admin/orders?limit=1&order=-created_at&fields=id", "headers": { "authorization": "Bearer ${token}" }, "at": "orders.0.id" },
+        "url": "${backend_url}/admin/orders/${key}?fields=id,items.title,items.quantity,payment_collections.captured_amount,*payment_collections.payment_sessions",
+        "headers": { "authorization": "Bearer ${token}" },
+        "at": {
+          "payment": "order.payment_collections.0.payment_sessions",
+          "where": { "provider_id": "pp_xendit_qris_default" },
+          "id": "data.payment_request_id",
+          "amount": "amount",
+          "currency": "currency_code",
+          "expires_at": "data.expires_at",
+          "items": { "list": "order.items", "title": "title", "quantity": "quantity" },
+          "ordered": "order.payment_collections.0.captured_amount"
+        }
+      }
+    }
+  ],
+  "notify": {
+    "url": "${backend_url}${webhook.path}",
+    "sign": { "method": "header_token", "header": "${webhook.header}", "secret": "${webhook.token}" },
+    "bodies": {
+      "paid": { "event": "payment.capture", "data": { "payment_request_id": "${id}", "status": "SUCCEEDED", "request_amount": "${amount}" } },
+      "expired": { "event": "payment_request.expiry", "data": { "payment_request_id": "${id}", "status": "EXPIRED", "request_amount": "${amount}" } },
+      "wrong": { "event": "payment.capture", "data": { "payment_request_id": "${id}", "status": "SUCCEEDED", "request_amount": "${amount}" } }
+    },
+    "wrong_by": 1000,
+    "refused_status": 400,
+    "ignored": "ignored",
+    "expired_note": { "ko": "손님 화면의 QR 은 제 시간까지 남습니다", "id": "QR pelanggan tetap sampai waktunya habis" }
+  }
+}
