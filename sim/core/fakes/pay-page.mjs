@@ -49,7 +49,7 @@ function parts({ bill, notices, problem, home, notify }) {
     time: bill.ordered
       ? `<p data-testid="bank-ordered">${two('주문이 만들어졌습니다', 'Pesanan sudah dibuat')}</p>`
       : bill.secondsLeft === null ? '' : bill.secondsLeft ? `<p>${two('남은 시간', 'Sisa waktu')} <b data-left="${bill.secondsLeft}" data-testid="bank-time-left">${clock(bill.secondsLeft)}</b></p>`
-        : `<p data-testid="bank-time-over">${two('QR 을 쓸 수 있는 시간이 끝났습니다', 'Waktu QR sudah habis')}</p>`,
+        : `<p data-testid="bank-time-ended">${two('QR 시간이 끝났습니다', 'Waktu QR sudah habis')}</p>`,
     said,
     buttons: button(home, 'paid', '돈 냈어요', 'Sudah bayar', bill)
       + `<div class="row">${has('expired') ? button(home, 'expired', '시간 지남', 'Waktu habis', bill) : ''}${has('wrong') ? button(home, 'wrong', '금액이 다른 알림', `Jumlah salah (+${money(notify.wrong_by, bill.currency)})`, bill) : ''}</div>`,

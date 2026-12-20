@@ -174,7 +174,7 @@ test('주문이 된 뒤에는 두 번째 쿠키로 계속 보인다', async () =
 test('시간이 끝난 결제는 끝났다고 보이되 늦은 돈을 보내 볼 수 있다 · 결제가 목록이 아니어도 읽는다', async () => {
   basket.payments[1].until = new Date(NOW - 1000).toISOString();
   const { body } = await open();
-  assert.match(body, /쓸 수 있는 시간이 끝났습니다/);
+  assert.match(body, /QR 시간이 끝났습니다/);
   assert.ok(body.includes('data-testid="bank-paid"'));
   assert.equal(readBill({ ...basket, payments: basket.payments[1] }, CONFIG.bill.at, NOW).id, 'p_1');
 });
