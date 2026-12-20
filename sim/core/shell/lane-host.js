@@ -221,7 +221,7 @@ function laneLayoutLoad() {
   if (!lanesWrap()) return;
   let saved = null;
   try { saved = JSON.parse(window.localStorage.getItem(LANE_LAYOUT_KEY())); } catch (_) {}
-  laneLayout = { order: saved?.order ?? null, size: {} };
+  laneLayout = { order: saved?.order ?? null, size: Object.fromEntries(offApps().filter((a) => saved?.size?.[a.id]).map((a) => [a.id, saved.size[a.id]])) }; // 꺼진 칸의 크기도 잊지 않는다
   for (const app of selectedApps()) {
     if (!state.frame[app.id]) continue;
     if (app.frameDefault?.w && app.frameDefault?.h) state.frame[app.id] = { w: app.frameDefault.w, h: app.frameDefault.h };
@@ -229,7 +229,7 @@ function laneLayoutLoad() {
     const s = saved?.size?.[app.id];
     if (!(s?.w > 0 && s?.h > 0)) continue;
     laneLayout.size[app.id] = s;
-    state.frame[app.id] = { w: s.w, h: s.h };
+    state.frame[app.id] = { w: Math.min(s.w, Math.max(window.screen.width, app.frameDefault?.w ?? 820) + LANE_EDGE), h: Math.min(s.h, window.screen.height * 3) }; // 터무니없이 큰 기억은 여기까지만
     const preset = app.presets?.[s.preset];
     if (preset) state.device[app.id] = { w: preset.w, h: preset.h };
   }
