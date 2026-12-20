@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-20T22:13:00+07:00",
+  "updated_at": "2026-12-20T22:15:00+07:00",
   "basis": {
     "text": "12-20 22:12 WIB(15:12Z) — 머지 0(검사 중: #668 heavy-mac-pos = iMac · #674 heavy-mac-pos = 맥북 프로 15:00Z 부터 · GitHub 실측). Kyu 가 로고 SVG 를 줌 → storeport 가지 wing-design-20261220 에 원본 + currentColor 판 · M2-1219-BD 에 반영. 열쇠 만들기 6-1 · 6-2(한 달 한도 10달러) 끝, 6-3 안내 중. 오케 창을 새로 바꿈 → ledger/handoff-20261221.md(발부 도구는 tools/oke/). tower 화면에 맥북 러너가 안 보임(Kyu 신고) → 일감 예정. 진행: 한 DB 1 · 8(PR 열림) · 9a · 11a · 상담봇 기록 읽기 문.",
     "kyu_quote": "나는 wing 을 바뀐 디자인으로 빨리 써보고 싶고, 그 안에서 ai 와 대화도 해보고싶어. 어느정도 수준인지 알고싶거든.",
-    "at": "2026-12-20T22:13:00+07:00"
+    "at": "2026-12-20T22:15:00+07:00"
   },
   "held": [
     {
@@ -6354,9 +6354,33 @@
       "kind": "dispatch",
       "kyu_quote": "응 지워",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-20T22:15:00+07:00",
+      "hub": "oke",
+      "item": "머지: storeport #668 Wing 묶음 3(2bf247a) · #674 상담봇 묶음 3(006fa91) — 둘 다 heavy-mac-pos 초록 뒤 · 안의 #662 · #666 · #667 · #670 · #671 닫음 · Kyu 는 내일 실기",
+      "from": "검사",
+      "to": "머지",
+      "kind": "close",
+      "kyu_quote": "응 자동작업을 쭉 진행해줘",
+      "origin": "oke"
     }
   ],
   "kyu_todo": [
+    {
+      "id": "K-1221-02",
+      "kind": "실기",
+      "place": "laptop",
+      "title": "Wing 다시 실기 — 완료 화면 세 값 · 돈 표기 · 관리 화면 가림막(storeport #668 · relay #384 머지됨)",
+      "what": "Kyu 가 12-20 21:25 JST 에 찾은 버그 셋을 고쳤다: 완료 화면의 'To be confirmed', 섞인 돈 표기, 매장 관리 칸을 덮던 막. 새 디자인은 아직 안 입혀져 있다.",
+      "status": "지금 가능",
+      "how": "① 맥북 터미널에서 ds off ② ds wing off ③ ds wing on → '떴음' ④ Safari 로 https://air-m1.taild09147.ts.net/ ⑤ 주문 한 바퀴(번호 081234567890 · PIM 3 · 나흘 뒤 · 13:00-15:00) → 오른쪽 가짜 은행에서 [돈 냈어요] ⑥ 완료 화면에 주문 번호 · 매장 · 픽업 시간이 실제 값으로, 돈은 모두 'Rp 19.800' 모양이면 정상. 'To be confirmed' / 'Menunggu konfirmasi' 나 ',00' 이 보이면 비정상 ⑦ ds wing off",
+      "kyu_quote": "나는 wing 을 바뀐 디자인으로 빨리 써보고 싶고, 그 안에서 ai 와 대화도 해보고싶어.",
+      "req_ids": [],
+      "resolves_when": [
+        "manual"
+      ]
+    },
     {
       "id": "K-1219-02",
       "kind": "실기",
