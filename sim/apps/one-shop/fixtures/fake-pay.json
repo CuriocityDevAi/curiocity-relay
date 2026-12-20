@@ -1,5 +1,5 @@
 {
-  "$comment": "M1-1219-BP · fake-pay.json(출처 둘)이 맞는지 보는 자료. 코어 시험(sim/core/fakes/__tests__/adapters.test.mjs)이 이 답을 주는 가짜 서버를 띄워 본다. reads = 출처마다 읽는 주소와 답 · press = 알림을 보낼 출처. POS 출처는 쿠키 없이 key_from 으로 주문 번호를 먼저 묻는다. 열쇠는 지어낸 값.",
+  "$comment": "M1-1219-BP · fake-pay.json(출처 둘)이 맞는지 보는 자료. 코어 시험(sim/core/fakes/__tests__/adapters.test.mjs)이 이 답을 주는 가짜 서버를 띄워 본다. reads = 출처마다 읽는 주소와 답 · press = 알림을 보낼 출처. POS 출처는 쿠키 없이 key_from 으로 주문 번호를 먼저 묻는다 — POS QR 주문은 초안이라 초안 목록(/admin/draft-orders)에서 묻는다(M1-1219-BT). 열쇠는 지어낸 값.",
   "values": { "backend_url": "http://127.0.0.1:${port}", "publishable_key": "pk_made_up", "token": "made-up-admin", "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "made-up-token" } },
   "cookies": ["_medusa_cart_id=cart_1", "_wing_paid_cart=cart_1"],
   "reads": [
@@ -8,10 +8,10 @@
       "answer": { "cart": { "id": "cart_1", "completed_at": null, "items": [{ "product_title": "Kue Cokelat (Utuh)", "quantity": 1 }],
         "payment_collection": { "payment_sessions": [{ "provider_id": "pp_xendit_qris_default", "amount": 385000, "currency_code": "idr", "data": { "payment_request_id": "pr_wing", "expires_at": "2099-01-01T00:00:00Z" } }] } } }
     },
-    { "url": "/admin/orders?limit=1&order=-created_at&fields=id", "headers": { "authorization": "Bearer made-up-admin" }, "answer": { "orders": [{ "id": "order_1" }] } },
+    { "url": "/admin/draft-orders?limit=1&order=-created_at&fields=id", "headers": { "authorization": "Bearer made-up-admin" }, "answer": { "draft_orders": [{ "id": "order_1" }] } },
     {
-      "url": "/admin/orders/order_1?fields=id,items.title,items.quantity,payment_collections.captured_amount,*payment_collections.payment_sessions", "headers": { "authorization": "Bearer made-up-admin" },
-      "answer": { "order": { "id": "order_1", "items": [{ "title": "Croissant", "quantity": 2 }],
+      "url": "/admin/orders/order_1?fields=id,items.title,items.detail.quantity,payment_collections.captured_amount,*payment_collections.payment_sessions", "headers": { "authorization": "Bearer made-up-admin" },
+      "answer": { "order": { "id": "order_1", "items": [{ "title": "Croissant", "detail": { "quantity": 2 } }],
         "payment_collections": [{ "captured_amount": 0, "payment_sessions": [
           { "provider_id": "pp_cash_default", "amount": 1, "currency_code": "idr", "data": {} },
           { "provider_id": "pp_xendit_qris_default", "amount": 70400, "currency_code": "idr", "data": { "payment_request_id": "pr_pos", "expires_at": "2099-01-01T00:00:00Z" } }
