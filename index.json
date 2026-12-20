@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T19:33:44.197Z",
+  "built_at": "2026-12-20T20:01:53.967Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T19:33:43.661Z"
+      "fetched_at": "2026-12-20T20:01:53.569Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T19:33:43.850Z"
+      "fetched_at": "2026-12-20T20:01:53.708Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6591,7 +6591,8 @@
               "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다.",
               "files": [
                 "apps/wing/src/**",
-                "apps/wing/e2e/**"
+                "apps/wing/e2e/**",
+                "docs/design/wing-20261220/**"
               ],
               "status": "planned"
             },
@@ -7148,7 +7149,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T19:33:44.196Z"
+      "fetched_at": "2026-12-20T20:01:53.966Z"
     }
   ],
   "rollup": {
