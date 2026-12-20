@@ -1,0 +1,7 @@
+{
+  "id": "R0-1219-AV",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-20T07:51:13.971Z",
+  "note": "runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1219-AV-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-AV.log · report_src=legacy-root"
+}

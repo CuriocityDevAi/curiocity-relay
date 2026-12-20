@@ -310,6 +310,9 @@
               },
               "description": "A2 · 앱 밖 세계 가짜(MSW 등 · U10). 앱 백엔드 가짜는 금지(A1)."
             },
+            "front": {
+              "$ref": "#/$defs/v3/$defs/front"
+            },
             "build_sources": {
               "type": "object",
               "additionalProperties": {
@@ -1688,6 +1691,97 @@
             "env": {
               "type": "string",
               "description": "inject=env_base_url 일 때 바꿀 앱 환경 변수 이름."
+            }
+          }
+        },
+        "front_address": {
+          "type": "string",
+          "pattern": "^(backend:[a-z][a-z0-9-]*|http://[^/]+)$",
+          "description": "주소 = 'http://호스트:포트' 또는 'backend:<backends[].name>'(그 백엔드의 지금 포트 · 환경 값까지 따름)."
+        },
+        "front": {
+          "type": "object",
+          "required": [
+            "backend",
+            "upstream"
+          ],
+          "additionalProperties": false,
+          "description": "앞단 — 고칠 수 없는 앱 화면 앞에 서서 답을 손보고 길을 나눈다. 실행은 코어(sim/core/front/front.mjs)가 하고 어댑터는 이 칸만 적는다(A5).",
+          "properties": {
+            "backend": {
+              "type": "string",
+              "description": "앞단이 맡는 백엔드 name. 이 백엔드를 쓰는 웹 레인의 web.url 로 레인을 가린다."
+            },
+            "upstream": {
+              "$ref": "#/$defs/v3/$defs/front_address",
+              "description": "진짜 앱 화면 서버. routes 에 안 걸린 길은 전부 여기로."
+            },
+            "bridge": {
+              "type": "boolean",
+              "default": true,
+              "description": "HTML 답의 head 맨 앞에 다리(/bridge.js)를 레인 id 와 함께 끼운다."
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "모든 답에 붙이는 머리줄(오류 답 포함). 같은 이름은 덮는다."
+            },
+            "rewrite": {
+              "type": "array",
+              "description": "본문 속에 박힌 주소 바꾸기. 적은 순서대로.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "from",
+                  "to",
+                  "types"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "pattern": "^(backend:[a-z][a-z0-9-]*|https?://[^/]+)$",
+                    "description": "박혀 있는 주소. 이 컴퓨터 주소면 localhost · 127.0.0.1 을 같은 것으로 본다."
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^(page_origin|https?://[^/]+)$",
+                    "description": "page_origin = 브라우저가 지금 연 주소(자바스크립트의 글자 값만) · 아니면 바꿔 넣을 주소."
+                  },
+                  "types": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+                    },
+                    "description": "이 종류(content-type)의 답에만."
+                  }
+                }
+              }
+            },
+            "routes": {
+              "type": "array",
+              "description": "길 나누기: 접두어 → 대상. 더 긴 접두어가 이긴다.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "prefix",
+                  "to"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "prefix": {
+                    "type": "string",
+                    "pattern": "^/"
+                  },
+                  "to": {
+                    "$ref": "#/$defs/v3/$defs/front_address"
+                  }
+                }
+              }
             }
           }
         },
