@@ -19,16 +19,17 @@ const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() 
 const gone = (port) => until(() => fetch(`http://127.0.0.1:${port}/`).then(() => false, () => true));
 
 /** 지어낸 앱 하나(레인 3개)를 둔 임시 자리. 앱 서버는 어느 길에나 답한다. */
-async function place({ apps = ['app-a'], screen = 200, ...more } = {}) {
+async function place({ apps = ['app-a'], screen = 200, show = null, ...more } = {}) {
   const home = fs.mkdtempSync(path.join(tmp, 'h-')), dir = path.join(home, 'apps'), port = await freePort();
   for (const id of apps) {
-    const back = await freePort(), lanes = ['one', 'two', 'three'];
+    const back = await freePort(), lanes = ['one', 'two', 'three'], side = path.join(home, `${id}-side.json`);
     fs.mkdirSync(path.join(dir, id), { recursive: true });
+    if (show) fs.writeFileSync(side, JSON.stringify({ show }));
     fs.writeFileSync(path.join(dir, id, 'server.mjs'), `import http from 'node:http'; http.createServer((q, s) => { s.writeHead(q.url.startsWith('/three') ? ${screen} : 200, { 'content-type': 'text/html' }); s.end('<p>hi</p>'); }).listen(process.env.PORT, '127.0.0.1', () => console.log('READY ' + process.env.PORT));`);
     fs.writeFileSync(path.join(dir, id, 'sim.config.json'), JSON.stringify({ id, title: `지어낸 ${id}`, apps: lanes.map((l) => ({ id: l, label: l, externalUrl: `/${l}`, size: { w: 300, h: 300 }, presets: [] })), intercept: [] }));
     fs.writeFileSync(path.join(dir, id, 'manifest.json'), JSON.stringify({
       contract: 'sim-adapter/3', id, lanes: [], backends: [{ name: 'web', port_default: back, health: { path: '/one' }, proxy_prefixes: lanes.map((l) => `/${l}`) }],
-      boot: { steps: [{ name: 'web', backend: 'web', cmd: `node ${path.join(dir, id, 'server.mjs')}`, env: { PORT: '${port}' }, ready_signal: 'READY ${port}', ready_timeout_sec: 20 }] },
+      boot: { steps: [{ name: 'web', backend: 'web', cmd: `node ${path.join(dir, id, 'server.mjs')}`, env: { PORT: '${port}' }, ready_signal: 'READY ${port}', ready_timeout_sec: 20, ...(show ? { sidecars: [{ name: 'side', path: side }] } : {}) }] },
     }));
   }
   const env = { ...process.env, SIM_UP_HOME: path.join(home, 'up'), SIM_UP_APPS: dir, SIM_UP_PORT: String(port), SIM_AO_STATE: path.join(home, 'ao'), SIM_AO_HOME: home, SIM_BOOT_ALWAYS_ON: '', SIM_CHANNEL: 'off', SIM_UP_TICK_SEC: '0.3', ...more };
@@ -59,6 +60,12 @@ test('켜기 → 첫 화면 200 → 상태 → 또 켜기 → 다른 앱은 멈�
   for (const p of procs) assert.throws(() => process.kill(p.pid, 0), { code: 'ESRCH' });
   assert.equal(fs.existsSync(path.join(h.env.SIM_UP_HOME, 'current.json')), false);
   assert.match((await h.run('app-a', 'status')).out, /^꺼짐[\s\S]*ds app-a on/);
+});
+
+test('시작 기록의 show 는 켠 사람의 화면에 · 기록 파일에는 안 남는다', { timeout: 60_000 }, async () => {
+  const h = await place({ show: [{ label: '비밀번호', value: 'made-up-pw' }] });
+  for (const what of ['on', 'on', 'status']) assert.match((await h.run('app-a', what)).out, /\n비밀번호: made-up-pw/, what);
+  for (const f of ['current.json', 'app-a/up.log']) assert.ok(!fs.readFileSync(path.join(h.env.SIM_UP_HOME, f), 'utf8').includes('made-up-pw'), f);
 });
 
 test('안 쓰면 저절로 꺼지고 까닭이 상태에 남는다', { timeout: 60_000 }, async () => {

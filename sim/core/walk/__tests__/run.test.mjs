@@ -40,9 +40,16 @@ for (const [why, steps, want, more] of [
   ['자기를 부르는 묶음', [see, { use: 'p' }], /자기를 다시 부름/, { parts: { p: [{ use: 'p' }] } }],
   ['자리 없음', [see, { click: { name: 'x' } }], /click 의 자리가 틀림/],
   ['넣을 값 없음', [see, { fill: 'x' }], /value 가 없음/],
+  ['값이 두 곳에서', [see, { fill: 'x', value: 'a', from: 'b' }], /value 와 from 은 하나만/, { values: 'f' }],
+  ['시작 기록을 안 적고 from', [see, { fill: 'x', from: 'a.b' }], /values 가 있어야 함/],
   ['보는 단계가 없음', [{ click: 'x' }], /보는 단계\(see\)가 하나도 없음/],
   ['시간대 없이 날짜', [{ see: 'd-${day:1}' }], /timezone 이 있어야 함/, { timezone: undefined }],
 ]) test(`틀린 시나리오 · ${why}`, () => assert.throws(() => plan(scenario(steps, more), config), want));
+
+test('시작 기록에서 읽는 값(비밀번호)은 단계 글에 안 나온다', () => {
+  const [w] = plan(scenario([see, { fill: { placeholder: 'Password' }, from: 'admin.password' }], { values: '${HOME}/x.json' }), config);
+  assert.equal(say(w.steps[1]), 'one · fill Password from=admin.password');
+});
 
 test('이 컴퓨터 밖의 주소는 걷지 않는다', () => {
   assert.equal(parseArgs(['dir', '--url', 'http://127.0.0.1:9/', '--look']).look, true);

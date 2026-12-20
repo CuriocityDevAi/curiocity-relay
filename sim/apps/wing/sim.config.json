@@ -21,6 +21,14 @@
       "size": { "w": 390, "h": 400 },
       "frameDefault": { "w": 390, "h": 400 },
       "presets": [{ "name": "모바일", "w": 390, "h": 400 }]
+    },
+    {
+      "id": "wing-admin",
+      "label": "매장 관리 화면",
+      "externalUrl": "/app/pickup",
+      "size": { "w": 1024, "h": 768 },
+      "frameDefault": { "w": 1024, "h": 768 },
+      "presets": [{ "name": "노트북", "w": 1024, "h": 768 }]
     }
   ],
   "intercept": [],
@@ -28,6 +36,7 @@
     "slots": [
       { "kind": "phone", "fields": ["wing-phone"] },
       { "kind": "guest_name", "fields": ["wing-name"] }
-    ]
+    ],
+    "keep_inputs": { "labels": ["Not set"] }
   }
 }

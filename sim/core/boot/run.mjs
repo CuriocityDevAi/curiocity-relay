@@ -12,6 +12,7 @@
 //   ports     { 이름: 번호 } · 첫째가 READY 에 나가는 포트 · listen: false 면 자리만 안다({ "port": N, "listen": false })
 //   source    { repo, ref } — 그 커밋을 꺼내 따로 둔 폴더에서 굽는다. 저장소 폴더는 읽기만 한다
 //   vars      { 이름: 글자 } — 위에서 아래로 채운다
+//   secrets   [이름…] — 띄울 때마다 새로 만드는 비밀번호. 저장소에 적지 않는다
 //   env       { 묶음: { 이름: 값 } } — 명령은 바깥 환경을 물려받지 않고 적은 값만 받는다
 //   steps     차례로 돈다. 한 단계 = name + 아래 하나
 //     postgres { port, database }          임시 DB 한 개 → ${pg.url} · ${pg.bin} · ${pg.port}
@@ -20,13 +21,13 @@
 //     copy     [{ from, to, skip? }]       폴더 복사
 //     http     [요청…]                     자료 넣기 · 확인 (./http-steps.mjs)
 //     곁들이: cwd · env(묶음 이름들 또는 { }) · once: true = 같은 커밋 · 같은 값이면 한 번만(굽기)
-//   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다
-// 값 이름: HOME · app · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · vars · capture
+//   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs)
+// 값 이름: HOME · app · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { expand } from '../replay/adapter-manifest.mjs';
 import { ALWAYS_ON, listeners } from '../replay/ports.mjs';
@@ -36,7 +37,7 @@ class Stop extends Error { constructor(code, message) { super(message); this.cod
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOME = os.homedir(), STATE = path.join(HOME, '.hub-runner/sim-boot'), BUILD = path.join(HOME, '.hub-runner/sim-build');
 const KINDS = ['postgres', 'run', 'serve', 'copy', 'http'];
-const KEYS = { recipe: ['$comment', 'need_mb', 'ports', 'source', 'vars', 'env', 'steps', 'sidecar'], step: ['$comment', 'name', 'cwd', 'env', 'once', 'capture', 'ready', ...KINDS] };
+const KEYS = { recipe: ['$comment', 'need_mb', 'ports', 'source', 'secrets', 'vars', 'env', 'steps', 'sidecar'], step: ['$comment', 'name', 'cwd', 'env', 'once', 'capture', 'ready', ...KINDS] };
 
 /** 글자 · 목록 · 묶음 안의 ${이름} 을 채운다. 모르는 이름을 빈 글자로 두면 엉뚱한 곳에 쓸 수 있어 멈춘다. */
 export function fill(value, vars) {
@@ -48,12 +49,17 @@ export function fill(value, vars) {
   return whole ? vars[whole[1]] : expand(value, vars);
 }
 
+// 헷갈리는 글자(0 · o · 1 · l · i)는 뺀다 — 사람이 보고 친다.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const madeUp = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('')).join('-');
+
 /** 레시피가 틀렸으면 까닭들을 준다(빈 목록 = 맞음). */
 export function checkRecipe(r) {
   const bad = [], strange = (o, keys, at) => Object.keys(o ?? {}).filter((k) => !keys.includes(k)).forEach((k) => bad.push(`${at} 의 모르는 칸 '${k}'`));
   strange(r, KEYS.recipe, '레시피');
   if (!Object.keys(r.ports ?? {}).length) bad.push('ports 가 비었음');
   if (!r.steps?.length) bad.push('steps 가 비었음');
+  for (const n of r.secrets ?? []) if (!/^\w+$/.test(n) || n in (r.vars ?? {})) bad.push(`secrets 의 이름 '${n}' 이 이상하거나 vars 와 겹침`);
   const names = new Set();
   for (const [i, s] of (r.steps ?? []).entries()) {
     const at = `단계 ${s.name ?? `#${i + 1}`}`, kinds = KINDS.filter((k) => k in s);
@@ -222,6 +228,7 @@ async function main(argv) {
         fs.rmSync(tar); fs.writeFileSync(path.join(vars.src, '.done-source'), '');
       }
     }
+    for (const n of recipe.secrets ?? []) vars[n] = madeUp();
     for (const [k, v] of Object.entries(recipe.vars ?? {})) vars[k] = fill(v, vars);
 
     for (const s of recipe.steps) {

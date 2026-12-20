@@ -116,6 +116,10 @@ test('모든 레인이 자기 이름을 단 다리를 받는다 · 길이 표시
     assert.ok(r.text.endsWith('</html>'), l.id);
   }
 });
+test('첫 화면 밖을 새로 열어도 같은 길로 넘어가는 레인의 이름을 단다 · 아무 길도 아니면 첫 레인', async () => {
+  const side = plan.routes[0].to, lanes = [{ id: 'first', path: '/one' }, { id: 'beside', path: '/side/home' }], url = await open({ lanes, routes: [{ prefix: '/side', to: side }] });
+  for (const [p, id] of [['/side/home', 'beside'], ['/side/login', 'beside'], ['/elsewhere', 'first']]) assert.ok((await get(url + p)).text.includes(`data-app="${id}"`), p);
+});
 test('다리를 끄면 화면이 그대로 간다', async () => {
   assert.equal((await get(`${await open({ bridge: false })}/one`)).text, '<html><head><title>main</title></head><body>가나다</body></html>');
 });
