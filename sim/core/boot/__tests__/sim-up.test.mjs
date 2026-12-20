@@ -1,5 +1,5 @@
 // R0-1219-AV: scripts/sim-up.mjs — 이름만 받아 켜고 · 보고 · 끈다. 임시 자리 · 빈 포트 · 채널 꺼짐 (상시 설계심 · 문 · 진짜 기록 무접촉)
-import { test, after } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -12,8 +12,9 @@ import { doorClosed, doorOf, lastUseIn, startable } from '../../../../scripts/si
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
 const homes = [];
-after(async () => { for (const h of homes) for (const a of fs.readdirSync(h.env.SIM_UP_APPS)) await h.run(a, 'off'); fs.rmSync(tmp, { recursive: true, force: true }); });
-const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+after(async () => { await Promise.all(homes.map(async (h) => { for (const a of fs.readdirSync(h.env.SIM_UP_APPS)) await h.run(a, 'off'); })); fs.rmSync(tmp, { recursive: true, force: true }); });
+// 백엔드 포트는 짝 포트(+20000)까지 잡으므로 그 아래에서 고른다.
+const freePort = async () => { for (;;) { const p = 20000 + Math.floor(Math.random() * 12000); if (await new Promise((r) => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))); })) return p; } };
 const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 100))) if (await f()) return true; return false; };
 const gone = (port) => until(() => fetch(`http://127.0.0.1:${port}/`).then(() => false, () => true));
 
@@ -37,6 +38,8 @@ async function place({ apps = ['app-a'], screen = 200, ...more } = {}) {
   return h;
 }
 
+// 저마다 제 자리 · 제 포트라 같이 돌린다.
+describe('sim-up', { concurrency: 4 }, () => {
 test('켜기 → 첫 화면 200 → 상태 → 또 켜기 → 다른 앱은 멈춤 → 끄기 → 남은 것 0', { timeout: 90_000 }, async () => {
   const h = await place({ apps: ['app-a', 'app-b'] });
   const on = await h.run('app-a', 'on');
@@ -126,4 +129,5 @@ test('켤 수 있는 앱: 띄우는 법을 적은 어댑터만 · 모르는 이�
   const h = await place();
   for (const bad of ['nope', '../apps', 'A B']) { const r = await h.run(bad, 'on'); assert.equal(r.code, 2, bad); assert.match(r.out, /켤 수 있는 앱: app-a/); }
   assert.equal((await h.run('app-a', 'fly')).code, 2);
+});
 });
