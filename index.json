@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T10:57:19.150Z",
+  "built_at": "2026-12-20T11:07:16.316Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T10:57:18.660Z"
+      "fetched_at": "2026-12-20T11:07:15.919Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T10:57:18.838Z"
+      "fetched_at": "2026-12-20T11:07:16.071Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6418,11 +6418,28 @@
             {
               "id": "pickup-slot",
               "name": "픽업 시간대",
-              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다.",
+              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이면 서버가 QR 을 만들지 않는다.",
               "files": [
                 "apps/commerce-core/src/modules/pickup_slot/**",
                 "apps/commerce-core/src/api/store/pickup/**",
                 "apps/commerce-core/src/workflows/pickup/**"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "pickup-cancel-no-show",
+              "name": "픽업 주문 취소 · 안 찾아간 주문",
+              "summary": "손님이 픽업 2일 전 17시까지 주문 번호 · 전화번호 · 취소 코드로 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
+              "files": [
+                "apps/commerce-core/src/workflows/pickup/cancel-order.ts",
+                "apps/commerce-core/src/workflows/pickup/no-show.ts",
+                "apps/commerce-core/src/workflows/pickup/cancel-code.ts",
+                "apps/commerce-core/src/workflows/pickup/cancel-attempts.ts",
+                "apps/commerce-core/src/api/store/pickup/cancel/route.ts",
+                "apps/commerce-core/src/api/store/pickup/carts/[id]/order/route.ts",
+                "apps/commerce-core/src/api/admin/pickup-orders/**",
+                "apps/commerce-core/src/jobs/pickup-no-show.ts",
+                "apps/commerce-core/integration-tests/pos/m3-1219-x-pickup-cancel.spec.ts"
               ],
               "status": "planned"
             },
@@ -6796,7 +6813,10 @@
                 ".github/actions/**",
                 ".github/actionlint.yaml",
                 ".husky/**",
-                "docs/ci-heavy-job.md"
+                "docs/ci-heavy-job.md",
+                "apps/commerce-core/scripts/it-template.sh",
+                "apps/commerce-core/scripts/it-template.test.sh",
+                "apps/commerce-core/integration-tests/_template/**"
               ],
               "status": "live"
             },
@@ -7115,7 +7135,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T10:57:19.150Z"
+      "fetched_at": "2026-12-20T11:07:16.316Z"
     }
   ],
   "rollup": {
