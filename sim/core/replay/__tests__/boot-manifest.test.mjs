@@ -143,9 +143,11 @@ test('백엔드 2개를 선언 순서대로 띄우고 포트를 각자의 env �
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'u3-boot-')), h = harness(dir);
   try {
     const ports = await spare(2);
-    const got = await bootBackends({ adapter: twoBackends(fakeServer(dir), ports), dir, db_tag: 'replay', start: h.start, hold: h.hold, alive: h.alive, tail: h.tail });
+    const given = [], start = (cmd, args, env, file) => { given.push(env); return h.start(cmd, args, env, file); };
+    const got = await bootBackends({ adapter: twoBackends(fakeServer(dir), ports), dir, db_tag: 'replay', start, hold: h.hold, alive: h.alive, tail: h.tail });
     assert.deepEqual(got.ports, { api: ports[0], web: ports[1] });
     assert.deepEqual(got.env, { SIM_T_API_PORT: String(ports[0]), SIM_T_WEB_PORT: String(ports[1]) });
+    assert.deepEqual(given, [{}, { SIM_T_API_PORT: String(ports[0]) }], '뒤 단계는 먼저 뜬 백엔드의 포트를 안다');
     assert.ok(fs.existsSync(path.join(dir, 'boot.log')) && fs.existsSync(path.join(dir, 'boot-web.log')));
   } finally { await h.stop(); }
 });
