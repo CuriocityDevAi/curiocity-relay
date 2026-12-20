@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T11:58:20.811Z",
+  "built_at": "2026-12-20T12:07:12.446Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T11:58:20.474Z"
+      "fetched_at": "2026-12-20T12:07:12.016Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T11:58:20.609Z"
+      "fetched_at": "2026-12-20T12:07:12.153Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6665,7 +6665,7 @@
             {
               "id": "brain",
               "name": "상담봇 두뇌",
-              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 코드로 정하고 내보낸다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 녹화 자료로만 돈다.",
+              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 앱 설정과 규칙 문이 정하고, 서버 값과 다른 답은 막는다. 사람에게 넘긴 질문은 매니저에게 번호표를 붙여 알리고 매니저의 답을 그 손님에게 전한다. 대화를 누가 맡고 있는지와 AI 비용을 Postgres에 남긴다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 가짜 알림과 녹화 자료로만 돈다.",
               "files": [
                 "apps/careagent-brain/**"
               ],
@@ -6679,6 +6679,15 @@
                 "infra/careagent-chatwoot/**"
               ],
               "status": "live"
+            },
+            {
+              "id": "admin-screens",
+              "name": "상담봇 관리자 화면",
+              "summary": "관리자가 누가 답할지와 봇 설정을 바꾸고 흐름 그림과 비용을 보는 화면이며 지금은 메뉴와 빈 화면까지 있다.",
+              "files": [
+                "apps/careagent-admin/**"
+              ],
+              "status": "planned"
             }
           ]
         },
@@ -7135,7 +7144,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T11:58:20.810Z"
+      "fetched_at": "2026-12-20T12:07:12.446Z"
     }
   ],
   "rollup": {
