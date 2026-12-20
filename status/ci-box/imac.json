@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-20T17:24:50Z",
+  "ts": "2026-12-20T17:31:37Z",
   "uptime": {
-    "uptime_secs": 873186,
-    "load_1": 3.8,
-    "load_5": 4.68,
-    "load_15": 6.25
+    "uptime_secs": 873592,
+    "load_1": 2.27,
+    "load_5": 5.65,
+    "load_15": 6.62
   },
   "memory": {
-    "free_pct": 39,
-    "swap_used_mb": 35180.25,
-    "swap_free_mb": 659.75
+    "free_pct": 41,
+    "swap_used_mb": 35250.31,
+    "swap_free_mb": 589.69
   },
   "disk": {
-    "root_free_gb": 44,
-    "runner_work_free_gb": 44
+    "root_free_gb": 46,
+    "runner_work_free_gb": 46
   },
   "thermal": {
     "throttled": false,
@@ -21,31 +21,21 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "docker-smoke-anchor",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "docker-smoke",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-20T17:24:42Z"
-      },
-      {
         "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "heavy-mac-cd",
+        "job": "changes-filter",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "M3-1219-AW",
-        "event_name": "pull_request",
-        "pr": "682",
-        "started_at": "2026-12-20T17:22:25Z"
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-20T17:31:16Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 117,
+    "latency_ms": 123,
     "reachable": true
   },
   "netspeed": {
