@@ -13,6 +13,9 @@
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
 // M0-1202-E REQ1 — 허브 큐 줄에 stuck/sleep reason 붉은 글씨 노출
 import { formatHubStuckReason } from './pipeline-view.mjs';
+import { classifyMachine, isKindOnlyName, renderRunnerLines, shortRunnerName, trustedJob } from './ci-runners.mjs';
+
+export { classifyMachine };
 
 const C = {
   reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[2m',
@@ -146,6 +149,22 @@ export function classifyRunner(name) {
     repo: n.includes('fork') ? 'fork' : 'storeport',
     role: n.includes('light') ? 'light' : 'heavy',
   };
+}
+
+/** GitHub 목록에서 온 러너는 리포 · 역할을 이미 안다. 옛 자료만 이름으로 가른다. */
+const poolOfRunner = (r) => (r.repo && r.role ? { repo: r.repo, role: r.role } : classifyRunner(r.name));
+
+/** 러너 이름 → 도는 잡. all.json 의 잡은 GitHub 러너 목록보다 낡았으면 믿지 않는다. */
+function jobFinder(allJson, runState) {
+  const index = (list) => {
+    const m = new Map();
+    for (const j of list) if (j?.runner && !m.has(j.runner)) m.set(j.runner, j);
+    return m;
+  };
+  const ci = allJson?.ci?.data;
+  const reported = index([...(ci?.heavy?.in_progress || []), ...(ci?.light?.in_progress || [])]);
+  const live = index([...(runState?.heavy?.inProgress || []), ...(runState?.light?.inProgress || [])]);
+  return (r) => trustedJob(r, reported.get(r.name), Date.parse(ci?.at)) || live.get(r.name) || null;
 }
 
 /**
@@ -404,19 +423,6 @@ function fmtRepoShort(repo) {
 // v1.6+: 기계 분류 · 기계 상태 빌드 · renderLayout
 // ─────────────────────────────────────────────────────────────────────
 
-/**
- * REQ 2: runner_name → 'mbp' | 'imac' | 'cloud' | 'unknown'
- * W5: null/undefined → 'unknown' (not 'cloud') — runner 미배정은 cloud가 아님
- */
-export function classifyMachine(name) {
-  if (!name) return 'unknown';
-  const n = String(name);
-  if (/^ci-box-.*-imac$/i.test(n)) return 'imac';
-  if (/^(curiocity-mac-|Youngkyus-MacBook)/i.test(n)) return 'mbp';
-  if (/^(GitHub Actions|ubuntu-|windows-|macos-)/i.test(n)) return 'cloud';
-  return 'unknown';
-}
-
 const POOL_DEFS = [
   { key: 'storeport-heavy', repo: 'storeport', role: 'heavy' },
   { key: 'storeport-light', repo: 'storeport', role: 'light' },
@@ -440,32 +446,16 @@ export function buildMachineState(allJson, runState) {
   const isGlobalPartial = allJson?.ci?.data?.partial === true;
   const reposFailed = new Set(allJson?.ci?.data?.repos_failed || []);
 
-  const runnerInfo = new Map();
-  for (const r of ciRunners) {
-    const kind = classifyMachine(r.name);
-    const { repo, role } = classifyRunner(r.name);
-    const poolKey = `${repo}-${role}`;
-    runnerInfo.set(r.name, { kind, poolKey, status: r.status || 'offline' });
-  }
-
-  const inProgressAll = [
-    ...(allJson?.ci?.data?.heavy?.in_progress || []),
-    ...(allJson?.ci?.data?.light?.in_progress || []),
-    ...(runState?.heavy?.inProgress || []),
-    ...(runState?.light?.inProgress || []),
-  ];
-  const jobByRunner = new Map();
-  for (const j of inProgressAll) {
-    if (j.runner && !jobByRunner.has(j.runner)) {
-      jobByRunner.set(j.runner, j);
-    }
-  }
+  const jobOf = jobFinder(allJson, runState);
+  // 종류 이름(mac-heavy)만 있으면 어느 기계가 켜졌는지 모른다 — 맥북을 "꺼짐" 이라고 하지 않는다
+  const kindOnly = ciRunners.some(r => isKindOnlyName(r.name));
 
   const machineState = new Map();
 
   for (const { key: poolKey, repo, role } of POOL_DEFS) {
     const poolRunners = ciRunners.filter(r => {
-      const c = classifyRunner(r.name);
+      if (isKindOnlyName(r.name)) return false;
+      const c = poolOfRunner(r);
       return c.repo === repo && c.role === role;
     });
 
@@ -485,18 +475,19 @@ export function buildMachineState(allJson, runState) {
     function machineStatus(runners, kind) {
       // M1-1211-I: MBP CI 러너는 12-11 20:46 Kyu 가 끔 → 목록에 없어도 "꺼짐(정상)".
       if (!runners.length) {
-        return kind === 'mbp'
+        return kind === 'mbp' && !kindOnly
           ? { status: 'off_expected', job: null, partial: false }
-          : { status: 'offline', job: null, partial: isPoolPartial };
+          : { status: 'offline', job: null, partial: isPoolPartial || kindOnly };
       }
       // M1-1211-I: MBP 러너를 Kyu 가 끈 상태(off_expected) → 빨간 OFF 대신 "꺼짐" 회색(정상).
       if (runners.every(r => r.status === 'off_expected')) return { status: 'off_expected', job: null, partial: false };
       const online = runners.some(r => r.status === 'online');
       // W5fix: 러너가 목록에 존재하고 명시적으로 offline → OFF. 단 CI 데이터 조회 실패(isPoolPartial) 시엔 ? 표시
-      if (!online) return { status: 'offline', job: null, partial: isPoolPartial };
+      // GitHub 목록(atMs)이 꺼졌다고 했으면 확정이다 — 다른 조회 실패로 ? 가 되지 않게
+      if (!online) return { status: 'offline', job: null, partial: isPoolPartial && runners.every(r => r.atMs == null) };
 
       for (const r of runners) {
-        const j = jobByRunner.get(r.name);
+        const j = r.status === 'online' ? jobOf(r) : null;
         if (j) {
           const promptId = j.prompt_id || null;
           const min = j.running_min ?? null;
@@ -507,6 +498,9 @@ export function buildMachineState(allJson, runState) {
           return { status: 'running', job: { promptId, pr, branch, jobName, min, runnerName: r.name }, partial: false };
         }
       }
+      const up = runners.filter(r => r.status === 'online');
+      if (up.some(r => r.atMs != null && r.busy)) return { status: 'running', job: null, partial: false }; // 무엇을 도는지는 아직 모름
+      if (up.every(r => r.takesWork === false)) return { status: 'no_work', job: null, partial: false };
       // v1.15: 러너가 online 이고 실행 중 잡 없음 → idle 은 확정된 사실 (실측 '쉼')
       // isPoolPartial (전역 partial 플래그) 은 다른 repo 조회 실패로 켜질 수 있으므로
       // 이미 online 확인된 러너의 idle 판정을 뒤집지 않는다.
@@ -527,7 +521,7 @@ export function buildMachineState(allJson, runState) {
       mbp:  machineStatus(byKind.mbp, 'mbp'),
       imac: machineStatus(byKind.imac, 'imac'),
       cloud: { count: poolCloudJobs.length, jobs: poolCloudJobs },
-      unknownRunners: byKind.unknown.map(r => r.name),
+      unknownRunners: byKind.unknown.map(r => shortRunnerName(r.name)),
     });
   }
 
@@ -592,6 +586,7 @@ export function fmtDuration(minFloat) {
 function fmtMachineCell(machineInfo, spinnerFrame, colW, todayN, recentMin) {
   const { status, job, partial } = machineInfo;
   if (status === 'off_expected') return padEndWidth(col('꺼짐(정상)', C.dim), colW);
+  if (status === 'no_work') return padEndWidth(col('일 안 받음', C.dim), colW);
   if (status === 'offline') {
     if (partial) return padEndWidth(col('?', C.dim), colW);
     return padEndWidth(col('OFF', C.red), colW);
@@ -770,7 +765,7 @@ function appendHubWait(lineStr, hub, hubWaitStats, W) {
  */
 export function renderCiQueueLines(data) {
   const { allJson, runState, cloudData, todayStats, spinnerFrame = 0, terminalWidth = 120,
-    poolWaitStats, todayMachineStats, todayPoolMachineStats, machineRecentStats } = data;
+    poolWaitStats, todayMachineStats, todayPoolMachineStats, machineRecentStats, ghRunners = null, runnerLines = true } = data;
   const W = Math.max(terminalWidth, 60);
   const lines = [];
   // ── 4. CI 큐 섹션 (§1: 한 줄 표) ────────────────────────────────────
@@ -846,8 +841,11 @@ export function renderCiQueueLines(data) {
   );
   if (todayRow) lines.push(col(todayRow, C.dim));
 
-  // 미분류 러너 경고
-  if (unknownRunnersAll.size > 0) {
+  // GitHub 목록을 받았으면 모든 러너를 이름째 보이므로 미분류 경고가 필요 없다
+  if (ghRunners) {
+    const color = { red: C.red, green: C.green, yellow: C.yellow, dim: C.dim };
+    if (runnerLines) lines.push(...renderRunnerLines(ghRunners, { W, jobOf: jobFinder(allJson, runState), paint: (t, c) => col(t, color[c]) }));
+  } else if (unknownRunnersAll.size > 0) {
     for (const name of unknownRunnersAll) {
       lines.push(col(`  ⚠ 미분류 러너: ${name}`, C.red));
     }
