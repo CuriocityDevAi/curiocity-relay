@@ -3,7 +3,7 @@
   "kind": "adapter",
   "id": "careagent-admin",
   "title": "상담봇 관리자 화면 (설계심 어댑터)",
-  "$comment": "M2-1219-AL. 이 폴더에는 설정만 둔다(헌장 A5). 이 화면은 주소가 맨 앞(/)에서 시작한다고 여긴다. /care/ 밑으로 옮기지 않고 화면 주소를 그대로 앞단에 넘겨서 storeport 를 고치지 않는다. 설계심의 / 와 겹치는 것은 첫 주소뿐이라 첫 화면(/who)으로 연다. storeport 의 src/screens.ts 에 화면이 늘면 proxy_prefixes 에 한 칸 더한다(안 더해도 메뉴로는 열리고 새로고침만 안 된다). /admin-api(관리자 서버)도 화면 쪽으로 넘긴다 — 화면 서버가 같은 사이트의 부름에만 로그인 표를 붙여 서버로 보낸다. 서버로 바로 넘기면 그 확인이 빠진다.",
+  "$comment": "M2-1219-AL. 이 폴더에는 설정만 둔다(헌장 A5). 이 화면은 주소가 맨 앞(/)에서 시작한다고 여긴다. /care/ 밑으로 옮기지 않고 화면 주소를 그대로 앞단에 넘겨서 storeport 를 고치지 않는다. 설계심의 / 와 겹치는 것은 첫 주소뿐이라 첫 화면(/who)으로 연다. storeport 의 src/screens.ts 에 화면이 늘면 proxy_prefixes 에 한 칸 더한다(안 더해도 메뉴로는 열리고 새로고침만 안 된다). /admin-api(관리자 서버)도 화면 쪽으로 넘긴다 — 화면 서버가 같은 사이트의 부름에만 로그인 표를 붙여 서버로 보낸다. 서버로 바로 넘기면 그 확인이 빠진다. 건강 확인(health)은 설정을 읽는 문으로 한다 — /who 와 /admin-api/me 는 DB 가 죽어도 답한다. 서버가 없는 커밋에서는 이 주소에도 화면이 200 으로 답한다.",
   "lanes": [
     {
       "id": "admin-web", "kind": "web", "label": "상담봇 관리자", "backend": "screen",
@@ -20,7 +20,7 @@
       "host_env": "SIM_CARE_PAGES_HOST", "host_default": "127.0.0.1",
       "port_env": "SIM_CARE_PAGES_PORT", "port_default": 8376,
       "replay_ports": [8376],
-      "health": { "path": "/who" },
+      "health": { "path": "/admin-api/apps/kwintaro-bikes/config" },
       "proxy_prefixes": []
     },
     {
@@ -28,7 +28,7 @@
       "host_env": "SIM_CARE_HOST", "host_default": "127.0.0.1",
       "port_env": "SIM_CARE_PORT", "port_default": 8375,
       "replay_ports": [8375],
-      "health": { "path": "/who" },
+      "health": { "path": "/admin-api/apps/kwintaro-bikes/config" },
       "proxy_prefixes": ["/who", "/flow", "/ai", "/cost", "/trial", "/history", "/knowledge", "/handed", "/people", "/beside-chat", "/assets", "/admin-api"]
     }
   ],
