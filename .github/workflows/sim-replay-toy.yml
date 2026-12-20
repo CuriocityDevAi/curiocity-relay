@@ -1,0 +1,40 @@
+# M1-1219-W (U7) · 재사용 재생 워크플로를 relay 안에서 실제로 불러 보는 시험.
+# 입력을 비우면 relay 안에서만 견본(toy-replay)이 된다 — 이 저장소의 점검(sim-e2e-guard-check.mjs ④)이 잡의 with 를 막는다. 다른 리포는 README 예시처럼 with 를 적는다.
+# 전구 화면(examples/sim-sample-bulb)을 이 PR 의 커밋으로 구워 담아 둔 길을 다시 걷는다. 실채널 · 비밀 값 0.
+
+name: sim-replay-toy
+
+on:
+  pull_request:
+    paths:
+      - 'sim/core/**'
+      - 'sim/apps/toy-replay/**'
+      - 'examples/sim-sample-bulb/**'
+      - 'scripts/sim-replay*'
+      - 'scripts/sim-build-fork.mjs'
+      - 'scripts/sim-trace-to-playwright.mjs'
+      - '.github/workflows/sim-replay-*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-replay-toy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  toy:
+    uses: ./.github/workflows/sim-replay-reusable.yml
+
+  result:
+    needs: toy
+    runs-on: ubuntu-latest
+    steps:
+      - name: 출력이 부른 쪽까지 오는지
+        env:
+          RESULT: ${{ needs.toy.outputs.result }}
+          CODE: ${{ needs.toy.outputs.code }}
+        run: |
+          echo "result=$RESULT code=$CODE"
+          [ "$RESULT" = green ] && [ "$CODE" = 0 ]

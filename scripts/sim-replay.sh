@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # scripts/sim-replay.sh — M3-1213-G (L3) · 승인된 길을 사람 없이 새 DB 에서 다시 걷는다.
 #
-#   bash scripts/sim-replay.sh [--paths <id,...>] [--storeport-sha <sha>] [--fork-sha <sha>] [--strict] [--wait <초>]
+#   bash scripts/sim-replay.sh [--paths <id,...>] [--app <어댑터>] [--sha <레인>=<sha> ...] [--strict] [--wait <초>]
 #
 #   --paths <id,...>       이 길만 (기본: 승인된 길 전부)
-#   --storeport-sha <sha>  --fork-sha <sha>   시험할 코드 (기본: 지금 main · master 를 한 번 조회해 고정)
+#   --app <어댑터>         sim/apps/<어댑터> (기본: SIM_APP → 없으면 아래 args 줄의 값)
+#   --sha <레인>=<sha>     그 레인을 이 커밋으로 (레인마다 한 번씩 여러 번). 안 적은 레인 = 설정의 ref 를 지금 한 번 조회해 고정.
+#                          모르는 레인 · 같은 레인 두 번 · SHA 가 아닌 값은 오류(2)
+#   --storeport-sha <sha>  --fork-sha <sha>   옛 이름 (= --sha cd=<sha> · --sha pos=<sha>)
 #   --strict               재생 불가인 길이 있으면 종료 코드 1 (기본: 0 + 경고)
 #   --channel <dir>        정답지 폴더 (기본: 채널 저장소를 임시 폴더에 새로 받음). 어느 쪽이든 사본에서 읽기만 한다
 #   --out <dir>            결과 · 로그 · 스샷 폴더 (기본: ~/.hub-runner/sim-replay/<시각>)

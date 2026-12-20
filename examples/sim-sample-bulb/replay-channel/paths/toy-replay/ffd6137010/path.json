@@ -1,0 +1,44 @@
+{
+  "id": "ffd6137010",
+  "model_path_id": "bulb-walk",
+  "name": "/ca/index.html",
+  "status": "approved",
+  "approved_at": "2026-12-19T23:00:52.722Z",
+  "version": {
+    "fork": "7a5ebb9",
+    "storeport": null,
+    "relay": "a1b5fb0"
+  },
+  "step_count": 2,
+  "replay": {
+    "schema": 1,
+    "seed": {
+      "source": "fallback_seed",
+      "dev_db_copy": false,
+      "files": [
+        "sim.config.json"
+      ],
+      "files_sha256": "96ffb54dfa70df6959cf8e55535792b8473a223d12db41b7a3082ae63e636e2b",
+      "data_sha256": "249991e7224c04ce792bf8cfe92fc5f98f75b9f3b5fd38502d33f07755c0b959",
+      "data_count": 1
+    },
+    "start": {
+      "region": "none",
+      "currency": "none",
+      "register": "closed",
+      "login": {
+        "ca": "signed_out",
+        "la": "signed_out"
+      }
+    },
+    "customer": {
+      "state": "none"
+    },
+    "private_slots": {},
+    "fake_phone": null
+  },
+  "lane_screens": {},
+  "flow": "알 수 없는 화면 (/ca/index.html) · 합계 off",
+  "bubble_ids": [],
+  "app_id": "toy-replay"
+}

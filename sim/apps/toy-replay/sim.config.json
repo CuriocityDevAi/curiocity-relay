@@ -1,0 +1,134 @@
+{
+  "_comment": "M1-1219-W (U7) · examples/sim-sample-bulb 의 전구. 바깥 주소 견본은 레인이 바깥 주소(externalUrl)라 누른 것이 기록되지 않아 재생할 수 없다 — 여기는 두 화면을 커밋에서 구워 설계심이 직접 내준다. 재사용 워크플로(.github/workflows/sim-replay-reusable.yml)의 견본.",
+  "id": "toy-replay",
+  "title": "전구 재생 견본",
+  "brand_title": "설계심 · 전구 재생 견본",
+  "apps": [
+    {
+      "id": "ca",
+      "label": "전구 조작판",
+      "size": {
+        "w": 480,
+        "h": 400
+      },
+      "frameDefault": {
+        "w": 480,
+        "h": 400
+      },
+      "presets": [
+        {
+          "name": "기본",
+          "w": 480,
+          "h": 400
+        }
+      ],
+      "dist_env": "SIM_TOY_CA_DIST"
+    },
+    {
+      "id": "la",
+      "label": "전구 표시판",
+      "size": {
+        "w": 480,
+        "h": 400
+      },
+      "frameDefault": {
+        "w": 480,
+        "h": 400
+      },
+      "presets": [
+        {
+          "name": "기본",
+          "w": 480,
+          "h": 400
+        }
+      ],
+      "dist_env": "SIM_TOY_LA_DIST"
+    }
+  ],
+  "build_sources": {
+    "ca": {
+      "repo": "https://github.com/CuriocityDevAi/curiocity-relay.git",
+      "local_mirror": "~/.hub-runner/sim-build/toy-replay-src",
+      "ref": "origin/main",
+      "worktree": "~/.hub-runner/sim-build/toy-replay-ca",
+      "dist_cache": "~/.hub-runner/sim-build/toy-replay-dist",
+      "build_cmd": "mkdir -p out-ca/bundles && cp examples/sim-sample-bulb/bulb-ctrl.html out-ca/index.html",
+      "output": "out-ca",
+      "dist_env": "SIM_TOY_CA_DIST",
+      "sha_env": "SIM_TOY_CA_SHA"
+    },
+    "la": {
+      "repo": "https://github.com/CuriocityDevAi/curiocity-relay.git",
+      "local_mirror": "~/.hub-runner/sim-build/toy-replay-src",
+      "ref": "origin/main",
+      "worktree": "~/.hub-runner/sim-build/toy-replay-la",
+      "dist_cache": "~/.hub-runner/sim-build/toy-replay-dist",
+      "build_cmd": "mkdir -p out-la/bundles && cp examples/sim-sample-bulb/bulb-log.html out-la/index.html",
+      "output": "out-la",
+      "dist_env": "SIM_TOY_LA_DIST",
+      "sha_env": "SIM_TOY_LA_SHA"
+    }
+  },
+  "bootstrap": {
+    "sidecar_env": "SIM_TOY_BOOTSTRAP",
+    "sidecar_template": "${HOME}/.hub-runner/sim-build/toy-replay-p${port}-bootstrap.json",
+    "lanes": {}
+  },
+  "replay": {
+    "seed_files": [
+      "sim.config.json"
+    ],
+    "data": {
+      "path": "/__sim/replay-material",
+      "list": "items",
+      "fields": [
+        "name",
+        "state"
+      ]
+    },
+    "region": {
+      "path": "/__sim/replay-material",
+      "name": "region.name",
+      "currency": "region.currency_code"
+    },
+    "register": {
+      "path": "/__sim/replay-material",
+      "list": "registers"
+    },
+    "states": [],
+    "fixtures": {},
+    "fill": [
+      {
+        "slot": "phone",
+        "unreplayable": "번호 칸이 없는 앱"
+      },
+      {
+        "slot": "email",
+        "fresh": {
+          "digits": 6,
+          "suffix": "@example.com"
+        }
+      },
+      {
+        "slot": "pin",
+        "unreplayable": "PIN 칸이 없는 앱"
+      }
+    ],
+    "pickers": [],
+    "ports": {
+      "sim": [
+        8492,
+        8493,
+        8494,
+        8495
+      ]
+    },
+    "reset": "examples/sim-sample-bulb/replay-reset.mjs"
+  },
+  "paths": [
+    {
+      "id": "bulb-walk",
+      "title": "켜고 끄기"
+    }
+  ]
+}

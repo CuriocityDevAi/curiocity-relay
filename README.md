@@ -131,6 +131,37 @@ tower 화면 맨 위에 「요구」 구역이 표시됩니다. 오케가 등록
 
 ---
 
+## 설계심 재생 체크 붙이기 (M1-1219-W · U7)
+
+승인한 길을 PR 커밋으로 다시 걷는 체크를 앱 리포에 붙인다. 앱 리포의 `.github/workflows/sim-replay.yml`:
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  sim-replay:
+    uses: CuriocityDevAi/curiocity-relay/.github/workflows/sim-replay-reusable.yml@main
+    with: { app: <어댑터 id>, lane: <이 리포의 레인 id>, channel_dir: <이 리포의 정답지 폴더> }
+```
+
+| 입력 | 뜻 |
+|---|---|
+| `app` (필수) | relay `sim/apps/<id>` |
+| `channel_dir` (필수) | 부른 리포 안의 정답지 폴더. 그 아래 `paths/<어댑터>/<길>/` |
+| `lane` | 이 PR 의 커밋으로 걸을 레인. 비우면 `shas` 만 쓴다 |
+| `shas` | 다른 레인의 커밋 `<레인>=<40자 sha>`. 빈칸 · 쉼표 · 줄바꿈으로 여러 개. 못 읽는 꼴 · 모르는 레인 · 같은 레인 두 번 = 빨강. 안 적은 레인 = 설정의 기본 가지 |
+| `paths` | 이 길만 (쉼표) |
+| `relay_ref` | 어느 relay 로 걷나 (기본 = relay 기본 가지) |
+| `allow_not_run` | `true` = 환경 오류(커밋을 못 받음 포함) · 지키는 길 0개는 경고만, 출력은 `not-run`. 빨강 · 틀린 입력은 언제나 막는다 |
+
+- **출력**: `result`(`green` · `red` · `not-run`) · `code`(0 초록 · 1 빨강 · 2 환경 오류 · 4 지키는 길 0개). 입력이 틀려 멈추면 둘 다 빈다. 길별 표는 실행 요약, 스샷 · 로그는 아티팩트(7일).
+- **권한**: `contents: read` 하나. 따로 넣을 비밀 값은 없다. 부른 리포는 비공개여도 되지만, **다른 레인의 리포는 공개여야 한다.**
+- **어댑터 조건**: `sim.config.json` 에 `build_sources` · `replay` · `paths`(1개 이상), `manifest.json` 에 `boot.steps`. GitHub ubuntu 기계에서 떠야 한다(Mac 러너 · Postgres 준비는 아직 없음).
+- 정답지는 채널 저장소에서 자동으로 읽지 않는다. 승인한 길 폴더를 앱 리포에 담아 둔다.
+- 견본 = `sim/apps/toy-replay` · `.github/workflows/sim-replay-toy.yml`. 정답지 다시 녹화 = `node examples/sim-sample-bulb/record-replay.mjs`.
+- 손으로: `bash scripts/sim-replay.sh --app <어댑터> --sha <레인>=<sha> [--sha <레인>=<sha>]`
+
 ## 폴더 구조
 
 ```

@@ -17,10 +17,18 @@ import { bootStack, breakProxy, EnvError, findModules, lockWarnings, pinShas } f
 
 const CHANNEL_REPO = process.env.SIM_CHANNEL_REPO ?? 'https://github.com/CuriocityDevAi/curiocity-sim-channel.git';
 
+/** --sha <레인>=<SHA> 하나. 모양이 틀리거나 같은 레인을 두 번 적으면 멈춘다 — 조용히 다른 커밋을 시험하지 않게. 레인 이름은 pinShas 가 어댑터 선언과 견준다. */
+function addSha(shas, v) {
+  const m = /^([^=\s]+)=([0-9a-f]{7,40})$/.exec(v);
+  if (!m) throw new EnvError(`--sha 는 <레인>=<SHA 7~40자>: '${v}'`);
+  if (Object.hasOwn(shas, m[1])) throw new EnvError(`--sha 에 ${m[1]} 레인이 두 번 있음`);
+  shas[m[1]] = m[2];
+}
+
 export function parseArgs(argv) {
   const out = { shas: {}, strict: false };
   const list = (v) => [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))];
-  const named = { '--paths': (v) => { out.ids = list(v); }, '--case': (v) => { out.cases = list(v); }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--break-before': (v) => { out.breakBefore = v; }, '--before': (v) => { out.before = list(v); }, '--app': (v) => { out.app = v; }, '--sha': (v) => { const [lane, sha] = v.split('='); out.shas[lane] = sha || '(빈 값)'; } };
+  const named = { '--paths': (v) => { out.ids = list(v); }, '--case': (v) => { out.cases = list(v); }, '--channel': (v) => { out.channel = path.resolve(v); }, '--out': (v) => { out.out = path.resolve(v); }, '--break': (v) => { out.breakName = v; }, '--break-before': (v) => { out.breakBefore = v; }, '--before': (v) => { out.before = list(v); }, '--app': (v) => { out.app = v; }, '--sha': (v) => addSha(out.shas, v) };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--strict') { out.strict = true; continue; }
     const set = named[argv[i]], value = argv[++i];
@@ -175,9 +183,15 @@ export function exitCodeOf(rows, strict) {
 /** 화면은 안 건드리고 서버 답만 늦추는 망가뜨림인가. */
 export const slowOnly = (b) => typeof b !== 'string' && !b.html;
 
+/** 재생하려면 어댑터에 무엇을 굽고(build_sources) 어떻게 걷는지(replay)가 다 있어야 한다. 커밋 고정(pinShas)만 쓰는 쪽은 replay 가 없어도 된다. */
+export function needReplay(config) {
+  if (!config.build_sources || !config.replay) throw new EnvError(`어댑터 ${config.id} 는 재생할 수 없음 — sim.config.json 에 build_sources · replay 선언이 있어야 함`);
+}
+
 async function main(argv) {
   const began = Date.now(), say = (s) => console.log(`[${((Date.now() - began) / 1000).toFixed(0).padStart(3)}초] ${s}`);
   const args = parseArgs(argv), config = loadConfig(args.app), rules = config.replay;
+  needReplay(config);
   for (const b of [args.breakName, args.breakBefore]) if (b && !rules.breaks?.[b]) throw new EnvError(`모르는 망가뜨림: ${b} (${Object.keys(rules.breaks ?? {}).join(' · ')})`);
   const dir = args.out ?? path.join(os.homedir(), '.hub-runner/sim-replay', new Date().toISOString().replace(/[:.]/g, '-'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-replay-'));

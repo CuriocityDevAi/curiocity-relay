@@ -1,0 +1,58 @@
+# M1-1219-W (U7) — 실행 선언은 옆의 manifest.json(v3)이 주인. 이 파일은 옛 검사(sim-schema-check)가 요구하는 v2 거울이다.
+id: toy-replay
+title: "전구 재생 견본"
+version: "1"
+
+lanes:
+  - id: ca
+    kind: web
+    label: "전구 조작판"
+    mount:
+      url: "http://127.0.0.1:${port}/bulb-ctrl.html"
+      presets:
+        - name: "기본"
+          w: 480
+          h: 400
+  - id: la
+    kind: web
+    label: "전구 표시판"
+    mount:
+      url: "http://127.0.0.1:${port}/bulb-log.html"
+      presets:
+        - name: "기본"
+          w: 480
+          h: 400
+
+boot:
+  cmd: "node ${repo}/examples/sim-sample-bulb/replay-boot.mjs"
+  ready_signal: "READY ${port}"
+  cold_time_sec: 10
+
+teardown:
+  on: ["SIGINT", "SIGTERM", "EXIT"]
+
+seed:
+  cmd: "node ${repo}/examples/sim-sample-bulb/replay-reset.mjs"
+
+clock:
+  adapter: http
+  api:
+    advance: "POST /__sim/clock {\"action\":\"advance\",\"ms\":number}"
+    reset:   "POST /__sim/clock {\"action\":\"reset\"}"
+    now:     "GET /__sim/clock"
+  requires_env: "SIM_CLOCK_MODE=tick"
+
+observe:
+  - kind: dom_testid
+    lane: ca
+    testids:
+      - id: "bulb-state"
+        step_hint: "전구 상태 텍스트 (off/on/dim)"
+
+flows:
+  - path: "flow/bulb.yaml"
+    scope: "전구 재생 흐름"
+names:
+  - "names/ko.json"
+
+external_callbacks: []    # inbound webhook 없음
