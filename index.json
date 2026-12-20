@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T02:31:54.668Z",
+  "built_at": "2026-12-20T02:57:25.933Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T02:31:54.225Z"
+      "fetched_at": "2026-12-20T02:57:25.460Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T02:31:54.372Z"
+      "fetched_at": "2026-12-20T02:57:25.638Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6198,6 +6198,18 @@
                 "apps/commerce-core/integration-tests/loyalty/**",
                 "apps/commerce-core/e2e/**",
                 "apps/commerce-core/playwright.config.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "wing-order-finish",
+              "name": "온라인 주문 뒤처리 (Wing S11 · M1-1219-O)",
+              "summary": "결제가 확인된 온라인 주문(order_cart 연결이 있는 주문)을 WhatsApp 번호의 손님 · 픽업 매장의 긴 주문 번호 · 영수증 · 포인트에 잇는다. 계산은 POS 코드를 그대로 부른다. 이벤트가 여러 번 · 다른 순서로 와도 한 번. \"결제 완료를 알릴 자료\"는 order.metadata.wing_paid_notice 에 만들기만 하고 보내지 않는다. Store API 는 POS 기록 칸을 장바구니 metadata 로 받지 않고, 주문 응답에서 손님 정보를 뺀다. 로그인하지 않은 장바구니에 이메일로 붙은 손님은 바로 떼어, 손님은 번호로만 정한다 (M1-1219-S).",
+              "files": [
+                "apps/commerce-core/src/lib/wing/**",
+                "apps/commerce-core/src/subscribers/wing-order-paid.ts",
+                "apps/commerce-core/src/api/store-order-guard.ts",
+                "apps/commerce-core/integration-tests/pos/m1-1219-o-wing-order.spec.ts"
               ],
               "status": "live"
             },
@@ -7094,7 +7106,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T02:31:54.668Z"
+      "fetched_at": "2026-12-20T02:57:25.933Z"
     }
   ],
   "rollup": {
