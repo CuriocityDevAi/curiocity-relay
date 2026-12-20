@@ -77,13 +77,14 @@ test('shas 는 빈칸 · 쉼표 · 줄바꿈 어느 것으로 이어도 다 읽�
   assert.throws(() => mirrorPlan(config, [`bb=${old.slice(0, 8)}`], dir), /40자로 적을 것: bb=/);
 });
 
-// 워크플로의 셸을 파일에서 그대로 꺼내 돌린다. 어댑터는 toy-replay, 저장소 주소만 git 설정으로 이 시험의 임시 저장소로 돌린다.
+// 워크플로의 셸을 파일에서 그대로 꺼내 돌린다. 어댑터는 워크플로가 스스로 시험할 때 쓰는 견본이고, 저장소 주소만 git 설정으로 이 시험의 임시 저장소로 돌린다.
 test('워크플로 "레인마다 앱 커밋 받기": 여러 줄을 다 읽고 · 틀린 입력은 늘 빨강 · 못 받으면 allow_not_run 대로', () => {
   const root = path.resolve(import.meta.dirname, '../../../..');
   const yml = fs.readFileSync(path.join(root, '.github/workflows/sim-replay-reusable.yml'), 'utf8');
   const step = yml.split('      - name: 레인마다 앱 커밋 받기\n')[1].split(/\n\n? {6}- /)[0];
   const shell = step.split('        run: |\n')[1].replace(/^ {10}/gm, '');
-  const sources = JSON.parse(fs.readFileSync(path.join(root, 'sim/apps/toy-replay/sim.config.json'), 'utf8')).build_sources;
+  const app = /\bAPP=([a-z0-9-]+) LANE=/.exec(yml)[1];
+  const sources = JSON.parse(fs.readFileSync(path.join(root, 'sim/apps', app, 'sim.config.json'), 'utf8')).build_sources;
   const [one, two] = Object.keys(sources);
   let n = 0;
   const run = (shas, { allow = 'false', origin = path.join(dir, 'origin') } = {}) => {
@@ -91,7 +92,7 @@ test('워크플로 "레인마다 앱 커밋 받기": 여러 줄을 다 읽고 ·
     fs.mkdirSync(tmp);
     fs.writeFileSync(out, '');
     fs.writeFileSync(path.join(tmp, '.gitconfig'), Object.values(sources).map((s) => `[url "${origin}"]\n\tinsteadOf = ${s.repo}\n`).join(''));
-    const r = spawnSync('bash', ['-c', shell], { cwd: root, encoding: 'utf8', env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: tmp, RUNNER_TEMP: tmp, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: path.join(tmp, 'sum'), APP: 'toy-replay', LANE: '', HEAD_SHA: tip, SHAS: shas, ALLOW_NOT_RUN: allow, SIM_REPO_TOKEN: '' } });
+    const r = spawnSync('bash', ['-c', shell], { cwd: root, encoding: 'utf8', env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: tmp, RUNNER_TEMP: tmp, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: path.join(tmp, 'sum'), APP: app, LANE: '', HEAD_SHA: tip, SHAS: shas, ALLOW_NOT_RUN: allow, SIM_REPO_TOKEN: '' } });
     return { code: r.status, out: fs.readFileSync(out, 'utf8'), pins: fs.readFileSync(path.join(tmp, 'sim-shas.txt'), 'utf8').trim().split('\n'), log: r.stdout + r.stderr };
   };
   const good = run(`${one}=${old}\n${two}=${old}\n`);
