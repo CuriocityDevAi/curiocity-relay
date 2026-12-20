@@ -20,6 +20,14 @@
         "viewport": { "w": 390, "h": 400, "device": "mobile" },
         "bridge": { "mode": "same_origin", "testid_attr": "data-testid" }
       }
+    },
+    {
+      "id": "wing-admin", "kind": "web", "label": "매장 관리 화면", "backend": "storefront",
+      "web": {
+        "url": "/app/pickup",
+        "viewport": { "w": 1024, "h": 768, "device": "desktop" },
+        "bridge": { "mode": "same_origin", "testid_attr": "data-testid" }
+      }
     }
   ],
   "backends": [
@@ -29,7 +37,7 @@
       "port_env": "SIM_WING_PORT", "port_default": 8385,
       "replay_ports": [8385],
       "health": { "path": "/robots.txt" },
-      "proxy_prefixes": ["/id", "/_next", "/sim-pay"]
+      "proxy_prefixes": ["/id", "/_next", "/sim-pay", "/app"]
     },
     {
       "name": "commerce",
@@ -37,7 +45,7 @@
       "port_env": "SIM_WING_COMMERCE_PORT", "port_default": 8386,
       "replay_ports": [8386],
       "health": { "path": "/health" },
-      "proxy_prefixes": ["/store"]
+      "proxy_prefixes": ["/store", "/admin", "/auth"]
     }
   ],
   "boot": {
@@ -74,7 +82,7 @@
     "upstream": "http://127.0.0.1:8387",
     "headers": { "x-robots-tag": "noindex, nofollow" },
     "rewrite": [{ "from": "backend:commerce", "to": "page_origin", "types": ["application/javascript", "text/javascript"] }],
-    "routes": [{ "prefix": "/sim-pay", "to": "http://127.0.0.1:8389" }]
+    "routes": [{ "prefix": "/sim-pay", "to": "http://127.0.0.1:8389" }, { "prefix": "/app", "to": "backend:commerce" }]
   },
   "fakes": [{ "name": "bank", "kind": "payment", "intercepts": ["api.xendit.co"], "config": "fake-pay.json" }],
   "clock": { "adapter": "none" },

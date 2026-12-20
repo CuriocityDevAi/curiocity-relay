@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkRecipe, fill } from '../run.mjs';
+import { checkRecipe, fill, madeUp } from '../run.mjs';
 import { bootBackends } from '../../replay/stack.mjs';
 
 const RUN = fileURLToPath(new URL('../run.mjs', import.meta.url)), ROOT = path.resolve(path.dirname(RUN), '../../..');
@@ -180,6 +180,22 @@ test('레시피의 틀린 칸과 모르는 값 이름을 잡는다', () => {
   ]) assert.match(checkRecipe(r).join('\n'), why);
   assert.throws(() => fill('rm ${nope}/x', {}), /nope/);
   assert.deepEqual(fill({ a: ['${n}', 'p${n}'], b: '${m:-d}' }, { n: 1 }), { a: [1, 'p1'], b: 'd' });
+});
+
+test('secrets: 띄울 때마다 다른 값 · 화면 출력에는 없고 0600 시작 기록에만 있다', async (t) => {
+  const s = await setup(t, { secrets: ['pw'], sidecar: { path: '${HOME}/.hub-runner/sim-boot/toy.json', data: { show: [{ label: '비밀번호', value: '${pw}' }] } } });
+  const got = [];
+  for (let i = 0; i < 2; i++) {
+    const p = s.start();
+    await s.ready(p);
+    const [{ value }] = JSON.parse(fs.readFileSync(path.join(s.home, '.hub-runner/sim-boot/toy.json'), 'utf8')).show;
+    assert.match(value, /^\w{4}-\w{4}-\w{4}$/); assert.ok(!p.out.includes(value));
+    got.push(value);
+    p.kill('SIGTERM'); await p.done;
+  }
+  assert.notEqual(got[0], got[1]);
+  assert.equal(new Set(Array.from({ length: 200 }, madeUp)).size, 200);
+  assert.match(checkRecipe({ ports: { web: 1 }, steps: [serve], secrets: ['a'], vars: { a: 'x' } }).join(), /vars 와 겹침/);
 });
 
 test('어댑터가 둔 레시피는 모두 맞고, 쓰는 자료 파일이 있다', () => {
