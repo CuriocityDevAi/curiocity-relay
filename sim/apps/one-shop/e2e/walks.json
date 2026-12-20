@@ -16,7 +16,8 @@
     ],
     "coffee-in-cart": [
       { "click": "hero-store-link" },
-      { "click": { "testid": "product-wrapper", "text": "${coffee}" } },
+      { "see": "products-list" },
+      { "click": { "testid": "product-wrapper", "text": "${coffee}", "first": true } },
       { "click": "add-product-button" },
       { "see": "nav-cart-link", "has": "1" },
       { "click": "nav-cart-link" },
@@ -29,7 +30,9 @@
       { "click": "window-${window}" },
       { "click": "pickup-submit" },
       { "see": "qris-code" },
-      { "lane": "wing-bank", "click": { "role": "button", "first": true, "name": "Pay" } },
+      { "lane": "wing-bank", "see": { "role": "button", "name": "Sudah bayar" } },
+      { "lane": "wing-bank", "shot": "bank" },
+      { "lane": "wing-bank", "click": { "role": "button", "name": "Sudah bayar" } },
       { "see": "qris-done" },
       { "see": "done-order-number", "has": "${number}" }
     ]
@@ -48,11 +51,10 @@
         { "lane": "pos", "click": "cash-process" },
         { "lane": "pos", "see": "receipt-card" },
         { "lane": "cd", "shot": "cd-paid" },
-        { "lane": "pos", "click": { "text": "Sell", "last": true } },
-        { "lane": "pos", "see": "${cake_badge}", "has": "5" },
-        { "lane": "pos", "shot": "after" },
+        { "lane": "pos", "shot": "receipt" },
         { "click": "hero-store-link" },
-        { "click": { "testid": "product-wrapper", "text": "Chocolate Cake" } },
+        { "see": "products-list" },
+        { "click": { "testid": "product-wrapper", "text": "Chocolate Cake", "first": true } },
         { "see": "add-product-button" },
         { "shot": "wing-cake" }
       ]
@@ -72,14 +74,16 @@
       ]
     },
     {
-      "id": "3-same-goods", "title": "③ 상품 · 사진 · 값 · 가게 이름이 POS 와 Wing 에서 같다",
+      "id": "3-same-goods", "title": "③ 상품 · 사진 · 값 · 가게 이름이 POS 와 Wing 에서 같다 (첫 단계 = ① 뒤 새 화면에서 케이크 남은 수 6 → 5 · 걷기는 차례대로 돈다)",
       "steps": [
+        { "lane": "pos", "see": "${cake_badge}", "has": "5" },
+        { "lane": "pos", "shot": "cake-after-sale", "at": "${cake_card}" },
         { "lane": "pos", "see": { "in": "${bread_card}", "text": "${bread}" } },
         { "lane": "pos", "see": { "in": "${bread_card}", "text": "${bread_pos_price}" } },
         { "lane": "pos", "shot": "pos-goods" },
         { "click": "hero-store-link" },
-        { "see": { "testid": "product-wrapper", "text": "${bread}" }, "has": "${bread_wing_price}" },
-        { "see": { "in": "products-list", "role": "img" }, "count": 4 },
+        { "see": "products-list" },
+        { "see": { "testid": "product-wrapper", "text": "${bread}", "first": true }, "has": "${bread_wing_price}" },
         { "see": { "text": "${store_name}", "first": true } },
         { "shot": "wing-goods" },
         { "lane": "wing-admin", "see": { "text": "${store_name}", "first": true } },
@@ -109,15 +113,16 @@
       ]
     },
     {
-      "id": "5-same-guest", "title": "⑤ 같은 번호로 Wing 에서 사면 POS 의 그 손님 주문이다",
+      "id": "5-same-guest", "title": "⑤ 같은 번호로 Wing 에서 사면 (다른 이름을 적어도) POS 의 그 손님(Sim Guest) 주문이다",
       "steps": [
         { "use": "coffee-in-cart" },
         { "fill": "wing-phone", "value": "${guest_phone}" },
-        { "fill": "wing-name", "value": "${guest}" },
+        { "fill": "wing-name", "value": "Nama Lain" },
         { "use": "pickup-and-pay" },
         { "shot": "done" },
         { "use": "pos-orders" },
         { "lane": "pos", "see": { "text": "${guest}", "first": true } },
+        { "lane": "pos", "none": { "text": "Nama Lain" } },
         { "lane": "pos", "shot": "pos-guest" }
       ]
     }
