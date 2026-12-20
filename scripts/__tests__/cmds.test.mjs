@@ -67,7 +67,7 @@ test('텔레그램: 허용 목록 · 해석 · ds 줄은 ds.sh 해석과 같다'
   const no = tg('88', 'air status'); assert.equal(no.status, 5); assert.equal(no.stdout, '');
   assert.equal(tg('77', '오늘 뭐 했어').status, 4);
   const s = tg('77', 'air sleep'); assert.equal(s.status, 2); assert.doesNotMatch(s.stdout, /RUN/); assert.match(s.stdout, /텔레그램에서는 안 먹는/);
-  const ds = rows.filter((r) => r.name.startsWith('ds ') && !r.name.startsWith('ds watch') && !r.name.startsWith('ds sync')).map((r) => r.name.slice(3)).sort();
+  const ds = rows.filter((r) => r.name.startsWith('ds ') && !r.name.startsWith('ds watch') && !r.name.startsWith('ds sync') && !r.name.startsWith('ds app')).map((r) => r.name.slice(3)).sort();
   assert.deepEqual(ds, ['off', 'on', 'status']);
   for (const a of ds) assert.equal(parseCommand(`ds ${a}`), a);
   const prompt = fs.readFileSync(path.join(SCRIPTS, 'tg-session.sh'), 'utf8');
@@ -259,4 +259,24 @@ test('MBP 에서: 스크립트를 ssh 로 흘려보냄 · 안 닿으면 안내',
   const r = sh([f], { PATH: `${d}:${process.env.PATH}` }); assert.match(r.stdout, /ARGS .* air bash -s -- --local \nSAME/);
   fs.writeFileSync(path.join(d, 'ssh'), '#!/bin/bash\nexit 255\n', { mode: 0o755 });
   const x = sh([f], { PATH: `${d}:${process.env.PATH}` }); assert.equal(x.status, 1); assert.match(x.stdout, /닿지 않습니다/);
+});
+
+// R0-1219-AV: ds <앱> on|off|status → Air 의 sim-up.mjs (가짜 ssh · 가짜 node · 진짜 설계심 무접촉)
+test('ds <앱>: 이름과 문 번호만 넘긴다 · 앱을 안 적은 ds on 은 그대로 · 이상한 글자는 안 넘긴다', () => {
+  const dry = (...a) => sh([CMDS, ...a], { CMDS_PLACE: 'mbp', CMDS_DRY: '1' });
+  assert.match(dry('ds', 'on').stdout, /^RUN ds_on @mbp/);
+  assert.match(dry('ds', 'Some-App', 'on').stdout, /^RUN ds_app_on some-app @mbp/);
+  assert.match(dry('ds', 'some-app', 'on', '8443').stdout, /^RUN ds_app_on some-app 8443 @mbp/);
+  assert.match(dry('ds', 'watch', 'on').stdout, /air|맥북프로에서는 안 먹는/); assert.doesNotMatch(dry('ds', 'watch', 'on').stdout, /RUN/);
+  for (const bad of ['a;b', '$(id)', '../x', 'a b']) { const r = dry('ds', bad, 'on'); assert.equal(r.status, 2, bad); assert.doesNotMatch(r.stdout, /RUN/); }
+  const d = tmp(), log = path.join(d, 'ssh.log');
+  fs.writeFileSync(path.join(d, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > "${log}"\n`, { mode: 0o755 });
+  const real = (...a) => sh([CMDS, ...a], { CMDS_PLACE: 'mbp', PATH: `${d}:${process.env.PATH}` });
+  assert.equal(real('ds', 'some-app', 'on', '8443').status, 0);
+  assert.match(fs.readFileSync(log, 'utf8'), /PATH=\S*:\$PATH node ~\/\S+\/scripts\/sim-up\.mjs some-app on 8443$/m);
+  assert.equal(real('ds', 'app', 'status').status, 0);
+  assert.match(fs.readFileSync(log, 'utf8'), /sim-up\.mjs status$/m);
+  fs.rmSync(log); assert.equal(real('ds', 'app', 'on').status, 2); assert.equal(fs.existsSync(log), false);
+  assert.equal(real('ds', 'on').status, 0);
+  assert.match(fs.readFileSync(log, 'utf8'), /scripts\/ds\.sh on$/m);
 });
