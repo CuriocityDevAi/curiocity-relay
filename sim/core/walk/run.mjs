@@ -123,7 +123,7 @@ async function seen(page, id) {
   return { x, y, width: Math.min(view.x + view.width, app.x + app.width) - x, height: Math.min(view.y + view.height, app.y + app.height) - y };
 }
 
-/** 글이 있어도 여는 그림이 덮고 있을 수 있다. 그림이 2초 동안 그대로일 때까지 기다린다(멈추지 않으면 20초까지만). */
+/** 앱이 뜨는 중에 나오는 로고가 글을 가릴 수 있다. 화면 사진이 2초 간격으로 같아질 때까지 본다(길어도 WAIT 만큼). */
 async function still(page) {
   let was = await page.screenshot();
   for (const t0 = Date.now(); Date.now() - t0 < WAIT;) { await page.waitForTimeout(2000); const now = await page.screenshot(); if (now.equals(was)) return; was = now; }
