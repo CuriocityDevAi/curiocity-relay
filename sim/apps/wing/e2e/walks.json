@@ -58,6 +58,7 @@
       { "see": "done-order-number", "has": "${number}" },
       { "see": "done-pickup-store", "has": "${store}" },
       { "see": "done-pickup-time", "has": "${window_shown}" },
+      { "see": "done-pickup-time", "has": "," },
       { "see": "done-total", "has": "${total}" },
       { "none": { "in": "qris-done", "text": "${soon}" } },
       { "shot": "done" },
@@ -70,6 +71,7 @@
       { "see": "cancel-row-number", "has": "${number}" },
       { "see": "cancel-row-store", "has": "${store}" },
       { "see": "cancel-row-pickup", "has": "${window_shown}" },
+      { "see": "cancel-row-pickup", "has": "," },
       { "shot": "order-from-server" }
     ],
     "cancel": [
