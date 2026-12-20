@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-20T22:03:00+07:00",
+  "updated_at": "2026-12-20T22:12:00+07:00",
   "basis": {
-    "text": "12-20 21:57 WIB(14:57Z) — 머지 0(#668 heavy-mac-pos 아직 도는 중). 판정: #669 APPROVE(7bd5467b) · #672 설계서 CHANGES(blocker 4 — 진짜 AI 를 써 보는 길에 서버 띄우기 일감이 빠짐 등) → M0-1219-BB(고침 + 품질 화면 + '다른 앱은 나중'). 착지: 상담봇 묶음 3 = storeport #674(1d161a2 · #666 · #667 · #670 · #671 · 무거운 검사 줄). 진행: 한 DB 1 · 8 · 9a · 상담봇 기록 읽기 문. Kyu: 자동 작업은 꺼 달라고 할 때까지 · 맥북 CI 06:00 JST 까지 · 열쇠 만들기 6-1 안내 중.",
+    "text": "12-20 22:12 WIB(15:12Z) — 머지 0(검사 중: #668 heavy-mac-pos = iMac · #674 heavy-mac-pos = 맥북 프로 15:00Z 부터 · GitHub 실측). Kyu 가 로고 SVG 를 줌 → storeport 가지 wing-design-20261220 에 원본 + currentColor 판 · M2-1219-BD 에 반영. 열쇠 만들기 6-1 · 6-2(한 달 한도 10달러) 끝, 6-3 안내 중. 오케 창을 새로 바꿈 → ledger/handoff-20261221.md(발부 도구는 tools/oke/). tower 화면에 맥북 러너가 안 보임(Kyu 신고) → 일감 예정. 진행: 한 DB 1 · 8(PR 열림) · 9a · 11a · 상담봇 기록 읽기 문.",
     "kyu_quote": "나는 wing 을 바뀐 디자인으로 빨리 써보고 싶고, 그 안에서 ai 와 대화도 해보고싶어. 어느정도 수준인지 알고싶거든.",
-    "at": "2026-12-20T22:03:00+07:00"
+    "at": "2026-12-20T22:12:00+07:00"
   },
   "held": [
     {
@@ -6334,9 +6334,33 @@
       "kind": "dispatch",
       "kyu_quote": "나는 wing 을 바뀐 디자인으로 빨리 써보고 싶고, 그 안에서 ai 와 대화도 해보고싶어. 어느정도 수준인지 알고싶거든.",
       "origin": "kyu"
+    },
+    {
+      "at": "2026-12-20T22:12:00+07:00",
+      "hub": "oke",
+      "item": "Kyu 가 로고 SVG 를 줌 → storeport 가지 wing-design-20261220 의 docs/design/wing-20261220/logo/(원본 + currentColor 판) · M2-1219-BD 본문에 반영 · 열쇠 6-2(한도 10달러) 끝 · 오케 창 바꿈(handoff-20261221 · tools/oke) · 맥북 프로가 #674 무거운 검사를 도는 것 GitHub 로 확인 · plan.json 의 우선순위 · 다음 일 칸이 12-17 것이라 지금 것으로 고침(Kyu '오케스트레이터 정보가 오래된거면 갱신해줘')",
+      "from": "낡음",
+      "to": "갱신",
+      "kind": "up",
+      "kyu_quote": "TOWER.오케스트레이터 정보가 오래된거면 갱신해줘.",
+      "origin": "kyu"
     }
   ],
   "kyu_todo": [
+    {
+      "id": "K-1221-01",
+      "kind": "장치",
+      "place": "laptop",
+      "title": "상담봇 시험용 AI 열쇠 만들기(6-3) — careagent-test 작업 공간으로",
+      "what": "상담봇의 [시험해 보기]에서 실제 AI 를 불러 답 수준을 Kyu 가 직접 보려면 열쇠가 필요하다. 작업 공간 careagent-test 와 한 달 한도 10달러는 끝났다(12-20).",
+      "status": "지금 가능",
+      "how": "① platform.claude.com/settings/keys ② Create key → 'Somewhere else' ③ 작업 공간을 careagent-test 로 ④ 이름 soopsok-careagent-test ⑤ 한 번만 보이는 글자를 Copy 해 비밀번호 관리 앱에 저장 ⑥ 창 닫기. 열쇠 글자는 채팅 · 저장소 어디에도 붙이지 않는다. 맥북에 넣는 법은 화면이 준비되면 오케가 안내.",
+      "kyu_quote": "응 내가 먼저 사용해봐야해. 그래서 1, 2, 3 전부 동의해. 한달 한도 10달러 좋다.",
+      "req_ids": [],
+      "resolves_when": [
+        "manual"
+      ]
+    },
     {
       "id": "K-1219-02",
       "kind": "실기",
@@ -6648,31 +6672,42 @@
   "next": [
     {
       "order": 1,
-      "title": "방법론 v2.0 남은 것",
-      "req_ids": [
-        "R045"
-      ],
-      "waiting_for": "설계심 2차 화면 뒤(Kyu 17:01 — 설계심 먼저)",
+      "title": "Wing 디자인 입히기 2 — 상품 상세 · 장바구니 · 완료 · 매장 고르기 · QR · 취소",
+      "req_ids": [],
+      "waiting_for": "M2-1219-BD(바탕 · 첫 화면 · 메뉴) 착지 뒤 두 허브에 나눠",
       "size": "M"
     },
     {
       "order": 2,
+      "title": "Wing 안 AI 대화 — 채팅 화면 · 답 사다리 · 실제 AI 스위치 · 품질 화면",
+      "req_ids": [],
+      "waiting_for": "설계서 storeport #672 고침(M0-1219-BB) → 좁은 확인 → 머지 뒤",
+      "size": "L"
+    },
+    {
+      "order": 3,
+      "title": "tower 모니터링 화면에 맥북 러너도 보이게",
+      "req_ids": [],
+      "waiting_for": "빈 허브(급하지 않음 · 맥북은 12-21 06:00 JST 까지)",
+      "size": "S"
+    },
+    {
+      "order": 4,
       "title": "CareAgent WhatsApp 발신",
       "req_ids": [
         "R053"
       ],
-      "waiting_for": "상담봇 설계서 Kyu 확정 뒤 · 가게 번호는 안 건드림 · 테스트 번호로 시작",
+      "waiting_for": "가게 번호는 안 건드림 · 테스트 번호로 시작 · Wing 안 봇을 Kyu 가 써 본 뒤",
       "size": "S"
     }
   ],
   "close_proposals": [],
   "applied_requests": [],
   "priority": {
-    "text": "설계심 개선 최우선(Kyu 12-17 12:22 WIB) — 비는 허브는 ① 설계심 2단계 남은 일감(D · G · G') → ② 설계심 품질 바탕(e2e 흔들림 '⌘A 승인' 1/9 · #322 CI 에 e2e 잡 없음 등 이연) 순으로 채운다 · 설계심 일감은 두 글자 우선 ID 로 각 허브 큐 맨 앞(진행 중 일감 바로 다음) · R0 리뷰도 설계심 PR 을 다른 리뷰보다 앞에(예외 = 손님 돈 버그 storeport #610 은 그대로) · (Kyu 12:24 범용화) 다른 앱(CareAgent · Wing · Todoboss)도 붙일 수 있게 범용으로 — 진단 docs/plans/sim-generalization-diagnosis-20261217.md · 진행 중 2단계 일감 C·D·E·F 리뷰에 범용 5항 체크리스트(진단 6절) · (Kyu 12:32 승인 순서) 2단계 C·D·E·F → U1·U2 → G(+G') → U3~ → U8 두 번째 앱 시범 Todoboss web-admin · Todoboss 모바일 = 웹으로도 내보낼 수 있는 스택(예 RN/Expo web export) 조건",
-    "kyu_quote": "앞으로는 설계심 개선을 최우선으로 진행해줘. 왜냐면 설계심에 잘 개발되면 pos와 고객화면 말고도 다른 인접 어플리케이션 전부 개발속도가 빨라질것으로 기대하거든",
-    "at": "2026-12-17T12:22:00+07:00",
-    "kyu_quote_1224": "응 다른 앱들도 설계심에서 쓸수 있도록 범용적으로 설계해야해 체크해줘 특히 앞으로 careagent, wing, 그리고 todoboss앱 까지도 다 붙일거야",
-    "kyu_quote_1232": "1. 권고대로 따름 2. 응 조건으로 넣어줘 다양할수록 좋아"
+    "text": "① Wing 을 확정한 새 디자인으로(입히기 1 = M2-1219-BD → 입히기 2 나머지 6화면 → Kyu 실기) ② Wing 안에서 AI 와 대화(설계서 #672 고침 → 머지 → 채팅 화면 · 답 사다리 · 실제 AI 스위치(시험해 보기에서만 · 한 달 10달러) · 품질 화면) ③ POS + Wing 한 DB 설계심(일감 14개) ④ 상담봇 4단계 남은 것. 자동 작업은 Kyu 가 꺼 달라고 할 때까지 15분마다. 맥북 CI 는 12-21 06:00 JST 까지. 세무 앱에 심기는 숲속 Wing 에서 써 본 뒤(설계만 범용). 설계심은 계속 범용으로(12-17 결정 유지).",
+    "kyu_quote": "나는 wing 을 바뀐 디자인으로 빨리 써보고 싶고, 그 안에서 ai 와 대화도 해보고싶어. 어느정도 수준인지 알고싶거든.",
+    "at": "2026-12-20T21:53:00+07:00",
+    "kyu_quote_autorun": "자동작업은 그냥 앞으로는 내가 꺼달라고 할때까지 계속 진행하면되. 내가 모바일로 확인하면 되니까."
   },
   "health": {
     "ok": true,
