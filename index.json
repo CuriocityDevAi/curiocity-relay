@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T16:55:28.996Z",
+  "built_at": "2026-12-20T17:48:07.214Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T16:55:28.712Z"
+      "fetched_at": "2026-12-20T17:48:06.875Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T16:55:28.812Z"
+      "fetched_at": "2026-12-20T17:48:06.996Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6050,6 +6050,9 @@
                 "apps/commerce-core/src/links/order-receipt.ts",
                 "apps/commerce-core/src/api/admin/pos/receipts/**",
                 "packages/receipt-lines/**",
+                "apps/commerce-core/src/lib/store-name.ts",
+                "apps/commerce-core/src/lib/__tests__/store-name.unit.spec.ts",
+                "apps/commerce-core/src/api/store/brand/**",
                 "docs/testing/receipt-escpos-printer-sample.txt",
                 "docs/testing/receipt-escpos-printer-card.txt",
                 "docs/testing/receipt-escpos-printer-qris.txt",
@@ -7145,7 +7148,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T16:55:28.996Z"
+      "fetched_at": "2026-12-20T17:48:07.213Z"
     }
   ],
   "rollup": {
