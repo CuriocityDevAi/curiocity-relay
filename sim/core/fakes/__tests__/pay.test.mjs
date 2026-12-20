@@ -6,6 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
+import { validate } from '../../../../docs/plans/sim-contract-v3/check.mjs';
 import { createPay, createPayServer, fill, localUrl, readBill } from '../pay.mjs';
 import { verdict } from '../pay-page.mjs';
 
@@ -34,7 +35,7 @@ const makeBasket = () => ({
 
 const hooks = [], reads = [], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-pay-'));
 const env = { TOY_DIR: dir };
-let basket, hookStatus, hookBody, server, pay;
+let basket, hookStatus, hookBody, server, pay, later;
 const app = http.createServer(async (req, res) => {
   let body = ''; for await (const c of req) body += c;
   const json = (status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -55,8 +56,8 @@ before(async () => {
 after(() => { app.closeAllConnections(); app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => {
   hooks.length = reads.length = 0; basket = makeBasket(); hookStatus = 200; hookBody = { ok: true };
-  write('boot.json');
-  pay = createPay(CONFIG, { env, now: () => NOW });
+  write('boot.json'); later = 0;
+  pay = createPay(CONFIG, { env, now: () => NOW + later });
 });
 const COOKIE = 'a=1; basket=b1';
 const open = (cookie = COOKIE, p = pay) => p({ method: 'GET', path: '/toy-pay', headers: { cookie }, body: '' });
@@ -88,10 +89,22 @@ test('서명 방식 hmac_sha256 은 보낸 본문 그대로를 서명한다 · �
   assert.throws(() => createPay(sign('nope'), { env }), /모르는 서명 방식: nope/);
 });
 
-test('두 번 누르면 두 번 보냈다고 보인다 — 거의 동시에 눌러도', async () => {
-  await Promise.all([press('paid'), press('paid')]);
+test('빠르게 두 번 누르면 알림은 한 번 — 거의 동시에도, 답이 온 바로 뒤에도 · 조금 뒤 다시 누르면 또 보낸다', async () => {
+  const both = await Promise.all([press('paid'), press('paid')]);
+  both.push(await press('paid'));
+  for (const r of both) { assert.equal(r.status, 200); assert.match(r.body, /돈 냈다는 알림 1번 보냄 · 서버가 받음/); }
+  assert.equal(hooks.length, 1);
+  later = 1500;
+  assert.match((await press('paid')).body, /돈 냈다는 알림 2번 보냄/);
   assert.equal(hooks.length, 2);
-  assert.match((await open()).body, /돈 냈다는 알림 2번 보냄/);
+});
+
+test('못 보낸 누름은 세지 않는다 — 서버가 살아나면 바로 다시 누를 수 있다', async () => {
+  write('boot.json', { server: 'http://127.0.0.1:1' });
+  assert.equal((await press('paid')).status, 502);
+  write('boot.json');
+  assert.match((await press('paid')).body, /돈 냈다는 알림 1번 보냄/);
+  assert.equal(hooks.length, 1);
 });
 
 test('[시간 지남] 은 만료 알림을 보내고 설정의 덧말을 보인다', async () => {
@@ -103,7 +116,7 @@ test('[금액이 다른 알림] 은 설정만큼 많게 보내고, 서버가 거
   hookStatus = 422;
   assert.match((await press('wrong')).body, /class="good"[^>]*>금액이 다른 알림 1번 보냄 · 서버가 거절함 \(정상\) \(422\)/);
   assert.equal(hooks[0].body.total, 12500);
-  hookStatus = 200;
+  hookStatus = 200; later = 2000;
   assert.match((await press('wrong')).body, /class="bad"[^>]*>금액이 다른 알림 2번 보냄 · 서버가 받아 버림 \(이상\)/);
 });
 
@@ -199,6 +212,100 @@ test('모르는 주소와 방식은 보내지 않는다 · 너무 큰 본문은 
   assert.equal((await fetch(`${at}/paid`, { method: 'POST', body: 'x'.repeat(70_000) }).catch(() => ({ status: 413 }))).status, 413);
   s.closeAllConnections(); s.close();
   assert.equal(hooks.length, 0);
+});
+
+// 출처 둘: 가게(쿠키로 찾음) · 계산대(번호를 서버에 물음 · 다른 서버 · 자기 알림 길).
+async function twoPlaces(t, { no = 'p_1', total = 7000 } = {}) {
+  const till = { open: 't 9', bill: { pay: { no, sum: total, unit: 'idr', until: new Date(NOW + 60_000).toISOString() } }, hooks: [], asked: [], hang: false };
+  const s = http.createServer(async (req, res) => {
+    let body = ''; for await (const c of req) body += c;
+    if (till.hang) return;
+    if (req.method === 'POST') till.hooks.push({ url: req.url, body: JSON.parse(body) }); else till.asked.push({ url: req.url, key: req.headers['x-key'] });
+    const answer = req.method === 'POST' ? { ok: true } : req.url === '/now' ? { now: { order: till.open } } : req.url === '/bills/t%209' ? till.bill : null;
+    res.writeHead(answer ? 200 : 404, { 'content-type': 'application/json' }); res.end(JSON.stringify(answer ?? {}));
+  });
+  await new Promise((ok) => { s.listen(0, '127.0.0.1', ok); });
+  till.stop = () => { s.closeAllConnections(); s.close(); };
+  t.after(till.stop);
+  const { bill, ...rest } = CONFIG, headers = { 'x-key': '${key_for_read}' };
+  const config = { ...rest, bills: [
+    { name: 'Toko <A>', bill },
+    { name: 'Kasir', bill: { key_from: { url: '${till}/now', headers, at: 'now.order' }, url: '${till}/bills/${key}', headers, at: { payment: 'pay', id: 'no', amount: 'sum', currency: 'unit', expires_at: 'until' } }, notify: { ...CONFIG.notify, url: '${till}/till-hook', bodies: { paid: { done: '${id}', sum: '${amount}' } } } },
+  ] };
+  const p = createPay(config, { env: write('two.json', { till: `http://127.0.0.1:${s.address().port}` }), now: () => NOW + later });
+  const tap = (from, kind = 'paid', id = no) => p({ method: 'POST', path: `/toy-pay/${kind}`, headers: { cookie: COOKIE }, body: String(new URLSearchParams({ id, from })) });
+  return { till, config, p, tap, look: () => open(COOKIE, p) };
+}
+/** 화면에서 n 번째 출처의 칸만. */
+const place = (body, n) => body.split('<article ')[n].split('</article>')[0];
+
+test('출처 둘 · 이름 · 금액 · 남은 시간이 따로 보인다 · 번호를 서버에 물어 찾는다', async (t) => {
+  const { till, look } = await twoPlaces(t, { no: 'p_9' });
+  const { status, body } = await look();
+  assert.equal(status, 200);
+  for (const [n, name, amount, left] of [[1, 'Toko &#60;A&#62;', '12\\.000', '02:05'], [2, 'Kasir', '7\\.000', '01:00']]) {
+    const part = place(body, n);
+    assert.match(part, new RegExp(`data-testid="bank-source-${n}">${name}<`));
+    assert.match(part, new RegExp(`data-testid="bank-amount-${n}">Rp ${amount}<`));
+    assert.match(part, new RegExp(`data-testid="bank-time-left-${n}">${left}<`));
+    assert.match(part, new RegExp(`data-testid="bank-paid-${n}" aria-label="${name} · 돈 냈어요"`));
+  }
+  assert.ok(!place(body, 2).includes('bank-wrong'), '출처마다 적은 알림만 단추가 나온다');
+  assert.deepEqual(till.asked, [{ url: '/now', key: KEY }, { url: '/bills/t%209', key: KEY }]);
+  till.open = null;
+  assert.match(place((await look()).body, 2), /열린 QR 이 없습니다/);
+});
+
+test('출처 둘 · 결제 번호와 금액이 같아도 누른 쪽에만 알림 한 번', async (t) => {
+  const { till, tap } = await twoPlaces(t, { no: 'p_1', total: 12000 });
+  const [r] = await Promise.all([tap('Kasir'), tap('Kasir')]);
+  assert.deepEqual([hooks.length, till.hooks], [0, [{ url: '/till-hook', body: { done: 'p_1', sum: 12000 } }]]);
+  assert.match(place(r.body, 2), /돈 냈다는 알림 1번 보냄/);
+  assert.doesNotMatch(place(r.body, 1), /번 보냄/);
+  await tap('Toko <A>'); // 바로 이어 다른 쪽을 누른 것은 두 번 누름이 아니다
+  assert.deepEqual([hooks.length, till.hooks.length], [1, 1]);
+});
+
+test('출처 둘 · 다른 쪽의 번호 · 모르는 출처 · 이름 없는 누름 · 그 출처에 없는 알림은 보내지 않는다', async (t) => {
+  const { till, tap } = await twoPlaces(t, { no: 'p_9' });
+  const tries = [[tap('Kasir', 'paid', 'p_1'), 409], [tap('Toko <A>', 'paid', 'p_9'), 409], [tap('nope'), 409], [tap(''), 409], [tap('Kasir', 'wrong'), 404]];
+  for (const [r, status] of tries) assert.equal((await r).status, status);
+  assert.equal(hooks.length + till.hooks.length, 0);
+});
+
+test('출처 둘 · 한 곳이 죽거나 멈춰도 다른 곳은 보이고 낼 수 있다 · 둘 다 죽으면 502', { timeout: 15_000 }, async (t) => {
+  const { till, look, tap } = await twoPlaces(t);
+  const alive = (r) => { assert.equal(r.status, 200); assert.match(place(r.body, 1), /Rp 12\.000/); assert.match(place(r.body, 2), /시험 서버가 답하지 않습니다/); };
+  till.hang = true;
+  alive(await look());
+  till.stop();
+  alive(await look());
+  alive(await tap('Toko <A>'));
+  assert.equal(hooks.length, 1);
+  assert.equal((await tap('Kasir')).status, 502);
+  write('two.json', { server: 'http://127.0.0.1:1', till: 'http://127.0.0.1:1' });
+  assert.equal((await look()).status, 502);
+});
+
+test('출처 둘 · 시간이 끝난 쪽만 끝났다고 보인다 · 늦은 돈은 그대로 앱 서버에 알리고 판단은 서버가 한다', async (t) => {
+  const { till, look, tap } = await twoPlaces(t);
+  till.bill.pay.until = new Date(NOW - 1000).toISOString();
+  const { body } = await look();
+  assert.match(place(body, 2), /QR 시간이 끝났습니다/);
+  assert.match(place(body, 1), /bank-time-left-1/);
+  assert.match(place((await tap('Kasir')).body, 2), /알림 1번 보냄/);
+  assert.equal(till.hooks.length, 1);
+});
+
+test('출처 설정의 틀 · 하나(bill)나 여럿(bills) 중 하나만 · 겹친 이름은 뜨지 않는다', async (t) => {
+  const { config } = await twoPlaces(t);
+  const root = JSON.parse(fs.readFileSync(new URL('../../../../specs/sim/manifest.schema.json', import.meta.url), 'utf8'));
+  const errors = (c) => validate({ $ref: '#/$defs/v3/$defs/fake_pay' }, c, root);
+  const [first, second] = config.bills, { key_from: _, ...noKey } = second.bill;
+  assert.deepEqual([errors(CONFIG), errors(config)], [[], []]);
+  for (const bad of [{ ...config, bill: CONFIG.bill }, { ...config, bills: undefined }, { ...config, bills: [] }, { ...config, bills: [{ bill: first.bill }] }, { ...config, bills: [{ name: 'x', bill: noKey }] }]) assert.ok(errors(JSON.parse(JSON.stringify(bad))).length > 0);
+  for (const bad of [{ ...config, bill: CONFIG.bill }, { ...config, bills: undefined }, { ...config, bills: [] }]) assert.throws(() => createPay(bad, { env }), /bill 이나 bills/);
+  assert.throws(() => createPay({ ...config, bills: [first, { ...second, name: first.name }] }, { env }), /이름이 비었거나 겹친다/);
 });
 
 test('색은 이름으로만 쓴다 · 모든 단추에 한국어와 인니어가 있다', async () => {
