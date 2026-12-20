@@ -1,5 +1,5 @@
 {
-  "$comment": "POS 설계심과 같은 상품 4개(M0-1219-AU · relay #385 에서 가져옴). 이름 · 번호(sku) · 값 · 사진은 sim/apps/meros-pos-cd/seed/idr-seed.ts 와 같아야 한다 — sim/apps/store/__tests__/store-adapter.test.mjs 가 견준다. 사진은 새로 넣지 않고 sim/apps/meros-pos-cd/seed/img 를 가리킨다. per_day = Wing 픽업 하루 수량(Croissant 만 2 라 다 찬 날을 볼 수 있다).",
+  "$comment": "POS 설계심과 같은 상품 4개(M0-1219-AU · relay #385 에서 가져옴). 이름 · 번호(sku) · 값 · 사진은 sim/apps/meros-pos-cd/seed/idr-seed.ts 와 같아야 한다 — sim/verify/one-shop-adapter.test.mjs 가 견준다. 사진은 새로 넣지 않고 sim/apps/meros-pos-cd/seed/img 를 가리킨다. per_day = Wing 픽업 하루 수량(Croissant 만 2 라 다 찬 날을 볼 수 있다).",
   "rows": [
     {"handle": "americano", "title": "Americano", "sku": "SIM-CAFE-AME", "size": "Regular", "price": 25000, "photo": "americano.jpg", "per_day": 900},
     {"handle": "croissant", "title": "Croissant", "sku": "SIM-BAKE-CRO", "size": "Regular", "price": 32000, "photo": "croissant.jpg", "per_day": 2},

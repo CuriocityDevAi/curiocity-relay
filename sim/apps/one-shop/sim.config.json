@@ -1,0 +1,11 @@
+{
+  "id": "one-shop",
+  "short": "store",
+  "title": "가게 한 벌 (POS · Wing · 한 DB)",
+  "brand_title": "설계심 · 가게 한 벌",
+  "$comment": "R0-1219-CP · 폴더 이름은 one-shop, 켜는 이름은 짧은 이름 store(ds store on) — 폴더 이름은 헌장 검사가 코어에서 찾는 낱말이 되므로 코어에 흔한 store · 다른 어댑터 이름이 든 낱말(겹침 검사)을 쓰지 않는다. 칸은 manifest.json 의 compose 가 가져온다(여기 apps 는 비움). bootstrap 의 시작 기록 자리만 이 구성의 것(boot.json 의 sidecar)으로 바꾼다 — 나머지 칸 규칙은 첫째 서버를 쓰는 POS 것을 그대로 쓴다.",
+  "apps": [],
+  "bootstrap": {
+    "sidecar_template": "${HOME}/.hub-runner/sim-boot/wing-p${port}.json"
+  }
+}

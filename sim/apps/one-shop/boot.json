@@ -62,10 +62,10 @@
       "name": "same-key", "run": ["${pg.bin}/psql", "${pg.url}", "-v", "ON_ERROR_STOP=1", "-qc", "UPDATE api_key SET token='${pk}' WHERE token='${new_pk}'"]
     },
     {
-      "$comment": "매장은 seed/stores.json 의 둘만. seed-soopsok.ts 가 만드는 첫 매장을 지운다 — 남겨 두면 POS 가 그 매장에 계산대를 열고 Wing 에 매장이 셋 보인다(계획서 1절 '깨진다' 2).",
+      "$comment": "매장은 seed/stores.json 의 둘만. Medusa 가 새 DB 에 처음 만드는 유럽 매장을 지운다 — 남겨 두면 POS 가 그 매장에 계산대를 열고 Wing 에 매장이 셋 보인다(계획서 1절 '깨진다' 2). 지운 뒤 남은 매장이 자료 두 줄과 같은지 본다.",
       "name": "one-store",
       "http": [
-        { "url": "${backend}/admin/stock-locations?name=Soopsok%20Main&fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "extra_store": "stock_locations.0.id" } },
+        { "url": "${backend}/admin/stock-locations?name=European%20Warehouse&fields=id", "headers": { "authorization": "Bearer ${token}" }, "save": { "extra_store": "stock_locations.0.id" } },
         { "method": "DELETE", "url": "${backend}/admin/stock-locations/${extra_store}", "headers": { "authorization": "Bearer ${token}" } },
         { "url": "${backend}/admin/stock-locations?limit=100&fields=id,name", "headers": { "authorization": "Bearer ${token}" }, "expect": { "file": "seed/stores.json", "at": "stock_locations", "on": "name", "same": { "name": "name" } } }
       ]
