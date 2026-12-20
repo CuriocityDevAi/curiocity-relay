@@ -188,3 +188,152 @@ function takeChangedLanes() {
 // 줄을 고를 수 없는 레인들 · 그 까닭.
 const unpickableLanes = () => state.appIds.filter((id) => laneKindOf(id) !== 'web');
 const lanePickWhy = (ids) => `${ids.map(laneLabel).join(', ')} 안의 한 줄은 고를 수 없어요 — [화면 전체]로 골라 주세요.`;
+
+// ── 칸이 많을 때의 배치 (M1-1219-AY) ── 칸은 자기 크기를 지키고, 한 줄에 안 들어가면 다음 줄로 넘어간다.
+// 크기와 순서는 앱마다 이 브라우저에 기억한다. 처음 순서 · 크기 = 설정의 apps[] 차례 · frameDefault.
+// 칸을 옮겨도 DOM 은 그대로 두고 CSS order 만 바꾼다 — 안의 화면을 떼었다 붙이면 처음부터 다시 뜬다.
+const LANE_WRAP_FROM = 4;
+const LANE_MIN_W = 300, LANE_EDGE = 2; // index.html .frame 의 최소 폭 · 좌우 테두리
+const lanesWrap = () => state.appIds.length + (state.offLaneIds?.length ?? 0) >= LANE_WRAP_FROM;
+const laneBoxIds = () => [...selectedApps(), ...offApps()].map((a) => a.id);
+const LANE_LAYOUT_KEY = () => 'sim.lanes.' + (state.config?.id ?? '');
+let laneLayout = { order: null, size: {} };
+const laneFirst = {}; // 칸 id -> 설정이 정한 처음 { frame, device }
+
+// 기억한 순서에서 없어진 칸은 빼고, 새로 생긴 칸은 설정의 제자리에 끼운다.
+function laneOrderOf(saved, ids) {
+  const out = (Array.isArray(saved) ? saved : []).filter((id, i, all) => ids.includes(id) && all.indexOf(id) === i);
+  ids.forEach((id, i) => { if (!out.includes(id)) out.splice(i, 0, id); });
+  return out;
+}
+const laneSwapped = (order, a, b) => order.map((id) => (id === a ? b : id === b ? a : id));
+const laneOrder = () => laneOrderOf(laneLayout.order, laneBoxIds());
+
+// 칸의 배율. 많을 때는 저마다 제 크기(본문보다 넓을 때만 본문 폭까지) · 적을 때는 다 같은 배율(shellFit).
+function laneFit(id) {
+  if (!lanesWrap()) return state.shellFit || 1.0;
+  const room = document.querySelector('.frames')?.clientWidth;
+  return room ? Math.min(1, (room - LANE_EDGE) / state.frame[id].w) : 1;
+}
+
+// 설정을 읽은 뒤 · 처음 그리기 전에 한 번 (app.js loadConfig).
+function laneLayoutLoad() {
+  if (!lanesWrap()) return;
+  let saved = null;
+  try { saved = JSON.parse(window.localStorage.getItem(LANE_LAYOUT_KEY())); } catch (_) {}
+  laneLayout = { order: saved?.order ?? null, size: {} };
+  for (const app of selectedApps()) {
+    if (!state.frame[app.id]) continue;
+    if (app.frameDefault?.w && app.frameDefault?.h) state.frame[app.id] = { w: app.frameDefault.w, h: app.frameDefault.h };
+    laneFirst[app.id] = { frame: state.frame[app.id], device: state.device[app.id] };
+    const s = saved?.size?.[app.id];
+    if (!(s?.w > 0 && s?.h > 0)) continue;
+    laneLayout.size[app.id] = s;
+    state.frame[app.id] = { w: s.w, h: s.h };
+    const preset = app.presets?.[s.preset];
+    if (preset) state.device[app.id] = { w: preset.w, h: preset.h };
+  }
+}
+function laneLayoutSave() {
+  try { window.localStorage.setItem(LANE_LAYOUT_KEY(), JSON.stringify(laneLayout)); } catch (_) {}
+}
+// 사람이 칸 크기를 바꿨다 (손잡이 · 해상도 고르기).
+function laneSizeKeep(id, preset = laneLayout.size[id]?.preset) {
+  if (!lanesWrap()) return;
+  laneLayout.size[id] = { ...state.frame[id], preset };
+  laneLayoutSave();
+}
+function laneReset() {
+  laneLayout = { order: null, size: {} };
+  try { window.localStorage.removeItem(LANE_LAYOUT_KEY()); } catch (_) {}
+  for (const [id, first] of Object.entries(laneFirst)) {
+    state.frame[id] = first.frame;
+    state.device[id] = first.device;
+    const sel = frameRefs[id]?.presetSel;
+    if (sel) sel.selectedIndex = 0;
+    applyFrameSize(id);
+  }
+  lanePlace();
+}
+
+const laneBoxes = () => [...document.querySelectorAll('.frames > section.frame')];
+function lanePlace() {
+  const order = laneOrder();
+  for (const box of laneBoxes()) {
+    const at = order.indexOf(box.dataset.app);
+    box.style.order = String(at + 1);
+    for (const btn of box.querySelectorAll('[data-lane-move]')) {
+      btn.setAttribute('aria-disabled', String(!order[at + Number(btn.dataset.laneMove)]));
+      btn.setAttribute('aria-label', `${laneLabel(box.dataset.app)} 칸을 ${btn.dataset.laneMove < 0 ? '앞으로' : '뒤로'} (지금 ${order.length}칸 가운데 ${at + 1}번째)`);
+    }
+  }
+  window.dispatchEvent(new Event('resize')); // 칸 위에 얹힌 것들이 새 자리를 따라온다
+}
+function laneSwap(a, b) {
+  if (!a || !b || a === b) return;
+  laneLayout.order = laneSwapped(laneOrder(), a, b);
+  laneLayoutSave();
+  lanePlace();
+}
+
+// 다 만든 칸들에 줄 바꿈 · 옮기는 단추 · 끌기 · [처음대로] 를 단다 (app.js renderFramesInto 가 처음 한 번).
+function laneArrange(wrap) {
+  if (!lanesWrap()) return;
+  wrap.classList.add('lanes-wrap');
+  for (const box of wrap.querySelectorAll('section.frame')) {
+    const id = box.dataset.app, head = box.querySelector('.frame-head');
+    const move = (by, sign) => h('button', { class: 'lane-move', 'data-lane-move': String(by), onClick: () => { const order = laneOrder(); laneSwap(id, order[order.indexOf(id) + by]); } }, sign);
+    head.prepend(h('span', { class: 'lane-moves' }, [move(-1, '←'), move(1, '→')]));
+    laneDrag(head, box);
+    const sel = frameRefs[id]?.presetSel, preset = laneLayout.size[id]?.preset;
+    if (sel && preset != null) sel.value = String(preset);
+  }
+  wrap.prepend(h('div', { class: 'lanes-bar' }, [
+    h('span', {}, '칸 머리줄을 다른 칸으로 끌면 자리가 바뀌고, 오른쪽 아래 모서리를 끌면 크기가 바뀌어요'),
+    h('button', { class: 'lanes-reset', 'data-testid-lanes-reset': '1', title: '칸의 순서와 크기를 처음대로 돌려요', onClick: laneReset }, '처음대로'),
+  ]));
+  lanePlace();
+}
+
+// 끄는 동안에는 안의 화면들이 마우스를 먹지 않게 한다 (칸이 줄을 바꾸면 마우스가 옆 칸 위에 놓인다).
+const laneBusy = (on) => document.querySelector('.frames')?.classList.toggle('lanes-busy', on);
+
+// 머리줄 끌기. 손가락은 화면을 미는 데 쓰므로 단추로 옮긴다.
+function laneDrag(head, box) {
+  let from = null, moving = false, spot = null;
+  const mark = (next) => { spot?.classList.remove('lane-drop'); spot = next; spot?.classList.add('lane-drop'); };
+  const end = (drop) => {
+    if (!from) return;
+    const to = drop && moving ? spot?.dataset.app : null;
+    try { head.releasePointerCapture(from.id); } catch (_) {}
+    from = null; moving = false;
+    mark(null);
+    box.classList.remove('lane-moving');
+    laneBusy(false);
+    window.removeEventListener('keydown', onKey, true);
+    if (to) laneSwap(box.dataset.app, to);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } };
+  head.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest('button,select,input,a')) return;
+    from = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    head.setPointerCapture(e.pointerId);
+    window.addEventListener('keydown', onKey, true);
+  });
+  head.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    if (!moving) {
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+      moving = true;
+      box.classList.add('lane-moving');
+      laneBusy(true);
+    }
+    if (e.clientY < 48) window.scrollBy(0, -24); else if (e.clientY > window.innerHeight - 48) window.scrollBy(0, 24);
+    mark(laneBoxes().find((x) => {
+      const r = x.getBoundingClientRect();
+      return x !== box && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    }) ?? null);
+  });
+  head.addEventListener('pointerup', () => end(true));
+  head.addEventListener('pointercancel', () => end(false));
+}

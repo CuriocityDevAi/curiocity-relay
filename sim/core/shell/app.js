@@ -323,6 +323,7 @@ async function loadConfig() {
     state.viewport[app.id] = { ...state.frame[app.id] };
     state.laneLoading[app.id] = false;
   }
+  laneLayoutLoad();
   await loadLaneMakers(apps);
   sidebarFitLanes();
   restoreWalk();
@@ -337,6 +338,11 @@ function installShellFitWatcher() {
   const apply = () => {
     const container = document.querySelector('.frames');
     if (!container) return;
+    if (lanesWrap()) { // 칸이 많으면 줄을 바꾼다 — 배율은 칸마다 (lane-host.js laneFit)
+      for (const app of selectedApps()) applyFrameSize(app.id);
+      if (state.unmappedCardPopup != null) renderUnmappedPopupBoxInFrames();
+      return;
+    }
     const avail = Math.max(300, container.clientWidth);
     const ids = state.appIds.length > 0 ? state.appIds : Object.keys(state.frame);
     // M3-1217-G: 프레임 겉(CSS 최소 폭 · 테두리)까지 셈에 넣는다 (sidebar.js framesFit) — 사이드바로 좁아진 1024 에서 넘치지 않게.
@@ -2048,7 +2054,7 @@ function applyFrameSize(appId) {
   if (!ref) return;
   const f = state.frame[appId];
   const d = state.device[appId];
-  const sf = state.shellFit || 1.0;
+  const sf = laneFit(appId);
   const visW = Math.round(f.w * sf);
   const visH = Math.round(f.h * sf);
   ref.section.style.width = visW + 'px';
@@ -2099,6 +2105,7 @@ function renderFramesInto(slot) {
           };
           state.viewport[app.id] = { ...state.frame[app.id] };
           applyFrameSize(app.id);
+          laneSizeKeep(app.id, idx);
         },
       }, presets.map((p, i) => h('option', { value: String(i) }, (p.name || (p.w + '×' + p.h)))));
 
@@ -2171,6 +2178,7 @@ function renderFramesInto(slot) {
     }
     slot.replaceChildren(wrap);
     framesBuilt = true;
+    laneArrange(wrap);
 
     for (const app of selectedApps()) applyFrameSize(app.id);
     return;
@@ -2337,7 +2345,7 @@ function _computeFrameScale(appId) {
   const d = state.device[appId];
   const f = state.frame[appId];
   if (!d || !f) return { k: 1, headH: 34 };
-  const sf = state.shellFit || 1.0;
+  const sf = laneFit(appId);
   const visW = Math.round(f.w * sf);
   const visH = Math.round(f.h * sf);
   const ref = frameRefs[appId];
@@ -2426,12 +2434,14 @@ function renderUnmappedPopupBoxInFrames() {
 // M0-1130-AG: 손잡이 드래그. iframe 이 포인터를 가로채지 않도록 드래그 중엔 .dragging.
 function installResizeHandle(appId, handle, section) {
   let start = null;
+  // 줄을 바꾸는 배치에서는 테두리를 뺀 폭으로 센다 — 안 빼면 잡을 때마다 조금씩 커진 크기가 기억된다.
+  const edge = lanesWrap() ? LANE_EDGE : 0, minW = lanesWrap() ? LANE_MIN_W : 240;
   const onMove = (ev) => {
     if (!start) return;
     const dx = ev.clientX - start.cx;
     const dy = ev.clientY - start.cy;
-    const maxW = Math.max(240, Math.floor(window.innerWidth - start.left - 4));
-    const w = Math.max(240, Math.min(maxW, start.w + dx));
+    const maxW = Math.max(minW, lanesWrap() ? section.parentElement.clientWidth - edge : Math.floor(window.innerWidth - start.left - 4));
+    const w = Math.max(minW, Math.min(maxW, start.w + dx));
     const h = Math.max(240, start.h + dy);
     state.frame[appId] = { w, h };
     state.viewport[appId] = { w, h };
@@ -2441,6 +2451,8 @@ function installResizeHandle(appId, handle, section) {
     if (!start) return;
     start = null;
     section.classList.remove('dragging');
+    laneBusy(false);
+    laneSizeKeep(appId);
     window.removeEventListener('mousemove', onMove);
     window.removeEventListener('mouseup', onUp);
     document.body.style.userSelect = '';
@@ -2448,8 +2460,9 @@ function installResizeHandle(appId, handle, section) {
   handle.addEventListener('mousedown', (ev) => {
     ev.preventDefault();
     const rect = section.getBoundingClientRect();
-    start = { cx: ev.clientX, cy: ev.clientY, w: rect.width, h: rect.height, left: rect.left };
+    start = { cx: ev.clientX, cy: ev.clientY, w: rect.width - edge, h: rect.height - edge, left: rect.left };
     section.classList.add('dragging');
+    laneBusy(true);
     document.body.style.userSelect = 'none';
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -2459,9 +2472,10 @@ function installResizeHandle(appId, handle, section) {
     if (ev.key !== ' ' && ev.key !== 'Enter') return;
     ev.preventDefault();
     const rect = section.getBoundingClientRect();
-    state.frame[appId] = { w: rect.width + 20, h: rect.height + 15 };
+    state.frame[appId] = { w: rect.width - edge + 20, h: rect.height - edge + 15 };
     state.viewport[appId] = { ...state.frame[appId] };
     applyFrameSize(appId);
+    laneSizeKeep(appId);
   });
 }
 

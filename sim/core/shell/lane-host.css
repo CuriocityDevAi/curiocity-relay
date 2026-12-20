@@ -4,3 +4,19 @@
 .lane-slot { flex:1 1 0; min-height:0; min-width:0; }
 .lane-notes { flex:none; }
 .lane-note { padding:5px 10px; font-size:12px; line-height:1.4; color:#7A5A00; background:#FFF8E6; border-bottom:1px solid #EAD9A8; overflow-wrap:anywhere; }
+
+/* 칸이 많을 때 (M1-1219-AY) — 칸은 제 크기를 지키고 한 줄에 안 들어가면 다음 줄로. */
+.sim-main:has(.lanes-wrap) { max-width:none; }
+.stage-row .frames.lanes-wrap { flex-wrap:wrap; }
+.lanes-bar { flex:0 0 100%; order:0; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px; color:#5E5E59; }
+.lanes-reset { flex:none; height:28px; padding:0 12px; border:1px solid #BDBDB8; border-radius:6px; background:var(--surface); color:#1C1C1A; font-size:12px; }
+.lanes-wrap .frame-head { flex-wrap:wrap; gap:4px 8px; cursor:grab; -webkit-user-select:none; user-select:none; }
+.lanes-wrap .frame-head > .lane-moves + span { flex:1 1 auto; }
+.lane-moves { flex:none; display:inline-flex; gap:4px; }
+.lane-move { width:28px; height:28px; padding:0; border:1px solid #6B6B66; border-radius:6px; background:transparent; color:#F4F4F2; font-size:14px; line-height:1; }
+.lane-move[aria-disabled="true"] { opacity:.35; cursor:default; }
+.lanes-wrap.lanes-busy iframe { pointer-events:none; }
+.lane-moving { opacity:.55; }
+.lane-moving .frame-head { cursor:grabbing; }
+.lane-drop::after { content:'여기에 놓으면 자리가 바뀌어요'; position:absolute; inset:0; z-index:6; display:flex; align-items:center; justify-content:center; border:3px dashed #1F4FB8; border-radius:11px; background:rgba(31,79,184,.14); color:#1F4FB8; font-size:14px; font-weight:600; pointer-events:none; }
+@media (pointer:coarse) { .lane-move { width:44px; height:44px; } .lanes-reset { height:44px; } }
