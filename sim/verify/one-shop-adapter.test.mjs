@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { backendAddresses, expand, loadAdapter, planBoot } from '../core/replay/adapter-manifest.mjs';
 import { checkRecipe } from '../core/boot/run.mjs';
+import { validate } from '../../docs/plans/sim-contract-v3/check.mjs';
 
 const APPS = path.resolve(import.meta.dirname, '../apps'), HERE = path.join(APPS, 'one-shop');
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(APPS, f), 'utf8'));
@@ -16,14 +17,32 @@ const members = manifest.compose.map((m) => ({ ...m, config: readJson(`${m.adapt
 // 앞단(front)이 있는 쪽 = 손님 주문 화면 어댑터 · 다른 쪽 = 계산대 어댑터
 const wing = members.find((m) => m.manifest.front), pos = members.find((m) => m !== wing);
 
-test('레시피가 맞고, 묶은 어댑터 둘의 칸이 다 들어오고, 첫 칸은 첫째 어댑터의 첫 칸', () => {
+test('레시피가 맞고, 묶은 어댑터 둘의 칸이 다 들어오고, 처음 크게 = 계산대 첫 칸 · 손님 주문 화면 첫 칸 (M1-1219-BR layout)', () => {
   assert.deepEqual(checkRecipe(recipe), []);
   const { config, unused } = loadAdapter(HERE);
   const want = members.flatMap((m) => m.config.apps.map((a) => a.id));
-  assert.deepEqual(config.apps.map((a) => a.id), want);
+  assert.deepEqual(config.apps.map((a) => a.id).sort(), [...want].sort());
   assert.ok(want.length >= 5, `칸 ${want.length}개`);
-  assert.equal(config.apps[0].id, members[0].config.apps[0].id);
+  const big = [pos.config.apps[0].id, wing.config.apps[0].id];
+  assert.deepEqual(config.apps.filter((a) => a.big).map((a) => a.id), big);
+  assert.deepEqual(config.apps.slice(0, 2).map((a) => a.id), big, '큰 칸이 맨 앞');
+  assert.deepEqual(config.apps.slice(2).map((a) => a.id), want.filter((id) => !big.includes(id)), '나머지는 묶은 차례');
   assert.deepEqual(unused, []);
+});
+
+test('가짜 은행 단계는 이 구성의 청구서 두 곳(Wing · POS) 설정으로 갈아 끼우고, Wing 혼자 켤 때는 옛 은행 (M1-1219-BR)', () => {
+  const { adapter } = loadAdapter(HERE);
+  const swap = Object.keys(wing.steps ?? {});
+  assert.deepEqual(swap.length, 1, '갈아 끼우는 단계는 하나');
+  const own = wing.manifest.boot.steps.find((s) => s.name === swap[0]);
+  const got = adapter.boot.steps.find((s) => s.name === `${wing.adapter}.${swap[0]}`);
+  assert.match(got.cmd, /sim\/apps\/one-shop\/fake-pay\.json 8389$/);
+  assert.equal(got.ready_signal, own.ready_signal, '적지 않은 칸은 Wing 것');
+  assert.match(own.cmd, new RegExp(`sim/apps/${wing.adapter}/fake-pay\\.json 8389$`), 'Wing 파일은 그대로');
+  assert.deepEqual(validate(JSON.parse(fs.readFileSync(path.join(APPS, '../../specs/sim/manifest.schema.json'), 'utf8')), manifest), [], '구성 설명(스키마)에 맞음');
+  assert.deepEqual(readJson('one-shop/fake-pay.json').bills.map((b) => b.name), ['Wing', 'POS']);
+  const others = adapter.boot.steps.filter((s) => s.name.startsWith(`${pos.adapter}.`));
+  assert.deepEqual(others, pos.manifest.boot.steps.map((s) => ({ ...s, name: `${pos.adapter}.${s.name}`, ...(s.backend ? { backend: `${pos.adapter}.${s.backend}` } : {}), ...(s.recipe ? { recipe: path.relative(HERE, path.join(APPS, pos.adapter, s.recipe)) } : {}) })), '다른 어댑터 단계는 그대로');
 });
 
 test('commerce-core 는 한 번만 띄우고, 묶은 어댑터의 서버 단계는 돌지 않는다', () => {
