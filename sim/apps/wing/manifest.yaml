@@ -9,6 +9,9 @@ lanes:
   - id: wing-bank
     kind: web
     label: "가짜 은행 앱"
+  - id: wing-admin
+    kind: web
+    label: "매장 관리 화면"
 boot:
   # 띄우는 법은 boot.json(레시피) · manifest.json 의 boot.steps[].recipe 가 가리킨다
   ready_signal: "READY ${port}"

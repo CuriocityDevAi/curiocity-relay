@@ -195,6 +195,7 @@ async function keep(id, port, url) {
     adapter.backends = adapter.backends.map((b) => ({ ...b, replay_ports: [...new Set([b.port_default, ...(b.replay_ports ?? [])].filter(Boolean))] }));
     const hold = async (...a) => { const h = await holdPort(...a); held.push(h.release); me.ports.push(h.port); save(); return h.port; };
     const back = await bootBackends({ adapter, dir: run, db_tag: 'up', when: 'up', env: { SIM_APP_ID: id }, start, hold, alive, tail, teardown, log: console.log, root: ROOT });
+    me.sidecars = Object.values(back.sidecars); save();
     const env = {
       ...back.env, SIM_APP_DIR: app.dir, SIM_PORT: String(port), SIM_HOST: '127.0.0.1', SIM_OUT: path.join(run, 'sim'), SIM_INBOX: inbox, SIM_STORE_DIR: path.join(home, 'store'),
       ...channelEnv(),
@@ -225,6 +226,8 @@ async function keep(id, port, url) {
   } catch (e) { await leave(1, e.message); }
   await leaving;
 }
+/** 시작 기록의 show — 켠 사람이 알아야 하는 값(시험용 계정 등). 로그에는 안 남기고 화면에만 보인다. */
+const shown = (c) => (c.sidecars ?? []).flatMap((f) => readJson(f)?.show ?? []).map(({ label, value }) => `\n${label}: ${value}`).join('');
 /** 말풍선은 상시 설계심과 같은 채널 사본에 적는다. 기록마다 app_id 가 붙고 감시 장치가 그것으로 intake/<앱>/ 에 나눈다. 사본이 없는 컴퓨터에서는 올리지 않는다. */
 function channelEnv() {
   if ((E.SIM_CHANNEL ?? '').trim().toLowerCase() === 'off' || !fs.existsSync(path.join(AO_CHANNEL, '.git'))) return { SIM_CHANNEL: 'off' };
@@ -240,7 +243,7 @@ async function on(id, number) {
   if (c && c.app !== id) throw new Stop(`지금 ${c.title} 이(가) 켜져 있어요 — 한 번에 하나만 켜요. 먼저 끄세요: ds ${c.app} off`, 5);
   if (c?.state === 'up') {
     fs.writeFileSync(TOUCHED, '');
-    console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${c.url}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.`);
+    console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${c.url}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.${shown(c)}`);
     return;
   }
   let child = null;
@@ -266,7 +269,7 @@ async function on(id, number) {
     await sleep(500);
     c = readJson(NOW);
     if (c?.app === id && c.state === 'up') {
-      console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off`);
+      console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${shown(c)}`);
       return;
     }
     if (child ? child.exitCode !== null || child.signalCode !== null : !c) throw new Stop(`못 켰음 · ${tail(fail) || readJson(path.join(UP, id, 'last.json'))?.why || tail(log)}\n기록: ${log}`);
@@ -302,7 +305,7 @@ async function status(id) {
   const used = lastUse(c), left = Math.max(0, used + IDLE - sec());
   const answers = await fetch(`http://127.0.0.1:${c.port}/`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.status === 200, () => false);
   console.log(answers ? `${c.title} 켜짐 · ${span(sec() - c.since)}째 · ${c.url}` : `⚠ ${c.title} 이 켜져 있어야 하는데 응답이 없음 · 끄고 다시 켜세요: ds ${c.app} off`);
-  console.log(`마지막 사용 ${clock(used)} · 이대로 안 쓰면 ${clock(sec() + left)}에 저절로 꺼짐 (${span(left)} 남음)`);
+  console.log(`마지막 사용 ${clock(used)} · 이대로 안 쓰면 ${clock(sec() + left)}에 저절로 꺼짐 (${span(left)} 남음)${shown(c)}`);
 }
 
 async function main(argv) {

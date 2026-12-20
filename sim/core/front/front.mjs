@@ -110,9 +110,10 @@ export function createFront({ lanes, upstream, bridge, headers: added, rewrite, 
   return http.createServer(async (req, res) => {
     let lane = lanes[0].id;
     try {
-      const { pathname } = new URL(`http://front${req.url}`);
-      lane = (longest(lanes, pathname, (l) => l.path) ?? lanes[0]).id;
-      await forward(req, res, longest(routes, pathname, (r) => r.prefix)?.to ?? upstream, lane);
+      const { pathname } = new URL(`http://front${req.url}`), routeOf = (p) => longest(routes, p, (r) => r.prefix), route = routeOf(pathname);
+      // 레인의 첫 화면 밖(로그인 · 다른 메뉴)을 새로 열어도 그 앱의 레인으로 본다 — 같은 길로 넘어가는 레인.
+      lane = (longest(lanes, pathname, (l) => l.path) ?? (route && lanes.find((l) => routeOf(l.path) === route)) ?? lanes[0]).id;
+      await forward(req, res, route?.to ?? upstream, lane);
     } catch (e) {
       if (res.destroyed) return;
       console.error(`[front] ${req.method} ${req.url.split('?')[0]} — ${e.message}`);

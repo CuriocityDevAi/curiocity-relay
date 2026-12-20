@@ -1,7 +1,8 @@
 {
-  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ 와 같은 순서다. 번호와 이름은 지어낸 값.",
+  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ · 10절과 같은 순서다. 번호와 이름은 지어낸 값.",
   "timezone": "Asia/Jakarta",
   "lane": "wing-shop",
+  "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_WING_COMMERCE_PORT:-8386}.json",
   "vars": {
     "see_products": "Lihat produk", "tea": "Es Teh", "cart": "Keranjang", "add": "+ Keranjang", "checkout": "Lanjut ke pembayaran", "pay": "Bayar dengan QRIS",
     "done": "Terima kasih, pembayaran Anda terkonfirmasi", "soon": "Menunggu konfirmasi"
@@ -97,6 +98,39 @@
         { "shot": "store-check", "at": "store-check" },
         { "lane": "wing-bank", "see": "bank-empty" },
         { "lane": "wing-bank", "shot": "bank" }
+      ]
+    },
+    {
+      "id": "5-admin-quantity", "title": "관리 화면에서 하루 수량을 바꾸면 손님이 고를 수 있는 날짜가 바뀐다",
+      "steps": [
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Email" }, "value": "wing-sim@example.com" },
+        { "lane": "wing-admin", "fill": { "placeholder": "Password" }, "from": "admin.password" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Continue with Email" } },
+        { "lane": "wing-admin", "click": { "role": "combobox", "name": "Store" } },
+        { "lane": "wing-admin", "click": { "role": "option", "name": "PIM 3" } },
+        { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 900" } },
+        { "lane": "wing-admin", "shot": "admin" },
+        { "use": "tea-in-cart" }, { "use": "to-checkout" },
+        { "check": { "role": "radio", "name": "PIM 3" } },
+        { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": false },
+        { "shot": "open", "at": "date-${day:4}" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Edit", "last": true } },
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Es Teh" }, "value": "0" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Save" } },
+        { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 0" } },
+        { "lane": "wing-admin", "none": { "role": "dialog" } },
+        { "lane": "wing-admin", "shot": "admin-zero" },
+        { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.800" },
+        { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": true },
+        { "see": "date-${day:4}", "has": "Kuota tanggal ini tidak cukup" },
+        { "shot": "closed", "at": "date-${day:4}" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Edit", "last": true } },
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Es Teh" }, "value": "900" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Save" } },
+        { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 900" } },
+        { "lane": "wing-admin", "none": { "role": "dialog" } },
+        { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.800" },
+        { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": false }
       ]
     }
   ]

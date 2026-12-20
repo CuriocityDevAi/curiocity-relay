@@ -10,22 +10,24 @@
 //   timezone   ${day:N}(오늘부터 N일 뒤 · 2026-01-31 꼴)을 셀 시간대
 //   lane       단계에 lane 을 안 적었을 때의 칸 (sim.config.json 의 apps[].id)
 //   vars       { 이름: 글자 } → ${이름}. 걷기마다 walks[].vars 로 덮는다
+//   values     시작 기록 파일(sim/core/boot 의 sidecar) — fill 의 from 이 여기서 값을 읽는다. 비밀번호를 시나리오 · 기록에 적지 않으려고
 //   parts      { 이름: [단계…] } — 여러 걷기가 같이 쓰는 묶음. 단계에서 { "use": 이름 }
 //   walks      [{ id, title, vars?, steps }] — 걷기마다 새 브라우저(쿠키 없음)
 // 단계 = 아래 하나 + lane?
-//   go 주소 · click 자리 · check 자리 · fill 자리 + value · select 자리 + value
-//   see 자리 (+ text 글 전부 · has 들어 있는 글 · value 칸의 값 · checked · count 개수) · none 자리(없어야 함)
+//   go 주소 · click 자리 · check 자리 · fill 자리 + value 또는 from(values 의 a.b) · select 자리 + value
+//   see 자리 (+ text 글 전부 · has 들어 있는 글 · value 칸의 값 · checked · disabled · count 개수) · none 자리(없어야 함)
 //   shot 이름 (+ at 자리: 그 자리가 보이게 민다) — 찍을 때마다 모든 칸을 같이 본다: 보이는가 · 비었는가 · 막이 덮였는가 · 옆으로 넘치는가
-// 자리 = "testid" 또는 { testid?, role?, name?, text?, in?, first? }  (in = 감싸는 testid · role 은 name 과 같이)
+// 자리 = "testid" 또는 { testid?, role?, name?, placeholder?, text?, in?, first?, last? }  (in = 감싸는 testid · role 은 name 과 같이)
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { expand, pick } from '../replay/adapter-manifest.mjs';
 
-const VERBS = { go: [], click: [], check: [], fill: ['value'], select: ['value'], see: ['text', 'has', 'value', 'checked', 'count'], none: [], shot: ['at'], use: [] };
-const PLACE = ['testid', 'role', 'name', 'text', 'in', 'first'];
+const VERBS = { go: [], click: [], check: [], fill: ['value', 'from'], select: ['value'], see: ['text', 'has', 'value', 'checked', 'disabled', 'count'], none: [], shot: ['at'], use: [] };
+const PLACE = ['testid', 'role', 'name', 'placeholder', 'text', 'in', 'first', 'last'];
 const WAIT = 20_000;
 
 class Wrong extends Error {}
@@ -55,7 +57,7 @@ export function fillIn(value, vars, day) {
 export function plan(scenario, config, now = new Date()) {
   const lanes = config.apps.map((a) => a.id), bad = [];
   const day = (n) => { if (!scenario.timezone) throw new Wrong('${day:N} 을 쓰려면 timezone 이 있어야 함'); return dayAfter(n, scenario.timezone, now); };
-  const placeOk = (p) => (typeof p === 'string' && p) || (p && typeof p === 'object' && (p.testid || p.role || p.text) && (!p.name || p.role) && Object.keys(p).every((k) => PLACE.includes(k)));
+  const placeOk = (p) => (typeof p === 'string' && p) || (p && typeof p === 'object' && (p.testid || p.role || p.placeholder || p.text) && (!p.name || p.role) && Object.keys(p).every((k) => PLACE.includes(k)));
   const flat = (steps, at, inside = []) => (steps ?? []).flatMap((step, i) => {
     const here = `${at} ${i + 1}번째`, [verb, ...more] = verbOf(step);
     if (!verb || more.length) { bad.push(`${here}: 할 일이 하나여야 함 (${Object.keys(step).join(' · ')})`); return []; }
@@ -70,7 +72,10 @@ export function plan(scenario, config, now = new Date()) {
     if (!lanes.includes(lane)) bad.push(`${here}: 칸 '${lane}' 이 설정에 없음 (${lanes.join(' · ')})`);
     if (['go', 'shot'].includes(verb) ? typeof step[verb] !== 'string' || !step[verb] : !placeOk(step[verb])) bad.push(`${here}: ${verb} 의 자리가 틀림`);
     if (step.at !== undefined && !placeOk(step.at)) bad.push(`${here}: at 의 자리가 틀림`);
-    if (['fill', 'select'].includes(verb) && step.value === undefined) bad.push(`${here}: ${verb} 에 value 가 없음`);
+    if (step.from !== undefined) {
+      if (step.value !== undefined) bad.push(`${here}: value 와 from 은 하나만`);
+      if (!scenario.values) bad.push(`${here}: from 을 쓰려면 values 가 있어야 함`);
+    } else if (['fill', 'select'].includes(verb) && step.value === undefined) bad.push(`${here}: ${verb} 에 value 가 없음`);
     return [{ ...step, lane }];
   });
   const ids = (scenario.walks ?? []).map((w) => w.id);
@@ -88,7 +93,7 @@ export function plan(scenario, config, now = new Date()) {
 /** 단계 하나를 사람 말로. */
 export function say(step) {
   const [verb] = verbOf(step), p = step[verb];
-  const place = typeof p === 'string' ? p : [p.in, p.testid, p.role, p.name, p.text].filter(Boolean).join(' ');
+  const place = typeof p === 'string' ? p : [p.in, p.testid, p.role, p.name, p.placeholder, p.text].filter(Boolean).join(' ');
   const rest = VERBS[verb].filter((k) => k !== 'at' && step[k] !== undefined).map((k) => `${k}=${step[k]}`).join(' ');
   return `${step.lane} · ${verb} ${place}${rest ? ` ${rest}` : ''}`;
 }
@@ -97,9 +102,9 @@ const laneFrame = (page, id) => page.frameLocator(`[id="frame-${id}"]`);
 function locate(root, p) {
   if (typeof p === 'string') return root.getByTestId(p);
   const base = p.in ? root.getByTestId(p.in) : root;
-  let at = p.testid ? base.getByTestId(p.testid) : p.role ? base.getByRole(p.role, p.name ? { name: p.name } : {}) : base.getByText(p.text);
+  let at = p.testid ? base.getByTestId(p.testid) : p.role ? base.getByRole(p.role, p.name ? { name: p.name } : {}) : p.placeholder ? base.getByPlaceholder(p.placeholder) : base.getByText(p.text);
   if (p.testid && p.text) at = at.filter({ hasText: p.text });
-  return p.first ? at.first() : at;
+  return p.first ? at.first() : p.last ? at.last() : at;
 }
 
 /** 설정의 모든 칸 → 이상한 점들(없으면 빈 배열). 칸 수와 이름을 짐작하지 않는다. */
@@ -129,7 +134,7 @@ async function still(page) {
   for (const t0 = Date.now(); Date.now() - t0 < WAIT;) { await page.waitForTimeout(2000); const now = await page.screenshot(); if (now.equals(was)) return; was = now; }
 }
 
-async function act(step, { page, expect, shoot }) {
+async function act(step, { page, expect, shoot, secret }) {
   const root = laneFrame(page, step.lane), [verb] = verbOf(step);
   if (verb === 'go') {
     const frame = await (await page.locator(`[id="frame-${step.lane}"]`).elementHandle()).contentFrame();
@@ -140,7 +145,7 @@ async function act(step, { page, expect, shoot }) {
   const at = locate(root, step[verb]);
   if (verb === 'click') await at.click({ timeout: WAIT });
   else if (verb === 'check') await at.check({ timeout: WAIT });
-  else if (verb === 'fill') await at.fill(step.value, { timeout: WAIT });
+  else if (verb === 'fill') await at.fill(step.from ? secret(step.from) : step.value, { timeout: WAIT });
   else if (verb === 'select') await at.selectOption(step.value, { timeout: WAIT });
   else if (verb === 'none') await expect(at).toHaveCount(0, { timeout: WAIT });
   else {
@@ -151,13 +156,14 @@ async function act(step, { page, expect, shoot }) {
     if (step.has !== undefined) await expect(at).toContainText(step.has, o);
     if (step.value !== undefined) await expect(at).toHaveValue(step.value, o);
     if (step.checked !== undefined) await expect(at).toBeChecked({ checked: step.checked, ...o });
+    if (step.disabled !== undefined) await expect(at).toBeEnabled({ enabled: !step.disabled, ...o });
   }
 }
 
-async function walkOne(walk, { browser, expect, config, url, out }) {
+async function walkOne(walk, { browser, expect, config, url, out, values }) {
   // 모든 칸이 줄어들지 않고 한 화면에 들어갈 만큼 넓게
   const width = config.apps.reduce((w, a) => w + (a.frameDefault?.w ?? a.size.w) + 60, 700), height = Math.max(...config.apps.map((a) => a.frameDefault?.h ?? a.size.h)) + 400;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 4 }); // 칸은 줄여서 보이므로 촘촘하게 찍는다
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 4, extraHTTPHeaders: { 'x-forwarded-proto': 'https' } }); // 칸은 줄여서 보이므로 촘촘하게 찍는다 · 사람은 늘 https 문으로 여니 그 문이 붙이는 표시를 같이 보낸다(로그인 쿠키가 이것을 본다)
   // 칸 안의 화면은 설계심 주소와 설정에 적힌 자기 주소에만 말한다. 다른 컴퓨터에서 열면 이 컴퓨터의 다른 포트도 닿지 않는다.
   const page = await context.newPage(), home = new Set([url, ...config.apps.map((a) => a.externalUrl ?? '')].map((u) => new URL(u, url).host)), outside = new Set(), shots = [], t0 = Date.now();
   page.on('request', (r) => {
@@ -168,15 +174,16 @@ async function walkOne(walk, { browser, expect, config, url, out }) {
   const save = async (name, clip) => { const file = `${walk.id}-${String(shots.length + 1).padStart(2, '0')}-${name}.png`; await page.screenshot({ path: path.join(out, file), ...(clip ? { clip } : { scale: 'css' }) }); shots.push(file); };
   const settled = () => expect.poll(() => lanesTrouble(page, config), { timeout: WAIT, message: '모든 칸' }).toEqual([]);
   const shoot = async (step) => { await settled(); await save(step.shot, await seen(page, step.lane)); };
+  const used = [], secret = (at) => { const v = pick(values ?? {}, at); if (typeof v !== 'string' || !v) throw new Error(`시작 기록에 ${at} 이 없음`); used.push(v); return v; };
   let done = 0, why = null;
   try {
     await page.goto(url);
     await settled();
     if (walk.look) { await still(page); await settled(); await save('all'); }
-    for (const step of walk.steps) { await act(step, { page, expect, shoot }); done += 1; }
+    for (const step of walk.steps) { await act(step, { page, expect, shoot, secret }); done += 1; }
     if (outside.size) throw new Error(`칸에서 바깥으로 나간 요청: ${[...outside].join(' · ')}`);
   } catch (e) {
-    const plain = e.message.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).join(' / ');
+    const plain = used.reduce((m, v) => m.replaceAll(v, '•••'), e.message).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).join(' / ');
     why = `${walk.steps[done] ? `${done + 1}번째 (${say(walk.steps[done])})` : '끝'} — ${plain}`;
     await save('RED').catch(() => {});
   }
@@ -199,12 +206,15 @@ export function parseArgs(argv) {
 
 async function main(argv) {
   const o = parseArgs(argv), dir = path.resolve(o.dir), config = readJson(path.join(dir, 'sim.config.json'));
-  let walks = o.look ? [{ id: 'look', title: '모든 칸이 뜨는가', look: true, steps: [] }] : plan(readJson(path.join(dir, 'e2e/walks.json')), config);
+  const scenario = o.look ? {} : readJson(path.join(dir, 'e2e/walks.json'));
+  let walks = o.look ? [{ id: 'look', title: '모든 칸이 뜨는가', look: true, steps: [] }] : plan(scenario, config);
   if (o.only) {
     const want = o.only.split(','), none = want.filter((id) => !walks.some((w) => w.id === id));
     if (none.length) throw new Wrong(`그런 걷기가 없음: ${none.join(' · ')} (${walks.map((w) => w.id).join(' · ')})`);
     walks = walks.filter((w) => want.includes(w.id));
   }
+  let values; // 시작 기록은 떠 있을 때만 있다
+  if (scenario.values) { const f = expand(scenario.values, { HOME: os.homedir() }); try { values = readJson(f); } catch { throw new Wrong(`시작 기록을 못 읽음 — 앱이 켜져 있나요? (${f})`); } }
   const out = path.resolve(o.out ?? path.join(os.homedir(), '.hub-runner/sim-walk', config.id, new Date().toISOString().replace(/[:.]/g, '-')));
   fs.mkdirSync(out, { recursive: true });
   const { findModules } = await import('../replay/stack.mjs');
@@ -212,7 +222,7 @@ async function main(argv) {
   const browser = await chromium.launch(), rows = [];
   try {
     for (const w of walks) {
-      const r = await walkOne(w, { browser, expect, config, url: o.url, out });
+      const r = await walkOne(w, { browser, expect, config, url: o.url, out, values });
       rows.push(r);
       console.log(`${r.color === 'green' ? '초록' : '빨강'} · ${r.id} · ${r.title} · 단계 ${r.done}/${r.steps} · 사진 ${r.shots.length}장 · ${(r.ms / 1000).toFixed(0)}초${r.why ? `\n  ${r.why}` : ''}`);
     }
