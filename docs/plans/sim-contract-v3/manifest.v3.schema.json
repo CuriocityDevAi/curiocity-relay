@@ -237,10 +237,11 @@
         "steps": {
           "type": "array", "minItems": 1,
           "items": {
-            "type": "object", "required": ["name", "cmd", "ready_signal"], "additionalProperties": false,
+            "type": "object", "required": ["name", "ready_signal"], "oneOf": [{ "required": ["cmd"] }, { "required": ["recipe"] }], "additionalProperties": false,
             "properties": {
               "name": { "type": "string" },
               "backend": { "type": "string", "description": "이 단계가 띄우는 백엔드 name(포트를 여기서 받음)." },
+              "recipe": { "type": "string", "pattern": "^[a-z0-9-]+\\.json$", "description": "cmd 대신. 어댑터 폴더의 레시피 파일(예 boot.json)을 코어의 범용 띄우기 sim/core/boot/run.mjs 가 돈다." },
               "cmd": { "type": "string", "description": "자리표시: ${port} ${db_tag} ${ref} ${repo} ${app_dir}. db_tag = 'sim' | 'replay'." },
               "ready_signal": { "type": "string", "description": "로그 줄 정규식 앞부분(예 'READY ${port} ')." },
               "ready_timeout_sec": { "type": "integer", "default": 300 },

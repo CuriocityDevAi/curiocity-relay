@@ -10,7 +10,7 @@ lanes:
     kind: web
     label: "가짜 은행 앱"
 boot:
-  cmd: "bash ${repo}/sim/apps/wing/boot.sh --port ${port} --wing-port 8387 --ref ${ref:-origin/main}"
+  # 띄우는 법은 boot.json(레시피) · manifest.json 의 boot.steps[].recipe 가 가리킨다
   ready_signal: "READY ${port}"
 teardown:
   on: ["SIGINT", "SIGTERM", "EXIT"]

@@ -45,7 +45,7 @@
       {
         "name": "commerce",
         "backend": "commerce",
-        "cmd": "bash ${repo}/sim/apps/wing/boot.sh --port ${port} --wing-port 8387 --ref ${ref:-origin/main}",
+        "recipe": "boot.json",
         "ready_signal": "READY ${port}",
         "ready_timeout_sec": 900,
         "ref_from": "commerce",
