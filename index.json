@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T12:41:34.170Z",
+  "built_at": "2026-12-20T13:38:06.551Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T12:41:33.662Z"
+      "fetched_at": "2026-12-20T13:38:06.026Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T12:41:33.825Z"
+      "fetched_at": "2026-12-20T13:38:06.245Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6435,7 +6435,7 @@
                 "apps/commerce-core/src/workflows/pickup/no-show.ts",
                 "apps/commerce-core/src/workflows/pickup/cancel-code.ts",
                 "apps/commerce-core/src/workflows/pickup/cancel-attempts.ts",
-                "apps/commerce-core/src/api/store/pickup/cancel/route.ts",
+                "apps/commerce-core/src/api/store/pickup/cancel/**",
                 "apps/commerce-core/src/api/store/pickup/carts/[id]/order/route.ts",
                 "apps/commerce-core/src/api/admin/pickup-orders/**",
                 "apps/commerce-core/src/jobs/pickup-no-show.ts",
@@ -6665,7 +6665,7 @@
             {
               "id": "brain",
               "name": "상담봇 두뇌",
-              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 앱 설정과 규칙 문이 정하고, 서버 값과 다른 답은 막는다. 사람에게 넘긴 질문은 매니저에게 번호표를 붙여 알리고 매니저의 답을 그 손님에게 전한다. 대화를 누가 맡고 있는지와 AI 비용을 Postgres에 남긴다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 가짜 알림과 녹화 자료로만 돈다.",
+              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 앱 설정과 규칙 문이 정하고, 서버 값과 다른 답은 막는다. 사람에게 넘긴 질문은 매니저에게 번호표를 붙여 알리고 매니저의 답을 그 손님에게 전한다. 답이 늦으면 영업시간 안에 다시 알리고 아침마다 어제 일을 요약해 보낸다. 대화를 누가 맡고 있는지와 AI 비용을 Postgres에 남긴다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 가짜 알림과 녹화 자료로만 돈다.",
               "files": [
                 "apps/careagent-brain/**"
               ],
@@ -7144,7 +7144,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T12:41:34.170Z"
+      "fetched_at": "2026-12-20T13:38:06.550Z"
     }
   ],
   "rollup": {
