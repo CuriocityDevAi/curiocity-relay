@@ -18,8 +18,10 @@
         { "path": "/id/checkout", "name": "주문 정보 · QR 결제" },
         { "path": "/id/checkout/done", "name": "결제 완료" },
         { "path": "/id/order/*", "name": "주문 내역" },
+        { "path": "/id/order/cancel", "name": "주문 취소" },
         { "path": "/id/account", "name": "내 계정" },
-        { "path": "/id/account/*", "name": "내 계정" }
+        { "path": "/id/account/*", "name": "내 계정" },
+        { "path": "/id/verify-account", "name": "이메일 확인" }
       ],
       "size": { "w": 390, "h": 844 },
       "frameDefault": { "w": 390, "h": 760 },
