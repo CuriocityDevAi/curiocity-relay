@@ -201,9 +201,11 @@ async function keep(id, port, url) {
     adapter.backends = adapter.backends.map((b) => ({ ...b, replay_ports: [...new Set([b.port_default, ...(b.replay_ports ?? [])].filter(Boolean))] }));
     const hold = async (...a) => { const h = await holdPort(...a); held.push(h.release); me.ports.push(h.port); save(); return h.port; };
     const back = await bootBackends({ adapter, dir: run, db_tag: 'up', when: 'up', env: { SIM_APP_ID: id }, start, hold, alive, tail, teardown, log: console.log, root: ROOT });
-    me.sidecars = Object.values(back.sidecars); save();
+    me.sidecars = Object.values(back.sidecars);
+    me.health = adapter.backends.filter((b) => b.health?.path && back.ports[b.name]).map((b) => ({ url: `http://${b.host_default ?? '127.0.0.1'}:${back.ports[b.name]}${b.health.path}`, method: b.health.method ?? 'GET', want: b.health.expect_status ?? 200 }));
+    save();
     const env = {
-      ...back.env, SIM_APP_DIR: app.dir, SIM_PORT: String(port), SIM_HOST: '127.0.0.1', SIM_OUT: path.join(run, 'sim'), SIM_INBOX: inbox, SIM_STORE_DIR: path.join(home, 'store'),
+      ...back.env, SIM_APP_DIR: app.dir, SIM_PORT: String(port), SIM_HOST: '127.0.0.1', SIM_HOSTS: `${new URL(url).host} 127.0.0.1:${port} localhost:${port}`, SIM_OUT: path.join(run, 'sim'), SIM_INBOX: inbox, SIM_STORE_DIR: path.join(home, 'store'),
       ...channelEnv(),
     };
     const log = path.join(run, 'serve.log');
@@ -309,7 +311,9 @@ async function status(id) {
   }
   if (c.state !== 'up') { console.log(`${c.title} 켜는 중 · ${span(sec() - c.since)} 지남\n${tail(path.join(UP, c.app, 'up.log'), 1)}`); return; }
   const used = lastUse(c), left = Math.max(0, used + IDLE - sec());
-  const answers = await fetch(`http://127.0.0.1:${c.port}/`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.status === 200, () => false);
+  // 껍데기만 보지 않고 앱 서버의 건강 확인 주소도 본다 — 서버는 떠 있는데 DB 가 죽은 것을 "켜짐" 이라고 하지 않는다.
+  const checks = [{ url: `http://127.0.0.1:${c.port}/`, method: 'GET', want: 200 }, ...(c.health ?? [])];
+  const answers = (await Promise.all(checks.map(({ url, method, want }) => fetch(url, { method, signal: AbortSignal.timeout(10_000) }).then((r) => r.status === want, () => false)))).every(Boolean);
   console.log(answers ? `${c.title} 켜짐 · ${span(sec() - c.since)}째 · ${c.url}` : `⚠ ${c.title} 이 켜져 있어야 하는데 응답이 없음 · 끄고 다시 켜세요: ds ${c.app} off`);
   console.log(`마지막 사용 ${clock(used)} · 이대로 안 쓰면 ${clock(sec() + left)}에 저절로 꺼짐 (${span(left)} 남음)${shown(c)}`);
 }

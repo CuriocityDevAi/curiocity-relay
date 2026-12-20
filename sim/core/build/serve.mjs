@@ -25,6 +25,7 @@
  *   <backends[].port_env>  백엔드마다 port · 기본 port_default (이름 없으면 SIM_BACKEND_<NAME>_HOST/_PORT)
  *   <auth.token_file_env>  인증 토큰 사이드카 경로 · 기본 auth.token_file_template
  *   SIM_BOOTSTRAP_FILE     부트스트랩 사이드카. 기본: config.bootstrap.sidecar_template
+ *   SIM_HOSTS              받아 줄 주소 이름(빈칸으로 나눔) · 적으면 다른 Host 의 요청은 403 · 없으면 확인하지 않음
  *   SIM_CHANNEL            "off" → 채널 저장 비활성 (기본: on)
  */
 
@@ -1586,7 +1587,10 @@ async function handleRequest(req, res) {
 }
 
 // 마지막 그물: 요청 하나의 오류가 서버 전체를 끄지 않는다.
+// Host 는 뒤 서버로 넘길 때 떼므로 여기서만 확인할 수 있다. 남의 이름을 이 컴퓨터로 돌려 부르는 사이트를 막는다.
+const HOSTS = (process.env.SIM_HOSTS ?? '').split(/\s+/).filter(Boolean);
 const server = http.createServer((req, res) => {
+  if (HOSTS.length && !HOSTS.includes(String(req.headers.host).toLowerCase())) { res.writeHead(403, { 'Content-Type': 'text/plain;charset=utf-8' }); res.end('이 주소로는 열 수 없습니다'); return; }
   handleRequest(req, res).catch((e) => failRequest(req, res, e));
 });
 
