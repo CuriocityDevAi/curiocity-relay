@@ -1,15 +1,15 @@
 {
-  "ts": "2026-12-20T12:32:55Z",
+  "ts": "2026-12-20T12:39:01Z",
   "uptime": {
-    "uptime_secs": 855670,
-    "load_1": 3.43,
-    "load_5": 5.03,
-    "load_15": 6.56
+    "uptime_secs": 856036,
+    "load_1": 3.22,
+    "load_5": 3.71,
+    "load_15": 5.37
   },
   "memory": {
-    "free_pct": 43,
-    "swap_used_mb": 18158.38,
-    "swap_free_mb": 1297.62
+    "free_pct": 41,
+    "swap_used_mb": 18150.38,
+    "swap_free_mb": 1305.62
   },
   "disk": {
     "root_free_gb": 65,
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -41,12 +41,12 @@
         "head_ref": "M1-1219-AS",
         "event_name": "pull_request",
         "pr": "669",
-        "started_at": "2026-12-20T12:32:01Z"
+        "started_at": "2026-12-20T12:36:58Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 117,
+    "latency_ms": 108,
     "reachable": true
   },
   "netspeed": {
