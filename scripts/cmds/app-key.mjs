@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// scripts/cmds/app-key.mjs — M1-1219-BC: 설계심 앱이 쓰는 열쇠(비밀 글자) 하나를 이 컴퓨터의 파일에 두고, 그 앱의 서버 프로세스에만 넘긴다. 앱을 모른다.
+// scripts/cmds/app-key.mjs — M1-1219-BC: 설계심 앱이 쓰는 열쇠(비밀 글자) 하나를 이 컴퓨터의 파일에 둔다. 앱을 모른다.
 //
 //   app-key.mjs set <앱>      열쇠를 묻고 저장한다. 친 글자는 안 보이고, 명령에 적지 않으므로 셸 기록에도 안 남는다
 //   app-key.mjs off <앱>      지운다
 //   app-key.mjs status <앱>   있음 / 없음 만 말한다
-//   app-key.mjs run <폴더 이름> <환경 이름> node <인자…>   띄우는 순서(boot.json)가 부른다. 열쇠가 있으면 그 환경 이름에 넣고 이 프로세스가 그 명령이 된다
 //
 // 파일 = ~/.config/curiocity/app-keys/<폴더 이름> · 저장소 밖 · 주인만 읽기(600). 열쇠 값은 어떤 출력에도 적지 않는다.
+// 앱의 서버는 이 파일의 자리만 환경 값으로 받아(boot.json) 켤 때 스스로 읽는다 (M1-1219-BF) — 환경에 열쇠를 넣으면 서버가 부리는 다른 프로세스에도 들어간다.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -72,18 +72,11 @@ async function appOf(name) {
   const id = /^[a-z0-9][a-z0-9-]*$/.test(name ?? '') ? fullName(name, APPS) : '';
   let recipe = '';
   try { recipe = fs.readFileSync(path.join(APPS, id || '-', 'boot.json'), 'utf8'); } catch { /* 없는 앱 */ }
-  if (!recipe.includes('app-key.mjs')) throw new Stop('그런 앱이 없거나, 열쇠를 쓰지 않는 앱이에요. 앱 이름은 ds app status 에 나와요');
+  if (!recipe.includes('/.config/curiocity/app-keys/${app}"')) throw new Stop('그런 앱이 없거나, 열쇠를 쓰지 않는 앱이에요. 앱 이름은 ds app status 에 나와요');
   return id;
 }
 
-async function main([what, name, envName, ...cmd]) {
-  if (what === 'run') {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(name ?? '') || !/^[A-Z][A-Z0-9_]*$/.test(envName ?? '') || cmd[0] !== 'node') throw new Stop('사용법: app-key.mjs run <폴더 이름> <환경 이름> node <인자…>');
-    const key = readKey(name), env = { ...process.env };
-    delete env[envName];
-    if (key) env[envName] = key;
-    process.execve(process.execPath, cmd, env); // 돌아오지 않는다. 열쇠를 든 프로세스가 하나 더 남지 않는다
-  }
+async function main([what, name]) {
   if (!['set', 'off', 'status'].includes(what)) throw new Stop('사용법: app-key.mjs set | off | status <앱>');
   const id = await appOf(name);
   const later = '켜져 있는 설계심에는 껐다 켜야 바뀌어요.';
