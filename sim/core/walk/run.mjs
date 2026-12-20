@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { expand, pick } from '../replay/adapter-manifest.mjs';
+import { expand, loadAdapter, pick } from '../replay/adapter-manifest.mjs';
 import { openDoor } from './https-door.mjs';
 
 const VERBS = { go: [], click: [], check: [], fill: ['value', 'from'], select: ['value'], see: ['text', 'has', 'value', 'checked', 'disabled', 'count'], none: [], shot: ['at'], use: [] };
@@ -222,7 +222,7 @@ export function parseArgs(argv) {
 }
 
 async function main(argv) {
-  const o = parseArgs(argv), dir = path.resolve(o.dir), config = readJson(path.join(dir, 'sim.config.json'));
+  const o = parseArgs(argv), dir = path.resolve(o.dir), { config, dirs } = opened(dir);
   const scenario = o.look ? {} : readJson(path.join(dir, 'e2e/walks.json'));
   let walks = o.look ? [{ id: 'look', title: '모든 칸이 뜨는가', look: true, steps: [] }] : plan(scenario, config);
   if (o.only) {
@@ -235,7 +235,7 @@ async function main(argv) {
   const out = path.resolve(o.out ?? path.join(os.homedir(), '.hub-runner/sim-walk', config.id, new Date().toISOString().replace(/[:.]/g, '-')));
   fs.mkdirSync(out, { recursive: true });
   const { findModules } = await import('../replay/stack.mjs');
-  const { [o.browser]: engine, expect } = createRequire(path.join(findModules({ build_sources: {}, ...config, ...sourcesOf(dir) }), 'x.js'))('@playwright/test');
+  const { [o.browser]: engine, expect } = createRequire(path.join(findModules({ build_sources: {}, ...config, ...sourcesOf(dirs) }), 'x.js'))('@playwright/test');
   const browser = await engine.launch(), rows = [], door = o.browser === 'webkit' ? await openDoor(o.url) : null;
   try {
     for (const w of walks) {
@@ -249,10 +249,14 @@ async function main(argv) {
   console.log(`걷기 ${green}/${rows.length} · 사진 ${rows.reduce((n, r) => n + r.shots.length, 0)}장 · ${out}`);
   return green === rows.length ? 0 : 1;
 }
+/** 어댑터 폴더의 설정. 묶음(구성)이면 묶인 칸 전부가 들어 있다. */
+function opened(dir) {
+  try { return loadAdapter(dir); } catch (e) { throw new Wrong(`설정을 못 읽음: ${e.message}`); }
+}
 /** 시험 도구(Playwright)를 찾을 저장소들은 v3 설정(manifest.json)에 적혀 있을 수도 있다. */
-function sourcesOf(dir) {
-  const f = path.join(dir, 'manifest.json'), sources = fs.existsSync(f) && readJson(f).build_sources;
-  return sources ? { build_sources: sources } : {};
+function sourcesOf(dirs) {
+  const found = dirs.map((d) => path.join(d, 'manifest.json')).filter((f) => fs.existsSync(f)).map((f) => readJson(f).build_sources).filter(Boolean);
+  return found.length ? { build_sources: Object.assign({}, ...found) } : {};
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -2,6 +2,7 @@
 // 모르면 겹치는 쪽으로 본다 — 더 묻는 것은 괜찮고, 덜 묻으면 부딪힌 시안이 섞인 채 구현으로 간다.
 import fs from 'fs';
 import path from 'path';
+import { loadAdapter, mergeParts } from '../replay/adapter-manifest.mjs';
 
 export const WHOLE = '(screen)'; // [화면 전체] 로 고른 자리의 이름 (shell/app.js 의 '(screen)')
 const APPS_DIR = path.resolve(import.meta.dirname, '../../apps');
@@ -97,8 +98,12 @@ export function partBook({ names = {}, screens = [], together = null } = {}) {
 export function readPartBook(appId) {
   const dir = process.env.SIM_APP_DIR ? path.resolve(process.env.SIM_APP_DIR) : /^[\w-]+$/.test(appId ?? '') ? path.join(APPS_DIR, appId) : null;
   if (!dir) return partBook();
+  let dirs = [dir], config = null; // 구성이면 묶인 어댑터들의 폴더 전부
+  try { ({ dirs, config } = loadAdapter(dir)); } catch { /* 설정이 없거나 못 읽는 앱 */ }
   const names = {};
-  try { for (const f of fs.readdirSync(path.join(dir, 'names'))) if (f.endsWith('.json')) names[f.slice(0, -5)] = readJson(path.join(dir, 'names', f)) ?? {}; } catch { /* 이름표가 없는 앱 */ }
-  const { screens } = readJson(path.join(dir, 'build/action-map.json')) ?? {};
-  return partBook({ names, screens: Array.isArray(screens) ? screens : [], together: readJson(path.join(dir, 'sim.config.json'))?.screens_together ?? null });
+  for (const d of [...dirs].reverse()) { // 자기 폴더의 이름표가 이긴다
+    try { for (const f of fs.readdirSync(path.join(d, 'names'))) if (f.endsWith('.json')) names[f.slice(0, -5)] = readJson(path.join(d, 'names', f)) ?? {}; } catch { /* 이름표가 없는 앱 */ }
+  }
+  const { screens } = mergeParts(dirs.map((d) => readJson(path.join(d, 'build/action-map.json')))) ?? {};
+  return partBook({ names, screens: Array.isArray(screens) ? screens : [], together: config?.screens_together ?? null });
 }

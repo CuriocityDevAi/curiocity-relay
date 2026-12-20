@@ -37,3 +37,15 @@ test('어댑터들의 이름표는 빈 이름 · 겹친 주소가 없고, 이름
     }
   }
 });
+
+test('걷기 시나리오가 주소로 바로 여는 화면은 모두 이름이 있다', () => {
+  for (const id of fs.readdirSync(APPS)) {
+    const file = path.join(APPS, id, 'e2e/walks.json');
+    if (!fs.existsSync(file)) continue;
+    const { lane, walks, parts = {} } = JSON.parse(fs.readFileSync(file, 'utf8')), { apps } = JSON.parse(fs.readFileSync(path.join(APPS, id, 'sim.config.json'), 'utf8')), name = namer(apps);
+    for (const step of [...walks.flatMap((w) => w.steps), ...Object.values(parts).flat()].filter((s) => s.go)) {
+      const got = name([], { app: step.lane ?? lane, screen: step.go });
+      assert.ok(!got.startsWith('알 수 없는'), `${id}: ${got}`);
+    }
+  }
+});
