@@ -1,0 +1,11 @@
+{
+  "$comment": "지어낸 상품의 두 언어 이름. handle 은 storeport 의 seed-soopsok.ts 와 같다.",
+  "rows": [
+    {"handle": "chocolate-cake-whole", "name_id": "Kue Cokelat (Utuh)", "name_en": "Chocolate Cake (Whole)"},
+    {"handle": "chocolate-cake-slice", "name_id": "Kue Cokelat (Potong)", "name_en": "Chocolate Cake (Slice)"},
+    {"handle": "cheese-bread", "name_id": "Roti Keju", "name_en": "Cheese Bread"},
+    {"handle": "coffee-latte", "name_id": "Kopi Latte", "name_en": "Coffee Latte"},
+    {"handle": "iced-tea", "name_id": "Es Teh", "name_en": "Iced Tea"},
+    {"handle": "custom-cake", "name_id": "Kue Pesanan", "name_en": "Custom Cake"}
+  ]
+}

@@ -1228,8 +1228,11 @@
                 "type": "object",
                 "required": [
                   "name",
-                  "cmd",
                   "ready_signal"
+                ],
+                "oneOf": [
+                  { "required": ["cmd"] },
+                  { "required": ["recipe"] }
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -1239,6 +1242,11 @@
                   "backend": {
                     "type": "string",
                     "description": "이 단계가 띄우는 백엔드 name(포트를 여기서 받음)."
+                  },
+                  "recipe": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+\\.json$",
+                    "description": "cmd 대신. 어댑터 폴더의 레시피 파일(예 boot.json)을 코어의 범용 띄우기 sim/core/boot/run.mjs 가 돈다."
                   },
                   "cmd": {
                     "type": "string",
