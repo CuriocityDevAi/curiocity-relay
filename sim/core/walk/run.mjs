@@ -109,9 +109,9 @@ export async function lanesTrouble(page, config) {
     if (!await page.locator(`section.frame[data-app="${id}"]`).isVisible()) { bad.push(`'${label}' 칸이 안 보임`); continue; }
     if (await page.locator(`.frame-status-overlay[data-overlay="${id}"]`).count()) bad.push(`'${label}' 칸에 막이 덮임`);
     if (!externalUrl) continue;
-    const { over, blank } = await laneFrame(page, id).locator('html').evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, blank: !el.querySelector('body')?.innerText.trim() }));
+    const { extra, blank } = await laneFrame(page, id).locator('html').evaluate((el) => ({ extra: el.scrollWidth - el.clientWidth, blank: !el.querySelector('body')?.innerText.trim() }));
     if (blank) bad.push(`'${label}' 칸이 비어 있음(글이 하나도 없음)`);
-    if (over > 0) bad.push(`'${label}' 칸이 옆으로 ${over}px 넘침`);
+    if (extra > 0) bad.push(`'${label}' 칸이 옆으로 ${extra}px 넘침`);
   }
   return bad;
 }
@@ -123,7 +123,7 @@ async function seen(page, id) {
   return { x, y, width: Math.min(view.x + view.width, app.x + app.width) - x, height: Math.min(view.y + view.height, app.y + app.height) - y };
 }
 
-/** 글이 있어도 여는 그림이 덮고 있을 수 있다. 그림이 2초 동안 그대로일 때까지 기다린다(계속 움직이는 화면이면 20초까지만). */
+/** 글이 있어도 여는 그림이 덮고 있을 수 있다. 그림이 2초 동안 그대로일 때까지 기다린다(멈추지 않으면 20초까지만). */
 async function still(page) {
   let was = await page.screenshot();
   for (const t0 = Date.now(); Date.now() - t0 < WAIT;) { await page.waitForTimeout(2000); const now = await page.screenshot(); if (now.equals(was)) return; was = now; }
