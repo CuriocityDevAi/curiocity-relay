@@ -1,0 +1,10 @@
+{
+  "$comment": "storeport 의 seed-soopsok.ts 가 넣는 상품 가운데 빼는 것. POS 설계심에 없고 사진도 없다. custom-cake 는 Wing 에만 있는 큰 주문용이라 남긴다.",
+  "rows": [
+    {"handle": "chocolate-cake-whole"},
+    {"handle": "chocolate-cake-slice"},
+    {"handle": "cheese-bread"},
+    {"handle": "coffee-latte"},
+    {"handle": "iced-tea"}
+  ]
+}

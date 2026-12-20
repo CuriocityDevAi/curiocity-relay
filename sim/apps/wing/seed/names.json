@@ -1,11 +1,10 @@
 {
-  "$comment": "지어낸 상품의 두 언어 이름. handle 은 storeport 의 seed-soopsok.ts 와 같다.",
+  "$comment": "상품의 두 언어 이름. 인니어 이름은 POS 설계심의 상품 이름과 같다(products.json 의 title). custom-cake 만 Wing 전용.",
   "rows": [
-    {"handle": "chocolate-cake-whole", "name_id": "Kue Cokelat (Utuh)", "name_en": "Chocolate Cake (Whole)"},
-    {"handle": "chocolate-cake-slice", "name_id": "Kue Cokelat (Potong)", "name_en": "Chocolate Cake (Slice)"},
-    {"handle": "cheese-bread", "name_id": "Roti Keju", "name_en": "Cheese Bread"},
-    {"handle": "coffee-latte", "name_id": "Kopi Latte", "name_en": "Coffee Latte"},
-    {"handle": "iced-tea", "name_id": "Es Teh", "name_en": "Iced Tea"},
+    {"handle": "americano", "name_id": "Americano", "name_en": "Americano"},
+    {"handle": "croissant", "name_id": "Croissant", "name_en": "Croissant"},
+    {"handle": "club-sandwich", "name_id": "Club Sandwich", "name_en": "Club Sandwich"},
+    {"handle": "air-mineral", "name_id": "Air Mineral", "name_en": "Mineral Water"},
     {"handle": "custom-cake", "name_id": "Kue Pesanan", "name_en": "Custom Cake"}
   ]
 }

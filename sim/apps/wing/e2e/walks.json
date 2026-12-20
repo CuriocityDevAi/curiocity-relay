@@ -4,24 +4,23 @@
   "lane": "wing-shop",
   "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_WING_COMMERCE_PORT:-8386}.json",
   "vars": {
-    "see_products": "Lihat produk", "tea": "Es Teh", "cart": "Keranjang", "add": "+ Keranjang", "checkout": "Lanjut ke pembayaran", "pay": "Bayar dengan QRIS",
+    "see_products": "Lihat produk", "water": "Air Mineral", "cart": "Keranjang", "add": "+ Keranjang", "checkout": "Lanjut ke pembayaran", "pay": "Bayar dengan QRIS",
     "done": "Terima kasih, pembayaran Anda terkonfirmasi", "soon": "Menunggu konfirmasi"
   },
   "parts": {
-    "tea-in-cart": [
+    "water-in-cart": [
       { "see": "hero-store-link", "has": "${see_products}" },
       { "shot": "home" },
       { "click": "hero-store-link" },
-      { "see": "product-wrapper", "count": 6 },
+      { "see": "product-wrapper", "count": 5 },
       { "shot": "products" },
-      { "click": { "testid": "product-wrapper", "text": "${tea}" } },
-      { "click": { "in": "product-options", "role": "button", "name": "Lemon" } },
+      { "click": { "testid": "product-wrapper", "text": "${water}" } },
       { "see": "add-product-button", "text": "${add}" },
       { "click": "add-product-button" },
       { "see": "nav-cart-link", "text": "${cart} (1)" },
       { "shot": "added" },
       { "click": "nav-cart-link" },
-      { "see": "cart-total", "text": "Rp 18.000" },
+      { "see": "cart-total", "text": "Rp 15.000" },
       { "shot": "cart" }
     ],
     "to-checkout": [
@@ -37,20 +36,20 @@
       { "click": "window-13:00-15:00" }
     ],
     "tax-10": [
-      { "see": "pickup-tax", "text": "Rp 1.800" },
-      { "see": "pickup-total", "text": "Rp 19.800" }
+      { "see": "pickup-tax", "text": "Rp 1.500" },
+      { "see": "pickup-total", "text": "Rp 16.500" }
     ],
     "pay-by-bank": [
       { "see": "pickup-submit", "text": "${pay}" },
       { "click": "pickup-submit" },
       { "see": "qris-code" },
-      { "see": "qris-amount", "text": "Rp 19.800" },
+      { "see": "qris-amount", "text": "Rp 16.500" },
       { "shot": "qr", "at": "qris-code" },
-      { "lane": "wing-bank", "see": "bank-amount", "text": "Rp 19.800" },
+      { "lane": "wing-bank", "see": "bank-amount", "text": "Rp 16.500" },
       { "lane": "wing-bank", "shot": "bank" },
       { "lane": "wing-bank", "click": "bank-paid" },
       { "see": "qris-done", "has": "${done}" },
-      { "see": "done-total", "has": "Rp 19.800" },
+      { "see": "done-total", "has": "Rp 16.500" },
       { "see": "done-order-number", "has": "${soon}" },
       { "shot": "done" },
       { "lane": "wing-bank", "see": "bank-ordered" },
@@ -60,21 +59,21 @@
   "walks": [
     {
       "id": "1-indonesian", "title": "인니어 한 바퀴",
-      "steps": [{ "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+      "steps": [{ "use": "water-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
     },
     {
       "id": "2-english", "title": "영어 한 바퀴",
-      "vars": { "see_products": "See products", "tea": "Iced Tea", "cart": "Cart", "add": "Add to cart", "checkout": "Go to checkout", "pay": "Pay with QRIS", "done": "Thank you, your payment is confirmed", "soon": "To be confirmed" },
-      "steps": [{ "click": "language-en" }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+      "vars": { "see_products": "See products", "water": "Mineral Water", "cart": "Cart", "add": "Add to cart", "checkout": "Go to checkout", "pay": "Pay with QRIS", "done": "Thank you, your payment is confirmed", "soon": "To be confirmed" },
+      "steps": [{ "click": "language-en" }, { "use": "water-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
     },
     {
       "id": "3-store-tax", "title": "매장을 바꾸면 세금과 합계가 바뀐다",
       "steps": [
-        { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" },
+        { "use": "water-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" },
         { "shot": "pim3", "at": "pickup-total" },
         { "check": { "role": "radio", "name": "Plaza Senayan" } },
         { "see": "pickup-tax", "text": "Rp 0" },
-        { "see": "pickup-total", "text": "Rp 18.000" },
+        { "see": "pickup-total", "text": "Rp 15.000" },
         { "see": { "in": "date-${day:4}", "role": "radio" }, "checked": true },
         { "shot": "plaza-senayan", "at": "pickup-total" },
         { "check": { "role": "radio", "name": "PIM 3" } },
@@ -108,28 +107,28 @@
         { "lane": "wing-admin", "click": { "role": "button", "name": "Continue with Email" } },
         { "lane": "wing-admin", "click": { "role": "combobox", "name": "Store" } },
         { "lane": "wing-admin", "click": { "role": "option", "name": "PIM 3" } },
-        { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 900" } },
+        { "lane": "wing-admin", "see": { "role": "row", "name": "Air Mineral 900" } },
         { "lane": "wing-admin", "shot": "admin" },
-        { "use": "tea-in-cart" }, { "use": "to-checkout" },
+        { "use": "water-in-cart" }, { "use": "to-checkout" },
         { "check": { "role": "radio", "name": "PIM 3" } },
         { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": false },
         { "shot": "open", "at": "date-${day:4}" },
         { "lane": "wing-admin", "click": { "role": "button", "name": "Edit", "last": true } },
-        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Es Teh" }, "value": "0" },
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Air Mineral" }, "value": "0" },
         { "lane": "wing-admin", "click": { "role": "button", "name": "Save" } },
-        { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 0" } },
+        { "lane": "wing-admin", "see": { "role": "row", "name": "Air Mineral 0" } },
         { "lane": "wing-admin", "none": { "role": "dialog" } },
         { "lane": "wing-admin", "shot": "admin-zero" },
-        { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.800" },
+        { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.500" },
         { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": true },
         { "see": "date-${day:4}", "has": "Kuota tanggal ini tidak cukup" },
         { "shot": "closed", "at": "date-${day:4}" },
         { "lane": "wing-admin", "click": { "role": "button", "name": "Edit", "last": true } },
-        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Es Teh" }, "value": "900" },
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Air Mineral" }, "value": "900" },
         { "lane": "wing-admin", "click": { "role": "button", "name": "Save" } },
-        { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 900" } },
+        { "lane": "wing-admin", "see": { "role": "row", "name": "Air Mineral 900" } },
         { "lane": "wing-admin", "none": { "role": "dialog" } },
-        { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.800" },
+        { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.500" },
         { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": false }
       ]
     }

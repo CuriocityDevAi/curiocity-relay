@@ -1,5 +1,5 @@
 {
-  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 6개 · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다.",
+  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 5개(POS 설계심과 같은 4개 + 커스텀 케이크) · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다.",
   "need_mb": 2500,
   "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "front": { "port": 8385, "listen": false } },
   "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
@@ -12,6 +12,7 @@
     "medusa": "${core}/node_modules/@medusajs/cli/cli.js",
     "admin_email": "wing-sim@example.com",
     "hook_token": "wing-sim-webhook",
+    "photos": "/id/sim-photos",
     "pk": "pk_sim_wing_made_up_local_only_0000000000000000000000000000000000"
   },
   "env": {
@@ -44,10 +45,40 @@
       "serve": ["node", "${medusa}", "start", "-H", "127.0.0.1", "-p", "${port.commerce}"],
       "ready": { "url": "${backend}/health", "timeout_sec": 120 }
     },
+    {
+      "$comment": "POS 설계심에 없는 상품을 뺀다. 매장 · 픽업 수량을 넣기(stores) 전에 빼야 없는 상품의 수량이 안 남는다.",
+      "name": "old-products",
+      "http": [
+        { "method": "POST", "url": "${backend}/auth/user/emailpass", "body": { "email": "${admin_email}", "password": "${admin_password}" }, "save": { "token": "token" } },
+        { "url": "${backend}/admin/products?limit=100&fields=id,handle&handle[]=chocolate-cake-whole&handle[]=chocolate-cake-slice&handle[]=cheese-bread&handle[]=coffee-latte&handle[]=iced-tea", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "old", "at": "products", "on": "handle" } },
+        { "method": "DELETE", "url": "${backend}/admin/products/${row.id}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/replaced.json", "join": "old" } }
+      ]
+    },
     { "name": "stores", "env": ["stores"], "run": ["node", "${wing}/e2e/setup-backend.mjs"], "capture": { "new_pk": "^(pk_[A-Za-z0-9]+)$" } },
     {
       "$comment": "공개 키는 Wing 을 구울 때 박힌다. DB 마다 달라지면 매번 다시 구워야 하므로 늘 같은 지어낸 값으로 맞춘다.",
       "name": "same-key", "run": ["${pg.bin}/psql", "${pg.url}", "-v", "ON_ERROR_STOP=1", "-qc", "UPDATE api_key SET token='${pk}' WHERE token='${new_pk}'"]
+    },
+    {
+      "$comment": "POS 설계심과 같은 상품 · 같은 사진(seed/products.json). stores 는 제 상품이 아닌 것을 지우므로 그 뒤에 넣는다. 사진은 wing-copy 가 놓는 파일의 길이다.",
+      "name": "pos-products",
+      "http": [
+        { "url": "${backend}/admin/sales-channels?limit=1", "headers": { "authorization": "Bearer ${token}" }, "save": { "channel": "sales_channels.0.id" } },
+        { "url": "${backend}/admin/shipping-profiles?limit=1", "headers": { "authorization": "Bearer ${token}" }, "save": { "shipping": "shipping_profiles.0.id" } },
+        {
+          "method": "POST", "url": "${backend}/admin/products", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json" },
+          "body": {
+            "title": "${row.title}", "handle": "${row.handle}", "status": "published", "thumbnail": "${photos}/${row.photo}", "images": [{ "url": "${photos}/${row.photo}" }],
+            "sales_channels": [{ "id": "${channel}" }], "shipping_profile_id": "${shipping}", "options": [{ "title": "Size", "values": ["${row.size}"] }],
+            "variants": [{ "title": "${row.size}", "sku": "${row.sku}", "options": { "Size": "${row.size}" }, "manage_inventory": false, "prices": [{ "currency_code": "idr", "amount": "${row.price}" }] }]
+          }
+        },
+        { "url": "${backend}/admin/products?limit=100&fields=id,handle&handle[]=americano&handle[]=croissant&handle[]=club-sandwich&handle[]=air-mineral", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "pos", "at": "products", "on": "handle" } },
+        { "url": "${backend}/admin/stock-locations?name=PIM%203", "headers": { "authorization": "Bearer ${token}" }, "save": { "store_a": "stock_locations.0.id" } },
+        { "url": "${backend}/admin/stock-locations?name=Plaza%20Senayan", "headers": { "authorization": "Bearer ${token}" }, "save": { "store_b": "stock_locations.0.id" } },
+        { "method": "POST", "url": "${backend}/admin/pickup/${store_a}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json", "join": "pos" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } },
+        { "method": "POST", "url": "${backend}/admin/pickup/${store_b}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/products.json", "join": "pos" }, "body": { "daily_quantities": [{ "product_id": "${row.id}", "quantity": "${row.per_day}" }] } }
+      ]
     },
     {
       "$comment": "두 언어 이름. 언어를 아직 안 고른 첫 손님은 원래 이름을 받으므로 원래 이름도 인니어로 둔다. 끝에 손님이 받는 답으로 확인한다.",
@@ -75,7 +106,8 @@
       "copy": [
         { "from": "${wing}/.next/standalone", "to": "${run}/wing", "skip": ["apps/wing/.next/cache"] },
         { "from": "${wing}/.next/static", "to": "${run}/wing/apps/wing/.next/static" },
-        { "from": "${wing}/public", "to": "${run}/wing/apps/wing/public" }
+        { "from": "${wing}/public", "to": "${run}/wing/apps/wing/public" },
+        { "from": "${app_dir}/../meros-pos-cd/seed/img", "to": "${run}/wing/apps/wing/public${photos}", "skip": ["SOURCES.md"] }
       ]
     },
     {
