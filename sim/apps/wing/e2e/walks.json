@@ -93,7 +93,7 @@
         "first_cake": "Chocolate Cake (Whole)", "tea": "Iced Tea", "soon": "To be confirmed",
         "store": "Plaza Senayan", "number": "PS-", "window": "16:00-18:00", "window_shown": "16:00 – 18:00 WIB", "tax": "Rp 0", "total": "Rp 18.000"
       },
-      "steps": [{ "click": "language-en" }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }, { "use": "cancel" }]
+      "steps": [{ "click": { "testid": "language-en", "last": true } }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }, { "use": "cancel" }]
     },
     {
       "id": "3-store-tax", "title": "매장을 바꾸면 세금과 합계가 바뀐다",
