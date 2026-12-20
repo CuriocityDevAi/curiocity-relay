@@ -27,8 +27,8 @@ const freePort = () => new Promise((ok) => { const s = net.createServer().listen
 async function serve(n) {
   const appDir = path.join(dir, 'app' + n), port = await freePort();
   fs.mkdirSync(path.join(appDir, 'build'), { recursive: true });
-  fs.writeFileSync(path.join(appDir, 'sim.config.json'), JSON.stringify({ id: 'lanes-' + n, title: `칸 ${n}개`, apps: APPS.slice(0, n), intercept: [] }));
-  fs.writeFileSync(path.join(appDir, 'build/action-map.json'), JSON.stringify({ screens: APPS.slice(0, n).map((a) => ({ id: 's-' + a.id, app: a.id, name: a.label + ' 첫 화면', actions: [] })) }));
+  fs.writeFileSync(path.join(appDir, 'sim.config.json'), JSON.stringify({ id: 'lanes-' + n, title: `칸 ${n}개`, apps: APPS.slice(0, n), paths: [{ id: 'p1', title: '시험 길' }], intercept: [] }));
+  fs.writeFileSync(path.join(appDir, 'build/action-map.json'), JSON.stringify({ screens: APPS.slice(0, n).map((a) => ({ id: 's-' + a.id, app: a.id, name: a.label + ' 첫 화면', actions: [{ id: 'go', label: '누르기', testids: ['go'] }] })) }));
   const p = spawn(process.execPath, [path.join(CORE, 'build/serve.mjs')], {
     env: { PATH: process.env.PATH, HOME: dir, SIM_APP_DIR: appDir, SIM_OUT: path.join(dir, 'out'), SIM_PORT: String(port), SIM_INBOX: path.join(dir, 'inbox' + n), SIM_STORE_DIR: path.join(dir, 'store' + n), SIM_CHANNEL: 'off' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -180,4 +180,90 @@ test('[←] [→] 단추는 키보드로도 되고 끝에서는 멈춘다 · [�
   await expect(frame(page, id).locator('.frame-preset-sel')).toHaveValue('0');
   await open(page, 5);
   expect(await boxes(page)).toEqual(first);
+});
+
+// ── 얇은 타임라인 (M0-1219-BH) ── 칸이 넷 이상이면 칸마다 한 줄(28px) · 누른 칸만 펼친다.
+const WEB = APPS.filter((a) => !a.kind).map((a) => a.id);
+const line = (page, id) => page.locator(`.tl-lane[data-lane-app="${id}"]`);
+const fold = (page, id) => page.locator(`[data-testid-tl-lane-toggle="${id}"]`);
+const press = async (page, id) => { const n = await page.evaluate(() => state.steps.length); await page.frameLocator(`#frame-${id}`).locator('[data-testid="go"]').click(); await expect.poll(() => page.evaluate(() => state.steps.length)).toBe(n + 1); };
+
+test('타임라인: 칸 셋 이하는 그대로(접는 단추 없음) · 다섯은 한 줄 28 안팎', async ({ page }, info) => {
+  for (const n of COUNTS) {
+    await open(page, n, 1728);
+    const hs = await page.locator('.tl-lane').evaluateAll((xs) => xs.map((x) => x.getBoundingClientRect().height));
+    expect(hs.length).toBe(n);
+    await expect(page.locator('[data-testid-tl-lane-toggle]')).toHaveCount(n > 3 ? n : 0);
+    for (const x of hs) if (n > 3) expect(Math.abs(x - 28)).toBeLessThanOrEqual(2); else expect(x).toBe(104);
+  }
+  await shot(page, 'thin-5-start', info);
+});
+
+test('타임라인: 접힌 줄에 화면 이름 · 걸음 수 · 지금 칸이 보인다 · 누르면 그 칸만 펼치고 기억한다 · 키보드로도', async ({ page }, info) => {
+  await open(page, 5, 1728);
+  const [a, b] = WEB;
+  await press(page, a); await press(page, a); await press(page, b);
+  for (const [id, n] of [[a, 2], [b, 1]]) {
+    await expect(line(page, id).locator('[data-testid-tl-thin-screen]')).toHaveText(APPS.find((x) => x.id === id).label + ' 첫 화면');
+    await expect(line(page, id).locator('[data-testid-tl-thin-steps]')).toHaveText(n + '걸음');
+  }
+  await expect(page.locator('[data-lane-now]')).toHaveAttribute('data-testid-tl-lane-toggle', b);
+  await shot(page, 'thin-5-walked', info);
+  await fold(page, a).click();
+  await expect(fold(page, a)).toHaveAttribute('aria-expanded', 'true');
+  await expect(line(page, a).locator('.tl-box-step')).toHaveCount(2);
+  await expect(page.locator('.tl-lane-thin')).toHaveCount(4);
+  await shot(page, 'thin-5-open', info);
+  await fold(page, b).focus(); await page.keyboard.press('Enter');
+  await expect(line(page, b).locator('.tl-box-step')).toHaveCount(1);
+  await expect(fold(page, b)).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(fold(page, b)).toHaveAttribute('aria-expanded', 'false');
+  await expect(fold(page, b)).toBeFocused();
+  await open(page, 5, 1728);
+  await expect(page.locator('[data-testid-tl-lane-toggle][aria-expanded="true"]')).toHaveCount(1);
+  await expect(fold(page, a)).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('타임라인: 접힌 채로 말풍선 · [버리기] · [통과로 종료] 를 쓴다 · 고른 뒤 접어도 말풍선 창은 그 줄에 붙는다', async ({ page }) => {
+  await open(page, 5, 1728);
+  const a = WEB[0];
+  await press(page, a);
+  await frame(page, a).getByRole('button', { name: '화면 전체' }).click();
+  await page.locator('#draft-popover').fill('접힌 채로 단 말풍선');
+  await page.locator('[data-testid-bubble-popover-save]').click();
+  await expect.poll(() => page.evaluate(() => state.bubbles.length)).toBe(1);
+  page.once('dialog', (d) => d.accept());
+  await page.locator('[data-testid-reset-path]').click();
+  await expect.poll(() => page.evaluate(() => state.steps.length + state.bubbles.length)).toBe(0);
+  await expect(line(page, a).locator('[data-testid-tl-thin-steps]')).toHaveText('0걸음');
+  await page.waitForTimeout(500);
+  await press(page, a);
+  await fold(page, a).click();
+  await line(page, a).locator('.tl-box-head').click({ modifiers: ['Shift'] });
+  await expect(page.locator('#draft-popover')).toBeVisible();
+  await page.evaluate((id) => toggleTimelineLane(id), a);
+  await expect(line(page, a).locator('[data-tl-key]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#draft-popover')).toHaveCount(0);
+  await page.locator('[data-testid-end-path]').click();
+  await expect(page.locator('[data-testid-timeline-history]')).toHaveCount(1);
+  await expect(page.locator('.tl-lane-thin')).toHaveCount(5);
+});
+
+test('타임라인: 걸음 150개 — 접힌 채 다시 그리기가 모두 펼친 때보다 느리지 않다 · 한 줄 높이 그대로', async ({ page }, info) => {
+  await open(page, 5, 1728);
+  await press(page, WEB[0]);
+  const t = await page.evaluate((web) => {
+    const one = state.steps[0];
+    for (let n = 2; n <= 150; n++) { const app = web[n % web.length]; state.steps.push({ ...one, n, app, screen: 's-' + app }); }
+    const time = () => { const xs = []; for (let i = 0; i < 15; i++) { const t0 = performance.now(); renderTimelineOnly(); document.body.offsetHeight; xs.push(performance.now() - t0); } return xs.sort((a, b) => a - b)[7]; };
+    const thin = time();
+    const h = [...document.querySelectorAll('.tl-lane')].map((x) => x.offsetHeight);
+    for (const id of state.appIds) toggleTimelineLane(id);
+    return { thin, open: time(), h };
+  }, WEB);
+  console.log(`150걸음 다시 그리기 (${info.project.name}) 접힘 ${t.thin.toFixed(1)}ms · 펼침 ${t.open.toFixed(1)}ms`);
+  expect(t.h).toEqual([28, 28, 28, 28, 28]);
+  expect(t.thin).toBeLessThanOrEqual(t.open + 2);
 });

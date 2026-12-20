@@ -2,6 +2,7 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,16 +20,16 @@ const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() 
 const gone = (port) => until(() => fetch(`http://127.0.0.1:${port}/`).then(() => false, () => true));
 
 /** 지어낸 앱 하나(레인 3개)를 둔 임시 자리. 앱 서버는 어느 길에나 답한다. */
-async function place({ apps = ['app-a'], screen = 200, show = null, ...more } = {}) {
+async function place({ apps = ['app-a'], screen = 200, sick = path.join(tmp, 'none'), show = null, ...more } = {}) {
   const home = fs.mkdtempSync(path.join(tmp, 'h-')), dir = path.join(home, 'apps'), port = await freePort();
   for (const id of apps) {
     const back = await freePort(), lanes = ['one', 'two', 'three'], side = path.join(home, `${id}-side.json`);
     fs.mkdirSync(path.join(dir, id), { recursive: true });
     if (show) fs.writeFileSync(side, JSON.stringify({ show }));
-    fs.writeFileSync(path.join(dir, id, 'server.mjs'), `import http from 'node:http'; http.createServer((q, s) => { s.writeHead(q.url.startsWith('/three') ? ${screen} : 200, { 'content-type': 'text/html' }); s.end('<p>hi</p>'); }).listen(process.env.PORT, '127.0.0.1', () => console.log('READY ' + process.env.PORT));`);
+    fs.writeFileSync(path.join(dir, id, 'server.mjs'), `import http from 'node:http'; import fs from 'node:fs'; http.createServer((q, s) => { s.writeHead(q.url === '/health' && fs.existsSync(${JSON.stringify(sick)}) ? 500 : q.url.startsWith('/three') ? ${screen} : 200, { 'content-type': 'text/html' }); s.end('<p>hi</p>'); }).listen(process.env.PORT, '127.0.0.1', () => console.log('READY ' + process.env.PORT));`);
     fs.writeFileSync(path.join(dir, id, 'sim.config.json'), JSON.stringify({ id, title: `지어낸 ${id}`, apps: lanes.map((l) => ({ id: l, label: l, externalUrl: `/${l}`, size: { w: 300, h: 300 }, presets: [] })), intercept: [] }));
     fs.writeFileSync(path.join(dir, id, 'manifest.json'), JSON.stringify({
-      contract: 'sim-adapter/3', id, lanes: [], backends: [{ name: 'web', port_default: back, health: { path: '/one' }, proxy_prefixes: lanes.map((l) => `/${l}`) }],
+      contract: 'sim-adapter/3', id, lanes: [], backends: [{ name: 'web', port_default: back, health: { path: '/health' }, proxy_prefixes: lanes.map((l) => `/${l}`) }],
       boot: { steps: [{ name: 'web', backend: 'web', cmd: `node ${path.join(dir, id, 'server.mjs')}`, env: { PORT: '${port}' }, ready_signal: 'READY ${port}', ready_timeout_sec: 20, ...(show ? { sidecars: [{ name: 'side', path: side }] } : {}) }] },
     }));
   }
@@ -139,6 +140,25 @@ test('상시 설계심이 켜져 있거나 켜는 중이면 · 포트가 남의 
     assert.match((await c.run('app-a', 'on')).out, /다른 프로그램이 쓰고 있어요/);
     assert.ok(busy.listening);
   } finally { busy.close(); }
+});
+
+test('모르는 Host 로 부르면 껍데기도 앱 화면도 403 · 연 주소는 200', { timeout: 60_000 }, async () => {
+  const h = await place();
+  assert.equal((await h.run('app-a', 'on')).code, 0);
+  const ask = (host, p) => new Promise((ok, no) => http.get({ host: '127.0.0.1', port: h.port, path: p, headers: { host } }, (r) => { r.resume(); ok(r.statusCode); }).on('error', no));
+  for (const p of ['/', '/one/']) {
+    for (const host of ['evil.example', `evil.example:${h.port}`, '127.0.0.1']) assert.equal(await ask(host, p), 403, `${host} ${p}`);
+    for (const host of [`127.0.0.1:${h.port}`, `LOCALHOST:${h.port}`]) assert.equal(await ask(host, p), 200, `${host} ${p}`);
+  }
+});
+
+test('화면은 답해도 건강 확인이 실패하면 상태가 켜짐이라고 하지 않는다', { timeout: 60_000 }, async () => {
+  const sick = path.join(tmp, 'sick'), h = await place({ sick });
+  assert.equal((await h.run('app-a', 'on')).code, 0);
+  assert.match((await h.run('app-a', 'status')).out, /지어낸 app-a 켜짐/);
+  fs.writeFileSync(sick, '');
+  assert.equal((await fetch(`http://127.0.0.1:${h.port}/one`)).status, 200);
+  assert.match((await h.run('app-a', 'status')).out, /응답이 없음/);
 });
 
 const served = { Web: { 'air.example.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:8095' } } } } };

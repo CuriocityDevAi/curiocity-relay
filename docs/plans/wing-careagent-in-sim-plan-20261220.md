@@ -116,7 +116,7 @@ Railway 에 올라가 있는 Wing 은 확인하지 않았다(코드로는 "준�
 
 ## 5. Kyu 실기 안내
 
-2026-12-20 에 자동 시험으로 ① ~ ④ 를 이 순서대로 끝까지 걸어 보고 적었다. 사진도 그때 찍은 것이다.
+2026-12-21 에 새 디자인(storeport #668 · #679) 화면을 자동 시험으로 ① ~ ⑤ 순서대로 끝까지 걸어 보고 적었다. 사진도 그때 찍은 것이다. 상품 상세와 장바구니의 새 디자인(storeport #684)은 아직 안 들어가 있다.
 돈은 나가지 않는다. 전화번호는 지어낸 것을 쓴다. 문자도 가지 않는다.
 
 ### 처음 한 번만
@@ -150,22 +150,24 @@ relay #380 과 이 PR 이 main 에 들어간 뒤, 맥북의 `ds` 명령을 새�
 
 | # | 할 일 | 보여야 하는 것 | 사진 |
 | --- | --- | --- | --- |
-| 1 | **Lihat produk** 를 누른다 | 정렬과 거르기가 먼저 나온다. 아래로 내리면 상품 6개 | [01](wing-guide-20261220/01-home.png) · [02](wing-guide-20261220/02-products.png) |
+| 1 | 첫 화면 가운데 **PESAN KUE** 를 누른다 | **Semua produk** 아래에 번호가 붙은 상품 6개 | [01](wing-guide-20261220/01-home.png) · [02](wing-guide-20261220/02-products.png) |
 | 2 | **Es Teh** 를 누른다 | 상품 화면 | |
-| 3 | **Lemon** → **+ Keranjang** 을 누른다 | 오른쪽 위가 `Keranjang (1)` 로 바뀐다 | [03](wing-guide-20261220/03-added.png) |
-| 4 | 오른쪽 위 **Keranjang (1)** 을 누른다 | 합계 **Rp 18.000**. 매장을 아직 안 골라 세금은 0 이다 | [04](wing-guide-20261220/04-cart.png) |
+| 3 | **Lemon** → **+ Keranjang** 을 누른다 | 오른쪽 위가 `KERANJANG (1)` 로 바뀐다 | [03](wing-guide-20261220/03-added.png) |
+| 4 | 오른쪽 위 **KERANJANG (1)** 을 누른다 | 합계 **Rp 18.000**. 매장을 아직 안 골라 세금은 0 이다 | [04](wing-guide-20261220/04-cart.png) |
 | 5 | **Lanjut ke pembayaran** 을 누른다 | 번호 · 이름 · 매장 · 날짜 · 시간 칸 | |
 | 6 | Nomor WhatsApp 에 `081234567890`, Nama 에 아무 이름 | | |
 | 7 | 매장 **PIM 3**, 날짜는 **오늘부터 나흘 뒤**, 시간 **13:00 – 15:00** | 세금(Pajak) **Rp 1.800**, 합계 **Rp 19.800** | [05](wing-guide-20261220/05-pickup.png) |
 | 8 | **Bayar dengan QRIS** 를 누른다 | QR 과 남은 시간. 진짜 은행 앱으로 찍지 않는다 | [06](wing-guide-20261220/06-qr.png) |
 | 9 | 오른쪽 가짜 은행을 본다 | 같은 금액 **Rp 19.800** | [07](wing-guide-20261220/07-bank.png) |
 | 10 | 가짜 은행에서 **돈 냈어요** 를 누른다 | 손님 화면이 저절로 **Terima kasih, pembayaran Anda terkonfirmasi** 로 바뀐다 | [08](wing-guide-20261220/08-done.png) |
+| 11 | 완료 화면의 네 줄을 본다 | 주문 번호 **PIM-** 으로 시작 · 매장 **PIM 3** · 7번에서 고른 날짜와 **13:00 – 15:00 WIB** · **Rp 19.800**. "Menunggu konfirmasi" 가 보이면 이상이다 | |
 
 ### ② 영어로 한 바퀴
 
-1. 손님 화면 맨 위에서 **EN** 을 누른다. → 글이 영어로 바뀐다.
-2. ①을 다시 한다. 이름만 다르다: **See products** · **Iced Tea** · **Add to cart** · **Cart (1)** · **Go to checkout** · **Pay with QRIS**.
-3. 마지막에 **Thank you, your payment is confirmed** 가 나온다. → [사진 09](wing-guide-20261220/09-done-en.png)
+1. 맨 위 로고를 눌러 첫 화면으로 가서, **맨 아래까지 내려** **EN** 을 누른다. → 글이 영어로 바뀐다.
+2. ①을 다시 한다. 단추 이름이 다르다: **RESERVE A CAKE** · **Iced Tea** · **Add to cart** · **CART (1)** · **Go to checkout** · **Pay with QRIS**.
+3. 이번에는 매장을 **Plaza Senayan**, 시간을 **16:00 – 18:00** 으로 고른다. → 세금 **Rp 0**, 합계 **Rp 18.000**.
+4. 마지막에 **Thank you, your payment is confirmed** 가 나온다. 주문 번호는 **PS-** 로 시작하고 매장과 시간도 방금 고른 것이다. → [사진 09](wing-guide-20261220/09-done-en.png)
 
 ### ③ 매장을 바꾸면 세금이 바뀐다
 
@@ -182,9 +184,13 @@ relay #380 과 이 PR 이 main 에 들어간 뒤, 맥북의 `ds` 명령을 새�
    - 정상: QR 이 안 나오고 **Pesanan ini perlu dicek toko dulu**(매장이 먼저 확인합니다)가 나온다. 합계는 세금을 더한 **Rp 1.100.000**. → [사진 11](wing-guide-20261220/11-store-check.png)
    - 가짜 은행에는 "열린 QR 이 없습니다" 가 나온다.
 
-### ⑤ 취소 — 아직 볼 수 없다
+### ⑤ 취소
 
-손님용 취소 화면이 없다. 만들어지면 이 자리에 순서를 적는다.
+②의 완료 화면에서 이어서 한다.
+
+1. **Cancel your order**(인니어는 Batalkan pesanan)를 누른다. → 주문 번호와 취소 코드가 이미 적혀 있다.
+2. WhatsApp 번호에 주문할 때 쓴 `081234567890` 을 적고 **Continue** 를 누른다. → 주문 번호 · 매장 · 픽업 시간 · 합계가 완료 화면과 같다.
+3. **Cancel order** → **Yes, cancel it** 을 누른다. → **Order cancelled** 와 환불할 금액 **Rp 18.000**. 환불은 매장이 확인한 뒤 따로 한다. → [사진 16](wing-guide-20261220/16-cancelled.png)
 
 ### 이상한 곳을 찾으면
 
@@ -200,14 +206,12 @@ relay #380 과 이 PR 이 main 에 들어간 뒤, 맥북의 `ds` 명령을 새�
 
 | # | 보이는 것 | 왜 | 고칠 곳 |
 | --- | --- | --- | --- |
-| 1 | 완료 화면의 주문 번호 · 매장 · 픽업 시간이 "Menunggu konfirmasi"(To be confirmed) | 자리만 있고 값을 아직 안 넣는다 | storeport Wing `qris/done.tsx` |
-| 2 | 상품 목록 위에 옷 거르기(Color · Size · S M L XL), 맨 아래에 Shirts · Pants 분류 | Medusa 견본 옷의 흔적. 상품은 지우는데 옵션과 분류는 남는다 | storeport `setup-backend.mjs`(시험 자료) |
-| 3 | 거르기가 폰 첫 화면을 다 차지해 상품이 아래로 밀린다 | 폰에서 펼쳐진 채 나온다 | storeport Wing 상품 목록 |
-| 4 | 인니어인데 영어로 남은 글: 상품 설명 · Flavor · Lemon | 시험 자료에 상품 이름만 두 언어로 넣었다 | relay `seed/names.json` · `boot.json` |
-| 5 | 상품 사진이 빈 네모 | 지어낸 상품에 사진이 없다 | 시험 자료 |
-| 6 | 큰 주문 안내는 나오지만 매장에 알리지는 않는다 | 아직 안 만들었다 | storeport |
-| 7 | 손님 화면이 처음에 45% 크기로 작게 뜬다 | 설계심이 칸 높이를 420 으로 묶는다(`app.js` 313줄). 설정에 760 을 적어도 안 먹는다 | relay 설계심 코어 |
-| 8 | 타임라인에 "알 수 없는 화면 (/id/store)" | Wing 화면 이름표를 아직 안 만들었다 | relay `sim/apps/wing` 설정 |
+| 1 | 손님 화면 맨 아래에 Shirts · Pants · Sweatshirts · Merch 분류 | Medusa 견본 옷의 흔적. 상품은 지우는데 분류는 남는다 | storeport `setup-backend.mjs`(시험 자료) |
+| 2 | 인니어인데 영어로 남은 글: 상품 설명 · Flavor · Lemon | 시험 자료에 상품 이름만 두 언어로 넣었다 | relay `seed/names.json` · `boot.json` |
+| 3 | 상품 사진이 빈 네모, 첫 화면 가운데가 빈 아치 | 지어낸 상품에 사진이 없다 | 시험 자료 |
+| 4 | 큰 주문 안내는 나오지만 매장에 알리지는 않는다 | 아직 안 만들었다 | storeport |
+| 5 | 손님 화면이 처음에 45% 크기로 작게 뜬다 | 설계심이 칸 높이를 420 으로 묶는다. 설정에 760 을 적어도 안 먹는다 | relay 설계심 코어 |
+| 6 | 주소창이 없어 보통은 못 가지만, `/id/account` 를 열면 손님 칸 안에 설계심이 한 번 더 뜬다 | 닫아 둔 계정 화면이 `/` 로 보내는데 설계심에서는 `/` 가 설계심이다 | relay 설계심 앞단 |
 
 ### 자동으로 다시 걷기 (허브용)
 
@@ -217,7 +221,7 @@ node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:18395/
 SIM_UP_PORT=18395 SIM_CHANNEL=off node scripts/sim-up.mjs wing off
 ```
 
-시나리오는 `sim/apps/wing/e2e/walks.json`, 걷는 코드는 코어의 `sim/core/walk/run.mjs` 다. Playwright 가 없으면 relay 맨 위 폴더에서 `npm install --no-save --no-package-lock @playwright/test@1.65.0` 을 먼저 한다.
+Safari 엔진은 둘째 줄 끝에 `--browser webkit` 을 붙인다. 시나리오는 `sim/apps/wing/e2e/walks.json`, 걷는 코드는 코어의 `sim/core/walk/run.mjs` 다. Playwright 가 없으면 relay 맨 위 폴더에서 `npm install --no-save --no-package-lock @playwright/test@1.65.0` 을 먼저 한다.
 
 ## 6. 가장 빠른 길
 

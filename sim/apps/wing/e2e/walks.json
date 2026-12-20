@@ -1,11 +1,11 @@
 {
-  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ · 10절과 같은 순서다. 번호와 이름은 지어낸 값.",
+  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ · 10절과 같은 순서다. 번호와 이름은 지어낸 값. 화면은 data-testid 로 찾는다 — 디자인이 바뀌면 글이 바뀐다. 글로 견주는 것은 자료(상품 · 매장 이름 · 돈 · 시간)뿐이고, 화면 글은 soon(값을 못 읽었을 때 나오는 글 — 없어야 함) 하나다. 관리 화면은 testid 가 없어 role 과 이름으로 찾는다. 두 걷기가 매장 · 시간을 다르게 골라, 완료 화면에 박힌 값이면 한쪽이 빨강이 된다.",
   "timezone": "Asia/Jakarta",
   "lane": "wing-shop",
   "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_WING_COMMERCE_PORT:-8386}.json",
   "vars": {
-    "see_products": "Lihat produk", "tea": "Es Teh", "cart": "Keranjang", "add": "+ Keranjang", "checkout": "Lanjut ke pembayaran", "pay": "Bayar dengan QRIS",
-    "done": "Terima kasih, pembayaran Anda terkonfirmasi", "soon": "Menunggu konfirmasi"
+    "first_cake": "Kue Cokelat (Utuh)", "tea": "Es Teh", "soon": "Menunggu konfirmasi",
+    "store": "PIM 3", "number": "PIM-", "window": "13:00-15:00", "window_shown": "13:00 – 15:00 WIB", "tax": "Rp 1.800", "total": "Rp 19.800"
   },
   "parts": {
     "admin-login": [
@@ -17,68 +17,88 @@
       { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 900" } }
     ],
     "tea-in-cart": [
-      { "see": "hero-store-link", "has": "${see_products}" },
+      { "see": { "in": "home-products", "testid": "product-title", "text": "${first_cake}" } },
       { "shot": "home" },
       { "click": "hero-store-link" },
       { "see": "product-wrapper", "count": 6 },
       { "shot": "products" },
       { "click": { "testid": "product-wrapper", "text": "${tea}" } },
       { "click": { "in": "product-options", "role": "button", "name": "Lemon" } },
-      { "see": "add-product-button", "text": "${add}" },
       { "click": "add-product-button" },
-      { "see": "nav-cart-link", "text": "${cart} (1)" },
+      { "see": "nav-cart-link", "has": "1" },
       { "shot": "added" },
       { "click": "nav-cart-link" },
       { "see": "cart-total", "text": "Rp 18.000" },
       { "shot": "cart" }
     ],
     "to-checkout": [
-      { "see": "checkout-button", "has": "${checkout}" },
       { "click": "checkout-button" },
       { "see": "pickup-form" }
     ],
-    "pickup-pim3": [
+    "pickup": [
       { "fill": "wing-phone", "value": "081234567890" },
       { "fill": "wing-name", "value": "Tamu Uji" },
-      { "check": { "role": "radio", "name": "PIM 3" } },
+      { "check": { "role": "radio", "name": "${store}" } },
       { "click": "date-${day:4}" },
-      { "click": "window-13:00-15:00" }
+      { "click": "window-${window}" }
     ],
-    "tax-10": [
-      { "see": "pickup-tax", "text": "Rp 1.800" },
-      { "see": "pickup-total", "text": "Rp 19.800" }
+    "tax": [
+      { "see": "pickup-tax", "text": "${tax}" },
+      { "see": "pickup-total", "text": "${total}" }
     ],
     "pay-by-bank": [
-      { "see": "pickup-submit", "text": "${pay}" },
       { "click": "pickup-submit" },
       { "see": "qris-code" },
-      { "see": "qris-amount", "text": "Rp 19.800" },
+      { "see": "qris-amount", "text": "${total}" },
       { "shot": "qr", "at": "qris-code" },
-      { "lane": "wing-bank", "see": "bank-amount", "text": "Rp 19.800" },
+      { "lane": "wing-bank", "see": "bank-amount", "text": "${total}" },
       { "lane": "wing-bank", "shot": "bank" },
       { "lane": "wing-bank", "click": "bank-paid" },
-      { "see": "qris-done", "has": "${done}" },
-      { "see": "done-total", "has": "Rp 19.800" },
-      { "see": "done-order-number", "has": "${soon}" },
+      { "see": "qris-done" },
+      { "see": "done-order-number", "has": "${number}" },
+      { "see": "done-pickup-store", "has": "${store}" },
+      { "see": "done-pickup-time", "has": "${window_shown}" },
+      { "see": "done-pickup-time", "has": "," },
+      { "see": "done-total", "has": "${total}" },
+      { "none": { "in": "qris-done", "text": "${soon}" } },
       { "shot": "done" },
       { "lane": "wing-bank", "see": "bank-ordered" },
-      { "lane": "wing-bank", "shot": "bank-after" }
+      { "lane": "wing-bank", "shot": "bank-after" },
+      { "click": "done-cancel-link" },
+      { "fill": "cancel-phone", "value": "081234567890" },
+      { "click": "cancel-next" },
+      { "see": "cancel-review" },
+      { "see": "cancel-row-number", "has": "${number}" },
+      { "see": "cancel-row-store", "has": "${store}" },
+      { "see": "cancel-row-pickup", "has": "${window_shown}" },
+      { "see": "cancel-row-pickup", "has": "," },
+      { "shot": "order-from-server" }
+    ],
+    "cancel": [
+      { "click": "cancel-start" },
+      { "click": "cancel-confirm" },
+      { "see": "cancel-done" },
+      { "see": "cancel-refund", "has": "${total}" },
+      { "shot": "cancelled" }
     ]
   },
   "walks": [
     {
       "id": "1-indonesian", "title": "인니어 한 바퀴",
-      "steps": [{ "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+      "steps": [{ "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
     },
     {
-      "id": "2-english", "title": "영어 한 바퀴",
-      "vars": { "see_products": "See products", "tea": "Iced Tea", "cart": "Cart", "add": "Add to cart", "checkout": "Go to checkout", "pay": "Pay with QRIS", "done": "Thank you, your payment is confirmed", "soon": "To be confirmed" },
-      "steps": [{ "click": "language-en" }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+      "id": "2-english", "title": "영어 한 바퀴 · 다른 매장과 시간",
+      "vars": {
+        "first_cake": "Chocolate Cake (Whole)", "tea": "Iced Tea", "soon": "To be confirmed",
+        "store": "Plaza Senayan", "number": "PS-", "window": "16:00-18:00", "window_shown": "16:00 – 18:00 WIB", "tax": "Rp 0", "total": "Rp 18.000"
+      },
+      "steps": [{ "click": { "testid": "language-en", "last": true } }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }, { "use": "cancel" }]
     },
     {
       "id": "3-store-tax", "title": "매장을 바꾸면 세금과 합계가 바뀐다",
       "steps": [
-        { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup-pim3" }, { "use": "tax-10" },
+        { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" },
         { "shot": "pim3", "at": "pickup-total" },
         { "check": { "role": "radio", "name": "Plaza Senayan" } },
         { "see": "pickup-tax", "text": "Rp 0" },
@@ -86,7 +106,7 @@
         { "see": { "in": "date-${day:4}", "role": "radio" }, "checked": true },
         { "shot": "plaza-senayan", "at": "pickup-total" },
         { "check": { "role": "radio", "name": "PIM 3" } },
-        { "use": "tax-10" }
+        { "use": "tax" }
       ]
     },
     {
@@ -96,12 +116,12 @@
         { "click": { "in": "product-options", "role": "button", "name": "Large" } },
         { "see": "product-price", "has": "Rp 1.000.000" },
         { "click": "add-product-button" },
-        { "see": "nav-cart-link", "text": "${cart} (1)" },
+        { "see": "nav-cart-link", "has": "1" },
         { "click": "nav-cart-link" },
-        { "use": "to-checkout" }, { "use": "pickup-pim3" },
+        { "use": "to-checkout" }, { "use": "pickup" },
         { "shot": "pickup", "at": "pickup-total" },
         { "click": "pickup-submit" },
-        { "see": "store-check", "has": "Pesanan ini perlu dicek toko dulu" },
+        { "see": "store-check" },
         { "none": "qris-code" },
         { "shot": "store-check", "at": "store-check" },
         { "lane": "wing-bank", "see": "bank-empty" },
@@ -125,7 +145,6 @@
         { "lane": "wing-admin", "shot": "admin-zero" },
         { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.800" },
         { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": true },
-        { "see": "date-${day:4}", "has": "Kuota tanggal ini tidak cukup" },
         { "shot": "closed", "at": "date-${day:4}" },
         { "lane": "wing-admin", "click": { "role": "button", "name": "Edit", "last": true } },
         { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Es Teh" }, "value": "900" },
@@ -143,6 +162,15 @@
         { "lane": "wing-admin", "shot": "login" },
         { "use": "admin-login" },
         { "lane": "wing-admin", "shot": "pickup-settings" }
+      ]
+    },
+    {
+      "id": "7-other-screens", "title": "한 바퀴에 안 나오는 화면도 열리고 이름이 있다",
+      "steps": [
+        { "go": "/id/cart" }, { "see": "empty-cart-message" },
+        { "go": "/id/cart/resume" }, { "see": "cart-link-problem" },
+        { "go": "/id/order/cancel" }, { "see": "cancel-form" },
+        { "shot": "cancel-form" }
       ]
     }
   ]
