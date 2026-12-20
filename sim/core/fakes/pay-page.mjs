@@ -1,4 +1,4 @@
-// sim/apps/wing/bank/page.mjs — R0-1219-AS · 가짜 은행 화면. 큰 글은 한국어, 작은 글은 인니어.
+// sim/core/fakes/pay-page.mjs — R0-1219-AU · 가짜 결제 칸의 화면(가짜 은행). 큰 글은 한국어, 작은 글은 인니어.
 // 2초마다 같은 주소를 다시 읽어 달라진 칸(data-part)만 바꾼다. 누르던 단추와 초점은 그대로 남는다.
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,23 +19,24 @@ const SENT = {
 };
 
 /** 서버의 답을 쉬운 말로. good = 바라던 대로 됐는가. */
-export function verdict({ kind, status, ignored }) {
+export function verdict({ kind, status, ignored }, { refused_status: refused = 400, expired_note: note } = {}) {
   const ok = status >= 200 && status < 300;
   if (status === 0) return { good: false, ko: '서버가 답하지 않음', id: 'Server tidak menjawab' };
   if (ok && ignored) return { good: false, ko: '서버가 모르는 결제라고 함', id: 'Pembayaran tidak dikenal' };
   if (kind === 'wrong') {
-    if (status === 400) return { good: true, ko: '서버가 거절함 (정상)', id: 'Ditolak server (benar)' };
+    if (status === refused) return { good: true, ko: '서버가 거절함 (정상)', id: 'Ditolak server (benar)' };
     if (ok) return { good: false, ko: '서버가 받아 버림 (이상)', id: 'Diterima server (salah)' };
   }
-  if (ok && kind === 'expired') return { good: true, ko: '서버가 받음 · 손님 화면의 QR 은 제 시간까지 남습니다', id: 'Diterima server. QR pelanggan tetap sampai waktunya habis' };
+  if (ok && kind === 'expired' && note) return { good: true, ko: `서버가 받음 · ${note.ko}`, id: `Diterima server. ${note.id}` };
   return ok ? { good: true, ko: '서버가 받음', id: 'Diterima server' } : { good: false, ko: '서버가 받지 않음', id: 'Tidak diterima server' };
 }
 
-const button = (kind, ko, id, bill) => `<form method="post" action="/sim-pay/${kind}"><input type="hidden" name="id" value="${esc(bill.id)}"><button class="${kind}" data-testid="bank-${kind}">${two(ko, id)}</button></form>`;
+const button = (home, kind, ko, id, bill) => `<form method="post" action="${home}/${kind}"><input type="hidden" name="id" value="${esc(bill.id)}"><button class="${kind}" data-testid="bank-${kind}">${two(ko, id)}</button></form>`;
 
-function parts({ bill, notices, problem, wrongBy }) {
+function parts({ bill, notices, problem, home, notify }) {
+  const has = (kind) => Object.hasOwn(notify.bodies, kind);
   const last = notices.at(-1);
-  const result = last && verdict(last);
+  const result = last && verdict(last, notify);
   const said = problem
     ? `<p class="bad" data-testid="bank-problem">${two(...PROBLEMS[problem])}</p>`
     : last ? `<p class="${result.good ? 'good' : 'bad'}" data-testid="bank-result">${two(
@@ -47,11 +48,11 @@ function parts({ bill, notices, problem, wrongBy }) {
 <p class="items" data-testid="bank-order">${bill.items.map((i) => `${esc(i.title)} × ${i.quantity}`).join(', ')}</p>`,
     time: bill.ordered
       ? `<p data-testid="bank-ordered">${two('주문이 만들어졌습니다', 'Pesanan sudah dibuat')}</p>`
-      : bill.secondsLeft ? `<p>${two('남은 시간', 'Sisa waktu')} <b data-left="${bill.secondsLeft}" data-testid="bank-time-left">${clock(bill.secondsLeft)}</b></p>`
-        : `<p data-testid="bank-time-over">${two('QR 시간이 끝났습니다', 'Waktu QR sudah habis')}</p>`,
+      : bill.secondsLeft === null ? '' : bill.secondsLeft ? `<p>${two('남은 시간', 'Sisa waktu')} <b data-left="${bill.secondsLeft}" data-testid="bank-time-left">${clock(bill.secondsLeft)}</b></p>`
+        : `<p data-testid="bank-time-over">${two('QR 을 쓸 수 있는 시간이 끝났습니다', 'Waktu QR sudah habis')}</p>`,
     said,
-    buttons: button('paid', '돈 냈어요', 'Sudah bayar', bill)
-      + `<div class="row">${button('expired', '시간 지남', 'Waktu habis', bill)}${button('wrong', '금액이 다른 알림', `Jumlah salah (+${money(wrongBy, bill.currency)})`, bill)}</div>`,
+    buttons: button(home, 'paid', '돈 냈어요', 'Sudah bayar', bill)
+      + `<div class="row">${has('expired') ? button(home, 'expired', '시간 지남', 'Waktu habis', bill) : ''}${has('wrong') ? button(home, 'wrong', '금액이 다른 알림', `Jumlah salah (+${money(notify.wrong_by, bill.currency)})`, bill) : ''}</div>`,
   };
 }
 
@@ -69,7 +70,7 @@ section { background:var(--bank-surface); border:1px solid var(--bank-line); bor
 .items { color:var(--bank-ink-sub); }
 .good { color:var(--bank-good); } .bad { color:var(--bank-bad); font-weight:600; }
 [data-part=buttons] { display:flex; flex-direction:column; gap:8px; }
-.row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.row { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
 form { display:grid; }
 button { min-height:48px; padding:6px 8px; border:1px solid var(--bank-line); border-radius:10px; background:var(--bank-surface); color:inherit; font:inherit; font-weight:600; cursor:pointer; }
 button.paid { background:var(--bank-main); border-color:var(--bank-main); color:var(--bank-on-main); font-size:18px; }
@@ -107,7 +108,7 @@ function live() {
     quietUntil = Date.now() + 6000; // 누른 결과를 읽을 틈
     if (!sending) for (const b of document.querySelectorAll('[aria-busy]')) b.removeAttribute('aria-busy');
   });
-  setInterval(() => { if (!sending && Date.now() > quietUntil && document.visibilityState === 'visible') show(fetch('/sim-pay')); }, 2000);
+  setInterval(() => { if (!sending && Date.now() > quietUntil && document.visibilityState === 'visible') show(fetch(document.body.dataset.home)); }, 2000);
   setInterval(() => {
     const el = document.querySelector('[data-left]');
     if (!el) return;
@@ -119,7 +120,7 @@ function live() {
 
 export function renderPage(view) {
   const p = parts(view);
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가짜 은행</title><style>${CSS}</style></head><body><main>
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가짜 은행</title><style>${CSS}</style></head><body data-home="${view.home}"><main>
 <header><h1>${two('가짜 은행 · 시험용', 'Bank palsu · hanya uji coba')}</h1></header>
 <section><div data-part="bill">${p.bill}</div><div data-part="time">${p.time}</div></section>
 <div data-part="said" role="status">${p.said}</div>

@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-20 · R0-1219-AU — 가짜 결제 칸
+
+- v3 `fakes[].kind` 에 `payment` 와 `config`(어댑터 폴더의 설정 파일 이름) 추가. 설정 파일의 틀은 `#/$defs/v3/$defs/fake_pay`: `path` · `values` · `bill{cookies,url,headers,at}` · `notify{url,sign,bodies,…}`.
+- 실행은 코어 `sim/core/fakes/pay.mjs <설정 파일> <포트>` 하나가 한다. 안 적은 어댑터는 달라지는 것이 없다.
+
+---
+
 ## v0.8 — 2026-12-18 · M0-1217-AA (U3)
 
 - `manifest.schema.json` 에 v3(`contract: "sim-adapter/3"` · `sim/apps/<id>/manifest.json`) 편입 — 초안 `docs/plans/sim-contract-v3/manifest.v3.schema.json` 을 `#/$defs/v3` 로 옮김. `contract` 가 있으면 v3, 없으면 `#/$defs/v2`(옛 manifest.yaml 규칙 그대로). 최상위 `required` 는 두 판 공통 칸(id · title · lanes · boot · flows · external_callbacks)만 — `version` 필수는 v2 가지로 내려감. `kind: composition` 은 U12 에서 최상위 required 를 풀 때까지 정본에서 받지 않음.
