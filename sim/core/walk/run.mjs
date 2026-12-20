@@ -144,8 +144,13 @@ async function walkOne(walk, { browser, expect, config, url, out }) {
   // 모든 칸이 줄어들지 않고 한 화면에 들어갈 만큼 넓게
   const width = config.apps.reduce((w, a) => w + (a.frameDefault?.w ?? a.size.w) + 60, 700), height = Math.max(...config.apps.map((a) => a.frameDefault?.h ?? a.size.h)) + 400;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
-  const page = await context.newPage(), host = new URL(url).host, outside = new Set(), shots = [], t0 = Date.now();
-  page.on('request', (r) => { const u = new URL(r.url()); if (u.protocol.startsWith('http') && u.host !== host) outside.add(u.host); });
+  // 칸 안의 화면은 설계심 주소와 설정에 적힌 자기 주소에만 말한다. 다른 컴퓨터에서 열면 이 컴퓨터의 다른 포트도 닿지 않는다.
+  const page = await context.newPage(), home = new Set([url, ...config.apps.map((a) => a.externalUrl ?? '')].map((u) => new URL(u, url).host)), outside = new Set(), shots = [], t0 = Date.now();
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    let shell = false; try { shell = r.frame() === page.mainFrame(); } catch { /* 첫 화면이 뜨기 전 · 서비스 워커 */ }
+    if (!shell && u.protocol.startsWith('http') && !home.has(u.host)) outside.add(u.host);
+  });
   const save = async (what, name) => { const file = `${walk.id}-${String(shots.length + 1).padStart(2, '0')}-${name}.png`; await what.screenshot({ path: path.join(out, file) }); shots.push(file); };
   const settled = () => expect.poll(() => lanesTrouble(page, config), { timeout: WAIT, message: '모든 칸' }).toEqual([]);
   const shoot = async (step) => { await settled(); await save(page.locator(`[id="frame-${step.lane}"]`), step.shot); };
@@ -155,7 +160,7 @@ async function walkOne(walk, { browser, expect, config, url, out }) {
     await settled();
     if (walk.look) await save(page, 'all');
     for (const step of walk.steps) { await act(step, { page, expect, shoot }); done += 1; }
-    if (outside.size) throw new Error(`바깥으로 나간 요청: ${[...outside].join(' · ')}`);
+    if (outside.size) throw new Error(`칸에서 바깥으로 나간 요청: ${[...outside].join(' · ')}`);
   } catch (e) {
     const plain = e.message.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).join(' / ');
     why = `${walk.steps[done] ? `${done + 1}번째 (${say(walk.steps[done])})` : '끝'} — ${plain}`;

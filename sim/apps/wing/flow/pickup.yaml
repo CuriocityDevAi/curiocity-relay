@@ -1,0 +1,89 @@
+flow_id: wing-pickup
+title: "픽업 예약 주문"
+apps:
+  - wing
+version: "1"
+scope: "담기 → 픽업 고르기 → QR → 가짜 은행 → 완료 · Rp 1.000.000 이상이면 QR 대신 매장 확인 안내"
+
+lanes:
+  wing-shop:
+    label_ko: "손님 주문 화면"
+    states:
+      CART:        "장바구니"
+      PICKUP:      "번호 · 매장 · 날짜 고르기"
+      QR:          "QR 보이기"
+      STORE-CHECK: "매장이 먼저 확인 (큰 주문)"
+      DONE:        "결제 완료"
+  wing-bank:
+    label_ko: "가짜 은행 앱"
+    states:
+      QR:   "금액과 [돈 냈어요]"
+      DONE: "주문이 만들어짐"
+
+steps:
+  - id: CART
+    kind: state
+    lane: wing-shop
+    is_initial: true
+    when: "상품을 담은 장바구니"
+    observe:
+      - via: dom_testid
+        lane: wing-shop
+        testid: "cart-total"
+    next:
+      - to: PICKUP
+        on_event: CHECKOUT
+
+  - id: PICKUP
+    kind: state
+    lane: wing-shop
+    when: "번호 · 이름 · 매장 · 날짜 · 시간을 고른다. 세금은 매장을 따라 바뀐다"
+    emit: CHECKOUT
+    observe:
+      - via: dom_testid
+        lane: wing-shop
+        testid: "pickup-form"
+    next:
+      - to: QR
+        on_event: PAY
+      - to: STORE-CHECK
+        on_event: PAY_BIG
+
+  - id: QR
+    kind: state
+    lane: [wing-shop, wing-bank]
+    when: "QR 이 뜨고 가짜 은행에 같은 금액이 보인다"
+    emit: PAY
+    observe:
+      - via: dom_testid
+        lane: wing-shop
+        testid: "qris-code"
+      - via: dom_testid
+        lane: wing-bank
+        testid: "bank-amount"
+    next:
+      - to: DONE
+        on_event: PAID
+
+  - id: STORE-CHECK
+    kind: state
+    lane: wing-shop
+    when: "Rp 1.000.000 이상 — QR 대신 매장이 먼저 확인한다는 안내"
+    emit: PAY_BIG
+    observe:
+      - via: dom_testid
+        lane: wing-shop
+        testid: "store-check"
+
+  - id: DONE
+    kind: state
+    lane: [wing-shop, wing-bank]
+    when: "돈을 냈다는 알림을 서버가 받아 주문을 만들었다"
+    emit: PAID
+    observe:
+      - via: dom_testid
+        lane: wing-shop
+        testid: "qris-done"
+      - via: dom_testid
+        lane: wing-bank
+        testid: "bank-ordered"
