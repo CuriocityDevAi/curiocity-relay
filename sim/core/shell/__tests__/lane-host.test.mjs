@@ -5,15 +5,35 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const APPS = [{ id: 'screen', label: '화면' }, { id: 'talk', label: '대화', kind: 'chat' }, { id: 'hooks', label: '이벤트', kind: 'events' }];
-function load({ apps = APPS, steps = [], frameRefs = {} } = {}) {
+function load({ apps = APPS, steps = [], frameRefs = {}, off = [], room = null } = {}) {
   const store = new Map();
   const sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
-  const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, state: { config: { apps }, appIds: apps.map((a) => a.id) }, frameRefs, walkRecord: () => ({ steps }), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
+  const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, document: { querySelector: () => (room ? { clientWidth: room } : null) }, state: { config: { apps }, appIds: apps.map((a) => a.id).filter((id) => !off.includes(id)), offLaneIds: off, frame: Object.fromEntries(apps.map((a) => [a.id, { w: 800, h: 600 }])), shellFit: 0.5 }, frameRefs, walkRecord: () => ({ steps }), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
   vm.runInContext(fs.readFileSync(new URL('../lane-host.js', import.meta.url), 'utf8')
-    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp };', ctx);
+    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp, lanesWrap, laneOrderOf, laneSwapped, laneFit };', ctx);
   return { t: ctx.__t, store };
 }
 const plain = (v) => JSON.parse(JSON.stringify(v));
+
+describe('칸이 많을 때의 배치', () => {
+  const some = (n) => Array.from({ length: n }, (_, i) => ({ id: 'l' + i, label: '칸' + i }));
+  it('칸이 넷부터 줄을 바꾼다 · 꺼진 칸도 자리를 차지하니 센다', () => {
+    assert.deepEqual([1, 2, 3, 4, 5].map((n) => load({ apps: some(n) }).t.lanesWrap()), [false, false, false, true, true]);
+    assert.equal(load({ apps: some(4), off: ['l3'] }).t.lanesWrap(), true);
+  });
+  it('배율: 적으면 다 같은 배율 · 많으면 제 크기, 본문보다 넓을 때만 줄인다', () => {
+    assert.equal(load({ apps: some(3), room: 400 }).t.laneFit('l0'), 0.5);
+    assert.equal(load({ apps: some(5), room: 1000 }).t.laneFit('l0'), 1);
+    assert.equal(load({ apps: some(5), room: 402 }).t.laneFit('l0'), 0.5);
+  });
+  it('순서: 기억이 없으면 설정대로 · 없어진 칸은 빼고 새 칸은 제자리에 · 깨진 기억은 버린다', () => {
+    const { laneOrderOf } = load().t, ids = ['a', 'b', 'c', 'd'];
+    assert.deepEqual(plain(laneOrderOf(null, ids)), ids);
+    assert.deepEqual(plain(laneOrderOf(['d', 'gone', 'a', 'c', 'a'], ids)), ['d', 'b', 'a', 'c']);
+    assert.deepEqual(plain(laneOrderOf('d', ids)), ids);
+  });
+  it('자리 바꾸기: 둘만 바뀌고 나머지는 그대로', () => assert.deepEqual(plain(load().t.laneSwapped(['a', 'b', 'c', 'd'], 'a', 'd')), ['d', 'b', 'c', 'a']));
+});
 
 describe('화면이 떴는가', () => {
   const { t } = load();
