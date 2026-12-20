@@ -4,6 +4,11 @@
 
 ---
 
+## v0.9 — 2026-12-20 · M3-1219-AF
+
+- v3 에 `front` 칸(선택) 추가 — 고칠 수 없는 앱 화면 앞에 서는 앞단. 칸: `backend` · `upstream` · `bridge` · `headers` · `rewrite[]{from,to,types}` · `routes[]{prefix,to}`. 주소는 `http://…` 또는 `backend:<이름>`.
+- 실행은 코어 `sim/core/front/front.mjs <어댑터 폴더> <포트>` 하나가 한다. 어댑터 폴더에는 설정만(A5). 칸을 안 적은 어댑터는 달라지는 것이 없다.
+
 ## 2026-12-20 · R0-1219-AU — 가짜 결제 칸
 
 - v3 `fakes[].kind` 에 `payment` 와 `config`(어댑터 폴더의 설정 파일 이름) 추가. 설정 파일의 틀은 `#/$defs/v3/$defs/fake_pay`: `path` · `values` · `bill{cookies,url,headers,at}` · `notify{url,sign,bodies,…}`.

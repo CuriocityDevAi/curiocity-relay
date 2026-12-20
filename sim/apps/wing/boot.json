@@ -1,0 +1,96 @@
+{
+  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 6개 · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠 · 비밀번호는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다.",
+  "need_mb": 2500,
+  "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "front": { "port": 8385, "listen": false } },
+  "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
+  "vars": {
+    "backend": "http://127.0.0.1:${port.commerce}",
+    "shop": "http://localhost:${port.front}",
+    "core": "${src}/apps/commerce-core",
+    "wing": "${src}/apps/wing",
+    "medusa": "${core}/node_modules/@medusajs/cli/cli.js",
+    "admin_email": "wing-sim@example.com",
+    "admin_password": "wing-sim-local",
+    "hook_token": "wing-sim-webhook",
+    "pk": "pk_sim_wing_made_up_local_only_0000000000000000000000000000000000"
+  },
+  "env": {
+    "quiet": { "NEXT_TELEMETRY_DISABLED": "1", "MEDUSA_DISABLE_TELEMETRY": "1", "HUSKY": "0" },
+    "commerce": {
+      "NODE_ENV": "production", "DATABASE_URL": "${pg.url}", "JWT_SECRET": "wing-sim-local", "COOKIE_SECRET": "wing-sim-local",
+      "STORE_CORS": "${shop},http://127.0.0.1:${port.front}", "ADMIN_CORS": "${backend}", "AUTH_CORS": "${backend}",
+      "XENDIT_API_KEY": "xnd_development_fake", "XENDIT_WEBHOOK_TOKEN": "${hook_token}"
+    },
+    "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs" },
+    "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
+    "wing": {
+      "NODE_ENV": "production", "WING_OPEN": "true", "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
+      "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
+    },
+    "wing-run": {
+      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "id-ID",
+      "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000"
+    }
+  },
+  "steps": [
+    { "name": "install", "once": true, "cwd": "${src}", "env": ["quiet"], "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "wing...", "--filter", "commerce-core..."] },
+    { "name": "commerce-build", "once": true, "cwd": "${core}", "env": ["quiet"], "run": ["pnpm", "run", "build"] },
+    { "name": "db", "postgres": { "port": "db", "database": "wing_sim" } },
+    { "name": "migrate", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "db:migrate"] },
+    { "name": "products", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "exec", "./src/scripts/seed-soopsok.ts"] },
+    { "name": "admin", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "user", "-e", "${admin_email}", "-p", "${admin_password}"] },
+    {
+      "name": "commerce", "cwd": "${core}/.medusa/server", "env": ["quiet", "commerce", "fake-pay"],
+      "serve": ["node", "${medusa}", "start", "-H", "127.0.0.1", "-p", "${port.commerce}"],
+      "ready": { "url": "${backend}/health", "timeout_sec": 120 }
+    },
+    { "name": "stores", "env": ["stores"], "run": ["node", "${wing}/e2e/setup-backend.mjs"], "capture": { "new_pk": "^(pk_[A-Za-z0-9]+)$" } },
+    {
+      "$comment": "공개 키는 Wing 을 구울 때 박힌다. DB 마다 달라지면 매번 다시 구워야 하므로 늘 같은 지어낸 값으로 맞춘다.",
+      "name": "same-key", "run": ["${pg.bin}/psql", "${pg.url}", "-v", "ON_ERROR_STOP=1", "-qc", "UPDATE api_key SET token='${pk}' WHERE token='${new_pk}'"]
+    },
+    {
+      "$comment": "두 언어 이름. 언어를 아직 안 고른 첫 손님은 원래 이름을 받으므로 원래 이름도 인니어로 둔다. 끝에 손님이 받는 답으로 확인한다.",
+      "name": "names",
+      "http": [
+        { "method": "POST", "url": "${backend}/auth/user/emailpass", "body": { "email": "${admin_email}", "password": "${admin_password}" }, "save": { "token": "token" } },
+        { "url": "${backend}/admin/products?limit=100&fields=id,handle", "headers": { "authorization": "Bearer ${token}" }, "list": { "name": "products", "at": "products", "on": "handle" } },
+        { "method": "POST", "url": "${backend}/admin/products/${row.id}", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/names.json", "join": "products" }, "body": { "title": "${row.name_id}" } },
+        {
+          "method": "POST", "url": "${backend}/admin/translations/batch", "headers": { "authorization": "Bearer ${token}" }, "each": { "file": "seed/names.json", "join": "products" },
+          "body": { "create": [
+            { "reference": "product", "reference_id": "${row.id}", "locale_code": "id-ID", "translations": { "title": "${row.name_id}" } },
+            { "reference": "product", "reference_id": "${row.id}", "locale_code": "en-US", "translations": { "title": "${row.name_en}" } }
+          ] }
+        },
+        { "url": "${backend}/store/products?limit=100&fields=handle,title", "headers": { "x-publishable-api-key": "${pk}" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_id" } } },
+        { "url": "${backend}/store/products?limit=100&fields=handle,title", "headers": { "x-publishable-api-key": "${pk}", "x-medusa-locale": "id-ID" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_id" } } },
+        { "url": "${backend}/store/products?limit=100&fields=handle,title", "headers": { "x-publishable-api-key": "${pk}", "x-medusa-locale": "en-US" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_en" } } }
+      ]
+    },
+    { "name": "wing-build", "once": true, "cwd": "${wing}", "env": ["quiet", "wing"], "run": ["node", "node_modules/next/dist/bin/next", "build"] },
+    {
+      "$comment": "떠 있는 동안 쓰는 저장분(옛 상품 번호)이 다음 DB 로 새지 않게 복사본에서 띄운다.",
+      "name": "wing-copy",
+      "copy": [
+        { "from": "${wing}/.next/standalone", "to": "${run}/wing", "skip": ["apps/wing/.next/cache"] },
+        { "from": "${wing}/.next/static", "to": "${run}/wing/apps/wing/.next/static" },
+        { "from": "${wing}/public", "to": "${run}/wing/apps/wing/public" }
+      ]
+    },
+    {
+      "name": "wing", "cwd": "${run}/wing/apps/wing", "env": ["quiet", "wing", "wing-run"],
+      "serve": ["node", "server.js"], "ready": { "url": "http://127.0.0.1:${port.wing}/id", "timeout_sec": 60 }
+    }
+  ],
+  "sidecar": {
+    "path": "${HOME}/.hub-runner/sim-boot/wing-p${port.commerce}.json",
+    "data": {
+      "port": "${port.commerce}", "wing_port": "${port.wing}", "front_port": "${port.front}", "sha7": "${sha7}",
+      "backend_url": "${backend}", "wing_url": "http://127.0.0.1:${port.wing}", "publishable_key": "${pk}",
+      "admin": { "email": "${admin_email}", "password": "${admin_password}" },
+      "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
+      "database_url": "${pg.url}"
+    }
+  }
+}

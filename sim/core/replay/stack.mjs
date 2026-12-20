@@ -9,6 +9,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expand, loadAdapterManifest, pick, planBoot, readyPattern } from './adapter-manifest.mjs';
+import { ALWAYS_ON, listeners } from './ports.mjs';
 import { buildLane, cacheDirFor, isCachedBuild, loadConfig, missingScreens, writeSidecar } from '../../../scripts/sim-build-fork.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -18,10 +19,7 @@ export class EnvError extends Error {}
 const home = (p) => p.replace(/^~/, os.homedir());
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const listeners = (port) => { try { return execFileSync('lsof', ['-ti', `:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').filter(Boolean).map(Number); } catch { return []; } };
 
-/** 상시 서버 자리 — 설정에 잘못 적혀 있어도 고르지 않는다. */
-const ALWAYS_ON = [8093, 8094, 8095, 8096, 8097, 8098];
 const GUARD = 20_000;
 /**
  * 빈 포트를 골라 놓아줄 때까지 잡아 둔다. 서버는 고른 뒤 한참 있다 떠서, 그 사이 다른 벌이 같은 포트를 고를 수 있다.
@@ -194,10 +192,14 @@ export async function bootBackends({ adapter, shas = {}, dir, db_tag, when = 're
     const vars = { port, db_tag, ref: step.ref_from ? shas[step.ref_from] : undefined, repo: root, HOME: os.homedir() };
     const file = path.join(dir, i === 0 ? 'boot.log' : `boot-${step.name}.log`);
     // 셸 없이 띄운다 — 자리표시 값(포트 · SHA)만 끼우고 공백으로 나눈다.
-    const [cmd, ...args] = expand(step.cmd, vars).split(/\s+/).filter(Boolean);
+    // recipe 단계 = 어댑터 폴더의 레시피를 코어의 범용 띄우기(sim/core/boot/run.mjs)로 돈다 — 어댑터에 실행 코드를 두지 않는다.
+    const [cmd, ...args] = step.recipe
+      ? ['node', path.join(ROOT, 'sim/core/boot/run.mjs'), '--recipe', path.join(path.dirname(adapter.file), step.recipe), ...(port ? ['--port', String(port)] : []), ...(vars.ref ? ['--ref', vars.ref] : [])]
+      : expand(step.cmd, vars).split(/\s+/).filter(Boolean);
     log(`${who} 띄우기 (단계 ${step.name}${port ? ` · 포트 ${port}` : ''})`);
     fs.writeFileSync(file, '');
-    const p = start(cmd, args, { ...extraEnv, ...Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, expand(v, vars)])) }, file);
+    // 먼저 뜬 백엔드의 포트도 넘긴다 — 앞단처럼 다른 백엔드의 주소를 아는 단계가 그때 고른 포트를 쓰게.
+    const p = start(cmd, args, { ...extraEnv, ...env, ...Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, expand(v, vars)])) }, file);
     procs.push(p);
     if (step.db?.log_pattern && step.db.drop_on_teardown) teardown.push(() => dropDb(step.db, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''));
     for (const sc of step.sidecars ?? []) {
