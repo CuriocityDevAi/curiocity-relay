@@ -40,7 +40,7 @@ for (const dir of apps) {
     assert.deepEqual(webs.map((l) => [l.id, l.label, l.web.url, l.web.viewport.w, l.web.viewport.h]), config.apps.map((l) => [l.id, l.label, l.externalUrl, l.size.w, l.size.h]));
     const yaml = fs.readFileSync(path.join(dir, 'manifest.yaml'), 'utf8');
     assert.deepEqual([...yaml.matchAll(/^  - id: (\S+)\n.*\n    label: "(.+)"$/gm)].map((m) => [m[1], m[2]]), webs.map((l) => [l.id, l.label]));
-    assert.ok(yaml.includes(manifest.boot.(steps[0].recipe ?? steps[0].cmd)));
+    assert.ok(yaml.includes(manifest.boot.steps[0].recipe ?? manifest.boot.steps[0].cmd));
   });
 
   test(`${id} · 앞단은 마지막에 뜨고, 적힌 시작 명령이 그대로 뜬다`, { timeout: 20_000 }, async () => {

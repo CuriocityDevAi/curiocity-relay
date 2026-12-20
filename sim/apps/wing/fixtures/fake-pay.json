@@ -1,0 +1,26 @@
+{
+  "$comment": "fake-pay.json 이 맞는지 보는 자료. 코어 시험(sim/core/fakes/__tests__/adapters.test.mjs)이 이 답을 주는 가짜 서버를 띄워 본다. 열쇠는 지어낸 값.",
+  "values": { "backend_url": "http://127.0.0.1:${port}", "publishable_key": "pk_made_up", "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "made-up-token" } },
+  "cookies": ["_medusa_cart_id=cart_1", "_wing_paid_cart=cart_1"],
+  "read": { "url": "/store/carts/cart_1", "headers": { "x-publishable-api-key": "pk_made_up" } },
+  "answer": {
+    "cart": {
+      "id": "cart_1", "currency_code": "idr", "completed_at": null,
+      "items": [{ "product_title": "Es Teh", "quantity": 2 }],
+      "payment_collection": { "payment_sessions": [
+        { "provider_id": "pp_other", "amount": 1, "currency_code": "idr", "data": { "payment_request_id": "other" } },
+        { "provider_id": "pp_xendit_qris_default", "amount": 19800, "currency_code": "idr", "data": { "payment_request_id": "pr_1", "expires_at": "2099-01-01T00:00:00Z" } }
+      ] }
+    }
+  },
+  "screen": ["Rp 19.800", "Es Teh × 2"],
+  "notices": {
+    "url": "/hooks/payment/xendit",
+    "headers": { "x-callback-token": "made-up-token" },
+    "bodies": {
+      "paid": { "event": "payment.capture", "data": { "payment_request_id": "pr_1", "status": "SUCCEEDED", "request_amount": 19800 } },
+      "expired": { "event": "payment_request.expiry", "data": { "payment_request_id": "pr_1", "status": "EXPIRED", "request_amount": 19800 } },
+      "wrong": { "event": "payment.capture", "data": { "payment_request_id": "pr_1", "status": "SUCCEEDED", "request_amount": 20800 } }
+    }
+  }
+}

@@ -1654,6 +1654,232 @@
             }
           }
         },
+        "fake_pay": {
+          "type": "object",
+          "required": [
+            "path",
+            "values",
+            "bill",
+            "notify"
+          ],
+          "additionalProperties": false,
+          "description": "가짜 결제 칸 설정 파일(fakes[].config 가 가리킨다). 금액을 보이고 [돈 냈어요] 를 누르면 결제사 대신 앱 서버에 알림을 보낸다. 실행은 코어(sim/core/fakes/pay.mjs <설정 파일> <포트>)가 하고 어댑터는 이 칸만 적는다(A5). ${a.b} 는 values 파일의 값이고, 없는 이름이면 보내지 않고 멈춘다. 이 컴퓨터(loopback) 주소가 아니면 부르지 않는다.",
+          "properties": {
+            "$comment": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(/[a-z0-9-]+)+$",
+              "description": "화면의 길. 단추는 <path>/paid · expired · wrong 으로 POST 한다."
+            },
+            "values": {
+              "type": "string",
+              "description": "값 파일(JSON) 자리 — 시작 명령이 적는 시작 기록. ${환경 변수:-기본} 을 쓸 수 있다. 열쇠는 설정이 아니라 이 파일에 둔다."
+            },
+            "bill": {
+              "type": "object",
+              "required": [
+                "cookies",
+                "url",
+                "at"
+              ],
+              "additionalProperties": false,
+              "description": "금액을 읽는 곳.",
+              "properties": {
+                "cookies": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "장바구니 · 주문 번호가 든 쿠키 이름. 앞에서부터 있는 것을 ${key} 로 쓴다."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "앱 서버에 묻는 주소(GET). ${key} = 쿠키 값. 404 는 열린 결제 없음."
+                },
+                "headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "at": {
+                  "type": "object",
+                  "required": [
+                    "payment",
+                    "id",
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "답(JSON) 속 자리. 점으로 잇는다(a.b.c).",
+                  "properties": {
+                    "payment": {
+                      "type": "string",
+                      "description": "결제 하나 또는 결제 목록."
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "목록에서 고르는 조건 — 결제 안의 자리: 같아야 할 값."
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "결제 안의 결제 번호."
+                    },
+                    "amount": {
+                      "type": "string",
+                      "description": "결제 안의 금액."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "결제 안의 돈 단위(세 글자)."
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "description": "결제 안의 끝나는 시각(ISO). 없으면 남은 시간을 안 보인다."
+                    },
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "list",
+                        "title",
+                        "quantity"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "list": {
+                          "type": "string",
+                          "description": "답 속의 산 것 목록."
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "ordered": {
+                      "type": "string",
+                      "description": "답 속에서 주문이 된 뒤에만 차는 칸."
+                    }
+                  }
+                }
+              }
+            },
+            "notify": {
+              "type": "object",
+              "required": [
+                "url",
+                "sign",
+                "bodies"
+              ],
+              "additionalProperties": false,
+              "description": "알림 보내기(POST · JSON).",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "앱 서버가 결제 알림을 받는 주소."
+                },
+                "sign": {
+                  "type": "object",
+                  "required": [
+                    "method",
+                    "header",
+                    "secret"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "method": {
+                      "enum": [
+                        "header_token",
+                        "hmac_sha256"
+                      ],
+                      "description": "header_token = 열쇠를 머리줄에 그대로 · hmac_sha256 = 본문을 열쇠로 서명한 16진수 글자."
+                    },
+                    "header": {
+                      "type": "string",
+                      "description": "머리줄 이름."
+                    },
+                    "secret": {
+                      "type": "string",
+                      "description": "열쇠. values 의 값을 가리킨다(설정에 직접 적지 않는다)."
+                    }
+                  }
+                },
+                "bodies": {
+                  "type": "object",
+                  "required": [
+                    "paid"
+                  ],
+                  "additionalProperties": false,
+                  "description": "알림 본문의 틀. ${id} = 결제 번호 · ${amount} = 금액(숫자). 적은 것만 단추가 나온다.",
+                  "properties": {
+                    "paid": {
+                      "type": "object"
+                    },
+                    "expired": {
+                      "type": "object"
+                    },
+                    "wrong": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "wrong_by": {
+                  "type": "integer",
+                  "description": "wrong 알림이 더해 보내는 돈. bodies.wrong 을 적으면 같이 적는다."
+                },
+                "refused_status": {
+                  "type": "integer",
+                  "description": "wrong 알림을 서버가 바르게 거절했을 때의 답 번호(기본 400)."
+                },
+                "ignored": {
+                  "type": "string",
+                  "description": "답 속에서 '모르는 결제' 라는 뜻으로 차는 칸."
+                },
+                "expired_note": {
+                  "type": "object",
+                  "required": [
+                    "ko",
+                    "id"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "ko": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "expired 알림 뒤에 덧붙일 말."
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "bodies": {
+                        "type": "object",
+                        "required": [
+                          "wrong"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "wrong_by"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
         "fake": {
           "type": "object",
           "required": [
@@ -1669,8 +1895,14 @@
             "kind": {
               "enum": [
                 "msw",
-                "proxy_stub"
+                "proxy_stub",
+                "payment"
               ]
+            },
+            "config": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+\\.json$",
+              "description": "kind=payment 일 때 어댑터 폴더의 설정 파일(예 fake-pay.json). 틀 = fake_pay."
             },
             "intercepts": {
               "type": "array",
