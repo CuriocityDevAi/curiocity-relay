@@ -1,0 +1,11 @@
+{
+  "$comment": "storeport 의 seed-soopsok.ts 가 넣는 상품 6개를 모두 뺀다 — 첫 판은 POS 와 Wing 이 같은 4개만 본다. 케이크 · Custom Cake 는 일감 4b 가 이 설계심의 자료로 다시 넣는다.",
+  "rows": [
+    {"handle": "chocolate-cake-whole"},
+    {"handle": "chocolate-cake-slice"},
+    {"handle": "cheese-bread"},
+    {"handle": "coffee-latte"},
+    {"handle": "iced-tea"},
+    {"handle": "custom-cake"}
+  ]
+}

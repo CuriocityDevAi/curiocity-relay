@@ -119,7 +119,7 @@ test('구성의 부품 목록은 묶인 앱 전부의 이름표와 화면을 안
 });
 
 test('묶음이 아닌 앱은 파일 그대로', () => {
-  for (const id of fs.readdirSync(APPS).filter((a) => fs.existsSync(path.join(APPS, a, 'sim.config.json')))) {
+  for (const id of fs.readdirSync(APPS).filter((a) => fs.existsSync(path.join(APPS, a, 'sim.config.json')) && readJson(path.join(APPS, a, 'manifest.json')).kind !== 'composition')) {
     const dir = path.join(APPS, id), got = loadAdapter(dir), config = readJson(path.join(dir, 'sim.config.json'));
     assert.deepEqual(got.config, config, id);
     assert.deepEqual(got.dirs, [dir], id);

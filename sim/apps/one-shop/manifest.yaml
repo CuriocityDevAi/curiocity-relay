@@ -1,0 +1,21 @@
+# 헌장 검사(sim-schema-check)가 읽는 옛 모양의 거울이다. 실제로 띄울 때는 manifest.json(v3 · 구성)만 쓴다.
+# 칸은 묶은 어댑터(manifest.json 의 compose)의 것을 그대로 가져오므로 여기에 다시 적지 않는다(겹침 검사가 같은 칸을 두 번 세지 않게).
+id: one-shop
+title: "가게 한 벌 · 한 DB 구성"
+version: "1"
+lanes: []
+boot:
+  # 띄우는 법은 boot.json(레시피) · manifest.json 의 boot.steps[].recipe 가 가리킨다
+  ready_signal: "READY ${port}"
+teardown:
+  on: ["SIGINT", "SIGTERM", "EXIT"]
+seed:
+  cmd: "true"
+clock:
+  adapter: none
+flows: []
+external_callbacks:
+  - name: xendit-payment
+    path: /hooks/payment/xendit
+    sim_delivery:
+      mode: none
