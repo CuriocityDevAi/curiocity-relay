@@ -9,6 +9,12 @@
 - v3 에 `front` 칸(선택) 추가 — 고칠 수 없는 앱 화면 앞에 서는 앞단. 칸: `backend` · `upstream` · `bridge` · `headers` · `rewrite[]{from,to,types}` · `routes[]{prefix,to}`. 주소는 `http://…` 또는 `backend:<이름>`.
 - 실행은 코어 `sim/core/front/front.mjs <어댑터 폴더> <포트>` 하나가 한다. 어댑터 폴더에는 설정만(A5). 칸을 안 적은 어댑터는 달라지는 것이 없다.
 
+## 2026-12-21 · R0-1219-BX — 가짜 결제 칸이 청구서 여러 곳을 본다
+
+- `fake_pay` 에 `bills[]{name,bill,notify?}` 추가. `bill`(하나)이나 `bills`(여럿) 중 하나만 적는다. `bill` 로 적은 설정은 고칠 것이 없다.
+- `bill.key_from{url,headers,at}` 추가 — 쿠키가 없는 앱은 지금 열린 번호를 앱 서버에 먼저 묻는다. `cookies` 나 `key_from` 중 하나는 있어야 한다.
+- 같은 단추를 1.5초 안에 다시 누르면 알림은 한 번만 간다(전에는 두 번 갔다). 일부러 또 보내려면 그 뒤에 누른다.
+
 ## 2026-12-20 · R0-1219-AU — 가짜 결제 칸
 
 - v3 `fakes[].kind` 에 `payment` 와 `config`(어댑터 폴더의 설정 파일 이름) 추가. 설정 파일의 틀은 `#/$defs/v3/$defs/fake_pay`: `path` · `values` · `bill{cookies,url,headers,at}` · `notify{url,sign,bodies,…}`.
