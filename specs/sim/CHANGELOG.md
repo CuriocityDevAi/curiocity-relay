@@ -4,6 +4,13 @@
 
 ---
 
+## v0.9 — 2026-12-20 · M3-1219-AF
+
+- v3 에 `front` 칸(선택) 추가 — 고칠 수 없는 앱 화면 앞에 서는 앞단. 칸: `backend` · `upstream` · `bridge` · `headers` · `rewrite[]{from,to,types}` · `routes[]{prefix,to}`. 주소는 `http://…` 또는 `backend:<이름>`.
+- 실행은 코어 `sim/core/front/front.mjs <어댑터 폴더> <포트>` 하나가 한다. 어댑터 폴더에는 설정만(A5). 칸을 안 적은 어댑터는 달라지는 것이 없다.
+
+---
+
 ## v0.8 — 2026-12-18 · M0-1217-AA (U3)
 
 - `manifest.schema.json` 에 v3(`contract: "sim-adapter/3"` · `sim/apps/<id>/manifest.json`) 편입 — 초안 `docs/plans/sim-contract-v3/manifest.v3.schema.json` 을 `#/$defs/v3` 로 옮김. `contract` 가 있으면 v3, 없으면 `#/$defs/v2`(옛 manifest.yaml 규칙 그대로). 최상위 `required` 는 두 판 공통 칸(id · title · lanes · boot · flows · external_callbacks)만 — `version` 필수는 v2 가지로 내려감. `kind: composition` 은 U12 에서 최상위 required 를 풀 때까지 정본에서 받지 않음.

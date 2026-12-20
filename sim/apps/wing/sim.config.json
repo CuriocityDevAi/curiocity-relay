@@ -1,0 +1,33 @@
+{
+  "id": "wing",
+  "title": "Wing · 픽업 예약 주문",
+  "brand_title": "설계심 · Wing 픽업 예약",
+  "apps": [
+    {
+      "id": "wing-shop",
+      "label": "손님 주문 화면",
+      "externalUrl": "/id",
+      "size": { "w": 390, "h": 844 },
+      "frameDefault": { "w": 390, "h": 760 },
+      "presets": [
+        { "name": "모바일 세로", "w": 390, "h": 844 },
+        { "name": "작은 모바일", "w": 360, "h": 740 }
+      ]
+    },
+    {
+      "id": "wing-bank",
+      "label": "가짜 은행 앱",
+      "externalUrl": "/sim-pay",
+      "size": { "w": 390, "h": 400 },
+      "frameDefault": { "w": 390, "h": 400 },
+      "presets": [{ "name": "모바일", "w": 390, "h": 400 }]
+    }
+  ],
+  "intercept": [],
+  "private_inputs": {
+    "slots": [
+      { "kind": "phone", "fields": ["wing-phone"] },
+      { "kind": "guest_name", "fields": ["wing-name"] }
+    ]
+  }
+}

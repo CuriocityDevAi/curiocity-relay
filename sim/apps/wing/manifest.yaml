@@ -1,0 +1,31 @@
+# 헌장 검사(sim-schema-check · 앱 겹침 검사)가 읽는 옛 모양의 거울이다. 실제로 띄울 때는 manifest.json(v3)만 쓴다.
+id: wing
+title: "Wing · 픽업 예약 주문 (설계심 어댑터)"
+version: "1"
+lanes:
+  - id: wing-shop
+    kind: web
+    label: "손님 주문 화면"
+  - id: wing-bank
+    kind: web
+    label: "가짜 은행 앱"
+boot:
+  cmd: "bash ${repo}/sim/apps/wing/boot.sh --port ${port} --wing-port 8387 --ref ${ref:-origin/main}"
+  ready_signal: "READY ${port}"
+teardown:
+  on: ["SIGINT", "SIGTERM", "EXIT"]
+seed:
+  cmd: "true"
+clock:
+  adapter: none
+observe:
+  - kind: dom_testid
+    lane: wing-shop
+flows:
+  - path: "flow/pickup.yaml"
+    scope: "담기 → 픽업 고르기 → QR → 가짜 은행 → 완료. 파일은 일감 5 가 만든다"
+external_callbacks:
+  - name: xendit-payment
+    path: /hooks/payment/xendit
+    sim_delivery:
+      mode: none
