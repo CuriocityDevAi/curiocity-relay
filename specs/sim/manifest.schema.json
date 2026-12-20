@@ -392,7 +392,8 @@
             "kind",
             "id",
             "title",
-            "compose"
+            "compose",
+            "primary"
           ],
           "additionalProperties": false,
           "properties": {
@@ -436,8 +437,46 @@
               }
             },
             "lane_id": {
-              "const": "<adapter>.<lane>",
-              "description": "구성 안 레인 id 규칙 — 앱 사이 같은 레인 이름(예 shop)이 있어도 겹치지 않게."
+              "const": "<lane>",
+              "description": "구성 안 칸 이름 규칙 — 어댑터가 적은 이름 그대로. 두 어댑터의 칸 이름이 겹치면 켜지 않고 멈춘다(M3-1219-AV)."
+            },
+            "primary": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$",
+              "description": "첫째 서버 '<어댑터 id>.<백엔드 name>'(구성이 직접 적은 서버는 '<구성 id>.<name>') — 시계 · 재생 · 부트스트랩의 기준. 그 서버를 쓰는 어댑터의 bootstrap · replay · standin · clock · end_path 를 쓴다."
+            },
+            "lanes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/v3/$defs/lane"
+              },
+              "description": "구성이 직접 더하는 칸. 없으면 []. 묶은 어댑터의 칸은 여기 적지 않는다."
+            },
+            "backends": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/v3/$defs/backend"
+              },
+              "description": "구성이 직접 띄우는 서버. 묶은 어댑터가 backend_from 으로 '<구성 id>.<name>' 을 가리켜 나눠 쓴다."
+            },
+            "boot": {
+              "type": "object",
+              "required": [
+                "steps"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/v3/$defs/boot/properties/steps/items"
+                  }
+                }
+              },
+              "description": "구성이 직접 띄우는 단계. 없으면 steps: []. 묶은 어댑터의 단계는 저절로 따라오고, 나눠 쓰는 서버의 단계는 주인 것만 돈다."
+            },
+            "external_callbacks": {
+              "$ref": "#/$defs/v3/$defs/adapter/properties/external_callbacks"
             },
             "clock_group": {
               "type": "object",

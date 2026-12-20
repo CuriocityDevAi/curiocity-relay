@@ -3,7 +3,7 @@
  * sim/core/build/assemble.mjs
  * 사용법: node sim/core/build/assemble.mjs <adapter-dir> [--out dist/sim]
  *
- * 1. 어댑터 sim.config.json 읽기
+ * 1. 어댑터 sim.config.json 읽기 (구성이면 묶인 어댑터들 것을 합쳐서)
  * 2. 각 레인 dist 복사: dist/sim/<laneId>/
  *    절대 경로(/\_expo/...)를 하위 경로(/<laneId>/\_expo/...)로 재작성
  * 3. bridge.js 복사 → dist/sim/bridge.js
@@ -28,6 +28,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
+import { loadAdapter } from '../replay/adapter-manifest.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -95,11 +96,13 @@ if (!fs.existsSync(configPath)) {
   console.error(`[assemble] sim.config.json 없음: ${configPath}`);
   process.exit(1);
 }
-const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+let loaded;
+try { loaded = loadAdapter(adapterDir); } catch (e) { console.error(`[assemble] ${e.message}`); process.exit(1); }
+const { config, laneFrom } = loaded;
 console.log(`[assemble] 어댑터: ${config.id} — ${config.title}`);
 
 const LANE_IDS = Array.isArray(config.apps) ? config.apps.map((a) => a.id) : [];
-const PRELOAD = config.preload_rewrite ?? null;
+const preloadOf = (app) => config.preload_rewrite ?? laneFrom[app?.id]?.config.preload_rewrite ?? null; // 구성이면 그 칸을 가져온 어댑터 것
 
 // ── 출력 경로 ──────────────────────────────────────────────────────────────────
 const HOME = process.env.HOME ?? process.env.USERPROFILE ?? '';
@@ -135,7 +138,7 @@ function resolveLaneDist(app) {
   // 4) config.dist_default[laneId]
   if (config.dist_default?.[laneId]) return path.resolve(expandHome(config.dist_default[laneId]));
   // 5) 어댑터 안의 상대 dist
-  if (app.dist) return path.join(adapterDir, app.dist);
+  if (app.dist) return path.join(laneFrom[laneId].dir, app.dist);
   return null;
 }
 
@@ -221,6 +224,7 @@ function rewriteHtmlBase(htmlPath, base, app) {
   }
 
   // preload 네트워크 재작성 (매니페스트 선언된 때만 — 외부 호스트 → 동일 오리진).
+  const PRELOAD = preloadOf(app);
   const rewrites = Array.isArray(PRELOAD?.hostnames_to_rewrite) ? PRELOAD.hostnames_to_rewrite : [];
   const lsSetters = Array.isArray(PRELOAD?.localStorage_set) ? PRELOAD.localStorage_set : [];
   const lsLines = lsSetters.map((p) =>

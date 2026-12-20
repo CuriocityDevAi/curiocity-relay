@@ -8,6 +8,7 @@ for h in 'm0 m1 m2 m3 r0'.split():
     c=f'status/claims/{f[:-3]}.json'
     if not os.path.exists(c): print(h,f[:-3],'QUEUED'); continue
     d=json.load(open(c))
+    if d['state']=='blocked' and d['at']<os.environ.get('SINCE',''): continue
     if d['state']!='done' or d['at']>os.environ.get('SINCE','2026-12-20T15:26'):
       r=f'{h}/{f[:-3]}-report.md'; print(h,f[:-3],d['state'],d['at'][11:16],'|',open(r).readline().strip()[:260] if os.path.exists(r) else '')
 E
