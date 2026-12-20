@@ -24,11 +24,13 @@ const WIDTHS = [1728, 1440, 1024, 768, 390];
 
 let dir; const bases = {}, stopAll = [];
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
-async function serve(n) {
+// M1-1219-BR: 큰 칸 둘(구성의 layout.big 이 단 big) — 설정 차례가 곧 칸 차례다.
+const BIG = [{ ...APPS[0], big: true }, { ...APPS[1], big: true }, APPS[3], APPS[2], APPS[4]];
+async function serve(n, apps = APPS.slice(0, n)) {
   const appDir = path.join(dir, 'app' + n), port = await freePort();
   fs.mkdirSync(path.join(appDir, 'build'), { recursive: true });
-  fs.writeFileSync(path.join(appDir, 'sim.config.json'), JSON.stringify({ id: 'lanes-' + n, title: `칸 ${n}개`, apps: APPS.slice(0, n), paths: [{ id: 'p1', title: '시험 길' }], intercept: [] }));
-  fs.writeFileSync(path.join(appDir, 'build/action-map.json'), JSON.stringify({ screens: APPS.slice(0, n).map((a) => ({ id: 's-' + a.id, app: a.id, name: a.label + ' 첫 화면', actions: [{ id: 'go', label: '누르기', testids: ['go'] }] })) }));
+  fs.writeFileSync(path.join(appDir, 'sim.config.json'), JSON.stringify({ id: 'lanes-' + n, title: `칸 ${n}개`, apps, paths: [{ id: 'p1', title: '시험 길' }], intercept: [] }));
+  fs.writeFileSync(path.join(appDir, 'build/action-map.json'), JSON.stringify({ screens: apps.map((a) => ({ id: 's-' + a.id, app: a.id, name: a.label + ' 첫 화면', actions: [{ id: 'go', label: '누르기', testids: ['go'] }] })) }));
   const p = spawn(process.execPath, [path.join(CORE, 'build/serve.mjs')], {
     env: { PATH: process.env.PATH, HOME: dir, SIM_APP_DIR: appDir, SIM_OUT: path.join(dir, 'out'), SIM_PORT: String(port), SIM_INBOX: path.join(dir, 'inbox' + n), SIM_STORE_DIR: path.join(dir, 'store' + n), SIM_CHANNEL: 'off' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -49,6 +51,7 @@ test.beforeAll(async () => {
     fs.writeFileSync(path.join(dir, 'out', a.id, 'index.html'), `<!doctype html><meta charset="utf-8"><head><script src="/bridge.js" data-app="${a.id}"></script></head><body style="font:24px sans-serif"><h1>${a.label}</h1><button data-testid="go">누르기</button><input aria-label="칸"><p>하나</p></body>`);
   }
   for (const n of COUNTS) await serve(n);
+  await serve('big', BIG);
 });
 test.afterAll(() => { for (const f of stopAll) f(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -59,10 +62,11 @@ test.afterEach(() => expect(errors).toEqual([]));
 const frame = (page, id) => page.locator(`section.frame[data-app="${id}"]`);
 const shot = (page, name, info) => (process.env.LANE_HOST_SHOT && info.project.name === 'chromium' ? page.screenshot({ path: path.join(process.env.LANE_HOST_SHOT, name + '.png'), fullPage: true }) : null);
 async function open(page, n, w = 1440) {
+  const apps = n === 'big' ? BIG : APPS.slice(0, n);
   await page.setViewportSize({ width: w, height: 1000 });
   await page.goto(bases[n] + '/');
-  await expect(page.locator('section.frame')).toHaveCount(n);
-  for (const a of APPS.slice(0, n).filter((x) => !x.kind)) await expect(page.frameLocator(`#frame-${a.id}`).locator('h1')).toHaveText(a.label);
+  await expect(page.locator('section.frame')).toHaveCount(apps.length);
+  for (const a of apps.filter((x) => !x.kind)) await expect(page.frameLocator(`#frame-${a.id}`).locator('h1')).toHaveText(a.label);
   await page.waitForTimeout(400); // app.js 가 300ms 뒤 한 번 더 맞춘다
 }
 // 눈에 보이는 차례 (윗줄부터 · 왼쪽부터) 와 저마다의 자리.
@@ -104,6 +108,28 @@ test('칸 다섯: 줄지 않고 설정이 정한 크기로 선다 · 창이 넓�
   const wide = (await rows(page)).length;
   await open(page, 5, 1024);
   expect((await rows(page)).length).toBeGreaterThan(wide);
+});
+
+test('큰 칸(설정 big): 맨 앞 · 넓은 창에서는 첫 줄을 둘이 채우고 제 크기보다 크다 · 나머지는 제 크기 · 가로 스크롤 0 · [처음대로] 도 그 크기', async ({ page }, info) => {
+  for (const w of WIDTHS.filter((x) => x >= 1024)) {
+    await open(page, 'big', w);
+    const all = await boxes(page), big = BIG.filter((a) => a.big).map((a) => a.id);
+    const room = await page.evaluate(() => document.querySelector('.frames').clientWidth);
+    const fits = BIG.filter((a) => a.big).reduce((n, a) => n + a.frameDefault.w + 2 + 12, 0) <= room; // 큰 칸들의 제 크기가 한 줄에 들어가는 창
+    expect(all.map((b) => b.id), `창 ${w}`).toEqual(BIG.map((a) => a.id));
+    if (fits) expect((await rows(page))[0], `창 ${w}`).toEqual(big);
+    for (const a of BIG) {
+      const b = all.find((x) => x.id === a.id);
+      if (a.big) expect(b.w, `${a.id} @${w}`)[fits ? 'toBeGreaterThan' : 'toBeGreaterThanOrEqual'](a.frameDefault.w); // 좁은 창: 줄이지 않고 제 크기 · 맨 앞
+      else expect({ w: b.w, h: b.h }, `${a.id} @${w}`).toEqual(a.frameDefault);
+    }
+    expect(await sideways(page), `창 ${w}`).toBeLessThanOrEqual(0);
+    await shot(page, `lanes-big-${w}`, info);
+  }
+  const first = (await boxes(page)).map(({ id, w, h }) => ({ id, w, h }));
+  await grow(page, BIG[0].id, -80);
+  await page.locator('[data-testid-lanes-reset]').click();
+  expect((await boxes(page)).map(({ id, w, h }) => ({ id, w, h }))).toEqual(first);
 });
 
 async function grow(page, id, dx, dy = 0) {
