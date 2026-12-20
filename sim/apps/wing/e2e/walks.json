@@ -122,6 +122,7 @@
         { "lane": "wing-admin", "shot": "admin-zero" },
         { "check": { "role": "radio", "name": "Plaza Senayan" } }, { "see": "pickup-tax", "text": "Rp 0" }, { "check": { "role": "radio", "name": "PIM 3" } }, { "see": "pickup-tax", "text": "Rp 1.800" },
         { "see": { "in": "date-${day:4}", "role": "radio" }, "disabled": true },
+        { "see": "date-${day:4}", "has": "Kuota tanggal ini tidak cukup" },
         { "shot": "closed", "at": "date-${day:4}" },
         { "lane": "wing-admin", "click": { "role": "button", "name": "Edit", "last": true } },
         { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Es Teh" }, "value": "900" },

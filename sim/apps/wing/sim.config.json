@@ -27,7 +27,7 @@
       "label": "매장 관리 화면",
       "externalUrl": "/app/pickup",
       "size": { "w": 1024, "h": 768 },
-      "frameDefault": { "w": 1024, "h": 768 },
+      "frameDefault": { "w": 560, "h": 420 },
       "presets": [{ "name": "노트북", "w": 1024, "h": 768 }]
     }
   ],
