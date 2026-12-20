@@ -6348,20 +6348,6 @@
   ],
   "kyu_todo": [
     {
-      "id": "K-1221-01",
-      "kind": "장치",
-      "place": "laptop",
-      "title": "상담봇 시험용 AI 열쇠 만들기(6-3) — careagent-test 작업 공간으로",
-      "what": "상담봇의 [시험해 보기]에서 실제 AI 를 불러 답 수준을 Kyu 가 직접 보려면 열쇠가 필요하다. 작업 공간 careagent-test 와 한 달 한도 10달러는 끝났다(12-20).",
-      "status": "지금 가능",
-      "how": "① platform.claude.com/settings/keys ② Create key → 'Somewhere else' ③ 작업 공간을 careagent-test 로 ④ 이름 soopsok-careagent-test ⑤ 한 번만 보이는 글자를 Copy 해 비밀번호 관리 앱에 저장 ⑥ 창 닫기. 열쇠 글자는 채팅 · 저장소 어디에도 붙이지 않는다. 맥북에 넣는 법은 화면이 준비되면 오케가 안내.",
-      "kyu_quote": "응 내가 먼저 사용해봐야해. 그래서 1, 2, 3 전부 동의해. 한달 한도 10달러 좋다.",
-      "req_ids": [],
-      "resolves_when": [
-        "manual"
-      ]
-    },
-    {
       "id": "K-1219-02",
       "kind": "실기",
       "place": "laptop",
