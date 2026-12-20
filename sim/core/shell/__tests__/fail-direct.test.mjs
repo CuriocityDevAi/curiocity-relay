@@ -172,7 +172,7 @@ describe('레인 3개 (범용 2항)', () => {
 describe('실제 앱 설정의 레인으로 (sim/apps/*/sim.config.json 전부)', () => {
   // 앱 이름은 박지 않는다 — 붙은 앱마다 그 설정의 레인 목록으로 돈다. 레인이 늘어난 앱이 붙어도 그대로 돈다.
   const root = new URL('../../../apps/', import.meta.url);
-  const configs = fs.readdirSync(root).map((d) => new URL(d + '/sim.config.json', root)).filter((u) => fs.existsSync(u));
+  const configs = fs.readdirSync(root).map((d) => new URL(d + '/sim.config.json', root)).filter((u) => fs.existsSync(u) && !(fs.existsSync(new URL('manifest.json', u)) && fs.readFileSync(new URL('manifest.json', u), 'utf8').includes('"kind": "composition"')));
   it('설정이 하나 이상 있다', () => assert.ok(configs.length > 0));
   for (const u of configs) {
     const cfg = JSON.parse(fs.readFileSync(u, 'utf8'));

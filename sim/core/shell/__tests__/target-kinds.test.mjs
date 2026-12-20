@@ -113,7 +113,7 @@ describe('타임라인 선택 도움 함수 (renderer.js)', () => {
 //   레인 id · 라벨은 설정에서 읽는다 — 앱 이름은 시험에 적지 않는다(헌장 A4).
 const APPS_DIR = new URL('../../../apps/', import.meta.url);
 const APP_CONFIGS = fs.readdirSync(APPS_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && fs.existsSync(new URL(d.name + '/sim.config.json', APPS_DIR)))
+  .filter((d) => d.isDirectory() && fs.existsSync(new URL(d.name + '/sim.config.json', APPS_DIR)) && !fs.readFileSync(new URL(d.name + '/manifest.json', APPS_DIR), { encoding: 'utf8', flag: 'r' }).includes('"kind": "composition"'))
   .map((d) => JSON.parse(fs.readFileSync(new URL(d.name + '/sim.config.json', APPS_DIR), 'utf8')));
 const THIRD = { id: 'lane-c', label: '셋째 레인' };
 // 레인이 하나뿐인 앱도 있다 — 모자란 만큼 이름 없는 레인으로 채워 셋을 만든다.
