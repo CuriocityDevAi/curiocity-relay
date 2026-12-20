@@ -60,6 +60,11 @@ describe('whereOf — 레인별로 묶음', () => {
   it('레인 2개 = "레인A · 첫 화면 + 레인B · 셋째 화면"', () => {
     assert.equal(ctx.whereOf([scr('lane-a', 's-one'), scr('lane-b', 's-three', [2])]), '레인A · 첫 화면 + 레인B · 셋째 화면');
   });
+  it('레인 5개도 고른 차례대로 다 적는다', () => {
+    const lanes = ['a', 'b', 'c', 'd', 'e'].map((x) => ({ id: 'lane-' + x, label: '레인 ' + x }));
+    const five = load(lanes.map((l) => ({ id: 's-' + l.id, app: l.id, name: l.label + ' 화면', actions: [] })), { apps: lanes });
+    assert.equal(five.whereOf(lanes.map((l) => scr(l.id, 's-' + l.id))), lanes.map((l) => `${l.label} · ${l.label} 화면`).join(' + '));
+  });
   it('한 레인 화면 + 액션 = 화면 이름 뒤에 액션 이름', () => {
     assert.equal(ctx.whereOf([act('lane-a', 's-one', 3, 'btn-one')]), '레인A · 첫 화면 · 단추 하나');
     assert.equal(ctx.whereOf([scr('lane-a', 's-two'), act('lane-a', 's-one', 3, 'btn-one')]), '레인A · 둘째 화면, 첫 화면 · 단추 하나');
