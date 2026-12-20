@@ -8,6 +8,20 @@
       "id": "admin-web",
       "label": "상담봇 관리자",
       "externalUrl": "/who",
+      "screen_names": [
+        { "path": "/", "name": "첫 화면" },
+        { "path": "/who", "name": "누가 답하나" },
+        { "path": "/flow", "name": "흐름 그림" },
+        { "path": "/ai", "name": "AI 운영" },
+        { "path": "/cost", "name": "비용" },
+        { "path": "/cost/detail", "name": "비용 · 자세히" },
+        { "path": "/trial", "name": "시험해 보기" },
+        { "path": "/history", "name": "설정 바꾼 기록" },
+        { "path": "/knowledge", "name": "지식" },
+        { "path": "/handed", "name": "사람에게 간 것" },
+        { "path": "/people", "name": "사람 연결 · 개인정보" },
+        { "path": "/beside-chat", "name": "봇이 한 일" }
+      ],
       "size": { "w": 390, "h": 844 },
       "frameDefault": { "w": 390, "h": 760 },
       "presets": [

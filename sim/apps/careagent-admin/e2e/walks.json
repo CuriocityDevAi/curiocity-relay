@@ -35,6 +35,65 @@
         { "go": "/flow" },
         { "see": { "role": "heading", "name": "흐름 그림" } }
       ]
+    },
+    {
+      "id": "all-menus", "title": "앱을 바꾸고 메뉴 9개를 다 열어도 본문이 비지 않고, 시험해 보기는 영업시간 물음에 답한다",
+      "steps": [
+        { "see": { "role": "heading", "name": "누가 답하나" } },
+        { "select": { "role": "combobox", "name": "앱" }, "value": "zuvelo-cookies" },
+        { "click": { "role": "button", "name": "답하는 방식" } },
+        { "click": { "role": "link", "name": "누가 답하나" } },
+        { "see": { "role": "heading", "name": "누가 답하나" } },
+        { "shot": "menu-1" },
+        { "click": { "role": "button", "name": "답하는 방식" } },
+        { "click": { "role": "link", "name": "흐름 그림" } },
+        { "see": { "role": "heading", "name": "흐름 그림" } },
+        { "shot": "menu-2" },
+        { "click": { "role": "button", "name": "봇 운영" } },
+        { "click": { "role": "link", "name": "AI 운영" } },
+        { "see": { "role": "heading", "name": "AI 운영" } },
+        { "shot": "menu-3" },
+        { "click": { "role": "button", "name": "봇 운영" } },
+        { "click": { "role": "link", "name": "비용" } },
+        { "see": { "role": "heading", "name": "한눈에" } },
+        { "shot": "menu-4" },
+        { "click": { "role": "button", "name": "봇 운영" } },
+        { "click": { "role": "link", "name": "시험해 보기" } },
+        { "see": { "role": "heading", "name": "시험해 보기" } },
+        { "shot": "menu-5" },
+        { "click": { "role": "button", "name": "영업시간" } },
+        { "see": { "text": "봇이 답해요" } },
+        { "see": { "text": "Hari Sabtu kami buka jam" } },
+        { "shot": "trial-answer" },
+        { "click": { "role": "button", "name": "봇 운영" } },
+        { "click": { "role": "link", "name": "설정 바꾼 기록" } },
+        { "see": { "role": "heading", "name": "설정 바꾼 기록" } },
+        { "shot": "menu-6" },
+        { "click": { "role": "button", "name": "지식" } },
+        { "click": { "role": "link", "name": "지식" } },
+        { "see": { "role": "heading", "name": "지식" } },
+        { "shot": "menu-7" },
+        { "click": { "role": "button", "name": "사람이 할 일" } },
+        { "click": { "role": "link", "name": "사람에게 간 것" } },
+        { "see": { "role": "heading", "name": "사람에게 간 것" } },
+        { "shot": "menu-8" },
+        { "click": { "role": "button", "name": "사람이 할 일" } },
+        { "click": { "role": "link", "name": "사람 연결 · 개인정보" } },
+        { "see": { "role": "heading", "name": "사람 연결 · 개인정보" } },
+        { "shot": "menu-9" }
+      ]
+    },
+    {
+      "id": "trial-direct", "title": "시험해 보기를 앱까지 적힌 주소로 바로 열어도 답이 나온다",
+      "steps": [
+        { "go": "/trial?app=zuvelo-cookies" },
+        { "see": { "role": "combobox", "name": "앱" }, "value": "zuvelo-cookies" },
+        { "see": { "role": "heading", "name": "시험해 보기" } },
+        { "click": { "role": "button", "name": "영업시간" } },
+        { "see": { "text": "봇이 답해요" } },
+        { "see": { "text": "Hari Sabtu kami buka jam" } },
+        { "shot": "trial-direct" }
+      ]
     }
   ]
 }
