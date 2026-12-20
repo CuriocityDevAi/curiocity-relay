@@ -36,7 +36,7 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { createHttpProxy } from '../observer/http-proxy.mjs';
-import { backendAddress, loadAdapterManifest, routeBackend } from '../replay/adapter-manifest.mjs';
+import { backendAddresses, loadAdapter, mergeParts, routeBackend } from '../replay/adapter-manifest.mjs';
 import { entryOf, errorBrief, maskPaths, shortPath } from '../observer/log-safe.mjs';
 import { createStandin, checkTestDb } from './standin.mjs';
 import { handleRoute } from './routes/index.mjs';
@@ -59,7 +59,7 @@ import {
   setChannelApp as channelSetApp,
 } from '../store/channel.mjs';
 import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
-import { bodyForLog, dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
+import { bodyForLog, dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubStep, typedSecrets, waitsFor } from '../replay/material.mjs';
 
 // 못 켜지거나(포트 겹침 · 깨진 설정) 꺼지는 오류: 종료 코드 1 은 그대로, 로그에는 경로 없이 요약만.
 process.on('uncaughtException', (e) => { console.error(`[serve] 꺼짐 — ${errorBrief(e)}`); process.exit(1); });
@@ -98,7 +98,15 @@ if (!fs.existsSync(configPath)) {
   console.error(`[serve] sim.config.json 없음: ${shortPath(configPath)}`);
   process.exit(1);
 }
-const CONFIG = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+let loaded;
+try { loaded = loadAdapter(APP_DIR, JSON.parse(fs.readFileSync(configPath, 'utf8'))); } catch (e) {
+  if (!e.why) throw e;
+  console.error(`[serve] ${e.why}`);
+  process.exit(1);
+}
+const { config: CONFIG, adapter: ADAPTER, dirs: APP_DIRS, laneFrom: LANE_FROM } = loaded; // 구성이면 묶인 어댑터들을 합친 것 (M3-1219-AV)
+// 앱 폴더(구성이면 묶인 폴더 전부)의 같은 파일을 하나로. 없으면 null.
+const appJson = (rel) => mergeParts(APP_DIRS.map((d) => safeReadJson(path.join(d, rel))));
 const APP_ID = CONFIG.id;
 channelSetApp(APP_ID, CONFIG.channel); // M0-1217-PB U1: 채널 자리 = <종류>/<설정 id>/ (쓰기는 SIM_CHANNEL_LAYOUT=app 일 때만)
 const LANE_IDS = Array.isArray(CONFIG.apps) ? CONFIG.apps.map((a) => a.id) : [];
@@ -123,9 +131,9 @@ function expandTemplate(tpl, vars) {
 const PORT = process.env.SIM_PORT ? parseInt(process.env.SIM_PORT) : 8095;
 const HOST = process.env.SIM_HOST ?? '127.0.0.1';
 // M0-1217-AA (U3): 백엔드 0~N — manifest.json(v3) backends[] · 없으면 sim.config.json forwards · intercept(v2). 이름 · 포트 · 경로는 전부 선언에서.
-const ADAPTER = loadAdapterManifest(APP_DIR, CONFIG);
-const BACKENDS = ADAPTER.backends.map((b) => backendAddress(b, process.env, { HOME }));
-const PRIMARY = BACKENDS[0] ?? null; // 시계 · 재생 재료 · 대역(standin) · 부트스트랩 사이드카가 쓰는 첫 백엔드
+const BACKENDS = backendAddresses(ADAPTER, process.env, { HOME });
+const PRIMARY = BACKENDS.find((b) => b.name === ADAPTER.primary) ?? BACKENDS[0] ?? null; // 시계 · 재생 재료 · 대역(standin) · 부트스트랩 사이드카가 쓰는 첫째 백엔드 (구성은 primary 로 정한다)
+const onPrimary = (b) => b.host === PRIMARY.host && b.port === PRIMARY.port; // 구성에서는 여러 이름이 같은 서버를 가리킬 수 있다
 const PRIMARY_PORT = PRIMARY?.port;
 
 // 부트스트랩 사이드카 (매니페스트 bootstrap 블록) — 선언 없으면 주입 생략.
@@ -216,10 +224,11 @@ const standin = testDb.ok ? createStandin({
   upstream: standinUpstream,
 }) : null;
 const proxy = standin ? proxyOf(PRIMARY, { transform: standin.after }) : rawProxy;
-const proxies = { ...rawProxies, ...(PRIMARY ? { [PRIMARY.name]: proxy } : {}) };
+const proxies = { ...rawProxies, ...(standin ? Object.fromEntries(BACKENDS.filter(onPrimary).map((b) => [b.name, proxyOf(b, { transform: standin.after })])) : {}) };
 console.log(`[serve] 외부 결제 대역: ${standin ? '켜짐 (키 없을 때만 동작)' : '꺼짐'} — ${testDb.why}`);
 console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'} · 선택=${SELECTED_LANES.join(',') || '(없음)'} · 꺼짐=${OFF_LANES.join(',') || '(없음)'}`);
 console.log(`[serve] 매니페스트 ${ADAPTER.contract} · 백엔드 ${BACKENDS.length}개`);
+if (ADAPTER.primary) console.log(`[serve] 구성: 폴더 ${APP_DIRS.length}개 · 첫째 서버 ${ADAPTER.primary}${loaded.unused.length ? ` · 안 쓰는 칸 ${loaded.unused.join(', ')}` : ''}`);
 for (const b of BACKENDS) {
   console.log(`[serve] proxy ${b.name} → http://${b.host}:${b.port} · intercept=${JSON.stringify(b.prefixes)}`);
   if (b.tokenFile) console.log(`[serve] ${b.name} token-file: ${shortPath(b.tokenFile)}${fs.existsSync(b.tokenFile) ? '' : ' (missing — 인증 경로는 401 로 떨어질 수 있음)'}`);
@@ -440,12 +449,17 @@ function safeJoin(baseDir, relPath) {
 
 // M3-1213-C: 걸은 순서는 다시 걸을 수 있게 입력값(금액 · 수량)을 남기고 개인정보만 가린다.
 //   어느 화면이 번호 입력인지는 앱 설정의 private_inputs — 규칙은 core/replay/material.mjs.
-const PRIVATE_RULES = CONFIG.private_inputs ?? null;
+//   구성이면 칸마다 그 칸을 가져온 어댑터의 규칙을 쓴다 — 한 앱에서 남겨도 되는 칸 이름이 다른 앱의 번호 칸을 열어 주지 않게.
+const rulesOf = (step) => (Object.hasOwn(LANE_FROM, step?.app ?? '') ? LANE_FROM[step.app].config.private_inputs : CONFIG.private_inputs) ?? null;
+const secretsOf = (trace) => {
+  const steps = Array.isArray(trace) ? trace : [], all = [...new Set(steps.map(rulesOf))];
+  return [...new Set(all.flatMap((rules) => typedSecrets(steps.filter((s) => rulesOf(s) === rules), rules)))];
+};
 // 가린 칸에 친 숫자가 화면 글 · 흐름 글 · 메모에 또 있으면 거기서도 지운다 (M3-1213-E).
-const scrubTrace = (trace) => hideTyped(scrubSteps(trace, PRIVATE_RULES), typedSecrets(trace, PRIVATE_RULES));
+const scrubTrace = (trace) => hideTyped((Array.isArray(trace) ? trace : []).map((s, i) => scrubStep(s, i + 1, rulesOf(s))), secretsOf(trace));
 function scrubBody(body) {
   if (!body || typeof body !== 'object') return body;
-  const rest = hideTyped(scrubJson({ ...body, trace: undefined }), typedSecrets(body.trace, PRIVATE_RULES));
+  const rest = hideTyped(scrubJson({ ...body, trace: undefined }), secretsOf(body.trace));
   return { ...rest, at: body.at, trace: Array.isArray(body.trace) ? scrubTrace(body.trace) : body.trace };
 }
 
@@ -651,7 +665,7 @@ function latestExpected(id) {
 
 // 금액 칸인지(value_type)는 앱의 후보 목록이 안다 — 대본이 판정과 같은 규칙으로 견주도록 정답 값에 적어 둔다.
 function withValueTypes(expected) {
-  const types = Object.fromEntries((safeReadJson(path.join(APP_DIR, 'expected-candidates.json'))?.candidates ?? []).map((c) => [c.key, c.value_type]));
+  const types = Object.fromEntries((appJson('expected-candidates.json')?.candidates ?? []).map((c) => [c.key, c.value_type]));
   return {
     ...expected,
     steps: (expected.steps ?? []).map((s) => ({ ...s, values: (s.values ?? []).map((v) => (types[v.key] ? { ...v, value_type: types[v.key] } : v)) })),
@@ -823,8 +837,8 @@ async function handleRequest(req, res) {
   if (method === 'GET' && (urlPath === '/sim-config.json' || urlPath === '/sim/config')) {
     const names = {};
     for (const app of (CONFIG.apps ?? [])) {
-      const fp = path.join(APP_DIR, 'names', app.id + '.json');
-      names[app.id] = safeReadJson(fp) ?? {};
+      const rel = path.join('names', app.id + '.json');
+      names[app.id] = safeReadJson(path.join(APP_DIR, rel)) ?? safeReadJson(path.join(LANE_FROM[app.id].dir, rel)) ?? {};
     }
     const pathsRaw = safeReadJson(path.join(APP_DIR, 'model/paths.json')) ?? null;
     // M0-1205-B: path-status.json 로 경로 상태 덮어쓰기 — 새로고침 뒤에도 (성공) 유지.
@@ -858,7 +872,7 @@ async function handleRequest(req, res) {
     }
     // R-β1 · M1-1203-R: 액션 지도 (화면 박스 + 액션 줄) 데이터를 셸에 넘긴다.
     //   생성기 산출물(build/action-map.json) 을 그대로 전달 — 코어는 앱 구조 모름 (A4).
-    const actionMap = safeReadJson(path.join(APP_DIR, 'build/action-map.json')) ?? null;
+    const actionMap = appJson('build/action-map.json');
     const proposalsDir = path.join(APP_DIR, 'proposals');
     const rawProposals = [];
     if (fs.existsSync(proposalsDir)) {
@@ -946,7 +960,7 @@ async function handleRequest(req, res) {
     }
     // M0-1207-P §A: 앱별 정답 값 후보 목록 — expected-candidates.json 있으면 그대로 전달.
     //   A4 — 코어는 앱 모름. 셸이 이 목록을 iframe 에 질의해 값 수집.
-    const expectedCandidates = safeReadJson(path.join(APP_DIR, 'expected-candidates.json')) ?? null;
+    const expectedCandidates = appJson('expected-candidates.json');
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({
       config: CONFIG,
@@ -1097,10 +1111,10 @@ async function handleRequest(req, res) {
     const replay = replayOf(body?.replay, scrubbedTrace);
     try {
       if (!body?.expectedValues || typeof body.expectedValues !== 'object') throw new Error('정답 값이 같이 오지 않음');
-      expected = { ...withValueTypes(scrubExpected(body.expectedValues, typedSecrets(rawTrace, PRIVATE_RULES))), path_id: pathId };
+      expected = { ...withValueTypes(scrubExpected(body.expectedValues, secretsOf(rawTrace))), path_id: pathId };
       if (replay) {
         // 승인할 때 떠 있던 오류 문구 — 다시 걸을 때 여기 없는 오류가 뜨면 빨강이다.
-        expected.alerts = [...new Map((body.replay?.alerts ?? []).map((a) => [a.app + a.text, hideTyped(scrubJson({ app: a.app, text: a.text }), typedSecrets(rawTrace, PRIVATE_RULES))])).values()];
+        expected.alerts = [...new Map((body.replay?.alerts ?? []).map((a) => [a.app + a.text, hideTyped(scrubJson({ app: a.app, text: a.text }), secretsOf(rawTrace))])).values()];
         const paths = Object.fromEntries(rawTrace.map((s, i) => [s?.n ?? i + 1, s?.path]));
         const waits = scrubbedTrace.map((_, i) => waitsFor(scrubbedTrace, i, { paths, after: body.replay?.screens_after, expected }));
         scrubbedTrace.forEach((s, i) => { s.wait_for = waits[i]; });
@@ -1473,7 +1487,7 @@ async function handleRequest(req, res) {
   const target = routeBackend(BACKENDS, urlPath);
   if (target) {
     const body = await readBody(req);
-    const stood = standin && target === PRIMARY ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
+    const stood = standin && onPrimary(target) ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
     if (stood) {
       recordProxy({ method, path: urlPath, query, status: stood.status, standin: true });
       res.writeHead(stood.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
