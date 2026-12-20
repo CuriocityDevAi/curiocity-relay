@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T15:10:19.851Z",
+  "built_at": "2026-12-20T15:13:39.524Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T15:10:19.400Z"
+      "fetched_at": "2026-12-20T15:13:39.149Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T15:10:19.573Z"
+      "fetched_at": "2026-12-20T15:13:39.266Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6418,11 +6418,12 @@
             {
               "id": "pickup-slot",
               "name": "픽업 시간대",
-              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이면 서버가 QR 을 만들지 않는다.",
+              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이거나 레터링(케이크에 넣을 글)이 있으면 서버가 QR 을 만들지 않고, 이미 만든 QR 은 레터링을 적을 때 지운다 (M3-1219-AK).",
               "files": [
                 "apps/commerce-core/src/modules/pickup_slot/**",
                 "apps/commerce-core/src/api/store/pickup/**",
-                "apps/commerce-core/src/workflows/pickup/**"
+                "apps/commerce-core/src/workflows/pickup/**",
+                "apps/commerce-core/src/workflows/hooks/lettering.ts"
               ],
               "status": "planned"
             },
@@ -7144,7 +7145,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T15:10:19.851Z"
+      "fetched_at": "2026-12-20T15:13:39.524Z"
     }
   ],
   "rollup": {
