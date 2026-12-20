@@ -300,11 +300,11 @@ const laneBusy = (on) => document.querySelector('.frames')?.classList.toggle('la
 
 // 머리줄 끌기. 손가락은 화면을 미는 데 쓰므로 단추로 옮긴다.
 function laneDrag(head, box) {
-  let from = null, moving = false, over = null;
-  const mark = (next) => { over?.classList.remove('lane-drop'); over = next; over?.classList.add('lane-drop'); };
+  let from = null, moving = false, spot = null;
+  const mark = (next) => { spot?.classList.remove('lane-drop'); spot = next; spot?.classList.add('lane-drop'); };
   const end = (drop) => {
     if (!from) return;
-    const to = drop && moving ? over?.dataset.app : null;
+    const to = drop && moving ? spot?.dataset.app : null;
     try { head.releasePointerCapture(from.id); } catch (_) {}
     from = null; moving = false;
     mark(null);
