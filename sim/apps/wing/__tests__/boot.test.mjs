@@ -9,6 +9,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const BOOT = fileURLToPath(new URL('../boot.sh', import.meta.url));
+// 진짜 Wing 이 떠 있는 컴퓨터에서도 돌게 기본 포트를 쓰지 않는다.
+const PORTS = ['--port', '48386', '--wing-port', '48387', '--pg-port', '48388', '--front-port', '48385'];
 const listen = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => ok(s)); });
 const born = (pid) => execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).replace(/\s+/g, ' ').trimEnd();
 
@@ -17,7 +19,7 @@ function setup(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const run = path.join(dir, 'run');
   const env = { ...process.env, HOME: dir, SIM_WING_RUN_DIR: run, SIM_WING_FREE_MB: '9000', SIM_WING_MEROS_PORTS: '8093 8094 8095' };
-  const boot = (args, more = {}) => { const r = spawnSync('bash', [BOOT, ...args], { env: { ...env, ...more }, encoding: 'utf8', timeout: 30_000 }); return { code: r.status, out: r.stdout + r.stderr }; };
+  const boot = (args, more = {}) => { const r = spawnSync('bash', [BOOT, ...PORTS, ...args], { env: { ...env, ...more }, encoding: 'utf8', timeout: 30_000 }); return { code: r.status, out: r.stdout + r.stderr }; };
   const leave = (owner, pids = '') => { fs.mkdirSync(run, { recursive: true }); fs.writeFileSync(path.join(run, 'owner'), owner); fs.writeFileSync(path.join(run, 'pids'), pids); };
   return { dir, run, boot, leave };
 }
@@ -58,7 +60,7 @@ test('남이 쓰는 포트면 건드리지 않고 멈춘다', async (t) => {
 
 test('상시 설계심 자리 · 겹친 포트 · 숫자 아닌 포트는 받지 않는다', (t) => {
   const { boot } = setup(t);
-  for (const args of [['--port', '8095'], ['--port', '8387'], ['--port', 'abc'], ['--port', ''], ['--nope']]) {
+  for (const args of [['--port', '8095'], ['--port', '48387'], ['--port', 'abc'], ['--port', ''], ['--nope']]) {
     assert.equal(boot(['--check-only', ...args]).code, 2, args.join(' '));
   }
 });
