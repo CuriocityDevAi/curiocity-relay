@@ -146,7 +146,7 @@ function watchUse(inbox) {
   };
 }
 const touched = () => { try { return Math.floor(fs.statSync(TOUCHED).mtimeMs / 1000); } catch { return 0; } };
-const lastUse = (c) => Math.max(c.since, c.last_use ?? 0, touched());
+const lastUse = (c) => Math.max(c.since, c.up_at ?? 0, c.last_use ?? 0, touched());
 
 // ── 지키는 프로세스: 띄우고 · 떠 있는 동안 지켜보고 · 어떻게 끝나든 다 내린다 ──
 async function keep(id, port, url) {
