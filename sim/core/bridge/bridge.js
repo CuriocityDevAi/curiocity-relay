@@ -318,7 +318,7 @@
       const _H = window.innerHeight || 800;
       const targetW = Math.min(1200, Math.max(240, Number(msg.width) || 480));
       const targetH = Math.round(_H * targetW / _W);
-      var _clone = document.body.cloneNode(true);
+      var _clone = hideSecretsIn(document.body.cloneNode(true));
       _clone.querySelectorAll('img[src]').forEach(function (img) {
         var src = img.getAttribute('src') || '';
         if (src && /^https?:\/\//i.test(src) && !src.startsWith(location.origin)) {
@@ -418,6 +418,24 @@
   // 전화번호 같은 긴 숫자열은 기록에 남기지 않는다.
   const maskLongDigits = (t) => t.replace(/\+?\d(?:[\s-]?\d){6,}/g, '•••');
 
+  // 비밀번호 칸 (M2-1219-AW): 친 글자를 이 창 밖으로 내보내지 않는다 — 길이도 안 남긴다. [보기] 를 누르면 type 이 text 로 바뀌므로 한 번 본 칸을 기억한다.
+  const SECRET = '•••';
+  const secretSeen = new WeakSet();
+  const rememberSecrets = () => document.querySelectorAll('input[type="password"]').forEach((el) => secretSeen.add(el));
+  for (const type of ['pointerdown', 'focusin', 'keydown']) window.addEventListener(type, rememberSecrets, true);
+  const isSecret = (el) => el?.type === 'password' || secretSeen.has(el)
+    || /password|one-time-code/.test(el?.getAttribute?.('autocomplete') ?? '');
+  // 사진용 복제본에서 비밀번호 칸을 비운다 — [보기] 로 글자가 보이는 채 찍힐 수 있다. 원본과 복제본의 입력칸은 순서가 같다.
+  function hideSecretsIn(clone) {
+    const copies = clone.querySelectorAll('input');
+    document.body.querySelectorAll('input').forEach((el, i) => {
+      if (!isSecret(el) || !copies[i]) return;
+      copies[i].value = el.value ? SECRET : '';
+      copies[i].setAttribute('value', copies[i].value);
+    });
+    return clone;
+  }
+
   // 사람이 읽는 이름 — aria-label → 첫 글자 줄 → placeholder. 입력값은 쓰지 않는다.
   function getLabel(el) {
     const raw = el.getAttribute('aria-label')
@@ -498,7 +516,7 @@
     const targetH = Math.round((window.innerHeight || viewW) * targetW / viewW);
     const _W = window.innerWidth || viewW;
     const _H = window.innerHeight || viewH;
-    const _clone = document.body.cloneNode(true);
+    const _clone = hideSecretsIn(document.body.cloneNode(true));
     _clone.querySelectorAll('img[src]').forEach(function (img) {
       var src = img.getAttribute('src') || '';
       if (src && /^https?:\/\//i.test(src) && !src.startsWith(location.origin)) {
@@ -551,7 +569,7 @@
 
   document.addEventListener('input', (ev) => {
     if (ev._simReplay) return;
-    recordUi('input', ev.target, { value: ev.target.value });
+    recordUi('input', ev.target, { value: isSecret(ev.target) ? SECRET : ev.target.value });
   }, true);
 
   document.addEventListener('keydown', (ev) => {

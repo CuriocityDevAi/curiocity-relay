@@ -21,10 +21,11 @@ const fnSource = (name) => {
   return m[0];
 };
 const { resolveScreen, screenNameOf } = new Function(
-  ["shortenScreenPath", "_pathBase", "_pathMatches", "_resolveScreenObj", "timelineScreenName"]
+  "state",
+  ["shortenScreenPath", "_pathBase", "_pathMatches", "_resolveScreenObj", "screenNameByPath", "timelineScreenName"]
     .map(fnSource).join("\n") +
     "\nreturn { resolveScreen: _resolveScreenObj, screenNameOf: timelineScreenName };",
-)();
+)({ config: { apps: [] } });
 
 // 이름을 못 찾으면 null (안내 문구가 아니라 판별 결과)
 function screenName(step) {

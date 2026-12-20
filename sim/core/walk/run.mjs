@@ -2,6 +2,7 @@
 // sim/core/walk/run.mjs — M3-1219-AH: 떠 있는 설계심을 시나리오 파일대로 걷는다. 앱을 모른다 — 무엇을 누르고 무엇이 보여야 하는지는 전부 시나리오에 있다.
 //
 //   node sim/core/walk/run.mjs <어댑터 폴더> --url http://127.0.0.1:<포트>/ [--only id,id] [--out 폴더]
+//   … --browser webkit   Safari 엔진으로, 사람이 여는 것처럼 https 주소 하나로 걷는다 (./https-door.mjs)
 //   node sim/core/walk/run.mjs <어댑터 폴더> --url … --look     누르지 않고 모든 칸이 뜨는지만 보고 사진을 남긴다 (시나리오가 없는 앱도 된다)
 //
 // 종료 코드: 0 전부 초록 · 1 빨강이 있음 · 2 인자나 시나리오가 틀림. 사진과 result.json 은 --out (기본 ~/.hub-runner/sim-walk/<앱>/<시각>).
@@ -25,6 +26,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { expand, pick } from '../replay/adapter-manifest.mjs';
+import { openDoor } from './https-door.mjs';
 
 const VERBS = { go: [], click: [], check: [], fill: ['value', 'from'], select: ['value'], see: ['text', 'has', 'value', 'checked', 'disabled', 'count'], none: [], shot: ['at'], use: [] };
 const PLACE = ['testid', 'role', 'name', 'placeholder', 'text', 'in', 'first', 'last'];
@@ -160,12 +162,24 @@ async function act(step, { page, expect, shoot, secret }) {
   }
 }
 
+/** 새 브라우저 자리와 빈 화면. WebKit 은 첫 빈 화면에 가끔 영영 답하지 않는다(주소를 열기 전) — 그때만 새로 연다. */
+async function openPage(browser, options) {
+  for (let left = 3; left > 0; left--) {
+    const context = await browser.newContext(options);
+    let timer;
+    const page = await Promise.race([context.newPage(), new Promise((r) => { timer = setTimeout(r, 10_000, null); })]).finally(() => clearTimeout(timer));
+    if (page) return { context, page };
+    context.close().catch(() => {});
+  }
+  throw new Error('브라우저가 빈 화면을 세 번 다 열지 못함');
+}
+
 async function walkOne(walk, { browser, expect, config, url, out, values }) {
   // 모든 칸이 줄어들지 않고 한 화면에 들어갈 만큼 넓게
   const width = config.apps.reduce((w, a) => w + (a.frameDefault?.w ?? a.size.w) + 60, 700), height = Math.max(...config.apps.map((a) => a.frameDefault?.h ?? a.size.h)) + 400;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 4, extraHTTPHeaders: { 'x-forwarded-proto': 'https' } }); // 칸은 줄여서 보이므로 촘촘하게 찍는다 · 사람은 늘 https 문으로 여니 그 문이 붙이는 표시를 같이 보낸다(로그인 쿠키가 이것을 본다)
+  const { context, page } = await openPage(browser, { viewport: { width, height }, deviceScaleFactor: 4, ignoreHTTPSErrors: url.startsWith('https:'), extraHTTPHeaders: { 'x-forwarded-proto': 'https' } }); // 칸은 줄여서 보이므로 촘촘하게 찍는다 · 사람은 늘 https 문으로 여니 그 문이 붙이는 표시를 같이 보낸다(로그인 쿠키가 이것을 본다)
   // 칸 안의 화면은 설계심 주소와 설정에 적힌 자기 주소에만 말한다. 다른 컴퓨터에서 열면 이 컴퓨터의 다른 포트도 닿지 않는다.
-  const page = await context.newPage(), home = new Set([url, ...config.apps.map((a) => a.externalUrl ?? '')].map((u) => new URL(u, url).host)), outside = new Set(), shots = [], t0 = Date.now();
+  const home = new Set([url, ...config.apps.map((a) => a.externalUrl ?? '')].map((u) => new URL(u, url).host)), outside = new Set(), shots = [], t0 = Date.now();
   page.on('request', (r) => {
     const u = new URL(r.url());
     let shell = false; try { shell = r.frame() === page.mainFrame(); } catch { /* 첫 화면이 뜨기 전 · 서비스 워커 */ }
@@ -181,6 +195,7 @@ async function walkOne(walk, { browser, expect, config, url, out, values }) {
     await settled();
     if (walk.look) { await still(page); await settled(); await save('all'); }
     for (const step of walk.steps) { await act(step, { page, expect, shoot, secret }); done += 1; }
+    if (used.length && await page.evaluate((vs) => { const kept = JSON.stringify(window.__shell_state__) + JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.documentElement.outerHTML; return vs.some((v) => kept.includes(v)); }, used)) throw new Error('시작 기록의 값(비밀번호)이 설계심 기록에 남음');
     if (outside.size) throw new Error(`칸에서 바깥으로 나간 요청: ${[...outside].join(' · ')}`);
   } catch (e) {
     const plain = used.reduce((m, v) => m.replaceAll(v, '•••'), e.message).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).join(' / ');
@@ -191,16 +206,18 @@ async function walkOne(walk, { browser, expect, config, url, out, values }) {
   return { id: walk.id, title: walk.title, color: why ? 'red' : 'green', steps: walk.steps.length, done, why, shots, outside: [...outside], ms: Date.now() - t0 };
 }
 
+const BROWSERS = ['chromium', 'webkit'];
 export function parseArgs(argv) {
   const [dir, ...rest] = argv, o = { dir };
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--look') { o.look = true; continue; }
-    const key = { '--url': 'url', '--only': 'only', '--out': 'out' }[rest[i]], value = rest[++i];
+    const key = { '--url': 'url', '--only': 'only', '--out': 'out', '--browser': 'browser' }[rest[i]], value = rest[++i];
     if (!key || !value) throw new Wrong(`모르는 인자: ${rest[i - 1]}`);
     o[key] = value;
   }
-  if (!dir || dir.startsWith('--') || !o.url) throw new Wrong('사용법: run.mjs <어댑터 폴더> --url <설계심 주소> [--only id,id] [--out 폴더] [--look]');
+  if (!dir || dir.startsWith('--') || !o.url) throw new Wrong('사용법: run.mjs <어댑터 폴더> --url <설계심 주소> [--only id,id] [--out 폴더] [--browser webkit] [--look]');
   if (!['127.0.0.1', 'localhost'].includes(new URL(o.url).hostname)) throw new Wrong('이 컴퓨터에 띄운 설계심만 걷는다 (127.0.0.1 · localhost)');
+  if (!BROWSERS.includes(o.browser ??= BROWSERS[0])) throw new Wrong(`모르는 브라우저: ${o.browser} (${BROWSERS.join(' · ')})`);
   return o;
 }
 
@@ -218,16 +235,16 @@ async function main(argv) {
   const out = path.resolve(o.out ?? path.join(os.homedir(), '.hub-runner/sim-walk', config.id, new Date().toISOString().replace(/[:.]/g, '-')));
   fs.mkdirSync(out, { recursive: true });
   const { findModules } = await import('../replay/stack.mjs');
-  const { chromium, expect } = createRequire(path.join(findModules({ build_sources: {}, ...config, ...sourcesOf(dir) }), 'x.js'))('@playwright/test');
-  const browser = await chromium.launch(), rows = [];
+  const { [o.browser]: engine, expect } = createRequire(path.join(findModules({ build_sources: {}, ...config, ...sourcesOf(dir) }), 'x.js'))('@playwright/test');
+  const browser = await engine.launch(), rows = [], door = o.browser === 'webkit' ? await openDoor(o.url) : null;
   try {
     for (const w of walks) {
-      const r = await walkOne(w, { browser, expect, config, url: o.url, out, values });
+      const r = await walkOne(w, { browser, expect, config, url: door?.url ?? o.url, out, values });
       rows.push(r);
       console.log(`${r.color === 'green' ? '초록' : '빨강'} · ${r.id} · ${r.title} · 단계 ${r.done}/${r.steps} · 사진 ${r.shots.length}장 · ${(r.ms / 1000).toFixed(0)}초${r.why ? `\n  ${r.why}` : ''}`);
     }
-  } finally { await browser.close(); }
-  fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ app: config.id, at: new Date().toISOString(), rows }, null, 2));
+  } finally { await browser.close(); door?.close(); }
+  fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ app: config.id, browser: o.browser, at: new Date().toISOString(), rows }, null, 2));
   const green = rows.filter((r) => r.color === 'green').length;
   console.log(`걷기 ${green}/${rows.length} · 사진 ${rows.reduce((n, r) => n + r.shots.length, 0)}장 · ${out}`);
   return green === rows.length ? 0 : 1;

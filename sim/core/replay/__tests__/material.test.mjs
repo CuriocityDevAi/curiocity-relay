@@ -55,6 +55,13 @@ test('글 속의 번호만 가리고 금액 · 시각 · 지문은 건드리지 
   assert.deepEqual(scrubJson({ phone_partial: '0812', a: [{ text: 'call 081255500001' }], amount: 32000 }), { phone_partial: '••••', a: [{ text: 'call ••••••••••••' }], amount: 32000 });
 });
 
+test('비밀번호는 글자까지 다 가린다 · 다리가 가려 보낸 칸은 이름이 무엇이든 비밀번호 칸이다', () => {
+  assert.deepEqual(scrubJson({ reqBody: { email: 'a@b.c', password: 'abcd-ef2h' }, client_secret: 'xyz' }), { reqBody: { email: '•••', password: '•••' }, client_secret: '•••' });
+  const [s] = scrubSteps([{ n: 1, app: 'a', kind: 'input', selector: 'form > input', label: 'Kata sandi', value: '•••' }]);
+  assert.equal(s.private, 'pin');
+  assert.equal(s.value, '•••');
+});
+
 test('정답지: 경로 지문에서 누른 숫자를 지우고 · 보이기만 하면 되는 칸의 글자는 남기지 않는다', () => {
   const e = scrubExpected({ walk: 'b:key-1>b:key-2>a:go', steps: [{ n: 1, values: [{ assert_type: 'visible', expected: '긴 글 전체' }, { assert_type: 'exact', expected: 'Rp 1' }] }] });
   assert.equal(e.walk, 'b:key-•>b:key-•>a:go');

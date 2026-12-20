@@ -1397,10 +1397,19 @@ function screenNameAfterStep(screens, step, evidence) {
   const path = step && evidence.screens?.[step.n]?.[step.app];
   if (!path || path === step.path) return null;
   const byPath = _resolveScreenObj(screens, { app: step.app, screen: path });
-  if (!byPath) return null; // 지도에 없는 주소(상품 상세 등)로는 이름을 지어내지 않는다
+  if (!byPath) return screenNameByPath(step.app, path); // 지도에도 설정에도 없는 주소로는 이름을 지어내지 않는다
   const goesTo = findActionForStep(screens, step)?.action.goes_to;
   const s = screens.find((x) => x.id === goesTo) ?? byPath;
   return s.name || s.id;
+}
+
+// 설정 apps[].screen_names [{ path, name }] 의 이름 — 지도가 없거나 지도에 없는 주소용 (M2-1219-AW). 없으면 null.
+//   주소 그대로일 때만 맞고, 끝이 '/*' 면 그 아래 전부. 여럿이면 가장 긴 것 — 모르는 화면에 윗 주소의 이름을 붙이지 않는다.
+function screenNameByPath(appId, screen) {
+  const path = String(screen ?? '').split(/[?#]/)[0].replace(/(.)\/$/, '$1');
+  const rules = state.config?.apps?.find((a) => a.id === appId)?.screen_names ?? [];
+  return rules.filter((r) => path === r.path || (r.path.endsWith('/*') && _pathMatches(r.path, path)))
+    .sort((a, b) => _pathBase(b.path).length - _pathBase(a.path).length)[0]?.name ?? null;
 }
 
 // 화면 id → YAML name 조회.
@@ -1410,6 +1419,8 @@ function timelineScreenName(screens, step) {
   const s = _resolveScreenObj(screens, step);
   if (s) return s.name || s.id;
   if (!step.screen) return null;
+  const named = screenNameByPath(step.app, step.screen);
+  if (named) return named;
   if (step.screen.startsWith('/')) return '알 수 없는 화면 (' + step.screen + ')';
   return '이름 없는 화면 (' + shortenScreenPath(step.screen) + ')';
 }
@@ -2176,7 +2187,7 @@ function renderBubbleCardSection(displayBubs) {
     const screens = Array.isArray(state.actionMap?.screens) ? state.actionMap.screens : [];
     const step = walkRecord().steps.find((s) => s.n === b.step);
     // 말풍선의 화면 = 짚은 화면. 마지막으로 누른 단계의 화면은 이미 지나간 화면일 수 있다.
-    const screenName = screens.find((s) => s.id === b.screen_id)?.name ?? (step ? (screens.find((s) => s.id === step.screen && s.app === step.app)?.name ?? step.screen ?? '—') : '—');
+    const screenName = screens.find((s) => s.id === b.screen_id)?.name ?? (step ? (screens.find((s) => s.id === step.screen && s.app === step.app)?.name ?? screenNameByPath(step.app, step.screen) ?? step.screen ?? '—') : '—');
     const stepN = b.step ?? '—';
     const targetNames = (b.targets || []).map(targetLabel).filter(Boolean).join(', ');
 

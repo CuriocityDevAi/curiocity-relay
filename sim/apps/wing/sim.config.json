@@ -7,6 +7,20 @@
       "id": "wing-shop",
       "label": "손님 주문 화면",
       "externalUrl": "/id",
+      "screen_names": [
+        { "path": "/id", "name": "첫 화면" },
+        { "path": "/id/store", "name": "상품 목록" },
+        { "path": "/id/products/*", "name": "상품" },
+        { "path": "/id/categories/*", "name": "상품 종류" },
+        { "path": "/id/collections/*", "name": "상품 모음" },
+        { "path": "/id/cart", "name": "장바구니" },
+        { "path": "/id/cart/resume", "name": "장바구니 이어 담기" },
+        { "path": "/id/checkout", "name": "주문 정보 · QR 결제" },
+        { "path": "/id/checkout/done", "name": "결제 완료" },
+        { "path": "/id/order/*", "name": "주문 내역" },
+        { "path": "/id/account", "name": "내 계정" },
+        { "path": "/id/account/*", "name": "내 계정" }
+      ],
       "size": { "w": 390, "h": 844 },
       "frameDefault": { "w": 390, "h": 760 },
       "presets": [
@@ -18,6 +32,10 @@
       "id": "wing-bank",
       "label": "가짜 은행 앱",
       "externalUrl": "/sim-pay",
+      "screen_names": [
+        { "path": "/sim-pay", "name": "가짜 은행" },
+        { "path": "/sim-pay/*", "name": "가짜 은행" }
+      ],
       "size": { "w": 390, "h": 400 },
       "frameDefault": { "w": 390, "h": 400 },
       "presets": [{ "name": "모바일", "w": 390, "h": 400 }]
@@ -26,6 +44,16 @@
       "id": "wing-admin",
       "label": "매장 관리 화면",
       "externalUrl": "/app/pickup",
+      "screen_names": [
+        { "path": "/app", "name": "관리 화면 첫 화면" },
+        { "path": "/app/login", "name": "관리 화면 로그인" },
+        { "path": "/app/pickup", "name": "픽업 설정" },
+        { "path": "/app/orders", "name": "관리 화면 주문 목록" },
+        { "path": "/app/orders/*", "name": "관리 화면 주문" },
+        { "path": "/app/products", "name": "관리 화면 상품 목록" },
+        { "path": "/app/products/*", "name": "관리 화면 상품" },
+        { "path": "/app/*", "name": "관리 화면" }
+      ],
       "size": { "w": 1024, "h": 768 },
       "frameDefault": { "w": 560, "h": 420 },
       "presets": [{ "name": "노트북", "w": 1024, "h": 768 }]

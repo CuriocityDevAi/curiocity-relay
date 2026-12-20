@@ -410,10 +410,7 @@ window.addEventListener('message', (ev) => {
     if (tag === 'step' && Number(run) === state.runId) onStepSample(Number(n), msg);
   }
   else if (msg.type === 'sim:idle') { /* could use for replay */ }
-  else if (msg.type === 'sim:ready' && msg.app && state.laneStatus[msg.app]) {
-    // bridge 가 iframe 안에서 초기화 완료 → status 해제.
-    state.laneStatus[msg.app] = null; render();
-  }
+  else if (msg.type === 'sim:ready' && msg.app) bridgedLanes.add(msg.app); // 안을 못 보는 칸(다른 주소)은 이것으로 떴는지 안다
 });
 
 // sim:clear-sel 를 대상 app iframe 에 보내 bridge 선택 오버레이를 제거한다.
@@ -2468,33 +2465,29 @@ function installResizeHandle(appId, handle, section) {
   });
 }
 
-// 각 레인이 bridge 초기화 전에 비어 있으면 안내 문구를 띄운다. 어떤 키·어떤 사유인지는
-// 매니페스트 선언 (lane_watch 가 있으면 그것 참조) 이지만, 지금은 "렌더 안 됨" 수준으로만.
+// 6초가 지나도 안 뜬 칸에 안내 막을 덮는다. 늦게 뜨는 화면도 있으므로 뜰 때까지 계속 보고, 뜨면 막을 걷는다 (M2-1219-AW).
+const LANE_WAIT_MS = 6000;
 let laneStatusTimer = null;
 function armLaneStatusWatcher() {
-  if (laneStatusTimer) clearTimeout(laneStatusTimer);
-  laneStatusTimer = setTimeout(() => {
-    for (const appId of state.appIds) {
+  clearTimeout(laneStatusTimer);
+  const waiting = new Set(state.appIds.filter((id) => frameRefs[id]?.iframe));
+  const look = () => {
+    let changed = false;
+    for (const appId of waiting) {
+      let why = null;
       try {
-        const ref = frameRefs[appId];
-        if (!ref?.iframe) continue;
-        const doc = ref.iframe.contentDocument;
-        const bodyEl = doc && doc.body;
-        const count = bodyEl ? bodyEl.querySelectorAll('*').length : 0;
-        if (count < 5) {
-          const label = laneLabel(appId);
-          const reason = !doc
-            ? label + ' 연결 대기 — iframe 로드 안 됨'
-            : label + ' 연결 대기 — 렌더 안 됨 (요소 ' + count + '개)';
-          state.laneStatus[appId] = reason;
-          render();
-        }
-      } catch (e) {
-        state.laneStatus[appId] = laneLabel(appId) + ' 연결 대기 — ' + (e.message || String(e));
-        render();
-      }
+        const doc = frameRefs[appId].iframe.contentDocument;
+        const up = doc ? laneUp(doc, state.config.apps.find((a) => a.id === appId)?.ready_when) : bridgedLanes.has(appId);
+        if (!up) why = doc ? '렌더 안 됨 (요소 ' + (doc.body?.querySelectorAll('*').length ?? 0) + '개)' : 'iframe 로드 안 됨';
+      } catch (e) { why = e.message || String(e); }
+      if (!why) waiting.delete(appId);
+      const text = why && laneLabel(appId) + ' 연결 대기 — ' + why;
+      if ((state.laneStatus[appId] ?? null) !== text) { state.laneStatus[appId] = text; changed = true; }
     }
-  }, 6000);
+    if (changed) render();
+    if (waiting.size) laneStatusTimer = setTimeout(look, 1000);
+  };
+  laneStatusTimer = setTimeout(look, LANE_WAIT_MS);
 }
 
 // ─────────────────────────── 시작 ─────────────────────────────────────────
