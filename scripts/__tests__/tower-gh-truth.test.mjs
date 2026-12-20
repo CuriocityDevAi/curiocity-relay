@@ -127,9 +127,14 @@ describe('M1-1211-I REQ2 · iMac CI = main ci-box heartbeat · MBP 꺼짐 정상
   });
 
   it('buildMachineState: MBP 러너가 목록에 아예 없어도 꺼짐(정상) · iMac 없으면 OFF 유지', () => {
-    const ms = buildMachineState({ ci_runners: [{ name: 'mac-heavy', status: 'online' }] }, null);
+    const ms = buildMachineState({ ci_runners: [{ name: 'some-box', status: 'online' }] }, null);
     assert.equal(ms.get('storeport-heavy').mbp.status, 'off_expected');
     assert.equal(ms.get('storeport-heavy').imac.status, 'offline');
+  });
+
+  it('buildMachineState: 종류 이름(mac-heavy)뿐이면 어느 기계인지 모름 → MBP 도 ? (R0-1219-BY · 켜진 맥북을 꺼짐이라 하던 것)', () => {
+    const ms = buildMachineState({ ci_runners: [{ name: 'mac-heavy', status: 'online' }] }, null);
+    for (const k of ['mbp', 'imac']) assert.deepEqual(ms.get('storeport-heavy')[k], { status: 'offline', job: null, partial: true });
   });
 
   it('buildMachineState: iMac 쉼 · MBP 꺼짐(정상)', () => {

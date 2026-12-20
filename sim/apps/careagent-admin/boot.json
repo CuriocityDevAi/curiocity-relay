@@ -1,15 +1,26 @@
 {
-  "$comment": "상담봇 관리자 화면을 굽고 띄우는 순서 (칸 설명 = sim/core/boot/run.mjs 머리). 서버 · DB 없이 지어낸 자료로 뜨는 정적 화면이다. 커밋은 main 을 쓰고, 화면이 아직 main 에 없으면 가지를 쓴다 — 머지되면 저절로 main. 다른 커밋은 SIM_BOOT_REF.",
-  "need_mb": 1200,
-  "ports": { "pages": 8376 },
+  "$comment": "상담봇 관리자 서버와 화면을 굽고 띄우는 순서 (칸 설명 = sim/core/boot/run.mjs 머리). 서버는 임시 DB 를 스스로 만들고 끄면 지운다. 커밋은 main 을 쓰고, 화면이 아직 main 에 없으면 가지를 쓴다. 다른 커밋은 SIM_BOOT_REF. 쓰는 커밋에 서버 파일이 없으면 화면만 뜬다(예시 6개에만 답함) — 머지되면 저절로 서버까지.",
+  "need_mb": 1500,
+  "ports": { "pages": 8376, "api": 8374 },
   "source": { "repo": "~/projects/storeport", "ref": ["origin/main", "origin/M3-1219-Y"], "needs": "apps/careagent-admin/package.json" },
-  "vars": { "admin": "${src}/apps/careagent-admin", "vite": "${admin}/node_modules/vite/bin/vite.js" },
+  "vars": {
+    "admin": "${src}/apps/careagent-admin", "vite": "${admin}/node_modules/vite/bin/vite.js",
+    "brain": "${src}/apps/careagent-brain", "server": "${brain}/src/serve-admin.ts",
+    "with_server": "if [ -f '${server}' ]; then export ADMIN_API_PORT=${port.api}; fi; exec \"$@\"",
+    "server_or_empty": "if [ -f '${server}' ]; then exec \"$@\"; fi; echo '이 커밋에는 서버가 없어 자리만 지킨다'; exec node -e 'require(\"http\").createServer((q, s) => { s.writeHead(401); s.end(); }).listen(${port.api}, \"127.0.0.1\")'"
+  },
   "steps": [
-    { "name": "install", "once": true, "cwd": "${src}", "env": { "HUSKY": "0" }, "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "@storeport/careagent-admin..."] },
-    { "name": "build", "once": true, "cwd": "${admin}", "env": { "NODE_ENV": "production" }, "run": ["node", "${vite}", "build"] },
+    { "name": "install", "once": true, "cwd": "${src}", "env": { "HUSKY": "0" }, "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "@storeport/careagent-admin...", "--filter", "@storeport/careagent-brain..."] },
+    {
+      "$comment": "AI 열쇠는 값이 아니라 파일의 자리만 넘긴다(ds care key 가 두는 곳). 서버가 켤 때 한 번 읽으므로 열쇠를 바꾸면 껐다 켠다. 파일이 없으면 열쇠 없이 뜨고, 권한이 600 이 아니면 까닭을 말하고 멈춘다. 로그인 표가 없는 부름에 401 을 주면 다 뜬 것이다.",
+      "name": "server", "cwd": "${brain}", "env": { "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "${port.api}", "CAREAGENT_AI_KEY_FILE": "${HOME}/.config/curiocity/app-keys/${app}" },
+      "serve": ["sh", "-c", "${server_or_empty}", "sh", "node", "node_modules/vite-node/vite-node.mjs", "src/serve-admin.ts"],
+      "ready": { "url": "http://127.0.0.1:${port.api}/admin-api/me", "status": 401, "timeout_sec": 60 }
+    },
+    { "name": "build", "once": true, "cwd": "${admin}", "env": { "NODE_ENV": "production" }, "run": ["sh", "-c", "${with_server}", "sh", "node", "${vite}", "build"] },
     {
       "name": "pages", "cwd": "${admin}",
-      "serve": ["node", "${vite}", "preview", "--host", "127.0.0.1", "--port", "${port.pages}", "--strictPort"],
+      "serve": ["sh", "-c", "${with_server}", "sh", "node", "${vite}", "preview", "--host", "127.0.0.1", "--port", "${port.pages}", "--strictPort"],
       "ready": { "url": "http://127.0.0.1:${port.pages}/who", "timeout_sec": 30 }
     }
   ]

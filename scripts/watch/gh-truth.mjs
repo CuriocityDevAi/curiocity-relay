@@ -26,6 +26,7 @@ import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { homedir, hostname as osHostname } from 'node:os';
 import { join } from 'node:path';
+import { classifyMachine } from './ci-runners.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -108,13 +109,6 @@ export function judgeImacCi({ imacJson, fetch, nowMs, thresholdMin = IMAC_HB_STA
   return { state: 'online', hbAgeMin, listeners, tsMs };
 }
 
-function machineOf(name) {
-  const n = String(name || '');
-  if (/^ci-box-.*-imac$/i.test(n)) return 'imac';
-  if (/^(curiocity-mac-|Youngkyus-MacBook)/i.test(n)) return 'mbp';
-  return 'other';
-}
-
 /**
  * ci_runners 상태를 1차 출처로 덮어쓴다.
  *   - iMac 러너: imac.json 판정이 online → 'online' · stale → 'offline' · unknown → 원래 값 유지
@@ -137,7 +131,7 @@ export function applyMachineTruth(ciRunners, imacJudge) {
     for (const n of IMAC_RUNNER_NAMES) if (!have.has(n)) extra.push({ name: n, status: 'online', busy: false, _from: 'imac-heartbeat' });
   }
   return [...ciRunners, ...extra].map(r => {
-    const kind = machineOf(r?.name);
+    const kind = classifyMachine(r?.name);
     if (kind === 'imac') {
       if (imacJudge?.state === 'online') return { ...r, status: 'online' };
       if (imacJudge?.state === 'stale') return { ...r, status: 'offline', busy: false };

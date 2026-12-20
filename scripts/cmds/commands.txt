@@ -22,6 +22,9 @@ ds status  | mbp air telegram      | 설계심이 켜져 있는지 보기
 ds app on       | mbp air             | 다른 앱의 설계심 켜기: app 자리에 앱 이름 (이름들은 ds app status)
 ds app off      | mbp air             | 다른 앱의 설계심 끄기 (안 쓰면 1시간 뒤 저절로)
 ds app status   | mbp air             | 다른 앱의 설계심이 켜져 있는지 · 켤 수 있는 앱 보기
+ds app key        | mbp air           | 앱의 AI 열쇠 넣기: app 자리에 앱 이름 (치는 글자는 안 보임 · Air 에만 저장)
+ds app key off    | mbp air           | 앱의 AI 열쇠 지우기
+ds app key status | mbp air           | 앱의 AI 열쇠가 있는지 없는지만 보기
 ds watch on     | air                   | 설계심 말풍선 감시 장치 켜기 (2분마다 말풍선을 일감으로)
 ds watch off    | air                   | 설계심 말풍선 감시 장치 끄기 (재부팅 뒤에도 꺼진 채)
 ds watch status | air                   | 설계심 말풍선 감시 장치가 켜져 있는지 보기

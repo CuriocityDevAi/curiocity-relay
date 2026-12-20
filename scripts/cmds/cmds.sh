@@ -84,6 +84,14 @@ ds_app() { # 동작 "<앱> [문 번호]"
 do_ds_app_on() { ds_app on "${1:-}"; }
 do_ds_app_off() { ds_app off "${1:-}"; }
 do_ds_app_status() { ds_app status "${1:-}"; }
+# 앱의 열쇠 (M1-1219-BC) — 치는 곳은 어디든, 묻고 저장하는 곳은 Air. 열쇠는 인자로 받지 않는다(셸 기록 · 프로세스 목록에 남는다).
+ds_key() { # 동작 앱
+  [[ -n "$2" ]] || { echo "앱 이름을 적어 주세요. 이름들은 ds app status 에 나와요."; return 2; }
+  on_air "PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/cmds/app-key.mjs $1 $2" "${3:-}"
+}
+do_ds_app_key() { ds_key set "${1:-}" -t; }
+do_ds_app_key_off() { ds_key off "${1:-}"; }
+do_ds_app_key_status() { ds_key status "${1:-}"; }
 # 설계심 채널 감시 장치 (M2-1217-K) — 감시 장치는 Air 의 ~/.peer-watch-relay 사본에서 돈다 · 없으면 한 줄 안내 + 종료 1
 ds_watch() {
   local f="$HOME/.peer-watch-relay/scripts/ds.sh"
@@ -115,6 +123,12 @@ run() { # "<대상> [동작]" | "hub live <허브>" | "ds <앱> <동작>"
   # ds <앱> on|off|status [문 번호] — 목록에 그대로 있는 이름(ds watch on …)이 먼저
   if [[ "$name" =~ ^ds\ ([a-z0-9][a-z0-9-]*)\ (on|off|status)(\ [0-9]{2,5})?$ ]] && ! find_row unknown "$name"; then
     arg="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"; name="ds app ${BASH_REMATCH[2]}"
+  elif [[ "$name" =~ ^ds\ ([a-z0-9][a-z0-9-]*)\ (key|key\ off|key\ status)$ ]] && ! find_row unknown "$name"; then
+    arg="${BASH_REMATCH[1]}"; name="ds app ${BASH_REMATCH[2]}"
+  elif [[ "$name" == "ds "*" key "* ]] && ! find_row unknown "$name"; then   # 열쇠를 명령에 붙여 적었을 수 있다 — 되읊지 않는다
+    echo "열쇠는 명령에 적지 않아요. ds <앱> key 까지만 치면 물어봐요 (지우기 key off · 확인 key status)."
+    echo "방금 열쇠를 적었다면 셸 기록에 남았어요. 그 열쇠는 버리고 새로 만드세요."
+    return 2
   fi
   if find_row "$PLACE" "$name"; then
     [[ "${CMDS_DRY:-}" == 1 ]] && { echo "RUN ${name// /_}${arg:+ $arg} @$PLACE"; return 0; }

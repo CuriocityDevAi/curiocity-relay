@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T17:37:52.217Z",
+  "built_at": "2026-12-20T20:25:35.781Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T17:37:51.798Z"
+      "fetched_at": "2026-12-20T20:25:35.425Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T17:37:51.945Z"
+      "fetched_at": "2026-12-20T20:25:35.575Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6050,6 +6050,9 @@
                 "apps/commerce-core/src/links/order-receipt.ts",
                 "apps/commerce-core/src/api/admin/pos/receipts/**",
                 "packages/receipt-lines/**",
+                "apps/commerce-core/src/lib/store-name.ts",
+                "apps/commerce-core/src/lib/__tests__/store-name.unit.spec.ts",
+                "apps/commerce-core/src/api/store/brand/**",
                 "docs/testing/receipt-escpos-printer-sample.txt",
                 "docs/testing/receipt-escpos-printer-card.txt",
                 "docs/testing/receipt-escpos-printer-qris.txt",
@@ -6588,7 +6591,8 @@
               "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다.",
               "files": [
                 "apps/wing/src/**",
-                "apps/wing/e2e/**"
+                "apps/wing/e2e/**",
+                "docs/design/wing-20261220/**"
               ],
               "status": "planned"
             },
@@ -7145,7 +7149,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T17:37:52.217Z"
+      "fetched_at": "2026-12-20T20:25:35.781Z"
     }
   ],
   "rollup": {

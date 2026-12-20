@@ -1,0 +1,7 @@
+{
+  "id": "R0-1219-CA",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-20T18:14:53.091Z",
+  "note": "runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1219-CA-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-CA.log · report_src=isolated"
+}
