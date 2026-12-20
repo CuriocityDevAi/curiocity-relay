@@ -1,7 +1,7 @@
 {
-  "$comment": "이 설계심에 남기는 매장 둘(지어낸 견본 · 주소와 세금은 storeport apps/wing/e2e/setup-backend.mjs 가 넣는다). register = POS 계산대를 여는 매장. 그 밖의 매장(Medusa 가 새 DB 에 만드는 European Warehouse)은 boot.json 의 one-store 단계가 지운다. 끝에 서버의 매장 목록이 이 두 줄과 같은지 본다.",
+  "$comment": "이 설계심에 남기는 매장 둘(지어낸 견본 · 주소와 Wing 세금은 storeport apps/wing/e2e/setup-backend.mjs 가 넣는다). register = POS 계산대를 여는 매장. tax = 그 매장의 세율(%) — boot.json 의 pos-tax 단계가 POS 세금(pb1_pct)에 같은 값을 넣는다(Wing 과 POS 가 같아야 한다 · 계획서 1절 '깨진다' 3). 그 밖의 매장(Medusa 가 새 DB 에 만드는 European Warehouse)은 boot.json 의 one-store 단계가 지운다. 끝에 서버의 매장 목록이 이 두 줄과 같은지 본다.",
   "rows": [
-    { "name": "PIM 3", "register": true },
-    { "name": "Plaza Senayan", "register": false }
+    { "name": "PIM 3", "register": true, "tax": 10 },
+    { "name": "Plaza Senayan", "register": false, "tax": 0 }
   ]
 }

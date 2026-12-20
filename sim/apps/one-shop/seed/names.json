@@ -1,0 +1,7 @@
+{
+  "$comment": "M1-1219-BP · 두 언어 이름(sim/apps/wing/seed/names.json 과 같은 모양 · 같은 번역 길). extras.json 의 상품만 — POS 상품 4개의 이름은 POS 설계심과 같게 둔다. 원래 이름(title)은 영어 그대로라 POS 는 영어로, Wing 은 고른 언어로 보인다. 이름을 바꿀 때는 번역도 같이 바꾼다(계획서 2절 ③).",
+  "rows": [
+    {"handle": "cake-chocolate-whole", "name_id": "Kue Cokelat (Utuh)", "name_en": "Chocolate Cake (Whole)"},
+    {"handle": "cake-custom", "name_id": "Kue Pesanan", "name_en": "Custom Cake"}
+  ]
+}

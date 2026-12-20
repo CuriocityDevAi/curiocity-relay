@@ -1,4 +1,4 @@
-// R0-1219-AU · fake-pay.json 을 둔 모든 어댑터를 그 설정 그대로, 적힌 명령으로 띄워 본다(앱 서버만 가짜 · 자료 = fixtures/fake-pay.json). 어댑터가 늘면 저절로 같이 돈다.
+// R0-1219-AU · M1-1219-BP(출처 여럿) · fake-pay.json 을 둔 모든 어댑터를 그 설정 그대로, 적힌 명령으로 띄워 본다(앱 서버만 가짜 · 자료 = fixtures/fake-pay.json). 어댑터가 늘면 저절로 같이 돈다.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -47,9 +47,11 @@ for (const id of apps) {
     const port = await listen(http.createServer(async (req, res) => {
       let body = ''; for await (const c of req) body += c;
       if (req.method === 'POST') hooks.push({ url: req.url, signed: has(req.headers, want.notices.headers), body: JSON.parse(body) });
-      const ok = req.method === 'POST' ? req.url === want.notices.url : req.url === want.read.url && has(req.headers, want.read.headers);
+      // 출처가 여럿이면(bills) 자료의 reads 가 출처마다 읽는 주소와 답을 적는다 · 하나면 read + answer
+      const read = (want.reads ?? [{ ...want.read, answer: want.answer }]).find((r) => req.url === r.url && has(req.headers, r.headers));
+      const ok = req.method === 'POST' ? req.url === want.notices.url : Boolean(read);
       res.writeHead(ok ? 200 : 404, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(req.method === 'POST' ? {} : want.answer));
+      res.end(JSON.stringify(req.method === 'POST' ? {} : read?.answer ?? {}));
     }));
     const env = { PATH: process.env.PATH, HOME: home }, values = expand(config.values, env);
     fs.mkdirSync(path.dirname(values), { recursive: true });
@@ -67,10 +69,11 @@ for (const id of apps) {
       for (const words of want.screen) assert.ok(html.includes(words), `${cookie} · ${words}`);
     }
     assert.equal(hooks.length, 0);
-    const payId = /name="id" value="([^"]+)"/.exec(await (await fetch(at, { headers: { cookie: want.cookies[0] } })).text())[1];
+    const from = want.press ?? '', mark = from ? `<input type="hidden" name="from" value="${from}">` : '';
+    const payId = new RegExp(`name="id" value="([^"]+)">${mark}`).exec(await (await fetch(at, { headers: { cookie: want.cookies[0] } })).text())[1];
     assert.deepEqual(Object.keys(want.notices.bodies), Object.keys(config.notify.bodies));
     for (const [kind, body] of Object.entries(want.notices.bodies)) {
-      const r = await fetch(`${at}/${kind}`, { method: 'POST', headers: { cookie: want.cookies[0] }, body: new URLSearchParams({ id: payId }) });
+      const r = await fetch(`${at}/${kind}`, { method: 'POST', headers: { cookie: want.cookies[0] }, body: new URLSearchParams({ id: payId, ...(from && { from }) }) });
       assert.equal(r.status, 200, kind);
       assert.deepEqual(hooks.splice(0), [{ url: want.notices.url, signed: true, body }], kind);
     }
