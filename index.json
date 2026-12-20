@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-20T00:10:51.579Z",
+  "built_at": "2026-12-20T00:19:00.517Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T00:10:51.206Z"
+      "fetched_at": "2026-12-20T00:19:00.118Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T00:10:51.341Z"
+      "fetched_at": "2026-12-20T00:19:00.272Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6394,11 +6394,23 @@
               "status": "planned"
             },
             {
+              "id": "product-translation",
+              "name": "상품 번역 (인니어·영어)",
+              "summary": "Medusa 공식 번역 모듈을 켜서 쇼핑몰 손님에게 고른 언어의 상품 이름과 설명을 보여 준다. 언어를 안 보내는 POS 요청은 원래 글 그대로다. MEDUSA_FF_TRANSLATION=false 로 끈다.",
+              "files": [
+                "apps/commerce-core/src/__tests__/translation-switch.unit.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1219-f-product-translation.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
               "id": "pickup-slot",
               "name": "픽업 시간대",
-              "summary": "손님이 매장에 오는 시각을 예약할 수 있게 픽업 시간대를 관리한다.",
+              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다.",
               "files": [
-                "apps/commerce-core/src/modules/pickup_slot/**"
+                "apps/commerce-core/src/modules/pickup_slot/**",
+                "apps/commerce-core/src/api/store/pickup/**",
+                "apps/commerce-core/src/workflows/pickup/**"
               ],
               "status": "planned"
             },
@@ -7073,7 +7085,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-20T00:10:51.578Z"
+      "fetched_at": "2026-12-20T00:19:00.516Z"
     }
   ],
   "rollup": {
