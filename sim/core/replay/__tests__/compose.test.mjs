@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { backendAddresses, loadAdapter, loadAdapterManifest, mergeParts, planBoot } from '../adapter-manifest.mjs';
+import { backendAddresses, layoutLanes, loadAdapter, loadAdapterManifest, mergeParts, planBoot, swapSteps } from '../adapter-manifest.mjs';
 import { bootBackends } from '../stack.mjs';
 import { readPartBook } from '../../store/parts.mjs';
 import { validate } from '../../../../docs/plans/sim-contract-v3/check.mjs';
@@ -203,4 +203,54 @@ test('견본 앱 둘을 묶어 띄운다 — 칸이 다 있고 · 서버는 하�
     await fetch(`${url}/bulb/toggle`, { method: 'POST' });
     assert.equal(await state(`http://127.0.0.1:${back.ports[`${first}.app`]}`), 'on', '첫 앱의 서버에 그대로 남는다');
   } finally { for (const p of procs) p.kill('SIGKILL'); await Promise.all(procs.map((p) => p.gone)); }
+});
+
+// M1-1219-BR: 구성이 칸 차례 · 처음 크게 보일 칸(layout)과 묶은 어댑터의 단계(compose[].steps)를 정한다.
+const three = () => ({ one: app(['a1', 'a2'], [server('core', 'ONE', ['/api/'])]), two: app(['b1', 'b2', 'b3'], [server('core', 'TWO', ['/api']), server('web', 'WEB', ['/web'])]) });
+
+test('구성의 layout: 큰 칸이 맨 앞 · 그다음 order · 나머지는 원래 차례 — 레인 셋 이상 · 안 적으면 전과 같다', () => {
+  const plain = loadAdapter(world(three(), SHARED, { manifest: { primary: 'one.core' } })).config.apps;
+  assert.deepEqual(plain.map((a) => a.id), ['a1', 'a2', 'b1', 'b2', 'b3']);
+  assert.ok(plain.every((a) => !('big' in a)), 'layout 이 없으면 big 도 없다');
+  const dir = world(three(), SHARED, { manifest: { primary: 'one.core', layout: { big: ['a1', 'b1'], order: ['b3'] } } });
+  const { config } = loadAdapter(dir);
+  assert.deepEqual(config.apps.map((a) => a.id + (a.big ? '*' : '')), ['a1*', 'b1*', 'b3', 'a2', 'b2']);
+  assert.equal(config.apps.find((a) => a.id === 'b1').label, '칸 b1', '칸의 다른 값은 그대로');
+  // 레인 수를 가정하지 않는다: 칸 7개 · 큰 칸 3개
+  const many = Array.from({ length: 7 }, (_, i) => ({ id: `l${i}` }));
+  assert.deepEqual(layoutLanes(many, { big: ['l6', 'l3', 'l0'] }).map((a) => a.id + (a.big ? '*' : '')), ['l6*', 'l3*', 'l0*', 'l1', 'l2', 'l4', 'l5']);
+  assert.equal(layoutLanes(many, undefined), many);
+});
+
+test('layout 에 없는 칸 · 두 번 적은 칸 · 틀린 모양은 까닭을 대며 멈춘다', () => {
+  const bad = (layout, re) => assert.throws(() => loadAdapter(world(three(), SHARED, { manifest: { primary: 'one.core', layout } })), re);
+  bad({ big: ['nope'] }, /layout\.big 의 칸 'nope' 이 구성에 없음 — a1 · a2 · b1 · b2 · b3 가운데 하나/);
+  bad({ order: ['a1', 'zz'] }, /layout\.order 의 칸 'zz' 이 구성에 없음/);
+  bad({ big: ['a1', 'a1'] }, /layout\.big 에 칸 'a1' 을 두 번 적음/);
+  bad({ big: 'a1' }, /layout\.big 는 칸 id 목록이어야 함/);
+  bad(['a1'], /layout 은 \{ order, big \} 모양이어야 함/);
+  // lanes 로 고르지 않은 칸도 "없는 칸" 이다
+  assert.throws(() => loadAdapter(world(three(), [{ adapter: 'one' }, { adapter: 'two', lanes: ['b1'], backend_from: { core: 'one.core' } }], { manifest: { primary: 'one.core', layout: { big: ['b2'] } } })), /칸 'b2' 이 구성에 없음/);
+});
+
+test('compose[].steps: 그 어댑터의 그 단계만 적은 칸만 바뀐다 — 다른 어댑터 단계 · 어댑터 파일은 그대로', () => {
+  const both = { one: { ...app(['a1'], [server('core', 'ONE', ['/api/'])]) }, two: app(['b1'], [server('core', 'TWO', ['/api']), server('web', 'WEB', ['/web'])]) };
+  both.one.manifest.boot.steps.push({ name: 'bank', cmd: 'one-bank', ready_signal: 'READY 1' });
+  both.two.manifest.boot.steps.push({ name: 'bank', cmd: 'two-bank', ready_signal: 'READY 2', ready_timeout_sec: 20 });
+  const compose = [{ adapter: 'one' }, { adapter: 'two', backend_from: { core: 'one.core' }, steps: { bank: { cmd: 'mine-bank' } } }];
+  const dir = world(both, compose, { manifest: { primary: 'one.core' } });
+  const before = fs.readFileSync(path.join(dir, '../two/manifest.json'), 'utf8');
+  const steps = Object.fromEntries(loadAdapter(dir).adapter.boot.steps.map((s) => [s.name, s]));
+  assert.deepEqual(steps['two.bank'], { name: 'two.bank', cmd: 'mine-bank', ready_signal: 'READY 2', ready_timeout_sec: 20 });
+  assert.equal(steps['one.bank'].cmd, 'one-bank', '같은 이름의 다른 어댑터 단계는 그대로');
+  assert.equal(steps['two.web'].cmd, 'x', '같은 어댑터의 다른 단계도 그대로');
+  assert.equal(fs.readFileSync(path.join(dir, '../two/manifest.json'), 'utf8'), before);
+  assert.equal(loadAdapterManifest(path.join(dir, '../two')).boot.steps.find((s) => s.name === 'bank').cmd, 'two-bank', '그 어댑터를 혼자 켜면 옛 단계');
+  const bad = (steps, re) => assert.throws(() => loadAdapter(world(both, [{ adapter: 'one' }, { adapter: 'two', backend_from: { core: 'one.core' }, steps }], { manifest: { primary: 'one.core' } })), re);
+  bad({ bnak: { cmd: 'y' } }, /구성 mix: 어댑터 'two' 에 단계 'bnak' 이 없음 — core · web · bank 가운데 하나/);
+  bad({ bank: 'y' }, /단계 'bank' 을 바꿀 값이 \{ 칸: 값 \} 모양이 아님/);
+  bad({ bank: { name: 'other' } }, /단계 'bank' 의 이름은 바꾸지 않는다/);
+  bad(['bank'], /steps 는 \{ 단계 이름: \{ 바꿀 칸 \} \} 모양이어야 함/);
+  const own = [{ name: 's' }];
+  assert.equal(swapSteps(own, { id: 'x' }), own, 'steps 를 안 적으면 그대로');
 });

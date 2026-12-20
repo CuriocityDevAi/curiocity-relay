@@ -432,9 +432,37 @@
                       "type": "string"
                     },
                     "description": "백엔드 나눠 쓰기: { <이 어댑터 백엔드 name>: '<다른 어댑터 id>.<백엔드 name>' } — 같은 서버를 두 번 띄우지 않는다."
+                  },
+                  "steps": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    },
+                    "description": "M1-1219-BR · 이 어댑터의 띄우는 단계 갈아 끼우기: { <단계 name>: { 바꿀 칸 … } }. 적은 칸만 바꾸고 나머지는 어댑터 것. 없는 단계 이름이면 멈춘다. 다른 어댑터 단계 · 어댑터 파일은 그대로."
                   }
                 }
               }
+            },
+            "layout": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "big": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "처음 크게 보일 칸 id — 맨 앞에 이 차례로 놓이고 첫 줄을 채우게 키운다(1 ~ 2배)."
+                },
+                "order": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "큰 칸 다음의 칸 차례. 적지 않은 칸은 compose 차례대로 뒤에."
+                }
+              },
+              "description": "M1-1219-BR · 칸 차례 · 처음 크기. 없으면 compose 차례 · 제 크기(전과 같음). 구성에 없는 칸 id 면 멈춘다."
             },
             "lane_id": {
               "const": "<lane>",

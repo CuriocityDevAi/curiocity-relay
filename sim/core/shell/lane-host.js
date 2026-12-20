@@ -190,7 +190,7 @@ const unpickableLanes = () => state.appIds.filter((id) => laneKindOf(id) !== 'we
 const lanePickWhy = (ids) => `${ids.map(laneLabel).join(', ')} 안의 한 줄은 고를 수 없어요 — [화면 전체]로 골라 주세요.`;
 
 // ── 칸이 많을 때의 배치 (M1-1219-AY) ── 칸은 자기 크기를 지키고, 한 줄에 안 들어가면 다음 줄로 넘어간다.
-// 크기와 순서는 앱마다 이 브라우저에 기억한다. 처음 순서 · 크기 = 설정의 apps[] 차례 · frameDefault.
+// 크기와 순서는 앱마다 이 브라우저에 기억한다. 처음 순서 · 크기 = 설정의 apps[] 차례 · frameDefault (big 인 칸은 laneBigGrow 만큼 크게).
 // 칸을 옮겨도 DOM 은 그대로 두고 CSS order 만 바꾼다 — 안의 화면을 떼었다 붙이면 처음부터 다시 뜬다.
 const LANE_WRAP_FROM = 4;
 const LANE_MIN_W = 300, LANE_EDGE = 2; // index.html .frame 의 최소 폭 · 좌우 테두리
@@ -216,15 +216,31 @@ function laneFit(id) {
   return room ? Math.min(1, (room - LANE_EDGE) / state.frame[id].w) : 1;
 }
 
+// 처음 크게 보일 칸 (설정 apps[].big · 구성의 layout.big · M1-1219-BR): 큰 칸끼리 첫 줄을 채우도록 키우는 배율 (1 ~ 2).
+//   나머지 칸은 제 크기 그대로 다음 줄로 간다. 큰 칸이 없으면 1.
+const LANE_BIG_MAX = 2;
+function laneBigGrow(apps, room = laneRoom()) {
+  const big = apps.filter((a) => a.big && state.frame[a.id]);
+  if (!big.length || !(room > 0)) return 1;
+  const w = big.reduce((n, a) => n + (a.frameDefault?.w ?? state.frame[a.id].w) + LANE_EDGE, 0);
+  const gaps = LANE_GAP * (big.length - 1);
+  return Math.max(1, Math.min(LANE_BIG_MAX, (room - gaps) / w));
+}
+const LANE_GAP = 12; // index.html .frames 의 gap
+// 칸들이 놓일 폭. 칸을 그리기 전이면 셸 본문 폭.
+const laneRoom = () => document.querySelector('.frames')?.clientWidth || document.querySelector('.stage-row')?.clientWidth || document.querySelector('main')?.clientWidth || window.innerWidth;
+
 // 설정을 읽은 뒤 · 처음 그리기 전에 한 번 (app.js loadConfig).
 function laneLayoutLoad() {
   if (!lanesWrap()) return;
   let saved = null;
   try { saved = JSON.parse(window.localStorage.getItem(LANE_LAYOUT_KEY())); } catch (_) {}
   laneLayout = { order: saved?.order ?? null, size: Object.fromEntries(offApps().filter((a) => saved?.size?.[a.id]).map((a) => [a.id, saved.size[a.id]])) }; // 꺼진 칸의 크기도 잊지 않는다
+  const grow = laneBigGrow(selectedApps());
   for (const app of selectedApps()) {
     if (!state.frame[app.id]) continue;
     if (app.frameDefault?.w && app.frameDefault?.h) state.frame[app.id] = { w: app.frameDefault.w, h: app.frameDefault.h };
+    if (app.big) state.frame[app.id] = { w: Math.round(state.frame[app.id].w * grow), h: Math.round(state.frame[app.id].h * grow) };
     laneFirst[app.id] = { frame: state.frame[app.id], device: state.device[app.id] };
     const s = saved?.size?.[app.id];
     if (!(s?.w > 0 && s?.h > 0)) continue;
@@ -282,6 +298,7 @@ function laneArrange(wrap) {
   wrap.classList.add('lanes-wrap');
   for (const box of wrap.querySelectorAll('section.frame')) {
     const id = box.dataset.app, head = box.querySelector('.frame-head');
+    if ((state.config?.apps ?? []).find((a) => a.id === id)?.big) box.dataset.laneBig = '1';
     const move = (by, sign) => h('button', { class: 'lane-move', 'data-lane-move': String(by), onClick: () => { const order = laneOrder(); laneSwap(id, order[order.indexOf(id) + by]); } }, sign);
     head.prepend(h('span', { class: 'lane-moves' }, [move(-1, '←'), move(1, '→')]));
     laneDrag(head, box);
