@@ -26,12 +26,25 @@ const LONG = new RegExp(`(?<!\\d)(?:${AMOUNT}(?!\\d|[.\\-]\\d)|20\\d\\d-\\d\\d-\
 export const hideLongNumbers = (text) => hidePhones(text).replace(LONG, (t, long) => (long ? hideDigits(t) : t));
 
 const PRIVATE_KEY = /phone|msisdn|whatsapp|passw|secret|otp|email|(^|_)pin($|_)|^q$/i; // q = 찾기 칸에 친 글자
+const SECRET_KEY = /passw|secret/i; // 글자도 비밀이다 — 숫자만 가리면 나머지로 짐작할 수 있다 (M2-1219-AW)
 /** 기록에 남길 JSON — 개인정보 이름의 칸과 전화번호처럼 생긴 글자를 가린다. */
 export function scrubJson(v, key = '') {
   if (Array.isArray(v)) return v.map((x) => scrubJson(x, key));
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubJson(x, k)]));
+  if (SECRET_KEY.test(key) && (typeof v === 'string' || typeof v === 'number')) return HIDDEN.repeat(3);
   if (PRIVATE_KEY.test(key) && (typeof v === 'string' || typeof v === 'number')) return hideDigits(v).replace(/[^•\s]+@\S+/g, HIDDEN.repeat(3));
   return typeof v === 'string' ? hidePhones(v) : v;
+}
+/**
+ * 기록에 남길 요청 본문. 칸 이름이 있는 JSON 만 내용을 남긴다(scrubJson 이 이름을 보고 가린다).
+ * 폼 · 글 · 깨진 JSON 은 어느 글자가 비밀인지 알 수 없다 → 종류와 길이만 (M0-1219-AX).
+ */
+export function bodyForLog(body, contentType) {
+  if (body == null) return null;
+  const type = /^[\w.+-]+\/[\w.+-]+/.exec(String(contentType ?? '').trim())?.[0].toLowerCase() ?? null; // 뒤의 boundary 등은 뺀다
+  const json = !type || /[/+]json$/.test(type); // 종류를 안 적은 객체는 프록시가 JSON 으로 보낸다
+  if (json && typeof body === 'object' && !Buffer.isBuffer(body)) return scrubJson(body);
+  return { type: type ?? 'unknown', bytes: Buffer.byteLength(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)) };
 }
 
 // 설정(private_inputs.slots)에 없어도 이름 · 값만 보고 붙이는 칸 종류 — 위에서부터 먼저 맞는 것.
@@ -59,6 +72,7 @@ export function privateKind(step, rules) {
   const listed = (o) => (o?.fields ?? []).some((t) => around.includes(t)) || (o?.labels ?? []).includes(step.label);
   const slot = slots.find(listed);
   if (slot) return slot.kind;
+  if (step.value === HIDDEN.repeat(3)) return 'pin'; // 다리가 이미 가려 보낸 비밀번호 칸 — 이름이 무엇이든
   const names = [step.testid, step.selector, step.label, step.name].join(' ');
   const auto = AUTO.find(([, is]) => is(names, step.value));
   if (auto) return auto[0];

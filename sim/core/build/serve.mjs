@@ -59,7 +59,7 @@ import {
   setChannelApp as channelSetApp,
 } from '../store/channel.mjs';
 import { buildCheckedScript, countDistinct, countExpected, walkPathId } from '../../../scripts/sim-trace-to-playwright.mjs';
-import { dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
+import { bodyForLog, dataFingerprint, filesFingerprint, hasPhone, hideTyped, replayGaps, scrubExpected, scrubJson, scrubSteps, typedSecrets, waitsFor } from '../replay/material.mjs';
 
 // 못 켜지거나(포트 겹침 · 깨진 설정) 꺼지는 오류: 종료 코드 1 은 그대로, 로그에는 경로 없이 요약만.
 process.on('uncaughtException', (e) => { console.error(`[serve] 꺼짐 — ${errorBrief(e)}`); process.exit(1); });
@@ -190,8 +190,16 @@ function recordProxy(entry) {
 // M3-1212-C: 외부 결제 키가 없는 시험 백엔드용 대역 — 매니페스트 standin 선언이 있을 때만 · <off_env>=off 로 끔.
 const STANDIN_DECL = CONFIG.standin && (process.env[CONFIG.standin.off_env] ?? '').trim().toLowerCase() !== 'off'
   ? CONFIG.standin : null;
-const proxyOptionsOf = (b) => ({ forwardTo: `${b.host}:${b.port}`, adminTokenFile: b.tokenFile ?? '', onRecord: recordProxy });
-const rawProxies = Object.fromEntries(BACKENDS.map((b) => [b.name, createHttpProxy(proxyOptionsOf(b))]));
+// 본문의 종류는 요청 머리에만 있다 → 요청마다 그 머리를 아는 기록 훅을 단다 (M0-1219-AX).
+const proxyOf = (b, more = {}) => {
+  const make = (headers) => createHttpProxy({
+    forwardTo: `${b.host}:${b.port}`, adminTokenFile: b.tokenFile ?? '', ...more,
+    onRecord: (e) => recordProxy('reqBody' in e ? { ...e, reqBody: bodyForLog(e.reqBody, headers?.['content-type']) } : e),
+  });
+  make(); // 주소가 잘못됐으면 켤 때 멈춘다
+  return { forward: (r) => make(r.headers).forward(r) };
+};
+const rawProxies = Object.fromEntries(BACKENDS.map((b) => [b.name, proxyOf(b)]));
 const noBackend = { forward: async ({ res }) => { if (res) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error":"no_backend"}'); } return { status: 502, body: Buffer.from('') }; } };
 const rawProxy = PRIMARY ? rawProxies[PRIMARY.name] : noBackend;
 const standinUpstream = async ({ method, path: p, headers, body = null }) => {
@@ -207,7 +215,7 @@ const standin = testDb.ok ? createStandin({
   storeFile: path.join(INBOX_DIR, 'standin.json'),
   upstream: standinUpstream,
 }) : null;
-const proxy = standin ? createHttpProxy({ ...proxyOptionsOf(PRIMARY), transform: standin.after }) : rawProxy;
+const proxy = standin ? proxyOf(PRIMARY, { transform: standin.after }) : rawProxy;
 const proxies = { ...rawProxies, ...(PRIMARY ? { [PRIMARY.name]: proxy } : {}) };
 console.log(`[serve] 외부 결제 대역: ${standin ? '켜짐 (키 없을 때만 동작)' : '꺼짐'} — ${testDb.why}`);
 console.log(`[serve] app: ${APP_ID} · lanes: ${LANE_IDS.join(', ') || '(none)'} · 선택=${SELECTED_LANES.join(',') || '(없음)'} · 꺼짐=${OFF_LANES.join(',') || '(없음)'}`);

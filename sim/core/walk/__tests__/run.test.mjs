@@ -51,6 +51,12 @@ test('시작 기록에서 읽는 값(비밀번호)은 단계 글에 안 나온�
   assert.equal(say(w.steps[1]), 'one · fill Password from=admin.password');
 });
 
+test('브라우저는 아는 것만 · 안 적으면 chromium', () => {
+  assert.equal(parseArgs(['dir', '--url', 'http://127.0.0.1:9/']).browser, 'chromium');
+  assert.equal(parseArgs(['dir', '--url', 'http://127.0.0.1:9/', '--browser', 'webkit']).browser, 'webkit');
+  assert.throws(() => parseArgs(['dir', '--url', 'http://127.0.0.1:9/', '--browser', 'ie']), /모르는 브라우저: ie/);
+});
+
 test('이 컴퓨터 밖의 주소는 걷지 않는다', () => {
   assert.equal(parseArgs(['dir', '--url', 'http://127.0.0.1:9/', '--look']).look, true);
   assert.throws(() => parseArgs(['dir', '--url', 'https://example.com/']), /이 컴퓨터에 띄운 설계심만/);

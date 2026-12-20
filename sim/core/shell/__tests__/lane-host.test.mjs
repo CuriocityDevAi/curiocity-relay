@@ -10,10 +10,34 @@ function load({ apps = APPS, steps = [], frameRefs = {} } = {}) {
   const sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
   const ctx = vm.createContext({ window: { sessionStorage }, sessionStorage, state: { config: { apps }, appIds: apps.map((a) => a.id) }, frameRefs, walkRecord: () => ({ steps }), laneLabel: (id) => apps.find((a) => a.id === id)?.label ?? id });
   vm.runInContext(fs.readFileSync(new URL('../lane-host.js', import.meta.url), 'utf8')
-    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn };', ctx);
+    + '\n;globalThis.__t = { mapWithLanes, isWebLane, webLaneIds, unpickableLanes, lanePickWhy, laneShow, lanePastSet, lanePastRead, laneView, rewindLanes, lanesWalkOn, laneUp };', ctx);
   return { t: ctx.__t, store };
 }
 const plain = (v) => JSON.parse(JSON.stringify(v));
+
+describe('화면이 떴는가', () => {
+  const { t } = load();
+  const box = (w = 10) => ({ getBoundingClientRect: () => ({ width: w, height: w }) });
+  const page = ({ count = 3, text = '', marks = [], at = {} } = {}) => ({
+    body: { innerText: text, querySelectorAll: () => ({ length: count }) },
+    querySelectorAll: (css) => at[css] ?? (css.startsWith('input,') ? marks : []),
+  });
+  it('요소가 적어도 글이나 입력칸이 보이면 떴다', () => {
+    assert.equal(t.laneUp(page({ text: 'Log in' })), true);
+    assert.equal(t.laneUp(page({ marks: [box()] })), true);
+  });
+  it('빈 틀 · 안 보이는 입력칸만 있으면 아직이다 · 본문이 없어도 아직이다', () => {
+    assert.equal(t.laneUp(page({ count: 4, text: ' \n' })), false);
+    assert.equal(t.laneUp(page({ marks: [box(0)] })), false);
+    assert.equal(t.laneUp({ body: null }), false);
+  });
+  it('글이 없어도 요소가 많으면 뜬 것으로 본다 (전과 같음)', () => assert.equal(t.laneUp(page({ count: 5 })), true));
+  it('설정의 ready_when 이 있으면 그것이 보일 때만', () => {
+    assert.equal(t.laneUp(page({ count: 50, text: 'loading' }), '#main'), false);
+    assert.equal(t.laneUp(page({ at: { '#main': [box(0)] } }), '#main'), false);
+    assert.equal(t.laneUp(page({ at: { '#main': [box()] } }), '#main'), true);
+  });
+});
 
 describe('지도의 레인 칸', () => {
   const { t } = load();

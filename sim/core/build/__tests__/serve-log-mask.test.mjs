@@ -156,6 +156,44 @@ describe('serve.mjs · 로그 가림 (M1-1214-C)', { skip: process.getuid?.() ==
     assert.doesNotMatch(s.log, /꺼짐 — /);
   });
 
+  // R0-1219-BJ B1: 요청 기록 파일에 폼으로 보낸 비밀번호가 남지 않는다. 백엔드에는 그대로 간다.
+  it('요청 기록: 폼 · 서버 액션 · 글 본문은 종류와 길이만, JSON 은 칸 이름으로 가린다', async () => {
+    const WORD = 'kucing-Biru-77', got = []; // 지어낸 비밀번호
+    const door = http.createServer((req, res) => {
+      let text = '';
+      req.on('data', (d) => { text += d; }).on('end', () => { got.push(text); res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'); });
+    });
+    await new Promise((r) => door.listen(0, '127.0.0.1', r));
+    try {
+      const app = path.join(tmp, 'app-forms'), inbox = path.join(tmp, 'inbox-forms');
+      fs.mkdirSync(app);
+      fs.writeFileSync(path.join(app, 'sim.config.json'), JSON.stringify({ id: 'test-app', apps: [{ id: 'main' }], intercept: ['/api'], forwards: { host_default: '127.0.0.1', port_default: door.address().port } }));
+      const s = await start({ SIM_APP_DIR: app, SIM_INBOX: inbox });
+      const form = new FormData();
+      form.set('email', 'a@test.local'); form.set('password', WORD);
+      const json = { 'content-type': 'application/json' }, fields = { email: 'a@test.local', password: WORD };
+      const sent = [
+        { body: JSON.stringify(fields), headers: json },
+        { body: form },
+        { body: new URLSearchParams(fields) },
+        { body: form, headers: { 'next-action': 'abc' } },
+        { body: JSON.stringify(['a@test.local', WORD]), headers: { 'next-action': 'abc', 'content-type': 'text/plain;charset=UTF-8' } },
+        { body: JSON.stringify(fields), headers: { 'content-type': 'text/plain' } },
+        { body: JSON.stringify(fields).slice(0, -1), headers: json }, // 깨진 JSON
+      ];
+      for (const { body, headers } of sent) assert.equal((await fetch(`http://127.0.0.1:${s.port}/api/login`, { method: 'POST', body, headers: { 'x-sim-token': TOKEN, ...headers } })).status, 200);
+      const file = path.join(inbox, 'observer', 'http-proxy.jsonl');
+      const read = () => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.path === '/api/login');
+      for (let i = 0; i < 50 && read().length < sent.length; i++) await new Promise((r) => setTimeout(r, 20)); // 기록은 응답 뒤에 쓴다
+      const rows = read().map((r) => r.reqBody);
+      assert.deepEqual(rows[0], { email: '•••', password: '•••' });
+      assert.deepEqual(rows.slice(1).map((r) => [r.type, Object.keys(r).join(), r.bytes > 10]),
+        ['multipart/form-data', 'application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain', 'text/plain', 'application/json'].map((t) => [t, 'type,bytes', true]));
+      assert.equal(fs.readFileSync(file, 'utf8').split(WORD).length - 1, 0, '기록 파일에 비밀번호가 있음');
+      assert.equal(got.filter((t) => t.includes(WORD)).length, sent.length, '백엔드가 받은 본문이 달라짐');
+    } finally { door.closeAllConnections(); door.close(); }
+  });
+
   it('못 켜질 때(포트 겹침 · 깨진 설정 · 없는 폴더) → 종료 코드 1, 까닭은 남는다', async () => {
     const busy = await start({ SIM_PORT: main.port }, false);
     assert.equal(busy.code, 1);
