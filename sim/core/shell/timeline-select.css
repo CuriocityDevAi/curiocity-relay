@@ -21,3 +21,17 @@
   padding:3px 10px; border-radius:999px; font-size:11.5px; font-weight:600;
   background:var(--color-accent); color:var(--surface); white-space:nowrap;
 }
+
+/* 칸이 넷 이상일 때의 얇은 줄 (M0-1219-BH) — 레인마다 28px 한 줄 · 누르면 그 레인만 원래 높이로 펼친다 */
+.tl-lane.tl-lane-thin { height:28px; padding:0; }
+.tl-lane-toggle { display:flex; align-items:center; gap:6px; min-width:0; padding:0; border:0; background:none; color:var(--color-fg); font:inherit; text-align:left; cursor:pointer; }
+.tl-lane-sign { flex:none; width:10px; color:var(--ink-sub); }
+.tl-lane-thin > .tl-lane-toggle { flex:1 1 0; height:100%; box-sizing:border-box; padding:0 8px; border:1px solid var(--tl-box-border); border-radius:6px; background:var(--tl-box-bg); font-size:12px; overflow:hidden; white-space:nowrap; }
+.tl-lane-thin > .tl-lane-toggle:hover { background:var(--tl-box-head-bg); }
+.tl-lane-thin > .tl-lane-toggle[data-lane-now], .tl-lane-thin > .tl-lane-toggle[data-tl-sel] { border-color:var(--color-accent); }
+.tl-lane-thin .tl-lane-name { flex:0 0 auto; width:96px; overflow:hidden; text-overflow:ellipsis; font-weight:700; }
+.tl-thin-screen { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.tl-thin-now { flex:none; font-size:11px; font-weight:700; color:var(--color-accent); }
+.tl-thin-steps { flex:none; margin-left:auto; color:var(--ink-sub); font-variant-numeric:tabular-nums; }
+.tl-lane-label > .tl-lane-toggle { align-items:flex-start; gap:2px; width:100%; }
+.tl-lane-label .tl-lane-name { min-width:0; overflow-wrap:anywhere; }

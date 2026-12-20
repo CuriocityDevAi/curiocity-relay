@@ -1301,6 +1301,79 @@ function renderTimelineBoxLane(app, lanes, allSteps, screens, bubbles, historic,
   ]);
 }
 
+// ── 칸이 많을 때의 얇은 줄 (M0-1219-BH) ── 칸이 넷 이상이면(lanesWrap) 레인마다 한 줄로 접어 두고, 누른 레인만 펼친다.
+// 펼친 레인은 앱마다 이 브라우저에 기억한다. 셋 이하는 renderTimelineBoxLane 그대로.
+const TL_OPEN_KEY = () => 'sim.timeline.open.' + (state.config?.id ?? '');
+let _tlOpenLanes = null;
+function openTimelineLanes() {
+  if (_tlOpenLanes) return _tlOpenLanes;
+  let saved = null;
+  try { saved = JSON.parse(window.localStorage.getItem(TL_OPEN_KEY())); } catch (_) {}
+  return (_tlOpenLanes = new Set(Array.isArray(saved) ? saved : []));
+}
+function toggleTimelineLane(id) {
+  const open = openTimelineLanes();
+  if (!open.delete(id)) open.add(id);
+  try { window.localStorage.setItem(TL_OPEN_KEY(), JSON.stringify([...open])); } catch (_) {}
+  render();
+  const lane = document.querySelector('.tl-lane[data-lane-app="' + CSS.escape(id) + '"]');
+  const boxes = lane?.querySelector('.tl-boxes');
+  if (boxes) { // 막 펼친 레인은 가장 최근 단계부터 보인다
+    boxes.scrollLeft = boxes.scrollWidth;
+    const last = [...boxes.querySelectorAll('.tl-box-rows')].at(-1);
+    if (last) last.scrollTop = last.scrollHeight;
+  }
+  lane?.querySelector('.tl-lane-toggle')?.focus({ preventScroll: true }); // render() 가 단추를 새로 만든다
+}
+function timelineLaneToggle(app, open, attrs, kids) {
+  return h('button', {
+    type: 'button', class: 'tl-lane-toggle', 'aria-expanded': String(open), 'data-testid-tl-lane-toggle': app.id, ...attrs,
+    onClick: () => { if (_tlSuppressClick) { _tlSuppressClick = false; return; } toggleTimelineLane(app.id); }, // 방금 끈 사각형의 끝 클릭은 넘긴다
+  }, [h('span', { class: 'tl-lane-sign', 'aria-hidden': 'true' }, open ? '▾' : '▸'), h('span', { class: 'tl-lane-name' }, app.label || app.id), ...kids]);
+}
+// 그 레인에 지금 떠 있는 화면 이름 — 단계 뒤 근거(lanes)가 있으면 그것, 없으면 마지막으로 누른 뒤의 화면. 모르면 null.
+function laneScreenNow(appId, steps, screens, evidence) {
+  for (const s of [...steps].sort((a, b) => b.n - a.n)) {
+    const shown = evidence?.lanes?.[s.n]?.[appId];
+    if (shown) return timelineScreenName(screens, { app: appId, screen: shown }) || shown;
+    if (s.app === appId) return screenNameAfterStep(screens, s, evidence) || timelineScreenName(screens, s) || null;
+  }
+  return null;
+}
+function renderTimelineThinLane(app, steps, screens, bubbles, historic, evidence) {
+  const mine = steps.filter((s) => s.app === app.id);
+  const now = steps.length > 0 && steps[steps.length - 1].app === app.id;
+  const appOfStep = new Map(steps.map((s) => [s.n, s.app]));
+  const bubs = bubbles.filter((b) => ((b.targets ?? [])[0]?.app ?? appOfStep.get(b.step)) === app.id);
+  const count = (kind) => bubs.filter((b) => kindOf(b) === kind).length;
+  const marks = mine.flatMap((s) => evidence?.marks?.[s.n] ?? []);
+  // 펼쳐서 고른 뒤 접으면 말풍선 창이 붙을 자리가 사라진다 — 이 줄이 대신한다.
+  const picked = state.sel.filter((t) => t.app === app.id && tlKey(t)).at(-1);
+  const screen = laneScreenNow(app.id, steps, screens, evidence) ?? '아직 안 걸음';
+  return h('div', {
+    class: 'tl-lane tl-lane-thin' + (historic ? ' tl-lane-historic' : ' tl-lane-live'),
+    'data-testid-timeline-row': app.id + (historic ? ':history' : ':live'),
+    'data-lane-app': app.id,
+  }, [timelineLaneToggle(app, false, {
+    title: '누르면 이 칸이 걸어온 화면을 펼쳐요',
+    'data-lane-now': now ? '1' : undefined,
+    'data-tl-key': picked ? tlKey(picked) : undefined, 'data-tl-sel': picked ? '1' : undefined,
+  }, [
+    h('span', { class: 'tl-thin-screen', 'data-testid-tl-thin-screen': app.id }, screen),
+    now ? h('span', { class: 'tl-thin-now' }, '지금') : null,
+    marks.length ? h('span', { class: 'tl-alert-dot', role: 'img', 'aria-label': '확인 필요', title: marks.join('\n') }) : null,
+    ...[['wrong', '틀림 '], ['change', '바꿀 곳 '], ['tool', '도구 ']].map(([kind, label]) => (count(kind) ? h('span', { class: 'tl-box-bubble-badge ' + kind, 'data-kind': kind }, label + count(kind)) : null)),
+    h('span', { class: 'tl-thin-steps', 'data-testid-tl-thin-steps': String(mine.length) }, mine.length + '걸음'),
+  ].filter(Boolean))]);
+}
+function renderTimelineLane(app, lanes, steps, screens, bubbles, historic, evidence) {
+  if (!lanesWrap()) return renderTimelineBoxLane(app, lanes, steps, screens, bubbles, historic, evidence);
+  if (!openTimelineLanes().has(app.id)) return renderTimelineThinLane(app, steps, screens, bubbles, historic, evidence);
+  const lane = renderTimelineBoxLane(app, lanes, steps, screens, bubbles, historic, evidence);
+  lane.querySelector('.tl-lane-label').replaceChildren(timelineLaneToggle(app, true, { title: '누르면 한 줄로 접어요' }, []));
+  return lane;
+}
+
 // M2-1217-AO: 동작 없는 박스의 한 줄 — 누른 칩은 없고 "몇 번 단계(어느 레인) 뒤에 바뀜"만.
 //   번호는 .tl-box-step-n 이 아닌 따로 둔다 — 같은 단계 번호가 누른 칩과 두 번 세지지 않게.
 function renderPassiveRow(appId, grp) {
@@ -1724,7 +1797,7 @@ function renderTimeline() {
   }, [
     sendStateEl,
     ...lanes.map((app) =>
-      renderTimelineBoxLane(app, lanes, displaySteps, screens, displayBubs, isHistoric, evidence)
+      renderTimelineLane(app, lanes, displaySteps, screens, displayBubs, isHistoric, evidence)
     ),
   ].filter(Boolean));
 
