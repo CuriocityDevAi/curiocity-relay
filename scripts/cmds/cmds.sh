@@ -78,6 +78,11 @@ do_ds_status() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh status"; }
 ds_app() { # 동작 "<앱> [문 번호]"
   local app="${2%% *}" door=""; [[ "$2" == *" "* ]] && door=" ${2#* }"
   if [[ -z "$app" && "$1" != status ]]; then echo "앱 이름을 적어 주세요. 이름들은 ds app status 에 나와요."; return 2; fi
+  # 텔레그램 = 같은 sim-up 을 부르되 바로 답하고, 다 뜨면 문자로 (M0-1219-BX)
+  if [[ "$PLACE" == telegram ]]; then
+    [[ -z "$door" ]] || { echo "문 번호는 터미널에서만 정할 수 있어요."; return 2; }
+    bash "$DIR/../ds.sh" app "$1" ${app:+"$app"}; return
+  fi
   # ssh 로 들어가면 PATH 가 짧아 node · pnpm 을 못 찾는다
   on_air "PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/sim-up.mjs${app:+ $app} $1$door"
 }
@@ -120,6 +125,9 @@ check() { # 목록의 모든 줄 = 함수 · 모든 함수 = 목록의 줄
 run() { # "<대상> [동작]" | "hub live <허브>" | "ds <앱> <동작>"
   local name="$1" target="${1%% *}" hint arg=""
   [[ "$name" == "hub live "* ]] && { arg="${name#hub live }"; name="hub live"; }
+  if [[ "$PLACE" == telegram && "$name" =~ ^ds\ [^\ ]+\ key(\ |$) ]]; then
+    echo "열쇠는 터미널에서만 넣어요 (대화 기록에 남기 때문). 여기에 열쇠를 적었다면 버리고 새로 만드세요."; return 2
+  fi
   # ds <앱> on|off|status [문 번호] — 목록에 그대로 있는 이름(ds watch on …)이 먼저
   if [[ "$name" =~ ^ds\ ([a-z0-9][a-z0-9-]*)\ (on|off|status)(\ [0-9]{2,5})?$ ]] && ! find_row unknown "$name"; then
     arg="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"; name="ds app ${BASH_REMATCH[2]}"

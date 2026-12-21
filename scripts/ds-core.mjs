@@ -4,12 +4,13 @@
 // CLI (ds.sh · ds-lib.sh 가 부른다):
 //   node ds-core.mjs idle --log <jsonl> --inbox <dir> --watch <json> --at <sec> --now <sec> --idle <sec> --warn <sec> [--peek]
 //        → "<none|warn|off> <마지막 사용 sec> <남은 sec>"   (--peek = 기억 파일을 쓰지 않음 · 경고도 소비하지 않음)
-//   node ds-core.mjs parse '<텔레그램 글>'            → on | off | status | sync-on | sync-off | sync-status | help | none
+//   node ds-core.mjs parse '<텔레그램 글>'            → on | off | status | sync-on | sync-off | sync-status | app-on <앱> | app-off <앱> | app-status [앱] | app-key | help | none
+//   node ds-core.mjs app-reply <파일>                 → sim-up 출력에서 텔레그램에 보내도 되는 줄만
 //   node ds-core.mjs allowed <user_id> <access.json>  → 종료코드 0(허용) · 1(아님)
 //   node ds-core.mjs notify '<글>'                    → peer-watch 의 sendTelegram 으로 1통
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // ── "쓴다" = 사람의 조작 ─────────────────────────────────────────────────────
 // 화면이 열려 있기만 해도 저절로 오는 요청은 세지 않는다. 여기 없는 요청(상품 담기 · 결제 · 화면 열기 · 메뉴 이동)은 조작으로 센다.
@@ -87,7 +88,31 @@ export function parseCommand(text) {
   // M2-1217-AL: 원장 자동 동기화 — 봇은 ds… 글을 모두 ds.sh tg 로 보낸다 · 'ds sync' 만 = 상태
   const sync = /^sync(?:\s+(\S+))?$/.exec(arg);
   if (sync) return ['on', 'off', 'status'].includes(sync[1] ?? 'status') ? `sync-${sync[1] ?? 'status'}` : 'help';
+  // M0-1219-BX: 다른 앱의 설계심. 열쇠는 이 길로 받지 않는다 — 앱 이름도 뒤에 붙은 글자도 넘기지 않는다.
+  if (/^\S+\s+key(?:\s|$)/.test(arg)) return 'app-key';
+  const app = /^([a-z0-9][a-z0-9-]*)\s+(on|off|status)$/.exec(arg);
+  if (app?.[1] === 'app') return app[2] === 'status' ? 'app-status' : 'help';
+  if (app && !NOT_APPS.includes(app[1])) return `app-${app[2]} ${app[1]}`;
   return ['on', 'off', 'status'].includes(arg) ? arg : 'help';
+}
+const NOT_APPS = ['on', 'off', 'status', 'sync', 'watch', 'key', 'help'];
+
+/** sim-up 이 화면에 찍은 글 → 텔레그램에 보낼 글. 켜짐 줄 뒤에는 관리 화면 비밀번호가 붙어 나오므로 앞의 두 줄만 남긴다(대화 기록에 남는다).
+ *  names = { 폴더 이름: 짧은 이름 } — 봇은 영문자만 넘기므로 폰에서 칠 수 있는 이름으로 바꾼다. */
+export function appReply(text, names = {}) {
+  const lines = String(text ?? '').split('\n').map((l) => l.trimEnd()).filter(Boolean);
+  const bad = lines.findIndex((l) => l.startsWith('✗ ')), up = lines.findIndex((l) => /^(떴음|이미 켜져 있음) · | 켜짐 · .*https?:|^⚠ .*응답이 없음/.test(l));
+  let out;
+  if (bad >= 0) out = [lines[bad] + (lines[bad].endsWith(':') && lines[bad + 1] ? ` ${lines[bad + 1].trim()}` : '')];
+  else if (up >= 0) out = [...lines.slice(up, up + 2), ...(lines.length > up + 2 ? ['관리 화면 로그인 값은 터미널에서만 보여요.'] : [])];
+  else out = lines;
+  return out.join('\n').replace(/(?<=^|[\s'])[a-z0-9][a-z0-9-]*(?=$|[\s'])/gm, (w) => (Object.hasOwn(names, w) ? names[w] : w));
+}
+/** { 폴더 이름: 짧은 이름 } — 설정만 읽는다 (sim-up.mjs 는 이 파일을 import 하므로 거꾸로 부르면 서로 기다린다) */
+function shortNames() {
+  const dir = process.env.SIM_UP_APPS ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../sim/apps');
+  let ids = []; try { ids = fs.readdirSync(dir); } catch { /* 없음 */ }
+  return Object.fromEntries(ids.map((id) => [id, readJson(path.join(dir, id, 'sim.config.json')).short]).filter(([, short]) => short));
 }
 
 export function isAllowed(userId, access) {
@@ -99,6 +124,7 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) ??
 
 async function main([cmd, ...args]) {
   if (cmd === 'parse') { console.log(parseCommand(args[0])); return 0; }
+  if (cmd === 'app-reply') { console.log(appReply(fs.readFileSync(args[0], 'utf8'), shortNames())); return 0; }
   if (cmd === 'allowed') return isAllowed(args[0], readJson(args[1])) ? 0 : 1;
   if (cmd === 'notify') {
     const { sendTelegram } = await import('./peer-watch.mjs');
@@ -127,7 +153,7 @@ async function main([cmd, ...args]) {
     console.log(`${d.action} ${d.lastUse} ${d.left}`);
     return 0;
   }
-  console.error('사용: ds-core.mjs idle|parse|allowed|notify');
+  console.error('사용: ds-core.mjs idle|parse|allowed|notify|app-reply');
   return 2;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
