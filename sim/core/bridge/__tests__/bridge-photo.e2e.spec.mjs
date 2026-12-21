@@ -43,8 +43,9 @@ test('앱 주소를 직접 열면 눌러도 사진을 찍지 않는다', async (
 test('셸 안: 자리는 바로 알리고, 사진은 답이 온 뒤에 누르기 전 모습으로 그린다', async ({ page }) => {
   const { app, saved, log, got } = await open(page, 'shell');
   await app.click('[data-testid=ask]');
-  expect((await got('sim:capture')).map((m) => m.testid)).toEqual(['ask']);
-  expect((await got('sim:ui')).map((m) => m.kind)).toEqual(['click']);
+  await expect.poll(async () => (await got('sim:capture')).map((m) => m.testid)).toEqual(['ask']); // 칸 → 셸 말은 조금 늦게 닿는다
+  await expect.poll(async () => (await got('sim:ui')).map((m) => m.kind)).toEqual(['click']);
+  expect((await log()).map((x) => x.what)).not.toContain('draw'); // 자리를 알린 때에는 아직 안 그렸다
   await expect.poll(async () => (await got('sim:capture-img')).map((m) => m.captureUrl), { timeout: 15_000 }).toEqual(['/captures/1.jpg']);
   const seen = await log();
   expect(seen.map((x) => x.what)).toEqual(['press', 'answer', 'draw']);
