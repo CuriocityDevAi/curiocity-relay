@@ -6903,7 +6903,10 @@
       "what": "M0-1219-BX 가 만든다(텔레그램에서 다른 앱 켜기). 머지되면 맥북 없이 폰으로 Wing · 상담봇 · 가게 한 벌을 켜고 본다.",
       "how": "머지 뒤 오케가 안내",
       "status": "held",
-      "quote": "air 에서 wing 설계심 켜는건 telegram 에서 명령어로 켤수 있도록 해줘"
+      "quote": "air 에서 wing 설계심 켜는건 telegram 에서 명령어로 켤수 있도록 해줘",
+      "resolves_when": [
+        "manual"
+      ]
     },
     {
       "id": "K-1221-02",
