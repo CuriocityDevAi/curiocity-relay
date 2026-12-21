@@ -29,3 +29,10 @@ def rv(i,repo,*a,**k):
         p=f'queue/{i[:2].lower()}/{i}.md'; x=open(p).read()
         x=x.replace('리포 **curiocity-relay** PR','리포 **agilo-medusa-pos-fork** PR').replace('`CuriocityDevAi/curiocity-relay` #','`CuriocityDevAi/agilo-medusa-pos-fork` #').replace('curiocity-relay/pull/','agilo-medusa-pos-fork/pull/').replace(' · relay #',' · fork #')
         open(p,'w').write(x)
+
+_mk0=mk
+def mk(i,repo,*a,**k):
+    _mk0(i,repo,*a,**k)
+    p=f'queue/{i[:2].lower()}/{i}.md'; x=open(p).read()
+    x=x.rstrip('\n')+'\n- 🔴 (R0-1219-DO) 질문 도구(선택 창)를 쓰지 않는다 — 막히면 리포트에 적고 끝낸다 · push 뒤 `git ls-remote origin <가지>` 로 원격 커밋이 내 HEAD 인지 확인(`| tail` 로 종료 코드 가리지 않기) · main 이 빨강이면 기다리지 말고 리포트로 끝낸다.\n'
+    open(p,'w').write(x)
