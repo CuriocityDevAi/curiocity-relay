@@ -37,3 +37,13 @@ test('not_yet 의 단계도 걷기 도구가 읽을 수 있다 — 제품이 고
   const promoted = plan({ ...scenario, walks: scenario.not_yet.map(({ id, steps }) => ({ id, steps })) }, config);
   assert.equal(promoted.length, scenario.not_yet.length);
 });
+
+test('담기는 늘 화면이 준비된 것(픽업 칸 · 눌리는 단추)을 본 다음 누르고, 담겼다는 글을 본다 (M3-1219-BM)', () => {
+  const adds = plan(scenario, config).flatMap(({ id, steps }) => steps.map((s, i) => ({ id, steps, i })).filter(({ i }) => steps[i].click === 'add-product-button'));
+  assert.ok(adds.length >= 3);
+  for (const { id, steps, i } of adds) {
+    assert.equal(steps[i - 2].see, 'product-pickup', id);
+    assert.deepEqual([steps[i - 1].see, steps[i - 1].disabled], ['add-product-button', false], id);
+    assert.equal(steps[i + 1].see, 'add-product-done', id);
+  }
+});

@@ -1,10 +1,10 @@
 {
-  "$comment": "M3-1219-BK · 한 DB 계획서(docs/plans/sim-pos-wing-one-db-plan-20261220.md) 2절의 연동 다섯 가지(① 재고 · ② Wing 주문 → POS · ③ 상품 · 사진 · 값 · 가게 이름 · ④ 하루 수량 → Wing 날짜 · ⑤ 같은 손님) = 일감 6. 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/one-shop --url http://127.0.0.1:<포트>/ . 제품이 아직 못 하는 것은 walks 에 넣지 않고 not_yet 에 적는다(걷는 도구는 not_yet 을 읽지 않는다) — 초록으로 꾸미지 않으려고. not_yet 의 steps 는 '되면 이렇게 보여야 한다' 이고, 제품이 고쳐지면 walks 로 옮긴다. 이름 · 번호는 지어낸 값(손님 번호는 seed/customers.json 의 Sim Guest). 주소로 바로 가지(go) 않고 누르며 간다. 화면은 data-testid 로 찾고, 글로 견주는 것은 자료(상품 · 값 · 매장 · 가게 이름)뿐이다. Kyu 안내 = docs/plans/store-guide.md.",
+  "$comment": "M3-1219-BK · 한 DB 계획서(docs/plans/sim-pos-wing-one-db-plan-20261220.md) 2절의 연동 다섯 가지(① 재고 · ② Wing 주문 → POS · ③ 상품 · 사진 · 값 · 가게 이름 · ④ 하루 수량 → Wing 날짜 · ⑤ 같은 손님) = 일감 6. 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/one-shop --url http://127.0.0.1:<포트>/ . 제품이 아직 못 하는 것은 walks 에 넣지 않고 not_yet 에 적는다(걷는 도구는 not_yet 을 읽지 않는다) — 초록으로 꾸미지 않으려고. not_yet 의 steps 는 '되면 이렇게 보여야 한다' 이고, 제품이 고쳐지면 walks 로 옮긴다. 이름 · 번호는 지어낸 값(손님 번호는 seed/customers.json 의 Sim Guest). 주소로 바로 가지(go) 않고 누르며 간다. 화면은 data-testid 로 찾고, 글로 견주는 것은 자료(상품 · 값 · 매장 · 가게 이름)뿐이다. M3-1219-BM: 담기는 픽업 칸(product-pickup)이 뜬 뒤에 누른다 — 그 전에 누르면 Wing 이 담기 요청을 보내지 않는다. 손님 요약(관리 화면 손님 상세)은 이제 정상이지만 걷지 않는다: 그 화면의 Medusa 주문 표가 나라 국기를 바깥(cdn.jsdelivr.net)에서 받아 걷기 도구의 바깥 요청 금지에 걸린다. Kyu 안내 = docs/plans/store-guide.md.",
   "timezone": "Asia/Jakarta",
   "lane": "wing-shop",
   "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_STORE_PORT:-8386}.json",
   "vars": {
-    "bread": "Croissant", "bread_card": "product-handle_croissant_card", "bread_pos_price": "Rp 32,000", "bread_wing_price": "Rp 32.000",
+    "bread": "Croissant", "bread_new": "Croissant Baru", "bread_card": "product-handle_croissant_card", "bread_pos_price": "Rp 32,000", "bread_wing_price": "Rp 32.000",
     "coffee": "Americano",
     "cake_card": "product-handle_cake-chocolate-whole_card", "cake_badge": "product-handle_cake-chocolate-whole_stock-badge",
     "store_name": "Soopsok Sweets", "store": "PIM 3", "number": "PIM-", "window": "13:00-15:00",
@@ -14,11 +14,22 @@
     "pos-orders": [
       { "lane": "pos", "click": { "text": "Orders", "last": true } }
     ],
+    "admin-edit-bread": [
+      { "lane": "wing-admin", "click": { "role": "link", "name": "Products", "first": true } },
+      { "lane": "wing-admin", "fill": { "role": "searchbox", "name": "Search" }, "value": "${bread}" },
+      { "lane": "wing-admin", "see": { "role": "row" }, "count": 2 },
+      { "lane": "wing-admin", "see": { "role": "row", "name": "${bread}" } },
+      { "lane": "wing-admin", "click": { "role": "cell", "last": true } },
+      { "lane": "wing-admin", "click": { "role": "menuitem", "name": "Edit" } }
+    ],
     "coffee-in-cart": [
       { "click": "hero-store-link" },
       { "see": "products-list" },
       { "click": { "testid": "product-wrapper", "text": "${coffee}", "first": true } },
+      { "see": "product-pickup" },
+      { "see": "add-product-button", "disabled": false },
       { "click": "add-product-button" },
+      { "see": "add-product-done" },
       { "see": "nav-cart-link", "has": "1" },
       { "click": "nav-cart-link" },
       { "click": "checkout-button" },
@@ -30,9 +41,9 @@
       { "click": "window-${window}" },
       { "click": "pickup-submit" },
       { "see": "qris-code" },
-      { "lane": "wing-bank", "see": { "role": "button", "name": "Sudah bayar" } },
+      { "lane": "wing-bank", "see": "bank-paid-1" },
       { "lane": "wing-bank", "shot": "bank" },
-      { "lane": "wing-bank", "click": { "role": "button", "name": "Sudah bayar" } },
+      { "lane": "wing-bank", "click": "bank-paid-1" },
       { "see": "qris-done" },
       { "see": "done-order-number", "has": "${number}" }
     ]
@@ -87,7 +98,20 @@
         { "see": { "text": "${store_name}", "first": true } },
         { "shot": "wing-goods" },
         { "lane": "wing-admin", "see": { "text": "${store_name}", "first": true } },
-        { "lane": "wing-admin", "shot": "admin" }
+        { "use": "admin-edit-bread" },
+        { "lane": "wing-admin", "shot": "admin" },
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Title", "first": true }, "value": "${bread_new}" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Save" } },
+        { "lane": "wing-admin", "see": { "role": "heading", "name": "${bread_new}" } },
+        { "lane": "wing-admin", "shot": "admin-renamed" },
+        { "click": "nav-store-link" },
+        { "click": "hero-store-link" },
+        { "see": { "testid": "product-wrapper", "text": "${bread_new}", "first": true }, "has": "${bread_wing_price}" },
+        { "shot": "wing-renamed", "at": { "testid": "product-wrapper", "text": "${bread_new}", "first": true } },
+        { "use": "admin-edit-bread" },
+        { "lane": "wing-admin", "fill": { "role": "textbox", "name": "Title", "first": true }, "value": "${bread}" },
+        { "lane": "wing-admin", "click": { "role": "button", "name": "Save" } },
+        { "lane": "wing-admin", "none": { "text": "${bread_new}" } }
       ]
     },
     {
@@ -137,16 +161,6 @@
       "id": "2-pickup-date-on-pos", "of": "2-wing-order", "owner": "계획서 일감 9a(storeport) · 9b(POS)",
       "why": "POS 주문 목록이 Wing 픽업 주문을 Takeaway 로 적고 픽업 날짜 · 시간대가 없다",
       "steps": [{ "use": "pos-orders" }, { "lane": "pos", "see": { "text": "${window}", "first": true } }]
-    },
-    {
-      "id": "3-admin-change-on-wing", "of": "3-same-goods", "owner": "계획서 일감 7(storeport apps/wing/src/lib/data/products.ts)",
-      "why": "관리 화면에서 이름 · 값 · 사진을 바꾸면 POS 는 바로 바뀌지만 Wing 목록은 서버를 다시 켤 때까지 옛것이다(force-cache). 목록 값 ≠ 장바구니 값. 두 언어 이름은 번역도 같이 바꿔야 한다",
-      "steps": [{ "lane": "wing-admin", "go": "/app/products" }, { "go": "/id/store" }, { "see": { "testid": "product-wrapper", "text": "${bread}" }, "has": "Rp 35.000" }]
-    },
-    {
-      "id": "5-guest-summary", "of": "5-same-guest", "owner": "계획서 일감 8(storeport get-customer-summary.ts)",
-      "why": "Wing 주문이 붙은 손님의 요약을 부르면 500(Shipping method version is required to load adjustments). POS 로만 산 손님은 정상",
-      "steps": [{ "use": "pos-orders" }, { "lane": "pos", "click": { "text": "${guest}", "first": true } }, { "lane": "pos", "see": { "text": "${guest_phone}", "first": true } }, { "lane": "pos", "none": { "text": "500" } }]
     }
   ]
 }
