@@ -27,10 +27,10 @@ import {
   getWibDateStr,
   QUEUE_HUBS,
 } from './sources-local.mjs';
-import { readAllJsonGit, readClaimGit, gitCatFileBatch } from './sources-git.mjs';
+import { readAllJsonGit, scanClaimsDirGitFast, gitAddedSince } from './sources-git.mjs';
 import { classifyAge, shouldHideAfterMerge, recomputeSuccessRate, COLUMNS } from './thresholds.mjs';
 
-import { join as join_safe } from 'node:path';
+import { join as join_safe, relative } from 'node:path';
 import { existsSync as fs_exists } from 'node:fs';
 
 // 리포트 mtime 이 이 분 이내일 때만 report/pr 칸으로 띄움 (예전 리포트 적체 방지)
@@ -44,7 +44,8 @@ const CI_RESULT_RECENT_MIN = 15;
 
 /**
  * 프롬프트 ID 당 "현재 칸" 결정.
- * @param {Map} [claimCacheOverride]  pre-loaded claims Map (path → text). 제공 시 gitCatFileBatch 건너뜀.
+ * @param {object[]} [claims]  미리 읽은 claim 전부 · @param {Map|null} [addedAt]  gitAddedSince 결과.
+ *   둘 다 비동기 길이 넘긴다. 없으면 여기서 동기로 읽는다.
  */
 export function buildPipelineView({
   repoRoot,
@@ -55,7 +56,8 @@ export function buildPipelineView({
   reportRecentMin = REPORT_RECENT_MIN,
   reviewRecentHr = REVIEW_RECENT_HR,
   ciResultRecentMin = CI_RESULT_RECENT_MIN,
-  claimCacheOverride,
+  claims,
+  addedAt,
 } = {}) {
   const paths = resolvePaths(repoRoot);
   // all.json: git 오브젝트 우선, 없으면 작업 트리 폴백
@@ -64,7 +66,11 @@ export function buildPipelineView({
     || readAllJson(paths)
     || {};
   const dateStr = getWibDateStr(now);
-  const todayCodes = getIdDateCodes(now);
+  const sinceMs = recentSinceMs(now);
+  const claimsById = new Map((claims ?? (repoRoot ? scanClaimsDirGitFast(repoRoot) : [])).map(c => [c.id, c]));
+  const added = addedAt !== undefined ? addedAt : (repoRoot ? gitAddedSince(repoRoot, sinceMs) : null);
+  const claimOf = (id) => claimsById.get(id) || readClaim(paths, id);
+  const realMs = (id, file, mtimeMs) => realTimeMs({ repoRoot, claim: claimOf(id), added, file, mtimeMs });
 
   const byId = new Map(); // id → Card
 
@@ -76,35 +82,16 @@ export function buildPipelineView({
   };
 
   // --- 1) 큐: queue/<hub>/<id>.md 있고 claim 미착수.
-  // claim 배치 로드 (git cat-file --batch 1회) → 없으면 로컬 폴백.
-  // claimCacheOverride 가 제공되면 git 호출 없이 사용 (async 경로).
-  const recentQueueFiles = scanQueueFiles(paths).filter(q => inRecentCodes(q.id, todayCodes));
-  const _qClaimCache = new Map();
-  if (claimCacheOverride) {
-    for (const [p, text] of claimCacheOverride) {
-      if (!text) continue;
-      const id = p.replace('status/claims/', '').replace('.json', '');
-      try { const obj = JSON.parse(text); if (obj) _qClaimCache.set(id, obj); } catch {}
-    }
-  } else if (repoRoot && recentQueueFiles.length > 0) {
-    const claimPaths = recentQueueFiles.map(q => `status/claims/${q.id}.json`);
-    const batch = gitCatFileBatch(repoRoot, claimPaths);
-    for (const [p, text] of batch) {
-      if (!text) continue;
-      const id = p.replace('status/claims/', '').replace('.json', '');
-      try { const obj = JSON.parse(text); if (obj) _qClaimCache.set(id, obj); } catch {}
-    }
-  }
-  for (const q of recentQueueFiles) {
-    const claim = _qClaimCache.has(q.id)
-      ? _qClaimCache.get(q.id)
-      : ((repoRoot && readClaimGit(repoRoot, q.id)) || readClaim(paths, q.id));
-    const claimed = !!(claim && claim.state && claim.state !== 'issued');
-    if (claimed) continue;
+  // 어제 0시(WIB) 뒤에 main 에 들어온 것만 — 번호 속 날짜는 보지 않는다.
+  for (const q of scanQueueFiles(paths)) {
+    const claim = claimOf(q.id);
+    if (claim && claim.state && claim.state !== 'issued') continue;
+    const queuedMs = realMs(q.id, q.filePath, q.mtimeMs);
+    if (queuedMs < sinceMs) continue;
     const card = ensure(q.id, q.hub);
     card.column = 'queue';
-    card.since = new Date(q.mtimeMs);
-    card.ageMin = Math.max(0, Math.round((nowMs - q.mtimeMs) / 60000));
+    card.since = new Date(queuedMs);
+    card.ageMin = Math.max(0, Math.round((nowMs - queuedMs) / 60000));
     card.title = readQueueTitle(q.filePath) || '';
   }
 
@@ -147,10 +134,11 @@ export function buildPipelineView({
     hubOrder[hub] = ids;
   }
 
-  // --- 3) 최근 리포트 (mtime < reportRecentMin): report/pr 칸 후보.
+  // --- 3) 최근 리포트 (실제 시각 < reportRecentMin): report/pr 칸 후보. mtime 은 실제 시각보다 이르지 않으므로 1차로만 거른다.
   const recentReportMs = reportRecentMin * 60_000;
   const recentReports = scanRecentReports(paths, { maxAgeMs: recentReportMs, nowMs })
-    .filter(r => inRecentCodes(r.id, todayCodes));
+    .map(r => ({ ...r, mtimeMs: realMs(r.id, r.path, r.mtimeMs) }))
+    .filter(r => nowMs - r.mtimeMs <= recentReportMs);
   const prByReportId = new Map();
   for (const r of recentReports) {
     const prUrl = extractPrUrl(r.path);
@@ -230,7 +218,7 @@ export function buildPipelineView({
     card.predicted = true;
   }
 
-  // --- 6) r0 리뷰 (mtime < reviewRecentHr 시간) → review 칸.
+  // --- 6) r0 리뷰 (리뷰가 실제로 끝난 시각 < reviewRecentHr 시간) → review 칸.
   // predicted=true: 로컬만으로 머지 여부를 확인할 수 없으므로 경보 집계 제외.
   // R5: scanR0Reviews 가 신호 패턴 매칭 + R0-* 제외로 거짓 매칭을 차단한다.
   //     추가 knownIds 필터는 테스트(R5-c) 전용 · 운영 경로는 신호 패턴만으로 충분.
@@ -238,9 +226,9 @@ export function buildPipelineView({
   const reviewRecentMs = reviewRecentHr * 3600_000;
   // R5: APPROVE 가 아닌 리뷰는 짧은 TTL (기본 40분) 로 과노출 방지.
   const nonApproveTtlMs = REVIEW_NON_APPROVE_MIN * 60_000;
-  for (const [targetId, info] of reviews.entries()) {
-    if (!inRecentCodes(targetId, todayCodes)) continue;
-    if (!inRecentCodes(info.reviewerId, todayCodes)) continue;
+  for (const [targetId, found] of reviews.entries()) {
+    const reviewPath = join_safe(paths.repoRoot, 'r0', `${found.reviewerId}-report.md`);
+    const info = { ...found, mtimeMs: realMs(found.reviewerId, reviewPath, found.mtimeMs) };
     const reviewAgeMs = nowMs - info.mtimeMs;
     const isApprove = info.firstLine === 'APPROVE';
     const effectiveTtlMs = isApprove ? reviewRecentMs : nonApproveTtlMs;
@@ -352,22 +340,26 @@ export function buildPipelineView({
   };
 }
 
-function getIdDateCodes(now) {
-  const codes = new Set();
-  for (const d of [0, 1]) {
-    const t = new Date(now);
-    t.setUTCDate(t.getUTCDate() - d);
-    codes.add(String(t.getUTCMonth() + 1).padStart(2, '0') + String(t.getUTCDate()).padStart(2, '0'));
-    const tw = new Date(now.getTime() + 7 * 3600_000);
-    tw.setUTCDate(tw.getUTCDate() - d);
-    codes.add(String(tw.getUTCMonth() + 1).padStart(2, '0') + String(tw.getUTCDate()).padStart(2, '0'));
-  }
-  return codes;
+/** 카드 · 검색에 싣는 범위의 시작 = 어제 0시(WIB). */
+export function recentSinceMs(now = new Date()) {
+  return Date.parse(`${getWibDateStr(now)}T00:00:00+07:00`) - 86_400_000;
 }
 
-function inRecentCodes(id, codes) {
-  const m = String(id).match(/-(\d{4})-/);
-  return !!m && codes.has(m[1]);
+/**
+ * 파일이 가리키는 일의 실제 시각(ms). 번호 속 날짜도, git 으로 받은 파일의 mtime 도 믿지 않는다.
+ * ① 끝난 claim 의 at ② 저장소 안 파일 = main 에 들어온 커밋 시각(범위 밖이면 0 = 옛것)
+ * ③ 저장소 밖(이 기기가 직접 쓴 리포트)이거나 git 을 모를 때만 mtime.
+ */
+export function realTimeMs({ repoRoot, claim, added, file, mtimeMs }) {
+  if (claim?.state === 'done' || claim?.state === 'blocked') {
+    const at = Date.parse(claim.at);
+    if (Number.isFinite(at)) return at;
+  }
+  if (added && repoRoot) {
+    const rel = relative(repoRoot, file);
+    if (!rel.startsWith('..')) return added.get(rel) ?? 0;
+  }
+  return mtimeMs;
 }
 
 function defaultReason(card) {
@@ -492,4 +484,4 @@ function _findQueueFile(paths, hub, id) {
   try { return fs_exists(p) ? p : null; } catch { return null; }
 }
 
-export { COLUMNS, getIdDateCodes, inRecentCodes };
+export { COLUMNS };

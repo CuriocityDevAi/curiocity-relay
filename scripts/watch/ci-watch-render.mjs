@@ -87,6 +87,16 @@ export function isQuotaJob(r) {
   return r.job === 'heavy-cloud' && r.conclusion !== 'skipped' && (r.conclusion !== 'cancelled' || !!r.runner_name);
 }
 
+/**
+ * M1-1221-A: 그 날(WIB) 한도에 쓴 건수 — 배차(route-heavy.sh)처럼 만들어진 시각(created_at)으로 센다.
+ * 기록 파일은 끝난 날로 나뉘므로 앞뒤 날짜 파일의 기록을 함께 넘긴다. 같은 잡이 두 번 적혀도 한 번만 센다.
+ */
+export function countQuotaOn(records, wibDateStr) {
+  const wibDay = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 7 * 3600_000).toISOString().slice(0, 10) : null; };
+  const used = records.filter(r => isQuotaJob(r) && wibDay(r.created_at) === wibDateStr);
+  return new Set(used.map(r => r.id ?? r)).size;
+}
+
 /** M1-1215-A: 클라우드 `쓴 건수/한도` 글자. 빨강은 한도를 넘었을 때만. */
 export function fmtCloudQuota(cd) {
   const used = cd?.quotaCount ?? cd?.realCount ?? 0;
