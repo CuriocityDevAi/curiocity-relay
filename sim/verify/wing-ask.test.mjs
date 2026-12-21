@@ -1,0 +1,72 @@
+// M0-1219-BT — Wing 의 묻기 칸을 켜는 레시피: 화면을 띄우지 않고 설정과 상담봇 자리지킴이만 본다.  실행: node --test sim/verify/wing-ask.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { checkRecipe, fill, madeUp } from '../core/boot/run.mjs';
+
+const APPS = path.resolve(import.meta.dirname, '../apps');
+const readJson = (f) => JSON.parse(fs.readFileSync(path.join(APPS, f), 'utf8'));
+const recipe = readJson('wing/boot.json'), at = (name) => recipe.steps.findIndex((s) => s.name === name), step = (name) => recipe.steps[at(name)];
+const portsOf = (r) => Object.values(r.ports).map((p) => p.port ?? p);
+
+/** 띄울 때처럼 값을 채운다. */
+function filled(src, port) {
+  const vars = { HOME: '/h', app: 'wing', app_dir: '/a', run: '/r', src, 'port.ask': port, 'port.commerce': 1, 'port.wing': 2, 'port.front': 3, 'port.db': 4 };
+  for (const n of recipe.secrets) vars[n] = madeUp();
+  for (const [k, v] of Object.entries(recipe.vars)) vars[k] = fill(v, vars);
+  return vars;
+}
+
+test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 기록 · 굽는 단계에도 들어가지 않는다', () => {
+  assert.deepEqual(checkRecipe(recipe), []);
+  const vars = filled('/s', 5), secret = vars.ask_secret;
+  assert.ok(secret.length >= 32, `${secret.length}자`);
+  assert.notEqual(secret, filled('/s', 5).ask_secret);
+  Object.assign(vars, { 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
+  assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
+  const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
+  assert.deepEqual(holds, ['ask-key', 'wing']);
+});
+
+test('상담봇이 Wing 보다 먼저 뜨고, 넷이 서로 맞는다 · 화면의 부름이 앞단까지 간다', () => {
+  assert.ok(at('ask-key') < at('ask') && at('ask') < at('wing'));
+  const vars = filled('/s', 5), bot = fill(recipe.env.ask, vars), wing = fill(recipe.env['wing-run'], { ...vars });
+  assert.equal(wing.WING_ASK, 'on');
+  assert.equal(new URL(wing.WING_ASK_URL).port, String(bot.CAREAGENT_WEB_CHAT_PORT));
+  assert.equal(wing.WING_ASK_APP_ID, bot.CAREAGENT_WEB_CHAT_APPS);
+  assert.equal(wing.WING_ASK_SECRET, fill(recipe.env['ask-key'], vars).ASK_KEY);
+  assert.ok(!Object.keys(bot).some((k) => k.includes('AI_KEY')), '진짜 AI 열쇠 자리를 넘기지 않는다');
+  const manifest = readJson('wing/manifest.json');
+  assert.ok(manifest.backends.find((b) => b.name === manifest.front.backend).proxy_prefixes.includes('/api/ask'));
+});
+
+test('상담봇 관리자 앱(ds care)과 포트가 겹치지 않는다', () => {
+  const care = [...portsOf(readJson('careagent-admin/boot.json')), ...readJson('careagent-admin/manifest.json').backends.map((b) => b.port_default)];
+  assert.deepEqual(portsOf(recipe).filter((p) => care.includes(p)), []);
+});
+
+const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const answers = async (port, want, ms = 15_000) => { for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) { const got = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0); if (got === want) return true; } return false; };
+
+for (const [name, code] of [
+  ['상담봇 파일이 없는 커밋', null],
+  ['상담봇이 뜨다 죽음', 'process.exit(1)'],
+  ['상담봇이 떠 있다가 죽음', 'require("http").createServer((q, s) => { s.writeHead(200); s.end(); setTimeout(() => process.exit(1), 100); }).listen(PORT, "127.0.0.1")'],
+]) test(`${name} → 빈 자리가 404 로 답하고, 끄면 남는 것 0`, async () => {
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ask-')), port = await freePort(), vars = filled(src, port);
+  if (code) { fs.mkdirSync(path.join(src, 'apps/careagent-brain/src/web-chat'), { recursive: true }); fs.writeFileSync(path.join(src, 'apps/careagent-brain/src/web-chat/serve.ts'), ''); }
+  const [sh, c, script, name0] = fill(step('ask').serve, vars);
+  const p = spawn(sh, [c, script, name0, 'node', '-e', (code ?? '').replace('PORT', port)], { detached: true, stdio: 'ignore' });
+  try {
+    if (code?.includes('200')) assert.ok(await answers(port, 200), '상담봇이 먼저 답한다');
+    assert.ok(await answers(port, step('ask').ready.status), '빈 자리가 답한다');
+    assert.equal(p.exitCode, null, '단계가 죽지 않아 Wing 도 안 내려간다');
+  } finally { process.kill(-p.pid, 'SIGTERM'); fs.rmSync(src, { recursive: true, force: true }); }
+  for (let i = 0; ; i++) { try { process.kill(-p.pid, 0); } catch { break; } assert.ok(i < 50, '무리가 남음'); await new Promise((r) => setTimeout(r, 100)); }
+  assert.equal(await fetch(`http://127.0.0.1:${port}/`).then(() => 'up', () => 'down'), 'down');
+});

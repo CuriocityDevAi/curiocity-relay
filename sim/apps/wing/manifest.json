@@ -3,7 +3,7 @@
   "kind": "adapter",
   "id": "wing",
   "title": "Wing · 픽업 예약 주문 (설계심 어댑터)",
-  "$comment": "M3-1219-AD · AF. 계획서 docs/plans/wing-careagent-in-sim-plan-20261220.md 2절. 이 폴더에는 설정만 둔다(헌장 A5) — 앞단은 코어 sim/core/front 가 front 칸을 읽어 돈다. 포트 후보가 하나씩인 까닭: 한 컴퓨터에 한 벌만 띄운다(Air 메모리 8GB). 8387 = Wing · 8389 = 가짜 은행 — 앞단만 부르는 안쪽 포트다. 8388 은 시작 명령의 임시 DB 가 쓴다.",
+  "$comment": "M3-1219-AD · AF. 계획서 docs/plans/wing-careagent-in-sim-plan-20261220.md 2절. 이 폴더에는 설정만 둔다(헌장 A5) — 앞단은 코어 sim/core/front 가 front 칸을 읽어 돈다. 포트 후보가 하나씩인 까닭: 한 컴퓨터에 한 벌만 띄운다(Air 메모리 8GB). 8387 = Wing · 8389 = 가짜 은행 — 앞단만 부르는 안쪽 포트다. 8388 은 시작 명령의 임시 DB 가 쓴다. 8391 = 상담봇의 웹 창구 — Wing 서버만 부른다.",
   "lanes": [
     {
       "id": "wing-shop", "kind": "web", "label": "손님 주문 화면", "backend": "storefront",
@@ -37,7 +37,7 @@
       "port_env": "SIM_WING_PORT", "port_default": 8385,
       "replay_ports": [8385],
       "health": { "path": "/robots.txt" },
-      "proxy_prefixes": ["/id", "/_next", "/sim-pay", "/app"]
+      "proxy_prefixes": ["/id", "/_next", "/api/ask", "/sim-pay", "/app"]
     },
     {
       "name": "commerce",
