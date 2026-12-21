@@ -92,7 +92,7 @@ import {
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.62';
+const CI_WATCH_VERSION = '1.63';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
