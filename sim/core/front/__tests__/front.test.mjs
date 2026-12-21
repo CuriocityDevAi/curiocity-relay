@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
-import { addBridge, createFront, localRedirect, longest, resolveFront, rewriteAddress } from '../front.mjs';
+import zlib from 'node:zlib';
+import { addBridge, createFront, encodingsFor, localRedirect, longest, resolveFront, rewriteAddress } from '../front.mjs';
 
 const BAKED = 'http://127.0.0.1:7100';
 const JS = ['application/javascript', 'text/javascript'];
@@ -163,4 +164,54 @@ test('보던 사람이 중간에 끊으면 뒤 서버 요청도 닫힌다', asyn
   stop.abort();
   await asked;
   await wait(() => mainSeen.at(-1).closed);
+});
+
+// ── 압축 (M0-1219-CD) — 뒤 서버는 적어 보낸 accept-encoding 대로 gzip 을 준다 ──
+const CSS = 'a{color:red}'.repeat(500), CODE = `sdk("${BAKED}/x");`.repeat(300), PLAIN_CODE = 'ok();'.repeat(500);
+const zipped = (seen = []) => http.createServer((req, res) => {
+  seen.push(req.headers['accept-encoding']);
+  const [type, text] = { '/a.css': ['text/css', CSS], '/a.js': ['application/javascript', CODE], '/b.js': ['application/javascript', PLAIN_CODE], '/data': ['application/json', '{"a":1}'] }[req.url] ?? ['text/html; charset=utf-8', '<html><head></head><body>가나다</body></html>'];
+  const zip = req.url === '/always' || /gzip/.test(req.headers['accept-encoding'] ?? ''), body = zip ? zlib.gzipSync(text) : Buffer.from(text);
+  res.writeHead(200, { 'content-type': type, 'content-length': body.length, vary: 'Accept-Encoding', ...(zip ? { 'content-encoding': 'gzip' } : {}) });
+  res.end(req.method === 'HEAD' ? undefined : body);
+});
+// fetch 는 압축을 저절로 풀므로 받은 바이트를 그대로 보려면 http 로 부른다.
+const raw = (url, headers, method = 'GET') => new Promise((ok, no) => http.request(url, { headers, method }, async (res) => { const parts = []; for await (const c of res) parts.push(c); ok({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }); }).on('error', no).end());
+const asks = (dest, more) => ({ 'accept-encoding': 'gzip, deflate, br, zstd', 'sec-fetch-dest': dest, ...more });
+
+test('압축은 부품(코드 · 꾸밈 · 그림 · 글꼴)을 부를 때만 · 풀 줄 아는 것만 받겠다고 한다', () => {
+  for (const d of ['script', 'style', 'image', 'font']) assert.equal(encodingsFor(asks(d)), 'gzip, br', d);
+  for (const d of ['document', 'iframe', 'empty', undefined]) assert.equal(encodingsFor(asks(d)), 'identity', String(d));
+  assert.equal(encodingsFor(asks('script', { 'accept-encoding': 'gzip;q=0, br;q=0.5' })), 'br');
+  assert.equal(encodingsFor(asks('script', { 'accept-encoding': 'zstd' })), 'identity');
+  assert.equal(encodingsFor(asks('script', { range: 'bytes=0-9' })), 'identity');
+});
+test('꾸밈 · 고칠 것 없는 코드는 뒤 서버가 압축한 바이트 그대로 온다', async () => {
+  const url = await open({ upstream: await listen(zipped()) });
+  for (const [p, dest, text] of [['/a.css', 'style', CSS], ['/b.js', 'script', PLAIN_CODE]]) {
+    const r = await raw(url + p, asks(dest));
+    assert.equal(r.headers['content-encoding'], 'gzip', p);
+    assert.deepEqual(r.body, zlib.gzipSync(text), p);
+  }
+});
+test('주소를 바꿔야 하는 코드는 풀어서 고치고 다시 압축한다', async () => {
+  const r = await raw(`${await open({ upstream: await listen(zipped()) })}/a.js`, asks('script'));
+  assert.equal(r.headers['content-encoding'], 'gzip');
+  const code = zlib.gunzipSync(r.body).toString();
+  assert.ok(!code.includes(BAKED) && code.includes('globalThis.location.origin'));
+  assert.ok(r.body.length < code.length / 5);
+});
+test('화면 글 · 자료는 압축 없이 받아 글로 넘긴다(기록이 읽는다) · 그래도 압축해 온 화면 글에는 다리가 한 번 들어간다', async () => {
+  const seen = [], url = await open({ upstream: await listen(zipped(seen)) });
+  const page = await raw(`${url}/one`, asks('iframe')), data = await raw(`${url}/data`, asks('empty'));
+  assert.deepEqual(seen, ['identity', 'identity']);
+  assert.deepEqual([page.headers['content-encoding'], data.headers['content-encoding']], [undefined, undefined]);
+  assert.match(page.body.toString(), /bridge\.js.*가나다/);
+  assert.equal(data.body.toString(), '{"a":1}');
+  const always = await raw(`${url}/always`, asks('iframe'));
+  assert.equal(zlib.gunzipSync(always.body).toString().split('/bridge.js').length, 2);
+});
+test('본문 없는 물음(HEAD)도 압축 때문에 넘어지지 않는다', async () => {
+  const url = await open({ upstream: await listen(zipped()) });
+  for (const p of ['/a.js', '/always']) assert.equal((await raw(url + p, asks('script'), 'HEAD')).status, 200, p);
 });
