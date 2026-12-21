@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-21T21:04:33.701Z",
+  "built_at": "2026-12-21T21:24:39.198Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T21:04:33.121Z"
+      "fetched_at": "2026-12-21T21:24:38.740Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T21:04:33.343Z"
+      "fetched_at": "2026-12-21T21:24:38.898Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6254,13 +6254,15 @@
             },
             {
               "id": "phone-orders",
-              "name": "옛 주문 가져오기 (Wing 로그인 L5 · M2-1219-CR)",
-              "summary": "가입 전에 같은 번호로 한 주문을 계정에 붙인다. 매장 주문은 번호 확인 때 바로, Wing 에서 손으로 번호를 적은 주문은 손님이 \"내 주문\"을 누른 것만. 주문할 때 그 번호를 가졌던 계정(없었으면 그 뒤 처음 확인한 계정)에만 보인다. 누를 때 아직 안 쌓인 포인트를 쌓는다. 옛 손님 기록에 이미 쌓인 포인트와 빚은 L6.",
+              "name": "옛 주문 가져오기 (Wing 로그인 L5 · L6 · M2-1219-CR · CT)",
+              "summary": "가입 전에 같은 번호로 한 주문을 계정에 붙인다. 매장 주문은 번호 확인 때 바로, Wing 에서 손으로 번호를 적은 주문은 손님이 \"내 주문\"을 누른 것만. 주문할 때 그 번호를 가졌던 계정(없었으면 그 뒤 처음 확인한 계정)에만 보인다. 누를 때 아직 안 쌓인 포인트를 쌓는다. 옛 손님 기록에 이미 쌓인 그 주문의 포인트와 빚은 주문이 붙을 때 계정으로 옮기고, 옮긴 뒤 환불은 계정에서 거둔다(모자라면 계정의 빚).",
               "files": [
                 "apps/commerce-core/src/lib/phone-orders/**",
                 "apps/commerce-core/src/api/claim-orders-after-link.ts",
                 "apps/commerce-core/src/api/store/customers/me/phone-orders/**",
-                "apps/commerce-core/integration-tests/pos/m2-1219-cr-phone-orders.spec.ts"
+                "apps/commerce-core/integration-tests/pos/m2-1219-cr-phone-orders.spec.ts",
+                "apps/commerce-core/src/lib/loyalty/move.ts",
+                "apps/commerce-core/integration-tests/pos/m2-1219-ct-claim-points.spec.ts"
               ],
               "status": "live"
             },
@@ -7200,7 +7202,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T21:04:33.700Z"
+      "fetched_at": "2026-12-21T21:24:39.197Z"
     }
   ],
   "rollup": {
