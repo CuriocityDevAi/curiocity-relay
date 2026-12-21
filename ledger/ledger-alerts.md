@@ -1,5 +1,5 @@
 # 원장 경고 (scripts/ledger-sync.mjs 가 자동으로 씀 · 손으로 고치지 말 것)
 
-plan.json updated_at: 2026-12-22T05:53:00+07:00 · 손 기록 낡음: 12분
+plan.json updated_at: 2026-12-22T06:10:00+07:00 · 손 기록 낡음: 0분
 
 경고 없음.
