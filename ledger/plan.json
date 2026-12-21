@@ -6944,6 +6944,16 @@
       "kind": "dispatch",
       "kyu_quote": "계속 작업 진행해줘. 난 저녁이 되어서 테스트해볼수 있을것 같아.",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-21T11:15:00+07:00",
+      "hub": "oke",
+      "item": "발부 M0-1219-CA(L6 흐름 그림 세 단)",
+      "from": "착지",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "계속 작업 진행해줘.",
+      "origin": "oke"
     }
   ],
   "kyu_todo": [
