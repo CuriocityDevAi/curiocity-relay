@@ -1,0 +1,1 @@
+{"id":"M1-1221-A","hub":"m1","model":"opus","started":"2026-12-21T04:47:16.460Z","done":"2026-12-21T05:08:52.249Z","outcome":"done","input":164,"output":132998,"cache_read":11440915,"cache_write":487852,"cost_usd_est":5.610681,"prompt_type":"코딩","turns":77,"tool_calls":45,"device":"air"}
