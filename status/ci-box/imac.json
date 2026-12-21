@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-21T02:12:19Z",
+  "ts": "2026-12-21T02:19:11Z",
   "uptime": {
-    "uptime_secs": 904835,
-    "load_1": 7.6,
-    "load_5": 6.66,
-    "load_15": 6.88
+    "uptime_secs": 905246,
+    "load_1": 3.72,
+    "load_5": 8.71,
+    "load_15": 8.26
   },
   "memory": {
-    "free_pct": 49,
+    "free_pct": 60,
     "swap_used_mb": 1539.88,
     "swap_free_mb": 1532.12
   },
   "disk": {
-    "root_free_gb": 67,
-    "runner_work_free_gb": 67
+    "root_free_gb": 69,
+    "runner_work_free_gb": 69
   },
   "thermal": {
     "throttled": false,
@@ -21,49 +21,38 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
+        "job": "mirror main \u2192 $HOME/ci-mirror/storeport (curiocity-mac)",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "M2-1219-BX",
-        "event_name": "pull_request",
-        "pr": "706",
-        "started_at": "2026-12-21T02:10:21Z"
+        "workflow": "ci-mirror-main",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-21T02:19:11Z"
       },
       {
         "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "heavy-mac-cd",
+        "job": "check",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "M2-1219-BX",
+        "workflow": "feature-map-check",
+        "head_ref": "M3-1219-BO",
         "event_name": "pull_request",
-        "pr": "706",
-        "started_at": "2026-12-21T02:10:10Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "playwright",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "CI",
-        "head_ref": "M0-1219-BV",
-        "event_name": "pull_request",
-        "pr": "372",
-        "started_at": "2026-12-21T02:07:12Z"
+        "pr": "707",
+        "started_at": "2026-12-21T02:19:34Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 224,
+    "latency_ms": 121,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 68.4,
+    "dl_mbps": 77.9,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true
