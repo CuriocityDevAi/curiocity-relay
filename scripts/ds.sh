@@ -4,9 +4,10 @@
 #   ds.sh off      프로세스만 내림 (시험 DB · 기록 · 채널 저장소 그대로)
 #   ds.sh status   켜짐/꺼짐 · 마지막 사용 · 자동 종료까지 남은 시간 · 메모리 · 버전
 #   ds.sh tg --from <user_id> '<글>'   텔레그램 글 해석 → 실행 (allowlist 밖 = 종료코드 5 · ds 명령 아님 = 4)
+#   ds.sh app <on|off|status> [앱]     텔레그램에서 온 다른 앱의 설계심 (M0-1219-BX) — 터미널과 같은 sim-up.mjs · 켜기는 바로 답하고 다 뜨면 문자 1통
 #   ds.sh sync on|off|status   원장 자동 동기화(ledger-sync · M1-1217-C) 켜기 · 끄기 · 상태 — 설계심 서버와 무관
 #   ds.sh watch on|off|status   설계심 채널 감시 장치 켜기 · 끄기(재부팅 뒤에도 꺼짐) · 상태 — launchd 까지 없애기 = sim-channel-watch-install.sh --remove
-# 시험용: SIM_AO_* (sim-always-on.sh) · SIM_DS_NOTIFY=off(문자 대신 파일) · SIM_DS_IDLE_SEC · SIM_DS_WARN_SEC · SIM_DS_ACCESS
+# 시험용: SIM_AO_* (sim-always-on.sh) · SIM_DS_NOTIFY=off(문자 대신 파일) · SIM_DS_IDLE_SEC · SIM_DS_WARN_SEC · SIM_DS_ACCESS · SIM_DS_UP(sim-up 대신) · SIM_DS_APP_SOON(바로 답할 때까지 초)
 set -uo pipefail
 # 감시 장치는 설계심 서버와 따로 — 서버 쪽 설정을 읽기 전에 넘긴다(꺼져 있어도 · Air 밖에서도 끌 수 있게)
 [[ "${1:-}" == watch ]] && exec node "$(cd "$(dirname "$0")" && pwd)/sim-channel-watch.mjs" "${2:-status}"
@@ -125,6 +126,63 @@ cmd_status() {
   echo "메모리 $(mem_gb "$slot")GB · 버전 $(version)"
 }
 
+# ── 다른 앱의 설계심 (텔레그램) ──
+UP="${SIM_DS_UP:-$(dirname "$SELF")/sim-up.mjs}"
+sim_up() { ( unset HUB_RUNNER_HUB HUB_RUNNER_SIM_PROCS_DIR; PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" exec node "$UP" "$@" ) 2>&1 < /dev/null; }
+app_say() { # sim_up 의 출력 파일 → 보낼 글
+  local t; t=$(node "$DS_CORE" app-reply "$1"); echo "${t:-✗ 답이 없었어요 · 터미널에서 확인하세요}"; }
+app_waiting() { # 기다리는 자리가 살아 있나 (번호는 남에게 다시 쓰이므로 이름도 본다)
+  local pid=""; [[ -d "$1" ]] || return 1
+  [[ -f "$1/pid" ]] || sleep 1
+  read -r pid < "$1/pid" 2>/dev/null
+  [[ -n "$pid" ]] && ps -o command= -p "$pid" 2>/dev/null | grep -qE 'ds\.sh|cmds\.sh'
+}
+# 뒤에서 다 뜰 때까지 기다렸다가 문자 1통. 앞에서 이미 답했으면(read) 보내지 않는다.
+app_wait() { # 앱 자리
+  local d="$2" i=0 say=""
+  SIM_UP_WAIT="${SIM_UP_WAIT:-2700}" sim_up "$1" on > "$d/out"; echo $? > "$d/code"; touch "$d/done"
+  while [[ ! -e "$d/read" && ! -e "$d/async" ]] && (( i++ < 300 )); do sleep 0.1; done
+  if [[ ! -e "$d/read" ]] && ! { [[ -e "$d/off" ]] && grep -q '끄라는 말을 받음' "$d/out"; }; then say=$(app_say "$d/out"); fi
+  rm -rf "$d"   # 문자보다 먼저 비운다 — 보내는 동안 다시 켜 달라고 할 수 있다
+  [[ -z "$say" ]] || ds_notify "$say"
+}
+app_on() { # 앱
+  local d="$DS_DIR/app-$1.wait" i=0 code soon="${SIM_DS_APP_SOON:-10}"
+  mkdir -p "$DS_DIR"
+  if ! mkdir "$d" 2>/dev/null; then
+    app_waiting "$d" && { echo "이미 켜는 중이에요 · 다 뜨면 주소를 보낼게요. 그만두려면 ds $1 off"; return 0; }
+    rm -rf "$d"; mkdir "$d" || return 1
+  fi
+  chmod 700 "$d"
+  # 자기 무리로 떼어 놓는다 — 부른 쪽(봇의 명령)이 끝나거나 정리돼도 기다림은 남는다
+  set -m; ( app_wait "$1" "$d" ) > /dev/null 2>> "$STATE_DIR/ao.log" < /dev/null & echo $! > "$d/pid"; set +m
+  while [[ ! -e "$d/done" ]] && ! grep -q '^켜는 중' "$d/out" 2>/dev/null && (( i++ < soon * 2 )); do sleep 0.5; done
+  if [[ -e "$d/done" ]]; then
+    code=$(cat "$d/code"); app_say "$d/out"; touch "$d/read"
+    for (( i = 0; i < 20; i++ )); do [[ -d "$d" ]] || break; sleep 0.1; done   # 자리가 빌 때까지 — 바로 또 켜도 "켜는 중" 이라 하지 않게
+    return "$code"
+  fi
+  echo "켜는 중… 다 뜨면 주소를 보낼게요 (몇 분 · 새 코드면 더 걸려요). 그만두려면 ds $1 off"
+  touch "$d/async"
+}
+app_run() { # off|status [앱] — 끝날 때까지 기다려 답한다
+  local f code d="$DS_DIR/app-${2:-}.wait" i=0
+  f=$(mktemp) || return 1
+  [[ "$1" == off && -d "$d" ]] && touch "$d/off"
+  while :; do
+    sim_up ${2:+"$2"} "$1" > "$f"; code=$?
+    # 켜기 시작했지만 아직 기록이 없는 몇 초 — "이미 꺼져 있음" 이라 답해 놓고 뒤늦게 뜨지 않게 다시 끈다
+    [[ "$1" == off ]] && grep -q '^이미 꺼져 있음' "$f" && [[ ! -e "$d/done" ]] && (( i++ < 15 )) && app_waiting "$d" || break
+    sleep 1
+  done
+  app_say "$f"; rm -f "$f"; return "$code"
+}
+cmd_app() { # on|off|status [앱]
+  [[ "${1:-}" =~ ^(on|off|status)$ && "${2:-}" =~ ^([a-z0-9][a-z0-9-]*)?$ ]] || { echo "사용: ds <앱> on | off | status"; return 2; }
+  [[ -n "${2:-}" || "$1" == status ]] || { echo "앱 이름을 적어 주세요. 이름들은 ds app status 에 나와요."; return 2; }
+  if [[ "$1" == on ]]; then app_on "$2"; else app_run "$1" "${2:-}"; fi
+}
+
 cmd_tg() {
   local from="" cmd
   [[ "${1:-}" == --from ]] && { from="${2:-}"; shift 2; }
@@ -132,8 +190,12 @@ cmd_tg() {
   [[ "$cmd" == none ]] && return 4
   node "$DS_CORE" allowed "$from" "${SIM_DS_ACCESS:-$HOME/.claude/channels/telegram/access.json}" || { echo "허용된 사람이 아님 — 답하지 않음" >&2; return 5; }
   case "$cmd" in
-    help) echo "쓸 수 있는 말은 세 가지예요: ds on (켜기) · ds off (끄기) · ds status (지금 상태)"
-          echo "원장 자동 동기화: ds sync off (끄기) · ds sync on (켜기) · ds sync status (상태)" ;;
+    help) echo "설계심: ds on (켜기) · ds off (끄기) · ds status (지금 상태)"
+          echo "원장 자동 동기화: ds sync off (끄기) · ds sync on (켜기) · ds sync status (상태)"
+          echo "다른 앱: ds <앱> on · ds <앱> off · ds <앱> status — 이름들은 ds app status 에 나와요"
+          echo "앱의 열쇠는 터미널에서만 넣어요." ;;
+    app-key) echo "열쇠는 터미널에서만 넣어요 (대화 기록에 남기 때문). 여기에 열쇠를 적었다면 버리고 새로 만드세요."; return 2 ;;
+    app-*) cmd="${cmd#app-}"; cmd_app ${cmd} ;;
     sync-*) bash "$SELF" sync "${cmd#sync-}" ;;   # M2-1217-AL: 터미널 'ds.sh sync' 와 같은 길(ledger-sync-install.sh)
     *) "cmd_$cmd" ;;
   esac
@@ -141,6 +203,7 @@ cmd_tg() {
 
 case "${1:-}" in
   on|off|status) "cmd_$1" ;;
+  app) shift; cmd_app "$@" ;;
   tg) shift; cmd_tg "$@" ;;
-  *) sed -n '2,8p' "$SELF"; exit 2 ;;
+  *) sed -n '2,9p' "$SELF"; exit 2 ;;
 esac
