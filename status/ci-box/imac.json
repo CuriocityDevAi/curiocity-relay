@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-21T12:01:46Z",
+  "ts": "2026-12-21T12:09:22Z",
   "uptime": {
-    "uptime_secs": 940202,
-    "load_1": 6.9,
-    "load_5": 3.35,
-    "load_15": 2.9
+    "uptime_secs": 940657,
+    "load_1": 3.27,
+    "load_5": 5.52,
+    "load_15": 4.31
   },
   "memory": {
-    "free_pct": 49,
+    "free_pct": 59,
     "swap_used_mb": 1515.88,
     "swap_free_mb": 1556.12
   },
   "disk": {
-    "root_free_gb": 59,
-    "runner_work_free_gb": 59
+    "root_free_gb": 58,
+    "runner_work_free_gb": 58
   },
   "thermal": {
     "throttled": false,
@@ -21,39 +21,28 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
-        "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "oke-bikes-clock",
-        "event_name": "pull_request",
-        "pr": "722",
-        "started_at": "2026-12-21T12:00:08Z"
-      },
-      {
         "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "heavy-mac-cd",
+        "job": "post",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "oke-bikes-clock",
-        "event_name": "pull_request",
-        "pr": "722",
-        "started_at": "2026-12-21T12:00:43Z"
+        "workflow": "ci-summary",
+        "head_ref": "",
+        "event_name": "workflow_run",
+        "started_at": "2026-12-21T12:09:13Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 346,
+    "latency_ms": 112,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 48.5,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
