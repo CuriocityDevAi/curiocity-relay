@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-21T03:21:01Z",
+  "ts": "2026-12-21T03:28:54Z",
   "uptime": {
-    "uptime_secs": 908956,
-    "load_1": 2.74,
-    "load_5": 3.31,
-    "load_15": 5.14
+    "uptime_secs": 909430,
+    "load_1": 25.97,
+    "load_5": 22.27,
+    "load_15": 13.38
   },
   "memory": {
-    "free_pct": 59,
-    "swap_used_mb": 1539.88,
-    "swap_free_mb": 1532.12
+    "free_pct": 49,
+    "swap_used_mb": 1531.88,
+    "swap_free_mb": 1540.12
   },
   "disk": {
-    "root_free_gb": 67,
-    "runner_work_free_gb": 67
+    "root_free_gb": 65,
+    "runner_work_free_gb": 66
   },
   "thermal": {
     "throttled": false,
@@ -21,36 +21,39 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 1,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-cd",
+        "job": "heavy-mac-pos",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "",
-        "event_name": "push",
-        "started_at": "2026-12-21T03:20:41Z"
+        "head_ref": "M3-1219-BO",
+        "event_name": "pull_request",
+        "pr": "707",
+        "started_at": "2026-12-21T03:28:15Z"
       },
       {
         "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "post",
+        "job": "heavy-mac-cd",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci-summary",
-        "head_ref": "",
-        "event_name": "workflow_run",
-        "started_at": "2026-12-21T03:21:32Z"
+        "workflow": "ci",
+        "head_ref": "M3-1219-BO",
+        "event_name": "pull_request",
+        "pr": "707",
+        "started_at": "2026-12-21T03:21:55Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 103,
+    "latency_ms": 131,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": null,
+    "dl_mbps": 21.8,
     "ul_mbps": null,
-    "rpm": null
+    "rpm": null,
+    "cached": false
   },
   "postgres": {
     "alive": true
@@ -60,9 +63,7 @@
     "ip": "100.82.115.70"
   },
   "health": "ok",
-  "reasons": [
-    "unknown_netspeed"
-  ],
+  "reasons": [],
   "tmp": {
     "current_gb": 0.0,
     "freed_gb": 0,
