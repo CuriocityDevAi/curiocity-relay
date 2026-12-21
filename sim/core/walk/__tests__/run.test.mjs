@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dayAfter, fillIn, parseArgs, plan, say } from '../run.mjs';
+import { loadAdapter } from '../../replay/adapter-manifest.mjs';
 
 const APPS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../apps');
 const config = { id: 'app-a', apps: ['one', 'two', 'three'].map((id) => ({ id, label: id, size: { w: 300, h: 300 } })) };
@@ -65,7 +66,7 @@ test('이 컴퓨터 밖의 주소는 걷지 않는다', () => {
 });
 
 for (const id of fs.readdirSync(APPS).filter((d) => fs.existsSync(path.join(APPS, d, 'e2e/walks.json')))) test(`${id} · 시나리오가 설정과 맞물리고 모든 칸을 쓴다`, () => {
-  const read = (f) => JSON.parse(fs.readFileSync(path.join(APPS, id, f), 'utf8')), cfg = read('sim.config.json');
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(APPS, id, f), 'utf8')), { config: cfg } = loadAdapter(path.join(APPS, id)); // M3-1219-BK: 걷기 도구(run.mjs main)와 같게 읽는다 — 구성 어댑터는 sim.config.json 의 apps 가 비어 있고 칸은 compose 가 가져온다
   const walks = plan(read('e2e/walks.json'), cfg), used = new Set(walks.flatMap((w) => w.steps.map((s) => s.lane)));
   assert.deepEqual(cfg.apps.map((a) => a.id).filter((l) => !used.has(l)), []);
   for (const w of walks) assert.ok(w.steps.some((s) => s.shot), `${w.id} 에 사진이 없음`);
