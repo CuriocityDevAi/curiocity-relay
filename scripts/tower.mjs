@@ -50,7 +50,7 @@ import {
 // v1.18(M0-1127-A): 진행 중 구역 = buildExtendedView().inProgress (프롬프트 카드 · 9단계 띠)
 import { buildExtendedView } from './watch/collect-view.mjs';
 // v1.25(M0-1127-I): 본체 readAllJson 도 sources-local 의 두 위치 폴백을 그대로 재사용.
-import { readAllJson as readAllJsonFromSources, readQueueTitle, QUEUE_HUBS as _QUEUE_HUBS } from './watch/sources-local.mjs';
+import { readAllJson as readAllJsonFromSources, readCiWatchConfig, readQueueTitle, QUEUE_HUBS as _QUEUE_HUBS } from './watch/sources-local.mjs';
 // v1.32 (M0-1202-C): 「요구」 구역 — plans/ci-watch-reqs-20261202.md §7 + 승인 시안.
 // v1.35 (M0-1202-G): R6 단축키 — f 분류 · d 상세 · ↑↓/j/k 커서 · Esc 닫기.
 // v1.38 (M2-1203-F): computeShownReqsCount · sortReqs 추가 — 전체 커서 범위 계산.
@@ -78,13 +78,14 @@ import { toLatinKeys } from './watch/hangul-keys.mjs';
 import { guessOrigin, normOrigin } from './watch/origin.mjs';
 import { applyKey, buildHubs, buildRunning, fmtHM, initialState, renderScreen, splitKeys } from './watch/tower-v4.mjs';
 // v1.49 (M1-1211-I): 상태 판정 1차 출처 = GitHub (runner-status · main ci-box heartbeat · claims).
-import { imacOfflineAlerts, mergeRunners, parseGhRunners, shortRunnerName, stripOwnerNames } from './watch/ci-runners.mjs';
+import { mergeRunners, parseGhRunners, runnerOfflineAlerts, shortRunnerName, stripOwnerNames } from './watch/ci-runners.mjs';
 import {
   refreshGhTruth, getGhTruth, readLocalAir, fetchIntervalMs, sourceLineIsWarn, judgeAirRunner, judgeImacCi, applyMachineTruth,
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
+// v1.63 (M3-1219-CJ): 상시 CI 러너를 runner-config.json always_on_runners 에서 정함 — storeport 맥북 러너도 꺼지면 빨강 + 경보.
 // v1.62 (M1-1221-A): 오늘 완료 · 카드 · 검색을 번호 속 날짜가 아니라 실제 시각으로 고름 · 한도는 만들어진 날로 셈 · 실서버 e2e 공백 표시.
 // v1.61 (R0-1219-BY): CI 러너를 GitHub 목록으로 그림 — 맥북이 도는데 "꺼짐" 으로 보이던 것.
 // v1.60 (M1-1219-F): main CI 실행을 커밋으로 직접 찾음 · 조회 실패는 "실행 없음"으로 단정하지 않음.
@@ -422,6 +423,9 @@ function enhanceBusyLines(lines, busyJobMap) {
   });
 }
 
+// 늘 켜져 있어야 하는 러너 — runner-config.json 한 곳에서 정한다 (없으면 null = iMac 만)
+const alwaysOnRunners = () => readCiWatchConfig(REPO_ROOT)?.always_on_runners || null;
+
 // GitHub 에서 대기열(queued) + 러너 목록만 조회.
 // 로컬 self-hosted 실행 중인 잡은 local-ci.mjs 에서 직접 읽음 → GitHub 호출 불필요.
 async function fetchQueuedForRepo(repo) {
@@ -451,7 +455,7 @@ async function fetchQueuedForRepo(repo) {
     });
   }
 
-  return { queued, runners: parseGhRunners(repo, runnerData, Date.now()), ok: !!qData };
+  return { queued, runners: parseGhRunners(repo, runnerData, Date.now(), alwaysOnRunners()), ok: !!qData };
 }
 
 async function fetchGhQueueAndCloud() {
@@ -1972,8 +1976,9 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   const deviceView = mergeDeviceHubs((localAir.isAir ? localAir.allJson : gh.allJson) || readAllJson(), gh.devices, truthNowMs);
   const allJsonBase = stripOwnerNames(deviceView.allJson);
   const ghRunners = cachedGhData.ghRunners || null; // 5분 주기에 받은 것 — 여기서 새로 부르지 않는다
+  const alwaysOn = alwaysOnRunners();
   const allJson = allJsonBase
-    ? { ...allJsonBase, ci_runners: mergeRunners(applyMachineTruth(allJsonBase.ci_runners, imacJudge), ghRunners) }
+    ? { ...allJsonBase, always_on_runners: alwaysOn, ci_runners: mergeRunners(applyMachineTruth(allJsonBase.ci_runners, imacJudge, alwaysOn), ghRunners) }
     : allJsonBase;
   const { limit: cloudLimit, limitState } = resolveCloudLimit({ readOk: cloudLimitReadOk, extra: getCloudExtra(dateStr) });
   const cloudData = readRealCloudData(dateStr, cloudLimit, limitState);
@@ -2252,7 +2257,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     cloudData,
     // e2e 경보는 알림(_alertNotifier) 뒤에 붙인다 — 화면 표시만. 웹 주의 칸은 runnerAlerts 만 읽는다.
     // iMac 꺼짐은 맨 앞 — 첫 화면은 문제를 3줄만 보인다.
-    runnerAlerts: [...imacOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr), ...computeE2eStaleAlert(dateStr)],
+    runnerAlerts: [...runnerOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr), ...computeE2eStaleAlert(dateStr)],
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
@@ -2341,7 +2346,7 @@ function readClaimFile(id) {
 
 // 경보 종류 → 문제 표의 "어디"
 const PROBLEM_WHERE = [
-  [/^main_ci/, 'main CI'], [/^imac/, 'iMac CI'], [/^(ci|pr|lint|e2e)/, 'CI'],
+  [/^main_ci/, 'main CI'], [/^imac/, 'iMac CI'], [/^mbp/, '맥북 CI'], [/^(ci|pr|lint|e2e)/, 'CI'],
   [/^(heartbeat|needs_human|git_|err_|unclaimed)/, 'Air 러너'],
 ];
 const BLOCKED_WHO = { kyu: 'Kyu', oke: '오케' };

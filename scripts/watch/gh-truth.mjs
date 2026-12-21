@@ -26,7 +26,7 @@ import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { homedir, hostname as osHostname } from 'node:os';
 import { join } from 'node:path';
-import { classifyMachine } from './ci-runners.mjs';
+import { classifyMachine, isAlwaysOn } from './ci-runners.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -112,7 +112,7 @@ export function judgeImacCi({ imacJson, fetch, nowMs, thresholdMin = IMAC_HB_STA
 /**
  * ci_runners 상태를 1차 출처로 덮어쓴다.
  *   - iMac 러너: imac.json 판정이 online → 'online' · stale → 'offline' · unknown → 원래 값 유지
- *   - MBP 러너: online 아니면 'off_expected' (Kyu 가 끈 것 · 정상)
+ *   - MBP 러너: online 아니면 상시 러너(runner-config always_on_runners)는 'offline' · 나머지는 'off_expected'(정상)
  * @returns {Array} 새 배열 (입력 불변)
  */
 export const IMAC_RUNNER_NAMES = [
@@ -120,7 +120,7 @@ export const IMAC_RUNNER_NAMES = [
   'ci-box-fork-heavy-imac', 'ci-box-fork-light-imac',
 ];
 
-export function applyMachineTruth(ciRunners, imacJudge) {
+export function applyMachineTruth(ciRunners, imacJudge, alwaysOn = null) {
   if (!Array.isArray(ciRunners)) return ciRunners;
   // 12-11 실측: Air 러너 all.json ci_runners 가 가끔 라벨 이름(mac-heavy ×3 · mac-light)만 담아
   // iMac 항목이 빠진다 → tower 가 iMac 칸을 OFF 로 오표시. iMac heartbeat 가 리스너 4개 이상
@@ -137,7 +137,11 @@ export function applyMachineTruth(ciRunners, imacJudge) {
       if (imacJudge?.state === 'stale') return { ...r, status: 'offline', busy: false };
       return r;
     }
-    if (kind === 'mbp' && r?.status !== 'online') return { ...r, status: 'off_expected', busy: false };
+    if (kind === 'mbp' && r?.status !== 'online') {
+      const role = /light/i.test(r.name) ? 'light' : 'heavy';
+      const must = isAlwaysOn(alwaysOn, kind, /fork/i.test(r.name) ? 'fork' : 'storeport', role);
+      return { ...r, status: must ? 'offline' : 'off_expected', busy: false };
+    }
     return r;
   });
 }
