@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-21T06:32:40Z",
+  "ts": "2026-12-21T06:39:22Z",
   "uptime": {
-    "uptime_secs": 920455,
-    "load_1": 2.06,
-    "load_5": 2.01,
-    "load_15": 4.91
+    "uptime_secs": 920857,
+    "load_1": 15.17,
+    "load_5": 5.84,
+    "load_15": 5.33
   },
   "memory": {
-    "free_pct": 61,
+    "free_pct": 46,
     "swap_used_mb": 1523.88,
     "swap_free_mb": 1548.12
   },
@@ -21,18 +21,28 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-heavy",
+        "job": "heavy-mac-cd",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-21T06:35:17Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 107,
+    "latency_ms": 125,
     "reachable": true
   },
   "netspeed": {
-    "dl_mbps": 32.9,
+    "dl_mbps": 79.1,
     "ul_mbps": null,
     "rpm": null,
-    "cached": true
+    "cached": false
   },
   "postgres": {
     "alive": true
