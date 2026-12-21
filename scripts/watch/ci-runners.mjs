@@ -52,18 +52,30 @@ const repoName = (repo) => {
   return last.endsWith('-fork') ? 'fork' : last.replace(/^curiocity-/, '');
 };
 
+// 설정이 없을 때의 값 = 설정이 생기기 전과 같음 (iMac 만 상시)
+const DEFAULT_ALWAYS_ON = { imac: ['storeport-heavy', 'storeport-light', 'fork-heavy', 'fork-light'] };
+
+/**
+ * 이 기계의 이 풀이 늘 켜져 있어야 하는가 — 꺼지면 빨강 + 경보. 아니면 꺼져도 정상(회색).
+ * 정하는 곳은 status/runner-config.json `ci_watch.always_on_runners` 하나: { 기계: ['<리포>-<역할>', …] }
+ */
+export const isAlwaysOn = (cfg, machine, repo, role) => {
+  const pools = (cfg || DEFAULT_ALWAYS_ON)[machine];
+  return Array.isArray(pools) && pools.includes(`${repo}-${role}`);
+};
+
 /** GitHub `actions/runners` 응답 → 러너 배열. 응답이 이상하면 null(모름) — 빈 목록 [] 과 다르다. */
-export function parseGhRunners(repo, data, atMs) {
+export function parseGhRunners(repo, data, atMs, alwaysOn = null) {
   if (!Array.isArray(data?.runners)) return null;
   return data.runners.filter((r) => r?.name).map((r) => {
     const labels = (r.labels || []).map((l) => String(l?.name ?? l).toLowerCase());
     const own = labels.filter((l) => !DEFAULT_LABELS.has(l));
     const light = own.length ? own.some((l) => l.includes('light')) : /light/i.test(r.name);
     const online = r.status === 'online';
+    const pool = { repo: repoName(repo), role: light ? 'light' : 'heavy' };
     return {
-      name: shortRunnerName(r.name), repo: repoName(repo), role: light ? 'light' : 'heavy', busy: online && !!r.busy, takesWork: own.length > 0, atMs,
-      // 늘 켜져 있어야 하는 것은 iMac 뿐 — 나머지는 꺼도 되는 기계라 빨간 표시를 하지 않는다
-      status: online ? 'online' : classifyMachine(r.name) === 'imac' ? 'offline' : 'off_expected',
+      name: shortRunnerName(r.name), ...pool, busy: online && !!r.busy, takesWork: own.length > 0, atMs,
+      status: online ? 'online' : isAlwaysOn(alwaysOn, classifyMachine(r.name), pool.repo, pool.role) ? 'offline' : 'off_expected',
     };
   });
 }
@@ -87,10 +99,13 @@ export function trustedJob(r, job, jobsAtMs) {
   return r.busy && r.atMs - jobsAtMs < JOB_TRUST_MS ? job : null;
 }
 
-/** iMac 러너를 GitHub 이 꺼졌다고 할 때의 경보. 다른 기계는 꺼도 되므로 경보 없음. */
-export function imacOfflineAlerts(gh) {
+/** 상시 러너를 GitHub 이 꺼졌다고 할 때의 경보 — 기계마다 하나. 꺼도 되는 러너(off_expected)는 경보 없음. */
+export function runnerOfflineAlerts(gh) {
   const off = Object.values(gh?.byRepo || {}).flatMap((l) => l || []).filter((r) => r.status === 'offline');
-  return off.length ? [{ type: 'imac_runner_offline', msg: `iMac CI 러너 ${off.length}개 꺼짐 (GitHub 기준) · ${off.map((r) => `${r.repo}-${r.role}`).join(' · ')}` }] : [];
+  return [...new Set(off.map((r) => classifyMachine(r.name)))].map((machine) => {
+    const list = off.filter((r) => classifyMachine(r.name) === machine);
+    return { type: `${machine}_runner_offline`, msg: `${machineLabel(list[0].name)} CI 러너 ${list.length}개 꺼짐 (GitHub 기준) · ${list.map((r) => `${r.repo}-${r.role}`).join(' · ')}` };
+  });
 }
 
 function stateText(r, job) {

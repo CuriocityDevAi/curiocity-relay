@@ -13,7 +13,7 @@
 import { displayWidth, padEndWidth, stripAnsi, truncateWidth } from './text-width.mjs';
 // M0-1202-E REQ1 — 허브 큐 줄에 stuck/sleep reason 붉은 글씨 노출
 import { formatHubStuckReason } from './pipeline-view.mjs';
-import { classifyMachine, isKindOnlyName, renderRunnerLines, shortRunnerName, trustedJob } from './ci-runners.mjs';
+import { classifyMachine, isAlwaysOn, isKindOnlyName, renderRunnerLines, shortRunnerName, trustedJob } from './ci-runners.mjs';
 
 export { classifyMachine };
 
@@ -483,13 +483,15 @@ export function buildMachineState(allJson, runState) {
     }
 
     function machineStatus(runners, kind) {
-      // M1-1211-I: MBP CI 러너는 12-11 20:46 Kyu 가 끔 → 목록에 없어도 "꺼짐(정상)".
+      // 목록에 없음: 상시가 아닌 맥북 러너는 "꺼짐(정상)" · 상시 러너는 OFF.
       if (!runners.length) {
-        return kind === 'mbp' && !kindOnly
-          ? { status: 'off_expected', job: null, partial: false }
-          : { status: 'offline', job: null, partial: isPoolPartial || kindOnly };
+        const mbp = kind === 'mbp';
+        if (mbp && !kindOnly && !isAlwaysOn(allJson?.always_on_runners, kind, repo, role)) return { status: 'off_expected', job: null, partial: false };
+        // 맥북은 GitHub 목록에서만 확인된다 — 이 리포 목록을 못 받았으면 OFF 가 아니라 모름(?)
+        const noList = mbp && !ciRunners.some(r => r.atMs != null && r.repo === repo);
+        return { status: 'offline', job: null, partial: isPoolPartial || kindOnly || noList };
       }
-      // M1-1211-I: MBP 러너를 Kyu 가 끈 상태(off_expected) → 빨간 OFF 대신 "꺼짐" 회색(정상).
+      // 꺼져도 되는 러너(off_expected) → 빨간 OFF 대신 "꺼짐" 회색(정상).
       if (runners.every(r => r.status === 'off_expected')) return { status: 'off_expected', job: null, partial: false };
       const online = runners.some(r => r.status === 'online');
       // W5fix: 러너가 목록에 존재하고 명시적으로 offline → OFF. 단 CI 데이터 조회 실패(isPoolPartial) 시엔 ? 표시

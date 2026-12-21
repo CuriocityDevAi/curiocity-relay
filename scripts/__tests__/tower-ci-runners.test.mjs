@@ -2,7 +2,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { imacOfflineAlerts, mergeRunners, parseGhRunners, renderRunnerLines, shortRunnerName, stripOwnerNames } from '../watch/ci-runners.mjs';
+import { fileURLToPath } from 'node:url';
+import { runnerOfflineAlerts, mergeRunners, parseGhRunners, renderRunnerLines, shortRunnerName, stripOwnerNames } from '../watch/ci-runners.mjs';
+import { applyMachineTruth } from '../watch/gh-truth.mjs';
+import { readCiWatchConfig } from '../watch/sources-local.mjs';
 import { buildMachineState, renderCiQueueLines } from '../watch/ci-watch-render.mjs';
 import { displayWidth, stripAnsi } from '../watch/text-width.mjs';
 
@@ -47,13 +50,13 @@ describe('CI 러너 목록', () => {
     assert.match(screen(g).join('\n'), /storeport-heavy 일 안 받음/);
     assert.equal(cell(list([book()])).status, 'idle');
   });
-  it('맥북이 꺼지면 회색 · 경보 0 · iMac 이 꺼지면 빨강 · 경보 1', () => {
+  it('설정이 없으면 맥북은 꺼져도 회색 · 경보 0 · iMac 이 꺼지면 빨강 · 경보 1', () => {
     const off = { status: 'offline' };
     const b = list([book(off), imac()]);
-    assert.deepEqual(imacOfflineAlerts(b), []);
+    assert.deepEqual(runnerOfflineAlerts(b), []);
     assert.ok(!renderRunnerLines(b, { paint: (t, c) => `<${c}>${t}` }).join().includes('<red>'));
     const i = list([book(), imac(off)]);
-    assert.match(imacOfflineAlerts(i)[0].msg, /iMac CI 러너 1개 꺼짐.*storeport-heavy/);
+    assert.match(runnerOfflineAlerts(i)[0].msg, /iMac CI 러너 1개 꺼짐.*storeport-heavy/);
     assert.ok(renderRunnerLines(i, { paint: (t, c) => `<${c}>${t}` }).join().includes('<red>꺼짐'));
     const partial = all(i);
     partial.ci.data.partial = true; // 다른 조회가 일부 실패해도 꺼진 것은 꺼진 것
@@ -61,7 +64,7 @@ describe('CI 러너 목록', () => {
   });
   it('GitHub 이 답하지 않으면 화면은 뜨고 맥북을 "꺼짐" 이라고 단정하지 않는다', () => {
     const g = list(null, null);
-    assert.deepEqual(imacOfflineAlerts(g), []);
+    assert.deepEqual(runnerOfflineAlerts(g), []);
     const out = screen(g).join('\n');
     assert.match(out, /러너 목록 모름 \(GitHub 조회 실패: storeport · fork\)/);
     assert.doesNotMatch(out, /꺼짐\(정상\)|OFF/);
@@ -101,5 +104,64 @@ describe('CI 러너 목록', () => {
     const fn = src.slice(src.indexOf('async function fetchQueuedForRepo'), src.indexOf('async function fetchGhQueueAndCloud'));
     assert.equal(fn.split('ghApi(').length - 1, 2, '리포당 2번 — 전과 같음');
     assert.ok(fn.includes('/actions/runners'));
+  });
+});
+
+describe('상시 러너 = runner-config.json always_on_runners (M3-1219-CJ)', () => {
+  const ON = readCiWatchConfig(fileURLToPath(new URL('../..', import.meta.url))).always_on_runners; // 진짜 설정 파일
+  const off = { status: 'offline' };
+  const mac = (name, label, o) => gh(name, [label], o);
+  const light = (o) => mac('curiocity-mac-light', 'curiocity-mac-light', o);
+  const forkOff = [mac('curiocity-mac-fork', 'curiocity-mac-fork', off), mac('curiocity-mac-fork-light', 'curiocity-mac-fork-light', off)];
+  const got = (sp, fork = forkOff, cfg = ON) => ({ byRepo: { [SP]: sp && parseGhRunners(SP, { runners: sp }, AT, cfg), [FORK]: fork && parseGhRunners(FORK, { runners: fork }, AT, cfg) } });
+  const json = (g, jobs, cfg = ON) => ({ ...all(g, jobs), always_on_runners: cfg });
+  const mbp = (g, pool, cfg) => buildMachineState(json(g, [], cfg), null).get(pool).mbp;
+  const painted = (g) => renderRunnerLines(g, { W: 200, paint: (t, c) => `<${c}>${t}` }).join('\n');
+
+  it('맥북 storeport 가벼운 러너만 꺼지면 그것만 빨강 · 경보 1 · 무거운 쪽과 fork 는 그대로', () => {
+    const g = got([book(), light(off), imac()]);
+    assert.deepEqual(runnerOfflineAlerts(g), [{ type: 'mbp_runner_offline', msg: '맥북 CI 러너 1개 꺼짐 (GitHub 기준) · storeport-light' }]);
+    assert.equal(mbp(g, 'storeport-light').status, 'offline');
+    assert.equal(mbp(g, 'storeport-light').partial, false);
+    assert.equal(mbp(g, 'storeport-heavy').status, 'idle');
+    assert.match(painted(g), /storeport-light <red>꺼짐/);
+    assert.equal(painted(g).split('<red>').length - 1, 1);
+  });
+  it('fork 맥북 러너만 꺼지면 회색 · 경보 0', () => {
+    const g = got([book(), light(), imac()]);
+    assert.deepEqual(runnerOfflineAlerts(g), []);
+    for (const p of ['fork-heavy', 'fork-light']) assert.equal(mbp(g, p).status, 'off_expected', p);
+    assert.match(painted(g), /fork-heavy <dim>꺼짐.*fork-light <dim>꺼짐/);
+  });
+  it('맥북과 iMac 이 같이 꺼지면 기계마다 경보 하나', () => {
+    assert.deepEqual(runnerOfflineAlerts(got([book(off), light(off), imac(off)])).map((a) => a.msg), [
+      '맥북 CI 러너 2개 꺼짐 (GitHub 기준) · storeport-heavy · storeport-light', 'iMac CI 러너 1개 꺼짐 (GitHub 기준) · storeport-heavy']);
+  });
+  it('코드가 아니라 설정이 정한다 — 설정을 뒤집으면 판정도 뒤집힌다', () => {
+    const cfg = { mbp: ['fork-heavy'] };
+    const g = got([book(off), light(off), imac(off)], forkOff, cfg);
+    assert.deepEqual(runnerOfflineAlerts(g).map((a) => a.msg), ['맥북 CI 러너 1개 꺼짐 (GitHub 기준) · fork-heavy']);
+    assert.equal(mbp(g, 'storeport-heavy', cfg).status, 'off_expected');
+  });
+  it('등록이 사라지면 OFF · 목록을 못 받았으면 OFF 가 아니라 모름', () => {
+    assert.deepEqual(mbp(got([imac()]), 'storeport-light'), { status: 'offline', job: null, partial: false });
+    assert.equal(mbp(got([imac()]), 'fork-light').status, 'off_expected');
+    assert.equal(mbp(got(null), 'storeport-light').partial, true);
+    assert.deepEqual(runnerOfflineAlerts(got(null)), []);
+  });
+  it('GitHub 목록 없이 all.json 만 있을 때도 같은 설정을 따른다', () => {
+    const out = applyMachineTruth([BOOK, 'curiocity-mac-light', 'curiocity-mac-fork', 'curiocity-mac-fork-light'].map((name) => ({ name, status: 'offline' })), null, ON);
+    assert.deepEqual(out.map((r) => r.status), ['offline', 'offline', 'off_expected', 'off_expected']);
+  });
+  it('가벼운 · 무거운 맥북 러너가 도는 잡 이름이 맥북 칸과 러너 줄에 보인다', () => {
+    const g = got([book({ busy: true }), light({ busy: true })]);
+    const jobs = [job(BOOK, '#677'), { ...job('curiocity-mac-light', '#9'), job: 'mac-light' }];
+    const ms = buildMachineState(json(g, jobs), null);
+    assert.equal(ms.get('storeport-heavy').mbp.job.jobName, 'heavy-mac-pos');
+    assert.equal(ms.get('storeport-light').mbp.job.jobName, 'mac-light');
+    const out = renderCiQueueLines({ allJson: json(g, jobs), ghRunners: g, terminalWidth: 160 }).map(stripAnsi).join('\n');
+    assert.match(out, /러너 맥북 .*storeport-heavy 도는 중 #677 heavy-mac-pos · storeport-light 도는 중 #9 mac-light/);
+    assert.match(out, /#677·heavy/);
+    assert.match(out, /#9·mac-li/); // 표 칸은 14자 — 전체 이름은 러너 줄에
   });
 });
