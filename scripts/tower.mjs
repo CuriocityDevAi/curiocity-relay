@@ -41,7 +41,7 @@ import { AlertNotifier } from './watch/alert-notify.mjs';
 import { pinColumns, truncateAnsiWidth, stripAnsi } from './watch/text-width.mjs';
 import {
   isMarkerJob, isMarkerRecord,
-  isCountableJob, isQuotaJob,
+  isCountableJob, countQuotaOn,
   filterFreshUnclaimed,
   buildRunnerRows,
   classifyMachine,
@@ -67,7 +67,8 @@ import { handAgeMin, hideClosedTodos, hideStaleHand, mergeQueueAdds, planStaleMi
 import { PR_TRUST_MIN, prRefsIn, heldPrRefs, heldTaskIds, resolveHeld, reviewsByPr } from './watch/held-conditions.mjs';
 import { computeKyuTodo } from './watch/kyu-todo.mjs';
 import { getPrTruth, refreshPrTruth } from './watch/pr-truth.mjs';
-import { gitCatFileBatch } from './watch/sources-git.mjs';
+import { gitCatFileBatch, scanClaimsDirGitFast, gitAddedSince } from './watch/sources-git.mjs';
+import { recentSinceMs, realTimeMs } from './watch/pipeline-view.mjs';
 import { buildDetail, buildExport, detailIds, writeExport } from './watch/tower-export.mjs';
 import { ROUTE_ENDPOINT, fetchExportFacts, parseRouteResponse, readTypical, resolveCloudLimit, saveCloudLimit } from './watch/export-facts.mjs';
 import { parseQueueText } from './watch/export-category.mjs';
@@ -84,12 +85,13 @@ import {
 } from './watch/gh-truth.mjs';
 
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
+// v1.62 (M1-1221-A): 오늘 완료 · 카드 · 검색을 번호 속 날짜가 아니라 실제 시각으로 고름 · 한도는 만들어진 날로 셈 · 실서버 e2e 공백 표시.
 // v1.61 (R0-1219-BY): CI 러너를 GitHub 목록으로 그림 — 맥북이 도는데 "꺼짐" 으로 보이던 것.
 // v1.60 (M1-1219-F): main CI 실행을 커밋으로 직접 찾음 · 조회 실패는 "실행 없음"으로 단정하지 않음.
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.61';
+const CI_WATCH_VERSION = '1.62';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1170,44 +1172,54 @@ export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running
 
 const E2E_JOB = 'e2e · case 1 (실서버)';
 
-/** 오늘(없으면 어제) 가장 최근에 끝난 실서버 e2e 1건이 빨강이면 경보 1개. 취소·건너뜀·neutral 은 판정에서 뺀다. */
-export function computeE2eRedAlert(dateStr, nowMs = Date.now()) {
-  const yesterday = new Date(Date.parse(`${dateStr}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  for (const day of [dateStr, yesterday]) {
-    const p = join(PATHS.ciJsonl, `${day}.jsonl`);
-    if (!existsSync(p)) continue;
-    let last = null;
-    try {
-      for (const r of readJsonlFile(p)) {
-        if (r.job !== E2E_JOB || !String(r.workflow || '').startsWith('e2e-cd-pos') || !r.completed_at) continue;
-        if (['cancelled', 'skipped', 'neutral'].includes(r.conclusion)) continue;
-        if (!last || r.completed_at > last.completed_at) last = r;
-      }
-    } catch { continue; }
-    if (!last) continue;
-    if (last.conclusion !== 'failure' && last.conclusion !== 'timed_out') return [];
-    const ref = String(last.workflow).split('storeport/')[1] || '';
-    const sha = /^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : null;
-    const who = last.pr ? `#${last.pr}` : (sha || ref || 'PR 모름');
-    const ago = Math.max(0, Math.round((nowMs - Date.parse(last.completed_at)) / 60_000));
-    const msg = `실서버 e2e 빨강 · ${who} · ${ago}분 전 — 손님 화면 PR 머지 전 확인`;
-    return [{ type: 'e2e_red', msg, detail: msg }];
+const shiftDay = (dateStr, n) => new Date(Date.parse(`${dateStr}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const readCiDay = (day) => { try { return readJsonlFile(join(PATHS.ciJsonl, `${day}.jsonl`)); } catch { return []; } };
+
+/** dateStr 부터 거꾸로 days 일치 기록에서 가장 최근에 끝난 실서버 e2e 1건. 취소·건너뜀·neutral 은 뺀다. 없으면 null. */
+function lastE2eRun(dateStr, days) {
+  for (let d = 0; d < days; d++) {
+    const runs = readCiDay(shiftDay(dateStr, -d)).filter(r => r.job === E2E_JOB && String(r.workflow || '').startsWith('e2e-cd-pos')
+      && r.completed_at && !['cancelled', 'skipped', 'neutral'].includes(r.conclusion));
+    if (runs.length > 0) return runs.reduce((a, b) => (b.completed_at > a.completed_at ? b : a));
   }
-  return [];
+  return null;
+}
+
+const E2E_STALE_HOURS = 36;
+const E2E_LOOKBACK_DAYS = 7;
+
+/** M1-1221-A: 실서버 e2e 의 마지막 실제 실행이 36시간을 넘었으면 1줄. 기록이 없으면 안 돌았다고 단정하지 않는다. */
+export function computeE2eStaleAlert(dateStr, nowMs = Date.now()) {
+  const last = lastE2eRun(dateStr, E2E_LOOKBACK_DAYS);
+  const hours = last ? (nowMs - Date.parse(last.completed_at)) / 3_600_000 : null;
+  if (hours != null && hours <= E2E_STALE_HOURS) return [];
+  const msg = last
+    ? `실서버 e2e 마지막 실행 ${Math.floor(hours)}시간 전 — ${E2E_STALE_HOURS}시간 넘음 · 밤 실행 확인`
+    : `실서버 e2e 기록 없음 (최근 ${E2E_LOOKBACK_DAYS}일) — 돌았는지 모름`;
+  return [{ type: 'e2e_stale', msg, detail: msg }];
+}
+
+/** 오늘(없으면 어제) 가장 최근에 끝난 실서버 e2e 1건이 빨강이면 경보 1개. */
+export function computeE2eRedAlert(dateStr, nowMs = Date.now()) {
+  const last = lastE2eRun(dateStr, 2);
+  if (!last || (last.conclusion !== 'failure' && last.conclusion !== 'timed_out')) return [];
+  const ref = String(last.workflow).split('storeport/')[1] || '';
+  const sha = /^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : null;
+  const who = last.pr ? `#${last.pr}` : (sha || ref || 'PR 모름');
+  const ago = Math.max(0, Math.round((nowMs - Date.parse(last.completed_at)) / 60_000));
+  const msg = `실서버 e2e 빨강 · ${who} · ${ago}분 전 — 손님 화면 PR 머지 전 확인`;
+  return [{ type: 'e2e_red', msg, detail: msg }];
 }
 
 /**
  * status/ci/<date>.jsonl 에서 실제 검사 잡(마커 제외)만 집계
  */
 export function readRealCloudData(dateStr, limit, limitState = 'unknown') {
-  const jsonlPath = join(PATHS.ciJsonl, `${dateStr}.jsonl`);
-  if (!existsSync(jsonlPath)) return { realCount: 0, quotaCount: 0, limit, limitState, totalMin: 0, last3: [] };
-
   // isCountableJob: 마커·skipped·cancelled·neutral 모두 제외 (W2 단일 집계 함수)
-  const all = readJsonlFile(jsonlPath);
+  const all = readCiDay(dateStr);
   const records = all.filter(r => r.runner_kind === 'cloud' && isCountableJob(r));
-  // M1-1215-A: 한도에 세는 것은 따로 (route-heavy.sh 규칙)
-  const quotaCount = all.filter(isQuotaJob).length;
+  // M1-1215-A: 한도에 세는 것은 따로 (route-heavy.sh 규칙) · M1-1221-A: 만들어진 날 기준 — 앞뒤 날짜 파일까지 본다
+  const quotaCount = countQuotaOn([...readCiDay(shiftDay(dateStr, -1)), ...all, ...readCiDay(shiftDay(dateStr, 1))], dateStr);
 
   const totalMin = records.reduce((s, r) => s + (r.run_min || 0), 0);
   const last3 = records.slice(-3).reverse().map(r => ({
@@ -2240,7 +2252,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     cloudData,
     // e2e 경보는 알림(_alertNotifier) 뒤에 붙인다 — 화면 표시만. 웹 주의 칸은 runnerAlerts 만 읽는다.
     // iMac 꺼짐은 맨 앞 — 첫 화면은 문제를 3줄만 보인다.
-    runnerAlerts: [...imacOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr)],
+    runnerAlerts: [...imacOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr), ...computeE2eStaleAlert(dateStr)],
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
@@ -2561,17 +2573,6 @@ export function extractRepoPrefix(str) {
   return null;
 }
 
-/** 오늘+어제 MMDD 집합 (WIB 기준) */
-function _getTodayYesterdayMmdd() {
-  const codes = new Set();
-  for (const d of [0, 1]) {
-    const t = new Date(Date.now() + 7 * 3600_000);
-    t.setUTCDate(t.getUTCDate() - d);
-    codes.add(String(t.getUTCMonth() + 1).padStart(2, '0') + String(t.getUTCDate()).padStart(2, '0'));
-  }
-  return codes;
-}
-
 /**
  * 프롬프트 파일 본문에서 PR URL/번호 추출 (최대 5개).
  */
@@ -2669,7 +2670,7 @@ export function mergePromptIdRefs(promptsByReqId, reqs, promptEntryById) {
 /**
  * 검색 인덱스 구축.
  * - 진행 중: pipelineCards 전부 (날짜 무관)
- * - 완료: 오늘+어제 MMDD (어제 00:00 WIB 이후)
+ * - 완료: 실제로 끝난 시각이 어제 00:00 WIB 이후 (번호 속 날짜는 보지 않는다)
  * - 요구: ledger/reqs.jsonl 전체
  * @param {string} repoRoot
  * @param {{ pipelineCards?: object[], nowMs?: number }} [opts]
@@ -2686,11 +2687,21 @@ export function computeUnlinkedPrompts(allPromptEntries, promptsByReqId) {
   return (allPromptEntries || []).filter(p => !p.isDone && !linkedIds.has(p.id));
 }
 
+/** 검색 요약 줄의 "오늘 끝 · 어제 끝" — 끝난 시각의 WIB 날짜로 센다. */
+export function countDoneByDay(index, nowMs = Date.now()) {
+  const today = getWibDateStr(new Date(nowMs));
+  const yesterday = shiftDay(today, -1);
+  const days = index.filter(e => e.type === 'prompt' && e.isDone && e.doneAt).map(e => getWibDateStr(new Date(e.doneAt)));
+  return { today: days.filter(d => d === today).length, yesterday: days.filter(d => d === yesterday).length };
+}
+
 export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.now() } = {}) {
   const queueRoot   = join(repoRoot, 'queue');
   const claimsDir   = join(repoRoot, 'status', 'claims');
   const reportsHome = join(homedir(), '.hub-runner', 'reports');
-  const mmddSet     = _getTodayYesterdayMmdd();
+  const sinceMs     = recentSinceMs(new Date(nowMs));
+  const claimsById  = new Map(scanClaimsDirGitFast(repoRoot).map(c => [c.id, c]));
+  const added       = gitAddedSince(repoRoot, sinceMs);
 
   // pipelineCards → step lookup (id → { stepNum, stepLabel, stepMins, prs })
   const stepMap = new Map();
@@ -2728,14 +2739,20 @@ export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.no
       const id = f.replace(/\.md$/, '');
       if (!/^[MRTNK]\d-\d{4}-[A-Z]+$/.test(id)) continue;
 
-      const mmdd = id.match(/-(\d{4})-/)?.[1];
-      const inMmdd     = !!(mmdd && mmddSet.has(mmdd));
-      const inProgress = stepMap.has(id);
-      // 진행 중이거나 오늘+어제 범위인 항목만 포함
-      if (!inProgress && !inMmdd) continue;
+      const filePath = join(hubDir, f);
+      let cl = claimsById.get(id) || null;
+      if (!cl) { try { cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8')); } catch {} }
+      // 진행 중이거나, 실제 시각(claim 이 움직인 때 · 없으면 큐에 들어온 때)이 오늘+어제인 항목만 포함
+      if (!stepMap.has(id)) {
+        let atMs = Date.parse(cl?.at);
+        if (!Number.isFinite(atMs)) {
+          try { atMs = realTimeMs({ repoRoot, claim: cl, added, file: filePath, mtimeMs: statSync(filePath).mtimeMs }); } catch { continue; }
+        }
+        if (atMs < sinceMs) continue;
+      }
 
       let body = '';
-      try { body = readFileSync(join(hubDir, f), 'utf8'); } catch { continue; }
+      try { body = readFileSync(filePath, 'utf8'); } catch { continue; }
 
       const reqRefs = _extractReqRefs(body);
       for (const rr of reqRefs) {
@@ -2743,15 +2760,9 @@ export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.no
         reqToPrompts.get(rr).push(id);
       }
 
-      const title = readQueueTitle(join(hubDir, f)) || '';
-      let claimState = null;
-      let doneAt     = null;
-      try {
-        const cl = JSON.parse(readFileSync(join(claimsDir, `${id}.json`), 'utf8'));
-        claimState = cl.state  || null;
-        if (cl.state === 'done') doneAt = cl.done_at || cl.at || null;
-        else if (cl.state === 'blocked') doneAt = cl.at || null;
-      } catch {}
+      const title = readQueueTitle(filePath) || '';
+      const claimState = cl?.state || null;
+      const doneAt     = claimState === 'done' || claimState === 'blocked' ? cl.at || cl.done_at || null : null;
       let reportFirstLine = null;
       try {
         for (const rp of [join(reportsHome, hub, id, 'report.md'), join(repoRoot, hub, `${id}-report.md`)]) {
@@ -2795,7 +2806,7 @@ export function buildSearchIndex(repoRoot, { pipelineCards = [], nowMs = Date.no
     }
   }
 
-  // ── 2. 진행 중 카드 중 MMDD 범위 밖인 오래된 항목 추가 ───────────────────
+  // ── 2. 진행 중 카드 중 큐 파일로 못 찾은 항목 추가 ───────────────────
   for (const c of pipelineCards) {
     if (seenIds.has(c.id)) continue;
     const idx = _STAGE_COLS.indexOf(c.column);
@@ -3214,19 +3225,8 @@ if (_argv1 && (
     lines.push(`  > ${_searchQuery}\x1b[33m_\x1b[0m`);
 
     // 요약 줄 (전체 인덱스 기준)
-    const mmddSet2    = _getTodayYesterdayMmdd();
-    const todayCode   = [...mmddSet2][0];
     const totalInProg = _searchIndex.filter(e => e.type === 'prompt' && !e.isDone).length;
-    const totalTodayDone = _searchIndex.filter(e => {
-      if (e.type !== 'prompt' || !e.isDone || !e.id) return false;
-      const mm = e.id.match(/-(\d{4})-/)?.[1];
-      return mm && mm === todayCode;
-    }).length;
-    const totalYestDone = _searchIndex.filter(e => {
-      if (e.type !== 'prompt' || !e.isDone || !e.id) return false;
-      const mm = e.id.match(/-(\d{4})-/)?.[1];
-      return mm && mm !== todayCode;
-    }).length;
+    const { today: totalTodayDone, yesterday: totalYestDone } = countDoneByDay(_searchIndex, nowMs);
     lines.push(`  \x1b[2m진행 ${totalInProg} \xb7 오늘 끝 ${totalTodayDone} \xb7 어제 끝 ${totalYestDone}  |  ↑↓ 커서 \xb7 Enter 상세 \xb7 Tab 필터\x1b[0m`);
     lines.push(HR);
 

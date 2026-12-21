@@ -161,10 +161,10 @@ function _parseCatFileBatch(raw, relPaths) {
  * @param {string[]} relPaths  'status/claims/X.json' 형태
  * @returns {Map<string, string|null>}  path → 내용 or null
  */
-export function gitCatFileBatch(repoRoot, relPaths) {
+export function gitCatFileBatch(repoRoot, relPaths, toSpec = p => `origin/main:${p}`) {
   const result = new Map();
   if (relPaths.length === 0) return result;
-  const input = relPaths.map(p => `origin/main:${p}`).join('\n') + '\n';
+  const input = relPaths.map(toSpec).join('\n') + '\n';
   let raw;
   try {
     raw = execFileSync('git', ['-C', repoRoot, 'cat-file', '--batch'], {
@@ -193,60 +193,87 @@ export function readClaimGit(repoRoot, id) {
 
 const _PROMPT_ID_RE = /^[MRTNK]\d-\d{4}-[A-Z]+$/;
 
-/** 현재 날짜 기준 WIB MMDD 집합 반환 (오늘 + daysBack 일) */
-export function getRecentMmddSet(now = new Date(), daysBack = 1) {
-  const codes = new Set();
-  for (let d = 0; d <= daysBack; d++) {
-    // UTC
-    const t = new Date(now);
-    t.setUTCDate(t.getUTCDate() - d);
-    codes.add(
-      String(t.getUTCMonth() + 1).padStart(2, '0') +
-      String(t.getUTCDate()).padStart(2, '0'),
-    );
-    // WIB (UTC+7)
-    const tw = new Date(now.getTime() + 7 * 3600_000);
-    tw.setUTCDate(tw.getUTCDate() - d);
-    codes.add(
-      String(tw.getUTCMonth() + 1).padStart(2, '0') +
-      String(tw.getUTCDate()).padStart(2, '0'),
-    );
+// ── claim 전체 읽기 (M1-1221-A) ──────────────────────────────────────────
+// 번호 속 날짜로 거르지 않는다 — 옛 번호를 이어 써도 끝난 시각(at)으로 셀 수 있어야 한다.
+// 대신 blob sha 로 기억한다: 내용이 같으면 sha 가 같으므로 낡을 수 없고, 둘째 틱부터는 바뀐 claim 만 읽는다.
+const _claimBySha = new Map(); // blob sha → claim 객체 (JSON 이 깨졌으면 null)
+const CLAIM_LS_ARGS = ['ls-tree', '-r', 'origin/main', 'status/claims'];
+
+function _claimShas(lsOut) {
+  const shas = [];
+  for (const line of lsOut.split('\n')) {
+    const m = line.match(/^\d+ blob ([0-9a-f]+)\t(.+)\.json$/);
+    if (m && _PROMPT_ID_RE.test(m[2].split('/').pop())) shas.push(m[1]);
   }
-  return codes;
+  return shas;
 }
 
-/**
- * 날짜 필터 + 배치 읽기로 claims 를 빠르게 스캔.
- * - mmddSet: 허용할 MMDD 집합 (null 이면 필터 없음 — 전체)
- * - 프로세스 수: ls-tree 1 + cat-file 1 = 최대 2
- */
-export function scanClaimsDirGitFast(repoRoot, mmddSet = null) {
-  const paths = gitListPaths(repoRoot, 'status/claims');
-  const filtered = paths.filter(p => {
-    if (!p.endsWith('.json')) return false;
-    const id = p.split('/').pop().replace(/\.json$/, '');
-    if (!_PROMPT_ID_RE.test(id)) return false;
-    if (mmddSet) {
-      const m = id.match(/-(\d{4})-/);
-      if (!m || !mmddSet.has(m[1])) return false;
-    }
-    return true;
-  });
-  if (filtered.length === 0) return [];
-  const contents = gitCatFileBatch(repoRoot, filtered);
-  const out = [];
-  for (const [, text] of contents) {
-    if (!text) continue;
-    try {
-      const data = JSON.parse(text);
-      if (data) out.push(data);
-    } catch {}
+const _unreadShas = (shas) => [...new Set(shas)].filter(s => !_claimBySha.has(s));
+
+function _claimsFrom(shas, texts) {
+  for (const [sha, text] of texts) {
+    if (text == null) continue; // 읽기 실패 — 기억하지 않고 다음 틱에 다시 읽는다
+    let claim = null;
+    try { claim = JSON.parse(text); } catch {}
+    _claimBySha.set(sha, claim);
+  }
+  const out = shas.map(s => _claimBySha.get(s)).filter(Boolean);
+  if (_claimBySha.size > shas.length * 2) { // 옛 내용이 끝없이 쌓이지 않게
+    const live = new Set(shas);
+    for (const sha of _claimBySha.keys()) if (!live.has(sha)) _claimBySha.delete(sha);
   }
   return out;
 }
 
+/** origin/main 의 claim 전부. 프로세스 최대 2개(ls-tree + 새 blob 이 있을 때만 cat-file). */
+export function scanClaimsDirGitFast(repoRoot) {
+  let ls;
+  try {
+    ls = execFileSync('git', ['-C', repoRoot, ...CLAIM_LS_ARGS], {
+      timeout: 5_000, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch { return []; }
+  const shas = _claimShas(ls);
+  return _claimsFrom(shas, gitCatFileBatch(repoRoot, _unreadShas(shas), s => s));
+}
+
+// ── 파일이 main 에 들어온 시각 (M1-1221-A) ───────────────────────────────
+// git 으로 받은 파일의 mtime 은 "받은 시각" 이라 새로 clone 하면 전부 방금이 된다 → 커밋 시각을 쓴다.
+const ADDED_DIRS = ['queue', 'm0', 'm1', 'm2', 'm3', 't0', 'n0', 'r0', 'k0', 'k1', 'k2'];
+let _added = { key: null, map: null };
+
+const _addedArgs = (repoRoot, sinceMs) => ['-C', repoRoot, 'log', '--no-renames', '--diff-filter=A', '--name-only',
+  `--since=${new Date(sinceMs).toISOString()}`, '--format=@%ct %P', 'origin/main', '--', ...ADDED_DIRS];
+
+function _parseAdded(out) {
+  const map = new Map();
+  let at = null;
+  for (const line of out.split('\n')) {
+    const m = line.match(/^@(\d+) (.*)$/);
+    // 부모 없는 커밋 = 얕은 clone 의 끝. 모든 파일이 "추가" 로 보이므로 세지 않는다.
+    if (m) at = m[2] ? Number(m[1]) * 1000 : null;
+    else if (line && at != null && !map.has(line)) map.set(line, at); // 최신 커밋이 먼저 나온다
+  }
+  return map;
+}
+
+/**
+ * sinceMs 뒤에 main 에 들어온 파일 → 커밋 시각(ms). 여기 없으면 그보다 옛 파일이다.
+ * git 저장소가 아니거나 조회에 실패하면 null(모름). origin/main 이 그대로면 다시 읽지 않는다.
+ * @returns {Map<string, number>|null}
+ */
+export function gitAddedSince(repoRoot, sinceMs) {
+  try {
+    const opt = { timeout: 10_000, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] };
+    const sha = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--verify', 'origin/main'], opt).trim();
+    const key = `${repoRoot}|${sha}|${sinceMs}`;
+    if (_added.key !== key) _added = { key, map: _parseAdded(execFileSync('git', _addedArgs(repoRoot, sinceMs), opt)) };
+    return _added.map;
+  } catch { return null; }
+}
+
 export function scanClaimsDirGit(repoRoot) {
-  return scanClaimsDirGitFast(repoRoot, null);
+  return scanClaimsDirGitFast(repoRoot);
 }
 
 // ── 비동기 git 읽기 (이벤트 루프 비차단 — 스피너 freeze 방지) ──────────────
@@ -271,9 +298,9 @@ export async function gitListPathsAsync(repoRoot, prefix) {
   } catch { return []; }
 }
 
-export async function gitCatFileBatchAsync(repoRoot, relPaths) {
+export async function gitCatFileBatchAsync(repoRoot, relPaths, toSpec = p => `origin/main:${p}`) {
   if (relPaths.length === 0) return new Map();
-  const input = relPaths.map(p => `origin/main:${p}`).join('\n') + '\n';
+  const input = relPaths.map(toSpec).join('\n') + '\n';
   return new Promise(resolve => {
     const child = spawn('git', ['-C', repoRoot, 'cat-file', '--batch'], {
       stdio: ['pipe', 'pipe', 'ignore'],
@@ -315,24 +342,22 @@ export async function readClaimGitAsync(repoRoot, id) {
   try { return JSON.parse(txt); } catch { return null; }
 }
 
-export async function scanClaimsDirGitFastAsync(repoRoot, mmddSet = null) {
-  const paths = await gitListPathsAsync(repoRoot, 'status/claims');
-  const filtered = paths.filter(p => {
-    if (!p.endsWith('.json')) return false;
-    const id = p.split('/').pop().replace(/\.json$/, '');
-    if (!_PROMPT_ID_RE.test(id)) return false;
-    if (mmddSet) {
-      const m = id.match(/-(\d{4})-/);
-      if (!m || !mmddSet.has(m[1])) return false;
-    }
-    return true;
-  });
-  if (filtered.length === 0) return [];
-  const contents = await gitCatFileBatchAsync(repoRoot, filtered);
-  const out = [];
-  for (const [, text] of contents) {
-    if (!text) continue;
-    try { const d = JSON.parse(text); if (d) out.push(d); } catch {}
-  }
-  return out;
+export async function scanClaimsDirGitFastAsync(repoRoot) {
+  let ls;
+  try {
+    ({ stdout: ls } = await _execFileAsync('git', ['-C', repoRoot, ...CLAIM_LS_ARGS], { timeout: 5_000, maxBuffer: 32 * 1024 * 1024 }));
+  } catch { return []; }
+  const shas = _claimShas(ls);
+  return _claimsFrom(shas, await gitCatFileBatchAsync(repoRoot, _unreadShas(shas), s => s));
+}
+
+/** gitAddedSince 의 비동기판 — 같은 기억을 나눠 쓴다. */
+export async function gitAddedSinceAsync(repoRoot, sinceMs) {
+  try {
+    const opt = { timeout: 10_000, maxBuffer: 32 * 1024 * 1024 };
+    const sha = (await _execFileAsync('git', ['-C', repoRoot, 'rev-parse', '--verify', 'origin/main'], opt)).stdout.trim();
+    const key = `${repoRoot}|${sha}|${sinceMs}`;
+    if (_added.key !== key) _added = { key, map: _parseAdded((await _execFileAsync('git', _addedArgs(repoRoot, sinceMs), opt)).stdout) };
+    return _added.map;
+  } catch { return null; }
 }

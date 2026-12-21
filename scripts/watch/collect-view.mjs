@@ -7,7 +7,7 @@
 import { execSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { buildPipelineView } from './pipeline-view.mjs';
+import { buildPipelineView, recentSinceMs } from './pipeline-view.mjs';
 const _execFileP = promisify(execFile);
 import {
   resolvePaths, readAllJson, scanQueueFiles, readClaim, readQueueTitle,
@@ -18,7 +18,7 @@ import {
 } from './sources-local.mjs';
 import {
   maybeGitFetch, getDataOrigin,
-  readAllJsonGit, readClaimGit, scanClaimsDirGitFast, getRecentMmddSet,
+  readAllJsonGit, readClaimGit, scanClaimsDirGitFast, gitAddedSinceAsync,
   gitCatFileBatch,
   readAllJsonGitAsync, readClaimGitAsync, scanClaimsDirGitFastAsync,
   gitCatFileBatchAsync,
@@ -31,6 +31,18 @@ const NO_CI_REPOS = new Set(['curiocity-relay']);
 function isPromptHub(hub) {
   if (!hub) return true; // hub 필드 없으면 프롬프트로 간주 (안전 기본값)
   return hub.startsWith('m');
+}
+
+/** 끝난 시각(at)이 그 날(WIB)인 done claim 수 — 번호 속 날짜는 보지 않는다. 아직 진행 중 카드로 보이는 것은 뺀다. */
+export function countDoneOn(claims, wibDateStr, skipIds = new Set()) {
+  let prompts = 0, reviews = 0;
+  for (const c of claims) {
+    if (c?.state !== 'done' || skipIds.has(c.id)) continue;
+    const at = new Date(c.at ?? NaN);
+    if (isNaN(at) || getWibDateStr(at) !== wibDateStr) continue;
+    if (isPromptHub(c.hub)) prompts++; else reviews++;
+  }
+  return { prompts, reviews };
 }
 
 /** PR 정보 → 레포 약칭 (sp · fk · rl) */
@@ -339,8 +351,8 @@ export function buildExtendedView({
     || readAllJson(paths)
     || {};
 
-  // 0.5) 오늘/어제 MMDD 집합 — claims 날짜 필터에 사용
-  const mmddSet = getRecentMmddSet(now, 1);
+  // 0.5) claim 전부 — 카드 고르기와 "오늘 완료" 가 같은 자료를 본다 (blob sha 로 기억 · 둘째 틱부터 바뀐 것만 읽음)
+  const gitClaims = repoRoot ? scanClaimsDirGitFast(repoRoot) : [];
 
   // ci_watch 설정 로드 (search_repos · no_ci_repos)
   const _ciWatchCfg = readCiWatchConfig(repoRoot);
@@ -348,7 +360,7 @@ export function buildExtendedView({
   const noCiRepos   = new Set(_ciWatchCfg?.no_ci_repos || ['curiocity-relay']);
 
   // 1) 기본 파이프라인 뷰
-  const base = buildPipelineView({ repoRoot, now, nowMs, allJson });
+  const base = buildPipelineView({ repoRoot, now, nowMs, allJson, claims: gitClaims });
 
   // 1.5) PR 정보 없는 카드에 다중 소스 PR 매핑
   // ① 리포트 파일 PR URL ② pipeline jsonl pr 이벤트 ③ gh pr list --search
@@ -770,26 +782,12 @@ export function buildExtendedView({
 
   // 오늘 done claim 전체 집계 (WIB 기준) — inProgress 에 남은 카드(open PR 등) 제외
   // 프롬프트(m* 허브) 와 리뷰(r0 등) 분리 집계.
-  // git 오브젝트 우선: 날짜 필터 + 배치 읽기 (오늘 MMDD only → 프로세스 2개 이하)
   const inProgressIds = new Set(inProgress.map(c => c.id));
-  const todayWibStr = getWibDateStr(now);
-  let doneTodayFromClaims = 0;
-  let reviewsDoneTodayFromClaims = 0;
-  const gitClaims = repoRoot ? scanClaimsDirGitFast(repoRoot, mmddSet) : [];
+  // claim 이 있으면 그 수가 답이다. 카드로 센 수는 어제 끝난 것이 섞일 수 있어 claim 을 못 읽었을 때만 쓴다.
   const claimsSource = gitClaims.length > 0 ? gitClaims : scanClaimsDir(paths);
-  for (const claimData of claimsSource) {
-    if (!claimData || claimData.state !== 'done') continue;
-    if (!claimData.at) continue;
-    if (getWibDateStr(new Date(claimData.at)) !== todayWibStr) continue;
-    if (inProgressIds.has(claimData.id)) continue;
-    if (isPromptHub(claimData.hub)) {
-      doneTodayFromClaims++;
-    } else {
-      reviewsDoneTodayFromClaims++;
-    }
+  if (claimsSource.length > 0) {
+    ({ prompts: doneToday, reviews: reviewsDoneToday } = countDoneOn(claimsSource, getWibDateStr(now), inProgressIds));
   }
-  if (doneTodayFromClaims > doneToday) doneToday = doneTodayFromClaims;
-  if (reviewsDoneTodayFromClaims > reviewsDoneToday) reviewsDoneToday = reviewsDoneTodayFromClaims;
 
   // 10) 허브 큐 정체 경보 계산
   const congestionAlerts = [];
@@ -997,7 +995,6 @@ export async function buildExtendedViewAsync({
   }
 
   const paths = resolvePaths(repoRoot);
-  const mmddSet = getRecentMmddSet(now, 1);
 
   // ci_watch 설정 로드
   const _ciWatchCfgAsync = readCiWatchConfig(repoRoot);
@@ -1010,34 +1007,13 @@ export async function buildExtendedViewAsync({
     || readAllJson(paths)
     || {};
 
-  // 모든 claim paths 를 한 번에 비동기 배치 로드
-  let claimCacheOverride = null;
-  if (repoRoot) {
-    const queueFiles = scanQueueFiles(paths);
-    const todayCodes = (() => {
-      const codes = new Set();
-      for (const d of [0, 1]) {
-        const t = new Date(now); t.setUTCDate(t.getUTCDate() - d);
-        codes.add(String(t.getUTCMonth() + 1).padStart(2, '0') + String(t.getUTCDate()).padStart(2, '0'));
-        const tw = new Date(now.getTime() + 7 * 3600_000); tw.setUTCDate(tw.getUTCDate() - d);
-        codes.add(String(tw.getUTCMonth() + 1).padStart(2, '0') + String(tw.getUTCDate()).padStart(2, '0'));
-      }
-      return codes;
-    })();
-    const recentQueueFiles = queueFiles.filter(q => {
-      const m = String(q.id).match(/-(\d{4})-/);
-      return !!m && todayCodes.has(m[1]);
-    });
-    if (recentQueueFiles.length > 0) {
-      const claimPaths = recentQueueFiles.map(q => `status/claims/${q.id}.json`);
-      claimCacheOverride = await gitCatFileBatchAsync(repoRoot, claimPaths);
-    } else {
-      claimCacheOverride = new Map();
-    }
-  }
+  // claim 전부 + 파일이 main 에 들어온 시각을 비동기로 미리 읽는다 (동기 길과 같은 자료)
+  const [gitClaims, addedAt] = repoRoot
+    ? await Promise.all([scanClaimsDirGitFastAsync(repoRoot), gitAddedSinceAsync(repoRoot, recentSinceMs(now))])
+    : [[], null];
 
-  // 1) 기본 파이프라인 뷰 (claimCacheOverride 전달 → pipeline-view 내 gitCatFileBatch 건너뜀)
-  const base = buildPipelineView({ repoRoot, now, nowMs, allJson, claimCacheOverride });
+  // 1) 기본 파이프라인 뷰
+  const base = buildPipelineView({ repoRoot, now, nowMs, allJson, claims: gitClaims, addedAt });
 
   // 1.5) PR 정보 없는 카드에 다중 소스 PR 매핑
   for (const card of base.cards) {
@@ -1434,24 +1410,11 @@ export async function buildExtendedViewAsync({
 
   // 오늘 done claim 전체 집계 (비동기) — 프롬프트(m* 허브)와 리뷰(r0 등) 분리
   const inProgressIds = new Set(inProgress.map(c => c.id));
-  const todayWibStr = getWibDateStr(now);
-  let doneTodayFromClaims = 0;
-  let reviewsDoneTodayFromClaims = 0;
-  const gitClaims = repoRoot ? await scanClaimsDirGitFastAsync(repoRoot, mmddSet) : [];
+  // claim 이 있으면 그 수가 답이다. 카드로 센 수는 어제 끝난 것이 섞일 수 있어 claim 을 못 읽었을 때만 쓴다.
   const claimsSource = gitClaims.length > 0 ? gitClaims : scanClaimsDir(paths);
-  for (const claimData of claimsSource) {
-    if (!claimData || claimData.state !== 'done') continue;
-    if (!claimData.at) continue;
-    if (getWibDateStr(new Date(claimData.at)) !== todayWibStr) continue;
-    if (inProgressIds.has(claimData.id)) continue;
-    if (isPromptHub(claimData.hub)) {
-      doneTodayFromClaims++;
-    } else {
-      reviewsDoneTodayFromClaims++;
-    }
+  if (claimsSource.length > 0) {
+    ({ prompts: doneToday, reviews: reviewsDoneToday } = countDoneOn(claimsSource, getWibDateStr(now), inProgressIds));
   }
-  if (doneTodayFromClaims > doneToday) doneToday = doneTodayFromClaims;
-  if (reviewsDoneTodayFromClaims > reviewsDoneToday) reviewsDoneToday = reviewsDoneTodayFromClaims;
 
   // 10) 허브 큐 정체 경보
   const congestionAlerts = [];

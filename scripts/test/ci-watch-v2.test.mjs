@@ -16,7 +16,7 @@ import {
   COLUMNS,
   COLUMN_LABELS,
 } from '../watch/thresholds.mjs';
-import { buildPipelineView, inRecentCodes, getIdDateCodes } from '../watch/pipeline-view.mjs';
+import { buildPipelineView, recentSinceMs, realTimeMs } from '../watch/pipeline-view.mjs';
 import { buildExtendedView, stageStrip, stageLabel, HUB_PICKUP_RED_SEC, CI_PICKUP_RED_SEC, humanJobLabel } from '../watch/collect-view.mjs';
 import { renderV2, stripAnsi, renderDetailPanel, spinnerChar } from '../watch/render-v2.mjs';
 import { displayWidth, truncateWidth, padEndWidth } from '../watch/text-width.mjs';
@@ -102,19 +102,18 @@ test('T-3d: recomputeSuccessRate — 전원 건너뜀', () => {
 
 // ---------- 날짜 코드 필터 ----------
 
-test('T-4a: getIdDateCodes — 오늘/어제 MMDD 를 포함', () => {
-  const now = new Date('2026-11-24T05:00:00Z');
-  const codes = getIdDateCodes(now);
-  assert.ok(codes.has('1124'));
-  assert.ok(codes.has('1123'));
+test('T-4a: recentSinceMs — 어제 0시(WIB)', () => {
+  assert.equal(new Date(recentSinceMs(new Date('2026-11-24T05:00:00Z'))).toISOString(), '2026-11-22T17:00:00.000Z');
+  assert.equal(new Date(recentSinceMs(new Date('2026-11-23T17:00:00Z'))).toISOString(), '2026-11-22T17:00:00.000Z'); // WIB 자정 정각
 });
 
-test('T-4b: inRecentCodes — 오래된 ID 제외', () => {
-  const codes = new Set(['1124', '1123']);
-  assert.equal(inRecentCodes('M1-1124-P', codes), true);
-  assert.equal(inRecentCodes('M1-1123-K', codes), true);
-  assert.equal(inRecentCodes('M1-1105-BU', codes), false);
-  assert.equal(inRecentCodes('R0-1118-AF', codes), false);
+test('T-4b: realTimeMs — 끝난 claim 의 at → 올라온 커밋 시각 → mtime', () => {
+  const base = { repoRoot: '/r', added: new Map([['queue/m1/A.md', 100]]), file: '/r/queue/m1/A.md', mtimeMs: 999 };
+  assert.equal(realTimeMs({ ...base, claim: { state: 'done', at: '1970-01-01T00:00:01Z' } }), 1000);
+  assert.equal(realTimeMs({ ...base, claim: { state: 'started', at: '1970-01-01T00:00:01Z' } }), 100);
+  assert.equal(realTimeMs({ ...base, file: '/r/queue/m1/OLD.md' }), 0); // 범위 밖 = 옛것
+  assert.equal(realTimeMs({ ...base, file: '/home/reports/A/report.md' }), 999); // 이 기기가 쓴 파일
+  assert.equal(realTimeMs({ ...base, added: null }), 999); // git 을 모름
 });
 
 // ---------- buildPipelineView — mkdtemp 격리 테스트 ----------
@@ -172,9 +171,11 @@ test('T-5b: buildPipelineView — claim started → queue 에서 밀려남', () 
   assert.equal(hub.ageMin, 10);
 });
 
-test('T-5c: buildPipelineView — 오래된 ID 는 큐에서 제외', () => {
+test('T-5c: buildPipelineView — 오래된 ID 는 큐에서 제외 (번호가 아니라 실제 시각으로)', () => {
   const root = makeFixture();
-  writeFileSync(join(root, 'queue', 'm1', 'M1-1105-AA.md'), '오래된 작업');
+  const oldPath = join(root, 'queue', 'm1', 'M1-1105-AA.md');
+  writeFileSync(oldPath, '오래된 작업');
+  stamp(oldPath, NOW_MS - 19 * 24 * 3600_000);
   const view = buildPipelineView({ repoRoot: root, now: NOW, nowMs: NOW_MS });
   assert.equal(view.cards.find(c => c.id === 'M1-1105-AA'), undefined);
 });
