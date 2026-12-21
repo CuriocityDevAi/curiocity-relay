@@ -1,0 +1,9 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+mk('M3-1219-CL','storeport','CI','🔴 **Kyu 12-22 00:58 JST "맥북 프로를 잘 활용해 ci 말야 지금 아무것도 사용하는 다른 프로그램들이 없어서 메모리가 남을거야"** · 12-20 19:13 "맥북을 무거운 ci 를 돌리는데 사용하자는데 동의해" · 23:45 "맥북에서도 돌리자"','오케 실측(00:59 JST): `heavy-mac-pos` 가 iMac 무거운 실행기에서만 돈다(한 번 약 54분 · PR 7개가 한 줄). route 로그 `HEAVY_FALLBACK_MBP: off` — 맥북 무거운 실행기로 보내는 스위치가 꺼져 있다. 맥북 무거운 실행기는 main 미러 일만 한다.','`.github/scripts/route-heavy.sh` 12 · 65 · 667줄 · `.github/workflows/ci.yml` 269줄(`vars.HEAVY_FALLBACK_MBP`)',
+'맥북을 무거운 CI 에 실제로 쓰게 켜기','Kyu 가 맥북을 무거운 검사에 쓰자고 두 번 말했는데, 스위치가 꺼져 있어서 모든 무거운 검사가 iMac 한 대에 줄 서 있다.',
+'1. 맥북 storeport 무거운 실행기(이름 `Youngkyus-MacBook-Pro-M1` · 이 맥)가 online 인지 · 라벨에 `curiocity-mac-mbp` 가 있는지 `gh api repos/CuriocityDevAi/storeport/actions/runners` 로 확인. 없으면 `gh api -X POST …/runners/<id>/labels -f labels[]=curiocity-mac-mbp` 로 붙인다.\n2. 저장소 변수 `HEAVY_FALLBACK_MBP=on` (`gh variable set HEAVY_FALLBACK_MBP -b on -R CuriocityDevAi/storeport`).\n3. 맥북 무거운 실행기가 꺼져 있으면 `launchctl enable` + `bootstrap`(`~/Library/LaunchAgents/actions.runner.CuriocityDevAi-storeport.Youngkyus-MacBook-Pro-M1.plist`).\n4. 확인: 다음 새 실행의 route 로그에 맥북이 골라지고 `heavy-mac-pos` 가 맥북에서 시작되는지.\n5. 확인되면: **아직 시작 안 한(queued) `heavy-mac-pos` 를 가진 PR 실행만** 취소 → 다시 실행해 새로 줄 세우기(시작된 것 · main 실행은 건드리지 않음). 한 번에 하나씩, 맥북이 받는 것을 본 뒤 다음.\n- 🔴 코드 변경 없음(설정만) · 클라우드 한도 · 머지 규칙 바꾸지 않음 · 진행 중 실행 취소 0 · 맥북 메모리 실측(`vm_stat`) 리포트에.',
+'- 리포트에 전/후: 무거운 실행기별 진행 · 대기 수.','코드 없음 · 저장소 변수 1개 · 실행기 라벨 1개','M3-1219-CL · 맥북 무거운 CI 켬 · 첫 맥북 heavy-mac-pos <실행 번호> · 다시 줄 세운 PR 수',['맥북이 일을 받는 중에 iMac 도 계속 받는지','맥북 실행기가 꺼졌을 때 iMac 으로 돌아가는지(route 로그)'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'Kyu "맥북 프로를 잘 활용해 ci" → M3-1219-CL(HEAVY_FALLBACK_MBP on · 맥북 무거운 실행기)','맥북 프로를 잘 활용해')
+hand([(r'^- M3: .*$','- M3: CK #736 main 빨강 고침 → **CL(맥북 무거운 CI 켜기)**'),(r'M3-1219-CL · R0','M3-1219-CM · R0')])
