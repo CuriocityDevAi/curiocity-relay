@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-21T18:13:09.031Z",
+  "built_at": "2026-12-21T18:33:01.522Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T18:13:08.646Z"
+      "fetched_at": "2026-12-21T18:33:00.856Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T18:13:08.777Z"
+      "fetched_at": "2026-12-21T18:33:01.202Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6224,6 +6224,18 @@
                 "apps/commerce-core/src/modules/phone_code/**",
                 "apps/commerce-core/src/modules/phone_code_verification/**",
                 "apps/commerce-core/integration-tests/pos/m1-1219-cn-phone-code.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "phone-link",
+              "name": "확인된 번호를 계정에 잇기 (Wing 로그인 L4 · M1-1219-CR)",
+              "summary": "6자리 코드 확인이 끝난 번호만 계정(customer.metadata.phone_e164)에 확인 시각 · 방법과 함께 적는다. 한 번호는 한 계정에만 있고, 다른 계정이 다시 확인하면 번호만 옮긴다. 옛 주문과 포인트는 옛 계정에 남는다 (Kyu K2). 옮긴 기록은 phone_link 표에, 옛 계정에 보일 표시는 metadata.phone_moved_at 에 남긴다. 확인 답(/auth/verification/confirm)에 phone_linked 를 더한다. 옛 주문 가져오기는 L5.",
+              "files": [
+                "apps/commerce-core/src/modules/phone_link/**",
+                "apps/commerce-core/src/lib/phone-link/**",
+                "apps/commerce-core/src/api/link-phone-after-confirm.ts",
+                "apps/commerce-core/integration-tests/pos/m1-1219-cr-phone-link.spec.ts"
               ],
               "status": "live"
             },
@@ -7163,7 +7175,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T18:13:09.031Z"
+      "fetched_at": "2026-12-21T18:33:01.521Z"
     }
   ],
   "rollup": {
