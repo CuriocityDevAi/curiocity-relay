@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-21T16:52:16.841Z",
+  "built_at": "2026-12-21T17:42:35.695Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T16:52:16.403Z"
+      "fetched_at": "2026-12-21T17:42:35.299Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T16:52:16.544Z"
+      "fetched_at": "2026-12-21T17:42:35.459Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6213,6 +6213,17 @@
                 "apps/commerce-core/src/subscribers/wing-order-paid.ts",
                 "apps/commerce-core/src/api/store-order-guard.ts",
                 "apps/commerce-core/integration-tests/pos/m1-1219-o-wing-order.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "phone-code",
+              "name": "전화번호 확인 코드 (Wing 로그인 L3 · M1-1219-CN)",
+              "summary": "번호를 계정에 잇기 전에 그 번호가 손님 것인지 숫자 6자리로 확인한다. 5분 유효 · 5번 틀리면 버림 · 다시 받기 1분 · 하루(지난 24시간) 번호당 5번 · 로그인당 10번 · 가게 전체 200번. Medusa 의 번호 확인 자리(/auth/verification/request · confirm · code_provider=phone_code)에 끼운다. 코드는 시킨 로그인만 쓸 수 있고 DB 에는 PHONE_CODE_SECRET 을 섞은 해시만 둔다. 보내는 곳이 아직 없어 발송은 꺼져 있다 (진짜 WhatsApp 은 L15 · 계정에 번호 적기는 L4).",
+              "files": [
+                "apps/commerce-core/src/modules/phone_code/**",
+                "apps/commerce-core/src/modules/phone_code_verification/**",
+                "apps/commerce-core/integration-tests/pos/m1-1219-cn-phone-code.spec.ts"
               ],
               "status": "live"
             },
@@ -7152,7 +7163,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T16:52:16.841Z"
+      "fetched_at": "2026-12-21T17:42:35.695Z"
     }
   ],
   "rollup": {
