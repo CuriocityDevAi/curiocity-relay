@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-21T20:04:05.615Z",
+  "built_at": "2026-12-21T20:14:18.945Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T20:04:05.141Z"
+      "fetched_at": "2026-12-21T20:14:18.595Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T20:04:05.296Z"
+      "fetched_at": "2026-12-21T20:14:18.725Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6213,6 +6213,19 @@
                 "apps/commerce-core/src/subscribers/wing-order-paid.ts",
                 "apps/commerce-core/src/api/store-order-guard.ts",
                 "apps/commerce-core/integration-tests/pos/m1-1219-o-wing-order.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "phone-login",
+              "name": "번호와 코드로 로그인 (Wing 로그인 L11 · M0-1219-CU)",
+              "summary": "이메일 없이 전화번호와 6자리 코드로 로그인한다. /auth/phone-login/request 로 코드를 시키고 confirm 으로 넣으면 그 번호가 확인된 계정의 토큰을 준다. 확인된 계정이 없으면 이메일 없는 계정을 만들어 번호를 적는다. 이메일 계정에 90일 넘게 번호로 들어온 적이 없으면 password 로 비밀번호까지 맞아야 한다 (5분 · 5번). 어느 번호인지는 코드를 보낸 기록에서 읽고, 계정은 phone_link 로만 찾는다. 발송은 아직 꺼져 있다 (L15).",
+              "files": [
+                "apps/commerce-core/src/modules/phone_login/**",
+                "apps/commerce-core/src/lib/phone-login/**",
+                "apps/commerce-core/src/api/auth/phone-login/**",
+                "apps/commerce-core/src/workflows/create-phone-account.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1219-cu-phone-login.spec.ts"
               ],
               "status": "live"
             },
@@ -7187,7 +7200,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-21T20:04:05.615Z"
+      "fetched_at": "2026-12-21T20:14:18.945Z"
     }
   ],
   "rollup": {
