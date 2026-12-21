@@ -344,6 +344,7 @@
 
   // ── 안정 신호 (sim:idle) ───────────────────────────────────────────────────
   let idleTimer = null;
+  let asking = 0; // 답을 기다리는 앱 요청 수
 
   function scheduleIdle() {
     clearTimeout(idleTimer);
@@ -355,10 +356,48 @@
   const _origFetch = window.fetch;
   window.fetch = async function (...args) {
     scheduleIdle();
+    asking += 1;
     const p = _origFetch(...args);
-    p.finally(scheduleIdle);
+    p.finally(() => { asking -= 1; scheduleIdle(); }).catch(() => {});
     return p;
   };
+
+  // ── 누른 순간의 사진 (M0-1219-CD) ──────────────────────────────────────────
+  // 화면을 복제해 두는 것은 누른 순간에(앱이 바뀌기 전 모습), 오래 걸리는 그리기는 앱이 반응을 마친 뒤에 한다.
+  //   조용함 = 마지막 누름 · 화면 바뀜 · 서버 답에서 PHOTO_QUIET_MS 가 지남. 계속 바쁜 화면도 PHOTO_MAX_MS 뒤에는 찍는다.
+  const PHOTO_QUIET_MS = 500, PHOTO_MAX_MS = 6000, PHOTO_KEEP = 20;
+  const photos = []; // [{ at, draw }] — 한 번 조용해질 때마다 한 장
+  let busyAt = 0, photoTimer = null, drawing = false;
+  const whenIdle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 1000 }) : (fn) => setTimeout(fn, 0);
+  const onChange = new MutationObserver(() => { busyAt = performance.now(); });
+  const photoWait = () => {
+    const now = performance.now();
+    const quiet = asking > 0 ? PHOTO_QUIET_MS : busyAt + PHOTO_QUIET_MS - now;
+    return Math.max(0, Math.min(quiet, photos[0].at + PHOTO_MAX_MS - now));
+  };
+  function pumpPhotos() {
+    if (photoTimer || drawing || !photos.length) return;
+    photoTimer = setTimeout(() => whenIdle(() => {
+      photoTimer = null;
+      if (photoWait() > 0) { pumpPhotos(); return; }
+      drawing = true;
+      onChange.disconnect(); // 사진용 복제본을 붙였다 떼는 것은 앱의 변화가 아니다
+      photos.shift().draw().catch(() => {}).then(() => {
+        drawing = false;
+        busyAt = performance.now();
+        if (photos.length) watchChanges();
+        pumpPhotos();
+      });
+    }), photoWait());
+  }
+  const watchChanges = () => onChange.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  function photoLater(draw) {
+    busyAt = performance.now();
+    photos.push({ at: busyAt, draw });
+    if (photos.length > PHOTO_KEEP) photos.shift();
+    if (!drawing) watchChanges();
+    pumpPhotos();
+  }
 
   // ── 동작 기록 (sim:ui) ────────────────────────────────────────────────────
   const nameMap = {}; // testid → name (sim:names 로 채워짐)
@@ -474,8 +513,9 @@
 
   // R066: pointerdown — 클릭 직전 캡처(앱이 반응하기 전). sim:capture 로 셸에 전달.
   // R3: html-to-image 로 화면 사진도 비동기로 찍어 /captures 에 저장.
+  // M0-1219-CD: 셸 밖(앱 주소를 직접 연 화면)에서는 받을 곳이 없으므로 아무것도 하지 않는다.
   document.addEventListener('pointerdown', (ev) => {
-    if (ev._simReplay) return;
+    if (!parent || ev._simReplay) return;
     const el = ev.target;
     const testid = getTestid(el);
     if (!testid) return;
@@ -536,26 +576,27 @@
       );
       if (next !== st) node.setAttribute('style', next);
     });
-    var _wrap = document.createElement('div');
-    _wrap.style.cssText = 'position:fixed;left:' + (-(_W + 10)) + 'px;top:0;width:' + _W + 'px;height:' + _H + 'px;overflow:hidden;pointer-events:none;';
-    document.body.appendChild(_wrap);
-    _wrap.appendChild(_clone);
-    lib.toJpeg(_clone, {
-      quality: 0.85, canvasWidth: targetW, canvasHeight: targetH,
-      skipFonts: true, pixelRatio: 1, width: _W, height: _H,
-    }).then(function (dataUrl) {
-      document.body.removeChild(_wrap);
-      return _fetch('/captures', {
+    photoLater(async function () {
+      const _wrap = document.createElement('div');
+      _wrap.style.cssText = 'position:fixed;left:' + (-(_W + 10)) + 'px;top:0;width:' + _W + 'px;height:' + _H + 'px;overflow:hidden;pointer-events:none;';
+      document.body.appendChild(_wrap);
+      _wrap.appendChild(_clone);
+      let dataUrl;
+      try {
+        dataUrl = await lib.toJpeg(_clone, {
+          quality: 0.85, canvasWidth: targetW, canvasHeight: targetH,
+          skipFonts: true, pixelRatio: 1, width: _W, height: _H,
+        });
+      } finally { _wrap.remove(); }
+      const res = await _fetch('/captures', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ app: APP, testid, dataUrl, normRect }),
       });
-    }).then(function (res) { return res.json(); }).then(function (resp) {
+      const resp = await res.json();
       if (resp && resp.ok && resp.captureUrl) {
         toParent({ type: 'sim:capture-img', app: APP, testid, captureUrl: resp.captureUrl });
       }
-    }).catch(function () {
-      try { document.body.removeChild(_wrap); } catch {}
     });
   }, true);
 

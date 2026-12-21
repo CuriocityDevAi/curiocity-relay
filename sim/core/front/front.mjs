@@ -5,6 +5,8 @@
 
 import http from 'node:http';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import zlib from 'node:zlib';
 import { backendAddress, loadAdapterManifest } from '../replay/adapter-manifest.mjs';
 
 const LOOPBACK = ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'];
@@ -12,6 +14,20 @@ const PAGE_ORIGIN = 'page_origin';
 const JS_TYPES = ['text/javascript', 'application/javascript', 'application/x-javascript'];
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const mime = (headers) => String(headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+
+const CODECS = {
+  gzip: { open: promisify(zlib.gunzip), pack: promisify(zlib.gzip) },
+  br: { open: promisify(zlib.brotliDecompress), pack: (b) => promisify(zlib.brotliCompress)(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) },
+};
+// 압축한 채로 받아 넘겨도 되는 것 = 브라우저가 부품으로 부른 것. 화면 글 · 자료는 압축하지 않은 답을 받는다 —
+//   화면 글은 다리를 끼워야 하고, 자료는 설계심 프록시(observer/http-proxy.mjs)가 글로 읽어 기록한다.
+const PARTS = ['script', 'style', 'image', 'font'];
+/** 뒤 서버에 적어 보낼 accept-encoding. 브라우저가 받는다고 한 것 중 우리가 풀 줄 아는 것만. */
+export function encodingsFor(headers) {
+  if (!PARTS.includes(headers['sec-fetch-dest']) || headers.range) return 'identity';
+  const ok = String(headers['accept-encoding'] ?? '').toLowerCase().split(',').map((t) => t.replace(/\s/g, '')).filter((t) => !/;q=0(\.0*)?$/.test(t)).map((t) => t.split(';')[0]);
+  return Object.keys(CODECS).filter((c) => ok.includes(c)).join(', ') || 'identity';
+}
 
 /** 경로가 걸리는 것 중 가장 긴 접두어를 가진 항목. 없으면 undefined. */
 export function longest(items, urlPath, prefixOf) {
@@ -67,7 +83,7 @@ export function localRedirect(location, target) {
   return LOOPBACK.includes(to.hostname) && to.port === new URL(target).port ? to.pathname + to.search + to.hash : location;
 }
 
-const readAll = async (stream) => { const parts = []; for await (const c of stream) parts.push(c); return Buffer.concat(parts).toString('utf8'); };
+const readAll = async (stream) => { const parts = []; for await (const c of stream) parts.push(c); return Buffer.concat(parts); };
 const FAILED = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>화면을 가져오지 못했습니다</title></head><body><main><header><h1>화면을 가져오지 못했습니다</h1></header><section><p>이 화면의 서버가 답하지 않습니다. 시작 기록을 확인해 주세요.</p><p>설계심 시험용 화면입니다.</p></section></main></body></html>';
 
 /** @param {ReturnType<typeof resolveFront>} o */
@@ -85,7 +101,7 @@ export function createFront({ lanes, upstream, bridge, headers: added, rewrite, 
 
   const forward = (req, res, target, lane) => new Promise((resolve, reject) => {
     const { hostname, port } = new URL(target);
-    const headers = { ...req.headers, 'accept-encoding': 'identity' }; // 글을 고치므로 압축하지 않은 답을 받는다
+    const headers = { ...req.headers, 'accept-encoding': encodingsFor(req.headers) };
     // 설계심 프록시가 host 를 떼어 낸다. origin 과 host 가 같아야 요청을 받아 주는 서버가 있어 연 주소를 알려 준다.
     if (!headers['x-forwarded-host'] && URL.canParse(headers.origin ?? '')) headers['x-forwarded-host'] = new URL(headers.origin).host;
     const ask = http.request({ hostname, port, method: req.method, path: req.url, headers }, (up) => {
@@ -94,11 +110,14 @@ export function createFront({ lanes, upstream, bridge, headers: added, rewrite, 
       const edit = editor(mime(up.headers), lane);
       up.on('error', reject);
       if (!edit) { res.writeHead(up.statusCode, out); up.on('end', resolve).pipe(res); return; }
-      readAll(up).then((text) => {
-        if ((out['content-encoding'] ?? 'identity') !== 'identity') throw new Error(`압축된 답이라 고칠 수 없음 (${out['content-encoding']})`);
+      readAll(up).then(async (raw) => {
+        const packed = out['content-encoding'] ?? 'identity', codec = CODECS[packed];
+        if (packed !== 'identity' && !codec) throw new Error(`풀 줄 모르는 압축이라 고칠 수 없음 (${packed})`);
+        const text = (codec && raw.length ? await codec.open(raw) : raw).toString('utf8'), edited = edit(text);
+        const body = edited === text ? raw : codec ? await codec.pack(Buffer.from(edited)) : edited; // 바뀐 것이 없으면 받은 그대로
         const { 'content-length': _, 'transfer-encoding': __, ...keep } = out;
         res.writeHead(up.statusCode, keep);
-        res.end(edit(text));
+        res.end(body);
         resolve();
       }).catch(reject);
     });
