@@ -174,30 +174,27 @@
       ]
     },
     {
-      "$comment": "상담봇은 가짜 앱(Toko Kue Zuvelo) · 가짜 AI 다. 주소는 그 앱 설정에서 온 답이라 상담봇까지 갔다 온 것을 보여 준다. 할인은 사람만 답한다. 묻기 칸은 노트북용이 화면에 하나 더 숨어 있어 폰의 아래 묶음(bottom-bar) 안에서 찾는다.",
-      "id": "8-ask", "title": "상품 화면에서 묻기 → 답 창 → 최소화 → 사람에게 넘김",
+      "$comment": "상담봇은 가짜 앱(Toko Kue Zuvelo) · 가짜 AI 다. 웹 창구의 가짜 AI 는 어떤 글이든 '모름' 으로 읽어 사람에게 넘긴다 — 그래서 AI 가 좋아져도 늘 사람 몫인 할인을 묻는다. 묻기 칸은 노트북용이 화면에 하나 더 숨어 있어 폰의 아래 묶음(bottom-bar) 안에서 찾는다.",
+      "id": "8-ask", "title": "상품 화면에서 묻기 → 답 창 → 사람에게 넘김 → 최소화 → 다시 열기",
       "steps": [
         { "go": "/id/products/iced-tea" },
         { "see": { "in": "bottom-bar", "testid": "ask-input" } },
         { "none": "ask-panel-sheet" },
-        { "shot": "ask-box", "at": { "in": "bottom-bar", "testid": "ask-box" } },
-        { "fill": { "in": "bottom-bar", "testid": "ask-input" }, "value": "alamat?" },
-        { "click": { "in": "bottom-bar", "testid": "ask-send" } },
-        { "see": { "in": "bottom-bar", "testid": "ask-panel-sheet" } },
-        { "see": { "in": "bottom-bar", "testid": "ask-line-asked" }, "text": "alamat?" },
-        { "see": { "in": "bottom-bar", "testid": "ask-line-answer" }, "has": "Jl. Contoh Rekaan No. 12" },
-        { "see": "add-product-button" },
-        { "shot": "answer" },
-        { "click": { "in": "bottom-bar", "testid": "ask-minimize" } },
-        { "none": "ask-panel-sheet" },
-        { "see": { "in": "bottom-bar", "testid": "ask-min-lead" }, "has": "Jl. Contoh Rekaan No. 12" },
-        { "shot": "minimized" },
-        { "click": { "in": "bottom-bar", "testid": "ask-min" } },
+        { "shot": "ask-box" },
         { "fill": { "in": "bottom-bar", "testid": "ask-input" }, "value": "bisa minta diskon?" },
         { "click": { "in": "bottom-bar", "testid": "ask-send" } },
+        { "see": { "in": "bottom-bar", "testid": "ask-panel-sheet" } },
+        { "see": { "in": "bottom-bar", "testid": "ask-line-asked" }, "text": "bisa minta diskon?" },
         { "see": { "in": "bottom-bar", "testid": "ask-line-handoff" } },
-        { "see": { "in": "bottom-bar", "testid": "ask-line-answer" }, "count": 1 },
-        { "shot": "handed-to-person" }
+        { "see": "add-product-button" },
+        { "shot": "handed-to-person" },
+        { "click": { "in": "bottom-bar", "testid": "ask-minimize" } },
+        { "none": "ask-panel-sheet" },
+        { "see": { "in": "bottom-bar", "testid": "ask-min" } },
+        { "shot": "minimized" },
+        { "click": { "in": "bottom-bar", "testid": "ask-min" } },
+        { "see": { "in": "bottom-bar", "testid": "ask-line-handoff" } },
+        { "shot": "reopened" }
       ]
     }
   ]
