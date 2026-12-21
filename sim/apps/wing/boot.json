@@ -1,15 +1,20 @@
 {
-  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 6개 · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다.",
-  "need_mb": 2500,
-  "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "front": { "port": 8385, "listen": false } },
+  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 6개 · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다. 상담봇(가짜 AI)도 같이 띄워 묻기 칸을 켠다 — 상담봇이 없거나 못 뜨면 Wing 은 묻기 칸 없이 뜬다.",
+  "need_mb": 2800,
+  "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "ask": 8391, "front": { "port": 8385, "listen": false } },
   "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
-  "secrets": ["admin_password"],
+  "secrets": ["admin_password", "ask_1", "ask_2", "ask_3"],
   "vars": {
     "backend": "http://127.0.0.1:${port.commerce}",
     "shop": "http://localhost:${port.front}",
     "core": "${src}/apps/commerce-core",
     "wing": "${src}/apps/wing",
     "medusa": "${core}/node_modules/@medusajs/cli/cli.js",
+    "brain": "${src}/apps/careagent-brain",
+    "ask_app": "zuvelo-cookies",
+    "ask_secret": "${ask_1}-${ask_2}-${ask_3}",
+    "ask_key_file": "${run}/ask-key",
+    "ask_or_empty": "if [ -f '${brain}/src/web-chat/serve.ts' ]; then \"$@\" & bot=$!; (n=0; while kill -0 $bot 2>/dev/null; do nc -z 127.0.0.1 ${port.ask} 2>/dev/null && exit; n=$((n+1)); [ $n -gt 60 ] && { kill $bot; sleep 5; kill -9 $bot; exit; }; sleep 1; done) & wait $bot; fi; echo '상담봇이 없다 — 자리만 지키고 Wing 은 묻기 칸 없이 뜬다'; exec node -e 'require(\"http\").createServer((q, s) => { s.writeHead(404); s.end(); }).listen(${port.ask}, \"127.0.0.1\")'",
     "admin_email": "wing-sim@example.com",
     "hook_token": "wing-sim-webhook",
     "pk": "pk_sim_wing_made_up_local_only_0000000000000000000000000000000000"
@@ -23,17 +28,23 @@
     },
     "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs" },
     "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
+    "ask-key": { "ASK_KEY": "${ask_secret}" },
+    "ask": {
+      "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "0", "CAREAGENT_WEB_CHAT_PORT": "${port.ask}",
+      "CAREAGENT_WEB_CHAT_KEY_FILE": "${ask_key_file}", "CAREAGENT_WEB_CHAT_APPS": "${ask_app}"
+    },
     "wing": {
       "NODE_ENV": "production", "WING_OPEN": "true", "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
       "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
     },
     "wing-run": {
       "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "id-ID",
-      "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000"
+      "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000",
+      "WING_ASK": "on", "WING_ASK_URL": "http://127.0.0.1:${port.ask}/web-chat", "WING_ASK_SECRET": "${ask_secret}", "WING_ASK_APP_ID": "${ask_app}"
     }
   },
   "steps": [
-    { "name": "install", "once": true, "cwd": "${src}", "env": ["quiet"], "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "wing...", "--filter", "commerce-core..."] },
+    { "name": "install", "once": true, "cwd": "${src}", "env": ["quiet"], "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "wing...", "--filter", "commerce-core...", "--filter", "@storeport/careagent-brain..."] },
     { "name": "commerce-build", "once": true, "cwd": "${core}", "env": ["quiet"], "run": ["pnpm", "run", "build"] },
     { "name": "db", "postgres": { "port": "db", "database": "wing_sim" } },
     { "name": "migrate", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "db:migrate"] },
@@ -77,6 +88,16 @@
         { "from": "${wing}/.next/static", "to": "${run}/wing/apps/wing/.next/static" },
         { "from": "${wing}/public", "to": "${run}/wing/apps/wing/public" }
       ]
+    },
+    {
+      "$comment": "서명 열쇠는 명령 줄에 적지 않고 환경 값으로 받아 이번에만 쓰는 폴더의 0600 파일에 둔다. 끄면 폴더째 지워진다.",
+      "name": "ask-key", "env": ["ask-key"], "run": ["sh", "-c", "umask 077; printf %s \"$ASK_KEY\" > \"$1\"", "sh", "${ask_key_file}"]
+    },
+    {
+      "$comment": "상담봇: 가짜 AI · 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠 자리는 넘기지 않는다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다).",
+      "name": "ask", "cwd": "${src}", "env": ["ask"],
+      "serve": ["sh", "-c", "${ask_or_empty}", "sh", "node", "${brain}/node_modules/vite-node/vite-node.mjs", "--root", "${brain}", "${brain}/src/serve-admin.ts"],
+      "ready": { "url": "http://127.0.0.1:${port.ask}/", "status": 404, "timeout_sec": 90 }
     },
     {
       "name": "wing", "cwd": "${run}/wing/apps/wing", "env": ["quiet", "wing", "wing-run"],
