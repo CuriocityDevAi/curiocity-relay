@@ -21,3 +21,11 @@ def hand(subs):
     for a,b in subs:
         n=len(re.findall(a,s,flags=re.M)); assert n>=1,a; s=re.sub(a,lambda m:b,s,count=1,flags=re.M)
     open(f,'w').write(s)
+
+_rv0=rv
+def rv(i,repo,*a,**k):
+    _rv0(i,repo,*a,**k)
+    if repo=='agilo-medusa-pos-fork':
+        p=f'queue/{i[:2].lower()}/{i}.md'; x=open(p).read()
+        x=x.replace('리포 **curiocity-relay** PR','리포 **agilo-medusa-pos-fork** PR').replace('`CuriocityDevAi/curiocity-relay` #','`CuriocityDevAi/agilo-medusa-pos-fork` #').replace('curiocity-relay/pull/','agilo-medusa-pos-fork/pull/').replace(' · relay #',' · fork #')
+        open(p,'w').write(x)
