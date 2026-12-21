@@ -1,0 +1,13 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+R='\n- 🔴 지난 시도(`{old}`)는 push 가 막혀(옛 pre-push 전체 시험 · #719 로 고침 · 머지됨) 시간이 초과됐다. **이 맥의 지난 워크트리 · 가지에 커밋이 남아 있으면** origin/main 위로 다시 얹어 쓰고, 없으면 처음부터. 새 pre-push 는 바꾼 패키지 시험만 돈다.'
+def again(i,old,kind,led,title,why,req,files,first,branch):
+    src=open(f'queue/{old[:2].lower()}/{old}.md').read()
+    mk(i,'storeport',kind,led,'지난 프롬프트 `queue/'+old[:2].lower()+'/'+old+'.md` 와 같은 일.','`queue/'+old[:2].lower()+'/'+old+'.md`',title,why,req+R.format(old=old)+'\n- 🔴 10분에 첫 push · 20분에 PR · `--no-verify` 금지.','- 지난 프롬프트의 PR 본문 항목 그대로.',files,first,['지난 프롬프트의 경계 항목 그대로'],branch=branch)
+again('M3-1219-BY','M3-1219-BX','Wing','🔴 **Kyu 12-21 15:08 JST "조작감 … 이건 꼭 고쳐야 하거든."** · R096 · M3-1219-BX 리포트: 고치기 끝 · 커밋 `7c861b8f` 은 이 맥에만(push 막힘)','Wing 반응 속도 1 올리기','고친 것(빈 틀 없앰 · 눌림 15ms · 목록 620→251ms)이 이 맥에만 있다. 올려서 PR 로.','1. 커밋 `7c861b8f` 를 origin/main 위로 얹어 push · PR(본문에 전/후 ms).','M3-1219-BX 와 같은 파일.','M3-1219-BY · storeport #<번호> · head <sha> · 전/후 ms · CI','새 가지 `M3-1219-BY` 를 storeport main 에서 · PR 하나')
+again('M0-1219-CG','M0-1219-CF','상담봇',AI+' · CareAgent 설계 일감 L6-2(화면)','L6-2 흐름 그림 화면 세 칸(다시)','지난 시도가 push 에서 막혀 아무것도 안 올라갔다.','1. `queue/m0/M0-1219-CF.md` 의 [REQ] 그대로.','M0-1219-CF 와 같은 파일.','M0-1219-CG · storeport #<번호> · head <sha> · 세 칸 화면 · 스샷 · CI','새 가지 `M0-1219-CG` 를 storeport main 에서 · PR 하나')
+again('M2-1219-CG','M2-1219-CE','상담봇',AI+' · CareAgent 설계 일감 Q2-1','Q2-1 품질 화면 추세 · 나눠 보기(다시)','지난 시도가 push 에서 막혀 아무것도 안 올라갔다.','1. `queue/m2/M2-1219-CE.md` 의 [REQ] 그대로.','M2-1219-CE 와 같은 파일.','M2-1219-CG · storeport #<번호> · head <sha> · 품질 추세 · 스샷 · CI','새 가지 `M2-1219-CG` 를 storeport main 에서 · PR 하나')
+again('M1-1219-CH','M1-1219-CG','상담봇',AI+' · CareAgent 설계 일감 C2-1','C2-1 서명 링크 · 이어가기 코드(다시)','지난 시도가 push 에서 막혀 아무것도 안 올라갔다.','1. `queue/m1/M1-1219-CG.md` 의 [REQ] 그대로.','M1-1219-CG 와 같은 파일.','M1-1219-CH · storeport #<번호> · head <sha> · 서명 링크 · CI','새 가지 `M1-1219-CH` 를 storeport main 에서 · PR 하나')
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'머지 #719(pre-push) · #718(L1) · #712(T1) · 다시 발부 M3-1219-BY · M0-1219-CG · M2-1219-CG · M1-1219-CH','계속 작업 진행해줘.')
+hand([(r'^- M0: .*$','- M0: **CG(L6-2 다시)**'),(r'^- M1: .*$','- M1: **CH(C2-1 다시)**'),(r'^- M2: .*$','- M2: CF #719 머지 → **CG(Q2-1 다시)**'),(r'^- M3: .*$','- M3: **BY(Wing 반응 1 올리기 · 7c861b8f)**'),(r'^- R0: .*$','- R0: DP #719 APPROVE → 머지 · 쉼'),(r'\*\*#717\(Wing 상품 사진\)\*\*','**#717(Wing 상품 사진)** · **#719(pre-push)** · **#718(L1)** · **#712(T1)**'),(r'M0-1219-CG · M1-1219-CH · M2-1219-CG · M3-1219-BY','M0-1219-CH · M1-1219-CI · M2-1219-CH · M3-1219-BZ')])
