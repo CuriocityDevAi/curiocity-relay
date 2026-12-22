@@ -50,6 +50,19 @@ test('상담봇 관리자 앱(ds care)과 포트가 겹치지 않는다', () => 
   assert.deepEqual(portsOf(recipe).filter((p) => care.includes(p)), []);
 });
 
+// M2-1219-DC — "how big is the size?" 에 답할 값
+test('시험 케이크의 크기: 단위가 있고, 걷기 시험이 누르는 이름이 남고, 하나는 비어 있고, 상품 서버보다 먼저 들어간다', () => {
+  const { options, metadata, none } = readJson('wing/seed/sizes.json'), handles = readJson('wing/seed/names.json').rows.map((r) => r.handle);
+  assert.ok(options.length > 1 && metadata.length && none.length);
+  for (const { was, size } of options) assert.match(size, new RegExp(`^${was} \\d+ cm$`));
+  for (const { values } of metadata) { assert.match(values.size, /^\d+ cm$/); assert.match(values.serves, /\d/); }
+  for (const h of [...metadata.map((m) => m.handle), ...none]) assert.ok(handles.includes(h), h);
+  assert.ok(!metadata.some((m) => none.includes(m.handle)));
+  const taps = readJson('wing/e2e/walks.json').walks.find((w) => w.id === '4-big-order').steps.filter((s) => s.click?.in === 'product-options').map((s) => s.click.name);
+  for (const name of taps) assert.equal(options.filter((o) => o.size.includes(name)).length, 1, name);
+  assert.ok(at('products') < at('sizes') && at('sizes') < at('commerce'));
+});
+
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const answers = async (port, want, ms = 15_000) => { for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) { const got = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0); if (got === want) return true; } return false; };
 
