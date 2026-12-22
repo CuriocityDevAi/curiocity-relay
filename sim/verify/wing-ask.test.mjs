@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { checkRecipe, fill, madeUp } from '../core/boot/run.mjs';
 
 const APPS = path.resolve(import.meta.dirname, '../apps');
@@ -48,6 +48,34 @@ test('상담봇이 Wing 보다 먼저 뜨고, 넷이 서로 맞는다 · 화면�
 test('상담봇 관리자 앱(ds care)과 포트가 겹치지 않는다', () => {
   const care = [...portsOf(readJson('careagent-admin/boot.json')), ...readJson('careagent-admin/manifest.json').backends.map((b) => b.port_default)];
   assert.deepEqual(portsOf(recipe).filter((p) => care.includes(p)), []);
+});
+
+// M2-1219-DC — "how big is the size?" 에 답할 값
+test('시험 케이크의 크기: 단위가 있고, 걷기 시험이 누르는 이름이 남고, 하나는 비어 있고, 상품 서버보다 먼저 들어간다', () => {
+  const { options, metadata, none } = readJson('wing/seed/sizes.json'), handles = readJson('wing/seed/names.json').rows.map((r) => r.handle);
+  assert.ok(options.length > 1 && metadata.length && none.length);
+  for (const { was, size } of options) assert.match(size, new RegExp(`^${was} \\d+ cm$`));
+  for (const { values } of metadata) { assert.match(values.size, /^\d+ cm$/); assert.match(values.serves, /\d/); }
+  for (const h of [...metadata.map((m) => m.handle), ...none]) assert.ok(handles.includes(h), h);
+  assert.ok(!metadata.some((m) => none.includes(m.handle)));
+  const taps = readJson('wing/e2e/walks.json').walks.find((w) => w.id === '4-big-order').steps.filter((s) => s.click?.in === 'product-options').map((s) => s.click.name);
+  for (const name of taps) assert.equal(options.filter((o) => o.size.includes(name)).length, 1, name);
+  assert.ok(at('products') < at('sizes') && at('sizes') < at('commerce'));
+});
+
+// M2-1219-DD — 크기 값은 덤이다: 못 넣어도 부트가 멈추지 않는다(부트 러너는 run 단계가 0 이 아니면 전부 치우고 멈춘다)
+test('크기 값 넣기가 실패해도 단계는 0 으로 끝나고 알림 한 줄을 남긴다 · 되면 조용하다', () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sizes-'));
+  const go = (code) => {
+    fs.writeFileSync(path.join(bin, 'psql'), `#!/bin/sh\n[ "$1" = db-url ] && [ "$#" = 5 ] && echo called\nexit ${code}\n`, { mode: 0o755 });
+    const [cmd, ...args] = fill(step('sizes').run, { app_dir: '/a', 'pg.bin': bin, 'pg.url': 'db-url' });
+    return spawnSync(cmd, args, { encoding: 'utf8' });
+  };
+  try {
+    const bad = go(1), good = go(0);
+    assert.equal(bad.status, 0); assert.match(bad.stdout, /^called\n크기 값을 못 넣음/);
+    assert.equal(good.status, 0); assert.equal(good.stdout, 'called\n');
+  } finally { fs.rmSync(bin, { recursive: true, force: true }); }
 });
 
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });

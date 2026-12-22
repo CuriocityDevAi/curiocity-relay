@@ -1,0 +1,12 @@
+{
+  "$comment": "M2-1219-DC · 시험 케이크의 크기 값. 전부 지어낸 값이다 — 가게의 실제 크기가 아니다. 'how big is the size?' 에 상담봇이 답하는 것을 보려고 boot.json 의 sizes 단계가 넣는다. sku · handle 은 storeport 의 seed-soopsok.ts 와 같다. options = 손님이 고르는 크기: 옵션 값과 고르는 이름을 was 에서 size 로 바꾼다. 앞의 Small · Medium · Large 는 남긴다(걷기 시험이 그 이름으로 누른다). metadata = 크기가 하나뿐인 상품. none = 일부러 비운 상품: 크기를 물으면 사람에게 넘기는 것을 본다.",
+  "options": [
+    {"sku": "SOOPSOK-CAKE-CUSTOM-S", "was": "Small", "size": "Small 16 cm"},
+    {"sku": "SOOPSOK-CAKE-CUSTOM-M", "was": "Medium", "size": "Medium 20 cm"},
+    {"sku": "SOOPSOK-CAKE-CUSTOM-L", "was": "Large", "size": "Large 24 cm"}
+  ],
+  "metadata": [
+    {"handle": "chocolate-cake-whole", "values": {"size": "22 cm", "serves": "8-10"}}
+  ],
+  "none": ["chocolate-cake-slice"]
+}
