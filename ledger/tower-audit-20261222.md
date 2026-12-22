@@ -58,3 +58,60 @@
   3. 🟡 1월 1일에 빨개질 시험(`apps/careagent-brain/tests/cost.test.ts:438`, 12-21 보고)은 이번에 다시 보지 않음(미검증) · 어제 오후 #7(대기 줄 run 단위) · #15(`ci-health.mjs`)는 다음 후보
 - 메인 오케에게: 번호는 그날 날짜로 붙이면 고치기 전에도 tower 숫자가 맞음(어제와 같은 권고)
 - 이 파일과 큐 파일은 GitHub 커넥터로 커밋
+
+## 오후 (16:41 WIB · 예약 작업)
+
+### 1차 출처 요약 (09:41~09:45Z 기준)
+- claims(오늘 WIB): done 43(만드는 허브 31 · R0 12) · started 1(M1-1219-CY · 09:08Z 시작 · 33분째 · 상한 45분) · 48시간 안 blocked 18(오전과 같음 · 새 멈춤 0) · 안 집힌 큐 0
+- 오전 발부 M1-1222-B: 04:46Z 시작 → 04:50Z done · relay PR #408(head 88ae2c9) · CI 3개(charter · dup-gate · sim-unit) 초록 · **R0 리뷰 없음**
+- 🟡 쉼: 08:28~11:46 WIB(오전 보고) 뒤 M1-1222-B 하나, 다시 11:50~16:08 WIB 다섯 허브 모두 쉼. 16:08 부터 M1-1219-CY · M0-1219-DD(done) · M2-1219-DA(done)로 재개
+- runner-status all.json: at 09:41:03Z(신선) · v8.11.14+6cdab37 · pid 72838 · last_error null · draining false · git ahead/behind 0 · mem normal(오늘 최고 12.8GB · swap 5.2GB)
+- events/runner-selfupdate-blocked-* 오늘 0(마지막 12-12) · 열린 alert 라벨 이슈 0(relay · storeport)
+- iMac ci-box: 09:36:06Z health=ok · listener 4 · 디스크 68GB · postgres alive · swap 1.8GB
+- 오늘(WIB) 머지: storeport 18(오전과 같음 · 오후 새 머지 0) · fork 0 · relay PR 0
+- 열린 PR(오늘 움직인 것): relay #408(개발 환경) / storeport #752(M1-1219-CY 진행 중 · 제품) · #753(M2-1219-DA · 제품 · heavy-mac-pos 초록) · #751(M0-1219-DD · 문서)
+- storeport main: 마지막 실행 02:40Z 초록 · 그 뒤 main 커밋 없음 → 실패 0
+- fork master: 새 커밋 없음
+- 실서버 e2e: 03:26:57Z 초록 → 6.3시간 전(다음은 nightly)
+- 오늘 CI: 고유 잡 499(성공 339 · 건너뜀 107 · 취소 48 · 실패 5 — 실패는 오전과 같은 5건, 오후 새 실패 0) · 대기 0
+
+### 원자료
+- state.json 09:41:31Z(신선) · tower v1.63 = main v1.63(#408 머지 전) · claimsDoneToday 31 · runnerAlerts 0 · ciAlerts 0 · claimStartedCount 0 · summaryJobs 140 · 클라우드 quotaCount 8/8
+
+### 대조표
+| # | 항목 | 1차 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | M1-1219-CY 1 | 허브 칸 m1 작업 중(hubClaimFallback) | 일치 | — |
+| 2 | 허브별 상태 | m1 작업 · 나머지 쉼 | 같음 | 일치 | — |
+| 3 | 오늘 완료 | 만드는 허브 31 | 31 | 일치 | — |
+| 4 | 막힘(48시간) | 18 | **0** | **불일치(오전 #4 그대로)** | `gh-truth.mjs` `claimOriginMs` 번호 날짜 · **#408 로 고침 · 리뷰 대기** |
+| 5 | 클라우드 한도 | 8/8(`countQuotaOn`) | 8/8 | 일치 | — |
+| 6 | 오늘 CI 잡 | 140(`isCountableJob`) | 140 | 일치 | — |
+| 7 | 무거운 CI 줄 | 대기 0 | 0 | 일치 | — |
+| 8 | iMac heartbeat | 09:36Z · ok | online · 7분 · listener 4 | 일치 | — |
+| 9 | Air 러너 응답 · 버전 | 1분 안 · v8.11.14+6cdab37 | ok · 0분 · 같은 버전 | 일치 | — |
+| 10 | 러너 오류 | last_error null | 경보 없음 | 일치 | — |
+| 11 | 오늘 타임라인 | pipeline 오늘 started 45(m0 13 · r0 12 · m2 12 · m1 8) | 6(m0 1 · m1 2 · m2 1 · m3 2 — 그중 5개는 어제 23시대 WIB 것) | **불일치(오전 #11 그대로)** | `server.mjs` `buildTodayTimeline` 번호 비교 · #408 로 고침 · 리뷰 대기 |
+| 12 | CI 러너 기계별 | iMac 4 online · 맥북 storeport 2 online · 맥북 fork 2 꺼짐(정상) | 같음 | 일치 | — |
+| 13 | 실서버 e2e | 6.3시간 전 초록 | 경보 없음 | 일치 | — |
+| 14 | storeport main CI | 마지막 02:40Z 초록 · 실패 0 | 경보 없음 | 일치 | — |
+| 15 | 다시 돌린 CI 잡 기록 | 누락될 수 있음 | 같음 | **불일치(12-20부터 · 코드 그대로)** | `ci-health.mjs` `collectCompletedJobs`(러너 코드) |
+| 16 | PR별 CI | #752 heavy-mac-cd 도는 중 · #753 heavy-mac-pos 초록 | 같음(light 칸 #752) | 일치 | — |
+| 17 | tower 버전 | main v1.63 | v1.63 | 일치 | — |
+| 18 | 진행 중 수 | started 1(M1-1219-CY) | claimStartedCount **0** | **불일치(새로 드러남 · 오전 예고)** | `server.mjs` `countStartedClaims` 번호 1219 ≠ 오늘 1222 · #408 로 고침 · 리뷰 대기 |
+
+일치 14 / 불일치 4
+
+### 말이 안 되는 조합
+- m1 허브 칸은 "작업 중"인데 진행 중 수는 0(#18) · 타임라인엔 어제 밤 1222-A 묶음 5개만(#11)
+- 주의 칸 "막힘 0" 인데 48시간 안에 60분 상한으로 멈춘 claim 18(#4)
+
+### 자동 수리
+- 한 줄: tower 검증 일치 14 / 불일치 4 · 자동 발부 1건 · 자동 머지 0건 · 보고만 3건 · e2e ✓ · Air ✓ · iMac ✓
+- 자동 발부 1건
+  - **R0-1222-A**(sonnet) — relay #408 리뷰. #408 은 개발 환경만(scripts/tower · gh-truth · ci-watch-web · 시험) · CI 초록이지만 R0 판정이 없어 머지 못 함. r0 쉬고 started claim 없음 확인 뒤 냄. 다음 검증에서 APPROVE + 초록이면 squash 머지
+- 자동 머지 0건: #408 R0 리뷰 없음(위). 다른 개발 환경 PR 없음
+- 보고만
+  1. 🟡 **메인 오케: 11:50~16:08 WIB 다섯 허브가 또 쉼.** 러너 · CI 는 정상이라 발부가 없어서 쉰 것
+  2. 🟡 **메인 오케/Kyu: 맥북 CI 러너 "늘 켜짐" 설정(오전 #2) 그대로.** 지금은 맥북이 켜져 있어 경보 없음
+  3. 🟡 `tower-v4.test.mjs` plan.json 초기값 시험이 main 에서도 빨강(M1-1222-B 리포트 · plan.json `changes[].kind` 허용 밖 값 · `held[21].req_ids` 빠짐). plan.json 은 메인 오케가 쓰는 원장이라 자동 수리 대상에서 뺌 · #15(`ci-health.mjs`) · 1월 1일에 빨개질 시험(`apps/careagent-brain/tests/cost.test.ts:438`, 제품 코드)은 다음 후보 · 미검증
