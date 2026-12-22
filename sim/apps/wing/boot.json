@@ -31,7 +31,8 @@
     "ask-key": { "ASK_KEY": "${ask_secret}" },
     "ask": {
       "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "0", "CAREAGENT_WEB_CHAT_PORT": "${port.ask}",
-      "CAREAGENT_WEB_CHAT_KEY_FILE": "${ask_key_file}", "CAREAGENT_WEB_CHAT_APPS": "${ask_app}"
+      "CAREAGENT_WEB_CHAT_KEY_FILE": "${ask_key_file}", "CAREAGENT_WEB_CHAT_APPS": "${ask_app}",
+      "CAREAGENT_PRODUCT_URL": "${backend}", "CAREAGENT_PRODUCT_KEY": "${pk}"
     },
     "wing": {
       "NODE_ENV": "production", "WING_OPEN": "true", "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
