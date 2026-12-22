@@ -14,7 +14,7 @@
     "ask_app": "zuvelo-cookies",
     "ask_secret": "${ask_1}-${ask_2}-${ask_3}",
     "ask_key_file": "${run}/ask-key",
-    "ask_or_empty": "if [ -f '${brain}/src/web-chat/serve.ts' ]; then \"$@\" & bot=$!; (n=0; while kill -0 $bot 2>/dev/null; do nc -z 127.0.0.1 ${port.ask} 2>/dev/null && exit; n=$((n+1)); [ $n -gt 60 ] && { kill $bot; sleep 5; kill -9 $bot; exit; }; sleep 1; done) & wait $bot; fi; echo '상담봇이 없다 — 자리만 지키고 Wing 은 묻기 칸 없이 뜬다'; exec node -e 'require(\"http\").createServer((q, s) => { s.writeHead(404); s.end(); }).listen(${port.ask}, \"127.0.0.1\")'",
+    "ask_or_empty": "[ -n \"$CAREAGENT_PRODUCT_KEY\" ] || unset CAREAGENT_PRODUCT_URL; if [ -f '${brain}/src/web-chat/serve.ts' ]; then \"$@\" & bot=$!; (n=0; while kill -0 $bot 2>/dev/null; do nc -z 127.0.0.1 ${port.ask} 2>/dev/null && exit; n=$((n+1)); [ $n -gt 60 ] && { kill $bot; sleep 5; kill -9 $bot; exit; }; sleep 1; done) & wait $bot; fi; echo '상담봇이 없다 — 자리만 지키고 Wing 은 묻기 칸 없이 뜬다'; exec node -e 'require(\"http\").createServer((q, s) => { s.writeHead(404); s.end(); }).listen(${port.ask}, \"127.0.0.1\")'",
     "admin_email": "wing-sim@example.com",
     "hook_token": "wing-sim-webhook",
     "pk": "pk_sim_wing_made_up_local_only_0000000000000000000000000000000000"
@@ -95,7 +95,7 @@
       "name": "ask-key", "env": ["ask-key"], "run": ["sh", "-c", "umask 077; printf %s \"$ASK_KEY\" > \"$1\"", "sh", "${ask_key_file}"]
     },
     {
-      "$comment": "상담봇: 가짜 AI · 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠 자리는 넘기지 않는다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다).",
+      "$comment": "상담봇: 가짜 AI · 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠 자리는 넘기지 않는다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다). 상품 열쇠가 비면 주소도 빼서, 봇은 뜨고 크기 질문은 사람에게 간다.",
       "name": "ask", "cwd": "${src}", "env": ["ask"],
       "serve": ["sh", "-c", "${ask_or_empty}", "sh", "node", "${brain}/node_modules/vite-node/vite-node.mjs", "--root", "${brain}", "${brain}/src/serve-admin.ts"],
       "ready": { "url": "http://127.0.0.1:${port.ask}/", "status": 404, "timeout_sec": 90 }
