@@ -85,6 +85,7 @@ import {
 } from './watch/gh-truth.mjs';
 
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
+// v1.64 (M1-1222-B): 막힘 경보 · 오늘 타임라인 · 진행 중 수를 번호 속 날짜가 아니라 실제 시각으로 고름.
 // v1.63 (M3-1219-CJ): 상시 CI 러너를 runner-config.json always_on_runners 에서 정함 — storeport 맥북 러너도 꺼지면 빨강 + 경보.
 // v1.62 (M1-1221-A): 오늘 완료 · 카드 · 검색을 번호 속 날짜가 아니라 실제 시각으로 고름 · 한도는 만들어진 날로 셈 · 실서버 e2e 공백 표시.
 // v1.61 (R0-1219-BY): CI 러너를 GitHub 목록으로 그림 — 맥북이 도는데 "꺼짐" 으로 보이던 것.
@@ -92,7 +93,7 @@ import {
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.63';
+const CI_WATCH_VERSION = '1.64';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));

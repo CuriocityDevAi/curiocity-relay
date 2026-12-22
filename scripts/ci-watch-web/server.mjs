@@ -9,14 +9,14 @@
 // M3-1204-B: CI_WATCH_PORT / CI_WATCH_HOST 환경변수 지원 · _runnerPidMismatch 플래그
 
 import { createServer } from 'node:http';
-import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { execFile, exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { renderLayout, spinnerChar } from '../watch/ci-watch-render.mjs';
-import { applyServerFetchDefault, getGhTruth } from '../watch/gh-truth.mjs';
+import { BLOCKED_CLAIM_MAX_H, applyServerFetchDefault, getGhTruth } from '../watch/gh-truth.mjs';
 import { MAX_ATTEMPTS, decideRestart, snapshotServerFiles } from './restart-check.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -140,52 +140,65 @@ function deepStripAnsi(val) {
   return val;
 }
 
-// WIB 오늘 날짜 "2026-11-28" → "1128" 형식 추출
-function todayMmdd() {
-  const wibMs = Date.now() + 7 * 3600_000;
-  const d = new Date(wibMs);
-  return String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
+// WIB 날짜 "2026-12-22"
+const wibDay = (ms) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+
+// M1-1222-B: 파일이 수천 개라 매 틱 다 읽지 않는다 — 크기나 mtime 이 달라진 파일만 다시 읽는다.
+// mtime 은 "바뀌었나" 확인에만 쓴다. 언제 일어난 일인지는 늘 파일 안의 ts · at 으로 정한다.
+const _parsedFiles = new Map(); // 폴더 → Map(파일 이름 → { key, value })
+
+/** dir 안의 ext 파일을 parse 한 값들 → Map(확장자 뺀 이름 → 값). 폴더를 못 읽으면 null. */
+function readDirCached(dir, ext, parse) {
+  let files;
+  try { files = readdirSync(dir).filter(f => f.endsWith(ext)); }
+  catch { return null; }
+  const prev = _parsedFiles.get(dir);
+  const next = new Map(); // 지워진 파일은 여기서 빠진다
+  const out = new Map();
+  for (const file of files) {
+    try {
+      const path = join(dir, file);
+      const st = statSync(path);
+      const key = `${st.size}:${st.mtimeMs}`;
+      let hit = prev?.get(file);
+      if (hit?.key !== key) hit = { key, value: parse(readFileSync(path, 'utf8')) };
+      next.set(file, hit);
+      out.set(file.slice(0, -ext.length), hit.value);
+    } catch {} // 못 읽음 · 깨진 JSON — 기억하지 않고 다음 틱에 다시 읽는다
+  }
+  _parsedFiles.set(dir, next);
+  return out;
+}
+
+function parsePipeline(text) {
+  const p = { hub: null, model: null, starts: [] };
+  for (const line of text.split('\n')) {
+    try {
+      const ev = JSON.parse(line);
+      if (ev.event !== 'queued' && ev.event !== 'started') continue;
+      if (ev.hub && ev.hub !== '?') p.hub = ev.hub;
+      if (ev.event === 'queued') p.model ??= ev.model ?? null;
+      const ms = Date.parse(ev.ts);
+      if (ev.event === 'started' && Number.isFinite(ms)) p.starts.push(ms);
+    } catch {}
+  }
+  return p;
 }
 
 // 오늘 타임라인: pipeline JSONL + claims 로 허브별 프롬프트 세그먼트 구성
-function buildTodayTimeline(relayDir) {
+// M1-1222-B: "오늘" = started 시각의 WIB 날짜. 번호 속 날짜는 보지 않는다.
+export function buildTodayTimeline(relayDir, nowMs = Date.now()) {
   if (!relayDir) return {};
-  const mmdd = todayMmdd();
-  const pipelineDir = join(relayDir, 'status', 'pipeline');
-  const claimsDir  = join(relayDir, 'status', 'claims');
-  if (!existsSync(pipelineDir)) return {};
+  const claimsDir = join(relayDir, 'status', 'claims');
+  const pipelines = readDirCached(join(relayDir, 'status', 'pipeline'), '.jsonl', parsePipeline);
+  if (!pipelines) return {};
 
-  let files;
-  try { files = readdirSync(pipelineDir).filter(f => f.endsWith('.jsonl')); }
-  catch { return {}; }
-
-  const entries = {}; // id → { id, hub, startMs, endMs, model, title }
-
-  for (const file of files) {
-    const id = file.replace('.jsonl', '');
-    // 오늘 날짜 파일만 처리 (ID 패턴 M2-1128-D → 1128)
-    const dateMatch = id.match(/^[A-Za-z]\d+-(\d{4})-/);
-    if (!dateMatch || dateMatch[1] !== mmdd) continue;
-
-    let lines;
-    try { lines = readFileSync(join(pipelineDir, file), 'utf8').split('\n').filter(Boolean); }
-    catch { continue; }
-
-    const entry = { id, hub: null, startMs: null, endMs: null, model: null, title: null };
-    for (const line of lines) {
-      try {
-        const ev = JSON.parse(line);
-        if (ev.event === 'queued') {
-          if (!entry.hub || entry.hub === '?') entry.hub = ev.hub;
-          if (!entry.model) entry.model = ev.model;
-        }
-        if (ev.event === 'started' && !entry.startMs) {
-          entry.startMs = new Date(ev.ts).getTime();
-          if (ev.hub && ev.hub !== '?') entry.hub = ev.hub;
-        }
-      } catch {}
-    }
-    if (entry.id) entries[id] = entry;
+  const today = wibDay(nowMs);
+  const entries = {}; // id → { id, hub, startMs, endMs, model }
+  for (const [id, p] of pipelines) {
+    const startMs = p.starts.find(ms => wibDay(ms) === today);
+    if (startMs === undefined) continue;
+    entries[id] = { id, hub: p.hub, startMs, endMs: null, model: p.model };
   }
 
   // claims 로 endMs · hub 보완
@@ -221,27 +234,14 @@ function buildTodayTimeline(relayDir) {
   return result;
 }
 
-// 오늘 started(미완료) claim 수 — WIB 날짜 기준 · 오늘 ID(MMDD)만 집계
-function countStartedClaims(relayDir) {
+// 지금 started(미완료) claim 수 — 번호는 보지 않는다. 48시간 넘은 것은 러너 stale-auto 와 같이 버려진 것으로 보고 뺀다.
+export function countStartedClaims(relayDir, nowMs = Date.now()) {
   if (!relayDir) return null;
-  const claimsDir = join(relayDir, 'status', 'claims');
-  if (!existsSync(claimsDir)) return null;
-  let files;
-  try { files = readdirSync(claimsDir).filter(f => f.endsWith('.json')); }
-  catch { return null; }
-  const mmdd = todayMmdd();
-  let count = 0;
-  for (const file of files) {
-    try {
-      const claim = JSON.parse(readFileSync(join(claimsDir, file), 'utf8'));
-      if (claim.state !== 'started') continue;
-      const id = claim.id || file.replace('.json', '');
-      const m = id.match(/^[A-Za-z]\d+-(\d{4})-/);
-      if (!m || m[1] !== mmdd) continue;
-      count++;
-    } catch {}
-  }
-  return count;
+  const claims = readDirCached(join(relayDir, 'status', 'claims'), '.json',
+    (text) => { const { state, at } = JSON.parse(text); return { state, atMs: Date.parse(at) }; });
+  if (!claims) return null;
+  return [...claims.values()]
+    .filter(c => c.state === 'started' && nowMs - c.atMs <= BLOCKED_CLAIM_MAX_H * 3600_000).length;
 }
 
 // 큐 파일에서 "N분 상한" 파싱 — 없으면 60
