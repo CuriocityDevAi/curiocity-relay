@@ -75,6 +75,14 @@
 //         직전은 candidates=[activeMin] 으로 cursor = activeMin 전진 → long run 영구
 //         누락. O-1c (active 만 · completed 없음 · partial=false) 는 유지 — partial=false
 //         이면 이 continue 가 불발.
+//
+// M1-1223-A (재실행 누락):
+//   GitHub 에서 "다시 실행" 하면 run id · created_at 은 그대로고 run_attempt 만 오른다.
+//   · seen-set 키에 run_attempt 를 넣는다 (직전은 run id 만 → 2차 시도를 영구 건너뜀).
+//   · 목록 조회의 created 하한을 RERUN_LOOKBACK_MS 까지 넓힌다. 호출 수는 그대로 1회이고
+//     목록은 최신순 100개라 커서 안쪽 run 이 밀려나지 않는다. 커서보다 오래된 run 은
+//     run_attempt > 1 이고 updated_at 이 재실행 커서(`rerun:<repo>`) 이후인 것만 쓴다.
+//   · 한계: 최신 run 100개 밖으로 밀려난 run 의 재실행은 잡지 못한다.
 
 import { execFile } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -114,6 +122,10 @@ const STATE_DEADLINE_MS = 10_000;
 const HISTORY_MAX_RUNS_PER_CALL = 10;
 // M0-1119-K: first-run lookback window for history cursor
 const HISTORY_FIRST_LOOKBACK_MS = 2 * 60 * 60_000; // 2 hours
+// M1-1223-A: how far back (by run.created_at) to look for reruns
+const RERUN_LOOKBACK_MS = 7 * 24 * 60 * 60_000;
+// M1-1223-A: rerun cursor overlap — absorbs clock skew and GitHub list lag
+const RERUN_CURSOR_SLACK_MS = 10 * 60_000;
 // M0-1119-K: cursor file path (relative to repoRoot)
 const CURSOR_REL_PATH = join('.cache', 'ci-history-cursor.json');
 // M0-1119-M REQ1: shorter than ci-background 30s so state is never dropped by the outer timer
@@ -191,6 +203,8 @@ export function updateHistoryCursor(repoRoot, repo, completedRecords) {
   const latest = Math.max(...times);
   setHistoryCursor(repoRoot, repo, new Date(latest).toISOString());
 }
+
+const rerunCursorKey = (repo) => `rerun:${repo}`;
 
 // ---- Internal helpers ----
 
@@ -401,14 +415,22 @@ async function collectQueued(execFn, repo, budget, deadlineAt) {
 //     (added to seen-set). The caller uses this (not completed_at) to advance the cursor,
 //     so that a long run whose created_at precedes a short run's completed_at is not
 //     skipped by the `created=>=` filter on the next tick.
-async function collectCompletedJobs(execFn, repo, since, budget, maxRuns, deadlineAt) {
-  if (deadlineExceeded(deadlineAt)) return { records: [], partial: true, earliestUnprocessed: null, latestProcessedRunCreatedAt: null };
-  if (!budgetCheck(budget)) return { records: [], partial: true, earliestUnprocessed: null, latestProcessedRunCreatedAt: null };
-  const sinceParam = since ? `&created=>=${encodeURIComponent(since.toISOString())}` : '';
-  const data = await execFn(`repos/${repo}/actions/runs?status=completed&per_page=100${sinceParam}`);
-  const runs = (data && data.workflow_runs) || [];
+//   · M1-1223-A: runs older than `since` are reruns only. They never touch
+//     earliestUnprocessed / latestProcessedRunCreatedAt (that would drag the created_at cursor
+//     back); rerunsDone=false tells the caller to keep the rerun cursor where it is.
+async function collectCompletedJobs(execFn, repo, since, budget, maxRuns, deadlineAt, rerunSince) {
+  const nothing = { records: [], partial: true, earliestUnprocessed: null, latestProcessedRunCreatedAt: null, rerunsDone: false };
+  if (deadlineExceeded(deadlineAt)) return nothing;
+  if (!budgetCheck(budget)) return nothing;
+  const listSince = new Date(Math.min(since.getTime(), Date.now() - RERUN_LOOKBACK_MS));
+  const data = await execFn(`repos/${repo}/actions/runs?status=completed&per_page=100&created=>=${encodeURIComponent(listSince.toISOString())}`);
+  const listed = (data && data.workflow_runs) || [];
   // Process oldest first so the cursor advances deterministically.
-  runs.sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  listed.sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  const beforeCursor = (run) => run.created_at && new Date(run.created_at) < since;
+  const runs = listed.filter((run) => !beforeCursor(run));
+  const reruns = listed.filter((run) => beforeCursor(run)
+    && run.run_attempt > 1 && new Date(run.updated_at) >= rerunSince);
 
   const records = [];
   let processed = 0;
@@ -416,45 +438,59 @@ async function collectCompletedJobs(execFn, repo, since, budget, maxRuns, deadli
   let earliestUnprocessed = null;
   let latestProcessedRunCreatedAt = null;
 
-  const noteUnprocessed = (run) => {
-    partial = true;
-    if (!earliestUnprocessed && run && run.created_at) earliestUnprocessed = run.created_at;
-  };
-
-  for (const run of runs) {
-    if (maxRuns != null && processed >= maxRuns) { noteUnprocessed(run); break; }
-    if (deadlineExceeded(deadlineAt)) { noteUnprocessed(run); break; }
-    const runKey = `${repo}:${run.id}`;
-    if (seenCompletedRunIds.has(runKey)) continue;
-    if (!budgetCheck(budget)) { noteUnprocessed(run); break; }
+  // 'seen' | 'done' | 'incomplete' (some job still running) | 'stop' (limit or failure)
+  const processRun = async (run) => {
+    if (maxRuns != null && processed >= maxRuns) return 'stop';
+    if (deadlineExceeded(deadlineAt)) return 'stop';
+    const attempt = run.run_attempt || 1;
+    const runKey = `${repo}:${run.id}:${attempt}`;
+    if (seenCompletedRunIds.has(runKey)) return 'seen';
+    if (!budgetCheck(budget)) return 'stop';
     processed++;
     try {
       // M0-1119-M REQ1: re-check deadline before each API call (jobs can be up to PER_REPO_TIMEOUT_MS)
-      if (deadlineExceeded(deadlineAt)) { noteUnprocessed(run); break; }
-      const jobsData = await execFn(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100&filter=latest`);
-      const jobs = (jobsData && jobsData.jobs) || [];
+      if (deadlineExceeded(deadlineAt)) return 'stop';
+      // A rerun can start before we ever saw the previous attempt, so ask for all attempts.
+      const filter = attempt > 1 ? 'all' : 'latest';
+      const jobsData = await execFn(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100&filter=${filter}`);
+      const jobs = dropCarriedOverJobs((jobsData && jobsData.jobs) || []);
       let allCompleted = true;
       for (const job of jobs) {
         if (job.status !== 'completed' || !job.completed_at) { allCompleted = false; continue; }
         records.push(jobToRecord(job, run));
       }
-      if (allCompleted) {
-        seenCompletedRunIds.add(runKey);
-        if (run.created_at) {
-          const t = new Date(run.created_at).getTime();
-          if (!isNaN(t) && (latestProcessedRunCreatedAt == null || t > latestProcessedRunCreatedAt)) {
-            latestProcessedRunCreatedAt = t;
-          }
-        }
-      }
+      if (!allCompleted) return 'incomplete';
+      seenCompletedRunIds.add(runKey);
+      return 'done';
     } catch {
-      // M0-1119-R REQ(b): mark the failed run as unprocessed so the cursor can't step past it.
-      // Since runs are sorted ascending by created_at, break here guarantees earliestUnprocessed
-      // = this failed run's created_at (no later run has processed yet to overwrite the cursor).
-      noteUnprocessed(run);
+      return 'stop';
+    }
+  };
+
+  for (const run of runs) {
+    const outcome = await processRun(run);
+    if (outcome === 'stop') {
+      // M0-1119-R REQ(b): runs are sorted ascending by created_at, so stopping at the first
+      // unprocessed (or failed) run keeps the cursor from stepping past it.
+      partial = true;
+      earliestUnprocessed = run.created_at || null;
       break;
     }
+    if (outcome === 'done' && run.created_at) {
+      const t = new Date(run.created_at).getTime();
+      if (!isNaN(t) && (latestProcessedRunCreatedAt == null || t > latestProcessedRunCreatedAt)) {
+        latestProcessedRunCreatedAt = t;
+      }
+    }
   }
+
+  let rerunsDone = !partial;
+  for (const run of reruns) {
+    const outcome = await processRun(run);
+    if (outcome === 'stop') { rerunsDone = false; break; }
+    if (outcome === 'incomplete') rerunsDone = false;
+  }
+
   return {
     records,
     partial,
@@ -462,7 +498,21 @@ async function collectCompletedJobs(execFn, repo, since, budget, maxRuns, deadli
     latestProcessedRunCreatedAt: latestProcessedRunCreatedAt != null
       ? new Date(latestProcessedRunCreatedAt).toISOString()
       : null,
+    rerunsDone,
   };
+}
+
+// M1-1223-A: "re-run failed jobs" copies the jobs that did not run again into the new attempt
+// under new ids, keeping completed_at. Keep only the earliest attempt of each such job.
+function dropCarriedOverJobs(jobs) {
+  const firstAttempt = new Map();
+  const keyOf = (job) => `${job.name}|${job.completed_at}`;
+  const attemptOf = (job) => job.run_attempt || 1;
+  for (const job of jobs) {
+    const known = firstAttempt.get(keyOf(job));
+    if (known == null || attemptOf(job) < known) firstAttempt.set(keyOf(job), attemptOf(job));
+  }
+  return jobs.filter((job) => !job.completed_at || attemptOf(job) === firstAttempt.get(keyOf(job)));
 }
 
 function isMissingRepoError(err) {
@@ -519,12 +569,12 @@ async function collectStateForRepo(execFn, repo, budget, warn, deadlineAt) {
   return out;
 }
 
-async function collectHistoryForRepo(execFn, repo, since, budget, maxRuns, warn, deadlineAt) {
+async function collectHistoryForRepo(execFn, repo, since, budget, maxRuns, warn, deadlineAt, rerunSince) {
   const todayStr = getWibDateStr();
   if (repoDailySkip.get(repo) === todayStr) return { records: [], partial: false, earliestUnprocessed: null, latestProcessedRunCreatedAt: null };
 
   try {
-    return await collectCompletedJobs(execFn, repo, since, budget, maxRuns, deadlineAt);
+    return await collectCompletedJobs(execFn, repo, since, budget, maxRuns, deadlineAt, rerunSince);
   } catch (e) {
     if (isMissingRepoError(e)) {
       repoDailySkip.set(repo, todayStr);
@@ -538,7 +588,7 @@ async function collectHistoryForRepo(execFn, repo, since, budget, maxRuns, warn,
     // cursor block falls through to the `partial && !earliestUnprocessed` skip (REQ2).
     // Without this, cursor = activeMin → completed runs created before activeMin are
     // permanently lost on next tick's `created>=activeMin` filter.
-    return { records: [], partial: true, earliestUnprocessed: null, latestProcessedRunCreatedAt: null };
+    return { records: [], partial: true, earliestUnprocessed: null, latestProcessedRunCreatedAt: null, rerunsDone: false };
   }
 }
 
@@ -705,12 +755,21 @@ export async function fetchCiHealth(opts = {}, _legacy = null, _legacyRoot = nul
         if (deadlineExceeded(deadlineAt)) { overallPartial = true; break; }
         // M0-1119-M REQ2: per-repo cursor
         const historySince = getHistorySince(root, r);
-        const { records, partial, earliestUnprocessed, latestProcessedRunCreatedAt } =
+        const rerunSince = getHistorySince(root, rerunCursorKey(r));
+        const scanStartedMs = Date.now();
+        const { records, partial, earliestUnprocessed, latestProcessedRunCreatedAt, rerunsDone } =
           await collectHistoryForRepo(
-            execFn, r, historySince, budget, HISTORY_MAX_RUNS_PER_CALL, warn, deadlineAt,
+            execFn, r, historySince, budget, HISTORY_MAX_RUNS_PER_CALL, warn, deadlineAt, rerunSince,
           );
         completedRecords.push(...records);
-        if (partial) overallPartial = true;
+        // rerunsDone is undefined for a skipped (404) repo: not partial, but no cursor advance either.
+        if (partial || rerunsDone === false) overallPartial = true;
+
+        // M1-1223-A: a rerun still running now gets a later updated_at when it finishes, so the
+        // scan time itself is a safe cursor and does not depend on the state phase.
+        if (rerunsDone) {
+          setHistoryCursor(root, rerunCursorKey(r), new Date(scanStartedMs - RERUN_CURSOR_SLACK_MS).toISOString());
+        }
 
         // M0-1119-R REQ(a): skip cursor advance when state wasn't fully seen for this repo.
         // seen-set still prevents duplicate recording when the same runs come back next tick.
