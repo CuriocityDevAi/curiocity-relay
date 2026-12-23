@@ -158,9 +158,9 @@ describe('M1-1211-I REQ3 · ■주의 blocked claim · 48h 숨김', () => {
   ];
 
   it('claimOriginMs: stale-auto 원 at · elapsed 역산', () => {
-    assert.equal(claimOriginMs(claims[2], NOW), Date.parse('2026-11-19T13:08:55.239Z'));
-    assert.equal(claimOriginMs(claims[3], NOW), NOW - 22 * 3600_000 - 14613 * 60_000);
-    assert.equal(claimOriginMs(claims[1], NOW), NOW - 500 * 60_000);
+    assert.equal(claimOriginMs(claims[2]), Date.parse('2026-11-19T13:08:55.239Z'));
+    assert.equal(claimOriginMs(claims[3]), NOW - 22 * 3600_000 - 14613 * 60_000);
+    assert.equal(claimOriginMs(claims[1]), NOW - 500 * 60_000);
   });
 
   it('최근 blocked 2건만 · stale-auto/orphan 장기/49h 숨김 · started/done 제외 · 최신 순', () => {
@@ -178,13 +178,26 @@ describe('M1-1211-I REQ3 · ■주의 blocked claim · 48h 숨김', () => {
     assert.deepEqual(a.map(x => x.id), ['A']);
   });
 
-  it('오늘 수동 종결된 옛 프롬프트(M2-1130-S) 는 ID 날짜로 숨김 · 어제 ID 는 보임', () => {
-    const a = computeBlockedClaimAlerts([
-      { id: 'M2-1130-S', state: 'blocked', at: iso(60), note: '오케 수동 종결 12-11' },
-      { id: 'M1-1210-B', state: 'blocked', at: iso(60), note: 'x' },
-      { id: 'M1-1211-C', state: 'blocked', at: iso(60), note: 'pane busy' },
-    ], NOW);
-    assert.deepEqual(a.map(x => x.id).sort(), ['M1-1210-B', 'M1-1211-C']);
+  // M1-1222-B: 번호 속 날짜로 숨기지 않는다 — 옛 번호를 며칠 뒤에도 이어 쓴다.
+  describe('M1-1222-B · 번호 1219 를 12-22 에도 쓸 때', () => {
+    const now = Date.parse('2026-12-22T04:45:00Z');
+    const hAgo = (h) => new Date(now - h * 3600_000).toISOString();
+    const ids = (c) => computeBlockedClaimAlerts([{ state: 'blocked', note: 'timeout 60m', ...c }], now).map(x => x.id);
+
+    it('오늘 새벽 멈춘 옛 번호 → 경보에 나옴', () => {
+      assert.deepEqual(ids({ id: 'M1-1219-CW', at: '2026-12-21T22:15:14.624Z' }), ['M1-1219-CW']);
+    });
+    it('50시간 전에 멈춤 → 안 나옴 (번호가 오늘이어도)', () => {
+      assert.deepEqual(ids({ id: 'M1-1219-CW', at: hAgo(50) }), []);
+      assert.deepEqual(ids({ id: 'M1-1222-A', at: hAgo(50) }), []);
+    });
+    it('옛 claim 을 오늘 수동 종결 → 원 at= · elapsed= 로 숨김', () => {
+      assert.deepEqual(ids({ id: 'M2-1130-S', at: hAgo(1), note: `오케 수동 종결 · 원 at=${hAgo(50)}` }), []);
+      assert.deepEqual(ids({ id: 'M2-1130-S', at: hAgo(1), note: 'orphan-recover · elapsed=3000m' }), []);
+    });
+    it('stale-auto → 안 나옴', () => {
+      assert.deepEqual(ids({ id: 'M1-1219-CW', at: hAgo(1), note: 'stale-auto · started 49h 갱신 없음' }), []);
+    });
   });
 });
 

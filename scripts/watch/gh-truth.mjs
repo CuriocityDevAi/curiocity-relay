@@ -150,30 +150,14 @@ export function applyMachineTruth(ciRunners, imacJudge, alwaysOn = null) {
  * claim 이 "처음 시작된" 추정 시각(ms). 48h 판정에 쓴다.
  *   - stale-auto note 의 "원 at=..." (러너가 48h+ started 를 blocked 로 닫을 때 남김)
  *   - note 의 elapsed=Nm (orphan-recover 등) → at - N분
- *   - 프롬프트 ID 의 MMDD 날짜 끝 (M2-1130-S → 11-30 23:59 WIB)
  *   - 후보 중 가장 이른 값
+ * M1-1222-B: 번호 속 날짜(MMDD)는 후보가 아니다 — 옛 번호를 며칠 뒤에도 이어 쓰므로 오늘 멈춘 일이 숨는다.
  */
-export function idDateEndMs(id, nowMs) {
-  // 프롬프트 ID 의 MMDD → 그날 23:59:59 WIB (ms). 미래 날짜면 작년.
-  const m = String(id || '').match(/^[A-Z]\d-(\d{2})(\d{2})-/);
-  if (!m) return null;
-  const mm = Number(m[1]); const dd = Number(m[2]);
-  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
-  const nowWib = new Date(nowMs + WIB_OFFSET_MS);
-  let y = nowWib.getUTCFullYear();
-  const endOf = (yy) => Date.UTC(yy, mm - 1, dd, 23, 59, 59) - WIB_OFFSET_MS;
-  if (endOf(y) - nowMs > 24 * 3600_000) y -= 1;
-  return endOf(y);
-}
-
-export function claimOriginMs(claim, nowMs = Date.now()) {
+export function claimOriginMs(claim) {
   const atMs = toMs(claim?.at);
   const note = String(claim?.note || '');
   const cands = [];
   if (atMs != null) cands.push(atMs);
-  // 프롬프트 ID 날짜 (예: M2-1130-S → 11-30 끝) — 오늘 수동 종결된 옛 claim 도 옛것으로.
-  const idEnd = idDateEndMs(claim?.id, nowMs);
-  if (idEnd != null) cands.push(idEnd);
   const orig = note.match(/원 at=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z)/);
   if (orig) { const t = toMs(orig[1]); if (t != null) cands.push(t); }
   const el = note.match(/elapsed=(\d+)m/);
@@ -191,7 +175,7 @@ export function computeBlockedClaimAlerts(claims, nowMs, { maxAgeH = BLOCKED_CLA
     if (!c || c.state !== 'blocked' || !c.id) continue;
     const note = String(c.note || '');
     if (note.startsWith('stale-auto')) continue;
-    const originMs = claimOriginMs(c, nowMs);
+    const originMs = claimOriginMs(c);
     if (originMs == null) continue;
     if (nowMs - originMs > maxAgeH * 3600_000) continue;
     const atMs = toMs(c.at) ?? originMs;
