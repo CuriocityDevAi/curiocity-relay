@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-24T20:48:00+07:00",
+  "updated_at": "2026-12-24T21:04:00+07:00",
   "basis": {
     "text": "12-21 09:01 WIB(11:00 JST 중간 보고) — 머지 storeport 29 · relay 16 · fork 1. Wing 새 디자인(폰 · 노트북) · 상품 화면 픽업 · 남은 수 · Wing 안 대화(가짜 AI · ds wing on) · 상담봇 두뇌 L2+L3 · L5 · L7 · 진짜 AI 연결 · 스위치 · ds store on 한 DB 다섯 칸. 남은 것: #703(한 달 쓴 돈) → 열쇠 안내 · #705 담기 · POS 검색 결제 상태.",
     "kyu_quote": "나는 wing 을 바뀐 디자인으로 빨리 써보고 싶고, 그 안에서 ai 와 대화도 해보고싶어. 어느정도 수준인지 알고싶거든.",
-    "at": "2026-12-24T20:48:00+07:00"
+    "at": "2026-12-24T21:04:00+07:00"
   },
   "held": [
     {
@@ -8043,6 +8043,16 @@
       "to": "발부",
       "kind": "dispatch",
       "kyu_quote": "동의",
+      "origin": "oke"
+    },
+    {
+      "at": "2026-12-24T21:04:00+07:00",
+      "hub": "oke",
+      "item": "러너 막힘(v8.11.7 옛 러너 21:37 등장 · claim 다툼 · pane=shell) → 같은 내용 다음 ID 재발부: M0-1219-DG(G1) · M2-1219-DH→DI(G2) · M1-1219-DD→DE(Wing 접힘 위치 등) · Kyu 23:02 WhatsApp 직원 중계 결정 + Wing \"WhatsApp 으로 묻기\" 링크 동의(보류: 계획서)",
+      "from": "착지",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "응 권장안으로 whatsapp 으로 묻기",
       "origin": "oke"
     }
   ],
