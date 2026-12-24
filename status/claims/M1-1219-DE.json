@@ -1,0 +1,8 @@
+{
+  "id": "M1-1219-DE",
+  "hub": "m1",
+  "state": "blocked",
+  "at": "2026-12-24T14:05:07.081Z",
+  "note": "send-failed · runner-v8.11.7 cmux-split · dispatch=send-failed:tmux paste-buffer 실패: command paste-buffer: unknown flag -S · initial=- · last=- · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1219-DE.log",
+  "blocked_by": "kyu"
+}
