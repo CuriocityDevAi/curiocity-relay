@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
+import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
@@ -175,6 +175,33 @@ test('문이 없으면 안내만 하고 멈춘다 — 문을 바꾸는 명령은
   const h = await place({ SIM_UP_TS_BIN: bin, SIM_UP_PORT: '' }), r = await h.run('app-a', 'on', '8443');
   assert.equal(r.code, 7); assert.match(r.out, /문이 아직 안 열렸어요/);
   assert.equal(fs.readFileSync(log, 'utf8'), 'serve status --json\n');
+});
+
+// M0-1219-DM: 지어낸 600 파일이 있어도 걷기로 띄우면 가짜, 사람이 문으로 켜면 진짜. 진짜 AI 는 없다 — 지어낸 서버가 받은 자리만 말한다.
+test('돈이 드는 열쇠 자리는 사람이 켤 때만 넘어간다', { timeout: 90_000 }, async () => {
+  for (const [how, person] of [['걷기용 포트', false], ['허브', false], ['CI', false], ['사람', true]]) {
+    const h = await place({ SIM_BOOT_FREE_MB: '9000', SIM_BOOT_ALWAYS_ON: '1', SIM_BOOT_BY_HAND: '1' }), home = path.dirname(h.dir), app = path.join(h.dir, 'app-a'), key = path.join(home, 'made-up-key'), bin = path.join(home, 'ts');
+    fs.writeFileSync(key, 'made-up', { mode: 0o600 });
+    fs.writeFileSync(bin, `#!/bin/sh\necho '${JSON.stringify({ Web: { 'air.example.ts.net:443': { Handlers: { '/': { Proxy: `http://127.0.0.1:${h.port}` } } } } })}'\n`, { mode: 0o755 });
+    Object.assign(h.env, { HOME: home, SIM_UP_TS_BIN: bin });
+    delete h.env.HUB_RUNNER_HUB; delete h.env.CI;
+    if (how !== '걷기용 포트') h.env.SIM_UP_PORT = '';
+    if (how === '허브') h.env.HUB_RUNNER_HUB = 'm0';
+    if (how === 'CI') h.env.CI = 'true';
+    fs.appendFileSync(path.join(app, 'server.mjs'), `\nconsole.log('AI: ' + (process.env.KEY_FILE && fs.existsSync(process.env.KEY_FILE) ? '진짜' : '가짜'));`);
+    const side = '${HOME}/.hub-runner/sim-boot/app-a.json';
+    edit(path.join(app, 'manifest.json'), (m) => { const s = m.boot.steps[0]; delete s.cmd; delete s.env; s.recipe = 'boot.json'; s.sidecars = [{ name: 'side', path: side }]; });
+    const { port_default } = JSON.parse(fs.readFileSync(path.join(app, 'manifest.json'), 'utf8')).backends[0];
+    fs.writeFileSync(path.join(app, 'boot.json'), JSON.stringify({
+      ports: { web: port_default }, env: { web: { PORT: '${port.web}' }, paid: { KEY_FILE: key } },
+      steps: [{ name: 'web', env: ['web'], by_hand: ['paid'], capture: { ai: '^AI: (.+)$' }, serve: ['node', '${app_dir}/server.mjs'], ready: { url: 'http://127.0.0.1:${port.web}/health' } }],
+      sidecar: { path: side, data: { by_hand: '${by_hand}', show: [{ label: 'AI', value: '${ai}' }] } },
+    }));
+    for (const what of ['on', 'status']) { const r = await h.run('app-a', what); assert.equal(r.code, 0, `${how}: ${r.out}`); assert.match(r.out, person ? /\nAI: 진짜/ : /\nAI: 가짜/, how); }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.hub-runner/sim-boot/app-a.json'), 'utf8')).by_hand, person, how);
+    assert.equal((await h.run('app-a', 'off')).code, 0);
+  }
+  assert.equal(byHand({}), true);
 });
 
 test('마지막 사용: 저절로 되풀이되는 요청은 안 센다', () => {

@@ -221,3 +221,18 @@ test('manifest 의 recipe 단계를 bootBackends 가 이 띄우기로 돌린다'
   assert.equal(await procs[0].done, 0);
   assert.equal(fs.existsSync(s.run), false);
 });
+
+// M0-1219-DM
+test('by_hand 묶음은 사람이 켰다고 할 때만 넘어가고 · serve 의 capture 는 시작 기록에 남는다', { timeout: 60_000 }, async (t) => {
+  const s = await setup(t), side = path.join(s.home, '.hub-runner/sim-boot/toy-side.json');
+  fs.appendFileSync(path.join(s.dir, 'server.cjs'), '\nconsole.log("MODE: " + (process.env.PAID ?? "free"))');
+  const r = { ...s.recipe, env: { base: { PORT: '${port.web}' }, paid: { PAID: 'paid' } }, steps: [{ ...serve, env: ['base'], by_hand: ['paid'], capture: { mode: '^MODE: (.+)$', none: '^NOPE (.+)$' } }], sidecar: { path: side, data: { by_hand: '${by_hand}', mode: '${mode}', none: '${none}' } } };
+  s.write(r);
+  for (const [say, by_hand, mode] of [[undefined, false, 'free'], ['', false, 'free'], ['0', false, 'free'], ['1', true, 'paid']]) {
+    const p = s.start([], { SIM_BOOT_BY_HAND: say });
+    await s.ready(p);
+    assert.deepEqual(JSON.parse(fs.readFileSync(side, 'utf8')), { by_hand, mode, none: '알 수 없음' }, String(say));
+    p.kill('SIGTERM'); await p.done;
+  }
+  assert.match(checkRecipe({ ...r, steps: [{ ...r.steps[0], by_hand: ['nope'] }] }).join(), /env 묶음 'nope' 이 없음/);
+});

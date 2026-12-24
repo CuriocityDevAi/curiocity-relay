@@ -10,6 +10,7 @@
 // 시나리오 = <어댑터 폴더>/e2e/walks.json
 //   timezone   ${day:N}(오늘부터 N일 뒤 · 2026-01-31 꼴)을 셀 시간대
 //   lane       단계에 lane 을 안 적었을 때의 칸 (sim.config.json 의 apps[].id)
+//              기록에 by_hand: true 가 있으면(사람이 켠 벌) 걷지 않고 멈춘다
 //   vars       { 이름: 글자 } → ${이름}. 걷기마다 walks[].vars 로 덮는다
 //   values     시작 기록 파일(sim/core/boot 의 sidecar) — fill 의 from 이 여기서 값을 읽는다. 비밀번호를 시나리오 · 기록에 적지 않으려고
 //   parts      { 이름: [단계…] } — 여러 걷기가 같이 쓰는 묶음. 단계에서 { "use": 이름 }
@@ -232,6 +233,7 @@ async function main(argv) {
   }
   let values; // 시작 기록은 떠 있을 때만 있다
   if (scenario.values) { const f = expand(scenario.values, { HOME: os.homedir() }); try { values = readJson(f); } catch { throw new Wrong(`시작 기록을 못 읽음 — 앱이 켜져 있나요? (${f})`); } }
+  if (values?.by_hand === true) throw new Wrong('사람이 켠 설계심이라 걷지 않는다 — 돈이 드는 것이 붙어 있을 수 있다. 끄고 SIM_UP_PORT=<빈 포트> 로 켠 뒤 걷는다');
   const out = path.resolve(o.out ?? path.join(os.homedir(), '.hub-runner/sim-walk', config.id, new Date().toISOString().replace(/[:.]/g, '-')));
   fs.mkdirSync(out, { recursive: true });
   const { findModules } = await import('../replay/stack.mjs');

@@ -83,13 +83,14 @@ const SHARED = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/verify/shared-key
 /** 한 단계의 환경에 파일의 자리만 넘기고, 열쇠는 안 넘기는지. 아니면 던진다. */
 function checkKeyPlace(app, r) {
   const { $comment: _, ...rest } = r, all = JSON.stringify(rest), shared = Object.hasOwn(SHARED, app) ? SHARED[app] : null;
+  const setOf = (s) => (s.by_hand ?? []).flatMap((n) => Object.entries(r.env[n])); // 사람이 켤 때만 주는 묶음
   const envOf = (s) => (Array.isArray(s.env) ? s.env.flatMap((n) => Object.entries(r.env[n])) : Object.entries(s.env ?? {})); // 이름 붙인 묶음도 푼다
-  const takes = r.steps.flatMap((s) => envOf(s).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s })));
+  const takes = r.steps.flatMap((s) => envOf(s).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s, hand: false })).concat(setOf(s).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s, hand: true }))));
   assert.equal(takes.length, 1, `${app}: 한 단계만 받는다`);
   assert.ok(takes[0].s.serve, `${app}: 떠 있는 서버만 받는다`);
   assert.match(takes[0].k, /_KEY_FILE$/);
   assert.equal(takes[0].v, `\${HOME}/.config/curiocity/app-keys/${shared?.owner ?? '${app}'}`, `${app}: 남의 열쇠 자리`); // app-key.mjs 가 쓰는 자리
-  if (shared) assert.deepEqual([takes[0].s.name, takes[0].k], [shared.step, shared.name], app);
+  if (shared) assert.deepEqual([takes[0].s.name, takes[0].k, takes[0].hand], [shared.step, shared.name, true], `${app}: 사람이 켤 때만`);
   assert.equal(all.split('app-keys').length - 1, 1, `${app}: 자리는 그 칸에만`);
   assert.deepEqual([...new Set(all.match(/\w*_KEY\b/g))].filter((k) => !shared?.made_up.includes(k)), [], `${app}: 열쇠 값을 넘기는 칸`);
   assert.doesNotMatch(all, /app-key\.mjs/);
@@ -117,6 +118,7 @@ test('남의 열쇠 자리는 표에 적은 앱의 그 단계 · 그 칸만 된�
   no(app, change((r, env) => { delete env[name]; r.steps.find((s) => s.serve && s.name !== step).env.push('moved'); r.env.moved = { [name]: place }; }), '다른 단계');
   no(app, change((r) => { r.steps.find((s) => s.serve && s.name !== step).env.push(group); }), '같은 묶음을 다른 단계도');
   no(app, change((r) => { r.env.spare = { [name]: place }; }), '두 군데');
+  no(app, change((r) => { const s = r.steps.find((x) => x.name === step); s.env.push(group); delete s.by_hand; }), '사람이 안 켜도 넘어감');
   no(app, change((r, env) => { delete env[name]; env.OTHER_KEY_FILE = place; }), '다른 칸');
   no(app, change((r, env) => { env.SOME_AI_KEY = 'x'; }), '열쇠 값');
 });

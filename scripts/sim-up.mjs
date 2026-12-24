@@ -220,6 +220,9 @@ function watchUse(inbox) {
 const touched = () => { try { return Math.floor(fs.statSync(TOUCHED).mtimeMs / 1000); } catch { return 0; } };
 const lastUse = (c) => Math.max(c.since, c.up_at ?? 0, c.last_use ?? 0, touched());
 
+/** 사람이 쓰려고 켜는가. 시험용 포트 · CI · 허브가 부른 것은 아니다 — 돈이 드는 값(레시피의 by_hand)은 사람이 켤 때만 넘어간다. */
+export const byHand = (env) => !env.SIM_UP_PORT && !env.CI && !env.HUB_RUNNER_HUB;
+
 // ── 지키는 프로세스: 띄우고 · 떠 있는 동안 지켜보고 · 어떻게 끝나든 다 내린다 ──
 async function keep(id, port, url) {
   const { bootBackends, holdPort } = await import('../sim/core/replay/stack.mjs');
@@ -294,7 +297,7 @@ async function keep(id, port, url) {
     // 사람이 여는 벌은 설정의 기본 포트부터 쓴다 — 화면 주소에 그 포트가 적힌 앱이 있다.
     adapter.backends = adapter.backends.map((b) => ({ ...b, replay_ports: [...new Set([b.port_default, ...(b.replay_ports ?? [])].filter(Boolean))] }));
     const hold = async (...a) => { const h = await holdPort(...a); held.push(h.release); me.ports.push(h.port); save(); return h.port; };
-    const back = await bootBackends({ adapter, shas, dir: run, db_tag: 'up', when: 'up', env: { SIM_APP_ID: id }, start, hold, alive, tail, teardown, log: console.log, root: ROOT });
+    const back = await bootBackends({ adapter, shas, dir: run, db_tag: 'up', when: 'up', env: { SIM_APP_ID: id, SIM_BOOT_BY_HAND: E.SIM_BOOT_BY_HAND ?? '' }, start, hold, alive, tail, teardown, log: console.log, root: ROOT });
     me.sidecars = Object.values(back.sidecars);
     me.health = adapter.backends.filter((b) => b.health?.path && back.ports[b.name]).map((b) => ({ url: `http://${b.host_default ?? '127.0.0.1'}:${back.ports[b.name]}${b.health.path}`, method: b.health.method ?? 'GET', want: b.health.expect_status ?? 200 }));
     save();
@@ -363,7 +366,7 @@ async function on(id, number) {
     }
     console.log('켜는 중… (새 코드면 처음 한 번은 몇 분 걸려요)');
     fs.rmSync(fail, { force: true }); fs.writeFileSync(TOUCHED, '');
-    const fd = fs.openSync(log, 'w'), env = { ...E };
+    const fd = fs.openSync(log, 'w'), env = { ...E, SIM_BOOT_BY_HAND: byHand(E) ? '1' : '' };
     // 허브 안에서 불려도 러너의 "허브가 끝나면 정리" 대상이 되지 않게
     delete env.HUB_RUNNER_HUB; delete env.HUB_RUNNER_SIM_PROCS_DIR;
     child = spawn(process.execPath, [SELF, '--keep', id, String(door.port), door.url], { detached: true, stdio: ['ignore', fd, fd], env, cwd: ROOT });
