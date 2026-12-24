@@ -1,5 +1,5 @@
 {
-  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ · 10절과 같은 순서다. 번호와 이름은 지어낸 값. 화면은 data-testid 로 찾는다 — 디자인이 바뀌면 글이 바뀐다. 글로 견주는 것은 자료(상품 · 매장 이름 · 돈 · 시간)뿐이고, 화면 글은 soon(값을 못 읽었을 때 나오는 글 — 없어야 함) 하나다. 관리 화면은 testid 가 없어 role 과 이름으로 찾는다. 기본 언어는 영어(M2-1219-DG) — 인니어는 걷기 1 이 언어 단추로 고른다. 두 걷기가 매장 · 시간을 다르게 골라, 완료 화면에 박힌 값이면 한쪽이 빨강이 된다.",
+  "$comment": "Wing 걷기 시험 (M3-1219-AH). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/wing --url http://127.0.0.1:<포트>/ . Kyu 실기 안내(계획서 5절)의 ① ~ ④ · 10절과 같은 순서다. 번호와 이름은 지어낸 값. 화면은 data-testid 로 찾는다 — 디자인이 바뀌면 글이 바뀐다. 글로 견주는 것은 자료(상품 · 매장 이름 · 돈 · 시간)뿐이고, 화면 글은 soon(값을 못 읽었을 때 나오는 글 — 없어야 함) 하나다. 관리 화면은 testid 가 없어 role 과 이름으로 찾는다. 기본 언어는 영어(M2-1219-DG) — 인니어는 걷기 1 이 메뉴(≡)의 언어 단추로 고른다. 첫 화면의 상품 넷은 켤 때마다 달라 이름은 상품 목록에서 본다. 두 걷기가 매장 · 시간을 다르게 골라, 완료 화면에 박힌 값이면 한쪽이 빨강이 된다.",
   "timezone": "Asia/Jakarta",
   "lane": "wing-shop",
   "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_WING_COMMERCE_PORT:-8386}.json",
@@ -17,10 +17,11 @@
       { "lane": "wing-admin", "see": { "role": "row", "name": "Es Teh 900" } }
     ],
     "tea-in-cart": [
-      { "see": { "in": "home-products", "testid": "product-title", "text": "${first_cake}" } },
+      { "see": { "in": "home-products", "testid": "product-title", "first": true } },
       { "shot": "home" },
       { "click": "hero-store-link" },
       { "see": "product-wrapper", "count": 6 },
+      { "see": { "testid": "product-wrapper", "text": "${first_cake}" } },
       { "shot": "products" },
       { "click": { "testid": "product-wrapper", "text": "${tea}" } },
       { "click": { "in": "product-options", "role": "button", "name": "Lemon" } },
@@ -86,7 +87,7 @@
     {
       "id": "1-indonesian", "title": "인니어를 골라 한 바퀴",
       "vars": { "first_cake": "Kue Cokelat (Utuh)", "tea": "Es Teh", "soon": "Menunggu konfirmasi" },
-      "steps": [{ "click": { "testid": "language-id", "last": true } }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
+      "steps": [{ "click": "nav-menu-button" }, { "click": "language-id" }, { "none": "shop-menu" }, { "use": "tea-in-cart" }, { "use": "to-checkout" }, { "use": "pickup" }, { "use": "tax" }, { "shot": "pickup", "at": "pickup-total" }, { "use": "pay-by-bank" }]
     },
     {
       "id": "2-english", "title": "언어를 안 고르면 영어로 한 바퀴 · 다른 매장과 시간",
