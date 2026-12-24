@@ -235,7 +235,7 @@ units_now() { # → STACK = none | ao | one-shop | wing | <다른 앱> · NOW = 
 up() { # sim-up 을 부르고 보일 글만 · 텔레그램에는 로그인 값을 빼고 · 종료 코드는 sim-up 것
   local f code names="s/ds ($ALL_APP|store) (on|off|status)/ds \2/g"; f=$(mktemp) || return 1
   if [[ -n "$TG" ]]; then sim_up "$@" > "$f"; code=$?; app_say "$f" | sed -E "$names"
-  else sim_up "$@" | sed -lE "$names"; code=${PIPESTATUS[0]}; fi
+  else sim_up "$@" | sed -uE "$names"; code=${PIPESTATUS[0]}; fi
   rm -f "$f"; return "$code"
 }
 stack_off() { # 지금 켜진 한 벌을 내린다

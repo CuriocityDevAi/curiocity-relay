@@ -196,8 +196,8 @@ async function paidPlace(id = 'app-a') {
   }));
   return { ...h, home, byHandNow: () => JSON.parse(fs.readFileSync(path.join(home, '.hub-runner/sim-boot', `${id}.json`), 'utf8')).by_hand };
 }
-/** 자리가 서로 다른 일들을 넷씩 동시에. 하나라도 빨강이면 다 끝난 뒤 그 까닭을 던진다. */
-const four = async (jobs) => { const left = [...jobs], bad = []; await Promise.all([1, 2, 3, 4].map(async () => { while (left.length) try { await left.shift()(); } catch (e) { bad.push(e); } })); if (bad.length) throw bad[0]; };
+/** 자리가 서로 다른 일들을 넷씩 동시에. 하나라도 빨강이면 다 끝난 뒤 까닭을 모아 던진다. */
+const four = async (jobs) => { const left = [...jobs], bad = []; await Promise.all([1, 2, 3, 4].map(async () => { while (left.length) try { await left.shift()(); } catch (e) { bad.push(e); } })); if (bad.length) throw bad.length === 1 ? bad[0] : new Error(bad.map((e) => e.message).join('\n---\n')); };
 test('돈이 드는 열쇠 자리는 사람이 켤 때만 넘어간다', { timeout: 90_000 }, async () => {
   await four([['걷기용 포트', false], ['허브', false], ['CI', false], ['사람', true]].map(([how, person]) => async () => {
     const h = await paidPlace();
