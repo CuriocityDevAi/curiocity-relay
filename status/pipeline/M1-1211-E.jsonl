@@ -3,3 +3,4 @@
 {"ts":"2026-12-11T09:54:44.018Z","id":"M1-1211-E","hub":"m1","event":"report"}
 {"ts":"2026-12-11T09:54:44.496Z","id":"M1-1211-E","hub":"m1","event":"artifact","repo":"CuriocityDevAi/curiocity-relay","pr_number":233,"head_sha":"9c156cfd257aeec44376cff11f72e2201beabede"}
 {"ts":"2026-12-11T09:54:44.497Z","id":"M1-1211-E","hub":"m1","event":"done"}
+{"ts":"2026-12-24T13:37:14.236Z","id":"M1-1211-E","hub":"m1","event":"blocked","reason":"oke"}
