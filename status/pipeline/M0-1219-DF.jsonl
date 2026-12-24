@@ -1,2 +1,5 @@
 {"ts":"2026-12-24T13:45:19.771Z","id":"M0-1219-DF","hub":"m0","event":"queued","model":"opus"}
 {"ts":"2026-12-24T13:45:22.502Z","id":"M0-1219-DF","hub":"?","event":"blocked","reason":"kyu"}
+{"ts":"2026-12-24T13:45:22.796Z","id":"M0-1219-DF","hub":"m0","event":"queued","model":"opus"}
+{"ts":"2026-12-24T13:45:29.065Z","id":"M0-1219-DF","hub":"?","event":"started"}
+{"ts":"2026-12-24T13:46:04.484Z","id":"M0-1219-DF","hub":"m0","event":"started"}
