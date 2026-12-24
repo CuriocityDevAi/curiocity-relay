@@ -78,17 +78,49 @@ test('이어 받기 · 모르는 앱 · 열쇠를 안 쓰는 앱 · 이상한 �
 
 // 열쇠를 쓰는 어댑터가 늘면 저절로 같이 돈다.
 const APPS = path.join(ROOT, 'sim/apps'), recipes = fs.readdirSync(APPS).map((a) => [a, path.join(APPS, a, 'boot.json')]).filter(([, f]) => fs.existsSync(f)).map(([a, f]) => [a, JSON.parse(fs.readFileSync(f, 'utf8'))]).filter(([, r]) => JSON.stringify(r).includes('app-keys'));
+// 열쇠 파일은 앱마다 제 이름의 것 하나만 쓴다. 남의 것을 같이 쓰는 앱은 표에 이름을 적은 하나뿐이고, 단계 · 칸 이름 · 자리가 모두 표대로여야 한다(M0-1219-DL).
+const SHARED = JSON.parse(fs.readFileSync(path.join(ROOT, 'sim/verify/shared-keys.json'), 'utf8')).apps;
+/** 한 단계의 환경에 파일의 자리만 넘기고, 열쇠는 안 넘기는지. 아니면 던진다. */
+function checkKeyPlace(app, r) {
+  const { $comment: _, ...rest } = r, all = JSON.stringify(rest), shared = Object.hasOwn(SHARED, app) ? SHARED[app] : null;
+  const setOf = (s) => (s.by_hand ?? []).flatMap((n) => Object.entries(r.env[n])); // 사람이 켤 때만 주는 묶음
+  const envOf = (s) => (Array.isArray(s.env) ? s.env.flatMap((n) => Object.entries(r.env[n])) : Object.entries(s.env ?? {})); // 이름 붙인 묶음도 푼다
+  const takes = r.steps.flatMap((s) => envOf(s).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s, hand: false })).concat(setOf(s).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s, hand: true }))));
+  assert.equal(takes.length, 1, `${app}: 한 단계만 받는다`);
+  assert.ok(takes[0].s.serve, `${app}: 떠 있는 서버만 받는다`);
+  assert.match(takes[0].k, /_KEY_FILE$/);
+  assert.equal(takes[0].v, `\${HOME}/.config/curiocity/app-keys/${shared?.owner ?? '${app}'}`, `${app}: 남의 열쇠 자리`); // app-key.mjs 가 쓰는 자리
+  if (shared) assert.deepEqual([takes[0].s.name, takes[0].k, takes[0].hand], [shared.step, shared.name, true], `${app}: 사람이 켤 때만`);
+  assert.equal(all.split('app-keys').length - 1, 1, `${app}: 자리는 그 칸에만`);
+  assert.deepEqual([...new Set(all.match(/\w*_KEY\b/g))].filter((k) => !shared?.made_up.includes(k)), [], `${app}: 열쇠 값을 넘기는 칸`);
+  assert.doesNotMatch(all, /app-key\.mjs/);
+}
 test('열쇠를 쓰는 레시피: 한 단계의 환경에 파일의 자리만 넘기고, 열쇠는 안 넘긴다', () => {
   assert.ok(recipes.length);
-  for (const [app, r] of recipes) {
-    const { $comment: _, ...rest } = r, all = JSON.stringify(rest);
-    const takes = r.steps.flatMap((s) => Object.entries(Array.isArray(s.env) ? {} : s.env ?? {}).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s })));
-    assert.equal(takes.length, 1, app);
-    assert.ok(takes[0].s.serve, `${app}: 떠 있는 서버만 받는다`);
-    assert.match(takes[0].k, /_KEY_FILE$/); assert.equal(takes[0].v, '${HOME}/.config/curiocity/app-keys/${app}'); // app-key.mjs 가 쓰는 자리
-    assert.equal(all.split('app-keys').length - 1, 1, `${app}: 자리는 그 칸에만`);
-    assert.doesNotMatch(all, /_KEY\b|app-key\.mjs/);
-  }
+  for (const [app, r] of recipes) checkKeyPlace(app, r);
+  for (const [app, { owner }] of Object.entries(SHARED)) for (const id of [app, owner]) assert.ok(recipes.some(([a]) => a === id), `${id}: 안 쓰는 허락은 지운다`);
+});
+
+test('남의 열쇠 자리는 표에 적은 앱의 그 단계 · 그 칸만 된다', () => {
+  assert.equal(Object.keys(SHARED).length, 1, '허락은 하나뿐');
+  const [[app, { owner, group, step, name }]] = Object.entries(SHARED), recipe = recipes.find(([a]) => a === app)[1];
+  const DIR = '${HOME}/.config/curiocity/app-keys/', place = DIR + owner;
+  const own = (v, k = 'SOME_KEY_FILE') => ({ steps: [{ name: step, env: { [k]: v }, serve: ['x'] }] });
+  const no = (id, r, why) => assert.throws(() => checkKeyPlace(id, r), { name: 'AssertionError' }, why);
+  const change = (edit) => { const r = structuredClone(recipe); edit(r, r.env[group]); return r; };
+  checkKeyPlace('some-app', own(DIR + '${app}'));
+  no('some-app', own(place), '다른 앱');
+  no('some-app', own(place, name), '다른 앱 · 같은 단계와 칸 이름');
+  no('some-app', recipe, '같은 레시피를 다른 앱이');
+  no(owner, recipe, '주인 이름으로도 이 레시피는 안 된다');
+  no('toString', own(place), '표에 없는 이름');
+  no(app, change((r, env) => { env[name] = `${DIR}some-app`; }), '또 다른 앱의 자리');
+  no(app, change((r, env) => { delete env[name]; r.steps.find((s) => s.serve && s.name !== step).env.push('moved'); r.env.moved = { [name]: place }; }), '다른 단계');
+  no(app, change((r) => { r.steps.find((s) => s.serve && s.name !== step).env.push(group); }), '같은 묶음을 다른 단계도');
+  no(app, change((r) => { r.env.spare = { [name]: place }; }), '두 군데');
+  no(app, change((r) => { const s = r.steps.find((x) => x.name === step); s.env.push(group); delete s.by_hand; }), '사람이 안 켜도 넘어감');
+  no(app, change((r, env) => { delete env[name]; env.OTHER_KEY_FILE = place; }), '다른 칸');
+  no(app, change((r, env) => { env.SOME_AI_KEY = 'x'; }), '열쇠 값');
 });
 
 test('서버 파일이 있으면 화면도 그 서버에 잇고, 없으면 자리만 지켜 화면은 뜬다', async (t) => {

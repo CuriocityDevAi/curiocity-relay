@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { checkRecipe, fill, madeUp } from '../core/boot/run.mjs';
+import { checkRecipe, fill, madeUp, stepEnv } from '../core/boot/run.mjs';
 
 const APPS = path.resolve(import.meta.dirname, '../apps');
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(APPS, f), 'utf8'));
@@ -21,12 +21,15 @@ function filled(src, port) {
   return vars;
 }
 
+const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const answers = async (port, want, ms = 15_000) => { for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) { const got = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0); if (got === want) return true; } return false; };
+
 test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 기록 · 굽는 단계에도 들어가지 않는다', () => {
   assert.deepEqual(checkRecipe(recipe), []);
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, ask_ai: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
@@ -40,9 +43,50 @@ test('상담봇이 Wing 보다 먼저 뜨고, 넷이 서로 맞는다 · 화면�
   assert.equal(new URL(wing.WING_ASK_URL).port, String(bot.CAREAGENT_WEB_CHAT_PORT));
   assert.equal(wing.WING_ASK_APP_ID, bot.CAREAGENT_WEB_CHAT_APPS);
   assert.equal(wing.WING_ASK_SECRET, fill(recipe.env['ask-key'], vars).ASK_KEY);
-  assert.ok(!Object.keys(bot).some((k) => k.includes('AI_KEY')), '진짜 AI 열쇠 자리를 넘기지 않는다');
+  const keys = (byHand) => Object.entries(fill(stepEnv(recipe, step('ask'), byHand), vars)).filter(([k]) => k.includes('AI_KEY'));
+  assert.deepEqual(keys(false), [], '걷기 · CI 에는 열쇠 자리가 안 간다');
+  assert.deepEqual(keys(true), [['CAREAGENT_AI_KEY_FILE', '/h/.config/curiocity/app-keys/careagent-admin']], 'AI 열쇠는 값이 아니라 파일의 자리만');
   const manifest = readJson('wing/manifest.json');
   assert.ok(manifest.backends.find((b) => b.name === manifest.front.backend).proxy_prefixes.includes('/api/ask'));
+});
+
+// M0-1219-DL
+test('남의 AI 열쇠 자리를 쓰는 허락은 Wing 상담봇 하나뿐이다', () => {
+  const { apps } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'shared-keys.json'), 'utf8'));
+  assert.deepEqual(Object.entries(apps).map(([app, { made_up: _, ...grant }]) => [app, grant]), [['wing', { owner: 'careagent-admin', step: 'ask', group: 'ask-ai', name: 'CAREAGENT_AI_KEY_FILE' }]]);
+  assert.ok(!Object.values(apps).some((a) => a.made_up.some((k) => /AI_KEY|ANTHROPIC/.test(k))), 'AI 열쇠는 지어낸 값 칸이 될 수 없다');
+});
+
+for (const [name, mode, want] of [['열쇠 파일이 없음', null, 200], ['열쇠 파일의 권한이 644', 0o644, 404], ['가짜 열쇠 파일이 600', 0o600, 200]])
+  test(`${name} → ${want === 200 ? '상담봇이 뜬다' : '상담봇은 멈추고 빈 자리가 답해 Wing 은 묻기 칸 없이 뜬다'}`, async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-key-')), port = await freePort(), vars = { ...filled(home, port), HOME: home };
+    const env = fill(stepEnv(recipe, step('ask'), true), vars), file = env.CAREAGENT_AI_KEY_FILE;
+    assert.ok(file.startsWith(home));
+    fs.mkdirSync(path.join(home, 'apps/careagent-brain/src/web-chat'), { recursive: true }); fs.writeFileSync(path.join(home, 'apps/careagent-brain/src/web-chat/serve.ts'), '');
+    if (mode) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, 'made-up'); fs.chmodSync(file, mode); }
+    // 상담봇 대신: 받은 자리의 권한만 보고, 600 이 아니면 진짜처럼 멈춘다
+    const bot = 'const s = require("fs").statSync(process.env.CAREAGENT_AI_KEY_FILE, { throwIfNoEntry: false }); if (s && (s.mode & 0o777) !== 0o600) process.exit(1); require("http").createServer((q, r) => r.end()).listen(process.env.CAREAGENT_WEB_CHAT_PORT, "127.0.0.1")';
+    const [sh, c, script, name0] = fill(step('ask').serve, vars);
+    const p = spawn(sh, [c, script, name0, 'node', '-e', bot], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, ...env } });
+    try { assert.ok(await answers(port, want)); assert.equal(p.exitCode, null); } finally { process.kill(-p.pid, 'SIGTERM'); fs.rmSync(home, { recursive: true, force: true }); }
+  });
+
+// M0-1219-DM
+test('시작 기록이 사람이 켰는지와 어느 AI 인지를 말한다', () => {
+  assert.equal(recipe.sidecar.data.by_hand, '${by_hand}'); // 걷기가 이것을 보고 멈춘다
+  assert.ok(recipe.sidecar.data.show.some((s) => s.value === '${ask_ai}'));
+  assert.equal(new RegExp(step('ask').capture.ask_ai, 'm').exec('x\n웹 상담창 AI: 가짜 (까닭)\ny')[1], '가짜 (까닭)');
+});
+
+test('사람이 켠 설계심은 걷지 않는다 — 브라우저를 열기 전에 멈춘다', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-hand-')), f = path.join(home, '.hub-runner/sim-boot/wing-p8386.json');
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ by_hand: true }));
+    const env = { ...process.env, HOME: home }; delete env.SIM_WING_COMMERCE_PORT;
+    const r = spawnSync('node', [path.join(APPS, '../core/walk/run.mjs'), path.join(APPS, 'wing'), '--url', 'http://127.0.0.1:9/', '--only', '8-ask', '--out', path.join(home, 'out')], { encoding: 'utf8', env });
+    assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, /사람이 켠 설계심이라 걷지 않는다/);
+    assert.equal(fs.existsSync(path.join(home, 'out')), false);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 test('상담봇 관리자 앱(ds care)과 포트가 겹치지 않는다', () => {
@@ -77,9 +121,6 @@ test('크기 값 넣기가 실패해도 단계는 0 으로 끝나고 알림 한 
     assert.equal(good.status, 0); assert.equal(good.stdout, 'called\n');
   } finally { fs.rmSync(bin, { recursive: true, force: true }); }
 });
-
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
-const answers = async (port, want, ms = 15_000) => { for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) { const got = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0); if (got === want) return true; } return false; };
 
 for (const [name, code] of [
   ['상담봇 파일이 없는 커밋', null],

@@ -21,9 +21,10 @@
 //     serve    [명령, 인자…]               계속 떠 있다 · ready { url, status?, timeout_sec? }
 //     copy     [{ from, to, skip? }]       폴더 복사
 //     http     [요청…]                     자료 넣기 · 확인 (./http-steps.mjs)
-//     곁들이: cwd · env(묶음 이름들 또는 { }) · once: true = 같은 커밋 · 같은 값이면 한 번만(굽기)
+//     곁들이: cwd · env(묶음 이름들 또는 { }) · by_hand(묶음 이름들 — SIM_BOOT_BY_HAND=1, 곧 사람이 켰을 때만 더한다. 기본은 안 더함) · once: true = 같은 커밋 · 같은 값이면 한 번만(굽기)
 //   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs)
-// 값 이름: HOME · app · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
+//             serve 의 capture 는 다 뜬 뒤 그 기록에서 읽고, 못 찾으면 멈추지 않고 '알 수 없음' 이 된다
+// 값 이름: HOME · app · by_hand(사람이 켰으면 true) · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,7 +39,7 @@ class Stop extends Error { constructor(code, message) { super(message); this.cod
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOME = os.homedir(), STATE = path.join(HOME, '.hub-runner/sim-boot'), BUILD = path.join(HOME, '.hub-runner/sim-build');
 const KINDS = ['postgres', 'run', 'serve', 'copy', 'http'];
-const KEYS = { recipe: ['$comment', 'need_mb', 'ports', 'source', 'secrets', 'vars', 'env', 'steps', 'sidecar'], step: ['$comment', 'name', 'cwd', 'env', 'once', 'capture', 'ready', ...KINDS] };
+const KEYS = { recipe: ['$comment', 'need_mb', 'ports', 'source', 'secrets', 'vars', 'env', 'steps', 'sidecar'], step: ['$comment', 'name', 'cwd', 'env', 'by_hand', 'once', 'capture', 'ready', ...KINDS] };
 
 /** 글자 · 목록 · 묶음 안의 ${이름} 을 채운다. 모르는 이름을 빈 글자로 두면 엉뚱한 곳에 쓸 수 있어 멈춘다. */
 export function fill(value, vars) {
@@ -53,6 +54,9 @@ export function fill(value, vars) {
 // 헷갈리는 글자(0 · o · 1 · l · i)는 뺀다 — 사람이 보고 친다.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const madeUp = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('')).join('-');
+
+/** 한 단계가 받는 환경 값(채우기 전). 사람이 켰을 때만 주는 묶음은 byHand 일 때만 든다. */
+export const stepEnv = (r, s, byHand = false) => Object.assign({}, ...(Array.isArray(s.env) ? s.env.map((n) => r.env[n]) : [s.env ?? {}]), ...(byHand ? s.by_hand ?? [] : []).map((n) => r.env[n]));
 
 /** 레시피가 틀렸으면 까닭들을 준다(빈 목록 = 맞음). */
 export function checkRecipe(r) {
@@ -71,7 +75,7 @@ export function checkRecipe(r) {
     if (kinds.length !== 1) bad.push(`${at} 는 ${KINDS.join(' · ')} 가운데 하나여야 함 (지금 ${kinds.join(' · ') || '없음'})`);
     if (s.serve && !s.ready?.url) bad.push(`${at} 에 ready.url 이 없음`);
     if (s.once && !(s.run && r.source)) bad.push(`${at} 의 once 는 source 가 있는 run 에만`);
-    for (const set of Array.isArray(s.env) ? s.env : []) if (!r.env?.[set]) bad.push(`${at} 의 env 묶음 '${set}' 이 없음`);
+    for (const set of [...(Array.isArray(s.env) ? s.env : []), ...(s.by_hand ?? [])]) if (!r.env?.[set]) bad.push(`${at} 의 env 묶음 '${set}' 이 없음`);
     if (s.postgres && !r.ports?.[s.postgres.port]) bad.push(`${at} 의 포트 이름 '${s.postgres.port}' 가 없음`);
   }
   return bad;
@@ -162,7 +166,7 @@ async function main(argv) {
   if (free < need) throw new Stop(4, `메모리가 모자람: 남은 것 ${free}MB · 필요한 것 ${need}MB — 다른 것을 끄고 다시 켠다`);
   if (opt.mode === 'check') return console.log(`띄울 수 있음 · 남은 메모리 ${free}MB`);
 
-  const vars = { HOME, app, app_dir: appDir, run, ...Object.fromEntries(names.map((n) => [`port.${n}`, port[n]])) };
+  const byHand = process.env.SIM_BOOT_BY_HAND === '1', vars = { HOME, app, by_hand: byHand, app_dir: appDir, run, ...Object.fromEntries(names.map((n) => [`port.${n}`, port[n]])) };
   if (recipe.steps.some((s) => s.postgres)) vars['pg.bin'] = findPostgres();
 
   // ── 여기서부터 남는 것이 생긴다 ──
@@ -239,7 +243,7 @@ async function main(argv) {
     for (const [k, v] of Object.entries(recipe.vars ?? {})) vars[k] = fill(v, vars);
 
     for (const s of recipe.steps) {
-      const env = fill(Object.assign({}, ...(Array.isArray(s.env) ? s.env.map((n) => recipe.env[n]) : [s.env ?? {}])), vars);
+      const env = fill(stepEnv(recipe, s, byHand), vars);
       const o = { cwd: fill(s.cwd ?? run, vars), env };
       if (s.postgres) {
         const p = port[s.postgres.port], data = path.join(run, 'pg'), bin = (n) => path.join(vars['pg.bin'], n);
@@ -273,6 +277,7 @@ async function main(argv) {
       if (leaving) return;
     }
 
+    for (const s of recipe.steps) if (s.serve) for (const [k, re] of Object.entries(s.capture ?? {})) vars[k] = new RegExp(re, 'm').exec(fs.readFileSync(logOf(s.name), 'utf8'))?.[1] ?? '알 수 없음';
     if (recipe.sidecar) {
       const to = path.resolve(fill(recipe.sidecar.path, vars));
       if (path.dirname(to) !== STATE) throw new Stop(2, `시작 기록은 ${STATE} 바로 아래에만 적는다: ${to}`);

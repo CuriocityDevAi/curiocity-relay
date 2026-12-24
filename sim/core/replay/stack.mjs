@@ -198,8 +198,9 @@ export async function bootBackends({ adapter, shas = {}, dir, db_tag, when = 're
       : expand(step.cmd, vars).split(/\s+/).filter(Boolean);
     log(`${who} 띄우기 (단계 ${step.name}${port ? ` · 포트 ${port}` : ''})`);
     fs.writeFileSync(file, '');
+    // SIM_BOOT_BY_HAND: 사람이 켠 것이라고 부르는 쪽이 말할 때만 1 — 바깥 환경에서 물려받지 않는다.
     // 먼저 뜬 백엔드의 포트도 넘긴다 — 앞단처럼 다른 백엔드의 주소를 아는 단계가 그때 고른 포트를 쓰게.
-    const p = start(cmd, args, { ...extraEnv, ...env, ...Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, expand(v, vars)])) }, file);
+    const p = start(cmd, args, { ...(step.recipe ? { SIM_BOOT_BY_HAND: '' } : {}), ...extraEnv, ...env, ...Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, expand(v, vars)])) }, file);
     procs.push(p);
     if (step.db?.log_pattern && step.db.drop_on_teardown) teardown.push(() => dropDb(step.db, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''));
     for (const sc of step.sidecars ?? []) {
