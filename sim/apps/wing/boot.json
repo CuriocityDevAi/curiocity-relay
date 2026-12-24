@@ -1,5 +1,5 @@
 {
-  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 6개 · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다. 상담봇(가짜 AI)도 같이 띄워 묻기 칸을 켠다 — 상담봇이 없거나 못 뜨면 Wing 은 묻기 칸 없이 뜬다.",
+  "$comment": "Wing 을 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). 빈 DB · 지어낸 매장 2곳 · 상품 6개 · 가짜 결제사 · Wing 은 열어 둔 채(WING_OPEN). 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 관리자 비밀번호는 띄울 때마다 새로 만든다. 상담봇도 같이 띄워 묻기 칸을 켠다(이 컴퓨터에 AI 열쇠 파일이 있으면 진짜 AI, 없으면 가짜 AI) — 상담봇이 없거나 못 뜨면 Wing 은 묻기 칸 없이 뜬다.",
   "need_mb": 2800,
   "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "ask": 8391, "front": { "port": 8385, "listen": false } },
   "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
@@ -32,7 +32,8 @@
     "ask": {
       "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "0", "CAREAGENT_WEB_CHAT_PORT": "${port.ask}",
       "CAREAGENT_WEB_CHAT_KEY_FILE": "${ask_key_file}", "CAREAGENT_WEB_CHAT_APPS": "${ask_app}",
-      "CAREAGENT_PRODUCT_URL": "${backend}", "CAREAGENT_PRODUCT_KEY": "${pk}"
+      "CAREAGENT_PRODUCT_URL": "${backend}", "CAREAGENT_PRODUCT_KEY": "${pk}",
+      "CAREAGENT_AI_KEY_FILE": "${HOME}/.config/curiocity/app-keys/careagent-admin"
     },
     "wing": {
       "NODE_ENV": "production", "WING_OPEN": "true", "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
@@ -99,7 +100,7 @@
       "name": "ask-key", "env": ["ask-key"], "run": ["sh", "-c", "umask 077; printf %s \"$ASK_KEY\" > \"$1\"", "sh", "${ask_key_file}"]
     },
     {
-      "$comment": "상담봇: 가짜 AI · 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠 자리는 넘기지 않는다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다). 상품 열쇠가 비면 주소도 빼서, 봇은 뜨고 크기 질문은 사람에게 간다.",
+      "$comment": "상담봇: 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠는 값이 아니라 파일의 자리만 넘긴다 — 상담봇 관리자와 같은 파일을 쓴다(ds care key 가 두는 곳). 파일이 있으면 진짜 AI, 없으면 가짜 AI 로 답하고, 권한이 600 이 아니면 상담봇이 까닭을 말하고 멈춘다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다). 상품 열쇠가 비면 주소도 빼서, 봇은 뜨고 크기 질문은 사람에게 간다.",
       "name": "ask", "cwd": "${src}", "env": ["ask"],
       "serve": ["sh", "-c", "${ask_or_empty}", "sh", "node", "${brain}/node_modules/vite-node/vite-node.mjs", "--root", "${brain}", "${brain}/src/serve-admin.ts"],
       "ready": { "url": "http://127.0.0.1:${port.ask}/", "status": 404, "timeout_sec": 90 }

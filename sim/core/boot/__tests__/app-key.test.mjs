@@ -78,17 +78,46 @@ test('이어 받기 · 모르는 앱 · 열쇠를 안 쓰는 앱 · 이상한 �
 
 // 열쇠를 쓰는 어댑터가 늘면 저절로 같이 돈다.
 const APPS = path.join(ROOT, 'sim/apps'), recipes = fs.readdirSync(APPS).map((a) => [a, path.join(APPS, a, 'boot.json')]).filter(([, f]) => fs.existsSync(f)).map(([a, f]) => [a, JSON.parse(fs.readFileSync(f, 'utf8'))]).filter(([, r]) => JSON.stringify(r).includes('app-keys'));
+// 열쇠 파일은 앱마다 제 이름의 것 하나만 쓴다. 남의 것을 같이 쓰는 앱은 여기 이름을 적은 하나뿐이다(M0-1219-DL · Kyu 12-24) — 단계 · 칸 이름 · 자리가 모두 이대로여야 한다.
+// made_up = 그 레시피에 전부터 있던, 이름이 _KEY 로 끝나지만 지어낸 값만 드는 칸.
+const SHARED = { wing: { owner: 'careagent-admin', step: 'ask', name: 'CAREAGENT_AI_KEY_FILE', made_up: ['XENDIT_API_KEY', 'NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY', 'ASK_KEY', 'CAREAGENT_PRODUCT_KEY'] } };
+/** 한 단계의 환경에 파일의 자리만 넘기고, 열쇠는 안 넘기는지. 아니면 던진다. */
+function checkKeyPlace(app, r) {
+  const { $comment: _, ...rest } = r, all = JSON.stringify(rest), shared = Object.hasOwn(SHARED, app) ? SHARED[app] : null;
+  const envOf = (s) => (Array.isArray(s.env) ? s.env.flatMap((n) => Object.entries(r.env[n])) : Object.entries(s.env ?? {})); // 이름 붙인 묶음도 푼다
+  const takes = r.steps.flatMap((s) => envOf(s).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s })));
+  assert.equal(takes.length, 1, `${app}: 한 단계만 받는다`);
+  assert.ok(takes[0].s.serve, `${app}: 떠 있는 서버만 받는다`);
+  assert.match(takes[0].k, /_KEY_FILE$/);
+  assert.equal(takes[0].v, `\${HOME}/.config/curiocity/app-keys/${shared?.owner ?? '${app}'}`, `${app}: 남의 열쇠 자리`); // app-key.mjs 가 쓰는 자리
+  if (shared) assert.deepEqual([takes[0].s.name, takes[0].k], [shared.step, shared.name], app);
+  assert.equal(all.split('app-keys').length - 1, 1, `${app}: 자리는 그 칸에만`);
+  assert.deepEqual([...new Set(all.match(/\w*_KEY\b/g))].filter((k) => !shared?.made_up.includes(k)), [], `${app}: 열쇠 값을 넘기는 칸`);
+  assert.doesNotMatch(all, /app-key\.mjs/);
+}
 test('열쇠를 쓰는 레시피: 한 단계의 환경에 파일의 자리만 넘기고, 열쇠는 안 넘긴다', () => {
   assert.ok(recipes.length);
-  for (const [app, r] of recipes) {
-    const { $comment: _, ...rest } = r, all = JSON.stringify(rest);
-    const takes = r.steps.flatMap((s) => Object.entries(Array.isArray(s.env) ? {} : s.env ?? {}).filter(([, v]) => String(v).includes('app-keys')).map(([k, v]) => ({ k, v, s })));
-    assert.equal(takes.length, 1, app);
-    assert.ok(takes[0].s.serve, `${app}: 떠 있는 서버만 받는다`);
-    assert.match(takes[0].k, /_KEY_FILE$/); assert.equal(takes[0].v, '${HOME}/.config/curiocity/app-keys/${app}'); // app-key.mjs 가 쓰는 자리
-    assert.equal(all.split('app-keys').length - 1, 1, `${app}: 자리는 그 칸에만`);
-    assert.doesNotMatch(all, /_KEY\b|app-key\.mjs/);
-  }
+  for (const [app, r] of recipes) checkKeyPlace(app, r);
+  for (const [app, { owner }] of Object.entries(SHARED)) for (const id of [app, owner]) assert.ok(recipes.some(([a]) => a === id), `${id}: 안 쓰는 허락은 지운다`);
+});
+
+test('남의 열쇠 자리는 적어 둔 앱의 그 단계 · 그 칸만 된다', () => {
+  const of = (id) => structuredClone(recipes.find(([a]) => a === id)[1]), NAME = 'CAREAGENT_AI_KEY_FILE', PLACE = '${HOME}/.config/curiocity/app-keys/careagent-admin';
+  const own = (place, name = 'SOME_KEY_FILE') => ({ steps: [{ name: 'ask', env: { [name]: place }, serve: ['x'] }] });
+  const no = (app, r, why) => assert.throws(() => checkKeyPlace(app, r), { name: 'AssertionError' }, why);
+  checkKeyPlace('some-app', own('${HOME}/.config/curiocity/app-keys/${app}'));
+  no('some-app', own(PLACE), '다른 앱');
+  no('some-app', own(PLACE, NAME), '다른 앱 · 같은 단계와 칸 이름');
+  no('one-shop', of('wing'), '같은 레시피를 다른 앱이');
+  no('toString', own(PLACE), '표에 없는 이름');
+  const change = (edit) => { const r = of('wing'); edit(r); return r; };
+  no('wing', change((r) => { r.env.ask[NAME] = PLACE.replace('careagent-admin', 'some-app'); }), '다른 앱의 자리');
+  no('wing', change((r) => { r.env.wing[NAME] = PLACE; delete r.env.ask[NAME]; }), '다른 단계');
+  no('wing', change((r) => { r.env.commerce[NAME] = PLACE; }), '두 군데');
+  no('wing', change((r) => { r.steps.find((s) => s.name === 'commerce').env.push('ask'); }), '같은 묶음을 다른 단계도');
+  no('wing', change((r) => { delete r.env.ask[NAME]; r.env.ask.OTHER_KEY_FILE = PLACE; }), '다른 칸');
+  no('wing', change((r) => { r.env.ask.CAREAGENT_AI_KEY = 'x'; }), '열쇠 값');
+  no('careagent-admin', of('wing'), '주인 이름으로도 이 레시피는 안 된다');
 });
 
 test('서버 파일이 있으면 화면도 그 서버에 잇고, 없으면 자리만 지켜 화면은 뜬다', async (t) => {

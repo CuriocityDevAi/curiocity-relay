@@ -40,7 +40,7 @@ test('상담봇이 Wing 보다 먼저 뜨고, 넷이 서로 맞는다 · 화면�
   assert.equal(new URL(wing.WING_ASK_URL).port, String(bot.CAREAGENT_WEB_CHAT_PORT));
   assert.equal(wing.WING_ASK_APP_ID, bot.CAREAGENT_WEB_CHAT_APPS);
   assert.equal(wing.WING_ASK_SECRET, fill(recipe.env['ask-key'], vars).ASK_KEY);
-  assert.ok(!Object.keys(bot).some((k) => k.includes('AI_KEY')), '진짜 AI 열쇠 자리를 넘기지 않는다');
+  assert.deepEqual(Object.entries(bot).filter(([k]) => k.includes('AI_KEY')), [['CAREAGENT_AI_KEY_FILE', '/h/.config/curiocity/app-keys/careagent-admin']], 'AI 열쇠는 값이 아니라 파일의 자리만');
   const manifest = readJson('wing/manifest.json');
   assert.ok(manifest.backends.find((b) => b.name === manifest.front.backend).proxy_prefixes.includes('/api/ask'));
 });
