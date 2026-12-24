@@ -1,0 +1,7 @@
+{
+  "id": "R0-1219-FB",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-24T17:02:40.444Z",
+  "note": "runner-v8.11.14+6cdab37 cmux-split · 리포트 확인 r0/R0-1219-FB-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-FB.log · report_src=isolated"
+}
