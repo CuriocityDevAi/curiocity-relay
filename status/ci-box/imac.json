@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-24T05:40:35Z",
+  "ts": "2026-12-24T05:46:10Z",
   "uptime": {
-    "uptime_secs": 1176530,
-    "load_1": 1.59,
-    "load_5": 2.01,
-    "load_15": 2.07
+    "uptime_secs": 1176866,
+    "load_1": 9.04,
+    "load_5": 4.84,
+    "load_15": 3.2
   },
   "memory": {
-    "free_pct": 52,
+    "free_pct": 50,
     "swap_used_mb": 1727.38,
     "swap_free_mb": 1344.62
   },
   "disk": {
-    "root_free_gb": 92,
-    "runner_work_free_gb": 92
+    "root_free_gb": 91,
+    "runner_work_free_gb": 91
   },
   "thermal": {
     "throttled": false,
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -35,14 +35,14 @@
     ]
   },
   "github": {
-    "latency_ms": 110,
+    "latency_ms": 120,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 73.7,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
