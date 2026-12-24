@@ -2,7 +2,7 @@
 #
 # $STATE_DIR/ds/want  한 줄 = "<on|off> <at> <since> <부팅 id> <by>"  (초 단위)
 #   at    = 마지막으로 켜기/끄기를 누른 시각 (켜져 있을 때 `ds on` 을 또 누르면 at 만 새로 = 사용으로 셈)
-#   since = 켜진 시각 · by = kyu | idle(자동 종료) | reboot | start-failed | init
+#   since = 켜진 시각 · by = kyu(사람) | hub(허브가 켬 — 켜져 있을 때만) | idle(자동 종료) | reboot | start-failed | init
 #   부팅 id 가 지금과 다르면 = Air 가 재부팅됨 → 꺼진 것으로 본다.
 # 켜고 끄는 실제 일은 상주 컨트롤러(--daemon)가 한다. 컨트롤러가 없거나 옛 버전이면 ds.sh 가 같은 함수(ds_apply)를 직접 부른다.
 DS_DIR="$STATE_DIR/ds"
