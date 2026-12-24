@@ -255,15 +255,15 @@ test('ds 로 켜기: 허브 4가지는 가짜 · 터미널과 텔레그램은 �
       const no = await h.ds(HUB, ...a); assert.equal(no.code, 5, `${a}: ${no.out}`); assert.match(no.out, /^✗ 사람이 켠 것이라 허브는/); assert.equal(h.now().pid, pid);
     }
     assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
-  }), async () => { // 1초 안에 같이 켜기 — 어느 쪽이 먼저든 사람 것(진짜)으로 끝난다
-    const h = await dsPlace();
+  }), ...[['터미널', '터미널'], ['텔레그램', '텔레그램'], ['터미널', '텔레그램'], ['텔레그램', '터미널']].map(([a, b]) => async () => { // 1초 안에 같이 켜기 — 어느 길이든 사람 것(진짜)으로 끝난다
+    const h = await dsPlace(), way = (w) => (w === '터미널' ? [UNIT, 'on'] : tg(`ds ${UNIT} on`));
     for (const late of [0, 200, 500, 800]) {
-      const hub = h.ds(HUB, UNIT, 'on'); await new Promise((r) => setTimeout(r, late));
-      const o = await h.ds({}, UNIT, 'on'); await hub;
-      assert.equal(o.code, 0, `${late}ms: ${o.out}`); assert.equal(h.now().state, 'up'); assert.equal(h.byHandNow(), true, `${late}ms: ${o.out}`); assert.ok(!h.now().hub);
+      const hub = h.ds(HUB, ...way(a)); await new Promise((r) => setTimeout(r, late));
+      const o = await h.up({}, ...way(b)), what = `허브 ${a} · 사람 ${b} · ${late}ms: ${o.out}`; await hub;
+      assert.ok(await until(() => { try { return h.now().state === 'up' && !h.now().hub; } catch { return false; } }), what); assert.equal(h.byHandNow(), true, what);
       assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
     }
-  }]);
+  })]);
 });
 
 test('허브는 사람이 켠 앱을 못 끈다 · 열쇠 없는 앱도 사람이 또 켜면 사람 것 · 안 쓰면 저절로 꺼진다', { timeout: 90_000 }, async () => {

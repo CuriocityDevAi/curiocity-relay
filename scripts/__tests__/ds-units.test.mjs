@@ -47,7 +47,7 @@ async function rig(extra = {}) {
     SIM_DS_NOTIFY: 'off', SIM_DS_BOOT_ID: 'boot-1', SIM_DS_ACCESS: at('access.json'), SIM_DS_FREE_MB: '9000', ...extra };
   for (const k of ['SIM_LANES', 'SIM_DS_TG', 'SIM_BOOT_FREE_MB', 'HUB_RUNNER_HUB', 'SIM_UP_HUB', 'CI']) delete env[k]; // 허브 안에서 돌려도 같은 결과
   const read = (...p) => { try { return fs.readFileSync(at(...p), 'utf8'); } catch { return ''; } };
-  const as = (mark, ...a) => new Promise((r) => { const p = spawn('bash', [DS, ...a], { env: { ...env, ...mark } }); let out = ''; p.stdout.on('data', (b) => { out += b; }); p.stderr.on('data', (b) => { out += b; }); p.on('close', (code) => r({ code, out })); });
+  const as = (mark, ...a) => new Promise((r) => { const p = spawn('bash', [DS, ...a], { env: { ...env, ...mark } }); let out = ''; p.stdout.on('data', (b) => { out += b; }); p.stderr.on('data', (b) => { out += b; }); p.on('close', (code) => r({ code, out: out.replace(/^.*child setpgid .*\n/gm, '') })); }); // 바쁠 때 bash 가 stderr 에 내는 경고는 ds 의 말이 아니다
   const ds = (...a) => as({}, ...a);
   // 지금 켜져 있는 이름들 — ds status 의 이름 줄에서
   const on = async () => { const { out } = await ds('status'); return ['Anchor', 'Point', 'Wing'].filter((n) => new RegExp(`^${n} 켜짐 · https?://`, 'm').test(out)).join(' '); };
