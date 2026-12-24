@@ -21,7 +21,8 @@
       "port_env": "SIM_CARE_PAGES_PORT", "port_default": 8376,
       "replay_ports": [8376],
       "health": { "path": "/admin-api/apps/kwintaro-bikes/config" },
-      "proxy_prefixes": []
+      "proxy_prefixes": [],
+      "no_body_log": ["/"]
     },
     {
       "name": "screen",
@@ -29,7 +30,8 @@
       "port_env": "SIM_CARE_PORT", "port_default": 8375,
       "replay_ports": [8375],
       "health": { "path": "/admin-api/apps/kwintaro-bikes/config" },
-      "proxy_prefixes": ["/who", "/flow", "/ai", "/cost", "/trial", "/history", "/knowledge", "/handed", "/people", "/beside-chat", "/assets", "/admin-api"]
+      "proxy_prefixes": ["/who", "/flow", "/ai", "/cost", "/trial", "/history", "/knowledge", "/handed", "/people", "/beside-chat", "/assets", "/admin-api"],
+      "no_body_log": ["/"]
     }
   ],
   "boot": {
