@@ -20,7 +20,7 @@ const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() 
 // 가짜 sim-up: 켜기는 go 파일이 생길 때까지 "켜는 중" · off 가 오면 끝난다. 부른 기록은 calls 에.
 const FAKE = `import fs from 'node:fs'; import path from 'node:path';
 const d = process.env.FAKE_DIR, f = (n) => path.join(d, n), has = (n) => fs.existsSync(f(n)), a = process.argv.slice(2);
-fs.appendFileSync(f('calls'), JSON.stringify({ a, hub: process.env.HUB_RUNNER_HUB ?? null, procs: process.env.HUB_RUNNER_SIM_PROCS_DIR ?? null }) + '\\n');
+fs.appendFileSync(f('calls'), JSON.stringify({ a, hub: process.env.HUB_RUNNER_HUB ?? null, procs: process.env.HUB_RUNNER_SIM_PROCS_DIR ?? null, by: process.env.SIM_UP_HUB || null }) + '\\n');
 const [app, act] = a.length > 1 ? a : [null, a[0]], wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const URL = 'https://air.example.ts.net/', LOGIN = '\\n관리 화면 이메일: a@b\\n관리 화면 비밀번호: MARKER-PW';
 if (act === 'status') console.log(has('up') ? '앱 켜짐 · 3분째 · ' + URL + '\\n마지막 사용 10:00 · 이대로 안 쓰면' + LOGIN : '꺼짐\\n켤 수 있는 앱: ds toy on');
@@ -40,6 +40,7 @@ function rig(more = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, 'r-')), home = path.join(dir, 'home'), ao = path.join(dir, 'ao'), up = path.join(dir, 'up.mjs'), access = path.join(dir, 'access.json');
   fs.mkdirSync(home); fs.mkdirSync(ao); fs.writeFileSync(up, FAKE); fs.writeFileSync(access, JSON.stringify({ allowFrom: ['111'] }));
   const env = { ...process.env, HOME: home, SIM_AO_STATE: ao, SIM_AO_HOME: dir, SIM_DS_ACCESS: access, CMDS_ACCESS: access, SIM_DS_NOTIFY: 'off', SIM_DS_UP: up, FAKE_DIR: dir, ...more };
+  for (const k of ['HUB_RUNNER_HUB', 'SIM_UP_HUB', 'CI']) if (!(k in more)) delete env[k]; // 허브 안에서 돌려도 같은 결과
   // 파이프가 닫힐 때까지 기다린다 = 뒤에서 기다리는 쪽이 봇의 명령을 붙잡고 있으면 여기서 드러난다
   const run = (...args) => new Promise((r) => { const p = spawn('bash', args, { env }); let out = '', err = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; }); p.on('close', (code) => r({ code, out, err })); });
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
@@ -75,7 +76,25 @@ test('켜기: 바로 "켜는 중" → 다 뜨면 주소와 문자 1통 · 상태
   assert.match((await r.tg('ds toy off')).out, /^꺼짐 · /);
   assert.ok(await until(() => !r.waits().length)); assert.equal(r.sent().length, 1);
   assert.doesNotMatch([o.out, again.out, st.out, ...r.sent()].join('\n'), /MARKER-PW/);
-  for (const c of r.calls()) { assert.equal(c.hub, null); assert.equal(c.procs, null); }
+  for (const c of r.calls()) { assert.equal(c.hub, null); assert.equal(c.procs, null); assert.equal(c.by, '1'); }
+});
+
+// R0-1219-FG
+test('허브가 켜는 중인 것에 사람이 켜 달라고 하면 그만두게 하고 사람 것으로 새로 켠다', async () => {
+  const r = rig({ HUB_RUNNER_HUB: 'm0' });
+  assert.match((await r.tg('ds toy on')).out, /^켜는 중/);
+  assert.match((await r.tg('ds toy on')).out, /^이미 켜는 중/); // 허브끼리는 얹힌다
+  delete r.env.HUB_RUNNER_HUB;
+  const o = r.tg('ds toy on');
+  assert.ok(await until(() => r.calls().some((c) => c.a[1] === 'on' && !c.by))); fs.rmSync(path.join(r.dir, 'stop'), { force: true });
+  r.set('go'); assert.match((await o).out, /^(켜는 중|떴음)/);
+  assert.ok(await until(() => !r.waits().length));
+  assert.deepEqual(r.calls().filter((c) => c.a[1] === 'on').map((c) => c.by), ['1', null]);
+});
+
+test('텔레그램 답에 "허브가 켬 · 가짜 AI" 한 줄 · 비밀번호는 그대로 뺀다', () => {
+  assert.equal(appReply('앱 켜짐 · 3분째 · https://a.ts.net/\n마지막 사용 10:00\n허브가 켬 · 가짜 AI\n비밀번호: PW'), '앱 켜짐 · 3분째 · https://a.ts.net/\n마지막 사용 10:00\n허브가 켬 · 가짜 AI\n관리 화면 로그인 값은 터미널에서만 보여요.');
+  assert.equal(appReply('떴음 · https://a.ts.net/\n걸린 시간 3분\n허브가 켬 · 가짜 AI'), '떴음 · https://a.ts.net/\n걸린 시간 3분\n허브가 켬 · 가짜 AI');
 });
 
 test('연달아 두 번 켜기 = 한 번만 기다리고 문자도 1통 · 죽은 자리는 새로 잡는다', async () => {

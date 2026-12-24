@@ -13,6 +13,7 @@ const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CMDS = path.join(SCRIPTS, 'cmds/cmds.sh');
 const LIST = path.join(SCRIPTS, 'cmds/commands.txt');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cmds-'));
+for (const k of ['HUB_RUNNER_HUB', 'SIM_UP_HUB']) delete process.env[k]; // 허브 안에서 돌려도 같은 결과
 const sh = (args, env = {}) => spawnSync('bash', args, { env: { ...process.env, ...env }, encoding: 'utf8', input: '' });
 const rows = fs.readFileSync(LIST, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'))
   .map((l) => { const [name, places, desc] = l.split('|').map((x) => x.trim()); return { name, places: places.split(/\s+/), desc }; });
@@ -292,6 +293,20 @@ test('ds anchor · point · wing on|off 는 ds.sh 로 · 옛 이름 pos · custo
   for (const [old, now] of [['pos', 'anchor'], ['customer', 'point']]) for (const a of [['on'], ['off'], ['status'], []]) {
     const r = go('ds', old, ...a); assert.equal(r.status, 2); assert.equal(r.sent, null); assert.match(r.stdout, new RegExp(`^이름이 바뀌었어요 [^\\n]*ds ${now} on · ds ${now} off\\n$`));
   }
+});
+
+// R0-1219-FG: 다른 맥의 허브가 ssh 로 건너가도 "허브가 켬" 이 남는다. 가짜 ssh 가 받은 명령을 새 환경에서 진짜로 돌려 본다.
+test('ssh 로 켜기: 허브면 SIM_UP_HUB=1 이 건너가고 사람이면 없다', () => {
+  const d = tmp(), log = path.join(d, 'out'), relay = path.join(d, 'curiocity-live/sim-always-on/relay/scripts');
+  fs.mkdirSync(relay, { recursive: true });
+  fs.writeFileSync(path.join(relay, 'ds.sh'), `echo "ds hub=[$SIM_UP_HUB] $*" >> "${log}"\n`);
+  fs.writeFileSync(path.join(relay, 'sim-up.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(log)}, 'up hub=[' + (process.env.SIM_UP_HUB ?? '') + '] ' + process.argv.slice(2).join(' ') + '\\n');`);
+  fs.writeFileSync(path.join(d, 'ssh'), `#!/bin/bash\nfor last; do :; done\nexec env -i HOME="${d}" PATH="$PATH" bash -c "$last"\n`, { mode: 0o755 });
+  const go = (env, ...a) => { fs.rmSync(log, { force: true }); const r = sh([CMDS, ...a], { CMDS_PLACE: 'mbp', PATH: `${d}:${process.env.PATH}`, ...env }); assert.equal(r.status, 0, r.stderr); return fs.readFileSync(log, 'utf8').trim(); };
+  assert.equal(go({ HUB_RUNNER_HUB: 'm0' }, 'ds', 'wing', 'on'), 'ds hub=[1] wing on');
+  assert.equal(go({ HUB_RUNNER_HUB: 'm0' }, 'ds', 'some-app', 'on'), 'up hub=[1] some-app on');
+  assert.equal(go({}, 'ds', 'wing', 'on'), 'ds hub=[] wing on');
+  assert.equal(go({}, 'ds', 'some-app', 'on'), 'up hub=[] some-app on');
 });
 
 // M1-1219-BC: ds <앱> key — Air 에서 묻고 Air 에 저장한다 (가짜 ssh · 열쇠는 표시 글자)

@@ -221,13 +221,18 @@ const touched = () => { try { return Math.floor(fs.statSync(TOUCHED).mtimeMs / 1
 const lastUse = (c) => Math.max(c.since, c.up_at ?? 0, c.last_use ?? 0, touched());
 
 /** 사람이 쓰려고 켜는가. 시험용 포트 · CI · 허브가 부른 것은 아니다 — 돈이 드는 값(레시피의 by_hand)은 사람이 켤 때만 넘어간다. */
-export const byHand = (env) => !env.SIM_UP_PORT && !env.CI && !env.HUB_RUNNER_HUB;
+export const byHand = (env) => !env.SIM_UP_PORT && !env.CI && !byHub(env);
+/** 허브가 부른 것인가. SIM_UP_HUB = ds.sh · ssh 를 건너며 허브 표시를 지울 때 대신 남기는 값. */
+export const byHub = (env) => Boolean(env.HUB_RUNNER_HUB || env.SIM_UP_HUB);
+/** 사람이 켤 때만 주는 값이 있는 앱인가 — 있으면 허브가 켠 벌은 가짜 AI 로 돈다. */
+const hasPaid = (app) => app.steps.some((s) => s.recipe && readJson(path.join(app.dir, s.recipe))?.steps?.some((x) => x.by_hand?.length));
+const hubLine = (c) => (c.hub ? `\n허브가 켬${c.hub_fake ? ' · 가짜 AI' : ''}` : '');
 
 // ── 지키는 프로세스: 띄우고 · 떠 있는 동안 지켜보고 · 어떻게 끝나든 다 내린다 ──
 async function keep(id, port, url) {
   const { bootBackends, holdPort } = await import('../sim/core/replay/stack.mjs');
   const app = findApp(id), home = path.join(UP, id), run = path.join(home, 'run'), inbox = path.join(home, 'inbox');
-  const me = { app: id, title: app.title, pid: process.pid, born: born(process.pid), port, url, since: sec(), state: 'starting', ports: [port], procs: [] };
+  const me = { app: id, title: app.title, pid: process.pid, born: born(process.pid), port, url, since: sec(), state: 'starting', ports: [port], procs: [], ...(byHub(E) ? { hub: true, hub_fake: hasPaid(app) } : {}) };
   // 기록 파일을 만드는 쪽이 하나뿐이라 동시에 둘이 켜도 하나만 간다.
   try { fs.writeFileSync(NOW, JSON.stringify(me), { flag: 'wx' }); } catch { throw new Stop('다른 앱을 켜는 중이에요'); }
   const procs = [], held = [], teardown = [], save = () => writeJson(NOW, me);
@@ -348,9 +353,13 @@ async function on(id, number) {
   fs.mkdirSync(path.join(UP, id), { recursive: true });
   let c = await current();
   if (c && c.app !== id) throw new Stop(`지금 ${c.title} 이(가) 켜져 있어요 — 한 번에 하나만 켜요. 먼저 끄세요: ds ${c.app} off`, 5);
+  if (c?.hub_fake && byHand(E)) { // 사람이 켜면 늘 진짜 — 허브가 켜 둔 가짜에 얹히지 않는다
+    console.log('허브가 켜 둔 것(가짜 AI)을 내리고 다시 켜요 · 말풍선은 그대로, 시험 주문은 처음부터예요.');
+    await off(id); c = await current();
+  }
   if (c?.state === 'up') {
     fs.writeFileSync(TOUCHED, '');
-    console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${c.url}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.${shown(c)}`);
+    console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${c.url}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.${hubLine(c)}${shown(c)}`);
     return;
   }
   let child = null;
@@ -366,7 +375,7 @@ async function on(id, number) {
     }
     console.log('켜는 중… (새 코드면 처음 한 번은 몇 분 걸려요)');
     fs.rmSync(fail, { force: true }); fs.writeFileSync(TOUCHED, '');
-    const fd = fs.openSync(log, 'w'), env = { ...E, SIM_BOOT_BY_HAND: byHand(E) ? '1' : '' };
+    const fd = fs.openSync(log, 'w'), env = { ...E, SIM_BOOT_BY_HAND: byHand(E) ? '1' : '', SIM_UP_HUB: byHub(E) ? '1' : '' };
     // 허브 안에서 불려도 러너의 "허브가 끝나면 정리" 대상이 되지 않게
     delete env.HUB_RUNNER_HUB; delete env.HUB_RUNNER_SIM_PROCS_DIR;
     child = spawn(process.execPath, [SELF, '--keep', id, String(door.port), door.url], { detached: true, stdio: ['ignore', fd, fd], env, cwd: ROOT });
@@ -378,7 +387,7 @@ async function on(id, number) {
     c = readJson(NOW);
     if (c?.app === id && c.baking) { const now = `${c.baking.lane} ${Math.floor((sec() - c.baking.since) / 60)}`; if (now !== told) console.log(bakingLine(c)); told = now; }
     if (c?.app === id && c.state === 'up') {
-      console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${shown(c)}`);
+      console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${hubLine(c)}${shown(c)}`);
       return;
     }
     if (child ? child.exitCode !== null || child.signalCode !== null : !c) throw new Stop(`못 켰음 · ${tail(fail) || readJson(path.join(UP, id, 'last.json'))?.why || tail(log)}\n기록: ${log}`);
@@ -410,13 +419,13 @@ async function status(id) {
     console.log(id ? `켜려면 ds ${id} on` : `켤 수 있는 앱: ${startable().map((a) => `ds ${a} on`).join(' · ')}`);
     return;
   }
-  if (c.state !== 'up') { console.log(`${c.title} 켜는 중 · ${span(sec() - c.since)} 지남\n${c.baking ? bakingLine(c) : tail(path.join(UP, c.app, 'up.log'), 1)}`); return; }
+  if (c.state !== 'up') { console.log(`${c.title} 켜는 중 · ${span(sec() - c.since)} 지남\n${c.baking ? bakingLine(c) : tail(path.join(UP, c.app, 'up.log'), 1)}${hubLine(c)}`); return; }
   const used = lastUse(c), left = Math.max(0, used + IDLE - sec());
   // 껍데기만 보지 않고 앱 서버의 건강 확인 주소도 본다 — 서버는 떠 있는데 DB 가 죽은 것을 "켜짐" 이라고 하지 않는다.
   const checks = [{ url: `http://127.0.0.1:${c.port}/`, method: 'GET', want: 200 }, ...(c.health ?? [])];
   const answers = (await Promise.all(checks.map(({ url, method, want }) => fetch(url, { method, signal: AbortSignal.timeout(10_000) }).then((r) => r.status === want, () => false)))).every(Boolean);
   console.log(answers ? `${c.title} 켜짐 · ${span(sec() - c.since)}째 · ${c.url}` : `⚠ ${c.title} 이 켜져 있어야 하는데 응답이 없음 · 끄고 다시 켜세요: ds ${c.app} off`);
-  console.log(`마지막 사용 ${clock(used)} · 이대로 안 쓰면 ${clock(sec() + left)}에 저절로 꺼짐 (${span(left)} 남음)${shown(c)}`);
+  console.log(`마지막 사용 ${clock(used)} · 이대로 안 쓰면 ${clock(sec() + left)}에 저절로 꺼짐 (${span(left)} 남음)${hubLine(c)}${shown(c)}`);
 }
 
 async function main(argv) {
