@@ -206,6 +206,7 @@ import { killJobProcessGroups } from './lib/job-procs.mjs';
 import { decideCloseAction, PANE_CLOSE_MAX_ATTEMPTS } from './lib/pane-close.mjs';
 import { sampleMem } from './lib/mem-sample.mjs';
 import { loadDeviceConfig, resolveHubs, applyDeviceConfig, claimDevice, parseQueueDevice, statusBranchFor } from './lib/device-config.mjs';
+import { checkMachine, clearRefusal, createHold, machineLabel, noteRefusalOnce, readMachineNames, readSignal } from './lib/machine-guard.mjs';
 import { reserveClaim, isPickable, isOwnReservation } from './lib/claim-reserve.mjs';
 // M0-1119-I: CI 건강 조회(백그라운드) + suspect_done 기록.
 import { fetchCiHealth } from './lib/ci-health.mjs';
@@ -338,7 +339,8 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 // M2-1217-I: 버전 = 기본 번호 + relay 의 scripts/ 마지막 커밋 짧은 sha (기동 때 git 으로 읽음 · 실패하면 +unknown).
 //   claim·heartbeat 커밋은 scripts/ 를 안 건드리므로 머지가 있을 때만 바뀐다 → claim note·all.json 으로 재기동 여부를 바로 본다.
 // M1-1213-V (v8.11.14): safePull 이 아직 안 올라간 append-only jsonl(status/ci · status/pipeline) 줄을 지우지 않는다.
-const RUNNER_VERSION_BASE = 'v8.11.14';
+// R0-1219-FB (v8.11.15): 허브를 맡지 않는 맥이면 시작하지 않는다 · 켜질 때 다른 기기와 겹치는 허브는 집지 않는다.
+const RUNNER_VERSION_BASE = 'v8.11.15';
 const RUNNER_VERSION = computeRunnerVersion(RUNNER_VERSION_BASE, REPO_ROOT);
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
@@ -491,6 +493,10 @@ const DEFAULT_DEV = loadDeviceConfig({ path: '', readText: () => { throw Object.
 let deviceCfg = IS_SELFTEST_ARGV ? DEFAULT_DEV : loadDeviceConfig();
 const DEVICE = deviceCfg.ok ? deviceCfg.device : 'unconfigured'; // 깨진 설정이면 loop() 가 시작하지 않고 끝낸다
 const IS_DEFAULT_DEVICE = DEVICE === DEFAULT_DEV.device;
+// R0-1219-FB: 실제 기기 이름 — 상태 보고에 machine 으로 남긴다. 못 읽으면 null.
+const MACHINE_NAMES = IS_SELFTEST_ARGV ? { computerName: null, hostname: null } : readMachineNames();
+const MACHINE = machineLabel(MACHINE_NAMES);
+const REFUSAL_FILE = join(RUNNER_HOME, 'machine-refused.txt');
 // 다른 기기는 status-wt 폴더·브랜치를 따로 쓴다 (iMac 의 ci-watch-web 이 ~/.hub-runner/status-wt 를 이미 씀).
 const STATUS_WT_PATH = join(homedir(), '.hub-runner', IS_DEFAULT_DEVICE ? 'status-wt' : `status-wt-${DEVICE}`);
 const STATUS_BRANCH = statusBranchFor(DEVICE);
@@ -993,6 +999,7 @@ function buildState() {
     script: fileURLToPath(import.meta.url),
     repo: REPO_ROOT,
     pid: process.pid,
+    machine: MACHINE, // R0-1219-FB
     last_tick: ts(),
     git: {
       head: gitSt.head,
@@ -5197,6 +5204,12 @@ const hubsToRun = ALL ? resolveHubs(deviceCfg) : [...BASE_HUBS];
 // M2-1212-I: 매 tick 기기 설정을 다시 읽어 hubsToRun 을 제자리 갱신. 도는 중인 허브는 끝날 때까지 목록에 남긴다.
 let lastDeviceCfgErr = null;
 let allowedHubs = new Set(hubsToRun);
+// R0-1219-FB: 켜질 때 다른 기기의 5분 안 신호가 같은 허브를 맡고 있으면 그 허브는 뺀다.
+const bootHold = createHold({
+  read: () => readSignal((args) => execFileSync('git', args, { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 }).toString().trim(), STATUS_BRANCH),
+  machine: MACHINE,
+  log: (m) => log('device', m),
+});
 function refreshDeviceHubs() {
   if (!ALL || IS_SELFTEST_ARGV) return;
   const next = loadDeviceConfig();
@@ -5209,7 +5222,10 @@ function refreshDeviceHubs() {
   }
   lastDeviceCfgErr = null;
   deviceCfg = next;
-  const want = resolveHubs(next);
+  const mine = resolveHubs(next);
+  bootHold.update(mine);
+  const held = bootHold.held();
+  const want = mine.filter((h) => !held.has(h));
   if (want.join() !== [...allowedHubs].join()) log('device', `맡은 허브 변경 · ${[...allowedHubs].join(',') || '없음'} → ${want.join(',') || '없음'}`);
   allowedHubs = new Set(want);
   hubsToRun.splice(0, hubsToRun.length, ...BASE_HUBS.filter((h) => allowedHubs.has(h) || busy.has(h)));
@@ -6425,6 +6441,18 @@ async function loop() {
     log('device', `기기 설정을 읽을 수 없어 시작 안 함 · ${deviceCfg.path} · ${deviceCfg.error}`);
     process.exit(1);
   }
+  // R0-1219-FB: relay 에 무엇이든 쓰기 전에(claim 복구 · 상태 보고) 이 맥이 러너를 돌려도 되는지 본다.
+  const machineCheck = checkMachine({ names: MACHINE_NAMES, dev: deviceCfg });
+  if (!machineCheck.ok) {
+    if (noteRefusalOnce(REFUSAL_FILE, machineCheck.reason)) {
+      log('device', machineCheck.reason);
+      // 텔레그램은 이 맥에 이미 설정(~/.peer-watch/telegram.env)이 있을 때만 나간다.
+      try { await (await import('./peer-watch.mjs')).sendTelegram(`[러너] ${machineCheck.reason}`); } catch { /* 알림 실패는 무시 */ }
+    }
+    process.exit(0);
+  }
+  clearRefusal(REFUSAL_FILE);
+  if (machineCheck.why === 'name-unknown') log('device', '기기 이름을 못 읽음 · 막지 않고 시작');
   if (deviceCfg.present) log('device', `device=${DEVICE} · 맡은 허브=${hubsToRun.join(',') || '없음'} · 상태 브랜치=${STATUS_BRANCH}`);
   // M1-1207-F: guard 스크립트 생성 (러너 시작 시 1회).
   try { ensureGuards(); } catch (e) { log('guard', `ensureGuards 예외: ${e.message}`); }
@@ -6439,6 +6467,8 @@ async function loop() {
     '',
     `시작 · ${RUNNER_VERSION} · script=${basename(SELF_SCRIPT_ABS)} · boot_sha=${SELF_BOOT_SHA?.slice(0, 12) || '?'} · mode=${ALL ? '--all' : `--hub ${hubFlag}`} · once=${ONCE} · dry-run=${DRY_RUN} · poll=${POLL_MS}ms · claude=${cfg.claude_bin} · version=${ver} · model=${cfg.model} · display=${cfg.display} · backend=${cfg.display_backend} · cmux=${cfg.cmux_bin} · cmux_password=${readCmuxPassword() ? 'file' : '(none)'} · heartbeat=${Math.round(cfg.heartbeat_ms / 60000)}m · run_timeout=${Math.round(cfg.run_timeout_ms / 60000)}m · self_update=${cfg.self_update_enabled ? `${Math.round(cfg.self_update_poll_ms / 60000)}m` : 'off'}${guardResult.guarded ? ` · [folder-guard!]` : ''}`,
   );
+  // R0-1219-FB: claim 복구 · 첫 상태 보고보다 먼저 — 겹치는 허브의 진행 중 claim 을 닫거나 상대 신호를 덮지 않게.
+  try { refreshDeviceHubs(); } catch (e) { log('device', `다른 기기 확인 예외 · 그대로 시작: ${e.message}`); }
   // M1-1201-L REQ1: 시작 시 로컬 claim 재시도 큐 복원
   try { loadPendingClaimRetries(); } catch (e) { log('claim', `재시도 큐 로드 예외: ${e.message}`); }
   // M1-1207-K: 시작 시 orphan started claim 정리 (리포트 있으면 done · 없으면 blocked(orphan)).
@@ -10263,6 +10293,12 @@ process.stdin.resume();
       must(resolveHubs(viaText('{"device":"imac","hubs_only":["r0"]}')).join() === 'r0', 'r0 만');
       must(resolveHubs(viaText('{"hubs_except":["r0"]}')).join() === 'm0,m1,m2,m3', 'r0 빼고');
       must(resolveHubs(viaText('{깨짐')).length === 0, '깨진 설정 → 허브 0');
+      // R0-1219-FB: 자기 갱신 preflight 가 이 규칙도 본다.
+      const named = (n) => ({ computerName: n, hostname: n });
+      must(checkMachine({ names: named('AIR-M1'), dev: DEFAULT_DEV }).ok, 'Air · 설정 없음 → 시작');
+      must(checkMachine({ names: named(null), dev: DEFAULT_DEV }).ok, '이름 못 읽음 → 시작');
+      must(checkMachine({ names: named('IMAC-M1'), dev: viaText('{"device":"imac","hubs_only":["r0"]}') }).ok, 'iMac · 설정 있음 → 시작');
+      must(!checkMachine({ names: named('MBP-M1'), dev: DEFAULT_DEV }).ok, '맥북 · 설정 없음 → 시작 안 함');
       const kr = '리뷰 결과 한글 확인 — 문제 없음';
       const report = join(tmpBase, 'report.md');
       const fake = join(tmpBase, 'claude');

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyDeviceConfig, loadDeviceConfig, parseDeviceConfig, resolveHubs, statusBranchFor } from '../lib/device-config.mjs';
+import { checkMachine, createHold, overlapHubs, readMachineNames } from '../lib/machine-guard.mjs';
 import { reserveClaim } from '../lib/claim-reserve.mjs';
 import { mergeDeviceHubs } from '../watch/gh-truth.mjs';
 
@@ -91,7 +92,7 @@ ${claudeBody || "fs.writeFileSync(process.env.REPORT_PATH, 'R0 리뷰 · 문제 
   }));
   g(seed, ['add', '-A']); g(seed, ['commit', '-qm', 'init']); g(seed, ['push', '-q', 'origin', 'HEAD:main']);
 
-  const device = (name, config) => {
+  const device = (name, config, machine = `${name.toUpperCase()}-M1`) => {
     const home = join(tmp, name);
     const repo = join(home, 'projects', 'curiocity-relay');
     mkdirSync(join(home, '.hub-runner'), { recursive: true });
@@ -99,7 +100,7 @@ ${claudeBody || "fs.writeFileSync(process.env.REPORT_PATH, 'R0 리뷰 · 문제 
     g(repo, ['clone', '-q', bare, '.']);
     if (config) writeFileSync(join(home, '.hub-runner', 'config.json'), JSON.stringify(config));
     const run = () => new Promise((res) => {
-      const p = spawn(process.execPath, [join(repo, 'scripts', 'hub-runner-v8.11.mjs'), '--all', '--once'], { cwd: repo, env: { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home } });
+      const p = spawn(process.execPath, [join(repo, 'scripts', 'hub-runner-v8.11.mjs'), '--all', '--once'], { cwd: repo, env: { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home, HUB_RUNNER_MACHINE_NAME: machine } });
       let out = '';
       p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
       const timer = setTimeout(() => p.kill('SIGKILL'), 90_000);
@@ -216,4 +217,97 @@ test('깨진 기기 설정이면 러너가 시작하지 않는다', { timeout: 6
   writeFileSync(join(imac.home, '.hub-runner', 'config.json'), '{oops');
   const r = await imac.run();
   assert.equal(r.code, 1); assert.match(r.out, /시작 안 함/);
+});
+
+// ── R0-1219-FB: 허브를 맡지 않는 맥이면 스스로 멈춘다 ──
+const named = (n) => ({ computerName: n, hostname: n });
+const NO_FILE = loadDeviceConfig({ path: '/nonexistent/config.json' });
+
+test('기기 확인: Air · iMac 은 그대로 · 맥북 · 새 Mac mini 는 설정이 있어야 시작', () => {
+  const ok = (names, dev) => checkMachine({ names, dev }).ok;
+  for (const n of ['AIR-M1', 'air-m1.local', 'AIR-M1 (2)', 'AIR-M1-2']) assert.equal(ok(named(n), NO_FILE), true, n);
+  assert.equal(ok(named('AIR-M1'), parseDeviceConfig({ hubs_except: ['r0'] })), true);
+  assert.equal(ok(named('IMAC-M1'), parseDeviceConfig(IMAC)), true);
+  for (const n of ['MBP-M1', 'IMAC-M1', 'Mac mini', 'MacBook Air', 'AIR-M10']) {
+    assert.equal(ok(named(n), NO_FILE), false, n);
+    assert.equal(ok(named(n), parseDeviceConfig({ hubs_only: ['r0'] })), false, `${n} · device 없음`);
+    assert.equal(ok(named(n), parseDeviceConfig({ device: 'air' })), false, `${n} · hubs_only 없음`);
+    assert.equal(ok(named(n), parseDeviceConfig({ device: 'mini', hubs_only: ['m3'] })), true, `${n} · 둘 다 있음`);
+  }
+});
+
+test('기기 이름을 못 읽으면 막지 않는다 · 한쪽만 읽혀도 Air 는 Air', () => {
+  const broken = readMachineNames({ env: {}, exec: () => { throw new Error('scutil 없음'); }, host: () => { throw new Error('x'); } });
+  assert.deepEqual(broken, { computerName: null, hostname: null });
+  assert.equal(checkMachine({ names: broken, dev: NO_FILE }).why, 'name-unknown');
+  assert.equal(checkMachine({ names: { computerName: null, hostname: '192-168-1-5.lan' }, dev: NO_FILE }).ok, true);
+  assert.equal(checkMachine({ names: { computerName: 'Kyu Air', hostname: 'AIR-M1.local' }, dev: NO_FILE }).ok, true);
+});
+
+test('겹침: 같은 기기 이름의 다른 맥 + 5분 안 + 같은 허브만', () => {
+  const now = 1e12;
+  const f = (o) => overlapHubs({ signal: { machine: 'MBP-M1', runner: 'v', at: now - 60_000, hubs: ['m0', 'r0'], ...o }, machine: 'AIR-M1', hubs: ['m0', 'm1', 'r0'], now });
+  assert.deepEqual(f({}), ['m0', 'r0']);
+  assert.deepEqual(f({ machine: 'AIR-M1' }), []);
+  assert.deepEqual(f({ machine: null }), []);
+  assert.deepEqual(f({ hubs: ['m3'] }), []);
+  assert.deepEqual(f({ at: now - 5 * 60_000 }), []);
+  assert.deepEqual(overlapHubs({ signal: null, machine: 'AIR-M1', hubs: ['m0'], now }), []);
+});
+
+test('보류: 신호가 끊기고 5분 뒤 풀림 · 내가 브랜치를 덮어써도 바로 안 풀림 · 못 읽으면 막지 않고 다시 봄', () => {
+  let now = 1e12; let signal = null; let fail = true; let reads = 0; const logs = [];
+  const h = createHold({ read: () => { reads += 1; if (fail) throw new Error('네트워크'); return signal; }, machine: 'AIR-M1', log: (m) => logs.push(m), clock: () => now });
+  const up = () => { h.update(['m0', 'm1']); return [...h.held()]; };
+  assert.deepEqual(up(), []); assert.deepEqual(up(), []);
+  assert.equal(logs.length, 1);
+  fail = false;
+  signal = { machine: 'MBP-M1', runner: 'v', at: now, hubs: ['m0'] };
+  assert.deepEqual(up(), ['m0']);
+  signal = { machine: 'AIR-M1', runner: 'v', at: now, hubs: ['m1'] }; now += 4 * 60_000;
+  assert.deepEqual(up(), ['m0']);
+  now += 60_000;
+  assert.deepEqual(up(), []);
+  assert.equal(logs.length, 3);
+  const n = reads; up(); assert.equal(reads, n); // 한 번 풀리면 도는 러너는 다시 막지 않는다
+});
+
+test('맥북(설정 없음): 일감 0 · relay 에 아무것도 안 씀 · 까닭은 한 번만', { timeout: 200_000 }, async (t) => {
+  const s = sandbox(t);
+  const mbp = s.device('mbp');
+  s.put('queue/m0/M0-1219-ZA.md', 'M0\n');
+  s.put('status/claims/M1-1219-ZA.json', JSON.stringify({ id: 'M1-1219-ZA', hub: 'm1', state: 'started', at: new Date(Date.now() - 20 * 60_000).toISOString() }));
+  const refs = g(s.bare, ['for-each-ref']);
+  const a = await mbp.run(); const b = await mbp.run();
+  assert.equal(a.code, 0, a.out); assert.equal(b.code, 0, b.out);
+  assert.equal(a.out.trim().split('\n').length, 1, a.out);
+  assert.match(a.out, /MBP-M1.*Air 가 아니고.*일감을 집지 않고 끝냄/);
+  assert.equal(b.out, '');
+  assert.deepEqual(s.ranBy(), []);
+  assert.equal(g(s.bare, ['for-each-ref']), refs);
+});
+
+test('Air: 이름을 못 읽어도 일감을 집는다', { timeout: 200_000 }, async (t) => {
+  const s = sandbox(t);
+  const air = s.device('air', null, '');
+  s.put('queue/m0/M0-1219-ZB.md', 'M0\n');
+  const r = await air.run();
+  assert.match(r.out, /기기 이름을 못 읽음/);
+  assert.equal(s.claim('M0-1219-ZB').state, 'done', r.out.slice(-3000));
+});
+
+test('같은 이름(air)의 다른 맥이 m0 를 맡는 중이면 m0 만 안 집는다 · 자기 신호로는 안 막힌다', { timeout: 200_000 }, async (t) => {
+  const s = sandbox(t, { shared: [] });
+  const air = s.device('air'); const mbp = s.device('mbp', { device: 'air', hubs_only: ['m0'], display: 'background' });
+  await mbp.run();
+  assert.equal(JSON.parse(s.show('state.json', 'runner-status')).machine, 'MBP-M1');
+  s.put('queue/m0/M0-1219-ZC.md', 'M0\n');
+  s.put('queue/m1/M1-1219-ZC.md', 'M1\n');
+  const r = await air.run();
+  assert.match(r.out, /집지 않음 · m0=MBP-M1/);
+  assert.equal(s.claim('M0-1219-ZC'), null, r.out.slice(-3000));
+  assert.equal(s.claim('M1-1219-ZC').state, 'done', r.out.slice(-3000));
+  assert.equal(JSON.parse(s.show('state.json', 'runner-status')).machine, 'AIR-M1', r.out.slice(-3000));
+  const again = await air.run(); // 방금 자기가 남긴 신호만 있다
+  assert.equal(s.claim('M0-1219-ZC').state, 'done', again.out.slice(-3000));
 });

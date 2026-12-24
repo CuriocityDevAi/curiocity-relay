@@ -22,6 +22,7 @@ const SANDBOX_HOME = path.join(SANDBOX, 'home');
 const SANDBOX_REPO = path.join(SANDBOX, 'repo');
 const RUNNER_ABS = path.join(SANDBOX_REPO, 'scripts', 'hub-runner-v8.11.mjs');
 const ENV = {
+  HUB_RUNNER_MACHINE_NAME: 'AIR-M1', // R0-1219-FB: 어느 기기에서 돌려도 Air 로 시험
   ...process.env, HOME: SANDBOX_HOME,
   GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t',
 };
