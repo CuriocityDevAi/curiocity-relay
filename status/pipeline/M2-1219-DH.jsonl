@@ -3,3 +3,4 @@
 {"ts":"2026-12-24T13:45:23.445Z","id":"M2-1219-DH","hub":"m2","event":"queued","model":"opus"}
 {"ts":"2026-12-24T13:45:32.122Z","id":"M2-1219-DH","hub":"?","event":"started"}
 {"ts":"2026-12-24T13:46:08.263Z","id":"M2-1219-DH","hub":"m2","event":"started"}
+{"ts":"2026-12-24T13:46:26.728Z","id":"M2-1219-DH","hub":"m2","event":"blocked","reason":"kyu"}
