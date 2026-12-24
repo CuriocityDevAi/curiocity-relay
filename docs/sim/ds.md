@@ -8,7 +8,7 @@
 | `ds off` | **전부** 끈다. 저장한 말풍선 · 승인은 그대로 |
 | `ds anchor on` · `ds anchor off` | POS(Anchor)만 켠다 · 끈다. 끌 때 Point 가 켜져 있으면 짝이라 같이 꺼진다 |
 | `ds point on` · `ds point off` | 손님 화면(Point)을 켠다 — Anchor 가 꺼져 있으면 같이 켠다 · Point 만 끈다 |
-| `ds wing on` · `ds wing off` | Wing 과 상담봇을 켠다 · 끈다 |
+| `ds wing on` · `ds wing off` | Wing 과 상담봇 · 가짜 직원 폰을 켠다 · 끈다. 답에 두 주소(`Wing` · `가짜 직원 폰`)가 온다 — 직원 폰 화면이 없는 버전이면 둘째 줄은 없다 |
 | `ds status` 또는 `ds` | 첫 줄 = 전체 · 그다음 Anchor · Point · Wing 이 켜져 있는지 한 줄씩(주소 포함) · 마지막 사용 · 자동 종료까지 남은 시간 |
 | `ds <앱> on` | 다른 앱의 설계심을 켠다. "켜는 중…" 이 먼저 오고, 다 뜨면 주소가 따로 온다. 못 켜면 까닭 한 줄 |
 | `ds <앱> off` · `ds <앱> status` | 그 앱을 끈다 · 상태를 본다 |

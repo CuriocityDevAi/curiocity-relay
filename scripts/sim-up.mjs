@@ -21,6 +21,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadAdapter, planBoot } from '../sim/core/replay/adapter-manifest.mjs';
 import { ALWAYS_ON, listeners } from '../sim/core/replay/ports.mjs';
+import { UNKNOWN } from '../sim/core/boot/run.mjs';
 import { lastInboxWrite } from './ds-core.mjs';
 import { buildLane, cacheDirFor, isCachedBuild, missingScreens, writeSidecar } from './sim-build-fork.mjs';
 
@@ -339,7 +340,8 @@ async function keep(id, port, url) {
 }
 const bakingLine = ({ baking: b }) => `화면 굽는 중 · ${b.label} (${b.sha7}) · ${span(sec() - b.since)} 지남`;
 /** 시작 기록의 show — 켠 사람이 알아야 하는 값(시험용 계정 등). 로그에는 안 남기고 화면에만 보인다. */
-const shown = (c) => (c.sidecars ?? []).flatMap((f) => readJson(f)?.show ?? []).map(({ label, value }) => `\n${label}: ${value}`).join('');
+const shown = (c) => (c.sidecars ?? []).flatMap((f) => readJson(f)?.show ?? []).filter((s) => s.needs !== UNKNOWN)
+  .map(({ label, value, path: at }) => `\n${label}: ${at ? new URL(at, c.url) : value}`).join('');
 /** 말풍선은 상시 설계심과 같은 채널 사본에 적는다. 기록마다 app_id 가 붙고 감시 장치가 그것으로 intake/<앱>/ 에 나눈다. 사본이 없는 컴퓨터에서는 올리지 않는다. */
 function channelEnv() {
   if ((E.SIM_CHANNEL ?? '').trim().toLowerCase() === 'off' || !fs.existsSync(path.join(AO_CHANNEL, '.git'))) return { SIM_CHANNEL: 'off' };

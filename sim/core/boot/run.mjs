@@ -23,6 +23,7 @@
 //     http     [요청…]                     자료 넣기 · 확인 (./http-steps.mjs)
 //     곁들이: cwd · env(묶음 이름들 또는 { }) · by_hand(묶음 이름들 — SIM_BOOT_BY_HAND=1, 곧 사람이 켰을 때만 더한다. 기본은 안 더함) · once: true = 같은 커밋 · 같은 값이면 한 번만(굽기)
 //   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs)
+//             value 대신 path 를 적으면 연 문의 주소에 붙여 보인다 · needs 의 값을 못 얻었으면 그 줄은 안 나온다
 //             serve 의 capture 는 다 뜬 뒤 그 기록에서 읽고, 못 찾으면 멈추지 않고 '알 수 없음' 이 된다
 // 값 이름: HOME · app · by_hand(사람이 켰으면 true) · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
 
@@ -35,6 +36,8 @@ import { expand } from '../replay/adapter-manifest.mjs';
 import { ALWAYS_ON, listeners } from '../replay/ports.mjs';
 import { runRequests } from './http-steps.mjs';
 
+/** serve 의 기록에서 못 찾은 값 */
+export const UNKNOWN = '알 수 없음';
 class Stop extends Error { constructor(code, message) { super(message); this.code = code; } }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOME = os.homedir(), STATE = path.join(HOME, '.hub-runner/sim-boot'), BUILD = path.join(HOME, '.hub-runner/sim-build');
@@ -277,7 +280,7 @@ async function main(argv) {
       if (leaving) return;
     }
 
-    for (const s of recipe.steps) if (s.serve) for (const [k, re] of Object.entries(s.capture ?? {})) vars[k] = new RegExp(re, 'm').exec(fs.readFileSync(logOf(s.name), 'utf8'))?.[1] ?? '알 수 없음';
+    for (const s of recipe.steps) if (s.serve) for (const [k, re] of Object.entries(s.capture ?? {})) vars[k] = new RegExp(re, 'm').exec(fs.readFileSync(logOf(s.name), 'utf8'))?.[1] ?? UNKNOWN;
     if (recipe.sidecar) {
       const to = path.resolve(fill(recipe.sidecar.path, vars));
       if (path.dirname(to) !== STATE) throw new Stop(2, `시작 기록은 ${STATE} 바로 아래에만 적는다: ${to}`);

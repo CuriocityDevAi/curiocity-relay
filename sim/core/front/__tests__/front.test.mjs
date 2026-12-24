@@ -148,6 +148,19 @@ test('접두어가 맞는 길은 그 대상으로만 간다 · 본문과 쿠키�
   await get(`${front}/sideways`);
   assert.equal(mainSeen.at(-1).url, '/sideways');
 });
+test('따로 여는 화면(standalone): 접두어를 떼고 · 본문은 그대로 · 끝 / 를 붙여 주고 · 남의 사이트가 부르면 403', async () => {
+  const to = plan.routes[0].to, url = await open({ routes: [{ prefix: '/side', to, standalone: true }] }), n = () => sideSeen.length;
+  const page = await get(`${url}/side/`);
+  assert.equal(page.text, '<html><head><title>side</title></head><body>가나다</body></html>'); assert.equal(sideSeen.at(-1).url, '/');
+  assert.equal(page.headers.get('x-robots-tag'), 'noindex, nofollow');
+  await get(`${url}/side/send?a=1`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+  assert.deepEqual([sideSeen.at(-1).url, sideSeen.at(-1).body, sideSeen.at(-1).headers['content-type']], ['/send?a=1', '{}', 'application/json']);
+  const bare = await get(`${url}/side?a=1`);
+  assert.deepEqual([bare.status, bare.headers.get('location')], [302, '/side/?a=1']);
+  const asked = n(), from = (site, mode) => raw(`${url}/side/`, { 'sec-fetch-site': site, 'sec-fetch-mode': mode }).then((r) => r.status);
+  assert.deepEqual([await from('cross-site', 'cors'), await from('same-site', 'no-cors')], [403, 403]); assert.equal(n(), asked);
+  assert.deepEqual([await from('cross-site', 'navigate'), await from('same-origin', 'cors')], [200, 200]);
+});
 test('뒤 서버가 죽었거나 답 · 주소가 이상해도 앞단은 살아 있다', async () => {
   const dead = await open({ upstream: 'http://127.0.0.1:1' });
   for (const u of [`${dead}/one`, `${dead}//`, `${dead}/one`, `${front}/packed`]) {

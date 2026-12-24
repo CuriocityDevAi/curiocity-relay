@@ -1,5 +1,6 @@
 // sim/core/front/front.mjs — M3-1219-AF · 고칠 수 없는 앱 화면 앞에 서는 앞단. 무엇을 할지는 어댑터 manifest.json 의 front 칸이 정한다.
 //   ① 화면에 설계심 다리(/bridge.js)를 끼운다  ② 답에 머리줄을 더한다  ③ 본문에 박힌 주소를 바꾼다  ④ 접두어로 길을 다른 서버에 넘긴다
+//   ⑤ standalone 길 = 레인이 아니라 새 탭에서 따로 여는 화면. 접두어를 떼고 넘기고, 본문은 손대지 않고, 남의 사이트가 뒤에서 부르는 것은 막는다
 // 띄우기: node sim/core/front/front.mjs <어댑터 폴더> <포트>  → 'READY <포트>'
 // 설정 틀: specs/sim/manifest.schema.json 의 v3 front. 이 파일은 앱 이름 · 경로 · 포트를 모른다(A4).
 
@@ -86,6 +87,9 @@ export function localRedirect(location, target) {
 const readAll = async (stream) => { const parts = []; for await (const c of stream) parts.push(c); return Buffer.concat(parts); };
 const FAILED = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>화면을 가져오지 못했습니다</title></head><body><main><header><h1>화면을 가져오지 못했습니다</h1></header><section><p>이 화면의 서버가 답하지 않습니다. 시작 기록을 확인해 주세요.</p><p>설계심 시험용 화면입니다.</p></section></main></body></html>';
 
+/** 남의 사이트의 코드가 부른 것인가(주소를 눌러 여는 것은 아니다). 셸 프록시가 모든 답에 CORS 허락을 붙여서 여기서 막는다. */
+const fromOtherSite = (h) => ['cross-site', 'same-site'].includes(h['sec-fetch-site']) && h['sec-fetch-mode'] !== 'navigate';
+
 /** @param {ReturnType<typeof resolveFront>} o */
 export function createFront({ lanes, upstream, bridge, headers: added, rewrite, routes }) {
   for (const r of rewrite) if (r.to === PAGE_ORIGIN && !r.types.every((t) => JS_TYPES.includes(t))) throw new Error(`rewrite 의 page_origin 은 자바스크립트 답에만 쓸 수 있음 (${r.types.join(' · ')})`);
@@ -99,15 +103,15 @@ export function createFront({ lanes, upstream, bridge, headers: added, rewrite, 
     return (text) => { const out = rules.reduce(rewriteAddress, text); return withBridge ? addBridge(out, lane) : out; };
   };
 
-  const forward = (req, res, target, lane) => new Promise((resolve, reject) => {
+  const forward = (req, res, target, lane, own) => new Promise((resolve, reject) => {
     const { hostname, port } = new URL(target);
     const headers = { ...req.headers, 'accept-encoding': encodingsFor(req.headers) };
     // 설계심 프록시가 host 를 떼어 낸다. origin 과 host 가 같아야 요청을 받아 주는 서버가 있어 연 주소를 알려 준다.
     if (!headers['x-forwarded-host'] && URL.canParse(headers.origin ?? '')) headers['x-forwarded-host'] = new URL(headers.origin).host;
-    const ask = http.request({ hostname, port, method: req.method, path: req.url, headers }, (up) => {
+    const ask = http.request({ hostname, port, method: req.method, path: own ? req.url.slice(own.prefix.length) : req.url, headers }, (up) => {
       const out = { ...up.headers, ...extra };
       if (out.location) out.location = localRedirect(out.location, target);
-      const edit = editor(mime(up.headers), lane);
+      const edit = own ? null : editor(mime(up.headers), lane);
       up.on('error', reject);
       if (!edit) { res.writeHead(up.statusCode, out); up.on('end', resolve).pipe(res); return; }
       readAll(up).then(async (raw) => {
@@ -132,7 +136,11 @@ export function createFront({ lanes, upstream, bridge, headers: added, rewrite, 
       const { pathname } = new URL(`http://front${req.url}`), routeOf = (p) => longest(routes, p, (r) => r.prefix), route = routeOf(pathname);
       // 레인의 첫 화면 밖(로그인 · 다른 메뉴)을 새로 열어도 그 앱의 레인으로 본다 — 같은 길로 넘어가는 레인.
       lane = (longest(lanes, pathname, (l) => l.path) ?? (route && lanes.find((l) => routeOf(l.path) === route)) ?? lanes[0]).id;
-      await forward(req, res, route?.to ?? upstream, lane);
+      const own = route?.standalone ? route : null;
+      if (own && fromOtherSite(req.headers)) { res.writeHead(403, extra); res.end(); return; }
+      // 화면이 제 자료를 상대 주소로 부르므로 끝에 / 가 있어야 한다. 브라우저에 영구히 남지 않게 302.
+      if (own && pathname === own.prefix) { res.writeHead(302, { ...extra, location: `${own.prefix}/${new URL(`http://front${req.url}`).search}` }); res.end(); return; }
+      await forward(req, res, route?.to ?? upstream, lane, own);
     } catch (e) {
       if (res.destroyed) return;
       console.error(`[front] ${req.method} ${req.url.split('?')[0]} — ${e.message}`);

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { UNKNOWN } from '../run.mjs';
 import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
@@ -102,6 +103,14 @@ test('시작 기록의 show 는 켠 사람의 화면에 · 기록 파일에는 �
   const h = await place({ show: [{ label: '비밀번호', value: 'made-up-pw' }] });
   for (const what of ['on', 'on', 'status']) assert.match((await h.run('app-a', what)).out, /\n비밀번호: made-up-pw/, what);
   for (const f of ['current.json', 'app-a/up.log']) assert.ok(!fs.readFileSync(path.join(h.env.SIM_UP_HOME, f), 'utf8').includes('made-up-pw'), f);
+});
+
+test('show 의 path 는 연 문의 주소로 · needs 를 못 얻은 줄은 안 나온다 (M2-1219-DU)', { timeout: 60_000 }, async () => {
+  const h = await place({ show: [{ label: '가게', path: '/' }, { label: '폰', path: '/two/', needs: '8384' }, { label: '없는 폰', path: '/three/', needs: UNKNOWN }] });
+  for (const what of ['on', 'on', 'status']) {
+    const { out } = await h.run('app-a', what);
+    assert.ok(out.includes(`\n가게: http://127.0.0.1:${h.port}/\n폰: http://127.0.0.1:${h.port}/two/`), out); assert.doesNotMatch(out, /없는 폰/);
+  }
 });
 
 test('안 쓰면 저절로 꺼지고 까닭이 상태에 남는다', { timeout: 60_000 }, async () => {

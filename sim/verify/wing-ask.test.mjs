@@ -6,6 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { createFront, resolveFront } from '../core/front/front.mjs';
 import { checkRecipe, fill, madeUp, stepEnv } from '../core/boot/run.mjs';
 
 const APPS = path.resolve(import.meta.dirname, '../apps');
@@ -14,8 +15,8 @@ const recipe = readJson('wing/boot.json'), at = (name) => recipe.steps.findIndex
 const portsOf = (r) => Object.values(r.ports).map((p) => p.port ?? p);
 
 /** 띄울 때처럼 값을 채운다. */
-function filled(src, port) {
-  const vars = { HOME: '/h', app: 'wing', app_dir: '/a', run: '/r', src, 'port.ask': port, 'port.commerce': 1, 'port.wing': 2, 'port.front': 3, 'port.db': 4 };
+function filled(src, port, staff = 6) {
+  const vars = { HOME: '/h', app: 'wing', app_dir: '/a', run: '/r', src, 'port.ask': port, 'port.staff': staff, 'port.commerce': 1, 'port.wing': 2, 'port.front': 3, 'port.db': 4 };
   for (const n of recipe.secrets) vars[n] = madeUp();
   for (const [k, v] of Object.entries(recipe.vars)) vars[k] = fill(v, vars);
   return vars;
@@ -29,7 +30,7 @@ test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 �
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { by_hand: false, ask_ai: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, ask_ai: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
@@ -138,4 +139,34 @@ for (const [name, code] of [
   } finally { process.kill(-p.pid, 'SIGTERM'); fs.rmSync(src, { recursive: true, force: true }); }
   for (let i = 0; ; i++) { try { process.kill(-p.pid, 0); } catch { break; } assert.ok(i < 50, '무리가 남음'); await new Promise((r) => setTimeout(r, 100)); }
   assert.equal(await fetch(`http://127.0.0.1:${port}/`).then(() => 'up', () => 'down'), 'down');
+});
+
+// M2-1219-DU — 가짜 직원 폰: Wing 과 같은 문의 한 길로만 열리고, Wing 을 끄면 같이 닫힌다
+test('직원 폰의 포트 · 길 · 보이는 주소가 서로 맞는다 · 화면이 없는 커밋이면 그 줄만 빠진다', () => {
+  const manifest = readJson('wing/manifest.json'), own = manifest.backends.find((b) => b.name === manifest.front.backend);
+  const [wing, phone] = recipe.sidecar.data.show.filter((s) => s.path), route = manifest.front.routes.find((r) => r.standalone);
+  assert.equal(String(fill(recipe.env.ask, filled('/s', 5, recipe.ports.staff)).CAREAGENT_STAFF_PHONE_PORT), new URL(route.to).port);
+  assert.equal(new URL(route.to).hostname, '127.0.0.1');
+  assert.ok(own.proxy_prefixes.includes(route.prefix));
+  assert.deepEqual([wing.label, wing.path, wing.needs], ['Wing', '/', undefined]);
+  assert.deepEqual([phone.label, phone.path, phone.needs], ['가짜 직원 폰', `${route.prefix}/`, '${staff_phone}']);
+  const found = (log) => new RegExp(step('ask').capture.staff_phone, 'm').exec(log)?.[1];
+  assert.equal(found('x\nSTAFF_PHONE 8384\nWEB_CHAT 8391'), '8384'); assert.equal(found('WEB_CHAT 8391'), undefined);
+});
+
+test('직원 폰: 앞단의 길로 묻고 답한다 · 상담봇을 내리면 그 주소도 닫힌다', async () => {
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-staff-')), port = await freePort(), staff = await freePort(), vars = filled(src, port, staff);
+  fs.mkdirSync(path.join(src, 'apps/careagent-brain/src/web-chat'), { recursive: true }); fs.writeFileSync(path.join(src, 'apps/careagent-brain/src/web-chat/serve.ts'), '');
+  const bot = 'const h = require("http"), on = (p, f) => h.createServer(f).listen(p, "127.0.0.1"); on(process.env.CAREAGENT_WEB_CHAT_PORT, (q, r) => { r.statusCode = 404; r.end(); }); on(process.env.CAREAGENT_STAFF_PHONE_PORT, (q, r) => r.end(q.method + " " + q.url))';
+  const [sh, c, script, name0] = fill(step('ask').serve, vars);
+  const p = spawn(sh, [c, script, name0, 'node', '-e', bot], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, ...fill(recipe.env.ask, vars) } });
+  const plan = resolveFront(readJson('wing/manifest.json'), {}), front = createFront({ ...plan, routes: plan.routes.map((r) => (r.standalone ? { ...r, to: `http://127.0.0.1:${staff}` } : r)) });
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  const ask = (at, o) => fetch(`http://127.0.0.1:${front.address().port}/staff-phone${at}`, o).then(async (r) => [r.status, r.status === 200 ? await r.text() : '']);
+  try {
+    assert.ok(await answers(staff, 200));
+    assert.deepEqual(await ask(''), [200, 'GET /']); assert.deepEqual(await ask('/lines?phone=a'), [200, 'GET /lines?phone=a']); assert.deepEqual(await ask('/send', { method: 'POST', body: '{}' }), [200, 'POST /send']);
+    process.kill(-p.pid, 'SIGTERM');
+    assert.ok(await answers(staff, 0)); assert.equal((await ask('/'))[0], 502);
+  } finally { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } front.closeAllConnections(); front.close(); fs.rmSync(src, { recursive: true, force: true }); }
 });
