@@ -190,8 +190,16 @@ fs.mkdirSync(path.join(INBOX_DIR, 'observer'), { recursive: true });
 
 // ── 관찰 훅 (R-α4 가 규칙 실행 담당 · 여기선 jsonl 기록까지) ─────────────────
 const OBS_LOG = path.join(INBOX_DIR, 'observer', 'http-proxy.jsonl');
-function recordProxy(entry) {
-  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(entry) }); // 손님 번호는 로그에도 남기지 않는다
+// M2-1219-DR: 서버 선언의 no_body_log 에 적힌 주소("/" = 그 서버 전부)는 오간 글을 남기지 않고 크기만 적는다. 남길 칸을 고르는 쪽이라 칸이 새로 생겨도 새지 않는다.
+const NO_BODY = Object.fromEntries(ADAPTER.backends.map((b) => [b.name, [].concat(b.no_body_log ?? []).map((p) => p.replace(/\/$/, ''))]));
+const bytesOf = (v) => (v == null ? null : Buffer.byteLength(typeof v === 'string' || Buffer.isBuffer(v) ? v : JSON.stringify(v)));
+const sizesOnly = ({ method, path: p, status, requestMs, standin, error, query, reqBody, respBody }) => ({
+  method, path: p, status, requestMs, standin, error,
+  queryBytes: Object.keys(query ?? {}).length ? bytesOf(query) : null, reqBytes: bytesOf(reqBody), respBytes: bytesOf(respBody),
+});
+function recordProxy(backend, entry) {
+  const quiet = NO_BODY[backend].some((p) => entry.path === p || entry.path.startsWith(p + '/'));
+  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(quiet ? sizesOnly(entry) : entry) }); // 손님 번호는 로그에도 남기지 않는다
   try { fs.appendFileSync(OBS_LOG, line + '\n'); } catch { /* 기록 실패는 무시 */ }
 }
 
@@ -203,7 +211,7 @@ const STANDIN_DECL = CONFIG.standin && (process.env[CONFIG.standin.off_env] ?? '
 const proxyOf = (b, more = {}) => {
   const make = (headers) => createHttpProxy({
     forwardTo: `${b.host}:${b.port}`, adminTokenFile: b.tokenFile ?? '', ...more,
-    onRecord: (e) => recordProxy('reqBody' in e ? { ...e, reqBody: bodyForLog(e.reqBody, headers?.['content-type']) } : e),
+    onRecord: (e) => recordProxy(b.name, 'reqBody' in e ? { ...e, reqBody: bodyForLog(e.reqBody, headers?.['content-type']) } : e),
   });
   make(); // 주소가 잘못됐으면 켤 때 멈춘다
   return { forward: (r) => make(r.headers).forward(r) };
@@ -1490,7 +1498,7 @@ async function handleRequest(req, res) {
     const body = await readBody(req);
     const stood = standin && onPrimary(target) ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
     if (stood) {
-      recordProxy({ method, path: urlPath, query, status: stood.status, standin: true });
+      recordProxy(target.name, { method, path: urlPath, query, status: stood.status, standin: true });
       res.writeHead(stood.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(stood.json));
       return;
