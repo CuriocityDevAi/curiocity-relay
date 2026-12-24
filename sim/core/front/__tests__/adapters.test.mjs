@@ -100,7 +100,7 @@ for (const dir of apps) {
       assert.equal(text, r.to === 'page_origin' ? 'at((globalThis.location.origin+"/x"))' : `at("${r.to}/x")`);
     }
     assert.equal((await get(`${url}${first.path}/go`)).headers.get('location'), '/next');
-    for (const r of routes) { await get(`${url}${r.prefix}/deep?a=1`); assert.deepEqual(seen.at(-1), [r.prefix, `${r.prefix}/deep?a=1`]); }
+    for (const r of routes) { await get(`${url}${r.prefix}/deep?a=1`); assert.deepEqual(seen.at(-1), [r.prefix, `${r.standalone ? '' : r.prefix}/deep?a=1`]); }
     // 다른 백엔드의 길은 앞단을 안 거치고 바로 간다
     for (const b of others) for (const p of b.proxy_prefixes ?? []) { await get(`${url}${p}/x`); assert.deepEqual(seen.at(-1), [b.name, `${p}/x`]); }
   });

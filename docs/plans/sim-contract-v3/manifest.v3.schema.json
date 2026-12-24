@@ -723,6 +723,11 @@
               },
               "to": {
                 "$ref": "#/$defs/front_address"
+              },
+              "standalone": {
+                "type": "boolean",
+                "default": false,
+                "description": "레인이 아니라 새 탭에서 따로 여는 화면. 접두어를 떼고 넘기고, 다리 · 주소 바꾸기를 하지 않고, 남의 사이트가 뒤에서 부르는 것은 403."
               }
             }
           }

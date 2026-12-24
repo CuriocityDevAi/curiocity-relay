@@ -92,6 +92,12 @@ test('허브가 켜는 중인 것에 사람이 켜 달라고 하면 그만두게
   assert.deepEqual(r.calls().filter((c) => c.a[1] === 'on').map((c) => c.by), ['1', null]);
 });
 
+test('텔레그램 답에 여는 주소 줄은 나가고 로그인 값은 안 나간다 (M2-1219-DU)', () => {
+  const on = '떴음 · https://a.ts.net/\n걸린 시간 3분\nWing: https://a.ts.net/\n가짜 직원 폰: https://a.ts.net/staff-phone/', login = '관리 화면 로그인 값은 터미널에서만 보여요.';
+  assert.equal(appReply(`${on}\n상담창 AI: 가짜 (x)\n이메일: a@example.com\n비밀번호: PW`), `${on}\n${login}`);
+  assert.doesNotMatch(appReply(`${on}\n값: https://me:PW@a.ts.net/`), /PW/);
+});
+
 test('텔레그램 답에 "허브가 켬 · 가짜 AI" 한 줄 · 비밀번호는 그대로 뺀다', () => {
   assert.equal(appReply('앱 켜짐 · 3분째 · https://a.ts.net/\n마지막 사용 10:00\n허브가 켬 · 가짜 AI\n비밀번호: PW'), '앱 켜짐 · 3분째 · https://a.ts.net/\n마지막 사용 10:00\n허브가 켬 · 가짜 AI\n관리 화면 로그인 값은 터미널에서만 보여요.');
   assert.equal(appReply('떴음 · https://a.ts.net/\n걸린 시간 3분\n허브가 켬 · 가짜 AI'), '떴음 · https://a.ts.net/\n걸린 시간 3분\n허브가 켬 · 가짜 AI');
