@@ -32,7 +32,7 @@ else if (c) console.log('이미 켜져 있음 · 3분째 · ' + URL + '\\n지금
 else {
   console.log('켜는 중… (몇 분)'); while (fs.existsSync(path.join(d, 'hold'))) await wait(50);
   const p = spawn(process.execPath, [path.join(d, 'srv.mjs'), process.env.UP_PORT], { detached: true, stdio: 'ignore', env: { ...process.env, ALL: app === 'one-shop' ? 'pos,wing-shop,cd,wing-bank,wing-admin' : 'wing-shop' } }); p.unref();
-  await wait(400); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(now, JSON.stringify({ app, pid: p.pid, port: Number(process.env.UP_PORT) }));
+  await wait(400); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(now, JSON.stringify({ app, pid: p.pid, born: 'b', port: Number(process.env.UP_PORT), ...(process.env.SIM_UP_HUB ? { hub: true } : {}) }));
   console.log('떴음 · ' + URL + '\\n걸린 시간 3분 · 끄기: ds ' + app + ' off' + PW);
 }`;
 
@@ -45,12 +45,13 @@ async function rig(extra = {}) {
     SIM_AO_A_SP: String(ports[0]), SIM_AO_A_SIM: String(ports[1]), SIM_AO_B_SP: String(ports[2]), SIM_AO_B_SIM: String(ports[3]), SIM_AO_SLOT_CMD: at('slot.sh'), SIM_AO_RELAY_DIR: dir, SIM_AO_TAILSCALE: 'off',
     SIM_AO_RUNNER_STATE: at('none'), SIM_AO_MEM_FREE: '80', SIM_AO_HEALTH_TIMEOUT: '30', SIM_AO_STOP_WAIT: '5', SIM_AO_REMOTE_JSON: JSON.stringify({ relay: 'a'.repeat(40), storeport: 'b'.repeat(40), fork: 'c'.repeat(40) }),
     SIM_DS_NOTIFY: 'off', SIM_DS_BOOT_ID: 'boot-1', SIM_DS_ACCESS: at('access.json'), SIM_DS_FREE_MB: '9000', ...extra };
-  for (const k of ['SIM_LANES', 'SIM_DS_TG', 'SIM_BOOT_FREE_MB']) delete env[k];
+  for (const k of ['SIM_LANES', 'SIM_DS_TG', 'SIM_BOOT_FREE_MB', 'HUB_RUNNER_HUB', 'SIM_UP_HUB', 'CI']) delete env[k]; // 허브 안에서 돌려도 같은 결과
   const read = (...p) => { try { return fs.readFileSync(at(...p), 'utf8'); } catch { return ''; } };
-  const ds = (...a) => new Promise((r) => { const p = spawn('bash', [DS, ...a], { env }); let out = ''; p.stdout.on('data', (b) => { out += b; }); p.stderr.on('data', (b) => { out += b; }); p.on('close', (code) => r({ code, out })); });
+  const as = (mark, ...a) => new Promise((r) => { const p = spawn('bash', [DS, ...a], { env: { ...env, ...mark } }); let out = ''; p.stdout.on('data', (b) => { out += b; }); p.stderr.on('data', (b) => { out += b; }); p.on('close', (code) => r({ code, out })); });
+  const ds = (...a) => as({}, ...a);
   // 지금 켜져 있는 이름들 — ds status 의 이름 줄에서
   const on = async () => { const { out } = await ds('status'); return ['Anchor', 'Point', 'Wing'].filter((n) => new RegExp(`^${n} 켜짐 · https?://`, 'm').test(out)).join(' '); };
-  return { dir, at, env, ds, on, tg: (t, from = '111') => ds('tg', '--from', from, t), slots: () => read('slots').split('\n').slice(0, -1),
+  return { dir, at, env, ds, as, on, want: () => read('state', 'ds', 'want').trim(), tg: (t, from = '111') => ds('tg', '--from', from, t), slots: () => read('slots').split('\n').slice(0, -1),
     calls: () => read('calls').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), ons: () => read('calls').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((c) => c.a.endsWith(' on')),
     sent: () => read('state', 'ds', 'notify.log').split('\n---\n').filter(Boolean), waits: () => fs.existsSync(at('state/ds/app-units.wait')) || fs.existsSync(at('state/ds/app-wing.wait')),
     close: () => { fs.rmSync(at('hold'), { force: true }); spawnSync('bash', [DS, 'off'], { env }); spawnSync('bash', [CTRL, '--stop'], { env }); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } };
@@ -131,4 +132,51 @@ describe('텔레그램', { concurrency: 3 }, () => {
     assert.match((await r.tg('ds off')).out, /^꺼짐|^이미 꺼져/); assert.ok(await until(() => !r.waits()));
     assert.equal(await r.on(), ''); assert.deepEqual(r.sent(), []);
   }, { SIM_DS_APP_SOON: '2' }));
+});
+
+// R0-1219-FI: 허브 × 사람 × on/off. 거절 = 종료 5 · 한 줄 · 켜진 것과 그 프로세스가 그대로.
+describe('허브는 사람이 켠 것을 내리지 못한다', { concurrency: 3 }, () => {
+  const HUB = { HUB_RUNNER_HUB: 'm0' }, SSH = { SIM_UP_HUB: '1' }, tg = (t) => ['tg', '--from', '111', t], NO = /^✗ 사람이 켠 것이라 허브는 내리지 않아요[^\n]*\n$/;
+  const alive = (r) => r.slots().length + ' ' + r.calls().filter((c) => / (on|off)$/.test(c.a)).length;
+  const refused = async (r, mark, args, names) => { const was = alive(r), o = await r.as(mark, ...args); assert.equal(o.code, 5, `${args}: ${o.out}`); assert.match(o.out, NO); assert.equal(await r.on(), names, `${args}`); assert.equal(alive(r), was, `${args}: 내리거나 새로 띄우지 않았다`); };
+  it('사람의 Anchor · Point: 허브의 끄기 · 바꾸기는 거절, 켜기는 그대로 · 사람은 끈다', withRig(async (r) => {
+    await r.ds('point', 'on');
+    for (const a of [['on'], ['off'], ['anchor', 'off'], ['point', 'off'], tg('ds on'), tg('ds off'), tg('ds point off')]) await refused(r, HUB, a, 'Anchor Point');
+    await refused(r, SSH, ['off'], 'Anchor Point');
+    assert.equal((await r.as(HUB, 'anchor', 'on')).code, 0); assert.match(r.want(), / kyu$/, '허브가 또 켜도 사람 것으로 남는다');
+    await refused(r, HUB, ['off'], 'Anchor Point');
+    assert.equal((await r.ds('point', 'off')).code, 0); assert.equal(await r.on(), 'Anchor');
+    assert.equal((await r.ds('off')).code, 0); assert.equal(await r.on(), '');
+  }));
+  it('사람의 Wing · 전부: 허브의 끄기 · 바꾸기는 거절 · 사람은 끈다', withRig(async (r) => {
+    await r.ds('wing', 'on');
+    for (const a of [['on'], ['off'], ['wing', 'off'], tg('ds on'), tg('ds off')]) await refused(r, HUB, a, 'Wing');
+    assert.equal((await r.ds('on')).code, 0); assert.equal(await r.on(), 'Anchor Point Wing');
+    for (const a of [['off'], ['wing', 'off'], ['point', 'off'], ['anchor', 'off'], tg('ds wing off')]) await refused(r, HUB, a, 'Anchor Point Wing');
+    assert.equal((await r.as(HUB, 'on')).code, 0); assert.equal((await r.tg('ds off')).code, 0); assert.equal(await r.on(), '');
+  }));
+  it('허브가 켠 것: 허브도 사람도 바꾸고 끈다 · 사람이 또 켠 뒤에는 사람 것', withRig(async (r) => {
+    await r.as(HUB, 'anchor', 'on'); assert.match(r.want(), / hub$/);
+    assert.equal((await r.as(HUB, 'on')).code, 0); assert.equal(await r.on(), 'Anchor Point Wing');
+    assert.equal((await r.as(HUB, 'off')).code, 0); assert.equal(await r.on(), '');
+    await r.as(HUB, 'anchor', 'on'); assert.equal((await r.ds('off')).code, 0); assert.equal(await r.on(), '');
+    await r.as(HUB, 'anchor', 'on'); assert.match((await r.ds('anchor', 'on')).out, /^이미 켜져 있음/);
+    await refused(r, HUB, ['off'], 'Anchor');
+  }));
+  it('사람이 텔레그램으로 켜는 중(아직 기록 없음)에도 허브는 못 끈다 · 허브가 켜는 중이면 사람 것으로 바뀐다', withRig(async (r) => {
+    fs.writeFileSync(r.at('hold'), ''); await r.tg('ds on');
+    for (const a of [['off'], ['on'], ['wing', 'on'], tg('ds off')]) { const o = await r.as(HUB, ...a); assert.equal(o.code, 5, `${a}: ${o.out}`); assert.match(o.out, NO); }
+    fs.rmSync(r.at('hold')); assert.ok(await until(() => !r.waits())); assert.equal(await r.on(), 'Anchor Point Wing');
+    await r.ds('off'); await r.as(HUB, ...tg('ds anchor on'));
+    if (r.waits()) assert.doesNotMatch((await r.tg('ds anchor on')).out, /^이미 켜는 중/); else await r.ds('anchor', 'on');
+    assert.ok(await until(() => !r.waits())); assert.match(r.want(), /^on .* kyu$/);
+  }, { SIM_DS_APP_SOON: '1' }));
+  it('자동 끄기: 사람 것도 허브 것도 안 쓰면 꺼진다', withRig(async (r) => {
+    for (const mark of [{}, HUB]) {
+      await r.as(mark, 'anchor', 'on'); assert.equal(await r.on(), 'Anchor');
+      const [w, , since, boot, by] = r.want().split(' '); fs.writeFileSync(r.at('state/ds/want'), `${w} 1000 ${since} ${boot} ${by}\n`);
+      const o = spawnSync('bash', ['-c', `SIM_AO_SOURCE_ONLY=1 source "${CTRL}"; ds_idle_check`, CTRL], { env: { ...r.env, ...mark, SIM_DS_IDLE_SEC: '1', SIM_DS_WARN_SEC: '0' }, encoding: 'utf8' });
+      assert.equal(await r.on(), '', o.stdout + o.stderr); assert.match(r.want(), /^off .* idle$/);
+    }
+  }));
 });
