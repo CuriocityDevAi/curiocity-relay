@@ -29,7 +29,7 @@ else if (has('busy')) { console.log('✗ 지금 상시 설계심 (포트 1) 이 
 else if (has('up')) console.log('이미 켜져 있음 · 3분째 · ' + URL + '\\n지금부터 다시' + LOGIN);
 else {
   if (has('slow')) await wait(2500);
-  console.log('레시피 확인됨\\n켜는 중… (몇 분)'); fs.writeFileSync(f('booting'), '');
+  console.log('레시피 확인됨\\n켜는 중… (몇 분)'); fs.rmSync(f('stop'), { force: true }); fs.writeFileSync(f('booting'), '');
   while (!has('go') && !has('stop') && !has('fail')) await wait(50);
   fs.rmSync(f('booting'), { force: true });
   if (has('stop')) { console.log('✗ 못 켰음 · 끄라는 말을 받음\\n기록: /x'); process.exitCode = 1; }
@@ -86,7 +86,7 @@ test('허브가 켜는 중인 것에 사람이 켜 달라고 하면 그만두게
   assert.match((await r.tg('ds toy on')).out, /^이미 켜는 중/); // 허브끼리는 얹힌다
   delete r.env.HUB_RUNNER_HUB;
   const o = r.tg('ds toy on');
-  assert.ok(await until(() => r.calls().some((c) => c.a[1] === 'on' && !c.by))); fs.rmSync(path.join(r.dir, 'stop'), { force: true });
+  assert.ok(await until(() => r.calls().some((c) => c.a[1] === 'on' && !c.by)));
   r.set('go'); assert.match((await o).out, /^(켜는 중|떴음)/);
   assert.ok(await until(() => !r.waits().length));
   assert.deepEqual(r.calls().filter((c) => c.a[1] === 'on').map((c) => c.by), ['1', null]);
