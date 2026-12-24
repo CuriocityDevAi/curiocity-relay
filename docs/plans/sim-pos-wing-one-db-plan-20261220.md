@@ -16,7 +16,7 @@
 
 ### 두 설계심이 따로 띄우는 것
 
-| | POS 설계심 (`ds on`) | Wing 설계심 (`ds wing on`) |
+| | POS 설계심 (지금 이름 `ds point on` · 옛 `ds on`) | Wing 설계심 (`ds wing on`) |
 | --- | --- | --- |
 | 칸 | 2개: POS · 손님 화면 | 3개: 손님 주문 화면 · 가짜 은행 · 매장 관리 화면 |
 | 서버 | commerce-core 를 개발 방식(`medusa develop`)으로 | commerce-core 를 구워서(`medusa build` → `start`) + Wing + 앞단 + 가짜 은행 |
@@ -150,7 +150,7 @@ POS 설계심은 이번에 켜지 않았다(Kyu 의 Wing 설계심이 켜져 있
 | `ds all on` | 다 켠다 | 상담봇까지 켜는 것으로 들린다 |
 | `ds shop on` | 가게 | Wing 의 손님 화면만으로 헷갈린다 |
 
-- `ds on` 은 **남긴다.** 승인된 길과 시험이 POS 설계심에 묶여 있다(7절).
+- (2026-12-24 M2-1219-DE: `ds on` = 전부로 바뀜 · 여기 적힌 옛 `ds on` 은 `ds point on`) `ds on` 은 **남긴다.** 승인된 길과 시험이 POS 설계심에 묶여 있다(7절).
 - `ds wing on` 은 일감 6(걷기 시험)이 초록이 될 때까지 남기고, 그 뒤 없앨지 정한다. 권고는 없애기다. 볼 것이 모두 `ds store on` 에 있다.
 
 ### 배치 (일감 3a · 3b)
