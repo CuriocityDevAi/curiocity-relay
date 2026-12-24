@@ -1,0 +1,9 @@
+{
+  "$comment": "남의 AI 열쇠 파일을 같이 쓰는 앱. 이 하나뿐이다(M0-1219-DL · Kyu 12-24). 읽는 곳 = sim/core/boot/__tests__/app-key.test.mjs · 내용은 sim/verify/wing-ask.test.mjs 가 못 박는다. made_up = 이름이 _KEY 로 끝나지만 지어낸 값만 드는 칸.",
+  "apps": {
+    "wing": {
+      "owner": "careagent-admin", "step": "ask", "group": "ask", "name": "CAREAGENT_AI_KEY_FILE",
+      "made_up": ["XENDIT_API_KEY", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY", "ASK_KEY", "CAREAGENT_PRODUCT_KEY"]
+    }
+  }
+}

@@ -21,6 +21,9 @@ function filled(src, port) {
   return vars;
 }
 
+const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const answers = async (port, want, ms = 15_000) => { for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) { const got = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0); if (got === want) return true; } return false; };
+
 test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 기록 · 굽는 단계에도 들어가지 않는다', () => {
   assert.deepEqual(checkRecipe(recipe), []);
   const vars = filled('/s', 5), secret = vars.ask_secret;
@@ -44,6 +47,27 @@ test('상담봇이 Wing 보다 먼저 뜨고, 넷이 서로 맞는다 · 화면�
   const manifest = readJson('wing/manifest.json');
   assert.ok(manifest.backends.find((b) => b.name === manifest.front.backend).proxy_prefixes.includes('/api/ask'));
 });
+
+// M0-1219-DL
+test('남의 AI 열쇠 자리를 쓰는 허락은 Wing 상담봇 하나뿐이다', () => {
+  const { apps } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'shared-keys.json'), 'utf8'));
+  assert.deepEqual(Object.entries(apps).map(([app, { made_up: _, ...grant }]) => [app, grant]), [['wing', { owner: 'careagent-admin', step: 'ask', group: 'ask', name: 'CAREAGENT_AI_KEY_FILE' }]]);
+  assert.ok(!Object.values(apps).some((a) => a.made_up.some((k) => /AI_KEY|ANTHROPIC/.test(k))), 'AI 열쇠는 지어낸 값 칸이 될 수 없다');
+});
+
+for (const [name, mode, want] of [['열쇠 파일이 없음', null, 200], ['열쇠 파일의 권한이 644', 0o644, 404], ['가짜 열쇠 파일이 600', 0o600, 200]])
+  test(`${name} → ${want === 200 ? '상담봇이 뜬다' : '상담봇은 멈추고 빈 자리가 답해 Wing 은 묻기 칸 없이 뜬다'}`, async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-key-')), port = await freePort(), vars = { ...filled(home, port), HOME: home };
+    const env = fill(recipe.env.ask, vars), file = env.CAREAGENT_AI_KEY_FILE;
+    assert.ok(file.startsWith(home));
+    fs.mkdirSync(path.join(home, 'apps/careagent-brain/src/web-chat'), { recursive: true }); fs.writeFileSync(path.join(home, 'apps/careagent-brain/src/web-chat/serve.ts'), '');
+    if (mode) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, 'made-up'); fs.chmodSync(file, mode); }
+    // 상담봇 대신: 받은 자리의 권한만 보고, 600 이 아니면 진짜처럼 멈춘다
+    const bot = 'const s = require("fs").statSync(process.env.CAREAGENT_AI_KEY_FILE, { throwIfNoEntry: false }); if (s && (s.mode & 0o777) !== 0o600) process.exit(1); require("http").createServer((q, r) => r.end()).listen(process.env.CAREAGENT_WEB_CHAT_PORT, "127.0.0.1")';
+    const [sh, c, script, name0] = fill(step('ask').serve, vars);
+    const p = spawn(sh, [c, script, name0, 'node', '-e', bot], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, ...env } });
+    try { assert.ok(await answers(port, want)); assert.equal(p.exitCode, null); } finally { process.kill(-p.pid, 'SIGTERM'); fs.rmSync(home, { recursive: true, force: true }); }
+  });
 
 test('상담봇 관리자 앱(ds care)과 포트가 겹치지 않는다', () => {
   const care = [...portsOf(readJson('careagent-admin/boot.json')), ...readJson('careagent-admin/manifest.json').backends.map((b) => b.port_default)];
@@ -77,9 +101,6 @@ test('크기 값 넣기가 실패해도 단계는 0 으로 끝나고 알림 한 
     assert.equal(good.status, 0); assert.equal(good.stdout, 'called\n');
   } finally { fs.rmSync(bin, { recursive: true, force: true }); }
 });
-
-const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
-const answers = async (port, want, ms = 15_000) => { for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 150))) { const got = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0); if (got === want) return true; } return false; };
 
 for (const [name, code] of [
   ['상담봇 파일이 없는 커밋', null],
