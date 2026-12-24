@@ -197,9 +197,9 @@ const sizesOnly = ({ method, path: p, status, requestMs, standin, error, query, 
   method, path: p, status, requestMs, standin, error,
   queryBytes: Object.keys(query ?? {}).length ? bytesOf(query) : null, reqBytes: bytesOf(reqBody), respBytes: bytesOf(respBody),
 });
-function recordProxy(backend, entry) {
+function recordProxy(backend, entry, contentType) {
   const quiet = NO_BODY[backend].some((p) => entry.path === p || entry.path.startsWith(p + '/'));
-  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(quiet ? sizesOnly(entry) : entry) }); // 손님 번호는 로그에도 남기지 않는다
+  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(quiet ? sizesOnly(entry) : 'reqBody' in entry ? { ...entry, reqBody: bodyForLog(entry.reqBody, contentType) } : entry) }); // 손님 번호는 로그에도 남기지 않는다
   try { fs.appendFileSync(OBS_LOG, line + '\n'); } catch { /* 기록 실패는 무시 */ }
 }
 
@@ -211,7 +211,7 @@ const STANDIN_DECL = CONFIG.standin && (process.env[CONFIG.standin.off_env] ?? '
 const proxyOf = (b, more = {}) => {
   const make = (headers) => createHttpProxy({
     forwardTo: `${b.host}:${b.port}`, adminTokenFile: b.tokenFile ?? '', ...more,
-    onRecord: (e) => recordProxy(b.name, 'reqBody' in e ? { ...e, reqBody: bodyForLog(e.reqBody, headers?.['content-type']) } : e),
+    onRecord: (e) => recordProxy(b.name, e, headers?.['content-type']),
   });
   make(); // 주소가 잘못됐으면 켤 때 멈춘다
   return { forward: (r) => make(r.headers).forward(r) };

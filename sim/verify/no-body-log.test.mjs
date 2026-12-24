@@ -34,7 +34,7 @@ const doorPort = await listen(door);
 closers.push(() => { door.closeAllConnections(); door.close(); });
 
 /** 앱 하나를 띄우고 주소마다 글을 보낸 뒤, 기록 줄과 남은 파일 전부를 돌려준다. */
-async function run(name, appDir, env, paths) {
+async function run(name, appDir, env, paths, sent = { type: 'application/json', body: JSON.stringify({ text: WORD }) }) {
   const home = path.join(tmp, name), inbox = path.join(home, 'inbox'), out = path.join(home, 'out'), port = await freePort();
   fs.mkdirSync(path.join(out, 'shell'), { recursive: true });
   fs.writeFileSync(path.join(out, 'shell/index.html'), '<html><head></head><body></body></html>');
@@ -47,7 +47,7 @@ async function run(name, appDir, env, paths) {
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) { try { await fetch(url); break; } catch (e) { if (i > 80) throw new Error(`안 뜸: ${log}`, { cause: e }); await new Promise((r) => setTimeout(r, 100)); } }
   const before = got;
-  await Promise.all(paths.map((p) => fetch(`${url}${p}?q=${WORD}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: WORD }) }).then((r) => r.text())));
+  await Promise.all(paths.map((p) => fetch(`${url}${p}?q=${WORD}`, { method: 'POST', headers: { 'content-type': sent.type }, body: sent.body }).then((r) => r.text())));
   assert.equal(got - before, paths.length, '서버가 글을 그대로 받는다');
   const file = path.join(inbox, 'observer/http-proxy.jsonl');
   const read = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => paths.includes(r.path)) : []);
@@ -73,6 +73,9 @@ test('Wing: 상담 주소와 아직 없는 주소의 글은 0줄 · 상품 서�
   assert.deepEqual([r.status, r.queryBytes, r.reqBytes, r.respBytes], [200, JSON.stringify({ q: WORD }).length, JSON.stringify({ text: WORD }).length, JSON.stringify({ answer: WORD }).length]);
   assert.equal(quiet.rows['/api/ask/fail'].status, 500);
   assert.match(quiet.rows['/api/ask/cut'].error, /upstream/);
+  const plain = `${WORD} 0812-0000-0000 ✓`; // 글 그대로 보내도 · 가려질 번호가 있어도 보낸 크기 그대로
+  const text = await run('wing-text', app('wing'), env, ['/api/ask'], { type: 'text/plain', body: plain });
+  assert.equal(text.leaks, 0); assert.equal(text.rows['/api/ask'].reqBytes, Buffer.byteLength(plain));
   const shop = await run('wing-shop', app('wing'), env, ['/store/ok']);
   const { query, reqBody, respBody } = shop.rows['/store/ok'];
   assert.deepEqual({ query, reqBody, respBody }, { query: { q: WORD }, reqBody: { text: WORD }, respBody: { answer: WORD } });
