@@ -1562,3 +1562,124 @@ test('S-2: AC §2-② — collectCompletedJobs budget 조기 반환 → cursor �
     // Also acceptable: fork cursor not written at all.
   }
 });
+
+// ---- T-* (M1-1223-A): 커서보다 먼저 만들어진 run 의 재실행 ----
+
+// created=>= 을 GitHub 처럼 거르는 가짜 API. runs 는 호출 때마다 다시 읽는다.
+function makeRerunExec(getRuns, getJobs, calls = []) {
+  return async (endpoint) => {
+    calls.push(endpoint);
+    const jobsOf = endpoint.match(/actions\/runs\/(\d+)\/jobs/);
+    if (jobsOf) {
+      const jobs = getJobs(Number(jobsOf[1]));
+      if (endpoint.includes('filter=all')) return { jobs };
+      const latest = Math.max(...jobs.map((j) => j.run_attempt));
+      return { jobs: jobs.filter((j) => j.run_attempt === latest) };
+    }
+    if (endpoint.includes('status=completed')) {
+      const since = new Date(decodeURIComponent(endpoint.match(/created=>=([^&]+)/)[1]));
+      return { workflow_runs: getRuns().filter((r) => new Date(r.created_at) >= since) };
+    }
+    if (endpoint.includes('actions/runners')) return { runners: [] };
+    return { workflow_runs: [] };
+  };
+}
+
+function rerunRun(id, attempt, createdAt, startedAt, updatedAt) {
+  return {
+    id, name: 'CI', status: 'completed', run_attempt: attempt,
+    created_at: createdAt, run_started_at: startedAt, updated_at: updatedAt,
+    repository: { full_name: MAIN_REPO },
+  };
+}
+
+function rerunJob(id, attempt, startedAt, completedAt, conclusion = 'failure', name = 'heavy') {
+  return {
+    id, run_attempt: attempt, name, status: 'completed', labels: ['curiocity-mac'],
+    created_at: startedAt, started_at: startedAt, completed_at: completedAt, conclusion,
+  };
+}
+
+const rerunKey = `rerun:${MAIN_REPO}`;
+
+test('T-1: 커서가 지나간 옛 run 의 재실행도 기록 · created 커서는 뒤로 가지 않음 · 목록 호출 수 그대로', async () => {
+  _resetCiHealthCache();
+  const root = mkdtempSync(join(tmpdir(), 'ci-t1-'));
+  const oldCreated = minsAgo(300);
+  const cursor = minsAgo(30);
+  setHistoryCursor(root, MAIN_REPO, cursor);
+  setHistoryCursor(root, rerunKey, minsAgo(10));
+  const runs = [rerunRun(1, 2, oldCreated, minsAgo(9), minsAgo(2))];
+  const jobs = [
+    rerunJob(11, 1, minsAgo(299), minsAgo(290)),
+    rerunJob(12, 2, minsAgo(9), minsAgo(2)),
+  ];
+  const calls = [];
+  const execFn = makeRerunExec(() => runs, () => jobs, calls);
+  const r = await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] });
+  assert.equal(r.jsonl_added, 2, '두 시도의 heavy 가 각각 한 건');
+  assert.equal(calls.filter((e) => e.includes('status=completed')).length, 1);
+  assert.equal(r.api_calls, 5, '상태 3 + 목록 1 + 재실행 jobs 1');
+  assert.equal(getHistorySince(root, MAIN_REPO).toISOString(), cursor);
+
+  // 러너가 재시작해 메모리 캐시가 비어도 job id 로 중복 기록하지 않는다.
+  _resetCiHealthCache();
+  assert.equal((await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] })).jsonl_added, 0);
+});
+
+test('T-2: 재실행 커서보다 먼저 끝난 재실행과 커서 이전의 1차 run 은 다시 보지 않음 (과거 채우기 없음)', async () => {
+  _resetCiHealthCache();
+  const root = mkdtempSync(join(tmpdir(), 'ci-t2-'));
+  setHistoryCursor(root, MAIN_REPO, minsAgo(30));
+  setHistoryCursor(root, rerunKey, minsAgo(60));
+  const runs = [
+    rerunRun(1, 2, minsAgo(500), minsAgo(200), minsAgo(190)),
+    rerunRun(2, 1, minsAgo(100), minsAgo(100), minsAgo(5)),
+  ];
+  const calls = [];
+  const execFn = makeRerunExec(() => runs, () => [], calls);
+  const r = await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] });
+  assert.equal(r.jsonl_added, 0);
+  assert.equal(calls.filter((e) => e.includes('/jobs')).length, 0);
+});
+
+test('T-3: 재실행도 틱당 10개 상한을 함께 씀 · 밀린 것은 다음 틱에 기록', async () => {
+  _resetCiHealthCache();
+  const root = mkdtempSync(join(tmpdir(), 'ci-t3-'));
+  setHistoryCursor(root, MAIN_REPO, minsAgo(30));
+  const rerunSince = minsAgo(20);
+  setHistoryCursor(root, rerunKey, rerunSince);
+  const runs = [];
+  for (let i = 1; i <= 8; i++) runs.push(rerunRun(i, 1, minsAgo(25), minsAgo(25), minsAgo(20)));
+  for (let i = 11; i <= 15; i++) runs.push(rerunRun(i, 2, minsAgo(400), minsAgo(9), minsAgo(2)));
+  const jobsFor = (id) => [rerunJob(id * 10, id > 10 ? 2 : 1, minsAgo(9), minsAgo(2))];
+  const calls = [];
+  const execFn = makeRerunExec(() => runs, jobsFor, calls);
+  const r1 = await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] });
+  assert.equal(calls.filter((e) => e.includes('/jobs')).length, 10);
+  assert.equal(r1.jsonl_added, 10);
+  assert.equal(r1.partial, true);
+  assert.equal(getHistorySince(root, rerunKey).toISOString(), rerunSince, '밀린 재실행이 있으면 재실행 커서 유지');
+  const r2 = await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] });
+  assert.equal(r2.jsonl_added, 3);
+  assert.ok(getHistorySince(root, rerunKey) > new Date(rerunSince));
+});
+
+test('T-4: 재실행 jobs 조회 실패 → 재실행 커서 유지 · 다음 틱에 기록', async () => {
+  _resetCiHealthCache();
+  const root = mkdtempSync(join(tmpdir(), 'ci-t4-'));
+  setHistoryCursor(root, MAIN_REPO, minsAgo(30));
+  const rerunSince = minsAgo(20);
+  setHistoryCursor(root, rerunKey, rerunSince);
+  let fail = true;
+  const execFn = makeRerunExec(
+    () => [rerunRun(1, 2, minsAgo(400), minsAgo(9), minsAgo(2))],
+    () => { if (fail) throw new Error('HTTP 500'); return [rerunJob(12, 2, minsAgo(9), minsAgo(2))]; },
+  );
+  const r1 = await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] });
+  assert.equal(r1.jsonl_added, 0);
+  assert.equal(r1.partial, true);
+  assert.equal(getHistorySince(root, rerunKey).toISOString(), rerunSince);
+  fail = false;
+  assert.equal((await fetchCiHealth({ execFn, repoRoot: root, repos: [MAIN_REPO] })).jsonl_added, 1);
+});

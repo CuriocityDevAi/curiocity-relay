@@ -517,6 +517,54 @@ test('J-2: completed run id 메모리 캐시 — 같은 run 두 번째 조회는
     `두 번째 호출은 같은 completed run 재조회 안 함 (jobs 호출 추가 0)`);
 });
 
+// M1-1223-A: 같은 run 을 "다시 실행" 하면 run id · created_at 은 그대로고 run_attempt 만 오른다.
+test('J-2b: 같은 run 의 재실행(run_attempt 2)은 다시 조회해 새 job 만 기록 · 세 번째 조회는 jobs 호출 0', async () => {
+  _resetCiHealthCache();
+  const tmpRoot = mkdtempSync(join(tmpdir(), 'ci-rerun-'));
+  const createdAt = minsAgo(30);
+  const job = (id, attempt, name, startedAt, completedAt, conclusion) => ({
+    id, run_attempt: attempt, name, status: 'completed', labels: ['curiocity-mac'],
+    created_at: startedAt, started_at: startedAt, completed_at: completedAt, conclusion,
+  });
+  const lintDone = minsAgo(28);
+  const first = [
+    job(9101, 1, 'lint', createdAt, lintDone, 'success'),
+    job(9102, 1, 'heavy', createdAt, minsAgo(20), 'failure'),
+  ];
+  // GitHub 는 다시 돌지 않은 잡(lint)도 새 id 로 복사해 준다 — 시각은 1차 그대로.
+  const second = [
+    job(9201, 2, 'lint', createdAt, lintDone, 'success'),
+    job(9202, 2, 'heavy', minsAgo(10), minsAgo(2), 'success'),
+  ];
+  let attempt = 1;
+  let jobsCalls = 0;
+  const execFn = async (endpoint) => {
+    if (endpoint.includes('/jobs')) {
+      jobsCalls++;
+      if (attempt === 1) return { jobs: first };
+      return { jobs: endpoint.includes('filter=all') ? [...first, ...second] : second };
+    }
+    if (endpoint.includes('status=completed')) {
+      return { workflow_runs: [{
+        id: 8101, name: 'CI', status: 'completed', run_attempt: attempt,
+        created_at: createdAt,
+        run_started_at: attempt === 1 ? createdAt : minsAgo(10),
+        updated_at: attempt === 1 ? minsAgo(20) : minsAgo(2),
+        repository: { full_name: MAIN_REPO },
+      }] };
+    }
+    if (endpoint.includes('actions/runners')) return { runners: [] };
+    return { workflow_runs: [] };
+  };
+  const opts = { execFn, repoRoot: tmpRoot, repos: [MAIN_REPO] };
+  assert.equal((await fetchCiHealth(opts)).jsonl_added, 2, '1차 = 잡 2개');
+  attempt = 2;
+  assert.equal((await fetchCiHealth(opts)).jsonl_added, 1, '2차 = 실제로 다시 돈 heavy 1개만');
+  const callsAfterRerun = jobsCalls;
+  assert.equal((await fetchCiHealth(opts)).jsonl_added, 0);
+  assert.equal(jobsCalls, callsAfterRerun, '이미 적은 시도는 jobs 를 다시 부르지 않음');
+});
+
 test('J-3: 겹침 0 — deadline 후에도 inFlight 유지 → 다음 start 는 in-flight skip', async () => {
   const state = createCiBackground();
   let active = 0, maxActive = 0;
