@@ -1,0 +1,13 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+CI='🔴 **Kyu 11-19 "CI 건강 … 오케가 상시 감시·조치"** · 12-25 00:29 "아침까지" · '
+LT='- 🔴 허브 맥 메모리 · 디스크가 빠듯하다. `VITEST_MAX_FORKS=2 VITEST_MIN_FORKS=1` · 남의 프로세스와 남은 임시 Postgres 는 끄지 않는다 · `--no-verify` 금지.\n'
+mk('M1-1219-DO','storeport','CI',CI+'#769 리뷰 CHANGES(M0-1219-DT · blocker 1)','없음 — 시험 파일 둘','PR #769 와 그 리뷰(고칠 네 줄이 적혀 있음) · m0/M0-1219-DT-report.md',
+'#769 고침 네 줄','시험 DB 를 치우는 지킴이가 폴더 값을 확인하지 않는다. 값이 비거나 이상하면 아무것도 지우지 않게 한다. 이것이 머지되어야 끝난 일 넷이 올라간다.',
+'1. PR #769 가지(`R0-1219-FF`)에 이어서 커밋. 리뷰의 네 줄을 읽고 맞는지 확인한 뒤 넣는다.\n2. 지우는 대상은 임시 폴더 바로 아래의, 자기가 만든 이름 꼴인 절대 경로만. 비어 있음 · 상대 경로 · `/` · 홈 · 임시 폴더 자체 · `..` 가 든 값은 지우지 않고 까닭을 적고 끝난다.\n3. 시험: 위 값들로 지우기가 0번(진짜 지우기 대신 적기만 하는 것으로. `/` 에서 돌리지 않는다).\n'+LT+'- 15분에 push. 새 PR 을 열지 않는다.','- PR 본문에 고친 줄.','`apps/careagent-brain/tests/db-guard.mjs` · `tests/serve-admin.test.ts` · 그 시험','M1-1219-DO · storeport #769 · 지킴이 폴더 확인',['이상한 값으로 지우기가 일어나는지','정상 폴더는 전과 같이 치우는지'])
+mk('M2-1219-DU','curiocity-relay','설계심','🔴 **Kyu 12-24 23:02 JST "그 직원의 핸드폰으로 메세지가 가야지 … 그것을 wing 의 상담봇이 다시 전달해주는 방식"** → 진짜 번호가 없어도 눌러 볼 수 있게','R0-1219-FG(relay #418 · `scripts/ds.sh` · `scripts/sim-up.mjs`)의 줄을 피한다. 같은 줄이 꼭 필요하면 #418 가지 위에 쌓는다','r0/R0-1219-FD-report.md("여는 주소와 막는 법") · m2/M2-1219-DT-report.md · `sim/apps/wing/boot.json` · storeport #770',
+'`ds wing on` 이면 가짜 직원 폰도 같이','Kyu 가 폰에서 Wing 에 물어보고, 다른 탭의 "가짜 직원 폰"에서 답하면 Wing 에 가게 말풍선이 뜨는 전체를 직접 해 볼 수 있게 한다.',
+'1. Wing 레시피에 빈 포트 하나와 `CAREAGENT_STAFF_PHONE_PORT`. storeport main 에 아직 그 화면이 없어도(#770 은 #769 뒤에 머지) Wing 은 전과 같이 떠야 한다.\n2. 폰에서 여는 길: 지금 Wing 이 쓰는 Tailscale 길과 같은 방식으로만. 인터넷에 여는 `funnel` 금지. Wing 을 끄면 같이 닫힌다.\n3. 켜졌다는 답에 두 주소를 쉬운 말로: "Wing" · "가짜 직원 폰". 화면이 없으면 둘째 줄은 안 나온다.\n4. 자동 시험: 가짜 서버로 포트 · 주소 · 끄기. storeport #770 가지를 source 로 바꿔 자기 포트에서 한 번 끝까지(물음 → 답 → 말풍선).\n- 🔴 Air 의 상시 설계심을 켜고 끄지 않는다 · Tailscale 설정을 실제로 바꾸지 않는다(가짜로 시험) · 진짜 AI 0 · 진짜 WhatsApp 0 · 번호 0.\n'+LT+'- 10분에 첫 push · 40분에 PR.','- PR 본문 = 켰을 때 답 글 전후 · 막는 법.','`sim/apps/wing/boot.json` · 켜짐 답 글 · Tailscale 길을 여닫는 곳 · 그 시험','M2-1219-DU · curiocity-relay #<번호> · 가짜 직원 폰 같이 켜기',['#770 이 머지되기 전 Wing 이 안 뜸','끈 뒤에도 직원 폰 주소가 열려 있음','인터넷에 열림'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'#768 지식이 남는 길 계획 머지 · relay #417 상담 글 기록 안 함 머지 · #770 APPROVE(#769 뒤에 머지) · #769 CHANGES → M1-1219-DO 가 네 줄 고침 · 가짜 직원 폰을 ds wing on 에 잇기 M2-1219-DU','오늘 작업 계속 진행해줘. 아침까지.')
+hand([(r'^- M0: .*$','- M0: #769 재리뷰 대기 · DR 은 push 대기(c99f0bc8)'),(r'^- M1: .*$','- M1: **DO(#769 고침)** · DL cda65a94 · DM 192cead0 은 push 대기'),(r'^- M2: .*$','- M2: **DU(가짜 직원 폰을 ds wing on 에)** · DP 는 push 대기(36f33ac9)'),(r'M1-1219-DO · M2-1219-DU','M1-1219-DP · M2-1219-DV')])
