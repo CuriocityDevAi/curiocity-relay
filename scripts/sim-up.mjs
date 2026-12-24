@@ -31,7 +31,7 @@ const UP = E.SIM_UP_HOME ?? path.join(HOME, '.hub-runner/sim-up');
 const APPS = E.SIM_UP_APPS ?? path.join(ROOT, 'sim/apps');
 const AO_STATE = E.SIM_AO_STATE ?? path.join(HOME, '.hub-runner/sim-always-on');
 const AO_CHANNEL = path.join(E.SIM_AO_HOME ?? path.join(HOME, 'curiocity-live/sim-always-on'), 'channel');
-const NOW = path.join(UP, 'current.json'), TOUCHED = path.join(UP, 'touched');
+const NOW = path.join(UP, 'current.json'), TOUCHED = path.join(UP, 'touched'), CLAIM = path.join(UP, 'by-hand');
 const IDLE = Number(E.SIM_UP_IDLE_SEC ?? 3600), TICK = Number(E.SIM_UP_TICK_SEC ?? 30), WAIT = Number(E.SIM_UP_WAIT ?? 570), BAKE_MAX = Number(E.SIM_UP_BAKE_SEC ?? 1800);
 const BAKED = path.join(UP, '.baked');
 const OWN_PORT = 8390; // 문을 따로 열 때 그 문이 볼 자리 (상시 자리 8093~8098 밖)
@@ -225,6 +225,9 @@ const lastUse = (c) => Math.max(c.since, c.up_at ?? 0, c.last_use ?? 0, touched(
 export const byHand = (env) => !env.SIM_UP_PORT && !env.CI && !byHub(env);
 /** 허브가 부른 것인가. SIM_UP_HUB = ds.sh · ssh 를 건너며 허브 표시를 지울 때 대신 남기는 값. */
 export const byHub = (env) => Boolean(env.HUB_RUNNER_HUB || env.SIM_UP_HUB);
+/** 허브가 켰고 그 뒤로 사람이 켠 적 없는 벌인가 — 허브는 이것만 내린다. 사람이 허브 것 위에 켜면 CLAIM 에 그 벌을 적는다(ds.sh 의 person_on 도 읽는다). */
+const claimOf = (c) => `${c.pid} ${c.born}`;
+const hubOwned = (c) => { if (!c.hub) return false; try { return fs.readFileSync(CLAIM, 'utf8') !== claimOf(c); } catch { return true; } };
 /** 사람이 켤 때만 주는 값이 있는 앱인가 — 있으면 허브가 켠 벌은 가짜 AI 로 돈다. */
 const hasPaid = (app) => app.steps.some((s) => s.recipe && readJson(path.join(app.dir, s.recipe))?.steps?.some((x) => x.by_hand?.length));
 const hubLine = (c) => (c.hub ? `\n허브가 켬${c.hub_fake ? ' · 가짜 AI' : ''}` : '');
@@ -359,6 +362,7 @@ async function on(id, number) {
     console.log('허브가 켜 둔 것(가짜 AI)을 내리고 다시 켜요 · 말풍선은 그대로, 시험 주문은 처음부터예요.');
     await off(id); c = await current();
   }
+  if (c?.hub && !byHub(E)) fs.writeFileSync(CLAIM, claimOf(c)); // 여기부터 사람 것
   if (c?.state === 'up') {
     fs.writeFileSync(TOUCHED, '');
     console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${c.url}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.${hubLine(c)}${shown(c)}`);
@@ -387,6 +391,10 @@ async function on(id, number) {
   while (sec() - t0 < WAIT) {
     await sleep(500);
     c = readJson(NOW);
+    if (child && c?.app === id && c.hub && !byHub(E)) { // 허브와 겹쳐 졌다 — 내 것이 물러난 뒤 허브 것 위에 켜는 길로 다시 (R0-1219-FI)
+      if (child.exitCode === null && child.signalCode === null) continue;
+      return on(id, number);
+    }
     if (c?.app === id && c.baking) { const now = `${c.baking.lane} ${Math.floor((sec() - c.baking.since) / 60)}`; if (now !== told) console.log(bakingLine(c)); told = now; }
     if (c?.app === id && c.state === 'up') {
       console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${hubLine(c)}${shown(c)}`);
@@ -401,6 +409,7 @@ async function off(id) {
   known(id); // 켠 뒤에 설정이 틀려져도 끌 수는 있어야 한다
   const c = await current();
   if (c?.app !== id) { console.log(`이미 꺼져 있음${c ? ` · 지금 켜져 있는 것은 ${c.title} (끄기: ds ${c.app} off)` : ''}`); return; }
+  if (byHub(E) && !hubOwned(c)) throw new Stop('사람이 켠 것이라 허브는 내리지 않아요 · 사람이 텔레그램이나 허브 밖 터미널에서 ds off 하면 꺼져요', 5);
   try { process.kill(c.pid, 'SIGTERM'); } catch { /* 그 사이 끝남 */ }
   for (let i = 0; i < 600 && ours(c); i++) await sleep(200);
   if (ours(c)) throw new Stop(`아직 끄는 중이에요 · 잠시 뒤 확인하세요: ds ${id} status`);

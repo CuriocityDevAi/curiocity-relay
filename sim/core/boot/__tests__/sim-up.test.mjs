@@ -250,8 +250,32 @@ test('ds 로 켜기: 허브 4가지는 가짜 · 터미널과 텔레그램은 �
     const { pid } = h.now();
     await h.up({}, ...args); await h.up(HUB, UNIT, 'on'); // 사람이 켠 것은 누가 또 켜도 다시 띄우지 않는다
     assert.equal(h.now().pid, pid); assert.equal(h.byHandNow(), true);
+    // R0-1219-FI: 허브의 끄는 길 전부 — 거절하고 그대로
+    for (const a of [['on'], ['off'], [UNIT, 'off'], ['app', 'off', UNIT], tg('ds on'), tg('ds off'), tg(`ds ${UNIT} off`)]) {
+      const no = await h.ds(HUB, ...a); assert.equal(no.code, 5, `${a}: ${no.out}`); assert.match(no.out, /^✗ 사람이 켠 것이라 허브는/); assert.equal(h.now().pid, pid);
+    }
     assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
+  }), ...[['터미널', '터미널'], ['텔레그램', '텔레그램'], ['터미널', '텔레그램'], ['텔레그램', '터미널']].map(([a, b]) => async () => { // 1초 안에 같이 켜기 — 어느 길이든 사람 것(진짜)으로 끝난다
+    const h = await dsPlace(), way = (w) => (w === '터미널' ? [UNIT, 'on'] : tg(`ds ${UNIT} on`));
+    for (const late of [0, 200, 500, 800]) {
+      const hub = h.ds(HUB, ...way(a)); await new Promise((r) => setTimeout(r, late));
+      const o = await h.up({}, ...way(b)), what = `허브 ${a} · 사람 ${b} · ${late}ms: ${o.out}`; await hub;
+      assert.ok(await until(() => { try { return h.now().state === 'up' && !h.now().hub; } catch { return false; } }), what); assert.equal(h.byHandNow(), true, what);
+      assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
+    }
   })]);
+});
+
+test('허브는 사람이 켠 앱을 못 끈다 · 열쇠 없는 앱도 사람이 또 켜면 사람 것 · 안 쓰면 저절로 꺼진다', { timeout: 90_000 }, async () => {
+  const h = await place({ SIM_BOOT_FREE_MB: '9000', SIM_UP_IDLE_SEC: '6', SIM_UP_TICK_SEC: '1' });
+  for (const k of ['HUB_RUNNER_HUB', 'SIM_UP_HUB', 'CI']) delete h.env[k];
+  const as = async (hub, ...a) => { if (hub) h.env.HUB_RUNNER_HUB = 'm0'; try { return await h.run(...a); } finally { delete h.env.HUB_RUNNER_HUB; } };
+  await as(true, 'app-a', 'on'); assert.equal((await as(true, 'app-a', 'off')).code, 0, '허브 것은 허브가 끈다');
+  await as(true, 'app-a', 'on'); const { pid } = h.now();
+  assert.match((await as(false, 'app-a', 'on')).out, /이미 켜져 있음/); assert.equal(h.now().pid, pid);
+  const no = await as(true, 'app-a', 'off'); assert.equal(no.code, 5, no.out); assert.match(no.out, /사람이 켠 것이라/); assert.equal(h.now().pid, pid);
+  assert.ok(await until(() => { try { h.now(); return false; } catch { return true; } }, 30_000), '자동 끄기');
+  assert.match((await h.run('app-a', 'status')).out, /저절로 꺼짐/);
 });
 
 test('마지막 사용: 저절로 되풀이되는 요청은 안 센다', () => {

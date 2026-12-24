@@ -38,11 +38,13 @@ hand_over() {
 
 # 상시 서버(Anchor · Point) 켜기. 보일 화면은 $DS_DIR/lanes
 cmd_on() {
-  local t0 slot since waited=0 code
+  local t0 slot since waited=0 code by=kyu
   t0=$(ds_now); ds_read; slot=$(ds_live_slot)
+  # 누가 켰나 — 허브가 새로 켠 것만 hub. 사람이 켜 둔 것에 허브가 또 켜도 사람 것으로 남는다 (R0-1219-FI)
+  if by_hub && [[ "$DS_WANT" == off || "$DS_BY" == hub || ( -z "$DS_WANT" && -z "$slot" ) ]]; then by=hub; fi
   if [[ "$DS_WANT" != off && -n "$slot" ]] && slot_healthy "$slot"; then
     since="$DS_SINCE"; (( since )) || since="$t0"
-    ds_write on "$t0" "$since" kyu
+    ds_write on "$t0" "$since" "$by"
     echo "이미 켜져 있음 · $(ds_dur $((t0 - since)))째 · $(address "$slot")"
     echo "지금부터 다시 $(ds_dur "$DS_IDLE") 동안 안 쓰면 꺼져요."
     return 0
@@ -50,7 +52,7 @@ cmd_on() {
   if [[ "$DS_WANT" == on ]]; then since="$DS_SINCE"; else since="$t0"; fi   # 동시에 두 번 = 먼저 누른 쪽에 얹힘
   [[ "$DS_WANT" != off && -n "$slot" ]] && touch "$DS_DIR/kick"             # 켜져 있다고 적혔지만 응답 없음
   rm -f "$DS_DIR/fail"
-  ds_write on "$t0" "$since" kyu
+  ds_write on "$t0" "$since" "$by"
   hand_over
   while (( waited < WAIT )); do
     sleep 2; waited=$((waited + 2))
@@ -133,6 +135,19 @@ UP="${SIM_DS_UP:-$(dirname "$SELF")/sim-up.mjs}"
 # 러너의 정리 대상에서 빼려고 허브 표시를 지우되, "허브가 켬" 은 남긴다 — 돈이 드는 열쇠 자리는 사람이 켤 때만 넘어간다 (R0-1219-FG)
 by_hub() { [[ -n "${HUB_RUNNER_HUB:-}${SIM_UP_HUB:-}" ]]; }
 sim_up() { ( [[ -z "${HUB_RUNNER_HUB:-}" ]] || export SIM_UP_HUB=1; unset HUB_RUNNER_HUB HUB_RUNNER_SIM_PROCS_DIR SIM_LANES; [[ -z "${UP_LANES:-}" ]] || export SIM_LANES="$UP_LANES"; PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" exec node "$UP" "$@" ) 2>&1 < /dev/null; }
+# ── 허브는 사람이 켠 것을 내리지 못한다 (R0-1219-FI) ── 누가 켰는지 모르면 사람 것으로 본다
+refuse() { echo "✗ 사람이 켠 것이라 허브는 내리지 않아요 · 사람이 텔레그램이나 허브 밖 터미널에서 ds off 하면 꺼져요"; return 5; }
+person_waits() { app_waiting "$1" && [[ ! -e "$1/hub" && ! -e "$1/done" ]]; }   # 사람이 텔레그램으로 켜는 중인 자리인가 (hub 표시는 pid 보다 먼저 적힌다)
+person_on() { # 지금 켜진(켜는 중인) 것이 사람 것인가 — units_now 뒤에
+  local w
+  for w in "$DS_DIR"/app-*.wait; do person_waits "$w" && return 0; done
+  case "$STACK" in
+    none) return 1 ;;
+    ao) ds_read; [[ "$DS_BY" != hub ]] ;;
+    *) [[ -n "$UP_NOW" ]] || return 1   # 허브가 켜는 중 — 아직 기록이 없다
+       [[ "$(json_get "$UP_NOW" hub)" != true || "$(cat "$UP_HOME/by-hand" 2>/dev/null)" == "$(json_get "$UP_NOW" pid) $(json_get "$UP_NOW" born)" ]] ;;
+  esac
+}
 app_say() { # sim_up 의 출력 파일 → 보낼 글
   local t; t=$(node "$DS_CORE" app-reply "$1"); echo "${t:-✗ 답이 없었어요 · 터미널에서 확인하세요}"; }
 app_waiting() { # 기다리는 자리가 살아 있나 (번호는 남에게 다시 쓰이므로 이름도 본다)
@@ -156,18 +171,17 @@ job_say() { # 앱|units 파일 [async] — units 의 글은 unit_go 가 이미 �
   [[ "$1" == units ]] || { app_say "$2"; return; }
   if [[ -n "${3:-}" ]]; then grep -v "^$MEM_SHORT" "$2"; else cat "$2"; fi; }
 app_on() { # 앱 | units 이름 동작
-  local d="$DS_DIR/app-$1.wait" i=0 code soon="${SIM_DS_APP_SOON:-10}" stop="ds $1 off"
+  local d="$DS_DIR/app-$1.wait" i=0 code soon="${SIM_DS_APP_SOON:-10}" stop="ds $1 off" tries=0
   [[ "$1" == units ]] && stop="ds off"
   mkdir -p "$DS_DIR"
-  # 허브가 켜는 중인 것(가짜 AI)에 사람이 얹히지 않는다 — 그만두게 하고 사람 것으로 새로 켠다
-  if [[ "$1" != units && -e "$d/hub" ]] && ! by_hub && app_waiting "$d"; then
-    app_run off "$1" > /dev/null
+  while ! mkdir "$d" 2>/dev/null; do
+    (( tries++ < 3 )) || return 1
+    app_waiting "$d" || { rm -rf "$d"; continue; }
+    if by_hub || [[ ! -e "$d/hub" ]]; then echo "이미 켜는 중이에요 · 다 뜨면 주소를 보낼게요. 그만두려면 $stop"; return 0; fi
+    # 허브가 켜는 중인 것(가짜 AI)에 사람이 얹히지 않는다 — 그만두게 하고 사람 것으로 새로 켠다
+    if [[ "$1" == units ]]; then all_off > /dev/null; else app_run off "$1" > /dev/null; fi
     for (( i = 0; i < 300; i++ )); do [[ -d "$d" ]] || break; sleep 0.1; done; i=0
-  fi
-  if ! mkdir "$d" 2>/dev/null; then
-    app_waiting "$d" && { echo "이미 켜는 중이에요 · 다 뜨면 주소를 보낼게요. 그만두려면 $stop"; return 0; }
-    rm -rf "$d"; mkdir "$d" || return 1
-  fi
+  done
   chmod 700 "$d"; by_hub && touch "$d/hub"
   # 자기 무리로 떼어 놓는다 — 부른 쪽(봇의 명령)이 끝나거나 정리돼도 기다림은 남는다
   set -m; ( app_wait "$1" "$d" "${2:-}" "${3:-}" ) > /dev/null 2>> "$STATE_DIR/ao.log" < /dev/null & echo $! > "$d/pid"; set +m
@@ -183,6 +197,7 @@ app_on() { # 앱 | units 이름 동작
 }
 app_run() { # off|status [앱] — 끝날 때까지 기다려 답한다
   local f code d="$DS_DIR/app-${2:-}.wait" i=0
+  if [[ "$1" == off ]] && by_hub && person_waits "$d"; then refuse; return; fi   # 이미 떠 있는 것은 sim-up 이 거절한다
   f=$(mktemp) || return 1
   [[ "$1" == off && -d "$d" ]] && touch "$d/off"
   while :; do
@@ -209,12 +224,12 @@ has() { [[ " $NOW " == *" $1 "* ]]; }
 lanes_off() { # 포트 → 그 서버가 지금 안 보이는 칸들 (못 읽으면 종료 1)
   curl -s -m 5 "http://127.0.0.1:$1/sim-config.json" 2>/dev/null | node -e 'try{const o=JSON.parse(require("fs").readFileSync(0,"utf8")).off_lanes;if(!Array.isArray(o))process.exit(1);console.log(o.join(" "))}catch{process.exit(1)}'
 }
-units_now() { # → STACK = none | ao | one-shop | wing | <다른 앱> · NOW = 켜져 있는(켜는 중인) 이름들
-  local c pid port off slot; STACK=none NOW=""
+units_now() { # → STACK = none | ao | one-shop | wing | <다른 앱> · NOW = 켜져 있는(켜는 중인) 이름들 · UP_NOW = sim-up 의 기록(살아 있을 때만)
+  local c pid port off slot; STACK=none NOW="" UP_NOW=""
   c=$(cat "$UP_HOME/current.json" 2>/dev/null)
   if json_ok "$c"; then
     pid=$(json_get "$c" pid)
-    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && STACK=$(json_get "$c" app)
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && STACK=$(json_get "$c" app) UP_NOW="$c"
   fi
   [[ "$STACK" == none ]] && app_waiting "$DS_DIR/app-$WING_APP.wait" && [[ ! -e "$DS_DIR/app-$WING_APP.wait/done" ]] && STACK="$WING_APP"
   case "$STACK" in
@@ -239,6 +254,7 @@ up() { # sim-up 을 부르고 보일 글만 · 텔레그램에는 로그인 값�
   rm -f "$f"; return "$code"
 }
 stack_off() { # 지금 켜진 한 벌을 내린다
+  if by_hub && person_on; then refuse; return; fi
   case "$STACK" in
     ao|none) cmd_off ;;
     *) up "$STACK" off ;;
@@ -256,6 +272,7 @@ warn_memory() { # 모자라면 한 줄 알리고 계속한다
 }
 stack_on() { # 띄울 이름들
   local o code
+  if by_hub && person_on; then refuse; return; fi
   if [[ "$STACK" != none ]]; then
     echo "지금 켜진 것을 내리고 다시 띄워요 · 말풍선은 그대로, 시험 주문은 처음부터예요."
     o=$(stack_off) || { code=$?; echo "$o"; return "$code"; }
@@ -295,6 +312,7 @@ unit_go() { # anchor|point|wing|all on|off
   fi
   if [[ "$u" == all ]]; then all_off; return; fi
   if ! has "$u"; then echo "$(name_of "$u") 은(는) 이미 꺼져 있음${NOW:+ · 켜져 있는 것: $(for n in $NOW; do name_of "$n"; done | paste -sd' ' -)}"; return 0; fi
+  if by_hub && person_on; then refuse; return; fi
   case "$u/$STACK" in
     point/ao) stack_on anchor ;;
     point/*) stack_on "anchor wing" ;;
@@ -306,9 +324,10 @@ unit_go() { # anchor|point|wing|all on|off
 }
 all_off() { # 전부 끈다. 뒤에서 켜는 중이던 것이 있으면 그것이 멈출 때까지 본다
   local d="$DS_DIR/app-units.wait" w="$DS_DIR/app-$WING_APP.wait" i=0 code
+  units_now
+  if by_hub && person_on; then refuse; return; fi
   [[ -d "$d" ]] && touch "$d/off"
   [[ -d "$w" ]] && touch "$w/off"
-  units_now
   case "$STACK" in none|ao|"$ALL_APP"|"$WING_APP") stack_off; code=$? ;; *) up "$ALL_APP" off; return ;; esac
   while { app_waiting "$d" || app_waiting "$w"; } && (( i++ < 60 )); do
     units_now; [[ "$STACK" == none ]] || stack_off
