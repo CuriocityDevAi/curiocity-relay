@@ -221,6 +221,7 @@
           "type": "object", "required": ["path"], "additionalProperties": false,
           "properties": { "method": { "enum": ["GET", "HEAD"], "default": "GET" }, "path": { "type": "string" }, "expect_status": { "type": "integer", "default": 200 }, "timeout_sec": { "type": "integer" } }
         },
+        "no_body_log": { "type": "array", "items": { "type": "string", "pattern": "^/" }, "description": "관찰 기록에 주소의 값 · 요청 · 응답 본문을 남기지 않고 크기만 적을 경로 접두. \"/\" 는 이 백엔드 전부. 안 적으면 본문도 기록한다." },
         "proxy_prefixes": { "type": "array", "items": { "type": "string" }, "description": "관찰 프록시가 이 백엔드로 넘길 경로(지금 intercept · observe.match)." },
         "auth": {
           "type": "object", "required": ["header", "value"], "additionalProperties": false,

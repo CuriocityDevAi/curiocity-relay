@@ -1,5 +1,5 @@
 // M2-1219-DR: 상담 글은 설계심 기록 파일에 남지 않는다 — 진짜 앱 선언(sim/apps)을 그대로 읽고, 서버 자리에는 받은 글을 되돌려 주는 가짜를 둔다.
-// 실행: node --test sim/core/build/__tests__/serve-no-body-log.test.mjs
+// 실행: node --test sim/verify/no-body-log.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 
-const SERVE = path.resolve(import.meta.dirname, '../serve.mjs'), APPS = path.resolve(import.meta.dirname, '../../../apps');
+const SERVE = path.resolve(import.meta.dirname, '../core/build/serve.mjs'), APPS = path.resolve(import.meta.dirname, '../apps');
 const WORD = 'kucing-Ungu'; // 지어낸 글 (숫자는 다른 규칙이 가리므로 넣지 않는다)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-nobody-')), closers = [];
 after(() => { for (const c of closers) c(); fs.rmSync(tmp, { recursive: true, force: true }); });
