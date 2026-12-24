@@ -111,7 +111,10 @@ export function appReply(text, names = {}) {
   const bad = lines.findIndex((l) => l.startsWith('✗ ')), up = lines.findIndex((l) => /^(떴음|이미 켜져 있음) · | 켜짐 · .*https?:|^⚠ .*응답이 없음/.test(l));
   let out;
   if (bad >= 0) out = [lines[bad] + (lines[bad].endsWith(':') && lines[bad + 1] ? ` ${lines[bad + 1].trim()}` : '')];
-  else if (up >= 0) out = [...lines.slice(up, up + 2), ...(lines.length > up + 2 ? ['관리 화면 로그인 값은 터미널에서만 보여요.'] : [])];
+  else if (up >= 0) {
+    const hub = lines.slice(up + 2).filter((l) => /^허브가 켬( · 가짜 AI)?$/.test(l)); // 누가 켰는지는 보내도 되는 줄 (R0-1219-FG)
+    out = [...lines.slice(up, up + 2), ...hub, ...(lines.length > up + 2 + hub.length ? ['관리 화면 로그인 값은 터미널에서만 보여요.'] : [])];
+  }
   else out = lines;
   return out.join('\n').replace(/(?<=^|[\s'])[a-z0-9][a-z0-9-]*(?=$|[\s'])/gm, (w) => (Object.hasOwn(names, w) ? names[w] : w));
 }

@@ -178,30 +178,71 @@ test('문이 없으면 안내만 하고 멈춘다 — 문을 바꾸는 명령은
 });
 
 // M0-1219-DM: 지어낸 600 파일이 있어도 걷기로 띄우면 가짜, 사람이 문으로 켜면 진짜. 진짜 AI 는 없다 — 지어낸 서버가 받은 자리만 말한다.
+/** 돈이 드는 열쇠 자리가 있는 지어낸 앱 하나. 문(Tailscale)도 지어낸 것. */
+async function paidPlace(id = 'app-a') {
+  const h = await place({ apps: [id], SIM_BOOT_FREE_MB: '9000', SIM_BOOT_ALWAYS_ON: '1', SIM_BOOT_BY_HAND: '1' }), home = path.dirname(h.dir), app = path.join(h.dir, id), key = path.join(home, 'made-up-key'), bin = path.join(home, 'ts');
+  fs.writeFileSync(key, 'made-up', { mode: 0o600 });
+  fs.writeFileSync(bin, `#!/bin/sh\necho '${JSON.stringify({ Web: { 'air.example.ts.net:443': { Handlers: { '/': { Proxy: `http://127.0.0.1:${h.port}` } } } } })}'\n`, { mode: 0o755 });
+  Object.assign(h.env, { HOME: home, SIM_UP_TS_BIN: bin });
+  for (const k of ['HUB_RUNNER_HUB', 'SIM_UP_HUB', 'CI']) delete h.env[k];
+  fs.appendFileSync(path.join(app, 'server.mjs'), `\nconsole.log('AI: ' + (process.env.KEY_FILE && fs.existsSync(process.env.KEY_FILE) ? '진짜' : '가짜'));`);
+  const side = `\${HOME}/.hub-runner/sim-boot/${id}.json`;
+  edit(path.join(app, 'manifest.json'), (m) => { const s = m.boot.steps[0]; delete s.cmd; delete s.env; s.recipe = 'boot.json'; s.sidecars = [{ name: 'side', path: side }]; });
+  const { port_default } = JSON.parse(fs.readFileSync(path.join(app, 'manifest.json'), 'utf8')).backends[0];
+  fs.writeFileSync(path.join(app, 'boot.json'), JSON.stringify({
+    ports: { web: port_default }, env: { web: { PORT: '${port.web}' }, paid: { KEY_FILE: key } },
+    steps: [{ name: 'web', env: ['web'], by_hand: ['paid'], capture: { ai: '^AI: (.+)$' }, serve: ['node', '${app_dir}/server.mjs'], ready: { url: 'http://127.0.0.1:${port.web}/health' } }],
+    sidecar: { path: side, data: { by_hand: '${by_hand}', show: [{ label: 'AI', value: '${ai}' }] } },
+  }));
+  return { ...h, home, byHandNow: () => JSON.parse(fs.readFileSync(path.join(home, '.hub-runner/sim-boot', `${id}.json`), 'utf8')).by_hand };
+}
+/** 자리가 서로 다른 일들을 넷씩 동시에. 하나라도 빨강이면 다 끝난 뒤 까닭을 모아 던진다. */
+const four = async (jobs) => { const left = [...jobs], bad = []; await Promise.all([1, 2, 3, 4].map(async () => { while (left.length) try { await left.shift()(); } catch (e) { bad.push(e); } })); if (bad.length) throw bad.length === 1 ? bad[0] : new Error(bad.map((e) => e.message).join('\n---\n')); };
 test('돈이 드는 열쇠 자리는 사람이 켤 때만 넘어간다', { timeout: 90_000 }, async () => {
-  for (const [how, person] of [['걷기용 포트', false], ['허브', false], ['CI', false], ['사람', true]]) {
-    const h = await place({ SIM_BOOT_FREE_MB: '9000', SIM_BOOT_ALWAYS_ON: '1', SIM_BOOT_BY_HAND: '1' }), home = path.dirname(h.dir), app = path.join(h.dir, 'app-a'), key = path.join(home, 'made-up-key'), bin = path.join(home, 'ts');
-    fs.writeFileSync(key, 'made-up', { mode: 0o600 });
-    fs.writeFileSync(bin, `#!/bin/sh\necho '${JSON.stringify({ Web: { 'air.example.ts.net:443': { Handlers: { '/': { Proxy: `http://127.0.0.1:${h.port}` } } } } })}'\n`, { mode: 0o755 });
-    Object.assign(h.env, { HOME: home, SIM_UP_TS_BIN: bin });
-    delete h.env.HUB_RUNNER_HUB; delete h.env.CI;
+  await four([['걷기용 포트', false], ['허브', false], ['CI', false], ['사람', true]].map(([how, person]) => async () => {
+    const h = await paidPlace();
     if (how !== '걷기용 포트') h.env.SIM_UP_PORT = '';
     if (how === '허브') h.env.HUB_RUNNER_HUB = 'm0';
     if (how === 'CI') h.env.CI = 'true';
-    fs.appendFileSync(path.join(app, 'server.mjs'), `\nconsole.log('AI: ' + (process.env.KEY_FILE && fs.existsSync(process.env.KEY_FILE) ? '진짜' : '가짜'));`);
-    const side = '${HOME}/.hub-runner/sim-boot/app-a.json';
-    edit(path.join(app, 'manifest.json'), (m) => { const s = m.boot.steps[0]; delete s.cmd; delete s.env; s.recipe = 'boot.json'; s.sidecars = [{ name: 'side', path: side }]; });
-    const { port_default } = JSON.parse(fs.readFileSync(path.join(app, 'manifest.json'), 'utf8')).backends[0];
-    fs.writeFileSync(path.join(app, 'boot.json'), JSON.stringify({
-      ports: { web: port_default }, env: { web: { PORT: '${port.web}' }, paid: { KEY_FILE: key } },
-      steps: [{ name: 'web', env: ['web'], by_hand: ['paid'], capture: { ai: '^AI: (.+)$' }, serve: ['node', '${app_dir}/server.mjs'], ready: { url: 'http://127.0.0.1:${port.web}/health' } }],
-      sidecar: { path: side, data: { by_hand: '${by_hand}', show: [{ label: 'AI', value: '${ai}' }] } },
-    }));
-    for (const what of ['on', 'status']) { const r = await h.run('app-a', what); assert.equal(r.code, 0, `${how}: ${r.out}`); assert.match(r.out, person ? /\nAI: 진짜/ : /\nAI: 가짜/, how); }
-    assert.equal(JSON.parse(fs.readFileSync(path.join(home, '.hub-runner/sim-boot/app-a.json'), 'utf8')).by_hand, person, how);
+    for (const what of ['on', 'status']) {
+      const r = await h.run('app-a', what); assert.equal(r.code, 0, `${how}: ${r.out}`); assert.match(r.out, person ? /\nAI: 진짜/ : /\nAI: 가짜/, how);
+      assert.equal(/^허브가 켬 · 가짜 AI$/m.test(r.out), how === '허브', `${how} ${what}`);
+    }
+    assert.equal(h.byHandNow(), person, how);
     assert.equal((await h.run('app-a', 'off')).code, 0);
-  }
-  assert.equal(byHand({}), true);
+  }));
+  assert.equal(byHand({}), true); assert.equal(byHand({ SIM_UP_HUB: '' }), true); assert.equal(byHand({ SIM_UP_HUB: '1' }), false);
+});
+
+// R0-1219-FG: 진짜 ds.sh → 진짜 sim-up → 지어낸 앱. 지어낸 앱의 폴더 이름은 ds.sh 가 `ds <이름> on` 으로 sim-up 에 넘기는 그 이름을 읽어 쓴다.
+test('ds 로 켜기: 허브 4가지는 가짜 · 터미널과 텔레그램은 진짜 · 허브가 켜 둔 것은 사람이 켜면 진짜로 다시 뜬다', { timeout: 240_000 }, async () => {
+  const UNIT = /\b[A-Z]+_APP=([a-z-]+) MEM_SHORT/.exec(fs.readFileSync(path.join(ROOT, 'scripts/ds.sh'), 'utf8'))[1];
+  const tg = (t) => ['tg', '--from', '111', t], HUB = { HUB_RUNNER_HUB: 'm0' };
+  const dsPlace = async () => {
+    const h = await paidPlace(UNIT), access = path.join(h.home, 'access.json');
+    fs.writeFileSync(access, JSON.stringify({ allowFrom: ['111'] }));
+    Object.assign(h.env, { SIM_UP_PORT: '', SIM_AO_TAILSCALE: 'off', SIM_DS_ACCESS: access, SIM_DS_NOTIFY: 'off', SIM_DS_APP_SOON: '30' });
+    const ds = (mark, ...a) => new Promise((r) => { const p = spawn('bash', [path.join(ROOT, 'scripts/ds.sh'), ...a], { env: { ...h.env, ...mark } }); let out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; }); p.on('close', (code) => r({ code, out })); });
+    const waits = () => { try { return fs.readdirSync(path.join(h.env.SIM_AO_STATE, 'ds')).some((n) => n.endsWith('.wait')); } catch { return false; } };
+    // 텔레그램은 바로 답하고 뒤에서 뜬다 — 다 뜨고 기다리는 자리까지 빌 때까지 본다
+    const up = async (mark, ...a) => { const o = await ds(mark, ...a); assert.equal(o.code, 0, o.out); assert.ok(await until(() => { try { return h.now().state === 'up' && !waits(); } catch { return false; } }, 60_000), o.out); return o; };
+    return { ...h, ds, up };
+  };
+  const ways = [['허브 ds <이름> on', HUB, [UNIT, 'on']], ['허브 ds <앱> on', HUB, ['app', 'on', UNIT]], ['허브 텔레그램 길', HUB, tg(`ds ${UNIT} on`)], ['ssh 를 건너온 허브', { SIM_UP_HUB: '1' }, [UNIT, 'on']], ['터미널', {}, [UNIT, 'on']], ['텔레그램', {}, tg(`ds ${UNIT} on`)]];
+  await four([...ways.map(([how, mark, args]) => async () => {
+    const h = await dsPlace(), person = !Object.keys(mark).length;
+    await h.up(mark, ...args); assert.equal(h.byHandNow(), person, how);
+    for (const [where, r] of [['터미널 상태', await h.run(UNIT, 'status')], ['텔레그램 상태', await h.ds({}, ...tg(`ds ${UNIT} status`))]]) assert.equal(/^허브가 켬 · 가짜 AI$/m.test(r.out), !person, `${how} · ${where}: ${r.out}`);
+    assert.equal((await h.ds(mark, UNIT, 'off')).code, 0, how);
+  }), ...[[UNIT, 'on'], tg(`ds ${UNIT} on`)].map((args) => async () => {
+    const h = await dsPlace();
+    await h.up(HUB, UNIT, 'on'); assert.equal(h.byHandNow(), false);
+    const o = await h.up({}, ...args); assert.equal(h.byHandNow(), true, o.out);
+    const { pid } = h.now();
+    await h.up({}, ...args); await h.up(HUB, UNIT, 'on'); // 사람이 켠 것은 누가 또 켜도 다시 띄우지 않는다
+    assert.equal(h.now().pid, pid); assert.equal(h.byHandNow(), true);
+    assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
+  })]);
 });
 
 test('마지막 사용: 저절로 되풀이되는 요청은 안 센다', () => {

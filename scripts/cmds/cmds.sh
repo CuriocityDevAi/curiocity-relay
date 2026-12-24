@@ -71,8 +71,10 @@ do_tower() {
   done
   echo "이 기기에서 tower 파일을 못 찾았습니다 (~/projects/curiocity-relay)"; return 1
 }
+# 허브가 다른 맥에서 부르면 ssh 를 건너며 허브 표시가 사라진다 — 명령 앞에 붙여 보낸다 (R0-1219-FG)
+by_hub() { [[ -z "${HUB_RUNNER_HUB:-}${SIM_UP_HUB:-}" ]] || printf 'SIM_UP_HUB=1 '; }
 # 설계심 — ds.sh 가 다 한다 (이름 정리 M2-1219-DE). 텔레그램은 바로 답하고 다 뜨면 문자.
-ds_sh() { if [[ "$PLACE" == telegram ]]; then SIM_DS_TG=1 bash "$DIR/../ds.sh" "$@"; else on_air "bash ~/$AIR_RELAY/scripts/ds.sh $*"; fi; }
+ds_sh() { if [[ "$PLACE" == telegram ]]; then SIM_DS_TG=1 bash "$DIR/../ds.sh" "$@"; else on_air "$(by_hub)bash ~/$AIR_RELAY/scripts/ds.sh $*"; fi; }
 ds_boot() { [[ "$PLACE" == telegram ]] || echo "켜는 중… (보통 2~3분 · 전부는 더 걸려요)"; ds_sh "$@"; }
 do_ds_on() { ds_boot on; }
 do_ds_off() { ds_sh off; }
@@ -93,7 +95,7 @@ ds_app() { # 동작 "<앱> [문 번호]"
     bash "$DIR/../ds.sh" app "$1" ${app:+"$app"}; return
   fi
   # ssh 로 들어가면 PATH 가 짧아 node · pnpm 을 못 찾는다
-  on_air "PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/sim-up.mjs${app:+ $app} $1$door"
+  on_air "$(by_hub)PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/sim-up.mjs${app:+ $app} $1$door"
 }
 do_ds_app_on() { ds_app on "${1:-}"; }
 do_ds_app_off() { ds_app off "${1:-}"; }

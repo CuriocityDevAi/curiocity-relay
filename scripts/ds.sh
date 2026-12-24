@@ -130,7 +130,9 @@ ao_status() {
 
 # ── 다른 앱의 설계심 (텔레그램) ──
 UP="${SIM_DS_UP:-$(dirname "$SELF")/sim-up.mjs}"
-sim_up() { ( unset HUB_RUNNER_HUB HUB_RUNNER_SIM_PROCS_DIR SIM_LANES; [[ -z "${UP_LANES:-}" ]] || export SIM_LANES="$UP_LANES"; PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" exec node "$UP" "$@" ) 2>&1 < /dev/null; }
+# 러너의 정리 대상에서 빼려고 허브 표시를 지우되, "허브가 켬" 은 남긴다 — 돈이 드는 열쇠 자리는 사람이 켤 때만 넘어간다 (R0-1219-FG)
+by_hub() { [[ -n "${HUB_RUNNER_HUB:-}${SIM_UP_HUB:-}" ]]; }
+sim_up() { ( [[ -z "${HUB_RUNNER_HUB:-}" ]] || export SIM_UP_HUB=1; unset HUB_RUNNER_HUB HUB_RUNNER_SIM_PROCS_DIR SIM_LANES; [[ -z "${UP_LANES:-}" ]] || export SIM_LANES="$UP_LANES"; PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" exec node "$UP" "$@" ) 2>&1 < /dev/null; }
 app_say() { # sim_up 의 출력 파일 → 보낼 글
   local t; t=$(node "$DS_CORE" app-reply "$1"); echo "${t:-✗ 답이 없었어요 · 터미널에서 확인하세요}"; }
 app_waiting() { # 기다리는 자리가 살아 있나 (번호는 남에게 다시 쓰이므로 이름도 본다)
@@ -157,11 +159,16 @@ app_on() { # 앱 | units 이름 동작
   local d="$DS_DIR/app-$1.wait" i=0 code soon="${SIM_DS_APP_SOON:-10}" stop="ds $1 off"
   [[ "$1" == units ]] && stop="ds off"
   mkdir -p "$DS_DIR"
+  # 허브가 켜는 중인 것(가짜 AI)에 사람이 얹히지 않는다 — 그만두게 하고 사람 것으로 새로 켠다
+  if [[ "$1" != units && -e "$d/hub" ]] && ! by_hub && app_waiting "$d"; then
+    app_run off "$1" > /dev/null
+    for (( i = 0; i < 300; i++ )); do [[ -d "$d" ]] || break; sleep 0.1; done; i=0
+  fi
   if ! mkdir "$d" 2>/dev/null; then
     app_waiting "$d" && { echo "이미 켜는 중이에요 · 다 뜨면 주소를 보낼게요. 그만두려면 $stop"; return 0; }
     rm -rf "$d"; mkdir "$d" || return 1
   fi
-  chmod 700 "$d"
+  chmod 700 "$d"; by_hub && touch "$d/hub"
   # 자기 무리로 떼어 놓는다 — 부른 쪽(봇의 명령)이 끝나거나 정리돼도 기다림은 남는다
   set -m; ( app_wait "$1" "$d" "${2:-}" "${3:-}" ) > /dev/null 2>> "$STATE_DIR/ao.log" < /dev/null & echo $! > "$d/pid"; set +m
   while [[ ! -e "$d/done" ]] && ! grep -q '^켜는 중' "$d/out" 2>/dev/null && (( i++ < soon * 2 )); do sleep 0.5; done
@@ -228,7 +235,7 @@ units_now() { # → STACK = none | ao | one-shop | wing | <다른 앱> · NOW = 
 up() { # sim-up 을 부르고 보일 글만 · 텔레그램에는 로그인 값을 빼고 · 종료 코드는 sim-up 것
   local f code names="s/ds ($ALL_APP|store) (on|off|status)/ds \2/g"; f=$(mktemp) || return 1
   if [[ -n "$TG" ]]; then sim_up "$@" > "$f"; code=$?; app_say "$f" | sed -E "$names"
-  else sim_up "$@" | sed -lE "$names"; code=${PIPESTATUS[0]}; fi
+  else sim_up "$@" | sed -uE "$names"; code=${PIPESTATUS[0]}; fi
   rm -f "$f"; return "$code"
 }
 stack_off() { # 지금 켜진 한 벌을 내린다
