@@ -19,6 +19,8 @@ ds_write() { # want at since by
 }
 ds_read() { # → DS_WANT DS_AT DS_SINCE DS_BY · 파일 없음 = DS_WANT 빈 값(ds 도입 전 동작)
   local boot="" cur
+  # M2-1219-DE: 어느 화면만 보일지 — 슬롯의 serve 가 물려받는다(재배포 · 복구 때도 같은 값). 파일 없음 = 전부
+  if [[ -s "$DS_DIR/lanes" ]]; then SIM_LANES=$(cat "$DS_DIR/lanes"); export SIM_LANES; else unset SIM_LANES; fi
   DS_WANT="" DS_AT=0 DS_SINCE=0 DS_BY=""
   [[ -f "$DS_DIR/want" ]] || return 0
   read -r DS_WANT DS_AT DS_SINCE boot DS_BY < "$DS_DIR/want"
@@ -32,6 +34,7 @@ ds_read() { # → DS_WANT DS_AT DS_SINCE DS_BY · 파일 없음 = DS_WANT 빈 �
   fi
 }
 ds_is_off() { ds_read; [[ "$DS_WANT" == off ]]; }
+ds_again() { [[ "$(cat "$DS_DIR/lanes" 2>/dev/null)" == pos ]] && echo "ds anchor on" || echo "ds point on"; }   # 지금 것을 다시 켜는 말 (ds on 은 전부)
 ds_live_slot() { json_get "$(read_state)" live.slot; }
 ds_notify() { # 글 1통 — 실패해도 켜기/끄기는 계속
   log "문자: $(printf '%s' "$1" | tr '\n' ' ')"
@@ -165,13 +168,13 @@ ds_idle_check() {
   read -r action last left < <(ds_idle)
   case "$action" in
     warn) ds_notify "설계심이 $(ds_dur "$left") 뒤($(ds_hm $(( $(ds_now) + left )))) 자동으로 꺼져요 — $(ds_hm "$last") 이후로 아무도 안 썼어요.
-계속 쓰려면 POS 화면에서 상품을 하나 누르거나, 여기에 ds on 을 보내세요." ;;
+계속 쓰려면 POS 화면에서 상품을 하나 누르거나, 여기에 $(ds_again) 을 보내세요." ;;
     off)
       ds_read; [[ "$DS_WANT" == on && "$DS_AT" == "$at" ]] || return 0   # 그 사이 ds on/off 를 눌렀으면 그쪽이 우선
       ds_write off "$(ds_now)" "$DS_SINCE" idle
       with_lock_wait 900 ds_apply
       ds_notify "설계심을 껐어요 — $(ds_dur "$DS_IDLE") 동안 아무도 안 썼어요(마지막 사용 $(ds_hm "$last")).
-다시 켜려면 여기에 ds on 을 보내세요. 저장한 말풍선과 승인은 그대로예요." ;;
+다시 켜려면 여기에 $(ds_again) 을 보내세요. 저장한 말풍선과 승인은 그대로예요." ;;
   esac
 }
 ds_sleep() { # 최대 초 — ds.sh 가 부르면(req) 5초 안에 깸

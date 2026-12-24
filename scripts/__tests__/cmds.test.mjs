@@ -68,8 +68,9 @@ test('텔레그램: 허용 목록 · 해석 · ds 줄은 ds.sh 해석과 같다'
   assert.equal(tg('77', '오늘 뭐 했어').status, 4);
   const s = tg('77', 'air sleep'); assert.equal(s.status, 2); assert.doesNotMatch(s.stdout, /RUN/); assert.match(s.stdout, /텔레그램에서는 안 먹는/);
   const ds = rows.filter((r) => r.name.startsWith('ds ') && !r.name.startsWith('ds watch') && !r.name.startsWith('ds sync') && !r.name.startsWith('ds app')).map((r) => r.name.slice(3)).sort();
-  assert.deepEqual(ds, ['off', 'on', 'status']);
-  for (const a of ds) assert.equal(parseCommand(`ds ${a}`), a);
+  assert.deepEqual(ds, ['anchor off', 'anchor on', 'off', 'on', 'point off', 'point on', 'status', 'wing off', 'wing on']);
+  const parsed = (a) => (a === 'status' ? a : /^o/.test(a) ? `all-${a}` : `unit-${a.split(' ')[1]} ${a.split(' ')[0]}`);
+  for (const a of ds) assert.equal(parseCommand(`ds ${a}`), parsed(a), a);
   const prompt = fs.readFileSync(path.join(SCRIPTS, 'tg-session.sh'), 'utf8');
   assert.match(prompt, /bash \$cmds tg --from <user_id> '<받은 글>'/);
 });
@@ -279,6 +280,18 @@ test('ds <앱>: 이름과 문 번호만 넘긴다 · 앱을 안 적은 ds on 은
   fs.rmSync(log); assert.equal(real('ds', 'app', 'on').status, 2); assert.equal(fs.existsSync(log), false);
   assert.equal(real('ds', 'on').status, 0);
   assert.match(fs.readFileSync(log, 'utf8'), /scripts\/ds\.sh on$/m);
+});
+
+// M2-1219-DE: 이름으로 켜고 끄기 — Air 의 ds.sh 로 그대로 · 옛 이름은 실행하지 않고 안내
+test('ds anchor · point · wing on|off 는 ds.sh 로 · 옛 이름 pos · customer 는 새 이름 한 줄', () => {
+  const d = tmp(), log = path.join(d, 'ssh.log');
+  fs.writeFileSync(path.join(d, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$@" > "${log}"\n`, { mode: 0o755 });
+  const go = (...a) => { fs.rmSync(log, { force: true }); const r = sh([CMDS, ...a], { CMDS_PLACE: 'mbp', PATH: `${d}:${process.env.PATH}` }); return { ...r, sent: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : null }; };
+  for (const u of ['anchor', 'point', 'wing']) for (const a of ['on', 'off']) assert.match(go('ds', u, a).sent, new RegExp(`scripts/ds\\.sh ${u} ${a}$`, 'm'));
+  assert.match(go('ds', 'wing', 'on', '8443').sent, /sim-up\.mjs wing on 8443$/m);
+  for (const [old, now] of [['pos', 'anchor'], ['customer', 'point']]) for (const a of [['on'], ['off'], ['status'], []]) {
+    const r = go('ds', old, ...a); assert.equal(r.status, 2); assert.equal(r.sent, null); assert.match(r.stdout, new RegExp(`^이름이 바뀌었어요 [^\\n]*ds ${now} on · ds ${now} off\\n$`));
+  }
 });
 
 // M1-1219-BC: ds <앱> key — Air 에서 묻고 Air 에 저장한다 (가짜 ssh · 열쇠는 표시 글자)

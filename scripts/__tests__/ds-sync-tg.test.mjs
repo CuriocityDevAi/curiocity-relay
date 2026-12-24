@@ -31,7 +31,7 @@ function rig(launchdLoaded = false) {
 test('parse: ds sync off|on|status → sync 명령 (help 아님) · 오타는 help', () => {
   for (const [t, want] of [['ds sync off', 'sync-off'], ['DS Sync ON.', 'sync-on'], ['ds sync status', 'sync-status'], ['ds sync', 'sync-status'], ['/ds  sync  off', 'sync-off']]) assert.equal(parseCommand(t), want, t);
   for (const t of ['ds sync offf', 'ds sync off now', 'ds syncoff']) assert.equal(parseCommand(t), 'help', t);
-  assert.equal(parseCommand('ds on'), 'on');
+  assert.equal(parseCommand('ds on'), 'all-on');
 });
 
 test('ds.sh tg (봇의 실제 길): off → 상태 파일 꺼짐 · status 꺼짐 · on → 켜짐', () => {

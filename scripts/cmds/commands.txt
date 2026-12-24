@@ -16,9 +16,15 @@ hub m3     | mbp air               | M3 화면 보기
 hub r0     | mbp air               | R0 화면 보기
 hub live   | mbp air               | 허브에 끼어들기: hub live m1 (치는 글자가 들어감)
 tower      | mbp air imac          | 전체 작업 현황판
-ds on      | mbp air telegram      | 설계심 켜기 (보통 2~3분)
-ds off     | mbp air telegram      | 설계심 끄기
-ds status  | mbp air telegram      | 설계심이 켜져 있는지 보기
+ds on      | mbp air telegram      | 설계심 전부 켜기: Anchor · Point · Wing (몇 분)
+ds off     | mbp air telegram      | 설계심 전부 끄기
+ds status  | mbp air telegram      | 무엇이 켜져 있는지 한 줄씩 · 주소
+ds anchor on    | mbp air telegram | POS(Anchor)만 켜기 (보통 2~3분)
+ds anchor off   | mbp air telegram | Anchor 끄기 (짝인 Point 도 같이)
+ds point on     | mbp air telegram | 손님 화면(Point) 켜기 (Anchor 도 같이)
+ds point off    | mbp air telegram | Point 만 끄기 (다시 띄우느라 2~3분)
+ds wing on      | mbp air telegram | Wing 과 상담봇 켜기
+ds wing off     | mbp air telegram | Wing 끄기
 ds app on       | mbp air telegram | 다른 앱의 설계심 켜기: app 자리에 앱 이름 (이름들은 ds app status)
 ds app off      | mbp air telegram | 다른 앱의 설계심 끄기 (안 쓰면 1시간 뒤 저절로)
 ds app status   | mbp air telegram | 다른 앱의 설계심이 켜져 있는지 · 켤 수 있는 앱 보기

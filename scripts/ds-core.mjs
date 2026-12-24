@@ -4,7 +4,8 @@
 // CLI (ds.sh · ds-lib.sh 가 부른다):
 //   node ds-core.mjs idle --log <jsonl> --inbox <dir> --watch <json> --at <sec> --now <sec> --idle <sec> --warn <sec> [--peek]
 //        → "<none|warn|off> <마지막 사용 sec> <남은 sec>"   (--peek = 기억 파일을 쓰지 않음 · 경고도 소비하지 않음)
-//   node ds-core.mjs parse '<텔레그램 글>'            → on | off | status | sync-on | sync-off | sync-status | app-on <앱> | app-off <앱> | app-status [앱] | app-key | help | none
+//   node ds-core.mjs parse '<텔레그램 글>'            → all-on | all-off | status | sync-on | sync-off | sync-status | app-on <앱> | app-off <앱> | app-status [앱] | app-key | help | none
+//        설계심 이름(M2-1219-DE): all-on|off = 전부 · unit-on|off|status <anchor|point|wing> · renamed <새 이름> = 옛 이름(pos · customer)
 //   node ds-core.mjs app-reply <파일>                 → sim-up 출력에서 텔레그램에 보내도 되는 줄만
 //   node ds-core.mjs allowed <user_id> <access.json>  → 종료코드 0(허용) · 1(아님)
 //   node ds-core.mjs notify '<글>'                    → peer-watch 의 sendTelegram 으로 1통
@@ -90,11 +91,17 @@ export function parseCommand(text) {
   if (sync) return ['on', 'off', 'status'].includes(sync[1] ?? 'status') ? `sync-${sync[1] ?? 'status'}` : 'help';
   // M0-1219-BX: 다른 앱의 설계심. 열쇠는 이 길로 받지 않는다 — 앱 이름도 뒤에 붙은 글자도 넘기지 않는다.
   if (/^\S+\s+key(?:\s|$)/.test(arg)) return 'app-key';
+  const old = /^(\S+)(?:\s|$)/.exec(arg)[1];
+  if (Object.hasOwn(RENAMED, old)) return `renamed ${RENAMED[old]}`;
   const app = /^([a-z0-9][a-z0-9-]*)\s+(on|off|status)$/.exec(arg);
+  if (UNITS.includes(app?.[1])) return `unit-${app[2]} ${app[1]}`;
   if (app?.[1] === 'app') return app[2] === 'status' ? 'app-status' : 'help';
   if (app && !NOT_APPS.includes(app[1])) return `app-${app[2]} ${app[1]}`;
-  return ['on', 'off', 'status'].includes(arg) ? arg : 'help';
+  return { on: 'all-on', off: 'all-off', status: 'status' }[arg] ?? 'help';
 }
+// M2-1219-DE: 켜고 끄는 이름. 옛 이름은 실행하지 않고 새 이름만 알려 준다.
+export const UNITS = ['anchor', 'point', 'wing'];
+export const RENAMED = { pos: 'anchor', customer: 'point' };
 const NOT_APPS = ['on', 'off', 'status', 'sync', 'watch', 'key', 'help'];
 
 /** sim-up 이 화면에 찍은 글 → 텔레그램에 보낼 글. 켜짐 줄 뒤에는 관리 화면 비밀번호가 붙어 나오므로 앞의 두 줄만 남긴다(대화 기록에 남는다).
