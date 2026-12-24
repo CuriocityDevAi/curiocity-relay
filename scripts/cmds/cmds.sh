@@ -71,9 +71,18 @@ do_tower() {
   done
   echo "이 기기에서 tower 파일을 못 찾았습니다 (~/projects/curiocity-relay)"; return 1
 }
-do_ds_on() { echo "켜는 중… (보통 2~3분)"; on_air "bash ~/$AIR_RELAY/scripts/ds.sh on"; }
-do_ds_off() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh off"; }
-do_ds_status() { on_air "bash ~/$AIR_RELAY/scripts/ds.sh status"; }
+# 설계심 — ds.sh 가 다 한다 (이름 정리 M2-1219-DE). 텔레그램은 바로 답하고 다 뜨면 문자.
+ds_sh() { if [[ "$PLACE" == telegram ]]; then SIM_DS_TG=1 bash "$DIR/../ds.sh" "$@"; else on_air "bash ~/$AIR_RELAY/scripts/ds.sh $*"; fi; }
+ds_boot() { [[ "$PLACE" == telegram ]] || echo "켜는 중… (보통 2~3분 · 전부는 더 걸려요)"; ds_sh "$@"; }
+do_ds_on() { ds_boot on; }
+do_ds_off() { ds_sh off; }
+do_ds_status() { ds_sh status; }
+do_ds_anchor_on() { ds_boot anchor on; }
+do_ds_anchor_off() { ds_sh anchor off; }
+do_ds_point_on() { ds_boot point on; }
+do_ds_point_off() { ds_sh point off; }
+do_ds_wing_on() { ds_boot wing on; }
+do_ds_wing_off() { ds_sh wing off; }
 # 다른 앱의 설계심 (R0-1219-AV) — `ds <앱> on|off|status` · 앱 이름은 sim/apps/ 의 폴더 이름 · 이름을 여기에 적지 않는다. 인자 = run() 이 글자를 확인한 것만.
 ds_app() { # 동작 "<앱> [문 번호]"
   local app="${2%% *}" door=""; [[ "$2" == *" "* ]] && door=" ${2#* }"
@@ -127,6 +136,10 @@ run() { # "<대상> [동작]" | "hub live <허브>" | "ds <앱> <동작>"
   [[ "$name" == "hub live "* ]] && { arg="${name#hub live }"; name="hub live"; }
   if [[ "$PLACE" == telegram && "$name" =~ ^ds\ [^\ ]+\ key(\ |$) ]]; then
     echo "열쇠는 터미널에서만 넣어요 (대화 기록에 남기 때문). 여기에 열쇠를 적었다면 버리고 새로 만드세요."; return 2
+  fi
+  if [[ "$name" =~ ^ds\ (pos|customer)(\ |$) && "$name" != *" key"* ]]; then   # 옛 이름 (M2-1219-DE)
+    [[ "${BASH_REMATCH[1]}" == pos ]] && hint=anchor || hint=point
+    echo "이름이 바뀌었어요 — pos 는 anchor, customer 는 point 예요. 이렇게 치세요: ds $hint on · ds $hint off"; return 2
   fi
   # ds <앱> on|off|status [문 번호] — 목록에 그대로 있는 이름(ds watch on …)이 먼저
   if [[ "$name" =~ ^ds\ ([a-z0-9][a-z0-9-]*)\ (on|off|status)(\ [0-9]{2,5})?$ ]] && ! find_row unknown "$name"; then

@@ -72,8 +72,8 @@ describe('조작 = 저절로 오는 요청을 뺀 것', () => {
 
 describe('텔레그램 글 해석', () => {
   it('대소문자 · 공백 · 마침표 · ds 만', () => {
-    for (const t of ['ds on', 'Ds on', ' DS  ON ', 'ds\non', 'Ds On.', '/ds on']) assert.equal(parseCommand(t), 'on', t);
-    assert.equal(parseCommand('DS OFF'), 'off');
+    for (const t of ['ds on', 'Ds on', ' DS  ON ', 'ds\non', 'Ds On.', '/ds on']) assert.equal(parseCommand(t), 'all-on', t);
+    assert.equal(parseCommand('DS OFF'), 'all-off');
     for (const t of ['ds', 'Ds ', 'ds status', 'DS Status']) assert.equal(parseCommand(t), 'status', t);
   });
   it('오타 · 덧붙은 말은 실행하지 않고 안내 · ds 로 시작 안 하면 상관없는 글', () => {
@@ -123,7 +123,7 @@ exec node "${server}" "$SP" "$SIM"
     SIM_AO_A_SP: String(ports[0]), SIM_AO_A_SIM: String(ports[1]), SIM_AO_B_SP: String(ports[2]), SIM_AO_B_SIM: String(ports[3]),
     SIM_AO_SLOT_CMD: slot, SIM_AO_RELAY_DIR: dir, SIM_AO_TAILSCALE: 'off', SIM_AO_RUNNER_STATE: path.join(dir, 'none'), SIM_AO_MEM_FREE: '80',
     SIM_AO_HEALTH_TIMEOUT: '30', SIM_AO_STOP_WAIT: '5', SIM_AO_REMOTE_JSON: JSON.stringify(R('a')), SIM_DS_NOTIFY: 'off', SIM_DS_BOOT_ID: 'boot-1',
-    SIM_DS_ACCESS: path.join(dir, 'access.json'), ...extra,
+    SIM_DS_ACCESS: path.join(dir, 'access.json'), SIM_UP_HOME: path.join(dir, 'up'), SIM_DS_APP_SOON: '60', ...extra,
   };
   fs.writeFileSync(env.SIM_DS_ACCESS, JSON.stringify({ dmPolicy: 'allowlist', allowFrom: ['111'] }));
   const f = (...p) => path.join(dir, ...p);
@@ -151,7 +151,7 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
   let r; before(async () => { r = await rig(); }); after(() => r.close());
 
   it('꺼진 상태: off = 이미 꺼져 있음 · 동시에 on 두 번 = 한 벌만', async () => {
-    const [a, b] = await Promise.all([r.bg('on'), r.bg('on')]);
+    const [a, b] = await Promise.all([r.bg('point', 'on'), r.bg('point', 'on')]);
     assert.equal(a.code, 0, a.out); assert.equal(b.code, 0, b.out);
     assert.match(a.out + b.out, /떴음 · http:\/\/127\.0\.0\.1:\d+\/\n걸린 시간 .*버전 설계심 aaaaaaa/);
     assert.equal(r.starts(), 1); assert.equal(await r.up(1), true);
@@ -164,7 +164,7 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
     assert.equal(fs.existsSync(lock), false);
   });
   it('이미 켜짐 → 새로 띄우지 않음', () => {
-    assert.match(r.ds('on').stdout, /^이미 켜져 있음/); assert.equal(r.starts(), 1);
+    assert.match(r.ds('point', 'on').stdout, /^이미 켜져 있음/); assert.equal(r.starts(), 1);
   });
   it('status: 켜짐 · 마지막 사용 · 남은 시간 · 메모리 · 보기만 해서는 경고를 소비하지 않음', () => {
     const now = Math.floor(Date.now() / 1000) + 55 * MIN;
@@ -186,7 +186,7 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
     const other = spawn('node', ['-e', `require('http').createServer((q,s)=>s.end('mine')).listen(${r.ports[0]},'127.0.0.1')`]);
     try {
       await until(() => r.up(0), 5000, '남의 서버');
-      const o = r.ds('on'); assert.equal(o.status, 1); assert.match(o.stdout, new RegExp(`못 켰음 · 포트 ${r.ports[0]} 를 다른 프로그램\\(pid ${other.pid} `));
+      const o = r.ds('point', 'on'); assert.equal(o.status, 1); assert.match(o.stdout, new RegExp(`못 켰음 · 포트 ${r.ports[0]} 를 다른 프로그램\\(pid ${other.pid} `));
       assert.equal(await r.up(0), true); assert.equal(r.want(), 'off'); assert.equal(r.starts(), 1);
       assert.match(r.ds('status').stdout, /켜기 실패/);
     } finally { other.kill(); }
@@ -194,7 +194,7 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
   });
   it('최신 버전이 안 뜨면 마지막으로 잘 떴던 버전으로 켬', () => {
     fs.writeFileSync(r.f('bad'), '');
-    const o = r.dsEnv({ SIM_AO_REMOTE_JSON: JSON.stringify(R('d')) }, 'on');
+    const o = r.dsEnv({ SIM_AO_REMOTE_JSON: JSON.stringify(R('d')) }, 'point', 'on');
     assert.match(o.stdout, /떴음[\s\S]*설계심 aaaaaaa/); assert.equal(r.starts(), 3);
   });
   it('재부팅 뒤(부팅 id 바뀜) = 꺼진 것으로 봄', () => {
@@ -204,7 +204,7 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
   });
   it('켜는 도중 off → 멈추고 꺼짐', async () => {
     fs.writeFileSync(r.f('slow'), '25');
-    const on = r.bg('on'); await until(() => r.starts() === 4, 15_000, '기동 시작');
+    const on = r.bg('point', 'on'); await until(() => r.starts() === 4, 15_000, '기동 시작');
     assert.match(r.ds('off').stdout, /^꺼짐/);
     assert.match((await on).out, /켜는 도중에 꺼졌음/); assert.equal(await r.up(0), false);
     assert.equal(JSON.parse(r.read('state', 'state.json')).failed?.key?.startsWith('aaaaaaa') ?? false, false, '실패로 적지 않음');
@@ -212,7 +212,7 @@ describe('ds.sh 단독 (컨트롤러 없이)', () => {
   });
   it('tg: 허용된 사람만 실행 · 오타는 안내 · ds 아닌 글은 무시', () => {
     assert.match(r.ds('tg', '--from', '111', ' Ds  Status ').stdout, /^꺼짐/);
-    assert.match(r.ds('tg', '--from', '111', 'ds onn').stdout, /ds on \(켜기\) · ds off \(끄기\) · ds status/);
+    assert.match(r.ds('tg', '--from', '111', 'ds onn').stdout, /ds on \(전부 켜기\) · ds off \(전부 끄기\) · ds status[\s\S]*ds anchor on · ds point on · ds wing on/);
     const before = r.starts(), bad = r.ds('tg', '--from', '222', 'ds on');
     assert.equal(bad.status, 5); assert.equal(bad.stdout, ''); assert.equal(r.starts(), before);
     assert.equal(r.ds('tg', '--from', '111', '안녕').status, 4);
@@ -227,12 +227,12 @@ describe('컨트롤러(--daemon)와 함께', () => {
   it('새로 시작 = 꺼진 채 · on 은 컨트롤러가 띄움 · 폴링만 계속 오면 경고 1통 → 꺼짐 1통 · 다시 켜지지 않음', async () => {
     r.startDaemon();
     await until(() => r.want() === 'off', 10_000, 'init'); assert.equal(r.starts(), 0);
-    const on = r.ds('on'); assert.equal(on.status, 0, on.stdout);
+    const on = r.ds('point', 'on'); assert.equal(on.status, 0, on.stdout);
     const poll = setInterval(() => r.op(Math.floor(Date.now() / 1000), 'GET', '/customer-display/snapshots/active'), 500);
     const poke = setInterval(() => fs.writeFileSync(r.f('state', 'ds', 'req'), ''), 1000); // 1분 잠을 깨워 시험을 빠르게
     try { await until(() => r.read('state', 'ds', 'notify.log').includes('껐어요'), 100_000, '자동 종료'); } finally { clearInterval(poll); clearInterval(poke); }
     const msgs = r.read('state', 'ds', 'notify.log').split('---\n').filter(Boolean);
-    assert.equal(msgs.length, 2); assert.match(msgs[0], /뒤\(.*\) 자동으로 꺼져요[\s\S]*ds on/); assert.match(msgs[1], /껐어요[\s\S]*ds on/);
+    assert.equal(msgs.length, 2); assert.match(msgs[0], /뒤\(.*\) 자동으로 꺼져요[\s\S]*ds point on/); assert.match(msgs[1], /껐어요[\s\S]*ds point on/);
     assert.equal(await r.up(1), false); assert.match(r.ds('status').stdout, /자동으로/);
     fs.writeFileSync(r.f('state', 'ds', 'req'), ''); await sleep(7000);
     assert.equal(r.starts(), 1, '꺼진 뒤 컨트롤러가 다시 켜지 않음');
@@ -256,12 +256,12 @@ describe('텔레그램 세션의 PATH 로 부른 ds + 컨트롤러', () => {
     r.startDaemon({ PATH: `${TG_PATH}:/usr/sbin:/sbin` });
     await until(() => r.read('state', 'ds', 'daemon.pid') !== '', 10_000, '컨트롤러 시작');
     const say = (t) => r.dsEnv(tg, 'tg', '--from', '111', t);
-    const on = say('ds on'); assert.equal(on.status, 0, on.stdout); assert.match(on.stdout, /^떴음/);
+    const on = say('ds point on'); assert.equal(on.status, 0, on.stdout); assert.match(on.stdout, /^떴음|^Anchor 도 같이[^\n]*\n떴음/);
     assert.match(say('ds status').stdout, /^켜짐/);
     fs.writeFileSync(r.f('state', 'ds', 'req'), ''); await sleep(7000);   // 컨트롤러가 자동 종료 판단을 1번 돌게
     assert.equal(r.want(), 'on'); assert.equal(await r.up(1), true);
     assert.match(say('ds off').stdout, /^꺼짐/); assert.equal(await r.up(1), false);
-    const again = say('ds on'); assert.equal(again.status, 0, again.stdout); assert.equal(await r.up(1), true);
+    const again = say('ds point on'); assert.equal(again.status, 0, again.stdout); assert.equal(await r.up(1), true);
     assert.equal(r.read('state', 'ds', 'notify.log'), ''); assert.equal(r.starts(), 2);
   });
   it('부팅 id 를 못 읽은 쪽이 있으면 재부팅으로 보지 않음', () => {
@@ -277,7 +277,7 @@ describe('켜는 도중에 꺼지면 무엇이 껐는지 말함', () => {
   let r; before(async () => { r = await rig(); }); after(() => r.close());
   for (const [by, re] of [['idle', /자동 종료/], ['reboot', /재부팅/]]) it(by, async () => {
     fs.writeFileSync(r.f('slow'), '25'); const n = r.starts();
-    const on = r.bg('on'); await until(() => r.starts() === n + 1, 15_000, '기동 시작');
+    const on = r.bg('point', 'on'); await until(() => r.starts() === n + 1, 15_000, '기동 시작');
     fs.writeFileSync(r.f('state', 'ds', 'want'), `off ${Math.floor(Date.now() / 1000)} 0 boot-1 ${by}\n`);
     const { code, out } = await on; r.ds('off');
     assert.equal(code, 1); assert.match(out, re); assert.doesNotMatch(out, /ds off/);
