@@ -1,0 +1,9 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+mk('M2-1219-DE','curiocity-relay','설계심','🔴 **Kyu 12-24 09:59 JST "ds on 을 하면 pos 만 켜지는게 아니라 pos 와 고객화면 까지 켜지잖아 … ds + 목적써버 + on/off 형태라면 ds pos on 이면 pos 만 켜야해 ds on 이면 다 켜지거나 …"** · 10:13 **"이름을 좀 정리하자 pos -> anchor customer > point 나머진 그대로."** (오케 표 승인: ds on = 전부 · 단위별 on/off · ds status)','⚠️ 기존 `ds on` = POS + 고객화면 → 바뀜: `ds on` = 전부(anchor · point · wing). 옛 `ds pos …` · `ds customer …` 를 쓰면 새 이름을 알려 주는 한 줄로 답(조용히 무시 금지).','Telegram `ds` 명령 처리 코드 · `scripts/ds.sh` · `ds-lib.sh` · `ds-core.mjs` · `sim/core/boot` · 시험(`ds.test.mjs` · `ds-app-tg.test.mjs` · `cmds.test.mjs`) · Kyu 안내 문서의 ds 명령 줄',
+'설계심 명령 이름 정리 — ds <앱> on/off','Kyu 가 Telegram 으로 설계심을 켤 때 `ds on` 이 POS 와 고객화면을 같이 켜서 이름과 하는 일이 어긋났다. 앱 이름 단위로 켜고 끄게 정리한다.',
+'명령 표(정본):\n- `ds on` / `ds off` = 전부(anchor · point · wing)\n- `ds anchor on|off` = POS(Anchor)만\n- `ds point on|off` = 손님 화면(Point) · Anchor 가 꺼져 있으면 Anchor 도 켬(짝 맞춤 때문) · 끌 때는 Point 만\n- `ds wing on|off` = Wing + 상담봇 (지금 그대로)\n- `ds status` = 무엇이 켜져 있는지 한 줄씩 · 주소 포함\n1. 지금 명령 처리 코드를 위 표로 · 옛 이름은 새 이름 안내 한 줄.\n2. `ds on` 으로 전부 켤 때 Air 메모리가 모자라면 켜기 전에 남은 메모리를 한 줄로 알리고 계속(멈추지 않음).\n3. 시험: 명령별로 어느 앱이 켜지는지 · 옛 이름 안내 · status.\n4. Kyu 안내 문서 · handoff 의 ds 명령 줄을 새 이름으로(relay 안 문서만).\n- 🔴 Air 에서 실제로 켜고 끄지 않는다(Kyu 가 Telegram 으로) · 비밀값 금지 · 다른 세션의 1223 작업 파일과 겹치면 멈추고 리포트 · 10분에 첫 push · 20분에 PR.',
+'- PR 본문 = 명령 표 · Kyu 가 처음 해 볼 순서(`ds status` → `ds wing on` → `ds status`).','ds 명령 처리 파일 · 그 시험 · relay 안 ds 안내 문서 (시작 전 파일 목록을 리포트에)','M2-1219-DE · relay #<번호> · ds 명령 이름 정리',['옛 `ds on` 을 쓰던 자동 스크립트(tower · 러너 · 예약)가 있으면 깨지지 않는지'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'Kyu 12-24 "ds + 목적써버 + on/off" · "pos -> anchor customer > point" → M2-1219-DE ds 명령 이름 정리','이름을 좀 정리하자')
+hand([(r'^- M2: .*$','- M2: **DE(ds 명령 이름 정리 · anchor · point · wing)**'),(r'M2-1219-DE','M2-1219-DF')])
