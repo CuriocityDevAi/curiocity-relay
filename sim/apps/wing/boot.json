@@ -39,7 +39,7 @@
       "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
     },
     "wing-run": {
-      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "id-ID",
+      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "en-US",
       "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000",
       "WING_ASK": "on", "WING_ASK_URL": "http://127.0.0.1:${port.ask}/web-chat", "WING_ASK_SECRET": "${ask_secret}", "WING_ASK_APP_ID": "${ask_app}"
     }
