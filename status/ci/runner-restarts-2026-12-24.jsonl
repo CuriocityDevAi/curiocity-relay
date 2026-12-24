@@ -1,0 +1,2 @@
+{"at":"2026-12-24T13:38:21.435Z","kind":"fork-heavy","svc":"~/actions-runner-fork/svc.sh","reason":"partial-but-safe · gh_status=offline · in_progress=0","result":{"ok":true},"consecutive_partial_failures":0}
+{"at":"2026-12-24T13:38:21.435Z","kind":"fork-light","svc":"~/actions-runner-fork-light/svc.sh","reason":"partial-but-safe · gh_status=offline · in_progress=0","result":{"ok":true},"consecutive_partial_failures":0}
