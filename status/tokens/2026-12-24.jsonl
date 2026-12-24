@@ -1,0 +1,1 @@
+{"id":"R0-1224-A","hub":"r0","model":"claude-sonnet-5-6","started":"2026-12-24T04:46:25.858Z","done":"2026-12-24T04:49:54.680Z","outcome":"done","input":30,"output":18533,"cache_read":1115613,"cache_write":86476,"cost_usd_est":0.642855,"prompt_type":"리뷰","turns":32,"tool_calls":19,"device":"air"}
