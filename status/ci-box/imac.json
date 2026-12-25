@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-25T21:41:31Z",
+  "ts": "2026-12-25T21:46:56Z",
   "uptime": {
-    "uptime_secs": 1320587,
-    "load_1": 1.89,
-    "load_5": 2.01,
-    "load_15": 2.12
+    "uptime_secs": 1320912,
+    "load_1": 5.77,
+    "load_5": 3.98,
+    "load_15": 2.9
   },
   "memory": {
-    "free_pct": 50,
+    "free_pct": 53,
     "swap_used_mb": 1703.38,
     "swap_free_mb": 1368.62
   },
@@ -21,32 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos-shard (1)",
+        "job": "heavy-mac-pos-shard (2)",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
         "head_ref": "OKE-1226-B-bundle",
         "event_name": "pull_request",
         "pr": "812",
-        "started_at": "2026-12-25T21:10:27Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-sp-light",
-        "job": "docker-build-commerce-core (ubuntu)",
-        "repo": "CuriocityDevAi/storeport",
-        "workflow": "docker-build-pr",
-        "head_ref": "M2-1219-FL",
-        "event_name": "pull_request",
-        "pr": "825",
-        "started_at": "2026-12-25T21:41:30Z"
+        "started_at": "2026-12-25T21:44:50Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 96,
+    "latency_ms": 118,
     "reachable": true
   },
   "netspeed": {
