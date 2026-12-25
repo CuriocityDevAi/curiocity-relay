@@ -1,12 +1,19 @@
 # 임시(R0-1219-FX) — 이 가지에서만 돈다. PR 앞에서 지운다.
 name: zz-fx-repeat
-on: { push: { branches: [R0-1219-FX], paths: ['.github/workflows/zz-fx-repeat.yml', 'sim/core/boot/__tests__/zz-*'] } }
+on: { push: { branches: [R0-1219-FX], paths: ['.github/workflows/zz-fx-repeat.yml'] } }
 permissions: { contents: read }
 jobs:
   repeat:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 9
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: N=5000 bash sim/core/boot/__tests__/zz-mkdir.sh
+      - uses: actions/setup-node@v4
+        with: { node-version: '26' }
+      - run: |
+          rm -f sim/core/boot/__tests__/zz-*; cd sim
+          for j in 1 2 3; do
+            if npm run test:unit > /tmp/$j.log 2>&1; then echo "RUN ${{ matrix.n }}-$j green"; else echo "RUN ${{ matrix.n }}-$j RED"; awk '/failing tests:/{p=1} p' /tmp/$j.log | head -60; fi
+          done
