@@ -16,3 +16,14 @@ c="""app_waiting "$d" || { rm -rf "$d"; continue; }"""
 assert c in s
 s=s.replace(c,"""app_waiting "$d" || { echo "$(date +%s%3N) 지움 나=$$ $d hub=${HUB_RUNNER_HUB:-}" >> /tmp/zz-wait.log; rm -rf "$d"; continue; }""")
 open(p,'w').write(s)
+s=open(p).read()
+L='echo "$(date +%s%3N) {} 나=$$ hub=${{HUB_RUNNER_HUB:-}} $DS_DIR {}" >> /tmp/zz-wait.log'
+def put(anchor, line, after=True):
+    global s
+    assert s.count(anchor)==1,(s.count(anchor),anchor); s=s.replace(anchor, anchor+line if after else line+anchor)
+put('  chmod 700 "$d"; by_hub', '  '+L.format('자리만듦','$d')+'\n', after=False)
+put('  touch "$d/async"', '  '+L.format('async','$d 안=$(ls $d 2>&1 | tr \'\\n\' \' \')')+'\n', after=False)
+put('    code=$(cat "$d/code"); job_say', '    '+L.format('done답','$d code=$(cat $d/code) out=$(tr \'\\n\' \'/\' < $d/out) ls=$(ls -la --time-style=+%s.%N $d | tr \'\\n\' \';\')')+'\n', after=False)
+put('  rm -rf "$d"   # 문자보다', '  '+L.format('자리비움','$d')+'\n', after=False)
+put('  echo $? > "$d/code"; touch "$d/done"', '  zc=$?; '+L.format('코드적음','$d $zc')+'; (exit $zc)\n', after=False)
+open(p,'w').write(s)
