@@ -1,7 +1,8 @@
 {
   "id": "M2-1219-EQ",
   "hub": "m2",
-  "state": "started",
-  "at": "2026-12-25T09:16:50.282Z",
-  "note": "runner-v8.11.14+6cdab37 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1219-EQ.log · pid=72838"
+  "state": "blocked",
+  "at": "2026-12-25T10:17:03.435Z",
+  "note": "timeout 60m · runner-v8.11.14+6cdab37 cmux-split · pane 유지 (C-c + /exit 전송) · model=opus · 로그: /Users/kyu.lee/.hub-runner/m2/M2-1219-EQ.log",
+  "blocked_by": "oke"
 }
