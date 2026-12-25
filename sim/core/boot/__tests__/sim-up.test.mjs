@@ -9,9 +9,10 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { UNKNOWN } from '../run.mjs';
-import { freePort } from './free-port.mjs';
+import { portsOf } from './free-port.mjs';
 import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
+const freePort = portsOf(0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
 const homes = [];

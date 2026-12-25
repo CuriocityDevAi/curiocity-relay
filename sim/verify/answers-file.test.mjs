@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { freePort } from '../core/boot/__tests__/free-port.mjs';
+import { portsOf } from '../core/boot/__tests__/free-port.mjs';
 
+const freePort = portsOf(1);
 const ROOT = path.resolve(import.meta.dirname, '../..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'answers-'));
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8')), write = (f, v, mode) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v), { mode }); };
 const offs = [];
