@@ -5,20 +5,11 @@ permissions: { contents: read }
 jobs:
   repeat:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: '26' }
       - run: |
-          mkdir $RUNNER_TEMP/out; cd sim
-          sed -i 's/code=\${PIPESTATUS\[0\]}; fi/st="${PIPESTATUS[*]}"; code=${st%% *}; echo "$(date +%s%3N) [ds.sh $$ $SIM_UP_HOME] up $* 종료들=$st" >> "${ZZ_TRACE:-\/dev\/null}"; fi/' ../scripts/ds.sh; git diff --stat; bash -n ../scripts/ds.sh
-          for j in 1 2 3; do
-            o=$RUNNER_TEMP/out/$j; export ZZ_TRACE=$o.trace NODE_OPTIONS="--import $PWD/core/boot/__tests__/zz-trace.mjs"
-            if npm run test:unit > $o.log 2>&1; then echo "RUN ${{ matrix.n }}-$j 초록"; rm -f $o.*; else echo "RUN ${{ matrix.n }}-$j 빨강"; grep -E '^::error' $o.log; fi
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'out-${{ matrix.n }}', path: '${{ runner.temp }}/out', if-no-files-found: ignore }
+          ps --version; echo "== 한가할 때"; bash sim/core/boot/__tests__/zz-waiting.sh
+          for i in 1 2 3 4 5 6 7 8; do (timeout 60 sh -c 'while :; do :; done') & done
+          echo "== 붐빌 때"; bash sim/core/boot/__tests__/zz-waiting.sh
