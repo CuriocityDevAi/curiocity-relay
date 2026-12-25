@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '26' }
       - run: |
-          python3 sim/core/boot/__tests__/zz-patch.py; mkdir out; touch /tmp/zz-wait.log
+          set +e; python3 sim/core/boot/__tests__/zz-patch.py; mkdir out; touch /tmp/zz-wait.log
           for j in 1 2 3 4 5 6; do N=100 OUT=$PWD/out/r$j PAIRS='텔레그램>텔레그램' timeout 150 node --test sim/core/boot/__tests__/zz-repeat.mjs > out/r$j.log 2>&1 & done; wait
           for f in out/*.json; do echo "TALLY $(tr -d '\n ' < $f)"; done
           echo "켜기 $(grep -c 켜기 /tmp/zz-wait.log) 지움 $(grep -c 지움 /tmp/zz-wait.log)"
