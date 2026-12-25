@@ -7,7 +7,7 @@ for f in sorted(glob.glob('status/claims/*-1219-*.json')):
     try:d=json.load(open(f))
     except Exception:continue
     i=d['id']
-    if d['state']!='done' and d['at']>'2026-12-25T13': print(i,d['state'],d['at'],d.get('note','')[:60] if d['state']!='started' else '')
+    if d['state']!='done' and d['at']>s[:11]+'00' and (d['state']=='started' or d['at']>s): print(i,d['state'],d['at'],d.get('note','')[:60] if d['state']!='started' else '')
     if d['state']=='done' and d['at']>s:
         print('######## DONE',i,d['at']); p=f"{i[:2].lower()}/{i}-report.md"
         if os.path.exists(p): print('\n'.join(l[:480] for l in open(p).read().split('\n')[:24]))
