@@ -1,0 +1,8 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+mk('M0-1219-EJ','storeport','상담봇','🔴 **Kyu 12-24 23:02 JST "그것을 wing 의 상담봇이 다시 전달해주는 방식"** · #785 리뷰 CHANGES(R0-1219-GA · blocker 1) · m0/M0-1219-EI-report.md "못 고친 것" 1','M2-1219-EK(`src/ladder/text.ts`)와 파일이 다름 · R0-1219-GB 가 옛 워크트리를 지우는 중 → **M0-1219-EI 의 워크트리를 그대로 쓴다**','PR #785 와 그 리뷰(세 줄이 적혀 있음) · r0/R0-1219-GA-report.md',
+'#785 고침 — 세 줄 · 서버가 꺼지는 구멍','몇 초 사이 DB 가 두 번 끊기면 그 질문에 다시 답할 수 없게 된다. 또 답을 적는 도중 DB 가 죽으면 상담봇이 통째로 꺼질 수 있다. 둘 다 여기서 막는다.',
+'1. PR #785 가지에 이어서 리뷰의 세 줄(`handoff/desk.ts` 의 `undo`) + 리뷰의 순서를 시험으로 먼저 빨강.\n2. 빌린 DB 연결의 `error` 를 듣지 않아 서버가 꺼지는 것: `web-chat/postgres-book.ts` 와 `handoff/postgres-tickets.ts` 의 `open`. 다른 장부에 이미 있는 방식을 그대로. 진짜 임시 Postgres 를 꺼서 서버 프로세스가 살아 있는지 시험.\n3. 끊기는 순간 표를 두 번 끊김까지 넓혀 0.\n- 🔴 디스크 여유가 6GB 안쪽이다: 새 워크트리를 만들지 않는다 · 새 부품을 내려받지 않는다 · `VITEST_MAX_FORKS=1 VITEST_MIN_FORKS=1` · 남의 프로세스는 끄지 않는다 · 설계심을 켜고 끄지 않는다 · 진짜 AI · 진짜 WhatsApp 0 · `--no-verify` 금지 · 35분에 push.','- PR 본문에 고친 줄.','`src/handoff/desk.ts` · `src/handoff/postgres-tickets.ts` · `src/web-chat/postgres-book.ts` · 그 시험','M0-1219-EJ · storeport #785 · 세 줄 + 연결 오류',['두 번 끊긴 뒤 그 질문에 다시 답할 수 없음','DB 가 죽을 때 서버가 꺼짐'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'Zwift 자료 3.3GB(M1-1219-DZ) · WebEx 자료 0.5GB(M1-1219-EA) 지움 → Air 여유 2.1 → 6.0GB · R0-1219-GB 도는 중 · 새 워크트리 없이 할 수 있는 #785 고침만 M0-1219-EJ','그리고 zwift 데이터도 지워도 됨')
+hand([(r'^- M0: .*$','- M0: **EJ(#785 세 줄 + 연결 오류)**'),(r'^- M1: .*$','- M1: 비어 있음'),(r'다음 ID: M0-1219-EJ','다음 ID: M0-1219-EK')])
