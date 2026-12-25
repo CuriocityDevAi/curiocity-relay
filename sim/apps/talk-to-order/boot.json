@@ -1,0 +1,163 @@
+{
+  "$comment": "주문 대화를 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). sim/apps/wing/boot.json 을 바탕으로: 상담봇이 가짜 손님 폰을 같이 열고, 주문 서버 · Wing · 상담봇이 링크의 열쇠 셋을 나눠 갖는다. 상품은 Wing 견본 6개에 nastar 하나를 더한다. AI 는 늘 가짜다 — 열쇠 자리를 넘기지 않는다. 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 세 서버 모두 바깥으로 나가는 연결을 막고 띄운다(no-outside.cjs · 막은 것은 logs/outside.log). source.needs = 돈 단추가 든 첫 커밋을 고른다: main 에 들어가면 main, 그 전에는 뒤의 가지.",
+  "need_mb": 2800,
+  "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "ask": 8391, "phone": 8383, "front": { "port": 8385, "listen": false } },
+  "source": {
+    "repo": "~/projects/storeport",
+    "ref": ["origin/main", "origin/OKE-1226-D-bundle", "origin/M1-1219-FK"],
+    "needs": "apps/careagent-brain/src/web-chat/customer-phone-money.ts"
+  },
+  "secrets": ["admin_password", "ask_1", "ask_2", "ask_3", "link_1", "link_2", "link_3"],
+  "vars": {
+    "backend": "http://127.0.0.1:${port.commerce}",
+    "shop": "http://localhost:${port.front}",
+    "core": "${src}/apps/commerce-core",
+    "wing": "${src}/apps/wing",
+    "medusa": "${core}/node_modules/@medusajs/cli/cli.js",
+    "brain": "${src}/apps/careagent-brain",
+    "ask_app": "zuvelo-cookies",
+    "ask_secret": "${ask_1}-${ask_2}-${ask_3}",
+    "ask_key_file": "${run}/ask-key",
+    "server_key": "server-${link_1}-${link_2}-${link_3}",
+    "talk_secret": "talk-${link_1}-${link_2}-${link_3}",
+    "cart_secret": "cart-${link_1}-${link_2}-${link_3}",
+    "admin_email": "talk-sim@example.com",
+    "hook_token": "talk-sim-webhook",
+    "pk": "pk_sim_talk_made_up_local_only_0000000000000000000000000000000000",
+    "wall": "--require=${wing}/e2e/no-outside.cjs"
+  },
+  "env": {
+    "quiet": { "NEXT_TELEMETRY_DISABLED": "1", "MEDUSA_DISABLE_TELEMETRY": "1", "HUSKY": "0" },
+    "links": { "CARE_AGENT_SERVER_KEY": "${server_key}", "WING_TALK_LINK_SECRET": "${talk_secret}", "WING_CART_LINK_SECRET": "${cart_secret}", "WING_ASK_APP_ID": "${ask_app}" },
+    "wall": { "NODE_OPTIONS": "${wall}", "OUTSIDE_LOG": "${run}/logs/outside.log", "MEDUSA_TELEMETRY_HOST": "http://127.0.0.1:9" },
+    "commerce": {
+      "NODE_ENV": "production",
+      "DATABASE_URL": "${pg.url}",
+      "JWT_SECRET": "talk-sim-local",
+      "COOKIE_SECRET": "talk-sim-local",
+      "STORE_CORS": "${shop},http://127.0.0.1:${port.front}",
+      "ADMIN_CORS": "${backend}",
+      "AUTH_CORS": "${backend}",
+      "XENDIT_API_KEY": "xnd_development_fake",
+      "XENDIT_WEBHOOK_TOKEN": "${hook_token}"
+    },
+    "fake-pay": { "NODE_OPTIONS": "${wall} --require=${wing}/e2e/fake-xendit.cjs" },
+    "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
+    "ask-key": { "ASK_KEY": "${ask_secret}" },
+    "ask": {
+      "CAREAGENT_ENV": "test",
+      "ADMIN_API_PORT": "0",
+      "CAREAGENT_WEB_CHAT_PORT": "${port.ask}",
+      "CAREAGENT_WEB_CHAT_KEY_FILE": "${ask_key_file}",
+      "CAREAGENT_WEB_CHAT_APPS": "${ask_app}",
+      "CAREAGENT_PRODUCT_URL": "${backend}",
+      "CAREAGENT_PRODUCT_KEY": "${pk}",
+      "CAREAGENT_CUSTOMER_PHONE_PORT": "${port.phone}",
+      "CAREAGENT_CUSTOMER_PHONE_SHOP": "same",
+      "CAREAGENT_CUSTOMER_PHONE_PAY_TOKEN": "${hook_token}"
+    },
+    "wing": {
+      "NODE_ENV": "production",
+      "WING_OPEN": "true",
+      "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}",
+      "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
+      "NEXT_PUBLIC_DEFAULT_REGION": "id",
+      "NEXT_PUBLIC_BASE_URL": "${shop}"
+    },
+    "wing-run": {
+      "PORT": "${port.wing}",
+      "HOSTNAME": "127.0.0.1",
+      "WING_STORE_NAME": "Toko Uji",
+      "WING_DEFAULT_LOCALE": "en-US",
+      "WING_WHATSAPP_NUMBER": "+62 812-0000-0000",
+      "WING_ASK": "on",
+      "WING_ASK_URL": "http://127.0.0.1:${port.ask}/web-chat",
+      "WING_ASK_SECRET": "${ask_secret}"
+    }
+  },
+  "steps": [
+    {
+      "name": "install",
+      "once": true,
+      "cwd": "${src}",
+      "env": ["quiet"],
+      "run": ["pnpm", "install", "--frozen-lockfile", "--prefer-offline", "--filter", "wing...", "--filter", "commerce-core...", "--filter", "@storeport/careagent-brain..."]
+    },
+    { "name": "commerce-build", "once": true, "cwd": "${core}", "env": ["quiet"], "run": ["pnpm", "run", "build"] },
+    { "name": "db", "postgres": { "port": "db", "database": "talk_sim" } },
+    { "name": "migrate", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "db:migrate"] },
+    { "name": "products", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "exec", "./src/scripts/seed-soopsok.ts"] },
+    { "name": "admin", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "user", "-e", "${admin_email}", "-p", "${admin_password}"] },
+    {
+      "name": "commerce",
+      "cwd": "${core}/.medusa/server",
+      "env": ["quiet", "commerce", "links", "wall", "fake-pay"],
+      "serve": ["node", "${medusa}", "start", "-H", "127.0.0.1", "-p", "${port.commerce}"],
+      "ready": { "url": "${backend}/health", "timeout_sec": 120 }
+    },
+    {
+      "$comment": "시험 문장이 부르는 상품 하나. 매장 · 하루 수량을 넣기(stores) 전에 있어야 그 수량도 같이 들어간다.",
+      "name": "nastar",
+      "env": ["stores"],
+      "run": ["node", "${wing}/e2e/chat-to-order-shop.mjs"]
+    },
+    { "name": "stores", "env": ["stores"], "run": ["node", "${wing}/e2e/setup-backend.mjs"], "capture": { "new_pk": "^(pk_[A-Za-z0-9]+)$" } },
+    {
+      "$comment": "공개 키는 Wing 을 구울 때 박힌다. DB 마다 달라지면 매번 다시 구워야 하므로 늘 같은 지어낸 값으로 맞춘다.",
+      "name": "same-key",
+      "run": ["${pg.bin}/psql", "${pg.url}", "-v", "ON_ERROR_STOP=1", "-qc", "UPDATE api_key SET token='${pk}' WHERE token='${new_pk}'"]
+    },
+    { "name": "wing-build", "once": true, "cwd": "${wing}", "env": ["quiet", "wing"], "run": ["node", "node_modules/next/dist/bin/next", "build"] },
+    {
+      "$comment": "떠 있는 동안 쓰는 저장분(옛 상품 번호)이 다음 DB 로 새지 않게 복사본에서 띄운다.",
+      "name": "wing-copy",
+      "copy": [
+        { "from": "${wing}/.next/standalone", "to": "${run}/wing", "skip": ["apps/wing/.next/cache"] },
+        { "from": "${wing}/.next/static", "to": "${run}/wing/apps/wing/.next/static" },
+        { "from": "${wing}/public", "to": "${run}/wing/apps/wing/public" }
+      ]
+    },
+    {
+      "$comment": "서명 열쇠는 명령 줄에 적지 않고 환경 값으로 받아 이번에만 쓰는 폴더의 0600 파일에 둔다. 끄면 폴더째 지워진다.",
+      "name": "ask-key",
+      "env": ["ask-key"],
+      "run": ["sh", "-c", "umask 077; printf %s \"$ASK_KEY\" > \"$1\"", "sh", "${ask_key_file}"]
+    },
+    {
+      "$comment": "상담봇: 제 임시 DB(끄면 스스로 지운다) · 가짜 상담함. 웹 상담창(Wing 의 묻기 칸)과 가짜 손님 폰을 같이 연다. 못 뜨면 주문 대화가 없는 것이므로, Wing 어댑터와 달리 빈 자리로 때우지 않고 까닭을 대며 멈춘다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다).",
+      "name": "ask",
+      "cwd": "${src}",
+      "env": ["links", "ask", "wall"],
+      "serve": ["node", "${brain}/node_modules/vite-node/vite-node.mjs", "--root", "${brain}", "${brain}/src/serve-admin.ts"],
+      "ready": { "url": "http://127.0.0.1:${port.phone}/", "timeout_sec": 120 }
+    },
+    {
+      "name": "wing",
+      "cwd": "${run}/wing/apps/wing",
+      "env": ["quiet", "wing", "links", "wing-run", "wall"],
+      "serve": ["node", "server.js"],
+      "ready": { "url": "http://127.0.0.1:${port.wing}/id", "timeout_sec": 60 }
+    }
+  ],
+  "sidecar": {
+    "path": "${HOME}/.hub-runner/sim-boot/wing-p${port.commerce}.json",
+    "data": {
+      "port": "${port.commerce}",
+      "wing_port": "${port.wing}",
+      "front_port": "${port.front}",
+      "sha7": "${sha7}",
+      "backend_url": "${backend}",
+      "wing_url": "http://127.0.0.1:${port.wing}",
+      "publishable_key": "${pk}",
+      "admin": { "email": "${admin_email}", "password": "${admin_password}" },
+      "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
+      "database_url": "${pg.url}",
+      "show": [
+        { "label": "손님 폰", "path": "/customer-phone/" },
+        { "label": "Wing", "path": "/id" },
+        { "label": "관리 화면 이메일", "value": "${admin_email}" },
+        { "label": "관리 화면 비밀번호", "value": "${admin_password}" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "talk-to-order",
+  "short": "chat",
+  "title": "주문 대화 (손님 폰 · 상담봇 · Wing · 가짜 결제)",
+  "brand_title": "설계심 · 주문 대화",
+  "$comment": "M1-1219-FK · 폴더 이름은 talk-to-order, 켜는 이름은 짧은 이름 chat(ds chat on) — 폴더 이름은 헌장 검사가 코어에서 찾는 낱말이 되므로 코어에 있는 chat 을 쓰지 않는다. 칸은 manifest.json 의 compose 가 가져온다(여기 apps 는 비움). 손님 폰은 칸이 아니라 새 탭으로 여는 화면(/customer-phone/)이다.",
+  "apps": []
+}
