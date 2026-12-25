@@ -17,9 +17,10 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 const HOUR = 3600_000;
 export const IDLE_MS = 48 * HOUR;
 export const LOW_GB = 15;
-const LINKS_MAX_AGE_MS = 60_000;                      // 지우는 동안 바로가기 목록이 이보다 낡으면 다시 훑는다
+const LINKS_MAX_AGE_MS = 5 * 60_000;                  // 지우는 동안 바로가기 목록이 이보다 낡으면 다시 훑는다
 const JOB_NAME = /^[A-Z]\d-\d{4}-[A-Z]+/;             // 일감 이름 폴더만. hub-m2 같은 상주 폴더는 후보가 아니다
-const REBUILT = new Set(['node_modules', '.next', '.medusa']); // 다시 만들어지는 것. 이 밖의 숨은 파일은 하나라도 있으면 남긴다
+// 도구가 다시 만드는 것(부품 · 구운 화면 · husky 가 까는 실행 파일). 이 밖의 숨은 파일은 하나라도 있으면 남긴다
+const REBUILT = /(^|\/)(node_modules|\.next|\.medusa|\.husky\/_)\/?$/;
 const IN_PROGRESS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG'];
 const PR_LIMIT = 1000;
 
@@ -94,32 +95,32 @@ async function processFacts() {
 
 /** 바로가기(symlink)가 가리키는 곳 전부: [{from, to}]. 읽지 못한 폴더가 있으면 unread 에 남긴다. */
 async function linkFacts(roots) {
-  const links = []; const unread = []; const seen = new Set();
-  const add = async (p) => {
+  // 큰 뿌리는 한 층 아래로 나눠 동시에 훑는다
+  const jobs = [];
+  for (const r of roots) {
+    const kids = (await readdir(r, { withFileTypes: true })).filter((e) => e.name !== '.git').map((e) => join(r, e.name));
+    if (basename(r) === 'node_modules' || kids.length < 2) jobs.push([r]);
+    else for (let i = 0; i < kids.length; i += 40) jobs.push(kids.slice(i, i + 40));
+  }
+  const found = new Set(); const unread = [];
+  await each(jobs, 4, async (dirs) => {
+    // 부품 폴더(node_modules)는 맨 위와 @이름 한 층만 본다
+    const args = [...dirs, '-type', 'l', '-print0', '-o', '-name', '.git', '-prune', '-o', '-path', '*/node_modules/*', '!', '-name', '@*', '-prune'];
+    const out = await run('find', args).catch((e) => {
+      const bad = lines(e.err ?? '').filter((l) => !l.endsWith('No such file or directory')); // 훑는 사이 사라진 것은 괜찮다
+      if (bad.length || !e.err) unread.push(bad[0] ?? line1(e));
+      return e.out ?? '';
+    });
+    for (const p of out.split('\0')) if (p) found.add(p);
+  });
+  const links = [];
+  await each(found, 16, async (p) => {
     const to = await readlink(p).catch(() => null);
     if (to === null) return;
     links.push({ from: p, to: resolve(dirname(p), to) });
     const real = await realpath(p).catch(() => null);
     if (real) links.push({ from: p, to: real });
-  };
-  let level = roots;
-  while (level.length) {
-    const next = [];
-    await each(level, 16, async (dir) => {
-      if (seen.has(dir)) return;
-      seen.add(dir);
-      const ents = await readdir(dir, { withFileTypes: true }).catch((e) => { if (e.code !== 'ENOENT') unread.push(dir); return []; });
-      const parts = dir.split(sep);
-      const nm = parts.at(-1) === 'node_modules'; const scope = parts.at(-2) === 'node_modules' && parts.at(-1)[0] === '@';
-      for (const e of ents) {
-        const p = join(dir, e.name);
-        if (e.isSymbolicLink()) await add(p);
-        // 부품 폴더는 맨 위와 @이름 한 층만 본다
-        else if (e.isDirectory() && e.name !== '.git' && !scope && (!nm || e.name[0] === '@')) next.push(p);
-      }
-    });
-    level = next;
-  }
+  });
   return { links, unread, at: Date.now() };
 }
 
@@ -129,32 +130,24 @@ async function launchdText() {
   return (await Promise.all(names.map((n) => readFile(join(dir, n), 'utf8').catch(() => '')))).join('\n').replaceAll('$HOME', homedir());
 }
 
-/** 폴더 안에서 가장 늦게 고친 시각과 차지하는 크기. 부품 폴더 속은 빼고 센다. */
-async function measure(root) {
-  let last = 0; let bytes = 0; let level = [root];
-  while (level.length) {
-    const next = [];
-    await each(level, 8, async (dir) => {
-      for (const e of await readdir(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name); const st = await lstat(p);
-        last = Math.max(last, st.mtimeMs);
-        if (st.nlink === 1 || st.isDirectory()) bytes += st.blocks * 512;
-        if (e.isDirectory() && e.name !== 'node_modules') next.push(p);
-      }
-      last = Math.max(last, (await lstat(dir)).mtimeMs);
-    });
-    level = next;
-  }
-  return { last, bytes };
-}
+/** 이틀 안에 고친 파일이 하나라도 있나. 부품 폴더 속은 안 본다. 못 읽는 곳이 있으면 던진다 → 남긴다. */
+const touched = async (dir) => (await run('find', [dir, '-mmin', `-${IDLE_MS / 60_000 + 1}`, '-print', '-quit', '-o', '-name', 'node_modules', '-prune'])) !== '';
+const sizeOf = async (dir) => parseInt(await run('du', ['-sk', '-I', 'node_modules', dir]), 10) * 1024;
 
 const mentions = (text, dir) => {
   for (let i = text.indexOf(dir); i >= 0; i = text.indexOf(dir, i + 1)) if (!/[\w.-]/.test(text[i + dir.length] ?? '')) return true;
   return false;
 };
 
+/** 다른 곳의 바로가기가 이 폴더 안을 가리키면 그 까닭. 바로가기를 다 못 봤으면 그것도 까닭이다. */
+function lentBy(wt, { links, unread }) {
+  const lent = links.find((l) => [wt.path, wt.listed].some((d) => inside(l.to, d) && !inside(l.from, d)));
+  if (lent) return `빌려주는 폴더 (${lent.from})`;
+  return unread.length ? `바로가기를 다 못 봄 (${unread[0]})` : null;
+}
+
 // ── 판정 ────────────────────────────────────────────────────────────────────
-/** 남길 까닭 하나를 돌려준다. 까닭이 없으면 { bytes }. 던지면 부르는 쪽이 "확인 못 함" 으로 남긴다. */
+/** 남길 까닭 하나를 돌려준다. 까닭이 없으면 {}. 던지면 부르는 쪽이 "확인 못 함" 으로 남긴다. */
 async function judge(wt, f) {
   const { path, repo } = wt;
   const paths = [...new Set([path, wt.listed])];
@@ -171,31 +164,28 @@ async function judge(wt, f) {
   if (paths.some((d) => mentions(f.launchd, d))) return { why: '자동 실행이 이 폴더를 씀' };
 
   if (f.worktrees.some((w) => w.path !== path && inside(w.path, path))) return { why: '안에 다른 작업 폴더가 있음' };
-  const lent = f.links.links.find((l) => paths.some((d) => inside(l.to, d) && !inside(l.from, d)));
-  if (lent) return { why: `빌려주는 폴더 (${lent.from})` };
-  if (f.links.unread.length) return { why: `바로가기를 다 못 봄 (${f.links.unread[0]})` };
+  const lent = f.links && lentBy(wt, f.links);
+  if (lent) return { why: lent };
 
   const gitDir = (await git(path, ['rev-parse', '--absolute-git-dir'])).trim();
   if (IN_PROGRESS.some((n) => existsSync(join(gitDir, n)))) return { why: '합치거나 옮기다 만 상태' };
   const head = (await git(path, ['rev-parse', 'HEAD'])).trim();
   const missing = await git(repo, ['rev-list', '--max-count=1', '--stdin'], { input: [head, ...f.gh.remote.map((s) => `^${s}`)].join('\n') + '\n' });
   if (head !== wt.head) return { why: '방금 커밋이 바뀜' };
-  if (missing.trim()) return { why: 'GitHub 에 없는 커밋' };
+  if (missing.trim()) return { why: 'GitHub 에서 못 찾은 커밋' };
 
   // status 가 못 보게 표시해 둔 파일(assume-unchanged · skip-worktree)도 고친 것일 수 있다
   if (/^(?:[a-z]|S) /m.test(await git(path, ['ls-files', '-v']))) return { why: 'git 이 안 보게 표시한 파일' };
-  const { last, bytes } = await measure(path);
   const logs = await lstat(join(gitDir, 'logs', 'HEAD')).catch(() => null);
-  const used = Math.max(last, logs?.mtimeMs ?? 0);
-  if (Date.now() - used < IDLE_MS) return { why: '이틀 안에 씀' };
+  if (Date.now() - (logs?.mtimeMs ?? 0) < IDLE_MS || await touched(path)) return { why: '이틀 안에 씀' };
 
   // 맨 마지막에 본다 — 지우기와의 틈이 가장 짧게
   const st = (await git(path, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=normal', '--ignored=traditional', '--ignore-submodules=none'])).split('\0').filter(Boolean);
   if (st.some((l) => !/^(\?\?|!!) /.test(l))) return { why: '고친 파일 있음' };
   if (st.some((l) => l.startsWith('??'))) return { why: '안 올린 파일 있음' };
-  const hidden = st.find((l) => !REBUILT.has(basename(l.slice(3))));
+  const hidden = st.find((l) => !REBUILT.test(l.slice(3)));
   if (hidden) return { why: `숨은 파일 있음 (${hidden.slice(3)})` };
-  return { bytes };
+  return {};
 }
 
 const safeJudge = (wt, f) => judge(wt, f).catch((e) => ({ why: `확인 못 함: ${line1(e)}` }));
@@ -215,13 +205,21 @@ export async function sweep({ roots, linkRoots = [], apply = false, hooks = {}, 
   worktrees.sort((a, b) => a.path.localeCompare(b.path));
   const real = [...roots, ...linkRoots].filter(existsSync).map((d) => realpathSync(d));
   const scanRoots = [...new Set([...real, ...worktrees.map((w) => w.path).filter((p) => !real.some((r) => inside(p, r)))])];
-  const [procs, links, launchd] = await Promise.all([processFacts(), linkFacts(scanRoots), launchdText()]);
-  const facts = { procs, links, launchd, worktrees };
+  const [procs, launchd] = await Promise.all([processFacts(), launchdText()]);
+  const facts = { procs, launchd, worktrees };
 
-  const picked = []; const kept = [];
+  const passed = []; const kept = [];
   await each(worktrees, 6, async (wt) => {
     const r = await safeJudge(wt, { ...facts, gh: ghFor.get(wt.repo) });
-    (r.why ? kept : picked).push({ ...wt, ...r });
+    (r.why ? kept : passed).push({ ...wt, ...r });
+  });
+  // 바로가기 훑기가 가장 오래 걸린다 → 나머지를 다 통과한 폴더가 있을 때만
+  const links = passed.length ? await linkFacts(scanRoots) : null;
+  const picked = [];
+  await each(passed, 4, async (wt) => {
+    const why = lentBy(wt, links);
+    if (why) kept.push({ ...wt, why });
+    else picked.push({ ...wt, bytes: await sizeOf(wt.path).catch(() => 0) });
   });
   for (const l of [picked, kept]) l.sort((a, b) => a.path.localeCompare(b.path));
   const removed = [];
