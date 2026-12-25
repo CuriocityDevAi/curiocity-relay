@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-25T04:07:55.956Z",
+  "built_at": "2026-12-25T04:09:41.724Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-25T04:07:55.524Z"
+      "fetched_at": "2026-12-25T04:09:41.226Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-25T04:07:55.690Z"
+      "fetched_at": "2026-12-25T04:09:41.372Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6743,7 +6743,8 @@
               "name": "상담봇 관리자 화면",
               "summary": "관리자가 누가 답할지와 봇 설정을 바꾸고 흐름 그림과 비용을 보는 화면이며 지금은 메뉴와 빈 화면까지 있다.",
               "files": [
-                "apps/careagent-admin/**"
+                "apps/careagent-admin/**",
+                "docs/careagent/**"
               ],
               "status": "planned"
             }
@@ -7204,7 +7205,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-25T04:07:55.955Z"
+      "fetched_at": "2026-12-25T04:09:41.724Z"
     }
   ],
   "rollup": {
