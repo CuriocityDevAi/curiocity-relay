@@ -1,6 +1,7 @@
 {
   "$comment": "상담봇 관리자 화면 걷기 (M2-1219-AL · 폰 폭 390). 칸 설명 = sim/core/walk/run.mjs 머리. 켠 뒤: node sim/core/walk/run.mjs sim/apps/careagent-admin --url http://127.0.0.1:<포트>/ . 이 화면에는 testid 가 없어 보이는 이름으로 찾는다.",
   "lane": "admin-web",
+  "values": "${HOME}/.hub-runner/sim-boot/careagent-admin-p${SIM_CARE_PAGES_PORT:-8376}.json",
   "walks": [
     {
       "id": "menu", "title": "메뉴 9개가 보이고 화면 둘을 오간다",

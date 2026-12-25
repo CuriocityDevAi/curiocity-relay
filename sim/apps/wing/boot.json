@@ -14,6 +14,7 @@
     "ask_app": "zuvelo-cookies",
     "ask_secret": "${ask_1}-${ask_2}-${ask_3}",
     "ask_key_file": "${run}/ask-key",
+    "answers_said": "if [ -z \"$CAREAGENT_ANSWERS_FILE\" ]; then echo '적은 답: 이 켜짐에서는 안 남음(${started_by})'; elif grep -q CAREAGENT_ANSWERS_READONLY '${brain}/src/serve-admin.ts' 2>/dev/null; then echo '적은 답: 남음'; else unset CAREAGENT_ANSWERS_FILE CAREAGENT_ANSWERS_READONLY; echo '적은 답: 이 켜짐에서는 안 남음(이 커밋에는 답 파일이 없음)'; fi",
     "ask_or_empty": "[ -n \"$CAREAGENT_PRODUCT_KEY\" ] || unset CAREAGENT_PRODUCT_URL; if [ -f '${brain}/src/web-chat/serve.ts' ]; then \"$@\" & bot=$!; (n=0; while kill -0 $bot 2>/dev/null; do nc -z 127.0.0.1 ${port.ask} 2>/dev/null && exit; n=$((n+1)); [ $n -gt 60 ] && { kill $bot; sleep 5; kill -9 $bot; exit; }; sleep 1; done) & wait $bot; fi; echo '상담봇이 없다 — 자리만 지키고 Wing 은 묻기 칸 없이 뜬다'; exec node -e 'require(\"http\").createServer((q, s) => { s.writeHead(404); s.end(); }).listen(${port.ask}, \"127.0.0.1\")'",
     "admin_email": "wing-sim@example.com",
     "hook_token": "wing-sim-webhook",
@@ -35,6 +36,7 @@
       "CAREAGENT_PRODUCT_URL": "${backend}", "CAREAGENT_PRODUCT_KEY": "${pk}"
     },
     "ask-ai": { "CAREAGENT_AI_KEY_FILE": "${HOME}/.config/curiocity/app-keys/careagent-admin" },
+    "ask-answers": { "CAREAGENT_ANSWERS_FILE": "${HOME}/.config/curiocity/careagent-answers/answers.json", "CAREAGENT_ANSWERS_READONLY": "1" },
     "wing": {
       "NODE_ENV": "production", "WING_OPEN": "true", "NEXT_PUBLIC_MEDUSA_BACKEND_URL": "${backend}", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY": "${pk}",
       "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
@@ -100,9 +102,9 @@
       "name": "ask-key", "env": ["ask-key"], "run": ["sh", "-c", "umask 077; printf %s \"$ASK_KEY\" > \"$1\"", "sh", "${ask_key_file}"]
     },
     {
-      "$comment": "상담봇: 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠는 사람이 켤 때만(by_hand), 값이 아니라 파일의 자리만 넘긴다 — 상담봇 관리자와 같은 파일을 쓴다(ds care key 가 두는 곳). 파일이 있으면 진짜 AI, 없으면 가짜 AI 로 답하고, 권한이 600 이 아니면 상담봇이 까닭을 말하고 멈춘다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다). 상품 열쇠가 비면 주소도 빼서, 봇은 뜨고 크기 질문은 사람에게 간다. 가짜 직원 폰(staff)은 그 화면이 있는 커밋에서만 열리고, 없는 커밋은 이 값을 읽지 않아 전과 같이 뜬다.",
-      "name": "ask", "cwd": "${src}", "env": ["ask"], "by_hand": ["ask-ai"], "capture": { "ask_ai": "^웹 상담창 AI: (.+)$", "staff_phone": "^STAFF_PHONE (\\d+)$" },
-      "serve": ["sh", "-c", "${ask_or_empty}", "sh", "node", "${brain}/node_modules/vite-node/vite-node.mjs", "--root", "${brain}", "${brain}/src/serve-admin.ts"],
+      "$comment": "상담봇: 가짜 상담함 · 제 임시 DB(끄면 스스로 지운다). AI 열쇠는 사람이 켤 때만(by_hand), 값이 아니라 파일의 자리만 넘긴다 — 상담봇 관리자와 같은 파일을 쓴다(ds care key 가 두는 곳). 파일이 있으면 진짜 AI, 없으면 가짜 AI 로 답하고, 권한이 600 이 아니면 상담봇이 까닭을 말하고 멈춘다. 상담봇 관리자가 적은 답 파일의 자리도 사람이 켤 때만 읽기 전용으로 넘기고, 읽기 전용을 모르는 옛 커밋이면 뺀다. 파일이 없는 커밋이거나, 뜨다 죽거나, 60초 안에 문을 안 열거나, 떠 있다가 죽으면 빈 자리가 대신 답해(404) Wing 은 묻기 칸 없이 계속 돈다. 관리 포트 0 = 빈 번호 아무거나(쓰지 않는다). 상품 열쇠가 비면 주소도 빼서, 봇은 뜨고 크기 질문은 사람에게 간다. 가짜 직원 폰(staff)은 그 화면이 있는 커밋에서만 열리고, 없는 커밋은 이 값을 읽지 않아 전과 같이 뜬다.",
+      "name": "ask", "cwd": "${src}", "env": ["ask"], "by_hand": ["ask-ai", "ask-answers"], "capture": { "answers": "^적은 답: (.+)$", "ask_ai": "^웹 상담창 AI: (.+)$", "staff_phone": "^STAFF_PHONE (\\d+)$" },
+      "serve": ["sh", "-c", "${answers_said}; ${ask_or_empty}", "sh", "node", "${brain}/node_modules/vite-node/vite-node.mjs", "--root", "${brain}", "${brain}/src/serve-admin.ts"],
       "ready": { "url": "http://127.0.0.1:${port.ask}/", "status": 404, "timeout_sec": 90 }
     },
     {
@@ -118,7 +120,7 @@
       "admin": { "email": "${admin_email}", "password": "${admin_password}" },
       "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
       "database_url": "${pg.url}",
-      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }]
+      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }]
     }
   }
 }

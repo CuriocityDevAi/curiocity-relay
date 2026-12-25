@@ -36,7 +36,7 @@
   ],
   "boot": {
     "steps": [
-      { "name": "pages", "backend": "pages", "recipe": "boot.json", "ready_signal": "READY ${port}", "ready_timeout_sec": 480 },
+      { "name": "pages", "backend": "pages", "recipe": "boot.json", "ready_signal": "READY ${port}", "ready_timeout_sec": 480, "sidecars": [{ "name": "care-boot", "path": "${HOME}/.hub-runner/sim-boot/careagent-admin-p${port}.json", "mode": "0600", "lifetime": "teardown-with-boot" }] },
       { "name": "screen", "backend": "screen", "cmd": "node ${repo}/sim/core/front/front.mjs ${repo}/sim/apps/careagent-admin ${port}", "ready_signal": "READY ${port}", "ready_timeout_sec": 20 }
     ],
     "teardown": { "on": ["SIGINT", "SIGTERM", "EXIT"] }
