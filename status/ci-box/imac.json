@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-25T15:33:34Z",
+  "ts": "2026-12-25T15:38:47Z",
   "uptime": {
-    "uptime_secs": 1298510,
-    "load_1": 1.18,
-    "load_5": 1.51,
-    "load_15": 2.96
+    "uptime_secs": 1298823,
+    "load_1": 1.48,
+    "load_5": 1.42,
+    "load_15": 2.46
   },
   "memory": {
-    "free_pct": 60,
+    "free_pct": 59,
     "swap_used_mb": 1703.38,
     "swap_free_mb": 1368.62
   },
@@ -21,11 +21,22 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
-    "current": []
+    "worker_count": 1,
+    "current": [
+      {
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "check",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "feature-map-check",
+        "head_ref": "M2-1219-EX",
+        "event_name": "pull_request",
+        "pr": "800",
+        "started_at": "2026-12-25T15:38:36Z"
+      }
+    ]
   },
   "github": {
-    "latency_ms": 129,
+    "latency_ms": 107,
     "reachable": true
   },
   "netspeed": {
