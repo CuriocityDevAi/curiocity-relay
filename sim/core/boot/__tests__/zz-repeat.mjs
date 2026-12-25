@@ -9,14 +9,13 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { UNKNOWN } from '../run.mjs';
+import { freePort } from './free-port.mjs';
 import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
 const homes = [];
 after(async () => { await Promise.all(homes.map(async (h) => { for (const a of fs.readdirSync(h.env.SIM_UP_APPS)) await h.run(a, 'off'); })); fs.rmSync(tmp, { recursive: true, force: true }); });
-// 백엔드 포트는 짝 포트(+20000)까지 잡으므로 그 아래에서 고른다.
-const freePort = async () => { for (;;) { const p = 20000 + Math.floor(Math.random() * 12000); if (await new Promise((r) => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))); })) return p; } };
 const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 100))) if (await f()) return true; return false; };
 const gone = (port) => until(() => fetch(`http://127.0.0.1:${port}/`).then(() => false, () => true));
 
@@ -81,7 +80,7 @@ test('repeat', { timeout: 3_000_000 }, async () => {
     const hub = ds(HUB,...way(a)); await new Promise((r)=>setTimeout(r,late));
     const o = await ds({},...way(b)); const ok = await until(()=>{ if (b==='터미널' && o.code!==0) return true; const c=now(); return c?.state==='up' && !waits().length; }, 60_000);
     const ms=Date.now()-t0; const c=now(), person = ok && !c.hub; let hand=null; try{hand=h.byHandNow();}catch{}
-    const good = ok && person && hand===true; const k=pair+' '+late, bad1=!good||(b==='터미널'&&o.code!==0); (tally[k]??={n:0,bad:0,max:0,sum:0}).n++; tally[k].max=Math.max(tally[k].max,ms); tally[k].sum+=ms;
+    const good = ok && person && hand===true; const k=pair+' '+late, bad1=!good||o.code!==0||!!process.env.ALL; (tally[k]??={n:0,bad:0,max:0,sum:0}).n++; tally[k].max=Math.max(tally[k].max,ms); tally[k].sum+=ms;
     const s = bad1 ? snap() : null; clearInterval(tick);
     const hr = await Promise.race([hub,new Promise((r)=>setTimeout(()=>r('hub still running'),60_000).unref())]);
     if(bad1){ tally[k].bad++; fs.appendFileSync(OUT+'.bad.jsonl',JSON.stringify({i,k,ms,load:os.loadavg()[0],ok,person,hand,o,hr,trail,s,trace:fs.readFileSync(OUT+'.trace','utf8').split('\n')},null,1)+'\n'); }
