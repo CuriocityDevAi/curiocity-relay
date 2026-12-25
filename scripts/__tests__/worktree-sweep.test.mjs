@@ -6,7 +6,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, lutimesSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { noteDisk, sweep } from '../worktree-sweep.mjs';
+import { MAX_PER_DAY, noteDisk, removedLog, sweep } from '../worktree-sweep.mjs';
 
 const SCRIPT = join(import.meta.dirname, '..', 'worktree-sweep.mjs');
 const tmps = [];
@@ -54,8 +54,9 @@ function world() {
   const prs = (l) => writeFileSync(join(dir, 'prs.json'), JSON.stringify(l));
   const withPath = async (fn, path = `${bin}:${process.env.PATH}`) => { const p = process.env.PATH; process.env.PATH = path; try { return await fn(); } finally { process.env.PATH = p; } };
   const go = (opt = {}) => withPath(() => sweep({ roots: [root], ...opt }));
-  const cli = (...a) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
-  return { dir, root, repo, bin, wt, prs, go, cli, withPath };
+  const home = join(dir, 'home'); mkdirSync(home); // 지운 목록 · 허브 상태가 진짜 홈에 쓰이지 않게
+  const cli = (...a) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  return { dir, home, root, repo, bin, wt, prs, go, cli, withPath };
 }
 const whyOf = (r, p) => r.kept.find((k) => k.path === p)?.why;
 
@@ -219,8 +220,7 @@ test('승인 대본: 담기가 반만 되거나 확인이 안 맞으면 남기�
 
 test('명령줄 --keep-approved: 보관 자리는 ~/.hub-runner/kept-approved', () => {
   const w = world(); const p = w.wt((d) => spec(d));
-  const home = join(w.dir, 'home'); mkdirSync(home);
-  const cli = (...a) => spawnSync(process.execPath, [SCRIPT, '--root', w.root, '--keep-approved', ...a], { env: { ...process.env, HOME: home, PATH: `${w.bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  const { home } = w; const cli = (...a) => w.cli('--keep-approved', ...a);
   assert.match(cli().stdout, /승인 대본을 담는 폴더 1개.*대본 1개/); assert.ok(existsSync(p)); assert.ok(!existsSync(join(home, '.hub-runner')));
   assert.match(cli('--apply').stdout, /지움 1개/); assert.ok(!existsSync(p));
   assert.equal(readFileSync(keptFile(join(home, '.hub-runner/kept-approved'), p), 'utf8'), '// a');
@@ -263,7 +263,11 @@ test('설치 스크립트: 인자 없이는 아무것도 안 함 · apply 를 �
   assert.equal(sh().status, 1); assert.ok(!existsSync(join(home, 'calls'))); assert.ok(!existsSync(plist));
   assert.equal(sh('count').status, 0); assert.doesNotMatch(readFileSync(plist, 'utf8'), /--apply|__HOME__/);
   assert.equal(sh('apply').status, 0); assert.match(readFileSync(plist, 'utf8'), /<string>--apply<\/string>/);
-  assert.equal(sh('disk').status, 0);
+  const args = (p) => JSON.parse(execFileSync('plutil', ['-extract', 'ProgramArguments', 'json', '-o', '-', p]).toString()).slice(2);
+  assert.deepEqual(args(plist), ['--apply', '--keep-approved', '--report']);
+  assert.match(sh('status').stdout, /worktree-sweep: 켜짐 \(지우기 · 승인 대본 보관\)/);
+  assert.equal(sh('count').status, 0); assert.deepEqual(args(plist), []); assert.match(sh('status').stdout, /worktree-sweep: 켜짐 \(지우지 않음\)/);
+  assert.equal(sh('disk').status, 0); assert.deepEqual(args(plist.replace('worktree-sweep', 'disk-watch')), ['--disk']);
   assert.equal(sh('off').status, 0); assert.ok(!existsSync(plist)); assert.ok(!existsSync(plist.replace('worktree-sweep', 'disk-watch')));
 });
 
@@ -278,4 +282,56 @@ test('디스크 여유: 15GB 아래일 때만 한 줄, 돌아오면 한 번 고�
   assert.equal(await noteDisk({ statusWt: w.repo, free: 40 }), 'recovered'); assert.equal(read().low, false);
   assert.equal(await noteDisk({ statusWt: w.repo, free: 40 }), 'ok');
   await assert.rejects(noteDisk({ statusWt: join(w.dir, 'none'), free: 1 }), /허브 상태 폴더 없음/);
+});
+
+const readLog = (file) => readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+test('하루 한도: 넘는 것은 남기고 다음 날 지움 · 같은 날 다시 돌려도 합쳐서 센다', async () => {
+  const w = world(); const ps = [w.wt(), w.wt(), w.wt()];
+  const r = await w.go({ apply: true, max: 2 });
+  assert.equal(r.removed.length, 2); assert.deepEqual(r.left.map((p) => p.path), [ps[2]]); assert.ok(existsSync(ps[2]));
+  const file = join(w.home, '.hub-runner/worktree-sweep-removed.ndjson');
+  const fill = (now) => { const l = removedLog(file, now); for (let i = 0; i < MAX_PER_DAY; i++) l.record({ state: 'removing', path: `/x/${i}` }); };
+  fill(() => new Date());
+  assert.match(w.cli('--apply').stdout, /지움 0개.*다음 날로 1개/); assert.ok(existsSync(ps[2]));
+  removedLog(file).record({ state: 'kept', path: '/x/0' }); // git 이 거절한 것은 지운 수에서 뺀다
+  assert.equal(await removedLog(file).today(), MAX_PER_DAY - 1);
+  assert.equal(await removedLog(file, () => new Date(Date.now() + 26 * 3600_000)).today(), 0, '날이 바뀌면 다시 0');
+  assert.match(w.cli('--apply').stdout, /지움 1개/); assert.ok(!existsSync(ps[2]));
+});
+
+test('지운 목록: 지우기 전에 적고, 그 줄로 되살릴 수 있다 · 못 적으면 남긴다', async () => {
+  const w = world(); const [p, late] = [w.wt(), w.wt()]; const file = join(w.dir, 'removed.ndjson');
+  const [head, lateHead] = [g(p, 'rev-parse', 'HEAD'), g(late, 'rev-parse', 'HEAD')];
+  const none = await w.go({ apply: true, record: () => { throw new Error('자리 없음'); } });
+  assert.equal(none.removed.length, 0); assert.match(whyOf(none, p), /지운 목록에 못 적음/); assert.ok(existsSync(p) && existsSync(late));
+  await w.go({ apply: true, record: removedLog(file).record, hooks: { beforeRemove(x) {
+    assert.ok(readLog(file).some((l) => l.path === x), '지우기 전에 이미 적혀 있다');
+    if (x === late) writeFileSync(join(x, 'late.txt'), 'x');
+  } } });
+  const log = readLog(file);
+  assert.deepEqual(log.map((l) => [l.state, l.path, l.head, l.branch]), [['removing', p, head, basename(p)], ['removing', late, lateHead, basename(late)], ['kept', late, lateHead, basename(late)]]);
+  assert.ok(!existsSync(p) && existsSync(late)); assert.equal(await removedLog(file).today(), 1);
+  g(log[0].repo, 'worktree', 'add', '-q', log[0].path, log[0].branch); assert.equal(g(p, 'rev-parse', 'HEAD'), head);
+});
+
+test('지운 목록을 못 읽으면 아무것도 안 지우고, 멈췄다는 한 줄을 남긴다', () => {
+  const w = world(); const p = w.wt();
+  mkdirSync(join(w.home, '.hub-runner/worktree-sweep-removed.ndjson'), { recursive: true }); // 폴더라서 못 읽는다
+  const r = w.cli('--apply', '--report', '--status-wt', w.repo);
+  assert.notEqual(r.status, 0); assert.ok(existsSync(p));
+  const s = JSON.parse(readFileSync(join(w.repo, 'worktree-sweep.json'), 'utf8')); assert.equal(s.ok, false); assert.match(s.msg, /도중에 멈춤/);
+});
+
+test('날마다의 결과 한 줄: 치운 수 · GB · 까닭을 허브 상태에 싣고 경로는 넣지 않는다', () => {
+  const w = world(); const p = w.wt(); w.wt((x) => writeFileSync(join(x, 'new.txt'), 'x'));
+  assert.equal(w.cli('--apply').status, 0); assert.ok(!existsSync(join(w.repo, 'worktree-sweep.json')), '--report 없이는 안 쓴다');
+  const p2 = w.wt((x) => { mkdirSync(join(x, 'sim/verify/approved'), { recursive: true }); writeFileSync(join(x, 'sim/verify/approved/a.spec.mjs'), '// a'); });
+  const r = w.cli('--apply', '--keep-approved', '--report', '--status-wt', w.repo);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.ok(!existsSync(p) && !existsSync(p2));
+  assert.equal(readFileSync(join(w.home, '.hub-runner/kept-approved', basename(p2), 'a.spec.mjs'), 'utf8'), '// a');
+  const text = readFileSync(join(w.repo, 'worktree-sweep.json'), 'utf8'); const s = JSON.parse(text);
+  assert.equal(text.trim().split('\n').length, 1); assert.equal(s.ok, true); assert.equal(s.removed, 1);
+  assert.match(s.msg, /지움 1개 · 어림 .*GB.*남긴 까닭: 안 올린 파일 있음 1/); assert.ok(!text.includes(w.dir));
+  assert.equal(g(w.repo, 'diff', '--cached', '--name-only'), 'worktree-sweep.json');
 });

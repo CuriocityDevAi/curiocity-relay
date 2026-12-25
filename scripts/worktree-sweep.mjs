@@ -7,12 +7,14 @@
 //   덧붙임: --root DIR(여러 번) · --kept(남긴 폴더도 한 줄씩) · --status-wt DIR
 //          --keep-approved  승인 대본만 숨어 있는 폴더는 대본을 ~/.hub-runner/kept-approved/<폴더 이름>/ 에 담고 해시로 확인한 뒤 치운다
 //                           (--apply 가 없으면 담지도 않고 세기만)
+//          --report         결과 한 줄을 허브 상태(worktree-sweep.json)에도 쓴다. 디스크 알림과 같은 길
+// 하루에 100개까지만 지우고, 지우기 직전에 폴더 · 커밋 · 가지를 ~/.hub-runner/worktree-sweep-removed.ndjson 에 적는다(되살리기용)
 //
 // 원칙: 확인하지 못한 것은 "남긴다". 규칙 · 켜는 법 · 끄는 법 = docs/worktree-sweep.md
 // 종료코드: 0 정상 · 1 인자 오류 · 2 확인하지 못한 리포나 지우지 못한 폴더가 있음
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, realpathSync, statfsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, statfsSync, writeFileSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, readlink, realpath, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -20,6 +22,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 const HOUR = 3600_000;
 export const IDLE_MS = 48 * HOUR;
 export const LOW_GB = 15;
+export const MAX_PER_DAY = 100;
 const LINKS_MAX_AGE_MS = 5 * 60_000;                  // 지우는 동안 바로가기 목록이 이보다 낡으면 다시 훑는다
 const JOB_NAME = /^[A-Z]\d-\d{4}-[A-Z]+/;             // 일감 이름 폴더만. hub-m2 같은 상주 폴더는 후보가 아니다
 // 도구가 다시 만드는 것(부품 · 구운 화면 · husky 가 까는 실행 파일). 이 밖의 숨은 파일은 하나라도 있으면 남긴다
@@ -254,9 +257,11 @@ const safeJudge = (wt, f) => judge(wt, f).catch((e) => ({ why: `확인 못 함: 
 /**
  * 기본 = 세기만. apply 일 때만 지운다.
  * keepRoot = 승인 대본을 담을 자리(없으면 대본이 있는 폴더는 남긴다). 담는 것도 apply 일 때만.
+ * max = 이번에 지울 수 있는 수. 넘는 것은 left 로 돌려준다(다음 날 다시 고른다).
+ * record = 지우기 직전에 한 줄 적는 함수. 못 적으면 그 폴더는 남긴다.
  * hooks.beforeRecheck / afterKeep / beforeRemove = 시험이 그 틈에 파일을 만들어 보는 자리.
  */
-export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = null, hooks = {}, log = () => {} }) {
+export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = null, max = MAX_PER_DAY, record = () => {}, hooks = {}, log = () => {} }) {
   const repos = await findRepos(roots);
   const problems = [];
   const ghFor = new Map(); const worktrees = [];
@@ -285,10 +290,11 @@ export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = n
   });
   for (const l of [picked, kept]) l.sort((a, b) => a.path.localeCompare(b.path));
   const removed = [];
-  if (!apply) return { picked, kept, removed, problems };
+  if (!apply) return { picked, kept, removed, problems, left: [] };
 
-  let freshLinks = links;
-  for (const p of picked) {
+  let freshLinks = links; let left = [];
+  for (const [i, p] of picked.entries()) {
+    if (removed.length >= max) { left = picked.slice(i); break; }
     await hooks.beforeRecheck?.(p.path);
     // 처음 판정은 믿지 않는다: 모든 사실을 새로 모아 한 번 더 판정한다
     let r;
@@ -301,21 +307,53 @@ export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = n
       r = now ? await judge(now, { gh, procs: nowProcs, launchd: nowLaunchd, links: freshLinks, keepRoot, mustBeKept: true, worktrees: [...worktrees.filter((w) => w.repo !== p.repo), ...list] }) : { why: '목록에서 사라짐' };
     } catch (e) { r = { why: `확인 못 함: ${line1(e)}` }; }
     if (r.why) { kept.push({ ...p, why: `지우기 직전에 바뀜: ${r.why}` }); log(`남김 ${p.path} · ${r.why}`); continue; }
+    const entry = { path: p.path, repo: p.repo, head: p.head, branch: p.branch, approved: p.approved };
+    try { record({ state: 'removing', ...entry }); }
+    catch (e) { kept.push({ ...p, why: `지운 목록에 못 적음: ${line1(e)}` }); problems.push(`${p.path}: 지운 목록에 못 적음`); continue; }
     await hooks.beforeRemove?.(p.path);
     try {
       await git(p.repo, ['worktree', 'remove', p.path], { timeout: 600_000 });
       removed.push(p); log(`지움 ${p.path}`);
-    } catch (e) { kept.push({ ...p, why: `git 이 거절: ${line1(e)}` }); problems.push(`${p.path}: ${line1(e)}`); }
+    } catch (e) { kept.push({ ...p, why: `git 이 거절: ${line1(e)}` }); problems.push(`${p.path}: ${line1(e)}`);
+      try { record({ state: 'kept', ...entry }); } catch { /* 앞 줄만 남으면 하루 수에 하나 더 셀 뿐이다 */ }
+    }
   }
-  return { picked, kept, removed, problems };
+  return { picked, kept, removed, problems, left };
+}
+
+// ── 지운 목록 ───────────────────────────────────────────────────────────────
+const dayOf = (d) => d.toLocaleDateString('sv-SE');          // 이 기계 시계의 날짜 YYYY-MM-DD
+
+/** 되살릴 때 볼 목록. 한 줄에 폴더 하나. removing = 지우기 직전 · kept = git 이 거절해 남음. */
+export function removedLog(file, now = () => new Date()) {
+  return {
+    record: (e) => { const d = now(); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ day: dayOf(d), at: d.toISOString(), ...e }) + '\n', { flag: 'a', flush: true }); },
+    /** 오늘 지운 수. 목록이 있는데 못 읽으면 던진다 → 아무것도 안 지운다. */
+    async today() {
+      const mine = lines(await readFile(file, 'utf8').catch(orNull) ?? '').filter((l) => l.includes(`"day":"${dayOf(now())}"`));
+      return mine.filter((l) => l.includes('"state":"removing"')).length - mine.filter((l) => l.includes('"state":"kept"')).length;
+    },
+  };
 }
 
 // ── 디스크 여유 ─────────────────────────────────────────────────────────────
 export function freeGb(dir = homedir()) { const s = statfsSync(dir); return (s.bavail * s.bsize) / 1e9; }
 
 /**
- * 15GB 아래면 disk-low.json 한 줄을 쓰고 git add 까지만 한다. 올리는 것은 러너의 다음 상태 보고(같은 커밋에 실린다)
- * — 여기서 따로 push 하면 러너의 push 와 부딪힌다. 여유가 돌아오면 low:false 로 한 번 고쳐 쓴다.
+ * 허브 상태 폴더에 한 줄 파일을 쓰고 git add 까지만 한다. 올리는 것은 러너의 다음 상태 보고(같은 커밋에 실린다)
+ * — 여기서 따로 push 하면 러너의 push 와 부딪힌다. 공개 저장소에 실리므로 폴더 경로는 넣지 않는다.
+ */
+async function putStatus(statusWt, name, data) {
+  if (!existsSync(join(statusWt, '.git'))) throw new Error(`허브 상태 폴더 없음: ${statusWt}`);
+  writeFileSync(join(statusWt, name), JSON.stringify(data) + '\n');
+  for (let i = 0; ; i++) {
+    try { await git(statusWt, ['add', '--', name]); break; }
+    catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 1000)); } // 러너가 같은 순간에 쓰는 중
+  }
+}
+
+/**
+ * 15GB 아래면 disk-low.json 한 줄을 쓴다. 여유가 돌아오면 low:false 로 한 번 고쳐 쓴다.
  */
 export async function noteDisk({ statusWt, free = freeGb(), now = new Date() }) {
   const file = join(statusWt, 'disk-low.json');
@@ -324,50 +362,64 @@ export async function noteDisk({ statusWt, free = freeGb(), now = new Date() }) 
     const before = await readFile(file, 'utf8').then(JSON.parse).catch(() => null);
     if (!before?.low) return 'ok';
   }
-  if (!existsSync(join(statusWt, '.git'))) throw new Error(`허브 상태 폴더 없음: ${statusWt}`);
   const gb = Math.round(free * 10) / 10;
   const msg = low ? `Air 디스크 여유 ${gb}GB (${LOW_GB}GB 아래) — 끝난 폴더를 치울 때` : `Air 디스크 여유 돌아옴 ${gb}GB`;
-  writeFileSync(file, JSON.stringify({ at: now.toISOString(), low, free_gb: gb, msg }) + '\n');
-  for (let i = 0; ; i++) {
-    try { await git(statusWt, ['add', '--', 'disk-low.json']); break; }
-    catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 1000)); } // 러너가 같은 순간에 쓰는 중
-  }
+  await putStatus(statusWt, 'disk-low.json', { at: now.toISOString(), low, free_gb: gb, msg });
   return low ? 'low' : 'recovered';
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────
 export async function main(argv) {
-  const opt = { roots: [], apply: false, kept: false, keepApproved: false, disk: false, statusWt: join(homedir(), '.hub-runner', 'status-wt') };
+  const opt = { roots: [], apply: false, kept: false, keepApproved: false, disk: false, report: false, statusWt: join(homedir(), '.hub-runner', 'status-wt') };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]; const val = () => argv[++i];
     if (a === '--apply') opt.apply = true;
     else if (a === '--kept') opt.kept = true;
     else if (a === '--keep-approved') opt.keepApproved = true;
     else if (a === '--disk') opt.disk = true;
+    else if (a === '--report') opt.report = true;
     else if (a === '--root' && argv[i + 1]) opt.roots.push(resolve(val()));
     else if (a === '--status-wt' && argv[i + 1]) opt.statusWt = resolve(val());
-    else { console.error(`모르는 인자: ${a}\n사용: worktree-sweep.mjs [--apply] [--keep-approved] [--kept] [--root DIR]... | --disk [--status-wt DIR]`); return 1; }
+    else { console.error(`모르는 인자: ${a}\n사용: worktree-sweep.mjs [--apply] [--keep-approved] [--kept] [--report] [--root DIR]... | --disk [--status-wt DIR]`); return 1; }
   }
   if (opt.disk && opt.apply) { console.error('--disk 와 --apply 는 같이 못 씀'); return 1; }
   const stamp = new Date().toISOString();
   if (opt.disk) { console.log(`[${stamp}] 디스크 여유 ${freeGb().toFixed(1)}GB · ${await noteDisk({ statusWt: opt.statusWt })}`); return 0; }
 
+  if (!opt.report) return sweepAndPrint(opt, stamp);
+  try { return await sweepAndPrint(opt, stamp); }
+  catch (e) { // 도중에 멈춰도 오케에게 한 줄은 간다. 자세한 까닭은 이 기계의 기록에만
+    await putStatus(opt.statusWt, 'worktree-sweep.json', { at: stamp, ok: false, msg: '끝난 폴더 치우기가 도중에 멈춤 — Air 의 ~/.hub-runner/worktree-sweep.log 확인' }).catch((e2) => console.log(`못 함: ${line1(e2)}`));
+    throw e;
+  }
+}
+
+async function sweepAndPrint(opt, stamp) {
   const own = opt.roots.length > 0;
   const roots = own ? opt.roots : ['projects', 'curiocity-live'].map((n) => join(homedir(), n));
   const before = freeGb();
-  const r = await sweep({ roots, linkRoots: own ? [] : [join(homedir(), '.hub-runner')], apply: opt.apply, keepRoot: opt.keepApproved ? join(homedir(), '.hub-runner', 'kept-approved') : null, log: console.log });
+  const list = removedLog(join(homedir(), '.hub-runner', 'worktree-sweep-removed.ndjson'));
+  const max = opt.apply ? Math.max(0, MAX_PER_DAY - await list.today()) : MAX_PER_DAY;
+  const r = await sweep({ max, record: list.record, roots, linkRoots: own ? [] : [join(homedir(), '.hub-runner')], apply: opt.apply, keepRoot: opt.keepApproved ? join(homedir(), '.hub-runner', 'kept-approved') : null, log: console.log });
   const gb = (l) => (l.reduce((s, x) => s + x.bytes, 0) / 1e9).toFixed(1);
   if (!opt.apply) for (const p of r.picked) console.log(`치울 수 있음 ${(p.bytes / 1e6).toFixed(0).padStart(5)}MB ${p.path}${p.approved ? ` · 승인 대본 ${p.approved}개를 먼저 담음` : ''}`);
   if (opt.kept) for (const k of r.kept) console.log(`남김 ${k.path} · ${k.why}`);
   const why = {};
   for (const k of r.kept) { const w = k.why.replace(/ \(.*| #\d+|: .*/g, ''); why[w] = (why[w] ?? 0) + 1; }
-  console.log(`남긴 까닭: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(' · ') || '없음'}`);
+  const whyLine = `남긴 까닭: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(' · ') || '없음'}`;
+  console.log(whyLine);
   const withApproved = (opt.apply ? r.removed : r.picked).filter((p) => p.approved);
   if (opt.keepApproved) console.log(`그 가운데 승인 대본을 담는 폴더 ${withApproved.length}개 · 어림 ${gb(withApproved)}GB · 대본 ${withApproved.reduce((n, p) => n + p.approved, 0)}개`);
   for (const p of r.problems) console.log(`못 함: ${p}`);
-  console.log(opt.apply
-    ? `[${stamp}] 지움 ${r.removed.length}개 · 어림 ${gb(r.removed)}GB · 남김 ${r.kept.length}개 · 디스크 여유 ${before.toFixed(1)} → ${freeGb().toFixed(1)}GB`
-    : `[${stamp}] 세기만 함 · 치울 수 있는 폴더 ${r.picked.length}개 · 어림 ${gb(r.picked)}GB(부품 폴더 빼고) · 남김 ${r.kept.length}개 · 지운 것 0`);
+  const free = freeGb();
+  const later = r.left.length ? ` · 하루 ${MAX_PER_DAY}개까지라 다음 날로 ${r.left.length}개` : '';
+  const done = `지움 ${r.removed.length}개 · 어림 ${gb(r.removed)}GB${later} · 남김 ${r.kept.length}개 · 디스크 여유 ${before.toFixed(1)} → ${free.toFixed(1)}GB`;
+  const counted = `세기만 함 · 치울 수 있는 폴더 ${r.picked.length}개 · 어림 ${gb(r.picked)}GB(부품 폴더 빼고) · 남김 ${r.kept.length}개 · 지운 것 0`;
+  console.log(`[${stamp}] ${opt.apply ? done : counted}`);
+  if (opt.report) {
+    const failed = r.problems.length ? ` · 못 한 것 ${r.problems.length}` : '';
+    await putStatus(opt.statusWt, 'worktree-sweep.json', { at: stamp, ok: !failed, removed: r.removed.length, left: r.left.length, kept: r.kept.length, free_gb: Math.round(free * 10) / 10, msg: `끝난 폴더 ${opt.apply ? done : counted}${failed} · ${whyLine}` });
+  }
   return r.problems.length ? 2 : 0;
 }
 
