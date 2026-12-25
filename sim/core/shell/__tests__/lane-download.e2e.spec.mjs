@@ -54,7 +54,10 @@ for (const [name, url, frameId] of [['설계심', '', (id) => 'frame-' + id], ['
     await page.goto(base + url);
     for (const id of LANES) {
       got.length = 0;
-      await page.frameLocator(`[id="${frameId(id)}"]`).getByRole('button', { name: '받기' }).click();
+      const button = page.frameLocator(`[id="${frameId(id)}"]`).getByRole('button', { name: '받기' });
+      // 설계심은 켜지는 0.1초 사이에 칸을 32px 내린다. 그 사이에 누르면 칸 머리를 누른다 — 자리가 멎은 뒤에 누른다.
+      await expect.poll(async () => { const at = await button.boundingBox(); await page.waitForTimeout(300); return at !== null && JSON.stringify(at) === JSON.stringify(await button.boundingBox()); }).toBe(true);
+      await button.click();
       await expect.poll(() => got.length, { message: `${id} 칸의 파일`, timeout: 5000 }).toBe(1);
       expect(got[0].suggestedFilename()).toBe(`result-${id}.json`);
       expect(JSON.parse(fs.readFileSync(await got[0].path(), 'utf8'))).toEqual({ lane: id });
