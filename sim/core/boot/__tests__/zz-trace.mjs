@@ -1,6 +1,6 @@
 // 임시(R0-1219-FX) — 프로세스마다 출력 · 신호 · 끝난 까닭을 파일로 남긴다
 import fs from 'node:fs';
-const f = process.env.ZZ_TRACE, me = `${process.pid} ${process.argv.slice(1).map((a) => a.split('/').at(-1)).join(' ')} hub=${process.env.HUB_RUNNER_HUB ?? ''}${process.env.SIM_UP_HUB ?? ''}`;
+const f = process.env.ZZ_TRACE, me = `${(process.env.SIM_UP_HOME ?? process.env.HOME ?? '').split('/').slice(-3).join('/')} ${process.pid} ${process.argv.slice(1).map((a) => a.split('/').at(-1)).join(' ')} hub=${process.env.HUB_RUNNER_HUB ?? ''}${process.env.SIM_UP_HUB ?? ''}`;
 if (f && /sim-up|run\.mjs/.test(process.argv[1] ?? '')) {
   const w = (s) => { try { fs.appendFileSync(f, `${Date.now()} [${me}] ${s}\n`); } catch {} };
   w('시작');
