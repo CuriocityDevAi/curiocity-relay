@@ -8574,6 +8574,16 @@
       "kind": "dispatch",
       "kyu_quote": "응 진행해줘",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-25T14:27:00+07:00",
+      "hub": "oke",
+      "item": "#789 한국어 멈춤 고침(Node 20 45초 → 0.2초 · Air 는 Node 26 이라 전에 최대 3초 · 답 14,244개 같음) → 리뷰 M1-1219-EG(#788 다음)",
+      "from": "착지",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "응 진행해줘",
+      "origin": "oke"
     }
   ],
   "kyu_todo": [
