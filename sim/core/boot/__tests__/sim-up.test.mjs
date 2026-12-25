@@ -9,14 +9,13 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { UNKNOWN } from '../run.mjs';
+import { freePort } from './free-port.mjs';
 import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-up-'));
 const homes = [];
 after(async () => { await Promise.all(homes.map(async (h) => { for (const a of fs.readdirSync(h.env.SIM_UP_APPS)) await h.run(a, 'off'); })); fs.rmSync(tmp, { recursive: true, force: true }); });
-// 백엔드 포트는 짝 포트(+20000)까지 잡으므로 그 아래에서 고른다.
-const freePort = async () => { for (;;) { const p = 20000 + Math.floor(Math.random() * 12000); if (await new Promise((r) => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))); })) return p; } };
 const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 100))) if (await f()) return true; return false; };
 const gone = (port) => until(() => fetch(`http://127.0.0.1:${port}/`).then(() => false, () => true));
 
@@ -233,8 +232,14 @@ test('ds 로 켜기: 허브 4가지는 가짜 · 터미널과 텔레그램은 �
     Object.assign(h.env, { SIM_UP_PORT: '', SIM_AO_TAILSCALE: 'off', SIM_DS_ACCESS: access, SIM_DS_NOTIFY: 'off', SIM_DS_APP_SOON: '30' });
     const ds = (mark, ...a) => new Promise((r) => { const p = spawn('bash', [path.join(ROOT, 'scripts/ds.sh'), ...a], { env: { ...h.env, ...mark } }); let out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; }); p.on('close', (code) => r({ code, out })); });
     const waits = () => { try { return fs.readdirSync(path.join(h.env.SIM_AO_STATE, 'ds')).some((n) => n.endsWith('.wait')); } catch { return false; } };
-    // 텔레그램은 바로 답하고 뒤에서 뜬다 — 다 뜨고 기다리는 자리까지 빌 때까지 본다
-    const up = async (mark, ...a) => { const o = await ds(mark, ...a); assert.equal(o.code, 0, o.out); assert.ok(await until(() => { try { return h.now().state === 'up' && !waits(); } catch { return false; } }, 60_000), o.out); return o; };
+    const text = (...p) => { try { return fs.readFileSync(path.join(...p), 'utf8').trim(); } catch { return '없음'; } }, state = () => { try { return h.now().state; } catch { return null; } };
+    // 텔레그램은 바로 답하고 뒤에서 뜬다 — 기다리는 자리가 빌 때까지 본다. 비었는데 켜진 것이 없으면 못 뜬 것이라 더 기다리지 않고 까닭을 말한다 (R0-1219-FX)
+    const up = async (mark, ...a) => {
+      const o = await ds(mark, ...a); assert.equal(o.code, 0, o.out);
+      let was; await until(() => !waits() && ((was = state()) === 'up' || was === null), 120_000);
+      if (was !== 'up') assert.fail(`${o.out}\n상태 ${was} · 기다리는 자리 ${waits()}\n문자: ${text(h.env.SIM_AO_STATE, 'ds/notify.log')}\n끝난 까닭: ${text(h.env.SIM_UP_HOME, UNIT, 'last.json')}\n기록: ${text(h.env.SIM_UP_HOME, UNIT, 'up.log').slice(-1500)}`);
+      return o;
+    };
     return { ...h, ds, up };
   };
   const ways = [['허브 ds <이름> on', HUB, [UNIT, 'on']], ['허브 ds <앱> on', HUB, ['app', 'on', UNIT]], ['허브 텔레그램 길', HUB, tg(`ds ${UNIT} on`)], ['ssh 를 건너온 허브', { SIM_UP_HUB: '1' }, [UNIT, 'on']], ['터미널', {}, [UNIT, 'on']], ['텔레그램', {}, tg(`ds ${UNIT} on`)]];

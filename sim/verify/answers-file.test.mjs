@@ -3,17 +3,15 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { freePort } from '../core/boot/__tests__/free-port.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'answers-'));
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8')), write = (f, v, mode) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v), { mode }); };
 const offs = [];
 after(async () => { await Promise.all(offs.map((off) => off())); fs.rmSync(tmp, { recursive: true, force: true }); });
-// 백엔드 포트는 짝 포트(+20000)까지 잡으므로 그 아래에서 고른다.
-const freePort = async () => { for (;;) { const p = 20000 + Math.floor(Math.random() * 12000); if (await new Promise((r) => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))); })) return p; } };
 const until = async (f, ms = 60_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 100))) if (await f()) return true; return false; };
 
 const SERVE = 'apps/careagent-brain/src/serve-admin.ts';
