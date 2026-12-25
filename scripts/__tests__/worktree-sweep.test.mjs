@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, lutimesSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { noteDisk, sweep } from '../worktree-sweep.mjs';
 
 const SCRIPT = join(import.meta.dirname, '..', 'worktree-sweep.mjs');
@@ -34,7 +34,8 @@ function world() {
   g(root, 'clone', '-q', join(dir, 'acme/app.git'), 'app');
   g(repo, 'checkout', '-q', '-b', 'main');
   writeFileSync(join(repo, 'a.txt'), '1\n');
-  writeFileSync(join(repo, '.gitignore'), 'node_modules\nshots/\n.next/\n');
+  writeFileSync(join(repo, '.gitignore'), 'node_modules\nshots/\n.next/\nsim/verify/approved/*.spec.mjs\n');
+  mkdirSync(join(repo, 'sim/verify/approved'), { recursive: true }); writeFileSync(join(repo, 'sim/verify/approved/.gitkeep'), '');
   g(repo, 'add', '.'); g(repo, 'commit', '-qm', 'init'); g(repo, 'push', '-q', 'origin', 'main');
   writeFileSync(join(dir, 'prs.json'), '[]');
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${join(dir, 'prs.json')}"\n`); chmodSync(join(bin, 'gh'), 0o755);
@@ -140,6 +141,89 @@ test('확인하지 못하면 남긴다: GitHub · 프로세스 목록 · 못 읽
   const shut = join(w.root, 'shut'); mkdirSync(shut); chmodSync(shut, 0);
   try { assert.match(whyOf(await w.go({ apply: true }), p), /바로가기를 다 못 봄/); } finally { chmodSync(shut, 0o755); }
   assert.deepEqual((await w.go()).picked.map((x) => x.path), [p]);
+});
+
+// 고치기 전에는 세 경우 모두 폴더가 지워졌다 (#423 리뷰)
+for (const [cmd, partial, re] of [
+  ['find', 'echo "find: x: No such file or directory" >&2', /바로가기를 다 못 봄/],
+  ['lsof', 'printf "p$PPID\\nn/\\n"', /프로세스를 못 읽음/],
+]) test(`확인이 중간에 끊기면 남긴다: ${cmd}`, async () => {
+  const w = world(); const p = w.wt();
+  // 바로가기 훑기(-type l)와 lsof 만 끊는다. 다른 find 는 그대로 돈다
+  writeFileSync(join(w.bin, cmd), `#!/bin/sh\ncase "$*" in *"-type l"*|*-Fpn*) ${partial}; kill -TERM $$;; esac\nexec /usr/bin/${cmd} "$@"\n`); chmodSync(join(w.bin, cmd), 0o755);
+  const r = await w.go({ apply: true });
+  assert.match(whyOf(r, p) ?? '(지워짐)', re); assert.ok(existsSync(p));
+});
+
+test('자동 실행 파일을 하나라도 못 읽으면 남긴다', async () => {
+  const w = world(); const p = w.wt();
+  const agents = join(w.dir, 'home/Library/LaunchAgents'); mkdirSync(agents, { recursive: true });
+  const plist = join(agents, 'x.plist'); writeFileSync(plist, `<string>${p}/run.sh</string>`); chmodSync(plist, 0);
+  const home = process.env.HOME; process.env.HOME = join(w.dir, 'home');
+  try {
+    assert.match(whyOf(await w.go({ apply: true }), p) ?? '(지워짐)', /자동 실행 목록을 못 읽음/); assert.ok(existsSync(p));
+    chmodSync(plist, 0o644);
+    assert.match(whyOf(await w.go({ apply: true }), p), /자동 실행이 이 폴더를 씀/);
+  } finally { process.env.HOME = home; }
+});
+
+test('가지 없이 만든 커밋이 폴더 기록에만 있으면 남긴다 · 로컬 가지 기록에 남는 것은 괜찮다', async () => {
+  const w = world();
+  const commit = (p, m) => { writeFileSync(join(p, 'work.txt'), m); g(p, 'commit', '-qam', m); };
+  const lone = w.wt((p, id) => { g(p, 'checkout', '-q', '--detach'); commit(p, 'lone'); g(p, 'checkout', '-q', id); });
+  const amended = w.wt((p) => { commit(p, 'again'); g(p, 'reset', '-q', '--hard', 'HEAD~1'); });
+  const r = await w.go({ apply: true });
+  assert.match(whyOf(r, lone) ?? '(지워짐)', /가지 없는 커밋/);
+  assert.deepEqual(r.removed.map((x) => x.path), [amended]);
+});
+
+const spec = (p, name = 'a', text = `// ${name}`) => writeFileSync(join(p, `sim/verify/approved/${name}.spec.mjs`), text);
+const keptFile = (keepRoot, p, name = 'a') => join(keepRoot, basename(p), `${name}.spec.mjs`);
+
+test('승인 대본: 기본은 남김 · 고르면 담고 확인한 뒤에만 지움 · 세기는 담지 않음', async () => {
+  const w = world(); const keepRoot = join(w.dir, 'kept');
+  const p = w.wt((d) => { spec(d, 'a'); spec(d, 'b'); });
+  const other = w.wt((d) => { spec(d); mkdirSync(join(d, 'shots')); writeFileSync(join(d, 'shots/1.png'), 'x'); });
+  assert.match(whyOf(await w.go({ apply: true }), p), /숨은 파일.*approved/);
+  const count = await w.go({ keepRoot });
+  assert.deepEqual(count.picked.map((x) => [x.path, x.approved]), [[p, 2]]); assert.ok(!existsSync(keepRoot));
+  const r = await w.go({ apply: true, keepRoot });
+  assert.deepEqual(r.removed.map((x) => x.path), [p]); assert.ok(!existsSync(p));
+  for (const n of ['a', 'b']) assert.equal(readFileSync(keptFile(keepRoot, p, n), 'utf8'), `// ${n}`);
+  assert.match(whyOf(r, other), /숨은 파일.*shots/, '대본 말고 다른 숨은 파일이 있으면 남는다');
+});
+
+test('승인 대본: 담기가 반만 되거나 확인이 안 맞으면 남기고, 있던 것은 덮어쓰지 않는다', async () => {
+  const w = world(); const keepRoot = join(w.dir, 'kept');
+  const mk = () => w.wt((d) => { spec(d, 'a', 'whole script'); spec(d, 'b'); });
+  const [half, shut, changed, added, linked, self] = [mk(), mk(), mk(), mk(), mk(), mk()];
+  for (const p of [half, shut, linked]) mkdirSync(join(keepRoot, basename(p)), { recursive: true });
+  writeFileSync(keptFile(keepRoot, half), 'whole');                                    // 지난번에 반만 담김
+  chmodSync(join(keepRoot, basename(shut)), 0o555);                                    // 담을 수 없음
+  symlinkSync(join(linked, 'sim/verify/approved/a.spec.mjs'), keptFile(keepRoot, linked)); // 보관본이 원본을 가리킴
+  symlinkSync(join(self, 'sim/verify/approved'), join(keepRoot, basename(self)));      // 보관 자리가 그 폴더 자신
+  try {
+    const r = await w.go({ apply: true, keepRoot, hooks: { afterKeep(p) {
+      if (p === changed) spec(p, 'a', 'changed after copy');
+      if (p === added) spec(p, 'late');
+      age(p);                                                                          // '이틀 안에 씀' 이 먼저 걸리지 않게 — 해시 비교만 본다
+    } } });
+    assert.deepEqual(r.removed, []);
+    for (const p of [half, shut, changed, added, linked, self]) assert.equal(existsSync(join(p, 'sim/verify/approved/a.spec.mjs')), true);
+    assert.match(whyOf(r, half), /다른 내용/); assert.equal(readFileSync(keptFile(keepRoot, half), 'utf8'), 'whole');
+    assert.match(whyOf(r, shut), /EACCES/);
+    assert.match(whyOf(r, changed), /다른 내용/); assert.match(whyOf(r, added), /보관되지 않음.*late/);
+    assert.match(whyOf(r, linked), /보통 파일이 아님/); assert.match(whyOf(r, self), /보관 자리가 작업 폴더 안/);
+  } finally { chmodSync(join(keepRoot, basename(shut)), 0o755); }
+});
+
+test('명령줄 --keep-approved: 보관 자리는 ~/.hub-runner/kept-approved', () => {
+  const w = world(); const p = w.wt((d) => spec(d));
+  const home = join(w.dir, 'home'); mkdirSync(home);
+  const cli = (...a) => spawnSync(process.execPath, [SCRIPT, '--root', w.root, '--keep-approved', ...a], { env: { ...process.env, HOME: home, PATH: `${w.bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  assert.match(cli().stdout, /승인 대본을 담는 폴더 1개.*대본 1개/); assert.ok(existsSync(p)); assert.ok(!existsSync(join(home, '.hub-runner')));
+  assert.match(cli('--apply').stdout, /지움 1개/); assert.ok(!existsSync(p));
+  assert.equal(readFileSync(keptFile(join(home, '.hub-runner/kept-approved'), p), 'utf8'), '// a');
 });
 
 test('일감 이름이 아닌 상주 폴더는 고르지 않는다', async () => {
