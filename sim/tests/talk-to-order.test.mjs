@@ -1,15 +1,15 @@
-// M1-1219-FK: ds chat on|off = 주문 대화 구성. 실행: node --test sim/apps/talk-to-order/__tests__/talk-to-order.test.mjs (서버를 띄우지 않는다)
+// M1-1219-FK: ds chat on|off = 주문 대화 구성. 실행: node --test sim/tests/talk-to-order.test.mjs (서버를 띄우지 않는다)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadAdapter } from '../../../core/replay/adapter-manifest.mjs';
-import { ALWAYS_ON } from '../../../core/replay/ports.mjs';
-import { appReply, parseCommand } from '../../../../scripts/ds-core.mjs';
-import { fullName, startable } from '../../../../scripts/sim-up.mjs';
+import { loadAdapter } from '../core/replay/adapter-manifest.mjs';
+import { ALWAYS_ON } from '../core/replay/ports.mjs';
+import { appReply, parseCommand } from '../../scripts/ds-core.mjs';
+import { fullName, startable } from '../../scripts/sim-up.mjs';
 
-const APPS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const APPS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../apps');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(APPS, f), 'utf8'));
 const id = fullName('chat'), boot = read(`${id}/boot.json`), { adapter, config } = loadAdapter(path.join(APPS, id));
 
