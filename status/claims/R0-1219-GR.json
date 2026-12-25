@@ -1,7 +1,8 @@
 {
   "id": "R0-1219-GR",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-25T14:29:50.694Z",
-  "note": "runner-v8.11.14+6cdab37 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1219-GR.log · pid=72838"
+  "state": "blocked",
+  "at": "2026-12-25T15:30:30.721Z",
+  "note": "timeout 60m · runner-v8.11.14+6cdab37 cmux-split · pane 유지 (C-c + /exit 전송) · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-GR.log",
+  "blocked_by": "oke"
 }
