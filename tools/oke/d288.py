@@ -1,0 +1,10 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+ME='- 되도록 이미 있는 자기 허브 워크트리를 쓴다 · 🔴 Air 부하가 높다: 시험은 한 번에 하나만(`VITEST_MAX_FORKS=1 VITEST_MIN_FORKS=1`) · 관련 시험만 · 설계심을 켜고 끄지 않는다(Kyu 가 지금 쓸 수 있음) · 남의 프로세스는 끄지 않는다 · 진짜 AI · 진짜 WhatsApp 호출 0.\n'
+mk('M1-1219-EQ','storeport','상담봇','🔴 **Kyu 12-24 22:48 JST "Air 시험 서버의 Wing 상담창에도 진짜 AI를 붙이기 : 동의"** · #794 머지됨 · 네 리뷰의 nit 1 · 2 · 3(M1-1219-EO)','M0-1219-EQ(#793 · `src/brain.ts` 이어 묻기) · M2-1219-ER(`src/facts.ts` · `src/product-description.ts`) · R0-1219-GL(`src/gates/**`)','https://github.com/CuriocityDevAi/storeport/pull/794#pullrequestreview-6506780772 nit 1 ~ 3',
+'Wing 상담봇 — 고른 픽업 날의 수량 · 오래 기다리는 것','화면은 품절인데 봇은 있다고 말할 수 있다. 상품 서버가 멈추면 손님이 20초까지 기다린다. 실제 가게에 켜기 전에 고쳐야 할 두 가지다.',
+'1. 손님이 고른 픽업 날이 있으면 봇의 재고 답이 화면의 그날 수량과 같게. 날짜도 이름표로만 받고 수량은 서버에서 다시 읽는다. 날짜를 안 골랐으면 지금과 같다.\n2. 상품 서버가 느리거나 멈췄을 때 5초 안에 사람에게 넘기기. 다시 부르는 수와 제한 시간을 한 곳에.\n3. `Custom Cake (Medium 20 cm)` 의 20 을 개수로 세지 않기. 이 자리가 `src/gates/**` 면 고치지 말고 고칠 줄만 적는다.\n4. 임시 포트로 띄워 치즈빵 그날 수량을 다 채운 뒤 화면과 봇이 같은지.\n'+ME+'- main 최신(#794 들어감)에서 새 가지 · 10분에 첫 push · 40분에 PR.','- PR 본문 = 화면과 봇이 같은 그림(390) · 멈춤 때 걸린 시간 전후.','#794 가 만든 파일 · 상품 서버 연결의 제한 시간','M1-1219-EQ · storeport #<번호> · 픽업 날 수량',['고르지 않은 날의 수량으로 답함','서버가 조금 느릴 뿐인데 늘 사람에게 넘김'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'🟢 #794 Wing 봇이 화면의 상품을 앎 머지 → Kyu 실기(글 다섯 · m1/M1-1219-EO-report.md) · 🟢 폴더 치우기 켬(M1-1219-EP · 첫 실행 12-26 04:40 WIB = 06:40 KST) · #427 문서 머지 · 픽업 날 수량 M1-1219-EQ','폴더 치우는 장치는 켜줘.')
+hand([(r'^- M0: .*$','- M0: **EQ(#793 고침)**'),(r'^- M1: .*$','- M1: **EQ(픽업 날 수량 · 오래 기다림)**'),(r'M1-1219-EQ · M2','M1-1219-ER · M2')])
+p='ledger/handoff-20261225.md'; s=open(p).read().rstrip()+'\n- 🟢 19:50 KST: 폴더 치우기를 켰다. 첫 실행 = 12-26 04:40 WIB(06:40 KST). 그 뒤 `runner-status` 가지의 `worktree-sweep.json` 을 보고 Kyu 에게 치운 수와 GB 를 알린다. 끄기 = `bash ~/.peer-watch-relay/scripts/worktree-sweep-install.sh off`.\n- 🔴 #794 머지 → Kyu 가 Wing 에서 글 다섯을 물어볼 수 있다(`ds wing on`). 진짜 AI 128개 재기와 **함께는 못 켠다**(설계심은 하나씩).\n'; open(p,'w').write(s)
