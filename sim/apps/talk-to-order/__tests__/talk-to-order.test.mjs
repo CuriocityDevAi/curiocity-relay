@@ -1,15 +1,15 @@
-// M1-1219-FK: ds chat on|off = 주문 대화 구성. 실행: node --test scripts/__tests__/ds-chat.test.mjs (서버를 띄우지 않는다)
+// M1-1219-FK: ds chat on|off = 주문 대화 구성. 실행: node --test sim/apps/talk-to-order/__tests__/talk-to-order.test.mjs (서버를 띄우지 않는다)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadAdapter } from '../../sim/core/replay/adapter-manifest.mjs';
-import { ALWAYS_ON } from '../../sim/core/replay/ports.mjs';
-import { appReply, parseCommand } from '../ds-core.mjs';
-import { fullName, startable } from '../sim-up.mjs';
+import { loadAdapter } from '../../../core/replay/adapter-manifest.mjs';
+import { ALWAYS_ON } from '../../../core/replay/ports.mjs';
+import { appReply, parseCommand } from '../../../../scripts/ds-core.mjs';
+import { fullName, startable } from '../../../../scripts/sim-up.mjs';
 
-const APPS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../sim/apps');
+const APPS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(APPS, f), 'utf8'));
 const id = fullName('chat'), boot = read(`${id}/boot.json`), { adapter, config } = loadAdapter(path.join(APPS, id));
 
@@ -40,9 +40,10 @@ test('돈 단추의 열쇠는 이 구성에만 있고, 결제사와 AI 는 가�
   assert.deepEqual(having, [id]);
   assert.ok(boot.steps.every((s) => !s.by_hand));
   assert.doesNotMatch(JSON.stringify(boot.env), /AI_KEY/);
+  const wall = (v) => v.replace('${wall}', boot.vars.wall);
   const servers = Object.fromEntries(boot.steps.filter((s) => s.serve).map((s) => [s.name, Object.assign({}, ...s.env.map((n) => boot.env[n]))]));
-  assert.match(servers.commerce.NODE_OPTIONS, /no-outside\.cjs .*fake-xendit\.cjs/);
-  for (const [name, env] of Object.entries(servers)) assert.match(env.NODE_OPTIONS, /no-outside\.cjs/, name);
+  assert.match(wall(servers.commerce.NODE_OPTIONS), /no-outside\.cjs .*fake-xendit\.cjs/);
+  for (const [name, env] of Object.entries(servers)) assert.match(wall(env.NODE_OPTIONS), /no-outside\.cjs/, name);
 });
 
 test('포트가 상시 자리와 겹치지 않는다', () => {
