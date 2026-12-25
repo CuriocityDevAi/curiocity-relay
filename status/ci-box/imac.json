@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-25T11:36:37Z",
+  "ts": "2026-12-25T11:41:46Z",
   "uptime": {
-    "uptime_secs": 1284292,
-    "load_1": 1.54,
-    "load_5": 3.01,
-    "load_15": 5.49
+    "uptime_secs": 1284601,
+    "load_1": 1.48,
+    "load_5": 1.99,
+    "load_15": 4.25
   },
   "memory": {
-    "free_pct": 62,
+    "free_pct": 61,
     "swap_used_mb": 1711.38,
     "swap_free_mb": 1360.62
   },
@@ -21,11 +21,11 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
+    "worker_count": 1,
     "current": []
   },
   "github": {
-    "latency_ms": 108,
+    "latency_ms": 144,
     "reachable": true
   },
   "netspeed": {
