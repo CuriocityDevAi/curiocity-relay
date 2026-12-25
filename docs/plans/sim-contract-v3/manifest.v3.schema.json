@@ -50,7 +50,7 @@
         "contract": true, "kind": true, "id": true, "title": true,
         "$comment": { "type": "string" },
         "compose": {
-          "type": "array", "minItems": 2,
+          "type": "array", "minItems": 1,
           "items": {
             "type": "object", "required": ["adapter"], "additionalProperties": false,
             "properties": {
