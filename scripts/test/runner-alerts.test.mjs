@@ -36,15 +36,15 @@ function check(label, got, expected) {
   check('정상 · 경보 없음', alerts.length, 0);
 }
 
-// 2. needs_human=true → git_conflict 경보
+// 2. needs_human=true → needs_human 경보 (M2-1207-H 에서 git_conflict 와 나뉨)
 {
   const { alerts } = computeRunnerAlerts(
     base({ git_state: { ahead: 0, needs_human: true, conflicted: [] } }),
     { nowMs: NOW },
   );
   check('needs_human · 경보 1개', alerts.length, 1);
-  check('needs_human · type=git_conflict', alerts[0]?.type, 'git_conflict');
-  check('needs_human · msg 포함', alerts[0]?.msg.includes('사람 필요'), true);
+  check('needs_human · type=needs_human', alerts[0]?.type, 'needs_human');
+  check('needs_human · msg 포함', alerts[0]?.msg.includes('사람 개입 필요'), true);
 }
 
 // 3. ahead 지속 — aheadSinceMs = 6분 전
