@@ -3,7 +3,7 @@
   "kind": "adapter",
   "id": "wing",
   "title": "Wing · 픽업 예약 주문 (설계심 어댑터)",
-  "$comment": "M3-1219-AD · AF. 계획서 docs/plans/wing-careagent-in-sim-plan-20261220.md 2절. 이 폴더에는 설정만 둔다(헌장 A5) — 앞단은 코어 sim/core/front 가 front 칸을 읽어 돈다. 포트 후보가 하나씩인 까닭: 한 컴퓨터에 한 벌만 띄운다(Air 메모리 8GB). 8387 = Wing · 8389 = 가짜 은행 — 앞단만 부르는 안쪽 포트다. 8388 은 시작 명령의 임시 DB 가 쓴다. 8391 = 상담봇의 웹 창구 — Wing 서버만 부른다. 8384 = 가짜 직원 폰(상담봇이 연다) — 앞단의 /staff-phone 으로만 닿는다. 그래서 Wing 과 같은 문으로 열리고 Wing 을 끄면 같이 닫힌다.",
+  "$comment": "M3-1219-AD · AF. 계획서 docs/plans/wing-careagent-in-sim-plan-20261220.md 2절. 이 폴더에는 설정만 둔다(헌장 A5) — 앞단은 코어 sim/core/front 가 front 칸을 읽어 돈다. 포트 후보가 하나씩인 까닭: 한 컴퓨터에 한 벌만 띄운다(Air 메모리 8GB). 8387 = Wing · 8389 = 가짜 은행 — 앞단만 부르는 안쪽 포트다. 8388 은 시작 명령의 임시 DB 가 쓴다. 8391 = 상담봇의 웹 창구 — Wing 서버만 부른다. 8384 = 가짜 직원 폰(상담봇이 연다) — 앞단의 /staff-phone 으로만 닿는다. 그래서 Wing 과 같은 문으로 열리고 Wing 을 끄면 같이 닫힌다. 8383 = 가짜 손님 폰 — 주문 대화 구성(talk-to-order)이 켤 때만 열리고, Wing 만 켜면 비어 있어 /customer-phone 은 화면 없음 안내가 뜬다.",
   "lanes": [
     {
       "id": "wing-shop", "kind": "web", "label": "손님 주문 화면", "backend": "storefront",
@@ -37,7 +37,7 @@
       "port_env": "SIM_WING_PORT", "port_default": 8385,
       "replay_ports": [8385],
       "health": { "path": "/robots.txt" },
-      "proxy_prefixes": ["/id", "/_next", "/api/ask", "/sim-pay", "/app", "/staff-phone"],
+      "proxy_prefixes": ["/id", "/_next", "/api/ask", "/sim-pay", "/app", "/staff-phone", "/customer-phone"],
       "no_body_log": ["/"]
     },
     {
@@ -83,7 +83,7 @@
     "upstream": "http://127.0.0.1:8387",
     "headers": { "x-robots-tag": "noindex, nofollow" },
     "rewrite": [{ "from": "backend:commerce", "to": "page_origin", "types": ["application/javascript", "text/javascript"] }],
-    "routes": [{ "prefix": "/sim-pay", "to": "http://127.0.0.1:8389" }, { "prefix": "/app", "to": "backend:commerce" }, { "prefix": "/staff-phone", "to": "http://127.0.0.1:8384", "standalone": true }]
+    "routes": [{ "prefix": "/sim-pay", "to": "http://127.0.0.1:8389" }, { "prefix": "/app", "to": "backend:commerce" }, { "prefix": "/staff-phone", "to": "http://127.0.0.1:8384", "standalone": true }, { "prefix": "/customer-phone", "to": "http://127.0.0.1:8383", "standalone": true }]
   },
   "fakes": [{ "name": "bank", "kind": "payment", "intercepts": ["api.xendit.co"], "config": "fake-pay.json" }],
   "clock": { "adapter": "none" },

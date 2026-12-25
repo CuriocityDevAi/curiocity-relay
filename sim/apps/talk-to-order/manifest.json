@@ -1,0 +1,36 @@
+{
+  "contract": "sim-adapter/3",
+  "kind": "composition",
+  "id": "talk-to-order",
+  "title": "주문 대화 (손님 폰 · 상담봇 · Wing · 가짜 결제)",
+  "$comment": "M1-1219-FK · 설정만 둔다(헌장 A5). Wing 어댑터의 화면 · 앞단 · 가짜 은행을 그대로 쓰고, 서버(8386)만 이 구성의 boot.json 이 띄운다 — 그 시작 명령이 Wing(8387) · 상담봇(8391) · 가짜 손님 폰(8383)까지 띄운다. 손님 폰은 앞단의 /customer-phone 으로만 닿는다: 그래서 링크가 폰을 연 주소에서 그대로 열리고, 끄면 같이 닫힌다.",
+  "primary": "talk-to-order.commerce",
+  "compose": [{ "adapter": "wing", "backend_from": { "commerce": "talk-to-order.commerce" } }],
+  "lanes": [],
+  "backends": [
+    {
+      "name": "commerce",
+      "host_env": "SIM_TALK_HOST",
+      "host_default": "127.0.0.1",
+      "port_env": "SIM_TALK_PORT",
+      "port_default": 8386,
+      "replay_ports": [8386],
+      "health": { "path": "/health" },
+      "proxy_prefixes": ["/store", "/admin", "/auth"]
+    }
+  ],
+  "boot": {
+    "steps": [
+      {
+        "name": "commerce",
+        "backend": "commerce",
+        "recipe": "boot.json",
+        "ready_signal": "READY ${port}",
+        "ready_timeout_sec": 900,
+        "sidecars": [{ "name": "wing-boot", "path": "${HOME}/.hub-runner/sim-boot/wing-p${port}.json", "mode": "0600", "lifetime": "teardown-with-boot" }]
+      }
+    ]
+  },
+  "flows": [],
+  "external_callbacks": [{ "name": "xendit-payment", "path": "/hooks/payment/xendit", "source": "가짜 은행 칸 (진짜 결제사 호출 0)" }]
+}
