@@ -1,0 +1,8 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+mk('R0-1219-GD','curiocity-relay','설계심','🔴 **Kyu 12-22 "air 디스크는 왜 다 차있지?"** · #423 리뷰 APPROVE 이나 "켜기 전에 고칠 것 3곳"(M1-1219-EC)','relay #415(러너 본체)를 고치지 않는다','https://github.com/CuriocityDevAi/curiocity-relay/pull/423#pullrequestreview-6504742137 (고칠 줄이 그대로 있음) · m2/M2-1219-EL-report.md · r0/R0-1219-GB-report.md "남긴 158개"',
+'#423 치우는 장치 — 켜기 전 고칠 3곳과 승인 대본 보관','켜기 전에 확인이 끊기면 "남긴다"로 바꾼다. 그리고 폴더가 계속 쌓이는 가장 큰 까닭(숨은 승인 대본)을, 대본을 잃지 않고 푼다.',
+'1. PR #423 가지(`M2-1219-EL`)에 이어서. 리뷰의 세 줄을 넣고, 세 경우를 시험으로(고치기 전 빨강).\n2. nit 가운데 "가지 없는 커밋"은 남기는 쪽으로.\n3. **승인 대본(`sim/verify/approved/*.spec.mjs`)이 유일한 까닭인 폴더**: 치우기 전에 대본을 보관 자리 한 곳(예: `~/.hub-runner/kept-approved/<폴더 이름>/`)에 옮겨 담고, 내용이 같은지 해시로 확인한 뒤에만 치울 수 있음으로 본다. 담기나 확인이 실패하면 남긴다. 이미 있는 다른 내용은 덮어쓰지 않는다. 이 동작은 따로 붙이는 선택(`--keep-approved` 같은)으로 두고 기본은 지금처럼 남긴다.\n4. 이 선택을 켰을 때 지금 몇 개 · 몇 GB 가 되는지 **세기만** 한다.\n5. 문서 한 쪽에 Kyu 가 읽을 규칙을 쉬운 말 열 줄 안으로.\n- 🔴 진짜 폴더에 `--apply` 금지 · launchd 등록 금지 · 진짜 대본을 옮기거나 지우지 않는다.\n- 커밋 전 그 가지의 최신 head 를 확인한다. `--no-verify` 금지. 30분에 push.','- PR 본문 = 바뀐 규칙 표 · 세 경우 전후 · 세어 본 수.','`scripts/worktree-sweep*` · 그 시험 · `docs/worktree-sweep.md`','R0-1219-GD · curiocity-relay #423 · 켜기 전 고침',['확인 명령이 중간에 끊긴 때 지워짐','보관이 반만 된 대본의 폴더가 지워짐'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'#785 APPROVE(R0-1219-GC) → 머지 · 상담 기록 171줄 지움(M0-1219-EK · 171 → 0) · #423 APPROVE 이나 켜기 전 3곳 → 머지 미루고 같은 PR 에서 고침 R0-1219-GD · #782 M2-1219-EM 진행 · M0-1219-EL 진행','상담기록 임시 폴더 다 지워줘')
+hand([(r'^- M0: .*$','- M0: **EL(CI 무거운 시험 나누기)**'),(r'^- M1: .*$','- M1: 비어 있음 → #782 재리뷰 예정'),(r'^- R0: .*$','- R0: **GD(#423 켜기 전 고침 3곳 + 승인 대본 보관)**'),(r'· R0-1219-GD$','· R0-1219-GE')])
