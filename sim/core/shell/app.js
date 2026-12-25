@@ -2117,7 +2117,7 @@ function renderFramesInto(slot) {
         'data-app': app.id,
         'data-src': src,
         src,
-        sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups',
+        sandbox: 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads',
       });
       const stage = h('div', { class: 'frame-stage' + (host ? ' lane-stage' : ''), 'data-stage': app.id }, [iframe ?? host.view]);
       const handle = h('div', {

@@ -205,7 +205,7 @@ async function buildLayout() {
       <div class="app-label"><strong>${app.label || app.id}</strong><span class="dims" id="${app.id}-dims">${app.size?.w ?? '-'}×${app.size?.h ?? '-'}</span></div>
       <div class="frame-wrap">
         <iframe id="${app.id}-frame" data-app="${app.id}"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
           src="about:blank"></iframe>
       </div>
     `;
