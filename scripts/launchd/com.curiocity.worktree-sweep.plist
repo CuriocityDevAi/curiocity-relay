@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M2-1219-EL: 하루 한 번(04:40) 끝난 일감 폴더 세기. 이 틀은 "세기만" 이다. 지우기는 설치할 때 apply 를 골라야만 붙는다.
+     스크립트 = peer-watch 전용 clone(~/.peer-watch-relay · 항상 origin/main). 켜고 끄기: scripts/worktree-sweep-install.sh -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.worktree-sweep</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>__HOME__/.peer-watch-relay/scripts/worktree-sweep.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>40</integer>
+  </dict>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/worktree-sweep.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/worktree-sweep.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

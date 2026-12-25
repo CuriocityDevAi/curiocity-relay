@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- M2-1219-EL: 한 시간마다 디스크 여유를 보고 15GB 아래면 허브 상태(disk-low.json)에 한 줄. 아무것도 지우지 않는다.
+     스크립트 = peer-watch 전용 clone(~/.peer-watch-relay · 항상 origin/main). 켜고 끄기: scripts/worktree-sweep-install.sh -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.curiocity.disk-watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>__HOME__/.peer-watch-relay/scripts/worktree-sweep.mjs</string>
+    <string>--disk</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.hub-runner/disk-watch.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.hub-runner/disk-watch.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+</dict>
+</plist>
