@@ -170,11 +170,13 @@ app_wait() { # 앱|units 자리 [이름 동작]
 job_say() { # 앱|units 파일 [async] — units 의 글은 unit_go 가 이미 걸렀다
   [[ "$1" == units ]] || { app_say "$2"; return; }
   if [[ -n "${3:-}" ]]; then grep -v "^$MEM_SHORT" "$2"; else cat "$2"; fi; }
+# 자리는 한 명만 잡는다. mkdir 이 하나만 통과시킨다고 믿지 않는다 — 리눅스의 새 mkdir(uutils)은 동시에 부르면 둘 다 성공이라 한다. 안의 이름표를 셸이 직접 한 번만 만든다 (R0-1219-FX)
+grab() { mkdir "$1" 2>/dev/null && ( set -C; : > "$1/who" ) 2>/dev/null; }
 app_on() { # 앱 | units 이름 동작
   local d="$DS_DIR/app-$1.wait" i=0 code soon="${SIM_DS_APP_SOON:-10}" stop="ds $1 off" tries=0
   [[ "$1" == units ]] && stop="ds off"
   mkdir -p "$DS_DIR"
-  while ! mkdir "$d" 2>/dev/null; do
+  while ! grab "$d"; do
     (( tries++ < 3 )) || return 1
     app_waiting "$d" || { rm -rf "$d"; continue; }
     if by_hub || [[ ! -e "$d/hub" ]]; then echo "이미 켜는 중이에요 · 다 뜨면 주소를 보낼게요. 그만두려면 $stop"; return 0; fi

@@ -268,7 +268,16 @@ test('ds 로 켜기: 허브 4가지는 가짜 · 터미널과 텔레그램은 �
       assert.ok(await until(() => { try { return h.now().state === 'up' && !h.now().hub; } catch { return false; } }), what); assert.equal(h.byHandNow(), true, what);
       assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
     }
-  })]);
+  }), async () => { // R0-1219-FX: 이미 있는 폴더에도 성공이라 하는 mkdir(리눅스 uutils 가 동시에 부르면 그런다) — 그래도 허브와 사람이 한 자리를 같이 쓰지 않는다
+    const h = await dsPlace(), bin = path.join(h.home, 'bin'), seat = path.join(h.env.SIM_AO_STATE, 'ds', `app-${UNIT}.wait`);
+    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'mkdir'), '#!/bin/sh\n/bin/mkdir "$@" 2>/dev/null; for d; do :; done; [ -d "$d" ]\n', { mode: 0o755 });
+    h.env.PATH = `${bin}:${h.env.PATH}`; h.env.SIM_AO_NO_PATH_AUGMENT = '1';
+    assert.equal((await h.ds(HUB, ...tg(`ds ${UNIT} on`))).code, 0); assert.ok(fs.existsSync(path.join(seat, 'hub')), '허브의 자리');
+    const o = await h.ds({}, ...tg(`ds ${UNIT} on`)); assert.equal(o.code, 0, o.out);
+    const sent = () => { try { return fs.readFileSync(path.join(h.env.SIM_AO_STATE, 'ds/notify.log'), 'utf8'); } catch { return ''; } };
+    assert.ok(await until(() => /^떴음 · /m.test(sent())), `사람에게 "떴음" 문자가 안 감: ${o.out}\n문자: ${sent()}`); assert.equal(h.byHandNow(), true);
+    assert.equal((await h.ds({}, UNIT, 'off')).code, 0);
+  }]);
 });
 
 test('허브는 사람이 켠 앱을 못 끈다 · 열쇠 없는 앱도 사람이 또 켜면 사람 것 · 안 쓰면 저절로 꺼진다', { timeout: 90_000 }, async () => {
