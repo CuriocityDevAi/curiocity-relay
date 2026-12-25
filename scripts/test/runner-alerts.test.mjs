@@ -108,6 +108,18 @@ function check(label, got, expected) {
   check('미투입 2분 · 경보 없음', alerts.length, 0);
 }
 
+// M1-1225-A — claim push 최종 실패
+{
+  const { alerts } = computeRunnerAlerts(
+    base({ claim_push_alert: { id: 'M2-1219-DI', at: new Date(min(7)).toISOString() } }),
+    { nowMs: NOW },
+  );
+  check('claim push 실패 · 경보 1개', alerts.length, 1);
+  check('claim push 실패 · type', alerts[0]?.type, 'err_claim_push');
+  check('claim push 실패 · 문구', alerts[0]?.msg, 'claim push 실패 7분 전 · M2-1219-DI');
+  check('claim push 경보 없음(null)', computeRunnerAlerts(base({ claim_push_alert: null }), { nowMs: NOW }).alerts.length, 0);
+}
+
 // aheadSinceMs 상태 추적 — ahead 처음 감지 시 null→설정
 {
   const { aheadSinceMs } = computeRunnerAlerts(

@@ -46,6 +46,13 @@ export function computeRunnerAlerts(allJson, { nowMs = Date.now(), aheadSinceMs 
     }
   }
 
+  // M1-1225-A: claim push 최종 실패 — 러너가 origin 에 올라간 걸 확인하면 all.json 에서 내린다.
+  const cp = allJson.claim_push_alert;
+  if (cp?.id) {
+    const min = Math.round((nowMs - Date.parse(cp.at)) / 60000);
+    alerts.push({ type: 'err_claim_push', msg: `claim push 실패 ${Number.isFinite(min) ? `${Math.max(0, min)}분 전` : '시각 모름'} · ${cp.id}` });
+  }
+
   // err_tail 에서 같은 오류 줄이 3회 이상 반복
   if (allJson.err_tail) {
     const lines = allJson.err_tail.split('\n').filter(Boolean);

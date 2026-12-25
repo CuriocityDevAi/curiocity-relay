@@ -237,6 +237,7 @@ test('claim push 3회 실패 → claim-push-failed.json + events/ 경보 생성'
     assert.ok(existsSync(alertFile), `claim-push-failed.json 미생성:\n${stderr}`);
     const alert = JSON.parse(readFileSync(alertFile, 'utf8'));
     assert.equal(alert.id, 'M2-9999-C');
+    assert.ok(Date.parse(alert.claim_at) <= Date.parse(alert.at), 'claim_at = 못 올린 claim 의 시각');
 
     // events/runner-claim-push-failed-*.md 생성
     const eventsDir = join(cloneB, 'events');

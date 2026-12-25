@@ -275,6 +275,7 @@ import {
 // M1-1124-H: 러너 자기 업데이트 (v8 R2 · 제안 D).
 import {
   detectUpdate as selfUpdateDetect,
+  bundleFromDisk as selfUpdateBundleFromDisk,
   runPreflight as selfUpdateRunPreflight,
   writePending as selfUpdateWritePending,
   readPending as selfUpdateReadPending,
@@ -340,7 +341,8 @@ const DEFAULT_CLAUDE_BIN = '/Users/kyu.lee/.local/bin/claude';
 //   claim·heartbeat 커밋은 scripts/ 를 안 건드리므로 머지가 있을 때만 바뀐다 → claim note·all.json 으로 재기동 여부를 바로 본다.
 // M1-1213-V (v8.11.14): safePull 이 아직 안 올라간 append-only jsonl(status/ci · status/pipeline) 줄을 지우지 않는다.
 // R0-1219-FB (v8.11.15): 허브를 맡지 않는 맥이면 시작하지 않는다 · 켜질 때 다른 기기와 겹치는 허브는 집지 않는다.
-const RUNNER_VERSION_BASE = 'v8.11.15';
+// M1-1225-A (v8.11.16): 본체가 import 하는 scripts/lib 만 바뀌어도 자기 갱신 · 해결된 claim push 경보 자동 해제.
+const RUNNER_VERSION_BASE = 'v8.11.16';
 const RUNNER_VERSION = computeRunnerVersion(RUNNER_VERSION_BASE, REPO_ROOT);
 // M1-1124-H: 자기 업데이트 기본값 — runner-config.selfUpdate 로 덮어쓸 수 있다.
 // M1-1125-C: prev 부재 시 되돌릴 안전판 버전.
@@ -416,6 +418,9 @@ try { SELF_SCRIPT_ABS = realpathSync(SELF_SCRIPT_RAW); } catch { /* noop */ }
 // boot sha — 같은 파일 바이트가 origin/main 과 달라지는 순간 감지용.
 let SELF_BOOT_SHA = null;
 try { SELF_BOOT_SHA = selfUpdateSha256File(SELF_SCRIPT_ABS); } catch { /* noop */ }
+// M1-1225-A: 본체 + import 하는 lib 묶음 해시 (시동 때 1회).
+let SELF_BOOT_BUNDLE = null;
+try { SELF_BOOT_BUNDLE = selfUpdateBundleFromDisk({ repoRoot: REPO_ROOT, targetName: basename(SELF_SCRIPT_ABS) }); } catch { /* noop */ }
 // 다음 self-update 시도 시각(ms). tick 마다 비교 → 이 시각 지나면 1회 시도.
 let nextSelfUpdateAt = 0;
 // 재기동 직후 heartbeat 성공 1회 확인용 (boot-pending confirm).
@@ -5374,7 +5379,37 @@ function readClaimPushAlert() {
   } catch { return null; }
 }
 
+// M1-1225-A: 경보의 claim(또는 그 뒤의 claim)이 origin 에 올라갔는가 — state 는 무엇이든 된다.
+//   실패 전부터 origin 에 있던 옛 claim 으로 지우지 않도록 시각을 본다. claim_at 없는 옛 경보는 경보 시각과 비교.
+export function isClaimPushAlertResolved(alert, originClaim) {
+  if (!alert?.id || originClaim?.id !== alert.id) return false;
+  const landed = Date.parse(originClaim.at);
+  const failed = Date.parse(alert.claim_at || alert.at);
+  return Number.isFinite(landed) && Number.isFinite(failed) && landed >= failed;
+}
+
+// 풀린 경보 파일을 지운다 (기록은 러너 로그 · events/runner-claim-push-failed-*.md 에 남는다).
+export function clearResolvedClaimPushAlert({ runnerHome, readOriginClaim, log: say = () => {} }) {
+  const f = join(runnerHome, 'claim-push-failed.json');
+  try {
+    if (!existsSync(f)) return false;
+    const alert = JSON.parse(readFileSync(f, 'utf8'));
+    const claim = JSON.parse(readOriginClaim(alert.id));
+    if (!isClaimPushAlertResolved(alert, claim)) return false;
+    rmSync(f, { force: true });
+    say(`claim push 경보 해제 · ${alert.id} · origin state=${claim.state}`);
+    return true;
+  } catch { return false; } // origin 에 claim 이 없거나 못 읽음 → 경보 유지
+}
+
 function writeHeartbeat(config) {
+  if (!IS_SELFTEST_PROC && !DRY_RUN) {
+    clearResolvedClaimPushAlert({
+      runnerHome: RUNNER_HOME,
+      readOriginClaim: (id) => git(['show', `origin/main:status/claims/${id}.json`]).toString(),
+      log: (m) => log('claim', m),
+    });
+  }
   const heartbeatMs = config?.heartbeat_ms || DEFAULT_HEARTBEAT_MIN * 60 * 1000;
   // M0-1119-I: suspect_done 기록만 (창 입력/busy/blocked 전부 X).
   const suspectMap = computeSuspectDone({
@@ -6140,7 +6175,7 @@ function selfUpdateGitShortSha(ref) {
 function selfUpdateDetectForDrain() {
   let diff;
   try {
-    diff = selfUpdateDetect({ repoRoot: REPO_ROOT, selfScriptPath: SELF_SCRIPT_ABS, selfBootSha: SELF_BOOT_SHA });
+    diff = selfUpdateDetect({ repoRoot: REPO_ROOT, selfScriptPath: SELF_SCRIPT_ABS, selfBootSha: SELF_BOOT_SHA, selfBootBundle: SELF_BOOT_BUNDLE });
   } catch (e) {
     log('self-update', `detect 예외: ${e.message}`);
     return { changed: false, reason: 'detect-error' };
@@ -6152,10 +6187,14 @@ function selfUpdateDetectForDrain() {
     log('self-update', `blocked sha · target=${diff.originTargetName} sha=${diff.originSha?.slice(0, 12)} · origin/main 이 새 sha 로 바뀌면 재시도`);
     return { changed: false, reason: 'blocked-sha' };
   }
-  log('self-update', `변화 감지 · target=${diff.originTargetName} renamed=${diff.renamed} bytesDiffer=${diff.bytesDiffer}`);
+  log('self-update', `변화 감지 · target=${diff.originTargetName} renamed=${diff.renamed} bytesDiffer=${diff.bytesDiffer} libsDiffer=${diff.libsDiffer} · 바뀐 파일=${diff.changedFiles.slice(0, 5).join(',') || '-'}`);
   if (!existsSync(diff.diskPath)) {
     log('self-update', `disk target 부재: ${diff.diskPath} · safePull 대기`);
     return { changed: false, reason: 'disk-target-missing' };
+  }
+  if (!diff.diskReady) {
+    log('self-update', '디스크가 아직 origin/main 과 다름 · safePull 대기');
+    return { changed: false, reason: 'disk-behind' };
   }
   return {
     changed: true,
