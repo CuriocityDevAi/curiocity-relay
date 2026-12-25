@@ -16,7 +16,7 @@ const portsOf = (r) => Object.values(r.ports).map((p) => p.port ?? p);
 
 /** 띄울 때처럼 값을 채운다. */
 function filled(src, port, staff = 6) {
-  const vars = { HOME: '/h', app: 'wing', app_dir: '/a', run: '/r', src, 'port.ask': port, 'port.staff': staff, 'port.commerce': 1, 'port.wing': 2, 'port.front': 3, 'port.db': 4 };
+  const vars = { HOME: '/h', app: 'wing', app_dir: '/a', run: '/r', started_by: '시험으로 켬', src, 'port.ask': port, 'port.staff': staff, 'port.commerce': 1, 'port.wing': 2, 'port.front': 3, 'port.db': 4 };
   for (const n of recipe.secrets) vars[n] = madeUp();
   for (const [k, v] of Object.entries(recipe.vars)) vars[k] = fill(v, vars);
   return vars;
@@ -30,7 +30,7 @@ test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 �
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { by_hand: false, ask_ai: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);

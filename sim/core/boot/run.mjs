@@ -25,7 +25,7 @@
 //   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs)
 //             value 대신 path 를 적으면 연 문의 주소에 붙여 보인다 · needs 의 값을 못 얻었으면 그 줄은 안 나온다
 //             serve 의 capture 는 다 뜬 뒤 그 기록에서 읽고, 못 찾으면 멈추지 않고 '알 수 없음' 이 된다
-// 값 이름: HOME · app · by_hand(사람이 켰으면 true) · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
+// 값 이름: HOME · app · by_hand(사람이 켰으면 true) · started_by(사람이 켬 · 허브가 켬 · 시험으로 켬) · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -169,7 +169,7 @@ async function main(argv) {
   if (free < need) throw new Stop(4, `메모리가 모자람: 남은 것 ${free}MB · 필요한 것 ${need}MB — 다른 것을 끄고 다시 켠다`);
   if (opt.mode === 'check') return console.log(`띄울 수 있음 · 남은 메모리 ${free}MB`);
 
-  const byHand = process.env.SIM_BOOT_BY_HAND === '1', vars = { HOME, app, by_hand: byHand, app_dir: appDir, run, ...Object.fromEntries(names.map((n) => [`port.${n}`, port[n]])) };
+  const byHand = process.env.SIM_BOOT_BY_HAND === '1', vars = { HOME, app, by_hand: byHand, started_by: byHand ? '사람이 켬' : process.env.HUB_RUNNER_HUB || process.env.SIM_UP_HUB ? '허브가 켬' : '시험으로 켬', app_dir: appDir, run, ...Object.fromEntries(names.map((n) => [`port.${n}`, port[n]])) };
   if (recipe.steps.some((s) => s.postgres)) vars['pg.bin'] = findPostgres();
 
   // ── 여기서부터 남는 것이 생긴다 ──

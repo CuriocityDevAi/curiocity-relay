@@ -90,7 +90,8 @@ function checkKeyPlace(app, r) {
   assert.ok(takes[0].s.serve, `${app}: 떠 있는 서버만 받는다`);
   assert.match(takes[0].k, /_KEY_FILE$/);
   assert.equal(takes[0].v, `\${HOME}/.config/curiocity/app-keys/${shared?.owner ?? '${app}'}`, `${app}: 남의 열쇠 자리`); // app-key.mjs 가 쓰는 자리
-  if (shared) assert.deepEqual([takes[0].s.name, takes[0].k, takes[0].hand], [shared.step, shared.name, true], `${app}: 사람이 켤 때만`);
+  assert.ok(takes[0].hand, `${app}: 사람이 켤 때만`);
+  if (shared) assert.deepEqual([takes[0].s.name, takes[0].k], [shared.step, shared.name], `${app}: 표에 적은 단계와 칸`);
   assert.equal(all.split('app-keys').length - 1, 1, `${app}: 자리는 그 칸에만`);
   assert.deepEqual([...new Set(all.match(/\w*_KEY\b/g))].filter((k) => !shared?.made_up.includes(k)), [], `${app}: 열쇠 값을 넘기는 칸`);
   assert.doesNotMatch(all, /app-key\.mjs/);
@@ -105,7 +106,7 @@ test('남의 열쇠 자리는 표에 적은 앱의 그 단계 · 그 칸만 된�
   assert.equal(Object.keys(SHARED).length, 1, '허락은 하나뿐');
   const [[app, { owner, group, step, name }]] = Object.entries(SHARED), recipe = recipes.find(([a]) => a === app)[1];
   const DIR = '${HOME}/.config/curiocity/app-keys/', place = DIR + owner;
-  const own = (v, k = 'SOME_KEY_FILE') => ({ steps: [{ name: step, env: { [k]: v }, serve: ['x'] }] });
+  const own = (v, k = 'SOME_KEY_FILE') => ({ env: { key: { [k]: v } }, steps: [{ name: step, by_hand: ['key'], serve: ['x'] }] });
   const no = (id, r, why) => assert.throws(() => checkKeyPlace(id, r), { name: 'AssertionError' }, why);
   const change = (edit) => { const r = structuredClone(recipe); edit(r, r.env[group]); return r; };
   checkKeyPlace('some-app', own(DIR + '${app}'));
