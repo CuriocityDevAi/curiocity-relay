@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-26T18:45:00.046Z",
+  "built_at": "2026-12-26T18:55:04.774Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T18:44:59.603Z"
+      "fetched_at": "2026-12-26T18:55:04.423Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T18:44:59.764Z"
+      "fetched_at": "2026-12-26T18:55:04.580Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6522,7 +6522,7 @@
             {
               "id": "cart-photos",
               "name": "케이크 사진 붙이기",
-              "summary": "손님이 상담봇이나 결제 화면에서 보낸 사진을 다시 그려 위치 정보를 지우고 잠가서 장바구니의 상품 줄에 붙인다. 올린 브라우저와 관리자 로그인만 볼 수 있다. 매장은 값을 정하기 전에 관리 화면의 Store check 나 직원 카드의 링크(사진만 · 매장이 답하면 닫힘 · 길어야 3시간)로 본다 (M2-1219-FY · M1-1219-GD). 주문이 안 된 장바구니의 사진에는 지워도 되는 날이 적힌다(지우는 일은 아직 없다).",
+              "summary": "손님이 상담봇이나 결제 화면에서 보낸 사진을 다시 그려 위치 정보를 지우고 잠가서 장바구니의 상품 줄에 붙인다. 올린 브라우저와 관리자 로그인만 볼 수 있다. 매장은 값을 정하기 전에 관리 화면의 Store check 나 직원 카드의 링크(사진만 · 매장이 답하면 닫힘 · 길어야 3시간)로 본다 (M2-1219-FY · M1-1219-GD). 보관 기간(기본 30일)이 지난 사진은 하루 한 번 파일을 지운다 — 결제 안 한 장바구니는 마지막 손길, 주문은 픽업 날에서 센다. 기본은 꺼져 있고 그때는 몇 장인지 로그에만 적는다. 하루 장수에 상한이 있고, 결제 화면에서는 한 인터넷 주소가 쓸 수 있는 몫도 정해져 있다. 주소는 저장하지 않는다 (M2-1219-GD · GF). 결제 안 했어도 고른 픽업 날이 앞에 있으면 지우지 않는다.",
               "files": [
                 "apps/commerce-core/src/lib/cart-photos/**",
                 "apps/commerce-core/src/modules/cart_image/**",
@@ -6531,6 +6531,9 @@
                 "apps/commerce-core/src/api/photos/**",
                 "apps/commerce-core/src/admin/routes/store-check/**",
                 "apps/commerce-core/src/admin/widgets/order-photos.tsx",
+                "apps/commerce-core/src/admin/lib/customer-photo.ts",
+                "apps/commerce-core/src/jobs/cart-photo-expiry.ts",
+                "apps/commerce-core/integration-tests/pos/m2-1219-gd-photo-expiry.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m2-1219-fi-cart-photos.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m2-1219-fy-staff-photos.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m1-1219-gd-store-check-list.spec.ts"
@@ -7244,7 +7247,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T18:45:00.046Z"
+      "fetched_at": "2026-12-26T18:55:04.773Z"
     }
   ],
   "rollup": {
