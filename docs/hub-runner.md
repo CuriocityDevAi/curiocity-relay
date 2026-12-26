@@ -465,3 +465,27 @@ grep -E '"(runner|pid|draining)"' ~/.hub-runner/status-wt/all.json
 ```
 
 `runner` 끝 sha 가 되돌림 커밋으로 바뀌고 `draining` 이 없으면(옛 러너는 이 필드를 안 씀) 되돌려진 것이다.
+
+## 이 맥이 러너를 돌려도 되나 (R0-1219-FB · v8.11.15)
+
+12-24 에 맥북이 다시 켜지면서 옛 러너가 살아났고, 설정 파일이 없어 자기를 air 로 여기고 전 허브 일감을 집었다. 이제 켜질 때 relay 에 무엇이든 쓰기 전에 두 가지를 본다 (`scripts/lib/machine-guard.mjs`).
+
+**① 기기 이름** — `scutil --get ComputerName` · `hostname`
+
+| 맥 | `~/.hub-runner/config.json` | 결과 |
+| --- | --- | --- |
+| Air (`AIR-M1` · `AIR-M1 (2)` · `AIR-M1.local`) | 없음 또는 `hubs_except` | 그대로 시작 |
+| iMac | `device` + `hubs_only` | 그대로 시작 |
+| 맥북 · 새 Mac mini · 설정 없는 iMac | 없음, 또는 둘 중 하나라도 빠짐 | 일감 0 · 까닭 한 줄 · 종료 코드 0 |
+| 아무 맥 | `device` + `hubs_only` | 적힌 허브만 |
+| ComputerName 을 못 읽음 | 없음 | 시작한다 (잘못 막으면 Air 의 허브가 전부 멈추므로) |
+
+- 까닭은 `~/.hub-runner/machine-refused.txt` 에 남고 같은 까닭은 다시 말하지 않는다. launchd 는 30초마다 되살리지만 로그는 늘지 않는다. 아주 끄려면 그 맥에서 `bash scripts/hub-runner-uninstall.sh`.
+- 텔레그램은 그 맥에 `~/.peer-watch/telegram.env` 가 이미 있을 때만 한 번 나간다.
+- 🔴 **Air 의 컴퓨터 이름을 바꾸면 다음 기동 때 멈춘다.** 이름을 되돌리거나 Air 에서 `printf '{"device":"air","hubs_only":["m0","m1","m2","m3","r0"]}\n' > ~/.hub-runner/config.json` → 30초 안에 저절로 뜬다.
+
+**② 같은 기기 이름을 쓰는 다른 맥** — `state.json` 의 `machine` 이 내 이름과 다르고 신호가 5분 안이면, 겹치는 허브만 집지 않는다. 그 신호가 5분 끊기면 저절로 이어받는다. 켜질 때만 보며, 겹침이 없으면 도는 동안 다시 보지 않는다.
+
+- `device` 가 서로 다른 기기(Air ↔ iMac)는 여기서 보지 않는다. 예약 커밋(`shared_hubs`)이 이미 막는다 — docs/imac-hub.md.
+- 신호를 못 읽으면 막지 않고 다음 tick 에 다시 본다(최대 10번).
+- v8.11.14 까지의 러너는 `machine` 을 안 남겨 ②로는 못 알아본다.

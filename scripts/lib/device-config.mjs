@@ -48,6 +48,7 @@ export function parseDeviceConfig(raw) {
     ok: true,
     present: true,
     device,
+    device_set: raw.device !== undefined, // R0-1219-FB: 이름을 직접 적었나 (machine-guard)
     hubs_only: only,
     hubs_except: except,
     display: raw.display ? String(raw.display) : null,

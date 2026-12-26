@@ -347,7 +347,7 @@ test('nit 5: preflight 셀프테스트 목록에 drain-gate · busy-wait · m121
   for (const f of ['--selftest-selfupdate-drain-gate', '--selftest-selfupdate-busy-wait', '--selftest-m1213v-append-keep']) {
     assert.ok(list.includes(`'${f}'`), `${f} 가 preflight 목록에 없음`);
   }
-  assert.match(src, /const RUNNER_VERSION_BASE = 'v8\.11\.14';/);
+  assert.match(src, /const RUNNER_VERSION_BASE = 'v8\.11\.15';/);
 });
 
 test('nit 7: 일시 실패(시간 초과 · 네트워크)는 sha 를 기억하지 않고 다음 감지 때 다시 preflight', () => {
