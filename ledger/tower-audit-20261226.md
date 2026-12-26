@@ -1,0 +1,58 @@
+# tower 검증 2026-12-26
+
+## 오전 (11:41 WIB · 예약 작업)
+
+### 1차 출처 요약 (04:41~04:50Z 기준)
+- relay main claims(오늘 = 12-25 17:00Z 이후): done 프롬프트 47(m0 12 · m1 20 · m2 15) + 리뷰 24(r0) · started 3(M0-1219-FM · M1-1219-FY · M2-1219-FU · 셋 다 04:19Z · 조사 중 각각 storeport PR #850 · #852 · #851 올림) · 오늘 blocked 4(M2-1219-FC 17:06Z · M2-1219-FI 19:18Z · M0-1219-FE 20:17Z · M1-1219-FK 20:18Z · 전부 timeout 60m) · m3 12-21 뒤로 쉼 · 안 집힌 큐 0
+- 48시간 안 blocked claim 25 — 그중 M1-1211-E · M2-1211-D 는 12-24 13:37Z 맥북 옛 러너(v8.11.7) orphan 정리가 done → blocked 로 덮어쓴 것(원 시각 12-11 · 12-25 오전에 이미 기록)
+- iMac `status/ci-box/imac.json` 04:40:15Z · heartbeat 커밋 04:40:42Z(4분) · health ok · listener 4 · worker 1(storeport #846 heavy-mac-pos-shard (2) · 04:18Z~) · 디스크 75GB · 스로틀 없음 · tailscale up
+- runner-status `all.json` 04:41:57Z(신선) · pid 72838 · **runner v8.11.14+6cdab37(12-17 코드 · 9일째)** · last_error null · git ahead 0 / behind 0 · mem 12.0/16GB(오늘 최고 13.6) · swap 7.9GB · `claim_push_alert` 여전히 M2-1219-DI(12-24 14:05Z)
+- events/runner-selfupdate-blocked-* 오늘 0건 · 열린 alert 이슈 0건
+- 실서버 e2e: fork `e2e-cd-pos` case 1(실서버) 02:26Z success(storeport 1d4593df · fork fecc9570) · 어제 02:42Z 도 초록
+- storeport main(PR 없는 run): 03:12Z · 04:08Z · 04:09Z heavy 초록 · 04:18Z heavy-mac-cd 초록 · 오늘 main 빨강 0
+- CI 기록(status/ci/2026-12-26.jsonl 545줄): 오늘 heavy-cloud 한도 8/8 다 씀(countQuotaOn 8) · heavy-cloud 5건 중 4건이 30~35분 돌고 cancelled · mac-heavy cancelled 44 / success 34
+- 개발 환경 열린 PR: relay #425(M1-1225-A · 러너 본체 · CI 3/3 초록 · **R0 리뷰 0**) · relay #415(R0-1219-FB · 러너 본체 · CI 3/3 초록 · **12-24 17:34Z R0 `판정: APPROVE`** · 본문 "🔴 바로 머지하지 말 것 — Kyu 가 깬 뒤") · fork #336(12-03 · 방치) · 나머지 열린 PR 은 제품·설계심
+
+### 원자료
+- state.json 04:41:30Z(신선 · 0분) · tower v1.64 = main `CI_WATCH_VERSION` 1.64 · claimsDoneToday 47 · claimStartedCount 3 · summaryJobs 176 · summaryPR 22 · runnerAlerts 24(mbp_runner_offline 1 + claim_blocked 23) · ciAlerts 2(heavy 대기 61분 #846 · CI 줄 밀림 58분) · 주의 26 · cloud 8/8
+
+### 대조표
+| # | 항목 | 1차 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 3(FM · FY · FU) | 3 | 일치 | — |
+| 2 | 허브별 상태 | m0 FM · m1 FY · m2 FU · m3 쉼 · r0 쉼 | 같음 | 일치 | — |
+| 3 | 오늘 완료 | 프롬프트 47 + 리뷰 24 | 47 | 일치 | 리뷰 따로 셈(설계) |
+| 4 | 막힘(48시간) | 25(orphan 2 포함) | 23 | 일치(설계) | orphan 정리분 2건(원 시각 12-11)은 실제 시각 기준이라 빠짐 · v1.64 규칙대로 |
+| 5 | 안 집힌 큐 | 0 | 0 | 일치 | — |
+| 6 | 클라우드 한도 | countQuotaOn 8 | 8/8 | 일치 | — |
+| 7 | 오늘 CI 잡 | isCountableJob 직접 계산 176(heavy 38 · light 124 · cloud 14) | 176 | 일치 | 처음으로 재계산함 |
+| 8 | 무거운 CI 줄 | iMac heavy = #846 shard(2) · 줄에 #846 다른 잡 61분 | runState 진행 #846 · 대기 #846 61분 | 일치 | — |
+| 9 | iMac heartbeat | 4분 · listener 4 | online · 1분 · 4 | 일치 | — |
+| 10 | Air 러너 응답 · 버전 | 0분 · v8.11.14+6cdab37 | 1분 · 같음 | 일치 | — |
+| 11 | 러너 오류 | null | 경보 없음 | 일치 | — |
+| 12 | CI 러너 기계별 | iMac 4 online · 맥북 2 offline | 같음 + mbp_runner_offline 경보 | 일치 | — |
+| 13 | 실서버 e2e | 02:26Z 초록 | 경보 없음 | 일치 | — |
+| 14 | storeport main CI | 04:18Z heavy-mac-cd 초록 | 경보 없음 | 일치 | — |
+| 15 | tower 버전 | main v1.64 | v1.64 | 일치 | — |
+| 16 | **러너 코드 = main?** | Air 러너 12-17 코드 · 고침 #425 리뷰 대기 하루째 | 버전만 · 경보 없음 | **불일치** | `scripts/lib/self-update.mjs` `detectUpdate` 본체 바이트만 비교 · 고침 = #425 · R0-1226-A 발부 |
+| 17 | claim push 경보 | M2-1219-DI(12-24 14:05Z) 이틀째 | 표시 안 함 | **불일치** | 정리 코드·tower 표시 없음 · #425 에 들어 있음 |
+| 18 | 원자료 신선도 | state.json 0분 | — | 일치 | iMac ci-watch-web 정상 |
+
+일치 16 / 불일치 2 (원인 같음 · #425 하나로 풀림)
+
+### 말이 안 되는 조합
+- 없음
+- 참고: 12-25 오전·오후 기록의 "#415 리뷰 0" 은 틀렸다 — 12-24 17:34Z 에 R0 COMMENT 리뷰 `판정: APPROVE`(blocker 0 · nit 2)가 있었다(PR 코멘트가 아니라 리뷰 칸이라 놓침)
+
+### 자동 수리
+- 한 줄: tower 검증 일치 16 / 불일치 2 · 자동 발부 1건 · 자동 머지 0건 · 보고만 4건 · e2e ✓ · Air ✓ · iMac ✓
+- 자동 발부 1건
+  - **R0-1226-A**(opus · 리뷰) — relay #425(M1-1225-A) 첫 판정. 러너가 lib 변경을 받게 하는 수리라 재기동 반복 · 러너 멈춤 위험 · preflight · #415 와의 머지 순서를 본다. 승인 + CI 초록이면 다음 실행에서 자동 머지
+- 자동 머지 0건
+  - #425: R0 리뷰 없음 → R0-1226-A 뒤로
+  - #415: R0 APPROVE + CI 3/3 초록 + 본문 preflight 37/37 exit 0 으로 조건은 맞지만, PR 본문이 "Kyu 가 깬 뒤 머지"를 못 박았고 머지하면 Air 러너가 스스로 다시 뜨며 리뷰 nit 1(기기 이름이 바뀌어 읽히면 다섯 허브 모두 5분 보류)이 있어 보고만. #425 와 같은 버전 줄이라 순서도 R0-1226-A 판정 뒤에 정하는 게 맞다
+- 보고만
+  1. 🔴 Air 러너가 12-17 코드로 9일째(#16) — #425 머지 뒤 다음 실행에서 all.json 버전 v8.11.15 · selfupdate-blocked 확인
+  2. 🟡 relay #415 — 머지 여부 Kyu 한마디 필요(위 이유)
+  3. 🟡 오늘 heavy-cloud 한도 8/8 이른 시각에 다 씀 · 그중 4건이 30~35분 돌다 cancelled(새 push 로 밀린 것으로 보임 · 원인 확정 안 됨) · 그 뒤 heavy 는 iMac 한 대뿐이라 #846 61분 대기 — 묶음 PR 에 push 가 잦은 운영 문제로 보여 메인 오케 몫
+  4. 🟡 밤사이 60분 상한 timeout 4건(M2-1219-FC · FI · M0-1219-FE · M1-1219-FK) — 일감 크기 문제 · 메인 오케 몫
