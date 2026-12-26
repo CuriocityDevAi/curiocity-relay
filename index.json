@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-26T21:16:02.625Z",
+  "built_at": "2026-12-26T22:27:19.082Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T21:16:02.253Z"
+      "fetched_at": "2026-12-26T22:27:18.486Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T21:16:02.387Z"
+      "fetched_at": "2026-12-26T22:27:18.707Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6766,7 +6766,9 @@
               "name": "상담봇 두뇌",
               "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 앱 설정과 규칙 문이 정하고, 서버 값과 다른 답은 막는다. 사람에게 넘긴 질문은 매니저에게 번호표를 붙여 알리고 매니저의 답을 그 손님에게 전한다. 답이 늦으면 영업시간 안에 다시 알리고 아침마다 어제 일을 요약해 보낸다. 대화를 누가 맡고 있는지와 AI 비용을 Postgres에 남긴다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 가짜 알림과 녹화 자료로만 돈다.",
               "files": [
-                "apps/careagent-brain/**"
+                "apps/careagent-brain/**",
+                "scripts/customer-sentences.mjs",
+                "scripts/customer-sentences.test.mjs"
               ],
               "status": "live"
             },
@@ -6776,6 +6778,16 @@
               "summary": "상담함으로 쓰는 Chatwoot 무료판을 바깥 통신을 막은 채 띄우고 로고와 나간 연결을 확인하고 봇과 주고받는 자료를 녹화한다.",
               "files": [
                 "infra/careagent-chatwoot/**"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "phone-test",
+              "name": "폰 시험 켜고 끄기",
+              "summary": "진짜 WhatsApp 폰 시험을 명령 하나로 살피고 켜고 끄며 바깥에 열린 길이 하나뿐인지 스스로 본다.",
+              "files": [
+                "scripts/phone-test.mjs",
+                "scripts/phone-test.test.mjs"
               ],
               "status": "live"
             },
@@ -7247,7 +7259,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T21:16:02.624Z"
+      "fetched_at": "2026-12-26T22:27:19.081Z"
     }
   ],
   "rollup": {
