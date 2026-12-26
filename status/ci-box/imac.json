@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-26T06:34:35Z",
+  "ts": "2026-12-26T06:40:24Z",
   "uptime": {
-    "uptime_secs": 1352571,
-    "load_1": 2.47,
-    "load_5": 2.37,
-    "load_15": 3.38
+    "uptime_secs": 1352920,
+    "load_1": 1.83,
+    "load_5": 2.45,
+    "load_15": 3.17
   },
   "memory": {
-    "free_pct": 54,
+    "free_pct": 49,
     "swap_used_mb": 1695.38,
     "swap_free_mb": 1376.62
   },
   "disk": {
     "root_free_gb": 74,
-    "runner_work_free_gb": 75
+    "runner_work_free_gb": 74
   },
   "thermal": {
     "throttled": false,
