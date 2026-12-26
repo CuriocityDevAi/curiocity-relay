@@ -1,7 +1,7 @@
 {
   "id": "M0-1219-GB",
   "hub": "m0",
-  "state": "started",
-  "at": "2026-12-26T18:57:15.222Z",
-  "note": "runner-v8.11.16+ed64695 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1219-GB.log · pid=37978"
+  "state": "done",
+  "at": "2026-12-26T19:10:57.110Z",
+  "note": "runner-v8.11.16+ed64695 cmux-split · 리포트 확인 m0/M0-1219-GB-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m0/M0-1219-GB.log · report_src=isolated"
 }
