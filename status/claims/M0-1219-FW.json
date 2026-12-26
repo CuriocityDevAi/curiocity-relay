@@ -1,0 +1,7 @@
+{
+  "id": "M0-1219-FW",
+  "hub": "m0",
+  "state": "started",
+  "at": "2026-12-26T12:39:13.402Z",
+  "note": "runner-v8.11.16+ed64695 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m0/M0-1219-FW.log · pid=37978"
+}
