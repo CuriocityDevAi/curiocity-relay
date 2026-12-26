@@ -56,3 +56,7 @@
   2. 🟡 relay #415 — 머지 여부 Kyu 한마디 필요(위 이유)
   3. 🟡 오늘 heavy-cloud 한도 8/8 이른 시각에 다 씀 · 그중 4건이 30~35분 돌다 cancelled(새 push 로 밀린 것으로 보임 · 원인 확정 안 됨) · 그 뒤 heavy 는 iMac 한 대뿐이라 #846 61분 대기 — 묶음 PR 에 push 가 잦은 운영 문제로 보여 메인 오케 몫
   4. 🟡 밤사이 60분 상한 timeout 4건(M2-1219-FC · FI · M0-1219-FE · M1-1219-FK) — 일감 크기 문제 · 메인 오케 몫
+
+### 후속 (Kyu "머지해줘" · 12:00 WIB 전후)
+- relay #415 squash 머지 → main `fb0e654`(Kyu 지시 · R0 APPROVE · CI 3/3 · preflight 37/37). Air 러너 v8.11.15 자기 갱신 대기 — 다음 실행에서 all.json 버전 · events/runner-selfupdate-blocked 확인
+- R0-1226-A 착지(04:51Z): #425 APPROVE · blocker 0 · 권장 순서는 #425 먼저였으나 #415 가 먼저 들어가 #425 가 버전 줄 충돌 → **M1-1226-A**(opus) 발부: #425 를 main 위로 올리고 v8.11.16. 다음 실행에서 R0 승인 유지 + CI 초록이면 자동 머지(로직 변경 없으면 재리뷰 생략 가능 여부는 그때 diff 로 판단)
