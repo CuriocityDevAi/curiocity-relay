@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-26T02:23:04.682Z",
+  "built_at": "2026-12-26T02:43:11.115Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T02:23:04.224Z"
+      "fetched_at": "2026-12-26T02:43:10.534Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T02:23:04.399Z"
+      "fetched_at": "2026-12-26T02:43:10.758Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6489,13 +6489,15 @@
             {
               "id": "pickup-cancel-no-show",
               "name": "픽업 주문 취소 · 안 찾아간 주문",
-              "summary": "손님이 픽업 2일 전 17시까지 주문 번호 · 전화번호 · 취소 코드로 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
+              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
               "files": [
                 "apps/commerce-core/src/workflows/pickup/cancel-order.ts",
                 "apps/commerce-core/src/workflows/pickup/no-show.ts",
                 "apps/commerce-core/src/workflows/pickup/cancel-code.ts",
                 "apps/commerce-core/src/workflows/pickup/cancel-attempts.ts",
                 "apps/commerce-core/src/api/store/pickup/cancel/**",
+                "apps/commerce-core/src/api/store/pickup/carts/[id]/cancel-deadline/route.ts",
+                "apps/commerce-core/src/api/store/customers/me/cancel-deadlines/route.ts",
                 "apps/commerce-core/src/api/store/pickup/carts/[id]/order/route.ts",
                 "apps/commerce-core/src/api/admin/pickup-orders/**",
                 "apps/commerce-core/src/jobs/pickup-no-show.ts",
@@ -6506,13 +6508,14 @@
             {
               "id": "care-agent-door",
               "name": "상담봇 서버만 여는 문",
-              "summary": "상담봇 서버가 열쇠를 내고 물어본 번호의 최근 주문(번호 · 상태 · 금액 · 상품 · 픽업 날)을 읽고, 대화에서 정한 상품 · 수량 · 픽업 · 번호 증거로 장바구니를 만든다(같은 주문서는 한 번만). 봇의 대화에서 나온 주문이 결제되면 아직 안 보낸 소식을 읽어 가고, 보내기 전과 뒤에 표시를 적어 한 번만 가게 한다. 손님 이름 · 번호 · 주소는 주지 않는다. 서버에 열쇠가 없으면 닫혀 있다.",
+              "summary": "상담봇 서버가 열쇠를 내고 물어본 번호의 최근 주문(번호 · 상태 · 금액 · 상품 · 픽업 날)을 읽고, 대화에서 정한 상품 · 수량 · 픽업 · 번호 증거로 장바구니를 만든다(같은 주문서는 한 번만). 새 링크를 주기 전에 앞 장바구니를 닫되, QR 이 떠 있거나 이미 결제됐으면 닫지 않는다 (M0-1219-FG). 봇의 대화에서 나온 주문이 결제되면 아직 안 보낸 소식을 읽어 가고, 보내기 전과 뒤에 표시를 적어 한 번만 가게 한다. 손님 이름 · 번호 · 주소는 주지 않는다. 서버에 열쇠가 없으면 닫혀 있다.",
               "files": [
                 "apps/commerce-core/src/api/care-agent/**",
                 "apps/commerce-core/src/lib/care-agent/**",
                 "apps/commerce-core/integration-tests/pos/m0-1222-a-care-agent-door.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m0-1219-ex-care-agent-cart.spec.ts",
-                "apps/commerce-core/integration-tests/pos/r0-1219-ha-paid-notices.spec.ts"
+                "apps/commerce-core/integration-tests/pos/r0-1219-ha-paid-notices.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1219-fg-close-cart.spec.ts"
               ],
               "status": "planned"
             },
@@ -6876,6 +6879,7 @@
                 "scripts/epic-state-check.cjs",
                 "scripts/upstream-tracking-check.sh",
                 "scripts/naming-check.sh",
+                "scripts/one-road.test.mjs",
                 "scripts/feature-map-check.mjs",
                 "scripts/dispatch/**",
                 "scripts/cj3-marker-query.sh"
@@ -7236,7 +7240,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T02:23:04.682Z"
+      "fetched_at": "2026-12-26T02:43:11.115Z"
     }
   ],
   "rollup": {
