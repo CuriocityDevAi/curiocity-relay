@@ -1,11 +1,11 @@
 {
-  "$comment": "주문 대화를 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). sim/apps/wing/boot.json 을 바탕으로: 상담봇이 가짜 손님 폰을 같이 열고, 주문 서버 · Wing · 상담봇이 링크의 열쇠 셋을 나눠 갖는다. 상품은 Wing 견본 6개에 nastar 하나를 더한다. AI 는 늘 가짜다 — 열쇠 자리를 넘기지 않는다. 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 세 서버 모두 바깥으로 나가는 연결을 막고 띄운다(no-outside.cjs · 막은 것은 logs/outside.log). source.needs = 돈 단추가 든 첫 커밋을 고른다: main 에 들어가면 main, 그 전에는 뒤의 가지.",
+  "$comment": "주문 대화를 띄우는 순서와 값 (칸 설명 = sim/core/boot/run.mjs 머리). sim/apps/wing/boot.json 을 바탕으로: 상담봇이 가짜 손님 폰을 같이 열고, 주문 서버 · Wing · 상담봇이 링크의 열쇠 셋을 나눠 갖는다. 상품은 주문 서버의 씨앗(seed-soopsok.ts)에 등록된 6개 그대로다: 사람이 보는 화면이라 시험용 상품을 더하지 않는다. AI 는 늘 가짜다 — 열쇠 자리를 넘기지 않는다. 여기 적힌 열쇠는 모두 지어낸 값이고 이 임시 DB 안에서만 쓴다. 세 서버 모두 바깥으로 나가는 연결을 막고 띄운다(no-outside.cjs · 막은 것은 logs/outside.log). source.needs = 손님이 부르는 이름을 상품 자료에서 읽는 첫 커밋을 고른다: main 에 들어가면 main, 그 전에는 뒤의 가지.",
   "need_mb": 2800,
   "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "ask": 8391, "phone": 8383, "front": { "port": 8385, "listen": false } },
   "source": {
     "repo": "~/projects/storeport",
-    "ref": ["origin/main", "origin/OKE-1226-D-bundle", "origin/M1-1219-FK"],
-    "needs": "apps/careagent-brain/src/web-chat/customer-phone-money.ts"
+    "ref": ["origin/main", "origin/OKE-1226-G-bundle", "origin/M2-1219-FR"],
+    "needs": "apps/careagent-brain/src/order/names.ts"
   },
   "secrets": ["admin_password", "ask_1", "ask_2", "ask_3", "link_1", "link_2", "link_3"],
   "vars": {
@@ -94,12 +94,6 @@
       "env": ["quiet", "commerce", "links", "wall", "fake-pay"],
       "serve": ["node", "${medusa}", "start", "-H", "127.0.0.1", "-p", "${port.commerce}"],
       "ready": { "url": "${backend}/health", "timeout_sec": 120 }
-    },
-    {
-      "$comment": "시험 문장이 부르는 상품 하나. 매장 · 하루 수량을 넣기(stores) 전에 있어야 그 수량도 같이 들어간다.",
-      "name": "nastar",
-      "env": ["stores"],
-      "run": ["node", "${wing}/e2e/chat-to-order-shop.mjs"]
     },
     { "name": "stores", "env": ["stores"], "run": ["node", "${wing}/e2e/setup-backend.mjs"], "capture": { "new_pk": "^(pk_[A-Za-z0-9]+)$" } },
     {

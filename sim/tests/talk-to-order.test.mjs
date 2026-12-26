@@ -50,3 +50,12 @@ test('포트가 상시 자리와 겹치지 않는다', () => {
   for (const p of Object.values(boot.ports)) assert.ok(!ALWAYS_ON.includes(p.port ?? p), String(p.port ?? p));
   assert.equal(adapter.backends.find((b) => b.name === adapter.primary).port_default, boot.ports.commerce);
 });
+
+test('사람이 보는 두 화면의 상품은 씨앗에 등록된 것뿐이다', () => {
+  for (const recipe of [boot, read('wing/boot.json')]) {
+    const runs = recipe.steps.filter((s) => s.run).map((s) => s.run.join(' '));
+    assert.equal(runs.filter((r) => r.includes('/seed-soopsok.ts')).length, 1);
+    // 상품을 더 넣는 시험용 스크립트를 부르지 않는다
+    assert.deepEqual(runs.filter((r) => /chat-to-order-shop|shop-menu/.test(r)), []);
+  }
+});
