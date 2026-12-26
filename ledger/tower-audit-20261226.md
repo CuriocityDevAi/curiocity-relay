@@ -112,3 +112,4 @@
   1. 🟡 Air 러너 쪽 CI 스캔이 "러너 놀고 있음(runner_idle)"을 잘못 냄(위 조합) — tower 는 맞음 · 원인 불명확이라 발부 안 함 · 다시 보이면 m1 진단 일감
   2. 🟡 `scripts/test/hub-runner-usage-limit.test.mjs` 3건이 main 에서 빨강(기대 2026-11-30 · 실제 2027-11-30 · 날짜가 지나 다음 해로 풀이) — M1-1226-A 가 찾음 · relay CI 에 안 들어 있어 영향 작음 · 큐에 넣을지 메인 오케 판단
   3. 🟡 다음 실행 확인 항목: all.json `runner` = v8.11.16+ed64695 · events/runner-selfupdate-blocked 새 파일 0 · tower v1.65 · M2-1219-DI 경보 사라짐
+- 머지 뒤 확인(09:58Z): Air 러너가 09:47:39Z 에 ed64695 를 감지하고 비우는 중(draining · 기다리는 허브 m0 M0-1219-FT · m2 M2-1219-GB · r0 R0-1219-IF) · selfupdate-blocked 0 · last_error null — 설계대로 일 끝나면 v8.11.16 으로 다시 뜬다(최대 60분)
