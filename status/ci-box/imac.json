@@ -1,19 +1,19 @@
 {
-  "ts": "2026-12-26T05:14:05Z",
+  "ts": "2026-12-26T05:19:39Z",
   "uptime": {
-    "uptime_secs": 1347741,
-    "load_1": 2.24,
-    "load_5": 2.38,
-    "load_15": 2.6
+    "uptime_secs": 1348075,
+    "load_1": 2.27,
+    "load_5": 2.16,
+    "load_15": 2.42
   },
   "memory": {
-    "free_pct": 54,
+    "free_pct": 57,
     "swap_used_mb": 1695.38,
     "swap_free_mb": 1376.62
   },
   "disk": {
-    "root_free_gb": 75,
-    "runner_work_free_gb": 75
+    "root_free_gb": 76,
+    "runner_work_free_gb": 76
   },
   "thermal": {
     "throttled": false,
@@ -25,18 +25,17 @@
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos-shard (1)",
+        "job": "docker-smoke-commerce-core",
         "repo": "CuriocityDevAi/storeport",
-        "workflow": "ci",
-        "head_ref": "OKE-1226-G-bundle",
-        "event_name": "pull_request",
-        "pr": "846",
-        "started_at": "2026-12-26T04:49:18Z"
+        "workflow": "docker-smoke",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2026-12-26T05:19:22Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 139,
+    "latency_ms": 112,
     "reachable": true
   },
   "netspeed": {
