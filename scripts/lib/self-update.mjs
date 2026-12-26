@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, resolve, sep } from 'node:path';
 
 export const SELF_UPDATE_HOME_SUBDIR = 'self-update';
 export const PENDING_FILE = 'pending.json';
@@ -64,7 +64,44 @@ export function readFromGitRef({ repoRoot, ref, path }) {
   }
 }
 
-export function detectUpdate({ repoRoot, selfScriptPath, selfBootSha, ref = 'origin/main' }) {
+// M1-1225-A: 러너 본체 + 본체가 정적으로 import 하는 상대 경로 파일(재귀)의 묶음 해시.
+//   본체 sha 만 보면 scripts/lib 만 바뀐 머지를 영영 못 받는다. 목록은 import 줄에서 매번 뽑는다(손으로 관리할 목록 없음).
+//   주석 속 import 줄이 걸려도 양쪽(시동 때 디스크 · origin)에서 같은 규칙이라 판정은 어긋나지 않는다.
+const STATIC_IMPORT_RE = /^\s*(?:import|export)\s(?:[^'"`;]*?\sfrom\s*)?['"](\.{1,2}\/[^'"]+)['"]|^\s*\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/gm;
+
+/** readFile(리포 기준 경로) → Buffer|null. 본체를 못 읽으면 null. */
+export function computeBundle({ entry, readFile }) {
+  const files = new Map();
+  const todo = [entry];
+  while (todo.length) {
+    const path = todo.pop();
+    if (files.has(path)) continue;
+    const buf = readFile(path);
+    if (!buf && path === entry) return null;
+    files.set(path, buf ? sha256(buf) : 'missing');
+    if (!buf) continue;
+    for (const m of buf.toString('utf8').matchAll(STATIC_IMPORT_RE)) {
+      todo.push(posix.join(posix.dirname(path), m[1] || m[2]));
+    }
+  }
+  const lines = [...files].map(([p, h]) => `${p} ${h}`).sort();
+  return { sha: sha256(lines.join('\n')), files };
+}
+
+export function bundleFromDisk({ repoRoot, targetName }) {
+  return computeBundle({
+    entry: `scripts/${targetName}`,
+    readFile: (p) => { try { return readFileSync(join(repoRoot, p)); } catch { return null; } },
+  });
+}
+
+export function bundleFromGitRef({ repoRoot, ref, targetName }) {
+  return computeBundle({ entry: `scripts/${targetName}`, readFile: (path) => readFromGitRef({ repoRoot, ref, path }) });
+}
+
+// selfBootBundle(시동 때 bundleFromDisk 결과)을 주면 lib 까지 비교하고 originSha 는 묶음 해시가 된다
+//   (막힌 sha 기억이 lib 만 고친 다음 머지까지 막지 않게). 안 주면 옛 방식(본체만).
+export function detectUpdate({ repoRoot, selfScriptPath, selfBootSha, selfBootBundle = null, ref = 'origin/main' }) {
   const originInstall = readFromGitRef({ repoRoot, ref, path: 'scripts/hub-runner-install.sh' });
   if (!originInstall) {
     return { changed: false, reason: 'install-sh-read-fail' };
@@ -81,19 +118,29 @@ export function detectUpdate({ repoRoot, selfScriptPath, selfBootSha, ref = 'ori
   if (!originTargetBuf) {
     return { changed: false, reason: `origin-target-missing:${originTargetName}` };
   }
-  const originSha = sha256(originTargetBuf);
+  const originBodySha = sha256(originTargetBuf);
+  const originBundle = selfBootBundle ? bundleFromGitRef({ repoRoot, ref, targetName: originTargetName }) : null;
+  const originSha = originBundle ? originBundle.sha : originBodySha;
   const currentName = basename(selfScriptPath);
   const diskPath = join(repoRoot, 'scripts', originTargetName);
   const diskSha = sha256File(diskPath);
   const renamed = currentName !== originTargetName;
-  const bytesDiffer = originSha !== selfBootSha;
-  if (!renamed && !bytesDiffer) {
+  const bytesDiffer = originBodySha !== selfBootSha;
+  const libsDiffer = !!originBundle && originBundle.sha !== selfBootBundle.sha;
+  if (!renamed && !bytesDiffer && !libsDiffer) {
     return { changed: false, reason: 'up-to-date', originTargetName, originSha, diskSha };
   }
   return {
     changed: true,
     renamed,
     bytesDiffer,
+    libsDiffer,
+    changedFiles: originBundle
+      ? [...new Set([...originBundle.files.keys(), ...selfBootBundle.files.keys()])]
+        .filter((p) => originBundle.files.get(p) !== selfBootBundle.files.get(p)).sort()
+      : [],
+    // 디스크가 아직 origin 과 다르면 다시 떠도 옛 코드다 → 호출자가 safePull 을 기다린다.
+    diskReady: !originBundle || bundleFromDisk({ repoRoot, targetName: originTargetName })?.sha === originBundle.sha,
     originTargetName,
     originSha,
     diskSha,

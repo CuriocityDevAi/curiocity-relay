@@ -139,7 +139,8 @@ function writeClaimPushAlert(errMsg) {
     mkdirSync(RUNNER_HOME, { recursive: true });
     writeFileSync(
       join(RUNNER_HOME, 'claim-push-failed.json'),
-      JSON.stringify({ id, hub, state, at: new Date().toISOString(), err: errMsg }, null, 2) + '\n',
+      // claim_at = 못 올린 claim 의 시각 — 러너가 origin 의 claim 과 비교해 경보를 푼다 (M1-1225-A).
+      JSON.stringify({ id, hub, state, at: new Date().toISOString(), claim_at: at, err: errMsg }, null, 2) + '\n',
       'utf8',
     );
     console.error(`[claim] 경보: ~/.hub-runner/claim-push-failed.json 기록`);
