@@ -1,13 +1,13 @@
 {
-  "ts": "2026-12-26T13:21:52Z",
+  "ts": "2026-12-26T13:28:14Z",
   "uptime": {
-    "uptime_secs": 1377008,
-    "load_1": 3.27,
-    "load_5": 6.76,
-    "load_15": 5.1
+    "uptime_secs": 1377390,
+    "load_1": 1.7,
+    "load_5": 3.58,
+    "load_15": 4.18
   },
   "memory": {
-    "free_pct": 55,
+    "free_pct": 49,
     "swap_used_mb": 1695.38,
     "swap_free_mb": 1376.62
   },
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 0,
+    "worker_count": 1,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -35,14 +35,14 @@
     ]
   },
   "github": {
-    "latency_ms": 131,
+    "latency_ms": 121,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 81.9,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
