@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-26T08:38:29.290Z",
+  "built_at": "2026-12-26T08:58:46.395Z",
   "prompts": [],
   "reports": [
     {
@@ -4586,7 +4586,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T08:38:28.928Z"
+      "fetched_at": "2026-12-26T08:58:45.901Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5818,7 +5818,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T08:38:29.073Z"
+      "fetched_at": "2026-12-26T08:58:46.109Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6475,7 +6475,7 @@
             {
               "id": "pickup-slot",
               "name": "픽업 시간대",
-              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이거나 레터링(케이크에 넣을 글)이 있으면 서버가 QR 을 만들지 않고, 이미 만든 QR 은 레터링을 적을 때 지운다 (M3-1219-AK). 매장이 내용을 확인하면 그 내용 그대로일 때만 QR 을 만들고, 매니저가 상품 줄의 값을 정할 수 있다 (R0-1219-HC). 손님 화면은 매장의 답을 상태만 읽는다 (M2-1219-FL).",
+              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이거나 레터링(케이크에 넣을 글)이 있으면 서버가 QR 을 만들지 않고, 이미 만든 QR 은 레터링을 적을 때 지운다 (M3-1219-AK). 매장이 내용을 확인하면 그 내용 그대로일 때만 QR 을 만들고, 매니저가 상품 줄의 값을 정할 수 있다 (R0-1219-HC). 붙인 사진도 확인한 내용이라, 사진을 더하거나 빼거나 바꾸면 안 낸 QR 을 지우고 다시 확인을 기다린다 (M2-1219-FX). 손님 화면은 매장의 답을 상태만 읽는다 (M2-1219-FL).",
               "files": [
                 "apps/commerce-core/src/modules/pickup_slot/**",
                 "apps/commerce-core/src/api/store/pickup/**",
@@ -6522,14 +6522,17 @@
             {
               "id": "cart-photos",
               "name": "케이크 사진 붙이기",
-              "summary": "손님이 상담봇이나 결제 화면에서 보낸 사진을 다시 그려 위치 정보를 지우고 잠가서 장바구니의 상품 줄에 붙인다. 올린 브라우저와 관리자 로그인만 볼 수 있다. 주문이 안 된 장바구니의 사진에는 지워도 되는 날이 적힌다(지우는 일은 아직 없다).",
+              "summary": "손님이 상담봇이나 결제 화면에서 보낸 사진을 다시 그려 위치 정보를 지우고 잠가서 장바구니의 상품 줄에 붙인다. 올린 브라우저와 관리자 로그인만 볼 수 있다. 매장은 값을 정하기 전에 관리 화면의 Store check 나 직원 카드의 링크(3시간 뒤 닫힘 · 사진만)로 본다 (M2-1219-FY). 주문이 안 된 장바구니의 사진에는 지워도 되는 날이 적힌다(지우는 일은 아직 없다).",
               "files": [
                 "apps/commerce-core/src/lib/cart-photos/**",
                 "apps/commerce-core/src/modules/cart_image/**",
                 "apps/commerce-core/src/api/store/photos/**",
                 "apps/commerce-core/src/api/admin/photos/**",
+                "apps/commerce-core/src/api/photos/**",
+                "apps/commerce-core/src/admin/routes/store-check/**",
                 "apps/commerce-core/src/admin/widgets/order-photos.tsx",
-                "apps/commerce-core/integration-tests/pos/m2-1219-fi-cart-photos.spec.ts"
+                "apps/commerce-core/integration-tests/pos/m2-1219-fi-cart-photos.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m2-1219-fy-staff-photos.spec.ts"
               ],
               "status": "planned"
             },
@@ -7240,7 +7243,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-26T08:38:29.290Z"
+      "fetched_at": "2026-12-26T08:58:46.395Z"
     }
   ],
   "rollup": {
