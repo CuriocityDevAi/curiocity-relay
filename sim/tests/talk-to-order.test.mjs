@@ -1,9 +1,11 @@
 // M1-1219-FK: ds chat on|off = 주문 대화 구성. 실행: node --test sim/tests/talk-to-order.test.mjs (서버를 띄우지 않는다)
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stepEnv } from '../core/boot/run.mjs';
 import { loadAdapter } from '../core/replay/adapter-manifest.mjs';
 import { ALWAYS_ON } from '../core/replay/ports.mjs';
 import { appReply, parseCommand } from '../../scripts/ds-core.mjs';
@@ -49,4 +51,20 @@ test('돈 단추의 열쇠는 이 구성에만 있고, 결제사와 AI 는 가�
 test('포트가 상시 자리와 겹치지 않는다', () => {
   for (const p of Object.values(boot.ports)) assert.ok(!ALWAYS_ON.includes(p.port ?? p), String(p.port ?? p));
   assert.equal(adapter.backends.find((b) => b.name === adapter.primary).port_default, boot.ports.commerce);
+});
+
+test('사람이 보는 두 화면만 가게 메뉴로 바꾸고, 걷기가 쓰는 견본은 그대로 둔다', () => {
+  const at = (r, name) => r.steps.findIndex((s) => s.name === name);
+  assert.ok(at(boot, 'menu') > at(boot, 'stores'));
+  assert.equal(at(boot, 'nastar'), -1);
+  assert.equal(boot.source.needs, 'apps/wing/e2e/shop-menu.mjs');
+  const wing = read('wing/boot.json'), menu = wing.steps[at(wing, 'menu')];
+  // 이름을 확인하는 단계가 견본을 찾으므로 그 뒤에 바꾼다
+  assert.ok(at(wing, 'menu') > at(wing, 'names'));
+  assert.ok(!('SHOP_MENU' in stepEnv(wing, menu)));
+  assert.equal(stepEnv(wing, menu, true).SHOP_MENU, 'on');
+  // 켜지 않았거나 스크립트가 없는 커밋이면 견본으로 뜬다
+  const run = (env) => execFileSync(menu.run[0], [...menu.run.slice(1, -1), '/no/such/file.mjs'], { env, encoding: 'utf8' });
+  assert.match(run({ PATH: process.env.PATH }), /견본\(사람이/);
+  assert.match(run({ PATH: process.env.PATH, SHOP_MENU: 'on' }), /견본\(이 커밋/);
 });

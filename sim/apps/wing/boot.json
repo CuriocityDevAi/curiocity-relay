@@ -29,6 +29,7 @@
     },
     "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs" },
     "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
+    "menu": { "SHOP_MENU": "on" },
     "ask-key": { "ASK_KEY": "${ask_secret}" },
     "ask": {
       "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "0", "CAREAGENT_WEB_CHAT_PORT": "${port.ask}", "CAREAGENT_STAFF_PHONE_PORT": "${port.staff}",
@@ -86,6 +87,11 @@
         { "url": "${backend}/store/products?limit=100&fields=handle,title", "headers": { "x-publishable-api-key": "${pk}", "x-medusa-locale": "id-ID" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_id" } } },
         { "url": "${backend}/store/products?limit=100&fields=handle,title", "headers": { "x-publishable-api-key": "${pk}", "x-medusa-locale": "en-US" }, "expect": { "file": "seed/names.json", "at": "products", "on": "handle", "same": { "title": "name_en" } } }
       ]
+    },
+    {
+      "$comment": "사람이 켤 때만(by_hand) 견본을 가게 메뉴로 바꾼다. 걷기 · CI 는 견본 그대로다(e2e/walks.json 이 그 이름으로 누른다). 메뉴의 이름은 storeport 에만 있다. 스크립트가 없는 옛 커밋이면 까닭을 말하고 견본으로 뜬다.",
+      "name": "menu", "env": ["stores"], "by_hand": ["menu"],
+      "run": ["sh", "-c", "[ \"$SHOP_MENU\" = on ] || { echo '상품: 견본(사람이 켠 것이 아님)'; exit 0; }; [ -f \"$1\" ] || { echo '상품: 견본(이 커밋에는 메뉴 스크립트가 없음)'; exit 0; }; exec node \"$1\"", "sh", "${wing}/e2e/shop-menu.mjs"]
     },
     { "name": "wing-build", "once": true, "cwd": "${wing}", "env": ["quiet", "wing"], "run": ["node", "node_modules/next/dist/bin/next", "build"] },
     {
