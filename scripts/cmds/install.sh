@@ -1,16 +1,29 @@
 #!/bin/bash
 # scripts/cmds/install.sh — 단축 명령 설치 (M2-1213-AC · Kyu 가 기기마다 1번 · 다시 돌려도 됨)
-#   curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh
+#   설치 한 줄 = docs/cmds.md (로그인된 gh 로 받는다 · relay 가 비공개여도 됨 · M0-1219-GP)
 #   자리 = mbp | air | imac.  sudo 안 씀 · 러너 · 봇 · 서버 안 건드림.
-#   바뀔 줄만 먼저 보기(아무것도 안 바꿈): … | bash -s mbp --preview
+#   바뀔 줄만 먼저 보기(아무것도 안 바꿈): 자리 뒤에 --preview
 # 하는 일: ~/.curiocity-cmds 에 파일을 받고, ~/.zshrc 에서 옛 이름 줄만 주석 처리한 뒤 표시 줄 사이에 PATH 한 줄을 넣는다.
-# 시험용: CMDS_BASE (file://… 가능) · HOME
+# 시험용: CMDS_BASE (file://… · 있으면 gh 대신 여기서 받음) · HOME
 set -euo pipefail
 PLACE="${1:-}"
-case "$PLACE" in mbp|air|imac) ;; *) echo "어느 기기인지 적어 주세요: … | bash -s mbp   (또는 air · imac)"; exit 2 ;; esac
+case "$PLACE" in mbp|air|imac) ;; *) echo "어느 기기인지 적어 주세요: mbp · air · imac 중 하나 (설치 한 줄 = docs/cmds.md)"; exit 2 ;; esac
 PREVIEW=""
 case "${2:-}" in "") ;; --preview) PREVIEW=1 ;; *) echo "모르는 옵션: $2 — 바꾼 것 없음 (쓸 수 있는 것: --preview)"; exit 2 ;; esac
-BASE="${CMDS_BASE:-https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts}"
+BASE="${CMDS_BASE:-}"
+if [[ -z "$BASE" ]]; then
+  command -v gh >/dev/null 2>&1 || { echo "✗ gh 가 없습니다. 먼저 칠 것: brew install gh && gh auth login — 바꾼 것 없음"; exit 1; }
+  gh auth token --hostname github.com >/dev/null 2>&1 || { echo "✗ GitHub 로그인이 안 됐습니다. 먼저 칠 것: gh auth login — 바꾼 것 없음"; exit 1; }
+fi
+fetch() { # $1 = scripts/ 아래 경로 · $2 = 둘 곳. gh 는 실패해도 오류 글을 내보내므로 종료 코드로만 판단한다
+  if [[ -n "$BASE" ]]; then curl -fsSL --retry 2 -m 30 "$BASE/$1" -o "$2"; return; fi
+  local n
+  for n in 1 2 3; do
+    gh api --hostname github.com -H 'Accept: application/vnd.github.raw' "repos/CuriocityDevAi/curiocity-relay/contents/scripts/$1?ref=main" > "$2" && return 0
+    [[ $n == 3 ]] || sleep 1
+  done
+  return 1
+}
 D="${HOME:?}/.curiocity-cmds"; RC="$HOME/.zshrc"
 FILES="cmds/cmds.sh cmds/commands.txt air-status.sh hubview.sh hubview-live.sh hubs-peek.sh"
 OLD="airstat air-sleep air-awake mbp-sleep mbp-awake hubs hubview hv hubview-live"   # 새 이름이 정해진 것만
@@ -19,7 +32,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/cmds.XXXXXX"); trap 'rm -rf "${TMP:?}"' EXIT
 
 # 1) 받기 → 목록과 함수가 맞는지 확인 → 그다음에만 바꿔 넣기
 mkdir -p "$TMP/new/scripts/cmds" "$TMP/new/bin"
-for f in $FILES; do curl -fsSL --retry 2 -m 30 "$BASE/$f" -o "$TMP/new/scripts/$f" || { echo "✗ 파일을 못 받았습니다: $f — 바꾼 것 없음"; exit 1; }; done
+for f in $FILES; do fetch "$f" "$TMP/new/scripts/$f" || { echo "✗ 파일을 못 받았습니다: $f — 바꾼 것 없음"; exit 1; }; done
 for f in $FILES; do case "$f" in *.sh) bash -n "$TMP/new/scripts/$f" ;; esac; done
 CM="$TMP/new/scripts/cmds/cmds.sh"
 bash "$CM" --check >/dev/null || { echo "✗ 받은 파일이 서로 안 맞습니다 — 5분 뒤 다시. 바꾼 것 없음"; exit 1; }
