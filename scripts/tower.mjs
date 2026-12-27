@@ -94,7 +94,7 @@ import {
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.65';
+const CI_WATCH_VERSION = '1.66';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -157,7 +157,9 @@ export const MAIN_CI_WORKFLOWS = {
     branch: 'main',
     paths: ['.github/workflows/sim-charter.yml'],
     names: ['sim-charter-check'],
-    paths_ignore: ['**/*.md'],
+    // M1-1219-HA: 이 경로가 바뀐 push 에서만 돈다. sim-charter.yml 의 push.paths 와 같아야 한다.
+    paths_only: ['sim/**', 'scripts/**', 'examples/**', '.github/**', 'specs/sim/**',
+      'docs/plans/sim-contract-v3/**', 'package.json', 'package-lock.json'],
   },
 };
 
@@ -537,19 +539,32 @@ export async function fetchMainCiStatusForRepo(fullRepo, { api = ghApi } = {}) {
   // M0-1127-H 권고-1: run 없음 + paths_ignore 있을 때 "docs-only 커밋 여부" 확인.
   // 커밋의 변경 파일 전부가 paths_ignore 에 해당하면 commitIsPathsIgnored=true →
   // computeMainCiAlerts 가 no_run 경보를 억제한다 ("실행 없음" 거짓 경보 억제).
+  // M1-1219-HA: paths_only 는 반대 — 하나도 해당하지 않으면 안 도는 것이 정상.
   let commitIsPathsIgnored = false;
-  if (!chosen && !lookupFailed && Array.isArray(cfg.paths_ignore) && cfg.paths_ignore.length > 0) {
+  const only = cfg.paths_only || [];
+  if (!chosen && !lookupFailed && ((cfg.paths_ignore || []).length > 0 || only.length > 0)) {
     const commitData = await api(`repos/${fullRepo}/commits/${commit}`).catch(() => null);
     if (!commitData) lookupFailed = true; // docs 만 바뀐 커밋인지 알 수 없음
     const files = Array.isArray(commitData?.files)
       ? commitData.files.map(f => String(f.filename || ''))
       : null;
     if (files && files.length > 0) {
-      commitIsPathsIgnored = isCommitFullyPathsIgnored(files, cfg.paths_ignore);
+      commitIsPathsIgnored = isCommitFullyPathsIgnored(files, cfg.paths_ignore)
+        || (only.length > 0 && !files.some(f => isCommitFullyPathsIgnored([f], only)));
     }
   }
 
-  let latestRun = chosen ? normalizeRun(chosen) : null;
+  // 기록 커밋이 뒤에 쌓여도 마지막 코드 커밋의 빨강이 가려지지 않게, 그 실행을 대신 본다.
+  let lastCodeRun = null;
+  if (commitIsPathsIgnored && only.length > 0) {
+    const file = cfg.paths[0].split('/').pop();
+    const d = await api(`repos/${fullRepo}/actions/workflows/${file}/runs?branch=${encodeURIComponent(branchName)}&event=push&per_page=1`).catch(() => null);
+    lastCodeRun = d?.workflow_runs?.[0] || null;
+    if (!d) { lookupFailed = true; commitIsPathsIgnored = false; } // 빨강인지 모르는데 조용히 넘기지 않는다
+  }
+
+  const shown = chosen || lastCodeRun;
+  let latestRun = shown ? normalizeRun(shown) : null;
 
   // M0-1202-E REQ2: 실패 run 이면 jobs API 로 "env 실패(체크아웃 취소·러너 오프라인)" vs "code 실패" 구분.
   if (latestRun && _isFailingConclusion(latestRun.conclusion)) {
@@ -563,7 +578,7 @@ export async function fetchMainCiStatusForRepo(fullRepo, { api = ghApi } = {}) {
   }
 
   return {
-    commit,
+    commit: lastCodeRun?.head_sha || commit,
     commitAtMs,
     latestRun,
     commitIsPathsIgnored,

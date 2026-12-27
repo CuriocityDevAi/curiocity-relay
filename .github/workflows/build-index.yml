@@ -13,21 +13,18 @@ on:
   push:
     branches: [main]
     paths:
+      # M1-1219-HA · 리포트 · 상태 기록은 아래 한 시간 예약이 모아 담는다.
+      # 포털에서 고치거나 바로 보는 것만 push 때 만든다(한 달 몇 번뿐).
       - 'prompts/**'
-      - 'k0/**'
-      - 'k1/**'
-      - 'k2/**'
-      - 'n0/**'
-      - 't0/**'
-      - 'm0/**'
       - 'checks/**'
-      - 'events/**'
-      - 'ledger/**'
+      - 'ledger/requirements.yaml'
       - 'scripts/build-index.mjs'
       - '.github/workflows/build-index.yml'
   schedule:
     # K1-0916-B/C · A5 · 월요일 09:00 WIB (UTC+7) = 02:00 UTC · 밀림 푸시
     - cron: '0 2 * * 1'
+    # M1-1219-HA · 한 시간에 한 번 (정각은 GitHub 예약이 밀려 17분)
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       backlog_notify:
@@ -71,7 +68,15 @@ jobs:
             git config user.email "curiocity.dev.ai+relay-index@gmail.com"
             git add index.json
             git commit -m "chore(index): auto-rebuild (K1-0914-A schema v2)"
-            git push
+            # M1-1219-HA · 만드는 사이 main 이 앞서가면 push 가 거절된다 → 새 main 위에 얹어 다시.
+            for i in 1 2 3 4 5; do
+              git push origin HEAD:main && exit 0
+              echo "push 거절 · 다시 해 보기 $i/5"
+              sleep "$i"
+              git pull --rebase origin main
+            done
+            echo "::error::index.json push 5번 모두 거절"
+            exit 1
           else
             echo "index.json unchanged · skip commit"
           fi
@@ -97,7 +102,7 @@ jobs:
 
       # K1-0916-B/C · A5 · 월요일 09:00 WIB 밀림 푸시 (cron 또는 수동 dispatch)
       - name: Backlog push (월요일 09:00 WIB · schedule 또는 강제 dispatch)
-        if: env.PORTAL_PUSH_WEBHOOK != '' && (github.event_name == 'schedule' || inputs.backlog_notify == true)
+        if: env.PORTAL_PUSH_WEBHOOK != '' && (github.event.schedule == '0 2 * * 1' || inputs.backlog_notify == true)
         env:
           PORTAL_PUSH_WEBHOOK: ${{ secrets.PORTAL_PUSH_WEBHOOK }}
           PORTAL_PUSH_TOKEN: ${{ secrets.PORTAL_PUSH_TOKEN }}

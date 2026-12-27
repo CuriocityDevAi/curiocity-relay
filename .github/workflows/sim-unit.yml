@@ -1,4 +1,4 @@
-# M0-1214-D · 설계심(sim/) 단위 시험 전체를 PR 과 main push 마다 돌린다.
+# M0-1214-D · 설계심(sim/) 단위 시험 전체를 PR 마다, main 은 코드가 바뀐 push 마다 돌린다.
 # 대상: sim/**/*.test.mjs (node_modules 제외 · sim/package.json 의 test:unit).
 # 제외: 브라우저가 필요한 *.spec.* · 대부분 npm 설치(vitest)가 필요한 *.test.js.
 
@@ -9,6 +9,17 @@ on:
   pull_request:
   push:
     branches: [main]
+    # 검사가 읽는 파일만. 일감 · 상태 · 원장 기록 커밋에서는 돌지 않는다(M1-1219-HA). PR 은 그대로 매번 돈다.
+    # 두 워크플로와 tower.mjs MAIN_CI_WORKFLOWS 의 목록은 같아야 한다(scripts/__tests__/ci-main-paths.test.mjs).
+    paths:
+      - 'sim/**'
+      - 'scripts/**'
+      - 'examples/**'
+      - '.github/**'
+      - 'specs/sim/**'
+      - 'docs/plans/sim-contract-v3/**'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:

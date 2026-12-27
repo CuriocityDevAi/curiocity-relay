@@ -422,6 +422,26 @@ test('W123-lookup-docs-only: docs 만 바뀐 커밋 → 조용함', async () => 
   assert.deepEqual(alerts, []);
 });
 
+// M1-1219-HA — relay 는 코드가 바뀐 push 에서만 검사가 돈다.
+const RELAY = 'CuriocityDevAi/curiocity-relay';
+test('W123-relay-record-commit: 기록 커밋 · 마지막 코드 커밋 초록 → 조용함', async () => {
+  const { alerts } = await alertsFor(RELAY, { runs: [mkRun('sim-charter.yml', 'success', { sha: 'codecommit' })], files: ['status/claims/a.json'] });
+  assert.deepEqual(alerts, []);
+});
+test('W123-relay-red-not-hidden: 기록 커밋이 뒤에 쌓여도 마지막 코드 커밋의 빨강이 그 커밋 번호로 보인다', async () => {
+  const { alerts } = await alertsFor(RELAY, { runs: [mkRun('sim-charter.yml', 'failure', { sha: 'codecommit' })], files: ['queue/m1/a.md'] });
+  assert.deepEqual(alerts.map(a => a.type), ['main_ci_failure']);
+  assert.match(alerts[0].msg, /codecom/);
+});
+test('W123-relay-code-no-run: 코드 커밋인데 실행 없음 → 미실행 경보 그대로', async () => {
+  const { alerts } = await alertsFor(RELAY, { runs: [mkRun('sim-charter.yml', 'success', { sha: 'old' })], files: ['status/a.json', 'sim/core/a.mjs'] });
+  assert.deepEqual(alerts.map(a => a.type), ['main_ci_no_run']);
+});
+test('W123-relay-lookup-failed: 마지막 코드 실행을 못 읽으면 조용히 넘기지 않는다', async () => {
+  const { alerts } = await alertsFor(RELAY, { files: ['status/a.json'], fail: e => e.includes('/workflows/') });
+  assert.deepEqual(alerts.map(a => a.type), ['main_ci_unknown']);
+});
+
 for (const [what, part, runs] of [
   ['실행 목록', '/actions/runs?', [mkRun('ci.yml', 'success')]],
   ['100건 넘을 때의 둘째 목록', 'event=push', [...scheduled(150), mkRun('ci.yml', 'success')]],
