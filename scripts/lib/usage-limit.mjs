@@ -28,9 +28,9 @@ function tzOffsetMs(timeZone, refDate) {
 
 /**
  * "Nov 30 at 9am" + "(Asia/Jakarta)" → "2026-11-30T02:00:00.000Z"
- * 과거면 연도 +1 · 파싱 불가면 null.
+ * 과거면 연도 +1 · 파싱 불가면 null. now(ms) 는 시험에서 시계를 고정할 때만 넘긴다.
  */
-export function parseResetsAt(resetsText, tzString = '') {
+export function parseResetsAt(resetsText, tzString = '', now = Date.now()) {
   const dm = /(\w{3,9})\s+(\d{1,2})\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(resetsText);
   if (!dm) return null;
 
@@ -49,7 +49,6 @@ export function parseResetsAt(resetsText, tzString = '') {
   const tzMatch = /\(([A-Za-z]+\/[A-Za-z_\/]+)\)/.exec(tzString);
   const timezone = tzMatch ? tzMatch[1] : 'UTC';
 
-  const now = Date.now();
   const baseYear = new Date(now).getUTCFullYear();
 
   for (let delta = 0; delta <= 1; delta++) {
@@ -65,9 +64,10 @@ export function parseResetsAt(resetsText, tzString = '') {
  * pane 화면 텍스트에서 사용량 한도 화면을 감지.
  * 감지 조건: "You've hit your limit" 필수 + "/rate-limit-options" AND.
  * @param {string} screen
+ * @param {number} [now] 기준 시각(ms)
  * @returns {{ resetsText: string, resetsAt: string | null } | null}
  */
-export function detectUsageLimitInScreen(screen) {
+export function detectUsageLimitInScreen(screen, now = Date.now()) {
   if (!screen) return null;
   if (!HIT_LIMIT_RE.test(screen)) return null;
   if (!RATE_LIMIT_OPTIONS_RE.test(screen)) return null;
@@ -75,7 +75,7 @@ export function detectUsageLimitInScreen(screen) {
   const m = USAGE_LIMIT_RESETS_RE.exec(screen);
   const resetsText = m ? m[1].replace(/\s+/g, ' ').trim() : '(unknown)';
   const tzString = m?.[2] ?? '';
-  const resetsAt = m ? parseResetsAt(resetsText, tzString) : null;
+  const resetsAt = m ? parseResetsAt(resetsText, tzString, now) : null;
 
   return { resetsText, resetsAt };
 }
