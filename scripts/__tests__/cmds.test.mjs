@@ -17,6 +17,8 @@ for (const k of ['HUB_RUNNER_HUB', 'SIM_UP_HUB']) delete process.env[k]; // 허�
 const sh = (args, env = {}) => spawnSync('bash', args, { env: { ...process.env, ...env }, encoding: 'utf8', input: '' });
 const rows = fs.readFileSync(LIST, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'))
   .map((l) => { const [name, places, desc] = l.split('|').map((x) => x.trim()); return { name, places: places.split(/\s+/), desc }; });
+/** 터미널 명령의 글 — on 은 줄마다 시각이 붙어야 하고(R0-1219-JP) 나머지는 그대로 */
+const said = (r, a) => { if (a !== 'on') return r.stdout; assert.match(r.stdout, /^(\d\d:\d\d:\d\d [^\n]*\n)+$/); return r.stdout.replace(/^\d\d:\d\d:\d\d /gm, ''); };
 const PLACES = ['mbp', 'air', 'imac', 'telegram'];
 const shownIn = (out, r) => out.split('\n').some((l) => l.trim().startsWith(r.name) && l.includes(r.desc));
 
@@ -83,7 +85,7 @@ test('ds watch: 가짜 ds.sh 에 인자를 그대로 넘긴다 · 종료 코드�
   fs.writeFileSync(path.join(d, 'ds.sh'), `echo "$*" >> "${log}"\necho "가짜: $*"\n[ "$2" = status ] && exit 3\nexit 0\n`);
   for (const a of ['off', 'on', 'status']) {
     const r = sh([CMDS, 'ds', 'watch', a], { HOME: home, CMDS_PLACE: 'air' });
-    assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(r.stdout, `가짜: watch ${a}\n`, a);
+    assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(said(r, a), `가짜: watch ${a}\n`, a);
   }
   assert.equal(fs.readFileSync(log, 'utf8'), 'watch off\nwatch on\nwatch status\n');
   assert.match(sh([CMDS, 'DS', 'Watch', 'Status'], { HOME: home, CMDS_PLACE: 'air' }).stdout, /가짜: watch status/);
@@ -93,7 +95,7 @@ test('ds watch: ds.sh 가 없으면 설치 안내 한 줄 · 종료 1 · 다른 
   for (const a of ['off', 'on', 'status']) {
     const r = sh([CMDS, 'ds', 'watch', a], { HOME: home, CMDS_PLACE: 'air' });
     assert.equal(r.status, 1, a);
-    assert.equal(r.stdout, '감시 장치가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/sim-channel-watch-install.sh --load\n');
+    assert.equal(said(r, a), '감시 장치가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/sim-channel-watch-install.sh --load\n');
   }
   const m = sh([CMDS, 'ds', 'watch', 'off'], { HOME: home, CMDS_PLACE: 'mbp' });
   assert.equal(m.status, 2); assert.match(m.stdout, /맥북프로에서는 안 먹는/);
@@ -110,7 +112,7 @@ test('ds sync: Air 에서 가짜 ds.sh 에 sync <인자>를 그대로 넘긴다 
   const home = tmp(), log = path.join(home, 'args.log'); fakeDs(home, log);
   for (const a of ['off', 'on', 'status']) {
     const r = sh([CMDS, 'ds', 'sync', a], { HOME: home, CMDS_PLACE: 'air' });
-    assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(r.stdout, `가짜: sync ${a}\n`, a);
+    assert.equal(r.status, a === 'status' ? 3 : 0, a); assert.equal(said(r, a), `가짜: sync ${a}\n`, a);
   }
   assert.equal(fs.readFileSync(log, 'utf8'), 'sync off\nsync on\nsync status\n');
   assert.match(sh([CMDS, 'DS', 'Sync', 'OFF'], { HOME: home, CMDS_PLACE: 'air' }).stdout, /가짜: sync off/);
@@ -131,7 +133,7 @@ test('ds sync: ds.sh 가 없으면 설치 안내 한 줄 · 종료 1 · 맥북�
   for (const a of ['off', 'on', 'status']) {
     const r = sh([CMDS, 'ds', 'sync', a], { HOME: home, CMDS_PLACE: 'air' });
     assert.equal(r.status, 1, a);
-    assert.equal(r.stdout, '원장 자동 동기화가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/ledger-sync-install.sh --load\n');
+    assert.equal(said(r, a), '원장 자동 동기화가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/ledger-sync-install.sh --load\n');
   }
   const m = sh([CMDS, 'ds', 'sync', 'off'], { HOME: home, CMDS_PLACE: 'mbp' });
   assert.equal(m.status, 2); assert.match(m.stdout, /맥북프로에서는 안 먹는/);
