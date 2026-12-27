@@ -53,8 +53,8 @@ iMac 러너는 CI 러너 재시작 감시(gh-watchdog)와 CI 기록을 하지 �
 
 | 할 일 | 칠 한 줄 (iMac 터미널) | 정상일 때 |
 | --- | --- | --- |
-| 준비 | `curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/imac-hub-install.sh -o ~/imac-hub-install.sh && bash ~/imac-hub-install.sh` | `빠진 것 0개` · `전부 준비됨 (러너는 꺼져 있음)` |
-| (목록에 나오면) GitHub 로그인 | `gh auth login --hostname github.com --git-protocol https --web` | `Logged in as …` |
+| (처음 한 번) GitHub 로그인 · `gh` 가 없으면 먼저 `brew install gh` | `gh auth login --hostname github.com --git-protocol https --web` | `Logged in as …` |
+| 준비 | `if S=$(gh api -H 'Accept: application/vnd.github.raw' repos/CuriocityDevAi/curiocity-relay/contents/scripts/imac-hub-install.sh); then printf '%s\n' "$S" > ~/imac-hub-install.sh; bash ~/imac-hub-install.sh; else echo '✗ 못 받았습니다. 먼저 칠 것: brew install gh && gh auth login'; fi` | `빠진 것 0개` · `전부 준비됨 (러너는 꺼져 있음)` |
 | (ssh 로 들어가 로그인이 안 보이면) 열쇠고리 열기 | `security unlock-keychain ~/Library/Keychains/login.keychain-db` | 비밀번호를 묻고 아무 말 없이 끝남 |
 | 시험 리뷰 1건 | `bash ~/imac-hub-install.sh --trial` | 러너 로그에 `won=true` → `R0-… → done` 뒤 종료 |
 | 켜기 | `bash ~/imac-hub-install.sh --load` | `켜짐 · R0 = iMac` |
