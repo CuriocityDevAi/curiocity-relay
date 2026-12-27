@@ -1,0 +1,1 @@
+{"id":"M1-1227-A","hub":"m1","model":"claude-opus-5-6","started":"2026-12-27T04:45:49.332Z","done":"2026-12-27T05:09:30.148Z","outcome":"done","input":44,"output":16245,"cache_read":1700219,"cache_write":89315,"cost_usd_est":1.37964,"prompt_type":"코딩","turns":52,"tool_calls":28,"device":"air"}
