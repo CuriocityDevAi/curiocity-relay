@@ -7,10 +7,11 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { UNKNOWN } from '../run.mjs';
 import { portsOf } from './free-port.mjs';
-import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, startable } from '../../../../scripts/sim-up.mjs';
+import { byHand, doorClosed, doorOf, fullName, laneUrl, lastUseIn, runningNow, startable, watchUse } from '../../../../scripts/sim-up.mjs';
 
 const freePort = portsOf(0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'), UP = path.join(ROOT, 'scripts/sim-up.mjs');
@@ -119,6 +120,57 @@ test('안 쓰면 저절로 꺼지고 까닭이 상태에 남는다', { timeout: 
   assert.ok(await until(() => !fs.existsSync(path.join(h.env.SIM_UP_HOME, 'current.json'))));
   assert.ok(await gone(h.port));
   assert.match((await h.run('app-a', 'status')).out, /안 써서 저절로 꺼짐/);
+});
+
+/** 앱 서버를 바로 부르는 바깥 프로그램 흉내: 실행 기록을 적고, 명령줄이 제 이름(id)으로 끝난다. */
+function outsider(file, more = {}) {
+  const id = randomBytes(8).toString('hex'), p = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', '돌보기', id], { stdio: 'ignore' });
+  const write = (change = {}) => fs.writeFileSync(file, JSON.stringify({ id, pid: p.pid, until: Date.now() + 3600e3, ...more, ...change }));
+  write();
+  return { id, pid: p.pid, write, kill: () => new Promise((r) => { if (p.exitCode !== null || p.signalCode) return r(); p.on('exit', r); p.kill('SIGKILL'); }) };
+}
+
+test('바깥 프로그램이 도는 동안은 쓰는 중 · 죽으면 그때부터 한 시간 (가짜 시계 · M2-1219-GL)', { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'use-')), file = path.join(dir, 'run.json'), t0 = 2e9;
+  let now = t0;
+  const use = watchUse(dir, [file], () => now), log = path.join(dir, 'observer/http-proxy.jsonl');
+  fs.mkdirSync(path.dirname(log)); // 관찰 기록에는 저절로 되풀이되는 요청만 흐른다
+  const step = () => { now += 60; fs.appendFileSync(log, `${JSON.stringify({ at: new Date(now * 1000).toISOString(), method: 'GET', path: '/poll' })}\n`); return use(); };
+  assert.equal(step(), t0 + 60, '처음 한 번은 화면을 연 것');
+  for (let i = 0; i < 5; i++) assert.equal(step(), t0 + 60, '되풀이되는 요청은 안 센다');
+  const p = outsider(file, { until: (t0 + 3 * 3600) * 1000 });
+  try {
+    for (let i = 0; i < 90; i++) assert.equal(step(), now, '한 시간 반 내내 쓰는 중');
+    const seen = now;
+    await p.kill(); // 실행 기록은 그대로 남는다
+    assert.ok(fs.existsSync(file));
+    for (let i = 0; i < 60; i++) assert.equal(step(), seen, '죽은 뒤로는 안 센다');
+    assert.equal(now - use(), 3600);
+  } finally { await p.kill(); }
+});
+
+test('바깥 프로그램의 실행 기록: 끝날 때가 지났거나 · 번호를 남이 쓰거나 · 깨졌거나 · 없으면 도는 것이 아니다', { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'run-')), file = path.join(dir, 'run.json');
+  assert.equal(runningNow(file), false, '없음');
+  const p = outsider(file);
+  try {
+    assert.equal(runningNow(file), true);
+    for (const change of [{ until: Date.now() - 2000 }, { until: undefined }, { pid: process.pid }, { pid: undefined }, { pid: '1 2' }, { id: '' }, { id: undefined }, { id: 'f'.repeat(16) }]) { p.write(change); assert.equal(runningNow(file), false, JSON.stringify(change)); }
+    fs.writeFileSync(file, '{"pid":'); assert.equal(runningNow(file), false, '깨짐');
+  } finally { await p.kill(); }
+});
+
+test('설정의 in_use_by: 그 프로그램이 도는 동안 안 꺼지고 · 죽으면 저절로 꺼진다', { timeout: 60_000 }, async () => {
+  const h = await place({ SIM_UP_IDLE_SEC: '3' }), file = path.join(path.dirname(h.dir), 'run.json'), p = outsider(file);
+  try {
+    edit(path.join(h.dir, 'app-a/sim.config.json'), (c) => { c.in_use_by = [file]; });
+    assert.equal((await h.run('app-a', 'on')).code, 0);
+    await new Promise((r) => setTimeout(r, 9000));
+    assert.equal(h.now().state, 'up', '안 쓰는 시간의 세 배가 지나도 켜져 있음');
+    await p.kill();
+    assert.ok(await until(() => !fs.existsSync(path.join(h.env.SIM_UP_HOME, 'current.json'))));
+    assert.match((await h.run('app-a', 'status')).out, /안 써서 저절로 꺼짐/);
+  } finally { await p.kill(); }
 });
 
 test('지키는 프로세스가 갑자기 죽어도 다음 명령이 남은 것을 치운다', { timeout: 60_000 }, async () => {
