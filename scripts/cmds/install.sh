@@ -25,7 +25,7 @@ fetch() { # $1 = scripts/ 아래 경로 · $2 = 둘 곳. gh 는 실패해도 오
   return 1
 }
 D="${HOME:?}/.curiocity-cmds"; RC="$HOME/.zshrc"
-FILES="cmds/cmds.sh cmds/commands.txt air-status.sh hubview.sh hubview-live.sh hubs-peek.sh"
+FILES="cmds/cmds.sh cmds/on-show.pl cmds/commands.txt air-status.sh hubview.sh hubview-live.sh hubs-peek.sh"
 OLD="airstat air-sleep air-awake mbp-sleep mbp-awake hubs hubview hv hubview-live"   # 새 이름이 정해진 것만
 BEGIN_MARK='# >>> curiocity cmds >>>'; END_MARK='# <<< curiocity cmds <<<'
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cmds.XXXXXX"); trap 'rm -rf "${TMP:?}"' EXIT

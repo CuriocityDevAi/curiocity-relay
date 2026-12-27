@@ -34,7 +34,21 @@ show() { # 자리 [대상]
 }
 
 # ── 동작 ── 이름이 곧 목록의 이름 (빈칸 → _)
-on_air() { if [[ "$PLACE" == air || "$PLACE" == telegram ]]; then bash -c "$1"; else ssh -o ConnectTimeout=10 ${2:-} "$AIR_HOST" "$1"; fi; }
+on_air() {
+  local c="$1"
+  # 켜는 동안 옆에서 움직임을 재는 것(on-pulse.mjs)을 같이 띄운다. 없거나 죽어도 켜기는 그대로 간다 (R0-1219-JP)
+  [[ -z "${ON_PULSE:-}" ]] || c="F=~/$AIR_RELAY/scripts/cmds/on-pulse.mjs; W=; if [ -f \$F ]; then PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node \$F 2>/dev/null & W=\$!; fi; $1; C=\$?; [ -z \"\$W\" ] || kill \$W 2>/dev/null; exit \$C"
+  if [[ "$PLACE" == air || "$PLACE" == telegram ]]; then bash -c "$c"; else ssh -o ConnectTimeout=10 ${2:-} "$AIR_HOST" "$c"; fi
+}
+# ds … on 은 전부 이것을 거친다 (R0-1219-JP): 줄마다 시각 · 터미널이면 스피너(정말 움직일 때만 돈다 — on-show.pl).
+# 텔레그램은 그대로 — 글마다 시각이 이미 붙는다. 종료 코드는 켜기 명령의 것.
+on_show() {
+  local ui="$DIR/on-show.pl"
+  if [[ "$PLACE" == telegram || ! -f "$ui" ]] || ! command -v perl >/dev/null; then "$@"; return; fi
+  if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${HUB_RUNNER_HUB:-}${CI:-}" ]]; then ON_PULSE=1; "$@" 2>&1 | perl "$ui" tty
+  else "$@" | perl "$ui" plain; fi
+  return "${PIPESTATUS[0]}"
+}
 # 비밀번호는 sudo 가 직접 묻는다 — 여기서 받거나 저장하지 않는다
 lid() { # 기기이름 0|1
   if [[ "$2" == 0 ]]; then echo "$1: 뚜껑을 닫으면 잠자게 바꿉니다."; else echo "$1: 뚜껑을 닫아도 계속 켜 둡니다. 가방에 넣을 땐 sleep 으로 돌려 두세요(발열)."; fi
@@ -76,14 +90,14 @@ by_hub() { [[ -z "${HUB_RUNNER_HUB:-}${SIM_UP_HUB:-}" ]] || printf 'SIM_UP_HUB=1
 # 설계심 — ds.sh 가 다 한다 (이름 정리 M2-1219-DE). 텔레그램은 바로 답하고 다 뜨면 문자.
 ds_sh() { if [[ "$PLACE" == telegram ]]; then SIM_DS_TG=1 bash "$DIR/../ds.sh" "$@"; else on_air "$(by_hub)bash ~/$AIR_RELAY/scripts/ds.sh $*"; fi; }
 ds_boot() { [[ "$PLACE" == telegram ]] || echo "켜는 중… (보통 2~3분 · 전부는 더 걸려요)"; ds_sh "$@"; }
-do_ds_on() { ds_boot on; }
+do_ds_on() { on_show ds_boot on; }
 do_ds_off() { ds_sh off; }
 do_ds_status() { ds_sh status; }
-do_ds_anchor_on() { ds_boot anchor on; }
+do_ds_anchor_on() { on_show ds_boot anchor on; }
 do_ds_anchor_off() { ds_sh anchor off; }
-do_ds_point_on() { ds_boot point on; }
+do_ds_point_on() { on_show ds_boot point on; }
 do_ds_point_off() { ds_sh point off; }
-do_ds_wing_on() { ds_boot wing on; }
+do_ds_wing_on() { on_show ds_boot wing on; }
 do_ds_wing_off() { ds_sh wing off; }
 # 다른 앱의 설계심 (R0-1219-AV) — `ds <앱> on|off|status` · 앱 이름은 sim/apps/ 의 폴더 이름 · 이름을 여기에 적지 않는다. 인자 = run() 이 글자를 확인한 것만.
 ds_app() { # 동작 "<앱> [문 번호]"
@@ -97,7 +111,7 @@ ds_app() { # 동작 "<앱> [문 번호]"
   # ssh 로 들어가면 PATH 가 짧아 node · pnpm 을 못 찾는다
   on_air "$(by_hub)PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/sim-up.mjs${app:+ $app} $1$door"
 }
-do_ds_app_on() { ds_app on "${1:-}"; }
+do_ds_app_on() { on_show ds_app on "${1:-}"; }
 do_ds_app_off() { ds_app off "${1:-}"; }
 do_ds_app_status() { ds_app status "${1:-}"; }
 # 앱의 열쇠 (M1-1219-BC) — 치는 곳은 어디든, 묻고 저장하는 곳은 Air. 열쇠는 인자로 받지 않는다(셸 기록 · 프로세스 목록에 남는다).
@@ -114,7 +128,7 @@ ds_watch() {
   [[ -f "$f" ]] || { echo "감시 장치가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/sim-channel-watch-install.sh --load"; return 1; }
   bash "$f" watch "$1"
 }
-do_ds_watch_on() { ds_watch on; }
+do_ds_watch_on() { on_show ds_watch on; }
 do_ds_watch_off() { ds_watch off; }
 do_ds_watch_status() { ds_watch status; }
 # 원장 자동 동기화 (M2-1217-AI) — ledger-sync 도 Air 의 ~/.peer-watch-relay 사본에서 돈다 · ds.sh sync 로 넘김 · 없으면 한 줄 안내 + 종료 1
@@ -123,7 +137,7 @@ ds_sync() {
   [[ -f "$f" ]] || { echo "원장 자동 동기화가 이 기기에 설치돼 있지 않아요 · 설치 = bash scripts/ledger-sync-install.sh --load"; return 1; }
   bash "$f" sync "$1"
 }
-do_ds_sync_on() { ds_sync on; }
+do_ds_sync_on() { on_show ds_sync on; }
 do_ds_sync_off() { ds_sync off; }
 do_ds_sync_status() { ds_sync status; }
 

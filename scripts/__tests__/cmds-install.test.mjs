@@ -150,7 +150,7 @@ for (const shell of SHELLS) {
     const r = w.go(shell, line);
     assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /맥북프로에서 먹는 명령[\s\S]*NEWSHELL/);
     assert.equal(read(w.rc), ZONE); assert.ok(!w.curled());
-    const files = ['cmds/cmds.sh', 'cmds/commands.txt', 'air-status.sh', 'hubview.sh', 'hubview-live.sh', 'hubs-peek.sh'];
+    const files = ['cmds/cmds.sh', 'cmds/on-show.pl', 'cmds/commands.txt', 'air-status.sh', 'hubview.sh', 'hubview-live.sh', 'hubs-peek.sh'];
     const same = () => { for (const f of files) assert.equal(read(path.join(w.h, '.curiocity-cmds/scripts', f)), read(path.join(SCRIPTS, f)), f); };
     same(); const bins = fs.readdirSync(path.join(w.h, '.curiocity-cmds/bin')); assert.ok(bins.includes('ds'));
     assert.equal(w.go(shell, line).status, 0); same();
