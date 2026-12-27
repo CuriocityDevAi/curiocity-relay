@@ -1,0 +1,24 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+ME='- 🔴 Air 부하가 높다: 시험은 한 번에 하나만(`VITEST_MAX_FORKS=1 VITEST_MIN_FORKS=1`) · 관련 시험만 · **상시 설계심은 켜고 끄지 않는다**(시험 서버는 빈 포트에 따로) · 남의 프로세스는 끄지 않고 네가 켠 것만 끈다 · 진짜 AI · 진짜 WhatsApp · 진짜 결제 0.\n- `check:pr` 는 돌리지 않고 관련 시험 + 타입 검사 + lint 뒤 push(전체는 CI). 첫 push 30분 안. 계획서 표는 고치지 않는다.\n- 🔴 relay 는 공개 저장소다: 구멍을 뚫는 법은 storeport PR 에만.\n'
+YES='🔴 **Kyu 12-25 22:22 KST "너가 권장한거 전부 YES"** · 계획서 일감 '
+ME2=ME
+F='6a5217795871615e59eb082601c5074ce73a9633'
+BASE='\n- 🔴 바탕 = `origin/OKE-1226-G-bundle`(지금까지 만든 것이 모두 든 묶음). **PR 의 base 도 그 가지로 연다**(main 이 아니다).'
+K7='🔴🔴 **Kyu 12-26 07:03 KST "결제를 하고 나면 … 감사합니다. xx 내용으로 주문이 완료되었습니다. … 그 다음메세지로, 주문 상세내역 보기, 물품 준비상태 보기 버튼이 있어서, 고객이 원할때마다 언제든 클릭을 하면 상태를 알려줄 수 있도록"**'
+IN='0. 이 PR 은 이미 묶음 #888 에 쌓였다. **main 에는 네 판정 뒤에만 간다.** 25분 안에 판정부터.\n'
+BAR='- **판정의 자**: 막는 것 = main 보다 나빠진 것 · 돈이 틀림 · 손님이 풀 길 없이 갇힘 · 안전. 자세한 것과 글의 보기는 storeport PR 에만 적는다.\n'
+NB='- **판정의 자**: 막는 것 = main 보다 나빠진 것 · 돈이 틀림 · 손님이 풀 길 없이 갇힘 · 안전. 자세한 것은 storeport PR 에만 적는다.\n'
+N='7b1dffa5ad35c87471a054f1c73c7df0ba1b1400'
+GN='\n- 🔴 바탕 = `origin/OKE-1226-G-next`('+N[:8]+' = 지금 main 과 같은 내용). **PR 의 base 도 그 가지로 연다**(main 이 아니다).'
+mk('M0-1219-GG','storeport','상담봇',YES+'C18','M2-1219-GM(whatsapp-test.md)','storeport `scripts/phone-test.mjs` 의 `ASK` · `readAnswer` · `살피기` · `docs/careagent/chatwoot-rehearsal.md`','적기 가 WhatsApp 상담함을 묻게','🎉 시험 번호가 살아나 진짜 Chatwoot 에 WhatsApp 상담함이 생겼고, 폰과 Chatwoot 이 서로 주고받는다(Kyu 23:24). 이제 Kyu 는 연습 상담함 없이 바로 폰으로 시험한다. 그런데 `적기` 는 연습 상담함 번호만 묻고 `CAREAGENT_CHATWOOT_INBOX_ID`(WhatsApp 상담함)는 묻지 않는다. **Kyu 가 곧 이 명령을 친다. 30분 안에.**'+GN,'1. `적기` 는 **WhatsApp 상담함**을 기본으로 묻는다. 그 상담함을 연 화면의 주소를 통째로 붙이면 계정 번호와 상담함 번호를 뽑는다.\n2. 연습 상담함은 묻지 않아도 되는 칸으로 뺀다. Enter 만 치면 건너뛴다. 이미 적혀 있으면 그대로 둔다.\n3. 폰 시험에 필요 없는 칸(`CHATWOOT_CHECK_TOKEN` 등)은 왜 필요한지 한 줄로 보이고 건너뛸 수 있게 한다.\n4. 건너뛴 칸 때문에 `살피기` · `켜기` 가 빨강이 되지 않는다. `연습` 만 그 칸을 찾는다.\n5. `켜기` 가 끝나면 다음에 할 일을 한 줄로: 폰에서 시험 번호로 첫 줄을 보낸다.\n6. 상담함에 봇이 안 붙어 있거나 봇의 webhook URL 이 이 컴퓨터의 주소와 다르면 `살피기` 가 알려 줄 수 있나 본다. 봇 열쇠로 읽을 수 있을 때만. 못 읽으면 적지 않는다.\n7. 가짜 Chatwoot 으로 시험한다. **진짜 Chatwoot 과 이 맥의 진짜 https 길은 건드리지 않는다.** 내기 전에 `node --test scripts/one-road.test.mjs` 와 폰 시험.\n'+ME,'- 명령과 정상 화면만. 주소 · 번호 · 값은 적지 않는다.','`scripts/phone-test.mjs` 와 그 시험 · `docs/careagent/chatwoot-rehearsal.md`','M0-1219-GG · storeport #<번호> · head · WhatsApp 시험에 Kyu 가 적을 칸 몇 개',['연습 상담함이 적힌 옛 파일에서 깨짐','건너뛴 칸이 켜기 를 막음','다른 상담함의 번호를 뽑음'])
+mk('M2-1219-GM','storeport','문서',YES+'C18','M0-1219-GG(phone-test.mjs · chatwoot-rehearsal.md)','storeport `docs/careagent/whatsapp-test.md` 의 B','폰 시험 안내 B 를 끝까지 해 본 대로','Kyu 가 오늘 B-1 ~ B-6 을 실제로 끝냈다. 문서와 달랐던 데를 고친다. 손님용 번호를 붙일 때 이 문서를 다시 쓴다.'+GN,'해 본 것(2026-12-27). 회사 이름 · 번호 · ID · 주소는 적지 않는다.\n1. **앱은 인증된 비즈니스 아래에 만든다.** 인증 안 된 쪽의 시험 번호는 `131031` 이었고, 인증된 쪽에 새 앱을 만들고 `테스트 번호 받기` 를 하니 바로 왔다.\n2. Safari 에서 `개요` 가 동그라미만 돌면 왼쪽 `1단계. 사용해보기` 를 바로 누르거나 Chrome 을 쓴다. 로그인하지 않은 브라우저에서는 앱 주소가 "없는 페이지" 로 나온다.\n3. `토큰 생성` 창의 WhatsApp 계정 목록에서는 **새 시험 번호의 메시지 계정 ID 하나만** 고른다. "모두 선택" 은 안 한다.\n4. 시스템 사용자는 `직원` 역할로 됐다. 할당 = 앱(전체 액세스) · WhatsApp 계정(전체 액세스) · 메시지 계정. 할당한 뒤 새로고침해야 보인다.\n5. 토큰 권한: 목록에 `business_management` 는 **없었고**, `whatsapp_business_management` 와 `whatsapp_business_messaging` 둘로 됐다.\n6. 🔴 비밀번호 앱에 저장할 때 사용자 이름과 웹사이트를 기존 로그인과 같게 두면 "Update" 창이 뜬다. 누르면 로그인 비밀번호가 덮인다. 사용자 이름을 다르게 하고 웹사이트를 비운다.\n7. 🔴 새 앱에서는 Chatwoot 의 `Webhook callback` 이 `Pending` 이고 `(#100) Before override the current callback uri …` 가 나왔다. `Retry webhook setup` 으로는 안 풀렸다. 푼 길 = Meta 앱 `2단계. 프로덕션 설정` → `Webhooks 구성` 을 펼쳐 Chatwoot 의 `Webhook URL` 과 `Webhook Verification Token` 을 넣고 저장 → 그 아래 `messages` 를 구독. 지금 문서의 "2단계는 누르지 않는다" 와 부딪히니 고친다(전화번호 등록 · 결제 수단은 여전히 안 누른다).\n8. 확인 = 폰에서 보낸 글이 Chatwoot 에 뜨고, Chatwoot 의 답이 폰에 온다.\n9. 토큰은 60일이다. 만든 날과 끝나는 날을 어디에 적어 둘지 한 줄.\n- Chatwoot 4.21.0 소스와 Meta 공식 문서로 확인한 것과 해 본 것을 갈라 적는다. 문서가 길어지면 옛 설명을 줄인다.\n'+ME,'- 없음.','`docs/careagent/whatsapp-test.md`','M2-1219-GM · storeport #<번호> · head · B 가 해 본 것과 맞음',['비즈니스 이름이나 번호가 문서에 남음','안 해 본 것을 해 봤다고 적음'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'🎉 폰과 진짜 Chatwoot 이 이어짐 · 적기 M0-1219-GG · 문서 M2-1219-GM','둘다 됐어.')
+hand([(r'^- M0: .*$','- M0: **GG(적기 가 WhatsApp 상담함을 묻게)**'),(r'^- M2: .*$','- M2: **GM(폰 시험 안내 B)**'),(r'^- R0: .*$','- R0: 쉼'),(r'다음 ID: .*$','다음 ID: M0-1219-GH · M1-1219-GX · M2-1219-GN · M3-1219-CM · R0-1219-IT')])
+open('ledger/handoff-20261225.md','a').write('''
+## 12-27 23:26 KST
+- 🎉 **폰 ↔ 진짜 Chatwoot 이 주고받는다**(Kyu 23:24 "둘다 됐어"). WhatsApp 상담함이 있고, Meta 앱의 `messages` 구독이 켜져 있다. 봇은 아직 안 붙였다.
+- 푼 것: `(#100) Before override …` 는 Meta 앱에 기본 webhook 주소가 없어서였다 → 프로덕션 설정의 Webhooks 구성에 넣고 messages 구독.
+- 다음(한 단계씩): Chatwoot 에 봇 만들고 붙이기 → Air 에서 칠 줄(`m0/M0-1219-GF-report.md` 1~8 · 10). `적기` 는 M0-1219-GG 가 들어간 뒤에 친다(지금은 WhatsApp 상담함 번호를 안 묻는다).
+''')

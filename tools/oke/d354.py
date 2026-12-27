@@ -1,0 +1,14 @@
+exec(open('/home/claude/oke/lib.py').read())
+import subprocess
+ME='- 🔴 Air 부하가 높다: 시험은 한 번에 하나만(`VITEST_MAX_FORKS=1 VITEST_MIN_FORKS=1`) · 관련 시험만 · **상시 설계심은 켜고 끄지 않는다**(시험 서버는 빈 포트에 따로) · 남의 프로세스는 끄지 않고 네가 켠 것만 끈다 · 진짜 AI · 진짜 WhatsApp · 진짜 결제 0.\n- `check:pr` 는 돌리지 않고 관련 시험 + 타입 검사 + lint 뒤 push(전체는 CI). 첫 push 30분 안. 계획서 표는 고치지 않는다.\n- 🔴 relay 는 공개 저장소다: 구멍을 뚫는 법은 storeport PR 에만.\n'
+YES='🔴 **Kyu 12-25 22:22 KST "너가 권장한거 전부 YES"** · 계획서 일감 '
+ME2=ME
+F='6a5217795871615e59eb082601c5074ce73a9633'
+BASE='\n- 🔴 바탕 = `origin/OKE-1226-G-bundle`(지금까지 만든 것이 모두 든 묶음). **PR 의 base 도 그 가지로 연다**(main 이 아니다).'
+K7='🔴🔴 **Kyu 12-26 07:03 KST "결제를 하고 나면 … 감사합니다. xx 내용으로 주문이 완료되었습니다. … 그 다음메세지로, 주문 상세내역 보기, 물품 준비상태 보기 버튼이 있어서, 고객이 원할때마다 언제든 클릭을 하면 상태를 알려줄 수 있도록"**'
+GN='\n- 🔴 바탕 = `origin/OKE-1226-G-next`(d7609389db48e03e5e45bb193266327387049e18). **PR 의 base 도 그 가지로 연다**(main 이 아니다).'
+mk('M2-1219-GJ','storeport','상담봇',YES+'C15','M0-1219-GB(시험 켜는 명령)','storeport PR #886 의 R0-1219-IO 리뷰 막는 것 1 · 2 와 nit 1 · 2 · 6','결제 글 다시 보내기: 막는 것 둘 고치기','묶음 #888 이 이것만 기다린다. **먼저 · 30분 안에.**'+GN,'1. 리뷰의 막는 것 1: 다시 보내기 직전에 주문 서버에 묻는다. 모르면 보내지 않고 직원에게 넘긴다. 리뷰에 적힌 문의 꼴을 바탕으로.\n2. 막는 것 2: 리뷰에 적힌 줄 그대로.\n3. nit 1 · 2 · 6. 크면 이연으로 두고 까닭을 적는다.\n4. 리뷰의 재현을 시험으로 넣는다. 새 문에는 주문 서버 통합 시험도.\n5. `node --test scripts/one-road.test.mjs` 를 내기 전에 돌린다(앞 PR 이 여기서 걸렸다).\n'+ME,'- 직원이 보는 새 메모를 ko 로.','`apps/careagent-brain/src/order/{paid,paid-sends}.ts` · `apps/commerce-core/src/{lib/care-agent,api/care-agent/paid-notices}/**` · 그 시험','M2-1219-GJ · storeport #<번호> · head · 막는 것 둘 닫힘',['옛 주문 서버와 함께 돌 때 완료 글이 아예 안 감(처음 보내기는 그대로여야 한다)','모를 때 보냄'])
+mk('M0-1219-GB','storeport','상담봇',YES+'C18','M2-1219-GJ(paid)','storeport `docs/careagent/whatsapp-test.md` 의 C · D','폰 시험을 한 줄로 켜고 끄고 살피기','Kyu 가 곧 폰 시험을 한다. 지금 문서대로면 값 여러 개를 손으로 넣고 서버를 켜야 해서 한 글자만 틀려도 막힌다.'+GN,'1. 명령 하나로: 살피기(무엇이 비었나를 쉬운 한국어로 한 줄씩) · 켜기 · 끄기 · 지금 상태. 값은 Kyu 가 파일 하나에 직접 적는다. **값을 화면이나 로그에 찍지 않는다**: 있다/없다/모양이 틀리다만.\n2. 살피기는 켜기 전에 Chatwoot 에 닿나 · 열쇠가 맞나 · 상담함 번호가 맞나 · 허락한 번호 수가 하나 이상인가를 본다. 읽기만 한다.\n3. 켜면 길은 문서 C 의 하나뿐이고, 끄면 길도 닫힌다. 확인 도구가 다른 문이 안 열렸는지 저절로 본다.\n4. 스스로 꺼지는 때(예: 2시간)를 둔다.\n5. 문서 C · D 를 이 명령에 맞게 짧게. Kyu 가 볼 정상 화면을 글로 보인다.\n6. 가짜 Chatwoot 과 가짜 길로 시험한다. **이 맥의 진짜 https 길 · 설정 · 상시 서버는 바꾸지 않는다.**\n'+ME,'- 명령과 정상 화면만. 주소 · 번호 · 값은 적지 않는다.','`scripts` 의 새 명령과 그 시험 · `docs/careagent/whatsapp-test.md` 의 C · D','M0-1219-GB · storeport #<번호> · head · 명령 하나로 켜고 끔',['값이 로그에 남음','끈 뒤에도 길이 열려 있음','다른 문까지 열림'])
+T=subprocess.check_output("TZ=Asia/Jakarta date +%Y-%m-%dT%H:%M:00+07:00",shell=True,text=True).strip()
+plan(T,None,'#879 머지(fcc8ca15) · 묶음 K(#888) 은 M2-1219-GJ 를 기다림 · 폰 시험 한 줄 명령 M0-1219-GB','전부 YES')
+hand([(r'^- M0: .*$','- M0: **GB(폰 시험 한 줄 명령)**'),(r'^- M1: .*$','- M1: 쉼(GR #887 APPROVE)'),(r'^- M2: .*$','- M2: **GJ(결제 글 막는 것 둘)**'),(r'^- R0: .*$','- R0: 쉼(IO #886 CHANGES)'),(r'다음 ID: .*$','다음 ID: M0-1219-GC · M1-1219-GS · M2-1219-GK · M3-1219-CM · R0-1219-IP')])
