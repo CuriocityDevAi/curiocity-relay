@@ -41,14 +41,14 @@ for (const id of apps) {
   });
 
   test(`${id} · 띄워서 금액을 보고 알림마다 한 번씩 누르면 적힌 그대로 간다`, { timeout: 20_000 }, async () => {
-    const want = read(path.join(APPS, id, 'fixtures/fake-pay.json')), hooks = [], home = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-pay-'));
+    const want = read(path.join(APPS, id, 'fixtures/fake-pay.json')), looks = want.looks ?? [], hooks = [], home = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-pay-'));
     dirs.push(home);
     const has = (headers, part) => Object.entries(part).every(([k, v]) => headers[k] === v);
     const port = await listen(http.createServer(async (req, res) => {
       let body = ''; for await (const c of req) body += c;
       if (req.method === 'POST') hooks.push({ url: req.url, signed: has(req.headers, want.notices.headers), body: JSON.parse(body) });
       // 출처가 여럿이면(bills) 자료의 reads 가 출처마다 읽는 주소와 답을 적는다 · 하나면 read + answer
-      const read = (want.reads ?? [{ ...want.read, answer: want.answer }]).find((r) => req.url === r.url && has(req.headers, r.headers));
+      const read = [...(want.reads ?? [{ ...want.read, answer: want.answer }]), ...looks.map((l) => l.read)].find((r) => req.url === r.url && has(req.headers, r.headers));
       const ok = req.method === 'POST' ? req.url === want.notices.url : Boolean(read);
       res.writeHead(ok ? 200 : 404, { 'content-type': 'application/json' });
       res.end(JSON.stringify(req.method === 'POST' ? {} : read?.answer ?? {}));
@@ -76,6 +76,14 @@ for (const id of apps) {
       const r = await fetch(`${at}/${kind}`, { method: 'POST', headers: { cookie: want.cookies[0] }, body: new URLSearchParams({ id: payId, ...(from && { from }) }) });
       assert.equal(r.status, 200, kind);
       assert.deepEqual(hooks.splice(0), [{ url: want.notices.url, signed: true, body }], kind);
+    }
+    // looks = 답 모양이 다른 장바구니. pays 가 있으면 그 번호로 알림이 가고, 없으면 단추도 알림도 없다.
+    for (const { name, from: place, cookie, screen, pays } of looks) {
+      const html = await (await fetch(at, { headers: { cookie } })).text();
+      for (const words of screen) assert.ok(html.includes(words), `${name} · ${words}`);
+      const r = await fetch(`${at}/paid`, { method: 'POST', headers: { cookie }, body: new URLSearchParams({ id: pays ?? 'pr_none', ...(place && { from: place }) }) });
+      assert.equal(r.status, pays ? 200 : 409, name);
+      assert.deepEqual(hooks.splice(0).map((h) => [h.signed, h.body.data.payment_request_id]), pays ? [[true, pays]] : [], name);
     }
     child.kill('SIGTERM');
     assert.equal(await gone, 0);
