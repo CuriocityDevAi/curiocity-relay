@@ -35,3 +35,10 @@ bash ~/curiocity-live/sim-always-on/relay/scripts/tg-session-install.sh && tmux 
 - `ds sync status` — 켜짐/꺼짐 · 마지막 결과 · Air · 텔레그램
 
 본체는 Air 의 `~/.peer-watch-relay/scripts/ds.sh sync <on|off|status>` (→ `ledger-sync-install.sh`). 그 사본이 없는 기기에서는 설치 안내 한 줄만 찍고 끝난다(종료 1).
+
+## 시험 Wing 의 회원 가입 · 로그인 — `ds wing on` (M2-1219-GT)
+
+- `ds wing on` 으로 켜는 시험 Wing 에서만 회원 가입 · 로그인이 열려 있다. 기본을 켬으로 한 까닭: 가게 자료가 끌 때마다 사라지는 지어낸 것이고 메일 · WhatsApp 이 나갈 길이 없어, 켜 두어도 손님에게 닿지 않는다. `ds on`(가게 한 벌)과 손님이 쓰는 곳은 그대로 꺼져 있다.
+- 켜기 글에 `회원 로그인 켜짐(시험)` 줄과 주소가 나온다. 로그인 화면이 안 열리면 그 줄은 빠진다.
+- 번호 확인: 진짜 WhatsApp 은 안 간다. 번호 칸에 `0812-0000-0001` 을 넣고, 켜기 글의 `확인 코드(가짜)` 주소를 열면 6자리 코드가 보인다(코드를 보내기 전에는 빈 화면).
+- 끄기: `sim/apps/wing/boot.json` 의 `login_open` 을 `false` 로 바꾸고 다시 켠다.
