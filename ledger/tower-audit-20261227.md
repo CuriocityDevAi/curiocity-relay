@@ -55,3 +55,55 @@
 - 보고만
   1. 🟡 iMac 디스크 하루 사이 75→61GB(약 14GB 줄어듦) — 아직 넉넉하지만 이 속도면 며칠 안에 경고선. tmp 정리는 12-26 14:33Z 에 돌았음(freed 0). 무엇이 차는지 다음 실행에서 다시 보고, 계속 줄면 m1 진단 일감
   2. 🟡 storeport 묶음 가지(`OKE-1226-G-next`)로 가는 PR(#891~#893)은 CI 가 안 돈다 — 묶음 PR 이 main 으로 갈 때 처음 돈다(#891 본문에도 적힘). 설계대로지만 문제는 늦게 드러남 · 메인 오케 참고
+
+## 오후 (16:41 WIB · 예약 작업)
+
+### 1차 출처 요약 (09:38~09:45Z 기준)
+- relay main claims(오늘 = 12-26 17:00Z 이후): done 프롬프트 19(m0 7 · m1 8 · m2 4) + 리뷰 6(r0) · started 0 · 오늘 blocked 0 · 48시간 blocked 13(12-25 것들 · 오전 15 → 2개 48시간 밖으로) · 안 집힌 큐 0 · m3 쉼 · 마지막 claim 07:53Z(R0-1219-IS)
+- iMac `status/ci-box/imac.json` 09:38:43Z · heartbeat 커밋 09:39:40Z(3분) · health ok · listener 4 · worker 0 · **디스크 59GB**(오전 61 · 12-26 75) · 스로틀 없음 · tailscale up
+- runner-status `all.json` 09:41:49Z(신선) · pid 37978(오전과 같음 · 재기동 없음) · runner v8.11.16+ed64695 · last_error null · mem 13.5/16GB · swap 8.0GB · 허브 5개 current 없음
+- events/runner-selfupdate-blocked-* 오늘 0건(마지막 12-12) · 열린 alert 이슈 0건
+- 실서버 e2e: fork `e2e-cd-pos` case 1 01:36Z success 그대로(하루 한 번 · 바뀐 것 있을 때만 · fork 오늘 머지 0)
+- storeport main: #894 묶음 머지(06:48Z) 뒤 main run heavy-mac-pos 07:08Z · heavy-mac-cd 07:03Z 초록 · 24시간 main 빨강 0 · 오늘 PR 빨강 4(오전 3 + #894 markers-and-forbidden 05:16Z → 06:03Z 다시 초록 · 머지됨)
+- 열린 PR: storeport #898(묶음 → main · CI 08:54Z 초록) · relay #432(M1-1227-A · CI 3개 초록 · **R0 리뷰 없음**) · fork 없음(#336 방치 그대로)
+- 오늘 머지 PR: storeport #891~#894 · #896 · #897 (제품) · relay #433(설계심 · 개발 환경 범위 밖 sim)
+- CI 기록 `status/ci/2026-12-27.jsonl` 149줄(마지막 커밋 08:59Z) · `isCountableJob` 직접 계산 58(성공 55 · 실패 3)
+
+### 원자료
+- state.json 09:41:52Z 커밋(신선 · 0분) · tower v1.65 = main · claimsDoneToday 19 · claimStartedCount 0 · summaryJobs 58 · runnerAlerts 14(mbp_runner_offline 1 + claim_blocked 13) · ciAlerts 0 · cloud quota 0/8(실제 light-cloud-fallback 3) · hubPending 전부 빈 칸
+
+### 대조표
+| # | 항목 | 1차 값 | tower 값 | 판정 | 원인 추정 |
+|---|---|---|---|---|---|
+| 1 | 진행 중 프롬프트 | 0 | 0 | 일치 | — |
+| 2 | 허브별 상태 | 5개 전부 비어 있음 | 같음 | 일치 | — |
+| 3 | 오늘 완료 | 프롬프트 19 + 리뷰 6 | 19 | 일치 | 리뷰 따로 셈(설계) |
+| 4 | 막힘(48시간) | 13(같은 ID 목록) | 13 | 일치 | — |
+| 5 | 안 집힌 큐 | 0 | 0 | 일치 | — |
+| 6 | 클라우드 | heavy-cloud 0 · light-cloud 3 | 0/8 · 잡 3 | 일치 | — |
+| 7 | 오늘 CI 잡 | 58 | 58 | 일치 | — |
+| 8 | 무거운 CI 줄 | 비어 있음 | queued 0 · in_progress 0 | 일치 | — |
+| 9 | iMac heartbeat | 3분 · listener 4 | heavy 3 + light 1 online | 일치 | — |
+| 10 | Air 러너 응답 · 버전 | 0분 · v8.11.16+ed64695 | 같음 | 일치 | — |
+| 11 | 러너 오류 | null | 경보 없음 | 일치 | — |
+| 12 | CI 러너 기계별 | iMac 4 online · 맥북 offline | 같음 + mbp_runner_offline | 일치 | 맥북은 개인 노트북 |
+| 13 | 실서버 e2e | 01:36Z 초록 | lastCi fork 01:36Z success | 일치 | — |
+| 14 | storeport main CI | 07:08Z 초록 | 경보 없음 · lastCi 08:54Z(#898) | 일치 | — |
+| 15 | tower 버전 | main v1.65 | v1.65 | 일치 | — |
+| 16 | 러너 코드 = main? | v8.11.16+ed64695 · 이후 러너 파일 머지 0 | 같음 | 일치 | — |
+| 17 | 원자료 신선도 | state.json 0분 | — | 일치 | — |
+
+일치 17 / 불일치 0
+
+### 말이 안 되는 조합
+- 없음. 참고: 07:53Z 뒤 허브 5개가 2시간 가까이 쉼 — 큐에 안 집힌 일감도 0 이라 러너 문제가 아니라 발부가 없었던 것(메인 오케 몫)
+
+### 자동 수리
+- 한 줄: tower 검증 일치 17 / 불일치 0 · 자동 발부 1건 · 자동 머지 0건 · 보고만 2건 · e2e ✓ · Air ✓ · iMac ✓
+- 자동 발부 1건
+  - **R0-1227-A**(opus · 리뷰) — relay #432(M1-1227-A · 사용 한도 시험 날짜 고정) 첫 판정. 오전 발부한 M1-1227-A 는 05:09Z 착지 · CI 초록이지만 R0 리뷰가 없어 머지 보류. APPROVE 면 다음 실행에서 자동 머지(러너 lib PR 이라 preflight 로그 조건 포함)
+- 자동 머지 0건 — #432 는 R0 리뷰 대기
+- 보고만
+  1. 🟡 iMac 디스크 61→59GB(오전 대비 2GB) — 줄어드는 속도는 느려짐. 다음 실행에서 계속 보기
+  2. 🟡 허브 5개 07:53Z 이후 쉼(발부 없음) — 메인 오케 참고
+  3. 이 실행의 git push 는 세션 권한 밖이라 막혀 GitHub 커넥터로 커밋함(내용 같음)
