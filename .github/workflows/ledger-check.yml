@@ -39,7 +39,10 @@ jobs:
         with:
           node-version: '26'
 
+      # main 에서는 지금 원장의 내용 오류로 빨강이 되지 않는다 — 다음 단계가 ::warning 으로 알린다(M1-1219-HA).
       - name: 검사기 · 동기화 시험 (가짜 relay · gh 흉내)
+        env:
+          LEDGER_CHECK_MODE: ${{ github.event_name == 'pull_request' && 'pr' || 'main' }}
         run: node --test scripts/__tests__/ledger-check.test.mjs scripts/__tests__/ledger-sync.test.mjs
 
       - name: 원장 검사
