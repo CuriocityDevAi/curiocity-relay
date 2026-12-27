@@ -13,6 +13,7 @@
           "payment": "cart.payment_collection.payment_sessions",
           "where": { "provider_id": "pp_xendit_qris_default" },
           "id": "data.payment_request_id",
+          "id_from": { "at": "data.qr_string", "match": "^FAKE-QRIS-(pr_fake_[\\w-]+)$" },
           "amount": "amount",
           "currency": "currency_code",
           "expires_at": "data.expires_at",

@@ -44,10 +44,13 @@ const cookieOf = (header, name) => {
   try { return hit ? decodeURIComponent(hit.slice(name.length + 1)) : ''; } catch { return ''; }
 };
 
+/** 결제 번호. 답에 없으면 설정이 적은 다른 칸(at.id_from)의 글자에서 꺼낸다. 적은 모양이 아니면 없는 것이다. */
+const idOf = (pay, { id, id_from: other }) => pick(pay, id) || (other && new RegExp(other.match).exec(pick(pay, other.at) ?? '')?.[1]);
+
 /** 앱 서버의 답 → 화면에 보일 것. 열린 결제가 없으면 null. */
 export function readBill(answer, at, now) {
   const pay = [pick(answer, at.payment)].flat().find((p) => p && Object.entries(at.where ?? {}).every(([k, v]) => pick(p, k) === v));
-  const id = pay && pick(pay, at.id);
+  const id = pay && idOf(pay, at);
   if (!id) return null;
   const amount = Number(pick(pay, at.amount)), currency = String(pick(pay, at.currency));
   if (!Number.isFinite(amount) || !/^[a-z]{3}$/i.test(currency)) throw new Error('금액이나 돈 단위를 못 읽음');
@@ -157,7 +160,7 @@ export function createPay(config, { env = process.env, fetch: ask = (...a) => gl
       body: renderPage({ home, sources: views }),
     });
     const only = (status, problem) => page(status, [{ name: '', notify: sources[0].notify, bill: null, notices: [], problem }]);
-    const show = ({ name, notify }, { bill, problem }) => ({ name, notify, bill, problem, notices: (bill && sent.get(keyOf(name, bill.id)) || []).filter((n) => !n.waiting) });
+    const show = ({ name, from, notify }, { bill, problem }) => ({ name, notify, bill, problem, byCookie: !from.key_from, notices: (bill && sent.get(keyOf(name, bill.id)) || []).filter((n) => !n.waiting) });
 
     const kind = path.startsWith(`${home}/`) ? path.slice(home.length + 1) : '';
     const knows = (s) => Object.hasOwn(s.notify.bodies, kind);

@@ -1,5 +1,5 @@
 {
-  "$comment": "M1-1219-BP · fake-pay.json(출처 둘)이 맞는지 보는 자료. 코어 시험(sim/core/fakes/__tests__/adapters.test.mjs)이 이 답을 주는 가짜 서버를 띄워 본다. reads = 출처마다 읽는 주소와 답 · press = 알림을 보낼 출처. POS 출처는 쿠키 없이 key_from 으로 주문 번호를 먼저 묻는다 — POS QR 주문은 초안이라 초안 목록(/admin/draft-orders)에서 묻는다(M1-1219-BT). 열쇠는 지어낸 값.",
+  "$comment": "M1-1219-BP · fake-pay.json(출처 둘)이 맞는지 보는 자료. 코어 시험(sim/core/fakes/__tests__/adapters.test.mjs)이 이 답을 주는 가짜 서버를 띄워 본다. reads = 출처마다 읽는 주소와 답 · press = 알림을 보낼 출처. POS 출처는 쿠키 없이 key_from 으로 주문 번호를 먼저 묻는다 — POS QR 주문은 초안이라 초안 목록(/admin/draft-orders)에서 묻는다(M1-1219-BT). looks = 답 모양이 다른 장바구니(M1-1219-GY · 모양은 주문 서버의 가림 함수를 돌려 얻었다). 열쇠는 지어낸 값.",
   "values": { "backend_url": "http://127.0.0.1:${port}", "publishable_key": "pk_made_up", "token": "made-up-admin", "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "made-up-token" } },
   "cookies": ["_medusa_cart_id=cart_1", "_wing_paid_cart=cart_1"],
   "reads": [
@@ -20,6 +20,23 @@
   ],
   "screen": ["Rp 385.000", "Kue Cokelat (Utuh) × 1", "Rp 70.400", "Croissant × 2"],
   "press": "POS",
+  "looks": [
+    {
+      "name": "대화 링크로 온 장바구니 (공개 답에 결제 번호가 없다)", "from": "Wing", "cookie": "_medusa_cart_id=cart_link", "screen": ["Rp 19.800", "Es Teh × 2", "남은 시간"], "pays": "pr_fake_7_1_2",
+      "read": { "url": "/store/carts/cart_link", "headers": { "x-publishable-api-key": "pk_made_up" },
+        "answer": {"cart": {"id": "cart_link", "currency_code": "idr", "completed_at": null, "metadata": {}, "items": [{"quantity": 2, "product_title": "Es Teh"}], "payment_collection": {"id": "paycol_1", "currency_code": "idr", "amount": 19800, "status": "not_paid", "payment_sessions": [{"id": "payses_1", "provider_id": "pp_xendit_qris_default", "currency_code": "idr", "amount": 19800, "status": "pending", "data": {"qr_string": "FAKE-QRIS-pr_fake_7_1_2", "expires_at": "2099-01-01T00:00:00Z", "amount": 19800}}]}}} }
+    },
+    {
+      "name": "링크 장바구니가 주문이 된 뒤", "from": "Wing", "cookie": "_wing_paid_cart=cart_link_done", "screen": ["Rp 19.800", "주문이 만들어졌습니다"], "pays": "pr_fake_7_1_3",
+      "read": { "url": "/store/carts/cart_link_done", "headers": { "x-publishable-api-key": "pk_made_up" },
+        "answer": {"cart": {"id": "cart_link_done", "currency_code": "idr", "completed_at": "2026-12-28T00:00:00Z", "metadata": {}, "items": [{"quantity": 2, "product_title": "Es Teh"}], "payment_collection": {"id": "paycol_1", "currency_code": "idr", "amount": 19800, "status": "completed", "payment_sessions": [{"id": "payses_1", "provider_id": "pp_xendit_qris_default", "currency_code": "idr", "amount": 19800, "status": "captured", "data": {"qr_string": "FAKE-QRIS-pr_fake_7_1_3", "expires_at": "2099-01-01T00:00:00Z", "amount": 19800}}]}}} }
+    },
+    {
+      "name": "링크 장바구니 · 진짜 QR 모양", "from": "Wing", "cookie": "_medusa_cart_id=cart_link_real", "screen": ["열린 QR 이 없습니다", "같은 폰 · 같은 브라우저"], "pays": null,
+      "read": { "url": "/store/carts/cart_link_real", "headers": { "x-publishable-api-key": "pk_made_up" },
+        "answer": {"cart": {"id": "cart_link_real", "currency_code": "idr", "completed_at": null, "metadata": {}, "items": [{"quantity": 2, "product_title": "Es Teh"}], "payment_collection": {"id": "paycol_1", "currency_code": "idr", "amount": 19800, "status": "not_paid", "payment_sessions": [{"id": "payses_1", "provider_id": "pp_xendit_qris_default", "currency_code": "idr", "amount": 19800, "status": "pending", "data": {"qr_string": "00020101021226670016COM.NOBUBANK.WWW01189360050300000879140214000000000000000303UMI6304ABCD", "expires_at": "2099-01-01T00:00:00Z", "amount": 19800}}]}}} }
+    }
+  ],
   "notices": {
     "url": "/hooks/payment/xendit",
     "headers": { "x-callback-token": "made-up-token" },

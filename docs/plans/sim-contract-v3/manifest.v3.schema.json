@@ -424,6 +424,24 @@
                   "type": "string",
                   "description": "결제 안의 결제 번호."
                 },
+                "id_from": {
+                  "type": "object",
+                  "required": [
+                    "at",
+                    "match"
+                  ],
+                  "additionalProperties": false,
+                  "description": "id 칸이 비었을 때만: 결제 안의 다른 칸(at)의 글자에서 번호를 꺼낸다. match(정규식)의 첫 괄호가 번호다. 가짜 결제사가 지은 모양만 맞게 ^…$ 로 적는다. 안 맞으면 열린 결제 없음.",
+                  "properties": {
+                    "at": {
+                      "type": "string"
+                    },
+                    "match": {
+                      "type": "string",
+                      "pattern": "^\\^.*\\(.+\\).*\\$$"
+                    }
+                  }
+                },
                 "amount": {
                   "type": "string",
                   "description": "결제 안의 금액."

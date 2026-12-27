@@ -173,10 +173,31 @@ test('결제가 없을 때 · 장바구니가 없을 때 · 쿠키가 깨졌을 
     const r = await open(cookie);
     assert.equal(r.status, 200, cookie);
     assert.match(r.body, /열린 QR 이 없습니다/);
+    assert.match(r.body, /같은 폰 · 같은 브라우저/);
     assert.ok(!r.body.includes('<form'));
   }
   basket.payments = null;
   assert.match((await open()).body, /열린 QR 이 없습니다/);
+});
+
+test('번호 칸이 비면 설정이 적은 칸의 글자에서 꺼낸다 · 모양이 다르면 없는 것 · 번호 칸이 있으면 그것이 먼저', async () => {
+  const at = { ...CONFIG.bill.at, id_from: { at: 'code', match: '^TOY-(t_\\w+)$' } };
+  const p = createPay({ ...CONFIG, bill: { ...CONFIG.bill, at } }, { env, now: () => NOW + later });
+  const mine = basket.payments[1];
+  mine.code = 'TOY-t_7';
+  assert.equal(readBill(basket, at, NOW).id, 'p_1');
+  delete mine.no;
+  assert.match((await open(COOKIE, p)).body, /name="id" value="t_7"/);
+  await press('paid', { id: 't_7', p });
+  assert.deepEqual(hooks.splice(0).map((h) => h.body), [{ type: 'PAID', no: 't_7', total: 12000 }]);
+  assert.match((await open()).body, /열린 QR 이 없습니다/, '설정에 안 적은 앱은 전과 같다');
+  later = 5000; // 방금 누른 것으로 치는 시간이 지난 뒤
+  for (const code of ['REAL-t_7', 'xTOY-t_7', 'TOY-t_7 ', 'TOY-', '', null, undefined]) {
+    mine.code = code;
+    assert.match((await open(COOKIE, p)).body, /열린 QR 이 없습니다/, String(code));
+    assert.equal((await press('paid', { id: 't_7', p })).status, 409, String(code));
+  }
+  assert.equal(hooks.length, 0);
 });
 
 test('주문이 된 뒤에는 두 번째 쿠키로 계속 보인다', async () => {
@@ -253,7 +274,11 @@ test('출처 둘 · 이름 · 금액 · 남은 시간이 따로 보인다 · 번
   assert.ok(!place(body, 2).includes('bank-wrong'), '출처마다 적은 알림만 단추가 나온다');
   assert.deepEqual(till.asked, [{ url: '/now', key: KEY }, { url: '/bills/t%209', key: KEY }]);
   till.open = null;
-  assert.match(place((await look()).body, 2), /열린 QR 이 없습니다/);
+  basket = null;
+  const empty = (await look()).body;
+  for (const n of [1, 2]) assert.match(place(empty, n), /열린 QR 이 없습니다/);
+  assert.match(place(empty, 1), /같은 폰 · 같은 브라우저/);
+  assert.doesNotMatch(place(empty, 2), /같은 폰/, '서버에 묻는 출처는 어느 폰에서 열어도 같다');
 });
 
 test('출처 둘 · 결제 번호와 금액이 같아도 누른 쪽에만 알림 한 번', async (t) => {

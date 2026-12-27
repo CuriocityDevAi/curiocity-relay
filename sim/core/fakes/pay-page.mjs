@@ -32,7 +32,7 @@ export function verdict({ kind, status, ignored }, { refused_status: refused = 4
 }
 
 /** 한 출처의 칸들. no = 출처가 여럿일 때의 차례(1부터) — 칸과 시험 이름 뒤에 붙는다. 하나뿐이면 빈 글자. */
-function parts({ name, bill, notices, problem, notify }, home, no) {
+function parts({ name, bill, notices, problem, notify, byCookie }, home, no) {
   const button = (kind, ko, id) => `<form method="post" action="${home}/${kind}"><input type="hidden" name="id" value="${esc(bill.id)}">${name && `<input type="hidden" name="from" value="${esc(name)}">`}<button class="${kind}" data-testid="bank-${kind}${no}"${name && ` aria-label="${esc(name)} · ${ko}"`}>${two(ko, id)}</button></form>`;
   const has = (kind) => Object.hasOwn(notify.bodies, kind);
   const last = notices.at(-1);
@@ -42,7 +42,9 @@ function parts({ name, bill, notices, problem, notify }, home, no) {
     : last ? `<p class="${result.good ? 'good' : 'bad'}" data-testid="bank-result${no}">${two(
       `${SENT[last.kind][0]} ${notices.filter((n) => n.kind === last.kind).length}번 보냄 · ${result.ko} (${last.status || '-'})`,
       `${SENT[last.kind][1]} · ${result.id}`)}</p>` : '';
-  if (!bill) return { bill: problem ? '' : `<p class="empty" data-testid="bank-empty${no}">${two('열린 QR 이 없습니다. 손님 화면에서 QR 을 띄우면 여기에 금액이 나옵니다', 'Belum ada QR. Buat QR di layar pelanggan dulu')}</p>`, time: '', said, buttons: '' };
+  // 쿠키로 찾는 출처는 다른 폰 · 다른 브라우저에서 열면 QR 이 있어도 못 찾는다
+  const where = byCookie ? `<p data-testid="bank-same-phone${no}">${two('QR 을 띄운 것과 같은 폰 · 같은 브라우저에서 열어야 보입니다', 'Buka di HP dan browser yang sama dengan layar QR')}</p>` : '';
+  if (!bill) return { bill: problem ? '' : `<p class="empty" data-testid="bank-empty${no}">${two('열린 QR 이 없습니다. 손님 화면에서 QR 을 띄우면 여기에 금액이 나옵니다', 'Belum ada QR. Buat QR di layar pelanggan dulu')}</p>${where}`, time: '', said, buttons: '' };
   return {
     bill: `<p class="amount" data-testid="bank-amount${no}">${money(bill.amount, bill.currency)}</p>
 <p class="items" data-testid="bank-order${no}">${bill.items.map((i) => `${esc(i.title)} × ${i.quantity}`).join(', ')}</p>`,
