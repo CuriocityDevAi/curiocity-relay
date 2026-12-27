@@ -203,7 +203,17 @@ export function lastUseIn(lines, seen) {
   }
   return last;
 }
-function watchUse(inbox) {
+/**
+ * 설정의 in_use_by 에 적힌 바깥 프로그램이 지금 돌고 있는가. 앱 서버를 바로 부르는 프로그램은 관찰 기록에 안 남아서, 그 프로그램이 스스로 적는 실행 기록으로 본다.
+ * 실행 기록 = JSON { pid, id, until(저절로 끝날 때 · 밀리초) }. 그 번호의 명령줄이 id 로 끝나야 살아 있는 것이다 — 기록만 남았거나 번호를 남이 다시 쓰면 아니다. until 이 지나도 아니다.
+ */
+export function runningNow(file, now = sec()) {
+  const r = readJson(file.replace(/^~(?=\/)/, HOME));
+  if (!Number.isInteger(r?.pid) || r.pid < 2 || !/^[0-9a-f]{16}$/.test(r.id) || !(r.until > now * 1000)) return false;
+  try { return execFileSync('ps', ['-ww', '-o', 'command=', '-p', String(r.pid)], { encoding: 'utf8', env: { ...E, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim().endsWith(` ${r.id}`); } catch { return false; }
+}
+/** 부를 때마다 마지막 사용 시각(초)을 준다. now = 지금(초) — 시험은 가짜 시계를 넣는다. */
+export function watchUse(inbox, inUseBy = [], now = sec) {
   const file = path.join(inbox, 'observer/http-proxy.jsonl'), seen = new Map();
   let offset = 0, last = 0;
   try { offset = fs.statSync(file).size; } catch { /* 아직 없음 */ }
@@ -215,6 +225,7 @@ function watchUse(inbox) {
       offset += end;
       last = Math.max(last, lastUseIn(buf.subarray(0, end).toString('utf8').split('\n').filter(Boolean), seen));
     } catch { /* 아직 기록이 없음 */ }
+    if (inUseBy.some((f) => runningNow(f, now()))) last = Math.max(last, now());
     return Math.max(last, lastInboxWrite(inbox));
   };
 }
@@ -330,7 +341,7 @@ async function keep(id, port, url) {
     }
     Object.assign(me, { state: 'up', up_at: sec() }); save();
     console.log(`떴음 ${url}`);
-    const use = watchUse(inbox);
+    const use = watchUse(inbox, app.config.in_use_by);
     for (const p of [...back.procs, serve]) p.gone.then(() => leave(1, '떠 있던 서버 하나가 죽음'));
     for (;;) {
       await sleep(TICK * 1000);
