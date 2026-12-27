@@ -133,7 +133,7 @@ describe('하위 호환 — tower 가 쓰는 watch/plan.mjs 가 새 칸을 그�
   it('리포의 지금 ledger/plan.json 이 검사기를 통과하고 tower 검사도 새 문제 없음', { skip: process.env.LEDGER_CHECK_MODE === 'main' && 'main 은 원장 검사 단계가 경고로 알림' }, () => {
     const p = JSON.parse(fs.readFileSync(path.join(ROOT, 'ledger/plan.json'), 'utf8'));
     assert.deepEqual(checkPlan(p).errors, []);
-    assert.equal(validatePlan(p).filter((e) => /\]\.(id|resolves_when|then|ref)\b|^health/.test(e)).length, 0);
+    assert.equal(validatePlan(p).filter((e) => /\]\.(id|req_ids|resolves_when|then|ref)\b|^health/.test(e)).length, 0);
   });
 });
 
