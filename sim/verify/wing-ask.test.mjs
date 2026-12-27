@@ -2,12 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createFront, resolveFront } from '../core/front/front.mjs';
-import { checkRecipe, fill, madeUp, stepEnv } from '../core/boot/run.mjs';
+import { UNKNOWN, checkRecipe, fill, madeUp, stepEnv } from '../core/boot/run.mjs';
 
 const APPS = path.resolve(import.meta.dirname, '../apps');
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(APPS, f), 'utf8'));
@@ -30,7 +31,7 @@ test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 �
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { by_hand: false, ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, login_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
@@ -169,4 +170,44 @@ test('직원 폰: 앞단의 길로 묻고 답한다 · 상담봇을 내리면 �
     process.kill(-p.pid, 'SIGTERM');
     assert.ok(await answers(staff, 0)); assert.equal((await ask('/'))[0], 502);
   } finally { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ } front.closeAllConnections(); front.close(); fs.rmSync(src, { recursive: true, force: true }); }
+});
+
+// M2-1219-GT — 회원 가입 · 로그인은 이 시험 Wing 에서만 켠다. 번호 확인 코드는 가짜 발송기가 메모리에만 둔다.
+const envOf = (r, name, vars) => fill(stepEnv(r, r.steps.find((s) => s.name === name)), vars);
+test('회원 로그인 스위치는 Wing 화면 서버의 환경에만 들어가고, 값 하나로 꺼진다', () => {
+  const vars = { ...filled('/s', 5), 'pg.url': 'x' }, having = (v) => recipe.steps.filter((s) => s.env && 'WING_LOGIN_OPEN' in fill(stepEnv(recipe, s, true), v)).map((s) => s.name);
+  assert.equal(envOf(recipe, 'wing', vars).WING_LOGIN_OPEN, 'true');
+  assert.deepEqual(having(vars), ['wing'], '굽기 · 상품 서버 · 상담봇에는 안 간다');
+  assert.equal(envOf(recipe, 'wing', { ...vars, login_open: 'false' }).WING_LOGIN_OPEN, 'false');
+});
+
+test('번호 확인 코드: 가짜 발송기는 상품 서버에만 끼우고, 보이는 주소가 앞단의 길과 맞는다', () => {
+  const vars = { ...filled('/s', 5), 'pg.url': 'x' }, fakes = envOf(recipe, 'commerce', vars), manifest = readJson('wing/manifest.json');
+  assert.deepEqual(fakes.NODE_OPTIONS.split(' '), ['fake-xendit.cjs', 'fake-phone-code.cjs'].map((f) => `--require=/s/apps/wing/e2e/${f}`));
+  assert.ok(fakes.PHONE_CODE_SECRET);
+  const [door, code] = recipe.sidecar.data.show.filter((s) => s.needs === '${login_on}'), route = manifest.front.routes.find((r) => code.path.startsWith(`${r.prefix}/`));
+  assert.deepEqual([door.label, door.path], ['회원 로그인 켜짐(시험)', '/id/login']);
+  assert.equal(route.to, 'backend:commerce');
+  assert.ok(manifest.backends.find((b) => b.name === manifest.front.backend).proxy_prefixes.includes(route.prefix));
+  assert.equal(`62${code.label.match(/0([\d-]+)/)[1].replaceAll('-', '')}`, code.path.split('/').at(-1), '글에 적힌 번호의 코드가 보인다');
+});
+
+test('다른 설계심 앱에는 회원 스위치도 가짜 코드 발송기도 없다', () => {
+  const others = fs.readdirSync(APPS).filter((a) => a !== 'wing' && fs.existsSync(path.join(APPS, a, 'boot.json')));
+  assert.ok(others.length >= 3, others.join(' '));
+  for (const a of others) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /WING_LOGIN_OPEN|fake-phone-code|PHONE_CODE_SECRET/, a);
+});
+
+test('켜기 글의 회원 로그인 줄은 로그인 화면이 정말 열릴 때만 나온다', async () => {
+  const s = step('login'), said = async (status) => {
+    const web = http.createServer((q, r) => { r.writeHead(status, { location: '/id' }); r.end(); });
+    await new Promise((r) => web.listen(0, '127.0.0.1', r));
+    const [cmd, ...args] = fill(s.run, { 'port.wing': web.address().port }), p = spawn(cmd, args);
+    let out = ''; p.stdout.on('data', (d) => { out += d; });
+    assert.equal(await new Promise((r) => p.on('close', r)), 0); web.closeAllConnections(); web.close();
+    return new RegExp(s.capture.login_on, 'm').exec(out)[1];
+  };
+  assert.ok(at('wing') < at('login'));
+  assert.equal(await said(200), '켜짐(시험)');
+  assert.equal(await said(307), UNKNOWN);
 });

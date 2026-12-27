@@ -5,6 +5,7 @@
   "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
   "secrets": ["admin_password", "ask_1", "ask_2", "ask_3"],
   "vars": {
+    "login_open": "true",
     "backend": "http://127.0.0.1:${port.commerce}",
     "shop": "http://localhost:${port.front}",
     "core": "${src}/apps/commerce-core",
@@ -27,7 +28,7 @@
       "STORE_CORS": "${shop},http://127.0.0.1:${port.front}", "ADMIN_CORS": "${backend}", "AUTH_CORS": "${backend}",
       "XENDIT_API_KEY": "xnd_development_fake", "XENDIT_WEBHOOK_TOKEN": "${hook_token}"
     },
-    "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs" },
+    "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs --require=${wing}/e2e/fake-phone-code.cjs", "PHONE_CODE_SECRET": "wing-sim-local" },
     "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
     "ask-key": { "ASK_KEY": "${ask_secret}" },
     "ask": {
@@ -42,7 +43,7 @@
       "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
     },
     "wing-run": {
-      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "en-US",
+      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_LOGIN_OPEN": "${login_open}", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "en-US",
       "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000",
       "WING_ASK": "on", "WING_ASK_URL": "http://127.0.0.1:${port.ask}/web-chat", "WING_ASK_SECRET": "${ask_secret}", "WING_ASK_APP_ID": "${ask_app}"
     }
@@ -110,6 +111,11 @@
     {
       "name": "wing", "cwd": "${run}/wing/apps/wing", "env": ["quiet", "wing", "wing-run"],
       "serve": ["node", "server.js"], "ready": { "url": "http://127.0.0.1:${port.wing}/id", "timeout_sec": 60 }
+    },
+    {
+      "$comment": "회원 가입 · 로그인은 이 시험 Wing 에서만 기본으로 켠다(vars.login_open · 끄려면 false) — 가게 자료가 끌 때마다 사라지는 지어낸 것이고, 메일은 보내는 곳이 없고, 번호 확인 코드는 가짜 발송기(fake-phone-code.cjs)의 메모리에만 남기 때문이다. 이 단계는 로그인 화면이 정말 열리는지 보고, 안 열리면 켜기 글에서 그 줄들만 뺀다.",
+      "name": "login", "capture": { "login_on": "^회원 로그인: (.+)$" },
+      "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1\")\" = 200 ] && echo '회원 로그인: 켜짐(시험)' || echo '회원 로그인: 알 수 없음'", "sh", "http://127.0.0.1:${port.wing}/id/login"]
     }
   ],
   "sidecar": {
@@ -120,7 +126,7 @@
       "admin": { "email": "${admin_email}", "password": "${admin_password}" },
       "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
       "database_url": "${pg.url}",
-      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }]
+      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }]
     }
   }
 }
