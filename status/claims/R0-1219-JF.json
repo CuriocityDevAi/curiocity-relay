@@ -1,0 +1,7 @@
+{
+  "id": "R0-1219-JF",
+  "hub": "r0",
+  "state": "done",
+  "at": "2026-12-27T19:01:33.032Z",
+  "note": "runner-v8.11.16+ed64695 cmux-split · 리포트 확인 r0/R0-1219-JF-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-JF.log · report_src=isolated"
+}
