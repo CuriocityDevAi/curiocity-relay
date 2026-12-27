@@ -116,3 +116,68 @@ test('#277 판을 설치한 기기에 다시 설치: hubview-live 만 더 끄고
 test('틀린 옵션: 설치하지 않고 멈춤', () => {
   const { h } = newHome(); assert.equal(run(h, '--previw').status, 2); assert.deepEqual(fs.readdirSync(h), []);
 });
+
+// M0-1219-GP: 안내 문서의 설치 한 줄을 그대로 돌린다 — 가짜 gh 로만 받고(curl 은 부르면 실패) 바깥 연결 0
+const DOCS = path.join(SCRIPTS, '..', 'docs');
+const LINE = read(path.join(DOCS, 'cmds.md')).split('\n').find((l) => l.includes('contents/scripts/cmds/install.sh'));
+const IMAC = read(path.join(DOCS, 'imac-hub.md')).match(/^\| 준비 \| `(.+?)` \|/m)[1];
+const SHELLS = ['bash', 'zsh'].filter((s) => !spawnSync(s, ['-c', ':']).error);
+// gh: 'ok' | 'login'(로그인 전) | 'denied'(404 · 진짜처럼 오류 글을 stdout 에 냄) | 'partial'(설치 글만 받아짐) | null(gh 없음)
+function world(gh) {
+  const { h, rc } = newHome(), bin = path.join(h, 'fakebin'); fs.mkdirSync(bin);
+  const put = (n, b) => fs.writeFileSync(path.join(bin, n), `#!/bin/bash\n${b}\n`, { mode: 0o755 });
+  put('curl', 'echo "$*" >> "$HOME/curl.log"; exit 9'); put('sleep', ':');
+  const missing = 'echo \'{"message":"Not Found","status":"404"}\'; echo "gh: Not Found (HTTP 404)" >&2; exit 1';
+  if (gh) put('gh', `echo "$*" >> "$HOME/gh.log"
+if [[ ${gh} == login ]]; then echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; fi
+[[ "$1 $2" == "auth token" ]] && { echo fake; exit 0; }
+[[ "$*" == *"Accept: application/vnd.github.raw"* ]] || exit 8
+p="\${@: -1}"; p="\${p#repos/CuriocityDevAi/curiocity-relay/contents/scripts/}"; p="\${p%?ref=main}"
+if [[ ${gh} == denied || ( ${gh} == partial && "$p" != cmds/install.sh ) ]]; then ${missing}; fi
+cat ${JSON.stringify(SCRIPTS)}/"$p"`);
+  // 진짜 gh 가 섞이지 않게 PATH = 가짜 + 필요한 도구 링크만
+  for (const t of ['bash', 'zsh', 'perl', 'cat', 'mktemp', 'mkdir', 'rm', 'mv', 'cp', 'cmp', 'chmod', 'sed', 'grep', 'tr', 'date', 'sort', 'basename', 'dirname', 'hostname', 'awk', 'uname', 'head', 'cut', 'diff', 'uniq']) {
+    const p = spawnSync('/bin/sh', ['-c', `command -v ${t}`], { encoding: 'utf8' }).stdout.trim();
+    if (p) fs.symlinkSync(p, path.join(bin, t));
+  }
+  const env = { HOME: h, PATH: bin, TMPDIR: os.tmpdir(), LANG: process.env.LANG ?? 'en_US.UTF-8' };
+  const go = (shell, line) => spawnSync(shell, ['-c', line], { env, encoding: 'utf8', input: '' });
+  return { h, rc, go, curled: () => fs.existsSync(path.join(h, 'curl.log')) };
+}
+for (const shell of SHELLS) {
+  test(`설치 한 줄(${shell}): 빈 HOME 에 gh 로만 깔리고 · 다시 깔아도 같다`, () => {
+    const w = world('ok'), line = LINE.replace('exec zsh', 'echo NEWSHELL');
+    const r = w.go(shell, line);
+    assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /맥북프로에서 먹는 명령[\s\S]*NEWSHELL/);
+    assert.equal(read(w.rc), ZONE); assert.ok(!w.curled());
+    const files = ['cmds/cmds.sh', 'cmds/commands.txt', 'air-status.sh', 'hubview.sh', 'hubview-live.sh', 'hubs-peek.sh'];
+    const same = () => { for (const f of files) assert.equal(read(path.join(w.h, '.curiocity-cmds/scripts', f)), read(path.join(SCRIPTS, f)), f); };
+    same(); const bins = fs.readdirSync(path.join(w.h, '.curiocity-cmds/bin')); assert.ok(bins.includes('ds'));
+    assert.equal(w.go(shell, line).status, 0); same();
+    assert.equal(read(w.rc), ZONE); assert.deepEqual(fs.readdirSync(path.join(w.h, '.curiocity-cmds/bin')), bins);
+  });
+  test(`설치 한 줄(${shell}): gh 없음 · 로그인 전 · 권한 없음 = 할 일을 말하고 멈춘다 · 바꾼 것 없음`, () => {
+    for (const gh of [null, 'login', 'denied']) {
+      const w = world(gh); fs.writeFileSync(w.rc, K);
+      const r = w.go(shell, LINE.replace('exec zsh', 'echo NEWSHELL'));
+      assert.match(r.stdout, /^✗ 못 받았습니다\. 먼저 칠 것: brew install gh && gh auth login\n$/, String(gh)); assert.ok(!w.curled());
+      assert.equal(read(w.rc), K); assert.ok(!fs.existsSync(path.join(w.h, '.curiocity-cmds')));
+    }
+  });
+  test(`iMac 준비 한 줄(${shell}): gh 로 받고 · 못 받으면 있던 파일을 덮지 않는다`, () => {
+    const f = (w) => path.join(w.h, 'imac-hub-install.sh'), get = IMAC.replace('; bash ~/imac-hub-install.sh;', ';');
+    assert.notEqual(get, IMAC);
+    const w = world('ok'); w.go(shell, get); assert.equal(read(f(w)), read(path.join(SCRIPTS, 'imac-hub-install.sh'))); assert.ok(!w.curled());
+    for (const gh of [null, 'login', 'denied']) {
+      const x = world(gh); fs.writeFileSync(f(x), 'old\n');
+      assert.match(x.go(shell, IMAC).stdout, /^✗ 못 받았습니다\. 먼저 칠 것: .*gh auth login\n$/); assert.equal(read(f(x)), 'old\n');
+    }
+  });
+}
+test('설치 글을 직접 돌릴 때: gh 없음 · 로그인 전 · 도중에 못 받음 = 한 줄로 말하고 종료 1 · 바꾼 것 없음', () => {
+  for (const [gh, say] of [[null, /^✗ gh 가 없습니다\. 먼저 칠 것: .*바꾼 것 없음\n$/], ['login', /^✗ GitHub 로그인이 안 됐습니다\. 먼저 칠 것: gh auth login .*\n$/], ['partial', /^✗ 파일을 못 받았습니다: cmds\/cmds\.sh — 바꾼 것 없음\n$/]]) {
+    const w = world(gh); fs.writeFileSync(w.rc, K);
+    const r = w.go('bash', `bash '${path.join(SCRIPTS, 'cmds/install.sh')}' mbp`);
+    assert.equal(r.status, 1); assert.match(r.stdout, say); assert.equal(read(w.rc), K); assert.ok(!fs.existsSync(path.join(w.h, '.curiocity-cmds')));
+  }
+});

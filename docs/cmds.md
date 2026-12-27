@@ -6,11 +6,12 @@
 ## 설치 · 업데이트 (기기마다 한 줄 · 다시 돌려도 됨)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh
+if S=$(gh api -H 'Accept: application/vnd.github.raw' repos/CuriocityDevAi/curiocity-relay/contents/scripts/cmds/install.sh); then bash -c "$S" cmds mbp && exec zsh; else echo '✗ 못 받았습니다. 먼저 칠 것: brew install gh && gh auth login'; fi
 ```
 
-Air 는 `bash -s air`, iMac 은 `bash -s imac`. 마지막에 그 기기의 명령 목록이 나오면 정상.
-바뀔 줄만 먼저 보려면 `bash -s mbp --preview` (아무것도 안 바꿈 · `exec zsh` 불필요).
+로그인된 `gh` 로 받는다(relay 가 비공개여도 됨). `gh` 가 없거나 로그인 전이면 먼저 칠 것을 한 줄로 알려 주고 멈춘다.
+Air 는 `cmds mbp` 를 `cmds air` 로, iMac 은 `cmds imac` 으로 바꾼다. 마지막에 그 기기의 명령 목록이 나오면 정상.
+바뀔 줄만 먼저 보려면 `cmds mbp --preview` (아무것도 안 바꿈).
 `~/.zshrc` 에서는 **문장 전체가 옛 이름 정의뿐인 줄만** 주석 처리하고 `# >>> curiocity cmds >>>` 구역만 넣는다. 애매한 줄은 건드리지 않고 "직접 확인하세요" 로 보여 준다. 원본은 `~/.zshrc.bak-cmds-<시각>`.
 
 텔레그램은 봇 세션을 다시 띄워야 먹는다 (Air 에서 한 줄):

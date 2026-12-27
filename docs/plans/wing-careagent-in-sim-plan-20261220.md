@@ -127,7 +127,7 @@ relay #380 과 이 PR 이 main 에 들어간 뒤, 맥북의 `ds` 명령을 새�
 2. 아래 한 줄을 붙여 넣고 Enter 를 누른다.
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/CuriocityDevAi/curiocity-relay/main/scripts/cmds/install.sh | bash -s mbp && exec zsh
+   if S=$(gh api -H 'Accept: application/vnd.github.raw' repos/CuriocityDevAi/curiocity-relay/contents/scripts/cmds/install.sh); then bash -c "$S" cmds mbp && exec zsh; else echo '✗ 못 받았습니다. 먼저 칠 것: brew install gh && gh auth login'; fi
    ```
 
    - 정상: 마지막에 쓸 수 있는 명령 목록이 나온다.

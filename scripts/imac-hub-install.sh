@@ -1,6 +1,7 @@
 #!/bin/bash
 # scripts/imac-hub-install.sh · M2-1212-I · 리뷰 허브(R0)를 iMac 에서 돌리기 위한 설치.
 #
+# 받는 한 줄 = docs/imac-hub.md '준비' (로그인된 gh 로 받는다 · relay 가 비공개여도 됨)
 #   bash imac-hub-install.sh            (= --dry-run) 폴더·설정·launchd 파일까지 준비. 켜지 않는다.
 #   bash imac-hub-install.sh --check    아무것도 만들지 않고 상태만 본다.
 #   bash imac-hub-install.sh --trial    러너를 한 바퀴만 돌린다 (리뷰 1건 시험 · 끝나면 꺼짐).
@@ -13,7 +14,7 @@
 set -uo pipefail
 
 MODE="${1:---dry-run}"
-case "$MODE" in --check|--dry-run|--trial|--load|--off) ;; *) sed -n '4,8p' "$0"; exit 2 ;; esac
+case "$MODE" in --check|--dry-run|--trial|--load|--off) ;; *) sed -n '5,9p' "$0"; exit 2 ;; esac
 
 LABEL="com.curiocity.hub-runner"
 HUB_HOME="$HOME/.hub-runner"
@@ -61,7 +62,7 @@ need() { # 이름 · 실행 파일 · 설치 한 줄
   if command -v "$2" >/dev/null 2>&1; then ok "$1"; else miss "$1 없음"; kyu "$3"; fi
 }
 need git git "xcode-select --install"
-need "gh" gh "brew install gh"
+need "gh" gh "brew install gh && gh auth login --hostname github.com --git-protocol https --web"
 need pnpm pnpm "npm install -g pnpm@9.15.0"
 need python3 python3 "xcode-select --install"
 need "psql (PostgreSQL)" psql "brew install postgresql@16"
