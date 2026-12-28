@@ -18,7 +18,7 @@ const sh = (args, env = {}) => spawnSync('bash', args, { env: { ...process.env, 
 const rows = fs.readFileSync(LIST, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'))
   .map((l) => { const [name, places, desc] = l.split('|').map((x) => x.trim()); return { name, places: places.split(/\s+/), desc }; });
 /** 터미널 명령의 글 — on 은 줄마다 시각이 붙어야 하고(R0-1219-JP) 나머지는 그대로 */
-const said = (r, a) => { if (a !== 'on') return r.stdout; assert.match(r.stdout, /^(\d\d:\d\d:\d\d [^\n]*\n)+$/); return r.stdout.replace(/^\d\d:\d\d:\d\d /gm, ''); };
+const said = (r, a) => { if (a !== 'on') return r.stdout; assert.match(r.stdout, /^(\[[\w.-]+\] \d\d:\d\d:\d\d [^\n]*\n)+$/); return r.stdout.replace(/^\[[\w.-]+\] \d\d:\d\d:\d\d /gm, ''); };
 const PLACES = ['mbp', 'air', 'imac', 'telegram'];
 const shownIn = (out, r) => out.split('\n').some((l) => l.trim().startsWith(r.name) && l.includes(r.desc));
 
