@@ -1,3 +1,5 @@
 {"ts":"2026-12-28T03:06:45.234Z","id":"R0-1219-JZ","hub":"r0","event":"queued","model":"opus"}
 {"ts":"2026-12-28T03:07:21.758Z","id":"R0-1219-JZ","hub":"r0","event":"queued","model":"opus"}
 {"ts":"2026-12-28T03:07:32.517Z","id":"R0-1219-JZ","hub":"?","event":"started"}
+{"ts":"2026-12-28T03:24:31.074Z","id":"R0-1219-JZ","hub":"r0","event":"report"}
+{"ts":"2026-12-28T03:24:31.074Z","id":"R0-1219-JZ","hub":"r0","event":"done"}
