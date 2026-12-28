@@ -15,9 +15,9 @@ after(() => { for (const d of tmps) rmSync(d, { recursive: true, force: true });
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 
-/** 폴더 전체를 사흘 전 것으로 만든다 (git 기록 포함). */
-function age(wt) {
-  const old = Date.now() / 1000 - 72 * 3600;
+/** 폴더 전체를 hours 시간 전(기본 사흘) 것으로 만든다 (git 기록 포함). */
+function age(wt, hours = 72) {
+  const old = Date.now() / 1000 - hours * 3600;
   const walk = (p) => {
     for (const e of readdirSync(p, { withFileTypes: true })) { const c = join(p, e.name); if (e.isDirectory()) walk(c); lutimesSync(c, old, old); }
     lutimesSync(p, old, old);
@@ -38,7 +38,8 @@ function world() {
   mkdirSync(join(repo, 'sim/verify/approved'), { recursive: true }); writeFileSync(join(repo, 'sim/verify/approved/.gitkeep'), '');
   g(repo, 'add', '.'); g(repo, 'commit', '-qm', 'init'); g(repo, 'push', '-q', 'origin', 'main');
   writeFileSync(join(dir, 'prs.json'), '[]');
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${join(dir, 'prs.json')}"\n`); chmodSync(join(bin, 'gh'), 0o755);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in *"--state closed"*) cat "${join(dir, 'closed.json')}";; *) cat "${join(dir, 'prs.json')}";; esac\n`); chmodSync(join(bin, 'gh'), 0o755);
+  writeFileSync(join(dir, 'closed.json'), '[]');
   let n = 0;
   /** 치워도 되는 폴더 하나. change 로 조건 하나를 어긋낸다. */
   const wt = (change = () => {}, { push = true, old = true } = {}) => {
@@ -53,10 +54,12 @@ function world() {
   };
   const prs = (l) => writeFileSync(join(dir, 'prs.json'), JSON.stringify(l));
   const withPath = async (fn, path = `${bin}:${process.env.PATH}`) => { const p = process.env.PATH; process.env.PATH = path; try { return await fn(); } finally { process.env.PATH = p; } };
-  const go = (opt = {}) => withPath(() => sweep({ roots: [root], ...opt }));
+  const claims = join(dir, 'claims'); mkdirSync(claims);
+  const claim = (id, state) => writeFileSync(join(claims, `${id}.json`), JSON.stringify({ id, state }));
+  const go = (opt = {}) => withPath(() => sweep({ roots: [root], claimsDir: claims, ...opt }));
   const home = join(dir, 'home'); mkdirSync(home); // 지운 목록 · 허브 상태가 진짜 홈에 쓰이지 않게
   const cli = (...a) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
-  return { dir, home, root, repo, bin, wt, prs, go, cli, withPath };
+  return { dir, home, root, repo, bin, wt, prs, claims, claim, go, cli, withPath };
 }
 const whyOf = (r, p) => r.kept.find((k) => k.path === p)?.why;
 
@@ -104,6 +107,17 @@ test('부품 폴더 안 · @이름 아래 · 폴더 자체를 가리키는 바�
   for (const p of lenders) assert.match(whyOf(r, p) ?? '(골라짐)', /빌려주는 폴더/);
 });
 
+test('바로가기 훑기는 작은 덩어리로 나뉘고, 나뉘어도 깊은 바로가기를 찾는다', async () => {
+  const w = world(); const lender = w.wt(); for (let i = 0; i < 14; i++) w.wt();
+  const deep = join(w.root, 'pile', 'one', 'a', 'b'); mkdirSync(deep, { recursive: true }); symlinkSync(lender, join(deep, 'to'));
+  const seen = join(w.dir, 'finds');
+  writeFileSync(join(w.bin, 'find'), `#!/bin/sh\ncase "$*" in *"-type l"*) echo "$*" >> "${seen}";; esac\nexec /usr/bin/find "$@"\n`); chmodSync(join(w.bin, 'find'), 0o755);
+  assert.match(whyOf(await w.go(), lender) ?? '(골라짐)', /빌려주는 폴더/);
+  const most = Math.max(...readFileSync(seen, 'utf8').trim().split('\n').map((l) => l.split(' -type l')[0].split(' ').length));
+  assert.ok(most <= 10, `한 번에 ${most}곳`);
+  assert.ok(!readFileSync(seen, 'utf8').split(/\s/).includes(join(w.root, 'wts')), '일감 폴더 모음을 통째로 훑음');
+});
+
 test('확인한 뒤 지우기 직전에 생긴 것: 다시 확인에서 걸리고, 그 뒤에 생긴 것은 git 이 거절한다', async () => {
   const w = world();
   const [newFile, hidden, commit, late] = [w.wt(), w.wt(), w.wt(), w.wt()];
@@ -120,6 +134,57 @@ test('확인한 뒤 지우기 직전에 생긴 것: 다시 확인에서 걸리�
   assert.match(whyOf(r, late), /git 이 거절/);
   assert.equal(readFileSync(join(late, 'late.txt'), 'utf8'), 'x');
   assert.ok(existsSync(join(hidden, 'shots', 'a.png')));
+});
+
+test('PR 이 끝난 폴더는 두 시간만 조용하면 치운다 · 그 밖은 그대로 이틀', async () => {
+  const w = world(); const closed = []; const open = [];
+  const at = (hours, { pr = true, state = 'MERGED', claim = 'done', more = false, reopened = false, bundled = false } = {}) => {
+    const p = w.wt((d, id) => {
+      if (claim) w.claim(id, claim);
+      const entry = { number: 9, state, headRefName: id, headRefOid: g(d, 'rev-parse', 'HEAD') };
+      if (pr) closed.push(entry);
+      if (reopened) open.push(entry);
+      if (bundled) { // 이 커밋 위에 쌓인 묶음 PR 이 아직 열려 있다
+        const top = g(d, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'bundle'); g(d, 'push', '-q', 'origin', `${top}:refs/heads/bundle-${id.slice(-1)}`);
+        open.push({ number: 10, headRefName: `bundle-${id.slice(-1)}`, headRefOid: top });
+      }
+      if (more) { writeFileSync(join(d, 'work.txt'), 'more'); g(d, 'commit', '-qam', 'more'); g(d, 'push', '-q', 'origin', id); }
+    }, { old: false });
+    age(p, hours); return p;
+  };
+  const done = at(3); const bundled = at(3, { bundled: true }); const bundledNoPr = at(72, { pr: false, bundled: true }); const fresh = at(1); const noPr = at(3, { pr: false }); const more = at(3, { more: true }); const reopened = at(3, { reopened: true });
+  // 도는 허브의 폴더 · 닫혔지만 묶음에 안 들어간 가지 (#441 리뷰: 고치기 전에는 지워졌다)
+  const running = at(3, { claim: 'started' }); const runningBundled = at(3, { claim: 'started', bundled: true }); const blocked = at(3, { claim: 'blocked' });
+  const noClaim = at(3, { claim: null }); const badClaim = at(3); writeFileSync(join(w.claims, `${basename(badClaim)}.json`), '{"state":"do');
+  const shut = at(3, { state: 'CLOSED' }); const shutBundled = at(3, { state: 'CLOSED', bundled: true }); const restarted = at(3);
+  w.prs(open); writeFileSync(join(w.dir, 'closed.json'), JSON.stringify(closed));
+  const gh = readFileSync(join(w.bin, 'gh'), 'utf8');
+  writeFileSync(join(w.bin, 'gh'), gh.replace('case', 'case "$*" in *"--state closed"*) exit 1;; esac\ncase'));
+  const blind = await w.go();
+  assert.match(whyOf(blind, done) ?? '(골라짐)', /이틀 안에 씀/, '끝난 PR 을 못 물어보면 이틀');
+  assert.match(whyOf(blind, bundled) ?? '(골라짐)', /열린 PR 의 커밋/);
+  assert.match(blind.problems.join(), /끝난 PR 목록을 못 받음/); assert.equal(blind.problems.length, 1);
+  writeFileSync(join(w.bin, 'gh'), gh.replace('case', `echo "$*" >> "${join(w.dir, 'asked')}"\ncase`));
+  const r = await w.go({ apply: true, hooks: { beforeRecheck(p) { if (p === restarted) w.claim(basename(p), 'started'); } } });
+  for (const [name, p, re] of [['도는 허브', running, /이틀 안에 씀/], ['도는 허브 · 열린 묶음', runningBundled, /열린 PR 의 커밋/], ['막힌 일감', blocked, /이틀 안에 씀/], ['기록 없음', noClaim, /이틀 안에 씀/], ['깨진 기록', badClaim, /이틀 안에 씀/],
+    ['닫힘 · 묶음에 없음', shut, /이틀 안에 씀/], ['지우기 직전에 다시 돎', restarted, /직전에 바뀜: 이틀 안에 씀/]]) { assert.match(whyOf(r, p) ?? '(지워짐)', re, name); assert.ok(existsSync(p), name); }
+  assert.equal(readFileSync(join(w.dir, 'asked'), 'utf8').split('--state closed').length - 1, 1, '끝난 PR 목록은 한 번만 받는다');
+  assert.deepEqual(r.removed.map((p) => p.path), [done, bundled, shutBundled], '자기 PR 이 끝났으면 묶음 PR 이 열려 있어도 끝난 폴더');
+  assert.match(whyOf(r, bundledNoPr), /열린 PR 의 커밋/);
+  assert.match(whyOf(r, fresh), /두 시간 안에 씀/);
+  assert.match(whyOf(r, noPr), /이틀 안에 씀/);
+  assert.match(whyOf(r, more), /이틀 안에 씀/, 'PR 이 끝난 뒤 커밋을 더 올린 폴더');
+  assert.match(whyOf(r, reopened), /열린 PR/);
+});
+
+test('명령줄: 일감 기록은 러너 폴더의 status/claims 에서 읽는다', () => {
+  const w = world(); const p = w.wt(undefined, { old: false }); age(p, 3);
+  writeFileSync(join(w.dir, 'closed.json'), JSON.stringify([{ state: 'MERGED', headRefOid: g(p, 'rev-parse', 'HEAD') }]));
+  const dir = join(w.home, 'projects', 'curiocity-relay', 'status', 'claims'); mkdirSync(dir, { recursive: true });
+  for (const [state, n] of [['started', 0], ['done', 1]]) {
+    writeFileSync(join(dir, `${basename(p)}.json`), JSON.stringify({ state }));
+    assert.match(w.cli().stdout, new RegExp(`치울 수 있는 폴더 ${n}개`), state);
+  }
 });
 
 test('숨은 파일이 git 설정으로 가려져 있어도 찾는다', async () => {

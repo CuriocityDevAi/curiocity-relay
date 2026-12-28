@@ -21,6 +21,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const HOUR = 3600_000;
 export const IDLE_MS = 48 * HOUR;
+export const DONE_IDLE_MS = 2 * HOUR;               // 끝난 폴더만. 무엇이 끝난 것인지는 judge() 의 done (M2-1219-HM · Kyu 승인 2026-12-28)
 export const LOW_GB = 15;
 export const MAX_PER_DAY = 100;
 const LINKS_MAX_AGE_MS = 5 * 60_000;                  // 지우는 동안 바로가기 목록이 이보다 낡으면 다시 훑는다
@@ -30,6 +31,7 @@ const REBUILT = /(^|\/)(node_modules|\.next|\.medusa|\.husky\/_)\/?$/;
 const APPROVED = /^sim\/verify\/approved\/[^/]+\.spec\.mjs$/; // 설계심 승인 대본. 다시 못 만들 수 있다
 const IN_PROGRESS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG'];
 const PR_LIMIT = 1000;
+const CLOSED_LIMIT = 3000;
 
 const run = (cmd, args, { input, ...opts } = {}) => new Promise((ok, no) => {
   const p = execFile(cmd, args, { maxBuffer: 512 * 1024 * 1024, timeout: 120_000, ...opts },
@@ -74,13 +76,18 @@ async function listWorktrees(repo) {
   }).filter((w) => existsSync(w.listed)).map((w) => ({ ...w, path: realpathSync(w.listed) }));
 }
 
-/** GitHub 에 지금 있는 커밋(가지 · PR)과 열린 PR. 못 물어보면 던진다 → 그 리포는 전부 남긴다. */
-async function githubFacts(repo) {
+/** GitHub 에 지금 있는 커밋(가지 · PR)과 열린 PR. 못 물어보면 던진다 → 그 리포는 전부 남긴다.
+ *  known = 이번에 이미 받은 끝난 PR 목록. 크고, 다시 열린 PR 은 열린 PR 목록이 가려 주므로 한 번만 받는다. */
+async function githubFacts(repo, known) {
   const slug = (await git(repo, ['remote', 'get-url', 'origin'])).trim().match(/([^/:]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
   if (!slug) throw new Error('origin 주소를 못 읽음');
-  const [refs, prs] = await Promise.all([
+  const prList = (state, limit, fields) => run('gh', ['pr', 'list', '-R', slug, '--state', state, '--limit', String(limit), '--json', fields], { cwd: repo }).then(JSON.parse);
+  let closedError = null;
+  const [refs, prs, closed] = await Promise.all([
     git(repo, ['ls-remote', 'origin', 'refs/heads/*', 'refs/pull/*/head']),
-    run('gh', ['pr', 'list', '-R', slug, '--state', 'open', '--limit', String(PR_LIMIT), '--json', 'number,headRefName,headRefOid'], { cwd: repo }).then(JSON.parse),
+    prList('open', PR_LIMIT, 'number,headRefName,headRefOid'),
+    // 끝난 PR(머지 포함). 못 물어보면 빈 목록 → 끝난 폴더가 없는 것으로 보고 원래대로 이틀을 기다린다
+    known ?? prList('closed', CLOSED_LIMIT, 'state,headRefOid').catch((e) => { closedError = line1(e); return []; }),
   ]);
   if (prs.length >= PR_LIMIT) throw new Error('열린 PR 이 너무 많아 다 못 봄');
   const byRef = new Map(lines(refs).map((l) => l.split('\t').reverse()));
@@ -91,7 +98,7 @@ async function githubFacts(repo) {
   const openOnly = open.filter((s) => s !== main);
   const openCommits = new Set(openOnly.length
     ? lines(await git(repo, ['rev-list', '--stdin'], { input: [...openOnly, ...(open.includes(main) ? [`^${main}`] : [])].join('\n') + '\n' })) : []);
-  return { remote, prs, openCommits };
+  return { remote, prs, openCommits, closed, closedError };
 }
 
 /** 돌고 있는 프로세스가 붙잡은 경로 전부. 못 읽으면 null → 전부 남긴다. */
@@ -104,12 +111,21 @@ async function processFacts() {
 
 /** 바로가기(symlink)가 가리키는 곳 전부: [{from, to}]. 읽지 못한 폴더가 있으면 unread 에 남긴다. */
 async function linkFacts(roots) {
-  // 큰 뿌리는 한 층 아래로 나눠 동시에 훑는다
+  // 큰 뿌리는 한 층 아래로, 일감 폴더를 모아 둔 자리(리포가 아닌 폴더)는 두 층 아래로 나눠 훑는다.
+  // 한 덩어리가 크면 기계가 바쁠 때 시간 초과로 끊겨 모든 폴더가 남는다 (2026-12-28 에 40개가 그랬다)
   const jobs = [];
+  const below = async (d) => (await readdir(d, { withFileTypes: true })).filter((e) => e.name !== '.git');
   for (const r of roots) {
-    const kids = (await readdir(r, { withFileTypes: true })).filter((e) => e.name !== '.git').map((e) => join(r, e.name));
-    if (basename(r) === 'node_modules' || kids.length < 2) jobs.push([r]);
-    else for (let i = 0; i < kids.length; i += 40) jobs.push(kids.slice(i, i + 40));
+    const kids = await below(r);
+    if (basename(r) === 'node_modules' || kids.length < 2) { jobs.push([r]); continue; }
+    const parts = [];
+    for (const e of kids) {
+      const d = join(r, e.name);
+      const split = e.isDirectory() && e.name !== 'node_modules' && !existsSync(join(d, '.git'));
+      const deeper = split ? await below(d).catch(() => null) : null; // 못 읽으면 폴더째 넘긴다 → find 가 못 읽었다고 알린다
+      if (deeper) parts.push(...deeper.map((x) => join(d, x.name))); else parts.push(d);
+    }
+    for (let i = 0; i < parts.length; i += 10) jobs.push(parts.slice(i, i + 10));
   }
   const found = new Set(); const unread = [];
   await each(jobs, 4, async (dirs) => {
@@ -142,8 +158,8 @@ async function launchdText() {
   } catch { return null; }
 }
 
-/** 이틀 안에 고친 파일이 하나라도 있나. 부품 폴더 속은 안 본다. 못 읽는 곳이 있으면 던진다 → 남긴다. */
-const touched = async (dir) => (await run('find', [dir, '-mmin', `-${IDLE_MS / 60_000 + 1}`, '-print', '-quit', '-o', '-name', 'node_modules', '-prune'])) !== '';
+/** ms 안에 고친 파일이 하나라도 있나. 부품 폴더 속은 안 본다. 못 읽는 곳이 있으면 던진다 → 남긴다. */
+const touched = async (dir, ms) => (await run('find', [dir, '-mmin', `-${ms / 60_000 + 1}`, '-print', '-quit', '-o', '-name', 'node_modules', '-prune'])) !== '';
 const sizeOf = async (dir) => parseInt(await run('du', ['-sk', '-I', 'node_modules', dir]), 10) * 1024;
 
 const mentions = (text, dir) => {
@@ -214,7 +230,12 @@ async function judge(wt, f) {
 
   const pr = f.gh.prs.find((p) => p.headRefName === wt.branch || p.headRefName.includes(basename(path)) || p.headRefOid === wt.head);
   if (pr) return { why: `열린 PR #${pr.number}` };
-  if (f.gh.openCommits.has(wt.head)) return { why: '열린 PR 의 커밋' };
+  // "끝난 폴더" = 일감 기록이 done 이고, 지금 커밋을 마지막 커밋으로 가진 PR 이 머지됐거나, 닫혔어도 열린 묶음 PR 에 들어 있다.
+  // 이름만 같고 커밋이 더 있으면 아니다. 기록을 못 읽어도 아니다(허브의 작업 자리는 상주 폴더라 lsof 로는 도는 일감을 다 못 본다)
+  const claim = f.claimsDir ? await readFile(join(f.claimsDir, `${basename(path)}.json`), 'utf8').then((s) => JSON.parse(s).state).catch(() => null) : null;
+  const done = claim === 'done' && f.gh.closed.some((p) => p.headRefOid === wt.head && (p.state === 'MERGED' || f.gh.openCommits.has(wt.head)));
+  // 끝난 폴더면, 그 커밋을 담은 묶음 PR 이 아직 열려 있어도 이 폴더는 끝난 것이다
+  if (!done && f.gh.openCommits.has(wt.head)) return { why: '열린 PR 의 커밋' };
 
   if (paths.some((d) => f.procs.files.some((p) => inside(p, d)) || mentions(f.procs.args, d))) return { why: '쓰는 프로세스 있음' };
   if (paths.some((d) => mentions(f.launchd, d))) return { why: '자동 실행이 이 폴더를 씀' };
@@ -235,7 +256,8 @@ async function judge(wt, f) {
   // status 가 못 보게 표시해 둔 파일(assume-unchanged · skip-worktree)도 고친 것일 수 있다
   if (/^(?:[a-z]|S) /m.test(await git(path, ['ls-files', '-v']))) return { why: 'git 이 안 보게 표시한 파일' };
   const logs = await lstat(join(gitDir, 'logs', 'HEAD')).catch(() => null);
-  if (Date.now() - (logs?.mtimeMs ?? 0) < IDLE_MS || await touched(path)) return { why: '이틀 안에 씀' };
+  const idle = done ? DONE_IDLE_MS : IDLE_MS;
+  if (Date.now() - (logs?.mtimeMs ?? 0) < idle || await touched(path, idle)) return { why: done ? '두 시간 안에 씀' : '이틀 안에 씀' };
 
   // 맨 마지막에 본다 — 지우기와의 틈이 가장 짧게
   const st = await statusOf(path);
@@ -257,23 +279,26 @@ const safeJudge = (wt, f) => judge(wt, f).catch((e) => ({ why: `확인 못 함: 
 /**
  * 기본 = 세기만. apply 일 때만 지운다.
  * keepRoot = 승인 대본을 담을 자리(없으면 대본이 있는 폴더는 남긴다). 담는 것도 apply 일 때만.
+ * claimsDir = 일감 기록(<폴더 이름>.json) 자리. 없으면 끝난 폴더가 없는 것으로 보고 모두 이틀을 기다린다.
  * max = 이번에 지울 수 있는 수. 넘는 것은 left 로 돌려준다(다음 날 다시 고른다).
  * record = 지우기 직전에 한 줄 적는 함수. 못 적으면 그 폴더는 남긴다.
  * hooks.beforeRecheck / afterKeep / beforeRemove = 시험이 그 틈에 파일을 만들어 보는 자리.
  */
-export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = null, max = MAX_PER_DAY, record = () => {}, hooks = {}, log = () => {} }) {
+export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = null, claimsDir = null, max = MAX_PER_DAY, record = () => {}, hooks = {}, log = () => {} }) {
   const repos = await findRepos(roots);
   const problems = [];
   const ghFor = new Map(); const worktrees = [];
   await each(repos, 4, async (repo) => {
     worktrees.push(...await listWorktrees(repo));
-    ghFor.set(repo, await githubFacts(repo).catch((e) => { problems.push(`${repo}: ${line1(e)}`); return null; }));
+    const gh = await githubFacts(repo).catch((e) => { problems.push(`${repo}: ${line1(e)}`); return null; });
+    if (gh?.closedError) problems.push(`${repo}: 끝난 PR 목록을 못 받음 → 모두 이틀을 기다림 (${gh.closedError})`);
+    ghFor.set(repo, gh);
   });
   worktrees.sort((a, b) => a.path.localeCompare(b.path));
   const real = [...roots, ...linkRoots].filter(existsSync).map((d) => realpathSync(d));
   const scanRoots = [...new Set([...real, ...worktrees.map((w) => w.path).filter((p) => !real.some((r) => inside(p, r)))])];
   const [procs, launchd] = await Promise.all([processFacts(), launchdText()]);
-  const facts = { procs, launchd, worktrees, keepRoot };
+  const facts = { procs, launchd, worktrees, keepRoot, claimsDir };
 
   const passed = []; const kept = [];
   await each(worktrees, 6, async (wt) => {
@@ -302,9 +327,9 @@ export async function sweep({ roots, linkRoots = [], apply = false, keepRoot = n
       // 대본은 다시 판정하기 전에 담는다: 담은 뒤에 바뀌거나 새로 생긴 대본은 판정의 해시 비교에서 걸린다
       if (keepRoot && p.approved) { await keepApproved(p.path, join(keepRoot, basename(p.path)), worktrees); await hooks.afterKeep?.(p.path); }
       if (Date.now() - freshLinks.at > LINKS_MAX_AGE_MS || hooks.beforeRecheck) freshLinks = await linkFacts(scanRoots.filter(existsSync));
-      const [gh, nowProcs, nowLaunchd, list] = await Promise.all([githubFacts(p.repo), processFacts(), launchdText(), listWorktrees(p.repo)]);
+      const [gh, nowProcs, nowLaunchd, list] = await Promise.all([githubFacts(p.repo, ghFor.get(p.repo).closed), processFacts(), launchdText(), listWorktrees(p.repo)]);
       const now = list.find((w) => w.path === p.path);
-      r = now ? await judge(now, { gh, procs: nowProcs, launchd: nowLaunchd, links: freshLinks, keepRoot, mustBeKept: true, worktrees: [...worktrees.filter((w) => w.repo !== p.repo), ...list] }) : { why: '목록에서 사라짐' };
+      r = now ? await judge(now, { gh, procs: nowProcs, launchd: nowLaunchd, links: freshLinks, keepRoot, claimsDir, mustBeKept: true, worktrees: [...worktrees.filter((w) => w.repo !== p.repo), ...list] }) : { why: '목록에서 사라짐' };
     } catch (e) { r = { why: `확인 못 함: ${line1(e)}` }; }
     if (r.why) { kept.push({ ...p, why: `지우기 직전에 바뀜: ${r.why}` }); log(`남김 ${p.path} · ${r.why}`); continue; }
     const entry = { path: p.path, repo: p.repo, head: p.head, branch: p.branch, approved: p.approved };
@@ -400,7 +425,7 @@ async function sweepAndPrint(opt, stamp) {
   const before = freeGb();
   const list = removedLog(join(homedir(), '.hub-runner', 'worktree-sweep-removed.ndjson'));
   const max = opt.apply ? Math.max(0, MAX_PER_DAY - await list.today()) : MAX_PER_DAY;
-  const r = await sweep({ max, record: list.record, roots, linkRoots: own ? [] : [join(homedir(), '.hub-runner')], apply: opt.apply, keepRoot: opt.keepApproved ? join(homedir(), '.hub-runner', 'kept-approved') : null, log: console.log });
+  const r = await sweep({ max, record: list.record, roots, linkRoots: own ? [] : [join(homedir(), '.hub-runner')], apply: opt.apply, claimsDir: join(homedir(), 'projects', 'curiocity-relay', 'status', 'claims'), keepRoot: opt.keepApproved ? join(homedir(), '.hub-runner', 'kept-approved') : null, log: console.log });
   const gb = (l) => (l.reduce((s, x) => s + x.bytes, 0) / 1e9).toFixed(1);
   if (!opt.apply) for (const p of r.picked) console.log(`치울 수 있음 ${(p.bytes / 1e6).toFixed(0).padStart(5)}MB ${p.path}${p.approved ? ` · 승인 대본 ${p.approved}개를 먼저 담음` : ''}`);
   if (opt.kept) for (const k of r.kept) console.log(`남김 ${k.path} · ${k.why}`);
