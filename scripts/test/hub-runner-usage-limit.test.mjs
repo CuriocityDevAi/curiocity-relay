@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectUsageLimitInScreen, parseResetsAt } from '../lib/usage-limit.mjs';
 
+// fixture 를 찍은 날. 실제 시계를 쓰면 11-30 이 지난 뒤 연도 추론이 달라진다.
+const CAPTURED_AT = Date.parse('2026-11-28T00:00:00Z');
+
 // ─── fixture: 오늘 로그 3개에서 추출한 실제 화면 텍스트 ───────────────────
 const FIXTURE_M0 = `\
      ⎿  You've hit your limit · resets Nov 30 at 9am \n\
@@ -47,31 +50,37 @@ const FIXTURE_M3 = `\
 
 // ─── 1. fixture 3건 감지 + resets_at ISO 검증 ────────────────────────────
 test('M0 fixture — 감지 + resets_at ISO', () => {
-  const result = detectUsageLimitInScreen(FIXTURE_M0);
+  const result = detectUsageLimitInScreen(FIXTURE_M0, CAPTURED_AT);
   assert.ok(result !== null, '감지 실패');
   assert.ok(result.resetsText.includes('Nov 30'), `resetsText에 날짜 없음: ${result.resetsText}`);
   assert.equal(result.resetsAt, '2026-11-30T02:00:00.000Z', `resets_at 불일치: ${result.resetsAt}`);
 });
 
 test('M2 fixture — 감지 + resets_at ISO', () => {
-  const result = detectUsageLimitInScreen(FIXTURE_M2);
+  const result = detectUsageLimitInScreen(FIXTURE_M2, CAPTURED_AT);
   assert.ok(result !== null, '감지 실패');
   assert.ok(result.resetsText.includes('Nov 30'), `resetsText에 날짜 없음: ${result.resetsText}`);
   assert.equal(result.resetsAt, '2026-11-30T02:00:00.000Z', `resets_at 불일치: ${result.resetsAt}`);
 });
 
 test('M3 fixture — 감지 + resets_at ISO', () => {
-  const result = detectUsageLimitInScreen(FIXTURE_M3);
+  const result = detectUsageLimitInScreen(FIXTURE_M3, CAPTURED_AT);
   assert.ok(result !== null, '감지 실패');
   assert.ok(result.resetsText.includes('Nov 30'), `resetsText에 날짜 없음: ${result.resetsText}`);
   assert.equal(result.resetsAt, '2026-11-30T02:00:00.000Z', `resets_at 불일치: ${result.resetsAt}`);
+});
+
+test('날짜 경계 — 11-30 이 지난 뒤의 "Nov 30" 은 다음 해', () => {
+  const now = Date.parse('2026-12-27T00:00:00Z');
+  assert.equal(parseResetsAt('Nov 30 at 9am', '(Asia/Jakarta)', now), '2027-11-30T02:00:00.000Z');
+  assert.equal(detectUsageLimitInScreen(FIXTURE_M0, now).resetsAt, '2027-11-30T02:00:00.000Z');
 });
 
 // ─── 2. 경과 시각 → parseResetsAt null (자동 해제 판정) ───────────────────
 test('경과 날짜 → parseResetsAt null (자동 해제 가능)', () => {
   // Nov 27 at 9am Jakarta — 오늘(2026-11-28)보다 과거, 연도+1=2027이면 미래 → 2027-11-27T02:00:00Z
   // 자동 해제 판정: checkRunnerPauseExpiry 는 resets_at ISO 가 Date.now() 미만이면 해제
-  const past = parseResetsAt('Nov 27 at 9am', '(Asia/Jakarta)');
+  const past = parseResetsAt('Nov 27 at 9am', '(Asia/Jakarta)', CAPTURED_AT);
   // 오늘 2026-11-28, Nov 27 2026 = 과거 → year+1=2027 반환
   assert.ok(past !== null, 'past 날짜가 null — 연도 추론 실패');
   assert.ok(past.startsWith('2027-11-27'), `2027 연도 추론 실패: ${past}`);
