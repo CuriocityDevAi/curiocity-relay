@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createFront, resolveFront } from '../core/front/front.mjs';
+import { runRequests } from '../core/boot/http-steps.mjs';
 import { UNKNOWN, checkRecipe, fill, madeUp, stepEnv } from '../core/boot/run.mjs';
 
 const APPS = path.resolve(import.meta.dirname, '../apps');
@@ -31,7 +32,7 @@ test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 �
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { by_hand: false, login_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, login_on: 'x', member_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
@@ -210,4 +211,55 @@ test('켜기 글의 회원 로그인 줄은 로그인 화면이 정말 열릴 �
   assert.ok(at('wing') < at('login'));
   assert.equal(await said(200), '켜짐(시험)');
   assert.equal(await said(307), UNKNOWN);
+});
+
+// R0-1219-JZ — 켤 때 넣는 시험 회원과 주문 한 건. 레시피의 요청을 가짜 상품 서버에 그대로 보낸다(안 되면 어떻게 되는지는 코어 시험 run.test.mjs 가 본다).
+async function seedMember({ fakes = true } = {}) {
+  const hits = [], bodies = {}, answers = {
+    '/auth/customer/emailpass/register': { token: 't0' }, '/store/customers': {}, '/auth/customer/emailpass': { token: 't1' }, '/store/customers/me': { customer: { email: 'x' } },
+    '/store/regions': { regions: [{ id: 'eu', currency_code: 'eur' }, { id: 'r', currency_code: 'idr' }] }, '/store/products': { products: [{ variants: [{ id: 'v' }] }] }, '/store/carts': { cart: { id: 'c' } },
+    '/store/carts/c/line-items': {}, '/store/carts/c': {}, '/store/pickup/carts/c': {}, '/hooks/payment/xendit': {}, '/store/orders': { orders: [{ custom_display_id: 'PIM-1' }] },
+    '/store/shipping-options': { shipping_options: [{ name: 'Pickup · PIM 3', data: { tax_area: 'a' }, service_zone: { fulfillment_set: { location: { id: 's' } } } }] },
+    '/store/pickup/availability': { windows: ['10:00-12:00'], days: [{ date: '2030-01-01', available: false }, { date: '2030-01-02', available: true }] },
+    '/store/pickup/carts/c/payment': { payment_collection: { payment_sessions: [{ amount: 18000, data: { payment_request_id: 'pr_fake_1' } }] } }, ...(fakes && { '/__e2e/complete-calls': [] }),
+  };
+  const web = http.createServer(async (q, r) => {
+    const { pathname } = new URL(q.url, 'http://x'); let body = ''; for await (const d of q) body += d;
+    hits.push(pathname); if (body) bodies[pathname] = JSON.parse(body);
+    if (fakes && pathname.startsWith('/__e2e/phone-code/')) return r.end();
+    r.statusCode = pathname in answers ? 200 : 404; r.end(JSON.stringify(answers[pathname] ?? {}));
+  });
+  await new Promise((r) => web.listen(0, '127.0.0.1', r));
+  const vars = { ...filled('/s', 5), backend: `http://127.0.0.1:${web.address().port}` }; let problem = '';
+  try { for (const n of ['member', 'member-order']) await runRequests(step(n).http, { vars, dir: path.join(APPS, 'wing'), fill }); } catch (e) { problem = e.message; }
+  web.closeAllConnections(); web.close();
+  return { hits, bodies, vars, problem };
+}
+
+test('시험 회원: 켜기 글의 이메일 · 비밀번호와 확인 코드가 나오는 번호로 가입하고, 가짜 결제로 주문 한 건을 끝낸다', async () => {
+  const { hits, bodies, vars, problem } = await seedMember();
+  assert.equal(problem, ''); assert.equal(vars.member_order, 'PIM-1');
+  const show = fill(recipe.sidecar.data.show.filter((s) => s.needs === '${member_on}'), vars);
+  assert.deepEqual(show.map((s) => s.label), ['시험 회원 이메일', '시험 회원 비밀번호']);
+  for (const at of ['/auth/customer/emailpass/register', '/auth/customer/emailpass']) assert.deepEqual(bodies[at], { email: show[0].value, password: show[1].value });
+  assert.match(show[0].value, /@example\.com$/); assert.notEqual(show[1].value, filled('/s', 5).member_password, '켤 때마다 새 비밀번호');
+  const seen = recipe.sidecar.data.show.find((s) => s.path?.startsWith('/__e2e/phone-code/')).path;
+  assert.equal(`62${bodies['/store/customers'].phone.slice(1)}`, seen.split('/').at(-1)); assert.ok(hits.includes(seen));
+  assert.equal(bodies['/store/carts'].region_id, 'r'); assert.equal(bodies['/store/pickup/carts/c'].date, '2030-01-02');
+  assert.equal(bodies['/hooks/payment/xendit'].data.request_amount, 18000);
+  assert.ok(!hits.some((h) => /verification|phone-login/.test(h)), '메일 · 코드를 보내는 길은 안 부른다');
+});
+
+test('가짜가 안 끼워진 서버(손님이 쓰는 곳)에는 회원을 만들기 전에 멈춘다', async () => {
+  const { hits, problem } = await seedMember({ fakes: false });
+  assert.match(problem, /404/); assert.deepEqual(hits, ['/__e2e/complete-calls']);
+});
+
+test('시험 회원은 로그인이 열린 것을 본 다음에만 · 안 되어도 켜기는 계속 · 다른 앱에는 없다 · 켜기 글의 다른 줄은 그대로', () => {
+  assert.ok(at('login') < at('member') && at('member') < at('member-order'));
+  assert.deepEqual([step('member'), step('member-order')].map((s) => [s.optional, s.only_if]), [[true, '${login_on}'], [true, '${member_on}']]);
+  assert.ok(recipe.secrets.includes('member_password'));
+  for (const s of recipe.steps) assert.ok(!JSON.stringify([s.run, s.serve]).includes('member_password'), s.name);
+  for (const a of fs.readdirSync(APPS).filter((d) => d !== 'wing' && fs.existsSync(path.join(APPS, d, 'boot.json')))) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /emailpass\/register|member_/, a);
+  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing', '가짜 직원 폰', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '상담창 AI', '적은 답', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호']);
 });

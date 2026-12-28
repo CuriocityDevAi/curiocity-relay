@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkRecipe, fill, madeUp } from '../run.mjs';
+import { UNKNOWN, checkRecipe, fill, madeUp } from '../run.mjs';
 import { bootBackends } from '../../replay/stack.mjs';
 
 const RUN = fileURLToPath(new URL('../run.mjs', import.meta.url)), ROOT = path.resolve(path.dirname(RUN), '../../..');
@@ -172,11 +172,28 @@ test('자료 넣기는 이 컴퓨터의 서버에만 · 서버와 자료가 어�
   assert.match(b.out, /어긋남: z · b/);
 });
 
+// R0-1219-JZ
+test('optional 단계는 안 되어도 띄우기를 멈추지 않는다 · 그 값은 알 수 없음 · 그것을 only_if 로 보는 단계는 아무것도 안 보낸다', async (t) => {
+  const url = 'http://127.0.0.1:${port.web}', change = { method: 'POST', url: `${url}/items/i1`, body: { title: 'changed' } };
+  const s = await setup(t, {
+    steps: [serve,
+      { name: 'good', optional: true, http: [{ url, save: { second: 'items.[code=b].id', first: 'items.[title].code' } }] },
+      { name: 'bad', optional: true, http: [{ url, save: { early: 'items.0.id', late: 'items.[code=none].id' } }] },
+      { name: 'after', optional: true, only_if: '${late}', http: [change, { url, save: { never: 'items.0.id' } }] }],
+    sidecar: { path: '${HOME}/.hub-runner/sim-boot/toy.json', data: { got: ['${second}', '${first}', '${early}', '${late}', '${never}'] } },
+  });
+  const p = s.start(); await s.ready(p);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.home, '.hub-runner/sim-boot/toy.json'), 'utf8')).got, ['i2', 'a', UNKNOWN, UNKNOWN, UNKNOWN]);
+  assert.match(p.out, /이 단계 없이 계속: 답에 items\.\[code=none\]\.id 가 없음/);
+  assert.equal((await fetch(`http://127.0.0.1:${s.web}/`).then((r) => r.json())).items[0].title, '?', '건너뛴 단계는 서버를 안 건드린다');
+});
+
 test('레시피의 틀린 칸과 모르는 값 이름을 잡는다', () => {
   assert.deepEqual(checkRecipe({ ports: { web: 1 }, steps: [serve] }), []);
   for (const [r, why] of [
     [{ ports: {}, steps: [serve] }, /ports/], [{ ports: { web: 1 }, steps: [{ name: 'x' }] }, /가운데 하나/], [{ ports: { web: 1 }, steps: [serve, serve] }, /겹침/],
     [{ ports: { web: 1 }, steps: [{ ...serve, shell: 'x' }] }, /shell/], [{ ports: { web: 1 }, steps: [{ name: 'x', run: ['a'], env: ['none'] }] }, /none/], [{ ports: { web: 1 }, steps: [{ name: 'x', run: ['a'], once: true }] }, /once/],
+    [{ ports: { web: 1 }, steps: [{ name: 'x', run: ['a'], optional: true }] }, /optional 은 http/], [{ ports: { web: 1 }, steps: [{ name: 'x', http: [], only_if: '${a}' }] }, /only_if/],
   ]) assert.match(checkRecipe(r).join('\n'), why);
   assert.throws(() => fill('rm ${nope}/x', {}), /nope/);
   assert.deepEqual(fill({ a: ['${n}', 'p${n}'], b: '${m:-d}' }, { n: 1 }), { a: [1, 'p1'], b: 'd' });
