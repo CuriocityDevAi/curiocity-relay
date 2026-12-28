@@ -84,7 +84,7 @@ async function githubFacts(repo) {
   const [refs, prs, closed] = await Promise.all([
     git(repo, ['ls-remote', 'origin', 'refs/heads/*', 'refs/pull/*/head']),
     prList('open', PR_LIMIT, 'number,headRefName,headRefOid'),
-    // 끝난 PR(머지 포함)은 기다리는 시간을 줄이는 데만 쓴다. 못 물어보면 빈 목록 → 원래대로 이틀을 기다린다
+    // 끝난 PR(머지 포함). 못 물어보면 빈 목록 → 끝난 폴더가 없는 것으로 보고 원래대로 이틀을 기다린다
     prList('closed', CLOSED_LIMIT, 'headRefName,headRefOid').catch(() => []),
   ]);
   if (prs.length >= PR_LIMIT) throw new Error('열린 PR 이 너무 많아 다 못 봄');
@@ -109,12 +109,21 @@ async function processFacts() {
 
 /** 바로가기(symlink)가 가리키는 곳 전부: [{from, to}]. 읽지 못한 폴더가 있으면 unread 에 남긴다. */
 async function linkFacts(roots) {
-  // 큰 뿌리는 한 층 아래로 나눠 동시에 훑는다
+  // 큰 뿌리는 한 층 아래로, 일감 폴더를 모아 둔 자리(리포가 아닌 폴더)는 두 층 아래로 나눠 훑는다.
+  // 한 덩어리가 크면 기계가 바쁠 때 시간 초과로 끊겨 모든 폴더가 남는다 (2026-12-28 에 40개가 그랬다)
   const jobs = [];
+  const below = async (d) => (await readdir(d, { withFileTypes: true })).filter((e) => e.name !== '.git');
   for (const r of roots) {
-    const kids = (await readdir(r, { withFileTypes: true })).filter((e) => e.name !== '.git').map((e) => join(r, e.name));
-    if (basename(r) === 'node_modules' || kids.length < 2) jobs.push([r]);
-    else for (let i = 0; i < kids.length; i += 40) jobs.push(kids.slice(i, i + 40));
+    const kids = await below(r);
+    if (basename(r) === 'node_modules' || kids.length < 2) { jobs.push([r]); continue; }
+    const parts = [];
+    for (const e of kids) {
+      const d = join(r, e.name);
+      const split = e.isDirectory() && e.name !== 'node_modules' && !existsSync(join(d, '.git'));
+      const deeper = split ? await below(d).catch(() => null) : null; // 못 읽으면 폴더째 넘긴다 → find 가 못 읽었다고 알린다
+      if (deeper) parts.push(...deeper.map((x) => join(d, x.name))); else parts.push(d);
+    }
+    for (let i = 0; i < parts.length; i += 10) jobs.push(parts.slice(i, i + 10));
   }
   const found = new Set(); const unread = [];
   await each(jobs, 4, async (dirs) => {
@@ -219,7 +228,10 @@ async function judge(wt, f) {
 
   const pr = f.gh.prs.find((p) => p.headRefName === wt.branch || p.headRefName.includes(basename(path)) || p.headRefOid === wt.head);
   if (pr) return { why: `열린 PR #${pr.number}` };
-  if (f.gh.openCommits.has(wt.head)) return { why: '열린 PR 의 커밋' };
+  // 끝난 PR 의 마지막 커밋과 지금 커밋이 같아야 "끝난 폴더" 다. 이름만 같고 커밋이 더 있으면 아니다
+  const done = f.gh.closed.some((p) => p.headRefOid === wt.head);
+  // 자기 PR 이 끝났으면, 그 커밋을 담은 묶음 PR 이 아직 열려 있어도 이 폴더는 끝난 것이다
+  if (!done && f.gh.openCommits.has(wt.head)) return { why: '열린 PR 의 커밋' };
 
   if (paths.some((d) => f.procs.files.some((p) => inside(p, d)) || mentions(f.procs.args, d))) return { why: '쓰는 프로세스 있음' };
   if (paths.some((d) => mentions(f.launchd, d))) return { why: '자동 실행이 이 폴더를 씀' };
@@ -240,8 +252,6 @@ async function judge(wt, f) {
   // status 가 못 보게 표시해 둔 파일(assume-unchanged · skip-worktree)도 고친 것일 수 있다
   if (/^(?:[a-z]|S) /m.test(await git(path, ['ls-files', '-v']))) return { why: 'git 이 안 보게 표시한 파일' };
   const logs = await lstat(join(gitDir, 'logs', 'HEAD')).catch(() => null);
-  // 끝난 PR 의 마지막 커밋과 지금 커밋이 같아야 "끝난 폴더" 다. 이름만 같고 커밋이 더 있으면 이틀을 기다린다
-  const done = f.gh.closed.some((p) => p.headRefOid === head);
   const idle = done ? DONE_IDLE_MS : IDLE_MS;
   if (Date.now() - (logs?.mtimeMs ?? 0) < idle || await touched(path, idle)) return { why: done ? '두 시간 안에 씀' : '이틀 안에 씀' };
 
