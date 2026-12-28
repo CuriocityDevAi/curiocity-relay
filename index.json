@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-28T09:20:50.587Z",
+  "built_at": "2026-12-28T18:59:40.555Z",
   "prompts": [],
   "reports": [
     {
@@ -4589,7 +4589,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-28T09:20:50.066Z"
+      "fetched_at": "2026-12-28T18:59:40.019Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5821,7 +5821,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-28T09:20:50.248Z"
+      "fetched_at": "2026-12-28T18:59:40.211Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6095,6 +6095,7 @@
               "files": [
                 "apps/commerce-core/src/modules/loyalty_settings/**",
                 "apps/commerce-core/src/api/admin/pos/loyalty/**",
+                "apps/commerce-core/src/api/store/loyalty/**",
                 "apps/commerce-core/src/jobs/loyalty-settings-apply.ts",
                 "apps/commerce-core/integration-tests/loyalty/m2-1213-z-earn-default.spec.ts",
                 "apps/commerce-core/src/lib/loyalty/**"
@@ -6272,6 +6273,17 @@
                 "apps/commerce-core/src/lib/loyalty/move.ts",
                 "apps/commerce-core/integration-tests/pos/m2-1219-ct-claim-points.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m2-1219-cw-login-journey.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "change-password",
+              "name": "로그인한 채 비밀번호 바꾸기 (Wing 내 정보 · M1-1219-HU)",
+              "summary": "이메일로 가입한 회원이 내 정보에서 지금 비밀번호를 맞게 넣으면 새 비밀번호로 바꾼다. 로그인은 그대로 남는다. 확인과 저장은 Medusa 로그인 모듈이 한다. 다섯 번 틀리면 10분 동안 거절한다. 비밀번호를 잊었을 때는 아직 길이 없다.",
+              "files": [
+                "apps/commerce-core/src/api/store/customers/me/password/route.ts",
+                "apps/commerce-core/integration-tests/pos/m1-1219-hu-change-password.spec.ts",
+                "apps/wing/src/wing/my/password-form.tsx"
               ],
               "status": "live"
             },
@@ -6888,6 +6900,7 @@
               "summary": "relay customer-display.md 의 승인 요소와 storeport CD 구현·testID·보존 테스트를 자동으로 대조한다. 명세에 있는데 testID·테스트 둘 다 없으면 CI FAIL.",
               "files": [
                 "scripts/spec-guard-cd-audit.mjs",
+                "scripts/spec-guard-cd-audit.test.mjs",
                 "scripts/spec-guard-cd-map.json",
                 "docs/spec-guard/cd-element-inventory.md",
                 "apps/customer-display/src/screens/OrderListScreen.tsx",
@@ -6967,6 +6980,7 @@
               "summary": "Kyu 신호 → 오케 Sentry 조회 → 진단 모델을 지지하는 wiring 과 연결 검증 스크립트·착지 증빙(대시보드 스샷) 이다. 서버 init 과 런북은 commerce-core-envelope · docs-plans 에 걸치고, 이 프로세스는 검증 도구·증빙 자리다.",
               "files": [
                 "apps/commerce-core/scripts/sentry-test.mjs",
+                "apps/commerce-core/src/__tests__/sentry-no-request-body.unit.spec.ts",
                 "docs/M0-*-sentry-*.png"
               ],
               "status": "live"
@@ -7265,7 +7279,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-28T09:20:50.587Z"
+      "fetched_at": "2026-12-28T18:59:40.554Z"
     }
   ],
   "rollup": {
