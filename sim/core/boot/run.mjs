@@ -22,6 +22,8 @@
 //     copy     [{ from, to, skip? }]       폴더 복사
 //     http     [요청…]                     자료 넣기 · 확인 (./http-steps.mjs)
 //     곁들이: cwd · env(묶음 이름들 또는 { }) · by_hand(묶음 이름들 — SIM_BOOT_BY_HAND=1, 곧 사람이 켰을 때만 더한다. 기본은 안 더함) · once: true = 같은 커밋 · 같은 값이면 한 번만(굽기)
+//             optional: true(http 에만) = 안 되어도 띄우기를 멈추지 않는다. 까닭을 말하고 그 단계가 save 할 값은 모두 '알 수 없음' 이 된다
+//             only_if: "${이름}"(optional 에만) = 그 값이 '알 수 없음' 이면 요청을 하나도 안 보내고 위와 같이 된다
 //   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs)
 //             value 대신 path 를 적으면 연 문의 주소에 붙여 보인다 · needs 의 값을 못 얻었으면 그 줄은 안 나온다
 //             serve 의 capture 는 다 뜬 뒤 그 기록에서 읽고, 못 찾으면 멈추지 않고 '알 수 없음' 이 된다
@@ -42,7 +44,7 @@ class Stop extends Error { constructor(code, message) { super(message); this.cod
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOME = os.homedir(), STATE = path.join(HOME, '.hub-runner/sim-boot'), BUILD = path.join(HOME, '.hub-runner/sim-build');
 const KINDS = ['postgres', 'run', 'serve', 'copy', 'http'];
-const KEYS = { recipe: ['$comment', 'need_mb', 'ports', 'source', 'secrets', 'vars', 'env', 'steps', 'sidecar'], step: ['$comment', 'name', 'cwd', 'env', 'by_hand', 'once', 'capture', 'ready', ...KINDS] };
+const KEYS = { recipe: ['$comment', 'need_mb', 'ports', 'source', 'secrets', 'vars', 'env', 'steps', 'sidecar'], step: ['$comment', 'name', 'cwd', 'env', 'by_hand', 'once', 'capture', 'ready', 'optional', 'only_if', ...KINDS] };
 
 /** 글자 · 목록 · 묶음 안의 ${이름} 을 채운다. 모르는 이름을 빈 글자로 두면 엉뚱한 곳에 쓸 수 있어 멈춘다. */
 export function fill(value, vars) {
@@ -79,6 +81,8 @@ export function checkRecipe(r) {
     if (s.serve && !s.ready?.url) bad.push(`${at} 에 ready.url 이 없음`);
     if (s.once && !(s.run && r.source)) bad.push(`${at} 의 once 는 source 가 있는 run 에만`);
     for (const set of [...(Array.isArray(s.env) ? s.env : []), ...(s.by_hand ?? [])]) if (!r.env?.[set]) bad.push(`${at} 의 env 묶음 '${set}' 이 없음`);
+    if (s.optional && !s.http) bad.push(`${at} 의 optional 은 http 에만`);
+    if (s.only_if && !s.optional) bad.push(`${at} 의 only_if 는 optional 과 같이만`);
     if (s.postgres && !r.ports?.[s.postgres.port]) bad.push(`${at} 의 포트 이름 '${s.postgres.port}' 가 없음`);
   }
   return bad;
@@ -275,7 +279,14 @@ async function main(argv) {
         for (const c of fill(s.copy, vars)) { const skip = (c.skip ?? []).map((x) => path.join(c.from, x)); await fs.promises.cp(c.from, c.to, { recursive: true, verbatimSymlinks: true, filter: (f) => !leaving && !skip.includes(f) }); }
       } else {
         say(s.name);
-        for (const line of await runRequests(s.http, { vars, dir: appDir, fill })) console.log(`  ${line}`);
+        try {
+          if (s.only_if && fill(s.only_if, vars) === UNKNOWN) throw new Error(`${s.only_if} 가 ${UNKNOWN}`);
+          for (const line of await runRequests(s.http, { vars, dir: appDir, fill })) console.log(`  ${line}`);
+        } catch (e) {
+          if (!s.optional) throw e;
+          for (const q of s.http) for (const k of Object.keys(q.save ?? {})) vars[k] = UNKNOWN;
+          console.log(`  안 됨 — 이 단계 없이 계속: ${e.message}`);
+        }
       }
       if (leaving) return;
     }

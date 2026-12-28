@@ -31,10 +31,6 @@
     },
     "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs --require=${wing}/e2e/fake-phone-code.cjs", "PHONE_CODE_SECRET": "wing-sim-local" },
     "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
-    "member": {
-      "MEMBER_LOGIN": "${login_on}", "MEMBER_BACKEND": "${backend}", "MEMBER_PK": "${pk}", "MEMBER_HOOK_TOKEN": "${hook_token}",
-      "MEMBER_EMAIL": "${member_email}", "MEMBER_PASSWORD": "${member_password}", "MEMBER_PHONE": "081200000001"
-    },
     "ask-key": { "ASK_KEY": "${ask_secret}" },
     "ask": {
       "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "0", "CAREAGENT_WEB_CHAT_PORT": "${port.ask}", "CAREAGENT_STAFF_PHONE_PORT": "${port.staff}",
@@ -123,8 +119,33 @@
       "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1\")\" = 200 ] && echo '회원 로그인: 켜짐(시험)' || echo '회원 로그인: 알 수 없음'", "sh", "http://127.0.0.1:${port.wing}/id/login"]
     },
     {
-      "$comment": "DB 가 켤 때마다 새것이라 가입해 둔 계정이 사라진다. 그래서 시험 회원 하나와 가짜 결제로 끝난 주문 한 건을 미리 넣는다. 위 login 이 '켜짐(시험)' 일 때만 만들고, 번호는 적기만 해 둔다(번호 확인 화면을 볼 수 있게). 못 만들면 까닭을 기록에 남기고 켜기 글에서 그 줄만 빠진다.",
-      "name": "member", "env": ["member"], "capture": { "member_on": "^시험 회원: (.+)$" }, "run": ["node", "${app_dir}/seed/member.mjs"]
+      "$comment": "DB 가 켤 때마다 새것이라 가입해 둔 계정이 사라진다. 그래서 시험 회원 하나를 미리 넣는다. 위 login 이 회원 로그인이 열린 것을 본 때만 한다. 앞의 두 요청은 가짜 결제 · 가짜 코드 발송기를 끼운 서버에만 있는 주소라, 없으면(손님이 쓰는 서버) 만들기 전에 멈춘다. 번호는 적기만 하고 확인은 안 한다(번호 확인 화면을 볼 수 있게). 안 되면 켜기 글에서 그 줄만 빠진다.",
+      "name": "member", "optional": true, "only_if": "${login_on}",
+      "http": [
+        { "url": "${backend}/__e2e/complete-calls" },
+        { "url": "${backend}/__e2e/phone-code/6281200000001" },
+        { "method": "POST", "url": "${backend}/auth/customer/emailpass/register", "body": { "email": "${member_email}", "password": "${member_password}" }, "save": { "member_new": "token" } },
+        { "method": "POST", "url": "${backend}/store/customers", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_new}" }, "body": { "email": "${member_email}", "first_name": "Tamu", "last_name": "Uji", "phone": "081200000001" } },
+        { "method": "POST", "url": "${backend}/auth/customer/emailpass", "body": { "email": "${member_email}", "password": "${member_password}" }, "save": { "member_token": "token" } },
+        { "url": "${backend}/store/customers/me", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "save": { "member_on": "customer.email" } }
+      ]
+    },
+    {
+      "$comment": "그 회원의 끝난 주문 한 건: 손님 화면과 같은 차례로 담고 · 매장과 날을 고르고 · QR 을 만들고 · 가짜 결제사의 '돈 받았다' 알림을 보낸다. 안 되면 회원만 있다.",
+      "name": "member-order", "optional": true, "only_if": "${member_on}",
+      "http": [
+        { "url": "${backend}/store/regions", "headers": { "x-publishable-api-key": "${pk}" }, "save": { "mo_region": "regions.[currency_code=idr].id" } },
+        { "url": "${backend}/store/products?handle=iced-tea&fields=id,*variants", "headers": { "x-publishable-api-key": "${pk}" }, "save": { "mo_variant": "products.0.variants.0.id" } },
+        { "method": "POST", "url": "${backend}/store/carts", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": { "region_id": "${mo_region}" }, "save": { "mo_cart": "cart.id" } },
+        { "method": "POST", "url": "${backend}/store/carts/${mo_cart}/line-items", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": { "variant_id": "${mo_variant}", "quantity": 1 } },
+        { "url": "${backend}/store/shipping-options?cart_id=${mo_cart}", "headers": { "x-publishable-api-key": "${pk}" }, "save": { "mo_store": "shipping_options.[name=Pickup · PIM 3].service_zone.fulfillment_set.location.id", "mo_area": "shipping_options.[name=Pickup · PIM 3].data.tax_area" } },
+        { "method": "POST", "url": "${backend}/store/carts/${mo_cart}", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": { "shipping_address": { "first_name": "Tamu", "phone": "+6281200000001", "country_code": "id", "province": "${mo_area}" } } },
+        { "url": "${backend}/store/pickup/availability?stock_location_id=${mo_store}&cart_id=${mo_cart}", "headers": { "x-publishable-api-key": "${pk}" }, "save": { "mo_window": "windows.0", "mo_day": "days.[available].date" } },
+        { "method": "POST", "url": "${backend}/store/pickup/carts/${mo_cart}", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": { "stock_location_id": "${mo_store}", "date": "${mo_day}", "window": "${mo_window}" } },
+        { "method": "POST", "url": "${backend}/store/pickup/carts/${mo_cart}/payment", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": {}, "save": { "mo_pay": "payment_collection.payment_sessions.0.data.payment_request_id", "mo_amount": "payment_collection.payment_sessions.0.amount" } },
+        { "method": "POST", "url": "${backend}/hooks/payment/xendit", "headers": { "x-callback-token": "${hook_token}" }, "body": { "event": "payment.capture", "data": { "payment_request_id": "${mo_pay}", "status": "SUCCEEDED", "request_amount": "${mo_amount}" } } },
+        { "url": "${backend}/store/orders?fields=id,custom_display_id", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "save": { "member_order": "orders.0.custom_display_id" } }
+      ]
     }
   ],
   "sidecar": {
