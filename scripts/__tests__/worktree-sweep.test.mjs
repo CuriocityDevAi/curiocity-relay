@@ -54,10 +54,12 @@ function world() {
   };
   const prs = (l) => writeFileSync(join(dir, 'prs.json'), JSON.stringify(l));
   const withPath = async (fn, path = `${bin}:${process.env.PATH}`) => { const p = process.env.PATH; process.env.PATH = path; try { return await fn(); } finally { process.env.PATH = p; } };
-  const go = (opt = {}) => withPath(() => sweep({ roots: [root], ...opt }));
+  const claims = join(dir, 'claims'); mkdirSync(claims);
+  const claim = (id, state) => writeFileSync(join(claims, `${id}.json`), JSON.stringify({ id, state }));
+  const go = (opt = {}) => withPath(() => sweep({ roots: [root], claimsDir: claims, ...opt }));
   const home = join(dir, 'home'); mkdirSync(home); // 지운 목록 · 허브 상태가 진짜 홈에 쓰이지 않게
   const cli = (...a) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
-  return { dir, home, root, repo, bin, wt, prs, go, cli, withPath };
+  return { dir, home, root, repo, bin, wt, prs, claims, claim, go, cli, withPath };
 }
 const whyOf = (r, p) => r.kept.find((k) => k.path === p)?.why;
 
@@ -136,9 +138,10 @@ test('확인한 뒤 지우기 직전에 생긴 것: 다시 확인에서 걸리�
 
 test('PR 이 끝난 폴더는 두 시간만 조용하면 치운다 · 그 밖은 그대로 이틀', async () => {
   const w = world(); const closed = []; const open = [];
-  const at = (hours, { pr = true, more = false, reopened = false, bundled = false } = {}) => {
+  const at = (hours, { pr = true, state = 'MERGED', claim = 'done', more = false, reopened = false, bundled = false } = {}) => {
     const p = w.wt((d, id) => {
-      const entry = { number: 9, headRefName: id, headRefOid: g(d, 'rev-parse', 'HEAD') };
+      if (claim) w.claim(id, claim);
+      const entry = { number: 9, state, headRefName: id, headRefOid: g(d, 'rev-parse', 'HEAD') };
       if (pr) closed.push(entry);
       if (reopened) open.push(entry);
       if (bundled) { // 이 커밋 위에 쌓인 묶음 PR 이 아직 열려 있다
@@ -150,20 +153,38 @@ test('PR 이 끝난 폴더는 두 시간만 조용하면 치운다 · 그 밖은
     age(p, hours); return p;
   };
   const done = at(3); const bundled = at(3, { bundled: true }); const bundledNoPr = at(72, { pr: false, bundled: true }); const fresh = at(1); const noPr = at(3, { pr: false }); const more = at(3, { more: true }); const reopened = at(3, { reopened: true });
+  // 도는 허브의 폴더 · 닫혔지만 묶음에 안 들어간 가지 (#441 리뷰: 고치기 전에는 지워졌다)
+  const running = at(3, { claim: 'started' }); const runningBundled = at(3, { claim: 'started', bundled: true }); const blocked = at(3, { claim: 'blocked' });
+  const noClaim = at(3, { claim: null }); const badClaim = at(3); writeFileSync(join(w.claims, `${basename(badClaim)}.json`), '{"state":"do');
+  const shut = at(3, { state: 'CLOSED' }); const shutBundled = at(3, { state: 'CLOSED', bundled: true }); const restarted = at(3);
   w.prs(open); writeFileSync(join(w.dir, 'closed.json'), JSON.stringify(closed));
   const gh = readFileSync(join(w.bin, 'gh'), 'utf8');
   writeFileSync(join(w.bin, 'gh'), gh.replace('case', 'case "$*" in *"--state closed"*) exit 1;; esac\ncase'));
   const blind = await w.go();
   assert.match(whyOf(blind, done) ?? '(골라짐)', /이틀 안에 씀/, '끝난 PR 을 못 물어보면 이틀');
   assert.match(whyOf(blind, bundled) ?? '(골라짐)', /열린 PR 의 커밋/);
-  writeFileSync(join(w.bin, 'gh'), gh);
-  const r = await w.go({ apply: true });
-  assert.deepEqual(r.removed.map((p) => p.path), [done, bundled], '자기 PR 이 끝났으면 묶음 PR 이 열려 있어도 끝난 폴더');
+  assert.match(blind.problems.join(), /끝난 PR 목록을 못 받음/); assert.equal(blind.problems.length, 1);
+  writeFileSync(join(w.bin, 'gh'), gh.replace('case', `echo "$*" >> "${join(w.dir, 'asked')}"\ncase`));
+  const r = await w.go({ apply: true, hooks: { beforeRecheck(p) { if (p === restarted) w.claim(basename(p), 'started'); } } });
+  for (const [name, p, re] of [['도는 허브', running, /이틀 안에 씀/], ['도는 허브 · 열린 묶음', runningBundled, /열린 PR 의 커밋/], ['막힌 일감', blocked, /이틀 안에 씀/], ['기록 없음', noClaim, /이틀 안에 씀/], ['깨진 기록', badClaim, /이틀 안에 씀/],
+    ['닫힘 · 묶음에 없음', shut, /이틀 안에 씀/], ['지우기 직전에 다시 돎', restarted, /직전에 바뀜: 이틀 안에 씀/]]) { assert.match(whyOf(r, p) ?? '(지워짐)', re, name); assert.ok(existsSync(p), name); }
+  assert.equal(readFileSync(join(w.dir, 'asked'), 'utf8').split('--state closed').length - 1, 1, '끝난 PR 목록은 한 번만 받는다');
+  assert.deepEqual(r.removed.map((p) => p.path), [done, bundled, shutBundled], '자기 PR 이 끝났으면 묶음 PR 이 열려 있어도 끝난 폴더');
   assert.match(whyOf(r, bundledNoPr), /열린 PR 의 커밋/);
   assert.match(whyOf(r, fresh), /두 시간 안에 씀/);
   assert.match(whyOf(r, noPr), /이틀 안에 씀/);
   assert.match(whyOf(r, more), /이틀 안에 씀/, 'PR 이 끝난 뒤 커밋을 더 올린 폴더');
   assert.match(whyOf(r, reopened), /열린 PR/);
+});
+
+test('명령줄: 일감 기록은 러너 폴더의 status/claims 에서 읽는다', () => {
+  const w = world(); const p = w.wt(undefined, { old: false }); age(p, 3);
+  writeFileSync(join(w.dir, 'closed.json'), JSON.stringify([{ state: 'MERGED', headRefOid: g(p, 'rev-parse', 'HEAD') }]));
+  const dir = join(w.home, 'projects', 'curiocity-relay', 'status', 'claims'); mkdirSync(dir, { recursive: true });
+  for (const [state, n] of [['started', 0], ['done', 1]]) {
+    writeFileSync(join(dir, `${basename(p)}.json`), JSON.stringify({ state }));
+    assert.match(w.cli().stdout, new RegExp(`치울 수 있는 폴더 ${n}개`), state);
+  }
 });
 
 test('숨은 파일이 git 설정으로 가려져 있어도 찾는다', async () => {
