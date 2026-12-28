@@ -32,7 +32,7 @@ test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 �
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { by_hand: false, login_on: 'x', member_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, login_on: 'x', pay_on: 'x', member_on: 'x', member2_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
@@ -186,11 +186,11 @@ test('번호 확인 코드: 가짜 발송기는 상품 서버에만 끼우고, �
   const vars = { ...filled('/s', 5), 'pg.url': 'x' }, fakes = envOf(recipe, 'commerce', vars), manifest = readJson('wing/manifest.json');
   assert.deepEqual(fakes.NODE_OPTIONS.split(' '), ['fake-xendit.cjs', 'fake-phone-code.cjs'].map((f) => `--require=/s/apps/wing/e2e/${f}`));
   assert.ok(fakes.PHONE_CODE_SECRET);
-  const [door, code] = recipe.sidecar.data.show.filter((s) => s.needs === '${login_on}'), route = manifest.front.routes.find((r) => code.path.startsWith(`${r.prefix}/`));
+  const [door, code] = recipe.sidecar.data.show.filter((s) => s.needs === '${login_on}'), code2 = recipe.sidecar.data.show.find((s) => s.path?.endsWith('/6281200000002')), route = manifest.front.routes.find((r) => code.path.startsWith(`${r.prefix}/`));
   assert.deepEqual([door.label, door.path], ['회원 로그인 켜짐(시험)', '/id/login']);
   assert.equal(route.to, 'backend:commerce');
   assert.ok(manifest.backends.find((b) => b.name === manifest.front.backend).proxy_prefixes.includes(route.prefix));
-  assert.equal(`62${code.label.match(/0([\d-]+)/)[1].replaceAll('-', '')}`, code.path.split('/').at(-1), '글에 적힌 번호의 코드가 보인다');
+  for (const c of [code, code2]) assert.equal(`62${c.label.match(/0([\d-]+)/)[1].replaceAll('-', '')}`, c.path.split('/').at(-1), '글에 적힌 번호의 코드가 보인다');
 });
 
 test('다른 설계심 앱에는 회원 스위치도 가짜 코드 발송기도 없다', () => {
@@ -214,9 +214,10 @@ test('켜기 글의 회원 로그인 줄은 로그인 화면이 정말 열릴 �
 });
 
 // R0-1219-JZ — 켤 때 넣는 시험 회원과 주문 한 건. 레시피의 요청을 가짜 상품 서버에 그대로 보낸다(안 되면 어떻게 되는지는 코어 시험 run.test.mjs 가 본다).
+const MEMBER_STEPS = ['member', 'member-phone', 'member-2', 'points', 'member-order'];
 async function seedMember({ fakes = true } = {}) {
-  const hits = [], bodies = {}, answers = {
-    '/auth/customer/emailpass/register': { token: 't0' }, '/store/customers': {}, '/auth/customer/emailpass': { token: 't1' }, '/store/customers/me': { customer: { email: 'x' } },
+  const hits = [], bodies = {}, all = [], answers = {
+    '/auth/customer/emailpass/register': { token: 't0' }, '/store/customers': {}, '/auth/customer/emailpass': { token: 't1' }, '/store/customers/me': { customer: { email: 'x', metadata: { phone_e164: '+6281200000001' } } }, '/auth/verification/request': {}, '/auth/verification/confirm': { phone_linked: true }, '/admin/pos/loyalty/settings': { audit_id: 'a1' },
     '/store/regions': { regions: [{ id: 'eu', currency_code: 'eur' }, { id: 'r', currency_code: 'idr' }] }, '/store/products': { products: [{ variants: [{ id: 'v' }] }] }, '/store/carts': { cart: { id: 'c' } },
     '/store/carts/c/line-items': {}, '/store/carts/c': {}, '/store/pickup/carts/c': {}, '/hooks/payment/xendit': {}, '/store/orders': { orders: [{ custom_display_id: 'PIM-1' }] },
     '/store/shipping-options': { shipping_options: [{ name: 'Pickup · PIM 3', data: { tax_area: 'a' }, service_zone: { fulfillment_set: { location: { id: 's' } } } }] },
@@ -225,19 +226,19 @@ async function seedMember({ fakes = true } = {}) {
   };
   const web = http.createServer(async (q, r) => {
     const { pathname } = new URL(q.url, 'http://x'); let body = ''; for await (const d of q) body += d;
-    hits.push(pathname); if (body) bodies[pathname] = JSON.parse(body);
-    if (fakes && pathname.startsWith('/__e2e/phone-code/')) return r.end();
+    hits.push(pathname); if (body) { bodies[pathname] ??= JSON.parse(body); all.push({ pathname, body: JSON.parse(body) }); }
+    if (fakes && pathname.startsWith('/__e2e/phone-code/')) return r.end(bodies['/auth/verification/request'] ? '012345' : '');
     r.statusCode = pathname in answers ? 200 : 404; r.end(JSON.stringify(answers[pathname] ?? {}));
   });
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
-  const vars = { ...filled('/s', 5), backend: `http://127.0.0.1:${web.address().port}` }; let problem = '';
-  try { for (const n of ['member', 'member-order']) await runRequests(step(n).http, { vars, dir: path.join(APPS, 'wing'), fill }); } catch (e) { problem = e.message; }
+  const vars = { ...filled('/s', 5), token: 'admin', backend: `http://127.0.0.1:${web.address().port}` }; let problem = '';
+  try { for (const n of MEMBER_STEPS) await runRequests(step(n).http, { vars, dir: path.join(APPS, 'wing'), fill }); } catch (e) { problem = e.message; }
   web.closeAllConnections(); web.close();
-  return { hits, bodies, vars, problem };
+  return { hits, bodies, all, vars, problem };
 }
 
 test('시험 회원: 켜기 글의 이메일 · 비밀번호와 확인 코드가 나오는 번호로 가입하고, 가짜 결제로 주문 한 건을 끝낸다', async () => {
-  const { hits, bodies, vars, problem } = await seedMember();
+  const { hits, bodies, all, vars, problem } = await seedMember();
   assert.equal(problem, ''); assert.equal(vars.member_order, 'PIM-1');
   const show = fill(recipe.sidecar.data.show.filter((s) => s.needs === '${member_on}'), vars);
   assert.deepEqual(show.map((s) => s.label), ['시험 회원 이메일', '시험 회원 비밀번호']);
@@ -247,7 +248,17 @@ test('시험 회원: 켜기 글의 이메일 · 비밀번호와 확인 코드가
   assert.equal(`62${bodies['/store/customers'].phone.slice(1)}`, seen.split('/').at(-1)); assert.ok(hits.includes(seen));
   assert.equal(bodies['/store/carts'].region_id, 'r'); assert.equal(bodies['/store/pickup/carts/c'].date, '2030-01-02');
   assert.equal(bodies['/hooks/payment/xendit'].data.request_amount, 18000);
-  assert.ok(!hits.some((h) => /verification|phone-login/.test(h)), '메일 · 코드를 보내는 길은 안 부른다');
+  // M1-1219-IK — 첫 회원만 번호가 확인된다. 코드는 가짜 발송기에서 읽고(앞자리 0 그대로), 포인트는 주문이 끝나기 전에 켠다.
+  assert.equal(bodies['/auth/verification/request'].entity_id, `+${seen.split('/').at(-1)}`);
+  assert.deepEqual(all.filter((x) => x.pathname === '/auth/verification/confirm').map((x) => x.body.code), ['012345']);
+  assert.ok(hits.indexOf('/__e2e/phone-code/6281200000001') < hits.indexOf('/auth/verification/request'), '가짜 발송기인 것을 먼저 본다');
+  const two = fill(recipe.sidecar.data.show.filter((s) => s.needs === '${member2_on}'), vars), made = all.filter((x) => x.pathname === '/store/customers').map((x) => x.body.phone);
+  assert.deepEqual(made, ['081200000001', '081200000002']);
+  assert.deepEqual(all.filter((x) => x.pathname === '/auth/customer/emailpass').at(-1).body, { email: two[0].value, password: two[1].value });
+  assert.notEqual(two[0].value, show[0].value); assert.notEqual(two[1].value, show[1].value);
+  assert.deepEqual(bodies['/admin/pos/loyalty/settings'].settings, { enabled: true });
+  assert.ok(hits.indexOf('/admin/pos/loyalty/settings') < hits.indexOf('/hooks/payment/xendit'));
+  assert.ok(!hits.some((h) => /phone-login/.test(h)));
 });
 
 test('가짜가 안 끼워진 서버(손님이 쓰는 곳)에는 회원을 만들기 전에 멈춘다', async () => {
@@ -256,10 +267,27 @@ test('가짜가 안 끼워진 서버(손님이 쓰는 곳)에는 회원을 만�
 });
 
 test('시험 회원은 로그인이 열린 것을 본 다음에만 · 안 되어도 켜기는 계속 · 다른 앱에는 없다 · 켜기 글의 다른 줄은 그대로', () => {
-  assert.ok(at('login') < at('member') && at('member') < at('member-order'));
-  assert.deepEqual([step('member'), step('member-order')].map((s) => [s.optional, s.only_if]), [[true, '${login_on}'], [true, '${member_on}']]);
-  assert.ok(recipe.secrets.includes('member_password'));
-  for (const s of recipe.steps) assert.ok(!JSON.stringify([s.run, s.serve]).includes('member_password'), s.name);
-  for (const a of fs.readdirSync(APPS).filter((d) => d !== 'wing' && fs.existsSync(path.join(APPS, d, 'boot.json')))) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /emailpass\/register|member_/, a);
-  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing', '가짜 직원 폰', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '상담창 AI', '적은 답', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호']);
+  assert.deepEqual(recipe.steps.slice(at('login') + 1).map((s) => s.name), MEMBER_STEPS);
+  assert.deepEqual(MEMBER_STEPS.map((n) => [step(n).optional, step(n).only_if]), MEMBER_STEPS.map((n) => [true, n === 'member' ? '${login_on}' : '${member_on}']));
+  for (const n of ['member_password', 'member2_password']) assert.ok(recipe.secrets.includes(n));
+  for (const s of recipe.steps) assert.ok(!JSON.stringify([s.run, s.serve]).match(/member2?_password/), s.name);
+  for (const a of fs.readdirSync(APPS).filter((d) => d !== 'wing' && fs.existsSync(path.join(APPS, d, 'boot.json')))) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /emailpass\/register|member2?_/, a);
+  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing', '가짜 직원 폰', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])', '상담창 AI', '적은 답', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호', '둘째 시험 회원(번호 확인 전) 이메일', '둘째 시험 회원(번호 확인 전) 비밀번호', '둘째 회원 0812-0000-0002 의 확인 코드(가짜)']);
+});
+
+// M1-1219-IK
+test('가짜 결제 넘기기 줄: 가짜 결제사를 끼운 상품 서버일 때만 나오고, 주소가 가짜 은행 화면이다', async () => {
+  const s = step('pay'), config = readJson('wing/fake-pay.json'), manifest = readJson('wing/manifest.json');
+  const line = recipe.sidecar.data.show.find((x) => x.needs === '${pay_on}');
+  assert.equal(line.path, config.path); assert.ok(manifest.front.routes.some((r) => r.prefix === config.path));
+  assert.equal(s.run.at(-1).replace('${backend}', ''), config.only_if.replace('${backend_url}', ''), '글과 화면이 같은 주소로 가린다');
+  const said = async (fake) => {
+    const core = http.createServer((q, r) => { r.statusCode = fake && q.url === '/__e2e/complete-calls' ? 200 : 404; r.end('[]'); });
+    await new Promise((r) => core.listen(0, '127.0.0.1', r));
+    const [cmd, ...args] = fill(s.run, { backend: `http://127.0.0.1:${core.address().port}` }), p = spawn(cmd, args);
+    let out = ''; p.stdout.on('data', (d) => { out += d; });
+    assert.equal(await new Promise((r) => p.on('close', r)), 0); core.closeAllConnections(); core.close();
+    return new RegExp(s.capture.pay_on, 'm').exec(out)[1];
+  };
+  assert.equal(await said(true), '켜짐(시험)'); assert.equal(await said(false), UNKNOWN);
 });

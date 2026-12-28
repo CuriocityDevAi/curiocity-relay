@@ -178,12 +178,12 @@ test('optional 단계는 안 되어도 띄우기를 멈추지 않는다 · 그 �
   const s = await setup(t, {
     steps: [serve,
       { name: 'good', optional: true, http: [{ url, save: { second: 'items.[code=b].id', first: 'items.[title].code' } }] },
-      { name: 'bad', optional: true, http: [{ url, save: { early: 'items.0.id', late: 'items.[code=none].id' } }] },
+      { name: 'bad', optional: true, http: [{ url, text: 'whole' }, { url, save: { early: 'items.0.id', late: 'items.[code=none].id' } }] },
       { name: 'after', optional: true, only_if: '${late}', http: [change, { url, save: { never: 'items.0.id' } }] }],
-    sidecar: { path: '${HOME}/.hub-runner/sim-boot/toy.json', data: { got: ['${second}', '${first}', '${early}', '${late}', '${never}'] } },
+    sidecar: { path: '${HOME}/.hub-runner/sim-boot/toy.json', data: { got: ['${second}', '${first}', '${early}', '${late}', '${never}', '${whole}'] } },
   });
   const p = s.start(); await s.ready(p);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.home, '.hub-runner/sim-boot/toy.json'), 'utf8')).got, ['i2', 'a', UNKNOWN, UNKNOWN, UNKNOWN]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.home, '.hub-runner/sim-boot/toy.json'), 'utf8')).got, ['i2', 'a', UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]);
   assert.match(p.out, /이 단계 없이 계속: 답에 items\.\[code=none\]\.id 가 없음/);
   assert.equal((await fetch(`http://127.0.0.1:${s.web}/`).then((r) => r.json())).items[0].title, '?', '건너뛴 단계는 서버를 안 건드린다');
 });

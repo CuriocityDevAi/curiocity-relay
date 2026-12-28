@@ -14,6 +14,7 @@ const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const KEEP = 50;            // 보낸 기록을 남기는 결제 수
 const PATIENCE = 20_000;   // 앱 서버의 답을 기다리는 시간(ms)
 const AGAIN = 1500;        // 같은 단추를 이 안에 또 누르면 한 번으로 친다(ms). 일부러 또 보내려면 그 뒤에 누른다
+const OPEN_MAX = 10;       // 기다리는 결제를 서버에 물을 때 읽어 볼 최대 수
 const MAX_BODY = 64 * 1024; // 화면이 보내는 것은 결제 번호 하나다
 
 /** 서명 방식 이름 → 알림에 붙일 머리줄 값. */
@@ -84,7 +85,8 @@ export function createPay(config, { env = process.env, fetch: ask = (...a) => gl
   const readValues = () => JSON.parse(fs.readFileSync(expand(config.values, env), 'utf8'));
   const call = (url, init) => ask(localUrl(url), { signal: AbortSignal.timeout(PATIENCE), ...init, redirect: 'error' });
 
-  async function currentBill({ from }, values, cookie, ms = PATIENCE) {
+  /** 이 출처의 지금 청구서와, 돈을 기다리는 다른 청구서들. wanted = 목록에서 고른 결제 번호. */
+  async function currentBills({ name, from }, values, cookie, wanted = '', ms = PATIENCE) {
     const signal = AbortSignal.timeout(ms);
     const get = async (where, vars) => {
       const res = await call(fill(where.url, vars), { headers: fill(where.headers ?? {}, values), signal });
@@ -94,9 +96,17 @@ export function createPay(config, { env = process.env, fetch: ask = (...a) => gl
     };
     const key = (from.cookies ?? []).map((name) => cookieOf(cookie, name)).find(Boolean)
       || (from.key_from && pick(await get(from.key_from, values), from.key_from.at));
-    if (!key) return null;
-    const answer = await get(from, { ...values, key: encodeURIComponent(key) });
-    return answer && readBill(answer, from.at, now());
+    const read = async (k) => { const answer = await get(from, { ...values, key: encodeURIComponent(k) }); return answer && readBill(answer, from.at, now()); };
+    const mine = key ? await read(key) : null;
+    if (!from.open_from) return { bill: mine, others: [], listed: false };
+    // 쿠키가 없는 다른 기기에서 열어도 보이게, 결제를 기다리는 번호를 서버에 묻는다(최근 것부터). 404 = 그 길이 없는 서버.
+    let keys = null;
+    try { keys = pick(await get(from.open_from, values), from.open_from.at); } catch (e) { if (!mine) throw e; }
+    const rest = (await Promise.all((Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && k !== key).slice(0, OPEN_MAX).map((k) => read(k).catch(() => null)))).filter(Boolean);
+    const waiting = rest.filter((b) => !b.ordered && b.secondsLeft !== 0);
+    // 방금 여기서 알림을 보낸 것은 주문이 된 뒤에도 결과를 보인다. 남이 끝낸 옛 결제는 안 보인다.
+    const bill = (wanted && [mine, ...rest].find((b) => b?.id === wanted)) || mine || waiting[0] || rest.find((b) => sent.has(keyOf(name, b.id))) || null;
+    return { bill, others: waiting.filter((b) => b !== bill), listed: Array.isArray(keys) };
   }
 
   async function send({ name, notify }, values, bill, kind) {
@@ -120,23 +130,25 @@ export function createPay(config, { env = process.env, fetch: ask = (...a) => gl
   const failed = (source, e) => { console.error(`[fake-pay] ${[home, source.name].filter(Boolean).join(' · ')} — ${e.message}`); return 'server'; };
 
   /** 한 출처의 지금 청구서. 못 읽어도 던지지 않는다 — 다른 출처는 보여야 한다. */
-  async function look(source, cookie) {
-    try { return { bill: await currentBill(source, readValues(), cookie, lookMs), problem: '' }; } catch (e) { return { bill: null, problem: failed(source, e) }; }
+  async function look(source, cookie, wanted) {
+    try { return { ...await currentBills(source, readValues(), cookie, wanted, lookMs), problem: '' }; } catch (e) { return { bill: null, problem: failed(source, e) }; }
   }
 
   async function press(source, kind, id, cookie) {
-    let bill = null, tried = false;
+    let seen = { bill: null }, tried = false;
     try {
       const values = readValues();
-      bill = await currentBill(source, values, cookie);
+      seen = await currentBills(source, values, cookie, id);
+      const { bill } = seen;
       // 화면에 보이던 결제와 지금 결제가 다르면 보내지 않는다(그 사이 새 QR 을 만들었다).
-      if (!bill || id !== bill.id) return { status: 409, tried, bill, problem: 'changed' };
+      if (!bill || id !== bill.id) return { ...seen, status: 409, tried, problem: 'changed' };
       tried = true;
       await send(source, values, bill, kind);
-      bill = (await currentBill(source, values, cookie)) ?? bill;
-      return { status: 200, tried, bill, problem: '' };
+      const next = await currentBills(source, values, cookie, id);
+      seen = next.bill ? next : seen;
+      return { ...seen, status: 200, tried, problem: '' };
     } catch (e) {
-      return { status: 502, tried, bill, problem: failed(source, e) };
+      return { ...seen, status: 502, tried, problem: failed(source, e) };
     }
   }
 
@@ -153,15 +165,25 @@ export function createPay(config, { env = process.env, fetch: ask = (...a) => gl
     return result;
   }
 
-  return async function handlePay({ method, path, headers, body }) {
+  /** 설정이 only_if 를 적었으면, 그 주소가 답하는 서버(가짜 결제사를 끼운 서버)에서만 이 화면이 있다. */
+  async function onFake() {
+    if (!config.only_if) return true;
+    const res = await call(fill(config.only_if, readValues()));
+    await res.body?.cancel();
+    return res.ok;
+  }
+
+  return async function handlePay({ method, path, query = '', headers, body }) {
+    const wanted = method === 'GET' ? new URLSearchParams(query).get('pick') ?? '' : '';
     const page = (status, views) => ({
       status,
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
-      body: renderPage({ home, sources: views }),
+      body: renderPage({ home, wanted, sources: views }),
     });
     const only = (status, problem) => page(status, [{ name: '', notify: sources[0].notify, bill: null, notices: [], problem }]);
-    const show = ({ name, from, notify }, { bill, problem }) => ({ name, notify, bill, problem, byCookie: !from.key_from, notices: (bill && sent.get(keyOf(name, bill.id)) || []).filter((n) => !n.waiting) });
+    const show = ({ name, from, notify }, { bill, others = [], listed, problem }) => ({ name, notify, bill, others, problem, byCookie: !from.key_from && !listed, notices: (bill && sent.get(keyOf(name, bill.id)) || []).filter((n) => !n.waiting) });
 
+    try { if (!await onFake()) return only(404, 'missing'); } catch (e) { return only(502, failed({ name: '' }, e)); }
     const kind = path.startsWith(`${home}/`) ? path.slice(home.length + 1) : '';
     const knows = (s) => Object.hasOwn(s.notify.bodies, kind);
     if (path.replace(/\/$/, '') !== home && !sources.some(knows)) return only(404, 'missing');
@@ -169,7 +191,7 @@ export function createPay(config, { env = process.env, fetch: ask = (...a) => gl
 
     const { cookie } = headers;
     if (!kind) {
-      const seen = await Promise.all(sources.map((s) => look(s, cookie)));
+      const seen = await Promise.all(sources.map((s) => look(s, cookie, wanted)));
       return page(seen.every((v) => v.problem) ? 502 : 200, sources.map((s, i) => show(s, seen[i])));
     }
     const form = new URLSearchParams(body);
@@ -188,7 +210,7 @@ export function createPayServer(handle) {
       const parts = [];
       let size = 0;
       for await (const c of req) { size += c.length; if (size > MAX_BODY) { res.writeHead(413, { connection: 'close' }).end(); return; } parts.push(c); }
-      const out = await handle({ method: req.method, path: req.url.split('?')[0], headers: req.headers, body: Buffer.concat(parts).toString('utf8') });
+      const out = await handle({ method: req.method, path: req.url.split('?')[0], query: req.url.split('?')[1], headers: req.headers, body: Buffer.concat(parts).toString('utf8') });
       res.writeHead(out.status, out.headers).end(out.body);
     } catch (e) {
       console.error(`[fake-pay] ${req.method} — ${e.message}`);

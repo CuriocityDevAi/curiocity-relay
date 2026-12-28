@@ -341,3 +341,60 @@ test('색은 이름으로만 쓴다 · 모든 단추에 한국어와 인니어�
   assert.equal(buttons.length, 3);
   for (const [, ko, id] of buttons) { assert.match(ko, /[가-힣]/); assert.doesNotMatch(id, /[가-힣]/); }
 });
+
+// M1-1219-IK — 다른 기기에서 열기 · 가짜 결제사일 때만 있기.
+async function waitingShop(t, carts) {
+  const state = { carts, fake: true, listed: true, hooks: [] };
+  const s = http.createServer(async (req, res) => {
+    let body = ''; for await (const c of req) body += c;
+    const json = (status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (req.method === 'POST') { state.hooks.push(JSON.parse(body)); const c = Object.values(state.carts).find((x) => x.payments[0].no === JSON.parse(body).no); c.order_no = 'o'; return json(200, { ok: true }); }
+    if (req.url === '/fake') return json(state.fake ? 200 : 404, []);
+    if (req.url === '/waiting') return state.listed ? json(200, { open: Object.keys(state.carts) }) : json(404, {});
+    const c = state.carts[req.url.split('/baskets/')[1]];
+    return c ? json(200, c) : json(404, {});
+  });
+  await new Promise((ok) => { s.listen(0, '127.0.0.1', ok); });
+  t.after(() => { s.closeAllConnections(); s.close(); });
+  const config = { ...CONFIG, only_if: '${shop}/fake', bill: { ...CONFIG.bill, open_from: { url: '${shop}/waiting', at: 'open' }, url: '${shop}/baskets/${key}' }, notify: { ...CONFIG.notify, url: '${shop}/hook' } };
+  const p = createPay(config, { env: write('waiting.json', { shop: `http://127.0.0.1:${s.address().port}` }), now: () => NOW });
+  return { state, config, look: (query = '', cookie = '') => p({ method: 'GET', path: '/toy-pay', query, headers: { cookie }, body: '' }), tap: (id, cookie = '') => p({ method: 'POST', path: '/toy-pay/paid', headers: { cookie }, body: `id=${id}` }) };
+}
+const cart = (no, value, { order_no = null, left = 60_000 } = {}) => ({ order_no, lines: [{ name: `Barang ${no}`, count: 1 }], payments: [{ by: { name: 'toy-qr' }, no, price: { value, unit: 'idr' }, until: new Date(NOW + left).toISOString() }] });
+
+test('쿠키가 없는 기기에서도 기다리는 결제가 보인다 · 최근 것이 먼저, 나머지는 고르는 목록 · 끝난 것과 시간 지난 것은 없다', async (t) => {
+  const { look, config } = await waitingShop(t, { done: cart('p_done', 900, { order_no: 'x' }), late: cart('p_late', 800, { left: -1 }), new: cart('p_new', 2000), old: cart('p_old', 1000) });
+  assert.deepEqual(validate({ $ref: '#/$defs/v3/$defs/fake_pay' }, config, JSON.parse(fs.readFileSync(new URL('../../../../specs/sim/manifest.schema.json', import.meta.url), 'utf8'))), []);
+  const first = (await look()).body;
+  assert.match(first, /bank-amount">Rp 2\.000</);
+  assert.deepEqual([...first.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/toy-pay?pick=p_old']);
+  assert.doesNotMatch(first, /p_done|p_late/);
+  const picked = (await look('pick=p_old')).body;
+  assert.match(picked, /bank-amount">Rp 1\.000</); assert.ok(picked.includes('data-home="/toy-pay?pick=p_old"')); assert.ok(picked.includes('href="/toy-pay?pick=p_new"'));
+  assert.match((await look('', 'basket=old')).body, /bank-amount">Rp 1\.000</, '쿠키의 것이 먼저다');
+});
+
+test('목록에서 고른 결제를 그 금액으로 한 번 넘긴다 · 넘긴 뒤 결과가 남는다 · 목록에 없는 번호는 안 보낸다', async (t) => {
+  const { state, look, tap } = await waitingShop(t, { new: cart('p_new', 2000), old: cart('p_old', 1000) });
+  assert.equal((await tap('p_none')).status, 409); assert.deepEqual(state.hooks, []);
+  assert.match((await tap('p_old')).body, /주문이 만들어졌습니다/);
+  assert.deepEqual(state.hooks, [{ type: 'PAID', no: 'p_old', total: 1000 }]);
+  await tap('p_new');
+  assert.match((await look()).body, /주문이 만들어졌습니다/);
+});
+
+test('가짜 결제사를 끼운 서버가 아니면 화면도 단추도 없고 아무것도 안 보낸다 · 서버가 죽어도 안 보낸다', async (t) => {
+  const { state, look, tap } = await waitingShop(t, { new: cart('p_new', 2000) });
+  state.fake = false;
+  for (const r of [await look(), await look('', 'basket=new'), await tap('p_new'), await tap('p_new', 'basket=new')]) { assert.equal(r.status, 404); assert.doesNotMatch(r.body, /<form|2\.000/); }
+  assert.deepEqual(state.hooks, []);
+  const dead = createPay({ ...CONFIG, only_if: 'http://127.0.0.1:1/fake' }, { env, now: () => NOW });
+  assert.equal((await press('paid', { p: dead })).status, 502); assert.equal(hooks.length, 0);
+});
+
+test('기다리는 목록이 없는 옛 서버에서는 전처럼 쿠키로만 찾는다', async (t) => {
+  const { state, look } = await waitingShop(t, { new: cart('p_new', 2000) });
+  state.listed = false;
+  assert.match((await look('', 'basket=new')).body, /bank-amount">Rp 2\.000</);
+  assert.match((await look()).body, /같은 폰 · 같은 브라우저/);
+});

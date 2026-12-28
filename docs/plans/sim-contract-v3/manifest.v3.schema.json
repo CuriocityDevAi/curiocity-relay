@@ -346,6 +346,10 @@
           "pattern": "^(/[a-z0-9-]+)+$",
           "description": "화면의 길. 단추는 <path>/paid · expired · wrong 으로 POST 한다."
         },
+        "only_if": {
+          "type": "string",
+          "description": "가짜 결제사를 끼운 서버에만 있는 주소(GET). 적으면 이 주소가 2xx 로 답할 때만 화면과 단추가 있고, 아니면 404 로 아무것도 보내지 않는다."
+        },
         "values": {
           "type": "string",
           "description": "값 파일(JSON) 자리 — 시작 명령이 적는 시작 기록. ${환경 변수:-기본} 을 쓸 수 있다. 열쇠는 설정이 아니라 이 파일에 둔다."
@@ -388,6 +392,30 @@
                 "at": {
                   "type": "string",
                   "description": "답(JSON) 속 번호의 자리. 이 값을 ${key} 로 쓴다."
+                }
+              }
+            },
+            "open_from": {
+              "type": "object",
+              "required": [
+                "url",
+                "at"
+              ],
+              "additionalProperties": false,
+              "description": "돈을 기다리는 결제를 다른 기기에서도 찾게, 장바구니 · 주문 번호 목록을 앱 서버에 묻는다(GET · 최근 것부터 · 10개까지). 쿠키의 것이 먼저고, 나머지는 고르는 목록으로 보인다. 404 는 그런 길이 없는 서버라 쿠키로만 찾는다.",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "at": {
+                  "type": "string",
+                  "description": "답(JSON) 속 번호 목록(글자들)의 자리. 하나씩 ${key} 로 쓴다."
                 }
               }
             },
