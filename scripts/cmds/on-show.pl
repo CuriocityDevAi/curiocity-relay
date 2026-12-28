@@ -4,7 +4,7 @@
 #   <켜기 명령> | on-show.pl plain   줄마다 [서버명] 시각만 · 색 없음 (파이프 · 러너 로그)
 # 스피너는 on-pulse.mjs 가 보낸 "움직였다" 신호로만 산다. 명령이 찍는 글은 신호로 치지 않는다 —
 # "화면 굽는 중 · 3분 지남" 처럼 멈춰도 시계로 나오는 글이 있다.
-# 막대(|)도 그 신호가 올 때만 는다 — 신호가 이어지면 어림 5초에 하나, 끊기면 그 자리에 선다 (R0-1219-JY).
+# 막대(━ · 글자판이 UTF-8 이 아니면 =)도 그 신호가 올 때만 는다 — 신호가 이어지면 어림 5초에 하나, 끊기면 그 자리에 선다 (R0-1219-JY).
 # 서버명은 켜지는 맥이 "host 이름" 신호로 알려 준다(cmds.sh 의 HOST_SIG). 그 전에 온 줄은 온 시각을 적어 두고 기다렸다가 이름을 붙여 낸다.
 # 끝까지 이름이 안 오면(ssh 가 못 닿음) [?]. 색은 터미널에서만 · NO_COLOR 가 있으면 끈다.
 # 시험용: SIM_ON_STALL_SEC (이만큼 신호가 없으면 멈춤 · 기본 60) · SIM_ON_BAR_SEC (막대 하나 · 기본 5)
@@ -18,6 +18,8 @@ my @spin = qw(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏);
 my ($t0, $moved, $sensed, $frame, $drawn, $buf) = (time, time, 0, 0, '', '');
 my $every = $ENV{SIM_ON_BAR_SEC} || 5;
 my ($host, @held, $bars, $bar_at) = (undef); $bars = 0; $bar_at = $t0 + $every;
+my $utf8 = (grep { ($_ // '') ne '' } @ENV{qw(LC_ALL LC_CTYPE LANG)})[0] // '';   # 셸과 같은 차례 — 앞의 것이 이긴다
+my $rod = $utf8 =~ /utf-?8/i ? '━' : '=';
 my $color = $tty && ($ENV{NO_COLOR} // '') eq '';
 $| = 1;
 
@@ -28,7 +30,7 @@ sub width { my $s = shift; utf8::decode($s); my $wide = () = $s =~ /[\x{1100}-\x
 sub cols { my $w = "\0" x 8; ioctl(STDOUT, $^O eq 'linux' ? 0x5413 : 0x40087468, $w) or return 80; return (unpack 'S4', $w)[1] || 80 }
 sub bar { # 앞 글자의 너비 → 남은 자리에 들어가는 막대. 넘으면 왼쪽을 접는다
   my $room = cols() - 2 - $_[0];
-  return $bars <= $room ? '|' x $bars : $room >= 2 ? '…' . '|' x ($room - 1) : '';
+  return $bars <= $room ? $rod x $bars : $room >= 2 ? '…' . $rod x ($room - 1) : '';
 }
 sub draw {
   my $now = time; my $quiet = $now - $moved; my $all = span($now - $t0);

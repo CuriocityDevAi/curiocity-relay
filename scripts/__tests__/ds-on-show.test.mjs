@@ -87,11 +87,11 @@ test('터미널 아님 · 허브 안: 스피너 글자 0 · 시각 줄만 · 종
   assert.equal((await rig('fail').pipe('wing', 'on')).code, 5); assert.equal((await rig('fail').tty('wing', 'on')).code, 5);
   const hub = await rig('fail', { HUB_RUNNER_HUB: 'x' }).tty('wing', 'on'); assert.doesNotMatch(hub.out, /\x1b/);
 });
-const bars = (s) => s.match(/\|*$/)[0].length;
+const bars = (s) => s.match(/━*$/)[0].length;
 const cells = (s) => [...s].reduce((n, c) => n + (/[가-힣]/.test(c) ? 2 : 1), 0);
 test('색: 스피너와 막대만 초록 · 막대가 하나씩 쌓인다 · NO_COLOR 면 색 글자 0', { skip: NO_TTY }, async () => {
   const { out } = await rig('slow').tty('wing', 'on'), n = draws(out).map(bars);
-  assert.match(out, /\[toybox\] \x1b\[32m[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\x1b\[0m 켜는 중 · \d초 \x1b\[32m\|+\x1b\[0m/);
+  assert.match(out, /\[toybox\] \x1b\[32m[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\x1b\[0m 켜는 중 · \d초 \x1b\[32m━+\x1b\[0m/);
   assert.ok(Math.max(...n) >= 4, n.join(' ')); n.reduce((a, b) => { assert.ok(b === a || b === a + 1, n.join(' ')); return b; });
   const no = await rig('slow', { NO_COLOR: '1' }).tty('wing', 'on');
   assert.doesNotMatch(no.out, /\x1b\[\d+m/); assert.ok(draws(no.out).some((s) => bars(s) >= 3), '색이 없어도 막대는 쌓인다');
@@ -105,7 +105,16 @@ test('멈추면 막대가 안 늘고 초록도 아니다 · 다시 움직이면 
 });
 test('좁은 창: 막대는 왼쪽이 접히고 한 줄을 넘지 않는다', { skip: NO_TTY }, async () => {
   const { out } = await rig('slow', { COLS: '32', SIM_ON_BAR_SEC: '0.1' }).tty('wing', 'on'), d = draws(out).filter((s) => FRAMES.test(s));
-  assert.ok(d.some((s) => /초 …\|+$/.test(s)), d.at(-1)); for (const s of d) assert.ok(cells(`[toybox] ${s}`) < 32, `${cells(s)} ${s}`);
+  assert.ok(d.some((s) => /초 …━+$/.test(s)), d.at(-1)); for (const s of d) assert.ok(cells(`[toybox] ${s}`) < 32, `${cells(s)} ${s}`);
+});
+test('막대 글자: UTF-8 이면 ━ · 아니면 = · LC_ALL 이 LANG 을 이긴다', { skip: NO_TTY }, async () => {
+  const rod = async (env) => (await rig('slow', env).tty('wing', 'on')).out;
+  const ascii = [{ LC_ALL: 'C' }, { LC_ALL: 'C', LANG: 'en_US.UTF-8' }, { LC_ALL: '', LC_CTYPE: '', LANG: '' }];
+  const utf8 = [{ LC_ALL: '', LC_CTYPE: '', LANG: 'ko_KR.UTF-8' }, { LC_ALL: '', LC_CTYPE: 'UTF-8', LANG: '' }];
+  // 거의 기다리기만 하는 가짜라 한꺼번에 켠다
+  const outs = await Promise.all([...ascii, ...utf8].map(rod));
+  ascii.forEach((env, i) => { assert.match(outs[i], /\x1b\[32m={3,}\x1b\[0m/, JSON.stringify(env)); assert.doesNotMatch(outs[i], /[━|]/); });
+  utf8.forEach((env, i) => { const out = outs[ascii.length + i]; assert.match(out, /\x1b\[32m━{3,}\x1b\[0m/, JSON.stringify(env)); assert.doesNotMatch(out, /[=|]/); });
 });
 test('서버명: ssh 를 건너면 켜지는 맥의 이름 · 못 닿으면 [?] · 이름은 코드에 없다', async () => {
   const go = (ssh) => { const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-ssh-')); fs.writeFileSync(path.join(bin, 'ssh'), ssh, { mode: 0o755 });
