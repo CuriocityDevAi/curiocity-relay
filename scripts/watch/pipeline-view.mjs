@@ -28,10 +28,11 @@ import {
   QUEUE_HUBS,
 } from './sources-local.mjs';
 import { readAllJsonGit, scanClaimsDirGitFast, gitAddedSince } from './sources-git.mjs';
-import { classifyAge, shouldHideAfterMerge, recomputeSuccessRate, COLUMNS } from './thresholds.mjs';
+import { parseQueueText } from './export-category.mjs';
+import { classifyAge, hubThresholds, shouldHideAfterMerge, recomputeSuccessRate, COLUMNS } from './thresholds.mjs';
 
 import { join as join_safe, relative } from 'node:path';
-import { existsSync as fs_exists } from 'node:fs';
+import { existsSync as fs_exists, readFileSync } from 'node:fs';
 
 // 리포트 mtime 이 이 분 이내일 때만 report/pr 칸으로 띄움 (예전 리포트 적체 방지)
 const REPORT_RECENT_MIN = 20;
@@ -124,6 +125,10 @@ export function buildPipelineView({
       slept_s: h.slept_s ?? null,
       budget_s: h.budget_s ?? null,
     };
+    // M1-1228-A: 색은 일감마다 적힌 값으로 — all.json 먼저, 없으면 큐 파일.
+    const q = h.expected_min && h.budget_s ? null : _readQueueLimits(paths, hub, id);
+    card.expectedMin = h.expected_min || q?.expectedMin || null;
+    card.limitMin = h.budget_s ? h.budget_s / 60 : q?.limitMin || null;
   }
   for (const hub of hubCurrents.keys()) {
     const ids = [...byId.values()]
@@ -291,6 +296,7 @@ export function buildPipelineView({
       cards.push(card);
       continue;
     }
+    if (card.column === 'hub') card.thresholdOverride = hubThresholds(card);
     const cls = classifyAge(card.column, card.ageMin, card.thresholdOverride);
     card.level = cls.level;
     card.mark = cls.mark;
@@ -373,7 +379,10 @@ function defaultReason(card) {
         totalMin: card.ageMin,
       });
       if (stuckRender?.text) return stuckRender.text;
-      return `허브작업 ${card.ageMin}분 (상한 초과)`;
+      if (card.level === 'red') return `허브작업 ${card.ageMin}분 (상한 초과)`;
+      return card.expectedMin
+        ? `허브작업 ${card.ageMin}분 (예상 ${card.expectedMin}분 넘김)`
+        : `허브작업 ${card.ageMin}분`;
     }
     case 'report':     return `리포트 체류 ${card.ageMin}분`;
     case 'pr':         return `PR 착지 ${card.ageMin}분`;
@@ -482,6 +491,11 @@ function _findQueueFile(paths, hub, id) {
   if (!hub) return null;
   const p = join_safe(paths.queueRoot, hub, `${id}.md`);
   try { return fs_exists(p) ? p : null; } catch { return null; }
+}
+
+function _readQueueLimits(paths, hub, id) {
+  const file = _findQueueFile(paths, hub, id);
+  try { return file ? parseQueueText(readFileSync(file, 'utf8')) : null; } catch { return null; }
 }
 
 export { COLUMNS };
