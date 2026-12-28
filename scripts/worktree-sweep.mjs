@@ -21,6 +21,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const HOUR = 3600_000;
 export const IDLE_MS = 48 * HOUR;
+export const DONE_IDLE_MS = 2 * HOUR;               // PR 이 머지됐거나 닫힌 가지의 폴더만 (M2-1219-HM · Kyu 승인 2026-12-28)
 export const LOW_GB = 15;
 export const MAX_PER_DAY = 100;
 const LINKS_MAX_AGE_MS = 5 * 60_000;                  // 지우는 동안 바로가기 목록이 이보다 낡으면 다시 훑는다
@@ -30,6 +31,7 @@ const REBUILT = /(^|\/)(node_modules|\.next|\.medusa|\.husky\/_)\/?$/;
 const APPROVED = /^sim\/verify\/approved\/[^/]+\.spec\.mjs$/; // 설계심 승인 대본. 다시 못 만들 수 있다
 const IN_PROGRESS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG'];
 const PR_LIMIT = 1000;
+const CLOSED_LIMIT = 3000;
 
 const run = (cmd, args, { input, ...opts } = {}) => new Promise((ok, no) => {
   const p = execFile(cmd, args, { maxBuffer: 512 * 1024 * 1024, timeout: 120_000, ...opts },
@@ -78,9 +80,12 @@ async function listWorktrees(repo) {
 async function githubFacts(repo) {
   const slug = (await git(repo, ['remote', 'get-url', 'origin'])).trim().match(/([^/:]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
   if (!slug) throw new Error('origin 주소를 못 읽음');
-  const [refs, prs] = await Promise.all([
+  const prList = (state, limit, fields) => run('gh', ['pr', 'list', '-R', slug, '--state', state, '--limit', String(limit), '--json', fields], { cwd: repo }).then(JSON.parse);
+  const [refs, prs, closed] = await Promise.all([
     git(repo, ['ls-remote', 'origin', 'refs/heads/*', 'refs/pull/*/head']),
-    run('gh', ['pr', 'list', '-R', slug, '--state', 'open', '--limit', String(PR_LIMIT), '--json', 'number,headRefName,headRefOid'], { cwd: repo }).then(JSON.parse),
+    prList('open', PR_LIMIT, 'number,headRefName,headRefOid'),
+    // 끝난 PR(머지 포함)은 기다리는 시간을 줄이는 데만 쓴다. 못 물어보면 빈 목록 → 원래대로 이틀을 기다린다
+    prList('closed', CLOSED_LIMIT, 'headRefName,headRefOid').catch(() => []),
   ]);
   if (prs.length >= PR_LIMIT) throw new Error('열린 PR 이 너무 많아 다 못 봄');
   const byRef = new Map(lines(refs).map((l) => l.split('\t').reverse()));
@@ -91,7 +96,7 @@ async function githubFacts(repo) {
   const openOnly = open.filter((s) => s !== main);
   const openCommits = new Set(openOnly.length
     ? lines(await git(repo, ['rev-list', '--stdin'], { input: [...openOnly, ...(open.includes(main) ? [`^${main}`] : [])].join('\n') + '\n' })) : []);
-  return { remote, prs, openCommits };
+  return { remote, prs, openCommits, closed };
 }
 
 /** 돌고 있는 프로세스가 붙잡은 경로 전부. 못 읽으면 null → 전부 남긴다. */
@@ -142,8 +147,8 @@ async function launchdText() {
   } catch { return null; }
 }
 
-/** 이틀 안에 고친 파일이 하나라도 있나. 부품 폴더 속은 안 본다. 못 읽는 곳이 있으면 던진다 → 남긴다. */
-const touched = async (dir) => (await run('find', [dir, '-mmin', `-${IDLE_MS / 60_000 + 1}`, '-print', '-quit', '-o', '-name', 'node_modules', '-prune'])) !== '';
+/** ms 안에 고친 파일이 하나라도 있나. 부품 폴더 속은 안 본다. 못 읽는 곳이 있으면 던진다 → 남긴다. */
+const touched = async (dir, ms) => (await run('find', [dir, '-mmin', `-${ms / 60_000 + 1}`, '-print', '-quit', '-o', '-name', 'node_modules', '-prune'])) !== '';
 const sizeOf = async (dir) => parseInt(await run('du', ['-sk', '-I', 'node_modules', dir]), 10) * 1024;
 
 const mentions = (text, dir) => {
@@ -235,7 +240,10 @@ async function judge(wt, f) {
   // status 가 못 보게 표시해 둔 파일(assume-unchanged · skip-worktree)도 고친 것일 수 있다
   if (/^(?:[a-z]|S) /m.test(await git(path, ['ls-files', '-v']))) return { why: 'git 이 안 보게 표시한 파일' };
   const logs = await lstat(join(gitDir, 'logs', 'HEAD')).catch(() => null);
-  if (Date.now() - (logs?.mtimeMs ?? 0) < IDLE_MS || await touched(path)) return { why: '이틀 안에 씀' };
+  // 끝난 PR 의 마지막 커밋과 지금 커밋이 같아야 "끝난 폴더" 다. 이름만 같고 커밋이 더 있으면 이틀을 기다린다
+  const done = f.gh.closed.some((p) => p.headRefOid === head);
+  const idle = done ? DONE_IDLE_MS : IDLE_MS;
+  if (Date.now() - (logs?.mtimeMs ?? 0) < idle || await touched(path, idle)) return { why: done ? '두 시간 안에 씀' : '이틀 안에 씀' };
 
   // 맨 마지막에 본다 — 지우기와의 틈이 가장 짧게
   const st = await statusOf(path);

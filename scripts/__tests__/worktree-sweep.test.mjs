@@ -15,9 +15,9 @@ after(() => { for (const d of tmps) rmSync(d, { recursive: true, force: true });
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 
-/** 폴더 전체를 사흘 전 것으로 만든다 (git 기록 포함). */
-function age(wt) {
-  const old = Date.now() / 1000 - 72 * 3600;
+/** 폴더 전체를 hours 시간 전(기본 사흘) 것으로 만든다 (git 기록 포함). */
+function age(wt, hours = 72) {
+  const old = Date.now() / 1000 - hours * 3600;
   const walk = (p) => {
     for (const e of readdirSync(p, { withFileTypes: true })) { const c = join(p, e.name); if (e.isDirectory()) walk(c); lutimesSync(c, old, old); }
     lutimesSync(p, old, old);
@@ -38,7 +38,8 @@ function world() {
   mkdirSync(join(repo, 'sim/verify/approved'), { recursive: true }); writeFileSync(join(repo, 'sim/verify/approved/.gitkeep'), '');
   g(repo, 'add', '.'); g(repo, 'commit', '-qm', 'init'); g(repo, 'push', '-q', 'origin', 'main');
   writeFileSync(join(dir, 'prs.json'), '[]');
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${join(dir, 'prs.json')}"\n`); chmodSync(join(bin, 'gh'), 0o755);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in *"--state closed"*) cat "${join(dir, 'closed.json')}";; *) cat "${join(dir, 'prs.json')}";; esac\n`); chmodSync(join(bin, 'gh'), 0o755);
+  writeFileSync(join(dir, 'closed.json'), '[]');
   let n = 0;
   /** 치워도 되는 폴더 하나. change 로 조건 하나를 어긋낸다. */
   const wt = (change = () => {}, { push = true, old = true } = {}) => {
@@ -120,6 +121,31 @@ test('확인한 뒤 지우기 직전에 생긴 것: 다시 확인에서 걸리�
   assert.match(whyOf(r, late), /git 이 거절/);
   assert.equal(readFileSync(join(late, 'late.txt'), 'utf8'), 'x');
   assert.ok(existsSync(join(hidden, 'shots', 'a.png')));
+});
+
+test('PR 이 끝난 폴더는 두 시간만 조용하면 치운다 · 그 밖은 그대로 이틀', async () => {
+  const w = world(); const closed = []; const open = [];
+  const at = (hours, { pr = true, more = false, reopened = false } = {}) => {
+    const p = w.wt((d, id) => {
+      const entry = { number: 9, headRefName: id, headRefOid: g(d, 'rev-parse', 'HEAD') };
+      if (pr) closed.push(entry);
+      if (reopened) open.push(entry);
+      if (more) { writeFileSync(join(d, 'work.txt'), 'more'); g(d, 'commit', '-qam', 'more'); g(d, 'push', '-q', 'origin', id); }
+    }, { old: false });
+    age(p, hours); return p;
+  };
+  const done = at(3); const fresh = at(1); const noPr = at(3, { pr: false }); const more = at(3, { more: true }); const reopened = at(3, { reopened: true });
+  w.prs(open); writeFileSync(join(w.dir, 'closed.json'), JSON.stringify(closed));
+  const gh = readFileSync(join(w.bin, 'gh'), 'utf8');
+  writeFileSync(join(w.bin, 'gh'), gh.replace('case', 'case "$*" in *"--state closed"*) exit 1;; esac\ncase'));
+  assert.match(whyOf(await w.go(), done) ?? '(골라짐)', /이틀 안에 씀/, '끝난 PR 을 못 물어보면 이틀');
+  writeFileSync(join(w.bin, 'gh'), gh);
+  const r = await w.go({ apply: true });
+  assert.deepEqual(r.removed.map((p) => p.path), [done]);
+  assert.match(whyOf(r, fresh), /두 시간 안에 씀/);
+  assert.match(whyOf(r, noPr), /이틀 안에 씀/);
+  assert.match(whyOf(r, more), /이틀 안에 씀/, 'PR 이 끝난 뒤 커밋을 더 올린 폴더');
+  assert.match(whyOf(r, reopened), /열린 PR/);
 });
 
 test('숨은 파일이 git 설정으로 가려져 있어도 찾는다', async () => {
