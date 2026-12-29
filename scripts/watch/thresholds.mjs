@@ -37,7 +37,7 @@ export const COLUMN_LABELS = {
 // 숫자는 "노▲ 임계분 · 빨■ 임계분".
 export const DEFAULT_THRESHOLDS = {
   queue:      { yellow: 2,  red: 5 },
-  hub:        { yellow: 28, red: 40 }, // 프롬프트 상한 기본 40분 기준 70%/100%
+  hub:        { yellow: 28, red: 40 }, // 일감에 예상도 상한도 없을 때만 (hubThresholds)
   report:     { yellow: 3,  red: 5 },
   pr:         { yellow: 10, red: 15 },
   ci_pending: { yellow: 5,  red: 10 },
@@ -51,10 +51,22 @@ export const DEFAULT_THRESHOLDS = {
 export const MERGE_HIDE_MIN = 10;
 
 /**
+ * 허브 일감의 임계 = 그 일감의 예상(노랑) · 상한(빨강)을 넘긴 첫 분.
+ * 한쪽만 알면 모르는 쪽 색은 내지 않는다(null). 둘 다 모르면 undefined → 기본값.
+ * @param {{expectedMin?: number|null, limitMin?: number|null}} v
+ * @returns {{yellow: number|null, red: number|null}|undefined}
+ */
+export function hubThresholds({ expectedMin, limitMin }) {
+  if (!expectedMin && !limitMin) return undefined;
+  const over = (min) => (min ? Math.floor(min) + 1 : null);
+  return { yellow: over(expectedMin), red: over(limitMin) };
+}
+
+/**
  * 체류 분을 임계와 비교해 상태 심볼 결정.
  * @param {string} column
  * @param {number|null} ageMin
- * @param {{yellow?:number, red?:number}} [override]
+ * @param {{yellow?:number|null, red?:number|null}} [override]  null = 그 색을 내지 않음
  * @returns {{level: 'green'|'yellow'|'red', mark: '●'|'▲'|'■'}}
  */
 export function classifyAge(column, ageMin, override) {
