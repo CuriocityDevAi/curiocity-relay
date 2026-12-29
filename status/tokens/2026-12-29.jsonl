@@ -1,0 +1,1 @@
+{"id":"M1-1229-A","hub":"m1","model":"claude-sonnet-5-6","started":"2026-12-29T04:46:13.926Z","done":"2026-12-29T04:54:44.225Z","outcome":"done","input":34,"output":13506,"cache_read":1029642,"cache_write":63991,"cost_usd_est":0.494056,"prompt_type":"코딩","turns":31,"tool_calls":17,"device":"air"}
