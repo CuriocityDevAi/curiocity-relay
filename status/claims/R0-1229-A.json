@@ -1,7 +1,7 @@
 {
   "id": "R0-1229-A",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-29T09:44:51.481Z",
-  "note": "runner-v8.11.16+f932409 · cmux-split · model=sonnet · source=queue-line · expected_min=25 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1229-A.log · pid=763"
+  "state": "done",
+  "at": "2026-12-29T09:50:43.735Z",
+  "note": "runner-v8.11.16+f932409 cmux-split · 리포트 확인 r0/R0-1229-A-report.md · model=sonnet · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1229-A.log · report_src=isolated"
 }
