@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2026-12-29T02:24:05.183Z",
+  "built_at": "2026-12-29T10:54:59.563Z",
   "prompts": [],
   "reports": [
     {
@@ -4589,7 +4589,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-29T02:24:04.593Z"
+      "fetched_at": "2026-12-29T10:54:58.981Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5821,7 +5821,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-29T02:24:04.790Z"
+      "fetched_at": "2026-12-29T10:54:59.172Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6284,11 +6284,49 @@
             {
               "id": "change-password",
               "name": "로그인한 채 비밀번호 바꾸기 (Wing 내 정보 · M1-1219-HU)",
-              "summary": "이메일로 가입한 회원이 내 정보에서 지금 비밀번호를 맞게 넣으면 새 비밀번호로 바꾼다. 로그인은 그대로 남는다. 확인과 저장은 Medusa 로그인 모듈이 한다. 다섯 번 틀리면 10분 동안 거절한다. 비밀번호를 잊었을 때는 아직 길이 없다.",
+              "summary": "이메일로 가입한 회원이 내 정보에서 지금 비밀번호를 맞게 넣으면 새 비밀번호로 바꾼다. 바꾼 그 브라우저의 로그인만 남고 다른 기기는 끊긴다. 확인과 저장은 Medusa 로그인 모듈이 한다. 다섯 번 틀리면 10분 동안 거절한다. 비밀번호를 잊었을 때는 아직 길이 없다.",
               "files": [
                 "apps/commerce-core/src/api/store/customers/me/password/route.ts",
                 "apps/commerce-core/integration-tests/pos/m1-1219-hu-change-password.spec.ts",
                 "apps/wing/src/wing/my/password-form.tsx"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "login-keep",
+              "name": "손님 로그인 이어 가기 (Wing · M3-1219-DN)",
+              "summary": "로그인한 손님이 Wing 을 쓰는 동안 하루에 한 번 새 로그인 표를 받는다. 30일 동안 안 쓰거나 처음 로그인한 지 90일이 지나면 끝나고, 화면이 다시 로그인해 달라고 말한 뒤 보던 화면으로 돌려보낸다. POS 와 관리 화면의 로그인 기한은 그대로다.",
+              "files": [
+                "apps/commerce-core/src/api/store/customers/me/login/route.ts",
+                "apps/commerce-core/integration-tests/pos/m3-1219-dn-login-keep-promo-reason.spec.ts",
+                "apps/wing/src/wing/login/keep.ts",
+                "apps/wing/src/wing/login/keep-rules.mjs",
+                "apps/wing/src/wing/login/ended-notice.tsx"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "login-ends",
+              "name": "비밀번호를 바꾸면 다른 폰의 로그인이 끊긴다 (Wing · M3-1219-DQ)",
+              "summary": "손님이 비밀번호를 바꾸면 그 손님에게 나간 다른 로그인이 서버에서 바로 끊기고, 바꾼 그 브라우저만 남는다. 로그아웃하면 그 기기의 로그인을 서버에서도 끊는다. 손님 로그인의 90일 끝을 서버가 지킨다. 직원 로그인은 그대로다.",
+              "files": [
+                "apps/commerce-core/src/lib/customer-login/customer-login.ts",
+                "apps/commerce-core/src/api/customer-login-guard.ts",
+                "apps/commerce-core/src/modules/customer_logout/**",
+                "apps/commerce-core/integration-tests/pos/m3-1219-dq-login-ends.spec.ts",
+                "apps/wing/src/wing/login/actions.ts",
+                "apps/wing/e2e/login-ends.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "promo-reason",
+              "name": "할인 코드가 안 먹은 까닭 (Wing · M3-1219-DN)",
+              "summary": "손님이 넣은 할인 코드가 안 먹으면 없는 코드 · 아직 시작 전 · 기한 지남 · 이미 다 씀 · 조건 안 맞음 가운데 무엇인지 손님의 언어로 말한다. 서버의 영어 글은 보이지 않는다.",
+              "files": [
+                "apps/commerce-core/src/api/store/carts/[id]/promotion-reason/route.ts",
+                "apps/wing/src/wing/promo/**",
+                "apps/wing/src/modules/checkout/components/discount-code/index.tsx"
               ],
               "status": "live"
             },
@@ -6497,7 +6535,7 @@
             {
               "id": "pickup-slot",
               "name": "픽업 시간대",
-              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이거나 레터링(케이크에 넣을 글)이 있으면 서버가 QR 을 만들지 않고, 이미 만든 QR 은 레터링을 적을 때 지운다 (M3-1219-AK). 매장이 내용을 확인하면 그 내용 그대로일 때만 QR 을 만들고, 매니저가 상품 줄의 값을 정할 수 있다 (R0-1219-HC). 붙인 사진도 확인한 내용이라, 사진을 더하거나 빼거나 바꾸면 안 낸 QR 을 지우고 다시 확인을 기다린다 (M2-1219-FX). 손님 화면은 매장의 답을 상태만 읽는다 (M2-1219-FL).",
+              "summary": "손님이 매장 · 날짜 · 시간 구간을 고르면 결제하는 동안 그 수량을 잡아 두고, QR 이 만료되거나 결제가 실패하면 푼다. 합계가 매장 확인 기준(기본 Rp 1,000,000) 이상이거나 레터링(케이크에 넣을 글)이 있으면 서버가 QR 을 만들지 않고, 이미 만든 QR 은 레터링을 적을 때 지운다 (M3-1219-AK). 매장이 내용을 확인하면 그 내용 그대로일 때만 QR 을 만들고, 매니저가 상품 줄의 값을 정할 수 있다 (R0-1219-HC). 붙인 사진도 확인한 내용이라, 사진을 더하거나 빼거나 바꾸면 안 낸 QR 을 지우고 다시 확인을 기다린다 (M2-1219-FX). 주문한 번호나 청구 번호가 바뀌어도 안 낸 QR 을 지운다 (M2-1219-IG). 손님 화면은 매장의 답을 상태만 읽는다 (M2-1219-FL).",
               "files": [
                 "apps/commerce-core/src/modules/pickup_slot/**",
                 "apps/commerce-core/src/api/store/pickup/**",
@@ -6512,7 +6550,7 @@
             {
               "id": "pickup-cancel-no-show",
               "name": "픽업 주문 취소 · 안 찾아간 주문",
-              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
+              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
               "files": [
                 "apps/commerce-core/src/workflows/pickup/cancel-order.ts",
                 "apps/commerce-core/src/workflows/pickup/no-show.ts",
@@ -6521,6 +6559,7 @@
                 "apps/commerce-core/src/api/store/pickup/cancel/**",
                 "apps/commerce-core/src/api/store/pickup/carts/[id]/cancel-deadline/route.ts",
                 "apps/commerce-core/src/api/store/customers/me/cancel-deadlines/route.ts",
+                "apps/commerce-core/src/api/store/customers/me/orders/[id]/cancel/route.ts",
                 "apps/commerce-core/src/api/store/pickup/carts/[id]/order/route.ts",
                 "apps/commerce-core/src/api/admin/pickup-orders/**",
                 "apps/commerce-core/src/jobs/pickup-no-show.ts",
@@ -6705,7 +6744,7 @@
             {
               "id": "storefront",
               "name": "스토어프론트",
-              "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다.",
+              "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다. 꼬리에는 파는 상품이 든 종류만 나오고, 없는 주소는 404, 오류가 나면 네 언어로 안내한다. 첫 화면과 상품 화면에는 검색 · 링크 미리보기용 설명 · 대표 주소 · 사진이 있다 (M1-1219-IJ). 장바구니에서 + / − 를 누르면 숫자가 바로 바뀌고, 빠르게 여러 번 눌러도 누른 만큼 된다. 합계는 늘 서버의 값이고, 수량을 바꾼 뒤 어느 길로 결제 화면에 가도 같다 (M0-1219-IA · IC). 하루 수량이나 재고의 끝에 닿으면 장바구니가 까닭을 말하고, 골라 둔 픽업 날을 못 쓰게 되면 주문 정보에서 다시 고르라고 말한다 (M0-1219-IE).",
               "files": [
                 "apps/wing/src/**",
                 "apps/wing/e2e/**",
@@ -7284,7 +7323,7 @@
           ]
         }
       ],
-      "fetched_at": "2026-12-29T02:24:05.182Z"
+      "fetched_at": "2026-12-29T10:54:59.563Z"
     }
   ],
   "rollup": {
