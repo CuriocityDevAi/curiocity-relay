@@ -1,2 +1,5 @@
 {"ts":"2026-12-29T00:25:04.574Z","id":"M1-1219-IM","hub":"m1","event":"queued","model":"opus"}
 {"ts":"2026-12-29T00:25:08.833Z","id":"M1-1219-IM","hub":"?","event":"started"}
+{"ts":"2026-12-29T00:38:55.778Z","id":"M1-1219-IM","hub":"m1","event":"report"}
+{"ts":"2026-12-29T00:38:56.765Z","id":"M1-1219-IM","hub":"m1","event":"artifact","repo":"CuriocityDevAi/storeport","pr_number":994,"head_sha":"bb6f3bf21d851c0b6d70548f36cc44b8ab7d62bd"}
+{"ts":"2026-12-29T00:38:56.765Z","id":"M1-1219-IM","hub":"m1","event":"done"}
