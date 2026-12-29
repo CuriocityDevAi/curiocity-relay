@@ -1,0 +1,7 @@
+{
+  "id": "R0-1219-KX",
+  "hub": "r0",
+  "state": "started",
+  "at": "2026-12-29T00:09:28.771Z",
+  "note": "runner-v8.11.16+f932409 · cmux-split · model=opus · source=queue-line · expected_min=30 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1219-KX.log · pid=763"
+}
