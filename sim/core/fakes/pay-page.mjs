@@ -32,7 +32,7 @@ export function verdict({ kind, status, ignored }, { refused_status: refused = 4
 }
 
 /** 한 출처의 칸들. no = 출처가 여럿일 때의 차례(1부터) — 칸과 시험 이름 뒤에 붙는다. 하나뿐이면 빈 글자. */
-function parts({ name, bill, notices, problem, notify, byCookie }, home, no) {
+function parts({ name, bill, others = [], notices, problem, notify, byCookie }, home, no) {
   const button = (kind, ko, id) => `<form method="post" action="${home}/${kind}"><input type="hidden" name="id" value="${esc(bill.id)}">${name && `<input type="hidden" name="from" value="${esc(name)}">`}<button class="${kind}" data-testid="bank-${kind}${no}"${name && ` aria-label="${esc(name)} · ${ko}"`}>${two(ko, id)}</button></form>`;
   const has = (kind) => Object.hasOwn(notify.bodies, kind);
   const last = notices.at(-1);
@@ -44,7 +44,8 @@ function parts({ name, bill, notices, problem, notify, byCookie }, home, no) {
       `${SENT[last.kind][1]} · ${result.id}`)}</p>` : '';
   // 쿠키로 찾는 출처는 다른 폰 · 다른 브라우저에서 열면 QR 이 있어도 못 찾는다
   const where = byCookie ? `<p data-testid="bank-same-phone${no}">${two('QR 을 띄운 것과 같은 폰 · 같은 브라우저에서 열어야 보입니다', 'Buka di HP dan browser yang sama dengan layar QR')}</p>` : '';
-  if (!bill) return { bill: problem ? '' : `<p class="empty" data-testid="bank-empty${no}">${two('열린 QR 이 없습니다. 손님 화면에서 QR 을 띄우면 여기에 금액이 나옵니다', 'Belum ada QR. Buat QR di layar pelanggan dulu')}</p>${where}`, time: '', said, buttons: '' };
+  const list = others.length ? `<p>${two('돈을 기다리는 다른 결제', 'Pembayaran lain yang menunggu')}</p>${others.map((b) => `<a class="other" data-testid="bank-other${no}" href="${home}?pick=${encodeURIComponent(b.id)}"><b>${money(b.amount, b.currency)}</b> ${esc(b.items.map((i) => `${i.title} × ${i.quantity}`).join(', '))}${b.secondsLeft === null ? '' : ` · ${clock(b.secondsLeft)}`}</a>`).join('')}` : '';
+  if (!bill) return { bill: problem ? '' : `<p class="empty" data-testid="bank-empty${no}">${two('열린 QR 이 없습니다. 손님 화면에서 QR 을 띄우면 여기에 금액이 나옵니다', 'Belum ada QR. Buat QR di layar pelanggan dulu')}</p>${where}`, time: '', said, buttons: '', list };
   return {
     bill: `<p class="amount" data-testid="bank-amount${no}">${money(bill.amount, bill.currency)}</p>
 <p class="items" data-testid="bank-order${no}">${bill.items.map((i) => `${esc(i.title)} × ${i.quantity}`).join(', ')}</p>`,
@@ -52,7 +53,7 @@ function parts({ name, bill, notices, problem, notify, byCookie }, home, no) {
       ? `<p data-testid="bank-ordered${no}">${two('주문이 만들어졌습니다', 'Pesanan sudah dibuat')}</p>`
       : bill.secondsLeft === null ? '' : bill.secondsLeft ? `<p>${two('남은 시간', 'Sisa waktu')} <b data-left="${bill.secondsLeft}" data-testid="bank-time-left${no}">${clock(bill.secondsLeft)}</b></p>`
         : `<p data-testid="bank-time-ended${no}">${two('QR 시간이 끝났습니다', 'Waktu QR sudah habis')}</p>`,
-    said,
+    said, list,
     buttons: button('paid', '돈 냈어요', 'Sudah bayar')
       + `<div class="row">${has('expired') ? button('expired', '시간 지남', 'Waktu habis') : ''}${has('wrong') ? button('wrong', '금액이 다른 알림', `Jumlah salah (+${money(notify.wrong_by, bill.currency)})`) : ''}</div>`,
   };
@@ -77,6 +78,10 @@ section { background:var(--bank-surface); border:1px solid var(--bank-line); bor
 [data-part^=buttons] { display:flex; flex-direction:column; gap:8px; }
 .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
 form { display:grid; }
+[data-part^=others] { display:flex; flex-direction:column; gap:8px; }
+.other { display:block; min-height:48px; padding:12px; border:1px solid var(--bank-line); border-radius:10px; background:var(--bank-surface); color:inherit; }
+.other b { margin:0; }
+.other:focus-visible { outline:3px solid var(--bank-focus); outline-offset:2px; }
 button { min-height:48px; padding:6px 8px; border:1px solid var(--bank-line); border-radius:10px; background:var(--bank-surface); color:inherit; font:inherit; font-weight:600; cursor:pointer; }
 button.paid { background:var(--bank-main); border-color:var(--bank-main); color:var(--bank-on-main); font-size:18px; }
 button.paid small { color:inherit; }
@@ -128,16 +133,17 @@ function live() {
   }, 1000);
 }
 
-export function renderPage({ home, sources }) {
+export function renderPage({ home, wanted = '', sources }) {
   const many = Boolean(sources[0].name);
   const blocks = sources.map((source, i) => {
     const no = many ? `-${i + 1}` : '', p = parts(source, home, no);
     const body = `<section><div data-part="bill${no}">${p.bill}</div><div data-part="time${no}">${p.time}</div></section>
 <div data-part="said${no}" role="status">${p.said}</div>
-<div data-part="buttons${no}">${p.buttons}</div>`;
+<div data-part="buttons${no}">${p.buttons}</div>
+<div data-part="others${no}">${p.list}</div>`;
     return many ? `<article aria-labelledby="source${no}"><h2 id="source${no}" data-testid="bank-source${no}">${esc(source.name)}</h2>\n${body}</article>` : body;
   }).join('\n');
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가짜 은행</title><style>${CSS}</style></head><body data-home="${home}"><main${many ? ' class="many"' : ''}>
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가짜 은행</title><style>${CSS}</style></head><body data-home="${home}${wanted && `?pick=${encodeURIComponent(wanted)}`}"><main${many ? ' class="many"' : ''}>
 <header><h1>${two('가짜 은행 · 시험용', 'Bank palsu · hanya uji coba')}</h1></header>
 ${many ? `<div class="sources">${blocks}</div>` : blocks}
 </main><script>(${live})()</script></body></html>`;

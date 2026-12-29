@@ -3,7 +3,7 @@
   "need_mb": 2800,
   "ports": { "commerce": 8386, "wing": 8387, "db": 8388, "ask": 8391, "staff": 8384, "front": { "port": 8385, "listen": false } },
   "source": { "repo": "~/projects/storeport", "ref": "origin/main" },
-  "secrets": ["admin_password", "member_password", "ask_1", "ask_2", "ask_3"],
+  "secrets": ["admin_password", "member_password", "member2_password", "ask_1", "ask_2", "ask_3"],
   "vars": {
     "login_open": "true",
     "backend": "http://127.0.0.1:${port.commerce}",
@@ -19,6 +19,7 @@
     "ask_or_empty": "[ -n \"$CAREAGENT_PRODUCT_KEY\" ] || unset CAREAGENT_PRODUCT_URL; if [ -f '${brain}/src/web-chat/serve.ts' ]; then \"$@\" & bot=$!; (n=0; while kill -0 $bot 2>/dev/null; do nc -z 127.0.0.1 ${port.ask} 2>/dev/null && exit; n=$((n+1)); [ $n -gt 60 ] && { kill $bot; sleep 5; kill -9 $bot; exit; }; sleep 1; done) & wait $bot; fi; echo '상담봇이 없다 — 자리만 지키고 Wing 은 묻기 칸 없이 뜬다'; exec node -e 'require(\"http\").createServer((q, s) => { s.writeHead(404); s.end(); }).listen(${port.ask}, \"127.0.0.1\")'",
     "admin_email": "wing-sim@example.com",
     "member_email": "wing-member@example.com",
+    "member2_email": "wing-member-2@example.com",
     "hook_token": "wing-sim-webhook",
     "pk": "pk_sim_wing_made_up_local_only_0000000000000000000000000000000000"
   },
@@ -114,12 +115,17 @@
       "serve": ["node", "server.js"], "ready": { "url": "http://127.0.0.1:${port.wing}/id", "timeout_sec": 60 }
     },
     {
+      "$comment": "가짜 결제 넘기기 화면(/sim-pay)의 줄은 가짜 결제사를 끼운 상품 서버일 때만 켜기 글에 나온다. 그 주소는 가짜에만 있다.",
+      "name": "pay", "capture": { "pay_on": "^가짜 결제: (.+)$" },
+      "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1\")\" = 200 ] && echo '가짜 결제: 켜짐(시험)' || echo '가짜 결제: 알 수 없음'", "sh", "${backend}/__e2e/complete-calls"]
+    },
+    {
       "$comment": "회원 가입 · 로그인은 이 시험 Wing 에서만 기본으로 켠다(vars.login_open · 끄려면 false) — 가게 자료가 끌 때마다 사라지는 지어낸 것이고, 메일은 보내는 곳이 없고, 번호 확인 코드는 가짜 발송기(fake-phone-code.cjs)의 메모리에만 남기 때문이다. 이 단계는 로그인 화면이 정말 열리는지 보고, 안 열리면 켜기 글에서 그 줄들만 뺀다.",
       "name": "login", "capture": { "login_on": "^회원 로그인: (.+)$" },
       "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1\")\" = 200 ] && echo '회원 로그인: 켜짐(시험)' || echo '회원 로그인: 알 수 없음'", "sh", "http://127.0.0.1:${port.wing}/id/login"]
     },
     {
-      "$comment": "DB 가 켤 때마다 새것이라 가입해 둔 계정이 사라진다. 그래서 시험 회원 하나를 미리 넣는다. 위 login 이 회원 로그인이 열린 것을 본 때만 한다. 앞의 두 요청은 가짜 결제 · 가짜 코드 발송기를 끼운 서버에만 있는 주소라, 없으면(손님이 쓰는 서버) 만들기 전에 멈춘다. 번호는 적기만 하고 확인은 안 한다(번호 확인 화면을 볼 수 있게). 안 되면 켜기 글에서 그 줄만 빠진다.",
+      "$comment": "DB 가 켤 때마다 새것이라 가입해 둔 계정이 사라진다. 그래서 시험 회원 하나를 미리 넣는다. 위 login 이 회원 로그인이 열린 것을 본 때만 한다. 앞의 두 요청은 가짜 결제 · 가짜 코드 발송기를 끼운 서버에만 있는 주소라, 없으면(손님이 쓰는 서버) 만들기 전에 멈춘다. 번호 확인은 아래 member-phone 이 한다. 안 되면 켜기 글에서 그 줄만 빠진다.",
       "name": "member", "optional": true, "only_if": "${login_on}",
       "http": [
         { "url": "${backend}/__e2e/complete-calls" },
@@ -128,6 +134,33 @@
         { "method": "POST", "url": "${backend}/store/customers", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_new}" }, "body": { "email": "${member_email}", "first_name": "Tamu", "last_name": "Uji", "phone": "081200000001" } },
         { "method": "POST", "url": "${backend}/auth/customer/emailpass", "body": { "email": "${member_email}", "password": "${member_password}" }, "save": { "member_token": "token" } },
         { "url": "${backend}/store/customers/me", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "save": { "member_on": "customer.email" } }
+      ]
+    },
+    {
+      "$comment": "그 회원의 번호를 확인된 것으로: 손님 화면과 같은 길로 코드를 받아(가짜 발송기의 메모리) 넣는다.",
+      "name": "member-phone", "optional": true, "only_if": "${member_on}",
+      "http": [
+        { "method": "POST", "url": "${backend}/auth/verification/request", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": { "entity_id": "+6281200000001", "entity_type": "phone", "code_provider": "phone_code" } },
+        { "url": "${backend}/__e2e/phone-code/6281200000001", "text": "member_code" },
+        { "method": "POST", "url": "${backend}/auth/verification/confirm", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "body": { "code": "${member_code}", "code_provider": "phone_code" } },
+        { "url": "${backend}/store/customers/me", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member_token}" }, "save": { "member_phone": "customer.metadata.phone_e164" } }
+      ]
+    },
+    {
+      "$comment": "번호 확인을 직접 해 볼 둘째 회원. 번호는 적기만 하고 확인은 안 한다.",
+      "name": "member-2", "optional": true, "only_if": "${member_on}",
+      "http": [
+        { "method": "POST", "url": "${backend}/auth/customer/emailpass/register", "body": { "email": "${member2_email}", "password": "${member2_password}" }, "save": { "member2_new": "token" } },
+        { "method": "POST", "url": "${backend}/store/customers", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member2_new}" }, "body": { "email": "${member2_email}", "first_name": "Tamu", "last_name": "Dua", "phone": "081200000002" } },
+        { "method": "POST", "url": "${backend}/auth/customer/emailpass", "body": { "email": "${member2_email}", "password": "${member2_password}" }, "save": { "member2_token": "token" } },
+        { "url": "${backend}/store/customers/me", "headers": { "x-publishable-api-key": "${pk}", "authorization": "Bearer ${member2_token}" }, "save": { "member2_on": "customer.email" } }
+      ]
+    },
+    {
+      "$comment": "포인트 스위치를 관리 화면의 저장과 같은 길로 켠다(적립률 등은 코드 기본값 그대로). 아래 주문이 끝나기 전에 켜야 그 주문이 쌓인다.",
+      "name": "points", "optional": true, "only_if": "${member_on}",
+      "http": [
+        { "method": "POST", "url": "${backend}/admin/pos/loyalty/settings", "headers": { "authorization": "Bearer ${token}" }, "body": { "settings": { "enabled": true }, "reason": "test wing: points on", "apply": { "mode": "now" } }, "save": { "points_on": "audit_id" } }
       ]
     },
     {
@@ -156,7 +189,7 @@
       "admin": { "email": "${admin_email}", "password": "${admin_password}" },
       "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
       "database_url": "${pg.url}",
-      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }, { "label": "시험 회원 이메일", "value": "${member_email}", "needs": "${member_on}" }, { "label": "시험 회원 비밀번호", "value": "${member_password}", "needs": "${member_on}" }]
+      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])", "path": "/sim-pay", "needs": "${pay_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }, { "label": "시험 회원 이메일", "value": "${member_email}", "needs": "${member_on}" }, { "label": "시험 회원 비밀번호", "value": "${member_password}", "needs": "${member_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 이메일", "value": "${member2_email}", "needs": "${member2_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 비밀번호", "value": "${member2_password}", "needs": "${member2_on}" }, { "label": "둘째 회원 0812-0000-0002 의 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000002", "needs": "${member2_on}" }]
     }
   }
 }

@@ -4,6 +4,7 @@
 //   method(기본 GET) · url · headers · body
 //   save    { 이름: "a.b" }                       답에서 글자나 숫자 하나를 값으로 (뒤 요청이 ${이름} 으로 쓴다)
 //                                                 목록에서는 0 = 첫째 · [칸=값] = 그 값인 첫 줄 · [칸] = 그 칸이 참인 첫 줄
+//   text    "이름"                                답이 JSON 이 아니라 글자일 때 답 전체를 그 값으로(앞자리 0 도 그대로) · 비었으면 멈춘다
 //   list    { name, at: "products", on: "handle" }  답의 목록을 이름 붙여 둔다
 //   each    { file, join? }                       자료 파일(줄 목록)의 줄마다 한 번씩 · 줄의 칸은 ${row.칸}
 //                                                 join = list 이름. on 칸이 같은 것끼리 합친다 · 한쪽에만 있으면 멈춘다
@@ -11,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const KEYS = ['$comment', 'method', 'url', 'headers', 'body', 'save', 'list', 'each', 'expect'];
+const KEYS = ['$comment', 'method', 'url', 'headers', 'body', 'save', 'text', 'list', 'each', 'expect'];
 const pick = (o, dotted) => dotted.split('.').reduce((v, k) => {
   const m = /^\[([^=\]]+)(?:=(.*))?\]$/.exec(k);
   return m ? (Array.isArray(v) ? v.find((x) => (m[2] === undefined ? x?.[m[1]] : String(x?.[m[1]]) === m[2])) : undefined) : v?.[k];
@@ -27,6 +28,7 @@ export async function runRequests(requests, { vars, dir, fill }) {
     const res = await fetch(url, { method, redirect: 'error', signal: AbortSignal.timeout(30_000), headers: { 'content-type': 'application/json', ...fill(q.headers ?? {}, v) }, body: q.body && JSON.stringify(fill(q.body, v)) });
     const text = await res.text();
     if (!res.ok) throw new Error(`${method} ${new URL(url).pathname} → ${res.status} ${text.slice(0, 300)}`);
+    if (q.text) return text.trim();
     return text ? JSON.parse(text) : null;
   };
   for (const q of requests) {
@@ -45,6 +47,7 @@ export async function runRequests(requests, { vars, dir, fill }) {
       continue;
     }
     const got = await send(q, vars);
+    if (q.text) { if (!got) throw new Error(`답이 비었음: ${fill(q.url, vars)}`); vars[q.text] = got; }
     for (const [k, at] of Object.entries(q.save ?? {})) { const v = pick(got, at); if (!Number.isFinite(v) && (typeof v !== 'string' || !v)) throw new Error(`답에 ${at} 가 없음: ${fill(q.url, vars)}`); vars[k] = v; }
     if (q.list) { const items = pick(got, q.list.at); if (!Array.isArray(items)) throw new Error(`답에 목록 ${q.list.at} 이 없음`); lists[q.list.name] = { on: q.list.on, items }; }
     if (q.expect) {

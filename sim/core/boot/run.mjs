@@ -284,7 +284,7 @@ async function main(argv) {
           for (const line of await runRequests(s.http, { vars, dir: appDir, fill })) console.log(`  ${line}`);
         } catch (e) {
           if (!s.optional) throw e;
-          for (const q of s.http) for (const k of Object.keys(q.save ?? {})) vars[k] = UNKNOWN;
+          for (const q of s.http) for (const k of [...Object.keys(q.save ?? {}), ...(q.text ? [q.text] : [])]) vars[k] = UNKNOWN;
           console.log(`  안 됨 — 이 단계 없이 계속: ${e.message}`);
         }
       }

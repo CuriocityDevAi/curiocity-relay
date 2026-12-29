@@ -13,6 +13,7 @@
       ] }
     }
   },
+  "also": [{ "url": "/__e2e/complete-calls", "headers": {}, "answer": [] }],
   "screen": ["Rp 19.800", "Es Teh × 2"],
   "looks": [
     {

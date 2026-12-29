@@ -1,9 +1,11 @@
 {
-  "$comment": "가짜 은행 칸 설정. 칸 설명 = specs/sim/manifest.schema.json 의 fake_pay · 실행 = sim/core/fakes/pay.mjs. 열쇠는 여기 적지 않고 시작 명령이 적는 시작 기록(values)에서 읽는다.",
+  "$comment": "가짜 은행 칸 설정. 칸 설명 = specs/sim/manifest.schema.json 의 fake_pay · 실행 = sim/core/fakes/pay.mjs. 열쇠는 여기 적지 않고 시작 명령이 적는 시작 기록(values)에서 읽는다. only_if = 가짜 결제사(storeport 의 fake-xendit.cjs)를 끼운 상품 서버에만 있는 주소라, 진짜 결제사 설정이면 이 화면이 없다. open_from = 그 가짜가 기억하는, QR 을 만든 장바구니들.",
   "path": "/sim-pay",
   "values": "${HOME}/.hub-runner/sim-boot/wing-p${SIM_WING_COMMERCE_PORT:-8386}.json",
+  "only_if": "${backend_url}/__e2e/complete-calls",
   "bill": {
     "cookies": ["_medusa_cart_id", "_wing_paid_cart"],
+    "open_from": { "url": "${backend_url}/__e2e/qr-carts", "at": "carts" },
     "url": "${backend_url}/store/carts/${key}",
     "headers": { "x-publishable-api-key": "${publishable_key}" },
     "at": {

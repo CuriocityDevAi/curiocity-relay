@@ -25,7 +25,7 @@ async function place(id, knows = NEW) {
   const real = path.join(ROOT, 'sim/apps', id), r = read(path.join(real, 'boot.json')), { step, port, status } = APPS[id], s = r.steps.find((x) => x.name === step);
   const ports = Object.fromEntries(await Promise.all(Object.keys(r.ports).map(async (n) => [n, { port: await freePort(), listen: n === port }])));
   const { source: _, ...rest } = r;
-  write(path.join(dir, 'boot.json'), { ...rest, need_mb: 1, ports, vars: { src: '${app_dir}/src', sha7: '0000000', 'pg.url': 'x', login_on: '알 수 없음', member_on: '알 수 없음', ...r.vars }, steps: [s] });
+  write(path.join(dir, 'boot.json'), { ...rest, need_mb: 1, ports, vars: { src: '${app_dir}/src', sha7: '0000000', 'pg.url': 'x', login_on: '알 수 없음', pay_on: '알 수 없음', member_on: '알 수 없음', member2_on: '알 수 없음', ...r.vars }, steps: [s] });
   write(path.join(src, SERVE), `// ${knows}`); write(path.join(src, 'apps/careagent-brain/src/web-chat/serve.ts'), '');
   write(path.join(src, 'apps/careagent-brain/node_modules/vite-node/vite-node.mjs'), `import fs from 'node:fs'; import http from 'node:http';
 fs.writeFileSync(${JSON.stringify(got)}, JSON.stringify(process.env));

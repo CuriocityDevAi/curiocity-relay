@@ -47,8 +47,8 @@ for (const id of apps) {
     const port = await listen(http.createServer(async (req, res) => {
       let body = ''; for await (const c of req) body += c;
       if (req.method === 'POST') hooks.push({ url: req.url, signed: has(req.headers, want.notices.headers), body: JSON.parse(body) });
-      // 출처가 여럿이면(bills) 자료의 reads 가 출처마다 읽는 주소와 답을 적는다 · 하나면 read + answer
-      const read = [...(want.reads ?? [{ ...want.read, answer: want.answer }]), ...looks.map((l) => l.read)].find((r) => req.url === r.url && has(req.headers, r.headers));
+      // 출처가 여럿이면(bills) 자료의 reads 가 출처마다 읽는 주소와 답을 적는다 · 하나면 read + answer · also = 청구서 말고 더 묻는 주소
+      const read = [...(want.reads ?? [{ ...want.read, answer: want.answer }]), ...looks.map((l) => l.read), ...(want.also ?? [])].find((r) => req.url === r.url && has(req.headers, r.headers));
       const ok = req.method === 'POST' ? req.url === want.notices.url : Boolean(read);
       res.writeHead(ok ? 200 : 404, { 'content-type': 'application/json' });
       res.end(JSON.stringify(req.method === 'POST' ? {} : read?.answer ?? {}));
