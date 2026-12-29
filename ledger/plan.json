@@ -10425,6 +10425,16 @@
       "kind": "dispatch",
       "kyu_quote": "추천대로.",
       "origin": "oke"
+    },
+    {
+      "at": "2026-12-29T09:15:00+07:00",
+      "hub": "oke",
+      "item": "결제 쪽 구멍 닫기(#1000) 리뷰 R0-1219-LE",
+      "from": "착지",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "기본인것들은 넣어줘야해.",
+      "origin": "oke"
     }
   ],
   "kyu_todo": [
