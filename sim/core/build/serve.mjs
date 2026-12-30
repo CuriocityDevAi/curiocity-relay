@@ -30,6 +30,7 @@
  */
 
 import http from 'http';
+import { isUtf8 } from 'node:buffer';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -199,7 +200,7 @@ const sizesOnly = ({ method, path: p, status, requestMs, standin, error, query, 
 });
 function recordProxy(backend, entry, contentType) {
   const quiet = NO_BODY[backend].some((p) => entry.path === p || entry.path.startsWith(p + '/'));
-  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(quiet ? sizesOnly(entry) : 'reqBody' in entry ? { ...entry, reqBody: bodyForLog(entry.reqBody, contentType) } : entry) }); // 손님 번호는 로그에도 남기지 않는다
+  const line = JSON.stringify({ at: new Date().toISOString(), ...scrubJson(quiet ? sizesOnly(entry) : 'reqBody' in entry ? { ...entry, reqBody: Buffer.isBuffer(entry.reqBody) ? { bytes: entry.reqBody.length } : bodyForLog(entry.reqBody, contentType) } : entry) }); // 손님 번호는 로그에도 남기지 않는다
   try { fs.appendFileSync(OBS_LOG, line + '\n'); } catch { /* 기록 실패는 무시 */ }
 }
 
@@ -392,12 +393,15 @@ function serveLaneIndex(res, filePath, laneId, headScript = '') {
   return true;
 }
 
-async function readBody(req) {
+// bytes: 뒤 서버로 넘길 본문 — 글이 아니면(사진) 글로 바꾸지 않고 받은 그대로 준다.
+async function readBody(req, { bytes = false } = {}) {
   return new Promise((resolve) => {
     const chunks = [];
     req.on('data', c => chunks.push(c));
     req.on('end', () => {
-      const str = Buffer.concat(chunks).toString('utf8');
+      const raw = Buffer.concat(chunks);
+      if (bytes && !isUtf8(raw)) return resolve(raw);
+      const str = raw.toString('utf8');
       if (!str) return resolve(null);
       try { resolve(JSON.parse(str)); } catch { resolve(str); }
     });
@@ -433,6 +437,14 @@ function sendPlain(req, res, status, error, note) {
   if (!page) { sendJson(res, status, { ok: false, error, note }); return; }
   res.writeHead(status, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px/1.5 system-ui,sans-serif;padding:24px"><p>${note}</p><p><a href="/" style="display:inline-block;padding:12px 0">처음으로 가기</a></p>`);
+}
+// 보낼 곳을 모르는 주소는 한 번씩 로그에 남긴다 — 앱에 주소가 늘었는데 proxy_prefixes 에 없으면 여기서 드러난다 (R0-1219-LT).
+const unknownSeen = new Set();
+function noteUnknown(method, urlPath) {
+  const line = `${method} ${entryOf(urlPath)}`;
+  if (unknownSeen.has(line) || unknownSeen.size >= 200) return;
+  unknownSeen.add(line);
+  console.warn(`[serve] 모르는 주소라 막음 (404) — ${line} · 앱의 주소라면 manifest.json 의 proxy_prefixes 에 더한다`);
 }
 function failRequest(req, res, e) {
   console.error(`[serve] 처리 못 한 오류 (그 요청만 500) — ${req.method} ${entryOf(req.url.split('?')[0])} · ${errorBrief(e)}`);
@@ -1495,7 +1507,7 @@ async function handleRequest(req, res) {
   // ── 매니페스트가 가리키는 접두는 백엔드로 포워드 ────────────────────────
   const target = routeBackend(BACKENDS, urlPath);
   if (target) {
-    const body = await readBody(req);
+    const body = await readBody(req, { bytes: true });
     const stood = standin && onPrimary(target) ? await standin.before({ method, path: urlPath, query, headers: req.headers, body }) : null;
     if (stood) {
       recordProxy(target.name, { method, path: urlPath, query, status: stood.status, standin: true });
@@ -1590,6 +1602,7 @@ async function handleRequest(req, res) {
     if (f && serveFile(res, f)) return;
   }
 
+  noteUnknown(method, urlPath);
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not found: ' + urlPath);
 }
