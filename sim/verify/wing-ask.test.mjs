@@ -32,7 +32,7 @@ test('비밀값은 켤 때마다 새로 만들고, 어떤 명령 줄 · 시작 �
   const vars = filled('/s', 5), secret = vars.ask_secret;
   assert.ok(secret.length >= 32, `${secret.length}자`);
   assert.notEqual(secret, filled('/s', 5).ask_secret);
-  Object.assign(vars, { by_hand: false, login_on: 'x', pay_on: 'x', member_on: 'x', member2_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
+  Object.assign(vars, { by_hand: false, door: 'x', mail_on: 'x', login_on: 'x', pay_on: 'x', member_on: 'x', member2_on: 'x', ask_ai: 'x', answers: 'x', staff_phone: 'x', 'pg.url': 'x', 'pg.bin': 'x', new_pk: 'x', sha7: 'x' });
   for (const s of recipe.steps) for (const kind of ['run', 'serve']) if (s[kind]) assert.ok(!JSON.stringify(fill(s[kind], vars)).includes(secret), s.name);
   assert.ok(!JSON.stringify(fill(recipe.sidecar, vars)).includes(secret));
   const holds = recipe.steps.filter((s) => Array.isArray(s.env) && s.env.some((n) => JSON.stringify(fill(recipe.env[n], vars)).includes(secret))).map((s) => s.name);
@@ -176,15 +176,15 @@ test('직원 폰: 앞단의 길로 묻고 답한다 · 상담봇을 내리면 �
 // M2-1219-GT — 회원 가입 · 로그인은 이 시험 Wing 에서만 켠다. 번호 확인 코드는 가짜 발송기가 메모리에만 둔다.
 const envOf = (r, name, vars) => fill(stepEnv(r, r.steps.find((s) => s.name === name)), vars);
 test('회원 로그인 스위치는 Wing 화면 서버의 환경에만 들어가고, 값 하나로 꺼진다', () => {
-  const vars = { ...filled('/s', 5), 'pg.url': 'x' }, having = (v) => recipe.steps.filter((s) => s.env && 'WING_LOGIN_OPEN' in fill(stepEnv(recipe, s, true), v)).map((s) => s.name);
+  const vars = { ...filled('/s', 5), 'pg.url': 'x', door: 'https://air.example.ts.net' }, having = (v) => recipe.steps.filter((s) => s.env && 'WING_LOGIN_OPEN' in fill(stepEnv(recipe, s, true), v)).map((s) => s.name);
   assert.equal(envOf(recipe, 'wing', vars).WING_LOGIN_OPEN, 'true');
   assert.deepEqual(having(vars), ['wing'], '굽기 · 상품 서버 · 상담봇에는 안 간다');
   assert.equal(envOf(recipe, 'wing', { ...vars, login_open: 'false' }).WING_LOGIN_OPEN, 'false');
 });
 
 test('번호 확인 코드: 가짜 발송기는 상품 서버에만 끼우고, 보이는 주소가 앞단의 길과 맞는다', () => {
-  const vars = { ...filled('/s', 5), 'pg.url': 'x' }, fakes = envOf(recipe, 'commerce', vars), manifest = readJson('wing/manifest.json');
-  assert.deepEqual(fakes.NODE_OPTIONS.split(' '), ['fake-xendit.cjs', 'fake-phone-code.cjs'].map((f) => `--require=/s/apps/wing/e2e/${f}`));
+  const vars = { ...filled('/s', 5), 'pg.url': 'x', door: 'https://air.example.ts.net' }, fakes = envOf(recipe, 'commerce', vars), manifest = readJson('wing/manifest.json');
+  assert.deepEqual(fakes.NODE_OPTIONS.split(' '), ['no-outside.cjs', 'fake-xendit.cjs', 'fake-phone-code.cjs', 'fake-mail.cjs'].map((f) => `--require=/s/apps/wing/e2e/${f}`));
   assert.ok(fakes.PHONE_CODE_SECRET);
   const [door, code] = recipe.sidecar.data.show.filter((s) => s.needs === '${login_on}'), code2 = recipe.sidecar.data.show.find((s) => s.path?.endsWith('/6281200000002')), route = manifest.front.routes.find((r) => code.path.startsWith(`${r.prefix}/`));
   assert.deepEqual([door.label, door.path], ['회원 로그인 켜짐(시험)', '/id/login']);
@@ -196,7 +196,7 @@ test('번호 확인 코드: 가짜 발송기는 상품 서버에만 끼우고, �
 test('다른 설계심 앱에는 회원 스위치도 가짜 코드 발송기도 없다', () => {
   const others = fs.readdirSync(APPS).filter((a) => a !== 'wing' && fs.existsSync(path.join(APPS, a, 'boot.json')));
   assert.ok(others.length >= 3, others.join(' '));
-  for (const a of others) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /WING_LOGIN_OPEN|fake-phone-code|PHONE_CODE_SECRET/, a);
+  for (const a of others) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /WING_LOGIN_OPEN|fake-phone-code|PHONE_CODE_SECRET|fake-mail|MAIL_ON|RESEND_API_KEY/, a);
 });
 
 test('켜기 글의 회원 로그인 줄은 로그인 화면이 정말 열릴 때만 나온다', async () => {
@@ -272,7 +272,7 @@ test('시험 회원은 로그인이 열린 것을 본 다음에만 · 안 되어
   for (const n of ['member_password', 'member2_password']) assert.ok(recipe.secrets.includes(n));
   for (const s of recipe.steps) assert.ok(!JSON.stringify([s.run, s.serve]).match(/member2?_password/), s.name);
   for (const a of fs.readdirSync(APPS).filter((d) => d !== 'wing' && fs.existsSync(path.join(APPS, d, 'boot.json')))) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /emailpass\/register|member2?_/, a);
-  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing', '가짜 직원 폰', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])', '상담창 AI', '적은 답', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호', '둘째 시험 회원(번호 확인 전) 이메일', '둘째 시험 회원(번호 확인 전) 비밀번호', '둘째 회원 0812-0000-0002 의 확인 코드(가짜)']);
+  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing', '가짜 직원 폰', '가짜 메일함', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])', '상담창 AI', '적은 답', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호', '둘째 시험 회원(번호 확인 전) 이메일', '둘째 시험 회원(번호 확인 전) 비밀번호', '둘째 회원 0812-0000-0002 의 확인 코드(가짜)']);
 });
 
 // M1-1219-IK
@@ -290,4 +290,45 @@ test('가짜 결제 넘기기 줄: 가짜 결제사를 끼운 상품 서버일 �
     return new RegExp(s.capture.pay_on, 'm').exec(out)[1];
   };
   assert.equal(await said(true), '켜짐(시험)'); assert.equal(await said(false), UNKNOWN);
+});
+
+// M2-1219-IP — 시험 Wing 의 메일은 가짜 메일함으로만 간다
+test('메일은 상품 서버에서만 켜지고, 열쇠는 지어낸 글자고, 밖을 막는 벽과 가짜 메일함이 함께 끼워진다', () => {
+  const vars = { ...filled('/s', 5), 'pg.url': 'x', door: 'https://air.example.ts.net' }, mail = envOf(recipe, 'commerce', vars);
+  assert.deepEqual(recipe.steps.filter((s) => s.env && 'MAIL_ON' in fill(stepEnv(recipe, s, true), vars)).map((s) => s.name), ['commerce']);
+  assert.equal(mail.MAIL_ON, 'true'); assert.equal(mail.RESEND_API_KEY, 'made-up-mail-key-for-sim'); assert.match(mail.MAIL_FROM, /@example\.com$/);
+  assert.equal(mail.WING_PUBLIC_URL, 'https://air.example.ts.net/id', '문에서는 /id 아래만 Wing 으로 간다');
+  const wall = '--require=/s/apps/wing/e2e/no-outside.cjs', box = '--require=/s/apps/wing/e2e/fake-mail.cjs', on = mail.NODE_OPTIONS.split(' ');
+  assert.equal(on[0], wall); assert.ok(on.includes(box));
+  for (const s of recipe.steps) { const e = JSON.stringify(s.env ? fill(stepEnv(recipe, s, true), vars) : {}); if (e.includes('RESEND')) assert.ok(e.includes(wall) && e.includes(box), s.name); }
+});
+
+test('메일의 단추가 열 주소: 켜는 중인 Wing 의 문 · 기록이 없거나 남의 것 · 옛것이면 앞단의 주소', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-door-')), file = path.join(home, '.hub-runner/sim-up/current.json');
+  const s = step('door'), said = (now) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true }); fs.rmSync(file, { force: true }); if (now) fs.writeFileSync(file, typeof now === 'string' ? now : JSON.stringify(now));
+    const [cmd, ...args] = fill(s.run, { ...filled('/s', 5), HOME: home }), p = spawnSync(cmd, args, { encoding: 'utf8' });
+    assert.equal(p.status, 0, p.stderr); return new RegExp(s.capture.door, 'm').exec(p.stdout)[1];
+  };
+  try {
+    const now = { app: 'wing', state: 'starting', url: 'https://air.example.ts.net/' };
+    assert.equal(said(now), 'https://air.example.ts.net');
+    for (const other of [null, '{', { ...now, app: 'talk-to-order' }, { ...now, state: 'up' }, { ...now, url: undefined }]) assert.equal(said(other), 'http://localhost:3');
+    assert.ok(at('door') < at('commerce'));
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('가짜 메일함 줄: 메일함이 끼워져 있고 메일도 켜졌을 때만 나오고, 주소가 앞단의 길과 맞는다', async () => {
+  const s = step('mail'), line = recipe.sidecar.data.show.find((x) => x.needs === '${mail_on}'), manifest = readJson('wing/manifest.json');
+  assert.deepEqual([line.label, line.path], ['가짜 메일함', '/__e2e/mail']);
+  assert.equal(manifest.front.routes.find((r) => line.path.startsWith(`${r.prefix}/`)).to, 'backend:commerce');
+  const said = async (box, on) => {
+    const core = http.createServer((q, r) => { if (q.url === '/__e2e/mail' && box) return r.end('Mail'); if (q.url === '/store/mail' && q.headers['x-publishable-api-key'] === 'pk_x') return r.end(JSON.stringify({ on })); r.statusCode = 404; r.end(); });
+    await new Promise((r) => core.listen(0, '127.0.0.1', r));
+    const [cmd, ...args] = fill(s.run, { backend: `http://127.0.0.1:${core.address().port}`, pk: 'pk_x' }), p = spawn(cmd, args);
+    let out = ''; p.stdout.on('data', (d) => { out += d; });
+    assert.equal(await new Promise((r) => p.on('close', r)), 0); core.closeAllConnections(); core.close();
+    return new RegExp(s.capture.mail_on, 'm').exec(out)[1];
+  };
+  assert.deepEqual([await said(true, true), await said(true, false), await said(false, true)], ['켜짐(시험)', UNKNOWN, UNKNOWN]);
 });

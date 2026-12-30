@@ -3,7 +3,7 @@
   "apps": {
     "wing": {
       "owner": "careagent-admin", "step": "ask", "group": "ask-ai", "name": "CAREAGENT_AI_KEY_FILE",
-      "made_up": ["XENDIT_API_KEY", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY", "ASK_KEY", "CAREAGENT_PRODUCT_KEY"]
+      "made_up": ["XENDIT_API_KEY", "RESEND_API_KEY", "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY", "ASK_KEY", "CAREAGENT_PRODUCT_KEY"]
     }
   }
 }
