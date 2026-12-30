@@ -94,11 +94,11 @@ test('허용되지 않은 사람: 답 0 · 말풍선 0 (대화방 설정이 남�
   for (const f of ['ds.sh', 'cmds/cmds.sh']) { const r = rig(), o = r.run(f, 'tg', '--from', '222', 'ds app status'); assert.equal(o.status, 5); assert.equal(o.stdout, ''); assert.deepEqual(r.net(), []); }
   const r = rig({ chat: '222' }), o = r.run('ds.sh', 'on-behalf'); assert.equal(o.status, 2);
   r.env.SIM_DS_TG = '1'; const s = r.run('ds.sh', 'app', 'status'); // 물어본 사람을 모르고 대화방도 허용 밖
-  assert.match(s.stdout, /말풍선 0\/12/); assert.deepEqual(r.net(), []);
+  assert.match(s.stdout, new RegExp(`말풍선 0/${want.length}`)); assert.deepEqual(r.net(), []);
 });
 
 test('못 보내면 그렇다고 답하고 값은 글로 새지 않는다', () => {
   const r = rig({ status: 403 }), o = r.run('ds.sh', 'tg', '--from', '111', 'ds app status');
-  assert.match(o.stdout, /⚠ 값 말풍선을 다 못 보냈어요 \(말풍선 0\/12\)/); assert.equal(r.net().length, 1);
+  assert.match(o.stdout, new RegExp(`⚠ 값 말풍선을 다 못 보냈어요 \\(말풍선 0/${want.length}\\)`)); assert.equal(r.net().length, 1);
   assert.ok(!o.stdout.includes('pw')); assert.ok(!(o.stdout + o.stderr + r.log()).includes('made-up-token'));
 });

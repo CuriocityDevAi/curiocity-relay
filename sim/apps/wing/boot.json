@@ -30,7 +30,8 @@
       "STORE_CORS": "${shop},http://127.0.0.1:${port.front}", "ADMIN_CORS": "${backend}", "AUTH_CORS": "${backend}",
       "XENDIT_API_KEY": "xnd_development_fake", "XENDIT_WEBHOOK_TOKEN": "${hook_token}"
     },
-    "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/fake-xendit.cjs --require=${wing}/e2e/fake-phone-code.cjs", "PHONE_CODE_SECRET": "wing-sim-local" },
+    "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/no-outside.cjs --require=${wing}/e2e/fake-xendit.cjs --require=${wing}/e2e/fake-phone-code.cjs --require=${wing}/e2e/fake-mail.cjs", "PHONE_CODE_SECRET": "wing-sim-local", "OUTSIDE_LOG": "${run}/logs/outside.log", "MEDUSA_TELEMETRY_HOST": "http://127.0.0.1:9" },
+    "fake-mail": { "MAIL_ON": "true", "RESEND_API_KEY": "made-up-mail-key-for-sim", "MAIL_FROM": "no-reply@example.com", "WING_PUBLIC_URL": "${door}/id" },
     "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
     "ask-key": { "ASK_KEY": "${ask_secret}" },
     "ask": {
@@ -62,7 +63,13 @@
     },
     { "name": "admin", "cwd": "${core}", "env": ["quiet", "commerce"], "run": ["node", "${medusa}", "user", "-e", "${admin_email}", "-p", "${admin_password}"] },
     {
-      "name": "commerce", "cwd": "${core}/.medusa/server", "env": ["quiet", "commerce", "fake-pay"],
+      "$comment": "메일의 단추가 열 주소 = 켠 사람이 폰으로 여는 문. 켜는 쪽(scripts/sim-up.mjs)이 켜는 동안 적어 두는 기록에서 읽고, 기록이 없으면(걷기 · CI) 앞단의 주소를 쓴다.",
+      "name": "door", "capture": { "door": "^문 주소: (\\S+)$" },
+      "run": ["node", "-e", "let on = {}; try { on = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); } catch {} console.log('문 주소: ' + (on.app === process.argv[3] && on.state === 'starting' && on.url || process.argv[2]).replace(/\\/+$/, ''))", "${HOME}/.hub-runner/sim-up/current.json", "${shop}", "${app}"]
+    },
+    {
+      "$comment": "메일은 가짜 메일함(fake-mail.cjs)의 메모리로만 간다. 열쇠는 지어낸 글자고, no-outside.cjs 가 이 서버에서 이 컴퓨터 밖으로 나가는 연결을 모두 막는다.",
+      "name": "commerce", "cwd": "${core}/.medusa/server", "env": ["quiet", "commerce", "fake-pay", "fake-mail"],
       "serve": ["node", "${medusa}", "start", "-H", "127.0.0.1", "-p", "${port.commerce}"],
       "ready": { "url": "${backend}/health", "timeout_sec": 120 }
     },
@@ -120,7 +127,12 @@
       "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1\")\" = 200 ] && echo '가짜 결제: 켜짐(시험)' || echo '가짜 결제: 알 수 없음'", "sh", "${backend}/__e2e/complete-calls"]
     },
     {
-      "$comment": "회원 가입 · 로그인은 이 시험 Wing 에서만 기본으로 켠다(vars.login_open · 끄려면 false) — 가게 자료가 끌 때마다 사라지는 지어낸 것이고, 메일은 보내는 곳이 없고, 번호 확인 코드는 가짜 발송기(fake-phone-code.cjs)의 메모리에만 남기 때문이다. 이 단계는 로그인 화면이 정말 열리는지 보고, 안 열리면 켜기 글에서 그 줄들만 뺀다.",
+      "$comment": "가짜 메일함 줄은 가짜 메일함이 끼워져 있고 메일도 켜진 서버일 때만 켜기 글에 나온다.",
+      "name": "mail", "capture": { "mail_on": "^가짜 메일함: (.+)$" },
+      "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1/__e2e/mail\")\" = 200 ] && curl -s -m 20 -H \"x-publishable-api-key: $2\" \"$1/store/mail\" | grep -q '\"on\":true' && echo '가짜 메일함: 켜짐(시험)' || echo '가짜 메일함: 알 수 없음'", "sh", "${backend}", "${pk}"]
+    },
+    {
+      "$comment": "회원 가입 · 로그인은 이 시험 Wing 에서만 기본으로 켠다(vars.login_open · 끄려면 false) — 가게 자료가 끌 때마다 사라지는 지어낸 것이고, 메일은 가짜 메일함에만 들어가고, 번호 확인 코드는 가짜 발송기(fake-phone-code.cjs)의 메모리에만 남기 때문이다. 이 단계는 로그인 화면이 정말 열리는지 보고, 안 열리면 켜기 글에서 그 줄들만 뺀다.",
       "name": "login", "capture": { "login_on": "^회원 로그인: (.+)$" },
       "run": ["sh", "-c", "[ \"$(curl -s -m 20 -o /dev/null -w '%{http_code}' \"$1\")\" = 200 ] && echo '회원 로그인: 켜짐(시험)' || echo '회원 로그인: 알 수 없음'", "sh", "http://127.0.0.1:${port.wing}/id/login"]
     },
@@ -189,7 +201,7 @@
       "admin": { "email": "${admin_email}", "password": "${admin_password}" },
       "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
       "database_url": "${pg.url}",
-      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])", "path": "/sim-pay", "needs": "${pay_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }, { "label": "시험 회원 이메일", "value": "${member_email}", "needs": "${member_on}" }, { "label": "시험 회원 비밀번호", "value": "${member_password}", "needs": "${member_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 이메일", "value": "${member2_email}", "needs": "${member2_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 비밀번호", "value": "${member2_password}", "needs": "${member2_on}" }, { "label": "둘째 회원 0812-0000-0002 의 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000002", "needs": "${member2_on}" }]
+      "show": [{ "label": "Wing", "path": "/" }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "가짜 메일함", "path": "/__e2e/mail", "needs": "${mail_on}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])", "path": "/sim-pay", "needs": "${pay_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }, { "label": "시험 회원 이메일", "value": "${member_email}", "needs": "${member_on}" }, { "label": "시험 회원 비밀번호", "value": "${member_password}", "needs": "${member_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 이메일", "value": "${member2_email}", "needs": "${member2_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 비밀번호", "value": "${member2_password}", "needs": "${member2_on}" }, { "label": "둘째 회원 0812-0000-0002 의 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000002", "needs": "${member2_on}" }]
     }
   }
 }
