@@ -84,6 +84,7 @@ import {
   computeBlockedClaimAlerts, renderSourceLine, mergeDeviceHubs,
 } from './watch/gh-truth.mjs';
 
+// v1.69 (M1-1230-A): PR 없는 대기 줄 이름을 "storeport:main" 으로 (구분자 빠짐).
 // v1.56 (M1-1215-A): 클라우드 칸 = 쓴 건수/한도(storeport CLOUD_DAILY_LIMIT) · 넘었을 때만 빨강.
 // v1.65 (M1-1225-A): 문제 칸에 "claim push 실패 N분 전 · id".
 // v1.64 (M1-1222-B): 막힘 경보 · 오늘 타임라인 · 진행 중 수를 번호 속 날짜가 아니라 실제 시각으로 고름.
@@ -94,7 +95,7 @@ import {
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.68';
+const CI_WATCH_VERSION = '1.69';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -440,6 +441,11 @@ function enhanceBusyLines(lines, busyJobMap) {
 // 늘 켜져 있어야 하는 러너 — runner-config.json 한 곳에서 정한다 (없으면 null = iMac 만)
 const alwaysOnRunners = () => readCiWatchConfig(REPO_ROOT)?.always_on_runners || null;
 
+// 대기 줄 이름: PR 이면 storeport#1029 · 없으면 storeport:main
+export function queuedDisplay(repo, prNum, headBranch) {
+  return prNum ? `${repoShort(repo)}#${prNum}` : `${repoShort(repo)}:${headBranch || '-'}`;
+}
+
 // GitHub 에서 대기열(queued) + 러너 목록만 조회.
 // 로컬 self-hosted 실행 중인 잡은 local-ci.mjs 에서 직접 읽음 → GitHub 호출 불필요.
 async function fetchQueuedForRepo(repo) {
@@ -458,7 +464,7 @@ async function fetchQueuedForRepo(repo) {
     if (prNum) cachePrPrompt(repo, String(prNum), run.head_branch);
     queued.push({
       repo, prNum, pr: prStr,
-      display: `${repoShort(repo)}${prStr}`,
+      display: queuedDisplay(repo, prNum, run.head_branch),
       prompt_id: promptId,
       check: run.name || '',
       queued_min: minSince(run.created_at),
