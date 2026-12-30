@@ -123,7 +123,7 @@ export function appReply(text, names = {}) {
 const KEYISH = /(?:^|[^a-z0-9])(?:sk-[\w-]{8,}|AIza[\w-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|\d{8,}:[\w-]{30,}|-----BEGIN)|:\/\/[^\s/]*@/i;
 const KEY_LABEL = /^[^:]*(?:열쇠|토큰|api ?key|token|secret)[^:]*: \S/i;
 const CARD = /^([^:]+): (https?:\/\/\S+)$|^([^:]*(?:이메일|비밀번호)): (\S+)$/;
-const ORDER = [/^(?:Wing|주소)$/, /^시험 회원 이메일/, /^시험 회원 비밀번호/, /^가짜 결제/]; // Kyu 가 쓰는 차례 · 나머지는 적힌 차례
+const ORDER = [/^(?:Wing(?:\(.*\))?|주소)$/, /^시험 회원 이메일/, /^시험 회원 비밀번호/, /^가짜 결제/]; // Kyu 가 쓰는 차례 · 나머지는 적힌 차례
 const rank = (c) => { const i = ORDER.findIndex((re) => re.test(c.label)); return i < 0 ? ORDER.length : i; };
 export function splitReply(text, keys = []) {
   const all = String(text ?? '').split('\n').filter(Boolean);

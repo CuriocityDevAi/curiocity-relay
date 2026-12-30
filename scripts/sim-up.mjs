@@ -354,8 +354,11 @@ async function keep(id, port, url) {
 }
 const bakingLine = ({ baking: b }) => `화면 굽는 중 · ${b.label} (${b.sha7}) · ${span(sec() - b.since)} 지남`;
 /** 시작 기록의 show — 켠 사람이 알아야 하는 값(시험용 계정 등). 로그에는 안 남기고 화면에만 보인다. */
-const shown = (c) => (c.sidecars ?? []).flatMap((f) => readJson(f)?.show ?? []).filter((s) => s.needs !== UNKNOWN)
+const showOf = (c) => (c.sidecars ?? []).flatMap((f) => readJson(f)?.show ?? []).filter((s) => s.needs !== UNKNOWN);
+const shown = (c) => showOf(c)
   .map(({ label, value, path: at }) => `\n${label}: ${at ? new URL(at, c.url) : value}`).join('');
+/** 켜짐 줄에 적는 주소 = show 에서 open 이라 적힌 화면. 뿌리(/)는 늘 설계심의 겉이라, 앱 화면을 바로 열 앱은 open 을 적는다. 없으면 뿌리. */
+const openUrl = (c) => new URL(showOf(c).find((s) => s.open && s.path)?.path ?? '/', c.url).href;
 /** 말풍선은 상시 설계심과 같은 채널 사본에 적는다. 기록마다 app_id 가 붙고 감시 장치가 그것으로 intake/<앱>/ 에 나눈다. 사본이 없는 컴퓨터에서는 올리지 않는다. */
 function channelEnv() {
   if ((E.SIM_CHANNEL ?? '').trim().toLowerCase() === 'off' || !fs.existsSync(path.join(AO_CHANNEL, '.git'))) return { SIM_CHANNEL: 'off' };
@@ -376,7 +379,7 @@ async function on(id, number) {
   if (c?.hub && !byHub(E)) fs.writeFileSync(CLAIM, claimOf(c)); // 여기부터 사람 것
   if (c?.state === 'up') {
     fs.writeFileSync(TOUCHED, '');
-    console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${c.url}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.${hubLine(c)}${shown(c)}`);
+    console.log(`이미 켜져 있음 · ${span(sec() - c.since)}째 · ${openUrl(c)}\n지금부터 다시 ${span(IDLE)} 동안 안 쓰면 꺼져요.${hubLine(c)}${shown(c)}`);
     return;
   }
   let child = null;
@@ -408,7 +411,7 @@ async function on(id, number) {
     }
     if (c?.app === id && c.baking) { const now = `${c.baking.lane} ${Math.floor((sec() - c.baking.since) / 60)}`; if (now !== told) console.log(bakingLine(c)); told = now; }
     if (c?.app === id && c.state === 'up') {
-      console.log(`떴음 · ${c.url}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${hubLine(c)}${shown(c)}`);
+      console.log(`떴음 · ${openUrl(c)}\n걸린 시간 ${span(sec() - t0)} · ${span(IDLE)} 동안 안 쓰면 저절로 꺼져요. 끄기: ds ${id} off${hubLine(c)}${shown(c)}`);
       return;
     }
     if (child ? child.exitCode !== null || child.signalCode !== null : !c) throw new Stop(`못 켰음 · ${tail(fail) || readJson(path.join(UP, id, 'last.json'))?.why || tail(log)}\n기록: ${log}`);
@@ -446,7 +449,7 @@ async function status(id) {
   // 껍데기만 보지 않고 앱 서버의 건강 확인 주소도 본다 — 서버는 떠 있는데 DB 가 죽은 것을 "켜짐" 이라고 하지 않는다.
   const checks = [{ url: `http://127.0.0.1:${c.port}/`, method: 'GET', want: 200 }, ...(c.health ?? [])];
   const answers = (await Promise.all(checks.map(({ url, method, want }) => fetch(url, { method, signal: AbortSignal.timeout(10_000) }).then((r) => r.status === want, () => false)))).every(Boolean);
-  console.log(answers ? `${c.title} 켜짐 · ${span(sec() - c.since)}째 · ${c.url}` : `⚠ ${c.title} 이 켜져 있어야 하는데 응답이 없음 · 끄고 다시 켜세요: ds ${c.app} off`);
+  console.log(answers ? `${c.title} 켜짐 · ${span(sec() - c.since)}째 · ${openUrl(c)}` : `⚠ ${c.title} 이 켜져 있어야 하는데 응답이 없음 · 끄고 다시 켜세요: ds ${c.app} off`);
   console.log(`마지막 사용 ${clock(used)} · 이대로 안 쓰면 ${clock(sec() + left)}에 저절로 꺼짐 (${span(left)} 남음)${hubLine(c)}${shown(c)}`);
 }
 
