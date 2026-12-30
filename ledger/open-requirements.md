@@ -354,3 +354,5 @@ R0-CJ-3/4(세금 fallback 마커·다품목 정밀도) · split+QRIS 환불 · /
 | 11-19 CareAgent WhatsApp 발신 | 이관 · 오케 상태 확인 중 | R053 |
 | 11-27 ci-watch 9단계 띠 | 완료 후보 — tower 버그 수정 뒤 Kyu 화면 확인 | — |
 이 절 이후 위 항목들의 정본 = ledger/reqs.jsonl (R044~R053).
+
+| 12-30 15:40 | 🔴 "텔레그램에서 뜨는 (Wing 주소)에 접속해보면 이건 설계심 화면이지 wing 이 아니야. 설계심과 wing 화면을 분리해서 표현해줘야 할듯해" | M1 | M1-1219-IY 발부 |
