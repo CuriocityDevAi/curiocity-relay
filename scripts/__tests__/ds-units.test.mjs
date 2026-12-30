@@ -116,7 +116,7 @@ describe('명령마다 무엇이 켜지나 (터미널)', { concurrency: 3 }, () 
 });
 
 describe('텔레그램', { concurrency: 3 }, () => {
-  it('ds on: 바로 "켜는 중"과 메모리 안내 · 다 뜨면 문자 1통 · 비밀번호는 안 보냄', withRig(async (r) => {
+  it('ds on: 바로 "켜는 중"과 메모리 안내 · 다 뜨면 문자 1통 · 비밀번호는 글에 없음(값 말풍선으로만)', withRig(async (r) => {
     fs.writeFileSync(r.at('hold'), ''); const o = await r.tg('ds on');
     assert.equal(o.code, 0, o.out); assert.match(o.out, /^⚠ 남은 메모리 900MB[^\n]*\n켜는 중…[^\n]*ds off\n$/);
     assert.match((await r.tg('ds on')).out, /^이미 켜는 중/); fs.rmSync(r.at('hold'));

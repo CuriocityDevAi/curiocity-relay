@@ -47,6 +47,7 @@ function rig(more = {}) {
   return { dir, ao, env, run, tg: (text, from = '111') => run(DS, 'tg', '--from', from, text), cmds: (text) => run(CMDS, 'tg', '--from', '111', text),
     set: (n) => fs.writeFileSync(path.join(dir, n), ''), calls: () => read(path.join(dir, 'calls')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     sent: () => read(path.join(ao, 'ds/notify.log')).split('\n---\n').filter(Boolean),
+    cards: () => read(path.join(ao, 'ds/cards.log')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), log: () => read(path.join(ao, 'ao.log')),
     waits: () => { try { return fs.readdirSync(path.join(ao, 'ds')).filter((n) => n.endsWith('.wait')); } catch { return []; } } };
 }
 
@@ -56,16 +57,15 @@ test('해석: ds <앱> on|off|status · 열쇠는 이름도 값도 안 넘김 ·
   for (const t of ['ds toy', 'ds toy; rm on', 'ds toy on; rm -rf /', 'ds $(id) on', 'ds `id` on', 'ds ../x on', 'ds -x on', 'ds toy on 8443', 'ds app on', 'ds on off', 'ds watch on', 'ds 가게 on']) assert.equal(parseCommand(t), 'help', t);
 });
 
-test('답 고르기: 비밀번호 줄은 빼고 · 실패는 한 줄 · 이름은 폰에서 칠 수 있는 것으로', () => {
-  const up = appReply('레시피\n떴음 · https://a.ts.net/\n걸린 시간 3분 · 끄기: ds one-app off\n관리 화면 비밀번호: PW', { 'one-app': 'one' });
-  assert.doesNotMatch(up, /PW|레시피/); assert.match(up, /^떴음 · https:\/\/a\.ts\.net\/\n.*ds one off\n관리 화면 로그인 값은 터미널에서만/);
-  assert.doesNotMatch(appReply('⚠ 앱 이 켜져 있어야 하는데 응답이 없음 · 끄고\n마지막\n비밀번호: PW'), /PW/);
+test('답 고르기: 켜짐 줄부터 터미널과 같은 줄 전부 · 실패는 한 줄 · 이름은 폰에서 칠 수 있는 것으로', () => {
+  assert.equal(appReply('레시피\n떴음 · https://a.ts.net/\n걸린 시간 3분 · 끄기: ds one-app off\n관리 화면 비밀번호: PW', { 'one-app': 'one' }), '떴음 · https://a.ts.net/\n걸린 시간 3분 · 끄기: ds one off\n관리 화면 비밀번호: PW');
+  assert.equal(appReply('떴음 · u\n걸린\n시험 회원 비밀번호: one-app', { 'one-app': 'one' }).split('\n')[2], '시험 회원 비밀번호: one-app'); // 값은 안 바꾼다
   assert.equal(appReply('켜는 중…\n✗ 못 켰음 · 까닭\n기록: /x\nstack'), '✗ 못 켰음 · 까닭');
   assert.equal(appReply('✗ 문이 안 열렸어요:\n  여는 명령: x\n  닫는 명령: y'), '✗ 문이 안 열렸어요: 여는 명령: x');
   assert.equal(appReply("✗ 'x' 이라는 앱이 없어요. 켤 수 있는 앱: one-app · toy", { 'one-app': 'one' }), "✗ 'x' 이라는 앱이 없어요. 켤 수 있는 앱: one · toy");
 });
 
-test('켜기: 바로 "켜는 중" → 다 뜨면 주소와 문자 1통 · 상태 · 끄기 · 비밀번호는 어디에도 안 보냄 · 허브 표시는 안 물려줌', async () => {
+test('켜기: 바로 "켜는 중" → 다 뜨면 주소와 문자 1통 · 상태 · 끄기 · 비밀번호는 값 말풍선으로만 가고 글과 기록에는 없음 · 허브 표시는 안 물려줌', async () => {
   const r = rig({ HUB_RUNNER_HUB: 'm0', HUB_RUNNER_SIM_PROCS_DIR: '/x' });
   const o = await r.tg('ds toy on');
   assert.equal(o.code, 0, o.err); assert.match(o.out, /^켜는 중… 다 뜨면 주소를/); assert.deepEqual(r.sent(), []);
@@ -75,7 +75,9 @@ test('켜기: 바로 "켜는 중" → 다 뜨면 주소와 문자 1통 · 상태
   assert.match(again.out, /^이미 켜져 있음 · /); assert.match(st.out, /^앱 켜짐 · /);
   assert.match((await r.tg('ds toy off')).out, /^꺼짐 · /);
   assert.ok(await until(() => !r.waits().length)); assert.equal(r.sent().length, 1);
-  assert.doesNotMatch([o.out, again.out, st.out, ...r.sent()].join('\n'), /MARKER-PW/);
+  assert.doesNotMatch([o.out, again.out, st.out, ...r.sent(), r.log()].join('\n'), /MARKER-PW/);
+  const cards = r.cards(); assert.equal(cards.length, 9); // 떴음 · 이미 켜져 있음 · 상태 = 세 번 × (주소 · 이메일 · 비밀번호)
+  assert.deepEqual(cards.slice(0, 3).map((c) => c.text), ['https://air.example.ts.net/', 'a@b', 'MARKER-PW']); assert.ok(cards.every((c) => c.chat_id === '111'));
   for (const c of r.calls()) { assert.equal(c.hub, null); assert.equal(c.procs, null); assert.equal(c.by, '1'); }
 });
 
@@ -90,17 +92,6 @@ test('허브가 켜는 중인 것에 사람이 켜 달라고 하면 그만두게
   r.set('go'); assert.match((await o).out, /^(켜는 중|떴음)/);
   assert.ok(await until(() => !r.waits().length));
   assert.deepEqual(r.calls().filter((c) => c.a[1] === 'on').map((c) => c.by), ['1', null]);
-});
-
-test('텔레그램 답에 여는 주소 줄은 나가고 로그인 값은 안 나간다 (M2-1219-DU)', () => {
-  const on = '떴음 · https://a.ts.net/\n걸린 시간 3분\nWing: https://a.ts.net/\n가짜 직원 폰: https://a.ts.net/staff-phone/', login = '관리 화면 로그인 값은 터미널에서만 보여요.';
-  assert.equal(appReply(`${on}\n상담창 AI: 가짜 (x)\n이메일: a@example.com\n비밀번호: PW`), `${on}\n${login}`);
-  assert.doesNotMatch(appReply(`${on}\n값: https://me:PW@a.ts.net/`), /PW/);
-});
-
-test('텔레그램 답에 "허브가 켬 · 가짜 AI" 한 줄 · 비밀번호는 그대로 뺀다', () => {
-  assert.equal(appReply('앱 켜짐 · 3분째 · https://a.ts.net/\n마지막 사용 10:00\n허브가 켬 · 가짜 AI\n비밀번호: PW'), '앱 켜짐 · 3분째 · https://a.ts.net/\n마지막 사용 10:00\n허브가 켬 · 가짜 AI\n관리 화면 로그인 값은 터미널에서만 보여요.');
-  assert.equal(appReply('떴음 · https://a.ts.net/\n걸린 시간 3분\n허브가 켬 · 가짜 AI'), '떴음 · https://a.ts.net/\n걸린 시간 3분\n허브가 켬 · 가짜 AI');
 });
 
 test('연달아 두 번 켜기 = 한 번만 기다리고 문자도 1통 · 죽은 자리는 새로 잡는다', async () => {

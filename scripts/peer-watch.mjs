@@ -123,7 +123,7 @@ const fmtWib = (d) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(5
 
 const envPath = () => join(homedir(), '.peer-watch', 'telegram.env');
 
-function readConfig() {
+export function readConfig() {
   let raw = '';
   try { raw = readFileSync(envPath(), 'utf8'); } catch { /* 파일 없음 */ }
   const get = (k) => (raw.match(new RegExp(`^[ \\t]*${k}[ \\t]*=(.*)$`, 'm'))?.[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2');
@@ -131,15 +131,15 @@ function readConfig() {
 }
 
 // 요청 URL 에 토큰이 있으므로 실패 사유는 코드·HTTP 상태만 남긴다(오류 message 는 로그 금지)
-async function telegramApi(token, method, payload) {
+export async function telegramApi(token, method, payload) {
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload), signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw Object.assign(new Error(), { name: `HTTP ${res.status}` });
+  if (!res.ok) throw Object.assign(new Error(), { name: `HTTP ${res.status}`, status: res.status, retryAfter: Number(res.headers.get('retry-after')) || 0 });
   return res.json();
 }
-const failReason = (e) => e.cause?.code || e.name;
+export const failReason = (e) => e.cause?.code || e.name;
 
 // alert·recover 만 메시지가 있음 (hold·ok = null)
 // 문구 원칙: 어느 기기(장소·역할) · 무엇이 · 어떻게 · 그래서 할 일/원인 후보
