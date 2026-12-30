@@ -79,6 +79,13 @@ async function bakery({ cmd = 'true', ...more } = {}) {
 
 // 저마다 제 자리 · 제 포트라 같이 돌린다.
 describe('sim-up', { concurrency: 4 }, () => {
+test('켜짐 줄의 주소 = show 의 open 화면 · 켜기 · 또 켜기 · 상태가 같다 · 뿌리는 제 이름의 줄에만', { timeout: 90_000 }, async () => {
+  const h = await place({ show: [{ label: '손님', path: '/two', open: true }, { label: '틀', path: '/' }] }), at = `http://127.0.0.1:${h.port}`;
+  for (const [verb, re] of [['on', /^떴음 · (\S+)$/m], ['on', /^이미 켜져 있음 · .* · (\S+)$/m], ['status', / 켜짐 · .* · (\S+)$/m]]) {
+    const { out } = await h.run('app-a', verb);
+    assert.equal(re.exec(out)?.[1], `${at}/two`, out); assert.ok(out.includes(`\n손님: ${at}/two\n틀: ${at}/`), out);
+  }
+});
 test('켜기 → 첫 화면 200 → 상태 → 또 켜기 → 다른 앱은 멈춤 → 끄기 → 남은 것 0', { timeout: 90_000 }, async () => {
   const h = await place({ apps: ['app-a', 'app-b'] });
   const on = await h.run('app-a', 'on');

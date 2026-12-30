@@ -17,16 +17,25 @@ const U = 'https://air.example.ts.net', REAL = 'made-up-real-key-9f8e7d';
 // 켜기 글의 이름은 진짜 레시피에서 읽는다 — 줄이 늘면 이 시험도 같이 본다
 const show = JSON.parse(fs.readFileSync(path.join(SCRIPTS, '../sim/apps/wing/boot.json'), 'utf8')).sidecar.data.show;
 const values = show.map((s, i) => [s.label, s.path ? U + s.path : /이메일$/.test(s.label) ? `m${i}@example.com` : /비밀번호$/.test(s.label) ? `pw${i}-abcd-efgh` : '가짜']);
-const TERMINAL = `떴음 · ${U}/\n걸린 시간 3분\n${values.map(([l, v]) => `${l}: ${v}`).join('\n')}`;
+const HOME = U + show.find((s) => s.open).path; // 켜짐 줄의 주소 (sim-up.mjs openUrl)
+const TERMINAL = `떴음 · ${HOME}\n걸린 시간 3분\n${values.map(([l, v]) => `${l}: ${v}`).join('\n')}`;
 const isCard = ([l, v]) => /^https:/.test(v) || /(이메일|비밀번호)$/.test(l);
 
 test('터미널의 모든 줄이 글이나 말풍선에 있다 · 차례 = Wing → 시험 회원 이메일 → 비밀번호 → 가짜 결제 → 나머지', () => {
   const { text, cards } = splitReply(TERMINAL);
   assert.deepEqual(cards.map((c) => c.value).sort(), values.filter(isCard).map(([, v]) => v).sort());
   for (const [l, v] of values.filter((x) => !isCard(x))) assert.ok(text.includes(`${l}: ${v}`), l);
-  assert.deepEqual(cards.slice(0, 3).map((c) => c.label), ['Wing', '시험 회원 이메일', '시험 회원 비밀번호']);
+  assert.deepEqual(cards.slice(0, 3).map((c) => c.label), ['Wing(가게 화면)', '시험 회원 이메일', '시험 회원 비밀번호']);
   assert.match(cards[3].label, /^가짜 결제 넘기기/);
   for (const [, v] of values.filter(([l]) => /비밀번호$/.test(l))) assert.ok(!text.includes(v)); // 값은 말풍선에만
+});
+
+test('가게와 설계심은 다른 이름 · 다른 주소 · 다른 말풍선 · 글에는 설계심 주소가 없다', () => {
+  const { text, cards } = splitReply(TERMINAL), of = (re) => cards.filter((c) => re.test(c.label)), [wing] = of(/^Wing/), [sim] = of(/^설계심/);
+  assert.equal(of(/^Wing|^설계심|^주소$/).length, 2); assert.equal(cards[0], wing); assert.equal(cards.at(-1), sim);
+  assert.equal(wing.value, HOME); assert.equal(sim.value, `${U}/`); assert.notEqual(new URL(wing.value).pathname, '/');
+  assert.ok(text.startsWith(`떴음 · ${HOME}\n`)); assert.ok(!text.split(/\s/).includes(`${U}/`));
+  assert.deepEqual([wing, sim].map((c) => cardMessage(c, '1').reply_markup.inline_keyboard[0][0].text), ['Wing 복사', '설계심 복사']);
 });
 
 test('주소가 켜짐 줄에만 있으면 그것도 말풍선 · 꺼짐과 실패는 말풍선 0', () => {

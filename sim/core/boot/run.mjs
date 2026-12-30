@@ -24,7 +24,7 @@
 //     곁들이: cwd · env(묶음 이름들 또는 { }) · by_hand(묶음 이름들 — SIM_BOOT_BY_HAND=1, 곧 사람이 켰을 때만 더한다. 기본은 안 더함) · once: true = 같은 커밋 · 같은 값이면 한 번만(굽기)
 //             optional: true(http 에만) = 안 되어도 띄우기를 멈추지 않는다. 까닭을 말하고 그 단계가 save 할 값은 모두 '알 수 없음' 이 된다
 //             only_if: "${이름}"(optional 에만) = 그 값이 '알 수 없음' 이면 요청을 하나도 안 보내고 위와 같이 된다
-//   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs)
+//   sidecar   { path, data } — 다 뜨면 0600 으로 적고 끄면 지운다. data.show [{ label, value | path, needs?, open? }] 는 켠 사람의 화면에 보인다(scripts/sim-up.mjs) · open = 켜짐 줄에 적을 주소
 //             value 대신 path 를 적으면 연 문의 주소에 붙여 보인다 · needs 의 값을 못 얻었으면 그 줄은 안 나온다
 //             serve 의 capture 는 다 뜬 뒤 그 기록에서 읽고, 못 찾으면 멈추지 않고 '알 수 없음' 이 된다
 // 값 이름: HOME · app · by_hand(사람이 켰으면 true) · started_by(사람이 켬 · 허브가 켬 · 시험으로 켬) · sha · sha7 · src(꺼낸 폴더) · run(이번에만 쓰는 폴더) · app_dir(레시피 폴더) · port.<이름> · pg.* · secrets · vars · capture
