@@ -94,7 +94,7 @@ import {
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.67';
+const CI_WATCH_VERSION = '1.68';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -289,6 +289,16 @@ function repoShort(repo) {
   if (!repo) return '';
   const last = String(repo).split('/').pop();
   return last.endsWith('-fork') ? 'fork' : last;
+}
+
+// M1-1229-A: iMac 진행 잡의 경보 이름. PR 잡 = "storeport#1002"(GitHub 대기열과 같은 꼴) · push 잡은 head_ref 가 빈칸이라 "저장소:기본가지"
+export function imacJobDisplay(job, fallbackRepo = '') {
+  const short = repoShort(job?.repo) || fallbackRepo;
+  if (job?.pr) return `${short}#${job.pr}`;
+  const branch = job?.head_ref || job?.branch
+    || (job?.event_name === 'push' && loadMainCiWorkflows()[job.repo]?.branch)
+    || job?.event_name || '-';
+  return short ? `${short}:${branch}` : branch;
 }
 
 // REQ 2 (M2-1124-F): 프롬프트 ID에서 허브 코드 추출 ("M2-1124-F" → "m2")
@@ -1146,13 +1156,13 @@ export function ciLogLeaking(jsonlLastIsos, ghLastIsos, dateStr) {
 
 // M2-1213-AA: ① "마지막 완료 N분 전" 의 N 은 GitHub 를 조회한 시각까지만 센다 — 켜 두기만 한 화면에서 조회는 안 하고 분만 늘던 거짓 경보.
 //             ② 러너가 지금 잡을 돌리고 있으면(running) 멈춤이 아니라 줄이 밀린 것 — 12-13 감사 #10.
-export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running = false } = {}) {
+export function computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running = false, runState = null } = {}) {
   const alerts = [];
   const heavyQueued = allJson?.ci?.data?.heavy?.queued || 0;
   const lightQueued = allJson?.ci?.data?.light?.queued || 0;
-  const heavyOldestMin = allJson?.ci?.data?.heavy?.oldest_queued_min || 0;
-  const lightOldestMin = allJson?.ci?.data?.light?.oldest_queued_min || 0;
-  const worstQueueMin = Math.max(heavyOldestMin, lightOldestMin);
+  // M1-1229-A: queue_wait 경보와 같은 숫자 — GitHub 대기열(runState)을 먼저, 없을 때만 all.json
+  const oldestMin = (side) => runState?.[side]?.queued?.[0]?.queued_min ?? allJson?.ci?.data?.[side]?.oldest_queued_min ?? 0;
+  const worstQueueMin = Math.max(oldestMin('heavy'), oldestMin('light'));
   const anyActive = heavyQueued > 0 || lightQueued > 0 ||
     (allJson?.ci?.data?.heavy?.in_progress?.length || 0) > 0 ||
     (allJson?.ci?.data?.cloud_in_progress?.length || 0) > 0;
@@ -1561,7 +1571,7 @@ function scanQuestionClaims() {
   } catch { return []; }
 }
 
-function computeCiAlerts(runState) {
+export function computeCiAlerts(runState) {
   const alerts = [];
   const HEAVY_WARN_MIN = 25;
 
@@ -2093,7 +2103,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
       return {
         repo: j.repo || '',
         pr: prStr,
-        display: prStr,
+        display: imacJobDisplay(j, jRepo),
         prompt_id: promptId,
         job: j.job || '',
         check: j.workflow || '',
@@ -2129,7 +2139,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
   const lastCiByRepo = offline ? [] : await getLastCiByRepo(dateStr).catch(() => []);
   // 60분 넘게 같은 잡이면 그것이 멈춘 것일 수 있으므로 '도는 중' 으로 치지 않는다
   const ciRunning = [...runState.heavy.inProgress, ...runState.light.inProgress].some(j => j.source && (j.running_min ?? 0) < 60);
-  const ciSummaryAlerts = computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running: ciRunning });
+  const ciSummaryAlerts = computeCiSummaryAlerts(allJson, lastCiByRepo, dateStr, { running: ciRunning, runState });
   const todayStats = allJson?.ci?.data?.today || null;
   const cloudTodayCount = allJson?.ci?.data?.cloud_today ?? null;
   const poolWaitStats = buildPoolWaitStats(dateStr);
