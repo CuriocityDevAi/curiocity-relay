@@ -15,7 +15,9 @@ SELF="$(cd "$(dirname "$0")" && pwd)/ds.sh"
 # M1-1217-C: ds sync … 은 설계심 설정을 읽지 않고 바로 넘긴다
 if [[ "${1:-}" == sync ]]; then exec bash "$(dirname "$SELF")/ledger-sync-install.sh" "${2:-status}"; fi
 SIM_AO_SOURCE_ONLY=1 source "$(dirname "$SELF")/sim-always-on.sh"
-TG="${SIM_DS_TG:-}" JOB=""   # TG = 텔레그램에 답하는 중 (바로 답하고 다 뜨면 문자 · 로그인 값은 뺀다)
+TG="${SIM_DS_TG:-}" JOB=""   # TG = 텔레그램에 답하는 중 (바로 답하고 다 뜨면 문자 · 값은 하나에 말풍선 하나 — tg_reply)
+FROM="${SIM_DS_FROM:-}"     # 물어본 사람 — 값 말풍선은 이 사람에게만 (비면 telegram.env 의 대화방 · 어느 쪽이든 허용 목록에 있어야 간다)
+ACCESS="${SIM_DS_ACCESS:-$HOME/.claude/channels/telegram/access.json}"
 WAIT="${SIM_DS_WAIT:-570}"   # Claude 세션의 명령 상한(10분) 안에서 끝낸다
 
 address() { [[ "$TS_MODE" == off ]] && echo "http://127.0.0.1:$(slot_sim "$1")/" || echo "$URL"; }
@@ -148,6 +150,20 @@ person_on() { # 지금 켜진(켜는 중인) 것이 사람 것인가 — units_n
        [[ "$(json_get "$UP_NOW" hub)" != true || "$(cat "$UP_HOME/by-hand" 2>/dev/null)" == "$(json_get "$UP_NOW" pid) $(json_get "$UP_NOW" born)" ]] ;;
   esac
 }
+# 텔레그램 답 (M1-1219-IS): 설명 글은 글로 · 주소와 로그인 값은 봇이 말풍선 하나씩 직접 보낸다. 값은 기록(ao.log)에 남기지 않는다.
+tg_cards() { # 답 파일 → 못 보냈을 때만 한 줄
+  local r code
+  if [[ "${SIM_DS_NOTIFY:-on}" == off ]]; then mkdir -p "$DS_DIR"; r=$(node "$DS_CORE" tg-cards "$1" "$FROM" "$ACCESS" "$DS_DIR/cards.log" 2>&1); code=$?
+  else r=$(node "$DS_CORE" tg-cards "$1" "$FROM" "$ACCESS" 2>&1); code=$?; fi
+  [[ -z "$r" ]] || log "$(tr '\n' ' ' <<< "$r")" >> "$STATE_DIR/ao.log"
+  (( code == 0 )) || echo "⚠ 값 말풍선을 다 못 보냈어요 ($(tail -1 <<< "$r")) · 잠시 뒤 ds status 를 다시 보내 보세요."
+}
+tg_reply() { # 명령… — 답을 모아 값은 말풍선으로, 글은 그대로 출력. 종료 코드는 명령의 것
+  local f code; f=$(mktemp) || return 1
+  ( "$@" ) > "$f"; code=$?   # 괄호 = 딴 프로세스. 없으면 뒤에서 기다리는 쪽이 봇의 출력 줄을 물려받아 첫 답이 다 뜰 때까지 막힌다
+  if [[ -s "$f" ]]; then node "$DS_CORE" tg-text "$f"; tg_cards "$f"; fi
+  rm -f "$f"; return "$code"
+}
 app_say() { # sim_up 의 출력 파일 → 보낼 글
   local t; t=$(node "$DS_CORE" app-reply "$1"); echo "${t:-✗ 답이 없었어요 · 터미널에서 확인하세요}"; }
 app_waiting() { # 기다리는 자리가 살아 있나 (번호는 남에게 다시 쓰이므로 이름도 본다)
@@ -165,7 +181,11 @@ app_wait() { # 앱|units 자리 [이름 동작]
   while [[ ! -e "$d/read" && ! -e "$d/async" ]] && (( i++ < 300 )); do sleep 0.1; done
   if [[ ! -e "$d/read" ]] && ! { [[ -e "$d/off" ]] && grep -qE '끄라는 말을 받음|켜는 도중에 꺼졌음' "$d/out"; }; then say=$(job_say "$1" "$d/out" async); fi
   rm -rf "$d"   # 문자보다 먼저 비운다 — 보내는 동안 다시 켜 달라고 할 수 있다
-  [[ -z "$say" ]] || ds_notify "$say"
+  [[ -n "$say" ]] || return 0
+  local f note; f=$(mktemp) || return 1
+  printf '%s\n' "$say" > "$f"
+  ds_notify "$(node "$DS_CORE" tg-text "$f")"; note=$(tg_cards "$f"); rm -f "$f"
+  [[ -z "$note" ]] || ds_notify "$note"
 }
 job_say() { # 앱|units 파일 [async] — units 의 글은 unit_go 가 이미 걸렀다
   [[ "$1" == units ]] || { app_say "$2"; return; }
@@ -249,7 +269,7 @@ units_now() { # → STACK = none | ao | one-shop | wing | <다른 앱> · NOW = 
     [[ " $off " == *" cd "* ]] && NOW=anchor
   fi
 }
-up() { # sim-up 을 부르고 보일 글만 · 텔레그램에는 로그인 값을 빼고 · 종료 코드는 sim-up 것
+up() { # sim-up 을 부르고 보일 글만 · 종료 코드는 sim-up 것
   local f code names="s/ds ($ALL_APP|store) (on|off|status)/ds \2/g"; f=$(mktemp) || return 1
   if [[ -n "$TG" ]]; then sim_up "$@" > "$f"; code=$?; app_say "$f" | sed -E "$names"
   else sim_up "$@" | sed -uE "$names"; code=${PIPESTATUS[0]}; fi
@@ -368,7 +388,7 @@ cmd_tg() {
   [[ "${1:-}" == --from ]] && { from="${2:-}"; shift 2; }
   cmd=$(node "$DS_CORE" parse "${1:-}")
   [[ "$cmd" == none ]] && return 4
-  node "$DS_CORE" allowed "$from" "${SIM_DS_ACCESS:-$HOME/.claude/channels/telegram/access.json}" || { echo "허용된 사람이 아님 — 답하지 않음" >&2; return 5; }
+  node "$DS_CORE" allowed "$from" "$ACCESS" || { echo "허용된 사람이 아님 — 답하지 않음" >&2; return 5; }
   case "$cmd" in
     help) echo "설계심: ds on (전부 켜기) · ds off (전부 끄기) · ds status (지금 상태)"
           echo "하나만: ds anchor on · ds point on · ds wing on (끄기는 on 자리에 off) — anchor 는 POS, point 는 손님 화면"
@@ -386,14 +406,15 @@ cmd_tg() {
   esac
 }
 
+OUT=""; [[ -z "$TG" ]] || OUT=tg_reply
 case "${1:-}" in
-  on|off) cmd_unit all "$1" ;;
-  status) cmd_status ;;
+  on|off) $OUT cmd_unit all "$1" ;;
+  status) $OUT cmd_status ;;
   anchor|point|wing)
-    case "${2:-}" in on|off) cmd_unit "$1" "$2" ;; status) cmd_status ;; *) echo "사용: ds $1 on | off | status"; exit 2 ;; esac ;;
+    case "${2:-}" in on|off) $OUT cmd_unit "$1" "$2" ;; status) $OUT cmd_status ;; *) echo "사용: ds $1 on | off | status"; exit 2 ;; esac ;;
   pos) renamed anchor; exit 2 ;;
   customer) renamed point; exit 2 ;;
-  app) shift; cmd_app "$@" ;;
-  tg) shift; cmd_tg "$@" ;;
+  app) shift; $OUT cmd_app "$@" ;;
+  tg) shift; if [[ "${1:-}" == --from ]]; then FROM="${2:-}"; fi; tg_reply cmd_tg "$@" ;;
   *) sed -n '2,9p' "$SELF"; exit 2 ;;
 esac

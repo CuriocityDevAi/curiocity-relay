@@ -111,7 +111,7 @@ ds_app() { # 동작 "<앱> [문 번호]"
   # 텔레그램 = 같은 sim-up 을 부르되 바로 답하고, 다 뜨면 문자로 (M0-1219-BX)
   if [[ "$PLACE" == telegram ]]; then
     [[ -z "$door" ]] || { echo "문 번호는 터미널에서만 정할 수 있어요."; return 2; }
-    bash "$DIR/../ds.sh" app "$1" ${app:+"$app"}; return
+    SIM_DS_TG=1 bash "$DIR/../ds.sh" app "$1" ${app:+"$app"}; return
   fi
   # ssh 로 들어가면 PATH 가 짧아 node · pnpm 을 못 찾는다
   on_air "$(by_hub)PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH node ~/$AIR_RELAY/scripts/sim-up.mjs${app:+ $app} $1$door"
@@ -196,6 +196,7 @@ cmd_tg() {
   rows | cut -f1 | cut -d' ' -f1 | grep -qxF -- "${text%% *}" || return 4
   node "$DIR/../ds-core.mjs" allowed "$from" "${CMDS_ACCESS:-$HOME/.claude/channels/telegram/access.json}" \
     || { echo "허용된 사람이 아님 — 답하지 않음" >&2; return 5; }
+  export SIM_DS_FROM="$from"   # 값 말풍선을 받을 사람 (ds.sh)
   run "$text"
 }
 
