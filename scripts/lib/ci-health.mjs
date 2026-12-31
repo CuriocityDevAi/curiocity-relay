@@ -303,7 +303,25 @@ function deadlineExceeded(deadlineAt) {
   return deadlineAt != null && Date.now() >= deadlineAt;
 }
 
-async function collectInProgress(execFn, repo, budget, deadlineAt) {
+// M1-1230-A: job statuses that really wait for a runner (in_progress is not waiting).
+const WAITING_JOB_STATUSES = new Set(['queued', 'waiting', 'pending']);
+
+function toRunningEntry(repo, run, job) {
+  const pr = extractPr(run);
+  return {
+    repo,
+    pr,
+    pr_display: repoPrefixedPr(repo, pr),
+    job: job.name,
+    step: (job.steps || []).find((s) => s.status === 'in_progress')?.name || null,
+    running_min: minutesSince(job.started_at),
+    runner: job.runner_name || null,
+    kind: classifyRunnerKind(job.labels || [], job.runner_name),
+  };
+}
+
+// seenJobIds: running jobs already found by collectQueued (a run can move between the two lists).
+async function collectInProgress(execFn, repo, budget, deadlineAt, seenJobIds = new Set()) {
   if (deadlineExceeded(deadlineAt)) return { entries: [], partial: true, runCreatedAts: [] };
   if (!budgetCheck(budget)) return { entries: [], partial: true, runCreatedAts: [] };
   const data = await execFn(`repos/${repo}/actions/runs?status=in_progress&per_page=100`);
@@ -320,20 +338,8 @@ async function collectInProgress(execFn, repo, budget, deadlineAt) {
       const jobs = (jobsData && jobsData.jobs) || [];
       for (const job of jobs) {
         if (job.status !== 'in_progress') continue;
-        const kind = classifyRunnerKind(job.labels || [], job.runner_name);
-        const currentStep = (job.steps || [])
-          .filter((s) => s.status === 'in_progress')
-          .map((s) => s.name)[0] || null;
-        active.push({
-          repo,
-          pr: extractPr(run),
-          pr_display: repoPrefixedPr(repo, extractPr(run)),
-          job: job.name,
-          step: currentStep,
-          running_min: minutesSince(job.started_at),
-          runner: job.runner_name || null,
-          kind,
-        });
+        if (job.id != null && seenJobIds.has(job.id)) continue;
+        active.push(toRunningEntry(repo, run, job));
       }
     } catch {
       active.push({
@@ -352,11 +358,13 @@ async function collectInProgress(execFn, repo, budget, deadlineAt) {
 }
 
 async function collectQueued(execFn, repo, budget, deadlineAt) {
-  if (deadlineExceeded(deadlineAt)) return { entries: [], partial: true, runCreatedAts: [] };
-  if (!budgetCheck(budget)) return { entries: [], partial: true, runCreatedAts: [] };
+  if (deadlineExceeded(deadlineAt)) return { entries: [], running: [], runningJobIds: new Set(), partial: true, runCreatedAts: [] };
+  if (!budgetCheck(budget)) return { entries: [], running: [], runningJobIds: new Set(), partial: true, runCreatedAts: [] };
   const data = await execFn(`repos/${repo}/actions/runs?status=queued&per_page=100`);
   const runs = (data && data.workflow_runs) || [];
   const out = [];
+  const running = [];
+  const runningJobIds = new Set();
   const runCreatedAts = [];
   let partial = false;
   for (const run of runs) {
@@ -364,20 +372,25 @@ async function collectQueued(execFn, repo, budget, deadlineAt) {
     if (deadlineExceeded(deadlineAt)) { partial = true; break; }
     let kind = 'mac-heavy';
     let effectiveCreatedAt = run.created_at || null;
-    let sawAllComplete = false;
+    let nothingWaiting = false;
     if (budgetCheck(budget)) {
       try {
         const jobsData = await execFn(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100&filter=latest`);
         const jobs = (jobsData && jobsData.jobs) || [];
-        // M0-1119-M REQ3: queued judgment uses only incomplete jobs.
-        // Completed jobs within a queued run (e.g. prior pipeline stages) are excluded from
-        // kind classification and queued_min calculation — run.created_at over-counts wait.
-        const incomplete = jobs.filter((j) => j.status !== 'completed');
-        if (jobs.length > 0 && incomplete.length === 0) {
-          sawAllComplete = true;
-        } else if (incomplete.length > 0) {
-          kind = classifyFromJobs(incomplete);
-          const times = incomplete
+        // M0-1119-M REQ3: completed jobs are excluded from kind and queued_min.
+        // M1-1230-A: GitHub can report a run as `queued` while one of its jobs is running, so
+        // running jobs go to the in_progress list and only waiting jobs count as the queue.
+        for (const job of jobs) {
+          if (job.status !== 'in_progress') continue;
+          running.push(toRunningEntry(repo, run, job));
+          if (job.id != null) runningJobIds.add(job.id);
+        }
+        const waiting = jobs.filter((j) => WAITING_JOB_STATUSES.has(j.status));
+        if (jobs.length > 0 && waiting.length === 0) {
+          nothingWaiting = true;
+        } else if (waiting.length > 0) {
+          kind = classifyFromJobs(waiting);
+          const times = waiting
             .map((j) => j.created_at)
             .filter(Boolean)
             .sort();
@@ -387,7 +400,7 @@ async function collectQueued(execFn, repo, budget, deadlineAt) {
         // on error fall back to run-level defaults
       }
     }
-    if (sawAllComplete) continue;
+    if (nothingWaiting) continue;
     const prText = extractPr(run);
     out.push({
       repo,
@@ -401,7 +414,7 @@ async function collectQueued(execFn, repo, budget, deadlineAt) {
       kind,
     });
   }
-  return { entries: out, partial, runCreatedAts };
+  return { entries: out, running, runningJobIds, partial, runCreatedAts };
 }
 
 // M0-1119-M REQ2 · M0-1119-O REQ1: collectCompletedJobs returns
@@ -532,8 +545,9 @@ async function collectStateForRepo(execFn, repo, budget, warn, deadlineAt) {
     out.queued = q.entries;
     if (q.runCreatedAts) out.activeRunCreatedAts.push(...q.runCreatedAts);
     if (q.partial) out.partial = true;
-    const ip = await collectInProgress(execFn, repo, budget, deadlineAt);
-    out.in_progress = ip.entries;
+    out.in_progress = q.running;
+    const ip = await collectInProgress(execFn, repo, budget, deadlineAt, q.runningJobIds);
+    out.in_progress = [...q.running, ...ip.entries];
     if (ip.runCreatedAts) out.activeRunCreatedAts.push(...ip.runCreatedAts);
     if (ip.partial) out.partial = true;
     if (!deadlineExceeded(deadlineAt) && budgetCheck(budget)) {
