@@ -1,0 +1,7 @@
+{
+  "id": "M2-1219-IY",
+  "hub": "m2",
+  "state": "started",
+  "at": "2026-12-31T15:37:21.872Z",
+  "note": "runner-v8.11.16+76b533a · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1219-IY.log · pid=19343"
+}
