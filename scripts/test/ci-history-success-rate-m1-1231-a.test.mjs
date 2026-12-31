@@ -60,8 +60,17 @@ test('neutral · 결과 없음도 분모에서 빠지지만 skipped 로 세지 �
   assert.equal(s.skipped, 0);
 });
 
-test('진짜 나쁜 결과는 그대로 분모에 남는다 (cancelled 포함)', (t) => {
-  for (const bad of ['failure', 'timed_out', 'cancelled', 'startup_failure']) {
+test('진짜 나쁜 결과는 그대로 분모에 남는다', (t) => {
+  for (const bad of ['failure', 'timed_out', 'startup_failure']) {
     assert.equal(heavyToday(t, of('success', bad)).success_rate, 50, bad);
   }
+});
+
+test('cancelled 는 돌다 끊긴 것만 분모에 남는다', (t) => {
+  const ok = { conclusion: 'success' };
+  const cut = { conclusion: 'cancelled', runner_name: 'GitHub Actions 1', run_min: 7.1 };
+  const neverRan = { conclusion: 'cancelled', runner_name: null, run_min: 0 };
+  assert.equal(heavyToday(t, [ok, cut]).success_rate, 50);
+  assert.equal(heavyToday(t, [ok, neverRan]).success_rate, 100);
+  assert.equal(heavyToday(t, [neverRan]).success_rate, null);
 });

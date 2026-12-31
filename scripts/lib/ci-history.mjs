@@ -163,11 +163,16 @@ function avg(arr, key) {
 }
 
 // M1-1231-A: 돌지 않은 잡(skipped · neutral · 결과 없음)은 성패가 없으므로 분모에서 뺀다.
-//   cancelled 는 분모에 남긴다 (돌다 끊긴 잡 · wasted_min 과 같은 대상).
+//   cancelled 는 돌다 끊긴 잡만 분모에 남긴다. 러너를 못 잡고 0분에 취소된 잡은 돌지 않은 잡이다.
 const NO_VERDICT = new Set(['skipped', 'neutral']);
 
+function hasVerdict(j) {
+  if (!j.conclusion || NO_VERDICT.has(j.conclusion)) return false;
+  return !(j.conclusion === 'cancelled' && !j.runner_name && !j.run_min);
+}
+
 function successRate(jobs) {
-  const judged = jobs.filter((j) => j.conclusion && !NO_VERDICT.has(j.conclusion));
+  const judged = jobs.filter(hasVerdict);
   if (judged.length === 0) return null;
   const success = judged.filter(
     (j) => j.conclusion === 'success' || j.conclusion === 'completed',
