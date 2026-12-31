@@ -1,7 +1,7 @@
 {
   "id": "R0-1219-LZ",
   "hub": "r0",
-  "state": "started",
-  "at": "2026-12-31T15:25:24.472Z",
-  "note": "runner-v8.11.16+76b533a · cmux-split · model=opus · source=queue-line · expected_min=30 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/r0/R0-1219-LZ.log · pid=19343"
+  "state": "done",
+  "at": "2026-12-31T15:37:29.326Z",
+  "note": "runner-v8.11.16+76b533a cmux-split · 리포트 확인 r0/R0-1219-LZ-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/r0/R0-1219-LZ.log · report_src=legacy-root"
 }
