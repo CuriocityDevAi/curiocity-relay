@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2027-01-01T16:43:55.018Z",
+  "built_at": "2027-01-01T22:44:04.702Z",
   "prompts": [],
   "reports": [
     {
@@ -4589,7 +4589,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-01T16:43:54.630Z"
+      "fetched_at": "2027-01-01T22:44:04.181Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5821,7 +5821,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-01T16:43:54.781Z"
+      "fetched_at": "2027-01-01T22:44:04.360Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6147,6 +6147,8 @@
                 "apps/commerce-core/src/api/admin/pos/orders/**",
                 "apps/commerce-core/src/api/admin/pos/maintenance/**",
                 "apps/commerce-core/src/workflows/pos-fulfill/**",
+                "apps/commerce-core/src/lib/pos-amount-due.ts",
+                "apps/commerce-core/src/lib/__tests__/pos-amount-due.unit.spec.ts",
                 "apps/commerce-core/integration-tests/pos/**",
                 "apps/commerce-core/integration-tests/_shared/**",
                 "apps/commerce-core/integration-tests/setup.js",
@@ -6698,9 +6700,22 @@
             {
               "id": "pickup-cancel-no-show",
               "name": "픽업 주문 취소 · 안 찾아간 주문",
-              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 취소됐거나 다 돌려준 주문은 내 주문의 목록과 상세, 비회원의 취소 화면에 주문 번호 옆의 딱지와 그때(WIB)로 보인다 (M3-1219-EF · EG). 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
+              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 취소와 같은 묶음에서 환불 장부(online_refund)에 한 줄이 생긴다. 자동 환불(WING_AUTO_REFUND · 기본 꺼짐)을 켜면 한도 안의 QRIS 전액은 결제사로 바로 돌려주고, 안 되는 것은 직원에게 넘긴다. 자동 환불 중인 주문은 POS 에서 또 돌려줄 수 없다 (M0-1219-JF). 직원은 Admin 의 \"Online refunds\" 화면에서 맡고 은행 송금으로 돌려준 뒤 적는다. Medusa 기본 환불 단추는 자동 환불이 켜져 있을 때만 QRIS 결제에서 거절되고, 꺼져 있으면 전과 같이 기록된다 (M0-1219-JH · M1-1219-JZ). 켜져 있으면 손님은 취소하기 전에 돈이 돌아오는 길을, 취소한 뒤에는 환불이 어디까지 왔는지를 취소 화면 · 내 주문 · 주문 찾기에서 보고, 상담봇도 같은 글로 답한다. 꺼져 있으면 글은 전과 같다 (M0-1219-JI). 취소됐거나 다 돌려준 주문은 내 주문의 목록과 상세, 비회원의 취소 화면에 주문 번호 옆의 딱지와 그때(WIB)로 보인다 (M3-1219-EF · EG). 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
               "files": [
                 "apps/commerce-core/src/workflows/pickup/cancel-order.ts",
+                "apps/commerce-core/src/lib/reservation-lock.ts",
+                "docs/runbooks/stock-reservation-check.md",
+                "apps/commerce-core/src/workflows/pickup/online-refund.ts",
+                "apps/commerce-core/src/lib/wing/refund-note.ts",
+                "apps/commerce-core/src/api/store/auto-refund/**",
+                "apps/commerce-core/src/workflows/pickup/send-online-refund.ts",
+                "apps/commerce-core/src/workflows/pickup/staff-refund.ts",
+                "apps/commerce-core/src/jobs/online-refund.ts",
+                "apps/commerce-core/src/api/admin/online-refunds/**",
+                "apps/commerce-core/src/admin/routes/online-refunds/**",
+                "apps/commerce-core/e2e/m0-1219-jh-online-refunds.spec.ts",
+                "apps/commerce-core/src/api/admin/pos/_shared/online-refund-gate.ts",
+                "apps/commerce-core/src/modules/online_refund/**",
                 "apps/commerce-core/src/workflows/pickup/no-show.ts",
                 "apps/commerce-core/src/workflows/pickup/cancel-code.ts",
                 "apps/commerce-core/src/workflows/pickup/cancel-attempts.ts",
@@ -6712,7 +6727,9 @@
                 "apps/commerce-core/src/api/admin/pickup-orders/**",
                 "apps/commerce-core/src/jobs/pickup-no-show.ts",
                 "apps/commerce-core/integration-tests/pos/m3-1219-x-pickup-cancel.spec.ts",
-                "apps/wing/src/wing/my/closed-mark.tsx"
+                "apps/wing/src/wing/my/closed-mark.tsx",
+                "apps/wing/e2e/auto-refund.spec.ts",
+                "apps/wing/e2e/fake-refund.cjs"
               ],
               "status": "planned"
             },
@@ -6727,6 +6744,20 @@
                 "apps/commerce-core/integration-tests/pos/m0-1219-ex-care-agent-cart.spec.ts",
                 "apps/commerce-core/integration-tests/pos/r0-1219-ha-paid-notices.spec.ts",
                 "apps/commerce-core/integration-tests/pos/m0-1219-fg-close-cart.spec.ts"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "store-inquiry",
+              "name": "매장 방송 · 직원을 기다리는 문의",
+              "summary": "상담봇이 사람에게 넘긴 문의를 매장마다 모아 두고, 매장 태블릿이 읽어 소리로 알리게 한다. 직원이 맡기 · 가져오기 · 돌려놓기를 누르면 먼저 누른 한 사람만 맡는다. 손님 번호는 끝 네 자리만 두고 30일 뒤 지운다. 방송은 처음에 꺼져 있고, 꺼져 있으면 태블릿에 빈 목록을 준다 (M1-1219-JR).",
+              "files": [
+                "apps/commerce-core/src/modules/store_inquiry/**",
+                "apps/commerce-core/src/api/admin/pos/inquiries/**",
+                "apps/commerce-core/src/api/care-agent/inquiries/**",
+                "apps/commerce-core/src/workflows/store-inquiry/**",
+                "apps/commerce-core/src/jobs/store-inquiry-expiry.ts",
+                "apps/commerce-core/integration-tests/pos/m1-1219-jr-store-inquiry.spec.ts"
               ],
               "status": "planned"
             },
@@ -7184,6 +7215,10 @@
                 ".husky/**",
                 "scripts/changed-packages.mjs",
                 "scripts/changed-packages.test.mjs",
+                "scripts/hub-check.sh",
+                "scripts/stack-check.sh",
+                "scripts/hub-check-table.mjs",
+                "scripts/hub-check-table.test.mjs",
                 "docs/ci-heavy-job.md",
                 "apps/commerce-core/scripts/it-template.sh",
                 "apps/commerce-core/scripts/it-template.test.sh",
@@ -7510,7 +7545,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-01T16:43:55.018Z"
+      "fetched_at": "2027-01-01T22:44:04.701Z"
     }
   ],
   "rollup": {
