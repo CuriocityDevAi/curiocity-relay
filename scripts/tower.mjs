@@ -95,7 +95,7 @@ import {
 // v1.59 (M1-1219-D): imac.json 의 health 가 ok 가 아니면 까닭을 쉬운 말로 문제 한 줄.
 // v1.58 (M1-1218-D): CI 기록 빠짐 · 멈춤 의심은 기록 저장소(storeport · fork)만 비교.
 // v1.57 (M1-1217-AB): ci-summary 글쓰기·neutral 을 CI 잡 집계에서 뺌 · 실서버 e2e 빨강 = 주의.
-const CI_WATCH_VERSION = '1.69';
+const CI_WATCH_VERSION = '1.70'; // 1.70 R0-1219-MM: 클라우드 길 닫힘 경보
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1249,6 +1249,19 @@ export function computeE2eRedAlert(dateStr, nowMs = Date.now()) {
 }
 
 /**
+ * R0-1219-MM: storeport runner-watch 의 cloud-path 잡이 빨강 = 무거운 검사를 클라우드로 넘기는 길이 닫힘 · 곧 닫힘.
+ * 2026-12-30 에 닫혔는데 아무 화면에도 안 보였다. 오늘 · 어제 기록에서 가장 최근에 끝난 1건만 본다.
+ */
+export function computeCloudPathAlert(dateStr) {
+  const last = [dateStr, shiftDay(dateStr, -1)].flatMap(readCiDay)
+    .filter(r => r.job === 'cloud-path' && r.workflow === 'runner-watch' && r.completed_at && ['success', 'failure'].includes(r.conclusion))
+    .reduce((a, b) => (!a || b.completed_at > a.completed_at ? b : a), null);
+  if (last?.conclusion !== 'failure') return [];
+  const msg = '무거운 검사의 클라우드 길 닫힘(또는 곧 닫힘) — storeport runner-watch 의 cloud-path 잡에 까닭';
+  return [{ type: 'cloud_path_closed', severity: 'yellow', msg, detail: msg }];
+}
+
+/**
  * status/ci/<date>.jsonl 에서 실제 검사 잡(마커 제외)만 집계
  */
 export function readRealCloudData(dateStr, limit, limitState = 'unknown') {
@@ -2290,7 +2303,7 @@ export async function collectData({ fullMode = false, skipNotify = false, offlin
     cloudData,
     // e2e 경보는 알림(_alertNotifier) 뒤에 붙인다 — 화면 표시만. 웹 주의 칸은 runnerAlerts 만 읽는다.
     // iMac 꺼짐은 맨 앞 — 첫 화면은 문제를 3줄만 보인다.
-    runnerAlerts: [...runnerOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr), ...computeE2eStaleAlert(dateStr)],
+    runnerAlerts: [...runnerOfflineAlerts(ghRunners), ...runnerAlerts, ...computeE2eRedAlert(dateStr), ...computeE2eStaleAlert(dateStr), ...computeCloudPathAlert(dateStr)],
     ciAlerts: [...ciAlerts, ...ciSummaryAlerts.filter(a => !a.dim)],
     ciDimAlerts: ciSummaryAlerts.filter(a => a.dim),
     reqsData,
