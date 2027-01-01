@@ -202,7 +202,8 @@ test('H-3: summarizeToday — jobs/avg/success_rate/run_min_total · cloud_cost_
   assert.ok(s['mac-heavy'].success_rate > 60 && s['mac-heavy'].success_rate < 70);
   assert.equal(s['mac-heavy'].run_min_total, 45);
   assert.equal(s.cloud.jobs, 2);
-  assert.equal(s.cloud.success_rate, 50);
+  // M1-0101-A (Kyu 22:50 #3): 취소·건너뜀은 분모에서 제외 → success 1 / (success 1) = 100.
+  assert.equal(s.cloud.success_rate, 100);
   // 비용 = cloud jobs: ceil(5)=5 · ceil(3)=3 → 8 × 0.008 = 0.064
   assert.ok(Math.abs(s.cloud_cost_est_usd - 0.064) < 1e-6, `cloud_cost_est_usd=${s.cloud_cost_est_usd}`);
   assert.equal(s.cloud_cost_note, CLOUD_COST_NOTE);
