@@ -272,7 +272,7 @@ test('시험 회원은 로그인이 열린 것을 본 다음에만 · 안 되어
   for (const n of ['member_password', 'member2_password']) assert.ok(recipe.secrets.includes(n));
   for (const s of recipe.steps) assert.ok(!JSON.stringify([s.run, s.serve]).match(/member2?_password/), s.name);
   for (const a of fs.readdirSync(APPS).filter((d) => d !== 'wing' && fs.existsSync(path.join(APPS, d, 'boot.json')))) assert.doesNotMatch(fs.readFileSync(path.join(APPS, a, 'boot.json'), 'utf8'), /emailpass\/register|member2?_/, a);
-  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing(가게 화면)', '가짜 직원 폰', '가짜 메일함', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])', '상담창 AI', '적은 답', '관리 화면(폰)', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호', '둘째 시험 회원(번호 확인 전) 이메일', '둘째 시험 회원(번호 확인 전) 비밀번호', '둘째 회원 0812-0000-0002 의 확인 코드(가짜)', '설계심(세 화면을 나란히 보는 개발용)']);
+  assert.deepEqual(recipe.sidecar.data.show.map((s) => s.label), ['Wing(가게 화면)', '가짜 직원 폰', '가짜 메일함', '회원 로그인 켜짐(시험)', '0812-0000-0001 로 해 볼 때 확인 코드(가짜)', '가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])', '상담창 AI', '적은 답', '가게 설정', '관리 화면(폰)', '관리 화면 이메일', '관리 화면 비밀번호', '시험 회원 이메일', '시험 회원 비밀번호', '둘째 시험 회원(번호 확인 전) 이메일', '둘째 시험 회원(번호 확인 전) 비밀번호', '둘째 회원 0812-0000-0002 의 확인 코드(가짜)', '설계심(세 화면을 나란히 보는 개발용)']);
 });
 
 // M1-1219-IK
