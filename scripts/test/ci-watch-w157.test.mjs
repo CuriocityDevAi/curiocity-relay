@@ -10,7 +10,7 @@ for (const d of ['status/ci', 'status/claims', 'status/pipeline', 'queue/m1', 'l
 process.env.CI_WATCH_RELAY_DIR = root;
 process.env.HOME = join(root, 'home');
 
-const { collectData, computeE2eRedAlert, readLastCiFromJsonl } = await import('../tower.mjs');
+const { collectData, computeCloudPathAlert, computeE2eRedAlert, readLastCiFromJsonl } = await import('../tower.mjs');
 const { isMarkerRecord, isMarkerJob, isCountableJob } = await import('../watch/ci-watch-render.mjs');
 const { getWibDateStr } = await import('../lib/ci-history.mjs');
 
@@ -97,6 +97,25 @@ test('오늘 없음 + 어제 빨강 → 경보 · 오늘 초록이 있으면 어
   assert.equal(red().length, 1);
   write(today, [e2e('success', 3)]);
   assert.deepEqual(red(), []);
+});
+
+// R0-1219-MM: 클라우드 길 닫힘
+const path = (conclusion, minAgo, o = {}) => rec({ pr: null, workflow: 'runner-watch', job: 'cloud-path', runner_kind: 'mac-light', conclusion, completed_at: at(minAgo), ...o });
+test('cloud-path 빨강 → 노랑 경보 1줄 (collectData 에도 실림) · 그 뒤 초록이면 없음', async () => {
+  write(yesterday, [path('failure', 600)]);
+  write(today, null);
+  assert.equal(computeCloudPathAlert(today).length, 1);
+  write(today, [path('failure', 30), path('cancelled', 5)]);
+  assert.equal(computeCloudPathAlert(today)[0].severity, 'yellow');
+  const d = await collect();
+  assert.equal(d.runnerAlerts.filter((x) => x.type === 'cloud_path_closed').length, 1);
+  write(today, [path('success', 3), path('failure', 30)]);
+  assert.deepEqual(computeCloudPathAlert(today), []);
+});
+test('cloud-path 기록 없음 · runner-watch 의 다른 잡 빨강 → 경보 없음', () => {
+  write(yesterday, null);
+  write(today, [path('failure', 5, { job: 'runner-watch' })]);
+  assert.deepEqual(computeCloudPathAlert(today), []);
 });
 
 test.after(() => rmSync(root, { recursive: true, force: true }));
