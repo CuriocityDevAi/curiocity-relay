@@ -417,3 +417,4 @@ R0-CJ-3/4(세금 fallback 마커·다품목 정밀도) · split+QRIS 환불 · /
 | 01-01 16:07 | 🟢 "매장 방송 직원 폰을 5대까지 > 3대로 바꾸는건, 이것도 admin 으로 몇대로 할지 설정하도록 해줘 , 기본은 1대." (13:58 의 "3대" 를 대신함) | M2 JO(약속 · 계획서) → 일감 15(Admin 칸) | 발부 |
 | 01-01 16:42 | 🟢 "https://github.com/CuriocityDevAi/agilo-medusa-pos-fork/pull/373 : merged 됨" | (끝 — master d97e343c) → 일감 5 = M0 JG | 머지됨 |
 | 01-01 17:22 | 🟢 (실제 쓸 상담함을 어디에 둘까) "응 일단 railway 에다 올리자. 근데 지금은 아니고 나중에 시간되면 내가 할게" | Kyu(Railway 클릭) ← 오케 안내 · 그 전에 운영용 세우는 안내서(storeport docs) | 정해짐 · Kyu 가 시작하자고 할 때 |
+| 01-01 17:27 | 🔴 "wing 의 admin analytics 를 핸드폰 브라우저에서 확인가능?" → "지금은 폰밖에 없어서 폰용 관리 화면을 테스트만 가능하니, 일감을 내줘" | R0 MU(relay sim 폰 문) | 발부 |
