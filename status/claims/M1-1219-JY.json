@@ -1,7 +1,7 @@
 {
   "id": "M1-1219-JY",
   "hub": "m1",
-  "state": "started",
-  "at": "2027-01-01T12:55:15.360Z",
-  "note": "runner-v8.11.16+64f97e5 · cmux-split · model=opus · source=queue-line · expected_min=30 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m1/M1-1219-JY.log · pid=95654"
+  "state": "done",
+  "at": "2027-01-01T12:59:06.795Z",
+  "note": "runner-v8.11.16+64f97e5 cmux-split · 리포트 확인 m1/M1-1219-JY-report.md · model=opus · 로그: /Users/kyu.lee/.hub-runner/m1/M1-1219-JY.log · report_src=isolated"
 }
