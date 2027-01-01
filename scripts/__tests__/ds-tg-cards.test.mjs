@@ -38,6 +38,13 @@ test('가게와 설계심은 다른 이름 · 다른 주소 · 다른 말풍선 
   assert.deepEqual([wing, sim].map((c) => cardMessage(c, '1').reply_markup.inline_keyboard[0][0].text), ['Wing 복사', '설계심 복사']);
 });
 
+test('관리 화면(폰) 주소는 그 이메일 · 비밀번호 바로 위의 말풍선 · 복사 단추가 있다', () => {
+  const { cards } = splitReply(TERMINAL), i = cards.findIndex((c) => c.label === '관리 화면(폰)');
+  assert.equal(cards[i].value, `${U}/app/analytics`);
+  assert.deepEqual(cards.slice(i + 1, i + 3).map((c) => c.label), ['관리 화면 이메일', '관리 화면 비밀번호']);
+  assert.deepEqual(cardMessage(cards[i], '1').reply_markup.inline_keyboard[0][0], { text: '관리 화면 복사', copy_text: { text: `${U}/app/analytics` } });
+});
+
 test('주소가 켜짐 줄에만 있으면 그것도 말풍선 · 꺼짐과 실패는 말풍선 0', () => {
   assert.deepEqual(splitReply(`이미 켜져 있음 · 3분째 · ${U}/\n지금부터`).cards, [{ label: '주소', value: `${U}/` }]);
   assert.deepEqual(splitReply(`켜짐 · 3분째 · ${U}/\nAnchor 켜짐 · ${U}/`).cards, [{ label: '주소', value: `${U}/` }]);
