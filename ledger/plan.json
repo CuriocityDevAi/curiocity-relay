@@ -11585,6 +11585,16 @@
       "kind": "dispatch",
       "kyu_quote": "5. 추천대로",
       "origin": "oke"
+    },
+    {
+      "at": "2027-01-02T04:17:00+07:00",
+      "hub": "oke",
+      "item": "Kyu 06:17 KST: \"POS 앱 머지도 네가 해.\" — 다음 fork PR 이 리뷰를 통과하면 오케가 머지를 한 번 더 해 본다(막히면 돌아가지 않고 Kyu 에게 \"다\"(GitHub 규칙)를 다시 물음) · Wing 시험 서버 \"켜짐\" — 실기 안내 시작",
+      "from": "착지",
+      "to": "발부",
+      "kind": "dispatch",
+      "kyu_quote": "POS 앱 머지도 네가 해. / 켜짐.",
+      "origin": "oke"
     }
   ],
   "kyu_todo": [
