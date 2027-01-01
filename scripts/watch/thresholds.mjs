@@ -9,6 +9,8 @@
 //   ▲ yellow : 느림 (노 임계 이상 · 빨 임계 미만)
 //   ■ red    : 비정상 (빨 임계 이상)
 
+import { calcSuccessStats } from '../lib/ci-history.mjs';
+
 export const COLUMNS = [
   'queue',
   'hub',
@@ -86,19 +88,10 @@ export function shouldHideAfterMerge(column, ageMin, hideMin = MERGE_HIDE_MIN) {
 }
 
 /**
- * 성공률 재계산 — 취소·건너뜀 제외 (Kyu 22:50 #3).
+ * 성공률 재계산 — 취소·건너뜀 제외 (Kyu 22:50 #3). 기준은 ci-history.mjs calcSuccessStats 한 곳.
  * @param {Array<{conclusion:string}>} records
  * @returns {{successRate: number|null, failCount: number, total: number}}
  */
 export function recomputeSuccessRate(records) {
-  if (!Array.isArray(records) || records.length === 0) {
-    return { successRate: null, failCount: 0, total: 0 };
-  }
-  const EXCLUDED = new Set(['skipped', 'cancelled', 'canceled']);
-  const relevant = records.filter(r => r.conclusion && !EXCLUDED.has(String(r.conclusion).toLowerCase()));
-  if (relevant.length === 0) return { successRate: null, failCount: 0, total: 0 };
-  const success = relevant.filter(r => String(r.conclusion).toLowerCase() === 'success').length;
-  const fail = relevant.length - success;
-  const rate = Math.round((success / relevant.length) * 1000) / 10; // 소수 1자리
-  return { successRate: rate, failCount: fail, total: relevant.length };
+  return calcSuccessStats(Array.isArray(records) ? records : []);
 }
