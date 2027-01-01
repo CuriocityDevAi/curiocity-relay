@@ -37,7 +37,7 @@
       "port_env": "SIM_WING_PORT", "port_default": 8385,
       "replay_ports": [8385],
       "health": { "path": "/robots.txt" },
-      "proxy_prefixes": ["/id", "/_next", "/api/ask", "/api/bag", "/api/photos", "/sim-pay", "/app", "/staff-phone", "/customer-phone", "/__e2e"],
+      "proxy_prefixes": ["/id", "/privacy", "/icon.svg", "/robots.txt", "/sitemap.xml", "/_next", "/api/ask", "/api/bag", "/api/photos", "/sim-pay", "/app", "/staff-phone", "/customer-phone", "/__e2e"],
       "no_body_log": ["/"]
     },
     {

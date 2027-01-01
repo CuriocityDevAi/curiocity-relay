@@ -1,2 +1,4 @@
 # 알려진 건너뜀 (M0-1214-F) · 여기 없는 skip · todo 가 있으면 sim-unit 이 빨강이다. 비면 하나도 봐주지 않는다.
 # 한 줄 = <sim/ 기준 파일> :: <시험 이름 그대로>. 묶음(describe)을 껐으면 묶음 이름을 적는다. 왜 껐는지 윗줄에 # 로 적는다.
+# M2-1219-KI · storeport 는 비공개라 CI 에 사본이 없다. 사본이 있는 컴퓨터(Air)에서는 건너뛰지 않고 돈다.
+verify/wing-routes.test.mjs :: storeport 의 지금 Wing 길이 모두 문을 지난다

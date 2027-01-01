@@ -29,6 +29,7 @@ before(async () => {
       seen.push({ method: req.method, url: req.url, length: req.headers['content-length'], body, proto: req.headers['x-forwarded-proto'], cookie: req.headers.cookie });
       // 관리 화면의 서버처럼: https 로 온 줄 알 때만 로그인 쿠키를 준다
       const login = req.url === '/auth/session' && req.headers['x-forwarded-proto'] === 'https' ? { 'set-cookie': COOKIE } : {};
+      if (req.url === '/id/no-such-page') return res.writeHead(404, { 'content-type': 'text/html' }).end('Page not found');
       res.writeHead(200, { 'content-type': req.headers['content-type'] ?? 'text/plain', ...login }).end(body);
     });
   });
@@ -54,6 +55,19 @@ test('묻기 · 장바구니 수량 · 사진의 부름이 Wing 까지 간다', 
     const last = seen.at(-1);
     assert.deepEqual([last.method, last.url, last.body.toString()], [method, at, body ?? '']);
   }
+});
+
+// M2-1219-KI
+test('나라 주소(/id) 밖의 화면과 파일도 Wing 까지 간다 · 없는 화면은 Wing 이 답한다', async () => {
+  for (const at of ['/privacy', '/privacy?lang=ko', '/icon.svg', '/robots.txt', '/sitemap.xml']) {
+    assert.equal((await phone('GET', at)).statusCode, 200, at);
+    assert.equal(seen.at(-1).url, at);
+  }
+  const none = await fetch(`${url}/id/no-such-page`);
+  assert.deepEqual([none.status, await none.text()], [404, 'Page not found']);
+  const before = seen.length;
+  for (const at of ['/privacy-all', '/icon.svg.map']) assert.equal((await fetch(url + at)).status, 404, at);
+  assert.equal(seen.length, before, '이름이 비슷할 뿐인 주소는 안 지나간다');
 });
 
 test('사진은 올릴 때도 볼 때도 바이트가 그대로다 · 기록에는 사진이 남지 않는다', async () => {
