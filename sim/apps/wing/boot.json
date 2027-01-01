@@ -6,6 +6,8 @@
   "secrets": ["admin_password", "member_password", "member2_password", "ask_1", "ask_2", "ask_3"],
   "vars": {
     "login_open": "true",
+    "shop_name": "Toko Uji",
+    "shop_said": "안 실림(시험 값)",
     "backend": "http://127.0.0.1:${port.commerce}",
     "shop": "http://localhost:${port.front}",
     "core": "${src}/apps/commerce-core",
@@ -33,6 +35,7 @@
     "fake-pay": { "NODE_OPTIONS": "--require=${wing}/e2e/no-outside.cjs --require=${wing}/e2e/fake-xendit.cjs --require=${wing}/e2e/fake-phone-code.cjs --require=${wing}/e2e/fake-mail.cjs", "PHONE_CODE_SECRET": "wing-sim-local", "OUTSIDE_LOG": "${run}/logs/outside.log", "MEDUSA_TELEMETRY_HOST": "http://127.0.0.1:9" },
     "fake-mail": { "MAIL_ON": "true", "RESEND_API_KEY": "made-up-mail-key-for-sim", "MAIL_FROM": "no-reply@example.com", "WING_PUBLIC_URL": "${door}/id" },
     "stores": { "WING_E2E_BACKEND": "${backend}", "WING_E2E_ADMIN_EMAIL": "${admin_email}", "WING_E2E_ADMIN_PASSWORD": "${admin_password}" },
+    "shop-file": { "SHOP_FILE": "${core}/src/scripts/setup-wing.config.json" },
     "ask-key": { "ASK_KEY": "${ask_secret}" },
     "ask": {
       "CAREAGENT_ENV": "test", "ADMIN_API_PORT": "0", "CAREAGENT_WEB_CHAT_PORT": "${port.ask}", "CAREAGENT_STAFF_PHONE_PORT": "${port.staff}",
@@ -46,7 +49,7 @@
       "NEXT_PUBLIC_DEFAULT_REGION": "id", "NEXT_PUBLIC_BASE_URL": "${shop}"
     },
     "wing-run": {
-      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_LOGIN_OPEN": "${login_open}", "WING_STORE_NAME": "Toko Uji", "WING_DEFAULT_LOCALE": "en-US",
+      "PORT": "${port.wing}", "HOSTNAME": "127.0.0.1", "WING_LOGIN_OPEN": "${login_open}", "WING_STORE_NAME": "${shop_name}", "WING_DEFAULT_LOCALE": "en-US",
       "WING_CART_LINK_SECRET": "made-up-secret-for-sim-only-0123456789", "WING_WHATSAPP_NUMBER": "+62 812-0000-0000",
       "WING_ASK": "on", "WING_ASK_URL": "http://127.0.0.1:${port.ask}/web-chat", "WING_ASK_SECRET": "${ask_secret}", "WING_ASK_APP_ID": "${ask_app}"
     }
@@ -77,6 +80,11 @@
     {
       "$comment": "공개 키는 Wing 을 구울 때 박힌다. DB 마다 달라지면 매번 다시 구워야 하므로 늘 같은 지어낸 값으로 맞춘다.",
       "name": "same-key", "run": ["${pg.bin}/psql", "${pg.url}", "-v", "ON_ERROR_STOP=1", "-qc", "UPDATE api_key SET token='${pk}' WHERE token='${new_pk}'"]
+    },
+    {
+      "$comment": "가게의 실제 이름과 매장 주소. 값은 여기(공개)에 적지 않고 storeport(비공개)의 가게 설정에서 읽는다 — 진짜 서버의 첫 설정이 읽는 파일이다. 그 자리는 사람이 켤 때만 넘기므로(by_hand) 걷기 · CI · 허브는 늘 시험 값이다. 못 넣으면 시험 값으로 뜨고 켜기 글이 까닭을 말한다. 주문 서버의 가게 이름(메일 · 영수증)과 Wing 의 가게 이름(탭 제목 · 저장 그림)에 같은 값이 간다.",
+      "name": "shop", "env": ["stores"], "by_hand": ["shop-file"], "run": ["node", "${app_dir}/seed/shop.mjs", "${shop_name}"],
+      "capture": { "shop_name": "^가게 이름: (.+)$", "shop_said": "^가게 설정: (.+)$" }
     },
     {
       "$comment": "두 언어 이름. 언어를 아직 안 고른 첫 손님은 원래 이름을 받으므로 원래 이름도 인니어로 둔다. 끝에 손님이 받는 답으로 확인한다.",
@@ -201,7 +209,7 @@
       "admin": { "email": "${admin_email}", "password": "${admin_password}" },
       "webhook": { "path": "/hooks/payment/xendit", "header": "x-callback-token", "token": "${hook_token}" },
       "database_url": "${pg.url}",
-      "show": [{ "label": "Wing(가게 화면)", "path": "/id", "open": true }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "가짜 메일함", "path": "/__e2e/mail", "needs": "${mail_on}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])", "path": "/sim-pay", "needs": "${pay_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "관리 화면(폰)", "path": "/app/analytics" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }, { "label": "시험 회원 이메일", "value": "${member_email}", "needs": "${member_on}" }, { "label": "시험 회원 비밀번호", "value": "${member_password}", "needs": "${member_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 이메일", "value": "${member2_email}", "needs": "${member2_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 비밀번호", "value": "${member2_password}", "needs": "${member2_on}" }, { "label": "둘째 회원 0812-0000-0002 의 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000002", "needs": "${member2_on}" }, { "label": "설계심(세 화면을 나란히 보는 개발용)", "path": "/" }]
+      "show": [{ "label": "Wing(가게 화면)", "path": "/id", "open": true }, { "label": "가짜 직원 폰", "path": "/staff-phone/", "needs": "${staff_phone}" }, { "label": "가짜 메일함", "path": "/__e2e/mail", "needs": "${mail_on}" }, { "label": "회원 로그인 켜짐(시험)", "path": "/id/login", "needs": "${login_on}" }, { "label": "0812-0000-0001 로 해 볼 때 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000001", "needs": "${login_on}" }, { "label": "가짜 결제 넘기기 (QR 화면에서 이 주소를 열고 [돈 냈어요])", "path": "/sim-pay", "needs": "${pay_on}" }, { "label": "상담창 AI", "value": "${ask_ai}" }, { "label": "적은 답", "value": "${answers}" }, { "label": "가게 설정", "value": "${shop_said}" }, { "label": "관리 화면(폰)", "path": "/app/analytics" }, { "label": "관리 화면 이메일", "value": "${admin_email}" }, { "label": "관리 화면 비밀번호", "value": "${admin_password}" }, { "label": "시험 회원 이메일", "value": "${member_email}", "needs": "${member_on}" }, { "label": "시험 회원 비밀번호", "value": "${member_password}", "needs": "${member_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 이메일", "value": "${member2_email}", "needs": "${member2_on}" }, { "label": "둘째 시험 회원(번호 확인 전) 비밀번호", "value": "${member2_password}", "needs": "${member2_on}" }, { "label": "둘째 회원 0812-0000-0002 의 확인 코드(가짜)", "path": "/__e2e/phone-code/6281200000002", "needs": "${member2_on}" }, { "label": "설계심(세 화면을 나란히 보는 개발용)", "path": "/" }]
     }
   }
 }

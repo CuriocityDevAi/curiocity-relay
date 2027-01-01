@@ -109,7 +109,8 @@ test('가게 이름: 코어의 Store 이름과 Wing 화면 이름이 같은 값 
   assert.equal(recipe.env['wing-run'].WING_STORE_NAME, '${store_name}');
   const post = step('store-name').http.find((q) => q.method === 'POST');
   assert.deepEqual(post.body, { name: '${store_name}', metadata: { short_name: '${short_name}' } });
-  const old = readJson(`${wing.adapter}/boot.json`).env['wing-run'].WING_STORE_NAME;
+  const old = readJson(`${wing.adapter}/boot.json`).vars.shop_name;
+  assert.ok(old);
   const all = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(path.join(d, e.name)) : [path.join(d, e.name)]));
   for (const f of all(HERE).filter((f) => !f.endsWith('.test.mjs'))) assert.ok(!fs.readFileSync(f, 'utf8').includes(old), `${path.relative(HERE, f)} 에 '${old}'`);
 });
