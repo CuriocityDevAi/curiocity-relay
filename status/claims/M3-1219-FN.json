@@ -1,7 +1,8 @@
 {
   "id": "M3-1219-FN",
   "hub": "m3",
-  "state": "started",
-  "at": "2027-01-01T21:25:46.229Z",
-  "note": "runner-v8.11.16+64f97e5 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1219-FN.log · pid=95654"
+  "state": "blocked",
+  "at": "2027-01-01T22:26:02.930Z",
+  "note": "timeout 60m · runner-v8.11.16+64f97e5 cmux-split · pane 유지 (C-c + /exit 전송) · model=opus · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1219-FN.log",
+  "blocked_by": "oke"
 }
