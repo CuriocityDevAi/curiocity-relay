@@ -83,7 +83,7 @@
     },
     {
       "$comment": "가게의 실제 이름과 매장 주소. 값은 여기(공개)에 적지 않고 storeport(비공개)의 가게 설정에서 읽는다 — 진짜 서버의 첫 설정이 읽는 파일이다. 그 자리는 사람이 켤 때만 넘기므로(by_hand) 걷기 · CI · 허브는 늘 시험 값이다. 못 넣으면 시험 값으로 뜨고 켜기 글이 까닭을 말한다. 주문 서버의 가게 이름(메일 · 영수증)과 Wing 의 가게 이름(탭 제목 · 저장 그림)에 같은 값이 간다.",
-      "name": "shop", "env": ["stores"], "by_hand": ["shop-file"], "run": ["node", "${app_dir}/seed/shop.mjs", "${shop_name}"],
+      "name": "shop", "env": ["stores"], "by_hand": ["shop-file"], "run": ["sh", "-c", "[ -f \"$1\" ] && exec node \"$1\" \"$2\"; echo \"가게 이름: $2\"; echo '가게 설정: 안 실림(시험 값 · 이 커밋에는 넣는 법이 없음)'", "sh", "${wing}/e2e/setup-shop.mjs", "${shop_name}"],
       "capture": { "shop_name": "^가게 이름: (.+)$", "shop_said": "^가게 설정: (.+)$" }
     },
     {
