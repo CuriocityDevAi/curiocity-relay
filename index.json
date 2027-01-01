@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2027-01-01T00:31:35.110Z",
+  "built_at": "2027-01-01T08:15:01.337Z",
   "prompts": [],
   "reports": [
     {
@@ -4589,7 +4589,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-01T00:31:34.496Z"
+      "fetched_at": "2027-01-01T08:15:00.852Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5821,7 +5821,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-01T00:31:34.712Z"
+      "fetched_at": "2027-01-01T08:15:01.020Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6340,6 +6340,23 @@
               "status": "live"
             },
             {
+              "id": "wing-my-account",
+              "name": "내 계정 · 로그인 뒤 · 가입 오류 (Wing · M3-1219-EK)",
+              "summary": "로그인하거나 가입하면 가려던 곳(장바구니 · 결제 · 보던 상품)으로, 없으면 바로 내 계정으로 간다. 내 계정은 위에서부터 인사 · 최근 주문 한 건(없으면 가게로 가는 한 줄) · 내 정보(줄마다 옆에 고치기) · 포인트 · 로그아웃이다. 가입하다 틀리면 틀린 칸마다 바로 아래에 한꺼번에 까닭을 보이고 첫 틀린 칸으로 간다. 적던 값은 남기고 비밀번호만 지운다.",
+              "files": [
+                "apps/wing/src/wing/my/info.tsx",
+                "apps/wing/src/wing/my/info-row.tsx",
+                "apps/wing/src/wing/my/last-order.tsx",
+                "apps/wing/src/wing/my/name-form.tsx",
+                "apps/wing/src/wing/login/page.tsx",
+                "apps/wing/src/wing/login/form.tsx",
+                "apps/wing/src/wing/login/rules.mjs",
+                "apps/wing/e2e/member-basics.spec.ts",
+                "apps/wing/e2e/screenshots/m3-1219-ek-*.png"
+              ],
+              "status": "live"
+            },
+            {
               "id": "wing-change-email",
               "name": "이메일 바꾸기 · 손님 화면 (Wing · M2-1219-IR)",
               "summary": "내 정보의 \"이메일 바꾸기\"에서 새 이메일과 지금 비밀번호를 적으면 새 주소로 링크를 청한다. 남이 쓰는 주소여도 같은 말을 한다. 링크로 연 화면에서 단추를 눌러야 바뀌고, 이 브라우저만 새 표로 로그인이 이어진다. 로그인하지 않은 브라우저면 그 자리에서 로그인시킨 뒤 이어 간다. 다른 계정 · 지난 링크 · 쓴 링크는 까닭을 가르지 않고 같은 말로 거절한다. 메일이 꺼진 가게와 이메일이 없는 계정에는 단추도 화면도 없다. 두 화면 모두 맨 아래에서 상담봇에 물을 수 있고, 적은 값과 링크의 표는 상담봇에 가지 않는다.",
@@ -6419,13 +6436,45 @@
               "status": "live"
             },
             {
+              "id": "quick-buy",
+              "name": "목록에서 바로 담기 · 완료 화면의 주문 저장 (Wing · M1-1219-JF)",
+              "summary": "상품 목록의 [+] 는 고를 것이 없는 상품을 그 자리에서 하나 담고, 옵션이 여럿이거나 레터링을 받는 상품은 \"고르기\"로 보이고 상품 화면으로 간다. 못 담으면 그 줄 아래에 까닭을 말한다. 완료 화면은 산 것을 보이고, 주문 번호 · 산 것 · 픽업 · 취소 코드를 그림 한 장으로 저장한다. 폰의 BACK 은 빈 장바구니가 아니라 상품 목록으로 간다. 확인 글(WhatsApp · 메일)은 보내지 않는다.",
+              "files": [
+                "apps/wing/src/wing/bag/quick.mjs",
+                "apps/wing/src/wing/bag/quick.test.mjs",
+                "apps/wing/src/wing/home/quick-add.tsx",
+                "apps/wing/src/wing/qris/save-order.tsx",
+                "apps/wing/src/wing/qris/save-way.mjs",
+                "apps/wing/src/wing/qris/save-way.test.mjs",
+                "apps/wing/src/wing/shell/back-link.tsx",
+                "apps/wing/e2e/quick-buy.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
+              "id": "account-cart",
+              "name": "다시 로그인하면 장바구니가 돌아온다 (Wing · M1-1219-JE)",
+              "summary": "로그아웃하면 이 브라우저에서 장바구니를 떼고, 다시 로그인하면 그 계정의 마지막 장바구니를 돌려준다. 로그인 전에 담은 것이 있으면 재고와 하루 수량 안에서 합치고 못 담은 것은 말한다. 결제 중이거나 이미 산 장바구니는 합치지 않는다.",
+              "files": [
+                "apps/commerce-core/src/lib/wing/account-cart.ts",
+                "apps/commerce-core/src/api/store/customers/me/cart/route.ts",
+                "apps/commerce-core/integration-tests/pos/m1-1219-je-account-cart.spec.ts",
+                "apps/wing/src/wing/bag/account-cart.ts",
+                "apps/wing/src/wing/bag/back.mjs",
+                "apps/wing/src/wing/bag/back.test.mjs",
+                "apps/wing/src/wing/bag/came-back.tsx",
+                "apps/wing/e2e/account-cart.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
               "id": "promo-reason",
               "name": "할인 코드가 안 먹은 까닭 (Wing · M3-1219-DN)",
-              "summary": "손님이 넣은 할인 코드가 안 먹으면 없는 코드 · 아직 시작 전 · 기한 지남 · 이미 다 씀 · 조건 안 맞음 가운데 무엇인지 손님의 언어로 말한다. 서버의 영어 글은 보이지 않는다.",
+              "summary": "손님이 넣은 할인 코드가 안 먹으면 없는 코드 · 아직 시작 전 · 기한 지남 · 이미 다 씀 · 조건 안 맞음 가운데 무엇인지 손님의 언어로 말한다. 서버의 영어 글은 보이지 않는다. 코드는 주문 정보 화면의 합계 바로 위에 접힌 한 줄에서만 넣고 뺀다. 장바구니와 QR 화면에는 칸이 없고, 돈을 낸 뒤에는 서버도 바꾸지 않는다 (M2-1219-IZ).",
               "files": [
                 "apps/commerce-core/src/api/store/carts/[id]/promotion-reason/route.ts",
                 "apps/wing/src/wing/promo/**",
-                "apps/wing/src/modules/checkout/components/discount-code/index.tsx"
+                "apps/wing/e2e/checkout-easy.spec.ts"
               ],
               "status": "live"
             },
@@ -6649,7 +6698,7 @@
             {
               "id": "pickup-cancel-no-show",
               "name": "픽업 주문 취소 · 안 찾아간 주문",
-              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 취소됐거나 다 돌려준 주문은 내 주문의 목록과 상세, 비회원의 취소 화면에 큰 표지와 그때(WIB)로 보인다 (M3-1219-EF). 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
+              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 취소됐거나 다 돌려준 주문은 내 주문의 목록과 상세, 비회원의 취소 화면에 주문 번호 옆의 딱지와 그때(WIB)로 보인다 (M3-1219-EF · EG). 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
               "files": [
                 "apps/commerce-core/src/workflows/pickup/cancel-order.ts",
                 "apps/commerce-core/src/workflows/pickup/no-show.ts",
@@ -6779,6 +6828,17 @@
               "status": "live"
             },
             {
+              "id": "analytics-admin",
+              "name": "Admin 판매 분석 화면",
+              "summary": "Admin 왼쪽 메뉴 Analytics 에서 기간과 매장을 골라 매출·결제수단·인기 상품·시간대·매장별 숫자를 보고 CSV 로 내려받는다.",
+              "files": [
+                "apps/commerce-core/src/admin/routes/analytics/**",
+                "apps/commerce-core/src/admin/lib/analytics-api.ts",
+                "apps/commerce-core/e2e/m3-1222-b-analytics.spec.ts"
+              ],
+              "status": "live"
+            },
+            {
               "id": "customer-display-admin-settings",
               "name": "손님 화면 Admin 설정 UI (M1-1116-D)",
               "summary": "Admin POS Settings 하위 Customer Display 화면 — 컬러 테마 20종 선택·매장 이미지 업로드·미리보기(iPad 4:3 프레임·5화면 탭)·이벤트 달력·이벤트 추가/편집(이슬람력 자동채움·겹침 경고·우선순위 라디오·30자 메시지)·Draft 적용/취소 stubs(M0-1116-C 대기).",
@@ -6844,11 +6904,24 @@
             {
               "id": "storefront",
               "name": "스토어프론트",
-              "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다. 꼬리에는 파는 상품이 든 종류만 나오고, 없는 주소는 404, 오류가 나면 네 언어로 안내한다. 첫 화면과 상품 화면에는 검색 · 링크 미리보기용 설명 · 대표 주소 · 사진이 있다 (M1-1219-IJ). 장바구니에서 + / − 를 누르면 숫자가 바로 바뀌고, 빠르게 여러 번 눌러도 누른 만큼 된다. 합계는 늘 서버의 값이고, 수량을 바꾼 뒤 어느 길로 결제 화면에 가도 같다 (M0-1219-IA · IC). 하루 수량이나 재고의 끝에 닿으면 장바구니가 까닭을 말하고, 골라 둔 픽업 날을 못 쓰게 되면 주문 정보에서 다시 고르라고 말한다 (M0-1219-IE). 어느 화면에서든 맨 아래에 상담봇 묻기 칸이 있고, 그 바로 위에 그 화면의 주 단추가 있다 (M0-1219-IH). 상품 화면의 작은 수량 칸은 그 담기 단추 왼쪽에 있고, 옵션을 고르기 전이나 품절이면 없다 (M2-1219-IS).",
+              "summary": "손님이 상담 창에서 받은 링크로 열 수 있는 가벼운 온라인 주문 화면을 제공한다. 꼬리에는 파는 상품이 든 종류만 나오고, 없는 주소는 404, 오류가 나면 네 언어로 안내한다. 첫 화면과 상품 화면에는 검색 · 링크 미리보기용 설명 · 대표 주소 · 사진이 있다 (M1-1219-IJ). 장바구니에서 + / − 를 누르면 숫자가 바로 바뀌고, 빠르게 여러 번 눌러도 누른 만큼 된다. 합계는 늘 서버의 값이고, 수량을 바꾼 뒤 어느 길로 결제 화면에 가도 같다 (M0-1219-IA · IC). 하루 수량이나 재고의 끝에 닿으면 장바구니가 까닭을 말하고, 골라 둔 픽업 날을 못 쓰게 되면 주문 정보에서 다시 고르라고 말한다 (M0-1219-IE). 어느 화면에서든 맨 아래에 상담봇 묻기 칸이 있고, 그 바로 위에 그 화면의 주 단추가 있다 (M0-1219-IH). 상품 화면의 작은 수량 칸은 그 담기 단추 왼쪽에 있고, 옵션을 고르기 전이나 품절이면 없다 (M2-1219-IS). 상품을 담으면 맨 아래 묶음의 맨 윗줄에 장바구니로 가는 줄(수 · 합계)이 생기고, 둘러보는 내내 떠 있다 (M0-1219-IR). 로그인한 손님이 메뉴를 열면 맨 아래에 로그아웃이 있다 (M2-1219-IW).",
               "files": [
                 "apps/wing/src/**",
                 "apps/wing/e2e/**",
                 "docs/design/wing-20261220/**"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "find-order",
+              "name": "비회원의 주문 찾기 · QR 저장",
+              "summary": "로그인하지 않은 손님은 메뉴의 \"주문 찾기\"에서 주문 번호 · WhatsApp 번호 · 취소 코드로 자기 주문의 상태 · 픽업 · 산 것을 먼저 보고, 취소는 그 안에서 한다. 마감이 지났으면 못 한다고 말한다. 결제 화면의 QR 은 단추로 저장하고(가게 이름 · 금액 · 언제까지), 저장이 안 되는 앱에서는 길게 누르라고 한다 (M2-1219-IY).",
+              "files": [
+                "apps/wing/src/wing/cancel/**",
+                "apps/wing/src/app/[countryCode]/(main)/order/cancel/page.tsx",
+                "apps/wing/src/wing/qris/save-qr.tsx",
+                "apps/wing/src/wing/qris/save-way.mjs",
+                "apps/wing/src/wing/qris/save-way.test.mjs"
               ],
               "status": "planned"
             },
@@ -6926,7 +6999,7 @@
             {
               "id": "brain",
               "name": "상담봇 두뇌",
-              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 앱 설정과 규칙 문이 정하고, 서버 값과 다른 답은 막는다. 사람에게 넘긴 질문은 매니저에게 번호표를 붙여 알리고 매니저의 답을 그 손님에게 전한다. 답이 늦으면 영업시간 안에 다시 알리고 아침마다 어제 일을 요약해 보낸다. 대화를 누가 맡고 있는지와 AI 비용을 Postgres에 남긴다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 가짜 알림과 녹화 자료로만 돈다.",
+              "summary": "손님 글을 받아 봇이 답할지 사람에게 넘길지 앱 설정과 규칙 문이 정하고, 서버 값과 다른 답은 막는다. 비밀번호 찾기 · 주문 취소 같은 사이트 쓰는 법은 화면의 글을 읽어 지금 화면에 맞게 답한다 (M1-1219-JC). 사람에게 넘긴 질문은 매니저에게 번호표를 붙여 알리고 매니저의 답을 그 손님에게 전한다. 답이 늦으면 영업시간 안에 다시 알리고 아침마다 어제 일을 요약해 보낸다. 대화를 누가 맡고 있는지와 AI 비용을 Postgres에 남긴다. 상담함 Chatwoot과 잇는 부분이 있고 아직 가짜 AI와 가짜 알림과 녹화 자료로만 돈다.",
               "files": [
                 "apps/careagent-brain/**",
                 "scripts/customer-sentences.mjs",
@@ -6989,9 +7062,19 @@
               "name": "매출 요약",
               "summary": "사장이 하루·주·월 매출을 한눈에 볼 수 있는 관리 화면을 만든다.",
               "files": [
-                "apps/dashboard/**"
+                "apps/commerce-core/src/api/admin/pos/analytics/route.ts",
+                "apps/commerce-core/src/lib/analytics/period.ts",
+                "apps/commerce-core/src/lib/analytics/compute.ts",
+                "apps/commerce-core/src/lib/analytics/read.ts",
+                "apps/commerce-core/src/lib/analytics/__tests__/analytics.unit.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m3-1222-a-analytics.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1219-is-analytics-mixed.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1219-jb-analytics-same.spec.ts",
+                "apps/commerce-core/integration-tests/pos/m0-1219-jc-analytics-top.spec.ts",
+                "apps/commerce-core/integration-tests/pos/_analytics-before.ts",
+                "docs/design/analytics-20261222/**"
               ],
-              "status": "planned"
+              "status": "live"
             }
           ]
         },
@@ -7005,6 +7088,7 @@
               "summary": "매 라운드 실기 안내서와 결과 원장을 담는 문서 자리다.",
               "files": [
                 "docs/plans/**",
+                "docs/audits/**",
                 "docs/decisions/**",
                 "docs/epics/**",
                 "docs/runbooks/**",
@@ -7168,6 +7252,9 @@
               "files": [
                 "apps/wing/package.json",
                 "apps/wing/Dockerfile",
+                "apps/wing/railway.json",
+                "scripts/wing-image-check.mjs",
+                "docs/runbooks/wing-deploy.md",
                 "apps/wing/next.config.js",
                 "apps/wing/next-sitemap.js",
                 "apps/wing/check-env-variables.js",
@@ -7423,7 +7510,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-01T00:31:35.110Z"
+      "fetched_at": "2027-01-01T08:15:01.336Z"
     }
   ],
   "rollup": {
