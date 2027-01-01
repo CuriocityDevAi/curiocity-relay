@@ -1,18 +1,18 @@
 {
-  "ts": "2027-01-01T02:52:03Z",
+  "ts": "2027-01-01T02:57:31Z",
   "uptime": {
-    "uptime_secs": 1857620,
-    "load_1": 21.77,
-    "load_5": 15.31,
-    "load_15": 9.08
+    "uptime_secs": 1857948,
+    "load_1": 5.07,
+    "load_5": 7.84,
+    "load_15": 7.42
   },
   "memory": {
-    "free_pct": 47,
+    "free_pct": 43,
     "swap_used_mb": 2661.44,
     "swap_free_mb": 1434.56
   },
   "disk": {
-    "root_free_gb": 89,
+    "root_free_gb": 88,
     "runner_work_free_gb": 88
   },
   "thermal": {
@@ -21,7 +21,7 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 3,
+    "worker_count": 2,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
@@ -35,27 +35,18 @@
       },
       {
         "runner_name": "actions-runner-ci-box-fork-heavy",
-        "job": "e2e \u00b7 case 1 (\uc2e4\uc11c\ubc84)",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "e2e-cd-pos",
-        "head_ref": "",
-        "event_name": "workflow_dispatch",
-        "started_at": "2027-01-01T02:44:44Z"
-      },
-      {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "flow-tests",
+        "job": "playwright",
         "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
         "workflow": "CI",
         "head_ref": "M0-1219-JA",
         "event_name": "pull_request",
         "pr": "373",
-        "started_at": "2027-01-01T02:51:17Z"
+        "started_at": "2027-01-01T02:56:25Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 141,
+    "latency_ms": 126,
     "reachable": true
   },
   "netspeed": {
