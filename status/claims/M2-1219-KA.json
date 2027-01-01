@@ -1,0 +1,7 @@
+{
+  "id": "M2-1219-KA",
+  "hub": "m2",
+  "state": "started",
+  "at": "2027-01-01T14:33:11.086Z",
+  "note": "runner-v8.11.16+64f97e5 · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m2/M2-1219-KA.log · pid=95654"
+}
