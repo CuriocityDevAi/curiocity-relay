@@ -1,6 +1,6 @@
 {
   "schema_version": 4,
-  "built_at": "2027-01-02T03:28:26.777Z",
+  "built_at": "2027-01-02T11:27:34.659Z",
   "prompts": [],
   "reports": [
     {
@@ -4589,7 +4589,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-02T03:28:26.291Z"
+      "fetched_at": "2027-01-02T11:27:34.092Z"
     },
     {
       "repo": "CuriocityDevAi/todoboss",
@@ -5821,7 +5821,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-02T03:28:26.444Z"
+      "fetched_at": "2027-01-02T11:27:34.301Z"
     },
     {
       "repo": "CuriocityDevAi/storeport",
@@ -6235,7 +6235,7 @@
             {
               "id": "phone-login",
               "name": "번호와 코드로 로그인 (Wing 로그인 L11 · M0-1219-CU)",
-              "summary": "이메일 없이 전화번호와 6자리 코드로 로그인한다. /auth/phone-login/request 로 코드를 시키고 confirm 으로 넣으면 그 번호가 확인된 계정의 토큰을 준다. 확인된 계정이 없으면 이메일 없는 계정을 만들어 번호를 적는다. 이메일 계정에 90일 넘게 번호로 들어온 적이 없으면 password 로 비밀번호까지 맞아야 한다 (5분 · 5번). 어느 번호인지는 코드를 보낸 기록에서 읽고, 계정은 phone_link 로만 찾는다. 발송은 아직 꺼져 있다 (L15).",
+              "summary": "이메일 없이 전화번호와 6자리 코드로 로그인한다. /auth/phone-login/request 로 코드를 시키고 confirm 으로 넣으면 그 번호가 확인된 계정의 토큰을 준다. 확인된 계정이 없으면 이메일 없는 계정을 만들어 번호를 적는다. 이메일 계정에 90일 넘게 번호로 들어온 적이 없으면 password 로 비밀번호까지 맞아야 한다 (5분 · 5번). 어느 번호인지는 코드를 보낸 기록에서 읽고, 계정은 phone_link 로만 찾는다. 들어가면 답하기 전에 옛 주문을 가져온다. 코드는 한 곳(Wing 이 도장과 같이 넘긴 주소)에서 하루 10번까지고, Wing 을 거치지 않은 요청은 모두 한 곳으로 센다. 발송은 아직 꺼져 있다 (L15).",
               "files": [
                 "apps/commerce-core/src/modules/phone_login/**",
                 "apps/commerce-core/src/lib/phone-login/**",
@@ -6259,7 +6259,7 @@
             {
               "id": "customer-mail",
               "name": "손님 메일 보내기 (Resend · M1-1219-IO)",
-              "summary": "비밀번호를 다시 정하는 링크와 비밀번호가 바뀌었다는 알림을 손님 이메일로 네 언어로 보내는 부품이다. 설정이 다 있을 때만 켜지고 지금은 꺼져 있어 한 통도 나가지 않는다. 가게 전체가 하루 90통에서 멈춘다.",
+              "summary": "비밀번호를 다시 정하는 링크와 비밀번호가 바뀌었다는 알림을 손님 이메일로 네 언어로 보내는 부품이다. 설정이 다 있을 때만 켜지고 지금은 꺼져 있어 한 통도 나가지 않는다. 가게 전체가 하루 90통에서 멈춘다. 계산대의 공용 손님 주소(옛 주소와 .invalid)로는 켜도 보내지 않는다.",
               "files": [
                 "apps/commerce-core/src/modules/notification_resend/**",
                 "apps/commerce-core/src/lib/mail/**",
@@ -6700,7 +6700,7 @@
             {
               "id": "pickup-cancel-no-show",
               "name": "픽업 주문 취소 · 안 찾아간 주문",
-              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 취소와 같은 묶음에서 환불 장부(online_refund)에 한 줄이 생긴다. 자동 환불(WING_AUTO_REFUND · 기본 꺼짐)을 켜면 한도 안의 QRIS 전액은 결제사로 바로 돌려주고, 안 되는 것은 직원에게 넘긴다. 자동 환불 중인 주문은 POS 에서 또 돌려줄 수 없고, 서버가 몇 대든 취소와 POS 환불이 겹쳐도 자동 환불은 한 주문에 한 번만 나간다 (M0-1219-JF · M3-1219-FJ). 직원은 Admin 의 \"Online refunds\" 화면에서 맡고 은행 송금으로 돌려준 뒤 적는다. Medusa 기본 환불 단추는 자동 환불이 켜져 있거나 이미 보낸 환불이 끝나지 않은 QRIS 결제에서만 거절되고, 그 밖에는 전과 같이 기록된다 (M0-1219-JH · M1-1219-JZ · M3-1219-FJ). 켜져 있으면 손님은 취소하기 전에 돈이 돌아오는 길을, 취소한 뒤에는 환불이 어디까지 왔는지를 취소 화면 · 내 주문 · 주문 찾기에서 보고, 상담봇도 같은 글로 답한다. 꺼져 있으면 글은 전과 같다 (M0-1219-JI). 취소됐거나 다 돌려준 주문은 내 주문의 목록과 상세, 비회원의 취소 화면에 주문 번호 옆의 딱지와 그때(WIB)로 보인다 (M3-1219-EF · EG). 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
+              "summary": "손님이 주문할 때 적어 둔 마감(담긴 상품 가운데 가장 이른 주문 마감)까지 주문 번호 · 전화번호 · 취소 코드로(로그인한 손님은 \"내 주문\"에서 적는 것 없이 확인만으로 · M2-1219-ID) 취소하면 하루 수량이 돌아오고 매장에 환불 필요가 표시된다. 취소와 같은 묶음에서 환불 장부(online_refund)에 한 줄이 생긴다. 자동 환불(WING_AUTO_REFUND · 기본 꺼짐)을 켜면 한도 안의 QRIS 전액은 결제사로 바로 돌려주고, 안 되는 것은 직원에게 넘긴다. 자동 환불 중인 주문은 POS 에서 또 돌려줄 수 없고, 서버가 몇 대든 취소와 POS 환불이 겹쳐도 자동 환불은 한 주문에 한 번만 나간다 (M0-1219-JF · M3-1219-FJ). 직원은 Admin 의 \"Online refunds\" 화면에서 맡고 은행 송금으로 돌려준 뒤 적는다. Medusa 기본 환불 단추는 자동 환불이 켜져 있거나 이미 보낸 환불이 끝나지 않은 QRIS 결제에서만 거절되고, 그 밖에는 전과 같이 기록된다 (M0-1219-JH · M1-1219-JZ · M3-1219-FJ). Medusa 기본 주문 취소 단추도 자동 환불이 켜져 있으면 QRIS 로 받은 돈이 남은 주문에서 거절되고, 직원이 맡은 줄은 POS 에서 금액만 보거나 환불이 거절돼도 풀리지 않는다. POS 환불의 답을 모르면 풀리고, 다시 맡으려면 Xendit 을 먼저 봐야 한다 (M0-1219-JS · JW). 켜져 있으면 손님은 취소하기 전에 돈이 돌아오는 길을, 취소한 뒤에는 환불이 어디까지 왔는지를 취소 화면 · 내 주문 · 주문 찾기에서 보고, 상담봇도 같은 글로 답한다. 꺼져 있으면 글은 전과 같다 (M0-1219-JI). 취소됐거나 다 돌려준 주문은 내 주문의 목록과 상세, 비회원의 취소 화면에 주문 번호 옆의 딱지와 그때(WIB)로 보인다 (M3-1219-EF · EG). 안 찾아간 주문은 하루 보관한 뒤 폐기 대기가 되고, 매장 직원이 확인해야 폐기된다.",
               "files": [
                 "apps/commerce-core/src/workflows/pickup/cancel-order.ts",
                 "apps/commerce-core/src/lib/reservation-lock.ts",
@@ -6844,8 +6844,8 @@
             },
             {
               "id": "pos-orders-admin",
-              "name": "POS Orders 목록 UI",
-              "summary": "Admin 사이드바 최상단 \"Orders\" 화면에서 주문 목록·전화번호 클릭·번호 검색·페이지네이션을 제공한다.",
+              "name": "Admin 메뉴 숨김 · 로그인 뒤 첫 화면",
+              "summary": "Medusa 의 기본 Orders 묶음(Drafts 포함)과 쓰지 않는 메뉴를 주소 꼬리 · 폰 화면과 상관없이 숨기고, 로그인하면 Analytics 를 먼저 연다. 가려던 화면이 있던 사람은 그 화면으로 간다.",
               "files": [
                 "apps/commerce-core/src/api/admin/pos/orders-list/route.ts",
                 "apps/commerce-core/src/api/admin/pos/orders-list/__tests__/route.unit.spec.ts",
@@ -6854,7 +6854,12 @@
                 "apps/commerce-core/src/admin/routes/pos-orders/page.tsx",
                 "apps/commerce-core/src/admin/routes/pos-orders/lib/orderNumberLabel.ts",
                 "apps/commerce-core/src/admin/routes/pos-orders/lib/__tests__/orderNumberLabel.unit.spec.ts",
-                "apps/commerce-core/src/admin/widgets/nav-hide.tsx"
+                "id: admin-nav-landing",
+                "apps/commerce-core/src/admin/widgets/nav-hide.tsx",
+                "apps/commerce-core/src/admin/lib/nav-hide.ts",
+                "apps/commerce-core/src/admin/widgets/first-screen.tsx",
+                "apps/commerce-core/e2e/m2-1219-km-nav-landing.spec.ts",
+                "docs/design/admin-nav-20270102/**"
               ],
               "status": "live"
             },
@@ -7545,7 +7550,7 @@
           ]
         }
       ],
-      "fetched_at": "2027-01-02T03:28:26.777Z"
+      "fetched_at": "2027-01-02T11:27:34.659Z"
     }
   ],
   "rollup": {
