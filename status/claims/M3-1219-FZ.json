@@ -1,7 +1,7 @@
 {
   "id": "M3-1219-FZ",
   "hub": "m3",
-  "state": "started",
-  "at": "2027-01-02T14:59:15.409Z",
-  "note": "runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1219-FZ.log · pid=9850"
+  "state": "done",
+  "at": "2027-01-02T15:59:25.735Z",
+  "note": "runner-v8.11.16+fe7084b cmux-split · timeout 60m 이지만 최종 리포트 수거됨 · done 보장 · model=opus · 로그: /Users/kyu.lee/.hub-runner/m3/M3-1219-FZ.log · report_src=isolated"
 }
