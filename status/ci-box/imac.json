@@ -1,13 +1,13 @@
 {
-  "ts": "2027-01-02T01:47:50Z",
+  "ts": "2027-01-02T01:53:32Z",
   "uptime": {
-    "uptime_secs": 1940168,
-    "load_1": 4.53,
-    "load_5": 4.65,
-    "load_15": 3.6
+    "uptime_secs": 1940510,
+    "load_1": 2.2,
+    "load_5": 3.42,
+    "load_15": 3.37
   },
   "memory": {
-    "free_pct": 54,
+    "free_pct": 56,
     "swap_used_mb": 2637.38,
     "swap_free_mb": 1458.62
   },
@@ -21,32 +21,40 @@
   },
   "runners": {
     "listener_count": 4,
-    "worker_count": 2,
+    "worker_count": 3,
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos-shard (2)",
+        "job": "heavy-mac-cd",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "OKE-1226-AK-bundle",
-        "event_name": "pull_request",
-        "pr": "1118",
-        "started_at": "2027-01-02T01:03:47Z"
+        "head_ref": "",
+        "event_name": "schedule",
+        "started_at": "2027-01-02T01:53:20Z"
       },
       {
-        "runner_name": "actions-runner-ci-box-fork-light",
-        "job": "cancel-on-close",
-        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
-        "workflow": "cancel-on-close",
-        "head_ref": "M3-1219-FS",
+        "runner_name": "actions-runner-ci-box-sp-light",
+        "job": "route",
+        "repo": "CuriocityDevAi/storeport",
+        "workflow": "ci",
+        "head_ref": "M2-1219-KM",
         "event_name": "pull_request",
-        "pr": "381",
-        "started_at": "2027-01-02T01:47:46Z"
+        "pr": "1122",
+        "started_at": "2027-01-02T01:53:23Z"
+      },
+      {
+        "runner_name": "actions-runner-ci-box-fork-heavy",
+        "job": "playwright",
+        "repo": "CuriocityDevAi/agilo-medusa-pos-fork",
+        "workflow": "CI",
+        "head_ref": "",
+        "event_name": "push",
+        "started_at": "2027-01-02T01:52:47Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 111,
+    "latency_ms": 223,
     "reachable": true
   },
   "netspeed": {
