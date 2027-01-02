@@ -1,13 +1,13 @@
 {
-  "ts": "2027-01-02T09:43:55Z",
+  "ts": "2027-01-02T09:49:45Z",
   "uptime": {
-    "uptime_secs": 1968733,
-    "load_1": 1.88,
-    "load_5": 1.95,
-    "load_15": 1.98
+    "uptime_secs": 1969083,
+    "load_1": 1.93,
+    "load_5": 2.76,
+    "load_15": 2.45
   },
   "memory": {
-    "free_pct": 57,
+    "free_pct": 42,
     "swap_used_mb": 2637.38,
     "swap_free_mb": 1458.62
   },
@@ -25,18 +25,18 @@
     "current": [
       {
         "runner_name": "actions-runner-ci-box-sp-heavy",
-        "job": "heavy-mac-pos-shard (2)",
+        "job": "heavy-mac-pos-shard (1)",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
         "head_ref": "OKE-1226-AL-bundle",
         "event_name": "pull_request",
         "pr": "1124",
-        "started_at": "2027-01-02T08:55:07Z"
+        "started_at": "2027-01-02T09:44:55Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 220,
+    "latency_ms": 120,
     "reachable": true
   },
   "netspeed": {
