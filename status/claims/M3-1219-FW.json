@@ -1,0 +1,7 @@
+{
+  "id": "M3-1219-FW",
+  "hub": "m3",
+  "state": "started",
+  "at": "2027-01-02T09:55:56.985Z",
+  "note": "runner-v8.11.16+fe7084b · cmux-split · model=opus · source=queue-line · expected_min=45 · pane foreground=claude 확인 뒤 started · 로그 /Users/kyu.lee/.hub-runner/m3/M3-1219-FW.log · pid=9850"
+}
