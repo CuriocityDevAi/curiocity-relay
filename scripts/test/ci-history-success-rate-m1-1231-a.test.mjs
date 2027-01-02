@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appendJobs, summarizeToday } from '../lib/ci-history.mjs';
+import { recomputeSuccessRate } from '../watch/thresholds.mjs';
 
 const DATE = '2026-12-31';
 
@@ -66,11 +67,29 @@ test('진짜 나쁜 결과는 그대로 분모에 남는다', (t) => {
   }
 });
 
-test('cancelled 는 돌다 끊긴 것만 분모에 남는다', (t) => {
+// M1-0101-A: Kyu 규칙 "취소·건너뜀 제외" 에 맞춰 돌다 끊긴 cancelled 도 분모에서 뺀다(전에는 50 을 기대).
+test('cancelled 는 돌다 끊긴 것도 분모에서 빠지고 개수로 보인다', (t) => {
   const ok = { conclusion: 'success' };
   const cut = { conclusion: 'cancelled', runner_name: 'GitHub Actions 1', run_min: 7.1 };
   const neverRan = { conclusion: 'cancelled', runner_name: null, run_min: 0 };
-  assert.equal(heavyToday(t, [ok, cut]).success_rate, 50);
+  assert.equal(heavyToday(t, [ok, cut]).success_rate, 100);
   assert.equal(heavyToday(t, [ok, neverRan]).success_rate, 100);
-  assert.equal(heavyToday(t, [neverRan]).success_rate, null);
+  assert.equal(heavyToday(t, [cut, neverRan]).success_rate, null);
+  const s = heavyToday(t, [ok, cut, neverRan, { conclusion: 'failure' }]);
+  assert.equal(s.success_rate, 50);
+  assert.equal(s.cancelled, 2);
+  assert.equal(s.jobs, 4);
+});
+
+test('재현 2027-01-01 mac-heavy 79줄 → 85.7 · recomputeSuccessRate 와 같은 값', (t) => {
+  const jobs = Object.entries({ success: 42, failure: 7, cancelled: 25, skipped: 5 })
+    .flatMap(([conclusion, n]) => Array.from({ length: n }, () => ({
+      conclusion, runner_name: 'mac-heavy-1', run_min: 1,
+    })));
+  const s = heavyToday(t, jobs);
+  assert.equal(s.jobs, 79);
+  assert.equal(s.cancelled, 25);
+  assert.equal(s.skipped, 5);
+  assert.equal(s.success_rate, 85.7);
+  assert.deepEqual(recomputeSuccessRate(jobs), { successRate: 85.7, failCount: 7, total: 49 });
 });
