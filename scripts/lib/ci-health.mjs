@@ -83,6 +83,10 @@
 //     목록은 최신순 100개라 커서 안쪽 run 이 밀려나지 않는다. 커서보다 오래된 run 은
 //     run_attempt > 1 이고 updated_at 이 재실행 커서(`rerun:<repo>`) 이후인 것만 쓴다.
 //   · 한계: 최신 run 100개 밖으로 밀려난 run 의 재실행은 잡지 못한다.
+//
+// M1-0102-A (시간 초과):
+//   돌다 끊긴 cancelled 잡만 기록 직전에 주석을 한 번 읽어 시간 초과면 timed_out 으로 적는다.
+//   예산·시간이 모자라거나 조회가 실패하면 cancelled 로 적고 다시 보지 않는다.
 
 import { execFile } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -93,6 +97,9 @@ import { join } from 'node:path';
 import {
   classifyRunnerKind,
   appendJobs,
+  isRecorded,
+  mayBeTimeout,
+  hasTimeoutAnnotation,
   summarizeToday,
   jobToRecord,
   getWibDayBoundary,
@@ -528,6 +535,23 @@ function dropCarriedOverJobs(jobs) {
   return jobs.filter((job) => !job.completed_at || attemptOf(job) === firstAttempt.get(keyOf(job)));
 }
 
+// M1-0102-A: runs after all history calls, so it only spends budget they left over.
+async function markTimedOutJobs(execFn, root, records, budget, deadlineAt) {
+  const candidates = records
+    .filter((rec) => mayBeTimeout(rec) && !isRecorded(root, rec))
+    // Timeouts are long jobs: if the budget runs short, spend it on the likeliest ones.
+    .sort((a, b) => b.run_min - a.run_min);
+  for (const rec of candidates) {
+    if (deadlineExceeded(deadlineAt) || !budgetCheck(budget)) return;
+    try {
+      const annotations = await execFn(`repos/${rec.repo}/check-runs/${rec.id}/annotations?per_page=100`);
+      if (hasTimeoutAnnotation(annotations)) rec.conclusion = 'timed_out';
+    } catch (e) {
+      if (e.code === 'GH_RATE_LIMIT') return;
+    }
+  }
+}
+
 function isMissingRepoError(err) {
   const msg = (err && (err.message || String(err))) || '';
   return msg.includes('404') || msg.toLowerCase().includes('not found');
@@ -830,6 +854,10 @@ export async function fetchCiHealth(opts = {}, _legacy = null, _legacyRoot = nul
   } else {
     overallPartial = true;
   }
+
+  try {
+    await markTimedOutJobs(execFn, root, completedRecords, budget, deadlineAt);
+  } catch { /* 가르기가 실패해도 기록은 남긴다 */ }
 
   // ---- Finalize ----
   const todayBoundary = getWibDayBoundary();

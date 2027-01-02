@@ -126,6 +126,24 @@ export function appendJobs(repoRoot, jobs, dateStr = null) {
   return added;
 }
 
+export function isRecorded(repoRoot, record) {
+  const date = getWibDateStr(record.completed_at ? new Date(record.completed_at) : undefined);
+  return readJsonlFile(getJsonlPath(repoRoot, date)).some((r) => String(r.id) === String(record.id));
+}
+
+// ---- 시간 초과 가르기 (M1-0102-A) ----
+// GitHub 는 제한 시간을 넘겨 죽은 잡도 conclusion=cancelled 로 준다. 둘을 가르는 것은 check-run 주석뿐이다.
+
+// 러너를 못 받은 잡은 run_min 이 0 보다 커도(대기 시간이 잡힘) 돈 적이 없다.
+export function mayBeTimeout(record) {
+  return record.conclusion === 'cancelled' && !!record.runner_name && record.run_min > 0;
+}
+
+export function hasTimeoutAnnotation(annotations) {
+  return Array.isArray(annotations)
+    && annotations.some((a) => /exceeded the maximum execution time/i.test(a?.message || ''));
+}
+
 // ---- 비용/낭비 ----
 
 export function calcCloudCost(jobs) {
