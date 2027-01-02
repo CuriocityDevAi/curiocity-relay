@@ -1,15 +1,15 @@
 {
-  "ts": "2027-01-02T00:30:05Z",
+  "ts": "2027-01-02T00:36:23Z",
   "uptime": {
-    "uptime_secs": 1935503,
-    "load_1": 2.44,
+    "uptime_secs": 1935881,
+    "load_1": 2.15,
     "load_5": 2.18,
-    "load_15": 2.45
+    "load_15": 2.35
   },
   "memory": {
-    "free_pct": 54,
-    "swap_used_mb": 2653.44,
-    "swap_free_mb": 1442.56
+    "free_pct": 56,
+    "swap_used_mb": 2637.38,
+    "swap_free_mb": 1458.62
   },
   "disk": {
     "root_free_gb": 77,
@@ -38,22 +38,22 @@
         "job": "markers-and-forbidden",
         "repo": "CuriocityDevAi/storeport",
         "workflow": "ci",
-        "head_ref": "M2-1219-KL",
+        "head_ref": "M0-1219-JX",
         "event_name": "pull_request",
-        "pr": "1121",
-        "started_at": "2027-01-02T00:30:15Z"
+        "pr": "1120",
+        "started_at": "2027-01-02T00:35:55Z"
       }
     ]
   },
   "github": {
-    "latency_ms": 128,
+    "latency_ms": 120,
     "reachable": true
   },
   "netspeed": {
     "dl_mbps": 72.1,
     "ul_mbps": null,
     "rpm": null,
-    "cached": false
+    "cached": true
   },
   "postgres": {
     "alive": true
